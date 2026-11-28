@@ -5,15 +5,28 @@
 // covers every channel: rows still 'bundled' whose bundle has sold.
 export const BUNDLE_SOLD = ['sold', 'sold_pending_pickup', 'sold_pending_shipment'];
 
+// A bundle listed with a quantity (store, 2026-11-28: one listing, "Qty 4", instead of 4 identical ones) keeps each
+// physical set in data.bundleSets ([[ids of set 1], [ids of set 2], ...]). Its quantity going down is how many sets
+// sold: sets.length - qty, the first ones first (the register's cascade takes them in the same order).
+export function bundleSetsSold(bundle) {
+  const bd = bundle?.data || {}, sets = Array.isArray(bd.bundleSets) ? bd.bundleSets : null;
+  if (!sets) return null;
+  if (BUNDLE_SOLD.includes(String(bundle.status || ''))) return sets.length;
+  const left = Math.max(0, Math.floor(Number(bd.quantity ?? bd.qty ?? sets.length) || 0));
+  return Math.max(0, Math.min(sets.length, sets.length - left));
+}
 // members: [{id, data}] at status 'bundled'; bundles: [{id, status, data}] -> [{id, data}] to write as sold.
 export function bundleMembersToSettle(members = [], bundles = [], now = new Date().toISOString()) {
   const byId = new Map(bundles.map(b => [b.id, b]));
   const out = [];
   for (const m of members) {
     const d = m.data || {}, b = byId.get(d.bundledIntoId);
-    if (!b || !BUNDLE_SOLD.includes(String(b.status || ''))) continue;
+    if (!b) continue;
+    const sold = bundleSetsSold(b);
+    if (sold == null) { if (!BUNDLE_SOLD.includes(String(b.status || ''))) continue; }
+    else if (!b.data.bundleSets.slice(0, sold).some(set => Array.isArray(set) && set.includes(m.id))) continue;
     const bd = b.data || {};
-    out.push({ id: m.id, data: { ...d, status: 'sold', lifecycle: 'sold', soldAt: bd.soldAt || now, ...(bd.saleId ? { saleId: bd.saleId } : {}), soldInBundle: true } });
+    out.push({ id: m.id, data: { ...d, status: 'sold', lifecycle: 'sold', soldAt: bd.soldAt || bd.lastSoldAt || now, ...(bd.saleId ? { saleId: bd.saleId } : {}), soldInBundle: true } });
   }
   return out;
 }
@@ -26,8 +39,9 @@ export async function settleSoldBundleMembers(storeId, db) {
   if (!ids.length) return { settled: 0 };
   const bundles = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const { data } = await db(`inventory_items?store_id=eq.${s}&id=in.(${ids.slice(i, i + 50).join(',')})&status=in.(${BUNDLE_SOLD.join(',')})&select=id,status,soldAt:data->>soldAt,saleId:data->>saleId`);
-    for (const b of data || []) bundles.push({ id: b.id, status: b.status, data: { soldAt: b.soldAt, saleId: b.saleId } });
+    // Sold bundles, and bundles with a quantity (still in stock while some of their sets have sold).
+    const { data } = await db(`inventory_items?store_id=eq.${s}&id=in.(${ids.slice(i, i + 50).join(',')})&select=id,status,soldAt:data->>soldAt,saleId:data->>saleId,lastSoldAt:data->>lastSoldAt,quantity:data->>quantity,qty:data->>qty,bundleSets:data->bundleSets`);
+    for (const b of data || []) if (BUNDLE_SOLD.includes(String(b.status || '')) || Array.isArray(b.bundleSets)) bundles.push({ id: b.id, status: b.status, data: { soldAt: b.soldAt, saleId: b.saleId, lastSoldAt: b.lastSoldAt, quantity: b.quantity, qty: b.qty, ...(Array.isArray(b.bundleSets) ? { bundleSets: b.bundleSets } : {}) } });
   }
   const todo = bundleMembersToSettle(members || [], bundles);
   for (const m of todo) await db(`inventory_items?id=eq.${encodeURIComponent(m.id)}&store_id=eq.${s}&status=eq.bundled`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: m.data, status: 'sold' }) });

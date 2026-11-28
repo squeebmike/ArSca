@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.11.28.2-bundle-names';
+const APP_VERSION = '2026.11.28.3-bundle-qty';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -15212,7 +15212,7 @@ const BUILT_IN_ITEM_SIMPLE_FIELDS = [
   // live on each member row it was built from.
   // A bundle's own description (the connecting-set maker writes what's in it and whether the set is complete).
   ['description',''],
-  ['isBundle',false,'bool'], ['bundleMemberIds',[],'array'], ['bundleMemberNames',[],'array'],
+  ['isBundle',false,'bool'], ['bundleMemberIds',[],'array'], ['bundleMemberNames',[],'array'], ['bundleSets',[],'array'],
   ['bundleMemberValueTotal',0,'num'], ['bundledIntoId',''], ['bundledIntoName',''],
   // A typed ship weight (oz) and box size ("L x W x H" in) -- a bundle's
   // one-parcel weight (bundleShippingFields) -- beat the shipping chart.
@@ -27942,9 +27942,11 @@ function openConnectingBundleMaker(){
     if(!confirm('Make ' + total + ' bundle' + (total === 1 ? '' : 's') + '?\n\n' + jobs.map(j => j.n + ' × ' + j.name + ' ($' + j.price.toFixed(2) + ')').join('\n'))) return;
     const btn = box.querySelector('#cb-make'); btn.disabled = true;
     let made = 0; const problems = [];
+    // Every copy of the same set goes into ONE bundle listing with a quantity (createInventoryBundleSets).
     for(const j of jobs){
+      const sets = [];
       for(let k = 0; k < j.n; k++){
-        btn.textContent = 'Making ' + (made + 1) + ' of ' + total + '...';
+        btn.textContent = 'Gathering set ' + (made + sets.length + 1) + ' of ' + total + '...';
         try {
           const items = [];
           for(const id of j.ids){
@@ -27952,9 +27954,12 @@ function openConnectingBundleMaker(){
             if(!it || !inventoryItemBundleEligible(it)) throw new Error('a piece ran out: ' + (it ? it.name : id));
             if(inventoryAvailableQuantity(it) === 1) items.push(it); else items.push(...await splitInventoryCopies(it, 1));
           }
-          await createInventoryBundle(items, j.name, j.price, { description: j.description }); made++;
+          sets.push(items);
         } catch(e) { problems.push(j.name + ': ' + (e.message || e)); break; }
       }
+      if(!sets.length) continue;
+      try { await createInventoryBundleSets(sets, j.name, j.price, { description: j.description }); made += sets.length; }
+      catch(e) { problems.push(j.name + ': ' + (e.message || e)); }
     }
     if(box.parentNode) box.parentNode.removeChild(box);
     if(typeof renderAll === 'function') renderAll();
@@ -28252,6 +28257,44 @@ async function bundleShippingFields(items){
   const pkg = chart?.bundlePackage?.(items.map(i => ({ data:i, price:Number(inventoryListPrice(i) || i.price || 0) })));
   return pkg ? { shipWeightOz:pkg.weightOz, shipDims:`${pkg.length} x ${pkg.width} x ${pkg.height}` } : {};
 }
+// ONE LISTING WITH A QUANTITY (store, 2026-11-28: 4 of the same set showed as 4 rows and 4 Whatnot listings -- "yes
+// build it"): sets is [[pieces of set 1], [pieces of set 2], ...], each the same books. One bundle row, quantity =
+// how many sets, cost = one set's cost; data.bundleSets remembers which books are in each set, so a sale (register,
+// Whatnot, website) closes out one set's books and the rest stay in the bundle (scripts/bundle-settle.mjs).
+async function createInventoryBundleSets(sets, name, price, extra = {}){
+  if(!Array.isArray(sets) || !sets.length) throw new Error('No sets to bundle');
+  if(sets.length === 1) return createInventoryBundle(sets[0], name, price, extra);
+  const first = sets[0];
+  const categories = [...new Set(first.map(i => i.category).filter(Boolean))];
+  const category = categories.length === 1 ? categories[0] : 'Bundle';
+  const setCost = sets.reduce((a, set) => a + set.reduce((b, i) => b + Number(i.cost || 0), 0), 0) / sets.length;
+  const valueTotal = first.reduce((a, i) => a + Number(inventoryListPrice(i) || i.price || i.market || 0), 0);
+  const thumbSource = first.find(i => i.thumbnail || i.imageUrl);
+  const comicMetadata = buildBundleComicMetadata(first);
+  const ship = await bundleShippingFields(first);
+  const containerUpdates = {
+    name, category, price, market:price, qty:sets.length, cost:Math.round(setCost * 100) / 100, ...ship,
+    ...(extra.description ? { description: String(extra.description).slice(0, 3000) } : {}),
+    productType:'bundle', isBundle:true,
+    bundleSets: sets.map(set => set.map(i => i.id)),
+    bundleMemberIds: sets.flat().map(i => i.id),
+    bundleMemberNames: first.map(i => i.name),
+    bundleMemberValueTotal: valueTotal,
+    imageUrl: thumbSource?.imageUrl || thumbSource?.thumbnail || '',
+    thumbnail: thumbSource?.thumbnail || thumbSource?.imageUrl || '',
+    photos: collectBundleMemberPhotos(first),
+    ...(comicMetadata ? { comicMetadata } : {}),
+  };
+  const containerId = await createBuiltInInventoryItem({}, containerUpdates, 'built_in');
+  all.unshift(mapBuiltInItem({ id:containerId, status:'in_stock', created_at:new Date().toISOString(), data:{ ...containerUpdates, id:containerId, status:'in_stock', addedAt:new Date().toISOString() } }));
+  for(const member of sets.flat()){
+    try { await updateBuiltInInventoryItem(member, { status:'bundled', lifecycle:'bundled', bundledIntoId:containerId, bundledIntoName:name }); }
+    catch(e) { /* queued for offline retry */ }
+    setLifecycle(member.id, 'bundled', true);
+  }
+  logOpsEvent('inventory_bundle_created', 'Created bundle x' + sets.length + ': ' + name, { containerId, memberIds:containerUpdates.bundleMemberIds, price, sets:sets.length });
+  return containerId;
+}
 async function createInventoryBundle(items, name, price, extra = {}){
   const categories = [...new Set(items.map(i => i.category).filter(Boolean))];
   const category = categories.length === 1 ? categories[0] : 'Bundle';
@@ -28310,7 +28353,8 @@ async function createInventoryBundle(items, name, price, extra = {}){
 async function refreshBundleInfo(containerId){
   const container = all.find(i => i.id === containerId);
   if(!container || !container.isBundle) return;
-  const memberIds = Array.isArray(container.bundleMemberIds) ? container.bundleMemberIds : [];
+  // A bundle with a quantity: one set's books (every set is the same books).
+  const memberIds = Array.isArray(container.bundleSets) && container.bundleSets.length ? container.bundleSets[0] : Array.isArray(container.bundleMemberIds) ? container.bundleMemberIds : [];
   const members = memberIds.map(id => all.find(i => i.id === id)).filter(Boolean);
   if(!members.length) return toast_dash('Could not find this bundle\'s member items to refresh from');
   const photos = collectBundleMemberPhotos(members);
@@ -28332,7 +28376,8 @@ async function dissolveBundle(containerId){
   const container = all.find(i => i.id === containerId);
   if(!container || !container.isBundle) return;
   if(container.status !== 'in_stock') return toast_dash('This bundle has already sold and cannot be dissolved');
-  const memberIds = Array.isArray(container.bundleMemberIds) ? container.bundleMemberIds : [];
+  // Only books still in the bundle go back -- a set that already sold (a bundle with a quantity) stays sold.
+  const memberIds = (Array.isArray(container.bundleMemberIds) ? container.bundleMemberIds : []).filter(id => { const m = all.find(i => i.id === id); return !m || !['sold', 'sold_pending_pickup', 'sold_pending_shipment'].includes(String(m.status || '')); });
   if(!confirm('Dissolve this bundle and return ' + memberIds.length + ' item(s) to inventory?')) return;
   for(const id of memberIds){
     const member = all.find(i => i.id === id);
@@ -28419,6 +28464,23 @@ async function cascadeMarkBundleMembersSold(lines, soldAt, saleId){
   for(const line of (lines || [])){
     const container = all.find(i => i.id === line.item_id);
     if(!container?.isBundle || !Array.isArray(container.bundleMemberIds) || !container.bundleMemberIds.length) continue;
+    // A bundle with a quantity: this line's sets only -- the first ones whose books are still in the bundle (the same
+    // order the online sweep uses). The other sets stay bundled.
+    if(Array.isArray(container.bundleSets) && container.bundleSets.length){
+      let want = Math.max(1, Math.floor(Number(line.quantity || 1)));
+      for(const set of container.bundleSets){
+        if(want <= 0) break;
+        const members = (set || []).map(id => all.find(i => i.id === id)).filter(Boolean);
+        if(!members.some(m => m.status === 'bundled')) continue;
+        want--;
+        for(const member of members){
+          if(member.status !== 'bundled') continue;
+          try { await updateBuiltInInventoryItem(member, { status:'sold', lifecycle:'sold', soldAt, saleId, soldInBundle:true }); }
+          catch(e) { /* queued for offline retry */ }
+        }
+      }
+      continue;
+    }
     for(const memberId of container.bundleMemberIds){
       const member = all.find(i => i.id === memberId);
       if(!member) continue;
