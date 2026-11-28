@@ -58,3 +58,11 @@ assert.ok(dash.includes("storeWorkerFetch('/staff/byterider/ask'"));
 assert.ok(dash.includes('openStaffByteRider(); };'));
 assert.ok(!/innerHTML/.test(dash.slice(dash.indexOf('function openStaffByteRider'), dash.indexOf('window.openStaffByteRider'))), 'answers are text, never HTML');
 console.log('Staff ByteRider: data lookups, owner/admin only, own cap, dashboard chat passed');
+// 2026-11-28: "Aren't I supposed to be able to just tap him in the corner? He's not doing shit" -- his picture takes no
+// taps (.byterider is pointer-events:none), so the tap opens the chat from the box around him.
+{ const dash = fs.readFileSync('scripts/dashboard-app.js', 'utf8'), css = fs.readFileSync('assets/byterider.css', 'utf8');
+  const mount = dash.slice(dash.indexOf('async function mountDashByteRider'), dash.indexOf('function openStaffByteRider'));
+  assert.ok(/\.byterider \{[^}]*pointer-events:none/.test(css));
+  assert.ok(mount.includes('wrap.onclick = () => {') && mount.includes('openStaffByteRider(); };') && !mount.includes('host.onclick'), 'the tap is on the box, not the picture');
+  assert.ok(mount.includes("close.onclick = e => { e.stopPropagation();"), 'the × hides him without opening the chat');
+  console.log('Tapping ByteRider opens his chat: passed'); }

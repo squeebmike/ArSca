@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.11.28.3-bundle-qty';
+const APP_VERSION = '2026.11.28.4-byterider-tap';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -50985,7 +50985,9 @@ async function mountDashByteRider(){
   let line = 0;
   close.onclick = e => { e.stopPropagation(); try { localStorage.setItem('byterider-dash-hidden', '1'); } catch(_) {} br.destroy(); wrap.remove(); window.byteRiderDash = null; };
   // A tap opens his staff chat (he answers from the store's data); the line plays too.
-  host.onclick = () => { br.wake(); br.play('smug', { text:BYTE_DASH_LINES[line++ % BYTE_DASH_LINES.length] }); openStaffByteRider(); };
+  // On the box around him (2026-11-28: "he's not doing shit"): his picture takes no taps (.byterider is
+  // pointer-events:none in assets/byterider.css), so a tap went through it and nothing opened. The × stops its own tap.
+  wrap.onclick = () => { br.wake(); br.play('smug', { text:BYTE_DASH_LINES[line++ % BYTE_DASH_LINES.length] }); openStaffByteRider(); };
   const today = new Date().toDateString();
   let greeted = ''; try { greeted = localStorage.getItem('byterider-dash-hello') || ''; } catch(_) {}
   if(greeted !== today){
