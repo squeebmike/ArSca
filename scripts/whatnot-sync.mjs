@@ -110,7 +110,8 @@ export function whatnotDesired(row, item, { autoTitles = true } = {}) {
   const details = [item.set, item.year, item.cardNumber ? '#' + item.cardNumber : '', item.variant, item.condition].filter(Boolean).join(' · ');
   // A bundle lists exactly what's in it (Whatnot: buyers see the contents).
   const members = d.isBundle === true && Array.isArray(d.bundleMemberNames) ? d.bundleMemberNames.filter(Boolean) : [];
-  const contents = members.length ? 'Includes ' + members.length + ' items:\n' + members.map(n => '- ' + String(n).replace(/\s+--\s+.*$/, '')).join('\n') : '';
+  // A bundle whose own description already lists its books (the connecting-set maker writes one) isn't listed twice.
+  const contents = members.length && !/\bbooks? in this bundle\b/i.test(String(item.description || '')) ? 'Includes ' + members.length + ' items:\n' + members.map(n => '- ' + String(n).replace(/\s+--\s+.*$/, '')).join('\n') : '';
   return {
     wanted,
     qty,

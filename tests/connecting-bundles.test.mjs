@@ -20,8 +20,25 @@ assert.equal(groups.find(g => /TOMMY OLIVER/.test(g.key)).complete, false, 'one 
 assert.ok(!groups.some(g => g.rows.some(r => r.name === 'SPIDER-MAN #1 COVER A')), 'only connecting covers');
 const html = fs.readFileSync('dashboard.html', 'utf8');
 assert.ok(html.includes("setF('listing','connecting',this)") && html.includes('onclick="openConnectingBundleMaker()"'));
-assert.ok(src.includes("if(listing === 'connecting') return isConnectingCover(i)") && src.includes('await createInventoryBundle(items, j.name, j.price); made++;') && src.includes('items.push(...await splitInventoryCopies(it, 1))'));
+assert.ok(src.includes("if(listing === 'connecting') return isConnectingCover(i)") && src.includes('await createInventoryBundle(items, j.name, j.price, { description: j.description }); made++;') && src.includes('items.push(...await splitInventoryCopies(it, 1))'));
 // Robin Hood: covers that came in go on the shelf while their multi-cover eBay listing waits on a later cover.
 const w = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
 assert.ok(w.includes('for (const r of live) if (arrived(r.data)) arrivedAhead.push(r);') && w.includes("focArrivedInStock: true") && w.includes("&& d.focArrivedInStock !== true;"));
 console.log('Connecting set bundles, the Connecting filter, arrived covers to the shelf: passed');
+// 2026-11-28: "the title has to say it includes cover this, this, and this ... let's not say it's a complete set if it's
+// not ... it should tell how many books are in it" -- the bundle's name and description come from the pieces in it.
+{ const src = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
+  const fn = new Function(src.slice(src.indexOf('function connectingBundleText'), src.indexOf('function connectingSetParts')) + 'return connectingBundleText;')();
+  const lmr = ['LEFT', 'MIDDLE', 'RIGHT'].map((p, k) => ({ name: 'ABSOLUTE BATMAN #25 CVR ' + 'HIJ'[k] + ' NICK DRAGOTTA ' + p + ' CONNECTING CARD STOCK VAR -- x' }));
+  const all3 = fn(lmr, 3, true, 'NICK DRAGOTTA CONNECTING');
+  assert.equal(all3.name, 'ABSOLUTE BATMAN #25 NICK DRAGOTTA CONNECTING -- COMPLETE 3-COVER SET -- CVRS H, I, J');
+  assert.ok(all3.description.startsWith('3 books in this bundle') && /complete 3-cover connecting set/.test(all3.description));
+  const two = fn(lmr.slice(0, 2), 3, true, 'NICK DRAGOTTA CONNECTING');
+  assert.ok(/2 OF 3 COVERS -- NOT A COMPLETE SET -- CVRS H, I$/.test(two.name) && !/COMPLETE 3/.test(two.name), 'a partial set never reads complete');
+  assert.ok(/NOT the complete connecting set: 2 of the 3 covers \(missing the right cover\)/.test(two.description));
+  const across = fn(['MIDNIGHT FANTASTIC FOUR #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT', 'MIDNIGHT SPIDER-MAN #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT', 'MIDNIGHT X-MEN #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT'].map(name => ({ name })), 3, true, 'CLAYTON CRAIN 3 PART CONNECTING');
+  assert.equal(across.name, 'CLAYTON CRAIN CONNECTING -- COMPLETE 3-COVER SET -- MIDNIGHT FANTASTIC FOUR #1 + MIDNIGHT SPIDER-MAN #1 + MIDNIGHT X-MEN #1 (CVR F)');
+  assert.ok(src.includes('await createInventoryBundle(items, j.name, j.price, { description: j.description }); made++;'));
+  assert.ok(/\.\.\.\(extra\.description \? \{ description:/.test(src), 'the bundle keeps the description');
+  assert.ok(fs.readFileSync('scripts/whatnot-sync.mjs', 'utf8').includes("!/\\bbooks? in this bundle\\b/i.test(String(item.description || ''))"), 'Whatnot lists the books once');
+  console.log('Connecting bundle names and descriptions say exactly what is in them: passed'); }

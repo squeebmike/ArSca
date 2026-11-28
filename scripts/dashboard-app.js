@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.11.28.1-byterider-photos';
+const APP_VERSION = '2026.11.28.2-bundle-names';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -15210,6 +15210,8 @@ const BUILT_IN_ITEM_SIMPLE_FIELDS = [
   // Item bundles (combine N single-qty items into one priced, sellable
   // unit) -- container fields live on the bundle row, bundledInto* fields
   // live on each member row it was built from.
+  // A bundle's own description (the connecting-set maker writes what's in it and whether the set is complete).
+  ['description',''],
   ['isBundle',false,'bool'], ['bundleMemberIds',[],'array'], ['bundleMemberNames',[],'array'],
   ['bundleMemberValueTotal',0,'num'], ['bundledIntoId',''], ['bundledIntoName',''],
   // A typed ship weight (oz) and box size ("L x W x H" in) -- a bundle's
@@ -27843,6 +27845,37 @@ function connectingSetKey(i){
   s = s.replace(/\b(LEFT|MIDDLE|CENTER|RIGHT|PART\s*\d+|INC|VAR|VARIANT|CARD\s*STOCK|FULL\s*ART|\[[A-Z]+\]|LEGACY)\b/g, ' ').replace(/[()\-,:]/g, ' ').replace(/\s+/g, ' ').trim();
   return s || String(i.name || '').toUpperCase();
 }
+// The bundle's name and description from the pieces actually in it (store, 2026-11-28: "the title has to say it
+// includes cover this, this, and this ... let's not say it's a complete set if it's not a complete set ... it should tell
+// how many books are in it"). Complete only when every part of a known-size set is in; otherwise "X OF Y COVERS".
+function connectingBundleText(rows, parts, sizeKnown, label){
+  const clean = n => String(n || '').split(' -- ')[0].replace(/\s+/g, ' ').trim();
+  const issueOf = n => { const m = clean(n).toUpperCase().match(/^(.*?#\s*\d+)/); return m ? m[1].replace(/\s+/g, ' ').trim() : ''; };
+  const letterOf = n => { const m = clean(n).toUpperCase().match(/\b(?:CVR|COVER)\s+([A-Z]{1,2})\b/); return m ? m[1] : ''; };
+  const posOf = n => { const m = clean(n).toUpperCase().match(/\b(LEFT|MIDDLE|CENTER|RIGHT|PART\s*\d+)\b/); return m ? m[1] : ''; };
+  const issues = [...new Set(rows.map(r => issueOf(r.name)).filter(Boolean))];
+  const letters = rows.map(r => letterOf(r.name)).filter(Boolean);
+  const n = rows.length, total = parts || n;
+  const complete = !!sizeKnown && n >= total && n >= 2;
+  const who = String(label || '').replace(/\b(CONNECTING|\d+\s*-?\s*PART|INTERLOCKING)\b/gi, '').replace(/\s+/g, ' ').trim();
+  const head = (issues.length === 1 ? issues[0] + ' ' : '') + (who ? who + ' ' : '') + 'CONNECTING';
+  const size = complete ? 'COMPLETE ' + total + '-COVER SET' : n + (sizeKnown ? ' OF ' + total : '') + ' COVERS -- NOT A COMPLETE SET';
+  // One title: its cover letters. Across titles: the titles (and the cover letter when it's the same on each).
+  const sameLetter = letters.length === n && new Set(letters).size === 1;
+  const covers = issues.length > 1 ? issues.join(' + ') + (sameLetter ? ' (CVR ' + letters[0] + ')' : '')
+    : letters.length === n ? (n === 1 ? 'CVR ' : 'CVRS ') + letters.join(', ') : '';
+  let name = [head, size, covers].filter(Boolean).join(' -- ');
+  if(name.length > 160) name = [head, size].join(' -- ').slice(0, 160);
+  const want = ['LEFT', 'MIDDLE', 'RIGHT'], have = rows.map(r => posOf(r.name));
+  const missing = !complete && sizeKnown && have.some(Boolean) && total === 3 ? want.filter(w => !have.includes(w) && !(w === 'MIDDLE' && have.includes('CENTER'))) : [];
+  const description = [
+    n + ' book' + (n === 1 ? '' : 's') + ' in this bundle' + (issues.length > 1 ? ' (' + issues.join(', ') + ')' : issues.length ? ' (' + issues[0] + ')' : '') + ':',
+    rows.map(r => '- ' + clean(r.name)).join('\n'),
+    complete ? 'This is the complete ' + total + '-cover connecting set -- the covers line up into one image.'
+      : 'This is NOT the complete connecting set' + (sizeKnown ? ': ' + n + ' of the ' + total + ' covers' : '') + (missing.length ? ' (missing the ' + missing.join(' and ').toLowerCase() + ' cover' + (missing.length > 1 ? 's' : '') + ')' : '') + '. Only the covers listed above are included.',
+  ].join('\n\n');
+  return { name, description, complete };
+}
 function connectingSetParts(rows){ const m = rows.map(r => String(r.name || '').match(/(\d+)\s*-\s*PART/i)).find(Boolean); return m ? Number(m[1]) : 0; }
 function connectingSetGroups(){
   const by = new Map();
@@ -27876,12 +27909,12 @@ function openConnectingBundleMaker(){
     const max = Math.min(...g.rows.map(r => inventoryAvailableQuantity(r)));
     const price = g.rows.reduce((t, r) => t + (Number(r.market || r.salePrice || 0) || 0), 0);
     const title = String(g.rows[0].name || '').split(' -- ')[0].replace(/\s*#\d+.*$/, '').trim();
-    const name = (g.rows.length > 1 && new Set(g.rows.map(r => String(r.name).split('#')[0].trim())).size > 1 ? g.key : title + ' ' + g.key).replace(/\s+/g, ' ').trim() + ' -- ' + (g.parts || g.rows.length) + '-PART CONNECTING SET';
+    const name = connectingBundleText(g.rows, g.parts, g.sizeKnown, g.key).name;
     return `<div class="cb-group" data-g="${gi}" style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px;${g.complete ? '' : 'opacity:.8'}">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="color:${g.complete ? 'var(--g)' : 'var(--gold)'};font-size:11px">${g.complete ? '✓ COMPLETE SET' : g.sizeKnown ? '⚠ ' + g.rows.length + ' OF ' + g.parts + ' PARTS IN STOCK' : '⚠ ' + g.rows.length + ' PIECES -- SET SIZE UNKNOWN'}</b><label style="font-size:10px"><input type="checkbox" class="cb-on" ${g.complete ? 'checked' : ''}> MAKE THESE</label></div>
       ${g.rows.map(r => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:11px"><input type="checkbox" class="cb-piece" value="${esc(r.id)}" checked>${r.image ? `<img src="${esc(typeof prhCover === 'function' ? prhCover(r.image, 'small') : r.image)}" alt="" style="width:26px;height:39px;object-fit:cover;border-radius:3px">` : ''}<span style="flex:1;min-width:0">${esc(r.name)}</span><span style="color:var(--dim)">×${inventoryAvailableQuantity(r)} · $${(Number(r.market || r.salePrice || 0) || 0).toFixed(2)}</span></label>`).join('')}
       <div style="display:grid;grid-template-columns:1fr 90px 90px;gap:6px;margin-top:6px;font-size:10px">
-        <label>NAME<input class="cb-name tsi" value="${esc(name)}" maxlength="120" style="width:100%"></label>
+        <label>NAME<input class="cb-name tsi" value="${esc(name)}" data-auto="${esc(name)}" maxlength="160" style="width:100%"></label>
         <label>HOW MANY<input class="cb-count tsi" type="number" min="1" max="${max}" value="${max}" style="width:100%"></label>
         <label>PRICE EACH<input class="cb-price tsi" type="number" min="0.01" step="0.01" value="${price.toFixed(2)}" style="width:100%"></label>
       </div></div>`;
@@ -27898,8 +27931,11 @@ function openConnectingBundleMaker(){
     box.querySelectorAll('.cb-group').forEach(el => {
       if(!el.querySelector('.cb-on').checked) return;
       const ids = [...el.querySelectorAll('.cb-piece:checked')].map(x => x.value);
-      const n = Math.max(0, Math.floor(Number(el.querySelector('.cb-count').value) || 0)), price = Math.round((Number(el.querySelector('.cb-price').value) || 0) * 100) / 100, name = el.querySelector('.cb-name').value.trim();
-      if(ids.length >= 2 && n > 0 && price > 0 && name) jobs.push({ ids, n, price, name });
+      const g = groups[Number(el.dataset.g)], picked = g.rows.filter(r => ids.includes(r.id)), text = connectingBundleText(picked, g.parts, g.sizeKnown, g.key);
+      // The name follows the ticked pieces unless it was typed over; the description always does.
+      const typed = el.querySelector('.cb-name'), name = (typed.value.trim() === typed.dataset.auto ? text.name : typed.value.trim());
+      const n = Math.max(0, Math.floor(Number(el.querySelector('.cb-count').value) || 0)), price = Math.round((Number(el.querySelector('.cb-price').value) || 0) * 100) / 100;
+      if(ids.length >= 2 && n > 0 && price > 0 && name) jobs.push({ ids, n, price, name, description: text.description });
     });
     if(!jobs.length){ toast_dash('Tick at least one set with 2+ pieces, a count, a name and a price'); return; }
     const total = jobs.reduce((t, j) => t + j.n, 0);
@@ -27916,7 +27952,7 @@ function openConnectingBundleMaker(){
             if(!it || !inventoryItemBundleEligible(it)) throw new Error('a piece ran out: ' + (it ? it.name : id));
             if(inventoryAvailableQuantity(it) === 1) items.push(it); else items.push(...await splitInventoryCopies(it, 1));
           }
-          await createInventoryBundle(items, j.name, j.price); made++;
+          await createInventoryBundle(items, j.name, j.price, { description: j.description }); made++;
         } catch(e) { problems.push(j.name + ': ' + (e.message || e)); break; }
       }
     }
@@ -28216,7 +28252,7 @@ async function bundleShippingFields(items){
   const pkg = chart?.bundlePackage?.(items.map(i => ({ data:i, price:Number(inventoryListPrice(i) || i.price || 0) })));
   return pkg ? { shipWeightOz:pkg.weightOz, shipDims:`${pkg.length} x ${pkg.width} x ${pkg.height}` } : {};
 }
-async function createInventoryBundle(items, name, price){
+async function createInventoryBundle(items, name, price, extra = {}){
   const categories = [...new Set(items.map(i => i.category).filter(Boolean))];
   const category = categories.length === 1 ? categories[0] : 'Bundle';
   const totalCost = items.reduce((a,i) => a + Number(i.cost||0), 0);
@@ -28226,6 +28262,7 @@ async function createInventoryBundle(items, name, price){
   const ship = await bundleShippingFields(items);
   const containerUpdates = {
     name, category, price, market:price, qty:1, cost:totalCost, ...ship,
+    ...(extra.description ? { description: String(extra.description).slice(0, 3000) } : {}),
     productType:'bundle', isBundle:true,
     bundleMemberIds: items.map(i => i.id),
     bundleMemberNames: items.map(i => i.name),

@@ -29,7 +29,7 @@ assert.match(dashboard, /function suggestBundleName\(items\)\{/, 'missing sugges
 assert.match(dashboard, /const comics = items\.filter\(i => qplCategoryKey\(i\.category\) === 'comic'\);/, 'suggestBundleName must scope run-detection to comic items via qplCategoryKey');
 
 // ── Bundle creation: container is a normal inventory row, no special-casing needed in cart/checkout ──
-assert.match(dashboard, /async function createInventoryBundle\(items, name, price\)\{/, 'missing createInventoryBundle');
+assert.match(dashboard, /async function createInventoryBundle\(items, name, price(, extra = \{\})?\)\{/, 'missing createInventoryBundle');
 assert.match(dashboard, /productType:'bundle', isBundle:true,/, 'bundle container must be tagged isBundle so cascade logic and row menu can recognize it');
 assert.match(dashboard, /bundleMemberIds: items\.map\(i => i\.id\),/, 'bundle container must record its member ids');
 assert.match(dashboard, /const containerId = await createBuiltInInventoryItem\(\{\}, containerUpdates, 'built_in'\);/, 'bundle container must be created via the same createBuiltInInventoryItem path as any other new inventory row (so it gets a real inventory_items row and flows through normal cart/checkout unmodified)');
