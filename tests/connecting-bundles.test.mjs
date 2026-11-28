@@ -20,7 +20,7 @@ assert.equal(groups.find(g => /TOMMY OLIVER/.test(g.key)).complete, false, 'one 
 assert.ok(!groups.some(g => g.rows.some(r => r.name === 'SPIDER-MAN #1 COVER A')), 'only connecting covers');
 const html = fs.readFileSync('dashboard.html', 'utf8');
 assert.ok(html.includes("setF('listing','connecting',this)") && html.includes('onclick="openConnectingBundleMaker()"'));
-assert.ok(src.includes("if(listing === 'connecting') return isConnectingCover(i)") && src.includes('await createInventoryBundle(items, j.name, j.price, { description: j.description }); made++;') && src.includes('items.push(...await splitInventoryCopies(it, 1))'));
+assert.ok(src.includes("if(listing === 'connecting') return isConnectingCover(i)") && src.includes('await createInventoryBundleSets(sets, j.name, j.price, { description: j.description }); made += sets.length;') && src.includes('items.push(...await splitInventoryCopies(it, 1))'));
 // Robin Hood: covers that came in go on the shelf while their multi-cover eBay listing waits on a later cover.
 const w = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
 assert.ok(w.includes('for (const r of live) if (arrived(r.data)) arrivedAhead.push(r);') && w.includes("focArrivedInStock: true") && w.includes("&& d.focArrivedInStock !== true;"));
@@ -38,7 +38,27 @@ console.log('Connecting set bundles, the Connecting filter, arrived covers to th
   assert.ok(/NOT the complete connecting set: 2 of the 3 covers \(missing the right cover\)/.test(two.description));
   const across = fn(['MIDNIGHT FANTASTIC FOUR #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT', 'MIDNIGHT SPIDER-MAN #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT', 'MIDNIGHT X-MEN #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT'].map(name => ({ name })), 3, true, 'CLAYTON CRAIN 3 PART CONNECTING');
   assert.equal(across.name, 'CLAYTON CRAIN CONNECTING -- COMPLETE 3-COVER SET -- MIDNIGHT FANTASTIC FOUR #1 + MIDNIGHT SPIDER-MAN #1 + MIDNIGHT X-MEN #1 (CVR F)');
-  assert.ok(src.includes('await createInventoryBundle(items, j.name, j.price, { description: j.description }); made++;'));
+  assert.ok(src.includes('await createInventoryBundleSets(sets, j.name, j.price, { description: j.description }); made += sets.length;'));
   assert.ok(/\.\.\.\(extra\.description \? \{ description:/.test(src), 'the bundle keeps the description');
   assert.ok(fs.readFileSync('scripts/whatnot-sync.mjs', 'utf8').includes("!/\\bbooks? in this bundle\\b/i.test(String(item.description || ''))"), 'Whatnot lists the books once');
   console.log('Connecting bundle names and descriptions say exactly what is in them: passed'); }
+// 2026-11-28: "Yes build it" -- several of the same set make ONE bundle listing with a quantity, each set remembered.
+{ const src = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
+  const make = src.slice(src.indexOf('async function createInventoryBundleSets('), src.indexOf('async function createInventoryBundle(items'));
+  assert.ok(make.includes('qty:sets.length') && make.includes('bundleSets: sets.map(set => set.map(i => i.id))') && make.includes('bundleMemberNames: first.map(i => i.name)'), 'one row, quantity = sets, one set\'s books named');
+  assert.ok(make.includes('cost:Math.round(setCost * 100) / 100'), 'cost is one set\'s cost');
+  assert.ok(src.includes("['bundleSets',[],'array']"), 'the dashboard keeps bundleSets');
+  const cascade = src.slice(src.indexOf('async function cascadeMarkBundleMembersSold'), src.indexOf('function isSealedInventoryItem'));
+  assert.ok(cascade.includes('let want = Math.max(1, Math.floor(Number(line.quantity || 1)));') && cascade.includes("if(member.status !== 'bundled') continue;"), 'the register closes out only the sets it sold');
+  const dissolve = src.slice(src.indexOf('async function dissolveBundle('), src.indexOf('async function breakBoosterBox('));
+  assert.ok(dissolve.includes("!['sold', 'sold_pending_pickup', 'sold_pending_shipment'].includes(String(m.status || ''))"), 'breaking it apart never brings back sold books');
+  console.log('Same sets make one bundle listing with a quantity: passed'); }
+// 2026-11-28: a pre-bid on the Tommy Oliver cover's Whatnot auction -- the bundle maker keeps 1 copy of a show-auction cover.
+{ const src = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
+  const hold = new Function('inventoryAvailableQuantity', src.slice(src.indexOf('function bundleHoldBack('), src.indexOf('function connectingSetParts')) + 'return { bundleHoldBack, bundleableQuantity };')(i => Number(i.qty));
+  assert.equal(hold.bundleableQuantity({ qty: 2, sellOnWhatnot: true, whatnotShowOnly: true }), 1, 'one copy stays for the auction');
+  assert.equal(hold.bundleableQuantity({ qty: 1, sellOnWhatnot: true, whatnotShowOnly: true }), 0, 'the last copy never goes in a bundle');
+  assert.equal(hold.bundleableQuantity({ qty: 2, sellOnWhatnot: true, whatnotShowOnly: false }), 2, 'Buy It Now copies can all bundle');
+  assert.ok(src.includes('const max = Math.min(...g.rows.map(r => bundleableQuantity(r)));') && src.includes("if(bundleableQuantity(it) < 1) throw new Error('the last copy of '"));
+  assert.ok(src.includes('(1 held for its Whatnot auction)'));
+  console.log('A Whatnot auction cover keeps a copy out of bundles: passed'); }

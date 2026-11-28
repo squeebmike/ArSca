@@ -12,7 +12,7 @@ assert.equal(out[0].data.status, 'sold'); assert.equal(out[0].data.soldAt, '2026
 assert.ok(BUNDLE_SOLD.includes('sold_pending_shipment'), 'a Whatnot/website sale waiting to ship counts');
 // The sweep: reads only bundled rows and the sold bundles, writes each book once (guarded on still-bundled).
 const calls = [];
-const db = async (path, init) => { calls.push([path, init]); if (/status=eq\.bundled&select/.test(path)) return { data: members }; if (/status=in\.\(/.test(path)) return { data: [{ id: B, status: 'sold_pending_shipment', soldAt: '2026-11-24T10:00:00Z', saleId: 's9' }] }; return { data: null }; };
+const db = async (path, init) => { calls.push([path, init]); if (/status=eq\.bundled&select/.test(path)) return { data: members }; if (/bundleSets:data->bundleSets/.test(path)) return { data: [{ id: B, status: 'sold_pending_shipment', soldAt: '2026-11-24T10:00:00Z', saleId: 's9' }] }; return { data: null }; };
 const r = await settleSoldBundleMembers('0f9dd4bc-42a7-487e-a972-2905d24513e9', db);
 assert.equal(r.settled, 2);
 const writes = calls.filter(([, i]) => i?.method === 'PATCH');
@@ -34,3 +34,15 @@ console.log('Bundles: books sold with the bundle on every channel; BUNDLE THESE:
   assert.ok(w.includes("if (url.pathname === '/whatnot/show-items' && request.method === 'GET') {") && w.includes('switched: listed.has(r.id) && !sold && d.whatnotShowOnly !== true'));
   assert.ok(html.includes('onclick="openWhatnotShowItems()"') && app.includes('async function openWhatnotShowItems(){') && app.includes("'/whatnot/show-only?store_id='"));
   console.log("What's in each show: passed"); }
+// 2026-11-28: one listing with a quantity ("Qty 4") instead of 4 identical bundles -- each sale takes one set's books.
+{ const { bundleSetsSold } = await import('../scripts/bundle-settle.mjs');
+  const G = '33333333-3333-3333-3333-333333333333';
+  const sets = [['a1', 'b1'], ['a2', 'b2'], ['a3', 'b3']];
+  const mem = sets.flat().map(id => ({ id, data: { bundledIntoId: G } }));
+  const grp = (status, qty) => ({ id: G, status, data: { bundleSets: sets, quantity: qty } });
+  assert.equal(bundleSetsSold(grp('in_stock', 3)), 0); assert.equal(bundleSetsSold(grp('in_stock', 1)), 2); assert.equal(bundleSetsSold(grp('sold', 0)), 3);
+  assert.deepEqual(bundleMembersToSettle(mem, [grp('in_stock', 3)]), [], 'none sold: no book closes out');
+  assert.deepEqual(bundleMembersToSettle(mem, [grp('in_stock', 2)]).map(o => o.id), ['a1', 'b1'], 'one sold: exactly one set');
+  assert.deepEqual(bundleMembersToSettle(mem, [grp('sold_pending_shipment', 0)]).map(o => o.id).sort(), sets.flat().sort(), 'all sold: every set');
+  assert.deepEqual(bundleMembersToSettle(mem, [grp('in_stock', 9)]), [], 'qty raised by hand never sells books');
+  console.log('Bundle with a quantity: each sale closes out one set: passed'); }
