@@ -53,3 +53,12 @@ console.log('Connecting set bundles, the Connecting filter, arrived covers to th
   const dissolve = src.slice(src.indexOf('async function dissolveBundle('), src.indexOf('async function breakBoosterBox('));
   assert.ok(dissolve.includes("!['sold', 'sold_pending_pickup', 'sold_pending_shipment'].includes(String(m.status || ''))"), 'breaking it apart never brings back sold books');
   console.log('Same sets make one bundle listing with a quantity: passed'); }
+// 2026-11-28: a pre-bid on the Tommy Oliver cover's Whatnot auction -- the bundle maker keeps 1 copy of a show-auction cover.
+{ const src = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
+  const hold = new Function('inventoryAvailableQuantity', src.slice(src.indexOf('function bundleHoldBack('), src.indexOf('function connectingSetParts')) + 'return { bundleHoldBack, bundleableQuantity };')(i => Number(i.qty));
+  assert.equal(hold.bundleableQuantity({ qty: 2, sellOnWhatnot: true, whatnotShowOnly: true }), 1, 'one copy stays for the auction');
+  assert.equal(hold.bundleableQuantity({ qty: 1, sellOnWhatnot: true, whatnotShowOnly: true }), 0, 'the last copy never goes in a bundle');
+  assert.equal(hold.bundleableQuantity({ qty: 2, sellOnWhatnot: true, whatnotShowOnly: false }), 2, 'Buy It Now copies can all bundle');
+  assert.ok(src.includes('const max = Math.min(...g.rows.map(r => bundleableQuantity(r)));') && src.includes("if(bundleableQuantity(it) < 1) throw new Error('the last copy of '"));
+  assert.ok(src.includes('(1 held for its Whatnot auction)'));
+  console.log('A Whatnot auction cover keeps a copy out of bundles: passed'); }

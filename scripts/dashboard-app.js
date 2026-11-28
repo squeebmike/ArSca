@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.11.28.4-byterider-tap';
+const APP_VERSION = '2026.11.28.5-bundle-holdback';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -27876,6 +27876,10 @@ function connectingBundleText(rows, parts, sizeKnown, label){
   ].join('\n\n');
   return { name, description, complete };
 }
+// A cover listed as a Whatnot show auction keeps 1 copy out of bundles (store, 2026-11-28: a pre-bid on the Tommy Oliver
+// cover -- "can you fix it?"): bundling every copy would leave the auction, and its pre-bids, with no book behind it.
+function bundleHoldBack(i){ return i && i.sellOnWhatnot === true && i.whatnotShowOnly === true ? 1 : 0; }
+function bundleableQuantity(i){ return Math.max(0, inventoryAvailableQuantity(i) - bundleHoldBack(i)); }
 function connectingSetParts(rows){ const m = rows.map(r => String(r.name || '').match(/(\d+)\s*-\s*PART/i)).find(Boolean); return m ? Number(m[1]) : 0; }
 function connectingSetGroups(){
   const by = new Map();
@@ -27906,13 +27910,13 @@ function openConnectingBundleMaker(){
   const box = document.createElement('div'); box.id = 'connect-bundle-maker';
   box.style.cssText = 'position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.72);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 10px';
   const card = (g, gi) => {
-    const max = Math.min(...g.rows.map(r => inventoryAvailableQuantity(r)));
+    const max = Math.min(...g.rows.map(r => bundleableQuantity(r)));
     const price = g.rows.reduce((t, r) => t + (Number(r.market || r.salePrice || 0) || 0), 0);
     const title = String(g.rows[0].name || '').split(' -- ')[0].replace(/\s*#\d+.*$/, '').trim();
     const name = connectingBundleText(g.rows, g.parts, g.sizeKnown, g.key).name;
     return `<div class="cb-group" data-g="${gi}" style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px;${g.complete ? '' : 'opacity:.8'}">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="color:${g.complete ? 'var(--g)' : 'var(--gold)'};font-size:11px">${g.complete ? '✓ COMPLETE SET' : g.sizeKnown ? '⚠ ' + g.rows.length + ' OF ' + g.parts + ' PARTS IN STOCK' : '⚠ ' + g.rows.length + ' PIECES -- SET SIZE UNKNOWN'}</b><label style="font-size:10px"><input type="checkbox" class="cb-on" ${g.complete ? 'checked' : ''}> MAKE THESE</label></div>
-      ${g.rows.map(r => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:11px"><input type="checkbox" class="cb-piece" value="${esc(r.id)}" checked>${r.image ? `<img src="${esc(typeof prhCover === 'function' ? prhCover(r.image, 'small') : r.image)}" alt="" style="width:26px;height:39px;object-fit:cover;border-radius:3px">` : ''}<span style="flex:1;min-width:0">${esc(r.name)}</span><span style="color:var(--dim)">×${inventoryAvailableQuantity(r)} · $${(Number(r.market || r.salePrice || 0) || 0).toFixed(2)}</span></label>`).join('')}
+      ${g.rows.map(r => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:11px"><input type="checkbox" class="cb-piece" value="${esc(r.id)}" checked>${r.image ? `<img src="${esc(typeof prhCover === 'function' ? prhCover(r.image, 'small') : r.image)}" alt="" style="width:26px;height:39px;object-fit:cover;border-radius:3px">` : ''}<span style="flex:1;min-width:0">${esc(r.name)}</span><span style="color:var(--dim)">×${inventoryAvailableQuantity(r)}${bundleHoldBack(r) ? ' <b style="color:var(--gold)">(1 held for its Whatnot auction)</b>' : ''} · $${(Number(r.market || r.salePrice || 0) || 0).toFixed(2)}</span></label>`).join('')}
       <div style="display:grid;grid-template-columns:1fr 90px 90px;gap:6px;margin-top:6px;font-size:10px">
         <label>NAME<input class="cb-name tsi" value="${esc(name)}" data-auto="${esc(name)}" maxlength="160" style="width:100%"></label>
         <label>HOW MANY<input class="cb-count tsi" type="number" min="1" max="${max}" value="${max}" style="width:100%"></label>
@@ -27952,6 +27956,7 @@ function openConnectingBundleMaker(){
           for(const id of j.ids){
             const it = all.find(x => x.id === id);
             if(!it || !inventoryItemBundleEligible(it)) throw new Error('a piece ran out: ' + (it ? it.name : id));
+            if(bundleableQuantity(it) < 1) throw new Error('the last copy of ' + it.name + ' is held for its Whatnot auction');
             if(inventoryAvailableQuantity(it) === 1) items.push(it); else items.push(...await splitInventoryCopies(it, 1));
           }
           sets.push(items);
