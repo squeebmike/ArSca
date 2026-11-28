@@ -62,3 +62,8 @@ console.log('Connecting set bundles, the Connecting filter, arrived covers to th
   assert.ok(src.includes('const max = Math.min(...g.rows.map(r => bundleableQuantity(r)));') && src.includes("if(bundleableQuantity(it) < 1) throw new Error('the last copy of '"));
   assert.ok(src.includes('(1 held for its Whatnot auction)'));
   console.log('A Whatnot auction cover keeps a copy out of bundles: passed'); }
+// 2026-11-28: "how to see bundles in inventory tab?" -- a 🎁 Bundles filter next to 🧩 Connecting.
+{ const src = fs.readFileSync('scripts/dashboard-app.js', 'utf8'), html = fs.readFileSync('dashboard.html', 'utf8');
+  assert.ok(html.includes(`onclick="setF('listing','bundles',this)"`) && html.includes('🎁 Bundles</button>'));
+  assert.ok(src.includes("if(listing === 'bundles') return i.isBundle === true && (i.status || 'in_stock') === 'in_stock';"));
+  console.log('Bundles filter in Inventory: passed'); }
