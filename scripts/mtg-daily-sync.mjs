@@ -8,7 +8,7 @@
 // Pokemon: a change under 10% is applied, a bigger one waits in PRICE SYNC.
 // A played copy (LP/MP/HP/DMG) is left to the dashboard's own sync, which
 // prices conditions through JustTCG.
-import { pacificDay, pacificHour, SMALL_CHANGE_PCT, tcgPlayerIdOf, checkedToday, marketOf, ruled, markPriceReview } from './pokemon-daily-sync.mjs';
+import { pacificDay, pacificHour, SMALL_CHANGE_PCT, autoApplies, tcgPlayerIdOf, checkedToday, marketOf, ruled, markPriceReview } from './pokemon-daily-sync.mjs';
 
 export const MTG_SYNC_BATCH = 60;
 export const MTG_SYNC_START_HOUR = 3; // Pacific
@@ -52,7 +52,7 @@ export function planMtgRow(row, pricepoints, now = Date.now()) {
   const src = { priceSource: 'TCGplayer market (server sync)', marketPriceSource: 'TCGplayer' };
   if (old > 0 && Math.abs(fresh - old) < 0.01) return { kind: 'unchanged', data: { ...checked, ...src, priceUpdatedAt: at, lastPriceUpdate: at, stalePrice: false, livePriceStatus: 'live' } };
   const deltaPct = old > 0 ? Math.abs(fresh - old) / old * 100 : 100;
-  if (old > 0 && deltaPct >= SMALL_CHANGE_PCT) {
+  if (old > 0 && !autoApplies(old, fresh)) {
     return { kind: 'review', data: checked, proposal: { itemId: row.id, name: d.name || '', oldPrice: old, newPrice: fresh, deltaPct: Math.round(deltaPct * 10) / 10, direction: fresh >= old ? 'up' : 'down', lastUpdated: at, tcgPlayerId: tcgPlayerIdOf(d), source: 'TCGplayer market (MTG server sync)', at } };
   }
   const locked = Number(d.priceOverride || 0) > 0;

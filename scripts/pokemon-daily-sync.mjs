@@ -12,6 +12,13 @@
 export const SERVER_SYNC_BATCH = 60;
 export const SERVER_SYNC_START_HOUR = 3; // Pacific
 export const SMALL_CHANGE_PCT = 10;
+// (store, 2026-11-30: "Do all three ... let small, sensible changes apply on their own") -- an exact match applies by
+// itself when it moves less than half and less than $25; anything bigger still waits in PRICE SYNC.
+export const AUTO_APPLY_PCT = 50, AUTO_APPLY_DOLLARS = 25;
+export function autoApplies(old, fresh) {
+  if (!(old > 0) || !(fresh > 0)) return false;
+  return Math.abs(fresh - old) / old * 100 < AUTO_APPLY_PCT && Math.abs(fresh - old) <= AUTO_APPLY_DOLLARS;
+}
 const LANGUAGE_UNPRICED = /traditional chinese|chinese|\bkorean\b|\bthai\b|\bindonesian\b|\bgerman\b|\bfrench\b|\bitalian\b|\bspanish\b|\bportuguese\b|繁體|简体|中文|한국어/i;
 const SLAB_RE = /\b(PSA|BGS|BECKETT|CGC|SGC|TAG|HGA)\s*(?:GEM\s*(?:MINT|MT)\s*|MINT\s*|PRISTINE\s*)?(10|[1-9](?:\.5)?)(?![\d.])/i;
 const SEALED_RE = /\b(etb|elite[\s-]*trainer[\s-]*box|booster[\s-]*(box|display|bundle|pack)|premium[\s-]*(figure[\s-]*)?collection|collection[\s-]*box|build[\s-]*&?[\s-]*battle|blister|\btin\b|booster bundle)\b/i;
@@ -115,7 +122,7 @@ export function planRow(row, card, now = Date.now()) {
   const snapshot = { pokemonPriceTrackerLastUpdated:lastUpdated, pokemonPriceTrackerPrices:card.prices || null, pokemonPriceTrackerVariants:card.prices?.variants || null };
   if (old > 0 && Math.abs(fresh - old) < 0.01) return { kind:'unchanged', data:{ ...checked, ...snapshot, priceUpdatedAt:at, lastPriceUpdate:lastUpdated, stalePrice:false, livePriceStatus:'live', priceSource:'PokemonPriceTracker server sync' } };
   const deltaPct = old > 0 ? Math.abs(fresh - old) / old * 100 : 100;
-  if (old > 0 && deltaPct >= SMALL_CHANGE_PCT) {
+  if (old > 0 && !autoApplies(old, fresh)) {
     return { kind:'review', data:checked, proposal:{ itemId:row.id, name:d.name || '', oldPrice:old, newPrice:fresh, deltaPct:Math.round(deltaPct * 10) / 10, direction:fresh >= old ? 'up' : 'down', lastUpdated, tcgPlayerId:tcgPlayerIdOf(d), prices:card.prices || null, variants:card.prices?.variants || null, at } };
   }
   const locked = Number(d.priceOverride || 0) > 0;

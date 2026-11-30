@@ -14,7 +14,64 @@
 // its title -- waits in PRICE SYNC for review. A batch each hour from 3 AM
 // Pacific until all are checked. Cards with no PriceCharting link are left to
 // the dashboard's own sync (it searches by name).
-import { pacificDay, pacificHour, SMALL_CHANGE_PCT, markPriceReview } from './pokemon-daily-sync.mjs';
+import { pacificDay, pacificHour, SMALL_CHANGE_PCT, autoApplies, markPriceReview } from './pokemon-daily-sync.mjs';
+
+// BETTER MATCHES (2026-11-30: "Any way to get more accurate prices and matches?" -- a regular Jean Grey #1 Ito cover was
+// matched by title to the $199.99 1:100 virgin). A title match is thrown out when the cover's kind doesn't agree:
+// a ratio (and its number), virgin, foil, sketch/blank, facsimile, newsstand, a reprint -- on one side and not the other.
+// Covers named in brackets on PriceCharting ("[Ito Virgin 1:100]") also need one of their names in ours.
+const KIND_WORDS = { virgin: /\bvirgin\b/i, foil: /\bfoil\b/i, sketch: /\b(sketch|blank)\b/i, facsimile: /\bfacsimile\b/i, newsstand: /\bnewsstand\b/i, reprint: /\b(2nd|second|3rd|third)\s+print/i };
+const GENERIC = /^(cover|cvr|variant|var|edition|the|and|of|by|art|ratio|incentive|inc|regular|main|standard|copy|copies|issue|comic|comics|book|marvel|dc|image|boom|idw|dynamite|connecting|homage|color|block|black|white|red|blue|green|gold|silver|card|stock|cardstock|wraparound|virgin|foil|sketch|blank|[a-z])$/i;
+export function variantMismatch(ours = '', theirs = '') {
+  const a = String(ours), b = String(theirs);
+  const ratio = t => (t.match(/\b1\s*:\s*(\d{1,4})\b/) || [])[1] || '';
+  if (ratio(a) !== ratio(b)) return 'ratio';
+  for (const [k, re] of Object.entries(KIND_WORDS)) if (re.test(a) !== re.test(b)) return k;
+  const bracket = (b.match(/\[([^\]]+)\]/) || [])[1] || '';
+  const names = bracket.split(/[\s,/&.-]+/).filter(w => w.length >= 3 && !GENERIC.test(w));
+  if (names.length && !names.some(w => new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(a))) return 'cover';
+  return '';
+}
+
+// NEW BOOKS WITH NO PRICECHARTING PRICE YET: eBay's sold listings (SoldComps), checked at most once a week a book and a
+// few a run. The search is the series, issue and the cover's own names; lots, slabs, signed copies and other covers'
+// kinds are left out; the middle sale is the price -- never below the cover price. 8+ sales and a sensible change
+// apply by themselves; fewer, or a big jump, wait in PRICE SYNC.
+export const SOLD_LOOKUPS_PER_RUN = 12, SOLD_RECHECK_DAYS = 7, SOLD_MIN_SALES = 3, SOLD_AUTO_SALES = 8;
+export function comicSoldQuery(d = {}) {
+  let t = String(d.name || d.title || '').split(' -- ')[0];
+  t = t.replace(/\((?:MR|OF \d+|ONE SHOT|NET|RES)\)/gi, ' ').replace(/\bMarvel\b\s*-\s*PRESALE|-\s*PRESALE|PRESALE/gi, ' ')
+    .replace(/\b(?:COVER|CVR)\s+[A-Z]{1,2}\b/gi, ' ').replace(/\b(?:VARIANT|VAR|CARD STOCK|CARDSTOCK)\b/gi, ' ').replace(/\bINC(?:V)?\b/gi, ' ')
+    .replace(/[()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.slice(0, 90);
+}
+const BAD_COMP = /\b(lot|lots|set of|bundle|run|collection|cgc|cbcs|pgx|graded|slab|signed|sketched|remark|ss\b|facsimile|tpb|hardcover|omnibus|poster|print run|choose|pick|you pick|complete set|\d+\s*(books|comics|issues))\b/i;
+export function soldPriceFromComps(d = {}, comps = []) {
+  const ours = [d.name, d.title, d.variant].filter(Boolean).join(' ');
+  const issue = (String(d.name || '').match(/#\s*(\d+)/) || [])[1] || '';
+  const ok = comps.filter(c => { const t = String(c.title || ''); const p = Number(c.price) || 0;
+    return p > 0 && !BAD_COMP.test(t) && (!issue || new RegExp('(#|\\b)' + issue + '\\b').test(t)) && !variantMismatch(ours, t.replace(/\[|\]/g, ' ')); });
+  const prices = ok.map(c => Number(c.price)).sort((x, y) => x - y);
+  if (prices.length < SOLD_MIN_SALES) return { price: 0, sales: prices.length };
+  const mid = prices.length % 2 ? prices[(prices.length - 1) / 2] : (prices[prices.length / 2 - 1] + prices[prices.length / 2]) / 2;
+  return { price: Math.round(mid * 100) / 100, sales: prices.length };
+}
+export function planSold(row, sold, { now = Date.now(), cover = 0 } = {}) {
+  const d = row.data || {}, at = new Date(now).toISOString();
+  const checked = { ...d, priceSyncCheckedAt: at, soldCompsCheckedAt: at, soldCompsSales: sold.sales, soldCompsMedian: sold.price || 0 };
+  if (!(sold.price > 0)) return { kind: 'no-price', data: checked };
+  const fresh = Math.max(sold.price, cover || 0), old = marketOf(d), source = 'eBay sold (' + sold.sales + ' sales)';
+  if (old > 0 && Math.abs(fresh - old) < 0.01) return { kind: 'unchanged', data: { ...checked, priceUpdatedAt: at, lastPriceUpdate: at, marketPriceSource: source } };
+  const deltaPct = old > 0 ? Math.abs(fresh - old) / old * 100 : 100;
+  if (!(old > 0) || sold.sales < SOLD_AUTO_SALES || !autoApplies(old, fresh)) {
+    return { kind: 'review', data: checked, proposal: { itemId: row.id, name: d.name || '', oldPrice: old, newPrice: fresh, deltaPct: Math.round(deltaPct * 10) / 10, direction: fresh >= old ? 'up' : 'down',
+      mode: 'comic-live', source, matchStatus: 'eBay sold listings -- ' + sold.sales + ' sales (check the cover)', pricePath: 'ebay.sold.median', lastUpdated: at, at } };
+  }
+  const locked = Number(d.priceOverride || 0) > 0;
+  const list = locked ? {} : { salePrice: ruled(fresh, d.priceRule), listPrice: ruled(fresh, d.priceRule) };
+  return { kind: 'applied', oldPrice: old, newPrice: fresh, data: { ...checked, ...list, market: fresh, price: fresh, displayPrice: fresh, marketPrice: fresh, rawMarketPrice: fresh,
+    lastMarketPrice: old, previousMarketPrice: old, marketPriceSource: source, priceSource: source + ' server sync', priceSyncRequestPath: 'ebay.sold.median', lastPriceUpdate: at, priceUpdatedAt: at, stalePrice: false, livePriceStatus: 'live' } };
+}
 
 export const PC_SYNC_BATCH = 80;
 export const PC_SYNC_START_HOUR = 3; // Pacific
@@ -192,6 +249,8 @@ export function planRow(row, kind, product, { viaTitle = false, now = Date.now()
   const d = row.data || {};
   const at = new Date(now).toISOString();
   const checked = { ...d, priceSyncCheckedAt: at };
+  // A title match whose cover doesn't agree is thrown out (2026-11-30).
+  if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || ''); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
   const okProduct = product && product.productId && (kind !== 'comic' || /^comic books\b/i.test(String(product.consoleName || '')));
   const guide = okProduct ? (kind === 'comic' ? comicGuidePrice(d, product) : kind === 'game' ? gameGuidePrice(d, product) : sportsGuidePrice(d, product)) : null;
   const fresh = money(guide?.price);
@@ -213,7 +272,7 @@ export function planRow(row, kind, product, { viaTitle = false, now = Date.now()
     return { kind: 'unchanged', data: { ...checked, ...link, priceUpdatedAt: at, lastPriceUpdate: at, stalePrice: false, livePriceStatus: 'live', marketPriceSource: source, priceSource: source + ' server sync' } };
   }
   const deltaPct = old > 0 ? Math.abs(fresh - old) / old * 100 : 100;
-  if (viaTitle || (old > 0 && deltaPct >= SMALL_CHANGE_PCT)) {
+  if (viaTitle || (old > 0 && !autoApplies(old, fresh))) {
     return { kind: 'review', data: checked, proposal: {
       itemId: row.id, name: d.name || '', oldPrice: old, newPrice: fresh, deltaPct: Math.round(deltaPct * 10) / 10, direction: fresh >= old ? 'up' : 'down',
       mode: kind === 'comic' ? 'comic-live' : 'sports-live', source, matchStatus: viaTitle ? 'PriceCharting title match (server daily check) -- check the cover' : 'exact PriceCharting product (server daily check)',
@@ -239,7 +298,7 @@ export function dueForCheck(kind, d = {}, now = Date.now()) {
 }
 export function nextBatch(rows = [], now = Date.now(), size = PC_SYNC_BATCH) {
   return rows.map(row => ({ row, kind: syncKind(row) })).filter(x => x.kind && dueForCheck(x.kind, x.row.data, now))
-    .filter(x => pricechartingIdOf(x.kind, x.row.data) || (x.kind === 'comic' && (comicFullUpc(x.row.data) || comicTitleHint(x.row.data) || !comicHasAnyPrice(x.row.data))))
+    .filter(x => pricechartingIdOf(x.kind, x.row.data) || (x.kind === 'comic' && (comicFullUpc(x.row.data) || comicTitleHint(x.row.data) || !comicHasAnyPrice(x.row.data) || soldDue(x.row.data, now)))) // (2026-11-30) or due an eBay sold check
     .sort((a, b) => String(a.row.data?.priceSyncCheckedAt || '').localeCompare(String(b.row.data?.priceSyncCheckedAt || '')))
     .slice(0, size);
 }
@@ -249,7 +308,7 @@ export function nextBatch(rows = [], now = Date.now(), size = PC_SYNC_BATCH) {
 // each); the API caps a request at 1,000 rows and the answer was too big to
 // use, so nothing was checked. Now: comic and sports rows only, these keys
 // only, a page at a time.
-const PICK_KEYS = ['category', 'archivedAt', 'dropship', 'ownershipType', 'source', 'priceSyncCheckedAt',
+const PICK_KEYS = ['category', 'archivedAt', 'dropship', 'ownershipType', 'source', 'priceSyncCheckedAt', 'soldCompsCheckedAt',
   'pricechartingProductId', 'providerProductId', 'sourceProductId', 'providerUrl', 'upc', 'barcode',
   'name', 'title', 'series', 'issue', 'issueNumber', 'variant', 'comicMetadata', 'selectedComicCover', 'externalRefs', 'focComicDetail',
   // For the cover-price fallback: a comic with none of these is picked too.
@@ -305,7 +364,8 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
   // finished -- before, nothing was saved until all 80 were looked up, and
   // the same 80 were picked again every hour. No new group starts after
   // the time budget.
-  const queue = [];
+  const queue = [], settled = new Set();
+  let soldBudget = deps.soldBudget ?? SOLD_LOOKUPS_PER_RUN;
   const deadline = Date.now() + (deps.budgetMs ?? 8 * 60 * 1000);
   for (let g = 0; g < batch.length; g += CHUNK) {
     if (g > 0 && Date.now() >= deadline) { out.stoppedEarly = true; break; }
@@ -355,11 +415,23 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
       let plan;
       try {
         // One odd item can't stop the rest.
-        plan = markPriceReview(planRow(row, kind, hit.product, { viaTitle: hit.viaTitle, now, sku: skus.get(String(row.data?.focSkuId || '')) || null }), now);
+        plan = planRow(row, kind, hit.product, { viaTitle: hit.viaTitle, now, sku: skus.get(String(row.data?.focSkuId || '')) || null });
+        if (plan.rejected) out.rejected = (out.rejected || 0) + 1;
+        // No PriceCharting price for a comic that has one of its own: eBay's sold listings, a few a run.
+        if (plan.kind === 'no-price' && kind === 'comic' && deps.soldComps && soldBudget > 0 && comicHasAnyPrice(row.data) && soldDue(row.data, now)) {
+          soldBudget--; out.soldLookups = (out.soldLookups || 0) + 1;
+          let comps = []; try { comps = (await deps.soldComps(comicSoldQuery(row.data))) || []; } catch (_) {}
+          const sold = soldPriceFromComps(row.data, comps);
+          const cover = comicCoverPrice(row.data, skus.get(String(row.data?.focSkuId || '')) || null);
+          plan = planSold({ ...row, data: plan.data }, sold, { now, cover });
+          if (plan.kind !== 'no-price') out.soldPriced = (out.soldPriced || 0) + 1;
+        }
+        plan = markPriceReview(plan, now);
         const res = await deps.db(`inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${s}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: plan.data, updated_at: new Date(now).toISOString() }) });
         if (res?.response && !res.response.ok) throw new Error('save failed');
       } catch (e) { out.failed++; (out.errors ||= []).length < 5 && out.errors.push(row.id + ': ' + String(e.message || e).slice(0, 120)); continue; }
       out.checked++;
+      if (plan.kind !== 'review') settled.add(row.id); // off the review list
       if (plan.kind === 'applied') out.applied++;
       else if (plan.kind === 'unchanged') out.unchanged++;
       else if (plan.kind === 'review') { out.review++; queue.push(plan.proposal); }
@@ -373,10 +445,11 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
     // stop here; the next run picks up the same items.
     if (groupFailedAll) { out.stoppedEarly = true; out.stopReason = 'PriceCharting unavailable: ' + (out.lookupError || ''); break; }
   }
-  if (queue.length) {
+  if (queue.length || settled.size) {
     const key = 'price-sync-review:' + storeId;
     const existing = (await deps.kvGet(key)) || [];
     const merged = new Map(existing.map(p => [p.itemId, p]));
+    for (const id of settled) merged.delete(id); // applied, unchanged or thrown out: off the review list
     for (const p of queue) merged.set(p.itemId, p);
     await deps.kvPut(key, [...merged.values()].slice(-500));
   }
@@ -384,3 +457,4 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
   return out;
 }
 export { TRANSIENT_LOOKUP };
+export function soldDue(d = {}, now = Date.now()) { const at = Date.parse(d.soldCompsCheckedAt || ''); return !Number.isFinite(at) || now - at >= SOLD_RECHECK_DAYS * 86400000; }

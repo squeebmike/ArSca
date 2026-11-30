@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.11.30.8-inventory-sort';
+const APP_VERSION = '2026.11.30.9-price-accuracy';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -12194,7 +12194,8 @@ async function claimServerPriceSyncReview(){
     const common = { item:{ ...item }, oldPrice, newPrice, rawNewPrice:newPrice,
       delta, deltaPct:Number(p.deltaPct) || (oldPrice > 0 ? Math.abs(delta / oldPrice) * 100 : 100), isBig:big, direction,
       label:big ? (direction === 'up' ? 'BIG INCREASE' : 'BIG DROP') : (direction === 'up' ? 'increase' : 'drop'),
-      cacheAge:'server', lastUpdated:p.lastUpdated || p.at, selected:true };
+      // A title match or an eBay sold price that jumps more than half starts unticked -- check the cover first (2026-11-30).
+      cacheAge:'server', lastUpdated:p.lastUpdated || p.at, selected:!(/title match|eBay sold/i.test(String(p.matchStatus || '')) && (Number(p.deltaPct) || 0) > 50) };
     // Comics and sports from the server's daily PriceCharting check
     // (scripts/pricecharting-daily-sync.mjs) apply like their own syncs.
     if(p.mode === 'comic-live') return { ...common, mode:'comic-live', provider:'comic', source:p.source || 'PriceCharting comic sync',
