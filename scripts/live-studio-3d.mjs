@@ -6,6 +6,7 @@
 // bundled in assets/vendor so the stream never waits on a CDN. The overlay
 // falls back to the flat sprites when WebGL isn't there.
 import * as THREE from '../assets/vendor/three-0.160.0.module.min.js';
+import { CAMEOS } from './cameos-3d.mjs?v=1';
 
 export const THREE_VERSION = THREE.REVISION;
 const TAU = Math.PI * 2;
@@ -264,7 +265,7 @@ const BUILD = {
     let gooOn = false, gooK = 0, gooAt = 0;
     const seeded = (k, m) => ((Math.sin(k * 12.9898 + m * 78.233) * 43758.5453) % 1 + 1) % 1; // fixed per particle, no dice
     const ease = (a, b, k) => a + (b - a) * (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
-    return { mode(name, on) { if (name === 'goo') { gooOn = !!on; gooAt = -1; } }, tick(t) {
+    return { parts: { fist, foreL, head, body }, mode(name, on) { if (name === 'goo') { gooOn = !!on; gooAt = -1; } }, tick(t) {
       // The goo: spreading in over 1.5 s (or peeling back off), from the gauntlet up.
       if (gooAt < 0) gooAt = t; const gk = gooOn ? Math.min(1, (t - gooAt) / 1.5) : Math.max(0, gooK - 0.05); gooK = gk;
       for (const o of gooMats) { o.m.color.copy(o.c).lerp(gooBlack, gk); if ('shininess' in o.m) o.m.shininess = o.sh + (220 - o.sh) * gk; }
@@ -478,6 +479,50 @@ const BUILD = {
   },
 
 
+  // CLAWED FISTER (store, 2026-11-30: "New fister version?? ... wolverine?"): our own take -- Mr Fister with three
+  // steel claws out of the gauntlet's knuckles and three out of his bare fist, glinting. No one else's costume.
+  fisterclaws(root) {
+    const f = BUILD.fister(root), doc = typeof document !== 'undefined';
+    const steel = new THREE.MeshPhongMaterial({ color: 0xdfe6ee, shininess: 260, specular: 0xffffff, envMap: doc ? icebergMaps.env() : null, reflectivity: 0.55, combine: THREE.MixOperation });
+    const claws = (parent, y, xs, len, s = 1) => xs.map(x => { const c = add(parent, new THREE.Mesh(new THREE.ConeGeometry(0.028 * s, len, 4), steel), x, y - len / 2, 0.02); c.rotation.x = Math.PI; c.scale.z = 0.3; return c; });
+    const blades = [...claws(f.parts.fist, -0.22, [-0.07, 0, 0.07], 0.55), ...claws(f.parts.foreL, -0.52, [-0.04, 0, 0.04], 0.45, 0.85)];
+    const glints = blades.map((b, k) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: doc ? icebergMaps.glint() : null, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(0.16); sp.position.set(0, 0.1, 0.02); b.add(sp); return { sp, k }; });
+    let t0 = -1;
+    return { ...f, mode(name, on) { if (name === 'play') t0 = -1; else f.mode?.(name, on); }, tick(t) {
+      f.tick(t); if (t0 < 0) t0 = t;
+      // They shoot out over a quarter second at the start, then catch the light one after another.
+      const out = Math.min(1, (t - t0) / 0.25);
+      for (const b of blades) b.scale.set(1, Math.max(0.001, out), 0.3);
+      for (const { sp, k } of glints) { const ph = (t * 0.9 + k * 0.17) % 1; sp.material.opacity = ph < 0.12 ? Math.sin(ph / 0.12 * Math.PI) : 0; sp.position.y = -0.2 + ph * 0.4; }
+    } };
+  },
+  // INK & BLOSSOM FISTER (2026-11-30: "Peach momoko version?"): our own soft painted look, not anyone's art -- Mr
+  // Fister in pale washes of colour with an ink outline, a red sun behind him and cherry blossom drifting past.
+  fisterink(root) {
+    const doc = typeof document !== 'undefined';
+    const sun = add(root, new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), new THREE.MeshBasicMaterial({ color: 0xe8473c, transparent: true, opacity: 0.85, depthWrite: false })), 0, 0.55, -1.2);
+    const f = BUILD.fister(root);
+    const paper = new THREE.Color(0xf6efe2), ink = new THREE.MeshBasicMaterial({ color: 0x1b1620, side: THREE.BackSide });
+    const meshes = []; root.traverse(o => { if (o.isMesh && o !== sun && o.material && !o.material.transparent && o.material.type !== 'MeshBasicMaterial') meshes.push(o); });
+    const washed = new Map();
+    for (const o of meshes) {
+      const m0 = o.material; let m = washed.get(m0);
+      if (!m) { const c = (m0.color || new THREE.Color(0xffffff)).clone(), g = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; c.lerp(new THREE.Color(g, g, g), 0.35).lerp(paper, 0.45); m = new THREE.MeshLambertMaterial({ color: c, map: m0.map || null }); washed.set(m0, m); }
+      o.material = m;
+      const hull = new THREE.Mesh(o.geometry, ink); hull.scale.setScalar(1.06); o.add(hull); // the ink line round each shape
+    }
+    const petals = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xffc4d6, size: 0.13, map: doc ? icebergMaps.glint() : null, transparent: true, opacity: 0.95, depthWrite: false }));
+    petals.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(60 * 3), 3)); root.add(petals);
+    const fixedI = (k, m) => ((Math.sin(k * 12.9898 + m * 78.233) * 43758.5453) % 1 + 1) % 1;
+    return { ...f, tick(t) {
+      f.tick(t);
+      sun.scale.setScalar(1 + Math.sin(t * 0.8) * 0.02);
+      const pp = petals.geometry.attributes.position;
+      for (let k = 0; k < pp.count; k++) { const life = (t * (0.07 + 0.08 * fixedI(k, 1)) + fixedI(k, 2)) % 1; pp.setXYZ(k, 1.5 - life * 3 + Math.sin(t * 2 + k) * 0.12, 1.6 - life * 3.1 + Math.sin(t * 1.3 + k * 2) * 0.1, (fixedI(k, 3) - 0.3) * 1.2); }
+      pp.needsUpdate = true;
+    } };
+  },
+  ...CAMEOS,
   scalper(root) {
     const coat = flat(0xc98a4b), hood = flat(0x2b2f3a), skin = mat(0xf2c38b);
     const body = add(root, cyl(0.42, 0.78, 1.5, coat, 9), 0, -0.25, 0);
