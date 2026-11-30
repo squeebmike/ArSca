@@ -21066,6 +21066,8 @@ async function runScheduledPriceChartingServerSync(env) {
         kvPut: (k, v) => env.LBA_KV.put(k, JSON.stringify(v), { expirationTtl: 14 * 86400 }),
         products: ids => internal('/pricing/pricecharting/products/batch', { ids }, 'products'),
         comicLookup: items => internal('/pricing/pricecharting/comics/by-upc', { items }, 'comicLookup'),
+        // New books PriceCharting has no price for yet: eBay sold listings (2026-11-30), a few a run.
+        soldComps: env.SOLDCOMPS_API_KEY ? async query => { calls.soldComps = (calls.soldComps || 0) + 1; const sc = await fetchSoldCompsProvider(env, query, 60); return (sc.comps || []).map(c => ({ title: c.title, price: c.price || c.total })); } : null,
       };
       const result = await runPriceChartingServerSync(storeId, deps);
       if (result.checked) console.log('PriceCharting server sync', storeId, JSON.stringify(result));

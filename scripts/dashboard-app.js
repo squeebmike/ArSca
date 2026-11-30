@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.11.30.8-inventory-sort';
+const APP_VERSION = '2026.11.30.10-match-check';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -12170,6 +12170,18 @@ function serverHandlesPokemonPrice(item = {}){
   return true;
 }
 // Its big changes come here for review, same as the dashboard's own.
+// (2026-11-30: "How can we tell if something has a bad match?") -- each change says what it was matched to: the
+// PriceCharting product (a link to check it), and how -- by barcode/saved link (exact), by title only (check the
+// cover), or eBay sold listings. A title match in a different year than ours is flagged.
+function priceSyncMatchLine(p){
+  const name=String(p.pricechartingProductName||'').trim(),url=String(p.providerUrl||'').trim(),how=String(p.matchStatus||'');
+  if(!name&&!/eBay sold/i.test(how))return '';
+  const title=/title match/i.test(how),ebay=/eBay sold/i.test(how);
+  const ourYear=Number(p.item?.year||String(p.item?.release_date||'').slice(0,4))||0,theirYear=Number((name.match(/\((\d{4})\)/)||[])[1])||0;
+  const yearOff=ourYear&&theirYear&&Math.abs(ourYear-theirYear)>1;
+  const tag=ebay?'<b style="color:var(--gold)">eBay SOLD</b>':title?'<b style="color:var(--gold)">TITLE MATCH -- CHECK THE COVER</b>':'<b style="color:var(--g)">EXACT</b>';
+  return `<div style="font-size:10px;margin-top:3px;line-height:1.35">${tag} ${name?'→ '+(/^https:\/\//.test(url)?`<a href="${escHtml(url)}" target="_blank" rel="noopener" style="color:var(--text)">${escHtml(name)} ↗</a>`:escHtml(name)):''}${yearOff?` <b style="color:#ff6b6b">· DIFFERENT YEAR (ours ${ourYear})</b>`:''}</div>`;
+}
 async function claimServerPriceSyncReview(){
   // Handed over once, so wait for the inventory they point at.
   if(getAccountContext().isDemo || !requireOwnerAdmin() || !(all || []).length) return 0;
@@ -12194,7 +12206,8 @@ async function claimServerPriceSyncReview(){
     const common = { item:{ ...item }, oldPrice, newPrice, rawNewPrice:newPrice,
       delta, deltaPct:Number(p.deltaPct) || (oldPrice > 0 ? Math.abs(delta / oldPrice) * 100 : 100), isBig:big, direction,
       label:big ? (direction === 'up' ? 'BIG INCREASE' : 'BIG DROP') : (direction === 'up' ? 'increase' : 'drop'),
-      cacheAge:'server', lastUpdated:p.lastUpdated || p.at, selected:true };
+      // A title match or an eBay sold price that jumps more than half starts unticked -- check the cover first (2026-11-30).
+      cacheAge:'server', lastUpdated:p.lastUpdated || p.at, selected:!(/title match|eBay sold/i.test(String(p.matchStatus || '')) && (Number(p.deltaPct) || 0) > 50) };
     // Comics and sports from the server's daily PriceCharting check
     // (scripts/pricecharting-daily-sync.mjs) apply like their own syncs.
     if(p.mode === 'comic-live') return { ...common, mode:'comic-live', provider:'comic', source:p.source || 'PriceCharting comic sync',
@@ -13051,6 +13064,7 @@ function renderPriceSyncProposal(){
       <div style="flex:1;min-width:0">
         <div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(priceSyncItemTitle(p.item))}</div>
         <div style="font-size:10px;color:var(--dim)">${escHtml(p.item.set||'')}${(p.item.card_number || p.item.cardNumber)?' · #'+escHtml(p.item.card_number || p.item.cardNumber):''} · ${escHtml(p.mode === 'live' ? 'live ' + (p.matchStatus || 'match') : p.mode === 'mtg-live' ? (p.matchStatus || 'live MTG match') : p.mode === 'mtg-offline' ? (p.matchStatus || 'offline MTG match') : p.mode === 'comic-live' ? (p.matchStatus || 'live comic match') : p.mode === 'pocket-scout' ? (p.matchStatus || 'eBay sold comp match') : (p.mode === 'other-live' || p.mode === 'sports-live' || p.mode === 'pc-live') ? (p.matchStatus || 'live match') : 'cached')} · ${escHtml(p.source || '')}${p.lastUpdated?' · '+escHtml(String(p.lastUpdated).slice(0,10)):''}</div>
+        ${priceSyncMatchLine(p)}
         ${p.mode === 'live' && p.sealed && (p.isBig || showAdminDebug()) ? `<div style="font-size:8px;color:var(--gold);margin-top:3px;font-family:monospace">Debug: attemptedQueries [${escHtml((p.attemptedQueries||[]).join(' | ')||'none')}] / matchedProduct="${escHtml(p.matchedProductName||'')}" / matchedSet="${escHtml(p.matchedProductSet||'')}" / matchedTcgPlayerId=${escHtml(p.matchedTcgPlayerId||'')} / prices.market=${escHtml(String(p.prices?.market?.price ?? p.prices?.market ?? ''))} / card.marketPrice=${escHtml(String(p.rawDebug?.marketPrice ?? ''))} / card.price=${escHtml(String(p.rawDebug?.price ?? ''))} / unopenedPrice=${escHtml(String(p.rawDebug?.unopenedPrice ?? ''))}</div>` : ''}
         ${p.mode === 'live' && !p.sealed && (p.isBig || showAdminDebug()) ? `<div style="font-size:8px;color:var(--gold);margin-top:3px;font-family:monospace">Debug: itemCondition=${escHtml(p.item.condition||'NM')} / primaryPrinting=${escHtml(p.prices?.primaryPrinting||'')} / variant printings [${escHtml(Object.keys(p.variants||{}).join(', ')||'none')}] / matchedVariantCondition=${escHtml(String(pokemonPriceTrackerVariantConditionPrice({prices:p.prices}, p.item.condition||'NM')||''))} / legacy conditions keys [${escHtml(Object.keys(p.prices?.conditions||{}).join(', ')||'none')}] / matchedLegacyCondition=${escHtml(String(pokemonPptPriceValue(pokemonPptObjectMatch(p.prices?.conditions||{}, pokemonPptConditionLabel(p.item.condition||'NM')))||''))} / prices.market=${escHtml(String(p.prices?.market?.price ?? p.prices?.market ?? ''))} / card.marketPrice=${escHtml(String(p.rawDebug?.marketPrice ?? ''))}</div>` : ''}
       </div>

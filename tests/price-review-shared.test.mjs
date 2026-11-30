@@ -10,7 +10,7 @@ assert.deepEqual(review.data.priceReview, { oldPrice: 10, newPrice: 15, deltaPct
 assert.equal('priceReview' in markPriceReview({ kind: 'applied', data: { priceReview: { newPrice: 1 } } }).data, false, 'a settled price clears it');
 assert.equal('priceReview' in markPriceReview({ kind: 'unchanged', data: { priceReview: { newPrice: 1 } } }).data, false);
 assert.deepEqual(markPriceReview({ kind: 'no-price', data: { priceReview: { newPrice: 1 } } }).data.priceReview, { newPrice: 1 }, 'no answer today: kept');
-for (const f of ['pokemon-daily-sync', 'pricecharting-daily-sync', 'mtg-daily-sync']) assert.match(fs.readFileSync(`scripts/${f}.mjs`, 'utf8'), /markPriceReview\(plan(?:Mtg)?Row\(/, f);
+for (const f of ['pokemon-daily-sync', 'pricecharting-daily-sync', 'mtg-daily-sync']) assert.match(fs.readFileSync(`scripts/${f}.mjs`, 'utf8'), /markPriceReview\(plan(?:Mtg)?Row\(|plan = markPriceReview\(plan, now\);/, f); // (2026-11-30: the PriceCharting sync marks its plan after the eBay check)
 const worker = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
 const route = worker.slice(worker.indexOf("url.pathname === '/price-sync/review'"), worker.indexOf("url.pathname === '/price-sync/review'") + 700);
 assert.doesNotMatch(route, /LBA_KV\.delete/, 'kept for every device');
