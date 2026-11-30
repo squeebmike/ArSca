@@ -56,7 +56,7 @@ assert.match(dashboard, /primary\.style\.display = mode === 'no-access' \? 'none
 // investigation; the missing-email bug is a Supabase project setting, not
 // a code bug) ──
 assert.match(dashboard, /async function resetSupabasePassword\(\)\{/, 'missing resetSupabasePassword');
-assert.match(dashboard, /sb\.auth\.resetPasswordForEmail\(email, \{ redirectTo: AUTH_REDIRECT_URL \}\);/, 'resetSupabasePassword must call the real Supabase resetPasswordForEmail API');
+assert.match(dashboard, /sb\.auth\.resetPasswordForEmail\(email, \{ redirectTo: AUTH_REDIRECT_URL \+ '\?auth=recovery' \}\);/, 'resetSupabasePassword must call the real Supabase resetPasswordForEmail API');
 assert.match(dashboard, /async function updateSupabasePassword\(\)\{/, 'missing updateSupabasePassword (the "set new password" landing flow)');
 assert.match(dashboard, /async function handleAuthRecoveryRedirect\(\)\{/, 'missing handleAuthRecoveryRedirect');
 

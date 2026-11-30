@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.11.30.11-preorders-until-cart';
+const APP_VERSION = '2026.11.30.12-reset-link';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -1273,7 +1273,8 @@ async function resetSupabasePassword(){
   const sb = getSupabaseClient();
   const email = document.getElementById('auth-email')?.value.trim();
   if(!sb || !email) { showAuthMode('reset', 'Enter your email first.'); return; }
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: AUTH_REDIRECT_URL });
+  // The link also says it's a reset (?auth=recovery), so the page knows without waiting (2026-11-30).
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: AUTH_REDIRECT_URL + '?auth=recovery' });
   showAuthMode('login', error ? error.message : 'Password reset email sent. If the email opens localhost, set Supabase Auth Site URL and Redirect URL to ' + AUTH_REDIRECT_URL);
 }
 
@@ -1299,6 +1300,10 @@ async function handleAuthRecoveryRedirect(){
   // truly nothing for it to have processed.
   if(!urlIsRecovery && !params.get('code') && !hash.get('access_token')) return false;
   await sb.auth.getSession().catch(() => null);
+  // (2026-11-30: "the reset email loops him to login again") -- the SDK says PASSWORD_RECOVERY a moment AFTER the code
+  // is exchanged (a setTimeout), so checking right away missed it and showed the normal login: no password, round and
+  // round. Wait for it (up to 3 s) when the link carried a code or token.
+  for(let waited = 0; !urlIsRecovery && window.__walkoffPasswordRecovery !== true && waited < 3000; waited += 100) await new Promise(r => setTimeout(r, 100));
   const isRecovery = urlIsRecovery || window.__walkoffPasswordRecovery === true;
   if(!isRecovery) return false;
   showAuthMode('update-password', 'Reset link accepted. Enter your new password.');
