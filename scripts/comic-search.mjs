@@ -40,8 +40,9 @@ export async function searchComics(url, deps) {
       } else if (key === 'preorder') {
         rows = await query(deps.db, 'comic_skus', {
           store_id: 'eq.' + deps.storeId, customer_enabled: 'eq.true',
-          select: 'id,title,cycle_id,upc,variant_label,cover_image_url,customer_price_cents,is_incentive,on_sale_date,publisher,foc_cycles!inner(status,customer_cutoff_at,foc_date)',
-          'foc_cycles.status': 'eq.open', 'foc_cycles.customer_cutoff_at': 'gt.' + new Date().toISOString(),
+          select: 'id,title,cycle_id,upc,variant_label,cover_image_url,customer_price_cents,is_incentive,on_sale_date,publisher,foc_cycles!inner(status,customer_cutoff_at,cart_uploaded_at,foc_date)',
+          // Open weeks: before the deadline, or past it with no cart uploaded yet (up to 7 days -- foc-preorders.mjs cycleOpen).
+          'foc_cycles.status': 'eq.open', 'foc_cycles.or': '(customer_cutoff_at.gt."' + new Date().toISOString() + '",and(cart_uploaded_at.is.null,customer_cutoff_at.gt."' + new Date(Date.now() - 7 * 86400000).toISOString() + '"))',
           and: searchFilter(terms, ['title', 'writer', 'publisher', 'upc']), order: 'title.asc,id.asc', limit: limit + 1, offset,
         });
         rows = rows.map(row => ({ id: row.id, title: row.title, image: row.cover_image_url, priceCents: Number(row.customer_price_cents) || null,

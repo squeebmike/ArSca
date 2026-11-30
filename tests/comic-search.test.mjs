@@ -17,7 +17,7 @@ const deps = {
     assert.equal(p.get('store_id'),'eq.fixed-store');
     assert.equal(p.get('order'),'title.asc,id.asc');
     if(u.pathname==='/comic_skus'){
-      assert.equal(p.get('customer_enabled'),'eq.true');assert.equal(p.get('foc_cycles.status'),'eq.open');assert.match(p.get('foc_cycles.customer_cutoff_at'),/^gt./);
+      assert.equal(p.get('customer_enabled'),'eq.true');assert.equal(p.get('foc_cycles.status'),'eq.open');assert.match(p.get('foc_cycles.or'),/^\(customer_cutoff_at\.gt\."[^"]+",and\(cart_uploaded_at\.is\.null,customer_cutoff_at\.gt\."[^"]+"\)\)$/); // open until the cart is uploaded (2026-11-30)
       return {data:[{id:'pre',title:'Spider-Man #3',customer_price_cents:499}]};
     }
     assert.match(p.get('select'),/backlist_skus!inner/);

@@ -20,7 +20,8 @@ const earlier = new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10);
 const today = new Intl.DateTimeFormat('en-CA', { timeZone:'America/Los_Angeles' }).format(new Date());
 
 // ── Which weeks count as "after FOC" ──
-assert.equal(afterFocCycle({ status:'open', customer_cutoff_at:past }), true, 'past the cutoff, still open');
+assert.equal(afterFocCycle({ status:'open', customer_cutoff_at:past, cart_uploaded_at:past }), true, 'past the cutoff with the cart in: the ordered copies');
+assert.equal(afterFocCycle({ status:'open', customer_cutoff_at:past }), false, 'past the cutoff with no cart yet: still taking open preorders (2026-11-30)');
 assert.equal(afterFocCycle({ status:'closed', customer_cutoff_at:past }), true, 'closed after the cutoff still sells ordered copies');
 assert.equal(afterFocCycle({ status:'open', customer_cutoff_at:future }), false, 'before the cutoff it is a normal open week');
 assert.equal(afterFocCycle({ status:'archived', customer_cutoff_at:past }), false, 'archived weeks never sell');
