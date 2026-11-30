@@ -17,7 +17,7 @@ export function cleanSetupPlan(p = {}) {
     const floor = Math.round(Number(f?.floor)); if (!(floor >= 1 && floor <= 99)) return null;
     const chests = (Array.isArray(f.chests) ? f.chests : []).slice(0, 3).map(c => {
       const t = txt(c?.t ?? c?.text, 120); if (!t) return null;
-      const i = c.i || c.item; const item = i && txt(i.title, 90) ? { title: txt(i.title, 90), image: httpsImg(i.image), price: Math.max(0, Math.round(Number(i.price) * 100) / 100 || 0) } : null;
+      const i = c.i || c.item; const item = i && txt(i.title, 90) ? { title: txt(i.title, 90), image: httpsImg(i.image), price: Math.max(0, Math.round(Number(i.price) * 100) / 100 || 0), ...(/^[0-9a-f-]{36}$/i.test(String(i.id || '')) ? { id: String(i.id) } : {}) } : null;
       return { t, ...(item ? { i: item } : {}) };
     }).filter(Boolean);
     return { floor, ...(BOSS_ORDER.includes(f.boss) ? { boss: f.boss } : {}), ...(ROOMS.some(r => r.id === f.room) ? { room: f.room } : {}), ...(txt(f.reward, 120) ? { reward: txt(f.reward, 120) } : {}), chests };

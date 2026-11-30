@@ -5,7 +5,7 @@ import { makeSpots, upIndex } from './vending.mjs';
 import { cleanFlipItems, flipAt, bookMs, SHOWS, cleanWanted } from './flipbook.mjs';
 // The next open slot from i, going dir (+1 or -1) and round; -1 when all are sold.
 const openFrom = (items, i, dir) => { const n = items.length; for (let k = 1; k <= n; k++) { const j = (((i + dir * k) % n) + n) % n; if (!items[j].sold) return j; } return -1; };
-import { weekKey, ensureWeek, addMana, addTap, adjustDungeon, bossOf, shedFor, showUnlocksCrossed, publicDungeon, WEAPONS, roomById, chestsOpened, chestsToOpen, tapMana, openChest, nextChestLoad, useChestLoad, boxesToOpen, openBox, secretOf, secretToOpen, openVault, merchantPicks, FORKS, DIG_SPOTS, TRIVIA } from './live-studio-dungeon.mjs';
+import { weekKey, ensureWeek, addMana, addTap, adjustDungeon, bossOf, shedFor, showUnlocksCrossed, publicDungeon, WEAPONS, roomById, chestsOpened, chestsToOpen, tapMana, openChest, nextChestLoad, useChestLoad, isGiveawayChest, boxesToOpen, openBox, secretOf, secretToOpen, openVault, merchantPicks, FORKS, DIG_SPOTS, TRIVIA } from './live-studio-dungeon.mjs';
 import { chanceWordIn } from './live-studio-model.mjs';
 import { bossById } from './live-studio-bosses.mjs';
 
@@ -240,6 +240,7 @@ export class ManaLiveStudio extends DurableObject {
       if (load) {
         s.dungeon = useChestLoad(s.dungeon, load.id);
         this.chestLoaded = load.t;
+        if (load.i?.id && isGiveawayChest(load.t)) this.chestGiveItem = { chestId: load.id, week: s.dungeon.week || '', item: { id: load.i.id, title: load.i.title } };
         fx = { kind: 'chest', chestText: load.t, chestGoal: c.goal ? 'CHAT HIT ' + c.goal.n + ' ' + c.goal.kind.toUpperCase() + 'S' : 'CHEST ' + (c.k + 1) + ' OF 3', ...(load.i ? { item: load.i } : {}) };
         continue;
       }
@@ -286,7 +287,7 @@ export class ManaLiveStudio extends DurableObject {
     return { kind: 'found', spot: 'THE SECRET VAULT', ...(item ? { item } : {}) };
   }
   // The chest item that just opened (once), for the Worker to add to the Whatnot show.
-  takeChest(s) { const it = this.chestItem, gv = this.chestGiveaway, ld = this.chestLoaded; this.chestItem = null; this.chestGiveaway = false; this.chestLoaded = null; return { ...(it ? { chestItem: it, showId: s.settings.showId || '' } : {}), ...(gv ? { chestGiveaway: true } : {}), ...(ld ? { chestLoaded: ld } : {}) }; }
+  takeChest(s) { const it = this.chestItem, gv = this.chestGiveaway, ld = this.chestLoaded, gi = this.chestGiveItem; this.chestItem = null; this.chestGiveaway = false; this.chestLoaded = null; this.chestGiveItem = null; return { ...(gi ? { chestGiveItem: gi } : {}), ...(it ? { chestItem: it, showId: s.settings.showId || '' } : {}), ...(gv ? { chestGiveaway: true } : {}), ...(ld ? { chestLoaded: ld } : {}) }; }
   closeVote() {
     const s = this.read(); s.vote = null; this.write(s);
     this.broadcast({ type:'stats', stats:this.publicStats(s), serverNow:Date.now() });

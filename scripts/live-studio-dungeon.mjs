@@ -149,11 +149,14 @@ export function parseChestLoad(text) {
   if (!text) return [];
   let list; try { list = JSON.parse(text); } catch { return []; }
   return (Array.isArray(list) ? list : []).slice(0, CHEST_LOAD_MAX).filter(c => c && typeof c.id === 'string' && /^[a-z0-9]{1,12}$/i.test(c.id) && typeof c.t === 'string' && c.t.trim())
-    .map(c => ({ id: c.id, t: c.t.trim().slice(0, 120), ...(c.i && typeof c.i === 'object' && c.i.title ? { i: { title: String(c.i.title).slice(0, 90), image: /^https:\/\/[^\s"'<>]{1,600}$/.test(String(c.i.image || '')) ? String(c.i.image) : '', price: Number.isFinite(Number(c.i.price)) ? Number(c.i.price) : 0 } } : {}), ...(Number.isInteger(c.f) && c.f >= 1 && c.f <= 99 ? { f: c.f } : {}) }));
+    .map(c => ({ id: c.id, t: c.t.trim().slice(0, 120), ...(c.i && typeof c.i === 'object' && c.i.title ? { i: { title: String(c.i.title).slice(0, 90), image: /^https:\/\/[^\s"'<>]{1,600}$/.test(String(c.i.image || '')) ? String(c.i.image) : '', price: Number.isFinite(Number(c.i.price)) ? Number(c.i.price) : 0, ...(/^[0-9a-f-]{36}$/i.test(String(c.i.id || '')) ? { id: String(c.i.id) } : {}) } } : {}), ...(Number.isInteger(c.f) && c.f >= 1 && c.f <= 99 ? { f: c.f } : {}) }));
 }
 // A chest can be set for one floor (f, from a saved DUNGEON SETUP, 2026-11-24): that floor takes its own first; any
 // chest without a floor is next, in order.
 export const nextChestLoad = (s, d = {}) => { const left = parseChestLoad(s.chestLoad).filter(c => !(d.chestLoadUsed || []).includes(c.id)); return left.find(c => c.f === d.floor) || left.find(c => !c.f) || null; };
+// (store, 2026-11-30: "givys loaded in the dungeon show -- do they take out of stock?") A loaded chest whose words say
+// it's a giveaway, with its book picked from inventory, is recorded as a $0 giveaway when it opens.
+export const isGiveawayChest = t => /give\s*-?away|\bgivy|\bgivey|\bfree\b/i.test(String(t || ''));
 export const useChestLoad = (d, id) => ({ ...d, chestLoadUsed: [...(d.chestLoadUsed || []), id].slice(-50) });
 // The chests a tap just opened.
 export const chestsOpened = (before, after, s) => { const a = chestsOf(s, before); return chestsOf(s, after).filter((c, i) => c.open && !a[i]?.open); };
