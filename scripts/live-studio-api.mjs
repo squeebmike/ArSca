@@ -44,8 +44,10 @@ export async function handleLiveStudio(request,env,deps,url) {
     if (url.pathname==='/live-studio/flip') return deps.json({ok:true,...await room.setFlip(body)});
     if (url.pathname==='/live-studio/machine') return deps.json({ok:true,...await room.setMachine(body)});
     // The Shed Dungeon: a follow / share / bookmark tapped in, or a fix.
-    if (url.pathname==='/live-studio/screen') return deps.json({ok:true,...room.screen(body)});
-    if (url.pathname==='/live-studio/camera') return deps.json({ok:true,...room.camera(body)});
+    // (2026-11-30: "joystick only works in preview, not the show") -- the room is a Durable Object: its calls return a
+    // promise, and one that isn't awaited never reached the show's screens.
+    if (url.pathname==='/live-studio/screen') return deps.json({ok:true,...await room.screen(body)});
+    if (url.pathname==='/live-studio/camera') return deps.json({ok:true,...await room.camera(body)});
     if (url.pathname==='/live-studio/dungeon-tap') return deps.json({ok:true,...await withChest(await room.dungeonTap(String(body.kind||'')))});
     if (url.pathname==='/live-studio/dungeon-adjust') return deps.json({ok:true,...await withChest(await room.dungeonAdjust({...(body.mana!==undefined?{mana:body.mana}:{}),...(body.floor!==undefined?{floor:body.floor}:{}),...(body.door!==undefined?{door:body.door}:{}),...(typeof body.boss==='string'?{boss:body.boss.slice(0,20)}:{}),...(typeof body.room==='string'?{room:body.room.slice(0,20)}:{}),...(Number.isInteger(body.at)?{at:body.at}:{}),...(body.summon===true?{summon:true}:{}),resetWeek:body.resetWeek===true}))});
     // Chat picks: open a vote, tap the winner, or close it.

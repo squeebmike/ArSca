@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Marquee</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<style>
+html,body{margin:0;background:transparent;overflow:hidden}
+body{width:1080px;height:120px;position:relative}
+/* The marquee bar on its own (2026-11-30): drag, scale and crop it anywhere in OBS. */
+#mq{position:absolute;left:10px;right:10px;top:10px;height:96px;box-sizing:border-box;display:flex;align-items:center;overflow:hidden;
+  background:linear-gradient(180deg,#1c0b36,#0b0612);border:5px solid #0b0612;border-radius:18px;box-shadow:0 0 0 4px #7CFF4F,0 0 26px #7CFF4F88 inset,0 8px 0 #000a}
+#mq.off{display:none}
+#mq span{display:inline-block;white-space:nowrap;padding-left:100%;font:28px/1 'Press Start 2P',monospace;color:#eaffd6;text-shadow:3px 3px 0 #0b0612,0 0 12px #7CFF4F;animation:mq var(--mq-speed,16s) linear infinite}
+@keyframes mq{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){#mq span{animation:none;padding-left:16px}}
+</style></head>
+<body>
+<div id="mq"><span id="mq-text">THE MANA POCKET</span></div>
+<script type="module" src="scripts/marquee-overlay.mjs?v=1"></script></body></html>
