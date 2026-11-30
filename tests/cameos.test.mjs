@@ -15,10 +15,10 @@ for (const id of ['smashley', 'prettyhippie', 'squirrel']) {
 }
 const src = fs.readFileSync('scripts/cameos-3d.mjs', 'utf8'), s3 = fs.readFileSync('scripts/live-studio-3d.mjs', 'utf8');
 assert.ok(!/Math\.random/.test(src), 'nothing random -- every overlay shows the same moment');
-assert.ok(s3.includes("import { CAMEOS } from './cameos-3d.mjs?v=1';") && s3.includes('  ...CAMEOS,') && s3.includes('  fisterclaws(root) {') && s3.includes('  fisterink(root) {'));
+assert.ok(s3.includes("import { CAMEOS } from './cameos-3d.mjs?v=2';") && s3.includes('  ...CAMEOS,') && s3.includes('  fisterclaws(root) {') && s3.includes('  fisterink(root) {'));
 for (const k of NEW) { assert.ok(M.EFFECTS.includes(k), k); assert.equal(M.makeEffect(k, M.DEFAULT_STUDIO, 0).endsAt, 7500); assert.ok(M.EFFECT_LABELS[k]); }
 const ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8'), ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8'), css = fs.readFileSync('assets/live-studio.css', 'utf8');
-assert.ok(ov.includes("const CAMEOS_3D=['smashley','prettyhippie','squirrel','fisterclaws','fisterink'];") && ov.includes('if(CAMEOS_3D.includes(e.kind)&&fisterView){') && ov.includes("import('./live-studio-3d.mjs?v=8')"));
+assert.ok(ov.includes("const CAMEOS_3D=['smashley','prettyhippie','squirrel','fisterclaws','fisterink'];") && ov.includes('if(CAMEOS_3D.includes(e.kind)&&fisterView){') && ov.includes("import('./live-studio-3d.mjs?v=9')"));
 for (const k of NEW) { assert.ok(ov.includes("case '" + k + "': return ['"), k + ' has its words'); assert.ok(css.includes('#mana-fister[data-cameo=' + k + ']'), k + ' has its glow'); assert.ok(ctl.includes("['" + k + "','"), k + ' has a button'); }
 assert.ok(ctl.includes('<h3>🎭 Cameos</h3>') && ctl.includes("host.querySelector('#mana-cameos').onclick=host.querySelector('#mana-effects').onclick;"));
 console.log('Cameos: Hulk Smashley, PrettyHippie, the Squirrel Knight, Clawed + Ink & Blossom Fister: passed');
