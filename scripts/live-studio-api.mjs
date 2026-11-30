@@ -25,7 +25,9 @@ export async function handleLiveStudio(request,env,deps,url) {
   // A chest that opened: its item goes into the Whatnot show as a $1-start
   // auction (the host still taps start in the app -- Whatnot doesn't let
   // apps start an auction). Never holds up the reply.
-  const withChest = async r => { if (r?.chestItem?.id && r.showId && deps.chestToWhatnot) await deps.chestToWhatnot(storeId, r.chestItem, r.showId).then(x => { r.chestWhatnot = x; }).catch(e => { r.chestWhatnot = { error: String(e?.message || e).slice(0, 120) }; }); return r; };
+  // A loaded giveaway chest's book: recorded as a $0 giveaway (out of stock) once -- the chest id is the reference.
+  const giveChest = async r => { if (r?.chestGiveItem && deps.chestGiveaway) { const g = r.chestGiveItem; delete r.chestGiveItem; await deps.chestGiveaway(storeId, g).then(x => { r.chestGiveaway = x; }).catch(e => { r.chestGiveaway = { error: String(e?.message || e).slice(0, 120) }; }); } return r; };
+  const withChest = async r => { await giveChest(r); if (r?.chestItem?.id && r.showId && deps.chestToWhatnot) await deps.chestToWhatnot(storeId, r.chestItem, r.showId).then(x => { r.chestWhatnot = x; }).catch(e => { r.chestWhatnot = { error: String(e?.message || e).slice(0, 120) }; }); return r; };
   try {
     if (url.pathname==='/live-studio/settings') {
       const result=await room.update(body.settings,body.revision);

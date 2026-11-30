@@ -13853,7 +13853,7 @@ async function routeRequest(request, env, ctx) {
     // Whatnot Seller API: events Whatnot sends, and their status for Settings
     // (scripts/whatnot-api.mjs).
     if (url.pathname === '/whatnot/webhook' && request.method === 'POST') {
-      return await handleWhatnotWebhook(request, env, { json, onEvent: record => ctx?.waitUntil?.(handleWhatnotEventRecord(env, ctx, record)), background: p => ctx?.waitUntil?.(p), chestToWhatnot: (storeId, item, showId) => chestItemToWhatnotShow(env, ctx, storeId, item, showId) });
+      return await handleWhatnotWebhook(request, env, { json, onEvent: record => ctx?.waitUntil?.(handleWhatnotEventRecord(env, ctx, record)), background: p => ctx?.waitUntil?.(p), chestToWhatnot: (storeId, item, showId) => chestItemToWhatnotShow(env, ctx, storeId, item, showId), chestGiveaway: (storeId, g) => recordChestGiveaway(env, ctx, storeId, g) });
     }
     // Saved Shed Dungeon setups (scripts/dungeon-setups.mjs): the remote lists and loads them.
     if (url.pathname === '/store/dungeon-setups') { const r = await handleDungeonSetups(request, env, url, { json, requireStoreUser, db: (path, init) => supabaseAdminFetch(env, path, init) }); if (r) return r; }
@@ -13864,6 +13864,7 @@ async function routeRequest(request, env, ctx) {
         showOrders: async (storeId, showId) => { const api = whatnotFor(storeId); if (!api) throw new Error('Whatnot is not connected'); return whatnotShowOrders(api, showId, new Date(Date.now() - 86400000).toISOString()); },
         currentShow: async storeId => { const api = whatnotFor(storeId); if (!api) throw new Error('Whatnot is not connected'); return currentWhatnotShow(api); },
         chestToWhatnot: (storeId, item, showId) => chestItemToWhatnotShow(env, ctx, storeId, item, showId),
+        chestGiveaway: (storeId, g) => recordChestGiveaway(env, ctx, storeId, g),
       }, url);
     }
     if (url.pathname === '/whatnot/status' && request.method === 'GET') {
@@ -20741,6 +20742,14 @@ async function chestItemToWhatnotShow(env, ctx, storeId, item, showId) {
     profileId: kind => profileIds[kind] || '',
     saveProfileId: async (kind, pid) => { profileIds[kind] = pid; await deps.kvPut('whatnot-profiles:' + storeId, profileIds); } }, { starts: { [item.id]: 1 } });
   return results[0] || { error: 'Not added' };
+}
+// A loaded giveaway chest that opened (2026-11-30: "do the givys loaded in show ... take out of stock?"): its book is
+// recorded as a $0 Whatnot giveaway, so it comes out of stock and its cost counts. Once per chest per week.
+async function recordChestGiveaway(env, ctx, storeId, g) {
+  const id = String(g?.item?.id || ''), chest = String(g?.chestId || '').replace(/[^a-z0-9]/gi, '').slice(0, 12);
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !chest) return { error: 'No inventory book in that chest' };
+  const { res, data } = await focInternalPost(env, ctx, storeId, '/inventory/record-external-sale', { itemId: id, title: String(g.item.title || '').slice(0, 200), channel: 'Whatnot', salePrice: 0, quantitySold: 1, giveaway: true, soldAt: new Date().toISOString(), externalRef: 'chest-giveaway:' + String(g.week || '').slice(0, 12) + ':' + chest });
+  return res.ok && data?.ok !== false ? { ok: true, duplicate: !!data?.duplicate } : { error: data?.error || ('HTTP ' + res.status) };
 }
 function whatnotDeps(env, ctx, storeId) {
   return {
