@@ -76,6 +76,11 @@ export class ManaLiveStudio extends DurableObject {
   beastsOn(s) { return s.settings.gameMode === 'beasts'; }
   // VENDING ONLY: no game; sales move nothing but the score and the machine.
   vendingOnly(s) { return s.settings.gameMode === 'vending'; }
+  // THE FOC SHOW PAUSES THE GAME (store, 2026-11-30: "Will any FOC show sales move the dungeon? ... make sure they
+  // don't count"): while START FOC SHOW is on (the books only), sales still play their alerts and count in the totals,
+  // but they don't fill the dungeon or walk the Beasts route -- and they're marked as counted, so a later SYNC TOTALS
+  // never adds them either. END FOC SHOW and it's back to normal.
+  focPaused(s) { return !!(s.flip && s.flip.on && s.flip.only); }
   // Beasts' biggest moment in a batch of events: a badge beats the rival stepping up, which beats a catch.
   beastEffect(events, s) { return beastMoment(events, s?.beastStarter || '', s?.settings?.beastsEvolveReward || ''); }
 
@@ -487,7 +492,8 @@ export class ManaLiveStudio extends DurableObject {
     s.stats = statsFromOrders(orders, s.settings, now);
     const fresh = unfed(s);
     let fx = null;
-    if (fresh > 0 && this.beastsOn(s)) { const m = addBeastXp(s.beasts, fresh, s.settings, now); s.beasts = m.beasts; fx = this.beastEffect(m.events, s); }
+    if (fresh > 0 && this.focPaused(s)) { /* the FOC show: no dungeon, no route */ }
+    else if (fresh > 0 && this.beastsOn(s)) { const m = addBeastXp(s.beasts, fresh, s.settings, now); s.beasts = m.beasts; fx = this.beastEffect(m.events, s); }
     else if (fresh > 0 && !this.vendingOnly(s)) {
       const m = addMana(s.dungeon, fresh, s.settings, now);
       s.dungeon = m.dungeon;
@@ -556,7 +562,9 @@ export class ManaLiveStudio extends DurableObject {
       // drain it: a floor reached stays reached). Each order fills it once.
       const fresh = unfed(s);
       let dfx = null;
-      if (fresh > 0 && this.beastsOn(s)) {
+      if (fresh > 0 && this.focPaused(s)) {
+        // The FOC show: no dungeon, no route.
+      } else if (fresh > 0 && this.beastsOn(s)) {
         // Beasts: the sale walks the route (the dungeon stays where it is).
         const m = addBeastXp(s.beasts, fresh, s.settings, now);
         s.beasts = m.beasts;

@@ -24,7 +24,7 @@
   </div>
   <section class="fb-sec" id="foc-show-sec" aria-label="FOC show">
   <h3>📚 FOC SHOW</h3>
-  <small>For FOC shows: your camera on top, the books on the bottom half -- nothing else on the overlay (no sign, game or mascot). Pick the week, tap START, then just talk; DISPLAY changes what the books do.</small>
+  <small>For FOC shows: your camera on top, the books on the bottom half -- nothing else on the overlay (no sign, game or mascot). Pick the week, tap START, then just talk; DISPLAY changes what the books do. While it's on, sales don't move the dungeon (or the Beasts route) and never count toward it later.</small>
   <div class="mana-row"><button type="button" id="fb-start" style="font-weight:800">📚 START FOC SHOW</button><button type="button" id="fb-end">⏹ END FOC SHOW</button></div>
   <details class="fb-ctl" open><summary>📖 BOOKS, WEEK + DISPLAY</summary>
   <small>Pick a FOC week: every book in it, A to Z, flips by on the overlay -- each of its covers in turn, the price, the credits, the order-by and in-store dates, and the synopsis rolling up. Books with lots of covers stay up longer. No screen share.</small>
@@ -311,7 +311,7 @@
       fbWeekShown=week;fbDistShown=host.querySelector('#fb-dist').value;const wanted=await fbWanted().catch(()=>[]);const tIn=host.querySelector('#fb-title');
       host.querySelector('#fb-mode').value='lower';if(!host.querySelector('#fb-show').value)host.querySelector('#fb-show').value='auto';
       await flipDo({items,...fbLook(),mode:'lower',...(tIn.value?{}:{title:'FOC '+mdy(week)+' · A TO Z'}),show:host.querySelector('#fb-show').value,wanted,only:true,on:true});fbJumpList(items);
-      status.textContent='📚 FOC show on: FOC '+mdy(week)+', '+items.length+' books on the bottom half, nothing else on the overlay.';});}
+      status.textContent='📚 FOC show on: FOC '+mdy(week)+', '+items.length+' books on the bottom half, nothing else on the overlay. The dungeon is paused -- sales won\'t move it.';});}
     // BAG & BOARD SHOW (store, 2026-11-19: "when we're boarding and bagging the new releases ... I want the bottom screen
     // to flip through all the books that we ordered that will be in the show"): the books ordered (the store's order
     // count, or copies secured) for that on-sale date -- only the covers ordered -- A to Z, books only on the lower half.
@@ -335,7 +335,7 @@
       const covers=items.reduce((n,x)=>n+x.covers.length,0);status.textContent='📦 Bag & board show on: '+items.length+' books ('+covers+' covers) out '+mdy(day)+', on the bottom half.';});}
     {const b=host.querySelector('#bb-end');if(b)b.onclick=()=>run(async()=>{await flipDo({on:false,only:false});status.textContent='Bag & board show off -- the rest of the overlay is back.';});}
     {const o=host.querySelector('#fb-own');if(o)o.onchange=()=>run(async()=>{await flipDo({own:o.checked});status.textContent=o.checked?'FOC books: on their own browser source (the FOC books URL) -- the main overlay leaves them out.':'FOC books: back on the main overlay.';});}
-    {const b=host.querySelector('#fb-end');if(b)b.onclick=()=>run(async()=>{await flipDo({on:false,only:false});status.textContent='FOC show off -- the rest of the overlay is back.';});}
+    {const b=host.querySelector('#fb-end');if(b)b.onclick=()=>run(async()=>{await flipDo({on:false,only:false});status.textContent='FOC show off -- the rest of the overlay is back, and sales move the dungeon again.';});}
     {const s=host.querySelector('#fb-show');if(s)s.onchange=()=>void run(async()=>{if(!flipCtl?.items?.length)throw Error('Load the flipbook first (📖 LOAD + SHOW).');await flipDo({show:s.value});status.textContent='Display: '+s.options[s.selectedIndex].textContent;});}
     {const b=host.querySelector('#fb-go');if(b)b.onclick=()=>run(async()=>{const {books:items,week}=await flipBooks();if(!items.length)throw Error('No books with covers in that FOC week.');const tIn=host.querySelector('#fb-title');if(!tIn.value)tIn.placeholder='FOC '+mdy(week);
       fbWeekShown=week;fbDistShown=host.querySelector('#fb-dist').value;const wanted=await fbWanted().catch(()=>[]);

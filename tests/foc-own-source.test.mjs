@@ -38,3 +38,10 @@ console.log('Joystick reaches the show; FOC books on their own browser source: p
   assert.ok(!src.includes('getComputedStyle(tr)'), 'the wall never forces a re-layout while it slides');
   assert.ok(src.includes("raf = setTimeout(paint, seg.kind === 'wall' ? 500 : 120)") && src.includes("bar.style.transform = 'scaleX('") && src.includes('decoding="async"'));
   console.log('Page-turn covers; a smooth wall: passed'); }
+// "Build the FOC show auto-pause" (2026-11-30): while START FOC SHOW is on, sales don't fill the dungeon or walk the
+// route, and they're marked counted so a later SYNC TOTALS never adds them.
+{ const room = fs.readFileSync('scripts/live-studio-room.mjs', 'utf8');
+  assert.ok(room.includes('focPaused(s) { return !!(s.flip && s.flip.on && s.flip.only); }'));
+  assert.equal((room.match(/fresh > 0 && this\.focPaused\(s\)/g) || []).length, 2, 'both the live sales and SYNC TOTALS');
+  for (const at of ['      if (fresh > 0 && this.focPaused(s)) {', '    if (fresh > 0 && this.focPaused(s)) { /* the FOC show']) { const i = room.indexOf(at); assert.ok(i > 0 && room.lastIndexOf('const fresh = unfed(s);', i) > i - 120, 'the sales are marked counted first'); }
+  console.log('FOC show pauses the dungeon: passed'); }
