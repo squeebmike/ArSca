@@ -19,6 +19,13 @@ assert.equal(variantMismatch('BATMAN #1 FOIL VARIANT', 'Batman #1'), 'foil');
 const jean = { id: 'j1', status: 'in_stock', data: { category: 'Comic', name: 'JEAN GREY #1 COVER B ITO VARIANT', market: 4.99 } };
 const rej = planRow(jean, 'comic', { productId: '9', productName: 'Jean Grey [Ito Virgin 1:100] #1 (2026)', consoleName: 'Comic Books Jean Grey', comicPrices: { ungraded: 199.99 } }, { viaTitle: true });
 assert.equal(rej.kind, 'no-price'); assert.equal(rej.rejected, 'ratio'); assert.equal(rej.data.market, 4.99, 'its price is left alone'); assert.equal(rej.data.pricechartingRejected.productId, '9');
+// "It thinks it's the other Venom #1": a title match from another year is thrown out too.
+{ const venom = { id: 'v1', status: 'in_stock', data: { category: 'Comic', name: 'VENOM #1 MARTIN COCCOLO VARIANT', year: '2026', release_date: '2026-10-14', market: 4.99 } };
+  const old = planRow(venom, 'comic', { productId: '7', productName: 'Venom [Coccolo] #1 (2018)', consoleName: 'Comic Books Venom', comicPrices: { ungraded: 4.57 } }, { viaTitle: true });
+  assert.equal(old.kind, 'no-price'); assert.equal(old.rejected, 'year');
+  const same = planRow(venom, 'comic', { productId: '8', productName: 'Venom [Coccolo] #1 (2026)', consoleName: 'Comic Books Venom', comicPrices: { ungraded: 5.25 } }, { viaTitle: true });
+  assert.equal(same.kind, 'review', 'the right year: still checked by a person (title match)');
+  assert.equal(PC.comicYear({ focComicDetail: { storeDate: '2026-11-04' } }), 2026); }
 // 3. New books: eBay's sold listings -- lots, slabs and other covers left out, the middle sale, never under cover.
 assert.equal(comicSoldQuery({ name: 'JEAN GREY #1 COVER B ITO VARIANT -- COVER B ITO VARIANT' }), 'JEAN GREY #1 ITO');
 const sold = soldPriceFromComps(jean.data, [
@@ -43,4 +50,5 @@ assert.equal(planSold(jean, { price: 3, sales: 9 }, { cover: 4.99 }).kind, 'unch
 const w = fs.readFileSync('cloudflare-worker-full.js', 'utf8'), app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
 assert.ok(w.includes('soldComps: env.SOLDCOMPS_API_KEY ? async query =>'));
 assert.ok(app.includes("selected:!(/title match|eBay sold/i.test(String(p.matchStatus || '')) && (Number(p.deltaPct) || 0) > 50)"), 'a big title-match jump starts unticked');
+assert.ok(app.includes('function priceSyncMatchLine(p){') && app.includes('TITLE MATCH -- CHECK THE COVER') && app.includes('DIFFERENT YEAR (ours ') && app.includes('${priceSyncMatchLine(p)}'), 'each change says what it matched and how');
 console.log('Price accuracy: auto-apply sensible changes, cover-checked title matches, eBay sold for new books: passed');

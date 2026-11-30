@@ -33,6 +33,18 @@ export function variantMismatch(ours = '', theirs = '') {
   return '';
 }
 
+// (2026-11-30: "the Venom 1 -- it thinks it's the other Venom 1") -- same title, another volume: a title match whose
+// year (PriceCharting's "(2018)") is more than a year from ours (the book's year or release date) is thrown out.
+export function comicYear(d = {}) {
+  const meta = d.comicMetadata || {}, foc = d.focComicDetail || {};
+  for (const v of [d.year, d.release_date, foc.storeDate, meta.storeDate, meta.coverDate, meta.year]) { const y = Number(String(v || '').slice(0, 4)); if (y >= 1930 && y <= 2100) return y; }
+  return 0;
+}
+export function yearMismatch(d = {}, product = {}) {
+  const ours = comicYear(d), theirs = Number((String(product.productName || '').match(/\((\d{4})\)/) || [])[1] || String(product.releaseDate || '').slice(0, 4)) || 0;
+  return ours && theirs && Math.abs(ours - theirs) > 1 ? 'year' : '';
+}
+
 // NEW BOOKS WITH NO PRICECHARTING PRICE YET: eBay's sold listings (SoldComps), checked at most once a week a book and a
 // few a run. The search is the series, issue and the cover's own names; lots, slabs, signed copies and other covers'
 // kinds are left out; the middle sale is the price -- never below the cover price. 8+ sales and a sensible change
@@ -250,7 +262,7 @@ export function planRow(row, kind, product, { viaTitle = false, now = Date.now()
   const at = new Date(now).toISOString();
   const checked = { ...d, priceSyncCheckedAt: at };
   // A title match whose cover doesn't agree is thrown out (2026-11-30).
-  if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || ''); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
+  if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || '') || yearMismatch(d, product); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
   const okProduct = product && product.productId && (kind !== 'comic' || /^comic books\b/i.test(String(product.consoleName || '')));
   const guide = okProduct ? (kind === 'comic' ? comicGuidePrice(d, product) : kind === 'game' ? gameGuidePrice(d, product) : sportsGuidePrice(d, product)) : null;
   const fresh = money(guide?.price);
