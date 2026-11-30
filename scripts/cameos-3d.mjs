@@ -67,6 +67,8 @@ const MAPS = {
   weave: () => canvasTex('weave', 128, 128, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); for (let i = 0; i < w; i += 4) { x.fillStyle = 'rgba(0,0,0,.1)'; x.fillRect(i, 0, 2, h); x.fillRect(0, i, w, 2); } for (let k = 0; k < 120; k++) { x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(fixed(k, 1) * w, fixed(k, 2) * h, 1, 5 + 6 * fixed(k, 3)); } }, { repeat: [4, 4] }),
   // Rock: grey stone chips.
   rock: () => canvasTex('rock', 64, 64, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); speckle(x, w, h, 500, 0.2, 13); }),
+  // A floor crack: jagged lines out from the middle.
+  crack: () => canvasTex('crack', 256, 256, (x, w) => { x.clearRect(0, 0, w, w); x.strokeStyle = '#0b0805'; x.lineCap = 'round'; for (let k = 0; k < 9; k++) { let px = w / 2, py = w / 2, a = k / 9 * Math.PI * 2 + fixed(k, 1) * 0.4; x.lineWidth = 7; x.beginPath(); x.moveTo(px, py); for (let j = 0; j < 6; j++) { a += (fixed(k * 7 + j, 2) - 0.5) * 0.9; px += Math.cos(a) * 20; py += Math.sin(a) * 20; x.lineTo(px, py); x.lineWidth = Math.max(1, 7 - j); } x.stroke(); } const g = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(0.35, 'rgba(0,0,0,.2)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }),
   // Sprites: a soft glow, a star glint, a heart, a five-petal blossom, a peace sign.
   glow: () => canvasTex('glow', 64, 64, (x, w) => { const g = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }),
   glint: () => canvasTex('glint', 64, 64, (x, w) => { const c = w / 2; const g = x.createRadialGradient(c, c, 0, c, c, c); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.2, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.moveTo(c, 0); x.lineTo(c + 4, c - 4); x.lineTo(w, c); x.lineTo(c + 4, c + 4); x.lineTo(c, w); x.lineTo(c - 4, c + 4); x.lineTo(0, c); x.lineTo(c - 4, c - 4); x.closePath(); x.fill(); x.fillRect(c - 8, c - 8, 16, 16); }),
@@ -83,18 +85,64 @@ function points(n, size, color, map, blending = THREE.AdditiveBlending) {
   return new THREE.Points(g, new THREE.PointsMaterial({ color, size, map: doc ? map() : null, transparent: true, opacity: 0.9, depthWrite: false, blending, sizeAttenuation: true }));
 }
 // Eyes that read at stream size: white, iris, pupil, a catch-light; lids that blink; optional lashes.
-function eyes(head, { x = 0.1, y = 0.05, z = 0.25, r = 0.045, iris = 0x2f8fe0, skin, lashes = false, lash = 0x111111 }) {
-  const white = mat(0xfbfaf6, { shininess: 90 }), irisM = mat(iris, { shininess: 160, specular: 0xffffff }), dark = mat(0x0b0612, { shininess: 160 }), lids = [], pupils = [];
+function eyes(head, { x = 0.1, y = 0.05, z = 0.25, r = 0.045, iris = 0x2f8fe0, skin, lashes = false, lash = 0x111111, shadow = null, liner = false }) {
+  // THE MAKEOVER (2026-11-30: "Give all of the cameos a makeover. Better graphics, animations"): eyes with a ringed
+  // iris, a pupil and two catch-lights that move together (they look around), lids that blink and wink, lashes that
+  // curl, eyeshadow and liner.
+  const white = mat(0xfbfaf6, { shininess: 110, specular: 0xffffff }), irisM = mat(iris, { shininess: 190, specular: 0xffffff, emissive: new THREE.Color(iris).multiplyScalar(0.15) }), ring = mat(new THREE.Color(iris).multiplyScalar(0.45), { shininess: 120 }), dark = mat(0x07040c, { shininess: 220, specular: 0xffffff }), hi = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const lids = [], looks = [];
   for (const sx of [-1, 1]) {
-    add(head, ball(r, white, 16), sx * x, y, z).scale.set(1.25, 1, 0.6);
-    const ir = add(head, ball(r * 0.58, irisM, 14), sx * x, y - r * 0.05, z + r * 0.42); ir.scale.set(1, 1, 0.45); pupils.push(ir);
-    add(head, ball(r * 0.28, dark, 10), sx * x, y - r * 0.05, z + r * 0.62).scale.set(1, 1, 0.4);
-    add(head, ball(r * 0.14, new THREE.MeshBasicMaterial({ color: 0xffffff }), 6), sx * x - r * 0.2, y + r * 0.25, z + r * 0.62);
-    const lid = add(head, new THREE.Mesh(new THREE.SphereGeometry(r * 1.06, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), skin), sx * x, y, z); lid.scale.set(1.3, 1, 0.66); lid.rotation.x = -1.3; lids.push(lid);
-    if (lashes) for (let k = 0; k < 4; k++) { const l = add(head, box(r * 0.12, r * 0.55, r * 0.06, mat(lash)), sx * (x + r * (0.4 + k * 0.28)), y + r * 0.78, z + r * 0.25); l.rotation.z = -sx * (0.5 + k * 0.25); }
+    add(head, ball(r, white, 20), sx * x, y, z).scale.set(1.25, 1, 0.6);
+    const look = new THREE.Group(); look.position.set(sx * x, y - r * 0.05, z + r * 0.4); head.add(look); looks.push(look);
+    add(look, ball(r * 0.6, ring, 18), 0, 0, 0).scale.set(1, 1, 0.42);
+    add(look, ball(r * 0.52, irisM, 18), 0, 0, r * 0.03).scale.set(1, 1, 0.42);
+    add(look, ball(r * 0.27, dark, 14), 0, 0, r * 0.2).scale.set(1, 1, 0.4);
+    add(look, ball(r * 0.13, hi, 8), -r * 0.2, r * 0.22, r * 0.27);
+    add(look, ball(r * 0.06, hi, 6), r * 0.17, -r * 0.17, r * 0.26);
+    const lid = add(head, new THREE.Mesh(new THREE.SphereGeometry(r * 1.07, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), skin), sx * x, y, z); lid.scale.set(1.3, 1, 0.66); lid.rotation.x = -1.3; lids.push(lid);
+    if (liner) { const ln = add(head, torus(r * 1.18, r * 0.09, mat(0x0b0612, { shininess: 80 }), Math.PI * 0.95, 6, 18), sx * x, y + r * 0.05, z + r * 0.12); ln.scale.set(1.12, 0.9, 0.6); ln.rotation.z = Math.PI * 0.03; }
+    if (shadow) { const sh = add(head, new THREE.Mesh(new THREE.CircleGeometry(r * 1.5, 20, 0, Math.PI), new THREE.MeshBasicMaterial({ color: shadow, transparent: true, opacity: 0.45, depthWrite: false })), sx * x, y + r * 0.35, z + r * 0.38); sh.scale.set(1.15, 0.75, 1); }
+    if (lashes) for (let k = 0; k < 5; k++) { const l = add(head, cone(r * 0.07, r * 0.75, mat(lash), 5), sx * (x + r * (0.25 + k * 0.24)), y + r * (0.82 - k * 0.1), z + r * 0.3); l.rotation.z = -sx * (0.35 + k * 0.28); l.rotation.x = -0.4; }
   }
-  // Open (lid up) except a quick blink every 4.1 s.
-  return { blink(t) { const p = (t % 4.1) / 4.1, b = p > 0.94 ? Math.sin((p - 0.94) / 0.06 * Math.PI) : 0; for (const l of lids) l.rotation.x = -1.3 + b * 1.3; }, pupils };
+  let wink = [0, 0];
+  return {
+    looks,
+    // A blink every 4.1 s (both lids), plus a wink on one side when asked.
+    blink(t) { const p = (t % 4.1) / 4.1, b = p > 0.94 ? Math.sin((p - 0.94) / 0.06 * Math.PI) : 0; lids.forEach((l, k) => { l.rotation.x = -1.3 + Math.max(b, wink[k]) * 1.3; }); },
+    wink(side, k) { wink = [side < 0 ? k : 0, side > 0 ? k : 0]; },
+    // Where they look: -1..1 each way (the eyes dart on a fixed rhythm when given only the clock).
+    look(t, lx = null, ly = null) { const p = Math.floor(t / 1.7), dx = lx ?? [0, -0.6, 0.2, 0.7, 0, -0.3][p % 6], dy = ly ?? [0, 0.1, -0.15, 0, 0.2, -0.1][p % 6]; for (const g of looks) { g.position.x += ((g.position.x > 0 ? 1 : -1) * x + dx * r * 0.32 - g.position.x) * 0.25; g.position.y += (y - r * 0.05 + dy * r * 0.28 - g.position.y) * 0.25; } },
+  };
+}
+// Rim and fill lights that travel with a cameo (each gets its own colours).
+function stageLights(root, rim, fill) {
+  const back = new THREE.PointLight(rim, 2.6, 7); back.position.set(-1.4, 1.6, -1.6); root.add(back);
+  const back2 = new THREE.PointLight(rim, 1.8, 7); back2.position.set(1.5, 0.6, -1.4); root.add(back2);
+  const front = new THREE.PointLight(fill, 0.9, 9); front.position.set(0.6, 1.2, 2.8); root.add(front);
+  return { back, back2, front };
+}
+// A hand with real fingers: a palm, four two-part fingers and a thumb; curl(0..1) per finger, set every frame.
+function makeHand(parent, m, { s = 1, side = 1 } = {}) {
+  const palm = add(parent, box(0.085 * s, 0.09 * s, 0.035 * s, m), 0, -0.02 * s, 0);
+  const fingers = [];
+  for (let k = 0; k < 4; k++) {
+    const base = new THREE.Group(); base.position.set((-0.03 + k * 0.02) * s, -0.065 * s, 0); parent.add(base);
+    const len = (k === 0 || k === 3 ? 0.03 : 0.036) * s;
+    add(base, cyl(0.0095 * s, 0.009 * s, len, m, 6), 0, -len / 2, 0);
+    const tip = new THREE.Group(); tip.position.set(0, -len, 0); base.add(tip);
+    add(tip, cyl(0.009 * s, 0.008 * s, len * 0.85, m, 6), 0, -len * 0.42, 0); add(tip, ball(0.008 * s, m, 6), 0, -len * 0.85, 0);
+    fingers.push({ base, tip });
+  }
+  const thumb = new THREE.Group(); thumb.position.set(side * 0.045 * s, -0.02 * s, 0.012 * s); parent.add(thumb);
+  add(thumb, cyl(0.011 * s, 0.01 * s, 0.04 * s, m, 6), 0, -0.02 * s, 0);
+  return { palm, fingers, thumb, curl(cs) { fingers.forEach((f, k) => { const c = cs[k] ?? cs[0]; f.base.rotation.x = c * 1.3; f.tip.rotation.x = c * 1.5; }); thumb.rotation.z = -side * (0.5 + (cs[4] ?? 0) * 0.6); thumb.rotation.x = (cs[4] ?? 0) * 0.8; } };
+}
+// A burst of star sparkles on a fixed spread (positions written by the tick).
+function sparkleBurst(parent, n, color, size = 0.16) { const p = points(n, size, color, MAPS.glint); parent.add(p); p.material.opacity = 0; return p; }
+function burstAt(p, k0, t, { r = 0.5, life = 0.6, x = 0, y = 0, z = 0 } = {}) {
+  const a = p.geometry.attributes.position, on = t >= 0 && t < life, f = on ? t / life : 0;
+  for (let k = 0; k < a.count; k++) { const ang = fixed(k + k0, 1) * Math.PI * 2, el = (fixed(k + k0, 2) - 0.5) * 2, rr = r * (0.4 + 0.6 * fixed(k + k0, 3)) * ease(f * 1.4); a.setXYZ(k, on ? x + Math.cos(ang) * rr : 0, on ? y + el * rr * 0.7 : -9, on ? z + Math.sin(ang) * rr * 0.5 : 0); }
+  a.needsUpdate = true; p.material.opacity = on ? 1 - f * f : 0;
 }
 
 export const CAMEOS = {
@@ -104,8 +152,9 @@ export const CAMEOS = {
     const green = mat(0x58b83a, { shininess: 34, specular: 0x334422, map: doc ? MAPS.skin() : null }), greenDark = mat(0x3f8f28, { shininess: 30, map: doc ? MAPS.skin() : null });
     const tank = mat(0x18181c, { shininess: 14, map: doc ? MAPS.rib() : null }), denim = mat(0x4a6fa5, { shininess: 10, map: doc ? MAPS.denim() : null }), fray = mat(0xc9d6ea, { shininess: 4 });
     const pink = mat(0xff3fa4, { shininess: 50 }), boot = mat(0x141416, { shininess: 90, specular: 0x666666 }), sole = mat(0x2a2a2e, { shininess: 20 }), metal = mat(0xd9dde2, { shininess: 220, specular: 0xffffff });
-    const hair = mat(0x1d2a14, { shininess: 40, specular: 0x557744, map: doc ? MAPS.hair() : null }), lipM = mat(0x2f6d22, { shininess: 80 }), rockM = mat(0x8a8178, { shininess: 6, map: doc ? MAPS.rock() : null, flatShading: true });
+    const hair = mat(0x16200f, { shininess: 70, specular: 0x6a8a55, map: doc ? MAPS.hair() : null }), lipM = mat(0x8a2a5a, { shininess: 120, specular: 0xffc0e0 }), rockM = mat(0x8a8178, { shininess: 6, map: doc ? MAPS.rock() : null, flatShading: true });
     const body = new THREE.Group(); root.add(body); body.scale.setScalar(1.06);
+    stageLights(root, 0x9dff5a, 0xfff0e0);
     // Legs: big thighs in the cut-offs, green calves, boots with a thick sole and laces.
     const hips = add(body, cyl(0.47, 0.44, 0.34, denim, 24), 0, -0.6, 0); hips.scale.set(1, 1, 0.72);
     for (const sx of [-1, 1]) {
@@ -134,23 +183,31 @@ export const CAMEOS = {
     for (const sx of [-1, 1]) add(body, ball(0.17, green, 14), sx * 0.2, 0.47, -0.03).scale.set(1.2, 0.6, 0.9);
     const head = new THREE.Group(); head.position.set(0, 0.86, 0.03); body.add(head);
     add(head, ball(0.28, green, 30), 0, 0, 0).scale.set(0.88, 1.06, 0.96);
-    add(head, ball(0.17, green, 18), 0, -0.13, 0.1).scale.set(1.15, 0.85, 1); // jaw
+    add(head, ball(0.16, green, 20), 0, -0.13, 0.09).scale.set(0.98, 0.82, 0.95); // a softer jaw
     for (const sx of [-1, 1]) add(head, ball(0.06, green, 12), sx * 0.25, -0.01, -0.01).scale.set(0.45, 1, 0.8); // ears
     for (const sx of [-1, 1]) { const hoop = add(head, torus(0.04, 0.006, mat(0xffd166, { shininess: 200, specular: 0xffffff }), Math.PI * 2, 6, 18), sx * 0.27, -0.1, 0.0); hoop.rotation.y = Math.PI / 2; }
-    const E = eyes(head, { x: 0.095, y: 0.04, z: 0.235, r: 0.046, iris: 0x7a2fd0, skin: green, lashes: true });
+    const E = eyes(head, { x: 0.095, y: 0.04, z: 0.235, r: 0.048, iris: 0x8a3ff0, skin: green, lashes: true, liner: true, shadow: 0xb06cff });
     for (const sx of [-1, 1]) { const b = add(head, box(0.12, 0.03, 0.035, hair), sx * 0.1, 0.12, 0.25); b.rotation.z = sx * 0.28; } // fierce brows
     add(head, cone(0.04, 0.1, green, 10), 0, -0.02, 0.28).rotation.x = Math.PI / 2;
     // The grin: a big toothy smile, darker green lips.
-    const mouth = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.085, 18, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), mat(0x2a0e12)), 0, -0.13, 0.26); mouth.scale.set(1.2, 0.6, 0.5);
-    add(head, box(0.14, 0.03, 0.02, mat(0xffffff, { shininess: 140 })), 0, -0.14, 0.3);
-    const lip = add(head, torus(0.09, 0.013, lipM, Math.PI, 6, 20), 0, -0.13, 0.29); lip.rotation.z = Math.PI; lip.scale.set(1.05, 0.55, 1);
+    // The mouth: a grin that opens into a yell on the smash -- berry lips, teeth top and bottom, a tongue.
+    const mouthG = new THREE.Group(); mouthG.position.set(0, -0.135, 0.27); head.add(mouthG);
+    const mouth = add(mouthG, new THREE.Mesh(new THREE.SphereGeometry(0.075, 18, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), mat(0x2a0e12)), 0, 0.005, -0.01); mouth.scale.set(1.25, 0.6, 0.5);
+    add(mouthG, ball(0.04, mat(0xc04a6a, { shininess: 60 }), 10), 0, -0.03, 0.0).scale.set(1.2, 0.4, 0.8); // tongue
+    const teethTop = add(mouthG, box(0.12, 0.024, 0.02, mat(0xffffff, { shininess: 160 })), 0, -0.004, 0.028);
+    const teethBot = add(mouthG, box(0.1, 0.018, 0.02, mat(0xf4f4f0, { shininess: 160 })), 0, -0.035, 0.022);
+    const lipTop = add(mouthG, torus(0.075, 0.016, lipM, Math.PI, 8, 20), 0, 0.0, 0.03); lipTop.rotation.z = Math.PI; lipTop.scale.set(1.08, 0.45, 1);
+    const lipBot = add(mouthG, torus(0.065, 0.02, lipM, Math.PI, 8, 20), 0, -0.02, 0.026); lipBot.scale.set(1.08, 0.5, 1);
     // Hair: a smooth cap swept back to a HIGH PONYTAIL with a pink scrunchie; the tail swings in a chain of segments.
     const cap = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.3, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), hair), 0, 0.05, -0.03); cap.scale.set(0.93, 1.05, 1.04); cap.rotation.x = -0.42; // swept back off the forehead
     for (const sx of [-1, 1]) add(head, ball(0.12, hair, 14), sx * 0.2, 0.05, -0.08).scale.set(0.45, 0.9, 1.1);
+    // Side-swept bangs over one brow, and a few loose strands by the ears.
+    for (let k = 0; k < 4; k++) { const b = add(head, ball(0.07, hair, 14), -0.12 + k * 0.07, 0.2 - k * 0.012, 0.18 - Math.abs(k - 1.5) * 0.02); b.scale.set(0.7, 1.5, 0.45); b.rotation.z = 0.9 - k * 0.12; }
+    const strands = [-1, 1].map(sx => { const g = new THREE.Group(); g.position.set(sx * 0.215, 0.02, 0.06); head.add(g); add(g, cyl(0.012, 0.006, 0.2, hair, 6), 0, -0.1, 0); return g; });
     const tail = new THREE.Group(); tail.position.set(0, 0.33, -0.16); head.add(tail);
     add(tail, torus(0.06, 0.025, pink, Math.PI * 2, 8, 18), 0, 0, 0).rotation.x = Math.PI / 2 - 0.5;
     const segs = []; let parent = tail;
-    for (let k = 0; k < 6; k++) { const s = new THREE.Group(); s.position.set(0, k ? -0.11 : 0.02, k ? -0.02 : -0.03); parent.add(s); add(s, ball(0.075 - k * 0.006, hair, 14), 0, -0.05, 0).scale.set(1, 1.6, 0.9); segs.push(s); parent = s; }
+    for (let k = 0; k < 8; k++) { const s = new THREE.Group(); s.position.set(0, k ? -0.1 : 0.02, k ? -0.015 : -0.03); parent.add(s); add(s, ball(0.085 - k * 0.008, hair, 16), 0, -0.05, 0).scale.set(1.05, 1.55, 0.9); for (const sx of [-1, 1]) add(s, ball(0.04 - k * 0.003, hair, 10), sx * 0.04, -0.06, -0.01).scale.set(0.8, 1.6, 0.8); segs.push(s); parent = s; }
     // The arms: huge -- deltoid, biceps (a separate ball that swells in the flex), forearm, a big fist, pink wraps.
     const arm = sx => {
       const sh = new THREE.Group(); sh.position.set(sx * 0.62, 0.3, 0); body.add(sh);
@@ -165,6 +222,7 @@ export const CAMEOS = {
       const fist = new THREE.Group(); fist.position.set(0, -0.5, 0); el.add(fist);
       add(fist, box(0.2, 0.17, 0.17, green), 0, 0, 0);
       for (let k = 0; k < 4; k++) add(fist, ball(0.042, greenDark, 10), -0.07 + k * 0.047, -0.07, 0.07);
+      for (let k = 0; k < 3; k++) add(fist, box(0.205, 0.016, 0.175, k % 2 ? mat(0xff8cc8) : pink), 0, 0.03 + k * 0.03, 0); // knuckle tape
       add(fist, ball(0.05, green, 10), sx * -0.1, 0.0, 0.06).scale.set(0.8, 1.2, 0.8); // thumb
       return { sh, el, bi, fist };
     };
@@ -173,14 +231,15 @@ export const CAMEOS = {
     const ringM = new THREE.MeshBasicMaterial({ color: 0xc7ff7a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const FLOOR = -1.05; // where her fists land (the pop-up shows her from the knees up)
     const ring = add(root, torus(0.7, 0.05, ringM, Math.PI * 2, 6, 40), 0, FLOOR, 0.6); ring.rotation.x = Math.PI / 2;
-    const crack = add(root, new THREE.Mesh(new THREE.CircleGeometry(0.75, 9), new THREE.MeshBasicMaterial({ color: 0x1a1410, transparent: true, opacity: 0, depthWrite: false })), 0, FLOOR - 0.01, 0.6); crack.rotation.x = -Math.PI / 2;
+    const crack = add(root, new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), new THREE.MeshBasicMaterial({ map: doc ? MAPS.crack() : null, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })), 0, FLOOR - 0.01, 0.6); crack.rotation.x = -Math.PI / 2;
     const rocks = Array.from({ length: 14 }, (_, k) => { const r = add(root, new THREE.Mesh(new THREE.IcosahedronGeometry(0.05 + 0.06 * fixed(k, 1), 0), rockM), 0, -9, 0); return { r, a: fixed(k, 2) * Math.PI * 2, v: 1.6 + 1.6 * fixed(k, 3), up: 3 + 2.5 * fixed(k, 4), s: fixed(k, 5) * 10 - 5 }; });
     const dust = points(70, 0.35, 0xb9b0a0, MAPS.glow, THREE.NormalBlending); root.add(dust);
     const pow = add(root, new THREE.Sprite(new THREE.SpriteMaterial({ map: doc ? MAPS.glint() : null, color: 0xd9ff9a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })), 0, FLOOR + 0.2, 0.9);
     // A green power aura that breathes round her.
     const aura = points(80, 0.2, 0x9dff5a, MAPS.glow); root.add(aura);
+    const flexSpark = [L, R].map(A => sparkleBurst(A.sh, 14, 0xeaffc0, 0.2));
     return { tick(t) {
-      E.blink(t);
+      E.blink(t); E.look(t);
       // Heavy breathing, shoulders rolling.
       const br = Math.sin(t * 2.2);
       torso.scale.set(1 + br * 0.012, 1, 0.66 + br * 0.012); head.rotation.y = Math.sin(t * 0.6) * 0.12;
@@ -194,13 +253,20 @@ export const CAMEOS = {
         A.bi.scale.set(1 + flex * 0.35, 1.3 + flex * 0.25, 0.9 + flex * 0.35);
       }
       body.position.y = -down * 0.22 + up * 0.04; body.rotation.x = down * 0.28; head.rotation.x = -down * 0.15 - flex * 0.1;
+      // The yell: mouth wide on the way up and the slam, a big grin in the flex; brows down on the slam.
+      const yell = Math.max(up * 0.8, p >= 0.3 && p < 0.45 ? 1 - (p - 0.3) / 0.15 : 0);
+      mouthG.scale.set(1 + flex * 0.12, 1 + yell * 1.6, 1); teethBot.position.y = -0.035 - yell * 0.03; lipBot.position.y = -0.02 - yell * 0.035;
+      body.rotation.z = Math.sin(t * 1.1) * 0.025 * (1 - up); // weight shifting foot to foot
+      strands.forEach((g, k) => { g.rotation.z = Math.sin(t * 2.3 + k) * 0.15 + (k ? 1 : -1) * up * 0.3; });
+      // Sparkles pop off her biceps at the top of the flex.
+      flexSpark.forEach((sp, k) => burstAt(sp, k * 40, p >= 0.66 ? (p - 0.66) * P : -1, { r: 0.4, life: 0.7, y: -0.2, z: 0.1 }));
       // The ponytail: swings with the smash and settles; sways otherwise.
       const kick = p >= 0.3 ? Math.exp(-(p - 0.3) * P * 3) * Math.sin((p - 0.3) * P * 14) : 0;
       segs.forEach((s, k) => { s.rotation.x = 0.35 + Math.sin(t * 2.4 - k * 0.6) * 0.08 + kick * 0.5 - up * 0.3; s.rotation.z = Math.sin(t * 1.7 - k * 0.5) * 0.12; });
       // The impact.
       const hit = p >= 0.3 ? (p - 0.3) * P : -1;
       ringM.opacity = hit >= 0 && hit < 0.7 ? 0.9 * (1 - hit / 0.7) : 0; ring.scale.setScalar(hit >= 0 ? 0.5 + hit * 4 : 0.5);
-      crack.material.opacity = hit >= 0 && hit < 2 ? 0.65 * (1 - hit / 2) : 0;
+      crack.material.opacity = hit >= 0 && hit < 2.2 ? 0.9 * (1 - hit / 2.2) : 0; crack.scale.setScalar(hit >= 0 ? 0.6 + Math.min(1, hit * 6) * 0.6 : 0.6);
       pow.material.opacity = hit >= 0 && hit < 0.25 ? 1 - hit / 0.25 : 0; pow.scale.setScalar(0.6 + hit * 5);
       root.position.x = hit >= 0 && hit < 0.35 ? Math.sin(hit * 90) * 0.05 * (1 - hit / 0.35) : 0;
       for (const o of rocks) { if (hit < 0 || hit > 1.2) { o.r.position.y = -9; continue; } o.r.position.set(Math.cos(o.a) * o.v * hit * 0.6, FLOOR + o.up * hit - 4.9 * hit * hit, 0.6 + Math.sin(o.a) * o.v * hit * 0.35); o.r.rotation.set(o.s * hit, o.s * hit * 0.7, 0); }
@@ -221,6 +287,7 @@ export const CAMEOS = {
     const dress = mat(0xffffff, { shininess: 18, map: doc ? MAPS.tiedye() : null, side: THREE.DoubleSide }), suede = mat(0xa66a3a, { shininess: 8, map: doc ? MAPS.suede() : null });
     const silver = mat(0xdfe4ea, { shininess: 230, specular: 0xffffff }), gold = mat(0xe9b949, { shininess: 200, specular: 0xffffff }), sandal = mat(0x7a4a24, { shininess: 20 });
     const body = new THREE.Group(); root.add(body);
+    stageLights(root, 0xff7ac0, 0xfff3e0);
     // The dress: a long flared lathe from the bust to the ankles, a gentle wave in the hem.
     const ys = [-1.42, -1.2, -0.95, -0.7, -0.45, -0.2, 0.0, 0.15, 0.3, 0.42], rs = [0.62, 0.56, 0.5, 0.45, 0.4, 0.35, 0.33, 0.38, 0.4, 0.3];
     const skirt = add(body, new THREE.Mesh(new THREE.LatheGeometry(ys.map((y, j) => new THREE.Vector2(rs[j], y)), 44), dress), 0, 0, 0); skirt.scale.z = 0.7;
@@ -248,11 +315,13 @@ export const CAMEOS = {
     const head = new THREE.Group(); head.position.set(0, 0.76, 0.03); body.add(head);
     add(head, ball(0.24, skin, 30), 0, 0, 0).scale.set(0.86, 1.06, 0.94);
     add(head, ball(0.14, skin, 18), 0, -0.11, 0.08).scale.set(1.1, 0.85, 1);
-    const E = eyes(head, { x: 0.085, y: 0.04, z: 0.2, r: 0.04, iris: 0x3c8a4a, skin, lashes: true });
+    const E = eyes(head, { x: 0.085, y: 0.04, z: 0.2, r: 0.042, iris: 0x3c9a5a, skin, lashes: true, liner: true, shadow: 0xd98cff });
     for (const sx of [-1, 1]) { const b = add(head, box(0.09, 0.016, 0.02, hair), sx * 0.085, 0.11, 0.215); b.rotation.z = sx * -0.15; add(head, new THREE.Mesh(new THREE.CircleGeometry(0.04, 16), new THREE.MeshBasicMaterial({ color: 0xff6f91, transparent: true, opacity: 0.35, depthWrite: false })), sx * 0.13, -0.04, 0.2).rotation.y = sx * 0.5; }
     add(head, cone(0.032, 0.08, skin, 10), 0, -0.01, 0.24).rotation.x = Math.PI / 2;
-    const smile = add(head, torus(0.055, 0.012, mat(0xc4485e, { shininess: 90 }), Math.PI, 6, 18), 0, -0.1, 0.215); smile.rotation.z = Math.PI; smile.scale.set(1, 0.6, 1);
-    add(head, ball(0.03, mat(0xc4485e, { shininess: 90 }), 10), 0, -0.125, 0.215).scale.set(1.4, 0.5, 0.5);
+    // Glossy rose lips: a smile that puckers for the kiss.
+    const lipM = mat(0xd94a6e, { shininess: 160, specular: 0xffd0dc }), lips = new THREE.Group(); lips.position.set(0, -0.11, 0.212); head.add(lips);
+    const smile = add(lips, torus(0.05, 0.014, lipM, Math.PI, 8, 18), 0, 0.012, 0); smile.rotation.z = Math.PI; smile.scale.set(1, 0.55, 1);
+    const lower = add(lips, ball(0.032, lipM, 12), 0, -0.012, -0.002); lower.scale.set(1.45, 0.55, 0.6);
     // Round rose-tinted shades, gold wire frames.
     const shades = new THREE.Group(); shades.position.set(0, 0.04, 0.235); head.add(shades);
     const lens = new THREE.MeshPhongMaterial({ color: 0xff7aa8, transparent: true, opacity: 0.55, shininess: 300, specular: 0xffffff });
@@ -261,9 +330,14 @@ export const CAMEOS = {
     // The hair: a crown over the scalp, then long waves down the back and over the shoulders (chains of soft
     // segments that sway on their own beat).
     const capH = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.26, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), hair), 0, 0.03, -0.03); capH.scale.set(0.95, 1.05, 1.05); capH.rotation.x = -0.4; // off her face
+    for (const sx of [-1, 1]) { const bang = add(head, new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.04, 10, 18, Math.PI * 0.55), hair), sx * 0.02, 0.1, 0.12); bang.rotation.set(0.25, sx * 0.35, sx > 0 ? Math.PI * 0.2 : Math.PI * 0.25); bang.scale.set(sx, 1, 0.75); } // curtain bangs, parted in the middle
+    const hair2 = mat(0xc4632e, { shininess: 55, specular: 0x886644, map: doc ? MAPS.hair() : null }); // sun-streaked strands
+    const daisy = new THREE.Group(); daisy.position.set(0.21, 0.08, 0.08); daisy.rotation.y = 0.9; head.add(daisy);
+    for (let q = 0; q < 10; q++) { const pt = add(daisy, ball(0.02, mat(0xffffff, { shininess: 30 }), 8), Math.cos(q * 0.628) * 0.035, Math.sin(q * 0.628) * 0.035, 0); pt.scale.set(1.6, 0.6, 0.3); pt.rotation.z = q * 0.628; }
+    add(daisy, ball(0.02, mat(0xffc93c, { shininess: 40 }), 10), 0, 0, 0.006).scale.set(1, 1, 0.5);
     const locks = [];
-    const lock = (x, z, ry, n, w) => { let p = new THREE.Group(); p.position.set(x, 0.02, z); p.rotation.y = ry; head.add(p); const chain = []; for (let k = 0; k < n; k++) { const s = new THREE.Group(); s.position.set(0, k ? -0.13 : 0, 0); p.add(s); add(s, ball(w * (1 - k * 0.05), hair, 14), 0, -0.07, 0).scale.set(1, 1.5, 0.75); chain.push(s); p = s; } locks.push(chain); };
-    for (let k = 0; k < 9; k++) { const a = Math.PI * (1.04 + 0.92 * k / 8); lock(Math.cos(a) * 0.22, Math.sin(a) * 0.18 - 0.04, 0, 8, 0.075); } // round the back
+    const lock = (x, z, ry, n, w, m = hair) => { let p = new THREE.Group(); p.position.set(x, 0.02, z); p.rotation.y = ry; head.add(p); const chain = []; for (let k = 0; k < n; k++) { const s = new THREE.Group(); s.position.set(k % 2 ? 0.012 : -0.012, k ? -0.12 : 0, 0); p.add(s); add(s, ball(w * (1 - k * 0.05), m, 16), 0, -0.07, 0).scale.set(1, 1.5, 0.75); chain.push(s); p = s; } locks.push(chain); }; // a soft wave: each segment steps side to side
+    for (let k = 0; k < 13; k++) { const a = Math.PI * (1.03 + 0.94 * k / 12); lock(Math.cos(a) * 0.22, Math.sin(a) * 0.18 - 0.04, 0, 9, 0.07, k % 3 === 1 ? hair2 : hair); } // round the back
     for (const sx of [-1, 1]) lock(sx * 0.22, 0.0, 0, 7, 0.06); // over the shoulders, framing her face
     // The flower crown: a ring of little five-petal flowers and leaves.
     const crown = new THREE.Group(); crown.position.set(0, 0.17, -0.02); crown.rotation.x = -0.18; head.add(crown);
@@ -284,27 +358,27 @@ export const CAMEOS = {
       add(el, ball(0.055, skin, 12), 0, 0, 0);
       add(el, cyl(0.055, 0.045, 0.3, skin, 12), 0, -0.15, 0);
       for (let k = 0; k < 3; k++) add(el, torus(0.055, 0.008, [gold, silver, mat(0x06d6a0)][k], Math.PI * 2, 6, 16), 0, -0.24 - k * 0.022, 0).rotation.x = Math.PI / 2;
-      const hand = new THREE.Group(); hand.position.set(0, -0.34, 0); el.add(hand);
-      add(hand, box(0.08, 0.08, 0.035, skin), 0, -0.02, 0);
-      return { sh, el, hand };
+      const hand = new THREE.Group(); hand.position.set(0, -0.32, 0); el.add(hand);
+      const H = makeHand(hand, skin, { side: -sx });
+      add(hand, torus(0.011, 0.004, gold, Math.PI * 2, 6, 10), -0.01, -0.085, 0.0).rotation.x = Math.PI / 2; // a ring
+      return { sh, el, hand, H };
     };
     const L = arm(1), R = arm(-1);
-    const fingers = (h, peace) => { const out = []; for (let k = 0; k < 4; k++) { const up = peace && (k === 1 || k === 2); const f = add(h, cyl(0.012, 0.011, up ? 0.09 : 0.06, skin, 6), -0.03 + k * 0.02, up ? -0.1 : -0.075, 0); f.rotation.z = up ? (k === 1 ? 0.18 : -0.18) : 0; out.push(f); } add(h, cyl(0.013, 0.012, 0.05, skin, 6), 0.045, -0.02, 0.01).rotation.z = 0.9; return out; };
-    fingers(R.hand, true); fingers(L.hand, false);
     // Floating: hearts and blossoms drifting up, a peace sign that glows by her hand, two butterflies.
     const hearts = points(26, 0.16, 0xff5c8a, MAPS.heart, THREE.NormalBlending); root.add(hearts);
     const blossoms = points(30, 0.14, 0xffffff, MAPS.petal, THREE.NormalBlending); root.add(blossoms);
     const kiss = add(root, new THREE.Sprite(spriteMat(MAPS.heart, 0xff2f6d)), 0, 0, 0);
     const peaceGlow = add(R.hand, new THREE.Sprite(spriteMat(MAPS.peace, 0xb9f7ff, { blending: THREE.AdditiveBlending })), 0, -0.05, 0.08); peaceGlow.scale.setScalar(0.3);
-    const flies = [0, 1].map(k => { const g = new THREE.Group(); root.add(g); const wm = new THREE.MeshBasicMaterial({ map: doc ? MAPS.wing() : null, transparent: true, side: THREE.DoubleSide, depthWrite: false, color: k ? 0xffffff : 0xbfe3ff }); const wings = [-1, 1].map(s => { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), wm); w.geometry.translate(0.08, 0, 0); w.scale.x = s; g.add(w); return w; }); add(g, cyl(0.008, 0.008, 0.1, mat(0x1b1020), 6), 0, 0, 0); return { g, wings, k }; });
+    const peaceSpark = sparkleBurst(R.hand, 18, 0xfff1a8, 0.14);
+    const flies = [0, 1, 2].map(k => { const g = new THREE.Group(); root.add(g); const wm = new THREE.MeshBasicMaterial({ map: doc ? MAPS.wing() : null, transparent: true, side: THREE.DoubleSide, depthWrite: false, color: k ? 0xffffff : 0xbfe3ff }); const wings = [-1, 1].map(s => { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), wm); w.geometry.translate(0.08, 0, 0); w.scale.x = s; g.add(w); return w; }); add(g, cyl(0.008, 0.008, 0.1, mat(0x1b1020), 6), 0, 0, 0); return { g, wings, k }; });
     return { tick(t) {
-      E.blink(t);
+      E.blink(t); E.look(t);
       // The sway: hips and shoulders in a slow figure-eight, the head tilting, the hem rippling.
       const sw = Math.sin(t * 1.6);
       body.rotation.z = sw * 0.04; body.position.x = sw * 0.04; head.rotation.z = -sw * 0.08 + 0.05; head.rotation.y = Math.sin(t * 0.8) * 0.15;
       for (let i = 0; i < hem.count; i++) { const y = hem0[i * 3 + 1]; if (y > -0.6) continue; const x0 = hem0[i * 3], z0 = hem0[i * 3 + 2], a = Math.atan2(z0, x0), k = (-0.6 - y) / 0.82; const w = 1 + k * 0.06 * Math.sin(a * 6 + t * 3); hem.array[i * 3] = x0 * w; hem.array[i * 3 + 2] = z0 * w; }
       hem.needsUpdate = true;
-      for (const chain of locks) chain.forEach((s, k) => { s.rotation.x = 0.06 + Math.sin(t * 1.6 - k * 0.5) * 0.06; s.rotation.z = Math.sin(t * 1.3 - k * 0.45) * (0.05 + k * 0.01) + sw * 0.03; });
+      const tossK = window4((t % 6) / 6, 0.88, 0.93, 0.95, 1.0); for (const chain of locks) chain.forEach((s, k) => { s.rotation.x = 0.06 + Math.sin(t * 1.6 - k * 0.5) * 0.06 + tossK * 0.08 * k; s.rotation.z = Math.sin(t * 1.3 - k * 0.45) * (0.05 + k * 0.01) + sw * 0.03 - tossK * 0.06 * k; });
       for (const { f, k, sx } of fringe) f.rotation.z = Math.sin(t * 3.2 - k * 0.6) * 0.18 - sx * sw * 0.1;
       // Her cycle, 6 s: the peace sign up and waving (0.05-0.45), then the kiss (0.55-0.9).
       const P = 6, p = (t % P) / P;
@@ -312,6 +386,13 @@ export const CAMEOS = {
       R.sh.rotation.set(-pz * 0.3, 0, -0.12 - pz * 2.2); R.el.rotation.set(0, 0, -pz * 0.6 + wave);
       L.sh.rotation.set(-ks * 1.3, 0, 0.12 - ks * 0.55); L.el.rotation.set(-ks * 2.0, 0, 0); // fingertips to her lips
       peaceGlow.material.opacity = pz * (0.6 + 0.4 * Math.sin(t * 6));
+      R.H.curl(pz > 0.5 ? [0, 0, 1, 1, 1] : [0.3, 0.3, 0.35, 0.4, 0.2]); // the peace sign: two fingers up, the rest folded
+      L.H.curl([0.15 + ks * 0.2, 0.15 + ks * 0.2, 0.2 + ks * 0.2, 0.25 + ks * 0.2, 0.3]);
+      burstAt(peaceSpark, 7, p >= 0.13 ? (p - 0.13) * P : -1, { r: 0.35, life: 0.8, y: -0.12, z: 0.06 });
+      // The kiss: a wink and a pucker; then a hair toss to finish (0.9-1.0).
+      E.wink(1, ks); lips.scale.set(1 - ks * 0.35, 1 + ks * 0.25, 1 + ks * 0.4);
+      const toss = window4(p, 0.88, 0.93, 0.95, 1.0);
+      head.rotation.y += toss * 0.45; head.rotation.x = -toss * 0.12;
       // The kiss: a heart flies from her lips to the camera after the hand comes away.
       const kk = p > 0.7 && p < 0.95 ? (p - 0.7) / 0.25 : -1;
       if (kk >= 0) { kiss.position.set(0.05 + kk * 0.4, 0.75 + kk * 0.3, 0.4 + kk * 2.6); kiss.scale.setScalar(0.12 + kk * 0.6); kiss.material.opacity = kk < 0.8 ? 1 : (1 - kk) / 0.2; } else kiss.material.opacity = 0;
@@ -332,6 +413,7 @@ export const CAMEOS = {
     const robe = mat(0x5a3a22, { shininess: 8, map: doc ? MAPS.weave() : null, side: THREE.DoubleSide }), tunic = mat(0xe8dcc4, { shininess: 8, map: doc ? MAPS.weave() : null });
     const rope = mat(0xc9a86a, { shininess: 10 }), metal = mat(0xb9c1c9, { shininess: 230, specular: 0xffffff }), grip = mat(0x1d1d22, { shininess: 40 }), nose = mat(0x2a1612, { shininess: 160 });
     const body = new THREE.Group(); root.add(body); body.position.y = -0.1;
+    stageLights(root, 0x3dff6a, 0xffe8c8);
     // The robe: a long lathe to the floor, open over the tunic, the hood down behind his head.
     const ys = [-1.42, -1.1, -0.8, -0.5, -0.2, 0.05, 0.25, 0.38], rs = [0.6, 0.55, 0.5, 0.47, 0.46, 0.46, 0.38, 0.22];
     add(body, new THREE.Mesh(new THREE.LatheGeometry(ys.map((y, j) => new THREE.Vector2(rs[j], y)), 40, Math.PI * 0.18, Math.PI * 1.64), robe), 0, 0, 0).scale.z = 0.8;
@@ -348,11 +430,16 @@ export const CAMEOS = {
     add(head, ball(0.34, fur, 30), 0, 0, 0).scale.set(1, 0.95, 0.92);
     for (const sx of [-1, 1]) add(head, ball(0.15, cream, 18), sx * 0.13, -0.12, 0.19).scale.set(1, 0.85, 0.8); // cheeks
     add(head, ball(0.12, cream, 16), 0, -0.1, 0.26).scale.set(1.1, 0.8, 0.9); // muzzle
-    add(head, ball(0.04, nose, 12), 0, -0.04, 0.37).scale.set(1.3, 0.9, 0.9);
+    const noseM = add(head, ball(0.04, nose, 14), 0, -0.04, 0.37); noseM.scale.set(1.3, 0.9, 0.9);
+    add(head, ball(0.012, new THREE.MeshBasicMaterial({ color: 0xffffff }), 6), -0.012, -0.025, 0.405); // a shine on the nose
+    // Whiskers, three a side.
+    const whisk = mat(0x2a1a10, { shininess: 10 });
+    for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) { const w = add(head, cyl(0.003, 0.0015, 0.22, whisk, 4), sx * 0.15, -0.07 - k * 0.025, 0.31); w.rotation.z = sx * (Math.PI / 2 + (k - 1) * 0.18); w.rotation.y = sx * -0.35; }
     for (const sx of [-1, 1]) add(head, box(0.035, 0.06, 0.02, mat(0xfffaf0, { shininess: 140 })), sx * 0.02, -0.2, 0.33);
-    const E = eyes(head, { x: 0.13, y: 0.06, z: 0.26, r: 0.07, iris: 0x2a160c, skin: fur });
+    const E = eyes(head, { x: 0.13, y: 0.06, z: 0.26, r: 0.078, iris: 0x5a2e10, skin: fur });
+    const ears = [];
     for (const sx of [-1, 1]) {
-      const ear = new THREE.Group(); ear.position.set(sx * 0.2, 0.27, -0.02); ear.rotation.z = sx * -0.25; head.add(ear);
+      const ear = new THREE.Group(); ears.push(ear); ear.position.set(sx * 0.2, 0.27, -0.02); ear.rotation.z = sx * -0.25; head.add(ear);
       add(ear, cone(0.09, 0.24, fur, 12), 0, 0.1, 0).scale.set(1, 1, 0.5);
       add(ear, cone(0.055, 0.16, mat(0xe7a58a, { shininess: 20 }), 10), 0, 0.08, 0.03).scale.set(1, 1, 0.3);
       for (let k = 0; k < 4; k++) { const tuft = add(ear, cone(0.02, 0.12, fur, 6), (k - 1.5) * 0.015, 0.25, 0); tuft.rotation.z = (k - 1.5) * 0.25; }
@@ -360,14 +447,15 @@ export const CAMEOS = {
     // The tail: a big S-curve of fur puffs behind him, swaying.
     const tail = new THREE.Group(); tail.position.set(0, -1.05, -0.4); body.add(tail);
     const tailSegs = []; let tp = tail;
-    for (let k = 0; k < 9; k++) { const s = new THREE.Group(); s.position.set(0, k ? 0.24 : 0, k ? -0.03 : 0); tp.add(s); add(s, ball(0.2 + Math.sin(k / 8 * Math.PI) * 0.12, fur, 18), 0, 0.12, 0).scale.set(1, 1.2, 0.9); tailSegs.push(s); tp = s; }
+    const tip = mat(0xf2d9b0, { shininess: 12, map: doc ? MAPS.fur() : null });
+    for (let k = 0; k < 11; k++) { const s = new THREE.Group(); s.position.set(0, k ? 0.2 : 0, k ? -0.03 : 0); tp.add(s); const r = 0.19 + Math.sin(k / 10 * Math.PI) * 0.13; add(s, ball(r, fur, 20), 0, 0.12, 0).scale.set(1, 1.2, 0.9); for (const sx of [-1, 1]) add(s, ball(r * 0.6, k > 7 ? tip : fur, 12), sx * r * 0.7, 0.12, -0.03).scale.set(0.7, 1.1, 0.7); tailSegs.push(s); tp = s; } // a fluffy tail, pale at the tip
     // The arms: robe sleeves (wide cones), furry paws. His right holds the hilt; his left floats the acorn.
     const arm = sx => {
       const sh = new THREE.Group(); sh.position.set(sx * 0.4, 0.22, 0.02); body.add(sh);
       add(sh, cone(0.15, 0.5, robe, 16), 0, -0.24, 0).rotation.x = Math.PI;
       const paw = new THREE.Group(); paw.position.set(0, -0.52, 0); sh.add(paw);
       add(paw, ball(0.075, fur, 12), 0, 0, 0).scale.set(1, 1.1, 0.9);
-      for (let k = 0; k < 3; k++) add(paw, ball(0.022, fur, 8), -0.03 + k * 0.03, -0.07, 0.03);
+      for (let k = 0; k < 4; k++) { add(paw, ball(0.022, fur, 8), -0.045 + k * 0.03, -0.07, 0.03); add(paw, cone(0.007, 0.03, mat(0x2a1a10, { shininess: 120 }), 5), -0.045 + k * 0.03, -0.09, 0.045).rotation.x = Math.PI * 0.8; } // little claws
       return { sh, paw };
     };
     const L = arm(1), R = arm(-1);
@@ -382,6 +470,8 @@ export const CAMEOS = {
     const halo2 = add(blade, cyl(0.12, 0.12, 1.1, new THREE.MeshBasicMaterial({ color: 0x1aff4a, transparent: true, opacity: 0.15, depthWrite: false, blending: THREE.AdditiveBlending }), 14), 0, 0.5, 0);
     const glow = new THREE.PointLight(0x3dff6a, 0, 3.5); glow.position.set(0, 0.5, 0); blade.add(glow);
     const trail = points(40, 0.12, 0x7dff9a, MAPS.glow); root.add(trail);
+    const ignite = add(hilt, new THREE.Sprite(new THREE.SpriteMaterial({ map: doc ? MAPS.glow() : null, color: 0xb8ffc8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })), 0, 0.2, 0);
+    const tipSpark = sparkleBurst(root, 20, 0xc8ffd6, 0.15);
     // THE ACORN, floating over his left paw, with a swirl of motes round it.
     const acorn = new THREE.Group(); root.add(acorn);
     add(acorn, ball(0.09, mat(0xb37a3c, { shininess: 90 }), 16), 0, 0, 0).scale.set(1, 1.25, 1);
@@ -394,7 +484,12 @@ export const CAMEOS = {
       E.blink(t);
       // The blade ignites over 0.5 s at the start, and again on every 7.5-second loop.
       const loop = lt % 7.5, on = ease(loop / 0.5);
-      blade.scale.set(1, Math.max(0.001, on), 1); glow.intensity = 2.2 * on * (0.9 + 0.1 * Math.sin(t * 30));
+      const flick = 0.92 + 0.08 * Math.sin(t * 41) * Math.sin(t * 23); // the blade hums
+      blade.scale.set(flick, Math.max(0.001, on), flick); glow.intensity = 2.4 * on * flick;
+      ignite.material.opacity = loop < 0.6 ? Math.sin(loop / 0.6 * Math.PI) : 0; ignite.scale.setScalar(0.4 + loop * 1.2);
+      E.look(t);
+      noseM.scale.set(1.3 + Math.sin(t * 14) * 0.06 * (Math.sin(t * 0.9) > 0.5 ? 1 : 0), 0.9, 0.9); // the nose wiggles now and then
+      ears.forEach((e, k) => { const tw = (t + k * 0.3) % 3.3 < 0.25 ? Math.sin(((t + k * 0.3) % 3.3) / 0.25 * Math.PI) : 0; e.rotation.x = -tw * 0.35; });
       halo.material.opacity = 0.4 + 0.1 * Math.sin(t * 25); halo2.material.opacity = 0.12 + 0.05 * Math.sin(t * 17);
       // The tail sways in an S; the ears twitch now and then; nose wiggle.
       tailSegs.forEach((s, k) => { s.rotation.x = -0.25 + Math.sin(t * 1.8 - k * 0.5) * 0.12 + (k > 5 ? 0.35 : 0); s.rotation.z = Math.sin(t * 1.2 - k * 0.4) * 0.1; });
@@ -415,6 +510,7 @@ export const CAMEOS = {
       const tr = trail.geometry.attributes.position;
       for (let k = tr.count - 1; k > 0; k--) tr.setXYZ(k, tr.getX(k - 1), tr.getY(k - 1), tr.getZ(k - 1));
       tr.setXYZ(0, tip.x, tip.y, tip.z); tr.needsUpdate = true; trail.material.opacity = twirl >= 0 ? 0.9 : Math.max(0, trail.material.opacity - 0.05);
+      burstAt(tipSpark, 3, p >= 0.55 ? (p - 0.55) * 7.5 : -1, { r: 0.45, life: 0.7, x: tip.x, y: tip.y, z: tip.z }); // a flash of sparks as the twirl ends
     } };
   },
 };

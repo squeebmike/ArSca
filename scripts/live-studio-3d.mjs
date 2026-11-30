@@ -6,7 +6,7 @@
 // bundled in assets/vendor so the stream never waits on a CDN. The overlay
 // falls back to the flat sprites when WebGL isn't there.
 import * as THREE from '../assets/vendor/three-0.160.0.module.min.js';
-import { CAMEOS } from './cameos-3d.mjs?v=1';
+import { CAMEOS } from './cameos-3d.mjs?v=2';
 
 export const THREE_VERSION = THREE.REVISION;
 const TAU = Math.PI * 2;
@@ -487,9 +487,18 @@ const BUILD = {
     const claws = (parent, y, xs, len, s = 1) => xs.map(x => { const c = add(parent, new THREE.Mesh(new THREE.ConeGeometry(0.028 * s, len, 4), steel), x, y - len / 2, 0.02); c.rotation.x = Math.PI; c.scale.z = 0.3; return c; });
     const blades = [...claws(f.parts.fist, -0.22, [-0.07, 0, 0.07], 0.55), ...claws(f.parts.foreL, -0.52, [-0.04, 0, 0.04], 0.45, 0.85)];
     const glints = blades.map((b, k) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: doc ? icebergMaps.glint() : null, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(0.16); sp.position.set(0, 0.1, 0.02); b.add(sp); return { sp, k }; });
+    // THE MAKEOVER (2026-11-30): sparks fly off the claws as they shoot out and on every pump; a cold steel rim light.
+    const sparks = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xfff2c0, size: 0.11, map: doc ? icebergMaps.glint() : null, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    sparks.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(36 * 3), 3)); f.parts.fist.add(sparks);
+    const rimL = new THREE.PointLight(0xbfd8ff, 2.4, 6); rimL.position.set(-1.3, 1.4, -1.5); root.add(rimL);
+    const fixedC = (k, m) => ((Math.sin(k * 12.9898 + m * 78.233) * 43758.5453) % 1 + 1) % 1;
     let t0 = -1;
     return { ...f, mode(name, on) { if (name === 'play') t0 = -1; else f.mode?.(name, on); }, tick(t) {
       f.tick(t); if (t0 < 0) t0 = t;
+      const pp = ((t % 1.8) / 1.8), since = Math.min(t - t0, ...[0.1, 0.5].map(a => { const q = pp - a; return q >= 0 ? q * 1.8 : 9; })), on = since < 0.45;
+      const sa = sparks.geometry.attributes.position;
+      for (let k = 0; k < sa.count; k++) { const a = fixedC(k, 1) * Math.PI * 2, v = 0.6 + fixedC(k, 2) * 0.9; sa.setXYZ(k, on ? Math.cos(a) * v * since : 0, on ? -0.5 - fixedC(k, 3) * 0.2 + (1.5 - 4 * since) * since : -9, on ? Math.sin(a) * v * since * 0.6 : 0); }
+      sa.needsUpdate = true; sparks.material.opacity = on ? 1 - since / 0.45 : 0;
       // They shoot out over a quarter second at the start, then catch the light one after another.
       const out = Math.min(1, (t - t0) / 0.25);
       for (const b of blades) b.scale.set(1, Math.max(0.001, out), 0.3);
@@ -514,11 +523,17 @@ const BUILD = {
     const petals = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xffc4d6, size: 0.13, map: doc ? icebergMaps.glint() : null, transparent: true, opacity: 0.95, depthWrite: false }));
     petals.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(60 * 3), 3)); root.add(petals);
     const fixedI = (k, m) => ((Math.sin(k * 12.9898 + m * 78.233) * 43758.5453) % 1 + 1) % 1;
+    // THE MAKEOVER (2026-11-30): sweeping ink brush strokes turning slowly behind him, soft rays off the sun, and the
+    // petals spiralling round him rather than only falling.
+    const brushTex = doc ? paintTex('ink-brush', 256, 64, (x, w, h) => { x.clearRect(0, 0, w, h); for (let k = 0; k < 26; k++) { x.fillStyle = 'rgba(20,16,26,' + (0.35 + 0.5 * fixedI(k, 7)) + ')'; x.beginPath(); x.ellipse(20 + k * 8.6, h / 2 + Math.sin(k * 0.7) * 6, 10 + 8 * fixedI(k, 8), 9 + 10 * fixedI(k, 9) * (1 - k / 30), 0, 0, Math.PI * 2); x.fill(); } }) : null;
+    const strokes = [0, 1, 2].map(k => { const m = add(root, new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), new THREE.MeshBasicMaterial({ map: brushTex, transparent: true, opacity: 0.55, depthWrite: false })), 0, 0.5, -1.15 + k * 0.01); m.rotation.z = k * 1.05; return m; });
+    const halo = add(root, new THREE.Mesh(new THREE.RingGeometry(1.25, 1.55, 48, 1), new THREE.MeshBasicMaterial({ color: 0xffb08a, transparent: true, opacity: 0.3, depthWrite: false })), 0, 0.55, -1.22); // a soft glow round the sun
     return { ...f, tick(t) {
       f.tick(t);
-      sun.scale.setScalar(1 + Math.sin(t * 0.8) * 0.02);
+      sun.scale.setScalar(1 + Math.sin(t * 0.8) * 0.02); halo.material.opacity = 0.2 + 0.12 * Math.sin(t * 1.5); halo.scale.setScalar(1 + Math.sin(t * 1.5) * 0.03);
+      strokes.forEach((m, k) => { m.rotation.z = k * 1.05 + Math.sin(t * 0.3 + k) * 0.25; m.material.opacity = 0.4 + 0.2 * Math.sin(t * 0.9 + k * 2); });
       const pp = petals.geometry.attributes.position;
-      for (let k = 0; k < pp.count; k++) { const life = (t * (0.07 + 0.08 * fixedI(k, 1)) + fixedI(k, 2)) % 1; pp.setXYZ(k, 1.5 - life * 3 + Math.sin(t * 2 + k) * 0.12, 1.6 - life * 3.1 + Math.sin(t * 1.3 + k * 2) * 0.1, (fixedI(k, 3) - 0.3) * 1.2); }
+      for (let k = 0; k < pp.count; k++) { const life = (t * (0.07 + 0.08 * fixedI(k, 1)) + fixedI(k, 2)) % 1; if (k % 3) pp.setXYZ(k, 1.5 - life * 3 + Math.sin(t * 2 + k) * 0.12, 1.6 - life * 3.1 + Math.sin(t * 1.3 + k * 2) * 0.1, (fixedI(k, 3) - 0.3) * 1.2); else { const a = life * Math.PI * 4 + k, r = 0.9 - life * 0.3; pp.setXYZ(k, Math.cos(a) * r, -1.3 + life * 2.9, Math.sin(a) * r * 0.6 + 0.2); } } // a third spiral round him
       pp.needsUpdate = true;
     } };
   },
