@@ -30,3 +30,11 @@ console.log('Joystick reaches the show; FOC books on their own browser source: p
   assert.ok(ov.includes("settings.marqueeOn===false||(settings.marqueeOwn===true&&!preview)") && ctl.includes('id="mana-marquee-url"') && ctl.includes("box('marqueeOwn',"));
   assert.ok(css.includes('#mana-fister.on{animation:mana-fister-in 7.5s cubic-bezier(.2,1.3,.4,1) forwards;z-index:70}'), 'cameos pop up over everything');
   console.log('Marquee on its own source, flipbook layouts + synopsis, artist game, cameos on top: passed'); }
+// "Cover should flip the opposite way... like a page turning, revealing the next cover underneath. Make sure the FOC
+// wall thing doesn't stutter" (2026-11-30).
+{ const src = fs.readFileSync('scripts/flipbook.mjs', 'utf8');
+  assert.ok(src.includes('<div class="fb-page"><img class="fb-under" alt=""><img class="fb-cover" alt=""><b class="fb-shade"></b></div>'));
+  assert.ok(src.includes('@keyframes fb-peel{0%{transform:rotateY(0);filter:brightness(1)}50%{filter:brightness(.75)}100%{transform:rotateY(-178deg);filter:brightness(.4)}}') && src.includes('else { under.src = src; void page.offsetWidth; page.classList.add(\'peel\');'));
+  assert.ok(!src.includes('getComputedStyle(tr)'), 'the wall never forces a re-layout while it slides');
+  assert.ok(src.includes("raf = setTimeout(paint, seg.kind === 'wall' ? 500 : 120)") && src.includes("bar.style.transform = 'scaleX('") && src.includes('decoding="async"'));
+  console.log('Page-turn covers; a smooth wall: passed'); }
