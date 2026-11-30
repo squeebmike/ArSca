@@ -123,7 +123,7 @@ console.log('ByteRider_97: look, state machine, queue, sleep, live triggers and 
   assert.equal(validateSettings({ marqueeOn: false, mascotSaysMarquee: true, mascotSayEvery: 20 }).mascotSayEvery, 20);
   assert.throws(() => validateSettings({ mascotSayEvery: 5 }), /mascotSayEvery/);
   const ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8');
-  assert.match(ov, /sign\.querySelector\('\.mana-track'\)\.classList\.toggle\('mana-hidden',settings\.marqueeOn===false\)/, 'the scrolling text can be switched off');
+  assert.match(ov, /sign\.querySelector\('\.mana-track'\)\.classList\.toggle\('mana-hidden',settings\.marqueeOn===false(\)|\|\|)/, 'the scrolling text can be switched off');
   assert.match(ov, /if\(mascot\.machine\.current\.state!=='idle'\)return;/, 'he never talks over a reaction');
   assert.match(ov, /mascot\.say\(lines\[marqueeLine\+\+%lines\.length\]\)/, 'lines in turn');
   const ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8');

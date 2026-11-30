@@ -431,6 +431,8 @@ export class ManaLiveStudio extends DurableObject {
     if (input.show !== undefined) { if (!SHOWS.includes(input.show)) throw new Error('Flipbook: unknown display'); f.show = input.show; }
     if (input.wanted !== undefined) f.wanted = cleanWanted(input.wanted);
     if (typeof input.only === 'boolean') f.only = input.only;
+    // ON ITS OWN BROWSER SOURCE (2026-11-30): foc-overlay.html shows the books; the main overlay leaves them out.
+    if (typeof input.own === 'boolean') f.own = input.own;
     if (typeof input.title === 'string') f.title = input.title.replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 40).toUpperCase();
     if ((input.step === 1 || input.step === -1) && f.items.length) {
       if (f.show && f.show !== 'flip') { f.show = 'flip'; }

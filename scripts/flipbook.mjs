@@ -43,7 +43,12 @@ export function booksFromSkus(rows) {
   return [...by.values()].sort((a, b) => az(a.title, b.title)).map(b => ({ ...b, covers: b.covers.sort((a, c) => Number(a.inc) - Number(c.inc) || az(a.label, c.label)) }));
 }
 // A book's time on screen: its seconds, longer when it has many covers (each cover gets a third of the seconds at least).
-export const bookMs = (flip, b) => Math.max(5, Math.min(60, Number(flip?.secs) || 12)) * 1000 * Math.max(1, (b?.covers?.length || 1) / 3);
+// (2026-11-30: "they need to be able to read the whole synopsis") -- at least ~3.3 words a second of synopsis, max 90 s.
+// The book's name without its cover part ("ABATTOIR SIX BRONX (ONE SHOT) CVR A IFESINACHI ORIJEKWE (MR)" -> "ABATTOIR SIX
+// BRONX (ONE SHOT)"), so NAME THAT ARTIST doesn't give the answer away.
+export const bookName = t => String(t || '').replace(/\s*\b(CVR|COVER|VAR|VARIANT)\b.*$/i, '').trim() || String(t || '');
+export const readMs = b => Math.min(90000, String(b?.synopsis || '').split(/\s+/).filter(Boolean).length * 300);
+export const bookMs = (flip, b) => Math.max(Math.max(5, Math.min(60, Number(flip?.secs) || 12)) * 1000 * Math.max(1, (b?.covers?.length || 1) / 3), readMs(b));
 // Which book and which of its covers is up, from the studio clock: each book gets `secs`, split between its covers.
 export function flipAt(flip, now) {
   const n = flip?.items?.length || 0; if (!n) return null;
@@ -113,12 +118,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 export const FLIP_CSS = `
 .fb{position:absolute;z-index:40;box-sizing:border-box;display:flex;gap:28px;padding:30px;background:linear-gradient(160deg,#141826,#0b0d14 70%);border:8px solid #0b0612;border-radius:30px;box-shadow:0 0 0 5px #ffd84a,0 30px 80px #000c;color:#f4f1e8;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
 .fb[hidden]{display:none}
-.fb.full{left:24px;top:24px;right:24px;bottom:24px;flex-direction:row;flex-wrap:wrap;align-content:flex-start;row-gap:18px}.fb.full .fb-head{flex:0 0 100%}.fb.full .fb-stage,.fb.full .fb-info{height:calc(100% - 70px)}
-.fb.lower{left:24px;right:24px;bottom:24px;height:900px;flex-direction:row}
+.fb.full{left:24px;top:24px;right:24px;bottom:24px;flex-direction:column;gap:20px}.fb.full .fb-head{flex:none}.fb.full .fb-stage{height:56%;width:100%}.fb.full .fb-info{flex:1}
+.fb.lower{left:24px;right:24px;bottom:24px;height:900px;flex-direction:row;padding:24px;gap:24px}
 .fb-head{display:flex;align-items:center;gap:14px}.fb.lower .fb-head{display:none}
 .fb-head b{background:#ffd84a;color:#141018;border-radius:12px;padding:8px 16px;font:900 34px/1 system-ui;letter-spacing:1px}.fb-head span{font:800 30px system-ui;color:#aab0bf}
 .fb-stage{position:relative;perspective:1800px;display:flex;justify-content:center;flex:0 0 auto}
-.fb.lower .fb-stage{width:540px;height:100%}
+.fb.lower .fb-stage{width:470px;height:100%;align-items:center}.fb.lower .fb-cover{height:auto;width:100%}
 .fb-cover{height:100%;max-width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:16px;box-shadow:0 20px 50px #000d;transform-origin:left center;backface-visibility:hidden}
 .fb-cover.turn{animation:fb-turn .9s cubic-bezier(.3,.7,.3,1)}
 @keyframes fb-turn{0%{transform:rotateY(-95deg);filter:brightness(.4)}60%{filter:brightness(1.15)}100%{transform:rotateY(0)}}
@@ -147,7 +152,7 @@ export const FLIP_CSS = `
 .fbg-wanted{flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;gap:26px}.fbg-wanted div{display:flex;flex-direction:column;align-items:center;gap:8px;width:300px}.fbg-wanted img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;box-shadow:0 14px 40px #000c}
 .fbg-wanted b{font:900 60px system-ui;color:#ffd84a}.fbg-wanted span{font:800 24px/1.2 system-ui;text-align:center}.fbg-wanted div:nth-child(1){order:2;width:360px}.fbg-wanted div:nth-child(2){order:1}.fbg-wanted div:nth-child(3){order:3}.fbg-wanted div:nth-child(4){order:0;width:240px}.fbg-wanted div:nth-child(5){order:4;width:240px}
 .fb.lower .fbg-q{font-size:40px}.fb.lower .fbg-wanted div{width:220px}.fb.lower .fbg-wanted div:nth-child(1){width:260px}
-.fb.lower .fb-meta{font-size:21px}.fb.lower .fb-dates span{font-size:20px;padding:3px 9px}.fb.lower .fb-syn{font-size:25px}.fb.lower .fb-title{font-size:40px}.fb.lower .fb-thumbs img{width:66px}
+.fb.lower .fb-meta{font-size:21px}.fb.lower .fb-dates span{font-size:20px;padding:3px 9px}.fb.lower .fb-syn{font-size:27px;line-height:1.4}.fb.lower .fb-title{font-size:38px}.fb.lower .fb-var{font-size:26px}.fb.lower .fb-var i{font-size:30px}.fb.lower .fb-thumbs img{width:54px}.fb.lower .fb-thumbs.many img{width:44px}
 `;
 export function createFlipbook(doc, { img = u => u } = {}) {
   if (!doc.getElementById('fb-css')) { const st = doc.createElement('style'); st.id = 'fb-css'; st.textContent = FLIP_CSS; doc.head.appendChild(st); }
@@ -165,7 +170,7 @@ export function createFlipbook(doc, { img = u => u } = {}) {
       gameKey = key; const head = (b, s) => '<div class="fbg-head"><b>' + b + '</b><span>' + esc(s || flip.title || '') + '</span></div>';
       if (seg.kind === 'versus') game.innerHTML = head('COVER VS COVER', pick.b.title) + '<div class="fbg-q">WHICH ONE WOULD YOU GRAB? <em>TYPE 1 OR 2 IN CHAT!</em></div><div class="fbg-main"><div class="fbg-card"><i>1</i><img src="' + esc(img(sizedCover(pick.a.image, 900))) + '" alt=""><span>' + esc(pick.a.label) + '</span></div><div class="fbg-vs">VS</div><div class="fbg-card"><i>2</i><img src="' + esc(img(sizedCover(pick.z.image, 900))) + '" alt=""><span>' + esc(pick.z.label) + '</span></div></div><div class="fbg-ans"></div><div class="fbg-bar"><i></i></div>';
       else if (seg.kind === 'mystery') game.innerHTML = head('MYSTERY COVER', '') + '<div class="fbg-q">WHAT BOOK IS THIS? <em>GUESS IN CHAT!</em></div><div class="fbg-main"><div class="fbg-card"><img class="blur" src="' + esc(img(sizedCover(pick.c.image, 900))) + '" alt=""></div></div><div class="fbg-ans"></div><div class="fbg-bar"><i></i></div>';
-      else if (seg.kind === 'artist') game.innerHTML = head('NAME THAT ARTIST', pick.b.title) + '<div class="fbg-q">NAME THE ARTIST! <em>TYPE IT IN CHAT!</em></div><div class="fbg-main"><div class="fbg-card"><img src="' + esc(img(sizedCover(pick.c.image, 900))) + '" alt=""></div></div><div class="fbg-ans"></div><div class="fbg-bar"><i></i></div>';
+      else if (seg.kind === 'artist') game.innerHTML = head('NAME THAT ARTIST', bookName(pick.b.title)) + '<div class="fbg-q">NAME THE ARTIST! <em>TYPE IT IN CHAT!</em></div><div class="fbg-main"><div class="fbg-card"><img src="' + esc(img(sizedCover(pick.c.image, 900))) + '" alt=""></div></div><div class="fbg-ans"></div><div class="fbg-bar"><i></i></div>';
       else if (seg.kind === 'wall') { const rows = flip.mode === 'lower' ? 2 : 3, per = Math.ceil(pick.tiles.length / rows);
         game.innerHTML = head('THE WALL', 'EVERY COVER THIS WEEK' + (pick.pages > 1 ? ' · ' + (pick.page + 1) + ' OF ' + pick.pages : '')) + '<div class="fbg-wall">'
           + Array.from({ length: rows }, (_, r) => { const row = pick.tiles.slice(r * per, r * per + per); const reps = Math.max(2, 2 * Math.ceil(12 / Math.max(1, row.length))), cyc = Math.max(1, row.length) * WALL_COVER_MS;
@@ -202,7 +207,8 @@ export function createFlipbook(doc, { img = u => u } = {}) {
       const tg = q('.fb-tag'); tg.hidden = !c.tag; tg.textContent = c.tag;
       q('.fb-var').innerHTML = esc(c.label) + (money(c.price) ? ' <i>' + money(c.price) + '</i>' : '');
       q('.fb-thumbs').classList.toggle('many', b.covers.length > 6);
-      q('.fb-thumbs').innerHTML = b.covers.length > 1 ? b.covers.map((o, k) => '<img src="' + esc(img(sizedCover(o.image, 300))) + '" class="' + (k === at.c ? 'on' : '') + '" alt="">').join('') : '';
+      if (newBook) q('.fb-thumbs').innerHTML = b.covers.length > 1 ? b.covers.map((o, k) => '<img src="' + esc(img(sizedCover(o.image, 300))) + '" class="' + (k === at.c ? 'on' : '') + '" alt="">').join('') : '';
+      else q('.fb-thumbs').querySelectorAll('img').forEach((t, k) => t.classList.toggle('on', k === at.c)); // same book: the words stay put
       if (newBook) {
         q('.fb-head span').textContent = flip.title || '';
         q('.fb-title').textContent = b.title;

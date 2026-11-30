@@ -47,7 +47,7 @@ export const DEFAULT_STUDIO = Object.freeze({
   // marquee. Toggle to turn off the marquee"): marqueeOn shows the scrolling
   // text on the sign; mascotSaysMarquee has ByteRider say its lines (split at
   // • or |), one every mascotSayEvery seconds when he isn't busy.
-  marqueeOn: true, mascotSaysMarquee: false, mascotSayEvery: 45,
+  marqueeOn: true, marqueeOwn: false, mascotSaysMarquee: false, mascotSayEvery: 45,
   // ByteRider's sounds (chiptune blips, under the overlay's volume and mute)
   // and the hype meter (store, 2026-11-02: "do sounds and hype meter").
   mascotSounds: true, showHype: true,
