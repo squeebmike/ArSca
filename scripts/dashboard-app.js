@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.11.30.6-foc-pause';
+const APP_VERSION = '2026.11.30.8-inventory-sort';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -16735,7 +16735,20 @@ function srt(col){
   if(ts2.col===col)ts2.dir*=-1;else{ts2.col=col;ts2.dir=1;}
   document.querySelectorAll('th').forEach(t=>t.className='');
   [...document.querySelectorAll('th')].find(t=>t.onclick?.toString().includes("'"+col+"'"))?.classList.add(ts2.dir===1?'asc':'desc');
-  page=1; renderTable();
+  // (2026-11-30: "I should be able to hit the things up top in inventory and it'll sort price, cost, quantity") -- it
+  // only re-drew the list in the old order; now it sorts again. The SORT menu follows along (phones have no headings).
+  const sel=document.getElementById('inv-sort');if(sel)sel.value=[...sel.options].some(o=>o.value==='col:'+col+':'+ts2.dir)?'col:'+col+':'+ts2.dir:'';
+  page=1; filterTable();
+}
+// What each column sorts by: numbers for qty, price, cost and margin (the same numbers the row shows).
+function inventorySortKey(i,col){
+  if(col==='qty')return Number(i.qty??1)||0;
+  if(col==='market'){const m=inventoryProfitStats(i);return m.list>0?m.list:(m.market||0);}
+  if(col==='cost')return inventoryProfitStats(i).cost||0;
+  if(col==='profit')return inventoryProfitStats(i).profit||0;
+  if(col==='added')return Date.parse(i.addedAt||i.createdAt||'')||0;
+  if(col==='issueNumber'||col==='numericGrade')return parseFloat(i[col])||0;
+  return String(i[col]??'').toLowerCase();
 }
 // Mobile inventory filter drawer toggle — purely presentational, no filter logic change.
 function toggleInvFilters(){
@@ -18103,15 +18116,13 @@ function filterTable(){
       if(!av || !bv) return av ? -1 : bv ? 1 : String(a.name||'').localeCompare(String(b.name||''));
       return av < bv ? -dir : av > bv ? dir : String(a.name||'').localeCompare(String(b.name||''));
     });
-  } else if(q) {
+  } else if(q && !/^col:/.test(relSort)) {
     filtered.sort((a,b)=>(smartMap.get(b.id)?.score||0)-(smartMap.get(a.id)?.score||0));
   } else {
-    filtered.sort((a,b)=>{
-      let av=a[ts2.col]||'',bv=b[ts2.col]||'';
-      if(ts2.col==='issueNumber'||ts2.col==='numericGrade'){av=parseFloat(av)||0;bv=parseFloat(bv)||0;}
-      if(typeof av==='string'){av=av.toLowerCase();bv=bv.toLowerCase();}
-      return av<bv?-ts2.dir:av>bv?ts2.dir:0;
-    });
+    // The SORT menu (phones) or a tapped heading: price, cost, qty, margin, name, newest -- worked out once per item.
+    const m=/^col:(\w+):(-?1)$/.exec(relSort); if(m){ts2.col=m[1];ts2.dir=Number(m[2]);}
+    const keys=new Map(filtered.map(i=>[i,inventorySortKey(i,ts2.col)]));
+    filtered.sort((a,b)=>{const av=keys.get(a),bv=keys.get(b);return av<bv?-ts2.dir:av>bv?ts2.dir:String(a.name||'').localeCompare(String(b.name||''));});
   }
   document.getElementById('tbl-count').textContent=filtered.length+' items';
   renderInventoryHealthPanel();
