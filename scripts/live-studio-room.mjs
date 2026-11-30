@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+export const OVERLAY_LINK_DAYS = 365;
 import { DEFAULT_STUDIO, validateSettings, makeEffect, whatnotEffect, digestToken, applyOrder, advanceStage, emptyStats, publicStats, statsFromOrders, validateStage, eventIsFresh } from './live-studio-model.mjs';
 import { WEATHERS, areaOptions, AREA_ICONS, movesFrom, STARTERS, ensureBeasts, addBeastXp, addBeastDrop, adjustBeasts, publicBeasts, beastMoment } from './beasts.mjs';
 import { makeSpots, upIndex } from './vending.mjs';
@@ -510,7 +511,9 @@ export class ManaLiveStudio extends DurableObject {
     const hash = await digestToken(token);
     const s = this.read();
     s.tokenHash = hash;
-    s.tokenExpires = Date.now() + 12 * 60 * 60 * 1000;
+    // (store, 2026-11-30: "Can we make these stay? Or do we need to get new links every time and paste into OBS?") -- a
+    // link now lasts a year, until CREATE / REPLACE or REVOKE; it used to run out after 12 hours.
+    s.tokenExpires = Date.now() + OVERLAY_LINK_DAYS * 24 * 60 * 60 * 1000;
     this.write(s);
     for (const ws of this.ctx.getWebSockets()) ws.close(1008,'Overlay link replaced');
     return { token, expiresAt:s.tokenExpires };

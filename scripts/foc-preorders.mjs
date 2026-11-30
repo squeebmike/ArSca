@@ -569,8 +569,21 @@ function withRatioWord(text){
   return s.replace(/\b1\s?:\s?(\d{1,4})\b(?!\s*ratio)/gi, '1:$1 ' + word);
 }
 
-function cycleOpen(cycle, now = new Date()) {
-  return cycle?.status === 'open' && new Date(cycle.customer_cutoff_at).getTime() > now.getTime();
+// OPEN UNTIL THE CART IS UPLOADED (store, 2026-11-30: "make preorders in the website stay open until I upload the cart
+// info"): a week keeps taking preorders past its deadline until its distributor cart / order is uploaded
+// (cart_uploaded_at) -- then only the ordered copies nobody has bought are offered (afterFoc, below). Never more than
+// CART_GRACE_DAYS past the deadline, in case a cart never comes.
+export const CART_GRACE_DAYS = 7;
+export function cycleOpen(cycle, now = new Date()) {
+  if (cycle?.status !== 'open') return false;
+  const cutoff = new Date(cycle.customer_cutoff_at).getTime(), t = new Date(now).getTime();
+  if (!Number.isFinite(cutoff)) return false;
+  if (cutoff > t) return true;
+  return !cycle.cart_uploaded_at && t < cutoff + CART_GRACE_DAYS * 86400000;
+}
+// Past the deadline but still open (waiting on the cart).
+export function cycleOpenPastDeadline(cycle, now = new Date()) {
+  return cycleOpen(cycle, now) && new Date(cycle.customer_cutoff_at).getTime() <= new Date(now).getTime();
 }
 
 // After FOC: the store's real order is placed (the uploaded PRH cart or
@@ -580,6 +593,7 @@ function cycleOpen(cycle, now = new Date()) {
 // never sell; turning a cover's customer toggle off stops it too.
 export function afterFocCycle(cycle, now = new Date()) {
   if (!cycle || !['open', 'closed'].includes(cycle.status)) return false;
+  if (cycleOpen(cycle, now)) return false; // still taking open preorders (no cart yet)
   const cutoff = new Date(cycle.customer_cutoff_at).getTime();
   return Number.isFinite(cutoff) && cutoff <= new Date(now).getTime();
 }
@@ -649,7 +663,7 @@ export function prhCover(u, size = 'thumb') {
 }
 
 function catalogCycleSelect() {
-  return 'id,store_id,distributor,foc_date,customer_cutoff_at,status,preorder_mode,source_filename,source_row_count,import_report,imported_at,updated_at';
+  return 'id,store_id,distributor,foc_date,customer_cutoff_at,cart_uploaded_at,status,preorder_mode,source_filename,source_row_count,import_report,imported_at,updated_at';
 }
 
 function publicSku(row, customerQty = 0, afterFocCopies = null) {
@@ -841,7 +855,7 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
   const priceText = sku.priceRequired ? 'Price coming soon' : moneyLabel(sku.priceCents);
   const description = [
     priceText,
-    sku.afterFoc ? (sku.afterFocLeft > 0 ? 'Ordered · ' + sku.afterFocLeft + ' left to preorder' : 'Ordered · all copies spoken for') : 'Preorder deadline ' + dateOnlyLabel(cycleRow.foc_date),
+    sku.afterFoc ? (sku.afterFocLeft > 0 ? 'Ordered · ' + sku.afterFocLeft + ' left to preorder' : 'Ordered · all copies spoken for') : cycleOpenPastDeadline(cycleRow) ? 'Preorders open until we place our order' : 'Preorder deadline ' + dateOnlyLabel(cycleRow.foc_date),
     publisher || null,
     text(skuRow.description, 220) || text(familyRow.description, 220) || null,
   ].filter(Boolean).join(' · ');
@@ -870,7 +884,7 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
     bodyHtml: `<div class="mp-crumb"><a href="/preorders">← All comic preorders</a></div>` +
       `<div class="mp-detail">${image ? `<img src="${deps.mtgEscapeHtml(prhCover(image, 'medium'))}" alt="${deps.mtgEscapeHtml(name)}">` : ''}` +
       `<div><h1>${deps.mtgEscapeHtml(name)} <span style="display:block;font:500 14px/1.5 system-ui,sans-serif;margin-top:8px">${deps.mtgEscapeHtml(reference)}</span></h1>${publisher ? `<div class="mp-meta">${deps.mtgEscapeHtml(publisher)}</div>` : ''}` +
-      `<div class="mp-meta">${sku.afterFoc?'FOC closed · limited ordered copies':'Preorder deadline '+deps.mtgEscapeHtml(dateOnlyLabel(cycleRow.foc_date))}</div>` +
+      `<div class="mp-meta">${sku.afterFoc?'FOC closed · limited ordered copies':cycleOpenPastDeadline(cycleRow)?'Preorders open until we place our order':'Preorder deadline '+deps.mtgEscapeHtml(dateOnlyLabel(cycleRow.foc_date))}</div>` +
       `<div class="mp-prices"><span class="mp-price-pill">${deps.mtgEscapeHtml(priceText)}</span></div>` +
       `${(text(skuRow.description, 600) || text(familyRow.description, 600)) ? `<p class="mp-sub">${deps.mtgEscapeHtml(text(skuRow.description, 600) || text(familyRow.description, 600))}</p>` : ''}` +
       `<h2>Cover details</h2><dl>${facts.map(f=>`<dt style="font-weight:700">${deps.mtgEscapeHtml(f.name)}</dt><dd style="margin:0 0 10px">${deps.mtgEscapeHtml(f.value)}</dd>`).join('')}</dl>` +
@@ -995,7 +1009,7 @@ async function newReleasesCatalog(env, deps, url) {
   const upcs = [...new Set(filtered.map(row => row.upc).filter(Boolean))];
   const cycleIds = [...new Set(filtered.map(row => row.cycle_id).filter(Boolean))];
   const [{ data:cycles }, { data:invByUpc }, { data:invByBarcode }, { data:backlistByUpc }, { data:backlistByIsbn }] = await Promise.all([
-    cycleIds.length ? db(`foc_cycles?id=${inFilter(cycleIds)}&select=id,status,customer_cutoff_at`) : Promise.resolve({ data:[] }),
+    cycleIds.length ? db(`foc_cycles?id=${inFilter(cycleIds)}&select=id,status,customer_cutoff_at,cart_uploaded_at`) : Promise.resolve({ data:[] }),
     upcs.length ? db(`inventory_items?store_id=eq.${encodeURIComponent(storeId)}&data->>upc=${inFilter(upcs)}&select=id,data,status`) : Promise.resolve({ data:[] }),
     upcs.length ? db(`inventory_items?store_id=eq.${encodeURIComponent(storeId)}&data->>barcode=${inFilter(upcs)}&select=id,data,status`) : Promise.resolve({ data:[] }),
     upcs.length ? db(`backlist_skus?store_id=eq.${encodeURIComponent(storeId)}&is_published=eq.true&is_orderable=eq.true&customer_enabled=eq.true&upc=${inFilter(upcs)}&select=id,upc,isbn,title_id`) : Promise.resolve({ data:[] }),
@@ -1760,7 +1774,7 @@ async function waitlist(request, env, deps) {
   const body = limited.data || {};
   const storeId=text(body.storeId,80), skuId=text(body.skuId,80);
   const db=(path,options)=>deps.supabaseAdminFetch(env,path,options);
-  const { data:skus } = await db(`comic_skus?id=eq.${encodeURIComponent(skuId)}&store_id=eq.${encodeURIComponent(storeId)}&is_incentive=eq.true&select=id,cycle_id,title,variant_label,cycle:foc_cycles(status,customer_cutoff_at)&limit=1`);
+  const { data:skus } = await db(`comic_skus?id=eq.${encodeURIComponent(skuId)}&store_id=eq.${encodeURIComponent(storeId)}&is_incentive=eq.true&select=id,cycle_id,title,variant_label,cycle:foc_cycles(status,customer_cutoff_at,cart_uploaded_at)&limit=1`);
   const sku=skus?.[0]; if(!sku)return deps.json({ok:false,error:'That incentive cover was not found'},404);
   if(!cycleOpen(sku.cycle))return deps.json({ok:false,error:'Requests are closed for this FOC cycle'},409);
   const row={store_id:storeId,cycle_id:sku.cycle_id,sku_id:sku.id,user_id:auth.user.id,requested_quantity:Math.max(1,Math.min(10,Number(body.quantity||1))),status:'waitlisted',customer_note:text(body.note,500)||null};
@@ -1769,7 +1783,7 @@ async function waitlist(request, env, deps) {
 }
 
 async function loadSavedPicks(db, storeId, userId) {
-  const { data:lists } = await db(`foc_pick_lists?store_id=eq.${encodeURIComponent(storeId)}&user_id=eq.${encodeURIComponent(userId)}&select=*,cycle:foc_cycles(id,foc_date,customer_cutoff_at,status)&order=created_at.asc`);
+  const { data:lists } = await db(`foc_pick_lists?store_id=eq.${encodeURIComponent(storeId)}&user_id=eq.${encodeURIComponent(userId)}&select=*,cycle:foc_cycles(id,foc_date,customer_cutoff_at,cart_uploaded_at,status)&order=created_at.asc`);
   const listIds=(lists||[]).map(list=>list.id);let items=[];
   if(listIds.length){({data:items}=await db(`foc_pick_list_items?pick_list_id=${inFilter(listIds)}&select=id,pick_list_id,sku_id,quantity,sku:comic_skus(id,cycle_id,title,variant_label,cover_artist,cover_image_url,on_sale_date,upc,customer_price_cents,customer_enabled)`));}
   return (lists||[]).map(list=>({
@@ -1802,7 +1816,7 @@ async function savePicks(request, env, deps) {
   let skuRows=[];
   if(normalized.length){
     const ids=normalized.map(item=>item.skuId);
-    ({data:skuRows}=await db(`comic_skus?id=${inFilter(ids)}&store_id=eq.${encodeURIComponent(storeId)}&customer_enabled=eq.true&select=id,cycle_id,cycle:foc_cycles(id,status,customer_cutoff_at)`));
+    ({data:skuRows}=await db(`comic_skus?id=${inFilter(ids)}&store_id=eq.${encodeURIComponent(storeId)}&customer_enabled=eq.true&select=id,cycle_id,cycle:foc_cycles(id,status,customer_cutoff_at,cart_uploaded_at)`));
     if((skuRows||[]).length!==ids.length)return deps.json({ok:false,error:'One of those covers is no longer available'},409);
     const closed=skuRows.find(sku=>!cycleOpen(sku.cycle));if(closed)return deps.json({ok:false,error:'One of those FOC weeks has already closed'},409);
   }
@@ -1837,7 +1851,7 @@ async function mutateSavedPicks(request, env, deps) {
   }
   if(skuIds.length!==1)return deps.json({ok:false,error:'Save one exact cover at a time'},400);
   const quantity=Math.max(1,Math.min(50,Number(body.quantity||1))),skuId=skuIds[0];
-  const {data:skus}=await db(`comic_skus?id=eq.${encodeURIComponent(skuId)}&store_id=eq.${encodeURIComponent(storeId)}&customer_enabled=eq.true&select=id,cycle_id,cycle:foc_cycles(id,status,customer_cutoff_at)&limit=1`);
+  const {data:skus}=await db(`comic_skus?id=eq.${encodeURIComponent(skuId)}&store_id=eq.${encodeURIComponent(storeId)}&customer_enabled=eq.true&select=id,cycle_id,cycle:foc_cycles(id,status,customer_cutoff_at,cart_uploaded_at)&limit=1`);
   const sku=skus?.[0];if(!sku)return deps.json({ok:false,error:'That exact cover is no longer available'},404);
   if(!cycleOpen(sku.cycle))return deps.json({ok:false,error:'That FOC week is already closed'},409);
   const {data:lists}=await db(`foc_pick_lists?store_id=eq.${encodeURIComponent(storeId)}&user_id=eq.${encodeURIComponent(auth.user.id)}&cycle_id=eq.${encodeURIComponent(sku.cycle_id)}&select=id&limit=1`);
@@ -1871,13 +1885,14 @@ async function reconcilePendingFocOrders(env,deps,orders,limit=20){
 async function myPreorders(request, env, deps, url) {
   const auth=await deps.requireAuthenticatedUser(request,env);if(auth.error)return auth.error;
   const storeId=text(url.searchParams.get('store_id'),80);const db=(path,options)=>deps.supabaseAdminFetch(env,path,options);
-  let {data:orders}=await db(`foc_preorder_orders?store_id=eq.${encodeURIComponent(storeId)}&user_id=eq.${encodeURIComponent(auth.user.id)}&status=${inFilter([...CUSTOMER_STATUSES,'payment_pending','payment_failed'])}&select=*,cycle:foc_cycles(foc_date,customer_cutoff_at)&order=created_at.desc&limit=200`);
+  let {data:orders}=await db(`foc_preorder_orders?store_id=eq.${encodeURIComponent(storeId)}&user_id=eq.${encodeURIComponent(auth.user.id)}&status=${inFilter([...CUSTOMER_STATUSES,'payment_pending','payment_failed'])}&select=*,cycle:foc_cycles(foc_date,customer_cutoff_at,cart_uploaded_at)&order=created_at.desc&limit=200`);
   await reconcilePendingFocOrders(env,deps,orders,10);
-  ({data:orders}=await db(`foc_preorder_orders?store_id=eq.${encodeURIComponent(storeId)}&user_id=eq.${encodeURIComponent(auth.user.id)}&status=${inFilter([...CUSTOMER_STATUSES,'payment_pending','payment_failed'])}&select=*,cycle:foc_cycles(foc_date,customer_cutoff_at)&order=created_at.desc&limit=200`));
+  ({data:orders}=await db(`foc_preorder_orders?store_id=eq.${encodeURIComponent(storeId)}&user_id=eq.${encodeURIComponent(auth.user.id)}&status=${inFilter([...CUSTOMER_STATUSES,'payment_pending','payment_failed'])}&select=*,cycle:foc_cycles(foc_date,customer_cutoff_at,cart_uploaded_at)&order=created_at.desc&limit=200`));
   const ids=(orders||[]).map(order=>order.id);let items=[];
   if(ids.length){({data:items}=await db(`foc_preorder_items?order_id=${inFilter(ids)}&select=*,sku:comic_skus(id,title,variant_label,cover_artist,cover_image_url,on_sale_date,upc)`));}
   const grouped=(orders||[]).map(order=>{
-    const deadlineOpen=new Date(order.cycle?.customer_cutoff_at||0).getTime()>Date.now();
+    // Unpaid preorders can still be paid while the week takes preorders -- past the deadline too, until the cart is uploaded (2026-11-30).
+    const deadlineOpen=!!order.cycle&&cycleOpen({...order.cycle,status:'open'});
     const unpaid=['payment_pending','payment_failed'].includes(order.status);
     return {...order,items:(items||[]).filter(item=>item.order_id===order.id),canPay:deadlineOpen&&unpaid,canCancel:unpaid};
   });
@@ -1964,7 +1979,7 @@ async function cancelPreorder(request, env, deps) {
   const auth=await deps.requireAuthenticatedUser(request,env);if(auth.error)return auth.error;
   const limited=await deps.readJsonWithLimit(request,16*1024);if(limited.error)return limited.error;
   const orderId=text(limited.data?.orderId,80);const db=(path,options)=>deps.supabaseAdminFetch(env,path,options);
-  const {data:orders}=await db(`foc_preorder_orders?id=eq.${encodeURIComponent(orderId)}&user_id=eq.${encodeURIComponent(auth.user.id)}&select=*,cycle:foc_cycles(customer_cutoff_at)&limit=1`);
+  const {data:orders}=await db(`foc_preorder_orders?id=eq.${encodeURIComponent(orderId)}&user_id=eq.${encodeURIComponent(auth.user.id)}&select=*,cycle:foc_cycles(customer_cutoff_at,cart_uploaded_at)&limit=1`);
   const order=orders?.[0];if(!order)return deps.json({ok:false,error:'Preorder not found'},404);
   if(['cancelled','refunded'].includes(order.status))return deps.json({ok:true,status:order.status});
   if(order.status==='payment_pending'||order.status==='payment_failed'){
@@ -1996,7 +2011,7 @@ async function resumePreorderPayment(request, env, deps) {
   const limited=await deps.readJsonWithLimit(request,8*1024);if(limited.error)return limited.error;
   const orderId=text(limited.data?.orderId,80);if(!orderId)return deps.json({ok:false,error:'orderId is required'},400);
   const db=(path,options)=>deps.supabaseAdminFetch(env,path,options);
-  const {data:orders}=await db(`foc_preorder_orders?id=eq.${encodeURIComponent(orderId)}&user_id=eq.${encodeURIComponent(auth.user.id)}&select=*,cycle:foc_cycles(status,customer_cutoff_at)&limit=1`);
+  const {data:orders}=await db(`foc_preorder_orders?id=eq.${encodeURIComponent(orderId)}&user_id=eq.${encodeURIComponent(auth.user.id)}&select=*,cycle:foc_cycles(status,customer_cutoff_at,cart_uploaded_at)&limit=1`);
   const order=orders?.[0];if(!order)return deps.json({ok:false,error:'Preorder not found'},404);
   if(!['payment_pending','payment_failed'].includes(order.status))return deps.json({ok:false,error:`This order is already ${order.status}; there is nothing to pay.`},409);
   if(!cycleOpen(order.cycle))return deps.json({ok:false,error:'This FOC is closed. Contact the store about payment options.'},409);
@@ -2979,6 +2994,8 @@ async function adminImportPrhCart(request,env,deps){
   // listing or changing its saved attribution. Default reconciliation is
   // preserved for the established upload workflow.
   const websiteOnly=body.websiteOnly===true;
+  // The cart is on file: the week stops taking open preorders (2026-11-30).
+  await db(`foc_cycles?id=eq.${encodeURIComponent(cycleId)}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cart_uploaded_at:new Date().toISOString()})});
   const {ebayWithdrawnSkuIds,ebayQuantityUpdatedSkuIds}=websiteOnly
     ? {ebayWithdrawnSkuIds:[],ebayQuantityUpdatedSkuIds:[]}
     : await syncFocEbayListingsToOrder(env,deps,db,storeId,cycleId,finalQtyBySku);
@@ -3174,7 +3191,7 @@ async function adminScanOrphanedEbayListings(request,env,deps,url){
   const db=(path,options)=>deps.supabaseAdminFetch(env,path,options);
   const storeId=text(url.searchParams.get('store_id'),80);
   const auth=await deps.requireStoreUser(request,env,storeId,['owner','admin','manager','employee']);if(auth.error)return auth.error;
-  const {data:cycles}=await db(`foc_cycles?store_id=eq.${encodeURIComponent(storeId)}&select=id,foc_date,status,customer_cutoff_at&order=foc_date.desc&limit=500`);
+  const {data:cycles}=await db(`foc_cycles?store_id=eq.${encodeURIComponent(storeId)}&select=id,foc_date,status,customer_cutoff_at,cart_uploaded_at&order=foc_date.desc&limit=500`);
   const cycleById=new Map((cycles||[]).map(c=>[c.id,c]));
   const presaleRows=await focPresaleRows(db,storeId,'presale');
   const live=(presaleRows||[]).filter(row=>{
@@ -4446,9 +4463,9 @@ async function adminOrders(request,env,deps,url){
   const auth=await deps.requireStoreUser(request,env,storeId,['owner','admin','manager','employee']);if(auth.error)return auth.error;
   const db=(path,options)=>deps.supabaseAdminFetch(env,path,options);
   if(request.method==='GET'){
-    let {data:orders}=await db(`foc_preorder_orders?store_id=eq.${encodeURIComponent(storeId)}&select=*,cycle:foc_cycles(id,foc_date,customer_cutoff_at,status)&order=created_at.desc&limit=200`);
+    let {data:orders}=await db(`foc_preorder_orders?store_id=eq.${encodeURIComponent(storeId)}&select=*,cycle:foc_cycles(id,foc_date,customer_cutoff_at,cart_uploaded_at,status)&order=created_at.desc&limit=200`);
     await reconcilePendingFocOrders(env,deps,orders,20);
-    ({data:orders}=await db(`foc_preorder_orders?store_id=eq.${encodeURIComponent(storeId)}&select=*,cycle:foc_cycles(id,foc_date,customer_cutoff_at,status)&order=created_at.desc&limit=200`));
+    ({data:orders}=await db(`foc_preorder_orders?store_id=eq.${encodeURIComponent(storeId)}&select=*,cycle:foc_cycles(id,foc_date,customer_cutoff_at,cart_uploaded_at,status)&order=created_at.desc&limit=200`));
     const ids=(orders||[]).map(order=>order.id);let items=[];
     if(ids.length){({data:items}=await db(`foc_preorder_items?order_id=${inFilter(ids)}&select=*,sku:comic_skus(id,title,variant_label,cover_artist,cover_image_url,on_sale_date,upc)`));}
     return deps.json({ok:true,orders:(orders||[]).map(order=>({...order,items:(items||[]).filter(item=>item.order_id===order.id)}))});

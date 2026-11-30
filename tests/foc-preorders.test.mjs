@@ -707,7 +707,8 @@ function mockDeps(overrides = {}) {
   };
 }
 const openCycle = { status:'open', customer_cutoff_at:new Date(Date.now() + 3600000).toISOString() };
-const closedCycle = { status:'open', customer_cutoff_at:new Date(Date.now() - 3600000).toISOString() };
+// Past the deadline AND the cart is uploaded: closed (2026-11-30 -- before the cart, a week stays open; foc-preorders-until-cart test).
+const closedCycle = { status:'open', customer_cutoff_at:new Date(Date.now() - 3600000).toISOString(), cart_uploaded_at:new Date(Date.now() - 1800000).toISOString() };
 
 {
   // A dead-but-not-yet-known-dead intent (requires_payment_method) must be

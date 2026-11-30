@@ -97,7 +97,7 @@ function depsFor(rows) {
     families: [familyOngoing, familyGraphicNovel, familyMerch],
     cycles: [
       { id:'cycle-open', status:'open', customer_cutoff_at:new Date(Date.now() + 3600000).toISOString() },
-      { id:'cycle-closed', status:'open', customer_cutoff_at:new Date(Date.now() - 3600000).toISOString() },
+      { id:'cycle-closed', status:'open', customer_cutoff_at:new Date(Date.now() - 3600000).toISOString(), cart_uploaded_at:new Date(Date.now() - 1800000).toISOString() }, // closed: the cart is in (2026-11-30)
     ],
     invByBarcode: [{ id:'inv-1', status:'in_stock', data:{ barcode:'759600000002' } }],
     backlistByUpc: [{ id:'bl-1', upc:'759600000003', title_id:'title-1' }],
@@ -132,7 +132,7 @@ function depsFor(rows) {
 {
   // A sold/archived inventory row must never be offered as "in stock."
   const deps = depsFor({
-    skus: [skuInStock], families: [familyOngoing], cycles: [{ id:'cycle-closed', status:'open', customer_cutoff_at:new Date(Date.now() - 3600000).toISOString() }],
+    skus: [skuInStock], families: [familyOngoing], cycles: [{ id:'cycle-closed', status:'open', customer_cutoff_at:new Date(Date.now() - 3600000).toISOString(), cart_uploaded_at:new Date(Date.now() - 1800000).toISOString() }],
     invByBarcode: [{ id:'inv-sold', status:'sold', data:{ barcode:'759600000002' } }],
   });
   const res = await handleFocRequest({ method:'GET' }, {}, new URL(`https://x/public/comics/new-releases?store_id=${storeId}&week=2026-09-28`), deps);

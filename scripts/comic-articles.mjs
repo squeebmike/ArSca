@@ -5,7 +5,7 @@ import {sportsSetKey} from './topps/public-checklist-policy.mjs';
 import {cachedPublicCatalog} from './public-catalog-cache.mjs';
 import {catalogStoreCopyHtml,tcgplayerAffiliateUrl,marketplaceDisclosureHtml} from './catalog-inventory.mjs';
 import { renderBookAlertForm } from './book-alert-ui.mjs';
-import { afterFocAvailability } from './foc-preorders.mjs';
+import { afterFocAvailability, cycleOpen } from './foc-preorders.mjs';
 import { articleStatsScript, decodeEntities } from './substack-articles.mjs';
 import { fillImageAlts, linkBookMentions, alsoLove, quickAnswers, renderQuickAnswers } from './article-extras.mjs';
 // Comic articles at www.themanapocket.com/articles.
@@ -259,7 +259,7 @@ export async function bookStatus(env, deps, book, now = Date.now()) {
   if (!word) return status;
   const enc = encodeURIComponent;
   const [skuRes, items] = await Promise.all([
-    deps.supabaseAdminFetch(env, `comic_skus?store_id=eq.${enc(deps.storeId)}&title=ilike.${enc('*' + word + '*' + (comicKey(book).issue ? comicKey(book).issue + '*' : ''))}&select=id,cycle_id,title,variant_label,cover_image_url,customer_price_cents,customer_enabled,is_incentive,on_sale_date,secured_quantity,flags,cycle:foc_cycles(id,status,customer_cutoff_at)&order=on_sale_date.desc&limit=300`).catch(error => { if (deps.strict) throw error; return { data: [] }; }),
+    deps.supabaseAdminFetch(env, `comic_skus?store_id=eq.${enc(deps.storeId)}&title=ilike.${enc('*' + word + '*' + (comicKey(book).issue ? comicKey(book).issue + '*' : ''))}&select=id,cycle_id,title,variant_label,cover_image_url,customer_price_cents,customer_enabled,is_incentive,on_sale_date,secured_quantity,flags,cycle:foc_cycles(id,status,customer_cutoff_at,cart_uploaded_at)&order=on_sale_date.desc&limit=300`).catch(error => { if (deps.strict) throw error; return { data: [] }; }),
     (deps.listItemsForBook ? deps.listItemsForBook(env, word, deps.storeId) : deps.listItems(env)).catch(error => { if (deps.strict) throw error; return []; }),
   ]);
   if (deps.strict && (!Array.isArray(skuRes.data) || skuRes.response?.ok === false)) throw new Error('Book catalog unavailable');
@@ -280,14 +280,14 @@ export async function bookStatus(env, deps, book, now = Date.now()) {
     return { ...status, state: 'in_stock', href: `/item/${enc(item.id)}/${enc(deps.itemSlug(item))}`, priceCents: Math.round(Number(item.price || 0) * 100), cover: item.image || status.cover, covers: stock.length,
       stock: stock.map(copy=>({id:copy.id,name:copy.name,category:copy.category||'Comics',image:copy.image||skuImageForStock(copy,skus),price:Number(copy.price),available:copy.quantity??copy.qty??(typeof copy.available==='number'?copy.available:undefined),href:`/item/${enc(copy.id)}/${enc(deps.itemSlug(copy))}`})) };
   }
-  const orderable = skus.filter(s => s.customer_enabled && Number(s.customer_price_cents) > 0 && s.cycle?.status === 'open' && Date.parse(s.cycle?.customer_cutoff_at || '') > now);
+  const orderable = skus.filter(s => s.customer_enabled && Number(s.customer_price_cents) > 0 && cycleOpen(s.cycle, now)); // open until the cart is uploaded (2026-11-30)
   if (orderable.length) {
     const pick = orderable.includes(main) ? main : orderable[0];
     const cheapest = Math.min(...orderable.map(s => Number(s.customer_price_cents)));
     // Every cover the customer can save from the article, main cover first.
     // Incentives (1:25 etc.) aren't sold; they're requests, same as on the
     // preorders page, so they show as "Request" cards.
-    const requestable = skus.filter(s => s.is_incentive && s.customer_enabled && !orderable.includes(s) && s.cycle?.status === 'open' && Date.parse(s.cycle?.customer_cutoff_at || '') > now);
+    const requestable = skus.filter(s => s.is_incentive && s.customer_enabled && !orderable.includes(s) && cycleOpen(s.cycle, now));
     const options = [pick, ...orderable.filter(s => s !== pick)].map(s => ({
       id: s.id, label: coverLabel(s), cover: s.cover_image_url || '', priceCents: Number(s.customer_price_cents), kind: 'pick',
     })).concat(requestable.map(s => ({ id: s.id, label: coverLabel(s), cover: s.cover_image_url || '', priceCents: 0, kind: 'request' })));
