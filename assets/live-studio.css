@@ -535,6 +535,18 @@ body.mana-shake #mana-stage,body.mana-shake .mana-panel{animation:mana-shake .5s
 #mana-fister.ice{filter:drop-shadow(0 0 30px #9be7ffaa) drop-shadow(0 14px 14px #000a)}
 #mana-effect.k-iceberg #mana-effect-art{display:none}
 #mana-effect.k-iceberg #mana-effect-word{color:#9be7ff}
+/* THE CAMEOS (2026-11-30): the same stage, each with its own glow; the words without the art. */
+#mana-fister[data-cameo=smashley]{filter:drop-shadow(0 0 30px #9dff5aaa) drop-shadow(0 14px 14px #000a)}
+#mana-fister[data-cameo=prettyhippie]{filter:drop-shadow(0 0 30px #ff7ac0aa) drop-shadow(0 14px 14px #000a)}
+#mana-fister[data-cameo=squirrel]{filter:drop-shadow(0 0 30px #3dff6aaa) drop-shadow(0 14px 14px #000a)}
+#mana-fister[data-cameo=fisterclaws]{filter:drop-shadow(0 0 30px #dfe6eeaa) drop-shadow(0 14px 14px #000a)}
+#mana-fister[data-cameo=fisterink]{filter:drop-shadow(0 0 24px #e8473c88) drop-shadow(0 14px 14px #000a)}
+#mana-effect:is(.k-smashley,.k-prettyhippie,.k-squirrel,.k-fisterclaws,.k-fisterink) #mana-effect-art{display:none}
+#mana-effect.k-smashley #mana-effect-word{color:#9dff5a}
+#mana-effect.k-prettyhippie #mana-effect-word{color:#ff7ac0}
+#mana-effect.k-squirrel #mana-effect-word{color:#7dff9a}
+#mana-effect.k-fisterclaws #mana-effect-word{color:#dfe6ee}
+#mana-effect.k-fisterink #mana-effect-word{color:#ffc4d6}
 
 /* THE CHASE COUNTDOWN (2026-11-14): over the NEXT STAGE list -- "CHASE IN 3", the item and its price; UP NOW when it's on. */
 #mana-chase{position:absolute;left:40px;top:1240px;z-index:7;max-width:560px;background:linear-gradient(90deg,#ff2a4f,#ff8a00);border:4px solid #0b0612;border-radius:16px;padding:8px 18px;box-shadow:0 0 26px #ff5a2a99;color:#fff;font-family:'Luckiest Guy',Bangers,sans-serif}

@@ -171,6 +171,9 @@
   <h3>Effects</h3>
   <div id="mana-effects">${[['coin','INSERT COIN'],['countdown','COUNTDOWN'],['sold','SOLD'],['jackpot','BIG HIT'],['boss','BOSS DEFEATED'],['giveaway','FREE GIVEAWAY'],['ready','READY'],['gameover','GAME OVER'],['clear','CLEAR'],['fister','✊ MR FISTER'],['fistergoo','🖤 SYMBIOTE FISTER'],['seen','🤫 SEEN BUT NOT HEARD'],['amos','✌ AMOS'],['iceberg','🧊 ICE BERG'],['spotlight','🔦 SPOTLIGHT NOW PLAYING']].map(([k,l])=>`<button type="button" data-effect="${k}">${l}</button>`).join('')}</div>
   <small>FREE GIVEAWAY only shows the banner -- run the giveaway itself in Whatnot's giveaway tool. Its winner shows automatically.</small>
+  <h3>🎭 Cameos</h3>
+  <div id="mana-cameos" class="mana-row">${[['smashley','💚 HULK SMASHLEY'],['prettyhippie','🌸 PRETTYHIPPIE'],['squirrel','🐿 SQUIRREL KNIGHT'],['fisterclaws','🗡 CLAWED FISTER'],['fisterink','🌸 INK & BLOSSOM FISTER'],['fister','✊ MR FISTER'],['iceberg','🧊 ICE BERG'],['seen','🤫 SEEN BUT NOT HEARD'],['amos','✌ AMOS']].map(([k,l])=>`<button type="button" data-effect="${k}">${l}</button>`).join('')}</div>
+  <small>Tap one when they come in or show up in chat -- they pop up on the overlay for about 7 seconds. The first five are new; the rest are the regulars.</small>
   <h3>📺 Share a screen</h3>
   <div class="mana-row"><label>WHAT IT IS<input id="scr-title" maxlength="40" placeholder="FOC ORDERS -- FOLLOW ALONG"></label><label>WHERE<select id="scr-layout"><option value="corner">CORNER</option><option value="half">RIGHT HALF</option><option value="full">FULL SCREEN</option></select></label><button type="button" id="scr-go">📺 SHARE A SCREEN</button><button type="button" id="scr-stop">STOP SHARING</button></div>
   <small>Pick a window or a tab on this computer (your FOC page, the order list) and it shows live in the overlay in OBS, in a frame with the words above on it. Use Chrome or Edge on a computer, and keep this tab open while it's shared. On the computer that runs OBS you can also just add OBS's own Window Capture.</small>
@@ -656,6 +659,7 @@
   host.querySelector('#scr-stop').onclick=()=>run(async()=>{await stopScreen(false);await api('screen',{stop:true});status.textContent='Screen share stopped.';});
   for(const id of ['#scr-layout','#scr-title'])host.querySelector(id).onchange=()=>{if(scrId)void run(()=>api('screen',scrLook()));};
   host.querySelector('#mana-effects').onclick=e=>{const kind=e.target.dataset.effect;if(kind)void run(async()=>{const d=await api('effect',{kind});preview(d.effect);status.textContent='Sent '+e.target.textContent;});};
+  host.querySelector('#mana-cameos').onclick=host.querySelector('#mana-effects').onclick; // the cameos' own section, same buttons
   // ByteRider_97: a reaction or a line, on stream (and in the preview).
   // Store, 2026-11-02 (on a phone): "I didn't see it animate in the preview."
   // Before Connect he still plays in the preview, and says so here, right
