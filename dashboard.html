@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="version" content="2026.11.28.6-bundles-filter">
+<meta name="version" content="2026.11.29.1-qr-pay-button">
 <meta name="theme-color" content="#07080a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -830,12 +830,14 @@ body.show-mode .show-mode-toggle { border-color:rgba(0,255,179,.4); color:var(--
 
 /* ══ END DEALER UI v1.1 ════════════════════════════════════════════════════ */
 /* ── Stripe QR Checkout Modal ───────────────────────────────────────────── */
-#stripe-qr-modal { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.88); display:none; align-items:center; justify-content:center; padding:20px; }
+/* 2026-11-29: on a short screen the card ran past the bottom and PAYMENT RECEIVED couldn't be reached -- the window
+   scrolls, the QR shrinks to fit, and the buttons stay pinned at the bottom of the card. */
+#stripe-qr-modal { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.88); display:none; align-items:flex-start; justify-content:center; padding:12px; overflow-y:auto; -webkit-overflow-scrolling:touch; }
 #stripe-qr-modal.on { display:flex; }
-.sqr-card { background:#0d1117; border:1px solid rgba(0,255,179,.2); border-radius:20px; padding:32px 28px; max-width:420px; width:100%; text-align:center; box-shadow:0 24px 80px rgba(0,0,0,.6); }
+.sqr-card { background:#0d1117; border:1px solid rgba(0,255,179,.2); border-radius:20px; padding:22px 20px 0; max-width:420px; width:100%; margin:auto; max-height:calc(100dvh - 24px); overflow-y:auto; text-align:center; box-shadow:0 24px 80px rgba(0,0,0,.6); }
 .sqr-amount { font-family:'Orbitron',monospace; font-size:42px; font-weight:900; color:#00ffb3; margin:12px 0 20px; }
 .sqr-label { font-family:monospace; font-size:11px; letter-spacing:.08em; color:rgba(0,255,179,.6); margin-bottom:4px; }
-.sqr-qr-wrap { width:260px; height:260px; margin:0 auto 16px; border-radius:12px; overflow:hidden; background:#fff; display:flex; align-items:center; justify-content:center; }
+.sqr-qr-wrap { width:min(260px, 38dvh); height:min(260px, 38dvh); margin:0 auto 16px; border-radius:12px; overflow:hidden; background:#fff; display:flex; align-items:center; justify-content:center; }
 .sqr-qr-wrap img { width:100%; height:100%; display:block; }
 .sqr-url { font-family:monospace; font-size:11px; color:rgba(255,255,255,.4); margin-bottom:20px; word-break:break-all; }
 .sqr-status { font-family:'Orbitron',monospace; font-size:14px; letter-spacing:.06em; color:rgba(255,255,255,.5); margin-bottom:20px; display:flex; align-items:center; justify-content:center; gap:8px; }
@@ -843,7 +845,7 @@ body.show-mode .show-mode-toggle { border-color:rgba(0,255,179,.4); color:var(--
 @keyframes sqr-spin { to { transform:rotate(360deg); } }
 .sqr-status.paid { color:#00ffb3; font-size:18px; }
 .sqr-status.paid .sqr-spinner { display:none; }
-.sqr-btn-row { display:flex; gap:10px; justify-content:center; }
+.sqr-btn-row { display:flex; gap:10px; justify-content:center; position:sticky; bottom:0; background:#0d1117; padding:12px 0 18px; margin-top:4px; z-index:2; }
 .sqr-btn-row .hbtn { min-height:48px; flex:1; font-size:13px; }
 .sqr-error { color:#ff4d6d; font-family:monospace; font-size:11px; margin-top:8px; }
 /* ══ END DEALER UI v1 ═══════════════════════════════════════════════════════ */
@@ -1845,27 +1847,27 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
      updating in two places. Defines window.WOTeamPalette; no DOM/CSS side effects. -->
 <script src="https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@6ad215d6d37a5dfdb03e5828882752c8fd5d0097/team-palette-data.js" defer></script>
 <script src="app-config.js"></script>
-<script src="scripts/store-demand.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/buy-signal.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/query-routing.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/barcode-lookup.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/comic-issue-hub.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/comic-demand.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/foc-dashboard.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/backlist-dashboard.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/database-viewer.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/card-intake-dashboard.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/mana-pocket-task-library.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/daily-tasks-dashboard.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/expenses.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/whatnot-bridge.js?v=2026.11.28.6-bundles-filter" defer></script>
+<script src="scripts/store-demand.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/buy-signal.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/query-routing.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/barcode-lookup.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/comic-issue-hub.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/comic-demand.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/foc-dashboard.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/backlist-dashboard.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/database-viewer.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/card-intake-dashboard.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/mana-pocket-task-library.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/daily-tasks-dashboard.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/expenses.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/whatnot-bridge.js?v=2026.11.29.1-qr-pay-button" defer></script>
 <script src="scripts/research-loupe.js?v=b90e780e52" defer></script>
-<script src="scripts/card-compare.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/mtg/mtg-offline-browser.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/mtg/mtg-offline-images-browser.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/pricecharting/offline-browser.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/topps/offline-browser.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/mtg/research-batch.js?v=2026.11.28.6-bundles-filter" defer></script>
+<script src="scripts/card-compare.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/mtg/mtg-offline-browser.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/mtg/mtg-offline-images-browser.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/pricecharting/offline-browser.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/topps/offline-browser.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/mtg/research-batch.js?v=2026.11.29.1-qr-pay-button" defer></script>
 </head>
 <body>
 
@@ -1917,7 +1919,7 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
 <div class="dsb-chip" id="dsb-intake" title="Pending intake items — click to jump to Buy tab" style="cursor:pointer" onclick="switchTab('intake')">📥 <span>INTAKE:</span> <b id="dsb-intake-val">0</b></div>
 <div class="dsb-chip" id="dsb-tasks" title="Today's Roles &amp; Tasks — click to jump to Tasks tab" style="cursor:pointer;display:none" onclick="switchTab('tasks')">✅ <span>TASKS:</span> <b id="dsb-tasks-val">—</b></div>
     <div class="dsb-chip" id="dsb-net" title="Network connection status">🌐 <b id="dsb-net-val">…</b></div>
-<div class="dsb-chip" style="margin-left:auto;color:var(--dim);font-size:9px" id="dsb-version">v2026.11.28.6-bundles-filter</div>
+<div class="dsb-chip" style="margin-left:auto;color:var(--dim);font-size:9px" id="dsb-version">v2026.11.29.1-qr-pay-button</div>
   </div>
   <div class="tabs">
     <div class="tab on" onclick="switchTab('overview',this)">OVERVIEW</div>
@@ -3015,9 +3017,9 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
 </div>
 
 <!-- WHATNOT MODE TAB -->
-<link rel="stylesheet" href="assets/live-studio.css?v=2026.11.28.6-bundles-filter">
-<link rel="stylesheet" href="assets/byterider.css?v=2026.11.28.6-bundles-filter">
-<script src="scripts/live-studio-controls.js?v=2026.11.28.6-bundles-filter" defer></script>
+<link rel="stylesheet" href="assets/live-studio.css?v=2026.11.29.1-qr-pay-button">
+<link rel="stylesheet" href="assets/byterider.css?v=2026.11.29.1-qr-pay-button">
+<script src="scripts/live-studio-controls.js?v=2026.11.29.1-qr-pay-button" defer></script>
 <div id="tab-whatnot" class="tab-panel">
   <div class="sec">WHATNOT MODE</div>
   <div style="max-width:640px;margin:0 auto;padding:0 20px 40px">
@@ -4186,9 +4188,9 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
   <a class="lba-nav-btn active" href="dashboard.html"><span class="nav-ico">▦</span>DASHBOARD</a>
 </div>
 
-<script src="scripts/dashboard-app.js?v=2026.11.28.6-bundles-filter"></script>
-<script src="scripts/mtg/research-batch-ui.js?v=2026.11.28.6-bundles-filter" defer></script>
-<script src="scripts/reference-audit-dashboard.js?v=2026.11.28.6-bundles-filter" defer></script>
+<script src="scripts/dashboard-app.js?v=2026.11.29.1-qr-pay-button"></script>
+<script src="scripts/mtg/research-batch-ui.js?v=2026.11.29.1-qr-pay-button" defer></script>
+<script src="scripts/reference-audit-dashboard.js?v=2026.11.29.1-qr-pay-button" defer></script>
 </body>
 </html>
 
