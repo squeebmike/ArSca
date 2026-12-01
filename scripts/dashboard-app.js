@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.01.2-rookie-sets';
+const APP_VERSION = '2026.12.01.5-pc-matching';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -8987,6 +8987,10 @@ function inventoryPriceSiteLink(item = {}){
   }
   if(key === 'comic'){
     if(/^https?:\/\/(www\.)?pricecharting\.com\/game\/[^/]+\/[^/?]+/i.test(providerUrl)) return { label:'PriceCharting', icon:'📈', url:providerUrl };
+    // (2026-12-01) PriceCharting's search can't find "Venom 1 25 Bradshaw 1 2026" even though the book is linked
+    // ("Venom [1:25 Bradshaw] #1 (2026)") -- a linked comic opens its page by id, never a search.
+    const comicId = [item.pricechartingProductId, item.raw?.pricechartingProductId].map(v => String(v || '').trim()).find(v => /^\d+$/.test(v));
+    if(comicId) return { label:'PriceCharting', icon:'📈', url:'https://www.pricecharting.com/game/' + comicId };
     return { label:'PriceCharting (search)', icon:'📈', url:query ? 'https://www.pricecharting.com/search-products?type=prices&q=' + encodeURIComponent(query) : '' };
   }
   return { label:'TCGplayer', icon:'🛒', url:buildTcgExternalLink(item).url || '' };
@@ -11323,7 +11327,7 @@ async function buildLiveComicPriceSyncProposal(options = {}){
       }
       const delta=freshPrice-oldPrice,deltaPct=oldPrice>0?Math.abs(delta/oldPrice)*100:100,direction=delta>=0?'up':'down',big=isBigPriceChange(oldPrice,freshPrice);
       summary.changed++;
-      proposal.push({item:{...item},mode:'comic-live',provider:'comic',source:resolved.label,oldPrice,newPrice:freshPrice,rawNewPrice:resolved.rawPrice,delta,deltaPct,direction,isBig:big,label:big?(direction==='up'?'BIG INCREASE':'BIG DROP'):(direction==='up'?'increase':'drop'),matchStatus:viaTitle?'series + issue + cover title match: '+(product.productName||''):viaUpc?'exact barcode match':'exact saved PriceCharting ID',lastUpdated:product.lastUpdated||new Date().toISOString(),pricechartingProductId:String(product.productId),pricechartingProductName:product.productName||'',pricechartingComicPrices:product.comicPrices||{},pricechartingPrices:product.prices||{},pricechartingRetail:product.retail||{},pricechartingDemand:product.demand||{},providerUrl:product.url||item.providerUrl||'',coverImageUrl:product.imageUrl||item.coverImageUrl||item.thumbnail||'',pricePath:resolved.pricePath,selected:true});
+      proposal.push({item:{...item},mode:'comic-live',provider:'comic',source:resolved.label,oldPrice,newPrice:freshPrice,rawNewPrice:resolved.rawPrice,delta,deltaPct,direction,isBig:big,label:big?(direction==='up'?'BIG INCREASE':'BIG DROP'):(direction==='up'?'increase':'drop'),matchStatus:viaTitle?'series + issue + cover title match: '+(product.productName||''):viaUpc?'exact barcode match':'exact saved PriceCharting ID',lastUpdated:product.lastUpdated||new Date().toISOString(),pricechartingProductId:String(product.productId),pricechartingProductName:product.productName||'',pricechartingComicPrices:product.comicPrices||{},pricechartingPrices:product.prices||{},pricechartingRetail:product.retail||{},pricechartingDemand:product.demand||{},providerUrl:product.url||item.providerUrl||'',coverImageUrl:product.imageUrl||item.coverImageUrl||item.thumbnail||'',pricechartingImageUrl:product.imageUrl||'',pricePath:resolved.pricePath,selected:true});
     }catch(error){
       summary.errors++;
       summary.issues.push({item:{...item},type:'error',title:'Comic price lookup failed',reason:String(error.message||error),providerId:productId?'PriceCharting #'+productId:''});
@@ -12179,7 +12183,7 @@ function serverHandlesPokemonPrice(item = {}){
 // PriceCharting product (a link to check it), and how -- by barcode/saved link (exact), by title only (check the
 // cover), or eBay sold listings. A title match in a different year than ours is flagged.
 function priceSyncMatchLine(p){
-  const name=String(p.pricechartingProductName||'').trim(),url=String(p.providerUrl||'').trim(),how=String(p.matchStatus||'');
+  const name=String(p.pricechartingProductName||'').trim(),url=priceSyncPcLink(p)||String(p.providerUrl||'').trim(),how=String(p.matchStatus||'');
   if(!name&&!/eBay sold/i.test(how))return '';
   const title=/title match/i.test(how),ebay=/eBay sold/i.test(how);
   const ourYear=Number(p.item?.year||String(p.item?.release_date||'').slice(0,4))||0,theirYear=Number((name.match(/\((\d{4})\)/)||[])[1])||0;
@@ -13046,6 +13050,138 @@ function priceSyncItemTitle(item = {}){
     'Inventory item';
 }
 
+// SEE THE COVERS (store, 2026-12-01: "I need my cover to pop up when I am hitting the sync so I can see what cover it
+// thinks is what. And the PriceCharting cover can show too?"). Each change shows your cover beside the one PriceCharting
+// matched; tap either (or 🖼 CHECK COVERS) for a big side-by-side you can step through and untick a wrong match from.
+// PriceCharting's picture is read off its product page through the Worker (the same reader a pasted link uses), once per
+// change, and kept with the change.
+function priceSyncOurCover(p){
+  const it = (all || []).find(i => i.id === p.item?.id) || p.item || {};
+  try { return inventoryImageUrl(it) || it.thumbnail || it.imageUrl || it.image || ''; } catch(e) { return it.thumbnail || it.imageUrl || it.image || ''; }
+}
+function priceSyncPcLink(p){
+  const u = String(p.providerUrl || '').trim();
+  if(/^https:\/\/(www\.)?(pricecharting|sportscardspro)\.com\/game\//i.test(u)) return u;
+  // No page link saved: the product's own page by its id (a search can't find "[1:25 Bradshaw]"-style names).
+  const id = String(p.pricechartingProductId || '').trim();
+  return /^\d+$/.test(id) ? (p.mode === 'sports-live' ? 'https://www.sportscardspro.com/game/' : 'https://www.pricecharting.com/game/') + id : '';
+}
+function priceSyncCoverThumbs(p, idx){
+  const ours = priceSyncOurCover(p), pc = p.pricechartingImageUrl || '';
+  if(!ours && !pc && !priceSyncPcLink(p)) return '';
+  const box = 'width:34px;height:50px;object-fit:cover;border-radius:3px;border:1px solid var(--border);background:#050607;display:block';
+  const empty = label => `<div style="${box};display:grid;place-items:center;font-size:7px;color:var(--dim);text-align:center">${label}</div>`;
+  return `<div onclick="openPriceSyncCovers(${idx})" title="Compare covers" style="display:flex;gap:3px;flex-shrink:0;cursor:pointer">
+    ${ours ? `<img src="${escHtml(ours)}" alt="" loading="lazy" style="${box}">` : empty('NO<br>PHOTO')}
+    <span id="pso-pc-${idx}">${pc ? `<img src="${escHtml(pc)}" alt="" loading="lazy" style="${box};border-color:var(--gold)">` : empty(priceSyncPcLink(p) ? 'PC<br>…' : 'NO<br>PC')}</span>
+  </div>`;
+}
+const _priceSyncCoverLoads = new Map();
+function loadPriceSyncPcCover(p){
+  const link = priceSyncPcLink(p);
+  if(!link || p.pricechartingImageUrl || p.pricechartingImageTried) return Promise.resolve(p.pricechartingImageUrl || '');
+  if(_priceSyncCoverLoads.has(link)) return _priceSyncCoverLoads.get(link);
+  const job = storeWorkerFetch('/pricing/sportscardspro/resolve-url?url=' + encodeURIComponent(link))
+    .then(r => r.json().catch(() => ({})))
+    .then(d => {
+      const raw = String(d?.match?.imageUrl || d?.imageUrl || '');
+      const img = /^https:\/\/storage\.googleapis\.com\/images\.pricecharting\.com\//.test(raw) ? raw : '';
+      for(const q of _priceSyncProposal) if(priceSyncPcLink(q) === link){ q.pricechartingImageUrl = img; q.pricechartingImageTried = true; }
+      savePendingPriceSyncProposals();
+      return img;
+    })
+    .catch(() => '');
+  _priceSyncCoverLoads.set(link, job);
+  return job;
+}
+// The rows' PriceCharting covers fill in a few at a time after the list draws.
+async function fillPriceSyncPcCovers(){
+  const todo = _priceSyncProposal.map((p, idx) => ({ p, idx })).filter(({ p }) => isPriceSyncProposalVisible(p) && priceSyncPcLink(p) && !p.pricechartingImageUrl && !p.pricechartingImageTried).slice(0, 40);
+  for(let i = 0; i < todo.length; i += 4){
+    await Promise.all(todo.slice(i, i + 4).map(async ({ p, idx }) => {
+      const img = await loadPriceSyncPcCover(p);
+      const slot = document.getElementById('pso-pc-' + idx);
+      if(slot) slot.innerHTML = img
+        ? `<img src="${escHtml(img)}" alt="" style="width:34px;height:50px;object-fit:cover;border-radius:3px;border:1px solid var(--gold);background:#050607;display:block">`
+        : `<div style="width:34px;height:50px;border-radius:3px;border:1px solid var(--border);background:#050607;display:grid;place-items:center;font-size:7px;color:var(--dim);text-align:center">NO<br>PC</div>`;
+    }));
+  }
+}
+let _priceSyncCoverIdx = -1;
+function openPriceSyncCovers(idx){
+  const list = _priceSyncProposal.map((p, i) => i).filter(i => isPriceSyncProposalVisible(_priceSyncProposal[i]));
+  if(!list.length){ toast_dash('No changes to check'); return; }
+  if(idx == null || !list.includes(idx)) idx = list[0];
+  _priceSyncCoverIdx = idx;
+  const p = _priceSyncProposal[idx], pos = list.indexOf(idx);
+  const ours = priceSyncOurCover(p), pc = p.pricechartingImageUrl || '', link = priceSyncPcLink(p);
+  const prev = list[pos - 1], next = list[pos + 1];
+  const pane = (label, color, img, caption, waiting) => `<div style="flex:1;min-width:0;text-align:center">
+    <div style="font-family:'Orbitron',monospace;font-size:9px;letter-spacing:1px;color:${color};margin-bottom:6px">${label}</div>
+    ${img ? `<img src="${escHtml(img)}" alt="" style="width:100%;max-height:58vh;object-fit:contain;border-radius:6px;border:2px solid ${color};background:#050607">`
+      : `<div style="aspect-ratio:2/3;display:grid;place-items:center;border-radius:6px;border:2px dashed var(--border);color:var(--dim);font-size:11px">${waiting ? 'Loading PriceCharting cover…' : 'No picture'}</div>`}
+    <div style="font-size:11px;color:var(--text);margin-top:6px;line-height:1.35;word-break:break-word">${caption}</div>
+  </div>`;
+  document.getElementById('pso-cover-modal')?.remove();
+  const modal = document.createElement('div');
+  modal.id = 'pso-cover-modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:10050;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:14px 10px';
+  modal.onclick = e => { if(e.target === modal) modal.remove(); };
+  const pcName = escHtml(p.pricechartingProductName || (link ? 'PriceCharting product' : 'No PriceCharting product'));
+  modal.innerHTML = `<div style="width:100%;max-width:640px;background:var(--surf);border:1px solid var(--border);border-radius:10px;padding:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+      <div style="font-family:'Orbitron',monospace;color:var(--gold);font-size:11px;letter-spacing:1px">CHECK THE COVER · ${pos + 1} OF ${list.length}</div>
+      <button onclick="document.getElementById('pso-cover-modal').remove()" style="background:none;border:none;color:var(--dim);font-size:24px;cursor:pointer;line-height:1">×</button>
+    </div>
+    ${priceSyncMatchLine(p)}
+    <div style="display:flex;gap:10px;margin-top:10px">
+      ${pane('YOUR COVER', 'var(--g)', ours, escHtml(priceSyncItemTitle(p.item)), false)}
+      ${pane('PRICECHARTING MATCHED', 'var(--gold)', pc, link ? `<a href="${escHtml(link)}" target="_blank" rel="noopener" style="color:var(--text)">${pcName} ↗</a>` : pcName, !!link && !p.pricechartingImageTried)}
+    </div>
+    <div style="text-align:center;margin:10px 0 4px;font-size:13px">$${Number(p.oldPrice || 0).toFixed(2)} → <b style="color:${p.direction === 'up' ? 'var(--g)' : 'var(--red)'}">$${Number(p.newPrice || 0).toFixed(2)}</b></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+      <button class="hbtn" style="padding:12px;${p.selected ? 'background:rgba(0,255,179,.16)' : ''}" onclick="pickPriceSyncCover(${idx},true)">✓ SAME COVER</button>
+      <button class="hbtn danger" style="padding:12px;${!p.selected ? 'background:rgba(255,77,109,.18)' : ''}" onclick="pickPriceSyncCover(${idx},false)">✗ WRONG -- UNTICK</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px">
+      <button class="hbtn" style="flex:1;padding:10px" ${prev == null ? 'disabled' : `onclick="openPriceSyncCovers(${prev})"`}>‹ PREV</button>
+      <button class="hbtn" style="flex:1;padding:10px" ${next == null ? 'disabled' : `onclick="openPriceSyncCovers(${next})"`}>NEXT ›</button>
+    </div>
+  </div>`;
+  document.body.appendChild(modal);
+  if(link && !pc && !p.pricechartingImageTried) loadPriceSyncPcCover(p).then(() => { if(_priceSyncCoverIdx === idx && document.getElementById('pso-cover-modal')) openPriceSyncCovers(idx); });
+}
+// Same cover keeps it ticked; wrong unticks it. Either way, on to the next one.
+function pickPriceSyncCover(idx, keep){
+  togglePriceSyncItem(idx, keep);
+  const cb = document.querySelector(`[data-pso-idx="${idx}"]`); if(cb) cb.checked = keep;
+  const list = _priceSyncProposal.map((p, i) => i).filter(i => isPriceSyncProposalVisible(_priceSyncProposal[i]));
+  const next = list[list.indexOf(idx) + 1];
+  if(next != null) openPriceSyncCovers(next);
+  else { document.getElementById('pso-cover-modal')?.remove(); toast_dash('All covers checked -- tap UPDATE SELECTED'); }
+}
+
+// NO PRICECHARTING MATCH (2026-12-01: "There are some big books that don't have matches ... We need comics to link to
+// PriceCharting better"). The overnight sync keeps why each comic found no match (priceMatchMiss); they're listed here,
+// most valuable first, with LINK to paste the book's PriceCharting page on the item.
+let _priceMatchMissOpen = false;
+function priceMatchMissHtml(){
+  const missOf = i => i.priceMatchMiss || i.raw?.priceMatchMiss || null;
+  const misses = (all || []).filter(i => i.status === 'in_stock' && /comic/i.test(String(i.category || '')) && missOf(i)?.why
+    && !String(i.pricechartingProductId || i.raw?.pricechartingProductId || '').trim())
+    .sort((a, b) => inventoryListPrice(b) - inventoryListPrice(a));
+  if(!misses.length) return '';
+  const rows = _priceMatchMissOpen ? misses.slice(0, 60).map(i => `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;display:flex;gap:8px;align-items:center">
+      <div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(priceSyncItemTitle(i))}</div>
+      <div style="font-size:10px;color:var(--dim);line-height:1.4;margin-top:2px">$${inventoryListPrice(i).toFixed(2)} · ${escHtml(String(missOf(i).why || ''))}</div></div>
+      <button class="hbtn" style="margin:0;font-size:9px;padding:6px 10px;flex-shrink:0" onclick="openEditModal('${escHtml(i.id)}')">LINK</button>
+    </div>`).join('') : '';
+  return `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+    <div onclick="_priceMatchMissOpen=!_priceMatchMissOpen;renderPriceSyncProposal()" style="cursor:pointer;font-size:10px;font-weight:700;color:var(--gold);letter-spacing:.6px">${_priceMatchMissOpen ? '▾' : '▸'} NO PRICECHARTING MATCH · ${misses.length} COMIC${misses.length === 1 ? '' : 'S'}</div>
+    ${_priceMatchMissOpen ? `<div style="font-size:10px;color:var(--dim);margin:6px 0 8px;line-height:1.45">Why the nightly check couldn't link these. Tap LINK and paste the book's PriceCharting page in the PriceCharting box -- it's priced from that page every night after.</div>` + rows : ''}
+  </div>`;
+}
+
 function renderPriceSyncProposal(){
   const el = document.getElementById('price-sync-proposal');
   if(!el) return;
@@ -13053,7 +13189,8 @@ function renderPriceSyncProposal(){
   const visible = visiblePriceSyncProposals();
   const hiddenCount = _priceSyncProposal.length - visible.length;
   const hiddenHtml = hiddenCount ? `<div style="font-size:10px;color:var(--dim);margin-bottom:8px">${hiddenCount} pending change${hiddenCount===1?'':'s'} from other syncs hidden while ${escHtml(PRICE_SYNC_VIEW_LABELS[_priceSyncView]||'this category')} results are shown. <a href="#" onclick="showAllPriceSyncProposals();return false" style="color:var(--g)">Show all</a></div>` : '';
-  if(!visible.length && !issues.length){ el.innerHTML = hiddenHtml; return; }
+  const missHtml = priceMatchMissHtml();
+  if(!visible.length && !issues.length){ el.innerHTML = hiddenHtml + missHtml; return; }
   const rows = _priceSyncProposal.map((p, idx) => {
     if(!isPriceSyncProposalVisible(p)) return '';
     const col   = p.direction === 'up' ? 'var(--g)' : 'var(--red)';
@@ -13066,6 +13203,7 @@ function renderPriceSyncProposal(){
       : '';
     return `<div style="background:var(--bg2);border:1px solid ${p.isBig?col:'var(--border)'};border-radius:8px;padding:9px 12px;display:flex;align-items:center;gap:10px;margin-bottom:6px">
       <input type="checkbox" data-pso-idx="${idx}" ${p.selected?'checked':''} onchange="togglePriceSyncItem(${idx},this.checked)" style="width:16px;height:16px;flex-shrink:0">
+      ${priceSyncCoverThumbs(p, idx)}
       <div style="flex:1;min-width:0">
         <div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(priceSyncItemTitle(p.item))}</div>
         <div style="font-size:10px;color:var(--dim)">${escHtml(p.item.set||'')}${(p.item.card_number || p.item.cardNumber)?' · #'+escHtml(p.item.card_number || p.item.cardNumber):''} · ${escHtml(p.mode === 'live' ? 'live ' + (p.matchStatus || 'match') : p.mode === 'mtg-live' ? (p.matchStatus || 'live MTG match') : p.mode === 'mtg-offline' ? (p.matchStatus || 'offline MTG match') : p.mode === 'comic-live' ? (p.matchStatus || 'live comic match') : p.mode === 'pocket-scout' ? (p.matchStatus || 'eBay sold comp match') : (p.mode === 'other-live' || p.mode === 'sports-live' || p.mode === 'pc-live') ? (p.matchStatus || 'live match') : 'cached')} · ${escHtml(p.source || '')}${p.lastUpdated?' · '+escHtml(String(p.lastUpdated).slice(0,10)):''}</div>
@@ -13084,6 +13222,7 @@ function renderPriceSyncProposal(){
   const changesHtml = visible.length ? `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
     <label style="font-size:11px;cursor:pointer"><input type="checkbox" id="pso-select-all" ${visible.every(p => p.selected)?'checked':''} onchange="toggleAllPriceSyncItems(this.checked)"> SELECT ALL</label>
     <span style="font-size:10px;color:var(--dim)">${visible.length} item${visible.length===1?'':'s'}</span>
+    <button class="hbtn" style="margin:0;font-size:9px;padding:5px 10px;color:var(--gold)" onclick="openPriceSyncCovers()">🖼 CHECK COVERS</button>
     ${visible.some(p => Math.abs(Number(p.deltaPct || 0)) < SMALL_PRICE_CHANGE_PCT) ? `<button class="hbtn" style="margin:0 0 0 auto;font-size:9px;padding:5px 10px;color:var(--g)" onclick="applySmallPriceSyncUpdates()">✓ APPROVE ALL UNDER ${SMALL_PRICE_CHANGE_PCT}% (${visible.filter(p => Math.abs(Number(p.deltaPct || 0)) < SMALL_PRICE_CHANGE_PCT).length})</button>` : ''}
   </div>` + rows : '';
   const issuesHtml = issues.length ? `<div style="margin:${visible.length?'14px':'0'} 0 8px;padding-top:${visible.length?'12px':'0'};border-top:${visible.length?'1px solid var(--border)':'0'};font-size:10px;font-weight:700;color:var(--gold);letter-spacing:.6px">NOT UPDATED · ${issues.length} ITEM${issues.length===1?'':'S'}</div>` + issues.map(issue => {
@@ -13094,7 +13233,8 @@ function renderPriceSyncProposal(){
       <div style="font-size:10px;color:var(--dim);line-height:1.45;margin-top:3px">${escHtml(issue.reason)}</div>
     </div>`;
   }).join('') : '';
-  el.innerHTML = hiddenHtml + changesHtml + issuesHtml;
+  el.innerHTML = hiddenHtml + changesHtml + issuesHtml + missHtml;
+  fillPriceSyncPcCovers().catch(() => {});
 }
 
 function toggleAllPriceSyncItems(checked){
@@ -16954,12 +17094,32 @@ function ebayNetProfit(price, cost, rules = floorRules()){
   return Math.round((p - fees - Number(cost || 0)) * 100) / 100;
 }
 // The floor an item should carry now (0 = none: floors off, or no cost).
+// A comic's cover price, from wherever the item has it (the overnight price sync saves it from the PRH catalog).
+function inventoryComicCoverPrice(item = {}){
+  const raw = item.raw || {};
+  for(const v of [item.comicMetadata?.selectedCover?.coverPrice, item.selectedComicCover?.coverPrice, item.comicMetadata?.coverPrice, item.focComicDetail?.coverPrice, item.coverPrice,
+    raw.comicMetadata?.selectedCover?.coverPrice, raw.selectedComicCover?.coverPrice, raw.comicMetadata?.coverPrice, raw.focComicDetail?.coverPrice, raw.coverPrice]){
+    const n = Number(v); if(n > 0) return Math.round(n * 100) / 100;
+  }
+  return 0;
+}
+// Ratio / incentive covers ("1:25", "Ratio", "Incentive", "RI") -- same test as the overnight sync's.
+function inventoryComicIsRatio(item = {}){
+  return /\b1\s*:\s*\d+\b|\bratio\b|\binc(?:v|entive)?\b|\bRI\b/i.test([item.name, item.title, item.variant, item.raw?.name, item.raw?.variant].filter(Boolean).join(' '));
+}
 function computeAutoFloor(item = {}, rules = floorRules()){
   if(!rules.on || inventoryIsDropship(item)) return 0;
   const rule = floorProfitRuleFor(item, rules);
   // A fixed floor is that price, fees or not, cost or not.
   if(rule.fixed > 0) return roundSellPrice(rule.fixed);
-  return ebayFloorPrice(inventoryCostBasis(item), rule, rules);
+  const costFloor = ebayFloorPrice(inventoryCostBasis(item), rule, rules);
+  // (2026-12-01: "The built in floor should be cover price for non ratio books") A regular comic never sells under its
+  // cover price; a ratio book keeps the cost floor, and so does one that cost more than its cover.
+  if(/comic/i.test(String(item.category || item.raw?.category || '')) && !inventoryComicIsRatio(item)){
+    const cover = inventoryComicCoverPrice(item);
+    if(cover > 0) return inventoryCostBasis(item) > cover ? costFloor : cover;
+  }
+  return costFloor;
 }
 function inventoryAutoFloor(item={}){ return Number(item.autoFloor ?? item.raw?.autoFloor ?? 0) || 0; }
 // The floor actually used: the higher of the item's own and the automatic.
@@ -25973,7 +26133,9 @@ async function updateBuiltInInventoryItem(item, updates){
   const session = getAuthSession();
   const storeId = getActiveStoreId();
   // A new cost, category or name can mean a new floor.
-  if(updates && !('autoFloor' in updates) && ['cost','costBasis','category','name','dropship','ownershipType'].some(k => k in updates)) {
+  // (2026-12-01: "a built in floor so we don't lose money") An item that never got its floor gets it on any save --
+  // a price sync included -- not only when its cost changes.
+  if(updates && !('autoFloor' in updates) && (['cost','costBasis','category','name','dropship','ownershipType'].some(k => k in updates) || !(inventoryAutoFloor(item) > 0))) {
     const floor = computeAutoFloor({ ...item, ...updates });
     if(floor !== inventoryAutoFloor(item)) updates = { ...updates, autoFloor:floor };
   }

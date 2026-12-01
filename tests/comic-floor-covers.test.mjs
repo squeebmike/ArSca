@@ -1,0 +1,95 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import { defaultAutoFloor, planRow, comicFloor } from '../scripts/pricecharting-daily-sync.mjs';
+// 2026-12-01: "I need comics to have a built in floor so we don't lose money. I also need my cover to pop up when I am
+// hitting the sync so I can see what cover it thinks is what. And the PriceCharting cover can show too?"
+
+const app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
+const grab2 = n => { const i = app.indexOf(n); return app.slice(i, app.indexOf('\n}\n', i) + 2); };
+// ── The built-in floor: cost + $0.50 after eBay's 13.25% and order fee, rounded up to a whole dollar ──
+assert.equal(defaultAutoFloor({ cost: 2.49 }), 4);
+assert.equal(defaultAutoFloor({ cost: 2.5 }), 4);
+assert.equal(defaultAutoFloor({ cost: 3.29 }), 5);
+assert.equal(defaultAutoFloor({ cost: 30 }), 36);
+assert.equal(defaultAutoFloor({ cost: 60 }), 71, 'the same floors the store already carries');
+assert.equal(defaultAutoFloor({ cost: 0 }), 0, 'no cost, no floor');
+assert.equal(defaultAutoFloor({ cost: 5, dropship: true }), 0, 'dropship items have none');
+
+// The overnight sync stamps a missing floor, and keeps one already set.
+const src = fs.readFileSync('scripts/pricecharting-daily-sync.mjs', 'utf8');
+assert.ok(src.includes('const checked = { ...d, ...floorFields(d, kind, sku), priceSyncCheckedAt: at };'));
+assert.ok(src.includes("const checked = { ...d, ...floorFields(d, 'comic', null, cover), priceSyncCheckedAt: at, soldCompsCheckedAt: at,"));
+const row = { id: 'r1', data: { category: 'Comic', name: 'Venom #1', cost: 2.5, market: 10.87, marketPrice: 10.87 } };
+const product = { productId: '123', productName: 'Venom [1:25 Bradshaw] #1 (2026)', comicPrices: { raw: 11 }, prices: { ungraded: 11 }, url: '' };
+const planned = planRow(row, 'comic', product, {});
+assert.equal(planned.data.autoFloor, 4, 'a comic the sync checks gets its floor');
+// "The built in floor should be cover price for non ratio books."
+assert.deepEqual(comicFloor({ name: 'Absolute Batman #3', cost: 2.5, coverPrice: 4.99 }), { floor: 4.99, cover: 4.99 });
+assert.deepEqual(comicFloor({ name: 'Absolute Batman #3', cost: 2.5 }, { msrp_cents: 499, is_incentive: false }), { floor: 4.99, cover: 4.99 }, 'cover price from the PRH catalog');
+assert.equal(comicFloor({ name: 'Venom #1 1:25 Bradshaw', cost: 2.5, coverPrice: 4.99 }).floor, 4, 'a ratio book keeps the cost floor');
+assert.equal(comicFloor({ name: 'Venom #1', cost: 2.5 }, { msrp_cents: 499, is_incentive: true }).floor, 4, 'the catalog says incentive');
+assert.equal(comicFloor({ name: 'Big Book #1', cost: 6, coverPrice: 4.99 }).floor, 8, 'cost more than cover: the cost floor, never a loss');
+assert.equal(comicFloor({ name: 'Old Book #9', cost: 2 }).floor, 4, 'no cover price known: the cost floor');
+// The sync puts a comic on its cover-price floor (even over an older cost floor), and keeps the cover price on it.
+const regular = planRow({ id: 'r3', data: { category: 'Comic', name: 'Absolute Batman #3', cost: 2.5, autoFloor: 4, market: 6, marketPrice: 6 } }, 'comic', product, { sku: { msrp_cents: 499 } });
+assert.equal(regular.data.autoFloor, 4.99); assert.equal(regular.data.coverPrice, 4.99);
+// Not comics: a floor already set stays.
+const card = planRow({ id: 'r4', data: { category: 'Sports', name: 'Card #1', cost: 2.5, autoFloor: 9, market: 6, marketPrice: 6 } }, 'sports', { productId: '1', productName: 'Card', prices: { ungraded: 6 } }, {});
+assert.equal(card.data.autoFloor, 9, 'a sports floor already set stays');
+// The dashboard uses the same rule, so a save never puts a comic back on the cost floor.
+const caf = new Function('inventoryIsDropship', 'floorProfitRuleFor', 'roundSellPrice', 'ebayFloorPrice', 'inventoryCostBasis',
+  grab2('function inventoryComicCoverPrice(') + grab2('function inventoryComicIsRatio(') + grab2('function computeAutoFloor(') + 'return computeAutoFloor;')(
+  () => false, () => ({ profit: 0.5 }), v => Math.ceil(v), c => c > 0 ? defaultAutoFloor({ cost: c }) : 0, i => Number(i.cost || 0));
+assert.equal(caf({ category: 'Comic', name: 'Absolute Batman #3', cost: 2.5, coverPrice: 4.99 }, { on: true }), 4.99);
+assert.equal(caf({ category: 'Comic', name: 'X #1', cost: 2.5, raw: { focComicDetail: { coverPrice: 3.99 } } }, { on: true }), 3.99);
+assert.equal(caf({ category: 'Comic', name: 'Venom #1 1:25 Bradshaw', cost: 2.5, coverPrice: 4.99 }, { on: true }), 4);
+assert.equal(caf({ category: 'Pokemon TCG', name: 'Pikachu', cost: 2.5, coverPrice: 4.99 }, { on: true }), 4);
+
+// The dashboard gives an item its floor on any save (a price sync included), not only a cost change.
+assert.ok(app.includes("['cost','costBasis','category','name','dropship','ownershipType'].some(k => k in updates) || !(inventoryAutoFloor(item) > 0))"));
+
+// ── Covers in the price sync ──
+const grab = n => { const i = app.indexOf(n); return app.slice(i, app.indexOf('\n}\n', i) + 2); };
+const priceSyncPcLink = new Function(grab('function priceSyncPcLink(') + 'return priceSyncPcLink;')();
+assert.equal(priceSyncPcLink({ providerUrl: 'https://www.pricecharting.com/game/comic-books-venom/venom-1' }), 'https://www.pricecharting.com/game/comic-books-venom/venom-1');
+assert.equal(priceSyncPcLink({ pricechartingProductId: '987', mode: 'comic-live' }), 'https://www.pricecharting.com/game/987', 'linked by id: its page, never a search');
+assert.equal(priceSyncPcLink({ pricechartingProductId: '55', mode: 'sports-live' }), 'https://www.sportscardspro.com/game/55');
+assert.equal(priceSyncPcLink({ providerUrl: 'https://evil.example/game/1' }), '');
+for (const t of ['function priceSyncCoverThumbs(', 'function openPriceSyncCovers(', 'function pickPriceSyncCover(', 'function fillPriceSyncPcCovers(',
+  "${priceSyncCoverThumbs(p, idx)}", 'onclick="openPriceSyncCovers()">🖼 CHECK COVERS</button>', 'fillPriceSyncPcCovers().catch(() => {});',
+  "storeWorkerFetch('/pricing/sportscardspro/resolve-url?url=' + encodeURIComponent(link))", "pricechartingImageUrl:product.imageUrl||''",
+  "url=priceSyncPcLink(p)||String(p.providerUrl||'').trim()"]) assert.ok(app.includes(t), t);
+// Only PriceCharting's own picture host is shown as their cover.
+assert.ok(app.includes("const raw = String(d?.match?.imageUrl || d?.imageUrl || '');"), 'the page reader answers { match: { imageUrl } }');
+assert.ok(app.includes("/^https:\\/\\/storage\\.googleapis\\.com\\/images\\.pricecharting\\.com\\//.test(raw)"));
+// The inventory link for a linked comic opens its page by id.
+assert.ok(app.includes("if(comicId) return { label:'PriceCharting', icon:'📈', url:'https://www.pricecharting.com/game/' + comicId };"));
+console.log('Comics carry a floor from their cost, and the price sync shows your cover next to PriceCharting\'s: passed');
+// Books received from a scanned slip keep their cover price (the catalog retail) and get their floor right away.
+const foc = fs.readFileSync('scripts/foc-preorders.mjs', 'utf8');
+assert.ok(foc.includes("import { comicFloor } from './pricecharting-daily-sync.mjs';"));
+assert.ok(foc.includes("return {...(f.cover>0?{coverPrice:f.cover}:{}),...(f.floor>0?{autoFloor:f.floor}:{})};"));
+console.log('Received comics keep their cover price and floor: passed');
+
+// ── Linking comics to PriceCharting (2026-12-01: "Clay Mann foil Absolute Batman 25?! No matches") ──
+const w = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
+const words = new Function(w.match(/const COMIC_COVER_LOOK_WORDS = [^\n]*\n/)[0] + w.match(/const comicCoverSearchWords = [^\n]*\n/)[0] + 'return comicCoverSearchWords;')();
+assert.deepEqual(words({ words: ['clay', 'mann', 'nick', 'dragotta', 'foil'] }), ['dragotta', 'clay', 'mann'], 'each name on its own, never "foil"');
+assert.deepEqual(words({ words: ['gabriele', 'dell', 'otto', 'showcase', 'wraparound', 'foil'] }), ['gabriele', 'dell', 'otto']);
+assert.ok(w.includes("queries.push(...comicCoverSearchWords(cover).map(word => [req.series, '#' + req.issue, word].join(' ')));"));
+assert.ok(w.includes("if (cover.ratio) queries.push([req.series, '#' + req.issue, '1:' + cover.ratio].join(' '));"));
+assert.ok(w.includes('if (qi >= 2 && (!req.deep || !matchingComicPcCandidates([...seen.values()], issue).length)) break;'), 'extra searches only for a "deep" book, and only when PriceCharting lists the issue');
+// "Why do I hit limits overnight?" -- the extra searches are capped: 15 books a run, each at most weekly.
+const sync = await import('../scripts/pricecharting-daily-sync.mjs');
+assert.equal(sync.DEEP_SEARCHES_PER_RUN, 15);
+assert.equal(sync.deepSearchDue({}, Date.now()), true);
+assert.equal(sync.deepSearchDue({ priceMatchMiss: { deepAt: new Date().toISOString() } }, Date.now()), false, 'not again within the week');
+assert.equal(sync.deepSearchDue({ priceMatchMiss: { deepAt: new Date(Date.now() - 8 * 86400000).toISOString() } }, Date.now()), true);
+assert.ok(src.includes('...(deepSearchDue(x.row.data, now) && deepBudget-- > 0 ? { deep: true } : {})'));
+// Why a comic didn't match is kept on it, and cleared once it does.
+const { withMatchMiss } = await import('../scripts/pricecharting-daily-sync.mjs');
+assert.deepEqual(withMatchMiss({ a: 1 }, 'No PriceCharting comic for X #1 yet', 0), { a: 1, priceMatchMiss: { why: 'No PriceCharting comic for X #1 yet', at: '1970-01-01T00:00:00.000Z' } });
+assert.deepEqual(withMatchMiss({ a: 1, priceMatchMiss: { why: 'x' } }, ''), { a: 1 });
+assert.ok(src.includes("data: withMatchMiss(plan.data, hit.product ? '' : missWhy.get(row.id) || '', now, deepDone.has(row.id) ? now"));
+assert.ok(app.includes('function priceMatchMissHtml(') && app.includes('el.innerHTML = hiddenHtml + changesHtml + issuesHtml + missHtml;'));
+console.log('Comics search PriceCharting by each artist name and keep why they did not match: passed');

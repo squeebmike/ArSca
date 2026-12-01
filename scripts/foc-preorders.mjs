@@ -1,4 +1,5 @@
 import { renderBookAlertForm, alertBookTitle } from './book-alert-ui.mjs';
+import { comicFloor } from './pricecharting-daily-sync.mjs';
 import { cachedPublicCatalog } from './public-catalog-cache.mjs';
 import { productFacts, storeOrganization, productIdentity, storePolicyHtml } from './storefront-seo.mjs';
 // The Mana Pocket PRH + Lunar FOC preorder service.
@@ -4266,6 +4267,9 @@ async function receiveShipment(request,env,deps){
       // copies sell (and print) at, locked.
       ...(shelfPrice?{market:shelfPrice,salePrice:shelfPrice,priceOverride:shelfPrice}:{}),
       image:sku.cover_image_url||'',focSkuId:sku.id,focCycleId:cycleId,focReceivedAt:stamp,
+      // (2026-12-01: "The cover price was the retail that was set when we scanned the slip") The book keeps its cover
+      // price, and its floor is set now -- the cover price for a regular book, the cost floor for a ratio book.
+      ...(()=>{ const f=comicFloor({name:sku.title,variant:sku.variant_label,cost:Number(line.unitCost)>0&&Number(line.unitCost)<1000?Number(line.unitCost):Number(sku.msrp_cents||0)*0.5/100},sku); return {...(f.cover>0?{coverPrice:f.cover}:{}),...(f.floor>0?{autoFloor:f.floor}:{})}; })(),
       // Synopsis, writer/artist/cover artist, series, issue and release date.
       ...focReceivedInventoryFields(sku,familyById.get(sku.family_id)),
     };

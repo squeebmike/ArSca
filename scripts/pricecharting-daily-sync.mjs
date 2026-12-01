@@ -70,7 +70,7 @@ export function soldPriceFromComps(d = {}, comps = []) {
 }
 export function planSold(row, sold, { now = Date.now(), cover = 0 } = {}) {
   const d = row.data || {}, at = new Date(now).toISOString();
-  const checked = { ...d, priceSyncCheckedAt: at, soldCompsCheckedAt: at, soldCompsSales: sold.sales, soldCompsMedian: sold.price || 0 };
+  const checked = { ...d, ...floorFields(d, 'comic', null, cover), priceSyncCheckedAt: at, soldCompsCheckedAt: at, soldCompsSales: sold.sales, soldCompsMedian: sold.price || 0 };
   if (!(sold.price > 0)) return { kind: 'no-price', data: checked };
   const fresh = Math.max(sold.price, cover || 0), old = marketOf(d), source = 'eBay sold (' + sold.sales + ' sales)';
   if (old > 0 && Math.abs(fresh - old) < 0.01) return { kind: 'unchanged', data: { ...checked, priceUpdatedAt: at, lastPriceUpdate: at, marketPriceSource: source } };
@@ -85,6 +85,20 @@ export function planSold(row, sold, { now = Date.now(), cover = 0 } = {}) {
     lastMarketPrice: old, previousMarketPrice: old, marketPriceSource: source, priceSource: source + ' server sync', priceSyncRequestPath: 'ebay.sold.median', lastPriceUpdate: at, priceUpdatedAt: at, stalePrice: false, livePriceStatus: 'live' } };
 }
 
+export function withMatchMiss(data = {}, why = '', now = Date.now(), deepAt = 0) {
+  if (!why) { if (!data.priceMatchMiss) return data; const { priceMatchMiss, ...rest } = data; return rest; }
+  return { ...data, priceMatchMiss: { why, at: new Date(now).toISOString(), ...(deepAt > 0 ? { deepAt: new Date(deepAt).toISOString() } : {}) } };
+}
+
+// The extra artist-name searches (the Worker's /comics/by-upc "deep") cost PriceCharting calls, and PriceCharting's
+// "too many requests" pauses every lookup for 45 minutes (2026-12-01: "Why do I hit limits overnight?"). So: at most
+// 15 books a run, and a book that still didn't match is searched that way again only after a week.
+export const DEEP_SEARCHES_PER_RUN = 15, DEEP_SEARCH_EVERY_MS = 7 * 86400000;
+export function deepSearchDue(d = {}, now = Date.now()) {
+  const at = Date.parse(d.priceMatchMiss?.deepAt || '');
+  return !Number.isFinite(at) || now - at >= DEEP_SEARCH_EVERY_MS;
+}
+
 export const PC_SYNC_BATCH = 80;
 export const PC_SYNC_START_HOUR = 3; // Pacific
 const IDS_PER_CALL = 40;      // /pricing/pricecharting/products/batch
@@ -97,6 +111,40 @@ const SLAB_RE = /\b(PSA|BGS|BECKETT|CGC|SGC|TAG|HGA|CBCS)\s*(?:GEM\s*(?:MINT|MT)
 const MERCH = /suppl|plush|figure|funko|\bpop\b|toy|apparel|shirt|memorabilia|accessor/i;
 
 function money(v) { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; }
+// THE BUILT-IN FLOOR (store, 2026-12-01: "I need comics to have a built in floor so we don't lose money"). A repriced
+// item with a cost and no floor yet gets one: the lowest whole-dollar price that still covers its cost plus $0.50 after
+// eBay's 13.25% + order fee -- the dashboard's own automatic floor (DEFAULT_FLOOR_RULES / ebayFloorPrice in
+// scripts/dashboard-app.js; the store's floors match it). Every sale price (website, register, eBay) is never under it.
+export const DEFAULT_FLOOR = { ebayPct: 13.25, orderFee: 0.30, orderFeeOver10: 0.40, profit: 0.50 };
+export function defaultAutoFloor(d = {}) {
+  const cost = Number(d.cost || 0);
+  if (!(cost > 0) || d.dropship === true || String(d.ownershipType || '') === 'dropship') return 0;
+  const solve = fee => (cost + fee + DEFAULT_FLOOR.profit) / (1 - DEFAULT_FLOOR.ebayPct / 100);
+  let price = solve(DEFAULT_FLOOR.orderFee);
+  if (price > 10) price = solve(DEFAULT_FLOOR.orderFeeOver10);
+  return Math.ceil(price - 1e-9);
+}
+// (2026-12-01: "The built in floor should be cover price for non ratio books") A regular comic's floor is its cover
+// price; a ratio/incentive book (or one whose cover price isn't known) keeps the cost floor above. A book that cost more
+// than its cover keeps the cost floor too, so it never sells at a loss. The store's own minimum (minPrice) is separate
+// and always wins when higher.
+export function comicFloor(d = {}, sku = null, cover = 0) {
+  const price = money(cover) || comicCoverPrice(d, sku);
+  if (!(price > 0) || comicIsIncentive(d, sku)) return { floor: defaultAutoFloor(d), cover: price };
+  return { floor: Number(d.cost || 0) > price ? defaultAutoFloor(d) : price, cover: price };
+}
+// Comics: the floor follows the rule above every check, and the cover price is kept on the item (the dashboard reads
+// it). Everything else: only a missing floor is filled -- one already set is kept.
+function floorFields(d = {}, kind = '', sku = null, cover = 0) {
+  if (kind === 'comic' && !(d.dropship === true || String(d.ownershipType || '') === 'dropship')) {
+    const { floor, cover: price } = comicFloor(d, sku, cover);
+    const out = {};
+    if (price > 0 && !(money(d.coverPrice) > 0)) out.coverPrice = price;
+    if (floor > 0 && money(d.autoFloor) !== floor) out.autoFloor = floor;
+    return out;
+  }
+  const floor = Number(d.autoFloor || 0) > 0 ? 0 : defaultAutoFloor(d); return floor > 0 ? { autoFloor: floor } : {};
+}
 function marketOf(d = {}) { for (const v of [d.marketPrice, d.rawMarketPrice, d.market, d.price, d.displayPrice]) { const n = money(v); if (n > 0) return n; } return 0; }
 function ruled(market, rule) {
   const bump = Math.max(market * (Number(rule?.pct) || 0) / 100, Number(rule?.flat) || 0, 0);
@@ -260,7 +308,7 @@ export function sportsGuidePrice(d = {}, product = {}) {
 export function planRow(row, kind, product, { viaTitle = false, now = Date.now(), sku = null } = {}) {
   const d = row.data || {};
   const at = new Date(now).toISOString();
-  const checked = { ...d, priceSyncCheckedAt: at };
+  const checked = { ...d, ...floorFields(d, kind, sku), priceSyncCheckedAt: at };
   // A title match whose cover doesn't agree is thrown out (2026-11-30).
   if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || '') || yearMismatch(d, product); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
   const okProduct = product && product.productId && (kind !== 'comic' || /^comic books\b/i.test(String(product.consoleName || '')));
@@ -378,6 +426,7 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
   // the time budget.
   const queue = [], settled = new Set();
   let soldBudget = deps.soldBudget ?? SOLD_LOOKUPS_PER_RUN;
+  let deepBudget = deps.deepBudget ?? DEEP_SEARCHES_PER_RUN;
   const deadline = Date.now() + (deps.budgetMs ?? 8 * 60 * 1000);
   for (let g = 0; g < batch.length; g += CHUNK) {
     if (g > 0 && Date.now() >= deadline) { out.stoppedEarly = true; break; }
@@ -385,12 +434,18 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
     await progress('looking up ' + (g + 1) + '-' + (g + group.length));
     // Comics with no link: barcode first, then series + issue + cover.
     const found = new Map();
+    const missWhy = new Map();
+    const deepDone = new Set();
     const lookups = group.filter(x => !pricechartingIdOf(x.kind, x.row.data) && (comicFullUpc(x.row.data) || comicTitleHint(x.row.data)));
     for (let i = 0; i < lookups.length; i += LOOKUPS_PER_CALL) {
       const part = lookups.slice(i, i + LOOKUPS_PER_CALL);
       let got = {};
-      try { got = await deps.comicLookup(part.map(x => ({ key: x.row.id, upc: comicFullUpc(x.row.data), ...(comicTitleHint(x.row.data) || {}) }))) || {}; } catch (_) {}
-      for (const x of part) if (got[x.row.id]?.ok && got[x.row.id].product?.productId) found.set(x.row.id, { product: got[x.row.id].product, viaTitle: got[x.row.id].via === 'title' });
+      try { got = await deps.comicLookup(part.map(x => ({ key: x.row.id, upc: comicFullUpc(x.row.data), ...(comicTitleHint(x.row.data) || {}), ...(deepSearchDue(x.row.data, now) && deepBudget-- > 0 ? { deep: true } : {}) }))) || {}; } catch (_) {}
+      for (const x of part) {
+        if (got[x.row.id]?.deep) deepDone.add(x.row.id);
+        if (got[x.row.id]?.ok && got[x.row.id].product?.productId) found.set(x.row.id, { product: got[x.row.id].product, viaTitle: got[x.row.id].via === 'title' });
+        else if (got[x.row.id]?.error) missWhy.set(x.row.id, String(got[x.row.id].error).slice(0, 400));
+      }
     }
     // Linked ones: their saved product.
     const ids = [...new Set(group.map(x => pricechartingIdOf(x.kind, x.row.data)).filter(Boolean))];
@@ -439,6 +494,9 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
           if (plan.kind !== 'no-price') out.soldPriced = (out.soldPriced || 0) + 1;
         }
         plan = markPriceReview(plan, now);
+        // (2026-12-01: "We need comics to link to PriceCharting better") Why a comic found no PriceCharting match is
+        // kept on it -- "PriceCharting lists X #25 but no single cover matched: ..." -- and cleared once it matches.
+        if (kind === 'comic' && !id) plan = { ...plan, data: withMatchMiss(plan.data, hit.product ? '' : missWhy.get(row.id) || '', now, deepDone.has(row.id) ? now : Date.parse(row.data?.priceMatchMiss?.deepAt || '') || 0) };
         const res = await deps.db(`inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${s}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: plan.data, updated_at: new Date(now).toISOString() }) });
         if (res?.response && !res.response.ok) throw new Error('save failed');
       } catch (e) { out.failed++; (out.errors ||= []).length < 5 && out.errors.push(row.id + ': ' + String(e.message || e).slice(0, 120)); continue; }
