@@ -64,3 +64,8 @@ assert.ok(app.includes("/^https:\\/\\/storage\\.googleapis\\.com\\/images\\.pric
 // The inventory link for a linked comic opens its page by id.
 assert.ok(app.includes("if(comicId) return { label:'PriceCharting', icon:'📈', url:'https://www.pricecharting.com/game/' + comicId };"));
 console.log('Comics carry a floor from their cost, and the price sync shows your cover next to PriceCharting\'s: passed');
+// Books received from a scanned slip keep their cover price (the catalog retail) and get their floor right away.
+const foc = fs.readFileSync('scripts/foc-preorders.mjs', 'utf8');
+assert.ok(foc.includes("import { comicFloor } from './pricecharting-daily-sync.mjs';"));
+assert.ok(foc.includes("return {...(f.cover>0?{coverPrice:f.cover}:{}),...(f.floor>0?{autoFloor:f.floor}:{})};"));
+console.log('Received comics keep their cover price and floor: passed');
