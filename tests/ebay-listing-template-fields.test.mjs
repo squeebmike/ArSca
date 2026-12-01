@@ -35,7 +35,7 @@ assert.ok(readCount >= 2, `readEbayExtraFieldUpdates must be spread into both co
 // fields the user asked for that already existed under a different name (rookie,
 // autograph, gradingCompany, certNumber, notes) ──
 assert.match(dashboard, /rookie:item\.is_rookie\?'Rookie Card':'',/, 'rookie must be a real template token derived from the existing is_rookie checkbox');
-assert.match(dashboard, /autograph:item\.is_signed\?'Autograph':'',/, 'autograph must be a real template token derived from the existing is_signed checkbox');
+assert.match(dashboard, /autograph:\(item\.is_signed\|\|item\.is_auto\)\?'Autograph':'',/, 'autograph must be a real template token derived from the is_signed checkbox (or an auto card)');
 assert.match(dashboard, /gradingCompany:item\.grader\|\|'',/, 'gradingCompany must expose the existing grader field as its own token');
 assert.match(dashboard, /certNumber:item\.cert_number\|\|'',/, 'certNumber must expose the existing cert_number field as its own token');
 assert.match(dashboard, /notes:item\.key_notes\|\|item\.notes\|\|'',/, 'notes must be a real template token, not just an internal-only field');

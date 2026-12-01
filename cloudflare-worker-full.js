@@ -100,6 +100,7 @@ import { collectionToolsHtml } from './scripts/collection-tools.mjs';
 import { optionalCatalogInventory } from './scripts/catalog-availability.mjs';
 import { cachedReferenceSetCards } from './scripts/reference-set-cache.mjs';
 import { ebayOrderMoney, ebayLineProfit, financeAdjustments, splitCents } from './scripts/ebay-order-money.mjs';
+import { auctionSku, auctionItemIdFromSku, checkAuctionTerms, withAuctionStarted, withAuctionSold, withAuctionReturned, openAuctions, auctionStateFromGetItem } from './scripts/ebay-auctions.mjs';
 import { EditError, editSaleLine, editInventoryItem, adjustCustomerPoints, editHistory } from './scripts/database-edits.mjs';
 import { awardWebOrderLoyalty, planWebRedemption, holdWebOrderPoints, releaseWebOrderPoints, recordWebPointsTender, pointsHoldActive, isPointsKeyword, pointsSmsReply } from './scripts/web-loyalty.mjs';
 import { customerProfile, searchInventory, itemProfile } from './scripts/database-explorer.mjs';
@@ -3940,6 +3941,47 @@ async function loadInventoryByEbaySku(env, storeId, orders) {
   return skuMap;
 }
 
+// Auction copies (scripts/ebay-auctions.mjs) sell on their own "auc-<item>-<time>" SKU: the item is read by its id.
+async function addEbayAuctionRows(env, storeId, orders, skuMap) {
+  const bySku = new Map();
+  for (const order of orders) for (const li of order.lineItems || []) {
+    const sku = String(li.sku || ''), id = auctionItemIdFromSku(sku);
+    if (id && !skuMap.has(sku)) bySku.set(sku, id);
+  }
+  const ids = [...new Set(bySku.values())];
+  for (let i = 0; i < ids.length; i += 40) {
+    const { data: rows } = await supabaseAdminFetch(env, `inventory_items?store_id=eq.${encodeURIComponent(storeId)}&id=in.(${ids.slice(i, i + 40).join(',')})&select=id,data,status`);
+    for (const row of rows || []) for (const [sku, id] of bySku) if (id === row.id && (row.data?.ebayAuctions || []).some(a => a && a.sku === sku)) skuMap.set(sku, row);
+  }
+}
+
+// Auctions that ended with no sale give their copy back to the item, and the Buy It Now listing, the website and
+// Whatnot go back up by one. Read from eBay's own GetItem; a sold auction is left for the sale sync to record.
+async function returnUnsoldEbayAuctions(env, storeId, ebayToken) {
+  const s = encodeURIComponent(storeId);
+  const { data: rows } = await supabaseAdminFetch(env, `inventory_items?store_id=eq.${s}&data->>ebayAuctionOpen=eq.true&select=id,status,data&limit=100`);
+  const returned = [];
+  for (const row of rows || []) {
+    for (const a of openAuctions(row.data)) {
+      if (!a.listingId || Date.parse(a.endsAt || '') > Date.now() - 5 * 60 * 1000) continue;
+      let state = '';
+      try {
+        const xml = `<?xml version="1.0" encoding="utf-8"?><GetItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>${String(a.listingId).replace(/\D/g, '')}</ItemID></GetItemRequest>`;
+        const res = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-SITEID': '0', 'X-EBAY-API-COMPATIBILITY-LEVEL': '1155', 'X-EBAY-API-CALL-NAME': 'GetItem', 'X-EBAY-API-IAF-TOKEN': ebayToken, 'Content-Type': 'text/xml' }, body: xml });
+        state = auctionStateFromGetItem(await res.text());
+      } catch (e) { console.warn('eBay auction check failed', a.listingId, e.message); continue; }
+      if (state !== 'unsold') continue;
+      // Read fresh, so a sale or another return in between is not overwritten.
+      const { data: fresh } = await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${s}&select=id,status,data`);
+      const back = fresh?.[0] && withAuctionReturned(fresh[0], a.sku, new Date().toISOString());
+      if (!back) continue;
+      await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${s}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: back.status, data: back.data }) });
+      returned.push({ itemId: row.id, name: row.data?.name || '', listingId: a.listingId });
+    }
+  }
+  return returned;
+}
+
 // A sale on a listing whose item has no eBay SKU saved (listed by its eBay
 // item number only) used to be recorded with no item: the item stayed in
 // stock and the sale had no cost (Goblin Storm, 10/21). Those lines match
@@ -4437,6 +4479,7 @@ async function syncEbayOrdersForStore(env, storeId, ebayToken, receiptSettings, 
     // today's sale was recorded (a $11.06 presale on 10/2). Newest first.
     orders.sort((a, b) => String(b.creationDate || '').localeCompare(String(a.creationDate || '')));
     const skuMap = await loadInventoryByEbaySku(env, storeId, orders);
+    await addEbayAuctionRows(env, storeId, orders, skuMap);
     const listingMap = await loadInventoryByEbayListing(env, storeId, orders, skuMap);
     // Which order lines are already recorded, read all at once instead of one
     // KV round trip per line.
@@ -4494,7 +4537,9 @@ async function syncEbayOrdersForStore(env, storeId, ebayToken, receiptSettings, 
 
         try {
           const quantitySold = Math.max(1, Number(li.quantity || 1));
-          invRow = await shelfCopyForPresaleSale(env, storeId, invRow, quantitySold);
+          // An auction copy came off the item when the auction started -- never a second time.
+          const isAuctionCopy = !!(invRow && auctionItemIdFromSku(sku));
+          if (!isAuctionCopy) invRow = await shelfCopyForPresaleSale(env, storeId, invRow, quantitySold);
           const salePrice = Number(li.lineItemCost?.value || li.total?.value || 0);
           const soldAt = order.creationDate || new Date().toISOString();
 
@@ -4519,7 +4564,11 @@ async function syncEbayOrdersForStore(env, storeId, ebayToken, receiptSettings, 
           await supabaseAdminFetch(env, 'pos_payments', { method: 'POST', headers: { Prefer: 'return=minimal' },
             body: JSON.stringify({ id: crypto.randomUUID(), sale_id: saleId, store_id: storeId, method: 'eBay', amount: orderTotal, reference: order.orderId, provider_metadata: ebaySaleMetadata(order, m), status: 'confirmed', provider: 'ebay', currency: 'USD', confirmed_by: confirmedBy, confirmed_at: soldAt, created_at: soldAt }) });
 
-          if (invRow) {
+          if (invRow && isAuctionCopy) {
+            const done = withAuctionSold(invRow, sku, { salePrice, profit, soldAt, orderId: order.orderId });
+            await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(invRow.id)}&store_id=eq.${encodeURIComponent(storeId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: done.status, data: done.data }) });
+            remaining = Number(done.data.qty || 0); depleted = done.soldOut;
+          } else if (invRow) {
             const applied = await applyEbaySaleToRow(env, storeId, invRow, quantitySold, salePrice, profit, soldAt, saleId, feeAmount);
             ({ remaining, depleted } = applied);
             if (applied.consigned) consigned.push(applied.consigned);
@@ -4716,6 +4765,9 @@ async function runScheduledEbayNewSales(env) {
       if (!ebayToken) { problem ||= 'eBay is not signed in'; continue; }
       const { data: syncSettings } = await supabaseAdminFetch(env, `store_settings?store_id=eq.${encodeURIComponent(storeId)}&select=receipt_settings&limit=1`);
       await syncEbayOrdersForStore(env, storeId, ebayToken, syncSettings?.[0]?.receipt_settings || {}, { reconcile: false, confirmedBy: null });
+      // After the sales are in: an auction that ended unsold gives its copy back (scripts/ebay-auctions.mjs).
+      const { data: open } = await supabaseAdminFetch(env, `inventory_items?store_id=eq.${encodeURIComponent(storeId)}&data->>ebayAuctionOpen=eq.true&select=id&limit=1`);
+      if (open?.length) await focInternalPost(env, { waitUntil() {}, passThroughOnException() {} }, storeId, '/ebay/internal/auction-returns', {});
     } catch (e) { problem = e.message || 'failed'; console.error('10-minute eBay sale check failed for store', storeId, e.message); }
     finally { await noteJobHealth(env, 'ebay:' + storeId, problem); }
   }
@@ -5291,8 +5343,22 @@ function buildEbayOfferBody(b, sku, locationKey, env) {
     listingPolicies,
     storeCategoryNames: cleanStoreCategoryNames.length ? cleanStoreCategoryNames : undefined,
     merchantLocationKey: locationKey,
-    pricingSummary: { price: { value: parseFloat(price).toFixed(2), currency: 'USD' } },
+    pricingSummary: ebayPricingSummary(b),
   };
+}
+
+// AUCTIONS (store, 2026-12-01: "I want to start selling some of these ratios as auctions on eBay"). An auction offer
+// prices with auctionStartPrice; "price" on it is the optional Buy It Now, and a reserve is optional too. eBay wants the
+// Buy It Now at least 30% over the start, so one that is not is left off instead of failing the listing.
+function ebayPricingSummary(b = {}) {
+  const usd = v => ({ value: Number(v).toFixed(2), currency: 'USD' });
+  if (b.format !== 'AUCTION') return { price: usd(parseFloat(b.price) || 0) };
+  const start = parseFloat(b.auctionStartPrice) || parseFloat(b.price) || 0.99;
+  const bin = parseFloat(b.auctionBinPrice) || 0, reserve = parseFloat(b.auctionReservePrice) || 0;
+  const out = { auctionStartPrice: usd(start) };
+  if (bin >= start * 1.3) out.price = usd(bin);
+  if (reserve > start) out.auctionReservePrice = usd(reserve);
+  return out;
 }
 
 // A FOC presale listing needs a MUCH longer handling time than a normal
@@ -11511,7 +11577,8 @@ async function routeRequest(request, env, ctx) {
       }
       const bWithPolicy = fulfillmentPolicyId ? { ...b, fulfillmentPolicyId } : b;
 
-      const sku = 'lba-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
+      // An auction copy comes with its own "auc-<item>-<time>" SKU (scripts/ebay-auctions.mjs), so its sale finds the item.
+      const sku = /^auc-[0-9a-f]{32}-[0-9a-z]+$/.test(String(b.auctionSku || '')) ? b.auctionSku : 'lba-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
       const itemBody = buildEbayInventoryItemBody(bWithPolicy);
 
       const itemRes = await fetch(`https://api.ebay.com/sell/inventory/v1/inventory_item/${sku}`, {
@@ -14360,6 +14427,68 @@ async function routeRequest(request, env, ctx) {
 
     // Every 6 hours (Worker only): every live eBay listing is set to what
     // the dashboard has -- lowered or raised.
+    if (url.pathname === '/ebay/internal/auction-returns' && request.method === 'POST') {
+      if (!FOC_INTERNAL_REQUESTS.has(request)) return json({ ok: false, error: 'Not found' }, 404);
+      const body = await request.json().catch(() => ({}));
+      const storeId = String(body.storeId || '');
+      let ebayToken = '';
+      try { ebayToken = await getEbayUserAccessToken(env); } catch (_) {}
+      if (!ebayToken) return json({ ok: false, error: 'eBay not connected' });
+      const returned = await returnUnsoldEbayAuctions(env, storeId, ebayToken);
+      const ids = returned.map(r => r.itemId);
+      let ebay = [], whatnot = null;
+      if (ids.length) {
+        try { ebay = await syncEbayQuantityForItems(storeId, ids); } catch (e) { ebay = [{ ok: false, error: e.message }]; }
+        try { whatnot = await pushWhatnotItemsNow(env, ctx, storeId, ids); } catch (e) { whatnot = { error: e.message }; }
+      }
+      return json({ ok: true, returned, ebay, whatnot });
+    }
+
+    // ONE COPY TO AN EBAY AUCTION (scripts/ebay-auctions.mjs): its own listing on its own SKU; the copy comes off the
+    // item now, so Buy It Now, the website and Whatnot all show one fewer.
+    if (url.pathname === '/ebay/auction' && request.method === 'POST') {
+      const storeId = requestStoreId(request, url);
+      const auth = await requireStoreUser(request, env, storeId, ['owner','admin']);
+      if (auth.error) return auth.error;
+      let ebayToken = '';
+      try { ebayToken = await getEbayUserAccessToken(env); }
+      catch (tokenErr) { return json({ needsToken: true, error: tokenErr.message }, 401); }
+      if (!ebayToken) return json({ needsToken: true, error: 'Connect eBay first' }, 401);
+      const b = await request.json().catch(() => ({}));
+      const itemId = String(b.itemId || '');
+      if (!/^[0-9a-f-]{36}$/i.test(itemId)) return json({ ok: false, error: 'Auctions need a saved inventory item' }, 400);
+      const terms = checkAuctionTerms({ startPrice: b.auctionStartPrice, binPrice: b.auctionBinPrice, reservePrice: b.auctionReservePrice, duration: b.duration });
+      if (terms.error) return json({ ok: false, error: terms.error }, 400);
+      const rowUrl = `inventory_items?id=eq.${encodeURIComponent(itemId)}&store_id=eq.${encodeURIComponent(storeId)}`;
+      const { data: rows } = await supabaseAdminFetch(env, rowUrl + '&select=id,status,data');
+      const row = rows?.[0];
+      if (!row) return json({ ok: false, error: 'Item not found' }, 404);
+      if (withAuctionStarted(row, {}).error) return json({ ok: false, error: 'No copy left to put on auction' }, 409);
+      const sku = auctionSku(itemId);
+      let result;
+      try {
+        result = await createAndPublishEbayListing({ ...b, format: 'AUCTION', quantity: 1, duration: terms.duration, price: terms.startPrice,
+          auctionStartPrice: terms.startPrice, auctionBinPrice: terms.binPrice, auctionReservePrice: terms.reservePrice,
+          bestOfferEnabled: false, auctionSku: sku }, ebayToken, env, storeId);
+      } catch (e) { return json({ ok: false, error: e.message, detail: e.detail }, e.status || 500); }
+      const days = Number(terms.duration.replace('DAYS_', '')) || 7, startedAt = new Date();
+      const auction = { sku, listingId: String(result.listingId || ''), offerId: result.offerId || '', startPrice: terms.startPrice, binPrice: terms.binPrice, reservePrice: terms.reservePrice,
+        duration: terms.duration, startedAt: startedAt.toISOString(), endsAt: new Date(startedAt.getTime() + days * 86400000).toISOString() };
+      // Read again: a sale while eBay was publishing must not be overwritten.
+      const { data: fresh } = await supabaseAdminFetch(env, rowUrl + '&select=id,status,data');
+      const next = withAuctionStarted(fresh?.[0] || row, auction);
+      if (next.error) {
+        // The last copy sold meanwhile: the auction comes straight back down.
+        try { if (result.offerId) await withdrawEbayOffer(env, ebayToken, result.offerId); } catch (_) {}
+        return json({ ok: false, error: 'The last copy sold while the auction was being listed, so the auction was ended.' }, 409);
+      }
+      await supabaseAdminFetch(env, rowUrl, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: next.data }) });
+      let ebay = [], whatnot = null;
+      try { ebay = await syncEbayQuantityForItems(storeId, [itemId]); } catch (e) { ebay = [{ ok: false, error: e.message }]; }
+      try { whatnot = await pushWhatnotItemsNow(env, ctx, storeId, [itemId]); } catch (e) { whatnot = { error: e.message }; }
+      return json({ ok: true, ...result, auction, left: next.data.qty, ebay, whatnot });
+    }
+
     if (url.pathname === '/ebay/internal/qty-reconcile' && request.method === 'POST') {
       if (!FOC_INTERNAL_REQUESTS.has(request)) return json({ ok: false, error: 'Not found' }, 404);
       const body = await request.json().catch(() => ({}));
