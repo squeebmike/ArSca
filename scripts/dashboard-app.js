@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.11.30.12-reset-link';
+const APP_VERSION = '2026.12.01.1-ebay-auctions';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -22891,21 +22891,38 @@ function resolveEbayShippingLineBase(cat, isComic, isSealed, isGraded, catId){
 // "Football Cards" is the sport, not part of the set or a parallel.
 const EBAY_SPORT_WORDS = [['Football',/\b(?:football|nfl)\b/i],['Baseball',/\b(?:baseball|mlb)\b/i],['Basketball',/\b(?:basketball|nba|wnba)\b/i],['Hockey',/\b(?:hockey|nhl)\b/i],['Soccer',/\b(?:soccer|mls|premier league)\b/i],['Racing',/\b(?:racing|nascar|formula 1|f1)\b/i],['Wrestling',/\b(?:wrestling|wwe|aew)\b/i],['UFC',/\b(?:ufc|mma)\b/i]];
 const EBAY_SPORT_CARDS_PREFIX = /^(?:football|baseball|basketball|hockey|soccer|racing|wrestling|ufc)\s+cards\b\s*/i;
+// SPORTS CARD DETAILS (store, 2026-12-01: "Make sure everything comes out of the sections they need so we can fill in all
+// the spots, especially sports"). The store's sports cards carry everything in the name and set the PriceCharting way --
+// "Caden Dana [Refractor] #RA-CAD /99" in "Baseball Cards 2025 Topps Chrome Rookie Autograph" -- with player, team,
+// sport, parallel, rookie and auto all empty. Every one of them is read back out here (a field already filled wins).
 function ebaySportsCardDetails(item = {}){
-  const set = String(item.set || '').trim(), variant = String(item.variant || '').trim();
+  const set = String(item.set || '').trim(), variant = String(item.variant || '').trim(), name = String(item.name || '').trim();
   const isSports = /sport/i.test(String(item.category || '')) || EBAY_SPORT_CARDS_PREFIX.test(set);
   if(!isSports) return item;
-  const clue = [set, variant, item.pocketScoutQuery, item.name].join(' ');
+  const clue = [set, variant, item.pocketScoutQuery, name].join(' ');
   const sport = item.sport || (EBAY_SPORT_WORDS.find(([, re]) => re.test(clue)) || [])[0] || '';
   const cleanSet = set.replace(EBAY_SPORT_CARDS_PREFIX, '').trim();
-  const year = item.year || (cleanSet.match(/\b((?:19|20)\d{2})(?:[-\/]\d{2})?\b/) || [])[1] || '';
-  const brandFrom = t => /\b(?:topps|bowman)\b/i.test(t) ? 'Topps' : /\b(?:panini|donruss|prizm|optic|select|mosaic|contenders)\b/i.test(t) ? 'Panini' : /\bupper deck\b/i.test(t) ? 'Upper Deck' : /\bleaf\b/i.test(t) ? 'Leaf' : /\bfleer\b/i.test(t) ? 'Fleer' : '';
-  const player = item.player || item.characterOrSubject || (String(item.name || '').match(/^(.+?)\s+#\s*[a-z0-9-]+\s*$/i) || [])[1] || '';
+  const year = item.year || (cleanSet.match(/\b((?:19|20)\d{2})(?:[-\/]\d{2})?\b/) || [])[1] || (name.match(/\b((?:19|20)\d{2})\b/) || [])[1] || '';
+  const brandFrom = t => /\bbowman\b/i.test(t) ? 'Bowman' : /\btopps\b/i.test(t) ? 'Topps' : /\b(?:panini|donruss|prizm|optic|select|mosaic|contenders|chronicles|score|prestige|absolute|immaculate|national treasures)\b/i.test(t) ? 'Panini' : /\bupper deck\b/i.test(t) ? 'Upper Deck' : /\bleaf\b/i.test(t) ? 'Leaf' : /\bfleer\b/i.test(t) ? 'Fleer' : '';
+  // "Player [Parallel] #CARD /99": the player is what comes before the bracket or the card number.
+  const bracket = (name.match(/\[([^\]]+)\]/) || [])[1] || '';
+  const player = item.player || item.characterOrSubject || name.replace(/\[[^\]]*\]/g, ' ').replace(/#\s*\S+.*$/, '').replace(/\s\/\s*\d+.*$/, '').replace(/\s+/g, ' ').trim();
+  const cardNumber = item.card_number || (name.match(/#\s*([A-Za-z0-9][A-Za-z0-9-]*)/) || [])[1] || '';
+  const printRun = (String(item.serial_number || '') + ' ' + name).match(/\/\s*(\d{1,5})\b/);
+  const cleanVariant = /^(?:(?:football|baseball|basketball|hockey|soccer|racing|wrestling|ufc)[\s-]+)?cards?$/i.test(variant) ? '' : variant;
+  const parallel = item.parallel || bracket || cleanVariant;
+  const words = [cleanSet, name, parallel].join(' ');
+  const isRookie = item.is_rookie === true || item.isRookie === true || (/\brookie\b/i.test(words) || /\bRC\b/.test(words));
+  const isAuto = item.is_auto === true || /\b(?:auto|autos|autograph|autographs|autographed|signature|signatures)\b/i.test(words);
+  const isPatch = item.is_patch === true || /\b(?:patch|relic|jersey|memorabilia|swatch)\b/i.test(words);
   return { ...item, sport, year: String(year), player,
-    manufacturer: item.manufacturer || item.brand || brandFrom(cleanSet + ' ' + item.name),
-    set: cleanSet || set,
+    manufacturer: item.manufacturer || item.brand || brandFrom(cleanSet + ' ' + name),
+    set: cleanSet || set, card_number: cardNumber,
     // "Football Cards" / "Cards" is the sport bucket, never a parallel.
-    variant: /^(?:(?:football|baseball|basketball|hockey|soccer|racing|wrestling|ufc)\s+)?cards?$/i.test(variant) ? '' : variant };
+    variant: parallel, parallel,
+    league: item.league || ({ Baseball:'MLB', Basketball:'NBA', Football:'NFL', Hockey:'NHL' })[sport] || '',
+    serial_number: item.serial_number || (printRun ? '/' + printRun[1] : ''), printRun: printRun ? printRun[1] : '',
+    is_rookie: isRookie, isRookie, is_auto: isAuto, is_patch: isPatch };
 }
 function computeEbayListingFields(item){
   item = ebaySportsCardDetails(item);
@@ -23010,7 +23027,17 @@ function computeEbayListingFields(item){
     // exposed as their own tokens since a template author shouldn't have
     // to know the internal field names to reference them.
     rookie:item.is_rookie?'Rookie Card':'',
-    autograph:item.is_signed?'Autograph':'',
+    // (2026-12-01) The spots the templates had and nothing filled.
+    league:item.league||'', parallel:item.parallel||'', printRun:item.printRun?('/'+item.printRun):'',
+    numberedLine:item.printRun?('Serial numbered /'+item.printRun+' -- only '+item.printRun+' made.'):'',
+    patch:item.is_patch?'Patch / Relic':'',
+    synopsis:(item.focComicDetail&&item.focComicDetail.description)||(item.comicMetadata&&(item.comicMetadata.synopsis||item.comicMetadata.description))||item.synopsis||'',
+    setName:item.set||'', sealedProduct:isSealed?(item.name||''):'',
+    numbered:item.printRun?('/'+item.printRun):'', memorabilia:item.is_patch?'Patch / Relic':'',
+    // A comic's name already carries its issue ("Venom #1") nearly every time -- {title} #{issue} printed it twice.
+    bookName:isComic?((item.issue&&!/#\s*\S/.test(item.name||''))?(item.name+' #'+item.issue):(item.name||'')):(item.name||''),
+    series:isComic?String(item.name||'').replace(/\s*#.*$/,'').trim():'',
+    autograph:(item.is_signed||item.is_auto)?'Autograph':'',
     // The Comic template already has a {keyIssue} slot ("Key issue: ...")
     // and the item edit modal already has a Key checkbox (is_key) -- they
     // just were never connected, so checking that box never actually
@@ -23028,6 +23055,20 @@ function computeEbayListingFields(item){
   // computed presale date with that field's usual blank value. Whichever
   // is already set wins; the extra field is only a fallback.
   EBAY_TEMPLATE_EXTRA_FIELDS.forEach(f=>{ tokens[f.token] = tokens[f.token] || item[f.key] || ''; });
+  // (2026-12-01: "Make sure we have everything flavorful ... so we can fill in all the spots") Spots the store's
+  // templates have that were blank on nearly every listing, filled from what the item already says. A field the
+  // store typed in always wins.
+  const plainName = String(item.name||'').replace(/\[[^\]]*\]/g,' ').replace(/\([^)]*\)/g,' ').replace(/#\s*\S+.*$/,'').replace(/\s+/g,' ').trim();
+  tokens.cardName = tokens.cardName || plainName;
+  if(/lorcana/i.test(cat)){
+    tokens.franchise = tokens.franchise || 'Disney';
+    tokens.character = tokens.character || (plainName.includes(' - ') ? plainName.split(' - ')[0].trim() : '');
+  }
+  tokens.productType = tokens.productType || item.product_type || item.productType || (isSealed ? inferConfig : '') || '';
+  const who = [tokens.character, tokens.franchise].filter(Boolean).join(' from ');
+  tokens.collectorAppeal = tokens.collectorAppeal || (who
+    ? who + (tokens.exclusive ? ', a ' + tokens.exclusive + ' exclusive' : '') + ' -- a great pickup for fans and collectors alike.'
+    : tokens.exclusive ? 'A ' + tokens.exclusive + ' exclusive -- harder to find than the standard release.' : '');
   Object.assign(tokens, ebaySealedSingleTokens(item, { isSealed, isGraded, isComic, condText, finish:tokens.finish, inferConfig }));
   const templates = getVendorProfile().ebayDescriptionTemplates || {};
   const legacyTemplate = getVendorProfile().ebayDescriptionTemplate || '';
@@ -23398,6 +23439,7 @@ async function openEbayFromDash(id){
           : `<button class="hbtn" style="flex:1;padding:12px;background:rgba(255,209,102,.12);border-color:rgba(255,209,102,.35);color:var(--gold)" onclick="submitDashboardEbayListing('${id}')">LIST ON EBAY</button>`}
         <button class="hbtn" style="padding:12px" onclick="document.getElementById('dash-ebay-modal').remove()">CANCEL</button>
       </div>
+      ${ebayAuctionPanelHtml(found, price)}
       ${isManaging?`<button class="hbtn" style="width:100%;margin-top:8px;padding:10px;background:rgba(255,77,109,.08);border-color:rgba(255,77,109,.25);color:var(--red)" onclick="endDashboardEbayListing('${id}')">END LISTING ON EBAY</button>`:''}
     </div>`;
   document.body.appendChild(modal);
@@ -23605,6 +23647,8 @@ async function pickEbayCategory(id, prefix, categoryId, categoryName){
 // Shared by submitDashboardEbayListing (new listing) and updateDashboardEbayListing
 // (revise a live one) -- both read the exact same dash-eb-* form fields.
 function collectDashboardEbayFormPayload(item){
+  // The raw row's sports fields are empty -- read them out of the name/set the same way the description does.
+  const sp = ebaySportsCardDetails(item);
   const title=document.getElementById('dash-eb-title').value.trim();
   const price=parseFloat(document.getElementById('dash-eb-price').value)||0;
   if(!title || price<0.99) return { error:'eBay listing needs title and price' };
@@ -23631,20 +23675,22 @@ function collectDashboardEbayFormPayload(item){
     autoAcceptPrice:document.getElementById('dash-eb-auto-accept')?.value || '',
     imageUrl:item.thumbnail||null,
     imageUrls:[item.thumbnail,...(Array.isArray(item.photos)?item.photos:[])].filter(Boolean),
-    sport:document.getElementById('dash-eb-sport')?.value.trim() || item.sport || '',
-    year:document.getElementById('dash-eb-year')?.value.trim() || item.year || '',
-    manufacturer:document.getElementById('dash-eb-mfr')?.value.trim() || item.manufacturer || '',
-    set:document.getElementById('dash-eb-set')?.value.trim() || item.set || '',
-    parallel:document.getElementById('dash-eb-parallel')?.value.trim() || item.variant || '',
-    cardNumber:document.getElementById('dash-eb-cardnum')?.value.trim() || item.card_number || '',
-    player:document.getElementById('dash-eb-player')?.value.trim() || item.player || item.name || '',
+    sport:document.getElementById('dash-eb-sport')?.value.trim() || sp.sport || '',
+    year:document.getElementById('dash-eb-year')?.value.trim() || sp.year || '',
+    manufacturer:document.getElementById('dash-eb-mfr')?.value.trim() || sp.manufacturer || '',
+    set:document.getElementById('dash-eb-set')?.value.trim() || sp.set || '',
+    parallel:document.getElementById('dash-eb-parallel')?.value.trim() || sp.parallel || sp.variant || '',
+    cardNumber:document.getElementById('dash-eb-cardnum')?.value.trim() || sp.card_number || '',
+    player:document.getElementById('dash-eb-player')?.value.trim() || sp.player || '',
     team:document.getElementById('dash-eb-team')?.value.trim() || item.team || '',
     grade:document.getElementById('dash-eb-grade')?.value.trim() || item.grade || '',
     grader:document.getElementById('dash-eb-grader')?.value.trim() || item.grader || '',
     certNumber:document.getElementById('dash-eb-cert')?.value.trim() || item.cert_number || '',
-    isRookie:!!item.isRookie,
-    isAuto:!!item.is_auto,
-    serialNumber:item.serial_number||'',
+    isRookie:!!sp.isRookie,
+    isAuto:!!sp.is_auto,
+    league:sp.league || '',
+    season:sp.year || '',
+    serialNumber:sp.serial_number||'',
     upc:document.getElementById('dash-eb-upc')?.value.trim() || '',
     features:document.getElementById('dash-eb-features')?.value.trim() || '',
     productType:document.getElementById('dash-eb-product-type')?.value || '',
@@ -23670,6 +23716,8 @@ function collectDashboardEbayFormPayload(item){
       'Product':document.getElementById('dash-eb-product-type')?.value === 'sealed' ? 'Box' : '',
       'Configuration':document.getElementById('dash-eb-config')?.value.trim() || (document.getElementById('dash-eb-product-type')?.value === 'sealed' ? 'Box' : ''),
       'Card Size':'Standard',
+      'Print Run':sp.printRun || '',
+      'Year Manufactured':sp.sport ? (sp.year || '') : '',
       'Language':'English',
       'Publisher':document.getElementById('dash-eb-publisher')?.value.trim() || '',
       'Writer':document.getElementById('dash-eb-writer')?.value.trim() || '',
@@ -23796,6 +23844,63 @@ async function submitDashboardEbayListing(id){
       price: payload.price,
     });
     toast_dash('Inventory status set to Listed online');
+  }catch(e){
+    status.style.color='var(--red)'; status.style.border='1px solid rgba(255,77,109,.25)'; status.style.background='rgba(255,77,109,.06)';
+    status.textContent=e.message;
+  }
+}
+
+// ONE COPY TO AN EBAY AUCTION (store, 2026-12-01: "10 books ... all buy it now, and then I have one that I start an
+// auction. I don't have 11 books"). The auction is its own listing with this screen's title, photos, description and
+// details; one copy comes off the item when it starts (so Buy It Now, the website and Whatnot all drop by one), comes
+// back if the auction ends unsold, and the sale is recorded without taking a second copy. See scripts/ebay-auctions.mjs.
+function ebayAuctionPanelHtml(item, price){
+  const qty = item.status === 'sold' ? 0 : Math.max(0, Number(item.qty ?? item.quantity ?? 0) || 0);
+  const live = (Array.isArray(item.ebayAuctions) ? item.ebayAuctions : []).filter(a => a && a.status === 'live');
+  const box = 'width:100%;margin-top:3px;background:var(--surf2);border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;box-sizing:border-box';
+  const lbl = 'font-family:monospace;font-size:8px;color:var(--dim)';
+  const start = price ? Math.max(0.99, Math.round(price * 0.5 * 100) / 100) : 0.99;
+  const running = live.map(a => `<div style="font-family:monospace;font-size:10px;margin-top:4px">🔨 Live auction from $${Number(a.startPrice || 0).toFixed(2)}${a.binPrice ? ' · BIN $' + Number(a.binPrice).toFixed(2) : ''} · ends ${escHtml(new Date(a.endsAt).toLocaleString())} · <a href="https://www.ebay.com/itm/${escHtml(a.listingId)}" target="_blank" style="color:var(--g)">view</a></div>`).join('');
+  return `<div style="border:1px solid rgba(195,145,255,.35);border-radius:8px;padding:10px;margin-top:12px">
+    <div style="font-family:'Orbitron',monospace;color:#c391ff;font-size:11px;letter-spacing:1px">🔨 AUCTION ONE COPY</div>
+    <div style="font-family:monospace;font-size:9px;color:var(--dim);margin:4px 0 8px">Puts 1 of your ${qty} on its own eBay auction using the title, photos and description above. That copy comes off right away, so Buy It Now, the website and Whatnot show ${Math.max(0, qty - 1)}. If it ends unsold, the copy comes back.${qty === 1 ? ' This is your last copy, so the Buy It Now listing ends.' : ''}</div>
+    ${running}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
+      <div><label style="${lbl}">START PRICE</label><input id="dash-eb-auc-start" type="number" step="0.01" min="0.99" value="${start.toFixed(2)}" style="${box}"></div>
+      <div><label style="${lbl}">LENGTH</label><select id="dash-eb-auc-days" style="${box}"><option value="DAYS_3">3 days</option><option value="DAYS_5">5 days</option><option value="DAYS_7" selected>7 days</option><option value="DAYS_10">10 days</option><option value="DAYS_1">1 day</option></select></div>
+      <div><label style="${lbl}">BUY IT NOW (optional, 30%+ over start)</label><input id="dash-eb-auc-bin" type="number" step="0.01" min="0" placeholder="optional" style="${box}"></div>
+      <div><label style="${lbl}">RESERVE (optional)</label><input id="dash-eb-auc-reserve" type="number" step="0.01" min="0" placeholder="optional" style="${box}"></div>
+    </div>
+    <button class="hbtn" ${qty < 1 ? 'disabled' : ''} style="width:100%;margin-top:10px;padding:12px;background:rgba(195,145,255,.12);border-color:rgba(195,145,255,.4);color:#c391ff" onclick="startDashboardEbayAuction('${item.id}')">🔨 START EBAY AUCTION (1 COPY)</button>
+  </div>`;
+}
+
+async function startDashboardEbayAuction(id){
+  const item=all.find(i=>i.id===id); if(!item) return;
+  const status=document.getElementById('dash-eb-status');
+  const { payload, error } = collectDashboardEbayFormPayload(item);
+  if(error){ toast_dash(error); return; }
+  const num = elId => parseFloat(document.getElementById(elId)?.value) || 0;
+  const start = num('dash-eb-auc-start'), bin = num('dash-eb-auc-bin'), reserve = num('dash-eb-auc-reserve');
+  if(start < 0.99){ toast_dash('Start price must be at least $0.99'); return; }
+  if(bin && bin < Math.round(start * 1.3 * 100) / 100){ toast_dash('Buy It Now must be at least 30% over the start, or blank'); return; }
+  if(reserve && reserve <= start){ toast_dash('Reserve must be over the start price, or blank'); return; }
+  const qty = Math.max(0, Number(item.qty ?? item.quantity ?? 0) || 0);
+  if(!confirm(`Start an eBay auction for 1 copy at $${start.toFixed(2)}? You'll have ${Math.max(0, qty - 1)} left for Buy It Now, the website and Whatnot.`)) return;
+  const body = { ...payload, itemId: item.supabaseRowId || item.id, auctionStartPrice: start, auctionBinPrice: bin, auctionReservePrice: reserve, duration: document.getElementById('dash-eb-auc-days')?.value || 'DAYS_7' };
+  status.style.display='block'; status.style.color='#c391ff'; status.style.border='1px solid rgba(195,145,255,.3)'; status.style.background='rgba(195,145,255,.06)'; status.textContent='Starting the auction...';
+  try{
+    const res=await storeWorkerFetch('/ebay/auction',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok || !data.listingId) throw new Error(data.error || ('eBay error '+res.status));
+    status.style.color='var(--g)';
+    status.innerHTML='Auction started -- '+escHtml(String(data.left))+' left for Buy It Now<br><a href="https://www.ebay.com/itm/'+escHtml(data.listingId)+'" target="_blank" style="color:var(--g)">View auction</a>';
+    // The Worker took the copy off; show it here without waiting for a reload.
+    item.qty = data.left; item.quantity = data.left;
+    item.ebayAuctions = [...(Array.isArray(item.ebayAuctions) ? item.ebayAuctions : []), { ...data.auction, status:'live' }];
+    item.ebayAuctionOpen = true;
+    try{ filterTable(); }catch(_){}
+    logOpsEvent('ebay_auction', 'eBay auction started: ' + payload.title, { itemId: id, listingId: data.listingId, startPrice: start, binPrice: bin || null });
   }catch(e){
     status.style.color='var(--red)'; status.style.border='1px solid rgba(255,77,109,.25)'; status.style.background='rgba(255,77,109,.06)';
     status.textContent=e.message;

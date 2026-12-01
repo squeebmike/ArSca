@@ -171,6 +171,7 @@ on:
       - scripts/topps/baseball-current.mjs
       - scripts/topps/public-checklist-policy.mjs
       - scripts/ebay-order-money.mjs
+      - scripts/ebay-auctions.mjs
       - scripts/orders-board.mjs
       - scripts/whatnot-api.mjs
       - scripts/whatnot-sync.mjs
