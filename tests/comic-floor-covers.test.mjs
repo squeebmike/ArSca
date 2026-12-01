@@ -93,3 +93,19 @@ assert.deepEqual(withMatchMiss({ a: 1, priceMatchMiss: { why: 'x' } }, ''), { a:
 assert.ok(src.includes("data: withMatchMiss(plan.data, hit.product ? '' : missWhy.get(row.id) || '', now, deepDone.has(row.id) ? now"));
 assert.ok(app.includes('function priceMatchMissHtml(') && app.includes('el.innerHTML = hiddenHtml + changesHtml + issuesHtml + missHtml;'));
 console.log('Comics search PriceCharting by each artist name and keep why they did not match: passed');
+
+// ── "That Ito Jean Grey isn't the virgin. I don't have 21 at 199 per" ──
+const { kindMismatch } = sync;
+assert.equal(kindMismatch('JEAN GREY #1 COVER B ITO VARIANT', 'Jean Grey [Ito Virgin] #1 (2026)'), 'virgin');
+assert.equal(kindMismatch('JEAN GREY #1 COVER C MIGUEL MERCADO 1:25 RATIO VARIANT', 'Jean Grey [2nd Print 1:25] #1 (2023)'), 'reprint');
+assert.equal(kindMismatch('MAXIMUM X-MEN #1 1:25', 'Maximum X-Men [1:50 Nakayama] #1'), 'ratio');
+assert.equal(kindMismatch('VENOM #1 NICK BRADSHAW VARIANT', 'Venom [1:25 Bradshaw] #1 (2026)'), '', 'a ratio book whose name never says 1:25 still matches');
+assert.equal(kindMismatch('X #1 FOIL VAR', 'X [Mann Foil] #1'), '');
+// A barcode match or saved link to another kind of cover is thrown out, link and all.
+const ito = planRow({ id: 'j1', data: { category: 'Comic', name: 'JEAN GREY #1 COVER B ITO VARIANT', cost: 2.49, market: 4.99, marketPrice: 4.99, pricechartingProductId: '15301660', pricechartingProductName: 'Jean Grey [Ito Virgin] #1 (2026)' } },
+  'comic', { productId: '15301660', productName: 'Jean Grey [Ito Virgin] #1 (2026)', consoleName: 'Comic Books Jean Grey', comicPrices: { raw: 199.99 }, prices: { ungraded: 199.99 } }, {});
+assert.equal(ito.kind, 'no-price'); assert.equal(ito.rejected, 'virgin');
+assert.equal(ito.data.pricechartingProductId, ''); assert.equal(ito.data.market, 4.99, 'the price is left alone');
+assert.ok(w.includes("const kindOff = req.cover && KINDS.some(re => re.test(req.cover) !== re.test(product.productName || ''));"), 'the Worker barcode match checks the kind too');
+assert.ok(app.includes("const kindOff=comicKindMismatch([item.name,item.title,item.variant].filter(Boolean).join(' '),product.productName||'');"), 'and the dashboard sync');
+console.log('A regular cover is never priced from its virgin, foil, sketch or 2nd print: passed');

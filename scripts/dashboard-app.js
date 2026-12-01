@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.01.5-pc-matching';
+const APP_VERSION = '2026.12.01.6-cover-kind-check';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -11311,6 +11311,15 @@ async function buildLiveComicPriceSyncProposal(options = {}){
         summary.issues.push({item:{...item},type:'no-match',title:'Saved PriceCharting ID is not a comic',reason:'PriceCharting #'+productId+' resolved to '+(product.consoleName||'another catalog')+'. Relink the exact comic cover in Research.',providerId:'PriceCharting #'+productId});
         continue;
       }
+      // (2026-12-01) Never price a regular cover from its virgin / foil / sketch / 2nd print / other ratio (Jean Grey #1
+      // Ito priced from "[Ito Virgin]" at $199.99) -- the same check as the overnight sync.
+      const kindOff=comicKindMismatch([item.name,item.title,item.variant].filter(Boolean).join(' '),product.productName||'');
+      if(kindOff){
+        summary.noMatch++;
+        summary.issues.push({item:{...item},type:'no-match',title:'PriceCharting matched a different cover ('+kindOff+')',reason:'"'+(product.productName||'')+'" is not this cover. Paste this cover\'s PriceCharting page in its PriceCharting box.',providerId:'PriceCharting #'+productId});
+        if(String(item.pricechartingProductId||'')===String(productId))await saveInventoryEdit(item,{pricechartingProductId:'',pricechartingProductName:''}).catch(()=>{});
+        continue;
+      }
       const resolved=comicSyncedGuidePrice(item,product);
       if(!resolved?.price){
         summary.noPrice++;
@@ -12182,6 +12191,13 @@ function serverHandlesPokemonPrice(item = {}){
 // (2026-11-30: "How can we tell if something has a bad match?") -- each change says what it was matched to: the
 // PriceCharting product (a link to check it), and how -- by barcode/saved link (exact), by title only (check the
 // cover), or eBay sold listings. A title match in a different year than ours is flagged.
+function comicKindMismatch(ours='',theirs=''){
+  const ratio=t=>(String(t).match(/\b1\s*:\s*(\d{1,4})\b/)||[])[1]||'';
+  if(ratio(ours)&&ratio(theirs)&&ratio(ours)!==ratio(theirs))return 'ratio';
+  const kinds={virgin:/\bvirgin\b/i,foil:/\bfoil\b/i,sketch:/\b(?:sketch|blank)\b/i,facsimile:/\bfacsimile\b/i,newsstand:/\bnewsstand\b/i,'2nd print':/\b(?:2nd|second|3rd|third)\s+print/i};
+  for(const [k,re] of Object.entries(kinds))if(re.test(ours)!==re.test(theirs))return k;
+  return '';
+}
 function priceSyncMatchLine(p){
   const name=String(p.pricechartingProductName||'').trim(),url=priceSyncPcLink(p)||String(p.providerUrl||'').trim(),how=String(p.matchStatus||'');
   if(!name&&!/eBay sold/i.test(how))return '';

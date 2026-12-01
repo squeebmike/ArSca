@@ -22,6 +22,16 @@ import { pacificDay, pacificHour, SMALL_CHANGE_PCT, autoApplies, markPriceReview
 // Covers named in brackets on PriceCharting ("[Ito Virgin 1:100]") also need one of their names in ours.
 const KIND_WORDS = { virgin: /\bvirgin\b/i, foil: /\bfoil\b/i, sketch: /\b(sketch|blank)\b/i, facsimile: /\bfacsimile\b/i, newsstand: /\bnewsstand\b/i, reprint: /\b(2nd|second|3rd|third)\s+print/i };
 const GENERIC = /^(cover|cvr|variant|var|edition|the|and|of|by|art|ratio|incentive|inc|regular|main|standard|copy|copies|issue|comic|comics|book|marvel|dc|image|boom|idw|dynamite|connecting|homage|color|block|black|white|red|blue|green|gold|silver|card|stock|cardstock|wraparound|virgin|foil|sketch|blank|[a-z])$/i;
+// (2026-12-01: "That Ito Jean Grey isn't the virgin. I don't have 21 at 199 per") The ratio and the kind of cover --
+// virgin, foil, sketch, facsimile, newsstand, 2nd print -- have to agree on EVERY match, a barcode or a saved link
+// included: publishers put one barcode on a cover and its virgin, and PriceCharting stores it on both.
+export function kindMismatch(ours = '', theirs = '') {
+  const a = String(ours), b = String(theirs);
+  const ratio = t => (t.match(/\b1\s*:\s*(\d{1,4})\b/) || [])[1] || '';
+  if (ratio(a) && ratio(b) && ratio(a) !== ratio(b)) return 'ratio';
+  for (const [k, re] of Object.entries(KIND_WORDS)) if (re.test(a) !== re.test(b)) return k;
+  return '';
+}
 export function variantMismatch(ours = '', theirs = '') {
   const a = String(ours), b = String(theirs);
   const ratio = t => (t.match(/\b1\s*:\s*(\d{1,4})\b/) || [])[1] || '';
@@ -311,6 +321,16 @@ export function planRow(row, kind, product, { viaTitle = false, now = Date.now()
   const checked = { ...d, ...floorFields(d, kind, sku), priceSyncCheckedAt: at };
   // A title match whose cover doesn't agree is thrown out (2026-11-30).
   if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || '') || yearMismatch(d, product); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
+  // A barcode match or a saved link to another kind of cover is dropped, link and all, so the book matches again.
+  if (kind === 'comic' && !viaTitle && product?.productId) {
+    const why = kindMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || '');
+    if (why) {
+      const { priceReview, ...clean } = checked;
+      const linked = String(d.pricechartingProductId || '') === String(product.productId);
+      return { kind: 'no-price', rejected: why, data: { ...clean, ...(linked ? { pricechartingProductId: '', pricechartingProductName: '', providerUrl: /pricecharting\.com/i.test(String(d.providerUrl || '')) ? '' : d.providerUrl || '' } : {}),
+        pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } };
+    }
+  }
   const okProduct = product && product.productId && (kind !== 'comic' || /^comic books\b/i.test(String(product.consoleName || '')));
   const guide = okProduct ? (kind === 'comic' ? comicGuidePrice(d, product) : kind === 'game' ? gameGuidePrice(d, product) : sportsGuidePrice(d, product)) : null;
   const fresh = money(guide?.price);

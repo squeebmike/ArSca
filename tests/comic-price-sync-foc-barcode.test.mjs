@@ -101,6 +101,7 @@ function loadSync({ items, upcProducts = {}, batchProducts = {}, catalog = null 
     extractFn('comicInventoryFullUpc'),
     extractFn('comicInventoryTitleHint'),
     extractFn('comicSyncedGuidePrice'),
+    extractFn('comicKindMismatch'),
     dashboard.match(/const comicCoverNameKey = [^\n]+\n/)[0],
     extractFn('comicBarcodesSharedByCovers'),
     extractFn('comicSharedBarcodes', 'async function '),
