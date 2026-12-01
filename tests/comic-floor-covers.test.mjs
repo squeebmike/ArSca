@@ -78,11 +78,18 @@ assert.deepEqual(words({ words: ['clay', 'mann', 'nick', 'dragotta', 'foil'] }),
 assert.deepEqual(words({ words: ['gabriele', 'dell', 'otto', 'showcase', 'wraparound', 'foil'] }), ['gabriele', 'dell', 'otto']);
 assert.ok(w.includes("queries.push(...comicCoverSearchWords(cover).map(word => [req.series, '#' + req.issue, word].join(' ')));"));
 assert.ok(w.includes("if (cover.ratio) queries.push([req.series, '#' + req.issue, '1:' + cover.ratio].join(' '));"));
-assert.ok(w.includes('if (qi >= 2 && !matchingComicPcCandidates([...seen.values()], issue).length) break;'), 'extra searches only when PriceCharting lists the issue');
+assert.ok(w.includes('if (qi >= 2 && (!req.deep || !matchingComicPcCandidates([...seen.values()], issue).length)) break;'), 'extra searches only for a "deep" book, and only when PriceCharting lists the issue');
+// "Why do I hit limits overnight?" -- the extra searches are capped: 15 books a run, each at most weekly.
+const sync = await import('../scripts/pricecharting-daily-sync.mjs');
+assert.equal(sync.DEEP_SEARCHES_PER_RUN, 15);
+assert.equal(sync.deepSearchDue({}, Date.now()), true);
+assert.equal(sync.deepSearchDue({ priceMatchMiss: { deepAt: new Date().toISOString() } }, Date.now()), false, 'not again within the week');
+assert.equal(sync.deepSearchDue({ priceMatchMiss: { deepAt: new Date(Date.now() - 8 * 86400000).toISOString() } }, Date.now()), true);
+assert.ok(src.includes('...(deepSearchDue(x.row.data, now) && deepBudget-- > 0 ? { deep: true } : {})'));
 // Why a comic didn't match is kept on it, and cleared once it does.
 const { withMatchMiss } = await import('../scripts/pricecharting-daily-sync.mjs');
 assert.deepEqual(withMatchMiss({ a: 1 }, 'No PriceCharting comic for X #1 yet', 0), { a: 1, priceMatchMiss: { why: 'No PriceCharting comic for X #1 yet', at: '1970-01-01T00:00:00.000Z' } });
 assert.deepEqual(withMatchMiss({ a: 1, priceMatchMiss: { why: 'x' } }, ''), { a: 1 });
-assert.ok(src.includes("if (kind === 'comic' && !id) plan = { ...plan, data: withMatchMiss(plan.data, hit.product ? '' : missWhy.get(row.id) || '', now) };"));
+assert.ok(src.includes("data: withMatchMiss(plan.data, hit.product ? '' : missWhy.get(row.id) || '', now, deepDone.has(row.id) ? now"));
 assert.ok(app.includes('function priceMatchMissHtml(') && app.includes('el.innerHTML = hiddenHtml + changesHtml + issuesHtml + missHtml;'));
 console.log('Comics search PriceCharting by each artist name and keep why they did not match: passed');

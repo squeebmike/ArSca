@@ -17282,6 +17282,7 @@ async function routeRequest(request, env, ctx) {
                 series: cleanText(item?.series, 160),
                 issue: cleanText(item?.issue, 20).replace(/^#/, ''),
                 cover: cleanText(item?.cover, 200),
+                deep: item?.deep === true,
               })).filter(item => item.key && (item.upc.length === 17 || (item.series && item.issue)))
             : [...new Set((Array.isArray(body.upcs) ? body.upcs : []).map(v => String(v || '').replace(/\D/g, '')).filter(v => v.length === 17))].slice(0, 15).map(upc => ({ key: upc, upc }));
           if (!requests.length) return json({ ok: false, error: 'items (or upcs) required -- 17-digit comic barcodes or series + issue, max 15 per batch' }, 400);
@@ -17338,7 +17339,9 @@ async function routeRequest(request, env, ctx) {
               const seen = new Map();
               for (const [qi, q] of queries.entries()) {
                 // The name/ratio searches only once PriceCharting is known to list this series and issue at all.
-                if (qi >= 2 && !matchingComicPcCandidates([...seen.values()], issue).length) break;
+                // Only for a book the nightly sync marked "deep" (a few a run, each at most weekly -- every call counts toward
+                // PriceCharting's limit), and only once PriceCharting is known to list this series and issue at all.
+                if (qi >= 2 && (!req.deep || !matchingComicPcCandidates([...seen.values()], issue).length)) break;
                 (await searchComics(q)).forEach(p => { if (p.productId && !seen.has(p.productId)) seen.set(p.productId, p); });
                 const pick = pickComicCoverCandidate(matchingComicPcCandidates([...seen.values()], issue), req.series, cover);
                 if (pick.product) { found = pick.product; via = 'title'; break; }
@@ -17348,7 +17351,7 @@ async function routeRequest(request, env, ctx) {
                 ? 'PriceCharting lists ' + req.series + ' #' + req.issue + ' but no single cover matched "' + (req.cover || 'Cover A') + '": ' + ambiguous.slice(0, 4).map(p => p.productName).join(' | ')
                 : 'No PriceCharting comic for ' + req.series + ' #' + req.issue + ' yet');
             }
-            products[req.key] = found ? { ok: true, via, product: found } : { ok: false, error: lastError || 'No PriceCharting comic with this exact barcode yet' };
+            products[req.key] = { ...(found ? { ok: true, via, product: found } : { ok: false, error: lastError || 'No PriceCharting comic with this exact barcode yet' }), ...(req.deep ? { deep: true } : {}) };
           }
           return json({ ok: true, source: 'PriceCharting', products });
         }

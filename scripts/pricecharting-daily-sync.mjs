@@ -85,9 +85,18 @@ export function planSold(row, sold, { now = Date.now(), cover = 0 } = {}) {
     lastMarketPrice: old, previousMarketPrice: old, marketPriceSource: source, priceSource: source + ' server sync', priceSyncRequestPath: 'ebay.sold.median', lastPriceUpdate: at, priceUpdatedAt: at, stalePrice: false, livePriceStatus: 'live' } };
 }
 
-export function withMatchMiss(data = {}, why = '', now = Date.now()) {
+export function withMatchMiss(data = {}, why = '', now = Date.now(), deepAt = 0) {
   if (!why) { if (!data.priceMatchMiss) return data; const { priceMatchMiss, ...rest } = data; return rest; }
-  return { ...data, priceMatchMiss: { why, at: new Date(now).toISOString() } };
+  return { ...data, priceMatchMiss: { why, at: new Date(now).toISOString(), ...(deepAt > 0 ? { deepAt: new Date(deepAt).toISOString() } : {}) } };
+}
+
+// The extra artist-name searches (the Worker's /comics/by-upc "deep") cost PriceCharting calls, and PriceCharting's
+// "too many requests" pauses every lookup for 45 minutes (2026-12-01: "Why do I hit limits overnight?"). So: at most
+// 15 books a run, and a book that still didn't match is searched that way again only after a week.
+export const DEEP_SEARCHES_PER_RUN = 15, DEEP_SEARCH_EVERY_MS = 7 * 86400000;
+export function deepSearchDue(d = {}, now = Date.now()) {
+  const at = Date.parse(d.priceMatchMiss?.deepAt || '');
+  return !Number.isFinite(at) || now - at >= DEEP_SEARCH_EVERY_MS;
 }
 
 export const PC_SYNC_BATCH = 80;
@@ -417,6 +426,7 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
   // the time budget.
   const queue = [], settled = new Set();
   let soldBudget = deps.soldBudget ?? SOLD_LOOKUPS_PER_RUN;
+  let deepBudget = deps.deepBudget ?? DEEP_SEARCHES_PER_RUN;
   const deadline = Date.now() + (deps.budgetMs ?? 8 * 60 * 1000);
   for (let g = 0; g < batch.length; g += CHUNK) {
     if (g > 0 && Date.now() >= deadline) { out.stoppedEarly = true; break; }
@@ -425,12 +435,14 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
     // Comics with no link: barcode first, then series + issue + cover.
     const found = new Map();
     const missWhy = new Map();
+    const deepDone = new Set();
     const lookups = group.filter(x => !pricechartingIdOf(x.kind, x.row.data) && (comicFullUpc(x.row.data) || comicTitleHint(x.row.data)));
     for (let i = 0; i < lookups.length; i += LOOKUPS_PER_CALL) {
       const part = lookups.slice(i, i + LOOKUPS_PER_CALL);
       let got = {};
-      try { got = await deps.comicLookup(part.map(x => ({ key: x.row.id, upc: comicFullUpc(x.row.data), ...(comicTitleHint(x.row.data) || {}) }))) || {}; } catch (_) {}
+      try { got = await deps.comicLookup(part.map(x => ({ key: x.row.id, upc: comicFullUpc(x.row.data), ...(comicTitleHint(x.row.data) || {}), ...(deepSearchDue(x.row.data, now) && deepBudget-- > 0 ? { deep: true } : {}) }))) || {}; } catch (_) {}
       for (const x of part) {
+        if (got[x.row.id]?.deep) deepDone.add(x.row.id);
         if (got[x.row.id]?.ok && got[x.row.id].product?.productId) found.set(x.row.id, { product: got[x.row.id].product, viaTitle: got[x.row.id].via === 'title' });
         else if (got[x.row.id]?.error) missWhy.set(x.row.id, String(got[x.row.id].error).slice(0, 400));
       }
@@ -484,7 +496,7 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
         plan = markPriceReview(plan, now);
         // (2026-12-01: "We need comics to link to PriceCharting better") Why a comic found no PriceCharting match is
         // kept on it -- "PriceCharting lists X #25 but no single cover matched: ..." -- and cleared once it matches.
-        if (kind === 'comic' && !id) plan = { ...plan, data: withMatchMiss(plan.data, hit.product ? '' : missWhy.get(row.id) || '', now) };
+        if (kind === 'comic' && !id) plan = { ...plan, data: withMatchMiss(plan.data, hit.product ? '' : missWhy.get(row.id) || '', now, deepDone.has(row.id) ? now : Date.parse(row.data?.priceMatchMiss?.deepAt || '') || 0) };
         const res = await deps.db(`inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${s}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: plan.data, updated_at: new Date(now).toISOString() }) });
         if (res?.response && !res.response.ok) throw new Error('save failed');
       } catch (e) { out.failed++; (out.errors ||= []).length < 5 && out.errors.push(row.id + ': ' + String(e.message || e).slice(0, 120)); continue; }
