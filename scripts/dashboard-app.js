@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.01.1-ebay-auctions';
+const APP_VERSION = '2026.12.01.2-rookie-sets';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -22912,7 +22912,9 @@ function ebaySportsCardDetails(item = {}){
   const cleanVariant = /^(?:(?:football|baseball|basketball|hockey|soccer|racing|wrestling|ufc)[\s-]+)?cards?$/i.test(variant) ? '' : variant;
   const parallel = item.parallel || bracket || cleanVariant;
   const words = [cleanSet, name, parallel].join(' ');
-  const isRookie = item.is_rookie === true || item.isRookie === true || (/\brookie\b/i.test(words) || /\bRC\b/.test(words));
+  // A mixed set ("Rookie & Veteran Autograph", "Rookies & Stars") holds veterans too -- its name alone never makes a rookie.
+  const rookieWords = words.replace(/\brookies?\s*(?:&|and)\s*(?:veterans?|stars|legends)\b/ig, ' ');
+  const isRookie = item.is_rookie === true || item.isRookie === true || (/\brookie\b/i.test(rookieWords) || /\bRC\b/.test(rookieWords));
   const isAuto = item.is_auto === true || /\b(?:auto|autos|autograph|autographs|autographed|signature|signatures)\b/i.test(words);
   const isPatch = item.is_patch === true || /\b(?:patch|relic|jersey|memorabilia|swatch)\b/i.test(words);
   return { ...item, sport, year: String(year), player,

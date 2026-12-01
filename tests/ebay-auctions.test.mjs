@@ -75,6 +75,9 @@ assert.equal(j.player, 'Julio Rodriguez'); assert.equal(j.manufacturer, 'Bowman'
 const k = ebaySportsCardDetails({ category: 'Sports', name: 'Mahomes', player: 'Patrick Mahomes', is_rookie: false, set: 'Football Cards 2017 Panini Prizm', variant: 'Football Cards' });
 assert.equal(k.player, 'Patrick Mahomes', 'a typed-in player wins'); assert.equal(k.variant, '', '"Football Cards" is never a parallel'); assert.equal(k.league, 'NFL');
 assert.equal(ebaySportsCardDetails({ category: 'Comic', name: 'Venom #1' }).player, undefined, 'only sports cards');
+const mixed = ebaySportsCardDetails({ category: 'Sports', name: 'Jac Caglianone [Green Border] #PRV-JC /99', set: 'Baseball Cards 2026 Bowman Paper Rookie & Veteran Autograph' });
+assert.equal(mixed.isRookie, false, 'a "Rookie & Veteran" set is not a rookie card by itself'); assert.equal(mixed.is_auto, true);
+assert.equal(ebaySportsCardDetails({ category: 'Sports', name: 'Jac Caglianone [Green Border] #PRV-JC RC', set: 'Baseball Cards 2026 Bowman Paper Rookie & Veteran Autograph' }).isRookie, true, 'RC on the card still counts');
 
 // The listing's item specifics use the read-out fields, never the whole card name as the player.
 const pay = src.slice(src.indexOf('function collectDashboardEbayFormPayload(item){'), src.indexOf('  return { payload };', src.indexOf('function collectDashboardEbayFormPayload(item){')));
