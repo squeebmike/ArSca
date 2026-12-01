@@ -87,7 +87,7 @@ async function saveEditor(e){e.preventDefault();const fd=new FormData(e.currentT
   else if(ed.kind==='addMember'){const d=await api('/admin/store-members',{method:'POST',body:JSON.stringify({store_id:state.store.id,email:v.email,role:v.role,reason:v.reason})});toastMsg=d.status==='invited'?'No account yet — invite queued for that email':'Member added'}
   else if(ed.kind==='deleteMember'){await api(`/admin/store-members/${ed.row.id}`,{method:'DELETE',body:JSON.stringify({reason:v.reason})});toastMsg='Member removed'}
   else if(ed.kind==='resetPassword'){
-    const {error}=await sb.auth.resetPasswordForEmail(ed.row.email,{redirectTo:'https://squeebmike.github.io/ArSca/dashboard.html'});
+    const {error}=await sb.auth.resetPasswordForEmail(ed.row.email,{redirectTo:'https://squeebmike.github.io/ArSca/dashboard.html?auth=recovery'});
     if(error){alert(error.message);btn.disabled=false;return}
     await api(`/admin/store-members/${ed.row.id}/reset-password`,{method:'POST',body:JSON.stringify({reason:v.reason,email:ed.row.email})});
     toastMsg='Password reset email sent'
