@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.01.4-cover-price-floor';
+const APP_VERSION = '2026.12.01.5-pc-matching';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -13084,7 +13084,8 @@ function loadPriceSyncPcCover(p){
   const job = storeWorkerFetch('/pricing/sportscardspro/resolve-url?url=' + encodeURIComponent(link))
     .then(r => r.json().catch(() => ({})))
     .then(d => {
-      const img = /^https:\/\/storage\.googleapis\.com\/images\.pricecharting\.com\//.test(String(d?.imageUrl || '')) ? d.imageUrl : '';
+      const raw = String(d?.match?.imageUrl || d?.imageUrl || '');
+      const img = /^https:\/\/storage\.googleapis\.com\/images\.pricecharting\.com\//.test(raw) ? raw : '';
       for(const q of _priceSyncProposal) if(priceSyncPcLink(q) === link){ q.pricechartingImageUrl = img; q.pricechartingImageTried = true; }
       savePendingPriceSyncProposals();
       return img;
@@ -13160,6 +13161,27 @@ function pickPriceSyncCover(idx, keep){
   else { document.getElementById('pso-cover-modal')?.remove(); toast_dash('All covers checked -- tap UPDATE SELECTED'); }
 }
 
+// NO PRICECHARTING MATCH (2026-12-01: "There are some big books that don't have matches ... We need comics to link to
+// PriceCharting better"). The overnight sync keeps why each comic found no match (priceMatchMiss); they're listed here,
+// most valuable first, with LINK to paste the book's PriceCharting page on the item.
+let _priceMatchMissOpen = false;
+function priceMatchMissHtml(){
+  const missOf = i => i.priceMatchMiss || i.raw?.priceMatchMiss || null;
+  const misses = (all || []).filter(i => i.status === 'in_stock' && /comic/i.test(String(i.category || '')) && missOf(i)?.why
+    && !String(i.pricechartingProductId || i.raw?.pricechartingProductId || '').trim())
+    .sort((a, b) => inventoryListPrice(b) - inventoryListPrice(a));
+  if(!misses.length) return '';
+  const rows = _priceMatchMissOpen ? misses.slice(0, 60).map(i => `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;display:flex;gap:8px;align-items:center">
+      <div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(priceSyncItemTitle(i))}</div>
+      <div style="font-size:10px;color:var(--dim);line-height:1.4;margin-top:2px">$${inventoryListPrice(i).toFixed(2)} · ${escHtml(String(missOf(i).why || ''))}</div></div>
+      <button class="hbtn" style="margin:0;font-size:9px;padding:6px 10px;flex-shrink:0" onclick="openEditModal('${escHtml(i.id)}')">LINK</button>
+    </div>`).join('') : '';
+  return `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+    <div onclick="_priceMatchMissOpen=!_priceMatchMissOpen;renderPriceSyncProposal()" style="cursor:pointer;font-size:10px;font-weight:700;color:var(--gold);letter-spacing:.6px">${_priceMatchMissOpen ? '▾' : '▸'} NO PRICECHARTING MATCH · ${misses.length} COMIC${misses.length === 1 ? '' : 'S'}</div>
+    ${_priceMatchMissOpen ? `<div style="font-size:10px;color:var(--dim);margin:6px 0 8px;line-height:1.45">Why the nightly check couldn't link these. Tap LINK and paste the book's PriceCharting page in the PriceCharting box -- it's priced from that page every night after.</div>` + rows : ''}
+  </div>`;
+}
+
 function renderPriceSyncProposal(){
   const el = document.getElementById('price-sync-proposal');
   if(!el) return;
@@ -13167,7 +13189,8 @@ function renderPriceSyncProposal(){
   const visible = visiblePriceSyncProposals();
   const hiddenCount = _priceSyncProposal.length - visible.length;
   const hiddenHtml = hiddenCount ? `<div style="font-size:10px;color:var(--dim);margin-bottom:8px">${hiddenCount} pending change${hiddenCount===1?'':'s'} from other syncs hidden while ${escHtml(PRICE_SYNC_VIEW_LABELS[_priceSyncView]||'this category')} results are shown. <a href="#" onclick="showAllPriceSyncProposals();return false" style="color:var(--g)">Show all</a></div>` : '';
-  if(!visible.length && !issues.length){ el.innerHTML = hiddenHtml; return; }
+  const missHtml = priceMatchMissHtml();
+  if(!visible.length && !issues.length){ el.innerHTML = hiddenHtml + missHtml; return; }
   const rows = _priceSyncProposal.map((p, idx) => {
     if(!isPriceSyncProposalVisible(p)) return '';
     const col   = p.direction === 'up' ? 'var(--g)' : 'var(--red)';
@@ -13210,7 +13233,7 @@ function renderPriceSyncProposal(){
       <div style="font-size:10px;color:var(--dim);line-height:1.45;margin-top:3px">${escHtml(issue.reason)}</div>
     </div>`;
   }).join('') : '';
-  el.innerHTML = hiddenHtml + changesHtml + issuesHtml;
+  el.innerHTML = hiddenHtml + changesHtml + issuesHtml + missHtml;
   fillPriceSyncPcCovers().catch(() => {});
 }
 

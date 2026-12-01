@@ -85,6 +85,11 @@ export function planSold(row, sold, { now = Date.now(), cover = 0 } = {}) {
     lastMarketPrice: old, previousMarketPrice: old, marketPriceSource: source, priceSource: source + ' server sync', priceSyncRequestPath: 'ebay.sold.median', lastPriceUpdate: at, priceUpdatedAt: at, stalePrice: false, livePriceStatus: 'live' } };
 }
 
+export function withMatchMiss(data = {}, why = '', now = Date.now()) {
+  if (!why) { if (!data.priceMatchMiss) return data; const { priceMatchMiss, ...rest } = data; return rest; }
+  return { ...data, priceMatchMiss: { why, at: new Date(now).toISOString() } };
+}
+
 export const PC_SYNC_BATCH = 80;
 export const PC_SYNC_START_HOUR = 3; // Pacific
 const IDS_PER_CALL = 40;      // /pricing/pricecharting/products/batch
@@ -419,12 +424,16 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
     await progress('looking up ' + (g + 1) + '-' + (g + group.length));
     // Comics with no link: barcode first, then series + issue + cover.
     const found = new Map();
+    const missWhy = new Map();
     const lookups = group.filter(x => !pricechartingIdOf(x.kind, x.row.data) && (comicFullUpc(x.row.data) || comicTitleHint(x.row.data)));
     for (let i = 0; i < lookups.length; i += LOOKUPS_PER_CALL) {
       const part = lookups.slice(i, i + LOOKUPS_PER_CALL);
       let got = {};
       try { got = await deps.comicLookup(part.map(x => ({ key: x.row.id, upc: comicFullUpc(x.row.data), ...(comicTitleHint(x.row.data) || {}) }))) || {}; } catch (_) {}
-      for (const x of part) if (got[x.row.id]?.ok && got[x.row.id].product?.productId) found.set(x.row.id, { product: got[x.row.id].product, viaTitle: got[x.row.id].via === 'title' });
+      for (const x of part) {
+        if (got[x.row.id]?.ok && got[x.row.id].product?.productId) found.set(x.row.id, { product: got[x.row.id].product, viaTitle: got[x.row.id].via === 'title' });
+        else if (got[x.row.id]?.error) missWhy.set(x.row.id, String(got[x.row.id].error).slice(0, 400));
+      }
     }
     // Linked ones: their saved product.
     const ids = [...new Set(group.map(x => pricechartingIdOf(x.kind, x.row.data)).filter(Boolean))];
@@ -473,6 +482,9 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
           if (plan.kind !== 'no-price') out.soldPriced = (out.soldPriced || 0) + 1;
         }
         plan = markPriceReview(plan, now);
+        // (2026-12-01: "We need comics to link to PriceCharting better") Why a comic found no PriceCharting match is
+        // kept on it -- "PriceCharting lists X #25 but no single cover matched: ..." -- and cleared once it matches.
+        if (kind === 'comic' && !id) plan = { ...plan, data: withMatchMiss(plan.data, hit.product ? '' : missWhy.get(row.id) || '', now) };
         const res = await deps.db(`inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${s}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: plan.data, updated_at: new Date(now).toISOString() }) });
         if (res?.response && !res.response.ok) throw new Error('save failed');
       } catch (e) { out.failed++; (out.errors ||= []).length < 5 && out.errors.push(row.id + ': ' + String(e.message || e).slice(0, 120)); continue; }

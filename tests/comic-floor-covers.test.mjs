@@ -60,7 +60,8 @@ for (const t of ['function priceSyncCoverThumbs(', 'function openPriceSyncCovers
   "storeWorkerFetch('/pricing/sportscardspro/resolve-url?url=' + encodeURIComponent(link))", "pricechartingImageUrl:product.imageUrl||''",
   "url=priceSyncPcLink(p)||String(p.providerUrl||'').trim()"]) assert.ok(app.includes(t), t);
 // Only PriceCharting's own picture host is shown as their cover.
-assert.ok(app.includes("/^https:\\/\\/storage\\.googleapis\\.com\\/images\\.pricecharting\\.com\\//.test(String(d?.imageUrl || ''))"));
+assert.ok(app.includes("const raw = String(d?.match?.imageUrl || d?.imageUrl || '');"), 'the page reader answers { match: { imageUrl } }');
+assert.ok(app.includes("/^https:\\/\\/storage\\.googleapis\\.com\\/images\\.pricecharting\\.com\\//.test(raw)"));
 // The inventory link for a linked comic opens its page by id.
 assert.ok(app.includes("if(comicId) return { label:'PriceCharting', icon:'📈', url:'https://www.pricecharting.com/game/' + comicId };"));
 console.log('Comics carry a floor from their cost, and the price sync shows your cover next to PriceCharting\'s: passed');
@@ -69,3 +70,19 @@ const foc = fs.readFileSync('scripts/foc-preorders.mjs', 'utf8');
 assert.ok(foc.includes("import { comicFloor } from './pricecharting-daily-sync.mjs';"));
 assert.ok(foc.includes("return {...(f.cover>0?{coverPrice:f.cover}:{}),...(f.floor>0?{autoFloor:f.floor}:{})};"));
 console.log('Received comics keep their cover price and floor: passed');
+
+// ── Linking comics to PriceCharting (2026-12-01: "Clay Mann foil Absolute Batman 25?! No matches") ──
+const w = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
+const words = new Function(w.match(/const COMIC_COVER_LOOK_WORDS = [^\n]*\n/)[0] + w.match(/const comicCoverSearchWords = [^\n]*\n/)[0] + 'return comicCoverSearchWords;')();
+assert.deepEqual(words({ words: ['clay', 'mann', 'nick', 'dragotta', 'foil'] }), ['dragotta', 'clay', 'mann'], 'each name on its own, never "foil"');
+assert.deepEqual(words({ words: ['gabriele', 'dell', 'otto', 'showcase', 'wraparound', 'foil'] }), ['gabriele', 'dell', 'otto']);
+assert.ok(w.includes("queries.push(...comicCoverSearchWords(cover).map(word => [req.series, '#' + req.issue, word].join(' ')));"));
+assert.ok(w.includes("if (cover.ratio) queries.push([req.series, '#' + req.issue, '1:' + cover.ratio].join(' '));"));
+assert.ok(w.includes('if (qi >= 2 && !matchingComicPcCandidates([...seen.values()], issue).length) break;'), 'extra searches only when PriceCharting lists the issue');
+// Why a comic didn't match is kept on it, and cleared once it does.
+const { withMatchMiss } = await import('../scripts/pricecharting-daily-sync.mjs');
+assert.deepEqual(withMatchMiss({ a: 1 }, 'No PriceCharting comic for X #1 yet', 0), { a: 1, priceMatchMiss: { why: 'No PriceCharting comic for X #1 yet', at: '1970-01-01T00:00:00.000Z' } });
+assert.deepEqual(withMatchMiss({ a: 1, priceMatchMiss: { why: 'x' } }, ''), { a: 1 });
+assert.ok(src.includes("if (kind === 'comic' && !id) plan = { ...plan, data: withMatchMiss(plan.data, hit.product ? '' : missWhy.get(row.id) || '', now) };"));
+assert.ok(app.includes('function priceMatchMissHtml(') && app.includes('el.innerHTML = hiddenHtml + changesHtml + issuesHtml + missHtml;'));
+console.log('Comics search PriceCharting by each artist name and keep why they did not match: passed');

@@ -16003,6 +16003,9 @@ async function routeRequest(request, env, ctx) {
       // Crain 3-Part Connecting Variant" or "Variant B (Madan)": the cover
       // letter, a 1:N ratio, and the remaining descriptive words (artist...).
       const COMIC_COVER_STOP_WORDS = new Set(['cover','cvr','variant','var','title','the','and','issue','comic','comics','edition','part','copy','regular']);
+      // The words worth a search of their own: names, not "foil"/"virgin"/"wraparound" (those only score a pick).
+      const COMIC_COVER_LOOK_WORDS = new Set(['foil','virgin','glow','dark','card','stock','cardstock','wraparound','showcase','connecting','homage','black','white','color','block','inc','incentive','ratio','full','art','trade','dress','premium','mystery','blind','bag','bagged','polybagged','limited','photo','poster','sketch','blank','signed','spot','animation','style','one','shot','print','printing','net','bundle','facsimile','new','ptg','2nd','3rd']);
+      const comicCoverSearchWords = cover => [...new Set(cover.words)].filter(w => !COMIC_COVER_LOOK_WORDS.has(w) && w.length > 2).sort((a, b) => b.length - a.length).slice(0, 3);
       const comicCoverHint = text => {
         const raw = String(text || '');
         const letter = (raw.match(/\b(?:cover|cvr|variant|var)\s+([a-z])\b/i)?.[1] || '').toLowerCase();
@@ -17326,8 +17329,16 @@ async function routeRequest(request, env, ctx) {
               const cover = comicCoverHint(req.cover);
               const queries = [[req.series, '#' + req.issue].join(' ')];
               if (cover.words.length) queries.push([req.series, '#' + req.issue, ...cover.words.slice(0, 2)].join(' '));
+              // (2026-12-01: "Clay Mann foil Absolute Batman 25?! No matches on PriceCharting?") PriceCharting names a
+              // cover by the artist's last name ("[Mann Foil]"), so "clay mann" found nothing, and the plain series
+              // search returns only the first page of a 20-cover issue. Each name word on its own (longest first), and
+              // the ratio, are searched too -- stopping as soon as one cover is picked.
+              queries.push(...comicCoverSearchWords(cover).map(word => [req.series, '#' + req.issue, word].join(' ')));
+              if (cover.ratio) queries.push([req.series, '#' + req.issue, '1:' + cover.ratio].join(' '));
               const seen = new Map();
-              for (const q of queries) {
+              for (const [qi, q] of queries.entries()) {
+                // The name/ratio searches only once PriceCharting is known to list this series and issue at all.
+                if (qi >= 2 && !matchingComicPcCandidates([...seen.values()], issue).length) break;
                 (await searchComics(q)).forEach(p => { if (p.productId && !seen.has(p.productId)) seen.set(p.productId, p); });
                 const pick = pickComicCoverCandidate(matchingComicPcCandidates([...seen.values()], issue), req.series, cover);
                 if (pick.product) { found = pick.product; via = 'title'; break; }
