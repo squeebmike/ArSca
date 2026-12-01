@@ -70,7 +70,7 @@ export function soldPriceFromComps(d = {}, comps = []) {
 }
 export function planSold(row, sold, { now = Date.now(), cover = 0 } = {}) {
   const d = row.data || {}, at = new Date(now).toISOString();
-  const checked = { ...d, priceSyncCheckedAt: at, soldCompsCheckedAt: at, soldCompsSales: sold.sales, soldCompsMedian: sold.price || 0 };
+  const checked = { ...d, ...floorFields(d), priceSyncCheckedAt: at, soldCompsCheckedAt: at, soldCompsSales: sold.sales, soldCompsMedian: sold.price || 0 };
   if (!(sold.price > 0)) return { kind: 'no-price', data: checked };
   const fresh = Math.max(sold.price, cover || 0), old = marketOf(d), source = 'eBay sold (' + sold.sales + ' sales)';
   if (old > 0 && Math.abs(fresh - old) < 0.01) return { kind: 'unchanged', data: { ...checked, priceUpdatedAt: at, lastPriceUpdate: at, marketPriceSource: source } };
@@ -97,6 +97,21 @@ const SLAB_RE = /\b(PSA|BGS|BECKETT|CGC|SGC|TAG|HGA|CBCS)\s*(?:GEM\s*(?:MINT|MT)
 const MERCH = /suppl|plush|figure|funko|\bpop\b|toy|apparel|shirt|memorabilia|accessor/i;
 
 function money(v) { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; }
+// THE BUILT-IN FLOOR (store, 2026-12-01: "I need comics to have a built in floor so we don't lose money"). A repriced
+// item with a cost and no floor yet gets one: the lowest whole-dollar price that still covers its cost plus $0.50 after
+// eBay's 13.25% + order fee -- the dashboard's own automatic floor (DEFAULT_FLOOR_RULES / ebayFloorPrice in
+// scripts/dashboard-app.js; the store's floors match it). Every sale price (website, register, eBay) is never under it.
+export const DEFAULT_FLOOR = { ebayPct: 13.25, orderFee: 0.30, orderFeeOver10: 0.40, profit: 0.50 };
+export function defaultAutoFloor(d = {}) {
+  const cost = Number(d.cost || 0);
+  if (!(cost > 0) || d.dropship === true || String(d.ownershipType || '') === 'dropship') return 0;
+  const solve = fee => (cost + fee + DEFAULT_FLOOR.profit) / (1 - DEFAULT_FLOOR.ebayPct / 100);
+  let price = solve(DEFAULT_FLOOR.orderFee);
+  if (price > 10) price = solve(DEFAULT_FLOOR.orderFeeOver10);
+  return Math.ceil(price - 1e-9);
+}
+// Only fills a missing floor -- one the store set (or the dashboard stamped) is kept.
+function floorFields(d = {}) { const floor = Number(d.autoFloor || 0) > 0 ? 0 : defaultAutoFloor(d); return floor > 0 ? { autoFloor: floor } : {}; }
 function marketOf(d = {}) { for (const v of [d.marketPrice, d.rawMarketPrice, d.market, d.price, d.displayPrice]) { const n = money(v); if (n > 0) return n; } return 0; }
 function ruled(market, rule) {
   const bump = Math.max(market * (Number(rule?.pct) || 0) / 100, Number(rule?.flat) || 0, 0);
@@ -260,7 +275,7 @@ export function sportsGuidePrice(d = {}, product = {}) {
 export function planRow(row, kind, product, { viaTitle = false, now = Date.now(), sku = null } = {}) {
   const d = row.data || {};
   const at = new Date(now).toISOString();
-  const checked = { ...d, priceSyncCheckedAt: at };
+  const checked = { ...d, ...floorFields(d), priceSyncCheckedAt: at };
   // A title match whose cover doesn't agree is thrown out (2026-11-30).
   if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || '') || yearMismatch(d, product); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
   const okProduct = product && product.productId && (kind !== 'comic' || /^comic books\b/i.test(String(product.consoleName || '')));
