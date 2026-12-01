@@ -70,7 +70,7 @@ export function soldPriceFromComps(d = {}, comps = []) {
 }
 export function planSold(row, sold, { now = Date.now(), cover = 0 } = {}) {
   const d = row.data || {}, at = new Date(now).toISOString();
-  const checked = { ...d, ...floorFields(d), priceSyncCheckedAt: at, soldCompsCheckedAt: at, soldCompsSales: sold.sales, soldCompsMedian: sold.price || 0 };
+  const checked = { ...d, ...floorFields(d, 'comic', null, cover), priceSyncCheckedAt: at, soldCompsCheckedAt: at, soldCompsSales: sold.sales, soldCompsMedian: sold.price || 0 };
   if (!(sold.price > 0)) return { kind: 'no-price', data: checked };
   const fresh = Math.max(sold.price, cover || 0), old = marketOf(d), source = 'eBay sold (' + sold.sales + ' sales)';
   if (old > 0 && Math.abs(fresh - old) < 0.01) return { kind: 'unchanged', data: { ...checked, priceUpdatedAt: at, lastPriceUpdate: at, marketPriceSource: source } };
@@ -110,8 +110,27 @@ export function defaultAutoFloor(d = {}) {
   if (price > 10) price = solve(DEFAULT_FLOOR.orderFeeOver10);
   return Math.ceil(price - 1e-9);
 }
-// Only fills a missing floor -- one the store set (or the dashboard stamped) is kept.
-function floorFields(d = {}) { const floor = Number(d.autoFloor || 0) > 0 ? 0 : defaultAutoFloor(d); return floor > 0 ? { autoFloor: floor } : {}; }
+// (2026-12-01: "The built in floor should be cover price for non ratio books") A regular comic's floor is its cover
+// price; a ratio/incentive book (or one whose cover price isn't known) keeps the cost floor above. A book that cost more
+// than its cover keeps the cost floor too, so it never sells at a loss. The store's own minimum (minPrice) is separate
+// and always wins when higher.
+export function comicFloor(d = {}, sku = null, cover = 0) {
+  const price = money(cover) || comicCoverPrice(d, sku);
+  if (!(price > 0) || comicIsIncentive(d, sku)) return { floor: defaultAutoFloor(d), cover: price };
+  return { floor: Number(d.cost || 0) > price ? defaultAutoFloor(d) : price, cover: price };
+}
+// Comics: the floor follows the rule above every check, and the cover price is kept on the item (the dashboard reads
+// it). Everything else: only a missing floor is filled -- one already set is kept.
+function floorFields(d = {}, kind = '', sku = null, cover = 0) {
+  if (kind === 'comic' && !(d.dropship === true || String(d.ownershipType || '') === 'dropship')) {
+    const { floor, cover: price } = comicFloor(d, sku, cover);
+    const out = {};
+    if (price > 0 && !(money(d.coverPrice) > 0)) out.coverPrice = price;
+    if (floor > 0 && money(d.autoFloor) !== floor) out.autoFloor = floor;
+    return out;
+  }
+  const floor = Number(d.autoFloor || 0) > 0 ? 0 : defaultAutoFloor(d); return floor > 0 ? { autoFloor: floor } : {};
+}
 function marketOf(d = {}) { for (const v of [d.marketPrice, d.rawMarketPrice, d.market, d.price, d.displayPrice]) { const n = money(v); if (n > 0) return n; } return 0; }
 function ruled(market, rule) {
   const bump = Math.max(market * (Number(rule?.pct) || 0) / 100, Number(rule?.flat) || 0, 0);
@@ -275,7 +294,7 @@ export function sportsGuidePrice(d = {}, product = {}) {
 export function planRow(row, kind, product, { viaTitle = false, now = Date.now(), sku = null } = {}) {
   const d = row.data || {};
   const at = new Date(now).toISOString();
-  const checked = { ...d, ...floorFields(d), priceSyncCheckedAt: at };
+  const checked = { ...d, ...floorFields(d, kind, sku), priceSyncCheckedAt: at };
   // A title match whose cover doesn't agree is thrown out (2026-11-30).
   if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || '') || yearMismatch(d, product); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
   const okProduct = product && product.productId && (kind !== 'comic' || /^comic books\b/i.test(String(product.consoleName || '')));

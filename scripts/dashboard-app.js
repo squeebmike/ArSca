@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.01.3-comic-floor-covers';
+const APP_VERSION = '2026.12.01.4-cover-price-floor';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -17071,12 +17071,32 @@ function ebayNetProfit(price, cost, rules = floorRules()){
   return Math.round((p - fees - Number(cost || 0)) * 100) / 100;
 }
 // The floor an item should carry now (0 = none: floors off, or no cost).
+// A comic's cover price, from wherever the item has it (the overnight price sync saves it from the PRH catalog).
+function inventoryComicCoverPrice(item = {}){
+  const raw = item.raw || {};
+  for(const v of [item.comicMetadata?.selectedCover?.coverPrice, item.selectedComicCover?.coverPrice, item.comicMetadata?.coverPrice, item.focComicDetail?.coverPrice, item.coverPrice,
+    raw.comicMetadata?.selectedCover?.coverPrice, raw.selectedComicCover?.coverPrice, raw.comicMetadata?.coverPrice, raw.focComicDetail?.coverPrice, raw.coverPrice]){
+    const n = Number(v); if(n > 0) return Math.round(n * 100) / 100;
+  }
+  return 0;
+}
+// Ratio / incentive covers ("1:25", "Ratio", "Incentive", "RI") -- same test as the overnight sync's.
+function inventoryComicIsRatio(item = {}){
+  return /\b1\s*:\s*\d+\b|\bratio\b|\binc(?:v|entive)?\b|\bRI\b/i.test([item.name, item.title, item.variant, item.raw?.name, item.raw?.variant].filter(Boolean).join(' '));
+}
 function computeAutoFloor(item = {}, rules = floorRules()){
   if(!rules.on || inventoryIsDropship(item)) return 0;
   const rule = floorProfitRuleFor(item, rules);
   // A fixed floor is that price, fees or not, cost or not.
   if(rule.fixed > 0) return roundSellPrice(rule.fixed);
-  return ebayFloorPrice(inventoryCostBasis(item), rule, rules);
+  const costFloor = ebayFloorPrice(inventoryCostBasis(item), rule, rules);
+  // (2026-12-01: "The built in floor should be cover price for non ratio books") A regular comic never sells under its
+  // cover price; a ratio book keeps the cost floor, and so does one that cost more than its cover.
+  if(/comic/i.test(String(item.category || item.raw?.category || '')) && !inventoryComicIsRatio(item)){
+    const cover = inventoryComicCoverPrice(item);
+    if(cover > 0) return inventoryCostBasis(item) > cover ? costFloor : cover;
+  }
+  return costFloor;
 }
 function inventoryAutoFloor(item={}){ return Number(item.autoFloor ?? item.raw?.autoFloor ?? 0) || 0; }
 // The floor actually used: the higher of the item's own and the automatic.

@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { defaultAutoFloor, planRow } from '../scripts/pricecharting-daily-sync.mjs';
+import { defaultAutoFloor, planRow, comicFloor } from '../scripts/pricecharting-daily-sync.mjs';
 // 2026-12-01: "I need comics to have a built in floor so we don't lose money. I also need my cover to pop up when I am
 // hitting the sync so I can see what cover it thinks is what. And the PriceCharting cover can show too?"
 
+const app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
+const grab2 = n => { const i = app.indexOf(n); return app.slice(i, app.indexOf('\n}\n', i) + 2); };
 // ── The built-in floor: cost + $0.50 after eBay's 13.25% and order fee, rounded up to a whole dollar ──
 assert.equal(defaultAutoFloor({ cost: 2.49 }), 4);
 assert.equal(defaultAutoFloor({ cost: 2.5 }), 4);
@@ -15,17 +17,35 @@ assert.equal(defaultAutoFloor({ cost: 5, dropship: true }), 0, 'dropship items h
 
 // The overnight sync stamps a missing floor, and keeps one already set.
 const src = fs.readFileSync('scripts/pricecharting-daily-sync.mjs', 'utf8');
-assert.ok(src.includes('const checked = { ...d, ...floorFields(d), priceSyncCheckedAt: at };'));
-assert.ok(src.includes('const checked = { ...d, ...floorFields(d), priceSyncCheckedAt: at, soldCompsCheckedAt: at,'));
+assert.ok(src.includes('const checked = { ...d, ...floorFields(d, kind, sku), priceSyncCheckedAt: at };'));
+assert.ok(src.includes("const checked = { ...d, ...floorFields(d, 'comic', null, cover), priceSyncCheckedAt: at, soldCompsCheckedAt: at,"));
 const row = { id: 'r1', data: { category: 'Comic', name: 'Venom #1', cost: 2.5, market: 10.87, marketPrice: 10.87 } };
 const product = { productId: '123', productName: 'Venom [1:25 Bradshaw] #1 (2026)', comicPrices: { raw: 11 }, prices: { ungraded: 11 }, url: '' };
 const planned = planRow(row, 'comic', product, {});
 assert.equal(planned.data.autoFloor, 4, 'a comic the sync checks gets its floor');
-const kept = planRow({ id: 'r2', data: { ...row.data, autoFloor: 9 } }, 'comic', product, {});
-assert.equal(kept.data.autoFloor, 9, 'a floor already set stays');
+// "The built in floor should be cover price for non ratio books."
+assert.deepEqual(comicFloor({ name: 'Absolute Batman #3', cost: 2.5, coverPrice: 4.99 }), { floor: 4.99, cover: 4.99 });
+assert.deepEqual(comicFloor({ name: 'Absolute Batman #3', cost: 2.5 }, { msrp_cents: 499, is_incentive: false }), { floor: 4.99, cover: 4.99 }, 'cover price from the PRH catalog');
+assert.equal(comicFloor({ name: 'Venom #1 1:25 Bradshaw', cost: 2.5, coverPrice: 4.99 }).floor, 4, 'a ratio book keeps the cost floor');
+assert.equal(comicFloor({ name: 'Venom #1', cost: 2.5 }, { msrp_cents: 499, is_incentive: true }).floor, 4, 'the catalog says incentive');
+assert.equal(comicFloor({ name: 'Big Book #1', cost: 6, coverPrice: 4.99 }).floor, 8, 'cost more than cover: the cost floor, never a loss');
+assert.equal(comicFloor({ name: 'Old Book #9', cost: 2 }).floor, 4, 'no cover price known: the cost floor');
+// The sync puts a comic on its cover-price floor (even over an older cost floor), and keeps the cover price on it.
+const regular = planRow({ id: 'r3', data: { category: 'Comic', name: 'Absolute Batman #3', cost: 2.5, autoFloor: 4, market: 6, marketPrice: 6 } }, 'comic', product, { sku: { msrp_cents: 499 } });
+assert.equal(regular.data.autoFloor, 4.99); assert.equal(regular.data.coverPrice, 4.99);
+// Not comics: a floor already set stays.
+const card = planRow({ id: 'r4', data: { category: 'Sports', name: 'Card #1', cost: 2.5, autoFloor: 9, market: 6, marketPrice: 6 } }, 'sports', { productId: '1', productName: 'Card', prices: { ungraded: 6 } }, {});
+assert.equal(card.data.autoFloor, 9, 'a sports floor already set stays');
+// The dashboard uses the same rule, so a save never puts a comic back on the cost floor.
+const caf = new Function('inventoryIsDropship', 'floorProfitRuleFor', 'roundSellPrice', 'ebayFloorPrice', 'inventoryCostBasis',
+  grab2('function inventoryComicCoverPrice(') + grab2('function inventoryComicIsRatio(') + grab2('function computeAutoFloor(') + 'return computeAutoFloor;')(
+  () => false, () => ({ profit: 0.5 }), v => Math.ceil(v), c => c > 0 ? defaultAutoFloor({ cost: c }) : 0, i => Number(i.cost || 0));
+assert.equal(caf({ category: 'Comic', name: 'Absolute Batman #3', cost: 2.5, coverPrice: 4.99 }, { on: true }), 4.99);
+assert.equal(caf({ category: 'Comic', name: 'X #1', cost: 2.5, raw: { focComicDetail: { coverPrice: 3.99 } } }, { on: true }), 3.99);
+assert.equal(caf({ category: 'Comic', name: 'Venom #1 1:25 Bradshaw', cost: 2.5, coverPrice: 4.99 }, { on: true }), 4);
+assert.equal(caf({ category: 'Pokemon TCG', name: 'Pikachu', cost: 2.5, coverPrice: 4.99 }, { on: true }), 4);
 
 // The dashboard gives an item its floor on any save (a price sync included), not only a cost change.
-const app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
 assert.ok(app.includes("['cost','costBasis','category','name','dropship','ownershipType'].some(k => k in updates) || !(inventoryAutoFloor(item) > 0))"));
 
 // ── Covers in the price sync ──
