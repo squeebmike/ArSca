@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.01.6-cover-kind-check';
+const APP_VERSION = '2026.12.01.7-live-show-picker';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -4604,7 +4604,7 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
     // So can we have both options"): Buy It Now goes in the show at its own price and stays in the shop too.
     + '<div style="display:flex;gap:6px;margin-bottom:10px"><label style="flex:1;font:11px var(--font-mono);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px"><input type="radio" name="wn-show-kind" value="auction"' + (kind === 'bin' ? '' : ' checked') + '> <b>AUCTION</b><br><span style="color:var(--dim);font-size:10px">starts at ' + pct + '% of the price or $' + min + ' (whichever is more); show only until BACK TO BUY IT NOW</span></label>'
     + '<label style="flex:1;font:11px var(--font-mono);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px"><input type="radio" name="wn-show-kind" value="bin"' + (kind === 'bin' ? ' checked' : '') + '> <b>BUY IT NOW</b><br><span style="color:var(--dim);font-size:10px">its own price, in the show and in your shop</span></label></div>'
-    + (shows.length ? '<div style="font:9px var(--font-mono);color:var(--dim);margin-bottom:4px">Pick one show or several -- each book is one listing with one stock count, so it can\'t sell twice across shows.</div><div id="wn-show-pick" style="display:grid;gap:6px;margin:0 0 6px;max-height:40vh;overflow:auto">' + shows.map((sh, k) => '<label style="display:flex;gap:8px;align-items:center;min-height:40px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font:11px var(--font-mono);color:var(--text)"><input type="checkbox" value="' + escHtml(sh.id) + '"' + (k === 0 ? ' checked' : '') + ' style="width:20px;height:20px"> ' + escHtml(when(sh.startsAt)) + ' -- ' + escHtml(sh.title || 'Whatnot show') + '</label>').join('') + '</div>'
+    + (shows.length ? '<div style="font:9px var(--font-mono);color:var(--dim);margin-bottom:4px">Pick one show or several -- each book is one listing with one stock count, so it can\'t sell twice across shows.</div><div id="wn-show-pick" style="display:grid;gap:6px;margin:0 0 6px;max-height:40vh;overflow:auto">' + shows.map((sh, k) => '<label style="display:flex;gap:8px;align-items:center;min-height:40px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font:11px var(--font-mono);color:var(--text)"><input type="checkbox" value="' + escHtml(sh.id) + '"' + (k === 0 ? ' checked' : '') + ' style="width:20px;height:20px"> ' + (sh.live ? '<b style="color:#ff4d6d">🔴 LIVE NOW</b>' : escHtml(when(sh.startsAt))) + ' -- ' + escHtml(sh.title || 'Whatnot show') + '</label>').join('') + '</div>'
       + '<div style="font:9px var(--font-mono);color:var(--dim);margin-bottom:10px">Pre-bids: turn them on for the show in Whatnot when you schedule it.</div>'
       : '<div style="font:11px var(--font-mono);color:var(--gold);margin-bottom:10px">No upcoming Whatnot show is scheduled. Schedule one in Whatnot first.</div>')
     + '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="hbtn" id="wn-show-skip">' + (shows.length ? 'SKIP' : 'CLOSE') + '</button>' + (shows.length ? '<button class="hbtn" style="color:var(--purple)" id="wn-show-go">ADD TO THE SHOW</button>' : '') + '</div>'
@@ -4619,7 +4619,7 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
     const showIds = [...m.querySelectorAll('#wn-show-pick input:checked')].map(x => x.value), status = m.querySelector('#wn-show-status');
     if(!showIds.length){ status.textContent = 'Pick at least one show.'; return; }
     const bin = (m.querySelector('input[name="wn-show-kind"]:checked') || {}).value === 'bin';
-    const showName = id => { const sh = shows.find(x => x.id === id); return sh ? when(sh.startsAt) + ' ' + (sh.title || '') : 'show'; };
+    const showName = id => { const sh = shows.find(x => x.id === id); return sh ? (sh.live ? 'LIVE NOW' : when(sh.startsAt)) + ' ' + (sh.title || '') : 'show'; };
     go.disabled = true; const perShow = []; const problems = [];
     for(const showId of showIds){
       let added = 0;
@@ -18523,7 +18523,7 @@ async function openWhatnotShowItems(){
   box.style.cssText = 'position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.7);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 10px';
   box.innerHTML = `<div style="background:var(--surf);border:1px solid var(--gold);border-radius:12px;max-width:720px;width:100%;padding:16px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-family:'Orbitron',monospace;color:var(--gold)">📋 WHAT'S IN EACH SHOW</b><button class="hbtn" id="wn-si-close">✕</button></div>
-    <select id="wn-si-show" style="width:100%;margin-bottom:10px">${shows.map(sh => `<option value="${esc(sh.id)}">${esc(new Date(sh.startsAt).toLocaleString([], { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }))} · ${esc(sh.title || 'Show')}</option>`).join('')}</select>
+    <select id="wn-si-show" style="width:100%;margin-bottom:10px">${shows.map(sh => `<option value="${esc(sh.id)}">${sh.live ? '🔴 LIVE NOW' : esc(new Date(sh.startsAt).toLocaleString([], { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }))} · ${esc(sh.title || 'Show')}</option>`).join('')}</select>
     <div id="wn-si-body" style="font-family:var(--font-mono);font-size:11px">Loading...</div></div>`;
   document.body.appendChild(box);
   box.querySelector('#wn-si-close').onclick = () => { if(box.parentNode) box.parentNode.removeChild(box); };

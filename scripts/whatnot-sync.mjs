@@ -568,7 +568,15 @@ export async function currentWhatnotShow(api, now = Date.now()) {
   const next = await nextWhatnotShow(api, now);
   return next ? { id: next.id, title: next.title || '', live: false, startsAt: next.scheduled_start_at || '' } : null;
 }
-// Every scheduled show still to come, soonest first (the show picker).
+// The show picker (2026-12-01: "Why can't I add to a show that's live now?"): the show that's live now first -- Whatnot
+// takes items into a live show's lineup (Live Studio's USE LIVE already does) -- then every scheduled one, soonest first.
+export async function pickerWhatnotShows(api, now = Date.now()) {
+  const r = await api('GET', '/shows?status=live&limit=5');
+  const live = (r.ok ? r.data?.data || [] : []).map(sh => ({ ...sh, live: true }));
+  const ids = new Set(live.map(sh => String(sh.id)));
+  return [...live, ...(await upcomingWhatnotShows(api, now)).filter(sh => !ids.has(String(sh.id)))];
+}
+// Every scheduled show still to come, soonest first.
 export async function upcomingWhatnotShows(api, now = Date.now()) {
   const r = await api('GET', '/shows?status=scheduled&limit=20&reverse=false');
   if (!r.ok) throw new Error('Whatnot shows: ' + whatnotErrorText(r));

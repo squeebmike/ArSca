@@ -56,7 +56,7 @@ import { handleFocRequest, syncFocStripeEvent, shippingSettings, runScheduledSto
 import { handleOrdersBoard, handleOrderMarkShipped } from './scripts/orders-board.mjs';
 import { handleWhatnotWebhook, handleWhatnotStatus, whatnotStoreId } from './scripts/whatnot-api.mjs';
 import { syncWhatnotShowEvents } from './scripts/whatnot-show-events.mjs';
-import { whatnotClient, runWhatnotListingSync, processWhatnotOrder, reconcileWhatnotOrders, refreshWhatnotShow, refreshRecentWhatnotShows, applyWhatnotListingCosts, nextWhatnotShow, currentWhatnotShow, whatnotShowOrders, returnUnsoldToShop, showWrapUp, addItemsToWhatnotShow, listSpotsInShow, orderBoardNotes, syncWhatnotShipments, backToBuyItNow, pullWhatnotEdits, removeDuplicateWhatnotListings, whatnotAllProducts, matchWhatnotListings, linkWhatnotListings, parseCsv, summarizeFinancialReport, whatnotInsights, whatnotErrorText , upcomingWhatnotShows, SHOW_ONLY_START, auctionRuleFrom } from './scripts/whatnot-sync.mjs';
+import { whatnotClient, runWhatnotListingSync, processWhatnotOrder, reconcileWhatnotOrders, refreshWhatnotShow, refreshRecentWhatnotShows, applyWhatnotListingCosts, nextWhatnotShow, currentWhatnotShow, whatnotShowOrders, returnUnsoldToShop, showWrapUp, addItemsToWhatnotShow, listSpotsInShow, orderBoardNotes, syncWhatnotShipments, backToBuyItNow, pullWhatnotEdits, removeDuplicateWhatnotListings, whatnotAllProducts, matchWhatnotListings, linkWhatnotListings, parseCsv, summarizeFinancialReport, whatnotInsights, whatnotErrorText , upcomingWhatnotShows, pickerWhatnotShows, SHOW_ONLY_START, auctionRuleFrom } from './scripts/whatnot-sync.mjs';
 import { handleLiveStudio } from './scripts/live-studio-api.mjs';
 import { ManaLiveStudio } from './scripts/live-studio-room.mjs';
 import { chanceWordIn } from './scripts/live-studio-model.mjs';
@@ -14114,8 +14114,8 @@ async function routeRequest(request, env, ctx) {
       const auth = await requireStoreUser(request, env, storeId, ['owner','admin','manager']);
       if (auth.error) return auth.error;
       if (storeId !== whatnotStoreId(env) || !env.WHATNOT_API_KEY) return json({ ok: false, error: 'Whatnot is not connected to this store' }, 403);
-      const shows = await upcomingWhatnotShows(whatnotClient(env));
-      return json({ ok: true, shows: shows.map(sh => ({ id: sh.id, title: sh.title, startsAt: sh.scheduled_start_at, url: sh.url || '' })) });
+      const shows = await pickerWhatnotShows(whatnotClient(env));
+      return json({ ok: true, shows: shows.map(sh => ({ id: sh.id, title: sh.title, startsAt: sh.scheduled_start_at, url: sh.url || '', live: !!sh.live })) });
     }
     // POST /whatnot/ended-auctions-to-bin { preview } -- ONE TAP (store, 2026-11-13: "add the 1 tap from last week's
     // auctions to the bin ... and put them back to the prices in dashboard"): every book still in stock that's set to
