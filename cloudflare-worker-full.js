@@ -17314,6 +17314,14 @@ async function routeRequest(request, env, ctx) {
                   if (product.productId && /^comic books\b/i.test(product.consoleName || '') && savedUpcs.includes(req.upc)) {
                     const wantRatio = req.cover ? comicCoverHint(req.cover).ratio : '';
                     const gotRatio = ratioOf(product.productName);
+                    // Virgin / foil / sketch / 2nd print have to agree too (Jean Grey #1 Ito: its barcode is also on
+                    // PriceCharting's "[Ito Virgin]", $199.99 -- 2026-12-01).
+                    const KINDS = [/\bvirgin\b/i, /\bfoil\b/i, /\b(?:sketch|blank)\b/i, /\bfacsimile\b/i, /\bnewsstand\b/i, /\b(?:2nd|second|3rd|third)\s+print/i];
+                    const kindOff = req.cover && KINDS.some(re => re.test(req.cover) !== re.test(product.productName || ''));
+                    if (kindOff) {
+                      lastError = 'This barcode is on PriceCharting as "' + product.productName + '", a different kind of cover -- the publisher used one barcode for more than one cover';
+                      break;
+                    }
                     if (req.cover && wantRatio !== gotRatio) {
                       lastError = 'This barcode is on PriceCharting as "' + product.productName + '", a different cover' + (gotRatio ? ' (1:' + gotRatio + ')' : '') + ' -- the publisher used one barcode for more than one cover';
                       break;
