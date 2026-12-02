@@ -46,7 +46,7 @@ assert.deepEqual(by('issue'), [['Saga #1', ['Saga #1 Cvr A', 'Saga #1 Cvr B']]])
 assert.deepEqual(by('run'), [['X-Force', ['X-Force #1', 'X-Force #2', 'X-Force #3']]]);
 
 // Building a bundle saves its shipping and offers the Whatnot show picker.
-assert.match(app, /const ship = await bundleShippingFields\(items\);\n  const containerUpdates = \{\n    name, category, price, market:price, qty:1, cost:totalCost, \.\.\.ship,/);
+assert.match(app, /const ship = await bundleShippingFields\(items\);\n(?:  const description = [^\n]*\n)?  const containerUpdates = \{\n    name, category, price, market:price, qty:1, cost:totalCost, \.\.\.ship,/);
 assert.match(app, /return pkg \? \{ shipWeightOz:pkg\.weightOz, shipDims:`\$\{pkg\.length\} x \$\{pkg\.width\} x \$\{pkg\.height\}` \} : \{\};/);
 assert.match(app, /if\(containerId && typeof window\.openWhatnotShowPicker === 'function'\) window\.openWhatnotShowPicker\(\[containerId\],/);
 assert.match(app, /\['shipWeightOz',0,'num'\], \['shipDims',''\],/, 'the weight survives later edits');

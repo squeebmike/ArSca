@@ -39,7 +39,7 @@ console.log('Connecting set bundles, the Connecting filter, arrived covers to th
   const across = fn(['MIDNIGHT FANTASTIC FOUR #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT', 'MIDNIGHT SPIDER-MAN #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT', 'MIDNIGHT X-MEN #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT'].map(name => ({ name })), 3, true, 'CLAYTON CRAIN 3 PART CONNECTING');
   assert.equal(across.name, 'CLAYTON CRAIN CONNECTING -- COMPLETE 3-COVER SET -- MIDNIGHT FANTASTIC FOUR #1 + MIDNIGHT SPIDER-MAN #1 + MIDNIGHT X-MEN #1 (CVR F)');
   assert.ok(src.includes('await createInventoryBundleSets(sets, j.name, j.price, { description: j.description }); made += sets.length;'));
-  assert.ok(/\.\.\.\(extra\.description \? \{ description:/.test(src), 'the bundle keeps the description');
+  assert.ok(/const description = extra\.description \|\| /.test(src) && /\.\.\.\(description \? \{ description: String\(description\)/.test(src), 'the bundle keeps the description');
   assert.ok(fs.readFileSync('scripts/whatnot-sync.mjs', 'utf8').includes("!/\\bbooks? in this bundle\\b/i.test(String(item.description || ''))"), 'Whatnot lists the books once');
   console.log('Connecting bundle names and descriptions say exactly what is in them: passed'); }
 // 2026-11-28: "Yes build it" -- several of the same set make ONE bundle listing with a quantity, each set remembered.
