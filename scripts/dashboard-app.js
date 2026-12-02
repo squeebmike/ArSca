@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.01.7-live-show-picker';
+const APP_VERSION = '2026.12.02.1-comic-bundles';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -11145,12 +11145,14 @@ function comicInventoryTitleHint(item = {}){
   const detail=item.focComicDetail||item.raw?.focComicDetail||{};
   const metadata=item.comicMetadata||item.raw?.comicMetadata||{};
   const name=String(item.name||item.title||item.raw?.name||'').replace(/\s+/g,' ').trim();
-  const series=String(item.series||metadata.seriesName||metadata.series||detail.seriesName||'').replace(/\s+/g,' ').trim();
+  // (2026-12-02) Series from the name when the book has none; no leading "The" -- the same as the overnight sync.
+  const nameSeries=(name.split(' -- ')[0].match(/^(.*?)\s*#\s*\d/)||[])[1]||'';
+  const series=String(item.series||metadata.seriesName||metadata.series||detail.seriesName||nameSeries||'').replace(/\s+/g,' ').trim().replace(/^the\s+/i,'');
   if(!series)return null;
   let issue=String(item.issue||item.issueNumber||metadata.number||metadata.issueNumber||detail.number||'').replace(/^#/,'').trim();
   if(!issue)issue=(name.match(/#\s*(\d+(?:\.\d+)?[a-z]?)\b/i)||[])[1]||'';
   const escaped=series.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  const cover=[name.replace(new RegExp(escaped,'i'),' '),item.variant||'']
+  const cover=[name.replace(new RegExp(escaped,'i'),' ').replace(/^.*?#\s*\d+(?:\.\d+)?[a-z]?\b/i,' '),item.variant||'']
     .join(' ').replace(/#\s*\d+(?:\.\d+)?[a-z]?\b/i,' ').replace(/--/g,' ').replace(/\s+/g,' ').trim();
   // FOC one-shots carry no issue number; PriceCharting lists them as #1.
   return {series,issue:issue||'1',cover};
@@ -11313,7 +11315,7 @@ async function buildLiveComicPriceSyncProposal(options = {}){
       }
       // (2026-12-01) Never price a regular cover from its virgin / foil / sketch / 2nd print / other ratio (Jean Grey #1
       // Ito priced from "[Ito Virgin]" at $199.99) -- the same check as the overnight sync.
-      const kindOff=comicKindMismatch([item.name,item.title,item.variant].filter(Boolean).join(' '),product.productName||'');
+      const kindOff=(item.pricechartingLinkedByHand||item.raw?.pricechartingLinkedByHand)&&String(item.pricechartingProductId||'')===String(productId)?'':comicKindMismatch([item.name,item.title,item.variant].filter(Boolean).join(' '),product.productName||'');
       if(kindOff){
         summary.noMatch++;
         summary.issues.push({item:{...item},type:'no-match',title:'PriceCharting matched a different cover ('+kindOff+')',reason:'"'+(product.productName||'')+'" is not this cover. Paste this cover\'s PriceCharting page in its PriceCharting box.',providerId:'PriceCharting #'+productId});
@@ -15351,6 +15353,8 @@ const BUILT_IN_ITEM_SIMPLE_FIELDS = [
   // Automatic floor (cost + minimum profit after eBay fees) -- see
   // computeAutoFloor. Listed here so it survives every later save.
   ['autoFloor',0,'num'],
+  // A PriceCharting link the store pasted itself (2026-12-02): the cover-kind check never drops it.
+  ['pricechartingLinkedByHand',false,'bool'],
   // The exact PokemonPriceTracker printing this copy is ("Unlimited",
   // "1st Edition Holofoil"...) and whether a person picked it -- see
   // pptEditionPrinting.
@@ -23257,8 +23261,12 @@ function computeEbayListingFields(item){
   // actually sells a multi-item lot is seeing exactly what's in it, so this
   // lists the bundled items by name instead of pretending it's one card.
   const bundleMemberNames = Array.isArray(item.bundleMemberNames) ? item.bundleMemberNames.filter(Boolean) : [];
+  // (2026-12-02) A bundle with its own description (every comic bundle now: each book, its cover, the cover artists,
+  // the creators and the story) lists that; else each book by its clean name ("X -- X" printed the name twice).
+  const bundleText = String(item.description || '').trim();
   const renderedBodyText = (item.isBundle && bundleMemberNames.length)
-    ? ['This lot includes ' + bundleMemberNames.length + ' items:', bundleMemberNames.map(n => '• ' + n).join('\n'), 'All items in this lot ship together.'].join('\n\n')
+    ? (bundleText ? bundleText + (/ship together/i.test(bundleText) ? '' : '\n\nAll items in this lot ship together.')
+      : ['This lot includes ' + bundleMemberNames.length + ' items:', bundleMemberNames.map(n => '• ' + String(n).split(' -- ')[0].trim()).join('\n'), 'All items in this lot ship together.'].join('\n\n'))
     : renderEbayDescriptionTemplate(template, tokens);
   const comicPresaleLabel = isComic && isPresaleItem ? (releaseDateLabel || '') : null;
   const bodyText = comicPresaleLabel === null ? renderedBodyText : withComicPresaleBanner(renderedBodyText, comicPresaleLabel);
@@ -23991,6 +23999,9 @@ async function submitDashboardEbayListing(id){
   const status=document.getElementById('dash-eb-status');
   const { payload, error } = collectDashboardEbayFormPayload(item);
   if(error){ toast_dash(error); return; }
+  // (2026-12-02: "which button am I actually supposed to use?") LIST ON EBAY is Buy It Now for the copies you have; an
+  // auction is always ONE copy, from 🔨 START EBAY AUCTION below (it takes that copy off everywhere else).
+  if(payload.format === 'AUCTION'){ toast_dash('LIST ON EBAY is Buy It Now. For an auction use 🔨 START EBAY AUCTION (1 COPY) below.'); return; }
   const aspectsWarning = ebayMissingHighValueAspectsWarning(payload);
   if(aspectsWarning && !confirm(aspectsWarning)) return;
   // Lets the Worker refuse a duplicate create for this exact inventory row
@@ -26842,6 +26853,8 @@ async function inventoryPcReferencePatch(item = {}){
     pricechartingProductId:verified?.id || '',
     pricechartingProductName:verified?.product?.productName || item.pricechartingProductName || '',
     providerUrl:verified?.url || item.providerUrl || '',
+    // (2026-12-02) A link the store pasted is theirs: the cover-kind check never drops it.
+    ...(verified?.id && String(verified.id) !== String(inventoryPcReferenceState.originalId || '') ? { pricechartingLinkedByHand:true } : {}),
     ...(verified?.cardNumber ? { card_number:verified.cardNumber } : {}),
     ...(verified?.printRun ? { serial_number:'/' + verified.printRun } : {}),
   };
@@ -28441,12 +28454,63 @@ function createBundleFromCandidate(idx){
 }
 // ── END Bundle Brain ─────────────────────────────────────────────────
 
+// COMIC BUNDLES (store, 2026-12-02: "Say if I want to do cover A, B, and C, will it actually say all the information on
+// it?"). Received books keep their catalog details (synopsis, writer, artist, cover artist, series, issue) in
+// focComicDetail, not comicMetadata -- 404 of 460 in-stock comics -- so a bundle of them had no synopsis or credits, was
+// named "Series #25 (3-issue run)" for three covers of ONE issue, and listed only the books' raw names. These read the
+// details wherever the book has them.
+function bundleComicDetail(i = {}){
+  const m = i.comicMetadata || i.focComicDetail || i.raw?.comicMetadata || i.raw?.focComicDetail || {};
+  const clean = String(i.name || '').split(' -- ')[0].replace(/\s+/g, ' ').trim();
+  const series = String(m.series || m.seriesName || i.series || i.raw?.series || (clean.match(/^(.*?)\s*#/) || [])[1] || '').trim();
+  const issue = String(m.issueNumber || m.number || i.issue || i.raw?.issue || (clean.match(/#\s*([0-9]+(?:\.[0-9]+)?[a-z]?)/i) || [])[1] || '').trim();
+  const letter = (clean.match(/\b(?:CVR|COVER)\s+([A-Z]{1,2})\b/i) || [])[1] || '';
+  const list = k => (Array.isArray(m[k]) ? m[k] : []).map(v => String(v || '').trim()).filter(Boolean);
+  return { meta:m, clean, series, issue, letter:letter.toUpperCase(), ratio:(clean.match(/\b1\s*:\s*\d{1,4}\b/) || [])[0] || '',
+    writers:list('writers'), artists:list('artists'), coverArtists:list('coverArtists'),
+    publisher:String(m.publisher || i.publisher || i.raw?.publisher || '').trim(), description:String(m.description || '').trim() };
+}
+// "ABSOLUTE BATMAN #25 -- CVRS A, B, C (3 COVERS)" for covers of one issue; a run keeps "#1–#3 (3-issue run)".
+function comicBundleName(items){
+  const d = items.map(bundleComicDetail);
+  const series = [...new Set(d.map(x => x.series.toUpperCase()).filter(Boolean))];
+  if(series.length !== 1 || d.some(x => !x.series)) return '';
+  const issues = [...new Set(d.map(x => x.issue).filter(Boolean))];
+  const title = d[0].series;
+  if(issues.length === 1 && d.every(x => x.issue) && d.length >= 2){
+    const letters = d.map(x => x.letter).filter(Boolean);
+    const covers = letters.length === d.length ? (letters.length === 1 ? 'CVR ' : 'CVRS ') + [...new Set(letters)].sort().join(', ') : '';
+    return [title + ' #' + issues[0], covers, '(' + d.length + ' COVER' + (d.length === 1 ? '' : 'S') + ')'].filter(Boolean).join(' -- ').replace(' -- (', ' (');
+  }
+  return '';
+}
+// What's in it, written out: every book with its cover, who did the covers, the creators, and the story once per issue.
+// "books in this bundle" is the phrase Whatnot's listing looks for, so the books aren't listed twice there.
+function comicBundleDescription(items){
+  const d = items.map(bundleComicDetail);
+  if(!d.length || d.some(x => !x.series && !x.issue)) return '';
+  const uniq = a => [...new Set(a.filter(Boolean))];
+  const issues = uniq(d.map(x => (x.series + (x.issue ? ' #' + x.issue : '')).trim()));
+  const lines = [
+    d.length + ' book' + (d.length === 1 ? '' : 's') + ' in this bundle' + (issues.length === 1 ? ' (' + issues[0] + ')' : '') + ':',
+    d.map(x => '- ' + x.clean + (x.coverArtists.length && !x.coverArtists.some(a => x.clean.toUpperCase().includes(a.split(' ').pop().toUpperCase())) ? ' (cover: ' + x.coverArtists.join(', ') + ')' : '')).join('\n'),
+  ];
+  const covers = uniq(d.flatMap(x => x.coverArtists)), writers = uniq(d.flatMap(x => x.writers)), artists = uniq(d.flatMap(x => x.artists));
+  const credits = [covers.length ? 'Covers by ' + covers.join(', ') + '.' : '', writers.length ? 'Written by ' + writers.join(', ') + '.' : '', artists.length ? 'Art by ' + artists.join(', ') + '.' : '', d[0].publisher ? 'Published by ' + d[0].publisher + '.' : ''].filter(Boolean).join(' ');
+  if(credits) lines.push(credits);
+  // The story once per issue (three covers of one book are one synopsis).
+  const seen = new Set(), told = d.filter(x => { if(!x.description || seen.has(x.description)) return false; seen.add(x.description); return true; });
+  if(told.length) lines.push(told.map(x => (told.length > 1 ? x.clean + ': ' : '') + x.description).join('\n\n'));
+  if(d.length > 1) lines.push('All ' + d.length + ' books ship together.');
+  return lines.join('\n\n').slice(0, 3000);
+}
 function suggestBundleName(items){
   const comics = items.filter(i => qplCategoryKey(i.category) === 'comic');
+  if(comics.length === items.length && comics.length >= 2){ const named = comicBundleName(comics); if(named) return named; }
   if(comics.length === items.length && comics.length >= 2){
-    const seriesNames = [...new Set(comics.map(i => i.comicMetadata?.series || i.set || 'Series'))];
+    const seriesNames = [...new Set(comics.map(i => i.comicMetadata?.series || bundleComicDetail(i).series || i.set || 'Series'))];
     if(seriesNames.length === 1){
-      const nums = comics.map(i => parseFloat(i.comicMetadata?.issueNumber ?? i.issue) || 0).filter(n => n > 0).sort((a,b) => a-b);
+      const nums = comics.map(i => parseFloat(i.comicMetadata?.issueNumber ?? (i.issue || bundleComicDetail(i).issue)) || 0).filter(n => n > 0).sort((a,b) => a-b);
       if(nums.length === comics.length){
         const lo = nums[0], hi = nums[nums.length-1];
         return `${seriesNames[0]} #${lo}${hi!==lo?'–#'+hi:''} (${comics.length}-issue run)`;
@@ -28484,24 +28548,27 @@ function collectBundleMemberPhotos(items){
 // with no comic metadata on any member, correctly get null (no synopsis
 // panel at all) rather than an empty/misleading one.
 function buildBundleComicMetadata(items){
-  const comics = items.filter(i => qplCategoryKey(i.category) === 'comic' && i.comicMetadata);
+  // (2026-12-02) The book's catalog details too (focComicDetail, kept from receiving), not only comicMetadata.
+  const comics = items.filter(i => qplCategoryKey(i.category) === 'comic').map(i => ({ i, d:bundleComicDetail(i) })).filter(x => x.d.series || x.d.description);
   if(!comics.length) return null;
   const uniq = arr => [...new Set(arr)].filter(Boolean);
-  const listField = field => uniq(comics.flatMap(i => Array.isArray(i.comicMetadata[field]) ? i.comicMetadata[field] : []));
-  const seriesNames = uniq(comics.map(i => i.comicMetadata.series || i.comicMetadata.seriesName));
-  const numbers = uniq(comics.map(i => i.comicMetadata.issueNumber || i.comicMetadata.number));
-  const description = comics
-    .map(i => (i.name || 'Item') + (i.comicMetadata.description ? ': ' + i.comicMetadata.description : ''))
+  const listField = field => uniq(comics.flatMap(({ d }) => Array.isArray(d.meta[field]) ? d.meta[field] : []));
+  const seriesNames = uniq(comics.map(({ d }) => d.series));
+  const numbers = uniq(comics.map(({ d }) => d.issue));
+  // Each story once: three covers of one book carry the same synopsis. More than one story: each labeled by its book.
+  const seen = new Set();
+  const stories = comics.filter(({ d }) => { if(!d.description || seen.has(d.description)) return false; seen.add(d.description); return true; });
+  const description = stories.map(({ i, d }) => (stories.length > 1 ? (i.name || d.clean || 'Item') + ': ' : '') + d.description)
     .join('\n\n')
     .slice(0, 2000);
   return {
     series: seriesNames.join(' / '), seriesName: seriesNames.join(' / '),
     issueNumber: numbers.join(', '), number: numbers.join(', '),
-    publisher: comics[0].comicMetadata.publisher || '',
+    publisher: comics[0].d.publisher || '',
     description,
     writers: listField('writers'), artists: listField('artists'), coverArtists: listField('coverArtists'),
     characters: listField('characters'), teams: listField('teams'),
-    credits: comics.flatMap(i => Array.isArray(i.comicMetadata.credits) ? i.comicMetadata.credits : []).slice(0, 20),
+    credits: comics.flatMap(({ d }) => Array.isArray(d.meta.credits) ? d.meta.credits : []).slice(0, 20),
   };
 }
 
@@ -28594,9 +28661,10 @@ async function createInventoryBundleSets(sets, name, price, extra = {}){
   const thumbSource = first.find(i => i.thumbnail || i.imageUrl);
   const comicMetadata = buildBundleComicMetadata(first);
   const ship = await bundleShippingFields(first);
+  const description = extra.description || (first.every(i => qplCategoryKey(i.category) === 'comic') ? comicBundleDescription(first) : '');
   const containerUpdates = {
     name, category, price, market:price, qty:sets.length, cost:Math.round(setCost * 100) / 100, ...ship,
-    ...(extra.description ? { description: String(extra.description).slice(0, 3000) } : {}),
+    ...(description ? { description: String(description).slice(0, 3000) } : {}),
     productType:'bundle', isBundle:true,
     bundleSets: sets.map(set => set.map(i => i.id)),
     bundleMemberIds: sets.flat().map(i => i.id),
@@ -28625,9 +28693,10 @@ async function createInventoryBundle(items, name, price, extra = {}){
   const thumbSource = items.find(i => i.thumbnail || i.imageUrl);
   const comicMetadata = buildBundleComicMetadata(items);
   const ship = await bundleShippingFields(items);
+  const description = extra.description || (items.every(i => qplCategoryKey(i.category) === 'comic') ? comicBundleDescription(items) : '');
   const containerUpdates = {
     name, category, price, market:price, qty:1, cost:totalCost, ...ship,
-    ...(extra.description ? { description: String(extra.description).slice(0, 3000) } : {}),
+    ...(description ? { description: String(description).slice(0, 3000) } : {}),
     productType:'bundle', isBundle:true,
     bundleMemberIds: items.map(i => i.id),
     bundleMemberNames: items.map(i => i.name),
@@ -28682,9 +28751,10 @@ async function refreshBundleInfo(containerId){
   const photos = collectBundleMemberPhotos(members);
   const comicMetadata = buildBundleComicMetadata(members);
   const ship = await bundleShippingFields(members);
+  const description = !String(container.description || '').trim() && members.every(i => qplCategoryKey(i.category) === 'comic') ? comicBundleDescription(members) : '';
   try {
-    await updateBuiltInInventoryItem(container, { photos, ...ship, ...(comicMetadata ? { comicMetadata } : {}) });
-    Object.assign(container, ship);
+    await updateBuiltInInventoryItem(container, { photos, ...ship, ...(comicMetadata ? { comicMetadata } : {}), ...(description ? { description } : {}) });
+    Object.assign(container, ship, description ? { description } : {});
     container.photos = photos;
     if(comicMetadata) container.comicMetadata = comicMetadata;
     toast_dash('Bundle photos and comic info refreshed from its ' + members.length + ' member item(s)');

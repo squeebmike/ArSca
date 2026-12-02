@@ -67,8 +67,8 @@ assert.deepEqual(matchItems(shop, 'pikachus?').map(i => i.name), ['Pikachu V'], 
 assert.equal(matchItems(shop, 'recommend some pokemon').length, 2);
 // Upcoming comics and what to read.
 const comics = [
-  { title: 'Absolute Batman #25', onSale: '2026-12-09', publisher: 'DC', writer: 'Scott Snyder', artist: 'Nick Dragotta', price: 4.99, url: '/comics/search?q=Absolute%20Batman%20%2325' },
-  { title: 'Amazing Spider-Man #1005', onSale: '2026-12-09', publisher: 'Marvel', writer: 'Joe Kelly', price: 4.99, url: '/comics/search?q=Amazing' },
+  { title: 'Absolute Batman #25', onSale: '2099-12-09', publisher: 'DC', writer: 'Scott Snyder', artist: 'Nick Dragotta', price: 4.99, url: '/comics/search?q=Absolute%20Batman%20%2325' },
+  { title: 'Amazing Spider-Man #1005', onSale: '2099-12-09', publisher: 'Marvel', writer: 'Joe Kelly', price: 4.99, url: '/comics/search?q=Amazing' },
 ];
 assert.deepEqual(matchComics(comics, 'when does the next batman come out?').map(c => c.title), ['Absolute Batman #25']);
 assert.equal(matchComics(comics, 'what comics are coming out?').length, 2, 'the soonest when nothing is named');
@@ -83,7 +83,7 @@ const r = await askByteRider({ question: 'In magic, can I respond to a trigger?'
 assert.match(seen, /OFFICIAL RULES[\s\S]*117\.3b The player who had priority/);
 assert.deepEqual(r.items.at(-1), { name: 'Ask the MTG Judge', price: null, url: '/mtg-judge' });
 const c2 = await askByteRider({ question: 'what batman books are coming out?' }, { items: async () => [], facts: async () => '', upcoming: async () => comics, claude: async system => { seen = system; return 'Absolute Batman #25 lands Dec 9!'; } });
-assert.match(seen, /COMICS \(with on-sale dates[\s\S]*Absolute Batman #25 -- on sale 2026-12-09/);
+assert.match(seen, /COMICS \(with on-sale dates[\s\S]*Absolute Batman #25 -- on sale 2099-12-09/);
 assert.equal(c2.items[0].url, comics[0].url);
 // The signed-in visitor's first name: one word, letters only.
 assert.equal(visitorName('mike warner'), 'Mike'); assert.equal(visitorName('<b>x</b>'), ''); assert.equal(visitorName('Robert); DROP'), '');
@@ -123,7 +123,7 @@ console.log('Ask ByteRider: facts + in-stock only, limits, safe chat');
   const { followUps, matchComics: mc } = await import('../scripts/byterider-ask.mjs');
   assert.ok(followUps('suggest a pokemon gift under $40', { items: [{}] }).includes('Anything under $20?'));
   assert.ok(followUps('hi').length === 3);
-  const list = [['Batman #1', 'DC'], ['Batman #2', 'DC'], ['Saga #70', 'Image'], ['Spawn #360', 'Image'], ['X-Men #5', 'Marvel']].map(([title, publisher], i) => ({ title, publisher, onSale: '2026-12-0' + (i + 1) }));
+  const list = [['Batman #1', 'DC'], ['Batman #2', 'DC'], ['Saga #70', 'Image'], ['Spawn #360', 'Image'], ['X-Men #5', 'Marvel']].map(([title, publisher], i) => ({ title, publisher, onSale: '2099-12-0' + (i + 1) }));
   assert.deepEqual(mc(list, 'what preorders are coming up?').map(c => c.title), ['Batman #1', 'Saga #70', 'Spawn #360', 'X-Men #5'], 'one per series');
   const site = fs.readFileSync('scripts/byterider-site.mjs', 'utf8');
   assert.match(site, /if \(!touchScreen\(\)\) setTimeout\(\(\) => input\.focus\(\), 50\);/, 'no keyboard pop on open (phones)');

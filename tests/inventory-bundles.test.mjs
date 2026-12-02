@@ -57,7 +57,7 @@ assert.match(dashboard, /async function refreshBundleInfo\(containerId\)\{/, 'mi
   assert.match(fn, /const photos = collectBundleMemberPhotos\(members\);/, 'must recompute photos from the bundle\'s current members');
   assert.match(fn, /const comicMetadata = buildBundleComicMetadata\(members\);/, 'must recompute comicMetadata from the bundle\'s current members');
   // ...ship: the bundle's one-parcel weight/size, recomputed from the same members.
-  assert.match(fn, /await updateBuiltInInventoryItem\(container, \{ photos, \.\.\.ship, \.\.\.\(comicMetadata \? \{ comicMetadata \} : \{\}\) \}\);/, 'must save the refreshed fields onto the existing container, not create a new row or touch name/price/member links');
+  assert.match(fn, /await updateBuiltInInventoryItem\(container, \{ photos, \.\.\.ship, \.\.\.\(comicMetadata \? \{ comicMetadata \} : \{\}\), \.\.\.\(description \? \{ description \} : \{\}\) \}\);/, 'must save the refreshed fields onto the existing container, not create a new row or touch name/price/member links');
 }
 assert.match(dashboard, /onclick="refreshBundleInfo\('\$\{id\}'\);closeInvRowMenu\(\)" title="Re-pulls photos and comic info from this bundle's current member items, without dissolving it">🔄 Refresh Bundle Photos\/Info<\/button>/,
   'row menu must offer Refresh Bundle Photos/Info alongside Dissolve Bundle for an in-stock bundle container');
@@ -132,8 +132,10 @@ const qplSrc = dashboard.match(/function qplCategoryKey\(category\)\{[\s\S]*?\n\
 const suggestSrc = dashboard.match(/function suggestBundleName\(items\)\{[\s\S]*?\n\}/)[0];
 const photosSrc = dashboard.match(/function collectBundleMemberPhotos\(items\)\{[\s\S]*?\n\}/)[0];
 const comicMetaSrc = dashboard.match(/function buildBundleComicMetadata\(items\)\{[\s\S]*?\n\}/)[0];
+// (2026-12-02) The comic-bundle helpers they use.
+const comicHelpersSrc = ['bundleComicDetail', 'comicBundleName', 'comicBundleDescription'].map(n => dashboard.match(new RegExp('function ' + n + '\\([^)]*\\)\\{[\\s\\S]*?\\n\\}'))[0]).join('\n');
 const { suggestBundleName, collectBundleMemberPhotos, buildBundleComicMetadata } = new Function(
-  `${qplSrc}\n${suggestSrc}\n${photosSrc}\n${comicMetaSrc}\nreturn { suggestBundleName, collectBundleMemberPhotos, buildBundleComicMetadata };`
+  `${qplSrc}\n${comicHelpersSrc}\n${suggestSrc}\n${photosSrc}\n${comicMetaSrc}\nreturn { suggestBundleName, collectBundleMemberPhotos, buildBundleComicMetadata };`
 )();
 
 const run = [

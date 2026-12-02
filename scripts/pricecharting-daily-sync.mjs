@@ -212,12 +212,16 @@ export function comicFullUpc(d = {}) {
 export function comicTitleHint(d = {}) {
   const detail = d.focComicDetail || {}, meta = d.comicMetadata || {};
   const name = String(d.name || d.title || '').replace(/\s+/g, ' ').trim();
-  const series = String(d.series || meta.seriesName || meta.series || detail.seriesName || '').replace(/\s+/g, ' ').trim();
+  // (2026-12-02: "It's right there ... why is it not connected?") 174 unmatched books had no series at all, so no title
+  // search ever ran -- the series now comes from the name ("AMAZING SPIDER-MAN #1001 ..."), and a leading "The" goes
+  // ("THE AMAZING SPIDER-MAN" is PriceCharting's "Amazing Spider-Man").
+  const nameSeries = (name.split(' -- ')[0].match(/^(.*?)\s*#\s*\d/) || [])[1] || '';
+  const series = String(d.series || meta.seriesName || meta.series || detail.seriesName || nameSeries || '').replace(/\s+/g, ' ').trim().replace(/^the\s+/i, '');
   if (!series) return null;
   let issue = String(d.issue || d.issueNumber || meta.number || meta.issueNumber || detail.number || '').replace(/^#/, '').trim();
   if (!issue) issue = (name.match(/#\s*(\d+(?:\.\d+)?[a-z]?)\b/i) || [])[1] || '';
   const escaped = series.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const cover = [name.replace(new RegExp(escaped, 'i'), ' '), d.variant || '']
+  const cover = [name.replace(new RegExp(escaped, 'i'), ' ').replace(/^.*?#\s*\d+(?:\.\d+)?[a-z]?\b/i, ' '), d.variant || '']
     .join(' ').replace(/#\s*\d+(?:\.\d+)?[a-z]?\b/i, ' ').replace(/--/g, ' ').replace(/\s+/g, ' ').trim();
   return { series, issue: issue || '1', cover };
 }
@@ -322,7 +326,8 @@ export function planRow(row, kind, product, { viaTitle = false, now = Date.now()
   // A title match whose cover doesn't agree is thrown out (2026-11-30).
   if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || '') || yearMismatch(d, product); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
   // A barcode match or a saved link to another kind of cover is dropped, link and all, so the book matches again.
-  if (kind === 'comic' && !viaTitle && product?.productId) {
+  const byHand = d.pricechartingLinkedByHand === true && String(d.pricechartingProductId || '') === String(product?.productId || '');
+  if (kind === 'comic' && !viaTitle && product?.productId && !byHand) {
     const why = kindMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || '');
     if (why) {
       const { priceReview, ...clean } = checked;
