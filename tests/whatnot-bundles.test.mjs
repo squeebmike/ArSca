@@ -9,7 +9,7 @@ import { whatnotDesired } from '../scripts/whatnot-sync.mjs';
 // One parcel: the biggest package, everyone's contents, stacked.
 const comic = n => ({ data: { name: 'Absolute Batman #' + n, category: 'Comic' }, price: 5 });
 const three = bundlePackage([comic(1), comic(2), comic(3)]);
-assert.deepEqual([three.kind, three.weightOz, three.length, three.width], ['custom', 14, 12.75, 7.75]);
+assert.deepEqual([three.kind, three.weightOz, three.length, three.width], ['custom', 17, 12.75, 7.75], '3 comics: 4 oz each bagged and boarded + the mailer (2026-12-02)');
 assert.ok(three.height > packageFor({ name: 'x', category: 'Comic' }).height);
 assert.ok(bundlePackage([1, 2, 3, 4, 5, 6].map(comic)).weightOz > three.weightOz);
 const etb = bundlePackage([{ data: { name: 'Black Bolt Elite Trainer Box' } }, { data: { name: 'Pikachu', category: 'Pokemon TCG' }, price: 5 }]);

@@ -5337,7 +5337,8 @@ function buildEbayOfferBody(b, sku, locationKey, env) {
     marketplaceId: 'EBAY_US',
     format,
     listingDuration: format === 'AUCTION' ? (duration || 'DAYS_7') : (duration || 'GTC'),
-    availableQuantity: parseInt(quantity) || 1,
+    // eBay: "availableQuantity is not applicable for auction offer" (2026-12-02) -- an auction is one item, no quantity.
+    ...(format === 'AUCTION' ? {} : { availableQuantity: parseInt(quantity) || 1 }),
     categoryId: String(categoryId),
     listingDescription: toEbayHtmlDescription(description || title),
     listingPolicies,
@@ -15980,7 +15981,9 @@ async function routeRequest(request, env, ctx) {
         };
       };
       const matchingComicPcCandidates = (candidates, issue) => {
-        const seriesPhrase = normalizeComicRunText(issue.seriesName);
+        // A leading "The" never decides a series ("THE AMAZING SPIDER-MAN" vs PriceCharting's "Amazing Spider-Man").
+        const noThe = v => String(v || '').replace(/^the /, '');
+        const seriesPhrase = noThe(normalizeComicRunText(issue.seriesName));
         const number = String(issue.number || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
         const allowedYears = new Set([issue.seriesYearBegan, String(issue.coverDate || '').slice(0, 4), String(issue.storeDate || '').slice(0, 4)].map(String).filter(value => /^(?:19|20)\d{2}$/.test(value)));
         const variantWords = String(issue.issueName || issue.selectedVariant?.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(/\s+/).filter(word => word.length > 2 && !['cover','variant','issue'].includes(word));
@@ -15989,7 +15992,7 @@ async function routeRequest(request, env, ctx) {
           // PriceCharting title searches often return similarly named 2025 spin-offs
           // for a 1984 run. Require the exact title before the issue marker, the exact
           // issue number, and (when supplied) a year belonging to this Metron issue/run.
-          const seriesMatch = !!seriesPhrase && identity.series === seriesPhrase;
+          const seriesMatch = !!seriesPhrase && noThe(identity.series) === seriesPhrase;
           const numberMatch = !!number && (identity.number === number || (/^\d+$/.test(number) && new RegExp(`^${number}[a-z]$`, 'i').test(identity.number)));
           const yearMatch = !identity.explicitYear || !allowedYears.size || allowedYears.has(identity.explicitYear);
           const normalized = normalizeComicRunText(candidate.productName);

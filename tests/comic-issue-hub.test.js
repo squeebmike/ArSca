@@ -116,7 +116,7 @@ assert.match(worker,/source:'Metron'.*priceCandidates:\[\]/s,'initial comic sear
 assert.match(worker,/comic-pricecharting:/,'selected comic PriceCharting candidates should be server cached');
 assert.match(worker,/matchingComicPcCandidates/,'comic PriceCharting matches must reject non-comic categories');
 assert.match(worker,/\^comic books\\b/,'comic matching must require a real PriceCharting Comic Books catalog');
-assert.match(worker,/identity\.series === seriesPhrase/,'comic prices must match the exact series title before the issue marker');
+assert.match(worker,/noThe\(identity\.series\) === seriesPhrase/,'comic prices must match the exact series title before the issue marker (a leading "The" aside)');
 assert.match(worker,/identity\.number === number/,'comic prices must match the exact issue number');
 assert.match(worker,/new RegExp\(`\^\$\{number\}\[a-z\]\$`/,'cover-letter products such as #1A and #1B must remain attached to base issue #1');
 assert.match(worker,/const beforeIssue = issueMatch \? productName\.slice\(0, issueMatch\.index\)/,'PriceCharting identity must split the title before the issue marker');

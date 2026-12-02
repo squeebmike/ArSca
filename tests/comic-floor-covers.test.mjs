@@ -107,5 +107,25 @@ const ito = planRow({ id: 'j1', data: { category: 'Comic', name: 'JEAN GREY #1 C
 assert.equal(ito.kind, 'no-price'); assert.equal(ito.rejected, 'virgin');
 assert.equal(ito.data.pricechartingProductId, ''); assert.equal(ito.data.market, 4.99, 'the price is left alone');
 assert.ok(w.includes("const kindOff = req.cover && KINDS.some(re => re.test(req.cover) !== re.test(product.productName || ''));"), 'the Worker barcode match checks the kind too');
-assert.ok(app.includes("const kindOff=comicKindMismatch([item.name,item.title,item.variant].filter(Boolean).join(' '),product.productName||'');"), 'and the dashboard sync');
+assert.ok(app.includes("comicKindMismatch([item.name,item.title,item.variant].filter(Boolean).join(' '),product.productName||'');"), 'and the dashboard sync');
 console.log('A regular cover is never priced from its virgin, foil, sketch or 2nd print: passed');
+
+// ── "It's right there ... why is it not connected?" (Amazing Spider-Man [1:25 Bianchi] #1001) ──
+const asm = sync.comicTitleHint({ name: 'AMAZING SPIDER-MAN #1001 SIMONE BIANCHI VARIANT -- 1:25 RATIO Variant Title', series: 'THE AMAZING SPIDER-MAN' });
+assert.equal(asm.series, 'AMAZING SPIDER-MAN', 'no leading "The" -- PriceCharting calls it "Amazing Spider-Man"');
+assert.equal(asm.issue, '1001'); assert.match(asm.cover, /BIANCHI/); assert.match(asm.cover, /1:25/);
+const noSeries = sync.comicTitleHint({ name: 'ABSOLUTE BATMAN #25 CVR L CLAY MANN & NICK DRAGOTTA FOIL VAR -- Cvr L Clay Mann & Nick Dragotta Foil', issue: '25' });
+assert.equal(noSeries.series, 'ABSOLUTE BATMAN', 'a book with no series takes it from its name, so the title search runs at all');
+assert.ok(w.includes("const seriesMatch = !!seriesPhrase && noThe(identity.series) === seriesPhrase;"), 'the Worker ignores a leading "The" too');
+assert.ok(app.includes("const nameSeries=(name.split(' -- ')[0].match(/^(.*?)\\s*#\\s*\\d/)||[])[1]||'';"), 'and the dashboard sync');
+console.log('Comics with no series, or "The ...", search PriceCharting by title: passed');
+
+// A link the store pasted itself is never dropped by the cover-kind check.
+{
+  const handRow = { id: 'h1', data: { category: 'Comic', name: 'JEAN GREY #1 COVER B ITO VARIANT', cost: 2.49, market: 4.99, marketPrice: 4.99, pricechartingProductId: '15301660', pricechartingLinkedByHand: true } };
+  const p = planRow(handRow, 'comic', { productId: '15301660', productName: 'Jean Grey [Ito Virgin] #1 (2026)', consoleName: 'Comic Books Jean Grey', comicPrices: { ungraded: 9 }, prices: { ungraded: 9 } }, {});
+  assert.notEqual(p.kind, 'no-price'); assert.equal(p.data.pricechartingProductId, '15301660');
+  assert.ok(app.includes("['pricechartingLinkedByHand',false,'bool'],"), 'the flag survives every save');
+  assert.ok(app.includes("...(verified?.id && String(verified.id) !== String(inventoryPcReferenceState.originalId || '') ? { pricechartingLinkedByHand:true } : {}),"));
+  console.log('A hand-pasted PriceCharting link stays: passed');
+}

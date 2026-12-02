@@ -90,3 +90,12 @@ for (const t of ['synopsis:', 'bookName:', 'numberedLine:', 'league:', 'printRun
 assert.ok(src.includes("autograph:(item.is_signed||item.is_auto)?'Autograph':''"));
 assert.ok(src.includes('function ebayAuctionPanelHtml(') && src.includes("storeWorkerFetch('/ebay/auction'"));
 console.log('eBay auctions take one copy (never an 11th book) and the templates fill every spot, sports first: passed');
+
+// eBay: "availableQuantity is not applicable for auction offer" (2026-12-02).
+{
+  const wsrc = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
+  assert.ok(wsrc.includes("...(format === 'AUCTION' ? {} : { availableQuantity: parseInt(quantity) || 1 }),"));
+  const appsrc = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
+  assert.ok(appsrc.includes("if(payload.format === 'AUCTION'){ toast_dash('LIST ON EBAY is Buy It Now. For an auction use 🔨 START EBAY AUCTION (1 COPY) below.'); return; }"));
+  console.log('An eBay auction sends no quantity; LIST ON EBAY is Buy It Now only: passed');
+}

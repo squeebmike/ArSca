@@ -94,12 +94,15 @@ export function packageFor(d = {}, price = 0) {
 // package with everyone's contents inside, stacked. members: [{ data, price }].
 // Flat things stack thin; boxes add their own height.
 const STACK_IN = { pwe: 0.05, bubble: 0.1, pack: 0.25, comic: 0.2, slab: 0.5 };
+export const BUNDLE_CONTENTS_OZ = { comic: 4 };
 export function bundlePackage(members = []) {
   const pkgs = members.map(m => packageFor(m?.data || m || {}, Number(m?.price) || 0));
   if (!pkgs.length) return null;
   const vol = p => p.length * p.width * p.height;
   const biggest = pkgs.reduce((a, b) => (vol(b) > vol(a) ? b : a));
-  const contentsOz = pkgs.reduce((n, p) => n + p.contentsOz, 0);
+  // (2026-12-02: "3 comics should weigh enough for Whatnot") A comic in a bundle counts 4 oz -- bagged and boarded,
+  // and the card stock / foil covers bundles are made of run heavier than a plain 3 oz book. 3 comics: 17 oz, not 14.
+  const contentsOz = pkgs.reduce((n, p) => n + Math.max(p.contentsOz, BUNDLE_CONTENTS_OZ[p.kind] || 0), 0);
   const packing = Math.max(0, biggest.weightOz - biggest.contentsOz);
   const extra = pkgs.filter(p => p !== biggest).reduce((n, p) => n + (STACK_IN[p.kind] ?? p.height), 0);
   const height = Math.ceil((biggest.height + extra) * 4) / 4;

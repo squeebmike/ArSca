@@ -11145,12 +11145,14 @@ function comicInventoryTitleHint(item = {}){
   const detail=item.focComicDetail||item.raw?.focComicDetail||{};
   const metadata=item.comicMetadata||item.raw?.comicMetadata||{};
   const name=String(item.name||item.title||item.raw?.name||'').replace(/\s+/g,' ').trim();
-  const series=String(item.series||metadata.seriesName||metadata.series||detail.seriesName||'').replace(/\s+/g,' ').trim();
+  // (2026-12-02) Series from the name when the book has none; no leading "The" -- the same as the overnight sync.
+  const nameSeries=(name.split(' -- ')[0].match(/^(.*?)\s*#\s*\d/)||[])[1]||'';
+  const series=String(item.series||metadata.seriesName||metadata.series||detail.seriesName||nameSeries||'').replace(/\s+/g,' ').trim().replace(/^the\s+/i,'');
   if(!series)return null;
   let issue=String(item.issue||item.issueNumber||metadata.number||metadata.issueNumber||detail.number||'').replace(/^#/,'').trim();
   if(!issue)issue=(name.match(/#\s*(\d+(?:\.\d+)?[a-z]?)\b/i)||[])[1]||'';
   const escaped=series.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  const cover=[name.replace(new RegExp(escaped,'i'),' '),item.variant||'']
+  const cover=[name.replace(new RegExp(escaped,'i'),' ').replace(/^.*?#\s*\d+(?:\.\d+)?[a-z]?\b/i,' '),item.variant||'']
     .join(' ').replace(/#\s*\d+(?:\.\d+)?[a-z]?\b/i,' ').replace(/--/g,' ').replace(/\s+/g,' ').trim();
   // FOC one-shots carry no issue number; PriceCharting lists them as #1.
   return {series,issue:issue||'1',cover};
@@ -11313,7 +11315,7 @@ async function buildLiveComicPriceSyncProposal(options = {}){
       }
       // (2026-12-01) Never price a regular cover from its virgin / foil / sketch / 2nd print / other ratio (Jean Grey #1
       // Ito priced from "[Ito Virgin]" at $199.99) -- the same check as the overnight sync.
-      const kindOff=comicKindMismatch([item.name,item.title,item.variant].filter(Boolean).join(' '),product.productName||'');
+      const kindOff=(item.pricechartingLinkedByHand||item.raw?.pricechartingLinkedByHand)&&String(item.pricechartingProductId||'')===String(productId)?'':comicKindMismatch([item.name,item.title,item.variant].filter(Boolean).join(' '),product.productName||'');
       if(kindOff){
         summary.noMatch++;
         summary.issues.push({item:{...item},type:'no-match',title:'PriceCharting matched a different cover ('+kindOff+')',reason:'"'+(product.productName||'')+'" is not this cover. Paste this cover\'s PriceCharting page in its PriceCharting box.',providerId:'PriceCharting #'+productId});
@@ -15351,6 +15353,8 @@ const BUILT_IN_ITEM_SIMPLE_FIELDS = [
   // Automatic floor (cost + minimum profit after eBay fees) -- see
   // computeAutoFloor. Listed here so it survives every later save.
   ['autoFloor',0,'num'],
+  // A PriceCharting link the store pasted itself (2026-12-02): the cover-kind check never drops it.
+  ['pricechartingLinkedByHand',false,'bool'],
   // The exact PokemonPriceTracker printing this copy is ("Unlimited",
   // "1st Edition Holofoil"...) and whether a person picked it -- see
   // pptEditionPrinting.
@@ -23995,6 +23999,9 @@ async function submitDashboardEbayListing(id){
   const status=document.getElementById('dash-eb-status');
   const { payload, error } = collectDashboardEbayFormPayload(item);
   if(error){ toast_dash(error); return; }
+  // (2026-12-02: "which button am I actually supposed to use?") LIST ON EBAY is Buy It Now for the copies you have; an
+  // auction is always ONE copy, from 🔨 START EBAY AUCTION below (it takes that copy off everywhere else).
+  if(payload.format === 'AUCTION'){ toast_dash('LIST ON EBAY is Buy It Now. For an auction use 🔨 START EBAY AUCTION (1 COPY) below.'); return; }
   const aspectsWarning = ebayMissingHighValueAspectsWarning(payload);
   if(aspectsWarning && !confirm(aspectsWarning)) return;
   // Lets the Worker refuse a duplicate create for this exact inventory row
@@ -26846,6 +26853,8 @@ async function inventoryPcReferencePatch(item = {}){
     pricechartingProductId:verified?.id || '',
     pricechartingProductName:verified?.product?.productName || item.pricechartingProductName || '',
     providerUrl:verified?.url || item.providerUrl || '',
+    // (2026-12-02) A link the store pasted is theirs: the cover-kind check never drops it.
+    ...(verified?.id && String(verified.id) !== String(inventoryPcReferenceState.originalId || '') ? { pricechartingLinkedByHand:true } : {}),
     ...(verified?.cardNumber ? { card_number:verified.cardNumber } : {}),
     ...(verified?.printRun ? { serial_number:'/' + verified.printRun } : {}),
   };
