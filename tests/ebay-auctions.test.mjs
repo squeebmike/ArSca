@@ -99,3 +99,18 @@ console.log('eBay auctions take one copy (never an 11th book) and the templates 
   assert.ok(appsrc.includes("if(payload.format === 'AUCTION'){ toast_dash('LIST ON EBAY is Buy It Now. For an auction use 🔨 START EBAY AUCTION (1 COPY) below.'); return; }"));
   console.log('An eBay auction sends no quantity; LIST ON EBAY is Buy It Now only: passed');
 }
+
+// eBay: "To require immediate payment, you must specify a Buy It Now price" (2026-12-03).
+{
+  const wsrc = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
+  const body = new Function('toEbayHtmlDescription', 'ebayPricingSummary', wsrc.slice(wsrc.indexOf('function buildEbayOfferBody('), wsrc.indexOf('\n}\n', wsrc.indexOf('function buildEbayOfferBody(')) + 2) + 'return buildEbayOfferBody;')(t => t, () => ({}));
+  const env = { EBAY_PAYMENT_POLICY_ID: 'pay1' };
+  const auc = body({ title: 'X', price: 5, format: 'AUCTION', auctionStartPrice: 5, duration: 'DAYS_7' }, 'auc-1', 'loc', env);
+  assert.equal(auc.listingPolicies.immediatePay, false, 'an auction with no Buy It Now turns immediate payment off');
+  assert.equal(auc.availableQuantity, undefined, 'and sends no quantity');
+  const aucBin = body({ title: 'X', price: 5, format: 'AUCTION', auctionStartPrice: 5, auctionBinPrice: 9, duration: 'DAYS_7' }, 'auc-2', 'loc', env);
+  assert.equal(aucBin.listingPolicies.immediatePay, undefined, 'with a Buy It Now the store policy stands');
+  const bin = body({ title: 'X', price: 5, quantity: 3 }, 'lba-1', 'loc', env);
+  assert.equal(bin.listingPolicies.immediatePay, undefined); assert.equal(bin.availableQuantity, 3);
+  console.log('eBay auctions: no immediate payment without a Buy It Now: passed');
+}

@@ -16,7 +16,7 @@ assert.match(dashboard, /return !\['sold','archived','returned','deleted','bundl
 // ── Bundle eligibility: sellable, non-bundle items. (2026-11-16) a row with several copies can go in too -- the copies
 // that go in are split off into their own one-copy rows first (splitInventoryCopies), so members are still single copies.
 assert.match(dashboard, /function inventoryItemBundleEligible\(item\)\{\s*\n\s*return !!item && inventoryItemIsSellable\(item\) && inventoryAvailableQuantity\(item\) >= 1 && !item\.isBundle;/, 'inventoryItemBundleEligible must require sellable + in stock + not already a bundle');
-assert.match(dashboard, /if\(inventoryAvailableQuantity\(it\) === 1\) items\.push\(it\);\s*\n\s*else items\.push\(\.\.\.await splitInventoryCopies\(it, want\)\);/, 'a multi-copy row is split before it goes in');
+assert.match(dashboard, /if\(inventoryAvailableQuantity\(it\) === want && want === 1 && k === count - 1\) set\.push\(it\);\s*\n\s*else set\.push\(\.\.\.await splitInventoryCopies\(it, want\)\);/, 'a multi-copy row is split before it goes in (one set per bundle, 2026-12-03)');
 
 // ── Draft selection state + UI ──
 assert.match(dashboard, /function toggleBundleDraft\(id\)\{/, 'missing toggleBundleDraft');
@@ -143,7 +143,7 @@ const run = [
   { category:'Comics', comicMetadata:{ series:'Amazing Spider-Man', issueNumber:'301' } },
   { category:'Comics', comicMetadata:{ series:'Amazing Spider-Man', issueNumber:'302' } },
 ];
-assert.equal(suggestBundleName(run), 'Amazing Spider-Man #300–#302 (3-issue run)', 'a consecutive same-series comic run must be named after the issue range');
+assert.equal(suggestBundleName(run), 'Amazing Spider-Man #300–#302 BUNDLE (3-issue run)', 'a consecutive same-series comic run must be named after the issue range');
 
 const mixedSeries = [
   { category:'Comics', comicMetadata:{ series:'Batman', issueNumber:'1' } },

@@ -149,7 +149,7 @@ console.log('whatnot tools checks passed');
   assert.match(app, /if\(item\.whatnotShowOnly === true && nextData\.whatnotShowOnly !== true && nextData\.sellOnWhatnot === true\) backToBuyItNowIds\(/, 'Auction -> Buy It Now returns it to the shop');
   const worker = (await import('node:fs')).readFileSync('cloudflare-worker-full.js', 'utf8');
   assert.match(worker, /url\.pathname === '\/whatnot\/show-only' && request\.method === 'POST'/);
-  assert.match(worker, /\{ auction: auctionRuleFrom\(deps\.listingSettings\) \}\);/, 'the starting bid rule from Settings');
+  assert.match(worker, /\{ auction: parsed\.data\?\.full === true \? \{ percent: 100, min: 1 \} : auctionRuleFrom\(deps\.listingSettings\) \}\);/, 'the starting bid rule from Settings (or the item\'s own price, 2026-12-03)');
 }
 // WHATNOT MODE: Off / Buy It Now / Auction (show only).
 {
@@ -189,8 +189,8 @@ console.log('whatnot tools checks passed');
   assert.deepEqual(calls[1][2], { transaction_type: 'buy_it_now', reserve_for_live: false, shows: { strategy: 'ADD', show_ids: ['show-9'] } });
   assert.equal(kv.get('whatnot-link:S:b').auction, undefined); assert.deepEqual(kv.get('whatnot-link:S:b').shows, ['show-9']);
   const dash = fs.readFileSync('scripts/dashboard-app.js', 'utf8'), wk = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
-  assert.ok(dash.includes('<input type="radio" name="wn-show-kind" value="bin"') && dash.includes("...(bin ? { bin:true } : {})"));
-  assert.ok(wk.includes("const bin = parsed.data?.bin === true;") && wk.includes("bin ? { bin: true } : { auction: auctionRuleFrom(deps.listingSettings) }"));
+  assert.ok(dash.includes('<input type="radio" name="wn-show-kind" value="bin"') && dash.includes("...(bin ? { bin:true } : full ? { full:true } : {})"));
+  assert.ok(wk.includes("const bin = parsed.data?.bin === true;") && wk.includes("bin ? { bin: true } : { auction: parsed.data?.full === true ? { percent: 100, min: 1 } : auctionRuleFrom(deps.listingSettings) }"));
   console.log('Whatnot: Buy It Now in a show: passed');
 }
 { const html = fs.readFileSync('dashboard.html', 'utf8'), dash = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
