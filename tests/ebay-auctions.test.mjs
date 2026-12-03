@@ -100,17 +100,34 @@ console.log('eBay auctions take one copy (never an 11th book) and the templates 
   console.log('An eBay auction sends no quantity; LIST ON EBAY is Buy It Now only: passed');
 }
 
-// eBay: "To require immediate payment, you must specify a Buy It Now price" (2026-12-03).
+// eBay: "To require immediate payment, you must specify a Buy It Now price" (2026-12-03): an auction with no Buy It Now
+// uses a payment policy without immediate payment (found on the account or made once).
 {
   const wsrc = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
   const body = new Function('toEbayHtmlDescription', 'ebayPricingSummary', wsrc.slice(wsrc.indexOf('function buildEbayOfferBody('), wsrc.indexOf('\n}\n', wsrc.indexOf('function buildEbayOfferBody(')) + 2) + 'return buildEbayOfferBody;')(t => t, () => ({}));
   const env = { EBAY_PAYMENT_POLICY_ID: 'pay1' };
-  const auc = body({ title: 'X', price: 5, format: 'AUCTION', auctionStartPrice: 5, duration: 'DAYS_7' }, 'auc-1', 'loc', env);
-  assert.equal(auc.listingPolicies.immediatePay, false, 'an auction with no Buy It Now turns immediate payment off');
-  assert.equal(auc.availableQuantity, undefined, 'and sends no quantity');
-  const aucBin = body({ title: 'X', price: 5, format: 'AUCTION', auctionStartPrice: 5, auctionBinPrice: 9, duration: 'DAYS_7' }, 'auc-2', 'loc', env);
-  assert.equal(aucBin.listingPolicies.immediatePay, undefined, 'with a Buy It Now the store policy stands');
+  const auc = body({ title: 'X', price: 5, format: 'AUCTION', auctionStartPrice: 5, duration: 'DAYS_7', paymentPolicyId: 'payAuction' }, 'auc-1', 'loc', env);
+  assert.equal(auc.listingPolicies.paymentPolicyId, 'payAuction', 'the auction payment policy');
+  assert.equal(auc.availableQuantity, undefined, 'and no quantity');
   const bin = body({ title: 'X', price: 5, quantity: 3 }, 'lba-1', 'loc', env);
-  assert.equal(bin.listingPolicies.immediatePay, undefined); assert.equal(bin.availableQuantity, 3);
-  console.log('eBay auctions: no immediate payment without a Buy It Now: passed');
+  assert.equal(bin.listingPolicies.paymentPolicyId, 'pay1', 'Buy It Now keeps the store policy'); assert.equal(bin.availableQuantity, 3);
+  assert.ok(wsrc.includes('async function ebayAuctionPaymentPolicyId(env, ebayToken)') && wsrc.includes("if (!(terms.binPrice > 0)) {") && wsrc.includes("immediatePay: false })"));
+  console.log('eBay auctions: a pay-after-win payment policy when there is no Buy It Now: passed');
+}
+
+// Sports: the title in search order, a search-terms line, and the team filled in (2026-12-03).
+{
+  const app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
+  const g = n => { const i = app.indexOf(n); return app.slice(i, app.indexOf('\n}\n', i) + 2); };
+  const f = new Function(app.match(/const EBAY_SPORT_CARDS_PREFIX[^\n]*\n/)[0] + app.match(/const EBAY_SPORT_WORDS[\s\S]*?\];\n/)[0] + g('function ebaySportsCardDetails') + g('function ebaySportsTitle') + g('function ebaySeoLine') + 'return { d: ebaySportsCardDetails, t: ebaySportsTitle, s: ebaySeoLine };')();
+  const jac = f.d({ category: 'Sports', name: 'Jac Caglianone [Green Border] #PRV-JC /99', set: 'Baseball Cards 2026 Bowman Paper Rookie & Veteran Autograph', team: 'Kansas City Royals' });
+  const t = f.t(jac);
+  assert.ok(t.length <= 80 && /^2026 Bowman/.test(t) && t.includes('Jac Caglianone') && t.includes('/99') && t.endsWith('Kansas City Royals'), 'a long set never pushes out the /99 or team: ' + t);
+  assert.equal(f.t(f.d({ category: 'Sports', name: 'Caden Dana [Refractor] #RA-CAD', set: 'Baseball Cards 2025 Topps Chrome Rookie Autograph' })), '2025 Topps Chrome Rookie Autograph Caden Dana Refractor #RA-CAD RC Auto');
+  assert.match(f.s(jac), /numbered \/99 .*Kansas City Royals Baseball MLB trading card$/);
+  assert.match(f.s({ category: 'Comic', name: 'ABSOLUTE BATMAN #25 CVR L CLAY MANN FOIL VAR', publisher: 'DC Comics', raw: { focComicDetail: { coverArtists: ['Clay Mann'], writers: ['Scott Snyder'] } } }, { isComic: true }), /cover by Clay Mann Scott Snyder comic book$/);
+  assert.ok(app.includes("const title = ebaySportsTitle(item, isGraded) || [") && app.includes('seoLine:ebaySeoLine(item, { isComic, isSealed, isGraded, cat }),'));
+  assert.ok(app.includes('  fillSportsTeamGuess(id).catch(() => {});') && app.includes("if(!team || /unknown|not sure|i don'?t|cannot/i.test(team)"), 'the team asked of AI, never a guess it is unsure of');
+  assert.ok(app.split("...(payload.team && !item.team ? { team:payload.team } : {})").length === 3, 'kept on the item once listed');
+  console.log('Sports eBay title in search order, search terms, and the team: passed');
 }

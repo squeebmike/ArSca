@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.03.1-bundles-show-price';
+const APP_VERSION = '2026.12.03.2-ebay-seo-team';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -23112,6 +23112,54 @@ function ebaySportsCardDetails(item = {}){
     serial_number: item.serial_number || (printRun ? '/' + printRun[1] : ''), printRun: printRun ? printRun[1] : '',
     is_rookie: isRookie, isRookie, is_auto: isAuto, is_patch: isPatch };
 }
+// SPORTS TITLE, SEARCH ORDER (2026-12-03: "more SEO terms"): eBay ranks on the title first. The card's own name is
+// PriceCharting's ("Caden Dana [Refractor] #RA-CAD /99"), so the title is rebuilt in the order buyers search --
+// year, brand + set, player, parallel, card #, /numbered, RC, Auto, Patch, grade, team -- each word once, cut at a word
+// within eBay's 80.
+function ebaySportsTitle(item = {}, isGraded = false){
+  if(!item.player || !item.sport) return '';
+  const set = String(item.set || '').replace(/^\s*(?:19|20)\d{2}(?:-\d{2})?\s*/, '');
+  const brandInSet = item.manufacturer && new RegExp('\\b' + String(item.manufacturer).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(set);
+  // What always goes in (player, parallel, card #, /numbered, RC, Auto, Patch, grade, team); the brand and set fill
+  // what room is left, word by word -- a long set name never pushes out the /99 or the team.
+  const must = [item.player, item.parallel || '', item.card_number ? '#' + item.card_number : '', item.printRun ? '/' + item.printRun : '',
+    item.isRookie ? 'RC' : '', item.is_auto ? 'Auto' : '', item.is_patch ? 'Patch' : '', isGraded ? [item.grader, item.grade].filter(Boolean).join(' ') : '', item.team || '']
+    .filter(Boolean).join(' ').split(/\s+/).filter(Boolean);
+  const year = String(item.year || '').trim();
+  const fill = [brandInSet ? '' : item.manufacturer, set].filter(Boolean).join(' ').split(/\s+/).filter(w => w && w !== '&' && !must.some(m => m.toLowerCase() === w.toLowerCase()));
+  let room = 80 - [year, ...must].filter(Boolean).join(' ').length;
+  const kept = [];
+  for(const w of fill){ if(w.length + 1 > room) break; kept.push(w); room -= w.length + 1; }
+  return [year, ...kept, ...must].filter(Boolean).join(' ').slice(0, 80).trim();
+}
+// The words buyers type, in one plain line for the description -- every real fact, each once. Never made-up terms.
+function ebaySeoLine(item = {}, { isComic = false, isSealed = false, isGraded = false, cat = '' } = {}){
+  const clean = v => String(v || '').replace(/\[|\]|--/g, ' ').replace(/\s+/g, ' ').trim();
+  let parts;
+  if(item.player && item.sport){
+    const setText = clean(item.set), inSet = w => w && new RegExp('\\b' + String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(setText);
+    parts = [inSet(item.year) ? '' : item.year, inSet(item.manufacturer) ? '' : item.manufacturer, setText, item.player, item.parallel, item.card_number ? '#' + item.card_number : '', item.printRun ? 'numbered /' + item.printRun : '',
+      item.isRookie ? 'rookie card RC' : '', item.is_auto ? 'autograph auto' : '', item.is_patch ? 'patch relic' : '', item.team, item.sport, item.league, isGraded ? [item.grader, item.grade, 'graded'].filter(Boolean).join(' ') : '', 'trading card'];
+  } else if(isComic){
+    const m = item.comicMetadata || item.focComicDetail || item.raw?.focComicDetail || {};
+    const name = clean(String(item.name || '').split(' -- ')[0]);
+    const list = k => (Array.isArray(m[k]) ? m[k] : []).join(' ');
+    const ratio = (name.match(/\b1\s*:\s*\d{1,4}\b/) || [])[0] || '';
+    parts = [name, item.publisher || m.publisher, item.year || String(m.storeDate || '').slice(0, 4), ratio ? ratio + ' ratio incentive variant' : /\b(var|variant|cvr [b-z])\b/i.test(name) ? 'variant' : '',
+      list('coverArtists') ? 'cover by ' + list('coverArtists') : '', list('writers'), list('artists'), isGraded ? [item.grader, item.grade, 'graded'].filter(Boolean).join(' ') : '', 'comic book'];
+  } else {
+    parts = [clean(item.name), clean(item.set), item.year, item.variant, item.rarity, item.finish, isSealed ? 'factory sealed' : '', cat];
+  }
+  // A phrase whose words are all said already is left out; anything new goes in whole ("cover by Clay Mann").
+  const seen = new Set(), out = [];
+  const key = w => w.toLowerCase().replace(/[^a-z0-9#\/:]/g, '');
+  for(const phrase of parts.filter(Boolean).map(String)){
+    const ws = phrase.split(/\s+/).filter(w => key(w));
+    if(!ws.length || ws.every(w => seen.has(key(w)))) continue;
+    ws.forEach(w => seen.add(key(w))); out.push(ws.join(' '));
+  }
+  return out.join(' ').slice(0, 300);
+}
 function computeEbayListingFields(item){
   item = ebaySportsCardDetails(item);
   const condLabelMap = {
@@ -23175,7 +23223,7 @@ function computeEbayListingFields(item){
   // Team was never in the title at all -- a real, heavily-searched sports
   // card keyword ("Mike Trout Angels", "Lakers Kobe") that only ever
   // reached the aspects/description, never the #1 search-ranking field.
-  const title = [item.year && !lowerName.includes(String(item.year)) && !String(item.set || '').includes(String(item.year)) ? item.year : null,isComic ? withRatioWord(item.name) : item.name,!isComic && item.team && !lowerName.includes(String(item.team).toLowerCase()) ? item.team : null,item.set && !lowerName.includes(String(item.set).toLowerCase()) ? item.set : null,item.variant && !lowerName.includes(String(item.variant).toLowerCase()) ? item.variant : null,item.sport && !(String(item.set || '')+' '+lowerName).toLowerCase().includes(String(item.sport).toLowerCase()) ? item.sport : null,(item.card_number || item.issue) && !lowerName.includes('#'+String(item.card_number || item.issue).toLowerCase()) ? '#'+(item.card_number || item.issue) : null,isComic && item.publisher && !lowerName.includes(String(item.publisher).toLowerCase()) ? item.publisher : null,isGraded?[item.grader,item.grade].filter(Boolean).join(' '):null,item.isRookie?'RC':null,item.is_auto&&!lowerName.includes('auto')?'Auto':null,item.is_patch&&!lowerName.includes('patch')&&!lowerName.includes('relic')?'Patch':null]
+  const title = ebaySportsTitle(item, isGraded) || [item.year && !lowerName.includes(String(item.year)) && !String(item.set || '').includes(String(item.year)) ? item.year : null,isComic ? withRatioWord(item.name) : item.name,!isComic && item.team && !lowerName.includes(String(item.team).toLowerCase()) ? item.team : null,item.set && !lowerName.includes(String(item.set).toLowerCase()) ? item.set : null,item.variant && !lowerName.includes(String(item.variant).toLowerCase()) ? item.variant : null,item.sport && !(String(item.set || '')+' '+lowerName).toLowerCase().includes(String(item.sport).toLowerCase()) ? item.sport : null,(item.card_number || item.issue) && !lowerName.includes('#'+String(item.card_number || item.issue).toLowerCase()) ? '#'+(item.card_number || item.issue) : null,isComic && item.publisher && !lowerName.includes(String(item.publisher).toLowerCase()) ? item.publisher : null,isGraded?[item.grader,item.grade].filter(Boolean).join(' '):null,item.isRookie?'RC':null,item.is_auto&&!lowerName.includes('auto')?'Auto':null,item.is_patch&&!lowerName.includes('patch')&&!lowerName.includes('relic')?'Patch':null]
     .filter(Boolean).join(' ').replace(/\s+/g,' ').substring(0,80);
   // Never listed under the item's floor -- under it, the sale loses money
   // after eBay fees (see computeAutoFloor).
@@ -23221,6 +23269,8 @@ function computeEbayListingFields(item){
     patch:item.is_patch?'Patch / Relic':'',
     synopsis:(item.focComicDetail&&item.focComicDetail.description)||(item.comicMetadata&&(item.comicMetadata.synopsis||item.comicMetadata.description))||item.synopsis||'',
     setName:item.set||'', sealedProduct:isSealed?(item.name||''):'',
+    // (2026-12-03: "the listing template needs more SEO terms") The words buyers type, in one plain line.
+    seoLine:ebaySeoLine(item, { isComic, isSealed, isGraded, cat }),
     numbered:item.printRun?('/'+item.printRun):'', memorabilia:item.is_patch?'Patch / Relic':'',
     // A comic's name already carries its issue ("Venom #1") nearly every time -- {title} #{issue} printed it twice.
     bookName:isComic?((item.issue&&!/#\s*\S/.test(item.name||''))?(item.name+' #'+item.issue):(item.name||'')):(item.name||''),
@@ -23638,6 +23688,7 @@ async function openEbayFromDash(id){
   await refreshEbayConditionUi('dash-eb', item, conditionId);
   if(live?.item?.conditionDescriptors?.length) applyLiveEbayConditionDescriptors('dash-eb', live.item.conditionDescriptors);
   loadDashboardEbayAspects(id);
+  fillSportsTeamGuess(id).catch(() => {});
   // Lifecycle only changes on an actual outcome (list/update/end succeeding) --
   // just opening this form to look at an item must never silently mark it
   // Pulled for eBay before anything has actually been submitted.
@@ -23991,6 +24042,30 @@ function clearEbayCatalogMatch(){
 // without one exists, e.g. an unlicensed/team-set card) -- just a
 // confirm() before publish, same pattern as other "are you sure" checks
 // in this flow.
+// TEAM (store, 2026-12-03: "I also get error on sports about team name"): none of the store's sports cards carry a team,
+// so every listing warned about it. A card with no team gets one filled in -- asked of the store's AI with the card's
+// player, year and set; it answers UNKNOWN rather than guess. It lands in the TEAM box (marked to check) and is saved on
+// the item once it lists.
+async function fillSportsTeamGuess(id){
+  const item = (all || []).find(i => i.id === id); if(!item) return;
+  const sp = ebaySportsCardDetails(item);
+  const box = document.getElementById('dash-eb-team');
+  if(!box || String(box.value || '').trim() || !sp.player || !sp.sport) return;
+  const prompt = 'Sports trading card: ' + [sp.player, sp.year, sp.set, sp.parallel ? '[' + sp.parallel + ']' : '', sp.card_number ? '#' + sp.card_number : ''].filter(Boolean).join(' ')
+    + ' (' + sp.sport + (sp.league ? ', ' + sp.league : '') + ').\nWhich team is this player shown with on this card? Answer with ONLY the full team name as an eBay listing would write it (for example: Kansas City Royals), or UNKNOWN if you are not sure. No other words.';
+  let team = '';
+  try {
+    const res = await storeWorkerFetch('/anthropic/messages', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ model:'claude-haiku-4-5-20251001', max_tokens: 30, messages:[{ role:'user', content: prompt }] }) });
+    const data = await res.json().catch(() => ({}));
+    team = String((Array.isArray(data.content) ? data.content.find(b => b.type === 'text') : null)?.text || '').trim().replace(/^["']|["'.]$/g, '');
+  } catch(e) { return; }
+  if(!team || /unknown|not sure|i don'?t|cannot/i.test(team) || team.length > 40 || team.split(/\s+/).length > 5) return;
+  if(String(box.value || '').trim()) return; // typed in meanwhile
+  box.value = team; box.dataset.aiGuess = '1';
+  box.style.borderColor = 'var(--gold)'; box.title = 'Filled in by AI from the player, year and set -- check it before listing';
+  const label = box.previousElementSibling; if(label && !/check/i.test(label.textContent)) label.textContent = 'TEAM (AI -- CHECK IT)';
+}
 function ebayMissingHighValueAspectsWarning(payload){
   if(!payload || !payload.sport) return ''; // only applies to sports cards
   const missing = [];
@@ -24030,7 +24105,7 @@ async function submitDashboardEbayListing(id){
     // Best-effort -- lets a later "MANAGE EBAY LISTING" open in edit/end mode.
     // A failure here shouldn't block the listing itself; it just means the item
     // opens as a fresh listing form again next time instead of a manage form.
-    try{ await updateBuiltInInventoryItem(item, { ebayListingId:data.listingId, ebayOfferId:data.offerId||'', ebaySku:data.sku||'', ebayListedAt:new Date().toISOString() }); }catch(_){}
+    try{ await updateBuiltInInventoryItem(item, { ebayListingId:data.listingId, ebayOfferId:data.offerId||'', ebaySku:data.sku||'', ebayListedAt:new Date().toISOString(), ...(payload.team && !item.team ? { team:payload.team } : {}) }); }catch(_){}
     logOpsEvent('ebay_listing', 'Listed on eBay: ' + payload.title, {
       itemId: id,
       listingId: data.listingId,
@@ -24549,7 +24624,7 @@ async function submitEbayBulkReviewItem(id){
       throw new Error(/invalid access token|authorization/i.test(msg) ? 'eBay token expired -- reconnect above' : msg);
     }
     setLifecycle(id, 'listed_online', true);
-    try{ await updateBuiltInInventoryItem(item, { ebayListingId:data.listingId, ebayOfferId:data.offerId||'', ebaySku:data.sku||'', ebayListedAt:new Date().toISOString() }); }catch(_){}
+    try{ await updateBuiltInInventoryItem(item, { ebayListingId:data.listingId, ebayOfferId:data.offerId||'', ebaySku:data.sku||'', ebayListedAt:new Date().toISOString(), ...(payload.team && !item.team ? { team:payload.team } : {}) }); }catch(_){}
     logOpsEvent('ebay_listing', 'Bulk listed on eBay: ' + title, {itemId:id, listingId:data.listingId, offerId:data.offerId||'', sku:data.sku||'', price:price.toFixed(2)});
     if(status){ status.style.color='var(--g)'; status.innerHTML = 'Listed -- <a href="https://www.ebay.com/itm/'+data.listingId+'" target="_blank" style="color:var(--g)">view listing</a>'; }
     const card = document.querySelector(`.ebay-bulk-review-card[data-item-id="${id}"]`);

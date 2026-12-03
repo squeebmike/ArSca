@@ -3941,6 +3941,34 @@ async function loadInventoryByEbaySku(env, storeId, orders) {
   return skuMap;
 }
 
+// A payment policy that doesn't require immediate payment, for auctions with no Buy It Now: one already on the account
+// (an "auction" one first), else one made now ("Auctions (pay after win)"). Remembered for a week.
+async function ebayAuctionPaymentPolicyId(env, ebayToken) {
+  const key = 'ebay-auction-payment-policy';
+  const cached = env.LBA_KV ? await env.LBA_KV.get(key).catch(() => null) : null;
+  if (cached) return cached;
+  const headers = { 'Authorization': 'Bearer ' + ebayToken, 'Content-Type': 'application/json', 'Content-Language': 'en-US' };
+  const res = await fetch('https://api.ebay.com/sell/account/v1/payment_policy?marketplace_id=EBAY_US', { headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.errors?.[0]?.longMessage || data?.errors?.[0]?.message || ('payment policies ' + res.status));
+  const open = (data.paymentPolicies || []).filter(p => p && p.immediatePay !== true && p.paymentPolicyId);
+  let id = (open.find(p => /auction/i.test(p.name || '')) || open[0] || {}).paymentPolicyId || '';
+  if (!id) {
+    const made = await fetch('https://api.ebay.com/sell/account/v1/payment_policy', { method: 'POST', headers,
+      body: JSON.stringify({ name: 'Auctions (pay after win)', marketplaceId: 'EBAY_US', categoryTypes: [{ name: 'ALL_EXCLUDING_MOTORS_VEHICLES' }], immediatePay: false }) });
+    const mdata = await made.json().catch(() => ({}));
+    if (!made.ok) {
+      // Already made under that name: its id is in the error.
+      const dup = (mdata?.errors?.[0]?.parameters || []).find(p => /id/i.test(p.name || ''))?.value;
+      if (!dup) throw new Error(mdata?.errors?.[0]?.longMessage || mdata?.errors?.[0]?.message || ('create payment policy ' + made.status));
+      id = String(dup);
+    } else id = String(mdata.paymentPolicyId || '');
+  }
+  if (!id) throw new Error('no payment policy id');
+  if (env.LBA_KV) await env.LBA_KV.put(key, id, { expirationTtl: 7 * 86400 }).catch(() => {});
+  return id;
+}
+
 // Auction copies (scripts/ebay-auctions.mjs) sell on their own "auc-<item>-<time>" SKU: the item is read by its id.
 async function addEbayAuctionRows(env, storeId, orders, skuMap) {
   const bySku = new Map();
@@ -5321,11 +5349,10 @@ function buildEbayOfferBody(b, sku, locationKey, env) {
   } = b;
   const listingPolicies = {};
   if (fulfillmentPolicyId || env.EBAY_FULFILLMENT_POLICY_ID) listingPolicies.fulfillmentPolicyId = fulfillmentPolicyId || env.EBAY_FULFILLMENT_POLICY_ID;
-  if (env.EBAY_PAYMENT_POLICY_ID) listingPolicies.paymentPolicyId = env.EBAY_PAYMENT_POLICY_ID;
+  if (b.paymentPolicyId || env.EBAY_PAYMENT_POLICY_ID) listingPolicies.paymentPolicyId = b.paymentPolicyId || env.EBAY_PAYMENT_POLICY_ID;
   if (env.EBAY_RETURN_POLICY_ID) listingPolicies.returnPolicyId = env.EBAY_RETURN_POLICY_ID;
   // eBay: "To require immediate payment, you must specify a Buy It Now price" (2026-12-03) -- the store's payment
   // policy requires immediate payment, which eBay allows only with a Buy It Now price; an auction without one turns it off.
-  if (format === 'AUCTION' && !(parseFloat(b.auctionBinPrice) >= (parseFloat(b.auctionStartPrice) || parseFloat(price) || 0) * 1.3 && parseFloat(b.auctionBinPrice) > 0)) listingPolicies.immediatePay = false;
   // Best Offer is a FIXED_PRICE-only feature -- eBay rejects bestOfferTerms on an auction offer.
   if (bestOfferEnabled && format !== 'AUCTION') {
     const bestOfferTerms = { bestOfferEnabled: true };
@@ -14471,11 +14498,19 @@ async function routeRequest(request, env, ctx) {
       if (!row) return json({ ok: false, error: 'Item not found' }, 404);
       if (withAuctionStarted(row, {}).error) return json({ ok: false, error: 'No copy left to put on auction' }, 409);
       const sku = auctionSku(itemId);
+      // eBay: "To require immediate payment, you must specify a Buy It Now price" (2026-12-03) -- the store's payment
+      // policy requires immediate payment, which an auction without a Buy It Now can't have. Those use a payment policy
+      // without it (found on the account, or made once).
+      let paymentPolicyId = '';
+      if (!(terms.binPrice > 0)) {
+        try { paymentPolicyId = await ebayAuctionPaymentPolicyId(env, ebayToken); }
+        catch (e) { return json({ ok: false, error: 'eBay needs a payment policy without immediate payment for an auction with no Buy It Now, and it could not be set up: ' + e.message + ' -- add a Buy It Now price, or make such a policy in eBay Business Policies.' }, 502); }
+      }
       let result;
       try {
         result = await createAndPublishEbayListing({ ...b, format: 'AUCTION', quantity: 1, duration: terms.duration, price: terms.startPrice,
           auctionStartPrice: terms.startPrice, auctionBinPrice: terms.binPrice, auctionReservePrice: terms.reservePrice,
-          bestOfferEnabled: false, auctionSku: sku }, ebayToken, env, storeId);
+          bestOfferEnabled: false, auctionSku: sku, ...(paymentPolicyId ? { paymentPolicyId } : {}) }, ebayToken, env, storeId);
       } catch (e) { return json({ ok: false, error: e.message, detail: e.detail }, e.status || 500); }
       const days = Number(terms.duration.replace('DAYS_', '')) || 7, startedAt = new Date();
       const auction = { sku, listingId: String(result.listingId || ''), offerId: result.offerId || '', startPrice: terms.startPrice, binPrice: terms.binPrice, reservePrice: terms.reservePrice,
