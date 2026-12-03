@@ -5323,6 +5323,9 @@ function buildEbayOfferBody(b, sku, locationKey, env) {
   if (fulfillmentPolicyId || env.EBAY_FULFILLMENT_POLICY_ID) listingPolicies.fulfillmentPolicyId = fulfillmentPolicyId || env.EBAY_FULFILLMENT_POLICY_ID;
   if (env.EBAY_PAYMENT_POLICY_ID) listingPolicies.paymentPolicyId = env.EBAY_PAYMENT_POLICY_ID;
   if (env.EBAY_RETURN_POLICY_ID) listingPolicies.returnPolicyId = env.EBAY_RETURN_POLICY_ID;
+  // eBay: "To require immediate payment, you must specify a Buy It Now price" (2026-12-03) -- the store's payment
+  // policy requires immediate payment, which eBay allows only with a Buy It Now price; an auction without one turns it off.
+  if (format === 'AUCTION' && !(parseFloat(b.auctionBinPrice) >= (parseFloat(b.auctionStartPrice) || parseFloat(price) || 0) * 1.3 && parseFloat(b.auctionBinPrice) > 0)) listingPolicies.immediatePay = false;
   // Best Offer is a FIXED_PRICE-only feature -- eBay rejects bestOfferTerms on an auction offer.
   if (bestOfferEnabled && format !== 'AUCTION') {
     const bestOfferTerms = { bestOfferEnabled: true };
@@ -14181,7 +14184,9 @@ async function routeRequest(request, env, ctx) {
       const profileIds = (await deps.kvGet('whatnot-profiles:' + storeId)) || {};
       const results = await addItemsToWhatnotShow(itemIds, showId, { ...deps, rows: readRows,
         profileId: kind => profileIds[kind] || '',
-        saveProfileId: async (kind, pid) => { profileIds[kind] = pid; await deps.kvPut('whatnot-profiles:' + storeId, profileIds); } }, bin ? { bin: true } : { auction: auctionRuleFrom(deps.listingSettings) });
+        saveProfileId: async (kind, pid) => { profileIds[kind] = pid; await deps.kvPut('whatnot-profiles:' + storeId, profileIds); } },
+        // full: an auction starting at the item's own price (2026-12-03: "add to show, but at the price we have listed").
+        bin ? { bin: true } : { auction: parsed.data?.full === true ? { percent: 100, min: 1 } : auctionRuleFrom(deps.listingSettings) });
       return json({ ok: true, added: results.filter(r => r.added).length, results });
     }
     // POST /whatnot/spots-list { showId, spots:[{ext,title,price}], category, photo, mode } -- the vending

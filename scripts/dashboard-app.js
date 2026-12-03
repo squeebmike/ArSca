@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.02.1-comic-bundles';
+const APP_VERSION = '2026.12.03.1-bundles-show-price';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -4603,6 +4603,9 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
     // AUCTION OR BUY IT NOW (store, 2026-11-19: "it only gives me the option as auctions ... I'd rather have it as a bin.
     // So can we have both options"): Buy It Now goes in the show at its own price and stays in the shop too.
     + '<div style="display:flex;gap:6px;margin-bottom:10px"><label style="flex:1;font:11px var(--font-mono);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px"><input type="radio" name="wn-show-kind" value="auction"' + (kind === 'bin' ? '' : ' checked') + '> <b>AUCTION</b><br><span style="color:var(--dim);font-size:10px">starts at ' + pct + '% of the price or $' + min + ' (whichever is more); show only until BACK TO BUY IT NOW</span></label>'
+    // (2026-12-03: "add to auction, add to show, but at the price we have listed") An auction whose starting bid is the
+    // item's own price -- never under it.
+    + '<label style="flex:1;font:11px var(--font-mono);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px"><input type="radio" name="wn-show-kind" value="full"' + (kind === 'full' ? ' checked' : '') + '> <b>AUCTION AT ITS PRICE</b><br><span style="color:var(--dim);font-size:10px">starting bid = the price listed here; show only until BACK TO BUY IT NOW</span></label>'
     + '<label style="flex:1;font:11px var(--font-mono);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px"><input type="radio" name="wn-show-kind" value="bin"' + (kind === 'bin' ? ' checked' : '') + '> <b>BUY IT NOW</b><br><span style="color:var(--dim);font-size:10px">its own price, in the show and in your shop</span></label></div>'
     + (shows.length ? '<div style="font:9px var(--font-mono);color:var(--dim);margin-bottom:4px">Pick one show or several -- each book is one listing with one stock count, so it can\'t sell twice across shows.</div><div id="wn-show-pick" style="display:grid;gap:6px;margin:0 0 6px;max-height:40vh;overflow:auto">' + shows.map((sh, k) => '<label style="display:flex;gap:8px;align-items:center;min-height:40px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font:11px var(--font-mono);color:var(--text)"><input type="checkbox" value="' + escHtml(sh.id) + '"' + (k === 0 ? ' checked' : '') + ' style="width:20px;height:20px"> ' + (sh.live ? '<b style="color:#ff4d6d">🔴 LIVE NOW</b>' : escHtml(when(sh.startsAt))) + ' -- ' + escHtml(sh.title || 'Whatnot show') + '</label>').join('') + '</div>'
       + '<div style="font:9px var(--font-mono);color:var(--dim);margin-bottom:10px">Pre-bids: turn them on for the show in Whatnot when you schedule it.</div>'
@@ -4618,7 +4621,7 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
     // into each show picked, one show after another (one listing, one stock count -- Whatnot keeps it from selling twice).
     const showIds = [...m.querySelectorAll('#wn-show-pick input:checked')].map(x => x.value), status = m.querySelector('#wn-show-status');
     if(!showIds.length){ status.textContent = 'Pick at least one show.'; return; }
-    const bin = (m.querySelector('input[name="wn-show-kind"]:checked') || {}).value === 'bin';
+    const pickedKind = (m.querySelector('input[name="wn-show-kind"]:checked') || {}).value, bin = pickedKind === 'bin', full = pickedKind === 'full';
     const showName = id => { const sh = shows.find(x => x.id === id); return sh ? (sh.live ? 'LIVE NOW' : when(sh.startsAt)) + ' ' + (sh.title || '') : 'show'; };
     go.disabled = true; const perShow = []; const problems = [];
     for(const showId of showIds){
@@ -4626,7 +4629,7 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
       for(let i = 0; i < ids.length; i += 25){
         status.textContent = 'Adding to ' + showName(showId) + ': ' + Math.min(i + 25, ids.length) + ' of ' + ids.length + '...';
         try {
-          const r = await storeWorkerFetch(WORKER + '/whatnot/show-only?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:ids.slice(i, i + 25), showId, ...(bin ? { bin:true } : {}) }) });
+          const r = await storeWorkerFetch(WORKER + '/whatnot/show-only?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:ids.slice(i, i + 25), showId, ...(bin ? { bin:true } : full ? { full:true } : {}) }) });
           const d = await r.json().catch(() => ({}));
           if(!r.ok || !d.ok) throw new Error(d.error || 'Could not add to the show');
           added += Number(d.added || 0); (d.results || []).forEach(x => { if(x.error) problems.push(showName(showId) + ' -- ' + (x.name || x.id) + ': ' + x.error); });
@@ -4635,7 +4638,7 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
       perShow.push(added + ' in ' + showName(showId));
     }
     const added = perShow.reduce((n, t) => n + (parseInt(t, 10) || 0), 0);
-    status.innerHTML = '<span style="color:var(--g)">Added as ' + (bin ? 'Buy It Now' : 'auctions') + ': ' + perShow.map(escHtml).join(' · ') + '.</span>' + (problems.length ? '<div style="color:var(--red);margin-top:4px">' + problems.slice(0, 8).map(escHtml).join('<br>') + '</div>' : '');
+    status.innerHTML = '<span style="color:var(--g)">Added as ' + (bin ? 'Buy It Now' : full ? 'auctions starting at their price' : 'auctions') + ': ' + perShow.map(escHtml).join(' · ') + '.</span>' + (problems.length ? '<div style="color:var(--red);margin-top:4px">' + problems.slice(0, 8).map(escHtml).join('<br>') + '</div>' : '');
     // This screen's copy now says Auction (a later edit keeps it).
     if(added && typeof loadInventory === 'function'){ try { await loadInventory(); } catch(e) {} }
     go.textContent = 'DONE'; go.onclick = closePicker; go.disabled = false;
@@ -4699,7 +4702,7 @@ function emailSelectedNewArrivals(){
 // ADD TO SHOW AS AUCTION / AS BUY IT NOW (store, 2026-11-19: "add to a show as buy it now instead of auction, so I can
 // just add them to shows from the dashboard"): the show picker opens with that one already chosen.
 function addSelectedToWhatnotShowPicker(kind){
-  openWhatnotShowPicker(all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.source === 'built_in').map(i => i.supabaseRowId || i.id), '', null, kind === 'bin' ? 'bin' : 'auction');
+  openWhatnotShowPicker(all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.source === 'built_in').map(i => i.supabaseRowId || i.id), '', null, kind === 'bin' ? 'bin' : kind === 'full' ? 'full' : 'auction');
 }
 // BACK TO BUY IT NOW (bulk bar): auctioned items return to the shop.
 async function backToBuyItNowSelected(){
@@ -8924,7 +8927,10 @@ function renderCardView(){
       ? `<img class="inv-card-img" src="${escHtml(thumb)}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
         + `<div class="inv-card-nimg" style="display:none">NO IMAGE</div>`
       : `<div class="inv-card-nimg">NO IMAGE</div>`;
-    return `<div class="inv-card${ins?'':' sold'}" data-item-id="${i.id}">
+    // (2026-12-03) Cards get the same select box as the table rows, so books can be ticked for 🎁 BUNDLE THESE here too.
+    const cardChecked = inventoryBulkSelectedIds.has(i.id);
+    return `<div class="inv-card${ins?'':' sold'}${cardChecked?' inv-selected':''}" data-item-id="${i.id}" style="position:relative">
+      <label onclick="event.stopPropagation()" style="position:absolute;top:6px;left:6px;z-index:2;background:rgba(0,0,0,.65);border-radius:6px;padding:4px;line-height:0"><input type="checkbox" class="inv-bulk-cb" value="${i.id}" ${cardChecked?'checked':''} onchange="invBulkCheckboxChanged(this);this.closest('.inv-card')?.classList.toggle('inv-selected',this.checked)" title="Select for bulk actions" style="width:20px;height:20px;cursor:pointer;margin:0"></label>
       <div onclick="openInventoryItemInResearch('${i.id}')" style="cursor:pointer" title="Open in Research">${imgEl}</div>
       <div class="inv-card-body">
         <div class="inv-card-name" title="${escHtml(i.name)}" onclick="openInventoryItemInResearch('${i.id}')" style="cursor:pointer">${escHtml(i.name)}</div>
@@ -28156,6 +28162,8 @@ function bundleSelectedItems(){
   ensureBundleDraftBar();
   for(const i of ok) bundleDraftIds.add(i.id);
   renderBundleDraftBar();
+  // They're in the bundle draft now: the bulk bar (pinned at the bottom) steps aside for the draft bar.
+  if(typeof clearInvBulkSelection === 'function') clearInvBulkSelection();
   if(ok.length < picked.length) toast_dash((picked.length - ok.length) + ' skipped (sold, bundled or out of stock)');
   if(bundleDraftTotalCopies([...bundleDraftIds].map(id => all.find(i => i.id === id)).filter(Boolean)) < 2){ toast_dash('Pick at least 2 books for a bundle'); return; }
   openBundleBuilderModal();
@@ -28478,11 +28486,36 @@ function comicBundleName(items){
   const issues = [...new Set(d.map(x => x.issue).filter(Boolean))];
   const title = d[0].series;
   if(issues.length === 1 && d.every(x => x.issue) && d.length >= 2){
+    // (2026-12-03: "We need more cover names for the bundles") Each cover by its letter AND who drew it, plus foil /
+    // virgin / ratio: "CVR A DRAGOTTA, CVR B CAMPBELL, CVR L MANN FOIL". Letters only if that would run too long.
+    const named = [...d].sort((a, b) => (a.letter || 'ZZ').localeCompare(b.letter || 'ZZ')).map(bundleCoverLabel).filter(Boolean);
     const letters = d.map(x => x.letter).filter(Boolean);
-    const covers = letters.length === d.length ? (letters.length === 1 ? 'CVR ' : 'CVRS ') + [...new Set(letters)].sort().join(', ') : '';
-    return [title + ' #' + issues[0], covers, '(' + d.length + ' COVER' + (d.length === 1 ? '' : 'S') + ')'].filter(Boolean).join(' -- ').replace(' -- (', ' (');
+    let covers = named.length === d.length ? named.join(', ') : '';
+    if(!covers || covers.length > 110) covers = letters.length === d.length ? (letters.length === 1 ? 'CVR ' : 'CVRS ') + [...new Set(letters)].sort().join(', ') : covers.slice(0, 110);
+    return [title + ' #' + issues[0] + ' BUNDLE', covers, '(' + d.length + ' COVER' + (d.length === 1 ? '' : 'S') + ')'].filter(Boolean).join(' -- ').replace(' -- (', ' (');
   }
   return '';
+}
+const BUNDLE_COVER_FILLER = new Set(['COVER','CVR','VAR','VARIANT','CARD','STOCK','CARDSTOCK','INC','RATIO','FULL','ART','TRADE','DRESS','HOMAGE','CONNECTING','PART','EDITION','EXCLUSIVE','THE','BY','OF','AND','A','PTG','PRINTING','2ND','3RD','TITLE','NON','BOOK','ITEM']);
+// "CVR L CLAY MANN & NICK DRAGOTTA FOIL VAR" -> "CVR L MANN FOIL"; "COVER B ITO VARIANT" -> "CVR B ITO".
+function bundleCoverLabel(x){
+  const after = String(x.clean || '').toUpperCase().replace(/^.*?#\s*[0-9]+(?:\.[0-9]+)?[A-Z]?\b/, ' ').replace(/\((?:OF\s*\d+)\)/g, ' ');
+  const kinds = ['VIRGIN','FOIL','SKETCH','GLOW'].filter(k => new RegExp('\\b' + k + '\\b').test(after));
+  const ratio = (after.match(/\b1\s*:\s*\d{1,4}\b/) || [])[0] || '';
+  let artist = x.coverArtists.length ? x.coverArtists[0].split(/\s+/).pop().toUpperCase() : '';
+  if(!artist){
+    const words = after.replace(/\b(?:CVR|COVER)\s+[A-Z]{1,2}\b/g, ' ').replace(/\b1\s*:\s*\d+\b/g, ' ').split(/[^A-Z0-9'-]+/).filter(w => w.length > 1 && !BUNDLE_COVER_FILLER.has(w) && !kinds.includes(w) && !/^\d+$/.test(w));
+    artist = words.length ? words[words.length - 1] : '';
+  }
+  return [x.letter ? 'CVR ' + x.letter : '', artist, ...kinds, ratio].filter(Boolean).join(' ');
+}
+// (2026-12-03: "when we make a bundle, I need it to actually say bundle in the title") Every bundle's name says BUNDLE,
+// early, so a cut-short title (eBay's 80) still says it and it's easy to search.
+function withBundleWord(name){
+  const n = String(name || '').trim();
+  if(!n || /\bbundle\b/i.test(n)) return n;
+  const k = n.indexOf(' -- ');
+  return k > 0 ? n.slice(0, k) + ' BUNDLE' + n.slice(k) : n + ' BUNDLE';
 }
 // What's in it, written out: every book with its cover, who did the covers, the creators, and the story once per issue.
 // "books in this bundle" is the phrase Whatnot's listing looks for, so the books aren't listed twice there.
@@ -28513,7 +28546,7 @@ function suggestBundleName(items){
       const nums = comics.map(i => parseFloat(i.comicMetadata?.issueNumber ?? (i.issue || bundleComicDetail(i).issue)) || 0).filter(n => n > 0).sort((a,b) => a-b);
       if(nums.length === comics.length){
         const lo = nums[0], hi = nums[nums.length-1];
-        return `${seriesNames[0]} #${lo}${hi!==lo?'–#'+hi:''} (${comics.length}-issue run)`;
+        return `${seriesNames[0]} #${lo}${hi!==lo?'–#'+hi:''} BUNDLE (${comics.length}-issue run)`;
       }
       return `${seriesNames[0]} (${comics.length}-issue bundle)`;
     }
@@ -28583,6 +28616,7 @@ function ensureBundleBuilderModal(){
     <div style="font-family:var(--font-mono);font-size:10px;color:var(--dim);margin-bottom:10px">Individual total: <span id="bb-sum" style="color:var(--text)"></span></div>
     <label style="font-family:monospace;font-size:9px;color:var(--dim)">BUNDLE NAME<input id="bb-name" class="tsi" type="text" style="margin-top:3px;margin-bottom:10px"></label>
     <label style="font-family:monospace;font-size:9px;color:var(--dim)">BUNDLE PRICE<input id="bb-price" class="tsi" type="number" step="0.01" style="margin-top:3px;margin-bottom:14px"></label>
+    <label style="font-family:monospace;font-size:9px;color:var(--dim)">HOW MANY OF THIS BUNDLE <span id="bb-count-most"></span><input id="bb-count" class="tsi" type="number" min="1" step="1" value="1" style="margin-top:3px;margin-bottom:14px"></label>
     <div style="display:flex;gap:8px">
       <button class="hbtn" style="flex:1" onclick="closeBundleBuilderModal()">CANCEL</button>
       <button class="hbtn" style="flex:1;color:var(--gold)" onclick="confirmCreateBundle()">CREATE BUNDLE</button>
@@ -28606,6 +28640,11 @@ function openBundleBuilderModal(){
   document.getElementById('bb-sum').textContent = fd$(sumPrice);
   if(!wasOpen || !document.getElementById('bb-name').value) document.getElementById('bb-name').value = suggestBundleName(items);
   document.getElementById('bb-price').value = sumPrice.toFixed(2);
+  // (2026-12-03: "the create option for multiple bundles of the same covers") How many of this same bundle to make:
+  // one listing with that quantity -- each set its own books (createInventoryBundleSets).
+  const most = bundleSetsPossible(items), countEl = document.getElementById('bb-count');
+  if(countEl){ countEl.max = String(most); if(!wasOpen || Number(countEl.value) > most || !(Number(countEl.value) >= 1)) countEl.value = '1'; }
+  const mostEl = document.getElementById('bb-count-most'); if(mostEl) mostEl.textContent = 'up to ' + most + ' from your stock';
   document.getElementById('bundle-builder-modal').style.display = 'flex';
 }
 
@@ -28614,6 +28653,10 @@ function closeBundleBuilderModal(){
   if(m) m.style.display = 'none';
 }
 
+// How many full sets the stock makes: each book's copies per set into what's on hand, the smallest of them.
+function bundleSetsPossible(items){
+  return Math.max(1, Math.min(...items.map(i => Math.floor(inventoryAvailableQuantity(i) / bundleDraftCopiesOf(i)) || 1)));
+}
 async function confirmCreateBundle(){
   const name = document.getElementById('bb-name')?.value.trim();
   const price = parseFloat(document.getElementById('bb-price')?.value || '0') || 0;
@@ -28623,16 +28666,23 @@ async function confirmCreateBundle(){
   if(bundleDraftTotalCopies(picked) < 2) return toast_dash('Select at least 2 items (or 2 copies) to bundle');
   try {
     // A row with more copies than go in: split those copies off first, so the bundle holds one-copy rows only.
-    const items = [];
-    for(const it of picked){
-      const want = bundleDraftCopiesOf(it);
-      if(inventoryAvailableQuantity(it) === 1) items.push(it);
-      else items.push(...await splitInventoryCopies(it, want));
+    const count = Math.max(1, Math.min(bundleSetsPossible(picked), Math.floor(Number(document.getElementById('bb-count')?.value) || 1)));
+    const wants = new Map(picked.map(it => [it.id, bundleDraftCopiesOf(it)]));
+    const sets = [];
+    for(let k = 0; k < count; k++){
+      const set = [];
+      for(const first of picked){
+        const it = all.find(x => x.id === first.id) || first, want = wants.get(first.id);
+        if(inventoryAvailableQuantity(it) === want && want === 1 && k === count - 1) set.push(it);
+        else set.push(...await splitInventoryCopies(it, want));
+      }
+      sets.push(set);
     }
-    const containerId = await createInventoryBundle(items, name, price);
+    const items = sets[0];
+    const containerId = await createInventoryBundleSets(sets, name, price);
     closeBundleBuilderModal();
     clearBundleDraft();
-    toast_dash('Bundle created: ' + name);
+    toast_dash((count > 1 ? count + ' bundles created (one listing, quantity ' + count + '): ' : 'Bundle created: ') + withBundleWord(name));
     // Straight into a Whatnot show if wanted (closing the picker skips it).
     if(containerId && typeof window.openWhatnotShowPicker === 'function') window.openWhatnotShowPicker([containerId], 'Bundle: ' + name + ' (' + items.length + ' items). Its Whatnot listing lists every item; the items themselves come off Whatnot.');
   } catch(e) { toast_dash('Could not create bundle: ' + e.message); }
@@ -28652,6 +28702,7 @@ async function bundleShippingFields(items){
 // Whatnot, website) closes out one set's books and the rest stay in the bundle (scripts/bundle-settle.mjs).
 async function createInventoryBundleSets(sets, name, price, extra = {}){
   if(!Array.isArray(sets) || !sets.length) throw new Error('No sets to bundle');
+  name = withBundleWord(name);
   if(sets.length === 1) return createInventoryBundle(sets[0], name, price, extra);
   const first = sets[0];
   const categories = [...new Set(first.map(i => i.category).filter(Boolean))];
@@ -28686,6 +28737,7 @@ async function createInventoryBundleSets(sets, name, price, extra = {}){
   return containerId;
 }
 async function createInventoryBundle(items, name, price, extra = {}){
+  name = withBundleWord(name);
   const categories = [...new Set(items.map(i => i.category).filter(Boolean))];
   const category = categories.length === 1 ? categories[0] : 'Bundle';
   const totalCost = items.reduce((a,i) => a + Number(i.cost||0), 0);
