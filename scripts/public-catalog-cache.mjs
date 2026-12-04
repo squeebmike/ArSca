@@ -43,12 +43,13 @@ export async function cachedPublicCatalog(env,ctx,key,load,{freshMs=60000,maxAge
   refresh=Promise.race([
    // The fingerprint is read before the load, so a change made during the
    // load still shows as a change on the next check.
-   Promise.resolve().then(async()=>{if(version){try{loadedVersion=await version();}catch{loadedVersion=null;}}return load(controller.signal);}),
+   // The last saved snapshot goes to the loader too (2026-12-04, egress): one that can, loads only what changed since.
+   Promise.resolve().then(async()=>{if(version){try{loadedVersion=await version();}catch{loadedVersion=null;}}return load(controller.signal,saved);}),
    new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('Public catalog timed out'));},timeoutMs);})
   ]).then(async value=>{
-   const items=Array.isArray(value)?value:value?.items,at=Array.isArray(value)?Date.now():value?.at;
+   const items=Array.isArray(value)?value:value?.items,at=Array.isArray(value)?Date.now():value?.at,meta=Array.isArray(value)?undefined:value?.meta;
    if(!Array.isArray(items)||!Number.isFinite(at)||at>Date.now()||Date.now()-at>=staleMs)throw new Error('Invalid public catalog');
-   try{await env.LBA_KV?.put('public-catalog:'+key,JSON.stringify(loadedVersion!=null?{at,items,version:String(loadedVersion)}:{at,items}),{expirationTtl:Math.max(60,Math.ceil((staleMs-(Date.now()-at))/1000))});}catch{}
+   try{await env.LBA_KV?.put('public-catalog:'+key,JSON.stringify({at,items,...(loadedVersion!=null?{version:String(loadedVersion)}:{}),...(meta?{meta}:{})}),{expirationTtl:Math.max(60,Math.ceil((staleMs-(Date.now()-at))/1000))});}catch{}
    return items;
   }).catch(async err=>{
    // Validation failures must pause retries too, not just rejected network loads.

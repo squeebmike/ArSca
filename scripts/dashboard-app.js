@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.03.2-ebay-seo-team';
+const APP_VERSION = '2026.12.04.1-delta-virgin';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -11273,7 +11273,7 @@ async function buildLiveComicPriceSyncProposal(options = {}){
       productId=String(upcResult.product.productId);
       productsById.set(productId,upcResult);
       viaUpc=true;
-      viaTitle=upcResult.via==='title';
+      viaTitle=upcResult.via==='title'||upcResult.via==='barcode-check';
     }
     if(!productId&&(comicInventoryFullUpc(item)||comicInventoryTitleHint(item))){
       const hint=comicInventoryTitleHint(item);
@@ -13307,6 +13307,8 @@ async function applyPriceSyncEntry(p){
       pricechartingDemand:p.pricechartingDemand || fullItem.pricechartingDemand || null,
       providerUrl:p.providerUrl || fullItem.providerUrl || '',
       coverImageUrl:p.coverImageUrl || fullItem.coverImageUrl || '',
+      // (2026-12-04) A "check the cover" match the store approved is theirs: the cover-kind check never drops it.
+      ...(/check the cover/i.test(String(p.matchStatus || '')) && p.pricechartingProductId ? { pricechartingLinkedByHand:true } : {}),
       priceSyncRequestPath:p.pricePath || 'PriceCharting exact product',
     } : isMtgPriceSync ? {
       scryfallId:p.scryfallId || mtgInventoryScryfallId(fullItem),

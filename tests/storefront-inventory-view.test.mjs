@@ -46,5 +46,5 @@ assert.match(worker, /fetchStorefrontPage\(env, 'store_id=eq\.'\+encodeURICompon
 assert.match(worker, /function storefrontProjectedRow\(row\)\{if\(row\.data\)return row;/);
 // The shared snapshot stays fresh 5 minutes (was 1), then reloads only if the
 // inventory changed (tests/public-catalog-version-check.test.mjs).
-assert.match(worker, /fetchAllListableStorefrontItems\(env,\{signal:sharedSignal\}\),\{freshMs:300000,maxAgeMs:900000,version:\(\)=>storefrontInventoryVersion\(env\)\}\);/);
+assert.match(worker, /fetchAllListableStorefrontItems\(env,\{signal:sharedSignal\},saved\|\|\{\}\),\{freshMs:300000,maxAgeMs:900000,version:\(\)=>storefrontInventoryVersion\(env\)\}\);/);
 console.log('Storefront inventory view checks passed');

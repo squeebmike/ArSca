@@ -106,7 +106,7 @@ const ito = planRow({ id: 'j1', data: { category: 'Comic', name: 'JEAN GREY #1 C
   'comic', { productId: '15301660', productName: 'Jean Grey [Ito Virgin] #1 (2026)', consoleName: 'Comic Books Jean Grey', comicPrices: { raw: 199.99 }, prices: { ungraded: 199.99 } }, {});
 assert.equal(ito.kind, 'no-price'); assert.equal(ito.rejected, 'virgin');
 assert.equal(ito.data.pricechartingProductId, ''); assert.equal(ito.data.market, 4.99, 'the price is left alone');
-assert.ok(w.includes("const kindOff = req.cover && KINDS.some(re => re.test(req.cover) !== re.test(product.productName || ''));"), 'the Worker barcode match checks the kind too');
+assert.ok(w.includes("const off = req.cover ? KINDS.filter(re => re.test(req.cover) !== re.test(product.productName || '')) : [];") && w.includes('const kindOff = off.length > 0;'), 'the Worker barcode match checks the kind too');
 assert.ok(app.includes("comicKindMismatch([item.name,item.title,item.variant].filter(Boolean).join(' '),product.productName||'');"), 'and the dashboard sync');
 console.log('A regular cover is never priced from its virgin, foil, sketch or 2nd print: passed');
 
@@ -128,4 +128,18 @@ console.log('Comics with no series, or "The ...", search PriceCharting by title:
   assert.ok(app.includes("['pricechartingLinkedByHand',false,'bool'],"), 'the flag survives every save');
   assert.ok(app.includes("...(verified?.id && String(verified.id) !== String(inventoryPcReferenceState.originalId || '') ? { pricechartingLinkedByHand:true } : {}),"));
   console.log('A hand-pasted PriceCharting link stays: passed');
+}
+
+// ── "We need to have more matches" (2026-12-04): PriceCharting names most DC foil covers "Foil Virgin" ──
+{
+  const jim = { id: 'b16', data: { category: 'Comic', name: 'BATMAN #16 CVR E JORGE JIMENEZ FOIL VAR -- Cvr E Jorge Jimenez Foil', cost: 5.19, market: 7.99, marketPrice: 7.99, year: '2026' } };
+  const pc = { productId: '9', productName: 'Batman [Jimenez Foil Virgin] #16 (2026)', consoleName: 'Comic Books Batman', comicPrices: { ungraded: 14 }, prices: { ungraded: 14 } };
+  const p = planRow(jim, 'comic', pc, { viaTitle: true, checkCover: true });
+  assert.equal(p.kind, 'review', 'an exact barcode PriceCharting calls Virgin goes to review, never thrown out');
+  assert.match(p.proposal.matchStatus, /calls it Virgin .*check the cover/);
+  assert.equal(planRow(jim, 'comic', pc, { viaTitle: true }).kind, 'no-price', 'a title match to a virgin is still thrown out');
+  assert.ok(w.includes("if (off.length === 1 && off[0] === KINDS[0] && !/\\bvirgin\\b/i.test(req.cover)) { found = product; via = 'barcode-check'; break; }"));
+  assert.ok(src.includes("checkCover: got[x.row.id].via === 'barcode-check'") && app.includes("viaTitle=upcResult.via==='title'||upcResult.via==='barcode-check';"));
+  assert.ok(app.includes("...(/check the cover/i.test(String(p.matchStatus || '')) && p.pricechartingProductId ? { pricechartingLinkedByHand:true } : {}),"), 'approved in review: kept');
+  console.log('Exact barcodes PriceCharting calls "Virgin" go to review with both covers: passed');
 }
