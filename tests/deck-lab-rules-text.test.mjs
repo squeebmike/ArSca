@@ -18,7 +18,7 @@ assert.equal(kind(creature('Prodigal Pyromancer','{2}{R}',1,1,'{T}: Prodigal Pyr
 assert.equal(kind(creature('Knight','{1}{W}',2,2,'First strike (This creature deals combat damage before creatures without first strike.)')),'creature','reminder text is ignored');
 assert.equal(kind(creature('Tarmogoyf','{1}{G}','*','1+*')),'manual');
 assert.equal(kind(spell('Doom Blade','{1}{B}','Destroy target nonblack creature.')),'manual','unknown restrictions stay manual');
-assert.deepEqual(E.support(spell('Murder','{1}{B}{B}','Destroy target creature.')),{kind:'spell',instant:true,target:'creature',effects:[{t:'destroy'}]});
+assert.deepEqual(E.support(spell('Murder','{1}{B}{B}','Destroy target creature.')),{kind:'spell',instant:true,target:'creature',effects:[{t:'destroy'}],kw:[]});
 assert.equal(E.support(spell('Removal','{1}{B}','Destroy target creature you don\'t control.')).target,'creature-opp');
 assert.equal(E.support(spell('Divination','{2}{U}','Draw two cards.','Sorcery')).instant,false);
 assert.deepEqual(E.support(spell('Raise the Alarm','{1}{W}','Create two 1/1 white Soldier creature tokens.')).effects[0],{t:'tokens',n:2,p:1,q:1,kw:[],name:'Soldier',color:'white'});
@@ -94,7 +94,26 @@ for(const skill of ['learner','regular','practiced']){
  }
  assert(m.result,skill+' keyword match ends');const log=m.log.join('\n');console.log(skill+': '+m.turn+' turns; '+m.result.reason);
 }
+// KEYWORD UPGRADE: prowess, ward, toxic, evasion lines, must-attack, can't be countered, mana creatures, any-color
+// lands, landfall, and Scryfall's keyword list as a second check.
+assert.equal(kind({...creature('Smith','{1}{W}',2,2,'Flying'),keywords:['Flying','Kicker']}),'manual','a keyword Scryfall lists but we do not handle keeps the card manual');
+assert.equal(E.support({...creature('Odd','{1}{W}',2,2,'Flying\nWhenever you gain life, draw a card.')}).line,'Whenever you gain life, draw a card.','the unread line is reported');
+{const s=table();lands(s,0,mountain,2);const monk=put(s,0,creature('Monk','{1}{R}',1,2,'Prowess')),bolt=put(s,0,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');E.cast(s,0,bolt.id,'player1');assert.equal(E.pw(monk),2);both(s);assert.equal(s.players[1].life,17);}
+{const s=table();lands(s,0,mountain,2);const warded=put(s,1,creature('Warded','{2}{G}',2,2,'Ward {2}')),shock=put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand');
+ assert.equal(E.costFor(s,0,shock,warded.id),'{R}{2}');assert.throws(()=>E.cast(s,0,shock.id,warded.id),/Ward/);lands(s,0,mountain,1);E.cast(s,0,shock.id,warded.id);both(s);assert(s.players[1].graveyard.some(c=>c.id===warded.id));}
+{const s=table();const rat=put(s,0,creature('Rat','{B}',1,1,'Toxic 2'));for(let i=0;i<5;i++){fight(s,[rat],{});while(s.active===0&&!s.result){if(s.phase==='attack')E.attack(s,0,[]);else both(s);}while(s.active===1&&!s.result){if(s.phase==='attack')E.attack(s,1,[]);else if(s.phase==='block')E.block(s,0,{});else both(s);}}
+ assert.equal(s.players[1].poison,10);assert.equal(s.result.reason,'Ten poison counters');}
+{const s=table();const rogue=put(s,0,creature('Rogue','{1}{U}',2,1,"Rogue can't be blocked.")),lout=put(s,0,creature('Lout','{1}{R}',3,1,"Lout can't block.")),big=put(s,0,creature('Big','{2}{G}',3,3,"Big can't be blocked by creatures with power 2 or less.")),bear=put(s,1,creature('Bear','{1}{G}',2,2));
+ assert.equal(E.canBlock(bear,rogue),false);assert.equal(E.canBlock(lout),false);assert.equal(E.canBlock(bear,big),false);}
+{const s=table();const brute=put(s,0,creature('Brute','{1}{R}',3,1,'Brute attacks each combat if able.')),other=put(s,0,creature('Bear','{1}{G}',2,2));toCombat(s);assert.throws(()=>E.attack(s,0,[other.id]),/attacks each combat/);E.attack(s,0,[brute.id,other.id]);}
+{const s=table();lands(s,0,island,2);lands(s,1,island,2);const ox=put(s,1,creature('Ox','{2}{G}',3,3,"This spell can't be countered.".replace('This spell','Ox')),'hand'),cs=put(s,0,spell('Counterspell','{U}{U}','Counter target spell.'),'hand');
+ s.active=1;s.priority=1;lands(s,1,forest,3);E.cast(s,1,ox.id,null);E.pass(s,1);E.cast(s,0,cs.id,ox.id);both(s);assert.equal(s.stack.at(-1).card.id,ox.id,'still on the stack');both(s);assert(s.players[1].field.some(c=>c.id===ox.id));}
+{const s=table();lands(s,0,forest,1);const elf=put(s,0,creature('Elves','{G}',1,1,'{T}: Add {G}.')),bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand');assert.deepEqual(E.payment(s.players[0],'{1}{G}').sort(),[elf.id,s.players[0].field[0].id].sort());
+ elf.sick=true;assert.equal(E.payment(s.players[0],'{1}{G}'),null,'summoning-sick creatures cannot tap for mana');}
+assert.deepEqual(E.support({name:'Prism',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast creature spells.'}).kind,'manual','restricted mana stays manual');
+assert.deepEqual(E.support({name:'City',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add one mana of any color.'}).colors,['W','U','B','R','G']);
+{const s=table();const cat=put(s,0,creature('Cat','{1}{G}',2,2,'Landfall — Whenever a land you control enters, Cat gets +2/+2 until end of turn.')),f=put(s,0,forest,'hand');E.land(s,0,f.id);assert.equal(E.pw(cat),4);assert.equal(E.tg(cat),4);}
 // The page wires the new rules in.
 new Function(deckLabClient);
-for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget'])assert(deckLabClient.includes(s),s);
+for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target)','Engine.manaColors(c).length','dl-poison'])assert(deckLabClient.includes(s),s);
 console.log('deck-lab rules text ok');
