@@ -208,6 +208,21 @@ const aura=(name,cost,text)=>({name,type_line:'Enchantment — Aura',mana_cost:c
  const o=put(s,0,spell('Peek','{U}','Draw a card.'),'hand');E.cast(s,0,o.id,null);assert.equal(E.pw(sage),2);}
 {const s=table();const k=put(s,0,creature('Knight','{1}{W}',2,2,'Knight gets +1/+1 and has lifelink as long as you have 25 or more life.'));lands(s,0,plains,2);const h=put(s,0,spell('Heal','{1}{W}','You gain 5 life.'),'hand');
  assert.equal(kind(k),'creature');E.cast(s,0,h.id,null);both(s);assert.equal(E.pw(k),3);assert(E.has(k,'lifelink'));}
+// FOUNDATIONS, BATCH 5: land search, graveyard returns, -N/-N on enters, "exile it instead", ward—pay life, morbid,
+// threshold.
+{const s=table();s.players[0].library=[];lands(s,0,forest,1);for(const l of [island,forest,forest,island])put(s,0,l,'library');put(s,0,creature('Bear','{1}{G}',2,2),'library');
+ const r=put(s,0,spell('Reach','{G}','Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.','Sorcery'),'hand');assert.equal(kind(r),'spell');E.cast(s,0,r.id,null);both(s);
+ assert.equal(s.pending.mode,'search');assert.deepEqual(s.pending.ids.map(id=>s.players[0].library.find(c=>c.id===id).name).sort(),['Forest','Island'],'one of each basic');
+ const isl=s.pending.ids.find(id=>s.players[0].library.find(c=>c.id===id).name==='Island');E.lookDone(s,0,[isl]);const got=s.players[0].field.find(c=>c.id===isl);assert(got&&got.tapped);assert.equal(s.players[0].library.length,4);}
+{const s=table();s.players[1].library=[];s.active=1;s.priority=1;lands(s,1,forest,1);put(s,1,island,'library');put(s,1,mountain,'library');put(s,1,creature('Goblin','{R}{R}',2,2),'hand');put(s,1,spell('Reach','{G}','Search your library for a basic land card, reveal it, put it into your hand, then shuffle.','Sorcery'),'hand');
+ assert(E.bot(s));assert(E.bot(s));E.pass(s,0);assert(s.players[1].hand.some(c=>c.name==='Mountain'),'the practice opponent finds the color its hand needs');}
+{const s=table();lands(s,0,swamp,2);const dead=put(s,0,creature('Ogre','{2}{R}',3,3),'graveyard');put(s,0,forest,'graveyard');const r=put(s,0,spell('Raise','{1}{B}','Return target creature card from your graveyard to your hand.','Sorcery'),'hand');
+ assert.deepEqual(E.targets(s,0,r),[dead.id]);E.cast(s,0,r.id,dead.id);both(s);assert(s.players[0].hand.some(c=>c.id===dead.id));}
+{const s=table();lands(s,0,swamp,3);const foe=put(s,1,creature('Ogre','{2}{R}',3,3));const w=put(s,0,creature('Witch','{2}{B}',2,2,'When Witch enters, target creature an opponent controls gets -2/-2 until end of turn.'),'hand');E.cast(s,0,w.id,null);both(s);E.targetDone(s,0,foe.id);both(s);assert.equal(E.tg(foe),1);}
+{const s=table();lands(s,0,mountain,1);const foe=put(s,1,creature('Bear','{1}{G}',2,2));const f=put(s,0,spell('Fry','{R}','Fry deals 3 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead.'),'hand');
+ assert.equal(kind(f),'spell');E.cast(s,0,f.id,foe.id);both(s);assert(s.players[1].exile.some(c=>c.id===foe.id));}
+{const s=table();lands(s,0,mountain,1);const w=put(s,1,creature('Guard','{1}{W}',2,2,'Ward—Pay 2 life.'));const b=put(s,0,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');E.cast(s,0,b.id,w.id);assert.equal(s.players[0].life,18,'ward: pay life');}
+{const s=table();const g=put(s,0,creature('Ghoul','{1}{B}',1,1,'Threshold — Ghoul gets +2/+2 as long as there are seven or more cards in your graveyard.'));for(let i=0;i<7;i++)put(s,0,forest,'graveyard');lands(s,0,forest,1);const x=put(s,0,spell('Peek','{G}','You gain 1 life.'),'hand');E.cast(s,0,x.id,null);both(s);assert.equal(E.pw(g),3);}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra'])assert(deckLabClient.includes(s),s);
