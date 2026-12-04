@@ -12,7 +12,7 @@ const s=E.create([deck(forest),deck(mountain)],{random:()=>.5,mode:'bot'});
 const count=s=>s.players.flatMap(p=>['hand','library','field','graveyard','exile'].flatMap(z=>p[z])).concat(s.stack.map(t=>t.card));
 assert.equal(count(s).length,120);assert.equal(new Set(count(s).map(c=>c.id)).size,120);
 const parsed=E.parse('Deck\n4 Grizzly Bears (M10) 178\n24 Forest\nSideboard\n2 Shock');assert.equal(parsed.entries[0].set,'m10');assert.equal(parsed.entries[2].section,'sideboard');assert.equal(E.parse('<script>alert(1)</script>').errors.length,1);assert.equal(E.parse('251 Forest').errors.length,1);
-assert.equal(E.support({...bear,oracle_text:'Flying'}).kind,'manual');assert.equal(E.support({...forest,name:'Misty Rainforest'}).kind,'manual');assert.throws(()=>E.create([deck(forest,{...bear,oracle_text:'Flying'}),deck(mountain)],{mode:'bot'}),/supported/);
+assert.equal(E.support({...bear,oracle_text:'Protection from red'}).kind,'manual');assert.equal(E.support({...bear,oracle_text:'Flying'}).kind,'creature');assert.equal(E.support({...forest,name:'Misty Rainforest'}).kind,'manual');assert.throws(()=>E.create([deck(forest,{...bear,oracle_text:'Protection from red'}),deck(mountain)],{mode:'bot'}),/supported/);
 E.mulligan(s,0,()=>.2);assert.throws(()=>E.keep(s,0,[]));const bottom=s.players[0].hand[0].id;E.keep(s,0,[bottom]);assert.equal(s.players[0].hand.length,6);assert.equal(s.players[0].library.at(-1).id,bottom);assert.equal(s.phase,'main1');assert.equal(s.players[0].library.length,54);
 // Build a real stack response with unique physical cards, pay exact colored mana.
 const t=E.create([deck(forest),deck(mountain)],{mode:'bot',random:()=>.3});E.keep(t,0);t.phase='main1';
