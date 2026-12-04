@@ -176,7 +176,18 @@ assert.deepEqual(E.support({name:'City',type_line:'Land',mana_cost:'',oracle_tex
 // The practice opponent casts modal spells: it picks a mode it has a use for.
 {const s=table();s.active=1;s.priority=1;lands(s,1,mountain,2);const mine=put(s,0,creature('Bear','{1}{G}',2,2));put(s,1,spell('Abrade','{1}{R}','Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact.'),'hand');
  assert(E.bot(s));assert.equal(s.stack.at(-1).mode,0);assert.equal(s.stack.at(-1).target,mine.id);}
+// FOUNDATIONS, BATCH 3: Auras and Equipment, legendary short names.
+const aura=(name,cost,text)=>({name,type_line:'Enchantment — Aura',mana_cost:cost,cmc:cost.match(/\{/g).length,oracle_text:'Enchant creature\n'+text});
+{const s=table();lands(s,0,forest,4);const bear=put(s,0,creature('Bear','{1}{G}',2,2)),foe=put(s,1,creature('Ogre','{2}{R}',3,3));const cour=put(s,0,aura('Courage','{2}{G}','Enchanted creature gets +2/+2 and has trample and lifelink.'),'hand');
+ assert.equal(kind(cour),'aura');assert.deepEqual(E.targets(s,0,cour).sort(),[bear.id,foe.id].sort());E.cast(s,0,cour.id,bear.id);both(s);assert.equal(cour.attachedTo,bear.id);assert.equal(E.pw(bear),4);assert(E.has(bear,'trample')&&E.has(bear,'lifelink'));
+ const kill=put(s,0,spell('Murder','{1}{B}{B}','Destroy target creature.'),'hand');lands(s,0,swamp,3);E.cast(s,0,kill.id,bear.id);both(s);assert(s.players[0].graveyard.some(c=>c.id===cour.id),'the Aura follows its creature to the graveyard');}
+{const s=table();lands(s,0,plains,2);const foe=put(s,1,creature('Ogre','{2}{R}',3,3));const pac=put(s,0,aura('Pacifism','{1}{W}','Enchanted creature can\'t attack or block.'),'hand');E.cast(s,0,pac.id,foe.id);both(s);
+ assert.equal(E.canAttack(foe),false);assert.equal(E.canBlock(foe,null),false);}
+{const s=table();lands(s,0,forest,3);const bear=put(s,0,creature('Bear','{1}{G}',2,2));const collar=put(s,0,{name:'Collar',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature has deathtouch and lifelink.\nEquip {2}'},'hand');
+ assert.equal(kind(collar),'permanent');E.cast(s,0,collar.id,null);both(s);assert(E.canActivate(s,0,collar,0));E.activate(s,0,collar.id,0,bear.id);both(s);assert.equal(collar.attachedTo,bear.id);assert(E.has(bear,'deathtouch'));
+ s.phase='attack';assert.equal(E.canActivate(s,0,collar,0),false,'equip only at sorcery speed');}
+{const alesha={...creature('Alesha, Who Laughs','{2}{R}',3,2,'Whenever Alesha attacks, put a +1/+1 counter on it.'),name:'Alesha, Who Laughs'};assert.equal(kind(alesha),'creature','short legendary names read as the card');}
 // The page wires the new rules in.
 new Function(deckLabClient);
-for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked'])assert(deckLabClient.includes(s),s);
+for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached='])assert(deckLabClient.includes(s),s);
 console.log('deck-lab rules text ok');
