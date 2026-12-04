@@ -319,12 +319,13 @@ export function sportsGuidePrice(d = {}, product = {}) {
 
 // One row + its PriceCharting product -> what to write now, and/or what to queue.
 // viaTitle: a comic matched by title only -- never applied or linked without review.
-export function planRow(row, kind, product, { viaTitle = false, now = Date.now(), sku = null } = {}) {
+export function planRow(row, kind, product, { viaTitle = false, now = Date.now(), sku = null, checkCover = false } = {}) {
   const d = row.data || {};
   const at = new Date(now).toISOString();
   const checked = { ...d, ...floorFields(d, kind, sku), priceSyncCheckedAt: at };
   // A title match whose cover doesn't agree is thrown out (2026-11-30).
-  if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), product.productName || '') || yearMismatch(d, product); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
+  // An exact barcode PriceCharting calls "Virgin" (checkCover) is judged without that word -- the review decides.
+  if (kind === 'comic' && viaTitle && product?.productId) { const why = variantMismatch([d.name, d.title, d.variant].filter(Boolean).join(' '), String(product.productName || '').replace(checkCover ? /\s*\bvirgin\b/ig : /$^/, '')) || yearMismatch(d, product); if (why) { const { priceReview, ...clean } = checked; return { kind: 'no-price', rejected: why, data: { ...clean, pricechartingRejected: { productId: String(product.productId), name: String(product.productName || '').slice(0, 120), why, at } } }; } } // a thrown-out match's old review goes too
   // A barcode match or a saved link to another kind of cover is dropped, link and all, so the book matches again.
   const byHand = d.pricechartingLinkedByHand === true && String(d.pricechartingProductId || '') === String(product?.productId || '');
   if (kind === 'comic' && !viaTitle && product?.productId && !byHand) {
@@ -360,7 +361,7 @@ export function planRow(row, kind, product, { viaTitle = false, now = Date.now()
   if (viaTitle || (old > 0 && !autoApplies(old, fresh))) {
     return { kind: 'review', data: checked, proposal: {
       itemId: row.id, name: d.name || '', oldPrice: old, newPrice: fresh, deltaPct: Math.round(deltaPct * 10) / 10, direction: fresh >= old ? 'up' : 'down',
-      mode: kind === 'comic' ? 'comic-live' : 'sports-live', source, matchStatus: viaTitle ? 'PriceCharting title match (server daily check) -- check the cover' : 'exact PriceCharting product (server daily check)',
+      mode: kind === 'comic' ? 'comic-live' : 'sports-live', source, matchStatus: checkCover ? 'exact barcode, but PriceCharting calls it Virgin (server daily check) -- check the cover' : viaTitle ? 'PriceCharting title match (server daily check) -- check the cover' : 'exact PriceCharting product (server daily check)',
       pricechartingProductId: String(product.productId), pricechartingProductName: product.productName || '', pricechartingComicPrices: kind === 'comic' ? product.comicPrices || null : null,
       providerUrl: product.url || '', pricePath: guide.path, linkFields: kind === 'sports' ? link : null, lastUpdated: at, at,
     } };
@@ -468,7 +469,7 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
       try { got = await deps.comicLookup(part.map(x => ({ key: x.row.id, upc: comicFullUpc(x.row.data), ...(comicTitleHint(x.row.data) || {}), ...(deepSearchDue(x.row.data, now) && deepBudget-- > 0 ? { deep: true } : {}) }))) || {}; } catch (_) {}
       for (const x of part) {
         if (got[x.row.id]?.deep) deepDone.add(x.row.id);
-        if (got[x.row.id]?.ok && got[x.row.id].product?.productId) found.set(x.row.id, { product: got[x.row.id].product, viaTitle: got[x.row.id].via === 'title' });
+        if (got[x.row.id]?.ok && got[x.row.id].product?.productId) found.set(x.row.id, { product: got[x.row.id].product, viaTitle: got[x.row.id].via === 'title' || got[x.row.id].via === 'barcode-check', checkCover: got[x.row.id].via === 'barcode-check' });
         else if (got[x.row.id]?.error) missWhy.set(x.row.id, String(got[x.row.id].error).slice(0, 400));
       }
     }
@@ -507,7 +508,7 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
       let plan;
       try {
         // One odd item can't stop the rest.
-        plan = planRow(row, kind, hit.product, { viaTitle: hit.viaTitle, now, sku: skus.get(String(row.data?.focSkuId || '')) || null });
+        plan = planRow(row, kind, hit.product, { viaTitle: hit.viaTitle, checkCover: !!hit.checkCover, now, sku: skus.get(String(row.data?.focSkuId || '')) || null });
         if (plan.rejected) out.rejected = (out.rejected || 0) + 1;
         // No PriceCharting price for a comic that has one of its own: eBay's sold listings, a few a run.
         if (plan.kind === 'no-price' && kind === 'comic' && deps.soldComps && soldBudget > 0 && comicHasAnyPrice(row.data) && soldDue(row.data, now)) {

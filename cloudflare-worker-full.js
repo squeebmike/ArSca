@@ -3128,7 +3128,39 @@ async function fetchStorefrontPage(env, filters, offset, options = {}) {
   if (page.response?.status !== 404) return page;
   return supabaseAdminFetch(env, `inventory_items?${filters}&select=${STOREFRONT_SELECT}&limit=1000&offset=${offset}`, options);
 }
-async function fetchAllListableStorefrontItems(env, options = {}) {
+const storefrontListable = item => (isBcwItem(item) ? isBcwPublished(item) : isStorefrontItemListable(item));
+// ONLY WHAT CHANGED (2026-12-04: "hit the bandwidth on the website again"). Price syncs, Whatnot and floors edit items
+// all day, and each edit made the next page view reload the whole ~6 MB catalog -- ~125 times a day. Now the saved
+// snapshot remembers every row's id, the newest edit time and the row count; a reload asks only for rows edited since
+// (a few KB) and merges them in. A deleted row (the count comes out lower than expected) or a very large change still
+// reloads everything.
+async function fetchStorefrontDelta(env, prev, signal) {
+  const meta = prev?.meta;
+  if (!meta || !Array.isArray(prev.items) || !Array.isArray(meta.ids) || !meta.maxAt || !Number.isFinite(meta.count)) return null;
+  const store = encodeURIComponent(ITEM_DETAIL_STORE_ID);
+  const page = await supabaseAdminFetch(env, `storefront_inventory?store_id=eq.${store}&updated_at=gt.${encodeURIComponent(meta.maxAt)}&select=id,status,created_at,updated_at,data&order=updated_at.asc&limit=500`, { signal, headers: { Prefer: 'count=exact' } });
+  if (!page.response?.ok) return null;
+  const changed = page.data || [];
+  if (changed.length >= 500) return null; // a big change: the whole catalog
+  const counted = await supabaseAdminFetch(env, `storefront_inventory?store_id=eq.${store}&select=id&limit=1`, { signal, headers: { Prefer: 'count=exact' } });
+  const countNow = Number(String(counted.response?.headers?.get('content-range') || '').split('/')[1]);
+  const known = new Set(meta.ids);
+  const added = changed.filter(r => !known.has(r.id)).length;
+  if (!Number.isFinite(countNow) || countNow !== meta.count + added) return null; // something was deleted
+  const byId = new Map(prev.items.map(i => [i.id, i]));
+  let maxAt = meta.maxAt;
+  for (const row of changed) {
+    known.add(row.id);
+    if (String(row.updated_at || '') > maxAt) maxAt = String(row.updated_at);
+    const item = shapeStorefrontItem(storefrontProjectedRow(row));
+    if (storefrontListable(item)) byId.set(row.id, item); else byId.delete(row.id);
+  }
+  // Newest edits first, as the full load orders them.
+  const items = [...byId.values()].sort((a, b) => String(b.updatedAt || b.updated_at || '').localeCompare(String(a.updatedAt || a.updated_at || '')));
+  return { items, at: Date.now(), meta: { ids: [...known], maxAt, count: countNow, delta: changed.length } };
+}
+async function fetchAllListableStorefrontItems(env, options = {}, prev = null) {
+  if (prev) { try { const d = await fetchStorefrontDelta(env, prev, options.signal); if (d) return d; } catch (_) {} }
   const rows = [];
   let offset = 0;
   while (true) {
@@ -3140,7 +3172,10 @@ async function fetchAllListableStorefrontItems(env, options = {}) {
     offset += 1000;
     if (offset >= 50000) break;
   }
-  return rows.map(storefrontProjectedRow).map(shapeStorefrontItem).filter(item => (isBcwItem(item) ? isBcwPublished(item) : isStorefrontItemListable(item)));
+  const items = rows.map(storefrontProjectedRow).map(shapeStorefrontItem).filter(storefrontListable);
+  if (!prev) return items;
+  // Called for the cache: also what the next reload needs to fetch only changes.
+  return { items, at: Date.now(), meta: { ids: rows.map(r => r.id), maxAt: rows.reduce((m, r) => String(r.updated_at || '') > m ? String(r.updated_at) : m, ''), count: rows.length } };
 }
 
 // Every /item/{id} page view used to mean a full 1000-row-paged catalog
@@ -3167,7 +3202,7 @@ async function fetchAllListableStorefrontItemsCached(env, ctx, signal) {
   // Fresh for 5 minutes, refreshed in the background up to 15 (checkout
   // rechecks stock itself) -- a minute meant a full catalog load roughly
   // every 20 seconds across edge locations.
-  const items = await cachedPublicCatalog(env,ctx,'storefront-'+ITEM_DETAIL_STORE_ID,sharedSignal=>fetchAllListableStorefrontItems(env,{signal:sharedSignal}),{freshMs:300000,maxAgeMs:900000,version:()=>storefrontInventoryVersion(env)});
+  const items = await cachedPublicCatalog(env,ctx,'storefront-'+ITEM_DETAIL_STORE_ID,(sharedSignal,saved)=>fetchAllListableStorefrontItems(env,{signal:sharedSignal},saved||{}),{freshMs:300000,maxAgeMs:900000,version:()=>storefrontInventoryVersion(env)});
   const response = json(items, 200, { 'Cache-Control': 'public, max-age=180' });
   if (ctx?.waitUntil) ctx.waitUntil(caches.default.put(ALL_LISTABLE_ITEMS_CACHE_KEY, response.clone()));
   return items;
@@ -17360,7 +17395,12 @@ async function routeRequest(request, env, ctx) {
                     // Virgin / foil / sketch / 2nd print have to agree too (Jean Grey #1 Ito: its barcode is also on
                     // PriceCharting's "[Ito Virgin]", $199.99 -- 2026-12-01).
                     const KINDS = [/\bvirgin\b/i, /\bfoil\b/i, /\b(?:sketch|blank)\b/i, /\bfacsimile\b/i, /\bnewsstand\b/i, /\b(?:2nd|second|3rd|third)\s+print/i];
-                    const kindOff = req.cover && KINDS.some(re => re.test(req.cover) !== re.test(product.productName || ''));
+                    const off = req.cover ? KINDS.filter(re => re.test(req.cover) !== re.test(product.productName || '')) : [];
+                    // (2026-12-04: "We need to have more matches") PriceCharting names most DC foil covers "Foil Virgin"
+                    // ("Batman [Jimenez Foil Virgin] #16" is the store's "Cvr E Jimenez Foil"): an exact barcode whose
+                    // only difference is "Virgin" goes to PRICE SYNC review with both covers, never thrown out or applied.
+                    if (off.length === 1 && off[0] === KINDS[0] && !/\bvirgin\b/i.test(req.cover)) { found = product; via = 'barcode-check'; break; }
+                    const kindOff = off.length > 0;
                     if (kindOff) {
                       lastError = 'This barcode is on PriceCharting as "' + product.productName + '", a different kind of cover -- the publisher used one barcode for more than one cover';
                       break;
