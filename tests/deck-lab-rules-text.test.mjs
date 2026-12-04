@@ -134,7 +134,30 @@ assert.deepEqual(E.support({name:'City',type_line:'Land',mana_cost:'',oracle_tex
  toCombat(s);E.attack(s,0,[d.id]);both(s);E.block(s,1,{[d.id]:b.id});both(s);assert(s.players[0].graveyard.some(c=>c.id===d.id));assert.equal(s.players[0].hand.length,1);}
 {const s=table();lands(s,0,plains,2);const cat=put(s,0,creature('Pridemate','{1}{W}',2,2,'Whenever you gain life, put a +1/+1 counter on Pridemate.')),h=put(s,0,spell('Heal','{1}{W}','You gain 3 life.'),'hand');E.cast(s,0,h.id,null);both(s);assert.equal(E.pw(cat),3);}
 {const s=table();lands(s,0,forest,2);const g=put(s,0,creature('Grower','{1}{G}',0,0,'Grower enters with two +1/+1 counters on it.'),'hand');E.cast(s,0,g.id,null);both(s);assert(s.players[0].field.some(c=>c.id===g.id));assert.equal(E.tg(g),2);}
+// FOUNDATIONS, BATCH 1: targeted "enters" triggers, lords and anthems, artifacts and enchantments, removal for other
+// permanent types, "gets +N/+N and gains …", raid, "another creature enters" and attack triggers.
+{const s=table();lands(s,0,island,3);const foe=put(s,1,creature('Ogre','{2}{R}',3,3));const w=put(s,0,creature('Waverider','{2}{U}',2,2,'When Waverider enters, return target creature an opponent controls to its owner\'s hand.'),'hand');
+ assert.equal(kind(w),'creature');E.cast(s,0,w.id,null);both(s);assert.equal(s.pending.kind,'target');assert.deepEqual(s.pending.ids,[foe.id]);
+ assert.throws(()=>E.pass(s,0),/first/);assert.throws(()=>E.targetDone(s,0,w.id),/highlighted/);E.targetDone(s,0,foe.id);assert.equal(s.stack.length,1);both(s);assert(s.players[1].hand.some(c=>c.id===foe.id),'bounced');}
+{const s=table();lands(s,0,island,3);const w=put(s,0,creature('Waverider','{2}{U}',2,2,'When Waverider enters, return target creature an opponent controls to its owner\'s hand.'),'hand');E.cast(s,0,w.id,null);both(s);assert(!s.pending,'no legal target: nothing to choose');}
+{const s=table();s.active=1;s.priority=1;lands(s,1,mountain,3);const mine=put(s,0,creature('Bear','{1}{G}',2,2));put(s,0,creature('Wall','{1}{G}',0,5));const pyro=put(s,1,creature('Pyro','{2}{R}',2,1,'When Pyro enters, Pyro deals 2 damage to any target.'),'hand');
+ assert(E.bot(s));assert(E.bot(s));E.pass(s,0);assert.equal(s.stack.at(-1).target,mine.id,'the practice opponent aims at a creature it can kill');assert(E.bot(s));E.pass(s,0);assert(s.players[0].graveyard.some(c=>c.id===mine.id));}
+{const s=table();lands(s,0,forest,2);const lord=put(s,0,creature('Elf Lord','{1}{G}',2,2,'Other Elf creatures you control get +1/+1.')),elf=put(s,0,{...creature('Elf','{G}',1,1),type_line:'Creature — Elf Warrior'},'hand'),bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ E.cast(s,0,elf.id,null);both(s);assert.equal(E.pw(elf),2);assert.equal(E.pw(lord),2,'"other": not itself');assert.equal(E.pw(bear),2,'not an Elf');
+ const s2=table();lands(s2,0,plains,3);const b2=put(s2,0,creature('Bear','{1}{G}',2,2));const anthem=put(s2,0,{name:'Anthem',type_line:'Enchantment',mana_cost:'{2}{W}',cmc:3,oracle_text:'Creatures you control get +1/+1 and have vigilance.'},'hand');
+ assert.equal(kind(anthem),'permanent');assert.equal(E.canCastNow(s2,0,anthem),true);E.cast(s2,0,anthem.id,null);both(s2);assert.equal(E.pw(b2),3);assert(E.has(b2,'vigilance'));}
+{const s=table();lands(s,0,forest,2);const rock=put(s,0,{name:'Mind Stone',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:'{T}: Add {C}.'},'hand');E.cast(s,0,rock.id,null);both(s);assert.deepEqual(E.manaColors(rock),['C'],'a mana rock taps right away');}
+{const s=table();lands(s,0,plains,2);const ench=put(s,1,{name:'Shrine',type_line:'Enchantment',mana_cost:'{W}',cmc:1,oracle_text:''});const x=put(s,0,spell('Purge','{1}{W}','Exile target creature or enchantment.'),'hand');
+ assert.deepEqual(E.targets(s,0,x),[ench.id]);E.cast(s,0,x.id,ench.id);both(s);assert(s.players[1].exile.some(c=>c.id===ench.id));}
+{const s=table();lands(s,0,mountain,1);const b=put(s,0,creature('Bear','{1}{G}',2,2)),f=put(s,1,creature('Ogre','{2}{R}',3,3));const g=put(s,0,spell('Rush','{R}','Target creature you control gets +2/+0 and gains first strike until end of turn.'),'hand');
+ assert.deepEqual(E.targets(s,0,g),[b.id]);E.cast(s,0,g.id,b.id);both(s);assert.equal(E.pw(b),4);assert(E.has(b,'first strike'));}
+{const s=table();lands(s,0,forest,4);put(s,0,forest,'library');put(s,0,forest,'library');const r=creature('Raider','{1}{G}',2,2,'Raid — When Raider enters, if you attacked this turn, draw a card.');const a=put(s,0,creature('Bear','{1}{G}',2,2));
+ const r1=put(s,0,r,'hand');E.cast(s,0,r1.id,null);both(s);assert.equal(s.players[0].hand.length,0,'no attack yet: no card');
+ toCombat(s);E.attack(s,0,[a.id]);while(s.phase!=='main2'){if(s.phase==='block')E.block(s,1,{});else both(s);}const r2=put(s,0,r,'hand');E.cast(s,0,r2.id,null);both(s);assert.equal(s.players[0].hand.length,1,'raid');}
+{const s=table();lands(s,0,plains,2);const cat=put(s,0,creature('Healer','{1}{W}',2,2,'Whenever another creature you control enters, you gain 1 life.'));const t=put(s,0,spell('Call','{1}{W}','Create two 1/1 white Soldier creature tokens.','Sorcery'),'hand');
+ assert.equal(kind(cat),'creature');E.cast(s,0,t.id,null);both(s);assert.equal(s.players[0].life,22);}
+{const s=table();const a=put(s,0,creature('Alesha','{2}{R}',3,2,'Whenever Alesha attacks, put a +1/+1 counter on it.'));toCombat(s);E.attack(s,0,[a.id]);assert.equal(E.pw(a),4);}
 // The page wires the new rules in.
 new Function(deckLabClient);
-for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true'])assert(deckLabClient.includes(s),s);
+for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,'])assert(deckLabClient.includes(s),s);
 console.log('deck-lab rules text ok');
