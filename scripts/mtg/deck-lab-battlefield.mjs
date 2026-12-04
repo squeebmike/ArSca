@@ -9,7 +9,8 @@ export const battlefieldStyles=String.raw`
 
 export const battlefieldHelpers=String.raw`
 let intent=null,pendingBlocker=null,lastLife=[20,20],motionVersion=0;
-const targetsNow=()=>{const c=intent&&state.players[0].hand.find(c=>c.id===intent.id);return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c):[];};
+const pendingTarget=()=>state?.pending?.kind==='target'&&state.pending.controller===0;
+const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&state.players[0].hand.find(c=>c.id===intent.id);return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c):[];};
 function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n)?n+boost:String(value??'');}
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 function canPlay(c,p=0,zone='hand'){
@@ -54,7 +55,7 @@ function selectBlocker(id,attacker){for(const key of Object.keys(blocking)){bloc
 function interactCard(c,context){
  if(!state||state.result||!context){inspect(c,context);return;}if($('dl-match').dataset.motion==='moving')return;
  const {p,zone}=context;
- if(rulesTable()&&state.pending){inspect(c,context);return;}
+ if(rulesTable()&&state.pending){if(pendingTarget()&&state.pending.ids.includes(c.id)){act(()=>Engine.targetDone(state,0,c.id));return;}inspect(c,context);return;}
  if(intent){if(p===0&&zone==='field'&&Engine.manaColors(c).length&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
  if(state.phase==='opening'&&zone==='hand'&&!state.players[p].kept&&(p===0||state.mode==='manual')){if(!state.players[p].mulligans){inspect(c,context);return;}bottom=bottom.includes(c.id)?bottom.filter(id=>id!==c.id):[...bottom,c.id];render();return;}
  if(rulesTable()&&state.phase==='attack'&&state.active===0&&p===0&&zone==='field'&&Engine.canAttack(c)){attacks=attacks.includes(c.id)?attacks.filter(id=>id!==c.id):[...attacks,c.id];render();return;}
@@ -69,7 +70,7 @@ function interactCard(c,context){
  inspect(c,context);
 }
 function gameCard(c,p,zone,extra=''){
- const targetable=!!intent&&['field','stack'].includes(zone)&&targetsNow().includes(c.id);
+ const targetable=(!!intent||pendingTarget())&&['field','stack'].includes(zone)&&targetsNow().includes(c.id);
  return cardHtml(c,'data-card="'+c.id+'" data-payment="'+!!(intent&&p===0&&zone==='field'&&intent.payment.includes(c.id))+'" data-casting="'+!!(intent&&intent.id===c.id)+'" data-playable="'+canPlay(c,p,zone)+'" data-selected="'+(bottom.includes(c.id)||attacks.includes(c.id)||pendingBlocker===c.id)+'" data-targetable="'+targetable+'" data-attacking="'+(state.attackers.includes(c.id)&&/combat|attack|block/.test(state.phase)||attacks.includes(c.id))+'" data-blocker="'+[...Object.values(state.blocks).flat(),...Object.values(blocking).flat()].includes(c.id)+'" data-sick="'+(rulesTable()&&zone==='field'&&Engine.isCreature(c)&&!!c.sick&&!Engine.has(c,'haste'))+'"',extra);
 }
 // BY HAND (step 4): the game waits while you apply a card's text with the table tools.
@@ -82,6 +83,11 @@ function renderByHand(add){
 }
 // SCRY / SURVEIL pick screen: tap the cards that go to the bottom (or the graveyard), then confirm.
 let lookAway=[];
+// A trigger with a target ("When this enters, …target…"): the prompt names it; tap a glowing card or a life total.
+function renderTarget(add){
+ const T=state.pending;$('dl-prompt').textContent=T.controller===0?'Choose a target · '+T.name.replace(/ · choose a target$/,''):'Opponent is choosing a target…';
+ $('dl-feedback').textContent=T.text?T.text.replace(/\([^)]*\)/g,''):'';
+}
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
  $('dl-prompt').textContent=L.name+' · tap cards to put them '+(L.mode==='scry'?'on the bottom of your library':'into your graveyard')+'; the rest stay on top.';

@@ -9,7 +9,7 @@ const forest=land('Forest','Forest'),island=land('Island','Island'),mountain=lan
 const creature=(name,cost,p,t,text='')=>({name,type_line:'Creature — Test',mana_cost:cost,power:String(p),toughness:String(t),cmc:2,oracle_text:text});
 const opt={name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Look at target player\'s hand.\nDraw a card.'};
 const fireball={name:'Fireball',type_line:'Sorcery',mana_cost:'{X}{R}',cmc:1,oracle_text:'This spell deals X damage divided as you choose among any number of targets.'};
-const pridemate=creature('Pridemate','{1}{W}',2,2,'Flying\nWhenever another creature you control enters, you gain 1 life.');
+const pridemate=creature('Pridemate','{1}{W}',2,2,'Flying\nWhenever another creature you control dies, you gain 1 life.');
 const seer=creature('Seer','{1}{U}',1,1,'When Seer enters, look at target player\'s hand.');
 const fetch={name:'Misty Rainforest',type_line:'Land',mana_cost:'',oracle_text:'{T}, Pay 1 life, Sacrifice Misty Rainforest: Search your library for a Forest or Island card, put it onto the battlefield, then shuffle.'};
 const goyf={name:'Goyf',type_line:'Creature — Lhurgoyf',mana_cost:'{1}{G}',power:'*',toughness:'1+*',oracle_text:'Goyf\'s power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.'};
