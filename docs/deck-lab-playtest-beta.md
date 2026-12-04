@@ -96,10 +96,27 @@ over, and change life. The user applies rules and effects manually. This beta
 does not yet provide token creation, arbitrary counters, control changes,
 midgame sideboarding, or a complete ability engine.
 
+## Deck builder (2026-12-04)
+
+`scripts/mtg/deck-lab-builder.mjs`, the "Build a deck" panel at the top of `/deck-lab`:
+
+- Card search through Scryfall (`/cards/search`, legal-in-format filter when Standard or
+  Commander is chosen); tap a card to add it to the deck, sideboard or commander slot.
+  Copy limits: 4 (1 in Commander), basic lands unlimited. Live count, mana curve and colors.
+- "What's in stock?": `POST /deck-lab/api/stock` matches card names against the cached public
+  storefront catalog (no extra database reads). Inventory names like "Card (Showcase)" and
+  "Alias - Card (Borderless)" match. "Add all to cart" uses the site cart (`window.WO`), capped
+  at each copy's quantity; checkout re-checks price and stock.
+- Saved decks: `GET/POST/DELETE /deck-lab/api/decks` for signed-in customers (the site's
+  `mp-foc-session-v1` login). Table `deck_lab_decks` (RLS on, service role only), 50 decks per
+  account, one per name.
+- Link import: `GET /deck-lab/api/import?url=` for public Archidekt and Moxfield decks, cached
+  10 minutes, 10 per minute per IP. If a site refuses, the message says to paste the text export.
+- "Test this deck" fills the tester's first deck and loads it.
+
 ## Remaining work
 
-Direct public deck URL import with provider-specific API support and text export
-fallback; selecting among all saved decks; drag/drop; supported keywords and
+Drag/drop; supported keywords and
 more spell effects; targeted card-rule fixtures; match review explanations;
 expanded format validation; best-of-three sideboarding. An arbitrary-deck automated mode
 requires a substantially broader rules engine rather than guessed Oracle text.
