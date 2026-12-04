@@ -27,34 +27,45 @@ export function createDeckLabServerEngine(){
   return {entries,errors};
  }
  function shuffled(cards,random=Math.random){const out=cards.slice();for(let i=out.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;}
+ // EVERY FORMAT (2026-12-04: "I need all cards and formats to work for mtg"). Legality comes from the card
+ // provider's per-format list; size, sideboard, copy limits, life and the command zone from this table.
+ const FORMATS={casual:{name:'Practice / custom',life:20},
+  standard:{name:'Standard',life:20},pioneer:{name:'Pioneer',life:20},modern:{name:'Modern',life:20},legacy:{name:'Legacy',life:20},vintage:{name:'Vintage',life:20,restricted:true},pauper:{name:'Pauper',life:20},historic:{name:'Historic',life:20},timeless:{name:'Timeless',life:20,restricted:true},premodern:{name:'Premodern',life:20},
+  commander:{name:'Commander',cmd:true,size:100,life:40},duel:{name:'Duel Commander',cmd:true,size:100,life:20},brawl:{name:'Brawl (100 cards)',cmd:true,size:100,life:25,walkers:true},standardbrawl:{name:'Standard Brawl',cmd:true,size:60,life:25,walkers:true},paupercommander:{name:'Pauper Commander',cmd:true,size:100,life:30}};
+ const isCommanderFormat=f=>!!FORMATS[f]?.cmd;
  function validateDeck(deck,format='casual'){
   const errors=[],warnings=[],main=deck.filter(c=>!c.deckSection||c.deckSection==='main'),commanders=deck.filter(c=>c.deckSection==='commander'),side=deck.filter(c=>c.deckSection==='sideboard');
-  if(!['casual','standard','commander'].includes(format))errors.push('Unknown format.');
-  if(format==='casual')return {errors,warnings,main:main.length,commanders:commanders.length,sideboard:side.length};
-  const cards=format==='standard'?[...main,...side]:[...main,...commanders],counts=new Map();
-  if(format==='standard'){if(main.length<60)errors.push('Standard needs at least 60 main-deck cards.');if(side.length>15)errors.push('Standard allows at most 15 sideboard cards.');if(commanders.length)errors.push('Standard does not use a Commander section.');}
+  const F=FORMATS[format];if(!F)errors.push('Unknown format.');
+  if(!F||format==='casual')return {errors,warnings,main:main.length,commanders:commanders.length,sideboard:side.length};
+  const cmd=!!F.cmd,cards=cmd?[...main,...commanders]:[...main,...side],counts=new Map();
+  if(!cmd){if(main.length<60)errors.push(F.name+' needs at least 60 main-deck cards.');if(side.length>15)errors.push(F.name+' allows at most 15 sideboard cards.');if(commanders.length)errors.push(F.name+' does not use a Commander section.');}
   else{
-   if(main.length+commanders.length!==100)errors.push('Commander needs exactly 100 cards including the commander(s).');
+   if(main.length+commanders.length!==F.size)errors.push(F.name+' needs exactly '+F.size+' cards including the commander(s).');
    if(commanders.length<1||commanders.length>2)errors.push('Choose one commander, or two commanders with a legal pairing.');
    if(commanders.length===2)warnings.push('Two-commanders pairing eligibility needs manual verification.');
-   for(const c of commanders)if(!(/Legendary/.test(c.type_line)&&/Creature/.test(c.type_line))&&!/can be your commander/i.test(c.oracle_text||'')&&!(commanders.length===2&&/Legendary.*Background/.test(c.type_line)))errors.push(c.name+' is not recognized as an eligible commander.');
-   if(side.length)warnings.push('Commander sideboard entries are excluded from the match.');
+   for(const c of commanders){const t=c.type_line||'',ok=format==='paupercommander'?/Creature/.test(t)&&['legal','restricted'].includes(c.legalities?.paupercommander):/Legendary/.test(t)&&(/Creature/.test(t)||F.walkers&&/Planeswalker/.test(t))||/can be your commander/i.test(c.oracle_text||'')||commanders.length===2&&/Legendary.*Background/.test(t);if(!ok)errors.push(c.name+' is not recognized as an eligible commander'+(format==='paupercommander'?' (Pauper Commander needs an uncommon creature).':'.'));}
+   if(side.length)warnings.push(F.name+' sideboard entries are excluded from the match.');
    const colors=new Set(commanders.flatMap(c=>c.color_identity||[]));
-   for(const c of cards){if(!Array.isArray(c.color_identity))warnings.push('Color identity unavailable for '+c.name+'.');else if(c.color_identity.some(x=>!colors.has(x)))errors.push(c.name+' is outside the commanders’ color identity.');}
+   for(const c of cards){if(!Array.isArray(c.color_identity))warnings.push('Color identity unavailable for '+c.name+'.');else if(c.color_identity.some(x=>!colors.has(x))&&!(F.walkers&&/\bBasic\b/.test(c.type_line||'')))errors.push(c.name+' is outside the commanders’ color identity.');}
   }
-  for(const c of cards){counts.set(c.name,(counts.get(c.name)||0)+1);const legality=c.legalities?.[format];if(legality&&legality!=='legal')errors.push(c.name+' is '+legality+' in '+format+' according to the card provider.');else if(!legality)warnings.push('Provider legality unavailable for '+c.name+'.');}
-  for(const [name,count] of counts){const c=cards.find(c=>c.name===name);if(/\bBasic\b/.test(c.type_line))continue;let limit=format==='standard'?4:1;
+  const restricted=new Set();
+  for(const c of cards){counts.set(c.name,(counts.get(c.name)||0)+1);const legality=c.legalities?.[format];
+   if(legality==='restricted'&&F.restricted)restricted.add(c.name);
+   else if(legality==='restricted'&&format==='paupercommander'&&c.deckSection==='commander'){}
+   else if(legality&&legality!=='legal')errors.push(c.name+' is '+legality.replace(/_/g,' ')+' in '+F.name+' according to the card provider.');
+   else if(!legality)warnings.push('Provider legality unavailable for '+c.name+'.');}
+  for(const [name,count] of counts){const c=cards.find(c=>c.name===name);if(/\bBasic\b/.test(c.type_line))continue;let limit=cmd?1:restricted.has(name)?1:4;
    if(/A deck can have any number of cards named/i.test(c.oracle_text||''))limit=Infinity;
    const exception=/A deck can have up to (\w+) cards named/i.exec(c.oracle_text||'');if(exception){const n=Number(exception[1])||({seven:7,nine:9})[exception[1].toLowerCase()];if(n)limit=n;else warnings.push('Review the special copy limit for '+name+'.');}
-   if(count>limit)errors.push(name+' has '+count+' copies; this format allows '+limit+'.');
+   if(count>limit)errors.push(name+' has '+count+' copies; '+(restricted.has(name)?'it is restricted in '+F.name:F.name+' allows '+limit)+'.');
   }
   return {errors:[...new Set(errors)],warnings:[...new Set(warnings)],main:main.length,commanders:commanders.length,sideboard:side.length};
  }
  function create(decks,{mode='manual',skill='regular',random=Math.random,format='casual'}={}){
   if(!['manual','bot'].includes(mode)||!['learner','regular','practiced'].includes(skill))throw Error('Invalid match settings.');
-  if(![2,4].includes(decks.length)||decks.length===4&&(format!=='commander'||mode!=='manual'))throw Error('Four-player tables require Commander freeform.');
-  if(format==='commander'&&mode==='bot')throw Error('Commander currently uses the freeform table; automated Commander abilities are not implemented.');
-  const players=decks.map((deck,p)=>{const report=validateDeck(deck,format);if(report.errors.length)throw Error((p?'Opponent: ':'Your deck: ')+report.errors.join(' '));if(report.main<7)throw Error('Both decks need at least seven main-deck cards.');if(deck.length>250)throw Error('Deck exceeds 250 cards.');const physical=deck.map((c,i)=>({...clone(c),quantity:null,id:p+'-'+i,owner:p,isCommander:format==='commander'&&c.deckSection==='commander',commandCasts:0,tapped:false,sick:true,damage:0,boost:0}));return {life:format==='commander'?40:20,eliminated:false,mulligans:0,mulliganCount:0,kept:false,landPlayed:false,mana:{},hand:[],field:[],graveyard:[],exile:[],commandZone:physical.filter(c=>c.isCommander),commanderDamage:{},sideboard:physical.filter(c=>c.deckSection==='sideboard'),library:shuffled(physical.filter(c=>!c.deckSection||c.deckSection==='main'),random)};});
+  if(![2,4].includes(decks.length)||decks.length===4&&(!isCommanderFormat(format)||mode!=='manual'))throw Error('Four-player tables require a Commander-style format on the freeform table.');
+  if(isCommanderFormat(format)&&mode==='bot')throw Error('Commander formats currently use the freeform table; automated Commander abilities are not implemented.');
+  const players=decks.map((deck,p)=>{const report=validateDeck(deck,format);if(report.errors.length)throw Error((p?'Opponent: ':'Your deck: ')+report.errors.join(' '));if(report.main<7)throw Error('Both decks need at least seven main-deck cards.');if(deck.length>250)throw Error('Deck exceeds 250 cards.');const physical=deck.map((c,i)=>({...clone(c),quantity:null,id:p+'-'+i,owner:p,isCommander:isCommanderFormat(format)&&c.deckSection==='commander',commandCasts:0,tapped:false,sick:true,damage:0,boost:0}));return {life:FORMATS[format]?.life||20,eliminated:false,mulligans:0,mulliganCount:0,kept:false,landPlayed:false,mana:{},hand:[],field:[],graveyard:[],exile:[],commandZone:physical.filter(c=>c.isCommander),commanderDamage:{},sideboard:physical.filter(c=>c.deckSection==='sideboard'),library:shuffled(physical.filter(c=>!c.deckSection||c.deckSection==='main'),random)};});
   if(mode==='bot'&&players.some(p=>p.library.some(c=>support(c).kind==='manual')))throw Error('Automated mode requires supported cards in both decks. Use the freeform table for this list.');
   const s={mode,skill,format,players,commanders:players.flatMap(p=>p.commandZone.map(c=>({id:c.id,name:c.name,owner:c.owner}))),active:0,priority:0,passes:0,turn:1,phase:'opening',stack:[],attackers:[],blocks:{},log:[],result:null,decisions:0};
   for(let p=0;p<players.length;p++)for(let i=0;i<7;i++)draw(s,p);
@@ -162,8 +173,8 @@ export function createDeckLabServerEngine(){
   if(kind==='token'){if(typeof label!=='string'||!label.trim()||label.length>80||!Number.isInteger(power)||!Number.isInteger(toughness)||Math.abs(power)>99||Math.abs(toughness)>99||!Number.isInteger(value)||value<1||value>20)throw Error('Enter a token name, numeric stats and 1–20 copies.');if(p.field.filter(c=>c.token).length+value>60)throw Error('Token limit: 60 per player.');for(let n=0;n<value;n++)p.field.push({id:'token-'+player+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:player,name:label.trim(),type_line:'Token Creature',oracle_text:'Apply token abilities manually.',power:String(power),toughness:String(toughness),token:true,tapped:false,sick:true,damage:0,boost:0});return;}
   if(kind==='table-cast'){if(!['hand','commandZone'].includes(from))throw Error('Cast from your hand or command zone.');if(from==='commandZone')return manual(s,{player,kind:'commander-cast',id});const i=p.hand.findIndex(c=>c.id===id);if(i<0||/\bLand\b/.test(p.hand[i].type_line))throw Error('Choose a spell in your hand.');s.stack.push({card:p.hand.splice(i,1)[0],controller:player,target:null});return;}
   if(kind==='table-resolve'){if(!['field','graveyard','exile'].includes(to))throw Error('Choose a public destination.');const i=s.stack.findIndex(t=>t.card.id===id&&t.controller===player);if(i<0)throw Error('Your spell is not on the stack.');const c=s.stack.splice(i,1)[0].card;c.sick=true;p[to].push(c);return;}
-  if(kind==='commander-damage'){if(s.format!=='commander'||!s.commanders.some(c=>c.id===id)||!Number.isInteger(value)||Math.abs(value)>21)throw Error('Invalid commander damage entry.');const n=(p.commanderDamage[id]||0)+value;if(n<0)throw Error('Commander damage cannot be negative.');p.commanderDamage[id]=n;return;}
-  if(kind==='commander-cast'){if(s.format!=='commander')throw Error('This is not a Commander table.');const i=p.commandZone.findIndex(c=>c.id===id);if(i<0)throw Error('Commander is not in your command zone.');const c=p.commandZone.splice(i,1)[0];c.commandCasts++;s.stack.push({card:c,controller:player,target:null});return;}
+  if(kind==='commander-damage'){if(!isCommanderFormat(s.format)||!s.commanders.some(c=>c.id===id)||!Number.isInteger(value)||Math.abs(value)>21)throw Error('Invalid commander damage entry.');const n=(p.commanderDamage[id]||0)+value;if(n<0)throw Error('Commander damage cannot be negative.');p.commanderDamage[id]=n;return;}
+  if(kind==='commander-cast'){if(!isCommanderFormat(s.format))throw Error('This is not a Commander table.');const i=p.commandZone.findIndex(c=>c.id===id);if(i<0)throw Error('Commander is not in your command zone.');const c=p.commandZone.splice(i,1)[0];c.commandCasts++;s.stack.push({card:c,controller:player,target:null});return;}
   if(kind==='commander-resolve'||kind==='commander-counter'){const i=s.stack.findIndex(t=>t.card.id===id&&t.card.isCommander&&t.controller===player);if(i<0)throw Error('Your commander is not on the stack.');const c=s.stack.splice(i,1)[0].card;c.sick=true;p[kind==='commander-resolve'?'field':'graveyard'].push(c);return;}
   if(kind==='life'){if(!Number.isFinite(value)||Math.abs(value)>100)throw Error('Invalid life change.');p.life+=value;return;}
   if(kind==='draw'){draw(s,player);return;}
@@ -173,5 +184,5 @@ export function createDeckLabServerEngine(){
   if(kind==='flip'){const c=p[from][i];if(!c.card_faces?.length)throw Error('No other face.');c.face=((c.face||0)+1)%c.card_faces.length;return;}
   if(!['hand','field','graveyard','exile','library','commandZone','sideboard'].includes(to))throw Error('Invalid destination zone.');if(to==='commandZone'&&!p[from][i].isCommander)throw Error('Only a designated commander can enter the command zone.');const moved=p[from].splice(i,1)[0];if(!moved.token||to==='field')p[to].push(moved);if(to!=='field'){moved.counters={};moved.damage=0;moved.boost=0;moved.tapped=false;}
  }
- return {support,parse,shuffled,validateDeck,create,mulligan,keep,payment,land,cast,pass,attack,block,discard,bot,manual,eliminate,nextPlayer,clone};
+ return {FORMATS,isCommanderFormat,support,parse,shuffled,validateDeck,create,mulligan,keep,payment,land,cast,pass,attack,block,discard,bot,manual,eliminate,nextPlayer,clone};
 }

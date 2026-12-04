@@ -20,7 +20,7 @@ export function putRoomDeck(room,seat,cards,name,expected,random=secureRandom){
  if(room.revision!==expected)throw Error('The room changed. Sync and try again.');
  if(room.state)throw Error('A match is already in progress.');
  const report=roomEngine.validateDeck(cards,room.format||'casual');if(report.errors.length)throw Error(report.errors.join(' '));
- if(room.format==='commander'&&room.mode==='rules')throw Error('Commander currently uses a freeform room.');
+ if(roomEngine.isCommanderFormat(room.format)&&room.mode==='rules')throw Error('Commander formats currently use a freeform room.');
  if(room.mode==='rules'&&cards.some(c=>(!c.deckSection||c.deckSection==='main')&&roomEngine.support(c).kind==='manual'))throw Error('This deck has cards outside automated rules coverage. Create a freeform room for this deck.');
  const next=structuredClone(room);next.players[seat]={...next.players[seat],name:String(name||'Player').slice(0,60),cards};next.revision++;
  if(next.players.every(p=>p?.cards)){

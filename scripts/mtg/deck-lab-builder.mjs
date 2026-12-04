@@ -70,7 +70,9 @@ export function parseDeckUrl(input) {
   return null;
 }
 
-const ARCHIDEKT_FORMATS = { 1: 'standard', 3: 'commander' };
+const ARCHIDEKT_FORMATS = { 1: 'standard', 2: 'modern', 3: 'commander', 4: 'legacy', 5: 'vintage', 6: 'pauper', 15: 'pioneer' };
+// Moxfield's format names, to Deck Lab's (the card provider's legality keys).
+const MOXFIELD_FORMATS = { standard: 'standard', pioneer: 'pioneer', modern: 'modern', legacy: 'legacy', vintage: 'vintage', pauper: 'pauper', historic: 'historic', timeless: 'timeless', premodern: 'premodern', commander: 'commander', duelcommander: 'duel', historicbrawl: 'brawl', brawl: 'standardbrawl', standardbrawl: 'standardbrawl', paupercommander: 'paupercommander', pauperedh: 'paupercommander' };
 
 export function archidektToDeck(j) {
   const excluded = new Set((j?.categories || []).filter(c => c && c.includedInDeck === false).map(c => String(c.name || '').toLowerCase()));
@@ -102,7 +104,7 @@ export function moxfieldToDeck(j) {
     }
   }
   const f = String(j?.format || '').toLowerCase();
-  return { name: String(j?.name || 'Imported deck').slice(0, 80), format: f === 'commander' || f === 'standard' ? f : 'casual', rows };
+  return { name: String(j?.name || 'Imported deck').slice(0, 80), format: MOXFIELD_FORMATS[f.replace(/[^a-z]/g, '')] || 'casual', rows };
 }
 
 const isMagicItem = i => /magic|mtg/i.test([i?.category, i?.categorySlug, i?.game].filter(Boolean).join(' '));
@@ -129,7 +131,9 @@ export function matchStock(names, items, itemUrl = i => '/item/' + encodeURIComp
 
 // ── Worker API: /deck-lab/api/{stock,import,decks} ──
 
-const FORMATS = ['casual', 'standard', 'commander'];
+export const DECK_FORMATS = { casual: {}, standard: {}, pioneer: {}, modern: {}, legacy: {}, vintage: {}, pauper: {}, historic: {}, timeless: {}, premodern: {},
+  commander: { cmd: true, size: 100 }, duel: { cmd: true, size: 100 }, brawl: { cmd: true, size: 100 }, standardbrawl: { cmd: true, size: 60 }, paupercommander: { cmd: true, size: 100 } };
+const FORMATS = Object.keys(DECK_FORMATS);
 const MAX_DECKS = 50;
 
 function jsonResponse(data, status = 200, extra = {}) {
@@ -252,12 +256,13 @@ const status=t=>{$('dlb-status').textContent=t;};
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(deck));const keep={};for(const r of deck.rows){const k=r.name.toLowerCase();if(cards[k])keep[k]=cards[k];}cards=keep;localStorage.setItem(CARDS,JSON.stringify(cards));}catch(_){}}
 function slim(c){const face=c.card_faces?.[0]||{};const img=c.image_uris?.normal||face.image_uris?.normal||'';return{name:c.name,cmc:Number(c.cmc)||0,type:c.type_line||face.type_line||'',colors:c.color_identity||c.colors||[],img:/^https:\/\/cards\.scryfall\.io\//.test(img)?img:'',legal:c.legalities||{}};}
 function typeOf(t){t=String(t||'');for(const k of ['Creature','Planeswalker','Battle','Instant','Sorcery','Artifact','Enchantment','Land'])if(t.includes(k))return k;return 'Other';}
-function add(c,section){const info=slim(c),k=info.name.toLowerCase();cards[k]=info;if(section==='commander'){deck.rows=deck.rows.filter(r=>r.section!=='commander');deck.rows.unshift({name:info.name,qty:1,section:'commander'});}else{const r=deck.rows.find(x=>x.section===section&&x.name.toLowerCase()===k);const limit=BASIC.test(info.name)?250:/^a deck can have any number/i.test(c.oracle_text||'')?250:selectedFormat()==='commander'?1:4;if(r){if(r.qty>=limit){status('Already at '+limit+' '+info.name+(limit===1?' (Commander decks allow one copy).':'.'));return;}r.qty++;}else deck.rows.push({name:info.name,qty:1,section});}stock=null;persist();render();status('Added '+info.name+'.');}
+function add(c,section){const info=slim(c),k=info.name.toLowerCase();cards[k]=info;if(section==='commander'){deck.rows=deck.rows.filter(r=>r.section!=='commander');deck.rows.unshift({name:info.name,qty:1,section:'commander'});}else{const r=deck.rows.find(x=>x.section===section&&x.name.toLowerCase()===k);const limit=BASIC.test(info.name)?250:/^a deck can have any number/i.test(c.oracle_text||'')?250:FMT[selectedFormat()]?.cmd?1:4;if(r){if(r.qty>=limit){status('Already at '+limit+' '+info.name+(limit===1?' (Commander decks allow one copy).':'.'));return;}r.qty++;}else deck.rows.push({name:info.name,qty:1,section});}stock=null;persist();render();status('Added '+info.name+'.');}
 function selectedFormat(){return $('dl-format')?.value||'casual';}
+const FMT=${JSON.stringify(DECK_FORMATS)};
 function render(){
  $('dlb-name').value=deck.name||'';
  const main=deck.rows.filter(r=>r.section!=='sideboard'),total=main.reduce((s,r)=>s+r.qty,0),side=deck.rows.filter(r=>r.section==='sideboard').reduce((s,r)=>s+r.qty,0);
- const target=selectedFormat()==='commander'?100:60;$('dlb-count').textContent=total;$('dlb-count-note').textContent='of '+target+' cards'+(side?' · '+side+' sideboard':'');
+ const target=FMT[selectedFormat()]?.size||60;$('dlb-count').textContent=total;$('dlb-count-note').textContent='of '+target+' cards'+(side?' · '+side+' sideboard':'');
  const curve=[0,0,0,0,0,0,0,0],pips={};for(const r of main){const c=cards[r.name.toLowerCase()];if(!c)continue;if(typeOf(c.type)!=='Land')curve[Math.min(7,Math.floor(c.cmc))]+=r.qty;for(const col of c.colors)pips[col]=(pips[col]||0)+r.qty;}
  const top=Math.max(1,...curve);$('dlb-curve').innerHTML=curve.map((n,i)=>'<div style="height:'+Math.round(n/top*60+2)+'px"><b>'+(n||'')+'</b><i>'+(i===7?'7+':i)+'</i></div>').join('');
  const names={W:'White',U:'Blue',B:'Black',R:'Red',G:'Green'};$('dlb-pips').innerHTML=Object.entries(pips).map(([k,v])=>'<span>'+esc(names[k]||k)+' '+v+'</span>').join('');
@@ -278,7 +283,7 @@ async function loadRows(rows,name,sourceUrl){deck={name:name||deck.name,rows,sou
 async function importLink(){const u=$('dlb-url').value.trim();if(!u){status('Paste a Moxfield or Archidekt deck link first.');return;}$('dlb-import').disabled=true;status('Importing deck…');try{const r=await fetch('/deck-lab/api/import?url='+encodeURIComponent(u));const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Import failed.');if(d.format&&$('dl-format')&&$('dl-format').value!==d.format){$('dl-format').value=d.format;$('dl-format').dispatchEvent(new Event('change',{bubbles:true}));}await loadRows(d.rows,d.name,u);}catch(e){status(e.message||'Import failed.');}finally{$('dlb-import').disabled=false;}}
 function showResults(){const list=$('dlb-results')._cards||[];$('dlb-results').innerHTML=list.map((c,i)=>{const s=slim(c),n=deck.rows.filter(r=>r.name===s.name).reduce((t,r)=>t+r.qty,0);return '<button class="dlb-hit" data-dlb-add="'+i+'" title="Add '+esc(s.name)+'">'+(s.img?'<img src="'+esc(s.img)+'" alt="'+esc(s.name)+'" loading="lazy">':'<div class="dlb-fb">'+esc(s.name)+'</div>')+(n?'<span>'+n+'</span>':'')+'</button>';}).join('');}
 function search(){const q=$('dlb-q').value.trim();clearTimeout(searchTimer);if(q.length<2){$('dlb-results').innerHTML='';$('dlb-search-note').textContent='Type at least 2 letters. Search uses Scryfall syntax.';return;}searchTimer=setTimeout(async()=>{const seq=++searchSeq;$('dlb-search-note').textContent='Searching…';try{const fmt=selectedFormat(),legal=fmt==='casual'?'':' legal:'+fmt;const r=await fetch('https://api.scryfall.com/cards/search?unique=cards&order=edhrec&q='+encodeURIComponent(q+' game:paper'+legal),{headers:{Accept:'application/json'}});if(seq!==searchSeq)return;if(r.status===404){$('dlb-results').innerHTML='';$('dlb-search-note').textContent='No cards found'+(legal?' that are legal in '+fmt:'')+'.';return;}const d=await r.json();if(!r.ok)throw Error(d.details||'Search failed.');const list=(d.data||[]).slice(0,60);$('dlb-results')._cards=list;showResults();$('dlb-search-note').textContent=(d.total_cards||list.length)+' cards'+(d.total_cards>60?' · showing the 60 most played':'')+'. Tap to add.';}catch(e){if(seq===searchSeq)$('dlb-search-note').textContent=e.message||'Search failed.';}},350);}
-function testDeck(){const text=deckRowsToText(deck.rows);if(!text){status('Add some cards first.');return;}const list=$('dl-list-0'),btn=document.querySelector('[data-load="0"]');if(!list||!btn){status('The tester is not ready yet.');return;}list.value=text;if($('dl-name-0'))$('dl-name-0').value=deck.name||'My deck';const cmd=deck.rows.find(r=>r.section==='commander');if(cmd&&$('dl-format')&&$('dl-format').value!=='commander'){$('dl-format').value='commander';$('dl-format').dispatchEvent(new Event('change',{bubbles:true}));}btn.click();list.closest('section')?.scrollIntoView({behavior:'smooth',block:'start'});}
+function testDeck(){const text=deckRowsToText(deck.rows);if(!text){status('Add some cards first.');return;}const list=$('dl-list-0'),btn=document.querySelector('[data-load="0"]');if(!list||!btn){status('The tester is not ready yet.');return;}list.value=text;if($('dl-name-0'))$('dl-name-0').value=deck.name||'My deck';const cmd=deck.rows.find(r=>r.section==='commander');if(cmd&&$('dl-format')&&!FMT[$('dl-format').value]?.cmd){$('dl-format').value='commander';$('dl-format').dispatchEvent(new Event('change',{bubbles:true}));}btn.click();list.closest('section')?.scrollIntoView({behavior:'smooth',block:'start'});}
 async function sessionToken(){let s=null;try{s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');}catch(_){}if(!s||!s.access_token)return'';if(Number(s.expires_at||0)*1000>Date.now()+60000)return s.access_token;if(!s.refresh_token)return'';try{const r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:s.refresh_token})});const n=await r.json().catch(()=>({}));if(!r.ok||!n.access_token)return'';if(!n.expires_at)n.expires_at=Math.floor(Date.now()/1000)+Number(n.expires_in||3600);try{localStorage.setItem(SESSION_KEY,JSON.stringify(n));}catch(_){}return n.access_token;}catch(_){return'';}}
 async function api(path,opts={}){const token=await sessionToken();if(!token)throw Object.assign(Error('login'),{login:true});const r=await fetch('/deck-lab/api/'+path,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+token,...(opts.body?{'Content-Type':'application/json'}:{})}});const d=await r.json().catch(()=>({}));if(r.status===401)throw Object.assign(Error('login'),{login:true});if(!r.ok||!d.ok)throw Error(d.error||'Something went wrong.');return d;}
 const loginHtml='<p>Log in to save decks to your account and open them on any device. <a href="/login?next='+encodeURIComponent('/deck-lab')+'">Log in or create an account</a></p>';

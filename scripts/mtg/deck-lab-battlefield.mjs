@@ -21,10 +21,13 @@ function chooseTarget(target){
  if(!intent)return;const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;render();return;}
  const valid=target.startsWith('player')?Engine.support(c).kind==='damage':state.players.some(p=>p.field.some(c=>c.id===target&&Engine.support(c).kind==='creature'));
  if(!valid){$('dl-feedback').textContent='Choose a highlighted creature'+(Engine.support(c).kind==='damage'?' or player.':'.');return;}
- intent.target=target;render();
+ intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&Engine.payment(state.players[0],c.mana_cost)){intent.payment=Engine.payment(state.players[0],c.mana_cost);confirmCast();return;}render();
 }
 function beginCast(c,target=null){
- if(!canPlay(c))return;intent={id:c.id,name:c.name,kind:Engine.support(c).kind,target,payment:Engine.payment(state.players[0],c.mana_cost)||[]};render();
+ if(!canPlay(c))return;intent={id:c.id,name:c.name,kind:Engine.support(c).kind,target,payment:Engine.payment(state.players[0],c.mana_cost)||[]};
+ // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
+ if(typeof autoPayOn==='function'&&autoPayOn()&&(!['damage','pump'].includes(intent.kind)||target)){confirmCast();return;}
+ render();
 }
 function confirmCast(){
  if(!intent)return;const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c||!canPlay(c)){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
@@ -70,7 +73,7 @@ function renderCombat(){const cards=combatVisible()?state.players[state.active].
 function playerBattlefield(p,names){
  const s=state,x=s.players[p],hidden=p!==0&&s.mode!=='manual';
  const creatures=x.field.filter(c=>!/\bLand\b/.test(c.type_line)&&!(combatVisible()&&s.active===p&&s.attackers.includes(c.id))),lands=x.field.filter(c=>/\bLand\b/.test(c.type_line));
- const cmdTrack=s.format==='commander'?'<button class="dl-cmd-track" data-cmd-view="'+p+'">Commander damage · '+Math.max(0,...Object.values(x.commanderDamage||{}))+'</button>':'';
+ const cmdTrack=Engine.isCommanderFormat(s.format)?'<button class="dl-cmd-track" data-cmd-view="'+p+'">Commander damage · '+Math.max(0,...Object.values(x.commanderDamage||{}))+'</button>':'';
  const header='<div class="dl-side-header"><div><strong>'+esc(names[p])+'</strong><div class="dl-side-meta"><span>Library '+x.library.length+' · Hand '+x.hand.length+'</span><details><summary>Grave '+x.graveyard.length+' / Exile '+x.exile.length+'</summary><div class="dl-gallery">'+[...x.graveyard,...x.exile].map(c=>gameCard(c,p,'graveyard')).join('')+'</div></details>'+cmdTrack+'</div></div>'+(p===1&&s.mode==='manual'?'<button data-show-hand="1" class="dl-hand-peek">Opponent hand · '+x.hand.length+'</button>':hidden?'<div class="dl-hidden-hand" aria-label="Hidden opponent hand">'+x.hand.map(()=>'<span class="dl-back" aria-label="Hidden opponent card"></span>').join('')+'</div>':'')+'<button class="dl-life '+(x.life<lastLife[p]?'dl-hit':'')+'" data-player="'+p+'" data-targetable="'+!!(intent&&intent.kind==='damage'&&!intent.target)+'" aria-label="'+(p?'Opponent':'Your')+' life: '+x.life+'">'+x.life+'</button></div>';
  const field='<section class="dl-side-zone dl-creatures" aria-label="'+(p?'Opponent':'Your')+' creatures"><h3>'+(rulesTable()?'Creatures':'Permanents')+(p&&s.attackers.length&&s.active===1?' · attacking':'')+'</h3><div class="dl-gallery">'+creatures.map(c=>gameCard(c,p,'field')).join('')+'</div></section>';
  const mana='<section class="dl-side-zone dl-lands" aria-label="'+(p?'Opponent':'Your')+' lands"><h3>Lands · '+lands.filter(c=>!c.tapped).length+' untapped</h3><div class="dl-gallery">'+lands.map(c=>gameCard(c,p,'field')).join('')+'</div></section>';
