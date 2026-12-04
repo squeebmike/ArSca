@@ -284,7 +284,7 @@ assert.match(controls, /'dungeon-adjust',\{door:i\}/);
   const ov3 = readFileSync(new URL('../scripts/live-studio-overlay.mjs', import.meta.url), 'utf8'), html = readFileSync(new URL('../arcade-overlay.html', import.meta.url), 'utf8');
   assert.ok(html.includes('<div id="mana-fg" class="mana-hidden" aria-hidden="true">'));
   assert.ok(ov3.includes("paintCrawl(d,center);paintForeground(d,center);"));
-  assert.ok(ov3.includes("p.kind==='chest'?fgOpened.includes(p.idx):p.kind==='lockbox'&&fgBoxes.includes(p.idx)"), 'the chest passes by in front, open once opened');
+  assert.ok(ov3.includes("p.kind==='chest'?fgOpened.includes(p.idx)&&fgShown>=fpLib.chestStopAt(fgCache.L,p.idx)-1e-6:p.kind==='lockbox'&&fgBoxes.includes(p.idx)"), 'the chest passes by in front, open once opened and the walk has reached it');
 }
 // The setup preview shows the green-screen shed behind the top camera (2026-11-11).
 {

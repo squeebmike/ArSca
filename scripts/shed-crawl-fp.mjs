@@ -19,6 +19,12 @@ export const VIEW_W = 240, VIEW_H = 96;
 // the same plane as the host, it'll display in front of the host. Right now it looks like things float around"): a prop
 // moves with the hall like everything else and only crosses over in front of the hosts once it's right beside you.
 export const NEAR_PROP = 0.7, NEAR_CHEST = 1.0;
+// Where the floor's three chests sit along the walk (the same as CHEST_AT in live-studio-dungeon.mjs).
+export const CHEST_T = [0.16, 0.47, 0.8];
+// WATCH IT OPEN (store, 2026-12-04: "we walk past the chest and we can't see it open up"): the walk stops just short
+// of an open chest -- close enough that it's right in front of the hosts -- turns to it, and the burst plays then.
+// Until the walk gets there the chest still looks shut, so it never opens off screen or behind you.
+export const chestStopAt = (layout, k) => Math.max(0, CHEST_T[k] - 0.3 / (layout.len || routeLength(layout)));
 
 // ── Layouts: routes through a GRID x GRID map. Walls are carved around them. ──
 // Store, 2026-11-12: "bigger dungeons ... more area to cover ... sheds and
@@ -600,7 +606,7 @@ export function propsFor(layout, floor) {
   // The arena: a brazier in each corner, bones on the floor.
   if (layout.arena) { const [bx, by, bw, bh] = layout.boss; [[bx + 0.5, by + 0.5], [bx + bw - 0.5, by + 0.5], [bx + 0.5, by + bh - 0.5], [bx + bw - 0.5, by + bh - 0.5]].forEach(([x, y], j) => out.push({ x, y, kind: 'brazier', idx: 900 + j, face: Math.atan2(by + bh / 2 - y, bx + bw / 2 - x) })); out.push({ x: bx + 1.3, y: by + bh / 2 + 0.8, kind: 'bones', idx: 904, face: 0.6 }); }
   // Three treasure chests along the way (chat's goals open them).
-  for (const [k, t] of [[0, 0.16], [1, 0.47], [2, 0.8]]) { const p = poseAt(layout, t), side = k % 2 ? 0.34 : -0.34; out.push({ x: p.x - Math.sin(p.ang) * side, y: p.y + Math.cos(p.ang) * side, kind: 'chest', idx: k, face: Math.atan2(-Math.cos(p.ang) * side, Math.sin(p.ang) * side) }); }
+  for (const [k, t] of CHEST_T.entries()) { const p = poseAt(layout, t), side = k % 2 ? 0.34 : -0.34; out.push({ x: p.x - Math.sin(p.ang) * side, y: p.y + Math.cos(p.ang) * side, kind: 'chest', idx: k, face: Math.atan2(-Math.cos(p.ang) * side, Math.sin(p.ang) * side) }); }
   return out;
 }
 
@@ -672,6 +678,15 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
   let state = { floor: 1, shed: 'GARDEN SHED', pct: 0, phase: 'floor', battery: 1, fork: '' }, map = buildMap(1), textures = makeTextures(PALETTES['GARDEN SHED']), props = propsFor(map.layout, 1);
   let first = true, shown = 0, target = 0, look = 0, peek = null, peekUntil = 0, done = new Set(), bossPx = null, raf = 0, last = 0, bob = 0, walking = false, dipAt = -99, fogMix = 0;
   const listeners = { peek: () => {} };
+  // Turn to look at chest k and stand there for ms (like a peek).
+  function faceChest(k, ms) {
+    const c = props?.find(p => p.kind === 'chest' && p.idx === k); if (!c || !map) return;
+    const eye = eyePose(map.layout, map.grid, shown); let turn = Math.atan2(c.y - eye.y, c.x - eye.x) - eye.ang;
+    while (turn > Math.PI) turn -= 2 * Math.PI; while (turn < -Math.PI) turn += 2 * Math.PI;
+    peek = { label: 'A TREASURE CHEST OPENS!', turn: Math.max(-1.2, Math.min(1.2, turn)) }; peekUntil = Date.now() + ms; listeners.peek(peek.label);
+  }
+  // A chest looks open once it's open AND the walk has reached it.
+  const chestOpen = k => !!state.chests?.[k] && (done.has('chest' + k) || shown >= chestStopAt(map.layout, k) - 1e-6);
   let clockNow = 0, manual = { yaw: 0, pitch: 0, at: -1e9 }, scoutAt = -1e9, backAt = -1e9, pitchNow = 0, scoutNow = 0;
   function setBoss(sourceCanvas) {
     bossAnim = null;
@@ -695,7 +710,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     const floorChanged = first || next.floor !== state.floor || next.shed !== state.shed; first = false;
     const forkChanged = (next.fork || '') !== (state.fork || '');
     // A chest that just opened bursts (not one already open when you join).
-    if (Array.isArray(state.chests) && next.floor === state.floor) (next.chests || []).forEach((o, k) => { if (o && !state.chests?.[k]) chestBurst[k] = performance.now(); });
+    if (Array.isArray(state.chests) && next.floor === state.floor) (next.chests || []).forEach((o, k) => { if (o && !state.chests?.[k]) { if (shown >= chestStopAt(map.layout, k) - 1e-6) { chestBurst[k] = performance.now(); faceChest(k, 3200); done.add('chest' + k); } } });
     state = { ...state, ...next };
     if (forkChanged && !floorChanged) map = buildMap(state.floor, state.fork || '');
     if (floorChanged || forkChanged) revealed = new Uint8Array(GRID * GRID);
@@ -741,7 +756,9 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
         if (!done.has('down') && shown < split && shown + step >= split) { done.add('down'); dipAt = now; listeners.peek('DOWN THE TRAPDOOR INTO THE DUNGEON…'); }
         const sp = map.layout.secret && state.secret?.broken ? [{ at: map.layout.secret.at, cell: [map.layout.secret.room[0], map.layout.secret.room[1]], label: 'A SECRET VAULT BEHIND THE WALL!' }] : [];
         const hit = [...map.layout.peeks, ...sp].find(p => !done.has(p.at) && shown < p.at && shown + step >= p.at);
-        if (hit) { done.add(hit.at); shown = hit.at; const pose = poseAt(map.layout, shown); let turn = Math.atan2(hit.cell[1] + 0.5 - pose.y, hit.cell[0] + 0.5 - pose.x) - pose.ang; while (turn > Math.PI) turn -= 2 * Math.PI; while (turn < -Math.PI) turn += 2 * Math.PI; peek = { ...hit, turn }; peekUntil = Date.now() + 2600; listeners.peek(hit.label); }
+        const ck = hit ? -1 : CHEST_T.findIndex((_, k) => { const at = chestStopAt(map.layout, k); return state.chests?.[k] && !done.has('chest' + k) && shown < at && shown + step >= at; });
+        if (ck >= 0) { done.add('chest' + ck); shown = chestStopAt(map.layout, ck); chestBurst[ck] = performance.now(); faceChest(ck, 3200); }
+        else if (hit) { done.add(hit.at); shown = hit.at; const pose = poseAt(map.layout, shown); let turn = Math.atan2(hit.cell[1] + 0.5 - pose.y, hit.cell[0] + 0.5 - pose.x) - pose.ang; while (turn > Math.PI) turn -= 2 * Math.PI; while (turn < -Math.PI) turn += 2 * Math.PI; peek = { ...hit, turn }; peekUntil = Date.now() + 2600; listeners.peek(hit.label); }
         else shown += step;
       } else if (shown > target) shown = target;
     }
@@ -920,7 +937,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       if (state.hideNear && s.kind !== 'boss' && s.kind !== 'eyes' && (!CRITTERS.has(s.kind) || s.swoop)) { const fwd = rx * Math.cos(pose.ang) + ry * Math.sin(pose.ang), side = -rx * Math.sin(pose.ang) + ry * Math.cos(pose.ang); const close = fwd >= 0.15 && fwd <= (s.kind === 'chest' ? NEAR_CHEST : NEAR_PROP) && Math.abs(side) <= 1.05; if (FG ? !close : close) return; } else if (FG) return;
       const it = s.idx != null && s.kind !== 'chest' ? itemFor(s, picKinds) : null, pd = it ? pics[it.i] : null, how = it?.how;
       // A 3D prop: the photo taken from the angle you see it from (8 around), and its frame.
-      const named = s.kind === 'chest' ? (state.chests?.[s.idx] ? 'chestopen' : 'chest') : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind, base = named === 'rat2' ? 'rat' : named === 'bat2' ? 'bat' : named;
+      const named = s.kind === 'chest' ? (chestOpen(s.idx) ? 'chestopen' : 'chest') : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind, base = named === 'rat2' ? 'rat' : named === 'bat2' ? 'bat' : named;
       const mdl = !pd && models?.[base] ? models[base] : null;
       let shot = null;
       // (2026-11-22 "rat walks backwards") The models are photographed turning the other way round from the map's
@@ -960,7 +977,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
             else if (!s.float && how === 'card' && v >= 0.94 && uu >= 0 && uu < 1) col = [60, 60, 66];
           }
           else if (shot) { const bi = (Math.min(shot.h - 1, Math.floor(v * shot.h)) * shot.w + Math.min(shot.w - 1, Math.floor(u * shot.w))) * 4; if (shot.data[bi + 3] > 110) { col = [shot.data[bi], shot.data[bi + 1], shot.data[bi + 2]]; glow = MODEL_GLOW.has(base) && shot.data[bi] > 200; } }
-          else { const k0 = s.kind === 'chest' ? (state.chests?.[s.idx] ? 'chestopen' : 'chest') : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind === 'pic' ? 'comics' : s.kind, kind = SPRITES[k0] ? k0 : FLAT[k0] || 'comics', rows = SPRITES[kind], row = rows[Math.floor(v * 16) - (16 - rows.length)], ch = row?.[Math.floor(u * 16)]; if (ch && ch !== '.') { col = SPRITE_COLORS[kind][ch]; glow = (SPRITE_GLOW[kind] || '').includes(ch); if (ANIM[kind]) col = ANIM[kind](ch, col, u, v, tm); } }
+          else { const k0 = s.kind === 'chest' ? (chestOpen(s.idx) ? 'chestopen' : 'chest') : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind === 'pic' ? 'comics' : s.kind, kind = SPRITES[k0] ? k0 : FLAT[k0] || 'comics', rows = SPRITES[kind], row = rows[Math.floor(v * 16) - (16 - rows.length)], ch = row?.[Math.floor(u * 16)]; if (ch && ch !== '.') { col = SPRITE_COLORS[kind][ch]; glow = (SPRITE_GLOW[kind] || '').includes(ch); if (ANIM[kind]) col = ANIM[kind](ch, col, u, v, tm); } }
           if (!col) continue;
           const i = (sy * VW + sx) * 4, l = glow || s.float || s.kind === 'eyes' || (pd && col && how !== 'sealed' && v < 0.95) || s.kind === 'boss' || (s.kind === 'chest' && state.chests?.[s.idx]) ? 1 : light;
           const wm = l === light ? warm : 0;
@@ -1011,7 +1028,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     }
     // Sparkles circling each shut chest, and a gold arrow bobbing over it once it's close.
     for (const pr of props) {
-      if (pr.kind !== 'chest' || state.chests?.[pr.idx]) continue;
+      if (pr.kind !== 'chest' || chestOpen(pr.idx)) continue;
       const crx = pr.x - pose.x, cry = pr.y - pose.y, cTY = inv * (-planeY * crx + planeX * cry);
       if (cTY <= 0.4 || cTY > 9) continue;
       const put = (x, y, z, col, w) => { const rx = x - pose.x, ry = y - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry); if (tY <= 0.3) return; const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY); for (let yy = sy; yy < sy + w; yy++) for (let xx = sx; xx < sx + w; xx++) { if (xx < 0 || xx >= VW || yy < 0 || yy >= VH || tY > zbuf[xx] + 0.2) continue; fx((yy * VW + xx) * 4, col, 0.95, tY); } };
@@ -1203,6 +1220,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     start() { if (!raf) raf = requestAnimationFrame(frame); },
     stop() { cancelAnimationFrame(raf); raf = 0; },
     // For tests: where the walker is.
+    floor: () => state.floor,
     peekState: () => ({ shown, target, peeking: Date.now() < peekUntil, label: peek?.label || '' }),
     drawNow: draw,
   };
