@@ -5,11 +5,13 @@ new Function(deckLabClient);
 const html=deckLabBody();
 for(const id of ['dl-autopay','dl-autopass','dl-zoom','dl-banner'])assert(html.includes('id="'+id+'"'),id);
 assert(deckLabClient.endsWith(polishClient),'polish runs last, after the table tools');
-// Auto-pass never acts on a real choice: it stops when a card is playable, and only runs vs the practice opponent.
-assert.match(polishClient,/if\(mine\.hand\.some\(c=>canPlay\(c,0,'hand'\)\)\)return null;/);
+// Auto-pass never acts on a real choice: it stops when a card is playable (an instant only when a spell is on the
+// stack, in combat or in your main phase), and only runs vs the practice opponent.
+assert.match(polishClient,/const playable=mine\.hand\.filter\(c=>canPlay\(c,0,'hand'\)\);/);
+assert.match(polishClient,/s\.stack\.length\|\|\['attack-priority','block-priority'\]\.includes\(s\.phase\)\|\|s\.active===0&&\['main1','main2'\]\.includes\(s\.phase\)/);
 assert.match(polishClient,/s\.mode!=='bot'/);
 // Undo pauses auto-pass until the player acts again.
 assert.match(polishClient,/#dl-undo'\)\)autoHold=true/);
 // One-tap casting goes through the same confirmCast checks (payment, target, still playable).
-assert.match(deckLabClient,/autoPayOn\(\)&&\(!\['damage','pump'\]\.includes\(intent\.kind\)\|\|target\)\)\{confirmCast\(\);return;\}/);
+assert.match(deckLabClient,/autoPayOn\(\)&&\(!intent\.needsTarget\|\|target\)\)\{confirmCast\(\);return;\}/);
 console.log('deck-lab polish ok');

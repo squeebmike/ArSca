@@ -3,7 +3,8 @@
 //  * one tap casts: mana taps itself (AUTO-TAP MANA, on by default); a spell that needs a target casts the moment you
 //    tap the target,
 //  * the game moves on by itself through steps where you have nothing to do (AUTO-PASS, on by default; it stops
-//    whenever you could play a card, attack or block -- Undo pauses it until you act again),
+//    whenever you could play a card, attack or block -- an instant only stops it when a spell is on the stack, in
+//    combat or in your main phase -- and Undo pauses it until you act again),
 //  * hover a card (or press and hold on a phone) to see it big,
 //  * drag a card from your hand up onto the battlefield to play it,
 //  * cards fly in when they enter the battlefield, and a banner says whose turn it is.
@@ -31,10 +32,12 @@ let autoTimer=0,autoHold=false,lastActiveSeen=null,polishVersion=0;
 function autoStep(){
  const s=state;if(!s||s.mode!=='bot'||s.result||intent||autoHold||!autoPassOn()||$('dl-inspect').open||$('dl-match').hidden)return null;
  const mine=s.players[0];
- if(s.phase==='attack'&&s.active===0)return mine.field.some(c=>Engine.support(c).kind==='creature'&&!c.tapped&&!c.sick)?null:()=>Engine.attack(s,0,[]);
- if(s.phase==='block'&&s.active===1)return mine.field.some(c=>Engine.support(c).kind==='creature'&&!c.tapped)?null:()=>Engine.block(s,0,{});
+ if(s.phase==='attack'&&s.active===0)return mine.field.some(c=>Engine.canAttack(c))?null:()=>Engine.attack(s,0,[]);
+ if(s.phase==='block'&&s.active===1)return mine.field.some(c=>Engine.isCreature(c)&&!c.tapped&&state.attackers.some(id=>{const a=state.players[1].field.find(x=>x.id===id);return a&&Engine.canBlock(c,a);}))?null:()=>Engine.block(s,0,{});
  if(s.priority!==0||['opening','discard','attack','block'].includes(s.phase))return null;
- if(mine.hand.some(c=>canPlay(c,0,'hand')))return null;
+ // Holding only instants doesn't stop every step: stop when a spell is on the stack, in combat, or in your main phase.
+ const playable=mine.hand.filter(c=>canPlay(c,0,'hand'));
+ if(playable.length&&(s.stack.length||['attack-priority','block-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
  return ()=>Engine.pass(s,0);
 }
 function afterRender(){
