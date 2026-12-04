@@ -174,7 +174,7 @@ setInterval(turnCenterLine,1000);
 // Mana walks you down the floor's hallways; it stops to rummage at fixed
 // spots; the boss waits in the last room. The weapon chat picked is in hand.
 let fp=null,fpBoss='',fpOn=false;const fpBossCanvas=document.createElement('canvas');
-import('./shed-crawl-fp.mjs?v=22').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
+import('./shed-crawl-fp.mjs?v=23').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
   // The 3D props (Duke Nukem style): photographed once from 8 angles.
   import('./prop-models.mjs?v=3').then(pm=>{baked=pm.bakeProps({size:64});if(baked){fp.setModels(baked);front?.setModels(baked);}}).catch(e=>console.warn('[studio] 3D props off:',e?.message||e));
   fp.onPeek(showPeek);
@@ -389,7 +389,7 @@ let fgCache={key:'',L:null,grid:null,props:[]},fgCam={x:0,y:0,hide:false};
 function fgFrame(now){
   requestAnimationFrame(fgFrame);
   if(now-fgLast<50||$('mana-fg').classList.contains('mana-hidden'))return;const dt=Math.min(0.2,(now-(fgLast||now))/1000);fgLast=now;
-  if(fgShown<0)fgShown=fgTarget;if(fgShown<fgTarget){const L0=fpLib.layoutFor(fgFloor),len=L0.len||fpLib.routeLength(L0);fgShown=Math.min(fgTarget,fgShown+dt*Math.max(1.6/len,(fgTarget-fgShown)/12));}else fgShown=fgTarget;
+  const ps=fp?.peekState?.();if(ps&&Number.isFinite(ps.shown)&&fp.floor?.()===fgFloor)fgShown=ps.shown;else if(fgShown<0)fgShown=fgTarget;else if(fgShown<fgTarget){const L0=fpLib.layoutFor(fgFloor),len=L0.len||fpLib.routeLength(L0);fgShown=Math.min(fgTarget,fgShown+dt*Math.max(1.6/len,(fgTarget-fgShown)/12));}else fgShown=fgTarget;
   const d=dg(),key=fgFloor+'|'+(d?.fork||'');
   if(fgCache.key!==key){const L=fpLib.layoutFor(fgFloor);fgCache={key,L,grid:fpLib.buildMap(fgFloor,d?.fork||'').grid,props:fpLib.propsFor(L,fgFloor).filter(p=>p.kind!=='eyes')};}
   // The camera (joystick, scout, look back, the idle glance): the props in front stay put in the hall, the camera moves past them.
@@ -401,7 +401,7 @@ function fgFrame(now){
   for(const p of fgCache.props){const rx=p.x-eye.x,ry=p.y-eye.y,fwd=rx*dx+ry*dy,side=rx*-dy+ry*dx,reach=p.kind==='chest'?fpLib.NEAR_CHEST:fpLib.NEAR_PROP;if(fwd<0.15||fwd>reach||Math.abs(side)>1.05)continue;const k=side<0?'-1':'1';if(!near[k]||fwd<near[k].fwd)near[k]={...p,fwd};}
   for(const k of ['-1','1']){const cv=$(k==='-1'?'mana-fg-l':'mana-fg-r'),p=near[k];
     if(!p||fgCam.hide){cv.style.opacity='0';continue;}
-    fgSide(cv,Math.min(0.98,Math.max(0.02,1-(p.fwd-0.15)/((p.kind==='chest'?fpLib.NEAR_CHEST:fpLib.NEAR_PROP)-0.15))),p.kind,Number(k),p.kind==='chest'?fgOpened.includes(p.idx):p.kind==='lockbox'&&fgBoxes.includes(p.idx),p.idx);}
+    fgSide(cv,Math.min(0.98,Math.max(0.02,1-(p.fwd-0.15)/((p.kind==='chest'?fpLib.NEAR_CHEST:fpLib.NEAR_PROP)-0.15))),p.kind,Number(k),p.kind==='chest'?fgOpened.includes(p.idx)&&fgShown>=fpLib.chestStopAt(fgCache.L,p.idx)-1e-6:p.kind==='lockbox'&&fgBoxes.includes(p.idx),p.idx);}
 }
 requestAnimationFrame(fgFrame);
 function showPeek(t){const el=$('mana-fp-peek');el.textContent=t;el.classList.remove('on');void el.offsetWidth;el.classList.add('on');}
