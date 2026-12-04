@@ -16,6 +16,7 @@ on:
       - scripts/mtg/deck-lab-table-tools.mjs
       - scripts/mtg/deck-lab-online.mjs
       - scripts/mtg/deck-lab-room.mjs
+      - scripts/mtg/deck-lab-builder.mjs
       - scripts/mtg/deck-lab-room-model.mjs
       - scripts/mtg/deck-lab-server-engine.mjs
       - scripts/mtg-play-lessons.mjs

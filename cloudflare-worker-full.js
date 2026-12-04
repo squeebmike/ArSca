@@ -4,6 +4,7 @@ import { newArrivalsEmail } from './scripts/new-arrivals-email.mjs';
 import {handleMtgLearning, loadRules as loadMtgRules, retrieveRules as retrieveMtgRules, fuzzyCardLookup as mtgFuzzyCard} from './scripts/mtg-judge.mjs';
 import {handleDeckLab} from './scripts/mtg/deck-lab-page.mjs';
 import {DeckLabRoom,handleDeckLabRooms} from './scripts/mtg/deck-lab-room.mjs';
+import {handleDeckLabApi} from './scripts/mtg/deck-lab-builder.mjs';
 export {DeckLabRoom};
 import {handleLicensedSportsCatalog} from './scripts/licensed-sports-pages.mjs';
 import {releaseCatalogMetadata} from './scripts/release-order.mjs';
@@ -6538,6 +6539,9 @@ async function routeRequest(request, env, ctx) {
     if (url.pathname === '/public/article-hit' || url.pathname === '/articles/_hit' || url.pathname.startsWith('/store/articles')) { const studio = await handleArticleStudio(request, env, url, articleStudioDeps(env)); if (studio) return studio; }
     const onlineDeckLab = await handleDeckLabRooms(request,env,{limit:enforceUsageLimit});
     if(onlineDeckLab)return onlineDeckLab;
+    // Deck builder: card stock, Moxfield/Archidekt import, decks saved to the customer's account (2026-12-04).
+    const deckLabApi = await handleDeckLabApi(request,env,{ctx,limit:enforceUsageLimit,auth:requireAuthenticatedUser,db:(p,o)=>supabaseAdminFetch(env,p,o),catalog:()=>fetchAllListableStorefrontItemsCached(env,ctx),itemUrl:i=>i.linkUrl||'/item/'+encodeURIComponent(i.id)+'/'+itemDetailSlug(i)});
+    if(deckLabApi)return deckLabApi;
     const deckLab = handleDeckLab(request,{shell:mtgPageShell});
     if(deckLab)return deckLab;
     const learning = await handleMtgLearning(request, env, {shell:mtgPageShell, auth:requireAuthenticatedUser, limit:enforceUsageLimit});
