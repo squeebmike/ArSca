@@ -17,7 +17,7 @@ export const orientationFixStyles=String.raw`
 export const formatHelpers=String.raw`
 function selectedFormat(){return $('dl-format')?.value||'casual';}
 function updateFormatUi(announce=false){
- const commander=selectedFormat()==='commander';$('deck-lab').classList.toggle('dl-format-commander',commander);
+ const commander=Engine.isCommanderFormat(selectedFormat());$('deck-lab').classList.toggle('dl-format-commander',commander);
  $('dl-mode').querySelector('option[value="bot"]').disabled=commander;$('dl-room-mode').querySelector('option[value="rules"]').disabled=commander;
  if(!commander)$('dl-room-capacity').value='2';
  if(commander){$('dl-mode').value='manual';$('dl-room-mode').value='table';}
@@ -27,10 +27,10 @@ function updateFormatUi(announce=false){
 function commanderDamageView(p){
  const commands=state.commanders||[],incoming=commands.filter(c=>c.owner!==p);$('dl-inspect-body').innerHTML='<h2>Commander combat damage</h2><p>Track each commander separately. This tracker does not change life; adjust life separately. At 21 or more from one commander, check the loss condition and any effects that change it.</p>'+incoming.map(c=>{const n=state.players[p].commanderDamage?.[c.id]||0;return '<div class="dl-damage-row"><strong>'+esc(c.name)+' · '+esc(online?.names?.[c.owner]||('Player '+(c.owner+1)))+'</strong><span class="'+(n>=21?'dl-warning':'')+'">'+n+' / 21</span>'+((!online||p===0)?'<button data-cmd-damage="'+p+'" data-commander="'+esc(c.id)+'" data-delta="-1" '+(!n?'disabled':'')+'>−1</button><button data-cmd-damage="'+p+'" data-commander="'+esc(c.id)+'" data-delta="1">+1</button>':'')+'</div>';}).join('');$('dl-card-actions').replaceChildren();$('dl-inspect').dataset.damagePlayer=p;if(!$('dl-inspect').open)$('dl-inspect').showModal();
 }
-function commandZoneHtml(p){const cards=state.players[p].commandZone||[];return state.format==='commander'?'<section class="dl-side-zone dl-command-zone" aria-label="'+(p?'Opponent':'Your')+' command zone"><h3>Command zone</h3><div class="dl-gallery">'+cards.map(c=>gameCard(c,p,'commandZone')).join('')+'</div></section>':'';}
+function commandZoneHtml(p){const cards=state.players[p].commandZone||[];return Engine.isCommanderFormat(state.format)?'<section class="dl-side-zone dl-command-zone" aria-label="'+(p?'Opponent':'Your')+' command zone"><h3>Command zone</h3><div class="dl-gallery">'+cards.map(c=>gameCard(c,p,'commandZone')).join('')+'</div></section>':'';}
 `;
 export const formatSetupClient=String.raw`
-$('dl-room-capacity').addEventListener('change',()=>{if($('dl-room-capacity').value==='4'){$('dl-format').value='commander';updateFormatUi(true);}});
+$('dl-room-capacity').addEventListener('change',()=>{if($('dl-room-capacity').value==='4'&&!Engine.isCommanderFormat(selectedFormat())){$('dl-format').value='commander';updateFormatUi(true);}});
 $('dl-format').addEventListener('change',()=>updateFormatUi(true));
 for(let p=0;p<2;p++)$('dl-commander-'+p).addEventListener('input',()=>{decks[p]=null;});
 document.addEventListener('click',async e=>{

@@ -4,7 +4,7 @@ export const onlineRoomClient=String.raw`
 let online=null,onlineBusy=false,pollTimer=null,onlineRequest=false;
 const roomStatus=t=>$('dl-room-status').textContent=t;
 const roomKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
-function rowsForRoom(){if(!decks[0]||decks[0].input!==$('dl-list-0').value||selectedFormat()==='commander'&&decks[0].commanderInput!==$('dl-commander-0').value.trim())throw Error('Load your current deck first.');return decks[0].rows.map(c=>({id:c.id,quantity:c.quantity,section:c.deckSection||'main'}));}
+function rowsForRoom(){if(!decks[0]||decks[0].input!==$('dl-list-0').value||Engine.isCommanderFormat(selectedFormat())&&decks[0].commanderInput!==$('dl-commander-0').value.trim())throw Error('Load your current deck first.');return decks[0].rows.map(c=>({id:c.id,quantity:c.quantity,section:c.deckSection||'main'}));}
 function rememberRoom(){try{sessionStorage.setItem('mp-deck-room-active',JSON.stringify(online));localStorage.setItem('mp-deck-room-last',JSON.stringify(online));}catch{roomStatus('Room is connected, but browser storage is unavailable. Keep this tab open to retain your seat.');}}
 async function roomRequest(path,body,key=online?.key){
  const r=await fetch('/deck-lab/rooms'+path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(key?{Authorization:'Bearer '+key}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(35000)});

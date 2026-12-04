@@ -114,6 +114,18 @@ midgame sideboarding, or a complete ability engine.
   10 minutes, 10 per minute per IP. If a site refuses, the message says to paste the text export.
 - "Test this deck" fills the tester's first deck and loads it.
 
+## Every format and table polish (2026-12-04)
+
+- Formats (`FORMATS` in the engine, mirrored by `DECK_FORMATS` in the builder): Standard, Pioneer, Modern,
+  Legacy, Vintage, Pauper, Historic, Timeless, Premodern (60+ cards, 15 sideboard, 4 copies; Vintage and
+  Timeless restricted cards limited to 1) and Commander, Duel Commander, Brawl (100), Standard Brawl (60),
+  Pauper Commander (command zone, singleton, color identity, format life total). Legality comes from the
+  card provider's per-format list. Commander formats play on the freeform table.
+- Table (`scripts/mtg/deck-lab-polish.mjs`): auto-tap mana (one tap casts; a burn spell casts when you tap
+  its target), auto-pass through steps where you can't play (practice opponent only; Undo pauses it),
+  hover / press-and-hold card zoom, drag a hand card onto the battlefield to play it, cards animate in,
+  whose-turn banner, contextual pass button ("Pass · to combat", "Pass · end turn").
+
 ## Remaining work
 
 Drag/drop; supported keywords and
