@@ -30,7 +30,7 @@ for(const [id,k] of [['dl-autopay','autopay'],['dl-autopass','autopass']]){const
 let autoTimer=0,autoHold=false,lastActiveSeen=null,polishVersion=0;
 // AUTO-PASS: the one move that's forced, or null when the player has a real choice.
 function autoStep(){
- const s=state;if(!s||s.mode!=='bot'||s.result||intent||autoHold||!autoPassOn()||$('dl-inspect').open||$('dl-match').hidden)return null;
+ const s=state;if(!s||s.mode!=='bot'||s.result||s.pending||intent||autoHold||!autoPassOn()||$('dl-inspect').open||$('dl-match').hidden)return null;
  const mine=s.players[0];
  if(s.phase==='attack'&&s.active===0)return mine.field.some(c=>Engine.canAttack(c))?null:()=>Engine.attack(s,0,[]);
  if(s.phase==='block'&&s.active===1)return mine.field.some(c=>Engine.isCreature(c)&&!c.tapped&&state.attackers.some(id=>{const a=state.players[1].field.find(x=>x.id===id);return a&&Engine.canBlock(c,a);}))?null:()=>Engine.block(s,0,{});

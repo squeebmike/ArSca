@@ -13,9 +13,12 @@ const targetsNow=()=>{const c=intent&&state.players[0].hand.find(c=>c.id===inten
 function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n)?n+boost:String(value??'');}
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 function canPlay(c,p=0,zone='hand'){
- if(!rulesTable()||p!==0||zone!=='hand'||state.priority!==0||state.result||['opening','attack','block','discard'].includes(state.phase))return false;
- const kind=Engine.support(c).kind;if(kind==='land')return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!state.players[0].landPlayed;
- if(kind==='manual'||!Engine.payment(state.players[0],c.mana_cost)||!Engine.canCastNow(state,0,c))return false;
+ if(!rulesTable()||p!==0||zone!=='hand'||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
+ if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!state.players[0].landPlayed;
+ if(!Engine.canCastNow(state,0,c))return false;
+ // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
+ if(!Engine.simpleCost(c))return true;
+ if(!Engine.payment(state.players[0],Engine.costOf(c)))return false;
  return !Engine.support(c).target||Engine.targets(state,0,c).length>0;
 }
 function chooseTarget(target){
@@ -24,33 +27,34 @@ function chooseTarget(target){
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target));confirmCast();return;}render();
 }
 function beginCast(c,target=null){
- if(!canPlay(c))return;intent={id:c.id,name:c.name,kind:Engine.support(c).kind,needsTarget:!!Engine.support(c).target,target,payment:Engine.payment(state.players[0],c.mana_cost)||[]};
+ if(!canPlay(c))return;intent={id:c.id,name:c.name,kind:Engine.support(c).kind,needsTarget:!!Engine.support(c).target,byHand:!Engine.simpleCost(c),target,payment:Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costOf(c))||[]};
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
- if(typeof autoPayOn==='function'&&autoPayOn()&&(!intent.needsTarget||target)){confirmCast();return;}
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&(!intent.needsTarget||target)){confirmCast();return;}
  render();
 }
 function confirmCast(){
  if(!intent)return;const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c||!canPlay(c)){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
- if(!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target),intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay the exact cost'+(Engine.costFor(state,0,c,intent.target)!==String(c.mana_cost||'')?' (ward adds to it): '+Engine.costFor(state,0,c,intent.target):'')+'.';return;}
+ if(!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target),intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay the exact cost'+(Engine.costFor(state,0,c,intent.target)!==String(c.mana_cost||'')?' (ward adds to it): '+Engine.costFor(state,0,c,intent.target):'')+'.';return;}
  act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment));
 }
 function renderCasting(add){
  const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;return;}
  const needsTarget=intent.needsTarget&&!intent.target;
- $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':'Review payment · ')+c.name+' '+(Engine.costFor(state,0,c,intent.target)||'{0}');
+ $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':intent.byHand?'Pay by hand · tap the lands this cost needs, then confirm · ':'Review payment · ')+c.name+' '+(Engine.costFor(state,0,c,intent.target)||'{0}');
  $('dl-feedback').textContent='Glowing lands will tap when you confirm. Click your untapped lands to change payment.'+(intent.target?' Target: '+targetLabel(intent.target)+'.':'');
  add('Auto-pay',()=>{intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target))||[];render();});
  add('Clear payment',()=>{intent.payment=[];render();});
  if(intent.target)add('Change target',()=>{intent.target=null;render();});
  add('Confirm payment & cast',confirmCast);
- const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target),intent.payment)||!canPlay(c);
+ const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target),intent.payment)||!canPlay(c);
  add('Cancel casting',()=>{intent=null;render();});
 }
 function selectBlocker(id,attacker){for(const key of Object.keys(blocking)){blocking[key]=blocking[key].filter(x=>x!==id);if(!blocking[key].length)delete blocking[key];}blocking[attacker]=[...(blocking[attacker]||[]),id];pendingBlocker=null;render();}
 function interactCard(c,context){
  if(!state||state.result||!context){inspect(c,context);return;}if($('dl-match').dataset.motion==='moving')return;
  const {p,zone}=context;
+ if(rulesTable()&&state.pending){inspect(c,context);return;}
  if(intent){if(p===0&&zone==='field'&&Engine.manaColors(c).length&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
  if(state.phase==='opening'&&zone==='hand'&&!state.players[p].kept&&(p===0||state.mode==='manual')){if(!state.players[p].mulligans){inspect(c,context);return;}bottom=bottom.includes(c.id)?bottom.filter(id=>id!==c.id):[...bottom,c.id];render();return;}
  if(rulesTable()&&state.phase==='attack'&&state.active===0&&p===0&&zone==='field'&&Engine.canAttack(c)){attacks=attacks.includes(c.id)?attacks.filter(id=>id!==c.id):[...attacks,c.id];render();return;}
@@ -60,13 +64,21 @@ function interactCard(c,context){
  }
  if(rulesTable()&&zone==='hand'&&p===0&&state.phase==='discard'&&state.active===0){act(()=>Engine.discard(state,0,c.id));return;}
  if(canPlay(c,p,zone)){
-  const kind=Engine.support(c).kind;if(kind==='land')act(()=>Engine.land(state,0,c.id));else beginCast(c);return;
+  if(Engine.isLand(c))act(()=>Engine.land(state,0,c.id));else beginCast(c);return;
  }
  inspect(c,context);
 }
 function gameCard(c,p,zone,extra=''){
  const targetable=!!intent&&['field','stack'].includes(zone)&&targetsNow().includes(c.id);
  return cardHtml(c,'data-card="'+c.id+'" data-payment="'+!!(intent&&p===0&&zone==='field'&&intent.payment.includes(c.id))+'" data-casting="'+!!(intent&&intent.id===c.id)+'" data-playable="'+canPlay(c,p,zone)+'" data-selected="'+(bottom.includes(c.id)||attacks.includes(c.id)||pendingBlocker===c.id)+'" data-targetable="'+targetable+'" data-attacking="'+(state.attackers.includes(c.id)&&/combat|attack|block/.test(state.phase)||attacks.includes(c.id))+'" data-blocker="'+[...Object.values(state.blocks).flat(),...Object.values(blocking).flat()].includes(c.id)+'" data-sick="'+(rulesTable()&&zone==='field'&&Engine.isCreature(c)&&!!c.sick&&!Engine.has(c,'haste'))+'"',extra);
+}
+// BY HAND (step 4): the game waits while you apply a card's text with the table tools.
+function renderByHand(add){
+ const x=state.pending;$('dl-prompt').textContent=x.id?'Resolve by hand · '+x.name+(x.controller?' (opponent’s card)':'')+(x.text?': '+x.text.replace(/\s*\n\s*/g,' '):''):'Apply an effect by hand';
+ $('dl-feedback').textContent='Use the buttons, or tap any card to move it, add counters or deal damage. Tap Done when you’re finished.';
+ add('Done · continue',()=>act(()=>Engine.byHandDone(state,0)));
+ for(const [p,who] of [[0,'You'],[1,'Opponent']]){for(const value of [-1,1])add(who+' '+(value>0?'+':'')+value+' life',()=>act(()=>Engine.manual(state,{player:p,kind:'life',value})));add(p?'Opponent draws':'You draw',()=>act(()=>Engine.manual(state,{player:p,kind:'draw'})));if(typeof tokenDialog==='function')add(p?'Opponent tokens':'Your tokens',()=>tokenDialog(p));}
+ if(!state.librarySearch)add('Search your library',()=>act(()=>Engine.manual(state,{player:0,kind:'search'})));
 }
 function combatVisible(){return state&&/^(attack-priority|block|block-priority|end-combat)$/.test(state.phase)&&state.attackers.length>0;}
 function renderCombat(){const cards=combatVisible()?state.players[state.active].field.filter(c=>state.attackers.includes(c.id)):[];$('dl-combat-zone').hidden=!cards.length;$('dl-combat-cards').innerHTML=cards.map(c=>gameCard(c,state.active,'field')).join('');$('dl-combat-title').textContent=state.active===0?'Your attackers':'Opponent attackers';}
