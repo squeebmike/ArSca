@@ -14,11 +14,12 @@ const kind=c=>E.support(c).kind;
 assert.deepEqual(E.support(creature('Serra Angel','{3}{W}{W}',4,4,'Flying, vigilance')).kw,['flying','vigilance']);
 assert.deepEqual(E.support(creature('Vampire Nighthawk','{1}{B}{B}',2,3,'Flying\nDeathtouch\nLifelink')).kw,['flying','deathtouch','lifelink']);
 assert.deepEqual(E.support(creature('Elvish Visionary','{1}{G}',1,1,'When this creature enters, draw a card.')).etb,[{t:'draw',n:1}]);
-assert.equal(kind(creature('Prodigal Pyromancer','{2}{R}',1,1,'{T}: Prodigal Pyromancer deals 1 damage to any target.')),'manual','activated abilities are not guessed');
+assert.equal(kind(creature('Prodigal Pyromancer','{2}{R}',1,1,'{T}: Prodigal Pyromancer deals 1 damage to any target.')),'creature','an activated ability built from known effects is automated');
+assert.equal(kind(creature('Tapper','{1}{W}',1,1,'{T}: Tap target creature.')),'manual','unknown ability effects are not guessed');
 assert.equal(kind(creature('Knight','{1}{W}',2,2,'First strike (This creature deals combat damage before creatures without first strike.)')),'creature','reminder text is ignored');
 assert.equal(kind(creature('Tarmogoyf','{1}{G}','*','1+*')),'manual');
 assert.equal(kind(spell('Doom Blade','{1}{B}','Destroy target nonblack creature.')),'manual','unknown restrictions stay manual');
-assert.deepEqual(E.support(spell('Murder','{1}{B}{B}','Destroy target creature.')),{kind:'spell',instant:true,target:'creature',effects:[{t:'destroy'}],kw:[]});
+assert.deepEqual(E.support(spell('Murder','{1}{B}{B}','Destroy target creature.')),{kind:'spell',instant:true,target:'creature',effects:[{t:'destroy'}],kw:[],abilities:[]});
 assert.equal(E.support(spell('Removal','{1}{B}','Destroy target creature you don\'t control.')).target,'creature-opp');
 assert.equal(E.support(spell('Divination','{2}{U}','Draw two cards.','Sorcery')).instant,false);
 assert.deepEqual(E.support(spell('Raise the Alarm','{1}{W}','Create two 1/1 white Soldier creature tokens.')).effects[0],{t:'tokens',n:2,p:1,q:1,kw:[],name:'Soldier',color:'white'});
@@ -113,7 +114,27 @@ assert.equal(E.support({...creature('Odd','{1}{W}',2,2,'Flying\nWhenever you gai
 assert.deepEqual(E.support({name:'Prism',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast creature spells.'}).kind,'manual','restricted mana stays manual');
 assert.deepEqual(E.support({name:'City',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add one mana of any color.'}).colors,['W','U','B','R','G']);
 {const s=table();const cat=put(s,0,creature('Cat','{1}{G}',2,2,'Landfall — Whenever a land you control enters, Cat gets +2/+2 until end of turn.')),f=put(s,0,forest,'hand');E.land(s,0,f.id);assert.equal(E.pw(cat),4);assert.equal(E.tg(cat),4);}
+// KEYWORDS, BATCH 2: scry/surveil (pick screen), mill, cycling, activated abilities, flashback, dies triggers,
+// "whenever you gain life" counters, enters with counters.
+{const s=table();lands(s,0,island,1);for(let i=0;i<3;i++)put(s,0,{...forest,name:'Top'+i},'library');const opt=put(s,0,spell('Opt','{U}','Scry 1.\nDraw a card.'),'hand');const top=s.players[0].library[0];
+ E.cast(s,0,opt.id,null);both(s);assert.equal(s.pending.kind,'look');assert.deepEqual(s.pending.ids,[top.id]);assert.throws(()=>E.pass(s,0),/by hand|first/);
+ const before=s.players[0].hand.length;E.lookDone(s,0,[top.id]);assert.equal(s.players[0].library.at(-1).id,top.id,'scried to the bottom');assert.equal(s.players[0].hand.length,before+1,'then the rest of the spell (draw) happens');assert.equal(s.pending,null);}
+{const s=table();s.active=1;s.priority=1;lands(s,1,island,2);const sv=put(s,1,spell('Peek','{1}{U}','Surveil 2.','Sorcery'),'hand');s.players[1].library=[];for(let i=0;i<2;i++)put(s,1,{...creature('Huge','{7}{G}',9,9),cmc:8},'library');
+ E.cast(s,1,sv.id,null);E.pass(s,1);E.pass(s,0);assert(!s.pending,'the practice opponent chooses on its own');assert.equal(s.players[1].graveyard.filter(c=>c.name==='Huge').length,2);}
+{const s=table();lands(s,0,island,2);for(let i=0;i<5;i++)put(s,1,forest,'library');const m=put(s,0,spell('Mill','{1}{U}','Target player mills three cards.','Sorcery'),'hand');E.cast(s,0,m.id,'player1');both(s);assert.equal(s.players[1].graveyard.length,3);}
+{const s=table();lands(s,0,forest,2);put(s,0,forest,'library');const cy=put(s,0,{...creature('Big','{5}{G}',6,6,'Cycling {2}'),cmc:6},'hand');assert.equal(E.support(cy).kind,'creature');
+ E.cycle(s,0,cy.id);assert(s.players[0].graveyard.some(c=>c.id===cy.id));assert.equal(s.players[0].hand.length,1);}
+{const s=table();lands(s,0,forest,2);const pinger=put(s,0,creature('Pinger','{1}{R}',1,1,'{T}: Pinger deals 1 damage to any target.')),pumper=put(s,0,creature('Shade','{1}{B}',1,1,'{G}: Shade gets +1/+1 until end of turn.'));
+ assert(E.canActivate(s,0,pinger,0));E.activate(s,0,pinger.id,0,'player1');assert(pinger.tapped);both(s);assert.equal(s.players[1].life,19);assert.equal(E.canActivate(s,0,pinger,0),false,'already tapped');
+ E.activate(s,0,pumper.id,0);E.activate(s,0,pumper.id,0);both(s);both(s);assert.equal(E.pw(pumper),3);
+ const sick=put(s,0,creature('New','{1}{R}',1,1,'{T}: New deals 1 damage to any target.'));sick.sick=true;assert.equal(E.canActivate(s,0,sick,0),false,'summoning sickness stops {T} abilities');}
+{const s=table();lands(s,0,mountain,4);const fb=put(s,0,spell('Flame','{R}','Flame deals 2 damage to any target.\nFlashback {3}{R}'),'graveyard');assert.equal(E.support(fb).flashback,'{3}{R}');
+ E.cast(s,0,fb.id,'player1',null,{flashback:true});both(s);assert.equal(s.players[1].life,18);assert(s.players[0].exile.some(c=>c.id===fb.id),'flashback exiles it');}
+{const s=table();for(let i=0;i<3;i++)put(s,0,forest,'library');const d=put(s,0,creature('Thopter','{1}{U}',1,1,'When Thopter dies, draw a card.')),b=put(s,1,creature('Ogre','{2}{R}',3,3));
+ toCombat(s);E.attack(s,0,[d.id]);both(s);E.block(s,1,{[d.id]:b.id});both(s);assert(s.players[0].graveyard.some(c=>c.id===d.id));assert.equal(s.players[0].hand.length,1);}
+{const s=table();lands(s,0,plains,2);const cat=put(s,0,creature('Pridemate','{1}{W}',2,2,'Whenever you gain life, put a +1/+1 counter on Pridemate.')),h=put(s,0,spell('Heal','{1}{W}','You gain 3 life.'),'hand');E.cast(s,0,h.id,null);both(s);assert.equal(E.pw(cat),3);}
+{const s=table();lands(s,0,forest,2);const g=put(s,0,creature('Grower','{1}{G}',0,0,'Grower enters with two +1/+1 counters on it.'),'hand');E.cast(s,0,g.id,null);both(s);assert(s.players[0].field.some(c=>c.id===g.id));assert.equal(E.tg(g),2);}
 // The page wires the new rules in.
 new Function(deckLabClient);
-for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target)','Engine.manaColors(c).length','dl-poison'])assert(deckLabClient.includes(s),s);
+for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true'])assert(deckLabClient.includes(s),s);
 console.log('deck-lab rules text ok');
