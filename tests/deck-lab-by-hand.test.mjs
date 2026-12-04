@@ -7,10 +7,10 @@ const E=new Function(deckLabEngineSource+'return Engine;')();
 const land=(name,type)=>({name,type_line:'Basic Land — '+type,mana_cost:'',oracle_text:''});
 const forest=land('Forest','Forest'),island=land('Island','Island'),mountain=land('Mountain','Mountain');
 const creature=(name,cost,p,t,text='')=>({name,type_line:'Creature — Test',mana_cost:cost,power:String(p),toughness:String(t),cmc:2,oracle_text:text});
-const opt={name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Scry 1.\nDraw a card.'};
+const opt={name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Look at target player\'s hand.\nDraw a card.'};
 const fireball={name:'Fireball',type_line:'Sorcery',mana_cost:'{X}{R}',cmc:1,oracle_text:'This spell deals X damage divided as you choose among any number of targets.'};
-const pridemate=creature('Pridemate','{1}{W}',2,2,'Flying\nWhenever you gain life, put a +1/+1 counter on Pridemate.');
-const seer=creature('Seer','{1}{U}',1,1,'When Seer enters, scry 2.');
+const pridemate=creature('Pridemate','{1}{W}',2,2,'Flying\nWhenever another creature you control enters, you gain 1 life.');
+const seer=creature('Seer','{1}{U}',1,1,'When Seer enters, look at target player\'s hand.');
 const fetch={name:'Misty Rainforest',type_line:'Land',mana_cost:'',oracle_text:'{T}, Pay 1 life, Sacrifice Misty Rainforest: Search your library for a Forest or Island card, put it onto the battlefield, then shuffle.'};
 const goyf={name:'Goyf',type_line:'Creature — Lhurgoyf',mana_cost:'{1}{G}',power:'*',toughness:'1+*',oracle_text:'Goyf\'s power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.'};
 
@@ -25,7 +25,7 @@ const both=s=>{E.pass(s,s.priority);E.pass(s,s.priority);};
 
 // An instant the engine can't read: cast at instant speed, then the game waits for Done.
 {const s=table();put(s,0,island);const o=put(s,0,opt,'hand');s.active=1;s.priority=0;E.cast(s,0,o.id,null);both(s);
- assert.equal(s.pending.name,'Opt');assert.match(s.pending.text,/Scry 1/);assert(s.players[0].graveyard.some(c=>c.id===o.id));
+ assert.equal(s.pending.name,'Opt');assert.match(s.pending.text,/target player/);assert(s.players[0].graveyard.some(c=>c.id===o.id));
  assert.throws(()=>E.pass(s,0),/by hand/);assert.equal(E.bot(s),false,'the opponent waits too');
  E.manual(s,{player:0,kind:'draw'});assert.equal(s.players[0].hand.length,1);E.byHandDone(s,0);assert.equal(s.pending,null);E.pass(s,s.priority);}
 // {X} costs are paid by hand: tap what the card needs.
