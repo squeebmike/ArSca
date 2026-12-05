@@ -27,7 +27,7 @@ assert.deepEqual(E.support(spell('Raise the Alarm','{1}{W}','Create two 1/1 whit
 assert.equal(E.support(spell('Counterspell','{U}{U}','Counter target spell.')).target,'spell');
 assert.deepEqual(E.support({name:'Breeding Pool',type_line:'Land — Forest Island',mana_cost:'',oracle_text:"({T}: Add {G} or {U}.)\nAs Breeding Pool enters, you may pay 2 life. If you don't, it enters tapped."}).colors.sort(),['G','U']);
 assert.equal(E.support({name:'Thornwood Falls',type_line:'Land',mana_cost:'',oracle_text:'Thornwood Falls enters the battlefield tapped.\nWhen Thornwood Falls enters the battlefield, you gain 1 life.\n{T}: Add {G} or {U}.'}).tapped,true);
-assert.equal(kind({name:'Misty Rainforest',type_line:'Land',mana_cost:'',oracle_text:'{T}, Pay 1 life, Sacrifice Misty Rainforest: Search your library for a Forest or Island card, put it onto the battlefield, then shuffle.'}),'manual');
+assert.equal(kind({name:'Misty Rainforest',type_line:'Land',mana_cost:'',oracle_text:'{T}, Pay 1 life, Sacrifice Misty Rainforest: Search your library for a Forest or Island card, put it onto the battlefield, then shuffle.'}),'land');
 
 // A table with two players and nothing in play.
 function table(){
@@ -492,6 +492,38 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  assert.deepEqual(E.payment(s.players[0],'{2}'),[ring.id]);const f=put(s,0,forest);assert.deepEqual(E.payment(s.players[0],'{1}{G}').sort(),[ring.id,f.id].sort());assert.deepEqual(E.payment(s.players[0],'{3}').length,2);assert.equal(E.payment(s.players[0],'{4}'),null);
  const s2=table();const k={name:'Sky Karoo',type_line:'Land',mana_cost:'',keywords:[],oracle_text:'Sky Karoo enters tapped.\n{T}: Add {W}{U}.'};assert.equal(kind(k),'land');const kk=put(s2,0,k);assert.deepEqual(E.payment(s2.players[0],'{W}{U}'),[kk.id]);assert.equal(E.payment(s2.players[0],'{W}{W}'),null);
  assert.equal(E.payment(s2.players[0],'{W}{U}',[kk.id]).length,1,'manual pick of one two-mana land');}
+// Popular Commander cards: Signets, Talismans, bounce lands, Swords/Path/Beast Within, wraths, free spells, Reliquary Tower.
+{const art=(name,text)=>({name,type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:text});
+ const signet=art('Azorius Signet','{1}, {T}: Add {W}{U}.'),talis=art('Talisman of Progress','{T}: Add {C}.\n{T}: Add {W} or {U}. This artifact deals 1 damage to you.'.replace('This artifact','Talisman of Progress'));
+ assert.equal(kind(signet),'permanent');assert.equal(kind(talis),'permanent');
+ let s=table();put(s,0,forest);const sg=put(s,0,signet);
+ assert.deepEqual(E.payment(s.players[0],'{W}{U}').sort(),[s.players[0].field[0].id,sg.id].sort(),'Forest pays the Signet: {W}{U}');
+ assert.equal(E.payment(s.players[0],'{W}{U}{G}'),null,'two sources make at most two mana');
+ s=table();put(s,0,signet);assert.equal(E.payment(s.players[0],'{W}'),null,'a Signet alone makes nothing');
+ s=table();const t=put(s,0,talis);E.cast(s,0,put(s,0,creature('Hawk','{W}',1,1),'hand').id,null,[t.id]);assert.equal(s.players[0].life,19,'Talisman colored mana hurts');
+ const bounce={name:'Azorius Chancery',type_line:'Land',mana_cost:'',oracle_text:"Azorius Chancery enters tapped.\nWhen Azorius Chancery enters, return a land you control to its owner's hand.\n{T}: Add {W}{U}."};
+ assert.equal(kind(bounce),'land');s=table();const pl=put(s,0,plains,'field',{tapped:true});const ch=put(s,0,bounce,'hand');E.land(s,0,ch.id);assert(s.players[0].hand.some(c=>c.id===pl.id),'the tapped Plains returns to hand');assert(s.players[0].field.some(c=>c.id===ch.id));
+ const swords=spell('Swords to Plowshares','{W}','Exile target creature. Its controller gains life equal to its power.');assert.equal(kind(swords),'spell');
+ s=table();lands(s,0,plains,1);const ogre=put(s,1,creature('Ogre','{3}',3,3));E.cast(s,0,put(s,0,swords,'hand').id,ogre.id);while(s.stack.length)E.pass(s,s.priority);assert.equal(s.players[1].life,23);assert(s.players[1].exile.some(c=>c.id===ogre.id));
+ const path=spell('Path to Exile','{W}','Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.');
+ s=table();lands(s,0,plains,1);const elf=put(s,1,creature('Elf','{G}',1,1));const before=s.players[1].field.length;E.cast(s,0,put(s,0,path,'hand').id,elf.id);while(s.stack.length)E.pass(s,s.priority);assert.equal(s.players[1].field.length,before,'Path gives a basic land');assert(s.players[1].field.some(c=>c.name==='Mountain'&&c.tapped));
+ const beast=spell('Beast Within','{2}{G}','Destroy target permanent. Its controller creates a 3/3 green Beast creature token.');assert.equal(kind(beast),'spell');
+ s=table();lands(s,0,forest,3);const rock=put(s,1,signet);E.cast(s,0,put(s,0,beast,'hand').id,rock.id);while(s.stack.length)E.pass(s,s.priority);assert(s.players[1].field.some(c=>/Beast/.test(c.name)));
+ const wrath=spell('Wrath of God','{2}{W}{W}','Destroy all creatures. They can\'t be regenerated.','Sorcery');assert.deepEqual(E.support(wrath).effects,[{t:'mass',how:'destroy',ts:['creature'],noRegen:true}]);
+ s=table();lands(s,0,plains,4);put(s,0,creature('Mine','{1}',1,1));put(s,1,creature('Theirs','{1}',2,2));put(s,1,creature('Wall','{1}',0,4,'Indestructible'));E.cast(s,0,put(s,0,wrath,'hand').id,null);while(s.stack.length)E.pass(s,s.priority);assert.equal(s.players[0].field.filter(E.isCreature).length,0);assert.deepEqual(s.players[1].field.filter(E.isCreature).map(c=>c.name),['Wall']);
+ const swat=spell('Deadly Rollick','{3}{B}','If you control a commander, you may cast this spell without paying its mana cost.\nExile target creature.'.replace('this spell','Deadly Rollick'));assert.equal(kind(swat),'spell');
+ s=table();const v=put(s,1,creature('V','{1}',1,1)),dr=put(s,0,swat,'hand');assert.equal(E.costFor(s,0,dr,v.id),'{3}{B}');put(s,0,creature('Cmdr','{1}',1,1),'field',{isCommander:true});assert.equal(E.costFor(s,0,dr,v.id),'','free with a commander out');
+ const tainted={name:'Tainted Wood',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{T}: Add {B} or {G}. Activate only if you control a Swamp.'};
+ s=table();const tw=put(s,0,tainted);assert.equal(E.payment(s.players[0],'{G}'),null,'no Swamp: colorless only');put(s,0,swamp,'field',{tapped:true});assert.deepEqual(E.payment(s.players[0],'{G}'),[tw.id]);
+ const cat={name:'Darkwater Catacombs',type_line:'Land',mana_cost:'',oracle_text:'{1}, {T}: Add {U}{B}.'},gate={name:'Mystic Gate',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{W/U}, {T}: Add {W}{W}, {W}{U}, or {U}{U}.'};
+ s=table();put(s,0,mountain);put(s,0,cat);assert.equal(E.payment(s.players[0],'{U}{B}').length,2);
+ s=table();put(s,0,mountain);put(s,0,gate);assert.equal(E.payment(s.players[0],'{W}{W}'),null,'Mystic Gate needs W or U to filter');s=table();put(s,0,plains);put(s,0,gate);assert.equal(E.payment(s.players[0],'{U}{U}').length,2);s=table();const mg=put(s,0,gate);assert.deepEqual(E.payment(s.players[0],'{1}'),[mg.id],'Mystic Gate still taps for {C}');
+ const delta={name:'Polluted Delta',type_line:'Land',mana_cost:'',oracle_text:'{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle.'};
+ assert.equal(kind(delta),'land');s=table();put(s,0,island,'library');const pd=put(s,0,delta);assert(E.canActivate(s,0,pd,0));E.activate(s,0,pd.id,0);assert.equal(s.players[0].life,19);while(s.stack.length&&!s.pending)E.pass(s,s.priority);
+ if(s.pending?.kind==='look')E.lookDone(s,0,[s.pending.ids[0]]);assert(s.players[0].field.some(c=>c.name==='Island'&&!c.tapped),'the fetch puts an untapped Island onto the battlefield');assert(s.players[0].graveyard.some(c=>c.id===pd.id));
+ const tower={name:'Reliquary Tower',type_line:'Land',mana_cost:'',oracle_text:'You have no maximum hand size.\n{T}: Add {C}.'};assert.equal(kind(tower),'land');
+ const explo={name:'Exploration',type_line:'Enchantment',mana_cost:'{G}',cmc:1,oracle_text:'You may play an additional land on each of your turns.'};assert.equal(kind(explo),'permanent');
+}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
