@@ -16,7 +16,7 @@ function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 const advView=c=>({...c,abilityProfile:Engine.support(c).adventure});
 function sideOk(c){if(!Engine.canCastNow(state,0,c))return false;if(!Engine.simpleCost(c))return true;if(!Engine.payment(state.players[0],Engine.costFor(state,0,c,null)))return false;return Engine.modesNow(state,0,c).length>0;}
-const landOk=()=>state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!state.players[0].landPlayed;
+const landOk=()=>state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
 // A modal double-faced card: each face, as a land drop or a spell.
 function faceOk(c,i){const v={...c,face:i};return Engine.isLand(v)?landOk():sideOk(v);}
 function canPlay(c,p=0,zone='hand'){
@@ -24,7 +24,7 @@ function canPlay(c,p=0,zone='hand'){
  if(zone==='hand'&&p===0&&!c.face&&Engine.support(c).modal){if(!rulesTable()||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;return faceOk(c,0)||faceOk(c,1);}
  if(zone==='hand'&&p===0&&!c.abilityProfile&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
  if(!rulesTable()||p!==0||zone!=='hand'||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
- if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!state.players[0].landPlayed;
+ if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
  if(!Engine.canCastNow(state,0,c))return false;
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
  if(!Engine.simpleCost(c))return true;
