@@ -20,7 +20,7 @@ function canPlay(c,p=0,zone='hand'){
  if(!Engine.canCastNow(state,0,c))return false;
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
  if(!Engine.simpleCost(c))return true;
- if(!Engine.payment(state.players[0],Engine.costOf(c)))return false;
+ if(!Engine.payment(state.players[0],Engine.costFor(state,0,c,null)))return false;
  return Engine.modesNow(state,0,c).length>0;
 }
 function chooseTarget(target){
@@ -29,7 +29,7 @@ function chooseTarget(target){
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null){
- if(!canPlay(c))return;const prof=Engine.support(c);intent={id:c.id,name:c.name,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,needsExtra:!!prof.extraCost,extra:null,needsTarget:!!prof.target,byHand:!Engine.simpleCost(c),target,payment:Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costOf(c))||[]};
+ if(!canPlay(c))return;const prof=Engine.support(c);intent={id:c.id,name:c.name,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,needsExtra:!!prof.extraCost,extra:null,needsTarget:!!prof.target,byHand:!Engine.simpleCost(c),target,payment:Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costFor(state,0,c,null))||[]};
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.extraCost&&(!intent.needsTarget||target)){confirmCast();return;}
  render();
@@ -42,23 +42,29 @@ function confirmCast(){
  act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,extra:intent.extra}));
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
-function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=!!prof.modes[i].target;intent.target=null;
+function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.extraCost&&!intent.needsTarget){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,null))||[];confirmCast();return;}render();}
 function renderCasting(add){
  const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;return;}
  if(intent.needsMode){const prof=Engine.support(c),ok=Engine.modesNow(state,0,c);$('dl-prompt').textContent='Choose one · '+c.name;$('dl-feedback').textContent='';
-  prof.modes.forEach((m,i)=>{add(m.text,()=>chooseMode(c,i));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i);});add('Cancel casting',()=>{intent=null;render();});return;}
+  const [lo,hi]=prof.pick||[1,1];
+  if(hi===1)prof.modes.forEach((m,i)=>{add(m.text,()=>chooseMode(c,i));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i);});
+  else{// "Choose one or both" / "Choose two": tap modes on and off, then confirm.
+   const sel=intent.modeSel||(intent.modeSel=[]);$('dl-prompt').textContent=(lo===2?'Choose two':lo===hi?'Choose '+lo:'Choose one or both')+' · '+c.name;
+   prof.modes.forEach((m,i)=>{add((sel.includes(i)?'✓ ':'')+m.text,()=>{intent.modeSel=sel.includes(i)?sel.filter(x=>x!==i):[...sel,i];render();});const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i)&&!sel.includes(i);});
+   add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel);}
+  add('Cancel casting',()=>{intent=null;render();});return;}
  const kicker=Engine.support(c).kicker;
  if(needsExtra()){const sac=Engine.support(c).extraCost==='sacrifice';$('dl-prompt').textContent=(sac?'Sacrifice a creature':'Discard a card')+' · additional cost for '+c.name;$('dl-feedback').textContent='Tap a glowing card.';add('Cancel casting',()=>{intent=null;render();});return;}
  const needsTarget=intent.needsTarget&&!intent.target;
- $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':intent.byHand?'Pay by hand · tap the lands this cost needs, then confirm · ':'Review payment · ')+c.name+' '+(Engine.costFor(state,0,c,intent.target,intent)||'{0}');
+ $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':intent.byHand?'Pay by hand · tap the lands this cost needs, then confirm · ':'Review payment · ')+c.name+' '+((Engine.costFor(state,0,c,intent.target,intent)||'{0}').replace('{convoke}',' · convoke: your creatures can help pay'));
  $('dl-feedback').textContent='Glowing lands will tap when you confirm. Click your untapped lands to change payment.'+(intent.target?' Target: '+targetLabel(intent.target)+'.':'');
  add('Auto-pay',()=>{intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});
  add('Clear payment',()=>{intent.payment=[];render();});
  if(intent.target)add('Change target',()=>{intent.target=null;render();});
  if(intent.extra)add('Change '+(Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
  if(kicker)add(intent.kicked?'Kicked ✓ · tap to remove':'Kick it · +'+kicker,()=>{intent.kicked=!intent.kicked;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});
- if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.target=null;render();});
+ if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;render();});
  add('Confirm payment & cast',confirmCast);
  const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c);
  add('Cancel casting',()=>{intent=null;render();});
@@ -69,7 +75,7 @@ function interactCard(c,context){
  const {p,zone}=context;
  if(rulesTable()&&state.pending){if(pendingTarget()&&state.pending.ids.includes(c.id)){act(()=>Engine.targetDone(state,0,c.id));return;}inspect(c,context);return;}
  if(needsExtra()){if(p===0&&targetsNow().includes(c.id)){intent.extra=c.id;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,state.players[0].hand.find(h=>h.id===intent.id),intent.target,intent))||[];render();}else $('dl-feedback').textContent='Choose one of the glowing cards.';return;}
- if(intent){if(p===0&&zone==='field'&&Engine.manaColors(c).length&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
+ if(intent){if(p===0&&zone==='field'&&(Engine.manaColors(c).length||Engine.support(state.players[0].hand.find(h=>h.id===intent.id)||{}).convoke&&Engine.isCreature(c))&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
  if(state.phase==='opening'&&zone==='hand'&&!state.players[p].kept&&(p===0||state.mode==='manual')){if(!state.players[p].mulligans){inspect(c,context);return;}bottom=bottom.includes(c.id)?bottom.filter(id=>id!==c.id):[...bottom,c.id];render();return;}
  if(rulesTable()&&state.phase==='attack'&&state.active===0&&p===0&&zone==='field'&&Engine.canAttack(c)){attacks=attacks.includes(c.id)?attacks.filter(id=>id!==c.id):[...attacks,c.id];render();return;}
  if(rulesTable()&&state.phase==='block'&&state.active===1&&zone==='field'){

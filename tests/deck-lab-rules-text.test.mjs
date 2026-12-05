@@ -223,7 +223,26 @@ const aura=(name,cost,text)=>({name,type_line:'Enchantment — Aura',mana_cost:c
  assert.equal(kind(f),'spell');E.cast(s,0,f.id,foe.id);both(s);assert(s.players[1].exile.some(c=>c.id===foe.id));}
 {const s=table();lands(s,0,mountain,1);const w=put(s,1,creature('Guard','{1}{W}',2,2,'Ward—Pay 2 life.'));const b=put(s,0,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');E.cast(s,0,b.id,w.id);assert.equal(s.players[0].life,18,'ward: pay life');}
 {const s=table();const g=put(s,0,creature('Ghoul','{1}{B}',1,1,'Threshold — Ghoul gets +2/+2 as long as there are seven or more cards in your graveyard.'));for(let i=0;i<7;i++)put(s,0,forest,'graveyard');lands(s,0,forest,1);const x=put(s,0,spell('Peek','{G}','You gain 1 life.'),'hand');E.cast(s,0,x.id,null);both(s);assert.equal(E.pw(g),3);}
+// MOST-CARDS-FIRST, BATCH 1: convoke, "choose one or both" / "choose two", explore, counter-unless-pay, enters tapped,
+// conditional tapped lands, "it" meaning the card itself, keyword lines on spells.
+{const s=table();lands(s,0,plains,1);const a=put(s,0,creature('Squire','{W}',1,1)),b=put(s,0,creature('Elf','{G}',1,1));const call=put(s,0,spell('Call','{1}{W}{W}','Convoke\nCreate two 1/1 white Soldier creature tokens.','Sorcery'),'hand');
+ assert.equal(E.support(call).convoke,true);assert(E.payment(s.players[0],E.costFor(s,0,call,null)),'two creatures and a land pay {1}{W}{W}: W from the white creature');
+ assert.equal(E.payment(s.players[0],E.costOf(call)),null);E.cast(s,0,call.id,null);assert(a.tapped&&b.tapped);both(s);assert.equal(s.players[0].field.filter(c=>c.token).length,2);}
+{const charm=spell('Charm','{1}{R}','Choose one or both —\n• Charm deals 2 damage to target creature.\n• Draw a card.');const prof=E.support(charm);assert.deepEqual(prof.pick,[1,2]);
+ const s=table();lands(s,0,mountain,2);put(s,0,forest,'library');const foe=put(s,1,creature('Bear','{1}{G}',2,2));const c=put(s,0,charm,'hand');assert(E.modesOk(prof,[0,1]));assert.equal(E.modesOk(prof,[0,0]),false);
+ E.cast(s,0,c.id,foe.id,null,{mode:[0,1]});both(s);assert(s.players[1].graveyard.some(x=>x.id===foe.id));assert.equal(s.players[0].hand.length,1);}
+{const two=spell('Two','{1}{U}','Choose two —\n• Draw a card.\n• You gain 2 life.\n• Scry 1.');const s=table();lands(s,0,island,2);put(s,0,forest,'library');const c=put(s,0,two,'hand');assert.throws(()=>E.cast(s,0,c.id,null,null,{mode:[0]}),/two modes/);
+ E.cast(s,0,c.id,null,null,{mode:[0,1]});both(s);assert.equal(s.players[0].life,22);assert.equal(s.players[0].hand.length,1);}
+{const s=table();s.players[0].library=[];put(s,0,creature('Ogre','{2}{R}',3,3),'library');lands(s,0,forest,2);const ex=put(s,0,creature('Scout','{1}{G}',1,1,'When Scout enters, it explores.'),'hand');assert.equal(kind(ex),'creature');
+ E.cast(s,0,ex.id,null);both(s);assert.equal(E.pw(ex),2,'nonland: +1/+1 counter');assert.equal(s.pending.mode,'surveil');E.lookDone(s,0,[s.pending.ids[0]]);assert.equal(s.players[0].graveyard.length,1);}
+{const s=table();lands(s,0,island,2);lands(s,1,mountain,1);s.active=1;s.priority=1;const bolt=put(s,1,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');E.cast(s,1,bolt.id,'player0');s.priority=0;
+ const ml=put(s,0,spell('Leak','{1}{U}','Counter target spell unless its controller pays {3}.'),'hand');E.cast(s,0,ml.id,bolt.id);E.pass(s,0);E.pass(s,1);assert(s.players[1].graveyard.some(c=>c.id===bolt.id),'can\'t pay: countered');}
+{const s=table();lands(s,0,forest,3);const t=put(s,0,creature('Slow','{2}{G}',3,3,'Slow enters tapped.'),'hand');E.cast(s,0,t.id,null);both(s);assert(t.tapped);
+ const check={name:'Woodland Cemetery',type_line:'Land',mana_cost:'',oracle_text:'Woodland Cemetery enters tapped unless you control a Swamp or a Forest.\n{T}: Add {B} or {G}.'};assert.equal(kind(check),'land');
+ const c1=put(s,0,check,'hand');s.players[0].landPlayed=false;E.land(s,0,c1.id);assert.equal(c1.tapped,false,'you control a Forest');}
+{assert.equal(kind(creature('Fire Imp','{2}{R}',2,1,'When this creature enters, it deals 2 damage to target creature.')),'creature','"it" is the card');
+ assert.equal(kind(spell('Void Bolt','{1}{R}','Devoid\nVoid Bolt deals 3 damage to any target.')),'spell','keyword lines on spells');}
 // The page wires the new rules in.
 new Function(deckLabClient);
-for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra'])assert(deckLabClient.includes(s),s);
+for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)'])assert(deckLabClient.includes(s),s);
 console.log('deck-lab rules text ok');
