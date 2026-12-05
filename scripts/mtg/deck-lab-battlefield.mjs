@@ -54,7 +54,7 @@ function confirmCast(){
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.extraCost&&!prof.x&&!intent.needsTarget){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,null))||[];confirmCast();return;}render();}
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.extraCost&&!prof.x&&!intent.needsTarget){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,null,intent))||[];confirmCast();return;}render();}
 function renderCasting(add){
  const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;return;}
  if(intent.needsSide&&intent.modal){$('dl-prompt').textContent='Play which face? · '+c.card_faces[0].name+' or '+c.card_faces[1].name;$('dl-feedback').textContent='';
@@ -70,7 +70,7 @@ function renderCasting(add){
   const [lo,hi]=prof.pick||[1,1];
   if(hi===1)prof.modes.forEach((m,i)=>{add(m.text,()=>chooseMode(c,i));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i);});
   else{// "Choose one or both" / "Choose two": tap modes on and off, then confirm.
-   const sel=intent.modeSel||(intent.modeSel=[]);$('dl-prompt').textContent=(lo===2?'Choose two':lo===hi?'Choose '+lo:'Choose one or both')+' · '+c.name;
+   const sel=intent.modeSel||(intent.modeSel=[]);$('dl-prompt').textContent=(prof.spree?'Spree · choose one or more (each adds its cost)':lo===2?'Choose two':lo===hi?'Choose '+lo:hi>2?'Choose one or more':'Choose one or both')+' · '+c.name;
    prof.modes.forEach((m,i)=>{add((sel.includes(i)?'✓ ':'')+m.text,()=>{intent.modeSel=sel.includes(i)?sel.filter(x=>x!==i):[...sel,i];render();});const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i)&&!sel.includes(i);});
    add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel);}
   add('Cancel casting',()=>{intent=null;render();});return;}

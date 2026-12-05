@@ -443,6 +443,12 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  s.phase='attack';E.attack(s,0,[duel.id]);both(s);assert.throws(()=>E.block(s,1,{[duel.id]:[b1.id,b2.id]}),/more than one/);}
 {const s=table();lands(s,0,plains,1);const h=put(s,0,creature('Brave Squire','{W}',1,1,'Heroic — Whenever you cast a spell that targets this creature, put a +1/+1 counter on this creature.'));const g=put(s,0,spell('Blessing','{W}','Target creature gets +1/+1 until end of turn.'),'hand');
  E.cast(s,0,g.id,h.id);both(s);assert.equal(E.pw(h),3);}
+// "X and Y": two readable effects joined by "and".
+{const sp=spell('Lucky Find','{2}{R}','Draw two cards and create a Treasure token.','Sorcery');assert.deepEqual(E.support(sp).effects.map(e=>e.t),['draw','artifactTokens']);}
+// SPREE: each chosen mode adds its cost.
+{const sp=spell('Rail Blast','{R}','Spree (Choose one or more additional costs.)\n+ {2} — Rail Blast deals 4 damage to target creature.\n+ {1} — You gain 2 life.');const prof=E.support(sp);assert(prof.spree);assert.equal(prof.modes.length,2);
+ const s=table();lands(s,0,mountain,4);const c=put(s,0,sp,'hand'),ogre=put(s,1,creature('Ogre','{2}{R}',3,3));assert.equal(E.costFor(s,0,c,null,{mode:[0,1]}),'{3}{R}');
+ E.cast(s,0,c.id,ogre.id,null,{mode:[0,1]});both(s);assert(s.players[1].graveyard.includes(ogre));assert.equal(s.players[0].life,22);assert.equal(s.players[0].field.filter(f=>f.tapped).length,4);}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
