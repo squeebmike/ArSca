@@ -424,6 +424,13 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  assert.equal(E.costFor(s,0,d,null),'{U}');const h=s.players[0].hand.length;E.cast(s,0,d.id,null);both(s);assert.equal(s.players[0].exile.length,3);assert.equal(s.players[0].graveyard.length,1);assert.equal(s.players[0].hand.length,h+1);}
 {const s=table();lands(s,0,mountain,1);const a=put(s,0,{name:'Cog',type_line:'Artifact',mana_cost:'{1}',keywords:[],oracle_text:''});const sp=put(s,0,spell('Gear Shot','{1}{R}','Improvise\nGear Shot deals 2 damage to any target.'),'hand');
  assert(E.payment(s.players[0],E.costFor(s,0,sp,null)));E.cast(s,0,sp.id,'player1');both(s);assert.equal(s.players[1].life,18);assert(a.tapped);}
+// RENOWN, EVOLVE, MOBILIZE, CONNIVE.
+{const s=table();const r=put(s,0,creature('Glory Knight','{1}{W}',2,2,'Renown 1'));s.phase='attack';E.attack(s,0,[r.id]);let g=0;while(s.phase!=='main2'&&g++<10){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}assert.equal(E.pw(r),3);assert(r.renowned);}
+{const s=table();const ev=put(s,0,creature('Shifter','{G}',1,1,'Evolve'));lands(s,0,forest,2);const bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand');E.cast(s,0,bear.id,null);both(s);assert.equal(E.pw(ev),2);}
+{const s=table();const m=put(s,0,creature('Horde Chief','{1}{R}',2,1,'Mobilize 2'));s.phase='attack';E.attack(s,0,[m.id]);assert.equal(s.attackers.length,3);
+ let g=0;while(s.phase!=='main2'&&g++<10){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}assert.equal(s.players[1].life,16);g=0;while(s.active===0&&g++<10)E.pass(s,s.priority);assert(!s.players[0].field.some(c=>c.name==='Warrior'),'sacrificed at the end step');}
+{const s=table();lands(s,0,island,2);const sp=put(s,0,creature('Schemer','{1}{U}',1,1,'When this creature enters, it connives.'),'hand');const keep=put(s,0,creature('Elf','{G}',1,1),'hand');
+ E.cast(s,0,sp.id,null);both(s);assert.equal(s.pending?.mode,'discard');E.lookDone(s,0,[keep.id]);assert.equal(E.pw(sp),2,'nonland discard: counter');}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
