@@ -97,7 +97,7 @@ for(const skill of ['learner','regular','practiced']){
 }
 // KEYWORD UPGRADE: prowess, ward, toxic, evasion lines, must-attack, can't be countered, mana creatures, any-color
 // lands, landfall, and Scryfall's keyword list as a second check.
-assert.equal(kind({...creature('Smith','{1}{W}',2,2,'Flying'),keywords:['Flying','Kicker']}),'manual','a keyword Scryfall lists but we do not handle keeps the card manual');
+assert.equal(kind({...creature('Smith','{1}{W}',2,2,'Flying'),keywords:['Flying','Bargain']}),'manual','a keyword Scryfall lists but we do not handle keeps the card manual');
 assert.equal(E.support({...creature('Odd','{1}{W}',2,2,'Flying\nWhenever you gain life, draw a card.')}).line,'Whenever you gain life, draw a card.','the unread line is reported');
 {const s=table();lands(s,0,mountain,2);const monk=put(s,0,creature('Monk','{1}{R}',1,2,'Prowess')),bolt=put(s,0,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');E.cast(s,0,bolt.id,'player1');assert.equal(E.pw(monk),2);both(s);assert.equal(s.players[1].life,17);}
 {const s=table();lands(s,0,mountain,2);const warded=put(s,1,creature('Warded','{2}{G}',2,2,'Ward {2}')),shock=put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand');
@@ -157,7 +157,26 @@ assert.deepEqual(E.support({name:'City',type_line:'Land',mana_cost:'',oracle_tex
 {const s=table();lands(s,0,plains,2);const cat=put(s,0,creature('Healer','{1}{W}',2,2,'Whenever another creature you control enters, you gain 1 life.'));const t=put(s,0,spell('Call','{1}{W}','Create two 1/1 white Soldier creature tokens.','Sorcery'),'hand');
  assert.equal(kind(cat),'creature');E.cast(s,0,t.id,null);both(s);assert.equal(s.players[0].life,22);}
 {const s=table();const a=put(s,0,creature('Alesha','{2}{R}',3,2,'Whenever Alesha attacks, put a +1/+1 counter on it.'));toCombat(s);E.attack(s,0,[a.id]);assert.equal(E.pw(a),4);}
+// FOUNDATIONS, BATCH 2: "Choose one —" (modal) spells, kicker, sweepers, team pumps.
+{const abrade=spell('Abrade','{1}{R}','Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact.');const prof=E.support(abrade);assert.equal(prof.kind,'spell');assert.equal(prof.modes.length,2);
+ const s=table();lands(s,0,mountain,4);const ogre=put(s,1,creature('Ogre','{2}{R}',3,3)),rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:'{T}: Add {C}.'});const a1=put(s,0,abrade,'hand'),a2=put(s,0,abrade,'hand');
+ assert.deepEqual(E.modesNow(s,0,a1),[0,1]);assert.throws(()=>E.cast(s,0,a1.id,ogre.id),/mode/);assert.throws(()=>E.cast(s,0,a1.id,ogre.id,null,{mode:1}),/legal target/);
+ E.cast(s,0,a1.id,ogre.id,null,{mode:0});both(s);assert(s.players[1].graveyard.some(c=>c.id===ogre.id));E.cast(s,0,a2.id,rock.id,null,{mode:1});both(s);assert(s.players[1].graveyard.some(c=>c.id===rock.id));
+ const s2=table();const a3=put(s2,0,abrade,'hand');assert.deepEqual(E.modesNow(s2,0,a3),[],'no targets for either mode');}
+{const s=table();lands(s,0,mountain,5);const b=put(s,0,spell('Burst','{R}','Kicker {4}\nBurst deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead.'),'hand');assert.equal(E.support(b).kicker,'{4}');
+ assert.equal(E.costFor(s,0,b,'player1',{kicked:true}),'{R}{4}');E.cast(s,0,b.id,'player1',null,{kicked:true});assert.equal(s.players[0].field.filter(c=>c.tapped).length,5);both(s);assert.equal(s.players[1].life,16);
+ const s2=table();lands(s2,0,mountain,1);const b2=put(s2,0,E.clone(b),'hand');E.cast(s2,0,b2.id,'player1');both(s2);assert.equal(s2.players[1].life,18,'not kicked');}
+{const roil=spell('Roil','{1}{U}','Kicker {1}{U}\nReturn target nonland permanent to its owner\'s hand. If this spell was kicked, draw a card.');const s=table();lands(s,0,island,4);put(s,0,island,'library');const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:'{T}: Add {C}.'});
+ const r=put(s,0,roil,'hand');E.cast(s,0,r.id,rock.id,null,{kicked:true});both(s);assert(s.players[1].hand.some(c=>c.id===rock.id));assert.equal(s.players[0].hand.length,1,'kicked: draw');}
+{const s=table();lands(s,0,mountain,3);const mine=put(s,0,creature('Bear','{1}{G}',2,2)),big=put(s,1,creature('Giant','{4}{R}',4,4)),small=put(s,1,creature('Elf','{G}',1,1));
+ const storm=put(s,0,spell('Storm','{1}{R}{R}','Choose one —\n• Storm deals 3 damage to each creature.\n• Storm deals 3 damage to each player.','Sorcery'),'hand');E.cast(s,0,storm.id,null,null,{mode:0});both(s);
+ assert(s.players[0].graveyard.some(c=>c.id===mine.id)&&s.players[1].graveyard.some(c=>c.id===small.id));assert(s.players[1].field.some(c=>c.id===big.id));}
+{const s=table();lands(s,0,mountain,3);const a=put(s,0,creature('Bear','{1}{G}',2,2)),b=put(s,0,creature('Elf','{G}',1,1));const g=put(s,0,spell('Surprise','{2}{R}','Choose one —\n• Creatures you control get +2/+0 until end of turn.\n• Create two 1/1 red Goblin creature tokens.'),'hand');
+ E.cast(s,0,g.id,null,null,{mode:0});both(s);assert.equal(E.pw(a),4);assert.equal(E.pw(b),3);}
+// The practice opponent casts modal spells: it picks a mode it has a use for.
+{const s=table();s.active=1;s.priority=1;lands(s,1,mountain,2);const mine=put(s,0,creature('Bear','{1}{G}',2,2));put(s,1,spell('Abrade','{1}{R}','Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact.'),'hand');
+ assert(E.bot(s));assert.equal(s.stack.at(-1).mode,0);assert.equal(s.stack.at(-1).target,mine.id);}
 // The page wires the new rules in.
 new Function(deckLabClient);
-for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,'])assert(deckLabClient.includes(s),s);
+for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked'])assert(deckLabClient.includes(s),s);
 console.log('deck-lab rules text ok');

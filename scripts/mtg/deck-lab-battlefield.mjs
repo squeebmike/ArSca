@@ -10,7 +10,7 @@ export const battlefieldStyles=String.raw`
 export const battlefieldHelpers=String.raw`
 let intent=null,pendingBlocker=null,lastLife=[20,20],motionVersion=0;
 const pendingTarget=()=>state?.pending?.kind==='target'&&state.pending.controller===0;
-const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&state.players[0].hand.find(c=>c.id===intent.id);return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c):[];};
+const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&state.players[0].hand.find(c=>c.id===intent.id);return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c,intent.mode):[];};
 function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n)?n+boost:String(value??'');}
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 function canPlay(c,p=0,zone='hand'){
@@ -20,35 +20,43 @@ function canPlay(c,p=0,zone='hand'){
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
  if(!Engine.simpleCost(c))return true;
  if(!Engine.payment(state.players[0],Engine.costOf(c)))return false;
- return !Engine.support(c).target||Engine.targets(state,0,c).length>0;
+ return Engine.modesNow(state,0,c).length>0;
 }
 function chooseTarget(target){
  if(!intent)return;const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;render();return;}
- if(!Engine.targets(state,0,c).includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
- intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target));confirmCast();return;}render();
+ if(!Engine.targets(state,0,c,intent.mode).includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
+ intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null){
- if(!canPlay(c))return;intent={id:c.id,name:c.name,kind:Engine.support(c).kind,needsTarget:!!Engine.support(c).target,byHand:!Engine.simpleCost(c),target,payment:Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costOf(c))||[]};
+ if(!canPlay(c))return;const prof=Engine.support(c);intent={id:c.id,name:c.name,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,needsTarget:!!prof.target,byHand:!Engine.simpleCost(c),target,payment:Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costOf(c))||[]};
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&(!intent.needsTarget||target)){confirmCast();return;}
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&(!intent.needsTarget||target)){confirmCast();return;}
  render();
 }
 function confirmCast(){
  if(!intent)return;const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c||!canPlay(c)){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
- if(!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target),intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay the exact cost'+(Engine.costFor(state,0,c,intent.target)!==String(c.mana_cost||'')?' (ward adds to it): '+Engine.costFor(state,0,c,intent.target):'')+'.';return;}
- act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment));
+ if(!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay the exact cost'+(Engine.costFor(state,0,c,intent.target,intent)!==String(c.mana_cost||'')?' (ward adds to it): '+Engine.costFor(state,0,c,intent.target,intent):'')+'.';return;}
+ act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked}));
 }
+// CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
+function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=!!prof.modes[i].target;intent.target=null;
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!intent.needsTarget){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,null))||[];confirmCast();return;}render();}
 function renderCasting(add){
  const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;return;}
+ if(intent.needsMode){const prof=Engine.support(c),ok=Engine.modesNow(state,0,c);$('dl-prompt').textContent='Choose one · '+c.name;$('dl-feedback').textContent='';
+  prof.modes.forEach((m,i)=>{add(m.text,()=>chooseMode(c,i));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i);});add('Cancel casting',()=>{intent=null;render();});return;}
+ const kicker=Engine.support(c).kicker;
  const needsTarget=intent.needsTarget&&!intent.target;
- $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':intent.byHand?'Pay by hand · tap the lands this cost needs, then confirm · ':'Review payment · ')+c.name+' '+(Engine.costFor(state,0,c,intent.target)||'{0}');
+ $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':intent.byHand?'Pay by hand · tap the lands this cost needs, then confirm · ':'Review payment · ')+c.name+' '+(Engine.costFor(state,0,c,intent.target,intent)||'{0}');
  $('dl-feedback').textContent='Glowing lands will tap when you confirm. Click your untapped lands to change payment.'+(intent.target?' Target: '+targetLabel(intent.target)+'.':'');
- add('Auto-pay',()=>{intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target))||[];render();});
+ add('Auto-pay',()=>{intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});
  add('Clear payment',()=>{intent.payment=[];render();});
  if(intent.target)add('Change target',()=>{intent.target=null;render();});
+ if(kicker)add(intent.kicked?'Kicked ✓ · tap to remove':'Kick it · +'+kicker,()=>{intent.kicked=!intent.kicked;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});
+ if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.target=null;render();});
  add('Confirm payment & cast',confirmCast);
- const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target),intent.payment)||!canPlay(c);
+ const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c);
  add('Cancel casting',()=>{intent=null;render();});
 }
 function selectBlocker(id,attacker){for(const key of Object.keys(blocking)){blocking[key]=blocking[key].filter(x=>x!==id);if(!blocking[key].length)delete blocking[key];}blocking[attacker]=[...(blocking[attacker]||[]),id];pendingBlocker=null;render();}
