@@ -67,8 +67,8 @@ export async function boundedJson(message,max=250000){
 }
 function thinCard(c){
  const uri=u=>{try{const x=new URL(u);return x.protocol==='https:'&&x.hostname==='cards.scryfall.io'?x.href:'';}catch{return '';}};
- const fields=['id','name','type_line','mana_cost','cmc','oracle_text','power','toughness','layout','color_identity','legalities','keywords'];const out=Object.fromEntries(fields.filter(k=>c[k]!==undefined).map(k=>[k,c[k]]));out.image_uris={normal:uri(c.image_uris?.normal)};out.scryfall_uri='https://scryfall.com/card/'+encodeURIComponent(c.set)+'/'+encodeURIComponent(c.collector_number);
- if(c.card_faces)out.card_faces=c.card_faces.map(f=>({name:f.name,oracle_text:f.oracle_text,image_uris:{normal:uri(f.image_uris?.normal)}}));return out;
+ const fields=['id','name','type_line','mana_cost','cmc','oracle_text','power','toughness','loyalty','layout','color_identity','legalities','keywords'];const out=Object.fromEntries(fields.filter(k=>c[k]!==undefined).map(k=>[k,c[k]]));out.image_uris={normal:uri(c.image_uris?.normal)};out.scryfall_uri='https://scryfall.com/card/'+encodeURIComponent(c.set)+'/'+encodeURIComponent(c.collector_number);
+ if(c.card_faces)out.card_faces=c.card_faces.map(f=>({name:f.name,oracle_text:f.oracle_text,mana_cost:f.mana_cost,type_line:f.type_line,power:f.power,toughness:f.toughness,loyalty:f.loyalty,image_uris:{normal:uri(f.image_uris?.normal)}}));return out;
 }
 export async function verifiedRoomDeck(rows,fetcher=fetch){
  if(!Array.isArray(rows)||!rows.length||rows.length>150)throw Error('Send 1–150 unique card printings.');
