@@ -332,6 +332,14 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  // The practice opponent uses its planeswalker and attacks yours.
  const s4=table();s4.active=1;s4.priority=1;const w4=put(s4,1,walker,'field',{counters:{loyalty:3}});assert(E.bot(s4));assert.equal(w4.counters.loyalty,4,'its +1');
  const s5=table();s5.active=1;s5.priority=1;s5.phase='attack';put(s5,0,walker,'field',{counters:{loyalty:2}});const brute=put(s5,1,creature('Brute','{2}{R}',3,3));E.bot(s5);assert.equal(s5.attackAt[brute.id]!==undefined,true);}
+// VEHICLES: an artifact until crewed; crewing taps creatures with enough total power, for the turn.
+{const cart={name:'Iron Cart',type_line:'Artifact — Vehicle',mana_cost:'{2}',power:'4',toughness:'3',keywords:['Crew','Trample'],oracle_text:'Trample\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)'};
+ const prof=E.support(cart);assert.equal(prof.kind,'permanent');assert.equal(prof.vehicle.crew,2);
+ const s=table();const v=put(s,0,cart),elf=put(s,0,creature('Elf','{G}',1,1),'field',{sick:true}),bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ assert(!E.isCreature(v));assert(!E.canAttack(v));assert.deepEqual(E.crewPick(s,0,v),[bear.id],'one creature with enough power');
+ assert.throws(()=>E.crew(s,0,v.id,[elf.id]),/total power 2/);E.crew(s,0,v.id,[bear.id]);assert(bear.tapped&&v.crewed&&E.isCreature(v)&&E.canAttack(v));
+ s.phase='attack';E.attack(s,0,[v.id]);let g=0;while(s.phase!=='main2'&&g++<10){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}assert.equal(s.players[1].life,16);
+ const s2=table();s2.active=1;s2.priority=1;s2.phase='begin-combat';const v2=put(s2,1,cart),c2=put(s2,1,creature('Bear','{1}{G}',2,2),'field',{sick:true});assert(E.bot(s2));assert(v2.crewed,'the opponent crews with a creature that can\'t attack anyway');}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);

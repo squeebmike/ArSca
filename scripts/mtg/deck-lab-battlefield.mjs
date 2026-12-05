@@ -150,6 +150,8 @@ function cardActions(c,zone,button){
   button('Cast '+(c.card_faces?.[0]?.name||c.name)+' from exile '+Engine.costOf(c),()=>act(()=>Engine.cast(state,0,c.id,null)),ok);}
  const name=id=>id==='player0'?'You':id==='player1'?'Opponent':(locate(id)?.c.name||'target');
  if(zone==='hand'&&prof.cycling)button('Cycle '+prof.cycling+' · discard it, draw a card',()=>act(()=>Engine.cycle(state,0,c.id)),!state.pending&&state.priority===0&&!!Engine.payment(me,prof.cycling));
+ if(zone==='field'&&prof.vehicle&&me.field.includes(c)){const ids=Engine.crewPick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);
+  button(c.crewed?'Crewed · it’s a creature this turn':'Crew '+prof.vehicle.crew+(names.length?' · tap '+names.join(', '):' · not enough creature power'),()=>act(()=>Engine.crew(state,0,c.id,ids)),!c.crewed&&Engine.canCrew(state,0,c));}
  if(zone==='field')(prof.abilities||[]).forEach((a,i)=>{const text=a.text.replace(/CARDNAME/g,c.name),ok=Engine.canActivate(state,0,c,i);
   if(!a.target)button('Activate · '+text,()=>act(()=>Engine.activate(state,0,c.id,i)),ok);
   else for(const t of Engine.targets(state,0,{abilityProfile:{target:a.target}}))button('Activate → '+name(t)+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,t)),ok);});
