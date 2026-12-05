@@ -143,19 +143,19 @@ export function createDeckLabServerEngine(){
   if(/\bLand\b/.test(type)){
    if(/^Basic (Snow )?Land\b/.test(type)&&basics[name.replace(/^Snow-Covered /,'')]&&!lines.length)return {kind:'land',colors:[basics[name.replace(/^Snow-Covered /,'')]],color:basics[name.replace(/^Snow-Covered /,'')],tapped:false,etb:[]};
    if(/Creature|Artifact|Enchantment/.test(type))return manual('Land with another card type');
-   const colors=new Set(),etb=[],unknown=[];let tapped=false,shock=false;
+   const colors=new Set(),etb=[],unknown=[];let tapped=false,shock=false,etbT=null;
    for(const sub of ['Plains','Island','Swamp','Mountain','Forest'])if(new RegExp('\\b'+sub+'\\b').test(type.split('—')[1]||''))colors.add(basics[sub]);
    for(const line of lines){let m;
     const mana=manaLine(line);if(mana){mana.forEach(x=>colors.add(x));continue;}
     if(/^CARDNAME enters(?: the battlefield)? tapped\.$/.test(line)){tapped=true;continue;}
     if(m=/^CARDNAME enters(?: the battlefield)? tapped unless (you control two or more other lands|you control two or fewer other lands|a player has (\d+) or less life|you control a planeswalker|you control an? (basic land|Plains|Island|Swamp|Mountain|Forest)(?: or an? (Plains|Island|Swamp|Mountain|Forest))?)\.$/.exec(line)){tapped={unless:m[3]?'type:'+[m[3],m[4]].filter(Boolean).map(x=>x==='basic land'?'Basic':x).join('|'):/more/.test(m[1])?'lands>=2':/fewer/.test(m[1])?'lands<=2':m[2]?'life<='+m[2]:'planeswalker'};continue;}
     if(/^As CARDNAME enters(?: the battlefield)?, you may pay 2 life\. If you don['’]t, it enters(?: the battlefield)? tapped\.$/.test(line)){shock=true;continue;}
-    if(m=/^When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(line)){const r=effects(m[1]);if(r&&!r.target){etb.push(...r.effects);continue;}}
+    if(m=/^When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(line)){const r=effects(m[1]);if(r&&!r.target){etb.push(...r.effects);continue;}if(r&&!etbT){etbT=r;continue;}}
     unknown.push(line);
    }
    if(unknown.length)return manual('Land ability not automated yet',unknown[0],{colors:[...colors],tapped,unknown});
    if(!colors.size)return manual('Land with no automated mana ability');
-   return {kind:'land',colors:[...colors],color:[...colors][0],tapped,shock,etb};
+   return {kind:'land',colors:[...colors],color:[...colors][0],tapped,shock,etb,etbT};
   }
   if(/\bCreature\b/.test(type)&&!/Planeswalker|Battle|Instant|Sorcery/.test(type)){
    const kw=[],etb=[],mana=new Set(),unknown=[],out={etb,lords:[],etbT:null};let landfall=null,m;
@@ -453,7 +453,7 @@ export function createDeckLabServerEngine(){
   if(prof.shock){if(x.life>6)x.life-=2;else c.tapped=true;}if(prof.tapped===true)c.tapped=true;else if(prof.tapped?.unless){const u=prof.tapped.unless,others=x.field.filter(f=>f!==c&&isLand(f)).length;
    const ok=u==='lands>=2'?others>=2:u==='lands<=2'?others<=2:u.startsWith('life<=')?s.players.some(y=>y.life<=Number(u.slice(6))):u.startsWith('type:')?x.field.some(f=>f!==c&&isLand(f)&&u.slice(5).split('|').some(t=>new RegExp('\\b'+t+'\\b').test(f.type_line||''))):s.players.some(y=>y.field.some(f=>/\bPlaneswalker\b/.test(f.type_line||'')));if(!ok)c.tapped=true;}
   log(s,(p?'Opponent plays ':'You play ')+c.name+(c.tapped?' (tapped).':'.'));
-  for(const f of x.field){const lf=support(f).landfall;if(lf){f.boost=(f.boost||0)+lf.p;f.tboost=(f.tboost||0)+lf.q-lf.p;log(s,f.name+' gets +'+lf.p+'/+'+lf.q+' (landfall).');}}if(prof.etb?.length){apply(s,p,c,prof.etb,null);check(s);}if(prof.kind==='manual'&&prof.pause)pause(s,c,p,'field');}
+  for(const f of x.field){const lf=support(f).landfall;if(lf){f.boost=(f.boost||0)+lf.p;f.tboost=(f.tboost||0)+lf.q-lf.p;log(s,f.name+' gets +'+lf.p+'/+'+lf.q+' (landfall).');}}if(prof.etb?.length){apply(s,p,c,prof.etb,null);check(s);}if(prof.etbT)trigger(s,p,c,prof.etbT);if(prof.kind==='manual'&&prof.pause)pause(s,c,p,'field');}
  // A permanent enters: its own "enters" effects, a targeted "enters" trigger, and other permanents' "whenever another
  // creature you control enters" triggers.
  function entered(s,p,c){const prof=support(c);if(prof.etb?.length)apply(s,p,c,prof.etb,null);if(prof.etbT)trigger(s,p,c,prof.etbT);
@@ -463,7 +463,7 @@ export function createDeckLabServerEngine(){
  function abilityCard(s,p,src,r,text){return {id:'ab-'+(s.abilitySerial=(s.abilitySerial||0)+1),name:src.name+' · ability',type_line:'Ability',oracle_text:text||'',image_uris:src.image_uris,source:src.id,owner:p,abilityProfile:{kind:'spell',instant:true,target:r.target,effects:r.effects}};}
  function trigger(s,p,src,r){const ab=abilityCard(s,p,src,r,(String(src.oracle_text||'').split('\n').find(l=>/ enters/.test(l))||''));const ts=targets(s,p,ab);
   if(!ts.length){log(s,src.name+'’s ability has no legal target.');return;}
-  if(s.mode==='bot'&&p===1){s.stack.push({card:ab,controller:p,target:pickTarget(s,p,ab,ts),ability:true});s.passes=0;log(s,'Opponent’s '+src.name+' triggers.');return;}
+  if(s.mode==='bot'&&p===1||ts.length===1&&String(ts[0]).startsWith('player')){s.stack.push({card:ab,controller:p,target:p===1&&s.mode==='bot'?pickTarget(s,p,ab,ts):ts[0],ability:true});s.passes=0;log(s,(p?'Opponent’s ':'Your ')+src.name+' triggers.');return;}
   s.pending={kind:'target',name:src.name+' · choose a target',controller:p,ids:ts,ability:ab,text:ab.oracle_text};}
  function targetDone(s,p,target){const T=s.pending;if(!T||T.kind!=='target'||T.controller!==p)throw Error('Nothing to target.');if(!T.ids.includes(target))throw Error('Choose a highlighted target.');
   s.pending=null;s.stack.push({card:T.ability,controller:p,target,ability:true});s.passes=0;s.priority=s.active;log(s,(p?'Opponent’s ':'Your ')+T.ability.name.replace(/ · ability$/,'')+' triggers.');}

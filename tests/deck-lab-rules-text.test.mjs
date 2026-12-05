@@ -242,6 +242,8 @@ const aura=(name,cost,text)=>({name,type_line:'Enchantment — Aura',mana_cost:c
  const c1=put(s,0,check,'hand');s.players[0].landPlayed=false;E.land(s,0,c1.id);assert.equal(c1.tapped,false,'you control a Forest');}
 {assert.equal(kind(creature('Fire Imp','{2}{R}',2,1,'When this creature enters, it deals 2 damage to target creature.')),'creature','"it" is the card');
  assert.equal(kind(spell('Void Bolt','{1}{R}','Devoid\nVoid Bolt deals 3 damage to any target.')),'spell','keyword lines on spells');}
+{const s=table();const desert={name:'Abraded Bluffs',type_line:'Land — Desert',mana_cost:'',oracle_text:'This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {R} or {W}.'};assert.equal(kind(desert),'land');
+ const d=put(s,0,desert,'hand');E.land(s,0,d.id);assert(!s.pending,'one opponent: chosen for you');assert.equal(s.stack.length,1);both(s);assert.equal(s.players[1].life,19);}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)'])assert(deckLabClient.includes(s),s);
