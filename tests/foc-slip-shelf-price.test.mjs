@@ -29,6 +29,8 @@ assert.match(dash, /window\.focSlipPrice=focSlipPrice;/);
 assert.match(service, /coverPrice:Number\(sku\.msrp_cents\|\|0\)\/100,customerPrice:Number\(sku\.customer_price_cents\|\|0\)\/100\}\);/);
 assert.match(service, /SLIP_SKU_FIELDS='[^']*customer_price_cents[^']*'/);
 assert.match(service, /const shelfPrice=Number\(line\.shelfPrice\)>0&&Number\(line\.shelfPrice\)<10000\?Math\.round\(Number\(line\.shelfPrice\)\*100\)\/100:0;/);
-assert.match(service, /\.\.\.\(shelfPrice\?\{market:shelfPrice,salePrice:shelfPrice,priceOverride:shelfPrice\}:\{\}\),/);
+// A regular book's shelf price is a starting price, not a lock (its floor is the cover price, and the market sync can
+// raise it); only a ratio/incentive book's shelf price is locked.
+assert.match(service, /\.\.\.\(shelfPrice\?\{market:shelfPrice,salePrice:shelfPrice,\.\.\.\(comicIsIncentive\(\{name:sku\.title,variant:sku\.variant_label\},sku\)\?\{priceOverride:shelfPrice\}:\{\}\)\}:\{\}\),/);
 assert.match(service, /body:JSON\.stringify\(\{customer_price_cents:Math\.round\(shelfPrice\*100\)\}\)/);
 console.log('FOC slip shelf price checks passed');
