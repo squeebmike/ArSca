@@ -75,7 +75,7 @@ function renderCasting(add){
    add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel);}
   add('Cancel casting',()=>{intent=null;render();});return;}
  const kicker=Engine.support(c).kicker;
- if(needsExtra()){const sac=Engine.support(c).extraCost==='sacrifice';$('dl-prompt').textContent=(sac?'Sacrifice a creature':'Discard a card')+' · additional cost for '+c.name;$('dl-feedback').textContent='Tap a glowing card.';add('Cancel casting',()=>{intent=null;render();});return;}
+ if(needsExtra()){const sac=Engine.support(c).extraCost==='sacrifice';$('dl-prompt').textContent=(sac?(Engine.support(c).extraSac?'Sacrifice an artifact or creature':'Sacrifice a creature'):'Discard a card')+' · additional cost for '+c.name;$('dl-feedback').textContent='Tap a glowing card.';add('Cancel casting',()=>{intent=null;render();});return;}
  const needsTarget=intent.needsTarget&&!intent.target;
  $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':intent.byHand?'Pay by hand · tap the lands this cost needs, then confirm · ':'Review payment · ')+(intent.adventure?Engine.support(c).advName+' (Adventure)':c.name)+' '+((Engine.costFor(state,0,c,intent.target,intent)||'{0}').replace('{convoke}',' · convoke: your creatures can help pay'));
  $('dl-feedback').textContent='Glowing lands will tap when you confirm. Click your untapped lands to change payment.'+(intent.target?' Target: '+targetLabel(intent.target)+'.':'');
