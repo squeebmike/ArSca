@@ -553,6 +553,26 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  s=table();put(s,1,ench('Silence','Your opponents can\'t cast spells during your turn.'));s.active=1;s.phase='main1';s.priority=0;lands(s,0,mountain,1);assert.equal(E.canCastNow(s,0,put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand')),false);
  s=table();put(s,0,ench('Boon Reflection','If you would gain life, you gain twice that much life instead.'));lands(s,0,plains,1);E.cast(s,0,put(s,0,spell('Heal','{W}','You gain 3 life.'),'hand').id,null);while(s.stack.length)E.pass(s,s.priority);assert.equal(s.players[0].life,26);
 }
+// Edicts, Annihilator, magecraft, draw triggers, black-creature enters, opponent upkeeps, big-creature discounts.
+{const ench=(name,text,cost='{2}')=>({name,type_line:'Enchantment',mana_cost:cost,cmc:2,oracle_text:text});const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ let s=table();put(s,0,ench('Grave Pact','Whenever a creature you control dies, each other player sacrifices a creature.'));const v=put(s,0,creature('V','{1}',1,1));put(s,1,creature('Big','{4}',5,5));const small=put(s,1,creature('Small','{1}',1,1));lands(s,0,mountain,1);
+ E.cast(s,0,put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand').id,v.id);res(s);assert(s.players[1].graveyard.some(c=>c.id===small.id),'Grave Pact takes the weakest creature');assert.equal(s.players[1].field.length,1);
+ const edict=spell('Diabolic Edict','{1}{B}','Target player sacrifices a creature.');assert.equal(E.support(edict).target,'player');
+ s=table();put(s,1,creature('X','{1}',2,2));lands(s,0,swamp,2);E.cast(s,0,put(s,0,edict,'hand').id,'player1');res(s);assert.equal(s.players[1].field.length,0);
+ const crusher=creature("Crusher",'{8}',8,8,'Annihilator 2\nCrusher attacks each combat if able.'.split('\n')[0]);assert.equal(kind(crusher),'creature');
+ s=table();const cr=put(s,0,crusher);lands(s,1,forest,3);s.phase='attack';E.attack(s,0,[cr.id]);res(s);assert.equal(s.players[1].field.length,1,'annihilator 2 sacrifices two permanents');
+ const arch=creature('Archmage','{2}{U}',2,2,'Magecraft — Whenever you cast or copy an instant or sorcery spell, draw a card.');assert.equal(kind(arch),'creature');
+ s=table();put(s,0,arch);lands(s,0,mountain,1);let h=s.players[0].hand.length;E.cast(s,0,put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand').id,'player1');res(s);assert.equal(s.players[0].hand.length,h+1,'magecraft draws');
+ s=table();put(s,0,creature('Niv','{4}',5,5,'Whenever you draw a card, each opponent loses 1 life.'));E.draw(s,0);E.draw(s,0);assert.equal(s.players[1].life,18);
+ const ayara={...creature('Ayara','{B}{B}{B}',2,3,'Whenever Ayara or another black creature you control enters, each opponent loses 1 life and you gain 1 life.')};assert.equal(kind(ayara),'creature');
+ s=table();lands(s,0,swamp,4);E.cast(s,0,put(s,0,ayara,'hand').id,null);res(s);assert.equal(s.players[1].life,19,'Ayara counts itself');E.cast(s,0,put(s,0,creature('Rat','{B}',1,1),'hand').id,null);res(s);assert.equal(s.players[1].life,18);
+ lands(s,0,forest,1);E.cast(s,0,put(s,0,creature('Elf','{G}',1,1),'hand').id,null);res(s);assert.equal(s.players[1].life,18,'green creatures do not count');
+ const sw=creature('Whispering One','{5}{B}{B}',6,6,"Swampwalk\nAt the beginning of each opponent's upkeep, that player sacrifices a creature.".split('\n')[1]);assert.equal(kind(sw),'creature');
+ s=table();put(s,0,sw);put(s,1,creature('Y','{1}',2,2));s.phase='end';s.active=0;const t0=s.turn;while(!(s.turn>t0&&s.phase!=='upkeep'&&s.phase!=='untap')){if(s.phase==='discard')E.discard(s,s.active,s.players[s.active].hand[0].id);else E.pass(s,s.priority);}assert.equal(s.players[1].field.length,0,'the opponent sacrifices on their upkeep');
+ s=table();put(s,0,creature('Goreclaw','{3}{G}',4,3,'Creature spells you cast with power 4 or greater cost {2} less to cast.'));assert.equal(E.costFor(s,0,put(s,0,creature('Huge','{4}{G}{G}',6,6),'hand'),null),'{2}{G}{G}');assert.equal(E.costFor(s,0,put(s,0,creature('Tiny','{1}{G}',1,1),'hand'),null),'{1}{G}');
+ s=table();put(s,0,creature('Danitha','{2}{W}',2,2,'Aura and Equipment spells you cast cost {1} less to cast.'));assert.equal(E.costFor(s,0,put(s,0,{name:'Sword',type_line:'Artifact — Equipment',mana_cost:'{3}',cmc:3,oracle_text:'Equipped creature gets +2/+2.\nEquip {2}'},'hand'),null),'{2}');
+ assert.equal(kind(creature('Goreclaw2','{3}{G}',4,3,'Whenever Goreclaw2 attacks, each creature you control with power 4 or greater gets +1/+1 and gains trample until end of turn.')),'creature');
+}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
