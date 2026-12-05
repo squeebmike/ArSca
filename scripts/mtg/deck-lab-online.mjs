@@ -32,7 +32,7 @@ const localAct=act;act=function(fn){
 };
 async function sendRoomAction(action){
  if(!online||onlineBusy)return;onlineBusy=true;
- try{const data=await roomRequest('/'+online.room+'/action',{revision:online.revision,action});bottom=[];attacks=[];blocking={};intent=null;pendingBlocker=null;displayRoom(data);}
+ try{const data=await roomRequest('/'+online.room+'/action',{revision:online.revision,action});bottom=[];attacks=[];attackAt={};blocking={};intent=null;pendingBlocker=null;displayRoom(data);}
  catch(e){$('dl-feedback').textContent=e.message;roomStatus(e.message);}
  finally{onlineBusy=false;await syncRoom(true);}
 }

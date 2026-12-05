@@ -313,6 +313,25 @@ assert.equal(E.support({name:'Sphinx',type_line:'Sorcery',mana_cost:'{X}{U}',ora
  assert(s.players[0].graveyard.includes(g),'sacrificed after its last chapter');}
 assert.equal(E.support(spell('Ember Bless','{1}{R}','Ember Bless deals 2 damage to each opponent and you gain 2 life.','Sorcery')).effects.length,2,'"and you gain" is a second effect');
 assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact an opponent controls.','Sorcery')).target,'perm-opp:artifact');
+// PLANESWALKERS: loyalty, one loyalty ability a turn, damage and attacks remove loyalty; unread abilities by hand.
+{const walker={name:'Vera, Ember Sage',type_line:'Legendary Planeswalker — Vera',mana_cost:'{2}{R}',loyalty:'3',keywords:[],oracle_text:'+1: You gain 2 life.\n−2: Vera deals 3 damage to target creature.\n−7: You get an emblem with "Creatures you control get +2/+2."'};
+ const prof=E.support(walker);assert.equal(prof.kind,'planeswalker');assert.deepEqual(prof.abilities.map(a=>[a.loyalty,!!a.byHand]),[[1,false],[-2,false],[-7,true]]);
+ const s=table();lands(s,0,mountain,3);const v=put(s,0,walker,'hand'),bear=put(s,1,creature('Bear','{1}{G}',2,2));E.cast(s,0,v.id,null);both(s);assert.equal(v.counters.loyalty,3);
+ assert(!E.canActivate(s,0,v,2),'not enough loyalty');E.activate(s,0,v.id,0);both(s);assert.equal(v.counters.loyalty,4);assert.equal(s.players[0].life,22);
+ assert(!E.canActivate(s,0,v,1),'one loyalty ability a turn');
+ s.turn++;E.activate(s,0,v.id,1,bear.id);both(s);assert.equal(v.counters.loyalty,2);assert(s.players[1].graveyard.includes(bear));
+ // Burn at a planeswalker; at 0 loyalty it's gone.
+ assert(E.targets(s,1,spell('Shock','{R}','Shock deals 2 damage to any target.')).includes(v.id));
+ lands(s,1,mountain,1);const sh=put(s,1,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand');s.priority=1;E.cast(s,1,sh.id,v.id);both(s);assert(s.players[0].graveyard.includes(v),'out of loyalty');
+ // By hand: the ultimate pauses with its text.
+ const s2=table();const v2=put(s2,0,walker,'field',{counters:{loyalty:7}});E.activate(s2,0,v2.id,2);assert.equal(v2.counters.loyalty,0);assert(/emblem/.test(s2.pending.text));
+ // Attacking a planeswalker.
+ const s3=table();const w3=put(s3,1,walker,'field',{counters:{loyalty:3}}),ogre=put(s3,0,creature('Ogre','{2}{R}',3,3));s3.phase='attack';
+ E.attack(s3,0,[ogre.id],{[ogre.id]:w3.id});let g=0;while(s3.phase!=='main2'&&g++<10)E.pass(s3,s3.priority),s3.phase==='block'&&E.block(s3,1,{});
+ assert(s3.players[1].graveyard.includes(w3),'3 combat damage to a 3-loyalty planeswalker');assert.equal(s3.players[1].life,20);
+ // The practice opponent uses its planeswalker and attacks yours.
+ const s4=table();s4.active=1;s4.priority=1;const w4=put(s4,1,walker,'field',{counters:{loyalty:3}});assert(E.bot(s4));assert.equal(w4.counters.loyalty,4,'its +1');
+ const s5=table();s5.active=1;s5.priority=1;s5.phase='attack';put(s5,0,walker,'field',{counters:{loyalty:2}});const brute=put(s5,1,creature('Brute','{2}{R}',3,3));E.bot(s5);assert.equal(s5.attackAt[brute.id]!==undefined,true);}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
