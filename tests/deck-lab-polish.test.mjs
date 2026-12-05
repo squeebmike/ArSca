@@ -13,5 +13,5 @@ assert.match(polishClient,/s\.mode!=='bot'/);
 // Undo pauses auto-pass until the player acts again.
 assert.match(polishClient,/#dl-undo'\)\)autoHold=true/);
 // One-tap casting goes through the same confirmCast checks (payment, target, still playable).
-assert.match(deckLabClient,/autoPayOn\(\)&&!intent\.byHand&&!intent\.needsMode&&!prof\.kicker&&!prof\.extraCost&&!prof\.x&&\(!intent\.needsTarget\|\|target\)\)\{confirmCast\(\);return;\}/);
+assert.match(deckLabClient,/autoPayOn\(\)&&!intent\.byHand&&!intent\.needsMode&&!prof\.kicker&&!prof\.buyback&&!prof\.extraCost&&!prof\.x&&\(!intent\.needsTarget\|\|target\)\)\{confirmCast\(\);return;\}/);
 console.log('deck-lab polish ok');
