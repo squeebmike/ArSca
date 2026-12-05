@@ -11,7 +11,7 @@ export const battlefieldHelpers=String.raw`
 let intent=null,pendingBlocker=null,lastLife=[20,20],motionVersion=0;
 const pendingTarget=()=>state?.pending?.kind==='target'&&state.pending.controller===0;
 const needsExtra=()=>!!intent&&!!intent.needsExtra&&!intent.extra;
-const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&state.players[0].hand.find(c=>c.id===intent.id);if(c&&needsExtra())return Engine.extraChoices(state,0,c)||[];return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c,intent.mode):[];};
+const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&myCast(intent.id);if(c&&needsExtra())return Engine.extraChoices(state,0,c)||[];return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c,intent.mode):[];};
 function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n)?n+boost:String(value??'');}
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 const advView=c=>({...c,abilityProfile:Engine.support(c).adventure});
@@ -19,11 +19,12 @@ function sideOk(c){if(!Engine.canCastNow(state,0,c))return false;if(!Engine.simp
 const landOk=()=>state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
 // A modal double-faced card: each face, as a land drop or a spell.
 function faceOk(c,i){const v={...c,face:i};return Engine.isLand(v)?landOk():sideOk(v);}
+const myCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id);
 function canPlay(c,p=0,zone='hand'){
  if(zone==='exile')return advReady(c);
  if(zone==='hand'&&p===0&&!c.face&&Engine.support(c).modal){if(!rulesTable()||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;return faceOk(c,0)||faceOk(c,1);}
  if(zone==='hand'&&p===0&&!c.abilityProfile&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
- if(!rulesTable()||p!==0||zone!=='hand'||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
+ if(!rulesTable()||p!==0||zone!=='hand'&&!(zone==='commandZone'&&c.isCommander)||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
  if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
  if(!Engine.canCastNow(state,0,c))return false;
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
@@ -32,7 +33,7 @@ function canPlay(c,p=0,zone='hand'){
  return Engine.modesNow(state,0,c).length>0;
 }
 function chooseTarget(target){
- if(!intent)return;const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;render();return;}
+ if(!intent)return;const c=myCast(intent.id);if(!c){intent=null;render();return;}
  if(!Engine.targets(state,0,c,intent.mode).includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&!Engine.support(c).x&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
@@ -46,7 +47,7 @@ function beginCast(c,target=null,picked=false){
  render();
 }
 function confirmCast(){
- if(!intent)return;const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c||!canPlay(c)){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
+ if(!intent)return;const c=myCast(intent.id);if(!c||!canPlay(c)){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
  if(needsExtra()){$('dl-feedback').textContent='Choose the additional cost first.';return;}
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  if(!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay the exact cost'+(Engine.costFor(state,0,c,intent.target,intent)!==String(c.mana_cost||'')?' (ward adds to it): '+Engine.costFor(state,0,c,intent.target,intent):'')+'.';return;}
@@ -56,7 +57,7 @@ function confirmCast(){
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.buyback&&!prof.extraCost&&!prof.x&&!intent.needsTarget){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,null,intent))||[];confirmCast();return;}render();}
 function renderCasting(add){
- const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;return;}
+ const c=myCast(intent.id);if(!c){intent=null;return;}
  if(intent.needsSide&&intent.modal){$('dl-prompt').textContent='Play which face? · '+c.card_faces[0].name+' or '+c.card_faces[1].name;$('dl-feedback').textContent='';
   for(const i of [0,1]){const f=c.card_faces[i],v={...c,face:i},isL=Engine.isLand(v);
    add((isL?'Play ':'Cast ')+f.name+(isL?' (land)':' '+(f.mana_cost||'')),()=>{intent=null;if(isL){act(()=>Engine.land(state,0,c.id,{face:i}));return;}c.face=i;beginCast(c,null,true);if(!intent)c.face=0;render();});
@@ -98,8 +99,8 @@ function interactCard(c,context){
  if(!state||state.result||!context){inspect(c,context);return;}if($('dl-match').dataset.motion==='moving')return;
  const {p,zone}=context;
  if(rulesTable()&&state.pending){if(pendingTarget()&&state.pending.ids.includes(c.id)){act(()=>Engine.targetDone(state,0,c.id));return;}inspect(c,context);return;}
- if(needsExtra()){if(p===0&&targetsNow().includes(c.id)){intent.extra=c.id;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,state.players[0].hand.find(h=>h.id===intent.id),intent.target,intent))||[];render();}else $('dl-feedback').textContent='Choose one of the glowing cards.';return;}
- if(intent){if(p===0&&zone==='field'&&(Engine.manaColors(c).length||Engine.support(state.players[0].hand.find(h=>h.id===intent.id)||{}).convoke&&Engine.isCreature(c)||Engine.support(state.players[0].hand.find(h=>h.id===intent.id)||{}).improvise&&/\bArtifact\b/.test(c.type_line||''))&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
+ if(needsExtra()){if(p===0&&targetsNow().includes(c.id)){intent.extra=c.id;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,myCast(intent.id),intent.target,intent))||[];render();}else $('dl-feedback').textContent='Choose one of the glowing cards.';return;}
+ if(intent){if(p===0&&zone==='field'&&(Engine.manaColors(c).length||Engine.support(myCast(intent.id)||{}).convoke&&Engine.isCreature(c)||Engine.support(myCast(intent.id)||{}).improvise&&/\bArtifact\b/.test(c.type_line||''))&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
  if(state.phase==='opening'&&zone==='hand'&&!state.players[p].kept&&(p===0||state.mode==='manual')){if(!state.players[p].mulligans){inspect(c,context);return;}bottom=bottom.includes(c.id)?bottom.filter(id=>id!==c.id):[...bottom,c.id];render();return;}
  if(rulesTable()&&state.phase==='attack'&&state.active===0&&p===0&&zone==='field'&&Engine.canAttack(c)){attacks=attacks.includes(c.id)?attacks.filter(id=>id!==c.id):[...attacks,c.id];render();return;}
  if(rulesTable()&&state.phase==='block'&&state.active===1&&zone==='field'){
