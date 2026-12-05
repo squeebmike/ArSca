@@ -19,6 +19,7 @@ export function createDeckLabServerEngine(){
  const profiles=new Map();
  function kwList(text){const parts=String(text).toLowerCase().replace(/\.$/,'').split(/,\s*|\s+and\s+/).map(x=>x.trim()).filter(Boolean).map(k=>{const pc=/^protection from (white|blue|black|red|green)$/.exec(k);if(pc)return 'pro:'+{white:'W',blue:'U',black:'B',red:'R',green:'G'}[pc[1]];const m=/^(ward) \{(\d+)\}$|^(toxic|renown|mobilize|bushido|bloodthirst) (\d+)$|^ward—pay (\d+) life$/.exec(k);return m?m[5]?'wardlife:'+m[5]:(m[1]||m[3])+':'+(m[2]||m[4]):k;});return parts.length&&parts.every(k=>KEYWORDS.includes(k)||/^(ward|toxic|wardlife|renown|mobilize|bushido|bloodthirst):\d+$/.test(k)||/^pro:[WUBRG]$/.test(k))?parts:null;}
  // "{T}: Add {G}.", "{T}: Add {R} or {G}.", "{T}: Add one mana of any color." -> the colors; null otherwise.
+ function unitsLine(line){const m=/^\{T\}: Add ((?:\{[WUBRGC]\}){2,3})\.$/.exec(line);return m?[...m[1].matchAll(/\{([WUBRGC])\}/g)].map(x=>[x[1]]):null;}
  function manaLine(line){let m;if(/^\{T\}(?:, Sacrifice CARDNAME)?: Add one mana of any color\.$/.test(line))return ANY_COLOR;if(m=/^\{T\}: Add (\{[WUBRGC]\})(?:,? (?:or )?(\{[WUBRGC]\}))?(?:,? or (\{[WUBRGC]\}))?\.$/.exec(line))return [m[1],m[2],m[3]].filter(Boolean).map(x=>x[1]);return null;}
  // One sentence of an effect; null when it isn't understood.
  function effect(sentence){
@@ -247,10 +248,11 @@ export function createDeckLabServerEngine(){
   if(/\bLand\b/.test(type)){
    if(/^Basic (Snow )?Land\b/.test(type)&&basics[name.replace(/^Snow-Covered /,'')]&&!lines.length)return {kind:'land',colors:[basics[name.replace(/^Snow-Covered /,'')]],color:basics[name.replace(/^Snow-Covered /,'')],tapped:false,etb:[]};
    if(/Creature|Enchantment/.test(type))return manual('Land with another card type');
-   const colors=new Set(),etb=[],unknown=[],landKw=[];let tapped=false,shock=false,etbT=null,pain=null,sticky=false;
+   const colors=new Set(),etb=[],unknown=[],landKw=[];let tapped=false,shock=false,etbT=null,pain=null,sticky=false,units=null;
    for(const sub of ['Plains','Island','Swamp','Mountain','Forest'])if(new RegExp('\\b'+sub+'\\b').test(type.split('—')[1]||''))colors.add(basics[sub]);
    for(const line of lines){let m;
     const mana=manaLine(line);if(mana){mana.forEach(x=>colors.add(x));continue;}
+    {const u=unitsLine(line);if(u&&!units){units=u;u.forEach(x=>colors.add(x[0]));continue;}}
     if(m=/^\{T\}: Add (\{[WUBRG]\}) or (\{[WUBRG]\})\. CARDNAME deals 1 damage to you\.$/.exec(line)){colors.add(m[1][1]);colors.add(m[2][1]);pain=[m[1][1],m[2][1]];continue;}
     if(m=/^\{T\}: Add (\{[WUBRG]\}) or (\{[WUBRG]\})\. CARDNAME doesn['’]t untap during your next untap step\.$/.exec(line)){colors.add(m[1][1]);colors.add(m[2][1]);sticky=true;continue;}
     if(line==='Indestructible'){landKw.push('indestructible');continue;}
@@ -263,7 +265,7 @@ export function createDeckLabServerEngine(){
    }
    if(unknown.length)return manual('Land ability not automated yet',unknown[0],{colors:[...colors],tapped,unknown});
    if(!colors.size)return manual('Land with no automated mana ability');
-   return {kind:'land',colors:[...colors],color:[...colors][0],tapped,shock,etb,etbT,...(pain?{pain}:{}),...(sticky?{sticky}:{}),...(landKw.length?{kw:landKw}:{})};
+   return {kind:'land',colors:[...colors],color:[...colors][0],tapped,shock,etb,etbT,...(pain?{pain}:{}),...(sticky?{sticky}:{}),...(units&&colors.size===new Set(units.flat()).size?{units}:{}),...(landKw.length?{kw:landKw}:{})};
   }
   // PLANESWALKERS enter with their loyalty; once per turn, at sorcery speed, one loyalty ability: +N adds loyalty,
   // -N removes it. Damage to a planeswalker removes loyalty; at 0 it goes to the graveyard. An ability the engine
@@ -327,12 +329,12 @@ export function createDeckLabServerEngine(){
     return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:'creature',bonus,effects:[],etb:aetb}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus}),...(exi?{exileInstead:true}:{})};
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Background|Role|Cartouche|Shrine/.test(type))return manual('Card type not automated yet');
-   const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};
-   for(const line of lines){const k=kwList(line);if(k){kw.push(...k);continue;}const add=manaLine(line);if(add){add.forEach(x=>mana.add(x));continue;}if(permanentLine(line,out))continue;unknown.push(line);}
+   const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null;
+   for(const line of lines){const k=kwList(line);if(k){kw.push(...k);continue;}const add=manaLine(line);if(add){add.forEach(x=>mana.add(x));continue;}const u=unitsLine(line);if(u&&!units){units=u;u.forEach(x=>mana.add(x[0]));continue;}if(permanentLine(line,out))continue;unknown.push(line);}
    const known={kw,mana:[...mana],lords:out.lords};
    if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{...known,unknown});
    if(unknown.length)return manual('Rules text not automated yet',unknown[0],{...known,unknown});
-   return {kind:'permanent',kw,etb:out.etb,etbT:out.etbT,flash:kw.includes('flash'),mana:[...mana],lords:out.lords,allyEnters:out.allyEnters,heroic:out.heroic,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead};
+   return {kind:'permanent',kw,etb:out.etb,etbT:out.etbT,flash:kw.includes('flash'),mana:[...mana],...(units&&mana.size===new Set(units.flat()).size?{units}:{}),lords:out.lords,allyEnters:out.allyEnters,heroic:out.heroic,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead};
   }
   if(/^(?:(?:Kindred|Tribal|Snow) )*(Instant|Sorcery)\b/.test(type)&&(!/Adventure/.test(type)||c.layout==="normal"&&!c.card_faces)){
    if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet');
@@ -459,13 +461,20 @@ export function createDeckLabServerEngine(){
   const lands=(selected===null?available:selected.map(id=>available.find(c=>c.id===id))).slice().sort((a,b)=>(isCreature(a)?9:0)+cols.get(a.id).length-(isCreature(b)?9:0)-cols.get(b.id).length);
   let generic=0;const colored=[];
   for(const symbol of [...String(cost||'').matchAll(/\{([^}]+)\}/g)].map(m=>m[1])){if(/^\d+$/.test(symbol))generic+=Number(symbol);else if(/^[WUBRGC]$/.test(symbol))colored.push(symbol);else if(/^[WUBRG]\/[WUBRG]$/.test(symbol))colored.push(symbol);else return null;}colored.sort((a,b)=>a.length-b.length);
-  if(colored.length+generic>lands.length||selected!==null&&lands.length!==colored.length+generic)return null;
-  // Colored symbols go to lands that make them; with dual lands a choice can be undone when a later symbol runs out.
-  // Only one land of each color set is tried per symbol, so the search stays small.
+  // Each source gives units of mana (most give one; Sol Ring gives {C}{C}, a bounce land {W}{U}).
+  const units=lands.flatMap(l=>{const u=manaColors(l).length&&support(l).units;return u?u.map((c,k)=>({id:l.id,cols:c,k,src:l})):[{id:l.id,cols:cols.get(l.id),k:0,src:l}];});
+  if(colored.length+generic>units.length)return null;
+  // Colored symbols go to units that make them; with dual lands a choice can be undone when a later symbol runs out.
+  // Only one unit of each color set is tried per symbol, so the search stays small.
   const used=new Set(),chosen=[];
-  const fit=i=>{if(i===colored.length)return true;const tried=new Set();for(const l of lands){const key=cols.get(l.id).join('')+(isCreature(l)&&!manaColors(l).length?'*':'');if(used.has(l.id)||tried.has(key)||!colored[i].split('/').some(k=>cols.get(l.id).includes(k)))continue;tried.add(key);used.add(l.id);chosen.push(l.id);if(fit(i+1))return true;used.delete(l.id);chosen.pop();}return false;};
+  const fit=i=>{if(i===colored.length)return true;const tried=new Set();for(let j=0;j<units.length;j++){const u=units[j],key=u.cols.join('')+(isCreature(u.src)&&!manaColors(u.src).length?'*':'')+(u.k?'+':'');if(used.has(j)||tried.has(key)||!colored[i].split('/').some(k=>u.cols.includes(k)))continue;tried.add(key);used.add(j);chosen.push(j);if(fit(i+1))return true;used.delete(j);chosen.pop();}return false;};
   if(!fit(0))return null;
-  return [...chosen,...lands.filter(c=>!used.has(c.id)).slice(0,generic).map(c=>c.id)];
+  // Generic: first the rest of sources already tapped, then whole sources, smallest first.
+  const tapped=new Set(chosen.map(j=>units[j].id)),rest=units.map((u,j)=>j).filter(j=>!used.has(j)).sort((a,b)=>(tapped.has(units[b].id)?1:0)-(tapped.has(units[a].id)?1:0)||(support(units[a].src).units?.length||1)-(support(units[b].src).units?.length||1));
+  const gen=[];for(const j of rest){if(gen.length>=generic)break;gen.push(j);tapped.add(units[j].id);}if(gen.length<generic)return null;
+  const ids=[...new Set([...chosen,...gen].map(j=>units[j].id))];
+  if(selected!==null&&ids.length!==lands.length)return null;
+  return ids;
  }
  // Leaving the battlefield: tokens cease to exist; cards go to their owner's zone as new objects.
  function leaveField(s,c,zone){if(s.players.some(x=>x.field.includes(c)))releaseHeld(s,c);if(zone==='graveyard'&&support(c).exileInstead)zone='exile';if(isCreature(c)&&zone==='graveyard')s.diedThisTurn=true;const x=s.players.find(x=>x.field.includes(c));if(!x)return;x.field.splice(x.field.indexOf(c),1);s.attackers=s.attackers.filter(id=>id!==c.id);const dies=zone==='graveyard'&&support(c).dies,ctl=s.players.indexOf(x);const back=zone==='graveyard'&&!c.token&&isCreature(c)?(has(c,'undying')&&!(c.counters?.['+1/+1']>0)?'+1/+1':has(c,'persist')&&!(c.counters?.['-1/-1']>0)?'-1/-1':null):null;if(!c.token){Object.assign(c,{damage:0,boost:0,tboost:0,tempKw:[],deathtouched:false,tapped:false,counters:{},sp:0,sq:0,skw:[],attachedTo:null,xPaid:0,face:0,crewed:false,renowned:false});s.players[c.owner??ctl][zone].push(c);}if(back){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){o.graveyard.splice(i,1);c.counters={[back]:1};c.sick=true;o.field.push(c);log(s,c.name+' returns with a '+back+' counter ('+(back==='+1/+1'?'undying':'persist')+').');entered(s,s.players.indexOf(o),c);}}
