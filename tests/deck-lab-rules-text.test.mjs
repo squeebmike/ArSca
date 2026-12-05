@@ -253,6 +253,19 @@ const aura=(name,cost,text)=>({name,type_line:'Enchantment — Aura',mana_cost:c
 {const s=table();s.active=1;s.priority=1;lands(s,1,mountain,5);put(s,1,spell('Blaze','{X}{R}','Blaze deals X damage to any target.','Sorcery'),'hand');const big=put(s,0,creature('Giant','{4}{R}',4,4));
  assert(E.bot(s));assert.equal(s.stack.at(-1).x,4,'the practice opponent pays the most X it can');assert.equal(s.stack.at(-1).target,big.id);}
 assert.equal(E.support({name:'Sphinx',type_line:'Sorcery',mana_cost:'{X}{U}',oracle_text:'Draw X cards. Then do something odd.'}).line.includes('X'),true,'unread text shows X, not the marker');
+// ADVENTURES: cast the Adventure, it waits in exile, then cast the creature from there.
+{const adv=(n='Bonecrusher')=>({name:n+' // Stomp',layout:'adventure',type_line:'Creature — Giant // Instant — Adventure',mana_cost:'{2}{R} // {1}{R}',card_faces:[{name:n,mana_cost:'{2}{R}',type_line:'Creature — Giant',oracle_text:'Trample',power:'4',toughness:'3'},{name:'Stomp',mana_cost:'{1}{R}',type_line:'Instant — Adventure',oracle_text:'Stomp deals 2 damage to any target.'}]});
+ const s=table();lands(s,0,mountain,5);const c=put(s,0,adv(),'hand');assert.equal(kind(c),'creature');assert.equal(E.support(c).adventure.advName,'Stomp');assert.equal(E.costOf(c),'{2}{R}');
+ E.cast(s,0,c.id,'player1',null,{adventure:true});assert.equal(s.players[0].field.filter(l=>l.tapped).length,2,'the Adventure costs {1}{R}');both(s);assert.equal(s.players[1].life,18);
+ assert(s.players[0].exile.includes(c)&&c.onAdventure,'on an adventure in exile');assert(!c.abilityProfile);
+ E.cast(s,0,c.id,null);both(s);assert(s.players[0].field.includes(c),'cast from exile');assert.equal(E.pw(c),4);assert(!c.onAdventure);
+ assert.throws(()=>E.cast(s,0,put(s,0,creature('Bear','{1}{G}',2,2),'hand').id,null,null,{adventure:true}),/no Adventure/);
+ // Countered: the card goes to the graveyard, not on an adventure.
+ const s2=table();lands(s2,0,mountain,2);lands(s2,1,island,2);const c2=put(s2,0,adv(),'hand');const cs=put(s2,1,spell('Cancel','{U}{U}','Counter target spell.'),'hand');
+ E.cast(s2,0,c2.id,'player1',null,{adventure:true});E.pass(s2,0);E.cast(s2,1,cs.id,c2.id);both(s2);
+ assert(s2.players[0].graveyard.includes(c2));assert(!c2.abilityProfile&&!c2.onAdventure);assert.equal(s2.players[1].life,20);
+ // The practice opponent goes on adventures too.
+ const s3=table();s3.active=1;s3.priority=1;lands(s3,1,mountain,2);const c3=put(s3,1,adv(),'hand');assert(E.bot(s3));assert.equal(s3.stack.at(-1).card.id,c3.id);both(s3);assert(s3.players[1].exile.includes(c3));}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
