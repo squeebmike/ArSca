@@ -266,6 +266,41 @@ assert.equal(E.support({name:'Sphinx',type_line:'Sorcery',mana_cost:'{X}{U}',ora
  assert(s2.players[0].graveyard.includes(c2));assert(!c2.abilityProfile&&!c2.onAdventure);assert.equal(s2.players[1].life,20);
  // The practice opponent goes on adventures too.
  const s3=table();s3.active=1;s3.priority=1;lands(s3,1,mountain,2);const c3=put(s3,1,adv(),'hand');assert(E.bot(s3));assert.equal(s3.stack.at(-1).card.id,c3.id);both(s3);assert(s3.players[1].exile.includes(c3));}
+// DOUBLE-FACED CARDS: a modal card is played as either face; a transforming card turns over.
+{const dfc=(layout,f0,f1)=>({name:f0.name+' // '+f1.name,layout,type_line:f0.type_line+' // '+f1.type_line,keywords:layout==='transform'?['Transform']:[],card_faces:[{mana_cost:'',...f0},{mana_cost:'',...f1}]});
+ const mdfc=dfc('modal_dfc',{name:'Sky Spark',mana_cost:'{1}{R}',type_line:'Sorcery',oracle_text:'Sky Spark deals 3 damage to any target.'},{name:'Spark Peak',type_line:'Land',oracle_text:'Spark Peak enters tapped.\n{T}: Add {R}.'});
+ assert.equal(kind(mdfc),'spell');assert.equal(E.support(mdfc).modal.kind,'land');assert.equal(E.costOf(mdfc),'{1}{R}');
+ const s=table();lands(s,0,mountain,2);const a=put(s,0,mdfc,'hand'),b=put(s,0,mdfc,'hand');s.players[0].landPlayed=false;
+ E.land(s,0,b.id,{face:1});assert(s.players[0].field.includes(b)&&b.face===1&&b.tapped,'played as its land face, tapped');assert.deepEqual(E.manaColors(b),['R']);
+ assert.throws(()=>E.land(s,0,a.id),/not legal/,'the front is a sorcery, not a land');
+ E.cast(s,0,a.id,'player1');both(s);assert.equal(s.players[1].life,17);assert(s.players[0].graveyard.includes(a)&&!a.face);
+ const crit=dfc('modal_dfc',{name:'Bear Cub',mana_cost:'{G}',type_line:'Creature — Bear',oracle_text:'',power:'1',toughness:'1'},{name:'Bear Den',mana_cost:'{2}{G}',type_line:'Creature — Bear',oracle_text:'Trample',power:'3',toughness:'3'});
+ const s2=table();lands(s2,0,forest,3);const c=put(s2,0,crit,'hand');E.cast(s2,0,c.id,null,null,{face:1});both(s2);assert.equal(E.pw(c),3);assert(E.has(c,'trample'));
+
+ // A transforming card: an ability turns it over; leaving the battlefield turns it back.
+ const tr=dfc('transform',{name:'Village Smith',mana_cost:'{1}{R}',type_line:'Creature — Human',oracle_text:'{2}{R}: Transform Village Smith. Activate only as a sorcery.',power:'1',toughness:'1'},{name:'Forge Beast',type_line:'Creature — Beast',oracle_text:'Haste',power:'4',toughness:'4'});
+ assert.equal(kind(tr),'creature');assert(E.support(tr).transforms);
+ const s3=table();lands(s3,0,mountain,5);const t=put(s3,0,tr,'hand');E.cast(s3,0,t.id,null);both(s3);t.sick=false;E.activate(s3,0,t.id,0);both(s3);
+ assert.equal(t.face,1);assert.equal(E.pw(t),4);assert(E.has(t,'haste'));assert(s3.log.some(l=>/Village Smith transforms into Forge Beast/.test(l)));
+ // Werewolves: no spells last turn → night side; two or more → back.
+ const wolf=dfc('transform',{name:'Gatstaf Shepherd',mana_cost:'{1}{G}',type_line:'Creature — Human Werewolf',oracle_text:'At the beginning of each upkeep, if no spells were cast last turn, transform Gatstaf Shepherd.',power:'2',toughness:'2'},{name:'Gatstaf Howler',type_line:'Creature — Werewolf',oracle_text:'At the beginning of each upkeep, if a player cast two or more spells last turn, transform Gatstaf Howler.',power:'3',toughness:'3'});
+ assert.equal(E.support({...wolf,face:1}).wolf,'day');
+ const s4=table();const w=put(s4,0,{...wolf,card_faces:[wolf.card_faces[0],{...wolf.card_faces[1],oracle_text:'At the beginning of each upkeep, if a player cast two or more spells last turn, transform Gatstaf Howler.'}]});
+ s4.phase='end';s4.stack=[];s4.spellsThisTurn=0;E.pass(s4,0);E.pass(s4,1);let guard=0;while(s4.active!==1&&guard++<10){E.pass(s4,s4.priority);}
+ assert.equal(w.face,1,'nobody cast a spell: it transforms');
+ // Daybound: day after it enters, night after a turn with no spells.
+ const day=dfc('transform',{name:'Tavern Ruffian',mana_cost:'{3}{R}',type_line:'Creature — Human Werewolf',oracle_text:'Daybound',power:'2',toughness:'5'},{name:'Tavern Smasher',type_line:'Creature — Werewolf',oracle_text:'Nightbound',power:'6',toughness:'5'});
+ day.keywords=['Daybound','Nightbound','Transform'];assert.equal(kind(day),'creature');
+ const s5=table();lands(s5,0,mountain,4);const d=put(s5,0,day,'hand');E.cast(s5,0,d.id,null);both(s5);assert.equal(s5.day,'day');
+ s5.lastActiveSpells=0;s5.activeSpellsThisTurn=0;s5.phase='end';guard=0;while(s5.active!==1&&guard++<20)E.pass(s5,s5.priority);
+ assert.equal(s5.day,'night',"the turn's player cast no spells");assert.equal(d.face,1);assert.equal(E.pw(d),6);
+ // Disturb: the back face from the graveyard; it's exiled instead of going back.
+ const ghost=dfc('transform',{name:'Lone Pilgrim',mana_cost:'{1}{W}',type_line:'Creature — Spirit',oracle_text:'Flying\nDisturb {1}{W}',power:'2',toughness:'1'},{name:'Lone Spirit',type_line:'Creature — Spirit',oracle_text:'Flying\nIf Lone Spirit would be put into a graveyard from anywhere, exile it instead.',power:'1',toughness:'1'});
+ ghost.keywords=['Flying','Disturb','Transform'];assert.equal(E.support(ghost).disturb,'{1}{W}');
+ const s6=table();lands(s6,0,plains,2);const g=put(s6,0,ghost,'graveyard');E.cast(s6,0,g.id,null,null,{disturb:true});both(s6);
+ assert(s6.players[0].field.includes(g)&&g.face===1,'cast transformed from the graveyard');assert.equal(E.pw(g),1);
+ const bolt=put(s6,1,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');lands(s6,1,mountain,1);s6.priority=1;E.cast(s6,1,bolt.id,g.id);both(s6);
+ assert(s6.players[0].exile.includes(g),'exiled instead');assert(!g.face);}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);

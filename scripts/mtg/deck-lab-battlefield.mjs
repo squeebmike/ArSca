@@ -16,8 +16,12 @@ function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 const advView=c=>({...c,abilityProfile:Engine.support(c).adventure});
 function sideOk(c){if(!Engine.canCastNow(state,0,c))return false;if(!Engine.simpleCost(c))return true;if(!Engine.payment(state.players[0],Engine.costFor(state,0,c,null)))return false;return Engine.modesNow(state,0,c).length>0;}
+const landOk=()=>state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!state.players[0].landPlayed;
+// A modal double-faced card: each face, as a land drop or a spell.
+function faceOk(c,i){const v={...c,face:i};return Engine.isLand(v)?landOk():sideOk(v);}
 function canPlay(c,p=0,zone='hand'){
  if(zone==='exile')return advReady(c);
+ if(zone==='hand'&&p===0&&!c.face&&Engine.support(c).modal){if(!rulesTable()||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;return faceOk(c,0)||faceOk(c,1);}
  if(zone==='hand'&&p===0&&!c.abilityProfile&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
  if(!rulesTable()||p!==0||zone!=='hand'||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
  if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!state.players[0].landPlayed;
@@ -32,10 +36,11 @@ function chooseTarget(target){
  if(!Engine.targets(state,0,c,intent.mode).includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&!Engine.support(c).x&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
-function beginCast(c,target=null){
+function beginCast(c,target=null,picked=false){
  if(!canPlay(c))return;
+ if(!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
  if(Engine.support(c).adventure&&!c.abilityProfile){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
- const prof=Engine.support(c);intent={id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,needsExtra:!!prof.extraCost,extra:null,x:prof.x?Engine.maxX(state,0,c,target):undefined,needsTarget:!!prof.target,byHand:!Engine.simpleCost(c),target,payment:[]};intent.payment=Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costFor(state,0,c,null,intent))||[];
+ const prof=Engine.support(c);intent={id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,needsExtra:!!prof.extraCost,extra:null,x:prof.x?Engine.maxX(state,0,c,target):undefined,needsTarget:!!prof.target,byHand:!Engine.simpleCost(c),target,payment:[]};intent.payment=Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costFor(state,0,c,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.extraCost&&!prof.x&&(!intent.needsTarget||target)){confirmCast();return;}
  render();
@@ -45,13 +50,18 @@ function confirmCast(){
  if(needsExtra()){$('dl-feedback').textContent='Choose the additional cost first.';return;}
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  if(!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay the exact cost'+(Engine.costFor(state,0,c,intent.target,intent)!==String(c.mana_cost||'')?' (ward adds to it): '+Engine.costFor(state,0,c,intent.target,intent):'')+'.';return;}
- act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,extra:intent.extra,x:intent.x,adventure:!!intent.adventure}));
+ act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.extraCost&&!prof.x&&!intent.needsTarget){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,null))||[];confirmCast();return;}render();}
 function renderCasting(add){
  const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;return;}
+ if(intent.needsSide&&intent.modal){$('dl-prompt').textContent='Play which face? · '+c.card_faces[0].name+' or '+c.card_faces[1].name;$('dl-feedback').textContent='';
+  for(const i of [0,1]){const f=c.card_faces[i],v={...c,face:i},isL=Engine.isLand(v);
+   add((isL?'Play ':'Cast ')+f.name+(isL?' (land)':' '+(f.mana_cost||'')),()=>{intent=null;if(isL){act(()=>Engine.land(state,0,c.id,{face:i}));return;}c.face=i;beginCast(c,null,true);if(!intent)c.face=0;render();});
+   const b=$('dl-controls').lastElementChild;if(b)b.disabled=!faceOk(c,i);}
+  add('Cancel',()=>{intent=null;render();});return;}
  if(intent.needsSide){const prof=Engine.support(c),front=c.card_faces?.[0]?.name||c.name;$('dl-prompt').textContent='Cast which half? · '+c.name;$('dl-feedback').textContent='An Adventure goes to exile after it resolves; then you can cast '+front+' from there.';
   add('Cast '+front+' '+Engine.costOf(c),()=>{intent=null;beginCast(c);});const b1=$('dl-controls').lastElementChild;if(b1)b1.disabled=!intent.creatureOk;
   add('Adventure · '+prof.adventure.advName+' '+prof.adventure.advCost,()=>{intent=null;c.abilityProfile=prof.adventure;beginCast(c);if(!intent){delete c.abilityProfile;render();}});const b2=$('dl-controls').lastElementChild;if(b2)b2.disabled=!sideOk(advView(c));
@@ -98,6 +108,7 @@ function interactCard(c,context){
  if(rulesTable()&&zone==='hand'&&p===0&&state.phase==='discard'&&state.active===0){act(()=>Engine.discard(state,0,c.id));return;}
  if(canPlay(c,p,zone)){
   if(zone==='exile'){act(()=>Engine.cast(state,0,c.id,null));return;}
+  if(zone==='hand'&&!c.face&&Engine.support(c).modal){beginCast(c);return;}
   if(Engine.isLand(c))act(()=>Engine.land(state,0,c.id));else beginCast(c);return;
  }
  inspect(c,context);
@@ -142,6 +153,10 @@ function cardActions(c,zone,button){
  if(zone==='field')(prof.abilities||[]).forEach((a,i)=>{const text=a.text.replace(/CARDNAME/g,c.name),ok=Engine.canActivate(state,0,c,i);
   if(!a.target)button('Activate · '+text,()=>act(()=>Engine.activate(state,0,c.id,i)),ok);
   else for(const t of Engine.targets(state,0,{abilityProfile:{target:a.target}}))button('Activate → '+name(t)+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,t)),ok);});
+ // Disturb: cast the back face from your graveyard.
+ if(zone==='graveyard'&&c.layout==='transform'&&prof.disturb&&me.graveyard.includes(c)){const back={...c,face:1},bp=Engine.support(back),ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,back)&&!['attack','block','discard','opening'].includes(state.phase)&&!!Engine.payment(me,prof.disturb),bn=c.card_faces[1].name;
+  if(!bp.target)button('Disturb '+prof.disturb+' · cast '+bn,()=>act(()=>Engine.cast(state,0,c.id,null,null,{disturb:true})),ok);
+  else for(const t of Engine.targets(state,0,back))button('Disturb '+prof.disturb+' · '+bn+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{disturb:true})),ok);}
  if(zone==='graveyard'&&prof.flashback&&me.graveyard.includes(c)){const ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase);
   if(!prof.target)button('Cast with flashback '+prof.flashback,()=>act(()=>Engine.cast(state,0,c.id,null,null,{flashback:true})),ok&&!!Engine.payment(me,prof.flashback));
   else for(const t of Engine.targets(state,0,c))button('Flashback '+prof.flashback+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{flashback:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,c,t).replace(Engine.costOf(c),prof.flashback)));}
