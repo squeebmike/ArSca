@@ -1,5 +1,5 @@
 import { renderBookAlertForm, alertBookTitle } from './book-alert-ui.mjs';
-import { comicFloor } from './pricecharting-daily-sync.mjs';
+import { comicFloor, comicIsIncentive } from './pricecharting-daily-sync.mjs';
 import { cachedPublicCatalog } from './public-catalog-cache.mjs';
 import { productFacts, storeOrganization, productIdentity, storePolicyHtml } from './storefront-seo.mjs';
 // The Mana Pocket PRH + Lunar FOC preorder service.
@@ -4265,7 +4265,10 @@ async function receiveShipment(request,env,deps){
       // Store ask: "I should be able to punch in my prices before going to
       // print labels" -- a shelf price typed on the slip screen is what the
       // copies sell (and print) at, locked.
-      ...(shelfPrice?{market:shelfPrice,salePrice:shelfPrice,priceOverride:shelfPrice}:{}),
+      // (2026-12-05: "I don't want them locked. I want them floor at cover. If price goes up, I want the higher price")
+      // A regular book's shelf price is where it starts, never a lock: the market sync can raise it, and its floor (the
+      // cover price, below) keeps it from going lower. Only a ratio/incentive book's shelf price is locked.
+      ...(shelfPrice?{market:shelfPrice,salePrice:shelfPrice,...(comicIsIncentive({name:sku.title,variant:sku.variant_label},sku)?{priceOverride:shelfPrice}:{})}:{}),
       image:sku.cover_image_url||'',focSkuId:sku.id,focCycleId:cycleId,focReceivedAt:stamp,
       // (2026-12-01: "The cover price was the retail that was set when we scanned the slip") The book keeps its cover
       // price, and its floor is set now -- the cover price for a regular book, the cost floor for a ratio book.
