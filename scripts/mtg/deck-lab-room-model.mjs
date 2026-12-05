@@ -9,10 +9,12 @@ export function roomView(room,seat){
   state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map(()=>({hidden:true}));if(i!==seat){p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));}});
   const count=state.players.length,order=Array.from({length:count},(_,i)=>(seat+i)%count),relative=p=>(p-seat+count)%count;
   state.players=order.map(i=>state.players[i]);state.active=relative(state.active);state.priority=relative(state.priority);
-  (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{t.controller=relative(t.controller);if(/^player[0-9]+$/.test(t.target||''))t.target='player'+relative(Number(t.target.slice(6)));});if(state.result&&state.result.winner!==null)state.result.winner=relative(state.result.winner);
+  (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{t.controller=relative(t.controller);if(/^player[0-9]+$/.test(t.target||''))t.target='player'+relative(Number(t.target.slice(6)));});
+  if(state.defOf)state.defOf=Object.fromEntries(Object.entries(state.defOf).map(([a,d])=>[a,relative(d)]));if(state.blockQueue)state.blockQueue=state.blockQueue.map(relative);
+  const seatName=i=>room.players[i]?.name||'Seat '+(i+1);if(state.result&&state.result.winner!==null)state.result.winner=relative(state.result.winner);
   state.mode=room.mode==='rules'?'remote-rules':'remote-table';
   state.librarySearch=!!room.players[seat].searching;
-  state.log=state.log.map(t=>t.replace(/^You /,'Host ').replace(/^Opponent /,'Guest ').replace(/^(Turn \d+: )you /,'$1host ').replace(/^(Turn \d+: )opponent /,'$1guest '));
+  state.log=state.log.map(t=>t.replace(/\bSeat (\d)\b/g,(m,n)=>count>2?seatName(Number(n)-1):m).replace(/^You /,count>2?seatName(0)+' ':'Host ').replace(/^(Turn \d+: )you /,count>2?'$1'+seatName(0)+' ':'$1you ').replace(/^Opponent /,'Guest ').replace(/^(Turn \d+: )you /,'$1host ').replace(/^(Turn \d+: )opponent /,'$1guest '));
  }
  return {revision:room.revision,expiresAt:room.expiresAt,seat,mode:room.mode,format:room.format||'casual',capacity:room.players.length,names:Array.from({length:room.players.length},(_,i)=>room.players[(seat+i)%room.players.length]?.name||'Waiting for player'),ready:room.players.map(p=>!!p?.cards),joined:room.players.filter(Boolean).length===room.players.length,joinedCount:room.players.filter(Boolean).length,state};
 }
@@ -37,12 +39,12 @@ export function applyRoomAction(room,seat,action,expected){
  if(s.result)throw Error('This match has ended. Create another room for a rematch.');
  const {type,args=[]}=action||{};if(s.players[seat].eliminated)throw Error('You are out of this game.');
  if(type==='concede'){if(s.players.length>2)roomEngine.eliminate(s,seat,'Last player remaining');else s.result={winner:1-seat,reason:'Concession'};s.log.push(next.players[seat].name+' concedes.');}
- else if(type==='keep'){roomEngine.keep(s,seat,args[1]||[]);if(s.phase!=='opening')s.log[s.log.length-1]=s.players.length>2?'Multiplayer: the starting player also draws. Beginning steps are manual.':'Host plays first and skips the first draw. Precombat main phase.';}
+ else if(type==='keep'){roomEngine.keep(s,seat,args[1]||[]);if(s.phase!=='opening'&&room.mode==='rules'&&s.players.length>2){roomEngine.draw(s,0);s.log[s.log.length-1]='Multiplayer: the starting player also draws. Precombat main phase.';}else if(s.phase!=='opening')s.log[s.log.length-1]=s.players.length>2?'Multiplayer: the starting player also draws. Beginning steps are manual.':'Host plays first and skips the first draw. Precombat main phase.';}
  else if(type==='mulligan')roomEngine.mulligan(s,seat,secureRandom);
  else if(room.mode==='rules'){
   if(!['land','cast','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
   // Actor comes from the bearer capability, never from the caller's player index.
-  const params=args.slice(1);if(type==='cast'&&seat===1){if(params[1]==='player0')params[1]='player1';else if(params[1]==='player1')params[1]='player0';}
+  const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;if(type==='cast')params[1]=abs(params[1]);if(type==='attack'&&params[1]&&typeof params[1]==='object')params[1]=Object.fromEntries(Object.entries(params[1]).map(([a,w])=>[a,abs(w)]));
   roomEngine[type](s,seat,...params);
  }else if(type==='manual'){
   if(s.phase==='opening')throw Error('Keep your opening hand first.');

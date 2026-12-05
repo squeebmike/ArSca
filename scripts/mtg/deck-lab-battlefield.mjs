@@ -19,6 +19,9 @@ function sideOk(c){if(!Engine.canCastNow(state,0,c))return false;if(!Engine.simp
 const landOk=()=>state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
 // A modal double-faced card: each face, as a land drop or a spell.
 function faceOk(c,i){const v={...c,face:i};return Engine.isLand(v)?landOk():sideOk(v);}
+const iBlock=()=>state.phase==='block'&&(state.blockQueue?.length?state.blockQueue[0]===0:state.active!==0);
+const seatName=j=>(typeof online!=='undefined'&&online?.names?.[j])||(state.players.length>2?'Seat '+(j+1):j?'Opponent':'You');
+let attackDef=1;
 const myCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id);
 function canPlay(c,p=0,zone='hand'){
  if(zone==='exile')return advReady(c);
@@ -103,9 +106,9 @@ function interactCard(c,context){
  if(intent){if(p===0&&zone==='field'&&(Engine.manaColors(c).length||Engine.support(myCast(intent.id)||{}).convoke&&Engine.isCreature(c)||Engine.support(myCast(intent.id)||{}).improvise&&/\bArtifact\b/.test(c.type_line||''))&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
  if(state.phase==='opening'&&zone==='hand'&&!state.players[p].kept&&(p===0||state.mode==='manual')){if(!state.players[p].mulligans){inspect(c,context);return;}bottom=bottom.includes(c.id)?bottom.filter(id=>id!==c.id):[...bottom,c.id];render();return;}
  if(rulesTable()&&state.phase==='attack'&&state.active===0&&p===0&&zone==='field'&&Engine.canAttack(c)){attacks=attacks.includes(c.id)?attacks.filter(id=>id!==c.id):[...attacks,c.id];render();return;}
- if(rulesTable()&&state.phase==='block'&&state.active===1&&zone==='field'){
+ if(rulesTable()&&iBlock()&&zone==='field'){
   if(p===0&&!c.tapped&&Engine.isCreature(c)){pendingBlocker=pendingBlocker===c.id?null:c.id;render();return;}
-  if(p===1&&pendingBlocker&&state.attackers.includes(c.id)){const why=Engine.blockProblem(state.players[0].field.find(x=>x.id===pendingBlocker),c);if(why){$('dl-feedback').textContent=why;return;}selectBlocker(pendingBlocker,c.id);return;}
+  if(p===state.active&&pendingBlocker&&state.attackers.includes(c.id)&&(state.defOf?.[c.id]??0)===0){const why=Engine.blockProblem(state.players[0].field.find(x=>x.id===pendingBlocker),c);if(why){$('dl-feedback').textContent=why;return;}selectBlocker(pendingBlocker,c.id);return;}
  }
  if(rulesTable()&&zone==='hand'&&p===0&&state.phase==='discard'&&state.active===0){act(()=>Engine.discard(state,0,c.id));return;}
  if(canPlay(c,p,zone)){

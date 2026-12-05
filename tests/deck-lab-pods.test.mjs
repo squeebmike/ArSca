@@ -17,4 +17,22 @@ room=applyRoomAction(room,3,{type:'manual',args:[{player:0,kind:'commander-damag
 room=applyRoomAction(room,2,{type:'concede'},room.revision);assert.equal(room.state.result,null);assert.equal(room.state.active,3);assert.equal(room.state.stack.length,0);assert.equal(room.state.players[2].field.length,0);assert.throws(()=>applyRoomAction(room,2,{type:'turn'},room.revision),/out of this game/);
 room=applyRoomAction(room,3,{type:'turn'},room.revision);assert.equal(room.state.active,0);room=applyRoomAction(room,0,{type:'turn'},room.revision);assert.equal(room.state.active,1);room=applyRoomAction(room,1,{type:'turn'},room.revision);assert.equal(room.state.active,3);
 room=applyRoomAction(room,0,{type:'concede'},room.revision);assert.equal(room.state.result,null);room=applyRoomAction(room,1,{type:'concede'},room.revision);assert.equal(room.state.result.winner,3);assert.equal(roomView(room,3).state.result.winner,0);
+// Four-player Commander with rules checking: priority goes around the table, attacks name a player, each defender blocks.
+{let r={revision:0,mode:'rules',format:'commander',players:Array.from({length:4},(_,i)=>({name:'P'+i,searching:false})),state:null};
+ for(let i=0;i<4;i++)r=putRoomDeck(r,i,deck(),'P'+i,r.revision,()=>.5);for(let i=0;i<4;i++)r=applyRoomAction(r,i,{type:'keep',args:[0,[]]},r.revision);
+ assert.equal(r.state.phase,'main1');assert.equal(r.state.players[0].hand.length,8,'the starting player draws in multiplayer');
+ const act=(seat,type,...args)=>{r=applyRoomAction(r,seat,{type,args:[0,...args]},r.revision);};
+ const drive=(stop,max=400)=>{for(let k=0;k<max&&!stop();k++){const s=r.state;if(s.phase==='attack')act(s.active,'attack',[]);else if(s.phase==='block')act(s.blockQueue[0],'block',{});else if(s.phase==='discard')act(s.active,'discard',s.players[s.active].hand[0].id);else act(s.priority,'pass');}assert(stop(),'drive reached its goal');};
+ act(0,'land',r.state.players[0].hand.find(c=>c.name==='Forest').id);act(0,'cast','0-0',null);assert.equal(r.state.priority,0);
+ act(0,'pass');assert.equal(r.state.priority,1,'priority passes to the next seat');assert.throws(()=>act(0,'pass'),/priority|current choice/);act(1,'pass');act(2,'pass');assert.equal(r.state.stack.length,1);act(3,'pass');assert.equal(r.state.stack.length,0);assert(r.state.players[0].field.some(c=>c.id==='0-0'));
+ drive(()=>r.state.active===1);assert.match(roomView(r,3).state.log.join(' '),/Turn 2: P1 untaps.*/,'seat names in the log');drive(()=>r.state.active===0&&r.state.phase==='attack');
+ assert.equal(roomView(r,2).state.players[2].field.length,2,'seat 2 sees seat 0 two seats away');
+ act(0,'attack',['0-0'],{'0-0':'player2'});assert.equal(r.state.defOf['0-0'],2);drive(()=>r.state.phase==='block');assert.deepEqual(r.state.blockQueue,[2],'only the attacked player blocks');assert.equal(roomView(r,2).state.blockQueue[0],0);
+ assert.throws(()=>act(1,'block',{}),/block step/);act(2,'block',{});drive(()=>r.state.phase==='end-combat'||r.state.phase==='main2');
+ assert.equal(r.state.players[2].life,39);assert.equal(r.state.players[2].commanderDamage['0-0'],1);assert.equal(r.state.players[1].life,40);
+ r.state.players[3].life=0;drive(()=>r.state.players[3].eliminated);assert(r.state.players[3].eliminated,'a player at zero life leaves the game');assert.equal(r.state.result,null);
+ drive(()=>r.state.active===2);assert.equal(r.state.turn,7,'turn order skips the eliminated seat');
+ // Seat 1 attacks "player1" from its own view: that is seat 2.
+ drive(()=>r.state.active===1&&r.state.phase==='attack');r.state.players[1].field.push({...r.state.players[1].library.pop(),name:'Bear',type_line:'Creature — Bear',power:'2',toughness:'2',sick:false,tapped:false,damage:0,boost:0,id:'bear'});act(1,'attack',['bear'],{bear:'player3'});assert.equal(r.state.defOf.bear,0,'targets are relative to the seat: three seats after seat 1 is seat 0');
+}
 console.log('Four-player Commander: four decks/40 life, private seats, cyclic projection, free first mulligan, turn rotation, per-source damage, elimination and last-player result passed');
