@@ -301,6 +301,18 @@ assert.equal(E.support({name:'Sphinx',type_line:'Sorcery',mana_cost:'{X}{U}',ora
  assert(s6.players[0].field.includes(g)&&g.face===1,'cast transformed from the graveyard');assert.equal(E.pw(g),1);
  const bolt=put(s6,1,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');lands(s6,1,mountain,1);s6.priority=1;E.cast(s6,1,bolt.id,g.id);both(s6);
  assert(s6.players[0].exile.includes(g),'exiled instead');assert(!g.face);}
+// SAGAS: chapter I as it enters, the next chapter after each of your draw steps, sacrificed after the last.
+{const saga={name:'Tale of Embers',layout:'saga',type_line:'Enchantment — Saga',mana_cost:'{1}{R}',keywords:[],oracle_text:'(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — You gain 3 life.\nII — This Saga deals 2 damage to target creature an opponent controls.\nIII — Draw a card.'};
+ assert.equal(kind(saga),'permanent');assert.equal(E.support(saga).saga.last,3);
+ const s=table();lands(s,0,mountain,2);const g=put(s,0,saga,'hand'),bear=put(s,1,creature('Bear','{1}{G}',2,2));E.cast(s,0,g.id,null);both(s);
+ assert.equal(s.players[0].life,23);assert.equal(g.counters.lore,1);
+ const toMyMain=()=>{let n=0;const t0=s.turn;do{if(s.phase==="attack")E.attack(s,s.active,[]);else if(s.phase==="block")E.block(s,1-s.active,{});else E.pass(s,s.priority);}while(!s.pending&&!(s.turn>t0&&s.active===0&&s.phase==="main1")&&n++<80);};
+ toMyMain();assert.equal(g.counters.lore,2);assert.equal(s.pending?.kind,'target');assert.deepEqual(s.pending.ids,[bear.id],'only the opponent\'s creature');
+ E.targetDone(s,0,bear.id);both(s);assert(s.players[1].graveyard.includes(bear),'2 damage kills the Bear');
+ const hand=s.players[0].hand.length;toMyMain();assert.equal(s.players[0].hand.length,hand+2,'draw step and chapter III');
+ assert(s.players[0].graveyard.includes(g),'sacrificed after its last chapter');}
+assert.equal(E.support(spell('Ember Bless','{1}{R}','Ember Bless deals 2 damage to each opponent and you gain 2 life.','Sorcery')).effects.length,2,'"and you gain" is a second effect');
+assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact an opponent controls.','Sorcery')).target,'perm-opp:artifact');
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
