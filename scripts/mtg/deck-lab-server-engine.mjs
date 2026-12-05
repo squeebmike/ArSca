@@ -8,12 +8,12 @@ export function createDeckLabServerEngine(){
  const KEYWORDS=['skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound'];
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
- const HANDLED=new Set([...KEYWORDS,'ward','toxic','landfall','scry','surveil','mill','cycling','flashback','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','afterlife','skulk']);
- const COST='((?:\\{(?:\\d+|[WUBRGC])\\})+)';
+ const HANDLED=new Set([...KEYWORDS,'ward','toxic','landfall','scry','surveil','mill','cycling','flashback','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','landcycling','typecycling','afterlife','skulk']);
+ const COST='((?:\\{(?:\\d+|[WUBRGC]|[WUBRG]/[WUBRG])\\})+)';
  const ANY_COLOR=['W','U','B','R','G'];
  const NUM={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7};
  // "{2}{G}, {T}: CARDNAME deals 1 damage to any target." -> an activated ability, or null.
- function abilityLine(line){const m=/^((?:\{(?:\d+|[WUBRGC])\})*)(?:,? ?(\{T\}))?(,? ?Sacrifice CARDNAME)?: (.+)$/.exec(line);if(!m||!m[1]&&!m[2]&&!m[3])return null;const r=effects(m[4]);if(!r)return null;return {cost:m[1],tap:!!m[2],sac:!!m[3],text:line,effects:r.effects,target:r.target};}
+ function abilityLine(line){const m=/^((?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRG])\})*)(?:,? ?(\{T\}))?(,? ?Sacrifice CARDNAME)?: (.+)$/.exec(line);if(!m||!m[1]&&!m[2]&&!m[3])return null;const r=effects(m[4]);if(!r)return null;return {cost:m[1],tap:!!m[2],sac:!!m[3],text:line,effects:r.effects,target:r.target};}
  const num=w=>NUM[String(w).toLowerCase()]??(/^\d+$/.test(w)?Number(w):NaN);
  const clone=x=>JSON.parse(JSON.stringify(x));
  const profiles=new Map();
@@ -91,8 +91,8 @@ export function createDeckLabServerEngine(){
   for(const s of String(text).replace(/, then ((?:discard|draw|scry|surveil|mill|create|put|return|exile|you gain|you lose)\b)/gi,'. $1').replace(/\. (If that creature(?: or planeswalker)? would die this turn, exile it instead)/g,'. $1').replace(/^(.+?) and (you (?:gain|lose) \w+ life\.?)$/,(all,a,b)=>effect(all)?all:a+'. '+b).split(/(?<=\.)\s+(?!If that creature)/).filter(Boolean)){const r=effect(s);if(!r)return null;if(r.target){if(target)return null;target=r.target;}out.push(r.e);}
   return out.length?{effects:out,target}:null;
  }
- const SIMPLE_COST=/^(?:\{(?:\d+|[WUBRGC])\})*$/;
- const XMARK=9999,payable=cost=>/^(?:\{(?:\d+|[WUBRGC]|X)\})*$/.test(cost)&&(String(cost).match(/\{X\}/g)||[]).length<=1;
+ const SIMPLE_COST=/^(?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRG])\})*$/;
+ const XMARK=9999,payable=cost=>/^(?:\{(?:\d+|[WUBRGC]|X|[WUBRG]\/[WUBRG])\})*$/.test(cost)&&(String(cost).match(/\{X\}/g)||[]).length<=1;
  function xify(list,X){return (list||[]).map(e=>{const o={...e};for(const k of ['n','p','q','unless'])if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*X;if(o.effects)o.effects=xify(o.effects,X);return o;});}
  // LORDS / ANTHEMS: "Creatures you control get +1/+1.", "Other Elf creatures you control get +1/+1.", "Other Cats you
  // control get +1/+1.", "Other creatures you control have trample." -> {other, type, p, q, kw}.
@@ -226,6 +226,7 @@ export function createDeckLabServerEngine(){
    const kw=[],etb=[],mana=new Set(),unknown=[],out={etb,lords:[],etbT:null};let landfall=null,m;
    for(const line of lines){const k=kwList(line);if(k){kw.push(...k);continue;}
     if(vehicle&&(m=/^Crew (\d+)$/.exec(line))){crew=Number(m[1]);continue;}
+    if(m=/^CARDNAME['’]s power (and toughness are each|is) equal to the number of (.+?)\.$/.exec(line)){const sp=countSpec(m[2]);if(sp){out.cda={...sp,q:/toughness/.test(m[1])};continue;}}
     const add=manaLine(line);if(add){add.forEach(x=>mana.add(x));continue;}
     if(/^CARDNAME can['’]t block\.$/.test(line)){kw.push('cant-block');continue;}
     if(/^CARDNAME can block only creatures with flying\.$/.test(line)){kw.push('blocks-fliers');continue;}
@@ -236,10 +237,11 @@ export function createDeckLabServerEngine(){
     if(m=/^Landfall — Whenever a land (?:you control )?enters(?: the battlefield)?(?: under your control)?, CARDNAME gets \+(\d+)\/\+(\d+) until end of turn\.$/.exec(line)){landfall={p:Number(m[1]),q:Number(m[2])};continue;}
     if(permanentLine(line,out))continue;unknown.push(line);}
    const known={kw,mana:[...mana],landfall,lords:out.lords,self:out.self};
-   if(!payable(c.mana_cost||'')||!/^\d+$/.test(String(c.power))||!/^\d+$/.test(String(c.toughness)))return manual('Variable cost or stats not automated yet',unknown[0],{...known,unknown});
+   const statOk=(v,ok)=>/^\d+$/.test(String(v))||ok&&String(v)==='*';
+   if(!payable(c.mana_cost||'')||!statOk(c.power,!!out.cda)||!statOk(c.toughness,!!out.cda?.q))return manual('Variable cost or stats not automated yet',unknown[0],{...known,unknown});
    if(unknown.length)return manual('Rules text not automated yet',unknown[0],{...known,unknown});
    if(vehicle&&crew===null)return manual('Rules text not automated yet','Vehicle without Crew',{...known,unknown});
-   return {kind:vehicle?'permanent':'creature',...(vehicle?{vehicle:{crew}}:{}),kw,etb,flash:kw.includes('flash'),mana:[...mana],landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead};
+   return {kind:vehicle?'permanent':'creature',...(vehicle?{vehicle:{crew}}:{}),kw,etb,flash:kw.includes('flash'),mana:[...mana],landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
   }
   // ARTIFACTS AND ENCHANTMENTS (not creatures, Auras, Equipment, Vehicles, Sagas…): mana rocks, anthems, enters effects,
   // activated abilities.
@@ -391,12 +393,12 @@ export function createDeckLabServerEngine(){
   if(selected!==null&&selected.some(id=>!available.some(c=>c.id===id)))return null;
   const lands=(selected===null?available:selected.map(id=>available.find(c=>c.id===id))).slice().sort((a,b)=>(isCreature(a)?9:0)+cols.get(a.id).length-(isCreature(b)?9:0)-cols.get(b.id).length);
   let generic=0;const colored=[];
-  for(const symbol of [...String(cost||'').matchAll(/\{([^}]+)\}/g)].map(m=>m[1])){if(/^\d+$/.test(symbol))generic+=Number(symbol);else if(/^[WUBRGC]$/.test(symbol))colored.push(symbol);else return null;}
+  for(const symbol of [...String(cost||'').matchAll(/\{([^}]+)\}/g)].map(m=>m[1])){if(/^\d+$/.test(symbol))generic+=Number(symbol);else if(/^[WUBRGC]$/.test(symbol))colored.push(symbol);else if(/^[WUBRG]\/[WUBRG]$/.test(symbol))colored.push(symbol);else return null;}colored.sort((a,b)=>a.length-b.length);
   if(colored.length+generic>lands.length||selected!==null&&lands.length!==colored.length+generic)return null;
   // Colored symbols go to lands that make them; with dual lands a choice can be undone when a later symbol runs out.
   // Only one land of each color set is tried per symbol, so the search stays small.
   const used=new Set(),chosen=[];
-  const fit=i=>{if(i===colored.length)return true;const tried=new Set();for(const l of lands){const key=cols.get(l.id).join('')+(isCreature(l)&&!manaColors(l).length?'*':'');if(used.has(l.id)||tried.has(key)||!cols.get(l.id).includes(colored[i]))continue;tried.add(key);used.add(l.id);chosen.push(l.id);if(fit(i+1))return true;used.delete(l.id);chosen.pop();}return false;};
+  const fit=i=>{if(i===colored.length)return true;const tried=new Set();for(const l of lands){const key=cols.get(l.id).join('')+(isCreature(l)&&!manaColors(l).length?'*':'');if(used.has(l.id)||tried.has(key)||!colored[i].split('/').some(k=>cols.get(l.id).includes(k)))continue;tried.add(key);used.add(l.id);chosen.push(l.id);if(fit(i+1))return true;used.delete(l.id);chosen.pop();}return false;};
   if(!fit(0))return null;
   return [...chosen,...lands.filter(c=>!used.has(c.id)).slice(0,generic).map(c=>c.id)];
  }
@@ -408,15 +410,24 @@ export function createDeckLabServerEngine(){
    for(const x of s.players)for(const c of x.field.slice()){const sg=support(c).saga;if(sg&&(c.counters?.lore||0)>=sg.last&&!s.stack.some(i=>i.card.source===c.id)&&s.pending?.ability?.source!==c.id){leaveField(s,c,'graveyard');log(s,c.name+' is sacrificed (final chapter).');}}
    for(const x of s.players)for(const c of x.field.slice())if(isWalker(c)&&(c.counters?.loyalty||0)<=0){leaveField(s,c,'graveyard');log(s,c.name+' has no loyalty left and goes to the graveyard.');}
    statics(s);let died=false;
-   for(const x of s.players)for(const c of x.field.slice()){if(!isCreature(c)||!c.token&&!/^-?\d+$/.test(String(c.toughness??c.card_faces?.[c.face||0]?.toughness)))continue;const t=tg(c);if(t<=0||!has(c,'indestructible')&&(c.damage>=t||c.deathtouched&&c.damage>0)){const ex=c.exileIfDies;leaveField(s,c,ex?'exile':'graveyard');log(s,c.name+(ex?' is exiled.':' dies.'));died=true;}}
+   for(const x of s.players)for(const c of x.field.slice()){if(!isCreature(c)||!c.token&&!support(c).cda?.q&&!/^-?\d+$/.test(String(c.toughness??c.card_faces?.[c.face||0]?.toughness)))continue;const t=tg(c);if(t<=0||!has(c,'indestructible')&&(c.damage>=t||c.deathtouched&&c.damage>0)){const ex=c.exileIfDies;leaveField(s,c,ex?'exile':'graveyard');log(s,c.name+(ex?' is exiled.':' dies.'));died=true;}}
    if(!died)break;}
   const out=p=>p.life<=0||(p.poison||0)>=10;
   if(s.players.every(out))s.result={winner:null,reason:'Both players lost at once'};else for(let i=0;i<2;i++)if(out(s.players[i]))s.result={winner:1-i,reason:s.players[i].life<=0?'Life reached zero':'Ten poison counters'};
  }
  const subtype=(c,t)=>has(c,'changeling')||new RegExp('\\b'+t+'\\b').test(String(c.type_line||'').split(' // ')[0].split('—')[1]||'');
  // Lords and anthems, recomputed whenever the battlefield is checked: sp/sq/skw on each creature.
+ function countSpec(t){let m;const types=w=>{const k=String(w).toLowerCase().replace(/\bcards?\b/,'').trim();if(!k)return {types:[],any:false};
+   const any=/ and | or /.test(k);const parts=k.split(/ and | or |, | /).filter(Boolean).map(x=>x.replace(/ies$/,'y').replace(/(?<=[a-z]{3})s$/,''));
+   if(parts.some(x=>!/^(creature|land|artifact|enchantment|instant|sorcery|planeswalker|plains|island|swamp|mountain|forest)$/.test(x)))return null;return {types:parts,any};};
+  if(m=/^(.+?) you control$/.exec(t)){const r=types(m[1]);return r&&r.types.length?{zone:'field',...r}:null;}
+  if(m=/^(.*?)cards? in your graveyard$/.exec(t)){const r=types(m[1]);return r&&{zone:'graveyard',...r};}
+  if(/^cards in your opponents['’] graveyards$/.test(t))return {zone:'oppgy',types:[],any:false};
+  if(/^cards in your hand$/.test(t))return {zone:'hand',types:[],any:false};return null;}
+ function countOf(s,x,sp){const is=c=>{if(!sp.types.length)return true;const tl=String(c.type_line||'').split(' // ')[0];const hit=k=>k==='creature'&&x.field.includes(c)?isCreature(c):new RegExp('\\b'+k+'\\b','i').test(tl);return sp.any?sp.types.some(hit):sp.types.every(hit);};
+  const pool=sp.zone==='field'?x.field:sp.zone==='graveyard'?x.graveyard:sp.zone==='hand'?x.hand:s.players.filter(o=>o!==x).flatMap(o=>o.graveyard);return pool.filter(is).length;}
  function statics(s){for(const x of s.players){const lords=x.field.filter(c=>support(c).lords?.length);for(const c of x.field){let p=0,q=0;const kw=[];
-  if(isCreature(c))for(const l of lords)for(const L of support(l).lords){if(L.other&&l===c||L.type&&!subtype(c,L.type))continue;p+=L.p;q+=L.q;kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}c.sp=p;c.sq=q;c.skw=kw;}}
+  if(isCreature(c))for(const l of lords)for(const L of support(l).lords){if(L.other&&l===c||L.type&&!subtype(c,L.type))continue;p+=L.p;q+=L.q;kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}const cd=isCreature(c)&&support(c).cda;if(cd){const n=countOf(s,x,cd);p+=n;if(cd.q)q+=n;}c.sp=p;c.sq=q;c.skw=kw;}}
   for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);}}}
  const permIs=(c,ts)=>ts.some(k=>k==='permanent'||(k==='nonland'?!isLand(c):k==='creature'?isCreature(c):new RegExp('\\b'+k+'\\b','i').test(String(c.type_line||'').split(' // ')[0])));
  // Every legal target for a card's one target (hexproof: not by opponents).
@@ -446,7 +457,7 @@ export function createDeckLabServerEngine(){
  }
  // Ward {N}: a spell that targets an opponent's creature with ward costs {N} more (paid up front, as Arena asks).
  function costFor(s,p,c,target,opts){return costForBase(s,p,c,target).replace('{X}',support(c).x?'{'+Math.max(0,opts?.x|0)+'}':'{X}')+(opts?.kicked&&support(c).kicker?support(c).kicker:'')+(support(c).convoke?'{convoke}':'');}
- const cardColors=c=>[...new Set([...costOf(c).matchAll(/\{([WUBRG])\}/g)].map(m=>m[1]))];
+ const cardColors=c=>[...new Set([...costOf(c).matchAll(/\{([WUBRG])(?:\/([WUBRG]))?\}/g)].flatMap(m=>m[2]?[m[1],m[2]]:[m[1]]))];
  function costForBase(s,p,c,target){const t=target&&!String(target).startsWith('player')?onField(s,target):null,owner=t?s.players.findIndex(x=>x.field.includes(t)):-1;return costOf(c)+(t&&owner!==p&&kwN(t,'ward')?'{'+kwN(t,'ward')+'}':'');}
  function canCastNow(s,p,c){const prof=support(c);if(prof.kind==='manual'){if(prof.as==='land')return false;if(prof.as==='instant'||prof.flash)return true;return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;}if(['creature','permanent','aura','planeswalker'].includes(prof.kind)&&!prof.flash||prof.kind==='spell'&&!prof.instant)return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;return ['creature','permanent','aura','spell','planeswalker'].includes(prof.kind);}
  function spend(s,x,ids){for(const id of ids){const f=x.field.find(c=>c.id===id);if(!f)continue;f.tapped=true;if(sacForMana(f)){leaveField(s,f,'graveyard');log(s,f.name+' is sacrificed for mana.');}}}
@@ -770,5 +781,5 @@ export function createDeckLabServerEngine(){
   if(kind==='flip'){const c=p[from][i];if(!c.card_faces?.length)throw Error('No other face.');c.face=((c.face||0)+1)%c.card_faces.length;return;}
   if(!['hand','field','graveyard','exile','library','commandZone','sideboard'].includes(to))throw Error('Invalid destination zone.');if(to==='commandZone'&&!p[from][i].isCommander)throw Error('Only a designated commander can enter the command zone.');const moved=p[from].splice(i,1)[0];if(!moved.token||to==='field')p[to].push(moved);if(to!=='field'){moved.counters={};moved.damage=0;moved.boost=0;moved.tapped=false;}
  }
- return {FORMATS,isCommanderFormat,KEYWORDS,support,has,kwN,manaColors,costFor,isLand,simpleCost,costOf,byHandOpen,byHandDone,lookDone,targetDone,modesNow,modesOk,maxX,faceCard,isWalker,crew,canCrew,crewPick,extraChoices,cycle,canActivate,activate,pw,tg,isCreature,canAttack,canBlock,blockProblem,targets,canCastNow,parse,shuffled,validateDeck,create,mulligan,keep,payment,land,cast,pass,attack,block,discard,bot,manual,eliminate,nextPlayer,clone};
+ return {FORMATS,isCommanderFormat,KEYWORDS,support,has,kwN,manaColors,costFor,isLand,simpleCost,costOf,byHandOpen,byHandDone,lookDone,targetDone,modesNow,modesOk,maxX,faceCard,isWalker,crew,canCrew,crewPick,check,extraChoices,cycle,canActivate,activate,pw,tg,isCreature,canAttack,canBlock,blockProblem,targets,canCastNow,parse,shuffled,validateDeck,create,mulligan,keep,payment,land,cast,pass,attack,block,discard,bot,manual,eliminate,nextPlayer,clone};
 }

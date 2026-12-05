@@ -393,6 +393,13 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  assert.equal(E.support(net).target,'creature-flying');assert.throws(()=>E.cast(s,0,net.id,bear.id));E.cast(s,0,net.id,bird.id);both(s);assert(s.players[1].graveyard.includes(bird));}
 {const s=table();lands(s,0,mountain,3);const r=put(s,0,creature('Raid Brute','{2}{R}',2,2,'Raid — This creature enters with a +1/+1 counter on it if you attacked this turn.'),'hand');s.raid=s.turn;E.cast(s,0,r.id,null);both(s);assert.equal(E.pw(r),3);}
 {const s=table();lands(s,0,swamp,2);const sp=put(s,0,spell('Dark Gift','{1}{B}','Target player draws two cards and loses 2 life.'),'hand');const h=s.players[1].hand.length;E.cast(s,0,sp.id,'player1');both(s);assert.equal(s.players[1].hand.length,h+2);assert.equal(s.players[1].life,18);}
+// HYBRID MANA: {G/W} is paid with either color.
+{const s=table();lands(s,0,plains,1);lands(s,0,forest,1);const h=put(s,0,creature('Hedge Knight','{G/W}{G/W}',2,2),'hand');assert.equal(kind(h),'creature');E.cast(s,0,h.id,null);both(s);assert(s.players[0].field.includes(h));
+ const s2=table();lands(s2,0,island,2);const h2=put(s2,0,creature('Hedge Knight','{G/W}{G/W}',2,2),'hand');assert.throws(()=>E.cast(s2,0,h2.id,null));}
+// */* CREATURES: power and toughness count something.
+{const s=table();lands(s,0,forest,3);const g=put(s,0,creature('Land Golem','{2}{G}','*','*','Land Golem’s power and toughness are each equal to the number of lands you control.'));assert.equal(kind(g),'creature');
+ E.check(s);assert.equal(E.pw(g),3);assert.equal(E.tg(g),3);const c=put(s,0,creature('Crowd','{1}{W}','*','2','Crowd’s power is equal to the number of creatures you control.'));E.check(s);assert.equal(E.pw(c),2);assert.equal(E.tg(c),2);
+ const s2=table();const z=put(s2,0,creature('Grave Thing','{B}','*','*','Grave Thing’s power and toughness are each equal to the number of creature cards in your graveyard.'));E.check(s2);assert(s2.players[0].graveyard.includes(z),'0/0 dies');}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
