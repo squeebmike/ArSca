@@ -26,12 +26,12 @@ function canPlay(c,p=0,zone='hand'){
 function chooseTarget(target){
  if(!intent)return;const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;render();return;}
  if(!Engine.targets(state,0,c,intent.mode).includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
- intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
+ intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&!Engine.support(c).x&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null){
- if(!canPlay(c))return;const prof=Engine.support(c);intent={id:c.id,name:c.name,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,needsExtra:!!prof.extraCost,extra:null,needsTarget:!!prof.target,byHand:!Engine.simpleCost(c),target,payment:Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costFor(state,0,c,null))||[]};
+ if(!canPlay(c))return;const prof=Engine.support(c);intent={id:c.id,name:c.name,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,needsExtra:!!prof.extraCost,extra:null,x:prof.x?Engine.maxX(state,0,c,target):undefined,needsTarget:!!prof.target,byHand:!Engine.simpleCost(c),target,payment:[]};intent.payment=Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costFor(state,0,c,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.extraCost&&(!intent.needsTarget||target)){confirmCast();return;}
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.extraCost&&!prof.x&&(!intent.needsTarget||target)){confirmCast();return;}
  render();
 }
 function confirmCast(){
@@ -39,11 +39,11 @@ function confirmCast(){
  if(needsExtra()){$('dl-feedback').textContent='Choose the additional cost first.';return;}
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  if(!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay the exact cost'+(Engine.costFor(state,0,c,intent.target,intent)!==String(c.mana_cost||'')?' (ward adds to it): '+Engine.costFor(state,0,c,intent.target,intent):'')+'.';return;}
- act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,extra:intent.extra}));
+ act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,extra:intent.extra,x:intent.x}));
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.extraCost&&!intent.needsTarget){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,null))||[];confirmCast();return;}render();}
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.extraCost&&!prof.x&&!intent.needsTarget){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,null))||[];confirmCast();return;}render();}
 function renderCasting(add){
  const c=state.players[0].hand.find(c=>c.id===intent.id);if(!c){intent=null;return;}
  if(intent.needsMode){const prof=Engine.support(c),ok=Engine.modesNow(state,0,c);$('dl-prompt').textContent='Choose one · '+c.name;$('dl-feedback').textContent='';
@@ -63,6 +63,9 @@ function renderCasting(add){
  add('Clear payment',()=>{intent.payment=[];render();});
  if(intent.target)add('Change target',()=>{intent.target=null;render();});
  if(intent.extra)add('Change '+(Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
+ // X: start at the most you can pay, step it down or up.
+ if(Engine.support(c).x){const top=Engine.maxX(state,0,c,intent.target,intent),setX=v=>{intent.x=Math.max(0,Math.min(top,v));intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();};
+  if(intent.x>top)intent.x=top;add('X − 1',()=>setX(intent.x-1));const lo=$('dl-controls').lastElementChild;if(lo)lo.disabled=intent.x<=0;add('X = '+intent.x+' · + 1',()=>setX(intent.x+1));const hi=$('dl-controls').lastElementChild;if(hi)hi.disabled=intent.x>=top;}
  if(kicker)add(intent.kicked?'Kicked ✓ · tap to remove':'Kick it · +'+kicker,()=>{intent.kicked=!intent.kicked;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});
  if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;render();});
  add('Confirm payment & cast',confirmCast);
