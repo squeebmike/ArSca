@@ -15,7 +15,8 @@ assert.deepEqual(E.support(creature('Serra Angel','{3}{W}{W}',4,4,'Flying, vigil
 assert.deepEqual(E.support(creature('Vampire Nighthawk','{1}{B}{B}',2,3,'Flying\nDeathtouch\nLifelink')).kw,['flying','deathtouch','lifelink']);
 assert.deepEqual(E.support(creature('Elvish Visionary','{1}{G}',1,1,'When this creature enters, draw a card.')).etb,[{t:'draw',n:1}]);
 assert.equal(kind(creature('Prodigal Pyromancer','{2}{R}',1,1,'{T}: Prodigal Pyromancer deals 1 damage to any target.')),'creature','an activated ability built from known effects is automated');
-assert.equal(kind(creature('Tapper','{1}{W}',1,1,'{T}: Tap target creature.')),'manual','unknown ability effects are not guessed');
+assert.equal(kind(creature('Tapper','{1}{W}',1,1,'{T}: Tap target creature.')),'creature','tapping is understood');
+assert.equal(kind(creature('Phaser','{1}{W}',1,1,'{T}: Target creature phases out.')),'manual','unknown ability effects are not guessed');
 assert.equal(kind(creature('Knight','{1}{W}',2,2,'First strike (This creature deals combat damage before creatures without first strike.)')),'creature','reminder text is ignored');
 assert.equal(kind(creature('Tarmogoyf','{1}{G}','*','1+*')),'manual');
 assert.equal(kind(spell('Doom Blade','{1}{B}','Destroy target nonblack creature.')),'manual','unknown restrictions stay manual');
@@ -362,6 +363,23 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  const s=table();lands(s,0,plains,2);const g=put(s,0,gift,'hand'),bear=put(s,0,creature('Bear','{1}{G}',2,2));const h=s.players[0].hand.length;E.cast(s,0,g.id,bear.id);both(s);assert.equal(s.players[0].hand.length,h,'cast one, drew one');
  const blade={name:'Quick Blade',type_line:'Artifact — Equipment',mana_cost:'{1}',keywords:[],oracle_text:'When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+0.\nEquip {3}'};assert.equal(kind(blade),'permanent');
  lands(s,0,plains,1);const q=put(s,0,blade,'hand');E.cast(s,0,q.id,null);both(s);if(s.pending)E.targetDone(s,0,bear.id);both(s);assert.equal(q.attachedTo,bear.id);}
+// TRIGGERS: cast triggers by spell type (and targeted), combat damage to a player, targeted dies and attack triggers,
+// "put into a graveyard from the battlefield", and a queue when two targeted triggers happen at once.
+{const s=table();lands(s,0,forest,4);const sage=put(s,0,creature('Grove Sage','{1}{G}',1,1,'Whenever you cast a creature spell, you gain 1 life.')),bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand'),gro=put(s,0,spell('Grow','{G}','Target creature gets +1/+1 until end of turn.'),'hand');
+ E.cast(s,0,bear.id,null);assert.equal(s.players[0].life,21);both(s);E.cast(s,0,gro.id,bear.id);assert.equal(s.players[0].life,21,'not for a noncreature spell');both(s);
+ const s2=table();lands(s2,0,mountain,2);put(s2,0,creature('Spark Mage','{1}{R}',1,1,'Whenever you cast an instant or sorcery spell, Spark Mage deals 1 damage to any target.'));const bolt=put(s2,0,spell('Jolt','{R}','You gain 1 life.'),'hand');
+ E.cast(s2,0,bolt.id,null);assert.equal(s2.pending?.kind,'target');E.targetDone(s2,0,'player1');both(s2);both(s2);assert.equal(s2.players[1].life,19);}
+{const s=table();const thief=put(s,0,creature('Thief','{1}{U}',2,1,'Whenever this creature deals combat damage to a player, draw a card.'));s.phase='attack';const h=s.players[0].hand.length;
+ E.attack(s,0,[thief.id]);let g=0;while(s.phase!=='main2'&&g++<10){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}assert.equal(s.players[0].hand.length,h+1);assert.equal(s.players[1].life,18);}
+{const s=table();const a=put(s,0,creature('Bomb Imp','{1}{R}',1,1,'When this creature dies, it deals 2 damage to any target.')),b=put(s,0,creature('Bomb Imp','{1}{R}',1,1,'When this creature dies, it deals 2 damage to any target.'));
+ lands(s,0,swamp,3);const wipe=put(s,0,spell('Night Fall','{2}{B}','All creatures get -1/-1 until end of turn.','Sorcery'),'hand');E.cast(s,0,wipe.id,null);both(s);
+ assert.equal(s.pending?.kind,'target');E.targetDone(s,0,'player1');assert.equal(s.pending?.kind,'target','the second trigger waits its turn');E.targetDone(s,0,'player1');let g=0;while(s.stack.length&&g++<8)both(s);assert.equal(s.players[1].life,16);}
+{const s=table();const raider=put(s,0,creature('Raider','{2}{R}',3,2,'Whenever this creature attacks, it deals 1 damage to target creature defending player controls.')),elf=put(s,1,creature('Elf','{G}',1,1));
+ assert(E.support(raider).attacksT);s.phase='attack';E.attack(s,0,[raider.id]);assert.deepEqual(s.pending?.ids,[elf.id]);E.targetDone(s,0,elf.id);both(s);assert(s.players[1].graveyard.includes(elf));}
+{const s=table();lands(s,0,island,2);const ogre=put(s,1,creature('Ogre','{2}{R}',3,3));const fr=put(s,0,spell('Frost Grip','{1}{U}',"Tap target creature. It doesn't untap during its controller's next untap step."),'hand');
+ assert.equal(kind(fr),'spell');E.cast(s,0,fr.id,ogre.id);both(s);assert(ogre.tapped&&ogre.frozen);s.phase='end';let g=0;while(s.active!==1&&g++<10)E.pass(s,s.priority);assert(ogre.tapped,'stays tapped through its untap step');}
+{const s=table();const urn=put(s,0,{name:'Ash Urn',type_line:'Artifact',mana_cost:'{2}',keywords:[],oracle_text:'When this artifact is put into a graveyard from the battlefield, draw a card.'});assert.equal(kind(urn),'permanent');
+ lands(s,1,mountain,2);const sm=put(s,1,spell('Smash','{1}{R}','Destroy target artifact.'),'hand');s.priority=1;const h=s.players[0].hand.length;E.cast(s,1,sm.id,urn.id);both(s);assert.equal(s.players[0].hand.length,h+1);}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
