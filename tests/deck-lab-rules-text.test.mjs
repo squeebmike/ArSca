@@ -380,6 +380,19 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  assert.equal(kind(fr),'spell');E.cast(s,0,fr.id,ogre.id);both(s);assert(ogre.tapped&&ogre.frozen);s.phase='end';let g=0;while(s.active!==1&&g++<10)E.pass(s,s.priority);assert(ogre.tapped,'stays tapped through its untap step');}
 {const s=table();const urn=put(s,0,{name:'Ash Urn',type_line:'Artifact',mana_cost:'{2}',keywords:[],oracle_text:'When this artifact is put into a graveyard from the battlefield, draw a card.'});assert.equal(kind(urn),'permanent');
  lands(s,1,mountain,2);const sm=put(s,1,spell('Smash','{1}{R}','Destroy target artifact.'),'hand');s.priority=1;const h=s.players[0].hand.length;E.cast(s,1,sm.id,urn.id);both(s);assert.equal(s.players[0].hand.length,h+1);}
+// BATCH 2: landcycling, afterlife, skulk, fog, "with flying" targets, raid counters, target player draws and loses.
+{const s=table();lands(s,0,forest,2);const lc=put(s,0,creature('Big Beast','{5}{G}',6,6,'Forestcycling {2}'),'hand');assert.equal(E.support(lc).landcycling,'Forest');
+ const f=put(s,0,forest,'library');const h=s.players[0].hand.length;E.cycle(s,0,lc.id);const pick=s.pending.ids[0];E.lookDone(s,0,[pick]);
+ assert(s.players[0].hand.some(c=>c.id===pick&&/Forest/.test(c.type_line)),'search for a Forest');assert(s.players[0].graveyard.includes(lc));}
+{const s=table();const ghost=put(s,0,creature('Ghost Priest','{1}{W}',1,1,'Afterlife 2'));lands(s,1,swamp,2);const kill=put(s,1,spell('Slay','{1}{B}','Destroy target creature.'),'hand');s.priority=1;E.cast(s,1,kill.id,ghost.id);both(s);
+ assert.equal(s.players[0].field.filter(c=>/Spirit/.test(c.name)).length,2);}
+{const sneak=creature('Sneak','{1}{B}',2,1,'Skulk'),big=creature('Ogre','{2}{R}',3,3),small=creature('Elf','{G}',1,1);assert(!E.canBlock(big,sneak));assert(E.canBlock(small,sneak));}
+{const s=table();lands(s,1,forest,1);const fog=put(s,1,spell('Mist','{G}','Prevent all combat damage that would be dealt this turn.'),'hand');const bear=put(s,0,creature('Bear','{1}{G}',2,2));s.phase='attack';
+ E.attack(s,0,[bear.id]);s.priority=1;E.cast(s,1,fog.id,null);both(s);let g=0;while(s.phase!=='main2'&&g++<10){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}assert.equal(s.players[1].life,20);}
+{const s=table();lands(s,0,forest,2);const bird=put(s,1,creature('Bird','{W}',1,1,'Flying')),bear=put(s,1,creature('Bear','{1}{G}',2,2));const net=put(s,0,spell('Net Shot','{1}{G}','Destroy target creature with flying.'),'hand');
+ assert.equal(E.support(net).target,'creature-flying');assert.throws(()=>E.cast(s,0,net.id,bear.id));E.cast(s,0,net.id,bird.id);both(s);assert(s.players[1].graveyard.includes(bird));}
+{const s=table();lands(s,0,mountain,3);const r=put(s,0,creature('Raid Brute','{2}{R}',2,2,'Raid — This creature enters with a +1/+1 counter on it if you attacked this turn.'),'hand');s.raid=s.turn;E.cast(s,0,r.id,null);both(s);assert.equal(E.pw(r),3);}
+{const s=table();lands(s,0,swamp,2);const sp=put(s,0,spell('Dark Gift','{1}{B}','Target player draws two cards and loses 2 life.'),'hand');const h=s.players[1].hand.length;E.cast(s,0,sp.id,'player1');both(s);assert.equal(s.players[1].hand.length,h+2);assert.equal(s.players[1].life,18);}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
