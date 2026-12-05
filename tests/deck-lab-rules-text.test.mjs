@@ -340,6 +340,28 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  assert.throws(()=>E.crew(s,0,v.id,[elf.id]),/total power 2/);E.crew(s,0,v.id,[bear.id]);assert(bear.tapped&&v.crewed&&E.isCreature(v)&&E.canAttack(v));
  s.phase='attack';E.attack(s,0,[v.id]);let g=0;while(s.phase!=='main2'&&g++<10){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}assert.equal(s.players[1].life,16);
  const s2=table();s2.active=1;s2.priority=1;s2.phase='begin-combat';const v2=put(s2,1,cart),c2=put(s2,1,creature('Bear','{1}{G}',2,2),'field',{sick:true});assert(E.bot(s2));assert(v2.crewed,'the opponent crews with a creature that can\'t attack anyway');}
+// COMMON LINES (batch): kicked creatures, loot, -N/-N to all, "exile until it leaves", conditional first strike,
+// blocking only fliers, Aura enter triggers, Equipment that attaches as it enters.
+{const s=table();lands(s,0,island,5);const drake=put(s,0,creature('Kick Drake','{2}{U}',2,2,'Kicker {2}\nFlying\nIf this creature was kicked, it enters with two +1/+1 counters on it.'),'hand');
+ assert.equal(kind(drake),'creature');E.cast(s,0,drake.id,null,null,{kicked:true});both(s);assert.equal(E.pw(drake),4);
+ const s1=table();lands(s1,0,swamp,4);const grave=put(s1,0,creature('Bear','{1}{G}',2,2),'graveyard'),k=put(s1,0,creature('Raiser','{1}{B}',1,1,'Kicker {1}\nWhen this creature enters, if it was kicked, return target creature card from your graveyard to your hand.'),'hand');
+ E.cast(s1,0,k.id,null,null,{kicked:true});both(s1);if(s1.pending)E.targetDone(s1,0,grave.id);both(s1);assert(s1.players[0].hand.includes(grave),'kicked trigger');
+ const k2=put(s1,0,creature('Raiser','{1}{B}',1,1,'Kicker {1}\nWhen this creature enters, if it was kicked, return target creature card from your graveyard to your hand.'),'hand');s1.players[0].field.forEach(c=>c.tapped=false);const gl=s1.log.length;E.cast(s1,0,k2.id,null);both(s1);assert(!s1.log.slice(gl).some(l=>/kicked/.test(l)),'not kicked: no trigger');}
+{const loot=spell('Quick Study','{U}','Draw a card, then discard a card.');assert.deepEqual(E.support(loot).effects.map(e=>e.t),['draw','discard']);
+ const s=table();lands(s,0,island,1);const q=put(s,0,loot,'hand');put(s,0,forest,'hand');E.cast(s,0,q.id,null);both(s);assert.equal(s.pending?.mode,'discard');assert.equal(s.pending.controller,0);}
+{const s=table();lands(s,0,swamp,3);const mine=put(s,0,creature('Bear','{1}{G}',2,2)),theirs=put(s,1,creature('Elf','{G}',1,1));
+ const plague=put(s,0,spell('Night Fall','{2}{B}','All creatures get -1/-1 until end of turn.','Sorcery'),'hand');E.cast(s,0,plague.id,null);both(s);assert(s.players[1].graveyard.includes(theirs));assert.equal(E.pw(mine),1);}
+{const ring={name:'Banish Ring',type_line:'Enchantment',mana_cost:'{2}{W}',keywords:[],oracle_text:'When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.'};assert.equal(kind(ring),'permanent');
+ const s=table();lands(s,0,plains,3);const r=put(s,0,ring,'hand'),ogre=put(s,1,creature('Ogre','{2}{R}',3,3));E.cast(s,0,r.id,null);both(s);if(s.pending)E.targetDone(s,0,ogre.id);both(s);
+ assert(s.players[1].exile.includes(ogre));lands(s,1,plains,2);const b2=put(s,1,spell('Disenchant','{1}{W}','Destroy target enchantment.'),'hand');s.priority=1;E.cast(s,1,b2.id,r.id);both(s);
+ assert(s.players[1].field.includes(ogre),'it comes back when the enchantment leaves');}
+{const s=table();const duelist=put(s,0,creature('Duelist','{1}{W}',2,1,'During your turn, this creature has first strike.'));E.check?.(s);assert.equal(kind(duelist),'creature');
+ const wall=creature('Net Wall','{1}{G}',0,4,'Reach\nThis creature can block only creatures with flying.');const w=put(s,1,wall),bird=put(s,0,creature('Bird','{W}',1,1,'Flying')),bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ assert(E.canBlock(w,bird));assert(!E.canBlock(w,bear));}
+{const gift={name:'Bright Gift',type_line:'Enchantment — Aura',mana_cost:'{1}{W}',keywords:[],oracle_text:'Enchant creature\nWhen this Aura enters, draw a card.\nEnchanted creature gets +1/+1.'};assert.equal(kind(gift),'aura');
+ const s=table();lands(s,0,plains,2);const g=put(s,0,gift,'hand'),bear=put(s,0,creature('Bear','{1}{G}',2,2));const h=s.players[0].hand.length;E.cast(s,0,g.id,bear.id);both(s);assert.equal(s.players[0].hand.length,h,'cast one, drew one');
+ const blade={name:'Quick Blade',type_line:'Artifact — Equipment',mana_cost:'{1}',keywords:[],oracle_text:'When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+0.\nEquip {3}'};assert.equal(kind(blade),'permanent');
+ lands(s,0,plains,1);const q=put(s,0,blade,'hand');E.cast(s,0,q.id,null);both(s);if(s.pending)E.targetDone(s,0,bear.id);both(s);assert.equal(q.attachedTo,bear.id);}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
