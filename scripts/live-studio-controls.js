@@ -870,7 +870,8 @@
     const step=()=>{if(showLive())return stopWalk('Walkthrough stopped: the show went live.');if((demoFake?.dungeon?.floor||1)>7)return stopWalk('Walkthrough done: all 7 floors and bosses.');
       try{demoSale();}catch(e){stopWalk('Walkthrough: '+(e?.message||e));}};
     walkRun=setInterval(step,7000);step();};
-  const demoSale=()=>{const v={...values(),...(walkSet?{crawlSet:walkSet,dungeonOn:true,gameMode:'dungeon'}:{})},wd=walkSet?demoFake?.dungeon:null,amount=walkSet?(wd?Math.max(5,Math.ceil(wd.phase==='boss'?wd.boss.max*0.55:wd.goal*0.3)):20):v.gameMode==='beasts'?[4,3,5,4,6][demo%5]:[12,25,8,40,15][demo%5]; demo++; // (2026-11-25) no $150 jump: every boss gets a fight // beasts: small steps, so the demo walks into the tall grass and fights
+  const demoSale=()=>{const v={...values(),...(walkSet?{crawlSet:walkSet,dungeonOn:true,gameMode:'dungeon'}:{})},wd=walkSet?demoFake?.dungeon:null;let amount=v.gameMode==='beasts'?[4,3,5,4,6][demo%5]:[12,25,8,40,15][demo%5]; demo++;
+    if(walkSet)amount=wd?Math.max(5,Math.ceil(wd.phase==='boss'?wd.boss.max*0.55:wd.goal*0.3)):20; // the walkthrough: steps sized to the floor // (2026-11-25) no $150 jump: every boss gets a fight // beasts: small steps, so the demo walks into the tall grass and fights
     if(demo===1){demoGross=stats?.gross||0;demoBig=stats?.biggest||0;}
     const wasAlive=demoGross<v.bossGoal;demoGross+=amount;demoBig=Math.max(demoBig,amount);const hp=Math.max(0,v.bossGoal-demoGross);
     const fake={gross:demoGross,sold:(stats?.sold||0)+demo,biggest:demoBig,combo:demo,lastSaleAt:Date.now(),giveaways:0,boss:{name:v.bossName,goal:v.bossGoal,hp,pct:hp/v.bossGoal*100,defeated:hp<=0,reward:v.bossReward}};
