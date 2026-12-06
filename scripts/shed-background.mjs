@@ -203,7 +203,7 @@ if (typeof document !== 'undefined' && document.getElementById('shed')) {
     // The crawl fills the TOP camera's area (down to the sign: settings.y,
     // 850 by default), 360 wide drawn 3x, so its horizon sits in the middle of
     // the top camera -- you look down the hall, not at the ceiling.
-    Promise.all([import('./shed-crawl-fp.mjs?v=23'), import('./live-studio-bosses.mjs?v=5'), import('./prop-models.mjs?v=3').catch(() => null), import('./live-studio-3d.mjs?v=7').catch(() => null), import('./beasts.mjs?v=19').catch(() => null)]).then(([fpm, bosses, pm, gl3d, beasts]) => {
+    Promise.all([import('./shed-crawl-fp.mjs?v=24'), import('./live-studio-bosses.mjs?v=5'), import('./prop-models.mjs?v=3').catch(() => null), import('./live-studio-3d.mjs?v=7').catch(() => null), import('./beasts.mjs?v=19').catch(() => null)]).then(([fpm, bosses, pm, gl3d, beasts]) => {
       // BEASTS mode (2026-11-13): the top-down route in four greens, you (and your buddy) walking it.
       let world = null, beastsOn = false, vendOn = false, world3d = false, b3d = null;
       // The 3D props (Duke Nukem style), photographed once from 8 angles.
@@ -253,7 +253,7 @@ if (typeof document !== 'undefined' && document.getElementById('shed')) {
         // BOSS ATTACKS (2026-11-12): at 2/3 and 1/3 of its HP the boss pulls its move in the arena.
         const rk = d.boss.character + '|' + d.floor, rStage = d.phase !== 'boss' ? -1 : d.pct <= 33.4 ? 2 : d.pct <= 66.7 ? 1 : 0;
         if (rk !== rage.key) rage = { key: rk, seen: rStage }; else if (rStage > rage.seen) { rage.seen = rStage; fp.attack(bosses.bossById(d.boss.character).move); }
-        fp.set(fpm.crawlStateFrom({ stats, stage, urls: pics.urls, now, testUntil, hideNear }));
+        fp.set(fpm.crawlStateFrom({ stats, stage, urls: pics.urls, now, testUntil, hideNear, aside: settings0.hostClear === true }));
         // A sale landing on the boss: the hall shakes (the overlay flashes over the hosts at the same time).
         const hp = d.phase === 'boss' ? Number(d.boss?.hp) : NaN; if (hp < lastHp) fp.hit?.(); lastHp = hp;
         // The boss in the arena: the 3D model, moving (flat pixel art without WebGL).
@@ -289,7 +289,7 @@ if (typeof document !== 'undefined' && document.getElementById('shed')) {
       // THE BOSS'S TAUNT: a speech bubble -- the item it grabbed, then its own line, in turn.
       const bubble = Object.assign(document.createElement('div'), { id: 'shed-taunt' }); document.body.append(bubble);
       const taunt = (d, grab) => {
-        const up = d.phase === 'boss' || Date.now() < testUntil; bubble.classList.toggle('on', up && (Date.now() / 1000) % 14 < 7);
+        const up = (d.phase === 'boss' || Date.now() < testUntil) && settings0.hostClear !== true; bubble.classList.toggle('on', up && (Date.now() / 1000) % 14 < 7);
         if (!up) return; const mine = grab && Math.floor(Date.now() / 14000) % 2 === 0;
         bubble.textContent = d.boss.name + ': "' + (mine ? String(grab.title || 'THIS GRAIL').toUpperCase().slice(0, 48) + ' IS MINE!' : bosses.bossById(d.boss.character).taunt) + '"';
       };

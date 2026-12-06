@@ -360,7 +360,7 @@ assert.match(controls, /'dungeon-adjust',\{door:i\}/);
   const ov6 = readFileSync(new URL('../scripts/live-studio-overlay.mjs', import.meta.url), 'utf8');
   assert.ok(ov6.includes("const eye=fpLib.eyePose(fgCache.L,fgCache.grid,Math.min(0.99,fgShown+cam.scout))") && ov6.includes('if(fwd<0.15||fwd>reach||Math.abs(side)>1.05)continue;'), 'props in front are the hall\'s props, beside and just ahead');
   const src = readFileSync(new URL('../scripts/shed-crawl-fp.mjs', import.meta.url), 'utf8');
-  assert.ok(src.includes("const close = fwd >= 0.15 && fwd <= (s.kind === 'chest' ? NEAR_CHEST : NEAR_PROP) && Math.abs(side) <= 1.05; if (FG ? !close : close) return;") && fp.NEAR_PROP <= 0.8 && fp.NEAR_CHEST <= 1.1, 'the hall hides what is passing in front');
+  assert.ok(src.includes("const close = !(state.aside && /^chest/.test(s.kind)) && fwd >= 0.15 && fwd <= (s.kind === 'chest' ? NEAR_CHEST : NEAR_PROP) && Math.abs(side) <= 1.05; if (FG ? !close : close) return;") && fp.NEAR_PROP <= 0.8 && fp.NEAR_CHEST <= 1.1, 'the hall hides what is passing in front');
   assert.ok(src.includes('export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H'), 'the window crawl has its default size');
   assert.equal(DEFAULT_STUDIO.panelAlpha, 70); assert.throws(() => validateSettings({ panelAlpha: 101 }), /Invalid panelAlpha/); assert.ok(validateSettings({ panelAlpha: 0 }));
   assert.match(readFileSync(new URL('../assets/live-studio.css', import.meta.url), 'utf8'), /rgb\(74 29 150\/var\(--pa,1\)\)/);

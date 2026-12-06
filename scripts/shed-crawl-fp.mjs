@@ -19,6 +19,8 @@ export const VIEW_W = 240, VIEW_H = 96;
 // the same plane as the host, it'll display in front of the host. Right now it looks like things float around"): a prop
 // moves with the hall like everything else and only crosses over in front of the hosts once it's right beside you.
 export const NEAR_PROP = 0.7, NEAR_CHEST = 1.0;
+// How far the camera looks past the boss (and an opening chest) with KEEP THE MIDDLE CLEAR on (radians).
+export const ASIDE = 0.36;
 // Where the floor's three chests sit along the walk (the same as CHEST_AT in live-studio-dungeon.mjs).
 export const CHEST_T = [0.16, 0.47, 0.8];
 // WATCH IT OPEN (store, 2026-12-04: "we walk past the chest and we can't see it open up"): the walk stops just short
@@ -75,11 +77,11 @@ export function crawlPictures(stage = {}, shedPics = []) {
   return { urls, items, kinds: items.map(x => x?.kind || 'card') };
 }
 export function bossGrabFrom(stage = {}) { let grab = null; for (const n of [stage.now, ...(stage.next || [])]) if (n && n.image && (!grab || (Number(n.price) || 0) > (Number(grab.price) || 0))) grab = n; return grab; }
-export function crawlStateFrom({ stats, stage = {}, urls = [], now = Date.now(), testUntil = 0, hideNear = true }) {
+export function crawlStateFrom({ stats, stage = {}, urls = [], now = Date.now(), testUntil = 0, hideNear = true, aside = false }) {
   const d = stats?.dungeon; if (!d) return null;
   const last = Math.max(Number(stats.lastSaleAt) || 0, Number(d.lastAt) || 0), battery = last ? Math.max(0.15, Math.min(1, 1 - (now - last) / (6 * 60000))) : 1;
   const grab = bossGrabFrom(stage);
-  return { floor: d.floor, shed: d.shed, pct: d.pct, phase: Date.now() < testUntil ? 'boss' : d.phase, bossItem: grab ? urls.indexOf(grab.image) : -1, chests: [0, 1, 2].map(k => (d.opened || []).includes(k)), boxes: [0, 1].map(k => !!d.boxes?.[k]?.open), secret: d.secret ? { frac: d.secret.frac, broken: d.secret.broken } : null, merchant: stats.vote?.kind === 'merchant', day: dayPhase(stats.startedAt, now), weather: weatherFor(d.floor, now), battery, fork: d.fork || '', hideNear };
+  return { floor: d.floor, shed: d.shed, pct: d.pct, phase: Date.now() < testUntil ? 'boss' : d.phase, bossItem: grab ? urls.indexOf(grab.image) : -1, chests: [0, 1, 2].map(k => (d.opened || []).includes(k)), boxes: [0, 1].map(k => !!d.boxes?.[k]?.open), secret: d.secret ? { frac: d.secret.frac, broken: d.secret.broken } : null, merchant: stats.vote?.kind === 'merchant', day: dayPhase(stats.startedAt, now), weather: weatherFor(d.floor, now), battery, fork: d.fork || '', hideNear, aside: !!aside };
 }
 // TIME OF DAY (2026-11-12): the show starts in the morning and goes on into
 // the night -- by how long it's been since the show's first sale.
@@ -668,6 +670,14 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
   const ctx = canvas.getContext('2d'), img = ctx.createImageData(VW, VH), zbuf = new Float32Array(VW);
   let koAt = -1e9, koUntil = 0, pendingSet = null, arriveAt = -1e9, bossRect = null, lastView = null, hitAt = -1e9, chestBurst = {}, revealed = new Uint8Array(GRID * GRID), lastPose = null, seenPic = null, pics = [], picKinds = [], surf = null, bulbs = [], tick = 0, models = null, bossAnim = null, arenaK = 0, atk = null, crumbleAt = -1e9, first2 = true;
   // The arena's spot: just inside it, from the end of the hall, looking at the boss.
+  // KEEP THE MIDDLE CLEAR: in a boss fight the camera turns so the boss stands in the right third (ASIDE radians right
+  // of the view's center), wherever the floor put it -- never straight behind the host.
+  function asideAng(p, ang) {
+    if (asideK < 0.002 || !map.layout.boss) return ang;
+    const [bx, by, bw, bh] = map.layout.boss, bx0 = map.layout.bossAt?.[0] ?? bx + bw / 2, by0 = map.layout.bossAt?.[1] ?? by + bh / 2;
+    let da = Math.atan2(by0 - p.y, bx0 - p.x) - ASIDE - ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    return ang + da * asideK;
+  }
   function arenaPose(p, k) {
     if (k < 0.002) return p;
     const r = map.layout.route, [ex, ey] = r[r.length - 1], [bx, by] = map.layout.bossAt, d = Math.hypot(bx - ex - 0.5, by - ey - 0.5) || 1;
@@ -676,6 +686,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     return { x: p.x + (ax - p.x) * k, y: p.y + (ay - p.y) * k, ang: p.ang + da * k };
   }
   let state = { floor: 1, shed: 'GARDEN SHED', pct: 0, phase: 'floor', battery: 1, fork: '' }, map = buildMap(1), textures = makeTextures(PALETTES['GARDEN SHED']), props = propsFor(map.layout, 1);
+  let asideK = 0;
   let first = true, shown = 0, target = 0, look = 0, peek = null, peekUntil = 0, done = new Set(), bossPx = null, raf = 0, last = 0, bob = 0, walking = false, dipAt = -99, fogMix = 0;
   const listeners = { peek: () => {} };
   // Turn to look at chest k and stand there for ms (like a peek).
@@ -683,6 +694,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     const c = props?.find(p => p.kind === 'chest' && p.idx === k); if (!c || !map) return;
     const eye = eyePose(map.layout, map.grid, shown); let turn = Math.atan2(c.y - eye.y, c.x - eye.x) - eye.ang;
     while (turn > Math.PI) turn -= 2 * Math.PI; while (turn < -Math.PI) turn += 2 * Math.PI;
+    if (state.aside) turn -= Math.sign(turn || 1) * ASIDE; // it opens beside the host, not behind them
     peek = { label: 'A TREASURE CHEST OPENS!', turn: Math.max(-1.2, Math.min(1.2, turn)) }; peekUntil = Date.now() + ms; listeners.peek(peek.label);
   }
   // A chest looks open once it's open AND the walk has reached it.
@@ -771,7 +783,10 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // The eye sits a little behind the walker (when there's room), so the view looks down the hall, not into the wall.
     // A boss up: walk on into the arena and face it.
     arenaK += ((state.phase === 'boss' && map.layout.arena && map.layout.bossAt ? 1 : 0) - arenaK) * 0.04;
-    const pose = arenaPose(eyePose(map.layout, map.grid, Math.min(0.99, shown + scoutNow)), arenaK), ang = pose.ang + look, fov = FOV, batt = 0.25 + 0.75 * Math.max(0, Math.min(1, state.battery ?? 1));
+    asideK += ((state.aside && state.phase === 'boss' ? 1 : 0) - asideK) * 0.04;
+    // KEEP THE MIDDLE CLEAR (2026-12-06: "I'm usually in the center ... I'm blocking a lot of the shit from behind me"):
+    // the arena's camera looks a little past the boss, so it stands in the right third, not behind the host.
+    const pose = arenaPose(eyePose(map.layout, map.grid, Math.min(0.99, shown + scoutNow)), arenaK), ang = asideAng(pose, pose.ang + look), fov = FOV, batt = 0.25 + 0.75 * Math.max(0, Math.min(1, state.battery ?? 1));
     const dirX = Math.cos(ang), dirY = Math.sin(ang), planeX = -dirY * fov, planeY = dirX * fov;
     const tm = shared(), N = GRID, zone = map.zone;
     // BOSS ATTACKS in the arena (2026-11-12): 3.6 seconds each, all show.
@@ -934,7 +949,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       if (s.kind === 'boss' && clockNow - koAt < 2600) { const rx2 = s.x - pose.x, ry2 = s.y - pose.y; bossRect = { scx: Math.floor((VW / 2) * (1 + (inv * (dirY * rx2 - dirX * ry2)) / tY)), top: horizon + Math.floor(VH / tY / 2) - Math.floor(Math.floor(VH / tY) * (map.layout.arena ? 1.9 : 1.5)), size: Math.floor(Math.floor(VH / tY) * (map.layout.arena ? 1.9 : 1.5)), tY }; return; } // a critter right in your face isn't drawn huge
       // Passing in front of the hosts on the overlay right now (props in front): not drawn here too.
       if (s.kind === 'eyes' && (tm / 5 + (s.idx || 0) * 0.37) % 1 < 0.05) return; // they blink
-      if (state.hideNear && s.kind !== 'boss' && s.kind !== 'eyes' && (!CRITTERS.has(s.kind) || s.swoop)) { const fwd = rx * Math.cos(pose.ang) + ry * Math.sin(pose.ang), side = -rx * Math.sin(pose.ang) + ry * Math.cos(pose.ang); const close = fwd >= 0.15 && fwd <= (s.kind === 'chest' ? NEAR_CHEST : NEAR_PROP) && Math.abs(side) <= 1.05; if (FG ? !close : close) return; } else if (FG) return;
+      if (state.hideNear && s.kind !== 'boss' && s.kind !== 'eyes' && (!CRITTERS.has(s.kind) || s.swoop)) { const fwd = rx * Math.cos(pose.ang) + ry * Math.sin(pose.ang), side = -rx * Math.sin(pose.ang) + ry * Math.cos(pose.ang); const close = !(state.aside && /^chest/.test(s.kind)) && fwd >= 0.15 && fwd <= (s.kind === 'chest' ? NEAR_CHEST : NEAR_PROP) && Math.abs(side) <= 1.05; if (FG ? !close : close) return; } else if (FG) return;
       const it = s.idx != null && s.kind !== 'chest' ? itemFor(s, picKinds) : null, pd = it ? pics[it.i] : null, how = it?.how;
       // A 3D prop: the photo taken from the angle you see it from (8 around), and its frame.
       const named = s.kind === 'chest' ? (chestOpen(s.idx) ? 'chestopen' : 'chest') : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind, base = named === 'rat2' ? 'rat' : named === 'bat2' ? 'bat' : named;

@@ -619,3 +619,10 @@ body.mana-center #mana-crawl.bar{display:none!important}
 body.mana-center #mana-sign.cbar{height:254px!important}
 body.mana-center #mana-sign.cbar #mana-cbar-sub{line-height:1.15;margin:4px 0 10px}
 body.mana-center #mana-sign.cbar .mana-track{margin-top:0;line-height:1.3}
+
+/* KEEP THE MIDDLE CLEAR (2026-12-06): the boss's line at the top, in front of the hosts. */
+#mana-top-taunt{position:absolute;z-index:6;left:50%;top:24px;max-width:960px;transform:translateX(-50%) translateY(-12px);opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;
+ padding:12px 26px 14px;background:#12040acc;border:5px solid #ff2a4f;border-radius:18px;box-shadow:0 0 18px #ff2a4f99,6px 6px 0 #000a;text-align:center;font-family:'Luckiest Guy',Bangers,sans-serif}
+#mana-top-taunt.on{opacity:1;transform:translateX(-50%)}
+#mana-top-taunt b{display:block;font-weight:400;font-size:26px;letter-spacing:1px;color:#ff4d6d;-webkit-text-stroke:1px #2a0610}
+#mana-top-taunt span{display:block;font-size:38px;line-height:1.05;color:#ffe23d;text-shadow:3px 3px 0 #2a0610}
