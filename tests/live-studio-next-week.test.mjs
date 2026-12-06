@@ -25,7 +25,7 @@ const now = Date.parse('2026-12-06T20:00:00Z'), later = Date.parse('2026-12-10T2
 let pd = D.publicDungeon(D.emptyDungeon(D.weekKey(now)), s, 0, now);
 assert.equal(pd.shed, 'GARDEN SHED'); assert.equal(pd.set, ''); assert.equal(pd.wide, false); assert.equal(pd.boss.character, 'fister');
 pd = D.publicDungeon(D.emptyDungeon(D.weekKey(later)), s, 0, later);
-assert.equal(pd.shed, 'THE FLOODED SHED'); assert.equal(pd.set, 'wk1210'); assert.equal(pd.wide, true);
+assert.equal(pd.shed, 'THE 8-BIT SHED'); assert.equal(pd.set, 'wk1210'); assert.equal(pd.wide, true);
 assert.equal(pd.plan[2].shed, 'THE GARAGE'); assert.equal(pd.plan[2].boss.id, 'fisterclaws');
 // The setting is checked.
 const M = await import('../scripts/live-studio-model.mjs');
@@ -44,7 +44,7 @@ for (let f = 1; f <= 7; f++) {
 }
 // The new sheds have their own looks and weather.
 assert.equal(F.shedWeather('THE SNOWED-IN SHED'), 'snow'); assert.equal(F.shedWeather('GARDEN SHED'), '');
-assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE FLOODED SHED').some(p => p.kind === 'duck'));
+assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').some(p => p.kind === 'duck'));
 // THE GARAGE: open garage doors onto the street, the van on a fixed clock (the same on every screen).
 { const m = F.addGarageDoors(F.buildMap(F.crawlKey(3, true)));
   assert.ok(m.garage.size >= 3, 'open garage doors along the walk'); for (const k of m.garage.keys()) assert.equal(m.grid[Math.floor(k / F.GRID)][k % F.GRID], 29);
@@ -55,4 +55,14 @@ assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE FLOODED SHED').some(p => p.kind 
   const legs = JSON.stringify([40, 44, 60]); let driver = false; for (let u = -0.4; u <= 0.8; u += 0.01) for (let v = 0.89; v < 1; v += 0.01) if (JSON.stringify(px(u, v, 14)) === legs) driver = true;
   assert.ok(driver, 'the driver walks the box up');
   assert.ok(fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8').includes('mana-pocket-label-logo.png'), 'our logo on the van'); }
+// BACKGROUND MOMENTS: one every MOMENT_EVERY seconds, in turn, the same on every screen.
+{ const seen = new Set(); for (let t = 0; t < F.MOMENT_EVERY * 5; t += 0.5) { const m = F.momentAt('THE BIG SHED', t); if (m) { seen.add(m.kind); assert.ok(m.f >= 0 && m.f < 1); } }
+  assert.ok(['parade', 'cat', 'ghost', 'lights', 'raccoon'].every(k => seen.has(k)), 'every moment comes round');
+  assert.deepEqual(F.momentAt('THE STORM SHED', 1234.5), F.momentAt('THE STORM SHED', 1234.5));
+  let dark = false; for (let t = 0; t < 400; t += 0.5) if (F.momentDim('THE STORM SHED', t) < 0.2) dark = true; assert.ok(dark, 'the lights go out now and then'); }
+// THE 8-BIT SHED: floor 1, chunky pixels in the console colours.
+{ assert.equal(D.DUNGEON_SETS.wk1210.sheds[0], F.EIGHT_BIT);
+  const W = 256, H = 8, px = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < px.length; i += 4) { px[i] = (i * 7) % 255; px[i + 1] = (i * 3) % 255; px[i + 2] = (i * 11) % 255; px[i + 3] = 255; }
+  F.nesify(px, W, H); const pal = new Set(F.NES_COLORS.map(c => c.join(','))); for (let i = 0; i < px.length; i += 4) assert.ok(pal.has([px[i], px[i + 1], px[i + 2]].join(',')), 'only the palette');
+  assert.equal(px[0], px[4], 'chunky pixels'); }
 console.log('next week dungeon set checks passed');

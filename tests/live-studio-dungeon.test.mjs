@@ -254,7 +254,7 @@ assert.match(controls, /'dungeon-adjust',\{door:i\}/);
   const { buildMap } = await import('../scripts/shed-crawl-fp.mjs');
   assert.ok(buildMap(1).grid.flat().some(c => c >= 1000), 'racks and slab walls frame item photos');
   assert.notDeepEqual(buildMap(1, 'left').grid, buildMap(1, 'right').grid, 'the fork changes the shed');
-  for (const k of ['export function loadPicture(src)', "im.crossOrigin = 'anonymous'", 'setPictures(list, kinds = [])', 'batt = 0.25 + 0.75']) assert.ok(fp.includes(k), k);
+  for (const k of ['export function loadPicture(src)', "im.crossOrigin = 'anonymous'", 'setPictures(list, kinds = [])', 'batt = (0.25 + 0.75']) assert.ok(fp.includes(k), k);
   // The green screen is the crawl now.
   const bg = readFileSync(new URL('../scripts/shed-background.mjs', import.meta.url), 'utf8');
   assert.ok(bg.includes("fp = fpm.createShedCrawl(canvas, { w: W, h: Math.round(W * h / 1080), fov: 0.66 });"));

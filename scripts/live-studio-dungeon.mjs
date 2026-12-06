@@ -19,7 +19,7 @@ export const SHEDS = ['GARDEN SHED', 'RUSTY TOOL SHED', 'FLOODED SHED', 'HAUNTED
 // remote's CRAWL SET can force one ('classic' = the original sheds). Floors past the seventh go on in BOSS_ORDER.
 export const DUNGEON_SETS = Object.freeze({
   wk1210: Object.freeze({ week: '2026-12-09', name: 'STORM SEASON', wide: true,
-    sheds: Object.freeze(['THE FLOODED SHED', 'THE SNOWED-IN SHED', 'THE GARAGE', 'THE STORM SHED', 'THE OVERGROWN SHED', 'THE NIGHT SHIFT SHED', 'THE BIG SHED']),
+    sheds: Object.freeze(['THE 8-BIT SHED', 'THE SNOWED-IN SHED', 'THE GARAGE', 'THE STORM SHED', 'THE OVERGROWN SHED', 'THE NIGHT SHIFT SHED', 'THE BIG SHED']),
     bosses: Object.freeze(['fister', 'iceberg', 'fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel']) }),
 });
 // The set in play: the remote's pick ('classic' = none), else the newest set whose week has begun.
