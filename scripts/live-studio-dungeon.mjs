@@ -86,6 +86,8 @@ export const DUNGEON_DEFAULTS = Object.freeze({
   dungeonComics: true, // the shed's and dungeon's walls and stands show comics only (store, 2026-11-12: "keep it comics")
   miniMap: true,       // the mini-map in the green screen's corner, filling in as the crawl walks
   crawlSharp: false,   // the green-screen crawl at 480 pixels across instead of 360 (sharper; harder on the streaming computer)
+  hostClear: false,    // KEEP THE MIDDLE CLEAR (2026-12-06): the boss and an opening chest stand to the side of the host, the boss's
+                       // line shows at the top in front of the hosts, and no chest passes in front of them
   crawlWindow: false,  // the first-person crawl as a window over the top camera (off: it's the green-screen background)
   itemCard: false,     // the card top right with the book you're walking past (2026-11-23: "I don't like that card")
   sidePictures: true,  // the books and shed junk you pass slide by at the sides (2026-11-23: "I liked the side pictures")

@@ -174,7 +174,7 @@ setInterval(turnCenterLine,1000);
 // Mana walks you down the floor's hallways; it stops to rummage at fixed
 // spots; the boss waits in the last room. The weapon chat picked is in hand.
 let fp=null,fpBoss='',fpOn=false;const fpBossCanvas=document.createElement('canvas');
-import('./shed-crawl-fp.mjs?v=23').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
+import('./shed-crawl-fp.mjs?v=24').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
   // The 3D props (Duke Nukem style): photographed once from 8 angles.
   import('./prop-models.mjs?v=3').then(pm=>{baked=pm.bakeProps({size:64});if(baked){fp.setModels(baked);front?.setModels(baked);}}).catch(e=>console.warn('[studio] 3D props off:',e?.message||e));
   fp.onPeek(showPeek);
@@ -345,7 +345,7 @@ function paintFront(d,center){
   front.setClock(offset);
   const pics=fpLib.crawlPictures(stage,shedPics),key=pics.urls.join('|');
   if(key!==frontKey){frontKey=key;Promise.all(pics.urls.map(u=>fpLib.loadPicture(studioImg(u)))).then(list=>front?.setPictures(list,pics.kinds));}
-  const st=fpLib.crawlStateFrom({stats,stage,urls:pics.urls,now:Date.now()+offset,hideNear:true});if(st)front.set(st);
+  const st=fpLib.crawlStateFrom({stats,stage,urls:pics.urls,now:Date.now()+offset,hideNear:true,aside:settings.hostClear===true});if(st)front.set(st);
   // A sale landing on the boss: the flash over the hosts and the shake (the green screen shakes with it).
   const hp=d.phase==='boss'?Number(d.boss?.hp):NaN;if(hp<frontHp)front.hit();frontHp=hp;
   if(!frontOn){front.start();frontOn=true;}
@@ -608,7 +608,7 @@ function receiveEffect(e,initial=false) {
   // MR FISTER: he rises in, pumping the gauntlet (the line under him is the usual burst).
   // ICE BERG (2026-11-24): the same pop-up stage as Mr Fister -- he rises in, flexing the watch, the ice glinting.
   if(e.kind==='iceberg'&&fisterView){const c=$('mana-fister');fisterView.mode('goo',false);fisterView.set('iceberg');c.classList.add('ice');fisterView.enter();fisterView.start();c.classList.remove('on');void c.offsetWidth;c.classList.add('on');clearTimeout(receiveEffect.fx);receiveEffect.fx=setTimeout(()=>{c.classList.remove('on','ice');fisterView.stop();fisterView.set('fister');},7600);}
-  // THE CAMEOS (2026-11-30): Hulk Smashley, PrettyHippie, the Squirrel Knight and the two new Mr Fisters -- the same
+  // THE CAMEOS (2026-11-30): Hulk Smashley, PrettyHippie, Jedi Squirrel and the two new Mr Fisters -- the same
   // pop-up stage, each with its own glow (data-cameo).
   if(CAMEOS_3D.includes(e.kind)&&fisterView){const c=$('mana-fister');c.classList.remove('ice');c.dataset.cameo=e.kind;fisterView.mode('goo',false);fisterView.set(e.kind);fisterView.mode('play',true);if(e.kind.startsWith('fister'))setGauntlet();fisterView.enter();fisterView.start();c.classList.remove('on');void c.offsetWidth;c.classList.add('on');clearTimeout(receiveEffect.fx);receiveEffect.fx=setTimeout(()=>{c.classList.remove('on');delete c.dataset.cameo;fisterView.stop();fisterView.set('fister');},7600);}
   if((e.kind==='fister'||e.kind==='fistergoo')&&fisterView){const c=$('mana-fister');c.classList.remove('ice');delete c.dataset.cameo;fisterView.set('fister');setGauntlet();fisterView.mode('goo',e.kind==='fistergoo');fisterView.enter();fisterView.start();c.classList.remove('on');void c.offsetWidth;c.classList.add('on');clearTimeout(receiveEffect.fx);receiveEffect.fx=setTimeout(()=>{c.classList.remove('on');fisterView.mode('goo',false);fisterView.stop();},e.kind==='fistergoo'?9600:7600);}
@@ -652,7 +652,7 @@ function words(e) {
     case 'iceberg': return ['ICE BERG!','TOO ICED OUT TO MELT','#12 · BLINGED OUT'];
     case 'smashley': return ['HULK SMASHLEY!','SMASHLEY SMASH!','GREEN, MEAN & BUYING COMICS'];
     case 'prettyhippie': return ['PRETTYHIPPIE!','PEACE, LOVE & MR FISTER',"FISTER'S BETTER HALF ✌"];
-    case 'squirrel': return ['THE SQUIRREL KNIGHT!','MAY THE ACORNS GUIDE YOU','GUARDIAN OF THE LONG BOX'];
+    case 'squirrel': return ['JEDI SQUIRREL!','MAY THE ACORNS GUIDE YOU','GUARDIAN OF THE LONG BOX'];
     case 'fisterclaws': return ['CLAWED FISTER!','CLAWS OUT!','THE GAUNTLET GROWS CLAWS'];
     case 'fisterink': return ['INK & BLOSSOM FISTER!','PAINTED IN SOFT INK','A WATERCOLOR VARIANT'];
     case 'fistergoo': return ['SYMBIOTE FISTER!','THE GOO HAS TAKEN HOLD','GOO MODE: ACTIVATED'];
@@ -665,6 +665,20 @@ function words(e) {
     default: return [EFFECT_LABELS[e.kind]||'','',''];
   }
 }
+// FIT IN THE STAR (2026-12-06: "the star cutaway with the names of cameos are cutting off the words"): a long name
+// (PRETTYHIPPIE!, INK & BLOSSOM FISTER!) shrinks until it fits inside the burst, on one line where it can.
+function fitBurst(){for(const [id,max,min] of [['mana-effect-word',600,34],['mana-effect-main',640,26]]){const el=$(id);if(!el)continue;el.style.fontSize='';el.style.whiteSpace='nowrap';
+  let px=parseFloat(getComputedStyle(el).fontSize)||80;const fit=()=>{el.style.fontSize=px+'px';};
+  for(let n=0;n<30&&el.scrollWidth>max&&px>min;n++){px=Math.max(min,Math.floor(px*0.92));fit();}
+  if(el.scrollWidth>max)el.style.whiteSpace='';}}
+// THE BOSS'S LINE AT THE TOP, IN FRONT (KEEP THE MIDDLE CLEAR, 2026-12-06): the green screen's speech bubble sat behind
+// the host; this one is over the hosts at the top of the screen -- the item it grabbed, then its own line, in turn.
+const topTaunt=Object.assign(document.createElement('div'),{id:'mana-top-taunt'});document.body.append(topTaunt);
+setInterval(()=>{const d=stats?.dungeon,on=settings.hostClear===true&&settings.gameMode!=='beasts'&&settings.gameMode!=='vending'&&d?.phase==='boss'&&!d.boss?.defeated;
+  const now=Date.now()+offset,show=on&&(now/1000)%14<7;topTaunt.classList.toggle('on',show);if(!on)return;
+  topTaunt.style.top=(settings.showHud!==false?Math.max(0,(Number(settings.hudY)||40)+210):24)+'px';
+  const grab=bossGrab(stage),mine=grab&&Math.floor(now/14000)%2===0,line=mine?String(grab.title||'THIS GRAIL').toUpperCase().slice(0,48)+' IS MINE!':bossById(d.boss.character).taunt;
+  topTaunt.replaceChildren(Object.assign(document.createElement('b'),{textContent:d.boss.name}),Object.assign(document.createElement('span'),{textContent:'"'+line+'"'}));},500);
 let lastKind='';
 function draw() {
   const now=Date.now()+offset;
@@ -677,7 +691,7 @@ function draw() {
           if(effect.kind==='boss'){const id=effect.id;setTimeout(()=>{if(effect?.id===id)effectBoss.defeat(true);},700);}}
         else{try{$('mana-effect-art').src=$('mana-boss-sprite').toDataURL();}catch{}}
       } else effectBoss?.stop();
-      if(effect.kind!=='countdown'){const [w,m,s]=words(effect);$('mana-effect-word').textContent=w;$('mana-effect-main').textContent=m;$('mana-effect-sub').textContent=s;}}
+      if(effect.kind!=='countdown'){const [w,m,s]=words(effect);$('mana-effect-word').textContent=w;$('mana-effect-main').textContent=m;$('mana-effect-sub').textContent=s;fitBurst();}}
     if(effect.kind==='countdown') {
       const n=Math.max(0,Math.ceil((effect.endsAt-1200-now)/1000));$('mana-effect-word').textContent=n||'GO!';$('mana-effect-main').textContent=n?'LAST CALL!':'';$('mana-effect-sub').textContent='';
       if(n!==lastBeep){lastBeep=n;tone(n?440:880,n?.1:.3);}
