@@ -136,11 +136,51 @@ export const BOSSES = {
     `<circle cx="27" cy="26" r="2.2" fill="#fff"/><circle cx="37" cy="26" r="2.2" fill="#fff"/><circle cx="27" cy="26" r="1.3" fill="#2f8fe0"/><circle cx="37" cy="26" r="1.3" fill="#2f8fe0"/>` +
     `<path d="M24 22 L29 23 M35 23 L40 22" stroke="#3a2414" stroke-width="1.8" stroke-linecap="round"/>` +
     `<path d="M19 29 L20 32 L19 35 L18 32 Z M45 29 L46 32 L45 35 L44 32 Z" fill="#e6f7ff" stroke="#fff" stroke-width=".6"/>`) },
+  // NEXT WEEK'S BOSSES (store, 2026-12-06: "Bosses from our cameos"): the cameos, drawn here from scratch as sprites
+  // (their 3D models are in live-studio-3d.mjs and cameos-3d.mjs). Original art; no one else's characters or logos.
+  // CLAWED FISTER: Mr Fister with the Gauntlet of Grails grown three steel claws.
+  fisterclaws: { name: 'CLAWED FISTER', taunt: 'CLAWS OUT, PRICES DOWN!', move: 'snatch', svg: svg(
+    `<path d="M12 64 L15 44 Q32 36 49 44 L52 64 Z" fill="#111" ${ink}/>` +
+    `<ellipse cx="30" cy="27" rx="11" ry="12" fill="#e0a27c" ${ink}/><path d="M19 29 Q19 42 30 42 Q41 42 41 29 Q36 35 30 35 Q24 35 19 29 Z" fill="#5a3a22"/>` +
+    `<path d="M18 22 Q18 12 30 12 Q42 12 42 22 Z" fill="#1d1d1d" ${ink}/><path d="M18 21 L10 23" stroke="#1d1d1d" stroke-width="5" stroke-linecap="round"/>` + eye(26, 26, true) + eye(35, 26, true) +
+    `<rect x="44" y="30" width="12" height="13" rx="3" fill="#9aa4b2" ${ink}/><rect x="46" y="33" width="8" height="5" fill="#4ade80"/>` +
+    `<path d="M46 30 L44 12 M50 30 L50 9 M54 30 L57 12" stroke="#e5e7eb" stroke-width="3" stroke-linecap="round"/><path d="M46 30 L44 12 M50 30 L50 9 M54 30 L57 12" stroke="${K}" stroke-width="1" fill="none"/>`) },
+  // HULK SMASHLEY: a green powerhouse in a ripped black tank, a high ponytail, both fists up.
+  smashley: { name: 'HULK SMASHLEY', taunt: 'SMASHLEY SMASH YOUR LOWBALLS!', move: 'chomp', svg: svg(
+    `<path d="M14 64 L16 44 Q32 34 48 44 L50 64 Z" fill="#111" ${ink}/><path d="M22 50 L26 56 L30 50 M36 52 L40 58" stroke="#3f3f46" stroke-width="2"/>` +
+    `<circle cx="9" cy="34" r="7" fill="#4ade80" ${ink}/><circle cx="55" cy="34" r="7" fill="#4ade80" ${ink}/><path d="M13 40 L18 46 M51 40 L46 46" stroke="#4ade80" stroke-width="6" stroke-linecap="round"/>` +
+    `<ellipse cx="32" cy="27" rx="11" ry="12" fill="#4ade80" ${ink}/><path d="M21 22 Q22 11 32 11 Q42 11 43 22 Q38 16 32 17 Q26 16 21 22 Z" fill="#1f2937" ${ink}/>` +
+    `<path d="M32 11 Q40 2 46 8 Q40 8 36 13" fill="#1f2937" ${ink}/>` + eye(27, 26, true) + eye(37, 26, true) + `<path d="M26 34 L38 34" ${ink}/>`) },
+  // PRETTYHIPPIE: Mr Fister's wife -- long wavy auburn hair, a flower crown, rose-tinted round shades, a peace sign.
+  prettyhippie: { name: 'PRETTYHIPPIE', taunt: 'PEACE, LOVE & NO REFUNDS!', move: 'curse', svg: svg(
+    `<path d="M14 64 L17 44 Q32 36 47 44 L50 64 Z" fill="#c084fc" ${ink}/><path d="M24 46 Q32 54 40 46" fill="none" stroke="#f9a8d4" stroke-width="3"/>` +
+    `<path d="M17 30 Q14 48 20 54 L24 34 Z M47 30 Q50 48 44 54 L40 34 Z" fill="#b45309" ${ink}/>` +
+    `<ellipse cx="32" cy="28" rx="11" ry="12" fill="#f1c7a8" ${ink}/><path d="M20 26 Q20 12 32 12 Q44 12 44 26 Q38 18 32 19 Q26 18 20 26 Z" fill="#b45309" ${ink}/>` +
+    [[21, 17, '#f472b6'], [27, 13, '#facc15'], [32, 12, '#fb7185'], [37, 13, '#a3e635'], [43, 17, '#f472b6']].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="3" fill="${c}" ${ink}/>`).join('') +
+    `<circle cx="27" cy="27" r="4" fill="#fda4af" fill-opacity=".85" ${ink}/><circle cx="37" cy="27" r="4" fill="#fda4af" fill-opacity=".85" ${ink}/><path d="M31 27 L33 27" ${ink}/>` +
+    `<path d="M28 35 Q32 38 36 35" fill="none" ${ink}/><circle cx="53" cy="40" r="7" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M53 33 L53 47 M53 40 L48 45 M53 40 L58 45" stroke="#fff" stroke-width="2.5"/>`) },
+  // INK FISTER: Mr Fister as a soft-ink watercolor variant, the ink running off him in drips.
+  fisterink: { name: 'INK FISTER', taunt: 'YOUR GRAILS WILL RUN!', move: 'flood', svg: svg(
+    `<path d="M12 64 L15 44 Q32 36 49 44 L52 64 Z" fill="#1e3a8a" fill-opacity=".85" ${ink}/>` +
+    `<path d="M20 50 Q22 58 20 63 M30 52 Q32 59 30 64 M42 50 Q44 57 42 62" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" fill="none"/>` +
+    `<ellipse cx="32" cy="27" rx="11" ry="12" fill="#dbeafe" ${ink}/><path d="M21 29 Q21 42 32 42 Q43 42 43 29 Q38 35 32 35 Q26 35 21 29 Z" fill="#1e3a8a"/>` +
+    `<path d="M20 22 Q20 12 32 12 Q44 12 44 22 Z" fill="#111827" ${ink}/><path d="M20 21 L12 23" stroke="#111827" stroke-width="5" stroke-linecap="round"/>` + eye(27, 26) + eye(37, 26) +
+    `<path d="M24 38 Q22 46 24 50 M40 38 Q42 44 40 47" stroke="#2563eb" stroke-width="2" fill="none"/><circle cx="50" cy="16" r="5" fill="#f9a8d4" ${ink}/><circle cx="56" cy="22" r="4" fill="#fbcfe8" ${ink}/>`) },
+  // JEDI SQUIRREL: a red squirrel in a hooded brown robe, a huge bushy tail and a glowing green blade.
+  squirrel: { name: 'JEDI SQUIRREL', taunt: 'THE ACORNS ARE MINE!', move: 'barrage', svg: svg(
+    `<path d="M44 60 Q64 50 58 26 Q54 12 44 18 Q52 30 44 44 Z" fill="#c2410c" ${ink}/>` +
+    `<path d="M14 64 L18 40 Q30 32 42 40 L46 64 Z" fill="#78350f" ${ink}/><path d="M24 64 L28 44 L32 64 Z" fill="#fde68a"/>` +
+    `<path d="M16 34 Q16 12 30 12 Q44 12 44 34 Q30 28 16 34 Z" fill="#78350f" ${ink}/>` +
+    `<ellipse cx="30" cy="27" rx="10" ry="9" fill="#ea580c" ${ink}/><ellipse cx="30" cy="31" rx="5" ry="4" fill="#fed7aa"/>` +
+    `<path d="M22 18 L20 10 L26 16 M38 18 L40 10 L34 16" fill="#ea580c" ${ink}/>` + eye(26, 25) + eye(34, 25) + `<circle cx="30" cy="29" r="1.6" fill="${K}"/>` +
+    `<path d="M8 6 L20 44" stroke="#86efac" stroke-width="5" stroke-linecap="round"/><path d="M8 6 L20 44" stroke="#f0fdf4" stroke-width="2" stroke-linecap="round"/><rect x="18" y="42" width="5" height="9" rx="1" transform="rotate(-18 20 46)" fill="#9ca3af" ${ink}/>`) },
 };
 // Which boss guards which floor: each shed its own, then all of them in turn.
 // (2026-11-25: "put in Ice Berg as floor number 2 boss") -- the week's order: Fister, Ice Berg, the Golem, the Kraken,
 // the Raccoon King, then the rest. A floor's boss can still be picked by hand (DUNGEON PLAN) or from a saved setup.
-export const BOSS_ORDER = ['fister', 'iceberg', 'golem', 'kraken', 'raccoonking', 'mimic', 'lich', 'lowballer', 'dragon', 'hydra', 'scalper', 'flipper', 'grader', 'dinged', 'shipping'];
+export const BOSS_ORDER = ['fister', 'iceberg', 'golem', 'kraken', 'raccoonking', 'mimic', 'lich', 'lowballer', 'dragon', 'hydra', 'scalper', 'flipper', 'grader', 'dinged', 'shipping',
+  // Next week's (2026-12-06): after the first fifteen, so this week's floors keep their bosses.
+  'fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel'];
 // What each of the first five does when it gets angry.
 for (const [id, move] of [['scalper', 'snatch'], ['flipper', 'barrage'], ['dinged', 'chomp'], ['grader', 'curse'], ['shipping', 'trash']]) BOSSES[id].move = move;
 export const BOSS_IDS = Object.keys(BOSSES);

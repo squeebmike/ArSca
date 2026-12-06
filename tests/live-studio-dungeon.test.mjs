@@ -180,7 +180,7 @@ assert.match(controls, /'dungeon-adjust',\{door:i\}/);
   for (const k of ["/live-studio/vote-open", "/live-studio/vote-pick", "/live-studio/vote-close"]) assert.ok(api.includes(k), k);
   const ov = readFileSync(new URL('../scripts/live-studio-overlay.mjs', import.meta.url), 'utf8'), html = readFileSync(new URL('../arcade-overlay.html', import.meta.url), 'utf8');
   assert.ok(html.includes('<section id="mana-crawl"') && html.includes('<section id="mana-vote"'));
-  assert.ok(ov.includes("fp.set({floor:d.floor,shed:d.shed,pct:d.pct,phase:d.phase,chests:[0,1,2].map(k=>(d.opened||[]).includes(k)),boxes:[0,1].map(k=>!!d.boxes?.[k]?.open),"), 'the first-person crawl follows the floor and its mana');
+  assert.ok(ov.includes("fp.set({floor:fpLib.crawlKey(d.floor,d.wide),shed:d.shed,pct:d.pct,phase:d.phase,chests:[0,1,2].map(k=>(d.opened||[]).includes(k)),boxes:[0,1].map(k=>!!d.boxes?.[k]?.open),"), 'the first-person crawl follows the floor and its mana');
   assert.ok(html.includes('<canvas id="mana-fp" width="240" height="96" aria-hidden="true"></canvas>'));
   assert.ok(ov.includes("dmg.textContent=(wpn?wpn.icon+' '+wpn.hit+' ':'')"), 'hits show chat\'s weapon');
   assert.match(controls, /data-vote="weapon"/);
