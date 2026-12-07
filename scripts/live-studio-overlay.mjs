@@ -240,10 +240,12 @@ let fgShown=-1,fgTarget=0,fgFloor=0,fgOpened=[],fgBoxes=[],fgLast=0,fgIdx=0;
 let lastDefeated=false,comboN=0,comboAt=0,rageKey='',rageSeen=-1;
 // The item the boss grabs (2026-11-12: "boss taunts with your products"): the priciest in NEXT UP.
 function bossGrab(st){let best=null;for(const n of [st?.now,...(st?.next||[])])if(n&&n.title&&(!best||(Number(n.price)||0)>(Number(best.price)||0)))best=n;return best;}
+const vsPhotos={};function vsPhoto(id){if(!gl3d?.bakeBoss)return null;if(!(id in vsPhotos)){try{vsPhotos[id]=gl3d.bakeBoss(id,{size:160,frames:1})?.frames?.[0]||null;}catch{vsPhotos[id]=null;}}return vsPhotos[id];}
 function bossIntro(b,d){
   const el=$('mana-boss-intro');if(!el||!b)return;
   $('mana-vs-floor').textContent='FLOOR '+(d?.floor||'')+' BOSS';$('mana-vs-name').textContent=b.name;const grab=bossGrab(stage);$('mana-vs-taunt').textContent='"'+(grab?String(grab.title).toUpperCase().slice(0,48)+' IS MINE!':bossById(b.character).taunt)+'"';
-  void drawBoss($('mana-vs-art'),b.character);
+  // THE 3D CAMEO on the card (2026-12-07: "why aren't we using the 3d cameos in those images?"): the model's photo, the flat art only without WebGL.
+  const vs=$('mana-vs-art');Promise.resolve(drawBoss(vs,b.character)).then(()=>{const ph=vsPhoto(b.character);if(!ph)return;vs.width=vs.height=ph.w;vs.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(ph.data),ph.w,ph.h),0,0);}).catch(()=>{});
   // Its signature move under the name (next week's bosses have one, 2026-12-07); it pulls it 3 s in.
   const sig=$('mana-vs-sig'),sg=bossById(b.character).sig;if(sig){sig.textContent=sg?'SIGNATURE MOVE: '+sg+'!':'';sig.hidden=!sg;}
   if(sg){clearTimeout(bossIntro.m);bossIntro.m=setTimeout(()=>{document.body.classList.add('mana-shake');setTimeout(()=>document.body.classList.remove('mana-shake'),900);},3000);}

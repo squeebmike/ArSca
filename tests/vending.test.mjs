@@ -42,9 +42,9 @@ assert.throws(() => M.validateSettings({ ...M.DEFAULT_STUDIO, beastsBattle: 'moo
 assert.ok(ctl.includes('<select name="beastsBattle">') && ctl.includes('id="battle-green"'));
 assert.ok(ov.includes("beastMode()&&settings.beastsBattle!=='green'&&beastsLib"), 'the overlay steps aside');
 assert.ok(bg.includes("settings0.gameMode === 'beasts' && settings0.beastsBattle === 'green' ? beasts.battleFrom("), 'the green screen draws it');
-assert.ok(bg.includes("if (m.effect && (m.type === 'effect' || m.fresh)) battleFx(m.effect);"), 'and it attacks there');
+assert.ok(bg.includes("if (m.effect && (m.type === 'effect' || m.fresh)) { battleFx(m.effect);"), 'and it attacks there');
 // 8. Kept apart: no dungeon boss, map, chest or taunt in Beasts; no Beasts buttons in the dungeon.
-for (const k of ["if(!bm)bossRage(b,d);", "lastPhase!==phase&&!bm){bossView?.enter();bossIntro(b,d);}", "boss.classList.toggle('mana-hidden',!b.show||bm);", "settings.showMap===false||beastMode()", "' MORE TO BATTLE '+rv.name+'!'", "isChest=e.kind==='chest'&&!bm", "'FOUND IT IN THE TALL GRASS!'", "door:'WHICH PATH?'"]) assert.ok(ov.includes(k), k);
+for (const k of ["if(!bm)bossRage(b,d);", "lastPhase!==phase&&!bm){bossView?.enter();bossIntro(b,d);", "boss.classList.toggle('mana-hidden',!b.show||bm);", "settings.showMap===false||beastMode()", "' MORE TO BATTLE '+rv.name+'!'", "isChest=e.kind==='chest'&&!bm", "'FOUND IT IN THE TALL GRASS!'", "door:'WHICH PATH?'"]) assert.ok(ov.includes(k), k);
 for (const k of ["bubble.classList.remove('on'); paintBattle(d);", "const boss = beastsOn || vendOn || stats?.dungeon?.phase === 'boss'", "if (m.type === 'attack') { if (beastsOn || vendOn) return;", "if (d && !beastsOn && !vendOn) { let grab"]) assert.ok(bg.includes(k), k);
 assert.ok(ctl.includes("host.querySelectorAll('[data-beasts],#beast-moves').forEach(el=>{el.hidden=m!=='beasts';});"));
 // 9. More (2026-11-13 "keep going"): a sold slot drops into the tray, LAST 5 SPOTS!, the green machine in Beasts, saved spot lists.

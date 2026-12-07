@@ -48,12 +48,13 @@ export const TAP_KINDS = ['follow', 'share', 'bookmark'];
 // taps the winner. The room sets that floor's theme and reward. The two
 // doors offered are fixed by the floor number -- a set order, never a draw.
 export const ROOMS = [
-  { id: 'vault', name: 'TREASURE VAULT', icon: '💰', blurb: '$1 starts glitter in the dark' },
+  { id: 'vault', name: 'TREASURE VAULT', icon: '💰', blurb: 'the grails glitter in the dark' },
   { id: 'library', name: 'BACK ISSUE LIBRARY', icon: '📚', blurb: 'long boxes, stacked to the ceiling' },
   // (2026-11-25: "We don't have slabs ... it's comics") -- every room is about comics now.
   { id: 'armory', name: 'KEY ISSUE ARMORY', icon: '🔑', blurb: 'first appearances on every wall' },
   { id: 'forge', name: 'NEW RELEASE FORGE', icon: '🔥', blurb: 'this week\'s books, still warm off the truck' },
-  { id: 'crypt', name: 'DOLLAR BIN CRYPT', icon: '🕯️', blurb: 'forgotten gems in the bins' },
+  // (2026-12-07: "We don't call it the $bin crypt. We call it the Forgotten Long Box. That's $ starts") -- same id, so saved shows keep it.
+  { id: 'crypt', name: 'FORGOTTEN LONG BOX', icon: '🕯️', blurb: '$1 starts dug out of the long box' },
   { id: 'lab', name: 'VARIANT LAB', icon: '🧪', blurb: 'covers you have never seen' },
 ];
 export const roomById = id => ROOMS.find(r => r.id === id) || null;
