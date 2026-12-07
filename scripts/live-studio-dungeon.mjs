@@ -48,12 +48,13 @@ export const TAP_KINDS = ['follow', 'share', 'bookmark'];
 // taps the winner. The room sets that floor's theme and reward. The two
 // doors offered are fixed by the floor number -- a set order, never a draw.
 export const ROOMS = [
-  { id: 'vault', name: 'TREASURE VAULT', icon: '💰', blurb: '$1 starts glitter in the dark' },
+  { id: 'vault', name: 'TREASURE VAULT', icon: '💰', blurb: 'the grails glitter in the dark' },
   { id: 'library', name: 'BACK ISSUE LIBRARY', icon: '📚', blurb: 'long boxes, stacked to the ceiling' },
   // (2026-11-25: "We don't have slabs ... it's comics") -- every room is about comics now.
   { id: 'armory', name: 'KEY ISSUE ARMORY', icon: '🔑', blurb: 'first appearances on every wall' },
   { id: 'forge', name: 'NEW RELEASE FORGE', icon: '🔥', blurb: 'this week\'s books, still warm off the truck' },
-  { id: 'crypt', name: 'DOLLAR BIN CRYPT', icon: '🕯️', blurb: 'forgotten gems in the bins' },
+  // (2026-12-07: "We don't call it the $bin crypt. We call it the Forgotten Long Box. That's $ starts") -- same id, so saved shows keep it.
+  { id: 'crypt', name: 'FORGOTTEN LONG BOX', icon: '🕯️', blurb: '$1 starts dug out of the long box' },
   { id: 'lab', name: 'VARIANT LAB', icon: '🧪', blurb: 'covers you have never seen' },
 ];
 export const roomById = id => ROOMS.find(r => r.id === id) || null;
@@ -111,6 +112,9 @@ export const DUNGEON_DEFAULTS = Object.freeze({
   hostClear: false,    // KEEP THE MIDDLE CLEAR (2026-12-06): the boss and an opening chest stand to the side of the host, the boss's
                        // line shows at the top in front of the hosts, and no chest passes in front of them
   crawlWindow: false,  // the first-person crawl as a window over the top camera (off: it's the green-screen background)
+  streamBoost: true,  // STREAM BOOST (2026-12-07): bigger, brighter sparks and glows, so they survive Whatnot's compression
+  deliveries: true,   // THE DELIVERY (2026-12-07): every sale, the courier brings the box into the shed and leaves it there
+  garage3d: true,     // THE GARAGE in real 3D (next week's floor 3); off: the flat crawl
   itemCard: false,     // the card top right with the book you're walking past (2026-11-23: "I don't like that card")
   sidePictures: true,  // the books and shed junk you pass slide by at the sides (2026-11-23: "I liked the side pictures")
   triviaMana: 10,      // ByteRider's trivia: mana for everyone when chat gets it right

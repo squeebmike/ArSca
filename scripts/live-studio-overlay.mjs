@@ -1,5 +1,5 @@
 import {DEFAULT_STUDIO, COMBO_WINDOW_MS, EFFECT_LABELS, publicStats, emptyStats, marqueeLines, hypeNow, hypeAfterSale, HYPE_MOOD, HYPE_MAX} from './live-studio-model.mjs';
-import {bossById, drawBoss} from './live-studio-bosses.mjs?v=6';
+import {bossById, drawBoss} from './live-studio-bosses.mjs?v=7';
 import {createByteRider} from './byterider.mjs';
 import {roomById} from './live-studio-dungeon.mjs';
 const $=id=>document.getElementById(id);
@@ -86,7 +86,7 @@ function paintStats(next,fromSale) {
   // The boss bar's boss stomps in when the flask fills.
   // BEASTS (2026-11-13: "are you crossing some things from the shed game across?"): the battle is the rival fight -- no dungeon boss card, intro, rage or K.O.
   const bm=beastMode()||settings.gameMode==='vending';boss.classList.toggle('mana-hidden',!b.show||bm);
-  const phase=d?d.phase+d.floor:'';if(d&&d.phase==='boss'&&lastPhase&&lastPhase!==phase&&!bm){bossView?.enter();bossIntro(b,d);}lastPhase=phase;
+  const phase=d?d.phase+d.floor:'';if(d&&d.phase==='boss'&&lastPhase&&lastPhase!==phase&&!bm){bossView?.enter();bossIntro(b,d);fp?.intro?.(bossById(b.character).move);front?.intro?.(bossById(b.character).move);}lastPhase=phase;
   if(!bm)bossRage(b,d);
   if(b.defeated&&!lastDefeated&&b.show&&!bm)bossKO();lastDefeated=!!b.defeated;
   paintDungeon(d);paintVote();
@@ -174,7 +174,7 @@ setInterval(turnCenterLine,1000);
 // Mana walks you down the floor's hallways; it stops to rummage at fixed
 // spots; the boss waits in the last room. The weapon chat picked is in hand.
 let fp=null,fpBoss='',fpOn=false;const fpBossCanvas=document.createElement('canvas');
-import('./shed-crawl-fp.mjs?v=25').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
+import('./shed-crawl-fp.mjs?v=28').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
   // The 3D props (Duke Nukem style): photographed once from 8 angles.
   import('./prop-models.mjs?v=3').then(pm=>{baked=pm.bakeProps({size:64});if(baked){fp.setModels(baked);front?.setModels(baked);}}).catch(e=>console.warn('[studio] 3D props off:',e?.message||e));
   fp.onPeek(showPeek);
@@ -240,10 +240,15 @@ let fgShown=-1,fgTarget=0,fgFloor=0,fgOpened=[],fgBoxes=[],fgLast=0,fgIdx=0;
 let lastDefeated=false,comboN=0,comboAt=0,rageKey='',rageSeen=-1;
 // The item the boss grabs (2026-11-12: "boss taunts with your products"): the priciest in NEXT UP.
 function bossGrab(st){let best=null;for(const n of [st?.now,...(st?.next||[])])if(n&&n.title&&(!best||(Number(n.price)||0)>(Number(best.price)||0)))best=n;return best;}
+const vsPhotos={};function vsPhoto(id){if(!gl3d?.bakeBoss)return null;if(!(id in vsPhotos)){try{vsPhotos[id]=gl3d.bakeBoss(id,{size:160,frames:1})?.frames?.[0]||null;}catch{vsPhotos[id]=null;}}return vsPhotos[id];}
 function bossIntro(b,d){
   const el=$('mana-boss-intro');if(!el||!b)return;
   $('mana-vs-floor').textContent='FLOOR '+(d?.floor||'')+' BOSS';$('mana-vs-name').textContent=b.name;const grab=bossGrab(stage);$('mana-vs-taunt').textContent='"'+(grab?String(grab.title).toUpperCase().slice(0,48)+' IS MINE!':bossById(b.character).taunt)+'"';
-  void drawBoss($('mana-vs-art'),b.character);
+  // THE 3D CAMEO on the card (2026-12-07: "why aren't we using the 3d cameos in those images?"): the model's photo, the flat art only without WebGL.
+  const vs=$('mana-vs-art');Promise.resolve(drawBoss(vs,b.character)).then(()=>{const ph=vsPhoto(b.character);if(!ph)return;vs.width=vs.height=ph.w;vs.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(ph.data),ph.w,ph.h),0,0);}).catch(()=>{});
+  // Its signature move under the name (next week's bosses have one, 2026-12-07); it pulls it 3 s in.
+  const sig=$('mana-vs-sig'),sg=bossById(b.character).sig;if(sig){sig.textContent=sg?'SIGNATURE MOVE: '+sg+'!':'';sig.hidden=!sg;}
+  if(sg){clearTimeout(bossIntro.m);bossIntro.m=setTimeout(()=>{document.body.classList.add('mana-shake');setTimeout(()=>document.body.classList.remove('mana-shake'),900);},3000);}
   el.classList.remove('mana-hidden');el.querySelectorAll('*').forEach(n=>{n.style.animation='none';void n.offsetWidth;n.style.animation='';});
   clearTimeout(bossIntro.t);bossIntro.t=setTimeout(()=>el.classList.add('mana-hidden'),3500);
 }
@@ -269,6 +274,8 @@ function bossMove(b,stage){
   else if(move==='curse')add('curse');
   else if(move==='fire'){add('fire');add('fire',{animationDelay:'.5s'});}
   else if(move==='trash'){for(let k=0;k<8;k++)add('junk',{left:(80+k*120)+'px',top:'0','--dx':((k%2?1:-1)*(40+k*12))+'px',animationDelay:(k*0.12)+'s',background:k%3?'#c98a3c':'#9ca3af'});document.body.classList.add('mana-shake');setTimeout(()=>document.body.classList.remove('mana-shake'),1100);}
+  else if(move==='smash'){add('smash');document.body.classList.add('mana-shake');setTimeout(()=>document.body.classList.remove('mana-shake'),1100);}
+  else if(move==='saber'){add('saber');add('saber',{animationDelay:'.6s',transform:'scaleX(-1)'});}
   else if(move==='snatch'){const card=$('mana-card');if(card){card.classList.add('snatched');setTimeout(()=>card.classList.remove('snatched'),3000);}}
   else{add('jaw top');add('jaw bottom');document.body.classList.add('mana-shake');setTimeout(()=>document.body.classList.remove('mana-shake'),1100);}
   fp?.attack?.(move); // the crawl window: the attack in the arena
@@ -336,13 +343,15 @@ function paintBeasts(d){
   cv.style.top=Math.max(0,Number(settings.y)-560)+'px';
   if(!beastsOn){battle.start();beastsOn=true;}
 }
+const garage3dFloor=d=>!!d&&d.wide&&d.shed==='THE GARAGE'&&settings.garage3d!==false;
 function paintFront(d,center){
-  const cv=$('mana-front'),on=!!(cv&&fpLib&&d&&center&&settings.sidePictures!==false&&settings.crawlWindow!==true&&!beastMode());
+  // THE GARAGE IN 3D (2026-12-07): that floor is drawn in 3D behind the hosts, so no flat props in front of them.
+  const cv=$('mana-front'),on=!!(cv&&fpLib&&d&&center&&settings.sidePictures!==false&&settings.crawlWindow!==true&&!beastMode()&&!garage3dFloor(d));
   if(cv)cv.classList.toggle('mana-hidden',!on);
   if(!on){if(frontOn){front?.stop();frontOn=false;}return false;}
   const W=settings.crawlSharp===true?480:360;
   if(!front||frontW!==W){front?.stop();frontW=W;front=fpLib.createShedCrawl(cv,{w:W,h:Math.round(W*850/1080),fov:0.66,layer:'front'});if(baked)front.setModels(baked);frontKey='';frontOn=false;}
-  front.setClock(offset);
+  front.setClock(offset);front.setBoost?.(settings.streamBoost!==false);
   const pics=fpLib.crawlPictures(stage,shedPics),key=pics.urls.join('|');
   if(key!==frontKey){frontKey=key;Promise.all(pics.urls.map(u=>fpLib.loadPicture(studioImg(u)))).then(list=>front?.setPictures(list,pics.kinds));}
   const st=fpLib.crawlStateFrom({stats,stage,urls:pics.urls,now:Date.now()+offset,hideNear:true,aside:settings.hostClear===true});if(st)front.set(st);
@@ -352,7 +361,7 @@ function paintFront(d,center){
   return true;
 }
 function paintForeground(d,center){
-  const el=$('mana-fg'),on=!!d&&center&&settings.sidePictures!==false&&!!fpLib&&!beastMode()&&!paintFront(d,center);
+  const el=$('mana-fg'),on=!!d&&center&&settings.sidePictures!==false&&!!fpLib&&!beastMode()&&!paintFront(d,center)&&!garage3dFloor(d);
   el.classList.toggle('mana-hidden',!on);if(!on)return;
   const pct=d.phase==='boss'?1:Math.max(0,Math.min(1,d.pct/100));
   if(fgFloor!==fpLib.crawlKey(d.floor,d.wide)){fgFloor=fpLib.crawlKey(d.floor,d.wide);fgShown=pct;}
@@ -623,6 +632,10 @@ function receiveEffect(e,initial=false) {
   if(e.kind==='tap'){react(e);const m=document.createElement('b');m.textContent='+'+(e.mana||0)+' '+(TAP_WORDS[e.tapKind]||'MANA');$('mana-sign-hits').append(m);setTimeout(()=>m.remove(),1500);if(!initial)SOUNDS.tap();return;}
   // Beasts: a beast beaten / the rival / a badge -- the battle shows it too.
   react(e);revealItem(e);
+  // A BIG SALE: in the crawl the long boxes burst and the comics fly out at you (both layers, 2026-12-07).
+  if(e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}
+  // A SALE (next week's sheds only): the courier brings it into THE GARAGE, elsewhere the book drops on the pile (the front layer and the crawl window, in step with the green screen).
+  if((e.kind==='sold'||e.kind==='jackpot')&&!initial&&settings.deliveries!==false&&stats?.dungeon?.wide){const o={courier:stats.dungeon.shed==='THE GARAGE'};fp?.sale?.(-1,o);front?.sale?.(-1,o);}
   effect=e;lastBeep=-1;coins.replaceChildren();
   if(['jackpot','boss','unlock','chest','found','trivia','beast'].includes(e.kind)) rain(e.kind==='boss'||(e.kind==='beast'&&e.beastEvent==='evolve')?40:24);
   if(!initial && e.kind!=='countdown') (SOUNDS[e.kind]||SOUNDS.coin)();

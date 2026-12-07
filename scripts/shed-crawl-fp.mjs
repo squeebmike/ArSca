@@ -485,6 +485,12 @@ const SPRITES = {
   skeleton: ['......wwww......', '.....wwwwww.....', '.....wkwwkw.....', '.....wwwwww.....', '......wkkw......', '.......ww.......', '....wwwwwwww....', '...w.wkwwkw.w...', '...w.wwwwww.w...', '..w..wkwwkw..w..', '.......ww.......', '......wwww......', '......w..w......', '......w..w......', '.....w....w.....', '....ww....ww....'],
   raccoon: ['..a.......a.....', '..aa.....aa.....', '..agggggggga....', '..akwkggkwka....', '..agggnnggga....', '...aggggggga....', '..aggggggggggat.', '..agggggggggatat', '..aa.aa..aa.aa..'],
   trashcan: ['...aaaaaaaaaaa..', '..abbbbbbbbbbba.', '...aaaaaaaaaaa..', '...acbcbcbcbca..', '...acbcbcbcbca..', '...acbcbcbcbca..', '...acbcbcbcbca..', '...acbcbcbcbca..', '...acbcbcbcbca..', '...acbcbcbcbca..', '...aaaaaaaaaaa..'],
+  forklift: ['..r.............', '.kkkkkkkk..m....', '.k......k..m....', '.k......k..m....', '.k..ss..k..m....', '.k..ss..k..mbbbb', '.k.oooo.k..mbcbb', '.k.oooo.k..mbbbb', '.k..oo..k..mbbcb', 'yyyyyyyyyy.mbbbb', 'yyyyyyyyyyymwwww', 'yyyyyyyyyyymffff', 'yyyyyyyyyyym....', 'ayyyyyyyyyy.....', '.kkk....kkk.....', '.kkk....kkk.....'],
+  courier: ['......pppp......', '.....pppppyy....', '.....ssssss.....', '.....skssks.....', '.....ssrsss.....', '......ssss......', '...pppppppppp...', '..sbbbbbbbbbbs..', '..sbbbbttbbbbs..', '...bbmmttbbbb...', '...bbbbttbbbb...', '....pppppppp....', '....nnnn.nnnn...', '....nnn...nnn...', '....nnn...nnn...', '...kkkk...kkkk..'],
+  courier2: ['......pppp......', '.....pppppyy....', '.....ssssss.....', '.....skssks.....', '.....ssrsss.....', '......ssss......', '...pppppppppp...', '..sbbbbbbbbbbs..', '..sbbbbttbbbbs..', '...bbmmttbbbb...', '...bbbbttbbbb...', '....pppppppp....', '....nnnn.nnnn...', '.....nnn.nnn....', '....nnn...nnn...', '..kkkk.....kkkk.'],
+  courierback: ['......pppp......', '.....pppppp.....', '.....pppppp.....', '.....hhhhhh.....', '......ssss......', '......ssss......', '...pppppppppp...', '..spppyyyyppps..', '..spppppppppps..', '..s.pppppppp.s..', '....pppppppp....', '....pppppppp....', '....nnnn.nnnn...', '....nnn...nnn...', '....nnn...nnn...', '...kkkk...kkkk..'],
+  courierback2: ['......pppp......', '.....pppppp.....', '.....pppppp.....', '.....hhhhhh.....', '......ssss......', '......ssss......', '...pppppppppp...', '..spppyyyyppps..', '..spppppppppps..', '..s.pppppppp.s..', '....pppppppp....', '....pppppppp....', '....nnnn.nnnn...', '.....nnn.nnn....', '....nnn...nnn...', '..kkkk.....kkkk.'],
+  parcel: ['..bbbbbbbbbbbb..', '..bbbbbttbbbbb..', '..bbbbbttbbbbb..', '..bmmmbttbbbbb..', '..bmwmbttbbbbb..', '..bmmmbttbbbbb..', '..bbbbbttbbbbb..', '..aaaaaaaaaaaa..'],
   duck: ['.....yyyy.......', '....yyyyyy......', '....yykyyyoo....', '.....yyyyyoo....', '.yy..yyyy.......', '.yyyyyyyyyy.....', '..yyyyyyyyy.....', '...yyyyyyy......'],
   candles: ['...f.....f......', '..fff...fff..f..', '...w.....w..fff.', '..www...www..w..', '..www...www.www.', '..www...www.www.', '..www...www.www.', '.aaaaaaaaaaaaaa.'],
   barrel: ['.....f...f......', '....fff.fff.....', '...ffyfffyff....', '...fyyyfyyyf....', '..aaaaaaaaaaa...', '..abbbbbbbbba...', '..aaaaaaaaaaa...', '..abbbbbbbbba...', '..abbbbbbbbba...', '..aaaaaaaaaaa...', '..abbbbbbbbba...', '..abbbbbbbbba...', '..aaaaaaaaaaa...'],
@@ -532,6 +538,9 @@ const SPRITE_COLORS = {
   raccoon: { a: [60, 56, 56], g: [130, 126, 120], k: [20, 20, 20], w: [250, 250, 250], n: [10, 10, 10], t: [40, 36, 36] },
   trashcan: { a: [70, 76, 80], b: [110, 116, 120], c: [90, 96, 100] },
   duck: { y: [250, 220, 30], k: [20, 20, 20], o: [240, 120, 20] },
+  courier: { h: [70, 46, 30], p: [110, 50, 190], y: [255, 214, 60], s: [232, 182, 140], k: [24, 20, 28], r: [180, 70, 70], b: [196, 148, 88], t: [230, 210, 160], m: [255, 63, 210], n: [40, 36, 70] },
+  parcel: { b: [196, 148, 88], t: [230, 210, 160], m: [110, 50, 190], w: [255, 214, 60], a: [120, 86, 50] },
+  forklift: { k: [30, 30, 34], s: [230, 180, 140], o: [255, 140, 20], y: [250, 196, 30], a: [40, 40, 40], m: [120, 120, 128], b: [200, 150, 90], c: [230, 60, 60], r: [255, 150, 20], w: [150, 100, 60], f: [90, 90, 96] },
   candles: { f: [255, 200, 60], w: [230, 220, 200], a: [60, 50, 40] },
   barrel: { f: [255, 120, 20], y: [255, 230, 80], a: [60, 40, 30], b: [120, 60, 40] },
   crystal: { c: [150, 80, 255], d: [230, 200, 255], a: [50, 40, 60] },
@@ -552,6 +561,8 @@ const SPRITE_COLORS = {
   chest: { a: [44, 24, 10], b: [156, 88, 36], y: [255, 205, 60], g: [240, 178, 40], w: [255, 244, 180], k: [30, 18, 8], d: [44, 24, 10] },
   chestopen: { a: [44, 24, 10], b: [156, 88, 36], y: [255, 205, 60], g: [240, 178, 40], w: [255, 244, 180], c: [255, 248, 200], s: [255, 255, 220], d: [44, 24, 10] },
 };
+// The courier's other frames wear the same uniform.
+for (const k of ['courier2', 'courierback', 'courierback2']) SPRITE_COLORS[k] = SPRITE_COLORS.courier;
 // Props that move (2026-11-12): TV static, cycling arcade screens, flowing
 // lava lamps, dancing flames, pulsing crystals. Pure functions of time.
 const hashN = (a, b, c) => (((a * 73856093) ^ (b * 19349663) ^ (c * 83492791)) >>> 0) % 1000 / 1000;
@@ -567,8 +578,8 @@ const ANIM = {
   crystal: (ch, col, u, v, tm) => col.map(c => c * (0.8 + 0.2 * Math.sin(tm * 2 + v * 3))),
 };
 // What glows in the dark (screens, flames, crystals, eyes) and how big each prop stands.
-const SPRITE_GLOW = { chest: 'ygw', chestopen: 'ygwcs', arcade: 'msw', tv: 'sz', barrel: 'fy', crystal: 'cd', lavalamp: 'gl', candles: 'f', raccoon: 'w', cat: 'y', brazier: 'fy', bat: 'r', bat2: 'r', spider: 'r' };
-const SPRITE_SIZE = { ghost: 0.55, snowball: 0.22, chest: 0.85, chestopen: 0.85, arcade: 0.95, fridge: 0.7, skeleton: 0.85, tv: 0.6, gumball: 0.6, lavalamp: 0.5, duck: 0.3, candles: 0.4, cone: 0.45, mower: 0.55, gnome: 0.5, crystal: 0.6, barrel: 0.6, trashcan: 0.6, raccoon: 0.45, cat: 0.4, bones: 0.3, coffin: 0.5, brazier: 0.55, trapdoor: 0.45, rat: 0.16, rat2: 0.16, bat: 0.2, bat2: 0.2, spider: 0.5 };
+const SPRITE_GLOW = { chest: 'ygw', chestopen: 'ygwcs', arcade: 'msw', tv: 'sz', barrel: 'fy', crystal: 'cd', lavalamp: 'gl', candles: 'f', raccoon: 'w', cat: 'y', brazier: 'fy', bat: 'r', bat2: 'r', spider: 'r', forklift: 'r' };
+const SPRITE_SIZE = { courier: 0.62, courier2: 0.62, courierback: 0.62, courierback2: 0.62, parcel: 0.3, forklift: 0.95, ghost: 0.55, snowball: 0.22, chest: 0.85, chestopen: 0.85, arcade: 0.95, fridge: 0.7, skeleton: 0.85, tv: 0.6, gumball: 0.6, lavalamp: 0.5, duck: 0.3, candles: 0.4, cone: 0.45, mower: 0.55, gnome: 0.5, crystal: 0.6, barrel: 0.6, trashcan: 0.6, raccoon: 0.45, cat: 0.4, bones: 0.3, coffin: 0.5, brazier: 0.55, trapdoor: 0.45, rat: 0.16, rat2: 0.16, bat: 0.2, bat2: 0.2, spider: 0.5 };
 // The 3D-only props drawn flat when the 3D photos aren't there (no WebGL).
 const FLAT = { pedestal: 'crystal', merchant: 'figure', lockbox: 'cardbox', lockboxopen: 'comics', longbox: 'cardbox', longboxopen: 'comics', longboxstack: 'cardbox', shortbox: 'cardbox', crate: 'dollarbin' };
 // Each 3D prop's photo, as a share of the wall's height.
@@ -721,10 +732,14 @@ export function nesify(data, W, H, alpha = false) {
 }
 
 // The moments in turn, by shed (each shed's own first), and how far into the current one we are (f, 0..1).
+// What a boss can do in the arena (smash and saber: next week's Smashley and Jedi Squirrel, 2026-12-07).
+export const ATTACKS = ['fire', 'flood', 'barrage', 'chomp', 'snatch', 'curse', 'trash', 'comics', 'smash', 'saber'];
 export const MOMENT_EVERY = 40;
-const MOMENTS = { 'THE 8-BIT SHED': ['duck', 'raccoon', 'ghost', 'parade', 'cat'], 'THE SNOWED-IN SHED': ['snowball', 'cat', 'raccoon', 'lights', 'ghost'],
-  'THE STORM SHED': ['lights', 'duck', 'raccoon', 'ghost', 'cat'], 'THE NIGHT SHIFT SHED': ['ghost', 'lights', 'raccoon', 'cat', 'ghost'], 'THE BIG SHED': ['parade', 'cat', 'ghost', 'lights', 'raccoon'] };
-const MOMENT_LEN = { raccoon: 2.4, parade: 4, cat: 5, duck: 5, ghost: 5, snowball: 1.4, lights: 3 };
+// Each shed's own big event first (2026-12-07): the water rising in the 8-bit shed, snow piling up at the door, the storm
+// knocking the power out (flashlight only), the security cameras on the night shift, a forklift through the big shed.
+const MOMENTS = { 'THE 8-BIT SHED': ['rising', 'duck', 'raccoon', 'ghost', 'parade', 'cat'], 'THE SNOWED-IN SHED': ['drift', 'snowball', 'cat', 'raccoon', 'lights', 'ghost'],
+  'THE STORM SHED': ['blackout', 'duck', 'raccoon', 'ghost', 'cat'], 'THE NIGHT SHIFT SHED': ['cctv', 'ghost', 'lights', 'raccoon', 'cat'], 'THE BIG SHED': ['forklift', 'parade', 'cat', 'ghost', 'lights', 'raccoon'] };
+const MOMENT_LEN = { raccoon: 2.4, parade: 4, cat: 5, duck: 5, ghost: 5, snowball: 1.4, lights: 3, rising: 9, drift: 9, blackout: 10, cctv: 8, forklift: 6 };
 export function momentAt(shed, t) {
   const list = MOMENTS[shed] || ['raccoon', 'cat', 'ghost', 'lights'], k = Math.floor(t / MOMENT_EVERY), into = t - k * MOMENT_EVERY - 6, kind = list[((k % list.length) + list.length) % list.length], len = MOMENT_LEN[kind];
   return into >= 0 && into < len ? { kind, f: into / len } : null;
@@ -954,6 +969,22 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
   let clockOffset = 0; const shared = () => ((Date.now() + clockOffset) % 3.6e6) / 1000;
   canvas.width = VW; canvas.height = VH;
   const ctx = canvas.getContext('2d'), img = ctx.createImageData(VW, VH), zbuf = new Float32Array(VW);
+  // THE BOSS INTRO (2026-12-07): the camera whips round to the boss, pushes in between black bars, then its signature move.
+  let introAt = -1e9, introT = 0, camText = '', bigAt = -1e9, headless = false, cam3 = null;
+  // STREAM BOOST (2026-12-07: "sometimes I don't see a lot of the particles or lights on Whatnot"): bigger sparks and glows that survive the stream.
+  let BOOST = 1.8;
+  // THE GARAGE's street: a sale brings the van (its visit starts over), otherwise the street's own clock.
+  const streetT = () => { const k = (performance.now() - saleAt) / 1000; return k >= 0 && k < STREET_CYCLE ? k : shared(); };
+  // THE DELIVERY (2026-12-07: "make more things trigger in the shed when people buy ... the delivery guy is awesome"):
+  // every sale, our Mana Pocket Express courier walks up the hall with the box, sets it down, and walks off; the boxes
+  // stay on the floor (the show's sales piling up), the sold book pops up over its box.
+  let saleAt = -1e9, courier = null, parcels = [];
+  const courierAt = now => {
+    if (!courier) return null; const k = (now - courier.at) / 5200; if (k >= 1) { courier = null; return null; }
+    const { sx, sy, dx, dy } = courier, f = k < 0.42 ? k / 0.42 : k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45;
+    if (k >= 0.46 && !courier.dropped) { courier.dropped = true; const near = parcels.filter(p => Math.hypot(p.x - dx, p.y - dy) < 0.3).length; parcels.push({ x: dx, y: dy, idx: courier.idx, at: now, stack: near }); if (parcels.length > 16) parcels.shift(); }
+    return { x: sx + (dx - sx) * f, y: sy + (dy - sy) * f, back: k >= 0.55, carry: k < 0.46, step: Math.floor((now - courier.at) / 230) % 2, face: Math.atan2(sy - dy, sx - dx) };
+  };
   let koAt = -1e9, koUntil = 0, pendingSet = null, arriveAt = -1e9, bossRect = null, lastView = null, hitAt = -1e9, chestBurst = {}, revealed = new Uint8Array(GRID * GRID), lastPose = null, seenPic = null, pics = [], picKinds = [], surf = null, bulbs = [], tick = 0, models = null, bossAnim = null, arenaK = 0, atk = null, crumbleAt = -1e9, first2 = true;
   // The arena's spot: just inside it, from the end of the hall, looking at the boss.
   // KEEP THE MIDDLE CLEAR: in a boss fight the camera turns so the boss stands in the right third (ASIDE radians right
@@ -1018,6 +1049,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     target = state.phase === 'boss' ? 1 : Math.max(0, Math.min(1, state.pct / 100));
     // Joining partway (or a reload): what's already been walked shows on the map.
     if (floorChanged || forkChanged) for (let t = 0; t <= target; t += 0.004) { const p = poseAt(map.layout, t); for (let y = Math.floor(p.y) - 3; y <= Math.floor(p.y) + 3; y++) for (let x = Math.floor(p.x) - 3; x <= Math.floor(p.x) + 3; x++) if (x >= 0 && y >= 0 && x < GRID && y < GRID && (x + 0.5 - p.x) ** 2 + (y + 0.5 - p.y) ** 2 <= 10) revealed[y * GRID + x] = 1; }
+    if (floorChanged) { parcels = []; courier = null; }
     if (floorChanged) { shown = target; arenaK = 0; look = 0; if (shown >= (map.layout.split ?? DUNGEON_AT)) done.add('down'); } // a new floor: not still standing in the old arena
   }
   function frame(now) {
@@ -1042,6 +1074,8 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       if (back >= 0 && back < 1) idle = Math.PI * (back < 0.3 ? back / 0.3 : back > 0.72 ? (1 - back) / 0.28 : 1);
       look += (idle - look) * Math.min(1, dt * (held || back < 1 ? 3 : walking ? 4 : 1.6));
       pitchNow += ((held ? manual.pitch : 0) - pitchNow) * Math.min(1, dt * 3);
+      // The intro's whip: looking away, then a snap round onto the boss with a little overshoot.
+      { const ik = (now - introAt - 1500) / 900; if (ik >= -0.6 && ik < 0) look = 0.45 * Math.min(1, (ik + 0.6) / 0.3); else if (ik >= 0 && ik < 1) { const e = 1 + 2.7 * (ik - 1) ** 3 + 1.7 * (ik - 1) ** 2; look = 0.45 * (1 - e); } }
       // SCOUT AHEAD: the camera runs on around the next corner, waits, and comes back.
       const sc = (now - scoutAt) / 7000, reach = Math.min(0.12, 10 / (map.layout.len || 30));
       scoutNow = sc >= 0 && sc < 1 ? reach * (sc < 0.35 ? Math.sin(sc / 0.35 * Math.PI / 2) : sc > 0.65 ? Math.cos((sc - 0.65) / 0.35 * Math.PI / 2) : 1) : 0;
@@ -1072,14 +1106,16 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     asideK += ((state.aside && state.phase === 'boss' ? 1 : 0) - asideK) * 0.04;
     // KEEP THE MIDDLE CLEAR (2026-12-06: "I'm usually in the center ... I'm blocking a lot of the shit from behind me"):
     // the arena's camera looks a little past the boss, so it stands in the right third, not behind the host.
-    const pose = arenaPose(eyePose(map.layout, map.grid, Math.min(0.99, shown + scoutNow)), arenaK), ang = asideAng(pose, pose.ang + look), fov = FOV, batt = (0.25 + 0.75 * Math.max(0, Math.min(1, state.battery ?? 1))) * (map.layout.hw ? momentDim(state.shed, shared()) : 1);
+    const pose = arenaPose(eyePose(map.layout, map.grid, Math.min(0.99, shown + scoutNow)), arenaK), ang = asideAng(pose, pose.ang + look), introK = (clockNow - introAt) / 5200, fov = FOV * (introK >= 0.48 && introK < 1 ? 1 - 0.24 * Math.min(1, (introK - 0.48) / 0.1, (1 - introK) / 0.15) : 1), batt = (0.25 + 0.75 * Math.max(0, Math.min(1, state.battery ?? 1))) * (map.layout.hw ? momentDim(state.shed, shared()) : 1);
     const dirX = Math.cos(ang), dirY = Math.sin(ang), planeX = -dirY * fov, planeY = dirX * fov;
     const tm = shared(), N = GRID, zone = map.zone;
     // BOSS ATTACKS in the arena (2026-11-12): 3.6 seconds each, all show.
     const atkA = atk ? (clockNow - atk.at) / 3600 : -1, atkOn = atkA >= 0 && atkA < 1, mv = atkOn ? atk.move : '';
     const env = atkOn ? Math.min(1, atkA / 0.15, (1 - atkA) / 0.2) : 0; // in, hold, out
     const lunge = mv === 'chomp' || mv === 'snatch' ? Math.max(0, Math.sin(Math.min(1, atkA / 0.7) * Math.PI)) * (mv === 'chomp' ? 0.75 : 0.6) : 0;
-    const atkShake = !atkOn ? 0 : (mv === 'chomp' ? Math.sin(tm * 47) * lunge * VH * 0.05 : mv === 'trash' ? Math.sin(tm * 41) * env * VH * 0.025 : mv === 'fire' || mv === 'barrage' ? Math.sin(tm * 33) * env * VH * 0.01 : 0);
+    const atkShake = !atkOn ? 0 : (mv === 'chomp' ? Math.sin(tm * 47) * lunge * VH * 0.05 : mv === 'trash' ? Math.sin(tm * 41) * env * VH * 0.025 : mv === 'fire' || mv === 'barrage' ? Math.sin(tm * 33) * env * VH * 0.01 : mv === 'smash' && atkA > 0.4 && atkA < 0.75 ? Math.sin(tm * 61) * (1 - (atkA - 0.4) / 0.35) * VH * 0.07 : mv === 'saber' ? Math.sin(tm * 29) * env * VH * 0.006 : 0);
+    // SMASH: up into a leap, then down onto the floor at 0.4.
+    const hop = mv === 'smash' ? (atkA < 0.32 ? Math.sin(atkA / 0.32 * Math.PI / 2) * 0.45 : atkA < 0.4 ? 0.45 * (1 - (atkA - 0.32) / 0.08) : 0) : 0;
     if (atk && atkA >= 1) atk = null;
     // Breathing while standing; a dip as you climb down the trapdoor.
     const dip = (clockNow - dipAt) / 1600, breathe = walking ? 0 : Math.sin(tm * 1.3) * VH * 0.006;
@@ -1091,6 +1127,8 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // THE MINI-MAP (2026-11-12): it fills in as you walk -- what's within 3 cells of you.
     lastPose = pose;
     for (let y = Math.max(0, Math.floor(pose.y) - 3); y <= Math.min(N - 1, Math.floor(pose.y) + 3); y++) for (let x = Math.max(0, Math.floor(pose.x) - 3); x <= Math.min(N - 1, Math.floor(pose.x) + 3); x++) if ((x + 0.5 - pose.x) ** 2 + (y + 0.5 - pose.y) ** 2 <= 10) revealed[y * N + x] = 1;
+    // THE GARAGE IN 3D (2026-12-07): the 3D scene draws this floor; the crawl only walks it and hands over its camera.
+    if (headless) { cam3 = { x: pose.x, y: pose.y, ang, prog: shown, fov: fov / FOV, shift: (horizon - (VH >> 1)) / VH, boss, atk: mv, atkA, hop: typeof hop === 'number' ? hop : 0, lunge, koT: (clockNow - koAt) / 2600, hitT: (clockNow - hitAt) / 220, bigT: (clockNow - bigAt) / 3400, introK, arriveT: (clockNow - arriveAt) / 1500, bossAt: map.layout.bossAt || (map.layout.boss ? [map.layout.boss[0] + map.layout.boss[2] / 2, map.layout.boss[1] + map.layout.boss[3] / 2] : null), arena: !!map.layout.arena, streetT: streetT(), saleT: (clockNow - saleAt) / 700, boost: BOOST }; return; }
     // The cracked wall: how far chat has smashed it (0-3), and once it's open, rubble and dust.
     const sec = map.layout.secret, crackSt = state.secret ? (state.secret.broken ? 3 : Math.min(3, Math.floor((state.secret.frac || 0) * 3) + ((state.secret.frac || 0) > 0 ? 1 : 0))) : 0;
     if (sec && state.secret?.broken && map.grid[sec.wall[1]][sec.wall[0]]) { map.grid[sec.wall[1]][sec.wall[0]] = 0; if (!first2) crumbleAt = clockNow; }
@@ -1193,7 +1231,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
         // A torch: its flame dances (2026-11-12: "are the torches animated?").
         if (cell === 19 && tx >= 9 && tx <= 22 && ty >= 1 && ty <= 16) { const fc = torchFlame(tx, ty, x); if (fc) { data[i] = fc[0]; data[i + 1] = fc[1]; data[i + 2] = fc[2]; continue; } if (ty <= 15) { const si = (ty * T + tx) * 3, st = textures[17]; data[i] = st[si] * light + pal.fog[0] * (1 - light); data[i + 1] = st[si + 1] * light + pal.fog[1] * (1 - light); data[i + 2] = st[si + 2] * light + pal.fog[2] * (1 - light); continue; } }
         if (cell === 25 && crackSt && T === tw) { const c = CRACK[ty * 32 + tx]; if (c && c <= crackSt) { const leak = crackSt >= 3 && Math.abs(tx - 16) + Math.abs(ty - 15) < 9; data[i] = leak ? 255 : 14; data[i + 1] = leak ? 196 : 10; data[i + 2] = leak ? 70 : 12; continue; } }
-        if (cell === 29 && t[ti] === 255 && t[ti + 1] === 0 && t[ti + 2] === 255) { const run = map.garage?.get(my * N + mx), U = (side ? mx : my) + wx, c = streetPixel((flip ? -U : U) - (run ? run.uc : 0), vy, tm, day); data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; continue; }
+        if (cell === 29 && t[ti] === 255 && t[ti + 1] === 0 && t[ti + 2] === 255) { const run = map.garage?.get(my * N + mx), U = (side ? mx : my) + wx, c = streetPixel((flip ? -U : U) - (run ? run.uc : 0), vy, streetT(), day); data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; continue; }
         if (cell === 24 && t[ti] === 255 && t[ti + 1] === 0 && t[ti + 2] === 255) { const c = windowSky(tx, ty, wx, x); data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; continue; }
         let r0 = t[ti], g0 = t[ti + 1], b0 = t[ti + 2];
         if (dec && tw === T) { const di = (ty * 32 + tx) * 4, da = dec[di + 3] / 255; if (da) { r0 += (dec[di] - r0) * da; g0 += (dec[di + 1] - g0) * da; b0 += (dec[di + 2] - b0) * da; } }
@@ -1229,18 +1267,24 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       if (m.kind === 'raccoon') { at(d, cross, 'raccoon'); at(d - 0.05, cross + 0.18, 'comics', { lift: 0.08, scale: 0.4 }); }
       else if (m.kind === 'parade') for (let k = 0; k < 3; k++) at(d + k * 0.15, cross - k * 0.45, 'raccoon');
       else if (m.kind === 'cat') at(d, 1.35 - 2.7 * f, 'cat');
+      else if (m.kind === 'forklift') at(d + 0.2, -1.5 + 3 * f, 'forklift');
       else if (m.kind === 'duck') { at(d, cross, 'duck'); at(d + 0.1, cross - 0.3, 'duck'); }
       else if (m.kind === 'ghost') at(d, Math.sin(f * Math.PI * 2) * 0.9, 'ghost', { lift: 0.25 + Math.sin(f * 9) * 0.05 });
       else if (m.kind === 'snowball') at(Math.max(0.5, d * (1 - f)), 0.2, 'snowball', { lift: 0.35 + Math.sin(f * Math.PI) * 0.2, swoop: true }); } }
+    // THE BIG SALE's boxes, out ahead: they drop in, shake, then burst (3.4 s).
+    { const bt = (clockNow - bigAt) / 3400; if (bt >= 0 && bt < 0.32) { const fx0 = Math.cos(pose.ang), fy0 = Math.sin(pose.ang), drop = Math.max(0, 1 - bt / 0.08), shk = bt > 0.12 ? Math.sin(tm * 60) * 0.03 : 0; for (let k = -1; k <= 1; k++) list.push({ x: pose.x + fx0 * (1.9 + Math.abs(k) * 0.2) - fy0 * (k * 0.55 + shk), y: pose.y + fy0 * (1.9 + Math.abs(k) * 0.2) + fx0 * (k * 0.55 + shk), kind: 'cardbox', moment: true, lift: drop * 0.8 }); } }
     // What came out: an opened long box's item hovers over it; the vault's over its pedestal.
     for (const pr of props) {
       if (pr.kind === 'lockbox' && state.boxes?.[pr.idx]) list.push({ x: pr.x, y: pr.y, kind: 'pic', float: true, idx: 970 + pr.idx, lift: 0.32 + Math.sin(tm * 2 + pr.idx) * 0.03 });
       if (pr.kind === 'pedestal' && state.secret?.broken) list.push({ x: pr.x, y: pr.y, kind: 'pic', float: true, idx: 990, lift: 0.62 + Math.sin(tm * 1.6) * 0.04 });
     }
+    // The delivery: the courier (two steps, the box in his arms, then walking off), the boxes left, the sold book over the new one.
+    { const cu = courierAt(clockNow); if (cu) list.push({ x: cu.x, y: cu.y, kind: cu.back ? (cu.step ? 'courierback' : 'courierback2') : cu.carry ? (cu.step ? 'courier' : 'courier2') : 'courierback', moment: true, face: cu.face, lift: cu.step ? 0.01 : 0 });
+      for (const p of parcels) { const fall = p.kind === 'comics' ? Math.max(0, 1 - (clockNow - p.at) / 400) : 0; list.push({ x: p.x, y: p.y, kind: p.kind || 'parcel', moment: true, scale: p.kind === 'comics' ? 0.55 : undefined, lift: p.stack * 0.11 + fall * fall * 0.6 }); const pk = (clockNow - p.at) / 4500; if (pk >= 0 && pk < 1 && p.idx >= 0 && pics.length) list.push({ x: p.x, y: p.y, kind: 'pic', float: true, moment: true, idx: p.idx, lift: 0.3 + p.stack * 0.11 + Math.min(1, pk * 5) * 0.12 + Math.sin(tm * 3) * 0.02 }); } }
     if (state.merchant) { const mp = eyePose(map.layout, map.grid, Math.min(0.99, shown + 1.8 / (map.layout.len || 30))); list.push({ x: mp.x, y: mp.y, kind: 'merchant', idx: 960, face: mp.ang + Math.PI, lift: Math.sin(tm * 2) * 0.01 }); near.push({ x: mp.x, y: mp.y, torch: true, f: 0.9 + 0.1 * Math.sin(tm * 7) }); }
     // The boss holds up one of the store's items (2026-11-12: "boss taunts with your products").
     if (boss && bossPx && state.bossItem >= 0 && pics.length) { const [bx, by, bw, bh] = map.layout.boss, bx0 = map.layout.bossAt?.[0] ?? bx + bw / 2, by0 = map.layout.bossAt?.[1] ?? by + bh / 2, k = 0.55; list.push({ x: bx0 + (pose.x - bx0) * 0.12 - Math.cos(pose.ang + Math.PI / 2) * k, y: by0 + (pose.y - by0) * 0.12 - Math.sin(pose.ang + Math.PI / 2) * k, kind: 'pic', float: true, idx: state.bossItem, lift: (map.layout.arena ? 0.62 : 0.5) + Math.sin(tm * 3.2) * 0.05 + (atkOn ? 0.1 : 0) }); }
-    if (boss && bossPx) { const [bx, by, bw, bh] = map.layout.boss, bx0 = map.layout.bossAt?.[0] ?? bx + bw / 2, by0 = map.layout.bossAt?.[1] ?? by + bh / 2, side = mv === 'snatch' ? Math.sin(atkA * Math.PI * 3) * 0.5 * lunge : 0; list.push({ x: bx0 + (pose.x - bx0) * lunge - Math.sin(pose.ang) * side, y: by0 + (pose.y - by0) * lunge + Math.cos(pose.ang) * side, kind: 'boss', lift: map.layout.arena ? 0.06 + Math.sin(tm * 3.2) * 0.04 : 0 }); }
+    if (boss && bossPx) { const [bx, by, bw, bh] = map.layout.boss, bx0 = map.layout.bossAt?.[0] ?? bx + bw / 2, by0 = map.layout.bossAt?.[1] ?? by + bh / 2, side = mv === 'snatch' ? Math.sin(atkA * Math.PI * 3) * 0.5 * lunge : 0; list.push({ x: bx0 + (pose.x - bx0) * lunge - Math.sin(pose.ang) * side, y: by0 + (pose.y - by0) * lunge + Math.cos(pose.ang) * side, kind: 'boss', lift: (map.layout.arena ? 0.06 + Math.sin(tm * 3.2) * 0.04 : 0) + hop }); }
     const inv = 1 / (planeX * dirY - dirX * planeY);
     lastView = { pose, dirX, dirY, planeX, planeY, inv, horizon };
     list.map(s => ({ ...s, d: (s.x - pose.x) ** 2 + (s.y - pose.y) ** 2 })).sort((a, b) => b.d - a.d).forEach(s => {
@@ -1314,7 +1358,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // Whole-screen moments (the jaws, the flood, a hit's flash, your breath): on the front layer when there is one.
     const scr = (i, col, a) => { if (FG) fx(i, col, a, 0); else if (!FRONT) { data[i] += (col[0] - data[i]) * a; data[i + 1] += (col[1] - data[i + 1]) * a; data[i + 2] += (col[2] - data[i + 2]) * a; } };
     // A soft glow (a light's halo) around a point in the hall.
-    const glowAt = (x, y, z, r, col, a) => { const rx = x - pose.x, ry = y - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry); if (tY <= 0.25) return; const sx = (VW / 2) * (1 + tX / tY), sy = horizon + (0.5 - z) * VH / tY, rr = Math.max(2, r * VH / tY);
+    const glowAt = (x, y, z, r, col, a) => { const rx = x - pose.x, ry = y - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry); if (tY <= 0.25) return; const sx = (VW / 2) * (1 + tX / tY), sy = horizon + (0.5 - z) * VH / tY, rr = Math.max(2, r * VH / tY * (1 + (BOOST - 1) * 0.5));
       for (let yy = Math.max(0, Math.floor(sy - rr)); yy <= Math.min(VH - 1, sy + rr); yy++) for (let xx = Math.max(0, Math.floor(sx - rr)); xx <= Math.min(VW - 1, sx + rr); xx++) { if (tY > zbuf[xx] + 0.3) continue; const d = Math.hypot(xx - sx, yy - sy) / rr; if (d < 1) fx((yy * VW + xx) * 4, col, a * (1 - d) * (1 - d), tY); } };
     // The air (2026-11-12: "more atmospheric ... critters, particles"): dust in
     // the light, fireflies in the garden shed, drips where it's flooded, embers
@@ -1386,7 +1430,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
         const z = rain ? 0.22 - ph * 0.22 : wth === 'clear' ? 0.45 + Math.sin(tm * 0.7 + m) * 0.15 : 0.62 - ph * 0.6;
         const col = rain ? [150, 175, 210] : wth === 'snow' ? [240, 244, 255] : wth === 'leaves' ? [[206, 110, 30], [170, 60, 22], [226, 168, 40]][m % 3] : [255, 236, 170];
         const rx = x - pose.x, ry = y - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry); if (tY <= 0.25) continue;
-        const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY), w = tY < 2 ? 2 : 1;
+        const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY), w = Math.round((tY < 2 ? 2 : 1) * BOOST);
         for (let yy = sy; yy < sy + w; yy++) for (let xx = sx; xx < sx + w; xx++) { if (xx < 0 || xx >= VW || yy < 0 || yy >= VH || tY > zbuf[xx]) continue; fx((yy * VW + xx) * 4, col, 0.9, tY); }
       }
     }
@@ -1398,11 +1442,25 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       const nest = rooms.some(([ax, ay, aw, ah, th]) => th != null && ROOM_THEMES[th]?.tex === 21 && pose.x >= ax - 1 && pose.x < ax + aw + 1 && pose.y >= ay - 1 && pose.y < ay + ah + 1), dg = nest ? [0.88, 1.08, 0.9] : [0.9, 0.96, 1.1];
       const m = [0, 1, 2].map(k => GR[k] * (1 - fogMix) + dg[k] * fogMix);
       if (Math.abs(m[0] - 1) + Math.abs(m[1] - 1) + Math.abs(m[2] - 1) > 0.02) for (let i = 0; i < data.length; i += 4) { data[i] *= m[0]; data[i + 1] *= m[1]; data[i + 2] *= m[2]; } }
+    // THE SHED EVENTS (2026-12-07), over the whole view (not on the front layer over the hosts).
+    const ev = !FG && map.layout.hw && !boss ? momentAt(state.shed, tm) : null; camText = '';
+    if (ev?.kind === 'rising') { const f = ev.f, rise = f < 0.3 ? f / 0.3 : f < 0.75 ? 1 : 1 - (f - 0.75) / 0.25, lvl = VH - VH * 0.5 * rise;
+      for (let x = 0; x < VW; x++) { const top = Math.floor(lvl + (Math.sin((x >> 3) * 0.9 + tm * 4) > 0 ? 3 : 0)); for (let y = Math.max(0, top); y < VH; y++) { const i = (y * VW + x) * 4, foam = y - top < 3, bub = ((x * 7 + y * 13 + Math.floor(tm * 6) * 31) % 397) === 0; const c = foam || bub ? [252, 252, 252] : y - top < 6 ? [60, 188, 252] : [0, 88, 248]; const a = foam || bub ? 1 : 0.62; data[i] += (c[0] - data[i]) * a; data[i + 1] += (c[1] - data[i + 1]) * a; data[i + 2] += (c[2] - data[i + 2]) * a; } } }
+    if (ev?.kind === 'drift') { const f = ev.f, grow = f < 0.7 ? f / 0.7 : 1, fall = 1 + 3 * (f < 0.85 ? 1 : (1 - f) / 0.15);
+      for (let k = 0; k < 160 * fall; k++) { const x = Math.floor((k * 73.3 + tm * (12 + (k % 3) * 9) + Math.sin(tm + k) * 6) % VW), y = Math.floor((k * 131.7 + tm * (26 + (k % 5) * 11)) % VH); for (let yy = y; yy < Math.min(VH, y + 2); yy++) for (let xx = x; xx < Math.min(VW, x + 2); xx++) { const i = (yy * VW + xx) * 4; data[i] = data[i + 1] = 245; data[i + 2] = 255; } }
+      for (let x = 0; x < VW; x++) { const u = x / VW, h = VH * grow * (0.1 + 0.16 * (Math.abs(u - 0.5) * 2) ** 1.5 + 0.03 * Math.sin(x * 0.09) + 0.02 * Math.sin(x * 0.23 + 1)); for (let y = Math.max(0, Math.floor(VH - h)); y < VH; y++) { const i = (y * VW + x) * 4, sh = 0.86 + 0.14 * Math.min(1, (y - (VH - h)) / 8); data[i] = 232 * sh; data[i + 1] = 240 * sh; data[i + 2] = 255 * sh; } } }
+    if (ev?.kind === 'blackout') { const f = ev.f, flash = f < 0.12 ? (f < 0.03 || (f > 0.06 && f < 0.08) ? 0.8 : 0) : f > 0.5 && f < 0.52 ? 0.35 : 0, out = f < 0.1 ? 0 : f < 0.86 ? 1 : (Math.floor(f * 60) % 2 ? 0.6 : 0.2) * (1 - (f - 0.86) / 0.14);
+      const cx = VW / 2 + Math.sin(tm * 0.9) * VW * 0.12, cy = VH * 0.56 + Math.sin(tm * 1.7) * VH * 0.04, r = VH * 0.36;
+      if (out > 0) for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) { const dd = Math.hypot(x - cx, (y - cy) * 1.2) / r, lit = dd < 1 ? 1 - 0.35 * dd * dd : Math.max(0.05, 0.65 - (dd - 1) * 2.5) * 0.12, k = 1 - out * (1 - lit), i = (y * VW + x) * 4; data[i] *= k * 1.04; data[i + 1] *= k; data[i + 2] *= k * 0.92; }
+      if (flash) for (let i = 0; i < data.length; i += 4) { data[i] += (235 - data[i]) * flash; data[i + 1] += (240 - data[i + 1]) * flash; data[i + 2] += (255 - data[i + 2]) * flash; } }
+    if (ev?.kind === 'cctv') { const f = ev.f, cam = 1 + Math.floor(f * 3) % 3, cut = (f * 3) % 1 < 0.04;
+      for (let y = 0; y < VH; y++) { const scan = y % 2 ? 0.78 : 1, jit = ((Math.floor(tm * 20) * 7 + y) % 53) === 0 ? 1 : 0; for (let x = 0; x < VW; x++) { const i = (y * VW + x) * 4, g = (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11), v = 1 - 0.55 * (((x / VW - 0.5) ** 2 + (y / VH - 0.5) ** 2) * 2.2), n = (hashN(x, y, Math.floor(tm * 15)) - 0.5) * 34, lum = cut ? 230 : Math.max(0, (g * 1.15 + n) * v * scan + jit * 60); data[i] = lum * 0.72; data[i + 1] = lum; data[i + 2] = lum * 0.78; } }
+      const t = new Date(Date.now() + clockOffset); camText = 'CAM 0' + cam + '|' + [t.getHours(), t.getMinutes(), t.getSeconds()].map(n => String(n).padStart(2, '0')).join(':'); }
     if (!FG && shedK > 0.02 && (day === 'sunset' || day === 'night')) { const m = day === 'sunset' ? [1.1, 0.9, 0.72] : [0.52, 0.58, 0.82]; for (let i = 0; i < data.length; i += 4) { data[i] *= 1 + (m[0] - 1) * shedK; data[i + 1] *= 1 + (m[1] - 1) * shedK; data[i + 2] *= 1 + (m[2] - 1) * shedK; } }
     // The boss's attack, in the room with you.
     if (atkOn && boss) {
       const B = map.layout.bossAt || [map.layout.boss[0] + map.layout.boss[2] / 2, map.layout.boss[1] + map.layout.boss[3] / 2];
-      const dot = (x, y, z, r, col, sq = false) => { const rx = x - pose.x, ry = y - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry); if (tY <= 0.2) return; const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY), rr = Math.max(1, Math.round(r * VH / tY)); for (let yy = sy - rr; yy <= sy + rr; yy++) for (let xx = sx - rr; xx <= sx + rr; xx++) { if (xx < 0 || xx >= VW || yy < 0 || yy >= VH || tY > zbuf[xx] + 0.3 || (!sq && (xx - sx) ** 2 + (yy - sy) ** 2 > rr * rr) || (sq && Math.abs(yy - sy) > rr * 0.6)) continue; const band = sq && yy - sy < -rr * 0.25; fx((yy * VW + xx) * 4, band ? [230, 40, 50] : col, 0.94, tY); } };
+      const dot = (x, y, z, r, col, sq = false) => { const rx = x - pose.x, ry = y - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry); if (tY <= 0.2) return; const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY), rr = Math.max(1, Math.round(r * VH / tY * BOOST)); for (let yy = sy - rr; yy <= sy + rr; yy++) for (let xx = sx - rr; xx <= sx + rr; xx++) { if (xx < 0 || xx >= VW || yy < 0 || yy >= VH || tY > zbuf[xx] + 0.3 || (!sq && (xx - sx) ** 2 + (yy - sy) ** 2 > rr * rr) || (sq && Math.abs(yy - sy) > rr * 0.6)) continue; const band = sq && yy - sy < -rr * 0.25; fx((yy * VW + xx) * 4, band ? [230, 40, 50] : col, 0.94, tY); } };
       // From the boss's mouth toward you, spread a little each way (a fixed spread).
       const stream = (n, speed, spread, z0, z1, r, cols, gap = 0, sq = false) => { for (let k = 0; k < n; k++) { const ph = ((atkA * speed + k / n) % 1), wob = Math.sin(k * 2.4) * spread * ph, w = Math.cos(k * 1.7) * Math.min(0.25, spread * 0.2) * ph; if (atkA * speed < k / n * gap) continue; dot(B[0] + (pose.x - B[0]) * ph * 0.95 - Math.sin(pose.ang) * wob, B[1] + (pose.y - B[1]) * ph * 0.95 + Math.cos(pose.ang) * wob, z0 + (z1 - z0) * ph + w, r * (0.5 + ph), cols[k % cols.length], sq); } };
       if (mv === 'fire') stream(48, 2.2, 0.9, 0.62, 0.35, 0.05, [[255, 220, 90], [255, 140, 30], [240, 70, 20], [255, 250, 200]]);
@@ -1424,6 +1482,18 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       if (mv === 'barrage') stream(26, 1.5, 0.9, 0.6, 0.45, 0.07, [[250, 250, 240], [255, 236, 150], [240, 240, 255]], 1, true); // price tags flying at you
       if (mv === 'curse') { stream(18, 0.9, 1.6, 0.75, 0.5, 0.06, [[140, 255, 150], [200, 120, 255]]); for (let k = 0; k < 16; k++) { const a = tm * 1.8 + k * 0.39, r = 0.9 + Math.sin(tm * 2 + k) * 0.25; dot(pose.x + Math.cos(a) * r, pose.y + Math.sin(a) * r, 0.5 + Math.sin(a * 2) * 0.25, 0.06, k % 2 ? [120, 255, 140] : [200, 120, 255]); } }
       if (mv === 'trash') for (let k = 0; k < 28; k++) { const fall = Math.min(1, Math.max(0, atkA * 2.2 - k * 0.07)), bounce = fall >= 1 ? Math.abs(Math.sin((atkA * 2.2 - k * 0.07 - 1) * 9)) * 0.08 * Math.max(0, 1 - (atkA * 2.2 - k * 0.07 - 1)) : 0; dot(pose.x + Math.cos(k * 2.1) * (0.4 + (k % 3) * 0.35) + Math.cos(pose.ang) * 1.6, pose.y + Math.sin(k * 2.1) * (0.4 + (k % 3) * 0.35) + Math.sin(pose.ang) * 1.6, 1 - fall * 0.92 + bounce, 0.08 + (k % 3) * 0.02, [[150, 156, 166], [201, 138, 60], [70, 70, 76], [90, 140, 70]][k % 4]); }
+      // SMASH (Smashley): the leap, the slam -- a shock ring across the floor, boards and junk thrown up at you, a flash.
+      if (mv === 'smash' && atkA >= 0.4) { const imp = atkA - 0.4;
+        for (let k = 0; k < 36; k++) { const a = k / 36 * Math.PI * 2, r = 0.2 + imp * 4.2; dot(B[0] + Math.cos(a) * r, B[1] + Math.sin(a) * r, 0.02, 0.035, [255, 240, 200]); }
+        for (let k = 0; k < 30; k++) { const a = k * 2.399, sp = 0.6 + (k % 5) * 0.12, ph = Math.min(1, imp * 2.4), r = 0.25 + ph * sp * 1.6; dot(B[0] + Math.cos(a) * r + (pose.x - B[0]) * ph * 0.3, B[1] + Math.sin(a) * r + (pose.y - B[1]) * ph * 0.3, 0.05 + Math.sin(ph * Math.PI) * (0.3 + (k % 4) * 0.1), 0.035 + (k % 3) * 0.015, [[120, 84, 50], [160, 160, 150], [80, 200, 70], [230, 226, 210]][k % 4], k % 2 === 0); }
+        if (imp < 0.06) for (let i = 0; i < data.length; i += 4) scr(i, [210, 255, 200], 0.6 * (1 - imp / 0.06)); }
+      // SABER (Jedi Squirrel): the blade hums on beside it, grows to full length, then swings -- and a green wave comes at you.
+      if (mv === 'saber') { const lx = -Math.sin(pose.ang), ly = Math.cos(pose.ang), len = 0.85 * Math.min(1, atkA / 0.15), sw = atkA < 0.35 ? 0 : Math.sin((atkA - 0.35) * 9) * 0.55, hum = 0.9 + 0.1 * Math.sin(tm * 40);
+        const bx = B[0] + (pose.x - B[0]) * 0.1 + lx * 0.38, by = B[1] + (pose.y - B[1]) * 0.1 + ly * 0.38;
+        glowAt(bx, by, 0.55, 0.9, [120, 255, 140], 0.45 * env * hum);
+        for (let k = 0; k <= 24; k++) { const q = k / 24 * len, x = bx + lx * sw * q, y = by + ly * sw * q, z = 0.28 + q * (1 - Math.abs(sw) * 0.3); dot(x, y, z, 0.045 * hum, [110, 255, 130]); }
+        for (let k = 0; k <= 24; k++) { const q = k / 24 * len, x = bx + lx * sw * q, y = by + ly * sw * q, z = 0.28 + q * (1 - Math.abs(sw) * 0.3); dot(x, y, z, 0.018, [240, 255, 240]); }
+        if (atkA > 0.4) stream(16, 1.1, 1.2, 0.6, 0.45, 0.05, [[120, 255, 140], [220, 255, 220]]); }
       // CHOMP: the jaws snap shut on the screen at the lunge's peak.
       if (mv === 'chomp' && lunge > 0.55) { const shut = Math.min(1, (lunge - 0.55) / 0.2) * VH * 0.32; for (let x = 0; x < VW; x++) { const tooth = (x % 12) < 6 ? (x % 12) : 12 - (x % 12), hT = shut + tooth * 1.4; for (let y = 0; y < VH; y++) if (y < hT || y > VH - hT) scr((y * VW + x) * 4, [245, 240, 225], 1); } }
       // FLOOD: the water rises up the screen, waves on top.
@@ -1431,7 +1501,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       // The whole room takes the attack's colour.
       // SNATCH: it grabs your flashlight -- the room goes dark, then it's back.
       const dark = mv === 'snatch' ? 0.15 + 0.85 * (1 - Math.max(0, Math.min(1, (atkA - 0.35) / 0.08, (0.8 - atkA) / 0.08))) : 1;
-      const tint = mv === 'snatch' ? [dark, dark, dark * 1.05] : { fire: [1.25, 0.95, 0.7], curse: [0.7, 1.2, 0.85], barrage: [1.08, 1.08, 1.08], flood: [0.85, 0.95, 1.15] }[mv];
+      const tint = mv === 'snatch' ? [dark, dark, dark * 1.05] : { fire: [1.25, 0.95, 0.7], curse: [0.7, 1.2, 0.85], barrage: [1.08, 1.08, 1.08], flood: [0.85, 0.95, 1.15], smash: [0.95, 1.1, 0.9], saber: [0.85, 1.12, 0.9] }[mv];
       const e2 = mv === 'snatch' ? 1 : env;
       if (tint && !FG) for (let i = 0; i < data.length; i += 4) { data[i] *= 1 + (tint[0] - 1) * e2; data[i + 1] *= 1 + (tint[1] - 1) * e2; data[i + 2] *= 1 + (tint[2] - 1) * e2; }
     }
@@ -1448,7 +1518,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       const Bk = map.layout.bossAt || [map.layout.boss[0] + map.layout.boss[2] / 2, map.layout.boss[1] + map.layout.boss[3] / 2];
       for (let k = 0; k < 36; k++) { const ph = Math.min(1, kt * 1.8 + (k % 6) * 0.03), wob = Math.sin(k * 2.4) * 1.1 * ph, z = 0.6 + Math.sin(ph * Math.PI) * 0.35 - ph * 0.3 + Math.cos(k * 1.7) * 0.1;
         const x = Bk[0] + (pose.x - Bk[0]) * ph * 0.92 - Math.sin(pose.ang) * wob, y = Bk[1] + (pose.y - Bk[1]) * ph * 0.92 + Math.cos(pose.ang) * wob, rx = x - pose.x, ry = y - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry); if (tY <= 0.25) continue;
-        const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY), r = Math.max(1, Math.round(0.035 * VH / tY)), spin = Math.abs(Math.sin(tm * 9 + k));
+        const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY), r = Math.max(1, Math.round(0.035 * VH / tY * BOOST)), spin = Math.abs(Math.sin(tm * 9 + k));
         for (let yy = -r; yy <= r; yy++) for (let xx = -Math.ceil(r * spin); xx <= Math.ceil(r * spin); xx++) { const X = sx + xx, Y = sy + yy; if (X < 0 || X >= VW || Y < 0 || Y >= VH || tY > zbuf[X] + 0.3) continue; fx((Y * VW + X) * 4, xx === 0 ? [255, 250, 200] : [255, 200, 40], 1, tY); } }
       if (kt < 0.1) for (let i = 0; i < data.length; i += 4) scr(i, [255, 255, 255], 0.55 * (1 - kt / 0.1));
     }
@@ -1461,8 +1531,22 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       glowAt(pr.x, pr.y, 0.4, 0.9 * (1 - b) + 0.2, [255, 236, 150], 0.7 * (1 - b));
       for (let k = 0; k < 40; k++) { const a = k * 2.399, sp = 0.35 + (k % 7) * 0.08, r = sp * b * 1.4, z = 0.25 + b * (1.1 + (k % 5) * 0.12) - b * b * 1.2;
         const rx = pr.x + Math.cos(a) * r - pose.x, ry = pr.y + Math.sin(a) * r - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry); if (tY <= 0.25) continue;
-        const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY), w = tY < 2 ? 2 : 1;
+        const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY), w = Math.round((tY < 2 ? 2 : 1) * BOOST);
         for (let yy = sy; yy < sy + w; yy++) for (let xx = sx; xx < sx + w; xx++) { if (xx < 0 || xx >= VW || yy < 0 || yy >= VH || tY > zbuf[xx] + 0.2) continue; fx((yy * VW + xx) * 4, k % 3 ? [255, 214, 70] : [255, 255, 230], 1 - b * 0.6, tY); } } }
+    // THE BIG SALE's burst: cardboard flaps and the store's comics, end over end, up and out at you.
+    { const bt = (clockNow - bigAt) / 3400; if (bt >= 0.3 && bt < 1) { const b = (bt - 0.3) / 0.7, fx0 = Math.cos(pose.ang), fy0 = Math.sin(pose.ang);
+      if (b < 0.06 && !FG) for (let i = 0; i < data.length; i += 4) scr(i, [255, 244, 200], 0.5 * (1 - b / 0.06));
+      for (let n = 0; n < 30; n++) { const k = n % 3 - 1, ox = pose.x + fx0 * (1.9 + Math.abs(k) * 0.2) - fy0 * k * 0.55, oy = pose.y + fy0 * (1.9 + Math.abs(k) * 0.2) + fx0 * k * 0.55, a = n * 2.399, sp = 0.5 + (n % 5) * 0.12, ph = Math.min(1, b * 1.3 + (n % 4) * 0.02);
+        const toward = n % 3 ? 0.95 : 0.5, x = ox + (pose.x - ox) * ph * toward + Math.cos(a) * sp * ph, y = oy + (pose.y - oy) * ph * toward + Math.sin(a) * sp * ph, z = 0.2 + Math.sin(ph * Math.PI) * (0.3 + (n % 3) * 0.1) + ph * 0.2;
+        const rx = x - pose.x, ry = y - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry); if (tY <= 0.2) continue;
+        const sx = Math.floor((VW / 2) * (1 + tX / tY)), sy = horizon + Math.floor((0.5 - z) * VH / tY), flap = n >= 22, hh = Math.max(3, Math.round((flap ? 0.07 : 0.12) * VH / tY)), turn = Math.cos(tm * (6 + n % 3) + n * 1.3), ww = Math.max(1, Math.round(hh * 0.68 * Math.abs(turn)));
+        const pd = !flap && pics.length ? pics[n % pics.length] : null;
+        for (let yy = sy - (hh >> 1); yy < sy + (hh >> 1); yy++) for (let xx = sx - (ww >> 1); xx < sx + (ww >> 1) + 1; xx++) {
+          if (xx < 0 || xx >= VW || yy < 0 || yy >= VH || tY > zbuf[xx] + 0.3) continue;
+          const u = (xx - (sx - (ww >> 1))) / Math.max(1, ww), v = (yy - (sy - (hh >> 1))) / hh, edge = u < 0.06 || u > 0.94 || v < 0.04 || v > 0.96;
+          let col = flap ? [196, 148, 88] : [[235, 60, 60], [60, 120, 235], [250, 210, 50], [70, 190, 90]][n % 4]; if (edge) col = [20, 16, 24]; else if (pd && turn > 0) { const ti = (Math.min(PIC_H - 1, Math.floor(v * PIC_H)) * PIC_W + Math.min(PIC_W - 1, Math.floor(u * PIC_W))) * 3; col = [pd[ti], pd[ti + 1], pd[ti + 2]]; } else if (!flap && v < 0.18) col = [245, 240, 225];
+          fx((yy * VW + xx) * 4, col, 0.97, tY);
+        } } } }
     // A sale landing on the boss: a white flash over everything (on the front layer, over the hosts).
     const hitT = (clockNow - hitAt) / 220; if (boss && hitT >= 0 && hitT < 1) for (let i = 0; i < data.length; i += 4) scr(i, [255, 255, 255], 0.38 * (1 - hitT));
     // Cold down there: your breath fogs in front of you now and then while you stand.
@@ -1483,8 +1567,14 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // texture on them -- can't tell what they are"): clean colours, so the
     // items on the walls read on camera.
     tick++;
+    // A sale: the lights pulse gold for a moment.
+    { const sp = (clockNow - saleAt) / 700; if (!FG && sp >= 0 && sp < 1) for (let i = 0; i < data.length; i += 4) { const a = 0.16 * (1 - sp); data[i] += (255 - data[i]) * a; data[i + 1] += (214 - data[i + 1]) * a; data[i + 2] += (90 - data[i + 2]) * a; } }
+    // The intro's black bars, top and bottom (not on the front layer over the hosts).
+    if (!FG && introK >= 0 && introK < 1) { const bar = Math.round(VH * 0.12 * Math.min(1, introK / 0.08, (1 - introK) / 0.12)); for (let y = 0; y < bar; y++) for (let x = 0; x < VW; x++) { const i = (y * VW + x) * 4, j = ((VH - 1 - y) * VW + x) * 4; data[i] = data[i + 1] = data[i + 2] = 0; data[j] = data[j + 1] = data[j + 2] = 0; } }
     if (state.shed === EIGHT_BIT) nesify(data, VW, VH, FG);
     ctx.putImageData(img, 0, 0);
+    // The security camera's labels: which camera, REC blinking, the time.
+    if (camText) { const [cam, time] = camText.split('|'), fs = Math.max(8, Math.round(VH / 22)); ctx.save(); ctx.font = `bold ${fs}px monospace`; ctx.textBaseline = 'top'; ctx.fillStyle = '#e8ffe8'; ctx.fillText(cam, fs, VH - fs * 2.2); ctx.textAlign = 'right'; ctx.fillText(time, VW - fs, VH - fs * 2.2); if (Math.floor(clockNow / 500) % 2) { ctx.fillStyle = '#ff3030'; ctx.beginPath(); ctx.arc(VW - fs * 4.6, fs * 1.9, fs * 0.4, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#e8ffe8'; ctx.fillText('REC', VW - fs, fs * 1.4); } ctx.restore(); }
   }
   return {
     set, setBoss, onPeek: fn => { listeners.peek = fn; },
@@ -1526,7 +1616,25 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // The store item you're walking right past (its index in setPictures' list), for a sharp close-up.
     nearItem() { return seenPic && clockNow - seenPic.at < 400 ? seenPic.i : -1; },
     // The boss's attack in the arena: 'fire' | 'flood' | 'barrage' | 'chomp' | 'snatch' | 'curse' | 'trash'.
-    attack(move) { atk = { move: ['fire', 'flood', 'barrage', 'chomp', 'snatch', 'curse', 'trash', 'comics'].includes(move) ? move : 'chomp', at: performance.now() }; },
+    attack(move) { atk = { move: ATTACKS.includes(move) ? move : 'chomp', at: performance.now() }; },
+    // A BIG SALE (2026-12-07): long boxes drop in ahead of you, shake, burst, and the store's comics fly out at you.
+    bigSale() { bigAt = performance.now(); },
+    // A SALE: the courier brings it in (idx: the sold item's picture, -1 for none); in THE GARAGE the van pulls up too.
+    // (2026-12-07: "Off this week. On next week and only in the garage shed. And I like the books piling up"): with
+    // courier false the sold book just drops onto the pile (no courier), the pile grows all floor.
+    sale(idx = -1, { courier: withCourier = true } = {}) { const now = performance.now(); saleAt = now; const p = lastPose; if (!p) return; const fx = Math.cos(p.ang), fy = Math.sin(p.ang), side = (parcels.length % 3 - 1) * 0.45, open = (x, y) => map.grid[Math.floor(y)]?.[Math.floor(x)] === 0;
+      let far = 3.6; while (far > 1.8 && !open(p.x + fx * far, p.y + fy * far)) far -= 0.3; let dx = p.x + fx * 1.4 - fy * side, dy = p.y + fy * 1.4 + fx * side; if (!open(dx, dy)) { dx = p.x + fx * 1.4; dy = p.y + fy * 1.4; }
+      const id = Number.isInteger(idx) ? idx : -1;
+      if (!withCourier) { const near = parcels.filter(q => Math.hypot(q.x - dx, q.y - dy) < 0.3).length; parcels.push({ x: dx, y: dy, idx: id, at: now, stack: near, kind: 'comics' }); if (parcels.length > 16) parcels.shift(); return; }
+      courier = { at: now, idx: id, sx: p.x + fx * far, sy: p.y + fy * far, dx, dy, dropped: false }; },
+    // STREAM BOOST on or off.
+    setBoost(on) { BOOST = on === false ? 1 : 1.8; },
+    // THE GARAGE IN 3D: stop drawing (the 3D scene takes over) but keep walking; its camera, and what's on the floor.
+    setHeadless(on) { headless = !!on; if (!on) cam3 = null; },
+    camera: () => cam3,
+    scene: () => ({ map, props, state, pics, courier: courierAt(performance.now()), parcels }),
+    // The boss walks out: into the arena, the camera snaps round onto it and pushes in, then (3 s in) its signature move.
+    intro(move) { introAt = performance.now(); clearTimeout(introT); introT = setTimeout(() => { atk = { move: ATTACKS.includes(move) ? move : 'chomp', at: performance.now() }; }, 3000); },
     // Where the camera's looking right now (the props in front follow the hall, not the screen).
     view() { return { look, pitch: pitchNow, scout: scoutNow, fov: FOV }; },
     // The host's joystick: { yaw, pitch } (-1..1) to look; { action: 'scout' | 'back' }.

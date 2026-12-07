@@ -56,13 +56,35 @@ assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').some(p => p.kind ==
   assert.ok(driver, 'the driver walks the box up');
   assert.ok(fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8').includes('mana-pocket-label-logo.png'), 'our logo on the van'); }
 // BACKGROUND MOMENTS: one every MOMENT_EVERY seconds, in turn, the same on every screen.
-{ const seen = new Set(); for (let t = 0; t < F.MOMENT_EVERY * 5; t += 0.5) { const m = F.momentAt('THE BIG SHED', t); if (m) { seen.add(m.kind); assert.ok(m.f >= 0 && m.f < 1); } }
-  assert.ok(['parade', 'cat', 'ghost', 'lights', 'raccoon'].every(k => seen.has(k)), 'every moment comes round');
+{ const seen = new Set(); for (let t = 0; t < F.MOMENT_EVERY * 6; t += 0.5) { const m = F.momentAt('THE BIG SHED', t); if (m) { seen.add(m.kind); assert.ok(m.f >= 0 && m.f < 1); } }
+  assert.ok(['forklift', 'parade', 'cat', 'ghost', 'lights', 'raccoon'].every(k => seen.has(k)), 'every moment comes round');
   assert.deepEqual(F.momentAt('THE STORM SHED', 1234.5), F.momentAt('THE STORM SHED', 1234.5));
-  let dark = false; for (let t = 0; t < 400; t += 0.5) if (F.momentDim('THE STORM SHED', t) < 0.2) dark = true; assert.ok(dark, 'the lights go out now and then'); }
+  let dark = false; for (let t = 0; t < 400; t += 0.5) if (F.momentDim('THE NIGHT SHIFT SHED', t) < 0.2) dark = true; assert.ok(dark, 'the lights go out now and then'); }
+  // Each shed's own event (2026-12-07): the water rising, snow at the door, the storm's blackout, the night shift's cameras, the forklift.
+  for (const [shed, kind] of [['THE 8-BIT SHED', 'rising'], ['THE SNOWED-IN SHED', 'drift'], ['THE STORM SHED', 'blackout'], ['THE NIGHT SHIFT SHED', 'cctv'], ['THE BIG SHED', 'forklift']]) { let hit = false; for (let t = 0; t < 400; t += 0.5) if (F.momentAt(shed, t)?.kind === kind) hit = true; assert.ok(hit, kind + ' in ' + shed); }
 // THE 8-BIT SHED: floor 1, chunky pixels in the console colours.
 { assert.equal(D.DUNGEON_SETS.wk1210.sheds[0], F.EIGHT_BIT);
   const W = 256, H = 8, px = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < px.length; i += 4) { px[i] = (i * 7) % 255; px[i + 1] = (i * 3) % 255; px[i + 2] = (i * 11) % 255; px[i + 3] = 255; }
   F.nesify(px, W, H); const pal = new Set(F.NES_COLORS.map(c => c.join(','))); for (let i = 0; i < px.length; i += 4) assert.ok(pal.has([px[i], px[i + 1], px[i + 2]].join(',')), 'only the palette');
   assert.equal(px[0], px[4], 'chunky pixels'); }
+// 2026-12-07: the boss intro and signature moves, the big sale, the 3D garage.
+{ assert.ok(F.ATTACKS.includes('smash') && F.ATTACKS.includes('saber'));
+  const B = await import('../scripts/live-studio-bosses.mjs'); assert.equal(B.BOSSES.smashley.move, 'smash'); assert.equal(B.BOSSES.squirrel.move, 'saber');
+  for (const id of ['fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel']) assert.ok(B.BOSSES[id].sig, 'a signature move: ' + id);
+  const fs = await import('node:fs'), src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8');
+  for (const k of ['intro(move)', 'bigSale()', 'setHeadless(on)', 'camera: () => cam3']) assert.ok(src.includes(k), k);
+  assert.ok(bg.includes("fp.intro?.(") && bg.includes("fp?.bigSale?.()") && bg.includes("import('./garage-3d.mjs?v=3')"));
+  assert.ok(ov.includes('fp?.intro?.(') && ov.includes("e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}") && ov.includes('garage3dFloor(d)'));
+  const G = await import('../scripts/garage-3d.mjs'); assert.equal(typeof G.createGarage3D, 'function');
+  // The garage is one room now, the door always in view, and the street on the studio's clock (2026-12-07).
+  const g3 = fs.readFileSync('scripts/garage-3d.mjs', 'utf8');
+  for (const k of ['const STATIONS', 'const LAP = 150', 'function frontPage', 'function dog(', 'function cat(', 'function bird(', 'sale(idx = -1)']) assert.ok(g3.includes(k), k);
+  assert.ok(!/Math\.random/.test(g3), 'the street runs on the clock, never chance');
+  assert.ok(src.includes('prog: shown') && bg.includes('if (g3On) g3?.sale?.(si);') && bg.includes('|| g3On /* the 3D garage is one room: no map */')); }
+// 2026-12-07: the delivery on every sale, stream boost, the settings.
+{ const fs = await import('node:fs'), src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8'), ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8');
+  for (const k of ['sale(idx = -1, { courier: withCourier = true } = {})', 'setBoost(on)', "'courier'", "'parcel'", 'streetT()']) assert.ok(src.includes(k), k);
+  assert.ok(bg.includes("settings0.deliveries !== false && stats?.dungeon?.wide) { const si = picUrls.indexOf(stage.now?.image); fp?.sale?.(si, ") && bg.includes("{ courier: stats.dungeon.shed === 'THE GARAGE' }") && bg.includes('setBoost?.('));
+  assert.ok(ov.includes("settings.deliveries!==false&&stats?.dungeon?.wide){const o={courier:stats.dungeon.shed==='THE GARAGE'};"));
+  const M = await import('../scripts/live-studio-model.mjs'); for (const k of ['streamBoost', 'deliveries', 'garage3d']) { assert.equal(M.DEFAULT_STUDIO[k], true, k); assert.ok(ctl.includes("box('" + k + "'"), k); } }
 console.log('next week dungeon set checks passed');
