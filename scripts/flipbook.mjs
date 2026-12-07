@@ -80,9 +80,12 @@ const AUTO_ORDER = ['flip', 'wall', 'versus', 'flip', 'mystery', 'wanted', 'flip
 export const WALL_PAGE = 90, WALL_COVER_MS = 2400;
 export const cleanWanted = list => (Array.isArray(list) ? list : []).map(w => ({ title: str(w?.title, 90), image: https(w?.image) })).filter(w => w.title && w.image).slice(0, 5);
 // What each game can use this week.
+// COVER VS COVER only ever puts up two different covers (store, 2026-12-07: "cover A or cover A? Why are we voting for the
+// same cover?" -- a book's two editions both called Cover A): one cover per name and per picture, no placeholders.
+export const vsCovers = b => { const seen = new Set(), out = []; for (const c of b?.covers || []) { const kl = 'L' + String(c.label || '').trim().toUpperCase(), ki = 'I' + c.image; if (c.soon || seen.has(kl) || seen.has(ki)) continue; seen.add(kl); seen.add(ki); out.push(c); } return out; };
 export function gamePools(flip) {
   const items = flip?.items || [], covers = items.flatMap((b, i) => b.covers.map((c, j) => ({ i, j, b, c }))).filter(x => !x.c.soon); // no games on a placeholder
-  return { covers, versus: items.filter(b => b.covers.length >= 2), mystery: covers.filter(x => x.c.tag).length >= 3 ? covers.filter(x => x.c.tag) : covers,
+  return { covers, versus: items.filter(b => vsCovers(b).length >= 2), mystery: covers.filter(x => x.c.tag).length >= 3 ? covers.filter(x => x.c.tag) : covers,
     artist: covers.filter(x => x.c.artist || (x.b.covers.length === 1 && x.b.coverArtist)), wanted: flip?.wanted || [] };
 }
 const canShow = (kind, pools) => kind === 'flip' || kind === 'wall' ? pools.covers.length > 0 : (pools[kind] || []).length > 0;
@@ -106,7 +109,7 @@ export function segmentAt(flip, now) {
 // The game's picks, stepping through the week (a stride so it moves around the alphabet).
 export function gamePick(flip, seg) {
   const p = gamePools(flip), at = (list, step) => list.length ? list[(seg.k * step) % list.length] : null;
-  if (seg.kind === 'versus') { const b = at(p.versus, 7); if (!b) return null; const other = 1 + (seg.k % (b.covers.length - 1)); return { b, a: b.covers[0], z: b.covers[other] }; }
+  if (seg.kind === 'versus') { const b = at(p.versus, 7); if (!b) return null; const vc = vsCovers(b), other = 1 + (seg.k % (vc.length - 1)); return { b, a: vc[0], z: vc[other] }; }
   if (seg.kind === 'mystery') return at(p.mystery, 11);
   if (seg.kind === 'artist') return at(p.artist, 13);
   if (seg.kind === 'wall') { const pages = Math.max(1, Math.ceil(p.covers.length / WALL_PAGE)), page = seg.k % pages; return { page, pages, tiles: p.covers.slice(page * WALL_PAGE, page * WALL_PAGE + WALL_PAGE) }; }

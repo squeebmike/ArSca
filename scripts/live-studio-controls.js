@@ -2,7 +2,7 @@
   'use strict';
   const host=document.getElementById('mana-live-studio');if(!host)return;
   // The game modules the remote loads, versioned (2026-11-13: a phone kept an old beasts.mjs, so the Beasts demo did nothing). Bump with each change to them.
-  const STUDIO_V='2026.12.07.2';
+  const STUDIO_V='2026.12.07.3';
   host.className='mana-controls';
   // ByteRider_97's reactions and their keyboard shortcuts (store: "how to control him?").
   const MASCOT_KEYS=[['happy','HAPPY','1'],['smug','SMUG','2'],['wink','WINK','3'],['laughing','LAUGH','4'],['love','LOVE','5'],['surprised','SURPRISED','6'],['angry','ANGRY','7'],['dizzy','DIZZY','8'],['sad','SAD','9'],['thinking','THINK','0'],
@@ -284,7 +284,10 @@
       const days=[...new Set((data||[]).map(r=>String(r.foc_date).slice(0,10)))],next=days.find(d=>d>=today)||days[days.length-1]||'';
       sel.replaceChildren(...days.map(d=>{const o=document.createElement('option');o.value=d;o.textContent='FOC '+mdy(d)+(d===next?' (next)':d<today?' (past)':'');return o;}));sel.value=next;fbWeeksFor=id;}
     {const d=host.querySelector('.fb-ctl');if(d)d.addEventListener('toggle',()=>{if(d.open)fbWeeks().catch(e=>{status.textContent=e.message;});});}
-    const NOT_COMIC=/\b(TP|HC|GN|SC|OMNIBUS|VOL\.?|VOLUME|COLLECTION|POSTER|BUTTONS?|NET|STATUE|FIGURE|PIN|T-?SHIRT|PLUSH|MAGNET|BOX SET|TRADE PAPERBACK|HARDCOVER|DELUXE|EDITION)\b/i;
+    const NOT_COMIC_WORDS=/\b(TP|HC|GN|SC|OMNIBUS|VOL\.?|VOLUME|COLLECTION|POSTER|BUTTONS?|NET|STATUE|FIGURE|PIN|T-?SHIRT|PLUSH|MAGNET|BOX SET|TRADE PAPERBACK|HARDCOVER|DELUXE|EDITION)\b/i;
+    // A numbered issue is a comic even with EDITION / DELUXE / NET in it (2026-12-07: FOC 12/7 dropped AMAZING SPIDER-MAN #10
+    // FACSIMILE EDITION and two EC TORTURED HEARTS covers) -- only a collected book or a bundle with a number is left out.
+    const NOT_COMIC={test:t=>NOT_COMIC_WORDS.test(t)&&(!/#\s?\d/.test(t)||/\b(TP|HC|GN|OMNIBUS|TRADE PAPERBACK|HARDCOVER|BOX SET|BUNDLE OF \d+)\b/i.test(t))};
     const flipBooks=async()=>{const {sb,id}=fbSb();await fbWeeks();const week=host.querySelector('#fb-week').value,dist=host.querySelector('#fb-dist').value,comics=host.querySelector('#fb-comics').checked;
       if(!week)throw Error('No FOC weeks loaded yet (import a FOC list first).');
       let cq=sb.from('foc_cycles').select('id,distributor').eq('store_id',id).eq('foc_date',week);if(dist)cq=cq.eq('distributor',dist);
