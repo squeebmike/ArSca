@@ -1,5 +1,5 @@
 import {DEFAULT_STUDIO, COMBO_WINDOW_MS, EFFECT_LABELS, publicStats, emptyStats, marqueeLines, hypeNow, hypeAfterSale, HYPE_MOOD, HYPE_MAX} from './live-studio-model.mjs';
-import {bossById, drawBoss} from './live-studio-bosses.mjs?v=5';
+import {bossById, drawBoss} from './live-studio-bosses.mjs?v=6';
 import {createByteRider} from './byterider.mjs';
 import {roomById} from './live-studio-dungeon.mjs';
 const $=id=>document.getElementById(id);
@@ -174,7 +174,7 @@ setInterval(turnCenterLine,1000);
 // Mana walks you down the floor's hallways; it stops to rummage at fixed
 // spots; the boss waits in the last room. The weapon chat picked is in hand.
 let fp=null,fpBoss='',fpOn=false;const fpBossCanvas=document.createElement('canvas');
-import('./shed-crawl-fp.mjs?v=24').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
+import('./shed-crawl-fp.mjs?v=25').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
   // The 3D props (Duke Nukem style): photographed once from 8 angles.
   import('./prop-models.mjs?v=3').then(pm=>{baked=pm.bakeProps({size:64});if(baked){fp.setModels(baked);front?.setModels(baked);}}).catch(e=>console.warn('[studio] 3D props off:',e?.message||e));
   fp.onPeek(showPeek);
@@ -202,14 +202,14 @@ function paintCrawl(d,center){
   if(!show)return;
   const batt=batteryNow(d);
   if(win&&fp){
-    fp.set({floor:d.floor,shed:d.shed,pct:d.pct,phase:d.phase,chests:[0,1,2].map(k=>(d.opened||[]).includes(k)),boxes:[0,1].map(k=>!!d.boxes?.[k]?.open),secret:d.secret?{frac:d.secret.frac,broken:d.secret.broken}:null,merchant:stats.vote?.kind==='merchant',day:fpLib.dayPhase(stats.startedAt,Date.now()+offset),weather:fpLib.weatherFor(d.floor,Date.now()+offset),battery:batt,fork:d.fork||''});
+    fp.set({floor:fpLib.crawlKey(d.floor,d.wide),shed:d.shed,pct:d.pct,phase:d.phase,chests:[0,1,2].map(k=>(d.opened||[]).includes(k)),boxes:[0,1].map(k=>!!d.boxes?.[k]?.open),secret:d.secret?{frac:d.secret.frac,broken:d.secret.broken}:null,merchant:stats.vote?.kind==='merchant',day:fpLib.dayPhase(stats.startedAt,Date.now()+offset),weather:fpLib.shedWeather(d.shed)||fpLib.weatherFor(d.floor,Date.now()+offset),battery:batt,fork:d.fork||''});
     // The boss in the arena: the 3D model, moving (flat pixel art without WebGL).
     if(fpBoss!==d.boss.character){fpBoss=d.boss.character;let anim=null;if(fpBoss==='fister'){setGauntlet();setTimeout(()=>{if(fpBoss!=='fister')return;try{const a2=gl3d?.bakeBoss?.('fister',{size:96});if(a2)fp.setBoss(a2);}catch{}},4000);}try{anim=gl3d?.bakeBoss?.(fpBoss,{size:96});}catch{}if(anim)fp.setBoss(anim);else void drawBoss(fpBossCanvas,fpBoss,{size:48}).then(ok=>{if(ok)fp.setBoss(fpBossCanvas);});}
     if(!fpOn){fp.start();fpOn=true;}
     loadPictures();
   }
   // Without the window, the overlay calls out the rummaging spots itself.
-  if(!win&&fpLib){const pk=fpLib.layoutFor(d.floor).peeks,pct=d.phase==='boss'?100:d.pct;if(peekFloor!==d.floor){peekFloor=d.floor;peekPct=pct;}else{const hit=pk.find(p=>peekPct<p.at*100&&pct>=p.at*100);if(hit)showPeek(hit.label);peekPct=pct;}}
+  if(!win&&fpLib){const pk=fpLib.layoutFor(fpLib.crawlKey(d.floor,d.wide)).peeks,pct=d.phase==='boss'?100:d.pct;if(peekFloor!==d.floor){peekFloor=d.floor;peekPct=pct;}else{const hit=pk.find(p=>peekPct<p.at*100&&pct>=p.at*100);if(hit)showPeek(hit.label);peekPct=pct;}}
   const w=d.weapon;$('mana-crawl-weapon').textContent=(w?w.icon+' '+w.name+'  ·  ':'')+'FLOOR '+d.floor+' · '+(d.name?'"'+d.name+'"':d.shed)+(d.fork?' · '+(d.fork==='left'?'COLLECTOR SIDE':'BARGAIN SIDE'):'');
   $('mana-fp-hand').textContent=w?w.icon:'🔦';
   // The next treasure chest: locked until chat's goal, or how far ahead.
@@ -355,7 +355,7 @@ function paintForeground(d,center){
   const el=$('mana-fg'),on=!!d&&center&&settings.sidePictures!==false&&!!fpLib&&!beastMode()&&!paintFront(d,center);
   el.classList.toggle('mana-hidden',!on);if(!on)return;
   const pct=d.phase==='boss'?1:Math.max(0,Math.min(1,d.pct/100));
-  if(fgFloor!==d.floor){fgFloor=d.floor;fgShown=pct;}
+  if(fgFloor!==fpLib.crawlKey(d.floor,d.wide)){fgFloor=fpLib.crawlKey(d.floor,d.wide);fgShown=pct;}
   fgTarget=pct;fgOpened=d.opened||[];fgBoxes=(d.boxes||[]).filter(b=>b.open).map(b=>b.k);
   el.style.top=Math.max(0,settings.y-62-350)+'px';
 }
@@ -391,7 +391,7 @@ function fgFrame(now){
   if(now-fgLast<50||$('mana-fg').classList.contains('mana-hidden'))return;const dt=Math.min(0.2,(now-(fgLast||now))/1000);fgLast=now;
   const ps=fp?.peekState?.();if(ps&&Number.isFinite(ps.shown)&&fp.floor?.()===fgFloor)fgShown=ps.shown;else if(fgShown<0)fgShown=fgTarget;else if(fgShown<fgTarget){const L0=fpLib.layoutFor(fgFloor),len=L0.len||fpLib.routeLength(L0);fgShown=Math.min(fgTarget,fgShown+dt*Math.max(1.6/len,(fgTarget-fgShown)/12));}else fgShown=fgTarget;
   const d=dg(),key=fgFloor+'|'+(d?.fork||'');
-  if(fgCache.key!==key){const L=fpLib.layoutFor(fgFloor);fgCache={key,L,grid:fpLib.buildMap(fgFloor,d?.fork||'').grid,props:fpLib.propsFor(L,fgFloor).filter(p=>p.kind!=='eyes')};}
+  if(fgCache.key!==key){const L=fpLib.layoutFor(fgFloor);fgCache={key,L,grid:fpLib.buildMap(fgFloor,d?.fork||'').grid,props:fpLib.propsFor(L,fgFloor,d?.shed||'').filter(p=>p.kind!=='eyes')};}
   // The camera (joystick, scout, look back, the idle glance): the props in front stay put in the hall, the camera moves past them.
   const cam=fp?.view?.()||{look:0,pitch:0,scout:0,fov:0.66},fpH=$('mana-fp')?.clientHeight||600;
   const eye=fpLib.eyePose(fgCache.L,fgCache.grid,Math.min(0.99,fgShown+cam.scout)),dx=Math.cos(eye.ang),dy=Math.sin(eye.ang);

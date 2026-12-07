@@ -49,7 +49,18 @@ const PALETTES = {
   'RACCOON-INFESTED SHED': { a: [110, 90, 60], b: [92, 74, 48], gap: [34, 26, 14], floor: [72, 62, 44], ceil: [26, 22, 14], fog: [10, 8, 4] },
   'BURNT-OUT SHED': { a: [60, 44, 36], b: [44, 32, 26], gap: [14, 8, 6], floor: [40, 32, 28], ceil: [16, 10, 8], fog: [16, 6, 2] },
   'THE SHED BENEATH THE SHED': { a: [70, 40, 90], b: [54, 30, 70], gap: [16, 6, 24], floor: [34, 22, 44], ceil: [12, 6, 18], fog: [10, 2, 16] },
+  // Next week's sheds (live-studio-dungeon.mjs DUNGEON_SETS, 2026-12-06).
+  'THE 8-BIT SHED': { a: [152, 34, 32], b: [120, 60, 0], gap: [0, 0, 0], floor: [8, 76, 196], ceil: [0, 0, 0], fog: [0, 0, 0], nes: true },
+  'THE SNOWED-IN SHED': { a: [128, 120, 116], b: [108, 102, 100], gap: [60, 70, 84], floor: [196, 206, 218], ceil: [70, 78, 92], fog: [26, 32, 44] },
+  'THE GARAGE': { a: [118, 112, 104], b: [100, 96, 90], gap: [44, 42, 40], floor: [92, 92, 90], ceil: [40, 40, 42], fog: [14, 14, 16] },
+  'THE STORM SHED': { a: [84, 80, 88], b: [68, 64, 72], gap: [22, 20, 28], floor: [52, 54, 60], ceil: [18, 18, 24], fog: [8, 8, 14] },
+  'THE OVERGROWN SHED': { a: [96, 100, 52], b: [78, 84, 42], gap: [26, 40, 14], floor: [60, 78, 36], ceil: [22, 34, 14], fog: [6, 14, 4] },
+  'THE NIGHT SHIFT SHED': { a: [60, 52, 92], b: [48, 42, 76], gap: [14, 10, 30], floor: [36, 32, 54], ceil: [12, 10, 22], fog: [4, 2, 12] },
+  'THE BIG SHED': { a: [140, 86, 44], b: [118, 72, 36], gap: [44, 24, 10], floor: [88, 64, 42], ceil: [32, 22, 14], fog: [12, 8, 4] },
 };
+// The weather each of next week's sheds always has (the others go by the time of year).
+const SHED_WEATHER = { 'THE SNOWED-IN SHED': 'snow', 'THE STORM SHED': 'storm', 'THE 8-BIT SHED': 'rain', 'THE OVERGROWN SHED': 'clear', 'THE GARAGE': 'clear' };
+export const shedWeather = shed => SHED_WEATHER[shed] || '';
 // Store, 2026-11-11: "the sheds need to vary". Every floor gets its own
 // layout, made from the floor number (a fixed seed -- the same floor is
 // always the same shed, nothing random on stream): a winding hall with wide
@@ -81,7 +92,7 @@ export function crawlStateFrom({ stats, stage = {}, urls = [], now = Date.now(),
   const d = stats?.dungeon; if (!d) return null;
   const last = Math.max(Number(stats.lastSaleAt) || 0, Number(d.lastAt) || 0), battery = last ? Math.max(0.15, Math.min(1, 1 - (now - last) / (6 * 60000))) : 1;
   const grab = bossGrabFrom(stage);
-  return { floor: d.floor, shed: d.shed, pct: d.pct, phase: Date.now() < testUntil ? 'boss' : d.phase, bossItem: grab ? urls.indexOf(grab.image) : -1, chests: [0, 1, 2].map(k => (d.opened || []).includes(k)), boxes: [0, 1].map(k => !!d.boxes?.[k]?.open), secret: d.secret ? { frac: d.secret.frac, broken: d.secret.broken } : null, merchant: stats.vote?.kind === 'merchant', day: dayPhase(stats.startedAt, now), weather: weatherFor(d.floor, now), battery, fork: d.fork || '', hideNear, aside: !!aside };
+  return { floor: crawlKey(d.floor, d.wide), shed: d.shed, pct: d.pct, phase: Date.now() < testUntil ? 'boss' : d.phase, bossItem: grab ? urls.indexOf(grab.image) : -1, chests: [0, 1, 2].map(k => (d.opened || []).includes(k)), boxes: [0, 1].map(k => !!d.boxes?.[k]?.open), secret: d.secret ? { frac: d.secret.frac, broken: d.secret.broken } : null, merchant: stats.vote?.kind === 'merchant', day: dayPhase(stats.startedAt, now), weather: shedWeather(d.shed) || weatherFor(d.floor, now), battery, fork: d.fork || '', hideNear, aside: !!aside };
 }
 // TIME OF DAY (2026-11-12): the show starts in the morning and goes on into
 // the night -- by how long it's been since the show's first sale.
@@ -96,29 +107,37 @@ export function weatherFor(floor, now = Date.now()) {
 // The sky through a window, top to bottom, for the time of day.
 const SKY = { morning: [[255, 196, 150], [150, 196, 240]], day: [[110, 170, 245], [190, 225, 255]], sunset: [[90, 40, 110], [255, 130, 60]], night: [[8, 10, 30], [24, 30, 64]] };
 const seeded = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+// WIDER HALLS (store, 2026-12-06: "Wider paths. They seem a little narrow"): next week's sets walk 3-cell-wide halls.
+// A wide floor's layout is its own (floor + WIDE_KEY), so this week's narrow sheds never change.
+export const WIDE_KEY = 1000;
+export const crawlKey = (floor, wide = false) => (wide ? WIDE_KEY : 0) + Math.max(1, Math.floor(floor) || 1);
 export function generateLayout(floor) {
-  const N = GRID, lo = 2, hi = N - 3;
+  const hw = floor > WIDE_KEY ? 1 : 0, fl = hw ? floor - WIDE_KEY : floor; // hw: the hall's half-width past the middle cell
+  const N = GRID, lo = 2 + hw, hi = N - 3 - hw;
   for (let attempt = 0; attempt < 200; attempt++) {
     const rnd = seeded(floor * 7919 + 101 + attempt * 31), used = new Set(), key = (x, y) => x + ',' + y;
     const corners = [[lo, hi], [hi, hi], [lo, lo], [hi, lo]];
-    let [x, y] = corners[(floor - 1) % 4]; const route = [[x, y]]; used.add(key(x, y));
-    let horiz = rnd() < 0.5, ok = true;
-    const segs = 11 + Math.floor(rnd() * 5);
+    let [x, y] = corners[(fl - 1) % 4]; const route = [[x, y]]; used.add(key(x, y));
+    let horiz = rnd() < 0.5, ok = true, prevSeg = new Set([key(x, y)]);
+    const segs = hw ? 8 + Math.floor(rnd() * 4) : 11 + Math.floor(rnd() * 5);
+    // A wide hall keeps a wall between it and every other stretch: no other stretch's middle within 2 * hw + 1 cells.
+    const crowded = (cx, cy) => { for (let yy = cy - 2 * hw - 1; yy <= cy + 2 * hw + 1; yy++) for (let xx = cx - 2 * hw - 1; xx <= cx + 2 * hw + 1; xx++) if (used.has(key(xx, yy)) && !prevSeg.has(key(xx, yy))) return true; return false; };
     for (let i = 0; i < segs && ok; i++) {
       let placed = false;
       for (const sign of rnd() < 0.5 ? [1, -1] : [-1, 1]) {
-        const len = 4 + Math.floor(rnd() * 7), nx = horiz ? x + sign * len : x, ny = horiz ? y : y + sign * len;
+        const len = 4 + hw + Math.floor(rnd() * 7), nx = horiz ? x + sign * len : x, ny = horiz ? y : y + sign * len;
         if (nx < lo || nx > hi || ny < lo || ny > hi) continue;
         const cells = []; let clear = true;
-        for (let k = 1; k <= len; k++) { const cx = horiz ? x + sign * k : x, cy = horiz ? y : y + sign * k; if (used.has(key(cx, cy)) || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => used.has(key(cx + dx, cy + dy)) && !(cx + dx === x && cy + dy === y) && k === 1 ? false : used.has(key(cx + dx, cy + dy)) && k > 1)) { clear = false; break; } cells.push([cx, cy]); }
+        if (hw) { for (let k = 1; k <= len; k++) { const cx = horiz ? x + sign * k : x, cy = horiz ? y : y + sign * k; if (used.has(key(cx, cy)) || crowded(cx, cy)) { clear = false; break; } cells.push([cx, cy]); } }
+        else for (let k = 1; k <= len; k++) { const cx = horiz ? x + sign * k : x, cy = horiz ? y : y + sign * k; if (used.has(key(cx, cy)) || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => used.has(key(cx + dx, cy + dy)) && !(cx + dx === x && cy + dy === y) && k === 1 ? false : used.has(key(cx + dx, cy + dy)) && k > 1)) { clear = false; break; } cells.push([cx, cy]); }
         if (!clear) continue;
-        cells.forEach(([cx, cy]) => used.add(key(cx, cy))); x = nx; y = ny; route.push([x, y]); placed = true; break;
+        cells.forEach(([cx, cy]) => used.add(key(cx, cy))); prevSeg = new Set([key(x, y), ...cells.map(c => key(...c))]); x = nx; y = ny; route.push([x, y]); placed = true; break;
       }
-      if (!placed) ok = i >= 9;
+      if (!placed) ok = i >= (hw ? 6 : 9);
       if (!placed) break;
       horiz = !horiz;
     }
-    if (!ok || route.length < 10) continue;
+    if (!ok || route.length < (hw ? 7 : 10)) continue;
     // The boss room: 3 x 2 past the end of the hall, inside the walls.
     const [ex, ey] = route[route.length - 1], [px, py] = route[route.length - 2];
     const dx = Math.sign(ex - px), dy = Math.sign(ey - py);
@@ -133,18 +152,20 @@ export function generateLayout(floor) {
       if (big) break;
       const A = dx ? [dx > 0 ? ex + 1 - back : ex - sz + back, ey + sh, sz, sz] : [ex + sh, dy > 0 ? ey + 1 - back : ey - sz + back, sz, sz];
       let fits = A[0] >= 2 && A[1] >= 2 && A[0] + sz <= N - 2 && A[1] + sz <= N - 2;
-      for (let y = A[1] - 1; fits && y <= A[1] + sz; y++) for (let x = A[0] - 1; x <= A[0] + sz; x++) if (used.has(key(x, y)) && !lastSeg.has(key(x, y))) { fits = false; break; }
+      for (let y = A[1] - 1 - hw; fits && y <= A[1] + sz + hw; y++) for (let x = A[0] - 1 - hw; x <= A[0] + sz + hw; x++) if (used.has(key(x, y)) && !lastSeg.has(key(x, y))) { fits = false; break; }
       if (fits) { big = true; boss = A; }
       if (fits) bossAt = [A[0] + sz / 2 + dx * (sz / 2 - 1.1), A[1] + sz / 2 + dy * (sz / 2 - 1.1)];
     }
-    const L = { route, boss, arena: big, bossAt, peeks: [], rooms: [], split: DUNGEON_AT };
+    const L = { route, boss, arena: big, bossAt, peeks: [], rooms: [], split: DUNGEON_AT, ...(hw ? { hw } : {}) };
+    // A cell just past the hall's wall (wide halls): clear of every other stretch, only its own hall beside it.
+    const sideOk = (cell, cx, cy, nx, ny) => { if (!hw) return !used.has(key(...cell)); for (let yy = cell[1] - hw - 1; yy <= cell[1] + hw + 1; yy++) for (let xx = cell[0] - hw - 1; xx <= cell[0] + hw + 1; xx++) if (used.has(key(xx, yy)) && (xx - cx) * nx + (yy - cy) * ny !== 0) return false; return true; };
     // Two rummaging spots: a cell beside the hall, about a third and two thirds in.
     const picks = [PEEK_POOL[floor % 6], PEEK_POOL[(floor + 3) % 6]];
     for (const [j, at] of [[0, 0.3], [1, 0.64]]) {
       const pose = poseAt(L, at), cx = Math.floor(pose.x), cy = Math.floor(pose.y), side = j ? -1 : 1;
       const sx = Math.round(-Math.sin(pose.ang)) * side, sy = Math.round(Math.cos(pose.ang)) * side;
-      const cell = [cx + sx, cy + sy];
-      if (cell[0] < 1 || cell[1] < 1 || cell[0] > N - 2 || cell[1] > N - 2 || used.has(key(...cell))) continue;
+      const cell = [cx + sx * (1 + hw), cy + sy * (1 + hw)];
+      if (cell[0] < 1 || cell[1] < 1 || cell[0] > N - 2 || cell[1] > N - 2 || !sideOk(cell, cx, cy, sx, sy)) continue;
       L.peeks.push({ at, cell, ...(at > DUNGEON_AT ? DUNGEON_PEEKS[floor % DUNGEON_PEEKS.length] : picks[j]) });
     }
     if (L.peeks.length < 2) continue;
@@ -157,9 +178,9 @@ export function generateLayout(floor) {
     const nRooms = 4 + (rnd() < 0.5 ? 1 : 0) + (rnd() < 0.5 ? 1 : 0), usedCorners = new Set(); let shedN = 0, dunN = 0;
     for (let j = 0; j < nRooms * 3 && L.rooms.length < nRooms; j++) {
       const ci = 1 + Math.floor(rnd() * (route.length - 2)); if (usedCorners.has(ci)) continue;
-      const r = route[ci], w = 3 + (rnd() < 0.5 ? 1 : 0), h = 3 + (rnd() < 0.5 ? 1 : 0);
-      const x0 = Math.max(1, Math.min(N - 1 - w, r[0] - 1 - (w > 3 && rnd() < 0.5 ? 1 : 0)));
-      const y0 = Math.max(1, Math.min(N - 1 - h, r[1] - 1 - (h > 3 && rnd() < 0.5 ? 1 : 0)));
+      const r = route[ci], w = 3 + hw + (rnd() < 0.5 ? 1 : 0), h = 3 + hw + (rnd() < 0.5 ? 1 : 0);
+      const x0 = Math.max(1, Math.min(N - 1 - w, r[0] - 1 - hw - (w > 3 + hw && rnd() < 0.5 ? 1 : 0)));
+      const y0 = Math.max(1, Math.min(N - 1 - h, r[1] - 1 - hw - (h > 3 + hw && rnd() < 0.5 ? 1 : 0)));
       const [bx0, by0, bw0, bh0] = boss;
       if (x0 < bx0 + bw0 + 1 && x0 + w > bx0 - 1 && y0 < by0 + bh0 + 1 && y0 + h > by0 - 1) continue;
       usedCorners.add(ci);
@@ -171,8 +192,8 @@ export function generateLayout(floor) {
     for (const [at, side, tex0] of [[0.14, -1, 10], [0.33, 1, 13], [0.62, 1, 18], [0.86, -1, 20]]) {
       const tex = at > DUNGEON_AT ? (tex0 === 10 ? 18 : tex0 === 13 ? 20 : tex0) : tex0;
       const pose = poseAt(L, at), cx = Math.floor(pose.x), cy = Math.floor(pose.y);
-      const cell = [cx + Math.round(-Math.sin(pose.ang)) * side, cy + Math.round(Math.cos(pose.ang)) * side];
-      if (cell[0] < 1 || cell[1] < 1 || cell[0] > N - 2 || cell[1] > N - 2 || used.has(key(...cell)) || L.peeks.some(pk => pk.cell[0] === cell[0] && pk.cell[1] === cell[1])) continue;
+      const snx = Math.round(-Math.sin(pose.ang)) * side, sny = Math.round(Math.cos(pose.ang)) * side, cell = [cx + snx * (1 + hw), cy + sny * (1 + hw)];
+      if (cell[0] < 1 || cell[1] < 1 || cell[0] > N - 2 || cell[1] > N - 2 || !sideOk(cell, cx, cy, snx, sny) || L.peeks.some(pk => pk.cell[0] === cell[0] && pk.cell[1] === cell[1])) continue;
       L.nooks.push({ cell, tex });
     }
     // THE CRACKED WALL (2026-11-12): beside the walk, deep in the dungeon,
@@ -183,12 +204,12 @@ export function generateLayout(floor) {
       if (L.secret) break;
       const pose = poseAt(L, at), cx = Math.floor(pose.x), cy = Math.floor(pose.y), lx = Math.round(Math.cos(pose.ang)), ly = Math.round(Math.sin(pose.ang));
       for (const side of [1, -1]) {
-        const nx = Math.round(-Math.sin(pose.ang)) * side, ny = Math.round(Math.cos(pose.ang)) * side, wall = [cx + nx, cy + ny];
+        const nx = Math.round(-Math.sin(pose.ang)) * side, ny = Math.round(Math.cos(pose.ang)) * side, wall = [cx + nx * (1 + hw), cy + ny * (1 + hw)];
         const cells = [[wall[0] + nx, wall[1] + ny], [wall[0] + 2 * nx, wall[1] + 2 * ny], [wall[0] + nx + lx, wall[1] + ny + ly], [wall[0] + 2 * nx + lx, wall[1] + 2 * ny + ly]];
         const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]), room = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1];
         let ok = room[0] >= 2 && room[1] >= 2 && room[0] + room[2] <= N - 2 && room[1] + room[3] <= N - 2 && !used.has(key(...wall));
         // Two cells clear all round (so the vault's gold walls never show from another hall).
-        for (let y = room[1] - M; ok && y <= room[1] + room[3] + M - 1; y++) for (let x = room[0] - M; x <= room[0] + room[2] + M - 1; x++) if ((used.has(key(x, y)) && (M === 1 ? !(x === cx && y === cy) : (x - cx) * nx + (y - cy) * ny !== 0)) || inRect(x, y, L.boss, 0) || L.rooms.some(r => inRect(x, y, r, 0)) || L.peeks.some(pk => pk.cell[0] === x && pk.cell[1] === y) || L.nooks.some(nk => nk.cell[0] === x && nk.cell[1] === y)) { ok = false; break; }
+        for (let y = room[1] - M - 2 * hw; ok && y <= room[1] + room[3] + M + 2 * hw - 1; y++) for (let x = room[0] - M - 2 * hw; x <= room[0] + room[2] + M + 2 * hw - 1; x++) if ((used.has(key(x, y)) && (M === 1 && !hw ? !(x === cx && y === cy) : (x - cx) * nx + (y - cy) * ny !== 0)) || inRect(x, y, L.boss, 0) || L.rooms.some(r => inRect(x, y, r, 0)) || L.peeks.some(pk => pk.cell[0] === x && pk.cell[1] === y) || L.nooks.some(nk => nk.cell[0] === x && nk.cell[1] === y)) { ok = false; break; }
         if (ok && !L.peeks.some(pk => pk.cell[0] === wall[0] && pk.cell[1] === wall[1]) && !L.nooks.some(nk => nk.cell[0] === wall[0] && nk.cell[1] === wall[1])) { L.secret = { at, wall, room, n: [nx, ny] }; break; }
       }
     }
@@ -226,6 +247,9 @@ const SURFACES = {
   'GARDEN SHED': { f: 'planks', c: 'rafters' }, 'RUSTY TOOL SHED': { f: 'concrete', c: 'tin' }, 'FLOODED SHED': { f: 'wet', c: 'tarp' },
   'HAUNTED POTTING SHED': { f: 'dirt', c: 'rafters' }, 'RACCOON-INFESTED SHED': { f: 'carpet', c: 'drop' }, 'BURNT-OUT SHED': { f: 'scorched', c: 'tin' },
   'THE SHED BENEATH THE SHED': { f: 'stone', c: 'drop' },
+  'THE 8-BIT SHED': { f: 'nestile', c: 'nessky' }, 'THE SNOWED-IN SHED': { f: 'snow', c: 'rafters' }, 'THE GARAGE': { f: 'concrete', c: 'tin' },
+  'THE STORM SHED': { f: 'wet', c: 'tin' }, 'THE OVERGROWN SHED': { f: 'moss', c: 'rafters' }, 'THE NIGHT SHIFT SHED': { f: 'carpet', c: 'drop' },
+  'THE BIG SHED': { f: 'planks', c: 'rafters' },
 };
 function surfaceTex(kind) {
   const n = (x, y, k) => ((x * 73856093) ^ (y * 19349663) ^ (k * 83492791)) >>> 0;
@@ -238,6 +262,11 @@ function surfaceTex(kind) {
       else if (kind === 'wet') { c = [70, 84, 86]; const d = Math.hypot(x - 20, y - 12); if (d < 7) c = [60, 110, 140]; if (d < 5) c = [90, 150, 180]; }
       else if (kind === 'carpet') { c = ((x >> 2) + (y >> 2)) % 2 ? [120, 34, 40] : [100, 26, 34]; if (Math.hypot(x - 9, y - 22) < 4) c = [70, 50, 30]; }
       else if (kind === 'dirt') c = [78, 60, 40];
+      else if (kind === 'nestile') { const bx = x & 15, by = y & 15; c = bx === 0 || by === 0 ? [0, 30, 116] : bx === 1 || by === 1 ? [76, 154, 236] : [8, 76, 196]; px(x, y, c); continue; }
+      else if (kind === 'nesstone') { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; c = bx === 0 || by === 0 ? [0, 0, 0] : by === 1 ? [188, 188, 236] : [152, 150, 152]; px(x, y, c); continue; }
+      else if (kind === 'nessky') { c = (x * 13 + y * 7) % 61 === 0 ? [252, 252, 252] : [0, 0, 0]; px(x, y, c); continue; }
+      else if (kind === 'snow') { c = [214, 222, 232]; if (Math.hypot((x & 15) - 8, (y & 15) - 6) < 3) c = [190, 200, 214]; if ((x * 5 + y * 11) % 37 === 0) c = [150, 120, 90]; }
+      else if (kind === 'moss') { c = (x * 7 + y * 13) % 5 ? [70, 92, 40] : [92, 120, 52]; if ((y & 7) === 7) c = [50, 40, 24]; }
       else if (kind === 'scorched') { c = [52, 40, 34]; if ((x * y) % 13 === 0) c = [22, 16, 14]; }
       else if (kind === 'stone') { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; c = bx === 0 || by === 0 ? [30, 24, 40] : [70, 62, 84]; }
       else if (kind === 'cobble') { const cx = (x + ((y >> 3) % 2) * 4) % 8, cy = y % 8, e = Math.hypot(cx - 3.5, cy - 3.5); c = e > 3.6 ? [26, 24, 30] : [74 - e * 6, 70 - e * 6, 78 - e * 5]; if ((x * 7 + y * 3) % 23 === 0) c = [52, 74, 40]; }
@@ -258,14 +287,14 @@ export const layoutFor = floor => { const f = Math.max(1, Math.floor(floor) || 1
 // The grid: everything wall (1..5 = texture) except the route, the peek
 // cells and the boss room. Wall textures follow a fixed pattern.
 export function buildMap(floor, fork = '') {
-  const L = layoutFor(floor), N = GRID, grid = Array.from({ length: N }, () => Array(N).fill(1)), zone = new Uint8Array(N * N), split = L.split ?? DUNGEON_AT;
+  const L = layoutFor(floor), hw = L.hw || 0, fl = floor > WIDE_KEY ? floor - WIDE_KEY : floor, N = GRID, grid = Array.from({ length: N }, () => Array(N).fill(1)), zone = new Uint8Array(N * N), split = L.split ?? DUNGEON_AT;
   const open = (x, y) => { if (x > 0 && y > 0 && x < N - 1 && y < N - 1) grid[y][x] = 0; };
   // Each open cell is the shed (0) or the dungeon under it (1), by how far along the walk it is.
   const total = L.len || routeLength(L), mark = (x, y, z) => { if (x > 0 && y > 0 && x < N - 1 && y < N - 1) zone[y * N + x] = z; };
   let acc = 0;
   for (let i = 1; i < L.route.length; i++) {
     const [x0, y0] = L.route[i - 1], [x1, y1] = L.route[i];
-    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) { open(x, y); mark(x, y, (acc + Math.hypot(x - x0, y - y0)) / total > split ? 1 : 0); }
+    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) { const z = (acc + Math.hypot(x - x0, y - y0)) / total > split ? 1 : 0; for (let yy = y - hw; yy <= y + hw; yy++) for (let xx = x - hw; xx <= x + hw; xx++) { if (hw && grid[yy]?.[xx] === 0 && zone[yy * N + xx] <= z) continue; open(xx, yy); mark(xx, yy, z); } }
     acc += Math.hypot(x1 - x0, y1 - y0);
   }
   const [bx, by, bw, bh] = L.boss;
@@ -284,7 +313,7 @@ export function buildMap(floor, fork = '') {
   // (slabs, binders, racks), RIGHT the bargain side (long boxes, bins, packs).
   const PATTERN = fork === 'left' ? [6, 8, 4, 6, 1, 8, 4, 6, 1, 8, 6, 4] : fork === 'right' ? [3, 1, 2, 3, 7, 1, 3, 2, 1, 3, 7, 2] : [1, 4, 2, 1, 3, 6, 1, 7, 8, 1, 4, 3];
   // Each shed mixes its own extras into the walls (posters, garage doors, TVs, neon...).
-  const EXTRA = [[12, 15], [15, 13], [12, 11], [12, 14], [16, 15], [15, 12], [14, 9]][(Math.max(1, floor) - 1) % 7];
+  const EXTRA = [[12, 15], [15, 13], [12, 11], [12, 14], [16, 15], [15, 12], [14, 9]][(Math.max(1, fl) - 1) % 7];
   const pat = PATTERN.slice(); pat[floor % 12] = EXTRA[0]; pat[(floor + 6) % 12] = EXTRA[1];
   // The dungeon's walls: stone, crypt niches, rotten long boxes, cobwebs and chains.
   const DPAT = [17, 17, 21, 17, 20, 22, 17, 21, 17, 18, 20, 17];
@@ -317,7 +346,7 @@ export function buildMap(floor, fork = '') {
   for (let k = 0, step = 5 / total; k * step < 0.985; k++) {
     const t = 0.04 + k * step, p = poseAt(L, t), below = t > split;
     if (!below) { lights.push({ x: p.x, y: p.y, torch: false }); continue; }
-    const side = k % 2 ? 1 : -1, wx = Math.floor(p.x + Math.round(-Math.sin(p.ang)) * side), wy = Math.floor(p.y + Math.round(Math.cos(p.ang)) * side);
+    const side = k % 2 ? 1 : -1, wx = Math.floor(p.x + Math.round(-Math.sin(p.ang)) * side * (1 + hw)), wy = Math.floor(p.y + Math.round(Math.cos(p.ang)) * side * (1 + hw));
     if (grid[wy]?.[wx] && grid[wy][wx] < 1000 && ![5, 25, 28].includes(grid[wy][wx])) grid[wy][wx] = 19; // the torch hangs on the wall beside the walk
     lights.push({ x: p.x + (wx + 0.5 - p.x) * 0.55, y: p.y + (wy + 0.5 - p.y) * 0.55, torch: true });
   }
@@ -360,9 +389,13 @@ const fill = (px, x0, y0, w, h, col) => { for (let y = y0; y < y0 + h; y++) for 
 const FONT = { '$': '011110010011110', '1': '010110010010111', '0': '111101101101111', 'F': '111100110100100', 'N': '101111111111101', 'M': '101111111101101', 'B': '110101111101110', 'U': '101101101101111', 'Y': '101101010010010', '2': '111001111100111', '5': '111100111001111', 'S': '111100111001111', 'A': '010101111101101', 'L': '100100100100111', 'E': '111100110100111', 'C': '111100100100111', 'G': '111100101101111', 'D': '110101101101110', 'R': '110101110101101', 'T': '111010010010010', 'P': '110101110100100', 'O': '111101101101111' };
 function text(px, x, y, str, col) { [...str].forEach((ch, k) => { const g = FONT[ch]; if (!g) return; for (let i = 0; i < 15; i++) if (g[i] === '1') px(x + k * 4 + (i % 3), y + Math.floor(i / 3), col); }); }
 // Stone brick for the dungeon (no chance: the speckle is a fixed hash).
-function stone(px) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7, h = ((x * 73856093) ^ (y * 19349663)) >>> 0, k = (h % 17) - 8; px(x, y, bx === 0 || by === 0 ? [24, 22, 28] : [72 + k, 70 + k, 80 + k]); if (h % 61 === 0) px(x, y, [54, 80, 44]); } }
+function stoneTex(px) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7, h = ((x * 73856093) ^ (y * 19349663)) >>> 0, k = (h % 17) - 8; px(x, y, bx === 0 || by === 0 ? [24, 22, 28] : [72 + k, 70 + k, 80 + k]); if (h % 61 === 0) px(x, y, [54, 80, 44]); } }
 function makeTextures(p) {
-  const boards = px => { for (let x = 0; x < T; x++) for (let y = 0; y < T; y++) px(x, y, (x >> 3) % 2 ? p.a : p.b); for (let x = 7; x < T; x += 8) fill(px, x, 0, 1, T, p.gap); fill(px, 3, 6, 1, 1, [30, 30, 30]); fill(px, 19, 24, 1, 1, [30, 30, 30]); fill(px, 12, 15, 2, 2, p.gap); };
+  // In THE 8-BIT SHED the dungeon's stone is clean grey blocks too.
+  const stone = p.nes ? px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; px(x, y, bx === 0 || by === 0 ? [0, 0, 0] : by === 1 ? [188, 188, 236] : [120, 124, 136]); } } : stoneTex;
+  // THE 8-BIT SHED's walls are bricks: rows of red brick, black mortar, a highlight along each top.
+  const bricks = px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const by = y & 7, bx = (x + ((y >> 3) % 2) * 8) & 15; px(x, y, by === 7 || bx === 15 ? [0, 0, 0] : by === 0 ? [236, 106, 100] : p.a); } };
+  const boards = p.nes ? bricks : px => { for (let x = 0; x < T; x++) for (let y = 0; y < T; y++) px(x, y, (x >> 3) % 2 ? p.a : p.b); for (let x = 7; x < T; x += 8) fill(px, x, 0, 1, T, p.gap); fill(px, 3, 6, 1, 1, [30, 30, 30]); fill(px, 19, 24, 1, 1, [30, 30, 30]); fill(px, 12, 15, 2, 2, p.gap); };
   // A made-up comic cover: a color, a title band, a hero blob.
   const cover = (px, x, y, c, i) => { fill(px, x, y, 7, 10, c); fill(px, x, y, 7, 2, [240, 230, 200]); fill(px, x + 1, y, 5, 1, [200, 30, 30]); fill(px, x + 2, y + 3 + (i % 2), 3, 4, [250 - i * 20, 220, 120 + i * 20]); fill(px, x + 3, y + 3, 1, 1, [20, 20, 20]); };
   const COV = [[200, 40, 40], [40, 90, 190], [230, 170, 30], [60, 150, 70], [130, 50, 160], [20, 20, 20]];
@@ -417,6 +450,8 @@ function makeTextures(p) {
     28: tex(px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; px(x, y, bx === 0 || by === 0 ? [120, 82, 18] : [228 - (x + y) % 5 * 6, 178 - (x * 3 + y) % 7 * 5, 50]); } [[5, 4, [230, 40, 60]], [21, 12, [60, 140, 255]], [10, 20, [60, 220, 120]], [26, 27, [200, 80, 255]]].forEach(([x, y, c]) => fill(px, x, y, 3, 3, c)); }),
     // 23 the arena: dark stone, a glowing red rune circle, an iron chain.
     23: tex(px => { stone(px); for (let a = 0; a < 40; a++) { const r = a / 40 * Math.PI * 2; px(16 + Math.round(Math.cos(r) * 9), 15 + Math.round(Math.sin(r) * 9), [235, 44, 30]); } for (let k = -6; k <= 6; k++) { px(16 + k, 15 + Math.round(k * 0.6), [255, 90, 40]); px(16 + k, 15 - Math.round(k * 0.6), [255, 90, 40]); } for (let y = 0; y < 30; y += 3) { fill(px, 3, y, 3, 2, [96, 92, 100]); fill(px, 27, y + 1, 3, 2, [96, 92, 100]); } }),
+    // 29 THE GARAGE's open door: the rolled-up door along the top; below it the street, drawn live (streetPixel).
+    29: tex(px => { fill(px, 0, 0, T, T, [255, 0, 255]); for (let y = 0; y < 5; y++) fill(px, 0, y, T, 1, y % 2 ? [92, 96, 104] : [146, 152, 162]); fill(px, 0, 5, T, 1, [36, 36, 40]); }),
     // 24 an open window: a wooden frame and sill; the magenta is drawn as the sky outside.
     24: tex(px => { boards(px); fill(px, 4, 4, 24, 20, [74, 46, 22]); fill(px, 6, 6, 20, 16, [255, 0, 255]); fill(px, 15, 6, 2, 16, [74, 46, 22]); fill(px, 3, 24, 26, 2, [120, 80, 42]); fill(px, 3, 26, 26, 1, [60, 36, 16]); }),
     8: tex(px => { fill(px, 0, 0, T, T, [30, 30, 36]); fill(px, 1, 1, 30, 30, [70, 70, 80]); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const x = 2 + c * 10, y = 2 + r * 10, k = COV[(r * 3 + c) % COV.length]; fill(px, x, y, 8, 9, [220, 210, 160]); fill(px, x + 1, y + 1, 6, 4, k); fill(px, x + 1, y + 6, 6, 1, [60, 60, 60]); fill(px, x + 1, y + 7, 4, 1, [120, 120, 120]); px(x, y, [255, 255, 255]); } }),
@@ -468,6 +503,9 @@ const SPRITES = {
   bat: ['a..............a', '.aa....bb....aa.', '..aaa.bbbb.aaa..', '....aabrrbaa....', '......bbbb......'],
   bat2: ['.......bb.......', '......bbbb......', '....aabrrbaa....', '..aaa.bbbb.aaa..', '.aa..........aa.', 'a..............a'],
   spider: ['.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '...l...w...l....', '....l.bbb.l.....', '..llbbbbbbbll...', '....bbrbrbb.....', '..ll.bbbbb.ll...', '....l.....l.....'],
+  // A shed ghost (next week's moments): a sheet with eyes, a wavy hem.
+  ghost: ['......wwww......', '....wwwwwwww....', '...wwwwwwwwww...', '...wwkwwwwkww...', '...wwkwwwwkww...', '...wwwwwwwwww...', '..wwwwwkkwwwww..', 'www.wwwkkwwww.ww', 'ww..wwwwwwwww..w', '....wwwwwwwww...', '....wwwwwwwwww..', '...wwwwwwwwwww..', '...wwwwwwwwwwww.', '..wwwwwwwwwwwww.', '..ww.wwww..wwww.', '..w...ww....ww..'],
+  snowball: ['......wwww......', '....wwwwwwww....', '...wwwwwwwwbw...', '..wwwwwwwwwbbw..', '..wwwwwwwwwwbw..', '..wwwwwwwwwwbw..', '...wwwwwwwwbw...', '....wwwwwwww....', '......wwww......'],
   cat: ['...k...k........', '...kk.kk........', '...kkkkk........', '...kykyk........', '...kkkkk........', '....kkk.........', '...kkkkkk.......', '..kkkkkkkk...k..', '..kkkkkkkk..k...', '..kkkkkkkkkk....'],
   // Treasure chests: shut, and open once chat hits its goal.
   // Treasure chests (2026-11-12: "the chests need to be better looking, I don't
@@ -477,6 +515,7 @@ const SPRITES = {
   chestopen: ['..s....s....s...', '...aaaaaaaaaa...', '..abbybbbbybba..', '.aaaayaaaayaaaa.', '.cccccccccccccc.', '.cyycyycyycyycc.', '.gggggggggggggg.', '.abbbybwwbybbba.', '.abbbybbbbybbba.', '.abbbybbbbybbba.', '.abbbybbbbybbba.', '.aaaaaaaaaaaaaa.', '.d............d.'],
 };
 const SPRITE_COLORS = {
+  ghost: { w: [236, 240, 255], k: [30, 30, 50] }, snowball: { w: [244, 248, 255], b: [180, 196, 220] },
   dollarbin: { a: [40, 26, 14], b: [200, 40, 40], w: [250, 240, 200], $: [20, 120, 30], 1: [20, 120, 30], c: [200, 40, 40], d: [40, 90, 190], e: [230, 170, 30], f: [60, 150, 70], g: [160, 120, 70] },
   comics: { c: [200, 40, 40], d: [40, 90, 190], e: [230, 170, 30], f: [130, 50, 160] },
   cardbox: { a: [120, 120, 130], w: [240, 240, 236], b: [40, 40, 40] },
@@ -529,7 +568,7 @@ const ANIM = {
 };
 // What glows in the dark (screens, flames, crystals, eyes) and how big each prop stands.
 const SPRITE_GLOW = { chest: 'ygw', chestopen: 'ygwcs', arcade: 'msw', tv: 'sz', barrel: 'fy', crystal: 'cd', lavalamp: 'gl', candles: 'f', raccoon: 'w', cat: 'y', brazier: 'fy', bat: 'r', bat2: 'r', spider: 'r' };
-const SPRITE_SIZE = { chest: 0.85, chestopen: 0.85, arcade: 0.95, fridge: 0.7, skeleton: 0.85, tv: 0.6, gumball: 0.6, lavalamp: 0.5, duck: 0.3, candles: 0.4, cone: 0.45, mower: 0.55, gnome: 0.5, crystal: 0.6, barrel: 0.6, trashcan: 0.6, raccoon: 0.45, cat: 0.4, bones: 0.3, coffin: 0.5, brazier: 0.55, trapdoor: 0.45, rat: 0.16, rat2: 0.16, bat: 0.2, bat2: 0.2, spider: 0.5 };
+const SPRITE_SIZE = { ghost: 0.55, snowball: 0.22, chest: 0.85, chestopen: 0.85, arcade: 0.95, fridge: 0.7, skeleton: 0.85, tv: 0.6, gumball: 0.6, lavalamp: 0.5, duck: 0.3, candles: 0.4, cone: 0.45, mower: 0.55, gnome: 0.5, crystal: 0.6, barrel: 0.6, trashcan: 0.6, raccoon: 0.45, cat: 0.4, bones: 0.3, coffin: 0.5, brazier: 0.55, trapdoor: 0.45, rat: 0.16, rat2: 0.16, bat: 0.2, bat2: 0.2, spider: 0.5 };
 // The 3D-only props drawn flat when the 3D photos aren't there (no WebGL).
 const FLAT = { pedestal: 'crystal', merchant: 'figure', lockbox: 'cardbox', lockboxopen: 'comics', longbox: 'cardbox', longboxopen: 'comics', longboxstack: 'cardbox', shortbox: 'cardbox', crate: 'dollarbin' };
 // Each 3D prop's photo, as a share of the wall's height.
@@ -574,12 +613,16 @@ export function drawSprite(ctx, kind, px = 10, shade = 1) {
 
 // Where the props sit: fixed spots along each stretch of the route.
 // 'pic' is one of the store's items in a top loader on a little stand.
+// Next week's sheds' own things, by name.
+const NEW_SHED_PROPS = { 'THE 8-BIT SHED': ['duck', 'bucket', 'barrel', 'duck'], 'THE SNOWED-IN SHED': ['gnome', 'barrel', 'fridge', 'cone'], 'THE GARAGE': ['mower', 'cone', 'fridge', 'trashcan'],
+  'THE STORM SHED': ['barrel', 'bucket', 'trashcan', 'cone'], 'THE OVERGROWN SHED': ['gnome', 'cat', 'gnome', 'mower'], 'THE NIGHT SHIFT SHED': ['tv', 'pizza', 'lavalamp', 'cat'],
+  'THE BIG SHED': ['raccoon', 'arcade', 'crystal', 'gumball'] };
 const SHED_PROPS = [['gnome', 'mower', 'cone', 'cat'], ['cone', 'barrel', 'fridge', 'mower'], ['duck', 'bucket', 'duck', 'cone'], ['skeleton', 'candles', 'cat', 'crystal'], ['raccoon', 'trashcan', 'raccoon', 'pizza'], ['barrel', 'skeleton', 'trashcan', 'candles'], ['crystal', 'candles', 'skeleton', 'crystal']];
-export function propsFor(layout, floor) {
+export function propsFor(layout, floor, shed = '') {
   // THEME: this shed's own (gnomes in the garden shed, raccoons in the
   // raccoon one, skeletons and candles when it's haunted...); COOL: anywhere.
   const kinds = ['dollarbin', 'pic', 'THEME', 'comics', 'table', 'pic', 'COOL', 'comics', 'pic', 'THEME', 'cardbox', 'table', 'pic', 'figure', 'COOL', 'comics', 'THEME', 'pizza', 'eyes'], out = []; let picN = 0;
-  const theme = SHED_PROPS[(Math.min(Math.max(1, floor), SHED_PROPS.length)) - 1], cool = ['arcade', 'tv', 'gumball', 'lavalamp', 'fridge', 'cat'];
+  const hw = layout.hw || 0, theme = NEW_SHED_PROPS[shed] || SHED_PROPS[(Math.min(Math.max(1, floor), SHED_PROPS.length)) - 1], cool = ['arcade', 'tv', 'gumball', 'lavalamp', 'fridge', 'cat'];
   const deep = ['longbox', 'pic', 'bones', 'longboxopen', 'pic', 'brazier', 'longboxstack', 'pic', 'coffin', 'shortbox', 'pic', 'crate', 'skeleton', 'pic', 'longbox', 'candles', 'longboxopen', 'pic', 'crystal'], split = layout.split ?? DUNGEON_AT, total = layout.len || routeLength(layout); let acc = 0, deepN = floor;
   let themeN = 0, coolN = floor; // each in turn, so every one of them shows up
   const pick = k => k === 'THEME' ? theme[themeN++ % theme.length] : k === 'COOL' ? cool[coolN++ % cool.length] : k;
@@ -587,7 +630,7 @@ export function propsFor(layout, floor) {
     const [x0, y0] = layout.route[i - 1], [x1, y1] = layout.route[i], n = Math.max(1, Math.floor(Math.hypot(x1 - x0, y1 - y0) / 2.5));
     const segLen = Math.hypot(x1 - x0, y1 - y0);
     for (let k = 1; k <= n; k++) {
-      const f = k / (n + 1), side = (i + k) % 2 ? 0.32 : -0.32, dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
+      const f = k / (n + 1), side = ((i + k) % 2 ? 1 : -1) * (0.32 + hw * 0.9), dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
       const below = (acc + f * segLen) / total > split, k0 = kinds[(i * 3 + k + floor) % kinds.length];
       const kind = below && (k0 === 'THEME' || k0 === 'COOL' || k0 === 'pizza' || k0 === 'figure' || k0 === 'dollarbin') ? deep[deepN++ % deep.length] : pick(k0);
       out.push({ x: x0 + 0.5 + dx * f + (-dy / len) * side, y: y0 + 0.5 + dy * f + (dx / len) * side, kind, idx: picN++, face: Math.atan2(-(dx / len) * side, (dy / len) * side) });
@@ -604,11 +647,11 @@ export function propsFor(layout, floor) {
   // The vault's pedestal behind the cracked wall.
   if (layout.secret) { const [vx, vy, vw, vh] = layout.secret.room; out.push({ x: vx + vw / 2, y: vy + vh / 2, kind: 'pedestal', idx: 950, face: Math.atan2(-layout.secret.n[1], -layout.secret.n[0]) }); }
   // Two LOCKED long boxes down in the dungeon (chat's taps open them).
-  for (const [k, t] of LOCKBOX_AT.map((t, k) => [k, t])) { const p = poseAt(layout, t), side = k % 2 ? -0.36 : 0.36; out.push({ x: p.x - Math.sin(p.ang) * side, y: p.y + Math.cos(p.ang) * side, kind: 'lockbox', idx: k, face: Math.atan2(-Math.cos(p.ang) * side, Math.sin(p.ang) * side) }); }
+  for (const [k, t] of LOCKBOX_AT.map((t, k) => [k, t])) { const p = poseAt(layout, t), side = (k % 2 ? -1 : 1) * (0.36 + (layout.hw || 0) * 0.8); out.push({ x: p.x - Math.sin(p.ang) * side, y: p.y + Math.cos(p.ang) * side, kind: 'lockbox', idx: k, face: Math.atan2(-Math.cos(p.ang) * side, Math.sin(p.ang) * side) }); }
   // The arena: a brazier in each corner, bones on the floor.
   if (layout.arena) { const [bx, by, bw, bh] = layout.boss; [[bx + 0.5, by + 0.5], [bx + bw - 0.5, by + 0.5], [bx + 0.5, by + bh - 0.5], [bx + bw - 0.5, by + bh - 0.5]].forEach(([x, y], j) => out.push({ x, y, kind: 'brazier', idx: 900 + j, face: Math.atan2(by + bh / 2 - y, bx + bw / 2 - x) })); out.push({ x: bx + 1.3, y: by + bh / 2 + 0.8, kind: 'bones', idx: 904, face: 0.6 }); }
   // Three treasure chests along the way (chat's goals open them).
-  for (const [k, t] of CHEST_T.entries()) { const p = poseAt(layout, t), side = k % 2 ? 0.34 : -0.34; out.push({ x: p.x - Math.sin(p.ang) * side, y: p.y + Math.cos(p.ang) * side, kind: 'chest', idx: k, face: Math.atan2(-Math.cos(p.ang) * side, Math.sin(p.ang) * side) }); }
+  for (const [k, t] of CHEST_T.entries()) { const p = poseAt(layout, t), side = (k % 2 ? 1 : -1) * (0.34 + (layout.hw || 0) * 0.8); out.push({ x: p.x - Math.sin(p.ang) * side, y: p.y + Math.cos(p.ang) * side, kind: 'chest', idx: k, face: Math.atan2(-Math.cos(p.ang) * side, Math.sin(p.ang) * side) }); }
   return out;
 }
 
@@ -653,6 +696,249 @@ export function loadPicture(src) {
 export function eyePose(layout, grid, t) {
   const raw = poseAt(layout, t), bx = raw.x - Math.cos(raw.ang) * 0.45, by = raw.y - Math.sin(raw.ang) * 0.45;
   return grid[Math.floor(by)]?.[Math.floor(bx)] === 0 ? { ...raw, x: bx, y: by } : raw;
+}
+
+// THE 8-BIT SHED (store, 2026-12-06: "the 1st shed a nes inspired 8 bit shed. Things that look like nes games without us
+// getting in trouble ... Almost like an homage"): the whole view in chunky pixels and an 8-bit console's colours -- a
+// homage to the look, drawn by us; no one else's characters, sprites or logos. Its water is a nod to the old water levels.
+export const EIGHT_BIT = 'THE 8-BIT SHED';
+// A 54-colour palette in the spirit of the 8-bit consoles (the colours a CRT showed; our own values).
+export const NES_COLORS = [[84, 84, 84], [0, 30, 116], [8, 16, 144], [48, 0, 136], [68, 0, 100], [92, 0, 48], [84, 4, 0], [60, 24, 0], [32, 42, 0], [8, 58, 0], [0, 64, 0], [0, 60, 0], [0, 50, 60],
+  [152, 150, 152], [8, 76, 196], [48, 50, 236], [92, 30, 228], [136, 20, 176], [160, 20, 100], [152, 34, 32], [120, 60, 0], [84, 90, 0], [40, 114, 0], [8, 124, 0], [0, 118, 40], [0, 102, 120],
+  [236, 238, 236], [76, 154, 236], [120, 124, 236], [176, 98, 236], [228, 84, 236], [236, 88, 180], [236, 106, 100], [212, 136, 32], [160, 170, 0], [116, 196, 0], [76, 208, 32], [56, 204, 108], [56, 180, 204],
+  [168, 204, 236], [188, 188, 236], [212, 178, 236], [236, 174, 236], [236, 174, 212], [236, 180, 176], [228, 196, 144], [204, 210, 120], [180, 222, 120], [168, 226, 144], [152, 226, 180], [160, 214, 228], [160, 162, 160], [0, 0, 0], [252, 252, 252]];
+const nesCache = new Map();
+const nesNear = (r, g, b) => { const key = (r >> 3) << 10 | (g >> 3) << 5 | (b >> 3); let c = nesCache.get(key); if (c) return c; let best = 0, bd = 1e9; for (let k = 0; k < NES_COLORS.length; k++) { const [R, G, B] = NES_COLORS[k], d = (r - R) ** 2 * 3 + (g - G) ** 2 * 4 + (b - B) ** 2 * 2; if (d < bd) { bd = d; best = k; } } c = NES_COLORS[best]; nesCache.set(key, c); return c; };
+// Chunky pixels (about 128 across, like the console's screen at this size) in those colours; see-through stays see-through.
+export function nesify(data, W, H, alpha = false) {
+  const B = Math.max(2, Math.round(W / 128));
+  for (let y = 0; y < H; y += B) for (let x = 0; x < W; x += B) {
+    const i0 = (Math.min(H - 1, y + (B >> 1)) * W + Math.min(W - 1, x + (B >> 1))) * 4, a = data[i0 + 3];
+    const r0 = data[i0], g0 = data[i0 + 1], b0 = data[i0 + 2], m = Math.max(r0, g0, b0, 1), k = m < 24 ? 1 : Math.min(2.2, 200 / m) * 0.5 + 0.5; // flat, bright console light
+    const c = alpha && a < 40 ? null : nesNear(Math.min(255, r0 * k), Math.min(255, g0 * k), Math.min(255, b0 * k));
+    for (let yy = y; yy < Math.min(H, y + B); yy++) for (let xx = x; xx < Math.min(W, x + B); xx++) { const i = (yy * W + xx) * 4; if (!c) { data[i + 3] = 0; continue; } data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; if (alpha) data[i + 3] = a < 128 ? a : 255; }
+  }
+}
+
+// The moments in turn, by shed (each shed's own first), and how far into the current one we are (f, 0..1).
+export const MOMENT_EVERY = 40;
+const MOMENTS = { 'THE 8-BIT SHED': ['duck', 'raccoon', 'ghost', 'parade', 'cat'], 'THE SNOWED-IN SHED': ['snowball', 'cat', 'raccoon', 'lights', 'ghost'],
+  'THE STORM SHED': ['lights', 'duck', 'raccoon', 'ghost', 'cat'], 'THE NIGHT SHIFT SHED': ['ghost', 'lights', 'raccoon', 'cat', 'ghost'], 'THE BIG SHED': ['parade', 'cat', 'ghost', 'lights', 'raccoon'] };
+const MOMENT_LEN = { raccoon: 2.4, parade: 4, cat: 5, duck: 5, ghost: 5, snowball: 1.4, lights: 3 };
+export function momentAt(shed, t) {
+  const list = MOMENTS[shed] || ['raccoon', 'cat', 'ghost', 'lights'], k = Math.floor(t / MOMENT_EVERY), into = t - k * MOMENT_EVERY - 6, kind = list[((k % list.length) + list.length) % list.length], len = MOMENT_LEN[kind];
+  return into >= 0 && into < len ? { kind, f: into / len } : null;
+}
+// The lights going out (a stutter, dark, then back), as a dimmer on the flashlight.
+export function momentDim(shed, t) { const m = momentAt(shed, t); if (!m || m.kind !== 'lights') return 1; const f = m.f; return f < 0.2 ? ((f * 40 | 0) % 2 ? 0.25 : 1) : f < 0.8 ? 0.12 : 0.4 + (f - 0.8) * 3; }
+
+// ── THE GARAGE's open doors (store, 2026-12-06: "one with a garage door open behind us ... hyper realistic, like cars
+// going by, like the Amazon looking truck pulls up ... A guy walks out and brings a delivery"; "Mana Pocket Express van
+// with our logo"). Along the first stretches of THE GARAGE the side walls are open garage doors onto the street: cars
+// go by both ways, a neighbour walks past, and on a fixed clock (nothing drawn by chance) our own Mana Pocket Express
+// van pulls up, the driver walks a box up the driveway, sets it down and drives off. Our own branding, no one else's.
+export const STREET_CYCLE = 70; // seconds: the van's visit, then the street on its own
+const CAR_COLS = [[200, 40, 40], [40, 90, 200], [230, 190, 40], [30, 150, 140], [190, 196, 204], [60, 60, 66]];
+let streetLogo = null, streetLogoAsked = false;
+function loadStreetLogo() {
+  if (streetLogoAsked || typeof Image === 'undefined' || typeof document === 'undefined') return; streetLogoAsked = true;
+  const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = 62; c.height = 40; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 62, 40); streetLogo = { w: 62, h: 40, d: x.getImageData(0, 0, 62, 40).data }; } catch { /* no logo: the van is still ours by its colours */ } };
+  im.src = new URL('../assets/mana-pocket-label-logo.png', import.meta.url).href;
+}
+// One person (the driver, a neighbour): feet at (fx, vf), hf tall; walking legs; a box held in front if carrying.
+function personPixel(u, v, fx, vf, hf, t, shirt, carry) {
+  const a = (vf - v) / hf, dx = (u - fx) / hf; if (a < 0 || a > 1) return null;
+  if (a > 0.82) { const hx = dx, hy = a - 0.9; if (hx * hx + hy * hy < 0.0081) return a > 0.94 ? [96, 40, 180] : [222, 172, 136]; return null; } // head, a purple cap
+  if (carry && a > 0.36 && a < 0.64 && Math.abs(dx - 0.12) < 0.2) return Math.abs(a - 0.5) < 0.012 ? [150, 110, 60] : [196, 150, 92]; // the box
+  if (a > 0.42) return Math.abs(dx) < 0.15 ? shirt : null;
+  const step = Math.sin(t * 7) * 0.08 * (0.42 - a) / 0.42; // legs swing
+  return Math.abs(dx - step) < 0.055 || Math.abs(dx + step) < 0.055 ? [40, 44, 60] : null;
+}
+function carPixel(du, dv, L, H, col, night, right) {
+  // du 0..L along the car (front at L when going right), dv 0 (roof) .. H (ground).
+  if (du < 0 || du > L || dv < 0 || dv > H) return null;
+  const f = right ? du / L : 1 - du / L, y = dv / H;
+  const wheel = (Math.abs(f - 0.2) < 0.09 || Math.abs(f - 0.8) < 0.09) && y > 0.78; if (wheel) return [18, 18, 20];
+  if (y < 0.42) { if (f < 0.22 || f > 0.74) return null; if (y < 0.08) return col.map(c => c * 0.8); return f > 0.48 && f < 0.52 ? col : [140, 190, 220]; }
+  if (night && f > 0.95 && y < 0.62) return [255, 250, 210]; if (night && f < 0.04 && y < 0.62) return [255, 40, 40];
+  return y > 0.74 ? col.map(c => c * 0.6) : col;
+}
+// The van: white, purple and green stripes, our logo on the side, the cab at the front.
+function vanPixel(du, dv, night) {
+  const L = 1.3, H = 0.46; if (du < 0 || du > L || dv < 0 || dv > H) return null;
+  const f = du / L, y = dv / H;
+  if ((Math.abs(f - 0.17) < 0.07 || Math.abs(f - 0.82) < 0.07) && y > 0.84) return [18, 18, 20];
+  if (y < 0.06 && (f < 0.03 || f > 0.97)) return null;
+  if (f > 0.8 && y < 0.36) return f > 0.83 && y > 0.08 ? [150, 200, 230] : [236, 236, 240]; // the cab's windshield
+  if (night && f > 0.97 && y > 0.4 && y < 0.6) return [255, 250, 210];
+  if (y > 0.7 && y < 0.75) return [163, 230, 53]; if (y >= 0.75 && y < 0.8) return [124, 58, 237];
+  if (y > 0.84) return [60, 60, 70];
+  // The logo (the store's own Mana Pocket patch), on the side behind the cab.
+  const lx = (du - 0.14) / 0.62, ly = (dv - 0.04) / 0.27;
+  if (lx >= 0 && lx < 1 && ly >= 0 && ly < 1) { if (streetLogo) { const i = (Math.floor(ly * streetLogo.h) * streetLogo.w + Math.floor(lx * streetLogo.w)) * 4, d = streetLogo.d; if (d[i + 3] > 100) return [d[i], d[i + 1], d[i + 2]]; } else if (Math.abs(ly - 0.5) < 0.22 && (Math.floor(lx * 9) % 2 === 0)) return [124, 58, 237]; }
+  return [238, 238, 242];
+}
+// ── THE STREET, BETTER (store, 2026-12-06: "Do the garage shed in the better graphics. The cars trucks dogs. Ect.
+// Animated delivery guy"): the street's things drawn once as detailed pixel art on small canvases (our own drawings),
+// then shown through the garage doors frame by frame. Without a canvas (tests) the simple street below stands in.
+let ART = null, artAsked = false, artLogo = null;
+const ART_PX = 160; // canvas pixels per cell
+function buildStreetArt() {
+  if (artAsked || typeof document === 'undefined') return; artAsked = true;
+  try {
+    const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); const x = c.getContext('2d'); x.imageSmoothingEnabled = false; draw(x, c.width, c.height); return { w: c.width, h: c.height, d: x.getImageData(0, 0, c.width, c.height).data }; };
+    const rr = (x, X, Y, W, H, R, fill, line) => { x.beginPath(); x.roundRect(X, Y, W, H, R); if (fill) { x.fillStyle = fill; x.fill(); } if (line) { x.strokeStyle = line; x.lineWidth = 2; x.stroke(); } };
+    const wheel = (x, cx, cy, r, f) => { x.fillStyle = '#111'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.fillStyle = '#9aa0a8'; x.beginPath(); x.arc(cx, cy, r * 0.5, 0, 7); x.fill(); x.strokeStyle = '#555'; x.lineWidth = 2; for (let k = 0; k < 3; k++) { const a = f * 0.6 + k * 2.09; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * r * 0.48, cy + Math.sin(a) * r * 0.48); x.stroke(); } };
+    // The houses across the street: one 8-cell stretch, repeated (siding, gables, windows, porches, trees, a fence, a lamp post).
+    const backdrop = mk(8 * ART_PX, 0.62 * ART_PX * 2, (x, w, h) => {
+      const S = h / 0.62; // pixels per unit of v
+      const houses = [[0.2, 2.3, '#c9a27a', '#7a3b2e'], [2.9, 2.2, '#8fb3c9', '#3d4b5c'], [5.5, 2.3, '#e3d6a8', '#5a4636']];
+      for (const [u0, wU, wall, roof] of houses) {
+        const X = u0 * ART_PX, W = wU * ART_PX, top = 0.3 * S, base = 0.6 * S;
+        x.fillStyle = wall; x.fillRect(X, top, W, base - top);
+        x.fillStyle = 'rgba(0,0,0,0.08)'; for (let y = top + 6; y < base; y += 8) x.fillRect(X, y, W, 2); // siding
+        x.fillStyle = roof; x.beginPath(); x.moveTo(X - 14, top + 2); x.lineTo(X + W / 2, 0.14 * S); x.lineTo(X + W + 14, top + 2); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(255,255,255,0.15)'; x.fillRect(X - 14, top - 2, W + 28, 4);
+        for (const wx of [0.18, 0.62]) { const WX = X + W * wx, WY = top + 0.06 * S, WW = W * 0.2, WH = 0.1 * S; x.fillStyle = '#f4f1ea'; x.fillRect(WX - 4, WY - 4, WW + 8, WH + 8); x.fillStyle = 'rgb(120,170,210)'; x.fillRect(WX, WY, WW, WH); x.fillStyle = '#f4f1ea'; x.fillRect(WX + WW / 2 - 2, WY, 4, WH); x.fillRect(WX, WY + WH / 2 - 2, WW, 4); }
+        x.fillStyle = '#5b3a24'; x.fillRect(X + W * 0.44, base - 0.16 * S, W * 0.12, 0.16 * S); x.fillStyle = '#d4af37'; x.fillRect(X + W * 0.53, base - 0.08 * S, 4, 4);
+        x.fillStyle = '#2f6b35'; for (const bx of [0.08, 0.3, 0.7, 0.9]) { x.beginPath(); x.arc(X + W * bx, base - 8, 16, Math.PI, 0); x.fill(); }
+      }
+      for (const tu of [2.6, 5.2, 7.85]) { const X = tu * ART_PX; x.fillStyle = '#5a3d24'; x.fillRect(X - 6, 0.36 * S, 12, 0.24 * S); x.fillStyle = '#2e7d3a'; for (const [dx, dy, r] of [[0, 0.3, 34], [-22, 0.36, 26], [22, 0.36, 26], [0, 0.22, 26]]) { x.beginPath(); x.arc(X + dx, dy * S, r, 0, 7); x.fill(); } x.fillStyle = 'rgba(255,255,255,0.12)'; x.beginPath(); x.arc(X - 8, 0.2 * S, 12, 0, 7); x.fill(); }
+      x.fillStyle = '#eeeeea'; for (let X = 0; X < w; X += 18) x.fillRect(X, 0.53 * S, 5, 0.07 * S); x.fillRect(0, 0.55 * S, w, 4); // a picket fence
+      { const X = 4.3 * ART_PX; x.fillStyle = '#333'; x.fillRect(X, 0.12 * S, 6, 0.5 * S); x.fillRect(X - 14, 0.12 * S, 20, 5); x.fillStyle = '#ffe9a0'; x.fillRect(X - 16, 0.12 * S + 5, 12, 8); }
+      { const X = 1.4 * ART_PX; x.fillStyle = '#333'; x.fillRect(X, 0.5 * S, 4, 0.1 * S); x.fillStyle = '#2b4c9b'; rr(x, X - 10, 0.47 * S, 24, 14, 6, '#2b4c9b'); }
+      x.fillStyle = '#a9a69c'; x.fillRect(0, 0.6 * S, w, 0.02 * S); // the curb's top
+    });
+    const car = (L, H, col, kind, left = false) => [0, 1].map(f => mk(L * ART_PX, H * ART_PX, (x, w, h) => { if (left) { x.translate(w, 0); x.scale(-1, 1); }
+      const g = h * 0.78; x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(4, h - 6, w - 8, 6);
+      if (kind === 'truck') { rr(x, 2, 2, w * 0.7, g - 2, 6, '#f2f2ef', '#222'); x.fillStyle = '#2f6fb3'; x.fillRect(2, g * 0.45, w * 0.7, g * 0.12); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#fff'; x.font = 'bold ' + Math.round(h * 0.13) + 'px Arial'; x.fillText('SHED CITY MOVERS', left ? w * 0.32 : 12, g * 0.38); x.restore(); rr(x, w * 0.71, g * 0.28, w * 0.27, g * 0.72, 8, col, '#222'); x.fillStyle = '#9fd0ee'; x.fillRect(w * 0.82, g * 0.33, w * 0.13, g * 0.25); }
+      else if (kind === 'pickup') { rr(x, 2, g * 0.45, w - 4, g * 0.55, 8, col, '#222'); rr(x, w * 0.42, g * 0.08, w * 0.3, g * 0.45, 10, col, '#222'); x.fillStyle = '#9fd0ee'; x.fillRect(w * 0.46, g * 0.14, w * 0.22, g * 0.28); x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(8, g * 0.5, w * 0.32, 5); }
+      else { rr(x, 2, g * 0.42, w - 4, g * 0.58, 12, col, '#222'); x.beginPath(); x.moveTo(w * 0.2, g * 0.45); x.lineTo(w * 0.32, g * 0.06); x.lineTo(w * 0.68, g * 0.06); x.lineTo(w * 0.82, g * 0.45); x.closePath(); x.fillStyle = col; x.fill(); x.strokeStyle = '#222'; x.lineWidth = 2; x.stroke(); x.fillStyle = '#9fd0ee'; x.beginPath(); x.moveTo(w * 0.25, g * 0.42); x.lineTo(w * 0.34, g * 0.12); x.lineTo(w * 0.49, g * 0.12); x.lineTo(w * 0.49, g * 0.42); x.closePath(); x.fill(); x.beginPath(); x.moveTo(w * 0.52, g * 0.42); x.lineTo(w * 0.52, g * 0.12); x.lineTo(w * 0.66, g * 0.12); x.lineTo(w * 0.77, g * 0.42); x.closePath(); x.fill(); }
+      x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(8, g * 0.6, w - 16, 3); x.fillStyle = '#ffe9a0'; x.fillRect(w - 8, g * 0.55, 6, 8); x.fillStyle = '#d22'; x.fillRect(2, g * 0.55, 5, 8);
+      wheel(x, w * 0.2, g, h * 0.2, f); wheel(x, w * 0.8, g, h * 0.2, f);
+    }));
+    const van = open => [0, 1].map(f => mk(1.3 * ART_PX, 0.46 * ART_PX, (x, w, h) => {
+      const g = h * 0.84; x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(6, h - 6, w - 12, 6);
+      x.beginPath(); x.moveTo(6, 6); x.lineTo(w * 0.8, 6); x.quadraticCurveTo(w * 0.9, 8, w * 0.96, g * 0.42); x.lineTo(w - 4, g * 0.55); x.lineTo(w - 4, g); x.lineTo(6, g); x.closePath(); x.fillStyle = '#f4f4f6'; x.fill(); x.strokeStyle = '#222'; x.lineWidth = 3; x.stroke();
+      x.fillStyle = '#9fd0ee'; x.beginPath(); x.moveTo(w * 0.83, 12); x.quadraticCurveTo(w * 0.9, 14, w * 0.94, g * 0.42); x.lineTo(w * 0.83, g * 0.42); x.closePath(); x.fill();
+      x.fillStyle = '#a3e635'; x.fillRect(6, g * 0.74, w - 10, g * 0.05); x.fillStyle = '#7c3aed'; x.fillRect(6, g * 0.79, w - 10, g * 0.06);
+      if (open) { x.fillStyle = '#2a2730'; x.fillRect(w * 0.5, g * 0.12, w * 0.26, g * 0.6); x.fillStyle = '#b98a52'; for (const [bx, by] of [[0.52, 0.5], [0.62, 0.5], [0.56, 0.3]]) { x.fillRect(w * bx, g * by, w * 0.09, g * 0.2); x.fillStyle = '#8a6438'; x.fillRect(w * bx, g * by + g * 0.09, w * 0.09, 3); x.fillStyle = '#b98a52'; } }
+      if (artLogo) { const lh = g * 0.5, lw = lh * artLogo.width / artLogo.height; x.drawImage(artLogo, w * 0.06, g * 0.1, Math.min(lw, w * (open ? 0.42 : 0.62)), lh * Math.min(1, (w * (open ? 0.42 : 0.62)) / lw)); }
+      x.fillStyle = '#7c3aed'; x.font = 'italic 900 ' + Math.round(g * 0.12) + 'px Arial Black, Arial'; x.fillText('EXPRESS', w * 0.1, g * 0.7);
+      x.fillStyle = '#ffe9a0'; x.fillRect(w - 10, g * 0.6, 6, 10); x.fillStyle = '#d22'; x.fillRect(6, g * 0.55, 5, 10);
+      wheel(x, w * 0.18, g, h * 0.15, f); wheel(x, w * 0.82, g, h * 0.15, f);
+    }));
+    // People: feet at the bottom, side view facing right. pose: walk (4 frames), carry (4), set, wave.
+    const person = (shirt, pants, cap, pose, k) => mk(48, 96, (x, w, h) => {
+      const cx = w / 2, sw = pose === 'walk' || pose === 'carry' ? Math.sin(k * Math.PI / 2) : 0, crouch = pose === 'set' ? 14 : 0;
+      x.lineCap = 'round'; x.strokeStyle = pants; x.lineWidth = 9;
+      x.beginPath(); x.moveTo(cx, 54 + crouch); x.lineTo(cx + sw * 9, 90); x.stroke(); x.beginPath(); x.moveTo(cx, 54 + crouch); x.lineTo(cx - sw * 9, 90); x.stroke();
+      x.fillStyle = '#222'; x.fillRect(cx + sw * 9 - 5, 88, 12, 6); x.fillRect(cx - sw * 9 - 5, 88, 12, 6);
+      rr(x, cx - 10, 26 + crouch, 20, 32, 6, shirt);
+      x.fillStyle = '#e0b08a'; x.beginPath(); x.arc(cx + 1, 16 + crouch, 9, 0, 7); x.fill();
+      x.fillStyle = cap; x.beginPath(); x.arc(cx + 1, 13 + crouch, 9, Math.PI, 0); x.fill(); x.fillRect(cx + 4, 11 + crouch, 10, 3);
+      x.strokeStyle = '#e0b08a'; x.lineWidth = 6;
+      if (pose === 'carry' || pose === 'set') { x.beginPath(); x.moveTo(cx, 32 + crouch); x.lineTo(cx + 12, 44 + crouch); x.stroke(); const by = pose === 'set' ? 74 : 34 + crouch; x.fillStyle = '#c69455'; x.fillRect(cx + 4, by, 22, 18); x.fillStyle = '#e8d3a8'; x.fillRect(cx + 4, by + 7, 22, 3); }
+      else if (pose === 'wave') { x.beginPath(); x.moveTo(cx, 32); x.lineTo(cx + 8 + k * 4, 8); x.stroke(); x.beginPath(); x.moveTo(cx, 32); x.lineTo(cx - 4, 52); x.stroke(); }
+      else { x.beginPath(); x.moveTo(cx, 32); x.lineTo(cx - sw * 10, 52); x.stroke(); x.beginPath(); x.moveTo(cx, 32); x.lineTo(cx + sw * 10, 52); x.stroke(); }
+    });
+    const driver = { walk: [0, 1, 2, 3].map(k => person('#7c3aed', '#6b5b3e', '#5b21b6', 'walk', k)), carry: [0, 1, 2, 3].map(k => person('#7c3aed', '#6b5b3e', '#5b21b6', 'carry', k)), set: person('#7c3aed', '#6b5b3e', '#5b21b6', 'set', 0), wave: [0, 1].map(k => person('#7c3aed', '#6b5b3e', '#5b21b6', 'wave', k)) };
+    const walker = [0, 1, 2, 3].map(k => person('#2e8b57', '#2b3a67', '#8b2e2e', 'walk', k));
+    const dog = [0, 1].map(f => mk(48, 30, (x, w, h) => { x.fillStyle = '#8b5a2b'; rr(x, 8, 8, 28, 12, 6, '#8b5a2b'); x.beginPath(); x.arc(38, 9, 7, 0, 7); x.fill(); x.fillStyle = '#5c3a1a'; x.fillRect(40, 2, 4, 7); x.fillStyle = '#111'; x.fillRect(44, 9, 3, 3); x.strokeStyle = '#8b5a2b'; x.lineWidth = 4; x.lineCap = 'round'; for (const [lx, d] of [[12, 1], [18, -1], [28, 1], [33, -1]]) { x.beginPath(); x.moveTo(lx, 18); x.lineTo(lx + (f ? d : -d) * 3, 28); x.stroke(); } x.beginPath(); x.moveTo(8, 12); x.lineTo(2, 4 + f * 3); x.stroke(); }));
+    const CARS = [[0.95, 0.3, '#c0392b'], [0.95, 0.3, '#2563eb'], [1.05, 0.32, '#1f7a5c', 'pickup'], [0.95, 0.3, '#e5b830'], [1.6, 0.5, '#b8bcc4', 'truck'], [0.95, 0.3, '#3b3b44']];
+    ART = { backdrop, cars: CARS.map(c => car(...c)), carsLeft: CARS.map(c => car(c[0], c[1], c[2], c[3], true)), van: van(false), vanOpen: van(true), driver, walker, dog };
+    if (!artLogo) { const im = new Image(); im.onload = () => { artLogo = im; const a = ART; artAsked = false; buildStreetArt(); if (!ART) ART = a; }; im.src = new URL('../assets/mana-pocket-label-logo.png', import.meta.url).href; }
+  } catch { ART = null; }
+}
+const CAR_DIMS = [[0.95, 0.3], [0.95, 0.3], [1.05, 0.32], [0.95, 0.3], [1.6, 0.5], [0.95, 0.3]];
+// A sprite's pixel at (u, v) if it covers it: placed at (u0, v0), L x H in cells; flip faces it left.
+const sprAt = (S, u, v, u0, v0, L, H, flip) => { if (!S) return null; const fx = (u - u0) / L, fy = (v - v0) / H; if (fx < 0 || fx >= 1 || fy < 0 || fy >= 1) return null; let sx = Math.floor(fx * S.w); if (flip) sx = S.w - 1 - sx; const i = (Math.floor(fy * S.h) * S.w + sx) * 4; return S.d[i + 3] > 128 ? [S.d[i], S.d[i + 1], S.d[i + 2]] : null; };
+const personAt = (S, u, v, fx, vf, hf, flip) => sprAt(S, u, v, fx - hf * 0.25, vf - hf, hf * 0.5, hf, flip);
+function streetArtPixel(u, v, t, day) {
+  const A = ART, night = day === 'night', dim = c => night ? [c[0] * 0.35, c[1] * 0.35, c[2] * 0.45] : c, ph = ((t % STREET_CYCLE) + STREET_CYCLE) % STREET_CYCLE, wf = Math.floor(t * 6) % 2;
+  const vanX = ph < 6 ? -9 * (1 - ph / 6) ** 2 : ph < 26 ? 0 : ph < 32 ? 10 * ((ph - 26) / 6) ** 2 : null, parked = ph >= 6 && ph < 26;
+  // The driver: out the side door (8), up the driveway with the box (9-15), sets it down (15-16.5), waves (16.5-18), back (18-23).
+  if (ph >= 8 && ph < 23.5) {
+    const p = ph < 9 ? 0 : ph < 15 ? (ph - 9) / 6 : ph < 18 ? 1 : ph < 23 ? 1 - (ph - 18) / 5 : 0, hf = 0.3 + 0.5 * p, vf = 0.84 + 0.15 * p, fx = 0.1 - 0.25 * p, step = Math.floor(t * 6) % 4;
+    const D = A.driver, S = ph < 9 ? D.carry[0] : ph < 15 ? D.carry[step] : ph < 16.5 ? D.set : ph < 18 ? D.wave[Math.floor(t * 4) % 2] : D.walk[step];
+    const c = personAt(S, u, v, fx, vf, hf, ph >= 18); if (c) return dim(c);
+  }
+  if (ph >= 16 && ph < 62 && Math.abs(u + 0.1) < 0.09 && v > 0.93 && v < 0.99) return dim(Math.abs(v - 0.955) < 0.004 ? [232, 211, 168] : [198, 148, 85]); // the box on the driveway
+  if (vanX != null) { const c = sprAt(parked && ph > 7.5 && ph < 24 ? A.vanOpen[0] : A.van[wf], u, v, vanX - 0.65, 0.42, 1.3, 0.46, false); if (c) return dim(c); }
+  else for (let k = 0; k < 2; k++) { const ci = (k * 3 + 2 + Math.floor((t * 2.6 + k * 11) / 22)) % 6, [L, H] = CAR_DIMS[ci], x = 9 - ((t * 2.6 + k * 11) % 22); const c = sprAt(A.carsLeft[ci][wf], u, v, x, 0.87 - H, L, H, false); if (c) return dim(c); }
+  for (let k = 0; k < 3; k++) { const ci = (k * 2 + Math.floor((t * 1.9 + k * 9) / 26)) % 6, [L, H] = CAR_DIMS[ci], x = ((t * 1.9 + k * 9) % 26) - 13; const c = sprAt(A.cars[ci][wf], u, v, x, 0.75 - H * 0.78, L * 0.78, H * 0.78, false); if (c) return dim(c); }
+  // A neighbour walking the dog along the far sidewalk.
+  { const wx = ((t * 0.4) % 18) - 9, st = Math.floor(t * 5) % 4; let c = personAt(A.walker[st], u, v, wx, 0.645, 0.24, false); if (!c) c = sprAt(A.dog[st % 2], u, v, wx + 0.18, 0.6, 0.2, 0.06, false); if (!c && v > 0.6 && v < 0.62 && u > wx && u < wx + 0.2 && Math.abs(v - (0.6 + (u - wx) * 0.05)) < 0.003) c = [40, 40, 40]; if (c) return dim(c); }
+  // The street and our driveway.
+  if (v >= 0.87) { const j = ((u * 2) % 1 + 1) % 1; return dim(j < 0.012 ? [128, 126, 120] : [170, 168, 160]); }
+  if (v >= 0.855) return dim([200, 198, 190]);
+  if (v >= 0.66) { if (Math.abs(v - 0.765) < 0.005 && ((u * 1.5) % 1 + 1) % 1 < 0.5) return dim([235, 205, 70]); return night ? [26, 26, 32] : [((u * 37 | 0) % 5 ? 60 : 66), 60, 66]; }
+  if (v >= 0.62) return dim([158, 156, 148]);
+  // The houses (the backdrop), the sky behind.
+  const bu = ((u % 8) + 8) % 8, b = A.backdrop, bi = (Math.floor(v / 0.62 * b.h) * b.w + Math.floor(bu / 8 * b.w)) * 4;
+  if (b.d[bi + 3] > 128) { const c = [b.d[bi], b.d[bi + 1], b.d[bi + 2]]; if (night && c[0] === 120 && c[1] === 170 && c[2] === 210) return (Math.floor(bu * 3) % 3) ? [255, 214, 120] : [30, 34, 50]; if (night && c[0] === 255 && c[1] === 233) return c; return dim(c); }
+  const sky = SKY[day] || SKY.day, k = Math.max(0, Math.min(1, v / 0.6));
+  if (night && ((Math.floor(u * 9) * 31 + Math.floor(v * 40) * 17) % 37 === 0)) return [240, 240, 210];
+  return [0, 1, 2].map(i => sky[0][i] + (sky[1][i] - sky[0][i]) * k);
+}
+// One pixel of the street through an open garage door: u across (cells, 0 = the middle of this door), v down (0..1).
+export function streetPixel(u, v, t, day = 'day') {
+  buildStreetArt(); if (ART) return streetArtPixel(u, v, t, day);
+  loadStreetLogo();
+  const night = day === 'night', sky = SKY[day] || SKY.day, ph = ((t % STREET_CYCLE) + STREET_CYCLE) % STREET_CYCLE;
+  // The van's visit: pulls up (0-6 s), parks; the driver walks the box up (9-15), sets it down, walks back (17-22); leaves (26-32).
+  const vanX = ph < 6 ? -9 * (1 - ph / 6) ** 2 : ph < 26 ? 0 : ph < 32 ? 10 * ((ph - 26) / 6) ** 2 : null;
+  const boxDown = ph >= 16 && ph < 60;
+  // Up close first: the driver, and the box on the driveway.
+  if (ph >= 8 && ph < 24) {
+    const p = ph < 9 ? 0 : ph < 15 ? (ph - 9) / 6 : ph < 17 ? 1 : ph < 22 ? 1 - (ph - 17) / 5 : 0, hf = 0.24 + 0.56 * p, vf = 0.86 + 0.13 * p, fx = 0.55 - 0.35 * p;
+    const c = personPixel(u, v, fx, vf, hf, ph < 15 || (ph >= 17 && ph < 22) ? t : 0, [124, 58, 237], ph < 16); if (c) return c;
+  }
+  if (boxDown && Math.abs(u - 0.32) < 0.13 && v > 0.9 && v < 1) return Math.abs(v - 0.95) < 0.006 ? [150, 110, 60] : [196, 150, 92];
+  // The near lane (cars going left, none while the van is in), then the van.
+  if (vanX != null) { const c = vanPixel(u - vanX + 0.65, v - 0.42, night); if (c) return c; }
+  else for (let k = 0; k < 2; k++) { const x = 9 - ((t * 2.6 + k * 11) % 22), c = carPixel(u - x, v - 0.68, 0.95, 0.19, CAR_COLS[(k * 3 + 1) % 6], night, false); if (c) return c; }
+  // The far lane (cars going right).
+  for (let k = 0; k < 3; k++) { const x = ((t * 1.9 + k * 9) % 26) - 13, c = carPixel(u - x, v - 0.6, 0.72, 0.15, CAR_COLS[k * 2 % 6], night, true); if (c) return c; }
+  // A neighbour on the far sidewalk.
+  { const c = personPixel(u, v, ((t * 0.4) % 18) - 9, 0.64, 0.2, t, [46, 140, 90], false); if (c) return c; }
+  // The street: sky, houses and trees over the road, the far sidewalk, the road, the curb, our driveway.
+  if (v >= 0.87) return ((u * 3) % 1 + 1) % 1 < 0.02 ? [120, 118, 112] : [164, 162, 154];
+  if (v >= 0.855) return [196, 194, 186];
+  if (v >= 0.66) { if (Math.abs(v - 0.765) < 0.006 && ((u * 1.5) % 1 + 1) % 1 < 0.5) return [230, 200, 60]; return night ? [30, 30, 36] : [58, 58, 64]; }
+  if (v >= 0.62) return night ? [70, 70, 72] : [150, 148, 140];
+  const hk = Math.floor(u / 2.2), hu = u - hk * 2.2, top = 0.26 + ((hk * 7) % 3 + 3) % 3 * 0.04;
+  if (hu > 0.25 && hu < 1.95 && v > top) {
+    const wall = [[196, 160, 120], [150, 170, 190], [210, 200, 170], [170, 120, 110]][((hk % 4) + 4) % 4];
+    if (v < top + 0.05) return [90, 60, 50]; // the roof's edge
+    const wu = (hu - 0.25) % 0.42, row = (v - top - 0.07) % 0.14;
+    if (wu > 0.12 && wu < 0.3 && row > 0.02 && row < 0.09 && v < 0.58) return night ? ((hk + Math.floor(hu * 3)) % 3 ? [255, 214, 120] : [30, 34, 50]) : [120, 160, 196];
+    return night ? wall.map(c => c * 0.35) : wall;
+  }
+  if (((hu < 0.25 && hu > -0.1) || hu > 1.95) && v > 0.3) return night ? [16, 30, 18] : [52, 110, 56]; // a tree between houses
+  const k = Math.max(0, Math.min(1, v / 0.6)); const c = [0, 1, 2].map(i => sky[0][i] + (sky[1][i] - sky[0][i]) * k);
+  if (night && ((Math.floor(u * 9) * 31 + Math.floor(v * 40) * 17) % 37 === 0)) return [240, 240, 210];
+  return c;
+}
+// Make THE GARAGE's side walls open garage doors (runs of 3+ cells along the first stretches of the walk).
+export function addGarageDoors(map) {
+  const L = map.layout, hw = L.hw || 0, N = GRID, g = map.grid, runs = new Map();
+  for (const [t0, t1, side] of [[0.03, 0.2, -1], [0.22, 0.42, 1]]) {
+    let cur = null;
+    const flush = () => { if (cur && cur.cells.length >= 3) { const uc = cur.cells.reduce((a, c) => a + c.us, 0) / cur.cells.length; for (const c of cur.cells) { g[c.y][c.x] = 29; runs.set(c.y * N + c.x, { uc }); map.lights.push({ x: c.x + 0.5 - cur.nx * 0.8, y: c.y + 0.5 - cur.ny * 0.8, win: true }); } } cur = null; };
+    for (let t = t0; t <= t1; t += 0.004) {
+      const p = poseAt(L, t), cx = Math.floor(p.x), cy = Math.floor(p.y), nx = Math.round(-Math.sin(p.ang)) * side, ny = Math.round(Math.cos(p.ang)) * side, x = cx + nx * (1 + hw), y = cy + ny * (1 + hw), c = g[y]?.[x];
+      if (!c || [5, 19, 23, 25, 28].includes(c) || map.zone[y * N + x] || g[y - ny]?.[x - nx] !== 0 || x < 1 || y < 1 || x > N - 2 || y > N - 2) { flush(); continue; }
+      if (cur && (cur.nx !== nx || cur.ny !== ny)) flush();
+      if (cur?.keys.has(y * N + x)) continue;
+      const sd = nx !== 0 ? 0 : 1, flip = sd === 0 ? nx < 0 : ny > 0, U = (sd ? x : y) + 0.5;
+      if (!cur) cur = { nx, ny, cells: [], keys: new Set() };
+      cur.cells.push({ x, y, us: flip ? -U : U }); cur.keys.add(y * N + x);
+    }
+    flush();
+  }
+  map.garage = runs;
+  return map;
 }
 
 // ── The renderer ──
@@ -724,10 +1010,10 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // A chest that just opened bursts (not one already open when you join).
     if (Array.isArray(state.chests) && next.floor === state.floor) (next.chests || []).forEach((o, k) => { if (o && !state.chests?.[k]) { if (shown >= chestStopAt(map.layout, k) - 1e-6) { chestBurst[k] = performance.now(); faceChest(k, 3200); done.add('chest' + k); } } });
     state = { ...state, ...next };
-    if (forkChanged && !floorChanged) map = buildMap(state.floor, state.fork || '');
+    if (forkChanged && !floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); }
     if (floorChanged || forkChanged) revealed = new Uint8Array(GRID * GRID);
-    if (floorChanged) { map = buildMap(state.floor, state.fork || ''); textures = makeTextures(PALETTES[state.shed] || PALETTES['GARDEN SHED']); props = propsFor(map.layout, state.floor); shown = 0; done = new Set(); }
-    if (floorChanged) { surf = { f: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).f), c: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).c), r: surfaceTex((SURFACES[state.shed] || {}).f === 'carpet' ? 'planks' : 'carpet'), df: surfaceTex('cobble'), dc: surfaceTex('vault') }; }
+    if (floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); textures = makeTextures(PALETTES[state.shed] || PALETTES['GARDEN SHED']); props = propsFor(map.layout, state.floor, state.shed); shown = 0; done = new Set(); }
+    if (floorChanged) { surf = { f: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).f), c: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).c), r: surfaceTex((SURFACES[state.shed] || {}).f === 'carpet' ? 'planks' : 'carpet'), df: surfaceTex('cobble'), dc: surfaceTex('vault') }; if (state.shed === EIGHT_BIT) surf = { ...surf, r: surfaceTex('nestile'), df: surfaceTex('nesstone'), dc: surfaceTex('nessky') }; }
     bulbs = map.lights || [];
     target = state.phase === 'boss' ? 1 : Math.max(0, Math.min(1, state.pct / 100));
     // Joining partway (or a reload): what's already been walked shows on the map.
@@ -786,7 +1072,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     asideK += ((state.aside && state.phase === 'boss' ? 1 : 0) - asideK) * 0.04;
     // KEEP THE MIDDLE CLEAR (2026-12-06: "I'm usually in the center ... I'm blocking a lot of the shit from behind me"):
     // the arena's camera looks a little past the boss, so it stands in the right third, not behind the host.
-    const pose = arenaPose(eyePose(map.layout, map.grid, Math.min(0.99, shown + scoutNow)), arenaK), ang = asideAng(pose, pose.ang + look), fov = FOV, batt = 0.25 + 0.75 * Math.max(0, Math.min(1, state.battery ?? 1));
+    const pose = arenaPose(eyePose(map.layout, map.grid, Math.min(0.99, shown + scoutNow)), arenaK), ang = asideAng(pose, pose.ang + look), fov = FOV, batt = (0.25 + 0.75 * Math.max(0, Math.min(1, state.battery ?? 1))) * (map.layout.hw ? momentDim(state.shed, shared()) : 1);
     const dirX = Math.cos(ang), dirY = Math.sin(ang), planeX = -dirY * fov, planeY = dirX * fov;
     const tm = shared(), N = GRID, zone = map.zone;
     // BOSS ATTACKS in the arena (2026-11-12): 3.6 seconds each, all show.
@@ -907,6 +1193,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
         // A torch: its flame dances (2026-11-12: "are the torches animated?").
         if (cell === 19 && tx >= 9 && tx <= 22 && ty >= 1 && ty <= 16) { const fc = torchFlame(tx, ty, x); if (fc) { data[i] = fc[0]; data[i + 1] = fc[1]; data[i + 2] = fc[2]; continue; } if (ty <= 15) { const si = (ty * T + tx) * 3, st = textures[17]; data[i] = st[si] * light + pal.fog[0] * (1 - light); data[i + 1] = st[si + 1] * light + pal.fog[1] * (1 - light); data[i + 2] = st[si + 2] * light + pal.fog[2] * (1 - light); continue; } }
         if (cell === 25 && crackSt && T === tw) { const c = CRACK[ty * 32 + tx]; if (c && c <= crackSt) { const leak = crackSt >= 3 && Math.abs(tx - 16) + Math.abs(ty - 15) < 9; data[i] = leak ? 255 : 14; data[i + 1] = leak ? 196 : 10; data[i + 2] = leak ? 70 : 12; continue; } }
+        if (cell === 29 && t[ti] === 255 && t[ti + 1] === 0 && t[ti + 2] === 255) { const run = map.garage?.get(my * N + mx), U = (side ? mx : my) + wx, c = streetPixel((flip ? -U : U) - (run ? run.uc : 0), vy, tm, day); data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; continue; }
         if (cell === 24 && t[ti] === 255 && t[ti + 1] === 0 && t[ti + 2] === 255) { const c = windowSky(tx, ty, wx, x); data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; continue; }
         let r0 = t[ti], g0 = t[ti + 1], b0 = t[ti + 2];
         if (dec && tw === T) { const di = (ty * 32 + tx) * 4, da = dec[di + 3] / 255; if (da) { r0 += (dec[di] - r0) * da; g0 += (dec[di + 1] - g0) * da; b0 += (dec[di + 2] - b0) * da; } }
@@ -932,6 +1219,19 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // Every 23 seconds a bat swoops down the hall, straight at you and over your head (in front of the hosts).
     { const sw = (tm % 23) / 2.2; if (sw < 1 && fogMix > 0.3) { const fx0 = Math.cos(pose.ang), fy0 = Math.sin(pose.ang), d = 3.2 - sw * 3.6, sd = Math.sin(sw * Math.PI * 1.5) * 0.35;
       list.push({ x: pose.x + fx0 * d - fy0 * sd, y: pose.y + fy0 * d + fx0 * sd, kind: (tm * 14 | 0) % 2 ? 'bat' : 'bat2', swoop: true, lift: 0.18 + sw * 0.5, face: pose.ang + Math.PI }); } }
+    // BACKGROUND MOMENTS (store, 2026-12-06: "Its hard to do a chest every 3 mins ... we just need more engaging shit"):
+    // next week's wide sheds play one every 40 seconds, in turn (a fixed clock -- nothing by chance), out ahead in the
+    // hall: a raccoon dashing across with a comic, the shed cat, a ghost, the lights going out, and each shed's own.
+    if (map.layout.hw && !boss) { const m = momentAt(state.shed, tm); if (m) { const fx0 = Math.cos(pose.ang), fy0 = Math.sin(pose.ang), lx = -fy0, ly = fx0, open = (x, y) => map.grid[Math.floor(y)]?.[Math.floor(x)] === 0;
+      let d = 2.8; while (d > 1.4 && !open(pose.x + fx0 * d, pose.y + fy0 * d)) d -= 0.4;
+      const at = (dd, sd, kind, extra = {}) => { const x = pose.x + fx0 * dd + lx * sd, y = pose.y + fy0 * dd + ly * sd; if (open(x, y)) list.push({ x, y, kind, moment: true, face: Math.atan2(ly, lx) * (sd < 0 ? 1 : -1), ...extra }); };
+      const f = m.f, cross = -1.35 + 2.7 * f;
+      if (m.kind === 'raccoon') { at(d, cross, 'raccoon'); at(d - 0.05, cross + 0.18, 'comics', { lift: 0.08, scale: 0.4 }); }
+      else if (m.kind === 'parade') for (let k = 0; k < 3; k++) at(d + k * 0.15, cross - k * 0.45, 'raccoon');
+      else if (m.kind === 'cat') at(d, 1.35 - 2.7 * f, 'cat');
+      else if (m.kind === 'duck') { at(d, cross, 'duck'); at(d + 0.1, cross - 0.3, 'duck'); }
+      else if (m.kind === 'ghost') at(d, Math.sin(f * Math.PI * 2) * 0.9, 'ghost', { lift: 0.25 + Math.sin(f * 9) * 0.05 });
+      else if (m.kind === 'snowball') at(Math.max(0.5, d * (1 - f)), 0.2, 'snowball', { lift: 0.35 + Math.sin(f * Math.PI) * 0.2, swoop: true }); } }
     // What came out: an opened long box's item hovers over it; the vault's over its pedestal.
     for (const pr of props) {
       if (pr.kind === 'lockbox' && state.boxes?.[pr.idx]) list.push({ x: pr.x, y: pr.y, kind: 'pic', float: true, idx: 970 + pr.idx, lift: 0.32 + Math.sin(tm * 2 + pr.idx) * 0.03 });
@@ -949,7 +1249,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       if (s.kind === 'boss' && clockNow - koAt < 2600) { const rx2 = s.x - pose.x, ry2 = s.y - pose.y; bossRect = { scx: Math.floor((VW / 2) * (1 + (inv * (dirY * rx2 - dirX * ry2)) / tY)), top: horizon + Math.floor(VH / tY / 2) - Math.floor(Math.floor(VH / tY) * (map.layout.arena ? 1.9 : 1.5)), size: Math.floor(Math.floor(VH / tY) * (map.layout.arena ? 1.9 : 1.5)), tY }; return; } // a critter right in your face isn't drawn huge
       // Passing in front of the hosts on the overlay right now (props in front): not drawn here too.
       if (s.kind === 'eyes' && (tm / 5 + (s.idx || 0) * 0.37) % 1 < 0.05) return; // they blink
-      if (state.hideNear && s.kind !== 'boss' && s.kind !== 'eyes' && (!CRITTERS.has(s.kind) || s.swoop)) { const fwd = rx * Math.cos(pose.ang) + ry * Math.sin(pose.ang), side = -rx * Math.sin(pose.ang) + ry * Math.cos(pose.ang); const close = !(state.aside && /^chest/.test(s.kind)) && fwd >= 0.15 && fwd <= (s.kind === 'chest' ? NEAR_CHEST : NEAR_PROP) && Math.abs(side) <= 1.05; if (FG ? !close : close) return; } else if (FG) return;
+      if (state.hideNear && !s.moment && s.kind !== 'boss' && s.kind !== 'eyes' && (!CRITTERS.has(s.kind) || s.swoop)) { const fwd = rx * Math.cos(pose.ang) + ry * Math.sin(pose.ang), side = -rx * Math.sin(pose.ang) + ry * Math.cos(pose.ang); const close = !(state.aside && /^chest/.test(s.kind)) && fwd >= 0.15 && fwd <= (s.kind === 'chest' ? NEAR_CHEST : NEAR_PROP) && Math.abs(side) <= 1.05; if (FG ? !close : close) return; } else if (FG) return;
       const it = s.idx != null && s.kind !== 'chest' ? itemFor(s, picKinds) : null, pd = it ? pics[it.i] : null, how = it?.how;
       // A 3D prop: the photo taken from the angle you see it from (8 around), and its frame.
       const named = s.kind === 'chest' ? (chestOpen(s.idx) ? 'chestopen' : 'chest') : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind, base = named === 'rat2' ? 'rat' : named === 'bat2' ? 'bat' : named;
@@ -959,7 +1259,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       // angles, so the view index runs backwards (-rel): a side view had the head where the tail should be.
       if (mdl) { const rel = Math.atan2(pose.y - s.y, pose.x - s.x) - (s.face ?? 0), k = ((Math.round(-rel / (Math.PI / 4)) % 8) + 8) % 8, fr = named === 'rat2' || named === 'bat2' ? 1 : base === 'brazier' ? (tm * 6 | 0) % 2 : 0; shot = mdl.frames[Math.min(fr, mdl.frames.length - 1)][k]; }
       if (pd && tY < 2.6 && Math.abs(tX / tY) < 0.5 && (!nearPic || tY < nearPic.d)) nearPic = { i: it.i, d: tY };
-      const scx = Math.floor((VW / 2) * (1 + tX / tY)); let size = Math.max(2, Math.floor(Math.floor(VH / tY) * (s.kind === 'boss' ? (map.layout.arena ? 1.6 : 1.25) : s.kind === 'eyes' ? 0.3 : pd ? 0.82 : shot ? (MODEL_SIZE[base] || 0.8) : (SPRITE_SIZE[s.kind] || 0.55))));
+      const scx = Math.floor((VW / 2) * (1 + tX / tY)); let size = Math.max(2, Math.floor(Math.floor(VH / tY) * (s.kind === 'boss' ? (map.layout.arena ? 1.6 : 1.25) : s.kind === 'eyes' ? 0.3 : pd ? 0.82 : shot ? (MODEL_SIZE[base] || 0.8) : (SPRITE_SIZE[s.kind] || 0.55)) * (s.scale || 1)));
       const floorY = horizon + Math.floor(VH / tY / 2);
       // THE WHOLE BOSS ON SCREEN (store, 2026-11-19: "Boss is too close or too big?" -- only its legs showed): its head
       // stays below the top of the view, so close up it's never taller than the room the feet leave it.
@@ -1019,7 +1319,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // The air (2026-11-12: "more atmospheric ... critters, particles"): dust in
     // the light, fireflies in the garden shed, drips where it's flooded, embers
     // where it burnt, spores down below -- around you, behind the walls hidden.
-    const AIR = { 'GARDEN SHED': 'firefly', 'FLOODED SHED': 'drip', 'BURNT-OUT SHED': 'ember', 'HAUNTED POTTING SHED': 'spore', 'THE SHED BENEATH THE SHED': 'spore' };
+    const AIR = { 'THE 8-BIT SHED': 'drip', 'THE SNOWED-IN SHED': 'snow', 'THE STORM SHED': 'drip', 'THE OVERGROWN SHED': 'firefly', 'THE BIG SHED': 'dust', 'GARDEN SHED': 'firefly', 'FLOODED SHED': 'drip', 'BURNT-OUT SHED': 'ember', 'HAUNTED POTTING SHED': 'spore', 'THE SHED BENEATH THE SHED': 'spore' };
     const cx0 = Math.floor(pose.x), cy0 = Math.floor(pose.y);
     for (let gy = cy0 - 6; gy <= cy0 + 6; gy++) for (let gx = cx0 - 6; gx <= cx0 + 6; gx++) {
       if (map.grid[gy]?.[gx] !== 0) continue;
@@ -1031,6 +1331,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
         if (kind === 'firefly') { if (Math.sin(tm * 2 + h3 * 20) < 0.2) continue; x += Math.sin(tm * 0.6 + h3 * 9) * 0.3; y += Math.cos(tm * 0.5 + h1 * 9) * 0.3; z = 0.3 + Math.sin(tm * 0.7 + h2 * 9) * 0.15; col = [210, 255, 120]; a = 0.95; }
         else if (kind === 'ember') { z = (h3 + tm * 0.22) % 1; x += Math.sin(tm * 1.7 + h1 * 9) * 0.12; col = [255, 140 + 80 * (1 - z), 40]; a = 0.9 * (1 - z); }
         else if (kind === 'drip') { if (h3 > 0.45) continue; z = 1 - (h3 * 3 + tm * 0.9) % 1; col = [150, 200, 255]; len = 3; a = 0.7; }
+        else if (kind === 'snow') { z = 1 - (h3 + tm * 0.12) % 1; x += Math.sin(tm * 0.8 + h1 * 9) * 0.25; col = [240, 246, 255]; a = 0.85; }
         else if (kind === 'spore') { z = (h3 + tm * 0.04) % 1; x += Math.sin(tm * 0.4 + h1 * 9) * 0.25; col = deepC ? [140, 220, 160] : [200, 150, 255]; a = 0.7; }
         else { z = 0.2 + ((h3 + tm * 0.015) % 1) * 0.7; x += Math.sin(tm * 0.3 + h3 * 6) * 0.2; y += Math.cos(tm * 0.27 + h2 * 6) * 0.2; col = deepC ? [150, 160, 140] : [235, 225, 195]; a = 0.35; }
         const rx = x - pose.x, ry = y - pose.y, tX = inv * (dirY * rx - dirX * ry), tY = inv * (-planeY * rx + planeX * ry);
@@ -1093,7 +1394,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // night (the bulbs and the flashlight carry it). Down in the dungeon it's always night.
     const shedK = 1 - fogMix;
     // COLOUR GRADING (2026-11-13 polish): each shed has its mood; the dungeon is cold, its spider nest green.
-    if (!FG) { const GR = { 'GARDEN SHED': [1.04, 1.02, 0.9], 'RUSTY TOOL SHED': [1.08, 0.97, 0.86], 'FLOODED SHED': [0.92, 1.0, 1.1], 'BURNT-OUT SHED': [1.12, 0.94, 0.82], 'HAUNTED POTTING SHED': [0.94, 0.98, 1.08], 'THE SHED BENEATH THE SHED': [0.95, 0.95, 1.05] }[state.shed] || [1.03, 1.0, 0.94];
+    if (!FG) { const GR = { 'GARDEN SHED': [1.04, 1.02, 0.9], 'RUSTY TOOL SHED': [1.08, 0.97, 0.86], 'FLOODED SHED': [0.92, 1.0, 1.1], 'BURNT-OUT SHED': [1.12, 0.94, 0.82], 'HAUNTED POTTING SHED': [0.94, 0.98, 1.08], 'THE SHED BENEATH THE SHED': [0.95, 0.95, 1.05], 'THE 8-BIT SHED': [0.9, 1.0, 1.12], 'THE SNOWED-IN SHED': [0.96, 1.0, 1.1], 'THE GARAGE': [1.02, 1.0, 0.98], 'THE STORM SHED': [0.9, 0.94, 1.08], 'THE OVERGROWN SHED': [0.96, 1.08, 0.88], 'THE NIGHT SHIFT SHED': [0.92, 0.9, 1.12], 'THE BIG SHED': [1.08, 1.0, 0.9] }[state.shed] || [1.03, 1.0, 0.94];
       const nest = rooms.some(([ax, ay, aw, ah, th]) => th != null && ROOM_THEMES[th]?.tex === 21 && pose.x >= ax - 1 && pose.x < ax + aw + 1 && pose.y >= ay - 1 && pose.y < ay + ah + 1), dg = nest ? [0.88, 1.08, 0.9] : [0.9, 0.96, 1.1];
       const m = [0, 1, 2].map(k => GR[k] * (1 - fogMix) + dg[k] * fogMix);
       if (Math.abs(m[0] - 1) + Math.abs(m[1] - 1) + Math.abs(m[2] - 1) > 0.02) for (let i = 0; i < data.length; i += 4) { data[i] *= m[0]; data[i + 1] *= m[1]; data[i + 2] *= m[2]; } }
@@ -1182,6 +1483,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // texture on them -- can't tell what they are"): clean colours, so the
     // items on the walls read on camera.
     tick++;
+    if (state.shed === EIGHT_BIT) nesify(data, VW, VH, FG);
     ctx.putImageData(img, 0, 0);
   }
   return {

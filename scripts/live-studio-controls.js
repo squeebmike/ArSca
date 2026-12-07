@@ -2,7 +2,7 @@
   'use strict';
   const host=document.getElementById('mana-live-studio');if(!host)return;
   // The game modules the remote loads, versioned (2026-11-13: a phone kept an old beasts.mjs, so the Beasts demo did nothing). Bump with each change to them.
-  const STUDIO_V='2026.11.25.3';
+  const STUDIO_V='2026.12.06.1';
   host.className='mana-controls';
   // ByteRider_97's reactions and their keyboard shortcuts (store: "how to control him?").
   const MASCOT_KEYS=[['happy','HAPPY','1'],['smug','SMUG','2'],['wink','WINK','3'],['laughing','LAUGH','4'],['love','LOVE','5'],['surprised','SURPRISED','6'],['angry','ANGRY','7'],['dizzy','DIZZY','8'],['sad','SAD','9'],['thinking','THINK','0'],
@@ -132,6 +132,7 @@
   <p id="mana-score" class="mana-score">$0 · 0 sold</p>
   <h3>🎮 Which game</h3>
   <label>WHICH GAME<select name="gameMode"><option value="dungeon">THE SHED DUNGEON (first person)</option><option value="beasts">LONG BOX BEASTS (top-down, battles)</option><option value="vending">VENDING ONLY (no game: the machine)</option></select></label>
+  <label>WHICH DUNGEON (NEXT WEEK'S SHEDS)<select name="crawlSet"><option value="">AUTO: next week's new sheds start Wednesday</option><option value="classic">THIS WEEK'S SHEDS (keep the old ones)</option><option value="wk1210">STORM SEASON NOW (the 7 new sheds + cameo bosses)</option></select></label>
   <h3>👾 Beasts settings</h3>
   <div class="mana-grid">${num('beastsGoal','Route 1 goal ($)',5,1000000)}${num('beastsGrowth','Each route needs (+%)',0,100)}</div>
   <label>WHEN YOUR BEAST EVOLVES (LV 10 and LV 20), everyone watching gets<input name="beastsEvolveReward" maxlength="120" placeholder="e.g. Free giveaway in the Whatnot tool"></label>
@@ -205,7 +206,8 @@
   <small>Buyer usernames are off unless you turn them on. Whatnot shows the winner's username in the app already; check Whatnot's seller rules before showing them. Only the username is ever shown, and there's no "top spender" board.</small>
   <button type="submit">Save live settings</button></form></details>
   <div class="mana-preview"><iframe title="Overlay preview over two camera placeholders" data-src="arcade-overlay.html#preview=1" src="about:blank"></iframe><iframe class="mana-preview-bg" title="Green-screen shed behind the top camera" data-src="shed-background.html#preview=1" src="about:blank"></iframe></div>
-  <div class="mana-row"><button type="button" id="mana-demo">DEMO A SALE (preview only)</button><button type="button" id="mana-demo-run">⏩ PLAY THROUGH THE DUNGEON (preview only)</button></div><small>Demo sales only move the preview: the real dungeon, chests, stretch goals and show are not touched. PLAY THROUGH keeps demoing sales so you can watch every floor, chest, boss and stretch goal; tap it again to stop, ↺ RESET to start over.</small><small>Preview is silent. Both camera areas are placeholders; camera sources stay in OBS.</small>
+  <div class="mana-row"><button type="button" id="mana-demo">DEMO A SALE (preview only)</button><button type="button" id="mana-demo-run">⏩ PLAY THROUGH THE DUNGEON (preview only)</button></div>
+  <div class="mana-row"><select id="mana-walk-set" aria-label="Which dungeon to walk through"><option value="wk1210">NEXT WEEK: STORM SEASON (7 new sheds)</option><option value="classic">THIS WEEK'S SHEDS</option></select><button type="button" id="mana-walk">🧪 WALK THROUGH ALL 7 FLOORS (test, preview only)</button></div><small>The walkthrough starts at floor 1 in the preview and goes through every floor, chest and boss of the dungeon you pick, then stops. Nothing real is touched (no settings saved, nothing sent to the show), and it won't start while a show is live (a sale in the last 30 minutes).</small><small>Demo sales only move the preview: the real dungeon, chests, stretch goals and show are not touched. PLAY THROUGH keeps demoing sales so you can watch every floor, chest, boss and stretch goal; tap it again to stop, ↺ RESET to start over.</small><small>Preview is silent. Both camera areas are placeholders; camera sources stay in OBS.</small>
   <button id="mana-link">Create / replace OBS link</button><button id="mana-revoke">Revoke OBS link</button><small style="display:block">The links last a year: paste them into OBS once and keep them. Only tap CREATE / REPLACE again if a link gets out (the old ones stop working).</small><label>Private OBS Browser Source URL<input id="mana-url" readonly></label><label>Shed background URL (green screen)<input id="mana-shed-url" readonly></label><label>FOC books URL (their own browser source, 1080 × 1920)<input id="mana-foc-url" readonly></label><label>Marquee URL (its own browser source, 1080 × 120)<input id="mana-marquee-url" readonly></label><div class="mana-row"><a href="shed-background.html#demo=1" target="_blank" rel="noopener">PREVIEW ALL SHEDS ↗</a></div><small>Green screen: put the shed background as a Browser Source (1080 × 1920) <b>under</b> your camera, and add OBS's Chroma Key filter to the camera. The shed follows the dungeon's floor, shows the room chat picked, and glows red while a boss is up.</small><small>Link expires after 12 hours. Replacing it disconnects old overlays. OBS: Browser Source 1080 × 1920 above both cameras, enable “Control audio via OBS”. If sound is blocked, use OBS Interact and click the overlay once.</small>`;
   const form=host.querySelector('form'),status=host.querySelector('#mana-status'),frame=host.querySelector('iframe');
   // The studio is on screen: the page is showing and its tab is open (a closed tab panel has no layout).
@@ -854,7 +856,22 @@
   runBtn.onclick=()=>{if(demoRun){clearInterval(demoRun);demoRun=0;runBtn.textContent='⏩ PLAY THROUGH THE DUNGEON (preview only)';status.textContent='Play-through stopped.';return;}
     const step=()=>{try{demoSale();}catch(e){clearInterval(demoRun);demoRun=0;runBtn.textContent='⏩ PLAY THROUGH THE DUNGEON (preview only)';status.textContent='Demo: '+(e?.message||e);}};
     runBtn.textContent='⏸ STOP THE PLAY-THROUGH';demoRun=setInterval(step,6000);step();};
-  const demoSale=()=>{const v=values(),amount=v.gameMode==='beasts'?[4,3,5,4,6][demo%5]:[12,25,8,40,15][demo%5]; demo++; // (2026-11-25) no $150 jump: every boss gets a fight // beasts: small steps, so the demo walks into the tall grass and fights
+  // 🧪 THE WALKTHROUGH (store, 2026-12-06: "a button to walk through the whole thing and test the floors without
+  // triggering anything real And not able to trigger it during a live show"): demo sales sized to each floor's goal, in
+  // the preview only, from floor 1 of the picked dungeon to the seventh boss going down. Locked while a show is live.
+  let walkSet='',walkRun=0;const walkBtn=host.querySelector('#mana-walk'),walkLabel=walkBtn.textContent;
+  const showLive=()=>{const t=Math.max(Number(stats?.lastSaleAt)||0,Number(stats?.dungeon?.lastAt)||0);return t>0&&Date.now()-t<30*60000;};
+  const stopWalk=msg=>{clearInterval(walkRun);walkRun=0;walkSet='';walkBtn.textContent=walkLabel;demo=0;demoFake=null;demoUntil=0;demoDungeon=null;if(msg)status.textContent=msg;preview();};
+  walkBtn.onclick=()=>{if(walkRun)return stopWalk('Walkthrough stopped.');
+    if(showLive()){status.textContent='Locked: a show is live (a sale in the last 30 minutes). Walk through after the show.';return;}
+    if(!dungeonLib){status.textContent='Still loading -- try again in a second.';return;}
+    if(demoRun)runBtn.click();
+    walkSet=host.querySelector('#mana-walk-set').value||'wk1210';demo=0;demoGross=0;demoBig=0;demoDungeon=null;demoFake=null;walkBtn.textContent='⏹ STOP THE WALKTHROUGH';
+    const step=()=>{if(showLive())return stopWalk('Walkthrough stopped: the show went live.');if((demoFake?.dungeon?.floor||1)>7)return stopWalk('Walkthrough done: all 7 floors and bosses.');
+      try{demoSale();}catch(e){stopWalk('Walkthrough: '+(e?.message||e));}};
+    walkRun=setInterval(step,7000);step();};
+  const demoSale=()=>{const v={...values(),...(walkSet?{crawlSet:walkSet,dungeonOn:true,gameMode:'dungeon'}:{})},wd=walkSet?demoFake?.dungeon:null;let amount=v.gameMode==='beasts'?[4,3,5,4,6][demo%5]:[12,25,8,40,15][demo%5]; demo++;
+    if(walkSet)amount=wd?Math.max(5,Math.ceil(wd.phase==='boss'?wd.boss.max*0.55:wd.goal*0.3)):20; // the walkthrough: steps sized to the floor // (2026-11-25) no $150 jump: every boss gets a fight // beasts: small steps, so the demo walks into the tall grass and fights
     if(demo===1){demoGross=stats?.gross||0;demoBig=stats?.biggest||0;}
     const wasAlive=demoGross<v.bossGoal;demoGross+=amount;demoBig=Math.max(demoBig,amount);const hp=Math.max(0,v.bossGoal-demoGross);
     const fake={gross:demoGross,sold:(stats?.sold||0)+demo,biggest:demoBig,combo:demo,lastSaleAt:Date.now(),giveaways:0,boss:{name:v.bossName,goal:v.bossGoal,hp,pct:hp/v.bossGoal*100,defeated:hp<=0,reward:v.bossReward}};
@@ -868,7 +885,8 @@
     }
     // The dungeon moves too (preview only).
     else if(dungeonLib){
-      if(demo===1){const p=stats?.dungeon;demoDungeon=p?{week:p.week,floor:p.floor,phase:p.phase,mana:p.mana,bossHp:p.phase==='boss'?p.boss.hp:0,stars:p.stars,cleared:[],taps:{}}:null;}
+      if(demo===1&&walkSet)demoDungeon=dungeonLib.emptyDungeon(dungeonLib.weekKey());
+      else if(demo===1){const p=stats?.dungeon;demoDungeon=p?{week:p.week,floor:p.floor,phase:p.phase,mana:p.mana,bossHp:p.phase==='boss'?p.boss.hp:0,stars:p.stars,cleared:[],taps:{}}:null;}
       const r=dungeonLib.addMana(demoDungeon,amount,v);demoDungeon=r.dungeon;fake.dungeon=dungeonLib.publicDungeon(demoDungeon,v,demoGross);
       const boss=r.events.filter(x=>x.kind==='boss').pop(),fl=r.events.filter(x=>x.kind==='floor').pop(),un=v.dungeonOn?dungeonLib.showUnlocksCrossed(demoGross-amount,demoGross,v).pop():null;
       // The chests open in the demo too, each with what's loaded in it for that floor (chat's tap goals count as met here).
@@ -879,7 +897,7 @@
       const steps=[];for(const ev of r.events){if(ev.kind==='floor')steps.push(['floor',ev]);else if(ev.kind==='boss')steps.push(['boss',{dungeon:true,...ev}]);}
       if(chest)steps.push(['chest',chest]);if(un)steps.push(['unlock',{unlockText:un.text,unlockAt:un.n}]);
       if(steps.length){[kind,extra]=steps[0];steps.slice(1).forEach(([k,x],n)=>setTimeout(()=>preview({id:'demo-'+Date.now()+'-'+n,kind:k,startsAt:Date.now(),endsAt:Date.now()+5000,amount:0,combo:demo,reward:v.bossReward,bossName:v.bossName,...x},fake),5200*(n+1)));}
-      if(demoRun)status.textContent='Preview: floor '+fake.dungeon.floor+' · '+fake.dungeon.shed+(fake.dungeon.phase==='boss'?' · BOSS: '+fake.dungeon.boss.name:'')+(chest?' · chest: '+chest.chestText:'');
+      if(demoRun||walkRun)status.textContent=(walkRun?'🧪 Walkthrough: floor ':'Preview: floor ')+fake.dungeon.floor+' · '+fake.dungeon.shed+(fake.dungeon.phase==='boss'?' · BOSS: '+fake.dungeon.boss.name:'')+(chest?' · chest: '+chest.chestText:'');
     }
     demoFake=fake;demoUntil=Date.now()+120000;
     preview({id:'demo-'+Date.now(),kind,startsAt:Date.now(),endsAt:Date.now()+5000,amount,word:['POW!','BAM!','KRAK!','ZAP!','KA-CHING!'][demo%5],combo:demo,reward:v.bossReward,bossName:v.bossName,buyer:v.showBuyerNames?'collector42':'',...extra},fake);};

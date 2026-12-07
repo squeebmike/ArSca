@@ -180,7 +180,7 @@ assert.match(controls, /'dungeon-adjust',\{door:i\}/);
   for (const k of ["/live-studio/vote-open", "/live-studio/vote-pick", "/live-studio/vote-close"]) assert.ok(api.includes(k), k);
   const ov = readFileSync(new URL('../scripts/live-studio-overlay.mjs', import.meta.url), 'utf8'), html = readFileSync(new URL('../arcade-overlay.html', import.meta.url), 'utf8');
   assert.ok(html.includes('<section id="mana-crawl"') && html.includes('<section id="mana-vote"'));
-  assert.ok(ov.includes("fp.set({floor:d.floor,shed:d.shed,pct:d.pct,phase:d.phase,chests:[0,1,2].map(k=>(d.opened||[]).includes(k)),boxes:[0,1].map(k=>!!d.boxes?.[k]?.open),"), 'the first-person crawl follows the floor and its mana');
+  assert.ok(ov.includes("fp.set({floor:fpLib.crawlKey(d.floor,d.wide),shed:d.shed,pct:d.pct,phase:d.phase,chests:[0,1,2].map(k=>(d.opened||[]).includes(k)),boxes:[0,1].map(k=>!!d.boxes?.[k]?.open),"), 'the first-person crawl follows the floor and its mana');
   assert.ok(html.includes('<canvas id="mana-fp" width="240" height="96" aria-hidden="true"></canvas>'));
   assert.ok(ov.includes("dmg.textContent=(wpn?wpn.icon+' '+wpn.hit+' ':'')"), 'hits show chat\'s weapon');
   assert.match(controls, /data-vote="weapon"/);
@@ -254,7 +254,7 @@ assert.match(controls, /'dungeon-adjust',\{door:i\}/);
   const { buildMap } = await import('../scripts/shed-crawl-fp.mjs');
   assert.ok(buildMap(1).grid.flat().some(c => c >= 1000), 'racks and slab walls frame item photos');
   assert.notDeepEqual(buildMap(1, 'left').grid, buildMap(1, 'right').grid, 'the fork changes the shed');
-  for (const k of ['export function loadPicture(src)', "im.crossOrigin = 'anonymous'", 'setPictures(list, kinds = [])', 'batt = 0.25 + 0.75']) assert.ok(fp.includes(k), k);
+  for (const k of ['export function loadPicture(src)', "im.crossOrigin = 'anonymous'", 'setPictures(list, kinds = [])', 'batt = (0.25 + 0.75']) assert.ok(fp.includes(k), k);
   // The green screen is the crawl now.
   const bg = readFileSync(new URL('../scripts/shed-background.mjs', import.meta.url), 'utf8');
   assert.ok(bg.includes("fp = fpm.createShedCrawl(canvas, { w: W, h: Math.round(W * h / 1080), fov: 0.66 });"));

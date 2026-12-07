@@ -6,7 +6,7 @@ import { makeSpots, upIndex } from './vending.mjs';
 import { cleanFlipItems, flipAt, bookMs, SHOWS, cleanWanted } from './flipbook.mjs';
 // The next open slot from i, going dir (+1 or -1) and round; -1 when all are sold.
 const openFrom = (items, i, dir) => { const n = items.length; for (let k = 1; k <= n; k++) { const j = (((i + dir * k) % n) + n) % n; if (!items[j].sold) return j; } return -1; };
-import { weekKey, ensureWeek, addMana, addTap, adjustDungeon, bossOf, shedFor, showUnlocksCrossed, publicDungeon, WEAPONS, roomById, chestsOpened, chestsToOpen, tapMana, openChest, nextChestLoad, useChestLoad, isGiveawayChest, boxesToOpen, openBox, secretOf, secretToOpen, openVault, merchantPicks, FORKS, DIG_SPOTS, TRIVIA } from './live-studio-dungeon.mjs';
+import { weekKey, ensureWeek, addMana, addTap, adjustDungeon, bossOf, shedFor, crawlSetFor, showUnlocksCrossed, publicDungeon, WEAPONS, roomById, chestsOpened, chestsToOpen, tapMana, openChest, nextChestLoad, useChestLoad, isGiveawayChest, boxesToOpen, openBox, secretOf, secretToOpen, openVault, merchantPicks, FORKS, DIG_SPOTS, TRIVIA } from './live-studio-dungeon.mjs';
 import { chanceWordIn } from './live-studio-model.mjs';
 import { bossById } from './live-studio-bosses.mjs';
 
@@ -138,8 +138,8 @@ export class ManaLiveStudio extends DurableObject {
     else if (input.summon) {
       // SUMMON THE BOSS NOW: the flask fills and this floor's boss comes out, as when chat fills it.
       s.dungeon = adjustDungeon(s.dungeon, { summon: true, settings: s.settings }, now);
-      const id = bossOf(s.dungeon, s.dungeon.floor);
-      fx = dungeonEffect([{ kind: 'floor', floor: s.dungeon.floor, shed: shedFor(s.dungeon.floor), bossCharacter: id, bossName: bossById(id).name }], [], {});
+      const set = crawlSetFor(s.settings, s.dungeon.week), id = bossOf(s.dungeon, s.dungeon.floor, set);
+      fx = dungeonEffect([{ kind: 'floor', floor: s.dungeon.floor, shed: shedFor(s.dungeon.floor, set), bossCharacter: id, bossName: bossById(id).name }], [], {});
     } else s.dungeon = adjustDungeon(s.dungeon, { floor: input.floor, resetWeek: !!input.resetWeek }, now);
     if (fx) s.effect = makeEffect(fx.kind, s.settings, now, fx);
     this.write(s);

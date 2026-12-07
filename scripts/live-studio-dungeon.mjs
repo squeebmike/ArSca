@@ -12,13 +12,34 @@
 import { BOSS_ORDER, bossById } from './live-studio-bosses.mjs';
 
 export const SHEDS = ['GARDEN SHED', 'RUSTY TOOL SHED', 'FLOODED SHED', 'HAUNTED POTTING SHED', 'RACCOON-INFESTED SHED', 'BURNT-OUT SHED', 'THE SHED BENEATH THE SHED'];
-export const shedFor = floor => SHEDS[Math.min(Math.max(1, floor), SHEDS.length) - 1];
+// NEXT WEEK'S DUNGEON (store, 2026-12-06: "We need new dungeons to crawl on wensday. Like all new floors. Plus the new
+// bosses an cameos ... they are all supposed to be sheds ... a flooded, snowed in, one with a garage door open behind us";
+// "We should be able to work in the next week's dungeon without interfering with this week's dungeon crawl"). A set is
+// seven new sheds, each with its own boss, and wider halls. It starts on its own on its week (the Wednesday reset); the
+// remote's CRAWL SET can force one ('classic' = the original sheds). Floors past the seventh go on in BOSS_ORDER.
+export const DUNGEON_SETS = Object.freeze({
+  wk1210: Object.freeze({ week: '2026-12-09', name: 'STORM SEASON', wide: true,
+    sheds: Object.freeze(['THE 8-BIT SHED', 'THE SNOWED-IN SHED', 'THE GARAGE', 'THE STORM SHED', 'THE OVERGROWN SHED', 'THE NIGHT SHIFT SHED', 'THE BIG SHED']),
+    bosses: Object.freeze(['fister', 'iceberg', 'fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel']) }),
+});
+// The set in play: the remote's pick ('classic' = none), else the newest set whose week has begun.
+export function crawlSetFor(s, week = '') {
+  const pick = typeof s === 'string' ? s : s?.crawlSet || '';
+  if (pick === 'classic') return '';
+  if (DUNGEON_SETS[pick]) return pick;
+  let best = '';
+  for (const [k, v] of Object.entries(DUNGEON_SETS)) if (week && v.week <= week && (!best || v.week > DUNGEON_SETS[best].week)) best = k;
+  return best;
+}
+const setOf = set => DUNGEON_SETS[set] || null;
+export const shedFor = (floor, set = '') => { const list = setOf(set)?.sheds || SHEDS; return list[Math.min(Math.max(1, floor), list.length) - 1]; };
+export const isWideSet = set => !!setOf(set)?.wide;
 // Each shed has its own boss (the Long Box Mimic in the garden shed ... the
 // Grail Dragon in the shed beneath the shed), then all of them in turn.
-export const bossForFloor = floor => BOSS_ORDER[(Math.max(1, floor) - 1) % BOSS_ORDER.length];
+export const bossForFloor = (floor, set = '') => { const f = Math.max(1, floor), b = setOf(set)?.bosses; return b && f <= b.length ? b[f - 1] : BOSS_ORDER[(f - 1) % BOSS_ORDER.length]; };
 // THE HOST PICKS THE BOSS (store, 2026-11-17: "1st boss today won't be Fister ... I want to select him for a boss if
 // needed"). A floor's boss is the one picked for it in the remote, else the set order above.
-export const bossOf = (d, floor) => (d?.bosses?.[floor] && BOSS_ORDER.includes(d.bosses[floor]) ? d.bosses[floor] : bossForFloor(floor));
+export const bossOf = (d, floor, set = '') => (d?.bosses?.[floor] && BOSS_ORDER.includes(d.bosses[floor]) ? d.bosses[floor] : bossForFloor(floor, set));
 export const BOSS_PICKS = BOSS_ORDER.map(id => ({ id, name: bossById(id).name }));
 export const DUNGEON_RESET_DAY = 3; // Wednesday
 export const TAP_KINDS = ['follow', 'share', 'bookmark'];
@@ -86,6 +107,7 @@ export const DUNGEON_DEFAULTS = Object.freeze({
   dungeonComics: true, // the shed's and dungeon's walls and stands show comics only (store, 2026-11-12: "keep it comics")
   miniMap: true,       // the mini-map in the green screen's corner, filling in as the crawl walks
   crawlSharp: false,   // the green-screen crawl at 480 pixels across instead of 360 (sharper; harder on the streaming computer)
+  crawlSet: '',        // NEXT WEEK'S DUNGEON: '' = the set for the week, 'classic' = the original sheds, or a set (DUNGEON_SETS)
   hostClear: false,    // KEEP THE MIDDLE CLEAR (2026-12-06): the boss and an opening chest stand to the side of the host, the boss's
                        // line shows at the top in front of the hosts, and no chest passes in front of them
   crawlWindow: false,  // the first-person crawl as a window over the top camera (off: it's the green-screen background)
@@ -290,17 +312,17 @@ export function addMana(dIn, amount, s, now = Date.now()) {
       left = r2(left - need); d.mana = goal; d.phase = 'boss'; d.bossHp = bossMax(s, d.floor, d);
       // Chat didn't pick in time: the first door it is (stated on the overlay).
       if (d.doors?.length) { d.rooms[d.floor] = d.doors[0]; d.doors = null; events.push({ kind: 'room', floor: d.floor, room: d.rooms[d.floor], auto: true }); }
-      const id = bossOf(d, d.floor);
-      events.push({ kind: 'floor', floor: d.floor, shed: shedFor(d.floor), bossCharacter: id, bossName: bossById(id).name });
+      const set = crawlSetFor(s, d.week), id = bossOf(d, d.floor, set);
+      events.push({ kind: 'floor', floor: d.floor, shed: shedFor(d.floor, set), bossCharacter: id, bossName: bossById(id).name });
     } else {
       if (left < d.bossHp) { d.bossHp = r2(d.bossHp - left); left = 0; break; }
       left = r2(left - d.bossHp); d.bossHp = 0;
-      const cleared = d.floor, id = bossOf(d, cleared);
+      const set = crawlSetFor(s, d.week), cleared = d.floor, id = bossOf(d, cleared, set);
       d.stars += Number(s.starsPerFloor) || 0;
       const relic = relicFor(cleared);
       d.cleared.push({ floor: cleared, at: now, room: d.rooms[cleared] || '' });
       d.floor = cleared + 1; d.phase = 'floor'; d.mana = 0; d.floorTaps = 0; d.doors = d.rooms?.[d.floor] ? null : doorsFor(d.floor);
-      events.push({ kind: 'boss', floor: cleared, nextFloor: d.floor, shed: shedFor(d.floor), bossCharacter: id, bossName: bossById(id).name, reward: floorReward(s, cleared, d), stars: d.stars, relic: relic.name, relicIcon: relic.icon, doors: d.doors });
+      events.push({ kind: 'boss', floor: cleared, nextFloor: d.floor, shed: shedFor(d.floor, set), bossCharacter: id, bossName: bossById(id).name, reward: floorReward(s, cleared, d), stars: d.stars, relic: relic.name, relicIcon: relic.icon, doors: d.doors });
     }
   }
   d.lastAt = now;
@@ -373,13 +395,13 @@ export const showUnlocksCrossed = (before, after, s) => parseLines(s.showUnlocks
 
 const roomPublic = id => { const r = roomById(id); return r ? { id: r.id, name: r.name, icon: r.icon, blurb: r.blurb } : null; };
 // The map: the floors around this one, the next still dark.
-function mapOf(d) {
+function mapOf(d, set = '') {
   const out = [];
   // The floor ahead, this one and up to three behind (the relic shelf keeps the rest).
   const last = Math.max(d.floor + 1, 4);
   for (let f = Math.max(1, last - 4); f <= last; f++) {
     const r = roomById(d.rooms?.[f]);
-    out.push({ floor: f, shed: shedFor(f), room: r ? r.name : '', icon: r ? r.icon : '', cleared: f < d.floor, current: f === d.floor, dark: f > d.floor });
+    out.push({ floor: f, shed: shedFor(f, set), room: r ? r.name : '', icon: r ? r.icon : '', cleared: f < d.floor, current: f === d.floor, dark: f > d.floor });
   }
   return out;
 }
@@ -396,10 +418,10 @@ export function nextChestInfo(s, d, goal) {
 }
 // This floor and the next ones (to the last shed): boss, room, reward, goal and where each chest sits -- for the remote.
 export function planOf(s, d) {
-  const out = [];
+  const out = [], set = crawlSetFor(s, d.week);
   for (let f = d.floor; f <= Math.max(d.floor, SHEDS.length) && out.length < 7; f++) {
-    const goal = floorGoal(s, f, d), id = bossOf(d, f);
-    out.push({ floor: f, shed: shedFor(f), goal, boss: { id, name: bossById(id).name, picked: d.bosses?.[f] || '' }, room: d.rooms?.[f] || '',
+    const goal = floorGoal(s, f, d), id = bossOf(d, f, set);
+    out.push({ floor: f, shed: shedFor(f, set), goal, boss: { id, name: bossById(id).name, picked: d.bosses?.[f] || '' }, room: d.rooms?.[f] || '',
       doors: f === d.floor && d.doors?.length ? d.doors.slice() : f > d.floor ? doorsFor(f) : [], reward: floorReward(s, f, d),
       chestAt: CHEST_AT.map(a => Math.ceil(a * goal)), opened: (d.opened?.[f] || []).slice() });
   }
@@ -407,15 +429,15 @@ export function planOf(s, d) {
 }
 export function publicDungeon(dIn, s, showGross = 0, now = Date.now()) {
   const d = ensureWeek(dIn, now);
-  const goal = floorGoal(s, d.floor, d), max = bossMax(s, d.floor, d), id = bossOf(d, d.floor);
+  const set = crawlSetFor(s, d.week), goal = floorGoal(s, d.floor, d), max = bossMax(s, d.floor, d), id = bossOf(d, d.floor, set);
   const unlocks = parseLines(s.showUnlocks).map(u => ({ at: u.n, text: u.text, done: showGross >= u.n }));
   return {
-    on: !!s.dungeonOn, week: d.week, resets: nextResetKey(now), floor: d.floor, shed: shedFor(d.floor), phase: d.phase,
+    on: !!s.dungeonOn, week: d.week, resets: nextResetKey(now), floor: d.floor, shed: shedFor(d.floor, set), set, wide: isWideSet(set), phase: d.phase,
     mana: d.mana, goal, pct: d.phase === 'boss' ? Math.round(d.bossHp / max * 1000) / 10 : Math.round(Math.min(1, d.mana / goal) * 1000) / 10,
     boss: { character: id, name: bossById(id).name, hp: d.phase === 'boss' ? d.bossHp : max, max, active: d.phase === 'boss', picked: d.bosses?.[d.floor] || '' },
     weapon: weaponById(d.weapons?.[d.floor]) || null,
     room: roomPublic(d.rooms?.[d.floor]), doors: d.doors?.length ? d.doors.map(roomPublic) : null,
-    map: mapOf(d), relics: (d.cleared || []).map(c => ({ floor: c.floor, ...relicFor(c.floor) })),
+    map: mapOf(d, set), relics: (d.cleared || []).map(c => ({ floor: c.floor, ...relicFor(c.floor) })),
     chests: chestsOf(s, d), nextChest: nextChestInfo(s, d, goal), plan: planOf(s, d), opened: (d.opened?.[d.floor] || []).slice(), chestLoadUsed: (d.chestLoadUsed || []).slice(), boxes: boxesOf(d, s), secret: secretOf(d, s), floorTaps: d.floorTaps || 0, fork: d.forks?.[d.floor] || '', name: d.names?.[d.floor] || '', lastAt: d.lastAt || 0,
     stars: d.stars, taps: { follow: d.taps?.follow || 0, share: d.taps?.share || 0, bookmark: d.taps?.bookmark || 0 }, finale: !!s.finale, reward: floorReward(s, d.floor, d), unlocks, nextUnlock: unlocks.find(u => !u.done) || null,
     lastWeek: d.lastWeek || null,
