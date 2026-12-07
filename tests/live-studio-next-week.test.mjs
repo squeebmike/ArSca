@@ -73,7 +73,13 @@ assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').some(p => p.kind ==
   for (const id of ['fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel']) assert.ok(B.BOSSES[id].sig, 'a signature move: ' + id);
   const fs = await import('node:fs'), src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8');
   for (const k of ['intro(move)', 'bigSale()', 'setHeadless(on)', 'camera: () => cam3']) assert.ok(src.includes(k), k);
-  assert.ok(bg.includes("fp.intro?.(") && bg.includes("fp?.bigSale?.()") && bg.includes("import('./garage-3d.mjs?v=1')"));
-  assert.ok(ov.includes('fp?.intro?.(') && ov.includes("e.kind==='jackpot'&&!initial)fp?.bigSale?.()") && ov.includes('garage3dFloor(d)'));
+  assert.ok(bg.includes("fp.intro?.(") && bg.includes("fp?.bigSale?.()") && bg.includes("import('./garage-3d.mjs?v=2')"));
+  assert.ok(ov.includes('fp?.intro?.(') && ov.includes("e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}") && ov.includes('garage3dFloor(d)'));
   const G = await import('../scripts/garage-3d.mjs'); assert.equal(typeof G.createGarage3D, 'function'); }
+// 2026-12-07: the delivery on every sale, stream boost, the settings.
+{ const fs = await import('node:fs'), src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8'), ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8');
+  for (const k of ['sale(idx = -1)', 'setBoost(on)', "'courier'", "'parcel'", 'streetT()']) assert.ok(src.includes(k), k);
+  assert.ok(bg.includes("settings0.deliveries !== false) fp?.sale?.(") && bg.includes('setBoost?.('));
+  assert.ok(ov.includes("settings.deliveries!==false){fp?.sale?.(-1);front?.sale?.(-1);}"));
+  const M = await import('../scripts/live-studio-model.mjs'); for (const k of ['streamBoost', 'deliveries', 'garage3d']) { assert.equal(M.DEFAULT_STUDIO[k], true, k); assert.ok(ctl.includes("box('" + k + "'"), k); } }
 console.log('next week dungeon set checks passed');

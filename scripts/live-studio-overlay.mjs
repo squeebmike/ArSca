@@ -86,7 +86,7 @@ function paintStats(next,fromSale) {
   // The boss bar's boss stomps in when the flask fills.
   // BEASTS (2026-11-13: "are you crossing some things from the shed game across?"): the battle is the rival fight -- no dungeon boss card, intro, rage or K.O.
   const bm=beastMode()||settings.gameMode==='vending';boss.classList.toggle('mana-hidden',!b.show||bm);
-  const phase=d?d.phase+d.floor:'';if(d&&d.phase==='boss'&&lastPhase&&lastPhase!==phase&&!bm){bossView?.enter();bossIntro(b,d);fp?.intro?.(bossById(b.character).move);}lastPhase=phase;
+  const phase=d?d.phase+d.floor:'';if(d&&d.phase==='boss'&&lastPhase&&lastPhase!==phase&&!bm){bossView?.enter();bossIntro(b,d);fp?.intro?.(bossById(b.character).move);front?.intro?.(bossById(b.character).move);}lastPhase=phase;
   if(!bm)bossRage(b,d);
   if(b.defeated&&!lastDefeated&&b.show&&!bm)bossKO();lastDefeated=!!b.defeated;
   paintDungeon(d);paintVote();
@@ -174,7 +174,7 @@ setInterval(turnCenterLine,1000);
 // Mana walks you down the floor's hallways; it stops to rummage at fixed
 // spots; the boss waits in the last room. The weapon chat picked is in hand.
 let fp=null,fpBoss='',fpOn=false;const fpBossCanvas=document.createElement('canvas');
-import('./shed-crawl-fp.mjs?v=26').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
+import('./shed-crawl-fp.mjs?v=27').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
   // The 3D props (Duke Nukem style): photographed once from 8 angles.
   import('./prop-models.mjs?v=3').then(pm=>{baked=pm.bakeProps({size:64});if(baked){fp.setModels(baked);front?.setModels(baked);}}).catch(e=>console.warn('[studio] 3D props off:',e?.message||e));
   fp.onPeek(showPeek);
@@ -351,7 +351,7 @@ function paintFront(d,center){
   if(!on){if(frontOn){front?.stop();frontOn=false;}return false;}
   const W=settings.crawlSharp===true?480:360;
   if(!front||frontW!==W){front?.stop();frontW=W;front=fpLib.createShedCrawl(cv,{w:W,h:Math.round(W*850/1080),fov:0.66,layer:'front'});if(baked)front.setModels(baked);frontKey='';frontOn=false;}
-  front.setClock(offset);
+  front.setClock(offset);front.setBoost?.(settings.streamBoost!==false);
   const pics=fpLib.crawlPictures(stage,shedPics),key=pics.urls.join('|');
   if(key!==frontKey){frontKey=key;Promise.all(pics.urls.map(u=>fpLib.loadPicture(studioImg(u)))).then(list=>front?.setPictures(list,pics.kinds));}
   const st=fpLib.crawlStateFrom({stats,stage,urls:pics.urls,now:Date.now()+offset,hideNear:true,aside:settings.hostClear===true});if(st)front.set(st);
@@ -633,7 +633,9 @@ function receiveEffect(e,initial=false) {
   // Beasts: a beast beaten / the rival / a badge -- the battle shows it too.
   react(e);revealItem(e);
   // A BIG SALE: in the crawl the long boxes burst and the comics fly out at you (both layers, 2026-12-07).
-  if(e.kind==='jackpot'&&!initial)fp?.bigSale?.();
+  if(e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}
+  // A SALE: the courier brings it into the shed (the front layer and the crawl window, in step with the green screen).
+  if((e.kind==='sold'||e.kind==='jackpot')&&!initial&&settings.deliveries!==false){fp?.sale?.(-1);front?.sale?.(-1);}
   effect=e;lastBeep=-1;coins.replaceChildren();
   if(['jackpot','boss','unlock','chest','found','trivia','beast'].includes(e.kind)) rain(e.kind==='boss'||(e.kind==='beast'&&e.beastEvent==='evolve')?40:24);
   if(!initial && e.kind!=='countdown') (SOUNDS[e.kind]||SOUNDS.coin)();

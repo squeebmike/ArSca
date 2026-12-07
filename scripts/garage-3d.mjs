@@ -192,6 +192,15 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
   const flying = new THREE.Group(); scene.add(flying);
   const flyers = Array.from({ length: 18 }, (_, k) => { const o = coverPlane(0.12, 0.17, getTex, k); o.visible = false; flying.add(o); return o; });
   const dropBoxes = Array.from({ length: 3 }, () => { const o = box(0.3, 0.14, 0.4, mats.white); o.visible = false; flying.add(o); return o; });
+  // THE DELIVERY (2026-12-07): the Mana Pocket Express courier, in 3D -- purple uniform, yellow stripe, cap, the box in his arms.
+  const courier = new THREE.Group(), legs = [], purple = lam(0x6e32be), skin = lam(0xe8b68c), navy = lam(0x28244a); courier.visible = false; scene.add(courier);
+  courier.add(box(0.2, 0.24, 0.12, purple, 0, 0.42, 0), box(0.21, 0.03, 0.125, lam(0xffd63c), 0, 0.46, 0));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), skin); head.position.y = 0.62; courier.add(head); courier.add(box(0.15, 0.04, 0.15, purple, 0, 0.68, 0), box(0.12, 0.015, 0.08, purple, 0, 0.665, 0.08));
+  for (const sx of [-0.05, 0.05]) { const leg = new THREE.Group(); leg.position.set(sx, 0.3, 0); leg.add(box(0.07, 0.28, 0.08, navy, 0, -0.14, 0), box(0.08, 0.04, 0.12, lam(0x18141c), 0, -0.28, 0.02)); courier.add(leg); legs.push(leg); }
+  const carried = new THREE.Group(); carried.position.set(0, 0.4, 0.12); courier.add(carried); carried.add(box(0.22, 0.14, 0.16, mats.cardboard), box(0.03, 0.141, 0.161, lam(0xe6d2a0)), box(0.06, 0.05, 0.005, lam(0x6e32be), -0.06, 0.02, 0.081));
+  for (const sx of [-0.12, 0.12]) courier.add(box(0.05, 0.18, 0.06, purple, sx, 0.42, 0.06));
+  const parcelGrp = new THREE.Group(); scene.add(parcelGrp); let parcelKey = '';
+  const popCover = coverPlane(0.18, 0.25, getTex, 0); popCover.visible = false; scene.add(popCover);
   const sparks = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 0.05, vertexColors: true, fog: false })); scene.add(sparks);
 
   function build(map, state) {
@@ -274,10 +283,16 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
     pl.forEach((p, k) => { const l = near[k]?.[0]; if (!l) { p.intensity = 0; return; } const deep = l.torch; p.position.set(l.x, deep ? 0.62 : 0.92, l.y); p.color.setHex(deep ? 0xffa050 : 0xf4f6ff); p.intensity = (deep ? 1.1 + 0.2 * Math.sin(tm * 9 + k) : 1.4) * (st.phase === 'boss' ? 0.8 : 1); });
     amb.color.setHex(st.phase === 'boss' ? 0x8a4050 : 0x6a6070);
     props.forEach(p => p.tick(tm));
+    // The courier and the boxes he's left (the crawl walks him; we draw him).
+    const cu = sc.courier; courier.visible = !!cu;
+    if (cu) { courier.position.set(cu.x, cu.step ? 0.012 : 0, cu.y); courier.rotation.y = Math.atan2(Math.cos(cu.face), Math.sin(cu.face)) + (cu.back ? 0 : Math.PI); legs[0].rotation.x = cu.step ? 0.4 : -0.4; legs[1].rotation.x = -legs[0].rotation.x; carried.visible = cu.carry; }
+    const pk = (sc.parcels || []).map(p => p.x.toFixed(2) + p.y.toFixed(2) + p.stack).join('|');
+    if (pk !== parcelKey) { parcelKey = pk; parcelGrp.clear(); for (const p of sc.parcels || []) { const g = new THREE.Group(); g.add(box(0.22, 0.14, 0.16, mats.cardboard), box(0.03, 0.141, 0.161, lam(0xe6d2a0)), box(0.06, 0.05, 0.005, lam(0x6e32be), -0.06, 0.02, 0.081)); g.position.set(p.x, 0.07 + p.stack * 0.14, p.y); g.rotation.y = (p.x * 7 + p.y * 3) % 1; parcelGrp.add(g); } }
+    { const last = (sc.parcels || []).at(-1), age = last ? (performance.now() - last.at) / 4500 : 9; popCover.visible = !!last && age >= 0 && age < 1 && last.idx >= 0; if (popCover.visible) { popCover.material.map = getTex(last.idx); popCover.position.set(last.x, 0.4 + last.stack * 0.14 + Math.min(1, age * 5) * 0.1, last.y); popCover.rotation.y = Math.atan2(ex - last.x, ez - last.y); } }
     // The street through each door (10 frames a second is plenty).
     if (doors.length && Math.floor(now / 100) !== frame.st) { frame.st = Math.floor(now / 100); const day = st.day || 'day';
       for (const d of doors) { const x = d.c.getContext('2d'), im = x.createImageData(40, 40), sideX = !!d.dx, nx = -d.dx, ny = -d.dy, flip = sideX ? nx < 0 : ny > 0, base = sideX ? d.y : d.x, uc = d.run?.uc || 0;
-        for (let px = 0; px < 40; px++) { const U = base + (px + 0.5) / 40, u = (flip ? -U : U) - uc; for (let py = 0; py < 40; py++) { const col = fpm.streetPixel(u, (py + 0.5) / 40, tm, day), i = (py * 40 + px) * 4; im.data[i] = col[0]; im.data[i + 1] = col[1]; im.data[i + 2] = col[2]; im.data[i + 3] = 255; } }
+        for (let px = 0; px < 40; px++) { const U = base + (px + 0.5) / 40, u = (flip ? -U : U) - uc; for (let py = 0; py < 40; py++) { const col = fpm.streetPixel(u, (py + 0.5) / 40, c.streetT ?? tm, day), i = (py * 40 + px) * 4; im.data[i] = col[0]; im.data[i + 1] = col[1]; im.data[i + 2] = col[2]; im.data[i + 3] = 255; } }
         x.putImageData(im, 0, 0); d.t.flipY = true; d.t.needsUpdate = true; } }
     // Chests: closed, or open with a glow.
     chests.forEach(ch => { const open = ch.p.kind === 'chest' ? st.chests?.[ch.p.idx] : st.boxes?.[ch.p.idx]; ch.lid.rotation.x = lerp(ch.lid.rotation.x, open ? -1.9 : 0, 0.2); });
@@ -291,6 +306,7 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
     fxLight.intensity = on && c.bossAt ? 3 * env : 0; if (on && c.bossAt) { fxLight.color.setHex(COL[c.atk] || 0xffffff); fxLight.position.set(c.bossAt[0], 0.7, c.bossAt[1]); }
     const pts = [], cols = [];
     if (on && c.bossAt && c.atk !== 'snatch' && c.atk !== 'chomp') { const col = new THREE.Color(COL[c.atk] || 0xffffff); for (let k = 0; k < 40; k++) { const ph = (c.atkA * 1.6 + k / 40) % 1, wob = Math.sin(k * 2.4) * 0.8 * ph; pts.push(c.bossAt[0] + (ex - c.bossAt[0]) * ph * 0.95 - fwd[1] * wob, c.atk === 'smash' ? 0.05 + Math.sin(ph * Math.PI) * 0.3 : 0.6 - ph * 0.15 + Math.cos(k) * 0.08 * ph, c.bossAt[1] + (ez - c.bossAt[1]) * ph * 0.95 + fwd[0] * wob); cols.push(col.r, col.g, col.b); } }
+    sparks.material.size = 0.05 * (c.boost || 1);
     sparks.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); sparks.geometry.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     const bt = c.bigT; dropBoxes.forEach((o, k) => { o.visible = bt >= 0 && bt < 0.32; if (!o.visible) return; const s = k - 1, d0 = 1.9 + Math.abs(s) * 0.2, drop = Math.max(0, 1 - bt / 0.08); o.position.set(ex + fwd[0] * d0 - fwd[1] * s * 0.55, 0.07 + drop * 0.8, ez + fwd[1] * d0 + fwd[0] * s * 0.55); o.rotation.y = c.ang + (bt > 0.12 ? Math.sin(tm * 60) * 0.08 : 0); });
     flyers.forEach((o, n) => { const b = (bt - 0.3) / 0.7; o.visible = bt >= 0.3 && bt < 1; if (!o.visible) return; const s = n % 3 - 1, ox = ex + fwd[0] * (1.9 + Math.abs(s) * 0.2) - fwd[1] * s * 0.55, oz = ez + fwd[1] * (1.9 + Math.abs(s) * 0.2) + fwd[0] * s * 0.55, a = n * 2.399, sp = 0.5 + (n % 5) * 0.12, ph = Math.min(1, b * 1.3), tw = n % 3 ? 0.95 : 0.5;
@@ -298,6 +314,7 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
     // The flash: white on a hit, warm on the big sale's burst, white on the knockout; black as you arrive on a floor.
     const hit = c.hitT >= 0 && c.hitT < 1 ? 0.38 * (1 - c.hitT) : 0, big = bt >= 0.3 && bt < 0.34 ? 0.5 * (1 - (bt - 0.3) / 0.04) : 0, ko = c.koT >= 0 && c.koT < 0.1 ? 0.55 * (1 - c.koT / 0.1) : 0, arr = c.arriveT >= 0 && c.arriveT < 1 ? 1 - c.arriveT * c.arriveT : 0;
     flash.material.color.setHex(arr > Math.max(hit, big, ko) ? 0x000000 : big > hit ? 0xfff4c8 : 0xffffff); flash.material.opacity = Math.max(hit, big, ko, arr);
+    { const sp = c.saleT >= 0 && c.saleT < 1 ? 0.16 * (1 - c.saleT) : 0; if (sp > flash.material.opacity) { flash.material.color.setHex(0xffd65a); flash.material.opacity = sp; } }
     r.render(scene, cam);
   }
   const api = {

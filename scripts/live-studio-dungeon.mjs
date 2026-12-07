@@ -112,6 +112,9 @@ export const DUNGEON_DEFAULTS = Object.freeze({
   hostClear: false,    // KEEP THE MIDDLE CLEAR (2026-12-06): the boss and an opening chest stand to the side of the host, the boss's
                        // line shows at the top in front of the hosts, and no chest passes in front of them
   crawlWindow: false,  // the first-person crawl as a window over the top camera (off: it's the green-screen background)
+  streamBoost: true,  // STREAM BOOST (2026-12-07): bigger, brighter sparks and glows, so they survive Whatnot's compression
+  deliveries: true,   // THE DELIVERY (2026-12-07): every sale, the courier brings the box into the shed and leaves it there
+  garage3d: true,     // THE GARAGE in real 3D (next week's floor 3); off: the flat crawl
   itemCard: false,     // the card top right with the book you're walking past (2026-11-23: "I don't like that card")
   sidePictures: true,  // the books and shed junk you pass slide by at the sides (2026-11-23: "I liked the side pictures")
   triviaMana: 10,      // ByteRider's trivia: mana for everyone when chat gets it right
