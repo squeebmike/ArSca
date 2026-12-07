@@ -73,13 +73,18 @@ assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').some(p => p.kind ==
   for (const id of ['fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel']) assert.ok(B.BOSSES[id].sig, 'a signature move: ' + id);
   const fs = await import('node:fs'), src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8');
   for (const k of ['intro(move)', 'bigSale()', 'setHeadless(on)', 'camera: () => cam3']) assert.ok(src.includes(k), k);
-  assert.ok(bg.includes("fp.intro?.(") && bg.includes("fp?.bigSale?.()") && bg.includes("import('./garage-3d.mjs?v=2')"));
+  assert.ok(bg.includes("fp.intro?.(") && bg.includes("fp?.bigSale?.()") && bg.includes("import('./garage-3d.mjs?v=3')"));
   assert.ok(ov.includes('fp?.intro?.(') && ov.includes("e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}") && ov.includes('garage3dFloor(d)'));
-  const G = await import('../scripts/garage-3d.mjs'); assert.equal(typeof G.createGarage3D, 'function'); }
+  const G = await import('../scripts/garage-3d.mjs'); assert.equal(typeof G.createGarage3D, 'function');
+  // The garage is one room now, the door always in view, and the street on the studio's clock (2026-12-07).
+  const g3 = fs.readFileSync('scripts/garage-3d.mjs', 'utf8');
+  for (const k of ['const STATIONS', 'const LAP = 150', 'function frontPage', 'function dog(', 'function cat(', 'function bird(', 'sale(idx = -1)']) assert.ok(g3.includes(k), k);
+  assert.ok(!/Math\.random/.test(g3), 'the street runs on the clock, never chance');
+  assert.ok(src.includes('prog: shown') && bg.includes('if (g3On) g3?.sale?.(si);') && bg.includes('|| g3On /* the 3D garage is one room: no map */')); }
 // 2026-12-07: the delivery on every sale, stream boost, the settings.
 { const fs = await import('node:fs'), src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8'), ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8');
   for (const k of ['sale(idx = -1, { courier: withCourier = true } = {})', 'setBoost(on)', "'courier'", "'parcel'", 'streetT()']) assert.ok(src.includes(k), k);
-  assert.ok(bg.includes("settings0.deliveries !== false && stats?.dungeon?.wide) fp?.sale?.(") && bg.includes("{ courier: stats.dungeon.shed === 'THE GARAGE' }") && bg.includes('setBoost?.('));
+  assert.ok(bg.includes("settings0.deliveries !== false && stats?.dungeon?.wide) { const si = picUrls.indexOf(stage.now?.image); fp?.sale?.(si, ") && bg.includes("{ courier: stats.dungeon.shed === 'THE GARAGE' }") && bg.includes('setBoost?.('));
   assert.ok(ov.includes("settings.deliveries!==false&&stats?.dungeon?.wide){const o={courier:stats.dungeon.shed==='THE GARAGE'};"));
   const M = await import('../scripts/live-studio-model.mjs'); for (const k of ['streamBoost', 'deliveries', 'garage3d']) { assert.equal(M.DEFAULT_STUDIO[k], true, k); assert.ok(ctl.includes("box('" + k + "'"), k); } }
 console.log('next week dungeon set checks passed');

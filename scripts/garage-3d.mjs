@@ -4,9 +4,8 @@
 // printing press rolling out pages, long-box shelves, a saggy couch, a fridge, a robot arm, CRT consoles, a slab tank,
 // a mana coil -- and the street through the open doors (the crawl's own street art). No one else's characters or look.
 //
-// The crawl (shed-crawl-fp.mjs) still walks the floor and hands over its camera every frame (setHeadless + camera()),
-// so the walk, the peeks, the boss intro's whip and every shake are the same; this draws what you see, in real 3D,
-// small (the crawl's own size) and blown up with sharp pixels, so OBS stays light.
+// The crawl (shed-crawl-fp.mjs) still runs headless and hands over the floor's progress, the boss and every effect
+// (setHeadless + camera()); this draws one garage room in real 3D, small and blown up with sharp pixels, so OBS stays light.
 import * as THREE from '../assets/vendor/three-0.160.0.module.min.js';
 
 const TAU = Math.PI * 2;
@@ -67,19 +66,6 @@ function fakeCover(k) {
     x.fillStyle = cols[k % 6]; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(1, 1, w - 2, 7); x.fillStyle = '#111'; x.fillRect(3, 3, w - 6, 3);
     x.fillStyle = cols[(k + 2) % 6]; x.beginPath(); x.arc(12, 20, 7, 0, TAU); x.fill(); x.fillStyle = '#111'; x.fillRect(9, 18, 2, 2); x.fillRect(13, 18, 2, 2);
   });
-}
-
-// ── Geometry from the crawl's map ──
-function quadGeo(quads) {
-  const pos = [], uv = [], idx = [];
-  for (const q of quads) { const b = pos.length / 3; pos.push(...q.p.flat()); uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
-}
-const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-// The wall face between wall cell (x, y) and the open cell next to it at (x + dx, y + dy): corners in order of w (0..1 along +x or +z).
-function face(x, y, dx, dy) {
-  if (dx) { const X = dx > 0 ? x + 1 : x; return { p: [[X, 0, y], [X, 0, y + 1], [X, 1, y + 1], [X, 1, y]], along: 'z' }; }
-  const Z = dy > 0 ? y + 1 : y; return { p: [[x, 0, Z], [x + 1, 0, Z], [x + 1, 1, Z], [x, 1, Z]], along: 'x' };
 }
 
 // ── The props: a mad comic inventor's garage ──
@@ -169,160 +155,245 @@ function buildProp(kind, m, getTex, k) {
   }
   return { g, tick: t => ticks.forEach(f => f(t)) };
 }
-// The order they go down the hall (a fixed order -- the same garage every show).
-const CLUTTER = ['bench', 'grader', 'shelves', 'couch', 'press', 'consoles', 'fridge', 'robot', 'tank', 'shelves', 'coil', 'bench', 'stack'];
+// ── THE GARAGE, ONE ROOM (store, 2026-12-07: "We only move from place to place in the garage? always able to see out
+// the back door of the garage behind us? I need birds.. dogs. Cats. Randomness.. paper boy delivering papers throwing
+// them in at our heads"): one cluttered garage, the big door open on the street, the camera moving from spot to spot as
+// the floor fills -- the door always in the picture. Outside, on the studio's clock (the same on every screen; each
+// lap a different mix, picked from the lap number, never by chance): birds on the power line, dogs out for a walk, the
+// cat on the fence that wanders in, and the paperboy, who throws the paper at your head.
+const RW = 8, RD = 7, DOOR = [1.5, 6.5], DOOR_H = 0.88;
+// Where the camera stands, [x, z, look x, look z], in order as the floor fills: all of them see the door.
+const STATIONS = [[4, 0.8, 4, 7], [2.2, 1.8, 1.0, 4.6], [5.8, 1.8, 7.2, 5.0], [3.0, 3.1, 4.6, 7], [5.2, 3.6, 2.8, 7], [4.0, 4.5, 4.2, 9]];
+const BOSS_CAM = [4, 0.5, 4, 6.5], BOSS_AT = [4, 5.7], CHEST_AT = [[1.3, 3.2], [6.7, 4.3], [2.6, 6.0]];
+const ROOM_PROPS = [['bench', 0.3, 1.2, 1], ['grader', 0.3, 2.5, 1], ['press', 0.3, 3.9, 1], ['shelves', 0.3, 5.3, 1], ['consoles', 7.7, 1.2, -1], ['couch', 7.7, 2.6, -1], ['fridge', 7.7, 3.9, -1], ['tank', 7.7, 5.2, -1], ['robot', 2.0, 0.35, 0], ['shelves', 4.0, 0.3, 0], ['coil', 6.2, 0.35, 0], ['stack', 0.8, 6.5, 1]];
+const HEADLINES = ['FOC CLOSES TONIGHT!', 'RACCOONS SEIZE LOCAL SHED', 'MAN BUYS 40 VARIANTS, REGRETS NOTHING', 'LONG BOX FOUND INSIDE WALL', 'GRAIL SPOTTED ON STREAM', 'BOSS DEFEATED -- AGAIN'];
+const LAP = 150;
+function frontPage(k) {
+  return canvasTex(96, 72, (x, w, h) => {
+    x.fillStyle = '#f1ede0'; x.fillRect(0, 0, w, h); x.fillStyle = '#111'; x.font = 'bold 9px Georgia, serif'; x.textAlign = 'center'; x.fillText('THE MANA POCKET POST', w / 2, 10); x.fillRect(4, 13, w - 8, 1);
+    x.font = 'bold 10px Impact, Arial Black, sans-serif'; const words = HEADLINES[k % HEADLINES.length].split(' '); let line = '', y = 25; for (const wd of words) { if (x.measureText(line + wd).width > w - 10) { x.fillText(line.trim(), w / 2, y); line = ''; y += 11; } line += wd + ' '; } x.fillText(line.trim(), w / 2, y);
+    x.fillStyle = '#9a968c'; x.fillRect(6, y + 5, 36, 26); x.fillStyle = ['#e33', '#36c', '#fc3'][k % 3]; x.fillRect(14, y + 9, 18, 18); x.fillStyle = '#bbb'; for (let r = 0; r < 6; r++) x.fillRect(48, y + 6 + r * 4, 42, 1.5);
+  });
+}
+// The street's people and animals, ours, in blocks.
+function person({ shirt, pants, skin = 0xe8b68c, hat = null }) {
+  const g = new THREE.Group(), legs = [];
+  g.add(box(0.18, 0.22, 0.11, lam(shirt), 0, 0.42, 0)); const hd = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), lam(skin)); hd.position.y = 0.6; g.add(hd);
+  if (hat != null) g.add(box(0.14, 0.035, 0.14, lam(hat), 0, 0.655, 0), box(0.1, 0.012, 0.07, lam(hat), 0, 0.64, 0.075));
+  for (const sx of [-0.045, 0.045]) { const l = new THREE.Group(); l.position.set(sx, 0.31, 0); l.add(box(0.065, 0.27, 0.075, lam(pants), 0, -0.135, 0), box(0.075, 0.035, 0.11, lam(0x18141c), 0, -0.27, 0.02)); g.add(l); legs.push(l); }
+  for (const sx of [-0.11, 0.11]) g.add(box(0.045, 0.17, 0.055, lam(shirt), sx, 0.42, 0));
+  return { g, legs };
+}
+function dog(color) {
+  const g = new THREE.Group(), m = lam(color), legs = []; g.add(box(0.3, 0.12, 0.11, m, 0, 0.2, 0));
+  const head = new THREE.Group(); head.position.set(0.17, 0.27, 0); g.add(head); head.add(box(0.11, 0.1, 0.09, m), box(0.07, 0.05, 0.06, m, 0.07, -0.02, 0), box(0.025, 0.02, 0.03, lam(0x111111), 0.1, -0.005, 0)); for (const sz of [-0.035, 0.035]) head.add(box(0.03, 0.05, 0.02, lam(0x3a2412), -0.02, 0.06, sz));
+  for (const [sx, sz] of [[-0.11, -0.04], [-0.11, 0.04], [0.11, -0.04], [0.11, 0.04]]) { const l = new THREE.Group(); l.position.set(sx, 0.15, sz); l.add(box(0.04, 0.15, 0.04, m, 0, -0.075, 0)); g.add(l); legs.push(l); }
+  const tail = new THREE.Group(); tail.position.set(-0.15, 0.24, 0); tail.add(box(0.1, 0.03, 0.03, m, -0.05, 0.02, 0)); g.add(tail);
+  return { g, legs, tail, head };
+}
+function cat(color) {
+  const g = new THREE.Group(), m = lam(color), legs = []; g.add(box(0.2, 0.08, 0.07, m, 0, 0.13, 0));
+  const head = new THREE.Group(); head.position.set(0.12, 0.19, 0); g.add(head); head.add(box(0.08, 0.07, 0.07, m)); for (const sz of [-0.022, 0.022]) { const e = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 4), m); e.position.set(0, 0.05, sz); head.add(e); } for (const sz of [-0.017, 0.017]) head.add(box(0.005, 0.012, 0.012, glow(0x9cff4f), 0.041, 0.01, sz));
+  for (const [sx, sz] of [[-0.07, -0.025], [-0.07, 0.025], [0.07, -0.025], [0.07, 0.025]]) { const l = new THREE.Group(); l.position.set(sx, 0.1, sz); l.add(box(0.025, 0.1, 0.025, m, 0, -0.05, 0)); g.add(l); legs.push(l); }
+  const tail = new THREE.Group(); tail.position.set(-0.1, 0.15, 0); tail.add(box(0.02, 0.14, 0.02, m, -0.01, 0.07, 0)); g.add(tail);
+  return { g, legs, tail, head };
+}
+function bird(color) {
+  const g = new THREE.Group(), m = lam(color); const b = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), m); b.scale.set(1.5, 1, 1); g.add(b); g.add(box(0.02, 0.008, 0.012, lam(0xffb020), 0.05, 0, 0));
+  const wings = []; for (const s of [-1, 1]) { const wg = new THREE.Group(); wg.position.z = s * 0.02; const wmesh = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.06), new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })); wmesh.rotation.x = Math.PI / 2; wmesh.position.z = s * 0.03; wg.add(wmesh); g.add(wg); wings.push({ wg, s }); }
+  return { g, wings };
+}
+const walk = (parts, t, speed = 9, amp = 0.5) => parts.legs.forEach((l, k) => { l.rotation.z = Math.sin(t * speed + (k % 2 ? Math.PI : 0) + (k > 1 ? Math.PI : 0)) * amp; });
+const along = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+const ease = f => f < 0 ? 0 : f > 1 ? 1 : f * f * (3 - 2 * f);
+// Facing a heading (x, z) in the world (the models face +x).
+const head2 = (o, dx, dz) => { if (Math.abs(dx) + Math.abs(dz) > 1e-6) o.rotation.y = Math.atan2(-dz, dx); };
 
 export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
   let r;
   try { r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false }); } catch { return null; }
   r.setPixelRatio(1); r.setSize(w, h, false); r.outputColorSpace = THREE.SRGBColorSpace;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(53, w / h, 0.05, 30); scene.add(cam);
-  scene.background = new THREE.Color(0x14111a); scene.fog = new THREE.Fog(0x14111a, 3, 11);
-  scene.add(new THREE.HemisphereLight(0xfff0d8, 0x2a2238, 0.9)); const amb = new THREE.AmbientLight(0x6a6070, 0.6); scene.add(amb);
-  const pl = []; for (let n = 0; n < 5; n++) { const p = new THREE.PointLight(0xfff2d0, 1.4, 4.5, 1.2); scene.add(p); pl.push(p); }
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(53, w / h, 0.05, 40); scene.add(cam);
+  scene.background = new THREE.Color(0x8fc4e8); scene.fog = new THREE.Fog(0x8fc4e8, 14, 30);
+  const hemi = new THREE.HemisphereLight(0xfff0d8, 0x2a2238, 0.85); scene.add(hemi); const amb = new THREE.AmbientLight(0x6a6070, 0.5); scene.add(amb);
+  const sun = new THREE.DirectionalLight(0xfff2d8, 0.9); sun.position.set(2, 6, 20); sun.target.position.set(4, 0, 5); scene.add(sun, sun.target);
+  const doorLight = new THREE.PointLight(0xfff4e0, 1.6, 9, 1.1); doorLight.position.set(4, 0.75, 9.4); scene.add(doorLight);
+  for (const [x, z] of [[2, 2], [6, 2], [2, 5], [6, 5]]) { const p = new THREE.PointLight(0xf4f6ff, 0.9, 5, 1.2); p.position.set(x, 0.9, z); scene.add(p); }
   const fxLight = new THREE.PointLight(0xffffff, 0, 6, 1.2); scene.add(fxLight);
-  // A full-screen flash in front of the lens (hits, the big sale, the knockout; black when the light comes up).
   const flash = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, fog: false })); flash.position.z = -0.3; flash.renderOrder = 99; cam.add(flash);
   const W = wallTextures(), F = floorTextures(), mats = M();
-  const world = new THREE.Group(); scene.add(world);
-  let built = null, raf = 0, last = 0, picKey = null, coverTex = [], bossId = '', boss = null, bossRoot = null;
+  const rep = (t, rx, ry) => { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(rx, ry); c.needsUpdate = true; return c; };
+  const plane = (wd, ht, mat, x, y, z, ry = 0, rx = 0) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(wd, ht), mat); o.position.set(x, y, z); o.rotation.set(rx, ry, 0, 'YXZ'); scene.add(o); return o; };
+  let raf = 0, last = 0, picKey = null, coverTex = [], bossId = '', boss = null, bossRoot = null, bossSeen = -1e9, bossK = 0, mapKey = null, saleAtMs = -1e9;
   const fake = Array.from({ length: 8 }, (_, k) => fakeCover(k));
   const getTex = k => coverTex.length ? coverTex[k % coverTex.length] : fake[k % fake.length];
-  const props = [], doors = [], covers = [], chests = [];
+  const props = [], chests = [];
+  // The room: floor, ceiling, walls, the big door in the far wall.
+  plane(RW, RD, lam(0xffffff, { map: rep(F.concrete, RW, RD) }), RW / 2, 0, RD / 2, 0, -Math.PI / 2);
+  plane(RW, RD, lam(0xffffff, { map: rep(F.ply, RW / 2, RD / 2), emissive: 0x3a3028, side: THREE.DoubleSide }), RW / 2, 1, RD / 2, 0, Math.PI / 2);
+  plane(RD, 1, lam(0xffffff, { map: rep(W.peg, RD, 1), side: THREE.DoubleSide }), 0, 0.5, RD / 2, Math.PI / 2);
+  plane(RD, 1, lam(0xffffff, { map: rep(W.block, RD, 1), side: THREE.DoubleSide }), RW, 0.5, RD / 2, -Math.PI / 2);
+  plane(RW, 1, lam(0xffffff, { map: rep(W.poster, RW, 1), side: THREE.DoubleSide }), RW / 2, 0.5, 0);
+  const front = lam(0xffffff, { map: rep(W.block, 1.5, 1), side: THREE.DoubleSide });
+  plane(DOOR[0], 1, front, DOOR[0] / 2, 0.5, RD); plane(RW - DOOR[1], 1, front, (RW + DOOR[1]) / 2, 0.5, RD);
+  plane(DOOR[1] - DOOR[0], 1 - DOOR_H, lam(0xffffff, { map: rep(W.block, 5, 0.12), side: THREE.DoubleSide }), (DOOR[0] + DOOR[1]) / 2, (1 + DOOR_H) / 2, RD);
+  scene.add(box(DOOR[1] - DOOR[0] + 0.1, 0.08, 0.5, mats.steel, (DOOR[0] + DOOR[1]) / 2, 0.95, RD - 0.3)); // the door, rolled up
+  for (const x of DOOR) scene.add(box(0.06, DOOR_H, 0.06, mats.steel, x, DOOR_H / 2, RD));
+  for (const [x, z] of [[2, 2], [6, 2], [2, 5], [6, 5]]) scene.add(box(0.6, 0.025, 0.07, glow(0xf4fbff), x, 0.97, z), box(0.64, 0.02, 0.1, mats.metal, x, 0.99, z));
+  // Burst posters (ours) high on the side walls.
+  for (const [x, z, ry, k] of [[0.01, 1.8, Math.PI / 2, 0], [0.01, 4.6, Math.PI / 2, 1], [RW - 0.01, 3.2, -Math.PI / 2, 2], [RW - 0.01, 6.0, -Math.PI / 2, 3]]) plane(0.5, 0.34, new THREE.MeshBasicMaterial({ map: canvasTex(64, 44, (c, cw, ch) => { c.fillStyle = '#0000'; c.clearRect(0, 0, cw, ch); burst(c, cw / 2, ch / 2, 20, BURSTS[k * 2 % BURSTS.length], ['#ffd84a', '#ff3fd2', '#39f0ff', '#7cff4f'][k]); }), transparent: true, side: THREE.DoubleSide }), x, 0.82, z, ry);
+  // The clutter along the walls, and covers between.
+  ROOM_PROPS.forEach(([kind, x, z, face], n) => { const pr = buildProp(kind, mats, getTex, n * 3); pr.g.position.set(x, 0, z); pr.g.rotation.y = face === 1 ? Math.PI / 2 : face === -1 ? -Math.PI / 2 : 0; scene.add(pr.g); props.push(pr); });
+  let ck = 0; for (const [x, z, ry] of [[0.02, 1.85, Math.PI / 2], [0.02, 3.2, Math.PI / 2], [0.02, 4.6, Math.PI / 2], [0.02, 6.0, Math.PI / 2], [RW - 0.02, 1.9, -Math.PI / 2], [RW - 0.02, 3.25, -Math.PI / 2], [RW - 0.02, 4.55, -Math.PI / 2], [3.0, 0.02, 0], [5.0, 0.02, 0]]) { const o = coverPlane(0.24, 0.34, getTex, ck++); o.position.set(x, 0.55, z); o.rotation.y = ry; scene.add(o); }
+  // The chests.
+  CHEST_AT.forEach(([x, z], k) => { const grp = new THREE.Group(); grp.add(box(0.36, 0.2, 0.24, mats.wood, 0, 0.1, 0)); const lid = new THREE.Group(); lid.position.set(0, 0.2, -0.12); grp.add(lid); lid.add(box(0.37, 0.06, 0.25, lam(0xd4a020), 0, 0.03, 0.12)); grp.add(box(0.06, 0.07, 0.01, lam(0xffd84a), 0, 0.17, 0.125)); grp.position.set(x, 0, z); grp.rotation.y = Math.atan2(4 - x, 3 - z); scene.add(grp); chests.push({ k, lid, grp }); });
+  // Outside: the driveway, lawns, sidewalk, the fence, the mailbox, the power line, and the street (the crawl's own street art) beyond.
+  plane(DOOR[1] - DOOR[0], 5.2, lam(0xb5b0a4), (DOOR[0] + DOOR[1]) / 2, 0.002, RD + 2.6, 0, -Math.PI / 2);
+  for (const [x0, x1] of [[-8, DOOR[0]], [DOOR[1], 16]]) plane(x1 - x0, 5.2, lam(0x5d9a44), (x0 + x1) / 2, 0, RD + 2.6, 0, -Math.PI / 2);
+  plane(24, 0.9, lam(0xc9c5ba), 4, 0.004, RD + 5.65, 0, -Math.PI / 2);
+  for (let z = RD + 0.3; z < RD + 5.1; z += 0.5) scene.add(box(0.04, 0.46, 0.04, mats.white, 1.15, 0.23, z)); for (const y of [0.18, 0.4]) scene.add(box(0.025, 0.04, 4.9, mats.white, 1.15, y, RD + 2.7));
+  scene.add(box(0.04, 0.4, 0.04, mats.wood, 6.9, 0.2, RD + 4.8), box(0.12, 0.09, 0.2, lam(0x3355aa), 6.9, 0.44, RD + 4.8), box(0.01, 0.06, 0.02, mats.red, 6.97, 0.5, RD + 4.75));
+  for (const x of [-0.6, 8.6]) scene.add(box(0.07, 1.1, 0.07, mats.wood, x, 0.55, RD + 3.4), box(0.4, 0.04, 0.04, mats.wood, x, 1.0, RD + 3.4));
+  scene.add(box(9.2, 0.012, 0.012, mats.black, 4, 0.93, RD + 3.4));
+  const SW = 192, SH = 40, sc2 = document.createElement('canvas'); sc2.width = SW; sc2.height = SH; const stex = new THREE.CanvasTexture(sc2); stex.magFilter = stex.minFilter = THREE.NearestFilter; stex.colorSpace = THREE.SRGBColorSpace;
+  plane(24, 2.4, new THREE.MeshBasicMaterial({ map: stex, fog: false }), 4, 1.0, RD + 7.2, Math.PI);
+  // The street's regulars.
+  const flock = Array.from({ length: 5 }, (_, k) => { const b = bird([0x3a3a44, 0x6b4a2e, 0x2f4fa0, 0x3a3a44, 0x8a2a2a][k]); b.g.scale.setScalar(1.6); scene.add(b.g); return b; });
+  const dogs = [dog(0xb07a3c), dog(0x2a2622)], owners = [person({ shirt: 0x2f8f5a, pants: 0x34405e }), person({ shirt: 0xd04a4a, pants: 0x2b2b30, hat: 0x2b2b30 })];
+  for (const o of [...dogs, ...owners]) scene.add(o.g);
+  const leashes = dogs.map(() => { const l = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x222222 })); scene.add(l); return l; });
+  const kitty = cat(0xe08a2c); scene.add(kitty.g);
+  const boy = person({ shirt: 0x2a6fd0, pants: 0x34405e, hat: 0xd23a3a }), bike = new THREE.Group();
+  for (const x of [-0.17, 0.17]) { const wh = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.015, 5, 12), mats.black); wh.position.set(x, 0.1, 0); bike.add(wh); }
+  bike.add(box(0.36, 0.02, 0.02, mats.red, 0, 0.2, 0), box(0.02, 0.14, 0.02, mats.red, 0.15, 0.22, 0)); bike.add(box(0.12, 0.08, 0.1, lam(0xe6e0c8), -0.06, 0.3, 0.07)); boy.g.position.set(-0.03, 0.06, 0); boy.g.scale.setScalar(0.92); bike.add(boy.g); scene.add(bike);
+  const paper = new THREE.Group(); paper.add(cyl(0.025, 0.025, 0.14, lam(0xeeeadf), 0, 0, 0, 8), cyl(0.027, 0.027, 0.02, mats.red, 0, 0, 0, 8)); paper.children.forEach(c => { c.rotation.z = Math.PI / 2; }); scene.add(paper);
+  const pages = HEADLINES.map((_, k) => frontPage(k)), slap = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.26), new THREE.MeshBasicMaterial({ map: pages[0], transparent: true, depthTest: false, fog: false })); slap.renderOrder = 98; slap.visible = false; cam.add(slap);
+  // THE DELIVERY: the courier comes in off the street, sets the box on the pile by the door, and goes back out.
+  const crr = person({ shirt: 0x6e32be, pants: 0x28244a, hat: 0x6e32be }); crr.g.add(box(0.185, 0.025, 0.115, lam(0xffd63c), 0, 0.45, 0)); const carried = new THREE.Group(); carried.position.set(0.1, 0.42, 0); crr.g.add(carried); carried.add(box(0.16, 0.14, 0.22, mats.cardboard), box(0.161, 0.141, 0.03, lam(0xe6d2a0))); scene.add(crr.g);
+  let courier = null; const parcels = [], parcelGrp = new THREE.Group(); scene.add(parcelGrp); const popCover = coverPlane(0.18, 0.25, getTex, 0); popCover.visible = false; scene.add(popCover);
+  const pileSpot = n => [6.35 + (n % 3) * 0.27, 5.9 + (Math.floor(n / 3) % 2) * 0.24, Math.floor(n / 6) * 0.14];
+  const addParcel = (idx, at) => { const n = parcels.length, [x, z, y] = pileSpot(n); parcels.push({ idx, at, x, z, y }); const g = new THREE.Group(); g.add(box(0.22, 0.14, 0.16, mats.cardboard), box(0.03, 0.141, 0.161, lam(0xe6d2a0)), box(0.06, 0.05, 0.005, lam(0x6e32be), -0.06, 0.02, 0.081)); g.position.set(x, 0.07 + y, z); g.rotation.y = (n * 0.37) % 0.5 - 0.25; parcelGrp.add(g); if (parcels.length > 18) { parcels.shift(); parcelGrp.remove(parcelGrp.children[0]); } };
+  // Big sale and attacks.
   const flying = new THREE.Group(); scene.add(flying);
   const flyers = Array.from({ length: 18 }, (_, k) => { const o = coverPlane(0.12, 0.17, getTex, k); o.visible = false; flying.add(o); return o; });
   const dropBoxes = Array.from({ length: 3 }, () => { const o = box(0.3, 0.14, 0.4, mats.white); o.visible = false; flying.add(o); return o; });
-  // THE DELIVERY (2026-12-07): the Mana Pocket Express courier, in 3D -- purple uniform, yellow stripe, cap, the box in his arms.
-  const courier = new THREE.Group(), legs = [], purple = lam(0x6e32be), skin = lam(0xe8b68c), navy = lam(0x28244a); courier.visible = false; scene.add(courier);
-  courier.add(box(0.2, 0.24, 0.12, purple, 0, 0.42, 0), box(0.21, 0.03, 0.125, lam(0xffd63c), 0, 0.46, 0));
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), skin); head.position.y = 0.62; courier.add(head); courier.add(box(0.15, 0.04, 0.15, purple, 0, 0.68, 0), box(0.12, 0.015, 0.08, purple, 0, 0.665, 0.08));
-  for (const sx of [-0.05, 0.05]) { const leg = new THREE.Group(); leg.position.set(sx, 0.3, 0); leg.add(box(0.07, 0.28, 0.08, navy, 0, -0.14, 0), box(0.08, 0.04, 0.12, lam(0x18141c), 0, -0.28, 0.02)); courier.add(leg); legs.push(leg); }
-  const carried = new THREE.Group(); carried.position.set(0, 0.4, 0.12); courier.add(carried); carried.add(box(0.22, 0.14, 0.16, mats.cardboard), box(0.03, 0.141, 0.161, lam(0xe6d2a0)), box(0.06, 0.05, 0.005, lam(0x6e32be), -0.06, 0.02, 0.081));
-  for (const sx of [-0.12, 0.12]) courier.add(box(0.05, 0.18, 0.06, purple, sx, 0.42, 0.06));
-  const parcelGrp = new THREE.Group(); scene.add(parcelGrp); let parcelKey = '';
-  const popCover = coverPlane(0.18, 0.25, getTex, 0); popCover.visible = false; scene.add(popCover);
   const sparks = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 0.05, vertexColors: true, fog: false })); scene.add(sparks);
-
-  function build(map, state) {
-    world.clear(); props.length = doors.length = covers.length = chests.length = 0;
-    const N = fpm.GRID, g = map.grid, zone = map.zone, L = map.layout;
-    const sets = { peg: [], block: [], poster: [], stone: [] }, floors = { concrete: [], cobble: [] }, ceils = { ply: [], vault: [] };
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const c = g[y][x];
-      if (c === 0) { const z = zone?.[y * N + x]; (z ? floors.cobble : floors.concrete).push({ p: [[x, 0, y + 1], [x + 1, 0, y + 1], [x + 1, 0, y], [x, 0, y]] }); (z ? ceils.vault : ceils.ply).push({ p: [[x, 1, y], [x + 1, 1, y], [x + 1, 1, y + 1], [x, 1, y + 1]] }); continue; }
-      for (const [dx, dy] of DIRS) {
-        if (g[y + dy]?.[x + dx] !== 0) continue; const f = face(x, y, dx, dy);
-        if (c === 29) { doors.push({ x, y, dx, dy, f, run: map.garage?.get(y * N + x) }); continue; }
-        const deep = zone?.[(y + dy) * N + x + dx]; const kind = deep ? 'stone' : ['peg', 'block', 'poster', 'peg'][Math.floor(hash(x, y) * 4)];
-        sets[kind].push(f);
-        if (kind === 'poster' || (!deep && hash(y, x, 3) < 0.18)) covers.push({ x, y, dx, dy, k: covers.length });
-      }
-    }
-    for (const [k, list] of Object.entries(sets)) if (list.length) world.add(new THREE.Mesh(quadGeo(list), lam(0xffffff, { map: W[k], side: THREE.DoubleSide })));
-    for (const [k, list] of Object.entries(floors)) if (list.length) world.add(new THREE.Mesh(quadGeo(list), lam(0xffffff, { map: F[k] })));
-    for (const [k, list] of Object.entries(ceils)) if (list.length) world.add(new THREE.Mesh(quadGeo(list), lam(0xffffff, { map: F[k], side: THREE.DoubleSide })));
-    // Rafters across the garage part; fluorescent tubes where the crawl hangs its bulbs; torches below.
-    for (const l of map.lights || []) {
-      if (l.win) continue;
-      if (zone?.[Math.floor(l.y) * N + Math.floor(l.x)] || l.torch) { const t = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), glow(0xffa040)); t.position.set(l.x, 0.62, l.y); world.add(t); continue; }
-      const tube = box(0.5, 0.025, 0.06, glow(0xf4fbff), l.x, 0.97, l.y); world.add(tube); world.add(box(0.54, 0.02, 0.09, mats.metal, l.x, 0.99, l.y));
-    }
-    // The open garage doors: the street (the crawl's own street art), a frame, the door rolled up at the top.
-    for (const d of doors) {
-      const c = document.createElement('canvas'); c.width = 40; c.height = 40; const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.Mesh(quadGeo([d.f]), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, fog: false })); world.add(m); d.c = c; d.t = t;
-      const cx = d.x + 0.5 + d.dx * 0.5, cz = d.y + 0.5 + d.dy * 0.5, roll = box(d.dx ? 0.18 : 1, 0.12, d.dx ? 1 : 0.18, mats.steel, cx + d.dx * 0.09, 0.93, cz + d.dy * 0.09); world.add(roll);
-    }
-    // Comic covers framed on the walls (the store's own items when they've loaded).
-    for (const cv of covers) { const o = coverPlane(0.26, 0.36, getTex, cv.k); o.position.set(cv.x + 0.5 + cv.dx * 0.513, 0.55, cv.y + 0.5 + cv.dy * 0.513); o.rotation.y = Math.atan2(cv.dx, cv.dy); world.add(o); const fr = box(cv.dx ? 0.01 : 0.3, 0.4, cv.dx ? 0.3 : 0.01, mats.black, cv.x + 0.5 + cv.dx * 0.504, 0.55, cv.y + 0.5 + cv.dy * 0.504); world.add(fr); }
-    // The clutter, along the hall against the walls, in a fixed order.
-    const hw = L.hw || 0, placed = [];
-    let n = 0;
-    for (let t = 0.02; t < 0.97; t += 0.012) {
-      const p = fpm.poseAt(L, t);
-      for (const side of [1, -1]) {
-        const nx = -Math.sin(p.ang) * side, ny = Math.cos(p.ang) * side, ax = Math.round(nx), ay = Math.round(ny); if (Math.abs(ax) + Math.abs(ay) !== 1) continue;
-        const cx = Math.floor(p.x) + ax * hw, cy = Math.floor(p.y) + ay * hw;
-        if (g[cy]?.[cx] !== 0 || !g[cy + ay]?.[cx + ax] || g[cy + ay][cx + ax] === 29 || zone?.[cy * N + cx]) continue;
-        if (L.boss && cx >= L.boss[0] - 1 && cx <= L.boss[0] + L.boss[2] && cy >= L.boss[1] - 1 && cy <= L.boss[1] + L.boss[3]) continue;
-        const px = cx + 0.5 + ax * 0.27, py = cy + 0.5 + ay * 0.27;
-        if (placed.some(q => Math.hypot(q[0] - px, q[1] - py) < 1.15)) continue;
-        if ((state.propsList || []).some(q => Math.hypot(q.x - px, q.y - py) < 0.9)) continue;
-        const kind = CLUTTER[n % CLUTTER.length], pr = buildProp(kind, mats, getTex, n * 3); n++;
-        pr.g.position.set(px, 0, py); pr.g.rotation.y = Math.atan2(-ax, -ay); world.add(pr.g); props.push(pr); placed.push([px, py]);
-      }
-    }
-    // The chests and locked long boxes the crawl knows about.
-    for (const p of state.propsList || []) {
-      if (p.kind !== 'chest' && p.kind !== 'lockbox') continue;
-      const grp = new THREE.Group(), gold = p.kind === 'chest'; grp.add(box(0.36, 0.2, 0.24, gold ? mats.wood : mats.white, 0, 0.1, 0)); const lid = new THREE.Group(); lid.position.set(0, 0.2, -0.12); grp.add(lid); lid.add(box(0.37, 0.06, 0.25, gold ? lam(0xd4a020) : mats.white, 0, 0.03, 0.12));
-      if (gold) grp.add(box(0.06, 0.07, 0.01, lam(0xffd84a), 0, 0.17, 0.125));
-      grp.position.set(p.x, 0, p.y); world.add(grp); chests.push({ p, lid, grp });
-    }
-  }
-  function setBoss(id, at) {
-    if (!gl3d?.buildBoss3D || !at) { if (bossRoot) scene.remove(bossRoot); bossRoot = null; bossId = ''; return; }
+  const setBoss = id => {
+    if (!gl3d?.buildBoss3D || !id) { if (bossRoot) scene.remove(bossRoot); bossRoot = null; bossId = ''; return; }
     if (id === bossId && bossRoot) return; if (bossRoot) scene.remove(bossRoot);
-    bossId = id; bossRoot = new THREE.Group(); const inner = new THREE.Group(); bossRoot.add(inner); boss = { inner, ...(gl3d.buildBoss3D(id, inner) || {}) };
-    inner.scale.setScalar(0.48); bossRoot.position.set(at[0], 0, at[1]); scene.add(bossRoot);
+    bossId = id; bossRoot = new THREE.Group(); const inner = new THREE.Group(); bossRoot.add(inner); boss = { inner, ...(gl3d.buildBoss3D(id, inner) || {}) }; inner.scale.setScalar(0.48); scene.add(bossRoot);
+  };
+  // The street on its clock: where everyone is at time t (seconds).
+  function street(t, camPos) {
+    const k = Math.floor(t / LAP), u = t - k * LAP, flip = hash(k, 3) < 0.5 ? 1 : -1, X = x => 4 + (x - 4) * flip;
+    // Birds: fly in, sit on the line (a hop now and then), fly off; twice a lap, from either side.
+    const bu = u < 75 ? u - 4 : u - 92, bdir = u < 75 ? flip : -flip;
+    flock.forEach((b, n) => {
+      const seat = [4 + (n - 2) * 0.42 * bdir + (hash(k, n) - 0.5) * 0.15, 0.975, RD + 3.4];
+      let p, flap = 0;
+      if (bu < 0 || bu >= 48) { b.g.visible = false; return; } b.g.visible = true;
+      if (bu < 10) { const f = ease((bu - n * 0.3) / 8.5); p = [4 - 11 * bdir + (seat[0] - 4 + 11 * bdir) * f, 1.6 - 0.62 * f, RD + 4.5 - 1.1 * f]; flap = 1; }
+      else if (bu < 40) { const hop = (hash(k, n, Math.floor(bu)) < 0.12) ? Math.abs(Math.sin((bu % 1) * Math.PI)) * 0.06 : 0; p = [seat[0], seat[1] + hop, seat[2]]; flap = hop > 0 ? 1 : 0; b.g.rotation.y = Math.sin(bu * 0.7 + n) * 0.6; }
+      else { const f = ease((bu - 40 - n * 0.2) / 7); p = [seat[0] + 12 * bdir * f, seat[1] + 1.2 * f, seat[2] + f]; flap = 1; }
+      b.g.position.set(...p); if (flap) head2(b.g, bdir, 0);
+      b.wings.forEach(({ wg, s }) => { wg.rotation.x = flap ? s * Math.sin(t * 28 + n) * 0.9 : s * 0.1; });
+    });
+    // Dogs out for a walk: along the sidewalk; one stops to sniff the driveway (its person waits).
+    [[18, 0], [100, 1]].forEach(([at, d]) => {
+      const dd = dogs[d], ow = owners[d], du = u - at, dir = d ? -flip : flip; dd.g.visible = ow.g.visible = du >= 0 && du < 20; leashes[d].visible = dd.g.visible; if (!dd.g.visible) return;
+      const sw = RD + 5.65, xs = 4 - 10 * dir, xe = 4 + 10 * dir, sniff = d === 0 || hash(k, 7) < 0.5;
+      let dp, op, moving = true;
+      if (!sniff) { const f = du / 20; dp = [xs + (xe - xs) * f, sw - 0.15]; op = [dp[0] - 0.55 * dir, sw + 0.15]; }
+      else if (du < 8) { const f = du / 8; dp = [xs + (4 - 0.4 * dir - xs) * f, sw - 0.15]; op = [dp[0] - 0.55 * dir, sw + 0.15]; }
+      else if (du < 13) { const f = du < 9.5 ? ease((du - 8) / 1.5) : du < 11.5 ? 1 : 1 - ease((du - 11.5) / 1.5); dp = along([4 - 0.4 * dir, sw - 0.15], [4.2, RD + 3.1], f); op = [4 - 0.95 * dir, sw + 0.15]; moving = du < 9.5 || du >= 11.5; dd.head.rotation.z = moving ? 0 : -0.35 + Math.sin(du * 9) * 0.1; }
+      else { const f = (du - 13) / 7; dp = [4 - 0.4 * dir + (xe - 4 + 0.4 * dir) * f, sw - 0.15]; op = [dp[0] - 0.55 * dir, sw + 0.15]; }
+      const prev = dd.g.position.clone(); dd.g.position.set(dp[0], 0, dp[1]); if (moving) head2(dd.g, dp[0] - prev.x || dir, dp[1] - prev.z); walk(dd, moving ? t : 0, 12, 0.6); dd.tail.rotation.y = Math.sin(t * 14) * 0.6;
+      const oprev = ow.g.position.clone(); ow.g.position.set(op[0], 0, op[1]); head2(ow.g, (op[0] - oprev.x) || dir, op[1] - oprev.z); walk(ow, op[0] !== oprev.x ? t : 0, 8, 0.45);
+      leashes[d].geometry.setFromPoints([new THREE.Vector3(op[0] + 0.12 * dir, 0.4, op[1]), new THREE.Vector3(dp[0] + 0.17 * Math.cos(dd.g.rotation.y), 0.24, dp[1] - 0.17 * Math.sin(dd.g.rotation.y))]);
+    });
+    // The cat: along the fence top, down, in through the door, sits a while (tail going), then back out.
+    { const cu = u - 52; kitty.g.visible = cu >= 0 && cu < 28; if (kitty.g.visible) { let p, y = 0, moving = true, dir = [0, -1];
+      if (cu < 6) { p = [1.15, RD + 4.9 - 4.3 * (cu / 6)]; y = 0.44; }
+      else if (cu < 7) { const f = cu - 6; p = [1.15 + 0.4 * f, RD + 0.6 - 0.3 * f]; y = 0.44 * (1 - f) + Math.sin(f * Math.PI) * 0.1; dir = [1, -0.6]; }
+      else if (cu < 10) { const f = ease((cu - 7) / 3); p = [1.55 - 0.1 * f, RD + 0.3 - 1.5 * f]; }
+      else if (cu < 22) { p = [1.45, RD - 1.2]; moving = false; kitty.head.rotation.y = Math.sin(cu * 0.8) * 0.6; }
+      else { const f = ease((cu - 22) / 6); p = [1.45 - 3.5 * f, RD - 1.2 + 3 * f]; dir = [-1, 1]; }
+      kitty.g.position.set(p[0], y, p[1]); head2(kitty.g, dir[0], dir[1]); walk(kitty, moving ? t : 0, 11, 0.5); kitty.tail.rotation.x = Math.sin(t * (moving ? 3 : 1.6)) * 0.5; kitty.g.children[0].scale.y = moving ? 1 : 0.85; } }
+    // The paperboy: rides past, and the paper comes flying in at your head (the second lap's throw lands on the driveway).
+    let slapK = -1;
+    for (const [at, hits] of [[86, true], [138, false]]) {
+      const pu = u - at; if (pu < 0 || pu >= 10) continue; const dir = hits ? flip : -flip, x = 4 - 7.5 * dir + 15 * dir * (pu / 9);
+      bike.visible = pu < 9; bike.position.set(x, 0, RD + 6.0); head2(bike, dir, 0); walk(boy, t, 6, 0.6);
+      const tt = 4.5 * 9 / 15 + 0.2, fl = (pu - tt) / 1.1; paper.visible = fl >= 0 && fl < 1;
+      if (paper.visible) { const a = [4, 0.6, RD + 6.0], bb = hits ? [camPos.x, camPos.y + 0.02, camPos.z] : [4.3, 0.03, RD + 1.6], f = fl; paper.position.set(a[0] + (bb[0] - a[0]) * f, a[1] + (bb[1] - a[1]) * f + Math.sin(f * Math.PI) * 0.5, a[2] + (bb[2] - a[2]) * f); paper.rotation.set(t * 9, t * 5, 0); }
+      if (!hits && fl >= 1 && pu < 10) { paper.visible = true; paper.position.set(4.3, 0.03, RD + 1.6); paper.rotation.set(0, 0.4, 0); }
+      if (hits && fl >= 1 && fl < 1 + 2.2 / 1.1) slapK = (pu - tt - 1.1) / 2.2;
+    }
+    if (u < 86 || u >= 148) { bike.visible = false; paper.visible = false; }
+    slap.visible = slapK >= 0 && slapK < 1; if (slap.visible) { slap.material.map = pages[k % pages.length]; const s = slapK < 0.08 ? 0.6 + 5 * slapK : 1; slap.scale.setScalar(s); slap.position.set(Math.sin(k) * 0.02, slapK > 0.75 ? -(slapK - 0.75) * 1.6 : 0, -0.22); slap.rotation.z = (hash(k, 9) - 0.5) * 0.4 + (slapK > 0.75 ? (slapK - 0.75) * 2 : 0); slap.material.opacity = slapK > 0.9 ? (1 - slapK) * 10 : 1; }
+    return slapK;
   }
   const lerp = (a, b, k) => a + (b - a) * k;
+  const camPos = new THREE.Vector3(4, 0.5, 1), look = new THREE.Vector3(4, 0.45, 10);
   function frame(now) {
-    raf = requestAnimationFrame(frame); if (now - last < 66) return; last = now; // 15 fps, like the other 3D bits
-    const c = fpm && api.crawl?.camera?.(), sc = api.crawl?.scene?.(); if (!c || !sc) return;
+    raf = requestAnimationFrame(frame); if (now - last < 66) return; last = now;
+    const c = api.crawl?.camera?.(), sc = api.crawl?.scene?.(); if (!c || !sc) return;
     const tm = (Date.now() % 3.6e6) / 1000, st = sc.state;
-    // The floor itself changes: build it again.
-    if (built !== sc.map) { built = sc.map; build(sc.map, { propsList: sc.props }); }
+    if (sc.map !== mapKey) { mapKey = sc.map; parcels.length = 0; parcelGrp.clear(); courier = null; }
     if (sc.pics !== picKey) { picKey = sc.pics; coverTex.forEach(t => t.dispose()); coverTex = (sc.pics || []).filter(Boolean).map(px => { const d = new Uint8Array(fpm.PIC_W * fpm.PIC_H * 4); for (let i = 0, j = 0; j < px.length; i += 4, j += 3) { d[i] = px[j]; d[i + 1] = px[j + 1]; d[i + 2] = px[j + 2]; d[i + 3] = 255; } const t = new THREE.DataTexture(d, fpm.PIC_W, fpm.PIC_H); t.flipY = true; t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }); scene.traverse(o => { if (o.userData.cover != null && o.material) { o.material.map = getTex(o.userData.cover); o.material.needsUpdate = true; } }); }
-    // The camera: the crawl's, exactly (its look, its push-in, its shakes as a tilt).
-    const ex = c.x, ez = c.y, fwd = [Math.cos(c.ang), Math.sin(c.ang)];
-    cam.position.set(ex, 0.5, ez); cam.fov = 2 * Math.atan(0.5 / Math.max(0.3, c.fov)) * 180 / Math.PI; cam.updateProjectionMatrix();
-    cam.lookAt(ex + fwd[0], 0.5 - c.shift * 1.0, ez + fwd[1]);
-    // The five lights nearest you hang where the crawl's bulbs are.
-    const near = (sc.map.lights || []).filter(l => !l.win).map(l => [l, (l.x - ex) ** 2 + (l.y - ez) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, 5);
-    pl.forEach((p, k) => { const l = near[k]?.[0]; if (!l) { p.intensity = 0; return; } const deep = l.torch; p.position.set(l.x, deep ? 0.62 : 0.92, l.y); p.color.setHex(deep ? 0xffa050 : 0xf4f6ff); p.intensity = (deep ? 1.1 + 0.2 * Math.sin(tm * 9 + k) : 1.4) * (st.phase === 'boss' ? 0.8 : 1); });
-    amb.color.setHex(st.phase === 'boss' ? 0x8a4050 : 0x6a6070);
+    // The camera: from spot to spot as the floor fills; for the boss, back by the bench facing the door.
+    const s = Math.max(0, Math.min(1, c.prog ?? 0)) * (STATIONS.length - 1), i0 = Math.min(STATIONS.length - 2, Math.floor(s)), f = ease(s - i0), A = STATIONS[i0], B = STATIONS[i0 + 1];
+    bossK += ((c.boss ? 1 : 0) - bossK) * 0.06; const sway = Math.sin(tm * 0.31) * 0.12;
+    const px = lerp(lerp(A[0], B[0], f), BOSS_CAM[0], bossK), pz = lerp(lerp(A[1], B[1], f), BOSS_CAM[1], bossK), lx = lerp(lerp(A[2], B[2], f), BOSS_CAM[2], bossK) + sway, lz = lerp(lerp(A[3], B[3], f), BOSS_CAM[3], bossK);
+    camPos.set(px, 0.5, pz); look.set(lx, 0.45 + 0.2 * bossK - c.shift * 1.0, lz);
+    const day = st.day || 'day', DAY = { morning: [0xbfe0f4, 0.8], day: [0x8fc4e8, 1], sunset: [0xf0a070, 0.6], night: [0x101830, 0.12] }[day] || [0x8fc4e8, 1];
+    scene.background.setHex(DAY[0]); scene.fog.color.setHex(DAY[0]); sun.intensity = 0.9 * DAY[1]; doorLight.intensity = 0.4 + 1.2 * DAY[1]; amb.color.setHex(st.phase === 'boss' ? 0x8a4050 : 0x6a6070);
     props.forEach(p => p.tick(tm));
-    // The courier and the boxes he's left (the crawl walks him; we draw him).
-    const cu = sc.courier; courier.visible = !!cu;
-    if (cu) { courier.position.set(cu.x, cu.step ? 0.012 : 0, cu.y); courier.rotation.y = Math.atan2(Math.cos(cu.face), Math.sin(cu.face)) + (cu.back ? 0 : Math.PI); legs[0].rotation.x = cu.step ? 0.4 : -0.4; legs[1].rotation.x = -legs[0].rotation.x; carried.visible = cu.carry; }
-    const pk = (sc.parcels || []).map(p => p.x.toFixed(2) + p.y.toFixed(2) + p.stack).join('|');
-    if (pk !== parcelKey) { parcelKey = pk; parcelGrp.clear(); for (const p of sc.parcels || []) { const g = new THREE.Group(); g.add(box(0.22, 0.14, 0.16, mats.cardboard), box(0.03, 0.141, 0.161, lam(0xe6d2a0)), box(0.06, 0.05, 0.005, lam(0x6e32be), -0.06, 0.02, 0.081)); g.position.set(p.x, 0.07 + p.stack * 0.14, p.y); g.rotation.y = (p.x * 7 + p.y * 3) % 1; parcelGrp.add(g); } }
-    { const last = (sc.parcels || []).at(-1), age = last ? (performance.now() - last.at) / 4500 : 9; popCover.visible = !!last && age >= 0 && age < 1 && last.idx >= 0; if (popCover.visible) { popCover.material.map = getTex(last.idx); popCover.position.set(last.x, 0.4 + last.stack * 0.14 + Math.min(1, age * 5) * 0.1, last.y); popCover.rotation.y = Math.atan2(ex - last.x, ez - last.y); } }
-    // The street through each door (10 frames a second is plenty).
-    if (doors.length && Math.floor(now / 100) !== frame.st) { frame.st = Math.floor(now / 100); const day = st.day || 'day';
-      for (const d of doors) { const x = d.c.getContext('2d'), im = x.createImageData(40, 40), sideX = !!d.dx, nx = -d.dx, ny = -d.dy, flip = sideX ? nx < 0 : ny > 0, base = sideX ? d.y : d.x, uc = d.run?.uc || 0;
-        for (let px = 0; px < 40; px++) { const U = base + (px + 0.5) / 40, u = (flip ? -U : U) - uc; for (let py = 0; py < 40; py++) { const col = fpm.streetPixel(u, (py + 0.5) / 40, c.streetT ?? tm, day), i = (py * 40 + px) * 4; im.data[i] = col[0]; im.data[i + 1] = col[1]; im.data[i + 2] = col[2]; im.data[i + 3] = 255; } }
-        x.putImageData(im, 0, 0); d.t.flipY = true; d.t.needsUpdate = true; } }
-    // Chests: closed, or open with a glow.
-    chests.forEach(ch => { const open = ch.p.kind === 'chest' ? st.chests?.[ch.p.idx] : st.boxes?.[ch.p.idx]; ch.lid.rotation.x = lerp(ch.lid.rotation.x, open ? -1.9 : 0, 0.2); });
-    // The boss, in the arena, facing you; its leap, its lunge, the knockout.
-    if (c.boss && c.bossAt) setBoss(api.bossWant || '', c.bossAt); else if (!(c.koT >= 0 && c.koT < 1)) setBoss('', null);
-    if (bossRoot) { const [bx, bz] = c.bossAt, lu = c.lunge || 0; bossRoot.position.set(bx + (ex - bx) * lu * 0.7, 0.78 + (c.hop || 0) + Math.sin(tm * 3.2) * 0.03, bz + (ez - bz) * lu * 0.7); bossRoot.rotation.y = Math.atan2(ex - bossRoot.position.x, ez - bossRoot.position.z); boss.tick?.(tm);
+    chests.forEach(ch => { ch.lid.rotation.x = lerp(ch.lid.rotation.x, st.chests?.[ch.k] ? -1.9 : 0, 0.2); });
+    // The street art beyond (the van pulls up on a sale).
+    if (Math.floor(now / 150) !== frame.st) { frame.st = Math.floor(now / 150); const x = sc2.getContext('2d'), im = x.createImageData(SW, SH), stt = c.streetT ?? tm;
+      for (let px2 = 0; px2 < SW; px2++) { const u = (px2 + 0.5) / SW * 24 - 12; for (let py = 0; py < SH; py++) { const col = fpm.streetPixel(-u * 0.5, (py + 0.5) / SH, stt, day), i = (py * SW + px2) * 4; im.data[i] = col[0]; im.data[i + 1] = col[1]; im.data[i + 2] = col[2]; im.data[i + 3] = 255; } }
+      x.putImageData(im, 0, 0); stex.needsUpdate = true; }
+    const slapK = street(tm, camPos);
+    // The courier.
+    let cu = null; if (courier) { const k = (now - courier.at) / 6200; if (k >= 1) courier = null; else {
+      const P0 = [4, RD + 5.4], P1 = [4.6, RD + 0.4], P2 = [courier.spot[0] - 0.3, courier.spot[1]]; let p, carry = true, back = false;
+      if (k < 0.3) p = along(P0, P1, k / 0.3); else if (k < 0.48) p = along(P1, P2, (k - 0.3) / 0.18); else if (k < 0.56) { p = P2; carry = false; } else { back = true; carry = false; p = k < 0.74 ? along(P2, P1, (k - 0.56) / 0.18) : along(P1, P0, (k - 0.74) / 0.26); }
+      if (k >= 0.5 && !courier.dropped) { courier.dropped = true; addParcel(courier.idx, now); }
+      cu = { p, carry, moving: !(k >= 0.48 && k < 0.56) }; const prev = crr.g.position.clone(); crr.g.position.set(p[0], 0, p[1]); if (cu.moving) head2(crr.g, p[0] - prev.x, p[1] - prev.z); walk(crr, cu.moving ? tm : 0, 9, 0.5); carried.visible = carry; } }
+    crr.g.visible = !!courier;
+    { const lp = parcels.at(-1), age = lp ? (now - lp.at) / 4500 : 9; popCover.visible = !!lp && age >= 0 && age < 1 && lp.idx >= 0; if (popCover.visible) { popCover.material.map = getTex(lp.idx); popCover.position.set(lp.x, 0.38 + lp.y + Math.min(1, age * 5) * 0.1, lp.z); popCover.rotation.y = Math.atan2(camPos.x - lp.x, camPos.z - lp.z); } }
+    // The boss: walks in off the street through the door, then holds the middle of the garage.
+    if (c.boss) { if (!bossRoot) bossSeen = now; setBoss(api.bossWant); } else if (!(c.koT >= 0 && c.koT < 1)) setBoss('');
+    if (bossRoot) { const ent = ease((now - bossSeen) / 3200), bp = along([4, RD + 4.5], BOSS_AT, ent), lu = c.lunge || 0; bossRoot.position.set(bp[0] + (camPos.x - bp[0]) * lu * 0.6, 0.78 + (c.hop || 0) + (ent < 1 ? Math.abs(Math.sin(now / 160)) * 0.05 : Math.sin(tm * 3.2) * 0.03), bp[1] + (camPos.z - bp[1]) * lu * 0.6); bossRoot.rotation.y = Math.atan2(camPos.x - bossRoot.position.x, camPos.z - bossRoot.position.z); boss.tick?.(tm);
       const ko = c.koT >= 0 && c.koT < 1 ? c.koT : 0; bossRoot.scale.setScalar(ko ? Math.max(0.01, 1 - ko * 1.2) : 1); bossRoot.rotation.y += ko * 12; }
-    // Effects: the attack's colour, sparks and price tags at you, the big sale's boxes and flying comics.
+    // A paper to the face shakes the camera.
+    const jolt = slapK >= 0 && slapK < 0.15 ? (1 - slapK / 0.15) * 0.06 : 0;
+    cam.position.copy(camPos); cam.position.x += Math.sin(now / 17) * jolt; cam.fov = 2 * Math.atan(0.5 / Math.max(0.3, c.fov)) * 180 / Math.PI; cam.updateProjectionMatrix(); cam.lookAt(look.x, look.y + jolt * 2, look.z);
+    const fwd = [look.x - camPos.x, look.z - camPos.z], fl = Math.hypot(fwd[0], fwd[1]) || 1; fwd[0] /= fl; fwd[1] /= fl;
+    // Effects: the attack (from the boss at you), the big sale's boxes and comics, the flash.
     const COL = { fire: 0xff8a30, flood: 0x3aa0ff, barrage: 0xfff0a0, chomp: 0xffffff, snatch: 0x202030, curse: 0x9cff7a, trash: 0xc0a080, comics: 0xffe060, smash: 0x7cff4f, saber: 0x7cff8a };
-    const on = c.atk && c.atkA >= 0 && c.atkA < 1, env = on ? Math.min(1, c.atkA / 0.15, (1 - c.atkA) / 0.2) : 0;
-    fxLight.intensity = on && c.bossAt ? 3 * env : 0; if (on && c.bossAt) { fxLight.color.setHex(COL[c.atk] || 0xffffff); fxLight.position.set(c.bossAt[0], 0.7, c.bossAt[1]); }
+    const on = c.atk && c.atkA >= 0 && c.atkA < 1 && bossRoot, env = on ? Math.min(1, c.atkA / 0.15, (1 - c.atkA) / 0.2) : 0, BA = bossRoot ? [bossRoot.position.x, bossRoot.position.z] : BOSS_AT;
+    fxLight.intensity = on ? 3 * env : 0; if (on) { fxLight.color.setHex(COL[c.atk] || 0xffffff); fxLight.position.set(BA[0], 0.7, BA[1]); }
     const pts = [], cols = [];
-    if (on && c.bossAt && c.atk !== 'snatch' && c.atk !== 'chomp') { const col = new THREE.Color(COL[c.atk] || 0xffffff); for (let k = 0; k < 40; k++) { const ph = (c.atkA * 1.6 + k / 40) % 1, wob = Math.sin(k * 2.4) * 0.8 * ph; pts.push(c.bossAt[0] + (ex - c.bossAt[0]) * ph * 0.95 - fwd[1] * wob, c.atk === 'smash' ? 0.05 + Math.sin(ph * Math.PI) * 0.3 : 0.6 - ph * 0.15 + Math.cos(k) * 0.08 * ph, c.bossAt[1] + (ez - c.bossAt[1]) * ph * 0.95 + fwd[0] * wob); cols.push(col.r, col.g, col.b); } }
-    sparks.material.size = 0.05 * (c.boost || 1);
-    sparks.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); sparks.geometry.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    const bt = c.bigT; dropBoxes.forEach((o, k) => { o.visible = bt >= 0 && bt < 0.32; if (!o.visible) return; const s = k - 1, d0 = 1.9 + Math.abs(s) * 0.2, drop = Math.max(0, 1 - bt / 0.08); o.position.set(ex + fwd[0] * d0 - fwd[1] * s * 0.55, 0.07 + drop * 0.8, ez + fwd[1] * d0 + fwd[0] * s * 0.55); o.rotation.y = c.ang + (bt > 0.12 ? Math.sin(tm * 60) * 0.08 : 0); });
-    flyers.forEach((o, n) => { const b = (bt - 0.3) / 0.7; o.visible = bt >= 0.3 && bt < 1; if (!o.visible) return; const s = n % 3 - 1, ox = ex + fwd[0] * (1.9 + Math.abs(s) * 0.2) - fwd[1] * s * 0.55, oz = ez + fwd[1] * (1.9 + Math.abs(s) * 0.2) + fwd[0] * s * 0.55, a = n * 2.399, sp = 0.5 + (n % 5) * 0.12, ph = Math.min(1, b * 1.3), tw = n % 3 ? 0.95 : 0.5;
+    if (on && c.atk !== 'snatch' && c.atk !== 'chomp') { const col = new THREE.Color(COL[c.atk] || 0xffffff); for (let k = 0; k < 40; k++) { const ph = (c.atkA * 1.6 + k / 40) % 1, wob = Math.sin(k * 2.4) * 0.8 * ph; pts.push(BA[0] + (camPos.x - BA[0]) * ph * 0.95 - fwd[1] * wob, c.atk === 'smash' ? 0.05 + Math.sin(ph * Math.PI) * 0.3 : 0.6 - ph * 0.15 + Math.cos(k) * 0.08 * ph, BA[1] + (camPos.z - BA[1]) * ph * 0.95 + fwd[0] * wob); cols.push(col.r, col.g, col.b); } }
+    sparks.material.size = 0.05 * (c.boost || 1); sparks.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); sparks.geometry.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    const bt = c.bigT, ex = camPos.x, ez = camPos.z;
+    dropBoxes.forEach((o, k) => { o.visible = bt >= 0 && bt < 0.32; if (!o.visible) return; const s2 = k - 1, d0 = 1.9 + Math.abs(s2) * 0.2, drop = Math.max(0, 1 - bt / 0.08); o.position.set(ex + fwd[0] * d0 - fwd[1] * s2 * 0.55, 0.07 + drop * 0.8, ez + fwd[1] * d0 + fwd[0] * s2 * 0.55); o.rotation.y = Math.atan2(fwd[0], fwd[1]) + (bt > 0.12 ? Math.sin(tm * 60) * 0.08 : 0); });
+    flyers.forEach((o, n) => { const b = (bt - 0.3) / 0.7; o.visible = bt >= 0.3 && bt < 1; if (!o.visible) return; const s2 = n % 3 - 1, ox = ex + fwd[0] * (1.9 + Math.abs(s2) * 0.2) - fwd[1] * s2 * 0.55, oz = ez + fwd[1] * (1.9 + Math.abs(s2) * 0.2) + fwd[0] * s2 * 0.55, a = n * 2.399, sp = 0.5 + (n % 5) * 0.12, ph = Math.min(1, b * 1.3), tw = n % 3 ? 0.95 : 0.5;
       o.position.set(ox + (ex - ox) * ph * tw + Math.cos(a) * sp * ph, 0.2 + Math.sin(ph * Math.PI) * (0.3 + (n % 3) * 0.1) + ph * 0.2, oz + (ez - oz) * ph * tw + Math.sin(a) * sp * ph); o.rotation.set(tm * (5 + n % 3), tm * 3 + n, 0); });
-    // The flash: white on a hit, warm on the big sale's burst, white on the knockout; black as you arrive on a floor.
-    const hit = c.hitT >= 0 && c.hitT < 1 ? 0.38 * (1 - c.hitT) : 0, big = bt >= 0.3 && bt < 0.34 ? 0.5 * (1 - (bt - 0.3) / 0.04) : 0, ko = c.koT >= 0 && c.koT < 0.1 ? 0.55 * (1 - c.koT / 0.1) : 0, arr = c.arriveT >= 0 && c.arriveT < 1 ? 1 - c.arriveT * c.arriveT : 0;
-    flash.material.color.setHex(arr > Math.max(hit, big, ko) ? 0x000000 : big > hit ? 0xfff4c8 : 0xffffff); flash.material.opacity = Math.max(hit, big, ko, arr);
+    const hit = c.hitT >= 0 && c.hitT < 1 ? 0.38 * (1 - c.hitT) : 0, big = bt >= 0.3 && bt < 0.34 ? 0.5 * (1 - (bt - 0.3) / 0.04) : 0, ko = c.koT >= 0 && c.koT < 0.1 ? 0.55 * (1 - c.koT / 0.1) : 0, arr = c.arriveT >= 0 && c.arriveT < 1 ? 1 - c.arriveT * c.arriveT : 0, smack = slapK >= 0 && slapK < 0.05 ? 0.5 * (1 - slapK / 0.05) : 0;
+    flash.material.color.setHex(arr > Math.max(hit, big, ko, smack) ? 0x000000 : big > hit ? 0xfff4c8 : 0xffffff); flash.material.opacity = Math.max(hit, big, ko, arr, smack);
     { const sp = c.saleT >= 0 && c.saleT < 1 ? 0.16 * (1 - c.saleT) : 0; if (sp > flash.material.opacity) { flash.material.color.setHex(0xffd65a); flash.material.opacity = sp; } }
     r.render(scene, cam);
   }
   const api = {
-    crawl: null,
-    // The crawl to follow (its camera and its floor).
+    crawl: null, bossWant: '',
     follow(fp) { api.crawl = fp; },
     // Which boss is up (the crawl's state doesn't carry it): the page tells us.
-    bossWant: '', setBoss(id) { api.bossWant = id || ''; },
+    setBoss(id) { api.bossWant = id || ''; },
+    // A sale: the courier brings the box in (idx: the sold item's picture for the pop-up, -1 for none).
+    sale(idx = -1) { const now = performance.now(); saleAtMs = now; courier = { at: now, idx: Number.isInteger(idx) ? idx : -1, spot: pileSpot(parcels.length), dropped: false }; },
     start() { if (!raf) raf = requestAnimationFrame(frame); },
     stop() { cancelAnimationFrame(raf); raf = 0; },
     resize(W2, H2) { r.setSize(W2, H2, false); cam.aspect = W2 / H2; cam.updateProjectionMatrix(); },
