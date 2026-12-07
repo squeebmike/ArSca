@@ -15,6 +15,10 @@ assert.equal(F.cleanFlipItems(Array.from({ length: 500 }, (_, k) => ({ title: 'B
 { const bs = F.booksFromSkus([{ title: 'ALPHA #1 CVR A', cover_image_url: 'https://i.example/a.jpg' }, { title: 'ALPHA #1 CVR B', cover_image_url: null }, { title: 'BETA #2 CVR A', cover_image_url: null, description: 'Soon.' }]);
   assert.deepEqual(bs.map(b => [b.title, b.covers.length]), [['ALPHA #1', 1], ['BETA #2', 1]]); assert.equal(bs[1].covers[0].image, F.COVER_SOON); assert.equal(bs[1].synopsis, 'Soon.');
   const it = F.cleanFlipItems(bs); assert.equal(it[1].covers[0].soon, true); assert.equal(F.gamePools({ items: it }).covers.length, 1); }
+// Cover vs cover never puts the same cover up twice: two editions both called "Cover A" don't make a vote.
+{ const twin = { title: 'TWINS', covers: [{ label: 'Cover A', image: 'https://i.example/1.jpg' }, { label: 'Cover A', image: 'https://i.example/2.jpg' }] }, real = { title: 'REAL #1', covers: [{ label: 'Cover A', image: 'https://i.example/3.jpg' }, { label: 'Cover A', image: 'https://i.example/4.jpg' }, { label: 'Cover B', image: 'https://i.example/5.jpg' }] };
+  const pools = F.gamePools({ items: [twin, real] }); assert.deepEqual(pools.versus.map(b => b.title), ['REAL #1']);
+  for (let k = 0; k < 6; k++) { const v = F.gamePick({ items: [twin, real] }, { kind: 'versus', k }); assert.notEqual(v.a.label, v.z.label); assert.notEqual(v.a.image, v.z.image); } }
 // The page comes from the clock: each book gets its seconds, split between its covers; it wraps round.
 const flip = { items: clean, secs: 10, at: 1000 };
 assert.deepEqual([F.flipAt(flip, 1000).i, F.flipAt(flip, 1000).c], [0, 0]); assert.equal(F.flipAt(flip, 6500).c, 1, 'the second cover halfway through');
@@ -24,7 +28,7 @@ const fsrc = read('scripts/flipbook.mjs'); assert.ok(!/Math\.random/.test(fsrc),
 const room = read('scripts/live-studio-room.mjs'), api = read('scripts/live-studio-api.mjs'), ov = read('scripts/live-studio-overlay.mjs'), ctl = read('scripts/live-studio-controls.js');
 for (const k of ['  setFlip(input = {}) {', 'f.items = cleanFlipItems(input.items)', "f.at -= input.step === 1 ? cur.per - cur.into : -(cur.into + bookMs(f, prev));", 'flip:state.flip || null']) assert.ok(room.includes(k), k);
 assert.ok(api.includes("url.pathname==='/live-studio/flip'"));
-for (const k of ["import('./flipbook.mjs?v=10')", "if('flip' in m)paintFlip(m.flip);", "if('flip' in ev.data)paintFlip(ev.data.flip);", 'now:()=>Date.now()+offset']) assert.ok(ov.includes(k), k);
+for (const k of ["import('./flipbook.mjs?v=11')", "if('flip' in m)paintFlip(m.flip);", "if('flip' in ev.data)paintFlip(ev.data.flip);", 'now:()=>Date.now()+offset']) assert.ok(ov.includes(k), k);
 for (const k of ['id="fb-go"', 'id="fb-next"', 'id="fb-back"', 'id="fb-off"', 'id="fb-week"', 'id="fb-jump"', "sb.from('comic_skus').select('title,variant_label,cover_image_url,foc_date,on_sale_date,customer_price_cents,msrp_cents,description,writer,interior_artist,cover_artist,publisher,is_incentive,order_requirement').eq('store_id',id).in('cycle_id',ids)", "api('flip',body)", 'flip:flipCtl']) assert.ok(ctl.includes(k), k);
 // The leader's entrance: letterboxed camera sweep round the leader, their name and line, then the fight.
 const b3 = read('scripts/beasts-3d.mjs');

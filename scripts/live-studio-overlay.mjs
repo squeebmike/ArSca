@@ -316,7 +316,7 @@ function paintMachine(m){if(!m)return;machine=m;vendDraw?.(m,{theme:beastMode()?
 const CAMEOS_3D=['smashley','prettyhippie','squirrel','fisterclaws','fisterink'];
 let regulars=null;import('./regulars.mjs?v=3').then(m=>{regulars=m.createRegulars(document,{now:()=>Date.now()+offset});}).catch(e=>console.warn('[studio] regulars off:',e?.message||e));
 let flipDraw=null,flipState=null;
-import('./flipbook.mjs?v=10').then(f=>{flipDraw=f.createFlipbook(document,{img:studioImg});if(flipState)paintFlip(flipState);}).catch(e=>console.warn('[studio] flipbook off:',e?.message||e));
+import('./flipbook.mjs?v=11').then(f=>{flipDraw=f.createFlipbook(document,{img:studioImg});if(flipState)paintFlip(flipState);}).catch(e=>console.warn('[studio] flipbook off:',e?.message||e));
 // FOC SHOW MODE (store, 2026-11-19: "the top camera will just be the top camera ... the bottom camera is going to just
 // flip through the books"): with BOOKS ONLY on, the overlay shows the books and nothing else -- no sign, game or mascot.
 if(!document.getElementById('fb-only-css')){const st=document.createElement('style');st.id='fb-only-css';st.textContent='body.fb-only>*:not(.fb):not(script):not(style){visibility:hidden!important}';document.head.appendChild(st);}

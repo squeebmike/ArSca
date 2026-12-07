@@ -3,7 +3,7 @@
 // link as the overlay (#worker=…&store=…&token=…), but this page shows only the FOC flipbook -- position, crop and
 // filter it in OBS on its own. With "ON ITS OWN BROWSER SOURCE" ticked in the remote, the main overlay leaves the books
 // out, so they never show twice.
-import { createFlipbook } from './flipbook.mjs?v=10';
+import { createFlipbook } from './flipbook.mjs?v=11';
 
 const params = new URLSearchParams(location.hash.slice(1));
 const token = params.get('token'), store = params.get('store'), endpoint = params.get('worker');
