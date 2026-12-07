@@ -7,8 +7,8 @@ assert.ok(api.includes("deps.json({ok:true,...await room.camera(body)})") && api
 assert.ok(!/\.\.\.room\.[a-zA-Z]+\(/.test(api), 'every room call is awaited');
 // "I want to put the FOC on its own browser source URL": foc-overlay.html, the same read-only link, only the books.
 const html = fs.readFileSync('foc-overlay.html', 'utf8'), page = fs.readFileSync('scripts/foc-overlay.mjs', 'utf8');
-assert.ok(html.includes('<script type="module" src="scripts/foc-overlay.mjs?v=1"></script>') && /background:transparent/.test(html));
-assert.ok(page.includes("import { createFlipbook } from './flipbook.mjs?v=9';") && page.includes("if ('flip' in m) paint(m.flip);") && page.includes("url.pathname = '/live-studio/socket'"));
+assert.ok(html.includes('<script type="module" src="scripts/foc-overlay.mjs?v=2"></script>') && /background:transparent/.test(html));
+assert.ok(page.includes("import { createFlipbook } from './flipbook.mjs?v=10';") && page.includes("if ('flip' in m) paint(m.flip);") && page.includes("url.pathname = '/live-studio/socket'"));
 const room = fs.readFileSync('scripts/live-studio-room.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8'), ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8');
 assert.ok(room.includes("if (typeof input.own === 'boolean') f.own = input.own;"));
 assert.ok(ov.includes('function paintFlip(f){flipState=f&&(!f.own||preview)?f:null;'), 'the main overlay leaves them out (the preview still shows them)');
