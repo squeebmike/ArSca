@@ -4,7 +4,8 @@
 // on-sale dates and the synopsis (scrolling up slowly when it's long). Every overlay shows the same page at the same
 // moment -- the page comes from the studio's clock, not from anything random. Full screen or the lower half.
 // 2026-11-19: "select a FOC week and it shows all covers in alphabetical order" -- a whole week, every cover.
-export const FLIP_MAX = 250, FLIP_COVERS = 16, FLIP_SYN = 520;
+// 2026-12-07: 400 books (FOC 12/14 has 329 with covers -- 250 cut off the end of the alphabet).
+export const FLIP_MAX = 400, FLIP_COVERS = 16, FLIP_SYN = 520;
 const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const https = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) && u.length < 600 ? u : '';
 const cents = v => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) && n > 0 && n < 100000 ? n : 0; };
@@ -12,7 +13,7 @@ const cents = v => { const n = Math.round(Number(v) * 100) / 100; return Number.
 export function cleanFlipItems(list) {
   const out = [];
   for (const b of (Array.isArray(list) ? list : []).slice(0, FLIP_MAX)) {
-    const covers = (Array.isArray(b?.covers) ? b.covers : []).map(c => ({ label: str(c?.label, 60), image: https(c?.image), price: cents(c?.price), tag: str(c?.tag, 20), artist: str(c?.artist, 60) })).filter(c => c.image).slice(0, FLIP_COVERS);
+    const covers = (Array.isArray(b?.covers) ? b.covers : []).map(c => ({ label: str(c?.label, 60), image: https(c?.image), price: cents(c?.price), tag: str(c?.tag, 20), artist: str(c?.artist, 60), ...(c?.soon ? { soon: true } : {}) })).filter(c => c.image).slice(0, FLIP_COVERS);
     const title = str(b?.title, 90); if (!title || !covers.length) continue;
     out.push({ title, covers, publisher: str(b?.publisher, 40), writer: str(b?.writer, 80), artist: str(b?.artist, 80), coverArtist: str(b?.coverArtist, 80), foc: str(b?.foc, 10), onSale: str(b?.onSale, 10), synopsis: str(b?.synopsis, FLIP_SYN) });
   }
@@ -28,10 +29,13 @@ export function splitSkuTitle(title) {
 }
 const LABEL_JUNK = /^(variant title|cover a|non-book item)?$/i;
 // Comic SKU rows (one per cover) to books (one per issue, its covers inside): A to Z, Cover A first, the ratio covers last.
+// A book with no cover art yet gets one "cover coming soon" card (store, 2026-12-07) so it still shows; a variant with no
+// art is left out (the book shows with the covers it has).
+export const COVER_SOON = 'https://still-resonance-4f87.swarnerauto.workers.dev/foc/cover-coming-soon.jpg';
 export function booksFromSkus(rows) {
-  const by = new Map();
+  const by = new Map(), bare = new Map();
   for (const r of rows || []) {
-    if (!https(r.cover_image_url)) continue;
+    if (!https(r.cover_image_url)) { if (String(r.cover_image_url ?? '').trim()) continue; const t = str(splitSkuTitle(r.title).book, 90); if (t && !bare.has(t.toUpperCase())) bare.set(t.toUpperCase(), { ...r, title: t }); continue; }
     const { book, cover } = splitSkuTitle(r.title), t = str(book, 90); if (!t) continue;
     const key = t.toUpperCase();
     if (!by.has(key)) by.set(key, { title: t, covers: [], publisher: r.publisher, writer: r.writer, artist: r.interior_artist, coverArtist: r.cover_artist, foc: r.foc_date, onSale: r.on_sale_date, synopsis: r.description });
@@ -39,6 +43,7 @@ export function booksFromSkus(rows) {
     const label = cover || (LABEL_JUNK.test(String(r.variant_label || '').trim()) ? '' : r.variant_label) || 'Cover A';
     b.covers.push({ label, image: r.cover_image_url, price: (Number(r.customer_price_cents) || Number(r.msrp_cents) || 0) / 100, tag: r.is_incentive ? (r.order_requirement || (/\b1:\d+\b/.exec(label) || ['RATIO'])[0]) : '', inc: !!r.is_incentive, artist: str(r.cover_artist, 60) });
   }
+  for (const [key, r] of bare) if (!by.has(key)) by.set(key, { title: r.title, covers: [{ label: 'COVER ART COMING SOON', image: COVER_SOON, price: (Number(r.customer_price_cents) || Number(r.msrp_cents) || 0) / 100, tag: '', inc: false, artist: '', soon: true }], publisher: r.publisher, writer: r.writer, artist: r.interior_artist, coverArtist: r.cover_artist, foc: r.foc_date, onSale: r.on_sale_date, synopsis: r.description });
   const az = (a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
   return [...by.values()].sort((a, b) => az(a.title, b.title)).map(b => ({ ...b, covers: b.covers.sort((a, c) => Number(a.inc) - Number(c.inc) || az(a.label, c.label)) }));
 }
@@ -76,7 +81,7 @@ export const WALL_PAGE = 90, WALL_COVER_MS = 2400;
 export const cleanWanted = list => (Array.isArray(list) ? list : []).map(w => ({ title: str(w?.title, 90), image: https(w?.image) })).filter(w => w.title && w.image).slice(0, 5);
 // What each game can use this week.
 export function gamePools(flip) {
-  const items = flip?.items || [], covers = items.flatMap((b, i) => b.covers.map((c, j) => ({ i, j, b, c })));
+  const items = flip?.items || [], covers = items.flatMap((b, i) => b.covers.map((c, j) => ({ i, j, b, c }))).filter(x => !x.c.soon); // no games on a placeholder
   return { covers, versus: items.filter(b => b.covers.length >= 2), mystery: covers.filter(x => x.c.tag).length >= 3 ? covers.filter(x => x.c.tag) : covers,
     artist: covers.filter(x => x.c.artist || (x.b.covers.length === 1 && x.b.coverArtist)), wanted: flip?.wanted || [] };
 }
@@ -211,7 +216,7 @@ export function createFlipbook(doc, { img = u => u } = {}) {
     const at = flipAt({ ...flip, at: seg ? seg.flipAt : flip.at }, now), b = flip.items[at.i], c = b.covers[at.c], key = at.i + ':' + at.c + ':' + (flip.at || 0);
     if (key !== shown) {
       const newBook = !shown.startsWith(at.i + ':'); shown = key;
-      const im = q('.fb-cover'), under = q('.fb-under'), page = q('.fb-page'), src = img(c.image);
+      const im = q('.fb-cover'), under = q('.fb-under'), page = q('.fb-page'), src = c.soon ? c.image : img(c.image);
       clearTimeout(peelT); page.classList.remove('peel');
       if (!im.getAttribute('src')) im.src = src;
       else { under.src = src; void page.offsetWidth; page.classList.add('peel'); peelT = setTimeout(() => { im.src = src; page.classList.remove('peel'); }, 950); }

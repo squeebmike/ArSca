@@ -84,7 +84,7 @@ assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').some(p => p.kind ==
 // 2026-12-07: the delivery on every sale, stream boost, the settings.
 { const fs = await import('node:fs'), src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8'), ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8');
   for (const k of ['sale(idx = -1, { courier: withCourier = true } = {})', 'setBoost(on)', "'courier'", "'parcel'", 'streetT()']) assert.ok(src.includes(k), k);
-  assert.ok(bg.includes("settings0.deliveries !== false && stats?.dungeon?.wide) { const si = picUrls.indexOf(stage.now?.image); fp?.sale?.(si, ") && bg.includes("{ courier: stats.dungeon.shed === 'THE GARAGE' }") && bg.includes('setBoost?.('));
-  assert.ok(ov.includes("settings.deliveries!==false&&stats?.dungeon?.wide){const o={courier:stats.dungeon.shed==='THE GARAGE'};"));
+  assert.ok(bg.includes("settings0.deliveries !== false && stats?.dungeon?.shed === 'THE GARAGE') { const si = picUrls.indexOf(stage.now?.image); fp?.sale?.(si, { courier: true });") && bg.includes('setBoost?.('));
+  assert.ok(ov.includes("settings.deliveries!==false&&stats?.dungeon?.shed==='THE GARAGE'){const o={courier:true};"));
   const M = await import('../scripts/live-studio-model.mjs'); for (const k of ['streamBoost', 'deliveries', 'garage3d']) { assert.equal(M.DEFAULT_STUDIO[k], true, k); assert.ok(ctl.includes("box('" + k + "'"), k); } }
 console.log('next week dungeon set checks passed');

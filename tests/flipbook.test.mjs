@@ -9,7 +9,12 @@ const row = (t, v, x = {}) => ({ title: t, variant_label: v, cover_image_url: 'h
 const books = F.booksFromSkus([row('HERO #1', 'Cover B 1:25', { is_incentive: true, order_requirement: '1:25', customer_price_cents: 2499 }), row('HERO #1', 'Cover A'), row('SQUAD #2', 'Cover A', { description: 'x'.repeat(5000) }), row('BAD', 'Cover A', { cover_image_url: 'http://insecure/x.jpg' })]);
 assert.deepEqual(books.map(b => b.title), ['HERO #1', 'SQUAD #2']); assert.deepEqual(books[0].covers.map(c => c.label), ['Cover A', 'Cover B 1:25']); assert.equal(books[0].covers[1].tag, '1:25'); assert.equal(books[0].covers[1].price, 24.99);
 const clean = F.cleanFlipItems(books); assert.equal(clean[1].synopsis.length, F.FLIP_SYN); assert.equal(F.cleanFlipItems([{ title: 'X', covers: [{ image: 'javascript:alert(1)' }] }]).length, 0, 'no unsafe images');
-assert.equal(F.cleanFlipItems(Array.from({ length: 300 }, (_, k) => ({ title: 'B' + k, covers: [{ image: 'https://i.example/' + k + '.jpg' }] }))).length, F.FLIP_MAX);
+assert.equal(F.FLIP_MAX, 400, 'a big FOC week fits (12/14 has 329 books)');
+assert.equal(F.cleanFlipItems(Array.from({ length: 500 }, (_, k) => ({ title: 'B' + k, covers: [{ image: 'https://i.example/' + k + '.jpg' }] }))).length, F.FLIP_MAX);
+// A book with no cover art yet still shows, on a "cover coming soon" card; a variant with no art is left out; no games on it.
+{ const bs = F.booksFromSkus([{ title: 'ALPHA #1 CVR A', cover_image_url: 'https://i.example/a.jpg' }, { title: 'ALPHA #1 CVR B', cover_image_url: null }, { title: 'BETA #2 CVR A', cover_image_url: null, description: 'Soon.' }]);
+  assert.deepEqual(bs.map(b => [b.title, b.covers.length]), [['ALPHA #1', 1], ['BETA #2', 1]]); assert.equal(bs[1].covers[0].image, F.COVER_SOON); assert.equal(bs[1].synopsis, 'Soon.');
+  const it = F.cleanFlipItems(bs); assert.equal(it[1].covers[0].soon, true); assert.equal(F.gamePools({ items: it }).covers.length, 1); }
 // The page comes from the clock: each book gets its seconds, split between its covers; it wraps round.
 const flip = { items: clean, secs: 10, at: 1000 };
 assert.deepEqual([F.flipAt(flip, 1000).i, F.flipAt(flip, 1000).c], [0, 0]); assert.equal(F.flipAt(flip, 6500).c, 1, 'the second cover halfway through');
@@ -19,7 +24,7 @@ const fsrc = read('scripts/flipbook.mjs'); assert.ok(!/Math\.random/.test(fsrc),
 const room = read('scripts/live-studio-room.mjs'), api = read('scripts/live-studio-api.mjs'), ov = read('scripts/live-studio-overlay.mjs'), ctl = read('scripts/live-studio-controls.js');
 for (const k of ['  setFlip(input = {}) {', 'f.items = cleanFlipItems(input.items)', "f.at -= input.step === 1 ? cur.per - cur.into : -(cur.into + bookMs(f, prev));", 'flip:state.flip || null']) assert.ok(room.includes(k), k);
 assert.ok(api.includes("url.pathname==='/live-studio/flip'"));
-for (const k of ["import('./flipbook.mjs?v=9')", "if('flip' in m)paintFlip(m.flip);", "if('flip' in ev.data)paintFlip(ev.data.flip);", 'now:()=>Date.now()+offset']) assert.ok(ov.includes(k), k);
+for (const k of ["import('./flipbook.mjs?v=10')", "if('flip' in m)paintFlip(m.flip);", "if('flip' in ev.data)paintFlip(ev.data.flip);", 'now:()=>Date.now()+offset']) assert.ok(ov.includes(k), k);
 for (const k of ['id="fb-go"', 'id="fb-next"', 'id="fb-back"', 'id="fb-off"', 'id="fb-week"', 'id="fb-jump"', "sb.from('comic_skus').select('title,variant_label,cover_image_url,foc_date,on_sale_date,customer_price_cents,msrp_cents,description,writer,interior_artist,cover_artist,publisher,is_incentive,order_requirement').eq('store_id',id).in('cycle_id',ids)", "api('flip',body)", 'flip:flipCtl']) assert.ok(ctl.includes(k), k);
 // The leader's entrance: letterboxed camera sweep round the leader, their name and line, then the fight.
 const b3 = read('scripts/beasts-3d.mjs');
@@ -42,7 +47,8 @@ console.log('FOC flipbook + leader entrance: passed');
   const big = { secs: 12, at: 0, items: [{ title: 'A', covers: Array.from({ length: 12 }, () => ({})) }, { title: 'B', covers: [{}] }] };
   assert.equal(F.bookMs(big, big.items[0]), 48000); assert.equal(F.bookMs(big, big.items[1]), 12000);
   assert.equal(F.flipAt(big, 47000).i, 0); assert.equal(F.flipAt(big, 47000).c, 11); assert.equal(F.flipAt(big, 49000).i, 1); assert.equal(F.flipAt(big, 61000).i, 0, 'round again');
-  assert.equal(F.cleanFlipItems(Array.from({ length: 300 }, (_, k) => ({ title: 'B' + k, covers: [{ image: 'https://i.example/' + k + '.jpg' }] }))).length, 250, 'a whole week fits');
+  assert.equal(F.FLIP_MAX, 400, 'a big FOC week fits (12/14 has 329 books)');
+assert.equal(F.cleanFlipItems(Array.from({ length: 500 }, (_, k) => ({ title: 'B' + k, covers: [{ image: 'https://i.example/' + k + '.jpg' }] }))).length, 400, 'a whole week fits');
   for (const k of ['if (Number.isInteger(input.jump)', "Flipbook: too many books at once"]) assert.ok(room.includes(k), k);
   assert.ok(api.includes("url.pathname==='/live-studio/flip'?800*1024"), 'the whole week fits through the door');
 }

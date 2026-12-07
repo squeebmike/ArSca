@@ -316,7 +316,7 @@ function paintMachine(m){if(!m)return;machine=m;vendDraw?.(m,{theme:beastMode()?
 const CAMEOS_3D=['smashley','prettyhippie','squirrel','fisterclaws','fisterink'];
 let regulars=null;import('./regulars.mjs?v=3').then(m=>{regulars=m.createRegulars(document,{now:()=>Date.now()+offset});}).catch(e=>console.warn('[studio] regulars off:',e?.message||e));
 let flipDraw=null,flipState=null;
-import('./flipbook.mjs?v=9').then(f=>{flipDraw=f.createFlipbook(document,{img:studioImg});if(flipState)paintFlip(flipState);}).catch(e=>console.warn('[studio] flipbook off:',e?.message||e));
+import('./flipbook.mjs?v=10').then(f=>{flipDraw=f.createFlipbook(document,{img:studioImg});if(flipState)paintFlip(flipState);}).catch(e=>console.warn('[studio] flipbook off:',e?.message||e));
 // FOC SHOW MODE (store, 2026-11-19: "the top camera will just be the top camera ... the bottom camera is going to just
 // flip through the books"): with BOOKS ONLY on, the overlay shows the books and nothing else -- no sign, game or mascot.
 if(!document.getElementById('fb-only-css')){const st=document.createElement('style');st.id='fb-only-css';st.textContent='body.fb-only>*:not(.fb):not(script):not(style){visibility:hidden!important}';document.head.appendChild(st);}
@@ -635,7 +635,7 @@ function receiveEffect(e,initial=false) {
   // A BIG SALE: in the crawl the long boxes burst and the comics fly out at you (both layers, 2026-12-07).
   if(e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}
   // A SALE (next week's sheds only): the courier brings it into THE GARAGE, elsewhere the book drops on the pile (the front layer and the crawl window, in step with the green screen).
-  if((e.kind==='sold'||e.kind==='jackpot')&&!initial&&settings.deliveries!==false&&stats?.dungeon?.wide){const o={courier:stats.dungeon.shed==='THE GARAGE'};fp?.sale?.(-1,o);front?.sale?.(-1,o);}
+  if((e.kind==='sold'||e.kind==='jackpot')&&!initial&&settings.deliveries!==false&&stats?.dungeon?.shed==='THE GARAGE'){const o={courier:true};/* the pile: the garage only (2026-12-07) */fp?.sale?.(-1,o);front?.sale?.(-1,o);}
   effect=e;lastBeep=-1;coins.replaceChildren();
   if(['jackpot','boss','unlock','chest','found','trivia','beast'].includes(e.kind)) rain(e.kind==='boss'||(e.kind==='beast'&&e.beastEvent==='evolve')?40:24);
   if(!initial && e.kind!=='countdown') (SOUNDS[e.kind]||SOUNDS.coin)();
