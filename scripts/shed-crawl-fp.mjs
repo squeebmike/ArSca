@@ -1280,7 +1280,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     }
     // The delivery: the courier (two steps, the box in his arms, then walking off), the boxes left, the sold book over the new one.
     { const cu = courierAt(clockNow); if (cu) list.push({ x: cu.x, y: cu.y, kind: cu.back ? (cu.step ? 'courierback' : 'courierback2') : cu.carry ? (cu.step ? 'courier' : 'courier2') : 'courierback', moment: true, face: cu.face, lift: cu.step ? 0.01 : 0 });
-      for (const p of parcels) { list.push({ x: p.x, y: p.y, kind: 'parcel', moment: true, lift: p.stack * 0.11 }); const pk = (clockNow - p.at) / 4500; if (pk >= 0 && pk < 1 && p.idx >= 0 && pics.length) list.push({ x: p.x, y: p.y, kind: 'pic', float: true, moment: true, idx: p.idx, lift: 0.3 + p.stack * 0.11 + Math.min(1, pk * 5) * 0.12 + Math.sin(tm * 3) * 0.02 }); } }
+      for (const p of parcels) { const fall = p.kind === 'comics' ? Math.max(0, 1 - (clockNow - p.at) / 400) : 0; list.push({ x: p.x, y: p.y, kind: p.kind || 'parcel', moment: true, scale: p.kind === 'comics' ? 0.55 : undefined, lift: p.stack * 0.11 + fall * fall * 0.6 }); const pk = (clockNow - p.at) / 4500; if (pk >= 0 && pk < 1 && p.idx >= 0 && pics.length) list.push({ x: p.x, y: p.y, kind: 'pic', float: true, moment: true, idx: p.idx, lift: 0.3 + p.stack * 0.11 + Math.min(1, pk * 5) * 0.12 + Math.sin(tm * 3) * 0.02 }); } }
     if (state.merchant) { const mp = eyePose(map.layout, map.grid, Math.min(0.99, shown + 1.8 / (map.layout.len || 30))); list.push({ x: mp.x, y: mp.y, kind: 'merchant', idx: 960, face: mp.ang + Math.PI, lift: Math.sin(tm * 2) * 0.01 }); near.push({ x: mp.x, y: mp.y, torch: true, f: 0.9 + 0.1 * Math.sin(tm * 7) }); }
     // The boss holds up one of the store's items (2026-11-12: "boss taunts with your products").
     if (boss && bossPx && state.bossItem >= 0 && pics.length) { const [bx, by, bw, bh] = map.layout.boss, bx0 = map.layout.bossAt?.[0] ?? bx + bw / 2, by0 = map.layout.bossAt?.[1] ?? by + bh / 2, k = 0.55; list.push({ x: bx0 + (pose.x - bx0) * 0.12 - Math.cos(pose.ang + Math.PI / 2) * k, y: by0 + (pose.y - by0) * 0.12 - Math.sin(pose.ang + Math.PI / 2) * k, kind: 'pic', float: true, idx: state.bossItem, lift: (map.layout.arena ? 0.62 : 0.5) + Math.sin(tm * 3.2) * 0.05 + (atkOn ? 0.1 : 0) }); }
@@ -1620,9 +1620,13 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // A BIG SALE (2026-12-07): long boxes drop in ahead of you, shake, burst, and the store's comics fly out at you.
     bigSale() { bigAt = performance.now(); },
     // A SALE: the courier brings it in (idx: the sold item's picture, -1 for none); in THE GARAGE the van pulls up too.
-    sale(idx = -1) { const now = performance.now(); saleAt = now; const p = lastPose; if (!p) return; const fx = Math.cos(p.ang), fy = Math.sin(p.ang), side = (parcels.length % 3 - 1) * 0.45, open = (x, y) => map.grid[Math.floor(y)]?.[Math.floor(x)] === 0;
+    // (2026-12-07: "Off this week. On next week and only in the garage shed. And I like the books piling up"): with
+    // courier false the sold book just drops onto the pile (no courier), the pile grows all floor.
+    sale(idx = -1, { courier: withCourier = true } = {}) { const now = performance.now(); saleAt = now; const p = lastPose; if (!p) return; const fx = Math.cos(p.ang), fy = Math.sin(p.ang), side = (parcels.length % 3 - 1) * 0.45, open = (x, y) => map.grid[Math.floor(y)]?.[Math.floor(x)] === 0;
       let far = 3.6; while (far > 1.8 && !open(p.x + fx * far, p.y + fy * far)) far -= 0.3; let dx = p.x + fx * 1.4 - fy * side, dy = p.y + fy * 1.4 + fx * side; if (!open(dx, dy)) { dx = p.x + fx * 1.4; dy = p.y + fy * 1.4; }
-      courier = { at: now, idx: Number.isInteger(idx) ? idx : -1, sx: p.x + fx * far, sy: p.y + fy * far, dx, dy, dropped: false }; },
+      const id = Number.isInteger(idx) ? idx : -1;
+      if (!withCourier) { const near = parcels.filter(q => Math.hypot(q.x - dx, q.y - dy) < 0.3).length; parcels.push({ x: dx, y: dy, idx: id, at: now, stack: near, kind: 'comics' }); if (parcels.length > 16) parcels.shift(); return; }
+      courier = { at: now, idx: id, sx: p.x + fx * far, sy: p.y + fy * far, dx, dy, dropped: false }; },
     // STREAM BOOST on or off.
     setBoost(on) { BOOST = on === false ? 1 : 1.8; },
     // THE GARAGE IN 3D: stop drawing (the 3D scene takes over) but keep walking; its camera, and what's on the floor.

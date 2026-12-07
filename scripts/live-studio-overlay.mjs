@@ -634,8 +634,8 @@ function receiveEffect(e,initial=false) {
   react(e);revealItem(e);
   // A BIG SALE: in the crawl the long boxes burst and the comics fly out at you (both layers, 2026-12-07).
   if(e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}
-  // A SALE: the courier brings it into the shed (the front layer and the crawl window, in step with the green screen).
-  if((e.kind==='sold'||e.kind==='jackpot')&&!initial&&settings.deliveries!==false){fp?.sale?.(-1);front?.sale?.(-1);}
+  // A SALE (next week's sheds only): the courier brings it into THE GARAGE, elsewhere the book drops on the pile (the front layer and the crawl window, in step with the green screen).
+  if((e.kind==='sold'||e.kind==='jackpot')&&!initial&&settings.deliveries!==false&&stats?.dungeon?.wide){const o={courier:stats.dungeon.shed==='THE GARAGE'};fp?.sale?.(-1,o);front?.sale?.(-1,o);}
   effect=e;lastBeep=-1;coins.replaceChildren();
   if(['jackpot','boss','unlock','chest','found','trivia','beast'].includes(e.kind)) rain(e.kind==='boss'||(e.kind==='beast'&&e.beastEvent==='evolve')?40:24);
   if(!initial && e.kind!=='countdown') (SOUNDS[e.kind]||SOUNDS.coin)();
