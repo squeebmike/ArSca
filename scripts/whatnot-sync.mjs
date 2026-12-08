@@ -916,6 +916,16 @@ export function whatnotAttributes(item, data = {}, categoryId) {
 // item's own name, with what buyers search for added when it isn't already
 // there -- year, set, card number, parallel, serial, RC, auto, grade.
 // Settings -> Whatnot can turn it off (autoTitles: false).
+// Store, 2026-12-08: "Some ratio.. ie ninja turtles doesn't say ratio in
+// title. So i cant search it easily in whatnot or inventory." Distributors
+// write a ratio as 1:25, INC 1:25, IDW's "RI (10)" or "5 COPY"; this reads
+// any of them and returns the N (0 when none).
+export function comicRatio(text = '') {
+  const t = String(text || '');
+  const m = t.match(/\b1\s*:\s*(\d{1,4})\b/) || t.match(/\bRI\s*\(\s*(\d{1,4})\s*\)/i) || t.match(/\b(\d{1,4})\s+COPY\s+(?:INC|VAR)/i);
+  const n = m ? Number(m[1]) : 0;
+  return n > 1 ? n : 0;
+}
 export function whatnotTitle(item = {}, d = {}) {
   const base = String(item.name || 'Item').replace(/\s+/g, ' ').trim();
   const has = t => !t || base.toLowerCase().includes(String(t).toLowerCase());
@@ -939,6 +949,8 @@ export function whatnotTitle(item = {}, d = {}) {
     const c = item.comic || {};
     const year = String(c.coverDate || c.storeDate || item.year || '').match(/\d{4}/)?.[0];
     if (c.publisher || year) add('(' + [c.publisher, year].filter(Boolean).join(' ') + ')');
+    const ratio = comicRatio([base, item.variant].join(' '));
+    if (ratio && !/\bratio\b/i.test(base)) parts.splice(1, 0, '1:' + ratio + ' Ratio');
   }
   if (item.gradingCompany && item.grade && !new RegExp('\\b' + item.gradingCompany + '\\s*' + String(item.grade).replace('.', '\\.'), 'i').test(base)) parts.push(item.gradingCompany.toUpperCase() + ' ' + item.grade);
   return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 120);

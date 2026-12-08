@@ -48,14 +48,16 @@ export const TAP_KINDS = ['follow', 'share', 'bookmark'];
 // taps the winner. The room sets that floor's theme and reward. The two
 // doors offered are fixed by the floor number -- a set order, never a draw.
 export const ROOMS = [
-  { id: 'vault', name: 'TREASURE VAULT', icon: '💰', blurb: 'the grails glitter in the dark' },
-  { id: 'library', name: 'BACK ISSUE LIBRARY', icon: '📚', blurb: 'long boxes, stacked to the ceiling' },
+  // does: what the host ACTUALLY does on that floor when chat picks it (store, 2026-12-08: "Need things we actually will
+  // do on these chat picks"). The remote's Door actions box changes any of them.
+  { id: 'vault', name: 'TREASURE VAULT', icon: '💰', blurb: 'the grails glitter in the dark', does: 'GRAIL RUN: THE BIG BOOKS' },
+  { id: 'library', name: 'BACK ISSUE LIBRARY', icon: '📚', blurb: 'long boxes, stacked to the ceiling', does: 'BACK ISSUE RUN' },
   // (2026-11-25: "We don't have slabs ... it's comics") -- every room is about comics now.
-  { id: 'armory', name: 'KEY ISSUE ARMORY', icon: '🔑', blurb: 'first appearances on every wall' },
-  { id: 'forge', name: 'NEW RELEASE FORGE', icon: '🔥', blurb: 'this week\'s books, still warm off the truck' },
+  { id: 'armory', name: 'KEY ISSUE ARMORY', icon: '🔑', blurb: 'first appearances on every wall', does: 'KEY ISSUES UP NEXT' },
+  { id: 'forge', name: 'NEW RELEASE FORGE', icon: '🔥', blurb: 'this week\'s books, still warm off the truck', does: 'THIS WEEK\'S NEW BOOKS' },
   // (2026-12-07: "We don't call it the $bin crypt. We call it the Forgotten Long Box. That's $ starts") -- same id, so saved shows keep it.
-  { id: 'crypt', name: 'FORGOTTEN LONG BOX', icon: '🕯️', blurb: '$1 starts dug out of the long box' },
-  { id: 'lab', name: 'VARIANT LAB', icon: '🧪', blurb: 'covers you have never seen' },
+  { id: 'crypt', name: 'FORGOTTEN LONG BOX', icon: '🕯️', blurb: 'low starts dug out of the long box', does: 'LOW STARTS FROM THE LONG BOX' },
+  { id: 'lab', name: 'VARIANT LAB', icon: '🧪', blurb: 'covers you have never seen', does: 'VARIANT COVERS UP NEXT' },
 ];
 export const roomById = id => ROOMS.find(r => r.id === id) || null;
 export const doorsFor = floor => [ROOMS[(2 * (floor - 2)) % ROOMS.length], ROOMS[(2 * (floor - 2) + 1) % ROOMS.length]].map(r => r.id);
@@ -90,7 +92,8 @@ export const DUNGEON_DEFAULTS = Object.freeze({
   finale: false,       // tonight is the week's finale
   finaleBoost: 10,     // finale goals: +this % for each star the week earned
   floorRewards: '',    // lines "3: Free giveaway in the Whatnot tool"
-  roomRewards: '',     // lines "vault: $1 start on a grail" (a room's reward when a floor has none)
+  roomRewards: '',
+  roomActions: '',     // lines "armory: key issues up next" -- what chat's door pick means you'll do     // lines "vault: low start on a grail" (a room's reward when a floor has none)
   showMap: true,       // the dungeon map + relic shelf panel
   centerStage: true,   // the big mana bar across the middle, the boss standing on it (2026-11-11)
   gameMode: 'dungeon', // 'dungeon' (the first-person crawl), 'beasts' (the top-down monster-battler, scripts/beasts.mjs) or 'vending' (no game: the vending machine)
@@ -130,7 +133,7 @@ export const DUNGEON_DEFAULTS = Object.freeze({
   chestLoad: '',       // LOADED CHESTS (2026-11-17): JSON [{ id, t, f?: floor, i?: { title, image, price } }] -- chests open in this order, each with its own words and book
 });
 export const DUNGEON_LIMITS = { beastsGoal: [5, 1000000], beastsGrowth: [0, 100], secretTaps: [0, 500], lockboxTaps: [0, 100], triviaMana: [0, 1000], giveawayChests: [0, 3], mapX: [0, 900], mapY: [0, 1700], floorBase: [1, 1000000], floorGrowth: [0, 500], bossShare: [1, 500], manaFollow: [0, 1000], manaShare: [0, 1000], manaBookmark: [0, 1000], starsPerFloor: [0, 10], finaleBoost: [0, 500] };
-export const DUNGEON_STRINGS = { gameMode: 12, beastsBattle: 8, beastsTimeOfDay: 8, beastsGfx: 8, beastsEvolveReward: 120, beastsMoves: 200, beastsFace: 144, beastsBuddy: 144, cameoBuyers: 1200, floorRewards: 1200, showUnlocks: 1200, roomRewards: 1200, chestGoals: 1200, chestLoad: 16000 };
+export const DUNGEON_STRINGS = { gameMode: 12, beastsBattle: 8, beastsTimeOfDay: 8, beastsGfx: 8, beastsEvolveReward: 120, beastsMoves: 200, beastsFace: 144, beastsBuddy: 144, cameoBuyers: 1200, roomActions: 1200, floorRewards: 1200, showUnlocks: 1200, roomRewards: 1200, chestGoals: 1200, chestLoad: 16000 };
 // Where the floor's three treasure chests sit along the walk (0..1). A chest
 // opens when the crawl reaches it -- once chat has hit its goal, if it has one.
 export const CHEST_AT = [0.16, 0.47, 0.8];
@@ -400,7 +403,10 @@ export function adjustDungeon(dIn, { floor, resetWeek, door, weapon, fork, name,
 // Per-show unlocks crossed when the show's own sales went from before to after.
 export const showUnlocksCrossed = (before, after, s) => parseLines(s.showUnlocks).filter(u => u.n > before && u.n <= after);
 
-const roomPublic = id => { const r = roomById(id); return r ? { id: r.id, name: r.name, icon: r.icon, blurb: r.blurb } : null; };
+// A room as the overlay and remote see it: what the host will do there (the remote's words, else the default) and the
+// reward its floor pays when the boss falls.
+export const roomDoes = (id, s = {}) => String(parseRoomLines(s.roomActions)[id] || roomById(id)?.does || '').toUpperCase().slice(0, 40);
+const roomPublic = (id, s = {}, d = null, floor = 0) => { const r = roomById(id); if (!r) return null; const win = d ? floorReward(s, floor, { ...d, rooms: { ...(d.rooms || {}), [floor]: id } }) : ''; return { id: r.id, name: r.name, icon: r.icon, blurb: r.blurb, does: roomDoes(id, s), win: String(win || '').slice(0, 80) }; };
 // The map: the floors around this one, the next still dark.
 function mapOf(d, set = '') {
   const out = [];
@@ -443,7 +449,7 @@ export function publicDungeon(dIn, s, showGross = 0, now = Date.now()) {
     mana: d.mana, goal, pct: d.phase === 'boss' ? Math.round(d.bossHp / max * 1000) / 10 : Math.round(Math.min(1, d.mana / goal) * 1000) / 10,
     boss: { character: id, name: bossById(id).name, hp: d.phase === 'boss' ? d.bossHp : max, max, active: d.phase === 'boss', picked: d.bosses?.[d.floor] || '' },
     weapon: weaponById(d.weapons?.[d.floor]) || null,
-    room: roomPublic(d.rooms?.[d.floor]), doors: d.doors?.length ? d.doors.map(roomPublic) : null,
+    room: roomPublic(d.rooms?.[d.floor], s), doors: d.doors?.length ? d.doors.map(id => roomPublic(id, s, d, d.floor)) : null,
     map: mapOf(d, set), relics: (d.cleared || []).map(c => ({ floor: c.floor, ...relicFor(c.floor) })),
     chests: chestsOf(s, d), nextChest: nextChestInfo(s, d, goal), plan: planOf(s, d), opened: (d.opened?.[d.floor] || []).slice(), chestLoadUsed: (d.chestLoadUsed || []).slice(), boxes: boxesOf(d, s), secret: secretOf(d, s), floorTaps: d.floorTaps || 0, fork: d.forks?.[d.floor] || '', name: d.names?.[d.floor] || '', lastAt: d.lastAt || 0,
     stars: d.stars, taps: { follow: d.taps?.follow || 0, share: d.taps?.share || 0, bookmark: d.taps?.bookmark || 0 }, finale: !!s.finale, reward: floorReward(s, d.floor, d), unlocks, nextUnlock: unlocks.find(u => !u.done) || null,

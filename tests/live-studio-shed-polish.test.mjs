@@ -54,3 +54,33 @@ test('auto cameos need no typing: their Whatnot name is the cameo name', async (
   assert.equal(cameoFor('HulkSmashley', {}, stats, 5), 'smashley');
   assert.equal(cameoFor('hulksmashley', {}, stats, 6), '', 'cooldown');
 });
+
+test('chat picks: each door says what the host will actually do, and its WIN', async () => {
+  const { roomDoes, ROOMS } = await import('../scripts/live-studio-dungeon.mjs');
+  for (const r of ROOMS) assert.ok(roomDoes(r.id).length > 3, r.id);
+  assert.equal(roomDoes('crypt'), 'LOW STARTS FROM THE LONG BOX');
+  assert.equal(roomDoes('armory', { roomActions: 'armory: spider-man keys next' }), 'SPIDER-MAN KEYS NEXT');
+  // Store, 2026-12-08: "$1 starts need to say low start on things in the dungeon".
+  assert.doesNotMatch(JSON.stringify(ROOMS) + DEFAULT_STUDIO.bossReward, /\$1 START/i);
+});
+
+test('crawl sections: each third of a floor gets its own floor, ceiling and walls', async () => {
+  const { sectionAt, sectionSurfaces, SECTIONS } = await import('../scripts/shed-crawl-fp.mjs');
+  assert.equal(SECTIONS, 3);
+  assert.deepEqual([0, 0.2, 0.4, 0.49].map(f => sectionAt(f, 0.5)), [0, 1, 2, 2]);
+  const s = sectionSurfaces('GARDEN SHED', 2);
+  assert.equal(new Set(s.map(x => x.f)).size, 3);
+  assert.equal(new Set(s.map(x => x.c)).size, 3);
+});
+
+test('ratio books: titles and inventory search say "ratio"', async () => {
+  const { whatnotTitle, comicRatio } = await import('../scripts/whatnot-sync.mjs');
+  assert.equal(comicRatio('Teenage Mutant Ninja Turtles #25 Variant RI (25) (Morian)'), 25);
+  assert.equal(comicRatio('BLACK CAT #18 COVER C EMA LUPACCHINO 1:25 VARIANT'), 25);
+  assert.equal(comicRatio('Spawn #1 Cover A'), 0);
+  assert.match(whatnotTitle({ categorySlug: 'comics', name: 'Teenage Mutant Ninja Turtles #25 Variant RI (25) (Morian)' }), /^Teenage Mutant Ninja Turtles #25 Variant RI \(25\) \(Morian\) 1:25 Ratio/);
+  assert.doesNotMatch(whatnotTitle({ categorySlug: 'comics', name: 'X #1 1:25 Ratio Var' }), /Ratio.*Ratio/);
+  const app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
+  assert.match(app, /function inventoryRatioWords/);
+  assert.match(app, /\.\.\.inventoryRatioWords\(item\)/);
+});

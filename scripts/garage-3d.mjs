@@ -150,6 +150,60 @@ function buildProp(kind, m, getTex, k) {
     const orb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), glow(0xb47cff)); orb.position.y = 0.78; g.add(orb);
     const arcs = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xe0c8ff })); g.add(arcs);
     ticks.push(t => { const f = Math.floor(t * 12), pts = []; for (let a = 0; a < 3; a++) { let p = [0, 0.78, 0]; const dir = (hash(a, f) - 0.5) * TAU; for (let s = 0; s < 5; s++) { const q = [p[0] + Math.cos(dir) * 0.07 + (hash(a, f, s) - 0.5) * 0.05, p[1] + (hash(s, a, f) - 0.6) * 0.07, p[2] + Math.sin(dir) * 0.07 + (hash(f, s, a) - 0.5) * 0.05]; pts.push(...p, ...q); p = q; } } arcs.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); orb.scale.setScalar(0.85 + 0.25 * Math.abs(Math.sin(t * 9))); });
+  } else if (kind === 'toolchest') {
+    // A red rolling tool chest, a boombox on top.
+    g.add(box(0.5, 0.5, 0.3, m.red, 0, 0.29, 0)); for (const sx of [-0.2, 0.2]) for (const sz of [-0.1, 0.1]) g.add(cyl(0.03, 0.03, 0.03, m.black, sx, 0.03, sz));
+    for (let n = 0; n < 6; n++) { g.add(box(0.46, 0.005, 0.005, m.black, 0, 0.1 + n * 0.075, 0.152)); g.add(box(0.14, 0.015, 0.02, m.metal, 0, 0.135 + n * 0.075, 0.16)); }
+    g.add(box(0.3, 0.14, 0.1, m.black, -0.05, 0.61, 0)); for (const sx of [-0.14, 0.04]) { const sp = cyl(0.045, 0.045, 0.01, m.steel, sx, 0.61, 0.051); sp.rotation.x = Math.PI / 2; g.add(sp); }
+    const eq = []; for (let n = 0; n < 4; n++) { const b = box(0.012, 0.04, 0.005, glow(0x7cff4f), -0.075 + n * 0.017, 0.61, 0.052); g.add(b); eq.push(b); }
+    g.add(box(0.12, 0.02, 0.18, m.steel, 0.17, 0.55, 0)); // a socket tray
+    ticks.push(t => eq.forEach((b, n) => { b.scale.y = 0.4 + Math.abs(Math.sin(t * 5 + n * 1.3)) * 0.9; }));
+  } else if (kind === 'boxes') {
+    // Shipping boxes, taped, a label on each, one open with comics sticking up.
+    const lbl = glow(0xf4f1e8);
+    [[0, 0.11, 0, 0.42, 0.22, 0.3], [0.03, 0.31, 0.01, 0.34, 0.18, 0.26], [-0.02, 0.47, -0.01, 0.26, 0.14, 0.22]].forEach(([x, y, z, bw, bh, bd], n) => {
+      const b = box(bw, bh, bd, m.cardboard, x, y, z); b.rotation.y = (hash(n, k) - 0.5) * 0.25; g.add(b); b.add(box(bw + 0.004, 0.025, 0.04, lam(0xd8c08a), 0, bh / 2, 0)); b.add(box(0.1, 0.06, 0.004, lbl, -bw / 4, 0, bd / 2 + 0.003));
+    });
+    const open = box(0.3, 0.16, 0.24, m.cardboard, 0.42, 0.08, 0.05); g.add(open); for (let n = 0; n < 4; n++) { const cv = coverPlane(0.12, 0.17, getTex, k + n); cv.position.set(0.34 + n * 0.05, 0.2, 0.05); cv.rotation.y = (n - 1.5) * 0.15; g.add(cv); }
+  } else if (kind === 'arcade') {
+    // An arcade cabinet in the corner, its screen running on the clock.
+    g.add(box(0.36, 0.82, 0.34, m.dark, 0, 0.41, 0)); g.add(box(0.37, 0.12, 0.36, glow(0xff3fd2), 0, 0.84, 0));
+    const scr = screenTex(1), s = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.2), new THREE.MeshBasicMaterial({ map: scr })); s.position.set(0, 0.62, 0.172); g.add(s);
+    g.add(box(0.36, 0.04, 0.14, m.black, 0, 0.44, 0.22)); g.add(cyl(0.008, 0.008, 0.06, m.black, -0.08, 0.48, 0.22));
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), m.red); ball.position.set(-0.08, 0.51, 0.22); g.add(ball);
+    for (let n = 0; n < 3; n++) g.add(cyl(0.015, 0.015, 0.01, glow([0xffd84a, 0x39f0ff, 0x7cff4f][n]), 0.03 + n * 0.05, 0.465, 0.22));
+    g.add(box(0.06, 0.03, 0.005, glow(0xffd84a), 0, 0.25, 0.172)); // the coin slot
+    ticks.push(t => paintScreen(scr, t * 1.3 + 2));
+  } else if (kind === 'ladder') {
+    const lad = new THREE.Group(); lad.rotation.x = -0.22; g.add(lad);
+    for (const sx of [-0.12, 0.12]) lad.add(box(0.03, 0.92, 0.03, m.yellow, sx, 0.46, 0)); for (let n = 0; n < 6; n++) lad.add(box(0.24, 0.02, 0.02, m.metal, 0, 0.1 + n * 0.15, 0));
+    g.add(cyl(0.08, 0.08, 0.1, m.white, 0.24, 0.05, 0.12)); g.add(box(0.06, 0.03, 0.2, m.wood, 0.24, 0.115, 0.12)); // a paint can, a stir stick
+  } else if (kind === 'paint') {
+    [[0, 0, 0x2f6db5], [0.14, 0.03, 0xc0392b], [0.07, 0.13, 0xf1c40f], [0.22, 0.14, 0x2e8b57]].forEach(([x, z, c], n) => { g.add(cyl(0.055, 0.055, 0.11, lam(0xc8ccd0), x, 0.055, z)); g.add(cyl(0.056, 0.056, 0.05, lam(c), x, 0.06, z)); if (n === 1) g.add(cyl(0.05, 0.05, 0.11, lam(0xc8ccd0), x, 0.165, z)); });
+    const roller = cyl(0.025, 0.025, 0.14, lam(0xe8e6df), 0.05, 0.025, 0.28); roller.rotation.z = Math.PI / 2; g.add(roller);
+  } else if (kind === 'bin') {
+    g.add(cyl(0.13, 0.11, 0.34, m.steel, 0, 0.17, 0, 12)); g.add(cyl(0.14, 0.14, 0.02, m.metal, 0, 0.34, 0, 12));
+    const lid = cyl(0.14, 0.14, 0.02, m.metal, 0.12, 0.36, 0.0, 12); lid.rotation.z = 0.7; g.add(lid);
+    for (let n = 0; n < 3; n++) { const cv = coverPlane(0.12, 0.17, getTex, k + n); cv.position.set(-0.05 + n * 0.05, 0.4, 0); cv.rotation.set(0, n * 0.5, (n - 1) * 0.3); g.add(cv); }
+  } else if (kind === 'tires') {
+    for (let n = 0; n < 3; n++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.055, 6, 12), m.black); t.rotation.x = Math.PI / 2; t.position.y = 0.055 + n * 0.11; t.position.x = (n % 2) * 0.02; g.add(t); g.add(cyl(0.08, 0.08, 0.05, m.metal, (n % 2) * 0.02, 0.055 + n * 0.11, 0)); }
+  } else if (kind === 'bike') {
+    // A bike up on the wall hooks.
+    const b = new THREE.Group(); b.position.y = 0.62; g.add(b);
+    for (const sx of [-0.2, 0.2]) { const wh = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.012, 5, 14), m.black); wh.position.set(sx, 0, 0); b.add(wh); const hub = cyl(0.015, 0.015, 0.03, m.metal, sx, 0, 0); hub.rotation.x = Math.PI / 2; b.add(hub); }
+    const bar = (x0, y0, x1, y1, mat = m.blue) => { const l = Math.hypot(x1 - x0, y1 - y0), o = box(l, 0.018, 0.018, mat, (x0 + x1) / 2, (y0 + y1) / 2, 0); o.rotation.z = Math.atan2(y1 - y0, x1 - x0); b.add(o); };
+    bar(-0.2, 0, -0.02, 0); bar(-0.02, 0, 0.12, 0.14); bar(-0.2, 0, -0.06, 0.14); bar(-0.06, 0.14, 0.12, 0.14); bar(0.12, 0.14, 0.2, 0); bar(0.12, 0.14, 0.1, 0.22, m.black); bar(0.04, 0.22, 0.16, 0.22, m.black);
+    b.add(box(0.08, 0.02, 0.04, m.black, -0.07, 0.17, 0)); for (const sx of [-0.18, 0.18]) g.add(box(0.015, 0.05, 0.12, m.steel, sx, 0.76, -0.05));
+  } else if (kind === 'handtruck') {
+    // A hand truck loaded with long boxes, parked mid-floor.
+    for (const sx of [-0.12, 0.12]) g.add(box(0.025, 0.7, 0.025, m.red, sx, 0.38, -0.12)); g.add(box(0.3, 0.02, 0.16, m.steel, 0, 0.02, -0.02));
+    for (const sx of [-0.15, 0.15]) { const wh = cyl(0.07, 0.07, 0.04, m.black, sx, 0.07, -0.16); wh.rotation.z = Math.PI / 2; g.add(wh); }
+    for (let n = 0; n < 3; n++) { const lb = box(0.26, 0.13, 0.36, m.white, 0, 0.1 + n * 0.135, 0.05); g.add(lb); g.add(box(0.12, 0.035, 0.005, m.black, 0, 0.12 + n * 0.135, 0.232)); }
+  } else if (kind === 'rug') {
+    // A worn rug with a spread of comics on it and a skateboard.
+    g.add(box(1.1, 0.006, 0.7, lam(0x7a2a3a), 0, 0.003, 0)); g.add(box(0.98, 0.008, 0.58, lam(0xb8863a), 0, 0.004, 0)); g.add(box(0.86, 0.01, 0.46, lam(0x6a1f2e), 0, 0.005, 0));
+    for (let n = 0; n < 7; n++) { const cv = coverPlane(0.17, 0.25, getTex, k + n); cv.rotation.set(-Math.PI / 2, 0, (hash(n, k) - 0.5) * 0.9); cv.position.set(-0.36 + n * 0.12, 0.012 + n * 0.001, (hash(k, n) - 0.5) * 0.3); g.add(cv); }
+    g.add(box(0.5, 0.015, 0.13, lam(0x2f6db5), 0.62, 0.05, 0.3)); for (const sx of [0.46, 0.78]) for (const sz of [0.25, 0.35]) g.add(cyl(0.02, 0.02, 0.02, m.yellow, sx, 0.02, sz));
   } else if (kind === 'stack') {
     for (let n = 0; n < 5; n++) { const lb = box(0.28, 0.12, 0.36, n % 2 ? m.white : m.cardboard, (n % 2) * 0.05 - 0.02, 0.06 + n * 0.12, 0); lb.rotation.y = (hash(n, k) - 0.5) * 0.3; g.add(lb); }
   }
@@ -165,7 +219,10 @@ const RW = 8, RD = 7, DOOR = [1.5, 6.5], DOOR_H = 0.88;
 // Where the camera stands, [x, z, look x, look z], in order as the floor fills: all of them see the door.
 const STATIONS = [[4, 0.8, 4, 7], [2.2, 1.8, 1.0, 4.6], [5.8, 1.8, 7.2, 5.0], [3.0, 3.1, 4.6, 7], [5.2, 3.6, 2.8, 7], [4.0, 4.5, 4.2, 9]];
 const BOSS_CAM = [4, 0.5, 4, 6.5], BOSS_AT = [4, 5.7], CHEST_AT = [[1.3, 3.2], [6.7, 4.3], [2.6, 6.0]];
-const ROOM_PROPS = [['bench', 0.3, 1.2, 1], ['grader', 0.3, 2.5, 1], ['press', 0.3, 3.9, 1], ['shelves', 0.3, 5.3, 1], ['consoles', 7.7, 1.2, -1], ['couch', 7.7, 2.6, -1], ['fridge', 7.7, 3.9, -1], ['tank', 7.7, 5.2, -1], ['robot', 2.0, 0.35, 0], ['shelves', 4.0, 0.3, 0], ['coil', 6.2, 0.35, 0], ['stack', 0.8, 6.5, 1]];
+const ROOM_PROPS = [['bench', 0.3, 1.2, 1], ['grader', 0.3, 2.5, 1], ['press', 0.3, 3.9, 1], ['shelves', 0.3, 5.3, 1], ['consoles', 7.7, 1.2, -1], ['couch', 7.7, 2.6, -1], ['fridge', 7.7, 3.9, -1], ['tank', 7.7, 5.2, -1], ['robot', 2.0, 0.35, 0], ['shelves', 4.0, 0.3, 0], ['coil', 6.2, 0.35, 0], ['stack', 0.8, 6.5, 1],
+  // Store, 2026-12-08: "Need more shit in the garage" -- the corners, the gaps between, the door side and up the walls.
+  ['toolchest', 7.3, 0.3, 0], ['boxes', 2.9, 0.3, 0], ['ladder', 5.1, 0.2, 0], ['tires', 0.4, 0.4, 0], ['bike', 0.05, 2.0, 1], ['arcade', 7.65, 6.25, -1],
+  ['paint', 0.25, 4.5, 1], ['bin', 7.72, 1.9, -1], ['boxes', 1.05, 5.75, 1], ['paint', 7.6, 4.55, -1], ['bin', 6.95, 6.6, 0], ['tires', 0.4, 3.2, 0], ['handtruck', 5.7, 5.6, 0], ['rug', 3.6, 5.4, 0], ['stack', 1.6, 4.9, 0]];
 const HEADLINES = ['FOC CLOSES TONIGHT!', 'RACCOONS SEIZE LOCAL SHED', 'MAN BUYS 40 VARIANTS, REGRETS NOTHING', 'LONG BOX FOUND INSIDE WALL', 'GRAIL SPOTTED ON STREAM', 'BOSS DEFEATED -- AGAIN'];
 const LAP = 150;
 // The time of day out the door (store, 2026-12-07): the show computer's own clock -- morning, day, sunset, night (the
@@ -247,6 +304,10 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
   for (const [x, z, ry, k] of [[0.01, 1.8, Math.PI / 2, 0], [0.01, 4.6, Math.PI / 2, 1], [RW - 0.01, 3.2, -Math.PI / 2, 2], [RW - 0.01, 6.0, -Math.PI / 2, 3]]) plane(0.5, 0.34, new THREE.MeshBasicMaterial({ map: canvasTex(64, 44, (c, cw, ch) => { c.fillStyle = '#0000'; c.clearRect(0, 0, cw, ch); burst(c, cw / 2, ch / 2, 20, BURSTS[k * 2 % BURSTS.length], ['#ffd84a', '#ff3fd2', '#39f0ff', '#7cff4f'][k]); }), transparent: true, side: THREE.DoubleSide }), x, 0.82, z, ry);
   // The clutter along the walls, and covers between.
   ROOM_PROPS.forEach(([kind, x, z, face], n) => { const pr = buildProp(kind, mats, getTex, n * 3); pr.g.position.set(x, 0, z); pr.g.rotation.y = face === 1 ? Math.PI / 2 : face === -1 ? -Math.PI / 2 : 0; scene.add(pr.g); props.push(pr); });
+  // String lights along the rafters, chasing on the clock; covers dropped on the floor.
+  const bulbs = []; for (let n = 0; n < 28; n++) { const side = n < 14, f = (n % 14) / 13, x = side ? 0.15 + f * 0.0 : RW - 0.15, z = 0.4 + f * (RD - 1.2); const bl = new THREE.Mesh(new THREE.SphereGeometry(0.018, 5, 4), glow([0xff3fd2, 0xffd84a, 0x39f0ff, 0x7cff4f][n % 4])); bl.position.set(x, 0.95 - Math.sin(f * Math.PI * 6) ** 2 * 0.03, z); scene.add(bl); bulbs.push(bl); }
+  props.push({ g: null, tick: t => bulbs.forEach((b, n) => { b.visible = Math.floor(t * 3 - n) % 4 !== 0; }) });
+  for (const [x, z, a, k] of [[1.6, 1.9, 0.4, 1], [6.2, 3.0, -0.7, 2], [3.4, 5.6, 1.2, 4], [6.5, 1.5, 0.2, 5], [1.7, 4.6, -0.3, 6], [5.6, 6.1, 0.9, 7]]) { const cv = coverPlane(0.14, 0.2, getTex, k); cv.rotation.set(-Math.PI / 2, 0, a); cv.position.set(x, 0.004, z); scene.add(cv); }
   let ck = 0; for (const [x, z, ry] of [[0.02, 1.85, Math.PI / 2], [0.02, 3.2, Math.PI / 2], [0.02, 4.6, Math.PI / 2], [0.02, 6.0, Math.PI / 2], [RW - 0.02, 1.9, -Math.PI / 2], [RW - 0.02, 3.25, -Math.PI / 2], [RW - 0.02, 4.55, -Math.PI / 2], [3.0, 0.02, 0], [5.0, 0.02, 0]]) { const o = coverPlane(0.24, 0.34, getTex, ck++); o.position.set(x, 0.55, z); o.rotation.y = ry; scene.add(o); }
   // The chests.
   CHEST_AT.forEach(([x, z], k) => { const grp = new THREE.Group(); grp.add(box(0.36, 0.2, 0.24, mats.wood, 0, 0.1, 0)); const lid = new THREE.Group(); lid.position.set(0, 0.2, -0.12); grp.add(lid); lid.add(box(0.37, 0.06, 0.25, lam(0xd4a020), 0, 0.03, 0.12)); grp.add(box(0.06, 0.07, 0.01, lam(0xffd84a), 0, 0.17, 0.125)); grp.position.set(x, 0, z); grp.rotation.y = Math.atan2(4 - x, 3 - z); scene.add(grp); chests.push({ k, lid, grp }); });

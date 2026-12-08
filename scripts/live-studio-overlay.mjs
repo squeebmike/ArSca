@@ -174,7 +174,7 @@ setInterval(turnCenterLine,1000);
 // Mana walks you down the floor's hallways; it stops to rummage at fixed
 // spots; the boss waits in the last room. The weapon chat picked is in hand.
 let fp=null,fpBoss='',fpOn=false;const fpBossCanvas=document.createElement('canvas');
-import('./shed-crawl-fp.mjs?v=29').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
+import('./shed-crawl-fp.mjs?v=30').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
   // The 3D props (Duke Nukem style): photographed once from 8 angles.
   import('./prop-models.mjs?v=3').then(pm=>{baked=pm.bakeProps({size:64});if(baked){fp.setModels(baked);front?.setModels(baked);}}).catch(e=>console.warn('[studio] 3D props off:',e?.message||e));
   fp.onPeek(showPeek);
@@ -449,17 +449,17 @@ function revealItem(e){
 // An open door vote shows on its own.
 function paintVote(){
   const v=stats.vote,d=beastMode()?null:dg(),el=$('mana-vote');
-  const pl=r=>beastMode()&&beastsLib?beastsLib.placeFor(r):r,doors=!v&&d&&d.doors?{kind:'door',options:d.doors.map(r=>({label:pl(r).icon+' '+pl(r).name}))}:null,show=v||doors;
+  const pl=r=>beastMode()&&beastsLib?beastsLib.placeFor(r):r,doors=!v&&d&&d.doors?{kind:'door',options:d.doors.map(r=>beastMode()?{label:pl(r).icon+' '+pl(r).name}:{label:r.icon+' '+(r.does||r.name),sub:r.name+(r.win?' · WIN: '+r.win:'')})}:null,show=v||doors;
   el.classList.toggle('mana-hidden',!show||settings.visible===false);
   if(!show)return;
   el.classList.toggle('trivia',show.kind==='trivia');el.style.top=Math.max(0,settings.y-330)+'px';
   el.querySelector('.mana-vote-foot').textContent=show.kind==='trivia'?'TYPE YOUR ANSWER IN CHAT':'TYPE THE NUMBER IN CHAT';
   el.querySelector('.mana-vote-head').textContent=show.kind==='trivia'?'BYTERIDER TRIVIA!':'CHAT PICKS!';
   if(beastMode()&&['door','fork','dig','merchant'].includes(show.kind)){$('mana-vote-title').textContent={door:'WHICH PATH?',fork:'A FORK IN THE ROUTE!',dig:'WHERE DO WE SEARCH?',merchant:'🏪 THE SHOPKEEPER HAS WARES!'}[show.kind];}
-  else $('mana-vote-title').textContent=show.kind==='weapon'?'PICK THE HERO\'S WEAPON':show.kind==='next'?'WHAT COMES UP NEXT?':show.kind==='dig'?'WHERE DO WE DIG?':show.kind==='fork'?'A FORK IN THE HALL!':show.kind==='trivia'?show.question:show.kind==='merchant'?'🧙 THE MERCHANT HAS WARES!':'PICK A DOOR';
+  else $('mana-vote-title').textContent=show.kind==='door'?'WHAT DO WE DO NEXT FLOOR?':show.kind==='weapon'?'PICK THE HERO\'S WEAPON':show.kind==='next'?'WHAT COMES UP NEXT?':show.kind==='dig'?'WHERE DO WE DIG?':show.kind==='fork'?'A FORK IN THE HALL!':show.kind==='trivia'?show.question:show.kind==='merchant'?'🧙 THE MERCHANT HAS WARES!':'PICK A DOOR';
   if(show.kind==='trivia'){$('mana-vote-list').replaceChildren();return;}
   el.classList.toggle('merchant',show.kind==='merchant');
-  $('mana-vote-list').replaceChildren(...show.options.map((o,i)=>{const li=document.createElement('li');const n=document.createElement('b');n.textContent=String(i+1);li.append(n);if(o.image){const im=document.createElement('img');im.src=studioImg(o.image);im.alt='';li.append(im);}li.append(document.createTextNode(o.label));return li;}));
+  $('mana-vote-list').replaceChildren(...show.options.map((o,i)=>{const li=document.createElement('li');const n=document.createElement('b');n.textContent=String(i+1);li.append(n);if(o.image){const im=document.createElement('img');im.src=studioImg(o.image);im.alt='';li.append(im);}if(o.sub){const sp=document.createElement('span');sp.className='mana-vote-opt';sp.append(document.createTextNode(o.label));const sm=document.createElement('small');sm.textContent=o.sub;sp.append(sm);li.append(sp);}else li.append(document.createTextNode(o.label));return li;}));
   el.style.top=Math.max(0,settings.y-330)+'px';
 }
 // The map (floors this week, the next one dark), the doors chat is voting
@@ -474,7 +474,7 @@ function paintMap(d){
   const key=JSON.stringify([d.map,d.doors,d.relics]);if(key===mapKey)return;mapKey=key;
   const doors=$('mana-doors');doors.replaceChildren();
   if(d.doors){const b=document.createElement('b');b.textContent='CHAT: PICK A DOOR!';const row=document.createElement('div');
-    d.doors.forEach((r,i)=>{const sp=document.createElement('span'),ic=document.createElement('i');ic.textContent=r.icon;sp.append(ic,document.createTextNode((i+1)+' · '+r.name));row.append(sp);});doors.append(b,row);}
+    d.doors.forEach((r,i)=>{const sp=document.createElement('span'),ic=document.createElement('i');ic.textContent=r.icon;sp.append(ic,document.createTextNode((i+1)+' · '+(r.does||r.name)));row.append(sp);});doors.append(b,row);}
   $('mana-map-list').replaceChildren(...d.map.map(m=>{const li=document.createElement('li');li.className=m.cleared?'cleared':m.current?'current':'dark';
     const n=document.createElement('b');n.textContent=m.floor;const em=document.createElement('em');
     if(m.dark){li.append(n,document.createTextNode('???'));return li;}

@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.08.2-shed';
+const APP_VERSION = '2026.12.08.3-shed';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -27236,6 +27236,14 @@ function openEditingComicInResearch(){
   openInventoryItemInResearch(id);
 }
 
+// Store, 2026-12-08: ratio books ("RI (10)", "1:25") had no word "ratio"
+// to search for. A ratio book also answers "ratio", "1:25 ratio", "1:25".
+function inventoryRatioWords(item={}){
+  const t=[item.name,item.variant,item.raw?.variant].filter(Boolean).join(' ');
+  const m=t.match(/\b1\s*:\s*(\d{1,4})\b/)||t.match(/\bRI\s*\(\s*(\d{1,4})\s*\)/i)||t.match(/\b(\d{1,4})\s+COPY\s+(?:INC|VAR)/i);
+  const n=m?Number(m[1]):0;
+  return n>1?['ratio','1:'+n+' ratio','1:'+n,'incentive']:[];
+}
 function inventoryComicSearchFields(item={}){
   const m=inventoryComicRecord(item)||{};
   const list=value=>Array.isArray(value)?value:(value?[String(value)]:[]);
@@ -27245,6 +27253,7 @@ function inventoryComicSearchFields(item={}){
     ...list(m.writers),...list(m.artists),...list(m.coverArtists),...credits,
     m.series,m.seriesName,m.publisher,m.imprint,m.description,m.issueName,m.issueNumber,
     ...list(m.storyTitles),...list(m.characters),...list(m.teams),...list(m.arcs),...list(m.genres),
+  ...inventoryRatioWords(item),
   ].filter(Boolean);
 }
 

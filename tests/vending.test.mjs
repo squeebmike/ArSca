@@ -56,7 +56,7 @@ const B = await import('../scripts/beasts.mjs'), fight = B.battleFrom({ floor: 3
 assert.equal(fight.trainer, B.rivalFor(3).name); assert.ok(!/KRAKEN/.test(JSON.stringify(fight)), 'no dungeon boss in Beasts');
 assert.ok(!ov.includes('battle?.setRival') && !bg.includes('battle?.setRival'), 'no dungeon boss art as the rival');
 assert.equal(B.placeFor({ id: 'vault', name: 'TREASURE VAULT' }).name, 'GOLDEN GROTTO', 'the path vote names places on the route');
-assert.ok(ov.includes("options:d.doors.map(r=>({label:pl(r).icon+' '+pl(r).name}))"));
+assert.ok(ov.includes("options:d.doors.map(r=>beastMode()?{label:pl(r).icon+' '+pl(r).name}:{label:r.icon+' '+(r.does||r.name)"), 'Beasts mode: places on the route; else what the host will do');
 // 11. The kiosk look (2026-11-13: "like that"): white screen, black SOLD OUT bands, name and price under each, an app-style card and BID NOW; an empty machine still shows.
 for (const k of ["(theme === 'gb' ? ' gb' : ' kiosk')", '.vm.kiosk .vm-stamp{', '<span class="vm-bigbid">BID NOW ››</span>', '<div class=\"vm-name\">', "vm.hidden = !(mc && mc.on && mine);", "'STOCKING UP -- BACK IN A SEC!'"]) assert.ok(vsrc.includes(k), k);
 console.log('Vending machine, spots, the battle on the green screen, and the games kept apart: passed');
