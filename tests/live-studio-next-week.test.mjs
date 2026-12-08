@@ -73,7 +73,7 @@ assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').some(p => p.kind ==
   for (const id of ['fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel']) assert.ok(B.BOSSES[id].sig, 'a signature move: ' + id);
   const fs = await import('node:fs'), src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8');
   for (const k of ['intro(move)', 'bigSale()', 'setHeadless(on)', 'camera: () => cam3']) assert.ok(src.includes(k), k);
-  assert.ok(bg.includes("fp.intro?.(") && bg.includes("fp?.bigSale?.()") && bg.includes("import('./garage-3d.mjs?v=3')"));
+  assert.ok(bg.includes("fp.intro?.(") && bg.includes("fp?.bigSale?.()") && bg.includes("import('./garage-3d.mjs?v=4')"));
   assert.ok(ov.includes('fp?.intro?.(') && ov.includes("e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}") && ov.includes('garage3dFloor(d)'));
   const G = await import('../scripts/garage-3d.mjs'); assert.equal(typeof G.createGarage3D, 'function');
   // The garage is one room now, the door always in view, and the street on the studio's clock (2026-12-07).

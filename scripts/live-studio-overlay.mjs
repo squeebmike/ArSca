@@ -174,7 +174,7 @@ setInterval(turnCenterLine,1000);
 // Mana walks you down the floor's hallways; it stops to rummage at fixed
 // spots; the boss waits in the last room. The weapon chat picked is in hand.
 let fp=null,fpBoss='',fpOn=false;const fpBossCanvas=document.createElement('canvas');
-import('./shed-crawl-fp.mjs?v=28').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
+import('./shed-crawl-fp.mjs?v=29').then(m=>{fpLib=m;fp=m.createShedCrawl($('mana-fp'));
   // The 3D props (Duke Nukem style): photographed once from 8 angles.
   import('./prop-models.mjs?v=3').then(pm=>{baked=pm.bakeProps({size:64});if(baked){fp.setModels(baked);front?.setModels(baked);}}).catch(e=>console.warn('[studio] 3D props off:',e?.message||e));
   fp.onPeek(showPeek);
@@ -612,6 +612,8 @@ function receiveEffect(e,initial=false) {
   if(initial && e.kind!=='countdown') return;
   if(played.has(e.id)) return;
   played.add(e.id);if(played.size>200) played.delete(played.values().next().value);
+  // AUTO CAMEOS (2026-12-07): a regular bought -- their cameo pops up after the sale's own moment.
+  if(e.cameo&&!initial&&e.kind!=='winner')setTimeout(()=>{const t=Date.now()+offset;receiveEffect({id:e.id+':cameo',kind:e.cameo,startsAt:t,endsAt:t+7500});},3200);
   // THE REGULARS (2026-11-24): a quick cameo, just them -- no burst, no banner.
   if(e.kind==='seen'||e.kind==='amos'){regulars?.play(e.kind,e.startsAt,e.endsAt);return;}
   // MR FISTER: he rises in, pumping the gauntlet (the line under him is the usual burst).
@@ -784,3 +786,7 @@ if(preview) window.addEventListener('message',ev=>{if(ev.source!==parent || ev.o
   // The remote's TEST A BOSS ATTACK (preview only).
   if(ev.data?.type==='mana-attack'){const d=stats.dungeon,b=d?.boss?{name:d.boss.name,character:d.boss.character}:stats.boss;if(b)bossMove(b,2);return;}
   if(ev.data?.type==='mana-preview'){apply(ev.data.settings);if(Array.isArray(ev.data.pics)){shedPics=ev.data.pics;loadPictures();loadFgPics();}if(ev.data.stage){stage=ev.data.stage;paintStage();}if(ev.data.machine||ev.data.settings)paintMachine(ev.data.machine||machine);if('flip' in ev.data)paintFlip(ev.data.flip);if(ev.data.stats)paintStats(ev.data.stats,!!ev.data.effect);if(ev.data.effect)receiveEffect(ev.data.effect);}});
+// SHED SOUNDS (2026-12-07): quiet sound under next week's sheds -- rain, wind, the 8-bit tune, the garage's street -- on
+// the same clock as the 3D garage's street. The overlay's volume and mute rule, and SHED SOUNDS turns it off.
+let shedSnd=null;import('./shed-sounds.mjs?v=1').then(m=>{shedSnd=m.createShedSounds(()=>(audio||=new AudioContext()));}).catch(()=>{});
+setInterval(()=>{if(!shedSnd)return;const d=stats?.dungeon,fbOnly=document.body.classList.contains('fb-only'),on=!preview&&!settings.muted&&settings.shedSounds!==false&&settings.gameMode==='dungeon'&&!!d?.wide&&!fbOnly;shedSnd.tick(on?d.shed:'',on?Math.min(1,(Number(settings.volume)||0)/100)*.35:0,(Date.now()%3.6e6)/1000);},250);

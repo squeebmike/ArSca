@@ -3,6 +3,7 @@ export const OVERLAY_LINK_DAYS = 365;
 import { DEFAULT_STUDIO, validateSettings, makeEffect, whatnotEffect, digestToken, applyOrder, advanceStage, emptyStats, publicStats, statsFromOrders, validateStage, eventIsFresh } from './live-studio-model.mjs';
 import { WEATHERS, areaOptions, AREA_ICONS, movesFrom, STARTERS, ensureBeasts, addBeastXp, addBeastDrop, adjustBeasts, publicBeasts, beastMoment } from './beasts.mjs';
 import { makeSpots, upIndex } from './vending.mjs';
+import { cameoFor } from './live-studio-model.mjs';
 import { cleanFlipItems, flipAt, bookMs, SHOWS, cleanWanted } from './flipbook.mjs';
 // The next open slot from i, going dir (+1 or -1) and round; -1 when all are sold.
 const openFrom = (items, i, dir) => { const n = items.length; for (let k = 1; k <= n; k++) { const j = (((i + dir * k) % n) + n) % n; if (!items[j].sold) return j; } return -1; };
@@ -580,7 +581,7 @@ export class ManaLiveStudio extends DurableObject {
         const chestFx = this.openReachedChests(s, now) || this.openReachedBoxes(s, now) || this.openReachedVault(s, now); if (chestFx?.item) { stageMoved = true; statsChanged = true; }
         if (r.effect) dfx = chestFirst(dungeonEffect(m.events, unlocks, r.effect), chestFx);
       }
-      if (r.effect && eventIsFresh(event, s.settings, now)) effect = dfx || r.effect;
+      if (r.effect && eventIsFresh(event, s.settings, now)) { effect = dfx || r.effect; const cam = r.effect.kind !== 'winner' ? cameoFor(event.data?.buyer?.username, s.settings, s.stats, now) : ''; if (cam) { effect = { ...effect, cameo: cam }; statsChanged = true; } }
       // A fresh auction sale moves NOW PLAYING to the next item.
       const wasNow = s.stage?.now || null;
       const moved = effect && r.effect.kind !== 'winner' ? advanceStage(s.stage, event.data, s.settings) : null;

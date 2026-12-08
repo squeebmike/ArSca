@@ -241,6 +241,18 @@ export function whatnotEffect(event, settings, now = Date.now()) {
   return { kind: big ? 'jackpot' : 'sold', at };
 }
 const DURATION = { countdown: 0, clear: 0, boss: 9000, jackpot: 6500, winner: 7000, giveaway: 8000, mascot: 4000, floor: 8000, unlock: 7000, tap: 2500, room: 6000, chest: 15000, found: 12000, trivia: 7000, beast: 7000, fister: 7500, iceberg: 7500, smashley: 7500, prettyhippie: 7500, squirrel: 7500, fisterclaws: 7500, fisterink: 7500, seen: 7000, amos: 8000, fistergoo: 9500, spotlight: 12000 };
+// AUTO CAMEOS (store, 2026-12-07): a regular buys -- their cameo pops up after the sale. The remote keeps which Whatnot
+// name is whose cameo; each cameo shows at most once every 10 minutes. Returns the cameo ('' for none).
+export const AUTO_CAMEOS = ['smashley', 'prettyhippie', 'squirrel', 'fisterclaws', 'fisterink', 'fister', 'iceberg', 'seen', 'amos'];
+export const CAMEO_EVERY_MS = 10 * 60000;
+export const cameoNorm = n => String(n || '').trim().replace(/^@/, '').toLowerCase();
+export function cameoFor(username, settings, stats, now = Date.now()) {
+  const who = cameoNorm(username); if (!who || !stats) return '';
+  let map = {}; try { map = JSON.parse(settings?.cameoBuyers || '{}') || {}; } catch { return ''; }
+  const id = AUTO_CAMEOS.find(k => String(map[k] || '').split(',').map(cameoNorm).includes(who)); if (!id) return '';
+  stats.cameoAt = stats.cameoAt || {}; if (stats.cameoAt[id] != null && now - Number(stats.cameoAt[id]) < CAMEO_EVERY_MS) return '';
+  stats.cameoAt[id] = now; return id;
+}
 export function makeEffect(kind, settings, now = Date.now(), extra = {}) {
   if (!EFFECTS.includes(kind)) throw new Error('Unknown effect');
   const length = kind === 'countdown' ? settings.countdownSeconds * 1000 + 1200 : DURATION[kind] ?? 5000;
@@ -250,6 +262,7 @@ export function makeEffect(kind, settings, now = Date.now(), extra = {}) {
   if (Number.isFinite(extra.combo)) safe.combo = extra.combo;
   if (typeof extra.buyer === 'string' && extra.buyer) safe.buyer = extra.buyer.slice(0, 30);
   if (extra.record) safe.record = true;
+  if (AUTO_CAMEOS.includes(extra.cameo)) safe.cameo = extra.cameo;
   const txt = (v, n) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
   if (kind === 'boss') {
     // A dungeon floor's boss carries its own name, floor and reward.
