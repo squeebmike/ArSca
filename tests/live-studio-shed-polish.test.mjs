@@ -45,3 +45,12 @@ test('garage follows the clock; sounds, doors and shout-outs are wired', () => {
   const ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8');
   assert.ok(ov.includes('shed-sounds.mjs?v=1') && ov.includes("settings.shedSounds!==false"));
 });
+
+test('auto cameos need no typing: their Whatnot name is the cameo name', async () => {
+  const { cameoByName } = await import('../scripts/live-studio-model.mjs');
+  for (const [n, id] of [['HulkSmashley', 'smashley'], ['Pretty_Hippie', 'prettyhippie'], ['jedisquirrel', 'squirrel'], ['MrFister', 'fister'], ['IceBerg12', 'iceberg'], ['seen.but.not.heard', 'seen'], ['Amos', 'amos'], ['@amos7', 'amos']]) assert.equal(cameoByName(n), id, n);
+  for (const n of ['famous', 'amostrader', 'icebergs_fan', 'bob', '']) assert.equal(cameoByName(n), '', n);
+  const stats = {};
+  assert.equal(cameoFor('HulkSmashley', {}, stats, 5), 'smashley');
+  assert.equal(cameoFor('hulksmashley', {}, stats, 6), '', 'cooldown');
+});

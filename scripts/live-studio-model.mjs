@@ -246,10 +246,18 @@ const DURATION = { countdown: 0, clear: 0, boss: 9000, jackpot: 6500, winner: 70
 export const AUTO_CAMEOS = ['smashley', 'prettyhippie', 'squirrel', 'fisterclaws', 'fisterink', 'fister', 'iceberg', 'seen', 'amos'];
 export const CAMEO_EVERY_MS = 10 * 60000;
 export const cameoNorm = n => String(n || '').trim().replace(/^@/, '').toLowerCase();
+// Their cameo names ARE their Whatnot names (store, 2026-12-08: "I shouldn't type anything"): HulkSmashley, Pretty_Hippie,
+// jedisquirrel, MrFister, IceBerg12, SeenButNotHeard, amos... match with no typing -- letters only, any case, a number on
+// the end is fine. The two Fister looks are Mr Fister's, so his buys bring Mr Fister.
+const CAMEO_NAMES = { smashley: ['hulksmashley', 'smashley'], prettyhippie: ['prettyhippie'], squirrel: ['jedisquirrel', 'squirrelknight'], fister: ['mrfister', 'misterfister', 'fister'], iceberg: ['iceberg'], seen: ['seenbutnotheard'], amos: ['amos'] };
+export function cameoByName(who) {
+  const m = /^(?:the)?([a-z]+?)(\d*)$/.exec(String(who || '').toLowerCase().replace(/[^a-z0-9]/g, '')); if (!m) return '';
+  return Object.keys(CAMEO_NAMES).find(k => CAMEO_NAMES[k].includes(m[1])) || '';
+}
 export function cameoFor(username, settings, stats, now = Date.now()) {
   const who = cameoNorm(username); if (!who || !stats) return '';
   let map = {}; try { map = JSON.parse(settings?.cameoBuyers || '{}') || {}; } catch { return ''; }
-  const id = AUTO_CAMEOS.find(k => String(map[k] || '').split(',').map(cameoNorm).includes(who)); if (!id) return '';
+  const id = AUTO_CAMEOS.find(k => String(map[k] || '').split(',').map(cameoNorm).includes(who)) || cameoByName(who); if (!id) return '';
   stats.cameoAt = stats.cameoAt || {}; if (stats.cameoAt[id] != null && now - Number(stats.cameoAt[id]) < CAMEO_EVERY_MS) return '';
   stats.cameoAt[id] = now; return id;
 }
