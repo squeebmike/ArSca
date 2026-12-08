@@ -15,7 +15,20 @@ body{width:1080px;height:1920px;position:relative}
 #shed-battle{position:absolute;left:180px;top:150px;width:720px;height:480px;border:10px solid #2a2f2a;border-radius:18px;box-shadow:0 0 0 6px #0b0d0b,0 14px 0 #000a;image-rendering:pixelated;background:#9bbc0f}
 #shed-battle[hidden]{display:none}
 #shed-3d{position:absolute;left:0;top:0;width:1080px;image-rendering:pixelated;image-rendering:crisp-edges;display:block}#shed-3d[hidden]{display:none}
+#shed-doors{position:absolute;left:0;top:0;width:1080px;overflow:hidden;pointer-events:none;z-index:5;visibility:hidden}
+#shed-doors.go{visibility:visible;animation:sdHide 3.4s steps(1) forwards}
+#shed-doors i{position:absolute;top:0;bottom:0;width:540px;background:repeating-linear-gradient(90deg,#7a4a24 0 60px,#5e3618 60px 66px),#6a3e1e;box-shadow:inset 0 0 0 10px #3a200c}
+#shed-doors i::after{content:'';position:absolute;left:40px;right:40px;top:46%;height:28px;background:#3a200c;transform:skewY(-28deg)}
+#shed-doors .l{left:0;transform:translateX(-100%)}#shed-doors .r{right:0;transform:translateX(100%)}
+#shed-doors.go .l{animation:sdL 3.4s ease-in-out forwards}#shed-doors.go .r{animation:sdR 3.4s ease-in-out forwards}
+#shed-doors b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.6);opacity:0;text-align:center;color:#ffd84a;font:900 84px/1 system-ui,sans-serif;text-shadow:6px 6px 0 #000;white-space:nowrap}
+#shed-doors small{display:block;font-size:40px;color:#fff;margin-bottom:12px}
+#shed-doors.go b{animation:sdT 3.4s ease-out forwards}
+@keyframes sdL{0%{transform:translateX(-100%)}18%,72%{transform:translateX(0)}100%{transform:translateX(-100%)}}
+@keyframes sdR{0%{transform:translateX(100%)}18%,72%{transform:translateX(0)}100%{transform:translateX(100%)}}
+@keyframes sdT{0%,16%{opacity:0;transform:translate(-50%,-50%) scale(.6)}26%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}32%,66%{opacity:1;transform:translate(-50%,-50%) scale(1)}74%,100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
+@keyframes sdHide{0%{visibility:visible}100%{visibility:hidden}}
 #shed-label{position:absolute;left:24px;bottom:24px;font:700 28px monospace;color:#fff;text-shadow:3px 3px 0 #000}
 </style></head>
 <body><canvas id="shed" width="270" height="480" aria-label="Shed background"></canvas><div id="shed-label"></div>
-<script type="module" src="scripts/shed-background.mjs?v=73"></script></body></html>
+<script type="module" src="scripts/shed-background.mjs?v=74"></script></body></html>

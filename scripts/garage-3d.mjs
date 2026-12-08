@@ -168,10 +168,13 @@ const BOSS_CAM = [4, 0.5, 4, 6.5], BOSS_AT = [4, 5.7], CHEST_AT = [[1.3, 3.2], [
 const ROOM_PROPS = [['bench', 0.3, 1.2, 1], ['grader', 0.3, 2.5, 1], ['press', 0.3, 3.9, 1], ['shelves', 0.3, 5.3, 1], ['consoles', 7.7, 1.2, -1], ['couch', 7.7, 2.6, -1], ['fridge', 7.7, 3.9, -1], ['tank', 7.7, 5.2, -1], ['robot', 2.0, 0.35, 0], ['shelves', 4.0, 0.3, 0], ['coil', 6.2, 0.35, 0], ['stack', 0.8, 6.5, 1]];
 const HEADLINES = ['FOC CLOSES TONIGHT!', 'RACCOONS SEIZE LOCAL SHED', 'MAN BUYS 40 VARIANTS, REGRETS NOTHING', 'LONG BOX FOUND INSIDE WALL', 'GRAIL SPOTTED ON STREAM', 'BOSS DEFEATED -- AGAIN'];
 const LAP = 150;
-function frontPage(k) {
+// The time of day out the door (store, 2026-12-07): the show computer's own clock -- morning, day, sunset, night (the
+// streetlights and the porch light come on).
+export const clockDay = (d = new Date()) => { const h = d.getHours() + d.getMinutes() / 60; return h >= 5.5 && h < 10 ? 'morning' : h >= 10 && h < 16.5 ? 'day' : h >= 16.5 && h < 18.5 ? 'sunset' : 'night'; };
+function frontPage(k, headline = '') {
   return canvasTex(96, 72, (x, w, h) => {
     x.fillStyle = '#f1ede0'; x.fillRect(0, 0, w, h); x.fillStyle = '#111'; x.font = 'bold 9px Georgia, serif'; x.textAlign = 'center'; x.fillText('THE MANA POCKET POST', w / 2, 10); x.fillRect(4, 13, w - 8, 1);
-    x.font = 'bold 10px Impact, Arial Black, sans-serif'; const words = HEADLINES[k % HEADLINES.length].split(' '); let line = '', y = 25; for (const wd of words) { if (x.measureText(line + wd).width > w - 10) { x.fillText(line.trim(), w / 2, y); line = ''; y += 11; } line += wd + ' '; } x.fillText(line.trim(), w / 2, y);
+    let fs = 10; x.font = 'bold 10px Impact, Arial Black, sans-serif'; const words = (headline || HEADLINES[k % HEADLINES.length]).split(' '); while (fs > 5 && words.some(wd => x.measureText(wd).width > w - 10)) { fs--; x.font = 'bold ' + fs + 'px Impact, Arial Black, sans-serif'; } let line = '', y = 25; for (const wd of words) { if (x.measureText(line + wd).width > w - 10) { x.fillText(line.trim(), w / 2, y); line = ''; y += 11; } line += wd + ' '; } x.fillText(line.trim(), w / 2, y);
     x.fillStyle = '#9a968c'; x.fillRect(6, y + 5, 36, 26); x.fillStyle = ['#e33', '#36c', '#fc3'][k % 3]; x.fillRect(14, y + 9, 18, 18); x.fillStyle = '#bbb'; for (let r = 0; r < 6; r++) x.fillRect(48, y + 6 + r * 4, 42, 1.5);
   });
 }
@@ -257,6 +260,10 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
   scene.add(box(9.2, 0.012, 0.012, mats.black, 4, 0.93, RD + 3.4));
   const SW = 192, SH = 40, sc2 = document.createElement('canvas'); sc2.width = SW; sc2.height = SH; const stex = new THREE.CanvasTexture(sc2); stex.magFilter = stex.minFilter = THREE.NearestFilter; stex.colorSpace = THREE.SRGBColorSpace;
   plane(24, 2.4, new THREE.MeshBasicMaterial({ map: stex, fog: false }), 4, 1.0, RD + 7.2, Math.PI);
+  // Streetlights on the sidewalk and a porch light over the door: lit at sunset and night.
+  const lamps = [], lampMat = new THREE.MeshBasicMaterial({ color: 0x333333, fog: false });
+  for (const x of [-0.4, 8.4]) { scene.add(box(0.05, 1.05, 0.05, mats.steel, x, 0.52, RD + 5.15), box(0.28, 0.03, 0.03, mats.steel, x + (x < 4 ? 0.12 : -0.12), 1.04, RD + 5.15)); const bulb = box(0.1, 0.03, 0.07, lampMat, x + (x < 4 ? 0.24 : -0.24), 1.02, RD + 5.15); scene.add(bulb); const L = new THREE.PointLight(0xffd59a, 0, 4, 1.3); L.position.set(bulb.position.x, 0.95, RD + 5.1); scene.add(L); lamps.push(L); }
+  const porch = new THREE.PointLight(0xffe2b0, 0, 3.5, 1.2); porch.position.set(DOOR[1] + 0.35, 0.9, RD + 0.25); scene.add(porch, box(0.06, 0.06, 0.05, lampMat, DOOR[1] + 0.35, 0.9, RD + 0.03)); lamps.push(porch);
   // The street's regulars.
   const flock = Array.from({ length: 5 }, (_, k) => { const b = bird([0x3a3a44, 0x6b4a2e, 0x2f4fa0, 0x3a3a44, 0x8a2a2a][k]); b.g.scale.setScalar(1.6); scene.add(b.g); return b; });
   const dogs = [dog(0xb07a3c), dog(0x2a2622)], owners = [person({ shirt: 0x2f8f5a, pants: 0x34405e }), person({ shirt: 0xd04a4a, pants: 0x2b2b30, hat: 0x2b2b30 })];
@@ -270,7 +277,7 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
   const pages = HEADLINES.map((_, k) => frontPage(k)), slap = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.26), new THREE.MeshBasicMaterial({ map: pages[0], transparent: true, depthTest: false, fog: false })); slap.renderOrder = 98; slap.visible = false; cam.add(slap);
   // THE DELIVERY: the courier comes in off the street, sets the box on the pile by the door, and goes back out.
   const crr = person({ shirt: 0x6e32be, pants: 0x28244a, hat: 0x6e32be }); crr.g.add(box(0.185, 0.025, 0.115, lam(0xffd63c), 0, 0.45, 0)); const carried = new THREE.Group(); carried.position.set(0.1, 0.42, 0); crr.g.add(carried); carried.add(box(0.16, 0.14, 0.22, mats.cardboard), box(0.161, 0.141, 0.03, lam(0xe6d2a0))); scene.add(crr.g);
-  let courier = null; const parcels = [], parcelGrp = new THREE.Group(); scene.add(parcelGrp); const popCover = coverPlane(0.18, 0.25, getTex, 0); popCover.visible = false; scene.add(popCover);
+  let shout = null, courier = null; const parcels = [], parcelGrp = new THREE.Group(); scene.add(parcelGrp); const popCover = coverPlane(0.18, 0.25, getTex, 0); popCover.visible = false; scene.add(popCover);
   const pileSpot = n => [6.35 + (n % 3) * 0.27, 5.9 + (Math.floor(n / 3) % 2) * 0.24, Math.floor(n / 6) * 0.14];
   const addParcel = (idx, at) => { const n = parcels.length, [x, z, y] = pileSpot(n); parcels.push({ idx, at, x, z, y }); const g = new THREE.Group(); g.add(box(0.22, 0.14, 0.16, mats.cardboard), box(0.03, 0.141, 0.161, lam(0xe6d2a0)), box(0.06, 0.05, 0.005, lam(0x6e32be), -0.06, 0.02, 0.081)); g.position.set(x, 0.07 + y, z); g.rotation.y = (n * 0.37) % 0.5 - 0.25; parcelGrp.add(g); if (parcels.length > 18) { parcels.shift(); parcelGrp.remove(parcelGrp.children[0]); } };
   // Big sale and attacks.
@@ -320,8 +327,12 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
       else { const f = ease((cu - 22) / 6); p = [1.45 - 3.5 * f, RD - 1.2 + 3 * f]; dir = [-1, 1]; }
       kitty.g.position.set(p[0], y, p[1]); head2(kitty.g, dir[0], dir[1]); walk(kitty, moving ? t : 0, 11, 0.5); kitty.tail.rotation.x = Math.sin(t * (moving ? 3 : 1.6)) * 0.5; kitty.g.children[0].scale.y = moving ? 1 : 0.85; } }
     // The paperboy: rides past, and the paper comes flying in at your head (the second lap's throw lands on the driveway).
+    // A SHOUT-OUT (store, 2026-12-07): on a big sale the paperboy comes round right away with the buyer's name on the front
+    // page (only with buyer names turned on in the remote).
+    if (shout && performance.now() - shout.at >= 10000) { shout.page.dispose(); shout = null; }
+    const su = shout ? (performance.now() - shout.at) / 1000 : -1, shouting = su >= 0;
     let slapK = -1;
-    for (const [at, hits] of [[86, true], [138, false]]) {
+    for (const [at, hits] of shouting ? [[u - su, true]] : [[86, true], [138, false]]) {
       const pu = u - at; if (pu < 0 || pu >= 10) continue; const dir = hits ? flip : -flip, x = 4 - 7.5 * dir + 15 * dir * (pu / 9);
       bike.visible = pu < 9; bike.position.set(x, 0, RD + 6.0); head2(bike, dir, 0); walk(boy, t, 6, 0.6);
       const tt = 4.5 * 9 / 15 + 0.2, fl = (pu - tt) / 1.1; paper.visible = fl >= 0 && fl < 1;
@@ -329,8 +340,8 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
       if (!hits && fl >= 1 && pu < 10) { paper.visible = true; paper.position.set(4.3, 0.03, RD + 1.6); paper.rotation.set(0, 0.4, 0); }
       if (hits && fl >= 1 && fl < 1 + 2.2 / 1.1) slapK = (pu - tt - 1.1) / 2.2;
     }
-    if (u < 86 || u >= 148) { bike.visible = false; paper.visible = false; }
-    slap.visible = slapK >= 0 && slapK < 1; if (slap.visible) { slap.material.map = pages[k % pages.length]; const s = slapK < 0.08 ? 0.6 + 5 * slapK : 1; slap.scale.setScalar(s); slap.position.set(Math.sin(k) * 0.02, slapK > 0.75 ? -(slapK - 0.75) * 1.6 : 0, -0.22); slap.rotation.z = (hash(k, 9) - 0.5) * 0.4 + (slapK > 0.75 ? (slapK - 0.75) * 2 : 0); slap.material.opacity = slapK > 0.9 ? (1 - slapK) * 10 : 1; }
+    if (!shouting && (u < 86 || u >= 148)) { bike.visible = false; paper.visible = false; }
+    slap.visible = slapK >= 0 && slapK < 1; if (slap.visible) { slap.material.map = shouting ? shout.page : pages[k % pages.length]; const s = slapK < 0.08 ? 0.6 + 5 * slapK : 1; slap.scale.setScalar(s); slap.position.set(Math.sin(k) * 0.02, slapK > 0.75 ? -(slapK - 0.75) * 1.6 : 0, -0.22); slap.rotation.z = (hash(k, 9) - 0.5) * 0.4 + (slapK > 0.75 ? (slapK - 0.75) * 2 : 0); slap.material.opacity = slapK > 0.9 ? (1 - slapK) * 10 : 1; }
     return slapK;
   }
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -346,8 +357,8 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
     bossK += ((c.boss ? 1 : 0) - bossK) * 0.06; const sway = Math.sin(tm * 0.31) * 0.12;
     const px = lerp(lerp(A[0], B[0], f), BOSS_CAM[0], bossK), pz = lerp(lerp(A[1], B[1], f), BOSS_CAM[1], bossK), lx = lerp(lerp(A[2], B[2], f), BOSS_CAM[2], bossK) + sway, lz = lerp(lerp(A[3], B[3], f), BOSS_CAM[3], bossK);
     camPos.set(px, 0.5, pz); look.set(lx, 0.45 + 0.2 * bossK - c.shift * 1.0, lz);
-    const day = st.day || 'day', DAY = { morning: [0xbfe0f4, 0.8], day: [0x8fc4e8, 1], sunset: [0xf0a070, 0.6], night: [0x101830, 0.12] }[day] || [0x8fc4e8, 1];
-    scene.background.setHex(DAY[0]); scene.fog.color.setHex(DAY[0]); sun.intensity = 0.9 * DAY[1]; doorLight.intensity = 0.4 + 1.2 * DAY[1]; amb.color.setHex(st.phase === 'boss' ? 0x8a4050 : 0x6a6070);
+    const day = api.dayOverride || clockDay(), DAY = { morning: [0xbfe0f4, 0.8], day: [0x8fc4e8, 1], sunset: [0xf0a070, 0.6], night: [0x101830, 0.12] }[day] || [0x8fc4e8, 1];
+    scene.background.setHex(DAY[0]); scene.fog.color.setHex(DAY[0]); sun.intensity = 0.9 * DAY[1]; hemi.intensity = 0.3 + 0.55 * DAY[1]; doorLight.intensity = 0.4 + 1.2 * DAY[1]; { const lit = day === 'night' ? 1 : day === 'sunset' ? 0.5 : 0; lamps.forEach(L => { L.intensity = 1.6 * lit; }); lampMat.color.setHex(lit ? 0xfff0c0 : 0x333333); } amb.color.setHex(st.phase === 'boss' ? 0x8a4050 : 0x6a6070);
     props.forEach(p => p.tick(tm));
     chests.forEach(ch => { ch.lid.rotation.x = lerp(ch.lid.rotation.x, st.chests?.[ch.k] ? -1.9 : 0, 0.2); });
     // The street art beyond (the van pulls up on a sale).
@@ -388,12 +399,14 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
     r.render(scene, cam);
   }
   const api = {
-    crawl: null, bossWant: '',
+    crawl: null, bossWant: '', dayOverride: '',
     follow(fp) { api.crawl = fp; },
     // Which boss is up (the crawl's state doesn't carry it): the page tells us.
     setBoss(id) { api.bossWant = id || ''; },
     // A sale: the courier brings the box in (idx: the sold item's picture for the pop-up, -1 for none).
     sale(idx = -1) { const now = performance.now(); saleAtMs = now; courier = { at: now, idx: Number.isInteger(idx) ? idx : -1, spot: pileSpot(parcels.length), dropped: false }; },
+    // A big sale's shout-out: the paperboy rides by now and the front page reads "<NAME> SCORES BIG!".
+    shout(name) { const n = String(name || '').replace(/[^\w.\-]/g, '').slice(0, 30).toUpperCase(); if (!n) return; if (shout) shout.page.dispose(); shout = { at: performance.now(), page: frontPage(7, n + ' SCORES BIG!') }; },
     start() { if (!raf) raf = requestAnimationFrame(frame); },
     stop() { cancelAnimationFrame(raf); raf = 0; },
     resize(W2, H2) { r.setSize(W2, H2, false); cam.aspect = W2 / H2; cam.updateProjectionMatrix(); },

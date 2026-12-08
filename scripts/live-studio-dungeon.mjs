@@ -113,6 +113,9 @@ export const DUNGEON_DEFAULTS = Object.freeze({
                        // line shows at the top in front of the hosts, and no chest passes in front of them
   crawlWindow: false,  // the first-person crawl as a window over the top camera (off: it's the green-screen background)
   streamBoost: true,  // STREAM BOOST (2026-12-07): bigger, brighter sparks and glows, so they survive Whatnot's compression
+  // AUTO CAMEOS (store, 2026-12-07: "Can we make the cameos automatic when they buy"): JSON { cameo: their Whatnot name }.
+  cameoBuyers: '',
+  shedSounds: true,  // SHED SOUNDS (2026-12-07): quiet rain, wind, the 8-bit tune, the garage's street (the overlay's volume and mute rule)
   deliveries: true,   // THE DELIVERY (2026-12-07): every sale, the courier brings the box into the shed and leaves it there
   garage3d: true,     // THE GARAGE in real 3D (next week's floor 3); off: the flat crawl
   itemCard: false,     // the card top right with the book you're walking past (2026-11-23: "I don't like that card")
@@ -127,7 +130,7 @@ export const DUNGEON_DEFAULTS = Object.freeze({
   chestLoad: '',       // LOADED CHESTS (2026-11-17): JSON [{ id, t, f?: floor, i?: { title, image, price } }] -- chests open in this order, each with its own words and book
 });
 export const DUNGEON_LIMITS = { beastsGoal: [5, 1000000], beastsGrowth: [0, 100], secretTaps: [0, 500], lockboxTaps: [0, 100], triviaMana: [0, 1000], giveawayChests: [0, 3], mapX: [0, 900], mapY: [0, 1700], floorBase: [1, 1000000], floorGrowth: [0, 500], bossShare: [1, 500], manaFollow: [0, 1000], manaShare: [0, 1000], manaBookmark: [0, 1000], starsPerFloor: [0, 10], finaleBoost: [0, 500] };
-export const DUNGEON_STRINGS = { gameMode: 12, beastsBattle: 8, beastsTimeOfDay: 8, beastsGfx: 8, beastsEvolveReward: 120, beastsMoves: 200, beastsFace: 144, beastsBuddy: 144,  floorRewards: 1200, showUnlocks: 1200, roomRewards: 1200, chestGoals: 1200, chestLoad: 16000 };
+export const DUNGEON_STRINGS = { gameMode: 12, beastsBattle: 8, beastsTimeOfDay: 8, beastsGfx: 8, beastsEvolveReward: 120, beastsMoves: 200, beastsFace: 144, beastsBuddy: 144, cameoBuyers: 1200, floorRewards: 1200, showUnlocks: 1200, roomRewards: 1200, chestGoals: 1200, chestLoad: 16000 };
 // Where the floor's three treasure chests sit along the walk (0..1). A chest
 // opens when the crawl reaches it -- once chat has hit its goal, if it has one.
 export const CHEST_AT = [0.16, 0.47, 0.8];
