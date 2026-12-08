@@ -2,7 +2,7 @@
   'use strict';
   const host=document.getElementById('mana-live-studio');if(!host)return;
   // The game modules the remote loads, versioned (2026-11-13: a phone kept an old beasts.mjs, so the Beasts demo did nothing). Bump with each change to them.
-  const STUDIO_V='2026.12.08.1';
+  const STUDIO_V='2026.12.08.2';
   host.className='mana-controls';
   // ByteRider_97's reactions and their keyboard shortcuts (store: "how to control him?").
   const MASCOT_KEYS=[['happy','HAPPY','1'],['smug','SMUG','2'],['wink','WINK','3'],['laughing','LAUGH','4'],['love','LOVE','5'],['surprised','SURPRISED','6'],['angry','ANGRY','7'],['dizzy','DIZZY','8'],['sad','SAD','9'],['thinking','THINK','0'],
@@ -176,7 +176,7 @@
   <h3>🎭 Cameos</h3>
   <div id="mana-cameos" class="mana-row">${[['smashley','💚 HULK SMASHLEY'],['prettyhippie','🌸 PRETTYHIPPIE'],['squirrel','🐿 JEDI SQUIRREL'],['fisterclaws','🗡 CLAWED FISTER'],['fisterink','🌸 INK & BLOSSOM FISTER'],['fister','✊ MR FISTER'],['iceberg','🧊 ICE BERG'],['seen','🤫 SEEN BUT NOT HEARD'],['amos','✌ AMOS']].map(([k,l])=>`<button type="button" data-effect="${k}">${l}</button>`).join('')}</div>
   <small>Tap one when they come in or show up in chat -- they pop up on the overlay for about 7 seconds. The first five are new; the rest are the regulars.</small>
-  <details class="fb-ctl" id="cameo-auto"><summary>⚡ AUTO CAMEOS: pop up when they buy</summary><small>Type each regular's Whatnot name (more than one? separate with commas). When they buy, their cameo pops up after the sale -- at most once every 10 minutes each. Their name isn't shown.</small><input type="hidden" name="cameoBuyers">
+  <details class="fb-ctl" id="cameo-auto"><summary>⚡ AUTO CAMEOS: pop up when they buy</summary><small>Already on: when a regular whose Whatnot name is their cameo's name buys (HulkSmashley, PrettyHippie, JediSquirrel, MrFister, IceBerg, SeenButNotHeard, Amos -- any case, a number on the end is fine), their cameo pops up after the sale, at most once every 10 minutes each. Only type a name here if someone's Whatnot name is different.</small><input type="hidden" name="cameoBuyers">
   <div class="mana-grid">${[['smashley','💚 HULK SMASHLEY'],['prettyhippie','🌸 PRETTYHIPPIE'],['squirrel','🐿 JEDI SQUIRREL'],['fisterclaws','🗡 CLAWED FISTER'],['fisterink','🌸 INK & BLOSSOM FISTER'],['fister','✊ MR FISTER'],['iceberg','🧊 ICE BERG'],['seen','🤫 SEEN BUT NOT HEARD'],['amos','✌ AMOS']].map(([k,l])=>`<label>${l}<input data-cbu="${k}" maxlength="120" autocomplete="off" placeholder="whatnot name"></label>`).join('')}</div>
   <button type="button" id="cameo-auto-save">💾 SAVE AUTO CAMEOS</button></details>
   <h3>📺 Share a screen</h3>
