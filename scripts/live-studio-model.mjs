@@ -27,7 +27,7 @@ export const DEFAULT_STUDIO = Object.freeze({
   // Score board (top) and boss bar.
   showHud: true, hudY: 40,
   // bossCharacter: one of the original villains in live-studio-bosses.mjs.
-  showBoss: true, bossCharacter: 'scalper', bossName: 'THE SCALPER', bossGoal: 500, bossReward: '$1 START ON THE GRAIL!',
+  showBoss: true, bossCharacter: 'scalper', bossName: 'THE SCALPER', bossGoal: 500, bossReward: 'LOW START ON THE GRAIL!',
   // Now playing card + next up.
   showCard: true, cardX: 40, cardY: 1340, showQueue: true,
   // THE CHASE COUNTDOWN (store, 2026-11-14: "grail countdown ... I don't like grail for ratios, foils, case hits"): the

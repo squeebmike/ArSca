@@ -262,6 +262,9 @@ function surfaceTex(kind) {
       else if (kind === 'wet') { c = [70, 84, 86]; const d = Math.hypot(x - 20, y - 12); if (d < 7) c = [60, 110, 140]; if (d < 5) c = [90, 150, 180]; }
       else if (kind === 'carpet') { c = ((x >> 2) + (y >> 2)) % 2 ? [120, 34, 40] : [100, 26, 34]; if (Math.hypot(x - 9, y - 22) < 4) c = [70, 50, 30]; }
       else if (kind === 'dirt') c = [78, 60, 40];
+      else if (kind === 'checker') { c = ((x >> 3) + (y >> 3)) % 2 ? [34, 32, 40] : [206, 200, 188]; if ((x * 11 + y * 7) % 53 === 0) c = [120, 110, 96]; }
+      else if (kind === 'tile') { c = [178, 160, 128]; if ((x & 7) === 0 || (y & 7) === 0) c = [120, 106, 84]; if (((x >> 3) * 3 + (y >> 3)) % 5 === 0) c = [c[0] - 18, c[1] - 16, c[2] - 12]; }
+      else if (kind === 'rubber') { c = [44, 46, 50]; if ((x + y) % 6 === 0 || (x - y + 64) % 6 === 0) c = [62, 64, 70]; }
       else if (kind === 'nestile') { const bx = x & 15, by = y & 15; c = bx === 0 || by === 0 ? [0, 30, 116] : bx === 1 || by === 1 ? [76, 154, 236] : [8, 76, 196]; px(x, y, c); continue; }
       else if (kind === 'nesstone') { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; c = bx === 0 || by === 0 ? [0, 0, 0] : by === 1 ? [188, 188, 236] : [152, 150, 152]; px(x, y, c); continue; }
       else if (kind === 'nessky') { c = (x * 13 + y * 7) % 61 === 0 ? [252, 252, 252] : [0, 0, 0]; px(x, y, c); continue; }
@@ -282,19 +285,36 @@ function surfaceTex(kind) {
 }
 // PS1-style color: a 4 x 4 ordered dither, then 5 bits per channel.
 
+// THE SECTIONS OF A FLOOR (2026-12-08): the shed's walk is three stretches -- the way in, the collector wall, the stock
+// room -- each with its own walls, floor, ceiling and things lying about, so the walk keeps changing. Fixed by where
+// you are along the walk; nothing random.
+export const SECTIONS = 3;
+export const sectionAt = (fr, split = DUNGEON_AT) => Math.min(SECTIONS - 1, Math.max(0, Math.floor(fr / split * SECTIONS)));
+const SECTION_WALLS = [[6, 4, 8, 6, 12, 4, 6, 8, 4, 6, 7, 8], [3, 2, 13, 3, 1, 2, 3, 13, 2, 3, 1, 2]];
+const SECTION_FLOORS = [{ f: 'checker', c: 'drop' }, { f: 'tile', c: 'tin' }, { f: 'carpet', c: 'tarp' }, { f: 'rubber', c: 'rafters' }, { f: 'concrete', c: 'tarp' }, { f: 'planks', c: 'tin' }];
+export function sectionSurfaces(shed, floor) {
+  const base = SURFACES[shed] || SURFACES['GARDEN SHED'];
+  if (shed === EIGHT_BIT) return [base, base, base];
+  // Each third differs from the others in floor AND ceiling.
+  const k = Math.max(1, Math.floor(floor) || 1), pool = SECTION_FLOORS.filter(x => x.f !== base.f && x.c !== base.c);
+  const two = pool[k % pool.length], rest = pool.filter(x => x.f !== two.f && x.c !== two.c);
+  return [base, two, rest[k % rest.length]];
+}
+// What lies about in each section, after the shed's own things in the first: the collector wall's, then the stock room's.
+const SECTION_PROPS = [['figure', 'tv', 'lavalamp', 'arcade', 'crt', 'gumball'], ['cardbox', 'shortbox', 'crate', 'fridge', 'trashcan', 'longboxstack']];
 export const layoutFor = floor => { const f = Math.max(1, Math.floor(floor) || 1); if (!layoutCache.has(f)) layoutCache.set(f, generateLayout(f)); return layoutCache.get(f); };
 
 // The grid: everything wall (1..5 = texture) except the route, the peek
 // cells and the boss room. Wall textures follow a fixed pattern.
 export function buildMap(floor, fork = '') {
-  const L = layoutFor(floor), hw = L.hw || 0, fl = floor > WIDE_KEY ? floor - WIDE_KEY : floor, N = GRID, grid = Array.from({ length: N }, () => Array(N).fill(1)), zone = new Uint8Array(N * N), split = L.split ?? DUNGEON_AT;
+  const L = layoutFor(floor), hw = L.hw || 0, fl = floor > WIDE_KEY ? floor - WIDE_KEY : floor, N = GRID, grid = Array.from({ length: N }, () => Array(N).fill(1)), zone = new Uint8Array(N * N), sect = new Uint8Array(N * N), split = L.split ?? DUNGEON_AT;
   const open = (x, y) => { if (x > 0 && y > 0 && x < N - 1 && y < N - 1) grid[y][x] = 0; };
   // Each open cell is the shed (0) or the dungeon under it (1), by how far along the walk it is.
   const total = L.len || routeLength(L), mark = (x, y, z) => { if (x > 0 && y > 0 && x < N - 1 && y < N - 1) zone[y * N + x] = z; };
   let acc = 0;
   for (let i = 1; i < L.route.length; i++) {
     const [x0, y0] = L.route[i - 1], [x1, y1] = L.route[i];
-    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) { const z = (acc + Math.hypot(x - x0, y - y0)) / total > split ? 1 : 0; for (let yy = y - hw; yy <= y + hw; yy++) for (let xx = x - hw; xx <= x + hw; xx++) { if (hw && grid[yy]?.[xx] === 0 && zone[yy * N + xx] <= z) continue; open(xx, yy); mark(xx, yy, z); } }
+    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) { const fr = (acc + Math.hypot(x - x0, y - y0)) / total, z = fr > split ? 1 : 0, sc = sectionAt(fr, split); for (let yy = y - hw; yy <= y + hw; yy++) for (let xx = x - hw; xx <= x + hw; xx++) { if (hw && grid[yy]?.[xx] === 0 && zone[yy * N + xx] <= z) continue; open(xx, yy); mark(xx, yy, z); if (xx > 0 && yy > 0 && xx < N - 1 && yy < N - 1) sect[yy * N + xx] = sc; } }
     acc += Math.hypot(x1 - x0, y1 - y0);
   }
   const [bx, by, bw, bh] = L.boss;
@@ -306,6 +326,7 @@ export function buildMap(floor, fork = '') {
   // A wall is the dungeon's when every open cell beside it is.
   const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) if (grid[y][x]) { const side = N4.filter(([dx, dy]) => grid[y + dy][x + dx] === 0); if (side.length && side.every(([dx, dy]) => zone[(y + dy) * N + x + dx])) zone[y * N + x] = 1; }
+  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) if (grid[y][x]) { const o = N4.find(([dx, dy]) => grid[y + dy][x + dx] === 0); if (o) sect[y * N + x] = sect[(y + o[1]) * N + x + o[0]]; }
   // Textures on a fixed pattern: duct-taped boards (1), booster pegboard (2),
   // long-box shelves (3), the comic rack (4), the slab wall (6), the flyer
   // corkboard (7), binder pages (8); each peek looks at its own; the boss room is 5.
@@ -315,9 +336,13 @@ export function buildMap(floor, fork = '') {
   // Each shed mixes its own extras into the walls (posters, garage doors, TVs, neon...).
   const EXTRA = [[12, 15], [15, 13], [12, 11], [12, 14], [16, 15], [15, 12], [14, 9]][(Math.max(1, fl) - 1) % 7];
   const pat = PATTERN.slice(); pat[floor % 12] = EXTRA[0]; pat[(floor + 6) % 12] = EXTRA[1];
+  // EACH SECTION ITS OWN LOOK (store, 2026-12-08: "The sections of each floor should feel new and refreshing"): the
+  // walk's middle and last stretches get their own wall mixes -- the collector wall, then the stock-room side -- each
+  // with the shed's extras worked in. (Chat's fork still sets the whole shed's walls.)
+  const pats = fork ? [pat, pat, pat] : [pat, ...SECTION_WALLS.map((w, k) => { const q = w.slice(); q[(floor + k) % 12] = EXTRA[k % 2]; q[(floor + 4 + k) % 12] = EXTRA[(k + 1) % 2]; return q; })];
   // The dungeon's walls: stone, crypt niches, rotten long boxes, cobwebs and chains.
   const DPAT = [17, 17, 21, 17, 20, 22, 17, 21, 17, 18, 20, 17];
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (grid[y][x]) grid[y][x] = zone[y * N + x] ? DPAT[(x * 3 + y * 5 + floor) % 12] : pat[(x * 3 + y * 5 + floor) % 12];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (grid[y][x]) grid[y][x] = zone[y * N + x] ? DPAT[(x * 3 + y * 5 + floor) % 12] : pats[sect[y * N + x]][(x * 3 + y * 5 + floor) % 12];
   // A themed room's walls all around it.
   for (const [rx, ry, rw, rh, th] of L.rooms || []) { const tx = ROOM_THEMES[th ?? 0]?.tex; if (tx) for (let y = ry - 1; y <= ry + rh; y++) for (let x = rx - 1; x <= rx + rw; x++) if (grid[y]?.[x]) grid[y][x] = tx; }
   for (const nk of L.nooks || []) { const [cx, cy] = nk.cell; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (grid[cy + dy]?.[cx + dx]) grid[cy + dy][cx + dx] = nk.tex; }
@@ -354,7 +379,7 @@ export function buildMap(floor, fork = '') {
   if (L.secret) { const [vx, vy, vw, vh] = L.secret.room; lights.push({ x: vx + vw / 2, y: vy + vh / 2, torch: true, vault: true }); }
   // The arena: a torch in each corner.
   if (L.arena) for (const [cx, cy] of [[bx + 0.6, by + 0.6], [bx + bw - 0.6, by + 0.6], [bx + 0.6, by + bh - 0.6], [bx + bw - 0.6, by + bh - 0.6]]) lights.push({ x: cx, y: cy, torch: true, arena: true });
-  return { grid, layout: L, zone, lights };
+  return { grid, layout: L, zone, sect, lights };
 }
 
 // Where you stand at a point along the route (0..1): position and facing.
@@ -672,14 +697,15 @@ export function propsFor(layout, floor, shed = '') {
   const hw = layout.hw || 0, theme = NEW_SHED_PROPS[shed] || SHED_PROPS[(Math.min(Math.max(1, floor), SHED_PROPS.length)) - 1], cool = ['arcade', 'tv', 'gumball', 'lavalamp', 'fridge', 'cat'];
   const deep = ['longbox', 'pic', 'bones', 'longboxopen', 'pic', 'brazier', 'longboxstack', 'pic', 'coffin', 'shortbox', 'pic', 'crate', 'skeleton', 'pic', 'longbox', 'candles', 'longboxopen', 'pic', 'crystal'], split = layout.split ?? DUNGEON_AT, total = layout.len || routeLength(layout); let acc = 0, deepN = floor;
   let themeN = 0, coolN = floor; // each in turn, so every one of them shows up
-  const pick = k => k === 'THEME' ? theme[themeN++ % theme.length] : k === 'COOL' ? cool[coolN++ % cool.length] : k;
+  const sTheme = [theme, ...SECTION_PROPS], sN = [0, floor, floor * 2];
+  const pick = (k, sc = 0) => k === 'THEME' ? theme[themeN++ % theme.length] : k === 'COOL' ? (sc ? sTheme[sc][sN[sc]++ % sTheme[sc].length] : cool[coolN++ % cool.length]) : k === 'table' && sc === 2 ? 'cardbox' : k === 'comics' && sc === 1 ? 'figure' : k;
   for (let i = 1; i < layout.route.length; i++) {
     const [x0, y0] = layout.route[i - 1], [x1, y1] = layout.route[i], n = Math.max(1, Math.floor(Math.hypot(x1 - x0, y1 - y0) / 2.5));
     const segLen = Math.hypot(x1 - x0, y1 - y0);
     for (let k = 1; k <= n; k++) {
       const f = k / (n + 1), side = ((i + k) % 2 ? 1 : -1) * (0.32 + hw * 0.9), dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
       const below = (acc + f * segLen) / total > split, k0 = kinds[(i * 3 + k + floor) % kinds.length];
-      const kind = below && (k0 === 'THEME' || k0 === 'COOL' || k0 === 'pizza' || k0 === 'figure' || k0 === 'dollarbin') ? deep[deepN++ % deep.length] : pick(k0);
+      const fr = (acc + f * segLen) / total, kind = below && (k0 === 'THEME' || k0 === 'COOL' || k0 === 'pizza' || k0 === 'figure' || k0 === 'dollarbin') ? deep[deepN++ % deep.length] : pick(k0, below ? 0 : sectionAt(fr, split));
       out.push({ x: x0 + 0.5 + dx * f + (-dy / len) * side, y: y0 + 0.5 + dy * f + (dx / len) * side, kind, idx: picN++, face: Math.atan2(-(dx / len) * side, (dy / len) * side) });
     }
     acc += segLen;
@@ -1091,7 +1117,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     if (forkChanged && !floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); if (state.shed === EIGHT_BIT) addEightBitPosters(map); }
     if (floorChanged || forkChanged) revealed = new Uint8Array(GRID * GRID);
     if (floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); if (state.shed === EIGHT_BIT) addEightBitPosters(map); textures = makeTextures(PALETTES[state.shed] || PALETTES['GARDEN SHED']); props = propsFor(map.layout, state.floor, state.shed); shown = 0; done = new Set(); }
-    if (floorChanged) { surf = { f: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).f), c: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).c), r: surfaceTex((SURFACES[state.shed] || {}).f === 'carpet' ? 'planks' : 'carpet'), df: surfaceTex('cobble'), dc: surfaceTex('vault') }; if (state.shed === EIGHT_BIT) surf = { ...surf, r: surfaceTex('nestile'), df: surfaceTex('nesstone'), dc: surfaceTex('nessky') }; }
+    if (floorChanged) { surf = { f: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).f), c: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).c), r: surfaceTex((SURFACES[state.shed] || {}).f === 'carpet' ? 'planks' : 'carpet'), df: surfaceTex('cobble'), dc: surfaceTex('vault') }; if (state.shed === EIGHT_BIT) surf = { ...surf, r: surfaceTex('nestile'), df: surfaceTex('nesstone'), dc: surfaceTex('nessky') }; const ss = sectionSurfaces(state.shed, state.floor); surf.fs = ss.map(x => surfaceTex(x.f)); surf.cs = ss.map(x => surfaceTex(x.c)); }
     bulbs = map.lights || [];
     target = state.phase === 'boss' ? 1 : Math.max(0, Math.min(1, state.pct / 100));
     // Joining partway (or a reload): what's already been walked shows on the map.
@@ -1211,7 +1237,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
         const tx = (Math.floor(fx * T) % T + T) % T, ty = (Math.floor(fy * T) % T + T) % T, ti = (ty * T + tx) * 3, i = (y * VW + x) * 4;
         // A rug down in each room.
         const deep = zone && zone[(fy | 0) * N + (fx | 0)];
-        const t = deep ? (floorRow ? surf.df : surf.dc) : floorRow && rooms.length && rooms.some(([ax, ay, aw, ah]) => fx >= ax + 0.2 && fx < ax + aw - 0.2 && fy >= ay + 0.2 && fy < ay + ah - 0.2) ? surf.r : tRow;
+        const t = deep ? (floorRow ? surf.df : surf.dc) : floorRow && rooms.length && rooms.some(([ax, ay, aw, ah]) => fx >= ax + 0.2 && fx < ax + aw - 0.2 && fy >= ay + 0.2 && fy < ay + ah - 0.2) ? surf.r : (map.sect && surf.fs ? (floorRow ? surf.fs : surf.cs)[map.sect[(fy | 0) * N + (fx | 0)]] || tRow : tRow);
         // Contact shadow: the floor and ceiling darken where they meet a wall.
         const cx = fx | 0, cy = fy | 0, ex = fx - cx, ey = fy - cy, g = map.grid;
         let edge = 1; if (g[cy]?.[cx - 1]) edge = Math.min(edge, ex); if (g[cy]?.[cx + 1]) edge = Math.min(edge, 1 - ex); if (g[cy - 1]?.[cx]) edge = Math.min(edge, ey); if (g[cy + 1]?.[cx]) edge = Math.min(edge, 1 - ey);
