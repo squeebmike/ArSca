@@ -545,6 +545,13 @@ const SPRITES = {
   bat: ['a..............a', '.aa....bb....aa.', '..aaa.bbbb.aaa..', '....aabrrbaa....', '......bbbb......'],
   bat2: ['.......bb.......', '......bbbb......', '....aabrrbaa....', '..aaa.bbbb.aaa..', '.aa..........aa.', 'a..............a'],
   spider: ['.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '.......w........', '...l...w...l....', '....l.bbb.l.....', '..llbbbbbbbll...', '....bbrbrbb.....', '..ll.bbbbb.ll...', '....l.....l.....'],
+  // THE RESIDENTS (store, 2026-12-09: "make each floor feel alive"): who lives on each floor, always about.
+  coin: ['......yyyy......', '....yyyyyyyy....', '...yywwyyyyoy...', '...ywyyyyyyyoy..', '...ywyyyyyyyoy..', '...yyyyyyyyyoy..', '....yyyyyyyoo...', '......oooo......'],
+  coin2: ['.......yy.......', '......yyyy......', '......ywoy......', '......ywoy......', '......ywoy......', '......yyoy......', '......yyoy......', '.......oo.......'],
+  butterfly: ['..pp......pp....', '.pqqp....pqqp...', '.pqqppkkppqqp...', '..ppppkkpppp....', '...pqp.kk.pqp...', '....p..k...p....'],
+  butterfly2: ['......pp........', '.....pqqp.......', '.....pqqp.......', '......kk........', '......kk........', '.......k........'],
+  pigeon: ['..........gg....', '.........gkgo...', '.........ggg....', '..ggggggggggg...', '.gggaaagggggg...', '..gggaaagggg....', '...ggggggg......', '.....o..o.......'],
+  pigeon2: ['................', '................', '................', '..ggggggggg.....', '.gggaaaggggggg..', '..gggaaagggggkgo', '...ggggggg......', '.....o..o.......'],
   // A shed ghost (next week's moments): a sheet with eyes, a wavy hem.
   ghost: ['......wwww......', '....wwwwwwww....', '...wwwwwwwwww...', '...wwkwwwwkww...', '...wwkwwwwkww...', '...wwwwwwwwww...', '..wwwwwkkwwwww..', 'www.wwwkkwwww.ww', 'ww..wwwwwwwww..w', '....wwwwwwwww...', '....wwwwwwwwww..', '...wwwwwwwwwww..', '...wwwwwwwwwwww.', '..wwwwwwwwwwwww.', '..ww.wwww..wwww.', '..w...ww....ww..'],
   snowball: ['......wwww......', '....wwwwwwww....', '...wwwwwwwwbw...', '..wwwwwwwwwbbw..', '..wwwwwwwwwwbw..', '..wwwwwwwwwwbw..', '...wwwwwwwwbw...', '....wwwwwwww....', '......wwww......'],
@@ -557,6 +564,10 @@ const SPRITES = {
   chestopen: ['..s....s....s...', '...aaaaaaaaaa...', '..abbybbbbybba..', '.aaaayaaaayaaaa.', '.cccccccccccccc.', '.cyycyycyycyycc.', '.gggggggggggggg.', '.abbbybwwbybbba.', '.abbbybbbbybbba.', '.abbbybbbbybbba.', '.abbbybbbbybbba.', '.aaaaaaaaaaaaaa.', '.d............d.'],
 };
 const SPRITE_COLORS = {
+  coin: { y: [255, 210, 40], w: [255, 250, 200], o: [200, 130, 20] }, coin2: { y: [255, 210, 40], w: [255, 250, 200], o: [200, 130, 20] },
+  butterfly: { p: [40, 20, 10], q: [255, 150, 30], k: [30, 24, 20] }, butterfly2: { p: [40, 20, 10], q: [255, 150, 30], k: [30, 24, 20] },
+  moth: { p: [120, 108, 90], q: [214, 204, 180], k: [60, 52, 44] }, moth2: { p: [120, 108, 90], q: [214, 204, 180], k: [60, 52, 44] },
+  pigeon: { g: [138, 142, 156], a: [96, 100, 116], k: [20, 20, 24], o: [230, 110, 60] }, pigeon2: { g: [138, 142, 156], a: [96, 100, 116], k: [20, 20, 24], o: [230, 110, 60] },
   ghost: { w: [236, 240, 255], k: [30, 30, 50] }, snowball: { w: [244, 248, 255], b: [180, 196, 220] },
   dollarbin: { a: [40, 26, 14], b: [200, 40, 40], w: [250, 240, 200], $: [20, 120, 30], 1: [20, 120, 30], c: [200, 40, 40], d: [40, 90, 190], e: [230, 170, 30], f: [60, 150, 70], g: [160, 120, 70] },
   comics: { c: [200, 40, 40], d: [40, 90, 190], e: [230, 170, 30], f: [130, 50, 160] },
@@ -598,7 +609,8 @@ const SPRITE_COLORS = {
   chest: { a: [44, 24, 10], b: [156, 88, 36], y: [255, 205, 60], g: [240, 178, 40], w: [255, 244, 180], k: [30, 18, 8], d: [44, 24, 10] },
   chestopen: { a: [44, 24, 10], b: [156, 88, 36], y: [255, 205, 60], g: [240, 178, 40], w: [255, 244, 180], c: [255, 248, 200], s: [255, 255, 220], d: [44, 24, 10] },
 };
-// The courier's other frames wear the same uniform.
+// The courier's other frames wear the same uniform; a moth is a butterfly in drab.
+SPRITES.moth = SPRITES.butterfly; SPRITES.moth2 = SPRITES.butterfly2;
 for (const k of ['courier2', 'courierback', 'courierback2']) SPRITE_COLORS[k] = SPRITE_COLORS.courier;
 // Props that move (2026-11-12): TV static, cycling arcade screens, flowing
 // lava lamps, dancing flames, pulsing crystals. Pure functions of time.
@@ -671,7 +683,25 @@ function decalFor(mx, my, side, cell, deep) {
 const NICHE = new Set([17, 18, 20, 23]);
 const MODEL_GLOW = new Set(['pedestal', 'merchant', 'chestopen', 'brazier', 'lockbox', 'lockboxopen']);
 // Critters move on their own; they never hide for the props passing in front.
-const CRITTERS = new Set(['rat', 'rat2', 'bat', 'bat2', 'spider']);
+const CRITTERS = new Set(['rat', 'rat2', 'bat', 'bat2', 'spider', 'coin', 'coin2', 'butterfly', 'butterfly2', 'moth', 'moth2', 'pigeon', 'pigeon2']);
+// THE RESIDENTS (store, 2026-12-09: "Do another pass to make eaxh floor feel alive"): every floor has its own, always
+// out in the hall on a fixed clock -- coins hanging in the air in the 8-bit shed (bobbing, spinning), pigeons pecking
+// round the snowed-in shed and the big shed (now and then they take off), moths round the lights in the storm and on
+// the night shift, butterflies in the overgrown and garden sheds.
+export const RESIDENTS = { 'THE 8-BIT SHED': 'coin', 'THE SNOWED-IN SHED': 'pigeon', 'THE STORM SHED': 'moth', 'THE OVERGROWN SHED': 'butterfly', 'THE NIGHT SHIFT SHED': 'moth', 'THE BIG SHED': 'pigeon', 'GARDEN SHED': 'butterfly', 'HAUNTED POTTING SHED': 'moth' };
+// Where they are on a stretch of hall (cx,cy its middle; ux,uy along it; i the stretch), at time t: a list of sprites.
+export function residentsAt(kind, cx, cy, ux, uy, i, t) {
+  const out = [], lx = -uy, ly = ux;
+  if (kind === 'coin') for (let k = -1; k <= 1; k++) { const spin = (t * 2.2 + k * 0.4 + i) % 1; out.push({ x: cx + ux * k * 0.42 + lx * 0.15 * ((i % 3) - 1), y: cy + uy * k * 0.42 + ly * 0.15 * ((i % 3) - 1), kind: spin < 0.5 ? 'coin' : 'coin2', lift: 0.42 + Math.sin(t * 2.6 + k + i) * 0.05, scale: 0.3, face: 0 }); }
+  else if (kind === 'butterfly' || kind === 'moth') for (let k = 0; k < 2; k++) { const a = t * (kind === 'moth' ? 1.9 : 0.8) + k * 3.1 + i, r = kind === 'moth' ? 0.28 : 0.6;
+    out.push({ x: cx + Math.cos(a) * r * ux + Math.sin(a * 1.3) * r * lx, y: cy + Math.cos(a) * r * uy + Math.sin(a * 1.3) * r * ly, kind: (t * (kind === 'moth' ? 14 : 7) + k) % 2 < 1 ? kind : kind + '2', lift: (kind === 'moth' ? 0.72 : 0.38) + Math.sin(a * 2.1) * 0.12, scale: 0.32, face: a }); }
+  else if (kind === 'pigeon') for (let k = 0; k < 2; k++) { const cyc = (t / 19 + i * 0.31 + k * 0.17) % 1, side = (k ? 1 : -1) * 0.38, along = (k - 0.5) * 0.5;
+    if (cyc < 0.78) { const peck = Math.sin(t * 5 + k * 2) > 0.3, step = Math.floor(t * 0.7 + k) % 3 - 1; out.push({ x: cx + ux * (along + step * 0.06) + lx * side, y: cy + uy * (along + step * 0.06) + ly * side, kind: peck ? 'pigeon2' : 'pigeon', scale: 0.6, face: Math.atan2(uy, ux) * (k ? 1 : -1) }); }
+    else { const f = (cyc - 0.78) / 0.22; out.push({ x: cx + ux * (along + f * 3) + lx * side * (1 - f), y: cy + uy * (along + f * 3) + ly * side * (1 - f), kind: 'pigeon', lift: f * 0.9, scale: 0.6, face: Math.atan2(uy, ux) }); } }
+  return out;
+}
+// The storm's lightning through the cracks: a double flash every 13 seconds (how bright, 0..1).
+export function lightningAt(shed, t) { if (shed !== 'THE STORM SHED') return 0; const u = t % 13; return u < 0.09 ? 1 : u > 0.18 && u < 0.3 ? 0.7 : 0; }
 // One prop, drawn big and crisp on a 2D canvas (the overlay's props in front
 // of the hosts): kind is any SPRITES key; px is the size of one pixel.
 export const SPRITE_KINDS = Object.keys(SPRITES);
@@ -797,7 +827,7 @@ export function nesify(data, W, H, alpha = false) {
 // The moments in turn, by shed (each shed's own first), and how far into the current one we are (f, 0..1).
 // What a boss can do in the arena (smash and saber: next week's Smashley and Jedi Squirrel, 2026-12-07).
 export const ATTACKS = ['fire', 'flood', 'barrage', 'chomp', 'snatch', 'curse', 'trash', 'comics', 'smash', 'saber'];
-export const MOMENT_EVERY = 40;
+export const MOMENT_EVERY = 24; // 2026-12-09: twice as often (was 40) -- the floors feel alive
 // Each shed's own big event first (2026-12-07): the water rising in the 8-bit shed, snow piling up at the door, the storm
 // knocking the power out (flashlight only), the security cameras on the night shift, a forklift through the big shed.
 const MOMENTS = { 'THE 8-BIT SHED': ['rising', 'duck', 'raccoon', 'ghost', 'parade', 'cat'], 'THE SNOWED-IN SHED': ['drift', 'snowball', 'cat', 'raccoon', 'lights', 'ghost'],
@@ -1325,6 +1355,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       if (i % 2 && cyc < 0.35) { const f = cyc / 0.35, fwd = i % 4 === 1, ff = f < 0.4 ? f / 0.4 * 0.45 : f < 0.62 ? 0.45 : 0.45 + (f - 0.62) / 0.38 * 0.55, sniff = f >= 0.4 && f < 0.62, a = fwd ? ff : 1 - ff; list.push({ x: x0 + 0.5 + ux * len * a - uy * 0.42, y: y0 + 0.5 + uy * len * a + ux * 0.42, kind: (tm * (sniff ? 3 : 8) | 0) % 2 ? 'rat' : 'rat2', face: Math.atan2(fwd ? uy : -uy, fwd ? ux : -ux) }); }
       if (mid > split && i % 2 === 0) { const cx = x0 + 0.5 + ux * len / 2, cy = y0 + 0.5 + uy * len / 2, a = tm * 1.3 + i; list.push({ x: cx + Math.cos(a) * 0.7, y: cy + Math.sin(tm * 1.7 + i) * 0.45, kind: (tm * 9 | 0) % 2 ? 'bat' : 'bat2', lift: (models ? 0.3 : 0.62) + Math.sin(tm * 2.3 + i) * 0.08, face: a + Math.PI / 2 }); }
       // A spider lets itself down on its thread, hangs there, climbs back up.
+      if (mid <= split && RESIDENTS[state.shed]) for (let a = 1.5, n = 0; a < len - 0.5; a += 3.2, n++) if ((i + n) % 2 === 0) list.push(...residentsAt(RESIDENTS[state.shed], x0 + 0.5 + ux * a, y0 + 0.5 + uy * a, ux, uy, i * 5 + n, tm));
       if (i % 3 === 0) { const ph = (tm * 0.07 + i * 0.29) % 1, drop = ph < 0.15 ? ph / 0.15 : ph < 0.55 ? 1 : ph < 0.75 ? (0.75 - ph) / 0.2 : 0; list.push({ x: x0 + 0.5 - uy * 0.3, y: y0 + 0.5 + ux * 0.3, kind: 'spider', lift: (models ? 0.86 : 0.92) - drop * (models ? 0.48 : 0.42) + Math.sin(tm * 0.8 + i) * 0.02, face: tm * 0.3 + i }); }
     }
     // Every 23 seconds a bat swoops down the hall, straight at you and over your head (in front of the hosts).
@@ -1621,6 +1652,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
           fx((yy * VW + xx) * 4, col, 0.97, tY);
         } } } }
     // A sale landing on the boss: a white flash over everything (on the front layer, over the hosts).
+    { const lt = map.layout.hw && !boss ? lightningAt(state.shed, tm) : 0; if (lt) for (let i = 0; i < data.length; i += 4) scr(i, [220, 230, 255], 0.42 * lt); }
     const hitT = (clockNow - hitAt) / 220; if (boss && hitT >= 0 && hitT < 1) for (let i = 0; i < data.length; i += 4) scr(i, [255, 255, 255], 0.38 * (1 - hitT));
     // Cold down there: your breath fogs in front of you now and then while you stand.
     const br = ((shared() + 1.3) % 4.6) / 1.6; if (fogMix > 0.6 && !walking && br < 1) { const cx = VW / 2, cy = VH * (0.86 - br * 0.25), rr = VH * (0.08 + br * 0.14);
