@@ -19,7 +19,7 @@ assert.equal(kind(creature('Tapper','{1}{W}',1,1,'{T}: Tap target creature.')),'
 assert.equal(kind(creature('Phaser','{1}{W}',1,1,'{T}: Target creature phases out.')),'manual','unknown ability effects are not guessed');
 assert.equal(kind(creature('Knight','{1}{W}',2,2,'First strike (This creature deals combat damage before creatures without first strike.)')),'creature','reminder text is ignored');
 assert.equal(kind(creature('Tarmogoyf','{1}{G}','*','1+*')),'manual');
-assert.equal(kind(spell('Doom Blade','{1}{B}','Destroy target nonblack creature.')),'manual','unknown restrictions stay manual');
+assert.equal(kind(spell('Doom Blade','{1}{B}','Destroy target nonblack creature.')),'spell','color restrictions are understood');assert.equal(kind(spell('Odd Blade','{1}{B}','Destroy target creature with an even mana value.')),'manual','unknown restrictions stay manual');
 assert.deepEqual(E.support(spell('Murder','{1}{B}{B}','Destroy target creature.')),{kind:'spell',instant:true,target:'creature',effects:[{t:'destroy'}],kw:[],abilities:[]});
 assert.equal(E.support(spell('Removal','{1}{B}','Destroy target creature you don\'t control.')).target,'creature-opp');
 assert.equal(E.support(spell('Divination','{2}{U}','Draw two cards.','Sorcery')).instant,false);
@@ -572,6 +572,35 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  s=table();put(s,0,creature('Goreclaw','{3}{G}',4,3,'Creature spells you cast with power 4 or greater cost {2} less to cast.'));assert.equal(E.costFor(s,0,put(s,0,creature('Huge','{4}{G}{G}',6,6),'hand'),null),'{2}{G}{G}');assert.equal(E.costFor(s,0,put(s,0,creature('Tiny','{1}{G}',1,1),'hand'),null),'{1}{G}');
  s=table();put(s,0,creature('Danitha','{2}{W}',2,2,'Aura and Equipment spells you cast cost {1} less to cast.'));assert.equal(E.costFor(s,0,put(s,0,{name:'Sword',type_line:'Artifact — Equipment',mana_cost:'{3}',cmc:3,oracle_text:'Equipped creature gets +2/+2.\nEquip {2}'},'hand'),null),'{2}');
  assert.equal(kind(creature('Goreclaw2','{3}{G}',4,3,'Whenever Goreclaw2 attacks, each creature you control with power 4 or greater gets +1/+1 and gains trample until end of turn.')),'creature');
+}
+// COMMANDER STAPLES (2026-12-09): tutors, color/type removal, reanimation, draw by count, untapping lands, painful lands.
+{const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ const art=(name,p,t)=>({name,type_line:'Artifact Creature — Golem',mana_cost:'{3}',cmc:3,power:String(p),toughness:String(t),oracle_text:''});
+ let s=table();lands(s,0,swamp,2);const golem=put(s,1,art('Golem',3,3)),bear=put(s,1,creature('Bear','{1}{G}',2,2));const gftt=put(s,0,spell('Go for the Throat','{1}{B}','Destroy target nonartifact creature.'),'hand');
+ assert.deepEqual(E.targets(s,0,gftt),[bear.id],'nonartifact only');E.cast(s,0,gftt.id,bear.id);res(s);assert.ok(s.players[1].graveyard.some(c=>c.id===bear.id));
+ s=table();lands(s,0,swamp,2);const blk=put(s,1,creature('Knight','{B}',2,2));const wht=put(s,1,creature('Monk','{W}',2,2));assert.deepEqual(E.targets(s,0,put(s,0,spell('Doom Blade','{1}{B}','Destroy target nonblack creature.'),'hand')),[wht.id]);
+ // Vampiric Tutor: the best card goes on top; Entomb: into the graveyard.
+ s=table();lands(s,0,swamp,1);s.mode='bot';s.active=1;s.priority=1;s.phase='main1';s.players[1].library=[creature('Small','{1}',1,1),{...creature('Huge','{7}',7,7),cmc:7},forest].map((c,i)=>({...E.clone(c),id:'L'+i,owner:1}));lands(s,1,swamp,1);
+ const vt=put(s,1,spell('Vampiric Tutor','{B}','Search your library for a card, then shuffle and put that card on top. You lose 2 life.'),'hand');assert.equal(kind(vt),'spell');E.cast(s,1,vt.id,null);res(s);assert.equal(s.players[1].library[0].name,'Huge');assert.equal(s.players[1].life,18);
+ assert.equal(kind(spell('Entomb','{B}','Search your library for a card, put that card into your graveyard, then shuffle.')),'spell');
+ assert.equal(kind(spell('Enlightened Tutor','{W}','Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top.')),'spell');
+ assert.equal(kind(spell('Buried Alive','{2}{B}','Search your library for up to three creature cards, put them into your graveyard, then shuffle.','Sorcery')),'spell');
+ // Reanimate: from any graveyard, and you lose life equal to its mana value.
+ s=table();lands(s,0,swamp,1);const dead=put(s,1,{...creature('Titan','{6}',6,6),cmc:6},'graveyard');const rean=put(s,0,spell('Reanimate','{B}','Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card\'s mana value.','Sorcery'),'hand');
+ E.cast(s,0,rean.id,dead.id);res(s);assert.ok(s.players[0].field.some(c=>c.id===dead.id));assert.equal(s.players[0].life,14);
+ // Draw by count; untap lands.
+ s=table();lands(s,0,forest,5);put(s,0,creature('A','{1}',1,1));put(s,0,creature('B','{1}',5,5));const h=s.players[0].hand.length;
+ E.cast(s,0,put(s,0,spell("Rishkar's Expert","{4}{G}",'Draw cards equal to the greatest power among creatures you control.','Sorcery'),'hand').id,null);res(s);assert.equal(s.players[0].hand.length,h+5);
+ assert.equal(kind(spell('Snap','{1}{U}','Return target creature to its owner\'s hand. Untap up to two lands.')),'spell');
+ // Ancient Tomb, City of Brass, reveal lands, pay-3-life lands.
+ const tomb=E.support({name:'Ancient Tomb',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}{C}. Ancient Tomb deals 2 damage to you.'});assert.equal(tomb.kind,'land');assert.equal(tomb.lifeTap,2);assert.deepEqual(tomb.units,[['C'],['C']]);
+ assert.equal(E.support({name:'City of Brass',type_line:'Land',mana_cost:'',oracle_text:'Whenever City of Brass becomes tapped, it deals 1 damage to you.\n{T}: Add one mana of any color.'.replace('it deals','City of Brass deals')}).lifeTap,1);
+ const choked={name:'Choked Estuary',type_line:'Land',mana_cost:'',oracle_text:"As Choked Estuary enters, you may reveal an Island or Swamp card from your hand. If you don't, Choked Estuary enters tapped.\n{T}: Add {U} or {B}."};
+ s=table();let c1=put(s,0,choked,'hand');put(s,0,island,'hand');s.phase='main1';s.active=0;s.priority=0;E.land(s,0,c1.id);assert.equal(s.players[0].field.find(c=>c.id===c1.id).tapped,false,'revealed an Island');
+ s=table();c1=put(s,0,choked,'hand');s.phase='main1';s.active=0;s.priority=0;E.land(s,0,c1.id);assert.equal(s.players[0].field.find(c=>c.id===c1.id).tapped,true,'nothing to reveal');
+ // Nature's Claim: its controller gains 4 life. Reclamation Sage: may destroy on entering.
+ s=table();lands(s,0,forest,1);const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''});E.cast(s,0,put(s,0,spell("Nature's Claim",'{G}','Destroy target artifact or enchantment. Its controller gains 4 life.'),'hand').id,rock.id);res(s);assert.equal(s.players[1].life,24);
+ assert.equal(kind(creature('Reclamation Sage','{2}{G}',2,1,'When Reclamation Sage enters, you may destroy target artifact or enchantment.')),'creature');
 }
 // The page wires the new rules in.
 new Function(deckLabClient);
