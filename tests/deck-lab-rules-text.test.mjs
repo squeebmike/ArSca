@@ -660,6 +660,41 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  assert.deepEqual(E.targets(s,0,rift).sort(),[a1.id,a2.id].sort());E.cast(s,0,rift.id,null,null,{overload:true});res(s);
  assert.equal(s.players[1].field.filter(c=>!/Land/.test(c.type_line)).length,0);assert(s.players[0].field.some(c=>c.id===mineRock.id),'yours stay');assert.equal(s.players[0].graveyard.at(-1).id,rift.id);assert.equal(s.players[0].graveyard.at(-1).abilityProfile,undefined);
 }
+// MORE STAPLES (2026-12-09): Urborg, Chromatic Lantern, Temple of the False God, Fabled Passage, Swan Song, Arcane Denial,
+// Gray Merchant, Windfall, Growth Spiral, Command Beacon, Sensei's Top, Garruk's Uprising, Morbid Opportunist.
+{const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ const land2=(name,text)=>({name,type_line:'Land',mana_cost:'',oracle_text:text});
+ let s=table();lands(s,0,forest,1);put(s,1,land2('Urborg, Tomb of Yawgmoth','Each land is a Swamp in addition to its other land types.'));E.check(s);
+ assert.ok(E.payment(s.players[0],'{B}'),'Urborg makes your Forest a Swamp too');
+ s=table();lands(s,0,forest,1);put(s,0,{name:'Chromatic Lantern',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:'Lands you control have "{T}: Add one mana of any color."\n{T}: Add one mana of any color.'},'field',{tapped:true});E.check(s);assert.ok(E.payment(s.players[0],'{U}'));
+ s=table();const temple=put(s,0,land2('Temple of the False God','{T}: Add {C}{C}. Activate only if you control five or more lands.'));lands(s,0,forest,3);assert.equal(E.payment(s.players[0],'{5}'),null,'four lands: no mana from the Temple');put(s,0,forest);assert.ok(E.payment(s.players[0],'{6}'));
+ // Fabled Passage: untaps the land when you have four.
+ s=table();lands(s,0,forest,3);s.players[0].library.unshift({...E.clone(forest),id:'fp1',owner:0});const fp=put(s,0,land2('Fabled Passage','{T}, Sacrifice Fabled Passage: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.'));
+ E.activate(s,0,fp.id,0);res(s);if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);const got=s.players[0].field.find(c=>c.id===s.lastFetched);assert.ok(got);assert.equal(got.tapped,false);
+ // Swan Song: only enchantments, instants and sorceries; the caster gets a Bird.
+ s=table();lands(s,1,mountain,1);lands(s,0,island,1);s.active=1;s.priority=1;const shock=put(s,1,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand');E.cast(s,1,shock.id,'player0');
+ const swan=put(s,0,spell('Swan Song','{U}','Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.'),'hand');assert.deepEqual(E.targets(s,0,swan),[shock.id]);
+ E.pass(s,1);E.cast(s,0,swan.id,shock.id);res(s);assert.equal(s.players[0].life,20);assert.ok(s.players[1].field.some(c=>c.name==='Bird token'));
+ // Arcane Denial: they draw two, you draw one, next upkeep.
+ assert.equal(kind(spell('Arcane Denial','{1}{U}',"Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.\nYou draw a card at the beginning of the next turn's upkeep.")),'spell');
+ // Gray Merchant: devotion to black.
+ s=table();lands(s,0,swamp,5);put(s,0,{...creature('Knight','{B}{B}',2,2)});const gm=put(s,0,creature('Gray Merchant of Asphodel','{3}{B}{B}',2,4,'When Gray Merchant of Asphodel enters, each opponent loses X life, where X is your devotion to black. You gain life equal to the life lost this way.'),'hand');
+ E.cast(s,0,gm.id,null);res(s);assert.equal(s.players[1].life,16);assert.equal(s.players[0].life,24);
+ // Windfall.
+ s=table();lands(s,0,island,3);for(let i=0;i<5;i++)put(s,1,forest,'hand');put(s,0,forest,'hand');E.cast(s,0,put(s,0,spell('Windfall','{2}{U}','Each player discards their hand, then draws cards equal to the greatest number of cards a player discarded this way.','Sorcery'),'hand').id,null);res(s);
+ assert.equal(s.players[0].hand.length,5);assert.equal(s.players[1].hand.length,5);
+ // Growth Spiral: pick a land from your hand.
+ s=table();lands(s,0,forest,1);lands(s,0,island,1);const gl=put(s,0,island,'hand');E.cast(s,0,put(s,0,spell('Growth Spiral','{G}{U}','Draw a card. You may put a land card from your hand onto the battlefield.'),'hand').id,null);res(s);
+ assert.equal(s.pending.mode,'handland');E.lookDone(s,0,[gl.id]);assert.ok(s.players[0].field.some(c=>c.id===gl.id));
+ // Command Beacon.
+ s=table();const cmdr=put(s,0,creature('Boss','{2}{G}',3,3),'commandZone');const cb=put(s,0,land2('Command Beacon','{T}: Add {C}.\n{T}, Sacrifice Command Beacon: Put your commander into your hand from the command zone.'));E.activate(s,0,cb.id,0);res(s);assert.ok(s.players[0].hand.some(c=>c.id===cmdr.id));
+ // Sensei's Divining Top: draw, then it goes on top.
+ s=table();lands(s,0,island,1);const top=put(s,0,{name:"Sensei's Divining Top",type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:"{1}: Look at the top three cards of your library, then put them back in any order.\n{T}: Draw a card, then put Sensei's Divining Top on top of its owner's library."});assert.equal(kind(top),'permanent');
+ E.activate(s,0,top.id,1);res(s);assert.equal(s.players[0].library[0].id,top.id);
+ // Garruk's Uprising: draws only with a big creature.
+ s=table();lands(s,0,forest,3);put(s,0,creature('Beast','{4}',4,4));const hh=s.players[0].hand.length;E.cast(s,0,put(s,0,{name:"Garruk's Uprising",type_line:'Enchantment',mana_cost:'{2}{G}',cmc:3,oracle_text:"When Garruk's Uprising enters, if you control a creature with power 4 or greater, draw a card.\nCreatures you control have trample."},'hand').id,null);res(s);assert.equal(s.players[0].hand.length,hh+1);
+ assert.equal(kind(creature('Morbid Opportunist','{2}{B}',1,3,'Whenever one or more other creatures die, draw a card. This ability triggers only once each turn.')),'creature');
+}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);

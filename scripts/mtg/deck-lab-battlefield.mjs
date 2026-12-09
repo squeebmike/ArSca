@@ -140,6 +140,9 @@ function renderTarget(add){
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
  const discard=L.mode==='discard',search=L.mode==='search',putback=L.mode==='putback',arrange=L.mode==='arrange',fromHand=discard||putback;
+ if(L.mode==='handland'){$('dl-prompt').textContent=L.name+' · tap one, or confirm with none.';$('dl-feedback').textContent='';const pick=lookAway.slice(-1);
+  add('Confirm · '+(pick.length?'put it onto the battlefield':'no land'),()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
+  const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=L.ids.map(id=>x.hand.find(c=>c.id===id)).filter(Boolean).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+pick.includes(c.id)+'"')).join('');$('dl-controls').prepend(g);return;}
  if(L.mode==='tax'){$('dl-prompt').textContent=L.name+'.';$('dl-feedback').textContent='';add('Pay {'+L.n+'}',()=>act(()=>Engine.lookDone(state,L.controller,['pay'])));add('Don’t pay',()=>act(()=>Engine.lookDone(state,L.controller,[])));return;}
  if(putback||arrange){$('dl-prompt').textContent=putback?L.name+' · tap '+L.n+' card'+(L.n>1?'s':'')+' from your hand; the first one you tap goes on top.':L.name+' · tap the cards in the order you want them, top first.'+(L.shuffle?' Tap none to shuffle.':'');$('dl-feedback').textContent=lookAway.length?'Order: '+lookAway.map((id,i)=>(i+1)+'. '+(x.library.concat(x.hand).find(c=>c.id===id)?.name||'')).join(' · '):'';
   const ok=putback?lookAway.length===L.n:lookAway.length===L.n||!lookAway.length&&L.shuffle;
