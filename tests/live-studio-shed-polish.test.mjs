@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { cameoFor, makeEffect, validateSettings, DEFAULT_STUDIO, CAMEO_EVERY_MS } from '../scripts/live-studio-model.mjs';
-import { crtGame, addEightBitPosters, GRID, RESIDENTS, residentsAt, lightningAt, SPRITE_KINDS } from '../scripts/shed-crawl-fp.mjs';
+import { crtGame, addEightBitPosters, GRID, RESIDENTS, residentsAt, lightningAt, SPRITE_KINDS, kartsAt, KART_SHEDS, layoutFor } from '../scripts/shed-crawl-fp.mjs';
 import { clockDay } from '../scripts/garage-3d.mjs';
 
 test('auto cameos: a regular buying brings their cameo, once every 10 minutes', () => {
@@ -101,4 +101,14 @@ test('the garage renders realistic: full size, smooth, shaded, shadows', () => {
   assert.match(g, /antialias: true/); assert.match(g, /shadowMap\.enabled = true/); assert.match(g, /MeshStandardMaterial/); assert.match(g, /ACESFilmicToneMapping/);
   assert.doesNotMatch(g, /NearestFilter/);
   assert.doesNotMatch(fs.readFileSync('shed-background.html', 'utf8'), /#shed-3d\{[^}]*pixelated/);
+});
+
+test('8-bit shed: go-kart racers lap the floor; the chests are floating MANA blocks', () => {
+  assert.ok(KART_SHEDS.has('THE 8-BIT SHED'));
+  const L = layoutFor(1001), a = kartsAt(L, 10), b = kartsAt(L, 10.5);
+  assert.equal(a.length, 3); for (const k of a) { assert.ok(SPRITE_KINDS.includes(k.kind)); assert.ok(Number.isFinite(k.x) && Number.isFinite(k.y)); }
+  assert.ok(a.some((k, i) => Math.hypot(k.x - b[i].x, k.y - b[i].y) > 0.01), 'they move');
+  assert.deepEqual(kartsAt(L, 77.7), kartsAt(L, 77.7), 'on the clock');
+  assert.ok(SPRITE_KINDS.includes('block') && SPRITE_KINDS.includes('blockopen'));
+  assert.match(fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), /state\.shed === EIGHT_BIT \? \(chestOpen\(k\) \? 'blockopen' : 'block'\)/);
 });

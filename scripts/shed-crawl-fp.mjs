@@ -570,6 +570,12 @@ const SPRITES = {
   butterfly2: ['......pp........', '.....pqqp.......', '.....pqqp.......', '......kk........', '......kk........', '.......k........'],
   pigeon: ['..........gg....', '.........gkgo...', '.........ggg....', '..ggggggggggg...', '.gggaaagggggg...', '..gggaaagggg....', '...ggggggg......', '.....o..o.......'],
   pigeon2: ['................', '................', '................', '..ggggggggg.....', '.gggaaaggggggg..', '..gggaaagggggkgo', '...ggggggg......', '.....o..o.......'],
+  // THE 8-BIT SHED's chests are floating MANA blocks (store, 2026-12-09): a gold block with our M; opened, it's spent
+  // and a coin pops out the top. Our own block -- no one else's.
+  block: ['................', '................', '................', '.oooooooooooooo.', '.oykyyyyyyyykyo.', '.oyyywyyyywyyyo.', '.oyyywwyywwyyyo.', '.oyyywywwywyyyo.', '.oyyywyyyywyyyo.', '.oyyywyyyywyyyo.', '.oyyyyyyyyyyyyo.', '.oykyyyyyyyykyo.', '.oooooooooooooo.', '................', '................'],
+  blockopen: ['.......cc.......', '......cwcc......', '.......cc.......', '.oooooooooooooo.', '.oukuuuuuuuukuo.', '.ouuuuuuuuuuuuo.', '.ouuuuuuuuuuuuo.', '.ouuuuuuuuuuuuo.', '.ouuuuuuuuuuuuo.', '.ouuuuuuuuuuuuo.', '.ouuuuuuuuuuuuo.', '.oukuuuuuuuukuo.', '.oooooooooooooo.', '................', '................'],
+  // Little go-kart racers zipping round the floor (our own drivers; three colours).
+  kart: ['......hhh.......', '.....hhvvh......', '.....hhhhh......', '..bbbbbbbbbbb...', '.bbbwwbbbbbbbbb.', '.bbbbbbbbbbbbbb.', '..kk.......kk...', '..kk.......kk...'],
   // A shed ghost (next week's moments): a sheet with eyes, a wavy hem.
   ghost: ['......wwww......', '....wwwwwwww....', '...wwwwwwwwww...', '...wwkwwwwkww...', '...wwkwwwwkww...', '...wwwwwwwwww...', '..wwwwwkkwwwww..', 'www.wwwkkwwww.ww', 'ww..wwwwwwwww..w', '....wwwwwwwww...', '....wwwwwwwwww..', '...wwwwwwwwwww..', '...wwwwwwwwwwww.', '..wwwwwwwwwwwww.', '..ww.wwww..wwww.', '..w...ww....ww..'],
   snowball: ['......wwww......', '....wwwwwwww....', '...wwwwwwwwbw...', '..wwwwwwwwwbbw..', '..wwwwwwwwwwbw..', '..wwwwwwwwwwbw..', '...wwwwwwwwbw...', '....wwwwwwww....', '......wwww......'],
@@ -586,6 +592,8 @@ const SPRITE_COLORS = {
   butterfly: { p: [40, 20, 10], q: [255, 150, 30], k: [30, 24, 20] }, butterfly2: { p: [40, 20, 10], q: [255, 150, 30], k: [30, 24, 20] },
   moth: { p: [120, 108, 90], q: [214, 204, 180], k: [60, 52, 44] }, moth2: { p: [120, 108, 90], q: [214, 204, 180], k: [60, 52, 44] },
   pigeon: { g: [138, 142, 156], a: [96, 100, 116], k: [20, 20, 24], o: [230, 110, 60] }, pigeon2: { g: [138, 142, 156], a: [96, 100, 116], k: [20, 20, 24], o: [230, 110, 60] },
+  block: { o: [136, 20, 0], y: [252, 160, 68], k: [80, 30, 0], w: [252, 252, 252] }, blockopen: { o: [80, 30, 0], u: [160, 90, 40], k: [60, 20, 0], c: [248, 216, 32], w: [252, 252, 252] },
+  kart: { h: [252, 252, 252], v: [60, 188, 252], b: [216, 40, 0], w: [252, 252, 252], k: [20, 20, 20] }, kartb: { h: [252, 252, 252], v: [252, 160, 68], b: [0, 88, 248], w: [252, 252, 252], k: [20, 20, 20] }, kartg: { h: [252, 252, 252], v: [252, 116, 180], b: [0, 168, 0], w: [252, 252, 252], k: [20, 20, 20] },
   ghost: { w: [236, 240, 255], k: [30, 30, 50] }, snowball: { w: [244, 248, 255], b: [180, 196, 220] },
   dollarbin: { a: [40, 26, 14], b: [200, 40, 40], w: [250, 240, 200], $: [20, 120, 30], 1: [20, 120, 30], c: [200, 40, 40], d: [40, 90, 190], e: [230, 170, 30], f: [60, 150, 70], g: [160, 120, 70] },
   comics: { c: [200, 40, 40], d: [40, 90, 190], e: [230, 170, 30], f: [130, 50, 160] },
@@ -628,7 +636,7 @@ const SPRITE_COLORS = {
   chestopen: { a: [44, 24, 10], b: [156, 88, 36], y: [255, 205, 60], g: [240, 178, 40], w: [255, 244, 180], c: [255, 248, 200], s: [255, 255, 220], d: [44, 24, 10] },
 };
 // The courier's other frames wear the same uniform; a moth is a butterfly in drab.
-SPRITES.moth = SPRITES.butterfly; SPRITES.moth2 = SPRITES.butterfly2;
+SPRITES.moth = SPRITES.butterfly; SPRITES.moth2 = SPRITES.butterfly2; SPRITES.kartb = SPRITES.kartg = SPRITES.kart;
 for (const k of ['courier2', 'courierback', 'courierback2']) SPRITE_COLORS[k] = SPRITE_COLORS.courier;
 // Props that move (2026-11-12): TV static, cycling arcade screens, flowing
 // lava lamps, dancing flames, pulsing crystals. Pure functions of time.
@@ -669,8 +677,8 @@ const ANIM = {
   crystal: (ch, col, u, v, tm) => col.map(c => c * (0.8 + 0.2 * Math.sin(tm * 2 + v * 3))),
 };
 // What glows in the dark (screens, flames, crystals, eyes) and how big each prop stands.
-const SPRITE_GLOW = { chest: 'ygw', chestopen: 'ygwcs', arcade: 'msw', tv: 'sz', barrel: 'fy', crystal: 'cd', lavalamp: 'gl', candles: 'f', raccoon: 'w', cat: 'y', brazier: 'fy', bat: 'r', bat2: 'r', spider: 'r', forklift: 'r', crt: 's' };
-const SPRITE_SIZE = { crt: 0.78, courier: 0.62, courier2: 0.62, courierback: 0.62, courierback2: 0.62, parcel: 0.3, forklift: 0.95, ghost: 0.55, snowball: 0.22, chest: 0.85, chestopen: 0.85, arcade: 0.95, fridge: 0.7, skeleton: 0.85, tv: 0.6, gumball: 0.6, lavalamp: 0.5, duck: 0.3, candles: 0.4, cone: 0.45, mower: 0.55, gnome: 0.5, crystal: 0.6, barrel: 0.6, trashcan: 0.6, raccoon: 0.45, cat: 0.4, bones: 0.3, coffin: 0.5, brazier: 0.55, trapdoor: 0.45, rat: 0.16, rat2: 0.16, bat: 0.2, bat2: 0.2, spider: 0.5 };
+const SPRITE_GLOW = { chest: 'ygw', block: 'yw', blockopen: 'c', chestopen: 'ygwcs', arcade: 'msw', tv: 'sz', barrel: 'fy', crystal: 'cd', lavalamp: 'gl', candles: 'f', raccoon: 'w', cat: 'y', brazier: 'fy', bat: 'r', bat2: 'r', spider: 'r', forklift: 'r', crt: 's' };
+const SPRITE_SIZE = { block: 0.85, blockopen: 0.85, kart: 0.42, kartb: 0.42, kartg: 0.42, crt: 0.78, courier: 0.62, courier2: 0.62, courierback: 0.62, courierback2: 0.62, parcel: 0.3, forklift: 0.95, ghost: 0.55, snowball: 0.22, chest: 0.85, chestopen: 0.85, arcade: 0.95, fridge: 0.7, skeleton: 0.85, tv: 0.6, gumball: 0.6, lavalamp: 0.5, duck: 0.3, candles: 0.4, cone: 0.45, mower: 0.55, gnome: 0.5, crystal: 0.6, barrel: 0.6, trashcan: 0.6, raccoon: 0.45, cat: 0.4, bones: 0.3, coffin: 0.5, brazier: 0.55, trapdoor: 0.45, rat: 0.16, rat2: 0.16, bat: 0.2, bat2: 0.2, spider: 0.5 };
 // The 3D-only props drawn flat when the 3D photos aren't there (no WebGL).
 const FLAT = { pedestal: 'crystal', merchant: 'figure', lockbox: 'cardbox', lockboxopen: 'comics', longbox: 'cardbox', longboxopen: 'comics', longboxstack: 'cardbox', shortbox: 'cardbox', crate: 'dollarbin' };
 // Each 3D prop's photo, as a share of the wall's height.
@@ -701,7 +709,7 @@ function decalFor(mx, my, side, cell, deep) {
 const NICHE = new Set([17, 18, 20, 23]);
 const MODEL_GLOW = new Set(['pedestal', 'merchant', 'chestopen', 'brazier', 'lockbox', 'lockboxopen']);
 // Critters move on their own; they never hide for the props passing in front.
-const CRITTERS = new Set(['rat', 'rat2', 'bat', 'bat2', 'spider', 'coin', 'coin2', 'butterfly', 'butterfly2', 'moth', 'moth2', 'pigeon', 'pigeon2']);
+const CRITTERS = new Set(['rat', 'rat2', 'bat', 'bat2', 'spider', 'coin', 'coin2', 'butterfly', 'butterfly2', 'moth', 'moth2', 'pigeon', 'pigeon2', 'kart', 'kartb', 'kartg']);
 // THE RESIDENTS (store, 2026-12-09: "Do another pass to make eaxh floor feel alive"): every floor has its own, always
 // out in the hall on a fixed clock -- coins hanging in the air in the 8-bit shed (bobbing, spinning), pigeons pecking
 // round the snowed-in shed and the big shed (now and then they take off), moths round the lights in the storm and on
@@ -717,6 +725,15 @@ export function residentsAt(kind, cx, cy, ux, uy, i, t) {
     if (cyc < 0.78) { const peck = Math.sin(t * 5 + k * 2) > 0.3, step = Math.floor(t * 0.7 + k) % 3 - 1; out.push({ x: cx + ux * (along + step * 0.06) + lx * side, y: cy + uy * (along + step * 0.06) + ly * side, kind: peck ? 'pigeon2' : 'pigeon', scale: 0.6, face: Math.atan2(uy, ux) * (k ? 1 : -1) }); }
     else { const f = (cyc - 0.78) / 0.22; out.push({ x: cx + ux * (along + f * 3) + lx * side * (1 - f), y: cy + uy * (along + f * 3) + ly * side * (1 - f), kind: 'pigeon', lift: f * 0.9, scale: 0.6, face: Math.atan2(uy, ux) }); } }
   return out;
+}
+// The racers: three karts lapping the walk (above the dungeon), each at its own speed, side by side in the hall.
+export const KART_SHEDS = new Set(['THE 8-BIT SHED', 'THE BIG SHED']);
+export function kartsAt(layout, t) {
+  const split = layout.split ?? DUNGEON_AT, hw = layout.hw || 0;
+  return [['kart', 0.0105, 0, -0.22], ['kartb', 0.0118, 0.31, 0], ['kartg', 0.0096, 0.62, 0.22]].map(([kind, sp, off, lane]) => {
+    const f = ((t * sp + off) % 1) * (split - 0.02) + 0.01, p = poseAt(layout, f), sd = lane * (1 + hw);
+    return { x: p.x - Math.sin(p.ang) * sd, y: p.y + Math.cos(p.ang) * sd, kind, face: p.ang, lift: Math.abs(Math.sin(t * 18 + off * 9)) * 0.012 };
+  });
 }
 // The storm's lightning through the cracks: a double flash every 13 seconds (how bright, 0..1).
 export function lightningAt(shed, t) { if (shed !== 'THE STORM SHED') return 0; const u = t % 13; return u < 0.09 ? 1 : u > 0.18 && u < 0.3 ? 0.7 : 0; }
@@ -1140,6 +1157,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
   }
   // A chest looks open once it's open AND the walk has reached it.
   const chestOpen = k => !!state.chests?.[k] && (done.has('chest' + k) || shown >= chestStopAt(map.layout, k) - 1e-6);
+  const chestLook = k => state.shed === EIGHT_BIT ? (chestOpen(k) ? 'blockopen' : 'block') : chestOpen(k) ? 'chestopen' : 'chest';
   let clockNow = 0, manual = { yaw: 0, pitch: 0, at: -1e9 }, scoutAt = -1e9, backAt = -1e9, pitchNow = 0, scoutNow = 0;
   function setBoss(sourceCanvas) {
     bossAnim = null;
@@ -1382,6 +1400,8 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // Every 23 seconds a bat swoops down the hall, straight at you and over your head (in front of the hosts).
     { const sw = (tm % 23) / 2.2; if (sw < 1 && fogMix > 0.3) { const fx0 = Math.cos(pose.ang), fy0 = Math.sin(pose.ang), d = 3.2 - sw * 3.6, sd = Math.sin(sw * Math.PI * 1.5) * 0.35;
       list.push({ x: pose.x + fx0 * d - fy0 * sd, y: pose.y + fy0 * d + fx0 * sd, kind: (tm * 14 | 0) % 2 ? 'bat' : 'bat2', swoop: true, lift: 0.18 + sw * 0.5, face: pose.ang + Math.PI }); } }
+    // THE RACERS (store, 2026-12-09): three little go-karts lapping the floor, all day, on the clock.
+    if (KART_SHEDS.has(state.shed) && !boss) for (const k of kartsAt(map.layout, tm)) list.push(k);
     // BACKGROUND MOMENTS (store, 2026-12-06: "Its hard to do a chest every 3 mins ... we just need more engaging shit"):
     // next week's wide sheds play one every 40 seconds, in turn (a fixed clock -- nothing by chance), out ahead in the
     // hall: a raccoon dashing across with a comic, the shed cat, a ghost, the lights going out, and each shed's own.
@@ -1421,7 +1441,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       if (state.hideNear && !s.moment && s.kind !== 'boss' && s.kind !== 'eyes' && (!CRITTERS.has(s.kind) || s.swoop)) { const fwd = rx * Math.cos(pose.ang) + ry * Math.sin(pose.ang), side = -rx * Math.sin(pose.ang) + ry * Math.cos(pose.ang); const close = !(state.aside && /^chest/.test(s.kind)) && fwd >= 0.15 && fwd <= (s.kind === 'chest' ? NEAR_CHEST : NEAR_PROP) && Math.abs(side) <= 1.05; if (FG ? !close : close) return; } else if (FG) return;
       const it = s.idx != null && s.kind !== 'chest' ? itemFor(s, picKinds) : null, pd = it ? pics[it.i] : null, how = it?.how;
       // A 3D prop: the photo taken from the angle you see it from (8 around), and its frame.
-      const named = s.kind === 'chest' ? (chestOpen(s.idx) ? 'chestopen' : 'chest') : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind, base = named === 'rat2' ? 'rat' : named === 'bat2' ? 'bat' : named;
+      const named = s.kind === 'chest' ? chestLook(s.idx) : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind, base = named === 'rat2' ? 'rat' : named === 'bat2' ? 'bat' : named;
       const mdl = !pd && models?.[base] ? models[base] : null;
       let shot = null;
       // (2026-11-22 "rat walks backwards") The models are photographed turning the other way round from the map's
@@ -1461,7 +1481,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
             else if (!s.float && how === 'card' && v >= 0.94 && uu >= 0 && uu < 1) col = [60, 60, 66];
           }
           else if (shot) { const bi = (Math.min(shot.h - 1, Math.floor(v * shot.h)) * shot.w + Math.min(shot.w - 1, Math.floor(u * shot.w))) * 4; if (shot.data[bi + 3] > 110) { col = [shot.data[bi], shot.data[bi + 1], shot.data[bi + 2]]; glow = MODEL_GLOW.has(base) && shot.data[bi] > 200; } }
-          else { const k0 = s.kind === 'chest' ? (chestOpen(s.idx) ? 'chestopen' : 'chest') : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind === 'pic' ? 'comics' : s.kind, kind = SPRITES[k0] ? k0 : FLAT[k0] || 'comics', rows = SPRITES[kind], row = rows[Math.floor(v * 16) - (16 - rows.length)], ch = row?.[Math.floor(u * 16)]; if (ch && ch !== '.') { col = SPRITE_COLORS[kind][ch]; glow = (SPRITE_GLOW[kind] || '').includes(ch); if (ANIM[kind]) col = ANIM[kind](ch, col, u, v, tm); } }
+          else { const k0 = s.kind === 'chest' ? chestLook(s.idx) : s.kind === 'lockbox' ? (state.boxes?.[s.idx] ? 'lockboxopen' : 'lockbox') : s.kind === 'pic' ? 'comics' : s.kind, kind = SPRITES[k0] ? k0 : FLAT[k0] || 'comics', rows = SPRITES[kind], row = rows[Math.floor(v * 16) - (16 - rows.length)], ch = row?.[Math.floor(u * 16)]; if (ch && ch !== '.') { col = SPRITE_COLORS[kind][ch]; glow = (SPRITE_GLOW[kind] || '').includes(ch); if (ANIM[kind]) col = ANIM[kind](ch, col, u, v, tm); } }
           if (!col) continue;
           const i = (sy * VW + sx) * 4, l = glow || s.float || s.kind === 'eyes' || (pd && col && how !== 'sealed' && v < 0.95) || s.kind === 'boss' || (s.kind === 'chest' && state.chests?.[s.idx]) ? 1 : light;
           const wm = l === light ? warm : 0;
