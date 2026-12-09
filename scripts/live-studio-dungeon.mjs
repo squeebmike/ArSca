@@ -50,16 +50,20 @@ export const TAP_KINDS = ['follow', 'share', 'bookmark'];
 export const ROOMS = [
   // does: what the host ACTUALLY does on that floor when chat picks it (store, 2026-12-08: "Need things we actually will
   // do on these chat picks"). The remote's Door actions box changes any of them.
-  { id: 'vault', name: 'TREASURE VAULT', icon: '💰', blurb: 'the grails glitter in the dark', does: 'GRAIL RUN: THE BIG BOOKS' },
-  { id: 'library', name: 'BACK ISSUE LIBRARY', icon: '📚', blurb: 'long boxes, stacked to the ceiling', does: 'BACK ISSUE RUN' },
-  // (2026-11-25: "We don't have slabs ... it's comics") -- every room is about comics now.
-  { id: 'armory', name: 'KEY ISSUE ARMORY', icon: '🔑', blurb: 'first appearances on every wall', does: 'KEY ISSUES UP NEXT' },
-  { id: 'forge', name: 'NEW RELEASE FORGE', icon: '🔥', blurb: 'this week\'s books, still warm off the truck', does: 'THIS WEEK\'S NEW BOOKS' },
+  // (2026-12-09: "we have foils that we can run, we have ratios ... dollar starts on the forgotten long box ... cheap starts
+  // on last month's books") -- the same four picks every floor; the ids stay so saved shows and the room art keep working.
+  { id: 'vault', name: 'FOIL VAULT', icon: '✨', blurb: 'the foils glitter in the dark', does: 'FOIL RUN' },
+  { id: 'library', name: 'LAST MONTH\'S BOOKS', icon: '📚', blurb: 'last month\'s books, stacked to the ceiling', does: 'CHEAP STARTS: LAST MONTH\'S BOOKS' },
+  { id: 'lab', name: 'RATIO LAB', icon: '🧪', blurb: 'the ratio variants, under glass', does: 'RATIO VARIANTS UP NEXT' },
   // (2026-12-07: "We don't call it the $bin crypt. We call it the Forgotten Long Box. That's $ starts") -- same id, so saved shows keep it.
   { id: 'crypt', name: 'FORGOTTEN LONG BOX', icon: '🕯️', blurb: 'low starts dug out of the long box', does: 'LOW STARTS FROM THE LONG BOX' },
-  { id: 'lab', name: 'VARIANT LAB', icon: '🧪', blurb: 'covers you have never seen', does: 'VARIANT COVERS UP NEXT' },
 ];
-export const roomById = id => ROOMS.find(r => r.id === id) || null;
+// Rooms no longer offered at the doors, still readable on a show saved with them.
+const OLD_ROOMS = [
+  { id: 'armory', name: 'KEY ISSUE ARMORY', icon: '🔑', blurb: 'first appearances on every wall', does: 'KEY ISSUES UP NEXT' },
+  { id: 'forge', name: 'NEW RELEASE FORGE', icon: '🔥', blurb: 'this week\'s books, still warm off the truck', does: 'THIS WEEK\'S NEW BOOKS' },
+];
+export const roomById = id => ROOMS.find(r => r.id === id) || OLD_ROOMS.find(r => r.id === id) || null;
 export const doorsFor = floor => [ROOMS[(2 * (floor - 2)) % ROOMS.length], ROOMS[(2 * (floor - 2) + 1) % ROOMS.length]].map(r => r.id);
 // Every boss drops a relic: it sits on the overlay's shelf all week.
 // Original items, one per floor in order.
