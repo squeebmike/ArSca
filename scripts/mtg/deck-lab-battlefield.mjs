@@ -139,7 +139,12 @@ function renderTarget(add){
 }
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
- const discard=L.mode==='discard',search=L.mode==='search';
+ const discard=L.mode==='discard',search=L.mode==='search',putback=L.mode==='putback',arrange=L.mode==='arrange',fromHand=discard||putback;
+ if(L.mode==='tax'){$('dl-prompt').textContent=L.name+'.';$('dl-feedback').textContent='';add('Pay {'+L.n+'}',()=>act(()=>Engine.lookDone(state,L.controller,['pay'])));add('Don’t pay',()=>act(()=>Engine.lookDone(state,L.controller,[])));return;}
+ if(putback||arrange){$('dl-prompt').textContent=putback?L.name+' · tap '+L.n+' card'+(L.n>1?'s':'')+' from your hand; the first one you tap goes on top.':L.name+' · tap the cards in the order you want them, top first.'+(L.shuffle?' Tap none to shuffle.':'');$('dl-feedback').textContent=lookAway.length?'Order: '+lookAway.map((id,i)=>(i+1)+'. '+(x.library.concat(x.hand).find(c=>c.id===id)?.name||'')).join(' · '):'';
+  const ok=putback?lookAway.length===L.n:lookAway.length===L.n||!lookAway.length&&L.shuffle;
+  add('Confirm · '+(putback?'put back '+lookAway.length+' of '+L.n:lookAway.length?'keep this order':'shuffle'),()=>{const away=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,away));});{const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok;}
+  const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=L.ids.map(id=>(fromHand?x.hand:x.library).find(c=>c.id===id)).filter(Boolean).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');$('dl-controls').prepend(g);return;}
  $('dl-prompt').textContent=search?L.name+' · choose up to '+L.n+' basic land'+(L.n>1?'s':'')+(L.to==='hand'?' to put into your hand':' to put onto the battlefield')+'.':discard?L.name+' · tap '+L.n+' card'+(L.n>1?'s':'')+' from your hand to discard.':L.name+' · tap cards to put them '+(L.mode==='scry'?'on the bottom of your library':'into your graveyard')+'; the rest stay on top.';
  $('dl-feedback').textContent='';
  add('Confirm · '+(search?(lookAway.length?'take '+lookAway.length:'find nothing')+' · shuffle':discard?'discard '+lookAway.length+' of '+L.n:lookAway.length+(L.mode==='scry'?' to the bottom':' to the graveyard')),()=>{const away=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,away));});
@@ -154,6 +159,8 @@ function cardActions(c,zone,button){
  if(c.onAdventure&&me.exile.includes(c)){const ok=advReady(c);
   button('Cast '+(c.card_faces?.[0]?.name||c.name)+' from exile '+Engine.costOf(c),()=>act(()=>Engine.cast(state,0,c.id,null)),ok);}
  const name=id=>id==='player0'?'You':id==='player1'?'Opponent':(locate(id)?.c.name||'target');
+ if(zone==='hand'&&prof.overload&&me.hand.includes(c)){const v={...c,abilityProfile:{...prof,target:null,effects:prof.overload.effects,advCost:prof.overload.cost,isOverload:true,overload:null}};
+  button('Overload '+prof.overload.cost+' · hits every one you don’t control',()=>act(()=>Engine.cast(state,0,c.id,null,null,{overload:true})),!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase)&&!!Engine.payment(me,Engine.costFor(state,0,v,null)));}
  if(zone==='hand'&&prof.cycling)button('Cycle '+prof.cycling+' · discard it, draw a card',()=>act(()=>Engine.cycle(state,0,c.id)),!state.pending&&state.priority===0&&!!Engine.payment(me,prof.cycling));
  if(zone==='field'&&prof.vehicle&&me.field.includes(c)){const ids=Engine.crewPick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);
   button(c.crewed?'Crewed · it’s a creature this turn':'Crew '+prof.vehicle.crew+(names.length?' · tap '+names.join(', '):' · not enough creature power'),()=>act(()=>Engine.crew(state,0,c.id,ids)),!c.crewed&&Engine.canCrew(state,0,c));}

@@ -631,6 +631,35 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  s=table();lands(s,0,island,4);put(s,0,elf('A'));put(s,0,elf('B'));put(s,0,gob('C'));const hh=s.players[0].hand.length;
  E.cast(s,0,put(s,0,spell('Distant Melody','{3}{U}','Choose a creature type. Draw a card for each permanent you control of that type.','Sorcery'),'hand').id,null);res(s);assert.equal(s.players[0].hand.length,hh+2,'two Elves');
 }
+// BLUE STAPLES (2026-12-09): Gilded Lotus, Brainstorm, Ponder, Rhystic Study, Esper Sentinel, overload (Cyclonic Rift).
+{const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ // Gilded Lotus: three mana, all one color.
+ let s=table();const lotus=put(s,0,{name:'Gilded Lotus',type_line:'Artifact',mana_cost:'{5}',cmc:5,oracle_text:'{T}: Add three mana of any one color.'});assert.equal(kind(lotus),'permanent');
+ assert.deepEqual(E.payment(s.players[0],'{U}{U}{1}'),[lotus.id]);assert.equal(E.payment(s.players[0],'{U}{B}'),null,'not two colors');assert.deepEqual(E.payment(s.players[0],'{2}{G}'),[lotus.id]);
+ // Brainstorm: draw three, put two back; the first picked ends on top.
+ s=table();lands(s,0,island,1);const bs=put(s,0,spell('Brainstorm','{U}','Draw three cards, then put two cards from your hand on top of your library in any order.'),'hand');const keepIt=put(s,0,forest,'hand');
+ E.cast(s,0,bs.id,null);res(s);assert.equal(s.pending.mode,'putback');assert.equal(s.players[0].hand.length,4);const h=s.players[0].hand.slice();
+ assert.throws(()=>E.lookDone(s,0,[h[0].id]),/Choose 2/);E.lookDone(s,0,[h[1].id,h[2].id]);assert.equal(s.players[0].hand.length,2);assert.equal(s.players[0].library[0].id,h[1].id);assert.equal(s.pending,null);
+ // Ponder: pick the order, or none to shuffle; then draw.
+ s=table();lands(s,0,island,1);const lib=s.players[0].library;['P0','P1','P2'].forEach((n,i)=>{lib[i]={...lib[i],name:n,id:'pon'+i};});
+ const po=put(s,0,spell('Ponder','{U}','Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card.','Sorcery'),'hand');assert.equal(kind(po),'spell');
+ E.cast(s,0,po.id,null);res(s);assert.equal(s.pending.mode,'arrange');assert.throws(()=>E.lookDone(s,0,['pon2']),/Put all 3/);E.lookDone(s,0,['pon2','pon0','pon1']);
+ assert.equal(s.players[0].hand.at(-1).id,'pon2','drew the one put on top');assert.deepEqual(s.players[0].library.slice(0,2).map(c=>c.id),['pon0','pon1']);
+ // Rhystic Study: you get Pay / Don't pay; the practice opponent pays when it can.
+ s=table();const rs=put(s,1,{name:'Rhystic Study',type_line:'Enchantment',mana_cost:'{2}{U}',cmc:3,oracle_text:'Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.'});assert.equal(kind(rs),'permanent');
+ lands(s,0,mountain,2);const opp=s.players[1].hand.length;E.cast(s,0,put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand').id,'player1');
+ assert.equal(s.pending.mode,'tax');E.lookDone(s,0,[]);assert.equal(s.players[1].hand.length,opp+1,'did not pay: they draw');res(s);assert.equal(s.players[1].life,18);
+ E.cast(s,0,put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand').id,'player1');assert.equal(s.pending,null,'no mana left to pay');assert.equal(s.players[1].hand.length,opp+2);
+ s=table();put(s,0,{name:'Rhystic Study',type_line:'Enchantment',mana_cost:'{2}{U}',cmc:3,oracle_text:'Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.'});lands(s,1,mountain,2);s.active=1;s.priority=1;
+ const mine=s.players[0].hand.length;E.cast(s,1,put(s,1,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand').id,'player0');assert.equal(s.players[0].hand.length,mine,'the opponent paid');assert(s.players[1].field.every(l=>l.tapped));
+ // Esper Sentinel: only the first noncreature spell each turn, X = its power.
+ assert.equal(kind({...creature('Esper Sentinel','{W}',1,1,"Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is Esper Sentinel's power."),type_line:'Artifact Creature — Human Soldier'}),'creature');
+ // Cyclonic Rift: one target, or overloaded, everything you don't control.
+ s=table();lands(s,0,island,7);const mineRock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''}),a1=put(s,1,creature('Bear','{1}{G}',2,2)),a2=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const rift=put(s,0,spell('Cyclonic Rift','{1}{U}',"Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change its text by replacing all instances of \"target\" with \"each.\")"),'hand');
+ assert.deepEqual(E.targets(s,0,rift).sort(),[a1.id,a2.id].sort());E.cast(s,0,rift.id,null,null,{overload:true});res(s);
+ assert.equal(s.players[1].field.filter(c=>!/Land/.test(c.type_line)).length,0);assert(s.players[0].field.some(c=>c.id===mineRock.id),'yours stay');assert.equal(s.players[0].graveyard.at(-1).id,rift.id);assert.equal(s.players[0].graveyard.at(-1).abilityProfile,undefined);
+}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
