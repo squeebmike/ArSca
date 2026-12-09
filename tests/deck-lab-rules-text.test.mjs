@@ -602,6 +602,35 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  s=table();lands(s,0,forest,1);const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''});E.cast(s,0,put(s,0,spell("Nature's Claim",'{G}','Destroy target artifact or enchantment. Its controller gains 4 life.'),'hand').id,rock.id);res(s);assert.equal(s.players[1].life,24);
  assert.equal(kind(creature('Reclamation Sage','{2}{G}',2,1,'When Reclamation Sage enters, you may destroy target artifact or enchantment.')),'creature');
 }
+// TRIBAL (2026-12-09): "choose a creature type" cards pick the deck's most common type as they enter.
+{const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ const elf=(n,p=1)=>({...creature(n,'{G}',p,p),type_line:'Creature — Elf'}),gob=n=>({...creature(n,'{R}',1,1),type_line:'Creature — Goblin'});
+ const art=(name,cost,text)=>({name,type_line:'Artifact',mana_cost:cost,cmc:cost.match(/\{/g).length,oracle_text:text});
+ let s=table();s.players[0].library=[elf('E1'),elf('E2'),elf('E3'),gob('G1')].map((c,i)=>({...E.clone(c),id:'lib'+i,owner:0}));lands(s,0,forest,4);
+ const e1=put(s,0,elf('Llanowar')),g1=put(s,0,gob('Raider'));
+ const banner=put(s,0,art('Patchwork Banner','{3}','As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.\n{T}: Add one mana of any color.'),'hand');
+ assert.equal(kind(banner),'permanent');E.cast(s,0,banner.id,null);res(s);const b=s.players[0].field.find(c=>c.id===banner.id);
+ assert.equal(b.chosenType,'Elf');E.check(s);assert.equal(E.pw(e1),2,'Elves get +1/+1');assert.equal(E.pw(g1),1,'Goblins do not');
+ // Urza's Incubator: Elf spells cost {2} less for everyone.
+ const inc=put(s,0,art("Urza's Incubator",'{3}','As this artifact enters, choose a creature type.\nCreature spells of the chosen type cost {2} less to cast.'),'field',{chosenType:'Elf'});
+ assert.equal(E.costFor(s,0,put(s,0,{...creature('Big Elf','{3}{G}',4,4),type_line:'Creature — Elf'},'hand'),null),'{1}{G}');
+ assert.equal(E.costFor(s,1,put(s,1,{...creature('Big Elf','{3}{G}',4,4),type_line:'Creature — Elf'},'hand'),null),'{1}{G}','every player');
+ assert.equal(E.costFor(s,0,put(s,0,{...creature('Big Gob','{3}{R}',4,4),type_line:'Creature — Goblin'},'hand'),null),'{3}{R}');
+ // Metallic Mimic: other Elves enter with a +1/+1 counter.
+ s=table();s.players[0].library=[elf('E1'),elf('E2')].map((c,i)=>({...E.clone(c),id:'lib'+i,owner:0}));lands(s,0,forest,3);
+ const mimic=put(s,0,{name:'Metallic Mimic',type_line:'Artifact Creature — Shapeshifter',mana_cost:'{2}',cmc:2,power:'2',toughness:'1',oracle_text:'As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it.'},'hand');
+ assert.equal(kind(mimic),'creature');E.cast(s,0,mimic.id,null);res(s);const m1=s.players[0].field.find(c=>c.id===mimic.id);assert.equal(m1.chosenType,'Elf');
+ const e2=put(s,0,elf('Elvish Mystic'),'hand');E.cast(s,0,e2.id,null);res(s);assert.equal(s.players[0].field.find(c=>c.id===e2.id).counters['+1/+1'],1);
+ // Herald's Horn: an Elf on top goes to hand at upkeep; Vanquisher's Banner draws on Elf spells.
+ assert.equal(kind(art("Herald's Horn",'{3}',"As this artifact enters, choose a creature type.\nCreature spells you cast of the chosen type cost {1} less to cast.\nAt the beginning of your upkeep, look at the top card of your library. If it's a creature card of the chosen type, you may reveal it and put it into your hand.")),'permanent');
+ assert.equal(kind(art("Vanquisher's Banner",'{5}','As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.\nWhenever you cast a creature spell of the chosen type, draw a card.')),'permanent');
+ // Kindred Dominance keeps your best type; Distant Melody counts it.
+ s=table();lands(s,0,swamp,7);const k1=put(s,0,elf('Keep')),k2=put(s,0,elf('Keep2')),o1=put(s,1,gob('Gone')),o2=put(s,1,{...creature('Wall','{1}',0,4),type_line:'Creature — Wall'});
+ E.cast(s,0,put(s,0,spell('Kindred Dominance','{5}{B}{B}',"Choose a creature type. Destroy all creatures that aren't of the chosen type.",'Sorcery'),'hand').id,null);res(s);
+ assert.deepEqual(s.players[0].field.filter(c=>/Elf/.test(c.type_line)).map(c=>c.id),[k1.id,k2.id]);assert.equal(s.players[1].field.filter(c=>/Creature/.test(c.type_line)).length,0);
+ s=table();lands(s,0,island,4);put(s,0,elf('A'));put(s,0,elf('B'));put(s,0,gob('C'));const hh=s.players[0].hand.length;
+ E.cast(s,0,put(s,0,spell('Distant Melody','{3}{U}','Choose a creature type. Draw a card for each permanent you control of that type.','Sorcery'),'hand').id,null);res(s);assert.equal(s.players[0].hand.length,hh+2,'two Elves');
+}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
