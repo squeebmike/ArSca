@@ -5,18 +5,26 @@
 // a mana coil -- and the street through the open doors (the crawl's own street art). No one else's characters or look.
 //
 // The crawl (shed-crawl-fp.mjs) still runs headless and hands over the floor's progress, the boss and every effect
-// (setHeadless + camera()); this draws one garage room in real 3D, small and blown up with sharp pixels, so OBS stays light.
+// (setHeadless + camera()); this draws one garage room in real 3D at full size, smooth and shaded (2026-12-09: realistic, no chunky pixels).
 import * as THREE from '../assets/vendor/three-0.160.0.module.min.js';
 
 const TAU = Math.PI * 2;
 const hash = (a, b, c = 0) => (((a * 73856093) ^ (b * 19349663) ^ (c * 83492791)) >>> 0) % 1000 / 1000;
-const lam = (color, o = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...o });
+// REALISTIC (store, 2026-12-09: "the garage doesnt look fully 3d and realistic"): physically based materials, soft
+// shadows, smooth textures, full resolution -- no more chunky pixels on this floor.
+const lam = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...o });
 const glow = (color, o = {}) => new THREE.MeshBasicMaterial({ color, ...o });
 
 // ── Textures, drawn here (no files) ──
+// Drawn small, then blown up smooth with a fine grain on top, so surfaces read as real material up close.
+const TEX_UP = 4;
 function canvasTex(w, h, draw, repeat = false) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+  const s = document.createElement('canvas'); s.width = w; s.height = h; draw(s.getContext('2d'), w, h);
+  const c = document.createElement('canvas'); c.width = w * TEX_UP; c.height = h * TEX_UP; const x = c.getContext('2d');
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(s, 0, 0, c.width, c.height);
+  const im = x.getImageData(0, 0, c.width, c.height), d = im.data; for (let i = 0, n = 0; i < d.length; i += 4, n++) { const g = (hash(n % c.width, (n / c.width) | 0, 5) - 0.5) * 14; d[i] = Math.max(0, Math.min(255, d[i] + g)); d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + g)); d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + g)); }
+  x.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 const speck = (x, w, h, n, cols, seed = 1) => { for (let k = 0; k < n; k++) { x.fillStyle = cols[k % cols.length]; x.fillRect(Math.floor(hash(k, seed) * w), Math.floor(hash(seed, k, 7) * h), 1 + (k % 2), 1); } };
@@ -72,12 +80,12 @@ function fakeCover(k) {
 function box(w, h, d, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); return o; }
 function cyl(rt, rb, h, m, x = 0, y = 0, z = 0, seg = 10) { const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); o.position.set(x, y, z); return o; }
 const M = () => ({
-  wood: lam(0x8a5a32), dark: lam(0x2a2730), metal: lam(0x8c939c), steel: lam(0x5c636c), red: lam(0xc0392b), yellow: lam(0xf1c40f), white: lam(0xe8e6df),
+  wood: lam(0x8a5a32), dark: lam(0x2a2730), metal: lam(0x8c939c, { metalness: 0.6, roughness: 0.38 }), steel: lam(0x5c636c, { metalness: 0.55, roughness: 0.45 }), red: lam(0xc0392b), yellow: lam(0xf1c40f), white: lam(0xe8e6df),
   green: lam(0x2e8b57), couch: lam(0x7a4a8c), cushion: lam(0x9a63ad), black: lam(0x18161c), cardboard: lam(0xc49a5c), blue: lam(0x2f6db5),
 });
 function coverPlane(w, h, getTex, k) { const m = new THREE.MeshBasicMaterial({ map: getTex(k), side: THREE.DoubleSide }); const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.userData.cover = k; return o; }
 function screenTex(kind) {
-  const c = document.createElement('canvas'); c.width = 32; c.height = 24; const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter;
+  const c = document.createElement('canvas'); c.width = 32; c.height = 24; const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.LinearFilter;
   t.userData = { c, kind }; return t;
 }
 function paintScreen(t, tm) {
@@ -215,9 +223,12 @@ function buildProp(kind, m, getTex, k) {
 // the floor fills -- the door always in the picture. Outside, on the studio's clock (the same on every screen; each
 // lap a different mix, picked from the lap number, never by chance): birds on the power line, dogs out for a walk, the
 // cat on the fence that wanders in, and the paperboy, who throws the paper at your head.
-const RW = 8, RD = 7, DOOR = [1.5, 6.5], DOOR_H = 0.88;
+const RW = 8, RD = 7, DOOR = [1.2, 6.8], DOOR_H = 0.94;
+// Zoomed in a little, so the floor and ceiling take less of the picture and the street through the door more.
+const ZOOM = 0.68;
 // Where the camera stands, [x, z, look x, look z], in order as the floor fills: all of them see the door.
-const STATIONS = [[4, 0.8, 4, 7], [2.2, 1.8, 1.0, 4.6], [5.8, 1.8, 7.2, 5.0], [3.0, 3.1, 4.6, 7], [5.2, 3.6, 2.8, 7], [4.0, 4.5, 4.2, 9]];
+// Every spot looks out the big door (store, 2026-12-09: "Less floor and less ceiling in garage. I want to see outside").
+const STATIONS = [[4, 2.6, 4, 9], [2.4, 3.1, 3.2, 9], [5.6, 3.1, 4.8, 9], [3.2, 3.6, 4.2, 9], [4.8, 4.0, 3.8, 9], [4.0, 4.3, 4.0, 10]];
 const BOSS_CAM = [4, 0.5, 4, 6.5], BOSS_AT = [4, 5.7], CHEST_AT = [[1.3, 3.2], [6.7, 4.3], [2.6, 6.0]];
 const ROOM_PROPS = [['bench', 0.3, 1.2, 1], ['grader', 0.3, 2.5, 1], ['press', 0.3, 3.9, 1], ['shelves', 0.3, 5.3, 1], ['consoles', 7.7, 1.2, -1], ['couch', 7.7, 2.6, -1], ['fridge', 7.7, 3.9, -1], ['tank', 7.7, 5.2, -1], ['robot', 2.0, 0.35, 0], ['shelves', 4.0, 0.3, 0], ['coil', 6.2, 0.35, 0], ['stack', 0.8, 6.5, 1],
   // Store, 2026-12-08: "Need more shit in the garage" -- the corners, the gaps between, the door side and up the walls.
@@ -271,14 +282,21 @@ const head2 = (o, dx, dz) => { if (Math.abs(dx) + Math.abs(dz) > 1e-6) o.rotatio
 
 export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
   let r;
-  try { r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false }); } catch { return null; }
-  r.setPixelRatio(1); r.setSize(w, h, false); r.outputColorSpace = THREE.SRGBColorSpace;
+  // Drawn at full output size (the crawl canvas is small; this one is 3x it, up to 1080 wide), antialiased, tone-mapped.
+  const K = w0 => Math.max(1, Math.min(3, 1080 / Math.max(1, w0)));
+  try { r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' }); } catch { return null; }
+  r.setPixelRatio(1); r.setSize(Math.round(w * K(w)), Math.round(h * K(w)), false); r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.25; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(53, w / h, 0.05, 40); scene.add(cam);
   scene.background = new THREE.Color(0x8fc4e8); scene.fog = new THREE.Fog(0x8fc4e8, 14, 30);
-  const hemi = new THREE.HemisphereLight(0xfff0d8, 0x2a2238, 0.85); scene.add(hemi); const amb = new THREE.AmbientLight(0x6a6070, 0.5); scene.add(amb);
+  const hemi = new THREE.HemisphereLight(0xfff0d8, 0x2a2238, 0.85); scene.add(hemi); const amb = new THREE.AmbientLight(0x6a6070, 0.22); scene.add(amb);
   const sun = new THREE.DirectionalLight(0xfff2d8, 0.9); sun.position.set(2, 6, 20); sun.target.position.set(4, 0, 5); scene.add(sun, sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 40 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
+  // The shop light over the middle of the room throws the clutter's shadows on the floor.
+  const shop = new THREE.SpotLight(0xfff4e4, 5, 9, 1.25, 0.6, 1.3); shop.position.set(4, 0.98, 3.6); shop.target.position.set(4, 0, 3.8); scene.add(shop, shop.target);
+  shop.castShadow = true; shop.shadow.mapSize.set(1024, 1024); shop.shadow.bias = -0.0006; shop.shadow.normalBias = 0.015; shop.shadow.camera.near = 0.1; shop.shadow.radius = 4;
   const doorLight = new THREE.PointLight(0xfff4e0, 1.6, 9, 1.1); doorLight.position.set(4, 0.75, 9.4); scene.add(doorLight);
-  for (const [x, z] of [[2, 2], [6, 2], [2, 5], [6, 5]]) { const p = new THREE.PointLight(0xf4f6ff, 0.9, 5, 1.2); p.position.set(x, 0.9, z); scene.add(p); }
+  for (const [x, z] of [[2, 2], [6, 2], [2, 5], [6, 5]]) { const p = new THREE.PointLight(0xf4f6ff, 0.45, 5, 1.2); p.position.set(x, 0.9, z); scene.add(p); }
   const fxLight = new THREE.PointLight(0xffffff, 0, 6, 1.2); scene.add(fxLight);
   const flash = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, fog: false })); flash.position.z = -0.3; flash.renderOrder = 99; cam.add(flash);
   const W = wallTextures(), F = floorTextures(), mats = M();
@@ -297,7 +315,7 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
   const front = lam(0xffffff, { map: rep(W.block, 1.5, 1), side: THREE.DoubleSide });
   plane(DOOR[0], 1, front, DOOR[0] / 2, 0.5, RD); plane(RW - DOOR[1], 1, front, (RW + DOOR[1]) / 2, 0.5, RD);
   plane(DOOR[1] - DOOR[0], 1 - DOOR_H, lam(0xffffff, { map: rep(W.block, 5, 0.12), side: THREE.DoubleSide }), (DOOR[0] + DOOR[1]) / 2, (1 + DOOR_H) / 2, RD);
-  scene.add(box(DOOR[1] - DOOR[0] + 0.1, 0.08, 0.5, mats.steel, (DOOR[0] + DOOR[1]) / 2, 0.95, RD - 0.3)); // the door, rolled up
+  scene.add(box(DOOR[1] - DOOR[0] + 0.1, 0.05, 0.5, mats.steel, (DOOR[0] + DOOR[1]) / 2, 0.975, RD - 0.3)); // the door, rolled up
   for (const x of DOOR) scene.add(box(0.06, DOOR_H, 0.06, mats.steel, x, DOOR_H / 2, RD));
   for (const [x, z] of [[2, 2], [6, 2], [2, 5], [6, 5]]) scene.add(box(0.6, 0.025, 0.07, glow(0xf4fbff), x, 0.97, z), box(0.64, 0.02, 0.1, mats.metal, x, 0.99, z));
   // Burst posters (ours) high on the side walls.
@@ -319,7 +337,7 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
   scene.add(box(0.04, 0.4, 0.04, mats.wood, 6.9, 0.2, RD + 4.8), box(0.12, 0.09, 0.2, lam(0x3355aa), 6.9, 0.44, RD + 4.8), box(0.01, 0.06, 0.02, mats.red, 6.97, 0.5, RD + 4.75));
   for (const x of [-0.6, 8.6]) scene.add(box(0.07, 1.1, 0.07, mats.wood, x, 0.55, RD + 3.4), box(0.4, 0.04, 0.04, mats.wood, x, 1.0, RD + 3.4));
   scene.add(box(9.2, 0.012, 0.012, mats.black, 4, 0.93, RD + 3.4));
-  const SW = 192, SH = 40, sc2 = document.createElement('canvas'); sc2.width = SW; sc2.height = SH; const stex = new THREE.CanvasTexture(sc2); stex.magFilter = stex.minFilter = THREE.NearestFilter; stex.colorSpace = THREE.SRGBColorSpace;
+  const SW = 288, SH = 60, sc2 = document.createElement('canvas'); sc2.width = SW; sc2.height = SH; const stex = new THREE.CanvasTexture(sc2); stex.magFilter = stex.minFilter = THREE.LinearFilter; stex.colorSpace = THREE.SRGBColorSpace;
   plane(24, 2.4, new THREE.MeshBasicMaterial({ map: stex, fog: false }), 4, 1.0, RD + 7.2, Math.PI);
   // Streetlights on the sidewalk and a porch light over the door: lit at sunset and night.
   const lamps = [], lampMat = new THREE.MeshBasicMaterial({ color: 0x333333, fog: false });
@@ -412,18 +430,18 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
     const c = api.crawl?.camera?.(), sc = api.crawl?.scene?.(); if (!c || !sc) return;
     const tm = (Date.now() % 3.6e6) / 1000, st = sc.state;
     if (sc.map !== mapKey) { mapKey = sc.map; parcels.length = 0; parcelGrp.clear(); courier = null; }
-    if (sc.pics !== picKey) { picKey = sc.pics; coverTex.forEach(t => t.dispose()); coverTex = (sc.pics || []).filter(Boolean).map(px => { const d = new Uint8Array(fpm.PIC_W * fpm.PIC_H * 4); for (let i = 0, j = 0; j < px.length; i += 4, j += 3) { d[i] = px[j]; d[i + 1] = px[j + 1]; d[i + 2] = px[j + 2]; d[i + 3] = 255; } const t = new THREE.DataTexture(d, fpm.PIC_W, fpm.PIC_H); t.flipY = true; t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }); scene.traverse(o => { if (o.userData.cover != null && o.material) { o.material.map = getTex(o.userData.cover); o.material.needsUpdate = true; } }); }
+    if (sc.pics !== picKey) { picKey = sc.pics; coverTex.forEach(t => t.dispose()); coverTex = (sc.pics || []).filter(Boolean).map(px => { const d = new Uint8Array(fpm.PIC_W * fpm.PIC_H * 4); for (let i = 0, j = 0; j < px.length; i += 4, j += 3) { d[i] = px[j]; d[i + 1] = px[j + 1]; d[i + 2] = px[j + 2]; d[i + 3] = 255; } const t = new THREE.DataTexture(d, fpm.PIC_W, fpm.PIC_H); t.flipY = true; t.magFilter = t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }); scene.traverse(o => { if (o.userData.cover != null && o.material) { o.material.map = getTex(o.userData.cover); o.material.needsUpdate = true; } }); }
     // The camera: from spot to spot as the floor fills; for the boss, back by the bench facing the door.
     const s = Math.max(0, Math.min(1, c.prog ?? 0)) * (STATIONS.length - 1), i0 = Math.min(STATIONS.length - 2, Math.floor(s)), f = ease(s - i0), A = STATIONS[i0], B = STATIONS[i0 + 1];
     bossK += ((c.boss ? 1 : 0) - bossK) * 0.06; const sway = Math.sin(tm * 0.31) * 0.12;
     const px = lerp(lerp(A[0], B[0], f), BOSS_CAM[0], bossK), pz = lerp(lerp(A[1], B[1], f), BOSS_CAM[1], bossK), lx = lerp(lerp(A[2], B[2], f), BOSS_CAM[2], bossK) + sway, lz = lerp(lerp(A[3], B[3], f), BOSS_CAM[3], bossK);
-    camPos.set(px, 0.5, pz); look.set(lx, 0.45 + 0.2 * bossK - c.shift * 1.0, lz);
+    camPos.set(px, 0.5, pz); look.set(lx, 0.5 + 0.15 * bossK - c.shift * 1.0, lz);
     const day = api.dayOverride || clockDay(), DAY = { morning: [0xbfe0f4, 0.8], day: [0x8fc4e8, 1], sunset: [0xf0a070, 0.6], night: [0x101830, 0.12] }[day] || [0x8fc4e8, 1];
-    scene.background.setHex(DAY[0]); scene.fog.color.setHex(DAY[0]); sun.intensity = 0.9 * DAY[1]; hemi.intensity = 0.3 + 0.55 * DAY[1]; doorLight.intensity = 0.4 + 1.2 * DAY[1]; { const lit = day === 'night' ? 1 : day === 'sunset' ? 0.5 : 0; lamps.forEach(L => { L.intensity = 1.6 * lit; }); lampMat.color.setHex(lit ? 0xfff0c0 : 0x333333); } amb.color.setHex(st.phase === 'boss' ? 0x8a4050 : 0x6a6070);
+    scene.background.setHex(DAY[0]); scene.fog.color.setHex(DAY[0]); sun.intensity = 2.4 * DAY[1]; hemi.intensity = 0.22 + 0.4 * DAY[1]; doorLight.intensity = 0.4 + 1.2 * DAY[1]; { const lit = day === 'night' ? 1 : day === 'sunset' ? 0.5 : 0; lamps.forEach(L => { L.intensity = 1.6 * lit; }); lampMat.color.setHex(lit ? 0xfff0c0 : 0x333333); } amb.color.setHex(st.phase === 'boss' ? 0x8a4050 : 0x6a6070);
     props.forEach(p => p.tick(tm));
     chests.forEach(ch => { ch.lid.rotation.x = lerp(ch.lid.rotation.x, st.chests?.[ch.k] ? -1.9 : 0, 0.2); });
     // The street art beyond (the van pulls up on a sale).
-    if (Math.floor(now / 150) !== frame.st) { frame.st = Math.floor(now / 150); const x = sc2.getContext('2d'), im = x.createImageData(SW, SH), stt = c.streetT ?? tm;
+    if (Math.floor(now / 200) !== frame.st) { frame.st = Math.floor(now / 200); const x = sc2.getContext('2d'), im = x.createImageData(SW, SH), stt = c.streetT ?? tm;
       for (let px2 = 0; px2 < SW; px2++) { const u = (px2 + 0.5) / SW * 24 - 12; for (let py = 0; py < SH; py++) { const col = fpm.streetPixel(-u * 0.5, (py + 0.5) / SH, stt, day), i = (py * SW + px2) * 4; im.data[i] = col[0]; im.data[i + 1] = col[1]; im.data[i + 2] = col[2]; im.data[i + 3] = 255; } }
       x.putImageData(im, 0, 0); stex.needsUpdate = true; }
     const slapK = street(tm, camPos);
@@ -441,7 +459,7 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
       const ko = c.koT >= 0 && c.koT < 1 ? c.koT : 0; bossRoot.scale.setScalar(ko ? Math.max(0.01, 1 - ko * 1.2) : 1); bossRoot.rotation.y += ko * 12; }
     // A paper to the face shakes the camera.
     const jolt = slapK >= 0 && slapK < 0.15 ? (1 - slapK / 0.15) * 0.06 : 0;
-    cam.position.copy(camPos); cam.position.x += Math.sin(now / 17) * jolt; cam.fov = 2 * Math.atan(0.5 / Math.max(0.3, c.fov)) * 180 / Math.PI; cam.updateProjectionMatrix(); cam.lookAt(look.x, look.y + jolt * 2, look.z);
+    cam.position.copy(camPos); cam.position.x += Math.sin(now / 17) * jolt; cam.fov = 2 * Math.atan(0.5 * ZOOM / Math.max(0.3, c.fov)) * 180 / Math.PI; cam.updateProjectionMatrix(); cam.lookAt(look.x, look.y + jolt * 2, look.z);
     const fwd = [look.x - camPos.x, look.z - camPos.z], fl = Math.hypot(fwd[0], fwd[1]) || 1; fwd[0] /= fl; fwd[1] /= fl;
     // Effects: the attack (from the boss at you), the big sale's boxes and comics, the flash.
     const COL = { fire: 0xff8a30, flood: 0x3aa0ff, barrage: 0xfff0a0, chomp: 0xffffff, snatch: 0x202030, curse: 0x9cff7a, trash: 0xc0a080, comics: 0xffe060, smash: 0x7cff4f, saber: 0x7cff8a };
@@ -457,6 +475,8 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
     const hit = c.hitT >= 0 && c.hitT < 1 ? 0.38 * (1 - c.hitT) : 0, big = bt >= 0.3 && bt < 0.34 ? 0.5 * (1 - (bt - 0.3) / 0.04) : 0, ko = c.koT >= 0 && c.koT < 0.1 ? 0.55 * (1 - c.koT / 0.1) : 0, arr = c.arriveT >= 0 && c.arriveT < 1 ? 1 - c.arriveT * c.arriveT : 0, smack = slapK >= 0 && slapK < 0.05 ? 0.5 * (1 - slapK / 0.05) : 0;
     flash.material.color.setHex(arr > Math.max(hit, big, ko, smack) ? 0x000000 : big > hit ? 0xfff4c8 : 0xffffff); flash.material.opacity = Math.max(hit, big, ko, arr, smack);
     { const sp = c.saleT >= 0 && c.saleT < 1 ? 0.16 * (1 - c.saleT) : 0; if (sp > flash.material.opacity) { flash.material.color.setHex(0xffd65a); flash.material.opacity = sp; } }
+    // Shadows on everything solid (new things -- parcels, the boss -- pick it up within a second).
+    if (!(frame.sh-- > 0)) { frame.sh = 15; scene.traverse(o => { if (o.isMesh && o.material?.isMeshStandardMaterial) { o.receiveShadow = true; o.castShadow = !o.userData.noCast; } }); }
     r.render(scene, cam);
   }
   const api = {
@@ -470,7 +490,7 @@ export function createGarage3D(canvas, { w = 360, h = 283, fpm, gl3d } = {}) {
     shout(name) { const n = String(name || '').replace(/[^\w.\-]/g, '').slice(0, 30).toUpperCase(); if (!n) return; if (shout) shout.page.dispose(); shout = { at: performance.now(), page: frontPage(7, n + ' SCORES BIG!') }; },
     start() { if (!raf) raf = requestAnimationFrame(frame); },
     stop() { cancelAnimationFrame(raf); raf = 0; },
-    resize(W2, H2) { r.setSize(W2, H2, false); cam.aspect = W2 / H2; cam.updateProjectionMatrix(); },
+    resize(W2, H2) { r.setSize(Math.round(W2 * K(W2)), Math.round(H2 * K(W2)), false); cam.aspect = W2 / H2; cam.updateProjectionMatrix(); },
     dispose() { api.stop(); r.dispose(); r.forceContextLoss?.(); },
   };
   return api;

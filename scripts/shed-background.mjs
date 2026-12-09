@@ -203,7 +203,7 @@ if (typeof document !== 'undefined' && document.getElementById('shed')) {
     // The crawl fills the TOP camera's area (down to the sign: settings.y,
     // 850 by default), 360 wide drawn 3x, so its horizon sits in the middle of
     // the top camera -- you look down the hall, not at the ceiling.
-    Promise.all([import('./shed-crawl-fp.mjs?v=30'), import('./live-studio-bosses.mjs?v=7'), import('./prop-models.mjs?v=3').catch(() => null), import('./live-studio-3d.mjs?v=7').catch(() => null), import('./beasts.mjs?v=19').catch(() => null)]).then(([fpm, bosses, pm, gl3d, beasts]) => {
+    Promise.all([import('./shed-crawl-fp.mjs?v=33'), import('./live-studio-bosses.mjs?v=7'), import('./prop-models.mjs?v=3').catch(() => null), import('./live-studio-3d.mjs?v=7').catch(() => null), import('./beasts.mjs?v=19').catch(() => null)]).then(([fpm, bosses, pm, gl3d, beasts]) => {
       // BEASTS mode (2026-11-13): the top-down route in four greens, you (and your buddy) walking it.
       let world = null, beastsOn = false, vendOn = false, world3d = false, b3d = null;
       // The 3D props (Duke Nukem style), photographed once from 8 angles.
@@ -260,7 +260,7 @@ if (typeof document !== 'undefined' && document.getElementById('shed')) {
         const ik = d.phase + '|' + d.floor; if (d.phase === 'boss' && introKey && introKey !== ik) fp.intro?.(bosses.bossById(d.boss.character).move); introKey = ik;
         // THE GARAGE IN 3D (2026-12-07): that floor in real 3D (scripts/garage-3d.mjs); the crawl walks it and lends its camera.
         const want3 = !!d.wide && d.shed === 'THE GARAGE' && settings0.garage3d !== false && settings0.crawlWindow !== true;
-        if (want3 && !g3 && !g3Tried) { g3Tried = true; import('./garage-3d.mjs?v=5').then(m => { const c3 = Object.assign(document.createElement('canvas'), { id: 'shed-3d' }); canvas.after(c3); g3 = m.createGarage3D(c3, { w: canvas.width, h: canvas.height, fpm, gl3d }); window.shedGarage3D = g3; if (!g3) c3.remove(); else { g3.canvas = c3; paint(); } }).catch(e => console.warn('[shed] 3D garage off:', e?.message || e)); }
+        if (want3 && !g3 && !g3Tried) { g3Tried = true; import('./garage-3d.mjs?v=6').then(m => { const c3 = Object.assign(document.createElement('canvas'), { id: 'shed-3d' }); canvas.after(c3); g3 = m.createGarage3D(c3, { w: canvas.width, h: canvas.height, fpm, gl3d }); window.shedGarage3D = g3; if (!g3) c3.remove(); else { g3.canvas = c3; paint(); } }).catch(e => console.warn('[shed] 3D garage off:', e?.message || e)); }
         if (g3) { const on3 = want3; if (on3 !== g3On) { g3On = on3; fp.setHeadless(on3); g3.canvas.hidden = !on3; canvas.style.opacity = on3 ? '0' : ''; if (on3) g3.start(); else g3.stop(); }
           if (on3) { g3.follow(fp); g3.setBoss(d.boss.character); g3.canvas.style.height = canvas.style.height; if (g3.w !== canvas.width) { g3.w = canvas.width; g3.resize(canvas.width, canvas.height); } } }
         fp.set(fpm.crawlStateFrom({ stats, stage, urls: pics.urls, now, testUntil, hideNear, aside: settings0.hostClear === true }));

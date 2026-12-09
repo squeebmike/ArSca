@@ -44,7 +44,7 @@ for (let f = 1; f <= 7; f++) {
 }
 // The new sheds have their own looks and weather.
 assert.equal(F.shedWeather('THE SNOWED-IN SHED'), 'snow'); assert.equal(F.shedWeather('GARDEN SHED'), '');
-assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').some(p => p.kind === 'duck'));
+assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').filter(p => p.kind === 'arcade').length >= 4);
 // THE GARAGE: open garage doors onto the street, the van on a fixed clock (the same on every screen).
 { const m = F.addGarageDoors(F.buildMap(F.crawlKey(3, true)));
   assert.ok(m.garage.size >= 3, 'open garage doors along the walk'); for (const k of m.garage.keys()) assert.equal(m.grid[Math.floor(k / F.GRID)][k % F.GRID], 29);
@@ -73,7 +73,7 @@ assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').some(p => p.kind ==
   for (const id of ['fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel']) assert.ok(B.BOSSES[id].sig, 'a signature move: ' + id);
   const fs = await import('node:fs'), src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8');
   for (const k of ['intro(move)', 'bigSale()', 'setHeadless(on)', 'camera: () => cam3']) assert.ok(src.includes(k), k);
-  assert.ok(bg.includes("fp.intro?.(") && bg.includes("fp?.bigSale?.()") && bg.includes("import('./garage-3d.mjs?v=5')"));
+  assert.ok(bg.includes("fp.intro?.(") && bg.includes("fp?.bigSale?.()") && bg.includes("import('./garage-3d.mjs?v=6')"));
   assert.ok(ov.includes('fp?.intro?.(') && ov.includes("e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}") && ov.includes('garage3dFloor(d)'));
   const G = await import('../scripts/garage-3d.mjs'); assert.equal(typeof G.createGarage3D, 'function');
   // The garage is one room now, the door always in view, and the street on the studio's clock (2026-12-07).

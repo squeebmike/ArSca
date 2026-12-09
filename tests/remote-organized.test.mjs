@@ -23,4 +23,8 @@ assert.match(ctl, /demoMove=i;preview\(\{id:'move-'\+now,kind:'move',move:m/, 'i
 assert.match(ctl, /amount=v\.gameMode==='beasts'\?\[4,3,5,4,6\]\[demo%5\]/, 'the beasts demo walks into the tall grass');
 const room = readFileSync(new URL('../scripts/live-studio-room.mjs', import.meta.url), 'utf8'), api = readFileSync(new URL('../scripts/live-studio-api.mjs', import.meta.url), 'utf8');
 assert.match(room, /pickMove\(index\) \{/); assert.match(api, /room\.pickMove\(Number\(body\.index\)\)/);
+// TABS (2026-12-09: "organize the controls and UI its pretty hard to use"): LIVE / PREP / OTHER SHOWS / SETTINGS, help folds away.
+assert.match(ctl, /function tabs\(all\)\{/); assert.ok(ctl.includes("tabs(all);"));
+for (const k of ["live:'🗡 LIVE'", "prep:'🏰 PREP'", "other:'📚 OTHER SHOWS'", "settings:'⚙ SETTINGS'", "'🏰 Prep the show'", "host.goToTab?.(el)"]) assert.ok(ctl.includes(k), k);
+assert.ok(css.includes('.mana-controls[data-tab=live] [data-tab]:not([data-tab=live])') && css.includes('.mana-controls.mana-nohelp small.mana-help{display:none!important}') && css.includes('nav.mana-tabs{position:sticky'));
 console.log('remote organized: folding sections, show/hide, show order, one-tap game, Beasts preview passed');
