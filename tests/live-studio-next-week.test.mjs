@@ -44,7 +44,7 @@ for (let f = 1; f <= 7; f++) {
 }
 // The new sheds have their own looks and weather.
 assert.equal(F.shedWeather('THE SNOWED-IN SHED'), 'snow'); assert.equal(F.shedWeather('GARDEN SHED'), '');
-assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').some(p => p.kind === 'duck'));
+assert.ok(F.propsFor(F.layoutFor(1001), 1, 'THE 8-BIT SHED').filter(p => p.kind === 'arcade').length >= 4);
 // THE GARAGE: open garage doors onto the street, the van on a fixed clock (the same on every screen).
 { const m = F.addGarageDoors(F.buildMap(F.crawlKey(3, true)));
   assert.ok(m.garage.size >= 3, 'open garage doors along the walk'); for (const k of m.garage.keys()) assert.equal(m.grid[Math.floor(k / F.GRID)][k % F.GRID], 29);

@@ -247,7 +247,7 @@ const SURFACES = {
   'GARDEN SHED': { f: 'planks', c: 'rafters' }, 'RUSTY TOOL SHED': { f: 'concrete', c: 'tin' }, 'FLOODED SHED': { f: 'wet', c: 'tarp' },
   'HAUNTED POTTING SHED': { f: 'dirt', c: 'rafters' }, 'RACCOON-INFESTED SHED': { f: 'carpet', c: 'drop' }, 'BURNT-OUT SHED': { f: 'scorched', c: 'tin' },
   'THE SHED BENEATH THE SHED': { f: 'stone', c: 'drop' },
-  'THE 8-BIT SHED': { f: 'nestile', c: 'nessky' }, 'THE SNOWED-IN SHED': { f: 'snow', c: 'rafters' }, 'THE GARAGE': { f: 'concrete', c: 'tin' },
+  'THE 8-BIT SHED': { f: 'arcadecarpet', c: 'nessky' }, 'THE SNOWED-IN SHED': { f: 'snow', c: 'rafters' }, 'THE GARAGE': { f: 'concrete', c: 'tin' },
   'THE STORM SHED': { f: 'wet', c: 'tin' }, 'THE OVERGROWN SHED': { f: 'moss', c: 'rafters' }, 'THE NIGHT SHIFT SHED': { f: 'carpet', c: 'drop' },
   'THE BIG SHED': { f: 'planks', c: 'rafters' },
 };
@@ -265,6 +265,11 @@ function surfaceTex(kind) {
       else if (kind === 'checker') { c = ((x >> 3) + (y >> 3)) % 2 ? [34, 32, 40] : [206, 200, 188]; if ((x * 11 + y * 7) % 53 === 0) c = [120, 110, 96]; }
       else if (kind === 'tile') { c = [178, 160, 128]; if ((x & 7) === 0 || (y & 7) === 0) c = [120, 106, 84]; if (((x >> 3) * 3 + (y >> 3)) % 5 === 0) c = [c[0] - 18, c[1] - 16, c[2] - 12]; }
       else if (kind === 'rubber') { c = [44, 46, 50]; if ((x + y) % 6 === 0 || (x - y + 64) % 6 === 0) c = [62, 64, 70]; }
+      // The arcade's carpet: black, with neon squiggles, rings, pluses and dots (our own pattern).
+      else if (kind === 'arcadecarpet') { const sx = x + ((y >> 3) & 1) * 4, cx = sx >> 3, cy = y >> 3, lx = sx & 7, ly = y & 7, h = n(cx, cy, 9) % 5, col = [[252, 116, 180], [60, 188, 252], [248, 216, 32], [128, 208, 16], [216, 40, 0]][n(cx, cy, 3) % 5], d = (lx - 3.5) ** 2 + (ly - 3.5) ** 2;
+        const on = h === 0 ? ly === (lx % 4 < 2 ? 2 : 4) : h === 1 ? d > 3 && d < 7.5 : h === 2 ? (lx === 3 && ly >= 1 && ly <= 5) || (ly === 3 && lx >= 1 && lx <= 5) : h === 3 ? (lx === 1 && ly === 2) || (lx === 5 && ly === 5) : false;
+        px(x, y, on ? col : [8, 8, 16]); continue; }
+      else if (kind === 'nesground') { const bx = x & 7, by = y & 7; px(x, y, bx === 0 || by === 0 ? [0, 0, 0] : by === 1 || bx === 1 ? [252, 188, 176] : [200, 76, 12]); continue; }
       else if (kind === 'nestile') { const bx = x & 15, by = y & 15; c = bx === 0 || by === 0 ? [0, 30, 116] : bx === 1 || by === 1 ? [76, 154, 236] : [8, 76, 196]; px(x, y, c); continue; }
       else if (kind === 'nesstone') { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; c = bx === 0 || by === 0 ? [0, 0, 0] : by === 1 ? [188, 188, 236] : [152, 150, 152]; px(x, y, c); continue; }
       else if (kind === 'nessky') { c = (x * 13 + y * 7) % 61 === 0 ? [252, 252, 252] : [0, 0, 0]; px(x, y, c); continue; }
@@ -488,6 +493,19 @@ function makeTextures(p) {
     31: tex(px => { boards(px); fill(px, 4, 1, 24, 30, [10, 10, 10]); for (let y = 2; y < 30; y += 2) fill(px, 5, y, 22, 1, [30, 30, 30]); fill(px, 4, 4, 24, 2, [236, 88, 100]); text(px, 6, 7, 'TURBO', [252, 252, 252]);
       fill(px, 7, 14, 18, 13, [8, 16, 144]); fill(px, 7, 23, 18, 4, [92, 30, 228]); fill(px, 10, 17, 4, 6, [160, 162, 160]); fill(px, 10, 16, 1, 1, [160, 162, 160]); fill(px, 13, 16, 1, 1, [160, 162, 160]); fill(px, 11, 20, 2, 3, [0, 0, 0]);
       fill(px, 17, 18, 5, 3, [116, 196, 0]); fill(px, 21, 16, 2, 3, [116, 196, 0]); px(22, 16, [252, 216, 40]); fill(px, 18, 21, 1, 2, [116, 196, 0]); fill(px, 20, 21, 1, 2, [116, 196, 0]); for (let k = 0; k < 6; k++) px(8 + k * 3, 15, [252, 252, 252]); text(px, 6, 28, 'BOO', [236, 88, 100]); }),
+    // INSIDE THE GAMES (store, 2026-12-09: "it should feel like we are inside nes games. Think nick arcade"): walls that
+    // are levels you walk into -- our own, nobody's characters. 32 a day level: sky, clouds, hills, a floating row of
+    // bricks with a gold MANA block and a coin, ground blocks along the bottom.
+    32: tex(px => { fill(px, 0, 0, T, T, [92, 148, 252]); for (const [cx, cy] of [[6, 4], [22, 8]]) { fill(px, cx - 3, cy, 8, 2, [252, 252, 252]); fill(px, cx - 1, cy - 1, 4, 1, [252, 252, 252]); fill(px, cx - 3, cy + 2, 8, 1, [188, 188, 236]); }
+      for (let x = 0; x < T; x++) { const hh = Math.round(4 + 3 * Math.sin(x / 32 * Math.PI * 2)); fill(px, x, 26 - hh, 1, hh, [0, 168, 0]); px(x, 26 - hh, [128, 208, 16]); }
+      for (let x = 0; x < T; x++) for (let y = 26; y < T; y++) px(x, y, (x & 7) === 0 || y === 26 || y === 29 ? [0, 0, 0] : y === 27 ? [252, 188, 176] : [200, 76, 12]);
+      for (let k = 0; k < 4; k++) { const x0 = 6 + k * 5; fill(px, x0, 13, 5, 5, [0, 0, 0]); fill(px, x0 + 1, 14, 3, 3, k === 2 ? [252, 160, 68] : [200, 76, 12]); fill(px, x0 + 1, 14, 3, 1, k === 2 ? [252, 228, 160] : [252, 188, 176]); }
+      px(17, 15, [0, 0, 0]); px(19, 15, [0, 0, 0]); px(18, 14, [0, 0, 0]); fill(px, 26, 15, 2, 3, [248, 216, 32]); px(26, 15, [252, 252, 252]); }),
+    // 33 a night castle level: dark bricks, stone ledges, coins in a row, lava glowing along the bottom.
+    33: tex(px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; px(x, y, bx === 0 || by === 0 ? [0, 0, 0] : [24, 24, 72]); }
+      for (const [x0, y0, w] of [[2, 18, 12], [18, 11, 12]]) { fill(px, x0, y0, w, 3, [188, 188, 188]); fill(px, x0, y0, w, 1, [252, 252, 252]); fill(px, x0, y0 + 3, w, 1, [0, 0, 0]); }
+      for (let k = 0; k < 3; k++) { fill(px, 20 + k * 4, 6, 2, 3, [248, 216, 32]); px(20 + k * 4, 6, [252, 252, 252]); }
+      for (let x = 0; x < T; x++) { const top = 27 + ((x >> 2) % 2); for (let y = top; y < T; y++) px(x, y, y === top ? [252, 216, 168] : y < top + 2 ? [252, 116, 96] : [216, 40, 0]); } }),
     8: tex(px => { fill(px, 0, 0, T, T, [30, 30, 36]); fill(px, 1, 1, 30, 30, [70, 70, 80]); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const x = 2 + c * 10, y = 2 + r * 10, k = COV[(r * 3 + c) % COV.length]; fill(px, x, y, 8, 9, [220, 210, 160]); fill(px, x + 1, y + 1, 6, 4, k); fill(px, x + 1, y + 6, 6, 1, [60, 60, 60]); fill(px, x + 1, y + 7, 4, 1, [120, 120, 120]); px(x, y, [255, 255, 255]); } }),
   };
 }
@@ -716,7 +734,7 @@ export function drawSprite(ctx, kind, px = 10, shade = 1) {
 // Where the props sit: fixed spots along each stretch of the route.
 // 'pic' is one of the store's items in a top loader on a little stand.
 // Next week's sheds' own things, by name.
-const NEW_SHED_PROPS = { 'THE 8-BIT SHED': ['duck', 'crt', 'barrel', 'bucket'], 'THE SNOWED-IN SHED': ['gnome', 'barrel', 'fridge', 'cone'], 'THE GARAGE': ['mower', 'cone', 'fridge', 'trashcan'],
+const NEW_SHED_PROPS = { 'THE 8-BIT SHED': ['crt', 'gumball', 'duck', 'crt'], 'THE SNOWED-IN SHED': ['gnome', 'barrel', 'fridge', 'cone'], 'THE GARAGE': ['mower', 'cone', 'fridge', 'trashcan'],
   'THE STORM SHED': ['barrel', 'bucket', 'trashcan', 'cone'], 'THE OVERGROWN SHED': ['gnome', 'cat', 'gnome', 'mower'], 'THE NIGHT SHIFT SHED': ['tv', 'pizza', 'lavalamp', 'cat'],
   'THE BIG SHED': ['raccoon', 'arcade', 'crystal', 'gumball'] };
 const SHED_PROPS = [['gnome', 'mower', 'cone', 'cat'], ['cone', 'barrel', 'fridge', 'mower'], ['duck', 'bucket', 'duck', 'cone'], ['skeleton', 'candles', 'cat', 'crystal'], ['raccoon', 'trashcan', 'raccoon', 'pizza'], ['barrel', 'skeleton', 'trashcan', 'candles'], ['crystal', 'candles', 'skeleton', 'crystal']];
@@ -726,7 +744,7 @@ export function propsFor(layout, floor, shed = '') {
   const kinds = ['dollarbin', 'pic', 'THEME', 'comics', 'table', 'pic', 'COOL', 'comics', 'pic', 'THEME', 'cardbox', 'table', 'pic', 'figure', 'COOL', 'comics', 'THEME', 'pizza', 'eyes'], out = []; let picN = 0;
   const hw = layout.hw || 0, theme = NEW_SHED_PROPS[shed] || SHED_PROPS[(Math.min(Math.max(1, floor), SHED_PROPS.length)) - 1], cool = ['arcade', 'tv', 'gumball', 'lavalamp', 'fridge', 'cat'];
   const deep = ['longbox', 'pic', 'bones', 'longboxopen', 'pic', 'brazier', 'longboxstack', 'pic', 'coffin', 'shortbox', 'pic', 'crate', 'skeleton', 'pic', 'longbox', 'candles', 'longboxopen', 'pic', 'crystal'], split = layout.split ?? DUNGEON_AT, total = layout.len || routeLength(layout); let acc = 0, deepN = floor;
-  let themeN = 0, coolN = floor; // each in turn, so every one of them shows up
+  let themeN = 0, coolN = floor, cabN = 0; // each in turn, so every one of them shows up
   const sTheme = [theme, ...SECTION_PROPS], sN = [0, floor, floor * 2];
   const pick = (k, sc = 0) => k === 'THEME' ? theme[themeN++ % theme.length] : k === 'COOL' ? (sc ? sTheme[sc][sN[sc]++ % sTheme[sc].length] : cool[coolN++ % cool.length]) : k === 'table' && sc === 2 ? 'cardbox' : k === 'comics' && sc === 1 ? 'figure' : k;
   for (let i = 1; i < layout.route.length; i++) {
@@ -737,6 +755,9 @@ export function propsFor(layout, floor, shed = '') {
       const below = (acc + f * segLen) / total > split, k0 = kinds[(i * 3 + k + floor) % kinds.length];
       const fr = (acc + f * segLen) / total, kind = below && (k0 === 'THEME' || k0 === 'COOL' || k0 === 'pizza' || k0 === 'figure' || k0 === 'dollarbin') ? deep[deepN++ % deep.length] : pick(k0, below ? 0 : sectionAt(fr, split));
       out.push({ x: x0 + 0.5 + dx * f + (-dy / len) * side, y: y0 + 0.5 + dy * f + (dx / len) * side, kind, idx: picN++, face: Math.atan2(-(dx / len) * side, (dy / len) * side) });
+      // THE 8-BIT SHED is an arcade (store, 2026-12-09: "8 bit should have that arcade vibe"): a row of cabinets down
+      // the hall, one across from every prop, screens going.
+      if (shed === EIGHT_BIT && fr < split - 0.02 && CHEST_T.every(c => Math.abs(c - fr) > 0.03)) out.push({ x: x0 + 0.5 + dx * f + (dy / len) * side, y: y0 + 0.5 + dy * f - (dx / len) * side, kind: 'arcade', idx: 600 + cabN++, face: Math.atan2((dx / len) * side, -(dy / len) * side) });
     }
     acc += segLen;
   }
@@ -1035,8 +1056,8 @@ export function addEightBitPosters(map) {
   const g = map.grid, N = GRID, ROOMS = [9, 11, 12, 13, 14, 15, 16], HALL = [1, 2, 3, 4, 7];
   for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
     const c = g[y][x]; if (!c || map.zone?.[y * N + x]) continue;
-    if (ROOMS.includes(c)) g[y][x] = ((x >> 1) + (y >> 1)) % 2 ? 30 : 31;
-    else if (HALL.includes(c) && [g[y - 1][x], g[y + 1][x], g[y][x - 1], g[y][x + 1]].includes(0) && ((x * 7 + y * 13) % 9 === 0)) g[y][x] = (x + y) % 2 ? 30 : 31;
+    if (ROOMS.includes(c)) g[y][x] = [32, 30, 33, 32, 31, 33][((x >> 1) + (y >> 1) * 2) % 6];
+    else if (HALL.includes(c) && [g[y - 1][x], g[y + 1][x], g[y][x - 1], g[y][x + 1]].includes(0)) { const h = (x * 7 + y * 13) % 9; if (h === 0) g[y][x] = (x + y) % 2 ? 30 : 31; else if (h === 3 || h === 6) g[y][x] = (x + y) % 2 ? 32 : 33; }
   }
 }
 export function addGarageDoors(map) {
@@ -1147,7 +1168,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     if (forkChanged && !floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); if (state.shed === EIGHT_BIT) addEightBitPosters(map); }
     if (floorChanged || forkChanged) revealed = new Uint8Array(GRID * GRID);
     if (floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); if (state.shed === EIGHT_BIT) addEightBitPosters(map); textures = makeTextures(PALETTES[state.shed] || PALETTES['GARDEN SHED']); props = propsFor(map.layout, state.floor, state.shed); shown = 0; done = new Set(); }
-    if (floorChanged) { surf = { f: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).f), c: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).c), r: surfaceTex((SURFACES[state.shed] || {}).f === 'carpet' ? 'planks' : 'carpet'), df: surfaceTex('cobble'), dc: surfaceTex('vault') }; if (state.shed === EIGHT_BIT) surf = { ...surf, r: surfaceTex('nestile'), df: surfaceTex('nesstone'), dc: surfaceTex('nessky') }; const ss = sectionSurfaces(state.shed, state.floor); surf.fs = ss.map(x => surfaceTex(x.f)); surf.cs = ss.map(x => surfaceTex(x.c)); }
+    if (floorChanged) { surf = { f: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).f), c: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).c), r: surfaceTex((SURFACES[state.shed] || {}).f === 'carpet' ? 'planks' : 'carpet'), df: surfaceTex('cobble'), dc: surfaceTex('vault') }; if (state.shed === EIGHT_BIT) surf = { ...surf, r: surfaceTex('nesground'), df: surfaceTex('nesstone'), dc: surfaceTex('nessky') }; const ss = sectionSurfaces(state.shed, state.floor); surf.fs = ss.map(x => surfaceTex(x.f)); surf.cs = ss.map(x => surfaceTex(x.c)); }
     bulbs = map.lights || [];
     target = state.phase === 'boss' ? 1 : Math.max(0, Math.min(1, state.pct / 100));
     // Joining partway (or a reload): what's already been walked shows on the map.
