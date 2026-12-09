@@ -2,7 +2,7 @@
   'use strict';
   const host=document.getElementById('mana-live-studio');if(!host)return;
   // The game modules the remote loads, versioned (2026-11-13: a phone kept an old beasts.mjs, so the Beasts demo did nothing). Bump with each change to them.
-  const STUDIO_V='2026.12.08.3';
+  const STUDIO_V='2026.12.09.1';
   host.className='mana-controls';
   // ByteRider_97's reactions and their keyboard shortcuts (store: "how to control him?").
   const MASCOT_KEYS=[['happy','HAPPY','1'],['smug','SMUG','2'],['wink','WINK','3'],['laughing','LAUGH','4'],['love','LOVE','5'],['surprised','SURPRISED','6'],['angry','ANGRY','7'],['dizzy','DIZZY','8'],['sad','SAD','9'],['thinking','THINK','0'],
@@ -614,7 +614,7 @@
   host.querySelector('#mana-set-floor-go').onclick=()=>run(async()=>{const f=Number(host.querySelector('#mana-set-floor').value);if(!Number.isInteger(f)||f<1)throw Error('Type a floor number');const bm=values().gameMode==='beasts',w=bm?'route':'floor';if(!confirm('Jump to '+w+' '+f+'? It starts at $0.'))return;const d=await api('dungeon-adjust',{floor:f});took(d);status.textContent='Now on '+w+' '+f+'.';});
   // The show remote's big buttons press the real ones (in ALL SETTINGS); its
   // status line mirrors the floor and score.
-  host.querySelector('.mana-remote').onclick=e=>{const b=e.target.closest('[data-click]');if(!b)return;const el=host.querySelector(b.dataset.click);if(el?.tagName==='SECTION'||el?.tagName==='DETAILS'){el.scrollIntoView({behavior:'smooth',block:'start'});const d=el.tagName==='DETAILS'?el:el.querySelector('details');if(d)d.open=true;}else el?.click();};
+  host.querySelector('.mana-remote').onclick=e=>{const b=e.target.closest('[data-click]');if(!b)return;const el=host.querySelector(b.dataset.click);if(el?.tagName==='SECTION'||el?.tagName==='DETAILS'){host.goToTab?.(el);el.scrollIntoView({behavior:'smooth',block:'start'});const d=el.tagName==='DETAILS'?el:el.querySelector('details');if(d)d.open=true;}else el?.click();};
   new MutationObserver(()=>{const m=host.querySelector('#mana-remote-msg');if(m)m.textContent=status.textContent;}).observe(status,{childList:true,characterData:true,subtree:true});
   // While connected, pick up what happened on stream (doors opening, chests,
   // the floor) every 8 seconds, so the winner buttons are always current.
@@ -808,7 +808,35 @@
     const all=[...top,...rest],mgr=document.createElement('details'),sm=document.createElement('summary');mgr.className='mana-sec mana-hider';sm.textContent='👁 SHOW / HIDE SECTIONS';mgr.append(sm);
     const byte=()=>{const off=all.find(d=>d.dataset.sec==='ByteRider_97')?.hidden;host.querySelectorAll('[data-click*="mana-mascot"]').forEach(b=>{b.hidden=!!off;});};
     for(const d of all){const lb=document.createElement('label'),cb=document.createElement('input');lb.className='mana-check';cb.type='checkbox';cb.checked=!d.hidden;cb.onchange=()=>{d.hidden=!cb.checked;put('hide:'+d.dataset.sec,cb.checked?'0':'1');byte();};lb.append(cb,document.createTextNode(' '+d.dataset.sec));mgr.append(lb);}
-    host.append(mgr);byte();paintGame();
+    host.append(mgr);byte();paintGame();tabs(all);
+  }
+  // TABS (store, 2026-12-09: "organize the controls and UI its pretty hard to use"): one page was every show and every
+  // setting. Now four tabs up top -- LIVE (what you tap during the show), PREP (the week's setup, the chests, the
+  // checklist), OTHER SHOWS (FOC, bag & board, vending), SETTINGS -- and the preview stays under every tab. The long
+  // help text folds away (❓ HELP brings it back). The tab and the help choice are remembered on this device.
+  function tabs(all){
+    const K='mana-tab',get=k=>{try{return localStorage.getItem(k);}catch{return null;}},put=(k,v)=>{try{localStorage.setItem(k,v);}catch{}};
+    const remote=host.querySelector('.mana-remote'),sec=n=>all.find(d=>d.dataset.sec===n),q=sel=>host.querySelector(sel);
+    const smallWith=t=>[...host.querySelectorAll('small')].find(x=>x.textContent.startsWith(t));
+    // PREP: the week's setup, out of the live controls.
+    const prep=document.createElement('details'),ps=document.createElement('summary');prep.className='mana-sec';prep.dataset.sec='🏰 Prep the show';ps.textContent='🏰 Prep the show';prep.append(ps);prep.open=true;
+    for(const el of [q('#mana-ready'),q('#dg-setups'),q('#dg-plan'),smallWith('🎬 SHOW READY'),q('#mana-show-ready')?.previousElementSibling,q('#mana-show-ready'),smallWith('📦 LOAD THE CHESTS'),q('#chest-load')])if(el)prep.append(el);
+    remote.append(prep);
+    const TAB={live:[...[...remote.children].filter(el=>!el.matches('details.mana-sec,section.fb-sec')),sec('🎮 Game'),sec('🗡 Dungeon controls'),sec('👾 Beasts controls'),sec('Now playing & next up')],
+      prep:[prep],other:[q('#foc-show-sec'),q('#bb-show-sec'),sec('🥤 Vending machine')],settings:[q('#mana-all'),host.querySelector('details.mana-hider')]};
+    for(const [t,els] of Object.entries(TAB))for(const el of els)if(el)el.dataset.tab=t;
+    // Long help text folds away; short labels stay.
+    host.querySelectorAll('small').forEach(x=>{if(x.textContent.trim().length>70)x.classList.add('mana-help');});
+    const bar=document.createElement('nav');bar.className='mana-tabs';bar.setAttribute('role','tablist');
+    const names={live:'🗡 LIVE',prep:'🏰 PREP',other:'📚 OTHER SHOWS',settings:'⚙ SETTINGS'};
+    const set=t=>{host.dataset.tab=t;put(K,t);if(t==='settings'&&q('#mana-all'))q('#mana-all').open=true;bar.querySelectorAll('[data-to]').forEach(b=>{b.classList.toggle('on',b.dataset.to===t);b.setAttribute('aria-selected',b.dataset.to===t?'true':'false');});};
+    for(const [t,n] of Object.entries(names)){const b=document.createElement('button');b.type='button';b.dataset.to=t;b.setAttribute('role','tab');b.textContent=n;b.onclick=()=>{set(t);bar.scrollIntoView({block:'start'});};bar.append(b);}
+    const help=document.createElement('button');help.type='button';help.className='mana-help-btn';
+    const helpOn=v=>{host.classList.toggle('mana-nohelp',!v);help.textContent=v?'❓ HIDE HELP':'❓ HELP';help.classList.toggle('on',v);put('mana-help',v?'1':'0');};
+    help.onclick=()=>helpOn(host.classList.contains('mana-nohelp'));bar.append(help);
+    remote.before(bar);set(names[get(K)]?get(K):'live');helpOn(get('mana-help')==='1');
+    // A button that jumps to a section switches to its tab first.
+    host.goToTab=el=>{const t=el?.closest('[data-tab]')?.dataset.tab;if(t&&t!==host.dataset.tab)set(t);};
   }
   // The faces, drawn small in the remote (four greens).
   function drawFace(viewId,field){const cv=host.querySelector(viewId),v=String(form.elements.namedItem(field)?.value||'');if(!cv)return;const x=cv.getContext('2d'),G=['#9bbc0f','#8bac0f','#306230','#0f380f'];x.clearRect(0,0,12,12);if(!/^[0-3]{144}$/.test(v))return;for(let i=0;i<144;i++){x.fillStyle=G[+v[i]];x.fillRect(i%12,Math.floor(i/12),1,1);}}
