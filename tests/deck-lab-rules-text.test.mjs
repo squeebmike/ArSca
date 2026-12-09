@@ -19,7 +19,7 @@ assert.equal(kind(creature('Tapper','{1}{W}',1,1,'{T}: Tap target creature.')),'
 assert.equal(kind(creature('Phaser','{1}{W}',1,1,'{T}: Target creature phases out.')),'manual','unknown ability effects are not guessed');
 assert.equal(kind(creature('Knight','{1}{W}',2,2,'First strike (This creature deals combat damage before creatures without first strike.)')),'creature','reminder text is ignored');
 assert.equal(kind(creature('Tarmogoyf','{1}{G}','*','1+*')),'manual');
-assert.equal(kind(spell('Doom Blade','{1}{B}','Destroy target nonblack creature.')),'manual','unknown restrictions stay manual');
+assert.equal(kind(spell('Doom Blade','{1}{B}','Destroy target nonblack creature.')),'spell','color restrictions are understood');assert.equal(kind(spell('Odd Blade','{1}{B}','Destroy target creature with an even mana value.')),'manual','unknown restrictions stay manual');
 assert.deepEqual(E.support(spell('Murder','{1}{B}{B}','Destroy target creature.')),{kind:'spell',instant:true,target:'creature',effects:[{t:'destroy'}],kw:[],abilities:[]});
 assert.equal(E.support(spell('Removal','{1}{B}','Destroy target creature you don\'t control.')).target,'creature-opp');
 assert.equal(E.support(spell('Divination','{2}{U}','Draw two cards.','Sorcery')).instant,false);
@@ -572,6 +572,128 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  s=table();put(s,0,creature('Goreclaw','{3}{G}',4,3,'Creature spells you cast with power 4 or greater cost {2} less to cast.'));assert.equal(E.costFor(s,0,put(s,0,creature('Huge','{4}{G}{G}',6,6),'hand'),null),'{2}{G}{G}');assert.equal(E.costFor(s,0,put(s,0,creature('Tiny','{1}{G}',1,1),'hand'),null),'{1}{G}');
  s=table();put(s,0,creature('Danitha','{2}{W}',2,2,'Aura and Equipment spells you cast cost {1} less to cast.'));assert.equal(E.costFor(s,0,put(s,0,{name:'Sword',type_line:'Artifact — Equipment',mana_cost:'{3}',cmc:3,oracle_text:'Equipped creature gets +2/+2.\nEquip {2}'},'hand'),null),'{2}');
  assert.equal(kind(creature('Goreclaw2','{3}{G}',4,3,'Whenever Goreclaw2 attacks, each creature you control with power 4 or greater gets +1/+1 and gains trample until end of turn.')),'creature');
+}
+// COMMANDER STAPLES (2026-12-09): tutors, color/type removal, reanimation, draw by count, untapping lands, painful lands.
+{const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ const art=(name,p,t)=>({name,type_line:'Artifact Creature — Golem',mana_cost:'{3}',cmc:3,power:String(p),toughness:String(t),oracle_text:''});
+ let s=table();lands(s,0,swamp,2);const golem=put(s,1,art('Golem',3,3)),bear=put(s,1,creature('Bear','{1}{G}',2,2));const gftt=put(s,0,spell('Go for the Throat','{1}{B}','Destroy target nonartifact creature.'),'hand');
+ assert.deepEqual(E.targets(s,0,gftt),[bear.id],'nonartifact only');E.cast(s,0,gftt.id,bear.id);res(s);assert.ok(s.players[1].graveyard.some(c=>c.id===bear.id));
+ s=table();lands(s,0,swamp,2);const blk=put(s,1,creature('Knight','{B}',2,2));const wht=put(s,1,creature('Monk','{W}',2,2));assert.deepEqual(E.targets(s,0,put(s,0,spell('Doom Blade','{1}{B}','Destroy target nonblack creature.'),'hand')),[wht.id]);
+ // Vampiric Tutor: the best card goes on top; Entomb: into the graveyard.
+ s=table();lands(s,0,swamp,1);s.mode='bot';s.active=1;s.priority=1;s.phase='main1';s.players[1].library=[creature('Small','{1}',1,1),{...creature('Huge','{7}',7,7),cmc:7},forest].map((c,i)=>({...E.clone(c),id:'L'+i,owner:1}));lands(s,1,swamp,1);
+ const vt=put(s,1,spell('Vampiric Tutor','{B}','Search your library for a card, then shuffle and put that card on top. You lose 2 life.'),'hand');assert.equal(kind(vt),'spell');E.cast(s,1,vt.id,null);res(s);assert.equal(s.players[1].library[0].name,'Huge');assert.equal(s.players[1].life,18);
+ assert.equal(kind(spell('Entomb','{B}','Search your library for a card, put that card into your graveyard, then shuffle.')),'spell');
+ assert.equal(kind(spell('Enlightened Tutor','{W}','Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top.')),'spell');
+ assert.equal(kind(spell('Buried Alive','{2}{B}','Search your library for up to three creature cards, put them into your graveyard, then shuffle.','Sorcery')),'spell');
+ // Reanimate: from any graveyard, and you lose life equal to its mana value.
+ s=table();lands(s,0,swamp,1);const dead=put(s,1,{...creature('Titan','{6}',6,6),cmc:6},'graveyard');const rean=put(s,0,spell('Reanimate','{B}','Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card\'s mana value.','Sorcery'),'hand');
+ E.cast(s,0,rean.id,dead.id);res(s);assert.ok(s.players[0].field.some(c=>c.id===dead.id));assert.equal(s.players[0].life,14);
+ // Draw by count; untap lands.
+ s=table();lands(s,0,forest,5);put(s,0,creature('A','{1}',1,1));put(s,0,creature('B','{1}',5,5));const h=s.players[0].hand.length;
+ E.cast(s,0,put(s,0,spell("Rishkar's Expert","{4}{G}",'Draw cards equal to the greatest power among creatures you control.','Sorcery'),'hand').id,null);res(s);assert.equal(s.players[0].hand.length,h+5);
+ assert.equal(kind(spell('Snap','{1}{U}','Return target creature to its owner\'s hand. Untap up to two lands.')),'spell');
+ // Ancient Tomb, City of Brass, reveal lands, pay-3-life lands.
+ const tomb=E.support({name:'Ancient Tomb',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}{C}. Ancient Tomb deals 2 damage to you.'});assert.equal(tomb.kind,'land');assert.equal(tomb.lifeTap,2);assert.deepEqual(tomb.units,[['C'],['C']]);
+ assert.equal(E.support({name:'City of Brass',type_line:'Land',mana_cost:'',oracle_text:'Whenever City of Brass becomes tapped, it deals 1 damage to you.\n{T}: Add one mana of any color.'.replace('it deals','City of Brass deals')}).lifeTap,1);
+ const choked={name:'Choked Estuary',type_line:'Land',mana_cost:'',oracle_text:"As Choked Estuary enters, you may reveal an Island or Swamp card from your hand. If you don't, Choked Estuary enters tapped.\n{T}: Add {U} or {B}."};
+ s=table();let c1=put(s,0,choked,'hand');put(s,0,island,'hand');s.phase='main1';s.active=0;s.priority=0;E.land(s,0,c1.id);assert.equal(s.players[0].field.find(c=>c.id===c1.id).tapped,false,'revealed an Island');
+ s=table();c1=put(s,0,choked,'hand');s.phase='main1';s.active=0;s.priority=0;E.land(s,0,c1.id);assert.equal(s.players[0].field.find(c=>c.id===c1.id).tapped,true,'nothing to reveal');
+ // Nature's Claim: its controller gains 4 life. Reclamation Sage: may destroy on entering.
+ s=table();lands(s,0,forest,1);const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''});E.cast(s,0,put(s,0,spell("Nature's Claim",'{G}','Destroy target artifact or enchantment. Its controller gains 4 life.'),'hand').id,rock.id);res(s);assert.equal(s.players[1].life,24);
+ assert.equal(kind(creature('Reclamation Sage','{2}{G}',2,1,'When Reclamation Sage enters, you may destroy target artifact or enchantment.')),'creature');
+}
+// TRIBAL (2026-12-09): "choose a creature type" cards pick the deck's most common type as they enter.
+{const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ const elf=(n,p=1)=>({...creature(n,'{G}',p,p),type_line:'Creature — Elf'}),gob=n=>({...creature(n,'{R}',1,1),type_line:'Creature — Goblin'});
+ const art=(name,cost,text)=>({name,type_line:'Artifact',mana_cost:cost,cmc:cost.match(/\{/g).length,oracle_text:text});
+ let s=table();s.players[0].library=[elf('E1'),elf('E2'),elf('E3'),gob('G1')].map((c,i)=>({...E.clone(c),id:'lib'+i,owner:0}));lands(s,0,forest,4);
+ const e1=put(s,0,elf('Llanowar')),g1=put(s,0,gob('Raider'));
+ const banner=put(s,0,art('Patchwork Banner','{3}','As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.\n{T}: Add one mana of any color.'),'hand');
+ assert.equal(kind(banner),'permanent');E.cast(s,0,banner.id,null);res(s);const b=s.players[0].field.find(c=>c.id===banner.id);
+ assert.equal(b.chosenType,'Elf');E.check(s);assert.equal(E.pw(e1),2,'Elves get +1/+1');assert.equal(E.pw(g1),1,'Goblins do not');
+ // Urza's Incubator: Elf spells cost {2} less for everyone.
+ const inc=put(s,0,art("Urza's Incubator",'{3}','As this artifact enters, choose a creature type.\nCreature spells of the chosen type cost {2} less to cast.'),'field',{chosenType:'Elf'});
+ assert.equal(E.costFor(s,0,put(s,0,{...creature('Big Elf','{3}{G}',4,4),type_line:'Creature — Elf'},'hand'),null),'{1}{G}');
+ assert.equal(E.costFor(s,1,put(s,1,{...creature('Big Elf','{3}{G}',4,4),type_line:'Creature — Elf'},'hand'),null),'{1}{G}','every player');
+ assert.equal(E.costFor(s,0,put(s,0,{...creature('Big Gob','{3}{R}',4,4),type_line:'Creature — Goblin'},'hand'),null),'{3}{R}');
+ // Metallic Mimic: other Elves enter with a +1/+1 counter.
+ s=table();s.players[0].library=[elf('E1'),elf('E2')].map((c,i)=>({...E.clone(c),id:'lib'+i,owner:0}));lands(s,0,forest,3);
+ const mimic=put(s,0,{name:'Metallic Mimic',type_line:'Artifact Creature — Shapeshifter',mana_cost:'{2}',cmc:2,power:'2',toughness:'1',oracle_text:'As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it.'},'hand');
+ assert.equal(kind(mimic),'creature');E.cast(s,0,mimic.id,null);res(s);const m1=s.players[0].field.find(c=>c.id===mimic.id);assert.equal(m1.chosenType,'Elf');
+ const e2=put(s,0,elf('Elvish Mystic'),'hand');E.cast(s,0,e2.id,null);res(s);assert.equal(s.players[0].field.find(c=>c.id===e2.id).counters['+1/+1'],1);
+ // Herald's Horn: an Elf on top goes to hand at upkeep; Vanquisher's Banner draws on Elf spells.
+ assert.equal(kind(art("Herald's Horn",'{3}',"As this artifact enters, choose a creature type.\nCreature spells you cast of the chosen type cost {1} less to cast.\nAt the beginning of your upkeep, look at the top card of your library. If it's a creature card of the chosen type, you may reveal it and put it into your hand.")),'permanent');
+ assert.equal(kind(art("Vanquisher's Banner",'{5}','As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.\nWhenever you cast a creature spell of the chosen type, draw a card.')),'permanent');
+ // Kindred Dominance keeps your best type; Distant Melody counts it.
+ s=table();lands(s,0,swamp,7);const k1=put(s,0,elf('Keep')),k2=put(s,0,elf('Keep2')),o1=put(s,1,gob('Gone')),o2=put(s,1,{...creature('Wall','{1}',0,4),type_line:'Creature — Wall'});
+ E.cast(s,0,put(s,0,spell('Kindred Dominance','{5}{B}{B}',"Choose a creature type. Destroy all creatures that aren't of the chosen type.",'Sorcery'),'hand').id,null);res(s);
+ assert.deepEqual(s.players[0].field.filter(c=>/Elf/.test(c.type_line)).map(c=>c.id),[k1.id,k2.id]);assert.equal(s.players[1].field.filter(c=>/Creature/.test(c.type_line)).length,0);
+ s=table();lands(s,0,island,4);put(s,0,elf('A'));put(s,0,elf('B'));put(s,0,gob('C'));const hh=s.players[0].hand.length;
+ E.cast(s,0,put(s,0,spell('Distant Melody','{3}{U}','Choose a creature type. Draw a card for each permanent you control of that type.','Sorcery'),'hand').id,null);res(s);assert.equal(s.players[0].hand.length,hh+2,'two Elves');
+}
+// BLUE STAPLES (2026-12-09): Gilded Lotus, Brainstorm, Ponder, Rhystic Study, Esper Sentinel, overload (Cyclonic Rift).
+{const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ // Gilded Lotus: three mana, all one color.
+ let s=table();const lotus=put(s,0,{name:'Gilded Lotus',type_line:'Artifact',mana_cost:'{5}',cmc:5,oracle_text:'{T}: Add three mana of any one color.'});assert.equal(kind(lotus),'permanent');
+ assert.deepEqual(E.payment(s.players[0],'{U}{U}{1}'),[lotus.id]);assert.equal(E.payment(s.players[0],'{U}{B}'),null,'not two colors');assert.deepEqual(E.payment(s.players[0],'{2}{G}'),[lotus.id]);
+ // Brainstorm: draw three, put two back; the first picked ends on top.
+ s=table();lands(s,0,island,1);const bs=put(s,0,spell('Brainstorm','{U}','Draw three cards, then put two cards from your hand on top of your library in any order.'),'hand');const keepIt=put(s,0,forest,'hand');
+ E.cast(s,0,bs.id,null);res(s);assert.equal(s.pending.mode,'putback');assert.equal(s.players[0].hand.length,4);const h=s.players[0].hand.slice();
+ assert.throws(()=>E.lookDone(s,0,[h[0].id]),/Choose 2/);E.lookDone(s,0,[h[1].id,h[2].id]);assert.equal(s.players[0].hand.length,2);assert.equal(s.players[0].library[0].id,h[1].id);assert.equal(s.pending,null);
+ // Ponder: pick the order, or none to shuffle; then draw.
+ s=table();lands(s,0,island,1);const lib=s.players[0].library;['P0','P1','P2'].forEach((n,i)=>{lib[i]={...lib[i],name:n,id:'pon'+i};});
+ const po=put(s,0,spell('Ponder','{U}','Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card.','Sorcery'),'hand');assert.equal(kind(po),'spell');
+ E.cast(s,0,po.id,null);res(s);assert.equal(s.pending.mode,'arrange');assert.throws(()=>E.lookDone(s,0,['pon2']),/Put all 3/);E.lookDone(s,0,['pon2','pon0','pon1']);
+ assert.equal(s.players[0].hand.at(-1).id,'pon2','drew the one put on top');assert.deepEqual(s.players[0].library.slice(0,2).map(c=>c.id),['pon0','pon1']);
+ // Rhystic Study: you get Pay / Don't pay; the practice opponent pays when it can.
+ s=table();const rs=put(s,1,{name:'Rhystic Study',type_line:'Enchantment',mana_cost:'{2}{U}',cmc:3,oracle_text:'Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.'});assert.equal(kind(rs),'permanent');
+ lands(s,0,mountain,2);const opp=s.players[1].hand.length;E.cast(s,0,put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand').id,'player1');
+ assert.equal(s.pending.mode,'tax');E.lookDone(s,0,[]);assert.equal(s.players[1].hand.length,opp+1,'did not pay: they draw');res(s);assert.equal(s.players[1].life,18);
+ E.cast(s,0,put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand').id,'player1');assert.equal(s.pending,null,'no mana left to pay');assert.equal(s.players[1].hand.length,opp+2);
+ s=table();put(s,0,{name:'Rhystic Study',type_line:'Enchantment',mana_cost:'{2}{U}',cmc:3,oracle_text:'Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.'});lands(s,1,mountain,2);s.active=1;s.priority=1;
+ const mine=s.players[0].hand.length;E.cast(s,1,put(s,1,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand').id,'player0');assert.equal(s.players[0].hand.length,mine,'the opponent paid');assert(s.players[1].field.every(l=>l.tapped));
+ // Esper Sentinel: only the first noncreature spell each turn, X = its power.
+ assert.equal(kind({...creature('Esper Sentinel','{W}',1,1,"Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is Esper Sentinel's power."),type_line:'Artifact Creature — Human Soldier'}),'creature');
+ // Cyclonic Rift: one target, or overloaded, everything you don't control.
+ s=table();lands(s,0,island,7);const mineRock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''}),a1=put(s,1,creature('Bear','{1}{G}',2,2)),a2=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const rift=put(s,0,spell('Cyclonic Rift','{1}{U}',"Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change its text by replacing all instances of \"target\" with \"each.\")"),'hand');
+ assert.deepEqual(E.targets(s,0,rift).sort(),[a1.id,a2.id].sort());E.cast(s,0,rift.id,null,null,{overload:true});res(s);
+ assert.equal(s.players[1].field.filter(c=>!/Land/.test(c.type_line)).length,0);assert(s.players[0].field.some(c=>c.id===mineRock.id),'yours stay');assert.equal(s.players[0].graveyard.at(-1).id,rift.id);assert.equal(s.players[0].graveyard.at(-1).abilityProfile,undefined);
+}
+// MORE STAPLES (2026-12-09): Urborg, Chromatic Lantern, Temple of the False God, Fabled Passage, Swan Song, Arcane Denial,
+// Gray Merchant, Windfall, Growth Spiral, Command Beacon, Sensei's Top, Garruk's Uprising, Morbid Opportunist.
+{const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ const land2=(name,text)=>({name,type_line:'Land',mana_cost:'',oracle_text:text});
+ let s=table();lands(s,0,forest,1);put(s,1,land2('Urborg, Tomb of Yawgmoth','Each land is a Swamp in addition to its other land types.'));E.check(s);
+ assert.ok(E.payment(s.players[0],'{B}'),'Urborg makes your Forest a Swamp too');
+ s=table();lands(s,0,forest,1);put(s,0,{name:'Chromatic Lantern',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:'Lands you control have "{T}: Add one mana of any color."\n{T}: Add one mana of any color.'},'field',{tapped:true});E.check(s);assert.ok(E.payment(s.players[0],'{U}'));
+ s=table();const temple=put(s,0,land2('Temple of the False God','{T}: Add {C}{C}. Activate only if you control five or more lands.'));lands(s,0,forest,3);assert.equal(E.payment(s.players[0],'{5}'),null,'four lands: no mana from the Temple');put(s,0,forest);assert.ok(E.payment(s.players[0],'{6}'));
+ // Fabled Passage: untaps the land when you have four.
+ s=table();lands(s,0,forest,3);s.players[0].library.unshift({...E.clone(forest),id:'fp1',owner:0});const fp=put(s,0,land2('Fabled Passage','{T}, Sacrifice Fabled Passage: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.'));
+ E.activate(s,0,fp.id,0);res(s);if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);const got=s.players[0].field.find(c=>c.id===s.lastFetched);assert.ok(got);assert.equal(got.tapped,false);
+ // Swan Song: only enchantments, instants and sorceries; the caster gets a Bird.
+ s=table();lands(s,1,mountain,1);lands(s,0,island,1);s.active=1;s.priority=1;const shock=put(s,1,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand');E.cast(s,1,shock.id,'player0');
+ const swan=put(s,0,spell('Swan Song','{U}','Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.'),'hand');assert.deepEqual(E.targets(s,0,swan),[shock.id]);
+ E.pass(s,1);E.cast(s,0,swan.id,shock.id);res(s);assert.equal(s.players[0].life,20);assert.ok(s.players[1].field.some(c=>c.name==='Bird token'));
+ // Arcane Denial: they draw two, you draw one, next upkeep.
+ assert.equal(kind(spell('Arcane Denial','{1}{U}',"Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.\nYou draw a card at the beginning of the next turn's upkeep.")),'spell');
+ // Gray Merchant: devotion to black.
+ s=table();lands(s,0,swamp,5);put(s,0,{...creature('Knight','{B}{B}',2,2)});const gm=put(s,0,creature('Gray Merchant of Asphodel','{3}{B}{B}',2,4,'When Gray Merchant of Asphodel enters, each opponent loses X life, where X is your devotion to black. You gain life equal to the life lost this way.'),'hand');
+ E.cast(s,0,gm.id,null);res(s);assert.equal(s.players[1].life,16);assert.equal(s.players[0].life,24);
+ // Windfall.
+ s=table();lands(s,0,island,3);for(let i=0;i<5;i++)put(s,1,forest,'hand');put(s,0,forest,'hand');E.cast(s,0,put(s,0,spell('Windfall','{2}{U}','Each player discards their hand, then draws cards equal to the greatest number of cards a player discarded this way.','Sorcery'),'hand').id,null);res(s);
+ assert.equal(s.players[0].hand.length,5);assert.equal(s.players[1].hand.length,5);
+ // Growth Spiral: pick a land from your hand.
+ s=table();lands(s,0,forest,1);lands(s,0,island,1);const gl=put(s,0,island,'hand');E.cast(s,0,put(s,0,spell('Growth Spiral','{G}{U}','Draw a card. You may put a land card from your hand onto the battlefield.'),'hand').id,null);res(s);
+ assert.equal(s.pending.mode,'handland');E.lookDone(s,0,[gl.id]);assert.ok(s.players[0].field.some(c=>c.id===gl.id));
+ // Command Beacon.
+ s=table();const cmdr=put(s,0,creature('Boss','{2}{G}',3,3),'commandZone');const cb=put(s,0,land2('Command Beacon','{T}: Add {C}.\n{T}, Sacrifice Command Beacon: Put your commander into your hand from the command zone.'));E.activate(s,0,cb.id,0);res(s);assert.ok(s.players[0].hand.some(c=>c.id===cmdr.id));
+ // Sensei's Divining Top: draw, then it goes on top.
+ s=table();lands(s,0,island,1);const top=put(s,0,{name:"Sensei's Divining Top",type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:"{1}: Look at the top three cards of your library, then put them back in any order.\n{T}: Draw a card, then put Sensei's Divining Top on top of its owner's library."});assert.equal(kind(top),'permanent');
+ E.activate(s,0,top.id,1);res(s);assert.equal(s.players[0].library[0].id,top.id);
+ // Garruk's Uprising: draws only with a big creature.
+ s=table();lands(s,0,forest,3);put(s,0,creature('Beast','{4}',4,4));const hh=s.players[0].hand.length;E.cast(s,0,put(s,0,{name:"Garruk's Uprising",type_line:'Enchantment',mana_cost:'{2}{G}',cmc:3,oracle_text:"When Garruk's Uprising enters, if you control a creature with power 4 or greater, draw a card.\nCreatures you control have trample."},'hand').id,null);res(s);assert.equal(s.players[0].hand.length,hh+1);
+ assert.equal(kind(creature('Morbid Opportunist','{2}{B}',1,3,'Whenever one or more other creatures die, draw a card. This ability triggers only once each turn.')),'creature');
 }
 // The page wires the new rules in.
 new Function(deckLabClient);
