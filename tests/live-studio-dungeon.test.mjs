@@ -110,7 +110,7 @@ const controls = readFileSync(new URL('../scripts/live-studio-controls.js', impo
 for (const k of ['data-tap="follow" data-key="F"', 'data-tap="share" data-key="Y"', 'data-tap="bookmark" data-key="B"', 'data-toggle="finale"', 'name="floorRewards"', 'name="showUnlocks"', 'mana-reset-week']) assert.ok(controls.includes(k), k);
 // Chat picks the path: after a boss, two doors (fixed by the floor, no draw).
 assert.deepEqual(doorsFor(2), ['vault', 'library']);
-assert.deepEqual(doorsFor(3), ['armory', 'forge']);
+assert.deepEqual(doorsFor(3), ['lab', 'crypt']);
 assert.deepEqual(doorsFor(2 + ROOMS.length / 2), doorsFor(2), 'doors cycle in a set order');
 let p = addMana(emptyDungeon(weekKey(WED)), 150, { ...S, roomRewards: 'library: Back issue spotlight' }, WED);
 const bossEv = p.events.find(e => e.kind === 'boss');
@@ -124,10 +124,10 @@ assert.throws(() => adjustDungeon(p.dungeon, { door: 2 }, WED), /Invalid door/);
 const roomS = { ...S, roomRewards: 'library: Back issue spotlight\nnope: x' };
 assert.deepEqual(parseRoomLines(roomS.roomRewards), { library: 'Back issue spotlight' });
 let pub2 = publicDungeon(picked, roomS, 0, WED);
-assert.equal(pub2.room.name, 'BACK ISSUE LIBRARY'); assert.equal(pub2.reward, 'Back issue spotlight');
+assert.equal(pub2.room.name, "LAST MONTH'S BOOKS"); assert.equal(pub2.reward, 'Back issue spotlight');
 assert.equal(pub2.relics.length, 1); assert.equal(pub2.relics[0].icon, relicFor(1).icon);
 assert.deepEqual(pub2.map.map(m => [m.floor, m.cleared, m.current, m.dark]), [[1, true, false, false], [2, false, true, false], [3, false, false, true], [4, false, false, true]]);
-assert.equal(pub2.map[1].room, 'BACK ISSUE LIBRARY');
+assert.equal(pub2.map[1].room, "LAST MONTH'S BOOKS");
 // No pick before the next flask fills: door 1 it is.
 const auto = addMana(p.dungeon, 200, S, WED);
 assert.equal(auto.dungeon.rooms[2], 'vault');
