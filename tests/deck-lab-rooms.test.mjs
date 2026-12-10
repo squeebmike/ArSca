@@ -19,6 +19,24 @@ const withForetell=structuredClone(r);
 withForetell.state.players[0].exile.push({id:'secret',name:'Hidden foretold spell',foretoldTurn:1});
 assert.equal(roomView(withForetell,0).state.players[0].exile[0].name,'Hidden foretold spell');
 assert.deepEqual(roomView(withForetell,1).state.players[1].exile[0],{foretoldTurn:1});
+// Ninjutsu uses the authenticated seat and reveals the card through the public ability only.
+{
+ const ninja={...bear,id:'guest-ninja',name:'Ninja of the Deep Hours',oracle_text:'Ninjutsu {U}',keywords:['Ninjutsu'],owner:1};
+ const attacker={...bear,id:'guest-attacker',owner:1,tapped:true};
+ const setup=structuredClone(r),state=setup.state;
+ state.active=state.priority=1;state.phase='block-priority';state.attackers=[attacker.id];state.defOf={[attacker.id]:0};
+ state.players[1].field=[attacker,{...forest,id:'guest-island',name:'Island',type_line:'Basic Land — Island'}];
+ state.players[1].hand=[ninja];
+ assert.throws(()=>applyRoomAction(setup,0,{type:'ninjutsu',args:[1,ninja.id,attacker.id]},setup.revision),/unblocked attacker/);
+ let playing=applyRoomAction(setup,1,{type:'ninjutsu',args:[0,ninja.id,attacker.id]},setup.revision);
+ assert.ok(roomView(playing,0).state.stack[0].card.name.includes(ninja.name));
+ assert.ok(roomView(playing,0).state.players[1].hand.every(c=>c.hidden));
+ playing=applyRoomAction(playing,1,{type:'pass',args:[0]},playing.revision);
+ playing=applyRoomAction(playing,0,{type:'pass',args:[0]},playing.revision);
+ const view=roomView(playing,0).state;
+ assert.equal(view.players[1].field.find(c=>c.id===ninja.id).tapped,true);
+ assert.equal(view.defOf[ninja.id],0);
+}
 const free={...structuredClone(r),mode:'table'};assert.throws(()=>applyRoomAction(free,1,{type:'manual',args:[{player:1,kind:'draw'}]},free.revision),/own cards/);
 const moved=applyRoomAction(free,0,{type:'manual',args:[{player:0,from:'field',to:'graveyard',id:f.id}]},free.revision);assert.equal(roomView(moved,1).state.players[1].graveyard[0].name,'Forest');
 const searching=applyRoomAction(moved,1,{type:'search'},moved.revision);assert(roomView(searching,1).state.players[0].library.every(c=>c.name));assert(roomView(searching,0).state.players[1].library.every(c=>c.hidden));const shuffled=applyRoomAction(searching,1,{type:'shuffle'},searching.revision);assert(roomView(shuffled,1).state.players[0].library.every(c=>c.hidden));assert.throws(()=>applyRoomAction(r,0,{type:'search'},r.revision),/not supported/);

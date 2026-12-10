@@ -40,7 +40,7 @@ const put=(s,p,c,zone='field',extra={})=>{const card={...E.clone(c),id:'t'+(++se
 const lands=(s,p,l,n)=>{for(let i=0;i<n;i++)put(s,p,l);};
 const both=s=>{E.pass(s,s.priority);E.pass(s,s.priority);};
 const toCombat=s=>{while(s.phase!=='attack')both(s);};
-const fight=(s,att,blocks)=>{toCombat(s);E.attack(s,s.active,att.map(c=>c.id));both(s);E.block(s,1-s.active,blocks);both(s);};
+const fight=(s,att,blocks)=>{toCombat(s);E.attack(s,s.active,att.map(c=>c.id));both(s);E.block(s,1-s.active,blocks);both(s);if(s.phase==='first-strike-priority'&&!s.pending)both(s);};
 
 // Flying, reach, menace, defender, haste, vigilance.
 {const s=table();const angel=put(s,0,creature('Serra Angel','{3}{W}{W}',4,4,'Flying, vigilance')),bear=put(s,1,creature('Bear','{1}{G}',2,2)),spider=put(s,1,creature('Spider','{1}{G}',1,4,'Reach'));

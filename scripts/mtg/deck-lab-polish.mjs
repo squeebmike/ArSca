@@ -36,8 +36,9 @@ function autoStep(){
  if(s.phase==='block'&&s.active===1)return mine.field.some(c=>Engine.isCreature(c)&&!c.tapped&&state.attackers.some(id=>{const a=state.players[1].field.find(x=>x.id===id);return a&&Engine.canBlock(c,a);}))?null:()=>Engine.block(s,0,{});
  if(s.priority!==0||['opening','discard','attack','block'].includes(s.phase))return null;
  // Holding only instants doesn't stop every step: stop when a spell is on the stack, in combat, or in your main phase.
+ if([...mine.hand,...mine.commandZone].some(c=>Engine.support(c).ninjutsu&&Engine.ninjutsuChoices(s,0,c).length))return null;
  const playable=mine.hand.filter(c=>canPlay(c,0,'hand'));
- if(playable.length&&(s.stack.length||['attack-priority','block-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
+ if(playable.length&&(s.stack.length||['attack-priority','block-priority','first-strike-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
  // Your main phase also stops for a usable ability (a planeswalker's loyalty ability, say) or a card on an adventure.
  if(s.active===0&&['main1','main2'].includes(s.phase)&&!s.stack.length&&(mine.field.some(c=>(Engine.support(c).abilities||[]).some((a,i)=>Engine.canActivate(s,0,c,i))||s.phase==='main1'&&Engine.support(c).vehicle&&Engine.canCrew(s,0,c))||mine.exile.some(c=>c.onAdventure&&canPlay(c,0,'exile'))))return null;
  return ()=>Engine.pass(s,0);

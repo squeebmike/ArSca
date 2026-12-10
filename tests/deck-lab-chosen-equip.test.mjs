@@ -966,6 +966,29 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  s.turn++;assert.equal(E.canAlt(s,0,theft,'prowl'),false);
 }
 
+// Ninjutsu can replace a first striker before the regular combat damage step.
+{const s=table();lands(s,0,island,2);
+ const striker=put(s,0,creature('First striker','{2}{W}',2,2,'First strike'));
+ const ninja=put(s,0,{...creature('Ninja of the Deep Hours','{3}{U}',2,2,'Ninjutsu {1}{U}\nWhenever this creature deals combat damage to a player, you may draw a card.','Creature — Human Ninja'),keywords:['Ninjutsu']},'hand');
+ toCombat(s);E.attack(s,0,[striker.id]);both(s);assert.equal(E.ninjutsuChoices(s,0,ninja).length,0);
+ E.block(s,1,{});both(s);assert.equal(s.phase,'first-strike-priority');assert.equal(s.players[1].life,18);
+ E.ninjutsu(s,0,ninja.id,striker.id);assert.ok(s.players[0].hand.includes(striker));assert.ok(s.players[0].hand.includes(ninja));
+ both(s);assert.ok(ninja.tapped);assert.ok(s.attackers.includes(ninja.id));both(s);
+ assert.equal(s.players[1].life,16);assert.ok(s.players[0].field.includes(ninja));
+}
+
+// Commander ninjutsu uses its ability cost and preserves commander damage and the Ninja trigger.
+{const s=table();lands(s,0,island,1);lands(s,0,swamp,1);
+ const lurker=put(s,0,elf('Unblocked Elf',1,1));
+ const yuriko=put(s,0,{...creature("Yuriko, the Tiger's Shadow",'{1}{U}{B}',1,3,
+ "Commander ninjutsu {U}{B}\nWhenever a Ninja you control deals combat damage to a player, reveal the top card of your library and put that card into your hand. Each opponent loses life equal to that card's mana value.",'Legendary Creature — Human Ninja'),keywords:['Commander ninjutsu']},'commandZone',{isCommander:true,commandCasts:4});
+ const revealed=s.players[0].library[0];revealed.cmc=5;
+ toCombat(s);E.attack(s,0,[lurker.id]);both(s);E.block(s,1,{});
+ E.ninjutsu(s,0,yuriko.id,lurker.id);both(s);assert.equal(yuriko.commandCasts,4);
+ both(s);assert.equal(s.players[1].commanderDamage[yuriko.id],1);assert.equal(s.players[1].life,19);
+ both(s);assert.equal(s.players[1].life,14);assert.ok(s.players[0].hand.includes(revealed));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

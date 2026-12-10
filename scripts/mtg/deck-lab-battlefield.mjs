@@ -301,6 +301,8 @@ function cardActions(c,zone,button){
  if(zone==='field'&&me.field.includes(c)&&prof.room)prof.room.doors.forEach((door,i)=>{
   if(!(c.roomDoors&(1<<i)))button('Unlock '+door.name+' '+door.cost,()=>act(()=>Engine.unlock(state,0,c.id,i)),Engine.canUnlock(state,0,c,i));
  });
+ if((zone==='hand'||zone==='commandZone')&&prof.ninjutsu)for(const attacker of Engine.ninjutsuChoices(state,0,c))
+  button((prof.ninjutsu.command?'Commander ninjutsu':'Ninjutsu')+' '+prof.ninjutsu.cost+' · return '+attacker.name,()=>act(()=>Engine.ninjutsu(state,0,c.id,attacker.id)),true);
  if(zone==='field'&&prof.station)for(const worker of Engine.stationChoices(state,0,c)){
   button('Station · tap '+worker.name,()=>act(()=>Engine.station(state,0,c.id,worker.id)),true);
  }
@@ -372,7 +374,7 @@ function drawBoardLines(){
 }
 function targetLabel(target){if(Array.isArray(target))return target.filter(Boolean).map(targetLabel).join(' and ');if(!target)return 'none';if(target==='player0')return 'You';if(target==='player1')return 'Opponent';for(let p=0;p<2;p++){const c=state.players[p].field.find(c=>c.id===target);if(c)return (p?'Opponent’s ':'Your ')+c.name;}return 'Target left the battlefield';}
 function phaseLabel(value){return ({opening:'Opening hands',upkeep:'Upkeep',draw:'Draw step',main1:'Precombat main',main2:'Postcombat main','begin-combat':'Beginning combat',attack:'Declare attackers','attack-priority':'Attackers declared',block:'Declare blockers','block-priority':'Blockers declared','end-combat':'End of combat',end:'End step',discard:'Cleanup discard'})[value]||value;}
-function phaseRail(){const shown=!rulesTable()&&state.phase!=='opening'?{...state,phase:state.tableStep||'main1'}:state;const phases=[['opening','Opening'],['beginning','Beginning'],['main1','Main 1'],['combat','Combat'],['main2','Main 2'],['end','Ending']],active=shown.phase==='opening'?'opening':['upkeep','draw'].includes(shown.phase)?'beginning':/combat|attack|block/.test(shown.phase)?'combat':['discard','end','cleanup-priority'].includes(shown.phase)?'end':shown.phase;$('dl-phases').innerHTML=phases.map(([id,label])=>'<span '+(active===id?'aria-current="step"':'')+'>'+label+'</span>').join('');}
+function phaseRail(){const shown=!rulesTable()&&state.phase!=='opening'?{...state,phase:state.tableStep||'main1'}:state;const phases=[['opening','Opening'],['beginning','Beginning'],['main1','Main 1'],['combat','Combat'],['main2','Main 2'],['end','Ending']],active=shown.phase==='opening'?'opening':['upkeep','draw'].includes(shown.phase)?'beginning':/combat|attack|block|first-strike/.test(shown.phase)?'combat':['discard','end','cleanup-priority'].includes(shown.phase)?'end':shown.phase;$('dl-phases').innerHTML=phases.map(([id,label])=>'<span '+(active===id?'aria-current="step"':'')+'>'+label+'</span>').join('');}
 window.addEventListener('resize',()=>requestAnimationFrame(drawBoardLines));
 document.addEventListener('keydown',e=>{if(!state||$('dl-inspect').open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!$('deck-lab').classList.contains('dl-playing'))return;if(e.key==='Escape'&&(intent||pendingBlocker)){intent=null;pendingBlocker=null;render();}if(e.code==='Space'&&!intent&&!/BUTTON|A|SUMMARY/.test(e.target.tagName)){const next=$('dl-controls').querySelector('.dl-primary');if(next&&!next.disabled){e.preventDefault();next.click();}}});
 `;
