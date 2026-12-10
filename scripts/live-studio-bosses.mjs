@@ -189,7 +189,7 @@ export const bossById = id => BOSSES[id] || BOSSES[DEFAULT_BOSS];
 
 // Draws a boss as 8-bit art: the cartoon onto a tiny canvas, shown big with
 // pixelated scaling (CSS image-rendering: pixelated on the canvas).
-export function drawBoss(canvas, id, { size = 48 } = {}) {
+export function drawBoss(canvas, id, { size = 48, holiday = false } = {}) {
   if (!canvas?.getContext) return Promise.resolve(false);
   canvas.width = size; canvas.height = size;
   const ctx = canvas.getContext('2d');
@@ -197,6 +197,25 @@ export function drawBoss(canvas, id, { size = 48 } = {}) {
     const img = new Image();
     img.onload = () => { ctx.clearRect(0, 0, size, size); ctx.imageSmoothingEnabled = false; ctx.drawImage(img, 0, 0, size, size); resolve(true); };
     img.onerror = () => resolve(false);
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(bossById(id).svg);
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(holiday ? holidaySvg(id) : bossById(id).svg);
   });
 }
+
+// HOLIDAY HAVOC (2026-12-16 and 12-23, store: "Regulars in holiday outfits"): the same regulars, dressed up for
+// the season -- a layer over each boss's own art (Santa hats, elf hats, antlers, a red nose, a scarf). Original art.
+const santa = (cx, y, w = 26, flop = 1) => `<path d="M${cx - w / 2} ${y + 6} Q${cx - 2} ${y - 9} ${cx + flop * 15} ${y - 2} Q${cx + 4} ${y - 1} ${cx + w / 2} ${y + 6} Z" fill="#d4202c" ${ink}/><rect x="${cx - w / 2 - 2}" y="${y + 3}" width="${w + 4}" height="7" rx="3.5" fill="#f4f4f4" ${ink}/><circle cx="${cx + flop * 15}" cy="${y - 2}" r="4" fill="#f4f4f4" ${ink}/>`;
+const elf = (cx, y, w = 26) => `<path d="M${cx - w / 2} ${y + 6} L${cx + 6} ${y - 12} L${cx + w / 2} ${y + 6} Z" fill="#1f8a3c" ${ink}/><rect x="${cx - w / 2 - 2}" y="${y + 3}" width="${w + 4}" height="6" rx="3" fill="#d4202c" ${ink}/><circle cx="${cx + 6}" cy="${y - 13}" r="3" fill="#ffd23a" ${ink}/>`;
+const antlers = (cx, y) => [-1, 1].map(s => `<path d="M${cx + s * 8} ${y + 4} L${cx + s * 14} ${y - 10} M${cx + s * 12} ${y - 5} L${cx + s * 20} ${y - 8} M${cx + s * 13} ${y - 8} L${cx + s * 10} ${y - 15}" fill="none" stroke="#7a4a22" stroke-width="4" stroke-linecap="round"/>`).join('');
+const nose = (x, y) => `<circle cx="${x}" cy="${y}" r="3.6" fill="#ff2a2a" ${ink}/><circle cx="${x - 1.2}" cy="${y - 1.2}" r="1" fill="#fff"/>`;
+const scarf = (cx, y, w = 26) => `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="6" rx="3" fill="#d4202c" ${ink}/><path d="M${cx + w / 2 - 8} ${y + 4} l2 12 h6 l-2 -12 Z" fill="#d4202c" ${ink}/><path d="M${cx - w / 2 + 4} ${y + 1} v4 M${cx - 4} ${y + 1} v4 M${cx + 4} ${y + 1} v4" stroke="#f4f4f4" stroke-width="2"/>`;
+export const HOLIDAY_OUTFITS = Object.freeze({
+  fister: santa(30, 10) + scarf(31, 39, 24),
+  iceberg: antlers(32, 13) + nose(32, 30),
+  fisterclaws: elf(31, 13),
+  smashley: santa(32, 10, 28) + scarf(32, 41, 22),
+  prettyhippie: antlers(32, 14) + nose(32, 32),
+  fisterink: elf(31, 14) + scarf(32, 42, 24),
+  squirrel: santa(32, 12, 22, -1),
+});
+// A boss's art with its holiday outfit on top (any boss without one comes back as it is).
+export const holidaySvg = id => { const s = bossById(id).svg, o = HOLIDAY_OUTFITS[id]; return o ? s.replace(/<\/svg>$/, `${o}</svg>`) : s; };

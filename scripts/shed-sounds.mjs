@@ -8,6 +8,7 @@ const LAP = 150;
 const TUNE = [523, 0, 659, 784, 0, 659, 523, 0, 587, 0, 698, 880, 0, 698, 587, 0, 523, 0, 659, 784, 1047, 0, 784, 659, 587, 659, 523, 0, 392, 0, 523, 0];
 const BASS = [131, 131, 165, 165, 147, 147, 196, 196];
 
+const HOLIDAY = new Set(['THE GINGERBREAD SHED', 'THE ICE RINK SHED', 'THE TOY WORKSHOP', 'THE TANGLED LIGHTS SHED', 'THE BURNT COOKIE SHED', 'THE CHIMNEY SHED', 'THE SNOW GLOBE SHED']);
 export function createShedSounds(getCtx) {
   let bed = null, bedKind = '', lastStep = -1, lastU = -1, master = null;
   const ctx = () => { try { return getCtx(); } catch { return null; } };
@@ -22,8 +23,9 @@ export function createShedSounds(getCtx) {
     else { src = a.createBufferSource(); src.buffer = noiseBuf(a); src.loop = true;
       if (kind === 'rain') { f.type = 'highpass'; f.frequency.value = 900; }
       else if (kind === 'wind') { f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.8; lfo = a.createOscillator(); lfo.frequency.value = 0.09; const lg = a.createGain(); lg.gain.value = 220; lfo.connect(lg).connect(f.frequency); lfo.start(); }
+      else if (kind === 'fire') { f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 0.6; }
       else { f.type = 'lowpass'; f.frequency.value = 260; } }
-    src.connect(f).connect(g); src.start(); g.gain.linearRampToValueAtTime({ rain: 0.5, wind: 0.6, street: 0.35, hum: 0.12 }[kind] || 0.3, a.currentTime + 2);
+    src.connect(f).connect(g); src.start(); g.gain.linearRampToValueAtTime({ rain: 0.5, wind: 0.6, street: 0.35, hum: 0.12, fire: 0.25 }[kind] || 0.3, a.currentTime + 2);
     bed = { src, g, lfo };
   }
   function stopBed() { if (!bed) return; const { src, g, lfo } = bed; bed = null; bedKind = ''; try { g.gain.setTargetAtTime(0, g.context.currentTime, 0.4); setTimeout(() => { try { src.stop(); lfo?.stop(); g.disconnect(); } catch {} }, 2000); } catch {} }
@@ -36,7 +38,7 @@ export function createShedSounds(getCtx) {
   function tick(shed, vol, tm) {
     const a = ctx(); if (!a || a.state === 'suspended') return;
     if (shed !== lastShed) { lastShed = shed; lastU = -1; lastStep = -1; }
-    const want = !vol ? '' : { 'THE STORM SHED': 'rain', 'THE SNOWED-IN SHED': 'wind', 'THE NIGHT SHIFT SHED': 'hum', 'THE GARAGE': 'street' }[shed] || '';
+    const want = !vol ? '' : { 'THE STORM SHED': 'rain', 'THE SNOWED-IN SHED': 'wind', 'THE NIGHT SHIFT SHED': 'hum', 'THE GARAGE': 'street', 'THE ICE RINK SHED': 'wind', 'THE SNOW GLOBE SHED': 'wind', 'THE CHIMNEY SHED': 'fire', 'THE TANGLED LIGHTS SHED': 'hum', 'THE TOY WORKSHOP': 'street', 'THE BURNT COOKIE SHED': 'fire', 'THE GINGERBREAD SHED': 'wind' }[shed] || '';
     out(a, vol * 0.5); if (want !== bedKind) startBed(a, want);
     if (!vol) { lastStep = -1; lastU = -1; return; }
     // The 8-bit shed's tune, on the clock (four steps a second), quietly.
@@ -45,6 +47,8 @@ export function createShedSounds(getCtx) {
     const u = ((tm % LAP) + LAP) % LAP, crossed = x => lastU >= 0 && ((lastU < x && u >= x) || (lastU > u && (x >= lastU || x < u)));
     if (shed === 'THE STORM SHED') { const k = tm % 37; if (lastU >= 0 && lastU % 37 > k) burst(a, 3, 160, 0.9); }
     if (shed === 'THE BIG SHED') { const k = tm % 40; if (lastU >= 0 && lastU % 40 > k) for (let i = 0; i < 6; i++) blip(a, 1180, 0.18, i * 0.45, 'square', 0.15); }
+    // HOLIDAY HAVOC: sleigh bells go by every 30 s on the clock (quietly), in every holiday shed.
+    if (HOLIDAY.has(shed)) { const k = tm % 30; if (lastU >= 0 && lastU % 30 > k) for (let i = 0; i < 10; i++) { blip(a, 2640 + (i % 3) * 180, 0.12, i * 0.11, 'triangle', 0.08); blip(a, 3960, 0.06, i * 0.11 + 0.03, 'sine', 0.05); } }
     if (shed === 'THE GARAGE') {
       // Birds while they're on the line (5-44 and 92-140), a few chirps in turn; the dogs; the paperboy's bell and the paper.
       for (const x of [8.5, 13.2, 19.7, 27.1, 33.4, 41, 96.5, 104.3, 113.8, 125.6, 133.1]) if (crossed(x)) chirp(a, 0);
@@ -52,7 +56,7 @@ export function createShedSounds(getCtx) {
       for (const x of [86.4, 138.4]) if (crossed(x)) { blip(a, 2100, 0.25, 0, 'sine', 0.18); blip(a, 2100, 0.25, 0.16, 'sine', 0.18); }
       if (crossed(90.0)) { burst(a, 0.18, 2400, 1.0); blip(a, 90, 0.2, 0, 'sine', 0.5); }
     }
-    lastU = shed === 'THE STORM SHED' || shed === 'THE BIG SHED' ? tm : u;
+    lastU = shed === 'THE STORM SHED' || shed === 'THE BIG SHED' || HOLIDAY.has(shed) ? tm : u;
   }
   return { tick, stop() { stopBed(); } };
 }

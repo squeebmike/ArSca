@@ -1,0 +1,51 @@
+// HOLIDAY HAVOC (store, 2026-12-10: "Do the sheds for the 16th. We will do them both weeks before Christmas ...
+// Christmas gone wrong ... Same sheds, Christmas Eve upgrade ... Regulars in holiday outfits ... something different
+// for each shed that makes sense"). All on the clock: nothing by chance.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const D = await import('../scripts/live-studio-dungeon.mjs');
+const F = await import('../scripts/shed-crawl-fp.mjs');
+const B = await import('../scripts/live-studio-bosses.mjs');
+
+// The set: seven holiday sheds, the regulars as bosses, both weeks before Christmas.
+const set = D.DUNGEON_SETS.wk1217;
+assert.equal(set.week, '2026-12-16'); assert.equal(set.holiday, true); assert.equal(set.sheds.length, 7);
+assert.deepEqual([...D.HOLIDAY_SHEDS], set.sheds);
+assert.equal(D.crawlSetFor({ crawlSet: '' }, '2026-12-16'), 'wk1217');
+assert.equal(D.crawlSetFor({ crawlSet: '' }, '2026-12-23'), 'wk1217', 'the same sheds the second week');
+assert.equal(D.crawlSetFor({ crawlSet: '' }, '2026-12-09'), 'wk1210');
+assert.ok(D.isHolidaySet('wk1217') && !D.isHolidaySet('wk1210') && !D.isHolidaySet(''));
+assert.ok(D.isChristmasEve(new Date(2026, 11, 23, 12).getTime()) && !D.isChristmasEve(new Date(2026, 11, 16, 12).getTime()));
+assert.ok(F.isEveAt(new Date(2026, 11, 23, 12).getTime()) && !F.isEveAt(new Date(2026, 11, 16, 12).getTime()));
+for (const id of set.bosses) assert.ok(B.BOSSES[id], 'a regular: ' + id);
+
+// Each shed: its own big moment comes round on the clock, and its own sale reaction.
+const own = { 'THE GINGERBREAD SHED': 'crumble', 'THE ICE RINK SHED': 'resurfacer', 'THE TOY WORKSHOP': 'jam', 'THE TANGLED LIGHTS SHED': 'fuse', 'THE BURNT COOKIE SHED': 'smoke', 'THE CHIMNEY SHED': 'soot', 'THE SNOW GLOBE SHED': 'shake' };
+const reactions = new Set();
+for (const shed of set.sheds) {
+  let hit = false; for (let t = 0; t < 400; t += 0.5) if (F.momentAt(shed, t)?.kind === own[shed]) hit = true;
+  assert.ok(hit, shed + ' gets its ' + own[shed]);
+  assert.deepEqual(F.momentAt(shed, 1234.5), F.momentAt(shed, 1234.5));
+  assert.ok(F.HOLIDAY_SALE[shed] && F.HOLIDAY_SALE_LEN[F.HOLIDAY_SALE[shed]] > 0, shed + ' reacts to a sale');
+  reactions.add(F.HOLIDAY_SALE[shed]);
+  // Its other thirds stay in the season too.
+  for (const s of F.sectionSurfaces(shed, F.crawlKey(2, true))) assert.ok(set.sheds.some(h => JSON.stringify(F.sectionSurfaces(h, 1)[0]) === JSON.stringify(s)), shed + ': ' + JSON.stringify(s));
+}
+assert.equal(reactions.size, 7, 'something different for each shed');
+assert.deepEqual([...F.HOLIDAY_MOMENTS].sort(), Object.values(own).sort());
+
+// Christmas Eve week: the tables and bins turn into presents.
+const L = F.layoutFor(F.crawlKey(3, true)), kinds = eve => F.propsFor(L, F.crawlKey(3, true), 'THE TOY WORKSHOP', eve).map(p => p.kind);
+assert.ok(kinds(false).includes('table') && !kinds(true).includes('table') && kinds(true).filter(k => k.startsWith('present')).length > kinds(false).filter(k => k.startsWith('present')).length);
+
+// The regulars in holiday outfits: a layer over their own art, the same art otherwise.
+for (const id of set.bosses) { const s = B.holidaySvg(id); assert.ok(s.startsWith(B.bossById(id).svg.replace(/<\/svg>$/, '')) && s.length > B.bossById(id).svg.length, id); }
+assert.equal(B.holidaySvg('scalper'), B.bossById('scalper').svg);
+
+// Wired in: the crawl window, the green screen and the overlay call the shed's reaction with the buyer; no chance anywhere.
+const src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), ov = fs.readFileSync('scripts/live-studio-overlay.mjs', 'utf8'), bg = fs.readFileSync('scripts/shed-background.mjs', 'utf8'), snd = fs.readFileSync('scripts/shed-sounds.mjs', 'utf8');
+assert.ok(src.includes("holiday(buyer = '')") && ov.includes('stats?.dungeon?.holiday){const b=e.buyer||\'\';fp?.holiday?.(b);front?.holiday?.(b);}') && bg.includes("fp?.holiday?.(m.effect.buyer || '')"));
+assert.ok(ov.includes('{holiday:hol}') && bg.includes('holiday: !!d.holiday'));
+for (const s of [src, snd, fs.readFileSync('scripts/live-studio-bosses.mjs', 'utf8')]) assert.ok(!/Math\.random/.test(s), 'on the clock, never chance');
+const ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8'); assert.ok(ctl.includes('wk1217'));
+console.log('holiday havoc checks passed');

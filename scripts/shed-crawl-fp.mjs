@@ -57,9 +57,17 @@ const PALETTES = {
   'THE OVERGROWN SHED': { a: [96, 100, 52], b: [78, 84, 42], gap: [26, 40, 14], floor: [60, 78, 36], ceil: [22, 34, 14], fog: [6, 14, 4] },
   'THE NIGHT SHIFT SHED': { a: [60, 52, 92], b: [48, 42, 76], gap: [14, 10, 30], floor: [36, 32, 54], ceil: [12, 10, 22], fog: [4, 2, 12] },
   'THE BIG SHED': { a: [140, 86, 44], b: [118, 72, 36], gap: [44, 24, 10], floor: [88, 64, 42], ceil: [32, 22, 14], fog: [12, 8, 4] },
+  // HOLIDAY HAVOC (the 16th and the 23rd, 2026-12-10: "Christmas gone wrong"): each its own walls (style).
+  'THE GINGERBREAD SHED': { a: [168, 98, 46], b: [150, 86, 40], gap: [96, 52, 22], floor: [200, 60, 60], ceil: [120, 70, 34], fog: [20, 10, 6], style: 'ginger' },
+  'THE ICE RINK SHED': { a: [150, 196, 226], b: [128, 176, 210], gap: [200, 230, 250], floor: [190, 220, 240], ceil: [30, 40, 60], fog: [16, 26, 40], style: 'ice' },
+  'THE TOY WORKSHOP': { a: [150, 36, 40], b: [30, 110, 56], gap: [50, 20, 14], floor: [120, 80, 46], ceil: [24, 18, 22], fog: [12, 6, 6], style: 'workshop' },
+  'THE TANGLED LIGHTS SHED': { a: [70, 48, 34], b: [58, 40, 28], gap: [22, 14, 10], floor: [100, 28, 34], ceil: [10, 10, 16], fog: [6, 4, 10], style: 'lights' },
+  'THE BURNT COOKIE SHED': { a: [226, 222, 212], b: [212, 206, 196], gap: [150, 146, 140], floor: [200, 196, 188], ceil: [70, 66, 62], fog: [30, 28, 26], style: 'kitchen' },
+  'THE CHIMNEY SHED': { a: [150, 50, 40], b: [128, 42, 34], gap: [60, 56, 54], floor: [120, 44, 36], ceil: [24, 18, 16], fog: [14, 8, 6], style: 'chimney' },
+  'THE SNOW GLOBE SHED': { a: [206, 220, 236], b: [188, 204, 224], gap: [140, 160, 190], floor: [226, 234, 244], ceil: [150, 180, 220], fog: [40, 56, 80], style: 'globe' },
 };
 // The weather each of next week's sheds always has (the others go by the time of year).
-const SHED_WEATHER = { 'THE SNOWED-IN SHED': 'snow', 'THE STORM SHED': 'storm', 'THE 8-BIT SHED': 'rain', 'THE OVERGROWN SHED': 'clear', 'THE GARAGE': 'clear' };
+const SHED_WEATHER = { 'THE GINGERBREAD SHED': 'snow', 'THE ICE RINK SHED': 'snow', 'THE TOY WORKSHOP': 'snow', 'THE TANGLED LIGHTS SHED': 'snow', 'THE BURNT COOKIE SHED': 'snow', 'THE CHIMNEY SHED': 'snow', 'THE SNOW GLOBE SHED': 'snow', 'THE SNOWED-IN SHED': 'snow', 'THE STORM SHED': 'storm', 'THE 8-BIT SHED': 'rain', 'THE OVERGROWN SHED': 'clear', 'THE GARAGE': 'clear' };
 export const shedWeather = shed => SHED_WEATHER[shed] || '';
 // Store, 2026-11-11: "the sheds need to vary". Every floor gets its own
 // layout, made from the floor number (a fixed seed -- the same floor is
@@ -250,6 +258,9 @@ const SURFACES = {
   'THE 8-BIT SHED': { f: 'arcadecarpet', c: 'nessky' }, 'THE SNOWED-IN SHED': { f: 'snow', c: 'rafters' }, 'THE GARAGE': { f: 'concrete', c: 'tin' },
   'THE STORM SHED': { f: 'wet', c: 'tin' }, 'THE OVERGROWN SHED': { f: 'moss', c: 'rafters' }, 'THE NIGHT SHIFT SHED': { f: 'carpet', c: 'drop' },
   'THE BIG SHED': { f: 'planks', c: 'rafters' },
+  'THE GINGERBREAD SHED': { f: 'candy', c: 'icingroof' }, 'THE ICE RINK SHED': { f: 'ice', c: 'lightsceil' }, 'THE TOY WORKSHOP': { f: 'planks', c: 'lightsceil' },
+  'THE TANGLED LIGHTS SHED': { f: 'carpet', c: 'lightsceil' }, 'THE BURNT COOKIE SHED': { f: 'checker', c: 'drop' }, 'THE CHIMNEY SHED': { f: 'hearth', c: 'rafters' },
+  'THE SNOW GLOBE SHED': { f: 'snow', c: 'globeglass' },
 };
 function surfaceTex(kind) {
   const n = (x, y, k) => ((x * 73856093) ^ (y * 19349663) ^ (k * 83492791)) >>> 0;
@@ -282,6 +293,14 @@ function surfaceTex(kind) {
       else if (kind === 'rafters') { c = [34, 26, 20]; if ((x & 15) < 4) c = [92, 62, 38]; if ((x & 15) === 3) c = [50, 32, 20]; }
       else if (kind === 'tin') { c = (x >> 1) % 2 ? [92, 96, 104] : [70, 74, 80]; if ((x * 3 + y) % 29 === 0) c = [130, 74, 40]; }
       else if (kind === 'tarp') { c = [40, 70, 130]; if ((x + y) % 11 === 0) c = [30, 54, 104]; }
+      // The holiday sheds' floors and ceilings: peppermint tiles, rink ice, a brick hearth, icing on a gingerbread roof,
+      // strings of bulbs overhead, the snow globe's glass sky.
+      else if (kind === 'candy') { const cx = (x & 15) - 7.5, cy = (y & 15) - 7.5, d = Math.hypot(cx, cy), a = Math.atan2(cy, cx); c = d > 7.4 ? [120, 30, 34] : (Math.floor((a + d * 0.35) / (Math.PI / 4)) + 8) % 2 ? [236, 236, 236] : [214, 36, 46]; }
+      else if (kind === 'ice') { c = [196, 226, 244]; if ((x * 3 + y * 5) % 23 === 0 || (x - y + 64) % 31 === 0) c = [236, 248, 255]; if (Math.abs(((x + y * 2) % 32) - 16) < 1) c = [168, 204, 230]; }
+      else if (kind === 'hearth') { const bx = (x + ((y >> 2) % 2) * 4) & 7, by = y & 3; c = bx === 0 || by === 0 ? [70, 62, 58] : [150 - (x * y % 7) * 4, 54, 42]; }
+      else if (kind === 'icingroof') { c = (x >> 3) % 2 ? [132, 76, 36] : [118, 68, 32]; const drip = 3 + ((x * 7) % 5) + (x % 4 === 0 ? 3 : 0); if ((y & 15) < drip) c = [246, 244, 240]; if ((y & 15) === 0 && x % 6 === 2) c = [230, 40, 60]; }
+      else if (kind === 'lightsceil') { c = [14, 12, 20]; for (const k of [0, 1]) { const wy = Math.round(8 + k * 14 + Math.sin(x / 32 * Math.PI * 2 + k * 2) * 3); if (y === wy) c = [30, 70, 40]; if (y === wy + 1 && x % 4 === k * 2) c = [[255, 60, 60], [255, 220, 60], [80, 220, 120], [80, 160, 255]][(x >> 2) % 4]; } px(x, y, c); continue; }
+      else if (kind === 'globeglass') { c = [150 + (y >> 1), 182 + (y >> 2), 226]; if ((x * 13 + y * 7) % 41 === 0) c = [252, 252, 255]; px(x, y, c); continue; }
       else { c = [170, 166, 150]; if ((x & 15) === 0 || (y & 15) === 0) c = [96, 94, 86]; if (Math.hypot(x - 22, y - 9) < 3) c = [140, 120, 70]; }
       const k = noise(x, y, kind.length, 18);
       px(x, y, [c[0] + k, c[1] + k, c[2] + k]);
@@ -300,6 +319,8 @@ const SECTION_FLOORS = [{ f: 'checker', c: 'drop' }, { f: 'tile', c: 'tin' }, { 
 export function sectionSurfaces(shed, floor) {
   const base = SURFACES[shed] || SURFACES['GARDEN SHED'];
   if (shed === EIGHT_BIT) return [base, base, base];
+  // A holiday shed's other thirds come from the other holiday sheds (snow, ice, candy, hearth), never a plain shed's.
+  if (PALETTES[shed]?.style) { const pool = Object.keys(PALETTES).filter(k => PALETTES[k].style && k !== shed).map(k => SURFACES[k]).filter(x => x && x.f !== base.f && x.c !== base.c), k = Math.max(1, Math.floor(floor) || 1), two = pool[k % pool.length], rest = pool.filter(x => x.f !== two.f && x.c !== two.c); return [base, two, rest[(k + 1) % rest.length] || two]; }
   // Each third differs from the others in floor AND ceiling.
   const k = Math.max(1, Math.floor(floor) || 1), pool = SECTION_FLOORS.filter(x => x.f !== base.f && x.c !== base.c);
   const two = pool[k % pool.length], rest = pool.filter(x => x.f !== two.f && x.c !== two.c);
@@ -420,16 +441,43 @@ const FONT = { 'W': '101101111111101', 'I': '111010010010111', '8': '11110111110
 function text(px, x, y, str, col) { [...str].forEach((ch, k) => { const g = FONT[ch]; if (!g) return; for (let i = 0; i < 15; i++) if (g[i] === '1') px(x + k * 4 + (i % 3), y + Math.floor(i / 3), col); }); }
 // Stone brick for the dungeon (no chance: the speckle is a fixed hash).
 function stoneTex(px) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7, h = ((x * 73856093) ^ (y * 19349663)) >>> 0, k = (h % 17) - 8; px(x, y, bx === 0 || by === 0 ? [24, 22, 28] : [72 + k, 70 + k, 80 + k]); if (h % 61 === 0) px(x, y, [54, 80, 44]); } }
+// THE HOLIDAY SHEDS' WALLS (2026-12-10): gingerbread with icing and gumdrops, ice blocks, the workshop's red and green
+// planks under a candy stripe, boards wrapped in tangled lights, kitchen tile going brown from the smoke, sooty
+// chimney brick, the snow globe's frosted boards. The other textures (shelves, racks, posters) sit on these.
+const BULBS = [[255, 60, 60], [255, 220, 60], [80, 220, 120], [80, 160, 255], [255, 120, 220]];
+function holidayWall(p) {
+  const h = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 100;
+  if (p.style === 'ginger') return px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, (x >> 3) % 2 ? p.a : p.b);
+    for (let x = 7; x < T; x += 8) for (let y = 0; y < T; y++) if ((y >> 1) % 2) px(x, y, [246, 244, 238]);
+    for (let x = 0; x < T; x++) { const z = Math.abs((x % 6) - 3); px(x, 2 + z, [250, 250, 246]); px(x, 26 + z, [250, 250, 246]); }
+    [[4, 12, 0], [12, 18, 1], [20, 11, 2], [27, 17, 4]].forEach(([x, y, k]) => { fill(px, x, y, 3, 3, BULBS[k]); px(x, y, [255, 255, 255]); }); };
+  if (p.style === 'ice') return px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; px(x, y, bx === 0 || by === 0 ? p.gap : by === 1 ? [226, 244, 255] : h(x, y) < 6 ? [236, 248, 255] : (x + y) % 9 === 0 ? p.b : p.a); }
+    for (let k = 0; k < 9; k++) { px(5 + k, 20 + (k >> 1), [96, 140, 180]); px(22 - (k >> 1), 4 + k, [96, 140, 180]); } };
+  if (p.style === 'workshop') return px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) px(x, y, (x >> 3) % 2 ? p.a : p.b); for (let x = 7; x < T; x += 8) fill(px, x, 0, 1, T, p.gap);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < T; x++) px(x, y, ((x + y) >> 1) % 2 ? [240, 240, 240] : [220, 30, 40]); fill(px, 0, 4, T, 1, [60, 30, 20]);
+    fill(px, 3, 14, 26, 1, [90, 60, 36]); [[5, 10, [255, 210, 60]], [13, 9, [80, 160, 255]], [21, 10, [240, 240, 240]]].forEach(([x, y, c]) => fill(px, x, y, 5, 4, c)); };
+  if (p.style === 'lights') return px => { for (let x = 0; x < T; x++) for (let y = 0; y < T; y++) px(x, y, (x >> 3) % 2 ? p.a : p.b); for (let x = 7; x < T; x += 8) fill(px, x, 0, 1, T, p.gap);
+    // Three strands, tangled: they wander across each other; a bulb every few pixels.
+    [[6, 0.7, 0], [15, 1.3, 2], [24, 0.9, 4]].forEach(([y0, f, ph], s) => { for (let x = 0; x < T; x++) { const y = Math.round(y0 + Math.sin(x / T * Math.PI * 2 * f + ph) * 5 + Math.sin(x * 0.7 + s) * 1.2); px(x, y, [20, 60, 30]); if ((x + s * 2) % 5 === 0) { const c = BULBS[(x + s) % 5]; px(x, y + 1, c); px(x, y + 2, c); px(x - 1, y + 1, c.map(v => v * 0.6)); } } }); };
+  if (p.style === 'kitchen') return px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 2) % 2) * 4) & 7, by = y & 3, smoke = Math.max(0, 1 - y / 14) * (0.55 + 0.25 * Math.sin(x * 0.4)); let c = bx === 0 || by === 0 ? p.gap : by === 1 ? [244, 242, 236] : p.a; px(x, y, c.map(v => v * (1 - smoke * 0.6) + 40 * smoke * 0.3)); }
+    for (let x = 0; x < T; x++) px(x, 18, [200, 40, 40]); };
+  if (p.style === 'chimney') return px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 2) % 2) * 4) & 7, by = y & 3, soot = Math.max(0, 1 - y / 20) * 0.7 + (h(x, y) < 8 ? 0.3 : 0); const c = bx === 0 || by === 0 ? p.gap : by === 1 ? [176, 70, 56] : (x * 3 + y) % 11 === 0 ? p.b : p.a; px(x, y, c.map(v => v * (1 - soot))); }
+    for (let x = 2; x < 30; x++) { px(x, 26, [60, 34, 20]); px(x, 27, [90, 52, 30]); } };
+  // the snow globe: frosted pale boards, a snow drift along the bottom, frost in the corners
+  return px => { for (let x = 0; x < T; x++) for (let y = 0; y < T; y++) px(x, y, (x >> 3) % 2 ? p.a : p.b); for (let x = 7; x < T; x += 8) fill(px, x, 0, 1, T, p.gap);
+    for (let x = 0; x < T; x++) { const top = 25 - Math.round(2 + 2 * Math.sin(x * 0.45)); for (let y = top; y < T; y++) px(x, y, y === top ? [255, 255, 255] : [232, 240, 250]); }
+    for (let k = 0; k < 7; k++) { px(k, 0, [255, 255, 255]); px(0, k, [255, 255, 255]); px(31 - k, 0, [255, 255, 255]); px(31, k, [255, 255, 255]); px(k >> 1, k, [240, 248, 255]); } };
+}
 function makeTextures(p) {
   // In THE 8-BIT SHED the dungeon's stone is clean grey blocks too.
   const stone = p.nes ? px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; px(x, y, bx === 0 || by === 0 ? [0, 0, 0] : by === 1 ? [188, 188, 236] : [120, 124, 136]); } } : stoneTex;
   // THE 8-BIT SHED's walls are bricks: rows of red brick, black mortar, a highlight along each top.
   const bricks = px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const by = y & 7, bx = (x + ((y >> 3) % 2) * 8) & 15; px(x, y, by === 7 || bx === 15 ? [0, 0, 0] : by === 0 ? [236, 106, 100] : p.a); } };
-  const boards = p.nes ? bricks : px => { for (let x = 0; x < T; x++) for (let y = 0; y < T; y++) px(x, y, (x >> 3) % 2 ? p.a : p.b); for (let x = 7; x < T; x += 8) fill(px, x, 0, 1, T, p.gap); fill(px, 3, 6, 1, 1, [30, 30, 30]); fill(px, 19, 24, 1, 1, [30, 30, 30]); fill(px, 12, 15, 2, 2, p.gap); };
+  const boards = p.nes ? bricks : p.style ? holidayWall(p) : px => { for (let x = 0; x < T; x++) for (let y = 0; y < T; y++) px(x, y, (x >> 3) % 2 ? p.a : p.b); for (let x = 7; x < T; x += 8) fill(px, x, 0, 1, T, p.gap); fill(px, 3, 6, 1, 1, [30, 30, 30]); fill(px, 19, 24, 1, 1, [30, 30, 30]); fill(px, 12, 15, 2, 2, p.gap); };
   // A made-up comic cover: a color, a title band, a hero blob.
   const cover = (px, x, y, c, i) => { fill(px, x, y, 7, 10, c); fill(px, x, y, 7, 2, [240, 230, 200]); fill(px, x + 1, y, 5, 1, [200, 30, 30]); fill(px, x + 2, y + 3 + (i % 2), 3, 4, [250 - i * 20, 220, 120 + i * 20]); fill(px, x + 3, y + 3, 1, 1, [20, 20, 20]); };
   const COV = [[200, 40, 40], [40, 90, 190], [230, 170, 30], [60, 150, 70], [130, 50, 160], [20, 20, 20]];
-  return {
+  const out = {
     // Board walls, a strip of duct tape and a taped-up "NO REFUNDS" style sign (blank).
     1: tex(px => { boards(px); fill(px, 0, 4, T, 3, [150, 150, 158]); fill(px, 0, 4, T, 1, [180, 180, 188]); fill(px, 18, 14, 10, 8, [235, 230, 214]); fill(px, 19, 16, 8, 1, [40, 40, 40]); fill(px, 19, 18, 6, 1, [40, 40, 40]); fill(px, 17, 13, 3, 2, [150, 150, 158]); fill(px, 26, 13, 3, 2, [150, 150, 158]); }),
     // Pegboard of booster packs (made-up foil packs) and a blister card.
@@ -508,6 +556,9 @@ function makeTextures(p) {
       for (let x = 0; x < T; x++) { const top = 27 + ((x >> 2) % 2); for (let y = top; y < T; y++) px(x, y, y === top ? [252, 216, 168] : y < top + 2 ? [252, 116, 96] : [216, 40, 0]); } }),
     8: tex(px => { fill(px, 0, 0, T, T, [30, 30, 36]); fill(px, 1, 1, 30, 30, [70, 70, 80]); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const x = 2 + c * 10, y = 2 + r * 10, k = COV[(r * 3 + c) % COV.length]; fill(px, x, y, 8, 9, [220, 210, 160]); fill(px, x + 1, y + 1, 6, 4, k); fill(px, x + 1, y + 6, 6, 1, [60, 60, 60]); fill(px, x + 1, y + 7, 4, 1, [120, 120, 120]); px(x, y, [255, 255, 255]); } }),
   };
+  // HOLIDAY HAVOC: every wall in a holiday shed gets a garland along the top (tinsel and bulbs), whatever is on it.
+  if (p.style) for (const k of Object.keys(out)) { const c = out[k]; if (!(c instanceof Uint8ClampedArray)) continue; for (let x = 0; x < T; x++) { const w = 2 + Math.round(Math.sin(x / T * Math.PI * 2) * 1.5); for (let y = 0; y < 5; y++) { if (y < w - 1 || y > w + 1) continue; const i = (y * T + x) * 3, g = (x + y) % 3 ? [34, 120, 52] : [70, 170, 80]; c[i] = g[0]; c[i + 1] = g[1]; c[i + 2] = g[2]; } if (x % 5 === 2) { const b = BULBS[(x / 5 | 0) % 5]; for (const [ax, ay] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const xx = x + ax, yy = w + 2 + ay; if (xx < T) { const i = (yy * T + xx) * 3; c[i] = b[0]; c[i + 1] = b[1]; c[i + 2] = b[2]; } } } } }
+  return out;
 }
 // Props along the hallway, 16 x 16 sprites ('.' is see-through).
 const SPRITES = {
@@ -586,6 +637,24 @@ const SPRITES = {
   // it spills gold light and coins.
   chest: ['...aaaaaaaaaa...', '..abbybbbbybba..', '.abbbybbbbybbba.', '.abbbybbbbybbba.', '.aaaayaaaayaaaa.', '.gggggggggggggg.', '.abbbybwwbybbba.', '.abbbybkkbybbba.', '.abbbybbbbybbba.', '.abbbybbbbybbba.', '.abbbybbbbybbba.', '.aaaaaaaaaaaaaa.', '.d............d.'],
   chestopen: ['..s....s....s...', '...aaaaaaaaaa...', '..abbybbbbybba..', '.aaaayaaaayaaaa.', '.cccccccccccccc.', '.cyycyycyycyycc.', '.gggggggggggggg.', '.abbbybwwbybbba.', '.abbbybbbbybbba.', '.abbbybbbbybbba.', '.abbbybbbbybbba.', '.aaaaaaaaaaaaaa.', '.d............d.'],
+  // HOLIDAY HAVOC (2026-12-10): our own pixel art -- a tree, presents, a melting snowman, candy canes, a runaway
+  // gingerbread man, penguins, a toy soldier, the burnt-cookie oven, a rink machine, a skater, big snowflakes.
+  xtree: [".......yy.......", "......yyyy......", ".......gg.......", "......gggg......", ".....ggrggg.....", ".....gggggg.....", "....ggggbgggg...", "....gyggggggg...", "...ggggggrgggg..", "...gggbgggggyg..", "..ggrggggggbggg.", "..gggggyggggggg.", ".ggbggggggrggggg", ".......kk.......", ".......kk.......", ".....pppppp....."],
+  present: [".....y...y......", "......y.y.......", "..rrrrryrrrrr...", "..rrrrryrrrrr...", "..yyyyyyyyyyy...", "..rrrrryrrrrr...", "..rrrrryrrrrr...", "..rrrrryrrrrr...", "..rrrrryrrrrr...", "..dddddyddddd..."],
+  snowman: [".....kkkk.......", ".....kkkk.......", "....kkkkkk......", "....wwwwww......", "...wwkwwkww.....", "...wwwwoooo.....", "....wwwwww......", "...rrrrrrrr.....", "..wwwwkwwwww....", ".wwwwwwwwwwww...", ".wwwwwkwwwwww...", ".wwwwwwwwwwwww..", "bwwwwwwwwwwwwwb.", "bbbbbbbbbbbbbbbb"],
+  candycane: ["....rrww........", "...ww..rr.......", "...rr...ww......", "........rr......", "........ww......", "........rr......", "........ww......", "........rr......", "........ww......", "........rr......", "........ww......", "........rr......"],
+  gingerman: ["......bbbb......", ".....bwbbwb.....", ".....bbbbbb.....", ".....bwwwwb.....", "...bbbbbbbbbb...", "..bwbbbrbbbbwb..", ".....bbbgbb.....", ".....bbrbbb.....", ".....bb..bb.....", "....bb....bb....", "....bw....wb...."],
+  gingerman2: ["......bbbb......", ".....bwbbwb.....", ".....bbbbbb.....", ".....bwwwwb.....", "...bbbbbbbbbb...", "..bwbbbrbbbbwb..", ".....bbbgbb.....", ".....bbrbbb.....", "......bbbb......", "......b..b......", ".....bw..wb....."],
+  penguin: ["......kkkk......", ".....kkwkwk.....", ".....kkkook.....", "....kkwwwwkk....", "...kkwwwwwwkk...", "...kkwwwwwwkk...", "....kwwwwwwk....", "....kkwwwwkk....", ".....oo..oo....."],
+  penguin2: ["......kkkk......", ".....kkwkwk.....", ".....kkkook.....", "....kkwwwwkk....", "...kkwwwwwwkk...", "...kkwwwwwwkk...", "....kwwwwwwk....", "....kkwwwwkk....", "......oooo......"],
+  toysoldier: ["......kkkk......", "......kkkk......", "......kkkk......", ".....yyyyyy.....", "......ssss......", "......sksk......", "......ssss......", ".....rrrrrr.....", "....srryyrrs....", "....srryyrrs....", ".....rrrrrr.....", ".....bbbbbb.....", ".....bb..bb.....", ".....bb..bb.....", ".....kk..kk....."],
+  toysoldier2: ["......kkkk......", "......kkkk......", "......kkkk......", ".....yyyyyy.....", "......ssss......", "......sksk......", "......ssss......", ".....rrrrrr.....", "....srryyrrs....", "....srryyrrs....", ".....rrrrrr.....", ".....bbbbbb.....", "......bbbb......", ".....bb...b.....", "....kk....kk...."],
+  oven: [".kkkkkkkkkkkkkk.", ".ksyssyssyssssk.", ".kkkkkkkkkkkkkk.", ".kssssssssssssk.", ".ksggggggggggsk.", ".ksgffffffffgsk.", ".ksgfcfcfcffgsk.", ".ksgffffffffgsk.", ".ksggggggggggsk.", ".kssssssssssssk.", ".ksswwwwwwwwssk.", ".kssssssssssssk.", ".kkkkkkkkkkkkkk.", ".kk..........kk."],
+  cookietray: ["...s....s.......", "..s....s....s...", ".....s....s.....", ".cc.cc.cc.cc.cc.", ".cc.cc.cc.cc.cc.", "mmmmmmmmmmmmmmmm", ".mmmmmmmmmmmmmm."],
+  resurfacer: ["...kkkk.........", "...kwwk.........", "..bbbbbbbbbbbb..", ".bbwwbbbbbbbbbb.", ".bbbbbbbbbbyybb.", ".bbbbbbbbbbbbbb.", ".bbbbbbbbbbbbbb.", "mmmmmmmmmmmmmmmm", "..kk.......kk...", "..kk.......kk..."],
+  skater: ["......rrrr......", ".....rrrrrr.....", "......ssss......", "......sksk......", "......ssss......", "....gggggggcc...", "...sgggggggcc...", ".....ggggg......", ".....bbbbb......", "....bb...bb.....", "...bb.....bb....", "..ww.......ww..."],
+  flake: [".......w........", ".....w.w.w......", "......www.......", "..w...www...w...", "...w..www..w....", "....wwwwwww.....", ".wwwwwwwwwwwww..", "....wwwwwww.....", "...w..www..w....", "..w...www...w...", "......www.......", ".....w.w.w......", ".......w........"],
+  flake2: [".......w........", "......www.......", ".......w........", ".......w........", "......www.......", ".....wwwww......", "....wwwwwww.....", ".....wwwww......", "......www.......", ".......w........", ".......w........", "......www.......", ".......w........"],
 };
 const SPRITE_COLORS = {
   coin: { y: [255, 210, 40], w: [255, 250, 200], o: [200, 130, 20] }, coin2: { y: [255, 210, 40], w: [255, 250, 200], o: [200, 130, 20] },
@@ -634,7 +703,22 @@ const SPRITE_COLORS = {
   spider: { w: [190, 190, 200], l: [30, 25, 30], b: [44, 32, 44], r: [255, 50, 50] },
   chest: { a: [44, 24, 10], b: [156, 88, 36], y: [255, 205, 60], g: [240, 178, 40], w: [255, 244, 180], k: [30, 18, 8], d: [44, 24, 10] },
   chestopen: { a: [44, 24, 10], b: [156, 88, 36], y: [255, 205, 60], g: [240, 178, 40], w: [255, 244, 180], c: [255, 248, 200], s: [255, 255, 220], d: [44, 24, 10] },
+  xtree: { y: [255, 214, 60], g: [30, 120, 50], r: [230, 40, 50], b: [60, 140, 255], k: [90, 56, 30], p: [180, 30, 40] },
+  present: { r: [210, 40, 50], y: [255, 220, 80], d: [150, 24, 34] },
+  present2: { r: [40, 150, 70], y: [245, 245, 245], d: [24, 100, 46] },
+  snowman: { k: [20, 20, 26], w: [240, 246, 255], o: [255, 130, 30], r: [210, 40, 50], b: [190, 215, 240] },
+  candycane: { r: [220, 30, 40], w: [250, 250, 250] },
+  gingerman: { b: [176, 104, 48], w: [250, 250, 250], r: [220, 40, 50], g: [60, 170, 80] },
+  penguin: { k: [20, 22, 30], w: [240, 240, 245], o: [255, 150, 30] },
+  toysoldier: { k: [20, 20, 30], y: [255, 210, 60], s: [240, 196, 160], r: [200, 30, 40], b: [40, 60, 160] },
+  oven: { k: [40, 40, 44], s: [200, 200, 206], y: [220, 60, 60], g: [30, 20, 16], f: [255, 120, 30], c: [60, 30, 10], w: [120, 120, 128] },
+  cookietray: { s: [150, 150, 150], c: [50, 26, 12], m: [170, 170, 180] },
+  resurfacer: { k: [24, 24, 28], w: [180, 220, 255], b: [40, 120, 200], y: [255, 210, 60], m: [160, 170, 180] },
+  skater: { r: [210, 30, 40], s: [240, 196, 160], k: [20, 20, 20], g: [40, 150, 70], c: [255, 220, 60], b: [40, 40, 80], w: [220, 230, 240] },
+  flake: { w: [235, 245, 255] },
 };
+for (const k of ['gingerman', 'penguin', 'toysoldier', 'flake']) SPRITE_COLORS[k + '2'] = SPRITE_COLORS[k];
+SPRITES.present2 = SPRITES.present;
 // The courier's other frames wear the same uniform; a moth is a butterfly in drab.
 SPRITES.moth = SPRITES.butterfly; SPRITES.moth2 = SPRITES.butterfly2; SPRITES.kartb = SPRITES.kartg = SPRITES.kart;
 for (const k of ['courier2', 'courierback', 'courierback2']) SPRITE_COLORS[k] = SPRITE_COLORS.courier;
@@ -675,10 +759,15 @@ const ANIM = {
   brazier: (ch, col, u, v, tm) => (ch === 'f' || ch === 'y') ? col.map(c => c * (0.7 + 0.3 * Math.sin(tm * 15 + u * 11 + v * 9))) : col,
   barrel: (ch, col, u, v, tm) => (ch === 'f' || ch === 'y') ? col.map(c => c * (0.7 + 0.3 * Math.sin(tm * 15 + u * 11 + v * 9))) : col,
   crystal: (ch, col, u, v, tm) => col.map(c => c * (0.8 + 0.2 * Math.sin(tm * 2 + v * 3))),
+  // the tree's lights chase round it; the oven's coils pulse
+  xtree: (ch, col, u, v, tm) => 'rby'.includes(ch) && v > 0.15 ? (Math.floor(tm * 3 + u * 7 + v * 5) % 3 === 0 ? col.map(c => c * 0.35) : col.map(c => Math.min(255, c * 1.2))) : col,
+  oven: (ch, col, u, v, tm) => ch === 'f' ? col.map(c => c * (0.7 + 0.3 * Math.sin(tm * 9 + u * 7))) : col,
 };
 // What glows in the dark (screens, flames, crystals, eyes) and how big each prop stands.
 const SPRITE_GLOW = { chest: 'ygw', block: 'yw', blockopen: 'c', chestopen: 'ygwcs', arcade: 'msw', tv: 'sz', barrel: 'fy', crystal: 'cd', lavalamp: 'gl', candles: 'f', raccoon: 'w', cat: 'y', brazier: 'fy', bat: 'r', bat2: 'r', spider: 'r', forklift: 'r', crt: 's' };
 const SPRITE_SIZE = { block: 0.85, blockopen: 0.85, kart: 0.42, kartb: 0.42, kartg: 0.42, crt: 0.78, courier: 0.62, courier2: 0.62, courierback: 0.62, courierback2: 0.62, parcel: 0.3, forklift: 0.95, ghost: 0.55, snowball: 0.22, chest: 0.85, chestopen: 0.85, arcade: 0.95, fridge: 0.7, skeleton: 0.85, tv: 0.6, gumball: 0.6, lavalamp: 0.5, duck: 0.3, candles: 0.4, cone: 0.45, mower: 0.55, gnome: 0.5, crystal: 0.6, barrel: 0.6, trashcan: 0.6, raccoon: 0.45, cat: 0.4, bones: 0.3, coffin: 0.5, brazier: 0.55, trapdoor: 0.45, rat: 0.16, rat2: 0.16, bat: 0.2, bat2: 0.2, spider: 0.5 };
+Object.assign(SPRITE_GLOW, { xtree: 'yrb', oven: 'f', resurfacer: 'y' });
+Object.assign(SPRITE_SIZE, { xtree: 1.0, present: 0.42, present2: 0.42, snowman: 0.72, candycane: 0.62, gingerman: 0.38, gingerman2: 0.38, penguin: 0.42, penguin2: 0.42, toysoldier: 0.58, toysoldier2: 0.58, oven: 0.72, cookietray: 0.3, resurfacer: 0.95, skater: 0.64, flake: 0.26, flake2: 0.26 });
 // The 3D-only props drawn flat when the 3D photos aren't there (no WebGL).
 const FLAT = { pedestal: 'crystal', merchant: 'figure', lockbox: 'cardbox', lockboxopen: 'comics', longbox: 'cardbox', longboxopen: 'comics', longboxstack: 'cardbox', shortbox: 'cardbox', crate: 'dollarbin' };
 // Each 3D prop's photo, as a share of the wall's height.
@@ -709,21 +798,24 @@ function decalFor(mx, my, side, cell, deep) {
 const NICHE = new Set([17, 18, 20, 23]);
 const MODEL_GLOW = new Set(['pedestal', 'merchant', 'chestopen', 'brazier', 'lockbox', 'lockboxopen']);
 // Critters move on their own; they never hide for the props passing in front.
-const CRITTERS = new Set(['rat', 'rat2', 'bat', 'bat2', 'spider', 'coin', 'coin2', 'butterfly', 'butterfly2', 'moth', 'moth2', 'pigeon', 'pigeon2', 'kart', 'kartb', 'kartg']);
+const CRITTERS = new Set(['rat', 'rat2', 'bat', 'bat2', 'spider', 'coin', 'coin2', 'butterfly', 'butterfly2', 'moth', 'moth2', 'pigeon', 'pigeon2', 'kart', 'kartb', 'kartg', 'gingerman', 'gingerman2', 'penguin', 'penguin2', 'toysoldier', 'toysoldier2', 'flake', 'flake2']);
 // THE RESIDENTS (store, 2026-12-09: "Do another pass to make eaxh floor feel alive"): every floor has its own, always
 // out in the hall on a fixed clock -- coins hanging in the air in the 8-bit shed (bobbing, spinning), pigeons pecking
 // round the snowed-in shed and the big shed (now and then they take off), moths round the lights in the storm and on
 // the night shift, butterflies in the overgrown and garden sheds.
-export const RESIDENTS = { 'THE 8-BIT SHED': 'coin', 'THE SNOWED-IN SHED': 'pigeon', 'THE STORM SHED': 'moth', 'THE OVERGROWN SHED': 'butterfly', 'THE NIGHT SHIFT SHED': 'moth', 'THE BIG SHED': 'pigeon', 'GARDEN SHED': 'butterfly', 'HAUNTED POTTING SHED': 'moth' };
+export const RESIDENTS = { 'THE GINGERBREAD SHED': 'gingerman', 'THE ICE RINK SHED': 'penguin', 'THE TOY WORKSHOP': 'toysoldier', 'THE TANGLED LIGHTS SHED': 'moth', 'THE BURNT COOKIE SHED': 'gingerman', 'THE CHIMNEY SHED': 'pigeon', 'THE SNOW GLOBE SHED': 'flake', 'THE 8-BIT SHED': 'coin', 'THE SNOWED-IN SHED': 'pigeon', 'THE STORM SHED': 'moth', 'THE OVERGROWN SHED': 'butterfly', 'THE NIGHT SHIFT SHED': 'moth', 'THE BIG SHED': 'pigeon', 'GARDEN SHED': 'butterfly', 'HAUNTED POTTING SHED': 'moth' };
 // Where they are on a stretch of hall (cx,cy its middle; ux,uy along it; i the stretch), at time t: a list of sprites.
-export function residentsAt(kind, cx, cy, ux, uy, i, t) {
-  const out = [], lx = -uy, ly = ux;
-  if (kind === 'coin') for (let k = -1; k <= 1; k++) { const spin = (t * 2.2 + k * 0.4 + i) % 1; out.push({ x: cx + ux * k * 0.42 + lx * 0.15 * ((i % 3) - 1), y: cy + uy * k * 0.42 + ly * 0.15 * ((i % 3) - 1), kind: spin < 0.5 ? 'coin' : 'coin2', lift: 0.42 + Math.sin(t * 2.6 + k + i) * 0.05, scale: 0.3, face: 0 }); }
+// The holiday ones borrow a way of moving: snowflakes hang and turn like the coins; gingerbread men, penguins and
+// toy soldiers mill about like the pigeons, and run off instead of flying.
+const RESIDENT_STYLE = { flake: 'coin', gingerman: 'pigeon', penguin: 'pigeon', toysoldier: 'pigeon' };
+export function residentsAt(kind0, cx, cy, ux, uy, i, t) {
+  const out = [], lx = -uy, ly = ux, spr = RESIDENT_STYLE[kind0] ? kind0 : '', kind = RESIDENT_STYLE[kind0] || kind0;
+  if (kind === 'coin') for (let k = -1; k <= 1; k++) { const spin = (t * 2.2 + k * 0.4 + i) % 1; out.push({ x: cx + ux * k * 0.42 + lx * 0.15 * ((i % 3) - 1), y: cy + uy * k * 0.42 + ly * 0.15 * ((i % 3) - 1), kind: spin < 0.5 ? (spr || 'coin') : (spr ? spr + '2' : 'coin2'), lift: (spr ? 0.55 : 0.42) + Math.sin(t * 2.6 + k + i) * 0.05, scale: 0.3, face: 0 }); }
   else if (kind === 'butterfly' || kind === 'moth') for (let k = 0; k < 2; k++) { const a = t * (kind === 'moth' ? 1.9 : 0.8) + k * 3.1 + i, r = kind === 'moth' ? 0.28 : 0.6;
     out.push({ x: cx + Math.cos(a) * r * ux + Math.sin(a * 1.3) * r * lx, y: cy + Math.cos(a) * r * uy + Math.sin(a * 1.3) * r * ly, kind: (t * (kind === 'moth' ? 14 : 7) + k) % 2 < 1 ? kind : kind + '2', lift: (kind === 'moth' ? 0.72 : 0.38) + Math.sin(a * 2.1) * 0.12, scale: 0.32, face: a }); }
   else if (kind === 'pigeon') for (let k = 0; k < 2; k++) { const cyc = (t / 19 + i * 0.31 + k * 0.17) % 1, side = (k ? 1 : -1) * 0.38, along = (k - 0.5) * 0.5;
-    if (cyc < 0.78) { const peck = Math.sin(t * 5 + k * 2) > 0.3, step = Math.floor(t * 0.7 + k) % 3 - 1; out.push({ x: cx + ux * (along + step * 0.06) + lx * side, y: cy + uy * (along + step * 0.06) + ly * side, kind: peck ? 'pigeon2' : 'pigeon', scale: 0.6, face: Math.atan2(uy, ux) * (k ? 1 : -1) }); }
-    else { const f = (cyc - 0.78) / 0.22; out.push({ x: cx + ux * (along + f * 3) + lx * side * (1 - f), y: cy + uy * (along + f * 3) + ly * side * (1 - f), kind: 'pigeon', lift: f * 0.9, scale: 0.6, face: Math.atan2(uy, ux) }); } }
+    if (cyc < 0.78) { const peck = spr ? (t * 3 + k) % 2 < 1 : Math.sin(t * 5 + k * 2) > 0.3, step = Math.floor(t * 0.7 + k) % 3 - 1; out.push({ x: cx + ux * (along + step * 0.06) + lx * side, y: cy + uy * (along + step * 0.06) + ly * side, kind: spr ? (peck ? spr + '2' : spr) : peck ? 'pigeon2' : 'pigeon', scale: 0.6, face: Math.atan2(uy, ux) * (k ? 1 : -1) }); }
+    else { const f = (cyc - 0.78) / 0.22; out.push({ x: cx + ux * (along + f * 3) + lx * side * (1 - f), y: cy + uy * (along + f * 3) + ly * side * (1 - f), kind: spr ? ((t * 8 | 0) % 2 ? spr : spr + '2') : 'pigeon', lift: spr ? 0 : f * 0.9, scale: 0.6, face: Math.atan2(uy, ux) }); } }
   return out;
 }
 // The racers: three karts lapping the walk (above the dungeon), each at its own speed, side by side in the hall.
@@ -753,16 +845,21 @@ export function drawSprite(ctx, kind, px = 10, shade = 1) {
 // Next week's sheds' own things, by name.
 const NEW_SHED_PROPS = { 'THE 8-BIT SHED': ['crt', 'gumball', 'duck', 'crt'], 'THE SNOWED-IN SHED': ['gnome', 'barrel', 'fridge', 'cone'], 'THE GARAGE': ['mower', 'cone', 'fridge', 'trashcan'],
   'THE STORM SHED': ['barrel', 'bucket', 'trashcan', 'cone'], 'THE OVERGROWN SHED': ['gnome', 'cat', 'gnome', 'mower'], 'THE NIGHT SHIFT SHED': ['tv', 'pizza', 'lavalamp', 'cat'],
-  'THE BIG SHED': ['raccoon', 'arcade', 'crystal', 'gumball'] };
+  'THE BIG SHED': ['raccoon', 'arcade', 'crystal', 'gumball'],
+  'THE GINGERBREAD SHED': ['candycane', 'xtree', 'present', 'gingerman'], 'THE ICE RINK SHED': ['snowman', 'present2', 'xtree', 'candycane'],
+  'THE TOY WORKSHOP': ['toysoldier', 'present', 'xtree', 'present2'], 'THE TANGLED LIGHTS SHED': ['xtree', 'present', 'snowman', 'xtree'],
+  'THE BURNT COOKIE SHED': ['oven', 'cookietray', 'present2', 'fridge'], 'THE CHIMNEY SHED': ['xtree', 'present2', 'snowman', 'present'],
+  'THE SNOW GLOBE SHED': ['snowman', 'xtree', 'present', 'candycane'] };
 const SHED_PROPS = [['gnome', 'mower', 'cone', 'cat'], ['cone', 'barrel', 'fridge', 'mower'], ['duck', 'bucket', 'duck', 'cone'], ['skeleton', 'candles', 'cat', 'crystal'], ['raccoon', 'trashcan', 'raccoon', 'pizza'], ['barrel', 'skeleton', 'trashcan', 'candles'], ['crystal', 'candles', 'skeleton', 'crystal']];
-export function propsFor(layout, floor, shed = '') {
+export function propsFor(layout, floor, shed = '', eve = false) {
   // THEME: this shed's own (gnomes in the garden shed, raccoons in the
   // raccoon one, skeletons and candles when it's haunted...); COOL: anywhere.
   const kinds = ['dollarbin', 'pic', 'THEME', 'comics', 'table', 'pic', 'COOL', 'comics', 'pic', 'THEME', 'cardbox', 'table', 'pic', 'figure', 'COOL', 'comics', 'THEME', 'pizza', 'eyes'], out = []; let picN = 0;
   const hw = layout.hw || 0, theme = NEW_SHED_PROPS[shed] || SHED_PROPS[(Math.min(Math.max(1, floor), SHED_PROPS.length)) - 1], cool = ['arcade', 'tv', 'gumball', 'lavalamp', 'fridge', 'cat'];
   const deep = ['longbox', 'pic', 'bones', 'longboxopen', 'pic', 'brazier', 'longboxstack', 'pic', 'coffin', 'shortbox', 'pic', 'crate', 'skeleton', 'pic', 'longbox', 'candles', 'longboxopen', 'pic', 'crystal'], split = layout.split ?? DUNGEON_AT, total = layout.len || routeLength(layout); let acc = 0, deepN = floor;
   let themeN = 0, coolN = floor, cabN = 0; // each in turn, so every one of them shows up
-  const sTheme = [theme, ...SECTION_PROPS], sN = [0, floor, floor * 2];
+  // A holiday shed's other thirds get the season too (trees, snowmen, presents, candy canes), not the plain sheds' props.
+  const sTheme = [theme, ...(PALETTES[shed]?.style ? [['xtree', 'snowman', 'present', 'candycane'], ['present2', 'xtree', 'snowman', 'present']] : SECTION_PROPS)], sN = [0, floor, floor * 2];
   const pick = (k, sc = 0) => k === 'THEME' ? theme[themeN++ % theme.length] : k === 'COOL' ? (sc ? sTheme[sc][sN[sc]++ % sTheme[sc].length] : cool[coolN++ % cool.length]) : k === 'table' && sc === 2 ? 'cardbox' : k === 'comics' && sc === 1 ? 'figure' : k;
   for (let i = 1; i < layout.route.length; i++) {
     const [x0, y0] = layout.route[i - 1], [x1, y1] = layout.route[i], n = Math.max(1, Math.floor(Math.hypot(x1 - x0, y1 - y0) / 2.5));
@@ -782,7 +879,7 @@ export function propsFor(layout, floor, shed = '') {
   { const p = poseAt(layout, split); out.push({ x: p.x + Math.cos(p.ang) * 0.6, y: p.y + Math.sin(p.ang) * 0.6, kind: 'trapdoor', idx: picN++ }); }
   // Each room's own things, in its corners.
   for (const [rx, ry, rw, rh, th] of layout.rooms || []) {
-    const things = shed === EIGHT_BIT && !ROOM_THEMES[th ?? 0]?.dungeon ? ['crt', 'arcade', 'crt'] : ROOM_THEMES[th ?? 0]?.props || [];
+    const things = shed === EIGHT_BIT && !ROOM_THEMES[th ?? 0]?.dungeon ? ['crt', 'arcade', 'crt'] : PALETTES[shed]?.style && !ROOM_THEMES[th ?? 0]?.dungeon ? [theme[0], 'xtree', theme[2]] : ROOM_THEMES[th ?? 0]?.props || [];
     [[rx + 0.5, ry + 0.5], [rx + rw - 0.5, ry + rh - 0.5], [rx + rw - 0.5, ry + 0.5]].forEach(([x, y], j) => { if (things[j]) out.push({ x, y, kind: things[j], idx: picN++, face: Math.atan2(ry + rh / 2 - y, rx + rw / 2 - x) }); });
   }
   // The vault's pedestal behind the cracked wall.
@@ -794,6 +891,8 @@ export function propsFor(layout, floor, shed = '') {
   // Three treasure chests along the way (chat's goals open them).
   for (const [k, t] of CHEST_T.entries()) { const p = poseAt(layout, t), side = (k % 2 ? 1 : -1) * (0.34 + (layout.hw || 0) * 0.8); out.push({ x: p.x - Math.sin(p.ang) * side, y: p.y + Math.cos(p.ang) * side, kind: 'chest', idx: k, face: Math.atan2(-Math.cos(p.ang) * side, Math.sin(p.ang) * side) }); }
   if (shed === EIGHT_BIT) for (const p of out) if (p.kind === 'tv') p.kind = 'crt'; // the 8-bit shed's TVs play games
+  // CHRISTMAS EVE in the holiday sheds: the folding tables and dollar bins are presents now.
+  if (eve && HOLIDAY_SALE[shed]) out.forEach((p, k) => { if (p.kind === 'table' || p.kind === 'dollarbin' || p.kind === 'cardbox') p.kind = k % 2 ? 'present2' : 'present'; });
   return out;
 }
 
@@ -870,7 +969,22 @@ export const MOMENT_EVERY = 24; // 2026-12-09: twice as often (was 40) -- the fl
 // knocking the power out (flashlight only), the security cameras on the night shift, a forklift through the big shed.
 const MOMENTS = { 'THE 8-BIT SHED': ['rising', 'duck', 'raccoon', 'ghost', 'parade', 'cat'], 'THE SNOWED-IN SHED': ['drift', 'snowball', 'cat', 'raccoon', 'lights', 'ghost'],
   'THE STORM SHED': ['blackout', 'duck', 'raccoon', 'ghost', 'cat'], 'THE NIGHT SHIFT SHED': ['cctv', 'ghost', 'lights', 'raccoon', 'cat'], 'THE BIG SHED': ['forklift', 'parade', 'cat', 'ghost', 'lights', 'raccoon'] };
-const MOMENT_LEN = { raccoon: 2.4, parade: 4, cat: 5, duck: 5, ghost: 5, snowball: 1.4, lights: 3, rising: 9, drift: 9, blackout: 10, cctv: 8, forklift: 6 };
+// HOLIDAY HAVOC's own (2026-12-10): the gingerbread walls crumble and a gingerbread man makes a run for it, the rink
+// machine crosses the ice, the workshop's belt jams and presents pour across, the tangled lights blow a fuse, the
+// cookies burn (smoke and the alarm), soot comes down the chimney, and a giant hand shakes the snow globe.
+Object.assign(MOMENTS, { 'THE GINGERBREAD SHED': ['crumble', 'raccoon', 'cat', 'ghost', 'lights'], 'THE ICE RINK SHED': ['resurfacer', 'snowball', 'cat', 'raccoon', 'ghost'],
+  'THE TOY WORKSHOP': ['jam', 'parade', 'cat', 'ghost', 'lights'], 'THE TANGLED LIGHTS SHED': ['fuse', 'raccoon', 'cat', 'ghost'], 'THE BURNT COOKIE SHED': ['smoke', 'raccoon', 'cat', 'ghost'],
+  'THE CHIMNEY SHED': ['soot', 'raccoon', 'cat', 'ghost', 'lights'], 'THE SNOW GLOBE SHED': ['shake', 'snowball', 'parade', 'cat', 'ghost'] });
+// What a sale does in each holiday shed (store, 2026-12-10: "something different for each shed that makes sense"):
+// icing and gumdrops splat down the gingerbread, a skater zooms past with the book, a present drops off the workshop
+// belt onto the pile, the tangled lights flash, a tray of (burnt) cookies comes out of the oven, a stocking with the
+// buyer's name goes up on the mantel, the snow globe bursts with snow. Each shows the buyer's name.
+export const HOLIDAY_SALE = { 'THE GINGERBREAD SHED': 'icing', 'THE ICE RINK SHED': 'skater', 'THE TOY WORKSHOP': 'present', 'THE TANGLED LIGHTS SHED': 'flash', 'THE BURNT COOKIE SHED': 'tray', 'THE CHIMNEY SHED': 'stocking', 'THE SNOW GLOBE SHED': 'burst' };
+export const HOLIDAY_SALE_LEN = { icing: 2.8, skater: 2.4, present: 3, flash: 1.8, tray: 3, stocking: 3, burst: 2 };
+// Christmas Eve (the 23rd's show and the days round it): more snow, more presents.
+export const isEveAt = (ms = Date.now()) => { const d = new Date(ms); return d.getMonth() === 11 && d.getDate() >= 21 && d.getDate() <= 27; };
+export const HOLIDAY_MOMENTS = ['crumble', 'resurfacer', 'jam', 'fuse', 'smoke', 'soot', 'shake'];
+const MOMENT_LEN = { crumble: 6, resurfacer: 7, jam: 6, fuse: 8, smoke: 9, soot: 6, shake: 7, raccoon: 2.4, parade: 4, cat: 5, duck: 5, ghost: 5, snowball: 1.4, lights: 3, rising: 9, drift: 9, blackout: 10, cctv: 8, forklift: 6 };
 export function momentAt(shed, t) {
   const list = MOMENTS[shed] || ['raccoon', 'cat', 'ghost', 'lights'], k = Math.floor(t / MOMENT_EVERY), into = t - k * MOMENT_EVERY - 6, kind = list[((k % list.length) + list.length) % list.length], len = MOMENT_LEN[kind];
   return into >= 0 && into < len ? { kind, f: into / len } : null;
@@ -1120,6 +1234,9 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
   // every sale, our Mana Pocket Express courier walks up the hall with the box, sets it down, and walks off; the boxes
   // stay on the floor (the show's sales piling up), the sold book pops up over its box.
   let saleAt = -1e9, courier = null, parcels = [];
+  // HOLIDAY HAVOC: the last sale's reaction in this shed (kind, when, the buyer), and the chimney's stockings this floor.
+  let hol = null, stockings = [];
+  const eveNow = () => isEveAt(Date.now() + clockOffset), holK = () => (hol ? (performance.now() - hol.at) / 1000 / (HOLIDAY_SALE_LEN[hol.kind] || 2) : 9);
   const courierAt = now => {
     if (!courier) return null; const k = (now - courier.at) / 5200; if (k >= 1) { courier = null; return null; }
     const { sx, sy, dx, dy } = courier, f = k < 0.42 ? k / 0.42 : k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45;
@@ -1185,13 +1302,13 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     state = { ...state, ...next };
     if (forkChanged && !floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); if (state.shed === EIGHT_BIT) addEightBitPosters(map); }
     if (floorChanged || forkChanged) revealed = new Uint8Array(GRID * GRID);
-    if (floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); if (state.shed === EIGHT_BIT) addEightBitPosters(map); textures = makeTextures(PALETTES[state.shed] || PALETTES['GARDEN SHED']); props = propsFor(map.layout, state.floor, state.shed); shown = 0; done = new Set(); }
+    if (floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); if (state.shed === EIGHT_BIT) addEightBitPosters(map); textures = makeTextures(PALETTES[state.shed] || PALETTES['GARDEN SHED']); props = propsFor(map.layout, state.floor, state.shed, eveNow()); shown = 0; done = new Set(); }
     if (floorChanged) { surf = { f: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).f), c: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).c), r: surfaceTex((SURFACES[state.shed] || {}).f === 'carpet' ? 'planks' : 'carpet'), df: surfaceTex('cobble'), dc: surfaceTex('vault') }; if (state.shed === EIGHT_BIT) surf = { ...surf, r: surfaceTex('nesground'), df: surfaceTex('nesstone'), dc: surfaceTex('nessky') }; const ss = sectionSurfaces(state.shed, state.floor); surf.fs = ss.map(x => surfaceTex(x.f)); surf.cs = ss.map(x => surfaceTex(x.c)); }
     bulbs = map.lights || [];
     target = state.phase === 'boss' ? 1 : Math.max(0, Math.min(1, state.pct / 100));
     // Joining partway (or a reload): what's already been walked shows on the map.
     if (floorChanged || forkChanged) for (let t = 0; t <= target; t += 0.004) { const p = poseAt(map.layout, t); for (let y = Math.floor(p.y) - 3; y <= Math.floor(p.y) + 3; y++) for (let x = Math.floor(p.x) - 3; x <= Math.floor(p.x) + 3; x++) if (x >= 0 && y >= 0 && x < GRID && y < GRID && (x + 0.5 - p.x) ** 2 + (y + 0.5 - p.y) ** 2 <= 10) revealed[y * GRID + x] = 1; }
-    if (floorChanged) { parcels = []; courier = null; }
+    if (floorChanged) { parcels = []; courier = null; stockings = []; hol = null; }
     if (floorChanged) { shown = target; arenaK = 0; look = 0; if (shown >= (map.layout.split ?? DUNGEON_AT)) done.add('down'); } // a new floor: not still standing in the old arena
   }
   function frame(now) {
@@ -1413,9 +1530,14 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       else if (m.kind === 'parade') for (let k = 0; k < 3; k++) at(d + k * 0.15, cross - k * 0.45, 'raccoon');
       else if (m.kind === 'cat') at(d, 1.35 - 2.7 * f, 'cat');
       else if (m.kind === 'forklift') at(d + 0.2, -1.5 + 3 * f, 'forklift');
+      else if (m.kind === 'resurfacer') at(d + 0.2, 1.6 - 3.2 * f, 'resurfacer');
+      else if (m.kind === 'crumble') { if (f > 0.25) at(d - 0.3, -1.4 + 3 * (f - 0.25) / 0.75 * 1.0, (tm * 8 | 0) % 2 ? 'gingerman' : 'gingerman2'); }
+      else if (m.kind === 'jam') for (let k = 0; k < 6; k++) { const ph = f * 1.6 - k * 0.12; if (ph > 0 && ph < 1) at(d + (k % 2) * 0.25, -1.4 + 2.8 * ph, k % 2 ? 'present2' : 'present', { lift: Math.abs(Math.sin(ph * 9)) * 0.06 }); }
       else if (m.kind === 'duck') { at(d, cross, 'duck'); at(d + 0.1, cross - 0.3, 'duck'); }
       else if (m.kind === 'ghost') at(d, Math.sin(f * Math.PI * 2) * 0.9, 'ghost', { lift: 0.25 + Math.sin(f * 9) * 0.05 });
       else if (m.kind === 'snowball') at(Math.max(0.5, d * (1 - f)), 0.2, 'snowball', { lift: 0.35 + Math.sin(f * Math.PI) * 0.2, swoop: true }); } }
+    // A sale in the ice rink: a skater zooms across ahead of you with the book.
+    if (hol?.kind === 'skater' && holK() < 1) { const k = holK(), fx0 = Math.cos(pose.ang), fy0 = Math.sin(pose.ang), sd = 1.6 - 3.2 * k, d = 2.1; const x = pose.x + fx0 * d - fy0 * sd, y = pose.y + fy0 * d + fx0 * sd; if (map.grid[Math.floor(y)]?.[Math.floor(x)] === 0) list.push({ x, y, kind: 'skater', moment: true, face: 0, lift: Math.abs(Math.sin(k * 14)) * 0.03 }); }
     // THE BIG SALE's boxes, out ahead: they drop in, shake, then burst (3.4 s).
     { const bt = (clockNow - bigAt) / 3400; if (bt >= 0 && bt < 0.32) { const fx0 = Math.cos(pose.ang), fy0 = Math.sin(pose.ang), drop = Math.max(0, 1 - bt / 0.08), shk = bt > 0.12 ? Math.sin(tm * 60) * 0.03 : 0; for (let k = -1; k <= 1; k++) list.push({ x: pose.x + fx0 * (1.9 + Math.abs(k) * 0.2) - fy0 * (k * 0.55 + shk), y: pose.y + fy0 * (1.9 + Math.abs(k) * 0.2) + fx0 * (k * 0.55 + shk), kind: 'cardbox', moment: true, lift: drop * 0.8 }); } }
     // What came out: an opened long box's item hovers over it; the vault's over its pedestal.
@@ -1425,7 +1547,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     }
     // The delivery: the courier (two steps, the box in his arms, then walking off), the boxes left, the sold book over the new one.
     { const cu = courierAt(clockNow); if (cu) list.push({ x: cu.x, y: cu.y, kind: cu.back ? (cu.step ? 'courierback' : 'courierback2') : cu.carry ? (cu.step ? 'courier' : 'courier2') : 'courierback', moment: true, face: cu.face, lift: cu.step ? 0.01 : 0 });
-      for (const p of parcels) { const fall = p.kind === 'comics' ? Math.max(0, 1 - (clockNow - p.at) / 400) : 0; list.push({ x: p.x, y: p.y, kind: p.kind || 'parcel', moment: true, scale: p.kind === 'comics' ? 0.55 : undefined, lift: p.stack * 0.11 + fall * fall * 0.6 }); const pk = (clockNow - p.at) / 4500; if (pk >= 0 && pk < 1 && p.idx >= 0 && pics.length) list.push({ x: p.x, y: p.y, kind: 'pic', float: true, moment: true, idx: p.idx, lift: 0.3 + p.stack * 0.11 + Math.min(1, pk * 5) * 0.12 + Math.sin(tm * 3) * 0.02 }); } }
+      for (const p of parcels) { const fall = p.kind === 'comics' || p.kind === 'present' || p.kind === 'present2' || p.kind === 'cookietray' ? Math.max(0, 1 - (clockNow - p.at) / 400) : 0; list.push({ x: p.x, y: p.y, kind: p.kind || 'parcel', moment: true, scale: p.kind === 'comics' ? 0.55 : undefined, lift: p.stack * 0.11 + fall * fall * 0.6 }); const pk = (clockNow - p.at) / 4500; if (pk >= 0 && pk < 1 && p.idx >= 0 && pics.length) list.push({ x: p.x, y: p.y, kind: 'pic', float: true, moment: true, idx: p.idx, lift: 0.3 + p.stack * 0.11 + Math.min(1, pk * 5) * 0.12 + Math.sin(tm * 3) * 0.02 }); } }
     if (state.merchant) { const mp = eyePose(map.layout, map.grid, Math.min(0.99, shown + 1.8 / (map.layout.len || 30))); list.push({ x: mp.x, y: mp.y, kind: 'merchant', idx: 960, face: mp.ang + Math.PI, lift: Math.sin(tm * 2) * 0.01 }); near.push({ x: mp.x, y: mp.y, torch: true, f: 0.9 + 0.1 * Math.sin(tm * 7) }); }
     // The boss holds up one of the store's items (2026-11-12: "boss taunts with your products").
     if (boss && bossPx && state.bossItem >= 0 && pics.length) { const [bx, by, bw, bh] = map.layout.boss, bx0 = map.layout.bossAt?.[0] ?? bx + bw / 2, by0 = map.layout.bossAt?.[1] ?? by + bh / 2, k = 0.55; list.push({ x: bx0 + (pose.x - bx0) * 0.12 - Math.cos(pose.ang + Math.PI / 2) * k, y: by0 + (pose.y - by0) * 0.12 - Math.sin(pose.ang + Math.PI / 2) * k, kind: 'pic', float: true, idx: state.bossItem, lift: (map.layout.arena ? 0.62 : 0.5) + Math.sin(tm * 3.2) * 0.05 + (atkOn ? 0.1 : 0) }); }
@@ -1508,17 +1630,20 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // The air (2026-11-12: "more atmospheric ... critters, particles"): dust in
     // the light, fireflies in the garden shed, drips where it's flooded, embers
     // where it burnt, spores down below -- around you, behind the walls hidden.
-    const AIR = { 'THE 8-BIT SHED': 'drip', 'THE SNOWED-IN SHED': 'snow', 'THE STORM SHED': 'drip', 'THE OVERGROWN SHED': 'firefly', 'THE BIG SHED': 'dust', 'GARDEN SHED': 'firefly', 'FLOODED SHED': 'drip', 'BURNT-OUT SHED': 'ember', 'HAUNTED POTTING SHED': 'spore', 'THE SHED BENEATH THE SHED': 'spore' };
+    const eve = eveNow();
+    const AIR = { 'THE GINGERBREAD SHED': 'snow', 'THE ICE RINK SHED': 'snow', 'THE TOY WORKSHOP': 'dust', 'THE TANGLED LIGHTS SHED': 'twinkle', 'THE BURNT COOKIE SHED': 'smoke', 'THE CHIMNEY SHED': 'ember', 'THE SNOW GLOBE SHED': 'snow', 'THE 8-BIT SHED': 'drip', 'THE SNOWED-IN SHED': 'snow', 'THE STORM SHED': 'drip', 'THE OVERGROWN SHED': 'firefly', 'THE BIG SHED': 'dust', 'GARDEN SHED': 'firefly', 'FLOODED SHED': 'drip', 'BURNT-OUT SHED': 'ember', 'HAUNTED POTTING SHED': 'spore', 'THE SHED BENEATH THE SHED': 'spore' };
     const cx0 = Math.floor(pose.x), cy0 = Math.floor(pose.y);
     for (let gy = cy0 - 6; gy <= cy0 + 6; gy++) for (let gx = cx0 - 6; gx <= cx0 + 6; gx++) {
       if (map.grid[gy]?.[gx] !== 0) continue;
       const deepC = zone && zone[gy * N + gx];
       for (let j = 0; j < 2; j++) {
         const h = ((gx * 73856093) ^ (gy * 19349663) ^ (j * 83492791)) >>> 0, h1 = (h % 997) / 997, h2 = ((h >> 10) % 991) / 991, h3 = ((h >> 20) % 983) / 983;
-        const kind = deepC ? (j ? 'drip' : 'dust') : (j ? AIR[state.shed] || 'dust' : 'dust');
+        const kind = deepC ? (j ? 'drip' : 'dust') : (j ? AIR[state.shed] || 'dust' : HOLIDAY_SALE[state.shed] && (eve || state.shed === 'THE SNOW GLOBE SHED') ? 'snow' : 'dust');
         let x = gx + h1, y = gy + h2, z, col, a = 0.55, len = 1;
         if (kind === 'firefly') { if (Math.sin(tm * 2 + h3 * 20) < 0.2) continue; x += Math.sin(tm * 0.6 + h3 * 9) * 0.3; y += Math.cos(tm * 0.5 + h1 * 9) * 0.3; z = 0.3 + Math.sin(tm * 0.7 + h2 * 9) * 0.15; col = [210, 255, 120]; a = 0.95; }
         else if (kind === 'ember') { z = (h3 + tm * 0.22) % 1; x += Math.sin(tm * 1.7 + h1 * 9) * 0.12; col = [255, 140 + 80 * (1 - z), 40]; a = 0.9 * (1 - z); }
+        else if (kind === 'twinkle') { if (Math.sin(tm * 3 + h1 * 20) < -0.2) continue; z = 0.5 + h3 * 0.45; col = BULBS[(h >>> 3) % 5]; a = 0.95; }
+        else if (kind === 'smoke') { z = (h3 + tm * 0.05) % 1; x += Math.sin(tm * 0.5 + h1 * 9) * 0.35; col = [128, 124, 120]; a = 0.45 * (1 - z * 0.5); len = 2; }
         else if (kind === 'drip') { if (h3 > 0.45) continue; z = 1 - (h3 * 3 + tm * 0.9) % 1; col = [150, 200, 255]; len = 3; a = 0.7; }
         else if (kind === 'snow') { z = 1 - (h3 + tm * 0.12) % 1; x += Math.sin(tm * 0.8 + h1 * 9) * 0.25; col = [240, 246, 255]; a = 0.85; }
         else if (kind === 'spore') { z = (h3 + tm * 0.04) % 1; x += Math.sin(tm * 0.4 + h1 * 9) * 0.25; col = deepC ? [140, 220, 160] : [200, 150, 255]; a = 0.7; }
@@ -1583,7 +1708,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // night (the bulbs and the flashlight carry it). Down in the dungeon it's always night.
     const shedK = 1 - fogMix;
     // COLOUR GRADING (2026-11-13 polish): each shed has its mood; the dungeon is cold, its spider nest green.
-    if (!FG) { const GR = { 'GARDEN SHED': [1.04, 1.02, 0.9], 'RUSTY TOOL SHED': [1.08, 0.97, 0.86], 'FLOODED SHED': [0.92, 1.0, 1.1], 'BURNT-OUT SHED': [1.12, 0.94, 0.82], 'HAUNTED POTTING SHED': [0.94, 0.98, 1.08], 'THE SHED BENEATH THE SHED': [0.95, 0.95, 1.05], 'THE 8-BIT SHED': [0.9, 1.0, 1.12], 'THE SNOWED-IN SHED': [0.96, 1.0, 1.1], 'THE GARAGE': [1.02, 1.0, 0.98], 'THE STORM SHED': [0.9, 0.94, 1.08], 'THE OVERGROWN SHED': [0.96, 1.08, 0.88], 'THE NIGHT SHIFT SHED': [0.92, 0.9, 1.12], 'THE BIG SHED': [1.08, 1.0, 0.9] }[state.shed] || [1.03, 1.0, 0.94];
+    if (!FG) { const GR = { 'GARDEN SHED': [1.04, 1.02, 0.9], 'RUSTY TOOL SHED': [1.08, 0.97, 0.86], 'FLOODED SHED': [0.92, 1.0, 1.1], 'BURNT-OUT SHED': [1.12, 0.94, 0.82], 'HAUNTED POTTING SHED': [0.94, 0.98, 1.08], 'THE SHED BENEATH THE SHED': [0.95, 0.95, 1.05], 'THE 8-BIT SHED': [0.9, 1.0, 1.12], 'THE SNOWED-IN SHED': [0.96, 1.0, 1.1], 'THE GARAGE': [1.02, 1.0, 0.98], 'THE STORM SHED': [0.9, 0.94, 1.08], 'THE OVERGROWN SHED': [0.96, 1.08, 0.88], 'THE NIGHT SHIFT SHED': [0.92, 0.9, 1.12], 'THE BIG SHED': [1.08, 1.0, 0.9], 'THE GINGERBREAD SHED': [1.08, 1.0, 0.9], 'THE ICE RINK SHED': [0.94, 1.0, 1.1], 'THE TOY WORKSHOP': [1.06, 1.0, 0.94], 'THE TANGLED LIGHTS SHED': [1.0, 0.96, 1.04], 'THE BURNT COOKIE SHED': [1.06, 1.0, 0.92], 'THE CHIMNEY SHED': [1.1, 0.96, 0.88], 'THE SNOW GLOBE SHED': [0.96, 1.0, 1.08] }[state.shed] || [1.03, 1.0, 0.94];
       const nest = rooms.some(([ax, ay, aw, ah, th]) => th != null && ROOM_THEMES[th]?.tex === 21 && pose.x >= ax - 1 && pose.x < ax + aw + 1 && pose.y >= ay - 1 && pose.y < ay + ah + 1), dg = nest ? [0.88, 1.08, 0.9] : [0.9, 0.96, 1.1];
       const m = [0, 1, 2].map(k => GR[k] * (1 - fogMix) + dg[k] * fogMix);
       if (Math.abs(m[0] - 1) + Math.abs(m[1] - 1) + Math.abs(m[2] - 1) > 0.02) for (let i = 0; i < data.length; i += 4) { data[i] *= m[0]; data[i + 1] *= m[1]; data[i + 2] *= m[2]; } }
@@ -1601,6 +1726,36 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     if (ev?.kind === 'cctv') { const f = ev.f, cam = 1 + Math.floor(f * 3) % 3, cut = (f * 3) % 1 < 0.04;
       for (let y = 0; y < VH; y++) { const scan = y % 2 ? 0.78 : 1, jit = ((Math.floor(tm * 20) * 7 + y) % 53) === 0 ? 1 : 0; for (let x = 0; x < VW; x++) { const i = (y * VW + x) * 4, g = (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11), v = 1 - 0.55 * (((x / VW - 0.5) ** 2 + (y / VH - 0.5) ** 2) * 2.2), n = (hashN(x, y, Math.floor(tm * 15)) - 0.5) * 34, lum = cut ? 230 : Math.max(0, (g * 1.15 + n) * v * scan + jit * 60); data[i] = lum * 0.72; data[i + 1] = lum; data[i + 2] = lum * 0.78; } }
       const t = new Date(Date.now() + clockOffset); camText = 'CAM 0' + cam + '|' + [t.getHours(), t.getMinutes(), t.getSeconds()].map(n => String(n).padStart(2, '0')).join(':'); }
+    // HOLIDAY HAVOC's events and sale reactions, over the whole view.
+    let shk = null;
+    if (ev?.kind === 'crumble') { const f = ev.f; if (f < 0.3) shk = [Math.round(Math.sin(tm * 70) * 5 * (1 - f / 0.3)), Math.round(Math.cos(tm * 57) * 4 * (1 - f / 0.3))];
+      // The roof gives: chunks of gingerbread (icing on some) rain down, and a haze of crumbs.
+      const haze = 0.25 * Math.max(0, Math.min(1, f * 4, (1 - f) * 3)); if (haze) for (let i = 0; i < data.length; i += 4) { data[i] += (170 - data[i]) * haze; data[i + 1] += (110 - data[i + 1]) * haze; data[i + 2] += (60 - data[i + 2]) * haze; }
+      const sz = Math.max(3, Math.round(VH / 60));
+      for (let k = 0; k < 90; k++) { const ph = f * 1.5 - (k % 9) * 0.06; if (ph <= 0) continue; const x0 = Math.floor(((k * 97.3) % VW) + Math.sin(k) * 6), y0 = Math.floor(-VH * 0.1 + ph * VH * (1.1 + (k % 5) * 0.12)); if (y0 >= VH) continue; const r = sz * (1 + (k % 3)), ice = k % 4 === 0;
+        for (let yy = Math.max(0, y0); yy < Math.min(VH, y0 + r); yy++) for (let xx = Math.max(0, x0); xx < Math.min(VW, x0 + r); xx++) { const i = (yy * VW + xx) * 4, top = yy - y0 < sz * 0.5 && ice, edge = yy === y0 || yy === y0 + r - 1 || xx === x0 || xx === x0 + r - 1; if (edge) { data[i] = 60; data[i + 1] = 30; data[i + 2] = 12; continue; } data[i] = top ? 248 : 196 - ((xx + yy) % 3) * 14; data[i + 1] = top ? 244 : 118 - ((xx + yy) % 3) * 8; data[i + 2] = top ? 236 : 56; } } }
+    if (ev?.kind === 'fuse') { const f = ev.f;
+      if (f < 0.25) { const c = BULBS[Math.floor(tm * 12) % 5]; for (let i = 0; i < data.length; i += 4) { data[i] += (c[0] - data[i]) * 0.3; data[i + 1] += (c[1] - data[i + 1]) * 0.3; data[i + 2] += (c[2] - data[i + 2]) * 0.3; } }
+      else if (f < 0.29) for (let i = 0; i < data.length; i += 4) { data[i] = data[i + 1] = 250; data[i + 2] = 255; }
+      else { const dim = f < 0.85 ? 0.14 : Math.floor(f * 70) % 2 ? 0.8 : 0.3; for (let i = 0; i < data.length; i += 4) { data[i] *= dim; data[i + 1] *= dim; data[i + 2] *= dim * 1.1; }
+        if (f < 0.85) for (let k = 0; k < 5; k++) if (Math.sin(tm * 9 + k * 2.7) > 0.85) { const sx = Math.floor((k * 0.21 + 0.08) * VW), sy = Math.floor(VH * (0.12 + (k % 2) * 0.08)); for (let r = 0; r < 6; r++) for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1]]) { const xx = sx + ax * r, yy = sy + ay * r; if (xx >= 0 && xx < VW && yy >= 0 && yy < VH) { const i = (yy * VW + xx) * 4; data[i] = 255; data[i + 1] = 240; data[i + 2] = 160; } } } } }
+    if (ev?.kind === 'smoke') { const f = ev.f, a0 = Math.min(0.85, f * 2.6) * (f > 0.8 ? (1 - f) / 0.2 : 1), blink = f < 0.85 && Math.floor(tm * 2.5) % 2 === 0;
+      // The oven's done it again: smoke rolls in along the ceiling and down, the alarm's red light going.
+      for (let y = 0; y < VH; y++) { const down = Math.max(0, Math.min(1, (f * 2.2 * VH - y) / (VH * 0.35))); if (!down) continue; for (let x = 0; x < VW; x++) { const i = (y * VW + x) * 4, puff = 0.75 + 0.25 * Math.sin(x * 0.045 + tm * 0.8 + Math.sin(y * 0.05 + tm * 0.6) * 2), w = a0 * down * puff, g = 70 + 30 * Math.sin(x * 0.02 + y * 0.03 + tm * 0.5); data[i] += (g - data[i]) * w; data[i + 1] += (g - 4 - data[i + 1]) * w; data[i + 2] += (g - 8 - data[i + 2]) * w; if (blink) data[i] = Math.min(255, data[i] + 60 * a0); } } }
+    if (ev?.kind === 'soot') { const f = ev.f, front = VH * Math.min(1.1, f * 2.4), clear = f > 0.55 ? (f - 0.55) / 0.45 : 0;
+      for (let y = 0; y < Math.min(VH, front); y++) for (let x = 0; x < VW; x++) { const edge = front - y - 18 * (0.5 + 0.5 * Math.sin(x * 0.07 + tm * 3)), a = Math.max(0, Math.min(0.9, edge / 30)) * (1 - clear); if (a <= 0) continue; const i = (y * VW + x) * 4, n = hashN(x >> 2, y >> 2, Math.floor(tm * 6)) * 20; data[i] += (18 + n - data[i]) * a; data[i + 1] += (16 + n - data[i + 1]) * a; data[i + 2] += (16 + n - data[i + 2]) * a; } }
+    if (ev?.kind === 'shake') { const f = ev.f, amp = f < 0.5 ? 7 * (1 - f / 0.5) : 0; if (amp) shk = [Math.round(Math.sin(tm * 45) * amp), Math.round(Math.cos(tm * 38) * amp * 0.6)];
+      for (let k = 0; k < 360; k++) { const a = k * 2.4 + tm * (1.8 - f) * (k % 2 ? 1 : -1), r = ((k * 37) % 100) / 100 * VW * 0.55 * (0.4 + f * 0.6), x = Math.floor(VW / 2 + Math.cos(a) * r), y = Math.floor(VH / 2 + Math.sin(a) * r * 0.8 + f * VH * 0.25 * ((k % 3) / 2)); if (x < 0 || x >= VW - 1 || y < 0 || y >= VH - 1) continue; for (const [ax, ay] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const i = ((y + ay) * VW + x + ax) * 4; data[i] = 245; data[i + 1] = 248; data[i + 2] = 255; } } }
+    // The snow globe's glass: the curve of it at the edges, a highlight up top-left.
+    if (!FG && state.shed === 'THE SNOW GLOBE SHED') for (let y = 0; y < VH; y += 1) { const v = (y / VH - 0.5) * 2; for (let x = 0; x < VW; x++) { const u = (x / VW - 0.5) * 2, d = Math.hypot(u * 0.92, v); if (d < 0.86) continue; const a = Math.min(0.55, (d - 0.86) * 2.4), i = (y * VW + x) * 4; data[i] += (210 - data[i]) * a; data[i + 1] += (228 - data[i + 1]) * a; data[i + 2] += (255 - data[i + 2]) * a; } }
+    if (!FG && state.shed === 'THE SNOW GLOBE SHED') for (let k = 0; k < 40; k++) { const a = -2.4 + k * 0.012, x = Math.floor(VW / 2 + Math.cos(a) * VW * 0.43), y = Math.floor(VH / 2 + Math.sin(a) * VH * 0.43); for (let w = 0; w < 3; w++) { const yy = y + w; if (x >= 0 && x < VW && yy >= 0 && yy < VH) { const i = (yy * VW + x) * 4; data[i] += (255 - data[i]) * 0.5; data[i + 1] += (255 - data[i + 1]) * 0.5; data[i + 2] += (255 - data[i + 2]) * 0.5; } } }
+    if (!FG && hol && holK() < 1) { const k = holK();
+      if (hol.kind === 'icing') for (let x = 0; x < VW; x++) { const len = Math.min(1, k * 2.2) * VH * (0.05 + 0.18 * hashN(x >> 2, 7, 3) + (hashN(x >> 3, 5, 1) > 0.8 ? 0.15 : 0)) * (k > 0.8 ? (1 - k) / 0.2 : 1); for (let y = 0; y < len; y++) { const i = (y * VW + x) * 4; data[i] = 250; data[i + 1] = 246; data[i + 2] = 240; } }
+      if (hol.kind === 'icing') for (let g = 0; g < 9; g++) { const x0 = Math.floor((g + 0.5) / 9 * VW), y0 = Math.floor(Math.min(1, k * 1.5 - g * 0.04) * VH * 0.75 - Math.abs(Math.sin(k * 12 + g)) * VH * 0.06), c = BULBS[g % 5], r = Math.max(3, Math.round(VH / 40)); if (y0 < 0) continue; for (let yy = y0 - r; yy <= y0 + r; yy++) for (let xx = x0 - r; xx <= x0 + r; xx++) if (xx >= 0 && xx < VW && yy >= 0 && yy < VH && (xx - x0) ** 2 + (yy - y0) ** 2 <= r * r) { const i = (yy * VW + xx) * 4; data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; } }
+      if (hol.kind === 'flash') { const c = BULBS[Math.floor(k * 18) % 5], a = 0.4 * (1 - k); for (let i = 0; i < data.length; i += 4) { data[i] += (c[0] - data[i]) * a; data[i + 1] += (c[1] - data[i + 1]) * a; data[i + 2] += (c[2] - data[i + 2]) * a; } }
+      if (hol.kind === 'tray' && k < 0.6) { const a = 0.5 * (1 - k / 0.6); for (let y = Math.floor(VH * 0.3); y < VH; y++) for (let x = 0; x < VW; x++) { const dd = Math.hypot((x - VW / 2) / (VW * 0.4), (y - VH) / (VH * 0.7)); if (dd < 1) { const i = (y * VW + x) * 4, w = a * (1 - dd); data[i] += (140 - data[i]) * w; data[i + 1] += (136 - data[i + 1]) * w; data[i + 2] += (132 - data[i + 2]) * w; } } }
+      if (hol.kind === 'burst') { const a = 0.55 * Math.max(0, 1 - k * 3); if (a) for (let i = 0; i < data.length; i += 4) { data[i] += (250 - data[i]) * a; data[i + 1] += (252 - data[i + 1]) * a; data[i + 2] += (255 - data[i + 2]) * a; }
+        for (let q = 0; q < 240; q++) { const ang = q * 2.399, r = k * VW * (0.3 + (q % 10) / 10 * 0.6), x = Math.floor(VW / 2 + Math.cos(ang) * r), y = Math.floor(VH * 0.45 + Math.sin(ang) * r * 0.75 + k * k * VH * 0.2); if (x < 0 || x >= VW - 1 || y < 0 || y >= VH - 1) continue; for (const [ax, ay] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const i = ((y + ay) * VW + x + ax) * 4; data[i] = 250; data[i + 1] = 252; data[i + 2] = 255; } } } }
     if (!FG && shedK > 0.02 && (day === 'sunset' || day === 'night')) { const m = day === 'sunset' ? [1.1, 0.9, 0.72] : [0.52, 0.58, 0.82]; for (let i = 0; i < data.length; i += 4) { data[i] *= 1 + (m[0] - 1) * shedK; data[i + 1] *= 1 + (m[1] - 1) * shedK; data[i + 2] *= 1 + (m[2] - 1) * shedK; } }
     // The boss's attack, in the room with you.
     if (atkOn && boss) {
@@ -1718,7 +1873,16 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // The intro's black bars, top and bottom (not on the front layer over the hosts).
     if (!FG && introK >= 0 && introK < 1) { const bar = Math.round(VH * 0.12 * Math.min(1, introK / 0.08, (1 - introK) / 0.12)); for (let y = 0; y < bar; y++) for (let x = 0; x < VW; x++) { const i = (y * VW + x) * 4, j = ((VH - 1 - y) * VW + x) * 4; data[i] = data[i + 1] = data[i + 2] = 0; data[j] = data[j + 1] = data[j + 2] = 0; } }
     if (state.shed === EIGHT_BIT) nesify(data, VW, VH, FG);
-    ctx.putImageData(img, 0, 0);
+    if (shk) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, VH); ctx.putImageData(img, shk[0], shk[1]); } else ctx.putImageData(img, 0, 0);
+    // The holiday sheds: the chimney's stockings along the top (one per sale this floor, the buyer's name on each),
+    // and the buyer's name with each sale's reaction.
+    if (!FG && state.shed === 'THE CHIMNEY SHED' && stockings.length) { const fs = Math.max(8, Math.round(VH / 30)), n = 6, sw = VW / (n + 1); ctx.save(); ctx.fillStyle = '#5a3418'; ctx.fillRect(0, Math.round(VH * 0.035), VW, Math.max(3, Math.round(VH / 60)));
+      stockings.forEach((nm, k) => { const x = Math.round(sw * (k + 1)), drop = hol?.kind === 'stocking' && k === stockings.length - 1 ? Math.max(0, 1 - holK() * 4) : 0, y = Math.round(VH * 0.05 - drop * VH * 0.2), sway = Math.sin(performance.now() / 500 + k) * 1.5, w = Math.max(6, Math.round(VH / 28)), h = Math.round(w * 1.8);
+        ctx.fillStyle = k % 2 ? '#1f8a3c' : '#c8202e'; ctx.fillRect(x - w / 2 + sway, y + w * 0.4, w, h); ctx.fillRect(x - w / 2 + sway, y + w * 0.4 + h - w * 0.7, w * 1.6, w * 0.7); ctx.fillStyle = '#f4f4f4'; ctx.fillRect(x - w / 2 - 1 + sway, y, w + 2, w * 0.5);
+        ctx.font = `bold ${fs}px sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; const t = nm.length > 8 ? nm.slice(0, 7) + '…' : nm; ctx.strokeText(t, x + sway, y + w * 0.4 + h + fs + 2); ctx.fillText(t, x + sway, y + w * 0.4 + h + fs + 2); });
+      ctx.restore(); }
+    if (!FG && hol?.name && holK() < 1) { const k = holK(), fs = Math.max(10, Math.round(VH / 14)), a = Math.min(1, k * 6, (1 - k) * 5), LBL = { icing: 'SWEET! @', skater: 'ON ICE: @', present: 'FOR @', flash: 'LIT! @', tray: 'FRESH (ISH) FOR @', stocking: 'STOCKING FOR @', burst: 'SNOW DAY FOR @' };
+      ctx.save(); ctx.globalAlpha = a; ctx.font = `900 ${fs}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = Math.max(3, fs / 5); ctx.strokeStyle = '#7a0d16'; ctx.fillStyle = '#fff'; const t = (LBL[hol.kind] || '@') + hol.name, y = Math.round(VH * (hol.kind === 'stocking' ? 0.34 : 0.2)); ctx.strokeText(t, VW / 2, y); ctx.fillText(t, VW / 2, y); ctx.restore(); }
     // The security camera's labels: which camera, REC blinking, the time.
     if (camText) { const [cam, time] = camText.split('|'), fs = Math.max(8, Math.round(VH / 22)); ctx.save(); ctx.font = `bold ${fs}px monospace`; ctx.textBaseline = 'top'; ctx.fillStyle = '#e8ffe8'; ctx.fillText(cam, fs, VH - fs * 2.2); ctx.textAlign = 'right'; ctx.fillText(time, VW - fs, VH - fs * 2.2); if (Math.floor(clockNow / 500) % 2) { ctx.fillStyle = '#ff3030'; ctx.beginPath(); ctx.arc(VW - fs * 4.6, fs * 1.9, fs * 0.4, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#e8ffe8'; ctx.fillText('REC', VW - fs, fs * 1.4); } ctx.restore(); }
   }
@@ -1768,11 +1932,16 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     // A SALE: the courier brings it in (idx: the sold item's picture, -1 for none); in THE GARAGE the van pulls up too.
     // (2026-12-07: "Off this week. On next week and only in the garage shed. And I like the books piling up"): with
     // courier false the sold book just drops onto the pile (no courier), the pile grows all floor.
-    sale(idx = -1, { courier: withCourier = true } = {}) { const now = performance.now(); saleAt = now; const p = lastPose; if (!p) return; const fx = Math.cos(p.ang), fy = Math.sin(p.ang), side = (parcels.length % 3 - 1) * 0.45, open = (x, y) => map.grid[Math.floor(y)]?.[Math.floor(x)] === 0;
+    sale(idx = -1, { courier: withCourier = true, kind: pileKind = 'comics', inView = false } = {}) { const now = performance.now(); saleAt = now; const p = lastPose; if (!p) return; const vd = inView && lastView ? Math.hypot(lastView.dirX, lastView.dirY) || 1 : 0, fx = vd ? lastView.dirX / vd : Math.cos(p.ang), fy = vd ? lastView.dirY / vd : Math.sin(p.ang), side = (parcels.length % 3 - 1) * 0.45, open = (x, y) => map.grid[Math.floor(y)]?.[Math.floor(x)] === 0;
       let far = 3.6; while (far > 1.8 && !open(p.x + fx * far, p.y + fy * far)) far -= 0.3; let dx = p.x + fx * 1.4 - fy * side, dy = p.y + fy * 1.4 + fx * side; if (!open(dx, dy)) { dx = p.x + fx * 1.4; dy = p.y + fy * 1.4; }
       const id = Number.isInteger(idx) ? idx : -1;
-      if (!withCourier) { const near = parcels.filter(q => Math.hypot(q.x - dx, q.y - dy) < 0.3).length; parcels.push({ x: dx, y: dy, idx: id, at: now, stack: near, kind: 'comics' }); if (parcels.length > 16) parcels.shift(); return; }
+      if (!withCourier) { const near = parcels.filter(q => Math.hypot(q.x - dx, q.y - dy) < 0.3).length; parcels.push({ x: dx, y: dy, idx: id, at: now, stack: near, kind: pileKind }); if (parcels.length > 16) parcels.shift(); return; }
       courier = { at: now, idx: id, sx: p.x + fx * far, sy: p.y + fy * far, dx, dy, dropped: false }; },
+    // A SALE IN A HOLIDAY SHED (2026-12-10): that shed's own reaction, with the buyer's name. False elsewhere.
+    holiday(buyer = '') { const kind = HOLIDAY_SALE[state.shed]; if (!kind) return false; const name = String(buyer || '').replace(/^@/, '').slice(0, 18); hol = { kind, at: performance.now(), name };
+      if (kind === 'present' || kind === 'tray') this.sale(-1, { courier: false, inView: true, kind: kind === 'tray' ? 'cookietray' : parcels.length % 2 ? 'present2' : 'present' });
+      if (kind === 'stocking') { stockings.push(name || 'A FRIEND'); if (stockings.length > 6) stockings.shift(); }
+      return true; },
     // STREAM BOOST on or off.
     setBoost(on) { BOOST = on === false ? 1 : 1.8; },
     // THE GARAGE IN 3D: stop drawing (the 3D scene takes over) but keep walking; its camera, and what's on the floor.

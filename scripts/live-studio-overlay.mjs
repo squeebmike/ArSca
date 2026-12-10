@@ -82,7 +82,7 @@ function paintStats(next,fromSale) {
   $('mana-gross').textContent=usd(stats.gross);$('mana-sold').textContent=String(stats.sold);$('mana-biggest').textContent=usd(stats.biggest);
   const b=curBoss(),d=gd();
   // The boss's sprite and catchphrase, redrawn when the boss changes.
-  if(drawnBoss!==b.character){drawnBoss=b.character;void drawBoss($('mana-boss-sprite'),drawnBoss);bossView?.set(drawnBoss);effectBoss?.set(drawnBoss);}
+  const hol=!!stats?.dungeon?.holiday;if(drawnBoss!==b.character+hol){drawnBoss=b.character+hol;void drawBoss($('mana-boss-sprite'),b.character,{holiday:hol});bossView?.set(b.character);effectBoss?.set(b.character);}
   // The boss bar's boss stomps in when the flask fills.
   // BEASTS (2026-11-13: "are you crossing some things from the shed game across?"): the battle is the rival fight -- no dungeon boss card, intro, rage or K.O.
   const bm=beastMode()||settings.gameMode==='vending';boss.classList.toggle('mana-hidden',!b.show||bm);
@@ -204,7 +204,7 @@ function paintCrawl(d,center){
   if(win&&fp){
     fp.set({floor:fpLib.crawlKey(d.floor,d.wide),shed:d.shed,pct:d.pct,phase:d.phase,chests:[0,1,2].map(k=>(d.opened||[]).includes(k)),boxes:[0,1].map(k=>!!d.boxes?.[k]?.open),secret:d.secret?{frac:d.secret.frac,broken:d.secret.broken}:null,merchant:stats.vote?.kind==='merchant',day:fpLib.dayPhase(stats.startedAt,Date.now()+offset),weather:fpLib.shedWeather(d.shed)||fpLib.weatherFor(d.floor,Date.now()+offset),battery:batt,fork:d.fork||''});
     // The boss in the arena: the 3D model, moving (flat pixel art without WebGL).
-    if(fpBoss!==d.boss.character){fpBoss=d.boss.character;let anim=null;if(fpBoss==='fister'){setGauntlet();setTimeout(()=>{if(fpBoss!=='fister')return;try{const a2=gl3d?.bakeBoss?.('fister',{size:96});if(a2)fp.setBoss(a2);}catch{}},4000);}try{anim=gl3d?.bakeBoss?.(fpBoss,{size:96});}catch{}if(anim)fp.setBoss(anim);else void drawBoss(fpBossCanvas,fpBoss,{size:48}).then(ok=>{if(ok)fp.setBoss(fpBossCanvas);});}
+    if(fpBoss!==d.boss.character){fpBoss=d.boss.character;let anim=null;if(fpBoss==='fister'){setGauntlet();setTimeout(()=>{if(fpBoss!=='fister'||d.holiday)return;try{const a2=gl3d?.bakeBoss?.('fister',{size:96});if(a2)fp.setBoss(a2);}catch{}},4000);}/* HOLIDAY HAVOC: the outfit is on the flat art, so no 3D bake that week */if(!d.holiday)try{anim=gl3d?.bakeBoss?.(fpBoss,{size:96});}catch{}if(anim)fp.setBoss(anim);else void drawBoss(fpBossCanvas,fpBoss,{size:48,holiday:!!d.holiday}).then(ok=>{if(ok)fp.setBoss(fpBossCanvas);});}
     if(!fpOn){fp.start();fpOn=true;}
     loadPictures();
   }
@@ -638,6 +638,8 @@ function receiveEffect(e,initial=false) {
   if(e.kind==='jackpot'&&!initial){fp?.bigSale?.();front?.bigSale?.();}
   // A SALE (next week's sheds only): the courier brings it into THE GARAGE, elsewhere the book drops on the pile (the front layer and the crawl window, in step with the green screen).
   if((e.kind==='sold'||e.kind==='jackpot')&&!initial&&settings.deliveries!==false&&stats?.dungeon?.shed==='THE GARAGE'){const o={courier:true};/* the pile: the garage only (2026-12-07) */fp?.sale?.(-1,o);front?.sale?.(-1,o);}
+  // HOLIDAY HAVOC (2026-12-16): each holiday shed reacts to a sale its own way, with the buyer's name.
+  if((e.kind==='sold'||e.kind==='jackpot')&&!initial&&settings.deliveries!==false&&stats?.dungeon?.holiday){const b=e.buyer||'';fp?.holiday?.(b);front?.holiday?.(b);}
   effect=e;lastBeep=-1;coins.replaceChildren();
   if(['jackpot','boss','unlock','chest','found','trivia','beast'].includes(e.kind)) rain(e.kind==='boss'||(e.kind==='beast'&&e.beastEvent==='evolve')?40:24);
   if(!initial && e.kind!=='countdown') (SOUNDS[e.kind]||SOUNDS.coin)();
