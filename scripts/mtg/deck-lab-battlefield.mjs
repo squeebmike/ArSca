@@ -36,6 +36,7 @@ function canPlay(c,p=0,zone='hand',opts){
   zone==='graveyard'&&Engine.graveCasting(state,p,c,opts?.grave)&&(!extra||extra.length>=(opts.grave==='escape'?Engine.support(c).escape.n:1));
  if(!rulesTable()||p!==0||!permitted||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
  if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
+ if(opts?.alt&&!Engine.canAlt(state,0,c,opts.alt))return false;
  if(!Engine.canCastNow(state,0,c,opts))return false;
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
  if(!opts?.alt&&!opts?.grave&&!Engine.simpleCost(c))return true;
@@ -303,7 +304,7 @@ function cardActions(c,zone,button){
  if(zone==='field'&&prof.station)for(const worker of Engine.stationChoices(state,0,c)){
   button('Station · tap '+worker.name,()=>act(()=>Engine.station(state,0,c.id,worker.id)),true);
  }
- if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['dash','Dash'],['evoke','Evoke']]){
+ if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['dash','Dash'],['evoke','Evoke'],['prowl','Prowl'],['freerunning','Freerunning']]){
   if(!prof[alt]||!myCast(c.id))continue;
   const opts={alt};button(label+' '+prof[alt],()=>beginCast(c,null,true,opts),canPlay(c,0,castZone(c),opts));
  }

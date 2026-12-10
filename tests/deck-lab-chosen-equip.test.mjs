@@ -950,6 +950,22 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  assert.ok(s.players[0].exile.includes(split));assert.equal(split.face,0);assert.equal(s.players[0].hand.length,before+2);
 }
 
+// Combat damage from an Assassin enables Freerunning, and a shared Rogue type enables Prowl.
+{const s=table();lands(s,0,swamp,4);
+ const attacker=put(s,0,creature('Assassin Rogue','{1}{B}',2,2,'','Creature — Assassin Rogue'));
+ const runner=put(s,0,{...creature('Merciless Harlequin','{4}{B}',2,1,'Freerunning {1}{B}'),keywords:['Freerunning']},'hand');
+ const theft=put(s,0,{name:'Morsel Theft',type_line:'Kindred Sorcery — Rogue',mana_cost:'{2}{B}{B}',keywords:['Prowl'],oracle_text:'Prowl {1}{B}\nTarget player loses 3 life and you gain 3 life. If this spell’s prowl cost was paid, draw a card.'},'hand');
+ assert.throws(()=>E.cast(s,0,runner.id,null,null,{alt:'freerunning'}),/alternative casting cost/);
+ assert.equal(E.canAlt(s,0,theft,'prowl'),false);
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{});both(s);both(s);
+ assert.equal(s.phase,'main2');assert.ok(E.canAlt(s,0,runner,'freerunning'));assert.ok(E.canAlt(s,0,theft,'prowl'));
+ E.cast(s,0,runner.id,null,null,{alt:'freerunning'});both(s);assert.ok(s.players[0].field.includes(runner));
+ const before=s.players[0].hand.length;
+ E.cast(s,0,theft.id,'player1',null,{alt:'prowl'});both(s);
+ assert.equal(s.players[0].hand.length,before);assert.equal(s.players[0].life,23);assert.equal(s.players[1].life,15);
+ s.turn++;assert.equal(E.canAlt(s,0,theft,'prowl'),false);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
