@@ -50,7 +50,7 @@ function chooseTarget(target){
  if(Array.isArray(kind)){
   intent.picks=[...picks,target];
   if(intent.picks.length<kind.length){
-   if(target!==null&&(!kind[intent.picks.length].startsWith('?')||Engine.targets(state,0,c,intent.mode,intent.kicked,intent.picks).length)){render();return;}
+   if(!kind[intent.picks.length].startsWith('?')||Engine.targets(state,0,c,intent.mode,intent.kicked,intent.picks).length){render();return;}
    intent.picks.push(null);
   }
   target=intent.picks;
@@ -165,6 +165,17 @@ function renderTarget(add){
 }
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
+ if(L.mode==='revealHand'){
+  const pick=lookAway.at(-1),verb=L.exile?'Exile':'Discard';
+  $('dl-prompt').textContent=L.name+' · choose a revealed card to '+verb.toLowerCase()+'.';
+  $('dl-feedback').textContent='';
+  const finish=ids=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));};
+  add(verb+' selected card',()=>finish([pick]));$('dl-controls').lastElementChild.disabled=!pick;
+  if(L.optional)add('Choose no card',()=>finish([]));
+  const gallery=document.createElement('div');gallery.className='dl-gallery dl-look';
+  gallery.innerHTML=L.revealed.map(c=>cardHtml(c,L.ids.includes(c.id)?'data-look="'+c.id+'" data-selected="'+(c.id===pick)+'"':'')).join('');
+  $('dl-controls').prepend(gallery);return;
+ }
  if(L.mode==='payOffer'){
   $('dl-prompt').textContent=L.name+' · pay the optional cost?';$('dl-feedback').textContent='';
   add('Pay '+L.cost+(L.life?' and '+L.life+' life':''),()=>act(()=>Engine.lookDone(state,L.controller,['pay'])));
@@ -261,7 +272,7 @@ function playerBattlefield(p,names){
  const shown=x.field.filter(c=>(!Engine.isLand(c)||Engine.isCreature(c))&&!(combatVisible()&&s.active===p&&s.attackers.includes(c.id))),onIt=id=>s.players.flatMap(y=>y.field).filter(a=>a.attachedTo===id);
  const creatures=shown.filter(c=>!c.attachedTo||!s.players.some(y=>y.field.some(h=>h.id===c.attachedTo))).flatMap(c=>[c,...onIt(c.id)]),lands=x.field.filter(c=>Engine.isLand(c)&&!Engine.isCreature(c));
  const cmdTrack=Engine.isCommanderFormat(s.format)?'<button class="dl-cmd-track" data-cmd-view="'+p+'">Commander damage · '+Math.max(0,...Object.values(x.commanderDamage||{}))+'</button>':'';
- const header='<div class="dl-side-header"><div><strong>'+esc(names[p])+'</strong><div class="dl-side-meta"><span>Library '+x.library.length+' · Hand '+x.hand.length+'</span>'+(x.pool?.length?'<span class="dl-poison" title="Floating mana: spent first, empties when the step ends">Floating '+x.pool.map(u=>u.cols.length>1?'{any}':'{'+u.cols[0]+'}').join('')+'</span>':'')+'<details'+(x.graveyard.some(g=>(intent||pendingTarget())&&targetsNow().includes(g.id))?' open':'')+'><summary>Grave '+x.graveyard.length+' / Exile '+x.exile.length+'</summary><div class="dl-gallery">'+[...x.graveyard,...x.exile].map(c=>gameCard(c,p,'graveyard')).join('')+'</div></details>'+cmdTrack+'</div></div>'+(p===1&&s.mode==='manual'?'<button data-show-hand="1" class="dl-hand-peek">Opponent hand · '+x.hand.length+'</button>':hidden?'<div class="dl-hidden-hand" aria-label="Hidden opponent hand">'+x.hand.map(()=>'<span class="dl-back" aria-label="Hidden opponent card"></span>').join('')+'</div>':'')+'<button class="dl-life '+(x.life<lastLife[p]?'dl-hit':'')+'" data-player="'+p+'" data-targetable="'+targetsNow().includes('player'+p)+'" aria-label="'+(p?'Opponent':'Your')+' life: '+x.life+'">'+x.life+'</button>'+(x.poison?'<span class="dl-poison" title="Poison counters: ten loses the game">Poison '+x.poison+'</span>':'')+'</div>';
+ const header='<div class="dl-side-header"><div><strong>'+esc(names[p])+'</strong><div class="dl-side-meta"><span>Library '+x.library.length+' · Hand '+x.hand.length+'</span>'+(x.speed?'<span>Speed '+x.speed+' / 4</span>':'')+(x.pool?.length?'<span class="dl-poison" title="Floating mana: spent first, empties when the step ends">Floating '+x.pool.map(u=>u.cols.length>1?'{any}':'{'+u.cols[0]+'}').join('')+'</span>':'')+'<details'+(x.graveyard.some(g=>(intent||pendingTarget())&&targetsNow().includes(g.id))?' open':'')+'><summary>Grave '+x.graveyard.length+' / Exile '+x.exile.length+'</summary><div class="dl-gallery">'+[...x.graveyard,...x.exile].map(c=>gameCard(c,p,'graveyard')).join('')+'</div></details>'+cmdTrack+'</div></div>'+(p===1&&s.mode==='manual'?'<button data-show-hand="1" class="dl-hand-peek">Opponent hand · '+x.hand.length+'</button>':hidden?'<div class="dl-hidden-hand" aria-label="Hidden opponent hand">'+x.hand.map(()=>'<span class="dl-back" aria-label="Hidden opponent card"></span>').join('')+'</div>':'')+'<button class="dl-life '+(x.life<lastLife[p]?'dl-hit':'')+'" data-player="'+p+'" data-targetable="'+targetsNow().includes('player'+p)+'" aria-label="'+(p?'Opponent':'Your')+' life: '+x.life+'">'+x.life+'</button>'+(x.poison?'<span class="dl-poison" title="Poison counters: ten loses the game">Poison '+x.poison+'</span>':'')+'</div>';
  const field='<section class="dl-side-zone dl-creatures" aria-label="'+(p?'Opponent':'Your')+' creatures"><h3>'+(rulesTable()?'Creatures':'Permanents')+(p&&s.attackers.length&&s.active===1?' · attacking':'')+'</h3><div class="dl-gallery">'+creatures.map(c=>gameCard(c,p,'field')).join('')+'</div></section>';
  const mana='<section class="dl-side-zone dl-lands" aria-label="'+(p?'Opponent':'Your')+' lands"><h3>Lands · '+lands.filter(c=>!c.tapped).length+' untapped</h3><div class="dl-gallery">'+lands.map(c=>gameCard(c,p,'field')).join('')+'</div></section>';
  const top=p===0&&rulesTable()?Engine.visibleTop(s,p):null;

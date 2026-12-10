@@ -12,10 +12,11 @@ export function roomView(room,seat){
   state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map(c=>i===seat&&visible.has(c.id)?c:{hidden:true});if(i!==seat){p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));}});
   const count=state.players.length,order=Array.from({length:count},(_,i)=>(seat+i)%count),relative=p=>(p-seat+count)%count;
   state.players=order.map(i=>state.players[i]);state.active=relative(state.active);state.priority=relative(state.priority);
-  (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{t.controller=relative(t.controller);if(/^player[0-9]+$/.test(t.target||''))t.target='player'+relative(Number(t.target.slice(6)));});
+  const projectedTarget=id=>typeof id==='string'&&/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id;
+  (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{t.controller=relative(t.controller);t.target=Array.isArray(t.target)?t.target.map(projectedTarget):projectedTarget(t.target);});
   if(state.pending){
-   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer,picks,shown,min,max,budget,cost,life}=state.pending;
-   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,picks,shown,min,max,budget,cost,life,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
+   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer,picks,shown,min,max,budget,cost,life,revealed,exile}=state.pending;
+   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,picks,shown,min,max,budget,cost,life,revealed,exile,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
   }
   delete state.trigQueue;
   if(state.defOf)state.defOf=Object.fromEntries(Object.entries(state.defOf).map(([a,d])=>[a,relative(d)]));if(state.blockQueue)state.blockQueue=state.blockQueue.map(relative);
@@ -53,7 +54,7 @@ export function applyRoomAction(room,seat,action,expected){
   if(!['land','cast','plot','unlock','station','activate','targetDone','lookDone','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
   // Actor comes from the bearer capability, never from the caller's player index.
   const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;
-  if(type==='cast')params[1]=abs(params[1]);
+  if(type==='cast')params[1]=Array.isArray(params[1])?params[1].map(abs):abs(params[1]);
   if(type==='activate')params[2]=abs(params[2]);
   if(type==='targetDone')params[0]=abs(params[0]);
   if(type==='attack'&&params[1]&&typeof params[1]==='object')params[1]=Object.fromEntries(Object.entries(params[1]).map(([a,w])=>[a,abs(w)]));

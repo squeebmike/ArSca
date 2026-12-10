@@ -621,6 +621,39 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  oracle_text:"This land enters tapped.\n{T}: Add {W} or {U}.\n{1}{W}{U}: Until end of turn, this land becomes a 2/3 white and blue Bird creature with flying. It's still a land.\nWhenever this land attacks, create a Map token."},'field',{tapped:true});
  E.activate(s,0,anchorage.id,0);both(s);assert.ok(E.isCreature(anchorage)&&E.isLand(anchorage)&&E.has(anchorage,'flying'));assert.equal(E.pw(anchorage),2);}
 
+// Speed increases once per own turn, even if the opponent gains back the lost life.
+{const s=table();lands(s,0,mountain,2);
+ const racer=put(s,0,{...creature('Burnout Bashtronaut','{R}',1,1,'Menace\nStart your engines!\nMax speed — This creature has double strike.'),keywords:['Menace','Start your engines!','Max speed']},'hand');
+ E.cast(s,0,racer.id);both(s);
+ put(s,1,creature('Life watcher','{4}{B}',2,2,'Whenever an opponent loses life, you gain that much life.'));
+ const fire=()=>{const burn=put(s,0,{name:'Speed test',type_line:'Instant',mana_cost:'{0}',oracle_text:'Each player loses 1 life.'},'hand');
+  E.cast(s,0,burn.id);both(s);};
+ assert.equal(s.players[0].speed,1);assert.equal(E.has(racer,'double strike'),false);
+ fire();assert.equal(s.players[1].life,20);assert.equal(s.players[0].speed,1);both(s);assert.equal(s.players[0].speed,2);
+ fire();assert.equal(s.stack.length,0);assert.equal(s.players[0].speed,2);
+ s.turn+=2;fire();both(s);assert.equal(s.players[0].speed,3);
+ s.turn+=2;fire();both(s);assert.equal(s.players[0].speed,4);assert.ok(E.has(racer,'double strike'));}
+
+// Pilfer reveals the hand but permits choosing only a nonland card.
+{const s=table();lands(s,0,swamp,2);const chosen=put(s,1,elf(),'hand'),landCard=put(s,1,forest,'hand');
+ const pilfer=put(s,0,{name:'Pilfer',type_line:'Sorcery',mana_cost:'{1}{B}',cmc:2,oracle_text:'Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.'},'hand');
+ E.cast(s,0,pilfer.id,'player1');both(s);assert.deepEqual(s.pending.ids,[chosen.id]);assert.equal(s.pending.revealed.length,2);
+ assert.throws(()=>E.lookDone(s,0,[landCard.id]),/cards you are looking at/);E.lookDone(s,0,[chosen.id]);assert.ok(s.players[1].graveyard.includes(chosen));}
+
+// Expend triggers on the threshold crossing, before the spell that paid for it resolves.
+{const s=table(),duo=put(s,0,creature('Bakersbane Duo','{1}{G}',2,2,'Whenever you expend 4, this creature gets +1/+1 until end of turn.'));
+ lands(s,0,forest,5);
+ const spell=cost=>put(s,0,{name:'Expend test',type_line:'Instant',mana_cost:cost,oracle_text:'You gain 1 life.'},'hand');
+ E.cast(s,0,spell('{3}').id);both(s);assert.equal(E.pw(duo),2);
+ E.cast(s,0,spell('{1}').id);assert.equal(s.stack.length,2);both(s);assert.equal(E.pw(duo),3);
+ both(s);E.cast(s,0,spell('{1}').id);assert.equal(s.stack.length,1);}
+
+// Separate target instructions can choose the same legal creature.
+{const s=table(),bear=put(s,0,elf('Twin target',3,3));
+ const spell=put(s,0,{name:'Repeat choice',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature. Target creature gains flying until end of turn.'},'hand');
+ assert.ok(E.targets(s,0,spell,null,false,[bear.id]).includes(bear.id));
+ E.cast(s,0,spell.id,[bear.id,bear.id]);both(s);assert.equal(E.pw(bear),4);assert.ok(E.has(bear,'flying'));}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
