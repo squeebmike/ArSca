@@ -812,6 +812,16 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  const c=put(s,0,{...creature('Faerie Squadron','{U}',1,1,'Kicker {3}{U}\nIf this creature was kicked, it enters with two +1/+1 counters on it and with flying.'),keywords:['Kicker']},'hand');
  E.cast(s,0,c.id,null,null,{kicked:true});both(s);assert.equal(E.pw(c),3);assert.ok(E.has(c,'flying'));}
 
+// Teamwork taps selected creatures and keeps a multi-target mode's targets distinct from the other mode.
+{const s=table();lands(s,0,forest,2);
+ const fighter=put(s,0,elf('Teamwork fighter',3,3)),opponent=put(s,1,elf('Opponent fighter',2,2));
+ const c=put(s,0,{name:'Go Nuts!',type_line:'Sorcery',mana_cost:'{1}{G}',cmc:2,keywords:['Teamwork'],
+ oracle_text:"Teamwork 3\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Put a +1/+1 counter on target creature.\n• Target creature you control fights target creature an opponent controls."},'hand');
+ assert.throws(()=>E.cast(s,0,c.id,[fighter.id,fighter.id,opponent.id],null,{mode:[0,1]}),/Choose/);
+ assert.throws(()=>E.cast(s,0,c.id,[fighter.id,fighter.id,opponent.id],null,{mode:[0,1],kicked:true,team:[opponent.id]}),/total power/);
+ E.cast(s,0,c.id,[fighter.id,fighter.id,opponent.id],null,{mode:[0,1],kicked:true,team:[fighter.id]});
+ assert.ok(fighter.tapped);both(s);assert.equal(E.pw(fighter),4);assert.equal(fighter.damage,2);assert.ok(s.players[1].graveyard.includes(opponent));}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

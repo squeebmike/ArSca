@@ -37,9 +37,11 @@ function canPlay(c,p=0,zone='hand',opts){
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
  if(!opts?.alt&&!Engine.simpleCost(c))return true;
  const me=Engine.payingPlayer(state,0,c,opts),prof=Engine.support(c);
+ if(opts?.kicked&&prof.teamwork!=null&&!Engine.teamworkPlan(state,0,c,opts.team))return false;
  if(Engine.payment(me,Engine.costFor(state,0,c,null,opts))&&Engine.modesNow(state,0,c).length)return true;
  if(opts?.alt||!prof.bargainDiscount&&prof.kickedTarget===undefined)return false;
  if(['bargain','sacrifice'].includes(prof.optCost)&&!Engine.kickerChoices(state,0,c).length)return false;
+ if(prof.teamwork!=null&&!Engine.teamworkPlan(state,0,c))return false;
  return !!Engine.payment(Engine.payingPlayer(state,0,c,{kicked:true}),Engine.costFor(state,0,c,null,{kicked:true}))&&
   (!Engine.targetKind(c,null,true)||Engine.targets(state,0,c,null,true).length>0);
 }
@@ -73,10 +75,11 @@ function confirmCast(){
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  const cost=Engine.costFor(state,0,c,intent.target,intent);
  if(!intent.byHand&&!Engine.payment(Engine.payingPlayer(state,0,c,intent),cost,intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay '+(cost.replace(/\{for:[^}]*\}/,'')||'{0}')+'.';return;}
- act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,alt:intent.alt,kickSac:intent.kickSac,offer:!!intent.offer,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
+ act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,alt:intent.alt,kickSac:intent.kickSac,team:intent.team,offer:!!intent.offer,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
+ if(!intent.byHand)intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,null,intent))||[];
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.buyback&&!prof.extraCost&&!prof.x&&!intent.needsTarget){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,null,intent))||[];confirmCast();return;}render();}
 function renderCasting(add){
  const c=myCast(intent.id);if(!c){intent=null;return;}
@@ -91,7 +94,12 @@ function renderCasting(add){
   add('Cancel casting',()=>{intent=null;render();});return;}
  if(intent.needsMode){const prof=Engine.support(c),ok=Engine.modesNow(state,0,c);$('dl-prompt').textContent='Choose one · '+c.name;$('dl-feedback').textContent='';
   const [lo,hi]=prof.pick||[1,1];
-  if(hi===1)prof.modes.forEach((m,i)=>{add(m.text,()=>chooseMode(c,i));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i);});
+  if(prof.teamworkModes){
+   prof.modes.forEach((m,i)=>{add(m.text,()=>{intent.kicked=false;intent.team=null;chooseMode(c,i);});$('dl-controls').lastElementChild.disabled=!ok.includes(i);});
+   const team=Engine.teamworkPlan(state,0,c),both=[0,1];
+   add('Teamwork · choose both modes',()=>{intent.kicked=true;intent.team=team.map(f=>f.id);chooseMode(c,both);});
+   $('dl-controls').lastElementChild.disabled=!team||!Engine.hasTargets(state,0,c,both,true);
+  }else if(hi===1)prof.modes.forEach((m,i)=>{add(m.text,()=>chooseMode(c,i));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i);});
   else if(prof.repeat){
    const sel=intent.modeSel||(intent.modeSel=[]),spent=sel.reduce((n,i)=>n+prof.modes[i].weight,0);
    $('dl-prompt').textContent=(prof.budget?'Choose modes · '+spent+' / '+prof.budget+' pawprints':(lo===hi?'Choose '+lo:'Choose up to '+hi)+' · '+sel.length+' selected')+' · '+c.name;
@@ -122,14 +130,23 @@ function renderCasting(add){
  // X: start at the most you can pay, step it down or up.
  if(Engine.support(c).x){const top=Engine.maxX(state,0,c,intent.target,intent),setX=v=>{intent.x=Math.max(0,Math.min(top,v));intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();};
   if(intent.x>top)intent.x=top;add('X − 1',()=>setX(intent.x-1));const lo=$('dl-controls').lastElementChild;if(lo)lo.disabled=intent.x<=0;add('X = '+intent.x+' · + 1',()=>setX(intent.x+1));const hi=$('dl-controls').lastElementChild;if(hi)hi.disabled=intent.x>=top;}
- const opt=Engine.support(c).optCost,kname=opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt==='sacrifice'?['Kicked','Kick it · sacrifice a permanent']:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
+ const opt=Engine.support(c).optCost,kname=opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt==='sacrifice'?['Kicked','Kick it · sacrifice a permanent']:opt==='teamwork'?['Teamwork selected','Teamwork · total power '+Engine.support(c).teamwork]:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
  const sacrifices=['bargain','sacrifice'].includes(opt)?Engine.kickerChoices(state,0,c):null;
- if(kicker&&(!sacrifices||sacrifices.length))add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{
+ const team=opt==='teamwork'?Engine.teamworkPlan(state,0,c):null;
+ if(kicker&&!Engine.support(c).teamworkModes&&(!sacrifices||sacrifices.length)&&(opt!=='teamwork'||team))add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{
   intent.kicked=!intent.kicked;intent.needsTarget=!!Engine.targetKind(c,intent.mode,intent.kicked);
   intent.kickSac=intent.kicked?sacrifices?.[0]?.id:null;
+  intent.team=intent.kicked&&team?team.map(f=>f.id):null;
   if(intent.picks?.length||intent.target&&!Engine.targets(state,0,c,intent.mode,intent.kicked).includes(intent.target)){intent.target=null;intent.picks=[];}
   intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
  });
+ if(intent.kicked&&team)for(const ally of Engine.teamworkChoices(state,0)){
+  add((intent.team.includes(ally.id)?'✓ ':'')+ally.name+' · '+Engine.pw(ally)+' power',()=>{
+   intent.team=intent.team.includes(ally.id)?intent.team.filter(id=>id!==ally.id):[...intent.team,ally.id];
+   intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];
+   render();
+  });
+ }
  if(intent.kicked&&sacrifices?.length)for(const permanent of sacrifices){
   add((intent.kickSac===permanent.id?'✓ ':'')+'Sacrifice '+permanent.name,()=>{
    intent.kickSac=permanent.id;
@@ -138,7 +155,7 @@ function renderCasting(add){
   });
  }
  {const bb=Engine.support(c).buyback;if(bb)add(intent.buyback?'Buyback ✓ · tap to remove':'Buyback · +'+bb,()=>{intent.buyback=!intent.buyback;intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();});}
- if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;intent.picks=[];render();});
+ if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;intent.picks=[];if(Engine.support(c).teamworkModes){intent.kicked=false;intent.team=null;}render();});
  add('Confirm payment & cast',confirmCast);
  const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c,0,castZone(c),intent);
  add('Cancel casting',()=>{intent=null;render();});
