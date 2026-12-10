@@ -57,6 +57,79 @@ const toCombat=s=>{while(s.phase!=='attack')both(s);};
 const elf=(n='Elf',p=2,t=2)=>creature(n,'{1}{G}',p,t);
 const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Goblin');
 
+// Bargain discounts can make a spell affordable, including on the bot's turn.
+{
+ const glutton=creature('Hamlet Glutton','{5}{G}{G}',6,6,"Bargain\nThis spell costs {2} less to cast if it's bargained.\nTrample\nWhen this creature enters, you gain 3 life.",'Creature — Giant');
+ const s=table();s.active=s.priority=1;lands(s,1,forest,5);
+ const food=put(s,1,{name:'Food',type_line:'Token Artifact — Food'},'field',{token:true});
+ const g=put(s,1,glutton,'hand');
+ assert.equal(kind(g),'creature');assert.equal(E.payment(s.players[1],E.costFor(s,1,g,null)),null);
+ assert.ok(E.payment(s.players[1],E.costFor(s,1,g,null,{kicked:true})));
+ E.bot(s);assert.equal(s.stack.at(-1)?.card.id,g.id);assert.equal(s.stack.at(-1).kicked,true);
+ assert.ok(!s.players[1].field.includes(food));both(s);assert.ok(s.players[1].field.includes(g));
+ assert.equal(s.players[1].life,23);
+}
+
+const giftSpell=(name,cost,text)=>({name,type_line:'Instant',mana_cost:cost,oracle_text:text});
+const flood=giftSpell('Into the Flood Maw','{U}',"Gift a tapped Fish\nReturn target creature an opponent controls to its owner's hand. If the gift was promised, instead return target nonland permanent an opponent controls to its owner's hand.");
+const hunger=giftSpell('Nocturnal Hunger','{2}{B}',"Gift a Food\nDestroy target creature. If the gift wasn't promised, you lose 2 life.");
+const pull=giftSpell("Long River's Pull",'{U}{U}',"Gift a card\nCounter target creature spell. If the gift was promised, instead counter target spell.");
+const rally=giftSpell('Valley Rally','{2}{R}','Gift a Food\nCreatures you control get +2/+0 until end of turn. If the gift was promised, target creature you control gains first strike until end of turn.');
+
+// Promising a gift can replace a spell's target restriction.
+{
+ const s=table();lands(s,0,island,1);const f=put(s,0,flood,'hand');
+ const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}'});
+ assert.deepEqual(E.targets(s,0,f),[]);assert.deepEqual(E.targets(s,0,f,null,true),[rock.id]);
+ assert.throws(()=>E.cast(s,0,f.id,rock.id),/legal target/);
+ E.cast(s,0,f.id,rock.id,null,{kicked:true});assert.equal(s.players[1].field.length,1);both(s);
+ assert.ok(s.players[1].hand.includes(rock));assert.ok(s.players[1].field.some(c=>c.name==='Fish token'&&c.tapped));
+}
+
+// The bot promises a gift when it needs to counter a noncreature spell.
+{
+ const s=table();s.skill='practiced';lands(s,0,island,4);lands(s,1,island,2);
+ const draw=put(s,0,{...giftSpell('Learn','{3}{U}','Draw a card.'),cmc:4},'hand');
+ const counter=put(s,1,pull,'hand');E.cast(s,0,draw.id);E.pass(s,0);
+ assert.deepEqual(E.targets(s,1,counter),[]);E.bot(s);
+ assert.equal(s.stack.at(-1)?.kicked,true);assert.equal(s.players[0].hand.length,0);
+ both(s);assert.ok(s.players[0].graveyard.includes(draw));assert.equal(s.players[0].hand.length,1);
+}
+
+// An unpromised gift can carry a penalty. A countered spell never gives its gift.
+for(const kicked of [false,true]){
+ const s=table();lands(s,0,swamp,3);const victim=put(s,1,elf()),h=put(s,0,hunger,'hand');
+ E.cast(s,0,h.id,victim.id,null,{kicked});both(s);
+ assert.ok(s.players[1].graveyard.includes(victim));assert.equal(s.players[0].life,kicked?20:18);
+ assert.equal(s.players[1].field.some(c=>c.name==='Food'),kicked);
+}
+{
+ const s=table();lands(s,0,swamp,3);lands(s,1,island,2);
+ const victim=put(s,1,elf()),h=put(s,0,hunger,'hand'),counter=put(s,1,giftSpell('Counterspell','{U}{U}','Counter target spell.'),'hand');
+ E.cast(s,0,h.id,victim.id,null,{kicked:true});E.pass(s,0);E.cast(s,1,counter.id,h.id);both(s);
+ assert.ok(s.players[1].field.includes(victim));assert.ok(!s.players[1].field.some(c=>c.name==='Food'));
+}
+
+// If the target added by Gift goes away, none of the spell's effects happen.
+{
+ const s=table();lands(s,0,mountain,3);lands(s,1,mountain,1);
+ const target=put(s,0,elf('Scout')),other=put(s,0,elf('Guard')),r=put(s,0,rally,'hand');
+ const shock=put(s,1,giftSpell('Shock','{R}','Shock deals 2 damage to any target.'),'hand');
+ assert.throws(()=>E.cast(s,0,r.id,null,null,{kicked:true}),/legal target/);
+ E.cast(s,0,r.id,target.id,null,{kicked:true});E.pass(s,0);E.cast(s,1,shock.id,target.id);both(s);both(s);
+ assert.equal(E.pw(other),2);assert.ok(!s.players[1].field.some(c=>c.name==='Food'));
+}
+
+// A promised permanent creates a separate gift trigger and can attach on entry.
+{
+ const s=table();lands(s,0,forest,4);
+ const sword=put(s,0,{name:'Starforged Sword',type_line:'Artifact — Equipment',mana_cost:'{4}',oracle_text:'Gift a tapped Fish\nWhen this Equipment enters, if the gift was promised, attach this Equipment to target creature you control.\nEquipped creature gets +3/+3 and loses flying.\nEquip {3}'},'hand');
+ const target=put(s,0,elf());E.cast(s,0,sword.id,null,null,{kicked:true});both(s);
+ assert.ok(s.players[0].field.includes(sword));assert.equal(s.players[1].field.length,0);
+ E.targetDone(s,0,target.id);both(s);assert.equal(sword.attachedTo,target.id);both(s);
+ assert.ok(s.players[1].field.some(c=>c.name==='Fish token'&&c.tapped));
+}
+
 // CHOSEN COLOR: Heraldic Banner picks the deck's color, pumps it and taps for it.
 {const s=table();s.players[0].library=Array.from({length:8},()=>({...elf(),id:'L'+(++serial)}));lands(s,0,forest,3);const bear=put(s,0,elf()),gob=put(s,0,goblin());
  const b=put(s,0,C.banner,'hand');E.cast(s,0,b.id);both(s);const on=s.players[0].field.find(c=>c.id===b.id);assert.equal(on.chosenColor,'G');
@@ -219,7 +292,8 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
   E.cast(s,0,g.id,big.id,null,{kicked:true});both(s);E.check(s);assert.ok(!s.players[1].field.some(f=>f.id===big.id),'4/4 dies to -5/-5');}
  // Gift a Food: the opponent gets a Food, my creature gets indestructible.
  {const s=table();lands(s,0,plains,1);const bear=put(s,0,elf()),g=put(s,0,B.crumb,'hand');E.cast(s,0,g.id,bear.id,null,{kicked:true});
-  assert.ok(s.players[1].field.some(f=>/Food/.test(f.name+f.type_line)),'opponent got a Food');both(s);E.check(s);assert.ok(E.has(bear,'indestructible'));}
+  assert.ok(!s.players[1].field.some(f=>f.name==='Food'),'the gift is only promised on cast');both(s);E.check(s);
+  assert.ok(s.players[1].field.some(f=>f.name==='Food'),'opponent got a Food on resolution');assert.ok(E.has(bear,'indestructible'));}
  // Offspring makes a 1/1 copy.
  {const s=table();lands(s,0,plains,4);const r=put(s,0,B.rabbit,'hand');E.cast(s,0,r.id,null,null,{kicked:true});both(s);while(s.stack.length)both(s);
   const rs=s.players[0].field.filter(f=>/Intrepid Rabbit/.test(f.name));assert.equal(rs.length,2,'card plus token');const t=rs.find(f=>f.token);assert.ok(t);E.check(s);assert.equal(E.tg(t)>=1,true);assert.equal(Number(t.power),1);}

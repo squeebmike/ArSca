@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import {deckLabEngineSource} from '../scripts/mtg/deck-lab-match.mjs';
 import {battlefieldHelpers} from '../scripts/mtg/deck-lab-battlefield.mjs';
 import {deckLabClient,deckLabBody} from '../scripts/mtg/deck-lab-page.mjs';
-const elements=new Map(),document={addEventListener(){},getElementById(id){if(!elements.has(id))elements.set(id,{dataset:{motion:'idle'},textContent:'',classList:{contains:()=>true}});return elements.get(id);}},window={addEventListener(){}};
+const elements=new Map(),document={addEventListener(){},getElementById(id){if(!elements.has(id))elements.set(id,{dataset:{motion:'idle'},textContent:'',querySelector:()=>null,classList:{contains:()=>true}});return elements.get(id);}},window={addEventListener(){}};
 const ui=new Function('document','window',deckLabEngineSource+`
 const $=id=>document.getElementById(id);let state=null,attacks=[],bottom=[],blocking={},renders=0,inspected=null;
 function render(){renders++;}function inspect(c){inspected=c.id;}function act(fn){fn();intent=null;pendingBlocker=null;}
-`+battlefieldHelpers+`;return {Engine,set:s=>state=s,get:()=>({state,attacks,bottom,blocking,pendingBlocker,intent,renders,inspected}),click:interactCard,target:chooseTarget,confirm:confirmCast,canPlay,statValue};`)(document,window);
+`+battlefieldHelpers+`;return {Engine,set:s=>state=s,get:()=>({state,attacks,bottom,blocking,pendingBlocker,intent,renders,inspected}),click:interactCard,target:chooseTarget,confirm:confirmCast,canPlay,statValue,renderCasting,targetsNow};`)(document,window);
 const forest={id:'f-hand',name:'Forest',type_line:'Basic Land — Forest',oracle_text:''},bear={id:'b-hand',name:'Grizzly Bears',type_line:'Creature — Bear',oracle_text:'',power:'2',toughness:'2',mana_cost:'{1}{G}',sick:false,boost:0,damage:0},growth={id:'g-hand',name:'Giant Growth',type_line:'Instant',mana_cost:'{G}',oracle_text:'Target creature gets +3/+3 until end of turn.'};
 const s=ui.Engine.create([Array(60).fill(forest),Array(60).fill(forest)],{mode:'bot'});s.phase='main1';s.priority=0;s.players[0].hand=[forest,bear,growth];s.players[0].field=[{...forest,id:'f1'},{...forest,id:'f2'},{...bear,id:'b-field'}];ui.set(s);
 assert(ui.canPlay(forest));ui.click(forest,{p:0,zone:'hand'});assert(s.players[0].field.some(c=>c.id==='f-hand'));assert(!s.players[0].hand.some(c=>c.id==='f-hand'));assert.equal(ui.get().inspected,null);
@@ -15,6 +15,22 @@ ui.click(growth,{p:0,zone:'hand'});assert.equal(ui.get().intent.id,'g-hand');con
 s.stack=[];s.phase='attack';s.active=0;const blocker=s.players[0].field.find(c=>c.id==='b-field');ui.click(blocker,{p:0,zone:'field'});assert.deepEqual(ui.get().attacks,['b-field']);ui.click(blocker,{p:0,zone:'field'});assert.deepEqual(ui.get().attacks,[]);
 s.phase='block';s.active=1;s.attackers=['op-bear'];s.players[1].field=[{...bear,id:'op-bear'}];ui.click(blocker,{p:0,zone:'field'});assert.equal(ui.get().pendingBlocker,'b-field');ui.click(s.players[1].field[0],{p:1,zone:'field'});assert.deepEqual(ui.get().blocking,{'op-bear':['b-field']});assert.equal(ui.get().pendingBlocker,null);
 const opening=ui.Engine.create([Array(60).fill(forest),Array(60).fill(forest)],{mode:'bot'});ui.set(opening);ui.click(opening.players[0].hand[0],{p:0,zone:'hand'});assert.equal(ui.get().bottom.length,0,'Inspecting a seven-card opening hand does not accidentally select a bottom card');
+{
+ const flood={id:'flood',name:'Into the Flood Maw',type_line:'Instant',mana_cost:'{U}',oracle_text:"Gift a tapped Fish\nReturn target creature an opponent controls to its owner's hand. If the gift was promised, instead return target nonland permanent an opponent controls to its owner's hand."};
+ const rock={id:'rock',name:'Rock',type_line:'Artifact',mana_cost:'{1}'};
+ const island={id:'island',name:'Island',type_line:'Basic Land — Island'};
+ const state=ui.Engine.create([Array(60).fill(island),Array(60).fill(forest)],{mode:'bot',random:()=>.4});
+ state.phase='main1';state.players[0].hand=[flood];state.players[0].field=[island];state.players[1].field=[rock];ui.set(state);
+ assert.ok(ui.canPlay(flood),'the Gift cast is available with only an artifact to target');
+ ui.click(flood,{p:0,zone:'hand'});assert.deepEqual(ui.targetsNow(),[]);
+ const buttons=new Map();ui.renderCasting((label,click)=>buttons.set(label,click));
+ buttons.get('Promise the gift · opponent gets a tapped Fish')();assert.deepEqual(ui.targetsNow(),[rock.id]);
+ ui.target(rock.id);
+ ui.renderCasting((label,click)=>buttons.set(label,click));buttons.get('Gift promised ✓ · tap to remove')();
+ assert.equal(ui.get().intent.target,null,'removing Gift clears the now-illegal target');
+ buttons.get('Promise the gift · opponent gets a tapped Fish')();ui.target(rock.id);ui.confirm();
+ assert.equal(state.stack.at(-1)?.target,rock.id);assert.equal(state.stack.at(-1)?.kicked,true);
+}
 assert.equal(ui.statValue('*'),'*');assert.equal(ui.statValue('1+*'),'1+*');assert.equal(ui.statValue('2',3),5);
 new Function(deckLabClient);const html=deckLabBody();assert(html.includes('id="dl-phases"'));assert(html.includes('id="dl-lines"'));assert(html.includes('id="dl-view-log"'));
 console.log('Battlefield interactions: land play, non-mutating cast preview, payment confirmation, exact targets, attack/block choices and browser parse passed');

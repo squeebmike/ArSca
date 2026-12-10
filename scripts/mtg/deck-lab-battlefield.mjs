@@ -11,7 +11,7 @@ export const battlefieldHelpers=String.raw`
 let intent=null,pendingBlocker=null,lastLife=[20,20],motionVersion=0;
 const pendingTarget=()=>state?.pending?.kind==='target'&&state.pending.controller===0;
 const needsExtra=()=>!!intent&&!!intent.needsExtra&&!intent.extra;
-const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&myCast(intent.id);if(c&&needsExtra())return Engine.extraChoices(state,0,c)||[];return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c,intent.mode):[];};
+const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&myCast(intent.id);if(c&&needsExtra())return Engine.extraChoices(state,0,c)||[];return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c,intent.mode,intent.kicked):[];};
 function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n)?n+boost:String(value??'');}
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 const advView=c=>({...c,abilityProfile:Engine.support(c).adventure});
@@ -32,12 +32,16 @@ function canPlay(c,p=0,zone='hand'){
  if(!Engine.canCastNow(state,0,c))return false;
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
  if(!Engine.simpleCost(c))return true;
- if(!Engine.payment(state.players[0],Engine.costFor(state,0,c,null)))return false;
- return Engine.modesNow(state,0,c).length>0;
+ const me=state.players[0],prof=Engine.support(c);
+ if(Engine.payment(me,Engine.costFor(state,0,c,null))&&Engine.modesNow(state,0,c).length)return true;
+ if(!prof.bargainDiscount&&prof.kickedTarget===undefined)return false;
+ if(prof.optCost==='bargain'&&!Engine.bargainChoices(state,0).length)return false;
+ return !!Engine.payment(me,Engine.costFor(state,0,c,null,{kicked:true}))&&
+  (!Engine.targetKind(c,null,true)||Engine.targets(state,0,c,null,true).length>0);
 }
 function chooseTarget(target){
  if(!intent)return;const c=myCast(intent.id);if(!c){intent=null;render();return;}
- if(!Engine.targets(state,0,c,intent.mode).includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
+ if(!Engine.targets(state,0,c,intent.mode,intent.kicked).includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&!Engine.support(c).x&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false){
@@ -53,7 +57,8 @@ function confirmCast(){
  if(!intent)return;const c=myCast(intent.id);if(!c||!canPlay(c)){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
  if(needsExtra()){$('dl-feedback').textContent='Choose the additional cost first.';return;}
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
- if(!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay the exact cost'+(Engine.costFor(state,0,c,intent.target,intent)!==String(c.mana_cost||'')?' (ward adds to it): '+Engine.costFor(state,0,c,intent.target,intent):'')+'.';return;}
+ const cost=Engine.costFor(state,0,c,intent.target,intent);
+ if(!intent.byHand&&!Engine.payment(state.players[0],cost,intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay '+(cost.replace(/\{for:[^}]*\}/,'')||'{0}')+'.';return;}
  act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
@@ -91,7 +96,11 @@ function renderCasting(add){
  if(Engine.support(c).x){const top=Engine.maxX(state,0,c,intent.target,intent),setX=v=>{intent.x=Math.max(0,Math.min(top,v));intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();};
   if(intent.x>top)intent.x=top;add('X − 1',()=>setX(intent.x-1));const lo=$('dl-controls').lastElementChild;if(lo)lo.disabled=intent.x<=0;add('X = '+intent.x+' · + 1',()=>setX(intent.x+1));const hi=$('dl-controls').lastElementChild;if(hi)hi.disabled=intent.x>=top;}
  const opt=Engine.support(c).optCost,kname=opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
- if(kicker)add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{intent.kicked=!intent.kicked;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});
+ if(kicker&&(opt!=='bargain'||Engine.bargainChoices(state,0).length))add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{
+  intent.kicked=!intent.kicked;intent.needsTarget=!!Engine.targetKind(c,intent.mode,intent.kicked);
+  if(intent.target&&!Engine.targets(state,0,c,intent.mode,intent.kicked).includes(intent.target))intent.target=null;
+  intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();
+ });
  {const bb=Engine.support(c).buyback;if(bb)add(intent.buyback?'Buyback ✓ · tap to remove':'Buyback · +'+bb,()=>{intent.buyback=!intent.buyback;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});}
  if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;render();});
  add('Confirm payment & cast',confirmCast);
