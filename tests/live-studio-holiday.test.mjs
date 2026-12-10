@@ -47,5 +47,16 @@ const src = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8'), ov = fs.readFi
 assert.ok(src.includes("holiday(buyer = '')") && ov.includes('stats?.dungeon?.holiday){const b=e.buyer||\'\';fp?.holiday?.(b);front?.holiday?.(b);}') && bg.includes("fp?.holiday?.(m.effect.buyer || '')"));
 assert.ok(ov.includes('{holiday:hol}') && bg.includes('holiday: !!d.holiday'));
 for (const s of [src, snd, fs.readFileSync('scripts/live-studio-bosses.mjs', 'utf8')]) assert.ok(!/Math\.random/.test(s), 'on the clock, never chance');
+// The outfits in 3D too (store, 2026-12-10: "The holiday outfits should be 3d"): on each boss's own 3D head, with the
+// overlay and the green screen turning them on for the holiday week before they build or bake a boss.
+{ const G = await import('../scripts/live-studio-3d.mjs');
+  assert.equal(typeof G.setHoliday, 'function');
+  for (const id of set.bosses) assert.ok(G.HOLIDAY_LOOKS_3D[id] && G.BOSS_3D_IDS.includes(id), '3D outfit: ' + id);
+  const g3 = fs.readFileSync('scripts/live-studio-3d.mjs', 'utf8'), cam = fs.readFileSync('scripts/cameos-3d.mjs', 'utf8');
+  assert.equal((g3.match(/head\.name = 'bossHead'/g) || []).length + (cam.match(/head\.name = 'bossHead'/g) || []).length, 5, 'every holiday boss has its head named');
+  assert.ok(g3.includes('const model = build(id, root);') && g3.includes('model = { root, ...build(id, root) }; builtHol = HOLIDAY;') && g3.includes('return build(id, root); }'));
+  assert.ok(ov.includes('m.setHoliday?.(!!stats?.dungeon?.holiday)') && ov.includes('gl3d?.setHoliday?.(hol);') && ov.includes('gl3d?.setHoliday?.(!!d.holiday);try{anim=gl3d?.bakeBoss?.(fpBoss'));
+  assert.ok(bg.includes('gl3d?.setHoliday?.(!!d.holiday); try { anim = gl3d?.bakeBoss?.(bossId'));
+  assert.ok(!/Math\.random/.test(g3.slice(g3.indexOf('HOLIDAY HAVOC'), g3.indexOf('export function fisterCoverTextures'))), 'the outfits on the clock'); }
 const ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8'); assert.ok(ctl.includes('wk1217'));
 console.log('holiday havoc checks passed');
