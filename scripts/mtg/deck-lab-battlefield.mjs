@@ -22,12 +22,12 @@ function faceOk(c,i){const v={...c,face:i};return Engine.isLand(v)?landOk():side
 const iBlock=()=>state.phase==='block'&&(state.blockQueue?.length?state.blockQueue[0]===0:state.active!==0);
 const seatName=j=>(typeof online!=='undefined'&&online?.names?.[j])||(state.players.length>2?'Seat '+(j+1):j?'Opponent':'You');
 let attackDef=1;
-const myCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id);
+const myCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id)||state.players[0].exile.find(c=>c.id===id&&Engine.exileCastable(state,c));
 function canPlay(c,p=0,zone='hand'){
- if(zone==='exile')return advReady(c);
+ if(zone==='exile'&&c.onAdventure)return p===0&&advReady(c);
  if(zone==='hand'&&p===0&&!c.face&&Engine.support(c).modal){if(!rulesTable()||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;return faceOk(c,0)||faceOk(c,1);}
  if(zone==='hand'&&p===0&&!c.abilityProfile&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
- if(!rulesTable()||p!==0||zone!=='hand'&&!(zone==='commandZone'&&c.isCommander)||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
+ if(!rulesTable()||p!==0||zone!=='hand'&&!(zone==='commandZone'&&c.isCommander)&&!(zone==='exile'&&Engine.exileCastable(state,c)&&!Engine.isLand(c))||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
  if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
  if(!Engine.canCastNow(state,0,c))return false;
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
@@ -45,7 +45,7 @@ function chooseTarget(target){
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&!Engine.support(c).x&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false){
- if(!canPlay(c))return;
+ if(!canPlay(c,0,state.players[0].exile.includes(c)?'exile':'hand'))return;
  if(!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
  if(Engine.support(c).adventure&&!c.abilityProfile){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
  const prof=Engine.support(c);intent={id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,needsExtra:!!prof.extraCost,extra:null,x:prof.x?Engine.maxX(state,0,c,target):undefined,needsTarget:!!prof.target,byHand:!Engine.simpleCost(c),target,payment:[]};intent.payment=Engine.simpleCost(c)&&Engine.payment(state.players[0],Engine.costFor(state,0,c,null,intent))||[];
@@ -54,7 +54,7 @@ function beginCast(c,target=null,picked=false){
  render();
 }
 function confirmCast(){
- if(!intent)return;const c=myCast(intent.id);if(!c||!canPlay(c)){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
+ if(!intent)return;const c=myCast(intent.id);if(!c||!canPlay(c,0,state.players[0].exile.includes(c)?'exile':'hand')){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
  if(needsExtra()){$('dl-feedback').textContent='Choose the additional cost first.';return;}
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  const cost=Engine.costFor(state,0,c,intent.target,intent);
@@ -122,7 +122,7 @@ function interactCard(c,context){
  }
  if(rulesTable()&&zone==='hand'&&p===0&&state.phase==='discard'&&state.active===0){act(()=>Engine.discard(state,0,c.id));return;}
  if(canPlay(c,p,zone)){
-  if(zone==='exile'){act(()=>Engine.cast(state,0,c.id,null));return;}
+  if(zone==='exile'&&c.onAdventure){act(()=>Engine.cast(state,0,c.id,null));return;}
   if(zone==='hand'&&!c.face&&Engine.support(c).modal){beginCast(c);return;}
   if(Engine.isLand(c))act(()=>Engine.land(state,0,c.id));else beginCast(c);return;
  }
@@ -169,6 +169,12 @@ document.addEventListener('click',e=>{const el=e.target.closest?.('[data-look]')
 function advReady(c){const me=state.players[0];return !!(c.onAdventure&&me.exile.includes(c)&&rulesTable()&&!state.result&&!state.pending&&state.priority===0&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase)&&Engine.payment(me,Engine.costFor(state,0,c,null))&&!Engine.support(c).target);}
 function cardActions(c,zone,button){
  const prof=Engine.support(c),me=state.players[0];
+ if(zone==='hand'&&prof.plot&&prof.kind!=='manual')button('Plot '+prof.plot,()=>act(()=>Engine.plot(state,0,c.id)),Engine.canPlot(state,0,c));
+ if(zone==='hand'&&prof.warp&&prof.kind!=='manual'&&me.hand.includes(c)){
+  const ready=!state.pending&&state.priority===0&&!state.result&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase);
+  const targets=prof.target?Engine.targets(state,0,c):[null];
+  for(const target of targets)button('Warp '+prof.warp+(target?' → '+targetLabel(target):''),()=>act(()=>Engine.cast(state,0,c.id,target,null,{warp:true})),ready&&!!Engine.payment(me,Engine.costFor(state,0,c,target,{warp:true})));
+ }
  if(c.onAdventure&&me.exile.includes(c)){const ok=advReady(c);
   button('Cast '+(c.card_faces?.[0]?.name||c.name)+' from exile '+Engine.costOf(c),()=>act(()=>Engine.cast(state,0,c.id,null)),ok);}
  const name=id=>id==='player0'?'You':id==='player1'?'Opponent':(locate(id)?.c.name||'target');

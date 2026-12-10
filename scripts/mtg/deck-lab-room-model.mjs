@@ -42,7 +42,7 @@ export function applyRoomAction(room,seat,action,expected){
  else if(type==='keep'){roomEngine.keep(s,seat,args[1]||[]);if(s.phase!=='opening'&&room.mode==='rules'&&s.players.length>2){roomEngine.draw(s,0);s.log[s.log.length-1]='Multiplayer: the starting player also draws. Precombat main phase.';}else if(s.phase!=='opening')s.log[s.log.length-1]=s.players.length>2?'Multiplayer: the starting player also draws. Beginning steps are manual.':'Host plays first and skips the first draw. Precombat main phase.';}
  else if(type==='mulligan')roomEngine.mulligan(s,seat,secureRandom);
  else if(room.mode==='rules'){
-  if(!['land','cast','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
+  if(!['land','cast','plot','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
   // Actor comes from the bearer capability, never from the caller's player index.
   const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;if(type==='cast')params[1]=abs(params[1]);if(type==='attack'&&params[1]&&typeof params[1]==='object')params[1]=Object.fromEntries(Object.entries(params[1]).map(([a,w])=>[a,abs(w)]));
   roomEngine[type](s,seat,...params);

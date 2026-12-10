@@ -57,6 +57,85 @@ const toCombat=s=>{while(s.phase!=='attack')both(s);};
 const elf=(n='Elf',p=2,t=2)=>creature(n,'{1}{G}',p,t);
 const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Goblin');
 
+// Plot is a sorcery-speed action that pays now and gives a free cast on a later turn.
+{
+ const s=table();lands(s,0,island,4);
+ const djinn=put(s,0,{...creature("Djinn of Fool's Fall",'{4}{U}',4,3,'Flying\nPlot {3}{U}'),keywords:['Flying','Plot']},'hand');
+ assert.ok(E.canPlot(s,0,djinn));E.plot(s,0,djinn.id);
+ assert.ok(s.players[0].exile.includes(djinn));assert.equal(s.stack.length,0);
+ assert.throws(()=>E.cast(s,0,djinn.id),/priority/);
+ s.turn++;assert.ok(E.canCastNow(s,0,djinn));assert.equal(E.costFor(s,0,djinn,null),'');
+ E.cast(s,0,djinn.id);both(s);assert.ok(s.players[0].field.includes(djinn));
+}
+{
+ const s=table();s.active=s.priority=1;lands(s,1,island,4);
+ const djinn=put(s,1,{...creature("Djinn of Fool's Fall",'{4}{U}',4,3,'Flying\nPlot {3}{U}'),keywords:['Flying','Plot']},'hand');
+ E.bot(s);assert.ok(s.players[1].exile.includes(djinn));
+ s.turn++;E.bot(s);assert.equal(s.stack.at(-1)?.card.id,djinn.id);
+}
+{
+ const s=table();lands(s,0,mountain,4);
+ const sharpshooter=put(s,0,{...creature('Longhorn Sharpshooter','{2}{R}',3,3,'Reach\nWhen this card becomes plotted, it deals 2 damage to any target.\nPlot {3}{R}'),keywords:['Reach','Plot']},'hand');
+ E.plot(s,0,sharpshooter.id);E.targetDone(s,0,'player1');both(s);
+ assert.equal(s.players[1].life,18);
+}
+
+// Warp casts at the alternate cost, then creates a delayed trigger and a later full-price cast.
+const wurm=()=>({...creature('Germinating Wurm','{4}{G}',4,4,'When this creature enters, you gain 2 life.\nWarp {1}{G}'),keywords:['Warp']});
+{
+ const s=table();s.active=s.priority=1;lands(s,1,forest,2);
+ const w=put(s,1,wurm(),'hand');E.bot(s);assert.equal(s.stack.at(-1)?.warp,true);
+ both(s);assert.ok(s.players[1].field.includes(w));assert.equal(s.players[1].life,22);
+ s.phase='main2';both(s);assert.equal(s.phase,'end');assert.ok(s.players[1].field.includes(w));
+ both(s);assert.ok(s.players[1].exile.includes(w));assert.equal(E.exileCastable(s,w),false);
+ s.turn++;s.phase='main1';assert.equal(E.exileCastable(s,w),true);
+ lands(s,1,forest,5);assert.throws(()=>E.cast(s,1,w.id,null,null,{warp:true}),/hand/);
+ E.cast(s,1,w.id);both(s);assert.ok(s.players[1].field.includes(w));assert.equal(w.warpPending,undefined);
+}
+{
+ const s=table();lands(s,0,forest,2);lands(s,1,mountain,1);
+ const w=put(s,0,wurm(),'hand');
+ const kill=put(s,1,{name:'Doom Blade',type_line:'Instant',mana_cost:'{R}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,w.id,null,null,{warp:true});both(s);s.phase='main2';both(s);
+ E.pass(s,0);E.cast(s,1,kill.id,w.id);both(s);both(s);
+ assert.ok(s.players[0].graveyard.includes(w));assert.equal(E.exileCastable(s,w),false);
+}
+
+// A Tiered spell pays for one mode and can respond at instant speed.
+{
+ const s=table();lands(s,0,mountain,4);const victim=put(s,1,elf('Guard',4,4));
+ const thunder=put(s,0,{name:'Thunder Magic',type_line:'Instant',mana_cost:'{R}',keywords:['Thunder','Thundara','Thundaga','Tiered'],oracle_text:'Tiered\n• Thunder — {0} — Thunder Magic deals 2 damage to target creature.\n• Thundara — {3} — Thunder Magic deals 4 damage to target creature.\n• Thundaga — {5}{R} — Thunder Magic deals 8 damage to target creature.'},'hand');
+ assert.equal(E.support(thunder).instant,true);
+ assert.throws(()=>E.cast(s,0,thunder.id,victim.id,null,{mode:[0,1]}),/Choose/);
+ assert.throws(()=>E.cast(s,0,thunder.id,victim.id,null,{mode:2}),/Not enough/);
+ E.cast(s,0,thunder.id,victim.id,null,{mode:1});both(s);
+ assert.ok(s.players[1].graveyard.includes(victim));
+}
+
+// A player's own earlier spell qualifies for a discount, including on an opponent's turn.
+{
+ const s=table();lands(s,0,island,2);lands(s,1,island,1);
+ const one={name:'Study',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card.'};
+ const focus=put(s,0,{name:'Focus the Mind',type_line:'Instant',mana_cost:'{4}{U}',oracle_text:"This spell costs {2} less to cast if you've cast another spell this turn.\nDraw three cards."},'hand');
+ const yours=put(s,0,one,'hand'),theirs=put(s,1,one,'hand');
+ s.active=s.priority=1;E.cast(s,1,theirs.id);E.pass(s,1);assert.equal(E.costFor(s,0,focus,null),'{4}{U}');
+ E.cast(s,0,yours.id);assert.equal(E.costFor(s,0,focus,null),'{2}{U}');
+}
+
+// Maps explore with their target, and Landers find a tapped basic land.
+for(const tokenName of ['Map','Lander']){
+ const s=table();lands(s,0,forest,3);
+ const card=put(s,0,{name:'Artifact Maker',type_line:'Sorcery',mana_cost:'{G}',oracle_text:'Create a '+tokenName+' token.'},'hand');
+ const target=put(s,0,elf());
+ const top={...(tokenName==='Map'?elf('Top'):forest),id:'known-top',owner:0};
+ s.players[0].library=[top];E.cast(s,0,card.id);both(s);
+ const token=s.players[0].field.find(c=>c.name===tokenName);
+ assert.ok(E.canActivate(s,0,token,0));E.activate(s,0,token.id,0,tokenName==='Map'?target.id:null);both(s);
+ assert.ok(!s.players[0].field.includes(token));
+ if(tokenName==='Map'){assert.equal(E.pw(target),3);assert.equal(s.pending?.mode,'surveil');}
+ else{E.lookDone(s,0,[top.id]);assert.ok(s.players[0].field.includes(top)&&top.tapped);}
+}
+
 // Bargain discounts can make a spell affordable, including on the bot's turn.
 {
  const glutton=creature('Hamlet Glutton','{5}{G}{G}',6,6,"Bargain\nThis spell costs {2} less to cast if it's bargained.\nTrample\nWhen this creature enters, you gain 3 life.",'Creature — Giant');
