@@ -57,6 +57,30 @@ const toCombat=s=>{while(s.phase!=='attack')both(s);};
 const elf=(n='Elf',p=2,t=2)=>creature(n,'{1}{G}',p,t);
 const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Goblin');
 
+// Power-up discounts the activation on entry and tracks each ability across turns.
+{
+ const s=table();lands(s,0,island,6);
+ const doombot=put(s,0,{...creature('Aerial Doombot','{U}',1,1,'Power-up — {5}{U}: Put three +1/+1 counters on this creature.'),keywords:['Power-up']},'hand');
+ E.cast(s,0,doombot.id);both(s);const a=E.support(doombot).abilities[0];
+ assert.equal(E.activationCost(s,0,doombot,a),'{5}');
+ E.activate(s,0,doombot.id,0);both(s);assert.equal(E.pw(doombot),4);
+ s.turn++;s.players[0].field.forEach(c=>c.tapped=false);
+ assert.equal(E.canActivate(s,0,doombot,0),false);
+}
+
+// Sneak can only return an unblocked attacker and the incoming creature inherits its defender.
+for(const p of [0,1]){
+ const s=table();s.active=s.priority=p;lands(s,p,plains,1);
+ const attacker=put(s,p,elf('Scout',0,1)),blocked=put(s,p,elf('Blocked',1,1)),blocker=put(s,1-p,elf('Blocker'));
+ const sneak=put(s,p,{...creature('Sneak Adept','{2}{W}',3,3,'Sneak {W}'),keywords:['Sneak']},'hand');
+ s.attackers=[attacker.id,blocked.id];s.defOf={[attacker.id]:1-p,[blocked.id]:1-p};s.blocks={[blocked.id]:[blocker.id]};
+ assert.throws(()=>E.cast(s,p,sneak.id,null,null,{sneak:attacker.id}),/main phase/);
+ s.phase='block-priority';assert.throws(()=>E.cast(s,p,sneak.id,null,null,{sneak:blocked.id}),/main phase/);
+ if(p===1)E.bot(s);else E.cast(s,p,sneak.id,null,null,{sneak:attacker.id});
+ assert.ok(s.players[p].hand.includes(attacker));assert.equal(s.stack.at(-1)?.card.id,sneak.id);
+ both(s);assert.ok(s.attackers.includes(sneak.id)&&sneak.tapped);assert.equal(s.defOf[sneak.id],1-p);
+}
+
 // Plot is a sorcery-speed action that pays now and gives a free cast on a later turn.
 {
  const s=table();lands(s,0,island,4);
@@ -66,6 +90,28 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.throws(()=>E.cast(s,0,djinn.id),/priority/);
  s.turn++;assert.ok(E.canCastNow(s,0,djinn));assert.equal(E.costFor(s,0,djinn,null),'');
  E.cast(s,0,djinn.id);both(s);assert.ok(s.players[0].field.includes(djinn));
+}
+
+// Intervening-if triggers check their condition both when created and when resolving.
+{
+ const s=table();lands(s,0,forest,2);lands(s,1,mountain,1);
+ const other=put(s,0,elf('Other Elf'));
+ const elite=put(s,0,creature("Dwynen's Elite",'{1}{G}',2,2,"When this creature enters, if you control another Elf, create a 1/1 green Elf Warrior creature token."),'hand');
+ const shock=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,elite.id);both(s);assert.ok(s.stack.at(-1)?.ability);
+ E.pass(s,0);E.cast(s,1,shock.id,other.id);both(s);both(s);
+ assert.deepEqual(s.players[0].field.filter(E.isCreature).map(c=>c.id),[elite.id]);
+}
+
+// Cast triggers count the controller's spells and reset for the next turn.
+{
+ const s=table();lands(s,0,island,3);lands(s,1,island,1);
+ const operative=put(s,0,{...creature('Illvoi Operative','{1}{U}',1,3,'Whenever you cast your second spell each turn, put a +1/+1 counter on this creature.'),owner:0});
+ const study={name:'Study',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card.'};
+ const first=put(s,0,study,'hand'),second=put(s,0,study,'hand'),third=put(s,0,study,'hand'),other=put(s,1,study,'hand');
+ E.cast(s,0,first.id);E.pass(s,0);E.cast(s,1,other.id);assert.equal(s.stack.length,2);
+ both(s);both(s);E.cast(s,0,second.id);assert.ok(s.stack.at(-1)?.ability);both(s);both(s);
+ assert.equal(E.pw(operative),2);s.turn++;E.cast(s,0,third.id);assert.equal(s.stack.length,1);
 }
 {
  const s=table();s.active=s.priority=1;lands(s,1,island,4);
