@@ -798,6 +798,20 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  E.cast(s,0,j.id);both(s);E.activate(s,0,j.id,0);both(s);
  assert.equal(j.counters.loyalty,5);assert.equal(s.players[0].hand.length,1);assert.equal(s.players[1].hand.length,1);}
 
+// Sacrifice kicker costs are paid on casting and add a separate target.
+{const s=table();lands(s,0,mountain,4);
+ const recruit=put(s,0,goblin()),enemy=put(s,1,elf('Barrage target',4,4));
+ const c=put(s,0,{name:'Goblin Barrage',type_line:'Sorcery',mana_cost:'{3}{R}',cmc:4,
+ oracle_text:'Kicker—Sacrifice an artifact or Goblin.\nGoblin Barrage deals 4 damage to target creature. If this spell was kicked, it also deals 4 damage to target player or planeswalker.'},'hand');
+ assert.throws(()=>E.cast(s,0,c.id,[enemy.id,'player1'],null,{kicked:true,kickSac:enemy.id}),/sacrifice for kicker/);
+ E.cast(s,0,c.id,[enemy.id,'player1'],null,{kicked:true,kickSac:recruit.id});
+ assert.ok(s.players[0].graveyard.includes(recruit));both(s);assert.ok(s.players[1].graveyard.includes(enemy));assert.equal(s.players[1].life,16);}
+
+// Kicker grants abilities for as long as the kicked permanent remains on the battlefield.
+{const s=table();lands(s,0,island,5);
+ const c=put(s,0,{...creature('Faerie Squadron','{U}',1,1,'Kicker {3}{U}\nIf this creature was kicked, it enters with two +1/+1 counters on it and with flying.'),keywords:['Kicker']},'hand');
+ E.cast(s,0,c.id,null,null,{kicked:true});both(s);assert.equal(E.pw(c),3);assert.ok(E.has(c,'flying'));}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
