@@ -49,7 +49,7 @@ function chooseTarget(target){
  if(!(target===null&&optional)&&!legal.includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
  if(Array.isArray(kind)){
   intent.picks=[...picks,target];
-  if(intent.picks.length<kind.length){
+  while(intent.picks.length<kind.length){
    if(!kind[intent.picks.length].startsWith('?')||Engine.targets(state,0,c,intent.mode,intent.kicked,intent.picks).length){render();return;}
    intent.picks.push(null);
   }
@@ -91,7 +91,18 @@ function renderCasting(add){
  if(intent.needsMode){const prof=Engine.support(c),ok=Engine.modesNow(state,0,c);$('dl-prompt').textContent='Choose one · '+c.name;$('dl-feedback').textContent='';
   const [lo,hi]=prof.pick||[1,1];
   if(hi===1)prof.modes.forEach((m,i)=>{add(m.text,()=>chooseMode(c,i));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i);});
-  else{// "Choose one or both" / "Choose two": tap modes on and off, then confirm.
+  else if(prof.repeat){
+   const sel=intent.modeSel||(intent.modeSel=[]),spent=sel.reduce((n,i)=>n+prof.modes[i].weight,0);
+   $('dl-prompt').textContent=(prof.budget?'Choose modes · '+spent+' / '+prof.budget+' pawprints':(lo===hi?'Choose '+lo:'Choose up to '+hi)+' · '+sel.length+' selected')+' · '+c.name;
+   prof.modes.forEach((m,i)=>{
+    const count=sel.filter(j=>j===i).length;
+    add((prof.budget?m.weight+' pawprint'+(m.weight===1?'':'s')+' · ':'')+(count?'×'+count+' · ':'')+m.text,()=>{sel.push(i);render();});
+    $('dl-controls').lastElementChild.disabled=!ok.includes(i)||sel.length===hi||!!prof.budget&&spent+m.weight>prof.budget;
+    if(count)add('Remove one selection for mode '+(i+1),()=>{sel.splice(sel.lastIndexOf(i),1);render();});
+   });
+   add('Confirm modes',()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));
+   $('dl-controls').lastElementChild.disabled=!Engine.modesOk(prof,sel);
+  }else{// Tap modes on and off, then confirm.
    const sel=intent.modeSel||(intent.modeSel=[]);$('dl-prompt').textContent=(prof.spree?'Spree · choose one or more (each adds its cost)':lo===2?'Choose two':lo===hi?'Choose '+lo:hi>2?'Choose one or more':'Choose one or both')+' · '+c.name;
    prof.modes.forEach((m,i)=>{add((sel.includes(i)?'✓ ':'')+m.text,()=>{intent.modeSel=sel.includes(i)?sel.filter(x=>x!==i):[...sel,i];render();});const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i)&&!sel.includes(i);});
    add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel);}
@@ -105,7 +116,7 @@ function renderCasting(add){
  add('Clear payment',()=>{intent.payment=[];render();});
  if(intent.target||intent.picks?.length)add('Change target selection',()=>{intent.target=null;intent.picks=[];render();});
  if(needsTarget&&Array.isArray(Engine.targetKind(c,intent.mode,intent.kicked))&&
-   Engine.targetKind(c,intent.mode,intent.kicked)[intent.picks?.length||0]?.startsWith('?'))add(intent.picks?.length?'Choose no second target':'Choose no targets',()=>chooseTarget(null));
+   Engine.targetKind(c,intent.mode,intent.kicked)[intent.picks?.length||0]?.startsWith('?'))add('Skip this target',()=>chooseTarget(null));
  if(intent.extra)add('Change '+(Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
  // X: start at the most you can pay, step it down or up.
  if(Engine.support(c).x){const top=Engine.maxX(state,0,c,intent.target,intent),setX=v=>{intent.x=Math.max(0,Math.min(top,v));intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();};
@@ -165,6 +176,12 @@ function renderTarget(add){
 }
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
+ if(L.mode==='effectChoice'){
+  $('dl-prompt').textContent=L.name+' · choose one';
+  $('dl-feedback').textContent='';
+  for(const c of L.choices)add(c.label,()=>act(()=>Engine.lookDone(state,L.controller,[c.id])));
+  return;
+ }
  if(L.mode==='revealHand'){
   const pick=lookAway.at(-1),verb=L.exile?'Exile':'Discard';
   $('dl-prompt').textContent=L.name+' · choose a revealed card to '+verb.toLowerCase()+'.';

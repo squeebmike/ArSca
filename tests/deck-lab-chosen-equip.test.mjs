@@ -707,6 +707,22 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  E.cast(s,0,kill.id,c.id);both(s);assert.deepEqual(s.pending.ids,[spirit.id]);E.targetDone(s,0,spirit.id);both(s);
  assert.ok(s.players[0].hand.includes(spirit)&&s.players[0].graveyard.includes(nonSpirit));}
 
+// A Confluence resolves modes in printed order and can repeat a target.
+{const s=table();lands(s,0,swamp,5);const foe=put(s,1,elf('Confluence target',3,3));
+ const c=put(s,0,{name:'Wretched Confluence',type_line:'Instant',mana_cost:'{3}{B}{B}',cmc:5,
+ oracle_text:"Choose three. You may choose the same mode more than once.\n• Target player draws a card and loses 1 life.\n• Target creature gets -2/-2 until end of turn.\n• Return target creature card from your graveyard to your hand."},'hand');
+ E.cast(s,0,c.id,['player1',foe.id,foe.id],null,{mode:[1,0,1]});both(s);
+ assert.equal(s.players[1].life,19);assert.equal(s.players[1].hand.length,1);assert.ok(s.players[1].graveyard.includes(foe));}
+
+// A Season limits the pawprint budget and makes its untargeted choices on resolution.
+{const s=table();lands(s,0,forest,6);const c=put(s,0,{name:'Season of Gathering',type_line:'Sorcery',mana_cost:'{4}{G}{G}',cmc:6,
+ oracle_text:"Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn.\n{P}{P} — Choose artifact or enchantment. Destroy all permanents of the chosen type.\n{P}{P}{P} — Draw cards equal to the greatest power among creatures you control."},'hand');
+ const bear=put(s,0,creature('Shrouded bear','{G}',2,2,'Shroud'));
+ assert.equal(E.modesOk(E.support(c),[1,1,1]),false);
+ E.cast(s,0,c.id,null,null,{mode:[2,0,0]});both(s);
+ assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,[bear.id]);assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,[bear.id]);
+ assert.equal(E.pw(bear),4);assert.equal(s.players[0].hand.length,4);}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
