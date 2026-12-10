@@ -34,10 +34,10 @@ function canPlay(c,p=0,zone='hand',opts){
  if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
  if(!Engine.canCastNow(state,0,c,opts))return false;
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
- if(!Engine.simpleCost(c))return true;
+ if(!opts?.alt&&!Engine.simpleCost(c))return true;
  const me=state.players[0],prof=Engine.support(c);
  if(Engine.payment(me,Engine.costFor(state,0,c,null,opts))&&Engine.modesNow(state,0,c).length)return true;
- if(!prof.bargainDiscount&&prof.kickedTarget===undefined)return false;
+ if(opts?.alt||!prof.bargainDiscount&&prof.kickedTarget===undefined)return false;
  if(prof.optCost==='bargain'&&!Engine.bargainChoices(state,0).length)return false;
  return !!Engine.payment(me,Engine.costFor(state,0,c,null,{kicked:true}))&&
   (!Engine.targetKind(c,null,true)||Engine.targets(state,0,c,null,true).length>0);
@@ -61,7 +61,7 @@ function beginCast(c,target=null,picked=false,opts={}){
  const zone=castZone(c);if(!canPlay(c,0,zone,opts))return;
  if(zone!=='library'&&!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
  if(zone==='hand'&&Engine.support(c).adventure&&!c.abilityProfile){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
- const prof=Engine.support(c);intent={id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,needsExtra:!!prof.extraCost,extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target,byHand:!opts.sneak&&!Engine.simpleCost(c),target,payment:[]};intent.payment=!intent.byHand&&Engine.payment(state.players[0],Engine.costFor(state,0,c,null,intent))||[];
+ const prof=Engine.support(c);intent={id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,needsExtra:!!prof.extraCost,extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target,byHand:!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};intent.payment=!intent.byHand&&Engine.payment(state.players[0],Engine.costFor(state,0,c,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!prof.extraCost&&!prof.x&&(!intent.needsTarget||target)){confirmCast();return;}
  render();
@@ -72,7 +72,7 @@ function confirmCast(){
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  const cost=Engine.costFor(state,0,c,intent.target,intent);
  if(!intent.byHand&&!Engine.payment(state.players[0],cost,intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay '+(cost.replace(/\{for:[^}]*\}/,'')||'{0}')+'.';return;}
- act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
+ act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,alt:intent.alt,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
@@ -228,6 +228,10 @@ function cardActions(c,zone,button){
  });
  if(zone==='field'&&prof.station)for(const worker of Engine.stationChoices(state,0,c)){
   button('Station · tap '+worker.name,()=>act(()=>Engine.station(state,0,c.id,worker.id)),true);
+ }
+ if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['dash','Dash'],['evoke','Evoke']]){
+  if(!prof[alt]||!myCast(c.id))continue;
+  const opts={alt};button(label+' '+prof[alt],()=>beginCast(c,null,true,opts),canPlay(c,0,castZone(c),opts));
  }
  if(zone==='hand'&&prof.sneak&&me.hand.includes(c))for(const attacker of Engine.sneakAttackers(state,0)){
   const opts={sneak:attacker.id};

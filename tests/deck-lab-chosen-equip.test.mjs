@@ -675,6 +675,38 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  E.activate(s,0,c.id,0);both(s);assert.equal(E.pw(c),4);
  s.turn+=2;assert.throws(()=>E.activate(s,0,c.id,0),/can’t be activated/);}
 
+// Unearth is a graveyard ability, grants haste, and replaces a move to the graveyard with exile.
+{const s=table();lands(s,0,plains,3);lands(s,1,swamp,1);
+ const c=put(s,0,{...creature('Scrapwork Cohort','{4}',3,1,'Unearth {2}{W}','Artifact Creature — Soldier'),keywords:['Unearth']},'graveyard');
+ E.activate(s,0,c.id,0);assert.ok(s.players[0].graveyard.includes(c));both(s);assert.ok(s.players[0].field.includes(c)&&E.canAttack(c));
+ const kill=put(s,1,{name:'Removal',type_line:'Instant',mana_cost:'{B}',oracle_text:'Destroy target creature.'},'hand');
+ E.pass(s,0);E.cast(s,1,kill.id,c.id);both(s);assert.ok(s.players[0].exile.includes(c));}
+
+// Dash sets up a delayed return and Evoke queues a sacrifice after entering.
+{const s=table();lands(s,0,mountain,2);
+ const c=put(s,0,{...creature('Dash test','{4}{R}',3,2,'Dash {1}{R}'),keywords:['Dash']},'hand');
+ E.cast(s,0,c.id,null,null,{alt:'dash'});both(s);assert.ok(E.canAttack(c));
+ s.phase='main2';both(s);assert.ok(s.players[0].field.includes(c));both(s);assert.ok(s.players[0].hand.includes(c));}
+{const s=table();lands(s,0,island,3);
+ const c=put(s,0,{...creature('Mulldrifter','{4}{U}',2,2,'Flying\nWhen this creature enters, draw two cards.\nEvoke {2}{U}'),keywords:['Flying','Evoke']},'hand');
+ E.cast(s,0,c.id,null,null,{alt:'evoke'});both(s);assert.equal(s.players[0].hand.length,2);
+ assert.ok(s.players[0].field.includes(c));both(s);assert.ok(s.players[0].graveyard.includes(c));}
+
+// Echo checks at the controller's next upkeep and can be declined even with mana available.
+{const s=table();lands(s,0,mountain,1);
+ const c=put(s,0,{...creature('Echo test','{R}',2,2,'Echo {R}'),keywords:['Echo']},'hand');
+ E.cast(s,0,c.id);both(s);s.active=s.priority=1;s.phase='end';both(s);both(s);
+ assert.equal(s.pending.mode,'payOffer');E.lookDone(s,0,[]);assert.ok(s.players[0].graveyard.includes(c));}
+
+// Soulshift identifies Spirits by subtype and respects its mana value limit.
+{const s=table();lands(s,0,swamp,1);
+ const c=put(s,0,{...creature('Soulshift test','{3}{B}',2,2,'Soulshift 3','Creature — Spirit'),cmc:4,keywords:['Soulshift']});
+ const spirit=put(s,0,creature('Spirit at limit','{B}',1,1,'','Creature — Spirit'),'graveyard');
+ const nonSpirit=put(s,0,elf(),'graveyard');
+ const kill=put(s,0,{name:'Removal',type_line:'Instant',mana_cost:'{B}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,c.id);both(s);assert.deepEqual(s.pending.ids,[spirit.id]);E.targetDone(s,0,spirit.id);both(s);
+ assert.ok(s.players[0].hand.includes(spirit)&&s.players[0].graveyard.includes(nonSpirit));}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
