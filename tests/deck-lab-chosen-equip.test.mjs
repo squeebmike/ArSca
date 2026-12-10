@@ -57,6 +57,52 @@ const toCombat=s=>{while(s.phase!=='attack')both(s);};
 const elf=(n='Elf',p=2,t=2)=>creature(n,'{1}{G}',p,t);
 const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Goblin');
 
+// An artifact token enters normally and can trigger the new watcher.
+{
+ const s=table();lands(s,0,plains,1);
+ const watcher=put(s,0,creature('Artifact Watcher','{2}{W}',2,2,'Whenever an artifact you control enters, put a +1/+1 counter on this creature.'));
+ const make=put(s,0,{name:'Evidence',type_line:'Sorcery',mana_cost:'{W}',oracle_text:'Create two Clue tokens.'},'hand');
+ E.cast(s,0,make.id);both(s);assert.equal(s.stack.length,2);
+ both(s);both(s);assert.equal(E.pw(watcher),4);
+}
+
+// A reflexive trigger gets a target after the chosen permanent is sacrificed.
+for(const accept of [false,true]){
+ const s=table();lands(s,0,mountain,5);
+ const clue=put(s,0,{name:'Clue',type_line:'Token Artifact — Clue'},'field',{token:true});
+ const foe=put(s,1,elf('Guard',3,3));
+ const crook=put(s,0,creature('Cornered Crook','{4}{R}',5,4,'When this creature enters, you may sacrifice an artifact. When you do, this creature deals 3 damage to any target.'),'hand');
+ E.cast(s,0,crook.id);both(s);assert.equal(s.pending?.mode,'offer');assert.ok(s.players[0].field.includes(clue));
+ E.lookDone(s,0,accept?[clue.id]:[]);assert.equal(s.players[0].field.includes(clue),!accept);
+ if(accept){assert.equal(s.pending?.kind,'target');E.targetDone(s,0,foe.id);both(s);assert.ok(s.players[1].graveyard.includes(foe));}
+ else assert.equal(s.stack.length,0);
+}
+
+const room=(left,right)=>({name:left[0]+' // '+right[0],type_line:'Enchantment — Room // Enchantment — Room',mana_cost:left[1]+' // '+right[1],layout:'split',card_faces:[left,right].map(([name,mana_cost,oracle_text])=>({name,type_line:'Enchantment — Room',mana_cost,oracle_text}))});
+
+// A cast Room opens its chosen door. The other door takes a separate payment.
+{
+ const s=table();lands(s,0,mountain,8);const foe=put(s,1,elf('Guard',4,4));
+ const r=put(s,0,room(['Glassworks','{2}{R}','When you unlock this door, this Room deals 4 damage to target creature an opponent controls.'],['Shattered Yard','{4}{R}','At the beginning of your end step, this Room deals 1 damage to each opponent.']),'hand');
+ assert.equal(kind(r),'permanent');E.cast(s,0,r.id);both(s);assert.equal(r.roomDoors,1);
+ E.targetDone(s,0,foe.id);both(s);assert.ok(s.players[1].graveyard.includes(foe));
+ assert.throws(()=>E.unlock(s,0,r.id,0),/cannot unlock/);
+ s.phase='main2';both(s);assert.equal(s.stack.length,0);
+ assert.throws(()=>E.unlock(s,0,r.id,1),/cannot unlock/);
+ s.phase='main2';E.unlock(s,0,r.id,1);assert.equal(r.roomDoors,3);
+ both(s);assert.equal(s.players[1].life,19);
+}
+
+// The back door is cast at its own cost, and the first door's optional target can be declined.
+{
+ const s=table();lands(s,0,island,6);put(s,1,elf());
+ const r=put(s,0,room(['Bottomless Pool','{U}',"When you unlock this door, return up to one target creature to its owner's hand."],['Locker Room','{4}{U}','Whenever one or more creatures you control deal combat damage to a player, draw a card.']),'hand');
+ E.cast(s,0,r.id,null,null,{face:1});both(s);assert.equal(r.roomDoors,2);assert.equal(s.pending?.kind,undefined);
+ assert.equal(s.players[0].field.filter(c=>c.tapped).length,5);
+ E.unlock(s,0,r.id,0);assert.equal(r.roomDoors,3);assert.equal(s.pending?.optional,true);
+ E.targetDone(s,0,null);assert.equal(s.stack.length,0);
+}
+
 // Power-up discounts the activation on entry and tracks each ability across turns.
 {
  const s=table();lands(s,0,island,6);

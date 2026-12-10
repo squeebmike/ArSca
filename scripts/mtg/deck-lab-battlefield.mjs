@@ -146,9 +146,19 @@ let lookAway=[];
 function renderTarget(add){
  const T=state.pending;$('dl-prompt').textContent=T.controller===0?'Choose a target · '+T.name.replace(/ · choose a target$/,''):'Opponent is choosing a target…';
  $('dl-feedback').textContent=T.text?T.text.replace(/\([^)]*\)/g,''):'';
+ if(T.controller===0&&T.optional)add('Choose no target',()=>act(()=>Engine.targetDone(state,0,null)));
 }
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
+ if(L.mode==='offer'){
+  const verb=L.discardOffer?'Discard':'Sacrifice',chosen=lookAway.at(-1),cards=L.discardOffer?x.hand:x.field;
+  $('dl-prompt').textContent=L.name+' · '+verb.toLowerCase()+' one card or decline.';
+  $('dl-feedback').textContent='';
+  add(verb+' selected card',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,[chosen]));});
+  const confirm=$('dl-controls').lastElementChild;if(confirm)confirm.disabled=!chosen;
+  add('Decline',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,[]));});
+  const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=L.ids.map(id=>cards.find(c=>c.id===id)).filter(Boolean).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+(chosen===c.id)+'"')).join('');$('dl-controls').prepend(g);return;
+ }
  const discard=L.mode==='discard',search=L.mode==='search',putback=L.mode==='putback',arrange=L.mode==='arrange',fromHand=discard||putback;
  if(L.mode==='handland'){$('dl-prompt').textContent=L.name+' · tap one, or confirm with none.';$('dl-feedback').textContent='';const pick=lookAway.slice(-1);
   add('Confirm · '+(pick.length?'put it onto the battlefield':'no land'),()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
@@ -169,6 +179,9 @@ document.addEventListener('click',e=>{const el=e.target.closest?.('[data-look]')
 function advReady(c){const me=state.players[0];return !!(c.onAdventure&&me.exile.includes(c)&&rulesTable()&&!state.result&&!state.pending&&state.priority===0&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase)&&Engine.payment(me,Engine.costFor(state,0,c,null))&&!Engine.support(c).target);}
 function cardActions(c,zone,button){
  const prof=Engine.support(c),me=state.players[0];
+ if(zone==='field'&&me.field.includes(c)&&prof.room)prof.room.doors.forEach((door,i)=>{
+  if(!(c.roomDoors&(1<<i)))button('Unlock '+door.name+' '+door.cost,()=>act(()=>Engine.unlock(state,0,c.id,i)),Engine.canUnlock(state,0,c,i));
+ });
  if(zone==='hand'&&prof.sneak&&me.hand.includes(c))for(const attacker of Engine.sneakAttackers(state,0)){
   const opts={sneak:attacker.id};
   button('Sneak '+prof.sneak+' · return '+attacker.name,()=>beginCast(c,null,true,opts),canPlay(c,0,'hand',opts));

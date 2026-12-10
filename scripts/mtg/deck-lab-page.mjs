@@ -114,7 +114,7 @@ function render(){
  if(s.result){$('dl-prompt').textContent=(s.result.winner===null?'Draw':s.result.winner===0?'You win':names[s.result.winner]+' wins')+' · '+s.result.reason;return;}
  if(online&&!s.result&&!s.players[0].eliminated)add('Concede match',()=>sendRoomAction({type:'concede',args:[]}));
  if(s.players[0].eliminated){$('dl-prompt').textContent='You are out. You can watch the remaining players.';return;}
- if(rulesTable()&&s.pending){if(s.pending.kind==='look')renderLook(add);else if(s.pending.kind==='target')renderTarget(add);else renderByHand(add);return;}
+ if(rulesTable()&&s.pending){if(s.mode==='remote-rules'&&s.pending.controller!==0){$('dl-prompt').textContent='Opponent is choosing…';$('dl-feedback').textContent='';return;}if(s.pending.kind==='look')renderLook(add);else if(s.pending.kind==='target')renderTarget(add);else renderByHand(add);return;}
  if(intent){renderCasting(add);return;}
  if(s.phase==='opening'){
   if(online&&s.players[0].kept){$('dl-prompt').textContent='Waiting for the other players to keep their opening hands.';return;}

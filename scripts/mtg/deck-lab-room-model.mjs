@@ -5,11 +5,18 @@ export function secureRandom(){return crypto.getRandomValues(new Uint32Array(1))
 export function roomView(room,seat){
  const state=room.state?structuredClone(room.state):null;
  if(state){
-  // Do not transmit library identities to either seat, or the other hand to anyone.
-  state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map(()=>({hidden:true}));if(i!==seat){p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));}});
+  const ownChoice=state.pending?.controller===seat?state.pending:null;
+  const visible=ownChoice?.kind==='look'?new Set(ownChoice.ids):new Set();
+  // Show only library cards the player's current effect lets them see.
+  state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map(c=>i===seat&&visible.has(c.id)?c:{hidden:true});if(i!==seat){p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));}});
   const count=state.players.length,order=Array.from({length:count},(_,i)=>(seat+i)%count),relative=p=>(p-seat+count)%count;
   state.players=order.map(i=>state.players[i]);state.active=relative(state.active);state.priority=relative(state.priority);
   (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{t.controller=relative(t.controller);if(/^player[0-9]+$/.test(t.target||''))t.target='player'+relative(Number(t.target.slice(6)));});
+  if(state.pending){
+   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer}=state.pending;
+   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
+  }
+  delete state.trigQueue;
   if(state.defOf)state.defOf=Object.fromEntries(Object.entries(state.defOf).map(([a,d])=>[a,relative(d)]));if(state.blockQueue)state.blockQueue=state.blockQueue.map(relative);
   const seatName=i=>room.players[i]?.name||'Seat '+(i+1);if(state.result&&state.result.winner!==null)state.result.winner=relative(state.result.winner);
   state.mode=room.mode==='rules'?'remote-rules':'remote-table';
@@ -42,9 +49,13 @@ export function applyRoomAction(room,seat,action,expected){
  else if(type==='keep'){roomEngine.keep(s,seat,args[1]||[]);if(s.phase!=='opening'&&room.mode==='rules'&&s.players.length>2){roomEngine.draw(s,0);s.log[s.log.length-1]='Multiplayer: the starting player also draws. Precombat main phase.';}else if(s.phase!=='opening')s.log[s.log.length-1]=s.players.length>2?'Multiplayer: the starting player also draws. Beginning steps are manual.':'Host plays first and skips the first draw. Precombat main phase.';}
  else if(type==='mulligan')roomEngine.mulligan(s,seat,secureRandom);
  else if(room.mode==='rules'){
-  if(!['land','cast','plot','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
+  if(!['land','cast','plot','unlock','activate','targetDone','lookDone','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
   // Actor comes from the bearer capability, never from the caller's player index.
-  const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;if(type==='cast')params[1]=abs(params[1]);if(type==='attack'&&params[1]&&typeof params[1]==='object')params[1]=Object.fromEntries(Object.entries(params[1]).map(([a,w])=>[a,abs(w)]));
+  const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;
+  if(type==='cast')params[1]=abs(params[1]);
+  if(type==='activate')params[2]=abs(params[2]);
+  if(type==='targetDone')params[0]=abs(params[0]);
+  if(type==='attack'&&params[1]&&typeof params[1]==='object')params[1]=Object.fromEntries(Object.entries(params[1]).map(([a,w])=>[a,abs(w)]));
   roomEngine[type](s,seat,...params);
  }else if(type==='manual'){
   if(s.phase==='opening')throw Error('Keep your opening hand first.');
