@@ -695,6 +695,26 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  s=table();lands(s,0,forest,3);put(s,0,creature('Beast','{4}',4,4));const hh=s.players[0].hand.length;E.cast(s,0,put(s,0,{name:"Garruk's Uprising",type_line:'Enchantment',mana_cost:'{2}{G}',cmc:3,oracle_text:"When Garruk's Uprising enters, if you control a creature with power 4 or greater, draw a card.\nCreatures you control have trample."},'hand').id,null);res(s);assert.equal(s.players[0].hand.length,hh+1);
  assert.equal(kind(creature('Morbid Opportunist','{2}{B}',1,3,'Whenever one or more other creatures die, draw a card. This ability triggers only once each turn.')),'creature');
 }
+// MANA POOL + SACRIFICE OUTLETS (2026-12-10): Dark Ritual, Ashnod's Altar, Phyrexian Altar, Viscera Seer, Goblin Bombardment.
+{const res=s=>{while(s.stack.length&&!s.pending)E.pass(s,s.priority);};
+ let s=table();lands(s,0,swamp,1);const dr=put(s,0,spell('Dark Ritual','{B}','Add {B}{B}{B}.'),'hand');E.cast(s,0,dr.id,null);res(s);
+ assert.equal(s.players[0].pool.length,3,'three black floating');const big=put(s,0,creature('Horror','{1}{B}{B}',4,4),'hand');
+ E.cast(s,0,big.id,null);assert.equal(s.players[0].pool.length,0,'pool spent first');res(s);assert.ok(s.players[0].field.some(c=>c.id===big.id));
+ // Floating mana empties when the step ends.
+ s=table();lands(s,0,swamp,1);E.cast(s,0,put(s,0,spell('Dark Ritual','{B}','Add {B}{B}{B}.'),'hand').id,null);res(s);assert.equal(s.players[0].pool.length,3);E.pass(s,0);E.pass(s,1);assert.equal(s.players[0].pool.length,0,'gone after the step');
+ // Ashnod's Altar: pick the creature; mana right away (no stack).
+ s=table();const altar=put(s,0,{name:"Ashnod's Altar",type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:'Sacrifice a creature: Add {C}{C}.'});const tok=put(s,0,{...creature('Goblin','{R}',1,1),token:true});const bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ assert.ok(E.canActivate(s,0,altar,0));E.activate(s,0,altar.id,0,null,null,bear.id);assert.equal(s.stack.length,0);assert.equal(s.players[0].pool.length,2);assert.ok(!s.players[0].field.some(c=>c.id===bear.id));assert.ok(s.players[0].field.some(c=>c.id===tok.id));
+ assert.ok(E.payment(s.players[0],'{2}'),'altar mana pays');
+ // Left to the engine, the token goes first.
+ E.activate(s,0,altar.id,0);assert.ok(!s.players[0].field.some(c=>c.id===tok.id));assert.equal(E.canActivate(s,0,altar,0),false,'nothing left to sacrifice');
+ // Phyrexian Altar: any color.
+ s=table();const pa=put(s,0,{name:'Phyrexian Altar',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:'Sacrifice a creature: Add one mana of any color.'});put(s,0,creature('Elf','{G}',1,1));E.activate(s,0,pa.id,0);assert.ok(E.payment(s.players[0],'{U}'));
+ // Viscera Seer: sacrifice, then scry.
+ s=table();const vs=put(s,0,creature('Viscera Seer','{B}',1,1,'Sacrifice a creature: Scry 1.'));const fod=put(s,0,creature('Fodder','{1}',1,1));E.activate(s,0,vs.id,0);assert.ok(!s.players[0].field.some(c=>c.id===fod.id));res(s);
+ // Goblin Bombardment: sacrifice + any target.
+ s=table();const gb=put(s,0,{name:'Goblin Bombardment',type_line:'Enchantment',mana_cost:'{1}{R}',cmc:2,oracle_text:'Sacrifice a creature: Goblin Bombardment deals 1 damage to any target.'});put(s,0,creature('Fodder','{1}',1,1));E.activate(s,0,gb.id,0,'player1');res(s);assert.equal(s.players[1].life,19);
+}
 // The page wires the new rules in.
 new Function(deckLabClient);
 for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
