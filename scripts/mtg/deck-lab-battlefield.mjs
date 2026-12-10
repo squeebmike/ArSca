@@ -90,7 +90,8 @@ function renderCasting(add){
  // X: start at the most you can pay, step it down or up.
  if(Engine.support(c).x){const top=Engine.maxX(state,0,c,intent.target,intent),setX=v=>{intent.x=Math.max(0,Math.min(top,v));intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();};
   if(intent.x>top)intent.x=top;add('X − 1',()=>setX(intent.x-1));const lo=$('dl-controls').lastElementChild;if(lo)lo.disabled=intent.x<=0;add('X = '+intent.x+' · + 1',()=>setX(intent.x+1));const hi=$('dl-controls').lastElementChild;if(hi)hi.disabled=intent.x>=top;}
- if(kicker)add(intent.kicked?'Kicked ✓ · tap to remove':'Kick it · +'+kicker,()=>{intent.kicked=!intent.kicked;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});
+ const opt=Engine.support(c).optCost,kname=opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
+ if(kicker)add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{intent.kicked=!intent.kicked;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});
  {const bb=Engine.support(c).buyback;if(bb)add(intent.buyback?'Buyback ✓ · tap to remove':'Buyback · +'+bb,()=>{intent.buyback=!intent.buyback;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});}
  if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;render();});
  add('Confirm payment & cast',confirmCast);

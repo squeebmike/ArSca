@@ -201,6 +201,38 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  assert.equal(s.players[0].life,life+1);assert.equal(on.counters?.['+1/+1']||on.counters?.p1p1||E.pw(on)-3,1,'counter landed');assert.equal(s.players[0].graveyard.length,gy,'copy goes nowhere');
  assert.throws(()=>E.cast(s,0,on.id,on.id,null,{prepared:true}),/not prepared/);}
 
+// BARGAIN / GIFT / OFFSPRING / ENDURE / EXILE-AND-PLAY: optional costs that work like kicker.
+{const B={
+ glory:{name:"Archon's Glory",type_line:'Instant',mana_cost:'{W}',cmc:1,oracle_text:'Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn.'},
+ grapple:{name:'Candy Grapple',type_line:'Instant',mana_cost:'{1}{B}',cmc:2,oracle_text:'Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets -3/-3 until end of turn. If this spell was bargained, that creature gets -5/-5 until end of turn instead.'},
+ crumb:{name:'Crumb and Get It',type_line:'Instant',mana_cost:'{W}',cmc:1,oracle_text:'Gift a Food (You may promise an opponent a gift as you cast this spell.)\nTarget creature you control gets +2/+2 until end of turn. If the gift was promised, that creature also gains indestructible until end of turn.'},
+ rabbit:creature('Intrepid Rabbit','{2}{W}',3,2,'Offspring {1} (You may pay an additional {1} as you cast this spell.)\nWhen this creature enters, target creature you control gets +1/+1 until end of turn.','Creature — Rabbit Soldier'),
+ guard:creature('Fortress Kin-Guard','{1}{W}',1,2,'When this creature enters, it endures 1. (Put a +1/+1 counter on it or create a 1/1 white Spirit creature token.)','Creature — Dog Soldier'),
+ gundabad:creature('Gundabad Opportunist','{3}{R}',3,3,'When this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card.','Creature — Goblin Rogue')};
+ for(const [k,c] of Object.entries(B))assert.notEqual(kind(c),'manual',k+' is automated');
+ // Bargain sacrifices a token and adds flying + lifelink.
+ {const s=table();lands(s,0,plains,2);const bear=put(s,0,elf()),clue=put(s,0,{name:'Clue',type_line:'Token Artifact — Clue',mana_cost:'',oracle_text:''},'field',{token:true}),g=put(s,0,B.glory,'hand');
+  E.cast(s,0,g.id,bear.id,null,{kicked:true});assert.ok(!s.players[0].field.some(f=>f.id===clue.id),'token sacrificed');both(s);E.check(s);assert.equal(E.pw(bear),4);assert.ok(E.has(bear,'flying')&&E.has(bear,'lifelink'));}
+ {const s=table();lands(s,0,plains,2);const g=put(s,0,B.glory,'hand'),bear=put(s,0,elf());assert.throws(()=>E.cast(s,0,g.id,bear.id,null,{kicked:true}),/Bargain needs/);}
+ // Bargained Candy Grapple gives -5/-5 instead.
+ {const s=table();lands(s,0,swamp,2);const big=put(s,1,creature('Big','{3}{G}',4,4)),tok=put(s,0,{name:'Food',type_line:'Token Artifact — Food',mana_cost:'',oracle_text:''},'field',{token:true}),g=put(s,0,B.grapple,'hand');
+  E.cast(s,0,g.id,big.id,null,{kicked:true});both(s);E.check(s);assert.ok(!s.players[1].field.some(f=>f.id===big.id),'4/4 dies to -5/-5');}
+ // Gift a Food: the opponent gets a Food, my creature gets indestructible.
+ {const s=table();lands(s,0,plains,1);const bear=put(s,0,elf()),g=put(s,0,B.crumb,'hand');E.cast(s,0,g.id,bear.id,null,{kicked:true});
+  assert.ok(s.players[1].field.some(f=>/Food/.test(f.name+f.type_line)),'opponent got a Food');both(s);E.check(s);assert.ok(E.has(bear,'indestructible'));}
+ // Offspring makes a 1/1 copy.
+ {const s=table();lands(s,0,plains,4);const r=put(s,0,B.rabbit,'hand');E.cast(s,0,r.id,null,null,{kicked:true});both(s);while(s.stack.length)both(s);
+  const rs=s.players[0].field.filter(f=>/Intrepid Rabbit/.test(f.name));assert.equal(rs.length,2,'card plus token');const t=rs.find(f=>f.token);assert.ok(t);E.check(s);assert.equal(E.tg(t)>=1,true);assert.equal(Number(t.power),1);}
+ // Endure 1: a +1/+1 counter.
+ {const s=table();lands(s,0,plains,2);const g=put(s,0,B.guard,'hand');E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(s.players[0].field.find(f=>f.id===g.id)),2);}
+ // Exile the top card; it can be played until the end of my next turn, not after.
+ {const s=table();lands(s,0,mountain,4);s.players[0].library=[{...forest,id:'X1'},...Array.from({length:8},()=>({...forest,id:'L'+(++serial)}))];const g=put(s,0,B.gundabad,'hand');
+  E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);const ex=s.players[0].exile.find(c=>c.id==='X1');assert.ok(ex&&ex.mayPlay>s.turn,'exiled with permission');
+  E.land(s,0,'X1');assert.ok(s.players[0].field.some(f=>f.id==='X1'),'played from exile');}
+ {const s=table();lands(s,0,mountain,4);s.players[0].library=[{...forest,id:'X2'},...Array.from({length:8},()=>({...forest,id:'L'+(++serial)}))];const g=put(s,0,B.gundabad,'hand');E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);
+  s.turn+=3;assert.throws(()=>E.land(s,0,'X2'),/not legal/,'permission ends after my next turn');}
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
