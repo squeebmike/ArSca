@@ -13,8 +13,8 @@ export function roomView(room,seat){
   state.players=order.map(i=>state.players[i]);state.active=relative(state.active);state.priority=relative(state.priority);
   (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{t.controller=relative(t.controller);if(/^player[0-9]+$/.test(t.target||''))t.target='player'+relative(Number(t.target.slice(6)));});
   if(state.pending){
-   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer}=state.pending;
-   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
+   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer,picks}=state.pending;
+   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,picks,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
   }
   delete state.trigQueue;
   if(state.defOf)state.defOf=Object.fromEntries(Object.entries(state.defOf).map(([a,d])=>[a,relative(d)]));if(state.blockQueue)state.blockQueue=state.blockQueue.map(relative);

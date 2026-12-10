@@ -57,6 +57,47 @@ const toCombat=s=>{while(s.phase!=='attack')both(s);};
 const elf=(n='Elf',p=2,t=2)=>creature(n,'{1}{G}',p,t);
 const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Goblin');
 
+// A two-target spell validates each slot. Its independent first effect survives loss of the second target.
+{
+ const s=table();lands(s,0,forest,1);lands(s,1,mountain,1);
+ const a=put(s,0,elf('Hunter',3,3)),b=put(s,1,elf('Prey',2,2));
+ const shot=put(s,0,{name:'Rabid Gnaw',type_line:'Sorcery',mana_cost:'{G}',oracle_text:"Target creature you control gets +1/+0 until end of turn. Then it deals damage equal to its power to target creature you don't control."},'hand');
+ const response=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ assert.deepEqual(E.targets(s,0,shot),[a.id]);assert.deepEqual(E.targets(s,0,shot,null,false,[a.id]),[b.id]);
+ assert.throws(()=>E.cast(s,0,shot.id,[b.id,a.id]),/legal target/);
+ E.cast(s,0,shot.id,[a.id,b.id]);E.pass(s,0);E.cast(s,1,response.id,b.id);both(s);both(s);
+ assert.equal(E.pw(a),4);assert.ok(s.players[1].graveyard.includes(b));
+}
+
+// The bot chooses a favorable fight and uses the second creature as the defender.
+{
+ const s=table();s.active=s.priority=1;lands(s,1,forest,1);
+ const a=put(s,1,elf('Hunter',3,3)),b=put(s,0,elf('Prey',2,2));
+ const fight=put(s,1,{name:'Duel',type_line:'Sorcery',mana_cost:'{G}',oracle_text:"Target creature you control fights target creature you don't control."},'hand');
+ E.bot(s);assert.equal(s.stack.at(-1)?.card.id,fight.id);assert.deepEqual(s.stack.at(-1).target,[a.id,b.id]);
+ both(s);assert.equal(a.damage,2);assert.ok(s.players[0].graveyard.includes(b));
+}
+
+// Up-to-two targeting can use one graveyard card and enforces its mana limit.
+{
+ const s=table();lands(s,0,plains,2);
+ const low=put(s,0,{...elf('Scout'),cmc:2},'graveyard'),high=put(s,0,{...elf('Titan'),cmc:5},'graveyard');
+ const cure=put(s,0,{name:'Rally',type_line:'Sorcery',mana_cost:'{1}{W}',oracle_text:'Return up to two target creature cards each with mana value 2 or less from your graveyard to the battlefield.'},'hand');
+ assert.deepEqual(E.targets(s,0,cure),[low.id]);assert.throws(()=>E.cast(s,0,cure.id,[low.id,high.id]),/legal target/);
+ E.cast(s,0,cure.id,[low.id,null]);both(s);assert.ok(s.players[0].field.includes(low));assert.ok(s.players[0].graveyard.includes(high));
+}
+
+// Becoming tapped triggers once, and leaving reports the erstwhile permanent's controller.
+{
+ const s=table();lands(s,0,mountain,1);lands(s,1,mountain,1);
+ const scout=put(s,0,creature('Scout','{2}{R}',2,2,'Whenever this creature becomes tapped, you gain 1 life.'));
+ s.phase='attack';E.attack(s,0,[scout.id]);both(s);assert.equal(s.players[0].life,21);
+ const pigeon=put(s,0,creature('City Pigeon','{W}',2,1,'When this creature leaves the battlefield, create a Food token.'));
+ const shock=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.pass(s,0);E.cast(s,1,shock.id,pigeon.id);both(s);assert.ok(s.stack.at(-1)?.ability);both(s);
+ assert.ok(s.players[0].field.some(c=>c.name==='Food'));
+}
+
 // An artifact token enters normally and can trigger the new watcher.
 {
  const s=table();lands(s,0,plains,1);

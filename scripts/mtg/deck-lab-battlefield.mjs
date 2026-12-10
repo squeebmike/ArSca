@@ -11,7 +11,7 @@ export const battlefieldHelpers=String.raw`
 let intent=null,pendingBlocker=null,lastLife=[20,20],motionVersion=0;
 const pendingTarget=()=>state?.pending?.kind==='target'&&state.pending.controller===0;
 const needsExtra=()=>!!intent&&!!intent.needsExtra&&!intent.extra;
-const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&myCast(intent.id);if(c&&needsExtra())return Engine.extraChoices(state,0,c)||[];return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c,intent.mode,intent.kicked):[];};
+const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&myCast(intent.id);if(c&&needsExtra())return Engine.extraChoices(state,0,c)||[];return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c,intent.mode,intent.kicked,intent.picks):[];};
 function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n)?n+boost:String(value??'');}
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 const advView=c=>({...c,abilityProfile:Engine.support(c).adventure});
@@ -41,7 +41,17 @@ function canPlay(c,p=0,zone='hand',opts){
 }
 function chooseTarget(target){
  if(!intent)return;const c=myCast(intent.id);if(!c){intent=null;render();return;}
- if(!Engine.targets(state,0,c,intent.mode,intent.kicked).includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
+ const kind=Engine.targetKind(c,intent.mode,intent.kicked),picks=intent.picks||[],optional=Array.isArray(kind)&&kind[picks.length]?.startsWith('?');
+ const legal=Engine.targets(state,0,c,intent.mode,intent.kicked,picks);
+ if(!(target===null&&optional)&&!legal.includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
+ if(Array.isArray(kind)){
+  intent.picks=[...picks,target];
+  if(intent.picks.length<kind.length){
+   if(target!==null&&(!kind[intent.picks.length].startsWith('?')||Engine.targets(state,0,c,intent.mode,intent.kicked,intent.picks).length)){render();return;}
+   intent.picks.push(null);
+  }
+  target=intent.picks;
+ }
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&!Engine.support(c).x&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false,opts={}){
@@ -90,7 +100,9 @@ function renderCasting(add){
  $('dl-feedback').textContent='Glowing lands will tap when you confirm. Click your untapped lands to change payment.'+(intent.target?' Target: '+targetLabel(intent.target)+'.':'');
  add('Auto-pay',()=>{intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});
  add('Clear payment',()=>{intent.payment=[];render();});
- if(intent.target)add('Change target',()=>{intent.target=null;render();});
+ if(intent.target||intent.picks?.length)add('Change target selection',()=>{intent.target=null;intent.picks=[];render();});
+ if(needsTarget&&Array.isArray(Engine.targetKind(c,intent.mode,intent.kicked))&&
+   Engine.targetKind(c,intent.mode,intent.kicked)[intent.picks?.length||0]?.startsWith('?'))add(intent.picks?.length?'Choose no second target':'Choose no targets',()=>chooseTarget(null));
  if(intent.extra)add('Change '+(Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
  // X: start at the most you can pay, step it down or up.
  if(Engine.support(c).x){const top=Engine.maxX(state,0,c,intent.target,intent),setX=v=>{intent.x=Math.max(0,Math.min(top,v));intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();};
@@ -98,11 +110,11 @@ function renderCasting(add){
  const opt=Engine.support(c).optCost,kname=opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
  if(kicker&&(opt!=='bargain'||Engine.bargainChoices(state,0).length))add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{
   intent.kicked=!intent.kicked;intent.needsTarget=!!Engine.targetKind(c,intent.mode,intent.kicked);
-  if(intent.target&&!Engine.targets(state,0,c,intent.mode,intent.kicked).includes(intent.target))intent.target=null;
+  if(intent.picks?.length||intent.target&&!Engine.targets(state,0,c,intent.mode,intent.kicked).includes(intent.target)){intent.target=null;intent.picks=[];}
   intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();
  });
  {const bb=Engine.support(c).buyback;if(bb)add(intent.buyback?'Buyback ✓ · tap to remove':'Buyback · +'+bb,()=>{intent.buyback=!intent.buyback;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});}
- if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;render();});
+ if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;intent.picks=[];render();});
  add('Confirm payment & cast',confirmCast);
  const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c,0,state.players[0].exile.includes(c)?'exile':'hand',intent);
  add('Cancel casting',()=>{intent=null;render();});
@@ -146,7 +158,7 @@ let lookAway=[];
 function renderTarget(add){
  const T=state.pending;$('dl-prompt').textContent=T.controller===0?'Choose a target · '+T.name.replace(/ · choose a target$/,''):'Opponent is choosing a target…';
  $('dl-feedback').textContent=T.text?T.text.replace(/\([^)]*\)/g,''):'';
- if(T.controller===0&&T.optional)add('Choose no target',()=>act(()=>Engine.targetDone(state,0,null)));
+ if(T.controller===0&&T.optional)add(T.picks?.length?'Choose no second target':'Choose no target',()=>act(()=>Engine.targetDone(state,0,null)));
 }
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
@@ -241,7 +253,7 @@ function drawBoardLines(){
  for(const spell of state.stack)if(spell.target)line(point(spell.card.id),spell.target.startsWith('player')?point(spell.target.slice(-1),true):point(spell.target),'spell');
  svg.setAttribute('viewBox','0 0 '+board.scrollWidth+' '+board.scrollHeight);svg.innerHTML='<defs>'+['block','spell'].map(k=>'<marker id="dl-arrow-'+k+'" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" style="fill:'+(k==='block'?'#a1baff':'#f6cf89')+';stroke:none"/></marker>').join('')+'</defs>'+paths.join('');
 }
-function targetLabel(target){if(!target)return 'none';if(target==='player0')return 'You';if(target==='player1')return 'Opponent';for(let p=0;p<2;p++){const c=state.players[p].field.find(c=>c.id===target);if(c)return (p?'Opponent’s ':'Your ')+c.name;}return 'Target left the battlefield';}
+function targetLabel(target){if(Array.isArray(target))return target.filter(Boolean).map(targetLabel).join(' and ');if(!target)return 'none';if(target==='player0')return 'You';if(target==='player1')return 'Opponent';for(let p=0;p<2;p++){const c=state.players[p].field.find(c=>c.id===target);if(c)return (p?'Opponent’s ':'Your ')+c.name;}return 'Target left the battlefield';}
 function phaseLabel(value){return ({opening:'Opening hands',upkeep:'Upkeep',draw:'Draw step',main1:'Precombat main',main2:'Postcombat main','begin-combat':'Beginning combat',attack:'Declare attackers','attack-priority':'Attackers declared',block:'Declare blockers','block-priority':'Blockers declared','end-combat':'End of combat',end:'End step',discard:'Cleanup discard'})[value]||value;}
 function phaseRail(){const shown=!rulesTable()&&state.phase!=='opening'?{...state,phase:state.tableStep||'main1'}:state;const phases=[['opening','Opening'],['beginning','Beginning'],['main1','Main 1'],['combat','Combat'],['main2','Main 2'],['end','Ending']],active=shown.phase==='opening'?'opening':['upkeep','draw'].includes(shown.phase)?'beginning':/combat|attack|block/.test(shown.phase)?'combat':['discard','end'].includes(shown.phase)?'end':shown.phase;$('dl-phases').innerHTML=phases.map(([id,label])=>'<span '+(active===id?'aria-current="step"':'')+'>'+label+'</span>').join('');}
 window.addEventListener('resize',()=>requestAnimationFrame(drawBoardLines));
