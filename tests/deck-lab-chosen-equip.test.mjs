@@ -70,7 +70,7 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.equal(E.payment(s.players[0],E.costFor(s,0,myGob,null)),null,'a Goblin cannot');
  assert.equal(E.payment(s.players[0],'{G}'),null,'a spell with no card cannot');
  assert.ok(E.payment(s.players[0],E.costFor(s,0,myGob,null).replace('{G}','{1}')),'colorless still works for anything');
- assert.ok(!/for:/.test(E.costFor(s,0,growth,null)),'non-creature costs are unchanged');
+ assert.equal(E.payment(s.players[0],E.costFor(s,0,growth,null)),null,'an instant cannot use it either');
  E.cast(s,0,myElf.id);both(s);assert.ok(s.players[0].field.some(c=>c.id===myElf.id));}
 
 // CAVERN OF SOULS: the chosen-type creature can't be countered.
@@ -146,6 +146,52 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  const r=put(s,0,C.reb,'hand');assert.deepEqual(E.targets(s,0,r,0),[o.id]);E.cast(s,0,r.id,o.id,null,{mode:0});both(s);assert.ok(s.players[1].graveyard.some(c=>c.id===o.id)&&/is countered/.test(s.log.join(' ')));
  const bear=put(s,1,elf());const p=put(s,0,C.pyro,'hand');s.active=0;s.priority=0;E.cast(s,0,p.id,bear.id,null,{mode:1});both(s);assert.ok(s.players[1].field.includes(bear),'not blue: nothing happens');}
 {const s=table();lands(s,0,forest,5);put(s,0,elf('E',3,3));put(s,0,creature('Hu','{1}{W}',7,7,'','Creature — Human'));const h=s.players[0].hand.length;const rw=put(s,0,C.wild,'hand');E.cast(s,0,rw.id,null,null,{mode:0});both(s);assert.equal(s.players[0].hand.length,h+3,'Human power ignored');}
+
+// NEAR-MISS BATCH (Standard and Commander cards one line away).
+const N={
+ halfling:{name:'Delighted Halfling',type_line:'Creature — Halfling Citizen',mana_cost:'{G}',cmc:1,power:'1',toughness:'2',oracle_text:"{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a legendary spell, and that spell can't be countered."},
+ capital:{name:'Capital City',type_line:'Land — Town',mana_cost:'',cmc:0,oracle_text:'{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\nCycling {2} ({2}, Discard this card: Draw a card.)'},
+ village:{name:'Crossroads Village',type_line:'Land — Town',mana_cost:'',cmc:0,oracle_text:'This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.'},
+ gathering:{name:'Gathering Place',type_line:'Land',mana_cost:'',cmc:0,oracle_text:'{T}: Add {C}.\n{T}: Add {G} or {W}. Activate only if this land entered this turn or if you control a basic land.'},
+ harrow:{name:'Harrow',type_line:'Instant',mana_cost:'{2}{G}',cmc:3,oracle_text:'As an additional cost to cast this spell, sacrifice a land.\nSearch your library for up to two basic land cards, put them onto the battlefield, then shuffle.'},
+ rite:{name:'Cryptolith Rite',type_line:'Enchantment',mana_cost:'{1}{G}',cmc:2,oracle_text:'Creatures you control have "{T}: Add one mana of any color."'},
+ vampire:{name:'Welcoming Vampire',type_line:'Creature — Vampire',mana_cost:'{2}{W}',cmc:3,power:'2',toughness:'3',oracle_text:'Flying\nWhenever one or more other creatures you control with power 2 or less enter, draw a card. This ability triggers only once each turn.'},
+ informant:{name:'Lys Alana Informant',type_line:'Creature — Elf Scout',mana_cost:'{1}{G}',cmc:2,power:'3',toughness:'1',oracle_text:'When this creature enters or dies, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)'},
+ wizard:{name:'Erudite Wizard',type_line:'Creature — Human Wizard',mana_cost:'{2}{U}',cmc:3,power:'2',toughness:'3',oracle_text:'Whenever you draw your second card each turn, put a +1/+1 counter on this creature.'},
+ storm:{name:'Corroding Dragonstorm',type_line:'Enchantment',mana_cost:'{1}{B}',cmc:2,oracle_text:'When this enchantment enters, each opponent loses 2 life and you gain 2 life. Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nWhen a Dragon you control enters, return this enchantment to its owner\'s hand.'},
+ processor:{name:'Isolinear Processor',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:'{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\n{2}, {T}: Draw a card, then discard a card.'},
+ shroud:{name:'Shroudstomper',type_line:'Creature — Elemental',mana_cost:'{3}{W}{W}{B}{B}',cmc:7,power:'5',toughness:'5',oracle_text:'Deathtouch\nWhenever this creature enters or attacks, each opponent loses 2 life. You gain 2 life and draw a card.'},
+};
+for(const [k,c] of Object.entries(N))assert.notEqual(kind(c),'manual',k+' is automated');
+assert.equal(E.support(N.shroud).etb.length>0&&!!E.support(N.shroud).attacks,true,'enters or attacks: both triggers');
+assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters or dies: both triggers');
+// Delighted Halfling: its colored mana pays only for legendary spells, which then can't be countered.
+{const s=table();const h=put(s,0,N.halfling);const legend=put(s,0,{...creature('Legend','{G}',2,2,'','Legendary Creature — Elf')},'hand'),plain=put(s,0,elf('Plain','{G}',1,1),'hand');
+ assert.ok(E.payment(s.players[0],E.costFor(s,0,legend,null)));assert.equal(E.payment(s.players[0],E.costFor(s,0,plain,null)),null);assert.ok(E.payment(s.players[0],'{1}'),'colorless for anything');
+ lands(s,1,island,2);const cs=put(s,1,{name:'Counterspell',type_line:'Instant',mana_cost:'{U}{U}',cmc:2,oracle_text:'Counter target spell.'},'hand');E.cast(s,0,legend.id);E.pass(s,0);E.cast(s,1,cs.id,legend.id);both(s);both(s);assert.ok(s.players[0].field.includes(legend),'legendary spell paid by Halfling resolves');}
+// Isolinear Processor: artifact spells only.
+{const s=table();put(s,0,N.processor);const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:'{T}: Add {C}.'},'hand'),bear=put(s,0,elf('Bear','{1}',1,1),'hand');
+ assert.ok(E.payment(s.players[0],E.costFor(s,0,rock,null)));assert.equal(E.payment(s.players[0],E.costFor(s,0,bear,null)),null);}
+// Capital City filters {1} into any color; Crossroads Village taps for its chosen color; Gathering Place needs a basic (or entered this turn).
+{const s=table();put(s,0,N.capital);put(s,0,N.capital);assert.ok(E.payment(s.players[0],'{R}'),'{1} from one, {R} from the other');assert.equal(E.payment(s.players[0],'{R}{R}'),null);}
+{const s=table();s.players[0].library=Array.from({length:8},()=>({...creature('R','{R}{R}',1,1),id:'L'+(++serial)}));const v=put(s,0,N.village,'hand');E.land(s,0,v.id);const on=s.players[0].field.find(c=>c.id===v.id);assert.equal(on.tapped,true);assert.equal(on.chosenColor,'R');assert.deepEqual(E.manaColors(on),['R']);}
+{const s=table();const g=put(s,0,N.gathering,'hand');E.land(s,0,g.id);assert.ok(E.payment(s.players[0],'{G}'),'entered this turn');
+ const s2=table();put(s2,0,N.gathering);assert.equal(E.payment(s2.players[0],'{G}'),null,'no basic, not new');put(s2,0,forest);assert.ok(E.payment(s2.players[0],'{W}'),'with a basic land');}
+// Harrow: sacrifice a land as you cast it.
+{const s=table();lands(s,0,forest,4);s.players[0].library=[...Array.from({length:5},()=>({...forest,id:'F'+(++serial)})),...s.players[0].library];const h=put(s,0,N.harrow,'hand');
+ assert.throws(()=>E.cast(s,0,h.id),/land to sacrifice/);const sac=s.players[0].field[3];E.cast(s,0,h.id,null,s.players[0].field.slice(0,3).map(c=>c.id),{extra:sac.id});both(s);if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,2));
+ assert.equal(s.players[0].field.filter(E.isLand).length,5,'4 - 1 + 2');}
+// Cryptolith Rite: creatures tap for any color.
+{const s=table();put(s,0,N.rite);const bear=put(s,0,elf());E.check(s);assert.deepEqual(E.manaColors(bear).sort(),['B','G','R','U','W']);assert.ok(E.payment(s.players[0],'{U}'));}
+// Welcoming Vampire: once each turn.
+{const s=table();put(s,0,N.vampire);lands(s,0,forest,4);const h=s.players[0].hand.length;const a=put(s,0,elf('A','{1}',1,1),'hand'),b=put(s,0,elf('B','{1}',1,1),'hand');E.cast(s,0,a.id);both(s);E.cast(s,0,b.id);both(s);assert.equal(s.players[0].hand.length,h+1,'drew once');}
+// Erudite Wizard: the second draw each turn.
+{const s=table();const w=put(s,0,N.wizard);s.phase='main1';E.check(s);const dr={name:'Draw2',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw two cards.'};lands(s,0,island,1);const d=put(s,0,dr,'hand');E.cast(s,0,d.id);both(s);assert.equal(w.counters?.['+1/+1'],1);}
+// Dragonstorm: returns to hand when a Dragon enters.
+{const s=table();const st=put(s,0,N.storm);lands(s,0,mountain,2);const dragon=put(s,0,creature('Drake','{1}{R}',2,2,'Flying','Creature — Dragon'),'hand');E.cast(s,0,dragon.id);both(s);assert.ok(s.players[0].hand.some(c=>c.id===st.id),'back to hand');}
+// Shroudstomper: drains on entering and on attacking.
+{const s=table();lands(s,0,plains,7);s.players[0].field.slice(0,7).forEach(l=>{l.name='Mox';l.type_line='Land';l.oracle_text='{T}: Add {W} or {B}.';});const st=put(s,0,N.shroud,'hand');E.cast(s,0,st.id);both(s);assert.equal(s.players[1].life,18);
+ const on=s.players[0].field.find(c=>c.id===st.id);on.sick=false;toCombat(s);E.attack(s,0,[on.id]);assert.equal(s.players[1].life,16);}
 
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
