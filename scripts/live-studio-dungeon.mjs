@@ -21,7 +21,18 @@ export const DUNGEON_SETS = Object.freeze({
   wk1210: Object.freeze({ week: '2026-12-09', name: 'STORM SEASON', wide: true,
     sheds: Object.freeze(['THE 8-BIT SHED', 'THE SNOWED-IN SHED', 'THE GARAGE', 'THE STORM SHED', 'THE OVERGROWN SHED', 'THE NIGHT SHIFT SHED', 'THE BIG SHED']),
     bosses: Object.freeze(['fister', 'iceberg', 'fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel']) }),
+  // HOLIDAY HAVOC (store, 2026-12-10: "Do the sheds for the 16th. We will do them both weeks before Christmas"; picked:
+  // Christmas gone wrong, the regulars in holiday outfits, a sale doing something different in each shed). It runs the
+  // 16th and the 23rd; the 23rd's show gets the Christmas Eve upgrade (heavier snow, more presents) on its own.
+  wk1217: Object.freeze({ week: '2026-12-16', name: 'HOLIDAY HAVOC', wide: true, holiday: true,
+    sheds: Object.freeze(['THE GINGERBREAD SHED', 'THE ICE RINK SHED', 'THE TOY WORKSHOP', 'THE TANGLED LIGHTS SHED', 'THE BURNT COOKIE SHED', 'THE CHIMNEY SHED', 'THE SNOW GLOBE SHED']),
+    bosses: Object.freeze(['fister', 'iceberg', 'fisterclaws', 'smashley', 'prettyhippie', 'fisterink', 'squirrel']) }),
 });
+// The holiday set's sheds (the crawl dresses them up; the bosses wear their holiday outfits there).
+export const HOLIDAY_SHEDS = Object.freeze([...DUNGEON_SETS.wk1217.sheds]);
+export const isHolidaySet = set => !!setOf(set)?.holiday;
+// CHRISTMAS EVE (the 23rd's show and the days round it): the same sheds, more of everything.
+export const isChristmasEve = (now = Date.now()) => { const d = new Date(now); return d.getMonth() === 11 && d.getDate() >= 21 && d.getDate() <= 27; };
 // The set in play: the remote's pick ('classic' = none), else the newest set whose week has begun.
 export function crawlSetFor(s, week = '') {
   const pick = typeof s === 'string' ? s : s?.crawlSet || '';
@@ -449,7 +460,7 @@ export function publicDungeon(dIn, s, showGross = 0, now = Date.now()) {
   const set = crawlSetFor(s, d.week), goal = floorGoal(s, d.floor, d), max = bossMax(s, d.floor, d), id = bossOf(d, d.floor, set);
   const unlocks = parseLines(s.showUnlocks).map(u => ({ at: u.n, text: u.text, done: showGross >= u.n }));
   return {
-    on: !!s.dungeonOn, week: d.week, resets: nextResetKey(now), floor: d.floor, shed: shedFor(d.floor, set), set, wide: isWideSet(set), phase: d.phase,
+    on: !!s.dungeonOn, week: d.week, resets: nextResetKey(now), floor: d.floor, shed: shedFor(d.floor, set), set, wide: isWideSet(set), holiday: isHolidaySet(set), phase: d.phase,
     mana: d.mana, goal, pct: d.phase === 'boss' ? Math.round(d.bossHp / max * 1000) / 10 : Math.round(Math.min(1, d.mana / goal) * 1000) / 10,
     boss: { character: id, name: bossById(id).name, hp: d.phase === 'boss' ? d.bossHp : max, max, active: d.phase === 'boss', picked: d.bosses?.[d.floor] || '' },
     weapon: weaponById(d.weapons?.[d.floor]) || null,

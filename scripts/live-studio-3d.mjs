@@ -200,7 +200,7 @@ const BUILD = {
     for (const sx of [-1, 1]) add(body, ball(0.22, tee, 16), sx * 0.52, 0.24, 0).scale.set(1, 0.9, 0.85);
     add(body, cyl(0.13, 0.15, 0.2, skin, 12), 0, 0.48, 0.01);
     // The head: skull, ears, nose, brows, eyes, a sculpted beard down into a goatee, the cap backwards.
-    const head = new THREE.Group(); head.position.set(0, 0.8, 0.02); body.add(head);
+    const head = new THREE.Group(); head.position.set(0, 0.8, 0.02); body.add(head); head.name = 'bossHead';
     add(head, ball(0.3, skin, 26), 0, 0, 0).scale.set(0.9, 1.1, 0.98);
     for (const sx of [-1, 1]) add(head, ball(0.06, skin, 10), sx * 0.27, -0.01, -0.02).scale.set(0.5, 1, 0.8);
     const feats = new THREE.Group(); head.add(feats);
@@ -337,7 +337,7 @@ const BUILD = {
     add(body, cyl(0.135, 0.15, 0.2, skin, 16), 0, 0.48, 0.01);
     add(body, new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 8, 24), navy), 0, 0.41, 0.01).rotation.x = Math.PI / 2 - 0.2;
     // The head: skull, ears (a big diamond stud in each), blue eyes, a grin, a trimmed beard, the cap on backwards.
-    const head = new THREE.Group(); head.position.set(0, 0.82, 0.02); body.add(head);
+    const head = new THREE.Group(); head.position.set(0, 0.82, 0.02); body.add(head); head.name = 'bossHead';
     add(head, ball(0.3, skin, 28), 0, 0, 0).scale.set(0.88, 1.08, 0.98);
     add(head, ball(0.18, skin, 18), 0, -0.13, 0.12).scale.set(1.25, 0.9, 1); // jaw
     const studs = [];
@@ -763,7 +763,85 @@ const BUILD = {
 };
 export const BOSS_3D_IDS = Object.keys(BUILD);
 // For other scenes (the Beasts gym fight in 3D): a boss model into any group, and the gauntlet's cover textures.
-export function buildBoss3D(id, root) { return (BUILD[id] || BUILD.scalper)(root); }
+export function buildBoss3D(id, root) { return build(id, root); }
+// ── HOLIDAY HAVOC: the regulars in holiday outfits, in 3D (store, 2026-12-10: "The holiday outfits should be 3d. We are
+// going for better graphics and visuals each time"). Modelled onto each boss's own head: a velvet Santa hat that droops
+// with a fluffy brim and pom-pom, an elf hat with a gold bell, antlers, a glowing red nose, a striped knit scarf. The
+// pom-pom bobs, the bell jingles, the nose glows on the clock. Original art.
+let HOLIDAY = false;
+export function setHoliday(on) { HOLIDAY = !!on; }
+export const HOLIDAY_LOOKS_3D = Object.freeze({
+  fister: { hat: 'santa', scarf: 1.5, r: 0.3, y: 0.2, z: -0.02, tilt: -0.18 },
+  iceberg: { antlers: true, nose: [0, 0.0, 0.31], r: 0.3, y: 0.24 },
+  fisterclaws: { hat: 'elf', scarf: 1.5, r: 0.3, y: 0.2, z: -0.02, tilt: -0.12 },
+  smashley: { hat: 'santa', scarf: 1.4, r: 0.28, y: 0.2, z: 0.02, tilt: 0.1 },
+  prettyhippie: { antlers: true, nose: [0, -0.02, 0.255], r: 0.24, y: 0.17 },
+  fisterink: { hat: 'elf', scarf: 1.5, r: 0.3, y: 0.2, z: -0.02, tilt: 0.1 },
+  squirrel: { hat: 'santa', scarf: 1.5, r: 0.3, y: 0.25, z: 0.0, tilt: 0.15 },
+});
+// A fixed hash for the fur's lumps (no chance: the same lumps every time).
+const lump = (x, y, z) => { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); };
+function fluff(geo, amt) { const p = geo.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + (lump(Math.round(v.x * 40), Math.round(v.y * 40), Math.round(v.z * 40)) - 0.5) * amt; p.setXYZ(i, v.x * k, v.y * k, v.z * k); } geo.computeVertexNormals(); return geo; }
+let knitTex = null;
+function knit() {
+  if (knitTex || typeof document === 'undefined') return knitTex;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d');
+  for (let y = 0; y < 64; y += 16) { x.fillStyle = (y / 16) % 2 ? '#f4f1ea' : '#c8142e'; x.fillRect(0, y, 64, 16); }
+  x.strokeStyle = 'rgba(0,0,0,0.18)'; x.lineWidth = 1; for (let i = 0; i < 64; i += 4) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 2, 64); x.stroke(); } // the knit's ribs
+  knitTex = new THREE.CanvasTexture(c); knitTex.wrapS = knitTex.wrapT = THREE.RepeatWrapping; knitTex.colorSpace = THREE.SRGBColorSpace; return knitTex;
+}
+// A cone bent over: its upper part droops to one side (k^2), so the tip hangs like a real hat's.
+function droopCone(r, h, bend, droop, m, seg = 28) {
+  const g = new THREE.ConeGeometry(r, h, seg, 10, true), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = (y + h / 2) / h; p.setX(i, p.getX(i) + k * k * bend); p.setY(i, y - k * k * droop); }
+  g.computeVertexNormals(); const mesh = new THREE.Mesh(g, m); mesh.position.y = h / 2; return { mesh, tip: new THREE.Vector3(bend, h / 2 - droop + h / 2, 0) };
+}
+function dressHoliday(id, root) {
+  const L = HOLIDAY_LOOKS_3D[id], head = L && root.getObjectByName('bossHead'); if (!head) return null;
+  const r = L.r, ticks = [];
+  const fur = new THREE.MeshPhongMaterial({ color: 0xf7f5ef, shininess: 4, specular: 0x222222 }), velvet = new THREE.MeshPhongMaterial({ color: 0xc8102e, shininess: 22, specular: 0x552222, side: THREE.DoubleSide });
+  if (L.hat) {
+    const hat = new THREE.Group(); hat.position.set(0, L.y, L.z || 0); hat.rotation.x = L.tilt || 0; head.add(hat);
+    const elf = L.hat === 'elf', cloth = elf ? new THREE.MeshPhongMaterial({ color: 0x1f8a3c, shininess: 26, specular: 0x224422, side: THREE.DoubleSide }) : velvet;
+    const { mesh, tip } = droopCone(r * 0.98, elf ? r * 2.2 : r * 2.0, elf ? -r * 0.75 : -r * 1.0, elf ? r * 0.3 : r * 0.6, cloth, 36); hat.add(mesh);
+    if (elf) { const cuff = add(hat, cyl(r * 1.04, r * 1.02, r * 0.28, new THREE.MeshPhongMaterial({ color: 0xc8142e, shininess: 30 }), 28), 0, r * 0.05, 0);
+      for (let k = 0; k < 10; k++) { const a = k / 10 * TAU, pt = add(hat, cone(r * 0.12, r * 0.22, cuff.material, 4), Math.cos(a) * r * 1.03, -r * 0.12, Math.sin(a) * r * 1.03); pt.rotation.x = Math.PI; } } // the cuff's points
+    else { const brim = add(hat, new THREE.Mesh(fluff(new THREE.TorusGeometry(r * 1.0, r * 0.2, 18, 56), 0.12), fur), 0, r * 0.03, 0); brim.rotation.x = Math.PI / 2; }
+    const pend = new THREE.Group(); pend.position.copy(tip); hat.add(pend);
+    if (elf) { const bell = add(pend, ball(r * 0.17, new THREE.MeshPhongMaterial({ color: 0xffd23a, shininess: 220, specular: 0xffffff, emissive: 0x332200 }), 16), 0, -r * 0.12, 0); add(bell, box(r * 0.2, r * 0.03, r * 0.03, mat(0x5a3a00)), 0, -r * 0.04, r * 0.15);
+      ticks.push(t => { pend.rotation.z = Math.sin(t * 9) * 0.35; pend.rotation.x = Math.cos(t * 7) * 0.2; }); }
+    else { add(pend, new THREE.Mesh(fluff(new THREE.IcosahedronGeometry(r * 0.26, 3), 0.14), fur), 0, -r * 0.05, 0); ticks.push(t => { pend.position.y = tip.y + Math.sin(t * 3.2) * r * 0.06; pend.rotation.z = Math.sin(t * 3.2) * 0.15; }); }
+  }
+  if (L.antlers) {
+    const bone = new THREE.MeshPhongMaterial({ color: 0x7a4a22, shininess: 18, specular: 0x332211, map: null });
+    const tube = (pts, rad) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x * r, y * r, z * r))), 16, rad * r, 8, false), bone);
+    for (const sx of [-1, 1]) { const g = new THREE.Group(); g.position.set(sx * r * 0.55, L.y - r * 0.15, -r * 0.05); head.add(g);
+      g.add(tube([[0, 0, 0], [sx * 0.35, 0.7, 0], [sx * 0.55, 1.4, -0.1], [sx * 0.45, 2.0, -0.15]], 0.09));
+      g.add(tube([[sx * 0.3, 0.6, 0], [sx * 0.85, 0.95, 0.05], [sx * 1.1, 1.3, 0.05]], 0.07));
+      g.add(tube([[sx * 0.52, 1.3, -0.1], [sx * 0.2, 1.75, 0.0], [sx * 0.1, 2.05, 0.05]], 0.06));
+      g.add(tube([[sx * 0.5, 1.6, -0.12], [sx * 0.95, 1.9, -0.1]], 0.055));
+      for (const end of [[sx * 0.45, 2.0, -0.15], [sx * 1.1, 1.3, 0.05], [sx * 0.1, 2.05, 0.05], [sx * 0.95, 1.9, -0.1]]) add(g, ball(r * 0.065, bone, 8), end[0] * r, end[1] * r, end[2] * r);
+      ticks.push(t => { g.rotation.z = Math.sin(t * 2.4 + sx) * 0.04; }); }
+  }
+  if (L.nose) { const nm = new THREE.MeshPhongMaterial({ color: 0xff1a1a, shininess: 160, specular: 0xffffff, emissive: 0x880000 });
+    const n = add(head, ball(r * 0.13, nm, 20), ...L.nose); add(n, ball(r * 0.045, new THREE.MeshBasicMaterial({ color: 0xffffff }), 8), -r * 0.05, r * 0.06, r * 0.13);
+    const glow = add(n, ball(r * 0.2, new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending }), 14), 0, 0, 0);
+    ticks.push(t => { const k = 0.5 + 0.5 * Math.sin(t * 4); nm.emissive.setRGB(0.4 + 0.5 * k, 0, 0); glow.material.opacity = 0.12 + 0.25 * k; glow.scale.setScalar(0.9 + 0.25 * k); }); }
+  if (L.scarf) {
+    const neck = head.parent || head, ny = head.position.y - r * (L.scarf === true ? 1.12 : L.scarf), wool = new THREE.MeshPhongMaterial({ color: 0xffffff, map: knit(), shininess: 6 });
+    const wrap = add(neck, new THREE.Mesh(new THREE.TorusGeometry(r * 0.62, r * 0.19, 12, 30), wool), 0, ny, head.position.z); wrap.rotation.x = Math.PI / 2 - 0.15; wrap.scale.set(1, 1, 0.8);
+    const tail = new THREE.Group(); tail.position.set(r * 0.32, ny - r * 0.05, head.position.z + r * 0.48); neck.add(tail);
+    add(tail, box(r * 0.36, r * 1.4, r * 0.08, wool), 0, -r * 0.7, 0); for (let k = 0; k < 5; k++) add(tail, cyl(r * 0.018, r * 0.012, r * 0.22, mat(0xc8142e), 4), -r * 0.14 + k * r * 0.07, -r * 1.5, 0); // the fringe
+    ticks.push(t => { tail.rotation.z = 0.12 + Math.sin(t * 2.1) * 0.08; tail.rotation.x = -0.15 + Math.sin(t * 1.7) * 0.05; });
+  }
+  return t => ticks.forEach(f => f(t));
+}
+// A boss model, dressed for the holidays when it's that week.
+function build(id, root) {
+  const m = (BUILD[id] || BUILD.scalper)(root) || {}; if (!HOLIDAY) return m;
+  const extra = dressHoliday(id, root); if (!extra) return m;
+  return Object.assign(Object.create(Object.getPrototypeOf(m)), m, { tick(t) { m.tick?.(t); extra(t); } });
+}
 export function fisterCoverTextures() { return typeof document === 'undefined' ? [] : fisterTextures(); }
 
 // ── the PS1 look ────────────────────────────────────────────────────────────
@@ -808,15 +886,16 @@ export function createBossView(canvas, { size = 280, fov = 30, ps1 = true, lookY
   const u = { snap: { value: 0 }, levels: { value: 0 } };
   const tint = (fn) => holder.traverse(o => { if (o.material) for (const m of [].concat(o.material)) fn(m); });
   const styleAll = () => { tint(m => { ps1Patch(m, u); ps1Set(m, isPs1); }); shadow.material.opacity = isPs1 ? 0.5 : 0.35; };
+  let builtHol = false;
   function set(next, force = false) {
     next = BUILD[next] ? next : 'scalper';
-    if (next === id && !force) return;
+    if (next === id && !force && builtHol === HOLIDAY) return;
     id = next;
     if (pieces) for (const p of pieces) scene.remove(p.o);
     pieces = null;
     holder.clear(); holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0);
     const root = new THREE.Group(); holder.add(root);
-    model = { root, ...BUILD[id](root) };
+    model = { root, ...build(id, root) }; builtHol = HOLIDAY;
     tint(m => { m.userData.color = m.color?.clone(); });
     styleAll();
   }
@@ -995,7 +1074,7 @@ export function bakeBoss(id, { size = 96, frames = 8 } = {}) {
   const scene = new THREE.Scene(); lights(scene);
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50); cam.position.set(0, 0.2, 7.2); cam.lookAt(0, 0, 0);
   const root = new THREE.Group(); scene.add(root);
-  const model = BUILD[id](root);
+  const model = build(id, root);
   const out = document.createElement('canvas'); out.width = out.height = size; const ctx = out.getContext('2d', { willReadFrequently: true });
   const shots = [], loop = TAU / 3.2;
   for (let f = 0; f < frames; f++) {

@@ -181,7 +181,7 @@ export const CAMEOS = {
     // The neck (thick, with traps) and the head.
     add(body, cyl(0.17, 0.22, 0.24, green, 18), 0, 0.53, 0.01);
     for (const sx of [-1, 1]) add(body, ball(0.17, green, 14), sx * 0.2, 0.47, -0.03).scale.set(1.2, 0.6, 0.9);
-    const head = new THREE.Group(); head.position.set(0, 0.86, 0.03); body.add(head);
+    const head = new THREE.Group(); head.position.set(0, 0.86, 0.03); body.add(head); head.name = 'bossHead';
     add(head, ball(0.28, green, 30), 0, 0, 0).scale.set(0.88, 1.06, 0.96);
     add(head, ball(0.16, green, 20), 0, -0.13, 0.09).scale.set(0.98, 0.82, 0.95); // a softer jaw
     for (const sx of [-1, 1]) add(head, ball(0.06, green, 12), sx * 0.25, -0.01, -0.01).scale.set(0.45, 1, 0.8); // ears
@@ -312,7 +312,7 @@ export const CAMEOS = {
     add(pendant, box(0.008, 0.1, 0.008, silver), 0, 0, 0);
     for (const sx of [-1, 1]) { const b = add(pendant, box(0.008, 0.055, 0.008, silver), sx * 0.018, -0.022, 0); b.rotation.z = sx * 0.78; }
     // The head: a softer face, rosy cheeks, lashes, a smile.
-    const head = new THREE.Group(); head.position.set(0, 0.76, 0.03); body.add(head);
+    const head = new THREE.Group(); head.position.set(0, 0.76, 0.03); body.add(head); head.name = 'bossHead';
     add(head, ball(0.24, skin, 30), 0, 0, 0).scale.set(0.86, 1.06, 0.94);
     add(head, ball(0.14, skin, 18), 0, -0.11, 0.08).scale.set(1.1, 0.85, 1);
     const E = eyes(head, { x: 0.085, y: 0.04, z: 0.2, r: 0.042, iris: 0x3c9a5a, skin, lashes: true, liner: true, shadow: 0xd98cff });
@@ -426,7 +426,7 @@ export const CAMEOS = {
     add(body, new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.09, 10, 26, Math.PI * 1.3), robe), 0, 0.42, -0.06).rotation.set(Math.PI / 2 - 0.25, 0, Math.PI * 0.85);
     add(body, ball(0.2, robe, 14), 0, 0.3, -0.27).scale.set(1.2, 0.8, 0.6);
     // The head: round, chubby cheeks, a cream muzzle, a shiny nose, buck teeth, tall tufted ears, big eyes.
-    const head = new THREE.Group(); head.position.set(0, 0.74, 0.04); body.add(head);
+    const head = new THREE.Group(); head.position.set(0, 0.74, 0.04); body.add(head); head.name = 'bossHead';
     add(head, ball(0.34, fur, 30), 0, 0, 0).scale.set(1, 0.95, 0.92);
     for (const sx of [-1, 1]) add(head, ball(0.15, cream, 18), sx * 0.13, -0.12, 0.19).scale.set(1, 0.85, 0.8); // cheeks
     add(head, ball(0.12, cream, 16), 0, -0.1, 0.26).scale.set(1.1, 0.8, 0.9); // muzzle
