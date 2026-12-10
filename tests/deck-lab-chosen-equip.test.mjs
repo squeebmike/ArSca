@@ -933,6 +933,23 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  E.land(s,0,fen.id);assert.equal(fen.tapped,n<8);
 }
 
+// Aftermath uses the back face's timing and cost only from the graveyard.
+{const s=table();lands(s,0,forest,3);lands(s,0,island,4);
+ const split=put(s,0,{name:'Spring // Mind',layout:'split',type_line:'Sorcery // Instant',cmc:9,keywords:['Aftermath'],card_faces:[
+  {name:'Spring',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:'Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'},
+  {name:'Mind',type_line:'Instant',mana_cost:'{4}{U}{U}',oracle_text:'Aftermath\nDraw two cards.'}
+ ]},'hand');
+ assert.equal(E.graveCasting(s,0,split,'aftermath'),null);
+ assert.throws(()=>E.cast(s,0,split.id,null,null,{face:1}),/one face/);
+ E.cast(s,0,split.id);both(s);if(s.pending)E.lookDone(s,0,[]);
+ assert.ok(s.players[0].graveyard.includes(split));const view=E.graveCasting(s,0,split,'aftermath');
+ assert.equal(E.costOf(view),'{4}{U}{U}');assert.throws(()=>E.cast(s,0,split.id,null,null,{grave:'aftermath'}),/required colors/);
+ assert.equal(split.face,0);for(const mana of s.players[0].field)mana.tapped=false;
+ s.active=s.priority=1;s.phase='upkeep';E.pass(s,1);
+ const before=s.players[0].hand.length;E.cast(s,0,split.id,null,null,{grave:'aftermath'});both(s);
+ assert.ok(s.players[0].exile.includes(split));assert.equal(split.face,0);assert.equal(s.players[0].hand.length,before+2);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

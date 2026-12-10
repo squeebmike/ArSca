@@ -23,16 +23,17 @@ const iBlock=()=>state.phase==='block'&&(state.blockQueue?.length?state.blockQue
 const seatName=j=>(typeof online!=='undefined'&&online?.names?.[j])||(state.players.length>2?'Seat '+(j+1):j?'Opponent':'You');
 let attackDef=1;
 const myCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id)||state.players[0].exile.find(c=>c.id===id&&(Engine.exileCastable(state,c)||state.pending?.mode==='castOffer'&&state.pending.card===id))||
- (intent?.grave?state.players[0].graveyard.find(c=>c.id===id&&Engine.graveCasting(state,0,c,intent.grave)):null)||
+ (intent?.grave?Engine.graveCasting(state,0,{id},intent.grave):null)||
  (state.players[0].library[0]?.id===id&&Engine.topPermission(state,0,state.players[0].library[0])?state.players[0].library[0]:null);
-const castZone=c=>state.players[0].library[0]===c?'library':state.players[0].exile.includes(c)?'exile':state.players[0].graveyard.includes(c)?'graveyard':'hand';
+const castZone=c=>state.players[0].library[0]===c?'library':state.players[0].exile.includes(c)?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
 function canPlay(c,p=0,zone='hand',opts){
  if(opts?.offer)return rulesTable()&&Engine.offerFaces(state,p,c).some(f=>f.face===(opts.face||0)&&!!f.adventure===!!opts.adventure)&&Engine.modesNow(state,p,c).length>0;
  if(zone==='exile'&&c.onAdventure)return p===0&&advReady(c);
  if(zone==='hand'&&p===0&&!c.face&&Engine.support(c).modal){if(!rulesTable()||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;return faceOk(c,0)||faceOk(c,1);}
  if(zone==='hand'&&p===0&&!c.abilityProfile&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
+ const extra=zone==='graveyard'&&opts?.grave?Engine.extraChoices(state,p,c,opts):null;
  const permitted=zone==='hand'||zone==='commandZone'&&c.isCommander||zone==='exile'&&Engine.exileCastable(state,c)&&!Engine.isLand(c)||zone==='library'&&Engine.topPermission(state,p,c)||
-  zone==='graveyard'&&Engine.graveCasting(state,p,c,opts?.grave)&&Engine.extraChoices(state,p,c,opts).length>=(Engine.support(c).escape?.n&&opts.grave==='escape'?Engine.support(c).escape.n:1);
+  zone==='graveyard'&&Engine.graveCasting(state,p,c,opts?.grave)&&(!extra||extra.length>=(opts.grave==='escape'?Engine.support(c).escape.n:1));
  if(!rulesTable()||p!==0||!permitted||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
  if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
  if(!Engine.canCastNow(state,0,c,opts))return false;
@@ -66,7 +67,7 @@ function beginCast(c,target=null,picked=false,opts={}){
  const zone=castZone(c);if(!canPlay(c,0,zone,opts))return;
  if(zone!=='library'&&!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
  if(zone==='hand'&&Engine.support(c).adventure&&!c.abilityProfile){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
- const prof=Engine.support(c);intent={id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,offer:opts.offer,grave:opts.grave,needsExtra:!!(prof.extraCost||opts.grave),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,null,intent))||[];
+ const prof=Engine.support(c);intent={id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,offer:opts.offer,grave:opts.grave,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.x&&(!intent.needsTarget||target)){confirmCast();return;}
  render();
@@ -290,9 +291,11 @@ document.addEventListener('click',e=>{const el=e.target.closest?.('[data-look]')
 function advReady(c){const me=state.players[0];return !!(c.onAdventure&&me.exile.includes(c)&&rulesTable()&&!state.result&&!state.pending&&state.priority===0&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase)&&Engine.payment(me,Engine.costFor(state,0,c,null))&&!Engine.support(c).target);}
 function cardActions(c,zone,button){
  const prof=Engine.support(c),me=state.players[0];
- if(zone==='graveyard')for(const [grave,label] of [['retrace','Retrace'],['jumpstart','Jump-start'],['escape','Escape']]){
-  if(!Engine.graveCasting(state,0,c,grave))continue;
-  const opts={grave};button(label+' '+(grave==='escape'?prof.escape.cost:Engine.costOf(c)),()=>beginCast(c,null,true,opts),canPlay(c,0,zone,opts));
+ if(zone==='graveyard')for(const [grave,label] of [['retrace','Retrace'],['jumpstart','Jump-start'],['escape','Escape'],['aftermath','Aftermath']]){
+  const view=Engine.graveCasting(state,0,c,grave);
+  if(!view)continue;
+  const opts={grave},name=grave==='aftermath'?' · '+prof.aftermath.name:'';
+  button(label+name+' '+(grave==='escape'?prof.escape.cost:Engine.costOf(view)),()=>beginCast(view,null,true,opts),canPlay(view,0,zone,opts));
  }
  if(zone==='field'&&me.field.includes(c)&&prof.room)prof.room.doors.forEach((door,i)=>{
   if(!(c.roomDoors&(1<<i)))button('Unlock '+door.name+' '+door.cost,()=>act(()=>Engine.unlock(state,0,c.id,i)),Engine.canUnlock(state,0,c,i));
