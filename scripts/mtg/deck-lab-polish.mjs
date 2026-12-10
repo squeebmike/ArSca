@@ -32,7 +32,7 @@ let autoTimer=0,autoHold=false,lastActiveSeen=null,polishVersion=0;
 function autoStep(){
  const s=state;if(!s||s.mode!=='bot'||s.result||s.pending||intent||autoHold||!autoPassOn()||$('dl-inspect').open||$('dl-match').hidden)return null;
  const mine=s.players[0];
- if(s.phase==='attack'&&s.active===0)return mine.field.some(c=>Engine.canAttack(c))?null:()=>Engine.attack(s,0,[]);
+ if(s.phase==='attack'&&s.active===0)return mine.field.some(c=>s.players.some((y,j)=>j!==0&&!y.eliminated&&Engine.canAttack(c,y)))?null:()=>Engine.attack(s,0,[]);
  if(s.phase==='block'&&s.active===1)return mine.field.some(c=>Engine.isCreature(c)&&!c.tapped&&state.attackers.some(id=>{const a=state.players[1].field.find(x=>x.id===id);return a&&Engine.canBlock(c,a);}))?null:()=>Engine.block(s,0,{});
  if(s.priority!==0||['opening','discard','attack','block'].includes(s.phase))return null;
  // Holding only instants doesn't stop every step: stop when a spell is on the stack, in combat, or in your main phase.

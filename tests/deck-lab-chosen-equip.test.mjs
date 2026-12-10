@@ -882,6 +882,57 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  assert.equal(s.stack.at(-1)?.card,idea);both(s);assert.ok(s.players[1].exile.includes(idea));
 }
 
+// Living weapon and For Mirrodin are separate triggers with different creature tokens.
+{const s=table();lands(s,0,mountain,4);
+ const husk=put(s,0,{name:'Flayer Husk',type_line:'Artifact — Equipment',mana_cost:'{1}',keywords:['Living weapon'],oracle_text:'Living weapon\nEquipped creature gets +1/+1.\nEquip {2}'},'hand');
+ const fist=put(s,0,{name:'Barbed Batterfist',type_line:'Artifact — Equipment',mana_cost:'{1}{R}',keywords:['For Mirrodin!'],oracle_text:'For Mirrodin!\nEquipped creature gets +1/-1.\nEquip {1}'},'hand');
+ E.cast(s,0,husk.id);both(s);assert.equal(s.players[0].field.filter(c=>c.token).length,0);both(s);
+ const germ=s.players[0].field.find(c=>c.id===husk.attachedTo);assert.equal(germ.type_line,'Token Creature — Phyrexian Germ');assert.equal(E.tg(germ),1);
+ E.cast(s,0,fist.id);both(s);both(s);
+ const rebel=s.players[0].field.find(c=>c.id===fist.attachedTo);assert.equal(rebel.type_line,'Token Creature — Rebel');assert.equal(E.pw(rebel),3);
+}
+
+// Modular transfers the counters present at death onto a chosen artifact creature.
+{const s=table();lands(s,0,mountain,2);
+ const modular=put(s,0,{...creature('Arcbound Prototype','{1}',0,0,'Modular 2','Artifact Creature — Construct'),keywords:['Modular']},'hand');
+ const machine=put(s,1,creature('Artifact creature','{2}',2,2,'','Artifact Creature — Golem'));
+ const regular=put(s,0,elf('Regular creature'));
+ E.cast(s,0,modular.id);both(s);assert.equal(E.pw(modular),2);modular.counters['+1/+1']++;
+ const burn=put(s,0,{name:'Modular test burn',type_line:'Instant',mana_cost:'{R}',oracle_text:'Modular test burn deals 3 damage to target creature.'},'hand');
+ E.cast(s,0,burn.id,modular.id);both(s);
+ assert.ok(s.players[0].graveyard.includes(modular));assert.deepEqual(s.pending.ids,[machine.id]);
+ assert.throws(()=>E.targetDone(s,0,regular.id),/highlighted target/);E.targetDone(s,0,machine.id);both(s);assert.equal(E.pw(machine),5);
+}
+
+// A permanent can return from its owner's graveyard, even if it was controlled by an opponent.
+{const s=table();lands(s,0,mountain,1);
+ const spirit=put(s,1,creature('Returning Spirit','{1}',1,1,'When Returning Spirit dies, return it to its owner’s hand.'),'field',{owner:0});
+ const burn=put(s,0,{name:'Return test burn',type_line:'Instant',mana_cost:'{R}',oracle_text:'Return test burn deals 1 damage to target creature.'},'hand');
+ E.cast(s,0,burn.id,spirit.id);both(s);assert.ok(s.players[0].graveyard.includes(spirit));both(s);
+ assert.ok(s.players[0].hand.includes(spirit));
+}
+
+// Blocks triggers wait for the declaration and apply before combat damage.
+{const s=table();
+ const attacker=put(s,0,elf('Blocked attacker',2,2));
+ const defender=put(s,1,creature('Shu Defender','{2}{W}',2,2,'Whenever Shu Defender blocks, Shu Defender gets +0/+2 until end of turn.'));
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);
+ E.block(s,1,{[attacker.id]:[defender.id]});assert.equal(E.tg(defender),2);both(s);assert.equal(E.tg(defender),4);
+}
+
+// A defender-specific attack restriction is checked before tapping the attacker.
+{const s=table();const monster=put(s,0,creature('Sea Monster','{4}{U}{U}',6,6,"Sea Monster can't attack unless defending player controls an Island."));
+ toCombat(s);assert.equal(E.canAttack(monster,s.players[1]),false);
+ assert.throws(()=>E.attack(s,0,[monster.id]),/Invalid attacker/);assert.equal(monster.tapped,false);
+ lands(s,1,island,1);E.attack(s,0,[monster.id]);assert.equal(s.defOf[monster.id],1);
+}
+
+// Opponents' lands are counted when the land enters.
+for(const n of [7,8]){const s=table();lands(s,1,island,n);
+ const fen=put(s,0,{name:'Turbulent Fen',type_line:'Land',oracle_text:'Turbulent Fen enters tapped unless your opponents control eight or more lands.\n{T}: Add {U} or {B}.'},'hand');
+ E.land(s,0,fen.id);assert.equal(fen.tapped,n<8);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
