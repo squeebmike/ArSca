@@ -780,6 +780,24 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  E.cast(s,0,card.id);both(s);both(s);assert.deepEqual(s.pending.ids,['counters','tokens']);
  E.lookDone(s,0,['tokens']);assert.equal(s.players[0].field.filter(c=>c.token&&c.type_line.includes('Artifact Creature')).length,2);}
 
+// A prevention shield absorbs damage across events and does not stop direct life loss.
+{const s=table();lands(s,0,plains,1);lands(s,0,mountain,3);lands(s,0,swamp,1);
+ const salve=put(s,0,{name:'Healing Salve',type_line:'Instant',mana_cost:'{W}',oracle_text:'Choose one —\n• Target player gains 3 life.\n• Prevent the next 3 damage that would be dealt to any target this turn.'},'hand');
+ E.cast(s,0,salve.id,'player1',null,{mode:1});both(s);
+ const ping=()=>{const bolt=put(s,0,{name:'Damage test',type_line:'Instant',mana_cost:'{R}',oracle_text:'Damage test deals 2 damage to any target.'},'hand');E.cast(s,0,bolt.id,'player1');both(s);};
+ ping();assert.equal(s.players[1].life,20);assert.equal(s.players[1].preventDamage.n,1);
+ const drain=put(s,0,{name:'Life-loss test',type_line:'Instant',mana_cost:'{B}',oracle_text:'Target opponent loses 1 life.'},'hand');
+ E.cast(s,0,drain.id,'player1');both(s);assert.equal(s.players[1].life,19);assert.equal(s.players[1].preventDamage.n,1);
+ ping();assert.equal(s.players[1].life,18);}
+
+// Jace Beleren's loyalty abilities all resolve automatically.
+{const s=table();lands(s,0,island,3);
+ const j=put(s,0,{name:'Jace Beleren',type_line:'Legendary Planeswalker — Jace',mana_cost:'{1}{U}{U}',cmc:3,loyalty:'3',
+ oracle_text:'+2: Each player draws a card.\n−1: Target player draws a card.\n−10: Target player mills twenty cards.'},'hand');
+ assert.equal(E.support(j).byHandParts,false);
+ E.cast(s,0,j.id);both(s);E.activate(s,0,j.id,0);both(s);
+ assert.equal(j.counters.loyalty,5);assert.equal(s.players[0].hand.length,1);assert.equal(s.players[1].hand.length,1);}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
