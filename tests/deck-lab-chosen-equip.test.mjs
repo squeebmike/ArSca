@@ -654,6 +654,27 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  assert.ok(E.targets(s,0,spell,null,false,[bear.id]).includes(bear.id));
  E.cast(s,0,spell.id,[bear.id,bear.id]);both(s);assert.equal(E.pw(bear),4);assert.ok(E.has(bear,'flying'));}
 
+// Hunter's Talent adds abilities at successive levels without re-running its entrance trigger.
+{const s=table();lands(s,0,forest,8);const attacker=put(s,0,elf('Hunter',4,4)),prey=put(s,1,elf('Prey',2,2));
+ const c=put(s,0,{name:"Hunter's Talent",type_line:'Enchantment — Class',layout:'class',mana_cost:'{1}{G}',
+ oracle_text:"When this Class enters, target creature you control deals damage equal to its power to target creature you don't control.\n{1}{G}: Level 2\nWhenever you attack, target attacking creature gets +1/+0 and gains trample until end of turn.\n{3}{G}: Level 3\nAt the beginning of your end step, if you control a creature with power 4 or greater, draw a card."},'hand');
+ E.cast(s,0,c.id);both(s);E.targetDone(s,0,attacker.id);E.targetDone(s,0,prey.id);both(s);assert.ok(s.players[1].graveyard.includes(prey));
+ E.activate(s,0,c.id,0);assert.equal(c.classLevel,undefined);both(s);assert.equal(c.classLevel,2);
+ E.activate(s,0,c.id,0);both(s);assert.equal(c.classLevel,3);assert.equal(E.support(c).abilities.length,0);}
+
+// Firebending mana pays for a spell after blocks and expires at the end of combat.
+{const s=table();const scout=put(s,0,{...creature('Fire Sages','{2}{R}',3,2,'Firebending 2'),keywords:['Firebending']});
+ toCombat(s);E.attack(s,0,[scout.id]);both(s);assert.equal(s.players[0].pool.length,2);both(s);
+ E.block(s,1,{});
+ const spell=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,spell.id,'player1');both(s);assert.equal(s.players[0].pool.length,1);
+ both(s);assert.equal(s.players[0].pool.length,1);both(s);assert.equal(s.players[0].pool.length,0);}
+
+// Exhaust is usable once per battlefield entry.
+{const s=table();lands(s,0,forest,4);const c=put(s,0,{...creature('Exhaust test','{G}',2,2,'Exhaust — {2}: Put two +1/+1 counters on this creature.'),keywords:['Exhaust']});
+ E.activate(s,0,c.id,0);both(s);assert.equal(E.pw(c),4);
+ s.turn+=2;assert.throws(()=>E.activate(s,0,c.id,0),/can’t be activated/);}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
