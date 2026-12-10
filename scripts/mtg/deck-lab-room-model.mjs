@@ -15,8 +15,8 @@ export function roomView(room,seat){
   const projectedTarget=id=>typeof id==='string'&&/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id;
   (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{t.controller=relative(t.controller);t.target=Array.isArray(t.target)?t.target.map(projectedTarget):projectedTarget(t.target);});
   if(state.pending){
-   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer,picks,shown,min,max,budget,cost,life,revealed,exile,choices,card,cap,kindName}=state.pending;
-   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,picks,shown,min,max,budget,cost,life,revealed,exile,choices,card,cap,kindName,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
+   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer,picks,shown,min,max,budget,cost,life,revealed,exile,choices,card,cap,kindName,costOverride}=state.pending;
+   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,picks,shown,min,max,budget,cost,life,revealed,exile,choices,card,cap,kindName,costOverride,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
   }
   delete state.trigQueue;
   delete state.castContinuations;

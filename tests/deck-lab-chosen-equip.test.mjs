@@ -822,6 +822,66 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  E.cast(s,0,c.id,[fighter.id,fighter.id,opponent.id],null,{mode:[0,1],kicked:true,team:[fighter.id]});
  assert.ok(fighter.tapped);both(s);assert.equal(E.pw(fighter),4);assert.equal(fighter.damage,2);assert.ok(s.players[1].graveyard.includes(opponent));}
 
+// An additional discard cost can turn a sorcery into a Madness cast with another spell on stack.
+{const s=table();lands(s,0,swamp,1);
+ const alms=put(s,0,{name:'Alms of the Vein',type_line:'Sorcery',mana_cost:'{2}{B}',cmc:3,keywords:['Madness'],oracle_text:'Target opponent loses 3 life and you gain 3 life.\nMadness {B}'},'hand');
+ const outlet=put(s,0,{name:'Discard outlet',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'As an additional cost to cast this spell, discard a card.\nDraw a card.'},'hand');
+ assert.notEqual(E.support(alms).kind,'manual');
+ E.cast(s,0,outlet.id,null,null,{extra:alms.id});
+ assert.ok(s.players[0].exile.includes(alms));both(s);assert.equal(s.pending.kindName,'madness');
+ assert.equal(E.costFor(s,0,alms,'player1',{offer:true}),'{B}');
+ E.cast(s,0,alms.id,'player1',null,{offer:true});both(s);
+ assert.equal(s.players[0].life,23);assert.equal(s.players[1].life,17);
+ assert.ok(s.players[0].graveyard.includes(alms));assert.equal(s.stack[0].card,outlet);
+}
+
+// Retrace discards a land and the spell is available from the graveyard after resolution.
+{const s=table();lands(s,0,mountain,1);
+ const jab=put(s,0,{name:'Flame Jab',type_line:'Sorcery',mana_cost:'{R}',cmc:1,keywords:['Retrace'],oracle_text:'Flame Jab deals 1 damage to any target.\nRetrace'},'graveyard');
+ const card=put(s,0,elf('Nonland discard'),'hand'), landCard=put(s,0,mountain,'hand');
+ assert.throws(()=>E.cast(s,0,jab.id,'player1',null,{grave:'retrace',extra:card.id}),/land card/);
+ E.cast(s,0,jab.id,'player1',null,{grave:'retrace',extra:landCard.id});both(s);
+ assert.equal(s.players[1].life,19);assert.ok(s.players[0].graveyard.includes(jab));
+ assert.ok(s.players[0].graveyard.includes(landCard));assert.ok(s.players[0].hand.includes(card));
+}
+
+// Jump-start exiles the card as it resolves.
+{const s=table();lands(s,0,island,2);
+ const idea=put(s,0,{name:'Radical Idea',type_line:'Instant',mana_cost:'{1}{U}',cmc:2,keywords:['Jump'],oracle_text:'Draw a card.\nJump-start'},'graveyard');
+ const card=put(s,0,elf('Jump-start discard'),'hand');
+ E.cast(s,0,idea.id,null,null,{grave:'jumpstart',extra:card.id});both(s);
+ assert.ok(s.players[0].exile.includes(idea));assert.ok(s.players[0].graveyard.includes(card));
+ assert.equal(s.players[0].hand.length,1);
+}
+
+// Escape pays its alternative mana cost and exactly two other cards, then applies the counters.
+{const s=table();lands(s,0,forest,1);
+ const bear=put(s,0,{...creature('Escaped Bear','{3}{G}',2,2,'Escape—{G}, Exile two other cards from your graveyard.\nThis creature escapes with two +1/+1 counters on it.'),keywords:['Escape']},'graveyard');
+ const a=put(s,0,elf('First escape cost'),'graveyard'),b=put(s,0,elf('Second escape cost'),'graveyard');
+ assert.equal(E.costFor(s,0,bear,null,{grave:'escape'}),'{G}');
+ assert.throws(()=>E.cast(s,0,bear.id,null,null,{grave:'escape',extra:[a.id,a.id]}),/2 other graveyard cards/);
+ E.cast(s,0,bear.id,null,null,{grave:'escape',extra:[a.id,b.id]});both(s);
+ assert.deepEqual(s.players[0].exile,[a,b]);assert.ok(s.players[0].field.includes(bear));assert.equal(E.pw(bear),4);
+}
+
+// Cleanup finishes all discards before offering Madness.
+{const s=table();s.phase='discard';lands(s,0,swamp,1);
+ const alms=put(s,0,{name:'Alms of the Vein',type_line:'Sorcery',mana_cost:'{2}{B}',cmc:3,keywords:['Madness'],oracle_text:'Target opponent loses 3 life and you gain 3 life.\nMadness {B}'},'hand');
+ for(let i=0;i<8;i++)put(s,0,swamp,'hand');
+ E.discard(s,0,alms.id);assert.equal(s.phase,'discard');assert.equal(s.stack.length,0);
+ E.discard(s,0,s.players[0].hand[0].id);assert.equal(s.phase,'cleanup-priority');both(s);
+ assert.equal(s.pending.kindName,'madness');E.lookDone(s,0,[]);
+ assert.ok(s.players[0].graveyard.includes(alms));both(s);assert.equal(s.active,1);
+}
+
+// The opponent can pay an alternative graveyard cost as part of its main-phase plan.
+{const s=table();s.active=s.priority=1;s.mode='bot';lands(s,1,island,2);
+ const idea=put(s,1,{name:'Radical Idea',type_line:'Instant',mana_cost:'{1}{U}',cmc:2,keywords:['Jump'],oracle_text:'Draw a card.\nJump-start'},'graveyard');
+ const card=put(s,1,elf('Bot discard'),'hand');
+ assert.equal(E.bot(s),true);assert.ok(s.players[1].graveyard.includes(card));
+ assert.equal(s.stack.at(-1)?.card,idea);both(s);assert.ok(s.players[1].exile.includes(idea));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
