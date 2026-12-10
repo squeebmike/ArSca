@@ -3,6 +3,7 @@
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {E,load} from './engine.mjs';
+import {unsupportedCard} from './card-support.mjs';
 
 const [revision,...lists]=process.argv.slice(2);
 if(!revision||revision.startsWith('-')){
@@ -18,7 +19,7 @@ for(const list of lists.length?lists:['standard','commander'])for(const card of 
 const added=[],lost=[];
 let before=0,after=0;
 for(const card of all.values()){
- const was=oldEngine.support(card).kind!=='manual',is=E.support(card).kind!=='manual';
+ const was=!unsupportedCard(oldEngine,card),is=!unsupportedCard(E,card);
  if(was)before++;
  if(is)after++;
  if(is&&!was)added.push(card.name);
