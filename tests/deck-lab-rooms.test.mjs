@@ -15,6 +15,10 @@ const rev=r.revision;r=applyRoomAction(r,0,{type:'keep',args:[1,[]]},rev);assert
 assert.throws(()=>applyRoomAction(r,1,{type:'land',args:[0,r.state.players[1].hand.find(c=>c.name==='Forest')?.id]},r.revision),/legal/);
 assert.throws(()=>applyRoomAction(r,0,{type:'manual',args:[{player:0,kind:'life',value:50}]},r.revision),/not supported/);
 const f=r.state.players[0].hand.find(c=>c.name==='Forest');r=applyRoomAction(r,0,{type:'land',args:[0,f.id]},r.revision);assert.equal(roomView(r,1).state.players[1].field[0].name,'Forest');assert.equal(roomView(r,1).state.players[1].hand.length,6);
+const withForetell=structuredClone(r);
+withForetell.state.players[0].exile.push({id:'secret',name:'Hidden foretold spell',foretoldTurn:1});
+assert.equal(roomView(withForetell,0).state.players[0].exile[0].name,'Hidden foretold spell');
+assert.deepEqual(roomView(withForetell,1).state.players[1].exile[0],{foretoldTurn:1});
 const free={...structuredClone(r),mode:'table'};assert.throws(()=>applyRoomAction(free,1,{type:'manual',args:[{player:1,kind:'draw'}]},free.revision),/own cards/);
 const moved=applyRoomAction(free,0,{type:'manual',args:[{player:0,from:'field',to:'graveyard',id:f.id}]},free.revision);assert.equal(roomView(moved,1).state.players[1].graveyard[0].name,'Forest');
 const searching=applyRoomAction(moved,1,{type:'search'},moved.revision);assert(roomView(searching,1).state.players[0].library.every(c=>c.name));assert(roomView(searching,0).state.players[1].library.every(c=>c.hidden));const shuffled=applyRoomAction(searching,1,{type:'shuffle'},searching.revision);assert(roomView(shuffled,1).state.players[0].library.every(c=>c.hidden));assert.throws(()=>applyRoomAction(r,0,{type:'search'},r.revision),/not supported/);

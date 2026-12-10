@@ -757,6 +757,29 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  assert.ok(!s.pending&&s.stack.length===1);both(s);assert.equal(s.pending.kindName,'suspend');
  E.lookDone(s,0,[]);assert.ok(s.players[0].exile.includes(suspended));}
 
+// A foretold instant is unavailable on the turn it is hidden and costs its foretell price on a later turn.
+{const s=table();lands(s,0,mountain,3);
+ const c=put(s,0,{name:'Demon Bolt',type_line:'Instant',mana_cost:'{2}{R}',cmc:3,oracle_text:'Demon Bolt deals 4 damage to target creature or planeswalker.\nForetell {R}',keywords:['Foretell']},'hand');
+ const enemy=put(s,1,elf('Bolt victim',3,3));
+ E.foretell(s,0,c.id);assert.ok(s.players[0].exile.includes(c));assert.equal(E.exileCastable(s,c),false);
+ assert.throws(()=>E.cast(s,0,c.id,enemy.id),/do not have priority/);
+ s.turn++;
+ assert.equal(E.costFor(s,0,c,enemy.id),'{R}');
+ E.cast(s,0,c.id,enemy.id);both(s);assert.ok(s.players[1].graveyard.includes(enemy));}
+
+// Backup gives the target its counter and lends the printed attack trigger for the current turn.
+{const s=table();lands(s,0,plains,4);
+ const receiver=put(s,0,elf('Backup receiver')),foe=put(s,1,elf('Tapped target'));
+ const backup=put(s,0,{...creature('Bola Slinger','{3}{W}',2,2,'Backup 1\nWhenever this creature attacks, tap target artifact or creature an opponent controls.'),keywords:['Backup']},'hand');
+ E.cast(s,0,backup.id);both(s);E.targetDone(s,0,receiver.id);both(s);assert.equal(E.pw(receiver),3);
+ toCombat(s);E.attack(s,0,[receiver.id]);E.targetDone(s,0,foe.id);both(s);assert.ok(foe.tapped);}
+
+// Fabricate puts Servo artifact creatures onto the battlefield when the token option is chosen.
+{const s=table();lands(s,0,forest,4);
+ const card=put(s,0,{...creature('Visionary Augmenter','{2}{G}{G}',2,1,'Fabricate 2'),keywords:['Fabricate']},'hand');
+ E.cast(s,0,card.id);both(s);both(s);assert.deepEqual(s.pending.ids,['counters','tokens']);
+ E.lookDone(s,0,['tokens']);assert.equal(s.players[0].field.filter(c=>c.token&&c.type_line.includes('Artifact Creature')).length,2);}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

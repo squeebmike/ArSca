@@ -156,6 +156,7 @@ function interactCard(c,context){
  inspect(c,context);
 }
 function gameCard(c,p,zone,extra=''){
+ if(p!==0&&c.foretoldTurn!=null&&!state.result)return cardHtml({name:'Foretold card'});
  const targetable=(!!intent||pendingTarget())&&(['field','stack','graveyard'].includes(zone)||needsExtra()&&zone==='hand')&&targetsNow().includes(c.id);
  return cardHtml(c,'data-card="'+c.id+'" data-payment="'+!!(intent&&p===0&&zone==='field'&&intent.payment.includes(c.id))+'" data-casting="'+!!(intent&&intent.id===c.id)+'" data-playable="'+canPlay(c,p,zone)+'" data-selected="'+(bottom.includes(c.id)||attacks.includes(c.id)||pendingBlocker===c.id)+'" data-targetable="'+targetable+'" data-attacking="'+(state.attackers.includes(c.id)&&/combat|attack|block/.test(state.phase)||attacks.includes(c.id))+'" data-blocker="'+[...Object.values(state.blocks).flat(),...Object.values(blocking).flat()].includes(c.id)+'" data-sick="'+(rulesTable()&&zone==='field'&&Engine.isCreature(c)&&!!c.sick&&!Engine.has(c,'haste'))+'" data-attached="'+(zone==='field'&&!!c.attachedTo)+'"'+(zone==='field'&&c.attachedTo?' title="Attached to '+esc(locate(c.attachedTo)?.c.name||'a creature')+'"':''),extra);
 }
@@ -277,6 +278,7 @@ function cardActions(c,zone,button){
  }
  if(zone==='hand'&&prof.plot&&prof.kind!=='manual')button('Plot '+prof.plot,()=>act(()=>Engine.plot(state,0,c.id)),Engine.canPlot(state,0,c));
  if(zone==='hand'&&prof.suspend&&prof.kind!=='manual')button('Suspend '+prof.suspend.n+' · '+prof.suspend.cost,()=>act(()=>Engine.suspend(state,0,c.id)),Engine.canSuspend(state,0,c));
+ if(zone==='hand'&&prof.foretell&&prof.kind!=='manual')button('Foretell {2} · cast later for '+prof.foretell,()=>act(()=>Engine.foretell(state,0,c.id)),Engine.canForetell(state,0,c));
  if(zone==='hand'&&prof.warp&&prof.kind!=='manual'&&me.hand.includes(c)){
   const ready=!state.pending&&state.priority===0&&!state.result&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase);
   const targets=prof.target?Engine.targets(state,0,c):[null];

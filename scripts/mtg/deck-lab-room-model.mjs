@@ -9,7 +9,7 @@ export function roomView(room,seat){
   const visible=ownChoice?.kind==='look'?new Set(ownChoice.shown||ownChoice.ids):new Set();
   const top=roomEngine.visibleTop(state,seat);if(top)visible.add(top.id);
   // Show only library cards the player's current effect lets them see.
-  state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map(c=>i===seat&&visible.has(c.id)?c:{hidden:true});if(i!==seat){p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));}});
+  state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map(c=>i===seat&&visible.has(c.id)?c:{hidden:true});if(i!==seat){p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));if(!state.result)p.exile=p.exile.map(c=>c.foretoldTurn!=null?{foretoldTurn:c.foretoldTurn}:c);}});
   const count=state.players.length,order=Array.from({length:count},(_,i)=>(seat+i)%count),relative=p=>(p-seat+count)%count;
   state.players=order.map(i=>state.players[i]);state.active=relative(state.active);state.priority=relative(state.priority);
   const projectedTarget=id=>typeof id==='string'&&/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id;
@@ -52,7 +52,7 @@ export function applyRoomAction(room,seat,action,expected){
  else if(type==='keep'){roomEngine.keep(s,seat,args[1]||[]);if(s.phase!=='opening'&&room.mode==='rules'&&s.players.length>2){roomEngine.draw(s,0);s.log[s.log.length-1]='Multiplayer: the starting player also draws. Precombat main phase.';}else if(s.phase!=='opening')s.log[s.log.length-1]=s.players.length>2?'Multiplayer: the starting player also draws. Beginning steps are manual.':'Host plays first and skips the first draw. Precombat main phase.';}
  else if(type==='mulligan')roomEngine.mulligan(s,seat,secureRandom);
  else if(room.mode==='rules'){
-  if(!['land','cast','plot','suspend','unlock','station','activate','targetDone','lookDone','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
+  if(!['land','cast','plot','suspend','foretell','unlock','station','activate','targetDone','lookDone','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
   // Actor comes from the bearer capability, never from the caller's player index.
   const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;
   if(type==='cast')params[1]=Array.isArray(params[1])?params[1].map(abs):abs(params[1]);
