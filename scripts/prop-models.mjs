@@ -151,6 +151,94 @@ const MODELS = {
     add(r, cone(0.24, 0.42 + f * 0.08, glow(0xff7a1a), 7), 0, 0.98, 0).rotation.y = f;
     add(r, cone(0.14, 0.32 + (1 - f) * 0.1, glow(0xffe060), 6), 0.04 * (f ? 1 : -1), 0.98, 0.02);
   } },
+  // ── HOLIDAY HAVOC's dungeons (store, 2026-12-10: "add more stuff to the dungeons for next week"): what's down under
+  // each holiday shed -- the chests wrapped as presents, coal and a mine cart, ice spikes and long boxes frozen in ice,
+  // gumdrops and peppermint posts, a heap of broken toys, a ball of tangled lights, a brazier of coals, the naughty list,
+  // a runaway sled. All original, simple shapes.
+  giftchest: { frames: 1, build(r) {
+    const red = mat(0xc8142e, { shininess: 60 }), gold = mat(0xffd23a, { shininess: 160, specular: 0xffffff }), lidM = mat(0xa80f24, { shininess: 60 });
+    add(r, box(0.92, 0.56, 0.66, red), 0, 0.28, 0); add(r, box(1.0, 0.16, 0.74, lidM), 0, 0.62, 0);
+    add(r, box(0.14, 0.58, 0.68, gold), 0, 0.29, 0); add(r, box(0.94, 0.58, 0.12, gold), 0, 0.29, 0);
+    add(r, box(0.15, 0.17, 0.76, gold), 0, 0.62, 0); add(r, box(1.02, 0.17, 0.13, gold), 0, 0.62, 0);
+    for (const s of [-1, 1]) { const loop = add(r, new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.05, 6, 12), gold), s * 0.15, 0.8, 0); loop.rotation.y = Math.PI / 2; loop.rotation.x = s * 0.5; loop.scale.set(1, 1, 0.6); }
+    add(r, ball(0.07, gold), 0, 0.76, 0); add(r, box(0.16, 0.12, 0.04, glow(0xfff4b0)), 0, 0.44, 0.35);
+  } },
+  giftchestopen: { frames: 1, build(r) {
+    const red = mat(0xc8142e, { shininess: 60 }), gold = mat(0xffd23a, { shininess: 160, specular: 0xffffff });
+    add(r, box(0.92, 0.56, 0.66, red), 0, 0.28, 0); add(r, box(0.14, 0.58, 0.68, gold), 0, 0.29, 0); add(r, box(0.94, 0.58, 0.12, gold), 0, 0.29, 0);
+    add(r, box(0.84, 0.1, 0.58, glow(0xffe680)), 0, 0.55, 0);
+    for (let i = 0; i < 6; i++) add(r, box(0.05, 0.22, 0.05, glow([0xffffff, 0xffd23a, 0xff6b6b][i % 3])), -0.3 + i * 0.12, 0.7 + (i % 2) * 0.06, 0).rotation.z = (i - 2.5) * 0.2; // sparkles
+    const hinge = new THREE.Group(); hinge.position.set(0, 0.56, -0.33); r.add(hinge); add(hinge, box(1.0, 0.16, 0.74, mat(0xa80f24)), 0, 0.02, -0.37); hinge.rotation.x = -1.9;
+    const tail = add(r, box(0.12, 0.5, 0.02, gold), 0.3, 0.5, 0.36); tail.rotation.z = 0.5; // the ribbon, loose
+  } },
+  coalpile: { frames: 1, build(r) {
+    const coal = mat(0x1d1b1f, { shininess: 90, specular: 0x666677 }), ember = glow(0xff5a1a);
+    for (let i = 0; i < 16; i++) { const a = i * 2.399, d = 0.08 + (i % 5) * 0.08, h = 0.12 + (4 - (i % 5)) * 0.07; const c = add(r, new THREE.Mesh(new THREE.DodecahedronGeometry(0.12 + (i % 3) * 0.03), coal), Math.cos(a) * d, h, Math.sin(a) * d); c.rotation.set(i, i * 2, i * 3); }
+    for (const [x, y, z] of [[0.1, 0.18, 0.25], [-0.2, 0.1, 0.2], [0.05, 0.42, 0.05]]) add(r, ball(0.035, ember, 6), x, y, z);
+  } },
+  minecart: { frames: 1, build(r) {
+    const iron = mat(0x4b4e55, { shininess: 90 }), rust = mat(0x7a3e1c), coal = mat(0x1d1b1f, { shininess: 90, specular: 0x666677 });
+    const tub = add(r, cyl(0.5, 0.38, 0.42, rust, 4), 0, 0.42, 0); tub.rotation.y = Math.PI / 4; tub.scale.set(1.25, 1, 0.85);
+    add(r, box(0.95, 0.05, 0.68, iron), 0, 0.63, 0);
+    for (const x of [-0.3, 0.3]) for (const z of [-0.26, 0.26]) { const w = add(r, cyl(0.14, 0.14, 0.06, iron, 12), x, 0.14, z); w.rotation.x = Math.PI / 2; }
+    for (let i = 0; i < 9; i++) add(r, new THREE.Mesh(new THREE.DodecahedronGeometry(0.1), coal), -0.3 + (i % 3) * 0.3, 0.66 + (i % 2) * 0.05, -0.18 + Math.floor(i / 3) * 0.18).rotation.set(i, i, i);
+    for (const z of [-0.26, 0.26]) add(r, box(1.4, 0.04, 0.05, iron), 0, 0.02, z); // the rails
+  } },
+  icespike: { frames: 1, build(r) {
+    const ice = mat(0xbfe8ff, { shininess: 200, specular: 0xffffff, transparent: true, opacity: 0.85 }), core = glow(0xe8f8ff);
+    for (const [x, z, h, w] of [[0, 0, 1.15, 0.2], [0.24, 0.1, 0.7, 0.14], [-0.22, 0.14, 0.8, 0.15], [0.1, -0.22, 0.55, 0.12], [-0.12, -0.18, 0.45, 0.1]]) { const c = add(r, cone(w, h, ice, 6), x, h / 2, z); c.rotation.z = x * 0.4; add(r, cone(w * 0.35, h * 0.7, core, 5), x, h * 0.36, z).rotation.z = x * 0.4; }
+  } },
+  frozenbox: { frames: 1, build(r) {
+    const card = mat(0xd9c7a0), ice = mat(0xa8dcff, { shininess: 220, specular: 0xffffff, transparent: true, opacity: 0.55 });
+    add(r, box(0.9, 0.36, 0.34, card), 0, 0.3, 0);
+    for (let i = 0; i < 5; i++) add(r, box(0.035, 0.3, 0.26, mat(COMIC[i])), -0.3 + i * 0.15, 0.55, 0);
+    const block = add(r, box(1.08, 0.86, 0.56, ice), 0, 0.43, 0); block.rotation.y = 0.05;
+    for (let i = 0; i < 4; i++) add(r, cone(0.05, 0.18, ice, 5), -0.4 + i * 0.27, 0.78, 0.25).rotation.x = Math.PI; // icicles off the top
+  } },
+  gumdrop: { frames: 1, build(r) {
+    const cols = [0xff3b6b, 0x3bd46b, 0xffd23a, 0x9b5bff, 0x3bb8ff];
+    [[0, 0, 0.3], [0.32, 0.12, 0.22], [-0.3, 0.1, 0.24], [0.08, -0.28, 0.2], [-0.12, 0.3, 0.18]].forEach(([x, z, s], i) => { const g = add(r, new THREE.Mesh(new THREE.SphereGeometry(s, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(cols[i], { shininess: 140, specular: 0xffffff, flatShading: false })), x, 0, z); g.scale.y = 1.3; add(r, cyl(s, s, 0.02, mat(cols[i]), 14), x, 0.01, z); });
+  } },
+  peppermint: { frames: 1, build(r) {
+    const red = mat(0xd2142e, { shininess: 140, flatShading: false }), white = mat(0xf6f6f6, { shininess: 140, flatShading: false });
+    for (let i = 0; i < 8; i++) { const seg = add(r, cyl(0.16, 0.16, 0.14, i % 2 ? red : white, 14), 0, 0.07 + i * 0.14, 0); seg.rotation.y = i * 0.3; }
+    const top = add(r, ball(0.34, white, 18), 0, 1.25, 0); top.scale.set(1, 0.32, 1);
+    for (let k = 0; k < 6; k++) { const w = add(r, box(0.05, 0.035, 0.32, red), Math.cos(k / 6 * Math.PI * 2) * 0.17, 1.3, Math.sin(k / 6 * Math.PI * 2) * 0.17); w.rotation.y = -k / 6 * Math.PI * 2; }
+  } },
+  toypile: { frames: 2, build(r, f) {
+    const tin = mat(0x9aa4b2, { shininess: 140 }), red = mat(0xd2142e), blue = mat(0x2a6fd8), yel = mat(0xffd23a);
+    add(r, box(0.34, 0.34, 0.34, yel), -0.25, 0.17, 0.05).rotation.y = 0.4; add(r, box(0.3, 0.3, 0.3, blue), 0.28, 0.15, -0.1).rotation.y = -0.3; // blocks
+    const bot = new THREE.Group(); bot.position.set(0.02, 0.0, 0.15); r.add(bot); // a wind-up robot, its key turning
+    add(bot, box(0.26, 0.3, 0.2, tin), 0, 0.42, 0); add(bot, box(0.2, 0.18, 0.18, tin), 0, 0.68, 0); for (const s of [-1, 1]) { add(bot, ball(0.035, glow(f ? 0xff3030 : 0x661010)), s * 0.05, 0.7, 0.1); add(bot, box(0.08, 0.26, 0.08, tin), s * 0.08, 0.14, 0); }
+    const key = add(bot, box(0.2, 0.08, 0.02, yel), 0, 0.45, -0.16); key.rotation.z = f * Math.PI / 2;
+    const wheel = add(r, cyl(0.12, 0.12, 0.05, red, 12), -0.3, 0.12, 0.3); wheel.rotation.z = Math.PI / 2 + 0.4; // a wheel off something
+  } },
+  lightsball: { frames: 2, build(r, f) {
+    const wire = mat(0x1d5a2a, { shininess: 30 }), cols = [0xff3b3b, 0x3bd46b, 0xffd23a, 0x3bb8ff, 0xff7ad9];
+    for (let k = 0; k < 7; k++) { const t = add(r, new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.014, 4, 24), wire), 0, 0.36, 0); t.rotation.set(k * 0.9, k * 1.7, k * 0.4); }
+    for (let i = 0; i < 18; i++) { const a = i * 2.399, y = 1 - (i / 17) * 2, rr = Math.sqrt(1 - y * y); add(r, ball(0.04, (i + f) % 3 ? glow(cols[i % 5]) : mat(0x333333), 6), Math.cos(a) * rr * 0.33, 0.36 + y * 0.33, Math.sin(a) * rr * 0.33); }
+    const plug = add(r, cyl(0.01, 0.01, 0.5, wire, 4), 0.45, 0.12, 0.1); plug.rotation.z = 1.2; add(r, box(0.08, 0.06, 0.05, mat(0xf0f0f0)), 0.68, 0.03, 0.1);
+  } },
+  coalbrazier: { frames: 2, build(r, f) {
+    const iron = mat(0x2e2a2a, { shininess: 60 });
+    add(r, cyl(0.3, 0.2, 0.2, iron, 10), 0, 0.56, 0); for (let k = 0; k < 3; k++) { const l = add(r, cyl(0.025, 0.025, 0.5, iron, 5), Math.cos(k * 2.1) * 0.18, 0.25, Math.sin(k * 2.1) * 0.18); l.rotation.z = Math.cos(k * 2.1) * 0.2; }
+    for (let i = 0; i < 9; i++) add(r, new THREE.Mesh(new THREE.DodecahedronGeometry(0.07), glow(i % 3 === f ? 0xffd040 : i % 2 ? 0xff5a1a : 0xd2321a)), Math.cos(i * 2.4) * 0.16 * (i % 3) / 2, 0.68, Math.sin(i * 2.4) * 0.16 * (i % 3) / 2).rotation.set(i, i, i);
+    add(r, cone(0.12, 0.22 + f * 0.06, glow(0xff7a1a), 6), 0, 0.84, 0);
+  } },
+  naughtylist: { frames: 1, build(r) {
+    const wood = mat(0x6a4020), paper = mat(0xf2e6c4, { flatShading: false }), ink = glow(0x2a1a10), red = glow(0xc8142e);
+    add(r, cyl(0.04, 0.05, 0.9, wood, 6), 0, 0.45, -0.05); add(r, box(0.5, 0.04, 0.3, wood), 0, 0.02, 0);
+    const sheet = add(r, box(0.46, 0.66, 0.02, paper), 0, 0.88, 0.02); sheet.rotation.x = -0.25;
+    for (const y of [1.2, 0.56]) { const roll = add(r, cyl(0.06, 0.06, 0.52, paper, 10), 0, y, y > 1 ? -0.07 : 0.1); roll.rotation.z = Math.PI / 2; }
+    for (let i = 0; i < 6; i++) add(sheet, box(0.3 - (i % 3) * 0.05, 0.025, 0.01, ink), -0.03, 0.22 - i * 0.08, 0.015);
+    add(sheet, box(0.34, 0.06, 0.01, red), 0, 0.28, 0.015); // NAUGHTY, up top
+  } },
+  sled: { frames: 1, build(r) {
+    const wood = mat(0xb5402a), run = mat(0xd8d8e0, { shininess: 160 }), gift = mat(0x1f8a3c);
+    add(r, box(0.5, 0.06, 1.1, wood), 0, 0.28, 0); for (const z of [-0.4, 0, 0.4]) add(r, box(0.52, 0.03, 0.12, mat(0x8a2a18)), 0, 0.32, z);
+    for (const s of [-1, 1]) { add(r, box(0.04, 0.04, 1.1, run), s * 0.22, 0.06, -0.05); const tip = add(r, new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 6, 12, Math.PI), run), s * 0.22, 0.18, 0.5); tip.rotation.y = Math.PI / 2; tip.rotation.z = -Math.PI / 2; for (const z of [-0.35, 0.25]) add(r, box(0.03, 0.22, 0.03, run), s * 0.22, 0.17, z); }
+    add(r, box(0.3, 0.26, 0.3, gift), 0, 0.45, -0.2); add(r, box(0.06, 0.27, 0.31, mat(0xffd23a)), 0, 0.45, -0.2);
+  } },
 };
 export const MODEL_KINDS = Object.keys(MODELS);
 
