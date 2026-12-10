@@ -57,6 +57,44 @@ const toCombat=s=>{while(s.phase!=='attack')both(s);};
 const elf=(n='Elf',p=2,t=2)=>creature(n,'{1}{G}',p,t);
 const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Goblin');
 
+// Library permission can be used once per turn and never authorizes a deeper card.
+{
+ const s=table();lands(s,0,island,3);
+ const source=put(s,0,{name:'Johann, Apprentice Sorcerer',type_line:'Creature — Human Wizard',mana_cost:'{2}{U}{R}',power:'2',toughness:'5',
+  oracle_text:'You may look at the top card of your library any time.\nOnce each turn, you may cast an instant or sorcery spell from the top of your library.'});
+ const base={name:'Practice Spell',type_line:'Instant',mana_cost:'{U}',oracle_text:'You gain 1 life.',owner:0};
+ const first={...base,id:'top-1'},second={...base,id:'top-2'};
+ s.players[0].library=[first,second];
+ assert.equal(kind(source),'creature');assert.equal(E.visibleTop(s,0),first);
+ assert.throws(()=>E.cast(s,0,second.id),/priority/);
+ E.cast(s,0,first.id);both(s);assert.equal(s.players[0].life,21);assert.equal(s.players[0].library[0],second);
+ assert.equal(E.topPermission(s,0,second),null);assert.throws(()=>E.cast(s,0,second.id),/priority/);
+ s.turn++;E.cast(s,0,second.id);both(s);assert.equal(s.players[0].life,22);
+}
+
+// A look effect enforces eligible types and lets the player order the rest.
+{
+ const s=table();lands(s,0,forest,1);const top=s.players[0].library=[
+  {...elf('Eligible'),id:'eligible',owner:0},{...forest,id:'bottom-1',owner:0},{...forest,id:'bottom-2',owner:0},{...forest,id:'left',owner:0}
+ ];
+ const commune=put(s,0,{name:'Commune Test',type_line:'Sorcery',mana_cost:'{G}',oracle_text:'Look at the top three cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order.'},'hand');
+ E.cast(s,0,commune.id);both(s);assert.deepEqual(s.pending?.ids,['eligible']);
+ assert.throws(()=>E.lookDone(s,0,['bottom-1']),/Choose from/);
+ E.lookDone(s,0,['eligible']);assert.equal(s.pending?.mode,'orderTop');
+ E.lookDone(s,0,['bottom-2','bottom-1']);
+ assert.ok(s.players[0].hand.includes(top[0]));assert.deepEqual(s.players[0].library.map(c=>c.id),['left','bottom-2','bottom-1']);
+}
+
+// Milling a permanent records Descend for its owner, while a milled instant does not.
+for(const permanent of [false,true]){
+ const s=table();lands(s,0,swamp,1);
+ const bat=put(s,0,creature('Ruin-Lurker Bat','{W}',1,1,'Flying\nAt the beginning of your end step, if you descended this turn, scry 1.'));
+ const mill=put(s,0,{name:'Mill',type_line:'Sorcery',mana_cost:'{B}',oracle_text:'You mill one card.'},'hand');
+ s.players[0].library=[{...(permanent?forest:{name:'Instant',type_line:'Instant'}),id:'mill-top',owner:0},{...forest,id:'next'}];
+ assert.equal(kind(bat),'creature');E.cast(s,0,mill.id);both(s);s.phase='main2';both(s);
+ assert.equal(s.stack.some(t=>t.ability),permanent);if(permanent){both(s);assert.equal(s.pending?.mode,'scry');}
+}
+
 // A two-target spell validates each slot. Its independent first effect survives loss of the second target.
 {
  const s=table();lands(s,0,forest,1);lands(s,1,mountain,1);

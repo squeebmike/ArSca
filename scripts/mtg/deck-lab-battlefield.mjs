@@ -22,12 +22,15 @@ function faceOk(c,i){const v={...c,face:i};return Engine.isLand(v)?landOk():side
 const iBlock=()=>state.phase==='block'&&(state.blockQueue?.length?state.blockQueue[0]===0:state.active!==0);
 const seatName=j=>(typeof online!=='undefined'&&online?.names?.[j])||(state.players.length>2?'Seat '+(j+1):j?'Opponent':'You');
 let attackDef=1;
-const myCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id)||state.players[0].exile.find(c=>c.id===id&&Engine.exileCastable(state,c));
+const myCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id)||state.players[0].exile.find(c=>c.id===id&&Engine.exileCastable(state,c))||
+ (state.players[0].library[0]?.id===id&&Engine.topPermission(state,0,state.players[0].library[0])?state.players[0].library[0]:null);
+const castZone=c=>state.players[0].library[0]===c?'library':state.players[0].exile.includes(c)?'exile':'hand';
 function canPlay(c,p=0,zone='hand',opts){
  if(zone==='exile'&&c.onAdventure)return p===0&&advReady(c);
  if(zone==='hand'&&p===0&&!c.face&&Engine.support(c).modal){if(!rulesTable()||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;return faceOk(c,0)||faceOk(c,1);}
  if(zone==='hand'&&p===0&&!c.abilityProfile&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
- if(!rulesTable()||p!==0||zone!=='hand'&&!(zone==='commandZone'&&c.isCommander)&&!(zone==='exile'&&Engine.exileCastable(state,c)&&!Engine.isLand(c))||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
+ const permitted=zone==='hand'||zone==='commandZone'&&c.isCommander||zone==='exile'&&Engine.exileCastable(state,c)&&!Engine.isLand(c)||zone==='library'&&Engine.topPermission(state,p,c);
+ if(!rulesTable()||p!==0||!permitted||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
  if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
  if(!Engine.canCastNow(state,0,c,opts))return false;
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
@@ -55,16 +58,16 @@ function chooseTarget(target){
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&!Engine.support(c).x&&Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false,opts={}){
- if(!canPlay(c,0,state.players[0].exile.includes(c)?'exile':'hand',opts))return;
- if(!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
- if(Engine.support(c).adventure&&!c.abilityProfile){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
+ const zone=castZone(c);if(!canPlay(c,0,zone,opts))return;
+ if(zone!=='library'&&!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
+ if(zone==='hand'&&Engine.support(c).adventure&&!c.abilityProfile){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
  const prof=Engine.support(c);intent={id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,needsExtra:!!prof.extraCost,extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target,byHand:!opts.sneak&&!Engine.simpleCost(c),target,payment:[]};intent.payment=!intent.byHand&&Engine.payment(state.players[0],Engine.costFor(state,0,c,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!prof.extraCost&&!prof.x&&(!intent.needsTarget||target)){confirmCast();return;}
  render();
 }
 function confirmCast(){
- if(!intent)return;const c=myCast(intent.id);if(!c||!canPlay(c,0,state.players[0].exile.includes(c)?'exile':'hand',intent)){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
+ if(!intent)return;const c=myCast(intent.id);if(!c||!canPlay(c,0,castZone(c),intent)){$('dl-feedback').textContent='This spell is no longer playable. Cancel and choose again.';return;}
  if(needsExtra()){$('dl-feedback').textContent='Choose the additional cost first.';return;}
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  const cost=Engine.costFor(state,0,c,intent.target,intent);
@@ -116,7 +119,7 @@ function renderCasting(add){
  {const bb=Engine.support(c).buyback;if(bb)add(intent.buyback?'Buyback ✓ · tap to remove':'Buyback · +'+bb,()=>{intent.buyback=!intent.buyback;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent))||[];render();});}
  if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;intent.picks=[];render();});
  add('Confirm payment & cast',confirmCast);
- const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c,0,state.players[0].exile.includes(c)?'exile':'hand',intent);
+ const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(state.players[0],Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c,0,castZone(c),intent);
  add('Cancel casting',()=>{intent=null;render();});
 }
 function selectBlocker(id,attacker){for(const key of Object.keys(blocking)){blocking[key]=blocking[key].filter(x=>x!==id);if(!blocking[key].length)delete blocking[key];}blocking[attacker]=[...(blocking[attacker]||[]),id];pendingBlocker=null;render();}
@@ -162,6 +165,19 @@ function renderTarget(add){
 }
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
+ if(L.mode==='selectTop'||L.mode==='orderTop'){
+  const order=L.mode==='orderTop',cards=(order?L.ids:L.shown).map(id=>x.library.find(c=>c.id===id)).filter(Boolean);
+  const chosen=lookAway.slice(),spent=chosen.reduce((n,id)=>n+Number(cards.find(c=>c.id===id)?.cmc||0),0);
+  const valid=order?chosen.length===L.ids.length:chosen.length>=L.min&&chosen.length<=L.max&&(L.budget==null||spent<=L.budget);
+  $('dl-prompt').textContent=L.name+' · '+(order?'Choose the order for the bottom of your library.':L.min===L.max?'Choose '+L.max+' '+(L.max===1?'card.':'cards.'):'Choose up to '+L.max+' '+(L.max===1?'card.':'cards.'));
+  $('dl-feedback').textContent=order&&chosen.length?chosen.map(id=>cards.find(c=>c.id===id)?.name).join(' → '):L.budget!=null?'Total mana value '+spent+' of '+L.budget:'';
+  add(order?'Use selected order':'Confirm selection',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,chosen));});
+  const button=$('dl-controls').lastElementChild;if(button)button.disabled=!valid;
+  if(order)add('Keep current order',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,[]));});
+  const g=document.createElement('div');g.className='dl-gallery dl-look';
+  g.innerHTML=cards.map(c=>cardHtml(c,L.ids.includes(c.id)?'data-look="'+c.id+'" data-selected="'+chosen.includes(c.id)+'"':'')).join('');
+  $('dl-controls').prepend(g);return;
+ }
  if(L.mode==='offer'){
   const verb=L.discardOffer?'Discard':'Sacrifice',chosen=lookAway.at(-1),cards=L.discardOffer?x.hand:x.field;
   $('dl-prompt').textContent=L.name+' · '+verb.toLowerCase()+' one card or decline.';
@@ -240,7 +256,8 @@ function playerBattlefield(p,names){
  const header='<div class="dl-side-header"><div><strong>'+esc(names[p])+'</strong><div class="dl-side-meta"><span>Library '+x.library.length+' · Hand '+x.hand.length+'</span>'+(x.pool?.length?'<span class="dl-poison" title="Floating mana: spent first, empties when the step ends">Floating '+x.pool.map(u=>u.cols.length>1?'{any}':'{'+u.cols[0]+'}').join('')+'</span>':'')+'<details'+(x.graveyard.some(g=>(intent||pendingTarget())&&targetsNow().includes(g.id))?' open':'')+'><summary>Grave '+x.graveyard.length+' / Exile '+x.exile.length+'</summary><div class="dl-gallery">'+[...x.graveyard,...x.exile].map(c=>gameCard(c,p,'graveyard')).join('')+'</div></details>'+cmdTrack+'</div></div>'+(p===1&&s.mode==='manual'?'<button data-show-hand="1" class="dl-hand-peek">Opponent hand · '+x.hand.length+'</button>':hidden?'<div class="dl-hidden-hand" aria-label="Hidden opponent hand">'+x.hand.map(()=>'<span class="dl-back" aria-label="Hidden opponent card"></span>').join('')+'</div>':'')+'<button class="dl-life '+(x.life<lastLife[p]?'dl-hit':'')+'" data-player="'+p+'" data-targetable="'+targetsNow().includes('player'+p)+'" aria-label="'+(p?'Opponent':'Your')+' life: '+x.life+'">'+x.life+'</button>'+(x.poison?'<span class="dl-poison" title="Poison counters: ten loses the game">Poison '+x.poison+'</span>':'')+'</div>';
  const field='<section class="dl-side-zone dl-creatures" aria-label="'+(p?'Opponent':'Your')+' creatures"><h3>'+(rulesTable()?'Creatures':'Permanents')+(p&&s.attackers.length&&s.active===1?' · attacking':'')+'</h3><div class="dl-gallery">'+creatures.map(c=>gameCard(c,p,'field')).join('')+'</div></section>';
  const mana='<section class="dl-side-zone dl-lands" aria-label="'+(p?'Opponent':'Your')+' lands"><h3>Lands · '+lands.filter(c=>!c.tapped).length+' untapped</h3><div class="dl-gallery">'+lands.map(c=>gameCard(c,p,'field')).join('')+'</div></section>';
- const hand=p!==0?'':'<section class="dl-side-zone dl-hand-zone" aria-label="'+(p?'Opponent hand':'Your hand')+'"><div class="dl-gallery dl-own-hand">'+x.hand.map((c,i)=>gameCard(c,p,'hand','--fan:'+Math.max(-9,Math.min(9,(i-(x.hand.length-1)/2)*2))+'deg;--lift:'+Math.min(12,Math.abs(i-(x.hand.length-1)/2)*2)+'px')).join('')+x.exile.filter(c=>c.onAdventure).map(c=>'<div class="dl-adv-wrap" title="On an adventure: cast it from exile">'+gameCard(c,p,'exile')+'</div>').join('')+'</div></section>';
+ const top=p===0&&rulesTable()?Engine.visibleTop(s,p):null;
+ const hand=p!==0?'':'<section class="dl-side-zone dl-hand-zone" aria-label="'+(p?'Opponent hand':'Your hand')+'"><div class="dl-gallery dl-own-hand">'+x.hand.map((c,i)=>gameCard(c,p,'hand','--fan:'+Math.max(-9,Math.min(9,(i-(x.hand.length-1)/2)*2))+'deg;--lift:'+Math.min(12,Math.abs(i-(x.hand.length-1)/2)*2)+'px')).join('')+x.exile.filter(c=>c.onAdventure).map(c=>'<div class="dl-adv-wrap" title="On an adventure: cast it from exile">'+gameCard(c,p,'exile')+'</div>').join('')+(top?'<div class="dl-top-card" title="Top of your library">'+gameCard(top,p,'library')+'</div>':'')+'</div></section>';
  const search=p===0&&s.librarySearch?'<section class="dl-library-search"><h3>Your private library · shuffle when finished</h3><div class="dl-gallery">'+x.library.map(c=>gameCard(c,p,'library')).join('')+'</div></section>':'';
  const resources='<div class="dl-resource-row">'+mana+commandZoneHtml(p)+'</div>';
  return header+(p?resources+field+hand:field+resources+hand)+search;
@@ -250,7 +267,7 @@ function drawBoardLines(){
  const point=(id,player=false)=>{const e=board.querySelector(player?'[data-player="'+id+'"]':'[data-card="'+CSS.escape(id)+'"]');if(!e)return null;const r=e.getBoundingClientRect();return {x:r.left+r.width/2-rect.left+board.scrollLeft,y:r.top+r.height/2-rect.top+board.scrollTop};};
  const paths=[],line=(from,to,kind)=>{if(!from||!to)return;const bend=Math.max(30,Math.abs(from.y-to.y)*.4);paths.push('<path class="'+kind+'" d="M '+from.x+' '+from.y+' C '+from.x+' '+(from.y-bend)+', '+to.x+' '+(to.y+bend)+', '+to.x+' '+to.y+'" marker-end="url(#dl-arrow-'+kind+')"/>');};
  if(/combat|attack|block/.test(state.phase))for(const [attacker,bs] of Object.entries({...state.blocks,...blocking}))for(const blocker of bs)line(point(blocker),point(attacker),'block');
- for(const spell of state.stack)if(spell.target)line(point(spell.card.id),spell.target.startsWith('player')?point(spell.target.slice(-1),true):point(spell.target),'spell');
+ for(const spell of state.stack)for(const target of [].concat(spell.target||[]).filter(Boolean))line(point(spell.card.id),target.startsWith('player')?point(target.slice(-1),true):point(target),'spell');
  svg.setAttribute('viewBox','0 0 '+board.scrollWidth+' '+board.scrollHeight);svg.innerHTML='<defs>'+['block','spell'].map(k=>'<marker id="dl-arrow-'+k+'" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" style="fill:'+(k==='block'?'#a1baff':'#f6cf89')+';stroke:none"/></marker>').join('')+'</defs>'+paths.join('');
 }
 function targetLabel(target){if(Array.isArray(target))return target.filter(Boolean).map(targetLabel).join(' and ');if(!target)return 'none';if(target==='player0')return 'You';if(target==='player1')return 'Opponent';for(let p=0;p<2;p++){const c=state.players[p].field.find(c=>c.id===target);if(c)return (p?'Opponent’s ':'Your ')+c.name;}return 'Target left the battlefield';}
