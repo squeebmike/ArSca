@@ -57,6 +57,52 @@ const toCombat=s=>{while(s.phase!=='attack')both(s);};
 const elf=(n='Elf',p=2,t=2)=>creature(n,'{1}{G}',p,t);
 const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Goblin');
 
+// A copied creature has its printed stats and can expire independently of the original.
+{
+ const s=table();lands(s,0,mountain,2);
+ const original=put(s,0,elf('Original'), 'field',{counters:{'+1/+1':2},tapped:true,damage:1});
+ const spell=put(s,0,{name:'Duplicate',type_line:'Sorcery',mana_cost:'{1}{R}',oracle_text:"Create a token that's a copy of target creature you control. It gains haste. Sacrifice it at the beginning of the next end step."},'hand');
+ E.cast(s,0,spell.id,original.id);both(s);
+ const copy=s.players[0].field.find(c=>c.token);assert.ok(copy);assert.notEqual(copy.id,original.id);
+ assert.equal(E.pw(copy),2);assert.equal(copy.damage,0);assert.equal(copy.tapped,false);assert.ok(E.has(copy,'haste'));
+ s.phase='main2';both(s);assert.ok(s.players[0].field.includes(copy));both(s);
+ assert.ok(!s.players[0].field.includes(copy));assert.ok(s.players[0].field.includes(original));
+}
+
+// A crime is recorded during casting and the same source triggers once per turn.
+{
+ const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
+ const bat=put(s,0,creature('Blood Hustler','{1}{B}',1,1,'Whenever you commit a crime, put a +1/+1 counter on this creature. This ability triggers only once each turn.'));
+ const shock={name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'};
+ const first=put(s,0,shock,'hand'),second=put(s,0,shock,'hand');
+ const seize=put(s,0,{name:'Seize the Secrets',type_line:'Sorcery',mana_cost:'{2}{U}',oracle_text:"This spell costs {1} less to cast if you've committed a crime this turn.\nDraw two cards."},'hand');
+ assert.equal(E.costFor(s,0,seize,null),'{2}{U}');E.cast(s,0,first.id,'player1');
+ assert.equal(E.costFor(s,0,seize,null),'{1}{U}');assert.ok(s.stack.at(-1)?.ability);
+ E.cast(s,0,second.id,'player1');assert.equal(s.stack.filter(item=>item.ability).length,1);
+ while(s.stack.length)both(s);assert.equal(E.pw(bat),2);
+}
+
+// Renew is paid from the graveyard and grants lasting keyword counters.
+{
+ const s=table();lands(s,0,swamp,3);
+ const target=put(s,0,elf());
+ const revenant=put(s,0,{...creature('Qarsi Revenant','{1}{B}{B}',3,3,'Flying, deathtouch, lifelink\nRenew — {2}{B}, Exile this card from your graveyard: Put a flying counter, a deathtouch counter, and a lifelink counter on target creature. Activate only as a sorcery.'),keywords:['Flying','Deathtouch','Lifelink','Renew']},'graveyard');
+ assert.equal(kind(revenant),'creature');assert.ok(E.canActivate(s,0,revenant,0));
+ E.activate(s,0,revenant.id,0,target.id);assert.ok(s.players[0].exile.includes(revenant));both(s);
+ assert.ok(E.has(target,'flying')&&E.has(target,'deathtouch')&&E.has(target,'lifelink'));
+}
+
+// A two-counter stun keeps the creature tapped through two untap steps.
+{
+ const s=table();lands(s,0,island,2);
+ const target=put(s,1,elf()),st=put(s,0,{name:'Stun',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:'Tap target creature and put two stun counters on it.'},'hand');
+ E.cast(s,0,st.id,target.id);both(s);assert.equal(target.counters?.stun,2);
+ for(const left of [1,0]){
+  s.active=s.priority=0;s.phase='end';both(s);assert.equal(target.counters.stun,left);assert.ok(target.tapped);
+ }
+ s.active=s.priority=0;s.phase='end';both(s);assert.equal(target.tapped,false);
+}
+
 // Library permission can be used once per turn and never authorizes a deeper card.
 {
  const s=table();lands(s,0,island,3);
@@ -556,6 +602,24 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  {const s=table();lands(s,0,mountain,4);s.players[0].library=[{...forest,id:'X2'},...Array.from({length:8},()=>({...forest,id:'L'+(++serial)}))];const g=put(s,0,B.gundabad,'hand');E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);
   s.turn+=3;assert.throws(()=>E.land(s,0,'X2'),/not legal/,'permission ends after my next turn');}
 }
+
+// Station uses current power at resolution, or the creature's last power if it leaves.
+{const s=table(),sweeper=put(s,0,{name:'Wurmwall Sweeper',type_line:'Artifact — Spacecraft',mana_cost:'{2}',cmc:2,power:'2',toughness:'2',
+ oracle_text:"When this Spacecraft enters, surveil 2.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 4+.)\n4+ | Flying",keywords:['Station','Surveil']});
+ const worker=put(s,0,elf('Worker',4,4));lands(s,1,swamp,2);
+ const removal=put(s,1,{name:'Murder',type_line:'Instant',mana_cost:'{B}{B}',cmc:2,oracle_text:'Destroy target creature.'},'hand');
+ assert.equal(E.isCreature(sweeper),false);
+ E.station(s,0,sweeper.id,worker.id);assert.equal(worker.tapped,true);assert.equal(sweeper.counters?.charge,undefined);
+ E.pass(s,0);E.cast(s,1,removal.id,worker.id);both(s);assert.ok(s.players[0].graveyard.includes(worker));
+ both(s);assert.equal(sweeper.counters.charge,4);assert.ok(E.isCreature(sweeper)&&E.has(sweeper,'flying'));assert.equal(E.pw(sweeper),2);}
+
+// Land mana scales with board state and an activated land remains both a creature and a land.
+{const s=table();put(s,0,{name:"Gaea's Cradle",type_line:'Legendary Land',mana_cost:'',cmc:0,oracle_text:'{T}: Add {G} for each creature you control.'});
+ assert.equal(E.payment(s.players[0],'{G}'),null);put(s,0,elf());put(s,0,elf());assert.ok(E.payment(s.players[0],'{G}{G}'));assert.equal(E.payment(s.players[0],'{G}{G}{G}'),null);}
+{const s=table();lands(s,0,plains,2);lands(s,0,island,1);
+ const anchorage=put(s,0,{name:'Restless Anchorage',type_line:'Land',mana_cost:'',cmc:0,
+ oracle_text:"This land enters tapped.\n{T}: Add {W} or {U}.\n{1}{W}{U}: Until end of turn, this land becomes a 2/3 white and blue Bird creature with flying. It's still a land.\nWhenever this land attacks, create a Map token."},'field',{tapped:true});
+ E.activate(s,0,anchorage.id,0);both(s);assert.ok(E.isCreature(anchorage)&&E.isLand(anchorage)&&E.has(anchorage,'flying'));assert.equal(E.pw(anchorage),2);}
 
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);

@@ -165,6 +165,11 @@ function renderTarget(add){
 }
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
+ if(L.mode==='payOffer'){
+  $('dl-prompt').textContent=L.name+' · pay the optional cost?';$('dl-feedback').textContent='';
+  add('Pay '+L.cost+(L.life?' and '+L.life+' life':''),()=>act(()=>Engine.lookDone(state,L.controller,['pay'])));
+  add('Decline',()=>act(()=>Engine.lookDone(state,L.controller,[])));return;
+ }
  if(L.mode==='selectTop'||L.mode==='orderTop'){
   const order=L.mode==='orderTop',cards=(order?L.ids:L.shown).map(id=>x.library.find(c=>c.id===id)).filter(Boolean);
   const chosen=lookAway.slice(),spent=chosen.reduce((n,id)=>n+Number(cards.find(c=>c.id===id)?.cmc||0),0);
@@ -210,6 +215,9 @@ function cardActions(c,zone,button){
  if(zone==='field'&&me.field.includes(c)&&prof.room)prof.room.doors.forEach((door,i)=>{
   if(!(c.roomDoors&(1<<i)))button('Unlock '+door.name+' '+door.cost,()=>act(()=>Engine.unlock(state,0,c.id,i)),Engine.canUnlock(state,0,c,i));
  });
+ if(zone==='field'&&prof.station)for(const worker of Engine.stationChoices(state,0,c)){
+  button('Station · tap '+worker.name,()=>act(()=>Engine.station(state,0,c.id,worker.id)),true);
+ }
  if(zone==='hand'&&prof.sneak&&me.hand.includes(c))for(const attacker of Engine.sneakAttackers(state,0)){
   const opts={sneak:attacker.id};
   button('Sneak '+prof.sneak+' · return '+attacker.name,()=>beginCast(c,null,true,opts),canPlay(c,0,'hand',opts));
@@ -232,7 +240,7 @@ function cardActions(c,zone,button){
  if(zone==='hand'&&prof.cycling)button('Cycle '+prof.cycling+' · discard it, draw a card',()=>act(()=>Engine.cycle(state,0,c.id)),!state.pending&&state.priority===0&&!!Engine.payment(me,prof.cycling));
  if(zone==='field'&&prof.vehicle&&me.field.includes(c)){const ids=Engine.crewPick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);
   button(c.crewed?'Crewed · it’s a creature this turn':'Crew '+prof.vehicle.crew+(names.length?' · tap '+names.join(', '):' · not enough creature power'),()=>act(()=>Engine.crew(state,0,c.id,ids)),!c.crewed&&Engine.canCrew(state,0,c));}
- if(zone==='field')(prof.abilities||[]).forEach((a,i)=>{const cost=Engine.activationCost(state,0,c,a),text=(a.powerUp?'Power-up '+(cost||'{0}')+a.text.slice(a.text.indexOf(':')):a.text).replace(/CARDNAME/g,c.name),ok=Engine.canActivate(state,0,c,i);
+ if(zone==='field'||zone==='graveyard')(prof.abilities||[]).forEach((a,i)=>{if((a.zone||'field')!==zone)return;const cost=Engine.activationCost(state,0,c,a),text=(a.powerUp?'Power-up '+(cost||'{0}')+a.text.slice(a.text.indexOf(':')):a.text).replace(/CARDNAME/g,c.name),ok=Engine.canActivate(state,0,c,i);
   if(!a.target&&a.sacKind){const vs=Engine.sacCandidates(me,c,a);if(!vs.length)button('Activate · '+text,()=>{},false);else vs.slice(0,8).forEach(v=>button('Sacrifice '+v.name+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,null,null,v.id)),ok));}
   else if(!a.target)button('Activate · '+text,()=>act(()=>Engine.activate(state,0,c.id,i)),ok);
   else for(const t of Engine.targets(state,0,{abilityProfile:{target:a.target}}))button('Activate → '+name(t)+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,t)),ok);});
@@ -250,8 +258,8 @@ function combatVisible(){return state&&/^(attack-priority|block|block-priority|e
 function renderCombat(){const cards=combatVisible()?state.players[state.active].field.filter(c=>state.attackers.includes(c.id)):[];$('dl-combat-zone').hidden=!cards.length;$('dl-combat-cards').innerHTML=cards.map(c=>gameCard(c,state.active,'field')).join('');$('dl-combat-title').textContent=state.active===0?'Your attackers':'Opponent attackers';}
 function playerBattlefield(p,names){
  const s=state,x=s.players[p],hidden=p!==0&&s.mode!=='manual';
- const shown=x.field.filter(c=>!/\bLand\b/.test(c.type_line)&&!(combatVisible()&&s.active===p&&s.attackers.includes(c.id))),onIt=id=>s.players.flatMap(y=>y.field).filter(a=>a.attachedTo===id);
- const creatures=shown.filter(c=>!c.attachedTo||!s.players.some(y=>y.field.some(h=>h.id===c.attachedTo))).flatMap(c=>[c,...onIt(c.id)]),lands=x.field.filter(c=>/\bLand\b/.test(c.type_line));
+ const shown=x.field.filter(c=>(!Engine.isLand(c)||Engine.isCreature(c))&&!(combatVisible()&&s.active===p&&s.attackers.includes(c.id))),onIt=id=>s.players.flatMap(y=>y.field).filter(a=>a.attachedTo===id);
+ const creatures=shown.filter(c=>!c.attachedTo||!s.players.some(y=>y.field.some(h=>h.id===c.attachedTo))).flatMap(c=>[c,...onIt(c.id)]),lands=x.field.filter(c=>Engine.isLand(c)&&!Engine.isCreature(c));
  const cmdTrack=Engine.isCommanderFormat(s.format)?'<button class="dl-cmd-track" data-cmd-view="'+p+'">Commander damage · '+Math.max(0,...Object.values(x.commanderDamage||{}))+'</button>':'';
  const header='<div class="dl-side-header"><div><strong>'+esc(names[p])+'</strong><div class="dl-side-meta"><span>Library '+x.library.length+' · Hand '+x.hand.length+'</span>'+(x.pool?.length?'<span class="dl-poison" title="Floating mana: spent first, empties when the step ends">Floating '+x.pool.map(u=>u.cols.length>1?'{any}':'{'+u.cols[0]+'}').join('')+'</span>':'')+'<details'+(x.graveyard.some(g=>(intent||pendingTarget())&&targetsNow().includes(g.id))?' open':'')+'><summary>Grave '+x.graveyard.length+' / Exile '+x.exile.length+'</summary><div class="dl-gallery">'+[...x.graveyard,...x.exile].map(c=>gameCard(c,p,'graveyard')).join('')+'</div></details>'+cmdTrack+'</div></div>'+(p===1&&s.mode==='manual'?'<button data-show-hand="1" class="dl-hand-peek">Opponent hand · '+x.hand.length+'</button>':hidden?'<div class="dl-hidden-hand" aria-label="Hidden opponent hand">'+x.hand.map(()=>'<span class="dl-back" aria-label="Hidden opponent card"></span>').join('')+'</div>':'')+'<button class="dl-life '+(x.life<lastLife[p]?'dl-hit':'')+'" data-player="'+p+'" data-targetable="'+targetsNow().includes('player'+p)+'" aria-label="'+(p?'Opponent':'Your')+' life: '+x.life+'">'+x.life+'</button>'+(x.poison?'<span class="dl-poison" title="Poison counters: ten loses the game">Poison '+x.poison+'</span>':'')+'</div>';
  const field='<section class="dl-side-zone dl-creatures" aria-label="'+(p?'Opponent':'Your')+' creatures"><h3>'+(rulesTable()?'Creatures':'Permanents')+(p&&s.attackers.length&&s.active===1?' · attacking':'')+'</h3><div class="dl-gallery">'+creatures.map(c=>gameCard(c,p,'field')).join('')+'</div></section>';

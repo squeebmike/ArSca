@@ -14,8 +14,8 @@ export function roomView(room,seat){
   state.players=order.map(i=>state.players[i]);state.active=relative(state.active);state.priority=relative(state.priority);
   (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{t.controller=relative(t.controller);if(/^player[0-9]+$/.test(t.target||''))t.target='player'+relative(Number(t.target.slice(6)));});
   if(state.pending){
-   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer,picks,shown,min,max,budget}=state.pending;
-   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,picks,shown,min,max,budget,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
+   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer,picks,shown,min,max,budget,cost,life}=state.pending;
+   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,picks,shown,min,max,budget,cost,life,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
   }
   delete state.trigQueue;
   if(state.defOf)state.defOf=Object.fromEntries(Object.entries(state.defOf).map(([a,d])=>[a,relative(d)]));if(state.blockQueue)state.blockQueue=state.blockQueue.map(relative);
@@ -50,7 +50,7 @@ export function applyRoomAction(room,seat,action,expected){
  else if(type==='keep'){roomEngine.keep(s,seat,args[1]||[]);if(s.phase!=='opening'&&room.mode==='rules'&&s.players.length>2){roomEngine.draw(s,0);s.log[s.log.length-1]='Multiplayer: the starting player also draws. Precombat main phase.';}else if(s.phase!=='opening')s.log[s.log.length-1]=s.players.length>2?'Multiplayer: the starting player also draws. Beginning steps are manual.':'Host plays first and skips the first draw. Precombat main phase.';}
  else if(type==='mulligan')roomEngine.mulligan(s,seat,secureRandom);
  else if(room.mode==='rules'){
-  if(!['land','cast','plot','unlock','activate','targetDone','lookDone','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
+  if(!['land','cast','plot','unlock','station','activate','targetDone','lookDone','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
   // Actor comes from the bearer capability, never from the caller's player index.
   const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;
   if(type==='cast')params[1]=abs(params[1]);
