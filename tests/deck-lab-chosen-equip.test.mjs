@@ -723,6 +723,40 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,[bear.id]);assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,[bear.id]);
  assert.equal(E.pw(bear),4);assert.equal(s.players[0].hand.length,4);}
 
+// Cascade puts the offered spell above the original and puts the skipped cards on the bottom.
+{const s=table();lands(s,0,mountain,1);lands(s,0,forest,3);
+ const card=put(s,0,{name:'Bloodbraid Elf',type_line:'Creature — Elf Berserker',mana_cost:'{2}{R}{G}',cmc:4,power:'3',toughness:'2',oracle_text:'Haste\nCascade',keywords:['Haste','Cascade']},'hand');
+ const skipped={...forest,id:'skip-land'},spell={name:'Cascade sorcery',id:'cass',type_line:'Sorcery',mana_cost:'{2}{G}',cmc:3,oracle_text:'You gain 3 life.'};
+ s.players[0].library.unshift(skipped,spell);
+ E.cast(s,0,card.id);both(s);assert.equal(s.pending.card,spell.id);assert.equal(s.stack.at(-1).card.id,card.id);
+ assert.throws(()=>E.cast(s,0,skipped.id,null,null,{offer:true}),/cannot be cast/);
+ E.cast(s,0,spell.id,null,null,{offer:true});assert.equal(s.players[0].library.at(-1).id,skipped.id);
+ assert.equal(s.stack.at(-1).card.id,spell.id);both(s);both(s);assert.equal(s.players[0].life,23);}
+
+// Discover can put its hit into hand and the casting permission ends with the choice.
+{const s=table();lands(s,0,forest,4);
+ const discover=put(s,0,{name:'Discover test',type_line:'Sorcery',mana_cost:'{3}{G}',cmc:4,oracle_text:'Discover 3.',keywords:['Discover']},'hand');
+ const prize={...elf('Found'),id:'found'};s.players[0].library.unshift(prize);
+ E.cast(s,0,discover.id);both(s);assert.equal(s.pending.kindName,'discover');
+ E.lookDone(s,0,[]);assert.ok(s.players[0].hand.includes(prize));
+ assert.throws(()=>E.cast(s,0,prize.id,null,null,{offer:true}),/cannot be cast/);}
+
+// Rebound creates a new cast on the next upkeep and a second resolution sends the card to the graveyard.
+{const s=table();lands(s,0,mountain,3);
+ const burn=put(s,0,{name:'Staggershock',type_line:'Instant',mana_cost:'{2}{R}',cmc:3,oracle_text:'Staggershock deals 2 damage to any target.\nRebound',keywords:['Rebound']},'hand');
+ E.cast(s,0,burn.id,'player1');both(s);assert.ok(s.players[0].exile.includes(burn));assert.equal(s.players[1].life,18);
+ s.active=s.priority=1;s.phase='end';both(s);both(s);assert.equal(s.pending.kindName,'rebound');
+ E.cast(s,0,burn.id,'player1',null,{offer:true});both(s);assert.equal(s.players[1].life,16);assert.ok(s.players[0].graveyard.includes(burn));}
+
+// Suspend is a special action, and the last time counter leads to a separate cast trigger.
+{const s=table();lands(s,0,island,1);
+ const suspended=put(s,0,{name:'Suspended draw',type_line:'Sorcery',mana_cost:'',cmc:0,oracle_text:'Suspend 1—{U}\nDraw a card.',keywords:['Suspend']},'hand');
+ assert.throws(()=>E.cast(s,0,suspended.id),/Cast sorceries/);
+ E.suspend(s,0,suspended.id);assert.ok(s.players[0].exile.includes(suspended));assert.equal(s.stack.length,0);
+ s.active=s.priority=1;s.phase='end';both(s);both(s);assert.equal(suspended.counters.time,0);
+ assert.ok(!s.pending&&s.stack.length===1);both(s);assert.equal(s.pending.kindName,'suspend');
+ E.lookDone(s,0,[]);assert.ok(s.players[0].exile.includes(suspended));}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
