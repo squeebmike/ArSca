@@ -262,6 +262,32 @@ const SURFACES = {
   'THE TANGLED LIGHTS SHED': { f: 'carpet', c: 'lightsceil' }, 'THE BURNT COOKIE SHED': { f: 'checker', c: 'drop' }, 'THE CHIMNEY SHED': { f: 'hearth', c: 'rafters' },
   'THE SNOW GLOBE SHED': { f: 'snow', c: 'globeglass' },
 };
+// HOLIDAY HAVOC'S DUNGEONS (store, 2026-12-10: "add more stuff to the dungeons for next week"): what's under each
+// holiday shed -- its own stone (colours and what's set in it), floor, ceiling, props down there and what drifts in the
+// air. The chests turn into wrapped presents.
+export const HOLIDAY_DEEP = Object.freeze({
+  'THE GINGERBREAD SHED': { name: 'THE CANDY CAVERNS', stone: [[176, 104, 52], [250, 238, 226], [206, 132, 70]], feature: 'gumdrops', f: 'caramel', c: 'icingroof', air: 'twinkle', props: ['gumdrop', 'pic', 'peppermint', 'giftchest', 'pic', 'gumdrop', 'candycane', 'pic', 'peppermint', 'frozenbox'] },
+  'THE ICE RINK SHED': { name: 'THE FROZEN CATACOMB', stone: [[150, 200, 236], [84, 136, 186], [214, 238, 252]], feature: 'frozen', f: 'ice', c: 'icicles', air: 'snow', props: ['frozenbox', 'pic', 'icespike', 'frozenbox', 'pic', 'icespike', 'snowman', 'pic', 'frozenbox', 'sled'] },
+  'THE TOY WORKSHOP': { name: 'THE BROKEN TOY VAULT', stone: [[122, 42, 38], [44, 20, 18], [160, 66, 54]], feature: 'toys', f: 'planks', c: 'rafters', air: 'dust', props: ['toypile', 'pic', 'longboxstack', 'toypile', 'pic', 'crate', 'toysoldier', 'pic', 'toypile', 'giftchest'] },
+  'THE TANGLED LIGHTS SHED': { name: 'THE BLOWN FUSE CELLAR', stone: [[62, 62, 72], [22, 22, 28], [86, 86, 98]], feature: 'bulbs', f: 'rubber', c: 'lightsceil', air: 'twinkle', props: ['lightsball', 'pic', 'crate', 'lightsball', 'pic', 'longbox', 'lightsball', 'pic', 'shortbox', 'coalbrazier'] },
+  'THE BURNT COOKIE SHED': { name: 'THE OVEN DEPTHS', stone: [[152, 62, 34], [52, 22, 12], [190, 92, 48]], feature: 'embers', f: 'hearth', c: 'vault', air: 'ember', props: ['coalbrazier', 'pic', 'oven', 'coalpile', 'pic', 'coalbrazier', 'cookietray', 'pic', 'longboxopen', 'coalpile'] },
+  'THE CHIMNEY SHED': { name: 'THE COAL MINE', stone: [[40, 38, 42], [16, 14, 16], [70, 66, 72]], feature: 'seams', f: 'coal', c: 'rafters', air: 'ember', props: ['minecart', 'pic', 'coalpile', 'naughtylist', 'pic', 'coalpile', 'minecart', 'pic', 'coalbrazier', 'giftchest'] },
+  'THE SNOW GLOBE SHED': { name: 'THE SNOW CAVE', stone: [[218, 228, 240], [168, 184, 206], [246, 250, 255]], feature: 'frozen', f: 'snow', c: 'icicles', air: 'snow', props: ['icespike', 'pic', 'snowman', 'sled', 'pic', 'icespike', 'frozenbox', 'pic', 'xtree', 'icespike'] },
+});
+for (const [shed, d] of Object.entries(HOLIDAY_DEEP)) if (PALETTES[shed]) PALETTES[shed] = { ...PALETTES[shed], deep: d };
+// The stone down there: blocks in the shed's colours, and what's set in them (gumdrops, comics frozen in the ice,
+// broken toys, dead bulbs, glowing embers, coal seams).
+function deepStoneTex(d) {
+  const [base, mortar, hi] = d.stone;
+  return px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7, h = ((x * 73856093) ^ (y * 19349663)) >>> 0, k = (h % 13) - 6; px(x, y, bx === 0 || by === 0 ? mortar : by === 1 ? hi : [base[0] + k, base[1] + k, base[2] + k]); }
+    if (d.feature === 'gumdrops') [[5, 11, 0], [22, 4, 2], [13, 20, 4], [27, 26, 1]].forEach(([x, y, c]) => { const b = BULBS[c]; fill(px, x - 1, y, 4, 2, b); fill(px, x, y - 1, 2, 1, b); px(x, y, [255, 255, 255]); });
+    if (d.feature === 'frozen') [[3, 10], [19, 18]].forEach(([x, y], i) => { fill(px, x, y, 7, 10, [[200, 40, 40], [40, 90, 190]][i]); fill(px, x, y, 7, 2, [240, 230, 200]); fill(px, x + 2, y + 4, 3, 4, [250, 220, 120]); for (let k = 0; k < 7; k++) px(x - 1 + k + 2, y - 1 + k, [240, 250, 255]); });
+    if (d.feature === 'toys') { fill(px, 4, 12, 5, 5, [255, 210, 60]); fill(px, 20, 19, 6, 6, [60, 120, 220]); fill(px, 21, 17, 4, 2, [230, 40, 50]); px(6, 14, [30, 30, 30]); }
+    if (d.feature === 'bulbs') { for (let x = 0; x < T; x++) px(x, 9 + Math.round(Math.sin(x / 5) * 2), [30, 70, 40]); [[4, 1], [12, 3], [20, 0], [28, 4]].forEach(([x, c], i) => fill(px, x, 11 + Math.round(Math.sin(x / 5) * 2), 2, 3, i % 2 ? [70, 70, 70] : BULBS[c])); }
+    if (d.feature === 'embers') [[6, 14], [18, 6], [25, 22], [10, 27]].forEach(([x, y]) => { fill(px, x, y, 3, 2, [255, 110, 30]); px(x + 1, y, [255, 220, 90]); });
+    if (d.feature === 'seams') for (let x = 0; x < T; x++) { const y = 12 + Math.round(Math.sin(x / 4) * 3); px(x, y, [10, 10, 12]); px(x, y + 1, [90, 84, 92]); if (x % 9 === 3) px(x, y - 1, [200, 200, 210]); }
+  };
+}
 function surfaceTex(kind) {
   const n = (x, y, k) => ((x * 73856093) ^ (y * 19349663) ^ (k * 83492791)) >>> 0;
   const noise = (x, y, k, a) => ((n(x, y, k) % 1000) / 1000 - 0.5) * a;
@@ -296,6 +322,9 @@ function surfaceTex(kind) {
       // The holiday sheds' floors and ceilings: peppermint tiles, rink ice, a brick hearth, icing on a gingerbread roof,
       // strings of bulbs overhead, the snow globe's glass sky.
       else if (kind === 'candy') { const cx = (x & 15) - 7.5, cy = (y & 15) - 7.5, d = Math.hypot(cx, cy), a = Math.atan2(cy, cx); c = d > 7.4 ? [120, 30, 34] : (Math.floor((a + d * 0.35) / (Math.PI / 4)) + 8) % 2 ? [236, 236, 236] : [214, 36, 46]; }
+      else if (kind === 'caramel') { c = [176, 104, 40]; const w = Math.sin(x * 0.4 + Math.sin(y * 0.3) * 2); if (w > 0.7) c = [214, 146, 70]; if (w < -0.8) c = [130, 70, 26]; if ((x * 7 + y * 13) % 41 === 0) c = [250, 240, 220]; }
+      else if (kind === 'coal') { c = [34, 32, 36]; const cx = (x + ((y >> 2) % 2) * 2) & 3, cy = y & 3; if (cx === 0 || cy === 0) c = [18, 16, 18]; if ((x * 11 + y * 5) % 29 === 0) c = [96, 92, 104]; if ((x * 13 + y * 7) % 97 === 0) c = [230, 90, 30]; }
+      else if (kind === 'icicles') { c = [150, 196, 230]; const col = x & 3, len = 6 + ((x >> 2) * 37 % 9); if (col !== 3 && (y & 15) < len - col) c = (y & 15) === 0 ? [230, 246, 255] : [196, 230, 250]; if ((y & 15) === 15) c = [110, 160, 205]; }
       else if (kind === 'ice') { c = [196, 226, 244]; if ((x * 3 + y * 5) % 23 === 0 || (x - y + 64) % 31 === 0) c = [236, 248, 255]; if (Math.abs(((x + y * 2) % 32) - 16) < 1) c = [168, 204, 230]; }
       else if (kind === 'hearth') { const bx = (x + ((y >> 2) % 2) * 4) & 7, by = y & 3; c = bx === 0 || by === 0 ? [70, 62, 58] : [150 - (x * y % 7) * 4, 54, 42]; }
       else if (kind === 'icingroof') { c = (x >> 3) % 2 ? [132, 76, 36] : [118, 68, 32]; const drip = 3 + ((x * 7) % 5) + (x % 4 === 0 ? 3 : 0); if ((y & 15) < drip) c = [246, 244, 240]; if ((y & 15) === 0 && x % 6 === 2) c = [230, 40, 60]; }
@@ -470,7 +499,7 @@ function holidayWall(p) {
 }
 function makeTextures(p) {
   // In THE 8-BIT SHED the dungeon's stone is clean grey blocks too.
-  const stone = p.nes ? px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; px(x, y, bx === 0 || by === 0 ? [0, 0, 0] : by === 1 ? [188, 188, 236] : [120, 124, 136]); } } : stoneTex;
+  const stone = p.deep ? deepStoneTex(p.deep) : p.nes ? px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const bx = (x + ((y >> 3) % 2) * 8) & 15, by = y & 7; px(x, y, bx === 0 || by === 0 ? [0, 0, 0] : by === 1 ? [188, 188, 236] : [120, 124, 136]); } } : stoneTex;
   // THE 8-BIT SHED's walls are bricks: rows of red brick, black mortar, a highlight along each top.
   const bricks = px => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const by = y & 7, bx = (x + ((y >> 3) % 2) * 8) & 15; px(x, y, by === 7 || bx === 15 ? [0, 0, 0] : by === 0 ? [236, 106, 100] : p.a); } };
   const boards = p.nes ? bricks : p.style ? holidayWall(p) : px => { for (let x = 0; x < T; x++) for (let y = 0; y < T; y++) px(x, y, (x >> 3) % 2 ? p.a : p.b); for (let x = 7; x < T; x += 8) fill(px, x, 0, 1, T, p.gap); fill(px, 3, 6, 1, 1, [30, 30, 30]); fill(px, 19, 24, 1, 1, [30, 30, 30]); fill(px, 12, 15, 2, 2, p.gap); };
@@ -769,9 +798,9 @@ const SPRITE_SIZE = { block: 0.85, blockopen: 0.85, kart: 0.42, kartb: 0.42, kar
 Object.assign(SPRITE_GLOW, { xtree: 'yrb', oven: 'f', resurfacer: 'y' });
 Object.assign(SPRITE_SIZE, { xtree: 1.0, present: 0.42, present2: 0.42, snowman: 0.72, candycane: 0.62, gingerman: 0.38, gingerman2: 0.38, penguin: 0.42, penguin2: 0.42, toysoldier: 0.58, toysoldier2: 0.58, oven: 0.72, cookietray: 0.3, resurfacer: 0.95, skater: 0.64, flake: 0.26, flake2: 0.26 });
 // The 3D-only props drawn flat when the 3D photos aren't there (no WebGL).
-const FLAT = { pedestal: 'crystal', merchant: 'figure', lockbox: 'cardbox', lockboxopen: 'comics', longbox: 'cardbox', longboxopen: 'comics', longboxstack: 'cardbox', shortbox: 'cardbox', crate: 'dollarbin' };
+const FLAT = { pedestal: 'crystal', merchant: 'figure', lockbox: 'cardbox', lockboxopen: 'comics', longbox: 'cardbox', longboxopen: 'comics', longboxstack: 'cardbox', shortbox: 'cardbox', crate: 'dollarbin', giftchest: 'present', giftchestopen: 'chestopen', coalpile: 'bones', minecart: 'cardbox', icespike: 'crystal', frozenbox: 'cardbox', gumdrop: 'present2', peppermint: 'candycane', toypile: 'toysoldier', lightsball: 'xtree', coalbrazier: 'brazier', naughtylist: 'figure', sled: 'present' };
 // Each 3D prop's photo, as a share of the wall's height.
-const MODEL_SIZE = { pedestal: 0.9, merchant: 1.15, lockbox: 0.85, lockboxopen: 0.9, chest: 0.95, chestopen: 0.95, rat: 0.55, bat: 0.6, spider: 0.75, longbox: 0.8, longboxopen: 0.85, longboxstack: 1.0, shortbox: 0.75, crate: 0.8, coffin: 0.85, bones: 0.6, brazier: 0.9 };
+const MODEL_SIZE = { pedestal: 0.9, merchant: 1.15, lockbox: 0.85, lockboxopen: 0.9, chest: 0.95, chestopen: 0.95, rat: 0.55, bat: 0.6, spider: 0.75, longbox: 0.8, longboxopen: 0.85, longboxstack: 1.0, shortbox: 0.75, crate: 0.8, coffin: 0.85, bones: 0.6, brazier: 0.9, giftchest: 0.95, giftchestopen: 0.95, coalpile: 0.7, minecart: 0.95, icespike: 1.05, frozenbox: 0.95, gumdrop: 0.6, peppermint: 1.1, toypile: 0.85, lightsball: 0.75, coalbrazier: 0.9, naughtylist: 1.0, sled: 0.85 };
 // The cracked wall's cracks: each pixel and the stage (1-3) it opens at. Fixed, no chance.
 const CRACK = (() => { const m = new Uint8Array(32 * 32); [[0.3, 13], [1.2, 12], [2.1, 14], [2.9, 11], [3.8, 13], [4.6, 12], [5.5, 14]].forEach(([a, len], b) => { let x = 16, y = 15; for (let k = 0; k < len; k++) { x += Math.cos(a + Math.sin(k * 0.9 + b) * 0.5); y += Math.sin(a + Math.sin(k * 0.9 + b) * 0.5); const i = (Math.round(y) & 31) * 32 + (Math.round(x) & 31); const st = 1 + Math.floor(k / len * 3); if (!m[i] || st < m[i]) m[i] = st; if (k % 4 === 2) { const j = i + 1; if (!m[j]) m[j] = Math.min(3, st + 1); } } }); return m; })();
 // WALL DECALS (2026-11-13 polish: "long walls shouldn't repeat"): drawn once,
@@ -867,7 +896,7 @@ export function propsFor(layout, floor, shed = '', eve = false) {
     for (let k = 1; k <= n; k++) {
       const f = k / (n + 1), side = ((i + k) % 2 ? 1 : -1) * (0.32 + hw * 0.9), dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
       const below = (acc + f * segLen) / total > split, k0 = kinds[(i * 3 + k + floor) % kinds.length];
-      const fr = (acc + f * segLen) / total, kind = below && (k0 === 'THEME' || k0 === 'COOL' || k0 === 'pizza' || k0 === 'figure' || k0 === 'dollarbin') ? deep[deepN++ % deep.length] : pick(k0, below ? 0 : sectionAt(fr, split));
+      const fr = (acc + f * segLen) / total, kind = below && (k0 === 'THEME' || k0 === 'COOL' || k0 === 'pizza' || k0 === 'figure' || k0 === 'dollarbin') ? (HOLIDAY_DEEP[shed] ? HOLIDAY_DEEP[shed].props[deepN++ % HOLIDAY_DEEP[shed].props.length] : deep[deepN++ % deep.length]) : pick(k0, below ? 0 : sectionAt(fr, split));
       out.push({ x: x0 + 0.5 + dx * f + (-dy / len) * side, y: y0 + 0.5 + dy * f + (dx / len) * side, kind, idx: picN++, face: Math.atan2(-(dx / len) * side, (dy / len) * side) });
       // THE 8-BIT SHED is an arcade (store, 2026-12-09: "8 bit should have that arcade vibe"): a row of cabinets down
       // the hall, one across from every prop, screens going.
@@ -879,7 +908,7 @@ export function propsFor(layout, floor, shed = '', eve = false) {
   { const p = poseAt(layout, split); out.push({ x: p.x + Math.cos(p.ang) * 0.6, y: p.y + Math.sin(p.ang) * 0.6, kind: 'trapdoor', idx: picN++ }); }
   // Each room's own things, in its corners.
   for (const [rx, ry, rw, rh, th] of layout.rooms || []) {
-    const things = shed === EIGHT_BIT && !ROOM_THEMES[th ?? 0]?.dungeon ? ['crt', 'arcade', 'crt'] : PALETTES[shed]?.style && !ROOM_THEMES[th ?? 0]?.dungeon ? [theme[0], 'xtree', theme[2]] : ROOM_THEMES[th ?? 0]?.props || [];
+    const things = shed === EIGHT_BIT && !ROOM_THEMES[th ?? 0]?.dungeon ? ['crt', 'arcade', 'crt'] : PALETTES[shed]?.style && !ROOM_THEMES[th ?? 0]?.dungeon ? [theme[0], 'xtree', theme[2]] : HOLIDAY_DEEP[shed] && ROOM_THEMES[th ?? 0]?.dungeon ? HOLIDAY_DEEP[shed].props.filter(k => k !== 'pic').slice((th ?? 0) % 3, (th ?? 0) % 3 + 3) : ROOM_THEMES[th ?? 0]?.props || [];
     [[rx + 0.5, ry + 0.5], [rx + rw - 0.5, ry + rh - 0.5], [rx + rw - 0.5, ry + 0.5]].forEach(([x, y], j) => { if (things[j]) out.push({ x, y, kind: things[j], idx: picN++, face: Math.atan2(ry + rh / 2 - y, rx + rw / 2 - x) }); });
   }
   // The vault's pedestal behind the cracked wall.
@@ -887,7 +916,7 @@ export function propsFor(layout, floor, shed = '', eve = false) {
   // Two LOCKED long boxes down in the dungeon (chat's taps open them).
   for (const [k, t] of LOCKBOX_AT.map((t, k) => [k, t])) { const p = poseAt(layout, t), side = (k % 2 ? -1 : 1) * (0.36 + (layout.hw || 0) * 0.8); out.push({ x: p.x - Math.sin(p.ang) * side, y: p.y + Math.cos(p.ang) * side, kind: 'lockbox', idx: k, face: Math.atan2(-Math.cos(p.ang) * side, Math.sin(p.ang) * side) }); }
   // The arena: a brazier in each corner, bones on the floor.
-  if (layout.arena) { const [bx, by, bw, bh] = layout.boss; [[bx + 0.5, by + 0.5], [bx + bw - 0.5, by + 0.5], [bx + 0.5, by + bh - 0.5], [bx + bw - 0.5, by + bh - 0.5]].forEach(([x, y], j) => out.push({ x, y, kind: 'brazier', idx: 900 + j, face: Math.atan2(by + bh / 2 - y, bx + bw / 2 - x) })); out.push({ x: bx + 1.3, y: by + bh / 2 + 0.8, kind: 'bones', idx: 904, face: 0.6 }); }
+  if (layout.arena) { const [bx, by, bw, bh] = layout.boss; [[bx + 0.5, by + 0.5], [bx + bw - 0.5, by + 0.5], [bx + 0.5, by + bh - 0.5], [bx + bw - 0.5, by + bh - 0.5]].forEach(([x, y], j) => out.push({ x, y, kind: HOLIDAY_DEEP[shed] ? 'coalbrazier' : 'brazier', idx: 900 + j, face: Math.atan2(by + bh / 2 - y, bx + bw / 2 - x) })); out.push({ x: bx + 1.3, y: by + bh / 2 + 0.8, kind: HOLIDAY_DEEP[shed] ? 'coalpile' : 'bones', idx: 904, face: 0.6 }); }
   // Three treasure chests along the way (chat's goals open them).
   for (const [k, t] of CHEST_T.entries()) { const p = poseAt(layout, t), side = (k % 2 ? 1 : -1) * (0.34 + (layout.hw || 0) * 0.8); out.push({ x: p.x - Math.sin(p.ang) * side, y: p.y + Math.cos(p.ang) * side, kind: 'chest', idx: k, face: Math.atan2(-Math.cos(p.ang) * side, Math.sin(p.ang) * side) }); }
   if (shed === EIGHT_BIT) for (const p of out) if (p.kind === 'tv') p.kind = 'crt'; // the 8-bit shed's TVs play games
@@ -1274,7 +1303,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
   }
   // A chest looks open once it's open AND the walk has reached it.
   const chestOpen = k => !!state.chests?.[k] && (done.has('chest' + k) || shown >= chestStopAt(map.layout, k) - 1e-6);
-  const chestLook = k => state.shed === EIGHT_BIT ? (chestOpen(k) ? 'blockopen' : 'block') : chestOpen(k) ? 'chestopen' : 'chest';
+  const chestLook = k => state.shed === EIGHT_BIT ? (chestOpen(k) ? 'blockopen' : 'block') : HOLIDAY_DEEP[state.shed] ? (chestOpen(k) ? 'giftchestopen' : 'giftchest') : chestOpen(k) ? 'chestopen' : 'chest';
   let clockNow = 0, manual = { yaw: 0, pitch: 0, at: -1e9 }, scoutAt = -1e9, backAt = -1e9, pitchNow = 0, scoutNow = 0;
   function setBoss(sourceCanvas) {
     bossAnim = null;
@@ -1303,7 +1332,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     if (forkChanged && !floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); if (state.shed === EIGHT_BIT) addEightBitPosters(map); }
     if (floorChanged || forkChanged) revealed = new Uint8Array(GRID * GRID);
     if (floorChanged) { map = buildMap(state.floor, state.fork || ''); if (state.shed === 'THE GARAGE') addGarageDoors(map); if (state.shed === EIGHT_BIT) addEightBitPosters(map); textures = makeTextures(PALETTES[state.shed] || PALETTES['GARDEN SHED']); props = propsFor(map.layout, state.floor, state.shed, eveNow()); shown = 0; done = new Set(); }
-    if (floorChanged) { surf = { f: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).f), c: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).c), r: surfaceTex((SURFACES[state.shed] || {}).f === 'carpet' ? 'planks' : 'carpet'), df: surfaceTex('cobble'), dc: surfaceTex('vault') }; if (state.shed === EIGHT_BIT) surf = { ...surf, r: surfaceTex('nesground'), df: surfaceTex('nesstone'), dc: surfaceTex('nessky') }; const ss = sectionSurfaces(state.shed, state.floor); surf.fs = ss.map(x => surfaceTex(x.f)); surf.cs = ss.map(x => surfaceTex(x.c)); }
+    if (floorChanged) { surf = { f: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).f), c: surfaceTex((SURFACES[state.shed] || SURFACES['GARDEN SHED']).c), r: surfaceTex((SURFACES[state.shed] || {}).f === 'carpet' ? 'planks' : 'carpet'), df: surfaceTex(HOLIDAY_DEEP[state.shed]?.f || 'cobble'), dc: surfaceTex(HOLIDAY_DEEP[state.shed]?.c || 'vault') }; if (state.shed === EIGHT_BIT) surf = { ...surf, r: surfaceTex('nesground'), df: surfaceTex('nesstone'), dc: surfaceTex('nessky') }; const ss = sectionSurfaces(state.shed, state.floor); surf.fs = ss.map(x => surfaceTex(x.f)); surf.cs = ss.map(x => surfaceTex(x.c)); }
     bulbs = map.lights || [];
     target = state.phase === 'boss' ? 1 : Math.max(0, Math.min(1, state.pct / 100));
     // Joining partway (or a reload): what's already been walked shows on the map.
@@ -1568,7 +1597,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       let shot = null;
       // (2026-11-22 "rat walks backwards") The models are photographed turning the other way round from the map's
       // angles, so the view index runs backwards (-rel): a side view had the head where the tail should be.
-      if (mdl) { const rel = Math.atan2(pose.y - s.y, pose.x - s.x) - (s.face ?? 0), k = ((Math.round(-rel / (Math.PI / 4)) % 8) + 8) % 8, fr = named === 'rat2' || named === 'bat2' ? 1 : base === 'brazier' ? (tm * 6 | 0) % 2 : 0; shot = mdl.frames[Math.min(fr, mdl.frames.length - 1)][k]; }
+      if (mdl) { const rel = Math.atan2(pose.y - s.y, pose.x - s.x) - (s.face ?? 0), k = ((Math.round(-rel / (Math.PI / 4)) % 8) + 8) % 8, fr = named === 'rat2' || named === 'bat2' ? 1 : base === 'brazier' || base === 'coalbrazier' ? (tm * 6 | 0) % 2 : base === 'lightsball' ? (tm * 3 | 0) % 2 : base === 'toypile' ? (tm * 4 | 0) % 2 : 0; shot = mdl.frames[Math.min(fr, mdl.frames.length - 1)][k]; }
       if (pd && tY < 2.6 && Math.abs(tX / tY) < 0.5 && (!nearPic || tY < nearPic.d)) nearPic = { i: it.i, d: tY };
       const scx = Math.floor((VW / 2) * (1 + tX / tY)); let size = Math.max(2, Math.floor(Math.floor(VH / tY) * (s.kind === 'boss' ? (map.layout.arena ? 1.6 : 1.25) : s.kind === 'eyes' ? 0.3 : pd ? 0.82 : shot ? (MODEL_SIZE[base] || 0.8) : (SPRITE_SIZE[s.kind] || 0.55)) * (s.scale || 1)));
       const floorY = horizon + Math.floor(VH / tY / 2);
@@ -1638,7 +1667,7 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       const deepC = zone && zone[gy * N + gx];
       for (let j = 0; j < 2; j++) {
         const h = ((gx * 73856093) ^ (gy * 19349663) ^ (j * 83492791)) >>> 0, h1 = (h % 997) / 997, h2 = ((h >> 10) % 991) / 991, h3 = ((h >> 20) % 983) / 983;
-        const kind = deepC ? (j ? 'drip' : 'dust') : (j ? AIR[state.shed] || 'dust' : HOLIDAY_SALE[state.shed] && (eve || state.shed === 'THE SNOW GLOBE SHED') ? 'snow' : 'dust');
+        const kind = deepC ? (HOLIDAY_DEEP[state.shed] ? (j ? HOLIDAY_DEEP[state.shed].air : 'dust') : j ? 'drip' : 'dust') : (j ? AIR[state.shed] || 'dust' : HOLIDAY_SALE[state.shed] && (eve || state.shed === 'THE SNOW GLOBE SHED') ? 'snow' : 'dust');
         let x = gx + h1, y = gy + h2, z, col, a = 0.55, len = 1;
         if (kind === 'firefly') { if (Math.sin(tm * 2 + h3 * 20) < 0.2) continue; x += Math.sin(tm * 0.6 + h3 * 9) * 0.3; y += Math.cos(tm * 0.5 + h1 * 9) * 0.3; z = 0.3 + Math.sin(tm * 0.7 + h2 * 9) * 0.15; col = [210, 255, 120]; a = 0.95; }
         else if (kind === 'ember') { z = (h3 + tm * 0.22) % 1; x += Math.sin(tm * 1.7 + h1 * 9) * 0.12; col = [255, 140 + 80 * (1 - z), 40]; a = 0.9 * (1 - z); }

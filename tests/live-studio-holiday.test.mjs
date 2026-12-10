@@ -38,6 +38,19 @@ assert.deepEqual([...F.HOLIDAY_MOMENTS].sort(), Object.values(own).sort());
 const L = F.layoutFor(F.crawlKey(3, true)), kinds = eve => F.propsFor(L, F.crawlKey(3, true), 'THE TOY WORKSHOP', eve).map(p => p.kind);
 assert.ok(kinds(false).includes('table') && !kinds(true).includes('table') && kinds(true).filter(k => k.startsWith('present')).length > kinds(false).filter(k => k.startsWith('present')).length);
 
+// Down in the dungeons (store, 2026-12-10: "add more stuff to the dungeons for next week"): each holiday shed has its
+// own -- stone, floor, ceiling, air and props -- with 3D models for the new props and the chests wrapped as presents.
+{ const PM = await import('../scripts/prop-models.mjs'), names = new Set();
+  for (const shed of set.sheds) { const d = F.HOLIDAY_DEEP[shed]; assert.ok(d && d.name && d.stone.length === 3 && d.props.includes('pic'), shed); names.add(d.name);
+    for (const k of d.props) if (k !== 'pic') assert.ok(PM.MODEL_KINDS.includes(k) || ['candycane', 'snowman', 'toysoldier', 'oven', 'cookietray', 'xtree', 'longboxstack', 'crate', 'longbox', 'shortbox', 'longboxopen'].includes(k), shed + ': ' + k);
+    const below = F.propsFor(F.layoutFor(F.crawlKey(2, true)), F.crawlKey(2, true), shed).map(p => p.kind);
+    assert.ok(!below.includes('coffin') && !below.includes('skeleton') && !below.includes('brazier') && below.includes('coalbrazier') && below.some(k => d.props.includes(k) && k !== 'pic'), shed + ': no plain crypt down there'); }
+  assert.equal(names.size, 7, 'seven different dungeons');
+  for (const k of ['giftchest', 'giftchestopen', 'coalpile', 'minecart', 'icespike', 'frozenbox', 'gumdrop', 'peppermint', 'toypile', 'lightsball', 'coalbrazier', 'naughtylist', 'sled']) assert.ok(PM.MODEL_KINDS.includes(k), 'a 3D ' + k);
+  const src0 = fs.readFileSync('scripts/shed-crawl-fp.mjs', 'utf8');
+  assert.ok(src0.includes("HOLIDAY_DEEP[state.shed] ? (chestOpen(k) ? 'giftchestopen' : 'giftchest')") && src0.includes("df: surfaceTex(HOLIDAY_DEEP[state.shed]?.f || 'cobble')"));
+  assert.ok(!/Math\.random/.test(fs.readFileSync('scripts/prop-models.mjs', 'utf8'))); }
+
 // The regulars in holiday outfits: a layer over their own art, the same art otherwise.
 for (const id of set.bosses) { const s = B.holidaySvg(id); assert.ok(s.startsWith(B.bossById(id).svg.replace(/<\/svg>$/, '')) && s.length > B.bossById(id).svg.length, id); }
 assert.equal(B.holidaySvg('scalper'), B.bossById('scalper').svg);
