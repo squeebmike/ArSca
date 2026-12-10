@@ -98,7 +98,7 @@ for(const skill of ['learner','regular','practiced']){
 }
 // KEYWORD UPGRADE: prowess, ward, toxic, evasion lines, must-attack, can't be countered, mana creatures, any-color
 // lands, landfall, and Scryfall's keyword list as a second check.
-assert.equal(kind({...creature('Smith','{1}{W}',2,2,'Flying'),keywords:['Flying','Bargain']}),'manual','a keyword Scryfall lists but we do not handle keeps the card manual');
+assert.equal(kind({...creature('Smith','{1}{W}',2,2,'Flying'),keywords:['Flying','Plot']}),'manual','a keyword Scryfall lists but we do not handle keeps the card manual');
 assert.equal(E.support({...creature('Odd','{1}{W}',2,2,'Flying\nWhenever you gain life, draw a card.')}).line,'Whenever you gain life, draw a card.','the unread line is reported');
 {const s=table();lands(s,0,mountain,2);const monk=put(s,0,creature('Monk','{1}{R}',1,2,'Prowess')),bolt=put(s,0,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');E.cast(s,0,bolt.id,'player1');assert.equal(E.pw(monk),2);both(s);assert.equal(s.players[1].life,17);}
 {const s=table();lands(s,0,mountain,2);const warded=put(s,1,creature('Warded','{2}{G}',2,2,'Ward {2}')),shock=put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand');
