@@ -14,7 +14,7 @@ const oldSource=execFileSync('git',['show',revision+':scripts/mtg/deck-lab-match
 const {deckLabEngineSource}=await import('data:text/javascript;base64,'+Buffer.from(oldSource).toString('base64'));
 const oldEngine=new Function(deckLabEngineSource+'return Engine;')();
 const all=new Map();
-for(const list of lists.length?lists:['standard','top1000'])for(const card of load(list))all.set(card.name,card);
+for(const list of lists.length?lists:['standard','commander'])for(const card of load(list))all.set(card.name,card);
 const added=[],lost=[];
 let before=0,after=0;
 for(const card of all.values()){

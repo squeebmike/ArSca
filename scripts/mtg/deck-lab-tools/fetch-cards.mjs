@@ -1,17 +1,51 @@
-// Downloads card lists from Scryfall into .deck-lab-cards/ (slowly: one request every 600 ms).
-//   node scripts/mtg/deck-lab-tools/fetch-cards.mjs standard     -> every Standard-legal card
-//   node scripts/mtg/deck-lab-tools/fetch-cards.mjs top1000      -> the 1000 most-played Commander cards (EDHREC order)
-// It only writes a file when every page arrived.
+// Download a Scryfall Oracle snapshot and keep only the fields used by the coverage tools.
 import fs from 'node:fs';
+import {createInterface} from 'node:readline';
+import {Readable} from 'node:stream';
+import {createGunzip} from 'node:zlib';
 import {DATA} from './engine.mjs';
-const which=process.argv[2]||'standard';
-const q={standard:'legal:standard',top1000:'legal:commander'}[which];if(!q){console.log('use: standard | top1000');process.exit(1);}
-const max=which==='top1000'?1000:Infinity,wait=ms=>new Promise(r=>setTimeout(r,ms)),H={headers:{'User-Agent':'DeckLabTest/1.0',Accept:'application/json'}};
-let url='https://api.scryfall.com/cards/search?unique=cards'+(which==='top1000'?'&order=edhrec':'')+'&q='+encodeURIComponent(q),all=[],total=0;
-while(url&&all.length<max){let r=await fetch(url,H);
- if(r.status===429){console.log('rate limited, waiting 70 s');await wait(70000);r=await fetch(url,H);}
- if(!r.ok){console.log('status',r.status,'- not saving');process.exit(1);}
- const j=await r.json();total=j.total_cards;all.push(...j.data.map(c=>({name:c.name,type_line:c.type_line,mana_cost:c.mana_cost,cmc:c.cmc,power:c.power,toughness:c.toughness,loyalty:c.loyalty,produced_mana:c.produced_mana,oracle_text:c.oracle_text,layout:c.layout,color_identity:c.color_identity,card_faces:c.card_faces?.map(f=>({name:f.name,mana_cost:f.mana_cost,type_line:f.type_line,oracle_text:f.oracle_text,power:f.power,toughness:f.toughness,loyalty:f.loyalty})),keywords:c.keywords,legalities:{standard:c.legalities.standard,commander:c.legalities.commander}})));
- url=j.has_more?j.next_page:null;await wait(600);}
-if(max===Infinity&&all.length<total){console.log('incomplete',all.length,'of',total,'- not saving');process.exit(1);}
-fs.mkdirSync(DATA,{recursive:true});fs.writeFileSync(new URL(which+'.json',DATA),JSON.stringify(all.slice(0,max)));console.log(which,Math.min(all.length,max),'cards saved');
+
+const which=process.argv[2]||'all';
+const supported=['all','standard','commander','top1000'];
+if(!supported.includes(which))throw Error('Use one of: '+supported.join(', '));
+const headers={'User-Agent':'TheManaPocket/1.0 (Deck Lab coverage audit)',Accept:'application/json'};
+
+async function getJson(url){
+ const r=await fetch(url,{headers,signal:AbortSignal.timeout(180000)});
+ if(!r.ok)throw Error('Scryfall HTTP '+r.status+' for '+new URL(url).hostname);
+ return r.json();
+}
+
+const bulk=await getJson('https://api.scryfall.com/bulk-data/oracle-cards');
+const download=new URL(bulk.jsonl_download_uri||bulk.download_uri);
+if(download.protocol!=='https:'||download.hostname!=='data.scryfall.io')throw Error('Unexpected Oracle data host');
+const cards=bulk.jsonl_download_uri?await readJsonLines(download):await getJson(download);
+if(!Array.isArray(cards)||!cards.length||cards.some(c=>!c.name||!c.legalities))throw Error('Incomplete Oracle data');
+
+async function readJsonLines(url){
+ const r=await fetch(url,{headers:{...headers,Accept:'*/*'},signal:AbortSignal.timeout(180000)});
+ if(!r.ok)throw Error('Scryfall HTTP '+r.status+' for '+url.hostname);
+ const stream=Readable.fromWeb(r.body);
+ const input=url.pathname.endsWith('.gz')&&!r.headers.get('content-encoding')?stream.pipe(createGunzip()):stream;
+ const records=[];
+ for await(const line of createInterface({input,crlfDelay:Infinity}))if(line.trim())records.push(JSON.parse(line));
+ return records;
+}
+
+const format=which==='top1000'?'commander':which;
+const formats=which==='all'?['standard','commander']:[format];
+const fields=['name','type_line','mana_cost','cmc','power','toughness','loyalty','produced_mana','oracle_text','layout','color_identity','keywords'];
+const faceFields=['name','mana_cost','type_line','oracle_text','power','toughness','loyalty'];
+const select=(card,keys)=>Object.fromEntries(keys.filter(k=>card[k]!==undefined).map(k=>[k,card[k]]));
+fs.mkdirSync(DATA,{recursive:true});
+for(const name of formats){
+ let legal=cards.filter(card=>card.legalities[name]==='legal');
+ if(which==='top1000')legal=legal.sort((a,b)=>(a.edhrec_rank??Infinity)-(b.edhrec_rank??Infinity)).slice(0,1000);
+ if(!legal.length)throw Error('Scryfall returned no '+name+'-legal cards');
+ const data=legal.map(card=>({...select(card,fields),card_faces:card.card_faces?.map(f=>select(f,faceFields)),
+  legalities:{standard:card.legalities.standard,commander:card.legalities.commander}}));
+ const file=new URL((which==='top1000'?which:name)+'.json',DATA),tmp=new URL(file.href+'.tmp');
+ fs.writeFileSync(tmp,JSON.stringify(data));
+ fs.renameSync(tmp,file);
+ console.log(name,data.length,'cards saved from snapshot',bulk.updated_at);
+}

@@ -76,6 +76,33 @@ assert.equal(await handleDeckLabApi(new Request('https://x/deck-lab'),env,deps),
 
 // Page and browser script.
 new Function(builderClient);
+const elements=new Map(), handlers={};
+const element=id=>{
+ if(!elements.has(id))elements.set(id,{value:'',addEventListener:(type,fn)=>{handlers[id+':'+type]=fn;}});
+ return elements.get(id);
+};
+element('dl-format').value='commander';
+const requestedPages=[];
+new Function('document','localStorage','fetch',builderClient)(
+ {getElementById:element,addEventListener:(type,fn)=>{handlers[type]=fn;}},
+ {getItem:()=>null},
+ async url=>{
+  const page=Number(url.searchParams.get('page'));
+  requestedPages.push([url.searchParams.get('q'),page]);
+  return new Response(JSON.stringify({total_cards:2,has_more:page===1,data:[{name:page===1?'First match':'Later match'}]}));
+ }
+);
+const click=id=>{const button={id,dataset:{},closest:()=>button};return handlers.click({target:button});};
+await click('dlb-browse');
+assert.equal(element('dlb-next').disabled,false);
+await click('dlb-next');
+assert.match(element('dlb-results').innerHTML,/Later match/);
+assert.equal(element('dlb-next').disabled,true);
+await click('dlb-prev');
+assert.match(element('dlb-results').innerHTML,/First match/);
+element('dl-format').value='standard';
+await handlers['dl-format:change']();
+assert.deepEqual(requestedPages,[['legal:commander',1],['legal:commander',2],['legal:commander',1],['legal:standard',1]]);
 const html = deckLabBody();
 assert(html.includes('id="dl-builder"') && html.includes(builderHtml.slice(0,60)));
 assert(html.includes('/deck-lab/builder.js'));
