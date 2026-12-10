@@ -193,8 +193,17 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
 {const s=table();lands(s,0,plains,7);s.players[0].field.slice(0,7).forEach(l=>{l.name='Mox';l.type_line='Land';l.oracle_text='{T}: Add {W} or {B}.';});const st=put(s,0,N.shroud,'hand');E.cast(s,0,st.id);both(s);assert.equal(s.players[1].life,18);
  const on=s.players[0].field.find(c=>c.id===st.id);on.sick=false;toCombat(s);E.attack(s,0,[on.id]);assert.equal(s.players[1].life,16);}
 
+// PREPARE: enters prepared; casting the copy unprepares it and the copy goes nowhere.
+{const eater={name:'Adventurous Eater // Have a Bite',type_line:'Creature — Human Warlock // Sorcery',mana_cost:'{2}{B} // {B}',cmc:3,power:'3',toughness:'2',layout:'prepare',card_faces:[{name:'Adventurous Eater',mana_cost:'{2}{B}',type_line:'Creature — Human Warlock',oracle_text:"This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",power:'3',toughness:'2'},{name:'Have a Bite',mana_cost:'{B}',type_line:'Sorcery',oracle_text:'Put a +1/+1 counter on target creature. You gain 1 life.'}]};
+ assert.notEqual(kind(eater),'manual','prepare card automated');assert.ok(E.support(eater).prepare,'has a prepared spell');
+ const s=table();lands(s,0,swamp,4);const e=put(s,0,eater,'hand');E.cast(s,0,e.id);both(s);const on=s.players[0].field.find(c=>c.id===e.id);assert.equal(on.prepared,true,'enters prepared');
+ const life=s.players[0].life,gy=s.players[0].graveyard.length;E.cast(s,0,on.id,on.id,null,{prepared:true});assert.equal(on.prepared,false,'casting unprepares');both(s);
+ assert.equal(s.players[0].life,life+1);assert.equal(on.counters?.['+1/+1']||on.counters?.p1p1||E.pw(on)-3,1,'counter landed');assert.equal(s.players[0].graveyard.length,gy,'copy goes nowhere');
+ assert.throws(()=>E.cast(s,0,on.id,on.id,null,{prepared:true}),/not prepared/);}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
 assert.ok(deckLabClient.includes('Play land from graveyard'));
+assert.ok(deckLabClient.includes('Cast prepared copy'));
 console.log('deck-lab chosen/equipment/modal ok');

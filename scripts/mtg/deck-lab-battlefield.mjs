@@ -164,6 +164,10 @@ function cardActions(c,zone,button){
  const name=id=>id==='player0'?'You':id==='player1'?'Opponent':(locate(id)?.c.name||'target');
  if(zone==='hand'&&prof.overload&&me.hand.includes(c)){const v={...c,abilityProfile:{...prof,target:null,effects:prof.overload.effects,advCost:prof.overload.cost,isOverload:true,overload:null}};
   button('Overload '+prof.overload.cost+' · hits every one you don’t control',()=>act(()=>Engine.cast(state,0,c.id,null,null,{overload:true})),!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase)&&!!Engine.payment(me,Engine.costFor(state,0,v,null)));}
+ // PREPARED: cast a copy of the creature's spell.
+ if(zone==='field'&&c.prepared&&prof.prepare&&me.field.includes(c)){const pr=prof.prepare,v={id:'prep-view',name:pr.advName,type_line:c.card_faces?.[1]?.type_line||'',mana_cost:pr.advCost,abilityProfile:pr},ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase);
+  if(!pr.target)button('Cast prepared copy · '+v.name+' '+v.mana_cost,()=>act(()=>Engine.cast(state,0,c.id,null,null,{prepared:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,null)));
+  else for(const t of Engine.targets(state,0,v))button('Cast prepared '+v.name+' '+v.mana_cost+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{prepared:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,t)));}
  if(zone==='hand'&&prof.cycling)button('Cycle '+prof.cycling+' · discard it, draw a card',()=>act(()=>Engine.cycle(state,0,c.id)),!state.pending&&state.priority===0&&!!Engine.payment(me,prof.cycling));
  if(zone==='field'&&prof.vehicle&&me.field.includes(c)){const ids=Engine.crewPick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);
   button(c.crewed?'Crewed · it’s a creature this turn':'Crew '+prof.vehicle.crew+(names.length?' · tap '+names.join(', '):' · not enough creature power'),()=>act(()=>Engine.crew(state,0,c.id,ids)),!c.crewed&&Engine.canCrew(state,0,c));}
