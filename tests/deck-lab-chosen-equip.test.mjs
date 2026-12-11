@@ -1347,6 +1347,37 @@ for(const grows of [false,true]){
  assert.ok(s.players[1].hand.includes(first));assert.ok(second.tapped&&second.frozen);
 }
 
+// Global Sliver bonuses apply to both sides and disappear with their source.
+{const s=table();
+ const muscle=put(s,0,creature('Muscle Sliver','{1}{G}',1,1,'All Sliver creatures get +1/+1.','Creature — Sliver'));
+ const winged=put(s,1,creature('Winged Sliver','{1}{U}',1,1,'All Sliver creatures have flying.','Creature — Sliver'));
+ const ally=put(s,0,elf('Ordinary Elf'));
+ E.check(s);assert.equal(E.pw(winged),2);assert.equal(E.pw(muscle),2);assert.equal(E.pw(ally),2);
+ assert.equal(E.has(muscle,'flying'),true);assert.equal(E.has(ally,'flying'),false);
+ s.players[0].field=s.players[0].field.filter(c=>c!==muscle);E.check(s);assert.equal(E.pw(winged),1);
+}
+
+// Sacrificing the artifact is the cost, and the damage still goes on the stack.
+{const s=table();lands(s,0,forest,3);
+ const trap=put(s,0,{name:'Bear Trap',type_line:'Artifact',mana_cost:'{1}',
+  oracle_text:'{3}, {T}, Sacrifice this artifact: It deals 3 damage to target creature.'});
+ const victim=put(s,1,goblin('Trap target',2,3));
+ E.activate(s,0,trap.id,0,victim.id);assert.ok(s.players[0].graveyard.includes(trap));
+ assert.ok(s.players[1].field.includes(victim));both(s);assert.ok(s.players[1].graveyard.includes(victim));
+}
+
+// The discount still counts creatures that attacked and subsequently left combat.
+{const s=table();lands(s,0,mountain,2);
+ const a=put(s,0,elf('Attacker A')),b=put(s,0,elf('Attacker B'));
+ const target=put(s,1,goblin('Frenzy target',5,5));
+ const spell=put(s,0,{name:'Witchstalker Frenzy',type_line:'Instant',mana_cost:'{3}{R}',
+  oracle_text:'Witchstalker Frenzy costs {1} less to cast for each creature that attacked this turn.\nWitchstalker Frenzy deals 5 damage to target creature.'},'hand');
+ assert.equal(E.costFor(s,0,spell,target.id),'{3}{R}');
+ toCombat(s);E.attack(s,0,[a.id,b.id]);s.attackers=[];s.phase='main2';
+ assert.equal(E.costFor(s,0,spell,target.id),'{1}{R}');
+ E.cast(s,0,spell.id,target.id);both(s);assert.ok(s.players[1].graveyard.includes(target));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
