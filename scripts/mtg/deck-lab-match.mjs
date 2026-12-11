@@ -607,6 +607,21 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+  if(m=/^Opus — Whenever you cast an instant or sorcery spell, (.+)$/.exec(line)){
+   const discard=/^Draw a card\. Then discard a card unless five or more mana was spent to cast that spell\.$/i.test(m[1]);
+   if(discard)return hook({on:'opus',normal:{target:null,effects:[{t:'draw',n:1},{t:'discard',n:1,who:'self'}]},
+    increased:{target:null,effects:[{t:'draw',n:1}]},text:line});
+   const split=/^(.+?\.) If five or more mana was spent to cast that spell, (.+)$/.exec(m[1]);
+   if(split){
+    const instead=/ instead\.$/.test(split[2]),normal=effects(split[1]);
+    const text=split[2].replace(/ instead\.$/,'.').replace(/^that player mills /i,'Target player mills ');
+    const increased=effects(text);
+    if(normal&&increased&&(!increased.target||normal.target===increased.target)){
+     return hook({on:'opus',normal,increased:{target:increased.target||normal.target,
+      effects:instead?increased.effects:[...normal.effects,...increased.effects]},text:line});
+    }
+   }
+  }
   if(m=/^Firebending X, where X is (CARDNAME['’]s power|the number of creatures you control)\.$/.exec(line)){
    return hook({on:'firebending',amount:m[1].startsWith('CARDNAME')?'power':'creatures'});
   }
@@ -718,6 +733,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Solved'&&p.caseProfile||
     k==='Level Up'&&p.leveler||
     k==='Prototype'&&p.prototypeCost||
+    k==='Increment'&&p.increment||k==='Opus'&&p.hooks?.some(h=>h.on==='opus')||
     k==='Harmonize'&&p.harmonize||
     k==='Mayhem'&&p.mayhem!=null||
     k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||
@@ -956,6 +972,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^Cascade(?:, cascade)*$/.test(l)){extra.cascade=l.split(', ').length;return false;}
    if(l==='Rebound'){extra.rebound=true;return false;}
    if(mm=new RegExp('^Foretell '+COST+'$').exec(l)){extra.foretell=mm[1];return false;}
+   if(l==='Increment'){extra.increment=true;return false;}
    if(mm=new RegExp('^Harmonize '+COST+'$').exec(l)){extra.harmonize=mm[1].replaceAll('{'+XMARK+'}','{X}');return false;}
    if(mm=/^If CARDNAME['’]s mayhem cost was paid, (.+) instead\.$/.exec(l)){
     const r=effects(mm[1]);if(r&&!r.target){extra.mayhemEffects=r.effects;return false;}
@@ -2280,6 +2297,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(fromCmd){c.commandCasts=(c.commandCasts||0)+1;log(s,c.name+' is cast from the command zone.');}c.onAdventure=false;c.mayPlay=0;delete c.warpExiledTurn;delete c.plottedTurn;delete c.foretoldTurn;s.stack.push({card:c,controller:p,target:tk?target:null,...(fromGrave?{fromGrave:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(grave==='mayhem'?{viaMayhem:true}:{}),...(c.isPrepCopy?{copy:true}:{}),...(fb||['jumpstart','aftermath','harmonize'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...(prof.rebound&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
   // STORM: a copy for each spell cast before it this turn (copies keep the target).
   if(has(c,'storm')&&s.spellsThisTurn>1){const n=s.spellsThisTurn-1;for(let k=0;k<n;k++)s.stack.push({card:{...c,id:c.id+'-storm'+k},controller:p,target:tk?target:null,copy:true,...(prof.modes?{mode}:{})});log(s,'Storm: '+n+' cop'+(n>1?'ies':'y')+' of '+c.name+'.');}
+  const manaSpent=pay.manaSpent||0;
+  for(const f of x.field)if(support(f).increment&&(manaSpent>pw(f)||manaSpent>tg(f)))
+   queueRulesTrigger(s,p,f,{text:'Increment',effects:[{t:'increment',n:manaSpent,entry:f.entrySerial}]});
+  if(castMatches('instant-sorcery',c,kicked))for(const {f,h} of hooksOf(x,'opus'))
+   queueRulesTrigger(s,p,f,{...(manaSpent>=5?h.increased:h.normal),text:h.text});
   for(const r of prof.selfCast||[])if(!r.kicked||kicked)queueRulesTrigger(s,p,c,r);
   if(prof.cascade){
    const cap=manaValueOfCost(costOf(c))+X-1;
@@ -2709,6 +2731,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      x.pool=[...(x.pool||[]),...Array.from({length:n},()=>({id:'pool-'+(s.poolSerial=(s.poolSerial||0)+1),cols:['R'],combat:true}))];
      log(s,source.name+' adds '+n+' red mana for this combat.');
     }
+    continue;
+   }
+   if(e.t==='increment'){
+    const c=onField(s,source.id);
+    if(c&&c.entrySerial===e.entry&&(e.n>pw(c)||e.n>tg(c)))addCounters(c,{'+1/+1':1});
     continue;
    }
    if(e.t==='levelUp'){

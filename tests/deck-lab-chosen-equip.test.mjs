@@ -1229,6 +1229,27 @@ for(const withMana of [false,true]){
  assert.equal(saga.counters?.lore,undefined);assert.equal(s.players[0].exile.includes(saga),false);
 }
 
+// Increment compares power and toughness both when the spell is cast and when the trigger resolves.
+{const s=table();lands(s,0,forest,5);
+ const scholar=put(s,0,{...creature('Topiary Lecturer','{2}{G}',1,2,'Increment'),keywords:['Increment']});
+ const small=put(s,0,creature('Two-mana creature','{1}{G}',1,1),'hand');
+ const large=put(s,0,creature('Three-mana creature','{2}{G}',2,2),'hand');
+ E.cast(s,0,small.id);assert.equal(s.stack.length,2);
+ scholar.boost=2;both(s);assert.equal(scholar.counters?.['+1/+1'],undefined);
+ both(s);scholar.boost=0;E.cast(s,0,large.id);both(s);
+ assert.equal(scholar.counters['+1/+1'],1);
+}
+
+// Opus distinguishes five mana spent from the printed mana value of the spell.
+{const s=table();lands(s,0,mountain,5);
+ put(s,0,creature('Thunderdrum Soloist','{3}{R}',2,3,
+ 'Reach\nOpus — Whenever you cast an instant or sorcery spell, this creature deals 1 damage to each opponent. If five or more mana was spent to cast that spell, this creature deals 3 damage to each opponent instead.'));
+ const big=put(s,0,{name:'Practice Opus',type_line:'Instant',mana_cost:'{4}{R}',oracle_text:'Draw a card.'},'hand');
+ const free=put(s,0,{...big,name:'Free Opus',id:undefined,owner:undefined,plottedTurn:s.turn-1},'exile');
+ E.cast(s,0,free.id);both(s);assert.equal(s.players[1].life,19);both(s);
+ E.cast(s,0,big.id);both(s);assert.equal(s.players[1].life,16);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
