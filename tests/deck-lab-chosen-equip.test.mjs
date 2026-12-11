@@ -2222,6 +2222,28 @@ for(const flying of [false,true]){
  both(s);assert.equal(ally.counters['+1/+1'],2);
 }
 
+// The targeted opponent chooses which of their own cards to exile.
+{
+ const s=table();s.mode='rules';
+ const first=put(s,1,elf('First'),'hand'),second=put(s,1,goblin('Second'),'hand');
+ const agent=put(s,0,creature('Unscrupulous Agent','{0}',1,1,'When Unscrupulous Agent enters, target opponent exiles a card from their hand.'),'hand');
+ E.cast(s,0,agent.id);both(s);both(s);
+ assert.equal(s.pending.controller,1);assert.deepEqual(s.pending.ids,[first.id,second.id]);
+ assert.throws(()=>E.lookDone(s,0,[second.id]),/Nothing to look at/);
+ E.lookDone(s,1,[second.id]);
+ assert.ok(s.players[1].exile.includes(second));assert.ok(s.players[1].hand.includes(first));
+}
+
+// Only lands milled by this entry effect may be recovered.
+for(const takeLand of [false,true]){
+ const s=table(),old=put(s,0,forest,'graveyard');
+ const land=put(s,0,mountain,'library');s.players[0].library=[land,...s.players[0].library.slice(0,2)];
+ const wayfarer=put(s,0,creature('Ainok Wayfarer','{0}',1,1,"When Ainok Wayfarer enters, mill three cards. You may put a land card from among them into your hand. If you don't, put a +1/+1 counter on Ainok Wayfarer."),'hand');
+ E.cast(s,0,wayfarer.id);both(s);assert.ok(!s.pending.ids.includes(old.id));
+ E.lookDone(s,0,[takeLand?land.id:'decline']);
+ assert.equal(s.players[0].hand.includes(land),takeLand);assert.equal(E.pw(wayfarer),takeLand?1:2);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

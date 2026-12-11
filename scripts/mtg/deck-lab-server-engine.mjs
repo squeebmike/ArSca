@@ -226,6 +226,8 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^return (up to one )?target (creature|permanent|nonland permanent) card from your graveyard to (your hand|the battlefield)$/i.exec(t))return {e:{t:/hand/.test(m[3])?'regrow':'reanimate'},target:'gy-own-'+(m[2].toLowerCase()==='creature'?'creature':m[2].toLowerCase()==='permanent'?'perm':'nonlandperm'),optional:!!m[1]};
   if(m=/^exile (?:up to one )?target card from a graveyard$/i.exec(t))return {e:{t:'exileCard'},target:'gy-any'};
+  if(/^target opponent exiles a card from their hand$/i.test(t))
+   return {e:{t:'exileOwnHandCard'},target:'opponent'};
   if(m=/^exile target player's graveyard$/i.exec(t))return {e:{t:'exileGy'},target:'player'};
   if(m=/^target creature (?:an opponent controls|you don't control) gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:[]},target:'creature-opp'};
   if(m=/^CARDNAME deals (\d+) damage to target creature(?: or planeswalker)?\. If that creature(?: or planeswalker)? would die this turn, exile it instead$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),exileIfDies:true},target:'creature'};
@@ -727,6 +729,13 @@ export function createDeckLabServerEngine(){
   }
   if(/^Distribute two \+1\/\+1 counters among one or two target creatures you control\.?$/i.test(text))
    return {target:['creature-own','?creature-own'],effects:[{t:'distributeTwo'}]};
+  const millLand=/^Mill (two|three|four|\d+) cards\. You may put a land card from among them into your hand\. If you don['’]t, put (a|one|two|\d+) \+1\/\+1 counters? on CARDNAME\.?$/i.exec(text);
+  if(millLand)return {target:null,effects:[{t:'millLandOrCounters',n:num(millLand[1]),counters:num(millLand[2])}]};
+  const discardTail=/^(.+?)\. (You may discard a card\. If you do, .+)$/i.exec(text);
+  if(discardTail){
+   const base=effects(discardTail[1]),offer=effects(discardTail[2]);
+   if(base&&offer&&!offer.target)return {target:base.target,effects:[...base.effects,...offer.effects]};
+  }
   const attackCounters=/^Put an? \+1\/\+1 counter on target attacking creature\. It gains (.+?) until end of turn\.?$/i.exec(text);
   if(attackCounters){
    const kw=kwList(attackCounters[1]);
@@ -868,6 +877,7 @@ export function createDeckLabServerEngine(){
   if(m=/^you['’]ve cast (two|three|four) or more spells this turn$/i.exec(text))return {kind:'castCount',n:num(m[1])};
   if(/^you haven['’]t cast a spell from your hand this turn$/i.test(text))return {kind:'noHandSpell'};
   if(/^you cast it$|^it was cast$/i.test(text))return {kind:'enteredCast'};
+  if(/^a creature is attacking you$/i.test(text))return {kind:'attackedByCreature'};
   if(/^you attacked this turn$/i.test(text))return {kind:'attacked'};
   if(/^a permanent left the battlefield under your control this turn$/i.test(text))return {kind:'left'};
   if(/^a nonland permanent left the battlefield this turn or a spell was warped this turn$/i.test(text))return {kind:'void'};
@@ -1524,6 +1534,9 @@ export function createDeckLabServerEngine(){
    }
    if(mm=/^(?:Void — )?CARDNAME costs \{(\d+)\} less to cast if (.+)\.$/.exec(l)){
     const cond=readCondition(mm[2]);if(cond){extra.less=[...(extra.less||[]),{n:Number(mm[1]),cond}];return false;}
+   }
+   if(mm=/^CARDNAME enters(?: the battlefield)? with (a|one|two|\d+) \+1\/\+1 counters? on it if an opponent lost life this turn\.$/.exec(l)){
+    extra.opponentLostLifeCounters=num(mm[1]);return false;
    }
    if(mm=/^CARDNAME enters( tapped)? (?:and )?with (.+) on (?:it|him|her)\.$/.exec(l)){
     const counters=readCounters(mm[2]);
@@ -2191,6 +2204,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function lifeWatch(s){if(!s.lifeSeen){s.lifeSeen=s.players.map(x=>x.life);return;}for(let k=0;k<20;k++){const lost=s.players.map((x,i)=>Math.max(0,(s.lifeSeen[i]??x.life)-x.life));s.lifeSeen=s.players.map(x=>x.life);if(!lost.some(Boolean))return;let any=false;s.players.forEach((y,j)=>{if(y.eliminated)return;for(const {f} of hooksOf(y,'oppLose')){const n=lost.reduce((t,v,i)=>t+(i!==j?v:0),0);if(n>0){any=true;log(s,f.name+': '+(j?who(s,j)+' gains ':'you gain ')+n+' life.');gainLife(s,j,n);}}});if(!any)return;}}
  function loseLife(s,x,n){
   x.life-=n;
+  if(n>0)x.lifeLostTurn=s.turn;
   const active=s.players[s.active];
   if(n>0&&x!==active&&active?.speed>0&&active.speed<4&&active.speedTurn!==s.turn){
    active.speedTurn=s.turn;active.speedTrigger=true;
@@ -3523,7 +3537,28 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   apply(s,p,L.source,rest,L.target);
  }
+ function exileFromHand(s,p,id){
+  const x=s.players[p],i=x.hand.findIndex(c=>c.id===id);
+  if(i<0)return;
+  const [c]=x.hand.splice(i,1);x.exile.push(c);log(s,who(s,p)+' exiles '+c.name+' from hand.');
+ }
+ function finishMillLand(s,p,source,e,id){
+  const x=s.players[p],i=id==='decline'?-1:x.graveyard.findIndex(c=>c.id===id);
+  if(i>=0){const [c]=x.graveyard.splice(i,1);x.hand.push(c);log(s,c.name+' goes to hand.');}
+  else{
+   const c=onField(s,source.id);
+   if(c&&c.entrySerial===e.entry)addCounters(c,{'+1/+1':e.counters});
+  }
+ }
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='exileOwnHandCard'){
+   exileFromHand(s,p,id);
+   apply(s,L.caster,L.source,L.rest,L.target);return;
+  }
+  if(L.choice.t==='millLandOrCounters'){
+   finishMillLand(s,p,L.source,L.choice,id);
+   apply(s,p,L.source,L.rest,L.target);return;
+  }
   if(L.choice.t==='returnByColor'){
    const c=s.players[p].field.find(c=>c.id===id);
    if(c){leaveField(s,c,'hand');log(s,c.name+' returns to its owner’s hand.');}
@@ -4139,6 +4174,26 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='millHalf'){if(tp!==null)mill(s,tp,Math.floor(s.players[tp].library.length/2));continue;}
+   if(e.t==='exileOwnHandCard'){
+    if(tp===null)continue;
+    const x=s.players[tp];
+    if(!x.hand.length)continue;
+    if(x.hand.length===1||s.mode==='bot'&&tp===1){exileFromHand(s,tp,botDiscard(x,1)[0]);continue;}
+    const choices=x.hand.map(c=>({id:c.id,label:c.name,card:c}));
+    s.pending={kind:'look',mode:'effectChoice',controller:tp,caster:p,name:source.name+' · Exile a card from your hand',
+     ids:choices.map(c=>c.id),choices,source:{id:source.id,name:source.name},choice:e,rest:list.slice(i+1),target:allTargets};return;
+   }
+   if(e.t==='millLandOrCounters'){
+    const x=s.players[p],cards=x.library.splice(0,e.n),entry=onField(s,source.id)?.entrySerial;
+    placeInGraveyard(s,x,cards);log(s,who(s,p)+' mills '+cards.length+' cards.');
+    const lands=cards.filter(c=>isLand(c)&&x.graveyard.includes(c)),choice={...e,entry};
+    if(!lands.length||s.mode==='bot'&&p===1){
+     finishMillLand(s,p,source,choice,lands[0]?.id||'decline');continue;
+    }
+    const choices=[...lands.map(c=>({id:c.id,label:c.name,card:c})),{id:'decline',label:'Put counters on '+source.name}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,choice,
+     source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
+   }
    if(e.t==='recoverCreature'){
     const cards=s.players[p].graveyard.filter(isCreature);if(!cards.length)continue;
     const choices=cards.map(c=>({id:c.id,label:'Return '+c.name+' to hand'}));
@@ -4408,6 +4463,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'gainedLife': return x.lifeGained?.turn===s.turn&&x.lifeGained.n>=cond.n;
    case 'instantSorceryCount': return x.isCastTurn===s.turn&&x.isCasts>=cond.n;
    case 'enteredCast': return !!cast;
+   case 'attackedByCreature': return s.attackers.some(id=>s.defOf?.[id]===p&&!s.attackAt?.[id]&&onField(s,id));
    case 'attacked': return s.raid===s.turn&&s.active===p;
    case 'noHandSpell': return x.handSpellTurn!==s.turn;
    case 'castCount': return x.spellTurn===s.turn&&x.spellsCast>=cond.n;
@@ -4508,6 +4564,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const x=s.players[p];x.nonlandEntries=x.nonlandEntryTurn===s.turn?(x.nonlandEntries||0)+1:1;x.nonlandEntryTurn=s.turn;
  }
  applyEntryCounters(c);
+ const bonus=support(c).opponentLostLifeCounters;
+ if(bonus&&s.players.some((x,i)=>i!==p&&x.lifeLostTurn===s.turn))addCounters(c,{'+1/+1':bonus});
  if(support(c).room&&c.roomDoors===undefined)c.roomDoors=0;
  if(support(c).bounceArrival)queueRulesTrigger(s,p,c,support(c).bounceArrival);
  if(support(c).tapEnchanted)queueRulesTrigger(s,p,c,{text:'When CARDNAME enters, tap enchanted creature.',effects:[{t:'attachedEffect',tap:true,entry:c.entrySerial,last:attachment(s,c)}]});
