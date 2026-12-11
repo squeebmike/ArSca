@@ -2244,6 +2244,32 @@ for(const takeLand of [false,true]){
  assert.equal(s.players[0].hand.includes(land),takeLand);assert.equal(E.pw(wayfarer),takeLand?1:2);
 }
 
+// Conspire taps eligible creatures and allows the copy to choose a new target.
+{
+ const s=table(),red=put(s,0,goblin('Red',1,1),'field',{sick:true}),green=put(s,0,elf('Green',1,1));
+ lands(s,0,mountain,1);
+ const trail=put(s,0,{name:'Burn Trail',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'Burn Trail deals 3 damage to any target.\nConspire',keywords:['Conspire']},'hand');
+ assert.deepEqual(E.conspireChoices(s,0,trail),[red]);
+ assert.throws(()=>E.cast(s,0,trail.id,'player1',null,{conspire:[red.id,green.id]}),/Conspire/);
+ assert.equal(red.tapped,false);
+ const ally=put(s,0,goblin('Other'));
+ E.cast(s,0,trail.id,'player1',null,{conspire:[red.id,ally.id]});
+ assert.ok(red.tapped&&ally.tapped);
+ both(s);assert.ok(s.pending?.ids.includes('player0'));
+ E.targetDone(s,0,'player0');
+ both(s);both(s);
+ assert.equal(s.players[0].life,17);assert.equal(s.players[1].life,17);
+}
+
+// A provider grants Conspire only for spells with a matching color and type.
+{
+ const s=table();
+ put(s,0,creature('Wort','{R}{G}',3,3,'Each red or green instant or sorcery spell you cast has conspire.'));
+ const bolt=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ const draw=put(s,0,{name:'Study',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card.'},'hand');
+ assert.equal(E.conspireCount(s,0,bolt),1);assert.equal(E.conspireCount(s,0,draw),0);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
