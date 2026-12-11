@@ -180,7 +180,20 @@ function renderCasting(add){
  const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c,0,castZone(c),intent);
  add('Cancel casting',()=>{intent=null;render();});
 }
-function selectBlocker(id,attacker){for(const key of Object.keys(blocking)){blocking[key]=blocking[key].filter(x=>x!==id);if(!blocking[key].length)delete blocking[key];}blocking[attacker]=[...(blocking[attacker]||[]),id];pendingBlocker=null;render();}
+function selectBlocker(id,attacker){
+ const capacity=Engine.blockCapacity(state.players[0].field.find(c=>c.id===id));
+ const assigned=Object.keys(blocking).filter(key=>blocking[key].includes(id));
+ if(capacity===1||assigned.includes(attacker)){
+  for(const key of capacity===1?assigned:[attacker]){
+   blocking[key]=blocking[key].filter(x=>x!==id);
+   if(!blocking[key].length)delete blocking[key];
+  }
+  if(capacity>1){render();return;}
+ }else if(assigned.length>=capacity){$('dl-feedback').textContent='This creature is already blocking as many attackers as it can.';return;}
+ blocking[attacker]=[...(blocking[attacker]||[]),id];
+ if(capacity===1)pendingBlocker=null;
+ render();
+}
 function interactCard(c,context){
  if(!state||state.result||!context){inspect(c,context);return;}if($('dl-match').dataset.motion==='moving')return;
  const {p,zone}=context;
@@ -244,7 +257,7 @@ function renderLook(add){
   });
   return;
  }
- if(L.mode==='effectChoice'){
+ if(L.mode==='effectChoice'||L.mode==='recruitAura'){
   $('dl-prompt').textContent=L.name+' · choose one';
   $('dl-feedback').textContent='';
   for(const c of L.choices)add(c.label,()=>act(()=>Engine.lookDone(state,L.controller,[c.id])));

@@ -1378,6 +1378,51 @@ for(const grows of [false,true]){
  E.cast(s,0,spell.id,target.id);both(s);assert.ok(s.players[1].graveyard.includes(target));
 }
 
+// Rebel searches can put creatures and Auras onto the battlefield.
+for(const useAura of [false,true]){
+ const s=table();lands(s,0,swamp,4);
+ const recruiter=put(s,0,creature('Blightspeaker','{1}{B}',1,1,
+  '{4}, {T}: Search your library for a Rebel permanent card with mana value 3 or less, put it onto the battlefield, then shuffle.',
+  'Creature — Human Rebel Cleric'));
+ const recruit=put(s,0,creature('Rebel recruit','{2}{B}',2,2,'When this creature enters, you gain 2 life.',
+  'Creature — Rebel'),'library',{cmc:3});
+ const aura=put(s,0,{name:'Bound in Silence',type_line:'Kindred Enchantment — Rebel Aura',mana_cost:'{2}{W}',cmc:3,
+  oracle_text:["Enchant creature","Enchanted creature can't attack or block."].join('\n')},'library');
+ put(s,0,creature('Expensive Rebel','{4}{B}',5,5,'','Creature — Rebel'),'library',{cmc:5});
+ put(s,0,{name:'Rebel instant',type_line:'Kindred Instant — Rebel',mana_cost:'{B}',cmc:1,oracle_text:'Draw a card.'},'library');
+ const protectedTarget=put(s,1,creature('Shrouded creature','{G}',1,1,'Shroud'));
+ E.activate(s,0,recruiter.id,0);both(s);assert.deepEqual(s.pending.ids,[recruit.id,aura.id]);
+ E.lookDone(s,0,[useAura?aura.id:recruit.id]);
+ if(useAura){
+  assert.equal(s.pending.mode,'recruitAura');assert.ok(s.pending.ids.includes(protectedTarget.id));
+  E.lookDone(s,0,[protectedTarget.id]);assert.equal(aura.attachedTo,protectedTarget.id);
+  assert.ok(s.players[0].field.includes(aura));assert.ok(E.has(protectedTarget,'cant-attack'));
+ }else{
+  assert.ok(s.players[0].field.includes(recruit));assert.equal(recruit.sick,true);assert.equal(s.players[0].life,22);
+ }
+}
+
+// Land-dependency triggers once and still resolves if an Island appears in response.
+{const s=table();
+ const fish=put(s,0,creature('Dandân','{U}{U}',4,1,
+  'When you control no Islands, sacrifice Dandân.','Creature — Fish'));
+ E.check(s);E.check(s);assert.equal(s.stack.length,1);
+ put(s,0,island);both(s);assert.ok(s.players[0].graveyard.includes(fish));
+}
+
+// A two-creature blocker divides its damage across its assignments once.
+{const s=table();
+ const first=put(s,0,elf('First attacker',2,2)),second=put(s,0,elf('Second attacker',3,3)),third=put(s,0,elf('Third attacker',1,1));
+ const blocker=put(s,1,creature('Wide blocker','{3}{G}',4,7,'This creature can block an additional creature each combat.'));
+ const ordinary=put(s,1,elf('Single blocker'));
+ toCombat(s);E.attack(s,0,[first.id,second.id,third.id]);both(s);
+ assert.throws(()=>E.block(s,1,{[first.id]:ordinary.id,[second.id]:ordinary.id}),/too many/);
+ assert.throws(()=>E.block(s,1,{[first.id]:blocker.id,[second.id]:blocker.id,[third.id]:blocker.id}),/too many/);
+ E.block(s,1,{[first.id]:blocker.id,[second.id]:blocker.id});both(s);
+ assert.ok(s.players[0].graveyard.includes(first));assert.equal(second.damage,2);
+ assert.equal(blocker.damage,5);assert.equal(s.players[1].life,19);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
