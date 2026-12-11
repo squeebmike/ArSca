@@ -1957,6 +1957,38 @@ for(const counterOriginal of [false,true]){
  assert.ok(s.players[0].graveyard.includes(aura));assert.equal(bear.tapped,true);
 }
 
+// Amass can build a fresh Army or add a type to one of several existing Armies.
+{
+ const s=table();lands(s,0,mountain,3);
+ function castAmass(type){
+  const spell=put(s,0,{name:'Gather '+type,type_line:'Sorcery',mana_cost:'{R}',oracle_text:'Amass '+type+' 2.'},'hand');
+  E.cast(s,0,spell.id);both(s);
+ }
+ castAmass('Orcs');
+ const orcs=s.players[0].field.find(c=>c.token);
+ assert.equal(orcs.type_line,'Token Creature — Orc Army');assert.equal(E.pw(orcs),2);
+ const other=put(s,0,creature('Veteran','{R}',1,1,'','Creature — Zombie Army'));
+ const outsider=put(s,0,goblin());
+ castAmass('Goblins');
+ assert.deepEqual(s.pending.ids,[orcs.id,other.id]);
+ assert.throws(()=>E.lookDone(s,0,[outsider.id]));
+ E.lookDone(s,0,[other.id]);
+ assert.equal(E.pw(other),3);assert.deepEqual(other.amassTypes,['Goblin']);
+ assert.equal(E.pw(orcs),2);
+}
+
+// A compulsory return checks color and control but does not target.
+{
+ const s=table();lands(s,0,mountain,1);lands(s,0,forest,1);
+ const ally=put(s,0,creature('Shrouded Ally','{G}',2,2,'Shroud'));
+ const foe=put(s,1,goblin());
+ const wrong=put(s,0,creature('Blue Ally','{U}',2,2));
+ const kavu=put(s,0,creature('Horned Kavu','{R}{G}',3,4,"When Horned Kavu enters, return a red or green creature you control to its owner's hand."),'hand');
+ E.cast(s,0,kavu.id);both(s);both(s);
+ assert.deepEqual(s.pending.ids,[ally.id,kavu.id]);E.lookDone(s,0,[ally.id]);
+ assert.ok(s.players[0].hand.includes(ally));assert.ok(s.players[1].field.includes(foe));assert.ok(s.players[0].field.includes(wrong));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
