@@ -384,6 +384,12 @@ function renderLook(add){
   const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=L.ids.map(id=>cards.find(c=>c.id===id)).filter(Boolean).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+(chosen===c.id)+'"')).join('');$('dl-controls').prepend(g);return;
  }
  const discard=L.mode==='discard',search=L.mode==='search',putback=L.mode==='putback',arrange=L.mode==='arrange',fromHand=discard||putback;
+ if(L.mode==='recoverMilled'){
+  $('dl-prompt').textContent=L.name+' · Choose up to '+L.n+'.';$('dl-feedback').textContent='';
+  add('Confirm · Return '+lookAway.length+' to hand',()=>{const pick=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
+  $('dl-controls').lastElementChild.disabled=lookAway.length>L.n;
+  const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=x.graveyard.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');$('dl-controls').prepend(g);return;
+ }
  if(L.mode==='handland'){
   $('dl-prompt').textContent=L.name+' · Choose up to '+L.n+'.';$('dl-feedback').textContent='';
   add('Confirm · Put '+lookAway.length+' onto the battlefield',()=>{const pick=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});

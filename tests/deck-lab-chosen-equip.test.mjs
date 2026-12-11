@@ -2270,6 +2270,39 @@ for(const takeLand of [false,true]){
  assert.equal(E.conspireCount(s,0,bolt),1);assert.equal(E.conspireCount(s,0,draw),0);
 }
 
+// Forgotten Cellar grants graveyard casting and diverts later cards into exile.
+{
+ const s=table(),room=put(s,0,{name:'Walk-In Closet // Forgotten Cellar',layout:'split',
+  type_line:'Enchantment — Room // Enchantment — Room',card_faces:[
+   {name:'Walk-In Closet',type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:'You may play lands from your graveyard.'},
+   {name:'Forgotten Cellar',type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:'When you unlock this door, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead.'}
+  ]},'hand');
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'graveyard');
+ const controlled=put(s,1,elf('Stolen Ally'),'field',{owner:0});
+ assert.equal(E.graveCasting(s,0,kill,'native'),null);
+ E.cast(s,0,room.id);both(s);E.unlock(s,0,room.id,1);both(s);
+ assert.equal(E.graveCasting(s,0,kill,'native'),kill);
+ E.cast(s,0,kill.id,controlled.id,null,{grave:'native'});both(s);
+ assert.ok(s.players[0].exile.includes(kill));assert.ok(s.players[0].exile.includes(controlled));assert.ok(!s.diedThisTurn);
+}
+
+// Gazebo may return only permanent cards deposited by its own mill effect.
+{
+ const s=table(),old=put(s,0,elf('Old'),'graveyard');
+ const a=put(s,0,elf('First'),'library'),b=put(s,0,forest,'library');
+ const instant=put(s,0,{name:'Trick',type_line:'Instant',mana_cost:'{0}',oracle_text:'Scry 1.'},'library');
+ s.players[0].library=[a,b,instant,...s.players[0].library.slice(0,1)];
+ const gazebo=put(s,0,{name:'Greenhouse // Rickety Gazebo',layout:'split',
+  type_line:'Enchantment — Room // Enchantment — Room',card_faces:[
+   {name:'Greenhouse',type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:'Lands you control have "{T}: Add one mana of any color."'},
+   {name:'Rickety Gazebo',type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:'When you unlock this door, mill four cards, then return up to two permanent cards from among them to your hand.'}
+  ]},'hand');
+ E.cast(s,0,gazebo.id,null,null,{face:1});both(s);both(s);
+ assert.equal(s.pending.mode,'recoverMilled');
+ assert.ok(!s.pending.ids.includes(old.id)&&!s.pending.ids.includes(instant.id));
+ E.lookDone(s,0,[a.id,b.id]);assert.deepEqual(s.players[0].hand,[a,b]);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
