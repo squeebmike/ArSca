@@ -1213,6 +1213,22 @@ for(const withMana of [false,true]){
  assert.equal(s.players[0].pool.length,2);E.cast(s,0,spell.id);both(s);assert.equal(s.players[0].pool.length,0);
 }
 
+// A final Saga chapter waits on the stack, then returns the same card as a new permanent.
+{const s=table();lands(s,0,forest,2);
+ const saga=put(s,0,{name:"Azusa's Many Journeys // Likeness of the Seeker",type_line:'Enchantment — Saga // Enchantment Creature — Human Monk',
+  layout:'transform',cmc:2,keywords:['Transform'],card_faces:[
+   {name:"Azusa's Many Journeys",type_line:'Enchantment — Saga',mana_cost:'{1}{G}',
+    oracle_text:'I — You may play an additional land this turn.\nII — You gain 3 life.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.'},
+   {name:'Likeness of the Seeker',type_line:'Enchantment Creature — Human Monk',mana_cost:'',power:'3',toughness:'3',
+    oracle_text:'Whenever Likeness of the Seeker becomes blocked, untap up to three lands you control.'}
+  ]},'hand');
+ E.cast(s,0,saga.id);both(s);
+ const entry=saga.entrySerial;saga.counters.lore=2;s.phase='draw';both(s);
+ assert.equal(s.stack.length,1);assert.ok(s.players[0].field.includes(saga));assert.equal(saga.face||0,0);
+ both(s);assert.equal(saga.face,1);assert.notEqual(saga.entrySerial,entry);assert.equal(E.pw(saga),3);
+ assert.equal(saga.counters?.lore,undefined);assert.equal(s.players[0].exile.includes(saga),false);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
