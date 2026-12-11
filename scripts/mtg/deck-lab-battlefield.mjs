@@ -17,7 +17,7 @@ function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 const advView=c=>({...c,abilityProfile:Engine.support(c).adventure});
 function sideOk(c){if(!Engine.canCastNow(state,0,c))return false;if(!Engine.simpleCost(c))return true;if(!Engine.payment(state.players[0],Engine.costFor(state,0,c,null)))return false;return Engine.modesNow(state,0,c).length>0;}
-const landOk=()=>state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
+const landOk=()=>state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&Engine.landPlaysRemaining(state.players[0])>0;
 // A modal double-faced card: each face, as a land drop or a spell.
 function faceOk(c,i){const v={...c,face:i};return Engine.isLand(v)?landOk():sideOk(v);}
 const iBlock=()=>state.phase==='block'&&(state.blockQueue?.length?state.blockQueue[0]===0:state.active!==0);
@@ -39,7 +39,7 @@ function canPlay(c,p=0,zone='hand',opts){
  const permitted=zone==='hand'||zone==='commandZone'&&c.isCommander||zone==='exile'&&Engine.exileCastable(state,c)&&!Engine.isLand(c)||zone==='library'&&Engine.topPermission(state,p,state.players[p].library[0])||
   zone==='graveyard'&&Engine.graveCasting(state,p,c,opts?.grave);
  if(!rulesTable()||p!==0||!permitted||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
- if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
+ if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&Engine.landPlaysRemaining(state.players[0])>0;
  if(opts?.alt&&!Engine.canAlt(state,0,c,opts.alt))return false;
  if(!Engine.canCastNow(state,0,c,opts))return false;
  // A cost the engine can't read is paid by hand (tap the lands yourself), so it is always castable at the right time.
@@ -359,7 +359,7 @@ function cardActions(c,zone,button){
   if(!bp.target)button('Disturb '+prof.disturb+' · cast '+bn,()=>act(()=>Engine.cast(state,0,c.id,null,null,{disturb:true})),ok);
   else for(const t of Engine.targets(state,0,back))button('Disturb '+prof.disturb+' · '+bn+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{disturb:true})),ok);}
  // Crucible of Worlds and friends: lands can be played from the graveyard.
- if(zone==='graveyard'&&Engine.isLand(c)&&me.graveyard.includes(c)&&me.field.some(f=>Engine.has(f,'gy-lands'))){const ok=!state.pending&&state.priority===0&&state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&(!me.landPlayed||me.extraLand>0);button('Play land from graveyard',()=>act(()=>Engine.land(state,0,c.id)),ok);}
+ if(zone==='graveyard'&&Engine.isLand(c)&&me.graveyard.includes(c)&&me.field.some(f=>Engine.has(f,'gy-lands'))){const ok=!state.pending&&state.priority===0&&state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&Engine.landPlaysRemaining(me)>0;button('Play land from graveyard',()=>act(()=>Engine.land(state,0,c.id)),ok);}
  if(zone==='graveyard'&&prof.flashback&&me.graveyard.includes(c)){const ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase);
   if(!prof.target)button('Cast with flashback '+prof.flashback,()=>act(()=>Engine.cast(state,0,c.id,null,null,{flashback:true})),ok&&!!Engine.payment(me,prof.flashback));
   else for(const t of Engine.targets(state,0,c))button('Flashback '+prof.flashback+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{flashback:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,c,t).replace(Engine.costOf(c),prof.flashback)));}

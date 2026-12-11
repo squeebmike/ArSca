@@ -1111,6 +1111,21 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  hydra.counters.level=8;E.check(s);assert.equal(gear.attachedTo,null);assert.equal(E.pw(hydra),6);
 }
 
+// A Case rechecks its condition when its end-step trigger resolves and then unlocks its rules.
+{const s=table();lands(s,0,forest,6);
+ const card=put(s,0,{name:'Case of the Locked Hothouse',type_line:'Enchantment — Case',mana_cost:'{3}{G}',layout:'case',keywords:['Solved'],
+  oracle_text:'You may play an additional land on each of your turns.\nTo solve — You control seven or more lands.\nSolved — You may look at the top card of your library any time, and you may play lands and cast creature and enchantment spells from the top of your library.'},'hand');
+ const first=put(s,0,forest,'hand'),second=put(s,0,forest,'hand'),top=s.players[0].library[0];
+ E.land(s,0,first.id);assert.equal(E.landPlaysRemaining(s.players[0]),0);
+ E.cast(s,0,card.id);both(s);assert.equal(E.landPlaysRemaining(s.players[0]),1);
+ E.land(s,0,second.id);assert.equal(E.landPlaysRemaining(s.players[0]),0);
+ assert.equal(E.visibleTop(s,0),null);
+ s.phase='main2';both(s);assert.equal(s.phase,'end');assert.equal(s.stack.length,1);
+ const removed=s.players[0].field.splice(0,2);both(s);assert.equal(card.caseSolved,undefined);
+ s.players[0].field.push(...removed);s.phase='main2';both(s);both(s);
+ assert.equal(card.caseSolved,true);assert.equal(E.visibleTop(s,0),top);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
