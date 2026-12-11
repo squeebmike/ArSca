@@ -1147,6 +1147,40 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  cast();both(s);assert.equal(E.costFor(s,0,rout,null),'{3}{W}{W}');
 }
 
+// Mayhem is available only for a card actually discarded during the current turn.
+{const s=table();lands(s,0,mountain,2);
+ const bolt=put(s,0,{name:"Electro's Bolt",type_line:'Instant',mana_cost:'{3}{R}',keywords:['Mayhem'],oracle_text:"Electro's Bolt deals 4 damage to target creature.\nMayhem {1}{R}"},'graveyard');
+ const foe=put(s,1,elf('Bolt target',3,3));
+ assert.throws(()=>E.cast(s,0,bolt.id,foe.id,null,{grave:'mayhem'}),/graveyard casting cost/);
+ s.players[0].hand.push(s.players[0].graveyard.pop());
+ const outlet=put(s,0,{name:'Outlet',type_line:'Instant',mana_cost:'{0}',oracle_text:'As an additional cost to cast this spell, discard a card.\nDraw a card.'},'hand');
+ E.cast(s,0,outlet.id,null,null,{extra:bolt.id});
+ assert.equal(E.costFor(s,0,bolt,foe.id,{grave:'mayhem'}),'{1}{R}');
+ E.cast(s,0,bolt.id,foe.id,null,{grave:'mayhem'});both(s);
+ assert.ok(s.players[1].graveyard.includes(foe));assert.equal(E.graveCasting(s,0,bolt,'mayhem'),null);
+}
+
+// A discarded Mayhem land can be played as the land for the turn.
+{const s=table();const site=put(s,0,{name:'Oscorp Industries',type_line:'Land',keywords:['Mayhem'],
+ oracle_text:'This land enters tapped.\nWhen this land enters from a graveyard, you lose 2 life.\n{T}: Add {U}, {B}, or {R}.\nMayhem'},'hand');
+ const outlet=put(s,0,{name:'Land outlet',type_line:'Instant',mana_cost:'{0}',oracle_text:'As an additional cost to cast this spell, discard a card.\nDraw a card.'},'hand');
+ E.cast(s,0,outlet.id,null,null,{extra:site.id});both(s);
+ E.land(s,0,site.id);assert.ok(site.tapped);assert.ok(s.players[0].field.includes(site));
+ assert.equal(s.players[0].life,20);both(s);assert.equal(s.players[0].life,18);
+}
+
+// Harmonize taps at most one creature you control and reduces only the generic mana.
+{const s=table();lands(s,0,mountain,1);
+ const helper=put(s,0,elf('Harmonize helper',4,4),'field',{sick:true});
+ const other=put(s,1,elf('Opposing helper',5,5));
+ const spell=put(s,0,{name:'Wild Ride',type_line:'Sorcery',mana_cost:'{R}',keywords:['Harmonize'],oracle_text:'Target creature gets +3/+0 and gains haste until end of turn.\nHarmonize {4}{R}'},'graveyard');
+ assert.equal(E.costFor(s,0,spell,helper.id,{grave:'harmonize',harmony:helper.id}),'{R}');
+ assert.throws(()=>E.cast(s,0,spell.id,helper.id,null,{grave:'harmonize',harmony:other.id}),/untapped creature/);
+ assert.equal(helper.tapped,false);
+ E.cast(s,0,spell.id,helper.id,null,{grave:'harmonize',harmony:helper.id});
+ assert.ok(helper.tapped);both(s);assert.ok(s.players[0].exile.includes(spell));assert.equal(E.pw(helper),7);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
