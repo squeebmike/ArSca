@@ -989,6 +989,26 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  both(s);assert.equal(s.players[1].life,14);assert.ok(s.players[0].hand.includes(revealed));
 }
 
+// Prototype uses its alternative characteristics until the permanent changes zones.
+{const s=table();lands(s,0,forest,4);lands(s,0,mountain,1);
+ const proto=put(s,0,{...creature('Boulderbranch Golem','{7}',6,5,'Prototype {3}{G} — 3/3\nWhen this creature enters, you gain life equal to its power.','Artifact Creature — Golem'),cmc:7,layout:'prototype',keywords:['Prototype']},'hand');
+ const burn=put(s,0,{name:'Prototype test burn',type_line:'Instant',mana_cost:'{R}',oracle_text:'Prototype test burn deals 3 damage to target creature.'},'hand');
+ assert.equal(E.costFor(s,0,proto,null,{alt:'prototype'}),'{3}{G}');
+ E.cast(s,0,proto.id,null,null,{alt:'prototype'});assert.equal(s.stack[0].card.cmc,4);both(s);
+ assert.equal(E.pw(proto),3);assert.equal(s.players[0].life,23);
+ E.cast(s,0,burn.id,proto.id);both(s);
+ assert.ok(s.players[0].graveyard.includes(proto));assert.equal(proto.cmc,7);assert.equal(E.costOf(proto),'{7}');assert.equal(proto.power,'6');
+}
+
+// Prototype is also an available presentation for an offered cast.
+{const s=table();
+ const warplow=put(s,0,{...creature('Goring Warplow','{6}',5,4,'Prototype {1}{B} — 1/1\nDeathtouch','Artifact Creature — Construct'),cmc:6,layout:'prototype',keywords:['Prototype','Deathtouch']},'exile');
+ s.pending={kind:'look',mode:'castOffer',controller:0,card:warplow.id,kindName:'cascade',cap:6,ids:[],skipped:[],rest:[]};
+ assert.equal(E.offerFaces(s,0,warplow).length,2);
+ E.cast(s,0,warplow.id,null,null,{offer:true,alt:'prototype'});both(s);
+ assert.ok(E.has(warplow,'deathtouch'));assert.equal(E.tg(warplow),1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

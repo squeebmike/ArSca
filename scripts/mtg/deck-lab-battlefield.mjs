@@ -22,17 +22,18 @@ function faceOk(c,i){const v={...c,face:i};return Engine.isLand(v)?landOk():side
 const iBlock=()=>state.phase==='block'&&(state.blockQueue?.length?state.blockQueue[0]===0:state.active!==0);
 const seatName=j=>(typeof online!=='undefined'&&online?.names?.[j])||(state.players.length>2?'Seat '+(j+1):j?'Opponent':'You');
 let attackDef=1;
-const myCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id)||state.players[0].exile.find(c=>c.id===id&&(Engine.exileCastable(state,c)||state.pending?.mode==='castOffer'&&state.pending.card===id))||
+const physicalCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id)||state.players[0].exile.find(c=>c.id===id&&(Engine.exileCastable(state,c)||state.pending?.mode==='castOffer'&&state.pending.card===id))||
  (intent?.grave?Engine.graveCasting(state,0,{id},intent.grave):null)||
  (state.players[0].library[0]?.id===id&&Engine.topPermission(state,0,state.players[0].library[0])?state.players[0].library[0]:null);
-const castZone=c=>state.players[0].library[0]===c?'library':state.players[0].exile.includes(c)?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
+const myCast=id=>{const c=physicalCast(id);return c&&intent?.alt==='prototype'?Engine.prototypeView(c):c;};
+const castZone=c=>state.players[0].library[0]?.id===c.id?'library':state.players[0].exile.some(g=>g.id===c.id)?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
 function canPlay(c,p=0,zone='hand',opts){
- if(opts?.offer)return rulesTable()&&Engine.offerFaces(state,p,c).some(f=>f.face===(opts.face||0)&&!!f.adventure===!!opts.adventure)&&Engine.modesNow(state,p,c).length>0;
+ if(opts?.offer)return rulesTable()&&Engine.offerFaces(state,p,c).some(f=>f.face===(opts.face||0)&&!!f.adventure===!!opts.adventure&&f.alt===opts.alt)&&Engine.modesNow(state,p,c).length>0;
  if(zone==='exile'&&c.onAdventure)return p===0&&advReady(c);
  if(zone==='hand'&&p===0&&!c.face&&Engine.support(c).modal){if(!rulesTable()||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;return faceOk(c,0)||faceOk(c,1);}
  if(zone==='hand'&&p===0&&!c.abilityProfile&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
  const extra=zone==='graveyard'&&opts?.grave?Engine.extraChoices(state,p,c,opts):null;
- const permitted=zone==='hand'||zone==='commandZone'&&c.isCommander||zone==='exile'&&Engine.exileCastable(state,c)&&!Engine.isLand(c)||zone==='library'&&Engine.topPermission(state,p,c)||
+ const permitted=zone==='hand'||zone==='commandZone'&&c.isCommander||zone==='exile'&&Engine.exileCastable(state,c)&&!Engine.isLand(c)||zone==='library'&&Engine.topPermission(state,p,state.players[p].library[0])||
   zone==='graveyard'&&Engine.graveCasting(state,p,c,opts?.grave)&&(!extra||extra.length>=(opts.grave==='escape'?Engine.support(c).escape.n:1));
  if(!rulesTable()||p!==0||!permitted||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
  if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&!(state.players[0].landPlayed&&!(state.players[0].extraLand>0));
@@ -65,6 +66,7 @@ function chooseTarget(target){
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false,opts={}){
+ if(opts.alt==='prototype')c=Engine.prototypeView(c);
  const zone=castZone(c);if(!canPlay(c,0,zone,opts))return;
  if(zone!=='library'&&!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
  if(zone==='hand'&&Engine.support(c).adventure&&!c.abilityProfile){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
@@ -214,9 +216,9 @@ function renderLook(add){
   $('dl-prompt').textContent=L.name+' · '+(c?.name||'choose whether to cast');
   $('dl-feedback').textContent='';
   for(const option of Engine.offerFaces(state,L.controller,c)){
-   const opts={offer:true,face:option.face,adventure:option.adventure};
+   const opts={offer:true,face:option.face,adventure:option.adventure,alt:option.alt};
    const label=option.adventure?Engine.support(option.card).advName:option.face?c.card_faces[1].name:c.card_faces?.[0]?.name||c.name;
-   add('Cast '+label+(L.costOverride?' for '+L.costOverride:' without paying its mana cost'),()=>{
+   add('Cast '+label+(option.alt==='prototype'?' as a prototype':'')+(L.costOverride?' for '+L.costOverride:' without paying its mana cost'),()=>{
     c.face=option.face;c.abilityProfile=option.card.abilityProfile;
     beginCast(c,null,true,opts);
    });
@@ -316,6 +318,10 @@ function cardActions(c,zone,button){
  }
  if(zone==='hand'&&prof.plot&&prof.kind!=='manual')button('Plot '+prof.plot,()=>act(()=>Engine.plot(state,0,c.id)),Engine.canPlot(state,0,c));
  if(zone==='hand'&&prof.suspend&&prof.kind!=='manual')button('Suspend '+prof.suspend.n+' · '+prof.suspend.cost,()=>act(()=>Engine.suspend(state,0,c.id)),Engine.canSuspend(state,0,c));
+ if(prof.prototypeCost&&['hand','exile','library','commandZone'].includes(zone)&&myCast(c.id)){
+  const opts={alt:'prototype'};button('Prototype '+prof.prototypeCost.mana_cost+' · '+prof.prototypeCost.power+'/'+prof.prototypeCost.toughness,
+   ()=>beginCast(c,null,true,opts),canPlay(Engine.prototypeView(c),0,zone,opts));
+ }
  if(zone==='hand'&&prof.foretell&&prof.kind!=='manual')button('Foretell {2} · cast later for '+prof.foretell,()=>act(()=>Engine.foretell(state,0,c.id)),Engine.canForetell(state,0,c));
  if(zone==='hand'&&prof.warp&&prof.kind!=='manual'&&me.hand.includes(c)){
   const ready=!state.pending&&state.priority===0&&!state.result&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase);
