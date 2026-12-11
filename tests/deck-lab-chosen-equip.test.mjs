@@ -2193,6 +2193,35 @@ for(const flying of [false,true]){
  both(s);assert.equal(s.players[1].life,19);
 }
 
+// Surge uses the caster's prior spells and puts the bonus on the stack.
+{
+ const s=table(),ally=put(s,0,goblin());
+ lands(s,0,mountain,2);
+ const bush=put(s,0,{...creature('Reckless Bushwhacker','{2}{R}',2,1,
+  'Surge {1}{R}\nHaste\nWhen Reckless Bushwhacker enters, if its surge cost was paid, other creatures you control get +1/+0 and gain haste until end of turn.'),keywords:['Surge','Haste']},'hand');
+ const spark={name:'Spark',type_line:'Instant',mana_cost:'{0}',oracle_text:'Spark deals 1 damage to any target.'};
+ const opposing=put(s,1,spark,'hand');
+ E.pass(s,0);E.cast(s,1,opposing.id,'player0');both(s);
+ assert.equal(E.canAlt(s,0,bush,'surge'),false);
+ const own=put(s,0,spark,'hand');E.cast(s,0,own.id,'player1');both(s);
+ assert.equal(E.canAlt(s,0,bush,'surge'),true);
+ E.cast(s,0,bush.id,null,null,{alt:'surge'});both(s);
+ assert.equal(E.pw(ally),2);assert.equal(s.stack.length,1);
+ both(s);assert.equal(E.pw(ally),3);assert.equal(E.pw(bush),2);
+}
+
+// Scavenge reads a characteristic-defining power in the graveyard before exiling the card.
+{
+ const s=table(),swamp={name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'{T}: Add {B}.'};
+ lands(s,0,swamp,5);
+ const myco=put(s,0,{...creature('Boneyard Mycodrax','{2}{B}','*','*',
+  "Boneyard Mycodrax's power and toughness are each equal to the number of other creature cards in your graveyard.\nScavenge {4}{B}"),keywords:['Scavenge']},'graveyard');
+ put(s,0,elf(),'graveyard');put(s,0,elf(),'graveyard');
+ const ally=put(s,0,elf());
+ E.activate(s,0,myco.id,0,ally.id);assert.ok(s.players[0].exile.includes(myco));
+ both(s);assert.equal(ally.counters['+1/+1'],2);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
