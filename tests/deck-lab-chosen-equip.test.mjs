@@ -1198,6 +1198,21 @@ for(const withMana of [false,true]){
  lands(s,0,island,1);assert.equal(E.payment(s.players[0],'{2/U}').length,1);
 }
 
+// A creature can supply two different mana symbols with the same tap.
+{const s=table();const elder=put(s,0,creature('Nantuko Elder','{2}{G}',1,2,'{T}: Add {C}{G}.'));
+ const spell=put(s,0,creature('Mana test','{C}{G}',2,2),'hand');
+ assert.deepEqual(E.payment(s.players[0],E.costOf(spell)),[elder.id]);
+ E.cast(s,0,spell.id);both(s);assert.ok(s.players[0].field.includes(spell));assert.ok(elder.tapped);
+}
+
+// Sacrificing a mana land produces floating mana immediately and consumes the land.
+{const s=table();const land=put(s,0,{name:'Havenwood Battleground',type_line:'Land',oracle_text:'This land enters tapped.\n{T}: Add {G}.\n{T}, Sacrifice this land: Add {G}{G}.'});
+ const spell=put(s,0,creature('Mana test','{G}{G}',2,2),'hand');
+ assert.equal(E.payment(s.players[0],E.costOf(spell)),null);
+ E.activate(s,0,land.id,0);assert.equal(s.stack.length,0);assert.ok(s.players[0].graveyard.includes(land));
+ assert.equal(s.players[0].pool.length,2);E.cast(s,0,spell.id);both(s);assert.equal(s.players[0].pool.length,0);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
