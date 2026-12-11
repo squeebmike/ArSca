@@ -1548,6 +1548,43 @@ for(const expires of [true,false]){
  assert.ok(s.players[1].field.includes(target));both(s);assert.ok(s.players[1].hand.includes(target));
 }
 
+// Support excludes the source and applies one counter per distinct choice.
+{const s=table();lands(s,0,forest,4);
+ const source=put(s,0,creature('Saddleback Lagac','{3}{G}',3,1,'When this creature enters, support 2.'),'hand');
+ const ally=put(s,0,elf('Support ally')),enemy=put(s,1,goblin('Support opponent'));
+ E.cast(s,0,source.id);both(s);assert.deepEqual(s.pending.ids,[ally.id,enemy.id]);
+ E.targetDone(s,0,ally.id);assert.deepEqual(s.pending.ids,[enemy.id]);E.targetDone(s,0,enemy.id);both(s);
+ assert.equal(E.pw(source),3);assert.equal(E.pw(ally),3);assert.equal(E.pw(enemy),3);
+}
+
+// Battle cry affects other attackers, and three-blocker restrictions reject partial blocks.
+{const s=table();
+ const soldier=put(s,0,creature('Loxodon Partisan','{4}{W}',3,4,'Battle cry'));
+ const beast=put(s,0,creature('Rampaging Ceratops','{4}{R}',5,4,"This creature can't be blocked except by three or more creatures."));
+ const defenders=Array.from({length:3},(_,i)=>put(s,1,elf('Defender '+i)));
+ toCombat(s);E.attack(s,0,[soldier.id,beast.id]);both(s);
+ assert.equal(E.pw(soldier),3);assert.equal(E.pw(beast),6);both(s);
+ assert.throws(()=>E.block(s,1,{[beast.id]:defenders.slice(0,2).map(c=>c.id)}),/at least 3/);
+ E.block(s,1,{[beast.id]:defenders.map(c=>c.id)});
+}
+
+// A frozen permanent can still untap on another player's turn.
+{const s=table();
+ put(s,0,creature('Seedborn Muse','{3}{G}{G}',2,4,"Untap all permanents you control during each other player's untap step."));
+ const frozen=put(s,0,forest,'field',{tapped:true,frozen:true}),other=put(s,1,island,'field',{tapped:true});
+ s.phase='end';both(s);
+ assert.equal(s.active,1);assert.equal(frozen.tapped,false);assert.equal(frozen.frozen,true);assert.equal(other.tapped,false);
+}
+
+// A creature can help pay for a creature spell granted convoke even if it just entered.
+{const s=table();
+ put(s,0,{name:'Convoke effect',type_line:'Enchantment',mana_cost:'{3}{W}',
+  oracle_text:'Creature spells you cast have convoke.'});
+ const helper=put(s,0,elf('New helper'),'field',{sick:true});
+ const spell=put(s,0,creature('Convoke creature','{G}',2,2),'hand');
+ E.cast(s,0,spell.id);assert.ok(helper.tapped);both(s);assert.ok(s.players[0].field.includes(spell));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

@@ -8,8 +8,9 @@ export function roomView(room,seat){
   const ownChoice=state.pending?.controller===seat?state.pending:null;
   const visible=ownChoice?.kind==='look'?new Set(ownChoice.shown||ownChoice.ids):new Set();
   const top=roomEngine.visibleTop(state,seat);if(top)visible.add(top.id);
+  const revealed=state.players.map((_,i)=>room.mode==='rules'?roomEngine.revealedTop(state,i)?.id:null);
   // Show only library cards the player's current effect lets them see.
-  state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map(c=>i===seat&&visible.has(c.id)?c:{hidden:true});if(i!==seat){if(!state.result)p.field.forEach(c=>delete c.hiddenFace);p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));if(!state.result)p.exile=p.exile.map(c=>c.foretoldTurn!=null?{foretoldTurn:c.foretoldTurn}:c);}});
+  state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map((c,j)=>j===0&&revealed[i]&&c.id===revealed[i]||i===seat&&visible.has(c.id)?c:{hidden:true});if(i!==seat){if(!state.result)p.field.forEach(c=>delete c.hiddenFace);p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));if(!state.result)p.exile=p.exile.map(c=>c.foretoldTurn!=null?{foretoldTurn:c.foretoldTurn}:c);}});
   const count=state.players.length,order=Array.from({length:count},(_,i)=>(seat+i)%count),relative=p=>(p-seat+count)%count;
   state.players=order.map(i=>state.players[i]);state.active=relative(state.active);state.priority=relative(state.priority);
   const projectedTarget=id=>typeof id==='string'&&/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id;

@@ -199,7 +199,7 @@ function interactCard(c,context){
  const {p,zone}=context;
  if(rulesTable()&&state.pending&&!intent?.offer){if(pendingTarget()&&state.pending.ids.includes(c.id)){act(()=>Engine.targetDone(state,0,c.id));return;}inspect(c,context);return;}
  if(needsExtra()){if(p===0&&targetsNow().includes(c.id)){const picks=intent.extra||[];intent.extra=intentExile()?(picks.includes(c.id)?picks.filter(id=>id!==c.id):[...picks,c.id]):c.id;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,myCast(intent.id),intent.target,intent))||[];render();}else $('dl-feedback').textContent='Choose one of the glowing cards.';return;}
- if(intent){if(intent.needsTarget&&!intent.target&&targetsNow().includes(c.id))chooseTarget(c.id);else if(p===0&&zone==='field'&&(Engine.manaColors(c).length||Engine.support(myCast(intent.id)||{}).convoke&&Engine.isCreature(c)||Engine.support(myCast(intent.id)||{}).improvise&&/\bArtifact\b/.test(c.type_line||''))&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
+ if(intent){if(intent.needsTarget&&!intent.target&&targetsNow().includes(c.id))chooseTarget(c.id);else if(p===0&&zone==='field'&&(Engine.manaColors(c).length||Engine.hasConvoke(state,0,myCast(intent.id)||{})&&Engine.isCreature(c)||Engine.support(myCast(intent.id)||{}).improvise&&/\bArtifact\b/.test(c.type_line||''))&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
  if(state.phase==='opening'&&zone==='hand'&&!state.players[p].kept&&(p===0||state.mode==='manual')){if(!state.players[p].mulligans){inspect(c,context);return;}bottom=bottom.includes(c.id)?bottom.filter(id=>id!==c.id):[...bottom,c.id];render();return;}
  if(rulesTable()&&state.phase==='attack'&&state.active===0&&p===0&&zone==='field'&&Engine.canAttack(c,state.players[state.players.length>2?attackDef:1])){attacks=attacks.includes(c.id)?attacks.filter(id=>id!==c.id):[...attacks,c.id];render();return;}
  if(rulesTable()&&iBlock()&&zone==='field'){
@@ -233,7 +233,7 @@ let lookAway=[];
 function renderTarget(add){
  const T=state.pending;$('dl-prompt').textContent=T.controller===0?'Choose a target · '+T.name.replace(/ · choose a target$/,''):'Opponent is choosing a target…';
  $('dl-feedback').textContent=T.text?T.text.replace(/\([^)]*\)/g,''):'';
- if(T.controller===0&&T.optional)add(T.picks?.length?'Choose no second target':'Choose no target',()=>act(()=>Engine.targetDone(state,0,null)));
+ if(T.controller===0&&T.optional)add(T.picks?.length?'Skip this target':'Choose no target',()=>act(()=>Engine.targetDone(state,0,null)));
 }
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
@@ -402,10 +402,11 @@ function playerBattlefield(p,names){
  const header='<div class="dl-side-header"><div><strong>'+esc(names[p])+'</strong><div class="dl-side-meta"><span>Library '+x.library.length+' · Hand '+x.hand.length+'</span>'+(x.speed?'<span>Speed '+x.speed+' / 4</span>':'')+(x.pool?.length?'<span class="dl-poison" title="Floating mana: spent first, empties when the step ends">Floating '+x.pool.map(u=>u.cols.length>1?'{any}':'{'+u.cols[0]+'}').join('')+'</span>':'')+'<details'+(x.graveyard.some(g=>(intent||pendingTarget())&&targetsNow().includes(g.id))?' open':'')+'><summary>Grave '+x.graveyard.length+' / Exile '+x.exile.length+'</summary><div class="dl-gallery">'+[...x.graveyard,...x.exile].map(c=>gameCard(c,p,'graveyard')).join('')+'</div></details>'+cmdTrack+'</div></div>'+(p===1&&s.mode==='manual'?'<button data-show-hand="1" class="dl-hand-peek">Opponent hand · '+x.hand.length+'</button>':hidden?'<div class="dl-hidden-hand" aria-label="Hidden opponent hand">'+x.hand.map(()=>'<span class="dl-back" aria-label="Hidden opponent card"></span>').join('')+'</div>':'')+'<button class="dl-life '+(x.life<lastLife[p]?'dl-hit':'')+'" data-player="'+p+'" data-targetable="'+targetsNow().includes('player'+p)+'" aria-label="'+(p?'Opponent':'Your')+' life: '+x.life+'">'+x.life+'</button>'+(x.poison?'<span class="dl-poison" title="Poison counters: ten loses the game">Poison '+x.poison+'</span>':'')+'</div>';
  const field='<section class="dl-side-zone dl-creatures" aria-label="'+(p?'Opponent':'Your')+' creatures"><h3>'+(rulesTable()?'Creatures':'Permanents')+(p&&s.attackers.length&&s.active===1?' · attacking':'')+'</h3><div class="dl-gallery">'+creatures.map(c=>gameCard(c,p,'field')).join('')+'</div></section>';
  const mana='<section class="dl-side-zone dl-lands" aria-label="'+(p?'Opponent':'Your')+' lands"><h3>Lands · '+lands.filter(c=>!c.tapped).length+' untapped</h3><div class="dl-gallery">'+lands.map(c=>gameCard(c,p,'field')).join('')+'</div></section>';
- const top=p===0&&rulesTable()?Engine.visibleTop(s,p):null;
+ const top=rulesTable()?(p===0?Engine.visibleTop(s,p):Engine.revealedTop(s,p)):null;
  const hand=p!==0?'':'<section class="dl-side-zone dl-hand-zone" aria-label="'+(p?'Opponent hand':'Your hand')+'"><div class="dl-gallery dl-own-hand">'+x.hand.map((c,i)=>gameCard(c,p,'hand','--fan:'+Math.max(-9,Math.min(9,(i-(x.hand.length-1)/2)*2))+'deg;--lift:'+Math.min(12,Math.abs(i-(x.hand.length-1)/2)*2)+'px')).join('')+x.exile.filter(c=>c.onAdventure).map(c=>'<div class="dl-adv-wrap" title="On an adventure: cast it from exile">'+gameCard(c,p,'exile')+'</div>').join('')+(top?'<div class="dl-top-card" title="Top of your library">'+gameCard(top,p,'library')+'</div>':'')+'</div></section>';
  const search=p===0&&s.librarySearch?'<section class="dl-library-search"><h3>Your private library · shuffle when finished</h3><div class="dl-gallery">'+x.library.map(c=>gameCard(c,p,'library')).join('')+'</div></section>':'';
- const resources='<div class="dl-resource-row">'+mana+commandZoneHtml(p)+'</div>';
+ const revealed=p&&top?'<div class="dl-top-card" title="Revealed top card">'+gameCard(top,p,'library')+'</div>':'';
+ const resources='<div class="dl-resource-row">'+mana+commandZoneHtml(p)+revealed+'</div>';
  return header+(p?resources+field+hand:field+resources+hand)+search;
 }
 function drawBoardLines(){

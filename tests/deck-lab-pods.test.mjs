@@ -60,4 +60,17 @@ room=applyRoomAction(room,0,{type:'concede'},room.revision);assert.equal(room.st
  assert.equal(r.state.phase,'end-combat');assert.equal(r.state.stack.length,1);pass();
  assert.ok(r.state.players[1].field.every(c=>!c.token));assert.equal(r.state.players[1].exile.length,0);
 }
+// Room projection reveals only the public top card, independently of a private peek.
+{
+ const r={revision:0,mode:'rules',format:'commander',players:Array.from({length:4},(_,i)=>({name:'Player '+i})),
+  state:E.create(Array.from({length:4},deck),{mode:'manual',format:'commander',random:()=>.5})};
+ const reveal={name:'Future Sight',type_line:'Enchantment',oracle_text:'Play with the top card of your library revealed.'};
+ r.state.players[1].field.push(reveal);
+ r.state.players[2].field.push({...reveal,name:'Private peek',oracle_text:'You may look at the top card of your library any time.'});
+ const guest=roomView(r,3).state,publicLibrary=guest.players[2].library;
+ assert.equal(publicLibrary[0].id,r.state.players[1].library[0].id);
+ assert.ok(publicLibrary.slice(1).every(c=>c.hidden));assert.ok(guest.players[3].library.every(c=>c.hidden));
+ assert.equal(roomView(r,2).state.players[0].library[0].id,r.state.players[2].library[0].id);
+ r.state.players[1].field.pop();assert.ok(roomView(r,3).state.players[2].library.every(c=>c.hidden));
+}
 console.log('Four-player Commander: four decks/40 life, private seats, cyclic projection, free first mulligan, turn rotation, per-source damage, elimination and last-player result passed');
