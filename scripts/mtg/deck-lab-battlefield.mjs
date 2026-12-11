@@ -381,6 +381,11 @@ function cardActions(c,zone,button){
  if(zone==='hand'&&prof.cycling)button('Cycle '+prof.cycling+' · discard it, draw a card',()=>act(()=>Engine.cycle(state,0,c.id)),!state.pending&&state.priority===0&&!!Engine.payment(me,prof.cycling));
  if(zone==='field'&&prof.vehicle&&me.field.includes(c)){const ids=Engine.crewPick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);
   button(c.crewed?'Crewed · it’s a creature this turn':'Crew '+prof.vehicle.crew+(names.length?' · tap '+names.join(', '):' · not enough creature power'),()=>act(()=>Engine.crew(state,0,c.id,ids)),!c.crewed&&Engine.canCrew(state,0,c));}
+ if(zone==='field'&&prof.saddle!=null&&me.field.includes(c)){
+  const ids=Engine.saddlePick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);
+  const label=(c.saddledTurn===state.turn?'Saddle again ':'Saddle ')+prof.saddle+(names.length?' · tap '+names.join(', '):'');
+  button(label,()=>act(()=>Engine.saddle(state,0,c.id,ids)),Engine.canSaddle(state,0,c));
+ }
  if(['field','graveyard','hand'].includes(zone))(prof.abilities||[]).forEach((a,i)=>{if((a.zone||'field')!==zone)return;const cost=Engine.activationCost(state,0,c,a),text=(a.powerUp?'Power-up '+(cost||'{0}')+a.text.slice(a.text.indexOf(':')):a.legendaryDiscount?a.text.replace(a.cost,cost||'{0}').split('. This ability costs ')[0]+'.':a.text).replace(/CARDNAME/g,c.name),ok=Engine.canActivate(state,0,c,i);
   if(!a.target&&a.sacKind){const vs=Engine.sacCandidates(me,c,a);if(!vs.length)button('Activate · '+text,()=>{},false);else vs.slice(0,8).forEach(v=>button('Sacrifice '+v.name+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,null,null,v.id)),ok));}
   else if(!a.target)button('Activate · '+text,()=>act(()=>Engine.activate(state,0,c.id,i)),ok);

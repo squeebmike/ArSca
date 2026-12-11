@@ -1585,6 +1585,32 @@ for(const expires of [true,false]){
  E.cast(s,0,spell.id);assert.ok(helper.tapped);both(s);assert.ok(s.players[0].field.includes(spell));
 }
 
+// A Pilot contributes its increased power to saddle, which takes effect after resolution.
+{const s=table();lands(s,0,island,2);
+ const road=put(s,0,{name:'Reef Roads',type_line:'Land',oracle_text:
+  ['{T}: Add {U}.','{1}{U}, {T}, Sacrifice this land: Create a 1/1 colorless Pilot creature token with "This token saddles Mounts and crews Vehicles as though its power were 2 greater." Activate only as a sorcery.'].join('\n')});
+ const mount=put(s,0,creature('Test Mount','{1}{G}',3,3,
+  ['Saddle 3','Whenever this creature attacks while saddled, this creature gets +1/+2 until end of turn.'].join('\n'),'Creature — Mount'));
+ E.activate(s,0,road.id,E.support(road).abilities.findIndex(a=>a.sac));both(s);
+ const pilot=s.players[0].field.find(c=>c.token);assert.ok(pilot);assert.equal(E.pw(pilot),1);
+ assert.deepEqual(E.saddlePick(s,0,mount),[pilot.id]);
+ assert.throws(()=>E.saddle(s,0,mount.id,[pilot.id,pilot.id]),/only once/);
+ E.saddle(s,0,mount.id,[pilot.id]);assert.equal(pilot.tapped,true);
+ assert.equal(mount.saddledTurn,undefined);both(s);assert.equal(mount.saddledTurn,s.turn);
+ toCombat(s);E.attack(s,0,[mount.id]);both(s);assert.equal(E.pw(mount),4);assert.equal(E.tg(mount),5);
+}
+
+// Quoted token rules retain sorcery timing and the token's printed color.
+{const s=table();lands(s,0,mountain,3);
+ const source=put(s,0,creature('Prickly Pair','{2}{R}',2,2,
+  'When this creature enters, create a 1/1 red Mercenary creature token with "{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery."'),'hand');
+ E.cast(s,0,source.id);both(s);
+ const token=s.players[0].field.find(c=>c.token);assert.ok(token);assert.equal(E.support(token).abilities[0].sorcery,true);
+ const protectedTarget=put(s,1,creature('Has red protection','{W}',2,2,'Protection from red'));
+ assert.equal(E.canBlock(token,protectedTarget),false);
+ token.sick=false;E.activate(s,0,token.id,0,source.id);both(s);assert.equal(E.pw(source),3);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
