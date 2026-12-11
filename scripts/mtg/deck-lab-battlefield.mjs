@@ -133,7 +133,8 @@ function renderCasting(add){
  if(needsExtra()){const sac=Engine.support(c).extraCost==='sacrifice',exile=intentExile();$('dl-prompt').textContent=(exile?'Exile '+exile.n+' '+(exile.type?exile.type+' ':'')+'cards from your graveyard ('+(intent.extra?.length||0)+' selected)':sac?(Engine.support(c).extraSac?'Sacrifice an artifact or creature':'Sacrifice a creature'):intent.grave==='retrace'?'Discard a land card':'Discard a card')+' · additional cost for '+c.name;$('dl-feedback').textContent='Tap a glowing card.';add('Cancel casting',()=>{intent=null;render();});return;}
  const needsTarget=intent.needsTarget&&!intent.target;
  $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':intent.byHand?'Pay by hand · tap the lands this cost needs, then confirm · ':'Review payment · ')+(intent.adventure?Engine.support(c).advName+' (Adventure)':c.name)+' '+((Engine.costFor(state,0,c,intent.target,intent).replace(/\{for:[^}]*\}/,'')||'{0}').replace('{convoke}',' · convoke: your creatures can help pay').replace('{improvise}',' · improvise: your artifacts can help pay')+(Engine.support(c).delve&&state.players[0].graveyard.length?' · delve: graveyard cards pay the generic part':''));
- $('dl-feedback').textContent='Glowing lands will tap when you confirm. Click your untapped lands to change payment.'+(intent.target?' Target: '+targetLabel(intent.target)+'.':'');
+ const life=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent),intent.payment)?.lifePaid;
+ $('dl-feedback').textContent=(life?'Pay '+life+' life. ':'')+'Glowing lands will tap when you confirm. Click your untapped lands to change payment.'+(intent.target?' Target: '+targetLabel(intent.target)+'.':'');
  if(intent.grave==='harmonize'){
   const setHelper=id=>{intent.harmony=id;intent.x=Math.min(intent.x||0,Engine.maxX(state,0,c,intent.target,intent));
    intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();};
@@ -248,6 +249,12 @@ function renderLook(add){
   $('dl-feedback').textContent='';
   for(const c of L.choices)add(c.label,()=>act(()=>Engine.lookDone(state,L.controller,[c.id])));
   return;
+ }
+ if(L.mode==='viewHand'){
+  $('dl-prompt').textContent=L.name+' · View the chosen player’s hand';$('dl-feedback').textContent=L.revealed.length?'':'The hand is empty.';
+  add('Done',()=>act(()=>Engine.lookDone(state,L.controller,[])));
+  const gallery=document.createElement('div');gallery.className='dl-gallery dl-look';
+  gallery.innerHTML=L.revealed.map(c=>cardHtml(c)).join('');$('dl-controls').prepend(gallery);return;
  }
  if(L.mode==='revealHand'){
   const pick=lookAway.at(-1),verb=L.exile?'Exile':'Discard';

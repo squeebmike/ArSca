@@ -56,6 +56,22 @@ assert.deepEqual(roomView(withForetell,1).state.players[1].exile[0],{foretoldTur
  playing=applyRoomAction(playing,0,{type:'turnFaceUp',args:[0,hidden.id]},playing.revision);
  assert.equal(roomView(playing,1).state.players[1].field.find(c=>c.id===hidden.id).name,hidden.name);
 }
+// A spell that looks at a hand shows it only to the spell's controller.
+{
+ const setup=structuredClone(r),state=setup.state;
+ const probe={id:'probe-test',name:'Gitaxian Probe',type_line:'Sorcery',mana_cost:'{U/P}',oracle_text:"Look at target player's hand. Draw a card.",owner:0};
+ const secret={...bear,id:'probe-secret',name:'Only the viewer sees this card',owner:1};
+ state.players[0].hand=[probe];state.players[1].hand=[secret];
+ let playing=applyRoomAction(setup,0,{type:'cast',args:[0,probe.id,'player1']},setup.revision);
+ assert.equal(playing.state.players[0].life,18);
+ playing=applyRoomAction(playing,0,{type:'pass',args:[0]},playing.revision);
+ playing=applyRoomAction(playing,1,{type:'pass',args:[0]},playing.revision);
+ assert.equal(roomView(playing,0).state.pending.revealed[0].name,secret.name);
+ assert.equal(roomView(playing,1).state.pending.revealed,undefined);
+ playing=applyRoomAction(playing,0,{type:'lookDone',args:[0,[]]},playing.revision);
+ assert.equal(playing.state.players[0].hand.length,1);
+ assert.doesNotMatch(roomView(playing,1).state.log.join(' '),/Only the viewer/);
+}
 const free={...structuredClone(r),mode:'table'};assert.throws(()=>applyRoomAction(free,1,{type:'manual',args:[{player:1,kind:'draw'}]},free.revision),/own cards/);
 const moved=applyRoomAction(free,0,{type:'manual',args:[{player:0,from:'field',to:'graveyard',id:f.id}]},free.revision);assert.equal(roomView(moved,1).state.players[1].graveyard[0].name,'Forest');
 const searching=applyRoomAction(moved,1,{type:'search'},moved.revision);assert(roomView(searching,1).state.players[0].library.every(c=>c.name));assert(roomView(searching,0).state.players[1].library.every(c=>c.hidden));const shuffled=applyRoomAction(searching,1,{type:'shuffle'},searching.revision);assert(roomView(shuffled,1).state.players[0].library.every(c=>c.hidden));assert.throws(()=>applyRoomAction(r,0,{type:'search'},r.revision),/not supported/);

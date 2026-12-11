@@ -1181,6 +1181,23 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  assert.ok(helper.tapped);both(s);assert.ok(s.players[0].exile.includes(spell));assert.equal(E.pw(helper),7);
 }
 
+// Phyrexian symbols can be paid in mana or life, with Compleated based on the payment made.
+for(const withMana of [false,true]){
+ const s=table();lands(s,0,forest,1);if(withMana)lands(s,0,island,1);
+ const walker=put(s,0,{name:'Compleated test walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{1}{U/P}',cmc:2,keywords:['Compleated'],
+  loyalty:'4',oracle_text:'Compleated\n+1: Draw a card.'},'hand');
+ const pay=E.payment(s.players[0],E.costOf(walker));assert.equal(pay.lifePaid,withMana?0:2);
+ E.cast(s,0,walker.id,null,pay);both(s);
+ assert.equal(s.players[0].life,withMana?20:18);assert.equal(walker.counters.loyalty,withMana?4:2);
+}
+
+// A two-brid symbol can be paid with either its color or two generic mana.
+{const s=table();lands(s,0,forest,1);lands(s,0,mountain,1);
+ assert.equal(E.payment(s.players[0],'{2}{2/U}'),null);
+ assert.equal(E.payment(s.players[0],'{2/U}').length,2);
+ lands(s,0,island,1);assert.equal(E.payment(s.players[0],'{2/U}').length,1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
