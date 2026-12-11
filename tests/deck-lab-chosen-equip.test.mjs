@@ -1250,6 +1250,36 @@ for(const withMana of [false,true]){
  E.cast(s,0,big.id);both(s);assert.equal(s.players[1].life,16);
 }
 
+// Rampage counts the blockers still blocking when the trigger resolves.
+{const s=table();lands(s,0,mountain,1);
+ const giant=put(s,0,{...creature('Craw Giant','{4}{G}{G}{G}',6,4,'Trample\nRampage 2'),keywords:['Trample','Rampage']});
+ const blockers=Array.from({length:3},(_,i)=>put(s,1,elf('Rampage blocker '+i)));
+ const burn=put(s,0,{name:'Rampage test burn',type_line:'Instant',mana_cost:'{R}',oracle_text:'Rampage test burn deals 2 damage to target creature.'},'hand');
+ toCombat(s);E.attack(s,0,[giant.id]);both(s);E.block(s,1,{[giant.id]:blockers.map(c=>c.id)});
+ assert.equal(E.pw(giant),6);E.cast(s,0,burn.id,blockers[0].id);both(s);both(s);
+ assert.equal(E.pw(giant),8);assert.equal(E.tg(giant),6);
+}
+
+// An Aura's ability can still use its last attachment after the Aura leaves.
+{const s=table();lands(s,0,plains,2);lands(s,1,plains,2);
+ const ally=put(s,0,elf('Blessed ally'));
+ const aura=put(s,0,{name:'Armor of Faith',type_line:'Enchantment — Aura',mana_cost:'{W}',keywords:['Enchant'],
+  oracle_text:'Enchant creature\nEnchanted creature gets +1/+1.\n{W}: Enchanted creature gets +0/+1 until end of turn.'},'hand');
+ const disenchant=put(s,1,{name:'Disenchant',type_line:'Instant',mana_cost:'{1}{W}',oracle_text:'Destroy target artifact or enchantment.'},'hand');
+ E.cast(s,0,aura.id,ally.id);both(s);E.activate(s,0,aura.id,0);E.pass(s,0);
+ E.cast(s,1,disenchant.id,aura.id);both(s);assert.equal(E.tg(ally),2);both(s);assert.equal(E.tg(ally),3);
+}
+
+// Optional Ally counters let the controller decline or take the counter.
+{const s=table();lands(s,0,forest,3);
+ const survivor=put(s,0,creature('Oran-Rief Survivalist','{1}{G}',1,1,
+  'Whenever this creature or another Ally you control enters, you may put a +1/+1 counter on this creature.','Creature — Human Warrior Ally'),'hand');
+ E.cast(s,0,survivor.id);both(s);both(s);assert.deepEqual(s.pending.ids,['put','decline']);
+ E.lookDone(s,0,['decline']);assert.equal(E.pw(survivor),1);
+ const ally=put(s,0,creature('Second Ally','{G}',1,1,'','Creature — Human Ally'),'hand');
+ E.cast(s,0,ally.id);both(s);both(s);E.lookDone(s,0,['put']);assert.equal(E.pw(survivor),2);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
