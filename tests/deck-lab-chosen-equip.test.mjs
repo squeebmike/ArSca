@@ -1832,6 +1832,27 @@ for(const eternal of [false,true]){
  assert.equal(token.token_color,eternal?'black':'white');assert.equal(s.players[0].graveyard.includes(handCard),eternal);
 }
 
+// Strive pays for the extra target, rejects duplicates, and applies to the surviving target.
+{const s=table();lands(s,0,plains,4);lands(s,1,mountain,1);
+ const first=put(s,0,elf('First Strive target')),second=put(s,0,elf('Second Strive target'));
+ const spell=put(s,0,{name:"Ajani's Presence",type_line:'Instant',mana_cost:'{W}',keywords:['Strive'],
+  oracle_text:['Strive — This spell costs {2}{W} more to cast for each target beyond the first.',
+   'Any number of target creatures each get +1/+1 and gain indestructible until end of turn.'].join('\n')},'hand');
+ const burn=put(s,1,{name:'Strive test burn',type_line:'Instant',mana_cost:'{R}',oracle_text:'Strive test burn deals 2 damage to target creature.'},'hand');
+ assert.throws(()=>E.cast(s,0,spell.id,[first.id,first.id]),/legal target/);
+ assert.ok(s.players[0].hand.includes(spell));assert.ok(!spell.abilityProfile);
+ E.cast(s,0,spell.id,[first.id,second.id]);assert.equal(s.players[0].field.filter(c=>c.tapped).length,4);
+ E.pass(s,0);E.cast(s,1,burn.id,first.id);both(s);both(s);
+ assert.ok(s.players[0].graveyard.includes(first));assert.equal(E.pw(second),3);assert.ok(E.has(second,'indestructible'));
+}
+
+// An any-number Strive spell can be cast with zero targets.
+{const s=table();lands(s,0,island,1);
+ const spell=put(s,0,{name:"Kiora's Dismissal",type_line:'Instant',mana_cost:'{U}',keywords:['Strive'],
+  oracle_text:["Strive — This spell costs {U} more to cast for each target beyond the first.","Return any number of target enchantments to their owners' hands."].join('\n')},'hand');
+ E.cast(s,0,spell.id,[]);both(s);assert.ok(s.players[0].graveyard.includes(spell));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

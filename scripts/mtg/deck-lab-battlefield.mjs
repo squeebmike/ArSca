@@ -26,7 +26,13 @@ let attackDef=1;
 const physicalCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[0].commandZone||[]).find(c=>c.id===id)||state.players[0].exile.find(c=>c.id===id&&(Engine.exileCastable(state,c)||state.pending?.mode==='castOffer'&&state.pending.card===id))||
  (intent?.grave?Engine.graveCasting(state,0,{id},intent.grave):null)||
  (state.players[0].library[0]?.id===id&&Engine.topPermission(state,0,state.players[0].library[0])?state.players[0].library[0]:null);
-const myCast=id=>{const c=physicalCast(id);return c&&intent?.faceDown?Engine.faceDownView(c):c&&intent?.alt==='prototype'?Engine.prototypeView(c):c;};
+const myCast=id=>{
+ const c=physicalCast(id);
+ if(!c)return c;
+ if(intent?.faceDown)return Engine.faceDownView(c);
+ if(intent?.alt==='prototype')return Engine.prototypeView(c);
+ return intent?.striveCount!=null?Engine.striveView(c,intent.striveCount):c;
+};
 const castZone=c=>state.players[0].library[0]?.id===c.id?'library':state.players[0].exile.some(g=>g.id===c.id)?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
 function canPlay(c,p=0,zone='hand',opts){
  if(opts?.faceDown){const raw=physicalCast(c.id);return rulesTable()&&p===0&&!!raw&&Engine.canCastFaceDown(state,0,raw);}
@@ -77,9 +83,10 @@ function beginCast(c,target=null,picked=false,opts={}){
  if(zone!=='library'&&!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
  if(zone==='hand'&&Engine.support(c).adventure&&!c.abilityProfile){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
  if(opts.grave==='harmonize')opts={...opts,harmony:Engine.harmonizePlan(state,0,c,target,opts)};
- const prof=Engine.support(c);intent={id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,null,intent))||[];
+ const prof=Engine.support(c),striveCount=prof.strive?Math.min(1,Engine.striveTargets(state,0,c).length):null;
+ intent={striveCount,id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
  render();
 }
 function confirmCast(){
@@ -141,6 +148,17 @@ function renderCasting(add){
  $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':intent.byHand?'Pay by hand · tap the lands this cost needs, then confirm · ':'Review payment · ')+(intent.adventure?Engine.support(c).advName+' (Adventure)':c.name)+' '+((Engine.costFor(state,0,c,intent.target,intent).replace(/\{for:[^}]*\}/,'')||'{0}').replace('{convoke}',' · convoke: your creatures can help pay').replace('{improvise}',' · improvise: your artifacts can help pay')+(Engine.support(c).delve&&state.players[0].graveyard.length?' · delve: graveyard cards pay the generic part':''));
  const life=(Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent),intent.payment)?.lifePaid||0)+Engine.additionalLife(c,intent);
  $('dl-feedback').textContent=(life?'Pay '+life+' life. ':'')+'Glowing lands will tap when you confirm. Click your untapped lands to change payment.'+(intent.target?' Target: '+targetLabel(intent.target)+'.':'');
+ if(intent.striveCount!=null){
+  const count=intent.striveCount,max=Engine.striveTargets(state,0,c).length;
+  const change=n=>{
+   intent.striveCount=n;intent.needsTarget=n>0;intent.target=null;intent.picks=[];
+   const view=myCast(intent.id);intent.payment=Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];render();
+  };
+  add('Choose one fewer target · '+count+' total',()=>change(count-1));
+  $('dl-controls').lastElementChild.disabled=count===0;
+  add('Choose one more target · '+Engine.support(c).strive,()=>change(count+1));
+  $('dl-controls').lastElementChild.disabled=count>=max;
+ }
  if(intent.grave==='harmonize'){
   const setHelper=id=>{intent.harmony=id;intent.x=Math.min(intent.x||0,Engine.maxX(state,0,c,intent.target,intent));
    intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();};
