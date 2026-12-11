@@ -1888,6 +1888,37 @@ for(const counterOriginal of [false,true]){
  assert.deepEqual(s.players[0].graveyard,[spell]);
 }
 
+// Simultaneous combat damage from one creature generates one Spirit Link trigger.
+{
+ const s=table(),attacker=put(s,0,elf('Attacker',3,6));
+ put(s,0,{name:'Spirit Link',type_line:'Enchantment — Aura',mana_cost:'{W}',oracle_text:'Enchant creature\nWhenever enchanted creature deals damage, you gain that much life.'},'field',{attachedTo:attacker.id});
+ const first=put(s,1,goblin('First',1,2)),second=put(s,1,goblin('Second',1,2));
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{[attacker.id]:[first.id,second.id]});both(s);
+ assert.equal(s.players[0].life,20);
+ assert.equal(s.stack.length,1);
+ both(s);assert.equal(s.players[0].life,23);
+}
+
+// Creatures with this restriction need a companion in either declaration.
+{
+ const s=table(),pegasus=creature('Loyal Pegasus','{W}',2,1,"Flying\nLoyal Pegasus can't attack or block alone.");
+ assert.notEqual(kind(pegasus),'manual');
+ const attacker=put(s,0,pegasus),ally=put(s,0,elf()),blocker=put(s,1,pegasus),backup=put(s,1,goblin());
+ toCombat(s);assert.throws(()=>E.attack(s,0,[attacker.id]),/cannot attack alone/);
+ E.attack(s,0,[attacker.id,ally.id]);both(s);
+ assert.throws(()=>E.block(s,1,{[attacker.id]:blocker.id}),/cannot block alone/);
+ E.block(s,1,{[attacker.id]:blocker.id,[ally.id]:backup.id});assert.equal(s.phase,'block-priority');
+}
+
+// Metalcraft counts artifacts the creature's controller has on the battlefield.
+{
+ const s=table(),rhino=put(s,0,creature('Razorfield Rhino','{6}',4,4,'Metalcraft — Razorfield Rhino gets +2/+2 as long as you control three or more artifacts.','Artifact Creature — Rhino'));
+ assert.notEqual(kind(rhino),'manual');
+ put(s,0,C.basalt);put(s,1,C.basalt);E.pass(s,0);
+ assert.equal(E.pw(rhino),4);
+ put(s,0,C.basalt);E.pass(s,1);assert.equal(E.pw(rhino),6);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
