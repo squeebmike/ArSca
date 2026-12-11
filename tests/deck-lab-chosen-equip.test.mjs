@@ -2077,6 +2077,48 @@ for(const two of [false,true]){
  both(s);assert.equal(plant.counters['+1/+1'],two?1:2);
 }
 
+// A vivid land spends a charge only when it supplies a color outside its free mana.
+{
+ const s=table(),vivid=put(s,0,{name:'Vivid Grove',type_line:'Land',oracle_text:'This land enters tapped with two charge counters on it.\n{T}: Add {G}.\n{T}, Remove a charge counter from this land: Add one mana of any color.'},'hand');
+ E.land(s,0,vivid.id);
+ assert.equal(vivid.tapped,true);assert.equal(vivid.counters.charge,2);
+ vivid.tapped=false;
+ const green=put(s,0,creature('Green Creature','{G}',1,1),'hand');
+ E.cast(s,0,green.id);both(s);assert.equal(vivid.counters.charge,2);
+ const blue=put(s,0,creature('Blue Creature','{U}',1,1),'hand');
+ vivid.tapped=false;E.cast(s,0,blue.id);both(s);assert.equal(vivid.counters.charge,1);
+ vivid.counters.charge=0;vivid.tapped=false;
+ assert.deepEqual(E.manaColors(vivid),['G']);
+}
+
+// Scavenge exiles the card as a sorcery-speed cost and can target any creature.
+{
+ const s=table(),head=put(s,0,{...creature('Slitherhead','{B/G}',1,1,'Scavenge {0}'),keywords:['Scavenge']},'graveyard');
+ const receiver=put(s,1,goblin());
+ E.activate(s,0,head.id,0,receiver.id);
+ assert.ok(s.players[0].exile.includes(head));assert.equal(E.pw(receiver),2);
+ both(s);assert.equal(E.pw(receiver),3);
+}
+
+// Damage from multiple blockers in one combat step removes only one Phantom counter.
+{
+ const s=table(),phantom=put(s,0,creature('Phantom Tiger','{2}{G}',1,0,'Phantom Tiger enters with two +1/+1 counters on it.\nIf damage would be dealt to Phantom Tiger, prevent that damage. Remove a +1/+1 counter from Phantom Tiger.'),'field',{counters:{'+1/+1':2}});
+ const first=put(s,1,goblin('First')),second=put(s,1,goblin('Second'));
+ assert.notEqual(kind(phantom),'manual');
+ toCombat(s);E.attack(s,0,[phantom.id]);both(s);E.block(s,1,{[phantom.id]:[first.id,second.id]});both(s);
+ assert.equal(phantom.counters['+1/+1'],1);assert.equal(phantom.damage,0);
+}
+
+// The Spider's bonus triggers only when it blocks a flying creature.
+for(const flying of [false,true]){
+ const s=table(),attacker=put(s,0,creature('Attacker','{U}',2,2,flying?'Flying':''));
+ const spider=put(s,1,creature('Netcaster Spider','{2}{G}',2,3,'Reach\nWhenever Netcaster Spider blocks a creature with flying, Netcaster Spider gets +2/+0 until end of turn.'));
+ assert.notEqual(kind(spider),'manual');
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{[attacker.id]:spider.id});
+ assert.equal(s.stack.length,Number(flying));assert.equal(E.pw(spider),2);
+ if(flying){both(s);assert.equal(E.pw(spider),4);}
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
