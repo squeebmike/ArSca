@@ -2159,6 +2159,40 @@ for(const flying of [false,true]){
  assert.equal(E.pw(demon),5);assert.equal(E.tg(demon),5);assert.equal(s.players[0].life,15);
 }
 
+// Reinforce discards its source immediately. Outlast taps and resolves separately.
+{
+ const s=table(),plains={name:'Plains',type_line:'Basic Land — Plains',oracle_text:'{T}: Add {W}.'};
+ lands(s,0,plains,3);
+ const guard=put(s,0,{...creature('Mosquito Guard','{W}',1,1,'Reinforce 1—{1}{W}'),keywords:['Reinforce']},'hand');
+ const bond=put(s,0,{...creature('Ainok Bond-Kin','{1}{W}',2,1,'Outlast {W}'),keywords:['Outlast']});
+ E.activate(s,0,guard.id,0,bond.id);assert.ok(s.players[0].graveyard.includes(guard));
+ assert.equal(E.canActivate(s,0,bond,0),false);
+ both(s);assert.equal(E.pw(bond),3);
+ E.activate(s,0,bond.id,0);assert.equal(bond.tapped,true);assert.equal(E.pw(bond),3);
+ both(s);assert.equal(E.pw(bond),4);
+}
+
+// A nonlethal exile rider applies to a later sacrifice in the same turn.
+{
+ const s=table(),bear=put(s,0,elf('Bear',2,5));
+ lands(s,0,mountain,2);
+ const burn=put(s,0,{name:'Pillar of Flame',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'Pillar of Flame deals 2 damage to any target. If a creature dealt damage this way would die this turn, exile it instead.'},'hand');
+ E.cast(s,0,burn.id,bear.id);both(s);
+ assert.equal(bear.damage,2);
+ const exchange=put(s,0,{name:'Exchange',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'As an additional cost to cast Exchange, sacrifice a creature.\nDraw a card.'},'hand');
+ E.cast(s,0,exchange.id,null,null,{extra:bear.id});
+ assert.ok(s.players[0].exile.includes(bear));assert.ok(!s.players[0].graveyard.includes(bear));
+}
+
+// The life gain trigger drains a fixed amount even when the gain was larger.
+{
+ const s=table();
+ put(s,0,creature('Marauding Blight-Priest','{2}{B}',3,2,'Whenever you gain life, each opponent loses 1 life.'));
+ const gain=put(s,0,{name:'Renewal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');
+ E.cast(s,0,gain.id);both(s);assert.equal(s.players[0].life,23);assert.equal(s.players[1].life,20);
+ both(s);assert.equal(s.players[1].life,19);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
