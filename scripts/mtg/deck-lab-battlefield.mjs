@@ -453,6 +453,7 @@ function cardActions(c,zone,button){
   if(!bp.target)button('Disturb '+prof.disturb+' · cast '+bn,()=>act(()=>Engine.cast(state,0,c.id,null,null,{disturb:true})),ok);
   else for(const t of Engine.targets(state,0,back))button('Disturb '+prof.disturb+' · '+bn+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{disturb:true})),ok);}
  // Crucible of Worlds and friends: lands can be played from the graveyard.
+ if(zone==='exile'&&Engine.isLand(c)&&me.exile.includes(c)&&Engine.impulsePlayable(state,c)){const ok=!state.pending&&state.priority===0&&state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&Engine.landPlaysRemaining(me)>0;button('Play land from exile',()=>act(()=>Engine.land(state,0,c.id)),ok);}
  if(zone==='graveyard'&&Engine.isLand(c)&&me.graveyard.includes(c)&&(me.field.some(f=>Engine.has(f,'gy-lands'))||Engine.graveCasting(state,0,c,'mayhem'))){const ok=!state.pending&&state.priority===0&&state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&Engine.landPlaysRemaining(me)>0;button('Play land from graveyard',()=>act(()=>Engine.land(state,0,c.id)),ok);}
 }
 function combatVisible(){return state&&/^(attack-priority|block|block-priority|end-combat)$/.test(state.phase)&&state.attackers.length>0;}

@@ -598,10 +598,11 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  {const s=table();lands(s,0,plains,2);const g=put(s,0,B.guard,'hand');E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(s.players[0].field.find(f=>f.id===g.id)),2);}
  // Exile the top card; it can be played until the end of my next turn, not after.
  {const s=table();lands(s,0,mountain,4);s.players[0].library=[{...forest,id:'X1'},...Array.from({length:8},()=>({...forest,id:'L'+(++serial)}))];const g=put(s,0,B.gundabad,'hand');
-  E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);const ex=s.players[0].exile.find(c=>c.id==='X1');assert.ok(ex&&ex.mayPlay>s.turn,'exiled with permission');
+  E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);const ex=s.players[0].exile.find(c=>c.id==='X1');assert.ok(ex&&E.exileCastable(s,ex),'exiled with permission');
   E.land(s,0,'X1');assert.ok(s.players[0].field.some(f=>f.id==='X1'),'played from exile');}
  {const s=table();lands(s,0,mountain,4);s.players[0].library=[{...forest,id:'X2'},...Array.from({length:8},()=>({...forest,id:'L'+(++serial)}))];const g=put(s,0,B.gundabad,'hand');E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);
-  s.turn+=3;assert.throws(()=>E.land(s,0,'X2'),/not legal/,'permission ends after my next turn');}
+  for(let i=0;i<4;i++){s.phase='end';both(s);}
+  s.phase='main1';assert.throws(()=>E.land(s,0,'X2'),/not legal/,'permission ends after my next turn');}
 }
 
 // Station uses current power at resolution, or the creature's last power if it leaves.
@@ -2035,6 +2036,45 @@ for(const counterOriginal of [false,true]){
  const s=table(),nexus=put(s,0,{name:'Nexus of Fate',type_line:'Instant',mana_cost:'{0}',oracle_text:"Take an extra turn after this one.\nIf Nexus of Fate would be put into a graveyard from anywhere, reveal Nexus of Fate and shuffle it into its owner's library instead."},'hand');
  E.cast(s,0,nexus.id);both(s);assert.ok(s.players[0].library.includes(nexus));
  assert.deepEqual(s.extraTurns,[{seat:0,skipUntap:false}]);
+}
+
+// Extra turns taken by another player do not end permission early.
+{
+ const s=table(),top=s.players[0].library[0];
+ const offer=put(s,0,{name:'Opportunity',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile the top card of your library to play until your next turn ends.'},'hand');
+ const stretch=put(s,0,{name:'Time Stretch',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target player takes two extra turns after this one.'},'hand');
+ E.cast(s,0,offer.id);both(s);E.cast(s,0,stretch.id,'player1');both(s);
+ for(const active of [1,1,1,0]){s.phase='end';both(s);assert.equal(s.active,active);assert.ok(E.exileCastable(s,top));}
+ s.phase='end';both(s);assert.equal(E.exileCastable(s,top),false);
+}
+
+// The Case counts distinct damage sources and grants play permission for only one card.
+{
+ const s=table();
+ const name='Case of the Burning Masks',c=put(s,0,{name,layout:'case',type_line:'Enchantment — Case',mana_cost:'{1}{R}{R}',oracle_text:
+  "When this Case enters, it deals 3 damage to target creature an opponent controls.\nTo solve — Three or more sources you controlled dealt damage this turn.\nSolved — Sacrifice this Case: Exile the top three cards of your library. Choose one of them. You may play that card this turn."});
+ assert.notEqual(kind(c),'manual');
+ const burn=()=>put(s,0,{name:'Spark',type_line:'Instant',mana_cost:'{0}',oracle_text:'Spark deals 1 damage to each player.'},'hand');
+ for(let i=0;i<3;i++){const spell=burn();E.cast(s,0,spell.id);both(s);}
+ s.phase='main2';both(s);assert.equal(s.stack.length,1);both(s);assert.ok(c.caseSolved);
+ const options=s.players[0].library.slice(0,3);
+ E.activate(s,0,c.id,0);both(s);
+ assert.deepEqual(s.pending.ids,options.map(c=>c.id));E.lookDone(s,0,[options[1].id]);
+ assert.deepEqual(options.map(c=>E.exileCastable(s,c)),[false,true,false]);
+}
+
+// The Case allocates counters when targets are chosen.
+for(const two of [false,true]){
+ const s=table(),plant=put(s,0,elf('Plant')),bear=put(s,0,elf('Bear'));
+ lands(s,0,forest,3);lands(s,1,mountain,1);
+ const c=put(s,0,{name:'Case of the Trampled Garden',layout:'case',type_line:'Enchantment — Case',mana_cost:'{2}{G}',oracle_text:
+  'When this Case enters, distribute two +1/+1 counters among one or two target creatures you control.\nTo solve — Creatures you control have total power 8 or greater.\nSolved — Whenever you attack, put a +1/+1 counter on target attacking creature. It gains trample until end of turn.'},'hand');
+ E.cast(s,0,c.id);both(s);E.targetDone(s,0,plant.id);E.targetDone(s,0,two?bear.id:null);
+ if(two){
+  const burn=put(s,1,{name:'Lightning Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Lightning Bolt deals 3 damage to any target.'},'hand');
+  E.pass(s,0);E.cast(s,1,burn.id,bear.id);both(s);
+ }
+ both(s);assert.equal(plant.counters['+1/+1'],two?1:2);
 }
 
 // The page strips the payment marker and offers graveyard lands.
