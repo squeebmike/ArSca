@@ -1611,6 +1611,33 @@ for(const expires of [true,false]){
  token.sick=false;E.activate(s,0,token.id,0,source.id);both(s);assert.equal(E.pw(source),3);
 }
 
+// Overload pays every X symbol and affects opposing ground creatures without targeting.
+{const s=table();lands(s,0,mountain,6);
+ const spell=put(s,0,{name:'Street Spasm',type_line:'Instant',mana_cost:'{X}{R}',keywords:['Overload'],
+  oracle_text:["Street Spasm deals X damage to target creature without flying you don't control.",'Overload {X}{X}{R}{R}'].join('\n')},'hand');
+ const friend=put(s,0,elf('Own ground creature'));
+ const enemy=put(s,1,creature('Hexproof opponent','{G}',2,2,'Hexproof'));
+ const flyer=put(s,1,creature('Flying opponent','{R}',2,2,'Flying'));
+ assert.deepEqual(E.targets(s,0,spell),[]);
+ E.cast(s,0,spell.id,null,null,{overload:true,x:2});both(s);
+ assert.equal(s.players[0].field.filter(c=>c.tapped).length,6);
+ assert.ok(s.players[1].graveyard.includes(enemy));assert.ok(s.players[1].field.includes(flyer));
+ assert.ok(s.players[0].field.includes(friend));
+}
+
+// An artifact animated by Rise and Shine stays a creature across turns.
+{const s=table();lands(s,0,island,6);
+ const create=(name,type_line)=>({name,type_line,mana_cost:'{1}',oracle_text:'',power:'2',toughness:'2'});
+ const part=put(s,0,create('Artifact to animate','Artifact'));
+ const existing=put(s,0,create('Existing artifact creature','Artifact Creature — Construct'));
+ const enemy=put(s,1,create('Opponent artifact','Artifact'));
+ const spell=put(s,0,{name:'Rise and Shine',type_line:'Sorcery',mana_cost:'{1}{U}',
+  oracle_text:['Target noncreature artifact you control becomes a 0/0 artifact creature. Put four +1/+1 counters on each artifact that became a creature this way.','Overload {4}{U}{U}'].join('\n')},'hand');
+ E.cast(s,0,spell.id,null,null,{overload:true});both(s);assert.equal(E.pw(part),4);
+ assert.equal(E.pw(existing),2);assert.equal(E.isCreature(enemy),false);
+ s.phase='end';both(s);assert.equal(E.isCreature(part),true);assert.equal(E.pw(part),4);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
