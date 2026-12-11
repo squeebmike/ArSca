@@ -2303,6 +2303,79 @@ for(const takeLand of [false,true]){
  E.lookDone(s,0,[a.id,b.id]);assert.deepEqual(s.players[0].hand,[a,b]);
 }
 
+// A Dragon card revealed for Molten Exhale stays in hand.
+{
+ const s=table(),dragon=put(s,0,creature('Dragon','{R}',3,3,'Flying','Creature — Dragon'),'hand');
+ const friend=put(s,0,elf('Friend')),enemy=put(s,1,elf('Enemy'));
+ const molten=put(s,0,{name:'Molten Exhale',type_line:'Sorcery',mana_cost:'{R}',keywords:['Behold'],
+  oracle_text:'You may cast this spell as though it had flash if you behold a Dragon as an additional cost to cast it.\nMolten Exhale deals 4 damage to target creature or planeswalker.'},'hand');
+ lands(s,0,mountain,1);s.active=1;s.priority=0;
+ assert.throws(()=>E.cast(s,0,molten.id,enemy.id),/main phase/);
+ assert.throws(()=>E.cast(s,0,molten.id,enemy.id,null,{behold:friend.id}),/Choose a Dragon/);
+ E.cast(s,0,molten.id,enemy.id,null,{behold:dragon.id});both(s);
+ assert.ok(s.players[0].hand.includes(dragon));assert.ok(s.players[1].graveyard.includes(enemy));
+ assert.ok(s.log.some(line=>/reveals Dragon/.test(line)));
+}
+
+// Beholding changes Dispelling Exhale's counterspell tax and leaves its Dragon untapped.
+for(const boosted of [false,true]){
+ const s=table(),island={name:'Island',type_line:'Basic Land — Island',oracle_text:'{T}: Add {U}.'};
+ const dragon=put(s,0,creature('Dragon','{R}',3,3,'','Creature — Dragon'));
+ lands(s,0,island,2);lands(s,1,island,3);
+ const foe=put(s,1,{name:'Draw',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ const dispel=put(s,0,{name:'Dispelling Exhale',type_line:'Instant',mana_cost:'{1}{U}',keywords:['Behold'],
+  oracle_text:'As an additional cost to cast this spell, you may behold a Dragon.\nCounter target spell unless its controller pays {2}. If a Dragon was beheld, counter that spell unless its controller pays {4} instead.'},'hand');
+ E.pass(s,0);E.cast(s,1,foe.id);E.pass(s,1);
+ E.cast(s,0,dispel.id,foe.id,null,boosted?{behold:dragon.id}:{});both(s);
+ assert.equal(s.stack.some(item=>item.card===foe),!boosted);assert.equal(dragon.tapped,false);
+}
+
+// The draw trigger applies to a creature spell on the stack.
+{
+ const s=table();
+ const guard=put(s,0,creature('Surrak, Elusive Hunter','{2}{G}',4,3,
+  'Whenever a creature you control or a creature spell you control becomes the target of a spell or ability an opponent controls, draw a card.'));
+ const incoming=put(s,0,creature('Ally','{0}',2,2),'hand');
+ const counter=put(s,1,{name:'Dismiss Creature',type_line:'Instant',mana_cost:'{0}',oracle_text:'Counter target creature spell.'},'hand');
+ E.cast(s,0,incoming.id);E.pass(s,0);E.cast(s,1,counter.id,incoming.id);
+ assert.equal(s.stack.length,3);assert.equal(s.stack.at(-1).card.source,guard.id);
+ both(s);assert.equal(s.players[0].hand.length,1);both(s);
+ assert.ok(s.players[0].graveyard.includes(incoming));
+}
+
+// The discard alternative accepts one creature or requires two other cards.
+{
+ const s=table(),creatureCard=put(s,0,elf('Discard Creature'),'hand');
+ const stories=put(s,0,{name:'Winternight Stories',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Draw three cards. Then discard two cards unless you discard a creature card.'},'hand');
+ E.cast(s,0,stories.id);both(s);
+ const land=s.players[0].hand.find(E.isLand);
+ assert.throws(()=>E.lookDone(s,0,[land.id]),/Choose 2/);
+ assert.throws(()=>E.lookDone(s,0,[land.id,land.id]),/Choose 2/);
+ E.lookDone(s,0,[creatureCard.id]);assert.ok(s.players[0].graveyard.includes(creatureCard));assert.equal(s.players[0].hand.length,3);
+}
+
+// Counters on a card that leaves transfer by their last known types and quantities.
+{
+ const s=table(),target=put(s,0,elf('Receiver'));
+ const hei=put(s,0,creature('Hei Bai, Spirit of Balance','{3}{G}',3,3,'When Hei Bai leaves the battlefield, put its counters on target creature you control.'),
+  'field',{counters:{'+1/+1':2,stun:1}});
+ const bounce=put(s,0,{name:'Unsummon',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature to its owner's hand."},'hand');
+ E.cast(s,0,bounce.id,hei.id);both(s);
+ assert.deepEqual(hei.counters,{});E.targetDone(s,0,target.id);both(s);
+ assert.deepEqual(target.counters,{'+1/+1':2,stun:1});
+}
+
+// Vivid counts each color once, even when more than one permanent has it.
+{
+ const s=table();
+ put(s,0,elf('First'));put(s,0,elf('Second'));
+ put(s,0,creature('Two Colors','{W}{U}',2,2));
+ const card={...creature('Wildvine Pummeler','{7}{G}',5,5,'Vivid — Wildvine Pummeler costs {1} less to cast for each color among permanents you control.'),keywords:['Vivid']};
+ assert.notEqual(kind(card),'manual');
+ assert.equal(E.costFor(s,0,card),'{4}{G}');
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
