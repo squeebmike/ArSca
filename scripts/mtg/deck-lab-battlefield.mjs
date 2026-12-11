@@ -412,7 +412,8 @@ function playerBattlefield(p,names){
  const search=p===0&&s.librarySearch?'<section class="dl-library-search"><h3>Your private library · shuffle when finished</h3><div class="dl-gallery">'+x.library.map(c=>gameCard(c,p,'library')).join('')+'</div></section>':'';
  const revealed=p&&top?'<div class="dl-top-card" title="Revealed top card">'+gameCard(top,p,'library')+'</div>':'';
  const resources='<div class="dl-resource-row">'+mana+commandZoneHtml(p)+revealed+'</div>';
- return header+(p?resources+field+hand:field+resources+hand)+search;
+ const phased=x.phased?.length?'<details><summary>Phased out · '+x.phased.length+'</summary><div class="dl-gallery">'+x.phased.map(c=>gameCard(c,p,'phased')).join('')+'</div></details>':'';
+ return header+(p?resources+field+hand:field+resources+hand)+phased+search;
 }
 function drawBoardLines(){
  const svg=$('dl-lines'),board=svg?.parentElement;if(!svg||!board||!state)return;const rect=board.getBoundingClientRect();

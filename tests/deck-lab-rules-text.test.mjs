@@ -16,7 +16,7 @@ assert.deepEqual(E.support(creature('Vampire Nighthawk','{1}{B}{B}',2,3,'Flying\
 assert.deepEqual(E.support(creature('Elvish Visionary','{1}{G}',1,1,'When this creature enters, draw a card.')).etb,[{t:'draw',n:1}]);
 assert.equal(kind(creature('Prodigal Pyromancer','{2}{R}',1,1,'{T}: Prodigal Pyromancer deals 1 damage to any target.')),'creature','an activated ability built from known effects is automated');
 assert.equal(kind(creature('Tapper','{1}{W}',1,1,'{T}: Tap target creature.')),'creature','tapping is understood');
-assert.equal(kind(creature('Phaser','{1}{W}',1,1,'{T}: Target creature phases out.')),'manual','unknown ability effects are not guessed');
+assert.equal(kind(creature('Exchange test','{1}{W}',1,1,'{T}: Exchange control of two target creatures.')),'manual','unknown ability effects are not guessed');
 assert.equal(kind(creature('Knight','{1}{W}',2,2,'First strike (This creature deals combat damage before creatures without first strike.)')),'creature','reminder text is ignored');
 assert.equal(kind(creature('Tarmogoyf','{1}{G}','*','1+*')),'manual');
 assert.equal(kind(spell('Doom Blade','{1}{B}','Destroy target nonblack creature.')),'spell','color restrictions are understood');assert.equal(kind(spell('Odd Blade','{1}{B}','Destroy target creature with an even mana value.')),'manual','unknown restrictions stay manual');

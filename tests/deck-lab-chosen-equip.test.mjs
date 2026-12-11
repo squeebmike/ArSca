@@ -1670,6 +1670,43 @@ for(const option of ['lesson','discard','decline']){
  assert.equal(s.players[0].hand.length,option==='lesson'?2:1);
 }
 
+// Phasing preserves counters and attachments while making the object untargetable.
+{const s=table();lands(s,0,island,1);lands(s,0,plains,1);lands(s,1,mountain,1);
+ const host=put(s,0,elf('Phase host'));
+ const aura=put(s,0,{name:'Phase Aura',type_line:'Enchantment — Aura',mana_cost:'{W}',
+  oracle_text:['Enchant creature','Enchanted creature gets +1/+1.'].join('\n')},'hand');
+ const slip=put(s,0,{name:'Slip Out the Back',type_line:'Instant',mana_cost:'{U}',
+  oracle_text:'Put a +1/+1 counter on target creature. It phases out.'},'hand');
+ const bolt=put(s,1,{name:'Phase burn',type_line:'Instant',mana_cost:'{R}',
+  oracle_text:'Phase burn deals 3 damage to any target.'},'hand');
+ E.cast(s,0,aura.id,host.id);both(s);E.pass(s,0);E.cast(s,1,bolt.id,host.id);E.pass(s,1);
+ E.cast(s,0,slip.id,host.id);both(s);
+ assert.deepEqual(s.players[0].phased,[host,aura]);assert.equal(host.counters['+1/+1'],1);
+ assert.ok(!E.targets(s,1,bolt).includes(host.id));both(s);assert.ok(s.players[1].graveyard.includes(bolt));
+ s.phase='end';both(s);assert.equal(s.players[0].phased.length,2);
+ s.phase='end';both(s);assert.equal(s.players[0].phased.length,0);
+ assert.equal(aura.attachedTo,host.id);assert.equal(E.pw(host),4);
+}
+
+// The keyword alternates between phasing out and phasing in on its controller's untap steps.
+{const s=table();
+ const flier=put(s,0,creature('Breezekeeper','{3}{U}',4,4,['Flying','Phasing'].join('\n')));
+ s.active=s.priority=1;s.phase='end';both(s);assert.ok(s.players[0].phased.includes(flier));
+ s.active=s.priority=1;s.phase='end';both(s);assert.ok(s.players[0].field.includes(flier));
+}
+
+// Discard Ward triggers after casting and asks the spell's controller whether to pay.
+for(const pays of [false,true]){
+ const s=table();lands(s,0,mountain,1);
+ const warded=put(s,1,creature('Spectral Snatcher','{4}{B}{B}',6,5,'Ward—Discard a card.'));
+ const fire=put(s,0,{name:'Ward burn',type_line:'Instant',mana_cost:'{R}',oracle_text:'Ward burn deals 5 damage to target creature.'},'hand');
+ const discard=put(s,0,elf('Ward payment'),'hand');
+ E.cast(s,0,fire.id,warded.id);assert.equal(s.stack.length,2);assert.ok(s.players[0].hand.includes(discard));
+ both(s);assert.equal(s.pending.controller,0);E.lookDone(s,0,[pays?discard.id:'decline']);
+ if(pays){assert.ok(s.players[0].graveyard.includes(discard));both(s);assert.ok(s.players[1].graveyard.includes(warded));}
+ else{assert.ok(s.players[0].graveyard.includes(fire));assert.ok(s.players[1].field.includes(warded));}
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
