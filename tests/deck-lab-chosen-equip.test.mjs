@@ -1126,6 +1126,27 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  assert.equal(card.caseSolved,true);assert.equal(E.visibleTop(s,0),top);
 }
 
+// Attack-step spells are available only to a player attacked in that step.
+{const s=table();lands(s,1,forest,1);
+ const attacker=put(s,0,elf('Fog attacker',4,4));
+ const fog=put(s,1,{name:'Heavy Fog',type_line:'Instant',mana_cost:'{G}',oracle_text:"Cast this spell only during the declare attackers step and only if you've been attacked this step.\nPrevent all damage that would be dealt to you this turn by attacking creatures."},'hand');
+ assert.equal(E.canCastNow(s,1,fog),false);
+ toCombat(s);E.attack(s,0,[attacker.id]);E.pass(s,0);
+ assert.equal(E.canCastNow(s,1,fog),true);E.cast(s,1,fog.id);both(s);both(s);
+ E.block(s,1,{});assert.equal(E.canCastNow(s,1,fog),false);both(s);assert.equal(s.players[1].life,20);
+}
+
+// A flash surcharge applies outside normal timing, and only the second spell gets the discount.
+{const s=table();lands(s,0,plains,7);
+ const rout=put(s,0,{name:'Rout',type_line:'Sorcery',mana_cost:'{3}{W}{W}',oracle_text:'You may cast this spell as though it had flash if you pay {2} more to cast it.\nDestroy all creatures. They can’t be regenerated.'},'hand');
+ assert.equal(E.costFor(s,0,rout,null),'{3}{W}{W}');
+ s.active=1;assert.equal(E.canCastNow(s,0,rout),true);assert.equal(E.costFor(s,0,rout,null),'{3}{W}{W}{2}');
+ const bell=put(s,0,creature('Bell-Ringer','{1}{W}',1,1,'The second spell you cast each turn costs {1} less to cast.'));
+ const cast=()=>E.cast(s,0,put(s,0,{name:'Zero',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand').id);
+ s.active=0;cast();both(s);assert.equal(E.costFor(s,0,rout,null),'{2}{W}{W}');
+ cast();both(s);assert.equal(E.costFor(s,0,rout,null),'{3}{W}{W}');
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

@@ -21,6 +21,7 @@ export function roomView(room,seat){
   delete state.tapTriggers;
   delete state.trigQueue;
   delete state.castContinuations;
+  if(state.attackedPlayers)state.attackedPlayers=state.attackedPlayers.map(relative);
   if(state.defOf)state.defOf=Object.fromEntries(Object.entries(state.defOf).map(([a,d])=>[a,relative(d)]));if(state.blockQueue)state.blockQueue=state.blockQueue.map(relative);
   const seatName=i=>room.players[i]?.name||'Seat '+(i+1);if(state.result&&state.result.winner!==null)state.result.winner=relative(state.result.winner);
   state.mode=room.mode==='rules'?'remote-rules':'remote-table';
