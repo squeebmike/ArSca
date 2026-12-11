@@ -1305,6 +1305,48 @@ for(const withMana of [false,true]){
  E.lookDone(s,0,[]);assert.ok(s.players[0].graveyard.includes(c));
 }
 
+// Each Extort ability resolves separately, and spending white or black is optional.
+{const s=table();lands(s,0,plains,1);lands(s,0,swamp,1);
+ const guard=put(s,0,{...creature('Basilica Guards','{2}{W}',1,4,'Defender\nExtort\nExtort'),keywords:['Defender','Extort']});
+ const spell=put(s,0,creature('Free creature','{0}',1,1),'hand');
+ E.cast(s,0,spell.id);assert.equal(s.stack.length,3);
+ both(s);assert.equal(s.pending.name,guard.name);E.lookDone(s,0,[]);
+ assert.equal(s.players[1].life,20);
+ both(s);assert.equal(s.pending.cost,'{W/B}');E.lookDone(s,0,['pay']);
+ assert.equal(s.players[0].life,21);assert.equal(s.players[1].life,19);both(s);
+ assert.ok(s.players[0].field.includes(spell));
+}
+
+// A color watcher triggers for an opponent's spell and can be paid by its controller.
+{const s=table();lands(s,0,plains,1);
+ put(s,0,{name:'Wooden Sphere',type_line:'Artifact',mana_cost:'{1}',
+  oracle_text:'Whenever a player casts a green spell, you may pay {1}. If you do, you gain 1 life.'});
+ lands(s,1,forest,1);const spell=put(s,1,creature('Green spell','{G}',1,1),'hand');
+ s.active=s.priority=1;E.cast(s,1,spell.id);both(s);
+ assert.equal(s.pending.controller,0);E.lookDone(s,0,['pay']);assert.equal(s.players[0].life,21);
+}
+
+// Mentor only offers smaller attackers and checks the power again at resolution.
+for(const grows of [false,true]){
+ const s=table();
+ const mentor=put(s,0,{...creature('Hammer Dropper','{2}{R}{W}',5,2,'Mentor'),keywords:['Mentor']});
+ const student=put(s,0,elf('Mentor student',2,2));
+ const equal=put(s,0,elf('Equal attacker',5,5));put(s,0,elf('Stays home'));
+ toCombat(s);E.attack(s,0,[mentor.id,student.id,equal.id]);assert.deepEqual(s.pending.ids,[student.id]);
+ E.targetDone(s,0,student.id);if(grows)student.boost=3;
+ both(s);assert.equal(student.counters?.['+1/+1']||0,grows?0:1);
+}
+
+// Frost Breath still affects its surviving target when the other target leaves.
+{const s=table();lands(s,0,island,3);lands(s,1,island,1);
+ const first=put(s,1,goblin('First frost target')),second=put(s,1,goblin('Second frost target'));
+ const spell=put(s,0,{name:'Frost Breath',type_line:'Instant',mana_cost:'{2}{U}',
+  oracle_text:"Tap up to two target creatures. Those creatures don't untap during their controller's next untap step."},'hand');
+ const bounce=put(s,1,{name:'Unsummon',type_line:'Instant',mana_cost:'{U}',oracle_text:"Return target creature to its owner's hand."},'hand');
+ E.cast(s,0,spell.id,[first.id,second.id]);E.pass(s,0);E.cast(s,1,bounce.id,first.id);both(s);both(s);
+ assert.ok(s.players[1].hand.includes(first));assert.ok(second.tapped&&second.frozen);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
