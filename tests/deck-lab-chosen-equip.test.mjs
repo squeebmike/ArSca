@@ -1747,6 +1747,56 @@ for(const option of ['haste','counter']){
  assert.ok(s.players[0].hand.includes(creatureCard));assert.equal(creatureCard.suspected,undefined);
 }
 
+// Bargained Brave the Wilds chooses an additional land target and animates it permanently.
+{const s=table();lands(s,0,forest,1);
+ const land=s.players[0].field[0],fodder=put(s,0,{name:'Bargain artifact',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ const brave=put(s,0,{name:'Brave the Wilds',type_line:'Sorcery',mana_cost:'{G}',
+  oracle_text:['Bargain',"If this spell was bargained, target land you control becomes a 3/3 Elemental creature with haste that's still a land.",'Search your library for a basic land card, reveal it, put it into your hand, then shuffle.'].join('\n')},'hand');
+ assert.equal(E.targetKind(brave,null,false),null);assert.equal(E.targetKind(brave,null,true),'perm-own:land');
+ E.cast(s,0,brave.id,land.id,null,{kicked:true,kickSac:fodder.id});both(s);
+ assert.equal(s.pending.mode,'search');E.lookDone(s,0,[]);
+ assert.ok(E.isLand(land)&&E.isCreature(land)&&E.has(land,'haste'));assert.equal(E.pw(land),3);
+ s.phase='end';both(s);assert.ok(E.isCreature(land));
+}
+
+// Coiling Rebirth creates the 1/1 copy only when the returned creature is nonlegendary.
+for(const legendary of [false,true]){
+ const s=table();lands(s,0,swamp,5);
+ const spell=put(s,0,{name:'Coiling Rebirth',type_line:'Sorcery',mana_cost:'{3}{B}{B}',
+  oracle_text:['Gift a card','Return target creature card from your graveyard to the battlefield.',"Then if the gift was promised and that creature isn't legendary, create a token that's a copy of that creature, except it's 1/1."].join('\n')},'hand');
+ const original=put(s,0,creature('Rebirth creature','{3}{B}',4,4,'',legendary?'Legendary Creature — Vampire':'Creature — Vampire'),'graveyard');
+ E.cast(s,0,spell.id,original.id,null,{kicked:true});both(s);
+ assert.equal(s.players[1].hand.length,1);assert.ok(s.players[0].field.includes(original));
+ const copies=s.players[0].field.filter(c=>c.token);assert.equal(copies.length,legendary?0:1);
+ if(copies.length)assert.equal(E.pw(copies[0]),1);
+}
+
+// The kicked healer can return an Aura and attach it without targeting its host.
+{const s=table();lands(s,0,plains,4);
+ const healer=put(s,0,creature('Sun-Blessed Healer','{1}{W}',3,1,
+  ['Kicker {1}{W}','Lifelink','When this creature enters, if it was kicked, return target nonland permanent card with mana value 2 or less from your graveyard to the battlefield.'].join('\n')),'hand');
+ const aura=put(s,0,{name:'Aura from the graveyard',type_line:'Enchantment — Aura',mana_cost:'{W}',cmc:1,
+  oracle_text:['Enchant creature','Enchanted creature gets +1/+1.'].join('\n')},'graveyard');
+ const host=put(s,0,creature('Shrouded host','{G}',2,2,'Shroud'));
+ E.cast(s,0,healer.id,null,null,{kicked:true});both(s);E.targetDone(s,0,aura.id);both(s);
+ assert.ok(s.pending.ids.includes(host.id));E.lookDone(s,0,[host.id]);
+ assert.equal(aura.attachedTo,host.id);assert.equal(E.pw(host),3);
+}
+
+// Roles from different players coexist, and a newer Role replaces its controller's older one.
+{const s=table();lands(s,0,forest,2);lands(s,1,forest,1);
+ const host=put(s,0,elf('Role host',4,4));
+ const role=(p,name,kind)=>put(s,p,{name,type_line:'Instant',mana_cost:'{G}',keywords:['Role token'],
+  oracle_text:'Create a '+kind+' Role token attached to target creature.'},'hand');
+ const wicked=role(0,'Wicked role source','Wicked'),monster=role(1,'Monster role source','Monster'),cursed=role(0,'Cursed role source','Cursed');
+ E.cast(s,0,wicked.id,host.id);both(s);assert.equal(E.pw(host),5);
+ E.pass(s,0);E.cast(s,1,monster.id,host.id);both(s);assert.equal(E.pw(host),6);
+ E.cast(s,0,cursed.id,host.id);both(s);
+ assert.deepEqual(s.players[0].field.filter(c=>c.role).map(c=>c.role),['Cursed']);
+ assert.deepEqual(s.players[1].field.filter(c=>c.role).map(c=>c.role),['Monster']);
+ assert.equal(s.players[1].life,19);assert.equal(E.pw(host),2);assert.ok(E.has(host,'trample'));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
