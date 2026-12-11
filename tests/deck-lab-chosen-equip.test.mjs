@@ -1466,6 +1466,60 @@ for(const useAura of [false,true]){
  assert.ok(s.players[1].field.includes(flyer));assert.equal(flyer.damage,0);
 }
 
+// The creature's owner decides where it goes, then the caster continues with surveil.
+{const s=table();s.mode='manual';lands(s,0,island,4);
+ const creatureCard=put(s,1,elf('Owned by the other seat'));
+ const spell=put(s,0,{name:'Uncharted Voyage',type_line:'Instant',mana_cost:'{3}{U}',
+  oracle_text:"Target creature's owner puts it on their choice of the top or bottom of their library. Surveil 1."},'hand');
+ E.cast(s,0,spell.id,creatureCard.id);both(s);assert.equal(s.pending.controller,1);
+ assert.throws(()=>E.lookDone(s,0,['bottom']),/Nothing to look at/);E.lookDone(s,1,['bottom']);
+ assert.equal(s.players[1].library.at(-1),creatureCard);
+ assert.equal(s.pending.mode,'surveil');assert.equal(s.pending.controller,0);
+ E.lookDone(s,0,[]);assert.equal(s.pending,null);
+}
+
+// Aether Gust can move a colored spell on the stack without resolving it.
+{const s=table();s.mode='manual';lands(s,0,island,2);lands(s,1,mountain,1);
+ const red=put(s,1,{name:'Red Spell',type_line:'Instant',mana_cost:'{R}',oracle_text:'Draw a card.'},'hand');
+ const gust=put(s,0,{name:'Aether Gust',type_line:'Instant',mana_cost:'{1}{U}',
+  oracle_text:"Choose target spell or permanent that's red or green. Its owner puts it on their choice of the top or bottom of their library."},'hand');
+ s.active=s.priority=1;E.cast(s,1,red.id);E.pass(s,1);E.cast(s,0,gust.id,red.id);both(s);
+ E.lookDone(s,1,['top']);assert.equal(s.stack.length,0);assert.equal(s.players[1].library[0],red);
+ assert.equal(s.players[1].hand.length,0);
+}
+
+// Temporary flashback uses the targeted card's own mana cost, including X.
+for(const expires of [true,false]){
+ const s=table();lands(s,0,island,4);
+ const mage=put(s,0,creature('Snapcaster Mage','{1}{U}',2,1,
+  ['Flash','When Snapcaster Mage enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost.'].join('\n')),'hand');
+ const draw=put(s,0,{name:'Flashback test draw',type_line:'Sorcery',mana_cost:'{X}{U}',oracle_text:'Draw X cards.'},'graveyard');
+ assert.equal(E.graveCasting(s,0,draw,'granted-flashback'),null);
+ E.cast(s,0,mage.id);both(s);E.targetDone(s,0,draw.id);both(s);
+ assert.equal(E.graveCasting(s,0,draw,'granted-flashback'),draw);
+ if(expires){
+  s.phase='end';both(s);
+  assert.equal(E.graveCasting(s,0,draw,'granted-flashback'),null);
+ }else{
+  const before=s.players[0].hand.length;
+  E.cast(s,0,draw.id,null,null,{grave:'granted-flashback',x:1});both(s);
+  assert.ok(s.players[0].exile.includes(draw));assert.equal(s.players[0].hand.length,before+1);
+ }
+}
+
+// Lier grants flashback only while on the battlefield and prevents both players from countering spells.
+{const s=table();lands(s,0,island,1);lands(s,1,island,1);
+ const lier=put(s,0,creature('Lier, Disciple of the Drowned','{3}{U}{U}',3,4,
+  ["Spells can't be countered.","Each instant and sorcery card in your graveyard has flashback. The flashback cost is equal to that card's mana cost."].join('\n')));
+ const draw=put(s,0,{name:'Lier draw',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card.'},'graveyard');
+ const counter=put(s,1,{name:'Lier counter test',type_line:'Instant',mana_cost:'{U}',oracle_text:'Counter target spell.'},'hand');
+ assert.equal(E.graveCasting(s,0,draw,'granted-flashback'),draw);E.cast(s,0,draw.id,null,null,{grave:'granted-flashback'});
+ E.pass(s,0);E.cast(s,1,counter.id,draw.id);both(s);assert.equal(s.stack.at(-1).card,draw);
+ both(s);assert.ok(s.players[0].exile.includes(draw));
+ const other=put(s,0,{...draw,id:undefined},'graveyard');
+ s.players[0].field=s.players[0].field.filter(c=>c!==lier);assert.equal(E.graveCasting(s,0,other,'granted-flashback'),null);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

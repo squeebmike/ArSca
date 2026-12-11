@@ -260,7 +260,7 @@ function renderLook(add){
  if(L.mode==='effectChoice'||L.mode==='recruitAura'){
   $('dl-prompt').textContent=L.name+' · choose one';
   $('dl-feedback').textContent='';
-  for(const c of L.choices)add(c.label,()=>act(()=>Engine.lookDone(state,L.controller,[c.id])));
+  for(const c of L.choices)add(c.label||c.text,()=>act(()=>Engine.lookDone(state,L.controller,[c.id])));
   return;
  }
  if(L.mode==='viewHand'){
@@ -325,14 +325,14 @@ function renderLook(add){
 document.addEventListener('click',e=>{const el=e.target.closest?.('[data-look]');if(!el||state?.pending?.kind!=='look')return;const id=el.dataset.look;lookAway=lookAway.includes(id)?lookAway.filter(x=>x!==id):[...lookAway,id];render();});
 // Cycling, activated abilities and flashback, offered when you tap the card.
 function advReady(c){const me=state.players[0];return !!(c.onAdventure&&me.exile.includes(c)&&rulesTable()&&!state.result&&!state.pending&&state.priority===0&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase)&&Engine.payment(me,Engine.costFor(state,0,c,null))&&!Engine.support(c).target);}
-const graveCastLabels=[['retrace','Retrace'],['jumpstart','Jump-start'],['escape','Escape'],['aftermath','Aftermath'],['mayhem','Mayhem'],['harmonize','Harmonize'],['native','Cast from graveyard']];
+const graveCastLabels=[['retrace','Retrace'],['jumpstart','Jump-start'],['escape','Escape'],['aftermath','Aftermath'],['mayhem','Mayhem'],['harmonize','Harmonize'],['flashback','Flashback'],['granted-flashback','Granted flashback'],['native','Cast from graveyard']];
 function cardActions(c,zone,button){
  const prof=Engine.support(c),me=state.players[0];
  if(zone==='graveyard')for(const [grave,label] of graveCastLabels){
   const view=Engine.graveCasting(state,0,c,grave);
   if(!view||Engine.isLand(view))continue;
   const opts={grave},name=grave==='aftermath'?' · '+prof.aftermath.name:'';
-  button(label+name+' '+(grave==='escape'?prof.escape.cost:grave==='mayhem'?prof.mayhem:grave==='harmonize'?prof.harmonize:Engine.costOf(view)),()=>beginCast(view,null,true,opts),canPlay(view,0,zone,opts));
+  button(label+name+' '+(grave==='escape'?prof.escape.cost:grave==='mayhem'?prof.mayhem:grave==='harmonize'?prof.harmonize:grave==='flashback'?prof.flashback:Engine.costOf(view)),()=>beginCast(view,null,true,opts),canPlay(view,0,zone,opts));
  }
  if(zone==='field'&&me.field.includes(c)&&prof.room)prof.room.doors.forEach((door,i)=>{
   if(!(c.roomDoors&(1<<i)))button('Unlock '+door.name+' '+door.cost,()=>act(()=>Engine.unlock(state,0,c.id,i)),Engine.canUnlock(state,0,c,i));
@@ -391,9 +391,6 @@ function cardActions(c,zone,button){
   else for(const t of Engine.targets(state,0,back))button('Disturb '+prof.disturb+' · '+bn+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{disturb:true})),ok);}
  // Crucible of Worlds and friends: lands can be played from the graveyard.
  if(zone==='graveyard'&&Engine.isLand(c)&&me.graveyard.includes(c)&&(me.field.some(f=>Engine.has(f,'gy-lands'))||Engine.graveCasting(state,0,c,'mayhem'))){const ok=!state.pending&&state.priority===0&&state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&Engine.landPlaysRemaining(me)>0;button('Play land from graveyard',()=>act(()=>Engine.land(state,0,c.id)),ok);}
- if(zone==='graveyard'&&prof.flashback&&me.graveyard.includes(c)){const ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase);
-  if(!prof.target)button('Cast with flashback '+prof.flashback,()=>act(()=>Engine.cast(state,0,c.id,null,null,{flashback:true})),ok&&!!Engine.payment(me,prof.flashback));
-  else for(const t of Engine.targets(state,0,c))button('Flashback '+prof.flashback+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{flashback:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,c,t).replace(Engine.costOf(c),prof.flashback)));}
 }
 function combatVisible(){return state&&/^(attack-priority|block|block-priority|end-combat)$/.test(state.phase)&&state.attackers.length>0;}
 function renderCombat(){const cards=combatVisible()?state.players[state.active].field.filter(c=>state.attackers.includes(c.id)):[];$('dl-combat-zone').hidden=!cards.length;$('dl-combat-cards').innerHTML=cards.map(c=>gameCard(c,state.active,'field')).join('');$('dl-combat-title').textContent=state.active===0?'Your attackers':'Opponent attackers';}
