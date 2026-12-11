@@ -1089,6 +1089,28 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  E.cast(s,0,crawler.id,null,null,{grave:'native'});both(s);assert.ok(s.players[0].field.includes(crawler));
 }
 
+// Level up adds counters on resolution and replaces only the level band's characteristics.
+{const s=table();lands(s,0,plains,8);
+ const student=put(s,0,{...creature('Student of Warfare','{W}',1,1,'Level up {W}\nLEVEL 2-6\n3/3\nFirst strike\nLEVEL 7+\n4/4\nDouble strike','Creature — Human Knight'),layout:'leveler',keywords:['Level Up','First strike','Double strike']},'hand');
+ E.cast(s,0,student.id);both(s);assert.equal(E.pw(student),1);
+ for(let i=1;i<=7;i++){
+  const ability=E.support(student).abilities.findIndex(a=>a.effects[0].t==='levelUp');
+  E.activate(s,0,student.id,ability);assert.equal(student.counters?.level||0,i-1);both(s);
+  assert.equal(student.counters.level,i);
+  assert.equal(E.pw(student),i===7?4:i>=2?3:1);
+ }
+ assert.ok(E.has(student,'double strike'));assert.equal(E.has(student,'first strike'),false);
+ s.active=1;assert.equal(E.canActivate(s,0,student,0),false);
+}
+
+// Protection on a leveler follows the current level and removes an illegal attachment.
+{const s=table();const hydra=put(s,0,{...creature('Hexdrinker','{G}',2,1,'Level up {1}\nLEVEL 3-7\n4/4\nProtection from instants\nLEVEL 8+\n6/6\nProtection from everything'),layout:'leveler',keywords:['Level Up','Protection']});
+ const gear=put(s,0,{name:'Equipment',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +1/+1.\nEquip {1}'},'field',{attachedTo:hydra.id});
+ const bolt=put(s,1,{name:'Burn',type_line:'Instant',mana_cost:'{R}',oracle_text:'Burn deals 3 damage to target creature.'},'hand');
+ hydra.counters={level:3};E.check(s);assert.ok(!E.targets(s,1,bolt).includes(hydra.id));assert.equal(E.pw(hydra),5);
+ hydra.counters.level=8;E.check(s);assert.equal(gear.attachedTo,null);assert.equal(E.pw(hydra),6);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
