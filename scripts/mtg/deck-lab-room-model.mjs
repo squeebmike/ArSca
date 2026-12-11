@@ -13,6 +13,7 @@ export function roomView(room,seat){
   state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map((c,j)=>j===0&&revealed[i]&&c.id===revealed[i]||i===seat&&visible.has(c.id)?c:{hidden:true});if(i!==seat){if(!state.result)[...p.field,...(p.phased||[])].forEach(c=>delete c.hiddenFace);p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));if(!state.result)p.exile=p.exile.map(c=>c.foretoldTurn!=null?{foretoldTurn:c.foretoldTurn}:c);}});
   const count=state.players.length,order=Array.from({length:count},(_,i)=>(seat+i)%count),relative=p=>(p-seat+count)%count;
   state.players=order.map(i=>state.players[i]);state.active=relative(state.active);state.priority=relative(state.priority);
+  for(const p of state.players)for(const c of p.exile)if(c.mayPlayThrough)c.mayPlayThrough.seat=relative(c.mayPlayThrough.seat);
   const projectedTarget=id=>typeof id==='string'&&/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id;
   (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{if(t.controller!==seat&&!state.result)delete t.card.hiddenFace;t.controller=relative(t.controller);t.target=Array.isArray(t.target)?t.target.map(projectedTarget):projectedTarget(t.target);});
   if(state.pending){

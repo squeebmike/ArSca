@@ -2119,6 +2119,46 @@ for(const flying of [false,true]){
  if(flying){both(s);assert.equal(E.pw(spider),4);}
 }
 
+// Entwine charges once for all modes and keeps each mode's target distinct.
+{
+ const s=table(),island={name:'Island',type_line:'Basic Land — Island',oracle_text:'{T}: Add {U}.'};
+ lands(s,0,island,1);
+ const tap=put(s,1,goblin()),untap=put(s,0,elf(),'field',{tapped:true});
+ const spell=put(s,0,{name:"Dream's Grip",type_line:'Instant',mana_cost:'{U}',keywords:['Entwine'],
+  oracle_text:'Choose one —\n• Tap target permanent.\n• Untap target permanent.\nEntwine {1}'},'hand');
+ assert.notEqual(kind(spell),'manual');
+ assert.throws(()=>E.cast(s,0,spell.id,[tap.id,untap.id],null,{mode:[0,1]}),/Not enough/);
+ assert.equal(s.players[0].hand.length,1);
+ lands(s,0,island,1);E.cast(s,0,spell.id,[tap.id,untap.id],null,{mode:[0,1]});
+ assert.ok(s.players[0].field.filter(E.isLand).every(c=>c.tapped));assert.equal(s.stack[0].kicked,undefined);
+ both(s);assert.equal(tap.tapped,true);assert.equal(untap.tapped,false);
+}
+
+// Tooth and Nail completes the search before offering cards to put onto the battlefield.
+{
+ const s=table();lands(s,0,forest,9);
+ const first=put(s,0,elf('First Candidate'),'library'),second=put(s,0,elf('Second Candidate'),'library');
+ const tooth=put(s,0,{name:'Tooth and Nail',type_line:'Sorcery',mana_cost:'{5}{G}{G}',keywords:['Entwine'],
+  oracle_text:'Choose one —\n• Search your library for up to two creature cards, reveal them, put them into your hand, then shuffle.\n• Put up to two creature cards from your hand onto the battlefield.\nEntwine {2}'},'hand');
+ E.cast(s,0,tooth.id,null,null,{mode:[0,1]});both(s);
+ assert.equal(s.pending.mode,'search');E.lookDone(s,0,[first.id,second.id]);
+ assert.equal(s.pending.mode,'handland');assert.equal(s.pending.n,2);
+ assert.throws(()=>E.lookDone(s,0,[first.id,first.id]),/distinct/);
+ E.lookDone(s,0,[first.id,second.id]);
+ assert.ok(s.players[0].field.includes(first));assert.ok(s.players[0].field.includes(second));
+}
+
+// Promise of Power counts the hand after the draw mode resolves.
+{
+ const s=table(),swamp={name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'{T}: Add {B}.'};
+ lands(s,0,swamp,9);
+ const promise=put(s,0,{name:'Promise of Power',type_line:'Sorcery',mana_cost:'{2}{B}{B}{B}',keywords:['Entwine'],
+  oracle_text:'Choose one —\n• You draw five cards and you lose 5 life.\n• Create an X/X black Demon creature token with flying, where X is the number of cards in your hand.\nEntwine {4}'},'hand');
+ E.cast(s,0,promise.id,null,null,{mode:[0,1]});both(s);
+ const demon=s.players[0].field.find(c=>c.token);
+ assert.equal(E.pw(demon),5);assert.equal(E.tg(demon),5);assert.equal(s.players[0].life,15);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

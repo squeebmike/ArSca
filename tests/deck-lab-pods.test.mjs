@@ -6,6 +6,14 @@ let room={revision:0,mode:'table',format:'commander',players:Array.from({length:
 for(let i=0;i<4;i++){room=putRoomDeck(room,i,deck(),'Seat '+i,room.revision,()=>.5);assert.equal(!!room.state,i===3);}
 assert.equal(room.state.players.length,4);assert(room.state.players.every(p=>p.life===40&&p.hand.length===7&&p.library.length===92&&p.commandZone.length===1));
 for(let seat=0;seat<4;seat++){const v=roomView(room,seat);assert.equal(v.names[0],'Seat '+seat);assert.equal(v.state.players[0].hand[0].name,'Forest');for(let p=1;p<4;p++)assert(v.state.players[p].hand.every(c=>c.hidden&&!c.id));assert(v.state.players.every(p=>p.library.every(c=>c.hidden)));assert.equal(v.state.commanders.find(c=>c.owner===0).id,seat+'-0');}
+{
+ const test=structuredClone(room),exiled=test.state.players[2].hand.shift();
+ test.state.players[2].exile.push({...exiled,mayPlayThrough:{seat:2,ownTurn:1}});
+ test.state.players[2].turnsTaken=1;test.state.active=2;
+ const projected=roomView(test,2).state;
+ assert.equal(projected.players[0].exile[0].mayPlayThrough.seat,0);
+ assert.equal(E.exileCastable(projected,projected.players[0].exile[0]),true);
+}
 room=applyRoomAction(room,2,{type:'mulligan',args:[0]},room.revision);assert.equal(room.state.players[2].mulligans,0);assert.equal(room.state.players[2].mulliganCount,1);
 room=applyRoomAction(room,2,{type:'mulligan',args:[0]},room.revision);assert.equal(room.state.players[2].mulligans,1);
 for(let i=0;i<4;i++)room=applyRoomAction(room,i,{type:'keep',args:[0,i===2?[room.state.players[2].hand[0].id]:[]]},room.revision);

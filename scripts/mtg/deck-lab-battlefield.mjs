@@ -135,6 +135,12 @@ function renderCasting(add){
    const sel=intent.modeSel||(intent.modeSel=[]);$('dl-prompt').textContent=(prof.spree?'Spree · choose one or more (each adds its cost)':lo===2?'Choose two':lo===hi?'Choose '+lo:hi>2?'Choose one or more':'Choose one or both')+' · '+c.name;
    prof.modes.forEach((m,i)=>{add((sel.includes(i)?'✓ ':'')+m.text,()=>{intent.modeSel=sel.includes(i)?sel.filter(x=>x!==i):[...sel,i];render();});const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i)&&!sel.includes(i);});
    add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel);}
+  if(prof.entwine){
+   const all=prof.modes.map((_,i)=>i);
+   add('Entwine '+prof.entwine+' · Choose all modes',()=>chooseMode(c,all));
+   $('dl-controls').lastElementChild.disabled=!Engine.hasTargets(state,0,c,all)||
+    !Engine.payment(Engine.payingPlayer(state,0,c,{...intent,mode:all}),Engine.costFor(state,0,c,null,{...intent,mode:all}));
+  }
   add('Cancel casting',()=>{intent=null;render();});return;}
  const kicker=Engine.support(c).kicker;
  if(needsExtra()){const sac=Engine.support(c).extraCost==='sacrifice',exile=intentExile();$('dl-prompt').textContent=(intent.alt==='pitch'?'Exile a '+Engine.support(c).pitch.label+' card from your hand':exile?'Exile '+exile.n+' '+(exile.type?exile.type+' ':'')+'cards from your graveyard ('+(intent.extra?.length||0)+' selected)':sac?(({land:'Sacrifice a land',artifact:'Sacrifice an artifact or creature','artifact-only':'Sacrifice an artifact'}[Engine.support(c).extraSac]||'Sacrifice a creature')):intent.grave==='retrace'?'Discard a land card':'Discard a card')+' · additional cost for '+c.name;
@@ -365,15 +371,18 @@ function renderLook(add){
   const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=L.ids.map(id=>cards.find(c=>c.id===id)).filter(Boolean).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+(chosen===c.id)+'"')).join('');$('dl-controls').prepend(g);return;
  }
  const discard=L.mode==='discard',search=L.mode==='search',putback=L.mode==='putback',arrange=L.mode==='arrange',fromHand=discard||putback;
- if(L.mode==='handland'){$('dl-prompt').textContent=L.name+' · tap one, or confirm with none.';$('dl-feedback').textContent='';const pick=lookAway.slice(-1);
-  add('Confirm · '+(pick.length?'put it onto the battlefield':'no land'),()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
-  const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=L.ids.map(id=>x.hand.find(c=>c.id===id)).filter(Boolean).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+pick.includes(c.id)+'"')).join('');$('dl-controls').prepend(g);return;}
+ if(L.mode==='handland'){
+  $('dl-prompt').textContent=L.name+' · Choose up to '+L.n+'.';$('dl-feedback').textContent='';
+  add('Confirm · Put '+lookAway.length+' onto the battlefield',()=>{const pick=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
+  $('dl-controls').lastElementChild.disabled=lookAway.length>L.n;
+  const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=L.ids.map(id=>x.hand.find(c=>c.id===id)).filter(Boolean).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');$('dl-controls').prepend(g);return;
+ }
  if(L.mode==='tax'){$('dl-prompt').textContent=L.name+'.';$('dl-feedback').textContent='';add('Pay {'+L.n+'}',()=>act(()=>Engine.lookDone(state,L.controller,['pay'])));add('Don’t pay',()=>act(()=>Engine.lookDone(state,L.controller,[])));return;}
  if(putback||arrange){$('dl-prompt').textContent=putback?L.name+' · tap '+L.n+' card'+(L.n>1?'s':'')+' from your hand; the first one you tap goes on top.':L.name+' · tap the cards in the order you want them, top first.'+(L.shuffle?' Tap none to shuffle.':'');$('dl-feedback').textContent=lookAway.length?'Order: '+lookAway.map((id,i)=>(i+1)+'. '+(x.library.concat(x.hand).find(c=>c.id===id)?.name||'')).join(' · '):'';
   const ok=putback?lookAway.length===L.n:lookAway.length===L.n||!lookAway.length&&L.shuffle;
   add('Confirm · '+(putback?'put back '+lookAway.length+' of '+L.n:lookAway.length?'keep this order':'shuffle'),()=>{const away=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,away));});{const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok;}
   const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=L.ids.map(id=>(fromHand?x.hand:x.library).find(c=>c.id===id)).filter(Boolean).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');$('dl-controls').prepend(g);return;}
- $('dl-prompt').textContent=search?L.name+' · choose up to '+L.n+' basic land'+(L.n>1?'s':'')+(L.to==='hand'?' to put into your hand':' to put onto the battlefield')+'.':discard?L.name+' · tap '+L.n+' card'+(L.n>1?'s':'')+' from your hand to discard.':L.name+' · tap cards to put them '+(L.mode==='scry'?'on the bottom of your library':'into your graveyard')+'; the rest stay on top.';
+ $('dl-prompt').textContent=search?L.name+' · choose up to '+L.n+' card'+(L.n>1?'s':'')+(L.to==='hand'?' to put into your hand':' to put onto the battlefield')+'.':discard?L.name+' · tap '+L.n+' card'+(L.n>1?'s':'')+' from your hand to discard.':L.name+' · tap cards to put them '+(L.mode==='scry'?'on the bottom of your library':'into your graveyard')+'; the rest stay on top.';
  $('dl-feedback').textContent='';
  add('Confirm · '+(search?(lookAway.length?'take '+lookAway.length:'find nothing')+' · shuffle':discard?'discard '+lookAway.length+' of '+L.n:lookAway.length+(L.mode==='scry'?' to the bottom':' to the graveyard')),()=>{const away=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,away));});
  if(discard||search){const b=$('dl-controls').lastElementChild;if(b)b.disabled=discard?lookAway.length!==L.n:lookAway.length>L.n;}
