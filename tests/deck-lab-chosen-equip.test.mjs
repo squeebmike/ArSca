@@ -1990,6 +1990,17 @@ for(const counterOriginal of [false,true]){
  assert.ok(s.players[0].hand.includes(ally));assert.ok(s.players[1].field.includes(foe));assert.ok(s.players[0].field.includes(wrong));
 }
 
+// A token copy made by a draw trigger must not fire the same trigger again in the same draw
+// (Homunculus Horde used to copy itself forever and freeze the game).
+{
+ const s=table();lands(s,0,island,2);s.players[0].drawN=0;
+ const horde=put(s,0,creature('Homunculus Horde','{3}{U}',2,2,"Whenever you draw your second card each turn, create a token that's a copy of this creature.",'Creature — Homunculus'));
+ const study=put(s,0,{name:'Deep Study',type_line:'Sorcery',mana_cost:'{1}{U}',cmc:2,oracle_text:'Draw two cards.'},'hand');
+ E.cast(s,0,study.id);both(s);
+ const copies=s.players[0].field.filter(c=>c.name==='Homunculus Horde');
+ assert.equal(copies.length,2,'one token copy');assert.ok(copies.includes(horde));
+}
+
 // A replacement that shuffles the card into its library prevents a death.
 {
  const s=table();
