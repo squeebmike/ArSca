@@ -5,7 +5,7 @@ export function createDeckLabServerEngine(){
  // keywords and simple "enters" effects, instants and sorceries built from common effects). Anything else stays on the
  // freeform table -- nothing is guessed.
  const basics={Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G',Wastes:'C'};
- const KEYWORDS=['storm','gy-lands','no-untap','flash-all','uncounterable-mine','silence-my-turn','double-gain','no-max-hand','extra-land','fear','intimidate','shadow','flanking','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound'];
+ const KEYWORDS=['storm','gy-lands','no-untap','flash-all','uncounterable-mine','silence-my-turn','double-gain','no-max-hand','extra-land','fear','intimidate','shadow','flanking','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound'];
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
  const HANDLED=new Set([...KEYWORDS,'prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','landcycling','typecycling','afterlife','skulk']);
@@ -2405,9 +2405,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(what==='card'){draw(s,j);log(s,(j?who(s,j):'You')+' draw'+(j?'s':'')+' a card (gift).');}
   else if(what==='fish')apply(s,j,{id:'gift',name:'Gift'},[{t:'tokens',n:1,name:'Fish',kw:[],p:1,q:1,color:'blue',tapped:true}],null);
   else apply(s,j,{id:'gift',name:'Gift'},[{t:'artifactTokens',n:1,kind:cap(what)}],null);}
- function cloneToken(s,p,c,e){
+ function copyValues(c){
   const f=c.layout==='transform'&&c.face?c.card_faces[c.face]:c;
-  const token={...Object.fromEntries(['name','type_line','oracle_text','mana_cost','power','toughness','loyalty','layout','card_faces','keywords','image_uris','token_color','cmc'].filter(k=>f[k]!==undefined).map(k=>[k,clone(f[k])])),
+  return Object.fromEntries(['name','type_line','oracle_text','mana_cost','power','toughness','loyalty','layout','card_faces','keywords','image_uris','token_color','cmc'].filter(k=>f[k]!==undefined).map(k=>[k,clone(f[k])]));
+ }
+ function cloneToken(s,p,c,e){
+  const token={...copyValues(c),
    id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,token:true,tapped:!!e.tapped,sick:true,damage:0,boost:0,counters:{}};
   if(e.nonlegendary)token.type_line=token.type_line.replace(/\bLegendary /,'');
   if(e.artifact&&!/\bArtifact\b/.test(token.type_line))token.type_line='Artifact '+token.type_line;
@@ -2642,7 +2645,40 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   s.pending=null;finishCastOffer(s,p,L,false);
  }
+ function chooseMyriad(s,p,source,e,rest,target){
+  const opponents=e.opponents.filter(i=>!s.players[i].eliminated);
+  if(opponents.length){
+   const [opponent,...remaining]=opponents,choices=[{id:'attack-player',text:'Attack '+who(s,opponent),seat:opponent},
+    ...s.players[opponent].field.filter(isWalker).map(c=>({id:c.id,text:'Attack '+c.name})),{id:'decline',text:'Skip '+who(s,opponent)}];
+   s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Myriad',ids:choices.map(x=>x.id),choices,
+    choice:{...e,opponent,opponents:remaining},source:{id:source.id,name:source.name},rest,target};
+   return true;
+  }
+  const original=onField(s,source.id),copy=original&&original.entrySerial===e.entry?original:e.copy,x=s.players[p];
+  const n=2**x.field.filter(c=>support(c).tokenDouble).length,created=[];
+  for(const [opponent,walker] of e.attacks||[]){
+   const defender=s.players[opponent];
+   if(defender.eliminated||walker&&!defender.field.some(c=>c.id===walker&&isWalker(c)))continue;
+   for(let i=0;i<n;i++){
+    const token=cloneToken(s,p,copy,{tapped:true});
+    x.field.push(token);created.push(token);s.attackers.push(token.id);
+    s.defOf[token.id]=opponent;if(walker)s.attackAt[token.id]=walker;
+   }
+  }
+  if(created.length){
+   (s.myriadGroups||=[]).push({p,ids:created.map(c=>c.id),source:{id:source.id,name:source.name}});
+   log(s,source.name+' creates '+created.length+' attacking token'+(created.length===1?'':'s')+'.');
+   for(const token of created)entered(s,p,token);
+  }
+  return false;
+ }
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='myriad'){
+   const e=L.choice;
+   if(id!=='decline')e.attacks=[...(e.attacks||[]),[e.opponent,id==='attack-player'?null:id]];
+   if(chooseMyriad(s,p,L.source,e,L.rest,L.target))return;
+   apply(s,p,L.source,L.rest,L.target);return;
+  }
   if(L.choice.t==='typeChoice')apply(s,p,L.source,[{t:'mass',how:'destroy',ts:[id]}],null);
   else if(L.choice.t==='counterOffer'){
    const c=onField(s,L.source.id);
@@ -2668,6 +2704,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.slot!==undefined&&!target)continue;
    const tp=typeof target==='string'&&target.startsWith('player')?Number(target.slice(6)):null;
    const {card:t,controller:tctl=-1,power:tpow=0}=originalTargets.get(target)||{};
+   if(e.t==='myriad'){
+    if(chooseMyriad(s,p,source,e,list.slice(i+1),allTargets))return;
+    continue;
+   }
+   if(e.t==='expireMyriad'){
+    for(const id of e.ids){const token=onField(s,id);if(token)leaveField(s,token,'exile');}
+    continue;
+   }
    if(e.t==='faceDownTop'){
     if(!e.n)continue;
     const sequence=e.dread&&e.counters?e:null,rest=[...(!sequence&&e.n>1?[{...e,n:e.n-1}]:[]),...list.slice(i+1)];
@@ -3378,7 +3422,13 @@ s.thatPlayer=dp;if(s.result)break;for(const {f,h} of hooksOf(s.players[o],'typed
   }
   check(s);
  }
- function phaseTriggers(s){if(s.result||!['upkeep','main1','begin-combat','end'].includes(s.phase))return;
+ function phaseTriggers(s){
+  if(!s.result&&s.phase==='end-combat'&&s.myriadGroups?.length){
+   for(const group of s.myriadGroups)if(!s.players[group.p].eliminated)
+    queueRulesTrigger(s,group.p,group.source,{text:'Exile the Myriad tokens.',effects:[{t:'expireMyriad',ids:group.ids}]});
+   s.myriadGroups=[];
+  }
+  if(s.result||!['upkeep','main1','begin-combat','end'].includes(s.phase))return;
   if(s.phase==='end')for(const c of s.players[s.active].field){
    const r=support(c).caseProfile;
    if(r&&!c.caseSolved&&meetsCondition(s,s.active,c,r.cond))
@@ -3548,7 +3598,11 @@ s.thatPlayer=dp;if(s.result)break;for(const {f,h} of hooksOf(s.players[o],'typed
   if(ids.length)for(const {f,h} of hooksOf(s.players[p],'attack'))queueRulesTrigger(s,p,f,h.r);
   for(const id of ids){
    const c=onField(s,id);if(!c)continue;
-   for(const k of [...(support(c).kw||[]),...(c.tempKw||[]),...(c.skw||[]),...(c.grantedKw||[])])
+   const keywords=[...(support(c).kw||[]),...(c.tempKw||[]),...(c.skw||[]),...(c.grantedKw||[])];
+   const opponents=s.players.flatMap((x,i)=>i!==p&&i!==s.defOf[id]&&!x.eliminated?[i]:[]);
+   if(opponents.length&&has(c,'myriad'))for(const k of keywords.filter(k=>k==='myriad'))
+    queueRulesTrigger(s,p,c,{text:'Myriad',effects:[{t:'myriad',opponents,copy:copyValues(c),entry:c.entrySerial}]});
+   for(const k of keywords)
     if(/^firebending:\d+$/.test(k)&&has(c,k))queueRulesTrigger(s,p,c,{text:'Firebending',effects:[{t:'firebendingMana',n:Number(k.split(':')[1])}]});
    for(const h of support(c).hooks||[])if(h.on==='firebending')
     queueRulesTrigger(s,p,c,{text:'Firebending',effects:[{t:'firebendingMana',amount:h.amount,lastPower:pw(c)}]});

@@ -16,7 +16,7 @@ export function roomView(room,seat){
   (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{if(t.controller!==seat&&!state.result)delete t.card.hiddenFace;t.controller=relative(t.controller);t.target=Array.isArray(t.target)?t.target.map(projectedTarget):projectedTarget(t.target);});
   if(state.pending){
    const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer,picks,shown,min,max,budget,destination,cost,life,revealed,exile,choices,card,cap,kindName,costOverride}=state.pending;
-   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,picks,shown,min,max,budget,destination,cost,life,revealed,exile,choices,card,cap,kindName,costOverride,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
+   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,picks,shown,min,max,budget,destination,cost,life,revealed,exile,choices:choices?.map(c=>c.seat==null?c:{id:c.id,text:"Attack "+(room.players[c.seat]?.name||c.text.replace(/^Attack /,""))}),card,cap,kindName,costOverride,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
   }
   delete state.tapTriggers;
   delete state.trigQueue;
