@@ -1520,6 +1520,34 @@ for(const expires of [true,false]){
  s.players[0].field=s.players[0].field.filter(c=>c!==lier);assert.equal(E.graveCasting(s,0,other,'granted-flashback'),null);
 }
 
+// Transmute is a sorcery-speed activation and only reveals matching mana values.
+{const s=table();lands(s,0,island,3);
+ const transmute=put(s,0,{name:'Tolaria West',type_line:'Land',mana_cost:'',cmc:0,keywords:['Transmute'],
+  oracle_text:['Tolaria West enters tapped.','{T}: Add {U}.','Transmute {1}{U}{U}'].join('\n')},'hand');
+ const eligible=[s.players[0].library[0],put(s,0,island,'library')];
+ put(s,0,elf('Nonzero mana value'),'library');
+ const idx=E.support(transmute).abilities.findIndex(a=>a.zone==='hand');
+ s.phase='upkeep';assert.equal(E.canActivate(s,0,transmute,idx),false);
+ s.phase='main1';assert.equal(E.canActivate(s,0,transmute,idx),true);
+ E.activate(s,0,transmute.id,idx);assert.ok(s.players[0].graveyard.includes(transmute));assert.equal(s.stack.length,1);
+ both(s);assert.deepEqual(s.pending.ids,eligible.map(c=>c.id));
+ E.lookDone(s,0,[eligible[0].id]);assert.ok(s.players[0].hand.includes(eligible[0]));
+}
+
+// Channel discards from hand and discounts its cost using the current battlefield.
+{const s=table();lands(s,0,island,2);
+ put(s,0,creature('Legendary ally','{1}{U}',2,2,'','Legendary Creature — Human'));
+ const land=put(s,0,{name:'Otawara, Soaring City',type_line:'Legendary Land',mana_cost:'',
+  oracle_text:["{T}: Add {U}.","Channel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control."].join('\n')},'hand');
+ const target=put(s,1,goblin('Channel target'));
+ const idx=E.support(land).abilities.findIndex(a=>a.zone==='hand');
+ assert.equal(E.canActivate(s,0,land,idx),false);
+ put(s,0,creature('Second legendary ally','{U}',1,1,'','Legendary Creature — Human'));
+ assert.equal(E.canActivate(s,0,land,idx),true);
+ E.activate(s,0,land.id,idx,target.id);assert.ok(s.players[0].graveyard.includes(land));
+ assert.ok(s.players[1].field.includes(target));both(s);assert.ok(s.players[1].hand.includes(target));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
