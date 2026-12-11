@@ -598,10 +598,11 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  {const s=table();lands(s,0,plains,2);const g=put(s,0,B.guard,'hand');E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(s.players[0].field.find(f=>f.id===g.id)),2);}
  // Exile the top card; it can be played until the end of my next turn, not after.
  {const s=table();lands(s,0,mountain,4);s.players[0].library=[{...forest,id:'X1'},...Array.from({length:8},()=>({...forest,id:'L'+(++serial)}))];const g=put(s,0,B.gundabad,'hand');
-  E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);const ex=s.players[0].exile.find(c=>c.id==='X1');assert.ok(ex&&ex.mayPlay>s.turn,'exiled with permission');
+  E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);const ex=s.players[0].exile.find(c=>c.id==='X1');assert.ok(ex&&E.exileCastable(s,ex),'exiled with permission');
   E.land(s,0,'X1');assert.ok(s.players[0].field.some(f=>f.id==='X1'),'played from exile');}
  {const s=table();lands(s,0,mountain,4);s.players[0].library=[{...forest,id:'X2'},...Array.from({length:8},()=>({...forest,id:'L'+(++serial)}))];const g=put(s,0,B.gundabad,'hand');E.cast(s,0,g.id);both(s);while(s.stack.length)both(s);
-  s.turn+=3;assert.throws(()=>E.land(s,0,'X2'),/not legal/,'permission ends after my next turn');}
+  for(let i=0;i<4;i++){s.phase='end';both(s);}
+  s.phase='main1';assert.throws(()=>E.land(s,0,'X2'),/not legal/,'permission ends after my next turn');}
 }
 
 // Station uses current power at resolution, or the creature's last power if it leaves.
@@ -1998,6 +1999,392 @@ for(const counterOriginal of [false,true]){
  E.cast(s,0,study.id);both(s);
  const copies=s.players[0].field.filter(c=>c.name==='Homunculus Horde');
  assert.equal(copies.length,2,'one token copy');assert.ok(copies.includes(horde));
+}
+
+// A replacement that shuffles the card into its library prevents a death.
+{
+ const s=table();
+ const colossus=creature('Darksteel Colossus','{11}',11,11,"Trample, indestructible\nIf Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel Colossus and shuffle it into its owner's library instead.",'Artifact Creature — Golem');
+ assert.notEqual(kind(colossus),'manual');
+ const fieldCard=put(s,0,colossus),handCard=put(s,0,colossus,'hand');
+ lands(s,0,mountain,1);
+ const spell=put(s,0,{name:'Exchange',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'As an additional cost to cast Exchange, sacrifice a creature.\nDraw a card.'},'hand');
+ E.cast(s,0,spell.id,null,null,{extra:fieldCard.id});
+ assert.equal(s.players[0].field.includes(fieldCard),false);
+ assert.ok(s.players[0].library.includes(fieldCard));assert.ok(!s.diedThisTurn);
+ both(s);
+ const discard=put(s,0,{name:'Pitch',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'As an additional cost to cast Pitch, discard a card.\nDraw a card.'},'hand');
+ E.cast(s,0,discard.id,null,null,{extra:handCard.id});assert.ok(s.players[0].library.includes(handCard));
+ assert.equal(s.players[0].graveyard.length,1);
+}
+
+// A single discard event with several cards creates one counter trigger.
+{
+ const s=table(),mako=put(s,0,creature('Marauding Mako','{R}',1,1,'Whenever you discard one or more cards, put that many +1/+1 counters on Marauding Mako.'));
+ assert.notEqual(kind(mako),'manual');
+ put(s,0,forest,'hand');put(s,0,forest,'hand');
+ const spell=put(s,0,{name:'Pitch Two',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Discard two cards.'},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(E.pw(mako),1);assert.equal(s.stack.length,1);
+ both(s);assert.equal(mako.counters['+1/+1'],2);
+}
+
+// The latest extra turn comes first, then the original turn order resumes.
+{
+ const s=table();
+ const seize=put(s,0,{name:'Savor',type_line:'Instant',mana_cost:'{0}',oracle_text:'Take an extra turn after this one. Skip the untap step of that turn.'},'hand');
+ const beacon=put(s,0,{name:'Beacon of Tomorrows',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target player takes an extra turn after this one. Shuffle Beacon of Tomorrows into its owner's library."},'hand');
+ const tapped=put(s,0,forest,'field',{tapped:true});
+ E.cast(s,0,seize.id);both(s);E.cast(s,0,beacon.id,'player1');both(s);
+ assert.ok(s.players[0].library.includes(beacon));
+ s.phase='end';both(s);assert.equal(s.active,1);
+ s.phase='end';both(s);assert.equal(s.active,0);assert.equal(tapped.tapped,true);
+ s.phase='end';both(s);assert.equal(s.active,1);
+}
+
+// An extra-turn spell with a replacement effect also shuffles after normal resolution.
+{
+ const s=table(),nexus=put(s,0,{name:'Nexus of Fate',type_line:'Instant',mana_cost:'{0}',oracle_text:"Take an extra turn after this one.\nIf Nexus of Fate would be put into a graveyard from anywhere, reveal Nexus of Fate and shuffle it into its owner's library instead."},'hand');
+ E.cast(s,0,nexus.id);both(s);assert.ok(s.players[0].library.includes(nexus));
+ assert.deepEqual(s.extraTurns,[{seat:0,skipUntap:false}]);
+}
+
+// Extra turns taken by another player do not end permission early.
+{
+ const s=table(),top=s.players[0].library[0];
+ const offer=put(s,0,{name:'Opportunity',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile the top card of your library to play until your next turn ends.'},'hand');
+ const stretch=put(s,0,{name:'Time Stretch',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target player takes two extra turns after this one.'},'hand');
+ E.cast(s,0,offer.id);both(s);E.cast(s,0,stretch.id,'player1');both(s);
+ for(const active of [1,1,1,0]){s.phase='end';both(s);assert.equal(s.active,active);assert.ok(E.exileCastable(s,top));}
+ s.phase='end';both(s);assert.equal(E.exileCastable(s,top),false);
+}
+
+// The Case counts distinct damage sources and grants play permission for only one card.
+{
+ const s=table();
+ const name='Case of the Burning Masks',c=put(s,0,{name,layout:'case',type_line:'Enchantment — Case',mana_cost:'{1}{R}{R}',oracle_text:
+  "When this Case enters, it deals 3 damage to target creature an opponent controls.\nTo solve — Three or more sources you controlled dealt damage this turn.\nSolved — Sacrifice this Case: Exile the top three cards of your library. Choose one of them. You may play that card this turn."});
+ assert.notEqual(kind(c),'manual');
+ const burn=()=>put(s,0,{name:'Spark',type_line:'Instant',mana_cost:'{0}',oracle_text:'Spark deals 1 damage to each player.'},'hand');
+ for(let i=0;i<3;i++){const spell=burn();E.cast(s,0,spell.id);both(s);}
+ s.phase='main2';both(s);assert.equal(s.stack.length,1);both(s);assert.ok(c.caseSolved);
+ const options=s.players[0].library.slice(0,3);
+ E.activate(s,0,c.id,0);both(s);
+ assert.deepEqual(s.pending.ids,options.map(c=>c.id));E.lookDone(s,0,[options[1].id]);
+ assert.deepEqual(options.map(c=>E.exileCastable(s,c)),[false,true,false]);
+}
+
+// The Case allocates counters when targets are chosen.
+for(const two of [false,true]){
+ const s=table(),plant=put(s,0,elf('Plant')),bear=put(s,0,elf('Bear'));
+ lands(s,0,forest,3);lands(s,1,mountain,1);
+ const c=put(s,0,{name:'Case of the Trampled Garden',layout:'case',type_line:'Enchantment — Case',mana_cost:'{2}{G}',oracle_text:
+  'When this Case enters, distribute two +1/+1 counters among one or two target creatures you control.\nTo solve — Creatures you control have total power 8 or greater.\nSolved — Whenever you attack, put a +1/+1 counter on target attacking creature. It gains trample until end of turn.'},'hand');
+ E.cast(s,0,c.id);both(s);E.targetDone(s,0,plant.id);E.targetDone(s,0,two?bear.id:null);
+ if(two){
+  const burn=put(s,1,{name:'Lightning Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Lightning Bolt deals 3 damage to any target.'},'hand');
+  E.pass(s,0);E.cast(s,1,burn.id,bear.id);both(s);
+ }
+ both(s);assert.equal(plant.counters['+1/+1'],two?1:2);
+}
+
+// A vivid land spends a charge only when it supplies a color outside its free mana.
+{
+ const s=table(),vivid=put(s,0,{name:'Vivid Grove',type_line:'Land',oracle_text:'This land enters tapped with two charge counters on it.\n{T}: Add {G}.\n{T}, Remove a charge counter from this land: Add one mana of any color.'},'hand');
+ E.land(s,0,vivid.id);
+ assert.equal(vivid.tapped,true);assert.equal(vivid.counters.charge,2);
+ vivid.tapped=false;
+ const green=put(s,0,creature('Green Creature','{G}',1,1),'hand');
+ E.cast(s,0,green.id);both(s);assert.equal(vivid.counters.charge,2);
+ const blue=put(s,0,creature('Blue Creature','{U}',1,1),'hand');
+ vivid.tapped=false;E.cast(s,0,blue.id);both(s);assert.equal(vivid.counters.charge,1);
+ vivid.counters.charge=0;vivid.tapped=false;
+ assert.deepEqual(E.manaColors(vivid),['G']);
+}
+
+// Scavenge exiles the card as a sorcery-speed cost and can target any creature.
+{
+ const s=table(),head=put(s,0,{...creature('Slitherhead','{B/G}',1,1,'Scavenge {0}'),keywords:['Scavenge']},'graveyard');
+ const receiver=put(s,1,goblin());
+ E.activate(s,0,head.id,0,receiver.id);
+ assert.ok(s.players[0].exile.includes(head));assert.equal(E.pw(receiver),2);
+ both(s);assert.equal(E.pw(receiver),3);
+}
+
+// Damage from multiple blockers in one combat step removes only one Phantom counter.
+{
+ const s=table(),phantom=put(s,0,creature('Phantom Tiger','{2}{G}',1,0,'Phantom Tiger enters with two +1/+1 counters on it.\nIf damage would be dealt to Phantom Tiger, prevent that damage. Remove a +1/+1 counter from Phantom Tiger.'),'field',{counters:{'+1/+1':2}});
+ const first=put(s,1,goblin('First')),second=put(s,1,goblin('Second'));
+ assert.notEqual(kind(phantom),'manual');
+ toCombat(s);E.attack(s,0,[phantom.id]);both(s);E.block(s,1,{[phantom.id]:[first.id,second.id]});both(s);
+ assert.equal(phantom.counters['+1/+1'],1);assert.equal(phantom.damage,0);
+}
+
+// The Spider's bonus triggers only when it blocks a flying creature.
+for(const flying of [false,true]){
+ const s=table(),attacker=put(s,0,creature('Attacker','{U}',2,2,flying?'Flying':''));
+ const spider=put(s,1,creature('Netcaster Spider','{2}{G}',2,3,'Reach\nWhenever Netcaster Spider blocks a creature with flying, Netcaster Spider gets +2/+0 until end of turn.'));
+ assert.notEqual(kind(spider),'manual');
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{[attacker.id]:spider.id});
+ assert.equal(s.stack.length,Number(flying));assert.equal(E.pw(spider),2);
+ if(flying){both(s);assert.equal(E.pw(spider),4);}
+}
+
+// Entwine charges once for all modes and keeps each mode's target distinct.
+{
+ const s=table(),island={name:'Island',type_line:'Basic Land — Island',oracle_text:'{T}: Add {U}.'};
+ lands(s,0,island,1);
+ const tap=put(s,1,goblin()),untap=put(s,0,elf(),'field',{tapped:true});
+ const spell=put(s,0,{name:"Dream's Grip",type_line:'Instant',mana_cost:'{U}',keywords:['Entwine'],
+  oracle_text:'Choose one —\n• Tap target permanent.\n• Untap target permanent.\nEntwine {1}'},'hand');
+ assert.notEqual(kind(spell),'manual');
+ assert.throws(()=>E.cast(s,0,spell.id,[tap.id,untap.id],null,{mode:[0,1]}),/Not enough/);
+ assert.equal(s.players[0].hand.length,1);
+ lands(s,0,island,1);E.cast(s,0,spell.id,[tap.id,untap.id],null,{mode:[0,1]});
+ assert.ok(s.players[0].field.filter(E.isLand).every(c=>c.tapped));assert.equal(s.stack[0].kicked,undefined);
+ both(s);assert.equal(tap.tapped,true);assert.equal(untap.tapped,false);
+}
+
+// Tooth and Nail completes the search before offering cards to put onto the battlefield.
+{
+ const s=table();lands(s,0,forest,9);
+ const first=put(s,0,elf('First Candidate'),'library'),second=put(s,0,elf('Second Candidate'),'library');
+ const tooth=put(s,0,{name:'Tooth and Nail',type_line:'Sorcery',mana_cost:'{5}{G}{G}',keywords:['Entwine'],
+  oracle_text:'Choose one —\n• Search your library for up to two creature cards, reveal them, put them into your hand, then shuffle.\n• Put up to two creature cards from your hand onto the battlefield.\nEntwine {2}'},'hand');
+ E.cast(s,0,tooth.id,null,null,{mode:[0,1]});both(s);
+ assert.equal(s.pending.mode,'search');E.lookDone(s,0,[first.id,second.id]);
+ assert.equal(s.pending.mode,'handland');assert.equal(s.pending.n,2);
+ assert.throws(()=>E.lookDone(s,0,[first.id,first.id]),/distinct/);
+ E.lookDone(s,0,[first.id,second.id]);
+ assert.ok(s.players[0].field.includes(first));assert.ok(s.players[0].field.includes(second));
+}
+
+// Promise of Power counts the hand after the draw mode resolves.
+{
+ const s=table(),swamp={name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'{T}: Add {B}.'};
+ lands(s,0,swamp,9);
+ const promise=put(s,0,{name:'Promise of Power',type_line:'Sorcery',mana_cost:'{2}{B}{B}{B}',keywords:['Entwine'],
+  oracle_text:'Choose one —\n• You draw five cards and you lose 5 life.\n• Create an X/X black Demon creature token with flying, where X is the number of cards in your hand.\nEntwine {4}'},'hand');
+ E.cast(s,0,promise.id,null,null,{mode:[0,1]});both(s);
+ const demon=s.players[0].field.find(c=>c.token);
+ assert.equal(E.pw(demon),5);assert.equal(E.tg(demon),5);assert.equal(s.players[0].life,15);
+}
+
+// Reinforce discards its source immediately. Outlast taps and resolves separately.
+{
+ const s=table(),plains={name:'Plains',type_line:'Basic Land — Plains',oracle_text:'{T}: Add {W}.'};
+ lands(s,0,plains,3);
+ const guard=put(s,0,{...creature('Mosquito Guard','{W}',1,1,'Reinforce 1—{1}{W}'),keywords:['Reinforce']},'hand');
+ const bond=put(s,0,{...creature('Ainok Bond-Kin','{1}{W}',2,1,'Outlast {W}'),keywords:['Outlast']});
+ E.activate(s,0,guard.id,0,bond.id);assert.ok(s.players[0].graveyard.includes(guard));
+ assert.equal(E.canActivate(s,0,bond,0),false);
+ both(s);assert.equal(E.pw(bond),3);
+ E.activate(s,0,bond.id,0);assert.equal(bond.tapped,true);assert.equal(E.pw(bond),3);
+ both(s);assert.equal(E.pw(bond),4);
+}
+
+// A nonlethal exile rider applies to a later sacrifice in the same turn.
+{
+ const s=table(),bear=put(s,0,elf('Bear',2,5));
+ lands(s,0,mountain,2);
+ const burn=put(s,0,{name:'Pillar of Flame',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'Pillar of Flame deals 2 damage to any target. If a creature dealt damage this way would die this turn, exile it instead.'},'hand');
+ E.cast(s,0,burn.id,bear.id);both(s);
+ assert.equal(bear.damage,2);
+ const exchange=put(s,0,{name:'Exchange',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'As an additional cost to cast Exchange, sacrifice a creature.\nDraw a card.'},'hand');
+ E.cast(s,0,exchange.id,null,null,{extra:bear.id});
+ assert.ok(s.players[0].exile.includes(bear));assert.ok(!s.players[0].graveyard.includes(bear));
+}
+
+// The life gain trigger drains a fixed amount even when the gain was larger.
+{
+ const s=table();
+ put(s,0,creature('Marauding Blight-Priest','{2}{B}',3,2,'Whenever you gain life, each opponent loses 1 life.'));
+ const gain=put(s,0,{name:'Renewal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');
+ E.cast(s,0,gain.id);both(s);assert.equal(s.players[0].life,23);assert.equal(s.players[1].life,20);
+ both(s);assert.equal(s.players[1].life,19);
+}
+
+// Surge uses the caster's prior spells and puts the bonus on the stack.
+{
+ const s=table(),ally=put(s,0,goblin());
+ lands(s,0,mountain,2);
+ const bush=put(s,0,{...creature('Reckless Bushwhacker','{2}{R}',2,1,
+  'Surge {1}{R}\nHaste\nWhen Reckless Bushwhacker enters, if its surge cost was paid, other creatures you control get +1/+0 and gain haste until end of turn.'),keywords:['Surge','Haste']},'hand');
+ const spark={name:'Spark',type_line:'Instant',mana_cost:'{0}',oracle_text:'Spark deals 1 damage to any target.'};
+ const opposing=put(s,1,spark,'hand');
+ E.pass(s,0);E.cast(s,1,opposing.id,'player0');both(s);
+ assert.equal(E.canAlt(s,0,bush,'surge'),false);
+ const own=put(s,0,spark,'hand');E.cast(s,0,own.id,'player1');both(s);
+ assert.equal(E.canAlt(s,0,bush,'surge'),true);
+ E.cast(s,0,bush.id,null,null,{alt:'surge'});both(s);
+ assert.equal(E.pw(ally),2);assert.equal(s.stack.length,1);
+ both(s);assert.equal(E.pw(ally),3);assert.equal(E.pw(bush),2);
+}
+
+// Scavenge reads a characteristic-defining power in the graveyard before exiling the card.
+{
+ const s=table(),swamp={name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'{T}: Add {B}.'};
+ lands(s,0,swamp,5);
+ const myco=put(s,0,{...creature('Boneyard Mycodrax','{2}{B}','*','*',
+  "Boneyard Mycodrax's power and toughness are each equal to the number of other creature cards in your graveyard.\nScavenge {4}{B}"),keywords:['Scavenge']},'graveyard');
+ put(s,0,elf(),'graveyard');put(s,0,elf(),'graveyard');
+ const ally=put(s,0,elf());
+ E.activate(s,0,myco.id,0,ally.id);assert.ok(s.players[0].exile.includes(myco));
+ both(s);assert.equal(ally.counters['+1/+1'],2);
+}
+
+// The targeted opponent chooses which of their own cards to exile.
+{
+ const s=table();s.mode='rules';
+ const first=put(s,1,elf('First'),'hand'),second=put(s,1,goblin('Second'),'hand');
+ const agent=put(s,0,creature('Unscrupulous Agent','{0}',1,1,'When Unscrupulous Agent enters, target opponent exiles a card from their hand.'),'hand');
+ E.cast(s,0,agent.id);both(s);both(s);
+ assert.equal(s.pending.controller,1);assert.deepEqual(s.pending.ids,[first.id,second.id]);
+ assert.throws(()=>E.lookDone(s,0,[second.id]),/Nothing to look at/);
+ E.lookDone(s,1,[second.id]);
+ assert.ok(s.players[1].exile.includes(second));assert.ok(s.players[1].hand.includes(first));
+}
+
+// Only lands milled by this entry effect may be recovered.
+for(const takeLand of [false,true]){
+ const s=table(),old=put(s,0,forest,'graveyard');
+ const land=put(s,0,mountain,'library');s.players[0].library=[land,...s.players[0].library.slice(0,2)];
+ const wayfarer=put(s,0,creature('Ainok Wayfarer','{0}',1,1,"When Ainok Wayfarer enters, mill three cards. You may put a land card from among them into your hand. If you don't, put a +1/+1 counter on Ainok Wayfarer."),'hand');
+ E.cast(s,0,wayfarer.id);both(s);assert.ok(!s.pending.ids.includes(old.id));
+ E.lookDone(s,0,[takeLand?land.id:'decline']);
+ assert.equal(s.players[0].hand.includes(land),takeLand);assert.equal(E.pw(wayfarer),takeLand?1:2);
+}
+
+// Conspire taps eligible creatures and allows the copy to choose a new target.
+{
+ const s=table(),red=put(s,0,goblin('Red',1,1),'field',{sick:true}),green=put(s,0,elf('Green',1,1));
+ lands(s,0,mountain,1);
+ const trail=put(s,0,{name:'Burn Trail',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'Burn Trail deals 3 damage to any target.\nConspire',keywords:['Conspire']},'hand');
+ assert.deepEqual(E.conspireChoices(s,0,trail),[red]);
+ assert.throws(()=>E.cast(s,0,trail.id,'player1',null,{conspire:[red.id,green.id]}),/Conspire/);
+ assert.equal(red.tapped,false);
+ const ally=put(s,0,goblin('Other'));
+ E.cast(s,0,trail.id,'player1',null,{conspire:[red.id,ally.id]});
+ assert.ok(red.tapped&&ally.tapped);
+ both(s);assert.ok(s.pending?.ids.includes('player0'));
+ E.targetDone(s,0,'player0');
+ both(s);both(s);
+ assert.equal(s.players[0].life,17);assert.equal(s.players[1].life,17);
+}
+
+// A provider grants Conspire only for spells with a matching color and type.
+{
+ const s=table();
+ put(s,0,creature('Wort','{R}{G}',3,3,'Each red or green instant or sorcery spell you cast has conspire.'));
+ const bolt=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ const draw=put(s,0,{name:'Study',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card.'},'hand');
+ assert.equal(E.conspireCount(s,0,bolt),1);assert.equal(E.conspireCount(s,0,draw),0);
+}
+
+// Forgotten Cellar grants graveyard casting and diverts later cards into exile.
+{
+ const s=table(),room=put(s,0,{name:'Walk-In Closet // Forgotten Cellar',layout:'split',
+  type_line:'Enchantment — Room // Enchantment — Room',card_faces:[
+   {name:'Walk-In Closet',type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:'You may play lands from your graveyard.'},
+   {name:'Forgotten Cellar',type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:'When you unlock this door, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead.'}
+  ]},'hand');
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'graveyard');
+ const controlled=put(s,1,elf('Stolen Ally'),'field',{owner:0});
+ assert.equal(E.graveCasting(s,0,kill,'native'),null);
+ E.cast(s,0,room.id);both(s);E.unlock(s,0,room.id,1);both(s);
+ assert.equal(E.graveCasting(s,0,kill,'native'),kill);
+ E.cast(s,0,kill.id,controlled.id,null,{grave:'native'});both(s);
+ assert.ok(s.players[0].exile.includes(kill));assert.ok(s.players[0].exile.includes(controlled));assert.ok(!s.diedThisTurn);
+}
+
+// Gazebo may return only permanent cards deposited by its own mill effect.
+{
+ const s=table(),old=put(s,0,elf('Old'),'graveyard');
+ const a=put(s,0,elf('First'),'library'),b=put(s,0,forest,'library');
+ const instant=put(s,0,{name:'Trick',type_line:'Instant',mana_cost:'{0}',oracle_text:'Scry 1.'},'library');
+ s.players[0].library=[a,b,instant,...s.players[0].library.slice(0,1)];
+ const gazebo=put(s,0,{name:'Greenhouse // Rickety Gazebo',layout:'split',
+  type_line:'Enchantment — Room // Enchantment — Room',card_faces:[
+   {name:'Greenhouse',type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:'Lands you control have "{T}: Add one mana of any color."'},
+   {name:'Rickety Gazebo',type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:'When you unlock this door, mill four cards, then return up to two permanent cards from among them to your hand.'}
+  ]},'hand');
+ E.cast(s,0,gazebo.id,null,null,{face:1});both(s);both(s);
+ assert.equal(s.pending.mode,'recoverMilled');
+ assert.ok(!s.pending.ids.includes(old.id)&&!s.pending.ids.includes(instant.id));
+ E.lookDone(s,0,[a.id,b.id]);assert.deepEqual(s.players[0].hand,[a,b]);
+}
+
+// A Dragon card revealed for Molten Exhale stays in hand.
+{
+ const s=table(),dragon=put(s,0,creature('Dragon','{R}',3,3,'Flying','Creature — Dragon'),'hand');
+ const friend=put(s,0,elf('Friend')),enemy=put(s,1,elf('Enemy'));
+ const molten=put(s,0,{name:'Molten Exhale',type_line:'Sorcery',mana_cost:'{R}',keywords:['Behold'],
+  oracle_text:'You may cast this spell as though it had flash if you behold a Dragon as an additional cost to cast it.\nMolten Exhale deals 4 damage to target creature or planeswalker.'},'hand');
+ lands(s,0,mountain,1);s.active=1;s.priority=0;
+ assert.throws(()=>E.cast(s,0,molten.id,enemy.id),/main phase/);
+ assert.throws(()=>E.cast(s,0,molten.id,enemy.id,null,{behold:friend.id}),/Choose a Dragon/);
+ E.cast(s,0,molten.id,enemy.id,null,{behold:dragon.id});both(s);
+ assert.ok(s.players[0].hand.includes(dragon));assert.ok(s.players[1].graveyard.includes(enemy));
+ assert.ok(s.log.some(line=>/reveals Dragon/.test(line)));
+}
+
+// Beholding changes Dispelling Exhale's counterspell tax and leaves its Dragon untapped.
+for(const boosted of [false,true]){
+ const s=table(),island={name:'Island',type_line:'Basic Land — Island',oracle_text:'{T}: Add {U}.'};
+ const dragon=put(s,0,creature('Dragon','{R}',3,3,'','Creature — Dragon'));
+ lands(s,0,island,2);lands(s,1,island,3);
+ const foe=put(s,1,{name:'Draw',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ const dispel=put(s,0,{name:'Dispelling Exhale',type_line:'Instant',mana_cost:'{1}{U}',keywords:['Behold'],
+  oracle_text:'As an additional cost to cast this spell, you may behold a Dragon.\nCounter target spell unless its controller pays {2}. If a Dragon was beheld, counter that spell unless its controller pays {4} instead.'},'hand');
+ E.pass(s,0);E.cast(s,1,foe.id);E.pass(s,1);
+ E.cast(s,0,dispel.id,foe.id,null,boosted?{behold:dragon.id}:{});both(s);
+ assert.equal(s.stack.some(item=>item.card===foe),!boosted);assert.equal(dragon.tapped,false);
+}
+
+// The draw trigger applies to a creature spell on the stack.
+{
+ const s=table();
+ const guard=put(s,0,creature('Surrak, Elusive Hunter','{2}{G}',4,3,
+  'Whenever a creature you control or a creature spell you control becomes the target of a spell or ability an opponent controls, draw a card.'));
+ const incoming=put(s,0,creature('Ally','{0}',2,2),'hand');
+ const counter=put(s,1,{name:'Dismiss Creature',type_line:'Instant',mana_cost:'{0}',oracle_text:'Counter target creature spell.'},'hand');
+ E.cast(s,0,incoming.id);E.pass(s,0);E.cast(s,1,counter.id,incoming.id);
+ assert.equal(s.stack.length,3);assert.equal(s.stack.at(-1).card.source,guard.id);
+ both(s);assert.equal(s.players[0].hand.length,1);both(s);
+ assert.ok(s.players[0].graveyard.includes(incoming));
+}
+
+// The discard alternative accepts one creature or requires two other cards.
+{
+ const s=table(),creatureCard=put(s,0,elf('Discard Creature'),'hand');
+ const stories=put(s,0,{name:'Winternight Stories',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Draw three cards. Then discard two cards unless you discard a creature card.'},'hand');
+ E.cast(s,0,stories.id);both(s);
+ const land=s.players[0].hand.find(E.isLand);
+ assert.throws(()=>E.lookDone(s,0,[land.id]),/Choose 2/);
+ assert.throws(()=>E.lookDone(s,0,[land.id,land.id]),/Choose 2/);
+ E.lookDone(s,0,[creatureCard.id]);assert.ok(s.players[0].graveyard.includes(creatureCard));assert.equal(s.players[0].hand.length,3);
+}
+
+// Counters on a card that leaves transfer by their last known types and quantities.
+{
+ const s=table(),target=put(s,0,elf('Receiver'));
+ const hei=put(s,0,creature('Hei Bai, Spirit of Balance','{3}{G}',3,3,'When Hei Bai leaves the battlefield, put its counters on target creature you control.'),
+  'field',{counters:{'+1/+1':2,stun:1}});
+ const bounce=put(s,0,{name:'Unsummon',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature to its owner's hand."},'hand');
+ E.cast(s,0,bounce.id,hei.id);both(s);
+ assert.deepEqual(hei.counters,{});E.targetDone(s,0,target.id);both(s);
+ assert.deepEqual(target.counters,{'+1/+1':2,stun:1});
+}
+
+// Vivid counts each color once, even when more than one permanent has it.
+{
+ const s=table();
+ put(s,0,elf('First'));put(s,0,elf('Second'));
+ put(s,0,creature('Two Colors','{W}{U}',2,2));
+ const card={...creature('Wildvine Pummeler','{7}{G}',5,5,'Vivid — Wildvine Pummeler costs {1} less to cast for each color among permanents you control.'),keywords:['Vivid']};
+ assert.notEqual(kind(card),'manual');
+ assert.equal(E.costFor(s,0,card),'{4}{G}');
 }
 
 // The page strips the payment marker and offers graveyard lands.
