@@ -1638,6 +1638,38 @@ for(const expires of [true,false]){
  s.phase='end';both(s);assert.equal(E.isCreature(part),true);assert.equal(E.pw(part),4);
 }
 
+// A later temporary control effect overrides an Aura, then the Aura regains control.
+{const s=table();lands(s,0,island,5);lands(s,1,mountain,3);lands(s,1,plains,2);
+ const beast=put(s,1,goblin('Stolen creature'), 'field',{tapped:true,counters:{'+1/+1':1}});
+ const aura=put(s,0,{name:'Mind Control',type_line:'Enchantment — Aura',mana_cost:'{3}{U}{U}',
+  oracle_text:['Enchant creature','You control enchanted creature.'].join('\n')},'hand');
+ const treason=put(s,1,{name:'Act of Treason',type_line:'Sorcery',mana_cost:'{2}{R}',
+  oracle_text:'Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.'},'hand');
+ const removal=put(s,1,{name:'Disenchant',type_line:'Instant',mana_cost:'{1}{W}',oracle_text:'Destroy target artifact or enchantment.'},'hand');
+ E.cast(s,0,aura.id,beast.id);both(s);assert.ok(s.players[0].field.includes(beast));assert.equal(beast.sick,true);
+ s.active=s.priority=1;E.cast(s,1,treason.id,beast.id);both(s);
+ assert.ok(s.players[1].field.includes(beast));assert.equal(beast.tapped,false);assert.ok(E.has(beast,'haste'));
+ s.phase='end';both(s);assert.ok(s.players[0].field.includes(beast));assert.equal(E.has(beast,'haste'),false);
+ E.pass(s,0);E.cast(s,1,removal.id,aura.id);both(s);
+ assert.ok(s.players[1].field.includes(beast));assert.equal(beast.owner,1);assert.equal(E.pw(beast),3);
+}
+
+// Learn offers a sideboard Lesson, a discard and draw, or declining.
+for(const option of ['lesson','discard','decline']){
+ const s=table();lands(s,0,plains,2);
+ const professor=put(s,0,creature('Professor of Symbology','{1}{W}',2,1,'When this creature enters, learn.'),'hand');
+ const lesson=put(s,0,{name:'Lesson card',type_line:'Sorcery — Lesson',mana_cost:'{1}',oracle_text:'Draw a card.'},'sideboard');
+ const discard=put(s,0,elf('Discard choice'),'hand');
+ const unrelated=put(s,0,elf('Sideboard non-Lesson'),'sideboard');
+ E.cast(s,0,professor.id);both(s);
+ assert.deepEqual(s.pending.ids,[lesson.id,discard.id,'decline']);
+ assert.throws(()=>E.lookDone(s,0,[unrelated.id]),/Choose from/);
+ E.lookDone(s,0,[option==='lesson'?lesson.id:option==='discard'?discard.id:'decline']);
+ assert.equal(s.players[0].hand.includes(lesson),option==='lesson');
+ assert.equal(s.players[0].graveyard.includes(discard),option==='discard');
+ assert.equal(s.players[0].hand.length,option==='lesson'?2:1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
