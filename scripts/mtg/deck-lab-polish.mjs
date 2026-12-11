@@ -39,6 +39,9 @@ function autoStep(){
  if([...mine.hand,...mine.commandZone].some(c=>Engine.support(c).ninjutsu&&Engine.ninjutsuChoices(s,0,c).length))return null;
  if([...mine.hand,...mine.commandZone,...mine.exile].some(c=>Engine.support(c).conceal&&Engine.canCastFaceDown(s,0,c))||
    mine.field.some(c=>c.faceDown&&Engine.turnUpCost(s,0,c)))return null;
+ if(mine.graveyard.some(c=>graveCastLabels.some(([grave])=>{
+  const view=Engine.graveCasting(s,0,c,grave);return view&&canPlay(view,0,'graveyard',{grave});
+ })))return null;
  const playable=mine.hand.filter(c=>canPlay(c,0,'hand'));
  if(playable.length&&(s.stack.length||['attack-priority','block-priority','first-strike-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
  // Your main phase also stops for a usable ability (a planeswalker's loyalty ability, say) or a card on an adventure.

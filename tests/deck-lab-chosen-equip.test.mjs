@@ -1069,6 +1069,26 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  assert.ok(s.players[0].graveyard.includes(cards[1]));assert.ok(s.players[0].graveyard.includes(cards[3]));
 }
 
+// A spell cast from its own graveyard still requires distinct cards of the specified type.
+{const s=table();lands(s,0,island,3);
+ const ruinator=put(s,0,{...creature('Skaab Ruinator','{1}{U}{U}',5,6,'As an additional cost to cast this spell, exile three creature cards from your graveyard.\nFlying\nYou may cast this card from your graveyard.','Creature — Zombie Horror'),keywords:['Flying']},'graveyard');
+ const fodder=Array.from({length:3},(_,i)=>put(s,0,elf('Ruinator fodder '+i),'graveyard'));
+ const landCard=put(s,0,island,'graveyard'),ids=fodder.map(c=>c.id);
+ assert.deepEqual(E.extraChoices(s,0,ruinator,{grave:'native'}),ids);
+ assert.throws(()=>E.cast(s,0,ruinator.id,null,null,{grave:'native',extra:[ids[0],ids[1],landCard.id]}),/eligible graveyard cards/);
+ assert.ok(s.players[0].field.every(c=>!c.tapped));assert.equal(s.players[0].exile.length,0);
+ E.cast(s,0,ruinator.id,null,null,{grave:'native',extra:ids});both(s);
+ assert.ok(s.players[0].field.includes(ruinator));assert.deepEqual(s.players[0].exile,fodder);assert.ok(s.players[0].graveyard.includes(landCard));
+}
+
+// The graveyard permission is rechecked against the current battlefield.
+{const s=table();lands(s,0,swamp,1);
+ const crawler=put(s,0,creature('Gravecrawler','{B}',2,1,"This creature can't block.\nYou may cast this card from your graveyard as long as you control a Zombie.",'Creature — Zombie'),'graveyard');
+ assert.throws(()=>E.cast(s,0,crawler.id,null,null,{grave:'native'}),/graveyard casting cost/);
+ put(s,0,creature('Other Zombie','{B}',1,1,'','Creature — Zombie'));
+ E.cast(s,0,crawler.id,null,null,{grave:'native'});both(s);assert.ok(s.players[0].field.includes(crawler));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
