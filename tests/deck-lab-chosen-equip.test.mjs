@@ -1989,6 +1989,54 @@ for(const counterOriginal of [false,true]){
  assert.ok(s.players[0].hand.includes(ally));assert.ok(s.players[1].field.includes(foe));assert.ok(s.players[0].field.includes(wrong));
 }
 
+// A replacement that shuffles the card into its library prevents a death.
+{
+ const s=table();
+ const colossus=creature('Darksteel Colossus','{11}',11,11,"Trample, indestructible\nIf Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel Colossus and shuffle it into its owner's library instead.",'Artifact Creature — Golem');
+ assert.notEqual(kind(colossus),'manual');
+ const fieldCard=put(s,0,colossus),handCard=put(s,0,colossus,'hand');
+ lands(s,0,mountain,1);
+ const spell=put(s,0,{name:'Exchange',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'As an additional cost to cast Exchange, sacrifice a creature.\nDraw a card.'},'hand');
+ E.cast(s,0,spell.id,null,null,{extra:fieldCard.id});
+ assert.equal(s.players[0].field.includes(fieldCard),false);
+ assert.ok(s.players[0].library.includes(fieldCard));assert.ok(!s.diedThisTurn);
+ both(s);
+ const discard=put(s,0,{name:'Pitch',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'As an additional cost to cast Pitch, discard a card.\nDraw a card.'},'hand');
+ E.cast(s,0,discard.id,null,null,{extra:handCard.id});assert.ok(s.players[0].library.includes(handCard));
+ assert.equal(s.players[0].graveyard.length,1);
+}
+
+// A single discard event with several cards creates one counter trigger.
+{
+ const s=table(),mako=put(s,0,creature('Marauding Mako','{R}',1,1,'Whenever you discard one or more cards, put that many +1/+1 counters on Marauding Mako.'));
+ assert.notEqual(kind(mako),'manual');
+ put(s,0,forest,'hand');put(s,0,forest,'hand');
+ const spell=put(s,0,{name:'Pitch Two',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Discard two cards.'},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(E.pw(mako),1);assert.equal(s.stack.length,1);
+ both(s);assert.equal(mako.counters['+1/+1'],2);
+}
+
+// The latest extra turn comes first, then the original turn order resumes.
+{
+ const s=table();
+ const seize=put(s,0,{name:'Savor',type_line:'Instant',mana_cost:'{0}',oracle_text:'Take an extra turn after this one. Skip the untap step of that turn.'},'hand');
+ const beacon=put(s,0,{name:'Beacon of Tomorrows',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target player takes an extra turn after this one. Shuffle Beacon of Tomorrows into its owner's library."},'hand');
+ const tapped=put(s,0,forest,'field',{tapped:true});
+ E.cast(s,0,seize.id);both(s);E.cast(s,0,beacon.id,'player1');both(s);
+ assert.ok(s.players[0].library.includes(beacon));
+ s.phase='end';both(s);assert.equal(s.active,1);
+ s.phase='end';both(s);assert.equal(s.active,0);assert.equal(tapped.tapped,true);
+ s.phase='end';both(s);assert.equal(s.active,1);
+}
+
+// An extra-turn spell with a replacement effect also shuffles after normal resolution.
+{
+ const s=table(),nexus=put(s,0,{name:'Nexus of Fate',type_line:'Instant',mana_cost:'{0}',oracle_text:"Take an extra turn after this one.\nIf Nexus of Fate would be put into a graveyard from anywhere, reveal Nexus of Fate and shuffle it into its owner's library instead."},'hand');
+ E.cast(s,0,nexus.id);both(s);assert.ok(s.players[0].library.includes(nexus));
+ assert.deepEqual(s.extraTurns,[{seat:0,skipUntap:false}]);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
