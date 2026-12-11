@@ -1797,6 +1797,41 @@ for(const legendary of [false,true]){
  assert.equal(s.players[1].life,19);assert.equal(E.pw(host),2);assert.ok(E.has(host,'trample'));
 }
 
+// Bitter Triumph accepts either additional payment and rejects unaffordable life atomically.
+for(const lifePays of [false,true]){
+ const s=table();lands(s,0,swamp,2);
+ const spell=put(s,0,{name:'Bitter Triumph',type_line:'Instant',mana_cost:'{1}{B}',
+  oracle_text:['As an additional cost to cast this spell, discard a card or pay 3 life.','Destroy target creature or planeswalker.'].join('\n')},'hand');
+ const cost=put(s,0,elf('Potential discard'),'hand'),enemy=put(s,1,goblin('Removal target'));
+ s.players[0].life=2;assert.throws(()=>E.cast(s,0,spell.id,enemy.id,null,{extra:'pay-life'}),/additional|discard|life/);
+ assert.ok(s.players[0].hand.includes(spell));assert.ok(s.players[0].field.every(c=>!c.tapped));
+ s.players[0].life=20;E.cast(s,0,spell.id,enemy.id,null,{extra:lifePays?'pay-life':cost.id});both(s);
+ assert.equal(s.players[0].life,lifePays?17:20);assert.equal(s.players[0].graveyard.includes(cost),!lifePays);
+ assert.ok(s.players[1].graveyard.includes(enemy));
+}
+
+// Hatred chooses X from life rather than mana and uses that value for its effect.
+{const s=table();lands(s,0,swamp,5);
+ const ally=put(s,0,elf('Hatred ally'));
+ const spell=put(s,0,{name:'Hatred',type_line:'Instant',mana_cost:'{3}{B}{B}',
+  oracle_text:['As an additional cost to cast this spell, pay X life.','Target creature gets +X/+0 until end of turn.'].join('\n')},'hand');
+ assert.equal(E.maxX(s,0,spell,ally.id,{}),20);
+ E.cast(s,0,spell.id,ally.id,null,{x:5});assert.equal(s.players[0].life,15);both(s);assert.equal(E.pw(ally),7);
+}
+
+// Embalm preserves printed stats while Eternalize makes a black 4/4, both without mana costs.
+for(const eternal of [false,true]){
+ const s=table();lands(s,0,plains,4);
+ const card=put(s,0,creature('Zombie template','{2}{W}',2,3,
+  eternal?'Eternalize—{2}{W}{W}, Discard a card.':'Embalm {2}{W}{W}','Creature — Human'),'graveyard');
+ const handCard=put(s,0,elf('Eternalize payment'),'hand'),index=E.support(card).abilities.findIndex(a=>a.exileSelf);
+ if(eternal)assert.throws(()=>E.activate(s,0,card.id,index),/discard/);
+ E.activate(s,0,card.id,index,null,null,eternal?handCard.id:null);assert.ok(s.players[0].exile.includes(card));both(s);
+ const token=s.players[0].field.find(c=>c.token);
+ assert.equal(token.mana_cost,'');assert.match(token.type_line,/Human Zombie/);assert.equal(E.pw(token),eternal?4:2);
+ assert.equal(token.token_color,eternal?'black':'white');assert.equal(s.players[0].graveyard.includes(handCard),eternal);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
