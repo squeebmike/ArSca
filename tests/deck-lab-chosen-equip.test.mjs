@@ -1280,6 +1280,31 @@ for(const withMana of [false,true]){
  E.cast(s,0,ally.id);both(s);both(s);E.lookDone(s,0,['put']);assert.equal(E.pw(survivor),2);
 }
 
+// Force of Negation exiles the blue card used for payment and the spell it counters.
+{const s=table();lands(s,1,mountain,1);
+ const force=put(s,0,{name:'Force of Negation',type_line:'Instant',mana_cost:'{1}{U}{U}',
+  oracle_text:"If it's not your turn, you may exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target noncreature spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."},'hand');
+ const pitch=put(s,0,creature('Blue payment','{U}',1,1),'hand');
+ const wrong=put(s,0,creature('Wrong payment','{G}',1,1),'hand');
+ const draw=put(s,1,{name:'Red instant',type_line:'Instant',mana_cost:'{R}',oracle_text:'Draw a card.'},'hand');
+ assert.equal(E.canAlt(s,0,force,'pitch'),false);
+ s.active=s.priority=1;E.cast(s,1,draw.id);E.pass(s,1);
+ assert.throws(()=>E.cast(s,0,force.id,draw.id,null,{alt:'pitch',extra:wrong.id}),/required color/);
+ assert.ok(s.players[0].hand.includes(wrong));assert.ok(s.players[0].hand.includes(pitch));
+ E.cast(s,0,force.id,draw.id,null,{alt:'pitch',extra:pitch.id});both(s);
+ assert.ok(s.players[0].exile.includes(pitch));assert.ok(s.players[1].exile.includes(draw));
+}
+
+// Recurring upkeep costs are paid through an explicit choice each upkeep.
+{const s=table();lands(s,0,island,1);
+ const c=put(s,0,creature('Recurring upkeep','{2}{U}',2,2,'At the beginning of your upkeep, sacrifice this creature unless you pay {U}.'));
+ s.active=s.priority=1;s.phase='end';both(s);both(s);
+ assert.equal(s.pending.mode,'payOffer');E.lookDone(s,0,['pay']);
+ assert.ok(s.players[0].field.includes(c));assert.ok(s.players[0].field.find(x=>x!==c).tapped);
+ s.active=s.priority=1;s.phase='end';both(s);both(s);
+ E.lookDone(s,0,[]);assert.ok(s.players[0].graveyard.includes(c));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

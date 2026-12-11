@@ -130,7 +130,7 @@ function renderCasting(add){
    add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel);}
   add('Cancel casting',()=>{intent=null;render();});return;}
  const kicker=Engine.support(c).kicker;
- if(needsExtra()){const sac=Engine.support(c).extraCost==='sacrifice',exile=intentExile();$('dl-prompt').textContent=(exile?'Exile '+exile.n+' '+(exile.type?exile.type+' ':'')+'cards from your graveyard ('+(intent.extra?.length||0)+' selected)':sac?(Engine.support(c).extraSac?'Sacrifice an artifact or creature':'Sacrifice a creature'):intent.grave==='retrace'?'Discard a land card':'Discard a card')+' · additional cost for '+c.name;$('dl-feedback').textContent='Tap a glowing card.';add('Cancel casting',()=>{intent=null;render();});return;}
+ if(needsExtra()){const sac=Engine.support(c).extraCost==='sacrifice',exile=intentExile();$('dl-prompt').textContent=(intent.alt==='pitch'?'Exile a '+Engine.support(c).pitch.label+' card from your hand':exile?'Exile '+exile.n+' '+(exile.type?exile.type+' ':'')+'cards from your graveyard ('+(intent.extra?.length||0)+' selected)':sac?(Engine.support(c).extraSac?'Sacrifice an artifact or creature':'Sacrifice a creature'):intent.grave==='retrace'?'Discard a land card':'Discard a card')+' · additional cost for '+c.name;$('dl-feedback').textContent='Tap a glowing card.';add('Cancel casting',()=>{intent=null;render();});return;}
  const needsTarget=intent.needsTarget&&!intent.target;
  $('dl-prompt').textContent=(needsTarget?'Choose a highlighted target · ':intent.byHand?'Pay by hand · tap the lands this cost needs, then confirm · ':'Review payment · ')+(intent.adventure?Engine.support(c).advName+' (Adventure)':c.name)+' '+((Engine.costFor(state,0,c,intent.target,intent).replace(/\{for:[^}]*\}/,'')||'{0}').replace('{convoke}',' · convoke: your creatures can help pay').replace('{improvise}',' · improvise: your artifacts can help pay')+(Engine.support(c).delve&&state.players[0].graveyard.length?' · delve: graveyard cards pay the generic part':''));
  const life=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent),intent.payment)?.lifePaid;
@@ -146,7 +146,7 @@ function renderCasting(add){
  if(intent.target||intent.picks?.length)add('Change target selection',()=>{intent.target=null;intent.picks=[];render();});
  if(needsTarget&&Array.isArray(Engine.targetKind(c,intent.mode,intent.kicked))&&
    Engine.targetKind(c,intent.mode,intent.kicked)[intent.picks?.length||0]?.startsWith('?'))add('Skip this target',()=>chooseTarget(null));
- if(intent.extra)add('Change '+(intentExile()?'exile selection':Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
+ if(intent.extra)add('Change '+(intent.alt==='pitch'||intentExile()?'exile selection':Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
  // X: start at the most you can pay, step it down or up.
  if(Engine.support(c).x){const top=Engine.maxX(state,0,c,intent.target,intent),setX=v=>{intent.x=Math.max(0,Math.min(top,v));intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();};
   if(intent.x>top)intent.x=top;add('X − 1',()=>setX(intent.x-1));const lo=$('dl-controls').lastElementChild;if(lo)lo.disabled=intent.x<=0;add('X = '+intent.x+' · + 1',()=>setX(intent.x+1));const hi=$('dl-controls').lastElementChild;if(hi)hi.disabled=intent.x>=top;}
@@ -343,6 +343,9 @@ function cardActions(c,zone,button){
   button('Cast face down {3} · '+prof.conceal.kind,()=>beginCast(c,null,true,{faceDown:true}),Engine.canCastFaceDown(state,0,c));
  if(zone==='field'&&c.hiddenFace)for(const {kind,cost} of Engine.turnUpOptions(state,0,c))
   button('Turn face up '+cost+' · '+(kind==='mana'?'mana cost':kind),()=>act(()=>Engine.turnFaceUp(state,0,c.id,kind)),!!Engine.turnUpCost(state,0,c,kind));
+ if(prof.pitch&&['hand','exile','library','commandZone'].includes(zone)&&myCast(c.id)){
+  const opts={alt:'pitch'};button('Cast by exiling a '+prof.pitch.label+' card',()=>beginCast(c,null,true,opts),canPlay(c,0,zone,opts));
+ }
  if(prof.prototypeCost&&['hand','exile','library','commandZone'].includes(zone)&&myCast(c.id)){
   const opts={alt:'prototype'};button('Prototype '+prof.prototypeCost.mana_cost+' · '+prof.prototypeCost.power+'/'+prof.prototypeCost.toughness,
    ()=>beginCast(c,null,true,opts),canPlay(Engine.prototypeView(c),0,zone,opts));

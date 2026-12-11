@@ -7,7 +7,7 @@ for(const id of ['dl-autopay','dl-autopass','dl-zoom','dl-banner'])assert(html.i
 assert(deckLabClient.endsWith(polishClient),'polish runs last, after the table tools');
 // Auto-pass never acts on a real choice: it stops when a card is playable (an instant only when a spell is on the
 // stack, in combat or in your main phase), and only runs vs the practice opponent.
-assert.match(polishClient,/const playable=mine\.hand\.filter\(c=>canPlay\(c,0,'hand'\)\);/);
+assert.match(polishClient,/const playable=mine\.hand\.filter\(c=>canPlay\(c,0,'hand'\)\|\|Engine\.support\(c\)\.pitch&&canPlay\(c,0,'hand',\{alt:'pitch'\}\)\);/);
 assert.match(polishClient,/s\.stack\.length\|\|\['attack-priority','block-priority','first-strike-priority'\]\.includes\(s\.phase\)\|\|s\.active===0&&\['main1','main2'\]\.includes\(s\.phase\)/);
 assert.match(polishClient,/s\.mode!=='bot'/);
 // Undo pauses auto-pass until the player acts again.

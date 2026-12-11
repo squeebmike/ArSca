@@ -42,7 +42,7 @@ function autoStep(){
  if(mine.graveyard.some(c=>graveCastLabels.some(([grave])=>{
   const view=Engine.graveCasting(s,0,c,grave);return view&&canPlay(view,0,'graveyard',{grave});
  })))return null;
- const playable=mine.hand.filter(c=>canPlay(c,0,'hand'));
+ const playable=mine.hand.filter(c=>canPlay(c,0,'hand')||Engine.support(c).pitch&&canPlay(c,0,'hand',{alt:'pitch'}));
  if(playable.length&&(s.stack.length||['attack-priority','block-priority','first-strike-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
  // Your main phase also stops for a usable ability (a planeswalker's loyalty ability, say) or a card on an adventure.
  if(s.active===0&&['main1','main2'].includes(s.phase)&&!s.stack.length&&(mine.field.some(c=>(Engine.support(c).abilities||[]).some((a,i)=>Engine.canActivate(s,0,c,i))||s.phase==='main1'&&Engine.support(c).vehicle&&Engine.canCrew(s,0,c))||mine.exile.some(c=>c.onAdventure&&canPlay(c,0,'exile'))))return null;
