@@ -104,6 +104,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),type:m[3],colors:[],kw:['haste'],targeted:true,persistent:true},target:'perm-own:land'};
   if(/^attach CARDNAME to target creature you control$/i.test(t))return {e:{t:'attach'},target:'creature-own'};
   if(m=/^attacking creatures you control get ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'pumpAll',who:'mine',p:Number(m[1]),q:Number(m[2]),kw:[],attacking:true}};
+  if(m=/^(CARDNAME|it|target (creature or enchantment|permanent|creature|merfolk)( you control)?) gains protection from the color of your choice until end of turn$/i.exec(t)){
+   const type=m[2]?.toLowerCase(),own=!!m[3],target=type?(own?'perm-own:':'perm:')+type.replace(' or ',','):null;
+   if(!type||target)return {e:{t:'chooseProtection',self:/^CARDNAME$/i.test(m[1])},...(target?{target}:{})};
+  }
   if(m=/^target attacking creature gains (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[1]);return kw?{e:{t:'pump',p:0,q:0,kw},target:'creature-attacking'}:null;}
   if(m=/^target attacking creature gets ([+-]\d+)\/([+-]\d+) and gains (.+?) until end of turn$/i.exec(t)){
    const kw=kwList(m[3]);if(kw)return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw},target:'creature-attacking'};
@@ -886,6 +890,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Creatures you control have "\{T\}: Add one mana of any color\."$/.test(line)){out.rite=true;return true;}
   if(m=/^Whenever one or more other creatures you control with power (\d+) or less enter(?: the battlefield)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&r.effects[0]?.t==='once'){out.allyEnters=r.effects;out.allyEntersMax=Number(m[1]);return true;}}
   if(m=/^Whenever a player casts an instant or sorcery spell, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target)return hook({on:'anyCast',kind:'instant-sorcery',effects:r.effects});}
+  if(m=/^Whenever a player casts a (white|blue|black|red|green) spell, you may gain (\d+) life\.$/.exec(line))
+   return hook({on:'colorCast',color:COLOR_OF[m[1]],r:{text:line,effects:[{t:'optionalGain',n:Number(m[2])}]}});
   if(m=/^Whenever a player casts a (white|blue|black|red|green) spell, you may pay \{(\d+)\}\. If you do, you gain (\d+) life\.$/.exec(line)){
    return hook({on:'colorCast',color:COLOR_OF[m[1]],r:{text:line,effects:[{t:'payOffer',cost:'{'+m[2]+'}',life:0,
     reward:{effects:[{t:'gain',n:Number(m[3])}]}}]}});
@@ -1666,20 +1672,21 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/\b(Artifact|Enchantment)\b/.test(type)&&!/Creature|Land|Planeswalker|Battle|Instant|Sorcery/.test(type)){
    // AURAS ("Enchant creature") target a creature as they're cast and attach on resolving. EQUIPMENT attaches with Equip.
    if(/\b(Aura|Equipment)\b/.test(type)&&!/Vehicle|Saga|Class|Room|Case|Background|Role|Cartouche|Shrine/.test(type)){
-    const aura=/\bAura\b/.test(type),bonus={p:0,q:0,kw:[]},kw=[],unknown=[],aetb=[];let enchant=false,exi=false,aetbT=null,eqDies=null,eqHit=null,damageLife=false;
+    const aura=/\bAura\b/.test(type),bonus={p:0,q:0,kw:[]},kw=[],unknown=[],aetb=[];let enchant=false,exi=false,aetbT=null,eqDies=null,eqHit=null,damageLife=false,tapEnchanted=false;
     for(const line of lines){const k=kwList(line);if(k){kw.push(...k);continue;}if(aura&&/^Enchant creature$/.test(line)){enchant=true;continue;}if(/^If CARDNAME would be put into a graveyard from anywhere, exile it instead\.$/.test(line)){exi=true;continue;}
      {const mm=/^When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(line);
       const r=mm&&effects(mm[1].replace(/^attach it to /i,'Attach CARDNAME to '));
       if(r&&!r.target){aetb.push(...r.effects);continue;}
       if(!aura&&r?.target&&r.effects[0]?.t==='attach'){aetbT={...r,text:line};continue;}
      }
+     if(aura&&/^When CARDNAME enters(?: the battlefield)?, tap enchanted creature\.$/.test(line)){tapEnchanted=true;continue;}
      if(aura&&/^Whenever enchanted creature deals damage, you gain that much life\.$/.test(line)){damageLife=true;continue;}
      if(!aura){let mm=/^Whenever equipped creature dies, (.+)$/.exec(line),r=mm&&effects(mm[1]);if(r&&!r.target){eqDies=r.effects;continue;}mm=/^Whenever equipped creature deals combat damage to a player, (.+)$/.exec(line);r=mm&&effects(mm[1]);if(r){eqHit={...r,text:line};continue;}}
      const b=bonusLine(line);if(b){bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;continue;}unknown.push(line);}
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
     if(unknown.length)return manual('Rules text not automated yet',unknown[0],{kw,unknown,bonus});
-    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:'creature',bonus,effects:[],etb:aetb,damageLifeAura:damageLife}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{})}),...(exi?{exileInstead:true}:{})};
+    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:'creature',bonus,effects:[],etb:aetb,damageLifeAura:damageLife,tapEnchanted}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{})}),...(exi?{exileInstead:true}:{})};
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Background|Role|Cartouche|Shrine/.test(type))return manual('Card type not automated yet');
    const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null,pain=null,filt=null,orchard=false,oneColor=false;
@@ -3357,6 +3364,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   apply(s,p,L.source,rest,L.target);
  }
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='chooseProtection'){
+   const c=onField(s,L.choice.card);
+   if(c&&c.entrySerial===L.choice.entry)(c.tempKw||=[]).push('pro:'+id);
+   apply(s,p,L.source,L.rest,L.target);return;
+  }
+  if(L.choice.t==='optionalGain'){
+   if(id==='gain')gainLife(s,p,L.choice.n);
+   apply(s,p,L.source,L.rest,L.target);return;
+  }
   if(L.choice.t==='recoverCreature'){
    const y=s.players[p],i=y.graveyard.findIndex(c=>c.id===id);
    if(i>=0){const [card]=y.graveyard.splice(i,1);y.hand.push(card);log(s,card.name+' returns to hand.');}
@@ -3702,6 +3718,24 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const [j,y] of s.players.entries())if(j!==p&&!y.eliminated){const before=y.life;loseLife(s,y,1);lost+=before-y.life;}
     gainLife(s,p,lost);continue;
    }
+   if(e.t==='chooseProtection'||e.t==='optionalGain'){
+    const protection=e.t==='chooseProtection',c=protection&&(e.self?onField(s,source.id):onField(s,t?.id));
+    if(protection&&!c)continue;
+    const choices=protection?Object.entries(COLOR_OF).map(([color,id])=>({id,label:cap(color)})):
+     [{id:'gain',label:'Gain '+e.n+' life'},{id:'decline',label:'Decline'}];
+    if(s.mode==='bot'&&p===1){
+     if(protection){
+      const threats=s.stack.slice().reverse().filter(it=>it.controller!==p&&[].concat(it.target).includes(c.id));
+      const foes=s.players.flatMap((x,j)=>j===p?[]:x.field.filter(isCreature));
+      const color=threats.flatMap(it=>colorsOf(it.card))[0]||foes.flatMap(colorsOf)[0]||'W';
+      (c.tempKw||=[]).push('pro:'+color);
+     }else gainLife(s,p,e.n);
+     continue;
+    }
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(x=>x.id),choices,
+     source:{id:source.id,name:source.name},choice:protection?{...e,card:c.id,entry:c.entrySerial}:e,
+     rest:list.slice(i+1),target:allTargets};return;
+   }
    if(e.t==='mentor'){if(t)addCounters(t,{'+1/+1':1});continue;}
    if(e.t==='payOffer'){
     const x=s.players[p];if(x.life<e.life||!payment(x,e.cost)){
@@ -3738,7 +3772,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const aura=onField(s,source.id),which=aura&&aura.entrySerial===e.entry?attachment(s,aura):e.last;
     const c=which&&onField(s,which.id);
     if(c&&c.entrySerial===which.entry){
-     if(e.regen)c.regen=s.turn;
+     if(e.tap){tapPermanent(s,s.players.findIndex(x=>x.field.includes(c)),c);log(s,c.name+' is tapped.');}
+     else if(e.regen)c.regen=s.turn;
      else{c.boost=(c.boost||0)+e.p;c.tboost=(c.tboost||0)+e.q-e.p;c.tempKw=[...(c.tempKw||[]),...e.kw];}
     }
     continue;
@@ -4178,6 +4213,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  const entry=support(c).enterNamed;
  if(entry){if(entry.tapped)c.tapped=true;addCounters(c,entry.counters);}
  if(support(c).room&&c.roomDoors===undefined)c.roomDoors=0;
+ if(support(c).tapEnchanted)queueRulesTrigger(s,p,c,{text:'When CARDNAME enters, tap enchanted creature.',effects:[{t:'attachedEffect',tap:true,entry:c.entrySerial,last:attachment(s,c)}]});
  for(const {f,h} of hooksOf(s.players[p],'enterWatch')){
   const self=h.self&&f===c;
   if(!self&&(h.other&&f===c||h.nontoken&&c.token||!h.types.some(t=>permIs(c,[t.toLowerCase()]))))continue;

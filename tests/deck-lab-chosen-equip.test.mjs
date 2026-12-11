@@ -1919,6 +1919,44 @@ for(const counterOriginal of [false,true]){
  put(s,0,C.basalt);E.pass(s,1);assert.equal(E.pw(rhino),6);
 }
 
+// Protection choices resolve before later instructions and can stop a pending spell.
+{
+ const s=table(),bear=put(s,0,elf());
+ const plains={name:'Plains',type_line:'Basic Land — Plains',oracle_text:'{T}: Add {W}.'};
+ lands(s,0,plains,1);lands(s,1,mountain,1);
+ const bolt=put(s,1,{name:'Lightning Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Lightning Bolt deals 3 damage to any target.'},'hand');
+ const prayer=put(s,0,{name:'Gods Willing',type_line:'Instant',mana_cost:'{W}',oracle_text:'Target creature you control gains protection from the color of your choice until end of turn.\nScry 1.'},'hand');
+ E.pass(s,0);E.cast(s,1,bolt.id,bear.id);E.pass(s,1);E.cast(s,0,prayer.id,bear.id);both(s);
+ assert.deepEqual(s.pending.ids,['W','U','B','R','G']);
+ E.lookDone(s,0,['R']);assert.equal(s.pending.mode,'scry');E.lookDone(s,0,[]);
+ both(s);assert.ok(s.players[0].field.includes(bear));assert.equal(bear.damage,0);
+}
+
+// Each player can trigger the artifact, and its controller may decline the life.
+{
+ const s=table(),eye=put(s,0,{name:"Dragon's Claw",type_line:'Artifact',mana_cost:'{2}',oracle_text:'Whenever a player casts a red spell, you may gain 1 life.'});
+ assert.notEqual(kind(eye),'manual');lands(s,1,mountain,4);
+ for(const choice of ['decline','gain']){
+  const h=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+  E.pass(s,0);E.cast(s,1,h.id,'player1');both(s);
+  assert.deepEqual(s.pending.ids,['gain','decline']);E.lookDone(s,0,[choice]);both(s);
+  assert.equal(s.players[0].life,choice==='gain'?21:20);
+ }
+}
+
+// The entry trigger uses the last attachment if the Aura leaves in response.
+{
+ const s=table(),bear=put(s,1,elf());
+ const island={name:'Island',type_line:'Basic Land — Island',oracle_text:'{T}: Add {U}.'};
+ lands(s,0,island,3);lands(s,1,forest,2);
+ const aura=put(s,0,{name:'Waterknot',type_line:'Enchantment — Aura',mana_cost:'{1}{U}{U}',oracle_text:"Enchant creature\nWhen Waterknot enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step."},'hand');
+ const remove=put(s,1,{name:'Naturalize',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:'Destroy target artifact or enchantment.'},'hand');
+ E.cast(s,0,aura.id,bear.id);both(s);
+ assert.equal(bear.tapped,false);assert.equal(s.stack.length,1);
+ E.pass(s,0);E.cast(s,1,remove.id,aura.id);both(s);both(s);
+ assert.ok(s.players[0].graveyard.includes(aura));assert.equal(bear.tapped,true);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
