@@ -502,7 +502,8 @@ for(const kicked of [false,true]){
 
 // STORM: Grapeshot copies for each spell cast before it.
 {const s=table();lands(s,0,mountain,5);const sp=()=>put(s,0,{name:'Ping',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Ping deals 1 damage to any target.'},'hand');
- const a=sp(),b=sp();E.cast(s,0,a.id,'player1');both(s);E.cast(s,0,b.id,'player1');both(s);const g=put(s,0,C.grapeshot,'hand');E.cast(s,0,g.id,'player1');assert.equal(s.stack.length,3,'original + 2 copies');
+ const a=sp(),b=sp();E.cast(s,0,a.id,'player1');both(s);E.cast(s,0,b.id,'player1');both(s);const g=put(s,0,C.grapeshot,'hand');E.cast(s,0,g.id,'player1');assert.equal(s.stack.length,2,'original + Storm trigger');both(s);
+ E.targetDone(s,0,'keep-original');E.targetDone(s,0,'keep-original');assert.equal(s.stack.length,3,'original + 2 copies');
  while(s.stack.length)both(s);assert.equal(s.players[1].life,20-2-3);assert.equal(s.players[0].graveyard.filter(c=>c.name==='Grapeshot').length,1,'copies are not cards');}
 
 // MODAL: Austere Command, Farewell, Akroma's Will, Rakdos Charm, Red Elemental Blast, Pyroblast, Return of the Wildspeaker.
@@ -1851,6 +1852,40 @@ for(const eternal of [false,true]){
  const spell=put(s,0,{name:"Kiora's Dismissal",type_line:'Instant',mana_cost:'{U}',keywords:['Strive'],
   oracle_text:["Strive — This spell costs {U} more to cast for each target beyond the first.","Return any number of target enchantments to their owners' hands."].join('\n')},'hand');
  E.cast(s,0,spell.id,[]);both(s);assert.ok(s.players[0].graveyard.includes(spell));
+}
+
+// Casualty validates the sacrifice and creates a separately targeted copy.
+for(const counterOriginal of [false,true]){
+ const s=table();lands(s,0,island,3);lands(s,1,island,2);
+ const fodder=put(s,0,elf('Casualty payment',1,1)),weak=put(s,0,elf('Too weak',0,2));
+ const first=put(s,1,goblin('Original target')),second=put(s,1,goblin('Copy target'));
+ const spell=put(s,0,{name:'Rooftop Nuisance',type_line:'Sorcery',mana_cost:'{2}{U}',keywords:['Casualty'],
+  oracle_text:['Casualty 1',"Tap target creature. It doesn't untap during its controller's next untap step.",'Draw a card.'].join('\n')},'hand');
+ const counter=put(s,1,{name:'Counterspell',type_line:'Instant',mana_cost:'{U}{U}',oracle_text:'Counter target spell.'},'hand');
+ assert.throws(()=>E.cast(s,0,spell.id,first.id,null,{casualty:weak.id}),/enough power/);
+ assert.ok(s.players[0].field.includes(weak));assert.ok(s.players[0].hand.includes(spell));
+ E.cast(s,0,spell.id,first.id,null,{casualty:fodder.id});assert.ok(s.players[0].graveyard.includes(fodder));
+ assert.equal(s.stack.length,2);
+ if(counterOriginal){E.pass(s,0);E.cast(s,1,counter.id,spell.id);both(s);assert.ok(s.players[0].graveyard.includes(spell));}
+ both(s);assert.equal(s.pending.mode,'spellCopy');assert.ok(s.pending.ids.includes(second.id));
+ E.targetDone(s,0,second.id);assert.equal(s.stack.at(-1).copy,true);both(s);
+ assert.ok(second.tapped&&second.frozen);
+ if(!counterOriginal)both(s);
+ assert.equal(first.tapped,!counterOriginal);assert.equal(s.players[0].graveyard.filter(c=>c.name===spell.name).length,1);
+}
+
+// Multiple Replicate payments make separate copies whose targets can differ.
+{const s=table();lands(s,0,mountain,6);
+ const spell=put(s,0,{name:'Pyromatics',type_line:'Instant',mana_cost:'{1}{R}',keywords:['Replicate'],
+  oracle_text:['Replicate {1}{R}','Pyromatics deals 1 damage to any target.'].join('\n')},'hand');
+ const targets=Array.from({length:3},(_,i)=>put(s,1,goblin('Replicate target '+i,1,1)));
+ E.cast(s,0,spell.id,targets[0].id,null,{replicate:2});assert.equal(s.stack.length,2);
+ assert.equal(s.players[0].field.filter(c=>c.tapped).length,6);both(s);
+ E.targetDone(s,0,targets[1].id);E.targetDone(s,0,targets[2].id);
+ assert.equal(s.stack.length,3);
+ while(s.stack.length)both(s);
+ assert.ok(targets.every(c=>s.players[1].graveyard.includes(c)));
+ assert.deepEqual(s.players[0].graveyard,[spell]);
 }
 
 // The page strips the payment marker and offers graveyard lands.
