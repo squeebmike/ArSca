@@ -35,4 +35,42 @@ room=applyRoomAction(room,0,{type:'concede'},room.revision);assert.equal(room.st
  // Seat 1 attacks "player1" from its own view: that is seat 2.
  drive(()=>r.state.active===1&&r.state.phase==='attack');r.state.players[1].field.push({...r.state.players[1].library.pop(),name:'Bear',type_line:'Creature — Bear',power:'2',toughness:'2',sick:false,tapped:false,damage:0,boost:0,id:'bear'});act(1,'attack',['bear'],{bear:'player3'});assert.equal(r.state.defOf.bear,0,'targets are relative to the seat: three seats after seat 1 is seat 0');
 }
+// Myriad copies can attack a planeswalker or be declined, then expire at end of combat.
+{
+ let r={revision:0,mode:'rules',format:'commander',players:Array.from({length:4},(_,i)=>({name:'Player '+i})),
+  state:E.create(Array.from({length:4},deck),{mode:'manual',format:'commander',random:()=>.5})};
+ r.state.phase='attack';r.state.active=r.state.priority=1;
+ r.state.players[1].field=[{id:'myriad-source',owner:1,name:'Warchief Giant',type_line:'Creature — Giant Warrior',
+  mana_cost:'{3}{R}{R}',power:'3',toughness:'3',oracle_text:'Myriad',entrySerial:1,tapped:false,sick:false}];
+ r.state.players[0].field=[{id:'walker',owner:0,name:'Myriad walker',type_line:'Legendary Planeswalker — Test',
+  mana_cost:'{2}{U}',loyalty:'5',counters:{loyalty:5},oracle_text:'+1: Draw a card.'}];
+ const act=(seat,type,...args)=>{r=applyRoomAction(r,seat,{type,args:[0,...args]},r.revision);};
+ const pass=()=>{for(let i=0;i<4;i++)act(r.state.priority,'pass');};
+ act(1,'attack',['myriad-source'],{'myriad-source':'player1'});pass();
+ assert.equal(roomView(r,0).state.pending.choices,undefined);
+ assert.equal(roomView(r,1).state.pending.choices[0].text,'Attack Player 0');
+ assert.throws(()=>act(0,'lookDone',['walker']),/Nothing to look at/);
+ act(1,'lookDone',['walker']);act(1,'lookDone',['decline']);
+ const copy=r.state.players[1].field.find(c=>c.token);assert.ok(copy.tapped);
+ assert.equal(r.state.defOf[copy.id],0);assert.equal(r.state.attackAt[copy.id],'walker');
+ pass();assert.deepEqual(r.state.blockQueue,[2,0]);
+ act(2,'block',{});act(0,'block',{});pass();
+ assert.equal(r.state.players[0].field[0].counters.loyalty,2);
+ assert.equal(r.state.players[2].life,37);assert.equal(r.state.players[3].life,40);
+ assert.equal(r.state.phase,'end-combat');assert.equal(r.state.stack.length,1);pass();
+ assert.ok(r.state.players[1].field.every(c=>!c.token));assert.equal(r.state.players[1].exile.length,0);
+}
+// Room projection reveals only the public top card, independently of a private peek.
+{
+ const r={revision:0,mode:'rules',format:'commander',players:Array.from({length:4},(_,i)=>({name:'Player '+i})),
+  state:E.create(Array.from({length:4},deck),{mode:'manual',format:'commander',random:()=>.5})};
+ const reveal={name:'Future Sight',type_line:'Enchantment',oracle_text:'Play with the top card of your library revealed.'};
+ r.state.players[1].field.push(reveal);
+ r.state.players[2].field.push({...reveal,name:'Private peek',oracle_text:'You may look at the top card of your library any time.'});
+ const guest=roomView(r,3).state,publicLibrary=guest.players[2].library;
+ assert.equal(publicLibrary[0].id,r.state.players[1].library[0].id);
+ assert.ok(publicLibrary.slice(1).every(c=>c.hidden));assert.ok(guest.players[3].library.every(c=>c.hidden));
+ assert.equal(roomView(r,2).state.players[0].library[0].id,r.state.players[2].library[0].id);
+ r.state.players[1].field.pop();assert.ok(roomView(r,3).state.players[2].library.every(c=>c.hidden));
+}
 console.log('Four-player Commander: four decks/40 life, private seats, cyclic projection, free first mulligan, turn rotation, per-source damage, elimination and last-player result passed');

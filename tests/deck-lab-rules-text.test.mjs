@@ -16,7 +16,7 @@ assert.deepEqual(E.support(creature('Vampire Nighthawk','{1}{B}{B}',2,3,'Flying\
 assert.deepEqual(E.support(creature('Elvish Visionary','{1}{G}',1,1,'When this creature enters, draw a card.')).etb,[{t:'draw',n:1}]);
 assert.equal(kind(creature('Prodigal Pyromancer','{2}{R}',1,1,'{T}: Prodigal Pyromancer deals 1 damage to any target.')),'creature','an activated ability built from known effects is automated');
 assert.equal(kind(creature('Tapper','{1}{W}',1,1,'{T}: Tap target creature.')),'creature','tapping is understood');
-assert.equal(kind(creature('Phaser','{1}{W}',1,1,'{T}: Target creature phases out.')),'manual','unknown ability effects are not guessed');
+assert.equal(kind(creature('Exchange test','{1}{W}',1,1,'{T}: Exchange control of two target creatures.')),'manual','unknown ability effects are not guessed');
 assert.equal(kind(creature('Knight','{1}{W}',2,2,'First strike (This creature deals combat damage before creatures without first strike.)')),'creature','reminder text is ignored');
 assert.equal(kind(creature('Tarmogoyf','{1}{G}','*','1+*')),'manual');
 assert.equal(kind(spell('Doom Blade','{1}{B}','Destroy target nonblack creature.')),'spell','color restrictions are understood');assert.equal(kind(spell('Odd Blade','{1}{B}','Destroy target creature with an even mana value.')),'manual','unknown restrictions stay manual');
@@ -40,7 +40,7 @@ const put=(s,p,c,zone='field',extra={})=>{const card={...E.clone(c),id:'t'+(++se
 const lands=(s,p,l,n)=>{for(let i=0;i<n;i++)put(s,p,l);};
 const both=s=>{E.pass(s,s.priority);E.pass(s,s.priority);};
 const toCombat=s=>{while(s.phase!=='attack')both(s);};
-const fight=(s,att,blocks)=>{toCombat(s);E.attack(s,s.active,att.map(c=>c.id));both(s);E.block(s,1-s.active,blocks);both(s);};
+const fight=(s,att,blocks)=>{toCombat(s);E.attack(s,s.active,att.map(c=>c.id));both(s);E.block(s,1-s.active,blocks);both(s);if(s.phase==='first-strike-priority'&&!s.pending)both(s);};
 
 // Flying, reach, menace, defender, haste, vigilance.
 {const s=table();const angel=put(s,0,creature('Serra Angel','{3}{W}{W}',4,4,'Flying, vigilance')),bear=put(s,1,creature('Bear','{1}{G}',2,2)),spider=put(s,1,creature('Spider','{1}{G}',1,4,'Reach'));
@@ -415,7 +415,7 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  E.cast(s,0,tut.id,null);both(s);assert.equal(s.pending?.mode,'search');assert(s.pending.ids.includes(gem.id));E.lookDone(s,0,[gem.id]);assert(s.players[0].hand.includes(gem));}
 {const s=table();const troll=put(s,0,creature('Moss Troll','{1}{G}',2,2,'{G}: Regenerate this creature.'));lands(s,0,forest,1);E.activate(s,0,troll.id,0);both(s);
  lands(s,1,swamp,2);const kill=put(s,1,spell('Slay','{1}{B}','Destroy target creature.'),'hand');s.priority=1;E.cast(s,1,kill.id,troll.id);both(s);assert(s.players[0].field.includes(troll),'regenerated');assert.equal(troll.tapped,true);}
-{const s=table();lands(s,0,island,2);const ogre=put(s,1,creature('Ogre','{2}{R}',3,3));const st=put(s,0,spell('Stun Bolt','{1}{U}','Tap target creature an opponent controls and put a stun counter on it.'),'hand');E.cast(s,0,st.id,ogre.id);both(s);assert(ogre.tapped&&ogre.frozen);}
+{const s=table();lands(s,0,island,2);const ogre=put(s,1,creature('Ogre','{2}{R}',3,3));const st=put(s,0,spell('Stun Bolt','{1}{U}','Tap target creature an opponent controls and put a stun counter on it.'),'hand');E.cast(s,0,st.id,ogre.id);both(s);assert(ogre.tapped&&ogre.counters.stun===1);}
 {const s=table();lands(s,0,swamp,2);const art=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',keywords:[],oracle_text:''});const sp=put(s,0,spell('Fling Junk','{1}{B}','As an additional cost to cast this spell, sacrifice an artifact or creature.\nDraw two cards.'),'hand');
  assert.deepEqual(E.extraChoices(s,0,sp),[art.id]);const h=s.players[0].hand.length;E.cast(s,0,sp.id,null,null,{extra:art.id});both(s);assert(s.players[0].graveyard.includes(art));assert.equal(s.players[0].hand.length,h+1);}
 {const s=table();const brute=put(s,0,creature('Brute','{2}{R}',3,3,'{R}: This creature gets +1/+0 and gains trample until end of turn.'));lands(s,0,mountain,1);E.activate(s,0,brute.id,0);both(s);assert.equal(E.pw(brute),4);assert(E.has(brute,'trample'));}
@@ -535,7 +535,7 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  s=table();put(s,0,forest,'library');put(s,0,island,'library');lands(s,0,forest,3);E.cast(s,0,put(s,0,cult,'hand').id,null);while(s.stack.length&&!s.pending)E.pass(s,s.priority);E.lookDone(s,0,s.pending.ids.slice(0,2));assert.equal(s.players[0].field.filter(c=>E.isLand(c)&&c.tapped).length>=1,true);assert.equal(s.players[0].hand.filter(E.isLand).length,1,'one land to hand');
  assert.equal(kind(creature('Kodama','{2}{G}',2,2,'Reach\nPartner')),'creature','Partner is deck building only');
  const azusa=creature('Azusa','{2}{G}',0,1,'You may play two additional lands on each of your turns.');assert.equal(kind(azusa),'creature');
- s=table();put(s,0,azusa);s.phase='end';s.active=0;const t0=s.turn;while(s.turn<t0+2){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='discard')E.discard(s,s.active,s.players[s.active].hand[0].id);else E.pass(s,s.priority);}assert.equal(s.players[0].extraLand,2);
+ s=table();put(s,0,azusa);s.phase='end';s.active=0;const t0=s.turn;while(s.turn<t0+2){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='discard')E.discard(s,s.active,s.players[s.active].hand[0].id);else E.pass(s,s.priority);}assert.equal(E.landPlaysRemaining(s.players[0]),3);
  const conf={name:'Mana Confluence',type_line:'Land',mana_cost:'',oracle_text:'{T}, Pay 1 life: Add one mana of any color.'};assert.equal(kind(conf),'land');s=table();const mc=put(s,0,conf);E.cast(s,0,put(s,0,creature('Hawk','{U}',1,1),'hand').id,null,[mc.id]);assert.equal(s.players[0].life,19);
  const sheol=creature('Sheoldred','{2}{B}{B}',4,5,'Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life.');assert.equal(kind(sheol),'creature');
 }
@@ -717,5 +717,5 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
 }
 // The page wires the new rules in.
 new Function(deckLabClient);
-for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
+for(const s of ['Engine.targets(state,0,c)','Engine.canAttack(c)','Engine.blockProblem(','intent.needsTarget','Engine.costFor(state,0,c,intent.target,intent)','Engine.manaColors(c).length','dl-poison','renderLook(add)','Engine.lookDone(','Engine.cycle(state,0,c.id)','Engine.activate(state,0,c.id,i','flashback:true','renderTarget(add)','Engine.targetDone(state,0,','chooseMode(c,i)','Engine.modesNow(state,0,c)','kicked:intent.kicked','data-attached=','Engine.extraChoices(state,0,c,intent)','extra:intent.extra','Engine.modesOk(prof,sel)','Engine.maxX(state,0,c,','x:intent.x'])assert(deckLabClient.includes(s),s);
 console.log('deck-lab rules text ok');

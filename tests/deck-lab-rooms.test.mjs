@@ -15,11 +15,68 @@ const rev=r.revision;r=applyRoomAction(r,0,{type:'keep',args:[1,[]]},rev);assert
 assert.throws(()=>applyRoomAction(r,1,{type:'land',args:[0,r.state.players[1].hand.find(c=>c.name==='Forest')?.id]},r.revision),/legal/);
 assert.throws(()=>applyRoomAction(r,0,{type:'manual',args:[{player:0,kind:'life',value:50}]},r.revision),/not supported/);
 const f=r.state.players[0].hand.find(c=>c.name==='Forest');r=applyRoomAction(r,0,{type:'land',args:[0,f.id]},r.revision);assert.equal(roomView(r,1).state.players[1].field[0].name,'Forest');assert.equal(roomView(r,1).state.players[1].hand.length,6);
+const withForetell=structuredClone(r);
+withForetell.state.players[0].exile.push({id:'secret',name:'Hidden foretold spell',foretoldTurn:1});
+assert.equal(roomView(withForetell,0).state.players[0].exile[0].name,'Hidden foretold spell');
+assert.deepEqual(roomView(withForetell,1).state.players[1].exile[0],{foretoldTurn:1});
+// Ninjutsu uses the authenticated seat and reveals the card through the public ability only.
+{
+ const ninja={...bear,id:'guest-ninja',name:'Ninja of the Deep Hours',oracle_text:'Ninjutsu {U}',keywords:['Ninjutsu'],owner:1};
+ const attacker={...bear,id:'guest-attacker',owner:1,tapped:true};
+ const setup=structuredClone(r),state=setup.state;
+ state.active=state.priority=1;state.phase='block-priority';state.attackers=[attacker.id];state.defOf={[attacker.id]:0};
+ state.players[1].field=[attacker,{...forest,id:'guest-island',name:'Island',type_line:'Basic Land — Island'}];
+ state.players[1].hand=[ninja];
+ assert.throws(()=>applyRoomAction(setup,0,{type:'ninjutsu',args:[1,ninja.id,attacker.id]},setup.revision),/unblocked attacker/);
+ let playing=applyRoomAction(setup,1,{type:'ninjutsu',args:[0,ninja.id,attacker.id]},setup.revision);
+ assert.ok(roomView(playing,0).state.stack[0].card.name.includes(ninja.name));
+ assert.ok(roomView(playing,0).state.players[1].hand.every(c=>c.hidden));
+ playing=applyRoomAction(playing,1,{type:'pass',args:[0]},playing.revision);
+ playing=applyRoomAction(playing,0,{type:'pass',args:[0]},playing.revision);
+ const view=roomView(playing,0).state;
+ assert.equal(view.players[1].field.find(c=>c.id===ninja.id).tapped,true);
+ assert.equal(view.defOf[ninja.id],0);
+}
+// Opponent views conceal card identity on the stack and battlefield until it is turned face up.
+{
+ const hidden={...bear,id:'morph-card',name:'Secret Morph Test',oracle_text:'Morph {G}',keywords:['Morph'],
+  image_uris:{normal:'https://cards.scryfall.io/private-morph.png'},owner:0};
+ const setup=structuredClone(r);setup.state.players[0].hand=[hidden];
+ setup.state.players[0].field=Array.from({length:4},(_,i)=>({...forest,id:'morph-mana-'+i}));
+ let playing=applyRoomAction(setup,0,{type:'cast',args:[0,hidden.id,null,null,{faceDown:true}]},setup.revision);
+ const guestStack=roomView(playing,1).state;
+ assert.equal(guestStack.stack[0].card.name,'Face-down creature');
+ assert.doesNotMatch(JSON.stringify(guestStack),/Secret Morph Test|private-morph/);
+ assert.equal(roomView(playing,0).state.stack[0].card.hiddenFace.name,hidden.name);
+ playing=applyRoomAction(playing,0,{type:'pass',args:[0]},playing.revision);
+ playing=applyRoomAction(playing,1,{type:'pass',args:[0]},playing.revision);
+ const guestField=roomView(playing,1).state;
+ assert.doesNotMatch(JSON.stringify(guestField),/Secret Morph Test|private-morph/);
+ assert.throws(()=>applyRoomAction(playing,1,{type:'turnFaceUp',args:[0,hidden.id]},playing.revision),/cannot/);
+ playing=applyRoomAction(playing,0,{type:'turnFaceUp',args:[0,hidden.id]},playing.revision);
+ assert.equal(roomView(playing,1).state.players[1].field.find(c=>c.id===hidden.id).name,hidden.name);
+}
+// A spell that looks at a hand shows it only to the spell's controller.
+{
+ const setup=structuredClone(r),state=setup.state;
+ const probe={id:'probe-test',name:'Gitaxian Probe',type_line:'Sorcery',mana_cost:'{U/P}',oracle_text:"Look at target player's hand. Draw a card.",owner:0};
+ const secret={...bear,id:'probe-secret',name:'Only the viewer sees this card',owner:1};
+ state.players[0].hand=[probe];state.players[1].hand=[secret];
+ let playing=applyRoomAction(setup,0,{type:'cast',args:[0,probe.id,'player1']},setup.revision);
+ assert.equal(playing.state.players[0].life,18);
+ playing=applyRoomAction(playing,0,{type:'pass',args:[0]},playing.revision);
+ playing=applyRoomAction(playing,1,{type:'pass',args:[0]},playing.revision);
+ assert.equal(roomView(playing,0).state.pending.revealed[0].name,secret.name);
+ assert.equal(roomView(playing,1).state.pending.revealed,undefined);
+ playing=applyRoomAction(playing,0,{type:'lookDone',args:[0,[]]},playing.revision);
+ assert.equal(playing.state.players[0].hand.length,1);
+ assert.doesNotMatch(roomView(playing,1).state.log.join(' '),/Only the viewer/);
+}
 const free={...structuredClone(r),mode:'table'};assert.throws(()=>applyRoomAction(free,1,{type:'manual',args:[{player:1,kind:'draw'}]},free.revision),/own cards/);
 const moved=applyRoomAction(free,0,{type:'manual',args:[{player:0,from:'field',to:'graveyard',id:f.id}]},free.revision);assert.equal(roomView(moved,1).state.players[1].graveyard[0].name,'Forest');
 const searching=applyRoomAction(moved,1,{type:'search'},moved.revision);assert(roomView(searching,1).state.players[0].library.every(c=>c.name));assert(roomView(searching,0).state.players[1].library.every(c=>c.hidden));const shuffled=applyRoomAction(searching,1,{type:'shuffle'},searching.revision);assert(roomView(shuffled,1).state.players[0].library.every(c=>c.hidden));assert.throws(()=>applyRoomAction(r,0,{type:'search'},r.revision),/not supported/);
 const lost=applyRoomAction(r,0,{type:'concede'},r.revision);assert.equal(roomView(lost,1).state.result.winner,0);assert.throws(()=>applyRoomAction(lost,1,{type:'pass',args:[0]},lost.revision),/ended/);
-const initial={...r,state:null,players:[{keyHash:'host'},null]};assert.throws(()=>putRoomDeck(initial,0,[{...bear,oracle_text:'Phasing'}],'X',initial.revision),/outside/);
+const initial={...r,state:null,players:[{keyHash:'host'},null]};assert.throws(()=>putRoomDeck(initial,0,[{...bear,oracle_text:'Banding'}],'X',initial.revision),/outside/);
 let calls=0;const verified=await verifiedRoomDeck([{id:forest.id,quantity:24},{id:bear.id,quantity:36}],async(url,init)=>{calls++;assert.equal(url,'https://api.scryfall.com/cards/collection');assert.deepEqual(JSON.parse(init.body).identifiers,[{id:forest.id},{id:bear.id}]);return Response.json({data:[{...forest,set:'lea',collector_number:'295',image_uris:{normal:'https://evil.test/forest.jpg'}},{...bear,set:'lea',collector_number:'199'}]});});assert.equal(calls,1);assert.equal(verified.length,60);assert.equal(verified[0].image_uris.normal,'');
 await assert.rejects(()=>verifiedRoomDeck([{id:'bad',quantity:60}]),/identifier/);await assert.rejects(()=>boundedJson(new Response('x'.repeat(300)),100),/large/);
 new Function(deckLabClient);assert(deckLabBody().includes('Create private room'));assert(fs.readFileSync('wrangler.deploy.jsonc','utf8').includes('deck-lab-room-v1'));

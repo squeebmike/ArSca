@@ -237,7 +237,7 @@ export const builderStyles = `.dlb{margin-bottom:20px}.dlb h2{margin-top:0}.dlb-
 
 export const builderHtml = `<section class="dl-panel dlb" id="dl-builder" aria-labelledby="dlb-title"><h2 id="dlb-title">Build a deck</h2><p class="dl-note">Search any Magic card and tap it to add. Your deck shows its mana curve as you go, which cards we have in stock, and saves to your account when you’re logged in.</p>
 <div class="dlb-row"><input id="dlb-url" inputmode="url" maxlength="300" placeholder="Paste a Moxfield or Archidekt deck link" aria-label="Moxfield or Archidekt deck link"><button id="dlb-import">Import link</button></div>
-<div class="dlb-grid"><div><div class="dlb-row"><input id="dlb-q" type="search" maxlength="200" placeholder="Search cards · e.g. Sol Ring, t:dragon c:r" aria-label="Search cards"><select id="dlb-to" aria-label="Add cards to"><option value="main">Add to deck</option><option value="sideboard">Add to sideboard</option><option value="commander">Set as commander</option></select></div><p id="dlb-search-note" class="dl-note" role="status">Type at least 2 letters. Search uses Scryfall syntax.</p><div id="dlb-results" class="dlb-results"></div></div>
+<div class="dlb-grid"><div><div class="dlb-row"><input id="dlb-q" type="search" maxlength="200" placeholder="Search cards · e.g. Sol Ring, t:dragon c:r" aria-label="Search cards"><button id="dlb-browse">Browse all cards</button><select id="dlb-to" aria-label="Add cards to"><option value="main">Add to deck</option><option value="sideboard">Add to sideboard</option><option value="commander">Set as commander</option></select></div><p id="dlb-search-note" class="dl-note" role="status">Search uses Scryfall syntax and your selected format.</p><div id="dlb-results" class="dlb-results"></div><nav id="dlb-pages" aria-label="Card result pages" hidden><button id="dlb-prev">Previous page</button> <button id="dlb-next">Next page</button></nav></div>
 <div><label for="dlb-name">Deck name</label><input id="dlb-name" maxlength="80" value="My new deck"><div class="dlb-stats"><div><div id="dlb-count" class="dlb-count">0</div><div class="dl-note" id="dlb-count-note">cards</div></div><div class="dlb-curve" id="dlb-curve" aria-label="Mana curve"></div></div><div id="dlb-pips" class="dlb-pips"></div>
 <div class="dl-actions"><button id="dlb-test" class="primary">Test this deck</button><button id="dlb-stock-btn">What’s in stock?</button><button id="dlb-save">Save to my account</button><button id="dlb-copy">Copy list</button><button id="dlb-clear">Clear</button></div><p id="dlb-status" class="dl-status" role="status">Your deck is kept on this device until you save it.</p>
 <div id="dlb-list" class="dlb-list"></div><div id="dlb-buy" class="dlb-buy" hidden></div>
@@ -250,6 +250,7 @@ const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,
 const KEY='mp-deck-lab-builder-v1',CARDS='mp-deck-lab-builder-cards-v1',SESSION_KEY='mp-foc-session-v1',SUPABASE_URL='https://vroknjrxubsqyexngwus.supabase.co',SUPABASE_KEY='sb_publishable_wbpX2nL8l-4NbXtZNG_bjA_nabSYaJ5';
 const BASIC=/^(plains|island|swamp|mountain|forest|wastes|snow-covered (plains|island|swamp|mountain|forest))$/i;
 let deck={name:'My new deck',rows:[],sourceUrl:''},cards={},stock=null,searchTimer=null,searchSeq=0;
+let searchPage=1,searchMore=false,browsing=false;
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.rows))deck=s;}catch(_){}
 try{cards=JSON.parse(localStorage.getItem(CARDS)||'{}')||{};}catch(_){}
 const status=t=>{$('dlb-status').textContent=t;};
@@ -282,7 +283,41 @@ async function lookup(names){const need=[...new Set(names)].filter(n=>!cards[n.t
 async function loadRows(rows,name,sourceUrl){deck={name:name||deck.name,rows,sourceUrl:sourceUrl||''};stock=null;persist();render();status('Loading card details…');await lookup(rows.map(r=>r.name));persist();render();const n=rows.reduce((s,r)=>s+r.qty,0);status('Loaded '+n+' cards'+(name?' from '+name:'')+'.');}
 async function importLink(){const u=$('dlb-url').value.trim();if(!u){status('Paste a Moxfield or Archidekt deck link first.');return;}$('dlb-import').disabled=true;status('Importing deck…');try{const r=await fetch('/deck-lab/api/import?url='+encodeURIComponent(u));const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Import failed.');if(d.format&&$('dl-format')&&$('dl-format').value!==d.format){$('dl-format').value=d.format;$('dl-format').dispatchEvent(new Event('change',{bubbles:true}));}await loadRows(d.rows,d.name,u);}catch(e){status(e.message||'Import failed.');}finally{$('dlb-import').disabled=false;}}
 function showResults(){const list=$('dlb-results')._cards||[];$('dlb-results').innerHTML=list.map((c,i)=>{const s=slim(c),n=deck.rows.filter(r=>r.name===s.name).reduce((t,r)=>t+r.qty,0);return '<button class="dlb-hit" data-dlb-add="'+i+'" title="Add '+esc(s.name)+'">'+(s.img?'<img src="'+esc(s.img)+'" alt="'+esc(s.name)+'" loading="lazy">':'<div class="dlb-fb">'+esc(s.name)+'</div>')+(n?'<span>'+n+'</span>':'')+'</button>';}).join('');}
-function search(){const q=$('dlb-q').value.trim();clearTimeout(searchTimer);if(q.length<2){$('dlb-results').innerHTML='';$('dlb-search-note').textContent='Type at least 2 letters. Search uses Scryfall syntax.';return;}searchTimer=setTimeout(async()=>{const seq=++searchSeq;$('dlb-search-note').textContent='Searching…';try{const fmt=selectedFormat(),legal=fmt==='casual'?'':' legal:'+fmt;const r=await fetch('https://api.scryfall.com/cards/search?unique=cards&order=edhrec&q='+encodeURIComponent(q+' game:paper'+legal),{headers:{Accept:'application/json'}});if(seq!==searchSeq)return;if(r.status===404){$('dlb-results').innerHTML='';$('dlb-search-note').textContent='No cards found'+(legal?' that are legal in '+fmt:'')+'.';return;}const d=await r.json();if(!r.ok)throw Error(d.details||'Search failed.');const list=(d.data||[]).slice(0,60);$('dlb-results')._cards=list;showResults();$('dlb-search-note').textContent=(d.total_cards||list.length)+' cards'+(d.total_cards>60?' · showing the 60 most played':'')+'. Tap to add.';}catch(e){if(seq===searchSeq)$('dlb-search-note').textContent=e.message||'Search failed.';}},350);}
+function renderSearchPages(loading=false){
+ $('dlb-pages').hidden=searchPage===1&&!searchMore;
+ $('dlb-prev').disabled=loading||searchPage===1;
+ $('dlb-next').disabled=loading||!searchMore;
+}
+async function fetchSearchPage(q,format,page,seq){
+ const note=$('dlb-search-note'),results=$('dlb-results');
+ const filter=format==='casual'?'game:paper':'legal:'+format;
+ const url=new URL('https://api.scryfall.com/cards/search');
+ url.search=new URLSearchParams({unique:'cards',order:'edhrec',q:q?'('+q+') '+filter:filter,page:String(page)});
+ note.textContent='Searching…';renderSearchPages(true);
+ try{
+  const r=await fetch(url,{headers:{Accept:'application/json'}});
+  const data=r.status===404?{data:[],total_cards:0}:await r.json();
+  if(seq!==searchSeq)return;
+  if(!r.ok&&r.status!==404)throw Error(data.details||'Search failed.');
+  results._cards=data.data||[];searchPage=page;searchMore=!!data.has_more;
+  showResults();results.scrollTop=0;
+  const total=data.total_cards||results._cards.length;
+  note.textContent=total?total.toLocaleString()+' cards · page '+page:'No cards found'+(format==='casual'?'':' that are legal in '+format)+'.';
+ }catch(e){
+  if(seq===searchSeq)note.textContent=e.message||'Search failed.';
+ }finally{
+  if(seq===searchSeq)renderSearchPages();
+ }
+}
+function search({page=1,immediate=false}={}){
+ const q=$('dlb-q').value.trim(),format=selectedFormat(),seq=++searchSeq;
+ clearTimeout(searchTimer);
+ if(page===1){searchPage=1;searchMore=false;$('dlb-results')._cards=[];showResults();renderSearchPages();}
+ if(q.length<2&&!browsing){$('dlb-search-note').textContent='Type at least 2 letters, or browse all cards in this format.';return;}
+ const run=()=>fetchSearchPage(q,format,page,seq);
+ if(immediate)return run();
+ searchTimer=setTimeout(run,350);
+}
 function testDeck(){const text=deckRowsToText(deck.rows);if(!text){status('Add some cards first.');return;}const list=$('dl-list-0'),btn=document.querySelector('[data-load="0"]');if(!list||!btn){status('The tester is not ready yet.');return;}list.value=text;if($('dl-name-0'))$('dl-name-0').value=deck.name||'My deck';const cmd=deck.rows.find(r=>r.section==='commander');if(cmd&&$('dl-format')&&!FMT[$('dl-format').value]?.cmd){$('dl-format').value='commander';$('dl-format').dispatchEvent(new Event('change',{bubbles:true}));}btn.click();list.closest('section')?.scrollIntoView({behavior:'smooth',block:'start'});}
 async function sessionToken(){let s=null;try{s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');}catch(_){}if(!s||!s.access_token)return'';if(Number(s.expires_at||0)*1000>Date.now()+60000)return s.access_token;if(!s.refresh_token)return'';try{const r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:s.refresh_token})});const n=await r.json().catch(()=>({}));if(!r.ok||!n.access_token)return'';if(!n.expires_at)n.expires_at=Math.floor(Date.now()/1000)+Number(n.expires_in||3600);try{localStorage.setItem(SESSION_KEY,JSON.stringify(n));}catch(_){}return n.access_token;}catch(_){return'';}}
 async function api(path,opts={}){const token=await sessionToken();if(!token)throw Object.assign(Error('login'),{login:true});const r=await fetch('/deck-lab/api/'+path,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+token,...(opts.body?{'Content-Type':'application/json'}:{})}});const d=await r.json().catch(()=>({}));if(r.status===401)throw Object.assign(Error('login'),{login:true});if(!r.ok||!d.ok)throw Error(d.error||'Something went wrong.');return d;}
@@ -292,6 +327,8 @@ async function saveDeck(){deck.name=$('dlb-name').value.trim()||'My deck';persis
 async function openDeck(id){status('Opening deck…');try{const d=await api('decks?id='+encodeURIComponent(id));if(d.deck.format&&$('dl-format')&&$('dl-format').value!==d.deck.format){$('dl-format').value=d.deck.format;$('dl-format').dispatchEvent(new Event('change',{bubbles:true}));}await loadRows(parseDeckText(d.deck.list),d.deck.name,d.deck.source_url||'');$('dl-builder').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){status(e.login?'Log in to open your saved decks.':e.message);}}
 async function deleteDeck(id,name){if(!confirm('Delete “'+name+'” from your account?'))return;try{await api('decks?id='+encodeURIComponent(id),{method:'DELETE'});status('Deleted “'+name+'”.');loadMine();}catch(e){status(e.message);}}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||!t.closest('#dl-builder'))return;
+ if(t.id==='dlb-browse'){$('dlb-q').value='';browsing=true;return search({immediate:true});}
+ if(t.id==='dlb-prev'||t.id==='dlb-next')return search({page:searchPage+(t.id==='dlb-prev'?-1:1),immediate:true});
  if(t.dataset.dlbAdd!==undefined){const c=$('dlb-results')._cards?.[Number(t.dataset.dlbAdd)];if(c){add(c,$('dlb-to').value);showResults();}return;}
  if(t.dataset.dlbPlus!==undefined){const r=deck.rows[Number(t.dataset.dlbPlus)];if(r&&r.section!=='commander'){r.qty++;stock=null;persist();render();}return;}
  if(t.dataset.dlbMinus!==undefined){const i=Number(t.dataset.dlbMinus),r=deck.rows[i];if(r){r.qty--;if(r.qty<=0)deck.rows.splice(i,1);stock=null;persist();render();}return;}
@@ -303,9 +340,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||
  else if(t.id==='dlb-copy'){const text=deckRowsToText(deck.rows);navigator.clipboard?.writeText(text).then(()=>status('Deck list copied.'),()=>status('Could not copy. Use Test this deck to see the list.'));}
  else if(t.id==='dlb-clear'){if(deck.rows.length&&!confirm('Clear this deck?'))return;deck={name:'My new deck',rows:[],sourceUrl:''};stock=null;persist();render();status('Cleared.');}
 });
-$('dlb-q').addEventListener('input',search);$('dlb-url').addEventListener('keydown',e=>{if(e.key==='Enter')importLink();});$('dlb-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();}});
+$('dlb-q').addEventListener('input',()=>{browsing=false;search();});$('dlb-url').addEventListener('keydown',e=>{if(e.key==='Enter')importLink();});$('dlb-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search({immediate:true});}});
 $('dlb-name').addEventListener('change',()=>{deck.name=$('dlb-name').value.trim()||'My deck';persist();});
-$('dl-format')?.addEventListener('change',()=>{render();if($('dlb-q').value.trim().length>=2)search();});
+$('dl-format')?.addEventListener('change',()=>{render();search({immediate:browsing});});
 $('dlb-mine').addEventListener('toggle',()=>{if($('dlb-mine').open)loadMine();});
 render();if(deck.rows.some(r=>!cards[r.name.toLowerCase()]))lookup(deck.rows.map(r=>r.name)).then(()=>{persist();render();}).catch(()=>{});
 })();`;

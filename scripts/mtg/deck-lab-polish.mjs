@@ -32,12 +32,18 @@ let autoTimer=0,autoHold=false,lastActiveSeen=null,polishVersion=0;
 function autoStep(){
  const s=state;if(!s||s.mode!=='bot'||s.result||s.pending||intent||autoHold||!autoPassOn()||$('dl-inspect').open||$('dl-match').hidden)return null;
  const mine=s.players[0];
- if(s.phase==='attack'&&s.active===0)return mine.field.some(c=>Engine.canAttack(c))?null:()=>Engine.attack(s,0,[]);
+ if(s.phase==='attack'&&s.active===0)return mine.field.some(c=>s.players.some((y,j)=>j!==0&&!y.eliminated&&Engine.canAttack(c,y)))?null:()=>Engine.attack(s,0,[]);
  if(s.phase==='block'&&s.active===1)return mine.field.some(c=>Engine.isCreature(c)&&!c.tapped&&state.attackers.some(id=>{const a=state.players[1].field.find(x=>x.id===id);return a&&Engine.canBlock(c,a);}))?null:()=>Engine.block(s,0,{});
  if(s.priority!==0||['opening','discard','attack','block'].includes(s.phase))return null;
  // Holding only instants doesn't stop every step: stop when a spell is on the stack, in combat, or in your main phase.
- const playable=mine.hand.filter(c=>canPlay(c,0,'hand'));
- if(playable.length&&(s.stack.length||['attack-priority','block-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
+ if([...mine.hand,...mine.commandZone].some(c=>Engine.support(c).ninjutsu&&Engine.ninjutsuChoices(s,0,c).length))return null;
+ if([...mine.hand,...mine.commandZone,...mine.exile].some(c=>Engine.support(c).conceal&&Engine.canCastFaceDown(s,0,c))||
+   mine.field.some(c=>c.faceDown&&Engine.turnUpCost(s,0,c)))return null;
+ if(mine.graveyard.some(c=>graveCastLabels.some(([grave])=>{
+  const view=Engine.graveCasting(s,0,c,grave);return view&&canPlay(view,0,'graveyard',{grave});
+ })))return null;
+ const playable=mine.hand.filter(c=>canPlay(c,0,'hand')||Engine.support(c).pitch&&canPlay(c,0,'hand',{alt:'pitch'}));
+ if(playable.length&&(s.stack.length||['attack-priority','block-priority','first-strike-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
  // Your main phase also stops for a usable ability (a planeswalker's loyalty ability, say) or a card on an adventure.
  if(s.active===0&&['main1','main2'].includes(s.phase)&&!s.stack.length&&(mine.field.some(c=>(Engine.support(c).abilities||[]).some((a,i)=>Engine.canActivate(s,0,c,i))||s.phase==='main1'&&Engine.support(c).vehicle&&Engine.canCrew(s,0,c))||mine.exile.some(c=>c.onAdventure&&canPlay(c,0,'exile'))))return null;
  return ()=>Engine.pass(s,0);
