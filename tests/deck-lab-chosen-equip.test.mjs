@@ -1037,6 +1037,38 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  assert.ok(s.players[0].graveyard.includes(morph));assert.equal(morph.name,'Morph test creature');assert.equal(morph.hiddenFace,undefined);
 }
 
+// Manifest dread puts the chosen card down and only the other card into the graveyard.
+{const s=table();lands(s,0,forest,4);
+ const spell=put(s,0,{name:'Manifest Dread',type_line:'Sorcery',mana_cost:'{1}{G}',keywords:['Manifest','Manifest dread'],oracle_text:'Manifest dread.'},'hand');
+ const first=put(s,0,creature('Manifested Elf','{1}{G}',3,3,'When this creature enters, draw a card.'),'library');
+ const other=put(s,0,forest,'library');s.players[0].library=[first,other,...s.players[0].library.filter(c=>c!==first&&c!==other)];
+ E.cast(s,0,spell.id);both(s);
+ assert.deepEqual(s.pending.ids,[first.id,other.id]);assert.throws(()=>E.lookDone(s,0,[]),/permitted number/);
+ E.lookDone(s,0,[first.id]);assert.ok(s.players[0].graveyard.includes(other));assert.equal(first.faceDownMode,'manifest');assert.equal(E.pw(first),2);
+ const handSize=s.players[0].hand.length;E.turnFaceUp(s,0,first.id,'mana');
+ assert.equal(E.pw(first),3);assert.equal(first.name,'Manifested Elf');assert.equal(s.players[0].hand.length,handSize);
+}
+
+// The cloaked card gains ward and the entering Equipment attaches before the next check.
+{const s=table();lands(s,0,island,3);
+ const coat=put(s,0,{name:'Cryptic Coat',type_line:'Artifact — Equipment',mana_cost:'{2}{U}',keywords:['Cloak'],oracle_text:"When this Equipment enters, cloak the top card of your library, then attach this Equipment to it.\nEquipped creature gets +1/+0 and can't be blocked.\n{1}{U}: Return this Equipment to its owner's hand."},'hand');
+ const blank=put(s,0,island,'library');s.players[0].library=[blank];
+ E.cast(s,0,coat.id);both(s);assert.equal(coat.attachedTo,blank.id);assert.equal(E.kwN(blank,'ward'),2);
+ assert.equal(E.pw(blank),3);assert.ok(E.has(blank,'unblockable'));assert.deepEqual(E.turnUpOptions(s,0,blank),[]);
+}
+
+// Both X symbols are paid. Onslaught adds the counters only after all choices.
+{const s=table();lands(s,0,forest,5);
+ const spell=put(s,0,{name:"Valgavoth's Onslaught",type_line:'Sorcery',mana_cost:'{X}{X}{G}',keywords:['Manifest','Manifest dread'],
+  oracle_text:'Manifest dread X times, then put X +1/+1 counters on each of those creatures.'},'hand');
+ const cards=Array.from({length:4},(_,i)=>put(s,0,elf('Onslaught '+i),'library'));s.players[0].library=cards.slice();
+ assert.equal(E.costFor(s,0,spell,null,{x:2}),'{2}{2}{G}');
+ E.cast(s,0,spell.id,null,null,{x:2});both(s);
+ E.lookDone(s,0,[cards[0].id]);assert.equal(E.pw(cards[0]),2);
+ E.lookDone(s,0,[cards[2].id]);assert.equal(E.pw(cards[0]),4);assert.equal(E.pw(cards[2]),4);
+ assert.ok(s.players[0].graveyard.includes(cards[1]));assert.ok(s.players[0].graveyard.includes(cards[3]));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

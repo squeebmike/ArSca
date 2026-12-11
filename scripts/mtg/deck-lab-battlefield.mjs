@@ -259,7 +259,7 @@ function renderLook(add){
   const order=L.mode==='orderTop',cards=(order?L.ids:L.shown).map(id=>x.library.find(c=>c.id===id)).filter(Boolean);
   const chosen=lookAway.slice(),spent=chosen.reduce((n,id)=>n+Number(cards.find(c=>c.id===id)?.cmc||0),0);
   const valid=order?chosen.length===L.ids.length:chosen.length>=L.min&&chosen.length<=L.max&&(L.budget==null||spent<=L.budget);
-  $('dl-prompt').textContent=L.name+' · '+(order?'Choose the order for the bottom of your library.':L.min===L.max?'Choose '+L.max+' '+(L.max===1?'card.':'cards.'):'Choose up to '+L.max+' '+(L.max===1?'card.':'cards.'));
+  $('dl-prompt').textContent=L.name+' · '+(order?'Choose the order for the bottom of your library.':L.destination==='manifest'?'Choose a card to manifest.':L.destination==='cloak'?'Choose a card to cloak.':L.min===L.max?'Choose '+L.max+' '+(L.max===1?'card.':'cards.'):'Choose up to '+L.max+' '+(L.max===1?'card.':'cards.'));
   $('dl-feedback').textContent=order&&chosen.length?chosen.map(id=>cards.find(c=>c.id===id)?.name).join(' → '):L.budget!=null?'Total mana value '+spent+' of '+L.budget:'';
   add(order?'Use selected order':'Confirm selection',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,chosen));});
   const button=$('dl-controls').lastElementChild;if(button)button.disabled=!valid;
@@ -323,10 +323,8 @@ function cardActions(c,zone,button){
  if(zone==='hand'&&prof.suspend&&prof.kind!=='manual')button('Suspend '+prof.suspend.n+' · '+prof.suspend.cost,()=>act(()=>Engine.suspend(state,0,c.id)),Engine.canSuspend(state,0,c));
  if(prof.conceal&&myCast(c.id)&&['hand','exile','library','commandZone'].includes(zone))
   button('Cast face down {3} · '+prof.conceal.kind,()=>beginCast(c,null,true,{faceDown:true}),Engine.canCastFaceDown(state,0,c));
- if(zone==='field'&&c.hiddenFace){
-  const cost=Engine.support(c.hiddenFace).conceal?.cost;
-  if(cost)button('Turn face up '+cost,()=>act(()=>Engine.turnFaceUp(state,0,c.id)),!!Engine.turnUpCost(state,0,c));
- }
+ if(zone==='field'&&c.hiddenFace)for(const {kind,cost} of Engine.turnUpOptions(state,0,c))
+  button('Turn face up '+cost+' · '+(kind==='mana'?'mana cost':kind),()=>act(()=>Engine.turnFaceUp(state,0,c.id,kind)),!!Engine.turnUpCost(state,0,c,kind));
  if(prof.prototypeCost&&['hand','exile','library','commandZone'].includes(zone)&&myCast(c.id)){
   const opts={alt:'prototype'};button('Prototype '+prof.prototypeCost.mana_cost+' · '+prof.prototypeCost.power+'/'+prof.prototypeCost.toughness,
    ()=>beginCast(c,null,true,opts),canPlay(Engine.prototypeView(c),0,zone,opts));
