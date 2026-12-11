@@ -37,6 +37,8 @@ function autoStep(){
  if(s.priority!==0||['opening','discard','attack','block'].includes(s.phase))return null;
  // Holding only instants doesn't stop every step: stop when a spell is on the stack, in combat, or in your main phase.
  if([...mine.hand,...mine.commandZone].some(c=>Engine.support(c).ninjutsu&&Engine.ninjutsuChoices(s,0,c).length))return null;
+ if([...mine.hand,...mine.commandZone,...mine.exile].some(c=>Engine.support(c).conceal&&Engine.canCastFaceDown(s,0,c))||
+   mine.field.some(c=>c.faceDown&&Engine.turnUpCost(s,0,c)))return null;
  const playable=mine.hand.filter(c=>canPlay(c,0,'hand'));
  if(playable.length&&(s.stack.length||['attack-priority','block-priority','first-strike-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
  // Your main phase also stops for a usable ability (a planeswalker's loyalty ability, say) or a card on an adventure.

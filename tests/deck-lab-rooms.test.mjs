@@ -37,6 +37,25 @@ assert.deepEqual(roomView(withForetell,1).state.players[1].exile[0],{foretoldTur
  assert.equal(view.players[1].field.find(c=>c.id===ninja.id).tapped,true);
  assert.equal(view.defOf[ninja.id],0);
 }
+// Opponent views conceal card identity on the stack and battlefield until it is turned face up.
+{
+ const hidden={...bear,id:'morph-card',name:'Secret Morph Test',oracle_text:'Morph {G}',keywords:['Morph'],
+  image_uris:{normal:'https://cards.scryfall.io/private-morph.png'},owner:0};
+ const setup=structuredClone(r);setup.state.players[0].hand=[hidden];
+ setup.state.players[0].field=Array.from({length:4},(_,i)=>({...forest,id:'morph-mana-'+i}));
+ let playing=applyRoomAction(setup,0,{type:'cast',args:[0,hidden.id,null,null,{faceDown:true}]},setup.revision);
+ const guestStack=roomView(playing,1).state;
+ assert.equal(guestStack.stack[0].card.name,'Face-down creature');
+ assert.doesNotMatch(JSON.stringify(guestStack),/Secret Morph Test|private-morph/);
+ assert.equal(roomView(playing,0).state.stack[0].card.hiddenFace.name,hidden.name);
+ playing=applyRoomAction(playing,0,{type:'pass',args:[0]},playing.revision);
+ playing=applyRoomAction(playing,1,{type:'pass',args:[0]},playing.revision);
+ const guestField=roomView(playing,1).state;
+ assert.doesNotMatch(JSON.stringify(guestField),/Secret Morph Test|private-morph/);
+ assert.throws(()=>applyRoomAction(playing,1,{type:'turnFaceUp',args:[0,hidden.id]},playing.revision),/cannot/);
+ playing=applyRoomAction(playing,0,{type:'turnFaceUp',args:[0,hidden.id]},playing.revision);
+ assert.equal(roomView(playing,1).state.players[1].field.find(c=>c.id===hidden.id).name,hidden.name);
+}
 const free={...structuredClone(r),mode:'table'};assert.throws(()=>applyRoomAction(free,1,{type:'manual',args:[{player:1,kind:'draw'}]},free.revision),/own cards/);
 const moved=applyRoomAction(free,0,{type:'manual',args:[{player:0,from:'field',to:'graveyard',id:f.id}]},free.revision);assert.equal(roomView(moved,1).state.players[1].graveyard[0].name,'Forest');
 const searching=applyRoomAction(moved,1,{type:'search'},moved.revision);assert(roomView(searching,1).state.players[0].library.every(c=>c.name));assert(roomView(searching,0).state.players[1].library.every(c=>c.hidden));const shuffled=applyRoomAction(searching,1,{type:'shuffle'},searching.revision);assert(roomView(shuffled,1).state.players[0].library.every(c=>c.hidden));assert.throws(()=>applyRoomAction(r,0,{type:'search'},r.revision),/not supported/);

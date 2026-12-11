@@ -56,6 +56,15 @@ const opening=ui.Engine.create([Array(60).fill(forest),Array(60).fill(forest)],{
  ui.click(c,{p:0,zone:'graveyard'});ui.confirm();
  assert.equal(state.stack.at(-1)?.card,escape);assert.deepEqual(state.players[0].exile,[b,c]);
 }
+{
+ const morph={...bear,id:'hand-morph',oracle_text:'Morph {G}',mana_cost:'{5}{G}'};
+ const state=ui.Engine.create([Array(60).fill(forest),Array(60).fill(forest)],{mode:'bot'});
+ state.phase='main1';state.players[0].field=Array.from({length:3},(_,i)=>({...forest,id:'morph-test-'+i,tapped:false}));
+ state.players[0].hand=[morph];ui.set(state);
+ const actions=new Map();ui.cardActions(morph,'hand',(label,fn,enabled)=>{if(enabled)actions.set(label,fn);});
+ actions.get('Cast face down {3} · morph')();assert.equal(morph.faceDown,undefined);
+ ui.confirm();assert.ok(state.stack.at(-1)?.card.faceDown);
+}
 assert.equal(ui.statValue('*'),'*');assert.equal(ui.statValue('1+*'),'1+*');assert.equal(ui.statValue('2',3),5);
 new Function(deckLabClient);const html=deckLabBody();assert(html.includes('id="dl-phases"'));assert(html.includes('id="dl-lines"'));assert(html.includes('id="dl-view-log"'));
 console.log('Battlefield interactions: land play, non-mutating cast preview, payment confirmation, exact targets, attack/block choices and browser parse passed');

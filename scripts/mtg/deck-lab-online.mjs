@@ -37,7 +37,7 @@ async function sendRoomAction(action){
  finally{onlineBusy=false;await syncRoom(true);}
 }
 // Online actions send intent only. The server owns cards, shuffling and legality.
-for(const name of ['land','cast','plot','suspend','foretell','unlock','station','ninjutsu','activate','targetDone','lookDone','pass','attack','block','discard','mulligan','keep','manual']){
+for(const name of ['land','cast','plot','suspend','foretell','unlock','station','ninjutsu','turnFaceUp','activate','targetDone','lookDone','pass','attack','block','discard','mulligan','keep','manual']){
  const original=Engine[name];Engine[name]=function(s,...args){return online?{type:name,args}:original(s,...args);};
 }
 $('dl-create-room').onclick=async()=>{

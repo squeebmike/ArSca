@@ -1009,6 +1009,34 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  assert.ok(E.has(warplow,'deathtouch'));assert.equal(E.tg(warplow),1);
 }
 
+// A face-down cast uses three mana and turns face up without leaving the battlefield.
+{const s=table();lands(s,0,forest,5);lands(s,0,island,1);
+ const big=put(s,0,{...creature('Megamorph test creature','{6}{G}',4,5,'Megamorph {1}{G}\nWhen this creature is turned face up, draw a card.'),keywords:['Megamorph']},'hand');
+ E.cast(s,0,big.id,null,null,{faceDown:true});
+ assert.equal(big.name,'Face-down creature');assert.equal(big.cmc,0);assert.equal(E.costOf(big),'');
+ assert.equal(s.players[0].field.filter(c=>c.tapped).length,3);both(s);
+ const entry=big.entrySerial;big.damage=1;big.counters={'+1/+1':2};
+ const before=s.players[0].hand.length;
+ E.turnFaceUp(s,0,big.id);
+ assert.equal(big.name,'Megamorph test creature');assert.equal(big.entrySerial,entry);assert.equal(big.damage,1);
+ assert.equal(E.pw(big),7);assert.equal(s.players[0].hand.length,before);both(s);assert.equal(s.players[0].hand.length,before+1);
+}
+
+// Disguise has ward while face down and loses it on turning face up.
+{const s=table();lands(s,0,plains,4);
+ const disguise=put(s,0,{...creature('Disguise test creature','{3}{W}',3,2,'Disguise {W}'),keywords:['Disguise']},'hand');
+ E.cast(s,0,disguise.id,null,null,{faceDown:true});both(s);assert.equal(E.kwN(disguise,'ward'),2);
+ E.turnFaceUp(s,0,disguise.id);assert.equal(E.kwN(disguise,'ward'),0);assert.equal(E.pw(disguise),3);assert.equal(s.stack.length,0);
+}
+
+// A face-down spell reveals its real card on its way to the graveyard when countered.
+{const s=table();lands(s,0,forest,3);lands(s,1,island,2);
+ const morph=put(s,0,{...creature('Morph test creature','{4}{G}',4,4,'Morph {G}'),keywords:['Morph']},'hand');
+ const counter=put(s,1,{name:'Counterspell',type_line:'Instant',mana_cost:'{U}{U}',oracle_text:'Counter target spell.'},'hand');
+ E.cast(s,0,morph.id,null,null,{faceDown:true});E.pass(s,0);E.cast(s,1,counter.id,morph.id);both(s);
+ assert.ok(s.players[0].graveyard.includes(morph));assert.equal(morph.name,'Morph test creature');assert.equal(morph.hiddenFace,undefined);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
