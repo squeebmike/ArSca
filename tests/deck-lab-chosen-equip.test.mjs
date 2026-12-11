@@ -1423,6 +1423,49 @@ for(const useAura of [false,true]){
  assert.equal(blocker.damage,5);assert.equal(s.players[1].life,19);
 }
 
+// Reshape validates its artifact cost and searches against the chosen X.
+{const s=table();lands(s,0,island,3);
+ const fmt=(name,cost)=>({name,type_line:'Artifact',mana_cost:cost,oracle_text:''});
+ const fodder=put(s,0,fmt('Sacrifice artifact','{0}'));
+ const plain=put(s,0,elf('Nonartifact'));
+ const spell=put(s,0,{name:'Reshape',type_line:'Sorcery',mana_cost:'{X}{U}{U}',
+  oracle_text:['As an additional cost to cast this spell, sacrifice an artifact.',
+   'Search your library for an artifact card with mana value X or less, put it onto the battlefield, then shuffle.'].join('\n')},'hand');
+ const eligible=put(s,0,fmt('One-mana artifact','{1}'),'library',{cmc:1});
+ put(s,0,fmt('Two-mana artifact','{2}'),'library',{cmc:2});
+ assert.throws(()=>E.cast(s,0,spell.id,null,null,{x:1,extra:plain.id}),/Choose an artifact/);
+ assert.ok(s.players[0].field.includes(fodder));assert.ok(s.players[0].hand.includes(spell));
+ E.cast(s,0,spell.id,null,null,{x:1,extra:fodder.id});both(s);
+ assert.ok(s.players[0].graveyard.includes(fodder));assert.deepEqual(s.pending.ids,[eligible.id]);
+ E.lookDone(s,0,[eligible.id]);assert.ok(s.players[0].field.includes(eligible));
+}
+
+// Protection sees an artifact as the source even when its activated ability sacrifices it.
+{const s=table();lands(s,0,forest,3);
+ const trap=put(s,0,{name:'Bear Trap',type_line:'Artifact',mana_cost:'{1}',
+  oracle_text:'{3}, {T}, Sacrifice this artifact: It deals 3 damage to target creature.'});
+ const warded=put(s,1,creature('Needlebug','{4}',2,2,'Protection from artifacts'));
+ const victim=put(s,1,goblin('Trap target',2,3));
+ assert.throws(()=>E.activate(s,0,trap.id,0,warded.id),/target/i);
+ E.activate(s,0,trap.id,0,victim.id);
+ victim.tempKw=['pro:artifact'];both(s);
+ assert.ok(s.players[0].graveyard.includes(trap));assert.ok(s.players[1].field.includes(victim));
+ assert.equal(victim.damage,0);
+}
+
+// A grounded sweep skips flyers, and the wolf checks each blocker's current power.
+{const s=table();lands(s,0,mountain,3);
+ const wolf=put(s,0,creature('Wandering Wolf','{1}{G}',2,1,
+  "Creatures with power less than Wandering Wolf's power can't block it."));
+ const flyer=put(s,1,creature('Flyer','{R}',1,2,'Flying'));
+ const grounded=put(s,1,goblin('Ground creature',2,2));
+ assert.equal(E.canBlock(flyer,wolf),false);assert.equal(E.canBlock(grounded,wolf),true);
+ const spell=put(s,0,{name:'Seismic Rupture',type_line:'Sorcery',mana_cost:'{2}{R}',
+  oracle_text:'Seismic Rupture deals 2 damage to each creature without flying.'},'hand');
+ E.cast(s,0,spell.id);both(s);assert.ok(s.players[1].graveyard.includes(grounded));
+ assert.ok(s.players[1].field.includes(flyer));assert.equal(flyer.damage,0);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
