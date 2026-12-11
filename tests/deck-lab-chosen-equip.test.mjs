@@ -1707,6 +1707,46 @@ for(const pays of [false,true]){
  else{assert.ok(s.players[0].graveyard.includes(fire));assert.ok(s.players[1].field.includes(warded));}
 }
 
+// Riot chooses at resolution and permanent haste survives cleanup.
+for(const option of ['haste','counter']){
+ const s=table();lands(s,0,mountain,1);lands(s,0,forest,1);
+ const riot=put(s,0,creature('Zhur-Taa Goblin','{R}{G}',2,2,'Riot'),'hand');
+ E.cast(s,0,riot.id);both(s);
+ assert.equal(s.pending.mode,'entryChoice');assert.ok(!s.players[0].field.includes(riot));
+ E.lookDone(s,0,[option]);assert.equal(E.pw(riot),option==='counter'?3:2);
+ assert.equal(E.has(riot,'haste'),option==='haste');s.phase='end';both(s);
+ assert.equal(E.has(riot,'haste'),option==='haste');
+}
+
+// Unleash prevents blocking whenever the creature has a +1/+1 counter.
+{const s=table();lands(s,0,swamp,3);
+ const drake=put(s,0,creature('Rakdos Drake','{2}{B}',1,2,['Flying','Unleash'].join('\n')),'hand');
+ E.cast(s,0,drake.id);both(s);E.lookDone(s,0,['none']);assert.ok(E.canBlock(drake));
+ drake.counters={'+1/+1':1};assert.equal(E.canBlock(drake),false);
+}
+
+// Devour sacrifices each chosen creature before arrival and adds counters per sacrifice.
+{const s=table();lands(s,0,mountain,4);
+ const first=put(s,0,elf('First sacrifice')),second=put(s,0,elf('Second sacrifice')),opp=put(s,1,goblin('Opponent creature'));
+ const devour=put(s,0,creature('Thorn-Thrash Viashino','{3}{R}',2,2,'Devour 2'),'hand');
+ E.cast(s,0,devour.id);both(s);assert.equal(s.pending.mode,'devour');
+ assert.throws(()=>E.lookDone(s,0,[opp.id]),/Choose from/);assert.ok(s.players[0].field.includes(first));
+ E.lookDone(s,0,[first.id,second.id]);assert.equal(E.pw(devour),6);
+ assert.ok(s.players[0].graveyard.includes(first)&&s.players[0].graveyard.includes(second));
+}
+
+// Suspect grants menace and prevents blocking until the permanent leaves.
+{const s=table();lands(s,0,mountain,3);lands(s,1,island,1);
+ const creatureCard=put(s,0,creature('Person of Interest','{2}{R}',2,2,
+  'When this creature enters, suspect it. Create a 2/2 white and blue Detective creature token.'),'hand');
+ const bounce=put(s,1,{name:'Suspect bounce',type_line:'Instant',mana_cost:'{U}',oracle_text:"Return target creature to its owner's hand."},'hand');
+ E.cast(s,0,creatureCard.id);both(s);
+ assert.ok(E.has(creatureCard,'menace'));assert.equal(E.canBlock(creatureCard),false);
+ assert.equal(s.players[0].field.filter(c=>c.token).length,1);
+ E.pass(s,0);E.cast(s,1,bounce.id,creatureCard.id);both(s);
+ assert.ok(s.players[0].hand.includes(creatureCard));assert.equal(creatureCard.suspected,undefined);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

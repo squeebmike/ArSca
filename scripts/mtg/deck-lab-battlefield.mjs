@@ -257,7 +257,17 @@ function renderLook(add){
   });
   return;
  }
- if(L.mode==='effectChoice'||L.mode==='recruitAura'){
+ if(L.mode==='devour'){
+  $('dl-prompt').textContent=L.name+' · Choose creatures to sacrifice';
+  $('dl-feedback').textContent=lookAway.length+' selected';
+  const selected=lookAway.slice();
+  const list=document.createElement('div');list.className='dl-gallery dl-look';
+  list.innerHTML=x.field.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+selected.includes(c.id)+'"')).join('');
+  $('dl-controls').append(list);
+  add(selected.length?'Sacrifice selected creatures':'Enter without sacrificing',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,selected));});
+  return;
+ }
+ if(L.mode==='effectChoice'||L.mode==='recruitAura'||L.mode==='entryChoice'){
   $('dl-prompt').textContent=L.name+' · choose one';
   $('dl-feedback').textContent='';
   for(const c of L.choices)add(c.label||c.text,()=>act(()=>Engine.lookDone(state,L.controller,[c.id])));
