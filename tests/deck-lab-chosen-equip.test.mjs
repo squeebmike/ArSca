@@ -3321,6 +3321,95 @@ for(const red of [2,3]){
  assert.equal(s.players[0].hand.length,3);assert.equal(s.stack.length,0);
 }
 
+// Craft pays from two different zones, then returns the source as a new permanent.
+{
+ const s=table();lands(s,0,swamp,6);
+ const source=put(s,0,{name:'Craft Test // Crafted Test',layout:'transform',type_line:'Artifact // Creature — Horror',
+  keywords:['Craft'],card_faces:[
+   {name:'Craft Test',type_line:'Artifact',mana_cost:'{2}',oracle_text:'Craft with two creatures {5}{B}'},
+   {name:'Crafted Test',type_line:'Creature — Horror',mana_cost:'',oracle_text:'Menace',power:'4',toughness:'4'}
+  ]});
+ const onField=put(s,0,elf('Field material'));
+ const inGrave=put(s,0,elf('Graveyard material'),'graveyard');
+ const enemy=put(s,1,elf('Ineligible material'));
+ assert.equal(kind(source),'permanent');
+ assert.throws(()=>E.activate(s,0,source.id,0,null,null,[onField.id,enemy.id]),/valid materials/);
+ assert.equal(s.players[0].field.filter(c=>c.tapped).length,0);
+ E.activate(s,0,source.id,0);
+ assert.deepEqual(s.pending.ids,[inGrave.id,onField.id]);
+ E.lookDone(s,0,[]);
+ assert.ok(s.players[0].field.includes(source));
+ E.activate(s,0,source.id,0);
+ assert.throws(()=>E.lookDone(s,0,[inGrave.id,inGrave.id]),/different materials/);
+ E.lookDone(s,0,[onField.id,inGrave.id]);
+ assert.deepEqual(s.players[0].exile,[source,onField,inGrave]);
+ assert.equal(s.stack.length,1);both(s);
+ assert.ok(s.players[0].field.includes(source));assert.ok(E.has(source,'menace'));
+ assert.equal(source.face,1);assert.ok(source.sick);
+ assert.deepEqual(s.players[0].exile,[onField,inGrave]);
+}
+
+// The player targeted by Partner with makes the choice and searches their own library.
+{
+ const s=table();s.mode='manual';
+ const card=put(s,0,{...creature('Source Partner','{0}',1,1,'Partner with Named Partner'),keywords:['Partner','Partner with']},'hand');
+ const inOwn=put(s,0,elf('Named Partner'),'library');
+ const inOther=put(s,1,elf('Named Partner'),'library');
+ E.cast(s,0,card.id);both(s);
+ assert.equal(s.pending.kind,'target');E.targetDone(s,0,'player1');both(s);
+ assert.equal(s.pending.controller,1);
+ E.lookDone(s,1,['search']);
+ assert.deepEqual(s.pending.ids,[inOther.id]);
+ E.lookDone(s,1,[inOther.id]);
+ assert.ok(s.players[1].hand.includes(inOther));assert.ok(s.players[0].library.includes(inOwn));
+}
+
+// Behind the Mask makes a creature an artifact, with alternate stats if evidence was paid.
+for(const kicked of [false,true]){
+ const s=table();lands(s,0,island,1);
+ const subject=put(s,0,elf('Mask subject',2,2));
+ const evidence=put(s,0,elf('Evidence'),'graveyard',{cmc:6});
+ const mask=put(s,0,{name:'Behind the Mask',type_line:'Instant',mana_cost:'{U}',
+  oracle_text:'As an additional cost to cast this spell, you may collect evidence 6.\nUntil end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/3. If evidence was collected, it has base power and toughness 1/1 until end of turn instead.'},'hand');
+ const shatter=put(s,0,{name:'Shatter',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact.'},'hand');
+ assert.deepEqual(E.targets(s,0,shatter),[]);
+ E.cast(s,0,mask.id,subject.id,null,{kicked,evidence:[evidence.id]});both(s);
+ assert.equal(E.pw(subject),kicked?1:4);assert.equal(E.tg(subject),kicked?1:3);
+ assert.ok(E.targets(s,0,shatter).includes(subject.id));
+ s.phase='end';both(s);
+ assert.equal(E.pw(subject),2);assert.deepEqual(E.targets(s,0,shatter),[]);
+}
+
+// Kitnap taps its host even with a promised Gift, and adds stun counters when unpaid.
+for(const kicked of [false,true]){
+ const s=table();
+ const creature=put(s,1,goblin('Kitnap target'));
+ const aura=put(s,0,{name:'Kitnap',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:
+  "Gift a card\nEnchant creature\nWhen this Aura enters, tap enchanted creature. If the gift wasn't promised, put three stun counters on it.\nYou control enchanted creature."},'hand');
+ E.cast(s,0,aura.id,creature.id,null,{kicked});both(s);
+ while(s.stack.length)both(s);
+ assert.ok(creature.tapped);
+ assert.equal(creature.counters?.stun||0,kicked?0:3);
+ assert.equal(s.players[1].hand.length,kicked?1:0);
+ assert.ok(s.players[0].field.includes(creature));
+}
+
+// Linked exile and linked return use separate stack items.
+for(const leaveFirst of [false,true]){
+ const s=table();
+ const victim=put(s,1,elf('Oblivion Ring target'));
+ const ring=put(s,0,{name:'Oblivion Ring',type_line:'Enchantment',mana_cost:'{0}',oracle_text:
+  "When this enchantment enters, exile another target nonland permanent.\nWhen this enchantment leaves the battlefield, return the exiled card to the battlefield under its owner's control."},'hand');
+ const removal=put(s,0,{name:'Disenchant',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact or enchantment.'},'hand');
+ E.cast(s,0,ring.id);both(s);
+ E.targetDone(s,0,victim.id);
+ if(!leaveFirst){both(s);assert.ok(s.players[1].exile.includes(victim));}
+ E.cast(s,0,removal.id,ring.id);both(s);
+ assert.ok(s.players[0].graveyard.includes(ring));both(s);
+ if(leaveFirst){both(s);assert.ok(s.players[1].exile.includes(victim));}
+ else assert.ok(s.players[1].field.includes(victim));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

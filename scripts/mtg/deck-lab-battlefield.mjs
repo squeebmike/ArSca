@@ -351,6 +351,21 @@ function renderLook(add){
   add(selected.length?'Sacrifice selected creatures':'Enter without sacrificing',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,selected));});
   return;
  }
+ if(L.mode==='craft'){
+  $('dl-prompt').textContent=L.name+' · Choose '+L.n+' craft material'+(L.n===1?'':'s');
+  $('dl-feedback').textContent=lookAway.length+' selected';
+  for(const choice of L.choices)add((lookAway.includes(choice.id)?'✓ ':'')+choice.label,()=>{
+   if(lookAway.includes(choice.id))lookAway=lookAway.filter(id=>id!==choice.id);
+   else if(L.n===1)lookAway=[choice.id];
+   else if(lookAway.length<L.n)lookAway=[...lookAway,choice.id];
+   render();
+  });
+  const finish=ids=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));};
+  add('Exile materials and craft',()=>finish(lookAway));
+  $('dl-controls').lastElementChild.disabled=lookAway.length!==L.n;
+  add('Cancel crafting',()=>finish([]));
+  return;
+ }
  if(L.mode==='chooseColors'){
   $('dl-prompt').textContent=L.name+' · '+(L.n===1?'Choose a color':'Choose one or more colors');
   $('dl-feedback').textContent='';
