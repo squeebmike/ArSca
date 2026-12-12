@@ -2618,6 +2618,77 @@ for(const boosted of [false,true]){
  assert.ok(s.players[0].graveyard.includes(flyer));assert.ok(s.players[1].field.includes(grounded));
 }
 
+// Spell limits count earlier casts and are tracked per player.
+{
+ const s=table();
+ const draw=(p,name)=>put(s,p,{name,type_line:"Instant",mana_cost:"{0}",oracle_text:"Draw a card."},"hand");
+ const a=draw(0,"First"),b=draw(0,"Second"),other=draw(1,"Opponent");
+ const law=put(s,0,{name:"Rule of Law",type_line:"Enchantment",mana_cost:"{2}{W}",
+  oracle_text:"Each player can’t cast more than one spell each turn."});
+ E.cast(s,0,a.id);both(s);
+ assert.throws(()=>E.cast(s,0,b.id),/limits the spells/);
+ assert.ok(E.canCastNow(s,1,other));
+ s.players[0].field.splice(s.players[0].field.indexOf(law),1);
+ E.cast(s,0,b.id);both(s);
+}
+
+// Deafening Silence allows creatures after the first noncreature spell.
+{
+ const s=table();
+ const silence=put(s,0,{name:"Deafening Silence",type_line:"Enchantment",mana_cost:"{W}",
+  oracle_text:"Each player can’t cast more than one noncreature spell each turn."});
+ assert.notEqual(kind(silence),"manual");
+ const a=put(s,0,{name:"Gift",type_line:"Artifact",mana_cost:"{0}",oracle_text:""},"hand");
+ const b=put(s,0,creature("Creature","{0}",2,2),"hand");
+ E.cast(s,0,a.id);both(s);assert.equal(E.canCastNow(s,0,a),false);
+ E.cast(s,0,b.id);both(s);assert.ok(s.players[0].field.includes(b));
+}
+
+// An opponent’s Archon taps a nonbasic land as it enters.
+{
+ const s=table();
+ put(s,1,creature("Archon of Emeria","{2}{W}",2,3,
+  "Flying\nEach player can’t cast more than one spell each turn.\nNonbasic lands your opponents control enter tapped."));
+ const land=put(s,0,{name:"Land",type_line:"Land",oracle_text:"{T}: Add {C}."},"hand");
+ E.land(s,0,land.id);assert.ok(land.tapped);
+}
+
+// A named search runs on the stack and limits the cards the player can find.
+{
+ const s=table();
+ const hawk=creature("Squadron Hawk","{0}",1,1,
+  "Flying\nWhen Squadron Hawk enters, you may search your library for up to three cards named Squadron Hawk, reveal them, put them into your hand, then shuffle.");
+ const spell=put(s,0,hawk,"hand");
+ const copies=Array.from({length:4},()=>put(s,0,hawk,"library"));
+ E.cast(s,0,spell.id);both(s);assert.equal(s.stack.length,1);both(s);
+ assert.equal(s.pending.mode,"effectChoice");E.lookDone(s,0,["search"]);
+ assert.deepEqual(s.pending.ids,copies.slice(0,3).map(c=>c.id));
+ E.lookDone(s,0,copies.slice(0,3).map(c=>c.id));
+ assert.deepEqual(s.players[0].hand,copies.slice(0,3));
+ assert.ok(s.players[0].library.includes(copies[3]));
+}
+
+// Graveyard discounts count each matching card once.
+{
+ const s=table();
+ put(s,0,{name:"Both",layout:"split",type_line:"Instant // Sorcery",oracle_text:""},"graveyard");
+ put(s,0,{name:"Lesson",type_line:"Sorcery",oracle_text:""},"graveyard");
+ put(s,0,elf("Unrelated"),"graveyard");
+ put(s,1,{name:"Opponent spell",type_line:"Instant",oracle_text:""},"graveyard");
+ const reveler=creature("Bedlam Reveler","{6}{R}{R}",3,4,
+  "Bedlam Reveler costs {1} less to cast for each instant and sorcery card in your graveyard.");
+ assert.equal(E.costFor(s,0,reveler),"{4}{R}{R}");
+}
+
+// Equipment affinity counts attached and unattached Equipment.
+{
+ const s=table();
+ const wearer=put(s,0,elf());
+ put(s,0,C.hammer,"field",{attachedTo:wearer.id});put(s,0,C.cloak);put(s,0,C.basalt);put(s,1,C.helm);
+ const finisher=creature("Oxidda Finisher","{5}{R}{R}",7,5,"Affinity for Equipment\nTrample");
+ assert.equal(E.costFor(s,0,finisher),"{3}{R}{R}");
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
