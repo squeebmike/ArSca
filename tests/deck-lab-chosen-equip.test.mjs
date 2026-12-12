@@ -2387,6 +2387,66 @@ for(const boosted of [false,true]){
  assert.equal(E.costFor(s,0,card),'{4}{G}');
 }
 
+// Opponent-only static modifiers apply under the permanent's current controller.
+{
+ const s=table(),ally=put(s,0,elf('Ally',3,3)),foe=put(s,1,goblin('Foe',3,3));
+ const stone=put(s,0,{name:'Cumber Stone',type_line:'Artifact',mana_cost:'{3}{U}',oracle_text:'Creatures your opponents control get -1/-0.'});
+ E.check(s);assert.equal(E.pw(ally),3);assert.equal(E.pw(foe),2);
+ s.players[0].field.splice(s.players[0].field.indexOf(stone),1);s.players[1].field.push(stone);
+ E.check(s);assert.equal(E.pw(ally),2);assert.equal(E.pw(foe),3);
+}
+
+// Undaunted counts each opposing seat still in the game.
+{
+ const s=table();
+ s.players.push({field:[],eliminated:false},{field:[],eliminated:true});
+ const spell={name:'Sublime Exhalation',type_line:'Sorcery',mana_cost:'{6}{W}',keywords:['Undaunted'],oracle_text:'Undaunted\nDestroy all creatures.'};
+ assert.notEqual(kind(spell),'manual');assert.equal(E.costFor(s,0,spell),'{4}{W}');
+ s.players[2].eliminated=true;assert.equal(E.costFor(s,0,spell),'{5}{W}');
+}
+
+// Returning an untyped creature is compulsory and allows choosing the entering creature.
+{
+ const s=table(),friend=put(s,0,elf());
+ const drake=put(s,0,creature('Shrieking Drake','{0}',1,1,"Flying\nWhen Shrieking Drake enters, return a creature you control to its owner's hand."),'hand');
+ E.cast(s,0,drake.id);both(s);assert.equal(s.stack.length,1);both(s);
+ assert.deepEqual(s.pending.ids,[friend.id,drake.id]);
+ E.lookDone(s,0,[drake.id]);assert.ok(s.players[0].hand.includes(drake));
+}
+
+// A Bargain payment enables the entrance fight, including the choice of target.
+{
+ const s=table(),artifact=put(s,0,C.basalt),foe=put(s,1,goblin('Opponent',2,2));
+ const champion=put(s,0,{...creature("Agatha's Champion",'{0}',4,4,"Bargain\nTrample\nWhen this creature enters, if it was bargained, it fights up to one target creature you don't control."),keywords:['Bargain','Trample']},'hand');
+ E.cast(s,0,champion.id,null,null,{kicked:true,kickSac:artifact.id});both(s);
+ E.targetDone(s,0,foe.id);both(s);
+ assert.ok(s.players[1].graveyard.includes(foe));assert.ok(s.players[0].graveyard.includes(artifact));
+}
+
+// Reanimation through a kicked ability grants haste and triggers a sacrifice at end of turn.
+{
+ const s=table(),fallen=put(s,0,elf('Fallen'),'graveyard');
+ const atrocity=put(s,0,creature('Balduvian Atrocity','{0}',2,3,'Kicker {R}\nMenace\nWhen this creature enters, if it was kicked, return target creature card with mana value 3 or less from your graveyard to the battlefield. It gains haste. Sacrifice it at the beginning of the next end step.'),'hand');
+ lands(s,0,mountain,1);
+ E.cast(s,0,atrocity.id,null,null,{kicked:true});both(s);E.targetDone(s,0,fallen.id);both(s);
+ assert.ok(E.has(fallen,'haste'));
+ s.phase='main2';both(s);assert.ok(s.players[0].field.includes(fallen));both(s);
+ assert.ok(s.players[0].graveyard.includes(fallen));
+}
+
+// Delayed spell copies wait for the first spell within their mana-value limit.
+{
+ const s=table();lands(s,0,mountain,3);
+ const copy=put(s,0,{name:'Dual Strike',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'When you next cast an instant or sorcery spell with mana value 2 or less this turn, copy that spell. You may choose new targets for the copy.'},'hand');
+ const dear=put(s,0,{name:'Study',type_line:'Sorcery',mana_cost:'{3}',oracle_text:'Draw a card.'},'hand');
+ const cheap=put(s,0,{name:'Spark',type_line:'Instant',mana_cost:'{0}',oracle_text:'Spark deals 1 damage to any target.'},'hand');
+ E.cast(s,0,copy.id);both(s);E.cast(s,0,dear.id);assert.equal(s.stack.length,1);both(s);
+ E.cast(s,0,cheap.id,'player1');assert.equal(s.stack.length,2);both(s);
+ E.targetDone(s,0,'player0');both(s);both(s);
+ assert.equal(s.players[0].life,19);assert.equal(s.players[1].life,19);
+ assert.equal(s.players[0].nextSpellCopies.length,0);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
