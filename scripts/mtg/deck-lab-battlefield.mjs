@@ -56,8 +56,8 @@ function canPlay(c,p=0,zone='hand',opts){
  const me=Engine.payingPlayer(state,0,c,opts),prof=Engine.support(c);
  if(opts?.kicked&&prof.teamwork!=null&&!Engine.teamworkPlan(state,0,c,opts.team))return false;
  if(Engine.payment(me,Engine.costFor(state,0,c,null,opts))&&Engine.modesNow(state,0,c).length)return true;
- if(opts?.alt||opts?.grave||!prof.bargainDiscount&&prof.kickedTarget===undefined)return false;
- if(['bargain','sacrifice'].includes(prof.optCost)&&!Engine.kickerChoices(state,0,c).length)return false;
+ if(opts?.alt||opts?.grave||!prof.bargainDiscount&&!prof.blightFee&&prof.kickedTarget===undefined)return false;
+ if(['bargain','sacrifice','blight'].includes(prof.optCost)&&!Engine.kickerChoices(state,0,c).length)return false;
  if(prof.teamwork!=null&&!Engine.teamworkPlan(state,0,c))return false;
  return !!Engine.payment(Engine.payingPlayer(state,0,c,{kicked:true}),Engine.costFor(state,0,c,null,{kicked:true}))&&
   (!Engine.targetKind(c,null,true)||Engine.targets(state,0,c,null,true).length>0);
@@ -118,7 +118,12 @@ function renderCasting(add){
   add('Cancel casting',()=>{intent=null;render();});return;}
  if(intent.needsMode){const prof=Engine.support(c),ok=Engine.modesNow(state,0,c);$('dl-prompt').textContent='Choose one · '+c.name;$('dl-feedback').textContent='';
   const [lo,hi]=prof.pick||[1,1];
-  if(prof.teamworkModes){
+  if(prof.blightModes){
+   prof.modes.forEach((m,i)=>{add(m.text,()=>{intent.kicked=false;intent.kickSac=null;chooseMode(c,i);});$('dl-controls').lastElementChild.disabled=!ok.includes(i);});
+   const creatures=Engine.kickerChoices(state,0,c),both=[0,1];
+   add('Blight '+prof.blightN+' · choose both modes',()=>{intent.kicked=true;intent.kickSac=creatures[0].id;chooseMode(c,both);});
+   $('dl-controls').lastElementChild.disabled=!creatures.length||!Engine.hasTargets(state,0,c,both,true);
+  }else if(prof.teamworkModes){
    prof.modes.forEach((m,i)=>{add(m.text,()=>{intent.kicked=false;intent.team=null;chooseMode(c,i);});$('dl-controls').lastElementChild.disabled=!ok.includes(i);});
    const team=Engine.teamworkPlan(state,0,c),both=[0,1];
    add('Teamwork · choose both modes',()=>{intent.kicked=true;intent.team=team.map(f=>f.id);chooseMode(c,both);});
@@ -215,10 +220,10 @@ function renderCasting(add){
   $('dl-controls').lastElementChild.disabled=count>=30||!Engine.payment(Engine.payingPlayer(state,0,c,intent),
    Engine.costFor(state,0,c,intent.target,{...intent,replicate:count+1}));
  }
- const opt=Engine.support(c).optCost,kname=opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt==='sacrifice'?['Kicked','Kick it · sacrifice a permanent']:opt==='teamwork'?['Teamwork selected','Teamwork · total power '+Engine.support(c).teamwork]:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
- const sacrifices=['bargain','sacrifice'].includes(opt)?Engine.kickerChoices(state,0,c):null;
+ const opt=Engine.support(c).optCost,kname=opt==='blight'?['Blight '+Engine.support(c).blightN,'Blight '+Engine.support(c).blightN+' · put counters on a creature you control']:opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt==='sacrifice'?['Kicked','Kick it · sacrifice a permanent']:opt==='teamwork'?['Teamwork selected','Teamwork · total power '+Engine.support(c).teamwork]:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
+ const sacrifices=['bargain','sacrifice','blight'].includes(opt)?Engine.kickerChoices(state,0,c):null;
  const team=opt==='teamwork'?Engine.teamworkPlan(state,0,c):null;
- if(kicker&&!Engine.support(c).teamworkModes&&(!sacrifices||sacrifices.length)&&(opt!=='teamwork'||team))add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{
+ if(kicker&&!Engine.support(c).teamworkModes&&!Engine.support(c).blightModes&&(!sacrifices||sacrifices.length)&&(opt!=='teamwork'||team))add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{
   intent.kicked=!intent.kicked;intent.needsTarget=!!Engine.targetKind(c,intent.mode,intent.kicked);
   intent.kickSac=intent.kicked?sacrifices?.[0]?.id:null;
   intent.team=intent.kicked&&team?team.map(f=>f.id):null;
@@ -233,14 +238,14 @@ function renderCasting(add){
   });
  }
  if(intent.kicked&&sacrifices?.length)for(const permanent of sacrifices){
-  add((intent.kickSac===permanent.id?'✓ ':'')+'Sacrifice '+permanent.name,()=>{
+  add((intent.kickSac===permanent.id?'✓ ':'')+(opt==='blight'?'Blight ':'Sacrifice ')+permanent.name,()=>{
    intent.kickSac=permanent.id;
    intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];
    render();
   });
  }
  {const bb=Engine.support(c).buyback;if(bb)add(intent.buyback?'Buyback ✓ · tap to remove':'Buyback · +'+bb,()=>{intent.buyback=!intent.buyback;intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();});}
- if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;intent.picks=[];if(Engine.support(c).teamworkModes){intent.kicked=false;intent.team=null;}render();});
+ if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;intent.picks=[];if(Engine.support(c).teamworkModes||Engine.support(c).blightModes){intent.kicked=false;intent.team=null;intent.kickSac=null;}render();});
  add('Confirm payment & cast',confirmCast);
  const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c,0,castZone(c),intent);
  add('Cancel casting',()=>{intent=null;render();});

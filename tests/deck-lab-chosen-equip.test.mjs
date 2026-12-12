@@ -3108,6 +3108,39 @@ for(const prevent of [false,true]){
  both(s);both(s);assert.ok(s.players[0].graveyard.includes(land));assert.ok(s.players[1].graveyard.includes(foe));
 }
 
+// Blight is paid before resolution and may use a creature that will die.
+{
+ const s=table(),fodder=put(s,0,elf("Fodder",1,1)),foe=put(s,1,goblin("Opponent",3,3));
+ const card=put(s,0,{name:"Cinder Strike",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"As an additional cost to cast this spell, you may blight 1.\nCinder Strike deals 2 damage to target creature. It deals 4 damage to that creature instead if this spell’s additional cost was paid."},"hand");
+ assert.throws(()=>E.cast(s,0,card.id,foe.id,null,{kicked:true,kickSac:foe.id}),/creature you control/);
+ E.cast(s,0,card.id,foe.id,null,{kicked:true,kickSac:fodder.id});
+ assert.ok(s.players[0].graveyard.includes(fodder));assert.ok(s.players[1].field.includes(foe));
+ both(s);assert.ok(s.players[1].graveyard.includes(foe));
+}
+
+// Blighting for Pyrrhic Strike requires both modes and cancels paired counters.
+{
+ const s=table(),fodder=put(s,0,elf("Fodder",2,3),"field",{counters:{"+1/+1":1}}),artifact=put(s,1,C.basalt);
+ const foe=put(s,1,goblin("Opponent"),"field",{cmc:4});
+ const card=put(s,0,{name:"Pyrrhic Strike",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"As an additional cost to cast this spell, you may blight 2.\nChoose one. If this spell’s additional cost was paid, choose both instead.\n• Destroy target artifact or enchantment.\n• Destroy target creature with mana value 3 or greater."},"hand");
+ assert.throws(()=>E.cast(s,0,card.id,artifact.id,null,{mode:0,kicked:true,kickSac:fodder.id}),/modes/);
+ E.cast(s,0,card.id,[artifact.id,foe.id],null,{mode:[0,1],kicked:true,kickSac:fodder.id});
+ assert.equal(fodder.counters["+1/+1"],0);assert.equal(fodder.counters["-1/-1"],1);
+ both(s);assert.deepEqual(s.players[1].graveyard,[artifact,foe]);
+}
+
+// An optional blight trigger can be declined.
+{
+ const s=table();
+ const source=put(s,0,creature("Sourbread Auntie","{0}",2,3,
+  "When this creature enters, you may blight 2. If you do, create two 1/1 black and red Goblin creature tokens."),"hand");
+ E.cast(s,0,source.id);both(s);assert.equal(s.stack.length,1);both(s);
+ assert.deepEqual(s.pending.ids,[source.id,"decline"]);E.lookDone(s,0,["decline"]);
+ assert.deepEqual(s.players[0].field,[source]);assert.ok(!source.counters?.["-1/-1"]);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
