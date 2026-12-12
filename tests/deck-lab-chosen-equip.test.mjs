@@ -3438,6 +3438,76 @@ for(const leaveFirst of [false,true]){
  assert.equal(E.costFor(s,0,warBand,null),'{4}{R}');
 }
 
+// Waterbend may tap sick creatures and a Treasure without sacrificing it. It never pays a blue symbol.
+{
+ const s=table();lands(s,0,island,1);
+ const second=put(s,0,island,'field',{tapped:true});
+ const helpers=Array.from({length:4},(_,i)=>put(s,0,elf('Helper '+i),'field',{sick:true}));
+ const treasure=put(s,0,{name:'Treasure',token:true,type_line:'Token Artifact — Treasure',oracle_text:'{T}, Sacrifice this artifact: Add one mana of any color.'});
+ const spirit=put(s,0,creature('Benevolent River Spirit','{U}{U}',4,5,
+  'As an additional cost to cast this spell, waterbend {5}.\nFlying, ward {2}\nWhen this creature enters, scry 2.'),'hand');
+ // Colored mana can come from the Treasure, but that still leaves a generic mana unpaid.
+ assert.throws(()=>E.cast(s,0,spirit.id),/Not enough untapped lands/);
+ assert.ok(helpers.every(c=>!c.tapped)&&!treasure.tapped);
+ second.tapped=false;
+ E.cast(s,0,spirit.id);
+ assert.ok(helpers.every(c=>c.tapped));
+ assert.ok(s.players[0].field.includes(treasure)&&treasure.tapped);
+ both(s);assert.ok(s.players[0].field.includes(spirit));
+ assert.equal(s.pending.mode,'scry');
+}
+
+// A printed tap cost excludes the source from paying its own Waterbend.
+{
+ const s=table();
+ const patrol=put(s,0,creature('North Pole Patrol','{2}{U}',1,3,'Waterbend {3}, {T}: Tap target creature an opponent controls.'));
+ const foe=put(s,1,goblin('Patrol target'));
+ lands(s,0,island,2);
+ assert.equal(E.canActivate(s,0,patrol,0),false);
+ const helper=put(s,0,elf('Helper'),'field',{sick:true});
+ E.activate(s,0,patrol.id,0,foe.id);
+ assert.ok(patrol.tapped&&helper.tapped&&!foe.tapped);both(s);assert.ok(foe.tapped);
+}
+
+// A Flare's free alternative requires a colored nontoken creature, paid before resolution.
+{
+ const s=table();
+ const counter=put(s,0,{name:'Flare of Denial',type_line:'Instant',mana_cost:'{1}{U}{U}',oracle_text:
+  "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost.\nCounter target spell."},'hand');
+ const card=put(s,0,creature('Blue permanent','{U}',1,1));
+ const token=put(s,0,creature('Blue token','{U}',1,1),'field',{token:true});
+ const spell=put(s,1,{name:'Spell',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ E.pass(s,0);E.cast(s,1,spell.id);E.pass(s,1);
+ assert.deepEqual(E.extraChoices(s,0,counter,{alt:'flexPay'}),[card.id]);
+ assert.throws(()=>E.cast(s,0,counter.id,spell.id,null,{alt:'flexPay',extra:token.id}),/eligible card for the alternative cost/);
+ E.cast(s,0,counter.id,spell.id,null,{alt:'flexPay',extra:card.id});
+ assert.ok(s.players[0].graveyard.includes(card));assert.ok(s.players[0].field.includes(token));
+ both(s);assert.ok(s.players[1].graveyard.includes(spell));assert.equal(s.players[1].hand.length,0);
+}
+
+// A land that satisfies a life-payment condition need not be untapped.
+{
+ const s=table();put(s,0,swamp,'field',{tapped:true});
+ const target=put(s,1,elf('Snuff Out target'));target.counters={shield:0};
+ const spell=put(s,0,{name:'Snuff Out',type_line:'Instant',mana_cost:'{3}{B}',oracle_text:
+  "If you control a Swamp, you may pay 4 life rather than pay this spell's mana cost.\nDestroy target nonblack creature. It can't be regenerated."},'hand');
+ E.cast(s,0,spell.id,target.id,null,{alt:'flexPay'});
+ assert.equal(s.players[0].life,16);both(s);
+ assert.ok(s.players[1].graveyard.includes(target));
+}
+
+// A spell with a multi-land alternative cost requires distinct lands.
+{
+ const s=table();
+ const one=put(s,0,island,'field',{tapped:true}),two=put(s,0,island,'field',{tapped:true});
+ const spell=put(s,0,{name:'Gush',type_line:'Instant',mana_cost:'{4}{U}',oracle_text:
+  "You may return two Islands you control to their owner's hand rather than pay this spell's mana cost.\nDraw two cards."},'hand');
+ assert.throws(()=>E.cast(s,0,spell.id,null,null,{alt:'flexPay',extra:[one.id,one.id]}),/2 eligible cards/);
+ E.cast(s,0,spell.id,null,null,{alt:'flexPay',extra:[one.id,two.id]});
+ assert.deepEqual(s.players[0].hand,[one,two]);both(s);
+ assert.equal(s.players[0].hand.length,4);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
