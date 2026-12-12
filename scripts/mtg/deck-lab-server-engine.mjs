@@ -469,6 +469,10 @@ export function createDeckLabServerEngine(){
    return {target:'perm:'+types.join(','),e:{t:'regen',target:true}};
   }
   if(/^untap (?:it|that creature)$/i.test(t))return {e:{t:'untapTarget',ref:true}};
+  if(m=/^you may choose new targets for target (spell or ability|instant or sorcery spell|spell)$/i.exec(t)){
+   const target=m[1]==='spell or ability'?'spell-or-ability':m[1]==='spell'?'spell':'spell-copy-filter:'+JSON.stringify({type:'instant or sorcery'});
+   return {target,e:{t:'redirectMany'}};
+  }
   if(m=/^change the target of target (spell or ability|spell|activated ability) with a single target$/i.exec(t))
    return {target:'redirect-single:'+m[1],e:{t:'redirectSingle'}};
   if(/^copy target permanent spell you control$/i.test(t))
@@ -876,6 +880,8 @@ export function createDeckLabServerEngine(){
    if(first?.target==='creature-own')return {target:['creature-own',followedFight[3]?'?creature-opp':'creature-opp'],
     effects:[...first.effects.map(e=>({...e,slot:0})),{t:'fight',both:followedFight[2].toLowerCase()==='fights'}]};
   }
+  const ricochet=/^(You may choose new targets for target instant or sorcery spell)\. Then copy that spell\. You may choose new targets for the copy\.?$/i.exec(text);
+  if(ricochet){const r=effect(ricochet[1]);return {target:r.target,effects:[r.e,{t:'copyTargetSpell'}]};}
   const graveCopy=/^(Copy target instant or sorcery spell you control)\. If CARDNAME was cast from a graveyard, copy that spell twice instead\. You may choose new targets for the copies\.?$/i.exec(text);
   if(graveCopy){
    const r=effects(graveCopy[1]+'. You may choose new targets for the copy.');
@@ -933,7 +939,7 @@ export function createDeckLabServerEngine(){
     {t:'tap',slot:0},{t:'tap',slot:1},{t:'freeze',slot:0},{t:'freeze',slot:1},...rest.effects]};
   }
   const out=[],slots=[];
-  const bindable=e=>['damage','destroy','exile','bounce','pump','tap','freeze','counters','counterSet','untap','drain','counter','copyTargetSpell','redirectSingle','exileCard','libraryChoice','phaseOut','suspect','role','controlUntilEnd','untapTarget'].includes(e.t);
+  const bindable=e=>['damage','destroy','exile','bounce','pump','tap','freeze','counters','counterSet','untap','drain','counter','copyTargetSpell','redirectSingle','redirectMany','exileCard','libraryChoice','phaseOut','suspect','role','controlUntilEnd','untapTarget'].includes(e.t);
   for(const s of text.replace(/, then ((?:discard|draw|scry|surveil|mill|create|put|return|exile|you gain|you lose)\b)/gi,'. $1').replace(/\. (If that creature(?: or planeswalker)? would die this turn, exile it instead)/g,'. $1').replace(/^(.+?) and (you (?:gain|lose) \w+ life\.?)$/,(all,a,b)=>effect(all)?all:a+'. '+b).split(/(?<=\.)\s+(?!If that creature)(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter(Boolean)){
    const previous=slots.length-1;
    const same=previous>=0&&/^(?:it|that creature) (?:gets|gains|has) /i.test(s)?effect(s.replace(/^(?:it|that creature) /i,'target creature ')):null;
@@ -4169,6 +4175,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(count){apply(s,p,source,[{t:'copySpell',spell:e.spell,count},...list.slice(i+1)],allTargets);return;}
     continue;
    }
+   if(e.t==='redirectMany'){
+    const item=s.stack.find(it=>it.card.id===target),kind=item&&targetKind(item.card,item.mode,item.kicked);
+    if(!kind||![].concat(item.target||[]).some(Boolean))continue;
+    const T={kind:'target',mode:'redirectMany',controller:p,card:item.card.id,kindList:[].concat(kind),
+     original:[].concat(item.target),picks:[],source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};
+    if(advanceRedirectChoice(s,p,T,item))return;
+    return;
+   }
    if(e.t==='redirectSingle'){
     const item=s.stack.find(it=>it.card.id===target);
     if(!item)continue;
@@ -5453,8 +5467,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return allowed.filter(id=>id!==original[slot]);
  }
  function redirectSpell(s,item,id){
-  item.target=Array.isArray(item.target)?item.target.map(t=>t?id:t):id;
-  onTargets(s,item.controller,id,item.card.id,!item.ability);
+  changeStackTargets(s,item,Array.isArray(item.target)?item.target.map(t=>t?id:t):id);
+ }
+ function changeStackTargets(s,item,next){
+  const before=[].concat(item.target),after=[].concat(next);
+  if(before.every((id,i)=>id===after[i]))return;
+  item.target=next;
+  const changed=[...new Set(after.filter(id=>id&&!before.includes(id)))];
+  onTargets(s,item.controller,changed,item.card.id,!item.ability);
+  for(const id of changed)wardForNewTarget(s,item,id);
+  log(s,item.card.name+' has new targets.');
+ }
+ function wardForNewTarget(s,item,id){
   const defender=s.players.findIndex(x=>x.field.some(c=>c.id===id));
   if(defender>=0&&defender!==item.controller){
    const card=onField(s,id),keywords=[...(support(card).kw||[]),...(card.tempKw||[]),...(card.skw||[]),...(card.grantedKw||[])];
@@ -5465,15 +5489,61 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     queueRulesTrigger(s,defender,card,{text:'Ward',effects:[{t:'wardRedirect',spell:item.card.id,cost,life}]});
    }
   }
-  log(s,item.card.name+' has a new target.');
+ }
+ function redirectSlots(s,item,T,picks){
+  const i=picks.length,current=T.original[i];
+  if(!current)return [null];
+  const candidates=[current,...slotOptions(s,item.controller,item.card,T.kindList[i],picks).filter(id=>id!==current)];
+  return candidates.filter(id=>repeatTargetOk(T.kindList,picks,id));
+ }
+ function canFinishRedirect(s,item,T,picks){
+  if(picks.length===T.kindList.length)return true;
+  const remaining=T.kindList.slice(picks.length).map(kind=>kind.replace(/^\?/,''));
+  const kind=remaining[0];
+  if(!/^(?:=|@|same-graveyard$)/.test(kind)&&remaining.every(slot=>slot===kind)){
+   const originals=T.original.slice(picks.length).filter(Boolean);
+   const open=new Set([...originals,...targetsOfKind(s,item.controller,item.card,kind)].filter(id=>!picks.includes(id)));
+   return open.size>=originals.length;
+  }
+  return redirectSlots(s,item,T,picks).some(id=>canFinishRedirect(s,item,T,[...picks,id]));
+ }
+ function advanceRedirectChoice(s,p,T,item){
+  while(T.picks.length<T.kindList.length){
+   const current=T.original[T.picks.length];
+   if(!current){T.picks.push(null);continue;}
+   const choices=redirectSlots(s,item,T,T.picks).filter(id=>canFinishRedirect(s,item,T,[...T.picks,id]));
+   if(s.mode==='bot'&&p===1){T.picks.push(pickTarget(s,p,item.card,choices));continue;}
+   T.ids=choices.filter(id=>id!==current);T.canKeep=choices.includes(current);
+   if(!T.ids.length&&T.canKeep){T.picks.push(current);continue;}
+   T.name=item.card.name+' · choose target '+(T.picks.length+1);s.pending=T;return true;
+  }
+  s.pending=null;changeStackTargets(s,item,Array.isArray(item.target)?T.picks:T.picks[0]);
+  continueAfterRedirect(s,p,T);return false;
+ }
+ function continueAfterRedirect(s,p,T){
+  if(!T.rest.length)return;
+  if(s.pending)(s.castContinuations||=[]).push({p,source:T.source,rest:T.rest,target:T.target});
+  else apply(s,p,T.source,T.rest,T.target);
  }
  function targetDone(s,p,target){const T=s.pending;if(!T||T.kind!=='target'||T.controller!==p)throw Error('Nothing to target.');
+  if(T.mode==='redirectMany'){
+   const item=s.stack.find(it=>it.card.id===T.card);
+   if(!item)throw Error('That spell or ability is no longer on the stack.');
+   if(target==='keep-original'){s.pending=null;apply(s,p,T.source,T.rest,T.target);}
+   else{
+    if(target==='keep-this-target'&&T.canKeep)T.picks.push(T.original[T.picks.length]);
+    else if(T.ids.includes(target))T.picks.push(target);
+    else throw Error('Choose a legal new target or keep the original target.');
+    if(advanceRedirectChoice(s,p,T,item))return;
+   }
+   check(s);return;
+  }
   if(T.mode==='redirectSpell'){
    const item=s.stack.find(it=>it.card.id===T.card);
    if(!item||!redirectChoices(s,item).includes(target))throw Error('Choose a legal new target.');
    s.pending=null;redirectSpell(s,item,target);
    if(T.loss)loseLife(s,s.players[p],T.loss);
-   apply(s,p,T.source,T.rest,T.target);check(s);return;
+   continueAfterRedirect(s,p,T);check(s);return;
   }
   if(T.mode==='spellCopy'){
    if(target==='keep-original'){
@@ -6062,7 +6132,7 @@ s.thatPlayer=dp;if(s.result)break;
     if(alternatives.some(id=>id==='player0'||opp.field.some(c=>c.id===id))){
      for(const c of castable)for(const mode of modesNow(s,1,c)){
       const fx=fxOf({card:c,mode});
-      if(!fx.some(e=>e.t==='redirectSingle')||!targets(s,1,c,mode).includes(top.card.id))continue;
+      if(!fx.some(e=>e.t==='redirectSingle'||e.t==='redirectMany')||!targets(s,1,c,mode).includes(top.card.id))continue;
       if(payment(p,costFor(s,1,c,top.card.id,{mode}))){cast(s,1,c.id,top.card.id,null,{mode});return true;}
      }
     }

@@ -3036,6 +3036,32 @@ for(const pays of [false,true]){
  assert.equal(s.stack.length,0);assert.ok(s.players[1].graveyard.includes(burn));assert.equal(ward.damage,0);
 }
 
+// The redirect can swap distinct targets while preserving their spell slots.
+{
+ const s=table(),first=put(s,0,elf("First",3,3)),second=put(s,1,goblin("Second",3,3));
+ const spell=put(s,0,{name:"Leeching Bite",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Target creature gets +1/+1 until end of turn. Another target creature gets -1/-1 until end of turn."},"hand");
+ const redirect=put(s,0,{name:"Turn Aside",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"You may choose new targets for target spell."},"hand");
+ E.cast(s,0,spell.id,[first.id,second.id]);E.cast(s,0,redirect.id,spell.id);both(s);
+ assert.ok(s.pending.ids.includes(second.id));E.targetDone(s,0,second.id);
+ assert.equal(s.pending.canKeep,false);E.targetDone(s,0,first.id);
+ assert.deepEqual(s.stack[0].target,[second.id,first.id]);both(s);
+ assert.equal(E.pw(first),2);assert.equal(E.pw(second),4);
+}
+
+// Ricochet redirects the original spell before offering new targets for a copy.
+{
+ const s=table();
+ const burn=put(s,0,{name:"Spark",type_line:"Instant",mana_cost:"{0}",oracle_text:"Spark deals 2 damage to any target."},"hand");
+ const ricochet=put(s,0,{name:"Wild Ricochet",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"You may choose new targets for target instant or sorcery spell. Then copy that spell. You may choose new targets for the copy."},"hand");
+ E.cast(s,0,burn.id,"player1");E.cast(s,0,ricochet.id,burn.id);both(s);
+ E.targetDone(s,0,"player0");assert.equal(s.stack[0].target,"player0");
+ assert.equal(s.pending.mode,"spellCopy");E.targetDone(s,0,"player1");
+ both(s);both(s);assert.deepEqual(s.players.map(p=>p.life),[18,18]);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

@@ -295,7 +295,7 @@ let lookAway=[];
 function renderTarget(add){
  const T=state.pending;$('dl-prompt').textContent=T.controller===0?'Choose a target · '+T.name.replace(/ · choose a target$/,''):'Opponent is choosing a target…';
  $('dl-feedback').textContent=T.text?T.text.replace(/\([^)]*\)/g,''):'';
- if(T.controller===0&&T.mode==='spellCopy'){
+ if(T.controller===0&&['spellCopy','redirectMany'].includes(T.mode)){
   add('Keep all original targets',()=>act(()=>Engine.targetDone(state,0,'keep-original')));
   if(T.canKeep)add('Keep this original target',()=>act(()=>Engine.targetDone(state,0,'keep-this-target')));
  }
