@@ -358,7 +358,7 @@ function renderLook(add){
  }
  if(L.mode==='payOffer'){
   $('dl-prompt').textContent=L.name+' · pay the optional cost?';$('dl-feedback').textContent='';
-  add('Pay '+L.cost+(L.life?' and '+L.life+' life':''),()=>act(()=>Engine.lookDone(state,L.controller,['pay'])));
+  add(L.payLabel||'Pay '+L.cost+(L.life?' and '+L.life+' life':''),()=>act(()=>Engine.lookDone(state,L.controller,['pay'])));
   add('Decline',()=>act(()=>Engine.lookDone(state,L.controller,[])));return;
  }
  if(L.mode==='selectTop'||L.mode==='orderTop'){

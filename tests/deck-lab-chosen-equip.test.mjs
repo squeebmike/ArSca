@@ -2447,6 +2447,30 @@ for(const boosted of [false,true]){
  assert.equal(s.players[0].nextSpellCopies.length,0);
 }
 
+// Cumulative upkeep adds an age counter before calculating the cost.
+{
+ const s=table();
+ const remora=put(s,0,{name:'Mystic Remora',type_line:'Enchantment',mana_cost:'{U}',keywords:['Cumulative upkeep'],oracle_text:'Cumulative upkeep {1}'});
+ lands(s,0,island,2);
+ const upkeep=()=>{s.phase='end';both(s);s.phase='end';both(s);both(s);};
+ upkeep();assert.equal(remora.counters.age,1);assert.equal(s.pending.cost,'{1}');
+ E.lookDone(s,0,['pay']);assert.equal(s.players[0].field.filter(c=>E.isLand(c)&&c.tapped).length,1);
+ upkeep();assert.equal(remora.counters.age,2);assert.equal(s.pending.cost,'{2}');
+ E.lookDone(s,0,['pay']);assert.equal(s.players[0].field.filter(c=>E.isLand(c)&&c.tapped).length,2);
+ upkeep();assert.equal(s.pending,null);assert.ok(s.players[0].graveyard.includes(remora));
+}
+
+// Declining the discard upkeep still leaves an age counter for the death trigger.
+{
+ const s=table(),card=put(s,0,forest,'hand');
+ const sphinx=put(s,0,creature('Vexing Sphinx','{1}{U}{U}',4,4,
+  'Flying\nCumulative upkeep—Discard a card.\nWhen Vexing Sphinx dies, draw a card for each age counter on it.'));
+ s.phase='end';both(s);s.phase='end';both(s);both(s);
+ assert.equal(s.pending.payLabel,'Discard 1 card');E.lookDone(s,0,[]);
+ assert.ok(s.players[0].graveyard.includes(sphinx));assert.ok(s.players[0].hand.includes(card));
+ both(s);assert.equal(s.players[0].hand.length,2);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
