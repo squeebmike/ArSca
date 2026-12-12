@@ -3410,6 +3410,34 @@ for(const leaveFirst of [false,true]){
  else assert.ok(s.players[1].field.includes(victim));
 }
 
+// Each player decides whether to redraw before anyone's hand changes.
+{
+ const s=table();s.mode='manual';
+ const playerHand=put(s,0,elf('Keeps this card'),'hand');
+ const otherHand=put(s,1,elf('Discards this card'),'hand');
+ const wheel=put(s,0,{name:"Raphael's Technique",type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Each player may discard their hand and draw seven cards.'},'hand');
+ E.cast(s,0,wheel.id);both(s);
+ assert.equal(s.pending.controller,0);E.lookDone(s,0,['decline']);
+ assert.equal(s.pending.controller,1);assert.ok(s.players[1].hand.includes(otherHand));
+ E.lookDone(s,1,['redraw']);
+ assert.deepEqual(s.players[0].hand,[playerHand]);
+ assert.ok(s.players[1].graveyard.includes(otherHand));assert.equal(s.players[1].hand.length,7);
+}
+
+// The War Band counts damaged opponents once and ignores life loss from other causes.
+{
+ const s=table();
+ const warBand=put(s,0,creature('Gnoll War Band','{5}{R}',5,5,
+  'This spell costs {1} less to cast for each opponent who was dealt damage this turn.\nMenace\nMyriad'),'hand');
+ const drain=put(s,0,{name:'Drain',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each opponent loses 1 life.'},'hand');
+ const burn=put(s,0,{name:'Scorch',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Scorch deals 1 damage to each opponent.'},'hand');
+ E.cast(s,0,drain.id);both(s);
+ assert.equal(E.costFor(s,0,warBand,null),'{5}{R}');
+ E.cast(s,0,burn.id);both(s);
+ assert.equal(E.costFor(s,0,warBand,null),'{4}{R}');
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

@@ -351,6 +351,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'faceDownTop',mode:'manifest',dread:true,n:m[1]==='twice'?2:m[1]==='three times'?3:m[1]?Number(m[1].split(' ')[0]):1,
     attach:!!m[2]?.startsWith('attach'),counters:m[3]?Number(m[3]):0}};
   if(/^you gain life equal to the life lost this way$/i.test(t))return {e:{t:'gainLost'}};
+  if(m=/^each player may discard their hand and draw (one|two|three|four|five|six|seven|\d+) cards?$/i.exec(t))
+   return {e:{t:'wheel',n:num(m[1]),all:true,optional:true}};
   if(m=/^each player discards their hand, then draws (one|two|three|four|five|six|seven|\d+) cards?$/i.exec(t))
    return {e:{t:'wheel',n:num(m[1]),all:true}};
   if(/^discard all the cards in your hand, then draw that many cards$/i.test(t))return {e:{t:'wheel'}};
@@ -1866,6 +1868,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const types=mm[2].split(/ and | or /);
     extra.less=[...(extra.less||[]),{n:Number(mm[1]),count:{zone:'graveyard',types,any:types.length>1}}];return false;
    }
+   if(mm=/^CARDNAME costs \{(\d+)\} less to cast for each opponent who was dealt damage this turn\.$/.exec(l)){
+    extra.less=[...(extra.less||[]),{n:Number(mm[1]),each:'opponents-damaged'}];return false;
+   }
    if(mm=/^CARDNAME costs \{(\d+)\} less to cast for each creature that attacked this turn\.$/.exec(l)){
     extra.less=[...(extra.less||[]),{n:Number(mm[1]),each:'attacked'}];return false;
    }
@@ -3241,7 +3246,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // Ward {N}: a spell that targets an opponent's creature with ward costs {N} more (paid up front, as Arena asks).
  function lessGeneric(cost,n,force){if(n<=0&&!force)return cost;let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});return (gen-n>0?'{'+(gen-n)+'}':'')+rest;}
  function reduction(s,p,c,target,kicked){const prof=support(c),x=s.players[p];let n=kicked?(prof.bargainDiscount||0):0;const t=target&&!String(target).startsWith('player')?onField(s,target):null;
-  for(const L of prof.less||[]){if(L.count)n+=L.n*countOf(s,x,L.count,c);else if(L.cond&&meetsCondition(s,p,c,L.cond))n+=L.n;else if(L.each==='creature-all')n+=L.n*s.players.reduce((k,y)=>k+y.field.filter(isCreature).length,0);else if(L.each==='opponents')n+=L.n*s.players.filter((o,i)=>i!==p&&!o.eliminated).length;else if(L.each==='permanent-colors')n+=L.n*new Set(x.field.flatMap(colorsOf)).size;else if(L.each==='artifact')n+=x.field.filter(f=>/\bArtifact\b/.test(f.type_line||'')).length;else if(L.each==='attacked')n+=L.n*(s.declaredAttackers?.turn===s.turn?s.declaredAttackers.ids.length:0);else if(L.each==='party')n+=L.n*['Cleric','Rogue','Warrior','Wizard'].filter(k=>x.field.some(f=>isCreature(f)&&subtype(f,k))).length;else if(L.priorSpell&&x.spellTurn===s.turn||L.target&&t&&(L.target==='tapped'?t.tapped:L.target==='attacking'?s.attackers.includes(t.id):Object.values(s.blocks||{}).flat().includes(t.id)))n+=L.n;}
+  for(const L of prof.less||[]){if(L.count)n+=L.n*countOf(s,x,L.count,c);else if(L.cond&&meetsCondition(s,p,c,L.cond))n+=L.n;else if(L.each==='creature-all')n+=L.n*s.players.reduce((k,y)=>k+y.field.filter(isCreature).length,0);else if(L.each==='opponents')n+=L.n*s.players.filter((o,i)=>i!==p&&!o.eliminated).length;else if(L.each==='opponents-damaged')n+=L.n*s.players.filter((o,i)=>i!==p&&!o.eliminated&&s.hurt?.[i]===s.turn).length;else if(L.each==='permanent-colors')n+=L.n*new Set(x.field.flatMap(colorsOf)).size;else if(L.each==='artifact')n+=x.field.filter(f=>/\bArtifact\b/.test(f.type_line||'')).length;else if(L.each==='attacked')n+=L.n*(s.declaredAttackers?.turn===s.turn?s.declaredAttackers.ids.length:0);else if(L.each==='party')n+=L.n*['Cleric','Rogue','Warrior','Wizard'].filter(k=>x.field.some(f=>isCreature(f)&&subtype(f,k))).length;else if(L.priorSpell&&x.spellTurn===s.turn||L.target&&t&&(L.target==='tapped'?t.tapped:L.target==='attacking'?s.attackers.includes(t.id):Object.values(s.blocks||{}).flat().includes(t.id)))n+=L.n;}
   for(const y of s.players)for(const f of y.field){const r=support(f).reduce;if(!r||y!==x&&!r.all||r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))continue;if((r.color?cardColors(c).includes(r.color):castMatches(r.kind,c,false)&&!(r.pow&&!(Number(c.power)>=r.pow))))n+=r.n;}return n;}
  function hasConvoke(s,p,c){return support(c).convoke||isCreature(c)&&s.players[p].field.some(f=>support(f).grantsCreatureConvoke);}
  function costFor(s,p,c,target,opts){if(!opts?.alt&&!['flashback','granted-flashback'].includes(opts?.grave)&&support(c).freeCmd&&s.players[p]?.field.some(f=>f.isCommander))return '';const tax=s.players[p]?.commandZone?.some(f=>f.id===c.id)?2*(c.commandCasts||0):0;if(tax)return lessGeneric(costForInner(s,p,c,target,opts)+'{'+tax+'}',0,true);return costForInner(s,p,c,target,opts);}
@@ -3554,7 +3559,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function damagePlayer(s,p,n,source,controller){
   const x=s.players[p],dealt=remainingDamage(s,x,n,source,controller);
-  if(dealt)loseLife(s,x,dealt);
+  if(dealt){(s.hurt||={})[p]=s.turn;loseLife(s,x,dealt);}
   return dealt;
  }
  function untapPermanent(c){
@@ -4427,6 +4432,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.choice.t==='optionalGain'){
    if(id==='gain')gainLife(s,p,L.choice.n);
    apply(s,p,L.source,L.rest,L.target);return;
+  }
+  if(L.choice.t==='wheel'){
+   const [next,...rest]=L.rest;
+   apply(s,L.caster,L.source,[{...next,accepted:id==='redraw'?[...next.accepted,p]:next.accepted},...rest],L.target);return;
   }
   if(L.choice.t==='linkedExile'){
    const card=onField(s,id);
@@ -5406,8 +5415,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='wheel'){
-    const seats=s.players.map((_,i)=>(s.active+i)%s.players.length).filter(seat=>!s.players[seat].eliminated&&(e.all||seat===p));
+    let seats=e.seats||s.players.map((_,i)=>(s.active+i)%s.players.length).filter(seat=>!s.players[seat].eliminated&&(e.all||seat===p));
     const n=e.n??s.players[p].hand.length;
+    if(e.optional){
+     const accepted=[...(e.accepted||[])];
+     for(const [index,seat] of seats.entries()){
+      const x=s.players[seat];
+      if(s.mode==='bot'&&seat===1){if(x.library.length>=n&&x.hand.length<n)accepted.push(seat);continue;}
+      const choices=[{id:'redraw',label:'Discard hand and draw '+n+' cards'},{id:'decline',label:'Keep hand'}];
+      s.pending={kind:'look',mode:'effectChoice',controller:seat,caster:p,name:source.name,ids:choices.map(c=>c.id),choices,
+       source:{id:source.id,name:source.name},choice:e,rest:[{...e,accepted,seats:seats.slice(index+1)},...list.slice(i+1)],target:allTargets};return;
+     }
+     seats=accepted;
+    }
     for(const seat of seats)doDiscard(s,seat,s.players[seat].hand.map(c=>c.id));
     for(const seat of seats)for(let k=0;k<n&&!s.result&&!s.players[seat].eliminated;k++)draw(s,seat);
     continue;
@@ -5590,7 +5610,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.who==='you')damagePlayer(s,p,e.n,source,p);
     else if(e.who==='that'){if(s.thatPlayer!=null)damagePlayer(s,s.thatPlayer,e.n,source,p);}
     else if(e.who==='opponents')each(x=>damagePlayer(s,s.players.indexOf(x),e.n,source,p));
-    else if(tp!==null){if(damagePlayer(s,tp,e.n,source,p))s.hurt={...(s.hurt||{}),[tp]:s.turn};}
+    else if(tp!==null)damagePlayer(s,tp,e.n,source,p);
     else if(t){
      const n=remainingDamage(s,t,e.n,source,p);
      if(n&&isWalker(t))addCounters(t,{loyalty:-n});
