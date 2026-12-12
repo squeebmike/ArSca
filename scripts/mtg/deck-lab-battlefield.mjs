@@ -487,6 +487,7 @@ function cardActions(c,zone,button){
  }
  if(['field','graveyard','hand'].includes(zone))(prof.abilities||[]).forEach((a,i)=>{if((a.zone||'field')!==zone)return;const cost=Engine.activationCost(state,0,c,a),text=(a.powerUp?'Power-up '+(cost||'{0}')+a.text.slice(a.text.indexOf(':')):a.legendaryDiscount?a.text.replace(a.cost,cost||'{0}').split('. This ability costs ')[0]+'.':a.text).replace(/CARDNAME/g,c.name),ok=Engine.canActivate(state,0,c,i);
   if(!a.target&&a.discardCost){for(const h of me.hand)button('Discard '+h.name+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,null,null,h.id)),ok);}
+  else if(a.tapHelper){const helpers=Engine.tapHelpers(me,c);if(!helpers.length)button('Activate · '+text,()=>{},false);else for(const h of helpers)button('Tap '+h.name+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,null,null,h.id)),ok);}
   else if(!a.target&&a.sacKind){const vs=Engine.sacCandidates(me,c,a);if(!vs.length)button('Activate · '+text,()=>{},false);else vs.slice(0,8).forEach(v=>button('Sacrifice '+v.name+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,null,null,v.id)),ok));}
   else if(!a.target)button('Activate · '+text,()=>act(()=>Engine.activate(state,0,c.id,i)),ok);
   else for(const t of Engine.targets(state,0,{...c,source:c.id,abilityProfile:{target:a.target}}))button('Activate → '+name(t)+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,t)),ok);});

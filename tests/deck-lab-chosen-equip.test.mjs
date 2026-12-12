@@ -2758,6 +2758,77 @@ for(const boosted of [false,true]){
  assert.equal(target.counters["+1/+1"],1);assert.ok(!s.players[0].field.includes(mutagen));
 }
 
+// A mana source can tap a summoning-sick helper, but cannot tap itself twice.
+{
+ const s=table(),helper=put(s,0,elf("Helper"),"field",{sick:true});
+ const line="{T}, Tap an untapped creature you control: Add one mana of any color.";
+ const source=put(s,0,creature("Loam Dryad","{G}",1,2,line));
+ assert.deepEqual(E.tapHelpers(s.players[0],source),[helper]);
+ assert.throws(()=>E.activate(s,0,source.id,0,null,null,source.id),/untapped creature/);
+ assert.ok(!source.tapped&&!helper.tapped);
+ E.activate(s,0,source.id,0,null,null,helper.id);
+ assert.ok(source.tapped&&helper.tapped);assert.equal(s.stack.length,0);
+ const spell=put(s,0,creature("Receiver","{B}",1,1),"hand");
+ E.cast(s,0,spell.id);both(s);assert.ok(s.players[0].field.includes(spell));
+}
+
+// The bot activates the Drum when the resulting mana unlocks a cast.
+{
+ const s=table();s.active=s.priority=1;
+ const helper=put(s,1,elf("Helper"),"field",{sick:true});
+ const drum=put(s,1,{name:"Springleaf Drum",type_line:"Artifact",mana_cost:"{1}",
+  oracle_text:"{T}, Tap an untapped creature you control: Add one mana of any color."});
+ const spell=put(s,1,creature("Receiver","{B}",2,2),"hand");
+ assert.ok(E.bot(s));assert.ok(helper.tapped&&drum.tapped);
+ assert.ok(E.bot(s));assert.equal(s.stack[0].card,spell);
+}
+
+// The Role is created when the player declines to discard.
+{
+ const s=table(),creature=put(s,0,elf());put(s,0,forest,"hand");
+ const mark=put(s,0,{name:"Witch’s Mark",type_line:"Sorcery",mana_cost:"{0}",
+  oracle_text:"You may discard a card. If you do, draw two cards.\nCreate a Wicked Role token attached to up to one target creature you control."},"hand");
+ E.cast(s,0,mark.id,[creature.id]);both(s);assert.equal(s.pending.mode,"offer");
+ E.lookDone(s,0,[]);
+ assert.equal(s.players[0].hand.length,1);
+ assert.ok(s.players[0].field.some(c=>c.role==="Wicked"&&c.attachedTo===creature.id));
+}
+
+// Strategic Betrayal leaves the creature choice with the targeted player.
+{
+ const s=table();s.active=s.priority=1;
+ const own=put(s,0,elf("Elf")),victim=put(s,0,elf("Other Elf")),dead=put(s,0,elf("Grave card"),"graveyard");
+ const spell=put(s,1,{name:"Strategic Betrayal",type_line:"Sorcery",mana_cost:"{0}",
+  oracle_text:"Target opponent exiles a creature they control and their graveyard."},"hand");
+ E.cast(s,1,spell.id,"player0");both(s);
+ assert.deepEqual(s.pending.ids,[own.id,victim.id]);E.lookDone(s,0,[victim.id]);
+ assert.deepEqual(s.players[0].field,[own]);assert.deepEqual(s.players[0].exile,[victim,dead]);
+}
+
+// The death trigger uses the creature’s toughness before it left.
+{
+ const s=table();
+ put(s,0,creature("South Wind Avatar","{3}{B}",3,3,"Whenever another creature you control dies, you gain life equal to its toughness."));
+ const fallen=put(s,0,elf("Fallen",2,2),"field",{counters:{"+1/+1":2},tboost:1});
+ const spell=put(s,0,{name:"Removal",type_line:"Instant",mana_cost:"{0}",oracle_text:"Destroy target creature."},"hand");
+ E.cast(s,0,spell.id,fallen.id);both(s);assert.equal(s.players[0].life,20);
+ both(s);assert.equal(s.players[0].life,25);
+}
+
+// Hurl into History captures the countered spell’s mana value before moving it.
+{
+ const s=table();lands(s,1,forest,2);s.active=s.priority=1;
+ const victim=put(s,1,{...creature("Creature","{1}{G}",2,2),cmc:2},"hand");
+ const hidden=put(s,0,{name:"Hidden",type_line:"Sorcery",mana_cost:"{2}",cmc:2,oracle_text:"Draw a card."},"library");
+ s.players[0].library=[hidden,...s.players[0].library.filter(c=>c!==hidden)];
+ const spell=put(s,0,{name:"Hurl into History",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Counter target artifact or creature spell. Discover X, where X is that spell’s mana value."},"hand");
+ E.cast(s,1,victim.id);E.pass(s,1);E.cast(s,0,spell.id,victim.id);both(s);
+ assert.ok(s.players[1].graveyard.includes(victim));
+ assert.equal(s.pending.cap,2);assert.equal(s.pending.card,hidden.id);
+ E.lookDone(s,0,[]);assert.ok(s.players[0].hand.includes(hidden));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
