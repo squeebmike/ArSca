@@ -17,8 +17,8 @@ export function roomView(room,seat){
   const projectedTarget=id=>typeof id==='string'&&/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id;
   (state.commanders||[]).forEach(c=>c.owner=relative(c.owner));state.stack.forEach(t=>{if(t.controller!==seat&&!state.result)delete t.card.hiddenFace;t.controller=relative(t.controller);t.target=Array.isArray(t.target)?t.target.map(projectedTarget):projectedTarget(t.target);});
   if(state.pending){
-   const {controller,kind,name,text,mode,n,to,optional,shuffle,ids,discardOffer,creatureAlternative,picks,shown,min,max,budget,destination,cost,life,payLabel,revealed,exile,choices,card,cap,kindName,costOverride,canKeep}=state.pending;
-   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,shuffle,discardOffer,creatureAlternative,picks,shown,min,max,budget,destination,cost,life,payLabel,revealed,exile,choices:choices?.map(c=>c.seat==null?c:{id:c.id,text:"Attack "+(room.players[c.seat]?.name||c.text.replace(/^Attack /,""))}),card,cap,kindName,costOverride,canKeep,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
+   const {controller,kind,name,text,mode,n,to,optional,required,shuffle,ids,discardOffer,creatureAlternative,picks,shown,min,max,budget,destination,cost,life,payLabel,revealed,exile,choices,card,cap,kindName,costOverride,canKeep}=state.pending;
+   state.pending=ownChoice?{controller:0,kind,name,text,mode,n,to,optional,required,shuffle,discardOffer,creatureAlternative,picks,shown,min,max,budget,destination,cost,life,payLabel,revealed,exile,choices:choices?.map(c=>c.seat==null?c:{id:c.id,text:"Attack "+(room.players[c.seat]?.name||c.text.replace(/^Attack /,""))}),card,cap,kindName,costOverride,canKeep,ids:ids?.map(id=>/^player\d+$/.test(id)?'player'+relative(Number(id.slice(6))):id)}:{controller:relative(controller),kind,ids:[],name:'Opponent is choosing'};
   }
   delete state.tapTriggers;
   delete state.trigQueue;
@@ -60,7 +60,7 @@ export function applyRoomAction(room,seat,action,expected){
   // Actor comes from the bearer capability, never from the caller's player index.
   const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;
   if(type==='cast')params[1]=Array.isArray(params[1])?params[1].map(abs):abs(params[1]);
-  if(type==='activate')params[2]=abs(params[2]);
+  if(type==='activate')params[2]=Array.isArray(params[2])?params[2].map(abs):abs(params[2]);
   if(type==='targetDone')params[0]=abs(params[0]);
   if(type==='attack'&&params[1]&&typeof params[1]==='object')params[1]=Object.fromEntries(Object.entries(params[1]).map(([a,w])=>[a,abs(w)]));
   roomEngine[type](s,seat,...params);

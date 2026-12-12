@@ -3562,6 +3562,70 @@ for(const leaveFirst of [false,true]){
  both(s);assert.equal(s.players[0].life,18);
 }
 
+// Energy stays with the player, pays an activation, and cannot be overspent.
+{
+ const s=table();lands(s,0,island,1);
+ const narrative=put(s,0,{name:'Tune the Narrative',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card. You get {E}{E}.'},'hand');
+ const zealot=put(s,0,creature('Solstice Zealot','{2}{W}',2,3,'{T}, Pay {E}{E}: Tap target creature.'));
+ const target=put(s,1,goblin('Energy target'));
+ assert.equal(E.canActivate(s,0,zealot,0),false);
+ E.cast(s,0,narrative.id);both(s);assert.equal(s.players[0].energy,2);
+ E.activate(s,0,zealot.id,0,target.id);
+ assert.equal(s.players[0].energy,0);assert.ok(!target.tapped);both(s);
+ assert.ok(target.tapped);
+}
+
+// Library search excludes a card of the wrong type and one above the chosen mana value.
+{
+ const s=table();lands(s,0,forest,3);
+ const eligible=put(s,0,elf('Two mana creature'),'library',{cmc:2});
+ const expensive=put(s,0,elf('Three mana creature'),'library',{cmc:3});
+ const spell=put(s,0,{name:"Nature's Rhythm",type_line:'Sorcery',mana_cost:'{X}{G}',oracle_text:
+  'Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle.'},'hand');
+ E.cast(s,0,spell.id,null,null,{x:2});both(s);
+ assert.deepEqual(s.pending.ids,[eligible.id]);
+ E.lookDone(s,0,[eligible.id]);
+ assert.ok(s.players[0].field.includes(eligible)&&s.players[0].library.includes(expensive));
+}
+
+// Ley Weaver needs two distinct lands and pays its tap cost only after picking both.
+{
+ const s=table();lands(s,0,island,2);
+ const [first,second]=s.players[0].field;first.tapped=second.tapped=true;
+ const weaver=put(s,0,creature('Ley Weaver','{3}{G}',2,2,'{T}: Untap two target lands.'));
+ E.activate(s,0,weaver.id,0);
+ E.targetDone(s,0,first.id);
+ assert.ok(!weaver.tapped&&!s.pending.ids.includes(first.id));
+ E.targetDone(s,0,second.id);
+ assert.ok(weaver.tapped&&first.tapped&&second.tapped);both(s);
+ assert.ok(!first.tapped&&!second.tapped);
+}
+
+// Rad counters persist and mill in the precombat main phase. Only nonlands cost life and rad counters.
+{
+ const s=table();s.phase='draw';s.players[0].rad=2;
+ const deck=s.players[0].library,nonland=put(s,0,elf('Irradiated creature'),'library');
+ deck.unshift(deck.pop());
+ const landOnTop=deck[1];
+ both(s);assert.equal(s.phase,'main1');assert.equal(s.stack.length,1);
+ both(s);
+ assert.equal(s.players[0].life,19);assert.equal(s.players[0].rad,1);
+ assert.deepEqual(s.players[0].graveyard,[nonland,landOnTop]);
+}
+
+// A permanent control effect survives the turn and still sends the card to its owner's graveyard.
+{
+ const s=table();
+ const target=put(s,1,elf('Stolen creature'));
+ const steal=put(s,0,{name:'Steal',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Gain control of target creature.'},'hand');
+ const destroy=put(s,0,{name:'Removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,steal.id,target.id);both(s);
+ assert.ok(s.players[0].field.includes(target));
+ s.phase='end';both(s);assert.ok(s.players[0].field.includes(target));
+ E.pass(s,1);E.cast(s,0,destroy.id,target.id);both(s);
+ assert.ok(s.players[1].graveyard.includes(target));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
