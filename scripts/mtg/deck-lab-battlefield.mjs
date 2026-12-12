@@ -76,7 +76,7 @@ function chooseTarget(target){
   }
   target=intent.picks;
  }
- intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&intent.grave!=='harmonize'&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&Engine.support(c).casualty==null&&!Engine.replicateCost(state,0,c)&&Engine.conspireChoices(state,0,c).length<2&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
+ intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&intent.grave!=='harmonize'&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&Engine.support(c).casualty==null&&!Engine.replicateCost(state,0,c)&&!Engine.support(c).squad&&Engine.conspireChoices(state,0,c).length<2&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false,opts={}){
  if(opts.faceDown)c=Engine.faceDownView(c);
@@ -90,7 +90,7 @@ function beginCast(c,target=null,picked=false,opts={}){
  const prof=Engine.support(c),striveCount=prof.strive?Math.min(1,Engine.striveTargets(state,0,c).length):null;
  intent={striveCount,id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,behold:opts.behold,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&!prof.squad&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
  render();
 }
 function confirmCast(){
@@ -100,7 +100,7 @@ function confirmCast(){
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  const cost=Engine.costFor(state,0,c,intent.target,intent);
  if(!intent.byHand&&!Engine.payment(Engine.payingPlayer(state,0,c,intent),cost,intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay '+(cost.replace(/\{for:[^}]*\}/,'')||'{0}')+'.';return;}
- act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,alt:intent.alt,behold:intent.behold,faceDown:!!intent.faceDown,kickSac:intent.kickSac,evidence:intent.evidence,casualty:intent.casualty,replicate:intent.replicate,conspire:intent.conspire,team:intent.team,offer:!!intent.offer,grave:intent.grave,harmony:intent.harmony,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
+ act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,alt:intent.alt,behold:intent.behold,faceDown:!!intent.faceDown,kickSac:intent.kickSac,evidence:intent.evidence,casualty:intent.casualty,replicate:intent.replicate,squad:intent.squad,conspire:intent.conspire,team:intent.team,offer:!!intent.offer,grave:intent.grave,harmony:intent.harmony,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
@@ -209,17 +209,17 @@ function renderCasting(add){
    $('dl-controls').lastElementChild.disabled=!chosen&&(selected.length>=limit||intent.team?.includes(ally.id)||intent.harmony===ally.id||intent.sneak===ally.id);
   }
  }
- const replicate=Engine.replicateCost(state,0,c);
- if(replicate){
-  const count=intent.replicate||0;
+ const repeatCosts=[['replicate','Replicate',Engine.replicateCost(state,0,c)],['squad','Squad',Engine.support(c).squad]];
+ for(const [key,label,cost] of repeatCosts)if(cost){
+  const count=intent[key]||0;
   const change=n=>{
-   intent.replicate=n;intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
+   intent[key]=n;intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
   };
-  add('Remove one Replicate payment · '+count+' selected',()=>change(count-1));
+  add('Remove one '+label+' payment · '+count+' selected',()=>change(count-1));
   $('dl-controls').lastElementChild.disabled=count===0;
-  add('Replicate · add '+replicate,()=>change(count+1));
+  add(label+' · add '+cost,()=>change(count+1));
   $('dl-controls').lastElementChild.disabled=count>=30||!Engine.payment(Engine.payingPlayer(state,0,c,intent),
-   Engine.costFor(state,0,c,intent.target,{...intent,replicate:count+1}));
+   Engine.costFor(state,0,c,intent.target,{...intent,[key]:count+1}));
  }
  const opt=Engine.support(c).optCost,ev=Engine.support(c).evidenceN,kname=opt==='evidence'?['Evidence selected','Collect evidence '+ev]:opt==='blight'?['Blight '+Engine.support(c).blightN,'Blight '+Engine.support(c).blightN+' · put counters on a creature you control']:opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt==='sacrifice'?['Kicked','Kick it · sacrifice a permanent']:opt==='teamwork'?['Teamwork selected','Teamwork · total power '+Engine.support(c).teamwork]:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
  const sacrifices=['bargain','sacrifice','blight'].includes(opt)?Engine.kickerChoices(state,0,c):null;

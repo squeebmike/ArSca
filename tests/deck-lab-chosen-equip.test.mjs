@@ -3256,6 +3256,71 @@ for(const n of [2,3]){
  assert.ok(s.players[0].field.some(c=>c.token&&c.name==='Vampire token'&&E.has(c,'lifelink')));
 }
 
+// Adamant counts the mana actually paid for generic symbols as well as colored symbols.
+for(const red of [2,3]){
+ const s=table();lands(s,0,mountain,red);lands(s,0,forest,3-red);
+ const spell=put(s,0,{name:'Slaying Fire',type_line:'Instant',mana_cost:'{2}{R}',
+  oracle_text:'Slaying Fire deals 3 damage to any target.\nAdamant — If at least three red mana was spent to cast this spell, it deals 4 damage instead.'},'hand');
+ E.cast(s,0,spell.id,'player1');both(s);
+ assert.equal(s.players[1].life,red===3?16:17);
+}
+
+// Cauldron's Gift mills before the player chooses a card to return.
+{
+ const s=table();lands(s,0,swamp,5);
+ const creatureOnTop=put(s,0,elf('Top creature'),'library');
+ s.players[0].library.unshift(s.players[0].library.pop());
+ const spell=put(s,0,{name:"Cauldron's Gift",type_line:'Sorcery',mana_cost:'{4}{B}',
+  oracle_text:'Adamant — If at least three black mana was spent to cast this spell, mill four cards.\nYou may choose a creature card in your graveyard. If you do, return it to the battlefield with an additional +1/+1 counter on it.'},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.ok(s.pending.ids.includes(creatureOnTop.id));
+ E.lookDone(s,0,[creatureOnTop.id]);
+ assert.ok(s.players[0].field.includes(creatureOnTop));
+ assert.equal(creatureOnTop.counters['+1/+1'],1);
+}
+
+// A Room triggers Eerie on entry and when the second door is unlocked.
+{
+ const s=table();lands(s,0,island,2);
+ const tracker=put(s,0,creature('Entity Tracker','{2}{U}',2,3,
+  'Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, draw a card.','Enchantment Creature — Human Scout'));
+ const fear=put(s,0,creature('Fear of Infinity','{1}{U}{B}',2,2,
+  'Flying, lifelink\nFear of Infinity can’t block.\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, you may return this card from your graveyard to your hand.','Enchantment Creature — Nightmare'),'graveyard');
+ assert.equal(kind(tracker),'creature');assert.equal(kind(fear),'creature');
+ const r=put(s,0,room(['Underwater Tunnel','{U}',''],['Slimy Aquarium','{U}',
+  'When you unlock this door, manifest dread, then put a +1/+1 counter on that creature.']),'hand');
+ E.cast(s,0,r.id);both(s);
+ assert.equal(r.roomDoors,1);assert.equal(s.stack.length,2);
+ both(s);E.lookDone(s,0,['decline']);both(s);
+ assert.equal(s.players[0].hand.length,1);
+ E.unlock(s,0,r.id,1);
+ assert.equal(r.roomDoors,3);assert.equal(s.stack.length,3);
+ both(s);E.lookDone(s,0,[fear.id]);both(s);both(s);
+ assert.equal(s.pending.mode,'selectTop');E.lookDone(s,0,[s.pending.ids[0]]);
+ const manifested=s.players[0].field.find(c=>c.hiddenFace);
+ assert.ok(manifested);assert.equal(manifested.counters['+1/+1'],1);
+ assert.ok(s.players[0].hand.includes(fear));
+}
+
+// Squad is an entry trigger and creates copies even if the original leaves in response.
+{
+ const s=table();lands(s,0,island,7);
+ const card=put(s,0,creature('Sicarian Infiltrator','{2}{U}',1,2,
+  'Flash\nSquad {2}\nBenediction of the Omnissiah — When this creature enters, draw a card.','Artifact Creature — Human Soldier'),'hand');
+ const removal=put(s,1,{name:'Removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ assert.equal(kind(card),'creature');
+ assert.throws(()=>E.cast(s,0,card.id,null,null,{squad:3}),/Not enough untapped lands/);
+ E.cast(s,0,card.id,null,null,{squad:2});
+ assert.equal(s.stack.length,1);both(s);
+ assert.equal(s.stack.length,1);assert.equal(s.players[0].hand.length,1);
+ E.pass(s,0);E.cast(s,1,removal.id,card.id);both(s);
+ assert.ok(s.players[0].graveyard.includes(card));both(s);
+ const copies=s.players[0].field.filter(c=>c.name===card.name);
+ assert.equal(copies.length,2);const [copy]=copies;
+ assert.ok(copy?.token);assert.equal(E.pw(copy),1);assert.equal(E.tg(copy),2);
+ assert.equal(s.players[0].hand.length,3);assert.equal(s.stack.length,0);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
