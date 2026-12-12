@@ -2895,6 +2895,40 @@ for(const boosted of [false,true]){
  assert.ok(s.players[0].graveyard.includes(ours));assert.equal(s.players[0].hand.length,1);
 }
 
+// Bloodrush discards the creature card as the cost of its combat ability.
+{
+ const s=table(),attacker=put(s,0,elf("Attacker",2,2)),spectator=put(s,0,elf("Spectator"));lands(s,0,mountain,1);
+ const rush=put(s,0,{...creature("Rubblebelt Maaka","{3}{R}",3,3,
+  "Bloodrush — {R}, Discard this card: Target attacking creature gets +3/+3 until end of turn."),keywords:["Bloodrush"]},"hand");
+ assert.equal(E.canActivate(s,0,rush,0),false);
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{});
+ assert.throws(()=>E.activate(s,0,rush.id,0,spectator.id),/legal target/);
+ E.activate(s,0,rush.id,0,attacker.id);assert.ok(s.players[0].graveyard.includes(rush));
+ assert.equal(E.pw(attacker),2);both(s);assert.equal(E.pw(attacker),5);
+}
+
+// An untap ability that says another cannot target its own source.
+{
+ const s=table(),land=put(s,0,forest,"field",{tapped:true});
+ const follower=put(s,0,creature("Kiora’s Follower","{G}{U}",2,2,"{T}: Untap another target permanent."));
+ assert.throws(()=>E.activate(s,0,follower.id,0,follower.id),/legal target/);
+ E.activate(s,0,follower.id,0,land.id);both(s);
+ assert.ok(follower.tapped);assert.ok(!land.tapped);
+}
+
+// The targeted spell’s controller can pay or decline a graveyard-based tax.
+for(const pays of [false,true]){
+ const s=table(),land=put(s,0,forest);put(s,1,mountain,"graveyard");
+ const creature=put(s,0,{name:"Receiver",type_line:"Creature — Elf",mana_cost:"{0}",power:"2",toughness:"2"},"hand");
+ const counter=put(s,1,{name:"Circular Logic",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Counter target spell unless its controller pays {1} for each card in your graveyard."},"hand");
+ E.cast(s,0,creature.id);E.pass(s,0);E.cast(s,1,counter.id,creature.id);both(s);
+ assert.equal(s.pending.controller,0);assert.equal(s.pending.cost,"{1}");
+ E.lookDone(s,0,pays?["pay"]:[]);assert.equal(land.tapped,pays);
+ if(pays){both(s);assert.ok(s.players[0].field.includes(creature));}
+ else assert.ok(s.players[0].graveyard.includes(creature));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
