@@ -31,10 +31,12 @@ const myCast=id=>{
  if(!c)return c;
  if(intent?.faceDown)return Engine.faceDownView(c);
  if(intent?.alt==='prototype')return Engine.prototypeView(c);
+ if(intent?.alt==='awaken')return Engine.awakenView(c);
  return intent?.striveCount!=null?Engine.striveView(c,intent.striveCount):c;
 };
 const castZone=c=>state.players[0].library[0]?.id===c.id?'library':state.players[0].exile.some(g=>g.id===c.id)?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
 function canPlay(c,p=0,zone='hand',opts){
+ if(opts?.alt==='awaken')c=Engine.awakenView(c);
  if(opts?.faceDown){const raw=physicalCast(c.id);return rulesTable()&&p===0&&!!raw&&Engine.canCastFaceDown(state,0,raw);}
  if(opts?.offer)return rulesTable()&&Engine.offerFaces(state,p,c).some(f=>f.face===(opts.face||0)&&!!f.adventure===!!opts.adventure&&f.alt===opts.alt)&&Engine.modesNow(state,p,c).length>0;
  if(zone==='exile'&&c.onAdventure)return p===0&&advReady(c);
@@ -54,8 +56,9 @@ function canPlay(c,p=0,zone='hand',opts){
  const me=Engine.payingPlayer(state,0,c,opts),prof=Engine.support(c);
  if(opts?.kicked&&prof.teamwork!=null&&!Engine.teamworkPlan(state,0,c,opts.team))return false;
  if(Engine.payment(me,Engine.costFor(state,0,c,null,opts))&&Engine.modesNow(state,0,c).length)return true;
- if(opts?.alt||opts?.grave||!prof.bargainDiscount&&prof.kickedTarget===undefined)return false;
- if(['bargain','sacrifice'].includes(prof.optCost)&&!Engine.kickerChoices(state,0,c).length)return false;
+ if(opts?.alt||opts?.grave||!prof.bargainDiscount&&!prof.blightFee&&prof.kickedTarget===undefined)return false;
+ if(prof.evidenceN&&!Engine.evidencePlan(state,0,c,prof.evidenceN))return false;
+ if(['bargain','sacrifice','blight'].includes(prof.optCost)&&!Engine.kickerChoices(state,0,c).length)return false;
  if(prof.teamwork!=null&&!Engine.teamworkPlan(state,0,c))return false;
  return !!Engine.payment(Engine.payingPlayer(state,0,c,{kicked:true}),Engine.costFor(state,0,c,null,{kicked:true}))&&
   (!Engine.targetKind(c,null,true)||Engine.targets(state,0,c,null,true).length>0);
@@ -73,11 +76,12 @@ function chooseTarget(target){
   }
   target=intent.picks;
  }
- intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&intent.grave!=='harmonize'&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&Engine.support(c).casualty==null&&!Engine.replicateCost(state,0,c)&&Engine.conspireChoices(state,0,c).length<2&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
+ intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&intent.grave!=='harmonize'&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&Engine.support(c).casualty==null&&!Engine.replicateCost(state,0,c)&&!Engine.support(c).squad&&Engine.conspireChoices(state,0,c).length<2&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false,opts={}){
  if(opts.faceDown)c=Engine.faceDownView(c);
  if(opts.alt==='prototype')c=Engine.prototypeView(c);
+ if(opts.alt==='awaken')c=Engine.awakenView(c);
  if(!c)return;
  const zone=castZone(c);if(!canPlay(c,0,zone,opts))return;
  if(zone!=='library'&&!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
@@ -86,7 +90,7 @@ function beginCast(c,target=null,picked=false,opts={}){
  const prof=Engine.support(c),striveCount=prof.strive?Math.min(1,Engine.striveTargets(state,0,c).length):null;
  intent={striveCount,id:c.id,name:c.name,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,behold:opts.behold,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&!prof.squad&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
  render();
 }
 function confirmCast(){
@@ -96,7 +100,7 @@ function confirmCast(){
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  const cost=Engine.costFor(state,0,c,intent.target,intent);
  if(!intent.byHand&&!Engine.payment(Engine.payingPlayer(state,0,c,intent),cost,intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay '+(cost.replace(/\{for:[^}]*\}/,'')||'{0}')+'.';return;}
- act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,alt:intent.alt,behold:intent.behold,faceDown:!!intent.faceDown,kickSac:intent.kickSac,casualty:intent.casualty,replicate:intent.replicate,conspire:intent.conspire,team:intent.team,offer:!!intent.offer,grave:intent.grave,harmony:intent.harmony,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
+ act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,alt:intent.alt,behold:intent.behold,faceDown:!!intent.faceDown,kickSac:intent.kickSac,evidence:intent.evidence,casualty:intent.casualty,replicate:intent.replicate,squad:intent.squad,conspire:intent.conspire,team:intent.team,offer:!!intent.offer,grave:intent.grave,harmony:intent.harmony,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,adventure:!!intent.adventure,face:intent.face||0}));
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
@@ -115,7 +119,12 @@ function renderCasting(add){
   add('Cancel casting',()=>{intent=null;render();});return;}
  if(intent.needsMode){const prof=Engine.support(c),ok=Engine.modesNow(state,0,c);$('dl-prompt').textContent='Choose one · '+c.name;$('dl-feedback').textContent='';
   const [lo,hi]=prof.pick||[1,1];
-  if(prof.teamworkModes){
+  if(prof.blightModes){
+   prof.modes.forEach((m,i)=>{add(m.text,()=>{intent.kicked=false;intent.kickSac=null;chooseMode(c,i);});$('dl-controls').lastElementChild.disabled=!ok.includes(i);});
+   const creatures=Engine.kickerChoices(state,0,c),both=[0,1];
+   add('Blight '+prof.blightN+' · choose both modes',()=>{intent.kicked=true;intent.kickSac=creatures[0].id;chooseMode(c,both);});
+   $('dl-controls').lastElementChild.disabled=!creatures.length||!Engine.hasTargets(state,0,c,both,true);
+  }else if(prof.teamworkModes){
    prof.modes.forEach((m,i)=>{add(m.text,()=>{intent.kicked=false;intent.team=null;chooseMode(c,i);});$('dl-controls').lastElementChild.disabled=!ok.includes(i);});
    const team=Engine.teamworkPlan(state,0,c),both=[0,1];
    add('Teamwork · choose both modes',()=>{intent.kicked=true;intent.team=team.map(f=>f.id);chooseMode(c,both);});
@@ -200,28 +209,37 @@ function renderCasting(add){
    $('dl-controls').lastElementChild.disabled=!chosen&&(selected.length>=limit||intent.team?.includes(ally.id)||intent.harmony===ally.id||intent.sneak===ally.id);
   }
  }
- const replicate=Engine.replicateCost(state,0,c);
- if(replicate){
-  const count=intent.replicate||0;
+ const repeatCosts=[['replicate','Replicate',Engine.replicateCost(state,0,c)],['squad','Squad',Engine.support(c).squad]];
+ for(const [key,label,cost] of repeatCosts)if(cost){
+  const count=intent[key]||0;
   const change=n=>{
-   intent.replicate=n;intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
+   intent[key]=n;intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
   };
-  add('Remove one Replicate payment · '+count+' selected',()=>change(count-1));
+  add('Remove one '+label+' payment · '+count+' selected',()=>change(count-1));
   $('dl-controls').lastElementChild.disabled=count===0;
-  add('Replicate · add '+replicate,()=>change(count+1));
+  add(label+' · add '+cost,()=>change(count+1));
   $('dl-controls').lastElementChild.disabled=count>=30||!Engine.payment(Engine.payingPlayer(state,0,c,intent),
-   Engine.costFor(state,0,c,intent.target,{...intent,replicate:count+1}));
+   Engine.costFor(state,0,c,intent.target,{...intent,[key]:count+1}));
  }
- const opt=Engine.support(c).optCost,kname=opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt==='sacrifice'?['Kicked','Kick it · sacrifice a permanent']:opt==='teamwork'?['Teamwork selected','Teamwork · total power '+Engine.support(c).teamwork]:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
- const sacrifices=['bargain','sacrifice'].includes(opt)?Engine.kickerChoices(state,0,c):null;
+ const opt=Engine.support(c).optCost,ev=Engine.support(c).evidenceN,kname=opt==='evidence'?['Evidence selected','Collect evidence '+ev]:opt==='blight'?['Blight '+Engine.support(c).blightN,'Blight '+Engine.support(c).blightN+' · put counters on a creature you control']:opt==='bargain'?['Bargained','Bargain · sacrifice an artifact, enchantment or token']:opt==='sacrifice'?['Kicked','Kick it · sacrifice a permanent']:opt==='teamwork'?['Teamwork selected','Teamwork · total power '+Engine.support(c).teamwork]:opt?.startsWith('gift-')?['Gift promised','Promise the gift · opponent gets '+(opt==='gift-card'?'a card':opt==='gift-fish'?'a tapped Fish':'a '+opt[5].toUpperCase()+opt.slice(6))]:Engine.support(c).offspring?['Offspring paid','Offspring · +'+kicker]:['Kicked','Kick it · +'+kicker];
+ const sacrifices=['bargain','sacrifice','blight'].includes(opt)?Engine.kickerChoices(state,0,c):null;
  const team=opt==='teamwork'?Engine.teamworkPlan(state,0,c):null;
- if(kicker&&!Engine.support(c).teamworkModes&&(!sacrifices||sacrifices.length)&&(opt!=='teamwork'||team))add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{
+ if(kicker&&!Engine.support(c).teamworkModes&&!Engine.support(c).blightModes&&(!sacrifices||sacrifices.length)&&(opt!=='teamwork'||team)&&(!ev||Engine.evidencePlan(state,0,c,ev)))add(intent.kicked?kname[0]+' ✓ · tap to remove':kname[1],()=>{
   intent.kicked=!intent.kicked;intent.needsTarget=!!Engine.targetKind(c,intent.mode,intent.kicked);
   intent.kickSac=intent.kicked?sacrifices?.[0]?.id:null;
+  if(ev)intent.evidence=intent.kicked?Engine.evidencePlan(state,0,c,ev):null;
   intent.team=intent.kicked&&team?team.map(f=>f.id):null;
   if(intent.picks?.length||intent.target&&!Engine.targets(state,0,c,intent.mode,intent.kicked).includes(intent.target)){intent.target=null;intent.picks=[];}
   intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
  });
+ if(intent.kicked&&ev){
+  const selected=intent.evidence||[];
+  add('Evidence · '+Engine.evidenceValue(state,0,selected)+' / '+ev+' mana value',()=>{});
+  $('dl-controls').lastElementChild.disabled=true;
+  for(const card of Engine.evidenceCards(state,0,c))add((selected.includes(card.id)?'✓ ':'')+card.name+' · '+(card.cmc??0),()=>{
+   intent.evidence=selected.includes(card.id)?selected.filter(id=>id!==card.id):[...selected,card.id];render();
+  });
+ }
  if(intent.kicked&&team)for(const ally of Engine.teamworkChoices(state,0)){
   add((intent.team.includes(ally.id)?'✓ ':'')+ally.name+' · '+Engine.pw(ally)+' power',()=>{
    intent.team=intent.team.includes(ally.id)?intent.team.filter(id=>id!==ally.id):[...intent.team,ally.id];
@@ -230,16 +248,16 @@ function renderCasting(add){
   });
  }
  if(intent.kicked&&sacrifices?.length)for(const permanent of sacrifices){
-  add((intent.kickSac===permanent.id?'✓ ':'')+'Sacrifice '+permanent.name,()=>{
+  add((intent.kickSac===permanent.id?'✓ ':'')+(opt==='blight'?'Blight ':'Sacrifice ')+permanent.name,()=>{
    intent.kickSac=permanent.id;
    intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];
    render();
   });
  }
  {const bb=Engine.support(c).buyback;if(bb)add(intent.buyback?'Buyback ✓ · tap to remove':'Buyback · +'+bb,()=>{intent.buyback=!intent.buyback;intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();});}
- if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;intent.picks=[];if(Engine.support(c).teamworkModes){intent.kicked=false;intent.team=null;}render();});
+ if(Engine.support(c).modes)add('Change mode',()=>{intent.needsMode=true;intent.mode=null;intent.modeSel=[];intent.target=null;intent.picks=[];if(Engine.support(c).teamworkModes||Engine.support(c).blightModes){intent.kicked=false;intent.team=null;intent.kickSac=null;}render();});
  add('Confirm payment & cast',confirmCast);
- const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||!intent.byHand&&!Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c,0,castZone(c),intent);
+ const button=$('dl-controls').querySelector('.dl-primary');if(button)button.disabled=needsTarget||intent.kicked&&!!ev&&Engine.evidenceValue(state,0,intent.evidence)<ev||!intent.byHand&&!Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent),intent.payment)||!canPlay(c,0,castZone(c),intent);
  add('Cancel casting',()=>{intent=null;render();});
 }
 function selectBlocker(id,attacker){
@@ -263,7 +281,7 @@ function interactCard(c,context){
  if(needsExtra()){if(p===0&&targetsNow().includes(c.id)){const picks=intent.extra||[];intent.extra=intentExile()?(picks.includes(c.id)?picks.filter(id=>id!==c.id):[...picks,c.id]):c.id;intent.payment=Engine.payment(state.players[0],Engine.costFor(state,0,myCast(intent.id),intent.target,intent))||[];render();}else $('dl-feedback').textContent='Choose one of the glowing cards.';return;}
  if(intent){if(intent.needsTarget&&!intent.target&&targetsNow().includes(c.id))chooseTarget(c.id);else if(p===0&&zone==='field'&&(Engine.manaColors(c).length||Engine.hasConvoke(state,0,myCast(intent.id)||{})&&Engine.isCreature(c)||Engine.support(myCast(intent.id)||{}).improvise&&/\bArtifact\b/.test(c.type_line||''))&&!c.tapped){intent.payment=intent.payment.includes(c.id)?intent.payment.filter(id=>id!==c.id):[...intent.payment,c.id];render();}else if(intent.needsTarget&&!intent.target)chooseTarget(c.id);return;}
  if(state.phase==='opening'&&zone==='hand'&&!state.players[p].kept&&(p===0||state.mode==='manual')){if(!state.players[p].mulligans){inspect(c,context);return;}bottom=bottom.includes(c.id)?bottom.filter(id=>id!==c.id):[...bottom,c.id];render();return;}
- if(rulesTable()&&state.phase==='attack'&&state.active===0&&p===0&&zone==='field'&&Engine.canAttack(c,state.players[state.players.length>2?attackDef:1])){attacks=attacks.includes(c.id)?attacks.filter(id=>id!==c.id):[...attacks,c.id];render();return;}
+ if(rulesTable()&&state.phase==='attack'&&state.active===0&&p===0&&zone==='field'&&Engine.canAttack(c,state.players[state.players.length>2?attackDef:1],state)){attacks=attacks.includes(c.id)?attacks.filter(id=>id!==c.id):[...attacks,c.id];render();return;}
  if(rulesTable()&&iBlock()&&zone==='field'){
   if(p===0&&!c.tapped&&Engine.isCreature(c)){pendingBlocker=pendingBlocker===c.id?null:c.id;render();return;}
   if(p===state.active&&pendingBlocker&&state.attackers.includes(c.id)&&(state.defOf?.[c.id]??0)===0){const why=Engine.blockProblem(state.players[0].field.find(x=>x.id===pendingBlocker),c);if(why){$('dl-feedback').textContent=why;return;}selectBlocker(pendingBlocker,c.id);return;}
@@ -295,7 +313,7 @@ let lookAway=[];
 function renderTarget(add){
  const T=state.pending;$('dl-prompt').textContent=T.controller===0?'Choose a target · '+T.name.replace(/ · choose a target$/,''):'Opponent is choosing a target…';
  $('dl-feedback').textContent=T.text?T.text.replace(/\([^)]*\)/g,''):'';
- if(T.controller===0&&T.mode==='spellCopy'){
+ if(T.controller===0&&['spellCopy','redirectMany'].includes(T.mode)){
   add('Keep all original targets',()=>act(()=>Engine.targetDone(state,0,'keep-original')));
   if(T.canKeep)add('Keep this original target',()=>act(()=>Engine.targetDone(state,0,'keep-this-target')));
  }
@@ -333,6 +351,31 @@ function renderLook(add){
   add(selected.length?'Sacrifice selected creatures':'Enter without sacrificing',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,selected));});
   return;
  }
+ if(L.mode==='craft'){
+  $('dl-prompt').textContent=L.name+' · Choose '+L.n+' craft material'+(L.n===1?'':'s');
+  $('dl-feedback').textContent=lookAway.length+' selected';
+  for(const choice of L.choices)add((lookAway.includes(choice.id)?'✓ ':'')+choice.label,()=>{
+   if(lookAway.includes(choice.id))lookAway=lookAway.filter(id=>id!==choice.id);
+   else if(L.n===1)lookAway=[choice.id];
+   else if(lookAway.length<L.n)lookAway=[...lookAway,choice.id];
+   render();
+  });
+  const finish=ids=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));};
+  add('Exile materials and craft',()=>finish(lookAway));
+  $('dl-controls').lastElementChild.disabled=lookAway.length!==L.n;
+  add('Cancel crafting',()=>finish([]));
+  return;
+ }
+ if(L.mode==='chooseColors'){
+  $('dl-prompt').textContent=L.name+' · '+(L.n===1?'Choose a color':'Choose one or more colors');
+  $('dl-feedback').textContent='';
+  for(const choice of L.choices)add((lookAway.includes(choice.id)?'✓ ':'')+choice.label,()=>{
+   lookAway=lookAway.includes(choice.id)?lookAway.filter(id=>id!==choice.id):L.n===1?[choice.id]:[...lookAway,choice.id];render();
+  });
+  add('Confirm colors',()=>{const colors=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,colors));});
+  $('dl-controls').lastElementChild.disabled=!lookAway.length;
+  return;
+ }
  if(L.mode==='effectChoice'||L.mode==='recruitAura'||L.mode==='entryChoice'){
   $('dl-prompt').textContent=L.name+' · choose one';
   $('dl-feedback').textContent='';
@@ -358,7 +401,7 @@ function renderLook(add){
  }
  if(L.mode==='payOffer'){
   $('dl-prompt').textContent=L.name+' · pay the optional cost?';$('dl-feedback').textContent='';
-  add('Pay '+L.cost+(L.life?' and '+L.life+' life':''),()=>act(()=>Engine.lookDone(state,L.controller,['pay'])));
+  add(L.payLabel||'Pay '+L.cost+(L.life?' and '+L.life+' life':''),()=>act(()=>Engine.lookDone(state,L.controller,['pay'])));
   add('Decline',()=>act(()=>Engine.lookDone(state,L.controller,[])));return;
  }
  if(L.mode==='selectTop'||L.mode==='orderTop'){
@@ -384,6 +427,17 @@ function renderLook(add){
   const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=L.ids.map(id=>cards.find(c=>c.id===id)).filter(Boolean).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+(chosen===c.id)+'"')).join('');$('dl-controls').prepend(g);return;
  }
  const discard=L.mode==='discard',search=L.mode==='search',putback=L.mode==='putback',arrange=L.mode==='arrange',fromHand=discard||putback;
+ if(L.mode==='evidence'){
+  const value=Engine.evidenceValue(state,L.controller,lookAway);
+  $('dl-prompt').textContent=L.name+' · Collect evidence '+L.n;
+  $('dl-feedback').textContent=value+' mana value selected. Tap graveyard cards to change the selection.';
+  const done=ids=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));};
+  add('Exile selected cards',()=>done(lookAway.slice()));$('dl-controls').lastElementChild.disabled=value<L.n;
+  if(L.optional)add(L.kindName==='activation'?'Cancel activation':'Decline',()=>done([]));
+  const g=document.createElement('div');g.className='dl-gallery dl-look';
+  g.innerHTML=x.graveyard.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');
+  $('dl-controls').prepend(g);return;
+ }
  if(L.mode==='recoverMilled'){
   $('dl-prompt').textContent=L.name+' · Choose up to '+L.n+'.';$('dl-feedback').textContent='';
   add('Confirm · Return '+lookAway.length+' to hand',()=>{const pick=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
@@ -427,7 +481,7 @@ function cardActions(c,zone,button){
  if(zone==='field'&&prof.station)for(const worker of Engine.stationChoices(state,0,c)){
   button('Station · tap '+worker.name,()=>act(()=>Engine.station(state,0,c.id,worker.id)),true);
  }
- if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['dash','Dash'],['evoke','Evoke'],['prowl','Prowl'],['freerunning','Freerunning'],['surge','Surge']]){
+ if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['awaken','Awaken'],['dash','Dash'],['evoke','Evoke'],['prowl','Prowl'],['freerunning','Freerunning'],['surge','Surge']]){
   if(!prof[alt]||!myCast(c.id))continue;
   const opts={alt};button(label+' '+prof[alt],()=>beginCast(c,null,true,opts),canPlay(c,0,castZone(c),opts));
  }
@@ -477,6 +531,7 @@ function cardActions(c,zone,button){
  }
  if(['field','graveyard','hand'].includes(zone))(prof.abilities||[]).forEach((a,i)=>{if((a.zone||'field')!==zone)return;const cost=Engine.activationCost(state,0,c,a),text=(a.powerUp?'Power-up '+(cost||'{0}')+a.text.slice(a.text.indexOf(':')):a.legendaryDiscount?a.text.replace(a.cost,cost||'{0}').split('. This ability costs ')[0]+'.':a.text).replace(/CARDNAME/g,c.name),ok=Engine.canActivate(state,0,c,i);
   if(!a.target&&a.discardCost){for(const h of me.hand)button('Discard '+h.name+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,null,null,h.id)),ok);}
+  else if(a.tapHelper){const helpers=Engine.tapHelpers(me,c);if(!helpers.length)button('Activate · '+text,()=>{},false);else for(const h of helpers)button('Tap '+h.name+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,null,null,h.id)),ok);}
   else if(!a.target&&a.sacKind){const vs=Engine.sacCandidates(me,c,a);if(!vs.length)button('Activate · '+text,()=>{},false);else vs.slice(0,8).forEach(v=>button('Sacrifice '+v.name+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,null,null,v.id)),ok));}
   else if(!a.target)button('Activate · '+text,()=>act(()=>Engine.activate(state,0,c.id,i)),ok);
   else for(const t of Engine.targets(state,0,{...c,source:c.id,abilityProfile:{target:a.target}}))button('Activate → '+name(t)+' · '+text,()=>act(()=>Engine.activate(state,0,c.id,i,t)),ok);});
