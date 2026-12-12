@@ -2564,6 +2564,60 @@ for(const boosted of [false,true]){
  s.phase="end";both(s);assert.equal(monument.animation,undefined);
 }
 
+// The equipped attack can only target a creature controlled by the attacked seat.
+{
+ const s=table();s.players.push({...E.clone(s.players[1]),field:[]});
+ const attacker=put(s,0,elf("Attacker")),other=put(s,1,goblin("Other opponent"));
+ const blocker=put(s,2,goblin("Defender"));
+ const lasso=put(s,0,{name:"Thunder Lasso",type_line:"Artifact — Equipment",mana_cost:"{3}",
+  oracle_text:"Equipped creature gets +1/+1.\nWhenever equipped creature attacks, tap target creature defending player controls.\nEquip {2}"},
+  "field",{attachedTo:attacker.id});
+ assert.notEqual(kind(lasso),"manual");
+ toCombat(s);E.attack(s,0,[attacker.id],{[attacker.id]:"player2"});
+ assert.deepEqual(s.pending.ids,[blocker.id]);
+ E.targetDone(s,0,blocker.id);
+ for(let i=0;i<3;i++)E.pass(s,s.priority);
+ assert.ok(blocker.tapped);assert.ok(!other.tapped);
+}
+
+// The graveyard activation exiles its source as a cost and targets another card.
+{
+ const s=table(),target=put(s,0,elf("Fallen"),"graveyard");
+ const agent=put(s,0,creature("Bonebind Orator","{B}",1,1,
+  "{0}, Exile this card from your graveyard: Return another target creature card from your graveyard to your hand."),"graveyard");
+ assert.throws(()=>E.activate(s,0,agent.id,0,agent.id),/legal target/);
+ E.activate(s,0,agent.id,0,target.id);assert.ok(s.players[0].exile.includes(agent));
+ both(s);assert.ok(s.players[0].hand.includes(target));
+}
+
+// The card is discarded as a cost before the draw resolves.
+{
+ const s=table(),discard=put(s,0,forest,"hand");
+ const knight=put(s,0,creature("Charging Strifeknight","{1}{R}",2,2,"{T}, Discard a card: Draw a card."));
+ E.activate(s,0,knight.id,0,null,null,discard.id);
+ assert.ok(knight.tapped);assert.ok(s.players[0].graveyard.includes(discard));
+ assert.equal(s.players[0].hand.length,0);
+ both(s);assert.equal(s.players[0].hand.length,1);
+}
+
+// The target deals the damage, including lifelink for its own controller.
+{
+ const s=table(),target=put(s,1,creature("Receiver","{W}",3,2,"Lifelink"));
+ const spell=put(s,0,{name:"Justice Strike",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Target creature deals damage to itself equal to its power."},"hand");
+ E.cast(s,0,spell.id,target.id);both(s);
+ assert.ok(s.players[1].graveyard.includes(target));assert.equal(s.players[1].life,23);
+}
+
+// A flying-only sweeper leaves grounded creatures untouched.
+{
+ const s=table(),flyer=put(s,0,creature("Flyer","{U}",2,2,"Flying")),grounded=put(s,1,goblin("Grounded"));
+ const spell=put(s,0,{name:"Needle Storm",type_line:"Sorcery",mana_cost:"{0}",
+  oracle_text:"Needle Storm deals 4 damage to each creature with flying."},"hand");
+ E.cast(s,0,spell.id);both(s);
+ assert.ok(s.players[0].graveyard.includes(flyer));assert.ok(s.players[1].field.includes(grounded));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
