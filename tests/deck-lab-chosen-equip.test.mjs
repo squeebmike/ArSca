@@ -2864,6 +2864,37 @@ for(const boosted of [false,true]){
  both(s);E.block(s,1,{});assert.equal(E.canCastNow(s,0,panic),false);
 }
 
+// An artifact arriving under this player’s control lets the Sentry attack.
+{
+ const s=table();
+ const sentry=put(s,0,creature("Shipwreck Sentry","{1}{U}",3,3,
+  "Defender\nAs long as an artifact entered the battlefield under your control this turn, Shipwreck Sentry can attack as though it didn’t have defender."));
+ const land=put(s,0,{name:"Bridge",type_line:"Artifact Land",oracle_text:"{T}: Add {C}."},"hand");
+ assert.ok(!E.canAttack(sentry,s.players[1],s));E.land(s,0,land.id);
+ assert.ok(E.canAttack(sentry,s.players[1],s));assert.ok(E.has(sentry,"defender"));
+ toCombat(s);E.attack(s,0,[sentry.id]);assert.deepEqual(s.attackers,[sentry.id]);
+}
+
+// A wheel discards the old hands and draws seven cards for each player.
+{
+ const s=table(),ours=put(s,0,forest,"hand"),theirs=put(s,1,mountain,"hand");
+ const wheel=put(s,0,{name:"Wheel of Fortune",type_line:"Sorcery",mana_cost:"{0}",
+  oracle_text:"Each player discards their hand, then draws seven cards."},"hand");
+ E.cast(s,0,wheel.id);both(s);
+ assert.deepEqual(s.players.map(p=>p.hand.length),[7,7]);
+ assert.ok(s.players[0].graveyard.includes(ours));assert.ok(s.players[1].graveyard.includes(theirs));
+}
+
+// A graveyard shuffle moves only the target player’s graveyard.
+{
+ const s=table(),ours=put(s,0,forest,"graveyard"),theirs=put(s,1,mountain,"graveyard");
+ const spell=put(s,0,{name:"Clear the Mind",type_line:"Sorcery",mana_cost:"{0}",
+  oracle_text:"Target player shuffles their graveyard into their library.\nDraw a card."},"hand");
+ E.cast(s,0,spell.id,"player1");both(s);
+ assert.ok(s.players[1].library.includes(theirs));assert.equal(s.players[1].graveyard.length,0);
+ assert.ok(s.players[0].graveyard.includes(ours));assert.equal(s.players[0].hand.length,1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
