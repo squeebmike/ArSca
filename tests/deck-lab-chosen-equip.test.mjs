@@ -2511,7 +2511,7 @@ for(const boosted of [false,true]){
  E.cast(s,1,spell.id,card.id);both(s);both(s);
  assert.ok(s.players[0].field.includes(card));
  const removal={name:'Removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target nonwhite creature.'};
- assert.ok(!E.targets(s,1,removal).some(c=>c.id===card.id));
+ assert.ok(!E.targets(s,1,removal).includes(card.id));
  assert.deepEqual(card.colorChanges[0].colors,['W']);
 }
 
@@ -2529,6 +2529,39 @@ for(const boosted of [false,true]){
  assert.deepEqual(card.colorChanges.at(-1).colors,['W','U']);
  s.phase='end';both(s);
  assert.deepEqual(card.colorChanges.map(change=>change.colors),[['R']]);
+}
+
+// Paid mana abilities skip the stack.
+{
+ const s=table();lands(s,0,forest,2);
+ const fixer=put(s,0,{name:"Signpost Scarecrow",type_line:"Artifact Creature — Scarecrow",mana_cost:"{4}",power:"2",toughness:"4",oracle_text:"Vigilance\n{2}: Add one mana of any color."});
+ E.activate(s,0,fixer.id,0);
+ assert.equal(s.stack.length,0);assert.equal(s.players[0].pool.length,1);
+ assert.equal(s.players[0].field.filter(c=>E.isLand(c)&&c.tapped).length,2);
+}
+
+// Selvala produces one color, counting equal creature powers only once.
+{
+ const s=table();
+ const selvala=put(s,0,creature("Selvala, Eager Trailblazer","{2}{G}{W}",4,5,"{T}: Choose a color. Add one mana of that color for each different power among creatures you control."));
+ put(s,0,elf("First",2,2));put(s,0,elf("Second",2,2));
+ E.activate(s,0,selvala.id,0);
+ assert.equal(s.stack.length,0);assert.ok(selvala.tapped);
+ assert.equal(s.pending.mode,"effectChoice");E.lookDone(s,0,["U"]);
+ assert.deepEqual(s.players[0].pool.map(unit=>unit.cols),[["U"],["U"]]);
+}
+
+// A Monument remains an artifact and loses its creature characteristics at cleanup.
+{
+ const s=table();lands(s,0,island,5);lands(s,0,forest,1);
+ const monument=put(s,0,{name:"Dromoka Monument",type_line:"Artifact",mana_cost:"{3}",
+  oracle_text:"{T}: Add {G} or {W}.\n{4}{G}{W}: Dromoka Monument becomes a 4/4 green and white Dragon artifact creature with flying until end of turn."});
+ lands(s,0,{name:"Plains",type_line:"Basic Land — Plains",oracle_text:"{T}: Add {W}."},1);
+ E.activate(s,0,monument.id,0);both(s);
+ assert.deepEqual([E.pw(monument),E.tg(monument)],[4,4]);assert.ok(E.has(monument,"flying"));
+ const remove={name:"Removal",type_line:"Instant",mana_cost:"{0}",oracle_text:"Destroy target artifact."};
+ assert.ok(E.targets(s,1,remove).includes(monument.id));
+ s.phase="end";both(s);assert.equal(monument.animation,undefined);
 }
 
 // The page strips the payment marker and offers graveyard lands.
