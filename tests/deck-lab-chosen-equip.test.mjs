@@ -2501,6 +2501,36 @@ for(const boosted of [false,true]){
  assert.equal(E.pw(ally),3);assert.equal(E.pw(enemy),1);
 }
 
+// Changing a permanent spell's color carries through to the battlefield.
+{
+ const s=table();
+ const card=put(s,0,creature('Receiver','{R}',2,2),'hand');
+ const spell=put(s,1,{name:'Chaoslace',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target spell or permanent becomes white.'},'hand');
+ lands(s,0,mountain,1);
+ E.cast(s,0,card.id);E.pass(s,0);
+ E.cast(s,1,spell.id,card.id);both(s);both(s);
+ assert.ok(s.players[0].field.includes(card));
+ const removal={name:'Removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target nonwhite creature.'};
+ assert.ok(!E.targets(s,1,removal).some(c=>c.id===card.id));
+ assert.deepEqual(card.colorChanges[0].colors,['W']);
+}
+
+// A temporary color choice overrides the earlier effect until cleanup.
+{
+ const s=table(),card=put(s,0,elf('Receiver'));
+ const color=(name,line)=>put(s,0,{name,type_line:'Instant',mana_cost:'{0}',oracle_text:line},'hand');
+ const lace=color('Lace','Target permanent becomes red.');
+ E.cast(s,0,lace.id,card.id);both(s);
+ const shift=color('Shift','Target creature becomes the color or colors of your choice until end of turn.');
+ E.cast(s,0,shift.id,card.id);both(s);
+ assert.equal(s.pending.mode,'chooseColors');
+ assert.throws(()=>E.lookDone(s,0,['W','W']),/distinct colors/);
+ E.lookDone(s,0,['W','U']);
+ assert.deepEqual(card.colorChanges.at(-1).colors,['W','U']);
+ s.phase='end';both(s);
+ assert.deepEqual(card.colorChanges.map(change=>change.colors),[['R']]);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

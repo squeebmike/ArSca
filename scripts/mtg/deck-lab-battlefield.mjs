@@ -333,6 +333,16 @@ function renderLook(add){
   add(selected.length?'Sacrifice selected creatures':'Enter without sacrificing',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,selected));});
   return;
  }
+ if(L.mode==='chooseColors'){
+  $('dl-prompt').textContent=L.name+' · '+(L.n===1?'Choose a color':'Choose one or more colors');
+  $('dl-feedback').textContent='';
+  for(const choice of L.choices)add((lookAway.includes(choice.id)?'✓ ':'')+choice.label,()=>{
+   lookAway=lookAway.includes(choice.id)?lookAway.filter(id=>id!==choice.id):L.n===1?[choice.id]:[...lookAway,choice.id];render();
+  });
+  add('Confirm colors',()=>{const colors=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,colors));});
+  $('dl-controls').lastElementChild.disabled=!lookAway.length;
+  return;
+ }
  if(L.mode==='effectChoice'||L.mode==='recruitAura'||L.mode==='entryChoice'){
   $('dl-prompt').textContent=L.name+' · choose one';
   $('dl-feedback').textContent='';

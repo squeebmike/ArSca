@@ -109,6 +109,11 @@ export function createDeckLabServerEngine(){
    return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),type:m[3],colors:[],kw:['haste'],targeted:true,persistent:true},target:'perm-own:land'};
   if(/^attach CARDNAME to target creature you control$/i.test(t))return {e:{t:'attach'},target:'creature-own'};
   if(/^you may cast sorcery spells this turn as though they had flash$/i.test(t))return {e:{t:'sorceryFlash'}};
+  if(m=/^target (spell or permanent|permanent|creature) becomes (white|blue|black|red|green|the color(?: or colors)? of your choice)( in addition to its other colors)?(?: and (gets ([+-]\d+)\/([+-]\d+)|gains (.+?)))?( until end of turn)?$/i.exec(t)){
+   const type=m[1].toLowerCase(),picked=m[2].toLowerCase(),kw=m[7]?kwList(m[7]):[];
+   if(kw)return {e:{t:'colorChange',color:COLOR_OF[picked],many:picked.includes('or colors'),add:!!m[3],temporary:!!m[8],
+    p:Number(m[5]||0),q:Number(m[6]||0),kw},target:type==='spell or permanent'?'either:spell|perm:permanent':type==='creature'?'creature':'perm:permanent'};
+  }
   if(m=/^switch (target creature|CARDNAME)['’]s power and toughness until end of turn$/i.exec(t))
    return {e:{t:'switchStats',self:/^CARDNAME$/i.test(m[1])},target:/^target/i.test(m[1])?'creature':null};
   if(m=/^CARDNAME can['’]t be blocked by creatures with power (\d+) or less this turn$/i.exec(t))
@@ -773,6 +778,12 @@ export function createDeckLabServerEngine(){
   if(spawn){
    const rest=spawn[5]?effects(spawn[5]):{effects:[]};
    if(rest&&!rest.target)return {target:null,effects:[{t:'tokens',n:num(spawn[1]),p:Number(spawn[2]),q:Number(spawn[3]),name:'Eldrazi '+spawn[4],kw:[],oracle:'Sacrifice this creature: Add {C}.'},...rest.effects]};
+  }
+  const colorTap=/^(.+?)\. (Tap|Untap) that creature\.(?: (.+))?$/i.exec(text);
+  if(colorTap){
+   const r=effect(colorTap[1]),tail=colorTap[3]?effects(colorTap[3]):{effects:[]};
+   if(r?.e.t==='colorChange'&&r.target==='creature'&&tail&&!tail.target)
+    return {target:r.target,effects:[r.e,{t:colorTap[2].toLowerCase()==='tap'?'tap':'untapTarget'},...tail.effects]};
   }
   const splitPump=/^(Target creature gets [+-]\d+\/[+-]\d+ until end of turn)\. Another (target creature gets [+-]\d+\/[+-]\d+ until end of turn)\.?$/i.exec(text);
   if(splitPump)return {target:['creature','creature'],effects:splitPump.slice(1).map((line,slot)=>({...effect(line).e,slot}))};
@@ -2336,7 +2347,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function placeInGraveyard(s,x,cards){
   const grave=[];
   for(const c of cards){
-   delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;
+   delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;delete c.colorChanges;
    if(support(c).shuffleInstead)shuffleInstead(s,x,c);
    else if(x.graveExileTurn===s.turn){x.exile.push(c);log(s,c.name+' is exiled.');}
    else grave.push(c);
@@ -2824,9 +2835,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return delved(s,p,c,cost).cost+(hasConvoke(s,p,c)?'{convoke}':'')+(support(c).improvise?'{improvise}':'')+(s.players[p]?.field.some(f=>support(f).spendOnly)&&!support(c).isAdventure?'{for:'+c.id+'}':'');}
  function delveCards(s,p,c){const rank=g=>(/\bLand\b/.test(g.type_line||'')?0:support(g).flashback||g.layout==='transform'?3:/\bCreature\b/.test(g.type_line||'')?2:1);return s.players[p].graveyard.filter(g=>g.id!==c.id).slice().sort((a,b)=>rank(a)-rank(b));}
  function delved(s,p,c,cost){if(!support(c).delve)return {cost,n:0};let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});const n=Math.min(gen,delveCards(s,p,c).length);return {cost:(gen-n?'{'+(gen-n)+'}':'')+rest,n};}
+ function cardColors(c){
+  const colors=printedOrAnimatedColors(c);
+  const after=c.animation?.colors.length?c.animation.stamp||0:0;
+  return (c.colorChanges||[]).reduce((current,change)=>change.stamp<=after?current:
+   change.add?[...new Set([...current,...change.colors])]:change.colors,colors);
+ }
  const colorsOf=c=>{const k=cardColors(c);return k.length?k:(c.colors||[]).filter(x=>ANY_COLOR.includes(x));};
  const roomCosts=c=>c.card_faces.filter((f,i)=>c.roomDoors&(1<<i)).map(f=>f.mana_cost).join('');
- const cardColors=c=>c.animation?.colors.length?c.animation.colors:(support(c).kw||[]).includes('devoid')?[]:c.token_color!=null?
+ const printedOrAnimatedColors=c=>c.animation?.colors.length?c.animation.colors:(support(c).kw||[]).includes('devoid')?[]:c.token_color!=null?
   [...new Set(String(c.token_color).toLowerCase().split(/[^a-z]+/).map(color=>COLOR_OF[color]).filter(Boolean))]:[...new Set([...(c.roomDoors!==undefined?roomCosts(c):costOf(c)).matchAll(/\{([^}]+)\}/g)]
   .flatMap(m=>m[1].split('/').filter(k=>ANY_COLOR.includes(k))))];
  function costForBase(s,p,c,target,opts){
@@ -2941,6 +2958,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   Object.assign(c,printed);
  }
  function revealDeparture(s,c){
+  delete c.colorChanges;
   if(!c.hiddenFace)return;
   revealFace(c);log(s,'Face-down card revealed: '+c.name+'.');
  }
@@ -3650,6 +3668,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else apply(s,p,source,L.rest,L.target);
    check(s);return;
   }
+  if(L.mode==='chooseColors'){
+   if(!away.length||away.length>L.n||new Set(away).size!==away.length)throw Error('Choose '+(L.n===1?'one color':'one or more distinct colors')+'.');
+   s.pending=null;changeColors(s,L.card,L.choice,away);
+   apply(s,p,L.source,L.rest,L.target);check(s);return;
+  }
   if(L.mode==='recoverMilled'){
    if(away.length>L.n||new Set(away).size!==away.length)throw Error('Choose up to '+L.n+' distinct cards.');
    s.pending=null;recoverMilled(s,p,away);
@@ -3797,6 +3820,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const c=onField(s,source.id);
    if(c&&c.entrySerial===e.entry)addCounters(c,{'+1/+1':e.counters});
   }
+ }
+ function changeColors(s,id,e,colors){
+  const card=onField(s,id)||s.stack.find(item=>!item.ability&&item.card.id===id)?.card;
+  if(!card)return;
+  (card.colorChanges||=[]).push({colors,add:e.add,temporary:e.temporary,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)});
+  if(e.p||e.q){card.boost=(card.boost||0)+e.p;card.tboost=(card.tboost||0)+e.q-e.p;}
+  if(e.kw.length)(card.tempKw||=[]).push(...e.kw);
  }
  function resolveEffectChoice(s,p,L,id){
   if(L.choice.t==='beholdOffer'){
@@ -4303,6 +4333,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      const actor=live&&live.entrySerial===e.actor.entrySerial?live:e.actor;
      const owner=s.players.findIndex(x=>x.field.includes(actor));
      hit(s,actor,victim,e.n,owner>=0?owner:p);
+    }
+    continue;
+   }
+   if(e.t==='colorChange'){
+    if(!t&&!s.stack.some(item=>!item.ability&&item.card.id===target))continue;
+    if(e.color)changeColors(s,target,e,[e.color]);
+    else if(s.mode==='bot'&&p===1)changeColors(s,target,e,[bestColor(s,p)]);
+    else{
+     const choices=Object.entries(COLOR_OF).map(([color,id])=>({id,label:cap(color)}));
+     s.pending={kind:'look',mode:'chooseColors',controller:p,ids:[...ANY_COLOR],choices,n:e.many?5:1,name:source.name,card:target,
+      choice:e,source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
     }
     continue;
    }
@@ -5034,7 +5075,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   s.pending=T;return true;
  }
  function beginSpellCopy(s,p,spell,rest,source,target,deferred){
-  const copy=clone(spell);copy.copy=true;copy.controller=p;
+  const copy=clone(spell);copy.copy=true;copy.controller=p;delete copy.card.colorChanges;
   copy.card.id='spell-copy-'+(s.spellCopySerial=(s.spellCopySerial||0)+1);copy.card.owner=p;delete copy.card.isCommander;
   for(const flag of ['flashback','buyback','rebound','fromGrave'])delete copy[flag];
   const kind=targetKind(copy.card,copy.mode,copy.kicked);
@@ -5162,7 +5203,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(gift)giveGift(s,item.giftTo,gift);
     apply(s,p,c,fx,legal);log(s,c.name+' resolves.');
    }else log(s,'Target is no longer legal; '+c.name+' does not resolve.');
-   c.xPaid=0;
+   c.xPaid=0;delete c.colorChanges;
    if(prof.isOverload||prof.strivePaid!=null)delete c.abilityProfile;
    const adv=!!prof.isAdventure;
    if(adv){delete c.abilityProfile;c.onAdventure=!item.countered;log(s,c.name+' goes on an adventure (cast the creature from exile later).');}
@@ -5314,7 +5355,7 @@ s.thatPlayer=dp;if(s.result)break;
   else if(s.phase==='draw'){s.phase='main1';for(const c of s.players[s.active].field.slice())if(support(c).saga&&!s.pending)lore(s,s.active,c);check(s);}
   s.priority=s.active;s.passes=0;phaseTriggers(s);
  }
- function closeTurnEffects(s){for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.switched;delete c.tempSubtypes;delete c.backupGrants;delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
+ function closeTurnEffects(s){for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.tempSubtypes;delete c.backupGrants;delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
  function untapDuringOpponentTurn(s){
   for(const [seat,x] of s.players.entries()){
    if(seat===s.active||x.eliminated)continue;
