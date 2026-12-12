@@ -2689,6 +2689,75 @@ for(const boosted of [false,true]){
  assert.equal(E.costFor(s,0,finisher),"{3}{R}{R}");
 }
 
+// Setting base stats preserves counters and pumps and expires at cleanup.
+{
+ const s=table(),card=put(s,0,elf("Receiver",5,6),"field",{counters:{"+1/+1":2}});
+ const spell=put(s,0,{name:"Diminish",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Target creature has base power and toughness 1/1 until end of turn."},"hand");
+ const boost=put(s,0,{name:"Boost",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Target creature gets +2/+0 until end of turn."},"hand");
+ E.cast(s,0,boost.id,card.id);both(s);E.cast(s,0,spell.id,card.id);both(s);
+ assert.deepEqual([E.pw(card),E.tg(card)],[5,3]);
+ s.phase="end";both(s);assert.deepEqual([E.pw(card),E.tg(card)],[7,8]);
+}
+
+// Alliance goes on the stack when another creature enters.
+{
+ const s=table();
+ const avatar=put(s,0,{...creature("East Wind Avatar","{2}{R}",2,3,
+  "Alliance — Whenever another creature you control enters, East Wind Avatar gets +1/+0 until end of turn."),keywords:["Alliance"]});
+ const newcomer=put(s,0,creature("Newcomer","{0}",2,2),"hand");
+ E.cast(s,0,newcomer.id);both(s);assert.equal(s.stack.length,1);assert.equal(E.pw(avatar),2);
+ both(s);assert.equal(E.pw(avatar),3);
+}
+
+// A two-color counter can target either stated color.
+{
+ const s=table();lands(s,0,mountain,1);lands(s,0,forest,1);lands(s,0,island,1);
+ const counter={name:"Flashfreeze",type_line:"Instant",mana_cost:"{0}",oracle_text:"Counter target red or green spell."};
+ for(const [color,valid] of [["R",true],["G",true],["U",false]]){
+  const spell=put(s,0,creature("Creature","{"+color+"}",2,2),"hand");
+  E.cast(s,0,spell.id);assert.equal(E.targets(s,1,counter).includes(spell.id),valid);both(s);
+ }
+}
+
+// Empower creates a token, then adds loyalty to the existing token on later casts.
+{
+ const s=table();
+ const spell=()=>put(s,0,{name:"No Admittance",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Empower Jace 2.",keywords:["Empower Jace"]},"hand");
+ E.cast(s,0,spell().id);both(s);
+ const jace=s.players[0].field[0];
+ assert.ok(jace.token&&E.isWalker(jace));assert.equal(jace.counters.loyalty,2);
+ assert.equal(E.support(jace).abilities.length,2);
+ E.cast(s,0,spell().id);both(s);assert.deepEqual(s.players[0].field,[jace]);
+ assert.equal(jace.counters.loyalty,4);
+}
+
+// Token doubling leaves the choice of Jace open until loyalty is added.
+{
+ const s=table();
+ put(s,0,{name:"Doubling Season",type_line:"Enchantment",mana_cost:"{4}{G}",
+  oracle_text:"If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."});
+ const spell=put(s,0,{name:"Practice",type_line:"Sorcery",mana_cost:"{0}",oracle_text:"Empower Jace 2."},"hand");
+ E.cast(s,0,spell.id);both(s);
+ const tokens=s.players[0].field.filter(c=>c.token);
+ assert.equal(tokens.length,2);assert.deepEqual(s.pending.ids,tokens.map(c=>c.id));
+ E.lookDone(s,0,[tokens[1].id]);
+ assert.deepEqual(s.players[0].field.filter(c=>c.token),[tokens[1]]);assert.equal(tokens[1].counters.loyalty,2);
+}
+
+// The two predefined tokens have usable mana and counter abilities.
+{
+ const s=table(),target=put(s,0,elf("Receiver"));
+ const spell=put(s,0,{name:"Supplies",type_line:"Sorcery",mana_cost:"{0}",oracle_text:"Create a Heartwood token. Create a Mutagen token."},"hand");
+ E.cast(s,0,spell.id);both(s);
+ const heartwood=s.players[0].field.find(c=>c.name==="Heartwood"),mutagen=s.players[0].field.find(c=>c.name==="Mutagen");
+ assert.deepEqual(E.manaColors(heartwood),["R","G"]);
+ E.activate(s,0,mutagen.id,0,target.id);both(s);
+ assert.equal(target.counters["+1/+1"],1);assert.ok(!s.players[0].field.includes(mutagen));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
