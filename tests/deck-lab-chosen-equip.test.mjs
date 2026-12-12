@@ -2999,6 +2999,43 @@ for(const pays of [false,true]){
  both(s);both(s);both(s);assert.equal(s.players[0].hand.length,3);
 }
 
+// A redirected spell keeps its controller’s targeting restrictions.
+{
+ const s=table();s.active=s.priority=1;
+ const ours=put(s,0,elf("Ours")),first=put(s,1,goblin("First")),second=put(s,1,goblin("Second"));
+ const buff=put(s,1,{name:"Boost",type_line:"Instant",mana_cost:"{0}",oracle_text:"Target creature you control gets +2/+2 until end of turn."},"hand");
+ const redirect=put(s,0,{name:"Bolt Bend",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Change the target of target spell or ability with a single target."},"hand");
+ E.cast(s,1,buff.id,first.id);E.pass(s,1);E.cast(s,0,redirect.id,buff.id);both(s);
+ assert.deepEqual(s.pending.ids,[second.id]);assert.throws(()=>E.targetDone(s,0,ours.id),/legal new target/);
+ E.targetDone(s,0,second.id);assert.equal(s.stack[0].target,second.id);both(s);
+ assert.equal(E.pw(first),2);assert.equal(E.pw(second),4);
+}
+
+// Reroute can change an activated ability and draw a card afterward.
+{
+ const s=table(),caster=put(s,0,creature("Tinkerer","{R}",1,2,"{T}: Tinkerer deals 1 damage to any target."));
+ const reroute=put(s,0,{name:"Reroute",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Change the target of target activated ability with a single target. Draw a card."},"hand");
+ E.activate(s,0,caster.id,0,"player1");
+ const ability=s.stack[0];assert.ok(ability.activated);
+ E.cast(s,0,reroute.id,ability.card.id);both(s);
+ E.targetDone(s,0,"player0");assert.equal(s.players[0].hand.length,1);
+ both(s);assert.equal(s.players[0].life,19);assert.equal(s.players[1].life,20);
+}
+
+// Redirecting a spell to a new opposing target triggers ward.
+{
+ const s=table();s.active=s.priority=1;
+ const ward=put(s,0,creature("Protected","{2}{U}",2,2,"Ward {2}"));
+ const burn=put(s,1,{name:"Spark",type_line:"Instant",mana_cost:"{0}",oracle_text:"Spark deals 2 damage to any target."},"hand");
+ const redirect=put(s,0,{name:"Bolt Bend",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Change the target of target spell or ability with a single target."},"hand");
+ E.cast(s,1,burn.id,"player0");E.pass(s,1);E.cast(s,0,redirect.id,burn.id);both(s);
+ E.targetDone(s,0,ward.id);assert.equal(s.stack.length,2);both(s);
+ assert.equal(s.stack.length,0);assert.ok(s.players[1].graveyard.includes(burn));assert.equal(ward.damage,0);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

@@ -469,6 +469,10 @@ export function createDeckLabServerEngine(){
    return {target:'perm:'+types.join(','),e:{t:'regen',target:true}};
   }
   if(/^untap (?:it|that creature)$/i.test(t))return {e:{t:'untapTarget',ref:true}};
+  if(m=/^change the target of target (spell or ability|spell|activated ability) with a single target$/i.exec(t))
+   return {target:'redirect-single:'+m[1],e:{t:'redirectSingle'}};
+  if(/^copy target permanent spell you control$/i.test(t))
+   return {target:'spell-copy-filter:'+JSON.stringify({type:'permanent',owner:'own'}),e:{t:'copyTargetSpell',keepTargets:true}};
   if(/^target creature can['’]t block this turn$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['cant-block']},target:'creature'};
   if(m=/^all creatures gain (.+?) until end of turn$/i.exec(t)){
    const kw=kwList(m[1]);if(kw)return {e:{t:'pumpAll',who:'all',p:0,q:0,kw}};
@@ -634,6 +638,8 @@ export function createDeckLabServerEngine(){
    target=m[2]?'creature-own':'creature';e={t:'counters',n:num(m[1])};
   }else if(m=/^tap (up to two|one or two|two) target creatures( an opponent controls)?$/i.exec(t)){
    target=m[2]?'creature-opp':'creature';e={t:'tap'};required=m[1];
+  }else if(m=/^(up to two|one or two|two) target creatures can['’]t block this turn$/i.exec(t)){
+   target='creature';e={t:'pump',p:0,q:0,kw:['cant-block']};required=m[1];
   }else if(m=/^(up to two|one or two|two) target creatures (?:each )?get ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t)){
    target='creature';e={t:'pump',p:Number(m[2]),q:Number(m[3]),kw:[]};required=m[1];
   }else if(/^return one or two target attacking creatures to their owners?['’]s? hands?$/i.test(t)){
@@ -875,6 +881,10 @@ export function createDeckLabServerEngine(){
    const r=effects(graveCopy[1]+'. You may choose new targets for the copy.');
    if(r)return {...r,effects:r.effects.map(e=>({...e,twiceFromGrave:true}))};
   }
+  const copyAbility=/^Copy target (instant spell, sorcery spell, activated ability, or triggered ability|activated or triggered ability)( you control)?\. You may choose new targets for the copy\.?$/i.exec(text);
+  if(copyAbility)return {target:'copy-stack-ability:'+(copyAbility[2]?'own':'any')+(copyAbility[1].startsWith('instant')?':spell':''),effects:[{t:'copyTargetSpell',ability:true}]};
+  const redirect=/^Change the target of target (spell or ability|spell|activated ability) with a single target\.(?: You lose life equal to that spell['’]s mana value\.)?$/i.exec(text);
+  if(redirect)return {target:'redirect-single:'+redirect[1],effects:[{t:'redirectSingle',loseLife:/you lose life/i.test(text)}]};
   const copySpell=/^Copy target (?:(instant or sorcery|instant|sorcery|creature|permanent) )?spell( you control| an opponent controls)?( that wasn['’]t cast)?(?: with mana value (\d+) or less)?( twice)?(?:, except that the copy is (red))?(, then return it to its owner['’]s hand)?\. You may choose new targets for (?:that copy|the cop(?:y|ies))\.?$/i.exec(text);
   if(copySpell){
    const [,type,owner,notCast,limit,twice,color,bounce]=copySpell;
@@ -923,7 +933,7 @@ export function createDeckLabServerEngine(){
     {t:'tap',slot:0},{t:'tap',slot:1},{t:'freeze',slot:0},{t:'freeze',slot:1},...rest.effects]};
   }
   const out=[],slots=[];
-  const bindable=e=>['damage','destroy','exile','bounce','pump','tap','freeze','counters','counterSet','untap','drain','counter','copyTargetSpell','exileCard','libraryChoice','phaseOut','suspect','role','controlUntilEnd','untapTarget'].includes(e.t);
+  const bindable=e=>['damage','destroy','exile','bounce','pump','tap','freeze','counters','counterSet','untap','drain','counter','copyTargetSpell','redirectSingle','exileCard','libraryChoice','phaseOut','suspect','role','controlUntilEnd','untapTarget'].includes(e.t);
   for(const s of text.replace(/, then ((?:discard|draw|scry|surveil|mill|create|put|return|exile|you gain|you lose)\b)/gi,'. $1').replace(/\. (If that creature(?: or planeswalker)? would die this turn, exile it instead)/g,'. $1').replace(/^(.+?) and (you (?:gain|lose) \w+ life\.?)$/,(all,a,b)=>effect(all)?all:a+'. '+b).split(/(?<=\.)\s+(?!If that creature)(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter(Boolean)){
    const previous=slots.length-1;
    const same=previous>=0&&/^(?:it|that creature) (?:gets|gains|has) /i.test(s)?effect(s.replace(/^(?:it|that creature) /i,'target creature ')):null;
@@ -2887,6 +2897,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const [limit,value]=kind.split(':'),n=Number(value);
    return s.stack.filter(t=>!t.ability&&t.card.id!==c.id&&(limit==='spell-mv-max'?stackManaValue(t)<=n:stackManaValue(t)===n)).map(t=>t.card.id);
   }
+  if(kind.startsWith('copy-stack-ability:')){
+   const [,owner,spells]=kind.split(':');
+   return s.stack.filter(it=>it.card.id!==c.id&&(owner!=='own'||it.controller===p)&&
+    (it.ability||spells&&/\b(?:Instant|Sorcery)\b/.test(spellTypes(it.card)))).map(it=>it.card.id);
+  }
+  if(kind.startsWith('redirect-single:')){
+   const type=kind.slice('redirect-single:'.length);
+   return s.stack.filter(it=>it.card.id!==c.id&&[].concat(it.target||[]).filter(Boolean).length===1&&
+    (type==='spell or ability'||(type==='spell'?!it.ability:it.activated===true))).map(it=>it.card.id);
+  }
   if(kind.startsWith('spell-copy-filter:')){
    const {type,owner,notCast,limit}=JSON.parse(kind.slice('spell-copy-filter:'.length));
    return s.stack.filter(item=>{
@@ -4149,10 +4169,22 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(count){apply(s,p,source,[{t:'copySpell',spell:e.spell,count},...list.slice(i+1)],allTargets);return;}
     continue;
    }
+   if(e.t==='redirectSingle'){
+    const item=s.stack.find(it=>it.card.id===target);
+    if(!item)continue;
+    const choices=redirectChoices(s,item),loss=e.loseLife?stackManaValue(item):0;
+    if(!choices.length){if(loss)loseLife(s,s.players[p],loss);continue;}
+    if(s.mode==='bot'&&p===1){
+     const best=pickTarget(s,p,item.card,choices);
+     redirectSpell(s,item,best);if(loss)loseLife(s,s.players[p],loss);continue;
+    }
+    s.pending={kind:'target',mode:'redirectSpell',controller:p,ids:choices,name:item.card.name+' · choose a new target',
+     card:item.card.id,source:{id:source.id,name:source.name},loss,rest:list.slice(i+1),target:allTargets};return;
+   }
    if(e.t==='copyTargetSpell'){
-    const spell=s.stack.find(item=>!item.ability&&item.card.id===target);
+    const spell=s.stack.find(item=>(e.ability||!item.ability)&&item.card.id===target);
     if(!spell)continue;
-    const copy={t:'copySpell',spell,count:e.count,color:e.color};
+    const copy={t:'copySpell',spell,count:e.count,color:e.color,keepTargets:e.keepTargets};
     const rest=e.bounce?[{t:'returnStackSpell',id:target},...list.slice(i+1)]:list.slice(i+1);
     apply(s,p,source,[copy,...rest],allTargets);return;
    }
@@ -4172,7 +4204,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const deferred=e.deferred||[];
     for(let left=e.count||1;left>0;left--){
      const remaining=[left>1?{...e,count:left-1,deferred}:{t:'finishSpellCopies',deferred},...list.slice(i+1)];
-     if(beginSpellCopy(s,p,e.spell,remaining,source,allTargets,deferred,e.color))return;
+     if(beginSpellCopy(s,p,e.spell,remaining,source,allTargets,deferred,e))return;
     }
     for(const copy of deferred)onTargets(s,p,copy.target,copy.card.id);
     continue;
@@ -5083,20 +5115,21 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(equipment&&equipment.entrySerial===e.attachEntry&&!isCreature(equipment))equipment.attachedTo=tk.id;
     entered(s,p,tk);
    }log(s,(p?who(s,p)+' creates ':'You create ')+n+(e.tapped?' tapped ':' ')+e.name+' token'+(n>1?'s':'')+'.');}
-   else if(e.t==='graveCounterTax'){
-    const spell=s.stack.find(x=>x.card.id===target);
+   else if(e.t==='graveCounterTax'||e.t==='wardRedirect'){
+    const affected=e.spell||target,spell=s.stack.find(x=>x.card.id===affected);
     if(!spell)continue;
-    const controller=spell.controller,cost='{'+(s.players[p].graveyard.length*e.n)+'}';
-    const L={kind:'look',mode:'payOffer',controller,caster:p,ids:['pay'],name:source.name,cost,
-     offer:{cost,life:0,reward:{effects:[]},decline:[{t:'counter',slot:e.slot}]},
+    const controller=spell.controller,life=e.life||0,cost=e.cost??'{'+(s.players[p].graveyard.length*e.n)+'}';
+    const L={kind:'look',mode:'payOffer',controller,caster:p,ids:['pay'],name:e.spell?'Ward':source.name,cost,life,
+     offer:{cost,life,reward:{effects:[]},decline:[{t:'counter',spell:affected}]},
      source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};
-    if(!payment(s.players[controller],cost)||s.mode==='bot'&&controller===1){
-     finishPayOffer(s,controller,L,s.mode==='bot'&&controller===1&&!uncounterable(s,spell));return;
+    const payer=s.players[controller],bot=s.mode==='bot'&&controller===1;
+    if(!payment(payer,cost)||payer.life<life||bot){
+     finishPayOffer(s,controller,L,bot&&payer.life>life&&!uncounterable(s,spell));return;
     }
     s.pending=L;return;
    }
    else if(e.t==='counter'&&e.unless){const it=s.stack.find(x=>x.card.id===target);if(!it)continue;if(uncounterable(s,it)){log(s,it.card.name+' can’t be countered.');continue;}const y=s.players[it.controller],cost='{'+e.unless*(e.perCreature?s.players[p].field.filter(isCreature).length:1)+'}',pay=payment(y,cost);if(pay){spend(s,y,pay,cost);log(s,(it.controller?who(s,it.controller)+' pays ':'You pay ')+cost+'.');}else{s.stack.splice(s.stack.indexOf(it),1);delete it.card.abilityProfile;it.card.face=0;resetPrototype(it.card);revealDeparture(s,it.card);if(!it.copy&&!it.ability){const owner=s.players[it.card.owner??it.controller];if(it.flashback||e.exile)owner.exile.push(it.card);else placeInGraveyard(s,owner,[it.card]);}log(s,it.card.name+' is countered.');}}
-   else if(e.t==='counter'){const iStack=s.stack.findIndex(x=>x.card.id===target);const targetSpell=s.stack[iStack];
+   else if(e.t==='counter'){const iStack=s.stack.findIndex(x=>x.card.id===(e.spell||target));const targetSpell=s.stack[iStack];
     const cap=e.discover&&targetSpell?stackManaValue(targetSpell):null;
     if(targetSpell&&uncounterable(s,targetSpell))log(s,targetSpell.card.name+' can’t be countered.');else if(targetSpell){const [it]=s.stack.splice(iStack,1);delete it.card.abilityProfile;it.card.face=0;resetPrototype(it.card);revealDeparture(s,it.card);if(!it.copy&&!it.ability){const owner=s.players[it.card.owner??it.controller];if(it.flashback||e.exile)owner.exile.push(it.card);else placeInGraveyard(s,owner,[it.card]);}log(s,it.card.name+' is countered.');}
     if(cap!=null){revealCast(s,p,source,{kind:'discover',cap},list.slice(i+1),allTargets);return;}
@@ -5312,8 +5345,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    queueRulesTrigger(s,p,f,once?{...r,effects:r.effects.slice(1)}:r);
   }
  }
- function pushTargetedAbility(s,p,card,target){
-  s.stack.push({card,controller:p,target,ability:true});s.passes=0;
+ function pushTargetedAbility(s,p,card,target,activated=false){
+  s.stack.push({card,controller:p,target,ability:true,...(activated?{activated:true}:{})});s.passes=0;
   onTargets(s,p,target,card.id);
  }
  function onTargets(s,p,target,itemId,cast=false){
@@ -5392,13 +5425,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   T.name=copy.card.name+' copy · choose target '+(index+1);
   s.pending=T;return true;
  }
- function beginSpellCopy(s,p,spell,rest,source,target,deferred,color){
+ function beginSpellCopy(s,p,spell,rest,source,target,deferred,e){
   const copy=clone(spell);copy.copy=true;copy.spellCopy=true;copy.controller=p;delete copy.card.colorChanges;
-  if(color)copy.card.copiedColor=color;
+  if(e.color)copy.card.copiedColor=e.color;
   copy.card.id='spell-copy-'+(s.spellCopySerial=(s.spellCopySerial||0)+1);copy.card.owner=p;delete copy.card.isCommander;
   for(const flag of ['flashback','buyback','rebound','fromGrave'])delete copy[flag];
   const kind=targetKind(copy.card,copy.mode,copy.kicked);
-  if(!kind||!copy.target||![].concat(copy.target).some(Boolean)){putSpellCopy(s,p,copy,copy.target,deferred);return false;}
+  if(e.keepTargets||!kind||!copy.target||![].concat(copy.target).some(Boolean)){putSpellCopy(s,p,copy,copy.target,deferred);return false;}
   const single=!Array.isArray(kind),original=[].concat(copy.target),T={kind:'target',mode:'spellCopy',controller:p,
    copy,kindList:[].concat(kind),original,picks:[],single,rest,deferred,source:{id:source.id,name:source.name},target};
   if(s.mode==='bot'&&p===1){
@@ -5412,7 +5445,36 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   return advanceCopyChoice(s,p,T);
  }
+ function redirectChoices(s,item){
+  const kind=targetKind(item.card,item.mode,item.kicked),original=[].concat(item.target||[]);
+  const slot=original.findIndex(Boolean);
+  if(slot<0||!kind)return [];
+  const allowed=Array.isArray(kind)?slotOptions(s,item.controller,item.card,kind[slot],original.slice(0,slot)):targetsOfKind(s,item.controller,item.card,kind);
+  return allowed.filter(id=>id!==original[slot]);
+ }
+ function redirectSpell(s,item,id){
+  item.target=Array.isArray(item.target)?item.target.map(t=>t?id:t):id;
+  onTargets(s,item.controller,id,item.card.id,!item.ability);
+  const defender=s.players.findIndex(x=>x.field.some(c=>c.id===id));
+  if(defender>=0&&defender!==item.controller){
+   const card=onField(s,id),keywords=[...(support(card).kw||[]),...(card.tempKw||[]),...(card.skw||[]),...(card.grantedKw||[])];
+   for(const keyword of keywords){
+    const ward=/^(ward|wardlife):(\d+)$/.exec(keyword);
+    if(!ward||!has(card,keyword))continue;
+    const life=ward[1]==='wardlife'?Number(ward[2]):0,cost=life?'':'{'+ward[2]+'}';
+    queueRulesTrigger(s,defender,card,{text:'Ward',effects:[{t:'wardRedirect',spell:item.card.id,cost,life}]});
+   }
+  }
+  log(s,item.card.name+' has a new target.');
+ }
  function targetDone(s,p,target){const T=s.pending;if(!T||T.kind!=='target'||T.controller!==p)throw Error('Nothing to target.');
+  if(T.mode==='redirectSpell'){
+   const item=s.stack.find(it=>it.card.id===T.card);
+   if(!item||!redirectChoices(s,item).includes(target))throw Error('Choose a legal new target.');
+   s.pending=null;redirectSpell(s,item,target);
+   if(T.loss)loseLife(s,s.players[p],T.loss);
+   apply(s,p,T.source,T.rest,T.target);check(s);return;
+  }
   if(T.mode==='spellCopy'){
    if(target==='keep-original'){
     s.pending=null;putSpellCopy(s,p,T.copy,T.copy.target,T.deferred);
@@ -5795,7 +5857,7 @@ s.thatPlayer=dp;if(s.result)break;
   const cands=a.sacKind?sacCandidates(x,c,a):[],victim=a.sacKind?(sacId?cands.find(f=>f.id===sacId):cands.find(f=>f.id!==c.id)||cands[0]):null;if(a.sacKind&&!victim)throw Error('Nothing to sacrifice for that ability.');
   const pay=payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a),selected);if(!pay)throw Error('Not enough untapped lands for that ability.');if(a.once)c.onceAb={...(c.onceAb||{}),[i]:s.turn};if(a.exhaust)c.exhaustUsed={...(c.exhaustUsed||{}),[a.text]:true};if(a.powerUp)c.powerUps={...(c.powerUps||{}),[i]:(c.powerUps?.[i]||0)+1};spend(s,x,pay);if(a.exileSelf){x.graveyard.splice(x.graveyard.indexOf(c),1);x.exile.push(c);}if(victim){if(isCreature(victim))s.sacPow=pw(victim);leaveField(s,victim,'graveyard');log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+victim.name+'.');}if(a.life){loseLife(s,x,a.life);log(s,(p?who(s,p)+' pays ':'You pay ')+a.life+' life.');}if(a.tap)tapPermanent(s,p,c);if(helper)tapPermanent(s,p,helper);if(a.sac){leaveField(s,c,'graveyard');log(s,c.name+' is sacrificed.');}
   if(isManaAbility(a)){log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');apply(s,p,c,a.effects,null);flushTapTriggers(s);return;}// mana abilities don't use the stack
-  pushTargetedAbility(s,p,ab,a.target?target:null);if(a.discardSelf||discarded)doDiscard(s,p,[discarded?.id||c.id]);log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');flushTapTriggers(s);}
+  pushTargetedAbility(s,p,ab,a.target?target:null,true);if(a.discardSelf||discarded)doDiscard(s,p,[discarded?.id||c.id]);log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');flushTapTriggers(s);}
  const busy=s=>{if(s.pending)throw Error('Finish '+s.pending.name+' by hand first, then tap Done.');};
  // Open the by-hand tools (a card's text the engine can't apply: a trigger, an activated ability…) or finish them.
  function byHandOpen(s,p){busy(s);if(s.result||s.mode!=='bot'||s.priority!==p||s.phase==='opening')throw Error('You can apply effects by hand when you have priority.');s.pending={id:null,name:'Effect by hand',controller:p,zone:null,text:''};}
@@ -5995,6 +6057,16 @@ s.thatPlayer=dp;if(s.result)break;
   if(top&&top.controller===0&&skill!=='learner'){
    const victim=top.target&&p.field.find(c=>c.id===top.target),danger=threatens(top,victim);
    const incoming=fxOf(top).filter(e=>e.t==='damage'&&!e.who).reduce((n,e)=>n+(e.n||0),0);
+   if(danger||top.target==='player1'&&incoming>=p.life){
+    const alternatives=redirectChoices(s,top);
+    if(alternatives.some(id=>id==='player0'||opp.field.some(c=>c.id===id))){
+     for(const c of castable)for(const mode of modesNow(s,1,c)){
+      const fx=fxOf({card:c,mode});
+      if(!fx.some(e=>e.t==='redirectSingle')||!targets(s,1,c,mode).includes(top.card.id))continue;
+      if(payment(p,costFor(s,1,c,top.card.id,{mode}))){cast(s,1,c.id,top.card.id,null,{mode});return true;}
+     }
+    }
+   }
    if(incoming&&(danger||top.target==='player1'&&p.life<=incoming)){
     const prevents=e=>e.t==='preventDamage'&&(e.n===null||e.n>=incoming);
     const protects=(effect,source)=>effect.who==='target'||effect.who==='source'&&source===victim||effect.who==='you'&&top.target==='player1';
