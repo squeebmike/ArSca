@@ -2929,6 +2929,76 @@ for(const pays of [false,true]){
  else assert.ok(s.players[0].graveyard.includes(creature));
 }
 
+// A targeted copy can use a new target while the original keeps its target.
+{
+ const s=table();
+ const burn=put(s,0,{name:"Spark",type_line:"Instant",mana_cost:"{0}",oracle_text:"Spark deals 2 damage to any target."},"hand");
+ const copy=put(s,0,{name:"Twincast",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Copy target instant or sorcery spell. You may choose new targets for the copy."},"hand");
+ E.cast(s,0,burn.id,"player1");E.cast(s,0,copy.id,burn.id);both(s);
+ assert.equal(s.pending.mode,"spellCopy");E.targetDone(s,0,"player0");
+ assert.equal(s.stack.length,2);assert.ok(s.stack[1].copy);
+ both(s);both(s);assert.deepEqual(s.players.map(p=>p.life),[18,18]);
+ assert.deepEqual(s.players[0].graveyard,[copy,burn]);
+}
+
+// Narset’s Reversal returns the original after the copy’s target is chosen.
+{
+ const s=table();
+ const burn=put(s,0,{name:"Spark",type_line:"Instant",mana_cost:"{0}",oracle_text:"Spark deals 2 damage to any target."},"hand");
+ const reversal=put(s,0,{name:"Reversal",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Copy target instant or sorcery spell, then return it to its owner’s hand. You may choose new targets for the copy."},"hand");
+ assert.notEqual(kind(reversal),"manual");
+ E.cast(s,0,burn.id,"player1");E.cast(s,0,reversal.id,burn.id);both(s);
+ assert.ok(!s.players[0].hand.includes(burn));E.targetDone(s,0,"keep-original");
+ assert.ok(s.players[0].hand.includes(burn));assert.equal(s.stack.length,1);
+ both(s);assert.equal(s.players[1].life,18);
+}
+
+// A spell that forbids copying remains a legal target, but creates no copy.
+{
+ const s=table();
+ const original=put(s,0,{name:"Study",type_line:"Instant",mana_cost:"{0}",oracle_text:"This spell can’t be copied.\nDraw a card."},"hand");
+ const copy=put(s,0,{name:"Twincast",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Copy target instant or sorcery spell. You may choose new targets for the copy."},"hand");
+ E.cast(s,0,original.id);E.cast(s,0,copy.id,original.id);both(s);
+ assert.equal(s.stack.length,1);assert.ok(!s.pending);
+ both(s);assert.equal(s.players[0].hand.length,1);
+}
+
+// The opponent copies its own draw spell while it is on the stack.
+{
+ const s=table();s.active=s.priority=1;
+ const draw=put(s,1,{name:"Research",type_line:"Sorcery",mana_cost:"{0}",oracle_text:"Draw a card."},"hand");
+ const copy=put(s,1,{name:"Twincast",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Copy target instant or sorcery spell. You may choose new targets for the copy."},"hand");
+ E.cast(s,1,draw.id);assert.ok(E.bot(s));
+ assert.equal(s.stack.at(-1).card,copy);
+ both(s);both(s);both(s);assert.equal(s.players[1].hand.length,2);
+}
+
+// Commander Storm counts casts from the command zone, not copies on the stack.
+{
+ const s=table();
+ put(s,0,elf("Commander"),"commandZone",{isCommander:true,commandCasts:2});
+ const spell=put(s,0,{name:"Test Storm",type_line:"Sorcery",mana_cost:"{0}",
+  oracle_text:"When you cast this spell, copy it for each time you’ve cast your commander from the command zone this game. You may choose new targets for the copies.\nDraw a card."},"hand");
+ E.cast(s,0,spell.id);assert.equal(s.stack.length,2);both(s);
+ assert.equal(s.stack.filter(item=>item.copy).length,2);
+ both(s);both(s);both(s);assert.equal(s.players[0].hand.length,3);
+}
+
+// Flashing back Increasing Vengeance produces two copies.
+{
+ const s=table();
+ const draw=put(s,0,{name:"Study",type_line:"Instant",mana_cost:"{0}",oracle_text:"Draw a card."},"hand");
+ const spell=put(s,0,{name:"Increasing Vengeance",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Copy target instant or sorcery spell you control. If this spell was cast from a graveyard, copy that spell twice instead. You may choose new targets for the copies.\nFlashback {0}"},"graveyard");
+ E.cast(s,0,draw.id);E.cast(s,0,spell.id,draw.id,null,{flashback:true});both(s);
+ assert.equal(s.stack.filter(item=>item.copy).length,2);assert.ok(s.players[0].exile.includes(spell));
+ both(s);both(s);both(s);assert.equal(s.players[0].hand.length,3);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
