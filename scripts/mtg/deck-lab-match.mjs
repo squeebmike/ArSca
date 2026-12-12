@@ -92,6 +92,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  function effect(sentence){
   const t=sentence.trim().replace(/\.$/,'').replace(/target (creature|permanent|artifact|nonland permanent) defending player controls/gi,'target $1 an opponent controls');let m;
+  if(/^the next spell you cast this turn can['’]t be countered$/i.test(t))return {e:{t:'protectNextSpell'}};
   // MANA POOL (2026-12-10): rituals and sacrifice outlets add mana that floats until the step ends.
   if(m=/^add (two|three|four|five|six|\d+) mana in any combination of colors$/i.exec(t))
    return {e:{t:'addMana',units:Array.from({length:num(m[1])},()=>[...ANY_COLOR])}};
@@ -1112,6 +1113,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+  if(m=/^Whenever CARDNAME attacks (the player with the most life or tied for most life|while you have the most life or are tied for most life), (.+)$/.exec(line)){
+   const r=effects(m[2].replace(/^it can(['’])t be blocked/,'CARDNAME can$1t be blocked'));
+   if(r)return hook({on:'mostLifeAttack',defender:m[1].startsWith('the player'),r:{...r,text:line}});
+  }
   if(m=/^(When CARDNAME enters(?: the battlefield)?|Whenever CARDNAME attacks|Whenever you cast your first noncreature spell each turn), (empower .+)$/i.exec(line)){
    const r=effects(m[2]);
    if(r?.effects[0]?.t==='empowerJace')return hook({on:m[1].includes('enters')?'empowerArrival':m[1].includes('attacks')?'empowerAttack':'empowerCast',r:{...r,text:line}});
@@ -3658,7 +3663,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const zone=fromGrave?x.graveyard:x.hand.includes(c)?x.hand:fromCmd?x.commandZone:fromTop?x.library:x.exile;
   if(!fromTop)zone.splice(zone.indexOf(c),1);
   delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;
-  if(fromCmd){c.commandCasts=(c.commandCasts||0)+1;log(s,c.name+' is cast from the command zone.');}c.onAdventure=false;c.mayPlay=0;delete c.mayPlayThrough;delete c.warpExiledTurn;delete c.plottedTurn;delete c.foretoldTurn;s.stack.push({card:c,controller:p,target:tk?target:null,...(fromGrave?{fromGrave:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...(grave==='mayhem'?{viaMayhem:true}:{}),...(c.isPrepCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...(prof.rebound&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
+  if(fromCmd){c.commandCasts=(c.commandCasts||0)+1;log(s,c.name+' is cast from the command zone.');}c.onAdventure=false;c.mayPlay=0;delete c.mayPlayThrough;delete c.warpExiledTurn;delete c.plottedTurn;delete c.foretoldTurn;
+  const protectedSpell=x.protectNextSpell===s.turn;
+  if(protectedSpell)delete x.protectNextSpell;
+  s.stack.push({card:c,controller:p,...(protectedSpell?{protectedSpell:true}:{}),target:tk?target:null,...(fromGrave?{fromGrave:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...(grave==='mayhem'?{viaMayhem:true}:{}),...(c.isPrepCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...(prof.rebound&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
   if(casualty){
    const spell=s.stack.find(it=>it.card===c);
    if(spell)queueRulesTrigger(s,p,c,{text:'Casualty '+prof.casualty,effects:[{t:'copySpell',spell:clone(spell)}]});
@@ -4377,7 +4385,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   log(s,(p?who(s,p)+' amasses ':'You amass ')+e.type+'s '+e.n+'.');
  }
  function uncounterable(s,item){
-  return !item.ability&&(has(item.card,'uncounterable')||s.players[item.controller]?.field.some(f=>has(f,'uncounterable-mine')||support(f).uncounterableCreatures&&isCreature(item.card))||
+  return !item.ability&&(item.protectedSpell||has(item.card,'uncounterable')||s.players[item.controller]?.field.some(f=>has(f,'uncounterable-mine')||support(f).uncounterableCreatures&&isCreature(item.card))||
    s.players.some(x=>x.field.some(f=>has(f,'uncounterable-all'))));
  }
  function apply(s,p,source,list,allTargets,that){if(that!==undefined)s.thatPlayer=that;
@@ -4884,6 +4892,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(c&&c.entrySerial===e.entry)addCounters(c,{'+1/+1':1});
     continue;
    }
+   if(e.t==='protectNextSpell'){s.players[p].protectNextSpell=s.turn;continue;}
    if(e.t==='dethroneCounter'){
     const attacker=onField(s,e.id);
     if(attacker&&attacker.entrySerial===e.entry)addCounters(attacker,{'+1/+1':1});
@@ -5741,7 +5750,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const copy=clone(spell);copy.copy=true;copy.spellCopy=true;copy.controller=p;delete copy.card.colorChanges;
   if(e.color)copy.card.copiedColor=e.color;
   copy.card.id='spell-copy-'+(s.spellCopySerial=(s.spellCopySerial||0)+1);copy.card.owner=p;delete copy.card.isCommander;
-  for(const flag of ['flashback','buyback','rebound','fromGrave','colorsSpent'])delete copy[flag];
+  for(const flag of ['flashback','buyback','rebound','fromGrave','colorsSpent','protectedSpell'])delete copy[flag];
   const kind=targetKind(copy.card,copy.mode,copy.kicked);
   if(e.keepTargets||!kind||!copy.target||![].concat(copy.target).some(Boolean)){putSpellCopy(s,p,copy,copy.target,deferred);return false;}
   const single=!Array.isArray(kind),original=[].concat(copy.target),T={kind:'target',mode:'spellCopy',controller:p,
@@ -6300,6 +6309,8 @@ s.thatPlayer=dp;if(s.result)break;
     if(r&&(!r.cond||meetsCondition(s,p,c,r.cond)))queueRulesTrigger(s,p,c,r);
    }
    for(const h of support(c).hooks||[])if(h.on==='empowerAttack'||h.on==='blightAttack'||h.on==='evidenceActionAttack')queueRulesTrigger(s,p,c,h.r);
+   for(const h of support(c).hooks||[])if(h.on==='mostLifeAttack'&&
+    (h.defender?!s.attackAt[id]&&s.players[s.defOf[id]].life===mostLife:s.players[p].life===mostLife))queueRulesTrigger(s,p,c,h.r);
    if(has(c,'menace'))for(const {f,h} of menaceAttack)queueRulesTrigger(s,p,f,h.r);
    if(s.attackingLifelink?.turn===s.turn)for(let i=0;i<s.attackingLifelink.count;i++)
     queueRulesTrigger(s,p,c,{text:'Attacking creature gains lifelink.',effects:[{t:'pumpOne',id,entry:c.entrySerial,p:0,q:0,kw:['lifelink']}]});

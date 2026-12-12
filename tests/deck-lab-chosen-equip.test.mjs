@@ -3226,6 +3226,36 @@ for(const n of [2,3]){
  assert.equal(attacker.counters['+1/+1'],1);assert.equal(E.pw(attacker),4);
 }
 
+// Theorist's Proxy protects the next cast spell, then its protection is consumed.
+{
+ const s=table();lands(s,0,island,1);
+ const proxy=put(s,0,creature("Theorist's Proxy",'{U}',1,1,
+  "{U}, Sacrifice this creature: The next spell you cast this turn can't be countered."));
+ const bolt={name:'Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Bolt deals 2 damage to any target.'};
+ const counter={name:'Counterspell',type_line:'Instant',mana_cost:'{0}',oracle_text:'Counter target spell.'};
+ E.activate(s,0,proxy.id,0);both(s);
+ assert.ok(s.players[0].graveyard.includes(proxy));
+ for(const protectedSpell of [true,false]){
+  const spell=put(s,0,bolt,'hand'),reply=put(s,1,counter,'hand');
+  E.cast(s,0,spell.id,'player1');E.pass(s,0);
+  E.cast(s,1,reply.id,spell.id);both(s);
+  assert.equal(s.stack.some(item=>item.card.id===spell.id),protectedSpell);
+  if(protectedSpell)both(s);
+ }
+ assert.equal(s.players[1].life,18);
+}
+
+// In a life-total tie, Preacher gets both attack triggers.
+{
+ const s=table();
+ const preacher=put(s,0,creature('Preacher of the Schism','{2}{B}',2,4,
+  'Deathtouch\nWhenever this creature attacks the player with the most life or tied for most life, create a 1/1 white Vampire creature token with lifelink.\nWhenever this creature attacks while you have the most life or are tied for most life, you draw a card and you lose 1 life.'));
+ toCombat(s);E.attack(s,0,[preacher.id],{[preacher.id]:'player1'});
+ assert.equal(s.stack.length,2);both(s);both(s);
+ assert.equal(s.players[0].life,19);assert.equal(s.players[0].hand.length,1);
+ assert.ok(s.players[0].field.some(c=>c.token&&c.name==='Vampire token'&&E.has(c,'lifelink')));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
