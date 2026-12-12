@@ -3508,6 +3508,60 @@ for(const leaveFirst of [false,true]){
  assert.equal(s.players[0].hand.length,4);
 }
 
+// A land Aura checks its enchant restriction on cast and when control changes.
+{
+ const s=table();lands(s,0,plains,2);lands(s,1,forest,1);
+ const basic=s.players[0].field[0],opposing=s.players[1].field[0];
+ const nonbasic=put(s,0,{name:'Fancy Land',type_line:'Land — Plains',oracle_text:'{T}: Add {W}.'});
+ const creature=put(s,1,goblin('Exile target'));
+ const aura=put(s,0,{name:'Ossification',type_line:'Enchantment — Aura',mana_cost:'{1}{W}',oracle_text:
+  "Enchant basic land you control\nWhen this Aura enters, exile target creature an opponent controls until this Aura leaves the battlefield."},'hand');
+ assert.ok(E.targets(s,0,aura).includes(basic.id));
+ assert.ok(!E.targets(s,0,aura).includes(opposing.id)&&!E.targets(s,0,aura).includes(nonbasic.id));
+ E.cast(s,0,aura.id,basic.id);both(s);E.targetDone(s,0,creature.id);both(s);
+ assert.ok(s.players[0].field.includes(aura)&&s.players[1].exile.includes(creature));
+ s.players[0].field.splice(s.players[0].field.indexOf(basic),1);s.players[1].field.push(basic);
+ E.check(s);
+ assert.ok(s.players[0].graveyard.includes(aura)&&s.players[1].field.includes(creature));
+}
+
+// Choose an ETB mode before choosing that mode's target.
+{
+ const s=table();
+ const target=put(s,1,C.basalt);
+ const cleric=put(s,0,creature('Dawnbringer Cleric','{0}',1,3,
+  'When this creature enters, choose one —\n• Cure Wounds — You gain 2 life.\n• Dispel Magic — Destroy target artifact.\n• Gentle Repose — Exile target card from a graveyard.'),'hand');
+ E.cast(s,0,cleric.id);both(s);
+ assert.equal(s.pending.mode,'effectChoice');assert.deepEqual(s.pending.ids,['0','1']);
+ E.lookDone(s,0,['1']);assert.deepEqual(s.pending.ids,[target.id]);
+ E.targetDone(s,0,target.id);both(s);
+ assert.ok(s.players[1].graveyard.includes(target));assert.equal(s.players[0].life,20);
+}
+
+// Detain prevents mana abilities too, through the detained player's next turn.
+{
+ const s=table();lands(s,0,island,2);
+ const elf=put(s,1,creature('Mana Elf','{G}',1,1,'{T}: Add {G}.'));
+ const spell=put(s,0,{name:'Inaction Injunction',mana_cost:'{1}{U}',type_line:'Sorcery',
+  oracle_text:'Detain target creature an opponent controls.\nDraw a card.'},'hand');
+ E.cast(s,0,spell.id,elf.id);both(s);
+ assert.deepEqual(E.manaColors(elf),[]);assert.ok(!E.canBlock(elf,creature('Attacker','{0}',1,1)));
+ s.phase='end';both(s);assert.deepEqual(E.manaColors(elf),[]);
+ s.phase='end';both(s);assert.deepEqual(E.manaColors(elf),['G']);
+}
+
+// A Shrine counts the battlefield when its ability resolves.
+{
+ const s=table();s.mode='manual';
+ const honden={name:'Honden of Infinite Rage',type_line:'Legendary Enchantment — Shrine',mana_cost:'{2}{R}',
+  oracle_text:'At the beginning of your upkeep, Honden of Infinite Rage deals damage to any target equal to the number of Shrines you control.'};
+ put(s,1,honden);
+ s.phase='end';both(s);assert.equal(s.pending.kind,'target');
+ E.targetDone(s,1,'player0');
+ put(s,1,{name:'Second Shrine',type_line:'Legendary Enchantment — Shrine',mana_cost:'{0}',oracle_text:''});
+ both(s);assert.equal(s.players[0].life,18);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
