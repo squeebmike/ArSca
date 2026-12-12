@@ -3168,6 +3168,64 @@ for(const n of [2,3]){
  both(s);assert.equal(s.players[1].life,19);
 }
 
+// Collect Evidence discounts the spell and validates graveyard payment before casting.
+{
+ const s=table();lands(s,0,forest,2);
+ const first=put(s,0,elf('First evidence'),'graveyard',{cmc:4});
+ const second=put(s,0,elf('Second evidence'),'graveyard',{cmc:3});
+ const striker=put(s,0,elf('Striker',3,3)),foe=put(s,1,goblin('Opponent',2,3));
+ const card=put(s,0,{name:'Bite Down on Crime',type_line:'Sorcery',mana_cost:'{3}{G}',
+  oracle_text:"As an additional cost to cast this spell, you may collect evidence 6. This spell costs {2} less to cast if evidence was collected.\nTarget creature you control deals damage equal to its power to target creature you don't control.",
+  keywords:['Collect evidence']},'hand');
+ assert.equal(kind(card),'spell');
+ assert.throws(()=>E.cast(s,0,card.id,[striker.id,foe.id],null,{kicked:true,evidence:[first.id,first.id]}),/mana value/i);
+ E.cast(s,0,card.id,[striker.id,foe.id],null,{kicked:true,evidence:[first.id,second.id]});
+ assert.deepEqual(s.players[0].exile,[first,second]);
+ assert.ok(s.players[1].field.includes(foe));both(s);
+ assert.ok(s.players[1].graveyard.includes(foe));
+}
+
+// Collecting evidence during resolution triggers the Examiner after payment.
+{
+ const s=table();
+ put(s,0,creature('Evidence Examiner','{G}{U}',2,2,
+  'At the beginning of combat on your turn, you may collect evidence 4.\nWhenever you collect evidence, investigate.'));
+ const first=put(s,0,elf('First evidence'),'graveyard',{cmc:3});
+ const second=put(s,0,elf('Second evidence'),'graveyard',{cmc:2});
+ both(s);both(s);
+ assert.equal(s.pending.mode,'evidence');
+ assert.throws(()=>E.lookDone(s,0,[first.id]),/mana value/i);
+ E.lookDone(s,0,[first.id,second.id]);
+ assert.deepEqual(s.players[0].exile,[first,second]);
+ assert.equal(s.stack.length,1);both(s);
+ assert.ok(s.players[0].field.some(c=>c.token&&c.name==='Clue'));
+}
+
+// Cancelling an activation leaves its tap and evidence costs unpaid.
+{
+ const s=table(),foe=put(s,1,goblin('Opponent'));
+ const researcher=put(s,0,creature('Forensic Researcher','{2}{U}',1,3,
+  "{T}, Collect evidence 3: Tap target creature you don't control."));
+ const card=put(s,0,elf('Evidence'),'graveyard',{cmc:4});
+ E.activate(s,0,researcher.id,0,foe.id);
+ assert.equal(s.pending.mode,'evidence');E.lookDone(s,0,[]);
+ assert.equal(researcher.tapped,false);assert.ok(s.players[0].graveyard.includes(card));
+ E.activate(s,0,researcher.id,0,foe.id);E.lookDone(s,0,[card.id]);
+ assert.ok(researcher.tapped);assert.equal(foe.tapped,false);
+ assert.ok(s.players[0].exile.includes(card));both(s);assert.ok(foe.tapped);
+}
+
+// Melee counts opponents attacked directly. Dethrone sees a tie for the greatest life total.
+{
+ const s=table();
+ const attacker=put(s,0,creature('Attacker','{2}{R}',2,2,'Melee\nDethrone'));
+ const walker=put(s,1,{name:'Walker',type_line:'Planeswalker',loyalty:'3'},'field',{counters:{loyalty:3}});
+ const second=put(s,0,elf('Second'));
+ toCombat(s);E.attack(s,0,[attacker.id,second.id],{[attacker.id]:'player1',[second.id]:walker.id});
+ assert.equal(s.stack.length,2);both(s);both(s);
+ assert.equal(attacker.counters['+1/+1'],1);assert.equal(E.pw(attacker),4);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
