@@ -3141,6 +3141,33 @@ for(const prevent of [false,true]){
  assert.deepEqual(s.players[0].field,[source]);assert.ok(!source.counters?.["-1/-1"]);
 }
 
+// Sunburst counts colors spent on generic mana and leaves colorless mana out.
+{
+ const s=table();lands(s,0,forest,1);lands(s,0,mountain,1);
+ put(s,0,{name:"Wastes",type_line:"Basic Land — Wastes",oracle_text:"{T}: Add {C}."});
+ const card=put(s,0,creature("Suntouched Myr","{3}",0,0,"Sunburst","Artifact Creature — Myr"),"hand");
+ E.cast(s,0,card.id);both(s);assert.ok(s.players[0].field.includes(card));
+ assert.equal(card.counters["+1/+1"],2);assert.equal(E.pw(card),2);
+}
+
+// Converge counts distinct colors, even when two sources paid the same color.
+for(const n of [2,3]){
+ const s=table();lands(s,0,swamp,1);lands(s,0,mountain,1);lands(s,0,n===3?forest:mountain,1);
+ const spell=put(s,0,{name:"Painful Truths",type_line:"Sorcery",mana_cost:"{2}{B}",
+  oracle_text:"Converge — You draw X cards and lose X life, where X is the number of colors of mana spent to cast this spell."},"hand");
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(s.players[0].hand.length,n);assert.equal(s.players[0].life,20-n);assert.equal(s.players[1].life,20);
+}
+
+// Counter removal is a cost, so Walking Ballista can activate with its last counter.
+{
+ const s=table(),ballista=put(s,0,creature("Walking Ballista","{X}{X}",0,0,
+  "Remove a +1/+1 counter from this creature: It deals 1 damage to any target.","Artifact Creature — Construct"),"field",{counters:{"+1/+1":1}});
+ E.activate(s,0,ballista.id,0,"player1");
+ assert.ok(s.players[0].graveyard.includes(ballista));
+ both(s);assert.equal(s.players[1].life,19);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
