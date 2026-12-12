@@ -2829,6 +2829,41 @@ for(const boosted of [false,true]){
  E.lookDone(s,0,[]);assert.ok(s.players[0].hand.includes(hidden));
 }
 
+// A blockers-step spell becomes available once blockers have been declared.
+{
+ const s=table(),attacker=put(s,0,elf("Attacker",4,4));
+ const fog=put(s,0,{name:"Fog Patch",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Cast this spell only during the declare blockers step.\nAttacking creatures become blocked."},"hand");
+ assert.equal(E.canCastNow(s,0,fog),false);
+ toCombat(s);E.attack(s,0,[attacker.id]);assert.equal(E.canCastNow(s,0,fog),false);
+ both(s);E.block(s,1,{});assert.ok(E.canCastNow(s,0,fog));
+ E.cast(s,0,fog.id);both(s);assert.deepEqual(s.blocks[attacker.id],[]);
+ both(s);assert.equal(s.players[1].life,20);
+ assert.equal(E.canCastNow(s,0,fog),false);
+}
+
+// An attacker without blockers still assigns its damage if it has trample.
+{
+ const s=table(),attacker=put(s,0,creature("Attacker","{G}",4,4,"Trample"));
+ const curtain=put(s,0,{name:"Curtain of Light",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Cast this spell only during combat after blockers are declared.\nTarget unblocked attacking creature becomes blocked.\nDraw a card."},"hand");
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{});
+ E.cast(s,0,curtain.id,attacker.id);both(s);
+ assert.equal(s.players[0].hand.length,1);
+ assert.ok(!E.targets(s,0,curtain).includes(attacker.id));
+ both(s);assert.equal(s.players[1].life,16);
+}
+
+// Before-blockers spells stop being legal when blockers are declared.
+{
+ const s=table(),attacker=put(s,0,elf());
+ const panic=put(s,0,{name:"Panic",type_line:"Instant",mana_cost:"{0}",
+  oracle_text:"Cast this spell only during combat before blockers are declared.\nTarget creature can’t block this turn."},"hand");
+ assert.equal(E.canCastNow(s,0,panic),false);both(s);assert.ok(E.canCastNow(s,0,panic));
+ toCombat(s);E.attack(s,0,[attacker.id]);assert.ok(E.canCastNow(s,0,panic));
+ both(s);E.block(s,1,{});assert.equal(E.canCastNow(s,0,panic),false);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
