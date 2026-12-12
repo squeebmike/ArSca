@@ -2471,6 +2471,36 @@ for(const boosted of [false,true]){
  both(s);assert.equal(s.players[0].hand.length,2);
 }
 
+// Switching is applied after stat boosts, and a second switch cancels the first.
+{
+ const s=table(),target=put(s,0,elf('Receiver',1,5));
+ const shift=()=>put(s,0,{name:'Inversion',type_line:'Instant',mana_cost:'{0}',oracle_text:"Switch target creature's power and toughness until end of turn."},'hand');
+ let spell=shift();E.cast(s,0,spell.id,target.id);both(s);assert.deepEqual([E.pw(target),E.tg(target)],[5,1]);
+ const boost=put(s,0,{name:'Boost',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +3/+0 until end of turn.'},'hand');
+ E.cast(s,0,boost.id,target.id);both(s);assert.deepEqual([E.pw(target),E.tg(target)],[5,4]);
+ spell=shift();E.cast(s,0,spell.id,target.id);both(s);assert.deepEqual([E.pw(target),E.tg(target)],[4,5]);
+}
+
+// A pair-based block trigger runs once for each creature that blocked the attacker.
+{
+ const s=table(),attacker=put(s,0,creature('Inferno Elemental','{4}{R}{R}',4,4,
+  'Whenever Inferno Elemental blocks or becomes blocked by a creature, Inferno Elemental deals 3 damage to that creature.','Creature — Elemental'));
+ const first=put(s,1,goblin('First')),second=put(s,1,goblin('Second'));
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{[attacker.id]:[first.id,second.id]});
+ assert.equal(s.stack.length,2);both(s);both(s);
+ assert.ok(s.players[1].graveyard.includes(first));assert.ok(s.players[1].graveyard.includes(second));
+}
+
+// Two stat adjustments require distinct targets.
+{
+ const s=table(),ally=put(s,0,elf('Ally')),enemy=put(s,1,goblin('Enemy'));
+ const spell=put(s,0,{name:'Leeching Bite',type_line:'Instant',mana_cost:'{0}',
+  oracle_text:'Target creature gets +1/+1 until end of turn. Another target creature gets -1/-1 until end of turn.'},'hand');
+ assert.throws(()=>E.cast(s,0,spell.id,[ally.id,ally.id]),/legal target/);
+ E.cast(s,0,spell.id,[ally.id,enemy.id]);both(s);
+ assert.equal(E.pw(ally),3);assert.equal(E.pw(enemy),1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
