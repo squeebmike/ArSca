@@ -3062,6 +3062,52 @@ for(const pays of [false,true]){
  both(s);both(s);assert.deepEqual(s.players.map(p=>p.life),[18,18]);
 }
 
+// Damage from a mana ability is preventable and is paid once per activation.
+for(const prevent of [false,true]){
+ const s=table();
+ const elves=put(s,0,creature("Elves of Deep Shadow","{G}",1,1,"{T}: Add {B}. This creature deals 1 damage to you."));
+ if(prevent){
+  const ward=put(s,0,{name:"Shield",type_line:"Instant",mana_cost:"{0}",oracle_text:"Prevent the next 1 damage that would be dealt to you this turn."},"hand");
+  E.cast(s,0,ward.id);both(s);
+ }
+ const spell=put(s,0,creature("Creature","{B}",2,2),"hand");
+ E.cast(s,0,spell.id);assert.ok(elves.tapped);assert.equal(s.players[0].life,prevent?20:19);
+}
+
+// Ingest uses the current top card of the damaged player’s library when it resolves.
+{
+ const s=table(),drone=put(s,0,creature("Culling Drone","{1}{B}",2,2,"Devoid\nIngest"));
+ const original=s.players[1].library[0],replacement=s.players[1].library[1];
+ toCombat(s);E.attack(s,0,[drone.id]);both(s);E.block(s,1,{});both(s);
+ assert.equal(s.players[1].life,18);assert.equal(s.stack.length,1);assert.equal(s.players[1].exile.length,0);
+ s.players[1].library.shift();s.players[1].library.push(original);
+ both(s);assert.deepEqual(s.players[1].exile,[replacement]);
+}
+
+// Awaken adds a land target, retains the land type, and can target the same land twice.
+{
+ const s=table(),land=put(s,0,forest);
+ const spell=put(s,0,{name:"Earthen Arms",type_line:"Sorcery",mana_cost:"{0}",
+  oracle_text:"Put two +1/+1 counters on target permanent.\nAwaken 4—{G}",keywords:["Awaken"]},"hand");
+ assert.equal(E.costFor(s,0,spell,[land.id,land.id],{alt:"awaken"}),"{G}");
+ assert.deepEqual(E.targets(s,0,E.awakenView(spell),null,false,[land.id]),[land.id]);
+ E.cast(s,0,spell.id,[land.id,land.id],null,{alt:"awaken"});both(s);
+ assert.ok(E.isLand(land)&&E.isCreature(land)&&E.has(land,"haste"));
+ assert.deepEqual([E.pw(land),E.tg(land)],[6,6]);
+ s.phase="end";both(s);assert.ok(E.isCreature(land));
+ assert.equal(E.support(spell).isAwaken,undefined);
+}
+
+// An awakened spell still resolves its surviving target when the land is removed.
+{
+ const s=table(),land=put(s,0,forest),foe=put(s,1,goblin("Opponent"));
+ const spell=put(s,0,{name:"Ruinous Path",type_line:"Sorcery",mana_cost:"{0}",
+  oracle_text:"Destroy target creature or planeswalker.\nAwaken 4—{0}",keywords:["Awaken"]},"hand");
+ const remove=put(s,1,{name:"Removal",type_line:"Instant",mana_cost:"{0}",oracle_text:"Destroy target land."},"hand");
+ E.cast(s,0,spell.id,[foe.id,land.id],null,{alt:"awaken"});E.pass(s,0);E.cast(s,1,remove.id,land.id);
+ both(s);both(s);assert.ok(s.players[0].graveyard.includes(land));assert.ok(s.players[1].graveyard.includes(foe));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

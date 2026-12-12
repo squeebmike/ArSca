@@ -31,10 +31,12 @@ const myCast=id=>{
  if(!c)return c;
  if(intent?.faceDown)return Engine.faceDownView(c);
  if(intent?.alt==='prototype')return Engine.prototypeView(c);
+ if(intent?.alt==='awaken')return Engine.awakenView(c);
  return intent?.striveCount!=null?Engine.striveView(c,intent.striveCount):c;
 };
 const castZone=c=>state.players[0].library[0]?.id===c.id?'library':state.players[0].exile.some(g=>g.id===c.id)?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
 function canPlay(c,p=0,zone='hand',opts){
+ if(opts?.alt==='awaken')c=Engine.awakenView(c);
  if(opts?.faceDown){const raw=physicalCast(c.id);return rulesTable()&&p===0&&!!raw&&Engine.canCastFaceDown(state,0,raw);}
  if(opts?.offer)return rulesTable()&&Engine.offerFaces(state,p,c).some(f=>f.face===(opts.face||0)&&!!f.adventure===!!opts.adventure&&f.alt===opts.alt)&&Engine.modesNow(state,p,c).length>0;
  if(zone==='exile'&&c.onAdventure)return p===0&&advReady(c);
@@ -78,6 +80,7 @@ function chooseTarget(target){
 function beginCast(c,target=null,picked=false,opts={}){
  if(opts.faceDown)c=Engine.faceDownView(c);
  if(opts.alt==='prototype')c=Engine.prototypeView(c);
+ if(opts.alt==='awaken')c=Engine.awakenView(c);
  if(!c)return;
  const zone=castZone(c);if(!canPlay(c,0,zone,opts))return;
  if(zone!=='library'&&!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
@@ -437,7 +440,7 @@ function cardActions(c,zone,button){
  if(zone==='field'&&prof.station)for(const worker of Engine.stationChoices(state,0,c)){
   button('Station · tap '+worker.name,()=>act(()=>Engine.station(state,0,c.id,worker.id)),true);
  }
- if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['dash','Dash'],['evoke','Evoke'],['prowl','Prowl'],['freerunning','Freerunning'],['surge','Surge']]){
+ if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['awaken','Awaken'],['dash','Dash'],['evoke','Evoke'],['prowl','Prowl'],['freerunning','Freerunning'],['surge','Surge']]){
   if(!prof[alt]||!myCast(c.id))continue;
   const opts={alt};button(label+' '+prof[alt],()=>beginCast(c,null,true,opts),canPlay(c,0,castZone(c),opts));
  }
