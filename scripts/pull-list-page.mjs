@@ -78,6 +78,6 @@ if(t.hasAttribute('data-add')){save({seriesId:t.getAttribute('data-add')});retur
 if(t.hasAttribute('data-drop')){save({subscribe:false,subscriptionId:t.getAttribute('data-drop')});return;}
 if(t.hasAttribute('data-ask-btn')){var v=$('[data-ask]').value.trim();if(v.length<2){msg('Type the name of the series.','err');return;}save({request:v});}});
 $('[data-search]').addEventListener('input',drawList);
-fetch(C.api+'/public/preorders/pull-list/series?store_id='+encodeURIComponent(C.store)).then(function(r){return r.json();}).then(function(d){series=d.series||[];drawList();}).catch(function(){$('[data-list]').innerHTML='<p>Could not load the series list -- refresh to try again.</p>';});
+fetch(C.api+'/public/preorders/pull-list/series?store_id='+encodeURIComponent(C.store)).then(function(r){return r.json();}).then(function(d){series=d.series||[];var want=new URLSearchParams(location.search).get('series');if(want){want=want.slice(0,80);$('[data-search]').value=want;if($('[data-ask]'))$('[data-ask]').value=want;}drawList();}).catch(function(){$('[data-list]').innerHTML='<p>Could not load the series list -- refresh to try again.</p>';});
 load();})();</script>`;
 }
