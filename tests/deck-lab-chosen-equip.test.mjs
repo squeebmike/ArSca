@@ -4123,6 +4123,107 @@ for(const take of [false,true]){
  assert.ok(s.players[1].field.includes(victim));assert.equal(victim.airbent,undefined);
 }
 
+// Foreign exile permissions respect the caster, the turn limit, and the card owner.
+{
+ const s=table();
+ const foreign=put(s,1,{name:'Borrowed insight',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'Draw a card.'},'library');
+ const x=s.players[1];x.library.unshift(x.library.pop());
+ const spell=put(s,0,{name:'Library borrowing',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  "Exile the top card of target opponent's library. You may cast that card until the end of your next turn."},'hand');
+ E.cast(s,0,spell.id,'player1');both(s);
+ assert.ok(x.exile.includes(foreign));assert.equal(E.exileCastable(s,foreign,0),true);assert.equal(E.exileCastable(s,foreign,1),false);
+ s.players[0].turnsTaken+=2;assert.equal(E.exileCastable(s,foreign,0),false);
+ s.players[0].turnsTaken--;lands(s,0,island,1);
+ E.cast(s,0,foreign.id);both(s);
+ assert.ok(x.graveyard.includes(foreign));assert.equal(s.players[0].hand.length,1);
+}
+
+// A spell stolen from the top of a library accepts mana of any type.
+{
+ const s=table(),theirs=s.players[1],gonti=put(s,0,creature('Gonti, Canny Acquisitor','{2}{B}{G}{U}',5,5,
+  "Spells you cast but don't own cost {1} less to cast.\nWhenever one or more creatures you control deal combat damage to a player, look at the top card of that player's library, then exile it face down. You may play that card for as long as it remains exiled, and mana of any type can be spent to cast that spell."));
+ const card=put(s,1,{name:'Stolen red spell',type_line:'Sorcery',mana_cost:'{1}{R}',oracle_text:'Draw a card.'},'library');
+ theirs.library.unshift(theirs.library.pop());lands(s,0,island,1);
+ s.phase='attack';E.attack(s,0,[gonti.id]);both(s);E.block(s,1,{});both(s);both(s);
+ assert.equal(theirs.exile[0],card);assert.equal(card.exilePermission.hidden,true);
+ while(s.phase!=='main2')both(s);
+ E.cast(s,0,card.id);both(s);assert.ok(theirs.graveyard.includes(card));assert.equal(s.players[0].hand.length,1);
+}
+
+// An X-cost ability pays the selected amount before sacrificing its source.
+{
+ const s=table();lands(s,0,mountain,4);
+ const foe=put(s,1,elf('Elemental target')),source=put(s,0,creature('Cinder Elemental','{3}{R}',2,2,
+  '{X}{R}, {T}, Sacrifice this creature: It deals X damage to any target.'));
+ assert.equal(E.canActivate(s,0,source,0),true);
+ E.activate(s,0,source.id,0,foe.id);assert.equal(s.pending.mode,'activationX');assert.equal(s.pending.n,3);
+ assert.throws(()=>E.lookDone(s,0,['4']),/Choose/);assert.ok(s.players[0].field.includes(source));
+ E.lookDone(s,0,['2']);assert.ok(s.players[0].graveyard.includes(source));both(s);
+ assert.ok(s.players[1].graveyard.includes(foe));assert.equal(s.players[0].field.filter(c=>c.tapped).length,3);
+}
+
+// Variable loyalty is removed at activation and is independent of mana.
+{
+ const s=table(),walker=put(s,0,{name:'Variable loyalty example',type_line:'Planeswalker',loyalty:'3',mana_cost:'{3}{U}',
+  oracle_text:'−X: Draw X cards.'},'field',{counters:{loyalty:3}});
+ assert.equal(kind(walker),'planeswalker');
+ E.activate(s,0,walker.id,0);assert.equal(s.pending.n,3);E.lookDone(s,0,['2']);
+ assert.equal(walker.counters.loyalty,1);both(s);assert.equal(s.players[0].hand.length,2);
+}
+
+// Fused halves can choose the same target and resolve left-to-right.
+{
+ const s=table();lands(s,0,swamp,3);lands(s,0,mountain,3);
+ put(s,1,forest,'hand');put(s,1,island,'hand');
+ const card=put(s,0,{name:'Toil // Trouble',type_line:'Sorcery // Sorcery',layout:'split',keywords:['Fuse'],card_faces:[
+  {name:'Toil',type_line:'Sorcery',mana_cost:'{2}{B}',oracle_text:'Target player draws two cards and loses 2 life.\nFuse'},
+  {name:'Trouble',type_line:'Sorcery',mana_cost:'{2}{R}',oracle_text:"Trouble deals damage to target player equal to the number of cards in that player's hand.\nFuse"}
+ ]},'hand');
+ assert.equal(kind(card),'spell');assert.equal(E.targetKind(E.fusedView(card)).length,2);
+ E.cast(s,0,card.id,['player1','player1'],null,{fuse:true});both(s);
+ assert.equal(s.players[1].life,14);assert.equal(s.players[1].hand.length,4);
+ assert.ok(s.players[0].graveyard.includes(card));
+}
+
+// Web-slinging can return the creature tapped to produce mana for the spell.
+{
+ const s=table(),red=put(s,0,mountain),helper=put(s,0,creature('Mana Elf','{G}',1,1,'{T}: Add {G}.'));
+ const spider=put(s,0,{...creature('Scarlet Spider, Ben Reilly','{1}{R}{G}',2,2,
+  'Web-slinging {R}{G}\nSensational Save — If Scarlet Spider was cast using web-slinging, he enters with X +1/+1 counters on him, where X is the mana value of the returned creature.'),
+  keywords:['Web-slinging','Sensational Save']},'hand');
+ E.cast(s,0,spider.id,null,[red.id,helper.id],{alt:'flexPay',extra:helper.id});both(s);
+ assert.ok(s.players[0].hand.includes(helper));assert.equal(spider.counters['+1/+1'],1);
+}
+
+// Paradigm continues after its original leaves exile and a previously offered copy is declined.
+{
+ const s=table();
+ const card=put(s,0,{name:'Recurring lesson',type_line:'Sorcery — Lesson',mana_cost:'{0}',keywords:['Paradigm'],
+  oracle_text:'Draw a card.\nParadigm'},'hand');
+ E.cast(s,0,card.id);both(s);assert.ok(s.players[0].exile.includes(card));
+ s.players[0].exile.splice(s.players[0].exile.indexOf(card),1);s.players[0].hand.push(card);
+ function nextOffer(){s.active=s.priority=1;s.phase='end';for(let i=0;i<6&&!s.pending;i++)both(s);assert.equal(s.pending?.mode,'castOffer');}
+ nextOffer();const declined=s.pending.card;E.lookDone(s,0,[]);
+ assert.ok(!s.players[0].exile.some(c=>c.id===declined));
+ nextOffer();const copy=s.pending.card;E.cast(s,0,copy,null,null,{offer:true});both(s);
+ assert.ok(!s.players[0].graveyard.some(c=>c.id===copy));assert.equal(s.players[0].paradigms.length,1);
+}
+
+// Storied counts each qualifying permanent once and keeps the designation after losing it.
+{
+ const s=table();
+ const story=put(s,0,creature('Story keeper','{0}',2,2,
+  'Storied\nAs long as you have an enduring story, this creature gets +1/+0 and has vigilance.',
+  'Legendary Artifact Creature — Dwarf'),'hand');
+ const first=put(s,0,{name:'First artifact',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ E.cast(s,0,story.id);both(s);assert.equal(s.players[0].enduringStory,undefined);
+ const third=put(s,0,{name:'Third permanent',type_line:'Artifact',mana_cost:'{0}',oracle_text:''},'hand');
+ E.cast(s,0,third.id);both(s);assert.equal(s.players[0].enduringStory,true);assert.equal(E.pw(story),3);
+ const removal=put(s,1,{name:'Destroying event',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact.'},'hand');
+ s.priority=1;E.cast(s,1,removal.id,first.id);both(s);assert.equal(s.players[0].enduringStory,true);
+ assert.ok(E.has(story,'vigilance'));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

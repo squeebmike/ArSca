@@ -19,6 +19,17 @@ const withForetell=structuredClone(r);
 withForetell.state.players[0].exile.push({id:'secret',name:'Hidden foretold spell',foretoldTurn:1});
 assert.equal(roomView(withForetell,0).state.players[0].exile[0].name,'Hidden foretold spell');
 assert.deepEqual(roomView(withForetell,1).state.players[1].exile[0],{foretoldTurn:1});
+// Only the authorized caster can see a face-down card in another seat's exile.
+{
+ const setup=structuredClone(r);
+ const secret={...bear,id:'hidden-loot',name:'Private stolen card',owner:0,
+  exilePermission:{seat:1,duration:'indefinite',hidden:true}};
+ setup.state.players[0].exile.push(secret);
+ assert.deepEqual(roomView(setup,0).state.players[0].exile.at(-1),{id:secret.id,hiddenExile:true});
+ const caster=roomView(setup,1).state.players[1].exile.at(-1);
+ assert.equal(caster.name,secret.name);assert.equal(caster.exilePermission.seat,0);
+}
+
 // Ninjutsu uses the authenticated seat and reveals the card through the public ability only.
 {
  const ninja={...bear,id:'guest-ninja',name:'Ninja of the Deep Hours',oracle_text:'Ninjutsu {U}',keywords:['Ninjutsu'],owner:1};
