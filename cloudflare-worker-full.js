@@ -1,6 +1,7 @@
 import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
 import { packageFor } from './scripts/shipping-package.mjs';
 import { newArrivalsEmail } from './scripts/new-arrivals-email.mjs';
+import { focWeekEmail, focWeekPicks, upcomingFocCycles } from './scripts/foc-week-email.mjs';
 import {handleMtgLearning, loadRules as loadMtgRules, retrieveRules as retrieveMtgRules, fuzzyCardLookup as mtgFuzzyCard} from './scripts/mtg-judge.mjs';
 import {handleDeckLab} from './scripts/mtg/deck-lab-page.mjs';
 import {DeckLabRoom,handleDeckLabRooms} from './scripts/mtg/deck-lab-room.mjs';
@@ -19,6 +20,7 @@ import { handleBookAlertRequest, handleAccountBookAlerts, runBookAlerts } from '
 import { isBcwItem, isBcwPublished, catalogSelection, renderBcwCatalog, renderBcwProduct } from './scripts/bcw-storefront.mjs';
 import { importDropshipBatch } from './scripts/dropship-import.mjs';
 import { cachedCatalogSitemap } from './scripts/sitemap-cache.mjs';
+import { googleShoppingFeed } from './scripts/google-shopping-feed.mjs';
 import { departmentSelection, departmentPagePath, departmentFilterHtml } from './scripts/department-filters.mjs';
 import { googleAnalyticsTag, measurementId, productViewAnalytics } from './scripts/store-analytics.mjs';
 import { productShoppingParts } from './scripts/product-shopping.mjs';
@@ -9627,6 +9629,19 @@ async function routeRequest(request, env, ctx) {
     // pages/CMS items, not these worker-rendered routes -- add this as an
     // additional sitemap in Google Search Console (Sitemaps report), it
     // doesn't need to be referenced from robots.txt to be crawled.
+    // GOOGLE SHOPPING (scripts/google-shopping-feed.mjs): the product feed the
+    // store registers once in Google Merchant Center for free Shopping listings.
+    if (url.pathname === '/feeds/google-shopping.xml' && request.method === 'GET') {
+      const cacheKey = new Request(url.origin + url.pathname, { method:'GET' });
+      const cached = await caches.default.match(cacheKey);
+      if (cached) return cached;
+      if (!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY))) return new Response('Storefront service unavailable', { status: 503 });
+      const allListable = await fetchAllListableStorefrontItemsCached(env, ctx);
+      const response = new Response(googleShoppingFeed(allListable, { itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable }), { headers: { 'Content-Type': 'application/xml;charset=UTF-8' } });
+      response.headers.set('Cache-Control', 'public, max-age=3600');
+      ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
+      return response;
+    }
     if (url.pathname === '/sitemap-items.xml' && request.method === 'GET') {
       const cacheKey = new Request(url.toString(), request);
       const cached = await caches.default.match(cacheKey);
@@ -14248,6 +14263,34 @@ async function routeRequest(request, env, ctx) {
         }
         if (sent.length) await env.LBA_KV.put(sentKey, JSON.stringify({ at: new Date().toISOString(), sent: sent.length }), { expirationTtl: 30 * 86400 });
         return json({ ok: true, books: items.length, sent, failed });
+      }
+      // POST .../foc-week { send, force } -- this week's preorder deadline email
+      // (scripts/foc-week-email.mjs). Without send:true it only previews.
+      if (url.pathname === '/foc/new-arrivals/foc-week' && request.method === 'POST') {
+        const body = (await readJsonWithLimit(request, 4096)).data || {};
+        const cycles = upcomingFocCycles((await supabaseAdminFetch(env, `foc_cycles?store_id=eq.${s}&status=eq.open&select=id,status,customer_cutoff_at,cart_uploaded_at&order=customer_cutoff_at.asc&limit=20`)).data || []);
+        if (!cycles.length) return json({ ok: false, error: 'No preorder deadline in the next 8 days' }, 400);
+        const cutoffAt = cycles[0].customer_cutoff_at;
+        const weekIds = cycles.filter(c => c.customer_cutoff_at === cutoffAt).map(c => c.id);
+        const skus = (await supabaseAdminFetch(env, `comic_skus?cycle_id=in.(${weekIds.map(encodeURIComponent).join(',')})&customer_enabled=eq.true&select=id,family_id,title,cover_image_url,flags,is_incentive,ratio_threshold,customer_price_cents&limit=2000`)).data || [];
+        const settings = (await supabaseAdminFetch(env, `store_settings?store_id=eq.${s}&select=receipt_settings&limit=1`).catch(() => ({ data: [] }))).data?.[0]?.receipt_settings || {};
+        const week = { cutoffAt, picks: focWeekPicks(skus), bookCount: skus.length };
+        const opts = { storeName: settings.storeName || 'The Mana Pocket', site: 'https://www.themanapocket.com', location: settings.location || '' };
+        if (body.send !== true) { const mail = focWeekEmail(week, opts); return json({ ok: true, preview: true, subject: mail.subject, html: mail.html, books: week.bookCount, picks: week.picks.length, list: (await listRows()).length }); }
+        const sentKey = `foc-week-sent:${storeId}:${cutoffAt}`;
+        if (!body.force && await env.LBA_KV.get(sentKey)) return json({ ok: false, error: "This week's email was already sent", alreadySent: true }, 409);
+        const list = (await listRows()).filter(c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.email || '')));
+        if (!list.length) return json({ ok: false, error: 'Nobody is on the new-arrivals list yet' }, 400);
+        const storeEmail = String(settings.email || '').trim();
+        if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(storeEmail) && !list.some(c => String(c.email).toLowerCase() === storeEmail.toLowerCase())) list.push({ name: 'Store copy', email: storeEmail });
+        const sent = [], failed = [];
+        for (const c of list) {
+          const mail = focWeekEmail(week, { ...opts, firstName: c.name === 'Store copy' ? '' : (String(c.name || '').trim().split(/\s+/)[0] || '') });
+          try { await sendEmail(env, c.email, mail.subject, mail.text, { html: mail.html }); sent.push(c.name || c.email); }
+          catch (e) { failed.push((c.name || c.email) + ': ' + e.message); }
+        }
+        if (sent.length) await env.LBA_KV.put(sentKey, JSON.stringify({ at: new Date().toISOString(), sent: sent.length }), { expirationTtl: 30 * 86400 });
+        return json({ ok: true, books: week.bookCount, sent, failed });
       }
       return json({ ok: false, error: 'Not found' }, 404);
     }
