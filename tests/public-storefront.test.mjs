@@ -25,15 +25,19 @@ assert.match(storefront,/ASK ABOUT THIS ITEM|ADD TO CART/,'storefront items expo
 // public storefront as regular ready-to-ship stock, letting a customer buy
 // a not-yet-received copy through the store's own site while the same
 // units were also live on eBay.
-assert.match(worker,/\['sold','archived','returned','deleted','sold_pending_pickup','sold_pending_shipment','hold','lost_damaged','presale','bundled'\]\.includes\(i\.inventoryStatus\)/,
+assert.match(worker,/STOREFRONT_UNSELLABLE_STATUSES = \['sold','archived','returned','deleted','sold_pending_pickup','sold_pending_shipment','hold','lost_damaged','presale','bundled'\];/,
   'presale-status rows must be excluded from the public storefront');
 {
   const fnStart=worker.indexOf('function isStorefrontItemAvailable');
   const fnEnd=worker.indexOf('\n}',fnStart)+2;
-  const isStorefrontItemAvailable=new Function(worker.slice(fnStart,fnEnd)+'\nreturn isStorefrontItemAvailable;')();
+  const helperStart=worker.indexOf('const STOREFRONT_UNSELLABLE_STATUSES');
+  const helperEnd=worker.indexOf('\n}',worker.indexOf('function storefrontStatusBlocks'))+2;
+  const isStorefrontItemAvailable=new Function(worker.slice(helperStart,helperEnd)+'\n'+worker.slice(fnStart,fnEnd)+'\nreturn isStorefrontItemAvailable;')();
   const focPresaleRow={ name:'Some Comic - PRESALE', quantity:10, onlineListed:true, soldAt:'', archivedAt:'', inventoryStatus:'presale' };
   assert.equal(isStorefrontItemAvailable(focPresaleRow), false, 'a presale-status row must never be available on the general storefront, regardless of quantity/onlineListed');
   const normalInStockRow={ name:'Some Comic', quantity:1, onlineListed:true, soldAt:'', archivedAt:'', inventoryStatus:'in_stock' };
+  // A ratio cover the shop holds while its eBay listing is live (presaleShipsLater) IS sold on the site.
+  assert.equal(isStorefrontItemAvailable({...focPresaleRow, presaleShipsLater:true}), true, 'a shop-sold ratio presale is available');
   assert.equal(isStorefrontItemAvailable(normalInStockRow), true, 'a genuinely in-stock row must remain unaffected by the presale exclusion');
 }
 

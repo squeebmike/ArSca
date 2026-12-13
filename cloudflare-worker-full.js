@@ -82,7 +82,8 @@ import { askByteRider, DEFAULT_FACTS as BYTERIDER_DEFAULT_FACTS, LIMITS as BYTER
 import { runPokemonLinkSync } from './scripts/pokemon-link-sync.mjs';
 import { runPokemonServerSync } from './scripts/pokemon-daily-sync.mjs';
 import { runMtgServerSync } from './scripts/mtg-daily-sync.mjs';
-import { runWebOrderNotify } from './scripts/web-order-notify.mjs';
+import { runWebOrderNotify, WEB_ORDER_NOTIFY } from './scripts/web-order-notify.mjs';
+import { offerAllowed, offerAmountProblem, createRequest, markOfferHeld, decideOffer, expireOffers, offerCustomerEmail } from './scripts/storefront-offers.mjs';
 import { KEY_PROVIDERS, cleanApiKey, lastFour, sealApiKey, storeApiKeys, clearStoreKeyCache, envWithStoreKeys, envWithSharedPokemonKey, envWithSharedPriceChartingKey } from './scripts/store-api-keys.mjs';
 import { storeFeatures, walledRequest, featureForPath, storesWithFeature, isPlatformStore, rowFromFeatures, clearStoreFeatureCache, FEATURE_KEYS } from './scripts/store-features.mjs';
 import { trackSharedServiceUsage } from './scripts/shared-service-usage.mjs';
@@ -668,7 +669,7 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
     // future lifecycle value would hit the identical mismatch -- switched
     // to the one shared exclusion list so "shows as buyable" and "can
     // actually check out" can't drift apart again.
-    if (['sold','archived','returned','deleted','sold_pending_pickup','sold_pending_shipment','hold','lost_damaged','presale','bundled'].includes(invStatus) || availableQty < qty || d.soldAt || d.archivedAt) return { error: json({ ok:false, error:`"${d.name || 'An item'}" in your cart just sold out` }, 409) };
+    if (storefrontStatusBlocks(invStatus, { presaleShipsLater:shopSellsFocPresale(row) }) || (d.source === 'foc_presale' && !d.focReceivedAt && !shopSellsFocPresale(row)) || availableQty < qty || d.soldAt || d.archivedAt) return { error: json({ ok:false, error:`"${d.name || 'An item'}" in your cart just sold out` }, 409) };
     const checkoutBase = Number(d.priceOverride || 0) || marketRulePrice(Number(d.market || d.marketPrice || d.rawMarketPrice || d.price || 0) || 0, d.priceRule);
     const unitPrice = Math.max(checkoutBase, Number(d.minPrice || 0) || 0, Number(d.autoFloor || 0) || 0) + (Number(d.signature_value || 0) || 0);
     if (unitPrice <= 0) return { error: json({ ok:false, error:`"${d.name || 'An item'}" doesn't have a price set yet` }, 409) };
@@ -961,10 +962,12 @@ function focPresaleComicDetail(sku, family) {
   const description = String(sku?.description || family?.description || '').trim();
   const writers = split(family?.writer);
   const coverArtists = split(sku?.cover_artist);
-  if (!description && !writers.length && !coverArtists.length) return undefined;
+  const coverPrice = Number(sku?.msrp_cents) > 0 ? Number(sku.msrp_cents) / 100 : 0;
+  if (!description && !writers.length && !coverArtists.length && !coverPrice) return undefined;
   return {
     source: 'foc', description, writers, coverArtists, publisher: sku?.publisher || '',
     seriesName: family?.series_name || '', number: family?.issue_number || '', storeDate: sku?.on_sale_date || '', upc: sku?.upc || '',
+    ...(coverPrice ? { coverPrice } : {}),
   };
 }
 function storefrontComicDetailFor(d) {
@@ -983,6 +986,18 @@ function storefrontComicDetailFor(d) {
     characters: storefrontCleanList(m.characters, 30), teams: storefrontCleanList(m.teams, 20), credits,
   };
 }
+// Ratio-cover eBay presale copies (data.focIncentive) are sold on the website too, while their eBay listing is live.
+function shopSellsFocPresale(row) {
+  const d = row?.data || {};
+  return d.source === 'foc_presale' && d.focIncentive === true && !!d.ebayListingId && !d.ebayWithdrawnAt && !d.focReceivedAt
+    && ['presale', 'in_stock'].includes(String(row.status || '').toLowerCase()) && Number(d.market || d.salePrice || 0) > 0;
+}
+const STOREFRONT_UNSELLABLE_STATUSES = ['sold','archived','returned','deleted','sold_pending_pickup','sold_pending_shipment','hold','lost_damaged','presale','bundled'];
+function storefrontStatusBlocks(status, item) {
+  if (status === 'presale' && item?.presaleShipsLater) return false;
+  return STOREFRONT_UNSELLABLE_STATUSES.includes(status);
+}
+
 function shapeStorefrontItem(row) {
   const d = row.data || {};
   const rawQty = d.quantity ?? d.qty ?? 1;
@@ -1059,7 +1074,10 @@ function shapeStorefrontItem(row) {
     comic: storefrontComicDetailFor(d),
     // An old sync may have changed an eBay placeholder's status to in_stock.
     // Receipt, not that status label, establishes physical stock for sale.
-    awaitingReceipt: d.source === 'foc_presale' && !d.focReceivedAt,
+    awaitingReceipt: d.source === 'foc_presale' && !d.focReceivedAt && !shopSellsFocPresale(row),
+    // A ratio cover listed on eBay sells here too, at its eBay price (store, 2026-12-13). Each sale here
+    // lowers the eBay listing, so the same copy never sells twice. Ships when it arrives.
+    presaleShipsLater: shopSellsFocPresale(row), onSaleDate: shopSellsFocPresale(row) ? storefrontCleanText(d.onSaleDate || '', 20) : '',
     // Only explicit false excludes -- undefined/missing (every item that
     // existed before this field did) stays visible, so this can't silently
     // pull already-live inventory off the storefront. A brand-new item gets
@@ -1090,7 +1108,31 @@ function shapeStorefrontItem(row) {
       .filter(r => r.rating >= 1 && r.rating <= 5 && r.text),
   };
   item.productTypeSlug = storefrontProductTypeSlug(item);
+  // Make Offer: everything except a new book at cover price or below (scripts/storefront-offers.mjs).
+  item.makeOffer = offerAllowed(item);
   return item;
+}
+
+// ── Make Offer / Request a bundle (scripts/storefront-offers.mjs) ──
+async function loadShopItem(env, storeId, itemId) {
+  const { data } = await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(itemId)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,status,created_at,updated_at,data&limit=1`);
+  return data?.[0] ? shapeStorefrontItem(data[0]) : null;
+}
+function offerDeps(env) {
+  return {
+    json, db:(p, o) => supabaseAdminFetch(env, p, o),
+    stripe:(mode, path, opts) => stripeApi(env, stripeMode(env, mode), path, opts),
+    loadItem:(e, storeId, id) => loadShopItem(env, storeId, id),
+    isAvailable:isStorefrontItemAvailable,
+    notifyStore:async (storeId, subject, text) => { const to = WEB_ORDER_NOTIFY[storeId]; if (to) await sendEmail(env, to, subject, text, { storeId }); },
+    notifyCustomer:async (offer, outcome, note) => { if (!offer.customer_email) return; const m = offerCustomerEmail(offer, outcome, note); await sendEmail(env, offer.customer_email, m.subject, m.text, { storeId:offer.store_id }); },
+    cancelSale:(storeId, saleId) => supabaseAdminFetch(env, `pos_sales?id=eq.${encodeURIComponent(saleId)}&store_id=eq.${encodeURIComponent(storeId)}&status=eq.offer`, { method:'PATCH', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ status:'cancelled' }) }),
+    // The charge went through: finish the order the same way a paid checkout does.
+    settle:async (storeId, saleId) => {
+      const { data:payments } = await supabaseAdminFetch(env, `pos_payments?sale_id=eq.${encodeURIComponent(saleId)}&store_id=eq.${encodeURIComponent(storeId)}&provider=eq.stripe&select=*&order=created_at.desc&limit=1`);
+      if (payments?.[0]) await settleStripePaymentFromStripe(env, payments[0]);
+    },
+  };
 }
 function isStorefrontItemAvailable(i) {
   if(i.awaitingReceipt)return false;
@@ -1116,7 +1158,7 @@ function isStorefrontItemAvailable(i) {
   // showing up as their own in-stock storefront listings even though none of
   // them is independently sellable anymore (they're only sellable as the
   // bundle container row, which has its own separate row and its own qty).
-  return !!(i.name && i.quantity > 0 && i.onlineListed && !i.soldAt && !i.archivedAt && !['sold','archived','returned','deleted','sold_pending_pickup','sold_pending_shipment','hold','lost_damaged','presale','bundled'].includes(i.inventoryStatus));
+  return !!(i.name && i.quantity > 0 && i.onlineListed && !i.soldAt && !i.archivedAt && !storefrontStatusBlocks(i.inventoryStatus, i));
 }
 // Gates what appears in the public listing (/public/storefront) -- everything
 // isStorefrontItemAvailable already allows, PLUS a zero-stock item that opted
@@ -1971,6 +2013,9 @@ async function syncStripeWebhookPayment(env, event, mode) {
     if(payment?.sale_id&&payment?.store_id&&patch.status==='succeeded'){
       await fulfillStorefrontOrderInventory(env,payment.sale_id,payment.store_id).catch(e=>console.error('Storefront order fulfillment failed:',e.message));
     }
+    if(event.type==='payment_intent.amount_capturable_updated'&&object.metadata?.source==='storefront_offer'){
+      await markOfferHeld(env,offerDeps(env),{intentId}).catch(e=>console.error('Offer hold sync failed:',e.message));
+    }
     if(payment?.sale_id&&payment?.store_id&&patch.status==='canceled'){
       await releaseStorefrontPointsIfUnpayable(env,payment.sale_id,payment.store_id).catch(e=>console.error('Storefront points release failed:',e.message));
     }
@@ -2792,7 +2837,7 @@ function mtgPriceLines(card) {
 // same [data-wo-theme] "My Pocket" button/localStorage key, so a visitor's
 // team/Pokemon/MTG theme choice carries over here exactly as it does on every
 // Webflow page, with zero separate theme logic to maintain in this Worker.
-const WO_UI_SCRIPT_URL = 'https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@65186cb/wo-ui.js';
+const WO_UI_SCRIPT_URL = 'https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@96a1371/wo-ui.js';
 // Site logo -- the same asset wo-ui.js's own MANA_LOGO/BRAND_LOGO constants
 // and every JS-built fallback nav (account.js, preorders.js) already use
 // sitewide, served from Webflow's actual CDN host (not the raw S3 bucket
@@ -2960,7 +3005,7 @@ function mtgPageShell({ title, description, canonicalPath, ogImage, ogType, json
     (ogImage ? `<meta name="twitter:image" content="${mtgEscapeHtml(ogImage)}">` : '');
   const robotsTag = robotsNoindex ? `<meta name="robots" content="noindex,follow">` : '';
   const originalChrome = currentSiteChrome();
-  const chrome=originalChrome?{...originalChrome,head:originalChrome.head.replace(/wo-scripts@[^/]+\/site-polish\.css/g,'wo-scripts@3a32ee9/site-polish.css'),bodyEnd:originalChrome.bodyEnd.replace(/wo-scripts@[^/]+\/wo-ui\.js/g,'wo-scripts@65186cb/wo-ui.js')}:null;
+  const chrome=originalChrome?{...originalChrome,head:originalChrome.head.replace(/wo-scripts@[^/]+\/site-polish\.css/g,'wo-scripts@3a32ee9/site-polish.css'),bodyEnd:originalChrome.bodyEnd.replace(/wo-scripts@[^/]+\/wo-ui\.js/g,'wo-scripts@96a1371/wo-ui.js')}:null;
   const product = jsonLdList.find(block=>block['@type']==='Product');
   const itemRoute = canonicalPath.match(/^\/(item|preorder|book)\/([^/]+)/);
   const productView = product && itemRoute ? productViewAnalytics({id:decodeURIComponent(itemRoute[2]),name:product.name,price:product.offers?.price,category:itemRoute[1]==='preorder'?'Comic preorder':itemRoute[1]==='book'?'Comic backorder':product.additionalProperty?.find(f=>f.name==='Category')?.value||''}) : '';
@@ -3114,7 +3159,7 @@ function categoryLandingHref(slug) { return `/category/${encodeURIComponent(slug
 // visibly sat in the live shop grid as a clickable card that 404'd the
 // instant it was clicked. See the /item/{id} route handler below for the
 // other half of that fix.
-const STOREFRONT_DATA_KEYS=["archivedAt", "brand", "cardNumber", "cardSubset", "category", "checklistSection", "collectorNumber", "collector_number", "comicMetadata", "condition", "configuration", "customUrl", "description", "dropship", "ean", "finish", "focComicDetail", "focReceivedAt", "game", "grade", "grader", "grading_company", "gtin", "image", "imageUrl", "image_url", "images", "img", "isSealed", "is_relic", "is_sealed", "is_signed", "isbn", "itemType", "item_type", "language", "lifecycle", "linkUrl", "manufacturer", "manufacturerPartNumber", "manufacturer_part_number", "market", "marketPrice", "autoFloor", "minPrice", "mpn", "name", "number", "onlineListed", "photo", "photoDataUrl", "photos", "player", "priceOverride", "priceRule", "productType", "product_type", "qty", "quantity", "rarity", "rawMarketPrice", "reviews", "scryfallId", "scryfall_id", "series", "set", "setCode", "set_code", "showSoldOut", "signature_value", "signed_by", "sku", "soldAt", "sold_at", "source", "sport", "status", "subject", "subset", "supplierAvailability", "supplierCategoryPaths", "supplierSellingUnit", "supplierSku", "supplierSpecifications", "supplierUpc", "tcgPlayerId", "tcgplayerId", "tcgplayerProductId", "team", "thumbnail", "title", "treatment", "type", "upc", "variant", "vendor", "year"];
+const STOREFRONT_DATA_KEYS=["archivedAt", "brand", "cardNumber", "cardSubset", "category", "checklistSection", "collectorNumber", "collector_number", "comicMetadata", "condition", "configuration", "customUrl", "description", "dropship", "ean", "finish", "focComicDetail", "focReceivedAt", "game", "grade", "grader", "grading_company", "gtin", "image", "imageUrl", "image_url", "images", "img", "isSealed", "is_relic", "is_sealed", "is_signed", "isbn", "itemType", "item_type", "language", "lifecycle", "linkUrl", "manufacturer", "manufacturerPartNumber", "manufacturer_part_number", "market", "marketPrice", "autoFloor", "minPrice", "mpn", "name", "number", "onlineListed", "photo", "photoDataUrl", "photos", "player", "priceOverride", "priceRule", "productType", "product_type", "qty", "quantity", "rarity", "rawMarketPrice", "reviews", "scryfallId", "scryfall_id", "series", "set", "setCode", "set_code", "showSoldOut", "signature_value", "signed_by", "sku", "soldAt", "sold_at", "source", "sport", "status", "subject", "subset", "supplierAvailability", "supplierCategoryPaths", "supplierSellingUnit", "supplierSku", "supplierSpecifications", "supplierUpc", "tcgPlayerId", "tcgplayerId", "tcgplayerProductId", "team", "thumbnail", "title", "treatment", "type", "upc", "variant", "vendor", "year", "focIncentive", "ebayListingId", "ebayWithdrawnAt", "onSaleDate"];
 const STOREFRONT_SELECT='id,status,created_at,updated_at,'+STOREFRONT_DATA_KEYS.map(k=>'sf_'+k+':data->'+k).join(',')+',sf_raw_scryfallId:data->raw->scryfallId,sf_raw_tcgPlayerId:data->raw->tcgPlayerId,sf_raw_setCode:data->raw->setCode,sf_ref_scryfallId:data->externalRefs->scryfallId,sf_ref_tcgPlayerId:data->externalRefs->tcgPlayerId';
 function storefrontProjectedRow(row){if(row.data)return row;return {...row,data:{...Object.fromEntries(STOREFRONT_DATA_KEYS.map(k=>[k,row['sf_'+k]])),raw:{scryfallId:row.sf_raw_scryfallId,tcgPlayerId:row.sf_raw_tcgPlayerId,setCode:row.sf_raw_setCode},externalRefs:{scryfallId:row.sf_ref_scryfallId,tcgPlayerId:row.sf_ref_tcgPlayerId}}};}
 // The public catalog reads the storefront_inventory view
@@ -6967,6 +7012,7 @@ async function routeRequest(request, env, ctx) {
               market: priceCents / 100, salePrice: priceCents / 100,
               qty: quantity, quantity, image: sku.cover_image_url || '',
               source: 'foc_presale', focSkuId: sku.id, focCycleId: sku.cycle_id, onSaleDate: sku.on_sale_date,
+              ...(sku.is_incentive ? { focIncentive: true } : {}),
               focComicDetail: focPresaleComicDetail(sku, skuFamily),
               focPresaleOriginalQty: quantity,
               ebayListingId: listingResult.listingId, ebayOfferId: listingResult.offerId,
@@ -7341,6 +7387,7 @@ async function routeRequest(request, env, ctx) {
                 ...(v.coverPending ? { focCoverPending: true } : {}),
                 source: v.skuId ? 'foc_presale' : 'foc_presale_bundle',
                 focSkuId: v.skuId || null, focCycleId: repSku.cycle_id || null,
+                ...(skuRow?.is_incentive ? { focIncentive: true } : {}),
                 focBundleSkuIds: v.skuId ? undefined : built.filter(x => x.skuId).map(x => x.skuId),
                 focComicDetail: focPresaleComicDetail(skuRow || repSku, family),
                 onSaleDate: skuRow?.on_sale_date || repSku.on_sale_date || null,
@@ -7443,7 +7490,7 @@ async function routeRequest(request, env, ctx) {
         name: withRatioWord([family?.[0]?.title || sku.title, label].filter(Boolean).join(' ')), category: 'Comic', publisher: sku.publisher || sd.publisher || '', upc: sku.upc || '',
         cost: Math.round(Number(sku.msrp_cents || 0) * 0.5) / 100, market: priceCents / 100, salePrice: priceCents / 100,
         qty: quantity, quantity, image, ...(sku.cover_image_url ? {} : { focCoverPending: true }),
-        source: 'foc_presale', focSkuId: sku.id, focCycleId: sku.cycle_id || sd.focCycleId || null,
+        source: 'foc_presale', focSkuId: sku.id, focCycleId: sku.cycle_id || sd.focCycleId || null, ...(sku.is_incentive ? { focIncentive: true } : {}),
         focComicDetail: focPresaleComicDetail(sku, family?.[0] || null), onSaleDate: sku.on_sale_date || null, focPresaleOriginalQty: quantity,
         ebayListingId: listingId, ebayOfferId: '', ebaySku: newSku, ebayListedAt: new Date().toISOString(),
         ebayInventoryItemGroupKey: groupKey, ebayVolumeDiscountPromotionId: sd.ebayVolumeDiscountPromotionId, ebayApiSystem: 'trading', focAddedToListingAt: new Date().toISOString(),
@@ -8123,6 +8170,26 @@ async function routeRequest(request, env, ctx) {
       return json({ ok:true, invites:data || [] });
     }
 
+    // Offers and bundle requests for the dashboard's Offers list.
+    if (url.pathname === '/store/storefront-offers' && request.method === 'GET') {
+      const storeId = String(url.searchParams.get('store_id') || request.headers.get('X-Store-Id') || '').trim();
+      const auth = await requireStoreUser(request, env, storeId);
+      if (auth.error) return auth.error;
+      const { data, response } = await supabaseAdminFetch(env, `storefront_offers?store_id=eq.${encodeURIComponent(storeId)}&status=neq.awaiting_card&select=id,kind,item_id,item_name,item_image,list_price_cents,offer_cents,message,customer_name,customer_email,customer_phone,status,store_note,decided_at,created_at&order=created_at.desc&limit=100`);
+      if (!response.ok) return json({ ok:false, error:'Offers unavailable' }, 502);
+      return json({ ok:true, offers:data || [] });
+    }
+    if (url.pathname === '/store/storefront-offers/decide' && request.method === 'POST') {
+      const parsed = await readJsonWithLimit(request, 8 * 1024);
+      if (parsed.error) return parsed.error;
+      const body = parsed.data || {};
+      const storeId = requestStoreId(request, url, body);
+      const auth = await requireStoreUser(request, env, storeId, ['owner','admin','manager']);
+      if (auth.error) return auth.error;
+      const result = await decideOffer(env, offerDeps(env), { storeId, offerId:String(body.offerId || ''), action:String(body.action || ''), note:body.note });
+      return json(result.body, result.status);
+    }
+
     if (url.pathname === '/store/storefront-orders' && request.method === 'GET') {
       const storeId = String(url.searchParams.get('store_id') || request.headers.get('X-Store-Id') || '').trim();
       const auth = await requireStoreUser(request, env, storeId);
@@ -8388,7 +8455,21 @@ async function routeRequest(request, env, ctx) {
 
       const cart = await loadCartForShipping(env, storeId, body.items);
       if (cart.error) return cart.error;
-      const { lineItems, subtotalCents, totalQuantity, allRawSingles, totalWeightOz } = cart;
+      let { lineItems, subtotalCents, totalQuantity, allRawSingles, totalWeightOz } = cart;
+      // MAKE OFFER: one item at the customer's price; the card is held, not charged, until the store accepts.
+      let offer = null;
+      if (body.offer) {
+        const offerCents = Math.round(Number(body.offer.amountCents));
+        if (lineItems.length !== 1 || lineItems[0].quantity !== 1 || lineItems[0].itemId !== String(body.offer.itemId || '')) return json({ ok:false, error:'An offer is for one item at a time' }, 400);
+        const shopItem = await loadShopItem(env, storeId, lineItems[0].itemId);
+        if (!shopItem?.makeOffer) return json({ ok:false, error:'This item does not take offers' }, 409);
+        const listCents = Math.round(lineItems[0].unitPrice * 100);
+        const problem = offerAmountProblem(offerCents, listCents);
+        if (problem) return json({ ok:false, error:problem }, 400);
+        offer = { offerCents, listCents, message:String(body.offer.message || '').trim().slice(0, 2000), item:shopItem };
+        lineItems = [{ ...lineItems[0], unitPrice:offerCents / 100 }];
+        subtotalCents = offerCents;
+      }
 
       // Shipping is only charged when the carrier returns a current quote.
       const shippingQuote = method !== 'shipping' ? { cents: 0, real: false } : await computeRealShippingFeeCents(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz);
@@ -8397,9 +8478,9 @@ async function routeRequest(request, env, ctx) {
       const totalCents = subtotalCents + shippingFeeCents;
 
       // Guest checkout stays guest; only a signed-in shopper can spend points.
-      const redeemRequested = Math.floor(Number(body.redeemPoints) || 0) > 0;
+      const redeemRequested = !offer && Math.floor(Number(body.redeemPoints) || 0) > 0;
       const shopper = redeemRequested && request.headers.get('Authorization') ? await requireAuthenticatedUser(request, env) : null;
-      const plan = await planWebRedemption(env, supabaseAdminFetch, { storeId, userId:shopper?.user?.id || null, requested:body.redeemPoints, merchandiseCents:subtotalCents, totalCents });
+      const plan = await planWebRedemption(env, supabaseAdminFetch, { storeId, userId:shopper?.user?.id || null, requested:offer ? 0 : body.redeemPoints, merchandiseCents:subtotalCents, totalCents });
       if (plan.error) return json({ ok:false, error:plan.error }, 409);
       const pointsRedeemed = plan.points;
       // What goes on the card; the sale total stays the whole order.
@@ -8414,7 +8495,7 @@ async function routeRequest(request, env, ctx) {
 
       const confirmationNumber = 'ORD-' + crypto.randomUUID().split('-')[0].toUpperCase();
       const saleId = crypto.randomUUID();
-      await supabaseAdminFetch(env, 'pos_sales', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ id:saleId, store_id:storeId, subtotal:subtotalCents/100, discount_total:0, tax_total:0, total:totalCents/100, status:'pending' }) });
+      await supabaseAdminFetch(env, 'pos_sales', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ id:saleId, store_id:storeId, subtotal:subtotalCents/100, discount_total:0, tax_total:0, total:totalCents/100, status:offer ? 'offer' : 'pending' }) });
 
       const saleLines = lineItems.map(li => { const extended=li.unitPrice*li.quantity,totalCost=li.costBasis*li.quantity;return { id:crypto.randomUUID(), sale_id:saleId, store_id:storeId, item_id:li.itemId, title:li.title, category:li.category, quantity:li.quantity, unit_price:li.unitPrice, original_price:extended, adjusted_price:extended, discount_amount:0, cost_basis:li.costBasis, profit:Math.round((extended-totalCost)*100)/100, condition:li.condition, image_url:li.imageUrl }; });
       // Same keys as the item lines: the database turns down a batch whose
@@ -8439,7 +8520,8 @@ async function routeRequest(request, env, ctx) {
 
       let pi;
       try {
-        const params = new URLSearchParams({ amount:String(chargeCents), currency:'usd', 'automatic_payment_methods[enabled]':'true', 'metadata[arsca_sale_id]':saleId, 'metadata[arsca_store_id]':storeId, 'metadata[source]':'storefront_order', 'metadata[confirmation_number]':confirmationNumber, 'metadata[points_redeemed]':String(pointsRedeemed) });
+        const params = new URLSearchParams({ amount:String(chargeCents), currency:'usd', 'automatic_payment_methods[enabled]':'true', 'metadata[arsca_sale_id]':saleId, 'metadata[arsca_store_id]':storeId, 'metadata[source]':offer ? 'storefront_offer' : 'storefront_order', 'metadata[confirmation_number]':confirmationNumber, 'metadata[points_redeemed]':String(pointsRedeemed) });
+        if (offer) params.set('capture_method', 'manual');
         pi = await stripeApi(env, mode, 'payment_intents', { method:'POST', params, idempotencyKey:`arsca-storefront-${mode}-${saleId}` });
         await supabaseAdminFetch(env, 'pos_payments', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ id:crypto.randomUUID(), sale_id:saleId, store_id:storeId, method:'Stripe Card', amount:chargeCents/100, status:pi.status, provider:'stripe', stripe_mode:mode, stripe_payment_intent_id:pi.id, currency:pi.currency, amount_cents:chargeCents, processing_fee_paid_by:'platform_account' }) });
       } catch (e) {
@@ -8452,7 +8534,34 @@ async function routeRequest(request, env, ctx) {
 
       await supabaseAdminFetch(env, 'storefront_orders', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ id:crypto.randomUUID(), store_id:storeId, sale_id:saleId, confirmation_number:confirmationNumber, customer_name:customerName, customer_phone:customerPhone, customer_email:customerEmail || null, fulfillment_method:method, shipping_address:shippingAddress, shipping_fee_cents:shippingFeeCents, points_redeemed:pointsRedeemed, fulfillment_status:'pending' }) });
 
-      return json({ ok:true, clientSecret:pi.client_secret, publishableKey:stripeConfig(env, mode).publishableKey, confirmationNumber, amountCents:chargeCents, shippingFeeCents, pointsRedeemed, mode });
+      let offerId = null;
+      if (offer) {
+        const { data:offerRows } = await supabaseAdminFetch(env, 'storefront_offers', { method:'POST', headers:{ Prefer:'return=representation' }, body:JSON.stringify({ store_id:storeId, kind:'offer', item_id:offer.item.id, item_name:offer.item.name, item_image:offer.item.image || null, list_price_cents:offer.listCents, offer_cents:offer.offerCents, message:offer.message || null, customer_name:customerName, customer_email:customerEmail || null, customer_phone:customerPhone, sale_id:saleId, stripe_payment_intent_id:pi.id, stripe_mode:mode, status:'awaiting_card' }) });
+        offerId = offerRows?.[0]?.id || null;
+      }
+      return json({ ok:true, clientSecret:pi.client_secret, publishableKey:stripeConfig(env, mode).publishableKey, confirmationNumber, amountCents:chargeCents, shippingFeeCents, pointsRedeemed, mode, ...(offer ? { offerId } : {}) });
+    }
+
+    // MAKE OFFER: the browser reports the card was authorized (the webhook does the same).
+    if (url.pathname === '/public/storefront/offer/held' && request.method === 'POST') {
+      const limited = await readJsonWithLimit(request, 4 * 1024);
+      if (limited.error) return limited.error;
+      const offerId = String(limited.data?.offerId || '');
+      if (!/^[0-9a-f-]{36}$/i.test(offerId)) return json({ ok:false, error:'offerId required' }, 400);
+      const result = await markOfferHeld(env, offerDeps(env), { offerId }).catch(e => ({ ok:false, error:e.message }));
+      return json(result, result.ok ? 200 : 404);
+    }
+    // REQUEST A BUNDLE / ask about anything: a message, no card.
+    if (url.pathname === '/public/storefront/request' && request.method === 'POST') {
+      const limited = await readJsonWithLimit(request, 8 * 1024);
+      if (limited.error) return limited.error;
+      const body = limited.data || {};
+      const storeId = String(body.storeId || '').trim();
+      if (!/^[0-9a-z_-]{2,80}$/i.test(storeId)) return json({ ok:false, error:'Valid storeId required' }, 400);
+      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const rateError = await enforceUsageLimit(env, `storefront-request:${storeId}:${ip}`, 5, 600);
+      if (rateError) return rateError;
+      return createRequest(env, offerDeps(env), body);
     }
 
     // POST /public/storefront/resume — a checkout interrupted mid-Stripe-
@@ -21328,6 +21437,7 @@ async function runScheduledPointsHoldSweep(env) {
   if (!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY))) return;
   // Paid orders finish first, so a paid order is never mistaken for unpaid.
   await runScheduledStripePaymentCheck(env);
+  await expireOffers(env, offerDeps(env)).catch(e => console.error('Offer expiry sweep failed:', e.message));
   const enc = encodeURIComponent;
   const cutoff = enc(new Date(Date.now() - POINTS_HOLD_TTL_HOURS * 3600 * 1000).toISOString());
   const now = () => new Date().toISOString();

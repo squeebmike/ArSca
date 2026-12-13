@@ -76,6 +76,7 @@ on:
       - scripts/department-filters.mjs
       - scripts/store-analytics.mjs
       - scripts/product-shopping.mjs
+      - scripts/storefront-offers.mjs
       - tests/preorder-mobile-rollout.test.mjs
       - scripts/comic-search.mjs
       - scripts/comic-search-client.mjs
