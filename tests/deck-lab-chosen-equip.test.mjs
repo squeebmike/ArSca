@@ -3928,6 +3928,47 @@ for(const take of [false,true]){
  s.active=s.priority=1;E.cast(s,1,opponentAlly.id);both(s);assert.equal(s.stack.length,0);
 }
 
+// A spell with several targets only affects the distinct permanents actually selected.
+{
+ const s=table(),targets=Array.from({length:4},(_,i)=>put(s,1,elf('Target '+i)));
+ const spell=put(s,0,{name:'Three taps',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Tap up to three target creatures an opponent controls.'},'hand');
+ assert.equal(E.targetKind(spell).length,3);
+ assert.throws(()=>E.cast(s,0,spell.id,[targets[0].id,targets[0].id,null]),/target/i);
+ E.cast(s,0,spell.id,[targets[0].id,targets[2].id,null]);both(s);
+ assert.deepEqual(targets.map(c=>c.tapped),[true,false,true,false]);
+}
+
+// Modal cast triggers use the ordinary mode and target choice flows.
+{
+ const s=table();
+ const source=put(s,0,creature('Modal watcher','{0}',2,2,
+  'Whenever you cast a noncreature spell, choose one —\n• You gain 2 life.\n• Draw a card.'));
+ const spell=put(s,0,{name:'Spark',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Scry 1.'},'hand');
+ assert.equal(kind(source),'creature');E.cast(s,0,spell.id);
+ assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['0']);both(s);
+ assert.equal(s.players[0].life,22);assert.equal(s.stack.at(-1).card,spell);
+}
+
+// A printed blocking restriction evaluates the declared blocker's current creature types.
+{
+ const s=table(),rat=put(s,0,creature('Bog Rats','{B}',1,1,"Bog Rats can't be blocked by Walls.",'Creature — Rat'));
+ const wall=put(s,1,creature('Wall','{0}',0,4,'','Creature — Wall'));
+ const elfCard=put(s,1,elf('Elf blocker'));
+ assert.equal(kind(rat),'creature');assert.equal(E.canBlock(wall,rat),false);assert.equal(E.canBlock(elfCard,rat),true);
+}
+
+// A revealed card pays the additional cost without leaving its owner's hand.
+{
+ const s=table();lands(s,0,forest,1);
+ const dino=put(s,0,creature('Dinosaur to reveal','{2}{G}',3,3,'','Creature — Dinosaur'),'hand');
+ const spell=put(s,0,{name:'Reveal cost spell',type_line:'Sorcery',mana_cost:'{G}',oracle_text:
+  'As an additional cost to cast this spell, reveal a Dinosaur card from your hand or pay {1}.\nDraw a card.'},'hand');
+ assert.equal(kind(spell),'spell');
+ assert.throws(()=>E.cast(s,0,spell.id),/not enough untapped lands/i);
+ E.cast(s,0,spell.id,null,null,{behold:dino.id});both(s);
+ assert.ok(s.players[0].hand.includes(dino));assert.equal(s.players[0].hand.length,2);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

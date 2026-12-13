@@ -508,9 +508,9 @@ function cardActions(c,zone,button){
   if(!prof[alt]||!myCast(c.id))continue;
   const opts={alt};button(label+' '+prof[alt],()=>beginCast(c,null,true,opts),canPlay(c,0,castZone(c),opts));
  }
- if(prof.behold&&myCast(c.id))for(const dragon of Engine.beholdChoices(state,0,c)){
+ if((prof.behold||prof.revealCost)&&myCast(c.id))for(const dragon of Engine.beholdChoices(state,0,c)){
   const opts={behold:dragon.id};
-  button((me.hand.includes(dragon)?'Reveal ':'Choose ')+dragon.name+' · Behold a Dragon',()=>beginCast(c,null,true,opts),canPlay(c,0,castZone(c),opts));
+  button((me.hand.includes(dragon)?'Reveal ':'Choose ')+dragon.name+(prof.revealCost?' · Pay additional cost':' · Behold a Dragon'),()=>beginCast(c,null,true,opts),canPlay(c,0,castZone(c),opts));
  }
  if(zone==='hand'&&prof.sneak&&me.hand.includes(c))for(const attacker of Engine.sneakAttackers(state,0)){
   const opts={sneak:attacker.id};
