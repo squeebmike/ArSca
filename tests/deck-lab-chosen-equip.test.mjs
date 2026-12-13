@@ -3872,6 +3872,62 @@ for(const take of [false,true]){
  both(s);assert.equal(s.players[0].hand.length,1);
 }
 
+// An effect can cast an opponent's spell from their graveyard for free.
+{
+ const s=table();
+ const spell=put(s,0,{name:'Graveyard offer',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'You may cast target instant or sorcery card from a graveyard without paying its mana cost. If that spell would be put into a graveyard, exile it instead.'},'hand');
+ const stolen=put(s,1,{name:'Expensive insight',type_line:'Sorcery',mana_cost:'{6}{U}',oracle_text:'Draw two cards.'},'graveyard');
+ assert.equal(kind(spell),'spell');
+ E.cast(s,0,spell.id,stolen.id);both(s);
+ assert.equal(s.pending.mode,'castOffer');assert.equal(s.pending.zone,'graveyard');
+ E.cast(s,0,stolen.id,null,null,{offer:true});
+ assert.equal(s.players[1].graveyard.length,0);both(s);
+ assert.equal(s.players[0].hand.length,2);assert.ok(s.players[1].exile.includes(stolen));
+}
+
+// Impending keeps the enchantment off the creature target list until the end-step triggers resolve.
+{
+ const s=table();
+ lands(s,0,mountain,1);
+ const creatureCard=put(s,0,{...creature('Impending visitor','{4}{R}',5,5,
+  'Impending 2—{R}\nWhen this creature enters, draw a card.','Enchantment Creature — Avatar'),keywords:['Impending']},'hand');
+ E.cast(s,0,creatureCard.id,null,null,{alt:'impending'});both(s);
+ assert.equal(creatureCard.counters.time,2);assert.equal(E.isCreature(creatureCard),false);both(s);
+ assert.equal(s.players[0].hand.length,1);
+ s.phase='main2';both(s);assert.equal(creatureCard.counters.time,2);both(s);
+ assert.equal(creatureCard.counters.time,1);assert.equal(E.isCreature(creatureCard),false);
+ s.active=s.priority=1;s.phase='main2';both(s);
+ assert.equal(s.stack.length,0);assert.equal(creatureCard.counters.time,1);
+ s.active=s.priority=0;s.phase='main2';both(s);both(s);
+ assert.equal(creatureCard.counters.time,0);assert.equal(E.isCreature(creatureCard),true);
+}
+
+// Rummaging draws exactly the number of cards selected, including zero.
+{
+ const s=table(),one=put(s,0,forest,'hand'),two=put(s,0,mountain,'hand');
+ const card={name:'Rummage',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Discard up to two cards, then draw that many cards.'};
+ const spell=put(s,0,card,'hand');E.cast(s,0,spell.id);both(s);
+ assert.equal(s.pending.n,2);assert.equal(s.pending.optional,true);
+ assert.throws(()=>E.lookDone(s,0,[one.id,one.id]),/Choose/);
+ E.lookDone(s,0,[one.id]);
+ assert.equal(s.players[0].hand.length,2);assert.ok(s.players[0].hand.includes(two));
+ assert.ok(s.players[0].graveyard.includes(one));
+ const next=put(s,0,card,'hand');E.cast(s,0,next.id);both(s);E.lookDone(s,0,[]);
+ assert.equal(s.players[0].hand.length,2);
+}
+
+// Rally triggers for the arriving Ally itself and excludes an opponent's Allies.
+{
+ const s=table();
+ const ally=put(s,0,{...creature('Firemantle Mage','{0}',2,2,
+  'Rally — Whenever this creature or another Ally you control enters, creatures you control gain menace until end of turn.',
+  'Creature — Human Shaman Ally'),keywords:['Rally']},'hand');
+ E.cast(s,0,ally.id);both(s);assert.ok(s.stack.at(-1).ability);both(s);assert.ok(E.has(ally,'menace'));
+ const opponentAlly=put(s,1,creature('Other Ally','{0}',2,2,'','Creature — Human Ally'),'hand');
+ s.active=s.priority=1;E.cast(s,1,opponentAlly.id);both(s);assert.equal(s.stack.length,0);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
