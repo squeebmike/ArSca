@@ -1,7 +1,7 @@
 import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
 import { packageFor } from './scripts/shipping-package.mjs';
 import { newArrivalsEmail } from './scripts/new-arrivals-email.mjs';
-import { focWeekEmail, focWeekPicks, upcomingFocCycles } from './scripts/foc-week-email.mjs';
+import { focWeekEmail, focWeekPicks, upcomingFocCycles, isFocWeekEmailHour } from './scripts/foc-week-email.mjs';
 import {handleMtgLearning, loadRules as loadMtgRules, retrieveRules as retrieveMtgRules, fuzzyCardLookup as mtgFuzzyCard} from './scripts/mtg-judge.mjs';
 import {handleDeckLab} from './scripts/mtg/deck-lab-page.mjs';
 import {DeckLabRoom,handleDeckLabRooms} from './scripts/mtg/deck-lab-room.mjs';
@@ -14264,33 +14264,14 @@ async function routeRequest(request, env, ctx) {
         if (sent.length) await env.LBA_KV.put(sentKey, JSON.stringify({ at: new Date().toISOString(), sent: sent.length }), { expirationTtl: 30 * 86400 });
         return json({ ok: true, books: items.length, sent, failed });
       }
-      // POST .../foc-week { send, force } -- this week's preorder deadline email
+      // POST .../foc-week { send, force, auto } -- this week's preorder deadline email
       // (scripts/foc-week-email.mjs). Without send:true it only previews.
+      // auto:true/false turns the Thursday send on or off.
       if (url.pathname === '/foc/new-arrivals/foc-week' && request.method === 'POST') {
         const body = (await readJsonWithLimit(request, 4096)).data || {};
-        const cycles = upcomingFocCycles((await supabaseAdminFetch(env, `foc_cycles?store_id=eq.${s}&status=eq.open&select=id,status,customer_cutoff_at,cart_uploaded_at&order=customer_cutoff_at.asc&limit=20`)).data || []);
-        if (!cycles.length) return json({ ok: false, error: 'No preorder deadline in the next 8 days' }, 400);
-        const cutoffAt = cycles[0].customer_cutoff_at;
-        const weekIds = cycles.filter(c => c.customer_cutoff_at === cutoffAt).map(c => c.id);
-        const skus = (await supabaseAdminFetch(env, `comic_skus?cycle_id=in.(${weekIds.map(encodeURIComponent).join(',')})&customer_enabled=eq.true&select=id,family_id,title,cover_image_url,flags,is_incentive,ratio_threshold,customer_price_cents&limit=2000`)).data || [];
-        const settings = (await supabaseAdminFetch(env, `store_settings?store_id=eq.${s}&select=receipt_settings&limit=1`).catch(() => ({ data: [] }))).data?.[0]?.receipt_settings || {};
-        const week = { cutoffAt, picks: focWeekPicks(skus), bookCount: skus.length };
-        const opts = { storeName: settings.storeName || 'The Mana Pocket', site: 'https://www.themanapocket.com', location: settings.location || '' };
-        if (body.send !== true) { const mail = focWeekEmail(week, opts); return json({ ok: true, preview: true, subject: mail.subject, html: mail.html, books: week.bookCount, picks: week.picks.length, list: (await listRows()).length }); }
-        const sentKey = `foc-week-sent:${storeId}:${cutoffAt}`;
-        if (!body.force && await env.LBA_KV.get(sentKey)) return json({ ok: false, error: "This week's email was already sent", alreadySent: true }, 409);
-        const list = (await listRows()).filter(c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.email || '')));
-        if (!list.length) return json({ ok: false, error: 'Nobody is on the new-arrivals list yet' }, 400);
-        const storeEmail = String(settings.email || '').trim();
-        if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(storeEmail) && !list.some(c => String(c.email).toLowerCase() === storeEmail.toLowerCase())) list.push({ name: 'Store copy', email: storeEmail });
-        const sent = [], failed = [];
-        for (const c of list) {
-          const mail = focWeekEmail(week, { ...opts, firstName: c.name === 'Store copy' ? '' : (String(c.name || '').trim().split(/\s+/)[0] || '') });
-          try { await sendEmail(env, c.email, mail.subject, mail.text, { html: mail.html }); sent.push(c.name || c.email); }
-          catch (e) { failed.push((c.name || c.email) + ': ' + e.message); }
-        }
-        if (sent.length) await env.LBA_KV.put(sentKey, JSON.stringify({ at: new Date().toISOString(), sent: sent.length }), { expirationTtl: 30 * 86400 });
-        return json({ ok: true, books: week.bookCount, sent, failed });
+        if (typeof body.auto === 'boolean') await env.LBA_KV.put(`foc-week-auto-off:${storeId}`, body.auto ? '' : '1');
+        const r = await runFocWeekEmail(env, storeId, { send: body.send === true, force: body.force === true });
+        return json(r, r.status || 200);
       }
       return json({ ok: false, error: 'Not found' }, 404);
     }
@@ -20503,7 +20484,7 @@ export default {
     // 6-hour trigger.
     // One after the other, not together: each reads a lot of inventory, and
     // running both at once doubles what the Worker holds in memory.
-    if (event?.cron === POKEMON_SYNC_CRON) { await Promise.allSettled([runScheduledPriceChartingServerSync(env)]); await Promise.allSettled([runScheduledPokemonServerSync(env)]); await Promise.allSettled([runScheduledMtgServerSync(env)]); await Promise.allSettled([runScheduledMorningHealth(env)]); return; }
+    if (event?.cron === POKEMON_SYNC_CRON) { await Promise.allSettled([runScheduledPriceChartingServerSync(env)]); await Promise.allSettled([runScheduledPokemonServerSync(env)]); await Promise.allSettled([runScheduledMtgServerSync(env)]); await Promise.allSettled([runScheduledMorningHealth(env)]); await Promise.allSettled([runScheduledFocWeekEmail(env, new Date(event.scheduledTime || Date.now()))]); return; }
     // Every 10 minutes: Whatnot, and new eBay sales (so a one-of-a-kind item
     // sold on eBay comes off everywhere else within minutes, not hours, even
     // with no dashboard open). Skipped at the 6-hour run's own minute, which
@@ -20519,6 +20500,47 @@ export default {
     await Promise.allSettled([runScheduledDealScans(env), runScheduledEbayReprice(env), runScheduledEbayOrderSync(env), runScheduledShopifyOrderSync(env), runScheduledStorefrontReviewRequests(env), runScheduledPointsHoldSweep(env), runScheduledPptUsageCleanup(env), runScheduledEbayFinanceReconcile(env), runScheduledStaleWebOrderReminders(env), runScheduledBookAlerts(env), runScheduledStockHealthCheck(env), runScheduledLunarCoverFill(env), runScheduledFocAutoList(env), runScheduledFocEbayCheck(env, ctx)]);
   },
 };
+
+// WEEKLY FOC EMAIL (scripts/foc-week-email.mjs): the dashboard button
+// previews/sends it, and the hourly cron sends it by itself on Thursday at
+// 10 AM Pacific (store, 2026-12-13: "Send by itself every thursday"). One send
+// per deadline either way (KV); the store can turn the Thursday send off.
+async function runFocWeekEmail(env, storeId, { send = false, force = false } = {}) {
+  const s = encodeURIComponent(storeId);
+  const listRows = async () => (await supabaseAdminFetch(env, `customers?store_id=eq.${s}&new_arrivals_email=eq.true&select=id,name,email&order=name.asc&limit=500`)).data || [];
+  const cycles = upcomingFocCycles((await supabaseAdminFetch(env, `foc_cycles?store_id=eq.${s}&status=eq.open&select=id,status,customer_cutoff_at,cart_uploaded_at&order=customer_cutoff_at.asc&limit=20`)).data || []);
+  if (!cycles.length) return { ok: false, error: 'No preorder deadline in the next 8 days', status: 400 };
+  const cutoffAt = cycles[0].customer_cutoff_at;
+  const sentKey = `foc-week-sent:${storeId}:${cutoffAt}`;
+  const autoOn = !(await env.LBA_KV.get(`foc-week-auto-off:${storeId}`));
+  const already = await env.LBA_KV.get(sentKey);
+  if (send && !force && already) return { ok: false, error: "This week's email was already sent", alreadySent: true, status: 409 };
+  const weekIds = cycles.filter(c => c.customer_cutoff_at === cutoffAt).map(c => c.id);
+  const skus = (await supabaseAdminFetch(env, `comic_skus?cycle_id=in.(${weekIds.map(encodeURIComponent).join(',')})&customer_enabled=eq.true&select=id,family_id,title,cover_image_url,flags,is_incentive,ratio_threshold,customer_price_cents&limit=2000`)).data || [];
+  const settings = (await supabaseAdminFetch(env, `store_settings?store_id=eq.${s}&select=receipt_settings&limit=1`).catch(() => ({ data: [] }))).data?.[0]?.receipt_settings || {};
+  const week = { cutoffAt, picks: focWeekPicks(skus), bookCount: skus.length };
+  const opts = { storeName: settings.storeName || 'The Mana Pocket', site: 'https://www.themanapocket.com', location: settings.location || '' };
+  if (!send) { const mail = focWeekEmail(week, opts); return { ok: true, preview: true, subject: mail.subject, html: mail.html, books: week.bookCount, picks: week.picks.length, list: (await listRows()).length, auto: autoOn, alreadySent: !!already }; }
+  const list = (await listRows()).filter(c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.email || '')));
+  if (!list.length) return { ok: false, error: 'Nobody is on the new-arrivals list yet', status: 400 };
+  const storeEmail = String(settings.email || '').trim();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(storeEmail) && !list.some(c => String(c.email).toLowerCase() === storeEmail.toLowerCase())) list.push({ name: 'Store copy', email: storeEmail });
+  const sent = [], failed = [];
+  for (const c of list) {
+    const mail = focWeekEmail(week, { ...opts, firstName: c.name === 'Store copy' ? '' : (String(c.name || '').trim().split(/\s+/)[0] || '') });
+    try { await sendEmail(env, c.email, mail.subject, mail.text, { html: mail.html }); sent.push(c.name || c.email); }
+    catch (e) { failed.push((c.name || c.email) + ': ' + e.message); }
+  }
+  if (sent.length) await env.LBA_KV.put(sentKey, JSON.stringify({ at: new Date().toISOString(), sent: sent.length }), { expirationTtl: 30 * 86400 });
+  return { ok: true, books: week.bookCount, sent, failed };
+}
+async function runScheduledFocWeekEmail(env, at = new Date()) {
+  if (!isFocWeekEmailHour(at)) return null;
+  if (await env.LBA_KV.get(`foc-week-auto-off:${ITEM_DETAIL_STORE_ID}`)) return null;
+  const r = await runFocWeekEmail(env, ITEM_DETAIL_STORE_ID, { send: true });
+  if (r.ok || !r.alreadySent) console.log('FOC week email', JSON.stringify({ ok: r.ok, error: r.error, sent: r.sent?.length, failed: r.failed }));
+  return r;
+}
 
 // Points held by a website checkout that was never paid go back after a day:
 // the order is cancelled, its payment cancelled at Stripe first so it can't

@@ -49,3 +49,8 @@ assert.doesNotMatch(bare.text, /A few worth/);
 // Escapes HTML.
 assert.doesNotMatch(focWeekEmail({ cutoffAt:'2026-12-14T08:01:00Z', picks:[{ name:'<b>x</b>', image:img, tag:'#1 ISSUE' }] }).html, /<b>x<\/b>/);
 console.log('foc week email tests passed');
+import { isFocWeekEmailHour } from '../scripts/foc-week-email.mjs';
+assert.equal(isFocWeekEmailHour('2026-12-17T18:17:00Z'), true, 'Thursday 10:17 AM Pacific');
+assert.equal(isFocWeekEmailHour('2026-12-17T17:17:00Z'), false, 'Thursday 9:17 AM');
+assert.equal(isFocWeekEmailHour('2026-12-18T18:17:00Z'), false, 'Friday');
+console.log('foc week email auto-send hour tests passed');
