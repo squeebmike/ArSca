@@ -27,3 +27,17 @@ assert.match(productShoppingParts({...item,price:0},true,esc).buy,/Price has not
 assert.doesNotMatch(productShoppingParts(item,false,esc).buy,/id="mp-product-add"/);
 assert.match(productShoppingParts({...item,image:'',photos:[]},true,esc).gallery,/Photo not available/);
 console.log('Product gallery, exact cart payload, stock cap, live feedback, modifier/no-JS fallback and unpriced/unavailable gating passed');
+{
+  const offerParts=productShoppingParts({...item,makeOffer:true,presaleShipsLater:true},true,esc);
+  assert.match(offerParts.buy,/id="mp-product-offer"/,'offerable items show Make an offer');
+  assert.match(offerParts.buy,/Presale · ships when it arrives/);
+  assert.doesNotMatch(parts.buy,/id="mp-product-offer"/,'no offer button unless the server allows it');
+  assert.match(parts.buy,/id="mp-product-ask"[^>]*action="https:\/\/still-resonance-4f87\.swarnerauto\.workers\.dev\/public\/storefront\/request"/,'every item can ask about a bundle');
+  assert.match(productShoppingParts(item,false,esc).buy,/id="mp-product-ask"/,'even unavailable items can be asked about');
+  const page=parseHTML('<html><body>'+offerParts.gallery+offerParts.buy+'</body></html>');
+  let opened=null;page.window.MPSFC={openOffer:data=>{opened=data;}};
+  vm.runInNewContext(offerParts.script.slice('<script>'.length,-'</script>'.length),{window:page.window,document:page.document,MutationObserver:class{observe(){}}});
+  const ev=new page.window.Event('click',{bubbles:true,cancelable:true});page.document.getElementById('mp-product-offer').dispatchEvent(ev);
+  assert.equal(ev.defaultPrevented,true);assert.equal(opened.id,'exact-copy');
+}
+console.log('Make an offer and ask-the-shop parts passed');

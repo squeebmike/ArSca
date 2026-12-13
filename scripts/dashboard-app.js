@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.09.1-shed';
+const APP_VERSION = '2026.12.13.1-offers';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -22240,7 +22240,67 @@ function updateWebOrdersAlert(pendingCount, staleCount){
   btn.title = staleCount > 0 ? `${staleCount} paid order${staleCount === 1 ? ' has' : 's have'} waited ${WEB_ORDER_STALE_DAYS}+ days -- tap to open Orders` : 'Paid website orders to hand over or ship -- tap to open Orders';
 }
 
+// Make Offer / bundle requests from the website (store, 2026-12-13). Every offer comes here; ACCEPT charges the
+// held card, DECLINE releases it.
+async function renderStorefrontOffers(){
+  const list = document.getElementById('storefront-offers-list'), count = document.getElementById('storefront-offers-count');
+  let offers = [];
+  try {
+    const res = await storeWorkerFetch('/store/storefront-offers');
+    const data = await res.json();
+    if(!res.ok || !data.ok) throw new Error(data.error || 'Offers unavailable');
+    offers = data.offers || [];
+  } catch(e) { if(count) count.textContent = 'unavailable'; return; }
+  const open = offers.filter(o => o.status === 'pending' || o.status === 'new');
+  if(count) count.textContent = open.length ? open.length + ' waiting on you' : 'none waiting';
+  updateOffersAlert(open.length);
+  if(!list) return;
+  const money = c => '$' + (Number(c || 0) / 100).toFixed(2);
+  const badge = { pending:['warn','WAITING · CARD HELD'], new:['warn','NEW REQUEST'], accepted:['good','ACCEPTED · CHARGED'], declined:['bad','DECLINED'], expired:['bad','EXPIRED'], failed:['bad','CHARGE FAILED'], closed:['good','DONE'] };
+  if(!offers.length){ list.innerHTML = '<div style="font-family:var(--font-mono);font-size:10px;color:var(--dim);padding:10px;border:1px dashed var(--border);border-radius:8px;text-align:center">No offers or requests yet</div>'; return; }
+  const sorted = [...open, ...offers.filter(o => !open.includes(o)).slice(0, 20)];
+  list.innerHTML = sorted.map(o => {
+    const [cls, label] = badge[o.status] || ['warn', String(o.status || '').toUpperCase()];
+    const img = /^https:\/\//i.test(String(o.item_image || '')) ? o.item_image : '';
+    const pct = o.kind === 'offer' && o.list_price_cents ? Math.round(o.offer_cents / o.list_price_cents * 100) : 0;
+    const actions = o.status === 'pending'
+      ? `<button class="ra" style="background:rgba(0,255,179,.08);border-color:rgba(0,255,179,.25);color:var(--g)" onclick="decideStorefrontOffer('${o.id}','accept')">ACCEPT · CHARGE ${money(o.offer_cents)}</button><button class="ra" style="color:var(--red)" onclick="decideStorefrontOffer('${o.id}','decline')">DECLINE</button>`
+      : o.status === 'new' ? `<button class="ra" onclick="decideStorefrontOffer('${o.id}','close')">MARK DONE</button>` : '';
+    return `<div style="display:flex;gap:10px;background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px">
+      ${img ? `<img src="${escHtml(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:54px;height:80px;object-fit:contain;background:#000;border-radius:4px;flex:none">` : ''}
+      <div style="min-width:0;flex:1;display:grid;gap:4px">
+        <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap"><b style="font-size:12px;color:var(--text)">${o.kind === 'offer' ? 'OFFER ' + money(o.offer_cents) + ' <span style="color:var(--dim);font-weight:400">of ' + money(o.list_price_cents) + ' (' + pct + '%)</span>' : 'REQUEST'}</b><span class="qpl-badge ${cls}">${label}</span></div>
+        <div style="font-size:11px;color:var(--text)">${escHtml(o.item_name || 'General request')}</div>
+        <div style="font-family:var(--font-mono);font-size:10px;color:var(--dim)">${escHtml(o.customer_name || '')}${o.customer_email ? ' · ' + escHtml(o.customer_email) : ''}${o.customer_phone ? ' · ' + escHtml(o.customer_phone) : ''} · ${new Date(o.created_at).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})}</div>
+        ${o.message ? `<div style="font-size:11px;color:var(--text);font-style:italic">“${escHtml(o.message)}”</div>` : ''}
+        ${o.store_note ? `<div style="font-family:var(--font-mono);font-size:10px;color:var(--dim)">Note: ${escHtml(o.store_note)}</div>` : ''}
+        ${actions ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${actions}</div>` : ''}
+      </div></div>`;
+  }).join('');
+}
+async function decideStorefrontOffer(offerId, action){
+  let note = '';
+  if(action === 'accept' && !confirm('Charge their card for this offer? The order then shows up in Storefront Orders.')) return;
+  if(action === 'decline'){ note = prompt('Decline this offer. Optional note to the customer (like a counter price):', ''); if(note === null) return; }
+  try {
+    const res = await storeWorkerFetch('/store/storefront-offers/decide', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ storeId:getActiveStoreId(), offerId, action, note }) });
+    const data = await res.json();
+    if(!res.ok || !data.ok) throw new Error(data.error || 'Could not update the offer');
+    toast_dash(action === 'accept' ? 'Offer accepted · card charged' : action === 'decline' ? 'Offer declined · hold released' : 'Marked done');
+  } catch(e) { alert(e.message); }
+  renderStorefrontOffers(); renderStorefrontOrders();
+}
+function updateOffersAlert(n){
+  let btn = document.getElementById('web-offers-alert-btn');
+  const hdrRight = document.querySelector('.hdr-right');
+  if(!btn && hdrRight && n > 0){ btn = document.createElement('button'); btn.id = 'web-offers-alert-btn'; btn.type = 'button'; btn.className = 'hbtn'; btn.onclick = () => switchTab('orders'); hdrRight.insertBefore(btn, hdrRight.firstChild); }
+  if(!btn) return;
+  btn.style.display = n > 0 ? '' : 'none';
+  btn.textContent = `${n} OFFER${n === 1 ? '' : 'S'} WAITING`;
+}
+
 async function renderStorefrontOrders(){
+  renderStorefrontOffers();
   const list = document.getElementById('storefront-orders-list');
   const count = document.getElementById('storefront-orders-count');
   if(!list) return;
