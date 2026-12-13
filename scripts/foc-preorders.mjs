@@ -571,8 +571,8 @@ function withRatioWord(text){
 }
 
 // OPEN UNTIL THE CART IS UPLOADED (store, 2026-11-30: "make preorders in the website stay open until I upload the cart
-// info"): a week keeps taking preorders past its deadline until its distributor cart / order is uploaded
-// (cart_uploaded_at) -- then only the ordered copies nobody has bought are offered (afterFoc, below). Never more than
+// info"): a week keeps taking preorders past its deadline until its distributor cart / order is uploaded, or the order
+// is submitted / locked (cart_uploaded_at, set by either) -- then only the ordered copies nobody has bought are offered (afterFoc, below). Never more than
 // CART_GRACE_DAYS past the deadline, in case a cart never comes.
 export const CART_GRACE_DAYS = 7;
 export function cycleOpen(cycle, now = new Date()) {
@@ -665,6 +665,37 @@ export function prhCover(u, size = 'thumb') {
 
 function catalogCycleSelect() {
   return 'id,store_id,distributor,foc_date,customer_cutoff_at,cart_uploaded_at,status,preorder_mode,source_filename,source_row_count,import_report,imported_at,updated_at';
+}
+
+// RATIO COVERS ON EBAY (store, 2026-12-13): a ratio cover with no website price but a live eBay presale listing shows
+// the eBay price and sends the click to that listing (affiliate link when the campaign ID is set). The sale happens on
+// eBay, so the same unreceived copy can never sell twice. Small query: only the listed covers' id, price and quantity.
+export function ebayItemLink(listingId, campaignId) {
+  if (!/^\d{9,15}$/.test(String(listingId || ''))) return '';
+  const url = new URL('https://www.ebay.com/itm/' + listingId);
+  if (/^\d{10}$/.test(String(campaignId || ''))) {
+    url.searchParams.set('mkcid', '1'); url.searchParams.set('mkrid', '711-53200-19255-0'); url.searchParams.set('siteid', '0');
+    url.searchParams.set('campid', String(campaignId)); url.searchParams.set('toolid', '10001'); url.searchParams.set('mkevt', '1');
+    url.searchParams.set('customid', 'mana-ratio-cover');
+  }
+  return url.href;
+}
+export async function ebayOffersForSkus(db, storeId, skuIds, campaignId) {
+  const offers = new Map();
+  const ids = [...new Set((skuIds || []).filter(Boolean))].slice(0, 200);
+  if (!ids.length) return offers;
+  const { data } = await db(`inventory_items?store_id=eq.${encodeURIComponent(storeId)}&data->>source=eq.foc_presale&data->>focSkuId=${inFilter(ids)}&status=in.(presale,in_stock)&data->>ebayListingId=not.is.null&data->>ebayWithdrawnAt=is.null&select=skuId:data->>focSkuId,listingId:data->>ebayListingId,price:data->>salePrice,qty:data->>qty&limit=400`).catch(() => ({ data:[] }));
+  for (const row of data || []) {
+    const priceCents = Math.round(Number(row.price) * 100), href = ebayItemLink(row.listingId, campaignId);
+    if (!href || !(priceCents > 0) || !(Number(row.qty) > 0)) continue;
+    const prior = offers.get(row.skuId);
+    if (!prior || priceCents < prior.priceCents) offers.set(row.skuId, { href, priceCents });
+  }
+  return offers;
+}
+function withEbayOffer(sku, offer) {
+  if (!offer || !sku.priceRequired) return sku;
+  return Object.assign(sku, { ebayHref:offer.href, ebayPriceCents:offer.priceCents });
 }
 
 function publicSku(row, customerQty = 0, afterFocCopies = null) {
@@ -841,6 +872,7 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
     if (left.has(skuId)) afterFocCopies = left.get(skuId);
   }
   const sku = publicSku(skuRow, 0, afterFocCopies);
+  if (sku.priceRequired && skuRow.is_incentive) withEbayOffer(sku, (await ebayOffersForSkus(db, cycleRow.store_id, [skuId], env.EBAY_PARTNER_CAMPAIGN_ID)).get(skuId));
   const seriesName = text(familyRow.series_name, 300) || text(familyRow.title, 800);
   const issueNumber = familyRow.issue_number || '';
   const publisher = [text(familyRow.publisher, 300), text(familyRow.imprint, 300)].filter(Boolean).join(' · ');
@@ -853,7 +885,7 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
   // URL (see itemDetailSlug's/backlistBookSlug's own comments for the same
   // reasoning on /item/{id}/{slug} and /book/{id}/{slug}).
   if (providedSlug !== canonicalSlug) return Response.redirect(`https://www.themanapocket.com${canonicalPath}`, 301);
-  const priceText = sku.priceRequired ? 'Price coming soon' : moneyLabel(sku.priceCents);
+  const priceText = sku.ebayHref ? moneyLabel(sku.ebayPriceCents) + ' on eBay' : sku.priceRequired ? 'Price coming soon' : moneyLabel(sku.priceCents);
   const description = [
     priceText,
     sku.afterFoc ? (sku.afterFocLeft > 0 ? 'Ordered · ' + sku.afterFocLeft + ' left to preorder' : 'Ordered · all copies spoken for') : cycleOpenPastDeadline(cycleRow) ? 'Preorders open until we place our order' : 'Preorder deadline ' + dateOnlyLabel(cycleRow.foc_date),
@@ -890,7 +922,8 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
       `${(text(skuRow.description, 600) || text(familyRow.description, 600)) ? `<p class="mp-sub">${deps.mtgEscapeHtml(text(skuRow.description, 600) || text(familyRow.description, 600))}</p>` : ''}` +
       `<h2>Cover details</h2><dl>${facts.map(f=>`<dt style="font-weight:700">${deps.mtgEscapeHtml(f.name)}</dt><dd style="margin:0 0 10px">${deps.mtgEscapeHtml(f.value)}</dd>`).join('')}</dl>` +
       `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">` +
-      `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(appUrl)}">${canPreorder ? 'Preorder this cover →' : 'View this cover →'}</a>` +
+      (sku.ebayHref ? `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(sku.ebayHref)}" target="_blank" rel="noopener sponsored">Buy it on eBay →</a>` :
+      `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(appUrl)}">${canPreorder ? 'Preorder this cover →' : 'View this cover →'}</a>`) +
       `<button id="mp-share-btn" style="padding:12px 20px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;cursor:pointer;font:inherit" data-title="${deps.mtgEscapeHtml(name)}" data-text="${deps.mtgEscapeHtml(description)}">Share</button>` +
       `</div>` +
       `</div></div>` +
@@ -1189,6 +1222,7 @@ async function buildCycleCatalog(db, cycle, includeAdmin = false, env, deps, sto
     }
   }
   const ebaySafeBusinessDays = includeAdmin && env && deps ? await deps.getEbayPresaleSafeBusinessDays(env, storeId) : 35;
+  const ebayOffers = await ebayOffersForSkus(db, cycle.store_id || storeId, (skuRows || []).filter(row => row.is_incentive && !(Number(row.customer_price_cents) > 0)).map(row => row.id), env?.EBAY_PARTNER_CAMPAIGN_ID);
   const byFamily = new Map((families || []).map(family => [family.id, {
     id:family.id,
     distributorFamilyId:family.distributor_family_id,
@@ -1210,7 +1244,7 @@ async function buildCycleCatalog(db, cycle, includeAdmin = false, env, deps, sto
   for (const row of skuRows || []) {
     const family = byFamily.get(row.family_id);
     if (!family) continue;
-    const sku = publicSku(row, qtyMap.get(row.id) || 0, afterFocCopies.has(row.id) ? afterFocCopies.get(row.id) : null);
+    const sku = withEbayOffer(publicSku(row, qtyMap.get(row.id) || 0, afterFocCopies.has(row.id) ? afterFocCopies.get(row.id) : null), ebayOffers.get(row.id));
     if (includeAdmin) Object.assign(sku, {
       storeQuantity:Number(row.store_quantity || 0),
       safetyStockQty:Number(row.safety_stock_qty || 0),
@@ -1464,8 +1498,10 @@ async function importPrh(request, env, deps, storeId) {
     // ratio incentive. Incentives start unpriced and request-only. For every
     // SKU, a price the store has deliberately changed is preserved on later
     // PRH imports instead of being reset to MSRP.
-    const hadCustomPrice = before && Number(before.customer_price_cents || 0) !== Number(before.msrp_cents || 0);
-    const customerPriceCents = hadCustomPrice ? Number(before.customer_price_cents || 0) : ((p.isIncentive || p.flags.foil) ? 0 : p.msrpCents);
+    // Foils sell at cover price (store, 2026-12-13); one an older import left at 0 is not a store-set price.
+    const unpricedFoil = before && p.flags.foil && !p.isIncentive && Number(before.customer_price_cents || 0) === 0;
+    const hadCustomPrice = before && !unpricedFoil && Number(before.customer_price_cents || 0) !== Number(before.msrp_cents || 0);
+    const customerPriceCents = hadCustomPrice ? Number(before.customer_price_cents || 0) : (p.isIncentive ? 0 : p.msrpCents);
     // Store report: a re-import (a corrected file, or PRH's own feed
     // temporarily missing CoverLink for a row) wiped out a cover image the
     // store had already confirmed was showing -- this always overwrote
@@ -2776,6 +2812,9 @@ async function adminPrhSubmission(request,env,deps,url){
   // blocks the submission itself -- the submission above is the
   // authoritative distributor-order record regardless of whether eBay
   // cleanup succeeds.
+  // SUBMIT PRH ORDER / LOCK LUNAR ORDER closes the week on the website too (store, 2026-12-13), same as uploading the
+  // cart: once the deadline has passed, open preorders stop. Never moves an earlier upload's time.
+  await db(`foc_cycles?id=eq.${encodeURIComponent(cycleId)}&store_id=eq.${encodeURIComponent(storeId)}&cart_uploaded_at=is.null`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cart_uploaded_at:new Date().toISOString()})});
   const finalQtyBySku=new Map(lineItems.map(li=>[li.skuId,li.finalQty]));
   const {ebayWithdrawnSkuIds,ebayQuantityUpdatedSkuIds}=await syncFocEbayListingsToOrder(env,deps,db,storeId,cycleId,finalQtyBySku);
   return deps.json({ok:true,submission:inserted,ebayWithdrawnCount:ebayWithdrawnSkuIds.length,ebayQuantityUpdatedCount:ebayQuantityUpdatedSkuIds.length});
