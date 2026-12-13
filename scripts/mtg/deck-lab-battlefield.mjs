@@ -354,6 +354,16 @@ function renderLook(add){
   });
   return;
  }
+ if(L.mode==='encodeCipher'){
+  $('dl-prompt').textContent=L.name+' · Choose a creature to encode';
+  $('dl-feedback').textContent='';
+  const finish=ids=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));};
+  const gallery=document.createElement('div');gallery.className='dl-gallery dl-look';
+  gallery.innerHTML=x.field.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');
+  $('dl-controls').append(gallery);
+  add('Encode on selected creature',()=>finish(lookAway));$('dl-controls').lastElementChild.disabled=lookAway.length!==1;
+  add('Decline',()=>finish([]));return;
+ }
  if(L.mode==='devour'){
   $('dl-prompt').textContent=L.name+' · Choose creatures to sacrifice';
   $('dl-feedback').textContent=lookAway.length+' selected';

@@ -4327,6 +4327,64 @@ for(const take of [false,true]){
  E.cast(s,0,spell.id);both(s);assert.ok(red.tapped&&robot.tapped);
 }
 
+// Cipher offers a non-targeted choice after resolution and casts a disposable copy on combat damage.
+{
+ const s=table(),x=s.players[0],host=put(s,0,creature('Shrouded carrier','{0}',2,2,'Shroud'));
+ const spell=put(s,0,{name:'Last Thoughts',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.\nCipher',keywords:['Cipher']},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(x.hand.length,1);assert.equal(s.pending?.mode,'encodeCipher');assert.deepEqual(s.pending.ids,[host.id]);
+ E.lookDone(s,0,[host.id]);assert.ok(x.exile.includes(spell));assert.equal(spell.cipherHost.id,host.id);
+ toCombat(s);E.attack(s,0,[host.id]);both(s);E.block(s,1,{});both(s);
+ assert.equal(s.stack.length,1);both(s);assert.equal(s.pending?.kindName,'cipher');
+ const copy=s.pending.card;assert.notEqual(copy,spell.id);
+ E.cast(s,0,copy,null,null,{offer:true});both(s);
+ assert.equal(x.hand.length,2);assert.ok(x.exile.includes(spell));assert.ok(!x.graveyard.some(c=>c.id===copy));
+ assert.equal(s.pending,null);
+}
+
+// Declining to encode follows spell resolution into its owner’s graveyard.
+{
+ const s=table(),x=s.players[0];put(s,0,elf());
+ const spell=put(s,0,{name:'Last Thoughts',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.\nCipher',keywords:['Cipher']},'hand');
+ E.cast(s,0,spell.id);both(s);E.lookDone(s,0,[]);
+ assert.ok(x.graveyard.includes(spell));assert.ok(!x.exile.includes(spell));
+}
+
+// Hidden Strings preserves both distinct targets across two optional tap choices.
+{
+ const s=table(),first=put(s,0,forest,'field',{tapped:true}),second=put(s,1,island);
+ const card=put(s,0,{name:'Hidden Strings',type_line:'Sorcery',mana_cost:'{0}',keywords:['Cipher'],oracle_text:
+  'You may tap or untap target permanent, then you may tap or untap another target permanent.\nCipher'},'hand');
+ E.cast(s,0,card.id,[first.id,second.id]);both(s);
+ assert.equal(s.pending.target,first.id);
+ E.lookDone(s,0,['untap']);assert.equal(first.tapped,false);assert.equal(s.pending.target,second.id);
+ E.lookDone(s,0,['tap']);assert.equal(second.tapped,true);
+ assert.ok(s.players[0].graveyard.includes(card));assert.equal(s.pending,null);
+}
+
+// Goad requires a legal attack against an ungoading opponent and expires on the caster’s turn.
+{
+ const deck=Array.from({length:99},()=>({...forest,color_identity:['G']}));
+ const decks=Array.from({length:4},(_,seat)=>[...deck,{...creature('Combat commander '+seat,'{G}',2,2,'','Legendary Creature — Elf'),
+  color_identity:['G'],deckSection:'commander'}]);
+ const s=E.create(decks,{mode:'manual',format:'commander',random:()=>.4});
+ for(const x of s.players){x.field=[];x.hand=[];}
+ s.phase='main1';s.active=s.priority=0;
+ const attacker=put(s,1,elf('Goaded attacker'));
+ const spell=put(s,0,{name:'Taunt from the Rampart',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:"Goad all creatures your opponents control. Until your next turn, those creatures can't block.",keywords:['Goad']},'hand');
+ const pass=()=>{for(let n=0;n<4;n++)E.pass(s,s.priority);};
+ E.cast(s,0,spell.id);pass();assert.equal(E.canBlock(attacker),false);
+ s.phase='attack';s.active=s.priority=1;
+ assert.throws(()=>E.attack(s,1,[]),/must attack/);
+ assert.throws(()=>E.attack(s,1,[attacker.id],{[attacker.id]:'player0'}),/must attack/);
+ E.attack(s,1,[attacker.id],{[attacker.id]:'player2'});
+ assert.equal(s.defOf[attacker.id],2);
+ s.phase='end';s.active=s.priority=3;pass();
+ assert.equal(s.active,0);assert.equal(attacker.goaded?.[0],undefined);
+ attacker.tapped=false;assert.equal(E.canBlock(attacker),true);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
