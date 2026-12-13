@@ -4026,6 +4026,103 @@ for(const take of [false,true]){
  E.lookDone(s,0,[]);assert.equal(E.pw(spy),1);both(s);assert.equal(E.pw(spy),2);
 }
 
+// Exiling two creature cards together triggers the graveyard observer once.
+{
+ const s=table();
+ const tomb=put(s,0,{name:'Desecrated Tomb',type_line:'Artifact',mana_cost:'{3}',oracle_text:
+  'Whenever one or more creature cards leave your graveyard, create a 1/1 black Bat creature token with flying.'});
+ put(s,0,elf('First in graveyard'),'graveyard');put(s,0,elf('Second in graveyard'),'graveyard');
+ put(s,1,elf('Opponent in graveyard'),'graveyard');
+ const clean=put(s,0,{name:'Graveyard cleanup',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Exile all graveyards.'},'hand');
+ assert.equal(kind(tomb),'permanent');E.cast(s,0,clean.id);both(s);
+ assert.equal(s.stack.length,1);both(s);assert.equal(s.players[0].field.filter(c=>c.token).length,1);
+}
+
+// The untap limit validates the selection before any permanents change.
+{
+ const s=table();
+ put(s,1,{name:'Static Orb',type_line:'Artifact',mana_cost:'{3}',oracle_text:
+  "As long as Static Orb is untapped, players can't untap more than two permanents during their untap steps."});
+ const field=[put(s,0,forest,'field',{tapped:true}),put(s,0,island,'field',{tapped:true}),put(s,0,elf('Tapped Elf'),'field',{tapped:true})];
+ s.active=s.priority=1;s.phase='end';both(s);
+ assert.equal(s.pending.mode,'untapOptional');assert.throws(()=>E.lookDone(s,0,[]),/limits/);
+ E.lookDone(s,0,[field[1].id]);assert.deepEqual(field.map(c=>c.tapped),[false,true,false]);
+}
+
+// A planeswalker's static draw limit resets with the turn.
+{
+ const s=table();
+ put(s,0,{name:'Narset, Parter of Veils',type_line:'Legendary Planeswalker — Narset',mana_cost:'{1}{U}{U}',loyalty:'5',
+  oracle_text:"Each opponent can't draw more than one card each turn.\n−2: Draw a card."},'field',{counters:{loyalty:5}});
+ E.draw(s,1);E.draw(s,1);E.draw(s,0);E.draw(s,0);
+ assert.equal(s.players[1].hand.length,1);assert.equal(s.players[0].hand.length,2);
+ s.turn++;E.draw(s,1);assert.equal(s.players[1].hand.length,2);
+}
+
+// X can be defined by an extra cost even when the mana cost has no X symbol.
+{
+ const s=table();lands(s,0,mountain,2);
+ const dead=[put(s,0,forest,'graveyard'),put(s,0,island,'graveyard'),put(s,0,plains,'graveyard')];
+ const foe=put(s,1,elf('Harvest target',2,2));
+ const pyre=put(s,0,{name:'Harvest Pyre',type_line:'Instant',mana_cost:'{1}{R}',oracle_text:
+  'As an additional cost to cast Harvest Pyre, exile X cards from your graveyard.\nHarvest Pyre deals X damage to target creature.'},'hand');
+ assert.equal(E.maxX(s,0,pyre,foe.id),3);
+ assert.throws(()=>E.cast(s,0,pyre.id,foe.id,null,{x:2,extra:[dead[0].id,dead[0].id]}),/eligible/);
+ assert.ok(s.players[0].field.every(c=>!c.tapped));
+ E.cast(s,0,pyre.id,foe.id,null,{x:2,extra:dead.slice(0,2).map(c=>c.id)});both(s);
+ assert.ok(s.players[1].graveyard.includes(foe));assert.ok(s.players[0].graveyard.includes(dead[2]));
+}
+
+// Beam me up returns the chosen creature and exiles the countered spell.
+{
+ const s=table();lands(s,0,island,2);
+ const returned=put(s,0,elf('Returned creature'));
+ const cast=put(s,0,{name:'Open Communications',type_line:'Sorcery',mana_cost:'{U}',keywords:['Beam me up'],
+  oracle_text:'Draw a card.\nBeam me up {1}{U}'},'graveyard');
+ const response=put(s,1,{name:'Response Counter',type_line:'Instant',mana_cost:'{0}',oracle_text:'Counter target spell.'},'hand');
+ assert.throws(()=>E.cast(s,0,cast.id,null,null,{grave:'beam'}),/Choose a creature/);
+ E.cast(s,0,cast.id,null,null,{grave:'beam',extra:returned.id});
+ assert.ok(s.players[0].hand.includes(returned));
+ E.pass(s,0);E.cast(s,1,response.id,cast.id);both(s);
+ assert.ok(s.players[0].exile.includes(cast));assert.equal(s.players[0].hand.length,1);
+}
+
+// Recruit creates a Soldier only after a nonland discard.
+{
+ const s=table();
+ const recruit=put(s,0,{name:'Recruiting event',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Recruit.'},'hand');
+ const selected=put(s,0,elf('Discarded Elf'),'hand');put(s,0,forest,'hand');
+ E.cast(s,0,recruit.id);both(s);assert.equal(s.pending.mode,'discard');
+ E.lookDone(s,0,[selected.id]);assert.equal(s.players[0].field.filter(c=>c.token&&/Human Soldier/.test(c.type_line)).length,1);
+ const again=put(s,0,recruit,'hand',{abilityProfile:undefined});
+ E.cast(s,0,again.id);both(s);E.lookDone(s,0,[s.players[0].hand[0].id]);
+ assert.equal(s.players[0].field.filter(c=>c.token).length,1);
+}
+
+// Earthbend changes a land through combat and returns it tapped after exile.
+{
+ const s=table(),land=put(s,0,forest);
+ const bend=put(s,0,{name:'Bending lesson',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Earthbend 3.'},'hand');
+ E.cast(s,0,bend.id,land.id);both(s);
+ assert.ok(E.isCreature(land)&&E.isLand(land)&&E.has(land,'haste'));assert.equal(E.pw(land),3);
+ const exile=put(s,1,{name:'Banishment Test',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target creature.'},'hand');
+ s.priority=1;E.cast(s,1,exile.id,land.id);both(s);
+ assert.ok(s.players[0].exile.includes(land));both(s);
+ assert.ok(s.players[0].field.includes(land));assert.ok(land.tapped);assert.equal(E.isCreature(land),false);
+}
+
+// Airbend grants the owner only the alternate exile cast.
+{
+ const s=table(),victim=put(s,1,creature('Airbent creature','{6}{R}',2,2));
+ const bend=put(s,0,{name:'Air exercise',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Airbend up to one target creature.'},'hand');
+ E.cast(s,0,bend.id,[victim.id]);both(s);assert.ok(s.players[1].exile.includes(victim));
+ assert.equal(E.canAlt(s,0,victim,'airbend'),false);assert.equal(E.canAlt(s,1,victim,'airbend'),true);
+ lands(s,1,mountain,2);s.active=s.priority=1;
+ assert.throws(()=>E.cast(s,1,victim.id),/priority/);
+ E.cast(s,1,victim.id,null,null,{alt:'airbend'});both(s);
+ assert.ok(s.players[1].field.includes(victim));assert.equal(victim.airbent,undefined);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
