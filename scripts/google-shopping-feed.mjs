@@ -1,0 +1,79 @@
+// GOOGLE SHOPPING FEED (store, 2026-12-13: "Do the Google Shopping listings").
+//
+// /feeds/google-shopping.xml -- every shop item a customer can buy right now,
+// in Google Merchant Center's RSS 2.0 product feed format. The store adds this
+// URL once in Merchant Center (Products > Feeds > scheduled fetch) and Google
+// lists the items free in Google Shopping search.
+//
+// Public facts only (same as the item page): no cost, no customer data.
+// Identifiers come from productIdentity (real GS1 barcodes only); a comic's
+// 17-digit UPC+supplement is never cut down into a fake GTIN.
+import { productIdentity, productCondition } from './storefront-seo.mjs';
+
+const SITE = 'https://www.themanapocket.com';
+const xml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]))
+  // Characters XML 1.0 can't carry at all.
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '');
+const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
+const httpsUrl = u => /^https:\/\/[^\s"<>]+$/i.test(String(u || '')) ? String(u) : '';
+const ymd = s => /^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? String(s).slice(0, 10) : '';
+
+// Google's condition values. Unknown stays unset rather than guessed: Google
+// treats a missing condition as "new", so anything graded or described as
+// played/used must say used, and only a clearly new item says new.
+export function feedCondition(item = {}) {
+  const c = productCondition(item.condition);
+  if (c === 'https://schema.org/NewCondition') return 'new';
+  if (c === 'https://schema.org/UsedCondition' || item.gradingCompany || item.grade) return 'used';
+  return '';
+}
+
+// One <item>, or null when Google can't take it (no price, no photo, or a
+// presale with no release date).
+export function feedEntry(item, { itemSlug, available = true } = {}) {
+  if (!item || !item.id || !item.name || !available || item.linkUrl) return null;
+  const price = Number(item.price);
+  if (!(Number.isFinite(price) && price > 0)) return null;
+  const photos = [...new Set([item.image, ...(item.photos || [])].map(httpsUrl).filter(Boolean))];
+  if (!photos.length) return null;
+  const presale = !!item.presaleShipsLater;
+  const releaseDate = ymd(item.onSaleDate || item.comic?.storeDate);
+  if (presale && !releaseDate) return null;
+  const id = String(item.id);
+  const link = `${SITE}/item/${encodeURIComponent(id)}/${encodeURIComponent(itemSlug ? itemSlug(item) : 'item')}`;
+  const identity = productIdentity(item);
+  const gtin = Object.entries(identity).find(([k]) => k.startsWith('gtin'))?.[1] || '';
+  const brand = identity.brand?.name || '';
+  const condition = feedCondition(item);
+  const bits = [item.set, item.year, item.condition, item.variant].filter(Boolean).join(' · ');
+  const description = clip([item.name + (bits ? ' — ' + bits + '.' : '.'), item.description || item.comic?.description || '', presale ? 'Presale: ships when it arrives.' : ''].filter(Boolean).join(' '), 5000);
+  const tags = [
+    ['g:id', id.slice(0, 50)],
+    ['g:title', clip(item.name, 150)],
+    ['g:description', description],
+    ['g:link', link],
+    ['g:image_link', photos[0]],
+    ...photos.slice(1, 11).map(p => ['g:additional_image_link', p]),
+    ['g:availability', presale ? 'preorder' : 'in_stock'],
+    ...(presale ? [['g:availability_date', releaseDate + 'T00:00:00-08:00']] : []),
+    ['g:price', price.toFixed(2) + ' USD'],
+    ...(condition ? [['g:condition', condition]] : []),
+    ...(brand ? [['g:brand', clip(brand, 70)]] : []),
+    ...(gtin ? [['g:gtin', gtin]] : []),
+    ...(item.mpn ? [['g:mpn', clip(item.mpn, 70)]] : []),
+    ...(!gtin && !item.mpn ? [['g:identifier_exists', 'no']] : []),
+    ...(item.category ? [['g:product_type', clip(item.category + (item.set ? ' > ' + item.set : ''), 750)]] : []),
+  ];
+  return `<item>${tags.map(([k, v]) => `<${k}>${xml(v)}</${k}>`).join('')}</item>`;
+}
+
+export function googleShoppingFeed(items = [], { itemSlug, isAvailable = () => true } = {}) {
+  const seen = new Set();
+  const entries = [];
+  for (const item of items) {
+    if (!item || seen.has(item.id)) continue;
+    const entry = feedEntry(item, { itemSlug, available: isAvailable(item) });
+    if (entry) { seen.add(item.id); entries.push(entry); }
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>The Mana Pocket</title><link>${SITE}</link><description>Comics, trading cards and collectibles from The Mana Pocket</description>${entries.join('')}</channel></rss>`;
+}

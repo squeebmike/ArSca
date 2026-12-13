@@ -107,6 +107,10 @@
       "zone_name": "themanapocket.com"
     },
     {
+      "pattern": "www.themanapocket.com/feeds/*",
+      "zone_name": "themanapocket.com"
+    },
+    {
       "pattern": "www.themanapocket.com/book*",
       "zone_name": "themanapocket.com"
     },

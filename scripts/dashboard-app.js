@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.13.1-offers';
+const APP_VERSION = '2026.12.13.2-focmail';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -4692,6 +4692,37 @@ async function offerNewArrivalsEmail(ids){
   document.body.appendChild(m);
 }
 window.offerNewArrivalsEmail = offerNewArrivalsEmail;
+// WEEKLY FOC EMAIL (store, 2026-12-13): this week's preorder deadline and a
+// few covers (#1s, new series, ratio covers) to the same new-arrivals list.
+// Shows the email first; nothing goes out until SEND.
+async function openFocWeekEmail(){
+  const url = WORKER + '/foc/new-arrivals/foc-week?store_id=' + encodeURIComponent(getActiveStoreId());
+  const call = async body => { const r = await storeWorkerFetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }); const d = await r.json().catch(() => ({})); return { r, d }; };
+  let pv;
+  try { const { r, d } = await call({}); if(!r.ok || !d.ok){ toast_dash(d.error || 'Could not build the email'); return; } pv = d; } catch(e) { toast_dash(e.message || String(e)); return; }
+  document.getElementById('foc-week-email-modal')?.remove();
+  const m = document.createElement('div'); m.id = 'foc-week-email-modal';
+  m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML = '<div style="width:100%;max-width:640px;max-height:94vh;display:flex;flex-direction:column;background:var(--surf);border:1px solid var(--border);border-radius:10px;padding:16px">'
+    + '<div style="font-family:Orbitron,monospace;color:var(--g);font-size:13px;letter-spacing:2px;margin-bottom:6px">EMAIL FOC DEADLINE?</div>'
+    + '<div style="font:11px var(--font-mono);color:var(--text);line-height:1.6;margin-bottom:8px">Subject: <b>' + escHtml(pv.subject) + '</b><br>' + pv.picks + ' covers shown · goes to ' + pv.list + (pv.list === 1 ? ' person' : ' people') + ' on your new-arrivals list (plus a store copy).</div>'
+    + '<iframe id="fwe-frame" style="flex:1;min-height:320px;width:100%;border:1px solid var(--border);border-radius:8px;background:#0b0612"></iframe>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="hbtn" id="fwe-cancel">CANCEL</button>' + (pv.list ? '<button class="hbtn" style="color:var(--g)" id="fwe-send">SEND TO ' + pv.list + (pv.list === 1 ? ' PERSON' : ' PEOPLE') + '</button>' : '') + '</div>'
+    + '<div id="fwe-status" style="font:10px var(--font-mono);color:var(--dim);margin-top:8px">' + (pv.list ? '' : 'Nobody on the new-arrivals list yet. Add people from the new-arrivals pop-up after receiving a slip.') + '</div></div>';
+  document.body.appendChild(m);
+  m.querySelector('#fwe-frame').srcdoc = pv.html;
+  m.querySelector('#fwe-cancel').onclick = () => m.remove();
+  const send = m.querySelector('#fwe-send');
+  if(send) send.onclick = async () => {
+    const status = m.querySelector('#fwe-status'); send.disabled = true; status.textContent = 'Sending...';
+    let { r, d } = await call({ send:true });
+    if(r.status === 409 && d.alreadySent && confirm("This week's email was already sent. Send again?")) ({ r, d } = await call({ send:true, force:true }));
+    if(!r.ok || !d.ok){ status.innerHTML = '<span style="color:var(--red)">' + escHtml(d.error || 'Could not send') + '</span>'; send.disabled = false; return; }
+    status.innerHTML = '<span style="color:var(--g)">Sent to ' + escHtml((d.sent || []).join(', ')) + '.</span>' + ((d.failed || []).length ? '<div style="color:var(--red)">' + d.failed.map(escHtml).join('<br>') + '</div>' : '');
+    send.textContent = 'DONE'; send.disabled = false; send.onclick = () => m.remove();
+  };
+}
+window.openFocWeekEmail = openFocWeekEmail;
 // Inventory bulk bar: the same email for books picked by hand (a slip received
 // before the pop-up existed, or books that came in another way).
 function emailSelectedNewArrivals(){
