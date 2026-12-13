@@ -4291,6 +4291,42 @@ for(const take of [false,true]){
  assert.ok(s.players[0].exile.includes(source));
 }
 
+// Activation discounts count both instant and sorcery cards in the graveyard.
+{
+ const s=table(),x=s.players[0],isle=put(s,0,island);
+ const card=put(s,0,creature('Pteramander','{U}',1,1,
+  'Flying\n{7}{U}: Adapt 4. This ability costs {1} less to activate for each instant and sorcery card in your graveyard.'));
+ for(let i=0;i<6;i++)put(s,0,{name:'Grave spell '+i,type_line:i%2?'Instant':'Sorcery',mana_cost:'{1}'},'graveyard');
+ put(s,0,forest,'graveyard');
+ assert.equal(E.canActivate(s,0,card,0),false);
+ put(s,0,{name:'Final grave spell',type_line:'Sorcery',mana_cost:'{1}'},'graveyard');
+ assert.equal(E.canActivate(s,0,card,0),true);
+ E.activate(s,0,card.id,0);both(s);
+ assert.equal(card.counters['+1/+1'],4);assert.equal(isle.tapped,true);assert.equal(x.graveyard.length,8);
+}
+
+// A single restriction can include more than one color.
+{
+ const s=table();
+ const white=put(s,1,creature('White target','{W}',2,2)),blue=put(s,0,creature('Blue target','{U}',2,2));
+ put(s,1,creature('Red creature','{R}',2,2));
+ const volley=put(s,0,{name:'Rending Volley',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'This spell can’t be countered.\nRending Volley deals 4 damage to target white or blue creature.'},'hand');
+ assert.deepEqual(E.targets(s,0,volley).sort(),[white.id,blue.id].sort());
+ E.cast(s,0,volley.id,white.id);both(s);
+ assert.ok(s.players[1].graveyard.includes(white));
+}
+
+// A color filter on a creature needs another source to pay its activation cost.
+{
+ const s=table(),red=put(s,0,mountain),robot=put(s,0,creature('Filtering robot','{0}',1,3,
+  '{T}: Add {C}.\n{1}, {T}: Add one mana of any color.','Artifact Creature — Robot'));
+ const spell=put(s,0,{name:'Blue test',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'Draw a card.'},'hand');
+ red.tapped=true;assert.equal(E.payment(s.players[0],'{U}'),null);red.tapped=false;
+ assert.deepEqual(E.payment(s.players[0],'{U}').slice().sort(),[red.id,robot.id].sort());
+ E.cast(s,0,spell.id);both(s);assert.ok(red.tapped&&robot.tapped);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
