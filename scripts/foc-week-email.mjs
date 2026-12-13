@@ -90,3 +90,9 @@ export function focWeekEmail({ cutoffAt, picks = [], bookCount = 0 }, { storeNam
     + `</table></div>`;
   return { subject, text, html };
 }
+
+// Thursday, 10 AM hour, Pacific: when the hourly cron sends it by itself.
+export function isFocWeekEmailHour(at = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: '2-digit', hour12: false, timeZone: 'America/Los_Angeles' }).formatToParts(new Date(at)).map(p => [p.type, p.value]));
+  return parts.weekday === 'Thu' && Number(parts.hour) === 10;
+}

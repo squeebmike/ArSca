@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.13.2-focmail';
+const APP_VERSION = '2026.12.13.3-focauto';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -4706,12 +4706,14 @@ async function openFocWeekEmail(){
   m.innerHTML = '<div style="width:100%;max-width:640px;max-height:94vh;display:flex;flex-direction:column;background:var(--surf);border:1px solid var(--border);border-radius:10px;padding:16px">'
     + '<div style="font-family:Orbitron,monospace;color:var(--g);font-size:13px;letter-spacing:2px;margin-bottom:6px">EMAIL FOC DEADLINE?</div>'
     + '<div style="font:11px var(--font-mono);color:var(--text);line-height:1.6;margin-bottom:8px">Subject: <b>' + escHtml(pv.subject) + '</b><br>' + pv.picks + ' covers shown · goes to ' + pv.list + (pv.list === 1 ? ' person' : ' people') + ' on your new-arrivals list (plus a store copy).</div>'
+    + '<label style="display:flex;gap:6px;align-items:center;font:11px var(--font-mono);color:var(--text);margin-bottom:8px"><input type="checkbox" id="fwe-auto"' + (pv.auto ? ' checked' : '') + '> Send by itself every Thursday at 10 AM' + (pv.alreadySent ? ' <span style="color:var(--g)">(this week already sent)</span>' : '') + '</label>'
     + '<iframe id="fwe-frame" style="flex:1;min-height:320px;width:100%;border:1px solid var(--border);border-radius:8px;background:#0b0612"></iframe>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="hbtn" id="fwe-cancel">CANCEL</button>' + (pv.list ? '<button class="hbtn" style="color:var(--g)" id="fwe-send">SEND TO ' + pv.list + (pv.list === 1 ? ' PERSON' : ' PEOPLE') + '</button>' : '') + '</div>'
     + '<div id="fwe-status" style="font:10px var(--font-mono);color:var(--dim);margin-top:8px">' + (pv.list ? '' : 'Nobody on the new-arrivals list yet. Add people from the new-arrivals pop-up after receiving a slip.') + '</div></div>';
   document.body.appendChild(m);
   m.querySelector('#fwe-frame').srcdoc = pv.html;
   m.querySelector('#fwe-cancel').onclick = () => m.remove();
+  m.querySelector('#fwe-auto').onchange = async e => { const on = e.target.checked; const { r, d } = await call({ auto:on }); m.querySelector('#fwe-status').textContent = r.ok || d.auto === on ? (on ? 'It will send by itself every Thursday.' : 'Thursday sending is off.') : (d.error || 'Could not save'); };
   const send = m.querySelector('#fwe-send');
   if(send) send.onclick = async () => {
     const status = m.querySelector('#fwe-status'); send.disabled = true; status.textContent = 'Sending...';

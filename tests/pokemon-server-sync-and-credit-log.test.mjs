@@ -137,7 +137,7 @@ function fakeDeps(rows, answer) {
 
 // Wiring: hourly trigger, review hand-off, dashboard skip.
 assert.match(wrangler, /"17 \* \* \* \*"/, 'hourly trigger');
-assert.ok(worker.includes("const POKEMON_SYNC_CRON = '17 * * * *';") && worker.includes('if (event?.cron === POKEMON_SYNC_CRON) { await Promise.allSettled([runScheduledPriceChartingServerSync(env)]); await Promise.allSettled([runScheduledPokemonServerSync(env)]); await Promise.allSettled([runScheduledMtgServerSync(env)]); await Promise.allSettled([runScheduledMorningHealth(env)]); return; }'), 'hourly trigger runs the daily price syncs (Pokemon, PriceCharting comics/sports, Magic), then the once-a-day morning summary');
+assert.ok(worker.includes("const POKEMON_SYNC_CRON = '17 * * * *';") && worker.includes('if (event?.cron === POKEMON_SYNC_CRON) { await Promise.allSettled([runScheduledPriceChartingServerSync(env)]); await Promise.allSettled([runScheduledPokemonServerSync(env)]); await Promise.allSettled([runScheduledMtgServerSync(env)]); await Promise.allSettled([runScheduledMorningHealth(env)]); await Promise.allSettled([runScheduledFocWeekEmail(env, new Date(event.scheduledTime || Date.now()))]); return; }'), 'hourly trigger runs the daily price syncs (Pokemon, PriceCharting comics/sports, Magic), then the once-a-day morning summary, then the Thursday FOC email');
 assert.ok(worker.includes("source: 'server-daily-sync'"), 'server calls are logged');
 assert.ok(worker.includes("url.pathname === '/price-sync/review'"), 'review queue route');
 assert.ok(deploy.includes('scripts/ppt-usage.mjs') && deploy.includes('scripts/pokemon-daily-sync.mjs'), 'deploys on change');
@@ -151,6 +151,6 @@ console.log('pokemon server sync + credit log tests passed');
 {
   const sched = worker.slice(worker.indexOf('  async scheduled(event, env, ctx) {'), worker.indexOf('\n  },\n};', worker.indexOf('  async scheduled(event, env, ctx) {')));
   assert.doesNotMatch(sched, /ctx\.waitUntil\(/, 'no scheduled job is left to waitUntil');
-  assert.equal((sched.match(/await Promise\.allSettled\(\[/g) || []).length, 7, 'all schedules are awaited (the three price syncs -- PriceCharting, Pokemon, Magic -- one after the other, then the morning summary; and the Substack articles)');
+  assert.equal((sched.match(/await Promise\.allSettled\(\[/g) || []).length, 8, 'all schedules are awaited (the three price syncs -- PriceCharting, Pokemon, Magic -- one after the other, then the morning summary and the Thursday FOC email; and the Substack articles)');
 }
 
