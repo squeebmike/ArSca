@@ -4224,6 +4224,73 @@ for(const take of [false,true]){
  assert.ok(E.has(story,'vigilance'));
 }
 
+// Named land tokens keep their printed type, enter tapped, and can later produce mana.
+{
+ const s=table();
+ const card=put(s,0,{name:'New Planet maker',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Create a tapped Planet land token named New Planet with "{T}: Add one mana of any color."'},'hand');
+ E.cast(s,0,card.id);both(s);
+ const token=s.players[0].field.find(c=>c.token);
+ assert.equal(token.name,'New Planet');assert.equal(token.type_line,'Token Land — Planet');assert.equal(token.tapped,true);
+ token.tapped=false;assert.equal(kind(token),'land');
+ const spell=put(s,0,{name:'White study',type_line:'Sorcery',mana_cost:'{W}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,spell.id,null,[token.id]);both(s);
+ assert.equal(token.tapped,true);assert.equal(s.players[0].hand.length,1);
+}
+
+// Linked exile requires a qualifying target and releases that card when its source leaves.
+{
+ const s=table(),small=put(s,1,elf('Small creature')),large=put(s,1,creature('Large creature','{G}{G}{G}',3,3));
+ const cell=put(s,0,{name:'Seam Rip',type_line:'Enchantment',mana_cost:'{0}',oracle_text:
+  'When this enchantment enters, exile target nonland permanent an opponent controls with mana value 2 or less until this enchantment leaves the battlefield.'},'hand');
+ E.cast(s,0,cell.id);both(s);
+ assert.deepEqual(s.pending.ids,[small.id]);assert.ok(!s.pending.ids.includes(large.id));
+ E.targetDone(s,0,small.id);both(s);
+ assert.ok(s.players[1].exile.includes(small));
+ const removal=put(s,0,{name:'Break the seal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target enchantment.'},'hand');
+ E.cast(s,0,removal.id,cell.id);both(s);
+ assert.ok(s.players[1].field.includes(small));assert.ok(s.players[1].field.includes(large));
+}
+
+// A discard reward counts the selected cards and draws even when none could be discarded.
+{
+ const s=table(),x=s.players[0];
+ const card=put(s,0,creature('Seasoned Pyromancer','{0}',2,2,
+  'When this creature enters, discard two cards, then draw two cards. For each nonland card discarded this way, create a 1/1 red Elemental creature token.'),'hand');
+ const nonland=put(s,0,elf('Discarded elf'),'hand'),discardedLand=put(s,0,forest,'hand');
+ const kept=put(s,0,island,'hand');
+ E.cast(s,0,card.id);both(s);
+ assert.equal(s.pending?.mode,'discard');
+ E.lookDone(s,0,[nonland.id,discardedLand.id]);
+ assert.equal(x.hand.length,3);assert.ok(x.hand.includes(kept));assert.ok(x.graveyard.includes(nonland));
+ assert.equal(x.field.filter(c=>c.token).length,1);
+ const t=table();const alone=put(t,0,{...card},'hand');E.cast(t,0,alone.id);both(t);
+ assert.equal(t.players[0].hand.length,2);assert.equal(t.players[0].field.filter(c=>c.token).length,0);
+}
+
+// Encore copies the exiled card once per opponent, with haste and distinct attack requirements.
+{
+ const deck=Array.from({length:99},()=>({...forest,color_identity:['G']}));
+ const decks=Array.from({length:4},(_,seat)=>[...deck,{...creature('Commander '+seat,'{G}',2,2,'','Legendary Creature — Elf'),
+  color_identity:['G'],deckSection:'commander'}]);
+ const s=E.create(decks,{mode:'manual',format:'commander',random:()=>.4});
+ for(const x of s.players){x.field=[];x.hand=[];}
+ s.phase='main1';s.active=s.priority=0;s.players[3].eliminated=true;
+ const source=put(s,0,{...creature('Encore fixture','{0}',2,2,'Encore {0}'),keywords:['Encore']},'graveyard');
+ const pass=()=>{for(let n=0;n<3;n++)E.pass(s,s.priority);};
+ assert.equal(E.canActivate(s,0,source,0),true);
+ E.activate(s,0,source.id,0);assert.ok(s.players[0].exile.includes(source));pass();
+ const [first,second]=s.players[0].field;
+ assert.equal(s.players[0].field.length,2);
+ assert.ok([first,second].every(c=>c.token&&c.sick&&E.has(c,'haste')));
+ s.phase='attack';s.priority=0;
+ assert.throws(()=>E.attack(s,0,[first.id,second.id],{[first.id]:'player1',[second.id]:'player1'}),/must attack/);
+ s.phase='main2';pass();assert.equal(s.phase,'end');
+ assert.equal(s.stack.length,1);pass();
+ assert.ok(!s.players[0].field.length);
+ assert.ok(s.players[0].exile.includes(source));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
