@@ -3626,6 +3626,127 @@ for(const leaveFirst of [false,true]){
  assert.ok(s.players[1].graveyard.includes(target));
 }
 
+// Palinchron chooses lands without targeting them, including lands controlled by another player.
+{
+ const s=table();
+ lands(s,0,island,7);const opposing=put(s,1,mountain,'field',{tapped:true});
+ const card=put(s,0,creature('Palinchron','{5}{U}{U}',4,5,
+  "Flying\nWhen this creature enters, untap up to seven lands.\n{2}{U}{U}: Return this creature to its owner's hand.",'Creature — Illusion'),'hand');
+ assert.equal(kind(card),'creature');E.cast(s,0,card.id);both(s);
+ assert.equal(s.pending.mode,'untapGroup');assert.ok(s.pending.ids.includes(opposing.id));
+ const own=s.players[0].field.filter(E.isLand);
+ E.lookDone(s,0,[...own.slice(0,6).map(c=>c.id),opposing.id]);
+ assert.deepEqual(own.map(c=>c.tapped),[false,false,false,false,false,false,true]);assert.equal(opposing.tapped,false);
+}
+
+// Ascend applies as the tenth permanent enters and lasts after its source leaves.
+{
+ const s=table();
+ lands(s,0,forest,9);
+ const arch=put(s,0,{name:'Arch of Orazca',type_line:'Land',mana_cost:'',keywords:['Ascend'],
+  oracle_text:"Ascend\n{T}: Add {C}.\n{5}, {T}: Draw a card. Activate only if you have the city's blessing."},'hand');
+ assert.equal(kind(arch),'land');assert.equal(s.players[0].cityBlessing,undefined);
+ E.land(s,0,arch.id);assert.equal(s.players[0].cityBlessing,true);
+ E.activate(s,0,arch.id,0);both(s);assert.equal(s.players[0].hand.length,1);
+ const removal=put(s,0,{name:'Demolish',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy target land.'},'hand');
+ E.cast(s,0,removal.id,arch.id);both(s);assert.ok(s.players[0].graveyard.includes(arch));assert.equal(s.players[0].cityBlessing,true);
+}
+
+// The monarch draws on the stack and can lose the title to combat damage.
+{
+ const s=table();lands(s,0,plains,4);
+ const sentinels=put(s,0,creature('Palace Sentinels','{3}{W}',2,4,'When this creature enters, you become the monarch.',
+  'Creature — Human Soldier'),'hand');
+ const attacker=put(s,1,goblin('Raider'));
+ E.cast(s,0,sentinels.id);both(s);assert.equal(s.players[0].monarch,true);
+ s.phase='main2';both(s);assert.equal(s.stack.at(-1).card.name,'The monarch · ability');
+ both(s);assert.equal(s.players[0].hand.length,1);
+ s.active=s.priority=1;s.phase='attack';
+ E.attack(s,1,[attacker.id]);both(s);E.block(s,0,{});both(s);
+ assert.equal(s.players[0].monarch,true);both(s);assert.equal(s.players[1].monarch,true);assert.equal(s.players[0].monarch,false);
+}
+
+// Cycling and its rider resolve separately. The flying counter resolves before drawing.
+{
+ const s=table();lands(s,0,island,3);
+ const host=put(s,0,elf('Counter recipient'));
+ const oddity=put(s,0,creature('Avian Oddity','{3}{U}',2,4,
+  'Flying\nCycling {2}{U}\nWhen you cycle this card, put a flying counter on target creature you control.','Creature — Bird'),'hand');
+ E.cycle(s,0,oddity.id);assert.ok(s.players[0].graveyard.includes(oddity));assert.equal(s.players[0].hand.length,0);
+ E.targetDone(s,0,host.id);both(s);assert.equal(host.counters.flying,1);
+ assert.equal(s.players[0].hand.length,0);both(s);assert.equal(s.players[0].hand.length,1);
+}
+
+// Exploiting itself earns the tutor and declining the sacrifice leaves the creature in play.
+for(const take of [false,true]){
+ const s=table();lands(s,0,swamp,5);
+ const sidisi=put(s,0,creature('Sidisi, Undead Vizier','{3}{B}{B}',4,6,
+  'Deathtouch\nExploit\nWhen Sidisi exploits a creature, you may search your library for a card, put it into your hand, then shuffle.',
+  'Legendary Creature — Zombie Naga'),'hand');
+ assert.equal(kind(sidisi),'creature');E.cast(s,0,sidisi.id);both(s);both(s);
+ assert.equal(s.pending.mode,'offer');E.lookDone(s,0,take?[sidisi.id]:[]);
+ assert.equal(s.players[0].graveyard.includes(sidisi),take);
+ if(take){
+  both(s);assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['accept']);
+  const found=s.pending.ids[0];E.lookDone(s,0,[found]);assert.ok(s.players[0].hand.some(c=>c.id===found));
+ }else assert.equal(s.stack.length,0);
+}
+
+// A graveyard ability respects both its target zone and attack-step timing.
+{
+ const s=table();
+ const hua=put(s,0,creature('Hua Tuo, Honored Physician','{1}{G}{G}',1,2,
+  '{T}: Put target creature card from your graveyard on top of your library. Activate only during your turn, before attackers are declared.',
+  'Legendary Creature — Human'));
+ const own=put(s,0,elf('Own graveyard creature'),'graveyard');
+ const opp=put(s,1,goblin('Other graveyard creature'),'graveyard');
+ s.phase='main2';assert.equal(E.canActivate(s,0,hua,0),false);
+ s.phase='main1';assert.equal(E.canActivate(s,0,hua,0),true);
+ assert.throws(()=>E.activate(s,0,hua.id,0,opp.id),/legal target/);assert.equal(hua.tapped,false);
+ E.activate(s,0,hua.id,0,own.id);both(s);assert.equal(s.players[0].library[0],own);
+}
+
+// A Powerstone pays for artifacts and abilities. It cannot pay for a nonartifact spell.
+{
+ const s=table();
+ const spell=(name,type,mana_cost,oracle_text)=>({name,type_line:type,mana_cost,oracle_text});
+ const create=put(s,0,spell('Make a stone','Sorcery','{0}','Create a Powerstone token.'),'hand');
+ E.cast(s,0,create.id);both(s);
+ const stone=s.players[0].field.find(c=>c.name==='Powerstone');
+ assert.ok(stone);assert.ok(E.payment(s.players[0],'{1}',[stone.id]));
+ const creature=put(s,0,elf('Nonartifact spell'),'hand');
+ creature.mana_cost='{1}';
+ assert.throws(()=>E.cast(s,0,creature.id,null,[stone.id]),/Not enough/);
+ const artifact=put(s,0,spell('Artifact spell','Artifact','{1}',''),'hand');
+ E.cast(s,0,artifact.id,null,[stone.id]);both(s);assert.ok(s.players[0].field.includes(artifact));
+}
+
+// An extended sacrifice instruction lets the affected player choose among eligible types.
+{
+ const s=table(),a=put(s,0,elf('Sacrifice candidate')),b=put(s,0,
+  {name:'Spare artifact',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ const land=put(s,0,forest);
+ const cast=put(s,0,{name:'Sacrifice choice',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'You sacrifice a creature or artifact.'},'hand');
+ E.cast(s,0,cast.id);both(s);
+ assert.equal(s.pending.mode,'sacrificeGroup');assert.deepEqual(s.pending.ids,[a.id,b.id]);
+ assert.throws(()=>E.lookDone(s,0,[land.id]),/Choose from/);
+ E.lookDone(s,0,[b.id]);assert.ok(s.players[0].graveyard.includes(b));
+ assert.ok(s.players[0].field.includes(a));
+}
+
+// Mixed damage groups use the same event and leave the caster's creatures untouched.
+{
+ const s=table(),mine=put(s,0,elf('Ally',1,1)),theirs=put(s,1,goblin('Opponent creature',1,1));
+ const walker=put(s,1,{name:'Opponent walker',type_line:'Planeswalker',mana_cost:'{1}',loyalty:'2',oracle_text:'+1: Draw a card.'},
+  'field',{counters:{loyalty:2}});
+ const red=put(s,0,{name:'End the Festivities',type_line:'Sorcery',mana_cost:'{R}',
+  oracle_text:'End the Festivities deals 1 damage to each opponent and each creature and planeswalker they control.'},'hand');
+ lands(s,0,mountain,1);E.cast(s,0,red.id);both(s);
+ assert.equal(s.players[1].life,19);assert.ok(s.players[1].graveyard.includes(theirs));
+ assert.equal(walker.counters.loyalty,1);assert.ok(s.players[0].field.includes(mine));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
