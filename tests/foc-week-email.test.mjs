@@ -37,7 +37,7 @@ assert.equal(mail.subject, 'Preorder deadline Sunday, Dec 13: 225 covers at The 
 assert.match(mail.text, /Hi Sam,/);
 assert.match(mail.text, /Sunday, Dec 13 at 11:59 PM/);
 assert.match(mail.text, /https:\/\/www\.themanapocket\.com\/preorders/);
-assert.match(mail.text, /Reply "stop"/);
+assert.match(mail.text, /reply "stop"/i);
 assert.match(mail.html, /SEE EVERY COVER/);
 assert.match(mail.html, /1:25 RATIO/);
 assert.doesNotMatch(mail.html, /\$25\.00/);
@@ -54,3 +54,21 @@ assert.equal(isFocWeekEmailHour('2026-12-17T18:17:00Z'), true, 'Thursday 10:17 A
 assert.equal(isFocWeekEmailHour('2026-12-17T17:17:00Z'), false, 'Thursday 9:17 AM');
 assert.equal(isFocWeekEmailHour('2026-12-18T18:17:00Z'), false, 'Friday');
 console.log('foc week email auto-send hour tests passed');
+// CAN-SPAM footer: unsubscribe link + mailing address.
+{
+  const m = focWeekEmail({ cutoffAt:'2026-12-21T08:01:00Z', picks:[] }, { unsubscribeUrl:'https://u.example/x?token=1', address:'Shop, 1 Main St, Town, WA 98000' });
+  assert.match(m.text, /Unsubscribe: https:\/\/u\.example\/x\?token=1/);
+  assert.match(m.text, /1 Main St/);
+  assert.match(m.html, /href="https:\/\/u\.example\/x\?token=1"[^>]*>Unsubscribe</);
+  assert.match(m.html, /1 Main St/);
+  const store = focWeekEmail({ cutoffAt:'2026-12-21T08:01:00Z', picks:[] }, { address:'Shop, 1 Main St' });
+  assert.match(store.text, /Customers get their own unsubscribe link here/);
+}
+{
+  const { newArrivalsEmail } = await import('../scripts/new-arrivals-email.mjs');
+  const m = newArrivalsEmail([{ name:'A #1', price:4, url:'https://x/a' }], { unsubscribeUrl:'https://u.example/y', address:'Shop, 1 Main St' });
+  assert.match(m.text, /Unsubscribe: https:\/\/u\.example\/y/);
+  assert.match(m.html, /href="https:\/\/u\.example\/y"/);
+  assert.match(m.html, /1 Main St/);
+}
+console.log('marketing email unsubscribe footer tests passed');

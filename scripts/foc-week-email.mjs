@@ -8,6 +8,7 @@
 // presses SEND.
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { optOutLines, optOutHtml } from './new-arrivals-email.mjs';
 const money = cents => Number(cents) > 0 ? '$' + (Number(cents) / 100).toFixed(2) : '';
 const MAX_PICKS = 8;
 
@@ -65,14 +66,14 @@ export function deadlineLabel(iso) {
 }
 
 // cutoffAt: ISO time; picks: focWeekPicks(); bookCount: covers on offer.
-export function focWeekEmail({ cutoffAt, picks = [], bookCount = 0 }, { storeName = 'The Mana Pocket', site = 'https://www.themanapocket.com', location = '', firstName = '' } = {}) {
+export function focWeekEmail({ cutoffAt, picks = [], bookCount = 0 }, { storeName = 'The Mana Pocket', site = 'https://www.themanapocket.com', location = '', firstName = '', unsubscribeUrl = '', address = '' } = {}) {
   const when = deadlineLabel(cutoffAt);
   const link = site + '/preorders';
   const hi = firstName ? `Hi ${firstName},` : 'Hi,';
   const subject = `Preorder deadline ${when.split(' at ')[0] || 'this week'}: ${bookCount ? bookCount + ' covers' : 'new comics'} at ${storeName}`;
   const intro = `This week's preorder deadline is ${when}. Preorder by then and we hold your copy at cover price.`;
   const text = [hi, '', intro, '', ...(picks.length ? ['A few worth a look:', '', ...picks.map(p => `- ${p.name} (${p.tag})${money(p.price) ? ' -- ' + money(p.price) : ''}`), ''] : []),
-    `See every cover: ${link}`, '', `You're getting this because you asked ${storeName} for new-arrival emails. Reply "stop" and we'll take you off.`, location || ''].join('\n').trim();
+    `See every cover: ${link}`, '', ...optOutLines(storeName, unsubscribeUrl, address || location)].join('\n').trim();
   const cards = picks.map(p => `<td style="width:50%;padding:8px;vertical-align:top;text-align:center">`
     + `<a href="${esc(link)}"><img src="${esc(p.image)}" alt="${esc(p.name)}" width="200" style="width:200px;max-width:100%;border-radius:8px;border:3px solid #b4ff3a;display:block;margin:0 auto"></a>`
     + `<div style="display:inline-block;margin-top:8px;padding:3px 8px;background:#2a1450;border-radius:4px;font:900 11px Arial,sans-serif;color:#b4ff3a;letter-spacing:.5px">${esc(p.tag)}</div>`
@@ -86,7 +87,7 @@ export function focWeekEmail({ cutoffAt, picks = [], bookCount = 0 }, { storeNam
     + `<div style="font:14px/1.5 Arial,sans-serif;color:#d9c4ff;margin-top:8px">${esc(hi)} preorder by then and we hold your copy at cover price.</div></td></tr>`
     + (rows.length ? `<tr><td style="padding:6px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join('')}</table></td></tr>` : '')
     + `<tr><td style="padding:10px 20px 18px;text-align:center"><a href="${esc(link)}" style="display:inline-block;padding:12px 24px;background:#b4ff3a;color:#0b0612;font:900 14px Arial,sans-serif;text-decoration:none;border-radius:8px">SEE EVERY COVER</a></td></tr>`
-    + `<tr><td style="padding:0 20px 18px;text-align:center;font:12px/1.5 Arial,sans-serif;color:#a99cc0">You're getting this because you asked ${esc(storeName)} for new-arrival emails. Reply "stop" and we'll take you off.${location ? '<br>' + esc(location) : ''}</td></tr>`
+    + `<tr><td style="padding:0 20px 18px;text-align:center;font:12px/1.5 Arial,sans-serif;color:#a99cc0">${optOutHtml(storeName, unsubscribeUrl, address || location)}</td></tr>`
     + `</table></div>`;
   return { subject, text, html };
 }
