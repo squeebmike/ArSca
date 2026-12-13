@@ -354,6 +354,16 @@ function renderLook(add){
   });
   return;
  }
+ if(L.mode==='legendKeep'){
+  $('dl-prompt').textContent='Choose which '+L.name+' to keep';
+  $('dl-feedback').textContent='';
+  const gallery=document.createElement('div');gallery.className='dl-gallery dl-look';
+  gallery.innerHTML=x.field.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');
+  $('dl-controls').append(gallery);
+  add('Keep selected permanent',()=>{const ids=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));});
+  $('dl-controls').lastElementChild.disabled=lookAway.length!==1;
+  return;
+ }
  if(L.mode==='encodeCipher'){
   $('dl-prompt').textContent=L.name+' · Choose a creature to encode';
   $('dl-feedback').textContent='';

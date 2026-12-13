@@ -4385,6 +4385,39 @@ for(const take of [false,true]){
  attacker.tapped=false;assert.equal(E.canBlock(attacker),true);
 }
 
+// The legend rule keeps a selected permanent and leaves another player’s copy alone.
+{
+ const s=table(),token={name:'Make Porthos',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Create Porthos, a legendary 1/1 green Dog creature token with vigilance.'};
+ const existing=put(s,0,{...creature('Porthos','{0}',1,1,'','Legendary Creature — Dog')});
+ const other=put(s,1,{...existing});
+ const spell=put(s,0,token,'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(s.pending?.mode,'legendKeep');
+ const created=s.players[0].field.find(c=>c.token);
+ assert.equal(created.name,'Porthos');assert.ok(E.has(created,'vigilance'));
+ assert.throws(()=>E.lookDone(s,0,[]),/Choose one/);
+ E.lookDone(s,0,[created.id]);
+ assert.ok(s.players[0].graveyard.includes(existing));assert.ok(s.players[0].field.includes(created));
+ assert.ok(s.players[1].field.includes(other));
+}
+
+// Storage counters pay for actual mana immediately without consuming the remaining counters.
+{
+ const s=table(),x=s.players[0];
+ const land=put(s,0,{name:'Fountain of Cho',type_line:'Land',oracle_text:
+  'This land enters tapped.\n{T}: Put a storage counter on this land.\n{T}, Remove any number of storage counters from this land: Add {W} for each storage counter removed this way.'},
+  'field',{counters:{storage:3}});
+ const index=E.support(land).abilities.findIndex(a=>a.removeCounters?.variable);
+ assert.ok(index>=0);E.activate(s,0,land.id,index);
+ assert.equal(s.pending.n,3);E.lookDone(s,0,['2']);
+ assert.equal(land.counters.storage,1);assert.equal(land.tapped,true);assert.equal(s.stack.length,0);
+ assert.deepEqual(x.pool.map(m=>m.cols),[['W'],['W']]);
+ const spell=put(s,0,{name:'White payoff',type_line:'Sorcery',mana_cost:'{W}{W}',oracle_text:'Draw two cards.'},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(x.hand.length,2);assert.equal(x.pool.length,0);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
