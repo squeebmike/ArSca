@@ -349,7 +349,7 @@ for(const tokenName of ['Map','Lander']){
  const token=s.players[0].field.find(c=>c.name===tokenName);
  assert.ok(E.canActivate(s,0,token,0));E.activate(s,0,token.id,0,tokenName==='Map'?target.id:null);both(s);
  assert.ok(!s.players[0].field.includes(token));
- if(tokenName==='Map'){assert.equal(E.pw(target),3);assert.equal(s.pending?.mode,'surveil');}
+ if(tokenName==='Map'){assert.equal(E.pw(target),3);assert.equal(s.pending?.mode,'explore');}
  else{E.lookDone(s,0,[top.id]);assert.ok(s.players[0].field.includes(top)&&top.tapped);}
 }
 
@@ -3990,6 +3990,40 @@ for(const take of [false,true]){
  E.lookDone(s,1,[victim.id]);assert.ok(s.players[1].graveyard.includes(victim));assert.equal(s.players[1].life,20);
  put(s,1,elf('Second choice'));s.active=s.priority=0;s.phase='end';both(s);both(s);
  E.lookDone(s,1,[]);assert.equal(s.players[1].life,18);assert.equal(s.players[0].life,20);
+}
+
+// Adding several counters at once creates one trigger from a one-or-more ability.
+{
+ const s=table();
+ const source=put(s,0,creature('Counter observer','{0}',1,1,
+  'This creature enters with two +1/+1 counters on it.\nWhenever one or more +1/+1 counters are put on this creature, draw a card.'),'hand');
+ E.cast(s,0,source.id);both(s);assert.equal(source.counters['+1/+1'],2);
+ assert.equal(s.stack.length,1);both(s);assert.equal(s.players[0].hand.length,1);
+ const spell=put(s,0,{name:'Incrementing Test Spell',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Put two +1/+1 counters on target creature.'},'hand');
+ E.cast(s,0,spell.id,source.id);both(s);assert.equal(s.stack.length,1);both(s);
+ assert.equal(E.pw(source),5);assert.equal(s.players[0].hand.length,2);
+}
+
+// Sacrificing a Clue triggers the Tracker, while destroying a Clue does not.
+{
+ const s=table();lands(s,0,forest,2);
+ const tracker=put(s,0,creature('Tireless Tracker','{2}{G}',3,2,
+  'Whenever you sacrifice a Clue, put a +1/+1 counter on this creature.'));
+ const clue={name:'Clue',type_line:'Token Artifact — Clue',mana_cost:'',oracle_text:'{2}, Sacrifice this artifact: Draw a card.'};
+ const paid=put(s,0,clue,'field',{token:true}),destroyed=put(s,0,clue,'field',{token:true});
+ E.activate(s,0,paid.id,0);both(s);assert.equal(E.pw(tracker),4);both(s);
+ const removal=put(s,1,{name:'Artifact removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact.'},'hand');
+ s.priority=1;E.cast(s,1,removal.id,destroyed.id);both(s);
+ assert.equal(E.pw(tracker),4);assert.equal(s.stack.length,0);
+}
+
+// Surveilling triggers the Spybug even when the player keeps the top card.
+{
+ const s=table(),spy=put(s,0,creature('Dimir Spybug','{U}{B}',1,1,
+  'Whenever you surveil, put a +1/+1 counter on this creature.'));
+ const spell=put(s,0,{name:'Library check',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Surveil 1.'},'hand');
+ E.cast(s,0,spell.id);both(s);assert.equal(s.pending.mode,'surveil');
+ E.lookDone(s,0,[]);assert.equal(E.pw(spy),1);both(s);assert.equal(E.pw(spy),2);
 }
 
 // The page strips the payment marker and offers graveyard lands.

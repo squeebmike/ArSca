@@ -235,7 +235,7 @@ const aura=(name,cost,text)=>({name,type_line:'Enchantment — Aura',mana_cost:c
 {const two=spell('Two','{1}{U}','Choose two —\n• Draw a card.\n• You gain 2 life.\n• Scry 1.');const s=table();lands(s,0,island,2);put(s,0,forest,'library');const c=put(s,0,two,'hand');assert.throws(()=>E.cast(s,0,c.id,null,null,{mode:[0]}),/two modes/);
  E.cast(s,0,c.id,null,null,{mode:[0,1]});both(s);assert.equal(s.players[0].life,22);assert.equal(s.players[0].hand.length,1);}
 {const s=table();s.players[0].library=[];put(s,0,creature('Ogre','{2}{R}',3,3),'library');lands(s,0,forest,2);const ex=put(s,0,creature('Scout','{1}{G}',1,1,'When Scout enters, it explores.'),'hand');assert.equal(kind(ex),'creature');
- E.cast(s,0,ex.id,null);both(s);assert.equal(E.pw(ex),2,'nonland: +1/+1 counter');assert.equal(s.pending.mode,'surveil');E.lookDone(s,0,[s.pending.ids[0]]);assert.equal(s.players[0].graveyard.length,1);}
+ E.cast(s,0,ex.id,null);both(s);assert.equal(E.pw(ex),2,'nonland: +1/+1 counter');assert.equal(s.pending.mode,'explore');E.lookDone(s,0,[s.pending.ids[0]]);assert.equal(s.players[0].graveyard.length,1);}
 {const s=table();lands(s,0,island,2);lands(s,1,mountain,1);s.active=1;s.priority=1;const bolt=put(s,1,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');E.cast(s,1,bolt.id,'player0');s.priority=0;
  const ml=put(s,0,spell('Leak','{1}{U}','Counter target spell unless its controller pays {3}.'),'hand');E.cast(s,0,ml.id,bolt.id);E.pass(s,0);E.pass(s,1);assert(s.players[1].graveyard.some(c=>c.id===bolt.id),'can\'t pay: countered');}
 {const s=table();lands(s,0,forest,3);const t=put(s,0,creature('Slow','{2}{G}',3,3,'Slow enters tapped.'),'hand');E.cast(s,0,t.id,null);both(s);assert(t.tapped);
