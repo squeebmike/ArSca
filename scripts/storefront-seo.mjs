@@ -1,7 +1,8 @@
 // Public facts only: shared by visible product details and their JSON-LD.
 export const storeOrganization = {
   '@context':'https://schema.org','@type':'Organization','@id':'https://www.themanapocket.com/#organization',
-  name:'The Mana Pocket',url:'https://www.themanapocket.com/',
+  name:'The Mana Pocket',url:'https://www.themanapocket.com/',telephone:'+1-360-525-1996',
+  contactPoint:{'@type':'ContactPoint',telephone:'+1-360-525-1996',contactType:'customer service',areaServed:'US',availableLanguage:'English'},
   logo:'https://s3.amazonaws.com/webflow-prod-assets/65b15ee0228d06647ca7e4ce/6a7ce7fd8466ce07d3c171d4_the_mana_pocket_patch_1024.png',
   sameAs:['https://www.facebook.com/profile.php?id=61592114016361','https://www.instagram.com/shopthemanapocket','https://whatnot.com/invite/themanapocket'],
   hasMerchantReturnPolicy:{'@type':'MerchantReturnPolicy','@id':'https://www.themanapocket.com/#return-policy',applicableCountry:'US',merchantReturnLink:'https://www.themanapocket.com/terms-and-conditions'},
@@ -22,7 +23,7 @@ export function productIdentity(item={}) {
   }
   return fields;
 }
-export function storePolicyHtml(){return '<p class="mp-meta">U.S. shipping only; live shipping cost is calculated at checkout. <a href="/terms-and-conditions">Shipping and return terms</a> · <a href="/faq">Ordering help</a></p>';}
+export function storePolicyHtml(){return '<p class="mp-meta">U.S. shipping only; live shipping cost is calculated at checkout. <a href="/terms-and-conditions">Shipping and return terms</a> · <a href="/faq">Ordering help</a> · Questions? Call or text <a href="tel:+13605251996">(360) 525-1996</a></p>';}
 export function productFacts(item) {
   const comic=item.comic||{};
   const identity=productIdentity(item),gtin=Object.entries(identity).find(([key])=>key.startsWith('gtin'))?.[1];
