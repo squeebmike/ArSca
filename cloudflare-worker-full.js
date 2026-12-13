@@ -2,6 +2,7 @@ import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
 import { packageFor } from './scripts/shipping-package.mjs';
 import { newArrivalsEmail } from './scripts/new-arrivals-email.mjs';
 import { focWeekEmail, focWeekPicks, upcomingFocCycles, isFocWeekEmailHour } from './scripts/foc-week-email.mjs';
+import { cleanSignup, signupConfirmEmail, signupPage, articleBookIndex, SIGNUP_TTL_SECONDS } from './scripts/new-arrivals-signup.mjs';
 import {handleMtgLearning, loadRules as loadMtgRules, retrieveRules as retrieveMtgRules, fuzzyCardLookup as mtgFuzzyCard} from './scripts/mtg-judge.mjs';
 import {handleDeckLab} from './scripts/mtg/deck-lab-page.mjs';
 import {DeckLabRoom,handleDeckLabRooms} from './scripts/mtg/deck-lab-room.mjs';
@@ -8395,6 +8396,52 @@ async function routeRequest(request, env, ctx) {
     // save, which is unsafe to expose to anonymous public writes). Staff
     // review requests from the dashboard and convert whichever ones they
     // want into a real Want List entry.
+    // Thursday comic email sign-up on /preorders (scripts/new-arrivals-signup.mjs).
+    // Double opt-in: POST only emails a confirm link; GET /confirm adds the
+    // address to customers.new_arrivals_email. Store, 2026-12-13.
+    if (url.pathname === '/public/new-arrivals/signup' && request.method === 'POST') {
+      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const limited = await readJsonWithLimit(request, 4 * 1024);
+      if (limited.error) return limited.error;
+      const body = limited.data || {};
+      const storeId = String(body.storeId || '').trim();
+      if (storeId !== ITEM_DETAIL_STORE_ID) return json({ ok:false, error:'Unknown store' }, 404);
+      const clean = cleanSignup(body);
+      if (clean.error === 'spam') return json({ ok:true });
+      if (clean.error) return json({ ok:false, error:clean.error }, 400);
+      const rateError = await enforceUsageLimit(env, `na-signup:${ip}`, 5, 3600) || await enforceUsageLimit(env, `na-signup-email:${clean.email}`, 2, 3600);
+      if (rateError) return rateError;
+      const token = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
+      await env.LBA_KV.put(`na-signup-token:${token}`, JSON.stringify({ storeId, email:clean.email, name:clean.name }), { expirationTtl:SIGNUP_TTL_SECONDS });
+      const settings = (await supabaseAdminFetch(env, `store_settings?store_id=eq.${encodeURIComponent(storeId)}&select=receipt_settings&limit=1`).catch(() => ({ data: [] }))).data?.[0]?.receipt_settings || {};
+      const mail = signupConfirmEmail({ storeName:settings.storeName || 'The Mana Pocket', confirmUrl:`${url.origin}/public/new-arrivals/confirm?token=${token}`, address:storeMailingAddress(settings, storeId, env) });
+      try { await sendEmail(env, clean.email, mail.subject, mail.text, { storeId }); }
+      catch (e) { return json({ ok:false, error:'Could not send the confirm email -- try again in a moment' }, 502); }
+      return json({ ok:true, message:'Check your email and tap the link to finish.' });
+    }
+    if (url.pathname === '/public/new-arrivals/confirm' && request.method === 'GET') {
+      const page = (h, b) => new Response(signupPage(h, b), { status:200, headers:{ 'Content-Type':'text/html;charset=utf-8' } });
+      const token = String(url.searchParams.get('token') || '').trim();
+      if (!/^[0-9a-f]{64}$/.test(token)) return page('Link not valid', 'This link is incomplete.');
+      const pending = await env.LBA_KV.get(`na-signup-token:${token}`, 'json');
+      if (!pending) return page('Link expired', 'Sign up again on the preorders page.');
+      const s = encodeURIComponent(pending.storeId), now = new Date().toISOString();
+      const { data: found } = await supabaseAdminFetch(env, `customers?store_id=eq.${s}&email=ilike.${encodeURIComponent(pending.email)}&select=id&order=created_at.asc&limit=1`);
+      const { response: saved } = found?.[0]
+        ? await supabaseAdminFetch(env, `customers?id=eq.${encodeURIComponent(found[0].id)}`, { method:'PATCH', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ new_arrivals_email:true, new_arrivals_email_at:now }) })
+        : await supabaseAdminFetch(env, 'customers', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ store_id:pending.storeId, email:pending.email, name:pending.name || null, notes:'Signed up for the comic email on /preorders', new_arrivals_email:true, new_arrivals_email_at:now }) });
+      if (!saved?.ok) return page('Something went wrong', 'Try the link again in a minute.');
+      // They asked for it, so a past unsubscribe no longer applies.
+      await emailNotifyContact(env, pending.storeId, pending.email);
+      await supabaseAdminFetch(env, `email_notify_contacts?store_id=eq.${s}&email=eq.${encodeURIComponent(pending.email)}&opted_out=eq.true`, { method:'PATCH', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ opted_out:false, opted_out_at:null }) }).catch(() => {});
+      await env.LBA_KV.delete(`na-signup-token:${token}`);
+      return page("You're on the list", "You'll get the Thursday email with the books whose preorder deadline is coming up.");
+    }
+    // Articles that cover a comic, for the /preorders "Big books" strip.
+    if (url.pathname === '/public/article-books' && request.method === 'GET') {
+      const rows = articleBookIndex(await fetchArticles(env, ctx).catch(() => []));
+      return json({ ok:true, articles:rows }, 200, { 'Cache-Control':'public, max-age=300' });
+    }
     if (url.pathname === '/public/storefront/notify' && request.method === 'POST') {
       if (!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY))) return json({ ok:false, error:'Storefront service unavailable' }, 503);
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';

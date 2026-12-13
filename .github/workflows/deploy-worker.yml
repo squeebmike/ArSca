@@ -184,6 +184,7 @@ on:
       - scripts/shipping-package.mjs
       - scripts/new-arrivals-email.mjs
       - scripts/foc-week-email.mjs
+      - scripts/new-arrivals-signup.mjs
       - scripts/morning-health.mjs
       - scripts/live-studio-bosses.mjs
       - scripts/live-studio-dungeon.mjs
