@@ -3969,6 +3969,29 @@ for(const take of [false,true]){
  assert.ok(s.players[0].hand.includes(dino));assert.equal(s.players[0].hand.length,2);
 }
 
+// A devotion permanent is a creature spell but only a creature permanent above the threshold.
+{
+ const s=table();lands(s,0,plains,1);
+ const god=put(s,0,creature('Devotion God','{W}',4,4,
+  "As long as your devotion to white is less than three, Devotion God isn't a creature.",'Legendary Enchantment Creature — God'),'hand');
+ const ally=put(s,0,creature('Devoted ally','{W/U}{W}',2,2),'hand');lands(s,0,plains,2);
+ E.cast(s,0,god.id);assert.equal(E.isCreature(god),true);both(s);assert.equal(E.isCreature(god),false);
+ E.cast(s,0,ally.id);both(s);assert.equal(E.isCreature(god),true);
+ const doom=put(s,1,{name:'Doom',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ s.priority=1;E.cast(s,1,doom.id,ally.id);both(s);assert.equal(E.isCreature(god),false);
+}
+
+// A triggered effect gives its victim the choice to sacrifice or take damage.
+{
+ const s=table(),victim=put(s,1,elf('Sacrifice choice'));s.mode='room';
+ put(s,0,{name:'Mogis test',type_line:'Enchantment',mana_cost:'{0}',oracle_text:
+  "At the beginning of each opponent's upkeep, Mogis test deals 2 damage to that player unless they sacrifice a creature of their choice."});
+ s.phase='end';both(s);both(s);assert.equal(s.pending.mode,'offer');assert.equal(s.pending.controller,1);
+ E.lookDone(s,1,[victim.id]);assert.ok(s.players[1].graveyard.includes(victim));assert.equal(s.players[1].life,20);
+ put(s,1,elf('Second choice'));s.active=s.priority=0;s.phase='end';both(s);both(s);
+ E.lookDone(s,1,[]);assert.equal(s.players[1].life,18);assert.equal(s.players[0].life,20);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
