@@ -9,7 +9,7 @@ const m = newArrivalsEmail(items, { firstName: 'Sean', location: '123 Main St' }
 assert.equal(m.subject, 'New this week at The Mana Pocket: 2 new comics');
 assert.match(m.text, /^Hi Sean,/); assert.match(m.text, /- Amazing Spider-Man #1003 Momoko -- \$4\.99\n  Buy now: https:\/\/www\.themanapocket\.com\/item\/a\/asm\?buy=1/);
 assert.match(m.html, /href="https:\/\/www\.themanapocket\.com\/item\/a\/asm\?buy=1"[^>]*>BUY NOW<\/a>/, 'BUY NOW: one tap to the cart');
-assert.match(m.text, /Reply "stop" and we'll take you off\./, 'a way off the list');
+assert.match(m.text, /reply "stop" and we.ll take you off\./i, 'a way off the list');
 assert.match(m.html, /Black Cat #16 &lt;Workout&gt;/, 'titles are escaped');
 assert.match(m.html, /<img src="https:\/\/img\/x\.jpg"/); assert.match(m.html, /123 Main St/, 'the store address in the footer');
 assert.equal(newArrivalsEmail([items[0]]).subject, 'New this week at The Mana Pocket: 1 new comic');

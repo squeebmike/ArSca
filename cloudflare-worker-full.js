@@ -13286,6 +13286,8 @@ async function routeRequest(request, env, ctx) {
       const row = rows?.[0];
       if (!row) return htmlPage('Link no longer valid', 'This unsubscribe link is no longer valid.');
       await supabaseAdminFetch(env, `email_notify_contacts?id=eq.${encodeURIComponent(row.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ opted_out: true, opted_out_at: new Date().toISOString() }) });
+      // Also off the new-arrivals / FOC email list, so the dashboard shows it.
+      if (row.store_id && row.email) await supabaseAdminFetch(env, `customers?store_id=eq.${encodeURIComponent(row.store_id)}&email=ilike.${encodeURIComponent(row.email)}&new_arrivals_email=eq.true`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ new_arrivals_email: false, new_arrivals_email_at: null }) }).catch(() => {});
       return htmlPage("You're unsubscribed", 'You will not receive any more emails like this one.');
     }
 
@@ -14253,11 +14255,13 @@ async function routeRequest(request, env, ctx) {
         if (!list.length) return json({ ok: false, error: 'Nobody is on the new-arrivals list yet' }, 400);
         const settings = (await supabaseAdminFetch(env, `store_settings?store_id=eq.${s}&select=receipt_settings&limit=1`).catch(() => ({ data: [] }))).data?.[0]?.receipt_settings || {};
         const sent = [], failed = [];
+        const address = storeMailingAddress(settings, storeId, env);
+        if (!address) return json({ ok: false, error: "Add the store's mailing address in Settings (shipping address) first -- marketing emails have to include it" }, 400);
         // A copy to the store's own email (Settings: hintline@...) so you see what customers got.
         const storeEmail = String(settings.email || '').trim();
         if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(storeEmail) && !list.some(c => String(c.email).toLowerCase() === storeEmail.toLowerCase())) list.push({ name: 'Store copy', email: storeEmail });
-        for (const c of list) {
-          const mail = newArrivalsEmail(items, { storeName: settings.storeName || 'The Mana Pocket', site, location: settings.location || '', firstName: c.name === 'Store copy' ? '' : (String(c.name || '').trim().split(/\s+/)[0] || '') });
+        for (const c of await marketingRecipients(env, storeId, list)) {
+          const mail = newArrivalsEmail(items, { storeName: settings.storeName || 'The Mana Pocket', site, location: settings.location || '', address, unsubscribeUrl: c.unsubscribeUrl, firstName: c.name === 'Store copy' ? '' : (String(c.name || '').trim().split(/\s+/)[0] || '') });
           try { await sendEmail(env, c.email, mail.subject, mail.text, { html: mail.html }); sent.push(c.name || c.email); }
           catch (e) { failed.push((c.name || c.email) + ': ' + e.message); }
         }
@@ -20501,6 +20505,28 @@ export default {
   },
 };
 
+// CAN-SPAM for the new-arrivals and FOC emails: each customer gets their own
+// unsubscribe link (email_notify_contacts, the same opt-out the store's other
+// emails use) and anyone who unsubscribed is skipped. The store's mailing
+// address (Settings, shipping origin) goes in every email; without one,
+// nothing is sent.
+function storeMailingAddress(settings, storeId, env) {
+  const o = settings?.shippingOrigin;
+  if (!completeShippoOrigin(o)) return '';
+  return `${o.name || (isPlatformStore(storeId, env) ? 'The Mana Pocket' : 'Our store')}, ${o.street1}${o.street2 ? ', ' + o.street2 : ''}, ${o.city}, ${o.state} ${o.zip}`;
+}
+async function marketingRecipients(env, storeId, list) {
+  const out = [];
+  for (const c of list) {
+    if (c.name === 'Store copy') { out.push({ ...c, unsubscribeUrl: '' }); continue; }
+    const row = await emailNotifyContact(env, storeId, c.email);
+    if (row.optedOut) continue;
+    if (!row.unsubscribeToken) continue; // no working unsubscribe link -- don't send
+    out.push({ ...c, unsubscribeUrl: `https://still-resonance-4f87.swarnerauto.workers.dev/notify/email-unsubscribe?token=${encodeURIComponent(row.unsubscribeToken)}` });
+  }
+  return out;
+}
+
 // WEEKLY FOC EMAIL (scripts/foc-week-email.mjs): the dashboard button
 // previews/sends it, and the hourly cron sends it by itself on Thursday at
 // 10 AM Pacific (store, 2026-12-13: "Send by itself every thursday"). One send
@@ -20519,15 +20545,16 @@ async function runFocWeekEmail(env, storeId, { send = false, force = false } = {
   const skus = (await supabaseAdminFetch(env, `comic_skus?cycle_id=in.(${weekIds.map(encodeURIComponent).join(',')})&customer_enabled=eq.true&select=id,family_id,title,cover_image_url,flags,is_incentive,ratio_threshold,customer_price_cents&limit=2000`)).data || [];
   const settings = (await supabaseAdminFetch(env, `store_settings?store_id=eq.${s}&select=receipt_settings&limit=1`).catch(() => ({ data: [] }))).data?.[0]?.receipt_settings || {};
   const week = { cutoffAt, picks: focWeekPicks(skus), bookCount: skus.length };
-  const opts = { storeName: settings.storeName || 'The Mana Pocket', site: 'https://www.themanapocket.com', location: settings.location || '' };
+  const opts = { storeName: settings.storeName || 'The Mana Pocket', site: 'https://www.themanapocket.com', location: settings.location || '', address: storeMailingAddress(settings, storeId, env) };
   if (!send) { const mail = focWeekEmail(week, opts); return { ok: true, preview: true, subject: mail.subject, html: mail.html, books: week.bookCount, picks: week.picks.length, list: (await listRows()).length, auto: autoOn, alreadySent: !!already }; }
   const list = (await listRows()).filter(c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.email || '')));
   if (!list.length) return { ok: false, error: 'Nobody is on the new-arrivals list yet', status: 400 };
+  if (!opts.address) return { ok: false, error: "Add the store's mailing address in Settings (shipping address) first -- marketing emails have to include it", status: 400 };
   const storeEmail = String(settings.email || '').trim();
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(storeEmail) && !list.some(c => String(c.email).toLowerCase() === storeEmail.toLowerCase())) list.push({ name: 'Store copy', email: storeEmail });
   const sent = [], failed = [];
-  for (const c of list) {
-    const mail = focWeekEmail(week, { ...opts, firstName: c.name === 'Store copy' ? '' : (String(c.name || '').trim().split(/\s+/)[0] || '') });
+  for (const c of await marketingRecipients(env, storeId, list)) {
+    const mail = focWeekEmail(week, { ...opts, unsubscribeUrl: c.unsubscribeUrl, firstName: c.name === 'Store copy' ? '' : (String(c.name || '').trim().split(/\s+/)[0] || '') });
     try { await sendEmail(env, c.email, mail.subject, mail.text, { html: mail.html }); sent.push(c.name || c.email); }
     catch (e) { failed.push((c.name || c.email) + ': ' + e.message); }
   }
