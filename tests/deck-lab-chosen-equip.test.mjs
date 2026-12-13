@@ -3747,6 +3747,131 @@ for(const take of [false,true]){
  assert.equal(walker.counters.loyalty,1);assert.ok(s.players[0].field.includes(mine));
 }
 
+// Delayed returns use the stack and create a new battlefield object.
+{
+ const s=table(),host=put(s,1,goblin('Blink recipient'),'field',{entrySerial:3});
+ const blink=put(s,0,{name:'Swift Spiral',type_line:'Instant',mana_cost:'{0}',
+  oracle_text:"Exile target nontoken creature. Return it to the battlefield under its owner's control at the beginning of the next end step."},'hand');
+ s.entrySerial=3;E.cast(s,0,blink.id,host.id);both(s);
+ assert.ok(s.players[1].exile.includes(host));assert.equal(s.players[1].field.includes(host),false);
+ s.phase='main2';both(s);assert.ok(s.players[1].exile.includes(host));assert.ok(s.stack.at(-1).ability);
+ both(s);assert.ok(s.players[1].field.includes(host));assert.ok(host.entrySerial>3);
+}
+
+// Multi-card additional costs fail before tapping mana or moving cards.
+{
+ const s=table();lands(s,0,island,1);
+ const cards=[put(s,0,elf('First discard'),'hand'),put(s,0,forest,'hand')];
+ const spell=put(s,0,{name:'Collect Thoughts',type_line:'Sorcery',mana_cost:'{U}',
+  oracle_text:'As an additional cost to cast Collect Thoughts, discard two cards.\nDraw three cards.'},'hand');
+ assert.equal(E.extraPickCount(spell),2);
+ assert.throws(()=>E.cast(s,0,spell.id,null,null,{extra:[cards[0].id,cards[0].id]}),/eligible/);
+ assert.equal(s.players[0].field[0].tapped,false);
+ assert.ok(cards.every(c=>s.players[0].hand.includes(c)));
+ E.cast(s,0,spell.id,null,null,{extra:cards.map(c=>c.id)});both(s);
+ assert.ok(cards.every(c=>s.players[0].graveyard.includes(c)));assert.equal(s.players[0].hand.length,3);
+}
+
+// A multi-Treasure activation locks its costs until the player confirms the selection.
+{
+ const s=table();
+ const knave=put(s,0,creature('Ruthless Knave','{2}{B}',3,2,'Sacrifice three Treasures: Draw a card.'));
+ const treasure={name:'Treasure token',type_line:'Token Artifact — Treasure',mana_cost:'',oracle_text:'{T}, Sacrifice this artifact: Add one mana of any color.'};
+ const candidates=Array.from({length:4},()=>put(s,0,treasure,'field',{token:true}));
+ E.activate(s,0,knave.id,0);assert.equal(s.pending.mode,'activationSelection');
+ assert.equal(s.players[0].field.length,5);
+ assert.throws(()=>E.lookDone(s,0,[candidates[0].id,candidates[0].id,candidates[1].id]),/distinct/);
+ E.lookDone(s,0,candidates.slice(1).map(c=>c.id));both(s);
+ assert.equal(s.players[0].hand.length,1);
+ assert.ok(s.players[0].field.includes(candidates[0]));assert.equal(s.players[0].field.length,2);
+}
+
+// Both combat and damage triggers keep their original references through resolution.
+{
+ const s=table();
+ const watcher=put(s,0,creature('Attack Watcher','{0}',2,2,'Whenever another creature you control attacks, put a +1/+1 counter on it.'));
+ const attacker=put(s,0,elf('Attacking Elf'));
+ s.phase='attack';E.attack(s,0,[attacker.id]);
+ assert.equal(E.pw(attacker),2);both(s);
+ assert.equal(E.pw(attacker),3);assert.equal(E.pw(watcher),2);
+}
+{
+ const s=table(),nest=put(s,0,creature('Hornet Nest','{2}{G}',0,2,
+  'Defender\nWhenever this creature is dealt damage, create that many 1/1 green Insect creature tokens with flying and deathtouch.'));
+ const bolt=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ s.priority=1;E.cast(s,1,bolt.id,nest.id);both(s);
+ assert.ok(s.players[0].graveyard.includes(nest));assert.equal(s.players[0].field.length,0);
+ both(s);assert.equal(s.players[0].field.filter(c=>c.token&&E.has(c,'flying')&&E.has(c,'deathtouch')).length,2);
+}
+
+// The Aura stays attached to the player and triggers on that player's upkeep.
+{
+ const s=table();
+ const curse=put(s,0,{name:'Curse of the Pierced Heart',type_line:'Enchantment — Aura Curse',mana_cost:'{0}',
+  oracle_text:"Enchant player\nAt the beginning of enchanted player's upkeep, Curse of the Pierced Heart deals 1 damage to that player."},'hand');
+ assert.equal(kind(curse),'aura');E.cast(s,0,curse.id,'player1');both(s);
+ assert.equal(curse.attachedTo,'player1');
+ s.phase='end';both(s);assert.equal(s.active,1);both(s);
+ assert.equal(s.players[1].life,19);assert.equal(s.players[0].life,20);
+}
+
+// Landfall also works when another effect puts a land onto the battlefield.
+{
+ const s=table();const cat=put(s,0,creature('Landfall Cat','{1}{G}',2,2,
+  'Landfall — Whenever a land you control enters, Landfall Cat gets +2/+2 until end of turn.'));
+ const chosen=put(s,0,forest,'hand');
+ const spiral=put(s,0,{name:'Growth Spiral',type_line:'Instant',mana_cost:'{0}',
+  oracle_text:'Draw a card. You may put a land card from your hand onto the battlefield.'},'hand');
+ E.cast(s,0,spiral.id);both(s);assert.equal(s.pending.mode,'handland');
+ E.lookDone(s,0,[chosen.id]);assert.equal(E.pw(cat),2);both(s);assert.equal(E.pw(cat),4);
+}
+
+// A player can keep an optional permanent tapped while ordinary permanents untap.
+{
+ const s=table(),optional=put(s,0,creature('Slow Watcher','{0}',1,2,'You may choose not to untap this creature during your untap step.'),
+  'field',{tapped:true}),ordinary=put(s,0,forest,'field',{tapped:true});
+ s.active=s.priority=1;s.phase='end';both(s);
+ assert.equal(s.pending.mode,'untapOptional');assert.deepEqual(s.pending.ids,[optional.id]);
+ E.lookDone(s,0,[optional.id]);assert.equal(optional.tapped,true);assert.equal(ordinary.tapped,false);
+ assert.equal(s.phase,'upkeep');
+}
+
+// Job select creates an ordinary Hero, then attaches the Equipment as the trigger resolves.
+{
+ const s=table();
+ lands(s,0,plains,3);
+ const arms=put(s,0,{name:"Paladin's Arms",type_line:'Artifact — Equipment',mana_cost:'{2}{W}',keywords:['Job select','Equip'],
+  oracle_text:"Job select\nEquipped creature gets +2/+1, has ward {1}, and is a Knight in addition to its other types.\nLightbringer and Hero's Shield — Equip {4}"},'hand');
+ E.cast(s,0,arms.id);both(s);assert.ok(s.stack.at(-1).ability);both(s);
+ const hero=s.players[0].field.find(c=>c.token);
+ assert.ok(hero);assert.equal(hero.power,'1');assert.equal(arms.attachedTo,hero.id);
+ assert.equal(E.pw(hero),3);assert.equal(E.tg(hero),2);assert.equal(hero.skw.includes('ward:1'),true);
+ const knightTest={name:'Knight boost',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target Knight creature gains lifelink until end of turn.'};
+ assert.deepEqual(E.targets(s,0,knightTest),[hero.id]);
+}
+
+// Graft moves its counter onto a creature that entered under either player's control.
+{
+ const s=table();lands(s,0,forest,3);lands(s,1,mountain,1);
+ const graft=put(s,0,creature('Vigean Hydropon','{2}{G}',0,0,"Graft 5\nThis creature can't attack or block."),'hand');
+ E.cast(s,0,graft.id);both(s);assert.equal(graft.counters['+1/+1'],5);
+ const newCard=put(s,1,creature('Newest creature','{R}',1,1),'hand');
+ s.active=s.priority=1;E.cast(s,1,newCard.id);both(s);both(s);
+ assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['accept']);
+ assert.equal(graft.counters['+1/+1'],4);assert.equal(newCard.counters['+1/+1'],1);
+}
+
+// Blitz sacrifices at the end step and creates a distinct draw trigger.
+{
+ const s=table();lands(s,0,mountain,3);
+ const victim=put(s,0,creature('Riveteers Requisitioner','{1}{R}',3,1,
+  'When this creature dies, create a Treasure token.\nBlitz {2}{R}'),'hand');
+ E.cast(s,0,victim.id,null,null,{alt:'blitz'});both(s);assert.ok(E.has(victim,'haste'));
+ s.phase='main2';both(s);assert.ok(s.players[0].field.includes(victim));both(s);
+ assert.ok(s.players[0].graveyard.includes(victim));assert.ok(s.players[0].field.some(c=>c.name==='Treasure'));
+ both(s);assert.equal(s.players[0].hand.length,1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

@@ -99,7 +99,7 @@ for(const skill of ['learner','regular','practiced']){
 // KEYWORD UPGRADE: prowess, ward, toxic, evasion lines, must-attack, can't be countered, mana creatures, any-color
 // lands, landfall, and Scryfall's keyword list as a second check.
 assert.equal(kind({...creature('Smith','{1}{W}',2,2,'Flying'),keywords:['Flying','Plot']}),'manual','a keyword Scryfall lists but we do not handle keeps the card manual');
-assert.equal(E.support({...creature('Odd','{1}{W}',2,2,'Flying\nWhenever you gain life, draw a card.')}).line,'Whenever you gain life, draw a card.','the unread line is reported');
+assert.equal(E.support({...creature('Odd','{1}{W}',2,2,'Flying\nWhenever you gain life, open an Attraction.')}).line,'Whenever you gain life, open an Attraction.','the unread line is reported');
 {const s=table();lands(s,0,mountain,2);const monk=put(s,0,creature('Monk','{1}{R}',1,2,'Prowess')),bolt=put(s,0,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');E.cast(s,0,bolt.id,'player1');assert.equal(E.pw(monk),2);both(s);assert.equal(s.players[1].life,17);}
 {const s=table();lands(s,0,mountain,2);const warded=put(s,1,creature('Warded','{2}{G}',2,2,'Ward {2}')),shock=put(s,0,spell('Shock','{R}','Shock deals 2 damage to any target.'),'hand');
  assert.equal(E.costFor(s,0,shock,warded.id),'{R}{2}');assert.throws(()=>E.cast(s,0,shock.id,warded.id),/Ward/);lands(s,0,mountain,1);E.cast(s,0,shock.id,warded.id);both(s);assert(s.players[1].graveyard.some(c=>c.id===warded.id));}
@@ -114,7 +114,7 @@ assert.equal(E.support({...creature('Odd','{1}{W}',2,2,'Flying\nWhenever you gai
  elf.sick=true;assert.equal(E.payment(s.players[0],'{1}{G}'),null,'summoning-sick creatures cannot tap for mana');}
 assert.deepEqual(E.support({name:'Prism',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast creature spells.'}).kind,'manual','restricted mana stays manual');
 assert.deepEqual(E.support({name:'City',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add one mana of any color.'}).colors,['W','U','B','R','G']);
-{const s=table();const cat=put(s,0,creature('Cat','{1}{G}',2,2,'Landfall — Whenever a land you control enters, Cat gets +2/+2 until end of turn.')),f=put(s,0,forest,'hand');E.land(s,0,f.id);assert.equal(E.pw(cat),4);assert.equal(E.tg(cat),4);}
+{const s=table();const cat=put(s,0,creature('Cat','{1}{G}',2,2,'Landfall — Whenever a land you control enters, Cat gets +2/+2 until end of turn.')),f=put(s,0,forest,'hand');E.land(s,0,f.id);assert.equal(E.pw(cat),2,'landfall uses the stack');both(s);assert.equal(E.pw(cat),4);assert.equal(E.tg(cat),4);}
 // KEYWORDS, BATCH 2: scry/surveil (pick screen), mill, cycling, activated abilities, flashback, dies triggers,
 // "whenever you gain life" counters, enters with counters.
 {const s=table();lands(s,0,island,1);for(let i=0;i<3;i++)put(s,0,{...forest,name:'Top'+i},'library');const opt=put(s,0,spell('Opt','{U}','Scry 1.\nDraw a card.'),'hand');const top=s.players[0].library[0];
@@ -459,7 +459,7 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
 {const s=table();const r=put(s,0,creature('Ripper','{1}{R}',2,2,'Whenever this creature deals combat damage to a player, it deals 1 damage to that player.'));s.phase='attack';E.attack(s,0,[r.id]);let g=0;while(s.phase!=='main2'&&g++<10){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}g=0;while(s.stack.length&&g++<5)both(s);assert.equal(s.players[1].life,17);}
 {const s=table();const m=put(s,0,creature('Brute','{2}{G}',3,3,'{3}{G}: Monstrosity 2.'));lands(s,0,forest,8);E.activate(s,0,m.id,0);both(s);assert.equal(E.pw(m),5);E.activate(s,0,m.id,0);both(s);assert.equal(E.pw(m),5);}
 {const s=table();const a=put(s,0,creature('Tormentor','{2}{B}',3,2,'Afflict 2'));const w=put(s,1,creature('Wall','{1}{W}',0,5));s.phase='attack';E.attack(s,0,[a.id]);both(s);E.block(s,1,{[a.id]:[w.id]});assert.equal(s.players[1].life,18);}
-{const s=table();put(s,0,creature('Gardener','{1}{G}',1,2,'Landfall — Whenever a land you control enters, you gain 1 life.'));const f=put(s,0,forest,'hand');E.land(s,0,f.id);assert.equal(s.players[0].life,21);}
+{const s=table();put(s,0,creature('Gardener','{1}{G}',1,2,'Landfall — Whenever a land you control enters, you gain 1 life.'));const f=put(s,0,forest,'hand');E.land(s,0,f.id);both(s);assert.equal(s.players[0].life,21);}
 {const s=table();lands(s,0,forest,1);const ex=put(s,0,spell('Explore Again','{G}','You may play an additional land this turn.\nDraw a card.','Sorcery'),'hand');const f1=put(s,0,forest,'hand'),f2=put(s,0,forest,'hand');E.land(s,0,f1.id);E.cast(s,0,ex.id,null);both(s);E.land(s,0,f2.id);assert(s.players[0].field.includes(f2));assert.throws(()=>E.land(s,0,put(s,0,forest,'hand').id));}
 {const s=table();lands(s,0,island,3);const ogre=put(s,1,creature('Ogre','{2}{R}',3,3));const sp=put(s,0,spell('Lift Away','{2}{U}','Put target creature on top of its owner’s library.'),'hand');E.cast(s,0,sp.id,ogre.id);both(s);assert.equal(s.players[1].library[0],ogre);}
 // COMMANDER POOL: kindred spells, artifact lands, infect, exalted, landwalk.
