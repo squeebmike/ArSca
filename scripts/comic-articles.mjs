@@ -5,7 +5,7 @@ import {sportsSetKey} from './topps/public-checklist-policy.mjs';
 import {cachedPublicCatalog} from './public-catalog-cache.mjs';
 import {catalogStoreCopyHtml,tcgplayerAffiliateUrl,marketplaceDisclosureHtml} from './catalog-inventory.mjs';
 import { renderBookAlertForm } from './book-alert-ui.mjs';
-import { afterFocAvailability, cycleOpen } from './foc-preorders.mjs';
+import { afterFocAvailability, cycleOpen, ebayOffersForSkus } from './foc-preorders.mjs';
 import { articleStatsScript, decodeEntities } from './substack-articles.mjs';
 import { fillImageAlts, linkBookMentions, alsoLove, quickAnswers, renderQuickAnswers } from './article-extras.mjs';
 // Comic articles at www.themanapocket.com/articles.
@@ -288,9 +288,13 @@ export async function bookStatus(env, deps, book, now = Date.now()) {
     // Incentives (1:25 etc.) aren't sold; they're requests, same as on the
     // preorders page, so they show as "Request" cards.
     const requestable = skus.filter(s => s.is_incentive && s.customer_enabled && !orderable.includes(s) && cycleOpen(s.cycle, now));
+    // A ratio cover we have listed on eBay links straight to that listing with its eBay price.
+    const ebay = await ebayOffersForSkus((p, o) => deps.supabaseAdminFetch(env, p, o), deps.storeId, requestable.map(s => s.id), env.EBAY_PARTNER_CAMPAIGN_ID).catch(() => new Map());
     const options = [pick, ...orderable.filter(s => s !== pick)].map(s => ({
       id: s.id, label: coverLabel(s), cover: s.cover_image_url || '', priceCents: Number(s.customer_price_cents), kind: 'pick',
-    })).concat(requestable.map(s => ({ id: s.id, label: coverLabel(s), cover: s.cover_image_url || '', priceCents: 0, kind: 'request' })));
+    })).concat(requestable.map(s => ebay.has(s.id)
+      ? { id: s.id, label: coverLabel(s), cover: s.cover_image_url || '', priceCents: ebay.get(s.id).priceCents, kind: 'ebay', href: ebay.get(s.id).href }
+      : { id: s.id, label: coverLabel(s), cover: s.cover_image_url || '', priceCents: 0, kind: 'request' }));
     return { ...status, state: 'preorder', href: `/preorder/${enc(pick.id)}`, priceCents: cheapest, covers: skus.length, cutoff: pick.cycle?.customer_cutoff_at || status.cutoff, options };
   }
   // Reuse the checkout's ordered-copy accounting. Never infer stock from
@@ -398,7 +402,9 @@ function bookAnchor(s) { return 'book-' + comicKey(s.name).series.replace(/ /g, 
 // Every open cover as a tappable card; the picked ones are saved to the
 // customer's account (their comic pulls) right here -- see PICKER_SCRIPT.
 function renderCoverPicker(s, esc) {
-  const covers = (s.options || []).map(o => `<button type="button" class="mp-cover" data-sku="${esc(o.id)}" data-kind="${o.kind === 'request' ? 'request' : 'pick'}" aria-pressed="false">` +
+  const covers = (s.options || []).map(o => o.kind === 'ebay' ? `<a class="mp-cover" href="${esc(o.href)}" target="_blank" rel="noopener sponsored" style="text-decoration:none">` +
+    (o.cover ? `<img src="${esc(o.cover)}" alt="${esc(s.name)} ${esc(o.label)}" loading="lazy">` : `<span class="mp-cover-blank">No image yet</span>`) +
+    `<span class="mp-cover-l">${esc(o.label)}</span><span class="mp-cover-p">${money(o.priceCents)} on eBay ↗</span></a>` : `<button type="button" class="mp-cover" data-sku="${esc(o.id)}" data-kind="${o.kind === 'request' ? 'request' : 'pick'}" aria-pressed="false">` +
     (o.cover ? `<img src="${esc(o.cover)}" alt="${esc(s.name)} ${esc(o.label)}" loading="lazy">` : `<span class="mp-cover-blank">No image yet</span>`) +
     `<span class="mp-cover-l">${esc(o.label)}</span><span class="mp-cover-p">${o.kind === 'request' ? 'Incentive · request' : money(o.priceCents)}</span><span class="mp-cover-tick" aria-hidden="true">✓</span></button>`).join('');
   return `<div class="mp-picker" data-picker data-cutoff="${esc(s.cutoff ? shortDate(s.cutoff) : '')}">` +
@@ -438,7 +444,7 @@ return covers.reduce(function(chain,c){return chain.then(function(){var req=c.ge
 .then(function(){var due=p.getAttribute('data-cutoff'),t=[];if(kept)t.push('Saved to your account ✓ Pay for your preorders'+(due?' by '+due:'')+' on the <a href="/preorders">preorders page</a> to lock them in.');if(asked)t.push('Incentive request'+(asked>1?'s':'')+' sent ✓ You are not charged unless we secure a copy for you.');msg(p,t.join(' '),'ok');})
 .catch(function(e){if(e.message==='SIGNIN'){msg(p,'');signIn(p);}else msg(p,e.message,'err');})
 .then(function(){refresh(p);});});}
-document.querySelectorAll('[data-picker]').forEach(function(p){p.addEventListener('click',function(e){var c=e.target.closest('.mp-cover');if(c){c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')==='true'?'false':'true');refresh(p);return;}if(e.target.closest('[data-save]'))save(p);});});
+document.querySelectorAll('[data-picker]').forEach(function(p){p.addEventListener('click',function(e){var c=e.target.closest('button.mp-cover');if(c){c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')==='true'?'false':'true');refresh(p);return;}if(e.target.closest('[data-save]'))save(p);});});
 })();</script>`;
 }
 

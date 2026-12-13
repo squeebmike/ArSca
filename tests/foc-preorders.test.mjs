@@ -156,7 +156,9 @@ assert.match(service, /path==='\/public\/preorders\/picks'&&request\.method==='P
 assert.match(service, /request\.method==='PATCH'\|\|request\.method==='DELETE'/, 'saved pulls need item-level save/remove operations independent from the cart');
 assert.match(service, /user_id=eq\.\$\{encodeURIComponent\(auth\.user\.id\)\}/, 'saved-pull mutations must remain scoped to the authenticated collector');
 assert.match(service, /await loadSavedPicks\(db,storeId,auth\.user\.id\)/, 'the account preorder response must include saved unpaid pulls separately from purchased orders');
-assert.match(service, /p\.isIncentive \|\| p\.flags\.foil/, 'new foils and ratio incentives must import without a guessed selling price');
+assert.match(service, /\(p\.isIncentive \? 0 : p\.msrpCents\)/, 'ratio incentives import without a guessed selling price; foils sell at cover price (store, 2026-12-13)');
+assert.match(service, /unpricedFoil/, 'a foil an older import left at 0 gets its cover price on re-import');
+assert.match(service, /cart_uploaded_at=is\.null`,\{method:'PATCH'/, 'SUBMIT PRH ORDER / LOCK LUNAR ORDER closes the week too');
 assert.match(service, /hadCustomPrice/, 'staff selling-price overrides must survive PRH re-imports');
 assert.match(service, /customer_price_cents \|\| 0/, 'checkout must never fall back from an unset selling price to distributor MSRP');
 assert.match(service, /metadata\[source\].*foc_preorder/s);
