@@ -4646,6 +4646,27 @@ for(const payment of ['artifact','hand']){
  both(s);assert.equal(smuggler.counters['+1/+1'],5);assert.equal(sentry.counters['+1/+1'],1);
 }
 
+// The spell trigger uses mana actually paid, and the Treasure arrives before the spell resolves.
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,4);
+ const prompto=put(s,0,creature('Prompto Argentum','{0}',2,2,
+  'Haste\nSelfie Shot — Whenever you cast a noncreature spell, if at least four mana was spent to cast it, create a Treasure token.'));
+ const draw=(cost)=>put(s,0,{name:'Draw spell '+cost,type_line:'Sorcery',mana_cost:cost,oracle_text:'Draw a card.'},'hand');
+ assert.equal(kind(prompto),'creature');
+ E.cast(s,0,draw('{0}').id);assert.equal(s.stack.length,1);both(s);
+ E.cast(s,0,draw('{3}{R}').id);assert.equal(s.stack.length,2);both(s);
+ assert.equal(x.field.filter(c=>c.name==='Treasure').length,1);assert.equal(s.stack.length,1);both(s);
+}
+
+// Vivid counts distinct colors at resolution, including the creature that entered.
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,1);
+ put(s,0,creature('Green and blue','{G}{U}',1,1));put(s,0,elf());
+ const moth=put(s,0,{...creature('Luminollusk','{R}',2,2,
+  'Vivid — When this creature enters, you gain life equal to the number of colors among permanents you control.'),keywords:['Vivid']},'hand');
+ const life=x.life;E.cast(s,0,moth.id);both(s);assert.equal(x.life,life);both(s);assert.equal(x.life,life+3);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

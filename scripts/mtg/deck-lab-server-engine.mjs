@@ -2350,6 +2350,14 @@ export function createDeckLabServerEngine(){
   if(m=/^At the beginning of each opponent['’]s upkeep, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.oppUpkeep=r.effects;return true;}}
   if(m=/^At the beginning of (your upkeep|your end step|combat on your turn|your first main phase), (.+)$/.exec(line)){r=effects(m[2]);if(r&&r.target){out.atT={...(out.atT||{}),[/upkeep/.test(m[1])?'upkeep':/combat/.test(m[1])?'begin-combat':/main phase/.test(m[1])?'main1':'end']:{...r,text:line}};return true;}}
   if(m=/^At the beginning of (your upkeep|combat on your turn|your first main phase|your end step|the end step|each end step), (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target){out.at={...(out.at||{}),[/upkeep/.test(m[1])?'upkeep':/combat/.test(m[1])?'begin-combat':/main phase/.test(m[1])?'main1':/your/.test(m[1])?'end':'end-any']:r.effects};return true;}}
+  if(m=/^(?:[^.]+? — )?Whenever you cast a noncreature spell, if at least (\w+) mana was spent to cast it, (.+)$/.exec(line)){
+   const min=num(m[1]);
+   r=effects(m[2].replace(/ and it (can['’]t be blocked this turn)/,'. CARDNAME $1'));
+   if(Number.isInteger(min)&&r)return hook({on:'paidNoncreatureCast',min,r:{...r,text:line}});
+  }
+  if(m=/^Whenever you cast a noncreature spell or a ([A-Z][\w-]+) spell, (.+)$/.exec(line)){
+   r=effects(m[2]);if(r)return hook({on:'noncreatureOrSubtypeCast',subtype:m[1],r:{...r,text:line}});
+  }
   if(m=/^(?:Repartee — )?Whenever you cast an instant or sorcery spell that targets a creature, (.+)$/.exec(line)){
    r=effects(m[1]);if(r)return hook({on:'repartee',r:{...r,text:line}});
   }
@@ -2511,7 +2519,7 @@ export function createDeckLabServerEngine(){
     k==='Delirium'&&(p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium'))||
     k==='Infusion'&&(p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters)||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
-    k==='Vivid'&&p.less?.some(r=>r.each==='permanent-colors')||
+    k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
     k==='Metalcraft'&&(p.conditionalStats?.length||p.conditional?.length)||
     k==='Descend'&&(p.abilities?.some(a=>a.cond?.kind==='graveCount')||p.conditional?.some(r=>['descended','graveCount'].includes(r.cond.kind))||p.conditionalStats?.some(r=>r.cond.kind==='graveCount'))||
     k==='Celebration'&&p.conditional?.some(r=>r.cond.kind==='nonlandEntered')||
@@ -3383,6 +3391,11 @@ export function createDeckLabServerEngine(){
    }
    if(extra.evidenceN&&/^When CARDNAME enters(?: the battlefield)?, tap target creature\. If evidence was collected, put a stun counter on it\.$/.test(l)){
     extra.evidenceArrival={text:l,target:'creature',effects:[{t:'tap'}],kicked:[{t:'stun'}]};return false;
+   }
+   if(mm=/^Vivid — When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(l)){
+    const r=effects(mm[1]);if(r&&r.effects.every(e=>e.countSpec?.measure==='permanentColors')){
+     extra.vividEntry={...r,text:l};return false;
+    }
    }
    if(/^When CARDNAME enters(?: the battlefield)?, you gain life equal to the mana value of the exiled card used to craft it\.$/.test(l)){
     extra.craftGainLife=l;return false;
@@ -4574,6 +4587,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^experience counters you have$/i.test(t))return {measure:'player-counter',key:'experience'};
   if(/^(?:the amount of )?\{E\} you have$/i.test(t))return {measure:'player-counter',key:'energy'};
   if(/^instant and sorcery cards in your graveyard$/i.test(t))return {zone:'graveyard',types:['instant','sorcery'],any:true};
+  if(/^colors among permanents you control$/i.test(t))return {measure:'permanentColors'};
   if(/^differently named lands you control$/i.test(t))return {measure:'distinct-lands'};
   if(/^transformed permanents you control$/i.test(t))return {measure:'transformed'};
   if(/^opponents? whose life total is less than half their starting life total$/i.test(t))return {measure:'opponents-below-half'};
@@ -4650,6 +4664,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
  }
  function countOf(s,x,sp,source){
+  if(sp.measure==='permanentColors')return new Set(x.field.flatMap(cardColors)).size;
   if(sp.measure==='event')return sp.value;
   if(sp.measure==='distinct-lands')return new Set(x.field.filter(isLand).filter(c=>!c.faceDown).map(c=>c.card_faces?.[c.face||0]?.name||c.name)).size;
   if(sp.measure==='transformed')return x.field.filter(c=>c.face===1&&['transform','double_faced_token'].includes(c.layout)).length;
@@ -5807,6 +5822,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    x.castColors={turn:s.turn,colors:[...new Set([...(x.castColors?.turn===s.turn?x.castColors.colors:[]),...spellColors])]};
   }
   const manaSpent=pay.manaSpent||0;
+  const noncreatureSpell=!!support(c).isAdventure||castMatches('noncreature',c,kicked);
+  if(noncreatureSpell)for(const {f,h} of hooksOf(x,'paidNoncreatureCast'))if(manaSpent>=h.min)queueRulesTrigger(s,p,f,h.r);
+  for(const {f,h} of hooksOf(x,'noncreatureOrSubtypeCast'))if(noncreatureSpell||
+   String(sourceTypes(c).split('—')[1]||'').trim().split(/\s+/).includes(h.subtype))queueRulesTrigger(s,p,f,h.r);
   for(const f of x.field)if(support(f).increment&&(manaSpent>pw(f)||manaSpent>tg(f)))
    queueRulesTrigger(s,p,f,{text:'Increment',effects:[{t:'increment',n:manaSpent,entry:f.entrySerial}]});
   for(const {f,h} of hooksOf(x,'subtypeCast'))if(h.types.some(type=>subtype(c,type)||
@@ -8646,6 +8665,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  applyArrivalDecisions(s,p,c,decisions);if(c.role)c.roleStamp=(s.continuousSerial=(s.continuousSerial||0)+1);c.fresh=true;c.enteredTurn=s.turn;c.entrySerial=(s.entrySerial=(s.entrySerial||0)+1);
  startEngines(s,p,c);
  const lifecycle=support(c);
+ if(lifecycle.vividEntry)queueRulesTrigger(s,p,c,lifecycle.vividEntry);
  if(lifecycle.craftGainLife)queueRulesTrigger(s,p,c,{text:lifecycle.craftGainLife,effects:[{t:'gain',n:craftMaterialMV}]});
  if(lifecycle.counterDistribution)queueRulesTrigger(s,p,c,lifecycle.counterDistribution);
  if(isLand(c)){
