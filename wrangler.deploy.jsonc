@@ -139,6 +139,10 @@
       "zone_name": "themanapocket.com"
     },
     {
+      "pattern": "www.themanapocket.com/contact",
+      "zone_name": "themanapocket.com"
+    },
+    {
       "pattern": "www.themanapocket.com/news",
       "zone_name": "themanapocket.com"
     },

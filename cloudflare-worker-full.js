@@ -4,6 +4,7 @@ import { newArrivalsEmail } from './scripts/new-arrivals-email.mjs';
 import { focWeekEmail, focWeekPicks, upcomingFocCycles, isFocWeekEmailHour } from './scripts/foc-week-email.mjs';
 import { cleanSignup, signupConfirmEmail, signupPage, articleBookIndex, SIGNUP_TTL_SECONDS } from './scripts/new-arrivals-signup.mjs';
 import { contactPageBody, contactJsonLd } from './scripts/contact-page.mjs';
+import { articleForItem, topicArticles, articleLinksHtml } from './scripts/article-links.mjs';
 import {handleMtgLearning, loadRules as loadMtgRules, retrieveRules as retrieveMtgRules, fuzzyCardLookup as mtgFuzzyCard} from './scripts/mtg-judge.mjs';
 import {handleDeckLab} from './scripts/mtg/deck-lab-page.mjs';
 import {DeckLabRoom,handleDeckLabRooms} from './scripts/mtg/deck-lab-room.mjs';
@@ -3365,7 +3366,7 @@ function reviewSchemaAndHtml(item) {
   return { jsonLdFields, html };
 }
 
-function renderItemDetailPage(item, canonicalSlug, allListable) {
+function renderItemDetailPage(item, canonicalSlug, allListable, articles = []) {
   const headingName = productHeading(item, allListable);
   if(isBcwItem(item)) return renderBcwProduct(item, '/item/'+encodeURIComponent(item.id)+'/'+canonicalSlug, headingName);
   const canonicalPath = `/item/${encodeURIComponent(item.id)}/${canonicalSlug}`;
@@ -3414,6 +3415,7 @@ function renderItemDetailPage(item, canonicalSlug, allListable) {
       `${reviewHtml}` +
       `</div></div>` +
       (['mtg','pokemon'].includes(item.categorySlug) ? `<p><a href="/${item.categorySlug}">Browse ${item.categorySlug==='mtg'?'MTG':'Pokémon'} set checklists</a>${item.set ? ` · <a href="/${item.categorySlug==='mtg'?'mtg':'pokemon'}-new-releases?set=${encodeURIComponent(item.setCode||item.set)}">Open this set in the card viewer</a>` : ''}</p>` : '') +
+      (()=>{const a=articleForItem(item,articles);return a?articleLinksHtml([a],mtgEscapeHtml,item.categorySlug==='comics'?'Read about this book':'Read about this set'):'';})() +
       (item.categorySlug === 'comics' ? renderBookAlertForm([alertBookTitle(item.name)],ITEM_DETAIL_STORE_ID,mtgEscapeHtml) : '') +
       renderRelatedItemsHtml(related) + shopping.script,
   });
@@ -3436,7 +3438,7 @@ const CATEGORY_LANDING_COPY = {
   supplies: 'Sleeves, top loaders, binders, storage boxes and more from BCW -- see the full Supplies catalog.',
   collectibles: 'Figures, plush, apparel and other collectibles alongside our cards and comics.',
 };
-function renderCategoryLandingPage(slug, categoryItems, page = 1, selection = departmentSelection(categoryItems)) {
+function renderCategoryLandingPage(slug, categoryItems, page = 1, selection = departmentSelection(categoryItems), articles = []) {
   const items = selection.items;
   const label = categoryLandingLabel(slug);
   const basePath = categoryLandingHref(slug);
@@ -3469,7 +3471,7 @@ function renderCategoryLandingPage(slug, categoryItems, page = 1, selection = de
       (slug==='mtg'?'<p><a href="/secret-lair">Secret Lair drop guides, card checklists and shopping links</a></p>':'') +
       (slug==='sports-cards'?'<p><a href="/baseball">Browse Topps baseball checklists and card details</a> · <a href="/football">Browse licensed Topps football checklists</a></p>':'') +
       (['mtg','pokemon'].includes(slug) ? `<p><a href="/${slug}">Browse all ${slug==='mtg'?'MTG':'Pokémon'} sets and card checklists</a> · <a href="/${slug}-new-releases">Open the interactive set viewer</a></p>` : '') +
-      (slug==='pokemon'?'<p><a href="/articles/pokemon-delta-reign-release-date-card-checklist">Delta Reign: release dates, previews and the checklist →</a></p>':slug==='mtg'?'<p><a href="/articles/mtg-star-trek-release-dates-set-codes-card-guide">Star Trek: release dates, set codes and the card guide →</a></p>':'') +
+      (page===1?articleLinksHtml(topicArticles(articles,slug,3),mtgEscapeHtml,'Latest articles'):'') +
       (shown.length
         ? `<p class="mp-meta">Showing ${(page-1)*60+1}–${Math.min(page*60,items.length)} of ${items.length.toLocaleString()}</p><div class="mp-grid">${tiles}</div>${pagination}`
         : `<p class="mp-sub">${selection.active?'No listings match these filters.':'Nothing in stock in this category right now.'} <a href="${basePath}">Clear filters</a> or <a href="/shop">browse the full shop</a>.</p>`) + '</main>',
@@ -9535,7 +9537,8 @@ async function routeRequest(request, env, ctx) {
         return response;
       }
       const allListable = await optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal)) || [];
-      const response = mtgHtmlResponse(renderItemDetailPage(item, canonicalSlug, allListable));
+      const itemArticles = await fetchArticles(env, ctx).catch(() => []);
+      const response = mtgHtmlResponse(renderItemDetailPage(item, canonicalSlug, allListable, itemArticles));
       // Real stock/price, not a reference catalog -- much shorter TTL than
       // the /mtg pages (21600s) so a sale or price change shows up soon.
       response.headers.set('Cache-Control', 'public, max-age=300');
@@ -9573,7 +9576,7 @@ async function routeRequest(request, env, ctx) {
         if (url.pathname+url.search !== canonicalPath) {
           return Response.redirect(`https://www.themanapocket.com${canonicalPath}`,301);
         }
-        html = renderCategoryLandingPage(slug, items, page, selection);
+        html = renderCategoryLandingPage(slug, items, page, selection, await fetchArticles(env, ctx).catch(() => []));
       }
       const response = mtgHtmlResponse(html);
       response.headers.set('Cache-Control', 'public, max-age=300');

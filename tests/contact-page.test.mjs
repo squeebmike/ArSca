@@ -18,3 +18,6 @@ const worker = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.me
 assert.match(worker, /url\.pathname === '\/contact'/);
 assert.match(worker, /'\/faq', '\/contact',/);
 console.log('contact page ok');
+const wrangler = fs.readFileSync(new URL('../wrangler.deploy.jsonc', import.meta.url), 'utf8');
+assert.match(wrangler, /"www\.themanapocket\.com\/contact"/, 'the Worker must be routed for /contact');
+console.log('contact route ok');
