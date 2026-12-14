@@ -2581,7 +2581,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Increment'&&p.increment||k==='Opus'&&p.hooks?.some(h=>h.on==='opus')||
     k==='Harmonize'&&p.harmonize||
     k==='Mayhem'&&p.mayhem!=null||
-    k==='Behold'&&(p.behold||p.beheldArrival)||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||
+    k==='Behold'&&(p.behold||p.beheldArrival||p.additionalPayment?.action==='behold')||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
@@ -3348,6 +3348,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      const [action,noun,mana]=payment,filter=action==='discard'?cardSpec(noun):permanentTarget(noun);
      if(filter){extra.extraCost='choosePayment';extra.additionalPayment={action,noun,mana,
       spec:action==='discard'?filter:JSON.parse(filter.slice(12))};return false;}
+    }
+    const beholdOrMana=/^behold an? ([A-Z][A-Za-z'-]+) or pay ((?:\{[0-9WUBRGC]+\})+)$/.exec(choice);
+    if(beholdOrMana){
+     const [,noun,mana]=beholdOrMana,filter=permanentTarget(noun),handSpec=cardSpec(noun+' card');
+     if(filter&&handSpec){extra.extraCost='choosePayment';extra.additionalPayment={action:'behold',noun,mana,
+      spec:JSON.parse(filter.slice(12)),handSpec};return false;}
     }
     const lifeOrMana=/^pay (\d+) life or pay ((?:\{[0-9WUBRGC]+\})+)$/.exec(choice);
     if(lifeOrMana){extra.extraCost='choosePayment';extra.additionalPayment={action:'life',mana:lifeOrMana[2]};extra.discardOrLife=Number(lifeOrMana[1]);return false;}
@@ -5081,8 +5087,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    return options;
   }
   if(prof.extraCost==='choosePayment'){
-   const rule=prof.additionalPayment,discard=rule.action==='discard'||rule.action==='sacrificeOrDiscard',
-    fromHand=discard?x.hand.filter(card=>card.id!==c.id&&(rule.action==='sacrificeOrDiscard'||cardMatchesSpec(card,rule.spec))):[],
+   const rule=prof.additionalPayment,fromHand=['discard','sacrificeOrDiscard','behold'].includes(rule.action)?x.hand.filter(card=>card.id!==c.id&&
+     (rule.action==='sacrificeOrDiscard'||cardMatchesSpec(card,rule.handSpec||rule.spec))):[],
     fromField=rule.spec&&rule.action!=='discard'?x.field.filter(card=>(rule.action!=='tap'||!card.tapped)&&matchesPermanent(s,card,rule.spec)):[];
    return [...fromField,...fromHand].map(card=>card.id).concat(rule.mana?['pay-mana']:[],rule.action==='life'&&x.life>=prof.discardOrLife?['pay-life']:[]);
   }
@@ -5968,12 +5974,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const ids=new Set(pick);x.exile.push(...removeFromGraveyard(s,x,x.graveyard.filter(f=>ids.has(f.id))));
   }
   if(ec==='choosePayment'&&!['pay-mana','pay-life'].includes(pick)){
-   if(prof.additionalPayment.action==='tap'){
+   const action=prof.additionalPayment.action;
+   if(action==='tap'){
     for(const id of extraPicks)tapPermanent(s,p,x.field.find(card=>card.id===id));
+   }else if(action==='behold'){
+    const hand=x.hand.find(card=>card.id===pick),card=hand||x.field.find(card=>card.id===pick);
+    if(prof.additionalPayment.noun==='Dragon')beholdDragon(s,p,card);
+    else log(s,(p?who(s,p)+' beholds ':'You behold ')+card.name+(hand?' from hand.':'.'));
    }else{
     const permanent=x.field.find(card=>card.id===pick);
     if(!permanent)doDiscard(s,p,[pick]);
-    else if(prof.additionalPayment.action==='return')leaveField(s,permanent,'hand');
+    else if(action==='return')leaveField(s,permanent,'hand');
     else sacrificePermanent(s,permanent);
    }
   }

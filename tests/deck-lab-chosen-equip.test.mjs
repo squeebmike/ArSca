@@ -4874,6 +4874,20 @@ for(const payMana of [false,true]){
  assert.equal(x.field.filter(c=>c.tapped).length,6);assert.ok(x.field.includes(guardian));
 }
 
+// Beholding reveals an eligible hand card without discarding it or paying the mana alternative.
+{
+ const s=table(),x=s.players[0];lands(s,0,island,1);
+ const merfolk=put(s,0,creature('Merfolk to behold','{U}',2,2,'','Creature — Merfolk'),'hand');
+ const elfCard=put(s,0,elf(),'hand');
+ const mentor=put(s,0,{...creature('Silvergill Mentor','{U}',2,2,
+  'As an additional cost to cast this spell, behold a Merfolk or pay {2}.\nWhen this creature enters, create a 1/1 white and blue Merfolk creature token.','Creature — Merfolk'),keywords:['Behold']},'hand');
+ assert.deepEqual(E.extraChoices(s,0,mentor),[merfolk.id,'pay-mana']);
+ assert.throws(()=>E.cast(s,0,mentor.id,null,null,{extra:elfCard.id}),/permitted additional cost/);
+ E.cast(s,0,mentor.id,null,null,{extra:merfolk.id});both(s);
+ assert.ok(x.hand.includes(merfolk)&&x.field.includes(mentor));
+ assert.equal(x.field.filter(c=>c.name==='Merfolk token').length,1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
