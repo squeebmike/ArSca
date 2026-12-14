@@ -1204,6 +1204,16 @@ export function createDeckLabServerEngine(){
   return r&&typeof r.target==='string'?r:null;
  }
  function effects(text){
+  const countedPump=/^(Until end of turn, )?(target .+?|another target .+?|CARDNAME) gains (.+?) and gets ([+-](?:X|\d+))\/([+-](?:X|\d+))( until end of turn)?, where X is (?:the number of )?([^.]+?)\.?(?: (Draw (?:a|\w+) cards?\.))?$/i.exec(text);
+  if(countedPump){
+   const [,duration,recipient,keywords,power,toughness,end,amount,tail]=countedPump,
+    kw=kwList(keywords),self=recipient==='CARDNAME',target=self?null:permanentTarget(recipient.replace(/\btarget /i,'')),countSpecValue=countSpec(amount),
+    rest=tail&&effects(tail);
+   if((duration||end)&&kw&&(self||target)&&countSpecValue&&(!tail||rest&&!rest.target)){
+    const stat=value=>Number(value.replace(/X/i,String(COUNT)));
+    return {target,effects:[{t:'pump',self,kw,p:stat(power),q:stat(toughness),countSpec:countSpecValue},...(rest?.effects||[])]};
+   }
+  }
   const threshold=/^(.+?), where X is (?:the number of )?(.+?)\. If X is (\d+) or (more|less), (.+)$/i.exec(text);
   if(threshold){
    const count=countSpec(threshold[2]),base=count&&effects(threshold[1].replace(/\bX\b/g,String(COUNT))),bonus=base&&effects(threshold[5]);
@@ -1574,6 +1584,11 @@ export function createDeckLabServerEngine(){
   }
   const drawDiscard=/^Draw (two|three|four|\d+) cards\. Then discard two cards unless you discard a creature card\.?$/i.exec(text);
   if(drawDiscard)return {target:null,effects:[{t:'draw',n:num(drawDiscard[1])},{t:'discardUnlessCreature'}]};
+  const millReflexive=/^Mill (\w+) cards?\. When you do, (.+)$/i.exec(text);
+  if(millReflexive){
+   const n=num(millReflexive[1]),reward=effects(millReflexive[2]);
+   if(n>0&&reward)return {target:null,effects:[{t:'millThenTrigger',n,reward:{...reward,text:'When you do, '+millReflexive[2]}}]};
+  }
   const millChoice=/^Mill (\w+) cards?\. (You may put|(?:Then )?[Pp]ut) (an?|one|up to \w+|all) (.+? cards?|cards that have an Adventure)(?: from among (?:them|the milled cards|the cards milled this way)| milled this way) into your hand\.?(?: (.+))?$/i.exec(text);
   if(millChoice){
    const [,amount,verb,quantity,kind,tail]=millChoice,n=num(amount),all=quantity.toLowerCase()==='all',
@@ -3342,6 +3357,10 @@ export function createDeckLabServerEngine(){
     if(r){extra.conditionalDeath={...r,cond,text:l};return false;}
    }
    if(mm=/^When CARDNAME (?:dies|die), (.+)$/.exec(l)||/^When CARDNAME is put into a graveyard from the battlefield, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!r.target){extra.dies=r.effects;return false;}if(r&&!extra.diesT){extra.diesT={...r,text:l};return false;}}
+   if(mm=/^When CARDNAME enters(?: the battlefield)?, (if you cast it, )?(mill \w+ cards?\. When you do, .+)$/i.exec(l)){
+    const r=effects(mm[2]);
+    if(r){extra.millArrival={...r,text:l,castOnly:!!mm[1]};return false;}
+   }
    if(mm=/^(?:(?:Raid|Void|Disappear|Celebration|Ferocious|Formidable|Metalcraft|Revolt|Corrupted|Coven|Threshold|Descend \d+) — )?(When CARDNAME enters(?: the battlefield)?|Whenever CARDNAME attacks|At the beginning of your (?:end step|upkeep)|At the beginning of combat on your turn), if (.+?), (.+)$/.exec(l)){
     const cond=readCondition(mm[2]),r=cond&&effects(mm[3]);
     if(r&&(r.target||!l.startsWith('Raid — When '))){extra.conditional=[...(extra.conditional||[]),{phase:mm[1].startsWith('When CARDNAME enters')?'arrival':mm[1].startsWith('Whenever')?'attack':mm[1].endsWith('upkeep')?'upkeep':mm[1].includes('combat')?'begin-combat':'end',cond,...r,text:l}];return false;}
@@ -4706,6 +4725,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sourceAttached)return {measure:'attachments',type:sourceAttached[1].toLowerCase()==='auras'?'Aura':'Equipment'};
   const counter=/^([\w+/-]+) counters? on (?:CARDNAME|it)$/i.exec(t);
   if(counter)return {measure:'source-counter',key:counter[1].toLowerCase()};
+  if(/^(?:the )?greatest mana value among cards in your graveyard$/i.test(t))return {measure:'greatest-grave-mv'};
   const greatest=/^(?:the )?greatest (power|toughness|mana value) among (creatures|permanents|artifacts|enchantments|lands) you control$/i.exec(t);
   if(greatest)return {measure:'greatest',value:greatest[1].toLowerCase(),type:greatest[2].toLowerCase().slice(0,-1)};
   const stat=/^CARDNAME['’]s (power|toughness)$/i.exec(t);
@@ -4776,6 +4796,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const live=onField(s,source.id),card=live&&(source.entrySerial==null||live.entrySerial===source.entrySerial)?live:source;
    return sp.measure==='source-counter'?card.counters?.[sp.key]||0:Math.max(0,sp.value==='power'?pw(card):tg(card));
   }
+  if(sp.measure==='greatest-grave-mv')return Math.max(0,...x.graveyard.map(evidenceManaValue));
   if(sp.measure==='greatest')return Math.max(0,...x.field.filter(c=>permIs(c,[sp.type||'permanent']))
    .map(c=>sp.value==='power'?pw(c):sp.value==='toughness'?tg(c):detainManaValue(c)));
   if(sp.measure==='opponents')return s.players.filter(player=>player!==x&&!player.eliminated).length;
@@ -8122,6 +8143,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.mode==='bot'&&p===1){resolveEffectChoice(s,p,L,cards.sort((a,b)=>(b.cmc||0)-(a.cmc||0))[0].id);return;}
     s.pending=L;return;
    }
+   if(e.t==='millThenTrigger'){
+    const enough=s.players[p].library.length>=e.n;
+    mill(s,p,e.n);
+    if(enough)queueRulesTrigger(s,p,source,e.reward);
+    continue;
+   }
    if(e.t==='millSelf'){const x=s.players[p];const k=Math.min(e.n,x.library.length);placeInGraveyard(s,x,x.library.splice(0,k));log(s,(p?who(s,p)+' mills ':'You mill ')+k+'.');continue;}
    if(e.t==='monstrosity'){const me=onField(s,source.source||source.id);if(me&&!me.monstrous){me.monstrous=true;addCounters(s,me,{'+1/+1':e.n});log(s,me.name+' becomes monstrous.');
     for(const h of support(me).hooks||[])if(h.on==='monstrous')queueRulesTrigger(s,p,me,h.r);
@@ -8335,7 +8362,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(i<0)continue;
     const [card]=owner.exile.splice(i,1);delete card.craftMark;
     card.face=1;card.sick=isCreature(card);owner.field.push(card);
-    log(s,card.card_faces[1].name+' enters transformed.');entered(s,e.owner,card,false,null,undefined,e.materialMV);
+    log(s,card.card_faces[1].name+' enters transformed.');entered(s,e.owner,card,false,null,undefined,{craftMaterialMV:e.materialMV});
     continue;
    }
    if(e.t==='returnTransformed'){
@@ -8758,7 +8785,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const event=s.arrivalEvent=(s.arrivalEvent||0)+1;
   for(const card of cards)entered(s,p,card,false,null,event);
  }
- function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,craftMaterialMV=0){
+ function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,origin=null){
  c.addingEntryCounters=true;
  const counted=support(c).countedArrival;
  if(counted){
@@ -8776,7 +8803,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  startEngines(s,p,c);
  const lifecycle=support(c);
  if(lifecycle.vividEntry)queueRulesTrigger(s,p,c,lifecycle.vividEntry);
- if(lifecycle.craftGainLife)queueRulesTrigger(s,p,c,{text:lifecycle.craftGainLife,effects:[{t:'gain',n:craftMaterialMV}]});
+ if(lifecycle.millArrival&&(!lifecycle.millArrival.castOnly||cast&&!origin?.spellCopy))queueRulesTrigger(s,p,c,lifecycle.millArrival);
+ if(lifecycle.craftGainLife)queueRulesTrigger(s,p,c,{text:lifecycle.craftGainLife,effects:[{t:'gain',n:origin?.craftMaterialMV||0}]});
  if(lifecycle.counterDistribution)queueRulesTrigger(s,p,c,lifecycle.counterDistribution);
  if(isLand(c)){
   if(lifecycle.tapped===true)c.tapped=true;
@@ -9262,7 +9290,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(prof.room){const door=c.face||0;c.face=0;doorOpened(s,p,c,door);}
    log(s,c.name+' enters the battlefield.');if(gift)giftTrigger(s,p,c,gift,item.giftTo);
-   entered(s,p,c,true,item.entryDecisions);
+   entered(s,p,c,true,item.entryDecisions,undefined,item.copy?{spellCopy:true}:null);
    if(item.squad)queueRulesTrigger(s,p,c,{text:'Squad',effects:[{t:'copyPermanent',n:item.squad,entry:c.entrySerial,copy:copyValues(c)}]});
    if(item.adamant&&prof.adamantArrival)queueRulesTrigger(s,p,c,prof.adamantArrival);
    if(item.alt==='surge'&&prof.surgeArrival)queueRulesTrigger(s,p,c,prof.surgeArrival);

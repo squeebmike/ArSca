@@ -4792,6 +4792,32 @@ for(const boosted of [false,true]){
  assert.equal(x.hand.length,1);
 }
 
+// Wick's Patrol selects targets after the full mill. A partial mill creates no second trigger.
+for(const size of [2,3]){
+ const s=table(),x=s.players[0];x.library=[];
+ const target=put(s,1,elf('Patrol target',3,3));
+ put(s,0,creature('Mana value three','{G}{G}{G}',3,3),'library');
+ for(let i=1;i<size;i++)put(s,0,forest,'library');
+ const patrol=put(s,0,creature("Wick's Patrol",'{0}',5,3,
+  'When this creature enters, mill three cards. When you do, target creature an opponent controls gets -X/-X until end of turn, where X is the greatest mana value among cards in your graveyard.'),'hand');
+ E.cast(s,0,patrol.id);both(s);assert.ok(!s.pending);assert.equal(x.library.length,size);
+ both(s);assert.equal(x.library.length,0);
+ if(size===3){
+  assert.deepEqual(s.pending.ids,[target.id]);E.targetDone(s,0,target.id);both(s);
+  assert.ok(s.players[1].graveyard.includes(target));
+ }else{assert.ok(!s.pending);assert.ok(s.players[1].field.includes(target));}
+}
+
+// Ancestral Anger includes the base +1, counts other copies, and draws once.
+{
+ const s=table(),x=s.players[0],target=put(s,0,elf());
+ const anger={name:'Ancestral Anger',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Target creature gains trample and gets +X/+0 until end of turn, where X is 1 plus the number of cards named Ancestral Anger in your graveyard.\nDraw a card.'};
+ put(s,0,anger,'graveyard');const cast=put(s,0,anger,'hand');
+ E.cast(s,0,cast.id,target.id);both(s);
+ assert.ok(E.has(target,'trample'));assert.equal(E.pw(target),4);assert.equal(x.hand.length,1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
