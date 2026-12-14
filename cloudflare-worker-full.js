@@ -9651,6 +9651,19 @@ async function routeRequest(request, env, ctx) {
           return (data || []).map(shapeStorefrontItem).filter(isStorefrontItemAvailable);
         },
         listItems: e => optionalCatalogInventory(()=>fetchAllListableStorefrontItemsCached(e,ctx)), isAvailable: isStorefrontItemAvailable, itemSlug: itemDetailSlug,
+        // One Scryfall request for every card a Magic news article names.
+        loadNamedCards:async names=>{
+          if(!names.length)return [];
+          const response=await fetch('https://api.scryfall.com/cards/collection',{method:'POST',headers:{'User-Agent':'TheManaPocket/1.0 (themanapocket.com)','Accept':'application/json','Content-Type':'application/json'},body:JSON.stringify({identifiers:names.slice(0,75).map(name=>({name}))}),signal:AbortSignal.timeout(6000)});
+          if(!response.ok)return [];
+          const json=await response.json();return (json.data||[]).filter(c=>c.tcgplayer_id&&!c.digital);
+        },
+        listGameForAlsoLove: async (e, game) => {
+          const cat = game === 'mtg' ? 'Magic: The Gathering' : 'Pok*mon*';
+          const { data, response } = await supabaseAdminFetch(e, `inventory_items?store_id=eq.${encodeURIComponent(ITEM_DETAIL_STORE_ID)}&status=eq.in_stock&data->>category=ilike.${encodeURIComponent(cat)}&select=id,data,status,created_at,updated_at&limit=300`);
+          if (!response?.ok) throw new Error('Game stock unavailable');
+          return (data || []).map(shapeStorefrontItem);
+        },
         listComicsForAlsoLove: async e => {
           const { data, response } = await supabaseAdminFetch(e, `inventory_items?store_id=eq.${encodeURIComponent(ITEM_DETAIL_STORE_ID)}&status=eq.in_stock&data->>category=ilike.*comic*&select=id,data,status,created_at,updated_at&limit=1500`);
           if (!response?.ok) throw new Error('Comics unavailable');
