@@ -4596,6 +4596,56 @@ for(const payment of ['artifact','hand']){
  }
 }
 
+// Repartee triggers once for a creature-targeting spell and leaves the spell on the stack.
+{
+ const s=table(),x=s.players[0];
+ const lecturer=put(s,0,creature('Lecturing Scornmage','{0}',2,2,
+  'Repartee — Whenever you cast an instant or sorcery spell that targets a creature, put a +1/+1 counter on this creature.'));
+ const target=put(s,0,elf());
+ const spell=(name,text)=>put(s,0,{name,type_line:'Instant',mana_cost:'{0}',oracle_text:text},'hand');
+ assert.equal(kind(lecturer),'creature');
+ E.cast(s,0,spell('Cantrip','Draw a card.').id);assert.equal(s.stack.length,1);both(s);
+ E.cast(s,0,spell('Targeted boon','Target creature gets +2/+2 until end of turn.').id,target.id);
+ assert.equal(s.stack.length,2);both(s);
+ assert.equal(lecturer.counters['+1/+1'],1);assert.equal(E.pw(target),2);
+ both(s);assert.equal(E.pw(target),4);assert.equal(x.hand.length,1);
+}
+
+// Craft captures the exiled material's mana value for the back face's entry trigger.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,7);
+ const jade=put(s,0,{name:'Jade Seedstones // Jadeheart Attendant',layout:'transform',type_line:'Artifact // Artifact Creature — Golem',
+  keywords:['Craft'],card_faces:[
+   {name:'Jade Seedstones',type_line:'Artifact',mana_cost:'{3}{G}',oracle_text:
+    'When this artifact enters, distribute three +1/+1 counters among one, two, or three target creatures you control.\nCraft with creature {5}{G}{G}'},
+   {name:'Jadeheart Attendant',type_line:'Artifact Creature — Golem',power:'7',toughness:'7',oracle_text:
+    'When this creature enters, you gain life equal to the mana value of the exiled card used to craft it.'}
+  ]});
+ const material=put(s,0,creature('Craft material','{2}{G}{G}',4,4),'graveyard',{cmc:4});
+ const life=x.life;
+ E.activate(s,0,jade.id,0,null,null,[material.id]);both(s);
+ assert.ok(x.exile.includes(material));assert.equal(jade.face,1);assert.equal(kind(jade),'creature');
+ assert.equal(x.life,life);both(s);assert.equal(x.life,life+4);
+}
+
+// Face-up replacement counters apply immediately. Sumala Sentry uses the stack.
+{
+ const s=table();lands(s,0,island,9);
+ const sentry=put(s,0,creature('Sumala Sentry','{0}',1,3,
+  'Whenever a face-down permanent you control is turned face up, put a +1/+1 counter on it and a +1/+1 counter on this creature.'));
+ const smuggler=put(s,0,creature('Bubble Smuggler','{1}{U}',2,1,
+  'Disguise {5}{U}\nAs this creature is turned face up, put four +1/+1 counters on it.'),'hand');
+ assert.equal(kind(sentry),'creature');assert.equal(kind(smuggler),'creature');
+ E.cast(s,0,smuggler.id,null,null,{faceDown:true});both(s);
+ const watchdog=put(s,1,creature('Karlov Watchdog','{0}',3,2,
+  "Permanents your opponents control can't be turned face up during your turn."));
+ s.active=1;assert.throws(()=>E.turnFaceUp(s,0,smuggler.id),/cannot be turned face up/);
+ s.active=0;assert.equal(kind(watchdog),'creature');
+ E.turnFaceUp(s,0,smuggler.id);
+ assert.equal(smuggler.counters['+1/+1'],4);assert.equal(s.stack.length,1);
+ both(s);assert.equal(smuggler.counters['+1/+1'],5);assert.equal(sentry.counters['+1/+1'],1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

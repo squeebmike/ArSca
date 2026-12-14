@@ -1999,6 +1999,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {kind:'namedPermanent',type:m[2].toLowerCase(),name:m[3],invert:m[1].toLowerCase()!=='control'};
   if(/^you have no cards in hand$/i.test(text))return {kind:'emptyHand'};
   if(/^there are five colors among permanents you control$/i.test(text))return {kind:'allColors'};
+  if(/^you gained or lost life this turn$/i.test(text))return {kind:'lifeChanged'};
   if(/^you(?:['’]ve)? gained life this turn$/i.test(text))return {kind:'gainedLife',n:1};
   if(/^a creature died this turn$/i.test(text))return {kind:'creatureDied'};
   if(m=/^you(?:['’]ve)? gained (\d+) or more life this turn$/i.exec(text))return {kind:'gainedLife',n:Number(m[1])};
@@ -2154,6 +2155,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever a face-down (creature|permanent) you control enters(?: the battlefield)?, (.+)$/.exec(line)){
    r=effects(m[2]);if(r)return hook({on:'faceDownEntry',creature:m[1]==='creature',r:{...r,text:line}});
   }
+  if(/^Whenever a face-down permanent you control is turned face up, put a \+1\/\+1 counter on it and a \+1\/\+1 counter on CARDNAME\.$/.test(line))
+   return hook({on:'turnFaceUp',text:line,alsoSelf:true});
   if(/^Whenever you turn a permanent face up, put a \+1\/\+1 counter on it\.$/.test(line))
    return hook({on:'turnFaceUp',text:line});
   if(m=/^Whenever an enchanted creature you control deals combat damage to a player, (.+)$/.exec(line)){
@@ -2347,6 +2350,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^At the beginning of each opponent['’]s upkeep, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.oppUpkeep=r.effects;return true;}}
   if(m=/^At the beginning of (your upkeep|your end step|combat on your turn|your first main phase), (.+)$/.exec(line)){r=effects(m[2]);if(r&&r.target){out.atT={...(out.atT||{}),[/upkeep/.test(m[1])?'upkeep':/combat/.test(m[1])?'begin-combat':/main phase/.test(m[1])?'main1':'end']:{...r,text:line}};return true;}}
   if(m=/^At the beginning of (your upkeep|combat on your turn|your first main phase|your end step|the end step|each end step), (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target){out.at={...(out.at||{}),[/upkeep/.test(m[1])?'upkeep':/combat/.test(m[1])?'begin-combat':/main phase/.test(m[1])?'main1':/your/.test(m[1])?'end':'end-any']:r.effects};return true;}}
+  if(m=/^(?:Repartee — )?Whenever you cast an instant or sorcery spell that targets a creature, (.+)$/.exec(line)){
+   r=effects(m[1]);if(r)return hook({on:'repartee',r:{...r,text:line}});
+  }
   if(m=/^(?:Magecraft — )?Whenever you cast (?:or copy )?(?:an? )?(instant or sorcery|noncreature|creature|artifact|enchantment|multicolored|Aura|historic|kicked|Aura, Equipment, or Vehicle)? ?spell, (.+)$/.exec(line)){r=effects(m[2]);const k=m[1]?m[1].toLowerCase():'any';if(r){out.onCast={kind:k==='instant or sorcery'?'instant-sorcery':k==='aura, equipment, or vehicle'?'aura-equip-vehicle':k,effects:r.effects,target:r.target||null,text:line};return true;}}
   if(m=/^CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))? as long as (you have (\d+) or more life|it['’]s your turn)\.$/.exec(line)||/^As long as (it['’]s your turn|you have (\d+) or more life), CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))?\.$/.exec(line)){
    const lead=/^As long/.test(line),p=Number(lead?m[3]:m[1]),q=Number(lead?m[4]:m[2]),k=lead?m[5]:m[3],cond=lead?m[1]:m[4],life=lead?m[2]:m[5],kw=k?kwList(k):[];if(kw){out.self={p,q,kw,life:life?Number(life):null,turn:/turn/.test(cond)};return true;}}
@@ -2539,7 +2545,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }finally{lastExtra=previous;}
  }
  // One face of a multi-face card as a card of its own (its name, cost, type, text and size).
- function faceCard(c,i){const f=c.card_faces?.[i]||{};return {name:f.name,mana_cost:f.mana_cost||'',type_line:f.type_line||'',oracle_text:String(f.oracle_text||'').split('\n').filter(line=>!/^Fuse(?:\s|$)/.test(line)).join('\n'),power:f.power,toughness:f.toughness,loyalty:f.loyalty,layout:'normal',keywords:(c.keywords||[]).filter(k=>k!=='Transform'&&k!=='Fuse'&&String(f.oracle_text||'').toLowerCase().includes(String(k).toLowerCase()))};}
+ function faceCard(c,i){const f=c.card_faces?.[i]||{},text=String(f.oracle_text||'');return {name:f.name,mana_cost:f.mana_cost||'',type_line:f.type_line||'',oracle_text:String(f.oracle_text||'').split('\n').filter(line=>!/^Fuse(?:\s|$)/.test(line)).join('\n'),power:f.power,toughness:f.toughness,loyalty:f.loyalty,layout:'normal',keywords:(c.keywords||[]).filter(k=>k!=='Transform'&&k!=='Fuse'&&(k==='Craft'?/^Craft with /m.test(text):text.toLowerCase().includes(String(k).toLowerCase())))};}
  function readStation(c){
   const original=String(c.oracle_text||''),text=original.replace(/\([^)]*\)/g,'').replace(/\bthis (?:Spacecraft|Planet|land)\b/gi,c.name);
   const sections=text.split(/^\s*(\d+)\+ \| /m);
@@ -2819,6 +2825,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      extra.hooks=[...(extra.hooks||[]),{on:'filteredCast',scope:'own',limit:Number(mm[1]),order:mm[2],r:rule}];
      return false;
     }
+   }
+   if(mm=/^As CARDNAME is turned face up, put (.+? counters) on it\.$/.exec(l)){
+    const counters=readCounters(mm[1]);if(counters){extra.turnUpCounters=counters;return false;}
+   }
+   if(/^Permanents your opponents control can['’]t be turned face up during your turn\.$/.test(l)){
+    extra.preventOpponentTurnUp=true;return false;
    }
    if(mm=/^When(?:ever)? CARDNAME is turned face up, (.+)$/.exec(l)){
     const effect=effects(mm[1]);if(effect){extra.onFaceUp={...effect,text:l};return false;}
@@ -3371,6 +3383,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    if(extra.evidenceN&&/^When CARDNAME enters(?: the battlefield)?, tap target creature\. If evidence was collected, put a stun counter on it\.$/.test(l)){
     extra.evidenceArrival={text:l,target:'creature',effects:[{t:'tap'}],kicked:[{t:'stun'}]};return false;
+   }
+   if(/^When CARDNAME enters(?: the battlefield)?, you gain life equal to the mana value of the exiled card used to craft it\.$/.test(l)){
+    extra.craftGainLife=l;return false;
    }
    if(mm=/^When CARDNAME enters(?: the battlefield)?, distribute (.+? counters) among one, two, or three target (.+)\.$/.exec(l)){
     const counts=readCounters(mm[1]),kind=permanentTarget(mm[2].replace(/\b(creatures|artifacts|permanents)\b/g,w=>w.slice(0,-1)));
@@ -5281,7 +5296,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function turnUpOptions(s,p,c){
   if(!c?.hiddenFace||!s.players[p].field.includes(c)||s.priority!==p||s.pending||s.result||
-   ['opening','attack','block','discard'].includes(s.phase))return [];
+   ['opening','attack','block','discard'].includes(s.phase)||p!==s.active&&s.players[s.active].field.some(f=>support(f).preventOpponentTurnUp))return [];
   const original=c.hiddenFace,options=[support(original).conceal],mana=original.card_faces?.[0]?.mana_cost??original.mana_cost;
   if(['manifest','cloak'].includes(c.faceDownMode)&&/\bCreature\b/.test(original.card_faces?.[0]?.type_line||original.type_line||'')&&mana)
    options.push({kind:'mana',cost:mana.replaceAll('{X}','{0}')});
@@ -5296,8 +5311,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const pay=payment(x,choice.cost);spend(s,x,pay,choice.cost);revealFace(c);
   if(choice.kind==='megamorph')addCounters(s,c,{'+1/+1':1});
   log(s,c.name+' turns face up.');
-  const triggered=support(c).onFaceUp;if(triggered)queueRulesTrigger(s,p,c,triggered);
-  for(const {f,h} of hooksOf(x,'turnFaceUp'))queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'counters',subject:c.id,entry:c.entrySerial,n:1}]});
+  const rule=support(c);
+  if(rule.turnUpCounters)addCounters(s,c,rule.turnUpCounters);
+  if(rule.onFaceUp)queueRulesTrigger(s,p,c,rule.onFaceUp);
+  for(const {f,h} of hooksOf(x,'turnFaceUp')){
+   const counters=[{t:'counters',subject:c.id,entry:c.entrySerial,n:1}];
+   if(h.alsoSelf)counters.push({t:'counters',subject:f.id,entry:f.entrySerial,n:1});
+   queueRulesTrigger(s,p,f,{text:h.text,effects:counters});
+  }
   check(s);
  }
  const ALT_MANA=['airbend','awaken','dash','blitz','impending','evoke','prowl','freerunning','surge','prototype','pitch','flexPay'];
@@ -5808,6 +5829,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     (!r.zone||r.zone===fromZone||r.zone==='not-hand'&&fromZone!=='hand')&&mv>=r.min)queueRulesTrigger(s,p,f,r);
   }
   for(const t of x.tempCastTriggers||[])queueRulesTrigger(s,p,t.source,t.r);
+  if(tk&&castMatches('instant-sorcery',c,kicked)&&[].concat(target||[]).some(id=>{
+   const target=onField(s,id);return target&&isCreature(target);
+  }))for(const {f,h} of hooksOf(x,'repartee'))queueRulesTrigger(s,p,f,h.r);
   onTargets(s,p,tk?target:null,c.id,true);
   for(const f of x.field.slice()){const oc=support(f).onCast;if(oc&&castMatches(oc.kind,c,kicked)&&!(oc.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))){log(s,f.name+' triggers.');if(oc.target)trigger(s,p,f,oc);else apply(s,p,f,oc.effects,null);}}
   // Prowess: each noncreature spell gives +1/+1 until end of turn.
@@ -8182,7 +8206,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(i<0)continue;
     const [card]=owner.exile.splice(i,1);delete card.craftMark;
     card.face=1;card.sick=isCreature(card);owner.field.push(card);
-    log(s,card.card_faces[1].name+' enters transformed.');entered(s,e.owner,card);
+    log(s,card.card_faces[1].name+' enters transformed.');entered(s,e.owner,card,false,null,undefined,e.materialMV);
     continue;
    }
    if(e.t==='returnTransformed'){
@@ -8511,6 +8535,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'otherColorCreature': return x.field.some(c=>c!==source&&isCreature(c)&&(cond.colorless?!colorsOf(c).length:colorsOf(c).includes(cond.color)));
    case 'creatureDied': return s.diedCount?.turn===s.turn;
    case 'opponentLostLife': return s.players.some(y=>y!==x&&y.lifeLostTurn===s.turn);
+   case 'lifeChanged': return x.lifeLostTurn===s.turn||x.lifeGained?.turn===s.turn;
    case 'lostLife': return x.lifeLostTurn===s.turn;
    case 'gainedLife': return x.lifeGained?.turn===s.turn&&x.lifeGained.n>=cond.n;
    case 'instantSorceryCount': return x.isCastTurn===s.turn&&x.isCasts>=cond.n;
@@ -8604,7 +8629,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const event=s.arrivalEvent=(s.arrivalEvent||0)+1;
   for(const card of cards)entered(s,p,card,false,null,event);
  }
- function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1){
+ function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,craftMaterialMV=0){
  c.addingEntryCounters=true;
  const counted=support(c).countedArrival;
  if(counted){
@@ -8621,6 +8646,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  applyArrivalDecisions(s,p,c,decisions);if(c.role)c.roleStamp=(s.continuousSerial=(s.continuousSerial||0)+1);c.fresh=true;c.enteredTurn=s.turn;c.entrySerial=(s.entrySerial=(s.entrySerial||0)+1);
  startEngines(s,p,c);
  const lifecycle=support(c);
+ if(lifecycle.craftGainLife)queueRulesTrigger(s,p,c,{text:lifecycle.craftGainLife,effects:[{t:'gain',n:craftMaterialMV}]});
  if(lifecycle.counterDistribution)queueRulesTrigger(s,p,c,lifecycle.counterDistribution);
  if(isLand(c)){
   if(lifecycle.tapped===true)c.tapped=true;
@@ -9656,7 +9682,9 @@ s.thatPlayer=dp;if(s.result)break;
     if(i>=0)s.players[card.owner??p].exile.push(...removeFromGraveyard(s,x,[card]));
     else leaveField(s,card,'exile',true);
    }
-   ab.abilityProfile.effects=[{t:'craftReturn',owner,mark:ab.id}];
+   const material=craftIds.length===1?materials.find(card=>card.id===craftIds[0]):null;
+   const materialMV=material&&!material.token?evidenceManaValue(material):0;
+   ab.abilityProfile.effects=[{t:'craftReturn',owner,mark:ab.id,materialMV}];
   }
   if(isManaAbility(a)){log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');apply(s,p,c,a.effects,null);if(evidence)evidenceTriggers(s,p);flushTapTriggers(s);if(a.removeCounters||evidence)check(s);return;}// mana abilities don't use the stack
   pushTargetedAbility(s,p,ab,a.target?target:null,true);if(evidence)evidenceTriggers(s,p);if(a.discardSelf||discarded)doDiscard(s,p,[discarded?.id||c.id]);log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');flushTapTriggers(s);if(a.removeCounters||a.craft||'loyalty' in a)check(s);}
