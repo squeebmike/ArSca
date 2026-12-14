@@ -3,7 +3,7 @@ export const storeOrganization = {
   '@context':'https://schema.org','@type':'Organization','@id':'https://www.themanapocket.com/#organization',
   name:'The Mana Pocket',url:'https://www.themanapocket.com/',telephone:'+1-360-525-1996',
   contactPoint:{'@type':'ContactPoint',telephone:'+1-360-525-1996',contactType:'customer service',areaServed:'US',availableLanguage:'English'},
-  logo:'https://s3.amazonaws.com/webflow-prod-assets/65b15ee0228d06647ca7e4ce/6a7ce7fd8466ce07d3c171d4_the_mana_pocket_patch_1024.png',
+  logo:'https://s3.amazonaws.com/webflow-prod-assets/65b15ee0228d06647ca7e4ce/6a7ce7fd8466ce07d3c171d4_the_mana_pocket_patch_1024.webp',
   sameAs:['https://www.facebook.com/profile.php?id=61592114016361','https://www.instagram.com/shopthemanapocket','https://whatnot.com/invite/themanapocket'],
   hasMerchantReturnPolicy:{'@type':'MerchantReturnPolicy','@id':'https://www.themanapocket.com/#return-policy',applicableCountry:'US',merchantReturnLink:'https://www.themanapocket.com/terms-and-conditions'},
 };

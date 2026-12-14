@@ -26426,6 +26426,16 @@ async function deleteInventoryRecord(id){
   const typed=prompt('Permanent delete is only for tests or accidental entries. Type DELETE to remove "'+(item.name||'item')+'".');
   if(typed!=='DELETE') return false;
   deleteInventoryPhotoIfHosted(item).catch(()=>{});
+  // Its eBay listing ends too (store, 2026-12-14: "when I mark something to
+  // sold or delete it? Does it also pull it from Whatnot, eBay"). Best-effort:
+  // a failure is logged for a manual delist, and never blocks the delete.
+  const ebayOfferId = item.raw?.ebayOfferId || item.ebayOfferId || '';
+  if(item.source === 'built_in' && ebayOfferId){
+    let ended = false;
+    try { const r = await storeWorkerFetch('/ebay/end', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ offerId:ebayOfferId }) }); const d = await r.json().catch(() => ({})); ended = r.ok && d.ok; } catch(e) {}
+    logOpsEvent(ended ? 'ebay_listing_end' : 'ebay_delist_needed', ended ? 'Ended eBay listing for a deleted item' : 'Deleted item needs eBay delist (auto-end failed)', { itemId:item.id, offerId:ebayOfferId });
+    if(!ended) toast_dash('Could not end its eBay listing -- end it on eBay');
+  }
   if(item.source === 'built_in') {
     const sb = getSupabaseClient();
     const session = getAuthSession();
