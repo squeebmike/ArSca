@@ -26515,6 +26515,34 @@ async function archiveInventoryItem(id){
   toast_dash('Archived item');
 }
 
+// ARCHIVE (bulk bar, store 2026-12-14: "Can we bulk delete items in
+// inventory? Or is it best to make them sold out?" -- "add that bulk button").
+// Archive, not delete: hidden from active inventory, history and reports kept,
+// and each one's Whatnot and eBay listings follow (the same save as one item).
+async function archiveSelectedItems(){
+  const items = all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.status !== 'archived' && i.lifecycle !== 'archived');
+  if(!items.length){ toast_dash('Select items to archive'); return; }
+  const n = items.length + ' item' + (items.length === 1 ? '' : 's');
+  const reason = prompt('Archive ' + n + '? They leave active inventory, the website, Whatnot and eBay; history and reports stay.\n\nReason:', '');
+  if(reason === null) return;
+  const archivedAt = new Date().toISOString();
+  const updates = { lifecycle:'archived', status:'archived', archivedAt, archivedBy:getAuthSession()?.user?.id || 'local-user', archiveReason:reason || 'Archived from inventory' };
+  let done = 0, failed = 0;
+  for(const item of items){
+    try {
+      if(item.source === 'built_in') await updateBuiltInInventoryItem(item, updates);
+      else if(!(updateUniversalInventoryItem(item.id, updates) || setLifecycle(item.id, 'archived', true))) throw new Error('not saved');
+      Object.assign(item, { lifecycle:'archived', status:'archived', archivedAt, archiveReason:updates.archiveReason });
+      done++;
+    } catch(e) { failed++; }
+    if((done + failed) % 10 === 0) toast_dash('Archiving: ' + (done + failed) + ' of ' + items.length + '...');
+  }
+  logOpsEvent('inventory_archived', 'Archived ' + done + ' inventory items', { count:done, reason:updates.archiveReason });
+  clearInvBulkSelection();
+  renderAll();
+  toast_dash('Archived ' + done + (failed ? ' · ' + failed + ' could not be saved' : ''));
+}
+
 async function restoreInventoryItem(id){
   const item = all.find(i => i.id === id);
   if(!item) return toast_dash('Item not found');

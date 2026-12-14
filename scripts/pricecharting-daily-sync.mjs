@@ -164,6 +164,8 @@ function ruled(market, rule) {
 export function syncKind(row = {}) {
   const d = row.data || {};
   if (row.status !== 'in_stock' || d.archivedAt) return '';
+  // None left (store, 2026-12-14: "We should only do in stock books").
+  if (Number(d.quantity ?? d.qty ?? 1) <= 0) return '';
   if (d.dropship === true || d.ownershipType === 'supplier') return '';
   if (/^foc_presale/.test(String(d.source || ''))) return ''; // sells at the preorder price until received
   const cat = String(d.category || '').trim();
