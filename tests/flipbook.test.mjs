@@ -139,3 +139,17 @@ console.log('Cover vs cover says GRAB: passed');
   assert.ok(fb.includes('@keyframes fbgL{from{transform:translateX(0)}to{transform:translateX(var(--fbg-shift))}}') && fb.includes("animation-delay:-' + Math.round(seg.into % cyc) + 'ms"), 'the wall slides on a CSS animation (no stepping)');
   for (const [f, k] of [['scripts/foc-dashboard.js', "function focThumbHtml(url,alt){\n  return url?'<img src=\"'+esc(prhCover(url))"], ['scripts/dashboard-app.js', 'const thumbSrc = prhCover(inventoryImageUrl(i));'], ['scripts/foc-preorders.mjs', 'src="${esc(prhCover(e.image))'], ['storefront.html', 'src="${esc(prhCover(i.image))}"']]) assert.ok(read(f).includes(k), f);
   console.log('Covers load (PRH sized down, everywhere); the wall slides smoothly: passed'); }
+
+// Store, 2026-12-14: FOC 12/21 showed copy packs, comic boxes and Previews as books -- never comics.
+{
+  const fs = await import('node:fs');
+  const ctl = fs.readFileSync('scripts/live-studio-controls.js', 'utf8');
+  const line = n => ctl.split('\n').find(l => l.trim().startsWith('const ' + n + '='));
+  const code = ['NOT_COMIC_WORDS', 'NOT_COMIC_EVER', 'NOT_COMIC'].map(line);
+  assert.ok(code.every(Boolean), 'the COMICS ONLY rule is where the test expects it');
+  const NOT_COMIC = new Function(code.join('\n') + '\nreturn NOT_COMIC;')();
+  for (const t of ["Love Ignited 2027 Bazzlebonez Ashcan 20-Copy Pack 1:5", "MARVEL GRAPHIC COMIC BOX: MARCH 2027 MARVEL UNIVERSE A [BUNDLES OF 5]", 'MARVEL PREVIEWS #65', 'COMIC SHOP NEWS #2057 (BUNDLE OF 100) (NET)'])
+    assert.ok(NOT_COMIC.test(t), 'left out: ' + t);
+  for (const t of ['AVENGERS #3', 'AMAZING SPIDER-MAN #10 FACSIMILE EDITION', 'BOOK OF NOSFERATU #2 (OF 4)', 'DUNGEON CRAWLER CARL #1 CVR A', 'VAMPIRELLA (2026) #5 CVRS W&X DYNAMITE COM SUSPIRIA (BUNDLE OF 2) VAR'])
+    assert.ok(!NOT_COMIC.test(t), 'stays: ' + t);
+}
