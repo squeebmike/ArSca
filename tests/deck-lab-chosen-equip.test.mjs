@@ -4555,6 +4555,47 @@ for(const take of [false,true]){
  E.cast(s,0,spell.id);both(s);assert.ok(x.graveyard.includes(spell));
 }
 
+// Builder's Talent targets once when several qualifying permanents enter together.
+{
+ const s=table(),target=put(s,0,elf());
+ const talent=put(s,0,{name:"Builder's Talent",layout:'class',type_line:'Enchantment — Class',mana_cost:'{0}',oracle_text:
+  'When this Class enters, create a 0/4 white Wall creature token with defender.\n{W}: Level 2\nWhenever one or more noncreature, nonland permanents you control enter, put a +1/+1 counter on target creature you control.\n{4}{W}: Level 3\nWhen this Class becomes level 3, return target noncreature, nonland permanent card from your graveyard to the battlefield.'},'field',{classLevel:2});
+ assert.equal(kind(talent),'permanent');
+ const spell=put(s,0,{name:'Two treasures',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create two Treasure tokens.'},'hand');
+ E.cast(s,0,spell.id);both(s);assert.equal(s.pending?.kind,'target');
+ E.targetDone(s,0,target.id);both(s);
+ assert.equal(target.counters['+1/+1'],1);assert.equal(s.pending,null);assert.equal(s.stack.length,0);
+}
+
+// The same optional effect accepts either a battlefield sacrifice or a hand discard.
+for(const payment of ['artifact','hand']){
+ const s=table(),x=s.players[0];
+ const artifact=put(s,0,{name:'Payment artifact',type_line:'Artifact',oracle_text:''});
+ const hand=put(s,0,forest,'hand');
+ const warrior=put(s,0,creature("K'un-Lun Warrior",'{0}',2,2,
+  'When this creature enters, you may sacrifice an artifact or discard a card. If you do, draw a card.'),'hand');
+ E.cast(s,0,warrior.id);both(s);if(!s.pending&&s.stack.length)both(s);
+ assert.equal(s.pending?.mode,'effectChoice');
+ E.lookDone(s,0,[payment==='artifact'?artifact.id:hand.id]);
+ assert.equal(x.graveyard.includes(artifact),payment==='artifact');
+ assert.equal(x.graveyard.includes(hand),payment==='hand');
+ assert.equal(x.hand.length,payment==='artifact'?2:1);
+}
+
+// Counter divisions are chosen at announcement and stay independent across copies.
+{
+ const s=table(),one=put(s,0,elf('First target')),two=put(s,0,elf('Second target'));
+ const dragon=creature('Armament Dragon','{0}',3,3,
+  'Flying\nWhen this creature enters, distribute three +1/+1 counters among one, two, or three target creatures you control.','Creature — Dragon');
+ for(const [choice,a,b] of [['1',1,2],['0',3,3]]){
+  const cast=put(s,0,dragon,'hand');E.cast(s,0,cast.id);both(s);
+  E.targetDone(s,0,one.id);E.targetDone(s,0,two.id);E.targetDone(s,0,null);
+  assert.equal(s.pending?.choice?.t,'counterDistribution');assert.equal(s.stack.length,0);
+  E.lookDone(s,0,[choice]);both(s);
+  assert.equal(one.counters['+1/+1'],a);assert.equal(two.counters['+1/+1'],b);
+ }
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
