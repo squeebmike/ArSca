@@ -4704,6 +4704,59 @@ for(const payment of ['artifact','hand']){
  E.cast(s,0,growth.id,target.id);both(s);assert.equal(target.counters['+1/+1'],6);
 }
 
+// A combat damage group counts later qualifying hits once, and ignores unqualified groups.
+for(const boosted of [false,true]){
+ const s=table(),x=s.players[0];
+ const haliya=put(s,0,creature('Haliya, Ascendant Cadet','{0}',2,2,
+  'Whenever one or more creatures you control with +1/+1 counters on them deal combat damage to a player, draw a card.'));
+ const kutzil=put(s,0,creature('Kutzil, Malamet Exemplar','{0}',2,2,
+  'Whenever one or more creatures you control each with power greater than its base power deals combat damage to a player, draw a card.'));
+ assert.equal(kind(haliya),'creature');assert.equal(kind(kutzil),'creature');
+ const first=put(s,0,elf('First hit'));
+ const second=put(s,0,elf('Second hit'),'field',{counters:{'+1/+1':boosted?1:0}});
+ const third=put(s,0,elf('Third hit'),'field',{counters:{'+1/+1':boosted?2:0}});
+ toCombat(s);E.attack(s,0,[first.id,second.id,third.id]);both(s);E.block(s,1,{});both(s);
+ assert.equal(s.stack.length,boosted?2:0);
+ if(boosted){both(s);both(s);}
+ assert.equal(x.hand.length,boosted?2:0);
+}
+
+// A lone attacker receives a boost based on the controller's creature count at resolution.
+{
+ const s=table();
+ put(s,0,creature('Team Avatar','{0}',2,2,
+  'Whenever a creature you control attacks alone, it gets +X/+X until end of turn, where X is the number of creatures you control.'));
+ const attacker=put(s,0,elf());
+ toCombat(s);E.attack(s,0,[attacker.id]);assert.equal(E.pw(attacker),2);
+ both(s);assert.equal(E.pw(attacker),4);
+}
+
+// Mill recovery only offers cards from that mill event and evaluates rewards after the selection.
+{
+ const s=table(),x=s.players[0];x.library=[];
+ const earlier=put(s,0,creature('Earlier Squirrel','{G}',1,1,'','Creature — Squirrel'),'graveyard');
+ const squirrel=put(s,0,creature('Milled Squirrel','{G}',1,1,'','Creature — Squirrel'),'library');
+ const instant=put(s,0,{name:'Milled instant',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'library');
+ const spell=put(s,0,{name:'Cache Grab',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'Mill four cards. You may put a permanent card from among the cards milled this way into your hand. If you control a Squirrel or returned a Squirrel card to your hand this way, create a Food token.'},'hand');
+ E.cast(s,0,spell.id);both(s);assert.deepEqual(s.pending.ids,[squirrel.id]);
+ E.lookDone(s,0,[squirrel.id]);assert.ok(x.hand.includes(squirrel));
+ assert.ok(x.graveyard.includes(earlier)&&x.graveyard.includes(instant));
+ assert.equal(x.field.filter(c=>c.name==='Food').length,1);
+}
+
+// A required milled-card choice cannot be declined when multiple cards qualify.
+{
+ const s=table(),x=s.players[0];x.library=[];
+ const spell=put(s,0,{name:'Fae recovery',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'Mill four cards. Then put an instant, sorcery, or Faerie card from among the milled cards into your hand.'},'hand');
+ const faerie=put(s,0,creature('Milled Faerie','{U}',1,1,'','Creature — Faerie'),'library');
+ const cantrip=put(s,0,{name:'Milled cantrip',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'library');
+ E.cast(s,0,spell.id);both(s);assert.deepEqual(s.pending.ids,[faerie.id,cantrip.id]);
+ assert.throws(()=>E.lookDone(s,0,[]),/Choose 1 distinct cards/);
+ E.lookDone(s,0,[faerie.id]);assert.ok(x.hand.includes(faerie)&&x.graveyard.includes(cantrip));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
