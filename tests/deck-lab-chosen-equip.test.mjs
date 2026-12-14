@@ -4489,6 +4489,72 @@ for(const take of [false,true]){
  assert.equal(elfCard.counters['+1/+1'],1);assert.equal(artifact.counters?.['+1/+1'],undefined);
 }
 
+// Caretaker's Talent triggers once when two tokens enter and cannot trigger again that turn.
+{
+ const s=table(),x=s.players[0];
+ const talent=put(s,0,{name:"Caretaker's Talent",layout:'class',type_line:'Enchantment — Class',mana_cost:'{0}',oracle_text:
+  "Whenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.\n{W}: Level 2\nWhen this Class becomes level 2, create a token that's a copy of target token you control.\n{3}{W}: Level 3\nCreature tokens you control get +2/+2."});
+ assert.equal(kind(talent),'permanent');
+ const maker={name:'Soldier makers',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create two 1/1 white Soldier creature tokens.'};
+ const first=put(s,0,maker,'hand');E.cast(s,0,first.id);both(s);assert.equal(s.stack.length,1);
+ both(s);assert.equal(x.hand.length,1);
+ const second=put(s,0,maker,'hand');E.cast(s,0,second.id);both(s);
+ assert.equal(s.stack.length,0);assert.equal(x.field.filter(c=>c.token).length,4);
+}
+
+// Two separate target clauses can point to the same token.
+{
+ const s=table(),target=put(s,1,elf('Sturdy token',1,8),'field',{token:true});
+ const card=put(s,0,{name:'Conduct Electricity',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'Conduct Electricity deals 6 damage to target creature and 2 damage to up to one target creature token.'},'hand');
+ assert.ok(E.targets(s,0,card,null,false,[target.id]).includes(target.id));
+ E.cast(s,0,card.id,[target.id,target.id]);both(s);
+ assert.ok(!s.players[1].field.includes(target));
+}
+
+// The count in a spell-defined X is independent of the mana paid.
+{
+ const s=table(),small=put(s,1,elf('Small defender',1,2)),large=put(s,1,elf('Large defender',1,4));
+ put(s,0,mountain);put(s,0,mountain);put(s,0,forest);
+ const card=put(s,0,{name:'Distinct land test',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'All creatures get -X/-X until end of turn, where X is the number of differently named lands you control. If X is 2 or more, create a 1/1 red Goblin creature token.'},'hand');
+ E.cast(s,0,card.id);both(s);
+ assert.ok(s.players[1].graveyard.includes(small));assert.equal(E.tg(large),2);
+ assert.equal(s.players[0].field.filter(c=>c.token).length,1);
+}
+
+// Room search checks the names of unlocked doors on Rooms already in play.
+{
+ const s=table(),x=s.players[0];
+ const room=(a,b,first='')=>({name:a+' // '+b,type_line:'Enchantment — Room // Enchantment — Room',
+  mana_cost:'{0} // {0}',layout:'split',card_faces:[{name:a,type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:first},
+   {name:b,type_line:'Enchantment — Room',mana_cost:'{0}',oracle_text:''}]});
+ put(s,0,room('Unlocked Door','Locked Door'),'field',{roomDoors:1});
+ const unrelated=put(s,0,forest,'library');
+ const excluded=put(s,0,room('New Door','Unlocked Door'),'library');
+ const eligible=put(s,0,room('Locked Door','Another New Door'),'library');
+ const central=put(s,0,room('Central Elevator','Promising Stairs',
+  "When you unlock this door, search your library for a Room card that doesn't have the same name as a Room you control, reveal it, put it into your hand, then shuffle."),'hand');
+ E.cast(s,0,central.id);both(s);both(s);
+ assert.deepEqual(s.pending.ids,[eligible.id]);
+ E.lookDone(s,0,[eligible.id]);
+ assert.ok(x.hand.includes(eligible));assert.ok(x.library.includes(excluded)&&x.library.includes(unrelated));
+}
+
+// Landfall exposes the first nonland spell and leaves the other exiled cards unavailable.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Territorial Bruntar','{0}',2,2,
+  'Landfall — Whenever a land you control enters, exile cards from the top of your library until you exile a nonland card. You may cast that card this turn.'));
+ const skipped=put(s,0,forest,'library');
+ const spell=put(s,0,{name:'Exiled cantrip',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'library');
+ x.library.unshift(...x.library.splice(-2));
+ const played=put(s,0,mountain,'hand');E.land(s,0,played.id);both(s);
+ assert.ok(x.exile.includes(skipped));assert.equal(E.exileCastable(s,skipped,0),false);
+ assert.equal(E.exileCastable({...s,turn:s.turn+1},spell,0),false);
+ E.cast(s,0,spell.id);both(s);assert.ok(x.graveyard.includes(spell));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
