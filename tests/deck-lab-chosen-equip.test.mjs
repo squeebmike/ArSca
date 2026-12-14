@@ -4418,6 +4418,51 @@ for(const take of [false,true]){
  assert.equal(x.hand.length,2);assert.equal(x.pool.length,0);
 }
 
+// Choosing more than one mode faces one dilemma, and its trigger precedes the spell.
+{
+ const s=table(),x=s.players[0],opponent=s.players[1];
+ const garak=put(s,0,{...creature('Elim Garak, Simple Tailor','{0}',3,3,
+  'Menace\nWhenever you face a dilemma, each opponent loses 2 life and you gain 2 life.'),keywords:['Face a dilemma']});
+ const modal=put(s,0,{name:'Dilemma fixture',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Choose two —\n• Draw a card.\n• You gain 3 life.\n• Mill two cards.'},'hand');
+ E.cast(s,0,modal.id,null,null,{mode:[0,1]});
+ assert.equal(x.dilemmas.n,1);assert.equal(s.stack.length,2);assert.equal(s.stack.at(-1).card.source,garak.id);
+ both(s);assert.equal(opponent.life,18);assert.equal(x.life,22);assert.equal(x.hand.length,0);
+ both(s);assert.equal(x.life,25);assert.equal(x.hand.length,1);
+}
+
+// A Bargain can leave two chosen cards in a specified order before the draw resolves.
+{
+ const s=table(),x=s.players[0],treasure=put(s,0,{name:'Bargain material',type_line:'Artifact',oracle_text:''});
+ const cards=['First','Second','Third','Fourth'].map(name=>put(s,0,elf(name),'library'));
+ x.library.unshift(...x.library.splice(-4));
+ const spell=put(s,0,{name:"Rowan's Grim Search",type_line:'Instant',mana_cost:'{0}',keywords:['Bargain'],
+  oracle_text:"Bargain\nIf this spell was bargained, look at the top four cards of your library, then put up to two of them back on top of your library in any order and the rest into your graveyard.\nYou draw two cards and you lose 2 life."},'hand');
+ E.cast(s,0,spell.id,null,null,{kicked:true,extra:treasure.id});both(s);
+ assert.equal(s.pending?.mode,'selectTop');E.lookDone(s,0,[cards[3].id,cards[0].id]);
+ assert.deepEqual(x.hand.map(c=>c.id),[cards[3].id,cards[0].id]);
+ assert.ok(cards.slice(1,3).every(c=>x.graveyard.includes(c)));assert.equal(x.life,18);
+}
+
+// A solved Case counts a full turn’s graveyard arrivals on both sides.
+{
+ const s=table();
+ const card=put(s,0,{name:"Case of the Gorgon's Kiss",type_line:'Enchantment — Case',layout:'case',mana_cost:'{0}',keywords:['Solved'],
+  oracle_text:"When this Case enters, destroy up to one target creature that was dealt damage this turn.\nTo solve — Three or more creature cards were put into graveyards from anywhere this turn.\nSolved — This Case is a 4/4 Gorgon creature with deathtouch and lifelink in addition to its other types."},'hand');
+ for(const [seat,n] of [[0,2],[1,1]]){
+  for(let i=0;i<n;i++)put(s,seat,elf('Milled creature '+seat+' '+i),'library');
+  const library=s.players[seat].library;library.unshift(...library.splice(-n));
+ }
+ const mill=put(s,0,{name:'Fill both graveyards',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Mill two cards. Each opponent mills a card.'},'hand');
+ E.cast(s,0,card.id);both(s);
+ if(s.stack.length)both(s);
+ assert.equal(E.isCreature(card),false);
+ E.cast(s,0,mill.id);both(s);
+ s.phase='main2';s.priority=0;both(s);assert.equal(s.phase,'end');both(s);
+ assert.equal(card.caseSolved,true);assert.equal(E.isCreature(card),true);assert.equal(E.pw(card),4);assert.equal(E.tg(card),4);
+ assert.ok(E.has(card,'deathtouch')&&E.has(card,'lifelink'));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
