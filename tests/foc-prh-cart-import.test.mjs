@@ -177,3 +177,15 @@ console.log('PRH cart import (upload real PRH order -> set quantities + reconcil
 { const fs = await import('node:fs'); const dash = fs.readFileSync('scripts/foc-dashboard.js', 'utf8');
   if (!dash.includes('<input type="checkbox" id="foc-import-add"> <b>ADD TO MY EXISTING ORDER</b>') || !dash.includes("...(document.getElementById('foc-import-add')?.checked?{mode:'add'}:{})")) throw new Error('the ADD TO MY EXISTING ORDER box');
   console.log('PRH cart import: the add box is on the review screen: passed'); }
+// Store ask (2026-12-14): after the cart upload, pop up the books that still
+// need an eBay listing, with the price / quantity / weight boxes.
+{ const fs = await import('node:fs'); const dash = fs.readFileSync('scripts/foc-dashboard.js', 'utf8');
+  const handler = dash.slice(dash.indexOf('async function handleFocPrhCartImportFile'), dash.indexOf('async function matchFocEbayToOrder'));
+  assert.ok(handler.includes('if(!d.websiteOnly){'), 'website-only uploads leave eBay alone');
+  assert.ok(handler.includes('cartPlan.needPrice.length') && handler.includes('cartPlan.tooEarly.length'), 'books needing a price or too early count as still to list');
+  assert.ok(handler.includes('await openFocListWeek(true)'), 'opens the list screen after the upload');
+  assert.ok(dash.includes("if(fromCart!==true)focListWeekState.afterCart='';"), 'opening the list screen any other way drops the upload banner');
+  assert.ok(dash.includes('ORDER UPLOADED -- THESE STILL NEED AN EBAY LISTING'), 'the banner says what the screen is for');
+  const row = dash.slice(dash.indexOf('function focListRowHtml'), dash.indexOf('function renderFocListWeek'));
+  assert.ok(row.includes('PRICE $') && row.includes('QTY') && row.includes('OZ'), 'each book has price, quantity and weight boxes');
+  console.log('PRH cart import: upload pops up the books that still need an eBay listing: passed'); }
