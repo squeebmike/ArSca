@@ -4463,6 +4463,32 @@ for(const take of [false,true]){
  assert.ok(E.has(card,'deathtouch')&&E.has(card,'lifelink'));
 }
 
+// Finale of Eternity uses the announced X to validate toughness before paying.
+{
+ const s=table();lands(s,0,swamp,4);
+ const small=put(s,1,elf('Small defender',2,2)),large=put(s,1,elf('Large defender',2,3));
+ const card=put(s,0,{name:'Finale of Eternity',type_line:'Sorcery',mana_cost:'{X}{B}{B}',oracle_text:
+  'Destroy up to three target creatures with toughness X or less. If X is 10 or more, return all creature cards from your graveyard to the battlefield.'},'hand');
+ assert.deepEqual(E.targets(s,0,{...card,targetX:2}),[small.id]);
+ assert.throws(()=>E.cast(s,0,card.id,[large.id,null,null],null,{x:2}),/legal target/);
+ assert.ok(s.players[0].field.every(c=>!c.tapped));
+ E.cast(s,0,card.id,[small.id,null,null],null,{x:2});both(s);
+ assert.ok(s.players[1].graveyard.includes(small));assert.ok(s.players[1].field.includes(large));
+}
+
+// Recommission gives the entry counter only to a creature.
+{
+ const s=table(),x=s.players[0];
+ const elfCard=put(s,0,elf('Returned creature'),'graveyard');
+ const artifact=put(s,0,{name:'Returned artifact',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'graveyard');
+ const spell={name:'Recommission',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Return target artifact or creature card with mana value 3 or less from your graveyard to the battlefield. If a creature enters this way, it enters with an additional +1/+1 counter on it.'};
+ for(const target of [elfCard,artifact]){
+  const card=put(s,0,spell,'hand');E.cast(s,0,card.id,target.id);both(s);assert.ok(x.field.includes(target));
+ }
+ assert.equal(elfCard.counters['+1/+1'],1);assert.equal(artifact.counters?.['+1/+1'],undefined);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

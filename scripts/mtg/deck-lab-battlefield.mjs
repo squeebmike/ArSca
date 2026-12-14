@@ -13,7 +13,8 @@ const pendingTarget=()=>state?.pending?.kind==='target'&&state.pending.controlle
 const intentExile=()=>{const c=intent&&myCast(intent.id);return c&&Engine.exileCost(c,intent);};
 const extraCount=()=>Engine.extraPickCount((intent&&myCast(intent.id))||{},intent);
 const needsExtra=()=>!!intent?.needsExtra&&extraCount()>0&&(extraCount()>1||intentExile()?(intent.extra?.length||0)<extraCount():!intent.extra);
-const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&myCast(intent.id);if(c&&needsExtra())return Engine.extraChoices(state,0,c,intent)||[];return c&&intent.needsTarget&&!intent.target?Engine.targets(state,0,c,intent.mode,intent.kicked,intent.picks):[];};
+const castTargets=(c,picks=[])=>Engine.targets(state,0,intent.x==null?c:{...c,targetX:intent.x},intent.mode,intent.kicked,picks);
+const targetsNow=()=>{if(pendingTarget())return state.pending.ids;const c=intent&&myCast(intent.id);if(c&&needsExtra())return Engine.extraChoices(state,0,c,intent)||[];return c&&intent.needsTarget&&!intent.target?castTargets(c,intent.picks):[];};
 function statValue(value,boost=0){const n=Number(value);return Number.isFinite(n)?n+boost:String(value??'');}
 const rulesTable=()=>state&&!['manual','remote-table'].includes(state.mode);
 const advView=c=>({...c,abilityProfile:Engine.support(c).adventure});
@@ -69,12 +70,12 @@ function canPlay(c,p=0,zone='hand',opts){
 function chooseTarget(target){
  if(!intent)return;const c=myCast(intent.id);if(!c){intent=null;render();return;}
  const kind=Engine.targetKind(c,intent.mode,intent.kicked),picks=intent.picks||[],optional=Array.isArray(kind)&&kind[picks.length]?.startsWith('?');
- const legal=Engine.targets(state,0,c,intent.mode,intent.kicked,picks);
+ const legal=castTargets(c,picks);
  if(!(target===null&&optional)&&!legal.includes(target)){$('dl-feedback').textContent='That is not a legal target for '+c.name+'. Choose a highlighted one.';return;}
  if(Array.isArray(kind)){
   intent.picks=[...picks,target];
   while(intent.picks.length<kind.length){
-   if(!kind[intent.picks.length].startsWith('?')||Engine.targets(state,0,c,intent.mode,intent.kicked,intent.picks).length){render();return;}
+   if(!kind[intent.picks.length].startsWith('?')||castTargets(c,intent.picks).length){render();return;}
    intent.picks.push(null);
   }
   target=intent.picks;
@@ -161,6 +162,8 @@ function renderCasting(add){
   const top=Engine.maxX(state,0,c,intent.target,intent),setX=v=>{
    const oldCount=extraCount();intent.x=Math.max(0,Math.min(top,v));
    if(oldCount!==extraCount())intent.extra=null;
+   const picked=intent.picks?.length?intent.picks:[].concat(intent.target||[]);
+   if(picked.some((id,i)=>id&&!castTargets(c,picked.slice(0,i)).includes(id))){intent.target=null;intent.picks=[];}
    intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
   };
   if(intent.x>top){intent.x=top;intent.extra=null;}
@@ -241,7 +244,7 @@ function renderCasting(add){
   intent.kickSac=intent.kicked?sacrifices?.[0]?.id:null;
   if(ev)intent.evidence=intent.kicked?Engine.evidencePlan(state,0,c,ev):null;
   intent.team=intent.kicked&&team?team.map(f=>f.id):null;
-  if(intent.picks?.length||intent.target&&!Engine.targets(state,0,c,intent.mode,intent.kicked).includes(intent.target)){intent.target=null;intent.picks=[];}
+  if(intent.picks?.length||intent.target&&!castTargets(c).includes(intent.target)){intent.target=null;intent.picks=[];}
   intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
  });
  if(intent.kicked&&ev){
