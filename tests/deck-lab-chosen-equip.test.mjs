@@ -4757,6 +4757,41 @@ for(const boosted of [false,true]){
  E.lookDone(s,0,[faerie.id]);assert.ok(x.hand.includes(faerie)&&x.graveyard.includes(cantrip));
 }
 
+// A spell with two targets gets its discount only for the qualifying controlled target.
+{
+ const s=table();lands(s,0,forest,1);
+ const mount=put(s,0,creature('Mount','{0}',3,4,'','Creature — Horse Mount'));
+ const plain=put(s,0,elf('Ordinary creature'));
+ const enemy=put(s,1,elf('Enemy'));
+ const run=put(s,0,{name:'Run Over',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:
+  'This spell costs {1} less to cast if it targets a Mount or Vehicle you control.\nTarget creature you control deals damage equal to its power to target creature an opponent controls.'},'hand');
+ assert.throws(()=>E.cast(s,0,run.id,[plain.id,enemy.id]),/mana|untapped lands/i);
+ E.cast(s,0,run.id,[mount.id,enemy.id]);both(s);assert.ok(s.players[1].graveyard.includes(enemy));
+}
+
+// A sacrificed source's final power remains available when its effect resolves.
+{
+ const s=table();lands(s,0,swamp,3);
+ const stalker=put(s,0,creature('Stalactite Stalker','{B}',1,1,
+  'Menace\n{2}{B}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is this creature\'s power.'),
+  'field',{counters:{'+1/+1':2},boost:1});
+ const enemy=put(s,1,elf('Victim',4,4));
+ E.activate(s,0,stalker.id,0,enemy.id);
+ assert.ok(s.players[0].graveyard.includes(stalker));both(s);
+ assert.ok(s.players[1].graveyard.includes(enemy));
+}
+
+// Animation and the follow-up cantrip both resolve.
+{
+ const s=table(),x=s.players[0];
+ const artifact=put(s,0,{name:'Noncreature artifact',type_line:'Artifact',oracle_text:''});
+ const mask=put(s,0,{name:'I Am Iron Man',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'Until end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/4 and gains flying.\nDraw a card.'},'hand');
+ E.cast(s,0,mask.id,artifact.id);both(s);
+ assert.equal(E.pw(artifact),4);assert.equal(E.tg(artifact),4);assert.ok(E.has(artifact,'flying'));
+ assert.equal(x.hand.length,1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
