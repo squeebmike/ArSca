@@ -3339,6 +3339,28 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^As an additional cost to cast CARDNAME, pay (\d+) life\.$/.exec(l)){
     extra.extraLife=Number(mm[1]);if(extra.extraLife===XMARK)extra.x=true;return false;
    }
+   if(mm=/^As an additional cost to cast CARDNAME, (.+)\.$/.exec(l)){
+    const choice=mm[1],lastPay=/^(discard|sacrifice) an? (.+?) or pay ((?:\{[0-9WUBRGC]+\})+)$/.exec(choice),
+     firstPay=/^pay ((?:\{[0-9WUBRGC]+\})+) or (discard|sacrifice) an? (.+)$/.exec(choice),
+     returning=/^return an? (.+?) to its owner['’]s hand$/.exec(choice);
+    const payment=lastPay?[lastPay[1],lastPay[2],lastPay[3]]:firstPay?[firstPay[2],firstPay[3],firstPay[1]]:returning?['return',returning[1],null]:null;
+    if(payment){
+     const [action,noun,mana]=payment,filter=action==='discard'?cardSpec(noun):permanentTarget(noun);
+     if(filter){extra.extraCost='choosePayment';extra.additionalPayment={action,noun,mana,
+      spec:action==='discard'?filter:JSON.parse(filter.slice(12))};return false;}
+    }
+    const lifeOrMana=/^pay (\d+) life or pay ((?:\{[0-9WUBRGC]+\})+)$/.exec(choice);
+    if(lifeOrMana){extra.extraCost='choosePayment';extra.additionalPayment={action:'life',mana:lifeOrMana[2]};extra.discardOrLife=Number(lifeOrMana[1]);return false;}
+    const tapping=/^tap (\w+) untapped (.+) you control$/.exec(choice);
+    if(tapping){
+     const n=num(tapping[1]),noun=tapping[2],filter=permanentTarget(noun.replace(/\b(artifacts|creatures|lands)\b/g,w=>w.slice(0,-1)));
+     if(filter&&n>0&&n<=8){extra.extraCost='choosePayment';extra.additionalPayment={action:'tap',n,noun,spec:JSON.parse(filter.slice(12))};return false;}
+    }
+    if(choice==='sacrifice an artifact or discard a card'){
+     extra.extraCost='choosePayment';extra.additionalPayment={action:'sacrificeOrDiscard',noun:'artifact or card',
+      spec:JSON.parse(permanentTarget('artifact').slice(12))};return false;
+    }
+   }
    if(mm=/^As an additional cost to cast CARDNAME, (discard a card|sacrifice a creature|sacrifice an artifact(?: or creature)?|sacrifice a land)\.$/.exec(l)){extra.extraCost=/discard/.test(mm[1])?'discard':'sacrifice';if(/artifact/.test(mm[1]))extra.extraSac=mm[1].includes(' or ')?'artifact':'artifact-only';if(/land/.test(mm[1]))extra.extraSac='land';return false;}
    if(mm=/^As an additional cost to cast CARDNAME, (discard|sacrifice) (a|an|one|two|three|four|five|\d+) (.+)\.$/.exec(l)){
     const [,action,amount,noun]=mm,n=num(amount);
@@ -5042,7 +5064,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const prof=support(c);
   if(opts?.alt==='flexPay')return prof.flexPay?.n||1;
   if(opts?.alt==='pitch'||['retrace','jumpstart'].includes(opts?.grave))return 1;
-  const n=exileCost(c,opts)?.n??prof.additionalSelection?.n??1;
+  const n=exileCost(c,opts)?.n??prof.additionalSelection?.n??prof.additionalPayment?.n??1;
   return n===XMARK?Number(opts?.x??0):n;
  }
  function extraChoices(s,p,c,opts){
@@ -5057,6 +5079,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     (['retrace','jumpstart'].includes(grave)||!prof.additionalSelection||cardMatchesSpec(h,prof.additionalSelection.spec))).map(h=>h.id);
    if(prof.discardOrLife!=null&&x.life>=prof.discardOrLife)options.push('pay-life');
    return options;
+  }
+  if(prof.extraCost==='choosePayment'){
+   const rule=prof.additionalPayment,discard=rule.action==='discard'||rule.action==='sacrificeOrDiscard',
+    fromHand=discard?x.hand.filter(card=>card.id!==c.id&&(rule.action==='sacrificeOrDiscard'||cardMatchesSpec(card,rule.spec))):[],
+    fromField=rule.spec&&rule.action!=='discard'?x.field.filter(card=>(rule.action!=='tap'||!card.tapped)&&matchesPermanent(s,card,rule.spec)):[];
+   return [...fromField,...fromHand].map(card=>card.id).concat(rule.mana?['pay-mana']:[],rule.action==='life'&&x.life>=prof.discardOrLife?['pay-life']:[]);
   }
   if(prof.extraCost==='sacrifice'&&prof.additionalSelection)return x.field.filter(f=>
    matchesPermanent(s,f,prof.additionalSelection.spec)).map(f=>f.id);
@@ -5323,7 +5351,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const beholdTax=prof.beholdTax&&!beholdChoices(s,p,c).some(card=>card.id===opts?.behold)?'{'+prof.beholdTax+'}':'';
   const bend=waterbendCost(c,opts);
   const squad=prof.squad?prof.squad.repeat(Math.min(30,Math.max(0,opts?.squad|0))):'';
-  const printed=(costForBase(s,p,c,target,opts)+(bend?'{'+bend+'}':'')+squad+beholdTax+revealTax+(prof.strive?prof.strive.repeat(Math.max(0,count-1)):'')+
+  const paidExtra=opts?.extra==='pay-mana'?prof.additionalPayment?.mana||'':'';
+  const printed=(costForBase(s,p,c,target,opts)+paidExtra+(bend?'{'+bend+'}':'')+squad+beholdTax+revealTax+(prof.strive?prof.strive.repeat(Math.max(0,count-1)):'')+
    (replicate?replicate.repeat(Math.min(30,Math.max(0,opts?.replicate|0))):'')).replaceAll('{X}',prof.x?'{'+Math.max(0,opts?.x|0)+'}':'{X}');
   const raw=lessGeneric(printed,reduction(s,p,c,target,opts?.kicked)+(helper?Math.max(0,pw(helper)):0))+(opts?.kicked&&support(c).kicker?support(c).kicker:'')+(opts?.buyback&&support(c).buyback?support(c).buyback:'')+(entwineAll(support(c),opts?.mode)?support(c).entwine:'');const sp=support(c).spree?(opts?.mode!==null&&opts?.mode!==undefined?modeList(opts.mode).map(i=>support(c).modes[i]?.cost||'').join(''):support(c).modes.map(m=>m.cost).sort((a,b)=>a.length-b.length)[0]):'';const amount=sp?lessGeneric(raw+sp,0,true):raw;
   const flexible=isCreature(c)&&s.players[p].field.some(f=>support(f).creatureManaAny);
@@ -5833,6 +5862,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     throw Error('Choose '+n+' eligible '+(ec==='discard'?'card'+(n===1?'':'s')+' to discard':'permanent'+(n===1?'':'s')+' to sacrifice')+'.');
    }
   }
+  if(ec==='choosePayment'){
+   const choices=extraChoices(s,p,c,opts),n=extraPickCount(c,opts);
+   if(n===1&&typeof pick!=='string'||extraPicks.length!==n||new Set(extraPicks).size!==n||extraPicks.some(id=>!choices.includes(id)))
+    throw Error('Choose a permitted additional cost.');
+  }
   const beamReturn=ec==='beam'&&x.field.find(f=>f.id===pick&&extraChoices(s,p,c,opts).includes(f.id));
   if(ec==='beam'&&!beamReturn)throw Error('Choose a creature you control to return for Beam me up.');
   const flexCard=flex&&flexPayChoices(s,p,c);
@@ -5885,7 +5919,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(!legal||Array.isArray(legal)&&legal.some((id,i)=>!id&&!(target[i]===null&&tk[i].startsWith('?'))))throw Error('Choose a legal target for each part of the spell.');
   }
   // A cost the engine can't read ({X}, hybrid, Phyrexian…) is paid by hand: tap whichever lands the card asks for.
-  const cost=fb?(c.disturbCost||prof.flashback)+costForBase(s,p,c,tk?target:null).slice(costOf(c).length):costFor(s,p,c,tk?target:null,{kicked,x:X,mode,warp,sneak,alt,grave,harmony:opts.harmony,behold:beheld?.id,replicate:replicates,squad,faceDown:opts.faceDown,offer:!!offer,offerCost:offer?.costOverride,buyback:!!opts?.buyback}),avail=x.field.filter(f=>!f.tapped&&manaColors(f).length).map(f=>f.id);
+  const cost=fb?(c.disturbCost||prof.flashback)+costForBase(s,p,c,tk?target:null).slice(costOf(c).length)+(pick==='pay-mana'?prof.additionalPayment?.mana||'':''):costFor(s,p,c,tk?target:null,{kicked,x:X,mode,warp,sneak,alt,grave,extra:opts.extra,harmony:opts.harmony,behold:beheld?.id,replicate:replicates,squad,faceDown:opts.faceDown,offer:!!offer,offerCost:offer?.costOverride,buyback:!!opts?.buyback}),avail=x.field.filter(f=>!f.tapped&&manaColors(f).length).map(f=>f.id);
   const paymentOpts={...opts,x:X,target:tk?target:null},extraLife=additionalLife(c,paymentOpts);
   if(extraLife+wardLife(s,p,paymentOpts.target)>x.life)throw Error('You do not have enough life for the cost.');
   const manaPlayer=payingPlayer(s,p,c,paymentOpts);
@@ -5932,6 +5966,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(ec==='exile'){
    const ids=new Set(pick);x.exile.push(...removeFromGraveyard(s,x,x.graveyard.filter(f=>ids.has(f.id))));
+  }
+  if(ec==='choosePayment'&&!['pay-mana','pay-life'].includes(pick)){
+   if(prof.additionalPayment.action==='tap'){
+    for(const id of extraPicks)tapPermanent(s,p,x.field.find(card=>card.id===id));
+   }else{
+    const permanent=x.field.find(card=>card.id===pick);
+    if(!permanent)doDiscard(s,p,[pick]);
+    else if(prof.additionalPayment.action==='return')leaveField(s,permanent,'hand');
+    else sacrificePermanent(s,permanent);
+   }
   }
   if(beamReturn){leaveField(s,beamReturn,'hand');log(s,beamReturn.name+' returns to its owner’s hand (Beam me up).');}
   if(helper)tapPermanent(s,p,helper);
@@ -6139,6 +6183,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(support(c).extraCost==='sacrifice'&&!['flexPay','pitch'].includes(opts?.alt)&&!['escape','retrace','jumpstart'].includes(opts?.grave)){
    const ids=[].concat(opts?.extra??[]);
    excluded.push(...x.field.filter(f=>ids.includes(f.id)&&sacForMana(f)));
+  }
+  if(support(c).extraCost==='choosePayment'&&opts?.extra){
+   const ids=[].concat(opts.extra),tap=support(c).additionalPayment.action==='tap';
+   excluded.push(...x.field.filter(f=>ids.includes(f.id)&&(tap||sacForMana(f))));
   }
   if(opts?.grave==='harmonize'&&opts.harmony)excluded.push(x.field.find(c=>c.id===opts.harmony));
   if(Array.isArray(opts?.conspire))excluded.push(...x.field.filter(f=>opts.conspire.includes(f.id)));
@@ -10365,6 +10413,18 @@ s.thatPlayer=dp;if(s.result)break;
       else if(alt==='flexPay'){
        const n=prof.flexPay.n||1;
        extra=n>1?ex.slice(0,n):ex[0];
+      }
+      else if(prof.extraCost==='choosePayment'){
+       const ordered=[...ex.filter(id=>id!=='pay-mana').sort((a,b)=>{
+        const merit=id=>{const f=onField(s,id);if(id==='pay-life')return prof.discardOrLife;return f?(f.token?-10:pw(f)+tg(f)):evidenceManaValue(p.hand.find(c=>c.id===id));};
+        return merit(a)-merit(b);
+       }),...ex.filter(id=>id==='pay-mana')];
+       const affordable=choice=>{const trial={...opts,alt,warp,extra:choice,target:plan};return payment(payingPlayer(s,1,c,trial),costFor(s,1,c,plan,trial));};
+       if(prof.additionalPayment.action==='tap'){
+        const orderedByMana=ordered.slice().sort((a,b)=>manaColors(onField(s,a)).length-manaColors(onField(s,b)).length);
+        const picks=orderedByMana.slice(0,n);if(affordable(picks))extra=picks;
+       }else extra=ordered.find(affordable);
+       if(!extra)continue;
       }
       else if(alt==='pitch'||['retrace','jumpstart'].includes(c.__grave)||prof.extraCost==='discard'){
        const picks=botDiscard({hand:p.hand.filter(h=>ex.includes(h.id)),field:p.field},n);

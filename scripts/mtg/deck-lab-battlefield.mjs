@@ -170,8 +170,12 @@ function renderCasting(add){
   add('X − 1',()=>setX(intent.x-1));const lo=$('dl-controls').lastElementChild;if(lo)lo.disabled=intent.x<=0;
   add('X = '+intent.x+' · + 1',()=>setX(intent.x+1));const hi=$('dl-controls').lastElementChild;if(hi)hi.disabled=intent.x>=top;
  }
- if(needsExtra()){const rules=Engine.support(c),sac=rules.extraCost==='sacrifice',exile=intentExile(),selection=rules.additionalSelection;$('dl-prompt').textContent=(intent.alt==='flexPay'?Engine.support(c).flexPay.label+(extraCount()>1?' ('+(intent.extra?.length||0)+' selected)':''):intent.alt==='pitch'?'Exile a '+Engine.support(c).pitch.label+' card from your hand':exile?'Exile '+extraCount()+' '+(exile.type?exile.type+' ':'')+'cards from your graveyard ('+(intent.extra?.length||0)+' selected)':selection?(sac?'Sacrifice ':'Discard ')+extraCount()+' '+selection.noun:sac?(({land:'Sacrifice a land',artifact:'Sacrifice an artifact or creature','artifact-only':'Sacrifice an artifact'}[Engine.support(c).extraSac]||'Sacrifice a creature')):intent.grave==='beam'?'Return a creature you control to its owner’s hand':intent.grave==='retrace'?'Discard a land card':'Discard a card')+' · additional cost for '+c.name;
+ if(needsExtra()){const rules=Engine.support(c),sac=rules.extraCost==='sacrifice',exile=intentExile(),selection=rules.additionalSelection;$('dl-prompt').textContent=(intent.alt==='flexPay'?Engine.support(c).flexPay.label+(extraCount()>1?' ('+(intent.extra?.length||0)+' selected)':''):intent.alt==='pitch'?'Exile a '+Engine.support(c).pitch.label+' card from your hand':exile?'Exile '+extraCount()+' '+(exile.type?exile.type+' ':'')+'cards from your graveyard ('+(intent.extra?.length||0)+' selected)':rules.additionalPayment?(rules.additionalPayment.action==='sacrificeOrDiscard'?'Sacrifice an artifact or discard a card':rules.additionalPayment.action==='return'?'Return a '+rules.additionalPayment.noun+' to its owner’s hand':rules.additionalPayment.action==='tap'?'Tap '+extraCount()+' untapped '+rules.additionalPayment.noun:rules.additionalPayment.action==='life'?'Choose life or mana':(rules.additionalPayment.action==='discard'?'Discard a ':'Sacrifice a ')+rules.additionalPayment.noun):selection?(sac?'Sacrifice ':'Discard ')+extraCount()+' '+selection.noun:sac?(({land:'Sacrifice a land',artifact:'Sacrifice an artifact or creature','artifact-only':'Sacrifice an artifact'}[Engine.support(c).extraSac]||'Sacrifice a creature')):intent.grave==='beam'?'Return a creature you control to its owner’s hand':intent.grave==='retrace'?'Discard a land card':'Discard a card')+' · additional cost for '+c.name;
   $('dl-feedback').textContent='Tap a glowing card.';
+  if(Engine.extraChoices(state,0,c,intent)?.includes('pay-mana'))
+   add('Pay '+rules.additionalPayment.mana+' instead',()=>{
+    intent.extra='pay-mana';intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
+   });
   if(Engine.extraChoices(state,0,c,intent)?.includes('pay-life'))
    add('Pay '+Engine.support(c).discardOrLife+' life',()=>{
     intent.extra='pay-life';intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
@@ -203,7 +207,7 @@ function renderCasting(add){
  if(intent.target||intent.picks?.length)add('Change target selection',()=>{intent.target=null;intent.picks=[];render();});
  if(needsTarget&&Array.isArray(Engine.targetKind(c,intent.mode,intent.kicked))&&
    Engine.targetKind(c,intent.mode,intent.kicked)[intent.picks?.length||0]?.startsWith('?'))add('Skip this target',()=>chooseTarget(null));
- if(intent.extra)add('Change '+(intent.alt==='pitch'||intentExile()?'exile selection':intent.extra==='pay-life'?'additional cost':intent.alt==='flexPay'?'selected cards':Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
+ if(intent.extra)add('Change '+(intent.alt==='pitch'||intentExile()?'exile selection':intent.extra==='pay-life'||Engine.support(c).additionalPayment?'additional cost':intent.alt==='flexPay'?'selected cards':Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
  // X: start at the most you can pay, step it down or up.
  if(Engine.support(c).casualty!=null)for(const victim of Engine.casualtyChoices(state,0,c)){
   const chosen=intent.casualty===victim.id;

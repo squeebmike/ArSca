@@ -4846,6 +4846,34 @@ for(const bothColors of [false,true]){
  assert.equal(x.field.filter(c=>c.name==='Toy token').length,2);assert.equal(E.pw(one),5);
 }
 
+// Eaten Alive must pay either the sacrifice or the full extra mana before the spell is cast.
+for(const payMana of [false,true]){
+ const s=table(),x=s.players[0],opponent=s.players[1];lands(s,0,swamp,payMana?5:1);
+ const victim=put(s,0,elf('Sacrifice choice')),target=put(s,1,elf('Exile target'));
+ const spell=put(s,0,{name:'Eaten Alive',type_line:'Sorcery',mana_cost:'{B}',oracle_text:
+  'As an additional cost to cast this spell, sacrifice a creature or pay {3}{B}.\nExile target creature or planeswalker.'},'hand');
+ assert.throws(()=>E.cast(s,0,spell.id,target.id),/permitted additional cost/);
+ assert.throws(()=>E.cast(s,0,spell.id,target.id,null,{extra:[victim.id]}),/permitted additional cost/);
+ if(!payMana){
+  assert.throws(()=>E.cast(s,0,spell.id,target.id,null,{extra:'pay-mana'}),/mana|lands/i);
+  assert.equal(x.field.filter(c=>c.tapped).length,0);
+ }
+ E.cast(s,0,spell.id,target.id,null,{extra:payMana?'pay-mana':victim.id});both(s);
+ assert.equal(x.graveyard.includes(victim),!payMana);assert.ok(opponent.exile.includes(target));
+}
+
+// A permanent tapped for the added casting cost cannot also fund the mana payment.
+{
+ const s=table(),x=s.players[0];lands(s,0,plains,2);
+ const land=x.field[0],helpers=Array.from({length:4},(_,i)=>put(s,0,elf('Helper '+i)));
+ const guardian=put(s,0,creature('Guardian of the Great Door','{W}{W}',4,4,
+  'As an additional cost to cast this spell, tap four untapped artifacts, creatures, and/or lands you control.\nFlying'),'hand');
+ assert.throws(()=>E.cast(s,0,guardian.id,null,null,{extra:[land.id,...helpers.slice(0,3).map(c=>c.id)]}),/mana|lands/i);
+ assert.equal(x.field.filter(c=>c.tapped).length,0);
+ E.cast(s,0,guardian.id,null,null,{extra:helpers.map(c=>c.id)});both(s);
+ assert.equal(x.field.filter(c=>c.tapped).length,6);assert.ok(x.field.includes(guardian));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
