@@ -149,6 +149,7 @@ function renderCycles(){
   var isLunar=state.distributor==='Lunar';
   var visibleCycles=state.cycles.filter(function(c){return (c.distributor||'PRH')===state.distributor;});
   host.innerHTML='<section class="foc-hero"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><div style="font:900 22px/1.1 \'Orbitron\',monospace;color:var(--text)">THE FOC WALL</div><div style="font:10px/1.65 var(--font-mono);color:var(--dim);max-width:720px;margin-top:6px">'+(isLunar?'Upload Lunar\'s weekly comics FOC file, review exact covers, set shelf quantities, and export the clean order.':'Upload Monday\'s PRH metadata file, review exact covers, set shelf quantities, secure incentives, and export the clean UPC order.')+'</div>'+distributorTabs()+'</div><div class="foc-toolbar"><input type="file" id="foc-import-file" accept=".csv,.xlsx,.xls" hidden onchange="'+(isLunar?'handleLunarFocImportFile(event)':'handleFocImportFile(event)')+'"><button class="hbtn" onclick="document.getElementById(\'foc-import-file\').click()">'+(isLunar?'IMPORT LUNAR FOC':'IMPORT PRH FOC')+'</button><button class="hbtn" onclick="loadFocCycles(true)">REFRESH</button><button class="hbtn" style="color:var(--purple)" title="Track connecting-cover sets across titles: bought, missed and upcoming" onclick="openConnectingCovers()">CONNECTING COVERS</button><button class="hbtn" style="color:var(--g)" title="Which series sell out and which comics sit on the shelf" onclick="openComicSellThrough()">📈 SELL-THROUGH</button><button class="hbtn" style="color:var(--g)" title="Photograph the packing slip and receive the books into stock" onclick="openPackingSlipScan()">📷 SCAN PACKING SLIP</button><button class="hbtn" style="color:var(--red)" title="Scans every past FOC cycle (not just the one you have open) for eBay presale listings nothing was actually ordered for" onclick="openOrphanedEbayScan()">FIND ORPHANED EBAY LISTINGS</button><button class="hbtn" style="color:var(--red)" title="Presales switched to in stock before their books came in, and covers counted twice" onclick="openPresaleStockCheck()">🩺 PRESALE STOCK CHECK</button><button class="hbtn" style="color:var(--blue)" title="Every live listing on your eBay account, checked against the dashboard" onclick="openEbayListingsCheck()">📋 EBAY LISTINGS CHECK</button><button class="hbtn" style="color:var(--g)" title="Edit the price and quantity of any live eBay listing" onclick="openEbayEditor()">✏️ ALL EBAY LISTINGS</button><button class="hbtn" style="color:var(--gold)" title="Paid website preorder copies set aside for their customers" onclick="openFocHolds()">📌 ON HOLD</button><button class="hbtn" style="color:var(--g)" title="Email this week\'s preorder deadline and a few covers to your new-arrivals list -- you see it first, nothing goes out until SEND" onclick="openFocWeekEmail()">✉️ EMAIL FOC DEADLINE</button></div></div><div id="foc-import-status" class="foc-import-report" style="display:none"></div></section>'+
+    '<section class="panel" id="foc-week-summary" style="margin-bottom:14px"></section>'+
     '<section class="panel" style="margin-bottom:14px"><div style="font-family:\'Orbitron\',monospace;color:var(--gold);font-size:11px;margin-bottom:6px">🔎 FIND A BOOK IN ANY FOC WEEK</div><input id="foc-find-q" class="tsi" type="search" placeholder="Title, cover, artist or writer -- e.g. robin hood 1:10" oninput="focFindBooks(this.value)" style="width:100%"><div id="foc-find-results"></div></section>'+
     '<details class="panel" style="margin-bottom:14px"><summary style="cursor:pointer;font-family:\'Orbitron\',monospace;color:var(--purple);font-size:11px">REAL SHIPPING SETUP</summary><div id="foc-shipping-settings" style="padding-top:12px"><button class="hbtn" onclick="loadFocShippingSettings()">LOAD SHIPPING SETTINGS</button></div></details>'+
     (isLunar?
@@ -157,7 +158,47 @@ function renderCycles(){
       '<details class="panel" style="margin-bottom:14px" ontoggle="if(this.open)loadEbaySafeDays()"><summary style="cursor:pointer;font-family:\'Orbitron\',monospace;color:var(--purple);font-size:11px">EBAY PRESALE SETTINGS</summary><div style="padding-top:12px;font:10px/1.6 var(--font-mono);color:var(--dim)">Our internal safety buffer before FOC comics are eligible for eBay presale. eBay\'s own current policy limit is 40 business days from listing to ship -- keep this below that.<div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:8px"><label style="font:8px var(--font-mono);color:var(--dim)">SAFE BUSINESS-DAY BUFFER<input id="foc-ebay-safe-days" class="tsi" type="number" min="1" max="60" value="35" style="width:80px"></label><button class="hbtn" onclick="saveFocEbaySafeDays()">SAVE</button></div></div></details>'
     )+
     '<div class="ph">FOC CYCLES</div>'+(visibleCycles.length?visibleCycles.map(cycleCard).join(''):'<div class="panel" style="padding:30px;text-align:center;color:var(--dim)">No '+(isLunar?'Lunar':'PRH')+' FOC file has been imported yet.</div>');
+  renderFocWeekSummary();
 }
+
+// 📊 THIS WEEK (store, 2026-12-13): the next customer deadline, PRH and Lunar
+// together -- what's paid, who saved covers but hasn't paid, ratio covers
+// unlocked or close, and incentive requests. Loads once; REFRESH reloads.
+var focWeekSummary={data:null,week:0,loading:false,error:''};
+async function loadFocWeekSummary(week){
+  if(week!=null)focWeekSummary.week=week;
+  focWeekSummary.loading=true;focWeekSummary.error='';renderFocWeekSummary(true);
+  try{focWeekSummary.data=await api('/foc/admin/week-summary?store_id='+encodeURIComponent(getActiveStoreId())+'&week='+focWeekSummary.week);}
+  catch(e){focWeekSummary.error=e.message||String(e);}
+  focWeekSummary.loading=false;renderFocWeekSummary(true);
+}
+function focWeekDeadlineLabel(iso){try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(new Date(iso).getTime()-120000));}catch(e){return displayDate(iso);}}
+function renderFocWeekSummary(fromLoad){
+  var host=document.getElementById('foc-week-summary');if(!host)return;
+  if(!focWeekSummary.data&&!focWeekSummary.loading&&!focWeekSummary.error&&!fromLoad){loadFocWeekSummary();return;}
+  var head='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><div style="font-family:\'Orbitron\',monospace;color:var(--gold);font-size:11px">📊 THIS WEEK</div>';
+  if(focWeekSummary.loading&&!focWeekSummary.data){host.innerHTML=head+'</div><div style="font:10px var(--font-mono);color:var(--dim);padding:8px 0">Adding up this week…</div>';return;}
+  if(focWeekSummary.error){host.innerHTML=head+'<button class="hbtn" onclick="loadFocWeekSummary()">TRY AGAIN</button></div><div style="color:var(--red);font:10px var(--font-mono);padding:6px 0">'+esc(focWeekSummary.error)+'</div>';return;}
+  var d=focWeekSummary.data||{},w=d.week,weeks=d.weeks||[];
+  var picker=weeks.length>1?'<select class="tsi" onchange="loadFocWeekSummary(Number(this.value))" style="width:auto">'+weeks.map(function(x,i){return '<option value="'+i+'"'+(i===focWeekSummary.week?' selected':'')+'>Order by '+esc(focWeekDeadlineLabel(x.cutoffAt))+'</option>';}).join('')+'</select>':'';
+  head+='<div style="display:flex;gap:6px;align-items:center">'+picker+'<button class="hbtn" onclick="loadFocWeekSummary()"'+(focWeekSummary.loading?' disabled':'')+'>'+(focWeekSummary.loading?'…':'REFRESH')+'</button></div></div>';
+  if(!w){host.innerHTML=head+'<div style="font:10px var(--font-mono);color:var(--dim);padding:8px 0">No FOC week is open for customers right now.</div>';return;}
+  var mono='font:10px/1.6 var(--font-mono);color:var(--dim)';
+  function tile(n,label,color){return '<div style="flex:1;min-width:120px;padding:10px;border:1px solid var(--border);border-radius:10px"><div style="font:900 20px/1 \'Orbitron\',monospace;color:'+(color||'var(--text)')+'">'+n+'</div><div style="'+mono+';margin-top:4px">'+label+'</div></div>';}
+  function list(title,rows,fn,empty){return '<details style="margin-top:10px"'+(rows.length?' open':'')+'><summary style="cursor:pointer;font:900 10px var(--font-mono);color:var(--text)">'+title+' ('+rows.length+')</summary><div style="'+mono+';padding-top:4px">'+(rows.length?rows.map(fn).join(''):empty)+'</div></details>';}
+  var line='padding:5px 0;border-bottom:1px solid var(--border)';
+  host.innerHTML=head+
+    '<div style="'+mono+';margin:4px 0 10px">Customer deadline <b style="color:var(--text)">'+esc(focWeekDeadlineLabel(w.cutoffAt))+' PT</b> · '+w.cycles.map(function(c){return esc(c.distributor)+' FOC '+esc(c.focDate);}).join(' + ')+' · '+w.covers+' covers</div>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">'+tile(money(w.paid.cents),w.paid.covers+' covers paid · '+w.paid.orders+' orders','var(--green,#3ddc97)')+tile(money(w.saved.cents),w.saved.covers+' covers saved, not paid · '+w.saved.people+' people','var(--gold)')+tile(w.ratio.unlocked.length,'ratio covers unlocked','var(--purple)')+tile(w.requests.length,'incentive requests')+tile(w.shelfCopies,'shelf copies ordered')+'</div>'+
+    list('💳 PAID',w.paid.customers,function(r){return '<div style="'+line+'"><b style="color:var(--text)">'+esc(r.name)+'</b> · '+r.covers+' covers · '+money(r.cents)+'</div>';},'Nobody has paid for this week yet.')+
+    list('⏳ SAVED BUT NOT PAID',w.saved.customers,function(r){return '<div style="'+line+'"><b style="color:var(--text)">'+esc(r.name)+'</b> · '+r.covers+' covers · about '+money(r.cents)+'<br>'+esc(r.books.join(', '))+'</div>';},'No saved, unpaid covers.')+
+    list('🔓 RATIO COVERS UNLOCKED',w.ratio.unlocked,function(r){return '<div style="'+line+'"><b style="color:var(--text)">'+esc(r.title)+'</b>'+(r.title.indexOf('1:'+r.ratio)>-1?'':' · 1:'+r.ratio)+' · '+r.total+' qualifying'+(r.secured?' · '+r.secured+' secured':'')+'</div>';},'None unlocked yet.')+
+    list('🎯 CLOSE TO UNLOCKING',w.ratio.close,function(r){return '<div style="'+line+'"><b style="color:var(--text)">'+esc(r.title)+'</b>'+(r.title.indexOf('1:'+r.ratio)>-1?'':' · 1:'+r.ratio)+' · '+r.total+' of '+r.ratio+' · <b style="color:var(--gold)">'+r.needed+' more</b></div>';},'Nothing close.')+
+    list('🙋 INCENTIVE REQUESTS',w.requests,function(r){return '<div style="'+line+'"><b style="color:var(--text)">'+esc(r.name)+'</b> · '+esc(r.title)+(r.qty>1?' ×'+r.qty:'')+' · '+esc(r.status)+(r.unlocked?' · <b style="color:var(--purple)">unlocked</b>':'')+'</div>';},'No requests.')+
+    '<div style="'+mono+';margin-top:8px">Ratio counts use website orders + shelf copies. eBay presales are added on each week\'s cover wall.</div>';
+}
+window.loadFocWeekSummary=loadFocWeekSummary;
+
 function switchDistributor(d){state.distributor=d==='Lunar'?'Lunar':'PRH';renderCycles();}
 
 // Store report: "we didn't order any Shredder #13 -- why is it still

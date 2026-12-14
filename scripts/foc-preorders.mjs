@@ -1,3 +1,4 @@
+import { loadWeekSummary } from './foc-week-summary.mjs';
 import { renderBookAlertForm, alertBookTitle } from './book-alert-ui.mjs';
 import { comicFloor, comicIsIncentive } from './pricecharting-daily-sync.mjs';
 import { cachedPublicCatalog } from './public-catalog-cache.mjs';
@@ -4854,6 +4855,11 @@ export async function handleFocRequest(request, env, url, deps) {
     return url.searchParams.get('distributor')===LUNAR?importLunar(request,env,deps,storeId):importPrh(request,env,deps,storeId);
   }
   if(path==='/foc/admin/cycles'&&(request.method==='GET'||request.method==='PATCH'))return adminCycle(request,env,deps,url);
+  if(path==='/foc/admin/week-summary'&&request.method==='GET'){
+    const storeId=text(url.searchParams.get('store_id'),80);const auth=await deps.requireStoreUser(request,env,storeId,['owner','admin','manager','employee']);if(auth.error)return auth.error;
+    const result=await loadWeekSummary((p,o)=>deps.supabaseAdminFetch(env,p,o),storeId,{week:url.searchParams.get('week')});
+    return deps.json({ok:true,...result});
+  }
   if(path==='/foc/admin/sku'&&request.method==='PATCH')return adminSku(request,env,deps);
   if(path==='/foc/admin/prh-submission'&&(request.method==='GET'||request.method==='POST'))return adminPrhSubmission(request,env,deps,url);
   if(path==='/foc/admin/end-ebay-listings'&&request.method==='POST')return adminEndFocEbayListings(request,env,deps);
