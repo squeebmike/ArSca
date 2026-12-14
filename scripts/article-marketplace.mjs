@@ -37,23 +37,32 @@ export function listingMatchesRelease(title,set){
  for(const edition of ['sapphire','logofractor','sonic','ben baller','chrome black','chrome platinum','update'])if(text.includes(edition)&&!release.includes(edition))return false;
  return release.split(' ').filter(w=>w&&!['baseball','football','cards','s','series'].includes(w)&&!/^\d+$/.test(w)).every(w=>text.includes(w));
 }
-export function chooseArticleCards(cards,article){
+// Card names a news article talks about: bold names, plus "Added: A, B and C" lists.
+export function namedCardsIn(html){
+ const names=new Set(),add=t=>{t=String(t).replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&#39;|&rsquo;|’/g,"'").replace(/[.:;]+$/,'').trim();if(t.length>=3&&t.length<=60&&/^[A-Z]/.test(t))names.add(t);};
+ for(const m of String(html||'').matchAll(/<strong>([\s\S]*?)<\/strong>/gi))if(!/:\s*$/.test(m[1]))add(m[1]);
+ for(const m of String(html||'').matchAll(/<p>\s*<strong>[^<]*:\s*<\/strong>([\s\S]*?)<\/p>/gi))for(const part of m[1].split(/,\s*|\s+and\s+/))add(part);
+ return [...names].slice(0,60);
+}
+export function chooseArticleCards(cards,article,max=6,order=null){
  const text=fold(article.bodyHtml.replace(/<[^>]*>/g,' ')),seen=new Set(),names=new Set();
  return cards.filter(c=>c.name&&/^[1-9]\d*$/.test(String(c.tcgPlayerId||c.tcgplayer_id||'')))
   .map(c=>({...c,tcgPlayerId:String(c.tcgPlayerId||c.tcgplayer_id),mentioned:text.includes(fold(c.name))}))
-  .sort((a,b)=>Number(b.mentioned)-Number(a.mentioned)||Number(b.prices?.usd||b.prices?.market||b.marketPrice||0)-Number(a.prices?.usd||a.prices?.market||a.marketPrice||0))
-  .filter(c=>{if(seen.has(c.tcgPlayerId)||names.has(fold(c.name)))return false;seen.add(c.tcgPlayerId);names.add(fold(c.name));return true;}).slice(0,6)
+  .sort((a,b)=>order?order(a)-order(b):Number(b.mentioned)-Number(a.mentioned)||Number(b.prices?.usd||b.prices?.market||b.marketPrice||0)-Number(a.prices?.usd||a.prices?.market||a.marketPrice||0))
+  .filter(c=>{if(seen.has(c.tcgPlayerId)||names.has(fold(c.name)))return false;seen.add(c.tcgPlayerId);names.add(fold(c.name));return true;}).slice(0,max)
   .map(c=>({prices:c.prices,marketPrice:c.marketPrice,priceCheckedAt:Date.now(),kind:'tcgplayer',id:c.tcgPlayerId,name:c.name,number:c.collector_number||c.collectorNumber||c.cardNumber||'',set:c.set_name||c.setName||'',image:'https://product-images.tcgplayer.com/fit-in/437x437/'+c.tcgPlayerId+'.jpg',href:tcgplayerAffiliateUrl(c)}));
 }
 // Public marketplace references only. Cold/expired reads enqueue refresh and
 // return immediately; no marketplace API request blocks article rendering.
 export async function articleMarketplace(env,ctx,article,guide,deps){
  const set=sportsArticleSet(article),tcg=['mtg','pokemon'].includes(guide?.game);
- if(!set&&!tcg)return null;
+ // A Magic news piece (no set guide): the cards it names, from TCGplayer.
+ const news=!set&&!tcg&&deps.newsGame==='mtg'&&typeof deps.loadNamedCards==='function';
+ if(!set&&!tcg&&!news)return null;
  const campaign=String(env.EBAY_PARTNER_CAMPAIGN_ID||'');
  if(set&&!/^\d{10}$/.test(campaign))return null;
  if(!env.LBA_KV||!ctx?.waitUntil)return null;
- const key='article-marketplace:'+(set?'v5':'v3')+':'+article.slug+':'+String(article.updatedAt||'')+':'+(set?campaign:'tcg');
+ const key='article-marketplace:'+(set?'v5':news?'news1':'v3')+':'+article.slug+':'+String(article.updatedAt||'')+':'+(set?campaign:'tcg');
  const now=Date.now(),ttl=set?3*60*60*1000:6*60*60*1000,retain=set?(6*60-5)*60*1000:ttl;
  let cached;try{cached=await env.LBA_KV.get(key,'json');}catch{}
  const fresh=cached&&Number(cached.checkedAt)<=now&&now-Number(cached.checkedAt)<ttl;
@@ -62,6 +71,7 @@ export async function articleMarketplace(env,ctx,article,guide,deps){
   try{
    let cards=[],sourceAt=Date.now();
    if(tcg)cards=chooseArticleCards(await deps.loadCards(guide),article);
+   else if(news){const names=namedCardsIn(article.bodyHtml).map(fold),at=c=>{const i=names.indexOf(fold(c.name));return i<0?99:i;};cards=chooseArticleCards(await deps.loadNamedCards(namedCardsIn(article.bodyHtml)),{...article,bodyHtml:''},12,at);}
    else{
     const pause=await env.LBA_KV.get('sports-ebay-photo-pause','json');
     if(Number(pause?.until)>Date.now())return;

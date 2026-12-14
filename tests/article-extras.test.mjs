@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fillImageAlts, linkBookMentions, coverArtists, alsoLove, quickAnswers, renderQuickAnswers, nice } from '../scripts/article-extras.mjs';
+import { fillImageAlts, linkBookMentions, coverArtists, alsoLove, quickAnswers, renderQuickAnswers, bodyQuestions, nice } from '../scripts/article-extras.mjs';
 import { renderArticlePage } from '../scripts/comic-articles.mjs';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -53,4 +53,42 @@ assert.ok(page.includes('alt="Spider-Woman #1 (image 1)"') || page.includes('alt
 assert.ok(page.includes('<a href="/item/c0/x">Spider-Woman #1</a> is great'), 'book linked');
 assert.ok(page.includes('<h2>Quick answers</h2>') && page.includes('FAQPage'), 'quick answers');
 assert.ok(page.includes('<h2>You may also love</h2>') && page.includes('data-article-cart') && page.includes('AVENGERS #1 MARK BROOKS VARIANT'), 'also love with add to cart');
+{
+  const qa = bodyQuestions('<h2>Is Griselbrand legal in Commander?</h2><p>Yes. It was unbanned on <strong>December 14</strong>, 2026.</p><h2>Game Changers</h2><p>Not a question so it is skipped here.</p><h3>Can I preorder it?</h3><ul><li>Yes, call the shop and we hold one for you.</li></ul>');
+  assert.deepEqual(qa.map(x => x[0]), ['Is Griselbrand legal in Commander?', 'Can I preorder it?'], 'question headings only');
+  assert.equal(qa[0][1], 'Yes. It was unbanned on December 14, 2026.', 'answer is plain text');
+  const only = renderQuickAnswers([], s => s, qa);
+  assert.ok(only.includes('FAQPage') && !only.includes('Quick answers'), 'body questions give schema without a second visible section');
+  assert.equal(renderQuickAnswers([], s => s, []), '', 'nothing when no questions');
+}
 console.log('Article extras: image descriptions, book links, quick answers, you may also love passed');
+{
+  const { gameTopic, gamePicks } = await import('../scripts/comic-articles.mjs');
+  assert.equal(gameTopic({ slug: 'mtg-commander-unbans-griselbrand', title: 'MTG Commander', books: [] }), 'mtg', 'MTG news is a game article');
+  assert.equal(gameTopic({ slug: 'batman-1-covers', title: 'Batman #1', books: ['BATMAN #1'] }), '', 'comic article is not');
+  const picks = gamePicks('Griselbrand is back. Demonic Consultation is a Game Changer. Check the actual price.', [
+    { id: 'a', name: 'Omnipresence', price: 1.64 },
+    { id: 'b', name: 'Demonic Consultation', price: 145.09 },
+    { id: 'c', name: 'Magic Secret Lair Drop Series · Big Bundle', price: 332 },
+    { id: 'd', name: 'Demonic Tutor (J20)', price: 131 },
+  ], 'mtg');
+  assert.deepEqual(picks.map(p => p.c.id), ['b', 'c', 'd', 'a'], 'named card first, then priciest');
+  assert.equal(picks[0].why, 'Named in this article');
+  const love = alsoLove({ text: 'Store listings show the actual price.', comics: [{ id: 'p', price: 5, name: 'MY LITTLE PONY #1 B VARIANT (PRICE)' }] });
+  assert.equal(love.length, 0, 'the word price does not match a Price variant');
+}
+{
+  const { namedCardsIn, articleMarketplace } = await import('../scripts/article-marketplace.mjs');
+  const html = '<p><strong>Griselbrand</strong> is back.</p><p><strong>Added:</strong> Entomb, Mox Opal and Gemstone Caverns.</p><ul><li><strong>Iona, Shield of Emeria</strong> stays banned.</li></ul>';
+  assert.deepEqual(namedCardsIn(html), ['Griselbrand', 'Iona, Shield of Emeria', 'Entomb', 'Mox Opal', 'Gemstone Caverns'], 'names from bold text and Added lists');
+  const saved = new Map(), tasks = [];
+  const env = { LBA_KV: { get: async () => null, put: async (k, v) => saved.set(k, JSON.parse(v)) } };
+  const card = (name, id, usd) => ({ name, tcgplayer_id: id, prices: { usd } });
+  const deps = { newsGame: 'mtg', loadNamedCards: async names => names.map((n, i) => card(n, 100 + i, n === 'Mox Opal' ? '90' : '1')) };
+  await articleMarketplace(env, { waitUntil: p => tasks.push(p) }, { slug: 'mtg-news', bodyHtml: html, updatedAt: '1' }, null, deps);
+  await Promise.all(tasks);
+  const cards = [...saved.values()][0].cards;
+  assert.deepEqual(cards.map(c => c.name), ['Griselbrand', 'Iona, Shield of Emeria', 'Entomb', 'Mox Opal', 'Gemstone Caverns'], 'news cards keep article order, not price order');
+  assert.ok(cards.every(c => c.kind === 'tcgplayer'), 'TCGplayer affiliate cards');
+  assert.equal(await articleMarketplace(env, { waitUntil() {} }, { slug: 'batman', bodyHtml: html }, null, {}), null, 'no news marketplace without a Magic article');
+}

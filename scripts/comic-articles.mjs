@@ -7,7 +7,7 @@ import {catalogStoreCopyHtml,tcgplayerAffiliateUrl,marketplaceDisclosureHtml} fr
 import { renderBookAlertForm } from './book-alert-ui.mjs';
 import { afterFocAvailability, cycleOpen, ratioShopCopies } from './foc-preorders.mjs';
 import { articleStatsScript, decodeEntities } from './substack-articles.mjs';
-import { fillImageAlts, linkBookMentions, alsoLove, quickAnswers, renderQuickAnswers } from './article-extras.mjs';
+import { fillImageAlts, linkBookMentions, alsoLove, quickAnswers, renderQuickAnswers, bodyQuestions } from './article-extras.mjs';
 // Comic articles at www.themanapocket.com/articles.
 //
 // Written in Webflow's CMS ("Comic Articles" collection) so they're edited in
@@ -98,6 +98,22 @@ export function articleTopics(article) {
     ['sports-cards',/\b(?:topps|bowman|baseball|football|basketball|sports)\b/i.test(text)],
     ['comics',!!article.books?.length || /\b(?:comic|comics|batman|x-men|midnight-universe)\b/i.test(text)],
   ].filter(([,matches])=>matches).map(([topic])=>topic);
+}
+// 'mtg' or 'pokemon' for a game article with no comic books in it, else ''.
+export function gameTopic(article) {
+  const topics = articleTopics(article);
+  if (article.books?.length || topics.includes('comics')) return '';
+  return topics.includes('mtg') ? 'mtg' : topics.includes('pokemon') ? 'pokemon' : '';
+}
+const cardKey = name => String(name || '').split(/\s+[-–(\[]|,/)[0].trim().toLowerCase();
+// Cards named in the article first, then the store's best cards of that game.
+export function gamePicks(text, items, game, max = 8) {
+  const t = String(text || '').toLowerCase();
+  const label = game === 'mtg' ? 'From our MTG singles' : 'From our Pokémon stock';
+  return items.filter(i => Number(i.price) > 0).map(i => {
+    const card = cardKey(i.name);
+    return { c: i, named: card.length >= 4 && t.includes(card), why: card.length >= 4 && t.includes(card) ? 'Named in this article' : label };
+  }).sort((a, b) => (b.named - a.named) || (Number(b.c.price) - Number(a.c.price))).slice(0, max);
 }
 export function relatedArticles(article, articles, limit=4) {
   const topics=articleTopics(article);
@@ -491,7 +507,10 @@ export function renderArticlePage(article, statuses, related, deps) {
   const main = statuses[0] || null;
   const image = (main?.state === 'in_stock' ? main.cover : '') || article.image || main?.cover || '';
   const lead=dedupeArticleLeadImage(article.bodyHtml,image);
-  const marketplace=renderArticleMarketplace(deps.articleMarketplace,affiliateTcgImages(refreshComicCoverFigures(lead.body,statuses,esc),esc),esc);
+  // Cards we stock show in our own case below, so the marketplace skips them.
+  const stocked=new Set((deps.alsoLoveGame||[]).map(i=>cardKey(i.name)));
+  const market=deps.articleMarketplace&&stocked.size?{...deps.articleMarketplace,cards:(deps.articleMarketplace.cards||[]).filter(c=>!stocked.has(cardKey(c.name)))}:deps.articleMarketplace;
+  const marketplace=renderArticleMarketplace(market,affiliateTcgImages(refreshComicCoverFigures(lead.body,statuses,esc),esc),esc);
   // Every image described, every book's first mention a link (2026-11-12).
   const contents=articleContents(linkBookMentions(fillImageAlts(marketplace.body,article.title,main?.name||''),statuses),esc);
   const guide=releaseGuide(article.slug);
@@ -505,9 +524,11 @@ export function renderArticlePage(article, statuses, related, deps) {
     : '';
   const description = (article.summary || plainText(article.bodyHtml).slice(0, 180)).slice(0, 300);
   // Quick answers (FAQ) and "You may also love" from the store's own catalog and stock.
-  const answers = renderQuickAnswers(quickAnswers(statuses), esc);
-  const picks = alsoLove({ text: article.title + ' ' + plainText(article.bodyHtml), statuses, comics: deps.alsoLoveComics || [] });
-  const loveHtml = picks.length ? `<section class="mp-books mp-also-love"><h2>You may also love</h2>` + renderStockCovers({ stock: picks.map(p => p.c) }, esc) + `<p class="mp-sub">${picks.map(p => esc(p.why)).filter((w, i, a) => a.indexOf(w) === i).slice(0, 4).join(' · ')}</p></section>` : '';
+  const answers = renderQuickAnswers(quickAnswers(statuses), esc, bodyQuestions(article.bodyHtml));
+  // A Magic or Pokemon news piece shows that game's stock, never comics.
+  const game = gameTopic(article);
+  const picks = game ? gamePicks(article.title + ' ' + plainText(article.bodyHtml), deps.alsoLoveGame || [], game) : alsoLove({ text: article.title + ' ' + plainText(article.bodyHtml), statuses, comics: deps.alsoLoveComics || [] });
+  const loveHtml = picks.length ? `<section class="mp-books mp-also-love"><h2>${game ? (game === 'mtg' ? 'From our Magic case' : 'From our Pokémon case') : 'You may also love'}</h2>` + renderStockCovers({ stock: picks.map(p => p.c) }, esc) + `<p class="mp-sub">${picks.map(p => esc(p.why)).filter((w, i, a) => a.indexOf(w) === i).slice(0, 4).join(' · ')}</p></section>` : '';
   return deps.pageShell({
     title: `${article.title} | The Mana Pocket`,
     description,
@@ -592,10 +613,12 @@ export async function handleArticlesRequest(request, env, ctx, url, deps) {
       const pageDeps = { ...deps, listItems: e => (stock ||= deps.listItems(e)) };
       const statuses = await Promise.all(article.books.map(book => bookStatus(env, pageDeps, book).catch(() => ({ name: book, state: 'coming', href: '' }))));
       if(releaseGuide(slug)) pageDeps.releaseInventoryHtml=renderReleaseInventory(slug,await pageDeps.listItems(env).catch(()=>null),deps);
-      pageDeps.articleMarketplace=await articleMarketplace(env,ctx,article,releaseGuide(slug),deps).catch(()=>null);
+      pageDeps.articleMarketplace=await articleMarketplace(env,ctx,article,releaseGuide(slug),{...deps,newsGame:gameTopic(article)}).catch(()=>null);
       const related = relatedArticles(article, articles);
       // In-stock comics for "You may also love" (a light query, not the whole catalog).
-      pageDeps.alsoLoveComics = deps.listComicsForAlsoLove ? await deps.listComicsForAlsoLove(env).then(list => list.filter(i => deps.isAvailable(i) && Number(i.price) > 0).map(i => ({ id:i.id, name:i.name, category:i.category||'Comics', image:i.image||'', price:Number(i.price), available:i.quantity??i.qty, href:`/item/${encodeURIComponent(i.id)}/${encodeURIComponent(deps.itemSlug(i))}` }))).catch(() => []) : [];
+      const game = gameTopic(article), shapeStock = list => list.filter(i => deps.isAvailable(i) && Number(i.price) > 0).map(i => ({ id:i.id, name:i.name, category:i.category||'', image:i.image||'', price:Number(i.price), available:i.quantity??i.qty, href:`/item/${encodeURIComponent(i.id)}/${encodeURIComponent(deps.itemSlug(i))}` }));
+      if (game) pageDeps.alsoLoveGame = deps.listGameForAlsoLove ? await deps.listGameForAlsoLove(env, game).then(shapeStock).catch(() => []) : [];
+      else pageDeps.alsoLoveComics = deps.listComicsForAlsoLove ? await deps.listComicsForAlsoLove(env).then(list => list.filter(i => deps.isAvailable(i) && Number(i.price) > 0).map(i => ({ id:i.id, name:i.name, category:i.category||'Comics', image:i.image||'', price:Number(i.price), available:i.quantity??i.qty, href:`/item/${encodeURIComponent(i.id)}/${encodeURIComponent(deps.itemSlug(i))}` }))).catch(() => []) : [];
       html = renderArticlePage(article, statuses, related, pageDeps);
     }
   }

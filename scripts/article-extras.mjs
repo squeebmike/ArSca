@@ -64,15 +64,18 @@ export function coverArtists(name) {
 const seriesOf = name => norm(String(name || '').split('#')[0].replace(/\((?:of \d+|\d{4})\)/gi, '')).trim();
 const CHARACTERS = ['spider-man', 'spider-woman', 'venom', 'carnage', 'x-men', 'wolverine', 'deadpool', 'hulk', 'avengers', 'daredevil', 'black cat', 'captain america', 'iron man', 'batman', 'superman', 'wonder woman', 'harley quinn', 'joker', 'catwoman', 'poison ivy', 'spawn', 'teenage mutant ninja turtles', 'tmnt', 'thundercats', 'godzilla', 'transformers', 'power rangers', 'doctor doom', 'gambit', 'storm', 'magneto', 'punisher', 'thor', 'mary jane', 'miles morales', 'nightwing', 'supergirl', 'sonic'];
 
+// A one-word artist ("Price", "Brooks") counts only as a capitalized name in the
+// text, so "the actual price" in an article doesn't pull in a Price variant.
+const oneName = a => { const w = String(a).trim(); return new RegExp('\\b' + w[0].toUpperCase() + w.slice(1).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b'); };
 // 4. "You may also love": in-stock books close to the article's, best first.
 export function alsoLove({ text, statuses = [], comics = [], max = 8 }) {
-  const t = norm(text), shown = new Set(statuses.flatMap(s => (s.stock || []).map(c => c.id)));
+  const raw = String(text || ''), t = norm(text), shown = new Set(statuses.flatMap(s => (s.stock || []).map(c => c.id)));
   const bookSeries = new Set(statuses.map(s => seriesOf(s.name)).filter(Boolean));
   const chars = CHARACTERS.filter(c => t.includes(norm(c)));
   const scored = [];
   for (const c of comics) {
     if (shown.has(c.id) || !(Number(c.price) > 0)) continue;
-    const artist = coverArtists(c.name).find(a => a.split(' ').length >= 2 ? t.includes(norm(a)) : (a.length >= 5 && t.includes(norm(a))));
+    const artist = coverArtists(c.name).find(a => a.split(' ').length >= 2 ? t.includes(norm(a)) : (a.length >= 5 && oneName(a).test(raw)));
     const sameSeries = bookSeries.has(seriesOf(c.name));
     const ch = chars.find(x => norm(c.name).includes(norm(x)));
     const score = (artist ? 3 : 0) + (sameSeries ? 2 : 0) + (ch ? 1 : 0);
@@ -101,9 +104,23 @@ export function quickAnswers(statuses, now = Date.now()) {
   }
   return qa.slice(0, 6);
 }
-export function renderQuickAnswers(qa, esc) {
-  if (!qa.length) return '';
-  const ld = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: qa.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) };
-  return `<section class="mp-faq"><h2>Quick answers</h2>${qa.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}</section>` +
+// Question headings already in the article body ("<h2>Is it legal?</h2><p>Yes...</p>")
+// become FAQ answers for search engines. The text is already on the page.
+const strip = h => String(h || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'").replace(/\s+/g, ' ').replace(/\s+([,.;:!?)])/g, '$1').trim();
+export function bodyQuestions(html, max = 8) {
+  const qa = [], re = /<h[23][^>]*>([\s\S]*?)<\/h[23]>\s*((?:<(?:p|ul|ol)\b[\s\S]*?<\/(?:p|ul|ol)>\s*){1,3})/gi;
+  for (const m of String(html || '').matchAll(re)) {
+    const q = strip(m[1]), a = strip(m[2]);
+    if (!q.endsWith('?') || q.length > 150 || a.length < 20) continue;
+    qa.push([q, a.length > 600 ? a.slice(0, 597).replace(/\s+\S*$/, '') + '...' : a]);
+    if (qa.length >= max) break;
+  }
+  return qa;
+}
+export function renderQuickAnswers(qa, esc, bodyQa = []) {
+  const all = [...qa, ...bodyQa.filter(([q]) => !qa.some(([x]) => x === q))];
+  if (!all.length) return '';
+  const ld = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: all.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) };
+  return (qa.length ? `<section class="mp-faq"><h2>Quick answers</h2>${qa.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}</section>` : '') +
     `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
 }
