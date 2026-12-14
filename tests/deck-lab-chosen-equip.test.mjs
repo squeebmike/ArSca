@@ -4667,6 +4667,43 @@ for(const payment of ['artifact','hand']){
  const life=x.life;E.cast(s,0,moth.id);both(s);assert.equal(x.life,life);both(s);assert.equal(x.life,life+3);
 }
 
+// Hand selection combines exclusions and resumes a different spell target after the choice.
+{
+ const s=table(),x=s.players[1];
+ const landCard=put(s,1,forest,'hand'),creatureCard=put(s,1,elf(),'hand');
+ const spellCard=put(s,1,{name:'Revealed instant',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'hand');
+ const duress=put(s,0,{name:'Duress',mana_cost:'{0}',type_line:'Sorcery',oracle_text:
+  'Target opponent reveals their hand. You choose a noncreature, nonland card from it. That player discards that card.'},'hand');
+ E.cast(s,0,duress.id,'player1');both(s);assert.deepEqual(s.pending.ids,[spellCard.id]);
+ E.lookDone(s,0,[spellCard.id]);assert.deepEqual(x.hand,[landCard,creatureCard]);
+ const target=put(s,0,elf());
+ const render=put(s,0,{name:'Render Speechless',mana_cost:'{0}',type_line:'Sorcery',oracle_text:
+  'Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nPut two +1/+1 counters on up to one target creature.'},'hand');
+ E.cast(s,0,render.id,['player1',target.id]);both(s);assert.deepEqual(s.pending.ids,[creatureCard.id]);
+ E.lookDone(s,0,[creatureCard.id]);assert.equal(target.counters['+1/+1'],2);
+ assert.ok(x.graveyard.includes(spellCard)&&x.graveyard.includes(creatureCard));
+}
+
+// Bargained Torch uses the larger damage, keeps its exile replacement, and scries.
+{
+ const s=table(),x=s.players[1];
+ const token=put(s,0,{name:'Clue',type_line:'Token Artifact — Clue',oracle_text:''},'field',{token:true});
+ const target=put(s,1,elf('Three toughness',2,3));
+ const torch=put(s,0,{name:'Torch the Tower',mana_cost:'{0}',type_line:'Instant',oracle_text:
+  'Bargain\nTorch the Tower deals 2 damage to target creature or planeswalker. If this spell was bargained, instead it deals 3 damage to that permanent and you scry 1.\nIf a permanent dealt damage by Torch the Tower would die this turn, exile it instead.'},'hand');
+ E.cast(s,0,torch.id,target.id,null,{kicked:true,kickSac:token.id});both(s);
+ assert.equal(s.pending?.mode,'scry');E.lookDone(s,0,[]);
+ assert.ok(x.exile.includes(target));assert.ok(!x.graveyard.includes(target));
+}
+
+// The counter effect adds the first counter before doubling the total.
+{
+ const s=table(),target=put(s,0,elf(),'field',{counters:{'+1/+1':2}});
+ const growth=put(s,0,{name:'Growth Curve',mana_cost:'{0}',type_line:'Sorcery',oracle_text:
+  'Put a +1/+1 counter on target creature you control, then double the number of +1/+1 counters on that creature.'},'hand');
+ E.cast(s,0,growth.id,target.id);both(s);assert.equal(target.counters['+1/+1'],6);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

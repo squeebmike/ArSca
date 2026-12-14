@@ -526,6 +526,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     ...(m[3]?{mvMax:Number(m[3])}:{nonlegendary:true})}};
   }
   // Land search, graveyard returns, shrinking an opponent's creature.
+  if(/^search your library for a land card with a basic land type, (?:reveal it, )?put it into your hand, then shuffle$/i.test(t))
+   return {e:{t:'search',n:1,to:'hand',type:'(?:Plains|Island|Swamp|Mountain|Forest)'}};
   if(m=/^search your library for a basic (Plains|Island|Swamp|Mountain|Forest) card, (?:reveal it, )?put it (into your hand|onto the battlefield(?: tapped)?), then shuffle$/i.exec(t))
    return {e:{t:'search',n:1,type:cap(m[1].toLowerCase()),basic:true,to:/hand/.test(m[2])?'hand':'field',tapped:/tapped/.test(m[2])}};
   if(/^(?:you may )?search your library for a basic land card, reveal it, then shuffle and put that card on top$/i.test(t))return {e:{t:'search',n:1,to:'top'}};
@@ -1152,6 +1154,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }else if(m=/^return (up to two|one or two|two) target (creature|artifact|permanent) cards?(?: each with mana value (\d+) or less)? from your graveyard to (the battlefield(?: tapped)?|your hand)$/i.exec(t)){
    target='gy-own-'+(m[2]==='permanent'?'perm':m[2])+(m[3]?':mv<='+m[3]:'');
    e={t:m[4]==='your hand'?'regrow':'reanimate',tapped:m[4].endsWith(' tapped')};required=m[1];
+  }else if(m=/^return (up to )?(three|four|five) target (creature|artifact|permanent) cards?(?: each with mana value (\d+) or less)? from your graveyard to (the battlefield(?: tapped)?|your hand)$/i.exec(t)){
+   target='gy-own-'+(m[3]==='permanent'?'perm':m[3])+(m[4]?':mv<='+m[4]:'');
+   return {target:Array(num(m[2])).fill((m[1]?'?':'')+target),effects:Array.from({length:num(m[2])},(_,slot)=>
+    ({t:m[5]==='your hand'?'regrow':'reanimate',slot,tapped:m[5].endsWith(' tapped')}))};
   }else if(/^exile up to two target cards from a single graveyard$/i.test(t)){
    return {target:['?gy-any','?same-graveyard'],effects:[{t:'exileCard',slot:0},{t:'exileCard',slot:1}]};
   }else{
@@ -1334,6 +1340,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const all=scale[1].toLowerCase()==='each';
    return {target:all?null:'creature-own',effects:[{t:'scaleUp',all}]};
   }
+  const doubleTarget=/^Put a \+1\/\+1 counter on (target creature(?: you control)?), then double the number of \+1\/\+1 counters on that creature\.?$/i.exec(text);
+  if(doubleTarget)return {target:permanentTarget(doubleTarget[1].replace(/^target /i,'')),effects:[{t:'counterThenDouble'}]};
   const surge=/^Put a \+1\/\+1 counter on (target|each) creature you control, then double the number of \+1\/\+1 counters on each creature that had a \+1\/\+1 counter put on it this way\.?$/i.exec(text);
   if(surge){
    const all=surge[1].toLowerCase()==='each';
@@ -1414,12 +1422,17 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(lastingCast[1]);
    if(r)return {target:null,effects:[{t:'castUntil',r:{...r,text:lastingCast[1]}}]};
   }
-  const hand=/^Target (opponent|player) reveals their hand\. You (choose|may choose) (?:a|an) (nonland permanent|nonland|instant or sorcery|creature|artifact|enchantment|land) card from it\.(?: If you do,)? (?:That player discards (?:that card|it)|They discard (?:that card|it)|Exile that card)\./i.exec(text);
+  const hand=/^Target (opponent|player) reveals their hand\. You (choose|may choose) (?:a|an) (.+? card) from it(?:\. (?:If you do, )?(?:That player discards (?:that card|it)|They discard (?:that card|it)|Exile that card)| and exile that card)\./i.exec(text);
   if(hand){
-   const tail=text.slice(hand[0].length).trim(),rest=tail?effects(tail):null;
-   if(!tail||rest&&!rest.target)return {target:hand[1].toLowerCase(),effects:[{
-    t:'revealHand',filter:hand[3].toLowerCase(),optional:/may/i.test(hand[2]),exile:/exile that card/i.test(hand[0])
-   },...(rest?.effects||[])]};
+   const spec=cardSpec(hand[3].replace(/^noncreature, nonland /i,'noncreature nonland '));
+   const tail=text.slice(hand[0].length).trim(),exile=/exile that card/i.test(hand[0]);
+   const linked=exile&&/^If the card['’]s mana value is (\d+) or less, (.+)$/i.exec(tail);
+   const rest=tail&&effects(linked?linked[2]:tail),target=hand[1].toLowerCase();
+   if(spec&&(!tail||rest&&(!rest.target||!linked&&typeof rest.target==='string'&&rest.effects.length===1))){
+    const pick={t:'revealHand',spec,optional:/may/i.test(hand[2]),exile,...(linked?{linkedMax:Number(linked[1]),linkedEffects:rest.effects}:{})};
+    if(rest?.target)return {target:[target,rest.target],effects:[{...pick,slot:0},...rest.effects.map(e=>({...e,slot:1}))]};
+    return {target,effects:[pick,...(linked?[]:rest?.effects||[])]};
+   }
   }
   text=String(text).replace(/\byou may draw (a|one|two) cards?\. If you do, discard (a|one|two) cards?/gi,'draw $1 card. Discard $2 card');
   text=text.replace(/\b([Ee])xile the top (card|two cards|three cards) of your library\. (?:Until the end of your next turn, you may play (?:it|them|that card|those cards)|You may play (?:it|them|that card|those cards) until the end of your next turn)/g,'$1xile the top $2 of your library to play until your next turn ends')
@@ -1462,7 +1475,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const exileDamage=/^(CARDNAME deals \d+ damage to .+?)\. If a creature dealt damage this way would die this turn, exile it instead\.?$/i.exec(text);
   if(exileDamage){
    const r=effect(exileDamage[1]);
-   if(r?.e.t==='damage')return {target:r.target,effects:[{...r.e,exileIfDies:true,requiresDamage:true}]};
+   if(r?.e.t==='damage')return {target:r.target,effects:[{...r.e,exileIfDies:true,requiresDamage:true,exileCreatureOnly:true}]};
   }
   const extra=/^((?:Take|Target player takes) (?:an|two|three|\d+) extra turns? after this one)\. (Skip the untap step of that turn|Exile CARDNAME|Shuffle CARDNAME into its owner['’]s library)\.?$/i.exec(text);
   if(extra){
@@ -2487,7 +2500,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     .map(([,label])=>label.toLowerCase())):[]);
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
    !(k==='Plot'&&p.plot||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
-    k==='Double'&&(p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t))||p.abilities?.some(a=>a.effects.some(e=>e.t==='doubleCreatureCounters')))||k==='Fight'||k==='Disappear'&&p.conditional?.some(r=>r.cond.kind==='left')||
+    k==='Double'&&(p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t))||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters')))||k==='Fight'||k==='Disappear'&&p.conditional?.some(r=>r.cond.kind==='left')||
     k==='Void'&&(p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
     k==='Power-up'&&p.abilities?.some(a=>a.powerUp)||
     k==='Station'&&p.station||k==='Renew'&&p.abilities?.some(a=>a.exileSelf)||k==='Start your engines!'&&p.startEngines||k==='Max speed'&&p.speedProfile||
@@ -3841,6 +3854,15 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      const first=effects(unless[1]),rest=effects(unless[2]);
      if(first&&rest&&!rest.target)return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,target:first.target,
       effects:[...first.effects,...rest.effects],kicked:first.effects};
+    }
+   }
+   const damageReplace=extra.kicker&&conditional&&/^instead it deals (\d+) damage to that permanent and you (.+?)\. If a permanent dealt damage by CARDNAME would die this turn, exile it instead\.$/i.exec(conditional[3]);
+   if(damageReplace){
+    const base=effects(conditional[1]),bonus=effects(damageReplace[2]);
+    if(base?.effects.length===1&&base.effects[0].t==='damage'&&bonus&&!bonus.target){
+     const damage={...base.effects[0],exileIfDies:true,requiresDamage:true};
+     return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,target:base.target,effects:[damage],
+      kicked:[{...damage,n:Number(damageReplace[1])},...bonus.effects]};
     }
    }
    if(extra.kicker&&conditional){const r=effects(conditional[1]),more=conditional[3];let dm,kicked=null,kickedTarget=r?.target;
@@ -6251,8 +6273,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function revealHandChoice(s,q,id,exile){
   const x=s.players[q],i=x.hand.findIndex(c=>c.id===id);
   if(i<0)return;
-  if(exile){const [c]=x.hand.splice(i,1);x.exile.push(c);log(s,c.name+' is exiled from '+(q?who(s,q)+'’s':'your')+' hand.');}
+  const card=x.hand[i];
+  if(exile){x.hand.splice(i,1);x.exile.push(card);log(s,card.name+' is exiled from '+(q?who(s,q)+'’s':'your')+' hand.');}
   else doDiscard(s,q,[id]);
+  return card;
  }
  function lookDone(s,p,away){const L=s.pending;if(!L||L.kind!=='look'||L.controller!==p)throw Error('Nothing to look at.');if(!Array.isArray(away)||away.some(id=>!L.ids.includes(id)))throw Error('Choose from the cards you are looking at.');
   if(L.mode==='legendKeep'){
@@ -6301,8 +6325,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.mode==='revealHand'){
    if(away.length>1||!L.optional&&!away.length)throw Error('Choose one revealed card.');
    s.pending=null;
-   if(away.length)revealHandChoice(s,L.victim,away[0],L.exile);
-   apply(s,p,L.source,L.rest,L.target);check(s);return;
+   const chosen=away.length&&revealHandChoice(s,L.victim,away[0],L.exile);
+   const linked=chosen&&evidenceManaValue(chosen)<=L.linkedMax?L.linkedEffects:[];
+   apply(s,p,L.source,[...linked,...L.rest],L.target);check(s);return;
   }
   if(L.mode==='entryChoice'||L.mode==='devour'){
    if(L.mode==='entryChoice'&&away.length!==1||new Set(away).size!==away.length)throw Error('Choose the permitted entries.');
@@ -7308,13 +7333,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(tp===null)continue;
     const hand=s.players[tp].hand;
     log(s,(tp?who(s,tp)+' reveals ':'You reveal ')+(hand.length?hand.map(c=>c.name).join(', '):'an empty hand')+'.');
-    const eligible=hand.filter(c=>e.filter==='nonland'? !isLand(c):
-     e.filter==='nonland permanent'?permanentCard(c)&&!isLand(c):
-     e.filter.split(' or ').some(k=>new RegExp('\\b'+k+'\\b','i').test(String(c.type_line||'').split(' // ')[0])));
+    const eligible=hand.filter(c=>e.spec?cardMatchesSpec(c,e.spec):cardMatchesSpec(c,cardSpec(e.filter+' card')));
     if(!eligible.length)continue;
-    if(s.mode==='bot'&&p===1){const best=eligible.slice().sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];revealHandChoice(s,tp,best.id,e.exile);continue;}
+    if(s.mode==='bot'&&p===1){
+     const best=eligible.slice().sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))[0];
+     const chosen=revealHandChoice(s,tp,best.id,e.exile);
+     if(chosen&&evidenceManaValue(chosen)<=e.linkedMax){apply(s,p,source,[...e.linkedEffects,...list.slice(i+1)],allTargets);return;}
+     continue;
+    }
     s.pending={kind:'look',mode:'revealHand',controller:p,ids:eligible.map(c=>c.id),revealed:hand.slice(),victim:tp,
-     exile:e.exile,optional:e.optional,name:source.name,source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};
+     exile:e.exile,optional:e.optional,linkedMax:e.linkedMax,linkedEffects:e.linkedEffects,
+     name:source.name,source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};
     return;
    }
    if(e.t==='stationCounters'){
@@ -8363,7 +8392,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      const n=remainingDamage(s,t,e.n,source,p);
      if(n&&isWalker(t))addCounters(s,t,{loyalty:-n});
      else if(n)t.damage+=n;
-     if(e.exileIfDies&&(!e.requiresDamage||n>0&&isCreature(t)))t.exileIfDies=true;
+     if(e.exileIfDies&&(!e.requiresDamage||n>0)&&(!e.exileCreatureOnly||isCreature(t)))t.exileIfDies=true;
     }
    }
    else if(e.t==='controlUntilEnd'&&t&&isOn(s,t)){
