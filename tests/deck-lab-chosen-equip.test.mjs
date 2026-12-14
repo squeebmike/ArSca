@@ -4818,6 +4818,34 @@ for(const size of [2,3]){
  assert.ok(E.has(target,'trample'));assert.equal(E.pw(target),4);assert.equal(x.hand.length,1);
 }
 
+// Mana paid toward generic costs also counts for separate color triggers.
+for(const bothColors of [false,true]){
+ const s=table(),x=s.players[0],ally=put(s,0,elf());
+ lands(s,0,plains,bothColors?2:1);lands(s,0,mountain,bothColors?2:1);lands(s,0,island,bothColors?2:4);
+ const catharsis=put(s,0,creature('Catharsis','{4}{R/W}{R/W}',4,4,
+  'When this creature enters, if {W}{W} was spent to cast it, create two 1/1 green and white Kithkin creature tokens.\nWhen this creature enters, if {R}{R} was spent to cast it, creatures you control get +1/+1 and gain haste until end of turn.\nEvoke {R/W}{R/W}'),'hand');
+ E.cast(s,0,catharsis.id);both(s);assert.equal(s.stack.length,bothColors?2:0);
+ if(bothColors){both(s);both(s);}
+ assert.equal(x.field.filter(c=>c.name==='Kithkin token').length,bothColors?2:0);
+ assert.equal(E.pw(ally),bothColors?3:2);
+}
+
+// Room attack triggers group by player, and the other door sets a live base power and toughness.
+{
+ const s=table(),x=s.players[0];s.players.push({...E.clone(s.players[1]),field:[]});
+ const resolve=()=>{for(let i=0;i<s.players.length;i++)E.pass(s,s.priority);};
+ const gallery=put(s,0,room(["Dollmaker's Shop",'{0}',
+  'Whenever one or more non-Toy creatures you control attack a player, create a 1/1 white Toy artifact creature token.'],
+  ['Porcelain Gallery','{0}','Creatures you control have base power and toughness each equal to the number of creatures you control.']),'hand');
+ const one=put(s,0,elf('First attacker',1,1)),two=put(s,0,elf('Second attacker',1,1));
+ const toy=put(s,0,creature('Toy attacker','{0}',1,1,'','Artifact Creature — Toy'));
+ E.cast(s,0,gallery.id);resolve();assert.equal(E.pw(one),1);
+ E.unlock(s,0,gallery.id,1);assert.equal(E.pw(one),3);
+ while(s.phase!=='attack')resolve();E.attack(s,0,[one.id,two.id,toy.id],{[one.id]:'player1',[two.id]:'player2',[toy.id]:'player1'});
+ assert.equal(s.stack.length,2);resolve();resolve();
+ assert.equal(x.field.filter(c=>c.name==='Toy token').length,2);assert.equal(E.pw(one),5);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

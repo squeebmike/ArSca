@@ -342,6 +342,10 @@ export function createDeckLabServerEngine(){
    const kw=kwList(m[1]);if(kw)return {e:{t:'pump',p:0,q:0,kw},target:'creature-attacking-grounded'};
   }
   if(m=/^target attacking creature gains (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[1]);return kw?{e:{t:'pump',p:0,q:0,kw},target:'creature-attacking'}:null;}
+  if(m=/^(?:until end of turn, )?(target .+?|CARDNAME) (?:has|have) base power and toughness (\d+)\/(\d+)(?: and gains (.+?))?(?: until end of turn)?$/i.exec(t)){
+   const self=m[1]==='CARDNAME',target=self?null:permanentTarget(m[1].replace(/^target /i,'')),kw=m[4]?kwList(m[4]):[];
+   if((self||target)&&kw&&/until end of turn/i.test(t))return {target,e:{t:'setBase',self,p:Number(m[2]),q:Number(m[3]),kw}};
+  }
   if(m=/^CARDNAME has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
    return {e:{t:'setBase',self:true,p:Number(m[1]),q:Number(m[2])}};
   if(m=/^target creature has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
@@ -2505,6 +2509,12 @@ export function createDeckLabServerEngine(){
    const r=effects(m[2]),spec=m[1]&&cardSpec(m[1]+' card');
    if(r)return hook({on:'filteredCast',scope:'own',spec,nth:1,limit:null,phase:' during an opponent’s turn',r:{...r,text:line}});
   }
+  if(m=/^Whenever (?:one or more (.+?) you control attack a player|you attack a player with one or more (.+?)), (.+)$/.exec(line)){
+   const noun=(m[1]||m[2]).replace(/\bcreatures\b/g,'creature'),plain=permanentTarget(noun),
+    singular=plain||permanentTarget(noun.replace(/s$/,'')+' creature');
+   const r=singular&&effects(m[3]);
+   if(r)return hook({on:'attackWatch',spec:{...JSON.parse(singular.slice(12)),owner:'own'},group:true,attackPlayer:true,r:{...r,text:line}});
+  }
   if(m=/^Whenever (a|an|another|one or more(?: other)?) (.+?) attacks?( you)?, (.+)$/.exec(line)){
    const [,quantity,noun,opposes,body]=m,group=quantity.startsWith('one or more');
    const target=permanentTarget((/another|other/.test(quantity)?'other ':'')+
@@ -3193,6 +3203,16 @@ export function createDeckLabServerEngine(){
    if(/^Adamant — When CARDNAME enters(?: the battlefield)?, if at least three mana of the same color was spent to cast it, draw a card\.$/.test(l)){
     extra.adamantColor='same';extra.adamantArrival={text:l,effects:[{t:'draw',n:1}]};return false;
    }
+   if(mm=/^When CARDNAME enters(?: the battlefield)?, if ((?:\{[WUBRG]\})+) was spent to cast it, (.+)$/.exec(l)){
+    const r=effects(mm[2]);
+    if(r){
+     const required={};for(const [,color] of mm[1].matchAll(/\{([WUBRG])\}/g))required[color]=(required[color]||0)+1;
+     extra.paidManaArrival=[...(extra.paidManaArrival||[]),{...r,text:l,required}];return false;
+    }
+   }
+   if(mm=/^CARDNAME enters(?: the battlefield)? with (a|one|two|three|\d+) \+1\/\+1 counters? on it if it wasn['’]t cast or no mana was spent to cast it\.$/.exec(l)){
+    extra.unpaidEntryCounters=num(mm[1]);return false;
+   }
    if(/^Sunburst$/.test(l)){extra.sunburst=true;return false;}
    if(mm=/^(?:Converge — )?CARDNAME enters(?: the battlefield)? with (a|one|two|three|\d+) (\+1\/\+1|charge|crystal) counters? on it for each color of mana spent to cast it\.$/.exec(l)){
     extra.convergeCounters={n:num(mm[1]),kind:mm[2]};return false;
@@ -3295,6 +3315,17 @@ export function createDeckLabServerEngine(){
    if(mm=/^Creature spells you cast with power (\d+) or greater cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'creature',pow:Number(mm[1]),n:Number(mm[2])};return false;}
    if(mm=/^Aura and Equipment spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'aura-equip',n:Number(mm[1])};return false;}
    if(mm=/^(White|Blue|Black|Red|Green) spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={color:{White:'W',Blue:'U',Black:'B',Red:'R',Green:'G'}[mm[1]],n:Number(mm[2])};return false;}
+   if(/^Creatures you control have base power and toughness each equal to the number of creatures you control\.$/.test(l)){
+    extra.teamBase={count:true};return false;
+   }
+   if(mm=/^Other creatures you control that are enchanted by Auras you control have base power and toughness (\d+)\/(\d+) and have (.+)\.$/.exec(l)){
+    const kw=kwList(mm[3]);
+    if(kw){extra.teamBase={enchanted:true,p:Number(mm[1]),q:Number(mm[2]),kw};return false;}
+   }
+   if(mm=/^(?:During your turn, CARDNAME has base power and toughness|As long as (.+?), CARDNAME has base power and toughness) (\d+)\/(\d+)\.$/.exec(l)){
+    const cond=mm[1]?readCondition(mm[1]):{kind:'yourTurn'};
+    if(cond){extra.selfBase={cond,p:Number(mm[2]),q:Number(mm[3])};return false;}
+   }
    if(mm=/^CARDNAME costs \{(\d+)\} less to cast for each creature on the battlefield\.$/.exec(l)){extra.less=[...(extra.less||[]),{n:Number(mm[1]),each:'creature-all'}];return false;}
    if(mm=/^You may cast (?:CARDNAME|this card) from your graveyard(?: as long as you control an? (?:(black or green) permanent|([A-Z][a-z]+)))?\.$/.exec(l)){
     extra.graveCast={colors:mm[1]?['B','G']:null,subtype:mm[2]};return false;
@@ -3996,9 +4027,10 @@ export function createDeckLabServerEngine(){
  // Printed power/toughness ("*" counts as 0 here), plus until-end-of-turn changes and +1/+1 / -1/-1 counters.
  const base=v=>/^-?\d+$/.test(String(v))?Number(v):0,ctr=c=>(c.counters?.['+1/+1']||0)-(c.counters?.['-1/-1']||0);
  function baseStat(c,key,stat){
-  const timed=c.turnBase&&c.turnBase.stamp>=(c.animation?.stamp||0)?c.turnBase:c.animation;
-  if(c.roleBase&&c.roleBase.stamp>=(timed?.stamp||0))return c.roleBase.value;
-  if(timed?.[key]!=null)return timed[key];
+  let baseEffect=c.turnBase&&c.turnBase.stamp>=(c.animation?.stamp||0)?c.turnBase:c.animation;
+  if(c.fieldBase&&c.fieldBase.stamp>=(baseEffect?.stamp||0))baseEffect=c.fieldBase;
+  if(c.roleBase&&c.roleBase.stamp>=(baseEffect?.stamp||0))return c.roleBase.value;
+  if(baseEffect?.[key]!=null)return baseEffect[key];
   const printed=(c.caseSolved?support(c).caseCreature?.[stat]:undefined)??(c.layout==='leveler'?support(c).levelStats?.[stat]:undefined)??c[stat]??c.card_faces?.[c.face||0]?.[stat];
   return base(printed)+(c.cdaBase?.[key]||0);
  }
@@ -4267,8 +4299,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // Floating mana is always spent first, whether the sources are picked by hand or not.
   const pool=(player.pool||[]).map(u=>({id:u.id,name:'Floating mana',type_line:'Mana',__pool:u.cols}));for(const u of pool)cols.set(u.id,u.__pool);
   const lands=[...pool,...(selected===null?available:selected.map(id=>available.find(c=>c.id===id)))].slice().sort((a,b)=>(b.__pool?1:0)-(a.__pool?1:0)||0).sort((a,b)=>(isCreature(a)?9:0)+cols.get(a.id).length-(isCreature(b)?9:0)-cols.get(b.id).length);
-  let generic=0;const colored=[];
-  for(const symbol of [...String(cost||'').matchAll(/\{([^}]+)\}/g)].map(m=>m[1])){if(/^\d+$/.test(symbol))generic+=Number(symbol);else if(/^[WUBRGC]$/.test(symbol))colored.push(symbol);else if(/^[WUBRG]\/[WUBRG]$/.test(symbol)||/^any-[WUBRGC](?:\/[WUBRG])?$/.test(symbol))colored.push(symbol);else return null;}colored.sort((a,b)=>a.length-b.length);
+  let generic=0,spellGeneric=0;const colored=[];
+  const symbols=[...String(cost||'').matchAll(/\{([^}]+)\}/g)].map(m=>m[1]);
+  const filterSymbols=(active||[]).reduce((count,source)=>count+[...support(source).filter.matchAll(/\{[^}]+\}/g)].length,0);
+  const castSymbolCount=symbols.length-filterSymbols;
+  for(const [index,symbol] of symbols.entries()){
+   const cast=index<castSymbolCount;
+   if(/^\d+$/.test(symbol)){generic+=Number(symbol);if(cast)spellGeneric+=Number(symbol);}
+   else if(/^(?:any-)?(?:[WUBRG](?:\/[WUBRG])?|C)$/.test(symbol))colored.push({symbol,cast});
+   else return null;
+  }
+  colored.sort((a,b)=>a.symbol.length-b.symbol.length);
   // Each source gives units of mana (most give one; Sol Ring gives {C}{C}, a bounce land {W}{U}).
   const units=lands.flatMap(l=>{if(l.__pool)return [{id:l.id,cols:l.__pool,k:0,src:l}];const u=fbase(l)===null&&(!bend||!only(l))&&manaColors(l).length&&support(l).units;return u?u.map((c,k)=>({id:l.id,cols:c,k,src:l})):Array.from({length:l.dynamicMana??1},(_,k)=>({id:l.id,cols:cols.get(l.id),k,src:l}));});
   if(colored.length+generic>units.length)return null;
@@ -4278,9 +4319,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const used=new Set(),chosen=[],asg=[];
   const accepted=(u,symbol)=>symbol.startsWith('any-')&&(u.src.__pool||manaColors(u.src).length)?u.cols:
    u.cols.filter(k=>symbol.replace(/^any-/,'').split('/').includes(k));
-  const fit=i=>{if(i===colored.length)return true;const tried=new Set();for(let j=0;j<units.length;j++){const u=units[j],key=u.cols.join('')+(isCreature(u.src)&&!manaColors(u.src).length?'*':'')+(u.k?'+':'')+(sp(u.src).chargeMana?'|'+manaColorsRaw(u.src).join(''):'');if(used.has(j)||tried.has(key)||!accepted(u,colored[i]).length)continue;
+  const fit=i=>{if(i===colored.length)return true;const tried=new Set();for(let j=0;j<units.length;j++){const u=units[j],key=u.cols.join('')+(isCreature(u.src)&&!manaColors(u.src).length?'*':'')+(u.k?'+':'')+(sp(u.src).chargeMana?'|'+manaColorsRaw(u.src).join(''):'');if(used.has(j)||tried.has(key)||!accepted(u,colored[i].symbol).length)continue;
    // A source that makes mana of one color only: every colored symbol it pays must match.
-   if(sp(u.src).oneColor){const q=chosen.find(q=>units[q].id===u.id&&asg[q]),prev=q===undefined?null:asg[q],opts=accepted(u,colored[i]).filter(k=>!prev||k===prev);if(!opts.length)continue;asg[j]=opts[0];}
+   if(sp(u.src).oneColor){const q=chosen.find(q=>units[q].id===u.id&&asg[q]),prev=q===undefined?null:asg[q],opts=accepted(u,colored[i].symbol).filter(k=>!prev||k===prev);if(!opts.length)continue;asg[j]=opts[0];}
    tried.add(key);used.add(j);chosen.push(j);if(fit(i+1))return true;used.delete(j);chosen.pop();}return false;};
   if(!fit(0))return null;
   // Generic: first the rest of sources already tapped, then whole sources, smallest first.
@@ -4304,7 +4345,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const ids=[...new Set([...chosen,...gen].map(j=>units[j].id))];
   const chargeUses=[],manaDamageIds=new Set();
   for(const [i,j] of chosen.entries()){
-   const {id,src}=units[j],damage=sp(src).damageMana,options=accepted(units[j],colored[i]);
+   const {id,src}=units[j],damage=sp(src).damageMana,options=accepted(units[j],colored[i].symbol);
    if(damage&&options.every(color=>color===damage.color))manaDamageIds.add(id);
    if(sp(src).chargeMana&&!options.some(k=>manaColorsRaw(src).includes(k)))chargeUses.push(id);
   }
@@ -4321,7 +4362,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(water.size)Object.defineProperty(ids,'waterbendIds',{value:water});
   const assignments=manaUnits.map(j=>{
    const u=units[j],i=chosen.indexOf(j),same=sp(u.src).oneColor?chosen.find(k=>units[k].id===u.id&&asg[k]):undefined;
-   const options=same!==undefined?[asg[same]]:sp(u.src).oneColor?[u.cols[0]]:i>=0?accepted(u,colored[i]):u.cols;
+   const options=same!==undefined?[asg[same]]:sp(u.src).oneColor?[u.cols[0]]:i>=0?accepted(u,colored[i].symbol):u.cols;
    const safe=options.filter(k=>k!==sp(u.src).damageMana?.color);
    return (safe.length?safe:options).filter(k=>ANY_COLOR.includes(k));
   });
@@ -4340,14 +4381,21 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(preference){
    const options=manaUnits.map(j=>{
     const u=units[j],i=chosen.indexOf(j),same=sp(u.src).oneColor?chosen.find(k=>units[k].id===u.id&&asg[k]):undefined;
-    const allowed=same!==undefined?[asg[same]]:i>=0?accepted(u,colored[i]):u.cols;
+    const allowed=same!==undefined?[asg[same]]:i>=0?accepted(u,colored[i].symbol):u.cols;
     const safe=allowed.filter(k=>k!==sp(u.src).damageMana?.color);
     return safe.length?safe:allowed;
    });
    const qualifying=preference==='same'?ANY_COLOR:[preference];
    adamant=qualifying.some(color=>options.filter(unit=>unit.includes(color)).length>=3);
   }
-  Object.defineProperties(ids,{manaSpent:{value:manaUnits.length},colorsSpent:{value:colors.size},adamant:{value:adamant}});
+  const assignedColors=new Map([...colors].map(([color,index])=>[index,color]));
+  const castMana=new Set([...chosen.filter((_,index)=>colored[index].cast),...gen.slice(0,spellGeneric)]);
+  const manaPaid={};
+  for(const [index,unit] of manaUnits.entries())if(castMana.has(unit)){
+   const color=assignedColors.get(index)||assignments[index][0]||'C';
+   manaPaid[color]=(manaPaid[color]||0)+1;
+  }
+  Object.defineProperties(ids,{manaSpent:{value:manaUnits.length},colorsSpent:{value:colors.size},manaPaid:{value:manaPaid},adamant:{value:adamant}});
   return ids;
  }
  // Leaving the battlefield: tokens cease to exist; cards go to their owner's zone as new objects.
@@ -4411,7 +4459,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
-  delete c.unearthed;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.cdaBase;delete c.saddledTurn;delete c.endDeparture;
+  delete c.unearthed;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
@@ -4817,10 +4865,27 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const is=c=>{if(sp.other&&c===source||sp.color&&!colorsOf(c).includes(sp.color)||sp.colorless&&colorsOf(c).length)return false;if(!sp.types.length)return true;const tl=sp.zone==='field'&&c.card_faces?.[c.face||0]?.type_line||String(c.type_line||'').split(' // ').slice(0,c.layout==='split'?2:1).join(' ');const hit=k=>k==='creature'&&x.field.includes(c)?isCreature(c):new RegExp('\\b'+k+'\\b','i').test(tl);return sp.any?sp.types.some(hit):sp.types.every(hit);};
   const pool=sp.zone==='field'?x.field:sp.zone==='graveyard'?x.graveyard:sp.zone==='hand'?x.hand:s.players.filter(o=>o!==x).flatMap(o=>o.graveyard);return pool.filter(is).length;}
  const detainManaValue=c=>c.roomDoors!=null?manaValueOfCost(roomCosts(c)):Number(c.face&&c.layout==='modal_dfc'?manaValueOfCost(costOf(c)):c.cmc??manaValueOfCost(costOf(c)));
+ function fieldBaseEffects(s){
+  for(const [p,x] of s.players.entries()){
+   const creatures=x.field.filter(isCreature);
+   for(const source of x.field){
+    const profile=support(source),rule=profile.teamBase,self=profile.selfBase,stamp=source.baseEffectStamp||0;
+    if(self&&isCreature(source)&&meetsCondition(s,p,source,self.cond)&&(!source.fieldBase||source.fieldBase.stamp<=stamp))
+     source.fieldBase={p:self.p,q:self.q,stamp};
+    if(!rule)continue;
+    for(const c of creatures){
+     if(rule.enchanted&&(c===source||!x.field.some(a=>a.attachedTo===c.id&&support(a).kind==='aura')))continue;
+     if(rule.kw?.length)(c.fieldBaseKw||=[]).push(...rule.kw);
+     if(!c.fieldBase||c.fieldBase.stamp<=stamp)c.fieldBase={p:rule.count?creatures.length:rule.p,q:rule.count?creatures.length:rule.q,stamp};
+    }
+   }
+  }
+ }
  function statics(s){for(let p=0;p<s.players.length;p++)if(!s.players[p].eliminated){ascend(s,p);gainEnduringStory(s,p);}{const types=[...new Set(s.players.flatMap(y=>y.field.flatMap(f=>isLand(f)&&support(f).eachLand?[support(f).eachLand]:[])))];s.players.forEach(x=>{const lan=x.field.some(f=>support(f).lantern),n=x.field.filter(isLand).length;for(const l of x.field)if(isLand(l)){const e=[...types,...(lan?ANY_COLOR:[])];l.extraCols=e.length?e:undefined;l.lowLands=!!support(l).minLands&&n<support(l).minLands;}});}s.players.forEach((x,i)=>{if(!x.field.some(f=>support(f).orchard))return;const cols=[...new Set(s.players.flatMap((y,j)=>j===i||y.eliminated?[]:y.field.filter(isLand).flatMap(l=>support(l).orchard?[]:manaColors(l))))].filter(k=>k!=='C');for(const f of x.field)if(support(f).orchard)f.oppCols=cols;});
   const field=s.players.flatMap(x=>x.field);
   for(const player of s.players)updateDevotion(player.field);
-  for(const c of field){delete c.roleBase;delete c.attachmentGrants;delete c.attachedSubtypes;}
+  for(const c of field){delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;}
+  fieldBaseEffects(s);
   for(const a of field)if(a.attachedTo){
    const h=onField(s,a.attachedTo),grants=printedSupport(a).attachmentGrants;
    if(h&&grants?.length)(h.attachmentGrants||=[]).push(...grants);
@@ -4830,7 +4895,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(host&&(!host.roleBase||aura.roleStamp>=host.roleBase.stamp))host.roleBase={value:1,stamp:aura.roleStamp||0};
   }
   const globalLords=s.players.flatMap(x=>x.field.flatMap(c=>(support(c).lords||[]).filter(L=>L.all||L.opponents).map(L=>[c,L])));
-  for(const x of s.players){condCheck(x.field);{const rite=x.field.some(f=>support(f).rite);for(const c of x.field)c.rite=rite&&isCreature(c);}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);for(const c of x.field){let p=0,q=0;const kw=protect.some(f=>f!==c)?['hexproof']:[];
+  for(const x of s.players){condCheck(x.field);{const rite=x.field.some(f=>support(f).rite);for(const c of x.field)c.rite=rite&&isCreature(c);}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);for(const c of x.field){let p=0,q=0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[])];
    if(c.timedBoosts){
     c.timedBoosts=c.timedBoosts.filter(b=>b.combat?!['main1','main2','end','upkeep','draw','cleanup-priority'].includes(s.phase):
      !s.players[b.seat].eliminated&&(s.players[b.seat].turnsTaken||0)<b.through);
@@ -5096,7 +5161,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(q==='basic')return /\bBasic\b/.test(sourceTypes(c));
    if(q==='nonbasic')return !/\bBasic\b/.test(c.type_line||'');
    if(q==='noncreature')return !isCreature(c);if(q==='noncreature nonland')return !isCreature(c)&&!isLand(c);if(q==='non-saga nonland')return !isLand(c)&&!subtype(c,'Saga');if(q==='artifact'||q==='enchantment')return permIs(c,[q]);
-   if(q.startsWith('non-'))return !new RegExp('\\b'+q.slice(4)+'\\b','i').test(c.type_line||'');
+   if(q.startsWith('non-'))return !subtype(c,cap(q.slice(4)))&&!new RegExp('\\b'+q.slice(4)+'\\b','i').test(sourceTypes(c));
    return colorsOf(c).includes({white:'W',blue:'U',black:'B',red:'R',green:'G'}[q]);
   });
  }
@@ -5317,7 +5382,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    s.priority===p&&sorceryTime(s,p)&&payment(x,chosen.cost));
  }
  function doorOpened(s,p,c,door){
-  const chosen=support(c).room.doors[door];c.roomDoors=(c.roomDoors||0)|(1<<door);
+  const prof=support(c),chosen=prof.room.doors[door];c.roomDoors=(c.roomDoors||0)|(1<<door);
+  if(!prof.teamBase&&support(c).teamBase)c.baseEffectStamp=(s.continuousSerial=(s.continuousSerial||0)+1);
   log(s,(p?who(s,p)+' unlocks ':'You unlock ')+chosen.name+'.');
   if(chosen.unlock)queueRulesTrigger(s,p,c,chosen.unlock);
   if(c.roomDoors===3)queueEerie(s,p);
@@ -5882,7 +5948,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.linkedExile;delete c.craftMark;
   const protectedSpell=x.protectNextSpell===s.turn;
   if(protectedSpell)delete x.protectNextSpell;
-  s.stack.push({card:c,controller:p,...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...(grave==='mayhem'?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...(prof.rebound&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
+  s.stack.push({card:c,controller:p,...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...((prof.paidManaArrival||prof.unpaidEntryCounters)?{manaPaid:pay.manaPaid}:{}),...(grave==='mayhem'?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...(prof.rebound&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
   if(prof.modes&&modeList(mode).length)faceDilemma(s,p);
   if(casualty){
    const spell=s.stack.find(it=>it.card===c);
@@ -7737,7 +7803,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='setBase'){
     const card=e.self?onField(s,source.id):t;
-    if(card)card.turnBase={p:e.p,q:e.q,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};
+    if(card){card.turnBase={p:e.p,q:e.q,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
     continue;
    }
    if(e.t==='switchStats'){const c=e.self?onField(s,source.id):t;if(c)c.switched=!c.switched;continue;}
@@ -8802,6 +8868,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  applyArrivalDecisions(s,p,c,decisions);if(c.role)c.roleStamp=(s.continuousSerial=(s.continuousSerial||0)+1);c.fresh=true;c.enteredTurn=s.turn;c.entrySerial=(s.entrySerial=(s.entrySerial||0)+1);
  startEngines(s,p,c);
  const lifecycle=support(c);
+ if((lifecycle.selfBase||lifecycle.teamBase)&&c.baseEffectStamp==null)c.baseEffectStamp=(s.continuousSerial=(s.continuousSerial||0)+1);
+ const manaPaid=origin?.manaPaid||{};
+ if(lifecycle.unpaidEntryCounters&&!Object.values(manaPaid).some(n=>n>0))addCounters(s,c,{'+1/+1':lifecycle.unpaidEntryCounters});
+ for(const r of lifecycle.paidManaArrival||[])if(Object.entries(r.required).every(([color,n])=>(manaPaid[color]||0)>=n))queueRulesTrigger(s,p,c,r);
  if(lifecycle.vividEntry)queueRulesTrigger(s,p,c,lifecycle.vividEntry);
  if(lifecycle.millArrival&&(!lifecycle.millArrival.castOnly||cast&&!origin?.spellCopy))queueRulesTrigger(s,p,c,lifecycle.millArrival);
  if(lifecycle.craftGainLife)queueRulesTrigger(s,p,c,{text:lifecycle.craftGainLife,effects:[{t:'gain',n:origin?.craftMaterialMV||0}]});
@@ -9076,7 +9146,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const copy=clone(spell);copy.copy=true;copy.spellCopy=true;copy.controller=p;delete copy.card.colorChanges;
   if(e.color)copy.card.copiedColor=e.color;
   copy.card.id='spell-copy-'+(s.spellCopySerial=(s.spellCopySerial||0)+1);copy.card.owner=p;if(spell.x!==undefined)copy.card.targetX=spell.x;delete copy.card.isCommander;
-  for(const flag of ['flashback','buyback','rebound','fromGrave','colorsSpent','protectedSpell','adamant','squad'])delete copy[flag];
+  for(const flag of ['flashback','buyback','rebound','fromGrave','colorsSpent','manaPaid','protectedSpell','adamant','squad'])delete copy[flag];
   const kind=targetKind(copy.card,copy.mode,copy.kicked);
   if(e.keepTargets||!kind||!copy.target||![].concat(copy.target).some(Boolean)){putSpellCopy(s,p,copy,copy.target,deferred);return false;}
   const single=!Array.isArray(kind),original=[].concat(copy.target),T={kind:'target',mode:'spellCopy',controller:p,
@@ -9290,7 +9360,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(prof.room){const door=c.face||0;c.face=0;doorOpened(s,p,c,door);}
    log(s,c.name+' enters the battlefield.');if(gift)giftTrigger(s,p,c,gift,item.giftTo);
-   entered(s,p,c,true,item.entryDecisions,undefined,item.copy?{spellCopy:true}:null);
+   entered(s,p,c,true,item.entryDecisions,undefined,{spellCopy:!!item.copy,manaPaid:item.manaPaid});
    if(item.squad)queueRulesTrigger(s,p,c,{text:'Squad',effects:[{t:'copyPermanent',n:item.squad,entry:c.entrySerial,copy:copyValues(c)}]});
    if(item.adamant&&prof.adamantArrival)queueRulesTrigger(s,p,c,prof.adamantArrival);
    if(item.alt==='surge'&&prof.surgeArrival)queueRulesTrigger(s,p,c,prof.surgeArrival);
@@ -9945,9 +10015,13 @@ s.thatPlayer=dp;if(s.result)break;
    if(h.spec.owner==='own'&&seat!==p||h.spec.owner==='opp'&&seat===p)continue;
    if(h.alone&&attackers.length!==1||h.minDeclared&&attackers.length<h.minDeclared)continue;
    const found=attackers.filter(c=>(!h.self||f===c)&&(!h.spec.other||f!==c)&&matchesPermanent(s,c,h.spec)&&
-    (!h.opposes||(s.defOf[c.id]===seat&&!s.attackAt[c.id])));
+    (!h.attackPlayer||!s.attackAt[c.id])&&(!h.opposes||(s.defOf[c.id]===seat&&!s.attackAt[c.id])));
    if(found.length<(h.minimum||1))continue;
-   for(const c of h.group?found.slice(0,1):found)
+   if(h.attackPlayer){
+    const defenders=new Map();
+    for(const c of found){const d=s.defOf[c.id];defenders.set(d,(defenders.get(d)||0)+1);}
+    for(const [defender,n] of defenders)queueRulesTrigger(s,seat,f,bindEvent(h.r,null,n,defender));
+   }else for(const c of h.group?found.slice(0,1):found)
     queueRulesTrigger(s,seat,f,bindEvent(h.r,h.group?null:c,h.group?found.length:1,s.defOf[c.id]));
   }
   const menaceAttack=hooksOf(s.players[p],'menaceAttack');
