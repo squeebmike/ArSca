@@ -62,7 +62,7 @@ import { handleFocRequest, syncFocStripeEvent, shippingSettings, runScheduledSto
 import { handleOrdersBoard, handleOrderMarkShipped } from './scripts/orders-board.mjs';
 import { handleWhatnotWebhook, handleWhatnotStatus, whatnotStoreId } from './scripts/whatnot-api.mjs';
 import { syncWhatnotShowEvents } from './scripts/whatnot-show-events.mjs';
-import { whatnotClient, runWhatnotListingSync, processWhatnotOrder, reconcileWhatnotOrders, refreshWhatnotShow, refreshRecentWhatnotShows, applyWhatnotListingCosts, nextWhatnotShow, currentWhatnotShow, whatnotShowOrders, returnUnsoldToShop, showWrapUp, addItemsToWhatnotShow, listSpotsInShow, orderBoardNotes, syncWhatnotShipments, backToBuyItNow, pullWhatnotEdits, removeDuplicateWhatnotListings, whatnotAllProducts, matchWhatnotListings, linkWhatnotListings, parseCsv, summarizeFinancialReport, whatnotInsights, whatnotErrorText , upcomingWhatnotShows, pickerWhatnotShows, SHOW_ONLY_START, auctionRuleFrom } from './scripts/whatnot-sync.mjs';
+import { whatnotClient, runWhatnotListingSync, processWhatnotOrder, reconcileWhatnotOrders, refreshWhatnotShow, refreshRecentWhatnotShows, applyWhatnotListingCosts, nextWhatnotShow, currentWhatnotShow, whatnotShowOrders, returnUnsoldToShop, showWrapUp, addItemsToWhatnotShow, listSpotsInShow, orderBoardNotes, syncWhatnotShipments, backToBuyItNow, removeItemsFromWhatnotShows, pullWhatnotEdits, removeDuplicateWhatnotListings, whatnotAllProducts, matchWhatnotListings, linkWhatnotListings, parseCsv, summarizeFinancialReport, whatnotInsights, whatnotErrorText , upcomingWhatnotShows, pickerWhatnotShows, SHOW_ONLY_START, auctionRuleFrom } from './scripts/whatnot-sync.mjs';
 import { handleLiveStudio } from './scripts/live-studio-api.mjs';
 import { ManaLiveStudio } from './scripts/live-studio-room.mjs';
 import { chanceWordIn } from './scripts/live-studio-model.mjs';
@@ -14503,7 +14503,7 @@ async function routeRequest(request, env, ctx) {
       return json({ ok: true, added: results.filter(r => r.added).length, results });
     }
     // Whatnot tools for the dashboard (owner/admin/manager of the Whatnot store).
-    if (['/whatnot/buy-it-now', '/whatnot/label', '/whatnot/tracking', '/whatnot/report', '/whatnot/insights', '/whatnot/show-wrap', '/whatnot/link-candidates', '/whatnot/link-existing'].includes(url.pathname)) {
+    if (['/whatnot/buy-it-now', '/whatnot/remove-from-show', '/whatnot/label', '/whatnot/tracking', '/whatnot/report', '/whatnot/insights', '/whatnot/show-wrap', '/whatnot/link-candidates', '/whatnot/link-existing'].includes(url.pathname)) {
       const storeId = requestStoreId(request, url);
       const auth = await requireStoreUser(request, env, storeId, ['owner','admin','manager']);
       if (auth.error) return auth.error;
@@ -14515,6 +14515,14 @@ async function routeRequest(request, env, ctx) {
         const ids = [...new Set((body.itemIds || []).map(String).filter(id => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 50);
         const results = await backToBuyItNow(ids, deps);
         return json({ ok: true, done: results.filter(r => r.done).length, results });
+      }
+      // REMOVE FROM SHOW: the selected items come out of every upcoming show
+      // (or one showId); toShop puts them back in the shop as Buy It Now.
+      if (url.pathname === '/whatnot/remove-from-show' && request.method === 'POST') {
+        const ids = [...new Set((body.itemIds || []).map(String).filter(id => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 50);
+        const showId = /^[0-9a-f-]{36}$/i.test(String(body.showId || '')) ? String(body.showId) : '';
+        const results = await removeItemsFromWhatnotShows(ids, deps, { showId, toShop: body.toShop === true });
+        return json({ ok: true, removed: results.filter(r => r.removed).length, results });
       }
       // CREATE LABEL: Whatnot makes the label with the shipment's saved
       // settings (printed from Whatnot; the board shows its tracking).

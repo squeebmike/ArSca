@@ -4751,6 +4751,35 @@ async function backToBuyItNowSelected(){
     toast_dash(d.done + ' back to Buy It Now');
   } catch(e) { toast_dash(e.message || String(e)); }
 }
+// REMOVE FROM SHOW (bulk bar, store 2026-12-14): the selected items come out
+// of their upcoming Whatnot shows -- one item or many. Then either back in the
+// Whatnot shop as Buy It Now at their own price, or off Whatnot.
+async function removeSelectedFromWhatnotShow(){
+  const items = all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.source === 'built_in' && (i.sellOnWhatnot === true || i.whatnotListing));
+  if(!items.length){ toast_dash('Select items that are on Whatnot'); return; }
+  const n = items.length + ' item' + (items.length === 1 ? '' : 's');
+  if(!confirm('Take ' + n + ' out of your upcoming Whatnot shows?')) return;
+  const toShop = confirm('Put ' + (items.length === 1 ? 'it' : 'them') + ' in your Whatnot shop as Buy It Now at the price here?\n\nOK = Buy It Now in the shop\nCancel = off Whatnot');
+  const ids = items.map(i => i.supabaseRowId || i.id);
+  let removed = 0; const problems = []; const done = new Set();
+  try {
+    for(let k = 0; k < ids.length; k += 50){
+      const r = await storeWorkerFetch(WORKER + '/whatnot/remove-from-show?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:ids.slice(k, k + 50), toShop }) });
+      const d = await r.json().catch(() => ({}));
+      if(!r.ok || !d.ok) throw new Error(d.error || 'Could not update Whatnot');
+      removed += d.removed || 0;
+      for(const x of d.results || []){ if(x.removed) done.add(x.id); if(x.error) problems.push((x.name || x.id) + ': ' + x.error); }
+    }
+  } catch(e) { toast_dash(e.message || String(e)); if(!removed) return; }
+  // The dashboard setting follows, so the sync doesn't set them up as auctions again.
+  for(const item of items){
+    if(!done.has(item.supabaseRowId || item.id)) continue;
+    try { await updateBuiltInInventoryItem(item, toShop ? whatnotModePatch('bin') : whatnotModePatch('off')); } catch(e) {}
+  }
+  _whatnotItemsCache = null;
+  toast_dash(removed + ' of ' + items.length + ' out of the show' + (toShop ? ' and in your shop' : ' and off Whatnot') + (problems.length ? ' · ' + problems.slice(0, 2).join(' / ') : ''));
+  if(typeof renderAll === 'function') renderAll();
+}
 // Orders board: CREATE LABEL (Whatnot makes it; print it in Whatnot) and
 // ADD TRACKING (shipped with your own label).
 async function createWhatnotLabel(shipmentId){

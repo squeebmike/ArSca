@@ -163,3 +163,34 @@ console.log('Whatnot show prep, starting bids, running order, per-item auctions,
   assert.ok(patches[0][2].description, 'a description sent');
   assert.equal(merchTries, 2, 'tried once more, not again and again');
 }
+
+// REMOVE FROM SHOW (store, 2026-12-14): items added to a show by mistake come
+// out of every upcoming show, one or many; then the shop or off Whatnot.
+{
+  const { removeItemsFromWhatnotShows } = await import('../scripts/whatnot-sync.mjs');
+  const kv = new Map([
+    ['whatnot-link:S:a', { productId: 'pa', variantId: 'va', price: 20, qty: 1, shows: ['show-1'], auction: { startPrice: 10, showId: 'show-1' } }],
+    ['whatnot-link:S:b', { productId: 'pb', variantId: 'vb', price: 8, qty: 1, shows: ['show-1'], auction: { startPrice: 4, showId: 'show-1' } }],
+    ['whatnot-show-items:S:show-1', ['a', 'b', 'z']],
+  ]);
+  const calls = [];
+  const api = async (m, path, body) => { calls.push([m, path, body]); return path === '/merchandising/products/pb' && body.shows ? { ok: false, status: 409, data: { title: 'Auction is running' } } : { ok: true, status: 200, data: {} }; };
+  const deps = { api, storeId: 'S', kvGet: async k => kv.get(k) ?? null, kvPut: async (k, v) => { kv.set(k, v); } };
+  const res = await removeItemsFromWhatnotShows(['a', 'b', 'c'], deps, { toShop: true });
+  assert.deepEqual(calls[0], ['POST', '/merchandising/products/pa', { shows: { strategy: 'REPLACE', show_ids: [] } }], 'out of every show');
+  assert.equal(res[0].removed, true); assert.equal(res[0].inShop, true);
+  assert.deepEqual(calls[1][2], { transaction_type: 'buy_it_now', reserve_for_live: false }, 'back in the shop');
+  assert.deepEqual(calls[2][2].variants[0].price.amount, '20.00', 'at its own price, not the half-price start');
+  assert.equal(kv.get('whatnot-link:S:a').auction, undefined);
+  assert.deepEqual(kv.get('whatnot-link:S:a').shows, []);
+  assert.equal(res[1].error, 'Auction is running', 'a refusal is reported');
+  assert.equal(kv.get('whatnot-link:S:b').auction.showId, 'show-1', 'and that one is left as it was');
+  assert.equal(res[2].error, 'Not on Whatnot');
+  assert.deepEqual(kv.get('whatnot-show-items:S:show-1'), ['b', 'z'], 'the show list forgets it');
+  // Off Whatnot instead: no Buy It Now call; one show only.
+  calls.length = 0;
+  kv.set('whatnot-link:S:a', { productId: 'pa', variantId: 'va', price: 20, qty: 1, shows: ['show-1', 'show-2'] });
+  await removeItemsFromWhatnotShows(['a'], deps, { showId: 'show-2' });
+  assert.deepEqual(calls, [['POST', '/merchandising/products/pa', { shows: { strategy: 'REMOVE', show_ids: ['show-2'] } }]]);
+  assert.deepEqual(kv.get('whatnot-link:S:a').shows, ['show-1']);
+}
