@@ -186,6 +186,7 @@ on:
       - scripts/new-arrivals-email.mjs
       - scripts/foc-week-email.mjs
       - scripts/new-arrivals-signup.mjs
+      - scripts/contact-page.mjs
       - scripts/morning-health.mjs
       - scripts/live-studio-bosses.mjs
       - scripts/live-studio-dungeon.mjs
