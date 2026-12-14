@@ -132,3 +132,34 @@ for (const fn of ['openWhatnotShowPrep', 'suggestWhatnotLineup', 'lineUpWhatnotS
 assert.ok(html.includes('onclick="openWhatnotShowPrep()"') && html.includes('onclick="openWhatnotShowWrap()"'));
 assert.ok(app.includes("import('./whatnot-show-prep.mjs?v='"), 'the dashboard loads the prep module next to itself');
 console.log('Whatnot show prep, starting bids, running order, per-item auctions, unsold back to shop and wrap-up checks passed');
+
+// Store, 2026-12-14: "Why do some of these not load into whatnot show?" --
+// "This product isn't ready to publish: 1 thing(s) to fix". The panel shows
+// what Whatnot says is missing, and the listing's description, photo and
+// details (the condition at least) are sent again before one more try.
+{
+  const { whatnotErrorText } = await import('../scripts/whatnot-sync.mjs');
+  const notReady = { ok: false, status: 422, data: { type: 'merchandising-rejected', title: 'Merchandising rejected', detail: "This product isn't ready to publish: 1 thing(s) to fix.", errors: [{ field: 'attributes.Condition', message: 'A value is required' }] } };
+  assert.equal(whatnotErrorText(notReady), "Merchandising rejected: This product isn't ready to publish: 1 thing(s) to fix. -- attributes.Condition: A value is required");
+  assert.equal(whatnotErrorText({ status: 422, data: { title: 'X', errors: ['Add a photo'] } }), 'X -- Add a photo');
+  assert.equal(whatnotErrorText({ status: 500 }), 'Whatnot answered 500');
+
+  const kv = new Map([['whatnot-link:S:c', { productId: 'pc', variantId: 'vc', price: 4, qty: 1, published: true }]]);
+  const calls = []; let merchTries = 0;
+  const api = async (m, path, body) => {
+    calls.push([m, path, body]);
+    if (path.startsWith('/merchandising/')) return ++merchTries === 1 ? notReady : { ok: true, status: 200, data: {} };
+    if (m === 'PATCH' && path === '/products/pc' && body.attributes?.length > 1) return { ok: false, status: 422, data: { title: 'Bad attribute' } };
+    return { ok: true, status: 200, data: {} };
+  };
+  const comic = { name: 'NIGHTWING #145 CVR C', price: 4, category: 'Comic', categorySlug: 'comics', image: 'https://example.test/c.jpg', comic: { publisher: 'DC', seriesName: 'Nightwing', number: '145' } };
+  const deps = { api, storeId: 'S', kvGet: async k => kv.get(k) ?? null, kvPut: async (k, v) => { kv.set(k, v); },
+    rows: async ids => ids.map(id => ({ id, status: 'in_stock', data: { name: comic.name, sellOnWhatnot: true, quantity: 1 } })), shape: () => comic };
+  const res = await addItemsToWhatnotShow(['c'], 'show-10', deps, { starts: { c: 3 } });
+  assert.equal(res[0].added, true, 'in the show after its details were sent again');
+  const patches = calls.filter(c => c[0] === 'PATCH' && c[1] === '/products/pc');
+  assert.equal(patches.length, 2, 'all details first, then just the condition when Whatnot turns one down');
+  assert.deepEqual(patches[1][2].attributes.map(a => a.id), ['13483'], 'the comic condition kept');
+  assert.ok(patches[0][2].description, 'a description sent');
+  assert.equal(merchTries, 2, 'tried once more, not again and again');
+}

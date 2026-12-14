@@ -2847,7 +2847,7 @@ const WO_UI_SCRIPT_URL = 'https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@7645
 // and every JS-built fallback nav (account.js, preorders.js) already use
 // sitewide, served from Webflow's actual CDN host (not the raw S3 bucket
 // URL the Assets API returns, which isn't meant for direct browser use).
-const SITE_LOGO_URL = 'https://cdn.prod.website-files.com/65b15ee0228d06647ca7e4ce/6a7ce98ab3d4819b7565620e_the_mana_pocket_patch_1024x1024.png';
+const SITE_LOGO_URL = 'https://cdn.prod.website-files.com/65b15ee0228d06647ca7e4ce/6a7ce98ab3d4819b7565620e_the_mana_pocket_patch_1024x1024.webp';
 // On-page logo: Webflow's 500px AVIF of the same patch. The 1024px PNG above
 // was 195 MB of Webflow bandwidth in a few weeks (store, 2026-11-07); it stays
 // only as the social-share image (og:image), where AVIF isn't supported.

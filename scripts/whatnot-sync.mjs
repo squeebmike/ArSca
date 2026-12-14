@@ -47,8 +47,16 @@ export function whatnotClient(env, { fetchImpl = fetch, wait = sleep } = {}) {
 export function whatnotErrorText(r) {
   const d = r?.data || {};
   if (Array.isArray(d.detail)) return d.detail.map(e => [Array.isArray(e.loc) ? e.loc.slice(1).join('.') : '', e.msg].filter(Boolean).join(': ')).join('; ').slice(0, 300);
-  return [d.title, d.detail].filter(Boolean).join(': ').slice(0, 300) || 'Whatnot answered ' + (r?.status || 'nothing');
+  // Store, 2026-12-14: "Why do some of these not load into whatnot show?"
+  // Whatnot's "isn't ready to publish: 1 thing(s) to fix" lists each field
+  // to fix in `errors`; shown here so the panel says what is missing.
+  const list = Array.isArray(d.errors) ? d.errors.map(e => typeof e === 'string' ? e : [e?.field || e?.pointer || (Array.isArray(e?.loc) ? e.loc.slice(1).join('.') : ''), e?.message || e?.msg || e?.detail || e?.reason || e?.code].filter(Boolean).join(': ')).filter(Boolean) : [];
+  return [[d.title, d.detail].filter(Boolean).join(': '), list.join('; ')].filter(Boolean).join(' -- ').slice(0, 300) || 'Whatnot answered ' + (r?.status || 'nothing');
 }
+// The condition detail (the one Whatnot requires) -- kept when the rest of
+// an item's details are turned down, so the listing can still publish.
+const REQUIRED_ATTRIBUTE_IDS = new Set(['84', '11264', '13483']);
+const requiredAttributes = attrs => (attrs || []).filter(a => REQUIRED_ATTRIBUTE_IDS.has(String(a.id)));
 // Worth trying again later (rate limit, Whatnot down), vs. a problem with the item.
 const retryable = r => !r || r.status === 429 || r.status >= 500;
 
@@ -179,7 +187,13 @@ export async function syncWhatnotItem(api, row, item, link, { profileId, savePro
       created = await api('POST', '/products', product);
     }
     // Item details are extra: if Whatnot turns one down, list it without them.
-    if (!created.ok && created.status === 422 && want.attributes.length) { created = await api('POST', '/products', { ...product, attributes: [] }); base.detailsNote = 'Item details not accepted by Whatnot'; }
+    // (The condition stays: without it Whatnot won't publish the listing.)
+    if (!created.ok && created.status === 422 && want.attributes.length) {
+      const core = requiredAttributes(want.attributes);
+      if (core.length && core.length < want.attributes.length) created = await api('POST', '/products', { ...product, attributes: core });
+      if (!created.ok && created.status === 422) created = await api('POST', '/products', { ...product, attributes: [] });
+      base.detailsNote = 'Item details not accepted by Whatnot';
+    }
     if (!created.ok || !created.data?.id) return fail(created);
     productId = created.data.id;
     if (!savedProfile && want.profileKind && created.data.dimension_profile?.id) await saveProfileId?.(want.profileKind, String(created.data.dimension_profile.id));
@@ -200,7 +214,12 @@ export async function syncWhatnotItem(api, row, item, link, { profileId, savePro
     if (base.mediaKey !== keys.mediaKey && want.media.length) patch.media = want.media;
     if (Object.keys(patch).length) {
       let r = await api('PATCH', `/products/${encodeURIComponent(productId)}`, patch);
-      if (!r.ok && r.status === 422 && patch.attributes?.length) { r = await api('PATCH', `/products/${encodeURIComponent(productId)}`, { ...patch, attributes: undefined }); base.detailsNote = 'Item details not accepted by Whatnot'; }
+      if (!r.ok && r.status === 422 && patch.attributes?.length) {
+        const core = requiredAttributes(patch.attributes);
+        if (core.length && core.length < patch.attributes.length) r = await api('PATCH', `/products/${encodeURIComponent(productId)}`, { ...patch, attributes: core });
+        if (!r.ok && r.status === 422) r = await api('PATCH', `/products/${encodeURIComponent(productId)}`, { ...patch, attributes: undefined });
+        base.detailsNote = 'Item details not accepted by Whatnot';
+      }
       if (r.status === 404) return { link: null, retry: true, action: 'gone' };
       if (!r.ok) return fail(r);
       Object.assign(base, keys);
@@ -633,6 +652,18 @@ export async function addItemsToWhatnotShow(itemIds, showId, deps, { auction = n
       : { ...(rule ? { transaction_type: 'auction' } : {}), ...(showOnly ? { reserve_for_live: true } : {}), shows: { strategy: 'ADD', show_ids: [showId] } };
     let m = await deps.api('POST', `/merchandising/products/${encodeURIComponent(link.productId)}`, merchBody);
     if (!m.ok && showOnly && m.status === 422) { const { reserve_for_live, ...plain } = merchBody; m = await deps.api('POST', `/merchandising/products/${encodeURIComponent(link.productId)}`, plain); }
+    // "This product isn't ready to publish" (store, 2026-12-14: FOC covers
+    // left out of the show): its description, photo and details are sent
+    // again -- the condition at least -- and it is tried once more.
+    if (!m.ok && m.status === 422 && /ready to publish/i.test(whatnotErrorText(m))) {
+      const want = whatnotDesired(row, deps.shape(row), { autoTitles: deps.listingSettings?.autoTitles !== false });
+      const path = `/products/${encodeURIComponent(link.productId)}`;
+      const fix = { description: want.description, ...(want.media.length ? { media: want.media } : {}) };
+      let p = await deps.api('PATCH', path, { ...fix, attributes: want.attributes });
+      if (!p.ok && p.status === 422) p = await deps.api('PATCH', path, { ...fix, attributes: requiredAttributes(want.attributes) });
+      if (p.ok) m = await deps.api('POST', `/merchandising/products/${encodeURIComponent(link.productId)}`, merchBody);
+      if (!m.ok && showOnly && m.status === 422) { const { reserve_for_live, ...plain } = merchBody; m = await deps.api('POST', `/merchandising/products/${encodeURIComponent(link.productId)}`, plain); }
+    }
     if (m.ok && rule) {
       const priced = await deps.api('PATCH', `/products/${encodeURIComponent(link.productId)}/variants`, { variants: [{ id: link.variantId, price: money(start) }] });
       // Still an auction in the show: listed for the after-show return to the shop.

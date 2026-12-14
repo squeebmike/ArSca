@@ -237,7 +237,8 @@ assert.equal(r.link.error, 'title: String too long');
   let tries = 0;
   const picky = async (m, path, body) => { if (m === 'PATCH' && /^\/products\/p\d+$/.test(path)) { tries++; return body.attributes ? { ok: false, status: 422, data: { detail: [{ loc: ['body', 'attributes'], msg: 'bad' }] } } : { ok: true, status: 200, data: {} }; } return w.api(m, path, body); };
   r = await syncWhatnotItem(picky, row({ name: 'New name' }), shape(row({ name: 'New name' })), r.link, opts);
-  assert.equal(tries, 2); assert.equal(r.link.detailsNote, 'Item details not accepted by Whatnot'); assert.equal(r.link.error, undefined);
+  // All details, then just the condition (Whatnot needs it to publish), then none.
+  assert.equal(tries, 3); assert.equal(r.link.detailsNote, 'Item details not accepted by Whatnot'); assert.equal(r.link.error, undefined);
 }
 
 // Orders: each item recorded once, through record-external-sale.
