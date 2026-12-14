@@ -221,3 +221,13 @@ console.log('pricecharting cover-price fallback checks passed');
 // A product PriceCharting doesn't have is a real "no price", not a pause to wait out.
 assert.equal(TRANSIENT_LOOKUP.test('No such product (PriceCharting HTTP 404)'), false);
 assert.equal(TRANSIENT_LOOKUP.test('Price provider temporarily paused (PriceCharting HTTP 429)'), true);
+
+// Store, 2026-12-14: "Are we doing the ones that say sold out also? We should
+// only do in stock books" -- none left: not priced.
+{
+  const { syncKind: kindOf } = await import('../scripts/pricecharting-daily-sync.mjs');
+  assert.equal(kindOf({ status: 'in_stock', data: { category: 'Comic', quantity: 0 } }), '');
+  assert.equal(kindOf({ status: 'in_stock', data: { category: 'Comic', quantity: 2 } }), 'comic');
+  assert.equal(kindOf({ status: 'in_stock', data: { category: 'Comic' } }), 'comic', 'no count saved: one');
+  assert.equal(kindOf({ status: 'sold', data: { category: 'Comic', quantity: 1 } }), '');
+}
