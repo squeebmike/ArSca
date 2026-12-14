@@ -902,8 +902,9 @@ async function focLoadAutoListQueue(){
   catch(e){focListWeekState.queue=focListWeekState.queue||[];}
 }
 function focQueuedFor(skuId){ return (focListWeekState.queue||[]).find(function(q){return (q.skuIds||[]).indexOf(skuId)>=0;})||null; }
-async function openFocListWeek(){
+async function openFocListWeek(fromCart){
   if(!state.cycle)return;
+  if(fromCart!==true)focListWeekState.afterCart='';
   busy('Sorting this week\'s covers…');
   try{var data=await api('/foc/admin/cycles?store_id='+encodeURIComponent(getActiveStoreId())+'&cycle_id='+encodeURIComponent(state.cycle.id));state.cycle=data.cycle;state.families=data.families||[];}catch(e){}
   if(!focListWeekState.policies){
@@ -939,6 +940,7 @@ function renderFocListWeek(){
   var parts=[listings?listings+' NEW LISTING'+(listings===1?'':'S'):'',adds?'ADD '+adds+' COVER'+(adds===1?'':'S')+' TO LIVE LISTINGS':'',toQueue?'QUEUE '+toQueue+' FOR LATER':''].filter(Boolean);
   var label=parts.length?'📤 '+parts.join(' + '):'NOTHING TO LIST';
   host.innerHTML='<section class="foc-hero"><div class="foc-toolbar"><button class="hbtn" onclick="openFocCycle(\''+esc(state.cycle.id)+'\')">← COVER WALL</button><button class="hbtn" onclick="openFocListWeek()">↻ REFRESH</button></div>'+
+    (focListWeekState.afterCart?'<div class="panel" style="margin-top:10px;padding:12px 16px;border-color:rgba(255,209,102,.45)"><div style="font:900 12px \'Orbitron\',monospace;color:var(--gold);letter-spacing:1px">ORDER UPLOADED -- THESE STILL NEED AN EBAY LISTING</div><div style="font:10px/1.6 var(--font-mono);color:var(--dim);margin-top:4px">Check prices, quantities and weights below, pick the shipping policy, then press the green list button. <a href="#" onclick="openFocReview();return false" style="color:var(--blue)">Back to the FOC review</a></div></div>'+focListWeekState.afterCart:'')+
     '<div style="font:900 20px/1.1 \'Orbitron\',monospace;color:var(--text);margin-top:10px">List this week on eBay · '+esc(displayDate(state.cycle.foc_date))+'</div>'+
     '<div style="font:10px/1.6 var(--font-mono);color:var(--dim);margin-top:4px">Everything that can go on eBay now is under READY. Each listing uses your Comic template, presale title and bar, Gemini box size and the shipping policy below -- the same as listing one by one. Too-early covers are built now and list themselves on their eBay presale date.</div>'+
     '<div class="foc-toolbar" style="margin-top:10px;align-items:end;flex-wrap:wrap">'+
@@ -2877,6 +2879,14 @@ async function handleFocPrhCartImportFile(event){
     renderFocReview();
     var resultHostAfterRefresh=document.getElementById('foc-prh-cart-result');
     if(resultHostAfterRefresh)resultHostAfterRefresh.innerHTML=focPrhCartResultHtml(d);
+    // Store ask: after the order upload, pop up the books that still need an
+    // eBay listing, with their price / quantity / weight boxes, so nothing
+    // ordered is left off eBay. Website-only imports leave eBay alone.
+    if(!d.websiteOnly){
+      var cartPlan=focListWeekPlan(state.families);
+      var cartTodo=cartPlan.groups.length+cartPlan.singles.length+cartPlan.adds.length+cartPlan.needPrice.length+cartPlan.tooEarly.length;
+      if(cartTodo){focListWeekState.afterCart=focPrhCartResultHtml(d);await openFocListWeek(true);}
+    }
   }catch(e){if(status)status.textContent='';toast_dash('Could not import the order: '+e.message);}
 }
 // MATCH EBAY TO ORDER: the order upload's eBay step again, from the order
