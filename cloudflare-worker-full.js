@@ -3,6 +3,7 @@ import { packageFor } from './scripts/shipping-package.mjs';
 import { newArrivalsEmail } from './scripts/new-arrivals-email.mjs';
 import { focWeekEmail, focWeekPicks, upcomingFocCycles, isFocWeekEmailHour } from './scripts/foc-week-email.mjs';
 import { cleanSignup, signupConfirmEmail, signupPage, articleBookIndex, SIGNUP_TTL_SECONDS } from './scripts/new-arrivals-signup.mjs';
+import { contactPageBody, contactJsonLd } from './scripts/contact-page.mjs';
 import {handleMtgLearning, loadRules as loadMtgRules, retrieveRules as retrieveMtgRules, fuzzyCardLookup as mtgFuzzyCard} from './scripts/mtg-judge.mjs';
 import {handleDeckLab} from './scripts/mtg/deck-lab-page.mjs';
 import {DeckLabRoom,handleDeckLabRooms} from './scripts/mtg/deck-lab-room.mjs';
@@ -9599,6 +9600,17 @@ async function routeRequest(request, env, ctx) {
       return response;
     }
 
+    // GET /contact -- phone, text, email, town and social links.
+    if (url.pathname === '/contact' && request.method === 'GET') {
+      const response = mtgHtmlResponse(mtgPageShell({
+        title: 'Contact Us | The Mana Pocket',
+        description: 'Call or text (360) 525-1996 or email The Mana Pocket with questions about orders, comic preorders, cards and comics.',
+        canonicalPath: '/contact', jsonLd: contactJsonLd(), bodyHtml: contactPageBody(mtgEscapeHtml),
+      }));
+      response.headers.set('Cache-Control', 'public, max-age=3600');
+      return response;
+    }
+
     // GET /faq -- real FAQPage schema, eligible for Google's FAQ rich result.
     if (url.pathname === '/faq' && request.method === 'GET') {
       const response = mtgHtmlResponse(renderFaqPage());
@@ -9718,7 +9730,7 @@ async function routeRequest(request, env, ctx) {
       // 'other' is a low-value catch-all bucket -- both routes still work if
       // visited directly, just not worth asking Google to index separately.
       const skippedCategorySlugs = ['supplies', 'other'];
-      const staticUrls = [...pocketGuidePaths, '/faq', '/links', '/news', '/dougvana-print', '/category', '/preorders/catalog', '/pokemon', '/mtg', '/mtg-rules', '/mtg-judge', '/deck-lab', '/pokemon/checklists/delta-reign', '/comic-new-releases-the-mana-pocket', ...(await articleSitemapPaths(env)), ...Object.keys(CATEGORY_LANDING_LABELS).filter(slug => !skippedCategorySlugs.includes(slug)).map(slug => categoryLandingHref(slug))]
+      const staticUrls = [...pocketGuidePaths, '/faq', '/contact', '/links', '/news', '/dougvana-print', '/category', '/preorders/catalog', '/pokemon', '/mtg', '/mtg-rules', '/mtg-judge', '/deck-lab', '/pokemon/checklists/delta-reign', '/comic-new-releases-the-mana-pocket', ...(await articleSitemapPaths(env)), ...Object.keys(CATEGORY_LANDING_LABELS).filter(slug => !skippedCategorySlugs.includes(slug)).map(slug => categoryLandingHref(slug))]
         .map(path => `<url><loc>https://www.themanapocket.com${path}</loc></url>`).join('');
       const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${staticUrls}</urlset>`;
       return new Response(xml, { headers: { 'Content-Type': 'application/xml;charset=UTF-8', 'Cache-Control': 'public, max-age=3600' } });
