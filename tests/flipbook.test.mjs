@@ -150,6 +150,6 @@ console.log('Cover vs cover says GRAB: passed');
   const NOT_COMIC = new Function(code.join('\n') + '\nreturn NOT_COMIC;')();
   for (const t of ["Love Ignited 2027 Bazzlebonez Ashcan 20-Copy Pack 1:5", "MARVEL GRAPHIC COMIC BOX: MARCH 2027 MARVEL UNIVERSE A [BUNDLES OF 5]", 'MARVEL PREVIEWS #65', 'COMIC SHOP NEWS #2057 (BUNDLE OF 100) (NET)'])
     assert.ok(NOT_COMIC.test(t), 'left out: ' + t);
-  for (const t of ['AVENGERS #3', 'AMAZING SPIDER-MAN #10 FACSIMILE EDITION', 'BOOK OF NOSFERATU #2 (OF 4)', 'DUNGEON CRAWLER CARL #1 CVR A'])
+  for (const t of ['AVENGERS #3', 'AMAZING SPIDER-MAN #10 FACSIMILE EDITION', 'BOOK OF NOSFERATU #2 (OF 4)', 'DUNGEON CRAWLER CARL #1 CVR A', 'VAMPIRELLA (2026) #5 CVRS W&X DYNAMITE COM SUSPIRIA (BUNDLE OF 2) VAR'])
     assert.ok(!NOT_COMIC.test(t), 'stays: ' + t);
 }

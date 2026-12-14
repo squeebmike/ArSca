@@ -293,7 +293,7 @@
     // FACSIMILE EDITION and two EC TORTURED HEARTS covers) -- only a collected book or a bundle with a number is left out.
     // Never a comic, number or not (store, 2026-12-14: FOC 12/21 showed two Love Ignited 20-copy packs, two Marvel
     // Graphic Comic Box bundles and Marvel Previews #65 on "cover coming soon" cards).
-    const NOT_COMIC_EVER=/\b(\d+-COPY PACK|COPY PACK|COMIC BOX|BUNDLES? OF \d+|PREVIEWS)\b/i;
+    const NOT_COMIC_EVER=/\b(\d+-COPY PACK|COPY PACK|COMIC BOX|BUNDLES OF \d+|PREVIEWS)\b/i;
     const NOT_COMIC={test:t=>NOT_COMIC_EVER.test(t)||NOT_COMIC_WORDS.test(t)&&(!/#\s?\d/.test(t)||/\b(TP|HC|GN|OMNIBUS|TRADE PAPERBACK|HARDCOVER|BOX SET|BUNDLE OF \d+)\b/i.test(t))};
     const flipBooks=async()=>{const {sb,id}=fbSb();await fbWeeks();const week=host.querySelector('#fb-week').value,dist=host.querySelector('#fb-dist').value,comics=host.querySelector('#fb-comics').checked;
       if(!week)throw Error('No FOC weeks loaded yet (import a FOC list first).');
