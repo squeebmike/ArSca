@@ -1400,6 +1400,34 @@ export function createDeckLabServerEngine(){
    const first=effects(graveBonus[1]),bonus=effects(graveBonus[2]);
    if(first&&bonus&&!bonus.target)return {...first,effects:[...first.effects,...bonus.effects.map(e=>({...e,requiresGraveCast:true}))]};
   }
+  const seatRule=/^For each (opponent|player), (.+)$/i.exec(text);
+  if(seatRule){
+   const scope=seatRule[1].toLowerCase(),body=seatRule[2];
+   const make=(noun,perSeat,tail=[])=>{
+    const filter=permanentTarget(noun);
+    return filter?{target:'each-seat',eachSeat:{scope,filter,perSeat},effects:tail}:null;
+   };
+   const removal=/^(destroy|exile) up to one (other )?target (.+?) (?:that player|that opponent) controls( until CARDNAME leaves the battlefield)?\.?$/i.exec(body);
+   if(removal){
+    const action=removal[1].toLowerCase();
+    if(!removal[4]||action==='exile')return make((removal[2]||'')+removal[3],[{t:removal[4]?'exileUntil':action}]);
+   }
+   const tapped=/^tap up to one target (.+?) (?:that player|that opponent) controls\. Put (a|one|two|three|X|9999|\d+) stun counters? on each of (?:them|those (?:creatures|permanents))(?: and you gain (?:X|9999) life, where X is (?:the number of )?(.+?))?\.?$/i.exec(body);
+   if(tapped){
+    const count=tapped[3]&&countSpec(tapped[3]),n=/^(?:X|9999)$/i.test(tapped[2])?count&&COUNT:num(tapped[2]);
+    if(n)return make(tapped[1],[{t:'tap'},{t:'namedCounters',counters:{stun:n},countSpec:count}],count?[{t:'gain',n:COUNT,countSpec:count}]:[]);
+   }
+   const counters=/^put (?:X|9999) (\+1\/\+1|-1\/-1) counters on up to one target (.+?) that (?:player|opponent) controls, where X is (.+?)\.?$/i.exec(body);
+   if(counters){
+    const countSpecValue=countSpec(counters[3]);
+    if(countSpecValue)return make(counters[2],[{t:'namedCounters',counters:{[counters[1]]:COUNT},countSpec:countSpecValue}]);
+   }
+   const library=/^put up to one target (.+?) that (?:player|opponent) controls into its owner['’]s library third from the top\.?$/i.exec(body);
+   if(library)return make(library[1],[{t:'libraryPosition',to:'third from the top'}]);
+   const command=/^gain control of up to one target creature that (?:player|opponent) controls with mana value (\d+) or less until end of turn\. Untap those creatures\. Until end of turn, they become Warriors in addition to their other types and gain haste\.?$/i.exec(body);
+   if(command)return make('creature with mana value '+command[1]+' or less',[{t:'controlUntilEnd'},{t:'untapTarget'},
+    {t:'addTemporarySubtype',type:'Warrior'},{t:'pump',p:0,q:0,kw:['haste']}]);
+  }
   const nextCreature=/^When you next cast a creature spell this turn, (?:that creature enters with an additional \+1\/\+1 counter on it|it gains haste until end of turn)\.?$/i.exec(text);
   if(nextCreature)return {target:null,effects:[{t:'temporaryEvent',phase:'cast',kind:'creature',once:true,r:{text,
    effects:[{t:'markSpellArrival',counter:/counter/i.test(text),haste:/haste/i.test(text)}]}}]};
@@ -5421,6 +5449,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function check(s){
   if(s.result?.reason==='Alternative win condition')return;
+  processHeldAuras(s);
   const damage=s.damageTriggers||[];s.damageTriggers=[];
   flushTapTriggers(s);lifeWatch(s);
   for(const {p,source,kind,n,rule,subject,seat} of damage)if(!s.players[p].eliminated)
@@ -5433,6 +5462,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    active.speedTrigger=false;
    queueRulesTrigger(s,s.active,{id:'speed-'+s.active,name:'Speed'},{text:'Increase your speed.',effects:[{t:'speedUp'}]});
   }
+  processHeldAuras(s);
   while(!s.pending&&s.castContinuations?.length){const L=s.castContinuations.shift();apply(s,L.p,L.source,L.rest,L.target);}
   if(!s.pending&&s.trigQueue?.length)flushTriggers(s);
   for(const [p,x] of s.players.entries())for(const c of x.field){
@@ -5467,6 +5497,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    queueRulesTrigger(s,p,c,{text:'When you control no '+plural+', sacrifice '+c.name+'.',
     effects:[{t:'depart',zone:'graveyard',entry:c.entrySerial,landDependency:true}]});
   }
+  processHeldAuras(s);
   flushTapTriggers(s);
   const cmdOut=p=>Object.values(p.commanderDamage||{}).some(n=>n>=21),out=p=>p.life<=0||(p.poison||0)>=10||cmdOut(p);
   if(s.players.length>2){for(let i=0;i<s.players.length&&!s.result;i++){const x=s.players[i];if(x.eliminated||!out(x))continue;const act=s.active===i;eliminate(s,i,x.life<=0?'Life reached zero':cmdOut(x)?'21 commander damage':'Ten poison counters');log(s,'Seat '+(i+1)+' loses the game.');if(s.blockQueue)s.blockQueue=s.blockQueue.filter(j=>j!==i);if(act&&!s.result&&s.phase!=='opening'){s.active=i;nextTurn(s);}}if(!s.result&&s.players[s.priority]?.eliminated){s.priority=nextPlayer(s,s.priority);s.passes=0;}return;}
@@ -5994,6 +6025,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='damaged-creature'||kind==='damaged-creature-opp')
    return targetsOfKind(s,p,c,kind.endsWith('-opp')?'creature-opp':'creature').filter(id=>onField(s,id)?.damagedTurn===s.turn);
   if(kind.startsWith('either:'))return [...new Set(kind.slice(7).split('|').flatMap(k=>targetsOfKind(s,p,c,k)))];
+  if(kind.startsWith('seat-permanent:')){
+   const [,seat,...filter]=kind.split(':');
+   return targetsOfKind(s,p,c,filter.join(':')).filter(id=>s.players[Number(seat)]?.field.some(f=>f.id===id));
+  }
   if(kind.startsWith('seat-creature:')){
    const seat=Number(kind.slice('seat-creature:'.length));
    return targetsOfKind(s,p,c,'creature').filter(id=>s.players[seat]?.field.some(f=>f.id===id));
@@ -7658,8 +7693,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const at=owner.library.indexOf(card);
   if(at<0)return;
-  if(position==='top'){owner.library.splice(at,1);owner.library.unshift(card);}
-  log(s,card.name+' goes on the '+position+' of its owner’s library.');
+  if(position==='top'||position==='third from the top'){
+   owner.library.splice(at,1);owner.library.splice(position==='top'?0:2,0,card);
+  }
+  log(s,card.name+(position==='third from the top'?' goes ':' goes on the ')+position+' of its owner’s library.');
  }
  function learnDone(s,p,L,id){
   const x=s.players[p],selected=x.sideboard?.find(c=>c.id===id),rest=L.rest;
@@ -7872,6 +7909,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.pending){if(L.rest.length)(s.castContinuations||=[]).push({p,source:L.source,rest:L.rest,target:L.target});return;}
    }
    apply(s,p,L.source,use&&target===undefined?[L.choice.effect,...L.rest]:L.rest,L.target);return;
+  }
+  if(L.choice.t==='heldAuraReturn'){
+   returnHeldAura(s,p,L.choice.record,id);return;
   }
   if(L.choice.t==='linkedExile'){
    const card=onField(s,id);
@@ -9783,7 +9823,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      }
     }else returnLinked(s,owner,card);
    }
-   else if(e.t==='exileUntil'&&t&&isOn(s,t)){const me=onField(s,source.id);if(!me||e.entry!==undefined&&me.entrySerial!==e.entry){log(s,source.name+' already left: nothing is exiled.');continue;}leaveField(s,t,'exile');t.heldBy=me.id;log(s,t.name+' is exiled until '+me.name+' leaves the battlefield.');}
+   else if(e.t==='exileUntil'&&t&&isOn(s,t)){const me=onField(s,source.id);if(!me||e.entry!==undefined&&me.entrySerial!==e.entry){log(s,source.name+' already left: nothing is exiled.');continue;}leaveField(s,t,'exile');if(s.players.some(player=>player.exile.includes(t)))t.heldBy=me.id;log(s,t.name+' is exiled until '+me.name+' leaves the battlefield.');}
    else if(e.t==='ownerDo'){const owner=t?.owner??tctl;if(owner>=0)apply(s,owner,source,[e.e],null);}
    else if(e.t==='bounce'&&t&&isOn(s,t)){leaveField(s,t,'hand');log(s,t.name+' returns to its owner’s hand.');}
    else if(e.t==='draw')for(let i=0;i<e.n&&!s.result;i++)draw(s,p);
@@ -9867,7 +9907,42 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.linkedExile;c.attachedTo=host;c.sick=isCreature(c);x.field.push(c);
   log(s,c.name+' returns to the battlefield.');entered(s,p,c);
  }
- function releaseHeld(s,c){for(const [i,x] of s.players.entries())for(const h of x.exile.filter(h=>h.heldBy===c.id)){x.exile.splice(x.exile.indexOf(h),1);h.heldBy=null;h.sick=true;h.tapped=false;x.field.push(h);log(s,h.name+' returns to the battlefield.');entered(s,i,h);}}
+ function releaseHeld(s,source){
+  const returning=s.players.flatMap((x,p)=>x.exile.filter(card=>card.heldBy===source.id).map(card=>({p,card})));
+  const event=s.arrivalEvent=(s.arrivalEvent||0)+1;
+  const permanents=[];
+  for(const {p,card} of returning){
+   delete card.heldBy;
+   if(support(card).kind==='aura'){
+    const ids=auraHosts(s,p,card).filter(host=>host!==source).map(host=>host.id);
+    if(ids.length)(s.heldAuraReturns||=[]).push({p,card:card.id,ids,event});
+   }else permanents.push({p,card});
+  }
+  for(const {p,card} of permanents){
+   const x=s.players[p];x.exile.splice(x.exile.indexOf(card),1);card.sick=true;card.tapped=false;card.incomingEvent=event;x.field.push(card);
+  }
+  for(const {p,card} of permanents){
+   log(s,card.name+' returns to the battlefield.');entered(s,p,card,false,null,event);
+  }
+ }
+ function returnHeldAura(s,p,record,host){
+  const x=s.players[p],card=x.exile.find(c=>c.id===record.card),recipient=attachmentHost(s,host);
+  if(!card||!recipient||!canAttachAura(s,p,card,recipient))return;
+  x.exile.splice(x.exile.indexOf(card),1);card.sick=false;card.tapped=false;card.attachedTo=host;x.field.push(card);
+  log(s,card.name+' returns attached to '+recipient.name+'.');entered(s,p,card,false,null,record.event);
+ }
+ function processHeldAuras(s){
+  while(!s.pending&&s.heldAuraReturns?.length){
+   const record=s.heldAuraReturns.shift(),p=record.p,card=s.players[p].exile.find(c=>c.id===record.card);
+   if(!card||s.players[p].eliminated)continue;
+   const hosts=auraHosts(s,p,card).filter(host=>record.ids.includes(host.id));
+   if(!hosts.length)continue;
+   if(hosts.length===1||s.mode==='bot'&&p===1){returnHeldAura(s,p,record,preferredAuraHost(s,p,card,hosts).id);continue;}
+   const choices=hosts.map(host=>({id:host.id,label:host.name}));
+   s.pending={kind:'look',mode:'effectChoice',controller:p,ids:choices.map(c=>c.id),choices,name:card.name+' · Choose what it enchants',
+    source:{id:card.id,name:card.name},choice:{t:'heldAuraReturn',record},rest:[]};
+  }
+ }
  function castMatches(k,c,kicked){const t=String(c.type_line||'').split(' // ')[0],sp=support(c);
   if(k==='any')return true;if(k==='noncreature')return !isCreature(c)&&!/\bCreature\b/.test(t);if(k==='instant-sorcery')return !!sp.isAdventure||sp.kind==='spell'||/\b(Instant|Sorcery)\b/.test(t);
   if(k==='creature')return /\bCreature\b/.test(t)&&!sp.isAdventure;if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='enchantment')return /\bEnchantment\b/.test(t);if(k==='aura')return /\bAura\b/.test(t);if(k==='aura-equip-vehicle')return /\b(Aura|Equipment|Vehicle)\b/.test(t);if(k==='aura-equip')return /\b(Aura|Equipment)\b/.test(t);
@@ -10306,7 +10381,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     choice:{t:'triggerMode',modes:r.modes,thatPlayer:r.thatPlayer},source:{id:src.id,name:src.name,sourceType:sourceTypes(src),colors:colorsOf(src),entrySerial:src.entrySerial}};
    return;
   }
-  const ab=abilityCard(s,p,src,r,r.text?String(r.text).replace(/CARDNAME/g,src.name):(String(src.oracle_text||'').split('\n').find(l=>/ enters/.test(l))||''));const ts=targets(s,p,ab);
+  if(r.eachSeat){
+   const {scope,filter,perSeat}=r.eachSeat,seats=s.players.map((_,i)=>(s.active+i)%s.players.length)
+    .filter(seat=>!s.players[seat].eliminated&&(scope==='player'||seat!==p));
+   r={...r,target:seats.map(seat=>'?seat-permanent:'+seat+':'+filter),
+    effects:[...seats.flatMap((_,slot)=>perSeat.map(effect=>({...effect,slot,...(effect.t==='exileUntil'?{entry:src.entrySerial}:{})}))),...r.effects]};
+  }
+  const ab=abilityCard(s,p,src,r,r.text?String(r.text).replace(/CARDNAME/g,src.name):(String(src.oracle_text||'').split('\n').find(l=>/ enters/.test(l))||''));
+  const picks=[];let ts=targets(s,p,ab);
+  while(Array.isArray(r.target)&&picks.length<r.target.length&&r.target[picks.length].startsWith('?')&&!ts.length){
+   picks.push(null);ts=picks.length<r.target.length?pairOptions(s,p,ab,r.target,picks):[];
+  }
   if(!ts.length){
    if(Array.isArray(r.target)&&r.target.every(k=>k.startsWith('?'))){s.stack.push({card:ab,controller:p,target:r.target.map(()=>null),ability:true});s.passes=0;if(r.dilemma)faceDilemma(s,p);return;}
    log(s,src.name+'’s ability has no legal target.');return;
@@ -10317,7 +10402,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(pair)pushTargetedAbility(s,p,ab,pair);
     return;
    }
-   s.pending={kind:'target',name:src.name+' · choose the first target',controller:p,ids:ts,ability:ab,text:ab.oracle_text,picks:[],optional:r.target[0].startsWith('?')};
+   const slot=r.target[picks.length],seat=/^\?seat-permanent:(\d+):/.exec(slot);
+   s.pending={kind:'target',name:src.name+(seat?' · choose a target for '+(Number(seat[1])===p?'you':who(s,Number(seat[1]))):' · choose target '+(picks.length+1)),
+    controller:p,ids:ts,ability:ab,text:ab.oracle_text,picks,optional:slot.startsWith('?')};
    return;
   }
   if(r.optional&&s.mode==='bot'&&p===1){
@@ -10506,7 +10593,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const picks=[...T.picks,target];
    while(picks.length<kind.length){
     T.picks=picks;T.ids=pairOptions(s,p,T.ability,kind,picks);T.optional=kind[picks.length].startsWith('?');
-    if(T.ids.length||!T.optional){T.name=T.ability.name.replace(/ · ability$/,'')+' · choose target '+(picks.length+1);return;}
+    if(T.ids.length||!T.optional){
+     const seat=/^\?seat-permanent:(\d+):/.exec(kind[picks.length]);
+     T.name=T.ability.name.replace(/ · ability$/,'')+(seat?' · choose a target for '+(Number(seat[1])===p?'you':who(s,Number(seat[1]))):' · choose target '+(picks.length+1));return;
+    }
     picks.push(null);
    }
    target=picks;

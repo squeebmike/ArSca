@@ -5658,6 +5658,47 @@ for(const remove of [false,true]){
  assert.equal(x.hand.length,2);assert.ok(x.graveyard.some(c=>c.name==='Discard one'));
 }
 
+// Each opponent has a separate optional target slot, including a seat with no legal target.
+{
+ const s=table();s.players.push({...E.clone(s.players[1]),field:[]},{...E.clone(s.players[1]),field:[]});
+ const resolve=()=>{for(let i=0;i<s.players.length;i++)E.pass(s,s.priority);};
+ const first=put(s,2,elf('Seat 3 target')),second=put(s,3,elf('Seat 4 target'));
+ const hapatra=put(s,0,creature('Hapatra, the Desert Frost','{0}',2,2,
+  'When this creature enters, for each opponent, tap up to one target creature that player controls. Put a stun counter on each of those creatures.'),'hand');
+ E.cast(s,0,hapatra.id);resolve();
+ assert.deepEqual(s.pending.picks,[null]);assert.deepEqual(s.pending.ids,[first.id]);
+ assert.throws(()=>E.targetDone(s,0,second.id),/highlighted target/);
+ E.targetDone(s,0,first.id);assert.deepEqual(s.pending.ids,[second.id]);
+ E.targetDone(s,0,null);resolve();
+ assert.ok(first.tapped);assert.equal(first.counters.stun,1);assert.ok(!second.tapped);
+}
+
+// Per-opponent selection can be declined without dropping the life-gain instruction.
+{
+ const s=table(),x=s.players[0],target=put(s,1,elf('Optional target'));
+ put(s,0,{name:'Nonbasic mana source',type_line:'Land',oracle_text:'{T}: Add {C}.'});
+ const omega=put(s,0,creature('Omega, Heartless Evolution','{0}',5,5,
+  'When this creature enters, for each opponent, tap up to one target nonland permanent that opponent controls. Put X stun counters on each of those permanents and you gain X life, where X is the number of nonbasic lands you control.'),'hand');
+ E.cast(s,0,omega.id);both(s);
+ E.targetDone(s,0,null);both(s);assert.ok(!target.tapped);assert.equal(x.life,21);
+}
+
+// An exiled Aura returning with its owner can attach to a legal creature.
+{
+ const s=table(),opponent=s.players[1];
+ s.mode='rules';
+ const host=put(s,1,elf('Original host')),other=put(s,1,elf('New host'));
+ const aura=put(s,1,{name:'Returning Aura',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nEnchanted creature gets +1/+1.'},'field',{attachedTo:host.id});
+ const celebration=put(s,0,{name:'Celebrate the Mountain-king',type_line:'Enchantment',mana_cost:'{0}',oracle_text:
+  'When this enchantment enters, for each opponent, exile up to one target nonland permanent that player controls until this enchantment leaves the battlefield.'},'hand');
+ E.cast(s,0,celebration.id);both(s);E.targetDone(s,0,aura.id);both(s);
+ assert.ok(opponent.exile.includes(aura));
+ const remove=put(s,0,{name:'Remove celebration',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target enchantment.'},'hand');
+ E.cast(s,0,remove.id,celebration.id);both(s);
+ assert.equal(s.pending.controller,1);E.lookDone(s,1,[other.id]);assert.ok(opponent.field.includes(aura));
+ assert.equal(aura.attachedTo,other.id);assert.equal(E.pw(other),3);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
