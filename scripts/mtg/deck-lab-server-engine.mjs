@@ -2371,6 +2371,8 @@ export function createDeckLabServerEngine(){
   if(/^you gained and lost life this turn$/i.test(text))return {kind:'gainedAndLostLife'};
   if(/^CARDNAME has (?:a counter|one or more counters) on (?:it|him|her)$/i.test(text))return {kind:'sourceAnyCounter'};
   if(/^you(?:['’]ve)? cast a noncreature spell this turn$/i.test(text))return {kind:'castNoncreature'};
+  if(/^you(?:['’]ve)? cast an instant or sorcery spell this turn$/i.test(text))return {kind:'castInstantSorcery'};
+  if(m=/^you(?:['’]ve)? sacrificed an? (artifact|creature|enchantment|land|permanent|Food|Clue|Treasure|Blood) this turn$/i.exec(text))return {kind:'sacrificedThisTurn',type:m[1]};
   if(/^an opponent has more life than you$/i.test(text))return {kind:'opponentMore',key:'life'};
   if(/^an opponent has more cards in hand than you$/i.test(text))return {kind:'opponentMore',key:'hand'};
   if(m=/^(?:there are )?(\w+) or more (creature|land|artifact|instant|sorcery) cards? (?:are )?in your graveyard$/i.exec(text)){
@@ -7929,6 +7931,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function sacrificePermanent(s,c,watchers,foodBatch=new Set()){
   const p=s.players.findIndex(x=>x.field.includes(c));
   if(p<0)return;
+  {const x=s.players[p];if(x.sacrificedTurn!==s.turn){x.sacrificedTurn=s.turn;x.sacrificedTypes=[];}x.sacrificedTypes.push(sourceTypes(c));}
   const observers=watchers||hooksOf(s.players[p],'sacrificed');
   const events=observers.filter(({f,h})=>h.self?f===c:(!h.spec.other||f!==c)&&matchesPermanent(s,c,h.spec));
   const food=/\bFood\b/.test(sourceTypes(c).split('—')[1]||'')?hooksOf(s.players[p],'foodSacrifice'):[];
@@ -9822,6 +9825,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'graveSpec': return x.graveyard.filter(c=>cardMatchesSpec(c,cond.spec)).length>=cond.n;
    case 'controlFilter': return x.field.filter(c=>(!cond.other||c.id!==source.id)&&matchesPermanent(s,c,cond.spec)).length>=cond.n;
    case 'castNoncreature': return x.noncreatureCastTurn===s.turn;
+   case 'castInstantSorcery': return x.isCastTurn===s.turn&&x.isCasts>0;
+   case 'sacrificedThisTurn': return x.sacrificedTurn===s.turn&&(cond.type==='permanent'||x.sacrificedTypes.some(t=>new RegExp('\\b'+cond.type+'\\b','i').test(t)));
    case 'opponentMore': return s.players.some(y=>y!==x&&!y.eliminated&&(cond.key==='hand'?y.hand.length>x.hand.length:y.life>x.life));
    case 'controlWithCounter': return x.field.some(c=>(!cond.other||c.id!==source.id)&&c.counters?.[cond.key]>0&&matchesPermanent(s,c,cond.spec));
    case 'globalGraveEntries': return s.players.reduce((n,y)=>n+(y.graveArrivals?.turn===s.turn?

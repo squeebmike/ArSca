@@ -389,4 +389,20 @@ for(const [rule,good,bad] of [
   if(ok){E.cast(s,0,c.id);assert.ok(rock.tapped,rule);}else assert.throws(()=>E.cast(s,0,c.id),undefined,rule);
  }
 }
+// "Activate only if you've cast an instant or sorcery spell this turn."
+{
+ const s=table(),x=s.players[0];
+ const trove=put(s,0,{name:'Potion Trove',type_line:'Artifact',mana_cost:'{3}',oracle_text:"{T}: You gain 2 life. Activate only if you've cast an instant or sorcery spell this turn."});auto(trove);
+ assert.throws(()=>E.activate(s,0,trove.id,0));
+ const bolt=put(s,0,{name:'Tiny Spark',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,bolt.id);both(s);
+ const life=x.life;E.activate(s,0,trove.id,0);both(s);assert.equal(x.life,life+2);
+}
+// "Activate only if you've sacrificed an artifact this turn."
+{
+ const s=table(),x=s.players[0];
+ const satchel=put(s,0,{name:'Satchel',type_line:'Artifact',mana_cost:'{2}',oracle_text:"{T}: Create a 1/1 colorless Thopter artifact creature token with flying. Activate only if you've sacrificed an artifact this turn."});auto(satchel);
+ assert.throws(()=>E.activate(s,0,satchel.id,0));
+ const pot=put(s,0,{name:'Pot',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{0}, Sacrifice CARDNAME: You gain 1 life.'});E.activate(s,0,pot.id,0);both(s);
+ E.activate(s,0,satchel.id,0);both(s);assert.ok(x.field.some(c=>c.token&&/Thopter/.test(c.name+c.type_line)));
+}
 console.log('deck-lab standard batch ok');
