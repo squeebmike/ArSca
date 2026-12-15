@@ -32,6 +32,8 @@ const physicalCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[
 const myCast=id=>{
  const c=physicalCast(id);
  if(!c)return c;
+ if(intent?.alt==='freeCast'&&intent.adventure)return advView(c);
+ if(intent?.alt==='freeCast'&&intent.face)return {...c,face:intent.face};
  if(intent?.fuse)return Engine.fusedView(c);
  if(intent?.faceDown)return Engine.faceDownView(c);
  if(intent?.alt==='prototype')return Engine.prototypeView(c);
@@ -43,9 +45,9 @@ function canPlay(c,p=0,zone='hand',opts){
  if(opts?.alt==='awaken')c=Engine.awakenView(c);
  if(opts?.faceDown){const raw=physicalCast(c.id);return rulesTable()&&p===0&&!!raw&&Engine.canCastFaceDown(state,0,raw);}
  if(opts?.offer)return rulesTable()&&Engine.offerFaces(state,p,c).some(f=>f.face===(opts.face||0)&&!!f.adventure===!!opts.adventure&&f.alt===opts.alt)&&Engine.modesNow(state,p,c).length>0;
- if(zone==='exile'&&c.onAdventure)return p===0&&advReady(c);
- if(zone==='hand'&&p===0&&!c.face&&Engine.support(c).modal){if(!rulesTable()||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;return faceOk(c,0)||faceOk(c,1);}
- if(zone==='hand'&&p===0&&!c.abilityProfile&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
+ if(zone==='exile'&&c.onAdventure&&opts?.alt!=='freeCast')return p===0&&advReady(c);
+ if(zone==='hand'&&p===0&&!c.face&&!opts?.alt&&Engine.support(c).modal){if(!rulesTable()||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;return faceOk(c,0)||faceOk(c,1);}
+ if(zone==='hand'&&p===0&&!c.abilityProfile&&!opts?.alt&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
  const extra=Engine.extraChoices(state,p,c,opts);
  if(extra&&extra.length<Engine.extraPickCount(c,opts))return false;
  const permitted=zone==='hand'||zone==='commandZone'&&c.isCommander||zone==='exile'&&(Engine.exileCastable(state,c,p)||opts?.alt==='airbend'&&c.airbent)&&!Engine.isLand(c)||zone==='library'&&Engine.topPermission(state,p,state.players[p].library[0])||
@@ -90,7 +92,7 @@ function beginCast(c,target=null,picked=false,opts={}){
  if(!c)return;
  const zone=castZone(c);if(!canPlay(c,0,zone,opts))return;
  if(zone!=='library'&&!picked&&!c.face&&Engine.support(c).modal){intent={id:c.id,name:c.name,needsSide:true,modal:true,payment:[],target:null};render();return;}
- if(zone==='hand'&&Engine.support(c).adventure&&!c.abilityProfile){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
+ if(zone==='hand'&&Engine.support(c).adventure&&!c.abilityProfile&&opts.alt!=='freeCast'){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
  if(opts.grave==='harmonize')opts={...opts,harmony:Engine.harmonizePlan(state,0,c,target,opts)};
  const prof=Engine.support(c),striveCount=prof.strive?Math.min(1,Engine.striveTargets(state,0,c).length):null;
  intent={striveCount,id:c.id,name:c.name,fuse:opts.fuse,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,behold:opts.behold,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
@@ -585,6 +587,13 @@ function cardActions(c,zone,button){
   button('Cast face down {3} · '+prof.conceal.kind,()=>beginCast(c,null,true,{faceDown:true}),Engine.canCastFaceDown(state,0,c));
  if(zone==='field'&&c.hiddenFace)for(const {kind,cost} of Engine.turnUpOptions(state,0,c))
   button('Turn face up '+cost+' · '+(kind==='mana'?'mana cost':kind),()=>act(()=>Engine.turnFaceUp(state,0,c.id,kind)),!!Engine.turnUpCost(state,0,c,kind));
+ if(['hand','exile','library','commandZone'].includes(zone)&&myCast(c.id)){
+  const opts={alt:'freeCast'},views=[{card:c,label:c.card_faces?.[0]?.name}];
+  if(prof.modal&&(zone==='hand'||prof.room))views.push({card:{...c,face:1},label:c.card_faces[1].name});
+  if(prof.adventure&&zone==='hand')views.push({card:advView(c),label:prof.adventure.advName});
+  for(const {card,label} of views)if(Engine.canAlt(state,0,card,'freeCast'))
+   button('Cast '+(label?label+' ':'')+'without paying mana cost',()=>beginCast(card,null,true,opts),canPlay(card,0,zone,opts));
+ }
  if(prof.flexPay&&['hand','exile','library','commandZone'].includes(zone)&&myCast(c.id)){
   const opts={alt:'flexPay'};button('Cast · '+prof.flexPay.label,()=>beginCast(c,null,true,opts),canPlay(c,0,zone,opts));
  }

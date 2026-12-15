@@ -5072,6 +5072,35 @@ for(const death of [false,true]){
  E.activate(s,0,matrix.id,1,vehicle.id);both(s);assert.ok(E.isCreature(vehicle));assert.equal(E.pw(vehicle),4);
 }
 
+// Free casting waives only the mana cost and cannot choose a positive X.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Omniscience',type_line:'Enchantment',oracle_text:'You may cast spells from your hand without paying their mana costs.'});
+ const spell=put(s,0,{name:'Paid draw',type_line:'Sorcery',mana_cost:'{X}{U}',oracle_text:
+  'As an additional cost to cast this spell, discard a card.\nDraw X cards.'},'hand');
+ const discard=put(s,0,forest,'hand');
+ assert.ok(E.canAlt(s,0,spell,'freeCast'));assert.equal(E.maxX(s,0,spell,null,{alt:'freeCast'}),0);
+ assert.throws(()=>E.cast(s,0,spell.id,null,null,{alt:'freeCast'}),/discard/);
+ E.cast(s,0,spell.id,null,null,{alt:'freeCast',extra:discard.id,x:4});
+ assert.equal(s.stack.at(-1).x,0);both(s);assert.equal(x.hand.length,0);assert.ok(x.graveyard.includes(discard));
+}
+
+// Warped Space needs a separate permission to cast from exile and can waive the cost once.
+{
+ const s=table(),x=s.players[0];
+ const building=put(s,0,room(['Charred Foyer','{0}',
+  'At the beginning of your upkeep, exile the top card of your library. You may play it this turn.'],
+  ['Warped Space','{0}','Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast from exile.']),
+  'field',{roomDoors:2});
+ const offer={name:'Exiled spell',type_line:'Sorcery',mana_cost:'{9}',oracle_text:'Draw a card.'};
+ const permitted=put(s,0,offer,'exile',{mayPlay:s.turn}),second=put(s,0,offer,'exile',{mayPlay:s.turn});
+ const unavailable=put(s,0,offer,'exile');
+ assert.equal(E.canAlt(s,0,unavailable,'freeCast'),false);assert.ok(E.canAlt(s,0,permitted,'freeCast'));
+ E.cast(s,0,permitted.id,null,null,{alt:'freeCast'});both(s);
+ assert.equal(building.freeCastUsedTurn,s.turn);assert.equal(E.canAlt(s,0,second,'freeCast'),false);
+ assert.ok(x.graveyard.includes(permitted)&&x.exile.includes(second));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
