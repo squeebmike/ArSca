@@ -615,6 +615,59 @@ for(const kicked of [false,true]){
  assert.equal(E.pw(tyrant),3);
 }
 
+// Molten Collapse checks descent as it is cast and binds separate targets to the chosen modes.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ lands(s,0,swamp,1);lands(s,0,mountain,1);
+ const spell=put(s,0,{name:'Molten Collapse',type_line:'Sorcery',mana_cost:'{B}{R}',
+  oracle_text:'Choose one. If you descended this turn, you may choose both instead.\n• Destroy target creature or planeswalker.\n• Destroy target noncreature, nonland permanent with mana value 1 or less.'},'hand');
+ const victim=put(s,1,elf()),artifact=put(s,1,{name:'Stone',type_line:'Artifact',mana_cost:'{1}',cmc:1});
+ const mill=put(s,0,{name:'Mill',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You mill one card.'},'hand');
+ x.library.unshift({...forest,id:'descent-land',owner:0});
+ assert.equal(kind(spell),'spell');assert.equal(E.modeLimit(s,0,spell),1);
+ assert.throws(()=>E.cast(s,0,spell.id,[victim.id,artifact.id],null,{mode:[0,1]}),/Choose a mode/);
+ E.cast(s,0,mill.id);both(s);
+ assert.equal(E.modeLimit(s,0,spell),2);
+ E.cast(s,0,spell.id,[victim.id,artifact.id],null,{mode:[0,1]});both(s);
+ assert.ok(y.graveyard.includes(victim));assert.ok(y.graveyard.includes(artifact));
+}
+
+// Wail counts permanent cards and retains all selected modes even if its graveyard shrinks.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ lands(s,0,island,1);lands(s,0,swamp,1);
+ const spell=put(s,0,{name:'Wail of the Forgotten',type_line:'Sorcery',mana_cost:'{U}{B}',keywords:['Descend'],
+  oracle_text:"Descend 8 — Choose one. If there are eight or more permanent cards in your graveyard as you cast this spell, choose one or more instead.\n• Return target nonland permanent to its owner's hand.\n• Target opponent discards a card.\n• Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard."},'hand');
+ const victim=put(s,1,elf('Bounce target')),discard=put(s,1,elf('Discard choice'),'hand');
+ const top=x.library.slice(0,3);
+ for(let i=0;i<7;i++)put(s,0,forest,'graveyard');
+ put(s,0,{name:'Instant',type_line:'Instant'},'graveyard');
+ assert.equal(kind(spell),'spell');assert.equal(E.modeLimit(s,0,spell),1);
+ put(s,0,forest,'graveyard');
+ assert.equal(E.modeLimit(s,0,spell),3);
+ E.cast(s,0,spell.id,[victim.id,'player1'],null,{mode:[0,1,2]});
+ x.exile.push(...x.graveyard.splice(0));
+ both(s);
+ assert.equal(y.hand.length,1);assert.ok(y.graveyard.includes(discard)||y.graveyard.includes(victim));
+ E.lookDone(s,0,[top[0].id]);
+ assert.ok(x.hand.includes(top[0]));assert.ok(top.slice(1).every(card=>x.graveyard.includes(card)));
+}
+
+// Delirium counts distinct card types and the three effects resolve in their printed order.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ lands(s,0,swamp,2);
+ const spell=put(s,0,{name:"Let's Play a Game",type_line:'Sorcery',mana_cost:'{3}{B}',keywords:['Delirium'],
+  oracle_text:'Delirium — Choose one. If there are four or more card types among cards in your graveyard, choose one or more instead.\n• Creatures your opponents control get -1/-1 until end of turn.\n• Each opponent discards two cards.\n• Each opponent loses 3 life and you gain 3 life.'},'hand');
+ const victim=put(s,1,elf('Opposing creature',2,2));put(s,1,elf('Discard choice'),'hand');
+ put(s,0,{...elf(),type_line:'Artifact Creature — Construct'},'graveyard');put(s,0,forest,'graveyard');
+ assert.equal(kind(spell),'spell');assert.equal(E.modeLimit(s,0,spell),1);
+ put(s,0,{name:'Instant',type_line:'Instant'},'graveyard');lands(s,0,swamp,2);
+ assert.equal(E.modeLimit(s,0,spell),3);
+ E.cast(s,0,spell.id,null,null,{mode:[0,1,2]});both(s);
+ assert.equal(E.tg(victim),1);assert.equal(y.hand.length,0);assert.equal(y.life,17);assert.equal(x.life,23);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
