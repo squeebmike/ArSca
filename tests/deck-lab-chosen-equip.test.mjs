@@ -795,6 +795,88 @@ for(const sacrifice of [false,true]){
  assert.equal(E.pw(target),3);assert.ok(E.has(target,'first strike'));assert.ok(E.has(target,'double strike'));
 }
 
+// Activating exhaust triggers both the battlefield token maker and the graveyard return.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,6);
+ const buggy=put(s,0,creature('Rocketeer Boostbuggy','{R}{G}',2,3,
+  'Whenever this Vehicle attacks, create a Treasure token.\nExhaust — {3}: This Vehicle becomes an artifact creature. Put a +1/+1 counter on it.\nCrew 1','Artifact — Vehicle'));
+ const rangers=put(s,0,creature("Rangers' Aetherhive",'{3}{G}',3,3,
+  'Vigilance\nWhenever you activate an exhaust ability, create a 1/1 colorless Thopter artifact creature token with flying.\nCrew 1','Artifact — Vehicle'));
+ const expert=put(s,0,creature('Afterburner Expert','{2}{G}',4,2,
+  'Exhaust — {2}{G}{G}: Put two +1/+1 counters on this creature.\nWhenever you activate an exhaust ability, return this card from your graveyard to the battlefield.'),'graveyard');
+ assert.equal(kind(buggy),'permanent');assert.equal(kind(rangers),'permanent');assert.equal(kind(expert),'creature');
+ assert.equal(E.isCreature(buggy),false);
+ E.activate(s,0,buggy.id,0);
+ assert.equal(s.stack.length,3);assert.equal(E.isCreature(buggy),false);
+ while(s.stack.length)both(s);
+ assert.ok(x.field.includes(expert));assert.ok(x.field.some(c=>c.token&&c.name==='Thopter token'));
+ assert.equal(E.isCreature(buggy),true);assert.equal(E.pw(buggy),3);assert.equal(E.canActivate(s,0,buggy,0),false);
+ s.phase='end';both(s);assert.equal(E.isCreature(buggy),true);
+}
+
+// The Mechcycle cannot tap an already tapped Vehicle and counts each other Mount or Vehicle once.
+{
+ const s=table(),mech=put(s,0,creature('Spire Mechcycle','{4}{R}',5,4,
+  'Haste\nExhaust — Tap another untapped Mount or Vehicle you control: This Vehicle becomes an artifact creature. Put a +1/+1 counter on it for each Mount and/or Vehicle you control other than this Vehicle.\nCrew 2','Artifact — Vehicle'));
+ const mount=put(s,0,creature('Mount fixture','{0}',2,2,'','Creature — Mount'));
+ const tapped=put(s,0,creature('Other vehicle','{0}',3,3,'Crew 1','Artifact — Vehicle'),'field',{tapped:true});
+ assert.equal(kind(mech),'permanent');
+ E.activate(s,0,mech.id,0);
+ assert.deepEqual(s.pending?.ids,[mount.id]);assert.throws(()=>E.lookDone(s,0,[tapped.id]));
+ E.lookDone(s,0,[mount.id]);both(s);
+ assert.ok(mount.tapped);assert.equal(mech.counters?.['+1/+1'],2);
+}
+
+// A temporary animation wears off at cleanup and leaves its counters in place.
+{
+ const s=table(),car=put(s,0,creature('Voyager Glidecar','{W}',1,2,
+  'When this Vehicle enters, scry 1.\nTap three other untapped creatures you control: Until end of turn, this Vehicle becomes an artifact creature and gains flying. Put a +1/+1 counter on it.\nCrew 1','Artifact — Vehicle'));
+ const helpers=[put(s,0,elf('First')),put(s,0,elf('Second')),put(s,0,elf('Third'))];
+ assert.equal(kind(car),'permanent');E.activate(s,0,car.id,0,null,null,helpers.map(c=>c.id));both(s);
+ assert.equal(E.isCreature(car),true);assert.ok(E.has(car,'flying'));assert.equal(E.pw(car),2);
+ s.phase='end';both(s);
+ assert.equal(E.isCreature(car),false);assert.equal(E.has(car,'flying'),false);assert.equal(car.counters?.['+1/+1'],1);
+}
+
+// Conditional artifact creatures follow their own counters and the active player's turn.
+{
+ const s=table();lands(s,0,forest,3);
+ const balloon=put(s,0,creature('War Balloon','{3}',3,3,
+  "Flying\n{1}: Put a fire counter on this Vehicle.\nAs long as this Vehicle has three or more fire counters on it, it's an artifact creature.\nCrew 3",'Artifact — Vehicle'));
+ const mangler=put(s,0,creature('Midnight Mangler','{2}',3,2,
+  'During turns other than yours, this Vehicle is an artifact creature.\nCrew 2','Artifact — Vehicle'));
+ assert.equal(kind(balloon),'permanent');assert.equal(kind(mangler),'permanent');
+ for(let i=0;i<3;i++){assert.equal(E.isCreature(balloon),false);E.activate(s,0,balloon.id,0);both(s);}
+ assert.equal(E.isCreature(balloon),true);--balloon.counters.fire;assert.equal(E.isCreature(balloon),false);
+ assert.equal(E.isCreature(mangler),false);s.phase='end';both(s);
+ assert.equal(E.isCreature(mangler),true);s.phase='end';both(s);
+ assert.equal(E.isCreature(mangler),false);
+}
+
+// Tune Up returns a Vehicle, then animates it as a separate action.
+{
+ const s=table(),x=s.players[0];
+ const car=put(s,0,creature('Repaired vehicle','{3}',3,3,'Crew 2','Artifact — Vehicle'),'graveyard');
+ const tune=put(s,0,{name:'Tune Up',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:"Return target artifact card from your graveyard to the battlefield. If it's a Vehicle, it becomes an artifact creature."},'hand');
+ assert.equal(kind(tune),'spell');E.cast(s,0,tune.id,car.id);both(s);
+ assert.ok(x.field.includes(car));assert.equal(E.isCreature(car),true);
+ assert.ok(!x.creatureArrivals?.ids.includes(car.id));assert.ok(car.sick);
+}
+
+// The one-color exhaust mana ability spends its activation cost and produces a single chosen color.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,2);
+ const loot=put(s,0,creature('Loot, the Pathfinder','{G}{U}{R}',2,4,
+  'Double strike, vigilance, haste\nExhaust — {G}, {T}: Add three mana of any one color.\nExhaust — {U}, {T}: Draw three cards.\nExhaust — {R}, {T}: Loot deals 3 damage to any target.',
+  'Legendary Creature — Beast Noble'));
+ assert.equal(kind(loot),'creature');E.activate(s,0,loot.id,0);
+ assert.equal(s.stack.length,0);assert.equal(s.pending?.mode,'effectChoice');
+ E.lookDone(s,0,['U']);
+ assert.deepEqual(x.pool.map(mana=>mana.cols),[['U'],['U'],['U']]);assert.ok(loot.tapped);
+ loot.tapped=false;assert.equal(E.canActivate(s,0,loot,0),false);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);

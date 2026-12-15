@@ -627,7 +627,7 @@ function cardActions(c,zone,button){
   if(!pr.target)button('Cast prepared copy · '+v.name+' '+v.mana_cost,()=>act(()=>Engine.cast(state,0,c.id,null,null,{prepared:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,null)));
   else for(const t of Engine.targets(state,0,v))button('Cast prepared '+v.name+' '+v.mana_cost+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{prepared:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,t)));}
  if(zone==='hand'&&prof.cycling)button('Cycle '+prof.cycling+' · discard it, draw a card',()=>act(()=>Engine.cycle(state,0,c.id)),!state.pending&&state.priority===0&&!!Engine.payment(me,prof.cycling));
- if(zone==='field'&&prof.vehicle&&me.field.includes(c)){const ids=Engine.crewPick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);
+ if(zone==='field'&&prof.vehicle?.crew!=null&&me.field.includes(c)){const ids=Engine.crewPick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);
   button(c.crewed?'Crewed · it’s a creature this turn':'Crew '+prof.vehicle.crew+(names.length?' · tap '+names.join(', '):' · not enough creature power'),()=>act(()=>Engine.crew(state,0,c.id,ids)),!c.crewed&&Engine.canCrew(state,0,c));}
  if(zone==='field'&&prof.saddle!=null&&me.field.includes(c)){
   const ids=Engine.saddlePick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);
