@@ -167,6 +167,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Outlaws are Assassins, Mercenaries, Pirates, Rogues and Warlocks (2026-12-15).
   if(/^(?:other )?outlaws? (?:creatures? )?(?:you control|you don['’]t control|an opponent controls)?$|^(?:other )?outlaws?(?: creatures?)?$/i.test(text.trim()))
    text=text.trim().replace(/outlaws?(?: creatures?)?/i,'Assassin, Mercenary, Pirate, Rogue, or Warlock');
+  if(/^non-aura permanent you control$/i.test(text.trim()))return 'perm-own:non-aura';
   const s=text.toLowerCase(),spec={};
   const subtypes=new Map([...text.matchAll(/\b([A-Z][A-Za-z'-]+)\b/g)].map(([,name])=>[name.toLowerCase(),name]));
   let body=s.replace(/\band\/or\b/g,'or').replace(/\s{2,}/g,' ')
@@ -1041,9 +1042,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      const artifact=/\bit['’]s an artifact in addition to its other types\b/i.test(exception);
      const subtype=/\bit['’]s a ([A-Z][a-z]+) in addition to its other creature types\b/.exec(exception);
      const end=/^it has haste and "At the beginning of the end step, sacrifice this token\."$/i.test(exception);
-     const remaining=exception.replace(/\bit has (?:flying|haste|menace|trample)\b/i,'').replace(/\bit isn['’]t legendary\b|\bit['’]s not legendary\b/i,'').replace(/\bit['’]s an artifact in addition to its other types\b/i,'').replace(/\bit['’]s a [A-Z][a-z]+ in addition to its other creature types\b/,'').replace(/(?:\s*,?\s*and\s*|[.\s,])/gi,'');
+     const stats=/\bit['’]s (?:a|an) (\d+)\/(\d+) (?:(white|blue|black|red|green) )?([A-Z][a-z]+)( creature)? in addition to its other (?:colors and )?types\b/.exec(exception);
+     const abilities=/\bit has (flying) and (haste)\b/i.exec(exception);
+     const traits=[stats?.[0],abilities?.[0]].filter(Boolean).reduce((line,match)=>line.replace(match,''),exception);
+     const remaining=traits.replace(/\bit has (?:flying|haste|menace|trample)\b/i,'').replace(/\bit isn['’]t legendary\b|\bit['’]s not legendary\b/i,'').replace(/\bit['’]s an artifact in addition to its other types\b/i,'').replace(/\bit['’]s a [A-Z][a-z]+ in addition to its other creature types\b/,'').replace(/(?:\s*,?\s*and\s*|[.\s,])/gi,'');
      if(remaining&&!end)return null;
-     Object.assign(result,{kw:has?.[1].toLowerCase(),nonlegendary,artifact,subtype:subtype?.[1],intrinsicSac:end});
+     Object.assign(result,{kw:has?.[1].toLowerCase(),nonlegendary,artifact,subtype:subtype?.[1]||stats?.[4],intrinsicSac:end});
+     if(stats)Object.assign(result,{p:Number(stats[1]),q:Number(stats[2]),addColor:COLOR_OF[stats[3]],addCreature:!!stats[5]});
+     if(abilities)result.kw=abilities.slice(1).map(word=>word.toLowerCase());
     }
     return {e:result,target:target||null};
    }
@@ -1824,6 +1830,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(!top.tail||rest)return {target:rest?.target||null,effects:[top.e,...(rest?.effects||[])]};
   }
   if(/^Reveal the top card of your library and put (?:that card|it) into your hand\. You lose life equal to its mana value\.?$/i.test(text))return {target:null,effects:[{t:'revealDraw',lose:true}]};
+  const counterCopy=/^(Create a token that['’]s a copy of .+?)\. Put (one|two|three|four|five|six|\d+) \+1\/\+1 counters on it\.?$/i.exec(text);
+  if(counterCopy){
+   const r=effect(counterCopy[1]);
+   if(r?.e.t==='copyPermanent')return {target:r.target,effects:[{...r.e,afterCounters:num(counterCopy[2])}]};
+  }
   const expiringCopy=/^(Create a (?:tapped )?token that['’]s a copy of .+?)\.(?: (?:It|That token) gains (haste)(?: until end of turn)?\.)? (Sacrifice (?:it|that token)|Exile (?:it|that token)) at the beginning of the next end step\.?$/i.exec(text);
   if(expiringCopy){
    const r=effect(expiringCopy[1]);
@@ -5744,13 +5755,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(Object.entries(c.detained||{}).some(([seat,until])=>!s.players[seat].eliminated&&(s.players[seat].turnsTaken||0)<until))
     kw.push('cant-attack','cant-block','cant-activate');
-  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[])];c.abilitiesLost=false;}}
+  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&!c.copiedFixedStats&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[])];c.abilitiesLost=false;}}
   for(const a of s.players[s.active].field){
    const bonus=a.attachedTo&&support(a).ownTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
   for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));}}}
- const permIs=(c,ts)=>ts.some(k=>k==='snow-or-colorless-land'?isLand(c)&&(/\bSnow\b/.test(sourceTypes(c))||support(c).colors?.includes('C')||manaColors(c).includes('C')):k==='permanent'||k==='token'&&c.token||k==='flier'&&isCreature(c)&&has(c,'flying')||(k==='nonland'?!isLand(c):k==='creature'?isCreature(c):k==='artifact'?/\bArtifact\b/.test(sourceTypes(c).split('—')[0]):new RegExp('\\b'+k+'\\b','i').test(String(c.type_line||'').split(' // ')[0])));
+ const permIs=(c,ts)=>ts.some(k=>k==='snow-or-colorless-land'?isLand(c)&&(/\bSnow\b/.test(sourceTypes(c))||support(c).colors?.includes('C')||manaColors(c).includes('C')):k==='permanent'||k==='non-aura'&&!/\bAura\b/.test(sourceTypes(c).split('—')[1]||'')||k==='token'&&c.token||k==='flier'&&isCreature(c)&&has(c,'flying')||(k==='nonland'?!isLand(c):k==='creature'?isCreature(c):k==='artifact'?/\bArtifact\b/.test(sourceTypes(c).split('—')[0]):new RegExp('\\b'+k+'\\b','i').test(String(c.type_line||'').split(' // ')[0])));
  // Every legal target for a card's one target (hexproof: not by opponents).
  // A modal spell's target depends on the chosen mode.
  const entwineAll=(prof,mode)=>!!prof.entwine&&modeList(mode).length===prof.modes?.length;
@@ -6197,7 +6208,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function delveCards(s,p,c){const rank=g=>(/\bLand\b/.test(g.type_line||'')?0:support(g).flashback||g.layout==='transform'?3:/\bCreature\b/.test(g.type_line||'')?2:1);return s.players[p].graveyard.filter(g=>g.id!==c.id).slice().sort((a,b)=>rank(a)-rank(b));}
  function delved(s,p,c,cost){if(!support(c).delve)return {cost,n:0};let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});const n=Math.min(gen,delveCards(s,p,c).length);return {cost:(gen-n?'{'+(gen-n)+'}':'')+rest,n};}
  function cardColors(c){
-  const colors=c.abilityProfile?.fusedColors||printedOrAnimatedColors(c);
+  const printed=c.abilityProfile?.fusedColors||printedOrAnimatedColors(c);
+  const colors=c.animation?.colors.length||!c.copiedAddedColors?printed:[...new Set([...printed,...c.copiedAddedColors])];
   const after=c.animation?.colors.length?c.animation.stamp||0:0;
   return (c.colorChanges||[]).reduce((current,change)=>change.stamp<=after?current:
    change.add?[...new Set([...current,...change.colors])]:change.colors,colors);
@@ -7120,17 +7132,22 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else apply(s,j,{id:'gift',name:'Gift'},[{t:'artifactTokens',n:1,kind:cap(what)}],null);}
  function copyValues(c){
   const f=c.layout==='transform'&&c.face?c.card_faces[c.face]:c;
-  return Object.fromEntries(['name','type_line','oracle_text','mana_cost','power','toughness','loyalty','layout','card_faces','keywords','image_uris','token_color','role','cmc'].filter(k=>f[k]!==undefined).map(k=>[k,clone(f[k])]));
+  return Object.fromEntries(['name','type_line','oracle_text','mana_cost','power','toughness','loyalty','layout','card_faces','keywords','image_uris','token_color','copiedColor','copiedAddedColors','copiedFixedStats','role','cmc'].filter(k=>f[k]!==undefined).map(k=>[k,clone(f[k])]));
  }
  function cloneToken(s,p,c,e){
   const token={...copyValues(c),
    id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,token:true,tapped:!!e.tapped,sick:true,damage:0,boost:0,counters:{}};
   if(token.role){const host=onField(s,c.attachedTo);if(host)token.attachedTo=host.id;}
-  if(e.p!=null&&e.q!=null){token.power=String(e.p);token.toughness=String(e.q);}
+  if(e.p!=null&&e.q!=null){token.power=String(e.p);token.toughness=String(e.q);token.copiedFixedStats=true;}
   if(e.nonlegendary)token.type_line=token.type_line.replace(/\bLegendary /,'');
   if(e.artifact&&!/\bArtifact\b/.test(token.type_line))token.type_line='Artifact '+token.type_line;
-  if(e.subtype)token.type_line+=' '+e.subtype;
-  if(e.kw)token.oracle_text=cap(e.kw)+'\n'+(token.oracle_text||'');
+  if(e.addCreature&&!/\bCreature\b/.test(token.type_line.split('—')[0])){
+   const [types,subtypes]=token.type_line.split('—').map(part=>part.trim());
+   token.type_line=types+' Creature'+(subtypes?' — '+subtypes:'');
+  }
+  if(e.subtype&&!subtype(token,e.subtype))token.type_line+=(token.type_line.includes('—')?' ':' — ')+e.subtype;
+  if(e.kw)token.oracle_text=[...[].concat(e.kw).map(cap),token.oracle_text||''].join('\n');
+  if(e.addColor)token.copiedAddedColors=[...new Set([...(token.copiedAddedColors||[]),e.addColor])];
   if(e.granted)token.grantedKw=[e.granted];
   if(e.intrinsicSac)token.oracle_text=(token.oracle_text||'')+'\nAt the beginning of the end step, sacrifice this '+(isCreature(token)?'creature':'artifact')+'.';
   if(e.expires)token.copyExpires={zone:e.expires,turn:s.turn+(s.phase==='end'?1:0)};
@@ -8674,7 +8691,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const origin=e.copy?(current&&current.entrySerial===e.entry?current:e.copy):e.equipped?onField(s,source.attachedTo):e.self?[...x.field,...x.graveyard,...x.exile].find(c=>c.id===source.id):e.reanimated?onField(s,target):t;
     const sources=e.each?x.field.filter(c=>e.each==='tokens'?c.token:!c.token&&isCreature(c)):[origin].filter(c=>c&&(!e.requireNonlegendary||!/\bLegendary\b/.test(sourceTypes(c))));
     const n=e.n*2**x.field.filter(f=>support(f).tokenDouble).length,tokens=sources.flatMap(c=>Array.from({length:n},()=>cloneToken(s,p,c,e)));
-    x.field.push(...tokens);enterGroup(s,p,tokens);for(const token of tokens){log(s,(p?who(s,p)+' creates ':'You create ')+'a token copy of '+token.name+'.');}
+    x.field.push(...tokens);enterGroup(s,p,tokens);
+    for(const token of tokens){
+     if(e.afterCounters)addCounters(s,token,{'+1/+1':e.afterCounters});
+     log(s,(p?who(s,p)+' creates ':'You create ')+'a token copy of '+token.name+'.');
+    }
     continue;
    }
    if(e.t==='encoreEnd'){
@@ -9909,6 +9930,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function releaseHeld(s,source){
   const returning=s.players.flatMap((x,p)=>x.exile.filter(card=>card.heldBy===source.id).map(card=>({p,card})));
+  if(!returning.length)return;
   const event=s.arrivalEvent=(s.arrivalEvent||0)+1;
   const permanents=[];
   for(const {p,card} of returning){

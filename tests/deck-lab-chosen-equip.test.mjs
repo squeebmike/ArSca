@@ -69,6 +69,44 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.ok(!s.players[0].field.includes(copy));assert.ok(s.players[0].field.includes(original));
 }
 
+// Copy exceptions change the copy's base characteristics and keep unrelated printed values.
+{
+ const s=table();lands(s,0,mountain,5);
+ const original=put(s,0,creature('Original Hero','{G}',3,3,'Vigilance','Legendary Creature — Elf'));
+ const production=put(s,0,{name:'Ember Island Production',type_line:'Sorcery',mana_cost:'{3}{R}',oracle_text:"Choose one —\n• Create a token that's a copy of target creature you control, except it's not legendary and it's a 4/4 Hero in addition to its other types.\n• Create a token that's a copy of target creature an opponent controls, except it's not legendary and it's a 2/2 Coward in addition to its other types."},'hand');
+ E.cast(s,0,production.id,original.id,null,{mode:0});both(s);
+ const copy=s.players[0].field.find(c=>c.token);
+ assert.equal(copy.type_line,'Creature — Elf Hero');
+ assert.equal(E.pw(copy),4);assert.equal(E.tg(copy),4);assert.ok(E.has(copy,'vigilance'));
+ assert.equal(original.type_line,'Legendary Creature — Elf');
+}
+
+{
+ const s=table();lands(s,0,mountain,1);
+ const original=put(s,0,elf('Balloon Original',3,3));
+ const maker=put(s,0,creature('The Jolly Balloon Man','{1}{R}{W}',1,4,"Haste\n{1}, {T}: Create a token that's a copy of another target creature you control, except it's a 1/1 red Balloon creature in addition to its other colors and types and it has flying and haste. Sacrifice it at the beginning of the next end step. Activate only as a sorcery."));
+ E.activate(s,0,maker.id,0,original.id);both(s);
+ const copy=s.players[0].field.find(c=>c.token);
+ assert.equal(copy.type_line,'Creature — Elf Balloon');
+ assert.equal(copy.mana_cost,original.mana_cost);assert.deepEqual(copy.copiedAddedColors,['R']);
+ assert.equal(E.pw(copy),1);assert.equal(E.tg(copy),1);assert.ok(E.has(copy,'flying')&&E.has(copy,'haste'));
+ s.phase='main2';both(s);assert.ok(s.players[0].field.includes(copy));both(s);
+ assert.ok(!s.players[0].field.includes(copy));assert.ok(s.players[0].field.includes(original));
+}
+
+{
+ const s=table();lands(s,0,island,5);
+ const artifact=put(s,0,{name:'Original Artifact',type_line:'Artifact',mana_cost:'{2}',oracle_text:''});
+ const aura=put(s,0,{name:'Original Aura',type_line:'Enchantment — Aura',mana_cost:'{U}',oracle_text:'Enchant creature'},'field',{attachedTo:put(s,0,elf('Host')).id});
+ const geometry=put(s,0,{name:'Applied Geometry',type_line:'Sorcery',mana_cost:'{3}{U}',oracle_text:"Create a token that's a copy of target non-Aura permanent you control, except it's a 0/0 Fractal creature in addition to its other types. Put six +1/+1 counters on it."},'hand');
+ assert.ok(E.targets(s,0,geometry).includes(artifact.id));
+ assert.ok(!E.targets(s,0,geometry).includes(aura.id));
+ E.cast(s,0,geometry.id,artifact.id);both(s);
+ const copy=s.players[0].field.find(c=>c.token);
+ assert.equal(copy.type_line,'Artifact Creature — Fractal');assert.ok(E.isCreature(copy));
+ assert.equal(copy.counters['+1/+1'],6);assert.equal(E.pw(copy),6);assert.equal(E.tg(copy),6);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
