@@ -428,6 +428,40 @@ for(const flashback of [false,true]){
  assert.deepEqual(s.pending?.ids,[inBook.id,blank.id]);E.lookDone(s,0,[blank.id]);assert.ok(x.hand.includes(blank));
 }
 
+// A revealed creature can go to the battlefield or hand, with haste only on the battlefield.
+for(const route of ['battlefield','hand','ineligible']){
+ const s=table(),x=s.players[0];lands(s,0,mountain,1);lands(s,0,forest,1);
+ const card=put(s,0,{...elf('Revealed Elf'),mana_cost:route==='ineligible'?'{2}{G}':'{1}{G}',cmc:route==='ineligible'?3:2},'library');
+ x.library.unshift(x.library.pop());
+ const breakout=put(s,0,{name:'Break Out',type_line:'Sorcery',mana_cost:'{R}{G}',oracle_text:"Look at the top six cards of your library. You may reveal a creature card from among them. If that card has mana value 2 or less, you may put it onto the battlefield and it gains haste until end of turn. If you didn't put the revealed card onto the battlefield this way, put it into your hand. Put the rest on the bottom of your library in a random order."},'hand');
+ E.cast(s,0,breakout.id);both(s);
+ E.lookDone(s,0,[card.id]);
+ if(route==='ineligible')assert.equal(s.pending,null);
+ else{assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[route]);}
+ assert.equal(x.field.includes(card),route==='battlefield');
+ assert.equal(x.hand.includes(card),route!=='battlefield');
+ assert.equal(E.has(card,'haste'),route==='battlefield');
+}
+
+for(const kicked of [false,true]){
+ const s=table(),x=s.players[0];lands(s,0,forest,8);
+ const fodder=put(s,0,{name:'Bargain Artifact',type_line:'Artifact',oracle_text:'',mana_cost:'{0}'});
+ const card=put(s,0,elf('Debut Creature'),'library');x.library.unshift(x.library.pop());
+ const debut=put(s,0,{name:'Thunderous Debut',type_line:'Sorcery',mana_cost:'{6}{G}{G}',keywords:['Bargain'],oracle_text:'Bargain\nLook at the top twenty cards of your library. You may reveal up to two creature cards from among them. If this spell was bargained, put the revealed cards onto the battlefield. Otherwise, put the revealed cards into your hand. Then shuffle.'},'hand');
+ E.cast(s,0,debut.id,null,null,kicked?{kicked:true,extra:fodder.id}:{});
+ both(s);assert.equal(s.pending?.shown.length,20);E.lookDone(s,0,[card.id]);
+ assert.equal(x.field.includes(card),kicked);assert.equal(x.hand.includes(card),!kicked);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,island,4);
+ put(s,0,creature("Geometer's Arthropod",'{2}{U}',2,3,'Whenever you cast a spell with {X} in its mana cost, look at the top X cards of your library. Put one of them into your hand and the rest on the bottom of your library in a random order.'));
+ const draw=put(s,0,{name:'Variable Draw',type_line:'Sorcery',mana_cost:'{X}{U}',oracle_text:'Draw X cards.'},'hand');
+ E.cast(s,0,draw.id,null,null,{x:2});assert.equal(s.stack.length,2);
+ both(s);assert.equal(s.pending?.shown.length,2);assert.equal(s.pending?.min,1);
+ E.lookDone(s,0,[s.pending.ids[0]]);assert.equal(x.hand.length,1);both(s);assert.equal(x.hand.length,3);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);

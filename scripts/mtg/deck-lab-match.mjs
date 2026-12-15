@@ -1877,6 +1877,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Choose a color\. Add an amount of mana of that color equal to your devotion to that color\.?$/i.test(text))return {target:null,effects:[{t:'addCount',devotion:true}]};
   const cloakTop=/^Look at the top (two|three|four|five|\d+) cards of your library, cloak (one|two|three|\d+) of them, and put the rest on the bottom of your library in a random order\.?$/i.exec(text);
   if(cloakTop)return {target:null,effects:[{t:'topSelection',to:'cloak',n:num(cloakTop[1]),max:num(cloakTop[2]),types:[],bottom:'random'}]};
+  const chooseField=/^Look at the top (card|\w+ cards?) of your library\. (?:You may reveal an? (.+?) from among them\. )?(?:If that card has mana value (\d+) or less, you may put it onto the battlefield and it gains haste until end of turn|You may put it onto the battlefield if it['’]s your turn|If it['’]s a land card, you may put it onto the battlefield( tapped)?)\. If you (?:didn['’]t|don['’]t) put (?:it|the (?:(?:revealed|top) )?card) onto the battlefield(?: this way)?, put it into your hand\.(?: (Put the rest on the bottom of your library in a random order)\.)?$/i.exec(text);
+  if(chooseField){
+   const single=chooseField[1].toLowerCase()==='card',n=single?1:num(chooseField[1].split(' ')[0]),spec=chooseField[2]&&cardSpec(chooseField[2]);
+   if(n&&(single||spec))return {target:null,effects:[{t:'topSelection',n,max:1,types:[],spec,optional:!single,reveal:!single,all:single,
+    to:'hand',bottom:chooseField[5]?'random':'top',fieldChoice:single?{land:true,tapped:!!chooseField[4]}:
+     chooseField[3]?{maxMV:Number(chooseField[3]),haste:true}:{ownTurn:true}}]};
+  }
   const plotTop=/^Look at the top (two|three|four|\d+) cards of your library\. You may exile a nonland card from among them\. If you do, it becomes plotted\. Put the rest into your hand\.?$/i.exec(text);
   if(plotTop)return {target:null,effects:[{t:'topSelection',n:num(plotTop[1]),max:1,types:[],spec:cardSpec('nonland card'),to:'plot',bottom:'hand',optional:true}]};
   const optionalTop=/^Look at the top card of your library\. If it['’]s an? (.+?) card, you may reveal it and put it into your hand\. If you don['’]t put (?:it|the card) into your hand, you may put it (into your graveyard|on the bottom of your library)\.?$/i.exec(text);
@@ -3073,6 +3080,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^(?:Repartee — )?Whenever you cast an instant or sorcery spell that targets a creature, (.+)$/.exec(line)){
    r=effects(m[1]);if(r)return hook({on:'repartee',r:{...r,text:line}});
+  }
+  if(m=/^Whenever you cast a spell with \{X\} in its mana cost, look at the top X cards of your library\. (.+)$/.exec(line)){
+   const rule=readTopSelection('Look at the top one card of your library. '+m[1]);
+   if(rule&&!rule.tail)return hook({on:'castXLook',r:{text:line,effects:[rule.e]}});
   }
   if(m=/^(?:Magecraft — )?Whenever you cast (?:or copy )?(?:an? )?(instant or sorcery|noncreature|creature|artifact|enchantment|multicolored|Aura|historic|kicked|Aura, Equipment, or Vehicle)? ?spell, (.+)$/.exec(line)){r=effects(m[2]);const k=m[1]?m[1].toLowerCase():'any';if(r){out.onCast={kind:k==='instant or sorcery'?'instant-sorcery':k==='aura, equipment, or vehicle'?'aura-equip-vehicle':k,effects:r.effects,target:r.target||null,text:line};return true;}}
   if(m=/^CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))? as long as (you have (\d+) or more life|it['’]s your turn)\.$/.exec(line)||/^As long as (it['’]s your turn|you have (\d+) or more life), CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))?\.$/.exec(line)){
@@ -4788,6 +4799,20 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(extra.flexPay&&/^Destroy target nonblack creature\. It can['’]t be regenerated\.$/.test(all2))
     return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,target:'creature-non:black',effects:[{t:'destroy',noRegen:true}]};
    if(extra.kicker){
+    const searchDepth=/^Look at the top (\w+) cards of your library\. You may reveal up to (\w+) (.+?) from among them\. If CARDNAME was kicked, put the revealed cards onto the battlefield\. Otherwise, put the revealed cards into your hand\. Then shuffle\.$/i.exec(all2);
+    if(searchDepth){
+     const n=num(searchDepth[1]),max=num(searchDepth[2]),spec=cardSpec(searchDepth[3]);
+     if(n>0&&max>0&&spec){
+      const base={t:'topSelection',n,max,spec,types:[],optional:true,reveal:true,bottom:'shuffle'};
+      return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,target:null,effects:[{...base,to:'hand'}],kicked:[{...base,to:'field'}]};
+     }
+    }
+    const keepDepth=/^(Look at the top .+?)\. Put (\w+) of those cards into your hand\. If CARDNAME was kicked, put (\w+) of those cards into your hand instead\. (Put the rest .+)$/.exec(all2);
+    if(keepDepth){
+     const selection=word=>readTopSelection(keepDepth[1]+'. Put '+word+' of those cards into your hand. '+keepDepth[4]);
+     const base=selection(keepDepth[2]),paid=selection(keepDepth[3]);
+     if(base&&paid&&!base.tail&&!paid.tail)return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,target:null,effects:[base.e],kicked:[paid.e]};
+    }
     const depths=/^Look at the top (\w+) cards of your library\. If CARDNAME was kicked, look at the top (\w+) cards of your library instead\. (.+)$/i.exec(all2);
     if(depths){
      const ordinary=readTopSelection('Look at the top '+depths[1]+' cards of your library. '+depths[3]);
@@ -7200,6 +7225,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   onTargets(s,p,tk?target:null,c.id,true);
   if(tk&&target!=null){const mine=[].concat(target).map(id=>onField(s,id)).filter(t=>t&&isCreature(t)&&s.players[p].field.includes(t));
    if(mine.length)for(const {f,h} of hooksOf(s.players[p],'castTargetsAlly'))queueRulesTrigger(s,p,f,h.r);}
+  if(/\{X\}/.test(costOf(c)))for(const {f,h} of hooksOf(x,'castXLook'))
+   queueRulesTrigger(s,p,f,{...h.r,effects:h.r.effects.map(e=>({...e,n:X}))});
   for(const f of x.field.slice()){const oc=support(f).onCast;if(oc&&castMatches(oc.kind,c,kicked)&&!(oc.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))){log(s,f.name+' triggers.');if(oc.target)trigger(s,p,f,oc);else apply(s,p,f,oc.effects,null);}}
   // Prowess: each noncreature spell gives +1/+1 until end of turn.
   if(!isCreature(c))for(const f of x.field)if(has(f,'prowess')){f.boost=(f.boost||0)+1;log(s,f.name+' gets +1/+1 (prowess).');}
@@ -7570,6 +7597,22 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function finishTopSelection(s,p,L,chosen,order){
   const x=s.players[p],e=L.selection,seen=L.shown.map(id=>x.library.find(c=>c.id===id)).filter(Boolean);
   const picked=chosen.map(id=>seen.find(c=>c.id===id)).filter(Boolean),rest=seen.filter(c=>!chosen.includes(c.id));
+  if(picked.length===1&&e.fieldChoice){
+   const [card]=picked,rule=e.fieldChoice;
+   const legal=rule.land?isLand(card):rule.ownTurn?s.active===p:evidenceManaValue(card)<=rule.maxMV;
+   if(legal){
+    if(e.reveal)log(s,(p?who(s,p)+' reveals ':'You reveal ')+card.name+'.');
+    const selection={...e,fieldChoice:null};
+    if(s.mode==='bot'&&p===1){
+     finishTopSelection(s,p,{...L,selection:{...selection,to:rule.tapped?'tapped':'field',giveHaste:rule.haste}},chosen,order);
+    }else{
+     const choices=[{id:'battlefield',label:'Put onto the battlefield'+(rule.tapped?' tapped':'')},{id:'hand',label:'Put into your hand'}];
+     s.pending={kind:'look',mode:'effectChoice',controller:p,name:card.name,ids:choices.map(option=>option.id),choices,
+      choice:{t:'topDestination',look:{...L,selection},chosen,order,rule}};
+    }
+    return;
+   }
+  }
   if(!picked.length&&seen.length&&e.onEmptyMove){
    const ids=seen.map(c=>c.id),selection={...e,to:e.onEmptyMove,bottom:'top',onEmptyMove:null,spec:null,reveal:false};
    const next={...L,selection,ids,max:1,min:0,destination:selection.to,fallbackMove:true};
@@ -7584,6 +7627,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else if(e.bottom==='hand')x.hand.push(...rest);
   else if(e.bottom==='top')x.library.unshift(...rest);
   else x.library.push(...ordered);
+  if(e.bottom==='shuffle')x.library=shuffled(x.library,()=>shuffleRandom(s));
   if(e.to==='top')x.library.unshift(...picked);
   else if(e.to==='hand')x.hand.push(...picked);
   else if(e.to==='gy')placeInGraveyard(s,x,picked);
@@ -7604,7 +7648,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
   }
   else{
-   for(const card of picked){card.sick=!isLand(card);card.tapped=e.to==='tapped';x.field.push(card);}
+   for(const card of picked){card.sick=!isLand(card);card.tapped=e.to==='tapped';
+    if(e.giveHaste)(card.tempKw||=[]).push('haste');
+    x.field.push(card);
+   }
    enterGroup(s,p,picked);
   }
   if(e.sequence){
@@ -8164,6 +8211,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.choice.t==='triggerMode'){
    const mode=L.choice.modes[Number(id)];
    queueRulesTrigger(s,p,L.source,{...mode,dilemma:true,thatPlayer:L.choice.thatPlayer});return;
+  }
+  if(L.choice.t==='topDestination'){
+   const {look,chosen,order,rule}=L.choice;
+   const to=id==='hand'?'hand':rule.tapped?'tapped':'field';
+   finishTopSelection(s,p,{...look,selection:{...look.selection,to,giveHaste:to!=='hand'&&rule.haste}},chosen,order);
+   return;
   }
   if(L.choice.t==='searchZones'){
    const zones=id==='both'?['library','graveyard']:[id];
