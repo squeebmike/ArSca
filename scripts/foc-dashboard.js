@@ -454,6 +454,7 @@ async function openCycle(id){
   // review skus that don't belong to it. Same cycle-switch-only guard as
   // the filter reset above.
   if(!state.cycle||state.cycle.id!==id){state.query='';state.publisher='all';state.flag='all';state.ebay='all';focEbayBulkSelectedIds.clear();focEbayBulkQueue=null;focPublishBulkSelectedIds.clear();}
+  if(state.cycle&&state.cycle.id!==id)state.afterCart='';
   try{var data=await api('/foc/admin/cycles?store_id='+encodeURIComponent(getActiveStoreId())+'&cycle_id='+encodeURIComponent(id));state.cycle=data.cycle;state.families=data.families||[];renderCycle();focEnsureIntel();focShowPullNeeds(null,true);}
   catch(e){panel().innerHTML='<button class="hbtn" onclick="loadFocCycles()">BACK</button><div class="panel" style="margin-top:10px;color:var(--red)">'+esc(e.message)+'</div>';}
 }
@@ -491,7 +492,7 @@ function visibleFamilies(){
     var pub=state.publisher==='all'||String(f.publisher||'').toLowerCase()===state.publisher;
     var flagged=state.flag==='all'||(state.flag==='first'&&f.isFirstIssue)||(state.flag==='foil'&&f.variants.some(function(v){return v.isFoil;}))||(state.flag==='incentive'&&f.variants.some(function(v){return v.isIncentive;}))||(state.flag==='demand'&&f.variants.some(function(v){return v.customerQty>0;}))||(state.flag==='sells'&&focIntel.loaded&&(function(i){return i&&(i.hot||Object.keys(i.variants).length>0);})(focFamilyIntel(f)))||(state.flag==='connecting'&&(f.variants||[]).some(focVariantIsConnecting));
     if(!focFamilyHasArtist(f,state.artist))return false;
-    var ebay=state.ebay==='all'||f.variants.some(function(v){return v.ebayPresaleStatus===state.ebay;});
+    var ebay=state.ebay==='all'||f.variants.some(function(v){return state.ebay==='NEEDS_LISTING'?focNeedsEbayListing(v):v.ebayPresaleStatus===state.ebay;});
     var hay=[f.title,f.seriesName,f.publisher,f.writer,f.interiorArtist].concat(f.variants.map(function(v){return[v.variantLabel,v.coverArtist].join(' ');})).join(' ').toLowerCase();return pub&&flagged&&ebay&&(!q||hay.indexOf(q)>-1);
   });
 }
@@ -598,7 +599,8 @@ function ebaySection(v){
   else if(status==='LISTED'||status==='SOLD_OUT')detail=Number(v.ebayPresold||0)+' presold · '+Number(v.ebayAvailable||0)+' available';
   else if(status==='ACTION_REQUIRED')detail=v.ebayPresaleNote||'';
   var action='';
-  if(status==='ELIGIBLE_NOW')action='<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font:9px var(--font-mono);color:var(--dim);cursor:pointer"><input type="checkbox" class="foc-ebay-bulk-cb" value="'+esc(v.id)+'" '+(focEbayBulkSelectedIds.has(v.id)?'checked':'')+' onchange="focEbayBulkCheckboxChanged(this)"> SELECT FOR BULK LISTING</label><button class="hbtn" style="margin-top:6px;width:100%;min-height:30px;font-size:9px" onclick="createFocEbayPresale(\''+esc(v.id)+'\')">CREATE EBAY PRESALE</button>';
+  if(v.noEbay&&(status==='ELIGIBLE_NOW'||status==='TOO_EARLY'))action='<div style="font:8px var(--font-mono);color:var(--red);margin-top:6px">DON\'T LIST ON EBAY is ticked -- untick it to list this cover.</div>';
+  else if(status==='ELIGIBLE_NOW')action='<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font:9px var(--font-mono);color:var(--dim);cursor:pointer"><input type="checkbox" class="foc-ebay-bulk-cb" value="'+esc(v.id)+'" '+(focEbayBulkSelectedIds.has(v.id)?'checked':'')+' onchange="focEbayBulkCheckboxChanged(this)"> SELECT FOR BULK LISTING</label><button class="hbtn" style="margin-top:6px;width:100%;min-height:30px;font-size:9px" onclick="createFocEbayPresale(\''+esc(v.id)+'\')">CREATE EBAY PRESALE</button>';
   else if(status==='LISTED')action='<button class="hbtn" style="margin-top:6px;width:100%;min-height:30px;font-size:9px" onclick="createFocEbayPresale(\''+esc(v.id)+'\')">LIST MORE ON EBAY</button>';
   // Presold some and have another copy? It goes on the same listing -- a
   // second listing for the cover is refused, and the sold ones stay sold.
@@ -652,10 +654,12 @@ function skuCard(v){
     '<div style="margin-top:8px;font-weight:800;font-size:11px;line-height:1.35;color:var(--text)">'+esc(v.variantLabel)+'</div><div style="font:9px/1.5 var(--font-mono);color:var(--dim)">'+esc(v.coverArtist||'Cover artist not listed')+'<br>UPC '+esc(v.upc)+'</div>'+lunarCostLine(v)+focVariantPillsHtml(v)+
     ((v.isIncentive||v.isFoil)?'<div style="margin-top:7px;display:flex;gap:5px;flex-wrap:wrap">'+(v.isIncentive?'<span class="foc-badge incentive">INCENTIVE '+esc(v.orderRequirement)+'</span>':'')+(v.isFoil?'<span class="foc-badge">FOIL · PRICE SEPARATELY</span>':'')+'</div>':'')+
     (v.isIncentive?'<div class="foc-progress"><i style="width:'+pct(qual.total,qual.threshold)+'%"></i></div><div style="font:8px/1.4 var(--font-mono);color:'+(qual.qualified?'var(--g)':'var(--gold)')+'">'+Number(qual.total||0)+' / '+Number(qual.threshold||0)+(qual.qualified?' · QUALIFIED':' · '+Number(qual.needed||0)+' MORE TO UNLOCK')+' · '+Number(v.waitlistRequests||0)+' WAITLISTED</div>':'')+
-    '<div class="foc-sku-fields"><label>CUSTOMERS<input class="tsi" value="'+Number(v.customerQty||0)+'" disabled></label><label>STORE QTY<input class="tsi" data-field="storeQuantity" type="number" min="0" value="'+Number(v.storeQuantity||0)+'" onchange="'+save+'"></label><label>'+(v.isIncentive?'SELL PRICE · REQUIRED':(v.isFoil?'FOIL SELL PRICE':'CUSTOMER PRICE'))+'<input class="tsi" data-field="customerPrice" type="number" min="0" step=".01" value="'+(Number(v.priceCents||0)/100).toFixed(2)+'" onchange="'+save+'"></label><label>'+(v.isIncentive?'SECURED QTY':'TOTAL ORDER')+'<input class="tsi" '+(v.isIncentive?'data-field="securedQuantity" type="number" min="0" onchange="'+save+'" value="'+Number(v.securedQuantity||0)+'"':'disabled value="'+total+'"')+'></label><label>SAFETY STOCK<input class="tsi" data-field="safetyStockQty" type="number" min="0" value="'+Number(v.safetyStockQty||0)+'" onchange="'+save+'"></label></div>'+
+    '<div class="foc-sku-fields"><label>CUSTOMERS<input class="tsi" value="'+Number(v.customerQty||0)+'" disabled></label><label>STORE QTY<input class="tsi" data-field="storeQuantity" type="number" min="0" value="'+Number(v.storeQuantity||0)+'" onchange="'+save+'"></label><label>'+(v.isIncentive?'SELL PRICE · REQUIRED':(v.isFoil?'FOIL SELL PRICE':'CUSTOMER PRICE'))+'<input class="tsi" data-field="customerPrice" type="number" min="0" step=".01" value="'+(Number(v.priceCents||0)/100).toFixed(2)+'" onchange="'+save+'"></label><label>'+(v.isIncentive?'SECURED QTY':'TOTAL ORDER')+'<input class="tsi" '+(v.isIncentive?'data-field="securedQuantity" type="number" min="0" onchange="'+save+'" value="'+Number(v.securedQuantity||0)+'"':'disabled value="'+total+'"')+'></label><label title="Copies you\'re keeping, or holding for someone who hasn\'t paid. They don\'t go on eBay and stay off the shelf when the box comes in.">KEEP · NOT FOR SALE<input class="tsi" data-field="safetyStockQty" type="number" min="0" value="'+Number(v.safetyStockQty||0)+'" onchange="'+save+'"></label></div>'+
     '<label style="display:block;margin-top:7px;font:8px var(--font-mono);color:var(--dim)">COVER IMAGE URL'+(v.distributor==='Lunar'?' (Lunar\'s feed has none -- paste one from the publisher\'s solicitation or your Lunar account)':'')+'<input class="tsi" data-field="coverImageUrl" type="url" placeholder="https://…" value="'+esc(v.coverImageUrl||'')+'" onchange="'+save+'" style="margin-top:3px"></label>'+
     (v.isIncentive&&!Number(v.priceCents||0)?'<div style="font:8px/1.45 var(--font-mono);color:var(--gold);margin-top:6px">REQUEST-ONLY UNTIL BOTH SECURED QTY AND SELL PRICE ARE SET</div>':'')+
     '<label style="display:flex;gap:6px;align-items:center;margin-top:7px;font:8px var(--font-mono);color:var(--dim)"><input data-field="customerEnabled" type="checkbox" '+(v.customerEnabled!==false?'checked':'')+' onchange="'+save+'"> SHOW TO CUSTOMERS</label>'+
+    '<label style="display:flex;gap:6px;align-items:center;margin-top:5px;font:8px var(--font-mono);color:'+(v.noEbay?'var(--red)':'var(--dim)')+'" title="Ordered for yourself or for someone who hasn\'t paid: stays off eBay. If it\'s already up, it\'s taken off."><input data-field="noEbay" type="checkbox" '+(v.noEbay?'checked':'')+' onchange="'+save+'"> DON\'T LIST ON EBAY</label>'+
+    (focCartIsIn()&&!v.noEbay&&(v.ebayPresaleStatus==='ELIGIBLE_NOW'||v.ebayPresaleStatus==='TOO_EARLY')?'<div style="font:8px/1.5 var(--font-mono);color:'+(focListableQty(v)>0?'var(--gold)':'var(--dim)')+';margin-top:5px">'+(focListableQty(v)>0?focListableQty(v)+' to list on eBay'+(focKeepQty(v)?' ('+focKeepQty(v)+' kept)':''):'nothing left to list'+(focKeepQty(v)?' -- all kept':''))+'</div>':'')+
     '<button class="hbtn" style="margin-top:7px;width:100%;min-height:28px;font-size:9px" onclick="quickAddFocSkuToInventory(\''+esc(v.id)+'\')">+ ADD TO INVENTORY</button>'+
     focAfterFocHtml(v)+ebaySection(v)+'</article>';
 }
@@ -667,9 +671,31 @@ function familyCard(f){
   return '<section class="foc-family"><header class="foc-family-head"><div><div class="foc-family-title">'+esc(f.title)+'</div><div style="font:9px/1.55 var(--font-mono);color:var(--dim)">'+esc([f.publisher,f.writer?'W: '+f.writer:'',f.interiorArtist?'A: '+f.interiorArtist:'',f.onSaleDate?'On sale '+displayDate(f.onSaleDate):''].filter(Boolean).join(' · '))+'</div>'+focFamilyPillsHtml(f)+'</div><div class="foc-toolbar">'+groupListBtn+addBundleBtn+'<label style="font:8px var(--font-mono);color:var(--dim)">HEAT <select class="tsi" data-family-heat="'+esc(f.id)+'" onchange="saveFocFamily(\''+esc(f.id)+'\')"><option value="">—</option>'+[1,2,3,4,5].map(function(n){return'<option '+(Number(f.heat)===n?'selected':'')+'>'+n+'</option>';}).join('')+'</select></label><label style="font:8px var(--font-mono);color:var(--dim)">FLAG <select class="tsi" data-family-category="'+esc(f.id)+'" onchange="saveFocFamily(\''+esc(f.id)+'\')"><option value="">None</option>'+[['dont_sleep',"DON\'T SLEEP"],['sleeper_watch','SLEEPER WATCH'],['solid_stock','SOLID STOCK'],['special_order','SPECIAL ORDER'],['pass','PASS']].map(function(x){return'<option value="'+x[0]+'" '+(f.heatCategory===x[0]?'selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></label></div></header><div class="foc-sku-grid">'+f.variants.map(skuCard).join('')+'</div></section>';
 }
 
+// After an order upload: what still needs an eBay listing, above the
+// cover cards (filtered to just those covers).
+function focAfterCartHtml(){
+  if(!state.afterCart||state.ebay!=='NEEDS_LISTING')return '';
+  var todo=allFocSkus().filter(focNeedsEbayListing),now=todo.filter(function(v){return v.ebayPresaleStatus==='ELIGIBLE_NOW';}),later=todo.length-now.length;
+  var noPrice=todo.filter(function(v){return (v.isFoil||v.isIncentive)&&!(Number(v.priceCents||0)>0);});
+  var line=function(v){return esc(v.title)+(v.variantLabel&&v.variantLabel!=='Cover A'?' · '+esc(v.variantLabel):'');};
+  return '<div class="panel" style="margin-bottom:12px;padding:12px 16px;border-color:rgba(255,209,102,.45)">'+
+    '<div style="font:900 12px \'Orbitron\',monospace;color:var(--gold);letter-spacing:1px">ORDER UPLOADED -- '+todo.length+' COVER'+(todo.length===1?'':'S')+' STILL NEED AN EBAY LISTING</div>'+
+    '<div style="font:10px/1.7 var(--font-mono);color:var(--dim);margin-top:6px">Only those covers are shown below. On each one:<br>'+
+      '• <b style="color:var(--text)">KEEP · NOT FOR SALE</b> -- copies you\'re keeping, or holding for someone who hasn\'t paid. They come off the eBay quantity.<br>'+
+      '• <b style="color:var(--text)">DON\'T LIST ON EBAY</b> -- leave the cover off eBay (it\'s taken off if it\'s already up).<br>'+
+      '• <b style="color:var(--text)">FOIL SELL PRICE / SELL PRICE</b> -- foils and ratio covers need their own price, or they list at cover price.<br>'+
+      'Then <b style="color:var(--gold)">CREATE EBAY PRESALE</b> on a cover, <b style="color:var(--gold)">LIST ALL COVERS</b> on a title, or list them all one after another below.</div>'+
+    (noPrice.length?'<div style="font:9px/1.6 var(--font-mono);color:var(--red);margin-top:6px">Needs a price first: '+noPrice.map(line).join(' · ')+'</div>':'')+
+    '<div class="foc-toolbar" style="margin-top:8px">'+(now.length?'<button class="hbtn" style="color:var(--gold);background:rgba(255,209,102,.12);border-color:rgba(255,209,102,.35)" onclick="startFocNeedsListingBulk()">LIST THESE '+now.length+' ON EBAY</button>':'')+
+      '<button class="hbtn" onclick="focShowAllCovers()">SHOW ALL COVERS</button><button class="hbtn" onclick="openFocReview()">FINAL FOC REVIEW</button></div>'+
+    (later?'<div style="font:9px/1.6 var(--font-mono);color:var(--blue);margin-top:6px">'+later+' of these are too early for an eBay presale yet -- 📤 LIST WEEK ON EBAY queues them to list themselves on their date.</div>':'')+
+    '<details style="margin-top:8px"><summary style="cursor:pointer;font:9px var(--font-mono);color:var(--dim)">UPLOAD RESULTS</summary>'+state.afterCart+'</details></div>';
+}
+function focShowAllCovers(){state.afterCart='';state.ebay='all';renderCycle();}
+window.focShowAllCovers=focShowAllCovers;
 function renderCycle(){
   var c=state.cycle;if(!c)return;var publishers=Array.from(new Set(state.families.map(function(f){return f.publisher;}).filter(Boolean))).sort();var allSkus=state.families.reduce(function(a,f){return a.concat(f.variants);},[]);var customerQty=allSkus.reduce(function(s,v){return s+Number(v.customerQty||0);},0);var storeQty=allSkus.reduce(function(s,v){return s+Number(v.storeQuantity||0);},0);var incentiveReq=allSkus.reduce(function(s,v){return s+Number(v.waitlistRequests||0);},0);
-  panel().innerHTML='<section class="foc-hero"><div class="foc-toolbar"><button class="hbtn" onclick="loadFocCycles()">← CYCLES</button><button class="hbtn" style="color:var(--purple)" onclick="openFocReview()">FINAL FOC REVIEW</button><button class="hbtn" style="color:var(--g)" title="A clean full-screen wall of this week\'s covers, prices and dates for the stream -- no tabs, no settings, no store numbers. Tap a cover for its synopsis." onclick="openFocShow()">📺 SHOW MODE</button><button class="hbtn" style="color:var(--gold)" title="Every cover this week: what can go on eBay now, and what\'s waiting on art, a price or the date" onclick="openFocListWeek()">📤 LIST WEEK ON EBAY</button><button class="hbtn" style="color:var(--blue)" title="Check what every cover this week is listed (and sold) for on eBay -- nothing is priced" onclick="focCheckWeekPrices()">🔎 CHECK EBAY PRICES</button><button class="hbtn" style="color:var(--gold)" title="Your live eBay presales priced well under or over what other sellers ask -- checked automatically, nothing changed" onclick="openFocPriceWatch()">💲 PRICE WATCH</button><button class="hbtn" style="color:var(--blue)" onclick="openFocIntelligence()">🧠 FOC INTELLIGENCE</button><button class="hbtn" style="color:var(--gold)" title="Cover artists, characters and series to always flag when ordering" onclick="openFocWatchList()">⭐ WATCH LIST</button>'+(c.distributor==="Lunar"?"":"<button class=\"hbtn\" onclick=\"exportFocPrh()\">EXPORT PRH ORDER</button>")+'<button class="hbtn" style="color:var(--g)" onclick="openReceiveShipment()">RECEIVE SHIPMENT</button><button class="hbtn" title="Who each copy in this FOC week is for: eBay orders, website preorders, pull lists" onclick="openFocPickList()">📋 PICK LIST</button>'+'<button class="hbtn" title="Open the Whatnot tab with this week\'s received, in-stock books chosen" onclick="sendFocShipmentToWhatnot(\''+esc(c.id)+'\')">SEND TO WHATNOT</button>'+(c.status!=='archived'?'<button class="hbtn" onclick="toggleFocCycle()">'+(c.isOpen?'LOCK ORDERS':'UNLOCK ORDERS')+'</button>':'')+(c.status==='archived'?'<button class="hbtn" onclick="unarchiveFocCycle()">SHOW ON SITE (LOCKED)</button>':'<button class="hbtn danger" onclick="archiveFocCycle()">HIDE FROM SITE</button>')+'<a class="hbtn" href="https://www.themanapocket.com/preorders?cycle='+encodeURIComponent(c.foc_date)+'" target="_blank" rel="noopener" style="text-decoration:none">VIEW CUSTOMER PAGE</a></div><div style="display:flex;justify-content:space-between;gap:12px;align-items:end;flex-wrap:wrap;margin-top:14px"><div><div style="font:900 22px/1.1 \'Orbitron\',monospace;color:var(--text)">FOC '+esc(displayDate(c.foc_date))+'</div><div style="font:10px/1.6 var(--font-mono);color:var(--dim)">'+esc(c.source_filename||(c.distributor||'PRH'))+' · '+(c.status==='archived'?'HIDDEN FROM SITE':(c.isOpen?'UNLOCKED FOR ORDERS':'VISIBLE BUT LOCKED'))+'</div></div><label style="font:8px var(--font-mono);color:var(--dim)">CUSTOMER CUTOFF · PACIFIC<input id="foc-cycle-cutoff" class="tsi" type="datetime-local" value="'+esc(pacificDateTimeInput(c.customer_cutoff_at))+'" onchange="saveFocCycleCutoff()" style="margin:3px 0 0"><span style="display:block;margin-top:4px">Set a future cutoff before unlocking an expired FOC.</span></label></div><div class="foc-stats"><div class="foc-stat"><b>'+allSkus.length+'</b><span>Exact cover SKUs</span></div><div class="foc-stat"><b>'+state.families.length+'</b><span>Title families</span></div><div class="foc-stat"><b>'+customerQty+'</b><span>Customer copies</span></div><div class="foc-stat"><b>'+storeQty+'</b><span>Store copies</span></div><div class="foc-stat"><b>'+incentiveReq+'</b><span>Incentive requests</span></div></div></section>'+focEbayHealthPanelHtml()+'<div class="panel foc-toolbar" style="margin-bottom:12px"><input id="foc-admin-search" class="tsi" placeholder="Search title, writer, artist…" value="'+esc(state.query)+'" oninput="filterFocAdmin(this.value)"><select class="tsi" onchange="filterFocPublisher(this.value)"><option value="all" '+(state.publisher==='all'?'selected':'')+'>All publishers</option>'+publishers.map(function(p){return'<option value="'+esc(p.toLowerCase())+'" '+(state.publisher===p.toLowerCase()?'selected':'')+'>'+esc(p)+'</option>';}).join('')+'</select><select class="tsi" onchange="filterFocFlag(this.value)"><option value="all" '+(state.flag==='all'?'selected':'')+'>All comics</option><option value="first" '+(state.flag==='first'?'selected':'')+'>#1 issues</option><option value="foil" '+(state.flag==='foil'?'selected':'')+'>Foil covers</option><option value="incentive" '+(state.flag==='incentive'?'selected':'')+'>Incentives</option><option value="demand" '+(state.flag==='demand'?'selected':'')+'>Customer demand</option><option value="sells" '+(state.flag==='sells'?'selected':'')+'>Sells here · runs · watch list</option><option value="connecting" '+(state.flag==='connecting'?'selected':'')+'>Connecting covers</option></select><select class="tsi" title="Cover or interior artist" onchange="filterFocArtist(this.value)"><option value="all" '+(state.artist==='all'?'selected':'')+'>All artists</option>'+focArtistCounts(state.families).map(function(a){return'<option value="'+esc(a.name.toLowerCase())+'" '+(state.artist===a.name.toLowerCase()?'selected':'')+'>'+esc(a.name)+' ('+a.count+')</option>';}).join('')+'</select><select class="tsi" onchange="filterFocEbay(this.value)"><option value="all" '+(state.ebay==='all'?'selected':'')+'>All eBay statuses</option><option value="ELIGIBLE_NOW" '+(state.ebay==='ELIGIBLE_NOW'?'selected':'')+'>Eligible, not listed</option><option value="TOO_EARLY" '+(state.ebay==='TOO_EARLY'?'selected':'')+'>Too early</option><option value="LISTED" '+(state.ebay==='LISTED'?'selected':'')+'>Already listed</option><option value="SOLD_OUT" '+(state.ebay==='SOLD_OUT'?'selected':'')+'>Presale sold out</option><option value="RELEASED" '+(state.ebay==='RELEASED'?'selected':'')+'>Released (on sale)</option><option value="ACTION_REQUIRED" '+(state.ebay==='ACTION_REQUIRED'?'selected':'')+'>Action required</option></select><span id="foc-visible-count" style="font:9px var(--font-mono);color:var(--dim)"></span></div>'+
+  panel().innerHTML='<section class="foc-hero"><div class="foc-toolbar"><button class="hbtn" onclick="loadFocCycles()">← CYCLES</button><button class="hbtn" style="color:var(--purple)" onclick="openFocReview()">FINAL FOC REVIEW</button><button class="hbtn" style="color:var(--g)" title="A clean full-screen wall of this week\'s covers, prices and dates for the stream -- no tabs, no settings, no store numbers. Tap a cover for its synopsis." onclick="openFocShow()">📺 SHOW MODE</button><button class="hbtn" style="color:var(--gold)" title="Every cover this week: what can go on eBay now, and what\'s waiting on art, a price or the date" onclick="openFocListWeek()">📤 LIST WEEK ON EBAY</button><button class="hbtn" style="color:var(--blue)" title="Check what every cover this week is listed (and sold) for on eBay -- nothing is priced" onclick="focCheckWeekPrices()">🔎 CHECK EBAY PRICES</button><button class="hbtn" style="color:var(--gold)" title="Your live eBay presales priced well under or over what other sellers ask -- checked automatically, nothing changed" onclick="openFocPriceWatch()">💲 PRICE WATCH</button><button class="hbtn" style="color:var(--blue)" onclick="openFocIntelligence()">🧠 FOC INTELLIGENCE</button><button class="hbtn" style="color:var(--gold)" title="Cover artists, characters and series to always flag when ordering" onclick="openFocWatchList()">⭐ WATCH LIST</button>'+(c.distributor==="Lunar"?"":"<button class=\"hbtn\" onclick=\"exportFocPrh()\">EXPORT PRH ORDER</button>")+'<button class="hbtn" style="color:var(--g)" onclick="openReceiveShipment()">RECEIVE SHIPMENT</button><button class="hbtn" title="Who each copy in this FOC week is for: eBay orders, website preorders, pull lists" onclick="openFocPickList()">📋 PICK LIST</button>'+'<button class="hbtn" title="Open the Whatnot tab with this week\'s received, in-stock books chosen" onclick="sendFocShipmentToWhatnot(\''+esc(c.id)+'\')">SEND TO WHATNOT</button>'+(c.status!=='archived'?'<button class="hbtn" onclick="toggleFocCycle()">'+(c.isOpen?'LOCK ORDERS':'UNLOCK ORDERS')+'</button>':'')+(c.status==='archived'?'<button class="hbtn" onclick="unarchiveFocCycle()">SHOW ON SITE (LOCKED)</button>':'<button class="hbtn danger" onclick="archiveFocCycle()">HIDE FROM SITE</button>')+'<a class="hbtn" href="https://www.themanapocket.com/preorders?cycle='+encodeURIComponent(c.foc_date)+'" target="_blank" rel="noopener" style="text-decoration:none">VIEW CUSTOMER PAGE</a></div><div style="display:flex;justify-content:space-between;gap:12px;align-items:end;flex-wrap:wrap;margin-top:14px"><div><div style="font:900 22px/1.1 \'Orbitron\',monospace;color:var(--text)">FOC '+esc(displayDate(c.foc_date))+'</div><div style="font:10px/1.6 var(--font-mono);color:var(--dim)">'+esc(c.source_filename||(c.distributor||'PRH'))+' · '+(c.status==='archived'?'HIDDEN FROM SITE':(c.isOpen?'UNLOCKED FOR ORDERS':'VISIBLE BUT LOCKED'))+'</div></div><label style="font:8px var(--font-mono);color:var(--dim)">CUSTOMER CUTOFF · PACIFIC<input id="foc-cycle-cutoff" class="tsi" type="datetime-local" value="'+esc(pacificDateTimeInput(c.customer_cutoff_at))+'" onchange="saveFocCycleCutoff()" style="margin:3px 0 0"><span style="display:block;margin-top:4px">Set a future cutoff before unlocking an expired FOC.</span></label></div><div class="foc-stats"><div class="foc-stat"><b>'+allSkus.length+'</b><span>Exact cover SKUs</span></div><div class="foc-stat"><b>'+state.families.length+'</b><span>Title families</span></div><div class="foc-stat"><b>'+customerQty+'</b><span>Customer copies</span></div><div class="foc-stat"><b>'+storeQty+'</b><span>Store copies</span></div><div class="foc-stat"><b>'+incentiveReq+'</b><span>Incentive requests</span></div></div></section>'+focAfterCartHtml()+focEbayHealthPanelHtml()+'<div class="panel foc-toolbar" style="margin-bottom:12px"><input id="foc-admin-search" class="tsi" placeholder="Search title, writer, artist…" value="'+esc(state.query)+'" oninput="filterFocAdmin(this.value)"><select class="tsi" onchange="filterFocPublisher(this.value)"><option value="all" '+(state.publisher==='all'?'selected':'')+'>All publishers</option>'+publishers.map(function(p){return'<option value="'+esc(p.toLowerCase())+'" '+(state.publisher===p.toLowerCase()?'selected':'')+'>'+esc(p)+'</option>';}).join('')+'</select><select class="tsi" onchange="filterFocFlag(this.value)"><option value="all" '+(state.flag==='all'?'selected':'')+'>All comics</option><option value="first" '+(state.flag==='first'?'selected':'')+'>#1 issues</option><option value="foil" '+(state.flag==='foil'?'selected':'')+'>Foil covers</option><option value="incentive" '+(state.flag==='incentive'?'selected':'')+'>Incentives</option><option value="demand" '+(state.flag==='demand'?'selected':'')+'>Customer demand</option><option value="sells" '+(state.flag==='sells'?'selected':'')+'>Sells here · runs · watch list</option><option value="connecting" '+(state.flag==='connecting'?'selected':'')+'>Connecting covers</option></select><select class="tsi" title="Cover or interior artist" onchange="filterFocArtist(this.value)"><option value="all" '+(state.artist==='all'?'selected':'')+'>All artists</option>'+focArtistCounts(state.families).map(function(a){return'<option value="'+esc(a.name.toLowerCase())+'" '+(state.artist===a.name.toLowerCase()?'selected':'')+'>'+esc(a.name)+' ('+a.count+')</option>';}).join('')+'</select><select class="tsi" onchange="filterFocEbay(this.value)"><option value="all" '+(state.ebay==='all'?'selected':'')+'>All eBay statuses</option><option value="ELIGIBLE_NOW" '+(state.ebay==='ELIGIBLE_NOW'?'selected':'')+'>Eligible, not listed</option><option value="TOO_EARLY" '+(state.ebay==='TOO_EARLY'?'selected':'')+'>Too early</option><option value="LISTED" '+(state.ebay==='LISTED'?'selected':'')+'>Already listed</option><option value="SOLD_OUT" '+(state.ebay==='SOLD_OUT'?'selected':'')+'>Presale sold out</option><option value="RELEASED" '+(state.ebay==='RELEASED'?'selected':'')+'>Released (on sale)</option><option value="ACTION_REQUIRED" '+(state.ebay==='ACTION_REQUIRED'?'selected':'')+'>Action required</option><option value="NEEDS_LISTING" '+(state.ebay==='NEEDS_LISTING'?'selected':'')+'>Ordered, needs an eBay listing</option></select><span id="foc-visible-count" style="font:9px var(--font-mono);color:var(--dim)"></span></div>'+
     // Store request: listing eligible FOC covers on eBay one at a time
     // (open the review modal, edit, LIST, close, find the next one, repeat)
     // was too much clicking for a whole cycle's worth of ratio/incentive
@@ -686,7 +712,28 @@ function renderCycle(){
 
 function renderFamilies(){var list=document.getElementById('foc-family-list');if(!list)return;focIntel.memo={};var rows=visibleFamilies();var count=document.getElementById('foc-visible-count');if(count)count.textContent=rows.length+' title families';list.innerHTML=rows.length?rows.map(familyCard).join(''):'<div class="panel" style="padding:28px;text-align:center;color:var(--dim)">Nothing matches those filters.</div>';renderFocEbayBulkCount();renderFocPublishBulkCount();}
 
-async function saveSku(id){var card=document.querySelector('[data-foc-sku="'+CSS.escape(id)+'"]');if(!card||state.saving.has(id))return;state.saving.add(id);try{var payload={storeId:getActiveStoreId(),skuId:id};card.querySelectorAll('[data-field]').forEach(function(el){payload[el.dataset.field]=el.type==='checkbox'?el.checked:el.value;});await api('/foc/admin/sku',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});toast_dash('FOC cover saved');await refreshCycleFamilies();}catch(e){toast_dash('Could not save cover: '+e.message);}finally{state.saving.delete(id);}}
+async function saveSku(id){var card=document.querySelector('[data-foc-sku="'+CSS.escape(id)+'"]');if(!card||state.saving.has(id))return;state.saving.add(id);var before=Object.assign({},allFocSkus().find(function(x){return x.id===id;})||{});try{var payload={storeId:getActiveStoreId(),skuId:id};card.querySelectorAll('[data-field]').forEach(function(el){payload[el.dataset.field]=el.type==='checkbox'?el.checked:el.value;});await api('/foc/admin/sku',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});toast_dash('FOC cover saved');await focSkuEbayFollowUp(before,payload);await refreshCycleFamilies();}catch(e){toast_dash('Could not save cover: '+e.message);}finally{state.saving.delete(id);}}
+// DON'T LIST / KEEP on a cover that's already on eBay (store, 2026-12-15):
+// take it off, or lower what's available by the copies now kept.
+async function focSkuEbayFollowUp(before,payload){
+  if(!before||!before.id||!state.cycle)return;
+  var name=(before.title||'this cover')+(before.variantLabel&&before.variantLabel!=='Cover A'?' · '+before.variantLabel:'');
+  var live=(before.ebayPresaleStatus==='LISTED'||before.ebayPresaleStatus==='SOLD_OUT')&&Number(before.ebayAvailable||0)>0;
+  if(payload.noEbay===true&&!before.noEbay){
+    if(!live||!confirm(name+' is on eBay with '+Number(before.ebayAvailable||0)+' available. Take it off eBay now? Copies already sold stay sold.'))return;
+    try{var d=await api('/foc/admin/end-ebay-listings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:getActiveStoreId(),cycleId:state.cycle.id,focSkuIds:[before.id]})});toast_dash(d.endedCount?'Taken off eBay':'Could not take it off eBay'+(d.errors&&d.errors[0]?': '+d.errors[0].error:''));}
+    catch(e){toast_dash('Could not take it off eBay: '+e.message);}
+    return;
+  }
+  if(payload.safetyStockQty===undefined||!live||!before.ebayListingId||Number(before.ebayListingCount||1)>1||before.noEbay)return;
+  var delta=Math.max(0,Number(payload.safetyStockQty)||0)-focKeepQty(before);
+  if(!delta)return;
+  var next=Math.max(0,Number(before.ebayAvailable||0)-delta);
+  if(next===Number(before.ebayAvailable||0))return;
+  if(!confirm('Change '+name+' on eBay from '+Number(before.ebayAvailable||0)+' to '+next+' available, for the '+(delta>0?delta+' you\'re keeping':Math.abs(delta)+' no longer kept')+'?'))return;
+  try{await api('/foc/admin/ebay-presale-edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:getActiveStoreId(),skuId:before.id,available:next})});toast_dash('eBay now shows '+next+' available');}
+  catch(e){toast_dash('eBay update failed: '+e.message);}
+}
 async function saveFamily(id){try{var heat=document.querySelector('[data-family-heat="'+CSS.escape(id)+'"]');var category=document.querySelector('[data-family-category="'+CSS.escape(id)+'"]');await api('/foc/admin/sku',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:getActiveStoreId(),familyId:id,heat:heat&&heat.value?Number(heat.value):null,heatCategory:category&&category.value||null})});toast_dash('Title heat flag saved');}catch(e){toast_dash(e.message);}}
 async function toggleCycle(){
   if(!state.cycle||state.cycle.status==='archived')return;
@@ -902,9 +949,8 @@ async function focLoadAutoListQueue(){
   catch(e){focListWeekState.queue=focListWeekState.queue||[];}
 }
 function focQueuedFor(skuId){ return (focListWeekState.queue||[]).find(function(q){return (q.skuIds||[]).indexOf(skuId)>=0;})||null; }
-async function openFocListWeek(fromCart){
+async function openFocListWeek(){
   if(!state.cycle)return;
-  if(fromCart!==true)focListWeekState.afterCart='';
   busy('Sorting this week\'s covers…');
   try{var data=await api('/foc/admin/cycles?store_id='+encodeURIComponent(getActiveStoreId())+'&cycle_id='+encodeURIComponent(state.cycle.id));state.cycle=data.cycle;state.families=data.families||[];}catch(e){}
   if(!focListWeekState.policies){
@@ -940,7 +986,6 @@ function renderFocListWeek(){
   var parts=[listings?listings+' NEW LISTING'+(listings===1?'':'S'):'',adds?'ADD '+adds+' COVER'+(adds===1?'':'S')+' TO LIVE LISTINGS':'',toQueue?'QUEUE '+toQueue+' FOR LATER':''].filter(Boolean);
   var label=parts.length?'📤 '+parts.join(' + '):'NOTHING TO LIST';
   host.innerHTML='<section class="foc-hero"><div class="foc-toolbar"><button class="hbtn" onclick="openFocCycle(\''+esc(state.cycle.id)+'\')">← COVER WALL</button><button class="hbtn" onclick="openFocListWeek()">↻ REFRESH</button></div>'+
-    (focListWeekState.afterCart?'<div class="panel" style="margin-top:10px;padding:12px 16px;border-color:rgba(255,209,102,.45)"><div style="font:900 12px \'Orbitron\',monospace;color:var(--gold);letter-spacing:1px">ORDER UPLOADED -- THESE STILL NEED AN EBAY LISTING</div><div style="font:10px/1.6 var(--font-mono);color:var(--dim);margin-top:4px">Check prices, quantities and weights below, pick the shipping policy, then press the green list button. <a href="#" onclick="openFocReview();return false" style="color:var(--blue)">Back to the FOC review</a></div></div>'+focListWeekState.afterCart:'')+
     '<div style="font:900 20px/1.1 \'Orbitron\',monospace;color:var(--text);margin-top:10px">List this week on eBay · '+esc(displayDate(state.cycle.foc_date))+'</div>'+
     '<div style="font:10px/1.6 var(--font-mono);color:var(--dim);margin-top:4px">Everything that can go on eBay now is under READY. Each listing uses your Comic template, presale title and bar, Gemini box size and the shipping policy below -- the same as listing one by one. Too-early covers are built now and list themselves on their eBay presale date.</div>'+
     '<div class="foc-toolbar" style="margin-top:10px;align-items:end;flex-wrap:wrap">'+
@@ -1073,7 +1118,7 @@ function startFocEbayBulkListing(){
 // builds, so it's the identical one-at-a-time review-then-list flow instead
 // of a second, separate listing path.
 function startFocNeedsListingBulk(){
-  var ids=allFocSkus().filter(function(v){return v.ebayPresaleStatus==='ELIGIBLE_NOW'&&Number(v.storeQuantity||0)>0;}).map(function(v){return v.id;});
+  var ids=allFocSkus().filter(function(v){return v.ebayPresaleStatus==='ELIGIBLE_NOW'&&focNeedsEbayListing(v);}).map(function(v){return v.id;});
   if(!ids.length){toast_dash('Nothing currently needs a new eBay listing');return;}
   focEbayBulkSelectedIds=new Set(ids);
   renderFocEbayBulkCount();
@@ -1484,7 +1529,7 @@ async function openFamilyEbayGroupReview(familyId,opts){
     // wrapping the name onto more lines. minmax(0, ...) on the track plus
     // min-width:0/overflow-wrap on the label div let both actually shrink.
     return '<div class="foc-sku-fields" data-eb-cover-row="'+esc(c.skuId)+'" style="grid-template-columns:auto auto minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);align-items:end;padding:6px 0;border-bottom:1px solid var(--border);opacity:'+(c.eligible?'1':'.45')+'">'+
-      '<label style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-eb-cover-cb="'+esc(c.skuId)+'" '+(c.eligible?'checked':'')+' '+disabled+'></label>'+
+      '<label style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-eb-cover-cb="'+esc(c.skuId)+'" '+(c.eligible&&focGroupCoverOn(c.skuId)?'checked':'')+' '+disabled+'></label>'+
       thumb+
       '<div style="min-width:0;overflow-wrap:break-word"><div style="font-weight:700;color:var(--text)">'+esc(c.variantLabel)+'</div><div style="font:8px var(--font-mono);color:var(--dim);overflow-wrap:break-word">'+(c.eligible?'UPC '+esc(c.upc)+(c.imageUrl?'':' · borrowing another cover\'s photo -- add its own cover art later'):esc(c.reason))+'</div></div>'+
       '<label>PRICE<input class="tsi" data-eb-cover-price="'+esc(c.skuId)+'" type="number" min="0" step=".01" value="'+esc(c.price)+'" '+disabled+'></label>'+
@@ -1775,14 +1820,35 @@ function allFocSkus(){return state.families.reduce(function(a,f){return a.concat
 // 100 / ratio, at most 10, and never more than the copies ordered or
 // secured when that's on file.
 function focRatioOf(v){ var r=Number(v&&v.ratioThreshold)||0; if(!r&&v){var m=String(v.orderRequirement||v.variantLabel||'').match(/\b1\s*:\s*(\d+)\b/)||String(v.variantLabel||'').match(/\bRI\b\s*\(?(\d+)/i);r=m?Number(m[1]):0;} return r; }
+// KEEP (store, 2026-12-15): copies the store is keeping, or holding for
+// someone who hasn't paid -- they come off what goes on eBay.
+function focKeepQty(v){ return Math.max(0,Number(v&&v.safetyStockQty)||0); }
+// Copies of an ordered cover left to sell on eBay: store copies (already
+// net of website and eBay presales) minus KEEP. A ratio cover counts what
+// was secured.
+function focListableQty(v){
+  if(!v)return 0;
+  var have=v.isIncentive?Math.max(Number(v.storeQuantity||0),Number(v.securedQuantity||0)):Number(v.storeQuantity||0);
+  return Math.max(0,have-focKeepQty(v));
+}
+function focCartIsIn(){ return typeof state!=='undefined'&&!!(state.cycle&&state.cycle.cart_uploaded_at); }
+// An ordered cover that should go on eBay and isn't up yet.
+function focNeedsEbayListing(v){
+  return !!v&&!v.noEbay&&(v.ebayPresaleStatus==='ELIGIBLE_NOW'||v.ebayPresaleStatus==='TOO_EARLY')&&focListableQty(v)>0;
+}
 function focRatioQty(v){
   if(!v)return 10;
   var r=focRatioOf(v);
-  if(!v.isIncentive&&!r)return 10;
+  var ordered=focCartIsIn()||Number(v.storeQuantity||0)>0||Number(v.securedQuantity||0)>0;
+  var have=focListableQty(v);
+  // Before the order is in, a regular cover presells 10; once it's in, the
+  // listing offers what's left after presales and KEEP.
+  if(!v.isIncentive&&!r)return focCartIsIn()?have:10;
   var rule=r>0?Math.max(1,Math.min(10,Math.floor(100/r))):1;
-  var have=Math.max(Number(v.storeQuantity||0),Number(v.securedQuantity||0));
-  return have>0?Math.min(rule,have):rule;
+  return ordered?Math.min(rule,have):rule;
 }
+// Group listing: a DON'T LIST cover, or one with every copy kept, starts unticked.
+function focGroupCoverOn(skuId){var v=allFocSkus().find(function(x){return x.id===skuId;});if(!v)return true;if(v.noEbay)return false;return !(focCartIsIn()&&focListableQty(v)<=0);}
 function focDefaultEbayQty(skuId){var v=allFocSkus().find(function(x){return x.id===skuId;});return focRatioQty(v);}
 function focReviewLineHtml(v){
   var website=Number(v.customerQty||0),ebay=Number(v.ebayPresold||0),whatnot=Number(v.storeQuantity||0);
@@ -1828,7 +1894,7 @@ function renderFocReview(){
   // ELIGIBLE_NOW is the same bar the bulk-select checkboxes already use, so
   // this never offers to queue up a cover eBay itself would reject (no
   // on-sale date yet, not released yet, etc).
-  var needsListing=regular.filter(function(v){return v.ebayPresaleStatus==='ELIGIBLE_NOW'&&Number(v.storeQuantity||0)>0;});
+  var needsListing=regular.filter(function(v){return v.ebayPresaleStatus==='ELIGIBLE_NOW'&&focNeedsEbayListing(v);});
   panel().innerHTML='<section class="foc-hero"><div class="foc-toolbar"><button class="hbtn" onclick="openFocCycle(\''+esc(c.id)+'\')">← COVER WALL</button><button class="hbtn" style="color:var(--g)" title="Suggest how many of each cover to order: presales, pull lists, how past issues sold, and ratio unlocks" onclick="focSuggestOrder()">📈 SUGGEST ORDER</button><button class="hbtn" style="color:var(--g)" title="Locks these quantities as the week\'s final order -- nothing is sent to the distributor" onclick="submitPrhOrder()">'+(c.distributor==='Lunar'?'LOCK LUNAR ORDER':'SUBMIT PRH ORDER')+'</button><input type="file" id="foc-prh-cart-file" accept=".csv,.xlsx,.xls" hidden onchange="handleFocPrhCartImportFile(event)"><button class="hbtn" title="Upload the cart export from PRH\'s own ordering site (what you actually ordered) -- sets secured/store quantities to match, ends eBay listings for anything left out, and adjusts ordered covers\' listings to the real total, all in one go" onclick="document.getElementById(\'foc-prh-cart-file\').click()">'+(c.distributor==='Lunar'?'UPLOAD LUNAR ORDER':'UPLOAD PRH CART')+'</button><button class="hbtn" style="color:var(--red)" onclick="endFocEbayListings()">END REMAINING EBAY LISTINGS</button><button class="hbtn" title="Fixes multi-cover eBay listings published before the photo-to-cover binding fix, where the wrong (or missing) photo shows for some covers" onclick="repairFocEbayGroupPhotos()">REPAIR LISTING PHOTOS</button>'+(c.distributor==='Lunar'?'<button class="hbtn" title="Looks up Lunar\'s large cover for every Lunar book that has no picture, and adds it where Lunar has one" onclick="fillLunarCovers()">FIND LUNAR COVERS</button>':'')+'</div>'+
     '<div style="font:900 20px/1.1 \'Orbitron\',monospace;color:var(--text);margin-top:10px">Final FOC Review · '+esc(displayDate(c.foc_date))+'</div>'+
     '<div class="foc-stats" style="margin-top:12px"><div class="foc-stat"><b>'+regular.length+'</b><span>SKUs</span></div><div class="foc-stat"><b>'+totalUnits+'</b><span>Total Units</span></div><div class="foc-stat"><b>$'+(estCents/100).toFixed(2)+'</b><span>Est. Wholesale</span></div><div class="foc-stat"><b>'+totalWebsite+'</b><span>Website Presold</span></div><div class="foc-stat"><b>'+totalEbay+'</b><span>eBay Presold</span></div><div class="foc-stat"><b>'+totalStore+'</b><span>Whatnot/Store</span></div><div class="foc-stat"><b>'+qualifiedCount+' / '+incentivesAll.length+'</b><span>Incentives Qualified</span></div></div>'+
@@ -1846,7 +1912,7 @@ function renderFocReview(){
       '<div style="font:900 11px \'Orbitron\',monospace;color:var(--gold);letter-spacing:1px">STILL NEEDS AN EBAY LISTING ('+needsListing.length+')</div>'+
       '<button class="hbtn" style="padding:6px 10px;font-size:9px" onclick="startFocNeedsListingBulk()">LIST THESE ON EBAY</button></div>'+
       '<div style="font:9px var(--font-mono);color:var(--dim);margin-bottom:6px">Ordered, with copies left over after website/eBay demand, but no live eBay presale listing yet.</div>'+
-      needsListing.map(function(v){return '<div style="font:9px var(--font-mono);color:var(--text);padding:2px 0">'+esc(v.title)+(v.variantLabel&&v.variantLabel!=='Cover A'?' · '+esc(v.variantLabel):'')+' · '+Number(v.storeQuantity||0)+' available</div>';}).join('')+
+      needsListing.map(function(v){return '<div style="font:9px var(--font-mono);color:var(--text);padding:2px 0">'+esc(v.title)+(v.variantLabel&&v.variantLabel!=='Cover A'?' · '+esc(v.variantLabel):'')+' · '+focListableQty(v)+' to list'+(focKeepQty(v)?' ('+focKeepQty(v)+' kept)':'')+'</div>';}).join('')+
       '</div>':'')+
     '</section>'+
     (relevantFamilies.length?relevantFamilies.map(function(f){
@@ -2879,13 +2945,14 @@ async function handleFocPrhCartImportFile(event){
     renderFocReview();
     var resultHostAfterRefresh=document.getElementById('foc-prh-cart-result');
     if(resultHostAfterRefresh)resultHostAfterRefresh.innerHTML=focPrhCartResultHtml(d);
-    // Store ask: after the order upload, pop up the books that still need an
-    // eBay listing, with their price / quantity / weight boxes, so nothing
-    // ordered is left off eBay. Website-only imports leave eBay alone.
-    if(!d.websiteOnly){
-      var cartPlan=focListWeekPlan(state.families);
-      var cartTodo=cartPlan.groups.length+cartPlan.singles.length+cartPlan.adds.length+cartPlan.needPrice.length+cartPlan.tooEarly.length;
-      if(cartTodo){focListWeekState.afterCart=focPrhCartResultHtml(d);await openFocListWeek(true);}
+    // Store ask (2026-12-15): after the order upload, open the cover wall --
+    // the same cards eBay listing already happens from -- showing only the
+    // ordered covers that still need an eBay listing, so prices (foils and
+    // ratio covers too), KEEP copies and DON'T LIST can be set before
+    // listing. Website-only imports leave eBay alone.
+    if(!d.websiteOnly&&allFocSkus().some(focNeedsEbayListing)){
+      state.afterCart=focPrhCartResultHtml(d);state.ebay='NEEDS_LISTING';
+      renderCycle();window.scrollTo(0,0);
     }
   }catch(e){if(status)status.textContent='';toast_dash('Could not import the order: '+e.message);}
 }

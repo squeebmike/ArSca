@@ -247,7 +247,7 @@ assert.match(focDash, /api\('\/foc\/ebay\/create-presale',\{method:'POST',header
 // Eligible-and-not-yet-listed filter: state.ebay drives visibleFamilies(),
 // and there's a dropdown wired to it in the toolbar.
 assert.match(focDash, /state=\{loaded:false,cycles:\[\],cycle:null,families:\[\],query:'',publisher:'all',flag:'all',ebay:'all'/, 'state must track the eBay-status filter');
-assert.match(focDash, /var ebay=state\.ebay==='all'\|\|f\.variants\.some\(function\(v\)\{return v\.ebayPresaleStatus===state\.ebay;\}\)/,
+assert.match(focDash, /var ebay=state\.ebay==='all'\|\|f\.variants\.some\(function\(v\)\{return state\.ebay==='NEEDS_LISTING'\?focNeedsEbayListing\(v\):v\.ebayPresaleStatus===state\.ebay;\}\)/,
   'visibleFamilies must filter by ebayPresaleStatus');
 assert.match(focDash, /return pub&&flagged&&ebay&&\(!q\|\|hay\.indexOf\(q\)>-1\)/, 'the eBay filter must actually be applied alongside the existing filters');
 assert.match(focDash, /onchange="filterFocEbay\(this\.value\)"><option value="all" '\+\(state\.ebay==='all'\?'selected':''\)\+'>All eBay statuses<\/option><option value="ELIGIBLE_NOW" '\+\(state\.ebay==='ELIGIBLE_NOW'\?'selected':''\)\+'>Eligible, not listed/,
@@ -423,8 +423,8 @@ const syncHelperEnd = preorders.indexOf('async function adminImportPrhCart', syn
 const syncHelperBody = preorders.slice(syncHelperStart, syncHelperEnd);
 assert.match(syncHelperBody, /const hasLiveEbayListing=d\.ebayOfferId\|\|\(d\.ebayApiSystem==='trading'&&d\.ebayListingId&&d\.ebaySku\);/,
   'must recognize a live Trading-API-built listing (no ebayOfferId, but a real ebayListingId+ebaySku) same as a live REST one');
-assert.match(syncHelperBody, /const orderedTotal=finalQtyBySku\.get\(d\.focSkuId\);\s*\n\s*return d\.source==='foc_presale'&&d\.focCycleId===cycleId&&hasLiveEbayListing&&!\(orderedTotal>0\)&&Number\(d\.qty\?\?d\.quantity\?\?0\)>0/,
-  'must only withdraw presale listings for SKUs not present (or present at zero) in the given ordered-quantity map, now including Trading-built ones');
+assert.match(syncHelperBody, /const orderedTotal=finalQtyBySku\.get\(d\.focSkuId\);\s*\n\s*return d\.source==='foc_presale'&&d\.focCycleId===cycleId&&hasLiveEbayListing&&\(!\(orderedTotal>0\)\|\|noEbaySkus\.has\(d\.focSkuId\)\)&&Number\(d\.qty\?\?d\.quantity\?\?0\)>0/,
+  'must only withdraw presale listings for SKUs not present (or present at zero) in the given ordered-quantity map, or marked DON\'T LIST, now including Trading-built ones');
 assert.match(syncHelperBody, /await withdrawFocPresaleRow\(env,deps,ebayToken,row,(all)?[pP]resaleRows,withdrawingIds(,endedGroups)?\)/, 'must actually withdraw the eBay offer (via the group-aware helper, not just flag it locally)');
 assert.match(syncHelperBody, /ebayWithdrawnReason:'not_included_in_prh_order'/, 'the withdrawn row must record why, for later auditing');
 // Store report: submitting the PRH order withdrew unordered eBay listings
@@ -454,7 +454,7 @@ assert.match(worker, /getEbayUserAccessToken, withdrawEbayOffer, withdrawEbayOff
 // receiving the shipment is a separate, later step.
 assert.match(syncHelperBody, /const alreadySold=Math\.max\(0,Number\(d\.focPresaleOriginalQty\|\|currentAvailable\)-currentAvailable\);/,
   'must subtract copies already sold via this presale listing so it never shows more available than what is actually left to sell');
-assert.match(syncHelperBody, /const newAvailable=Math\.max\(0,orderedTotal-alreadySold-Number\(websiteQty\.get\(d\.focSkuId\)\|\|0\)\);/, 'the new available quantity must be the ordered total minus what already sold on eBay and minus the website preorders for that cover (so the same copies are never sold twice)');
+assert.match(syncHelperBody, /const newAvailable=Math\.max\(0,orderedTotal-alreadySold-Number\(websiteQty\.get\(d\.focSkuId\)\|\|0\)-Number\(keepBySku\.get\(d\.focSkuId\)\|\|0\)\);/, 'the new available quantity must be the ordered total minus what already sold on eBay and minus the website preorders for that cover (so the same copies are never sold twice)');
 assert.match(syncHelperBody, /await deps\.ebayReviseOfferQuantity\(env,ebayToken,d\.ebayOfferId,newAvailable\)/, 'must actually push the new quantity to the live eBay offer, not just update the local row');
 assert.match(syncHelperBody, /qty:newAvailable,quantity:newAvailable,focPresaleOriginalQty:alreadySold\+newAvailable/, 'the local row and its sold-so-far baseline (sold so far + now available, so the next sold count stays right) must both be updated to match');
 assert.match(focDash, /if\(d\.ebayWithdrawnCount>0\)toast_dash/, 'the dashboard must surface when a listing was auto-withdrawn, not just silently succeed');
@@ -568,7 +568,7 @@ assert.match(focDash, /if\(result\.warnings&&result\.warnings\.length\)toast_das
 // Store asked for a higher default presale quantity than one copy.
 // (Later: ratio covers default by their ratio -- still 10 for a regular cover.)
 assert.match(focDash, /id="foc-eb-qty" class="tsi" type="number" min="1" max="200" value="'\+focDefaultEbayQty\(skuId\)\+'"/, 'the presale quantity field must start at the default, not 1');
-assert.match(focDash, /function focRatioQty\(v\)\{\s*\n\s*if\(!v\)return 10;[\s\S]{0,80}if\(!v\.isIncentive&&!r\)return 10;/, 'default presale quantity must be 10 for a regular cover, not 1');
+assert.match(focDash, /function focRatioQty\(v\)\{\s*\n\s*if\(!v\)return 10;[\s\S]{0,400}if\(!v\.isIncentive&&!r\)return focCartIsIn\(\)\?have:10;/, 'default presale quantity must be 10 for a regular cover, not 1');
 
 // Store report: a presale item listed through the REGULAR "list on eBay"
 // dashboard tool (not the FOC review screen) came back showing the store's

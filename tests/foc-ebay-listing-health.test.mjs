@@ -30,7 +30,7 @@ assert.match(panelFn, /EBAY LISTING HEALTH/, 'panel must have a clear heading');
 // Wired into the Cover Wall render, and the eBay status filter dropdown
 // now offers RELEASED as an option (it existed as a real status already,
 // just wasn't selectable).
-assert.match(focDash, /<\/section>'\+focEbayHealthPanelHtml\(\)\+'<div class="panel foc-toolbar"/, 'the health panel must actually be rendered on the Cover Wall, not just defined');
+assert.match(focDash, /<\/section>'\+focAfterCartHtml\(\)\+focEbayHealthPanelHtml\(\)\+'<div class="panel foc-toolbar"/, 'the health panel must actually be rendered on the Cover Wall, not just defined');
 assert.match(focDash, /<option value="RELEASED" '\+\(state\.ebay==='RELEASED'\?'selected':''\)\+'>Released \(on sale\)<\/option>/, 'RELEASED must be selectable in the eBay status filter, matching every other real status');
 
 console.log('FOC eBay listing health check contract checks passed');

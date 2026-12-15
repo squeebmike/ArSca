@@ -1250,6 +1250,7 @@ async function buildCycleCatalog(db, cycle, includeAdmin = false, env, deps, sto
     if (includeAdmin) Object.assign(sku, {
       storeQuantity:Number(row.store_quantity || 0),
       safetyStockQty:Number(row.safety_stock_qty || 0),
+      noEbay:!!(row.flags && row.flags.noEbay),
       qualificationOverrideTotal:row.qualification_override_total,
       qualificationNote:row.qualification_note || '',
       customerEnabled:row.customer_enabled !== false,
@@ -2838,6 +2839,14 @@ async function adminPrhSubmission(request,env,deps,url){
 // carton minimums, a judgment call to order a few extra, etc.).
 async function syncFocEbayListingsToOrder(env,deps,db,storeId,cycleId,finalQtyBySku){
   let ebayWithdrawnSkuIds=[];
+  // KEEP (safety_stock_qty) copies are the store's own or held for someone
+  // who hasn't paid: they never go on eBay. DON'T LIST (flags.noEbay) keeps
+  // the whole cover off eBay -- taken down here like an unordered cover.
+  const keepBySku=new Map();const noEbaySkus=new Set();
+  try{
+    const {data:holdRows}=await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycleId)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,safety_stock_qty,flags`);
+    for(const r of holdRows||[]){keepBySku.set(r.id,Math.max(0,Number(r.safety_stock_qty)||0));if(r.flags&&r.flags.noEbay)noEbaySkus.add(r.id);}
+  }catch(_){}
   try{
     const presaleRows=await focPresaleRows(db,storeId,'presale');
     const toWithdraw=(presaleRows||[]).filter(row=>{
@@ -2850,7 +2859,7 @@ async function syncFocEbayListingsToOrder(env,deps,db,storeId,cycleId,finalQtyBy
       // book the distributor was never actually asked to ship.
       const hasLiveEbayListing=d.ebayOfferId||(d.ebayApiSystem==='trading'&&d.ebayListingId&&d.ebaySku);
       const orderedTotal=finalQtyBySku.get(d.focSkuId);
-      return d.source==='foc_presale'&&d.focCycleId===cycleId&&hasLiveEbayListing&&!(orderedTotal>0)&&Number(d.qty??d.quantity??0)>0;
+      return d.source==='foc_presale'&&d.focCycleId===cycleId&&hasLiveEbayListing&&(!(orderedTotal>0)||noEbaySkus.has(d.focSkuId))&&Number(d.qty??d.quantity??0)>0;
     });
     if(toWithdraw.length&&deps.getEbayUserAccessToken&&deps.withdrawEbayOffer){
       let ebayToken='';
@@ -2873,7 +2882,7 @@ async function syncFocEbayListingsToOrder(env,deps,db,storeId,cycleId,finalQtyBy
             // withdrawn/unsold listing silently reappears as a full-quantity
             // "order" in every later export and submission.
             const alreadySoldBeforeWithdraw=Math.max(0,Number(row.data.focPresaleOriginalQty||0)-Number(row.data.qty??row.data.quantity??0));
-            await db(`inventory_items?id=eq.${row.id}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({data:{...row.data,qty:0,quantity:0,focPresaleOriginalQty:alreadySoldBeforeWithdraw,ebayWithdrawnAt:new Date().toISOString(),ebayWithdrawnReason:'not_included_in_prh_order',ebaySyncError:null}})});
+            await db(`inventory_items?id=eq.${row.id}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({data:{...row.data,qty:0,quantity:0,focPresaleOriginalQty:alreadySoldBeforeWithdraw,ebayWithdrawnAt:new Date().toISOString(),ebayWithdrawnReason:'not_included_in_prh_order',...(noEbaySkus.has(row.data.focSkuId)?{ebayDontList:true}:{}),ebaySyncError:null}})});
             ebayWithdrawnSkuIds.push(row.data.focSkuId);
           }catch(e){
             console.error('FOC eBay sync: could not withdraw unordered eBay presale listing',row.id,e);
@@ -2916,10 +2925,10 @@ async function syncFocEbayListingsToOrder(env,deps,db,storeId,cycleId,finalQtyBy
         for(const row of candidatesForQty){
           const d=row.data||{};
           const orderedTotal=finalQtyBySku.get(d.focSkuId);
-          if(!(orderedTotal>0))continue; // not ordered -- the withdrawal sweep above handles it instead
+          if(!(orderedTotal>0)||noEbaySkus.has(d.focSkuId))continue; // not ordered / don't list -- the withdrawal sweep above handles it instead
           const currentAvailable=Number(d.qty??d.quantity??0);
           const alreadySold=Math.max(0,Number(d.focPresaleOriginalQty||currentAvailable)-currentAvailable);
-          const newAvailable=Math.max(0,orderedTotal-alreadySold-Number(websiteQty.get(d.focSkuId)||0));
+          const newAvailable=Math.max(0,orderedTotal-alreadySold-Number(websiteQty.get(d.focSkuId)||0)-Number(keepBySku.get(d.focSkuId)||0));
           if(newAvailable===currentAvailable)continue;
           try{
             if(d.ebayApiSystem==='trading')await deps.ebayReviseVariationQuantityTrading(ebayToken,d.ebayListingId,d.ebaySku,newAvailable);
@@ -3004,7 +3013,7 @@ async function adminImportPrhCart(request,env,deps){
   // books): each cover's quantity goes UP by the file's, and covers not in the file keep what they had (a normal upload
   // sets every cover to the file's count, so a file of add-ons alone would have wiped the first order).
   const addMode=body.mode==='add';
-  const {data:skus}=await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycleId)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,upc,distributor_sku,title,variant_label,secured_quantity`);
+  const {data:skus}=await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycleId)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,upc,distributor_sku,title,variant_label,secured_quantity,safety_stock_qty,flags`);
   const keyByCode=new Map([...codeForUpc.entries()].map(([key,code])=>[code,key]));
   if(!skus?.length)return deps.json({ok:false,error:'FOC cycle not found, or it has no covers yet'},404);
   const customerQty=await orderedQtyBySku(db,cycleId);
@@ -3024,7 +3033,7 @@ async function adminImportPrhCart(request,env,deps){
     const newStoreQuantity=Math.max(0,orderedTotal-committed);
     if(orderedTotal>0)finalQtyBySku.set(sku.id,orderedTotal);
     await db(`comic_skus?id=eq.${sku.id}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({secured_quantity:orderedTotal,store_quantity:newStoreQuantity})});
-    updated.push({skuId:sku.id,title:sku.title,variantLabel:sku.variant_label||'',orderedTotal,...(addMode?{added:orderedTotal-before}:{}),websitePresold:Number(customerQty.get(sku.id)||0),ebayPresold:Number(ebayPresold.get(sku.id)||0),storeQuantity:newStoreQuantity});
+    updated.push({skuId:sku.id,title:sku.title,variantLabel:sku.variant_label||'',orderedTotal,keep:Math.max(0,Number(sku.safety_stock_qty)||0),noEbay:!!(sku.flags&&sku.flags.noEbay),...(addMode?{added:orderedTotal-before}:{}),websitePresold:Number(customerQty.get(sku.id)||0),ebayPresold:Number(ebayPresold.get(sku.id)||0),storeQuantity:newStoreQuantity});
   }
   // Rows whose UPC matched nothing in this cycle's catalog -- almost always
   // non-comic lines PRH's own cart mixes in (posters, merchandise) that
@@ -3047,7 +3056,7 @@ async function adminImportPrhCart(request,env,deps){
   // deliberate step elsewhere, complete with photos/description choices).
   const presaleRows=await focPresaleRows(db,storeId,'presale');
   const listedSkuIds=new Set((presaleRows||[]).filter(row=>{const d=row.data||{};return d.source==='foc_presale'&&d.focCycleId===cycleId&&(d.ebayOfferId||(d.ebayApiSystem==='trading'&&d.ebayListingId&&d.ebaySku));}).map(row=>row.data.focSkuId));
-  const needsListing=updated.filter(item=>item.storeQuantity>0&&!listedSkuIds.has(item.skuId)).map(item=>({skuId:item.skuId,title:item.title,variantLabel:item.variantLabel,availableQty:item.storeQuantity}));
+  const needsListing=updated.filter(item=>!item.noEbay&&item.storeQuantity-item.keep>0&&!listedSkuIds.has(item.skuId)).map(item=>({skuId:item.skuId,title:item.title,variantLabel:item.variantLabel,availableQty:item.storeQuantity-item.keep}));
   return deps.json({ok:true,websiteOnly,addMode,matchedCount:updated.filter(u=>u.orderedTotal>0).length,updated,unmatchedRows,ebayWithdrawnCount:ebayWithdrawnSkuIds.length,ebayQuantityUpdatedCount:ebayQuantityUpdatedSkuIds.length,needsListing});
 }
 
@@ -3363,6 +3372,15 @@ async function adminSku(request,env,deps){
     const url=text(body.coverImageUrl,2000);
     if(url&&!/^https:\/\//i.test(url))return deps.json({ok:false,error:'Cover image URL must start with https://'},400);
     patch.cover_image_url=url;
+  }
+  // DON'T LIST ON EBAY (store, 2026-12-15): a cover ordered for the store
+  // owner or for someone who hasn't paid stays off eBay -- the cart upload
+  // and MATCH EBAY TO ORDER take it off if it's already up.
+  if(body.noEbay!==undefined){
+    const {data:cur}=await db(`comic_skus?id=eq.${skuId}&store_id=eq.${encodeURIComponent(storeId)}&select=flags`);
+    const flags={...((cur&&cur[0]&&cur[0].flags)||{})};
+    if(body.noEbay)flags.noEbay=true;else delete flags.noEbay;
+    patch.flags=flags;
   }
   const {data:rows}=await db(`comic_skus?id=eq.${skuId}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(patch)});return deps.json({ok:true,sku:rows?.[0]});
 }

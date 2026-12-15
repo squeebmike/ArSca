@@ -200,7 +200,7 @@ assert.match(service, /if\(status==='paid'&&paidOrder\)\{\s*try\{\s*const skuIds
 assert.match(worker, /syncFocStripeEvent\(env,event,\{supabaseAdminFetch,sendEmail,getEbayUserAccessToken,ebayReviseOfferQuantity\}\)/, 'the webhook can lower REST eBay listings');
 
 // ── The cart upload no longer lets eBay offer copies already sold on the website ──
-assert.match(service, /const newAvailable=Math\.max\(0,orderedTotal-alreadySold-Number\(websiteQty\.get\(d\.focSkuId\)\|\|0\)\);/);
+assert.match(service, /const newAvailable=Math\.max\(0,orderedTotal-alreadySold-Number\(websiteQty\.get\(d\.focSkuId\)\|\|0\)-Number\(keepBySku\.get\(d\.focSkuId\)\|\|0\)\);/);
 assert.match(service, /focPresaleOriginalQty:alreadySold\+newAvailable/);
 
 // ── Cover detail page and dashboard ──

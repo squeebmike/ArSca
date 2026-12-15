@@ -177,15 +177,57 @@ console.log('PRH cart import (upload real PRH order -> set quantities + reconcil
 { const fs = await import('node:fs'); const dash = fs.readFileSync('scripts/foc-dashboard.js', 'utf8');
   if (!dash.includes('<input type="checkbox" id="foc-import-add"> <b>ADD TO MY EXISTING ORDER</b>') || !dash.includes("...(document.getElementById('foc-import-add')?.checked?{mode:'add'}:{})")) throw new Error('the ADD TO MY EXISTING ORDER box');
   console.log('PRH cart import: the add box is on the review screen: passed'); }
-// Store ask (2026-12-14): after the cart upload, pop up the books that still
-// need an eBay listing, with the price / quantity / weight boxes.
+// Store ask (2026-12-15): KEEP copies (mine, or held for someone who hasn't
+// paid) come off what eBay offers, and DON'T LIST takes a cover off eBay.
+{
+  const kept = [
+    { id:'sku-A', upc:'111', title:'Kept Two', variant_label:'Cover A', safety_stock_qty:2 },
+    { id:'sku-B', upc:'222', title:'Do Not List', variant_label:'Foil', flags:{ foil:true, noEbay:true } },
+    { id:'sku-C', upc:'333', title:'Ordered Exactly Committed', variant_label:'Cover A' },
+    { id:'sku-D', upc:'444', title:'All Kept', variant_label:'Cover A', safety_stock_qty:4 },
+  ];
+  const patchCalls = []; const ebayRevised = []; const ebayWithdrawn = [];
+  const base = buildDb(patchCalls);
+  const deps = mockDeps({
+    supabaseAdminFetch: async (env, path, options = {}) => { if (options.method === 'PATCH' && path.startsWith('inventory_items?id=eq.')) { patchCalls.push({ path, body:JSON.parse(options.body) }); return { data:[] }; } return path.startsWith('comic_skus?cycle_id=eq.cycle-1') ? { data: kept } : base(env, path, options); },
+    getEbayUserAccessToken: async () => 'token-1',
+    withdrawEbayOffer: async (env, token, offerId) => { ebayWithdrawn.push(offerId); },
+    ebayReviseOfferQuantity: async (env, token, offerId, qty) => { ebayRevised.push({ offerId, qty }); },
+  });
+  const res = await handleFocRequest(mockRequest({ storeId:'store-1', cycleId:'cycle-1', rows:[{ upc:'111', quantity:6 }, { upc:'222', quantity:3 }, { upc:'444', quantity:5 }] }), {}, new URL('https://x/foc/admin/prh-cart-import'), deps);
+  assert.equal(res.data.ok, true, JSON.stringify(res.data));
+  const patchBySku = Object.fromEntries(patchCalls.filter(c => c.path.startsWith('comic_skus?id=eq.')).map(c => [c.path.match(/id=eq\.([^&]+)/)[1], c.body]));
+  assert.deepEqual(patchBySku['sku-A'], { secured_quantity:6, store_quantity:5 }, 'KEEP never shrinks what is ordered');
+  assert.deepEqual(ebayRevised, [{ offerId:'offer-A', qty:3 }], '6 ordered - 1 website - 2 kept = 3 on eBay');
+  assert.deepEqual(ebayWithdrawn, ['offer-B'], 'a DON\'T LIST cover is taken off eBay even though it was ordered');
+  assert.ok(patchCalls.some(c => c.path.includes('inv-B') && c.body.data && c.body.data.ebayDontList === true));
+  assert.deepEqual(res.data.needsListing, [], 'sku-D keeps every leftover copy, sku-B is DON\'T LIST: neither needs a listing');
+  console.log('PRH cart import: KEEP comes off eBay, DON\'T LIST takes it off: passed');
+}
+{
+  const patches = []; let noEbayPatch = null;
+  const deps = mockDeps({ supabaseAdminFetch: async (env, path, options = {}) => {
+    if (path.startsWith('comic_skus?id=eq.sku-B') && !options.method) return { data:[{ flags:{ foil:true } }] };
+    if (options.method === 'PATCH') { noEbayPatch = JSON.parse(options.body); patches.push(path); return { data:[{ id:'sku-B' }] }; }
+    return { data:[] };
+  } });
+  const req = { method:'PATCH', headers:{ get:() => null }, json: async () => ({ storeId:'store-1', skuId:'sku-B', noEbay:true }) };
+  const res = await handleFocRequest(req, {}, new URL('https://x/foc/admin/sku'), deps);
+  assert.equal(res.data.ok, true, JSON.stringify(res.data));
+  assert.deepEqual(noEbayPatch.flags, { foil:true, noEbay:true }, 'DON\'T LIST is saved without losing the foil flag');
+  console.log('PRH cart import: DON\'T LIST saves on the cover: passed');
+}
+// After the upload, the cover wall (the screen covers are listed from) opens
+// on just the covers that still need an eBay listing.
 { const fs = await import('node:fs'); const dash = fs.readFileSync('scripts/foc-dashboard.js', 'utf8');
   const handler = dash.slice(dash.indexOf('async function handleFocPrhCartImportFile'), dash.indexOf('async function matchFocEbayToOrder'));
-  assert.ok(handler.includes('if(!d.websiteOnly){'), 'website-only uploads leave eBay alone');
-  assert.ok(handler.includes('cartPlan.needPrice.length') && handler.includes('cartPlan.tooEarly.length'), 'books needing a price or too early count as still to list');
-  assert.ok(handler.includes('await openFocListWeek(true)'), 'opens the list screen after the upload');
-  assert.ok(dash.includes("if(fromCart!==true)focListWeekState.afterCart='';"), 'opening the list screen any other way drops the upload banner');
-  assert.ok(dash.includes('ORDER UPLOADED -- THESE STILL NEED AN EBAY LISTING'), 'the banner says what the screen is for');
-  const row = dash.slice(dash.indexOf('function focListRowHtml'), dash.indexOf('function renderFocListWeek'));
-  assert.ok(row.includes('PRICE $') && row.includes('QTY') && row.includes('OZ'), 'each book has price, quantity and weight boxes');
-  console.log('PRH cart import: upload pops up the books that still need an eBay listing: passed'); }
+  assert.ok(handler.includes("if(!d.websiteOnly&&allFocSkus().some(focNeedsEbayListing)){"), 'website-only uploads leave eBay alone');
+  assert.ok(handler.includes("state.ebay='NEEDS_LISTING'") && handler.includes('renderCycle()'), 'opens the cover wall filtered to covers that need a listing');
+  assert.ok(!dash.includes('openFocListWeek(true)'), 'the list-week screen no longer pops up');
+  assert.ok(dash.includes('KEEP · NOT FOR SALE') && dash.includes('data-field="noEbay"'), 'each cover has KEEP and DON\'T LIST');
+  assert.ok(dash.includes('ORDER UPLOADED -- ') && dash.includes('Needs a price first: '), 'the banner explains, and names foils / ratio covers with no price');
+  const need = dash.slice(dash.indexOf('function focNeedsEbayListing'), dash.indexOf('function focRatioQty'));
+  assert.ok(need.includes('!v.noEbay') && need.includes('focListableQty(v)>0'));
+  const listable = dash.slice(dash.indexOf('function focListableQty'), dash.indexOf('function focCartIsIn'));
+  assert.ok(listable.includes('have-focKeepQty(v)'), 'KEEP comes off the eBay quantity');
+  console.log('PRH cart import: upload opens the cover wall on the covers to list: passed'); }

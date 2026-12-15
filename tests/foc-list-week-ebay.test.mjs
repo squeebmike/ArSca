@@ -81,7 +81,7 @@ console.log('FOC list-week-on-eBay checks passed');
 {
   const host = document.createElement('div');
   const c2 = { ...ctx, panel:() => host, state:{ cycle:{ id:'cy', foc_date:'2026-10-27', distributor:'Lunar' }, families }, esc:s => String(s ?? '').replace(/</g, '&lt;'), displayDate:d => d, focThumbHtml:() => '<i></i>', focListWeekState:{ running:false, weights:{}, qtys:{}, queue:[], policies:{ list:[{ id:'p1', name:'PreSale Paid Shipping' }], error:'' } } };
-  vm.runInNewContext(['focSingleWeightOz', 'focListWeightOz', 'focListNeedsPrice', 'focListHasQty', 'focRatioOf', 'focAutoListEmail', 'focQueuedFor', 'focListQty'].map(line).join('\n') + fn('focRatioQty') + fn('focListWeekPlan') + fn('focListRowHtml') + fn('renderFocListWeek') + 'renderFocListWeek();', c2);
+  vm.runInNewContext(['focSingleWeightOz', 'focListWeightOz', 'focListNeedsPrice', 'focListHasQty', 'focRatioOf', 'focAutoListEmail', 'focQueuedFor', 'focListQty', 'focKeepQty', 'focCartIsIn'].map(line).join('\n') + fn('focListableQty') + fn('focRatioQty') + fn('focListWeekPlan') + fn('focListRowHtml') + fn('renderFocListWeek') + 'renderFocListWeek();', c2);
   const html = host.innerHTML;
   assert.match(html, /📤 4 NEW LISTINGS \+ QUEUE 2 FOR LATER/);
   assert.match(html, /"cover art coming soon" picture until the art is out/);
