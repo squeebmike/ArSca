@@ -273,6 +273,59 @@ for(const revise of ['none','weaken','leave','never']){
  assert.equal(s.players[0].hand.length,cards+1);assert.equal(entrant.counters?.['+1/+1']||0,0);
 }
 
+// A play permission ends at the beginning of the next eligible end step.
+for(const duringEnd of [false,true]){
+ const s=table();s.mode='rules';lands(s,0,mountain,1);
+ const target=put(s,0,elf('Hasty Elf'));
+ const card={name:'Haste Magic',type_line:'Instant',mana_cost:'{R}',oracle_text:'Target creature gets +3/+1 and gains haste until end of turn. Exile the top card of your library. You may play it until your next end step.'};
+ const spell=put(s,0,card,'hand'),exiled=s.players[0].library[0];
+ s.phase=duringEnd?'end':'main2';E.cast(s,0,spell.id,target.id);both(s);
+ assert.ok(s.players[0].exile.includes(exiled));assert.ok(E.impulsePlayable(s,exiled,0));
+ both(s);
+ if(duringEnd){
+  assert.equal(s.active,1);assert.ok(E.impulsePlayable(s,exiled,0));
+  s.phase='end';both(s);assert.equal(s.active,0);assert.ok(E.impulsePlayable(s,exiled,0));
+  s.phase='main2';both(s);
+ }
+ assert.equal(s.phase,'end');assert.ok(!E.impulsePlayable(s,exiled,0));
+}
+
+{
+ const s=table(),x=s.players[0];
+ const witness=put(s,0,creature('Unlucky Witness','{R}',1,1,'When this creature dies, exile the top two cards of your library. Until your next end step, you may play one of those cards.'));
+ const destroy=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ x.library.unshift({...elf('Free Creature'),id:'exile-option',owner:0,mana_cost:'{0}'});
+ const [first,second]=x.library;
+ E.cast(s,0,destroy.id,witness.id);both(s);assert.equal(x.exile.length,0);
+ both(s);assert.ok(E.impulsePlayable(s,first,0)&&E.impulsePlayable(s,second,0));
+ E.land(s,0,second.id);assert.ok(!E.impulsePlayable(s,first,0));
+}
+
+{
+ const s=table(),x=s.players[0];
+ const jessica=put(s,0,creature('Jessica Jones, Private Eye','{2}{B}',2,4,"{T}, Put a stun counter on Jessica Jones: Exile the top X cards of your library, where X is Jessica Jones's power. You may play those cards this turn."));
+ E.activate(s,0,jessica.id,0);assert.ok(jessica.tapped);assert.equal(jessica.counters.stun,1);
+ both(s);assert.equal(x.exile.length,2);assert.ok(x.exile.every(c=>E.impulsePlayable(s,c,0)));
+}
+
+// A counter threshold triggered by paying a cost resolves before the activated ability.
+{
+ const s=table();
+ const tome=put(s,0,{name:'Mazemind Tome',type_line:'Artifact',mana_cost:'{2}',oracle_text:'{T}, Put a page counter on this artifact: Scry 1.\n{2}, {T}, Put a page counter on this artifact: Draw a card.\nWhen there are four or more page counters on this artifact, exile it. If you do, you gain 4 life.'},'field',{counters:{page:3}});
+ E.activate(s,0,tome.id,0);assert.equal(tome.counters.page,4);assert.equal(s.stack.length,2);
+ both(s);assert.ok(s.players[0].exile.includes(tome));assert.equal(s.players[0].life,24);
+ both(s);assert.equal(s.pending?.mode,'scry');E.lookDone(s,0,[]);
+}
+
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Shadow Urchin','{2}{R}',3,2,"Whenever this creature attacks, blight 1.\nWhenever a creature you control with one or more counters on it dies, exile that many cards from the top of your library. Until your next end step, you may play those cards."));
+ const marked=put(s,0,elf('Marked Elf',1,1),'field',{counters:{'+1/+1':2,stun:1}});
+ const burn=put(s,0,{name:'Burn',type_line:'Instant',mana_cost:'{0}',oracle_text:'Burn deals 5 damage to any target.'},'hand');
+ E.cast(s,0,burn.id,marked.id);both(s);assert.ok(x.graveyard.includes(marked));both(s);
+ assert.equal(x.exile.length,3);assert.ok(x.exile.every(c=>E.impulsePlayable(s,c,0)));
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
