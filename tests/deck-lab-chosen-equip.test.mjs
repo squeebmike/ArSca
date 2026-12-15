@@ -5476,6 +5476,80 @@ for(const remove of [false,true]){
  both(s);assert.ok(s.players[1].graveyard.includes(victim));
 }
 
+// A temporary death trigger counts nontoken creatures, even when a token dies at the same time.
+{
+ const s=table(),x=s.players[0],fallen=put(s,0,elf('Nontoken creature'));
+ put(s,0,elf('Token creature'),'field',{token:true});
+ const song=put(s,0,{name:'Gnawing Crescendo',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'Creatures you control get +2/+0 until end of turn. Whenever a nontoken creature you control dies this turn, create a 1/1 black Rat creature token with "This token can\'t block."'},'hand');
+ E.cast(s,0,song.id);both(s);
+ const wipe=put(s,0,{name:'Board wipe',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all creatures.'},'hand');
+ E.cast(s,0,wipe.id);both(s);assert.equal(s.stack.length,1);both(s);
+ assert.ok(x.graveyard.includes(fallen));
+ const rats=x.field.filter(card=>card.token&&card.type_line.includes('Rat'));
+ assert.equal(rats.length,1);assert.ok(E.has(rats[0],'cant-block'));
+}
+
+// The temporary attack-alone trigger affects the attacking creature.
+{
+ const s=table(),attacker=put(s,0,elf('Lone attacker')),other=put(s,0,elf('Other creature'));
+ const grant=put(s,0,{name:'The Last Ronin chapter effect',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'Whenever a creature you control attacks alone this turn, put three +1/+1 counters on it. It gains trample, lifelink, and indestructible until end of turn.'},'hand');
+ E.cast(s,0,grant.id);both(s);toCombat(s);E.attack(s,0,[attacker.id]);both(s);
+ assert.equal(attacker.counters['+1/+1'],3);assert.ok(E.has(attacker,'lifelink'));
+ assert.ok(!other.counters?.['+1/+1']);
+}
+
+// A delayed combat trigger tracks the chosen creature, even if an opponent controls it.
+{
+ const s=table(),x=s.players[0],enemy=put(s,1,elf('Chosen attacker',3,3));
+ s.active=1;s.priority=0;
+ const grant=put(s,0,{name:'The Inner Light chapter effect',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'Choose target creature. Whenever it deals combat damage to a player this turn, you draw that many cards.'},'hand');
+ E.cast(s,0,grant.id,enemy.id);both(s);
+ while(s.phase!=='attack')both(s);
+ E.attack(s,1,[enemy.id]);both(s);E.block(s,0,{});
+ for(let i=0;i<4&&x.life===20;i++)both(s);
+ assert.equal(x.life,17);assert.equal(s.stack.length,1);both(s);
+ assert.equal(x.hand.length,3);
+}
+
+// Saga creatures stay on the battlefield through their final chapter's resolution.
+{
+ const s=table(),x=s.players[0];
+ const titan=put(s,0,{...creature('Summon: Titan','{0}',7,7,
+  'I — Mill five cards.\nII — Return all land cards from your graveyard to the battlefield tapped.\nIII — Draw a card.',
+  'Enchantment Creature — Saga Giant'),layout:'saga'},'hand');
+ E.cast(s,0,titan.id);both(s);assert.ok(E.isCreature(titan));assert.equal(titan.counters.lore,1);both(s);
+ const land=x.graveyard[0];assert.ok(E.isLand(land));
+ s.phase='draw';both(s);assert.equal(titan.counters.lore,2);both(s);assert.ok(x.field.includes(land)&&land.tapped);
+ s.phase='draw';both(s);assert.equal(titan.counters.lore,3);assert.ok(x.field.includes(titan));
+ both(s);assert.ok(x.graveyard.includes(titan));assert.equal(x.hand.length,1);
+}
+
+// Fenrir's next-creature chapter waits for a creature spell and gives only it the entry counter.
+{
+ const s=table(),grant=put(s,0,{name:'Fenrir chapter effect',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.'},'hand');
+ E.cast(s,0,grant.id);both(s);
+ const draw=put(s,0,{name:'Cantrip',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,draw.id);both(s);
+ const first=put(s,0,creature('First creature spell','{0}',2,2),'hand'),second=put(s,0,creature('Second creature spell','{0}',2,2),'hand');
+ E.cast(s,0,first.id);assert.equal(s.stack.length,2);both(s);both(s);
+ assert.equal(first.counters['+1/+1'],1);
+ E.cast(s,0,second.id);both(s);assert.ok(!second.counters?.['+1/+1']);
+}
+
+// The sacrifice and life loss clause does not affect the Saga's controller.
+{
+ const s=table(),own=put(s,0,elf('Friendly creature')),enemy=put(s,1,elf('Opposing creature'));
+ const spell=put(s,0,{name:'Oblivion chapter effect',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Each opponent sacrifices a creature of their choice and loses 3 life.'},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.ok(s.players[0].field.includes(own)&&s.players[1].graveyard.includes(enemy));
+ assert.equal(s.players[0].life,20);assert.equal(s.players[1].life,17);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
