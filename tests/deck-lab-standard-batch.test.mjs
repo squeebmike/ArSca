@@ -256,4 +256,20 @@ for(const landOnTop of [true,false]){
  if(landOnTop){const land=x.field.find(c=>c.id==='top-land');assert.ok(land&&land.tapped);}
  else assert.equal(x.library[0].id,'top-elf');
 }
+// Aura ability "Sacrifice this Aura: Exile enchanted creature." exiles the creature it was on.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const foe=put(s,1,creature('Foe','{1}',2,2));
+ const aura=put(s,0,{name:'Pact Aura',type_line:'Enchantment — Aura',mana_cost:'{1}{W}',oracle_text:'Enchant creature\nEnchanted creature can\'t attack or block.\n{0}, Sacrifice this Aura: Exile enchanted creature. You create a 1/1 black Ninja creature token.'},'field',{attachedTo:foe.id});
+ auto(aura);E.activate(s,0,aura.id,0);both(s);
+ assert.ok(!y.field.includes(foe));assert.ok(y.exile.some(c=>c.id===foe.id));
+ assert.ok(x.field.some(c=>c.token&&/Ninja/.test(c.name+c.type_line)));assert.ok(!x.field.includes(aura));
+}
+// A haste token that is sacrificed at your next end step.
+{
+ const s=table(),x=s.players[0];
+ const spell=put(s,0,{name:'Rush Thopter',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a 1/1 colorless Thopter artifact creature token with flying. It gains haste until end of turn. Sacrifice it at the beginning of your next end step.'},'hand');
+ auto(spell);E.cast(s,0,spell.id);both(s);
+ const t=x.field.find(c=>c.token);assert.ok(t&&E.has?E.has(t,'haste'):true);assert.ok(s.departures?.some(d=>d.id===t.id));
+}
 console.log('deck-lab standard batch ok');

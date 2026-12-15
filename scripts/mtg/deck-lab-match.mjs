@@ -551,6 +551,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^enchanted creature gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'attachedEffect',p:Number(m[1]),q:Number(m[2]),kw:[]}};
   if(m=/^enchanted creature gains (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[1]);if(kw)return {e:{t:'attachedEffect',p:0,q:0,kw}};}
   if(/^regenerate enchanted creature$/i.test(t))return {e:{t:'attachedEffect',regen:true}};
+  if(/^exile enchanted creature$/i.test(t))return {e:{t:'attachedEffect',exile:true}};
   if(m=/^you may put (a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME$/i.exec(t))return {e:{t:'counterOffer',n:num(m[1])}};
   if(m=/^CARDNAME gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:[],self:true}};
   if(m=/^CARDNAME gains (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[1]);return kw?{e:{t:'pump',p:0,q:0,kw,self:true}}:null;}
@@ -1330,9 +1331,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(base?.e.t==='pump'&&typeof base.target==='string'&&kw)return {target:base.target,effects:[{...base.e,kw:[...base.e.kw,...kw]},
      {t:'grantDeathReturn',tapped:!!grant[5],counter:!!grant[6]}]};}}
   // Token riders: tapped and attacking, attach this Equipment to it, leave at the next end step (2026-12-15).
-  {const rider=/^(Create (?:a|an|one|two|three|\d+) .+? creature tokens?(?: with [^"]+?)?)( that(?:['’]s| are) tapped and attacking)?(?:(?:, then| and) (attach CARDNAME to it))?\.(?: (Sacrifice|Exile) (?:it|that token|them|those tokens) at the beginning of (the|your) next end step\.)?$/i.exec(text);
-   if(rider&&(rider[2]||rider[3]||rider[4])){const base=effect(rider[1]);
-    if(base?.e.t==='tokens'&&!base.target)return {target:null,effects:[{...base.e,...(rider[2]?{tapped:true,attacking:true}:{}),...(rider[3]?{attachSelf:true}:{}),
+  {const rider=/^(Create (?:a|an|one|two|three|\d+) .+? creature tokens?(?: with [^"]+?)?)( that(?:['’]s| are) tapped and attacking)?(?:(?:, then| and) (attach CARDNAME to it))?\.( (?:It|That token) gains haste until end of turn\.)?(?: (Sacrifice|Exile) (?:it|that token|them|those tokens) at the beginning of (the|your) next end step\.)?$/i.exec(text);
+   // A token that gains haste only for the turn is accepted only when it also leaves at the end step.
+   const hasty=!!rider?.[4];if(rider)rider.splice(4,1);
+   if(rider&&(!hasty||rider[4])&&(rider[2]||rider[3]||rider[4])){const base=effect(rider[1]);
+    if(base?.e.t==='tokens'&&!base.target)return {target:null,effects:[{...base.e,...(hasty?{kw:[...(base.e.kw||[]),'haste']}:{}),...(rider[2]?{tapped:true,attacking:true}:{}),...(rider[3]?{attachSelf:true}:{}),
      ...(rider[4]?{departure:{zone:/^exile/i.test(rider[4])?'exile':'graveyard',selfEnd:/^your$/i.test(rider[5])}}:{})}]};}}
   if(/^Double target creature['’]s power until end of turn\.?$/i.test(text))
    return {target:'creature',effects:[{t:'pump',p:COUNT,q:0,kw:[],doubled:true,countSpec:{measure:'target-stat',value:'power'}}]};
@@ -8739,6 +8742,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(c&&c.entrySerial===which.entry){
      if(e.tap){tapPermanent(s,s.players.findIndex(x=>x.field.includes(c)),c,p);if(e.stuns)addCounters(s,c,{stun:e.stuns});log(s,c.name+' is tapped.');}
      else if(e.regen)c.regen=s.turn;
+     else if(e.exile)leaveField(s,c,'exile');
      else{c.boost=(c.boost||0)+e.p;c.tboost=(c.tboost||0)+e.q-e.p;c.tempKw=[...(c.tempKw||[]),...e.kw];}
     }
     continue;
