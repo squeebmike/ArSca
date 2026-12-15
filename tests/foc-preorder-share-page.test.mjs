@@ -139,3 +139,31 @@ function catalogDeps(overrides = {}) {
 }
 
 console.log('preorderDetailPage/sitemap contract checks passed');
+
+{
+  // RATIO COVERS: REQUEST INFO (store, 2026-12-15): a ratio cover with no website price says "Request info" and
+  // offers an email and a text link the customer sends -- never "Price coming soon", never a store-sent text.
+  const ratioRow = { ...skuRow, variant_label:'Cvr K 1:20 (200) Ryan Ottley', customer_price_cents:0, is_incentive:true };
+  const deps = catalogDeps({
+    supabaseAdminFetch: async (env, path) => {
+      if (path.startsWith('comic_skus?id=eq.')) return { data:[ratioRow] };
+      if (path.startsWith('comic_title_families?id=eq.')) return { data:[familyRow] };
+      if (path.startsWith('foc_cycles?id=eq.')) return { data:[cycleRow] };
+      return { data:[] };
+    },
+  });
+  const first = await handleFocRequest(mockGetRequest(), {}, new URL(`https://x/preorder/${skuId}/x`), deps);
+  const res = await handleFocRequest(mockGetRequest(), {}, new URL(new URL(first.headers.get('location')).pathname, 'https://x'), deps);
+  const html = await res.text();
+  assert.match(html, /Request info/);
+  assert.doesNotMatch(html, /Price coming soon/);
+  assert.match(html, /href="mailto:hintline@themanapocket\.com\?subject=Ratio%20cover%3A%20Test%20Comic%20%2320/);
+  assert.match(html, /href="sms:\+13605251996\?&amp;body=/);
+  assert.match(html, /Email us about this cover/);
+  assert.match(html, /Text us about this cover/);
+}
+{
+  // A priced regular cover shows no request links.
+  const res = await handleFocRequest(mockGetRequest(), {}, new URL(`https://x/preorder/${skuId}/test-comic-20-cover-b`), catalogDeps());
+  assert.doesNotMatch(await res.text(), /Text us about this cover/);
+}
