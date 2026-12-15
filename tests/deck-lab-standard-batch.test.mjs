@@ -438,4 +438,12 @@ for(const pick of [true,false]){
  E.activate(s,0,src.id,0,[a.id,b.id]);both(s);
  assert.ok(!y.field.includes(a)&&!y.field.includes(b));assert.ok(y.hand.some(c=>c.id===a.id));
 }
+// "Whenever this attacks, if an artifact entered the battlefield under your control this turn, draw a card."
+for(const made of [true,false]){
+ const s=table(),x=s.players[0];
+ const man=put(s,0,creature('Armor Smith','{1}',2,2,'Whenever CARDNAME attacks, if an artifact entered the battlefield under your control this turn, draw a card.'));auto(man);
+ if(made){const t=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{0}',oracle_text:''},'hand');E.cast(s,0,t.id);both(s);}
+ while(s.phase!=='attack')both(s);const hand=x.hand.length;E.attack(s,0,[man.id]);while(s.stack.length)both(s);
+ assert.equal(x.hand.length-hand,made?1:0);
+}
 console.log('deck-lab standard batch ok');

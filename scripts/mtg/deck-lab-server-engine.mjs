@@ -2385,6 +2385,10 @@ export function createDeckLabServerEngine(){
   if(/^CARDNAME has (?:a counter|one or more counters) on (?:it|him|her)$/i.test(text))return {kind:'sourceAnyCounter'};
   if(/^you(?:['’]ve)? cast a noncreature spell this turn$/i.test(text))return {kind:'castNoncreature'};
   if(/^you(?:['’]ve)? cast an instant or sorcery spell this turn$/i.test(text))return {kind:'castInstantSorcery'};
+  // "an artifact entered the battlefield under your control this turn", "a Bird, Frog, Otter, or Rat entered …" (2026-12-15)
+  if(m=/^an? ((?:[A-Za-z]+, )*(?:[A-Za-z]+,? or )?[A-Za-z]+) entered the battlefield under your control this turn$/i.exec(text)){
+   const kinds=m[1].split(/,? or |, /).map(w=>w.trim());if(kinds.every(w=>/^[a-z]+$/i.test(w)))return {kind:'permEnteredThisTurn',kinds};
+  }
   if(m=/^you(?:['’]ve)? sacrificed an? (artifact|creature|enchantment|land|permanent|Food|Clue|Treasure|Blood) this turn$/i.exec(text))return {kind:'sacrificedThisTurn',type:m[1]};
   if(/^an opponent has more life than you$/i.test(text))return {kind:'opponentMore',key:'life'};
   if(/^an opponent has more cards in hand than you$/i.test(text))return {kind:'opponentMore',key:'hand'};
@@ -9881,6 +9885,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     (c.card_faces?.[c.face||0]?.name||c.name)===(cond.name==='CARDNAME'?source.name:cond.name))!==cond.invert;
    case 'emptyHand': return !x.hand.length;
    case 'controlCounteredCreature': return x.field.some(c=>isCreature(c)&&Object.values(c.counters||{}).some(n=>n>0));
+   case 'permEnteredThisTurn': return x.permArrivals?.turn===s.turn&&x.permArrivals.types.some(t=>cond.kinds.some(k=>new RegExp('\\b'+k+'\\b','i').test(t)));
    case 'otherCreatureEntered': return x.creatureArrivals?.turn===s.turn&&x.creatureArrivals.ids.some(id=>id!==source?.id);
    case 'allColors': return new Set(x.field.flatMap(colorsOf)).size===5;
    case 'sourceTapped': return !!onField(s,source.id)?.tapped;
@@ -9995,6 +10000,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,origin=null){
  c.addingEntryCounters=true;c.incomingEvent=event;
  if(isCreature(c)){const x=s.players[p];if(x.creatureArrivals?.turn!==s.turn)x.creatureArrivals={turn:s.turn,ids:[]};x.creatureArrivals.ids.push(c.id);}
+ {const x=s.players[p];if(x.permArrivals?.turn!==s.turn)x.permArrivals={turn:s.turn,types:[]};x.permArrivals.types.push(sourceTypes(c));}
  const counted=support(c).countedArrival;
  if(counted){
   const controller=s.players[p],before={...controller,field:controller.field.filter(f=>f!==c)};
