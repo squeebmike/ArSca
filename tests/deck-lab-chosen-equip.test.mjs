@@ -5101,6 +5101,67 @@ for(const death of [false,true]){
  assert.ok(x.graveyard.includes(permitted)&&x.exile.includes(second));
 }
 
+// Library searches enforce distinct names without excluding legal basic lands and Towns.
+{
+ const s=table(),x=s.players[0];x.library=[];
+ const a=put(s,0,forest,'library'),b=put(s,0,forest,'library');
+ const town=put(s,0,{name:'Town to find',type_line:'Land — Town',oracle_text:'{T}: Add {C}.'},'library');
+ const other=put(s,0,{name:'Other land',type_line:'Land',oracle_text:'{T}: Add {C}.'},'library');
+ const spell=put(s,0,{name:'Reach the Horizon',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Search your library for up to two basic land cards and/or Town cards with different names, put them onto the battlefield tapped, then shuffle.'},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.deepEqual(s.pending.ids,[a.id,b.id,town.id]);
+ assert.throws(()=>E.lookDone(s,0,[a.id,b.id]),/different names/);
+ E.lookDone(s,0,[b.id,town.id]);
+ assert.ok(x.field.includes(b)&&b.tapped&&x.field.includes(town)&&town.tapped);
+ assert.ok(x.library.includes(a)&&x.library.includes(other));
+}
+
+// A search can be declined. If accepted, only the specified mana values are eligible.
+for(const accept of [false,true]){
+ const s=table(),x=s.players[0];x.library=[];
+ const artifact=(name,cmc)=>({name,type_line:'Artifact',mana_cost:'{'+cmc+'}',cmc,oracle_text:''});
+ const three=put(s,0,artifact('Three',3),'library');
+ const four=put(s,0,artifact('Four',4),'library'),five=put(s,0,artifact('Five',5),'library');
+ const six=put(s,0,artifact('Six',6),'library');
+ const mage=put(s,0,creature('Transit Mage','{0}',2,2,
+  'When this creature enters, you may search your library for an artifact card with mana value 4 or 5, reveal it, put it into your hand, then shuffle.'),'hand');
+ E.cast(s,0,mage.id);both(s);
+ assert.deepEqual(s.pending.ids,['accept','decline']);
+ E.lookDone(s,0,[accept?'accept':'decline']);
+ if(accept){
+  assert.deepEqual(s.pending.ids,[four.id,five.id]);
+  E.lookDone(s,0,[five.id]);assert.ok(x.hand.includes(five));
+ }else assert.deepEqual(x.library,[three,four,five,six]);
+}
+
+// Sacrifices happen before searching, and the search continues when fewer lands are available.
+for(const landCount of [1,3]){
+ const s=table(),x=s.players[0];x.library=[];
+ const pay=Array.from({length:landCount},()=>put(s,0,forest));
+ const found=Array.from({length:4},()=>put(s,0,mountain,'library'));
+ const spell=put(s,0,{name:'Planar Engineering',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Sacrifice two lands. Search your library for four basic land cards, put them onto the battlefield tapped, then shuffle.'},'hand');
+ E.cast(s,0,spell.id);both(s);
+ if(landCount>2){
+  assert.equal(s.pending.mode,'sacrificeGroup');E.lookDone(s,0,pay.slice(0,2).map(c=>c.id));
+ }
+ assert.equal(s.pending.mode,'search');assert.ok(pay.slice(0,2).every(c=>x.graveyard.includes(c)));
+ E.lookDone(s,0,found.map(c=>c.id));assert.ok(found.every(c=>c.tapped&&x.field.includes(c)));
+ assert.ok(landCount===1||x.field.includes(pay[2]));
+}
+
+// A conditional search moves the selected card directly to the proper zone.
+for(const searchForLand of [false,true]){
+ const s=table(),x=s.players[0];x.library=[];
+ const searchedLand=put(s,0,forest,'library'),searchedCreature=put(s,0,elf('Searchable Elf'),'library');
+ const charm=put(s,0,{name:"Archdruid's Charm",type_line:'Instant',mana_cost:'{0}',oracle_text:
+  "Choose one —\n• Search your library for a creature or land card and reveal it. Put it onto the battlefield tapped if it's a land card. Otherwise, put it into your hand. Then shuffle.\n• Draw a card."},'hand');
+ E.cast(s,0,charm.id,null,null,{mode:0});both(s);
+ const selected=searchForLand?searchedLand:searchedCreature;E.lookDone(s,0,[selected.id]);
+ assert.ok(searchForLand?x.field.includes(selected)&&selected.tapped:x.hand.includes(selected));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
