@@ -272,4 +272,24 @@ for(const landOnTop of [true,false]){
  auto(spell);E.cast(s,0,spell.id);both(s);
  const t=x.field.find(c=>c.token);assert.ok(t&&E.has?E.has(t,'haste'):true);assert.ok(s.departures?.some(d=>d.id===t.id));
 }
+// "Whenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters."
+{
+ const s=table(),y=s.players[1];
+ const boss=put(s,0,creature('Fang Keeper','{2}',1,1,'Whenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters.'));
+ const biter=put(s,0,creature('Biter','{1}',1,1,'Deathtouch')),plain=put(s,0,creature('Plain','{1}',1,1));
+ auto(boss);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[biter.id,plain.id]);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
+ assert.equal(y.poison||0,2);
+}
+// "{T}: Another target creature you control with power 2 or less can't be blocked this turn."
+{
+ const s=table();
+ const src=put(s,0,creature('Sneak Coach','{1}',1,1,"{T}: Another target creature you control with power 2 or less can't be blocked this turn."));
+ const small=put(s,0,creature('Small','{1}',2,2)),big=put(s,0,creature('Big','{1}',3,3));
+ auto(src);const ab=E.support(src).abilities[0];
+ const ok=E.tg?E.tg(s,0,{type_line:'Ability',source:src.id,abilityProfile:ab},ab.target):null;
+ if(ok){assert.ok(ok.includes(small.id));assert.ok(!ok.includes(big.id));assert.ok(!ok.includes(src.id));}
+ E.activate(s,0,src.id,0,small.id);both(s);assert.ok((small.tempKw||[]).includes('unblockable'));
+}
 console.log('deck-lab standard batch ok');

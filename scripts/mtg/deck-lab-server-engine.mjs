@@ -320,6 +320,7 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^(?:CARDNAME|it) deals damage (?:to target (player|opponent) equal to the number of cards in (?:that player['’]s|their) hand|equal to the number of cards in (?:that player['’]s|their) hand to target (player|opponent))$/i.exec(t))
    return {target:(m[1]||m[2]).toLowerCase(),e:{t:'damage',targetHand:true}};
+  if(m=/^(?:that player|they) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'poisonSeat',n:num(m[1])}};
   if(m=/^(?:that player|they) (gains?|loses?) (\d+) life$/i.exec(t))
    return {e:{t:'lifeSeat',gain:/^gain/i.test(m[1]),n:Number(m[2])}};
   if(m=/^(?:CARDNAME|it) deals (\d+) damage to (?:that player|them)$/i.exec(t))
@@ -401,8 +402,8 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^detain each nonland permanent your opponents control with mana value (\d+) or less$/i.exec(t))
    return {e:{t:'detain',all:true,max:Number(m[1])}};
-  if(m=/^(up to one )?target (.+?) can['’]t be blocked this turn$/i.exec(t)){
-   const target=permanentTarget(m[2]);
+  if(m=/^(up to one )?(another )?target (.+?) can['’]t be blocked this turn$/i.exec(t)){
+   const target=permanentTarget((m[2]?'other ':'')+m[3]);
    if(target)return {target,optional:!!m[1],e:{t:'pump',p:0,q:0,kw:['unblockable']}};
   }
   if(m=/^target attacking creature without flying gains (.+?) until end of turn$/i.exec(t)){
@@ -2664,6 +2665,12 @@ export function createDeckLabServerEngine(){
    return hook({on:'alliancePump',p:Number(m[1]),q:Number(m[2]),text:line});
   if(m=/^Whenever an? ([A-Z][a-z-]+) you control deals combat damage to a player, (.+)$/.exec(line)){
    r=effects(m[2]);if(r)return hook({on:'typedHit',type:m[1],r:{...r,text:line}});
+  }
+  // "Whenever a creature you control with deathtouch deals combat damage to a player, …" (2026-12-15).
+  if(m=/^Whenever an? ((?:\w+ )*creature) you control (with \w+ )?deals combat damage to a player, (.+)$/.exec(line)){
+   const spec=(m[1]!=='creature'||m[2])&&permanentTarget(m[1]+' you control'+(m[2]?' '+m[2].trim():''));
+   r=spec?.startsWith('perm-filter:')&&effects(m[3]);
+   if(r&&!r.target)return hook({on:'filteredHit',spec:JSON.parse(spec.slice(12)),r:{...r,text:line}});
   }
   if(/^Whenever a creature you control deals combat damage to a player, you may exile it, then return it to the battlefield under its owner['’]s control\.$/.test(line))
    return hook({on:'blinkHit',r:{text:line,effects:[{t:'blink',eventSubject:true,choose:true,label:'Exile and return the attacking creature'}]}});
@@ -8275,6 +8282,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const q of seats)for(let k=0;k<e.n&&q!=null&&!s.players[q].eliminated&&!s.result;k++)draw(s,q);
     continue;
    }
+   if(e.t==='poisonSeat'){
+    const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){s.players[q].poison=(s.players[q].poison||0)+e.n;log(s,s.players[q].name+' gets '+e.n+' poison.');}
+    continue;
+   }
    if(e.t==='lifeSeat'){
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){
      if(e.gain)gainLife(s,q,e.n);else loseLife(s,s.players[q],e.n);
@@ -10550,6 +10561,7 @@ s.thatPlayer=dp;if(s.result)break;
  if(kind.enchanted)for(const {f,h} of hooksOf(s.players[o],'enchantedHit'))queueRulesTrigger(s,o,f,h.r);
  for(const {f,h} of hooksOf(s.players[o],'blinkHit'))
   queueRulesTrigger(s,o,f,bindEvent(h.r,{id,entrySerial:kind.entry},kind.damage,dp));
+ {const hitter=onField(s,id);if(hitter)for(const {f,h} of hooksOf(s.players[o],'filteredHit'))if(matchesPermanent(s,hitter,h.spec))queueRulesTrigger(s,o,f,{...h.r,thatPlayer:dp});}
  for(const {f,h} of hooksOf(s.players[o],'typedHit'))if(kind.all||kind.types.includes(h.type))queueRulesTrigger(s,o,f,h.r);
  for(const {f,h} of hooksOf(s.players[o],'allyHit')){log(s,f.name+' triggers.');apply(s,o,f,h.effects,null);}s.players.forEach((y,j)=>{for(const a of y.field.slice()){if(a.attachedTo!==id||s.result)continue;
   const rules=support(a),r=rules.eqHit;
