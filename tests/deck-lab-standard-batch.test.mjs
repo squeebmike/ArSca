@@ -353,4 +353,29 @@ for(const [text,setup,expected] of [
  auto(fire);E.cast(s,0,fire.id);both(s);E.check(s);
  assert.ok(y.field.includes(pirate));assert.ok(!y.field.includes(elf));
 }
+// "When this creature dies during your turn, investigate."
+for(const myTurn of [true,false]){
+ const s=table(),x=s.players[0];
+ const guard=put(s,0,creature('Station Guard','{R}',1,1,'When this creature dies during your turn, investigate.'));auto(guard);
+ if(!myTurn){s.active=1;s.priority=1;}
+ const kill=put(s,myTurn?0:1,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,myTurn?0:1,kill.id,guard.id);both(s);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.name==='Clue').length,myTurn?1:0);
+}
+// "At the beginning of each player's draw step, that player draws an additional card."
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ put(s,0,{name:'Dictate of Plenty',type_line:'Enchantment',mana_cost:'{0}',oracle_text:"At the beginning of each player's draw step, that player draws an additional card."});
+ s.active=1;s.phase='upkeep';s.priority=1;s.passes=0;const before=y.hand.length;
+ for(let k=0;k<20&&s.phase!=='main1';k++)both(s);
+ while(s.stack.length)both(s);
+ assert.equal(y.hand.length-before,2);
+}
+// "Other outlaws you control have haste."
+{
+ const s=table();
+ const boss=put(s,0,creature('Posse Boss','{2}{R}{R}',3,3,'Other outlaws you control have haste.','Creature — Lizard Rogue'));auto(boss);
+ const merc=put(s,0,creature('Merc','{1}',1,1,'','Creature — Human Mercenary'),'field',{sick:true}),elf=put(s,0,creature('Elfy','{1}',1,1),'field',{sick:true});
+ E.check(s);assert.ok(E.has(merc,'haste'));assert.ok(!E.has(elf,'haste'));
+}
 console.log('deck-lab standard batch ok');
