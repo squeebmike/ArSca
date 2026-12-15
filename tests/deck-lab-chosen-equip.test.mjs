@@ -4968,6 +4968,39 @@ for(const payment of ['food','graveyard']){
  assert.equal(target.counters['+1/+1'],1);assert.ok(x.graveyard.includes(discard));
 }
 
+// Conditional flash grants permission only while the controller has the required permanent.
+{
+ const s=table(),x=s.players[0];s.phase='end';
+ const spell=put(s,0,creature('Illusion Spinners','{0}',2,2,
+  'You may cast this spell as though it had flash if you control a Faerie.'),'hand');
+ assert.equal(E.canCastNow(s,0,spell),false);
+ put(s,0,creature('Faerie ally','{0}',1,1,'','Creature — Faerie'));
+ assert.equal(E.canCastNow(s,0,spell),true);E.cast(s,0,spell.id);both(s);assert.ok(x.field.includes(spell));
+}
+
+// The additional land permission stops applying when its condition becomes false.
+{
+ const s=table(),x=s.players[0];x.landPlays=0;
+ put(s,0,creature("Thranduil's Company",'{0}',2,2,
+  'As long as you control another Elf, you may play an additional land on each of your turns.'));
+ E.check(s);assert.equal(E.landPlaysRemaining(x),1);
+ const ally=put(s,0,elf('Other Elf'));E.check(s);assert.equal(E.landPlaysRemaining(x),2);
+ const first=put(s,0,forest,'hand');E.land(s,0,first.id);
+ const removal=put(s,0,{name:'Removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,removal.id,ally.id);both(s);
+ assert.equal(E.landPlaysRemaining(x),0);
+}
+
+// Dáin's conditional payment is checked when declaring attackers.
+{
+ const s=table(),attacker=put(s,0,elf());
+ put(s,1,creature('Dáin, Lord of the Iron Hills','{0}',3,3,
+  'As long as you have an enduring story, creatures can\'t attack you unless their controller pays {1} for each of those creatures.'));
+ s.players[1].enduringStory=true;toCombat(s);
+ assert.throws(()=>E.attack(s,0,[attacker.id]),/Attacking costs/);
+ const mana=put(s,0,forest);E.attack(s,0,[attacker.id]);assert.equal(mana.tapped,true);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

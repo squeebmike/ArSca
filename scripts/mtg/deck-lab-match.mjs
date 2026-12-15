@@ -2030,6 +2030,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(/^an opponent discarded a card this turn$/i.test(text))return {kind:'opponentDiscard'};
   if(/^an opponent['’]s life total is less than half their starting life total$/i.test(text))return {kind:'opponentBelowHalf'};
+  if(/^you (?:didn['’]t|haven['’]t) cast a spell this turn$/i.test(text))return {kind:'noSpellCast'};
+  if(/^you(?:['’]ve)? cast both a creature spell and a noncreature spell this turn$/i.test(text))return {kind:'castBothTypes'};
+  if(/^you gained and lost life this turn$/i.test(text))return {kind:'gainedAndLostLife'};
+  if(/^CARDNAME has (?:a counter|one or more counters) on (?:it|him|her)$/i.test(text))return {kind:'sourceAnyCounter'};
   if(/^you(?:['’]ve)? cast a noncreature spell this turn$/i.test(text))return {kind:'castNoncreature'};
   if(/^an opponent has more life than you$/i.test(text))return {kind:'opponentMore',key:'life'};
   if(/^an opponent has more cards in hand than you$/i.test(text))return {kind:'opponentMore',key:'hand'};
@@ -2138,6 +2142,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^(?:there are )?(\w+) or more (permanent )?cards (?:are )?in your graveyard$/i.exec(text)){
    const n=num(m[1]);if(Number.isFinite(n))return {kind:'graveCount',n,permanent:!!m[2]};
+  }
+  if(m=/^(?:there (?:is an?|are (\w+) or more)) (.+? cards?) in your graveyard$/i.exec(text)){
+   const spec=cardSpec(m[2]),n=m[1]?num(m[1]):1;
+   if(spec&&n>0)return {kind:'graveSpec',spec,n};
+  }
+  if(m=/^you control (?:an?|another|(\w+) or more) (.+?)$/i.exec(text)){
+   const noun=m[2].replace(/ (?:with a counter on it)$/i,' with one or more counters on it')
+    .replace(/\b(creatures|artifacts|enchantments|lands|permanents|tokens)\b/gi,w=>w.slice(0,-1));
+   const filter=permanentTarget(noun),n=m[1]?num(m[1]):1;
+   if(filter&&n>0)return {kind:'controlFilter',spec:JSON.parse(filter.slice(12)),n,other:/^you control another /i.test(text)};
   }
   for(const op of ['or','and'])for(const match of text.matchAll(new RegExp(' '+op+' ','ig'))){
    const left=readCondition(text.slice(0,match.index)),right=left&&readCondition(text.slice(match.index+match[0].length));
@@ -3335,6 +3349,41 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Cast CARDNAME only during (combat|the declare attackers step|the declare blockers step)(?: on (your|an opponent['’]s) turn)?(?: (before|after) blockers are declared)?\.$/.exec(l)){
     extra.combatTiming={step:mm[1],turn:mm[2]||null,blockers:mm[3]||null};return false;
    }
+   if(mm=/^You may cast CARDNAME as though it had flash if (.+)\.$/.exec(l)){
+    const r=readCondition(mm[1]);if(r){extra.flashCondition=r;return false;}
+   }
+   if(mm=/^You may cast (.+) as though they had flash\.$/.exec(l)){
+    const parts=mm[1].split(/,? and /).map(text=>/^(.+) spells?$/.exec(text)?.[1]);
+    if(parts.every(Boolean)){
+     const specs=parts.map(text=>cardSpec(text+' card'));
+     if(specs.every(Boolean)){extra.flashSpells=specs;return false;}
+    }
+   }
+   if(mm=/^During your turn, (.+)\.$/.exec(l)){
+    const text=mm[1],cond={kind:'yourTurn'};
+    const types=/^(.+?) you control have (.+)$/.exec(text);
+    if(types){
+     const own=/^CARDNAME and /.test(types[1]),noun=types[1].replace(/^CARDNAME and /,'')
+      .replace(/\b(creatures|artifacts|enchantments|lands|permanents|Mounts|Vehicles)\b/g,w=>w.slice(0,-1)).replace('Mount and Vehicle','Mount or Vehicle');
+     const filter=permanentTarget(noun==='outlaws'?'Assassin creature or Mercenary creature or Pirate creature or Rogue creature or Warlock creature':noun),kw=kwList(types[2]);
+     if(filter&&kw){
+      (extra.lords||=[]).push({spec:JSON.parse(filter.slice(12)),cond,other:own,p:0,q:0,kw});
+      if(own)(extra.conditionalStats||=[]).push({cond,p:0,q:0,kw});
+      return false;
+     }
+    }
+    const lord=lordLine(text+'.');
+    if(lord&&!lord.all){(extra.lords||=[]).push({...lord,cond});return false;}
+   }
+   if(mm=/^As long as (.+?), you may play an additional land on each of your turns\.$/.exec(l)){
+    const cond=readCondition(mm[1]);if(cond){extra.conditionalLand=cond;return false;}
+   }
+   if(mm=/^CARDNAME can['’]t attack unless (.+)\.$/.exec(l)){
+    const cond=readCondition(mm[1]);if(cond){extra.attackCondition=cond;return false;}
+   }
+   if(mm=/^As long as (.+?), creatures can['’]t attack you unless their controller pays \{(\d+)\} for each of those creatures\.$/.exec(l)){
+    const cond=readCondition(mm[1]);if(cond){extra.conditionalTax={cond,n:Number(mm[2])};return false;}
+   }
    if(mm=new RegExp('^You may cast CARDNAME as though it had flash if you pay '+COST+' more to cast it\\.$').exec(l)){
     extra.flashSurcharge=mm[1];return false;
    }
@@ -3499,7 +3548,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(l==='Undaunted'){
     extra.less=[...(extra.less||[]),{n:1,each:'opponents'}];return false;
    }
-   if(mm=/^As long as (.+?), CARDNAME can attack as though it didn['’]t have defender\.$/.exec(l)){
+   if(mm=/^As long as (.+?), (?:CARDNAME|it) can attack as though it didn['’]t have defender\.$/.exec(l)){
     const cond=readCondition(mm[1]);
     if(cond){extra.conditionalStats=[...(extra.conditionalStats||[]),{cond,p:0,q:0,kw:['ignore-defender']}];return false;}
    }
@@ -4139,7 +4188,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  const costOf=c=>String(c.abilityProfile?.advCost??(c.card_faces?.length&&(c.mana_cost===undefined||/ \/\/ /.test(c.mana_cost))?c.card_faces[c.face||0].mana_cost:c.mana_cost)??'');
  const simpleCost=c=>SIMPLE_COST.test(costOf(c))||!!support(c).x;
  function canAttack(c,defender,s){
-  const {attackLand,artifactAttack}=support(c);
+  const {attackLand,artifactAttack,attackCondition}=support(c);
+  if(attackCondition&&s&&!meetsCondition(s,s.players.findIndex(x=>x.field.some(f=>f.id===c.id)),c,attackCondition))return false;
   const mayIgnoreDefender=has(c,'ignore-defender')||!!artifactAttack&&!!s&&s.players.some(x=>x.artifactEntryTurn===s.turn&&x.field.includes(c));
   return (!attackLand||!defender||defender.field.some(f=>isLand(f)&&matchesLandSource(f,attackLand)))&&
    isCreature(c)&&!c.tapped&&(!c.sick||has(c,'haste'))&&(!has(c,'defender')||mayIgnoreDefender)&&!has(c,'cant-attack');
@@ -4984,7 +5034,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function statics(s){for(let p=0;p<s.players.length;p++)if(!s.players[p].eliminated){ascend(s,p);gainEnduringStory(s,p);}{const types=[...new Set(s.players.flatMap(y=>y.field.flatMap(f=>isLand(f)&&support(f).eachLand?[support(f).eachLand]:[])))];s.players.forEach(x=>{const lan=x.field.some(f=>support(f).lantern),n=x.field.filter(isLand).length;for(const l of x.field)if(isLand(l)){const e=[...types,...(lan?ANY_COLOR:[])];l.extraCols=e.length?e:undefined;l.lowLands=!!support(l).minLands&&n<support(l).minLands;}});}s.players.forEach((x,i)=>{if(!x.field.some(f=>support(f).orchard))return;const cols=[...new Set(s.players.flatMap((y,j)=>j===i||y.eliminated?[]:y.field.filter(isLand).flatMap(l=>support(l).orchard?[]:manaColors(l))))].filter(k=>k!=='C');for(const f of x.field)if(support(f).orchard)f.oppCols=cols;});
   const field=s.players.flatMap(x=>x.field);
-  for(const player of s.players)updateDevotion(player.field);
+  for(const [p,player] of s.players.entries()){
+   updateDevotion(player.field);
+   const bonus=player.field.filter(c=>{const cond=support(c).conditionalLand;return cond&&meetsCondition(s,p,c,cond);}).length;
+   if(bonus)player.conditionalLandBonus=bonus;else delete player.conditionalLandBonus;
+  }
   for(const c of field){delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;delete c.attachedAllTypes;delete c.walkerGrants;}
   fieldBaseEffects(s);
   for(const a of field)if(a.attachedTo){
@@ -5703,7 +5757,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function canCastNow(s,p,c,opts){
   if(!legendarySpellAllowed(s,p,c))return false;
-  if(castingLimited(s,p,c)||!passesCombatTiming(s,p,c))return false;if(support(c).aftermath===true&&opts?.grave!=='aftermath')return false;if(support(c).suspend&&!costOf(c)&&!opts?.suspending)return false;if(c.plottedTurn!=null&&(c.plottedTurn>=s.turn||!sorceryTime(s,p)))return false;if(splitSecondOnStack(s))return false;if(s.active!==p&&s.players[s.active]?.field.some(f=>has(f,'silence-my-turn')))return false;if(opts?.sneak)return !!(support(c).sneak&&support(c).kind!=='manual'&&c.plottedTurn==null&&sneakAttackers(s,p).some(a=>a.id===opts.sneak));if(!isLand(c)&&support(c).kind!=='manual'&&s.players[p].field.some(f=>has(f,'flash-all')))return true;const prof=support(c);if(s.players[p].sorceryFlashTurn===s.turn&&(prof.isAdventure?!prof.instant:/\bSorcery\b/.test(sourceTypes(c))))return true;if(prof.beholdFlash&&beholdChoices(s,p,c).some(card=>card.id===opts?.behold))return true;if(prof.flashSurcharge&&prof.kind!=='manual')return true;if(prof.kind==='manual'){if(prof.as==='land')return false;if(prof.as==='instant'||prof.flash)return true;return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;}if(['creature','permanent','aura','planeswalker'].includes(prof.kind)&&!prof.flash||prof.kind==='spell'&&!prof.instant)return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;return ['creature','permanent','aura','spell','planeswalker'].includes(prof.kind);}
+  if(castingLimited(s,p,c)||!passesCombatTiming(s,p,c))return false;if(support(c).aftermath===true&&opts?.grave!=='aftermath')return false;if(support(c).suspend&&!costOf(c)&&!opts?.suspending)return false;if(c.plottedTurn!=null&&(c.plottedTurn>=s.turn||!sorceryTime(s,p)))return false;if(splitSecondOnStack(s))return false;if(s.active!==p&&s.players[s.active]?.field.some(f=>has(f,'silence-my-turn')))return false;if(opts?.sneak)return !!(support(c).sneak&&support(c).kind!=='manual'&&c.plottedTurn==null&&sneakAttackers(s,p).some(a=>a.id===opts.sneak));if(!isLand(c)&&support(c).kind!=='manual'&&s.players[p].field.some(f=>has(f,'flash-all')))return true;const prof=support(c);if(s.players[p].sorceryFlashTurn===s.turn&&(prof.isAdventure?!prof.instant:/\bSorcery\b/.test(sourceTypes(c))))return true;if(prof.beholdFlash&&beholdChoices(s,p,c).some(card=>card.id===opts?.behold))return true;if(prof.flashSurcharge&&prof.kind!=='manual')return true;if(prof.flashCondition&&meetsCondition(s,p,c,prof.flashCondition))return true;if(s.players[p].field.some(f=>support(f).flashSpells?.some(spec=>cardMatchesSpec({type_line:spellTypes(c)},spec))))return true;if(prof.kind==='manual'){if(prof.as==='land')return false;if(prof.as==='instant'||prof.flash)return true;return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;}if(['creature','permanent','aura','planeswalker'].includes(prof.kind)&&!prof.flash||prof.kind==='spell'&&!prof.instant)return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;return ['creature','permanent','aura','spell','planeswalker'].includes(prof.kind);}
  function painFrom(x,ids,cost){const used=ids.filter(id=>!ids.waterbendIds?.has(id)).map(id=>x.field.find(c=>c.id===id)).filter(Boolean),pains=used.filter(f=>support(f).pain),free=used.filter(f=>!support(f).pain);
   let need=[...String(cost||'').matchAll(/\{([WUBRG](?:\/[WUBRG])?)\}/g)].map(m=>m[1]);const left=free.slice();
   need=need.filter(sym=>{const i=left.findIndex(f=>sym.split('/').some(k=>manaColors(f).includes(k)));if(i<0)return true;left.splice(i,1);return false;});return Math.min(need.length,pains.length);}
@@ -6023,7 +6077,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(warp)s.warpCastTurn=s.turn;
   x.spellsCast=x.spellTurn===s.turn?(x.spellsCast||0)+1:1;x.spellTurn=s.turn;
   const types=spellTypes(c);
-  if(!/\bCreature\b/.test(types))x.noncreatureCastTurn=s.turn;
+  if(!/\bCreature\b/.test(types))x.noncreatureCastTurn=s.turn;else x.creatureCastTurn=s.turn;
   if(!/\bArtifact\b/.test(types))x.nonartifactTurn=s.turn;
   if(!/\bCreature\b/.test(types)){x.ncTurn===s.turn?x.nc++:(x.ncTurn=s.turn,x.nc=1);}
   if(castMatches('instant-sorcery',c,kicked)){x.isCasts=x.isCastTurn===s.turn?(x.isCasts||0)+1:1;x.isCastTurn=s.turn;}
@@ -8854,7 +8908,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function landPlaysRemaining(player){
   if(player.landPlays==null)return Number(!player.landPlayed)+(player.extraLand||0);
   const bonus=player.field.reduce((n,c)=>n+(support(c).kw||[]).filter(k=>k==='extra-land').length,0);
-  return 1+bonus+(player.extraLand||0)-(player.landPlayed?Math.max(1,player.landPlays):0);
+  return 1+bonus+(player.extraLand||0)+(player.conditionalLandBonus||0)-(player.landPlayed?Math.max(1,player.landPlays):0);
  }
  function land(s,p,id,opts={}){const x=s.players[p],top=x.library[0],fromTop=top?.id===id&&isLand(top)?topPermission(s,p,top):null,c=x.hand.find(c=>c.id===id)||exileLands(s,p,opts.face).find(c=>c.id===id)||(fromTop?top:null)||x.graveyard.find(c=>c.id===id&&isLand(c)&&c.layout!=='modal_dfc'&&
    (x.field.some(f=>has(f,'gy-lands'))||graveCasting(s,p,c,'mayhem')));if(c&&c.layout==='modal_dfc'){c.face=opts?.face&&support({...c,face:0}).modal?.kind==='land'?1:0;if(!isLand(c))c.face=0;}if(s.result||s.priority!==p||s.active!==p||!['main1','main2'].includes(s.phase)||s.stack.length||landPlaysRemaining(x)<=0||!c||!isLand(c))throw Error('Land play is not legal now.');busy(s);if(x.landPlays!=null)x.landPlays=x.landPlayed?Math.max(1,x.landPlays)+1:1;
@@ -8919,6 +8973,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'enduringStory': return !!x.enduringStory!==!!cond.invert;
    case 'monarch': return !!x.monarch!==!!cond.invert;
    case 'opponentBelowHalf': return countOf(s,x,{measure:'opponents-below-half'},source)>0;
+   case 'noSpellCast': return x.spellTurn!==s.turn;
+   case 'castBothTypes': return x.creatureCastTurn===s.turn&&x.noncreatureCastTurn===s.turn;
+   case 'gainedAndLostLife': return x.lifeLostTurn===s.turn&&x.lifeGained?.turn===s.turn;
+   case 'sourceAnyCounter': return Object.values(source.counters||{}).some(n=>n>0);
+   case 'graveSpec': return x.graveyard.filter(c=>cardMatchesSpec(c,cond.spec)).length>=cond.n;
+   case 'controlFilter': return x.field.filter(c=>(!cond.other||c.id!==source.id)&&matchesPermanent(s,c,cond.spec)).length>=cond.n;
    case 'castNoncreature': return x.noncreatureCastTurn===s.turn;
    case 'opponentMore': return s.players.some(y=>y!==x&&!y.eliminated&&(cond.key==='hand'?y.hand.length>x.hand.length:y.life>x.life));
    case 'controlWithCounter': return x.field.some(c=>(!cond.other||c.id!==source.id)&&c.counters?.[cond.key]>0&&matchesPermanent(s,c,cond.spec));
@@ -10169,12 +10229,18 @@ s.thatPlayer=dp;if(s.result)break;
   if(defender===p||!s.players[defender]||s.players[defender].eliminated)return {defender:nextPlayer(s,p),walker:null};
   return {defender,walker};
  }
+ function defenderAttackTax(s,defender,walker){
+  return s.players[defender].field.reduce((n,f)=>{
+   const prof=support(f),extra=prof.conditionalTax;
+   return n+(prof.attackTax||0)+(!walker&&extra&&meetsCondition(s,defender,f,extra.cond)?extra.n:0);
+  },0);
+ }
  function attackTax(s,p,ids,at){
-  return ids.reduce((total,id)=>total+s.players[attackDefense(s,p,at?.[id]).defender].field.reduce((n,f)=>n+(support(f).attackTax||0),0),0);
+  return ids.reduce((total,id)=>{const {defender,walker}=attackDefense(s,p,at?.[id]);return total+defenderAttackTax(s,defender,walker);},0);
  }
  function freeAttack(s,p,card,defender){
   return defender!==p&&!s.players[defender].eliminated&&
-   !s.players[defender].field.some(c=>support(c).attackTax>0)&&canAttack(card,s.players[defender],s);
+   !defenderAttackTax(s,defender,null)&&canAttack(card,s.players[defender],s);
  }
  function goadingSeats(s,card){
   const seats=new Set();
