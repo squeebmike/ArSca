@@ -2983,6 +2983,29 @@ async function syncFocEbayListingsToOrder(env,deps,db,storeId,cycleId,finalQtyBy
 // already saved on the cycle (each cover's secured_quantity) -- no file. A
 // cycle with nothing ordered yet is refused, so it can never end every
 // listing before the order is in.
+// BUNDLES COUNT AS COVER A (store, 2026-12-15, Dungeon Crawler Carl #1: 20 "BUNDLE OF 10" ordered = 200 Cover A, and
+// the ratio covers were earned on those 200): an ordered "(BUNDLE OF n)" line adds n copies per bundle to the same
+// issue's Cover A, and the bundle itself is never sold -- off the website and DON'T LIST ON EBAY.
+export function bundleSize(title){const m=/\(\s*BUNDLE\s+OF\s+(\d{1,3})\s*\)/i.exec(String(title||''));return m?Number(m[1]):0;}
+export function bundleCoverA(bundle,skus){
+  const base=String(bundle.title||'').replace(/\(\s*BUNDLE\s+OF\s+\d{1,3}\s*\)/i,'').replace(/\(\s*NET\s*\)/i,'').replace(/\s+/g,' ').trim().toUpperCase();
+  if(!base)return null;
+  const pool=(skus||[]).filter(k=>k.id!==bundle.id&&!k.is_incentive&&!bundleSize(k.title));
+  const t=k=>String(k.title||'').replace(/\s+/g,' ').trim().toUpperCase();
+  return pool.find(k=>t(k).startsWith(base+' CVR A ')||t(k)===base+' CVR A'||t(k).startsWith(base+' COVER A'))||pool.find(k=>t(k)===base)||null;
+}
+// coverId -> extra Cover A copies, from each ordered bundle's quantity (qtyFor(bundleSku) = bundles ordered).
+export function bundleCopiesByCover(skus,qtyFor){
+  const extra=new Map();
+  for(const sku of skus||[]){
+    const size=bundleSize(sku.title),bundles=size?Math.max(0,Number(qtyFor(sku))||0):0;
+    if(!bundles)continue;
+    const cover=bundleCoverA(sku,skus);
+    if(cover)extra.set(cover.id,(extra.get(cover.id)||0)+bundles*size);
+  }
+  return extra;
+}
+
 async function adminMatchEbayToOrder(request,env,deps){
   const db=(path,options)=>deps.supabaseAdminFetch(env,path,options);
   const limited=await deps.readJsonWithLimit(request,8*1024);if(limited.error)return limited.error;const body=limited.data||{};
@@ -3027,27 +3050,35 @@ async function adminImportPrhCart(request,env,deps){
   // books): each cover's quantity goes UP by the file's, and covers not in the file keep what they had (a normal upload
   // sets every cover to the file's count, so a file of add-ons alone would have wiped the first order).
   const addMode=body.mode==='add';
-  const {data:skus}=await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycleId)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,upc,distributor_sku,title,variant_label,secured_quantity,safety_stock_qty,flags`);
+  const {data:skus}=await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycleId)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,upc,distributor_sku,title,variant_label,is_incentive,secured_quantity,safety_stock_qty,flags`);
   const keyByCode=new Map([...codeForUpc.entries()].map(([key,code])=>[code,key]));
+  const keyForSku=sku=>{const upc=exactIdentifier(sku.upc),code=exactIdentifier(sku.distributor_sku).toUpperCase();return upc&&orderedByUpc.has(upc)?upc:(code&&keyByCode.has(code)?keyByCode.get(code):'');};
+  const bundleCopies=bundleCopiesByCover(skus||[],sku=>{const key=keyForSku(sku);return key?orderedByUpc.get(key)||0:0;});
   if(!skus?.length)return deps.json({ok:false,error:'FOC cycle not found, or it has no covers yet'},404);
   const customerQty=await orderedQtyBySku(db,cycleId);
   const ebayPresold=await ebayPresoldBySku(db,storeId);
   const matchedUpcs=new Set();
   const updated=[];const finalQtyBySku=new Map();
   for(const sku of skus){
-    const upc=exactIdentifier(sku.upc);
-    const code=exactIdentifier(sku.distributor_sku).toUpperCase();
-    const key=upc&&orderedByUpc.has(upc)?upc:(code&&keyByCode.has(code)?keyByCode.get(code):'');
+    const key=keyForSku(sku);
+    const fromBundles=bundleCopies.get(sku.id)||0;
+    const isBundle=!!key&&bundleSize(sku.title)>0;
     const before=Math.max(0,Number(sku.secured_quantity)||0);
-    const orderedTotal=addMode?before+(key?(orderedByUpc.get(key)||0):0):(key?(orderedByUpc.get(key)||0):0);
+    const inFile=(key?(orderedByUpc.get(key)||0):0)+fromBundles;
+    const orderedTotal=addMode?before+inFile:inFile;
     if(key)matchedUpcs.add(key);
     // Add mode: a cover not in the file is left exactly as it was (still counted, so its eBay listing stays).
-    if(addMode&&!key){if(orderedTotal>0)finalQtyBySku.set(sku.id,orderedTotal);continue;}
+    if(addMode&&!key&&!fromBundles){if(orderedTotal>0)finalQtyBySku.set(sku.id,orderedTotal);continue;}
     const committed=Number(customerQty.get(sku.id)||0)+Number(ebayPresold.get(sku.id)||0);
     const newStoreQuantity=Math.max(0,orderedTotal-committed);
-    if(orderedTotal>0)finalQtyBySku.set(sku.id,orderedTotal);
-    await db(`comic_skus?id=eq.${sku.id}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({secured_quantity:orderedTotal,store_quantity:newStoreQuantity})});
-    updated.push({skuId:sku.id,title:sku.title,variantLabel:sku.variant_label||'',orderedTotal,keep:Math.max(0,Number(sku.safety_stock_qty)||0),noEbay:!!(sku.flags&&sku.flags.noEbay),...(addMode?{added:orderedTotal-before}:{}),websitePresold:Number(customerQty.get(sku.id)||0),ebayPresold:Number(ebayPresold.get(sku.id)||0),storeQuantity:newStoreQuantity});
+    // A bundle line keeps its count as the record of what was ordered, but never sells: it stays out of the eBay
+    // match (so any bundle listing ends) and off the website.
+    if(orderedTotal>0&&!isBundle)finalQtyBySku.set(sku.id,orderedTotal);
+    const patch={secured_quantity:orderedTotal,store_quantity:newStoreQuantity};
+    if(isBundle){patch.customer_enabled=false;patch.flags={...(sku.flags||{}),noEbay:true};}
+    else if(fromBundles)patch.flags={...(sku.flags||{}),bundleCopies:fromBundles};
+    await db(`comic_skus?id=eq.${sku.id}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(patch)});
+    updated.push({skuId:sku.id,title:sku.title,variantLabel:sku.variant_label||'',orderedTotal,...(fromBundles?{fromBundles}:{}),...(isBundle?{bundle:true}:{}),keep:Math.max(0,Number(sku.safety_stock_qty)||0),noEbay:isBundle||!!(sku.flags&&sku.flags.noEbay),...(addMode?{added:orderedTotal-before}:{}),websitePresold:Number(customerQty.get(sku.id)||0),ebayPresold:Number(ebayPresold.get(sku.id)||0),storeQuantity:newStoreQuantity});
   }
   // Rows whose UPC matched nothing in this cycle's catalog -- almost always
   // non-comic lines PRH's own cart mixes in (posters, merchandise) that
