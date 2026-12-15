@@ -1357,6 +1357,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const r=normal!==text?effects(normal):null;
   return r&&typeof r.target==='string'?r:null;
  }
+ function discardSacrificeNoun(text){
+  const sacrifice='sacrific(?:e|es) (?:an?|another) (.+?)(?: of their choice)?';
+  const discard='discards? a card';
+  const match=new RegExp('^(?:'+discard+' or '+sacrifice+'|'+sacrifice+' or '+discard+')$','i').exec(text);
+  if(!match)return null;
+  const noun=match[1]||match[2];
+  return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
+ }
  function effects(text){
   const bare=text.replace(/(^|\. )(?:Fathomless descent — |Delirium — (?=If ))/gi,'$1');
   if(bare!==text)return effects(bare);
@@ -2211,11 +2219,22 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   const payOrBlight=new RegExp('^You may pay '+COST+'\\. If you don[’\']t, blight (\\d+)\\.?$','i').exec(text);
   if(payOrBlight)return {target:null,effects:[{t:'payOffer',cost:payOrBlight[1],life:0,reward:{effects:[]},decline:[{t:'blight',n:Number(payOrBlight[2])}]}]};
-  const chooseDiscard=/^You may sacrifice (an?|another) (.+?) or discard a card\. (If|When) you do, (.+)$/i.exec(text);
+  const lifeUnless=/^(target|each) opponent loses? (\d+) life unless (?:they|that player) (.+?)\.?$/i.exec(text);
+  const damageUnless=/^each opponent may (.+?)\. (?:Then )?(?:CARDNAME|it) deals (?:(\d+) damage|damage equal to (?:its|CARDNAME['’]s) power) to each opponent who didn['’]t(?: sacrifice a permanent or discard a card this way)?\.?$/i.exec(text);
+  const penalty=lifeUnless||damageUnless;
+  if(penalty){
+   const noun=discardSacrificeNoun(lifeUnless?penalty[3]:penalty[1]),kind=noun&&permanentTarget(noun);
+   if(kind?.startsWith('perm-filter:')){
+    const target=lifeUnless?.[1].toLowerCase()==='target'?'opponent':null,n=Number(penalty[2]);
+    return {target,effects:[{t:'discardSacrificePenalty',single:!!target,spec:JSON.parse(kind.slice(12)),
+     damage:!!damageUnless,n:Number.isFinite(n)?n:null}]};
+   }
+  }
+  const chooseDiscard=/^You may (.+?)\. (If|When) you do, (.+)$/i.exec(text);
   if(chooseDiscard){
-   const spec=permanentTarget((chooseDiscard[1].toLowerCase()==='another'?'other ':'')+chooseDiscard[2]),r=spec&&effects(chooseDiscard[4]);
+   const noun=discardSacrificeNoun(chooseDiscard[1]),spec=noun&&permanentTarget(noun),r=spec&&effects(chooseDiscard[3]);
    if(r&&!r.target)return {target:null,effects:[{t:'sacrificeOrDiscard',spec:JSON.parse(spec.slice(12)),
-    reward:{...r,text:chooseDiscard[4]},reflexive:/^when$/i.test(chooseDiscard[3])}]};
+    reward:{...r,text:chooseDiscard[3]},reflexive:/^when$/i.test(chooseDiscard[2])}]};
   }
   const payLife=/^You may pay (\d+) life\. (If|When) you do, (.+)$/i.exec(text);
   if(payLife){
@@ -3542,7 +3561,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   let printed=String(c.oracle_text||'').replace(/\([^)]*\)/g,'');
   if(/\bEquipment\b/.test(type))printed=printed.replace(/"([^"]+)"/g,(whole,grant)=>
    '"'+grant.replace('you may sacrifice '+name+'. When you do, this creature deals ','you may sacrifice ATTACHMENTNAME. When you do, this creature deals ')+'"');
-  let text=printed.split(name).join('CARDNAME');if(short)text=text.split(short).join('CARDNAME');text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
+  let text=printed.split(name).join('CARDNAME');if(short)text=text.split(short).join('CARDNAME');
+  const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
+  if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
+  text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
   // Character cards say "he"/"she"/"him"/"her" for themselves (2026-12-15); players are always "they".
   if(/\b(?:Creature|Planeswalker)\b/.test(type)&&/\b(?:[Hh]e|[Ss]he|him|her|his)\b/.test(text))text=text
    .replace(/\b(?:his|her) owner['’]s\b/g,"its owner's")
@@ -4216,9 +4238,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      const n=num(tapping[1]),noun=tapping[2],filter=permanentTarget(noun.replace(/\b(artifacts|creatures|lands)\b/g,w=>w.slice(0,-1)));
      if(filter&&n>0&&n<=8){extra.extraCost='choosePayment';extra.additionalPayment={action:'tap',n,noun,spec:JSON.parse(filter.slice(12))};return false;}
     }
-    if(choice==='sacrifice an artifact or discard a card'){
-     extra.extraCost='choosePayment';extra.additionalPayment={action:'sacrificeOrDiscard',noun:'artifact or card',
-      spec:JSON.parse(permanentTarget('artifact').slice(12))};return false;
+    const sacrificeNoun=discardSacrificeNoun(choice),sacrificeSpec=sacrificeNoun&&permanentTarget(sacrificeNoun);
+    if(sacrificeSpec?.startsWith('perm-filter:')){
+     extra.extraCost='choosePayment';extra.additionalPayment={action:'sacrificeOrDiscard',noun:sacrificeNoun+' or card',
+      spec:JSON.parse(sacrificeSpec.slice(12))};return false;
     }
    }
    if(mm=/^As an additional cost to cast CARDNAME, (discard a card|sacrifice a creature|sacrifice an artifact(?: or creature)?|sacrifice a land)\.$/.exec(l)){extra.extraCost=/discard/.test(mm[1])?'discard':'sacrifice';if(/artifact/.test(mm[1]))extra.extraSac=mm[1].includes(' or ')?'artifact':'artifact-only';if(/land/.test(mm[1]))extra.extraSac='land';return false;}
@@ -4664,8 +4687,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(m=/^Landfall — Whenever a land (?:you control )?enters(?: the battlefield)?(?: under your control)?, CARDNAME gets \+(\d+)\/\+(\d+) until end of turn\.$/.exec(line)){landfall={p:Number(m[1]),q:Number(m[2])};continue;}
     if(permanentLine(line,out))continue;unknown.push(line);}
    const known={kw,mana:[...mana],landfall,lords:out.lords,self:out.self};
-   const statOk=(v,ok)=>/^\d+$/.test(String(v))||ok&&(String(v)==='*'||(out.cda?.measure==='age'||out.cda?.qAdd===1)&&String(v)==='1+*');
-   if(!payable(c.mana_cost||'')||!statOk(c.power,!!out.cda)||!statOk(c.toughness,!!out.cda?.q))return manual('Variable cost or stats not automated yet',unknown[0],{...known,unknown});
+   const statOk=(v,ok,plus)=>/^\d+$/.test(String(v))||ok&&(String(v)==='*'||plus&&/^(?:1\+\*|\*\+1)$/.test(String(v)));
+   if(!payable(c.mana_cost||'')||!statOk(c.power,!!out.cda,out.cda?.measure==='age')||!statOk(c.toughness,!!out.cda?.q,out.cda?.measure==='age'||out.cda?.qAdd===1))return manual('Variable cost or stats not automated yet',unknown[0],{...known,unknown});
    if(unknown.length)return manual('Rules text not automated yet',unknown[0],{...known,unknown});
    if(filter&&(units||out.spendOnly))return manual('Rules text not automated yet','Combined mana filter and alternative mana production',{...known,unknown});
    if(vehicle&&crew===null)return manual('Rules text not automated yet','Vehicle without Crew',{...known,unknown});
@@ -5466,7 +5489,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return r.effects.some(e=>e.t==='transferCounters')?{...r,effects:r.effects.map(e=>e.t==='transferCounters'?{...e,counters}:e)}:r;
  }
  function leaveField(s,c,zone,keepExiled=false){
-  if(isOn(s,c))(s.lastFieldStats||={})[fieldOccurrence(c.id,c.entrySerial)]={power:pw(c),toughness:tg(c),counters:{...c.counters}};
+  if(isOn(s,c))(s.lastFieldStats||={})[fieldOccurrence(c.id,c.entrySerial)]={power:pw(c),toughness:tg(c),lifelink:has(c,'lifelink'),counters:{...c.counters}};
  const wasCre=isCreature(c),leave=support(c).onLeave||support(c).arriveAndLeave,exileIfDies=c.exileIfDies,lastCounters={...c.counters};
   const controller=s.players.findIndex(x=>x.field.includes(c)),profile=support(c),earthbends=c.earthbends||[];
   delete c.earthbends;
@@ -8280,6 +8303,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    finishHiddenBorrow(s,p,L.choice.seat,L.choice,id);
    apply(s,p,L.source,L.rest,L.target,L.choice.seat);return;
   }
+  if(L.choice.t==='discardSacrificePenalty'){
+   const [next,...remaining]=L.rest;
+   apply(s,L.caster,L.source,[{...next,picked:[...next.picked,{seat:p,id}]},...remaining],L.target);
+   return;
+  }
   if(L.choice.t==='chooseSacrifice'){
    const [next,...remaining]=L.rest;
    apply(s,L.caster,L.source,[{...next,picked:[...next.picked,{seat:p,id}]},...remaining],L.target);
@@ -10024,6 +10052,44 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     s.pending={kind:'look',mode:'handland',n:e.n,tapped:e.tapped,name:source.name+' · Put '+(e.kind?e.kind+' ':'')+'cards onto the battlefield',
      controller:p,ids:cards.map(c=>c.id),source:source.id,rest:list.slice(i+1),target:allTargets};return;
+   }
+   if(e.t==='discardSacrificePenalty'){
+    const seats=e.seats||(e.single?(tp===null?[]:[tp]):s.players.map((_,i)=>(s.active+i)%s.players.length)
+     .filter(seat=>seat!==p&&!s.players[seat].eliminated));
+    const picked=[...(e.picked||[])];
+    for(const [index,seat] of seats.entries()){
+     const x=s.players[seat],board=x.field.filter(c=>matchesPermanent(s,c,e.spec));
+     if(!x.hand.length&&!board.length){picked.push({seat,id:'decline'});continue;}
+     if(s.mode==='bot'&&seat===1){
+      const id=board.find(c=>c.token)?.id||botDiscard(x,1)[0]||
+       (x.life<=(e.n??countOf(s,s.players[p],{measure:'source-stat',value:'power'},source))?board[0]?.id:null);
+      picked.push({seat,id:id||'decline'});continue;
+     }
+     const choices=[...board.map(c=>({id:c.id,label:'Sacrifice '+c.name})),
+      ...x.hand.map(c=>({id:c.id,label:'Discard '+c.name})),{id:'decline',label:'Decline'}];
+     const rest=[{...e,picked,seats:seats.slice(index+1)},...list.slice(i+1)];
+     s.pending={kind:'look',mode:'effectChoice',controller:seat,caster:p,name:source.name,
+      ids:choices.map(c=>c.id),choices,choice:e,source,rest,target:allTargets};return;
+    }
+    const declined=[];
+    for(const {seat,id} of picked){
+     const x=s.players[seat];
+     if(x.hand.some(c=>c.id===id))doDiscard(s,seat,[id]);
+     else if(x.field.some(c=>c.id===id&&matchesPermanent(s,c,e.spec)))sacrificeGroup(s,seat,[id]);
+     else declined.push(seat);
+    }
+    if(declined.length){
+     if(e.damage){
+      if(e.n===null)statics(s);
+      const amount=e.n??countOf(s,s.players[p],{measure:'source-stat',value:'power'},source);
+      const occurrence=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial),live=onField(s,source.id);
+      const dealer=live&&fieldOccurrence(live.id,live.entrySerial)===occurrence?live:source;
+      const dealt=declined.reduce((total,seat)=>total+damagePlayer(s,seat,amount,dealer,p),0);
+      if(dealt&&(s.lastFieldStats?.[occurrence]?.lifelink??has(dealer,'lifelink')))gainLife(s,p,dealt);
+     }else for(const seat of declined)loseLife(s,s.players[seat],e.n);
+    }
+    if(s.pending){(s.castContinuations||=[]).push({p,source,rest:list.slice(i+1),target:allTargets});return;}
+    continue;
    }
    if(e.t==='chooseSacrifice'){
     const seats=e.seats||s.players.map((_,i)=>(s.active+i)%s.players.length).filter(i=>i!==p&&!s.players[i].eliminated);

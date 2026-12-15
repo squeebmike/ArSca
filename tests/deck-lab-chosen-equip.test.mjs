@@ -668,6 +668,74 @@ for(const kicked of [false,true]){
  assert.equal(E.tg(victim),1);assert.equal(y.hand.length,0);assert.equal(y.life,17);assert.equal(x.life,23);
 }
 
+// Players choose in turn order before any discards or sacrifices happen.
+{
+ const deck=Array.from({length:99},()=>({...forest,color_identity:['G']}));
+ const decks=Array.from({length:4},(_,seat)=>[...deck,{...creature('Commander '+seat,'{G}',2,2,'','Legendary Creature — Elf'),
+  color_identity:['G'],deckSection:'commander'}]);
+ const s=E.create(decks,{mode:'manual',format:'commander',random:()=>.4});
+ for(const x of s.players){x.field=[];x.hand=[];}
+ s.phase='main1';s.active=s.priority=0;
+ const zoyowa=put(s,0,creature('Zoyowa Lava-Tongue','{B}{R}',2,2,
+  "Deathtouch\nAt the beginning of your end step, if you descended this turn, each opponent may discard a card or sacrifice a permanent of their choice. Zoyowa deals 3 damage to each opponent who didn't.",
+  'Legendary Creature — Goblin Warlock'));
+ const discard=put(s,1,elf('Discard choice'),'hand'),sacrifice=put(s,2,forest);
+ const keep=put(s,3,elf('Keep this'),'hand');
+ const mill=put(s,0,{name:'Mill',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You mill one card.'},'hand');
+ const pass=()=>{for(let i=0;i<4;i++)E.pass(s,s.priority);};
+ assert.equal(kind(zoyowa),'creature');
+ E.cast(s,0,mill.id);pass();s.phase='main2';pass();pass();
+ assert.equal(s.pending?.controller,1);E.lookDone(s,1,[discard.id]);
+ assert.ok(s.players[1].hand.includes(discard));
+ assert.equal(s.pending?.controller,2);E.lookDone(s,2,[sacrifice.id]);
+ assert.ok(s.players[2].field.includes(sacrifice));
+ assert.equal(s.pending?.controller,3);const before=s.players[3].life;E.lookDone(s,3,['decline']);
+ assert.ok(s.players[1].graveyard.includes(discard));assert.ok(s.players[2].graveyard.includes(sacrifice));
+ assert.ok(s.players[3].hand.includes(keep));assert.equal(s.players[3].life,before-3);
+}
+
+// The targeted version gives the target the choice and cannot take a land as payment.
+{
+ const s=table();s.mode='manual';
+ const y=s.players[1],life=y.life;
+ const source=put(s,0,creature('Thornplate Intimidator','{0}',4,3,
+  "Offspring {3}\nWhen this creature enters, target opponent loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card."),'hand');
+ const land=put(s,1,swamp),hand=put(s,1,elf('Discard choice'),'hand');
+ assert.equal(kind(source),'creature');
+ E.cast(s,0,source.id);both(s);
+ assert.equal(s.stack.at(-1)?.target,'player1');both(s);
+ assert.equal(s.pending?.controller,1);assert.deepEqual(s.pending.ids,[hand.id,'decline']);
+ E.lookDone(s,1,['decline']);
+ assert.ok(y.field.includes(land));assert.ok(y.hand.includes(hand));assert.equal(y.life,life-3);
+}
+
+// When the source leaves before its trigger resolves, damage uses its last power and lifelink.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const life=x.life,opponentLife=y.life;
+ const source=put(s,0,creature('Osseous Sticktwister','{1}{B}',2,2,
+  "Lifelink\nDelirium — At the beginning of your end step, if there are four or more card types among cards in your graveyard, each opponent may sacrifice a nonland permanent of their choice or discard a card. Then this creature deals damage equal to its power to each opponent who didn't sacrifice a permanent or discard a card this way."),
+  'field',{counters:{'+1/+1':2}});
+ for(const type_line of ['Artifact Creature','Instant','Land'])put(s,0,{name:type_line,type_line},'graveyard');
+ const burn=put(s,1,{name:'Burn',type_line:'Instant',mana_cost:'{0}',oracle_text:'Burn deals 5 damage to any target.'},'hand');
+ assert.equal(kind(source),'creature');
+ s.phase='main2';both(s);E.pass(s,0);
+ E.cast(s,1,burn.id,source.id);both(s);both(s);
+ assert.ok(x.graveyard.includes(source));assert.equal(y.life,opponentLife-4);assert.equal(x.life,life+4);
+}
+
+// Either additional-cost choice puts a permanent in the graveyard for the creature's stats.
+for(const sacrifice of [false,true]){
+ const s=table(),x=s.players[0];lands(s,0,swamp,2);
+ const body=put(s,0,{...creature('Souls of the Lost','{1}{B}','*','*+1',
+  "As an additional cost to cast this spell, discard a card or sacrifice a permanent.\nFathomless descent — Souls of the Lost's power is equal to the number of permanent cards in your graveyard and its toughness is equal to that number plus 1."),
+  keywords:['Fathomless descent']},'hand');
+ const cost=put(s,0,elf('Payment'),sacrifice?'field':'hand');
+ assert.equal(kind(body),'creature');
+ E.cast(s,0,body.id,null,null,{extra:cost.id});both(s);
+ assert.ok(x.graveyard.includes(cost));assert.ok(x.field.includes(body));assert.equal(E.pw(body),1);assert.equal(E.tg(body),2);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
