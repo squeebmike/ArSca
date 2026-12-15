@@ -554,4 +554,22 @@ for(const [col,hit] of [['R',1],['G',0]]){
  E.cast(s,0,seek.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,['top-mount']);else both(s);}
  assert.ok(x.hand.some(c=>c.id==='top-mount'));
 }
+// "At the beginning of your end step, if a creature died under your control this turn, draw a card."
+for(const died of [true,false]){
+ const s=table(),x=s.players[0];
+ const sch=put(s,0,creature('Scholar','{1}',1,1,'At the beginning of your end step, if a creature died under your control this turn, draw a card.'));auto(sch);
+ const pawn=put(s,0,creature('Pawn','{1}',1,1));
+ if(died){const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,pawn.id);while(s.stack.length)both(s);}
+ const hand=x.hand.length;s.phase='main2';s.priority=0;s.passes=0;
+ while(s.phase!=='end')both(s);while(s.stack.length||s.pending)both(s);
+ assert.equal(x.hand.length-hand,died?1:0);
+}
+// "…put a +1/+1 counter on each creature you control other than CARDNAME."
+{
+ const s=table();
+ const van=put(s,0,creature('Vanguard','{1}',2,2,'At the beginning of your end step, if you control two or more tapped creatures, put a +1/+1 counter on each creature you control other than CARDNAME.'));auto(van);
+ const a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1));a.tapped=b.tapped=true;
+ s.phase='main2';s.priority=0;s.passes=0;while(s.phase!=='end')both(s);while(s.stack.length||s.pending)both(s);
+ assert.equal(a.counters?.['+1/+1'],1);assert.ok(!van.counters?.['+1/+1']);
+}
 console.log('deck-lab standard batch ok');
