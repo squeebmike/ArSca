@@ -160,6 +160,9 @@ export function createDeckLabServerEngine(){
   return out;
  }
  function permanentTarget(text){
+  // Outlaws are Assassins, Mercenaries, Pirates, Rogues and Warlocks (2026-12-15).
+  if(/^(?:other )?outlaw (?:creature )?(?:you control|you don['’]t control|an opponent controls)?$|^(?:other )?outlaw(?: creature)?$/i.test(text.trim()))
+   text=text.trim().replace(/outlaw(?: creature)?/i,'Assassin, Mercenary, Pirate, Rogue, or Warlock');
   const s=text.toLowerCase(),spec={};
   const subtypes=new Map([...text.matchAll(/\b([A-Z][A-Za-z'-]+)\b/g)].map(([,name])=>[name.toLowerCase(),name]));
   let body=s.replace(/\band\/or\b/g,'or').replace(/\s{2,}/g,' ')
@@ -5888,6 +5891,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(q==='basic')return /\bBasic\b/.test(sourceTypes(c));
    if(q==='nonbasic')return !/\bBasic\b/.test(c.type_line||'');
    if(q==='noncreature')return !isCreature(c);if(q==='noncreature nonland')return !isCreature(c)&&!isLand(c);if(q==='non-saga nonland')return !isLand(c)&&!subtype(c,'Saga');if(q==='artifact'||q==='enchantment')return permIs(c,[q]);
+   if(q==='non-outlaw')return !['Assassin','Mercenary','Pirate','Rogue','Warlock'].some(t=>subtype(c,t));
    if(q.startsWith('non-'))return !subtype(c,cap(q.slice(4)))&&!new RegExp('\\b'+q.slice(4)+'\\b','i').test(sourceTypes(c));
    return colorsOf(c).includes({white:'W',blue:'U',black:'B',red:'R',green:'G'}[q]);
   });

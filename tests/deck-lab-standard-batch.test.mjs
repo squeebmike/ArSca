@@ -328,4 +328,29 @@ for(const [text,setup,expected] of [
  for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
  assert.equal(x.hand.length-hand,expected,text);
 }
+// Outlaws: Assassins, Mercenaries, Pirates, Rogues and Warlocks.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const crew=put(s,0,{name:'Rakish Crew',type_line:'Enchantment',mana_cost:'{2}{B}',oracle_text:'Whenever an outlaw you control dies, each opponent loses 1 life and you gain 1 life. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)'});
+ auto(crew);
+ const rogue=put(s,0,creature('Sneak','{1}',1,1,'','Creature — Human Rogue')),elf=put(s,0,creature('Elfy','{1}',1,1));
+ const life=x.life,foe=y.life;
+ const kill=put(s,0,{name:'Double Snuff',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all creatures.'},'hand');
+ E.cast(s,0,kill.id);both(s);while(s.stack.length)both(s);
+ assert.equal(x.life,life+1);assert.equal(y.life,foe-1);
+}
+{
+ const s=table(),y=s.players[1];
+ const fire=put(s,0,{name:'Outlaw Fire',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Outlaw Fire deals 2 damage to each outlaw creature.'},'hand');
+ const pirate=put(s,1,creature('Pirate','{1}',2,2,'','Creature — Human Pirate')),elf=put(s,1,creature('Elfy','{1}',2,2));
+ auto(fire);E.cast(s,0,fire.id);both(s);E.check(s);
+ assert.ok(!y.field.includes(pirate));assert.ok(y.field.includes(elf));
+}
+{
+ const s=table(),y=s.players[1];
+ const fire=put(s,0,{name:'Law Fire',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Law Fire deals 2 damage to each non-outlaw creature.'},'hand');
+ const pirate=put(s,1,creature('Pirate','{1}',2,2,'','Creature — Human Pirate')),elf=put(s,1,creature('Elfy','{1}',2,2));
+ auto(fire);E.cast(s,0,fire.id);both(s);E.check(s);
+ assert.ok(y.field.includes(pirate));assert.ok(!y.field.includes(elf));
+}
 console.log('deck-lab standard batch ok');
