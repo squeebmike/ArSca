@@ -5162,6 +5162,53 @@ for(const searchForLand of [false,true]){
  assert.ok(searchForLand?x.field.includes(selected)&&selected.tapped:x.hand.includes(selected));
 }
 
+// Affinity counts only matching permanents you control and can reduce commander tax.
+{
+ const s=table(),cat=creature('Cat ally','{0}',2,2,'','Creature — Cat');
+ put(s,0,cat);put(s,0,cat);put(s,1,cat);put(s,0,elf());
+ const claws=put(s,0,{name:'Claws Out',type_line:'Instant',mana_cost:'{3}{W}{W}',oracle_text:
+  'Affinity for Cats\nCreatures you control get +2/+2 until end of turn.'},'hand');
+ assert.equal(E.costFor(s,0,claws),'{1}{W}{W}');
+ assert.throws(()=>E.cast(s,0,claws.id),/Not enough/);
+ lands(s,0,plains,3);E.cast(s,0,claws.id);both(s);
+ assert.equal(E.pw(s.players[0].field[0]),4);
+ const commander=put(s,0,{...cat,name:'Cat commander',type_line:'Legendary Creature — Cat',mana_cost:'{W}',oracle_text:'Affinity for Cats'},'commandZone',
+  {isCommander:true,commandCasts:1});
+ assert.equal(E.costFor(s,0,commander),'{W}');
+}
+
+// Affinity granted by a permanent adds to the spell's intrinsic discount.
+{
+ const s=table(),a={name:'Artifact ally',type_line:'Artifact',oracle_text:''};
+ put(s,0,{name:'Sami, Wildcat Captain',mana_cost:'{0}',type_line:'Legendary Creature — Human',power:'4',toughness:'4',
+  oracle_text:'Spells you cast have affinity for artifacts.'});
+ put(s,0,a);put(s,0,a);put(s,1,a);
+ const spell=put(s,0,{name:'Artifact with affinity',type_line:'Artifact',mana_cost:'{5}',oracle_text:'Affinity for artifacts'},'hand');
+ assert.equal(E.costFor(s,0,spell),'{1}');lands(s,0,forest,1);E.cast(s,0,spell.id);both(s);
+ assert.ok(s.players[0].field.includes(spell));
+}
+
+// Mill recovery puts all matching cards into hand and leaves the others in the graveyard.
+{
+ const s=table(),x=s.players[0];x.library=[];
+ const a=put(s,0,elf('Milled Elf'),'library'),b=put(s,0,elf('Another milled Elf'),'library'),land=put(s,0,forest,'library');
+ const keepers=put(s,0,creature('Cantankerous Keepers','{0}',3,3,
+  'Affinity for Elves\nWhen this creature enters, mill four cards, then put all Elf cards from among them into your hand.'),'hand');
+ E.cast(s,0,keepers.id);both(s);
+ assert.ok(x.hand.includes(a)&&x.hand.includes(b)&&x.graveyard.includes(land));
+}
+
+// Counting different mana values includes zero and counts duplicates only once.
+{
+ const s=table(),x=s.players[0],hand=()=>x.hand.length;
+ const permanent=(name,cmc)=>({name,type_line:'Artifact',mana_cost:'{'+cmc+'}',cmc,oracle_text:''});
+ put(s,0,permanent('Zero',0));put(s,0,permanent('Two',2));put(s,0,permanent('Another two',2));
+ put(s,0,forest);put(s,1,permanent('Opponent artifact',4));
+ const spell=put(s,0,{name:'Lunar Insight',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Draw a card for each different mana value among nonland permanents you control.'},'hand');
+ const before=hand();E.cast(s,0,spell.id);both(s);assert.equal(hand(),before+1);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
