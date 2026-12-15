@@ -5001,6 +5001,56 @@ for(const payment of ['food','graveyard']){
  const mana=put(s,0,forest);E.attack(s,0,[attacker.id]);assert.equal(mana.tapped,true);
 }
 
+// A keyword choice applies during resolution and only to the original target.
+{
+ const s=table(),mouse=put(s,0,creature('Mouse ally','{0}',2,2,'','Creature — Mouse'));
+ put(s,0,creature('Manifold Mouse','{0}',1,2,
+  'At the beginning of combat on your turn, target Mouse you control gains your choice of double strike or trample until end of turn.','Creature — Mouse'));
+ both(s);assert.equal(s.pending.kind,'target');E.targetDone(s,0,mouse.id);both(s);
+ assert.deepEqual(s.pending.ids,['double strike','trample']);E.lookDone(s,0,['trample']);
+ assert.ok(E.has(mouse,'trample'));assert.ok(!E.has(mouse,'double strike'));
+}
+
+// A death copy uses copiable values and does not restart the trigger when the copy dies.
+{
+ const s=table(),x=s.players[0];
+ const original=put(s,0,creature('Sphinx of False Conclusions','{0}',4,4,
+  'Flying\nWhen this creature dies, if it isn\'t a token, create a token that\'s a copy of it.','Creature — Sphinx'));
+ original.counters={'+1/+1':2};
+ const remove=()=>put(s,0,{name:'Removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,remove().id,original.id);both(s);both(s);
+ const copy=x.field.find(c=>c.token&&c.name===original.name);
+ assert.ok(copy);assert.equal(E.pw(copy),4);assert.ok(E.has(copy,'flying'));
+ E.cast(s,0,remove().id,copy.id);both(s);assert.equal(s.stack.length,0);
+ assert.ok(!x.field.includes(copy));
+}
+
+// A conditional damage replacement deals exactly one amount.
+for(const death of [false,true]){
+ const s=table(),victim=put(s,1,elf('Bombardment target',2,5));
+ if(death){
+  const creature=put(s,0,elf('Other creature'));
+  const remove=put(s,0,{name:'Removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+  E.cast(s,0,remove.id,creature.id);both(s);
+ }
+ const spell=put(s,0,{name:'Planetary Bombardment',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Planetary Bombardment deals 2 damage to target creature. Planetary Bombardment deals 4 damage to that creature instead if a creature died this turn.'},'hand');
+ E.cast(s,0,spell.id,victim.id);both(s);assert.equal(victim.damage,death?4:2);
+}
+
+// The exile replacement applies to opposing creatures that enter later in the same turn.
+{
+ const s=table(),x=s.players[0],opponent=s.players[1];
+ const eclipse=put(s,0,{name:'Malicious Eclipse',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'All creatures get -2/-2 until end of turn. If a creature an opponent controls would die this turn, exile it instead.'},'hand');
+ const friendly=put(s,0,elf('Friendly creature')),enemy=put(s,1,elf('Enemy creature'));
+ E.cast(s,0,eclipse.id);both(s);
+ assert.ok(x.graveyard.includes(friendly));assert.ok(opponent.exile.includes(enemy));
+ const later=put(s,1,elf('Later creature'));
+ const removal=put(s,0,{name:'Removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,removal.id,later.id);both(s);assert.ok(opponent.exile.includes(later));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
