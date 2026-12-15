@@ -244,7 +244,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const descriptive=/^(?:historic|multicolored|monocolored|colorless|nonland|noncreature|nonartifact|nonenchantment|legendary|snow|(?:non-)?(?:white|blue|black|red|green))$/i.test(raw);
    const common=/^(?:permanent|creature|land|artifact|enchantment|planeswalker|instant|sorcery|instant\/sorcery|battle)$/i.test(raw)?type:null;
    if(descriptive)words.push(raw);
-   const subtype=common||descriptive?null:/^[A-Z][A-Za-z'-]+$/.test(raw)?raw:null;
+   const lead=common&&words.length&&/^[A-Z][A-Za-z'-]+$/.test(words.at(-1))&&!/^(?:Plains|Island|Swamp|Mountain|Forest)$/.test(words.at(-1))?words.pop():null;
+   const subtype=lead||(common||descriptive?null:/^[A-Z][A-Za-z'-]+$/.test(raw)?raw:null);
    const flags=words.map(w=>w.toLowerCase());
    if(allBasic&&!flags.includes('basic'))flags.push('basic');
    if(!common&&!subtype&&!descriptive||flags.some(w=>!['basic','nonbasic','legendary','nonlegendary','nonland','noncreature','nonartifact','nonenchantment','snow','artifact','enchantment','historic','multicolored','monocolored','colorless',...Object.keys(COLOR_OF),...Object.keys(COLOR_OF).map(color=>'non-'+color)].includes(w)))return null;

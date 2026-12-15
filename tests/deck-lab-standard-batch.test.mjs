@@ -545,4 +545,13 @@ for(const [col,hit] of [['R',1],['G',0]]){
  while(s.phase!=='end')both(s);
  assert.equal(ch.counters?.flying,1,'only once');
 }
+// "…You may reveal a Mount creature card or a Plains card from among them…": a subtype before the card type.
+{
+ const s=table(),x=s.players[0];
+ const mount={name:'Steed',type_line:'Creature — Horse Mount',mana_cost:'{1}',oracle_text:'',power:'2',toughness:'2'},elf={name:'Elf',type_line:'Creature — Elf',mana_cost:'{1}',oracle_text:'',power:'1',toughness:'1'};
+ x.library.unshift({...elf,id:'top-elf'},{...mount,id:'top-mount'});
+ const seek=put(s,0,creature('Seeker','{0}',2,2,'When CARDNAME enters, look at the top five cards of your library. You may reveal a Mount creature card or a Plains card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.'),'hand');auto(seek);
+ E.cast(s,0,seek.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,['top-mount']);else both(s);}
+ assert.ok(x.hand.some(c=>c.id==='top-mount'));
+}
 console.log('deck-lab standard batch ok');
