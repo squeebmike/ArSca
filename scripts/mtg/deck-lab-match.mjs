@@ -330,7 +330,6 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^CARDNAME deals (\d+) damage to target creature (?:an opponent controls|you don't control)$/i.exec(t))return {e:{t:'damage',n:Number(m[1])},target:'creature-opp'};
   if(m=/^CARDNAME deals (\d+) damage to each (creature|player|creature your opponents control|creature you don't control)$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:/^player/i.test(m[2])?'players':/opponents|don't/i.test(m[2])?'their-creatures':'creatures'}};
   if(/^target creature deals damage (?:to itself equal to its power|equal to its power to itself)$/i.test(t))return {e:{t:'selfPowerDamage'},target:'creature'};
-  if(m=/^CARDNAME deals (\d+) damage to each opponent$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:'opponents'}};
   if(m=/^CARDNAME deals damage equal to its power to (any target|target creature(?: or planeswalker)?|each opponent)$/i.exec(t)){
    const target=m[1]==='any target'?'any':m[1].startsWith('target')?permanentTarget(m[1].slice(7)):null;
    return {target,e:{t:'damage',n:COUNT,countSpec:{measure:'source-stat',value:'power'},...(target?{}:{who:'opponents'})}};
@@ -5238,7 +5237,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^(?:the amount of )?\{E\} you have$/i.test(t))return {measure:'player-counter',key:'energy'};
   if(/^noncreature,? nonland cards in your graveyard$/i.test(t))return {measure:'grave-card-spec',spec:cardSpec('noncreature nonland cards')};
   if(/^instant and sorcery cards in your graveyard$/i.test(t))return {zone:'graveyard',types:['instant','sorcery'],any:true};
-  const totalMV=/^total mana value (?:of|among) (other )?(permanents|creatures|artifacts) you control$/i.exec(t);
+  const totalMV=/^(?:the )?total mana value (?:of|among) (other )?(permanents|creatures|artifacts) you control$/i.exec(t);
   if(totalMV)return {measure:'total-mv',other:!!totalMV[1],type:totalMV[2].toLowerCase().slice(0,-1)};
   if(/^colors among permanents you control$/i.test(t))return {measure:'permanentColors'};
   const range=/^(colors|different mana values?) among (.+?) you control$/i.exec(t);

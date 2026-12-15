@@ -5550,6 +5550,18 @@ for(const remove of [false,true]){
  assert.equal(s.players[0].life,20);assert.equal(s.players[1].life,17);
 }
 
+// A Saga creature's damage counts its controller's other permanents.
+{
+ const s=table(),x=s.players[0];
+ const dragon=put(s,0,creature('Summon: Bahamut','{9}',9,9,
+  'IV — Mega Flare — Summon: Bahamut deals damage equal to the total mana value of other permanents you control to each opponent.',
+  'Enchantment Creature — Saga Dragon'),'field',{cmc:9,counters:{lore:3}});
+ put(s,0,{name:'Artifact ally',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:''});
+ put(s,1,{name:'Opponent artifact',type_line:'Artifact',mana_cost:'{7}',cmc:7,oracle_text:''});
+ s.phase='draw';both(s);assert.ok(x.field.includes(dragon));both(s);
+ assert.equal(s.players[1].life,17);assert.ok(x.graveyard.includes(dragon));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
