@@ -5562,6 +5562,102 @@ for(const remove of [false,true]){
  assert.equal(s.players[1].life,17);assert.ok(x.graveyard.includes(dragon));
 }
 
+// Sacrificing for an attack trigger uses the creature's power before it leaves.
+{
+ const s=table(),x=s.players[0],food=put(s,0,elf('Creature to sacrifice',3,3),'field',{counters:{'+1/+1':2}});
+ const rampager=put(s,0,creature('Rhovanion Rampager','{0}',4,4,
+  "Whenever this creature attacks, you may sacrifice another creature. If you do, put a number of +1/+1 counters on this creature equal to the sacrificed creature's power."));
+ toCombat(s);E.attack(s,0,[rampager.id]);both(s);
+ assert.equal(s.pending.mode,'offer');E.lookDone(s,0,[food.id]);
+ assert.ok(x.graveyard.includes(food));assert.equal(rampager.counters['+1/+1'],5);
+}
+
+// Paying the attack trigger sacrifices the Equipment and leaves the attacking creature in combat.
+{
+ const s=table(),x=s.players[0],attacker=put(s,0,elf('Torch bearer'));
+ const torch=put(s,0,{name:'Sunfire Torch',type_line:'Artifact — Equipment',mana_cost:'{0}',oracle_text:
+  'Equipped creature gets +1/+0 and has "Whenever this creature attacks, you may sacrifice Sunfire Torch. When you do, this creature deals 2 damage to any target."\nEquip {1}'},
+  'field',{attachedTo:attacker.id});
+ E.check(s);toCombat(s);E.attack(s,0,[attacker.id]);both(s);
+ assert.deepEqual(s.pending.ids,[torch.id]);E.lookDone(s,0,[torch.id]);
+ assert.ok(x.graveyard.includes(torch));assert.ok(x.field.includes(attacker)&&s.attackers.includes(attacker.id));
+ E.targetDone(s,0,'player1');both(s);assert.equal(s.players[1].life,18);
+}
+
+// An activation can use the source's charge counters even after sacrificing it.
+{
+ const s=table(),x=s.players[0];
+ const explosives=put(s,0,{name:'Engineered Explosives',type_line:'Artifact',mana_cost:'{X}',oracle_text:
+  'Sunburst\n{2}, Sacrifice this artifact: Destroy each nonland permanent with mana value equal to the number of charge counters on this artifact.'},
+  'field',{counters:{charge:2}});
+ const hit=put(s,1,{name:'Two mana artifact',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''});
+ const live=put(s,1,{name:'One mana artifact',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ lands(s,0,forest,2);E.activate(s,0,explosives.id,0);both(s);
+ assert.ok(x.graveyard.includes(explosives)&&s.players[1].graveyard.includes(hit)&&s.players[1].field.includes(live));
+}
+
+// Variable mana produces one unit per color, or one unit for each matching creature.
+{
+ const s=table(),x=s.players[0],tender=put(s,0,{...creature('Bloom Tender','{1}{G}',1,1,
+  'Vivid — {T}: For each color among permanents you control, add one mana of that color.'),colors:['G']});
+ put(s,0,{name:'White permanent',type_line:'Enchantment',mana_cost:'{W}',colors:['W'],oracle_text:''});
+ const spell=put(s,0,{name:'Two-color draw',type_line:'Sorcery',mana_cost:'{G}{W}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,spell.id);both(s);assert.ok(tender.tapped);
+ const archdruid=put(s,0,creature('Elvish Archdruid','{1}{G}{G}',2,2,
+  'Other Elf creatures you control get +1/+1.\n{T}: Add {G} for each Elf you control.'));
+ put(s,0,elf('Third Elf'));
+ const draw=put(s,0,{name:'Three-green draw',type_line:'Sorcery',mana_cost:'{G}{G}{G}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,draw.id);both(s);assert.ok(archdruid.tapped);
+}
+
+// Count different card types across both graveyards and apply the toughness offset once.
+{
+ const s=table(),goyf=put(s,0,{...creature('Tarmogoyf','{1}{G}',0,0,
+  "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1."),
+  power:'*',toughness:'1+*'});
+ put(s,0,forest,'graveyard');put(s,1,elf('Dead Elf'),'graveyard');put(s,1,mountain,'graveyard');
+ E.check(s);assert.equal(E.pw(goyf),2);assert.equal(E.tg(goyf),3);
+}
+
+// Bloodletter doubles life loss but leaves damage as its own event.
+{
+ const s=table(),x=s.players[0],opponent=s.players[1];
+ put(s,0,creature('Bloodletter of Aclazotz','{0}',2,4,
+  'If an opponent would lose life during your turn, they lose twice that much life instead.'));
+ function bolt(){
+  const spell=put(s,0,{name:'Two damage',type_line:'Instant',mana_cost:'{0}',oracle_text:'Two damage deals 2 damage to any target.'},'hand');
+  E.cast(s,0,spell.id,'player1');both(s);
+ }
+ bolt();assert.equal(opponent.life,16);assert.equal(x.life,20);
+ s.active=1;s.priority=0;bolt();assert.equal(opponent.life,14);
+}
+
+// Neriv doubles damage only from creatures that entered this turn.
+{
+ const s=table(),target=put(s,1,elf('Durable target',1,15));
+ put(s,0,creature('Neriv, Heart of the Storm','{0}',4,4,
+  'If a creature you control that entered this turn would deal damage, it deals twice that much damage instead.'));
+ const older=put(s,0,elf('Older source',2,2)),newer=put(s,0,creature('New source','{0}',2,2),'hand');
+ E.cast(s,0,newer.id);both(s);
+ function hit(source){
+  const spell=put(s,0,{name:'Creature strike',type_line:'Instant',mana_cost:'{0}',oracle_text:
+   'Target creature you control deals damage equal to its power to target creature an opponent controls.'},'hand');
+  E.cast(s,0,spell.id,[source.id,target.id]);both(s);
+ }
+ hit(older);assert.equal(target.damage,2);
+ hit(newer);assert.equal(target.damage,6);
+}
+
+// The target controls which hand is counted after the caster discards their own.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,elf('Discard one'),'hand');put(s,1,elf('Opponent one'),'hand');put(s,1,elf('Opponent two'),'hand');
+ const spell=put(s,0,{name:'Borrowed Knowledge count',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  "Discard your hand, then draw cards equal to the number of cards in target opponent's hand."},'hand');
+ E.cast(s,0,spell.id,'player1');both(s);
+ assert.equal(x.hand.length,2);assert.ok(x.graveyard.some(c=>c.name==='Discard one'));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
