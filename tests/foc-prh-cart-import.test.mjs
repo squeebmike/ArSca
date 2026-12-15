@@ -231,3 +231,40 @@ console.log('PRH cart import (upload real PRH order -> set quantities + reconcil
   const listable = dash.slice(dash.indexOf('function focListableQty'), dash.indexOf('function focCartIsIn'));
   assert.ok(listable.includes('have-focKeepQty(v)'), 'KEEP comes off the eBay quantity');
   console.log('PRH cart import: upload opens the cover wall on the covers to list: passed'); }
+
+{
+  // BUNDLES COUNT AS COVER A (store, 2026-12-15): 20 "BUNDLE OF 10" lines are 200 Cover A copies. The bundle line keeps
+  // its count but goes off the website and off eBay, and Cover A gets the 200 (plus any it was ordered directly).
+  const { bundleSize, bundleCoverA, bundleCopiesByCover } = await import('../scripts/foc-preorders.mjs');
+  const dccSkus = [
+    { id:'bundle', upc:'B1', distributor_sku:'1126VL1137', title:'DUNGEON CRAWLER CARL #1 (BUNDLE OF 10) (NET)', variant_label:'Nathan Gooden', is_incentive:false },
+    { id:'coverA', upc:'A1', distributor_sku:'1126VL1138', title:'DUNGEON CRAWLER CARL #1 CVR A NATHAN GOODEN', variant_label:'Cvr A Nathan Gooden', is_incentive:false, flags:{ adult:false } },
+    { id:'coverB', upc:'B2', distributor_sku:'1126VL1139', title:'DUNGEON CRAWLER CARL #1 CVR B YOSHI YOSHITANI', variant_label:'Cvr B', is_incentive:false },
+    { id:'ratioK', upc:'K1', distributor_sku:'1126VL1148', title:'DUNGEON CRAWLER CARL #1 CVR K 1:20 (200) RYAN OTTLEY', variant_label:'Cvr K', is_incentive:true },
+    { id:'issue10A', upc:'X1', distributor_sku:'X', title:'DUNGEON CRAWLER CARL #10 CVR A NATHAN GOODEN', variant_label:'Cvr A', is_incentive:false },
+  ];
+  assert.equal(bundleSize(dccSkus[0].title), 10);
+  assert.equal(bundleSize(dccSkus[1].title), 0);
+  assert.equal(bundleCoverA(dccSkus[0], dccSkus).id, 'coverA', 'the bundle belongs to #1 Cover A, never #10');
+  assert.deepEqual([...bundleCopiesByCover(dccSkus, s => s.id === 'bundle' ? 20 : 0)], [['coverA', 200]]);
+
+  const patchCalls = [];
+  const deps = mockDeps({ supabaseAdminFetch: async (env, path, options = {}) => {
+    if (path.startsWith('comic_skus?cycle_id=eq.cycle-9')) return { data:dccSkus };
+    if (options.method === 'PATCH' && path.startsWith('comic_skus?id=eq.')) { patchCalls.push({ path, body:JSON.parse(options.body) }); return { data:[] }; }
+    return { data:[] };
+  } });
+  const rows = [{ code:'1126VL1137', quantity:20 }, { code:'1126VL1139', quantity:10 }, { code:'1126VL1148', quantity:1 }];
+  const res = await handleFocRequest(mockRequest({ storeId:'store-1', cycleId:'cycle-9', rows, websiteOnly:true }), {}, new URL('https://x/foc/admin/prh-cart-import'), deps);
+  assert.equal(res.data.ok, true, JSON.stringify(res.data));
+  const patch = Object.fromEntries(patchCalls.map(c => [c.path.match(/id=eq\.([^&]+)/)[1], c.body]));
+  assert.deepEqual(patch.coverA, { secured_quantity:200, store_quantity:200, flags:{ adult:false, bundleCopies:200 } });
+  assert.deepEqual(patch.bundle, { secured_quantity:20, store_quantity:20, customer_enabled:false, flags:{ noEbay:true } });
+  assert.deepEqual(patch.coverB, { secured_quantity:10, store_quantity:10 });
+  assert.equal(patch.ratioK.secured_quantity, 1);
+  assert.equal(patch.issue10A.secured_quantity, 0);
+  assert.ok(!res.data.needsListing.some(n => n.skuId === 'bundle'), 'a bundle is never offered for an eBay listing');
+  assert.ok(res.data.needsListing.some(n => n.skuId === 'coverA' && n.availableQty === 200));
+  assert.equal(res.data.updated.find(u => u.skuId === 'coverA').fromBundles, 200);
+}
+console.log('bundle count checks passed');

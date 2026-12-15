@@ -2972,6 +2972,7 @@ function focPrhCartResultHtml(d){
   var parts=['<div class="panel" style="margin-top:10px;padding:12px 16px">'+
     '<div style="font:900 11px \'Orbitron\',monospace;color:var(--g);letter-spacing:1px;margin-bottom:6px">'+esc(((state.cycle&&state.cycle.distributor)||'PRH').toUpperCase())+' ORDER IMPORTED</div>'+
     '<div style="font:10px var(--font-mono);color:var(--dim)">'+d.matchedCount+' cover'+(d.matchedCount===1?'':'s')+' matched to this cycle and had secured/store quantities set to match your real order.'+
+    (d.updated||[]).filter(function(u){return u.fromBundles>0;}).map(function(u){return '<br>📦 '+esc(u.title)+': +'+u.fromBundles+' Cover A copies from bundles. The bundle itself is off the website and eBay.';}).join('')+
     (d.ebayWithdrawnCount?'<br>'+d.ebayWithdrawnCount+' eBay listing'+(d.ebayWithdrawnCount===1?'':'s')+' ended -- left out of the cart, so nothing is coming from the distributor.':'')+
     (d.ebayQuantityUpdatedCount?'<br>'+d.ebayQuantityUpdatedCount+' eBay listing'+(d.ebayQuantityUpdatedCount===1?'':'s')+' had its buyable quantity adjusted to the real ordered total.':'')+
     '</div></div>'];
