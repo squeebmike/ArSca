@@ -2942,6 +2942,14 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever an? ([A-Z][a-z'-]+) or ([A-Z][a-z'-]+) you control attacks alone, (.+)$/.exec(line)){
    const r=effects(m[3]);if(r&&!r.target)return hook({on:'subtypeAttacksAlone',types:[m[1],m[2]],r:{...r,text:line}});
   }
+  if(m=/^Whenever (another|a) creature you control enters, if (?:it has greater power( or toughness)? than CARDNAME|its power is greater than CARDNAME['’]s power( or its toughness is greater than CARDNAME['’]s toughness)?), put a \+1\/\+1 counter on CARDNAME( and investigate)?\.$/.exec(line))
+   return hook({on:'compareArrival',other:m[1]==='another',test:'greater',toughness:!!(m[2]||m[3]),clue:!!m[4],text:line});
+  if(m=/^Whenever a creature you control enters, draw a card if its power is (\d+) or greater\. Otherwise, put (one|two|three|\d+) \+1\/\+1 counters? on it\.$/.exec(line))
+   return hook({on:'compareArrival',test:'draw',threshold:Number(m[1]),n:num(m[2]),text:line});
+  if(/^Whenever another creature you control enters, put a \+1\/\+1 counter on that creature if its power is less than CARDNAME['’]s power\. Otherwise, put a \+1\/\+1 counter on CARDNAME\.$/.test(line))
+   return hook({on:'compareArrival',other:true,test:'less',text:line});
+  if(m=/^Whenever another (white|blue|black|red|green) creature you control enters, put a \+1\/\+1 counter on CARDNAME\. Then if that creature['’]s power is greater than CARDNAME['’]s power, put another \+1\/\+1 counter on CARDNAME\.$/.exec(line))
+   return hook({on:'compareArrival',other:true,color:COLOR_OF[m[1]],test:'afterCounter',text:line});
   if(m=/^Whenever CARDNAME attacks?, (.+)$/.exec(line)){r=effects(m[1]);if(r?.effects.some(e=>e.t==='nextSpellDiscount'||e.t==='offer'&&e.measuredPower))return hook({on:'blockEvent',attacks:true,r:{...r,text:line}});if(r&&!r.target){out.attacks=r.effects;return true;}if(r&&!out.attacksT){out.attacksT={...r,text:line};return true;}}
   if(m=/^Whenever CARDNAME deals combat damage to a player(?: or battle)?, (.+)$/.exec(line)){r=effects(m[1]);if(r){out.combatHit={...r,text:line};return true;}}
   if(m=/^At the beginning of (each opponent['’]s draw step|each player['’]s draw step|your draw step), (?:if ([^,]+), )?(.+)$/.exec(line)){
@@ -9060,6 +9068,27 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(c&&c.entrySerial===e.entry)addCounters(s,c,{'+1/+1':1});
     continue;
    }
+   if(e.t==='compareArrival'){
+    const card=witnessPermanent(s,e.entrant),watcher=witnessPermanent(s,e.watcher);
+    const entrant=witnessStats(s,e.entrant),self=witnessStats(s,e.watcher);
+    if(e.test==='greater'){
+     if(higherArrivalStats(entrant,self,e.toughness)){
+      if(watcher)addCounters(s,watcher,{'+1/+1':1});
+      if(e.clue)apply(s,p,source,[{t:'artifactTokens',n:1,kind:'Clue'}],null);
+     }
+    }else if(e.test==='draw'){
+     if(entrant.power>=e.threshold)draw(s,p);
+     else if(card)addCounters(s,card,{'+1/+1':e.n});
+    }else if(e.test==='less'){
+     const recipient=entrant.power<self.power?card:watcher;
+     if(recipient)addCounters(s,recipient,{'+1/+1':1});
+    }else if(watcher){
+     addCounters(s,watcher,{'+1/+1':1});
+     statics(s);
+     if(entrant.power>pw(watcher))addCounters(s,watcher,{'+1/+1':1});
+    }
+    continue;
+   }
    if(e.t==='nextSpellDiscount'){
     const player=s.players[p],n=typeof e.measured==='string'?player.field.filter(card=>subtype(card,e.measured)).length:
      e.measured?countOf(s,player,e.measured,source):e.n;
@@ -10266,12 +10295,38 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/\bArtifact\b/.test(types))player.artifactEntryTurn=s.turn;
   if(/\b(?:Equipment|Spacecraft)\b/.test(subtypes))player.equipmentOrSpacecraftEntryTurn=s.turn;
  }
+ function statWitness(card){return {id:card.id,entry:card.entrySerial,power:pw(card),toughness:tg(card)};}
+ function witnessPermanent(s,ref){
+  const card=onField(s,ref.id);
+  return card&&card.entrySerial===ref.entry?card:null;
+ }
+ function witnessStats(s,ref){
+  const live=witnessPermanent(s,ref);
+  return live?statWitness(live):s.lastFieldStats?.[fieldOccurrence(ref.id,ref.entry)]||ref;
+ }
+ function higherArrivalStats(entering,watcher,toughness){
+  return entering.power>watcher.power||toughness&&entering.toughness>watcher.toughness;
+ }
+ function queueEntryComparisons(s,p,c){
+  if(!isCreature(c))return;
+  const comparisons=hooksOf(s.players[p],'compareArrival');
+  if(!comparisons.length)return;
+  statics(s);
+  const entrant=statWitness(c);
+  for(const {f,h} of comparisons){
+   if(h.other&&c===f||h.color&&!colorsOf(c).includes(h.color))continue;
+   const watcher=statWitness(f);
+   if(h.test==='greater'&&!higherArrivalStats(entrant,watcher,h.toughness))continue;
+   queueRulesTrigger(s,p,f,{text:h.text,effects:[{...h,t:'compareArrival',entrant,watcher}]});
+  }
+ }
  function enterGroup(s,p,cards){
   const event=s.arrivalEvent=(s.arrivalEvent||0)+1;
   for(const card of cards)card.incomingEvent=event;
-  for(const card of cards)entered(s,p,card,false,null,event);
+  for(const card of cards)entered(s,p,card,false,null,event,null,true);
+  for(const card of cards)if(isOn(s,card))queueEntryComparisons(s,p,card);
  }
- function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,origin=null){
+ function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,origin=null,deferComparisons=false){
  c.addingEntryCounters=true;c.incomingEvent=event;
  if(isCreature(c)){const x=s.players[p];if(x.creatureArrivals?.turn!==s.turn)x.creatureArrivals={turn:s.turn,ids:[]};x.creatureArrivals.ids.push(c.id);}
  {const x=s.players[p];if(x.permArrivals?.turn!==s.turn)x.permArrivals={turn:s.turn,types:[]};x.permArrivals.types.push(sourceTypes(c));}
@@ -10395,6 +10450,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(h.once)queueOnceTrigger(s,seat,f,trigger);
   else queueRulesTrigger(s,seat,f,trigger);
  }
+ if(!deferComparisons)queueEntryComparisons(s,p,c);
  for(const {f,h} of hooksOf(s.players[p],'enterWatch')){
   const self=h.self&&f===c;
   if(!self&&(h.other&&f===c||h.nontoken&&c.token||!h.types.some(t=>permIs(c,[t.toLowerCase()])||/^[A-Z]/.test(t)&&subtype(c,t))))continue;

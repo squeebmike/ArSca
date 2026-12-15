@@ -242,6 +242,37 @@ for(const isGoat of [true,false]){
  assert.equal(E.costFor(s,0,draw),'{4}');
 }
 
+// An intervening condition checks both entry and resolution, using the departed creature's last stats.
+for(const revise of ['none','weaken','leave','never']){
+ const s=table();
+ const rookie=put(s,0,creature('Sharp-Eyed Rookie','{1}{G}',2,2,"Vigilance\nWhenever a creature you control enters, if its power is greater than this creature's power or its toughness is greater than this creature's toughness, put a +1/+1 counter on this creature and investigate."));
+ const entrant=put(s,0,creature('Small Wall','{0}',1,revise==='never'?2:3),'hand');
+ E.cast(s,0,entrant.id);both(s);
+ if(revise==='never'){assert.equal(s.stack.length,0);continue;}
+ assert.equal(s.stack.length,1);
+ if(revise==='weaken'){
+  const shrink=put(s,0,{name:'Shrink',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets -0/-1 until end of turn.'},'hand');
+  E.cast(s,0,shrink.id,entrant.id);both(s);
+ }else if(revise==='leave'){
+  const bounce=put(s,0,{name:'Bounce',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature to its owner's hand."},'hand');
+  E.cast(s,0,bounce.id,entrant.id);both(s);
+  assert.ok(s.players[0].hand.includes(entrant));
+ }
+ both(s);
+ assert.equal(rookie.counters?.['+1/+1']||0,revise==='weaken'?0:1);
+ assert.equal(s.players[0].field.some(card=>card.token&&/Clue/.test(card.type_line)),revise!=='weaken');
+}
+
+{
+ const s=table();
+ put(s,0,{name:'Tribute to the World Tree',type_line:'Enchantment',mana_cost:'{G}{G}{G}',oracle_text:'Whenever a creature you control enters, draw a card if its power is 3 or greater. Otherwise, put two +1/+1 counters on it.'});
+ const entrant=put(s,0,creature('Little Elf','{0}',1,2),'hand');
+ E.cast(s,0,entrant.id);both(s);assert.equal(s.stack.length,1);
+ const buff=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +2/+2 until end of turn.'},'hand');
+ E.cast(s,0,buff.id,entrant.id);both(s);const cards=s.players[0].hand.length;both(s);
+ assert.equal(s.players[0].hand.length,cards+1);assert.equal(entrant.counters?.['+1/+1']||0,0);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
