@@ -159,6 +159,30 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.equal(own.counters['+1/+1'],4);assert.equal(other.counters['+1/+1'],2);
 }
 
+// Power-based mana uses the current power and all units have one chosen color.
+{
+ const s=table(),x=s.players[0];
+ const mona=put(s,0,creature('Mona Lisa, Science Geek','{2}{G}',2,4,"Reach\n{T}: Add X mana of any one color, where X is Mona Lisa's power."),'field',{counters:{'+1/+1':1}});
+ assert.equal(E.payment(x,'{R}{U}',[mona.id]),null);
+ assert.ok(E.payment(x,'{W/U}{U/B}{W/U}',[mona.id]),'hybrid costs can all be paid in blue');
+ assert.ok(E.payment(x,'{U}{U}{U}',[mona.id]));
+ assert.equal(E.payment(x,'{U}{U}{U}{U}',[mona.id]),null);
+ E.activate(s,0,mona.id,0);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['G']);
+ assert.deepEqual(x.pool.map(unit=>unit.cols),[['G'],['G'],['G']]);
+}
+
+for(const isGoat of [true,false]){
+ const s=table();lands(s,0,mountain,3);
+ const target=put(s,1,creature('Borrowed','{2}{G}',2,2,'','Creature — '+(isGoat?'Goat':'Elf')),'field',{tapped:true});
+ const spell=put(s,0,{name:'Goatnap',type_line:'Sorcery',mana_cost:'{2}{R}',oracle_text:'Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. If that creature is a Goat, it also gets +3/+0 until end of turn.'},'hand');
+ E.cast(s,0,spell.id,target.id);both(s);
+ assert.ok(s.players[0].field.includes(target));assert.equal(target.tapped,false);
+ assert.ok(E.has(target,'haste'));assert.equal(E.pw(target),isGoat?5:2);
+ s.phase='end';both(s);
+ assert.ok(s.players[1].field.includes(target));assert.equal(E.pw(target),2);assert.equal(E.has(target,'haste'),false);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
