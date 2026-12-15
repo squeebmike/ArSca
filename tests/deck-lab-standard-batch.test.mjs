@@ -650,4 +650,15 @@ for(const left of [false,true]){
  for(let i=0;i<6&&!seal.tapped;i++)both(s);
  assert.ok(seal.tapped);
 }
+// Equipment and enchantment triggers: landfall pumps the equipped creature; counters on creatures add a supply counter.
+{
+ const s=table(),x=s.players[0];
+ const gear=put(s,0,{name:'Gear',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Landfall — Whenever a land you control enters, equipped creature gets +2/+2 until end of turn.\nEquip {1}'});auto(gear);
+ const pantry=put(s,0,{name:'Pantry',type_line:'Enchantment',mana_cost:'{G}',oracle_text:'Whenever you put one or more +1/+1 counters on a creature you control, put a supply counter on CARDNAME.'});auto(pantry);
+ const hero=put(s,0,creature('Hero','{1}',1,1));gear.attachedTo=hero.id;E.check(s);
+ const l=put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'},'hand');E.land(s,0,l.id);while(s.stack.length||s.tapTriggers?.length)both(s);
+ assert.equal(E.pw(hero),3);
+ const g=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature you control.'},'hand');E.cast(s,0,g.id,hero.id);while(s.stack.length||s.tapTriggers?.length)both(s);
+ assert.equal(pantry.counters?.supply,1);
+}
 console.log('deck-lab standard batch ok');
