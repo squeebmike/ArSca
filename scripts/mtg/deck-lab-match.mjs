@@ -209,7 +209,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(m)return {qualifier:m[1],type:m[2]};
    const typed=/^(?:(nontoken|tapped|untapped|attacking|blocking|legendary|nonlegendary|modified|equipped|enchanted|historic|snow|multicolored|monocolored|token|artifact|enchantment|white|blue|black|red|green|colorless) )?(?:([a-z'-]+) )?(creature|land|artifact|enchantment|permanent|planeswalker|battle|token)$/.exec(part);
    if(typed&&(!typed[2]||subtypes.has(typed[2])))return {qualifier:typed[1],type:typed[3],subtype:subtypes.get(typed[2])};
-   const named=/^(?:(nontoken|legendary|nonlegendary) )?([a-z'-]+)$/.exec(part);
+   const named=/^(?:(nontoken|legendary|nonlegendary|attacking|blocking|tapped|untapped) )?([a-z'-]+)$/.exec(part);
    return named&&subtypes.has(named[2])&&!/^(?:card|player|opponent|spell|ability|cardname)$/.test(named[2])?
     {qualifier:named[1],type:'permanent',subtype:subtypes.get(named[2])}:null;
   });
@@ -1344,7 +1344,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/(^|\. )(Investigate|Proliferate|Populate) twice\./gi,'$1$2. $2.')
    .replace(/(^|\. )(Look at the top two cards of your library\. Put) one into your hand and the other /i,'$1$2 one of them into your hand and the other ')
    .replace(/(^|\. )Each opponent discards a card and loses (\d+) life\./i,'$1Each opponent discards a card. Each opponent loses $2 life.')
-   .replace(/\bon each of up to (two|three) other target creatures\b/i,'on each of up to $1 target other creatures');
+   .replace(/\bon each of up to (two|three) other target creatures\b/i,'on each of up to $1 target other creatures')
+   .replace(/^CARDNAME gets ([+-]\d+\/[+-]\d+) until end of turn and deals (\d+) damage to (each opponent|each creature your opponents control)\.$/i,'CARDNAME gets $1 until end of turn. CARDNAME deals $2 damage to $3.');
   {const selfHit=/^CARDNAME deals (\d+) damage to (any target|target creature|target player or planeswalker|target opponent) and (\d+) damage to you\.$/i.exec(plain);
    if(selfHit){const r=effects('CARDNAME deals '+selfHit[1]+' damage to '+selfHit[2]+'.');if(r&&typeof r.target==='string')return {...r,effects:[...r.effects,{t:'damage',n:Number(selfHit[3]),who:'you'}]};}
    const hitDiscard=/^CARDNAME deals (\d+) damage to target (player|opponent)\. That player discards (a card|two cards|three cards)\.$/i.exec(plain);

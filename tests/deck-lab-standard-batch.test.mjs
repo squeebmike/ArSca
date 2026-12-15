@@ -446,4 +446,21 @@ for(const made of [true,false]){
  while(s.phase!=='attack')both(s);const hand=x.hand.length;E.attack(s,0,[man.id]);while(s.stack.length)both(s);
  assert.equal(x.hand.length-hand,made?1:0);
 }
+// "Whenever you attack, target attacking Goblin you control gets +1/+0 until end of turn."
+{
+ const s=table();
+ const prank=put(s,0,creature('Prankster','{1}',1,1,'Whenever you attack, target attacking Goblin you control gets +1/+0 until end of turn.','Creature — Goblin'));auto(prank);
+ const gob=put(s,0,creature('Gob','{1}',2,2,'','Creature — Goblin'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[gob.id]);
+ if(s.pending)E.targetDone(s,0,gob.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(gob),3);
+}
+// "Whenever you cast a noncreature spell, CARDNAME gets +1/+1 until end of turn and deals 1 damage to each opponent."
+{
+ const s=table(),y=s.players[1];
+ const wiz=put(s,0,creature('Spark Wizard','{1}',2,2,'Whenever you cast a noncreature spell, CARDNAME gets +1/+1 until end of turn and deals 1 damage to each opponent.','Creature — Human Wizard'));auto(wiz);
+ const life=y.life,sp=put(s,0,{name:'Quick Thought',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(y.life,life-1);assert.equal(E.pw(wiz),3);
+}
 console.log('deck-lab standard batch ok');
