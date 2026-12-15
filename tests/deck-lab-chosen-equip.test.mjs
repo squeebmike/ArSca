@@ -5295,6 +5295,50 @@ for(const searchForLand of [false,true]){
  assert.equal(x.hand.length,0);both(s);assert.equal(x.hand.length,3);
 }
 
+// Conditional entry counters use the zone the spell was cast from.
+{
+ const s=table(),x=s.players[0],patched=put(s,0,creature('Patched Plaything','{0}',4,3,
+  'Double strike\nThis creature enters with two -1/-1 counters on it if you cast it from your hand.'),'hand');
+ E.cast(s,0,patched.id);both(s);assert.equal(E.pw(patched),2);
+ const removal=put(s,0,{name:'Destroy it',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,removal.id,patched.id);both(s);assert.ok(x.graveyard.includes(patched));
+ const raise=put(s,0,{name:'Reanimate it',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Return target creature card from your graveyard to the battlefield.'},'hand');
+ E.cast(s,0,raise.id,patched.id);both(s);assert.equal(E.pw(patched),4);
+}
+
+// Entry rules apply to the arriving opponent's creature without tapping its controller's creatures.
+{
+ const s=table(),authority=put(s,1,{name:'Authority of the Consuls',type_line:'Enchantment',oracle_text:
+  'Creatures your opponents control enter tapped.\nWhenever a creature an opponent controls enters, you gain 1 life.'});
+ assert.equal(kind(authority),'permanent');
+ const outsider=put(s,0,creature('Opposing arrival','{0}',2,2),'hand');
+ E.cast(s,0,outsider.id);both(s);assert.ok(outsider.tapped);
+ assert.equal(s.players[1].life,20);both(s);assert.equal(s.players[1].life,21);
+}
+
+// Giada's mana is restricted to Angels, and only Angels already controlled count for entry.
+{
+ const s=table(),giada=put(s,0,creature('Giada, Font of Hope','{0}',2,2,
+  'Flying, vigilance\nEach other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control.\n{T}: Add {W}. Spend this mana only to cast an Angel spell.',
+  'Legendary Creature — Angel'));
+ const human=put(s,0,creature('Human spell','{W}',2,2,'','Creature — Human'),'hand');
+ assert.throws(()=>E.cast(s,0,human.id),/Not enough/);assert.equal(giada.tapped,false);
+ const angel=put(s,0,creature('Angel spell','{W}',2,2,'','Creature — Angel'),'hand');
+ E.cast(s,0,angel.id);both(s);assert.ok(giada.tapped);assert.equal(angel.counters['+1/+1'],1);
+}
+
+// Sacrificing Dauntless Dismantler destroys artifacts with exactly the chosen mana value.
+{
+ const s=table(),dismantler=put(s,0,creature('Dauntless Dismantler','{W}',1,4,
+  'Artifacts your opponents control enter tapped.\n{X}{X}{W}, Sacrifice this creature: Destroy each artifact with mana value X.'));
+ const artifact=cmc=>({name:'Artifact '+cmc,type_line:'Artifact',mana_cost:'{'+cmc+'}',cmc,oracle_text:''});
+ const low=put(s,0,artifact(1)),hit=put(s,1,artifact(2)),high=put(s,1,artifact(3));
+ lands(s,0,plains,5);E.activate(s,0,dismantler.id,0,null,null,null,2);both(s);
+ assert.ok(s.players[0].graveyard.includes(dismantler)&&s.players[1].graveyard.includes(hit));
+ assert.ok(s.players[0].field.includes(low)&&s.players[1].field.includes(high));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
