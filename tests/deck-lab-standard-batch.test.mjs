@@ -596,4 +596,29 @@ for(const n of [1,2]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[tri.id]);while(s.stack.length)both(s);E.check(s);
  assert.equal(E.pw(d),3);assert.ok(E.has(d,'flying'));assert.equal(E.pw(tri),3);
 }
+// "Whenever CARDNAME attacks, if defending player controls no Glimmer creatures, it gains menace and deathtouch until end of turn."
+for(const glim of [false,true]){
+ const s=table();
+ const fod=put(s,0,creature('Dark Fear','{1}',5,5,'Whenever CARDNAME attacks, if defending player controls no Glimmer creatures, it gains menace and deathtouch until end of turn.'));auto(fod);
+ if(glim)put(s,1,creature('Glim','{1}',1,1,'','Enchantment Creature — Glimmer'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[fod.id]);while(s.stack.length)both(s);E.check(s);
+ assert.equal(E.has(fod,'menace'),!glim);
+}
+// "At the beginning of your end step, if CARDNAME didn't enter the battlefield this turn, return it to its owner's hand."
+for(const fresh of [true,false]){
+ const s=table(),x=s.players[0];
+ const cac=put(s,0,creature('Cactus','{0}',1,1,"At the beginning of your end step, if CARDNAME didn't enter the battlefield this turn, return it to its owner's hand."),fresh?'hand':'field');auto(cac);
+ if(fresh){E.cast(s,0,cac.id);while(s.stack.length)both(s);}
+ s.phase='main2';s.priority=0;s.passes=0;while(s.phase!=='end')both(s);while(s.stack.length||s.pending)both(s);
+ assert.equal(x.hand.some(c=>c.id===cac.id),!fresh);
+}
+// "At the beginning of your end step, if a card left your graveyard this turn, draw a card."
+for(const left of [false,true]){
+ const s=table(),x=s.players[0];
+ const pr=put(s,0,{name:'Research',type_line:'Enchantment',mana_cost:'{1}',oracle_text:'At the beginning of your end step, if a card left your graveyard this turn, draw a card.'});auto(pr);
+ const dead=put(s,0,creature('Bones','{1}',1,1),'graveyard');
+ if(left){const r=put(s,0,{name:'Raise',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return target creature card from your graveyard to your hand.'},'hand');E.cast(s,0,r.id,dead.id);while(s.stack.length||s.pending){if(s.pending)E.targetDone(s,0,dead.id);else both(s);}}
+ const hand=x.hand.length;s.phase='main2';s.priority=0;s.passes=0;while(s.phase!=='end')both(s);while(s.stack.length||s.pending)both(s);
+ assert.equal(x.hand.length-hand,left?1:0);
+}
 console.log('deck-lab standard batch ok');

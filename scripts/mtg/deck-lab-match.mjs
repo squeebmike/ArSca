@@ -2473,6 +2473,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^you don['’]t control another (.+)$/i.exec(text)){const r=readCondition('you control another '+m[1]);if(r?.kind==='countCondition')return {...r,invert:!r.invert};}
   if(m=/^(two|three|four|\d+) or more (creature|artifact|land|enchantment)s entered the battlefield under your control this turn$/i.exec(text))return {kind:'permEnteredCount',n:num(m[1]),type:m[2].toLowerCase()};
   if(/^CARDNAME attacked this turn$/i.test(text))return {kind:'selfAttacked'};
+  if(m=/^defending player controls no (.+)$/i.exec(text)){const r=readCondition('you control no '+m[1].replace(/^([A-Z]\w+) creatures$/,'$1s'));if(r?.kind==='countCondition')return {...r,defender:true};}
+  if(/^a card left your graveyard this turn$/i.test(text))return {kind:'graveLeft'};
+  if(/^CARDNAME didn['’]t enter the battlefield this turn$/i.test(text))return {kind:'notEnteredThisTurn'};
+  if(m=/^(two|three|four|\d+) or more creatures died this turn$/i.exec(text))return {kind:'diedCount',n:num(m[1])};
   if(m=/^you(?:['’]ve)? gained (\d+) or more life this turn$/i.exec(text))return {kind:'gainedLife',n:Number(m[1])};
   if(m=/^you['’]ve cast (two|three|four|five|\d+) or more instant and sorcery spells this turn$/i.exec(text))return {kind:'instantSorceryCount',n:num(m[1])};
   if(m=/^(two|three|four|five|\d+) or more sources you controlled dealt damage this turn$/i.exec(text))return {kind:'damageSources',n:num(m[1])};
@@ -3324,6 +3328,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // "When this enters or dies" / "Whenever this enters or attacks": the same effect on two triggers (2026-12-10).
   // "Whenever this attacks while you control …": the condition is checked as the creature attacks (2026-12-15).
   text=text.replace(/^When CARDNAME dies during your turn, /gm,'When CARDNAME dies, if it’s your turn, ');
+  text=text.replace(/^(Whenever CARDNAME attacks, if [^,]+), it gains /gm,'$1, CARDNAME gains ').replace(/^(At the beginning of your end step, if CARDNAME [^,]+), return it to its owner['’]s hand\.$/gm,'$1, return CARDNAME to its owner’s hand.');
   text=text.replace(/^((?:[A-Z][\w ]+ — )?)Whenever CARDNAME attacks for the first time each turn, (?!if )/gm,'$1Whenever CARDNAME attacks, if it’s the first combat phase of the turn, ');
   text=text.replace(/^((?:[A-Z][\w ]+ — )?)Whenever CARDNAME attacks while ((?:you (?:don['’]t )?control|there are) [^,]+), (.+)$/gm,'$1Whenever CARDNAME attacks, if $2, $3');
   text=text.replace(/^(?:When|Whenever) CARDNAME enters(?: the battlefield)? or dies, (.+)$/gm,'When CARDNAME enters, $1\nWhen CARDNAME dies, $1').replace(/^Whenever CARDNAME enters(?: the battlefield)? or attacks, (.+)$/gm,'When CARDNAME enters, $1\nWhenever CARDNAME attacks, $1');
@@ -5137,6 +5142,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function removeFromGraveyard(s,x,cards=x.graveyard){
   const selected=new Set(cards),removed=x.graveyard.filter(c=>selected.has(c));
   if(!removed.length)return removed;
+  x.graveLeftTurn=s.turn;
   x.graveyard.splice(0,x.graveyard.length,...x.graveyard.filter(c=>!selected.has(c)));
   const p=s.players.indexOf(x);
   if(p<0||x.eliminated)return removed;
@@ -9898,7 +9904,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     return cond.minimum?value>=cond.n:value<=cond.n;
    });
    case 'countCondition': {
-    const count=countOf(s,x,cond.spec,source);
+    if(cond.defender&&(that==null||!s.players[that]))return false;
+    const count=countOf(s,cond.defender?s.players[that]:x,cond.spec,source);
     return (cond.exact?count===cond.n:count>=cond.n)!==!!cond.invert;
    }
    case 'distinctMana': return new Set(x.graveyard.map(c=>Number(c.cmc??manaValueOfCost(costOf(c))))).size>=cond.n;
@@ -9934,6 +9941,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'ownCreatureDied': return x.creaturesDied?.turn===s.turn;
    case 'permEnteredCount': return x.permArrivals?.turn===s.turn&&x.permArrivals.types.filter(t=>new RegExp('\\b'+cond.type+'\\b','i').test(t)).length>=cond.n;
    case 'selfAttacked': return source?.attackedTurn===s.turn;
+   case 'graveLeft': return x.graveLeftTurn===s.turn;
+   case 'notEnteredThisTurn': return source?.enteredTurn!==s.turn;
+   case 'diedCount': return s.diedCount?.turn===s.turn&&s.diedCount.n>=cond.n;
    case 'opponentLostLife': return s.players.some(y=>y!==x&&y.lifeLostTurn===s.turn);
    case 'lifeChanged': return x.lifeLostTurn===s.turn||x.lifeGained?.turn===s.turn;
    case 'lostLife': return x.lifeLostTurn===s.turn;
@@ -11357,7 +11367,7 @@ s.thatPlayer=dp;if(s.result)break;
   }
   for(const id of ids){const c=onField(s,id),an=c&&kwN(c,'annihilator');if(an){const d=s.defOf?.[id]??nextPlayer(s,p);log(s,c.name+': annihilator '+an+'.');apply(s,p,c,[{t:'edict',who:'that',n:an,ts:['permanent']}],null,d);}}
   for(const id of ids){const c=onField(s,id);if(c)for(const f of s.players[p].field.slice())if(support(f).kindredDraw&&f.chosenType&&subtype(c,f.chosenType)){log(s,f.name+' triggers ('+c.name+' attacks).');apply(s,p,f,support(f).kindredDraw,null);}}
-  for(const id of ids){const c=onField(s,id);if(c)for(const r of support(c).conditional||[])if(r.phase==='attack'&&meetsCondition(s,p,c,r.cond))queueRulesTrigger(s,p,c,r);}
+  for(const id of ids){const c=onField(s,id);if(c)for(const r of support(c).conditional||[])if(r.phase==='attack'&&meetsCondition(s,p,c,r.cond,undefined,s.defOf?.[id]??s.thatPlayer))queueRulesTrigger(s,p,c,{...r,thatPlayer:s.defOf?.[id]??r.thatPlayer});}
   for(const id of ids){const c=onField(s,id),a=c&&support(c).attacks;if(a){log(s,c.name+' attack trigger.');apply(s,p,c,a,null,s.defOf[id]);}const aT=c&&support(c).attacksT;if(aT)trigger(s,p,c,{...aT,thatPlayer:s.defOf[id]});for(const r of backupTriggers(c,'attacks'))queueRulesTrigger(s,p,c,r);const mob=c&&kwN(c,'mobilize');if(mob){for(let k=0;k<mob;k++){const tk=makeToken(s,p,{name:'Warrior',p:1,q:1,kw:[],color:'red'});tk.tapped=true;tk.sacAtEnd=s.turn;s.players[p].field.push(tk);s.attackers.push(tk.id);}log(s,c.name+' mobilizes '+mob+' attacking Warrior'+(mob>1?'s':'')+'.');}}check(s);}
  // Why a block is illegal, or '' when it is fine.
  function minimumBlockers(c){return Math.max(has(c,'menace')?2:1,support(c).minBlockers||1);}
