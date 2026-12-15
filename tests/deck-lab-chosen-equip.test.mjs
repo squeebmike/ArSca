@@ -5339,6 +5339,89 @@ for(const searchForLand of [false,true]){
  assert.ok(s.players[0].field.includes(low)&&s.players[1].field.includes(high));
 }
 
+// A counter payment can be cancelled and can use more than one counter of the same kind.
+{
+ const s=table(),x=s.players[0],victim=put(s,1,elf('Stun target'));
+ const mare=put(s,0,creature('Loch Mare','{0}',2,3,
+  '{1}{U}, Remove a counter from this creature: Draw a card.\n{2}{U}, Remove two counters from this creature: Tap target creature. Put a stun counter on it.'),
+  'field',{counters:{'+1/+1':2,stun:1}});
+ lands(s,0,island,3);assert.equal(kind(mare),'creature');
+ E.activate(s,0,mare.id,1,victim.id);
+ assert.equal(s.pending.mode,'activationSelection');
+ assert.throws(()=>E.lookDone(s,0,[s.pending.ids[0],s.pending.ids[0]]),/distinct counters/);
+ E.lookDone(s,0,[]);
+ assert.deepEqual(mare.counters,{'+1/+1':2,stun:1});assert.equal(x.field.filter(c=>c.tapped).length,0);
+ E.activate(s,0,mare.id,1,victim.id);
+ E.lookDone(s,0,s.pending.choices.filter(choice=>choice.label.includes('+1/+1')).map(choice=>choice.id));
+ assert.deepEqual(mare.counters,{'+1/+1':0,stun:1});
+ both(s);assert.ok(victim.tapped);assert.equal(victim.counters.stun,1);
+}
+
+// A team payment can draw from multiple friendly creatures and excludes opposing counters.
+{
+ const s=table(),x=s.players[0];
+ const data=put(s,0,creature('Lieutenant Commander Data','{0}',2,3,
+  '{1}, Remove three counters from among creatures you control: Draw a card.'),'field',{counters:{stun:1}});
+ const elfAlly=put(s,0,elf('Ally'),'field',{counters:{'+1/+1':2,shield:1}});
+ const elfEnemy=put(s,1,elf('Enemy'),'field',{counters:{'+1/+1':3}});
+ lands(s,0,forest,1);E.activate(s,0,data.id,0);
+ assert.ok(s.pending.choices.every(choice=>!choice.label.includes('Enemy')));
+ E.lookDone(s,0,s.pending.choices.filter(choice=>!choice.label.includes('shield')).map(choice=>choice.id));
+ assert.equal(data.counters.stun,0);assert.deepEqual(elfAlly.counters,{'+1/+1':0,shield:1});
+ both(s);assert.equal(x.hand.length,1);assert.equal(elfEnemy.counters['+1/+1'],3);
+}
+
+// Both playing a land and casting a spell from exile trigger the same ability.
+{
+ const s=table(),ghost=put(s,0,creature('Ghost-Spider','{0}',2,3,
+  'Whenever you play a land from exile or cast a spell from exile, put a +1/+1 counter on this creature.'));
+ const exiled=put(s,0,forest,'exile',{mayPlay:s.turn});E.land(s,0,exiled.id);both(s);
+ const spell=put(s,0,{name:'Exiled draw',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.'},'exile',{mayPlay:s.turn});
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(ghost.counters['+1/+1'],2);both(s);
+}
+
+// A resolving spell removes only the chosen counters and rejects repeated selections.
+{
+ const s=table(),victim=put(s,1,elf('Counters target',2,4),'field',{counters:{'+1/+1':2,stun:1,shield:1}});
+ const act=put(s,0,{name:'Heartless Act',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'Choose one —\n• Destroy target creature with no counters on it.\n• Remove up to three counters from target creature.'},'hand');
+ E.cast(s,0,act.id,victim.id,null,{mode:1});both(s);
+ assert.equal(s.pending.mode,'removeCounterEffect');
+ const stun=s.pending.choices.find(choice=>choice.label.includes('stun')).id;
+ const shield=s.pending.choices.find(choice=>choice.label.includes('shield')).id;
+ assert.throws(()=>E.lookDone(s,0,[stun,stun]),/eligible counters/);
+ E.lookDone(s,0,[stun,shield]);
+ assert.deepEqual(victim.counters,{'+1/+1':2,stun:0,shield:0});
+}
+
+// A reflexive reward resolves only if a counter was actually removed.
+for(const remove of [false,true]){
+ const s=table(),x=s.players[0],ally=put(s,0,elf('Hydra ally'));
+ const hydra=put(s,0,creature('Guiding Hydra','{0}',3,4,
+  'At the beginning of combat on your turn, you may remove a +1/+1 counter from this creature. If you do, put a +1/+1 counter on each other creature you control.'),
+  'field',{counters:{'+1/+1':1}});
+ both(s);
+ if(!s.pending)both(s);
+ assert.equal(s.pending.mode,'removeCounterEffect');
+ E.lookDone(s,0,remove?s.pending.ids:[]);
+ assert.equal(hydra.counters['+1/+1'],remove?0:1);
+ assert.equal(ally.counters?.['+1/+1']||0,remove?1:0);
+ assert.ok(x.field.includes(ally));
+}
+
+// A variable activation may remove exactly the chosen number of counters.
+{
+ const s=table(),x=s.players[0];
+ const ant=put(s,0,creature('The Astonishing Ant-Man','{0}',2,3,
+  '{2}{G}, {T}, Remove any number of +1/+1 counters from this creature: Create that many 1/1 green Insect creature tokens.'),
+  'field',{counters:{'+1/+1':3}});
+ lands(s,0,forest,3);
+ E.activate(s,0,ant.id,0,null,null,null,2);both(s);
+ assert.equal(ant.counters['+1/+1'],1);
+ assert.equal(x.field.filter(c=>c.token&&c.type_line.includes('Insect')).length,2);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

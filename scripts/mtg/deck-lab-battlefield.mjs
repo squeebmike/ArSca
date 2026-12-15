@@ -510,17 +510,24 @@ function renderLook(add){
   $('dl-controls').lastElementChild.disabled=lookAway.length>L.n||lookAway.length<(L.min||0);
   const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=x.graveyard.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');$('dl-controls').prepend(g);return;
  }
- if(['untapGroup','untapOptional','sacrificeGroup','activationSelection'].includes(L.mode)){
-  const sacrifice=L.mode==='sacrificeGroup',activation=L.mode==='activationSelection';
-  $('dl-prompt').textContent=L.name+(activation?' · '+L.payLabel+' '+L.n+' to activate.':sacrifice?' · Choose '+L.n+' to sacrifice.':L.mode==='untapOptional'?(L.text?' · '+L.text:''):' · Choose up to '+L.n+' to untap.');
+ if(['untapGroup','untapOptional','sacrificeGroup','activationSelection','removeCounterEffect'].includes(L.mode)){
+  const sacrifice=L.mode==='sacrificeGroup',activation=L.mode==='activationSelection',removing=L.mode==='removeCounterEffect';
+  const counterLabel=L.n===1?' counter':' counters';
+  $('dl-prompt').textContent=L.name+(activation?' · '+L.payLabel+' '+L.n+(L.payUnit?' '+L.payUnit:'')+' to activate.':
+   removing?' · Remove '+(L.min===L.n?'':'up to ')+L.n+counterLabel+'.':sacrifice?' · Choose '+L.n+' to sacrifice.':
+   L.mode==='untapOptional'?(L.text?' · '+L.text:''):' · Choose up to '+L.n+' to untap.');
   $('dl-feedback').textContent='';
-  for(const {id,label} of L.choices)add((lookAway.includes(id)?'✓ ':'')+label,()=>{
-   if(lookAway.includes(id))lookAway=lookAway.filter(k=>k!==id);
-   else if(lookAway.length<L.n)lookAway=[...lookAway,id];
-   render();
-  });
+  for(const {id,label} of L.choices){
+   const otherPermanent=L.onePermanent&&lookAway.length&&JSON.parse(lookAway[0])[0]!==JSON.parse(id)[0];
+   add((lookAway.includes(id)?'✓ ':'')+label,()=>{
+    if(lookAway.includes(id))lookAway=lookAway.filter(k=>k!==id);
+    else if(lookAway.length<L.n&&!otherPermanent)lookAway=[...lookAway,id];
+    render();
+   });
+   if(otherPermanent)$('dl-controls').lastElementChild.disabled=true;
+  }
   add('Confirm · '+lookAway.length,()=>{const picks=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,picks));});
-  $('dl-controls').lastElementChild.disabled=(sacrifice||activation)&&lookAway.length!==L.n;
+  $('dl-controls').lastElementChild.disabled=removing?lookAway.length<L.min:(sacrifice||activation)&&lookAway.length!==L.n;
   if(activation)add('Cancel activation',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,[]));});
   return;
  }
