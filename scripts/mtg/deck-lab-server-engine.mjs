@@ -16,6 +16,10 @@ export function createDeckLabServerEngine(){
  // "{2}{G}, {T}: CARDNAME deals 1 damage to any target." -> an activated ability, or null.
  function abilityLine(line,onceMana=false,xParsed=false){
   const text=line;
+  if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
+   const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
+   if(ability)return {...ability,once:true,text};
+  }
   const discount=/\. This ability costs \{(\d+)\} less to activate for each (.+)\.$/.exec(line);
   if(discount){
    const count=countSpec(discount[2]),ability=count&&abilityLine(line.slice(0,discount.index+1),onceMana,xParsed);
@@ -408,6 +412,9 @@ export function createDeckLabServerEngine(){
   if(m=/^(target|each) creature you control gets ([+-]\d+)\/([+-]\d+) until end of turn and can['’]t be blocked this turn$/i.exec(t)){
    const all=m[1].toLowerCase()==='each';
    return {e:{t:all?'pumpAll':'pump',p:Number(m[2]),q:Number(m[3]),kw:['unblockable'],who:'mine'},target:all?null:'creature-own'};
+  }
+  if(m=/^target creature gets ([+-]\d+)\/([+-]\d+) and gains (.+?) until end of turn$/i.exec(t)){
+   const kw=kwList(m[3]);if(kw)return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw},target:'creature'};
   }
   if(m=/^target creature gets ([+-]\d+)\/([+-]\d+) until end of turn(?: and gains (.+?) until end of turn)?$/i.exec(t)){const kw=m[3]?kwList(m[3]):[];if(!kw)return null;return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw},target:'creature'};}
   if(m=/^target creature gains (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[1]);return kw?{e:{t:'pump',p:0,q:0,kw},target:'creature'}:null;}
@@ -1242,7 +1249,13 @@ export function createDeckLabServerEngine(){
   return r&&typeof r.target==='string'?r:null;
  }
  function effects(text){
-  if(/^Fathomless descent — /i.test(text))return effects(text.replace(/^Fathomless descent — /i,''));
+  const bare=text.replace(/(^|\. )(?:Fathomless descent — |Delirium — (?=If ))/gi,'$1');
+  if(bare!==text)return effects(bare);
+  const exileAfter=/^(.+?\.) ((?:Then )?Exile the top (?:card|\w+ cards?) of your library\. .+)$/i.exec(text);
+  if(exileAfter){
+   const first=effects(exileAfter[1]),last=effects(exileAfter[2].replace(/^Then /i,''));
+   if(first&&last&&!last.target)return {...first,effects:[...first.effects,...last.effects]};
+  }
   const selfStrike=/^(Put (?:an?|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME)[.,] then it deals damage equal to its power to (.+)$/i.exec(text);
   if(selfStrike){
    const bonus=effect(selfStrike[1]),strike=effect('CARDNAME deals damage equal to its power to '+selfStrike[2]);
@@ -1771,8 +1784,28 @@ export function createDeckLabServerEngine(){
    if(n>0&&duration)return {target:scope.startsWith('target ')?scope.slice(7):null,
     effects:[{t:'borrowTop',scope,n,duration,spellOnly:verb.toLowerCase()==='cast'}]};
   }
-  const exilePick=/^Exile the top (two|three|four) cards of your library\. Choose one of them\. You may play that card this turn\.?$/i.exec(text);
-  if(exilePick)return {target:null,effects:[{t:'impulseChoice',n:num(exilePick[1])}]};
+  const exilePick=/^Exile the top (two|three|four) cards of your library\. Choose one of them\. (?:Until the end of your next turn, )?You may (play|cast) that card(?: this turn| until the end of your next turn)?\.?$/i.exec(text);
+  if(exilePick&&/this turn|next turn/i.test(text))return {target:null,effects:[{t:'impulseChoice',n:num(exilePick[1]),
+   duration:/next turn/i.test(text)?'nextEnd':'turn',spellOnly:/cast/i.test(exilePick[2])}]};
+  const linkedPlay=/^Exile the top (card|\w+ cards?) of your library\. (?:For as long as you control CARDNAME, )?You may (play|cast) (?:it|that card|those cards)(?: for as long as you control CARDNAME)?\.?$/i.exec(text);
+  if(linkedPlay&&/for as long as you control/i.test(text))return {target:null,effects:[{t:'borrowTop',scope:'your',
+   n:/^card$/i.test(linkedPlay[1])?1:num(linkedPlay[1].split(' ')[0]),duration:'controlled',spellOnly:/cast/i.test(linkedPlay[2])}]};
+  const gravePlay=/^Exile (up to one )?target (.+?) from (your graveyard|a graveyard)\. (?:Until the end of your next turn, )?You may (cast|play) (?:it|that card)(?: until the end of your next turn)?\.?$/i.exec(text);
+  if(gravePlay&&/until the end of your next turn/i.test(text)){
+   const spec=cardSpec(gravePlay[2]);
+   if(spec){
+    const target='gy-spec:'+JSON.stringify({spec,own:gravePlay[3].toLowerCase()==='your graveyard'});
+    const instruction={t:'gravePlay',duration:'nextEnd',spellOnly:/cast/i.test(gravePlay[4])};
+    return gravePlay[1]?{target:['?'+target],effects:[{...instruction,slot:0}]}:{target,effects:[instruction]};
+   }
+  }
+  if(/^Exile all the cards from your hand, then draw that many cards\. Until the end of your next turn, you may play cards exiled this way\.?$/i.test(text))
+   return {target:null,effects:[{t:'exileHandDraw',duration:'nextEnd'}]};
+  const landElse=/^Exile the top card of your library\. If it['’]s a land card, (create .+?)\. Otherwise, you may (cast|play) it until the end of your next turn\.?$/i.exec(text);
+  if(landElse){
+   const reward=effects(landElse[1]);
+   if(reward&&!reward.target)return {target:null,effects:[{t:'landElsePlay',duration:'nextEnd',spellOnly:/cast/i.test(landElse[2]),reward:reward.effects}]};
+  }
   const singleEffect=effect(text);
   if(['faceDownTop','returnTransformed','arrange','wheel','recoverCreature','sacThenScry'].includes(singleEffect?.e.t))return {target:null,effects:[singleEffect.e]};
   if(Array.isArray(singleEffect?.target))return {target:singleEffect.target,effects:[singleEffect.e]};
@@ -1922,7 +1955,7 @@ export function createDeckLabServerEngine(){
    const quantity=many[2].toLowerCase().split(' '),n=num(quantity.at(-1));
    const min=quantity[0]==='up'?0:quantity.includes('or')?num(quantity[0]):n;
    const noun=many[3].replace(/\b(creatures|artifacts|enchantments|lands|planeswalkers|permanents|cards|opponents|players|targets)\b/gi,w=>w.slice(0,-1))
-    .replace(/ (?:each )?(get|gain) /i,(_,verb)=>' '+verb+'s ')
+    .replace(/ (?:each )?(get|gain) /i,(_,verb)=>' '+verb+'s ').replace(/ and gain (?=.+until end of turn)/i,' and gains ')
     .replace(/ to their owners['’] hands$/i," to its owner's hand");
    const instruction=many[1]?many[1].replace(/ each of$/i,'')+' ':'';
    const description=instruction+'target '+noun;
@@ -2603,6 +2636,11 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever you (earthbend|airbend), (.+)$/.exec(line)){
    const r=effects(m[2]);if(r)return hook({on:m[1]+'Event',r:{...r,text:line}});
   }
+  if(m=/^Whenever you cast (a|a noncreature|an artifact|a creature) spell, (CARDNAME deals damage equal to that spell['’]s mana value to .+)$/i.exec(line)){
+   const kind=m[1].toLowerCase().split(' ')[1]||'any';
+   const r=effects(m[2].replace(/damage equal to that spell['’]s mana value/i,COUNT+' damage'));
+   if(r)return hook({on:'spellManaValue',kind,r:{...r,effects:r.effects.map(e=>({...e,eventAmount:true})),text:line}});
+  }
   if(m=/^Whenever you recruit, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r)return hook({on:'recruitEvent',r:{...r,text:line}});
   }
@@ -2726,6 +2764,7 @@ export function createDeckLabServerEngine(){
   const flavorLabels=new Set(p.kind!=='manual'?[c,...(c.card_faces||[])].flatMap(face=>
    [...String(face.oracle_text||'').matchAll(/^([A-Z][\p{L}0-9'’ ,!-]{1,55}) — (?=(?:When(?:ever)? |At the beginning |Equip (?:\{|legendary|commander)|\{[TWUBRGC\d]+\}|Sacrifice |Exile ))/gmu)]
     .map(([,label])=>label.toLowerCase())):[]);
+  for(const mode of p.modes||[])if(mode.label)flavorLabels.add(mode.label.toLowerCase());
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
    !(k==='Plot'&&p.plot||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
     k==='Double'&&(p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t))||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters')))||k==='Fight'||k==='Disappear'&&p.conditional?.some(r=>r.cond.kind==='left')||
@@ -4144,7 +4183,7 @@ export function createDeckLabServerEngine(){
     return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),modes,pick:[1,modes.length],spree:true,target:null,effects:[],kw:kwU};}
    // CHOOSE ONE: each bullet is a mode with its own effects and target; the caster picks one when casting.
    if(/^Choose one\. If you control a commander as you cast CARDNAME, you may choose both instead\.$/.test(plain[0]))plain[0]='Choose one —';
-   if(/^Choose (one —|one or both —|two —|one or more —)$/.test(plain[0])){const pick=plain[0]==='Choose one —'?[1,1]:plain[0]==='Choose two —'?[2,2]:plain[0]==='Choose one or both —'?[1,2]:[1,9];const modes=plain.slice(1).map(l=>{const r=/^• (.+)$/.exec(l)&&effects(l.slice(2));return r?{text:l.slice(2).replace(/CARDNAME/g,name),effects:r.effects,target:r.target}:null;});
+   if(/^Choose (one —|one or both —|two —|one or more —)$/.test(plain[0])){const pick=plain[0]==='Choose one —'?[1,1]:plain[0]==='Choose two —'?[2,2]:plain[0]==='Choose one or both —'?[1,2]:[1,9];const modes=plain.slice(1).map(l=>{const line=/^• (.+)$/.exec(l)?.[1],named=line&&/^([\p{L}'’-]+(?: [\p{L}'’-]+){0,6}) — (.+)$/u.exec(line),r=line&&(effects(line)||named&&effects(named[2]));return r?{text:line.replace(/CARDNAME/g,name),effects:r.effects,target:r.target,...(named?{label:named[1]}:{})}:null;});
     if(modes.length<2||modes.some(x=>!x))return manual('Rules text not automated yet',plain[1+modes.findIndex(x=>!x)]||plain[0]);
     return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),modes,pick,target:null,effects:[],kw:kwU};}
    if(extra.entwine)return manual('Rules text not automated yet','Entwine '+extra.entwine);
@@ -4866,6 +4905,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const x=s.players[row.p],profile=support(c);
     x.field.splice(x.field.indexOf(c),1);
     c.phaseReturnSeat=returnSeat;(x.phased||=[]).push(c);
+    endControlledExile(s,c);
     s.attackers=s.attackers.filter(id=>id!==c.id);
     if(Object.values(s.blocks||{}).some(ids=>ids.includes(c.id)))s.removedBlockers=[...(s.removedBlockers||[]),c.id];
     log(s,c.name+' phases out.');
@@ -4906,6 +4946,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(next===p||s.players[next].eliminated)continue;
    const from=s.players[p].field;
    from.splice(from.indexOf(c),1);s.players[next].field.push(c);
+   endControlledExile(s,c);
    c.sick=true;s.attackers=s.attackers.filter(id=>id!==c.id);
    if(Object.values(s.blocks||{}).some(ids=>ids.includes(c.id)))s.removedBlockers=[...(s.removedBlockers||[]),c.id];
    log(s,who(s,next)+' takes control of '+c.name+'.');
@@ -5692,11 +5733,24 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  const sorceryTime=(s,p)=>s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;
  const ownsExiled=(s,p,c)=>s.players[p]?.exile.some(card=>card.id===c.id);
+ function grantExilePlay(s,p,card,e,source){
+  if(e.duration==='controlled'){
+   const live=s.players[p].field.find(c=>c.id===source.id);
+   if(!live||(source.sourceOccurrence&&source.sourceOccurrence!==fieldOccurrence(live.id,live.entrySerial)))return;
+  }
+  card.exilePermission={seat:p,duration:e.duration||'turn',turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+1,spellOnly:e.spellOnly,
+   ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{})};
+ }
+ function endControlledExile(s,source){
+  for(const x of s.players)for(const c of x.exile)if(c.exilePermission?.duration==='controlled'&&c.exilePermission.source===source.id)
+   delete c.exilePermission;
+ }
  function impulsePlayable(s,c,p=null){
   const rule=c.exilePermission;
   if(rule&&(p===null||rule.seat===p)){
    const turns=s.players[rule.seat].turnsTaken||0;
    if(rule.duration==='indefinite'||rule.duration==='turn'&&rule.turn===s.turn||
+    rule.duration==='controlled'&&s.players[rule.seat].field.some(source=>source.id===rule.source&&source.entrySerial===rule.sourceEntry)||
     rule.duration==='nextStart'&&turns<rule.ownTurn||rule.duration==='nextEnd'&&
     (turns<rule.ownTurn||turns===rule.ownTurn&&s.active===rule.seat))return true;
   }
@@ -6357,6 +6411,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }});
   if(original){
    const castMV=stackManaValue(original);
+   for(const {f,h} of hooksOf(x,'spellManaValue'))if(castMatches(h.kind,c,kicked))queueRulesTrigger(s,p,f,bindEvent(h.r,null,castMV,p));
    const view={...c,type_line:spellTypes(c),card_faces:null,cmc:castMV,colors:spellColors};
    const history=x.castHistory?.turn===s.turn?x.castHistory.cards:[];
    const publicSpell={type_line:view.type_line,cmc:castMV,colors:spellColors,mana_cost:costOf(c)};
@@ -7274,7 +7329,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(L.choice.t==='impulseChoice'){
    const c=s.players[p].exile.find(c=>c.id===id);
-   if(c)c.mayPlay=s.turn;
+   if(c)grantExilePlay(s,p,c,L.choice,L.source);
    apply(s,p,L.source,L.rest,L.target);return;
   }
   if(L.choice.t==='amass'){
@@ -8371,9 +8426,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     x.exile.push(...cards);log(s,'Exiled '+cards.map(c=>c.name).join(', ')+'.');
     if(cards.length===1||s.mode==='bot'&&p===1){
      const best=cards.find(c=>isLand(c)&&landPlaysRemaining(x)>0)||cards.find(c=>!isLand(c)&&payment(x,costOf(c)))||cards[0];
-     best.mayPlay=s.turn;continue;
+     grantExilePlay(s,p,best,e,source);continue;
     }
-    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose a card to play this turn',
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose a card to '+(e.spellOnly?'cast':'play'),
      ids:cards.map(c=>c.id),choices:cards.map(c=>({id:c.id,label:c.name,card:c})),choice:e,
      source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
    }
@@ -8403,13 +8458,34 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      s.result={winner:p,reason:'Alternative win condition'};
     continue;
    }
+   if(e.t==='gravePlay'){
+    const hit=inGy(s,target);
+    if(hit){
+     const [card]=removeFromGraveyard(s,hit.x,[hit.c]);hit.x.exile.push(card);
+     grantExilePlay(s,p,card,e,source);log(s,card.name+' is exiled from the graveyard.');
+    }
+    continue;
+   }
+   if(e.t==='exileHandDraw'){
+    const x=s.players[p],exiled=x.hand.splice(0);
+    for(const card of exiled){x.exile.push(card);grantExilePlay(s,p,card,e,source);}
+    for(const card of exiled)draw(s,p);
+    continue;
+   }
+   if(e.t==='landElsePlay'){
+    const x=s.players[p],card=x.library.shift();
+    if(!card)continue;
+    x.exile.push(card);log(s,card.name+' is exiled.');
+    if(isLand(card)){apply(s,p,source,[...e.reward,...list.slice(i+1)],allTargets);return;}
+    grantExilePlay(s,p,card,e,source);continue;
+   }
    if(e.t==='borrowTop'){
     const seats=e.scope==='your'?[p]:e.scope.startsWith('target ')?[tp]:e.scope==='that player'?[s.thatPlayer]:
      e.scope==='defending player'?[s.thatPlayer??nextPlayer(s,p)]:s.players.map((_,seat)=>seat).filter(seat=>e.scope==='each player'||seat!==p);
     for(const seat of seats){
      const player=s.players[seat];if(!player||player.eliminated)continue;
      for(const c of player.library.splice(0,e.n)){
-      c.exilePermission={seat:p,duration:e.duration,turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+1,spellOnly:e.spellOnly};
+      grantExilePlay(s,p,c,e,source);
       player.exile.push(c);
       log(s,c.name+' is exiled from '+(seat===p?'your':who(s,seat)+"'s")+' library.');
      }

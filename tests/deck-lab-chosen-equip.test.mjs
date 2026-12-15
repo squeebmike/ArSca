@@ -5255,6 +5255,46 @@ for(const searchForLand of [false,true]){
  }
 }
 
+// The next-turn choice grants permission only to the chosen card and gives the target stun counters.
+{
+ const s=table(),x=s.players[0],target=put(s,1,elf('Creature to stun'));
+ const [first,second]=x.library;
+ const spell=put(s,0,{name:'Riverwheel Sweep',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Tap target creature. Put three stun counters on it.\nExile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.'},'hand');
+ E.cast(s,0,spell.id,target.id);both(s);
+ assert.ok(target.tapped);assert.equal(target.counters.stun,3);
+ E.lookDone(s,0,[second.id]);assert.ok(x.exile.includes(first)&&x.exile.includes(second));
+ assert.equal(E.impulsePlayable(s,first,0),false);assert.ok(E.impulsePlayable(s,second,0));
+ s.turn++;s.active=0;x.turnsTaken++;assert.ok(E.impulsePlayable(s,second,0));
+ s.turn++;s.active=1;assert.equal(E.impulsePlayable(s,second,0),false);
+}
+
+// Losing control ends a linked exile permission, even if the creature comes back under your control.
+{
+ const s=table(),x=s.players[0],card=x.library[0];
+ const creatureCard=creature('Exile link','{0}',2,2,
+  'When this creature enters, exile the top card of your library. You may play that card for as long as you control this creature.');
+ const source=put(s,0,creatureCard,'hand');E.cast(s,0,source.id);both(s);
+ assert.ok(x.exile.includes(card)&&E.impulsePlayable(s,card,0));
+ const theft=put(s,1,{name:'Temporary theft',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'Gain control of target creature until end of turn.'},'hand');
+ s.priority=1;E.cast(s,1,theft.id,source.id);both(s);
+ assert.ok(s.players[1].field.includes(source));assert.equal(E.impulsePlayable(s,card,0),false);
+ s.phase='end';both(s);
+ assert.ok(x.field.includes(source));assert.equal(E.impulsePlayable(s,card,0),false);
+}
+
+// Thor's targeted trigger uses the mana value of the noncreature spell on the stack.
+{
+ const s=table(),x=s.players[0],victim=put(s,1,elf('Trigger target',1,9));
+ put(s,0,creature('Thor, God of Thunder','{0}',4,4,
+  "Whenever you cast a noncreature spell, this creature deals damage equal to that spell's mana value to any target."));
+ const spell=put(s,0,{name:'Variable spell',type_line:'Sorcery',mana_cost:'{X}',oracle_text:'Draw X cards.'},'hand');
+ lands(s,0,forest,3);E.cast(s,0,spell.id,null,null,{x:3});
+ assert.equal(s.pending.kind,'target');E.targetDone(s,0,victim.id);both(s);assert.equal(victim.damage,3);
+ assert.equal(x.hand.length,0);both(s);assert.equal(x.hand.length,3);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
