@@ -368,6 +368,66 @@ for(const choose of [false,true]){
  assert.ok(x.graveyard.includes(first));
 }
 
+// Choosing a graveyard-only search leaves the library in its original order.
+{
+ const s=table(),x=s.players[0];lands(s,0,plains,4);
+ const eligible={name:'Small Artifact',type_line:'Artifact',mana_cost:'{2}',oracle_text:'',cmc:2};
+ const libraryCopy=put(s,0,eligible,'library'),buried=put(s,0,eligible,'graveyard');
+ put(s,0,{...eligible,name:'Big Artifact',mana_cost:'{3}',cmc:3},'graveyard');
+ const moogle=put(s,0,creature('Delivery Moogle','{3}{W}',2,3,"Flying\nWhen this creature enters, search your library and/or graveyard for an artifact card with mana value 2 or less, reveal it, and put it into your hand. If you search your library this way, shuffle."),'hand');
+ const order=x.library.map(c=>c.id);
+ E.cast(s,0,moogle.id);both(s);assert.equal(s.pending?.mode,'effectChoice');
+ E.lookDone(s,0,['graveyard']);assert.deepEqual(s.pending.ids,[buried.id]);
+ E.lookDone(s,0,[buried.id]);assert.ok(x.hand.includes(buried));assert.ok(x.library.includes(libraryCopy));
+ assert.deepEqual(x.library.map(c=>c.id),order);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,island,6);
+ const artifact=put(s,0,creature('Construct','{4}',2,2,'','Artifact Creature — Construct'),'graveyard');
+ const quest=put(s,0,{name:'Vision Quest',type_line:'Sorcery',mana_cost:'{X}{U}',oracle_text:'Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.'},'hand');
+ E.cast(s,0,quest.id,null,null,{x:4});both(s);
+ E.lookDone(s,0,['graveyard']);assert.deepEqual(s.pending.ids,[artifact.id]);E.lookDone(s,0,[artifact.id]);
+ assert.ok(x.field.includes(artifact));assert.equal(artifact.counters['+1/+1'],4);assert.ok(E.has(artifact,'haste'));
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,3);
+ const guide=put(s,0,{name:"Dina's Guidance",type_line:'Instant',mana_cost:'{2}{G}',oracle_text:'Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle.'},'hand');
+ const creatureCard=put(s,0,elf('Found Elf'),'library');
+ E.cast(s,0,guide.id);both(s);E.lookDone(s,0,[creatureCard.id]);assert.equal(s.pending?.mode,'effectChoice');
+ E.lookDone(s,0,['gy']);assert.ok(x.graveyard.includes(creatureCard));assert.ok(!x.hand.includes(creatureCard));
+}
+
+for(const search of [false,true]){
+ const s=table(),x=s.players[0];lands(s,0,plains,2);
+ const courier=put(s,0,creature('Courier of Comestibles','{1}{W}',2,2,"When this creature enters, you may search your library for a Food card, reveal it, put it into your hand, then shuffle. If you don't put a card into your hand this way, create a Food token."),'hand');
+ const food=put(s,0,{name:'Food Card',type_line:'Artifact — Food',mana_cost:'{1}',oracle_text:''},'library');
+ E.cast(s,0,courier.id);both(s);E.lookDone(s,0,[search?'accept':'decline']);
+ if(search)E.lookDone(s,0,[food.id]);
+ assert.equal(x.hand.includes(food),search);
+ assert.equal(x.field.some(c=>c.token&&/Food/.test(c.type_line)),!search);
+}
+
+for(const flashback of [false,true]){
+ const s=table(),x=s.players[0];lands(s,0,plains,7);
+ const vow=put(s,0,{name:'From Father to Son',type_line:'Sorcery',mana_cost:'{3}{W}',oracle_text:'Search your library for a Vehicle card, reveal it, and put it into your hand. If this spell was cast from a graveyard, put that card onto the battlefield instead. Then shuffle.\nFlashback {4}{W}{W}{W}'},flashback?'graveyard':'hand');
+ const vehicle=put(s,0,{...creature('Test Vehicle','{3}',3,3,'Crew 2','Artifact — Vehicle')},'library');
+ E.cast(s,0,vow.id,null,null,flashback?{flashback:true}:{});both(s);
+ assert.deepEqual(s.pending?.ids,[vehicle.id]);E.lookDone(s,0,[vehicle.id]);
+ assert.equal(x.field.includes(vehicle),flashback);assert.equal(x.hand.includes(vehicle),!flashback);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,4);
+ const blank=put(s,0,elf('No Abilities'),'graveyard');
+ put(s,0,creature('Flying Elf','{G}',1,1,'Flying'),'graveyard');
+ const inBook=put(s,0,{...elf('No Abilities')},'library');
+ const summoner=put(s,0,creature('Fang-Druid Summoner','{3}{G}',3,3,'Reach\nWhen this creature enters, you may search your library and/or graveyard for a creature card with no abilities, reveal it, and put it into your hand. If you search your library this way, shuffle.'),'hand');
+ E.cast(s,0,summoner.id);both(s);E.lookDone(s,0,['both']);
+ assert.deepEqual(s.pending?.ids,[inBook.id,blank.id]);E.lookDone(s,0,[blank.id]);assert.ok(x.hand.includes(blank));
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);

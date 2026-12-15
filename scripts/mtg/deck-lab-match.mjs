@@ -1502,6 +1502,32 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const rest=investigateMost[1]?effects(investigateMost[1]):{effects:[]};
    if(rest)return {...rest,effects:[{t:'investigateMost'},...rest.effects]};
   }
+  const crossSearch=/^(You may )?search your library and\/or graveyard for an? (.+?), (reveal it, (?:and )?)?put it (into your hand|onto the battlefield)\. If you search your library this way, shuffle\.?$/i.exec(text);
+  if(crossSearch){
+   const noAbilities=/\bwith no abilities$/i.test(crossSearch[2]);
+   const spec=cardSpec(crossSearch[2].replace(/ with no abilities$/i,''));
+   if(spec)return {target:null,effects:[{t:'search',n:1,cardSpec:spec,noAbilities,pickZones:true,optionalZones:!!crossSearch[1],reveal:!!crossSearch[3],
+    to:/hand$/i.test(crossSearch[4])?'hand':'field'}]};
+  }
+  const variableSearch=/^Search your library and\/or graveyard for an? (.+?) with mana value (?:X|9999) or less and put it onto the battlefield with (?:X|9999) additional \+1\/\+1 counters on it\. If (?:X|9999) is (\d+) or greater, it gains haste until end of turn\. If you search your library this way, shuffle\.?$/i.exec(text);
+  if(variableSearch){
+   const spec=cardSpec(variableSearch[1]);
+   if(spec)return {target:null,effects:[{t:'search',n:1,cardSpec:spec,pickZones:true,to:'field',maxMV:XMARK,entryWithX:true,hasteThreshold:Number(variableSearch[2])}]};
+  }
+  const alternateSearch=/^Search your library for an? (.+?), reveal it, (?:and )?put it into your hand\. If CARDNAME was cast from a graveyard, put that card onto the battlefield instead\. Then shuffle\.?$/i.exec(text);
+  if(alternateSearch){
+   const spec=cardSpec(alternateSearch[1]);if(spec)return {target:null,effects:[{t:'search',n:1,cardSpec:spec,to:'hand',toIfFromGrave:'field',reveal:true}]};
+  }
+  const destinationSearch=/^Search your library for an? (.+?), reveal it, put it into your hand or graveyard, then shuffle\.?$/i.exec(text);
+  if(destinationSearch){
+   const spec=cardSpec(destinationSearch[1]);if(spec)return {target:null,effects:[{t:'search',n:1,cardSpec:spec,to:'handOrGraveyard',reveal:true}]};
+  }
+  const missedSearch=/^(You may search your library for .+? then shuffle)\. If you don['’]t put a card into your hand this way, (.+)$/i.exec(text);
+  if(missedSearch){
+   const search=effect(missedSearch[1]),fallback=effects(missedSearch[2]);
+   if(search?.e.t==='search'&&search.e.to==='hand'&&fallback&&!fallback.target)
+    return {target:null,effects:[{...search.e,onMiss:fallback.effects}]};
+  }
   const routedSearch=/^(You may )?search your library for (an? .+? card) and reveal it\. Put it onto the battlefield( tapped)? if (it['’]s a land card|its mana value is \d+ or less)\. Otherwise, put it into your hand\. (?:Then shuffle|If you search your library this way, shuffle)\.?$/i.exec(text);
   if(routedSearch){
    const spec=cardSpec(routedSearch[2].replace(/^an? /i,'')),max=/\d+/.exec(routedSearch[4]);
@@ -5001,7 +5027,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   commander:{name:'Commander',cmd:true,size:100,life:40},duel:{name:'Duel Commander',cmd:true,size:100,life:20},brawl:{name:'Brawl (100 cards)',cmd:true,size:100,life:25,walkers:true},standardbrawl:{name:'Standard Brawl',cmd:true,size:60,life:25,walkers:true},paupercommander:{name:'Pauper Commander',cmd:true,size:100,life:30}};
  const isCommanderFormat=f=>!!FORMATS[f]?.cmd;
  function recognizedPair(a,b){
-  const text=c=>String(c.card_faces?.[0]?.oracle_text||c.oracle_text||'').replace(/\([^)]*\)/g,'').split('\n').map(line=>line.trim());
+  const text=c=>String(c.card_faces?.[0]?.oracle_text??c.oracle_text??'').replace(/\([^)]*\)/g,'').split('\n').map(line=>line.trim());
   const first=text(a),second=text(b),has=(lines,pattern)=>lines.some(line=>pattern.test(line));
   const background=(c,lines)=>/\bLegendary Enchantment — Background\b/.test(c.type_line||'')&&has(lines,/^Choose a Background$/i);
   const doctor=(c,lines)=>/^[^—]*\bLegendary\b[^—]*\bCreature\b[^—]*— Time Lord Doctor(?: \/\/|$)/.test(c.type_line||'')&&has(lines,/^Doctor['’]s companion$/i);
@@ -5948,7 +5974,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const selected=item.beheld&&prof.beheldEffects?prof.beheldEffects:item.kicked&&prof.kicked?prof.kicked:prof.effects||[];
    if(item.adamant&&prof.adamantEffects)return prof.adamantEffects;
    const counted=selected.filter(e=>!e.requiresGraveCast||item.fromGrave).map(e=>e.converge?xify([e],item.colorsSpent||0)[0]:e);
-   const base=item.fromGrave&&counted.some(e=>e.twiceFromGrave)?counted.map(e=>e.twiceFromGrave?{...e,count:2}:e):counted;
+   const base=item.fromGrave?counted.map(e=>e.twiceFromGrave?{...e,count:2}:e.toIfFromGrave?{...e,to:e.toIfFromGrave}:e):counted;
    const extra=item.alt==='prowl'?prof.prowlEffects:item.alt==='surge'?prof.surgeEffects:null;
    return extra?[...base,...extra]:base;
   }
@@ -7401,23 +7427,45 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   return false;
  }
+ function searchZones(e){return e.zones||['library'];}
+ function searchPool(player,e){return searchZones(e).flatMap(zone=>player[zone]);}
  function searchStep(s,p,e,source,rest,target){const x=s.players[p],seen=new Map(),ids=[];
-  const max=e.n??x.library.length;
+  if(e.pickZones&&!e.zones){
+   if(s.mode==='bot'&&p===1)e={...e,zones:['library','graveyard']};
+   else{
+    const choices=[{id:'library',label:'Search the library'},{id:'graveyard',label:'Search the graveyard'},{id:'both',label:'Search both'}];
+    if(e.optionalZones)choices.push({id:'decline',label:'Decline'});
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose where to search',
+     choices,ids:choices.map(c=>c.id),choice:{t:'searchZones',effect:e},source,rest,target};
+    return true;
+   }
+  }
+  const pool=searchPool(x,e),max=e.n??pool.length;
+  const noAbility=c=>!String(c.card_faces?.[0]?.oracle_text||c.oracle_text||'').replace(/\([^)]*\)/g,'').trim()&&
+   !/\bLand\b.*—.*\b(?:Plains|Island|Swamp|Mountain|Forest)\b/.test(c.card_faces?.[0]?.type_line||c.type_line||'');
   const kindFits=c=>new RegExp('\\b(?:'+e.kind+')\\b','i').test(String(c.type_line||'').split(' // ')[0]);
   const existingRooms=e.roomNew?new Set(x.field.flatMap(unlockedRoomNames)):null;
   const fits=c=>e.roomNew?isRoomCard(c)&&c.card_faces.every(face=>!existingRooms.has(face.name)):e.bySourceName?c.name===source.name:e.subtypes?e.subtypes.every(type=>subtype(c,type)):
    e.cardSpec?cardMatchesSpec(c,e.cardSpec,e.exactMV)||e.flash&&has(c,'flash'):(e.cardName||e.cardNames)?c.name?.split(' // ').slice(0,c.layout==='split'?2:1).some(name=>(e.cardNames||[e.cardName]).includes(name)):e.tribe?permanentCard(c)&&subtype(c,e.tribe):
    e.any||e.kind&&kindFits(c)||!e.kind&&/\bLand\b/.test(c.type_line||'')&&(e.type?new RegExp('\\b'+e.type+'\\b').test(c.type_line||'')&&(!e.basic||/\bBasic\b/.test(c.type_line||'')):/\bBasic\b/.test(c.type_line||''));
-  for(const c of x.library)if(fits(c)){
+  for(const c of pool)if(fits(c)&&(!e.noAbilities||noAbility(c))){
    const mv=Number(c.cmc??manaValueOfCost(costOf(c)));
    if(e.maxMV!=null&&mv>e.maxMV||!e.cardSpec&&e.exactMV!=null&&mv!==e.exactMV)continue;
    const count=(seen.get(c.name)||0)+1;seen.set(c.name,count);
-   if(count<=(e.names&&s.mode==='bot'&&p===1?1:max))ids.push(c.id);}
-  if(!ids.length){x.library=shuffled(x.library,()=>shuffleRandom(s));log(s,(p?who(s,p)+' finds':'You find')+(e.any||e.kind||e.tribe||e.cardName||e.cardNames||e.roomNew||e.bySourceName||e.subtypes||e.cardSpec?' nothing.':' no basic land.'));return false;}
+   if(e.zones||count<=(e.names&&s.mode==='bot'&&p===1?1:max))ids.push(c.id);}
+  if(!ids.length){
+   if(searchZones(e).includes('library'))x.library=shuffled(x.library,()=>shuffleRandom(s));
+   log(s,(p?who(s,p)+' finds':'You find')+(e.any||e.kind||e.tribe||e.cardName||e.cardNames||e.roomNew||e.bySourceName||e.subtypes||e.cardSpec?' nothing.':' no basic land.'));
+   if(e.onMiss){apply(s,p,source,[...e.onMiss,...rest],target);return true;}
+   return false;
+  }
   const landSearch=e.cardSpec?.alternatives?.every(a=>a.type==='land'||['Plains','Island','Swamp','Mountain','Forest'].includes(a.subtype));
-  if((e.any||e.kind||e.tribe||e.cardName||e.cardNames||e.roomNew||e.cardSpec&&!landSearch)&&s.mode==='bot'&&p===1){const cards=ids.map(id=>x.library.find(c=>c.id===id)).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0));finishSearch(s,p,e,cards.slice(0,max).map(c=>c.id));return false;}
-  if(s.mode==='bot'&&p===1){const want={};for(const h of x.hand)for(const m of costOf(h).matchAll(/\{([WUBRG])\}/g))want[m[1]]=(want[m[1]]||0)+1;const cards=ids.map(id=>x.library.find(c=>c.id===id)).sort((a,b)=>(want[support(b).colors?.[0]]||0)-(want[support(a).colors?.[0]]||0));finishSearch(s,p,e,cards.slice(0,e.n).map(c=>c.id));return false;}
-  s.pending={kind:'look',mode:'search',required:e.required,n:e.cardName?Math.min(max,ids.length):e.n,to:e.to,tapped:e.tapped,tribe:e.tribe,names:e.names,reveal:e.reveal,route:e.route,name:source.name+' · search',controller:p,ids,source:source.id,rest,target};return true;}
+  if((e.any||e.kind||e.tribe||e.cardName||e.cardNames||e.roomNew||e.cardSpec&&!landSearch)&&s.mode==='bot'&&p===1){const cards=ids.map(id=>pool.find(c=>c.id===id)).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0));finishSearch(s,p,e,cards.slice(0,max).map(c=>c.id));return false;}
+  if(s.mode==='bot'&&p===1){const want={};for(const h of x.hand)for(const m of costOf(h).matchAll(/\{([WUBRG])\}/g))want[m[1]]=(want[m[1]]||0)+1;const cards=ids.map(id=>pool.find(c=>c.id===id)).sort((a,b)=>(want[support(b).colors?.[0]]||0)-(want[support(a).colors?.[0]]||0));finishSearch(s,p,e,cards.slice(0,e.n).map(c=>c.id));return false;}
+  s.pending={...e,kind:'look',mode:'search',required:e.required||!!e.zones?.includes('graveyard')&&ids.some(id=>x.graveyard.some(c=>c.id===id)),
+   n:e.cardName?Math.min(max,ids.length):max,name:source.name+' · search',controller:p,ids,source:source.id,rest,target};
+  return true;
+ }
  function canAttachAura(s,p,aura,host){
   const enchant=support(aura).enchant,seat=seatOfTarget(host.id);
   if(['player','opponent'].includes(enchant))return seat!==null&&!s.players[seat]?.eliminated&&(enchant==='player'||seat!==p);
@@ -7438,6 +7486,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function searchDestination(e,c,first){
   if(e.to==='split')return first?'field':'hand';
+  if(e.to==='handOrGraveyard')return 'hand';
   if(!e.route)return e.to;
   const field=e.route.land?isLand(c):Number(c.cmc??manaValueOfCost(costOf(c)))<=e.route.mv;
   return field?'field':'hand';
@@ -7445,7 +7494,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function finishSearch(s,p,e,ids,attachedTo=null){
   const x=s.players[p],got=[],arrivals=[];
   if(ids.length===1&&!attachedTo){
-   const aura=x.library.find(c=>c.id===ids[0]);
+   const aura=searchPool(x,e).find(c=>c.id===ids[0]);
+   if(aura&&e.to==='handOrGraveyard'&&!(s.mode==='bot'&&p===1)){
+    const choices=[{id:'hand',label:'Put into your hand'},{id:'gy',label:'Put into your graveyard'}];
+    log(s,(p?who(s,p)+' reveals ':'You reveal ')+aura.name+'.');
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:aura.name,ids:choices.map(c=>c.id),choices,
+     choice:{t:'searchDestination',card:aura.id,effect:e}};
+    return true;
+   }
    if(aura&&(e.tribe||searchDestination(e,aura,true)==='field')&&/\bAura\b/.test(aura.type_line||'')&&support(aura).kind==='aura'){
     const choices=auraHosts(s,p,aura);
     if(!choices.length)ids=[];
@@ -7458,9 +7514,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
   }
   for(const id of ids){
-   const i=x.library.findIndex(c=>c.id===id);
-   if(i<0)continue;
-   const [c]=x.library.splice(i,1),to=searchDestination(e,c,id===ids[0]);
+   const zone=searchZones(e).find(zone=>x[zone].some(c=>c.id===id));
+   if(!zone)continue;
+   const i=x[zone].findIndex(c=>c.id===id),[c]=zone==='graveyard'?removeFromGraveyard(s,x,[x.graveyard[i]]):x[zone].splice(i,1);
+   const to=searchDestination(e,c,id===ids[0]);
    if(to==='top'||to==='gy'){
     if(to==='top'&&e.reveal)log(s,(p?who(s,p)+' reveals ':'You reveal ')+c.name+'.');
     got.push(c);continue;
@@ -7469,11 +7526,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else{
     c.tapped=e.to==='split'||!!e.tapped;c.sick=isCreature(c);
     if(attachedTo)c.attachedTo=attachedTo;
+    if(e.entryWithX&&e.maxMV>0)c.searchEntryCounters=e.maxMV;
+    if(e.hasteThreshold!=null&&e.maxMV>=e.hasteThreshold)(c.tempKw||=[]).push('haste');
     x.field.push(c);arrivals.push(c);s.lastFetched=c.id;
    }
    log(s,(p?who(s,p)+' puts ':'You put ')+c.name+(to==='hand'?' into '+(p?'its':'your')+' hand.':' onto the battlefield'+(c.tapped?' tapped.':'.')));
   }
-  x.library=shuffled(x.library,()=>shuffleRandom(s));
+  if(searchZones(e).includes('library'))x.library=shuffled(x.library,()=>shuffleRandom(s));
   if(e.to==='top')x.library.unshift(...got);
   if(e.to==='gy')placeInGraveyard(s,x,got);
   for(const c of got)log(s,(p?who(s,p)+' puts ':'You put ')+(e.to==='top'?'a card on top of '+(p?'its':'your')+' library.':c.name+' into '+(p?'its':'your')+' graveyard.'));
@@ -7731,20 +7790,21 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.mode==='payOffer'){s.pending=null;finishPayOffer(s,p,L,away.includes('pay'));check(s);return;}
   if(L.mode==='offer'){if(away.length>1)throw Error('Choose at most one card.');s.pending=null;finishOffer(s,p,L,away[0]);check(s);return;}
   if(L.mode==='search'||L.mode==='recruitAura'){
-   if(L.required&&!away.length&&L.ids.length)throw Error('Choose a card from your library.');
+   if(L.required&&!away.length&&L.ids.length)throw Error('Choose an eligible card.');
    const aura=L.mode==='recruitAura';
    if(aura&&away.length!==1)throw Error('Choose one creature to enchant.');
    if(!aura&&away.length>L.n)throw Error('Choose up to '+L.n+'.');
    if(new Set(away).size!==away.length)throw Error('Choose distinct cards.');
    if(L.names){
-    const names=new Set(away.map(id=>s.players[p].library.find(c=>c.id===id)?.name));
+    const pool=searchPool(s.players[p],L),names=new Set(away.map(id=>pool.find(c=>c.id===id)?.name));
     if(names.size!==away.length)throw Error('Choose cards with different names.');
    }
    s.pending=null;
    if(finishSearch(s,p,L,aura?[L.card]:away,aura?away[0]:null))return;
    const source=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};
-   if(s.pending&&L.rest.length)(s.castContinuations||=[]).push({p,source,rest:L.rest,target:L.target});
-   else apply(s,p,source,L.rest,L.target);
+   const rest=!away.length&&L.onMiss?[...L.onMiss,...L.rest]:L.rest;
+   if(s.pending&&rest.length)(s.castContinuations||=[]).push({p,source,rest,target:L.target});
+   else apply(s,p,source,rest,L.target);
    check(s);return;
   }
   if(L.mode==='chooseColors'){
@@ -8105,13 +8165,26 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const mode=L.choice.modes[Number(id)];
    queueRulesTrigger(s,p,L.source,{...mode,dilemma:true,thatPlayer:L.choice.thatPlayer});return;
   }
+  if(L.choice.t==='searchZones'){
+   const zones=id==='both'?['library','graveyard']:[id];
+   apply(s,p,L.source,id==='decline'?L.rest:[{...L.choice.effect,zones},...L.rest],L.target);
+   return;
+  }
+  if(L.choice.t==='searchDestination'){
+   const e=L.choice.effect;
+   finishSearch(s,p,{...e,to:id},[L.choice.card]);
+   const source=onField(s,e.source)||{id:e.source,name:'Search'};
+   apply(s,p,source,e.rest,e.target);
+   return;
+  }
   if(L.choice.t==='optionalInstruction'){
    const use=id==='accept',target=L.choice.instructionTarget;
    if(use&&target!==undefined){
     apply(s,p,L.source,[L.choice.effect],target);
     if(s.pending){if(L.rest.length)(s.castContinuations||=[]).push({p,source:L.source,rest:L.rest,target:L.target});return;}
    }
-   apply(s,p,L.source,use&&target===undefined?[L.choice.effect,...L.rest]:L.rest,L.target);return;
+   const rest=!use&&L.choice.effect.onMiss?[...L.choice.effect.onMiss,...L.rest]:L.rest;
+   apply(s,p,L.source,use&&target===undefined?[L.choice.effect,...rest]:rest,L.target);return;
   }
   if(L.choice.t==='heldAuraReturn'){
    returnHeldAura(s,p,L.choice.record,id);return;
@@ -10435,6 +10508,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,origin=null,deferComparisons=false){
  c.addingEntryCounters=true;c.incomingEvent=event;
+ if(c.searchEntryCounters){addCounters(s,c,{'+1/+1':c.searchEntryCounters});delete c.searchEntryCounters;}
  if(isCreature(c)){const x=s.players[p];if(x.creatureArrivals?.turn!==s.turn)x.creatureArrivals={turn:s.turn,ids:[]};x.creatureArrivals.ids.push(c.id);}
  {const x=s.players[p];if(x.permArrivals?.turn!==s.turn)x.permArrivals={turn:s.turn,types:[]};x.permArrivals.types.push(sourceTypes(c));}
  const counted=support(c).countedArrival;
