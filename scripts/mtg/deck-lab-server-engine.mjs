@@ -336,6 +336,8 @@ export function createDeckLabServerEngine(){
   if(/^target creature you control fights target creature (?:you don['’]t control|an opponent controls)$/i.test(t))return {e:{t:'fight',both:true},target:['creature-own','creature-opp']};
   if(/^target creature you control deals damage equal to its power to target creature or planeswalker$/i.test(t))
    return {e:{t:'fight',both:false},target:['creature-own','=perm:creature,planeswalker']};
+  if(/^target creature you control deals damage equal to twice its power to target creature (?:you don['’]t control|an opponent controls)$/i.test(t))
+   return {e:{t:'fight',both:false,times:2},target:['creature-own','creature-opp']};
   if(m=/^target creature you control deals damage equal to its power to target (creature or planeswalker|creature) (?:you don['’]t control|an opponent controls)$/i.exec(t))return {e:{t:'fight',both:false},target:['creature-own',m[1].includes('planeswalker')?'perm-opp:creature,planeswalker':'creature-opp']};
   if(m=/^CARDNAME deals (\d+) damage to (target|each) creature without flying you don['’]t control$/i.exec(t)){
    const all=m[2].toLowerCase()==='each';
@@ -1316,7 +1318,22 @@ export function createDeckLabServerEngine(){
    .replace(/(^|\. )(Look at the top two cards of your library\. Put) one into your hand and the other /i,'$1$2 one of them into your hand and the other ')
    .replace(/(^|\. )Each opponent discards a card and loses (\d+) life\./i,'$1Each opponent discards a card. Each opponent loses $2 life.')
    .replace(/\bon each of up to (two|three) other target creatures\b/i,'on each of up to $1 target other creatures');
+  {const selfHit=/^CARDNAME deals (\d+) damage to (any target|target creature|target player or planeswalker|target opponent) and (\d+) damage to you\.$/i.exec(plain);
+   if(selfHit){const r=effects('CARDNAME deals '+selfHit[1]+' damage to '+selfHit[2]+'.');if(r&&typeof r.target==='string')return {...r,effects:[...r.effects,{t:'damage',n:Number(selfHit[3]),who:'you'}]};}
+   const hitDiscard=/^CARDNAME deals (\d+) damage to target (player|opponent)\. That player discards (a card|two cards|three cards)\.$/i.exec(plain);
+   if(hitDiscard)return {target:hitDiscard[2].toLowerCase(),effects:[{t:'damage',n:Number(hitDiscard[1])},
+    {t:'targetDoes',effect:{t:'discard',n:hitDiscard[3]==='a card'?1:num(hitDiscard[3].split(' ')[0])}}]};}
   if(plain!==text)return effects(plain);
+  // A creature gains "When this dies, return it to the battlefield …" for the turn (2026-12-15).
+  {const grant=/^(?:Until end of turn, )?((?:another )?target creature(?: you control)?) (?:gets ([+-]\d+)\/([+-]\d+) and )?gains (?:(\w+) and )?["“]When CARDNAME dies, return it to the battlefield (tapped )?under its owner['’]s control( with a \+1\/\+1 counter on it)?\.["”](?: until end of turn)?\.?$/i.exec(text);
+   if(grant){const base=effect(grant[1]+' gets '+(grant[2]||'+0')+'/'+(grant[3]||'+0')+' until end of turn'),kw=grant[4]?kwList(grant[4]):[];
+    if(base?.e.t==='pump'&&typeof base.target==='string'&&kw)return {target:base.target,effects:[{...base.e,kw:[...base.e.kw,...kw]},
+     {t:'grantDeathReturn',tapped:!!grant[5],counter:!!grant[6]}]};}}
+  // Token riders: tapped and attacking, attach this Equipment to it, leave at the next end step (2026-12-15).
+  {const rider=/^(Create (?:a|an|one|two|three|\d+) .+? creature tokens?(?: with [^"]+?)?)( that(?:['’]s| are) tapped and attacking)?(?:(?:, then| and) (attach CARDNAME to it))?\.(?: (Sacrifice|Exile) (?:it|that token|them|those tokens) at the beginning of (the|your) next end step\.)?$/i.exec(text);
+   if(rider&&(rider[2]||rider[3]||rider[4])){const base=effect(rider[1]);
+    if(base?.e.t==='tokens'&&!base.target)return {target:null,effects:[{...base.e,...(rider[2]?{tapped:true,attacking:true}:{}),...(rider[3]?{attachSelf:true}:{}),
+     ...(rider[4]?{departure:{zone:/^exile/i.test(rider[4])?'exile':'graveyard',selfEnd:/^your$/i.test(rider[5])}}:{})}]};}}
   if(/^Double target creature['’]s power until end of turn\.?$/i.test(text))
    return {target:'creature',effects:[{t:'pump',p:COUNT,q:0,kw:[],doubled:true,countSpec:{measure:'target-stat',value:'power'}}]};
   if(/^Double CARDNAME['’]s power until end of turn\.?$/i.test(text))
@@ -2319,6 +2336,8 @@ export function createDeckLabServerEngine(){
    return {kind:'globalColor',color:COLOR_OF[m[1].toLowerCase()]};
   if(/^you control the creature with (?:the )?greatest power(?: or tied for (?:the )?greatest power)?$/i.test(text))return {kind:'greatestCreaturePower'};
   if(/^you have the city['’]s blessing$/i.test(text))return {kind:'cityBlessing'};
+  if(/^you control a creature with a counter on it$/i.test(text))return {kind:'controlCounteredCreature'};
+  if(/^another creature entered the battlefield under your control this turn$/i.test(text))return {kind:'otherCreatureEntered'};
   if(/^(?:you(?:['’]re| are) the monarch)$/i.test(text))return {kind:'monarch'};
   if(/^you aren['’]t the monarch$/i.test(text))return {kind:'monarch',invert:true};
   if(/^an opponent is the monarch$/i.test(text))return {kind:'opponentMonarch'};
@@ -3212,6 +3231,13 @@ export function createDeckLabServerEngine(){
   if(/\bEquipment\b/.test(type))printed=printed.replace(/"([^"]+)"/g,(whole,grant)=>
    '"'+grant.replace('you may sacrifice '+name+'. When you do, this creature deals ','you may sacrifice ATTACHMENTNAME. When you do, this creature deals ')+'"');
   let text=printed.split(name).join('CARDNAME');if(short)text=text.split(short).join('CARDNAME');text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
+  // Character cards say "he"/"she"/"him"/"her" for themselves (2026-12-15); players are always "they".
+  if(/\b(?:Creature|Planeswalker)\b/.test(type)&&/\b(?:[Hh]e|[Ss]he|him|her|his)\b/.test(text))text=text
+   .replace(/\b(?:his|her) owner['’]s\b/g,"its owner's")
+   .replace(/(enters(?: the battlefield)? with [^.\n]*? on) (?:him|her)\b/g,'$1 it')
+   .replace(/\b(?:his|her) (power|toughness|sneak cost)\b/g,"CARDNAME's $1")
+   .replace(/(^|[.!] |— |, |: )(?:[Hh]e|[Ss]he) (?=(?:deals|gets|gains|connives|fights|explores|loses|can['’]t|has)\b)/gm,'$1CARDNAME ')
+   .replace(/\b(on|tap|untap|return|exile) (?:him|her)\b/g,'$1 CARDNAME');
   if(hasX)text=text.replace(/\{X\}/g,'{'+XMARK+'}').replace(/(^|[\s(\/+-])X(?=[\s\/.,+]|$)/gm,'$1'+XMARK);
   // "When this enters or dies" / "Whenever this enters or attacks": the same effect on two triggers (2026-12-10).
   // "Whenever this attacks while you control …": the condition is checked as the creature attacks (2026-12-15).
@@ -5126,6 +5152,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(n&&source.entrySerial===hit.entry)queueRulesTrigger(s,s.players.findIndex(x=>x.field.includes(source)),source,
     {text:'Put +1/+1 counters on '+source.name+'.',effects:[{t:'counters',self:true,entry:hit.entry,n}]});
   }
+  {const grant=c.deathReturnGrant;c.deathReturnGrant=null;
+   if(zone==='graveyard'&&wasCre&&!c.token&&grant?.turn===s.turn&&grant.entry===c.entrySerial)
+    queueRulesTrigger(s,ctl,c,{text:'Return '+c.name+' to the battlefield.',effects:[{t:'grantedReturn',id:c.id,owner:c.owner??ctl,tapped:grant.tapped,counter:grant.counter}]});}
   if(zone==='graveyard'&&!c.token&&profile.deathReturn)queueRulesTrigger(s,ctl,c,{text:'Return this card to its owner’s hand.',effects:[{t:'deathReturn',owner:c.owner??ctl,entry:c.entrySerial}]});
   if(zone==='graveyard'&&profile.arriveAndDie)queueRulesTrigger(s,ctl,c,profile.arriveAndDie);
   const soulshift=zone==='graveyard'&&wasCre?profile.soulshift:null;
@@ -9260,6 +9289,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     return;
    }
    if(e.t==='topLib'&&t&&isOn(s,t)){const own=s.players[t.owner??s.players.findIndex(x=>x.field.includes(t))];leaveField(s,t,'library');const lib=own.library;const i=lib.indexOf(t);if(i>0){lib.splice(i,1);lib.unshift(t);}log(s,t.name+' goes on top of its owner’s library.');continue;}
+   if(e.t==='grantDeathReturn'){if(t&&isOn(s,t))t.deathReturnGrant={turn:s.turn,entry:t.entrySerial,tapped:e.tapped,counter:e.counter};continue;}
+   if(e.t==='grantedReturn'){const o=s.players[e.owner],c=o?.graveyard.find(card=>card.id===e.id);if(c){c.deathReturnGrant=null;reanimateCard(s,e.owner,{x:o,c},{tapped:e.tapped,counters:e.counter?{'+1/+1':1}:null});}continue;}
    if(e.t==='walkerCounters'){for(const w of s.players[p].field)if(isWalker(w))w.counters={...(w.counters||{}),loyalty:(w.counters?.loyalty||0)+e.n};continue;}
    if(e.t==='loyaltyUp'){const me=onField(s,source.source||source.id);if(me)me.counters={...(me.counters||{}),loyalty:(me.counters?.loyalty||0)+e.n};continue;}
    if(e.t==='untapCreatures'){for(const c of s.players[p].field.filter(isCreature))untapPermanent(s,c);continue;}
@@ -9571,7 +9602,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const [left,right]=e.sourceFight?[onField(s,source.id),t]:Array.isArray(target)?target.map(id=>onField(s,id)):[];
     if(!left||!right||!isCreature(left)||e.both&&!isCreature(right))continue;
     const own=s.players.findIndex(x=>x.field.includes(left)),foe=s.players.findIndex(x=>x.field.includes(right));
-    hit(s,left,right,pw(left),own);if(e.both)hit(s,right,left,pw(right),foe);
+    hit(s,left,right,pw(left)*(e.times||1),own);if(e.both)hit(s,right,left,pw(right),foe);
     continue;
    }
    if(e.t==='damage'&&e.targetHand){
@@ -9637,11 +9668,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='drain'&&e.who==='target'){if(tp!==null)loseLife(s,s.players[tp],e.n);}
    else if(e.t==='drain')each(x=>loseLife(s,x,e.n));
    else if(e.t==='tokens'){const n=e.n*2**s.players[p].field.filter(f=>support(f).tokenDouble).length,size=s.players[p].hand.length,token=e.handSize?{...e,p:size,q:size}:e,event=s.arrivalEvent=(s.arrivalEvent||0)+1;for(let i=0;i<n;i++){const tk=makeToken(s,p,token);tk.tapped=!!e.tapped;if(e.suspected)tk.suspected=true;if(e.expires)tk.copyExpires={zone:e.expires,turn:s.turn+(s.phase==='end'?1:0)};s.players[p].field.push(tk);
-    const equipment=e.attachEntry!=null&&onField(s,source.id);
-    if(!e.attachAfter&&i===0&&equipment&&equipment.entrySerial===e.attachEntry&&!isCreature(equipment))equipment.attachedTo=tk.id;
+    const equipment=(e.attachEntry!=null||e.attachSelf)&&onField(s,source.id);
+    if(!e.attachAfter&&!e.attachSelf&&i===0&&equipment&&equipment.entrySerial===e.attachEntry&&!isCreature(equipment))equipment.attachedTo=tk.id;
+    if(e.attacking&&Array.isArray(s.attackers)&&/attack|block|strike|damage/.test(s.phase)){
+     const defender=s.defOf?.[source.id]??Object.values(s.defOf||{})[0]??s.players.findIndex((y,j)=>j!==p&&!y.eliminated);
+     s.attackers.push(tk.id);s.defOf={...(s.defOf||{}),[tk.id]:defender};
+    }
     entered(s,p,tk,false,null,event);
-    if(e.attachAfter&&i===0&&equipment&&isOn(s,equipment)&&isOn(s,tk)&&equipment.entrySerial===e.attachEntry&&!isCreature(equipment))
+    if((e.attachAfter||e.attachSelf)&&i===0&&equipment&&isOn(s,equipment)&&isOn(s,tk)&&(e.attachSelf||equipment.entrySerial===e.attachEntry)&&!isCreature(equipment))
      equipment.attachedTo=tk.id;
+    if(e.departure)(s.departures||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),id:tk.id,entry:tk.entrySerial,...e.departure});
    }log(s,(p?who(s,p)+' creates ':'You create ')+n+(e.tapped?' tapped ':' ')+(e.named?'token'+(n===1?'':'s')+' named '+e.named:e.name+' token'+(n===1?'':'s'))+'.');}
    else if(e.t==='graveCounterTax'||e.t==='wardRedirect'){
     const affected=e.spell||target,spell=s.stack.find(x=>x.card.id===affected);
@@ -9786,6 +9822,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'namedPermanent': return x.field.some(c=>!c.faceDown&&permIs(c,[cond.type])&&
     (c.card_faces?.[c.face||0]?.name||c.name)===(cond.name==='CARDNAME'?source.name:cond.name))!==cond.invert;
    case 'emptyHand': return !x.hand.length;
+   case 'controlCounteredCreature': return x.field.some(c=>isCreature(c)&&Object.values(c.counters||{}).some(n=>n>0));
+   case 'otherCreatureEntered': return x.creatureArrivals?.turn===s.turn&&x.creatureArrivals.ids.some(id=>id!==source?.id);
    case 'allColors': return new Set(x.field.flatMap(colorsOf)).size===5;
    case 'sourceTapped': return !!onField(s,source.id)?.tapped;
    case 'sourceAttacking': return s.attackers.includes(source.id)&&['attack-priority','block','block-priority','first-strike-priority','end-combat'].includes(s.phase);
@@ -9898,6 +9936,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,origin=null){
  c.addingEntryCounters=true;c.incomingEvent=event;
+ if(isCreature(c)){const x=s.players[p];if(x.creatureArrivals?.turn!==s.turn)x.creatureArrivals={turn:s.turn,ids:[]};x.creatureArrivals.ids.push(c.id);}
  const counted=support(c).countedArrival;
  if(counted){
   const controller=s.players[p],before={...controller,field:controller.field.filter(f=>f!==c)};

@@ -190,4 +190,60 @@ for(const big of [false,true]){
  auto(bill);E.activate(s,0,bill.id,0);both(s);
  assert.equal(mine.counters['+1/+1'],4);assert.equal(foe.counters['+1/+1'],1);
 }
+// A creature that gains "When this dies, return it" this turn comes back; next turn it would not.
+{
+ const s=table(),x=s.players[0],bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ const malice={name:'Undying Malice',type_line:'Instant',mana_cost:'{B}',oracle_text:'Until end of turn, target creature gains "When this creature dies, return it to the battlefield tapped under its owner\'s control with a +1/+1 counter on it."'};
+ auto(malice);const spell=put(s,0,{...malice,mana_cost:'{0}'},'hand');E.cast(s,0,spell.id,bear.id);both(s);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,bear.id);while(s.stack.length)both(s);
+ const back=x.field.find(c=>c.id===bear.id);assert.ok(back,'returned');assert.ok(back.tapped);assert.equal(back.counters['+1/+1'],1);
+ const again=put(s,0,{name:'Kill again',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,again.id,bear.id);while(s.stack.length)both(s);assert.ok(x.graveyard.some(c=>c.id===bear.id),'only once');
+ const pain={name:'Pain 101',type_line:'Instant',mana_cost:'{B}',oracle_text:'Until end of turn, target creature gains deathtouch and "When this creature dies, return it to the battlefield tapped under its owner\'s control."'};
+ auto(pain);assert.deepEqual(E.support(pain).effects[0].kw,['deathtouch']);
+}
+// A token that's tapped and attacking joins the attack and is sacrificed at the next end step.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const suki=put(s,0,creature('Suki, Kyoshi Warrior','{2}{W}',2,2,'Whenever Suki attacks, create a 1/1 white Ally creature token that\'s tapped and attacking. Sacrifice it at the beginning of the next end step.','Legendary Creature — Human Warrior Ally'));
+ auto(suki);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[suki.id]);while(s.stack.length)both(s);
+ const ally=x.field.find(c=>c.name==='Ally'||/Ally/.test(c.name));assert.ok(ally,'token made');
+ assert.ok(ally.tapped&&s.attackers.includes(ally.id));
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
+ assert.equal(y.life,17);assert.ok(!x.field.includes(ally),'sacrificed at end step');
+}
+
+// An Equipment that makes a creature token and attaches to it.
+{
+ const s=table(),x=s.players[0];
+ const sword=put(s,0,{name:'Dwarven Shortsword',type_line:'Artifact — Equipment',mana_cost:'{0}',oracle_text:'When this Equipment enters, create a 2/2 red Dwarf creature token, then attach this Equipment to it.\nEquipped creature gets +1/+1.\nEquip {2}',keywords:['Equip']},'hand');
+ auto(sword);E.cast(s,0,sword.id);while(s.stack.length)both(s);
+ const dwarf=x.field.find(c=>c.token);assert.ok(dwarf,JSON.stringify(x.field.map(c=>c.name))+s.log.slice(-3).join('|'));
+ assert.equal(x.field.find(c=>c.id===sword.id).attachedTo,dwarf.id);assert.equal(E.pw(dwarf),3);
+}
+// Twice its power; damage to a player who then discards; damage to any target and to you.
+{
+ const s=table(),x=s.players[0],y=s.players[1],mine=put(s,0,creature('Mine','{1}',2,2)),foe=put(s,1,creature('Foe','{1}',3,4));
+ const punch=put(s,0,{name:'Punishing Punch',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target creature you control deals damage equal to twice its power to target creature an opponent controls.'},'hand');
+ auto(punch);E.cast(s,0,punch.id,[mine.id,foe.id]);both(s);assert.ok(y.graveyard.includes(foe),'4 damage kills');assert.equal(mine.damage,0);
+ put(s,1,forest,'hand');put(s,1,forest,'hand');put(s,1,forest,'hand');
+ const ozai=put(s,0,{name:"Ozai's Cruelty",type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Ozai's Cruelty deals 2 damage to target player. That player discards two cards."},'hand');
+ auto(ozai);E.cast(s,0,ozai.id,'player1');both(s);if(s.pending)E.lookDone(s,1,y.hand.slice(0,2).map(c=>c.id));
+ assert.equal(y.life,18);assert.equal(y.hand.length,1);
+ const pizza=put(s,0,{name:'Spicy Oatmeal Pizza',type_line:'Artifact — Food',mana_cost:'{0}',oracle_text:'When this artifact enters, it deals 4 damage to any target and 3 damage to you.'},'hand');
+ auto(pizza);E.cast(s,0,pizza.id);while(s.stack.length||s.pending?.kind==='target'){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else both(s);}
+ assert.equal(y.life,14);assert.equal(x.life,17);
+}
+// "As long as another creature entered under your control this turn" still counts after it dies.
+{
+ const s=table(),x=s.players[0],rider=put(s,0,creature('Bristlebane Outrider','{3}{G}',3,3,'As long as another creature entered the battlefield under your control this turn, this creature gets +2/+0.'));
+ auto(rider);E.check?.(s);assert.equal(E.pw(rider),3);
+ const elf=put(s,0,creature('Fresh','{0}',1,1),'hand');E.cast(s,0,elf.id);both(s);assert.equal(E.pw(rider),5);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,elf.id);both(s);assert.equal(E.pw(rider),5);
+ const breaker=put(s,0,creature('Formation Breaker','{1}{G}',2,1,'As long as you control a creature with a counter on it, this creature gets +1/+2.'));
+ auto(breaker);assert.equal(E.pw(breaker),2);rider.counters={'+1/+1':1};E.check(s);assert.equal(E.pw(breaker),3);
+}
 console.log('deck-lab standard batch ok');
