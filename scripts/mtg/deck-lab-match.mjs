@@ -328,6 +328,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(?:CARDNAME|it) deals damage (?:to target (player|opponent) equal to the number of cards in (?:that player['’]s|their) hand|equal to the number of cards in (?:that player['’]s|their) hand to target (player|opponent))$/i.exec(t))
    return {target:(m[1]||m[2]).toLowerCase(),e:{t:'damage',targetHand:true}};
   if(m=/^(?:that player|they) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'poisonSeat',n:num(m[1])}};
+  if(m=/^target (opponent|player) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {target:m[1].toLowerCase(),e:{t:'targetDoes',effect:{t:'poisonSelf',n:num(m[2])}}};
   if(m=/^(?:that player|they) (gains?|loses?) (\d+) life$/i.exec(t))
    return {e:{t:'lifeSeat',gain:/^gain/i.test(m[1]),n:Number(m[2])}};
   if(m=/^(?:CARDNAME|it) deals (\d+) damage to (?:that player|them)$/i.exec(t))
@@ -2235,7 +2236,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const same=previous>=0&&/^(?:it|that (?:creature|permanent)) (?:gets|gains|has|can['’]t) /i.test(s)?
     effect(s.replace(/^(?:it|that \w+) /i,'target creature ')):null;
    if(same?.target&&['pump','freeze'].includes(same.e.t)){out.push({effect:same.e,slot:previous});continue;}
-   const selfReference=previous<0&&out.at(-1)?.effect.self&&/^it (?:gets|gains) /i.test(s);
+   const selfReference=previous<0&&out.at(-1)?.effect.self&&/^it (?:gets|gains|can['’]t be blocked this turn) ?/i.test(s);
    const rs=sentenceRules(selfReference?s.replace(/^it /i,'CARDNAME '):s);
    if(!rs){
     const optional=/^You may ((?:create|put|return|exile|destroy|untap|tap|draw|gain|mill|scry|surveil|reveal)\b(?:[^."]|"[^"]*")+)(?:\.(?: (If you do|If you don['’]t), (.+))?)?$/i.exec(text);
@@ -2752,6 +2753,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Creatures you control have "\{T\}: Add one mana of any color\."$/.test(line)){out.rite=true;return true;}
   if(m=/^Whenever one or more other creatures you control with power (\d+) or less enter(?: the battlefield)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&r.effects[0]?.t==='once'){out.allyEnters=r.effects;out.allyEntersMax=Number(m[1]);return true;}}
   if(m=/^Whenever a player casts an instant or sorcery spell, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target)return hook({on:'anyCast',kind:'instant-sorcery',effects:r.effects});}
+  // "Whenever you cast a spell that's white, blue, black, or red, …" (2026-12-15)
+  if(m=/^Whenever you cast a spell that['’]s ((?:(?:white|blue|black|red|green),? )+or (?:white|blue|black|red|green)), (.+)$/.exec(line)){
+   r=effects(m[2]);if(r)return hook({on:'colorCast',colors:m[1].split(/,? or |, /).map(w=>COLOR_OF[w.trim()]),scope:'own',r:{...r,text:line}});
+  }
   if(m=/^Whenever (you cast|a player casts|an opponent casts) a (white|blue|black|red|green|multicolored|colorless) spell, (.+)$/.exec(line)){
    r=effects(m[3]);const scope=m[1]==='you cast'?'own':m[1]==='an opponent casts'?'opp':null;
    if(r)return hook({on:'colorCast',color:COLOR_OF[m[2]]||m[2],scope,r:{...r,text:line}});
@@ -6838,7 +6843,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   s.players.forEach((y,j)=>{if(!y.eliminated)for(const {f,h} of hooksOf(y,'colorCast'))
    if(!(h.scope==='own'&&j!==p||h.scope==='opp'&&j===p)){
     const colors=cardColors(c);
-    if(h.color==='multicolored'?colors.length>1:h.color==='colorless'?!colors.length:colors.includes(h.color==='chosen'?f.chosenColor:h.color))queueRulesTrigger(s,j,f,h.r);
+    if(h.colors?h.colors.some(k=>colors.includes(k)):h.color==='multicolored'?colors.length>1:h.color==='colorless'?!colors.length:colors.includes(h.color==='chosen'?f.chosenColor:h.color))queueRulesTrigger(s,j,f,h.r);
    }});
   if(original){
    const castMV=stackManaValue(original);
@@ -8327,6 +8332,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const q of seats)for(let k=0;k<e.n&&q!=null&&!s.players[q].eliminated&&!s.result;k++)draw(s,q);
     continue;
    }
+   if(e.t==='poisonSelf'){if(!s.players[p].eliminated){s.players[p].poison=(s.players[p].poison||0)+e.n;log(s,s.players[p].name+' gets '+e.n+' poison.');}continue;}
    if(e.t==='poisonSeat'){
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){s.players[q].poison=(s.players[q].poison||0)+e.n;log(s,s.players[q].name+' gets '+e.n+' poison.');}
     continue;

@@ -463,4 +463,26 @@ for(const made of [true,false]){
  E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(y.life,life-1);assert.equal(E.pw(wiz),3);
 }
+// "Whenever you cast your second spell each turn, put a +1/+1 counter on CARDNAME. It can't be blocked this turn."
+{
+ const s=table();
+ const raz=put(s,0,creature('Razzler','{1}',1,1,"Whenever you cast your second spell each turn, put a +1/+1 counter on CARDNAME. It can't be blocked this turn."));auto(raz);
+ for(const n of ['One','Two']){const sp=put(s,0,{name:n,type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);}
+ assert.equal(E.pw(raz),2);assert.ok(E.has(raz,'unblockable'));
+}
+// "Whenever you sacrifice a Clue, target opponent gets two poison counters."
+{
+ const s=table(),y=s.players[1];
+ const inq=put(s,0,creature('Interrogator','{1}',1,1,'Whenever you sacrifice a Clue, target opponent gets two poison counters.'));auto(inq);
+ const clue=put(s,0,{name:'Clue',type_line:'Token Artifact — Clue',mana_cost:'',oracle_text:'{0}, Sacrifice this artifact: Draw a card.'});
+ E.activate(s,0,clue.id,0);if(s.pending)E.targetDone(s,0,1);while(s.stack.length)both(s);
+ assert.equal(y.poison,2);
+}
+// "Whenever you cast a spell that's white, blue, black, or red, …"
+for(const [col,hit] of [['R',1],['G',0]]){
+ const s=table();
+ const dr=put(s,0,creature('Druid','{1}',1,1,"Whenever you cast a spell that's white, blue, black, or red, put a +1/+1 counter on CARDNAME."));auto(dr);
+ const sp=put(s,0,{name:'Hue',type_line:'Instant',mana_cost:'{0}',token_color:col==='R'?'red':'green',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(dr),1+hit);
+}
 console.log('deck-lab standard batch ok');
