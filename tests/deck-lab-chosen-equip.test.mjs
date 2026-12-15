@@ -5209,6 +5209,52 @@ for(const searchForLand of [false,true]){
  const before=hand();E.cast(s,0,spell.id);both(s);assert.equal(hand(),before+1);
 }
 
+// Creatures deal damage independently, with their own damage abilities.
+{
+ const s=table(),first=put(s,0,creature('Lifelink dealer','{0}',2,2,'Lifelink'));
+ const second=put(s,0,elf('Second dealer',3,3)),victim=put(s,1,elf('Victim',1,9));
+ const spell=put(s,0,{name:'Terrific Team-Up',type_line:'Instant',mana_cost:'{0}',oracle_text:
+  'One or two target creatures you control each get +1/+0 until end of turn. They each deal damage equal to their power to target creature an opponent controls.'},'hand');
+ assert.throws(()=>E.cast(s,0,spell.id,[first.id,first.id,victim.id]),/legal target/);
+ E.cast(s,0,spell.id,[first.id,second.id,victim.id]);both(s);
+ assert.equal(victim.damage,7);assert.equal(s.players[0].life,23);
+}
+
+// A sacrifice ability continues to use the former permanent's power.
+{
+ const s=table(),victim=put(s,1,elf('Damage target',1,9));
+ const bomb=put(s,0,{...creature('Blazing Bomb','{0}',1,1,
+  'Blow Up — {T}, Sacrifice this creature: It deals damage equal to its power to target creature. Activate only as a sorcery.'),keywords:['Blow Up']},
+  'field',{counters:{'+1/+1':3}});
+ assert.equal(kind(bomb),'creature');
+ E.activate(s,0,bomb.id,0,victim.id);assert.ok(s.players[0].graveyard.includes(bomb));
+ both(s);assert.equal(victim.damage,4);
+}
+
+// Waltz sees deaths caused by its own sweep after state-based actions.
+{
+ const s=table(),x=s.players[0],dealer=put(s,0,elf('Sweep dealer',3,4));
+ const fallen=put(s,0,elf('Friendly creature')),foe=put(s,1,elf('Enemy creature')),top=x.library[0];
+ const waltz=put(s,0,{name:'Waltz of Rage',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Target creature you control deals damage equal to its power to each other creature. Until end of turn, whenever a creature you control dies, exile the top card of your library. You may play it until the end of your next turn.'},'hand');
+ E.cast(s,0,waltz.id,dealer.id);both(s);
+ assert.ok(x.graveyard.includes(fallen)&&s.players[1].graveyard.includes(foe));
+ assert.equal(s.stack.length,1);both(s);assert.ok(x.exile.includes(top));assert.ok(E.impulsePlayable(s,top,0));
+}
+
+// Tied players both investigate before their creatures are destroyed.
+{
+ const s=table(),a=put(s,0,elf()),b=put(s,1,elf());
+ const spell=put(s,0,{name:'No Witnesses',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'Each player who controls the most creatures investigates. Then destroy all creatures.'},'hand');
+ E.cast(s,0,spell.id);both(s);
+ for(const [p,fallen] of [a,b].entries()){
+  assert.ok(s.players[p].graveyard.includes(fallen));
+  const clue=s.players[p].field.find(c=>c.name==='Clue');
+  assert.ok(clue?.token);assert.ok(E.support(clue).abilities.some(a=>a.effects.some(fx=>fx.t==='draw')));
+ }
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
