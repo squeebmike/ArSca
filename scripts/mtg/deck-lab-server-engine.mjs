@@ -1438,6 +1438,11 @@ export function createDeckLabServerEngine(){
   const controlWithSubtype=/^Gain control of target creature until end of turn\. Untap that creature\. It gains haste until end of turn\. If that creature is an? ([A-Z][a-z'-]+), it also gets ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i.exec(text);
   if(controlWithSubtype)return {target:'creature',effects:[{t:'controlUntilEnd'},{t:'untapTarget'},
    {t:'pump',p:0,q:0,kw:['haste']},{t:'pump',p:Number(controlWithSubtype[2]),q:Number(controlWithSubtype[3]),kw:[],ifTargetSubtype:controlWithSubtype[1]}]};
+  const nextTurnLoss=/^Target (.+?) defending player controls gets ([+-]\d+)\/([+-]\d+) and loses (.+?) until your next turn\.?$/i.exec(text);
+  if(nextTurnLoss){
+   const target=permanentTarget(nextTurnLoss[1]),lose=kwList(nextTurnLoss[4]);
+   if(target&&lose)return {target,defendingTarget:true,effects:[{t:'pump',p:Number(nextTurnLoss[2]),q:Number(nextTurnLoss[3]),kw:[],lose,duration:'next turn'}]};
+  }
   const nextCreature=/^When you next cast a creature spell this turn, (?:that creature enters with an additional \+1\/\+1 counter on it|it gains haste until end of turn)\.?$/i.exec(text);
   if(nextCreature)return {target:null,effects:[{t:'temporaryEvent',phase:'cast',kind:'creature',once:true,r:{text,
    effects:[{t:'markSpellArrival',counter:/counter/i.test(text),haste:/haste/i.test(text)}]}}]};
@@ -4450,11 +4455,15 @@ export function createDeckLabServerEngine(){
   }
   const lastChapter=Math.max(0,...Object.keys(chapters).map(Number));
   const saga=lastChapter?{chapters,last:lastChapter,labels:sagaLabels}:null;
-  const vehicle=/\bVehicle\b/.test(type)&&!/\bCreature\b/.test(type);let crew=null;
+  const vehicle=/\bVehicle\b/.test(type)&&!/\bCreature\b/.test(type),vehicleEquipment=vehicle&&/\bEquipment\b/.test(type);
+  let crew=null,equippedBonus=null;
   if((/\bCreature\b/.test(type)||vehicle&&/\bArtifact\b/.test(type))&&!/Planeswalker|Battle|Instant|Sorcery/.test(type)){
    const kw=[],etb=[],mana=new Set(),unknown=[],out={etb,lords:[],etbT:null};let landfall=null,units=null,filter=null,m;
    for(const line of lines){if(sagaLines.has(line))continue;const k=kwList(line);if(k){kw.push(...k);continue;}
     if(vehicle&&(m=/^Crew (\d+)$/.exec(line))){crew=Number(m[1]);continue;}
+    if(vehicleEquipment&&(m=/^Equipped creature has (.+)\.$/.exec(line))){
+     const keywords=kwList(m[1]);if(keywords){equippedBonus={p:0,q:0,kw:keywords};continue;}
+    }
     if(/^CARDNAME['’]s power and toughness are each equal to 1 plus twice the number of age counters on it\.$/.test(line)){
      out.cda={measure:'age',q:true};continue;
     }
@@ -4503,7 +4512,7 @@ export function createDeckLabServerEngine(){
    if(filter&&(units||out.spendOnly))return manual('Rules text not automated yet','Combined mana filter and alternative mana production',{...known,unknown});
    if(vehicle&&crew===null)return manual('Rules text not automated yet','Vehicle without Crew',{...known,unknown});
    if(/\bSaga\b/.test(type)&&!saga)return manual('Rules text not automated yet','Saga chapters',{...known,unknown});
-   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:{crew}}:{}),kw,etb,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&mana.size===new Set(units.flat()).size?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
+   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&mana.size===new Set(units.flat()).size?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
   }
   // ARTIFACTS AND ENCHANTMENTS (not creatures, Auras, Equipment, Vehicles, Sagas…): mana rocks, anthems, enters effects,
   // activated abilities.
@@ -5794,7 +5803,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(Object.entries(c.detained||{}).some(([seat,until])=>!s.players[seat].eliminated&&(s.players[seat].turnsTaken||0)<until))
     kw.push('cant-attack','cant-block','cant-activate');
-  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&!c.copiedFixedStats&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[])];c.abilitiesLost=false;}}
+  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&!c.copiedFixedStats&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[]),...(c.timedBoosts||[]).flatMap(b=>b.lose||[])];c.abilitiesLost=false;}}
   for(const a of s.players[s.active].field){
    const bonus=a.attachedTo&&support(a).ownTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
@@ -8148,7 +8157,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function boostCard(s,p,c,e){
   if(e.duration){
-   (c.timedBoosts||=[]).push({p:e.p,q:e.q,kw:e.kw,seat:p,
+   (c.timedBoosts||=[]).push({p:e.p,q:e.q,kw:e.kw,lose:e.lose,seat:p,
     ...(e.duration==='combat'?{combat:true}:{through:(s.players[p].turnsTaken||0)+1})});
    return;
   }
@@ -9774,7 +9783,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(i>=0)owner.hand.push(...removeFromGraveyard(s,owner,[owner.graveyard[i]]));
     continue;
    }
-   if(e.t==='attach'){const me=onField(s,source.id);if(me&&t&&isCreature(t)){me.attachedTo=t.id;log(s,me.name+' is attached to '+t.name+'.');}continue;}
+   if(e.t==='attach'){const me=onField(s,source.id);if(me&&t&&!isCreature(me)&&isCreature(t)){me.attachedTo=t.id;log(s,me.name+' is attached to '+t.name+'.');}continue;}
    if(e.t==='chooseUntap'){
     const ids=s.players.flatMap((x,q)=>e.spec.owner==='own'&&q!==p||e.spec.owner==='opp'&&q===p?[]:
      x.field.filter(c=>(!e.spec.other||source.id!==c.id)&&matchesPermanent(s,c,e.spec)).map(c=>c.id));
@@ -10458,6 +10467,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    s.pending={kind:'look',mode:'effectChoice',controller:p,name:src.name+' · Choose a mode',ids:choices.map(c=>c.id),choices,
     choice:{t:'triggerMode',modes:r.modes,thatPlayer:r.thatPlayer},source:{id:src.id,name:src.name,sourceType:sourceTypes(src),colors:colorsOf(src),entrySerial:src.entrySerial}};
    return;
+  }
+  if(r.defendingTarget){
+   if(!Number.isInteger(r.thatPlayer))return;
+   r={...r,target:'seat-permanent:'+r.thatPlayer+':'+r.target};
   }
   if(r.eachSeat){
    const {scope,filter,perSeat}=r.eachSeat,seats=s.players.map((_,i)=>(s.active+i)%s.players.length)
@@ -11200,7 +11213,9 @@ s.thatPlayer=dp;if(s.result)break;
   busy(s);const v=s.players[p].field.find(c=>c.id===id);
   if(!v||!canCrew(s,p,v))throw Error('That Vehicle can’t be crewed now.');
   const cards=contributors(s,p,v,ids||crewPick(s,p,v),support(v).vehicle.crew,false);
-  cards.forEach(c=>tapPermanent(s,p,c));v.crewed=true;flushTapTriggers(s);
+  cards.forEach(c=>tapPermanent(s,p,c));v.crewed=true;
+  if(v.attachedTo)v.attachedTo=null;
+  flushTapTriggers(s);check(s);
   log(s,(p?who(s,p)+' crews ':'You crew ')+v.name+' with '+cards.map(c=>c.name).join(', ')+'.');
  }
  function saddle(s,p,id,ids=null){

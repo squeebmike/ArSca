@@ -183,6 +183,34 @@ for(const isGoat of [true,false]){
  assert.ok(s.players[1].field.includes(target));assert.equal(E.pw(target),2);assert.equal(E.has(target,'haste'),false);
 }
 
+// The target must belong to the defending player, and the effect survives their turn.
+{
+ const s=table();s.mode='rules';
+ const fear=put(s,0,creature('Fear of Falling','{3}{U}',3,2,"Flying\nWhenever this creature attacks, target creature defending player controls gets -2/-0 and loses flying until your next turn."));
+ const ally=put(s,0,creature('Friendly Bird','{U}',2,2,'Flying'));
+ const foe=put(s,1,creature('Defending Bird','{U}',3,3,'Flying'));
+ const backup=put(s,1,creature('Other Bird','{U}',2,2,'Flying'));
+ s.phase='attack';E.attack(s,0,[fear.id]);
+ assert.deepEqual(s.pending.ids,[foe.id,backup.id]);E.targetDone(s,0,foe.id);both(s);
+ assert.equal(E.pw(foe),1);assert.ok(!E.has(foe,'flying'));assert.ok(E.has(ally,'flying')&&E.has(backup,'flying'));
+ s.phase='end';both(s);assert.equal(s.active,1);
+ assert.equal(E.pw(foe),1);assert.ok(!E.has(foe,'flying'));
+ s.phase='end';both(s);assert.equal(s.active,0);
+ assert.equal(E.pw(foe),3);assert.ok(E.has(foe,'flying'));
+}
+
+// An Equipment Vehicle grants its keyword while attached and detaches when it becomes a creature.
+{
+ const s=table();lands(s,0,mountain,4);
+ const driver=put(s,0,elf('Driver',2,2)),bearer=put(s,0,elf('Bearer'));
+ const rover=put(s,0,{...creature('Rover Blades','{2}',1,1,"Double strike\nEquipped creature has double strike.\nEquip {4}\nCrew 2",'Artifact — Equipment Vehicle')});
+ E.activate(s,0,rover.id,0,bearer.id);both(s);
+ assert.equal(rover.attachedTo,bearer.id);assert.ok(E.has(bearer,'double strike'));
+ E.crew(s,0,rover.id,[driver.id]);
+ assert.ok(E.isCreature(rover)&&E.has(rover,'double strike'));
+ assert.ok(!rover.attachedTo&&!E.has(bearer,'double strike'));
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
