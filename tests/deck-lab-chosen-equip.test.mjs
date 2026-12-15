@@ -4888,6 +4888,31 @@ for(const payMana of [false,true]){
  assert.equal(x.field.filter(c=>c.name==='Merfolk token').length,1);
 }
 
+// Equipment preserves the printed stat bonus and gives the attack trigger to its bearer.
+{
+ const s=table(),x=s.players[0],bearer=put(s,0,elf('Equipped attacker'));
+ const gear=put(s,0,{name:'Diamond Pick-Axe',type_line:'Artifact — Equipment',mana_cost:'{0}',oracle_text:
+  'Equipped creature gets +1/+1 and has "Whenever this creature attacks, create a Treasure token."\nEquip {0}'},'field',{attachedTo:bearer.id});
+ assert.equal(kind(gear),'permanent');E.check(s);assert.equal(E.pw(bearer),3);
+ toCombat(s);E.attack(s,0,[bearer.id]);assert.equal(s.stack.length,1);
+ both(s);assert.equal(x.field.filter(c=>c.name==='Treasure').length,1);
+}
+
+// An ability granted to a planeswalker pays loyalty and uses the stack even when it adds mana.
+{
+ const s=table(),x=s.players[0];
+ const jace=put(s,0,{name:'Jace',type_line:'Planeswalker — Jace',loyalty:'3',oracle_text:'−1: Surveil 1.'},'field',{counters:{loyalty:3}});
+ const opponent=put(s,1,{...jace,id:undefined},'field',{id:'other-walker'});
+ const way=put(s,0,{name:'Way of the Pyromancer',layout:'normal',type_line:'Legendary Enchantment',mana_cost:'{0}',oracle_text:
+  'Planeswalkers you control have "[+1]: Add {R}."'});
+ E.check(s);assert.equal(kind(way),'permanent');assert.equal(E.support(opponent).abilities.length,1);
+ const grant=E.support(jace).abilities.findIndex(a=>a.loyalty===1);assert.ok(grant>=0);
+ E.activate(s,0,jace.id,grant);assert.equal(jace.counters.loyalty,4);
+ assert.equal(s.stack.length,1);assert.equal((x.pool||[]).length,0);both(s);
+ assert.equal(x.pool.length,1);assert.deepEqual(x.pool[0].cols,['R']);
+ assert.throws(()=>E.activate(s,0,jace.id,0),/can.t be activated/);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
