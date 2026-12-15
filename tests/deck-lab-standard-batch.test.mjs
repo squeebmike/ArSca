@@ -485,4 +485,19 @@ for(const [col,hit] of [['R',1],['G',0]]){
  const sp=put(s,0,{name:'Hue',type_line:'Instant',mana_cost:'{0}',token_color:col==='R'?'red':'green',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(E.pw(dr),1+hit);
 }
+// "This creature must be blocked if able." — a free blocker is put in front of it.
+{
+ const s=table();
+ const lure=put(s,0,creature('Lure Brute','{1}',3,3,'CARDNAME must be blocked if able.'));auto(lure);
+ const wall=put(s,1,creature('Wall','{1}',0,4));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[lure.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{});assert.deepEqual(s.blocks[lure.id],[wall.id]);
+}
+// "Whenever you gain life, put a charge counter on CARDNAME."
+{
+ const s=table();
+ const cup=put(s,0,{name:'Chalice',type_line:'Artifact',mana_cost:'{1}',oracle_text:'Whenever you gain life, put a charge counter on CARDNAME.'});auto(cup);
+ const sp=put(s,0,{name:'Balm',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 2 life.'},'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(cup.counters?.charge,1);
+}
 console.log('deck-lab standard batch ok');
