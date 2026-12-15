@@ -211,6 +211,37 @@ for(const isGoat of [true,false]){
  assert.ok(!rover.attachedTo&&!E.has(bearer,'double strike'));
 }
 
+// Attack-granted affinity counts artifacts when casting and waits for a qualifying spell.
+{
+ const s=table();s.mode='rules';
+ const duo=put(s,0,creature('Don & Raph, Hard Science','{2}{U}{R}',4,4,"Menace\nWhenever Don & Raph attack, the next noncreature spell you cast this turn has affinity for artifacts."));
+ s.phase='attack';E.attack(s,0,[duo.id]);assert.equal(s.stack.length,1);both(s);
+ s.phase='main2';
+ const artifact=put(s,0,{name:'Zero-mana Artifact Creature',type_line:'Artifact Creature — Construct',power:'1',toughness:'1',mana_cost:'{0}',oracle_text:''},'hand');
+ const spell={name:'Test Draw',type_line:'Sorcery',mana_cost:'{3}',oracle_text:'Draw a card.'};
+ const draw=put(s,0,spell,'hand');
+ assert.equal(E.costFor(s,0,draw),'{3}');E.cast(s,0,artifact.id);both(s);
+ assert.equal(E.costFor(s,0,draw),'{2}');
+ assert.throws(()=>E.cast(s,0,draw.id),/mana|lands/i);
+ put(s,0,{name:'Second Artifact',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ lands(s,0,island,1);
+ assert.equal(E.costFor(s,0,draw),'{1}');E.cast(s,0,draw.id);both(s);
+ assert.equal(E.costFor(s,0,put(s,0,spell,'hand')),'{3}');
+}
+
+{
+ const s=table();
+ const kaza=put(s,0,creature('Kaza, Roil Chaser','{U}{R}',1,2,"Flying, haste\n{T}: The next instant or sorcery spell you cast this turn costs {X} less to cast, where X is the number of Wizards you control as this ability resolves.",'Legendary Creature — Human Wizard'));
+ E.activate(s,0,kaza.id,0);
+ put(s,0,creature('Second Wizard','{U}',1,1,'','Creature — Wizard'));
+ both(s);
+ put(s,0,creature('Third Wizard','{U}',1,1,'','Creature — Wizard'));
+ const draw=put(s,0,{name:'Wizard Draw',type_line:'Sorcery',mana_cost:'{4}',oracle_text:'Draw a card.'},'hand');
+ assert.equal(E.costFor(s,0,draw),'{2}');
+ s.phase='end';both(s);
+ assert.equal(E.costFor(s,0,draw),'{4}');
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);

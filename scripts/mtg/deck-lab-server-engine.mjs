@@ -1443,6 +1443,17 @@ export function createDeckLabServerEngine(){
    const target=permanentTarget(nextTurnLoss[1]),lose=kwList(nextTurnLoss[4]);
    if(target&&lose)return {target,defendingTarget:true,effects:[{t:'pump',p:Number(nextTurnLoss[2]),q:Number(nextTurnLoss[3]),kw:[],lose,duration:'next turn'}]};
   }
+  const nextSpell=/^the next (?:(noncreature|instant or sorcery|face-down creature|[A-Z][a-z'-]+) )?spell you cast this turn (?:has affinity for (.+?)|costs \{(\d+|X)\} less to cast(?:, where X is (.+?) as this ability resolves)?)\.?$/i.exec(text);
+  if(nextSpell){
+   const kind=(nextSpell[1]||'any').toLowerCase();
+   const affinity=nextSpell[2]&&affinityCount(nextSpell[2]);
+   const measured=nextSpell[4]&&(/^CARDNAME['’]s power$/i.test(nextSpell[4])?{measure:'source-stat',value:'power'}:
+    countSpec(nextSpell[4].replace(/^the number of /i,''))||(/^the number of ([A-Z][a-z'-]+)s you control$/.exec(nextSpell[4])?.[1]||null));
+   if(affinity||measured||/^\d+$/.test(nextSpell[3]||'')){
+    const scope=['any','noncreature','instant or sorcery','face-down creature'].includes(kind)?kind:'subtype';
+    return {target:null,effects:[{t:'nextSpellDiscount',scope,subtype:scope==='subtype'?cap(kind):null,affinity,measured,n:Number(nextSpell[3])||0}]};
+   }
+  }
   const nextCreature=/^When you next cast a creature spell this turn, (?:that creature enters with an additional \+1\/\+1 counter on it|it gains haste until end of turn)\.?$/i.exec(text);
   if(nextCreature)return {target:null,effects:[{t:'temporaryEvent',phase:'cast',kind:'creature',once:true,r:{text,
    effects:[{t:'markSpellArrival',counter:/counter/i.test(text),haste:/haste/i.test(text)}]}}]};
@@ -2928,7 +2939,10 @@ export function createDeckLabServerEngine(){
   if(m=/^Landfall — Whenever a land (?:you control )?enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'landEntry',r:{...r,text:line}});}
   if(m=/^Afflict (\d+)$/.exec(line)){out.afflict=Number(m[1]);return true;}
   if(m=/^Heroic — Whenever you cast a spell that targets CARDNAME, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.heroic=r.effects;return true;}}
-  if(m=/^Whenever CARDNAME attacks, (.+)$/.exec(line)){r=effects(m[1]);if(r?.effects.some(e=>e.t==='offer'&&e.measuredPower))return hook({on:'blockEvent',attacks:true,r:{...r,text:line}});if(r&&!r.target){out.attacks=r.effects;return true;}if(r&&!out.attacksT){out.attacksT={...r,text:line};return true;}}
+  if(m=/^Whenever an? ([A-Z][a-z'-]+) or ([A-Z][a-z'-]+) you control attacks alone, (.+)$/.exec(line)){
+   const r=effects(m[3]);if(r&&!r.target)return hook({on:'subtypeAttacksAlone',types:[m[1],m[2]],r:{...r,text:line}});
+  }
+  if(m=/^Whenever CARDNAME attacks?, (.+)$/.exec(line)){r=effects(m[1]);if(r?.effects.some(e=>e.t==='nextSpellDiscount'||e.t==='offer'&&e.measuredPower))return hook({on:'blockEvent',attacks:true,r:{...r,text:line}});if(r&&!r.target){out.attacks=r.effects;return true;}if(r&&!out.attacksT){out.attacksT={...r,text:line};return true;}}
   if(m=/^Whenever CARDNAME deals combat damage to a player(?: or battle)?, (.+)$/.exec(line)){r=effects(m[1]);if(r){out.combatHit={...r,text:line};return true;}}
   if(m=/^At the beginning of (each opponent['’]s draw step|each player['’]s draw step|your draw step), (?:if ([^,]+), )?(.+)$/.exec(line)){
    const cond=m[2]?readCondition(m[2]):null,r=effects(m[3].replace(/\b(draws?) an additional card\b/,'$1 a card'));
@@ -6196,8 +6210,20 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const own=s.players[p].field.includes(card);
   return (!spec.owner||own===(spec.owner==='own'))&&matchesPermanent(s,card,spec);
  }
+ function nextDiscountMatches(rule,c){
+  const types=spellTypes(c);
+  switch(rule.scope){
+   case 'noncreature':return !/\bCreature\b/.test(types);
+   case 'instant or sorcery':return /\b(?:Instant|Sorcery)\b/.test(types);
+   case 'face-down creature':return !!c.faceDown&&/\bCreature\b/.test(types);
+   case 'subtype':return !support(c).isAdventure&&subtype(c,rule.subtype);
+   default:return true;
+  }
+ }
  function reduction(s,p,c,target,kicked){const prof=support(c),x=s.players[p];let n=kicked?(prof.bargainDiscount||0):0;const t=target&&!String(target).startsWith('player')?onField(s,target):null;
   for(const L of prof.less||[]){if((L.spellSpec||L.targetSpec)&&[].concat(target||[]).some(id=>matchesDiscountTarget(s,p,id,L)))n+=L.n;else if(L.count)n+=L.n*countOf(s,x,L.count,c);else if(L.targetMV!=null&&[].concat(target||[]).some(id=>{const card=onField(s,id);return card&&detainManaValue(card)===L.targetMV;}))n+=L.n;else if(L.cond&&meetsCondition(s,p,c,L.cond))n+=L.n;else if(L.each==='creature-all')n+=L.n*s.players.reduce((k,y)=>k+y.field.filter(isCreature).length,0);else if(L.each==='opponents')n+=L.n*s.players.filter((o,i)=>i!==p&&!o.eliminated).length;else if(L.each==='opponents-damaged')n+=L.n*s.players.filter((o,i)=>i!==p&&!o.eliminated&&s.hurt?.[i]===s.turn).length;else if(L.each==='permanent-colors')n+=L.n*new Set(x.field.flatMap(colorsOf)).size;else if(L.each==='artifact')n+=x.field.filter(f=>/\bArtifact\b/.test(f.type_line||'')).length;else if(L.each==='attacked')n+=L.n*(s.declaredAttackers?.turn===s.turn?s.declaredAttackers.ids.length:0);else if(L.each==='party')n+=L.n*['Cleric','Rogue','Warrior','Wizard'].filter(k=>x.field.some(f=>isCreature(f)&&subtype(f,k))).length;else if(L.priorSpell&&x.spellTurn===s.turn||L.target&&t&&(L.target==='tapped'?t.tapped:L.target==='attacking'?s.attackers.includes(t.id):Object.values(s.blocks||{}).flat().includes(t.id)))n+=L.n;}
+  for(const rule of x.nextSpellDiscounts||[])if(nextDiscountMatches(rule,c))
+   n+=rule.affinity?countOf(s,x,rule.affinity,c):rule.n;
   for(const {f,h} of hooksOf(x,'affinityGrant'))if(castMatches(h.kind,c,kicked))n+=countOf(s,x,h.count,f);
   for(const y of s.players)for(const f of y.field){const r=support(f).reduce;if(!r||y!==x&&!r.all||r.otherOwner&&(c.ownerSeat??c.owner??p)===p||r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))continue;if((r.color?cardColors(c).includes(r.color):castMatches(r.kind,c,false)&&!(r.pow&&!(Number(c.power)>=r.pow))))n+=r.n*(r.count?countOf(s,y,r.count,f):1);}return n;}
  function hasConvoke(s,p,c){return support(c).convoke||isCreature(c)&&s.players[p].field.some(f=>support(f).grantsCreatureConvoke);}
@@ -6910,6 +6936,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const fromZone=fromHand?'hand':fromGrave?'graveyard':fromTop?'library':x.commandZone?.includes(c)?'command':'exile';
   if(fromHand)x.handSpellTurn=s.turn;
   if(warp)s.warpCastTurn=s.turn;
+  if(x.nextSpellDiscounts)x.nextSpellDiscounts=x.nextSpellDiscounts.filter(rule=>!nextDiscountMatches(rule,c));
   x.spellsCast=x.spellTurn===s.turn?(x.spellsCast||0)+1:1;x.spellTurn=s.turn;
   {const mv=Number(c.cmc??manaValueOfCost(costOf(c)));if(!(x.bigCast?.turn===s.turn&&x.bigCast.mv>=mv))x.bigCast={turn:s.turn,mv};}
   const types=spellTypes(c);
@@ -9033,6 +9060,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(c&&c.entrySerial===e.entry)addCounters(s,c,{'+1/+1':1});
     continue;
    }
+   if(e.t==='nextSpellDiscount'){
+    const player=s.players[p],n=typeof e.measured==='string'?player.field.filter(card=>subtype(card,e.measured)).length:
+     e.measured?countOf(s,player,e.measured,source):e.n;
+    if(e.affinity||n>0)(player.nextSpellDiscounts||=[]).push({scope:e.scope,subtype:e.subtype,affinity:e.affinity,n});
+    continue;
+   }
    if(e.t==='protectNextSpell'){s.players[p].protectNextSpell=s.turn;continue;}
    if(e.t==='dethroneCounter'){
     const attacker=onField(s,e.id);
@@ -11076,7 +11109,7 @@ s.thatPlayer=dp;if(s.result)break;
   return !more||!eligible.some(c=>keep.has(c.id)&&!has(c,'optional-untap')&&(!isLand(c)||limits.lands==null||landCount<limits.lands));
  }
  function nextTurn(s){const previous=s.players[s.active];if(previous.tempCastTriggers)previous.tempCastTriggers=previous.tempCastTriggers.filter(t=>t.through>(previous.turnsTaken||0));closeTurnEffects(s);
-  for(const x of s.players)delete x.nextSpellCopies;
+  for(const x of s.players){delete x.nextSpellCopies;delete x.nextSpellDiscounts;}
   const queue=s.extraTurns||[];
   while(queue.length&&s.players[queue[0].seat].eliminated)queue.shift();
   const extra=queue.shift(),regular=s.turnResumeFrom??s.active;
@@ -11576,6 +11609,10 @@ s.thatPlayer=dp;if(s.result)break;
     if(/^firebending:\d+$/.test(k)&&has(c,k))queueRulesTrigger(s,p,c,{text:'Firebending',effects:[{t:'firebendingMana',n:Number(k.split(':')[1])}]});
    for(const h of support(c).hooks||[])if(h.on==='firebending')
     queueRulesTrigger(s,p,c,{text:'Firebending',effects:[{t:'firebendingMana',amount:h.amount,lastPower:pw(c)}]});
+  }
+  if(ids.length===1)for(const {f,h} of hooksOf(s.players[p],'subtypeAttacksAlone')){
+   const attacker=onField(s,ids[0]);
+   if(attacker&&h.types.some(type=>subtype(attacker,type)))queueRulesTrigger(s,p,f,h.r);
   }
   if(ids.length===1)for(const {f,h} of hooksOf(s.players[p],'attackAlone')){
    queueRulesTrigger(s,p,f,{target:null,text:h.text,effects:[{t:'pumpOne',id:ids[0],p:h.p,q:h.q,kw:h.kw}]});
