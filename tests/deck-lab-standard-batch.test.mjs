@@ -683,4 +683,42 @@ for(const left of [false,true]){
  aura.attachedTo=null;x.field.splice(x.field.indexOf(aura),1);E.check(s);E.check(s);
  assert.ok(E.has(drake,'flying'),'abilities return');
 }
+// Attack tokens that leave at end of combat; a token with its own printed name.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const h=put(s,0,creature('Harrier','{1}',2,2,"Whenever CARDNAME attacks, create a 2/2 colorless Robot artifact creature token that's tapped and attacking. Sacrifice that token at end of combat."));auto(h);
+ const life=y.life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[h.id]);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<40&&s.phase!=='main2';i++)step();
+ assert.equal(y.life,life-4,'robot hit too');
+ for(let i=0;i<4&&x.field.some(c=>c.name.startsWith('Robot'));i++)both(s);
+ assert.ok(!x.field.some(c=>c.name.startsWith('Robot')),'robot gone after combat');
+ const b=put(s,0,{name:'Boulder Call',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a 2/1 colorless Construct artifact creature token with flying named Ballistic Boulder.'},'hand');auto(b);
+ E.cast(s,0,b.id);both(s);
+ const t=x.field.find(c=>c.name==='Ballistic Boulder');assert.ok(t,'named token');assert.ok(E.has(t,'flying'));assert.match(t.type_line,/Construct/);
+}
+// "if you've cast a spell with mana value 4 or greater this turn" and "if you put a counter on a creature this turn"
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const rhino=put(s,0,creature('Rhino','{1}',3,3,"Whenever CARDNAME attacks, if you've cast a spell with mana value 4 or greater this turn, draw a card."));auto(rhino);
+ const tar=put(s,0,{name:'Tarfire',type_line:'Enchantment',mana_cost:'{1}',oracle_text:'At the beginning of each end step, if you put a counter on a creature this turn, CARDNAME deals 2 damage to each opponent.'});auto(tar);
+ const big=put(s,0,{name:'Big Grow',type_line:'Sorcery',mana_cost:'{0}',cmc:4,oracle_text:'Put a +1/+1 counter on target creature you control.'},'hand');
+ E.cast(s,0,big.id,rhino.id);both(s);
+ const hand=x.hand.length,life=y.life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[rhino.id]);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand+1,'big spell draw');
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<60&&s.phase!=='end';i++)step();
+ for(let i=0;i<4;i++)both(s);
+ assert.equal(y.life,life-4-2,'combat plus tarfire');
+}
+{
+ const s=table(),x=s.players[0];
+ const rhino=put(s,0,creature('Rhino','{1}',3,3,"Whenever CARDNAME attacks, if you've cast a spell with mana value 4 or greater this turn, draw a card."));
+ const small=put(s,0,{name:'Small',type_line:'Sorcery',mana_cost:'{0}',cmc:2,oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,small.id);both(s);
+ const hand=x.hand.length;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[rhino.id]);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand,'no draw');
+}
 console.log('deck-lab standard batch ok');

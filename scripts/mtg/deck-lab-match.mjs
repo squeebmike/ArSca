@@ -1346,6 +1346,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function effects(text){
   const bare=text.replace(/(^|\. )(?:Fathomless descent — |Delirium — (?=If ))/gi,'$1');
   if(bare!==text)return effects(bare);
+  // A creature token with its own name: same token, printed name kept (2026-12-15).
+  {const nm=/^(.*?\bcreature tokens? (?:with [a-z, ]+? )?)named ([A-Z][\w'’ ]*?[a-z])((?: that['’]s| that are)? tapped and attacking)?(\..*)$/.exec(text);
+   if(nm&&!/"/.test(nm[1])){const r=effects(nm[1].trimEnd()+(nm[3]||'')+nm[4]);if(r){const i=r.effects.findIndex(e=>e.t==='tokens');
+    if(i>=0&&r.effects.filter(e=>e.t==='tokens').length===1)return {...r,effects:r.effects.map((e,j)=>j===i?{...e,named:nm[2]}:e)};}}}
   // Same rules, other words (2026-12-15): each rewrite says exactly what the printed sentence says.
   const plain=text
    .replace(/(^|\. )(Investigate|Proliferate|Populate) twice\./gi,'$1$2. $2.')
@@ -1369,12 +1373,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(base?.e.t==='pump'&&typeof base.target==='string'&&kw)return {target:base.target,effects:[{...base.e,kw:[...base.e.kw,...kw]},
      {t:'grantDeathReturn',tapped:!!grant[5],counter:!!grant[6]}]};}}
   // Token riders: tapped and attacking, attach this Equipment to it, leave at the next end step (2026-12-15).
-  {const rider=/^(Create (?:a|an|one|two|three|\d+) .+? creature tokens?(?: with [^"]+?)?)( that(?:['’]s| are) tapped and attacking)?(?:(?:, then| and) (attach CARDNAME to it))?\.( (?:It|That token) gains haste until end of turn\.)?(?: (Sacrifice|Exile) (?:it|that token|them|those tokens) at the beginning of (the|your) next end step\.)?$/i.exec(text);
+  {const rider=/^(Create (?:a|an|one|two|three|\d+) .+? creature tokens?(?: with [^"]+?)?)( that(?:['’]s| are) tapped and attacking)?(?:(?:, then| and) (attach CARDNAME to it))?\.( (?:It|That token) gains haste until end of turn\.)?(?: (Sacrifice|Exile) (?:it|that token|them|those tokens) at (?:the beginning of (the|your) next end step|(end of combat))\.)?$/i.exec(text);
    // A token that gains haste only for the turn is accepted only when it also leaves at the end step.
    const hasty=!!rider?.[4];if(rider)rider.splice(4,1);
    if(rider&&(!hasty||rider[4])&&(rider[2]||rider[3]||rider[4])){const base=effect(rider[1]);
     if(base?.e.t==='tokens'&&!base.target)return {target:null,effects:[{...base.e,...(hasty?{kw:[...(base.e.kw||[]),'haste']}:{}),...(rider[2]?{tapped:true,attacking:true}:{}),...(rider[3]?{attachSelf:true}:{}),
-     ...(rider[4]?{departure:{zone:/^exile/i.test(rider[4])?'exile':'graveyard',selfEnd:/^your$/i.test(rider[5])}}:{})}]};}}
+     ...(rider[4]?{departure:{zone:/^exile/i.test(rider[4])?'exile':'graveyard',selfEnd:/^your$/i.test(rider[5]),...(rider[6]?{endCombat:true}:{})}}:{})}]};}}
   if(/^Double target creature['’]s power until end of turn\.?$/i.test(text))
    return {target:'creature',effects:[{t:'pump',p:COUNT,q:0,kw:[],doubled:true,countSpec:{measure:'target-stat',value:'power'}}]};
   if(/^Double CARDNAME['’]s power until end of turn\.?$/i.test(text))
@@ -2476,6 +2480,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^you(?:['’]ve)? gained life this turn$/i.test(text))return {kind:'gainedLife',n:1};
   if(/^a creature died this turn$/i.test(text))return {kind:'creatureDied'};
   if(/^a creature died under your control this turn$/i.test(text))return {kind:'ownCreatureDied'};
+  if(m=/^you['’]ve cast a spell with mana value (\d+) or greater this turn$/i.exec(text))return {kind:'bigCast',n:Number(m[1])};
+  if(/^you put a counter on a creature this turn$/i.test(text))return {kind:'counterPut',creature:true};
+  if(/^you put a counter on CARDNAME this turn$/i.test(text))return {kind:'counterPut',self:true};
+  if(/^it['’]s your main phase$/i.test(text))return {kind:'yourMain'};
   if(m=/^you don['’]t control another (.+)$/i.exec(text)){const r=readCondition('you control another '+m[1]);if(r?.kind==='countCondition')return {...r,invert:!r.invert};}
   if(m=/^(two|three|four|\d+) or more (creature|artifact|land|enchantment)s entered the battlefield under your control this turn$/i.exec(text))return {kind:'permEnteredCount',n:num(m[1]),type:m[2].toLowerCase()};
   if(/^CARDNAME attacked this turn$/i.test(text))return {kind:'selfAttacked'};
@@ -6449,6 +6457,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   need=need.filter(sym=>{const i=left.findIndex(f=>sym.split('/').some(k=>manaColors(f).includes(k)));if(i<0)return true;left.splice(i,1);return false;});return Math.min(need.length,pains.length);}
  function addedCounters(s,c,adds){
   if(c.addingEntryCounters)return;
+  if(Object.values(adds||{}).some(n=>n>0)){c.counterPutTurn=s.turn;const q=s.players.findIndex(x=>x.field.includes(c));if(q>=0&&isCreature(c))s.players[q].counterCreatureTurn=s.turn;}
   {const p=s.players.findIndex(x=>x.field.includes(c));if(p>=0)for(const {f,h} of hooksOf(s.players[p],'otherCounterAdded'))
    if((h.key==='*'?Object.values(adds||{}).some(n=>n>0):adds?.[h.key]>0)&&!(h.other&&f.id===c.id)&&matchesPermanent(s,c,h.spec))(s.tapTriggers||=[]).push({p,source:f,r:h.r});}
   const hooks=(support(c).hooks||[]).filter(h=>h.on==='counterAdded'&&(h.key==='*'?Object.values(adds||{}).some(n=>n>0):adds?.[h.key]>0));
@@ -6801,6 +6810,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(fromHand)x.handSpellTurn=s.turn;
   if(warp)s.warpCastTurn=s.turn;
   x.spellsCast=x.spellTurn===s.turn?(x.spellsCast||0)+1:1;x.spellTurn=s.turn;
+  {const mv=Number(c.cmc??manaValueOfCost(costOf(c)));if(!(x.bigCast?.turn===s.turn&&x.bigCast.mv>=mv))x.bigCast={turn:s.turn,mv};}
   const types=spellTypes(c);
   if(!/\bCreature\b/.test(types))x.noncreatureCastTurn=s.turn;else x.creatureCastTurn=s.turn;
   if(!/\bArtifact\b/.test(types))x.nonartifactTurn=s.turn;
@@ -9953,6 +9963,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'otherColorCreature': return x.field.some(c=>c!==source&&isCreature(c)&&(cond.colorless?!colorsOf(c).length:colorsOf(c).includes(cond.color)));
    case 'creatureDied': return s.diedCount?.turn===s.turn;
    case 'ownCreatureDied': return x.creaturesDied?.turn===s.turn;
+   case 'bigCast': return x.bigCast?.turn===s.turn&&x.bigCast.mv>=cond.n;
+   case 'counterPut': return cond.self?source?.counterPutTurn===s.turn:x.counterCreatureTurn===s.turn;
+   case 'yourMain': return s.active===p&&/^main/.test(s.phase);
    case 'permEnteredCount': return x.permArrivals?.turn===s.turn&&x.permArrivals.types.filter(t=>new RegExp('\\b'+cond.type+'\\b','i').test(t)).length>=cond.n;
    case 'selfAttacked': return source?.attackedTurn===s.turn;
    case 'graveLeft': return x.graveLeftTurn===s.turn;
@@ -10731,6 +10744,11 @@ s.thatPlayer=dp;if(s.result)break;
    if(r.phase==='begin-combat')queueRulesTrigger(s,s.active,c,r);
   if(s.phase==='begin-combat')for(const {f,h} of hooksOf(s.players[s.active],'evidenceActionCombat'))queueRulesTrigger(s,s.active,f,h.r);
   for(const {f,h} of hooksOf(s.players[s.active],'blightPhase'))if(h.phase===s.phase)queueRulesTrigger(s,s.active,f,h.r);
+  if(!s.result&&s.phase==='end-combat'&&s.departures?.some(d=>d.endCombat)){
+   const due=s.departures.filter(d=>d.endCombat);s.departures=s.departures.filter(d=>!d.endCombat);
+   for(const d of due){const card=onField(s,d.id);if(card?.entrySerial===d.entry&&!s.players[d.p].eliminated)queueRulesTrigger(s,d.p,card,{text:'The token leaves at end of combat.',
+    effects:[{t:'departInstance',id:d.id,entry:d.entry,zone:d.zone,controllerOnly:d.controllerOnly}]});}
+  }
   if(!s.result&&s.phase==='end-combat'&&s.myriadGroups?.length){
    for(const group of s.myriadGroups)if(!s.players[group.p].eliminated)
     queueRulesTrigger(s,group.p,group.source,{text:'Exile the Myriad tokens.',effects:[{t:'expireMyriad',ids:group.ids}]});
