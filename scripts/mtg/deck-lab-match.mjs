@@ -692,6 +692,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'mass',how:m[1].toLowerCase(),ts:[m[2].toLowerCase().replace(' permanent','')]}};
   if(m=/^(destroy|exile) all (creatures|artifacts|enchantments|planeswalkers|nonland permanents|artifacts and enchantments|creatures and planeswalkers|artifacts, creatures, and enchantments)$/i.exec(t))return {e:{t:'mass',how:m[1].toLowerCase(),ts:m[2].toLowerCase().replace(/nonland permanents/,'nonland').replace(/s\b/g,'').split(/, and |, | and /)}};
   if(/^choose a creature type$/i.test(t))return {e:{t:'chooseTribe'}};
+  // "Create a Food token or a Treasure token." — yes makes the first, no makes the second (2026-12-15).
+  if(m=/^create an? (Food|Treasure|Clue|Blood|Map|Lander) token or an? (Food|Treasure|Clue|Blood|Map|Lander) token$/i.exec(t))
+   return {e:{t:'payOffer',cost:'',life:0,label:'Create a '+m[1]+' token (otherwise a '+m[2]+' token)',reward:{effects:[{t:'artifactTokens',n:1,kind:m[1]}]},decline:[{t:'artifactTokens',n:1,kind:m[2]}]}};
   if(m=/^if you control a creature with power (\d+) or greater, (.+)$/i.exec(t)){const r=effects(m[2]);if(r&&!r.target)return {e:{t:'ifPow',n:Number(m[1]),effects:r.effects}};}
   if(/^then if you control four or more lands, untap that land$/i.test(t))return {e:{t:'untapFetched',n:4}};
   if(m=/^each opponent loses X life, where X is your devotion to (white|blue|black|red|green)$/i.exec(t))return {e:{t:'devDrain',color:{white:'W',blue:'U',black:'B',red:'R',green:'G'}[m[1].toLowerCase()]}};
@@ -936,6 +939,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {target:counter?'spell-controller-gy':'creature-controller-gy',e:{t:counter?'counter':'destroy'}};
   }
   if(m=/^exile (?:up to one )?target (artifact|enchantment|creature|nonland permanent|permanent)(?:,? (?:or )?(artifact|enchantment|creature|planeswalker))?(?:,? or (artifact|enchantment|creature|planeswalker))? (?:an opponent controls|you don't control) until CARDNAME leaves the battlefield$/i.exec(t))return {e:{t:'exileUntil'},target:'perm-opp:'+[m[1],m[2],m[3]].filter(Boolean).map(x=>x.toLowerCase().replace(' permanent','')).join(',')};
+  // Any other filter: "Exile up to one target non-Assassin creature until CARDNAME leaves the battlefield." (2026-12-15)
+  if(m=/^exile (up to one )?(other |another )?target (.+?) until CARDNAME leaves the battlefield$/i.exec(t)){
+   const target=permanentTarget((m[2]?'other ':'')+m[3]);
+   if(target)return {e:{t:'exileUntil'},target:m[1]?['?'+target]:target,optional:!!m[1]};
+  }
   if(/^learn$/i.test(t))return {e:{t:'learn'}};
   if(m=/^put (.+?) on (?:each|all) (.+)$/i.exec(t)){
    const counts=readCounters(m[1]),noun=m[2].replace(/\b(creatures|lands|artifacts|enchantments|permanents|tokens|planeswalkers)\b/gi,w=>w.slice(0,-1));

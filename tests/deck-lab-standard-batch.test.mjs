@@ -405,4 +405,20 @@ for(const [rule,good,bad] of [
  const pot=put(s,0,{name:'Pot',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{0}, Sacrifice CARDNAME: You gain 1 life.'});E.activate(s,0,pot.id,0);both(s);
  E.activate(s,0,satchel.id,0);both(s);assert.ok(x.field.some(c=>c.token&&/Thopter/.test(c.name+c.type_line)));
 }
+// "Create a Food token or a Treasure token." is a yes/no choice.
+for(const pick of [true,false]){
+ const s=table(),x=s.players[0];
+ const spell=put(s,0,{name:'Snack or Coin',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a Food token or a Treasure token.'},'hand');
+ auto(spell);E.cast(s,0,spell.id);both(s);
+ assert.equal(s.pending?.mode,'payOffer');E.lookDone(s,0,pick?['pay']:[]);
+ assert.equal(x.field.filter(c=>c.name===(pick?'Food':'Treasure')).length,1);
+ assert.equal(x.field.filter(c=>c.name===(pick?'Treasure':'Food')).length,0);
+}
+// "Exile up to one target non-Assassin creature until CARDNAME leaves the battlefield."
+{
+ const s=table(),y=s.players[1];
+ const stalker=put(s,0,{name:'Fate Stalker',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Exile up to one target non-Assassin creature until CARDNAME leaves the battlefield.'});
+ const r=E.support(stalker);assert.notEqual(r.kind,'manual');
+ const sp=JSON.parse(String(r.target?.[0]||r.target).replace(/^\?/,'').slice(12));assert.equal(sp.parts[0].qualifier,'non-assassin');
+}
 console.log('deck-lab standard batch ok');
