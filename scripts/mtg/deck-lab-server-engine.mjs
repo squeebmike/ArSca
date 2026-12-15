@@ -2335,6 +2335,9 @@ export function createDeckLabServerEngine(){
    return {p:0,q:0,kw};
   }
   if(/^Enchanted (?:creature|permanent|artifact|land) doesn['’]t untap during its controller['’]s untap step\.$/.test(line))return {p:0,q:0,kw:['no-untap']};
+  // "Enchanted creature [gets -N/-0 and] loses all abilities [and doesn't untap …]" (2026-12-15).
+  if(m=/^Enchanted (?:creature|permanent) (?:gets ([+-]\d+)\/([+-]\d+) and )?loses all abilities(?: and (doesn['’]t untap during its controller['’]s untap step|can['’]t become untapped))?\.$/.exec(line))
+   return {p:Number(m[1]||0),q:Number(m[2]||0),kw:m[3]?['no-untap']:[],loseAll:true};
   if(m=/^Enchanted creature can['’]t (attack or block|attack|block)\.$/.exec(line))return {p:0,q:0,kw:m[1]==='block'?['cant-block']:m[1]==='attack'?['cant-attack']:['cant-attack','cant-block']};
   return null;}
  function lordLine(line){let m,kw=[];
@@ -4495,8 +4498,8 @@ export function createDeckLabServerEngine(){
      }
      const death=/^(?:When|Whenever) enchanted creature dies, (.+)$/.exec(line);
      if(aura&&death){
-      const rescue=/^return that card (?:to its owner['’]s hand|to the battlefield under (?:your|its owner['’]s) control)\.$/i.exec(death[1]);
-      const r=rescue?{effects:[{t:'recoverEnchanted',to:/ hand/i.test(rescue[0])?'hand':'field',owner:!/ under your control/i.test(rescue[0])}]}:effects(death[1]);
+      const rescue=/^return (?:that card|it) (?:to its owner['’]s hand|to the battlefield (?:tapped )?under (?:your|its owner['’]s) control)\.$/i.exec(death[1]);
+      const r=rescue?{effects:[{t:'recoverEnchanted',to:/ hand/i.test(rescue[0])?'hand':'field',owner:!/ under your control/i.test(rescue[0]),tapped:/ tapped /i.test(rescue[0])}]}:effects(death[1]);
       if(r){attachmentDeaths.push({...r,text:line});continue;}
      }
      if(!aura){let mm=/^Whenever equipped creature dies, (.+)$/.exec(line),r=mm&&effects(mm[1]);if(r&&!r.target){eqDies=r.effects;continue;}mm=/^Whenever equipped creature deals combat damage to a player, (.+)$/.exec(line);r=mm&&effects(mm[1]);if(r){eqHit={...r,text:line};continue;}}
@@ -4508,7 +4511,7 @@ export function createDeckLabServerEngine(){
       (linked[1]==='attacks'?attachmentAttacks:attachmentHits).push({...copied,text:line});continue;
      }
      if(granted)attachmentGrants.push(...granted.grants);
-     const b=granted?.bonus||bonusLine(line);if(b){bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;if(b.goad)bonus.goad=true;if(b.types?.length)(bonus.types||=[]).push(...b.types);if(b.allTypes)bonus.allTypes=true;continue;}
+     const b=granted?.bonus||bonusLine(line);if(b){bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;if(b.goad)bonus.goad=true;if(b.types?.length)(bonus.types||=[]).push(...b.types);if(b.allTypes)bonus.allTypes=true;if(b.loseAll)bonus.loseAll=true;continue;}
      // Other triggered lines on Auras/Equipment: keep them only when they become plain hooks (2026-12-15).
      if(!granted&&/^(?:[A-Z][\w ]+ — )?(?:Whenever|At the beginning)/.test(line)){const probe={hooks:[...(attachmentRules.hooks||[])]};if(permanentLine(line,probe)&&Object.keys(probe).every(k=>k==='hooks')&&probe.hooks.length>(attachmentRules.hooks||[]).length){attachmentRules.hooks=probe.hooks;continue;}}
      if(!granted)unknown.push(line);}
@@ -4714,6 +4717,7 @@ export function createDeckLabServerEngine(){
   return manual('Card type not automated yet');
  }
  function support(c){
+  if(c.abilitiesLost){const base=printedSupport(c);if(base.kind!=='manual')return {kind:base.kind,as:base.as,kw:[],mana:[],lords:[],hooks:[],abilities:[],effects:[],etb:[],bonus:{p:0,q:0,kw:[]},lostAll:true};}
   const p=printedSupport(c),grants=[...(c.backupGrants||[]),...(c.attachmentGrants||[])];
   if(!grants.length&&!c.walkerGrants?.length)return p;
   return {...p,abilities:[...(p.abilities||[]),...grants.flatMap(g=>g.abilities),...(c.walkerGrants||[])]};
@@ -5701,12 +5705,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(Object.entries(c.detained||{}).some(([seat,until])=>!s.players[seat].eliminated&&(s.players[seat].turnsTaken||0)<until))
     kw.push('cant-attack','cant-block','cant-activate');
-  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[])];}}
+  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[])];c.abilitiesLost=false;}}
   for(const a of s.players[s.active].field){
    const bonus=a.attachedTo&&support(a).ownTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
-  for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));}}}
+  for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));}}}
  const permIs=(c,ts)=>ts.some(k=>k==='snow-or-colorless-land'?isLand(c)&&(/\bSnow\b/.test(sourceTypes(c))||support(c).colors?.includes('C')||manaColors(c).includes('C')):k==='permanent'||k==='token'&&c.token||k==='flier'&&isCreature(c)&&has(c,'flying')||(k==='nonland'?!isLand(c):k==='creature'?isCreature(c):k==='artifact'?/\bArtifact\b/.test(sourceTypes(c).split('—')[0]):new RegExp('\\b'+k+'\\b','i').test(String(c.type_line||'').split(' // ')[0])));
  // Every legal target for a card's one target (hexproof: not by opponents).
  // A modal spell's target depends on the chosen mode.
@@ -9106,7 +9110,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='recoverEnchanted'){
     const g=inGy(s,e.card);
     if(g&&g.c.graveEntry===e.graveEntry){
-     const instruction=e.to==='hand'?{t:'regrow'}:{t:'reanimate',owner:e.owner};
+     const instruction=e.to==='hand'?{t:'regrow'}:{t:'reanimate',owner:e.owner,tapped:!!e.tapped};
      apply(s,p,source,[instruction],e.card);
      if(s.pending)return;
     }

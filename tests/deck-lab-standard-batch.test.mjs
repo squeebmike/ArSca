@@ -661,4 +661,26 @@ for(const left of [false,true]){
  const g=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature you control.'},'hand');E.cast(s,0,g.id,hero.id);while(s.stack.length||s.tapTriggers?.length)both(s);
  assert.equal(pantry.counters?.supply,1);
 }
+// "When enchanted creature dies, return it to the battlefield tapped under its owner's control."
+{
+ const s=table(),x=s.players[0];
+ const pal=put(s,0,creature('Pal','{1}',2,2));
+ const aura=put(s,0,{name:'Fortitude',type_line:'Enchantment — Aura',mana_cost:'{G}',oracle_text:"Enchant creature\nEnchanted creature gets +0/+1.\nWhen enchanted creature dies, return it to the battlefield tapped under its owner's control."});auto(aura);aura.attachedTo=pal.id;E.check(s);
+ const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,pal.id);while(s.stack.length||s.pending)both(s);
+ const back=x.field.find(c=>c.id===pal.id);assert.ok(back,'returned');assert.equal(back.tapped,true);
+}
+// "Enchanted creature gets -3/-0 and loses all abilities." and "loses all abilities and doesn't untap …"
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const drake=put(s,1,creature('Drake','{1}',4,4,'Flying\nWhenever you gain life, put a +1/+1 counter on CARDNAME.'));
+ const aura=put(s,0,{name:'Domination',type_line:'Enchantment — Aura',mana_cost:'{1}',oracle_text:'Enchant creature\nEnchanted creature gets -3/-0 and loses all abilities.'});auto(aura);aura.attachedTo=drake.id;E.check(s);E.check(s);
+ assert.equal(E.pw(drake),1);assert.ok(!E.has(drake,'flying'));
+ const g=put(s,1,{name:'Balm',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 2 life.'},'hand');s.priority=1;E.cast(s,1,g.id);while(s.stack.length)both(s);
+ assert.ok(!drake.counters?.['+1/+1'],'trigger lost');
+ const rock=put(s,1,creature('Rock','{1}',2,2));rock.tapped=true;
+ const frost=put(s,0,{name:'Stop',type_line:'Enchantment — Aura',mana_cost:'{1}',oracle_text:"Enchant permanent\nEnchanted permanent loses all abilities and doesn't untap during its controller's untap step."});auto(frost);frost.attachedTo=rock.id;E.check(s);
+ assert.ok(E.has(rock,'no-untap'));
+ aura.attachedTo=null;x.field.splice(x.field.indexOf(aura),1);E.check(s);E.check(s);
+ assert.ok(E.has(drake,'flying'),'abilities return');
+}
 console.log('deck-lab standard batch ok');
