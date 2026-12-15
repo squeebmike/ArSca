@@ -572,4 +572,28 @@ for(const died of [true,false]){
  s.phase='main2';s.priority=0;s.passes=0;while(s.phase!=='end')both(s);while(s.stack.length||s.pending)both(s);
  assert.equal(a.counters?.['+1/+1'],1);assert.ok(!van.counters?.['+1/+1']);
 }
+// "Whenever CARDNAME attacks, if you don't control another Dinosaur, put a stun counter on it."
+for(const pal of [false,true]){
+ const s=table();
+ const ham=put(s,0,creature('Hammerskull','{1}',6,6,"Whenever CARDNAME attacks, if you don't control another Dinosaur, put a stun counter on it.",'Creature — Dinosaur'));auto(ham);
+ if(pal)put(s,0,creature('Pal','{1}',1,1,'','Creature — Dinosaur'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[ham.id]);while(s.stack.length)both(s);
+ assert.equal(ham.counters?.stun||0,pal?0:1);
+}
+// "At the beginning of your end step, if two or more creatures entered the battlefield under your control this turn, you draw a card and gain 2 life."
+for(const n of [1,2]){
+ const s=table(),x=s.players[0];
+ const sp=put(s,0,creature('Spider','{1}',2,2,'At the beginning of your end step, if two or more creatures entered the battlefield under your control this turn, you draw a card and gain 2 life.'));auto(sp);
+ for(let i=0;i<n;i++){const c=put(s,0,creature('Kid'+i,'{0}',1,1),'hand');E.cast(s,0,c.id);while(s.stack.length)both(s);}
+ const life=x.life;s.phase='main2';s.priority=0;s.passes=0;while(s.phase!=='end')both(s);while(s.stack.length||s.pending)both(s);
+ assert.equal(x.life-life,n>=2?2:0);
+}
+// "Whenever CARDNAME attacks, Dinosaurs you control other than CARDNAME get +1/+1 and gain flying until end of turn."
+{
+ const s=table();
+ const tri=put(s,0,creature('Triceraton','{1}',3,3,'Whenever CARDNAME attacks, Dinosaurs you control other than CARDNAME get +1/+1 and gain flying until end of turn.','Creature — Dinosaur'));auto(tri);
+ const d=put(s,0,creature('Dino','{1}',2,2,'','Creature — Dinosaur'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[tri.id]);while(s.stack.length)both(s);E.check(s);
+ assert.equal(E.pw(d),3);assert.ok(E.has(d,'flying'));assert.equal(E.pw(tri),3);
+}
 console.log('deck-lab standard batch ok');

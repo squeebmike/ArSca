@@ -1350,6 +1350,9 @@ export function createDeckLabServerEngine(){
    .replace(/(^|\. )Each opponent discards a card and loses (\d+) life\./i,'$1Each opponent discards a card. Each opponent loses $2 life.')
    .replace(/\bon each of up to (two|three) other target creatures\b/i,'on each of up to $1 target other creatures')
    .replace(/\beach (creature|permanent) you control other than CARDNAME\b/gi,'each other $1 you control')
+   .replace(/^([A-Z][a-z]+s) you control other than CARDNAME get /,'other $1 you control get ')
+   .replace(/\bup to one target player mills\b/i,'target player mills')
+   .replace(/\b(destroy target [a-z ]+?) that player controls\b/i,'$1 an opponent controls')
    .replace(/^CARDNAME gets ([+-]\d+\/[+-]\d+) until end of turn and deals (\d+) damage to (each opponent|each creature your opponents control)\.$/i,'CARDNAME gets $1 until end of turn. CARDNAME deals $2 damage to $3.');
   {const selfHit=/^CARDNAME deals (\d+) damage to (any target|target creature|target player or planeswalker|target opponent) and (\d+) damage to you\.$/i.exec(plain);
    if(selfHit){const r=effects('CARDNAME deals '+selfHit[1]+' damage to '+selfHit[2]+'.');if(r&&typeof r.target==='string')return {...r,effects:[...r.effects,{t:'damage',n:Number(selfHit[3]),who:'you'}]};}
@@ -2360,7 +2363,7 @@ export function createDeckLabServerEngine(){
  // Triggers and statics any permanent can have. Returns true when the line was understood (and stored on out).
  function readCondition(text){
   let m;
-  text=text.trim().replace(/^(?:he|she|it)['’]s (?=(?:equipped|enchanted|modified|untapped|tapped)\b)/i,'CARDNAME is ').replace(/^(?:he|she|it) (is|has)\b/i,'CARDNAME $1');
+  text=text.trim().replace(/^there['’]s (?=an? )/i,'there is ').replace(/^(?:he|she|it)['’]s (?=(?:equipped|enchanted|modified|untapped|tapped)\b)/i,'CARDNAME is ').replace(/^(?:he|she|it) (is|has)\b/i,'CARDNAME $1');
   if(m=/^an opponent has cast an? ((?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))*) spell this turn$/i.exec(text))
    return {kind:'opponentCastColor',colors:m[1].toLowerCase().split(' or ').map(color=>COLOR_OF[color])};
   if(m=/^(?:X|9999) is (\w+) or (more|less)$/i.exec(text)){
@@ -2467,6 +2470,9 @@ export function createDeckLabServerEngine(){
   if(/^you(?:['’]ve)? gained life this turn$/i.test(text))return {kind:'gainedLife',n:1};
   if(/^a creature died this turn$/i.test(text))return {kind:'creatureDied'};
   if(/^a creature died under your control this turn$/i.test(text))return {kind:'ownCreatureDied'};
+  if(m=/^you don['’]t control another (.+)$/i.exec(text)){const r=readCondition('you control another '+m[1]);if(r?.kind==='countCondition')return {...r,invert:!r.invert};}
+  if(m=/^(two|three|four|\d+) or more (creature|artifact|land|enchantment)s entered the battlefield under your control this turn$/i.exec(text))return {kind:'permEnteredCount',n:num(m[1]),type:m[2].toLowerCase()};
+  if(/^CARDNAME attacked this turn$/i.test(text))return {kind:'selfAttacked'};
   if(m=/^you(?:['’]ve)? gained (\d+) or more life this turn$/i.exec(text))return {kind:'gainedLife',n:Number(m[1])};
   if(m=/^you['’]ve cast (two|three|four|five|\d+) or more instant and sorcery spells this turn$/i.exec(text))return {kind:'instantSorceryCount',n:num(m[1])};
   if(m=/^(two|three|four|five|\d+) or more sources you controlled dealt damage this turn$/i.exec(text))return {kind:'damageSources',n:num(m[1])};
@@ -9926,6 +9932,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'otherColorCreature': return x.field.some(c=>c!==source&&isCreature(c)&&(cond.colorless?!colorsOf(c).length:colorsOf(c).includes(cond.color)));
    case 'creatureDied': return s.diedCount?.turn===s.turn;
    case 'ownCreatureDied': return x.creaturesDied?.turn===s.turn;
+   case 'permEnteredCount': return x.permArrivals?.turn===s.turn&&x.permArrivals.types.filter(t=>new RegExp('\\b'+cond.type+'\\b','i').test(t)).length>=cond.n;
+   case 'selfAttacked': return source?.attackedTurn===s.turn;
    case 'opponentLostLife': return s.players.some(y=>y!==x&&y.lifeLostTurn===s.turn);
    case 'lifeChanged': return x.lifeLostTurn===s.turn||x.lifeGained?.turn===s.turn;
    case 'lostLife': return x.lifeLostTurn===s.turn;
