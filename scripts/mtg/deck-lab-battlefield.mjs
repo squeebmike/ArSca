@@ -151,7 +151,7 @@ function renderCasting(add){
   }else{// Tap modes on and off, then confirm.
    const sel=intent.modeSel||(intent.modeSel=[]);$('dl-prompt').textContent=(prof.spree?'Spree · choose one or more (each adds its cost)':lo===2?'Choose two':lo===hi?'Choose '+lo:hi>2?'Choose one or more':'Choose one or both')+' · '+c.name;
    prof.modes.forEach((m,i)=>{add((sel.includes(i)?'✓ ':'')+m.text,()=>{intent.modeSel=sel.includes(i)?sel.filter(x=>x!==i):[...sel,i];render();});const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i)&&!sel.includes(i);});
-   add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel,undefined,hi)||!!prof.modeCondition&&!Engine.hasTargets(state,0,c,sel);}
+   add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel,undefined,hi)||!!(prof.modeCondition||prof.dualModes)&&!Engine.hasTargets(state,0,c,sel);}
   if(prof.entwine){
    const all=prof.modes.map((_,i)=>i);
    add('Entwine '+prof.entwine+' · Choose all modes',()=>chooseMode(c,all));

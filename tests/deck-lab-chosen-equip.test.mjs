@@ -736,6 +736,65 @@ for(const sacrifice of [false,true]){
  assert.ok(x.graveyard.includes(cost));assert.ok(x.field.includes(body));assert.equal(E.pw(body),1);assert.equal(E.tg(body),2);
 }
 
+// Both Epic Fight modes may share a target. The first mode's boost applies before the fight.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,mountain,6);
+ const fighter=put(s,0,elf('Fighter')),enemy=put(s,1,elf('Enemy',3,3));
+ const spell=put(s,0,{name:'Epic Fight',type_line:'Sorcery',mana_cost:'{4}{R}',keywords:['Double','Fight'],
+  oracle_text:"Choose one or both —\n• Double target creature's power and toughness until end of turn.\n• Target creature you control fights target creature an opponent controls."},'hand');
+ assert.equal(kind(spell),'spell');
+ assert.equal(E.modesOk(E.support(spell),[0,1]),true);
+ assert.ok(E.targets(s,0,spell,[0,1],false,[fighter.id]).includes(fighter.id));
+ E.cast(s,0,spell.id,[fighter.id,fighter.id,enemy.id],null,{mode:[0,1]});both(s);
+ assert.ok(x.field.includes(fighter));assert.equal(E.pw(fighter),4);assert.equal(E.tg(fighter),4);
+ assert.equal(fighter.damage,3);assert.ok(y.graveyard.includes(enemy));
+}
+
+// Dragonclaw Strike can omit its fight target and still double the friendly creature.
+{
+ const s=table(),fighter=put(s,0,elf('Fighter',3,2));
+ const spell=put(s,0,{name:'Dragonclaw Strike',type_line:'Sorcery',mana_cost:'{0}',keywords:['Double','Fight'],
+  oracle_text:'Double the power and toughness of target creature you control until end of turn. Then it fights up to one target creature an opponent controls.'},'hand');
+ assert.equal(kind(spell),'spell');
+ E.cast(s,0,spell.id,[fighter.id,null]);both(s);
+ assert.equal(E.pw(fighter),6);assert.equal(E.tg(fighter),4);
+}
+
+// Triple uses the current signed power and toughness, including counters and prior effects.
+{
+ const s=table();lands(s,0,forest,10);
+ const target=put(s,0,elf('Fighter',1,4),'field',{boost:-3,tboost:3,counters:{'+1/+1':1}});
+ const spell=put(s,0,{name:"Tifa's Limit Break",type_line:'Instant',mana_cost:'{G}',
+  keywords:['Triple','Final Heaven','Meteor Strikes','Somersault','Tiered','Double'],
+  oracle_text:"Tiered\n• Somersault — {0} — Target creature gets +2/+2 until end of turn.\n• Meteor Strikes — {2} — Double target creature's power and toughness until end of turn.\n• Final Heaven — {6}{G} — Triple target creature's power and toughness until end of turn."},'hand');
+ assert.equal(kind(spell),'spell');assert.equal(E.pw(target),-1);assert.equal(E.tg(target),5);
+ E.cast(s,0,spell.id,target.id,null,{mode:2});both(s);
+ assert.equal(E.pw(target),-3);assert.equal(E.tg(target),15);
+}
+
+// The Faerie bonus is remembered even if a response removes the Faerie before resolution.
+{
+ const s=table(),target=put(s,1,elf('Target',4,4)),faerie=put(s,0,creature('Faerie','{B}',1,1,'','Creature — Faerie'));
+ lands(s,0,swamp,2);
+ const spell=put(s,0,{name:'Faerie Fencing',type_line:'Instant',mana_cost:'{X}{B}',
+  oracle_text:'Target creature gets -X/-X until end of turn. That creature gets an additional -3/-3 until end of turn if you controlled a Faerie as you cast this spell.'},'hand');
+ const burn=put(s,1,{name:'Burn',type_line:'Instant',mana_cost:'{0}',oracle_text:'Burn deals 2 damage to any target.'},'hand');
+ assert.equal(kind(spell),'spell');
+ E.cast(s,0,spell.id,target.id,null,{x:1});E.pass(s,0);E.cast(s,1,burn.id,faerie.id);both(s);both(s);
+ assert.ok(s.players[0].graveyard.includes(faerie));assert.ok(s.players[1].graveyard.includes(target));
+}
+
+// The second pump effect uses the first spell target and checks delirium during resolution.
+{
+ const s=table(),x=s.players[0],target=put(s,0,elf());
+ const spell=put(s,0,{name:'Violent Urge',type_line:'Instant',mana_cost:'{0}',keywords:['Delirium'],
+  oracle_text:'Target creature gets +1/+0 and gains first strike until end of turn.\nDelirium — If there are four or more card types among cards in your graveyard, that creature gains double strike until end of turn.'},'hand');
+ for(const type_line of ['Artifact Creature','Land','Sorcery'])put(s,0,{name:type_line,type_line},'graveyard');
+ assert.equal(kind(spell),'spell');
+ E.cast(s,0,spell.id,target.id);both(s);
+ assert.equal(E.pw(target),3);assert.ok(E.has(target,'first strike'));assert.ok(E.has(target,'double strike'));
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
