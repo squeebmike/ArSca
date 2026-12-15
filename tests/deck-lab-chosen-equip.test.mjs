@@ -5422,6 +5422,60 @@ for(const remove of [false,true]){
  assert.equal(x.field.filter(c=>c.token&&c.type_line.includes('Insect')).length,2);
 }
 
+// The player whose spell taps an opposing creature gets the trigger. Tapping it again does not.
+{
+ const s=table(),sentry=put(s,0,creature('Icewrought Sentry','{0}',2,2,
+  'Whenever you tap an untapped creature an opponent controls, this creature gets +2/+1 until end of turn.'));
+ const target=put(s,1,elf('Creature to tap'));
+ function tap(){
+  const spell=put(s,0,{name:'Tap it',type_line:'Instant',mana_cost:'{0}',oracle_text:'Tap target creature.'},'hand');
+  E.cast(s,0,spell.id,target.id);both(s);
+ }
+ tap();assert.equal(s.stack.length,1);both(s);assert.equal(E.pw(sentry),4);
+ tap();assert.equal(s.stack.length,0);assert.equal(E.pw(sentry),4);
+}
+
+// A linked untap restriction survives repeated attempts and ends when its source leaves.
+{
+ const s=table(),target=put(s,1,elf('Locked creature'));
+ const spider=put(s,0,creature('Spider-Woman, Secret Agent','{0}',3,3,
+  "When this creature enters, tap target creature an opponent controls. That creature can't become untapped for as long as you control this creature."),'hand');
+ E.cast(s,0,spider.id);both(s);E.targetDone(s,0,target.id);both(s);assert.equal(target.tapped,true);
+ function untap(){
+  const spell=put(s,0,{name:'Untap it',type_line:'Instant',mana_cost:'{0}',oracle_text:'Untap target creature.'},'hand');
+  E.cast(s,0,spell.id,target.id);both(s);
+ }
+ untap();assert.equal(target.tapped,true);
+ const remove=put(s,0,{name:'Destroy it',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,remove.id,spider.id);both(s);
+ untap();assert.equal(target.tapped,false);
+}
+
+// Interface Ace uses toughness to crew or saddle and untaps only on its first tap that turn.
+{
+ const s=table(),ace=put(s,0,creature('Interface Ace','{0}',1,4,
+  'This creature saddles Mounts and crews Vehicles using its toughness rather than its power.\nWhenever this creature becomes tapped during your turn, untap it. This ability triggers only once each turn.'));
+ const mount=put(s,0,creature('Mount to saddle','{0}',3,3,'Saddle 4','Creature — Horse Mount'));
+ const vehicle=put(s,0,{name:'Vehicle to crew',type_line:'Artifact — Vehicle',mana_cost:'{0}',power:'4',toughness:'5',oracle_text:'Crew 4'});
+ assert.deepEqual(E.saddlePick(s,0,mount),[ace.id]);E.saddle(s,0,mount.id,[ace.id]);
+ assert.ok(ace.tapped);
+ while(s.stack.length)both(s);
+ assert.equal(ace.tapped,false);assert.deepEqual(E.crewPick(s,0,vehicle),[ace.id]);
+ E.crew(s,0,vehicle.id,[ace.id]);
+ assert.equal(ace.tapped,true);assert.equal(s.stack.length,0);
+}
+
+// An Aura's destruction trigger tracks the creature that was dealt damage.
+{
+ const s=table(),victim=put(s,1,elf('Enchanted creature',2,4));
+ const aura=put(s,0,{name:'Cryoshatter',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:
+  'Enchant creature\nWhen enchanted creature becomes tapped or is dealt damage, destroy it.'},'hand');
+ E.cast(s,0,aura.id,victim.id);both(s);
+ const fire=put(s,0,{name:'One damage',type_line:'Instant',mana_cost:'{0}',oracle_text:'One damage deals 1 damage to target creature.'},'hand');
+ E.cast(s,0,fire.id,victim.id);both(s);assert.equal(victim.damage,1);assert.equal(s.stack.length,1);
+ both(s);assert.ok(s.players[1].graveyard.includes(victim));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));
