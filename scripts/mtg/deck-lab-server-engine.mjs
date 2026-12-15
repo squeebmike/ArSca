@@ -2241,6 +2241,19 @@ export function createDeckLabServerEngine(){
     other:sacrifice?.[1]==='another',types:sacrifice?.[2].toLowerCase().replace('nonland permanent','nonland').split(' or ')||[],
     reflexive:offer[2].toLowerCase()==='when',reward:{...r,text:offer[3]}}]};
   }
+  const sharedCounter=/^(Put .+? on (?:up to one )?target .+?) and (a|one|two|\d+) ([a-z-]+) counters? on CARDNAME\.?$/i.exec(text);
+  if(sharedCounter){
+   const target=effect(sharedCounter[1]),self=effect('Put '+sharedCounter[2]+' '+sharedCounter[3]+' counter on CARDNAME');
+   if(target?.target&&self)return {target:target.target,effects:[target.e,self.e]};
+  }
+  const actionTrigger=/^(.+?)\. When you do, (?:if (it has (?:\w+|\d+) or more [a-z-]+ counters on it), )?(.+)$/i.exec(text);
+  if(actionTrigger){
+   const base=effects(actionTrigger[1]),cond=actionTrigger[2]&&readCondition(actionTrigger[2].replace(/^it has/i,'CARDNAME has'));
+   const fight=/^up to one target creature you control fights target creature (?:you don['’]t control|an opponent controls)\.?$/i.test(actionTrigger[3]);
+   const reward=fight?{target:['?creature-own','creature-opp'],effects:[{t:'fight',both:true}]}:effects(actionTrigger[3]);
+   if(base?.effects.length===1&&['tokens','earthbend','namedCounters'].includes(base.effects[0].t)&&reward&&(!actionTrigger[2]||cond))
+    return {...base,effects:[{...base.effects[0],whenDone:{...reward,cond,text:actionTrigger[3]}}]};
+  }
   const ownSac=/^Sacrifice CARDNAME\. (If|When) you do, (.+)$/i.exec(text);
   if(ownSac){
    const r=effects(ownSac[2]),reflexive=/^when/i.test(ownSac[1]);
@@ -2595,7 +2608,7 @@ export function createDeckLabServerEngine(){
    const type=m[1].toLowerCase();
    return {kind:'topCard',color:COLOR_OF[type],type:type.startsWith('a ')?type.split(' ')[1]:null};
   }
-  if(m=/^CARDNAME has (\w+|\d+) or more (charge|unlock) counters on it$/i.exec(text)){
+  if(m=/^CARDNAME has (\w+|\d+) or more (charge|unlock|quest) counters on it$/i.exec(text)){
    const n=num(m[1]);if(Number.isFinite(n))return {kind:'sourceCounter',counter:m[2],n};
   }
   if(m=/^CARDNAME['’]s power is (\d+) or greater$/i.exec(text))return {kind:'sourcePower',n:Number(m[1])};
@@ -3010,6 +3023,9 @@ export function createDeckLabServerEngine(){
   if(m=/^Threshold — CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))? as long as there are seven or more cards in your graveyard\.$/.exec(line)){const kw=m[3]?kwList(m[3]):[];if(kw){out.self={p:Number(m[1]),q:Number(m[2]),kw,life:null,turn:false,gy:7};return true;}}
   if(m=/^Raid — When CARDNAME enters(?: the battlefield)?, if you attacked this turn, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.etb.push({t:'if',cond:'raid',effects:r.effects});return true;}}
  if(m=/^Whenever CARDNAME or another (white|blue|black|red|green|[A-Z][a-z]+) (?:creature )?you control enters(?: the battlefield)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target){out.allyEnters=r.effects;out.allyEntersSelf=true;out.allyKind=m[1];return true;}}
+  if(m=/^Whenever a creature you control enters, (.+ and put a plan counter on CARDNAME\.)$/.exec(line)){
+   const r=effects(m[1]);if(r&&!r.target)return hook({on:'enterWatch',types:['creature'],r:{...r,text:line}});
+  }
   if(m=/^Whenever (?:another creature (?:you control )?|a creature you control |a nontoken creature you control |another nontoken creature you control )(?:with power (\d+) or greater )?enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&!r.effects.some(e=>e.t==='tokens')){out.allyEnters=r.effects;if(m[1])out.allyEntersPow=Number(m[1]);if(/nontoken/.test(line))out.allyNontoken=true;return true;}}
   if(m=/^Landfall — Whenever a land (?:you control )?enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'landEntry',r:{...r,text:line}});}
   if(m=/^Afflict (\d+)$/.exec(line)){out.afflict=Number(m[1]);return true;}
@@ -3120,6 +3136,16 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever (one or more )?(?:a |an )?(.+?) leaves? your graveyard(?: (during your turn))?, (.+)$/.exec(line)){
    const spec=cardSpec(m[2]),r=spec&&eventEffects(m[4]);
    if(r)return hook({on:'graveDeparture',spec,batch:!!m[1],ownTurn:!!m[3],r:{...r,text:line}});
+  }
+  if(m=/^When the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) ([a-z-]+) counter is put on CARDNAME, (.+)$/.exec(line)){
+   const n=['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth'].indexOf(m[1])+1;
+   const body=m[3],sac=/^sacrifice it(?:,| and) (.+)$/i.exec(body);
+   let rule=effects(body.replace(/^sacrifice it\./i,'Sacrifice CARDNAME.'));
+   if(sac){
+    const parts=sac[1].split(/, (?:and )?/).map(part=>effects(part));
+    if(parts.every(r=>r&&!r.target))rule={target:null,effects:[{t:'selfSacReward',evenIfGone:true,reward:{effects:parts.flatMap(r=>r.effects)}}]};
+   }
+   if(rule)return hook({on:'counterAdded',key:m[2],at:n,batch:true,r:{...rule,text:line}});
   }
   // "Whenever you put one or more +1/+1 counters on CARDNAME" reads as the counters-put-on-it trigger (2026-12-15).
   if(m=/^Whenever you put (one or more |a )(\+1\/\+1 )?counters? on CARDNAME, (.+)$/.exec(line)){
@@ -5782,6 +5808,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sourceAttached)return {measure:'attachments',type:sourceAttached[1].toLowerCase()==='auras'?'Aura':'Equipment'};
   const counter=/^([\w+/-]+) counters? on (?:CARDNAME|it)$/i.exec(t);
   if(counter)return {measure:'source-counter',key:counter[1].toLowerCase()};
+  if(/^(?:the )?greatest power among creature cards in your graveyard$/i.test(t))return {measure:'greatest-grave-power'};
   if(/^(?:the )?greatest mana value among cards in your graveyard$/i.test(t))return {measure:'greatest-grave-mv'};
   const greatest=/^(?:the )?greatest (power|toughness|mana value) among (other )?(creatures|permanents|artifacts|enchantments|lands) you control$/i.exec(t);
   if(greatest)return {measure:'greatest',value:greatest[1].toLowerCase(),type:greatest[3].toLowerCase().slice(0,-1),other:!!greatest[2]};
@@ -5863,6 +5890,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(sp.measure==='grave-card-spec')return x.graveyard.filter(c=>cardMatchesSpec(c,sp.spec)).length;
   if(sp.measure==='total-mv')return x.field.reduce((total,c)=>total+((!sp.other||c.id!==source?.id)&&permIs(c,[sp.type])?detainManaValue(c):0),0);
+  if(sp.measure==='greatest-grave-power')return Math.max(0,...x.graveyard.filter(isCreature).map(card=>{
+   const formula=support(card).cda;
+   return formula?countOf(s,x,formula,card):pw(card);
+  }));
   if(sp.measure==='greatest-grave-mv')return Math.max(0,...x.graveyard.map(evidenceManaValue));
   if(sp.measure==='greatest')return Math.max(0,...x.field.filter(c=>(!sp.other||c.id!==source?.id)&&permIs(c,[sp.type||'permanent']))
    .map(c=>sp.value==='power'?pw(c):sp.value==='toughness'?tg(c):detainManaValue(c)));
@@ -6409,8 +6440,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function delved(s,p,c,cost){if(!support(c).delve)return {cost,n:0};let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});const n=Math.min(gen,delveCards(s,p,c).length);return {cost:(gen-n?'{'+(gen-n)+'}':'')+rest,n};}
  function cardColors(c){
   const printed=c.abilityProfile?.fusedColors||printedOrAnimatedColors(c);
-  const colors=c.animation?.colors.length||!c.copiedAddedColors?printed:[...new Set([...printed,...c.copiedAddedColors])];
-  const after=c.animation?.colors.length?c.animation.stamp||0:0;
+  const colors=c.animation?.colors?.length||!c.copiedAddedColors?printed:[...new Set([...printed,...c.copiedAddedColors])];
+  const after=c.animation?.colors?.length?c.animation.stamp||0:0;
   return (c.colorChanges||[]).reduce((current,change)=>change.stamp<=after?current:
    change.add?[...new Set([...current,...change.colors])]:change.colors,colors);
  }
@@ -6418,7 +6449,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  const isRoomCard=c=>c.layout==='split'&&c.card_faces?.every(face=>face.type_line==='Enchantment — Room');
  const unlockedRoomNames=c=>isRoomCard(c)?c.card_faces.filter((_,i)=>(c.roomDoors||0)&(1<<i)).map(face=>face.name):[];
  const roomCosts=c=>c.card_faces.filter((f,i)=>c.roomDoors&(1<<i)).map(f=>f.mana_cost).join('');
- const printedOrAnimatedColors=c=>c.animation?.colors.length?c.animation.colors:c.copiedColor?[c.copiedColor]:(support(c).kw||[]).includes('devoid')?[]:c.token_color!=null?
+ const printedOrAnimatedColors=c=>c.animation?.colors?.length?c.animation.colors:c.copiedColor?[c.copiedColor]:(support(c).kw||[]).includes('devoid')?[]:c.token_color!=null?
   [...new Set(String(c.token_color).toLowerCase().split(/[^a-z]+/).map(color=>COLOR_OF[color]).filter(Boolean))]:[...new Set([...(c.roomDoors!==undefined?roomCosts(c):costOf(c)).matchAll(/\{([^}]+)\}/g)]
   .flatMap(m=>m[1].split('/').filter(k=>ANY_COLOR.includes(k))))];
  function costForBase(s,p,c,target,opts){
@@ -6721,7 +6752,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(Object.values(adds||{}).some(n=>n>0)){c.counterPutTurn=s.turn;const q=s.players.findIndex(x=>x.field.includes(c));if(q>=0&&isCreature(c))s.players[q].counterCreatureTurn=s.turn;}
   {const p=s.players.findIndex(x=>x.field.includes(c));if(p>=0)for(const {f,h} of hooksOf(s.players[p],'otherCounterAdded'))
    if((h.key==='*'?Object.values(adds||{}).some(n=>n>0):adds?.[h.key]>0)&&!(h.other&&f.id===c.id)&&matchesPermanent(s,c,h.spec))(s.tapTriggers||=[]).push({p,source:f,r:h.r});}
-  const hooks=(support(c).hooks||[]).filter(h=>h.on==='counterAdded'&&(h.key==='*'?Object.values(adds||{}).some(n=>n>0):adds?.[h.key]>0));
+  const hooks=(support(c).hooks||[]).filter(h=>h.on==='counterAdded'&&(h.key==='*'?Object.values(adds||{}).some(n=>n>0):adds?.[h.key]>0)&&
+   (h.at==null||c.counters[h.key]>=h.at&&c.counters[h.key]-adds[h.key]<h.at));
   if(!hooks.length)return;
   const p=s.players.findIndex(x=>x.field.includes(c));
   if(p<0)return;
@@ -8960,6 +8992,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      (t.earthbends||=[]).push({p,source:{id:source.id,name:source.name}});
      addCounters(s,t,{'+1/+1':e.n});
      for(const {f,h} of hooksOf(s.players[p],'earthbendEvent'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});
+     if(e.whenDone)queueRulesTrigger(s,p,source,e.whenDone);
     }
     continue;
    }
@@ -9186,9 +9219,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='selfSacReward'){
     const card=onField(s,source.id);
-    if(!card||!s.players[p].field.includes(card)||source.entrySerial!=null&&card.entrySerial!==source.entrySerial)continue;
-    sacrificeGroup(s,p,[card.id]);
-    if(e.reflexive){queueRulesTrigger(s,p,card,e.reward);continue;}
+    const live=card&&s.players[p].field.includes(card)&&
+     (source.sourceOccurrence?fieldOccurrence(card.id,card.entrySerial)===source.sourceOccurrence:source.entrySerial==null||card.entrySerial===source.entrySerial);
+    if(!live&&!e.evenIfGone)continue;
+    if(live)sacrificeGroup(s,p,[card.id]);
+    if(e.reflexive){if(live)queueRulesTrigger(s,p,card,e.reward);continue;}
     apply(s,p,source,[...e.reward.effects,...list.slice(i+1)],allTargets);return;
    }
    if(e.t==='offer'){
@@ -9334,7 +9369,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='namedCounters'){
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t];
-    for(const c of cards)if(c&&(!e.other||c.id!==source.id))addCounters(s,c,e.counters);
+    const recipients=cards.filter(c=>c&&(!e.other||c.id!==source.id));
+    for(const c of recipients)addCounters(s,c,e.counters);
+    if(recipients.length&&e.whenDone&&(!e.whenDone.cond||meetsCondition(s,p,source,e.whenDone.cond)))
+     queueRulesTrigger(s,p,source,e.whenDone);
     continue;
    }
    if(e.t==='doubleCreatureCounters'){
@@ -10227,7 +10265,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if((e.attachAfter||e.attachSelf)&&i===0&&equipment&&isOn(s,equipment)&&isOn(s,tk)&&(e.attachSelf||equipment.entrySerial===e.attachEntry)&&!isCreature(equipment))
      equipment.attachedTo=tk.id;
     if(e.departure)(s.departures||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),id:tk.id,entry:tk.entrySerial,...e.departure});
-   }log(s,(p?who(s,p)+' creates ':'You create ')+n+(e.tapped?' tapped ':' ')+(e.named?'token'+(n===1?'':'s')+' named '+e.named:e.name+' token'+(n===1?'':'s'))+'.');}
+   }log(s,(p?who(s,p)+' creates ':'You create ')+n+(e.tapped?' tapped ':' ')+(e.named?'token'+(n===1?'':'s')+' named '+e.named:e.name+' token'+(n===1?'':'s'))+'.');
+    if(n>0&&e.whenDone)queueRulesTrigger(s,p,source,e.whenDone);
+   }
    else if(e.t==='graveCounterTax'||e.t==='wardRedirect'){
     const affected=e.spell||target,spell=s.stack.find(x=>x.card.id===affected);
     if(!spell)continue;
@@ -10275,7 +10315,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const R=['','I','II','III','IV','V','VI','VII'];log(s,c.name+' — chapter '+(R[n]||n)+'.');
   if(r.effects.some(e=>e.t==='returnTransformed'))queueRulesTrigger(s,p,c,{...r,text:r.text||'Chapter '+(R[n]||n),effects:r.effects.map(e=>e.t==='returnTransformed'?{...e,entry:c.entrySerial}:e)});
   else if(r.target)trigger(s,p,c,r);
-  else if(support(c).kind==='creature'||r.effects.some(e=>e.linkedCopy))queueRulesTrigger(s,p,c,{...r,text:'Chapter '+n});
+  else if(support(c).kind==='creature'||r.effects.some(e=>e.linkedCopy||e.whenDone||e.t==='millThenTrigger'))queueRulesTrigger(s,p,c,{...r,text:'Chapter '+n});
   else apply(s,p,c,r.effects,null);
  }
  function exileLinked(s,c,source,entry){

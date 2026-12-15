@@ -462,6 +462,60 @@ for(const kicked of [false,true]){
  E.lookDone(s,0,[s.pending.ids[0]]);assert.equal(x.hand.length,1);both(s);assert.equal(x.hand.length,3);
 }
 
+// Faebloom Trick chooses a target only after creating the Faeries.
+{
+ const s=table();lands(s,0,island,3);
+ const foe=put(s,1,elf('Opposing Elf'));
+ const spell=put(s,0,{name:'Faebloom Trick',type_line:'Instant',mana_cost:'{2}{U}',oracle_text:'Create two 1/1 blue Faerie creature tokens with flying. When you do, tap target creature an opponent controls.'},'hand');
+ E.cast(s,0,spell.id);assert.ok(!s.pending);both(s);
+ assert.equal(s.players[0].field.filter(c=>c.token).length,2);assert.ok(!foe.tapped);
+ assert.deepEqual(s.pending?.ids,[foe.id]);E.targetDone(s,0,foe.id);both(s);
+ assert.ok(foe.tapped);
+}
+
+{
+ const s=table(),x=s.players[0];
+ const claimant=put(s,0,{name:'Claim the Kingdom',type_line:'Enchantment',mana_cost:'{2}{W}',oracle_text:'Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature you control and a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, put an indestructible counter on target creature you control.'},'field',{counters:{plan:3}});
+ const elfCard=put(s,0,elf('Claimant Elf'));
+ const landCard=put(s,0,plains,'hand');E.land(s,0,landCard.id);
+ E.targetDone(s,0,elfCard.id);both(s);
+ assert.equal(elfCard.counters['+1/+1'],1);assert.equal(claimant.counters.plan,4);
+ assert.ok(x.field.includes(claimant));
+ both(s);assert.ok(x.graveyard.includes(claimant));assert.deepEqual(s.pending?.ids,[elfCard.id]);
+ E.targetDone(s,0,elfCard.id);both(s);assert.equal(elfCard.counters.indestructible,1);
+}
+
+{
+ const s=table(),x=s.players[0];
+ const triumph=put(s,0,{name:'Political Triumph',type_line:'Enchantment',mana_cost:'{2}{W}',oracle_text:'Whenever a creature you control enters, scry 1 and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it, draw a card, and put a +1/+1 counter on each creature you control.'},'field',{counters:{plan:3}});
+ const entrant=put(s,0,{...elf('New Arrival'),mana_cost:'{0}'},'hand');
+ E.cast(s,0,entrant.id);both(s);assert.equal(s.stack.length,1);both(s);E.lookDone(s,0,[]);
+ assert.equal(triumph.counters.plan,4);assert.equal(s.stack.length,1);
+ both(s);assert.ok(x.graveyard.includes(triumph));assert.equal(entrant.counters['+1/+1'],1);
+ assert.equal(x.hand.length,1);
+}
+
+{
+ const s=table();lands(s,0,forest,2);
+ const landsTarget=s.players[0].field[0],foe=put(s,1,elf('Foe'));
+ const rumble=put(s,0,{name:'Earth Rumble',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:"Earthbend 2. When you do, up to one target creature you control fights target creature an opponent controls."},'hand');
+ E.cast(s,0,rumble.id,landsTarget.id);both(s);
+ assert.ok(E.isCreature(landsTarget));assert.equal(landsTarget.counters['+1/+1'],2);
+ E.targetDone(s,0,landsTarget.id);E.targetDone(s,0,foe.id);both(s);
+ assert.ok(s.players[1].graveyard.includes(foe));
+}
+
+// The Saga chapter mills first, then chooses a target using the updated graveyard.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,3);lands(s,0,swamp,1);
+ const millCard=put(s,0,elf('Big Creature',5,5),'library');x.library.unshift(x.library.pop());
+ const foe=put(s,1,elf('Opposing Creature',4,4));
+ const saga=put(s,0,{name:"Kraven's Last Hunt",type_line:'Enchantment — Saga',mana_cost:'{2}{B}{G}',oracle_text:"(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Mill five cards. When you do, this Saga deals damage equal to the greatest power among creature cards in your graveyard to target creature.\nII — Target creature you control gets +2/+2 until end of turn.\nIII — Return target creature card from your graveyard to your hand."},'hand');
+ E.cast(s,0,saga.id);both(s);assert.ok(!s.pending);assert.ok(!x.graveyard.includes(millCard));
+ both(s);assert.ok(x.graveyard.includes(millCard));assert.deepEqual(s.pending?.ids,[foe.id]);
+ E.targetDone(s,0,foe.id);both(s);assert.ok(s.players[1].graveyard.includes(foe));
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
