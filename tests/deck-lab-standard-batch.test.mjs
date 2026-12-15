@@ -513,4 +513,18 @@ for(const [col,hit] of [['R',1],['G',0]]){
  E.attack(s,0,[au.id]);while(s.stack.length)both(s);assert.equal(au.tapped,true);
  while(s.phase!=='main2')step();assert.equal(y.life,life-6);
 }
+// Counters you put on creatures: "another creature" (once each turn), on CARDNAME itself, and a non-Hydra filter.
+{
+ const s=table(),x=s.players[0];
+ const kn=put(s,0,creature('Wundagore Knight','{1}',2,2,'Whenever you put a +1/+1 counter on another creature, put a +1/+1 counter on CARDNAME. This ability triggers only once each turn.'));auto(kn);
+ const ex=put(s,0,creature('Exemplar','{1}',2,2,'Whenever you put one or more +1/+1 counters on CARDNAME, draw a card. This ability triggers only once each turn.'));auto(ex);
+ const sc=put(s,0,creature('Scourge','{1}',0,0,'Whenever one or more +1/+1 counters are put on another non-Hydra creature you control, put a +1/+1 counter on CARDNAME.','Creature — Hydra'));auto(sc);
+ sc.counters={'+1/+1':2};
+ const hand=x.hand.length;
+ for(let i=0;i<2;i++){const sp=put(s,0,{name:'Grow'+i,type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature you control.'},'hand');E.cast(s,0,sp.id,ex.id);if(s.pending)E.targetDone(s,0,ex.id);while(s.stack.length||s.tapTriggers?.length)both(s);}
+ assert.equal(ex.counters['+1/+1'],2);
+ assert.equal(x.hand.length-hand,1,'Exemplar draws once');
+ assert.equal(kn.counters?.['+1/+1'],1,'Knight triggers once');
+ assert.ok(sc.counters['+1/+1']>=3,'Scourge grows');
+}
 console.log('deck-lab standard batch ok');

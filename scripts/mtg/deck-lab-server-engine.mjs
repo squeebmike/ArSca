@@ -2929,6 +2929,16 @@ export function createDeckLabServerEngine(){
    const spec=cardSpec(m[2]),r=spec&&eventEffects(m[4]);
    if(r)return hook({on:'graveDeparture',spec,batch:!!m[1],ownTurn:!!m[3],r:{...r,text:line}});
   }
+  // "Whenever you put one or more +1/+1 counters on CARDNAME" reads as the counters-put-on-it trigger (2026-12-15).
+  if(m=/^Whenever you put (one or more |a )(\+1\/\+1 )?counters? on CARDNAME, (.+)$/.exec(line)){
+   const r=eventEffects(m[3]);if(r)return hook({on:'counterAdded',key:m[2]?'+1/+1':'*',batch:m[1]==='one or more ',r:{...r,text:line}});
+  }
+  // "Whenever you put a +1/+1 counter on (another) <creature>": counters on your own creatures (2026-12-15).
+  if(m=/^Whenever (?:you put (one or more |a )(\+1\/\+1 )?counters? on (?:one or more )?|one or more (\+1\/\+1 )?counters are put on )((?:another |other )?.+?), (.+)$/.exec(line)){
+   const subj=m[4].replace(/^(?:a|an) /,'').replace(/ you control$/,'').replace(/^another /,'other ').replace(/\bHeroes\b/,'Hero')+' you control',target=permanentTarget(subj),r=eventEffects(m[5]);
+   const spec=typeof target==='string'&&target.startsWith('perm-filter:')?JSON.parse(target.slice(12)):null;
+   if(spec&&r&&!r.target)return hook({on:'otherCounterAdded',spec,other:/^(?:another|other) /.test(m[4]),key:m[2]||m[3]?'+1/+1':'*',r:{...r,text:line}});
+  }
   if(m=/^Whenever (one or more )?(?:a )?([+\-\w/]+) counters? (?:are|is) put on CARDNAME, (.+)$/.exec(line)){
    const r=eventEffects(m[3]);
    if(r)return hook({on:'counterAdded',key:m[2].toLowerCase(),batch:!!m[1],r:{...r,text:line}});
@@ -6411,12 +6421,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   need=need.filter(sym=>{const i=left.findIndex(f=>sym.split('/').some(k=>manaColors(f).includes(k)));if(i<0)return true;left.splice(i,1);return false;});return Math.min(need.length,pains.length);}
  function addedCounters(s,c,adds){
   if(c.addingEntryCounters)return;
-  const hooks=(support(c).hooks||[]).filter(h=>h.on==='counterAdded'&&adds?.[h.key]>0);
+  {const p=s.players.findIndex(x=>x.field.includes(c));if(p>=0)for(const {f,h} of hooksOf(s.players[p],'otherCounterAdded'))
+   if((h.key==='*'?Object.values(adds||{}).some(n=>n>0):adds?.[h.key]>0)&&!(h.other&&f.id===c.id)&&matchesPermanent(s,c,h.spec))(s.tapTriggers||=[]).push({p,source:f,r:h.r});}
+  const hooks=(support(c).hooks||[]).filter(h=>h.on==='counterAdded'&&(h.key==='*'?Object.values(adds||{}).some(n=>n>0):adds?.[h.key]>0));
   if(!hooks.length)return;
   const p=s.players.findIndex(x=>x.field.includes(c));
   if(p<0)return;
   for(const h of hooks){
-   const n=adds[h.key];
+   const n=h.key==='*'?Object.values(adds).reduce((a,b)=>a+b,0):adds[h.key];
    for(let i=0;i<(h.batch?1:n);i++)(s.tapTriggers||=[]).push({p,source:c,r:bindEvent(h.r,null,h.batch?n:1,null)});
   }
  }
