@@ -639,4 +639,15 @@ for(const left of [false,true]){
  E.cast(s,0,k.id,big.id,null,{x:2});while(s.stack.length||s.pending){if(s.pending)E.targetDone(s,0,big.id);else both(s);}
  assert.ok(!y.field.includes(big));assert.ok(y.exile.some(c=>c.id===big.id));
 }
+// "At the beginning of your upkeep, tap CARDNAME." and a page counter from instant/sorcery casts.
+{
+ const s=table();
+ const seal=put(s,0,creature('Seal','{1}',3,3,'At the beginning of your upkeep, tap CARDNAME.'));auto(seal);
+ const diary=put(s,0,{name:'Diary',type_line:'Artifact',mana_cost:'{1}',oracle_text:'Whenever you cast an instant or sorcery spell, put a page counter on CARDNAME.'});auto(diary);
+ const sp=put(s,0,{name:'Note',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(diary.counters?.page,1);
+ s.active=s.priority=1;s.phase='end';s.passes=0;
+ for(let i=0;i<6&&!seal.tapped;i++)both(s);
+ assert.ok(seal.tapped);
+}
 console.log('deck-lab standard batch ok');
