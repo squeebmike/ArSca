@@ -378,4 +378,15 @@ for(const myTurn of [true,false]){
  const merc=put(s,0,creature('Merc','{1}',1,1,'','Creature — Human Mercenary'),'field',{sick:true}),elf=put(s,0,creature('Elfy','{1}',1,1),'field',{sick:true});
  E.check(s);assert.ok(E.has(merc,'haste'));assert.ok(!E.has(elf,'haste'));
 }
+// Spend-only mana: a subtype ("or activate an ability of a Dinosaur source") and a card type (planeswalker).
+for(const [rule,good,bad] of [
+ ['Spend this mana only to cast a Dinosaur spell or activate an ability of a Dinosaur source.',creature('Rex','{G}',3,3,'','Creature — Dinosaur'),creature('Elfy','{G}',1,1)],
+ ['Spend this mana only to cast a planeswalker spell.',{name:'Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{G}',loyalty:'3',oracle_text:'+1: You gain 1 life.'},creature('Elfy','{G}',1,1)]]){
+ for(const [card,ok] of [[good,true],[bad,false]]){
+  const s=table();
+  const rock=put(s,0,{name:'Tribal Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{T}: Add one mana of any color. '+rule});auto(rock);
+  const c=put(s,0,card,'hand');
+  if(ok){E.cast(s,0,c.id);assert.ok(rock.tapped,rule);}else assert.throws(()=>E.cast(s,0,c.id),undefined,rule);
+ }
+}
 console.log('deck-lab standard batch ok');

@@ -143,8 +143,12 @@ export function createDeckLabServerEngine(){
  // "Spend this mana only to cast …": which spells it can pay for, and whether they can't be countered.
  function spendLine(line){
   if(/^\{T\}: Add \{C\}\. This mana can['’]t be spent to cast a nonartifact spell\.$/.test(line))return {cols:['C'],only:'powerstone'};
-  const tribal=/^\{T\}: Add \{([WUBRGC])\}\. Spend this mana only to cast an? ([A-Z][\w'-]+) spell\.$/.exec(line);
-  if(tribal)return {cols:[tribal[1]],only:'type:'+tribal[2]};
+  const tribal=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast an? ([A-Z][\w'-]+) spell( or (?:to )?activate an ability of an? \2 source)?\.$/.exec(line);
+  const anyCols=c=>c==='one mana of any color'?ANY_COLOR:[c[1]];
+  if(tribal)return {cols:anyCols(tribal[1]),only:(tribal[3]?'typesrc:':'type:')+tribal[2]};
+  // Card types: "Spend this mana only to cast a planeswalker spell." / "… instant and sorcery spells." (2026-12-15)
+  const typed=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast (?:a planeswalker spell|(?:an )?instant (?:and|or) sorcery spells?)\.$/.exec(line);
+  if(typed)return {cols:anyCols(typed[1]),only:/planeswalker/.test(line)?'cardtype:Planeswalker':'cardtype:Instant|Sorcery'};
   const m=spendRe.exec(line);if(!m)return null;const cols=m[1]==='one mana of any color'?ANY_COLOR:[...m[1].matchAll(/\{([WUBRGC])\}/g)].map(x=>x[1]);const k=/chosen/.test(m[2])?'chosen':/artifact/.test(m[2])?'artifact':/creature/.test(m[2])?'creature':'legendary';return {cols,only:m[3]?k+'-cavern':k};}
  // One sentence of an effect; null when it isn't understood.
  const COUNTER_KW=new Set(['flying','first strike','double strike','deathtouch','haste','hexproof','indestructible','lifelink','menace','reach','trample','vigilance']);
@@ -9784,7 +9788,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // The deck's most common color by mana symbols (ties: W, U, B, R, G order).
  function bestColor(s,p){const x=s.players[p],n={W:0,U:0,B:0,R:0,G:0};for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])for(const m of costOf(c).matchAll(/\{([WUBRG])(?:\/([WUBRG]))?\}/g)){n[m[1]]++;if(m[2])n[m[2]]++;}return ANY_COLOR.reduce((a,b)=>n[b]>n[a]?b:a,'W');}
  // Can this source's restricted mana pay for that card?
- function spendOk(src,card,casting=true){const k=String(support(src).spendOnly||'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(!card)return false;if(k.startsWith('type:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(5)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
+ function spendOk(src,card,casting=true){const k=String(support(src).spendOnly||'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(k.indexOf(':')+1)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
  function bestTribe(s,p,board){const x=s.players[p],n={},add=(c,w)=>{if(!/\bCreature\b/.test(c.type_line||'')||(c.keywords||[]).includes('Changeling'))return;for(const t of (String(c.type_line).split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean))n[t]=(n[t]||0)+w;};
  for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])add(c,board&&x.field.includes(c)?10:1);if(board)s.players.forEach((y,i)=>{if(i!==p)y.field.forEach(c=>add(c,-10));});
  return Object.entries(n).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))[0]?.[0]||'Human';}
