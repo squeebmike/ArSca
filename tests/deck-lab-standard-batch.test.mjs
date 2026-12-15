@@ -621,4 +621,13 @@ for(const left of [false,true]){
  const hand=x.hand.length;s.phase='main2';s.priority=0;s.passes=0;while(s.phase!=='end')both(s);while(s.stack.length||s.pending)both(s);
  assert.equal(x.hand.length-hand,left?1:0);
 }
+// "…deals 1 damage to each opponent. If this is the second time this ability has resolved this turn, draw a card."
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const tan=put(s,0,creature('Tannuk','{1}',2,2,'Landfall — Whenever a land you control enters, CARDNAME deals 1 damage to each opponent. If this is the second time this ability has resolved this turn, draw a card.'));auto(tan);
+ const life=y.life,hand=x.hand.length;
+ for(let i=0;i<3;i++){const l=put(s,0,{name:'Land'+i,type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'},'hand');x.extraLand=5;E.land(s,0,l.id);while(s.stack.length||s.tapTriggers?.length)both(s);}
+ assert.equal(life-y.life,3);
+ assert.equal(x.hand.length-hand,1);
+}
 console.log('deck-lab standard batch ok');

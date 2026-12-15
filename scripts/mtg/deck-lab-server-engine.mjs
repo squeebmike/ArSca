@@ -328,6 +328,7 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^(?:CARDNAME|it) deals damage (?:to target (player|opponent) equal to the number of cards in (?:that player['’]s|their) hand|equal to the number of cards in (?:that player['’]s|their) hand to target (player|opponent))$/i.exec(t))
    return {target:(m[1]||m[2]).toLowerCase(),e:{t:'damage',targetHand:true}};
+  if(m=/^if this is the (second|third) time this ability has resolved this turn, (.+)$/i.exec(t)){const r=effects(m[2]);if(r&&!r.target){let k=0;for(const ch of m[2])k=(k*31+ch.charCodeAt(0))%1000003;return {e:{t:'nthResolve',n:num(m[1]==='second'?'two':'three'),k,effects:r.effects}};}}
   if(m=/^CARDNAME loses (defender|flying|haste|trample|menace) (?:and gains (.+?) )?until end of turn$/i.exec(t)){const gain=m[2]?kwList(m[2]):[];if(gain)return {e:{t:'loseKwSelf',lose:[m[1].toLowerCase()],gain}};}
   if(m=/^after this (?:phase|main phase), there (?:is an|are (two|three)) additional combat phases?$/i.exec(t))return {e:{t:'extraCombat',n:m[1]?num(m[1]):1}};
   if(m=/^(?:that player|they) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'poisonSeat',n:num(m[1])}};
@@ -8367,6 +8368,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const q of seats)for(let k=0;k<e.n&&q!=null&&!s.players[q].eliminated&&!s.result;k++)draw(s,q);
     continue;
    }
+   if(e.t==='nthResolve'){const me=onField(s,source.id)||source,key='res'+e.k,prev=me[key]?.turn===s.turn?me[key].n:0;me[key]={turn:s.turn,n:prev+1};if(prev+1===e.n){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='loseKwSelf'){const me=onField(s,source.id);if(me){me.tempLost=[...(me.tempLost||[]),...e.lose];me.tempKw=[...(me.tempKw||[]),...e.gain];log(s,me.name+' loses '+e.lose.join(', ')+(e.gain.length?' and gains '+e.gain.join(', '):'')+' until end of turn.');}continue;}
    if(e.t==='extraCombat'){s.extraCombat={turn:s.turn,n:(s.extraCombat?.turn===s.turn?s.extraCombat.n:0)+(e.n||1)};log(s,'There is an additional combat phase.');continue;}
    if(e.t==='poisonSelf'){if(!s.players[p].eliminated){s.players[p].poison=(s.players[p].poison||0)+e.n;log(s,s.players[p].name+' gets '+e.n+' poison.');}continue;}
