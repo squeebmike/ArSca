@@ -292,4 +292,27 @@ for(const landOnTop of [true,false]){
  if(ok){assert.ok(ok.includes(small.id));assert.ok(!ok.includes(big.id));assert.ok(!ok.includes(src.id));}
  E.activate(s,0,src.id,0,small.id);both(s);assert.ok((small.tempKw||[]).includes('unblockable'));
 }
+// "Goblins and Orcs you control gain menace until end of turn." hits both types and nothing else.
+{
+ const s=table();
+ const src=put(s,0,{name:'Crooked Banner',type_line:'Enchantment',mana_cost:'{1}',oracle_text:'{0}: Goblins and Orcs you control gain menace until end of turn.'});
+ const gob=put(s,0,creature('Gob','{1}',1,1,'','Creature — Goblin')),orc=put(s,0,creature('Orc','{1}',1,1,'','Creature — Orc')),elf=put(s,0,creature('Elfy','{1}',1,1));
+ auto(src);E.activate(s,0,src.id,0);both(s);
+ assert.ok((gob.tempKw||[]).includes('menace'));assert.ok((orc.tempKw||[]).includes('menace'));assert.ok(!(elf.tempKw||[]).includes('menace'));
+}
+// "{T}: Target creature you control with power 2 or less gains lifelink until end of turn and can't be blocked this turn."
+{
+ const s=table();
+ const src=put(s,0,creature('Runner Coach','{1}',1,1,"{T}: Target creature you control with power 2 or less gains lifelink until end of turn and can't be blocked this turn."));
+ const small=put(s,0,creature('Small','{1}',2,2));auto(src);E.activate(s,0,src.id,0,small.id);both(s);
+ assert.ok(small.tempKw.includes('lifelink')&&small.tempKw.includes('unblockable'));
+}
+// "Whenever one or more creatures you control attack, you gain 1 life for each attacking creature."
+{
+ const s=table(),x=s.players[0];
+ const d=put(s,0,creature('Elder Wyrm','{1}',1,1,'Whenever one or more creatures you control attack, you gain 1 life for each attacking creature.'));
+ const a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1));auto(d);
+ const life=x.life;while(s.phase!=='attack')both(s);E.attack(s,0,[d.id,a.id,b.id]);while(s.stack.length)both(s);
+ assert.equal(x.life,life+3);
+}
 console.log('deck-lab standard batch ok');

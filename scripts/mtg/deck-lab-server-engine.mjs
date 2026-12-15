@@ -402,6 +402,9 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^detain each nonland permanent your opponents control with mana value (\d+) or less$/i.exec(t))
    return {e:{t:'detain',all:true,max:Number(m[1])}};
+  if(m=/^((?:up to one )?(?:another )?target .+?) gains (.+?) until end of turn and can['’]t be blocked this turn$/i.exec(t)){
+   const r=effect(m[1]+' gains '+m[2]+' until end of turn');if(r?.e.t==='pump'&&r.target)return {...r,e:{...r.e,kw:[...r.e.kw,'unblockable']}};
+  }
   if(m=/^(up to one )?(another )?target (.+?) can['’]t be blocked this turn$/i.exec(t)){
    const target=permanentTarget((m[2]?'other ':'')+m[3]);
    if(target)return {target,optional:!!m[1],e:{t:'pump',p:0,q:0,kw:['unblockable']}};
@@ -1031,7 +1034,9 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^(other |each |all )?(.+?) (get|gets|gain|gains) (.+?) until end of turn$/i.exec(t)){
    const [,prefix,noun,verb,body]=m;
-   const singular=noun.replace(/\b(creatures|artifacts|enchantments|lands|permanents|tokens)\b/gi,w=>w.slice(0,-1));
+   // Plural creature types too: "Goblins and Orcs you control" -> "Goblin or Orc you control" (2026-12-15).
+   const singular=noun.replace(/\b(creatures|artifacts|enchantments|lands|permanents|tokens)\b/gi,w=>w.slice(0,-1))
+    .replace(/^([A-Z][a-z]+)s and ([A-Z][a-z]+)s(?= you control$)/,'$1 or $2').replace(/^(Elves|Dwarves|Wolves)(?= you control$)/,w=>w.slice(0,-3)+'f').replace(/^([A-Z][a-z]+[^s])s(?= you control$)/,'$1');
    const target=permanentTarget((prefix?.toLowerCase()==='other '?'other ':'')+singular);
    const stats=/^([+-]\d+)\/([+-]\d+)(?:,? and gains? (.+))?$/.exec(body);
    const kw=stats?(stats[3]?kwList(stats[3]):[]):/^gain/i.test(verb)?kwList(body):null;
@@ -5407,7 +5412,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const filter=permanentTarget(noun);
    if(filter)return {measure:'distinct-characteristics',color:/color/i.test(range[1]),spec:JSON.parse(filter.slice(12))};
   }
-  if(/^attacking creatures(?: you control)?$/i.test(t))return {measure:'attackers',own:/you control/i.test(t)};
+  if(/^attacking creatures?(?: you control)?$/i.test(t))return {measure:'attackers',own:/you control/i.test(t)};
   const attacking=/^attacking ([A-Z][a-z'-]+?)s? you control$/.exec(t);
   if(attacking)return {measure:'attackers',own:true,subtype:attacking[1]};
   if(/^differently named lands you control$/i.test(t))return {measure:'distinct-lands'};
