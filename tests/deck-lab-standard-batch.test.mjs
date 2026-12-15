@@ -124,4 +124,70 @@ for(const skip of [false,true]){
  auto(gift);const hand=x.hand.length;E.cast(s,0,gift.id,'player0');both(s);
  assert.equal(x.life,22);assert.equal(x.hand.length,hand);// cast one, drew one
 }
+// Valiant: the first time each turn one of your spells targets it.
+{
+ const s=table(),hero=put(s,0,{...creature('Valiant Hero','{1}{W}',1,1,'Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, put a +1/+1 counter on it.'),keywords:['Valiant']});
+ auto(hero);
+ for(let i=0;i<2;i++){const spell=put(s,0,{name:'Boost '+i,type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+  E.cast(s,0,spell.id,hero.id);while(s.stack.length)both(s);}
+ assert.equal(hero.counters['+1/+1'],1,'only the first time each turn');
+ const foe=put(s,1,{name:'Enemy Boost',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+ assert.ok(!E.support(hero).hooks.find(h=>h.on==='targeted').opp);
+}
+
+// "Attacks while you control a creature with power 4 or greater."
+for(const big of [false,true]){
+ const s=table(),pursuer=put(s,0,{...creature('Nighthowl Pursuer','{3}{B}',3,3,'Ferocious — Whenever this creature attacks while you control a creature with power 4 or greater, this creature gets +2/+2 until end of turn.'),keywords:['Ferocious']});
+ auto(pursuer);if(big)put(s,0,creature('Big','{4}',4,4));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[pursuer.id]);while(s.stack.length)both(s);
+ assert.equal(E.pw(pursuer),big?5:3);
+}
+
+// The first life gain each turn triggers, the second does not.
+{
+ const s=table(),seraph=put(s,0,creature('Vanguard Seraph','{3}{W}',2,1,'Flying\nWhenever you gain life for the first time each turn, surveil 1.','Creature — Angel Warrior'));
+ auto(seraph);let looks=0;
+ for(let i=0;i<2;i++){const heal=put(s,0,{name:'Heal '+i,type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');
+  E.cast(s,0,heal.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending){looks++;E.lookDone(s,0,[]);}else both(s);}}
+ assert.equal(looks,1,'surveil once');
+}
+
+// Gaining or losing life on your turn, but not on an opponent's turn.
+{
+ const s=table(),witness=put(s,0,creature('Wax-Wane Witness','{3}{W}',1,4,'Flying, vigilance\nWhenever you gain or lose life during your turn, this creature gets +1/+0 until end of turn.','Creature — Human Cleric'));
+ auto(witness);
+ const heal=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,heal.id);while(s.stack.length)both(s);
+ const pay=put(s,0,{name:'Pay',type_line:'Instant',mana_cost:'{0}',oracle_text:'You lose 1 life.'},'hand');E.cast(s,0,pay.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(witness),3);
+}
+
+// A spell you cast that targets your creature triggers; one that targets an opponent's creature does not.
+{
+ const s=table(),colleen=put(s,0,creature('Mockingbird, Ace Agent','{3}{W}',2,2,'Double strike\nWhenever you cast a spell that targets a creature you control, put a +1/+1 counter on Mockingbird.','Legendary Creature — Human Spy Hero'));
+ auto(colleen);const foe=put(s,1,creature('Foe','{1}',3,3));
+ const a=put(s,0,{name:'Boost A',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,a.id,foe.id);while(s.stack.length)both(s);assert.ok(!colleen.counters?.['+1/+1']);
+ const b=put(s,0,{name:'Boost B',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,b.id,colleen.id);while(s.stack.length)both(s);assert.equal(colleen.counters['+1/+1'],1);
+}
+
+// Activating a loyalty ability triggers.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Way of the Paradox',type_line:'Legendary Enchantment',mana_cost:'{2}{G}',oracle_text:'Whenever you activate a loyalty ability, you gain 1 life.'});
+ const walker=put(s,0,{name:'Test Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{3}',loyalty:'3',oracle_text:'+1: Draw a card.'},'field',{counters:{loyalty:3}});
+ E.activate(s,0,walker.id,0);while(s.stack.length)both(s);
+ assert.equal(x.life,21);assert.equal(walker.counters.loyalty,4);
+}
+// Double a target creature's power; double the +1/+1 counters on each of your creatures.
+{
+ const s=table(),bear=put(s,0,creature('Bear','{1}{G}',3,2)),foe=put(s,1,creature('Foe','{1}',2,2),'field',{counters:{'+1/+1':1}});
+ const bulk={name:'Bulk Up',type_line:'Instant',mana_cost:'{1}{R}',oracle_text:'Double target creature\'s power until end of turn.\nFlashback {4}{R}{R}',keywords:['Double','Flashback']};
+ auto(bulk);const spell=put(s,0,{...bulk,mana_cost:'{0}'},'hand');E.cast(s,0,spell.id,bear.id);both(s);
+ assert.equal(E.pw(bear),6);assert.equal(E.tg(bear),2);
+ const mine=put(s,0,creature('Grown','{1}',1,1),'field',{counters:{'+1/+1':2}});
+ const bill=put(s,0,creature('Bristly Bill, Spine Sower','{1}{G}',2,2,'{0}: Double the number of +1/+1 counters on each creature you control.','Legendary Creature — Plant Druid'));
+ auto(bill);E.activate(s,0,bill.id,0);both(s);
+ assert.equal(mine.counters['+1/+1'],4);assert.equal(foe.counters['+1/+1'],1);
+}
 console.log('deck-lab standard batch ok');

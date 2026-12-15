@@ -461,6 +461,7 @@ export function createDeckLabServerEngine(){
   if(/^return target creature (?:an opponent controls|you don['’]t control) to its owner's hand$/i.test(t))return {e:{t:'bounce'},target:'creature-opp'};
   if(m=/^(?:you )?draw (a|one|two|three|four|\d+) cards?$/i.exec(t))return {e:{t:'draw',n:num(m[1])}};
   if(/^double the number of \+1\/\+1 counters on CARDNAME$/i.test(t))return {e:{t:'doubleCreatureCounters',self:true}};
+  if(/^double the number of \+1\/\+1 counters on each creature you control$/i.test(t))return {e:{t:'doubleCreatureCounters',mine:true}};
   if(/^CARDNAME deals damage equal to the number of charge counters on it to any target$/i.test(t))
    return {e:{t:'chargeDamage'},target:'any'};
   if(/^draw a card for each age counter on CARDNAME$/i.test(t))return {e:{t:'draw',perAge:1}};
@@ -1316,6 +1317,8 @@ export function createDeckLabServerEngine(){
    .replace(/(^|\. )Each opponent discards a card and loses (\d+) life\./i,'$1Each opponent discards a card. Each opponent loses $2 life.')
    .replace(/\bon each of up to (two|three) other target creatures\b/i,'on each of up to $1 target other creatures');
   if(plain!==text)return effects(plain);
+  if(/^Double target creature['’]s power until end of turn\.?$/i.test(text))
+   return {target:'creature',effects:[{t:'pump',p:COUNT,q:0,kw:[],doubled:true,countSpec:{measure:'target-stat',value:'power'}}]};
   if(/^Double CARDNAME['’]s power until end of turn\.?$/i.test(text))
    return {target:null,effects:[{t:'pump',self:true,p:COUNT,q:0,kw:[],doubled:true,countSpec:{measure:'source-stat',value:'power'}}]};
   {const walkers=/^Put (a|one|two|three|\d+) loyalty counters? on each planeswalker you control\.?$/i.exec(text);
@@ -2867,7 +2870,17 @@ export function createDeckLabServerEngine(){
    const r=effects(m[2]);
    if(r)return hook({on:'cycleEvent',scope:m[1]==='you cycle'?'own':m[1].startsWith('an opponent')?'opp':null,r:{...r,text:line}});
   }
-  if(m=/^Whenever (you|an opponent|a player) (draws? (?:a card|their second card each turn)|discards? (?:a card|one or more cards)|cycles? or discards? (?:a|another) card|gains? life|loses? life), (.+)$/.exec(line)){
+  if(m=/^Whenever you activate a loyalty ability, (.+)$/.exec(line)){
+   const r=effects(m[1]);if(r)return hook({on:'loyaltyActivated',r:{...r,text:line}});
+  }
+  if(m=/^Whenever you cast a spell that targets a creature you control, (.+)$/.exec(line)){
+   const r=effects(m[1]);if(r)return hook({on:'castTargetsAlly',r:{...r,text:line}});
+  }
+  if(m=/^Whenever you gain or lose life during your turn, (.+)$/.exec(line)){
+   const r=effects(m[1]);
+   if(r){for(const event of ['gain','lose'])hook({on:'playerEvent',event,scope:'own',yourTurn:true,r:{...r,text:line}});return true;}
+  }
+  if(m=/^Whenever (you|an opponent|a player) (draws? (?:a card|their second card each turn)|discards? (?:a card|one or more cards)|cycles? or discards? (?:a|another) card|gains? life(?: for the first time (?:each turn|during each of your turns))?|loses? life), (.+)$/.exec(line)){
    const [,actor,action,body]=m,scope=actor==='you'?'own':actor==='an opponent'?'opp':null;
    const event=action.startsWith('draw')?'draw':action.startsWith('gain')?'gain':action.startsWith('lose')?'lose':'discard';
    let r=effects(body.replace(/^they /i,'That player '));
@@ -2876,7 +2889,8 @@ export function createDeckLabServerEngine(){
     if(amount&&amount.effects.some(e=>countFields.some(key=>Math.abs(e[key])===COUNT)))
      r={...amount,effects:amount.effects.map(e=>({...e,eventAmount:true}))};
    }
-   if(r)return hook({on:'playerEvent',event,scope,second:action.includes('second'),batch:action.includes('one or more'),r:{...r,text:line}});
+   if(r)return hook({on:'playerEvent',event,scope,second:action.includes('second'),batch:action.includes('one or more'),
+    ...(action.includes('first time')?{first:true,yourTurn:action.includes('your turns')}:{}),r:{...r,text:line}});
   }
   if(m=/^(?:Enrage — )?Whenever CARDNAME is dealt damage, (.+)$/.exec(line)){
    const r=eventEffects(m[1].replace(/\b(it)\b(?= deals | gets | gains |\.$)/gi,'CARDNAME'));
@@ -2900,6 +2914,11 @@ export function createDeckLabServerEngine(){
    const self=m[1]==='CARDNAME',raw=m[1].replace(/^(?:a|an) /,'').replace(/^another /,'other ');
    const target=self?permanentTarget('creature you control'):permanentTarget(raw),r=target&&eventEffects(self?m[2].replace(/^(?:he|she|it) (?=gets |gains |deals )/i,'CARDNAME '):m[2],!self);
    if(r)return hook({on:'attackWatch',alone:true,self,spec:JSON.parse(target.slice(12)),r:{...r,text:line}});
+  }
+  // Valiant: only your own spells and abilities, and only the first time each turn.
+  if(m=/^(?:Valiant — )?Whenever CARDNAME becomes the target of a spell or ability you control for the first time each turn, (.+)$/.exec(line)){
+   const r=effects(m[1]);
+   if(r)return hook({on:'targeted',spells:true,abilities:true,own:true,firstEachTurn:true,label:/^Valiant/.test(line)?'Valiant':null,r:{...r,text:line}});
   }
   if(m=/^Whenever CARDNAME becomes the target of (a spell or ability|a spell|an ability)( an opponent controls)?, (.+)$/.exec(line)){
    const r=effects(m[3].replace(/that (?:spell or ability|spell|ability)['’]s controller/gi,'that player'));
@@ -2966,7 +2985,7 @@ export function createDeckLabServerEngine(){
   for(const label of p.saga?.labels||[])flavorLabels.add(label.toLowerCase());
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
    !(k==='Plot'&&p.plot||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
-    k==='Double'&&(p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t))||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
+    k==='Double'&&(p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
     k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
     k==='Power-up'&&p.abilities?.some(a=>a.powerUp)||
     k==='Station'&&p.station||k==='Renew'&&p.abilities?.some(a=>a.exileSelf)||k==='Start your engines!'&&p.startEngines||k==='Max speed'&&p.speedProfile||
@@ -3195,6 +3214,8 @@ export function createDeckLabServerEngine(){
   let text=printed.split(name).join('CARDNAME');if(short)text=text.split(short).join('CARDNAME');text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
   if(hasX)text=text.replace(/\{X\}/g,'{'+XMARK+'}').replace(/(^|[\s(\/+-])X(?=[\s\/.,+]|$)/gm,'$1'+XMARK);
   // "When this enters or dies" / "Whenever this enters or attacks": the same effect on two triggers (2026-12-10).
+  // "Whenever this attacks while you control …": the condition is checked as the creature attacks (2026-12-15).
+  text=text.replace(/^((?:[A-Z][\w ]+ — )?)Whenever CARDNAME attacks while ((?:you (?:don['’]t )?control|there are) [^,]+), (.+)$/gm,'$1Whenever CARDNAME attacks, if $2, $3');
   text=text.replace(/^(?:When|Whenever) CARDNAME enters(?: the battlefield)? or dies, (.+)$/gm,'When CARDNAME enters, $1\nWhen CARDNAME dies, $1').replace(/^Whenever CARDNAME enters(?: the battlefield)? or attacks, (.+)$/gm,'When CARDNAME enters, $1\nWhenever CARDNAME attacks, $1');
   // Bargain / gift: optional extra costs that read like kicker (2026-12-10). Endure N: counters on itself.
   text=text.replace(/\bIf CARDNAME was bargained, /g,'If CARDNAME was kicked, ').replace(/\bif it was bargained, /g,'if it was kicked, ').replace(/\bIf the gift was promised, /g,'If CARDNAME was kicked, ').replace(/\bif the gift was promised, /g,'if it was kicked, ')
@@ -4811,7 +4832,7 @@ export function createDeckLabServerEngine(){
  function playerEvent(s,event,seat,value,extra={}){
   for(const [p,x] of s.players.entries())if(!x.eliminated)for(const {f,h} of hooksOf(x,'playerEvent')){
    if(h.event!==event||h.scope==='own'&&p!==seat||h.scope==='opp'&&p===seat||
-    h.second&&extra.nth!==2||!!h.batch!==!!extra.batch)continue;
+    h.second&&extra.nth!==2||!!h.batch!==!!extra.batch||h.first&&!extra.first||h.yourTurn&&s.active!==seat)continue;
    const effects=h.r.effects.map(e=>e.eventAmount?{...e,countSpec:{measure:'event',value}}:e);
    (s.tapTriggers||=[]).push({p,source:f,r:{...h.r,effects,thatPlayer:seat}});
   }
@@ -6789,6 +6810,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }))for(const {f,h} of hooksOf(x,'repartee'))queueRulesTrigger(s,p,f,h.r);
   if(noncreatureSpell)for(const f of x.field)for(const r of backupTriggers(f,'casts noncreature'))queueRulesTrigger(s,p,f,r);
   onTargets(s,p,tk?target:null,c.id,true);
+  if(tk&&target!=null){const mine=[].concat(target).map(id=>onField(s,id)).filter(t=>t&&isCreature(t)&&s.players[p].field.includes(t));
+   if(mine.length)for(const {f,h} of hooksOf(s.players[p],'castTargetsAlly'))queueRulesTrigger(s,p,f,h.r);}
   for(const f of x.field.slice()){const oc=support(f).onCast;if(oc&&castMatches(oc.kind,c,kicked)&&!(oc.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))){log(s,f.name+' triggers.');if(oc.target)trigger(s,p,f,oc);else apply(s,p,f,oc.effects,null);}}
   // Prowess: each noncreature spell gives +1/+1 until end of turn.
   if(!isCreature(c))for(const f of x.field)if(has(f,'prowess')){f.boost=(f.boost||0)+1;log(s,f.name+' gets +1/+1 (prowess).');}
@@ -6943,7 +6966,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function makeToken(s,p,e){return {...tokenCard(e),id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,tapped:!!e.tapped,sick:!e.baseType,damage:0,boost:0};}
  // What a resolving spell or "enters" ability does.
  function gainLife(s,p,n){if(n<=0||s.players[p].noLifeGainTurn===s.turn||playerAuraRules(s,p,'noLifeGain').length||s.players.some((x,seat)=>!x.eliminated&&
-  hooksOf(x,'lifeGainRestriction').some(({h})=>!h.scope||h.scope==='own'&&seat===p||h.scope==='opp'&&seat!==p)))return;n*=2**s.players[p].field.reduce((k,f)=>k+(has(f,'double-gain')?1:0),0);const x=s.players[p];x.life+=n;playerEvent(s,'gain',p,n);x.lifeGained={turn:s.turn,n:(x.lifeGained?.turn===s.turn?x.lifeGained.n:0)+n};s.gainDepth=(s.gainDepth||0)+1;if(s.gainDepth<40)for(const {f,h} of hooksOf(s.players[p],'youGain')){const opp=s.players.map((y,j)=>j!==p&&!y.eliminated?j:null).filter(j=>j!==null);for(const j of h.who==='each'?opp:opp.slice(0,1).map(()=>s.players.length>2?nextPlayer(s,p):opp[0])){loseLife(s,s.players[j],n);log(s,f.name+': '+(j?who(s,j)+' loses ':'you lose ')+n+' life.');}}s.gainDepth--;for(const {f,h} of hooksOf(x,'youGainFixed'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});for(const c of s.players[p].field)if(support(c).lifegain){addCounters(s,c,{'+1/+1':1});}}
+  hooksOf(x,'lifeGainRestriction').some(({h})=>!h.scope||h.scope==='own'&&seat===p||h.scope==='opp'&&seat!==p)))return;n*=2**s.players[p].field.reduce((k,f)=>k+(has(f,'double-gain')?1:0),0);const x=s.players[p];x.life+=n;playerEvent(s,'gain',p,n,{first:x.lifeGained?.turn!==s.turn});x.lifeGained={turn:s.turn,n:(x.lifeGained?.turn===s.turn?x.lifeGained.n:0)+n};s.gainDepth=(s.gainDepth||0)+1;if(s.gainDepth<40)for(const {f,h} of hooksOf(s.players[p],'youGain')){const opp=s.players.map((y,j)=>j!==p&&!y.eliminated?j:null).filter(j=>j!==null);for(const j of h.who==='each'?opp:opp.slice(0,1).map(()=>s.players.length>2?nextPlayer(s,p):opp[0])){loseLife(s,s.players[j],n);log(s,f.name+': '+(j?who(s,j)+' loses ':'you lose ')+n+' life.');}}s.gainDepth--;for(const {f,h} of hooksOf(x,'youGainFixed'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});for(const c of s.players[p].field)if(support(c).lifegain){addCounters(s,c,{'+1/+1':1});}}
  function mill(s,p,n){const x=s.players[p],cards=x.library.splice(0,n);placeInGraveyard(s,x,cards);if(cards.length)log(s,(p?who(s,p)+' mills ':'You mill ')+cards.length+'.');}
  // SCRY / SURVEIL: look at the top cards and choose which go to the bottom (scry) or graveyard (surveil). The practice
  // opponent decides at once; you get a pick screen, and the rest of the spell finishes after it.
@@ -7888,7 +7911,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const scaleEffect=(e,target)=>{
    if(!e.countSpec)return e;
    const recipient=seatOfTarget(target),player=recipient==null?null:s.players[recipient];
-   const count=e.countSpec.measure==='target-player-count'?(player?(e.countSpec.what==='hand'?player.hand.length:player.field.filter(isCreature).length):0):
+   const aimed=e.countSpec.measure==='target-stat'?onField(s,[].concat(target||[])[0]):null;
+   const count=e.countSpec.measure==='target-stat'?(aimed?(e.countSpec.value==='power'?pw(aimed):tg(aimed)):0):e.countSpec.measure==='target-player-count'?(player?(e.countSpec.what==='hand'?player.hand.length:player.field.filter(isCreature).length):0):
     countOf(s,s.players[p],e.countSpec,source),scaled={...e};
    delete scaled.countSpec;
    for(const key of countFields){
@@ -8739,6 +8763,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='doubleCreatureCounters'){
+    if(e.mine){for(const c of s.players[p].field.filter(isCreature))if(c.counters?.['+1/+1']>0)addCounters(s,c,{'+1/+1':c.counters['+1/+1']});continue;}
     const c=e.self?onField(s,source.source||source.id):t;
     if(c?.counters?.['+1/+1']>0)addCounters(s,c,{'+1/+1':c.counters['+1/+1']});
     continue;
@@ -10066,8 +10091,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(!c)continue;
    const prof=support(c),opponentTargets=prof.opponentTargets;
    const spell=!s.stack.find(it=>it.card.id===itemId)?.ability;
-   for(const h of prof.hooks||[])if(h.on==='targeted'&&(!h.opp||controller!==p)&&(spell?h.spells:h.abilities))
+   for(const h of prof.hooks||[])if(h.on==='targeted'&&(!h.opp||controller!==p)&&(!h.own||controller===p)&&(spell?h.spells:h.abilities)){
+    if(h.firstEachTurn){if(c.valiantTurn===s.turn)continue;c.valiantTurn=s.turn;}
     queueRulesTrigger(s,controller,c,{...h.r,thatPlayer:p});
+   }
    if(cast&&controller===p&&prof.selfSpellTarget)queueRulesTrigger(s,p,c,prof.selfSpellTarget);
    if(controller!==p&&opponentTargets)queueRulesTrigger(s,controller,c,opponentTargets);
    if(controller!==p&&has(c,'ward-discard')){
@@ -10956,6 +10983,7 @@ s.thatPlayer=dp;if(s.result)break;
   const evidence=a.evidenceN?(sacId??evidencePlan(s,p,c,a.evidenceN)):null;
   if(a.evidenceN&&!validEvidence(s,p,c,evidence,a.evidenceN))throw Error('Choose valid graveyard cards for Collect Evidence.');
   if('loyalty' in a){c.loyaltyTurn=s.turn;if(a.loyalty!==null)c.counters={...(c.counters||{}),loyalty:(c.counters?.loyalty||0)+a.loyalty};
+   for(const {f,h} of hooksOf(x,'loyaltyActivated'))queueRulesTrigger(s,p,f,h.r);
    if(a.byHand){s.pending={id:c.id,name:c.name,controller:p,zone:'field',text:a.text.replace(/CARDNAME/g,c.name)};log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+': apply it by hand (adjust loyalty for X), then tap Done.');return;}}
   const materials=a.craft?craftMaterials(x,c,a.craft):[];
   if(a.craft&&sacId==null&&!(s.mode==='bot'&&p===1)){
