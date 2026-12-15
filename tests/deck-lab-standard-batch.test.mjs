@@ -421,4 +421,21 @@ for(const pick of [true,false]){
  const r=E.support(stalker);assert.notEqual(r.kind,'manual');
  const sp=JSON.parse(String(r.target?.[0]||r.target).replace(/^\?/,'').slice(12));assert.equal(sp.parts[0].qualifier,'non-assassin');
 }
+// "When this Equipment enters, attach it to target Pirate you control."
+{
+ const s=table(),x=s.players[0];
+ const pirate=put(s,0,creature('Deckhand','{1}',1,1,'','Creature — Human Pirate'));put(s,0,creature('Elfy','{1}',1,1));
+ const blade=put(s,0,{name:'Cutlass',type_line:'Artifact — Equipment',mana_cost:'{0}',oracle_text:'When this Equipment enters, attach it to target Pirate you control.\nEquipped creature gets +2/+1.\nEquip {2}'},'hand');
+ auto(blade);E.cast(s,0,blade.id);both(s);
+ if(s.pending?.mode==='target'||s.pending)E.targetDone?.(s,0,pirate.id);while(s.stack.length)both(s);
+ const b=x.field.find(c=>c.name==='Cutlass');assert.equal(b.attachedTo,pirate.id);
+}
+// "Return up to two other target nonland permanents to their owners' hands." can't pick its own source.
+{
+ const s=table(),y=s.players[1];
+ const src=put(s,0,{name:'River Regent',type_line:'Enchantment',mana_cost:'{0}',oracle_text:"{0}: Return up to two other target nonland permanents to their owners' hands."});auto(src);
+ const a=put(s,1,creature('A','{1}',1,1)),b=put(s,1,creature('B','{1}',1,1));
+ E.activate(s,0,src.id,0,[a.id,b.id]);both(s);
+ assert.ok(!y.field.includes(a)&&!y.field.includes(b));assert.ok(y.hand.some(c=>c.id===a.id));
+}
 console.log('deck-lab standard batch ok');

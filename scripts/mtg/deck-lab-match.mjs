@@ -386,6 +386,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),type:m[3],colors:[],kw:['haste'],targeted:true,persistent:true},target:'perm-own:land'};
   if(m=/^attach CARDNAME to target creature (you control|an opponent controls)$/i.exec(t))
    return {e:{t:'attach'},target:m[1].toLowerCase()==='you control'?'creature-own':'creature-opp'};
+  // "When this Equipment enters, attach it to target Pirate you control." (2026-12-15)
+  if(m=/^attach (?:CARDNAME|it) to target ([a-z]+) you control$/i.exec(t)){const target=!/^creature$/i.test(m[1])&&permanentTarget(cap(m[1])+' creature you control');if(target)return {e:{t:'attach'},target};}
+  if(/^attach it to target creature you control$/i.test(t))return {e:{t:'attach'},target:'creature-own'};
   if(/^you may cast sorcery spells this turn as though they had flash$/i.test(t))return {e:{t:'sorceryFlash'}};
   if(m=/^target (spell or permanent|permanent|creature) becomes (white|blue|black|red|green|the color(?: or colors)? of your choice)( in addition to its other colors)?(?: and (gets ([+-]\d+)\/([+-]\d+)|gains (.+?)))?( until end of turn)?$/i.exec(t)){
    const type=m[1].toLowerCase(),picked=m[2].toLowerCase(),kw=m[7]?kwList(m[7]):[];
@@ -1275,6 +1278,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    target='creature';e={t:'pump',p:Number(m[2]),q:Number(m[3]),kw:[]};required=m[1];
   }else if(/^return one or two target attacking creatures to their owners?['’]s? hands?$/i.test(t)){
    return {target:['creature-attacking','?creature-attacking'],effects:[{t:'bounce',slot:0},{t:'bounce',slot:1}]};
+  }else if(m=/^return (up to two|one or two|two) other target (nonland permanents|creatures)( an opponent controls| you control)? to their owners['’] hands$/i.exec(t)){
+   target=permanentTarget('other '+(m[2]==='creatures'?'creature':'nonland permanent')+(m[3]||''));e={t:'bounce'};required=m[1];
   }else if(m=/^return (up to two|one or two|two) target (nonland permanents|creatures)( an opponent controls| you control)? to their owners['’] hands$/i.exec(t)){
    target=m[2]==='creatures'?(m[3]===' you control'?'creature-own':m[3]?'creature-opp':'creature'):
     m[3]===' you control'?'perm-own:nonland':m[3]?'perm-opp:nonland':'perm:nonland';
