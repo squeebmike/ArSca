@@ -551,6 +551,70 @@ for(const kicked of [false,true]){
  assert.equal(enemy.damage,2);assert.equal(other.damage,1);
 }
 
+// A death trigger cannot use its returning card to pay for evidence.
+{
+ const s=table(),x=s.players[0];
+ const phoenix=put(s,0,creature('Lamplight Phoenix','{1}{R}{R}',3,3,
+  'Flying\nWhen this creature dies, you may exile it and collect evidence 4. If you do, return this card to the battlefield tapped.'));
+ const material=put(s,0,{...elf('Evidence'),cmc:4},'graveyard');
+ const burn=put(s,0,{name:'Burn',type_line:'Instant',mana_cost:'{0}',oracle_text:'Burn deals 5 damage to any target.'},'hand');
+ assert.notEqual(kind(phoenix),'manual');
+ E.cast(s,0,burn.id,phoenix.id);both(s);
+ assert.ok(x.graveyard.includes(phoenix));assert.equal(s.stack.length,1);both(s);
+ assert.equal(s.pending?.mode,'evidence');assert.ok(s.pending.ids.includes(material.id));assert.ok(!s.pending.ids.includes(phoenix.id));
+ E.lookDone(s,0,[material.id]);
+ assert.ok(x.field.includes(phoenix));assert.ok(phoenix.tapped);assert.ok(x.exile.includes(material));
+}
+
+// Exiling the Scavengers creates a separate trigger that uses their power before death.
+{
+ const s=table(),x=s.players[0];
+ const scavengers=put(s,0,creature('Sandbender Scavengers','{W}{B}',1,1,
+  'Whenever you sacrifice another permanent, put a +1/+1 counter on this creature.\nWhen this creature dies, you may exile it. When you do, return target creature card with mana value less than or equal to this creature’s power from your graveyard to the battlefield.'),
+  'field',{counters:{'+1/+1':2}});
+ const eligible=put(s,0,{...elf('Eligible'),cmc:3},'graveyard');
+ const tooLarge=put(s,0,{...elf('Too Large'),cmc:4},'graveyard');
+ const burn=put(s,0,{name:'Burn',type_line:'Instant',mana_cost:'{0}',oracle_text:'Burn deals 5 damage to any target.'},'hand');
+ assert.notEqual(kind(scavengers),'manual');
+ E.cast(s,0,burn.id,scavengers.id);both(s);
+ assert.ok(!s.pending);both(s);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['exile']);
+ assert.deepEqual(s.pending?.ids,[eligible.id]);E.targetDone(s,0,eligible.id);both(s);
+ assert.ok(x.field.includes(eligible));assert.ok(x.graveyard.includes(tooLarge));assert.ok(x.exile.includes(scavengers));
+}
+
+// Declining the exile leaves the creature in the graveyard and creates no reflexive trigger.
+{
+ const s=table(),x=s.players[0];
+ const worm=put(s,0,creature('Paramecia Coloniex','{1}{B}',2,2,
+  'When this creature enters, mill three cards.\nWhen this creature dies, you may exile it. When you do, put target creature card from your graveyard on top of your library.'));
+ put(s,0,elf('Available target'),'graveyard');
+ const burn=put(s,0,{name:'Burn',type_line:'Instant',mana_cost:'{0}',oracle_text:'Burn deals 2 damage to any target.'},'hand');
+ assert.notEqual(kind(worm),'manual');
+ E.cast(s,0,burn.id,worm.id);both(s);both(s);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['decline']);
+ assert.ok(x.graveyard.includes(worm));assert.equal(s.stack.length,0);assert.ok(!s.pending);
+}
+
+// Descent counts permanent cards put in the graveyard, and the resulting tokens cannot block.
+{
+ const s=table(),x=s.players[0];
+ const tyrant=put(s,0,creature('The Mycotyrant','{1}{B}{G}','*','*',
+  'Trample\nThe Mycotyrant’s power and toughness are each equal to the number of creatures you control that are Fungi and/or Saprolings.\nAt the beginning of your end step, create X 1/1 black Fungus creature tokens with "This token can\'t block," where X is the number of times you descended this turn.',
+  'Legendary Creature — Elder Fungus'));
+ const mill={name:'Mill',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You mill three cards.'};
+ const spell=put(s,0,mill,'hand');
+ for(const card of [mountain,mill,forest])x.library.unshift({...card,id:'t'+(++serial),owner:0});
+ assert.notEqual(kind(tyrant),'manual');
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(E.pw(tyrant),1);
+ s.phase='main2';both(s);
+ assert.equal(s.phase,'end');both(s);
+ const fungi=x.field.filter(card=>card.token);
+ assert.equal(fungi.length,2);assert.ok(fungi.every(token=>E.has(token,'cant-block')));
+ assert.equal(E.pw(tyrant),3);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);

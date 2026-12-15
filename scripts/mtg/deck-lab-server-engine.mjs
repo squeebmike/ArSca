@@ -1597,7 +1597,8 @@ export function createDeckLabServerEngine(){
     max:threshold[4].toLowerCase()==='less',effects:base.effects,bonus:bonus.effects}]};
   }
   {
-  const size=/^(.+?), where X is (?:the number of )?(.+?)\.?$/i.exec(text);
+  const size=/^(.+?), where X is (?:the number of )?(.+?)\.?$/i.exec(
+   text.replace(/," (?=where X is )/i,'", '));
   const scale=size&&countSpec(size[2]);
   if(scale){
    const fx=effects(size[1].replace(/\bX\b/g,String(COUNT)));
@@ -3836,6 +3837,14 @@ export function createDeckLabServerEngine(){
    if(mm=/^When CARDNAME enters(?: the battlefield)?, if it was cast from your graveyard, (.+)$/.exec(l)){
     const r=effects(mm[1].replace(/^attach it to /i,'Attach CARDNAME to '));if(r){extra.graveCastArrival={...r,text:l};return false;}
    }
+   if(mm=/^When CARDNAME dies, you may exile (?:it|this card) and collect evidence (\d+)\. If you do, return (?:it|this card) to the battlefield( tapped)?\.$/i.exec(l)){
+    extra.exileDeath={evidence:Number(mm[1]),tapped:!!mm[2],text:l};return false;
+   }
+   if(mm=/^When CARDNAME dies, you may exile (?:it|this card)\. (When|If) you do, (.+)$/i.exec(l)){
+    const [,when,action]=mm,bound=/^return target creature card with mana value less than or equal to CARDNAME['’]s power from your graveyard to the battlefield\.$/i.test(action);
+    const reward=bound?{target:null,effects:[{t:'reanimate'}]}:effects(action);
+    if(reward){extra.exileDeath={reward:{...reward,text:action},bound,reflexive:when.toLowerCase()==='when',text:l};return false;}
+   }
    if(mm=/^When CARDNAME enters from (?:a|your) graveyard, (.+)$/.exec(l)){
     const r=effects(mm[1]);if(r){extra.graveEntry={...r,text:l};return false;}
    }
@@ -5468,7 +5477,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    .map(({f,h})=>({p,f,h})));
   const deathCopy=!c.token&&profile.deathCopy?copyValues(c):null;
   const inheritedDeath=backupTriggers(c,'dies'),blitzed=c.blitzed,deathTriggers=c.trackDeath||[];delete c.blitzed;delete c.trackDeath;
- const lastPower=observers.some(({h})=>h.gainBy==='power')?pw(c):0;
+ const lastPower=profile.exileDeath?.bound||observers.some(({h})=>h.gainBy==='power')?pw(c):0;
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
@@ -5527,6 +5536,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   {const grant=c.deathReturnGrant;c.deathReturnGrant=null;
    if(zone==='graveyard'&&wasCre&&!c.token&&grant?.turn===s.turn&&grant.entry===c.entrySerial)
     queueRulesTrigger(s,ctl,c,{text:'Return '+c.name+' to the battlefield.',effects:[{t:'grantedReturn',id:c.id,owner:c.owner??ctl,tapped:grant.tapped,counter:grant.counter}]});}
+  if(zone==='graveyard'&&!c.token&&profile.exileDeath){
+   const rule=profile.exileDeath,owner=c.owner??ctl;
+   if(s.players[owner].graveyard.includes(c)){
+    const reward=rule.bound?{...rule.reward,target:'gy-own-creature:mv<='+lastPower}:rule.reward;
+    queueRulesTrigger(s,ctl,c,{text:rule.text,target:rule.reflexive?null:reward?.target,
+     effects:[{...rule,t:'exileDeath',id:c.id,owner,entry:c.graveEntry,reward}]});
+   }
+  }
   if(zone==='graveyard'&&!c.token&&profile.deathReturn)queueRulesTrigger(s,ctl,c,{text:'Return this card to its owner’s hand.',effects:[{t:'deathReturn',owner:c.owner??ctl,entry:c.entrySerial}]});
   if(zone==='graveyard'&&profile.arriveAndDie)queueRulesTrigger(s,ctl,c,profile.arriveAndDie);
   const soulshift=zone==='graveyard'&&wasCre?profile.soulshift:null;
@@ -5791,6 +5808,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^card types among (?:cards in )?(?:all graveyards|your graveyard)$/i.test(t))return {measure:'grave-card-types',own:/your/i.test(t)};
   if(/^differently named creature tokens you control$/i.test(t))return {measure:'named-creature-tokens'};
   if(/^dilemmas? you(?:['’]ve)? faced this turn$/i.test(t))return {measure:'dilemmas'};
+  const ancestry=/^creatures you control that are ((?:[A-Z][a-z'-]+)(?: (?:and\/or|or) [A-Z][a-z'-]+)+)$/i.exec(t);
+  if(ancestry){
+   const nouns=ancestry[1].split(/ and\/or | or /i).map(word=>word==='Fungi'?'Fungus':word.replace(/s$/,''));
+   const filter=permanentTarget(nouns.map(type=>type+' creature').join(' or '));
+   if(filter?.startsWith('perm-filter:'))return {measure:'permanent-count',spec:JSON.parse(filter.slice(12)),scope:'you control'};
+  }
+  if(/^times you descended this turn$/i.test(t))return {measure:'turn-descends'};
   if(/^cards you(?:['’]ve)? discarded this turn$/i.test(t))return {measure:'turn-discards'};
   if(/^creatures that died this turn$/i.test(t))return {measure:'turn-deaths'};
   if(/^creatures that died under your control this turn$/i.test(t))return {measure:'turn-own-deaths'};
@@ -5921,6 +5945,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    .map(c=>sp.value==='power'?pw(c):sp.value==='toughness'?tg(c):detainManaValue(c)));
   if(sp.measure==='opponents')return s.players.filter(player=>player!==x&&!player.eliminated).length;
   if(sp.measure==='own-exile-cards')return allExile(s).filter(c=>c.owner===s.players.indexOf(x)).length;
+  if(sp.measure==='turn-descends')return x.descendedTurn===s.turn?x.descendedCount||0:0;
   if(sp.measure==='named-creature-tokens')return new Set(x.field.filter(c=>c.token&&isCreature(c)).map(c=>c.name)).size;
   if(sp.measure==='field-card-types'){
    const types=x.field.filter(c=>(!sp.other||c.id!==source.id)&&!/\bLand\b/.test(sourceTypes(c).split('—')[0]))
@@ -8111,8 +8136,27 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   x.exile.push(...removeFromGraveyard(s,x));
   log(s,(seat?who(s,seat)+' exiles ':'You exile ')+(creature?creature.name+' and ':'')+'their graveyard.');
  }
+ function deathExileCard(s,rule){return s.players[rule.owner].graveyard.find(c=>c.id===rule.id&&c.graveEntry===rule.entry);}
+ function finishDeathExile(s,p,rule,source,rest,target,accept,ids){
+  const card=accept&&deathExileCard(s,rule);
+  if(!card){apply(s,p,source,rest,target);return;}
+  const owner=s.players[rule.owner];
+  if(rule.evidence&&!validEvidence(s,p,card,ids,rule.evidence))throw Error('Choose evidence cards other than the card returning.');
+  removeFromGraveyard(s,owner,[card]);owner.exile.push(card);
+  log(s,card.name+' is exiled.');
+  if(rule.evidence){
+   exileEvidence(s,p,ids);evidenceTriggers(s,p);
+   owner.exile.splice(owner.exile.indexOf(card),1);
+   card.tapped=rule.tapped;card.sick=isCreature(card);s.players[p].field.push(card);
+   entered(s,p,card);
+  }else if(rule.reflexive)queueRulesTrigger(s,p,source,rule.reward);
+  const remaining=rule.reward&&!rule.reflexive?[...rule.reward.effects,...rest]:rest;
+  if(s.pending&&remaining.length)(s.castContinuations||=[]).push({p,source,rest:remaining,target});
+  else if(!s.pending)apply(s,p,source,remaining,target);
+ }
  function finishEvidence(s,p,L,ids){
   const {source,choice,rest,target}=L;
+  if(choice.t==='exileDeath'){finishDeathExile(s,p,choice,source,rest,target,!!ids,ids);return;}
   if(ids){
    exileEvidence(s,p,ids);evidenceTriggers(s,p);
    if(choice.when)queueRulesTrigger(s,p,source,{...choice.reward,text:'When you do, '+choice.reward.text});
@@ -8191,6 +8235,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.choice.t==='forage'){
    if(id==='graveyard'){s.pending={...L,mode:'forageCards',ids:s.players[p].graveyard.map(c=>c.id)};return;}
    finishForage(s,p,L,id==='decline'?null:id);return;
+  }
+  if(L.choice.t==='exileDeath'){
+   finishDeathExile(s,p,L.choice,L.source,L.rest,L.target,id==='exile',null);
+   return;
   }
   if(L.choice.t==='damageDistribution'){
    const {card,target,activated,n,counts}=L.choice;
@@ -10150,6 +10198,21 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      if(e.walker)s.attackAt={...s.attackAt,[c.id]:e.walker};
     }
     log(s,c.name+' enters tapped with ninjutsu.');entered(s,p,c);continue;
+   }
+   if(e.t==='exileDeath'){
+    const card=deathExileCard(s,e);
+    if(!card)continue;
+    const rest=list.slice(i+1);
+    if(e.evidence){
+     const plan=evidencePlan(s,p,card,e.evidence);
+     if(!plan)continue;
+     if(s.mode==='bot'&&p===1)finishDeathExile(s,p,e,source,rest,allTargets,true,plan);
+     else s.pending={kind:'look',mode:'evidence',controller:p,name:card.name,n:e.evidence,optional:true,
+      ids:evidenceCards(s,p,card).map(c=>c.id),source,choice:e,rest,target:allTargets};
+    }else if(s.mode==='bot'&&p===1)finishDeathExile(s,p,e,source,rest,allTargets,true,null);
+    else s.pending={kind:'look',mode:'effectChoice',controller:p,name:card.name,ids:['exile','decline'],
+     choices:[{id:'exile',label:'Exile '+card.name},{id:'decline',label:'Decline'}],source,choice:e,rest,target:allTargets};
+    return;
    }
    if(e.t==='deathReturn'){
     const owner=s.players[e.owner],i=owner.graveyard.findIndex(c=>c.id===source.id&&c.entrySerial===e.entry);
