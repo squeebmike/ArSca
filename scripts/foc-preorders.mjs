@@ -3,6 +3,7 @@ import { renderBookAlertForm, alertBookTitle } from './book-alert-ui.mjs';
 import { comicFloor, comicIsIncentive } from './pricecharting-daily-sync.mjs';
 import { cachedPublicCatalog } from './public-catalog-cache.mjs';
 import { productFacts, storeOrganization, productIdentity, storePolicyHtml } from './storefront-seo.mjs';
+import { CONTACT } from './contact-page.mjs';
 // The Mana Pocket PRH + Lunar FOC preorder service.
 //
 // This module stays deliberately independent of the dashboard DOM. The Worker
@@ -700,6 +701,14 @@ function withShopCopy(sku, offer) {
   return Object.assign(sku, { shopHref:offer.href, shopPriceCents:offer.priceCents });
 }
 
+export function ratioRequestLinks(name, pageUrl) {
+  const message = `Hi! I'd like info on ${name}. ${pageUrl}`;
+  return {
+    email:`mailto:${CONTACT.email}?subject=${encodeURIComponent('Ratio cover: ' + name)}&body=${encodeURIComponent(message)}`,
+    text:`sms:${CONTACT.tel}?&body=${encodeURIComponent(message)}`,
+  };
+}
+
 function publicSku(row, customerQty = 0, afterFocCopies = null) {
   const securedRemaining = row.is_incentive ? Math.max(0, Number(row.secured_quantity || 0) - customerQty) : null;
   const customerPriceCents = Number(row.customer_price_cents || 0);
@@ -887,7 +896,11 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
   // URL (see itemDetailSlug's/backlistBookSlug's own comments for the same
   // reasoning on /item/{id}/{slug} and /book/{id}/{slug}).
   if (providedSlug !== canonicalSlug) return Response.redirect(`https://www.themanapocket.com${canonicalPath}`, 301);
-  const priceText = sku.shopHref ? moneyLabel(sku.shopPriceCents) + ' · ships when it arrives' : sku.priceRequired ? 'Price coming soon' : moneyLabel(sku.priceCents);
+  const priceText = sku.shopHref ? moneyLabel(sku.shopPriceCents) + ' · ships when it arrives' : sku.priceRequired ? (skuRow.is_incentive ? 'Request info' : 'Price coming soon') : moneyLabel(sku.priceCents);
+  // RATIO COVERS: REQUEST INFO (store, 2026-12-15: "say request info on the ratio and do an email or text"): a ratio
+  // cover with no website price asks the customer to reach out. Plain mailto: / sms: links the customer sends
+  // themselves -- the store never texts first, so no SMS opt-in is collected or needed here.
+  const requestInfo = !!skuRow.is_incentive && sku.priceRequired ? ratioRequestLinks(canonicalName, `https://www.themanapocket.com${canonicalPath}`) : null;
   const description = [
     priceText,
     sku.afterFoc ? (sku.afterFocLeft > 0 ? 'Ordered · ' + sku.afterFocLeft + ' left to preorder' : 'Ordered · all copies spoken for') : cycleOpenPastDeadline(cycleRow) ? 'Preorders open until we place our order' : 'Preorder deadline ' + dateOnlyLabel(cycleRow.foc_date),
@@ -926,6 +939,7 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
       `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">` +
       (sku.shopHref ? `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(sku.shopHref)}">Buy it now or make an offer →</a>` :
       `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(appUrl)}">${canPreorder ? 'Preorder this cover →' : 'View this cover →'}</a>`) +
+      (requestInfo ? `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(requestInfo.email)}">Email us about this cover</a><a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(requestInfo.text)}">Text us about this cover</a>` : '') +
       `<button id="mp-share-btn" style="padding:12px 20px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;cursor:pointer;font:inherit" data-title="${deps.mtgEscapeHtml(name)}" data-text="${deps.mtgEscapeHtml(description)}">Share</button>` +
       `</div>` +
       `</div></div>` +
