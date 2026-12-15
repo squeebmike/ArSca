@@ -5051,6 +5051,27 @@ for(const death of [false,true]){
  E.cast(s,0,removal.id,later.id);both(s);assert.ok(opponent.exile.includes(later));
 }
 
+// A saddled attack only targets creatures that paid its Saddle ability.
+{
+ const s=table(),rider=put(s,0,elf('Rider',4,4)),bystander=put(s,0,elf('Bystander',4,4));
+ const mount=put(s,0,creature('Giant Beaver','{0}',4,4,
+  'Whenever this creature attacks while saddled, put a +1/+1 counter on target creature that saddled it this turn.\nSaddle 3','Creature — Beaver Mount'));
+ E.saddle(s,0,mount.id,[rider.id]);both(s);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[mount.id]);
+ assert.deepEqual(s.pending.ids,[rider.id]);E.targetDone(s,0,rider.id);both(s);
+ assert.equal(rider.counters['+1/+1'],1);assert.ok(!bystander.counters?.['+1/+1']);
+}
+
+// A Vehicle can become a creature through a different source without paying its crew cost.
+{
+ const s=table();lands(s,0,forest,2);
+ const matrix=put(s,0,{name:'Guidelight Matrix',type_line:'Artifact',oracle_text:
+  '{2}, {T}: Target Mount you control becomes saddled until end of turn. Activate only as a sorcery.\n{2}, {T}: Target Vehicle you control becomes an artifact creature until end of turn.'});
+ const vehicle=put(s,0,{name:'Vehicle to animate',type_line:'Artifact — Vehicle',mana_cost:'{0}',power:'4',toughness:'5',oracle_text:'Crew 4'});
+ assert.equal(kind(matrix),'permanent');assert.equal(E.isCreature(vehicle),false);
+ E.activate(s,0,matrix.id,1,vehicle.id);both(s);assert.ok(E.isCreature(vehicle));assert.equal(E.pw(vehicle),4);
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

@@ -231,6 +231,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  function effect(sentence){
   const t=sentence.trim().replace(/\.$/,'').trim().replace(/^you (?=create |scry |surveil |investigate\b|goad all |goad each )/i,'').replace(/target (creature|permanent|artifact|nonland permanent) defending player controls/gi,'target $1 an opponent controls');let m;
+  if(m=/^(CARDNAME|it|(?:up to one )?target .+?) becomes (saddled|an artifact creature) until end of turn$/i.exec(t)){
+   const self=/^(?:CARDNAME|it)$/i.test(m[1]),optional=/^up to one /i.test(m[1]);
+   const target=self?null:permanentTarget(m[1].replace(/^(?:up to one )?target /i,''));
+   if(self||target)return {target,optional,e:{t:'mountVehicle',self,mount:m[2].toLowerCase()==='saddled',vehicle:/artifact/i.test(m[2])}};
+  }
   if(m=/^(CARDNAME|(?:another )?target .+?) gains your choice of (.+) until end of turn$/i.exec(t)){
    const words=m[2].split(/,? or |, /),choices=words.map(kwList),self=m[1]==='CARDNAME',
     target=self?null:permanentTarget(m[1].replace(/\btarget /i,''));
@@ -1222,6 +1227,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  function effects(text){
   if(/^Fathomless descent — /i.test(text))return effects(text.replace(/^Fathomless descent — /i,''));
+  const prepareMount=/^Choose up to one target (Mount or Vehicle you control)\. Until end of turn, that permanent becomes saddled if it['’]s a Mount and becomes an artifact creature if it['’]s a Vehicle\.?$/i.exec(text);
+  if(prepareMount)return {target:['?'+permanentTarget(prepareMount[1])],effects:[{t:'mountVehicle',mount:true,vehicle:true,slot:0}]};
   const countedPump=/^(Until end of turn, )?(target .+?|another target .+?|CARDNAME|creatures you control) gains? (.+?) and gets? ([+-](?:X|\d+))\/([+-](?:X|\d+))( until end of turn)?, where X is (?:the number of )?([^.]+?)\.?(?: (Draw (?:a|\w+) cards?\.))?$/i.exec(text);
   if(countedPump){
    const [,duration,recipient,keywords,power,toughness,end,amount,tail]=countedPump,
@@ -2029,7 +2036,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(Other )?(?:([A-Z][a-z]+) )?[Cc]reatures you control (?:get \+(\d+)\/\+(\d+)(?: and have (.+?))?|have (.+?))\.$/.exec(line)||/^(Other )?([A-Z][a-z]+?)s you control (?:get \+(\d+)\/\+(\d+)(?: and have (.+?))?|have (.+?))\.$/.exec(line)){
    const k=m[5]||m[6];if(k&&!(kw=kwList(k)))return null;return {other:!!m[1],type:m[2]||null,p:Number(m[3]||0),q:Number(m[4]||0),kw};}
   if(m=/^(Other |All |Each )?(.+?) (?:gets? ([+-]\d+)\/([+-]\d+)(?: and ha(?:s|ve) (.+?))?|ha(?:s|ve) (.+?))\.$/i.exec(line)){
-   const filter=m[2].replace(/\b(creatures|artifacts|enchantments|lands|permanents|planeswalkers|tokens)\b/gi,w=>w.slice(0,-1))
+   const filter=m[2].replace(/^Mounts and Vehicles you control$/,'Mount or Vehicle you control').replace(/\b(creatures|artifacts|enchantments|lands|permanents|planeswalkers|tokens)\b/gi,w=>w.slice(0,-1))
     .replace(/ your opponents control$/i,' an opponent controls');
    const target=permanentTarget((m[1]?.toLowerCase()==='other '?'other ':'')+filter);
    const spec=target&&JSON.parse(target.slice(12)),abilities=m[5]||m[6],kw=abilities?kwList(abilities):[];
@@ -2653,7 +2660,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
    !(k==='Plot'&&p.plot||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
     k==='Double'&&(p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t))||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters')))||k==='Fight'||k==='Disappear'&&p.conditional?.some(r=>r.cond.kind==='left')||
-    k==='Void'&&(p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
+    k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
     k==='Power-up'&&p.abilities?.some(a=>a.powerUp)||
     k==='Station'&&p.station||k==='Renew'&&p.abilities?.some(a=>a.exileSelf)||k==='Start your engines!'&&p.startEngines||k==='Max speed'&&p.speedProfile||
     k==='Face a dilemma'&&(p.dilemmaGrave||p.hooks?.some(h=>h.on==='dilemma')||p.conditional?.some(r=>r.cond.kind==='dilemma'))||k==='Hexproof from'&&p.kw?.some(kw=>kw.startsWith('hexproof:'))||k==='Exhaust'&&p.abilities?.some(a=>a.exhaust)||
@@ -3103,6 +3110,21 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Whenever CARDNAME phases (in|out), (.+)$/.exec(l)){
     const r=effects(mm[2]);
     if(r){const key=mm[1]==='in'?'onPhaseIn':'onPhaseOut';extra[key]={...r,text:l};return false;}
+   }
+   if(mm=/^Whenever CARDNAME becomes saddled for the first time each turn, (.+)$/.exec(l)){
+    const r=effects(mm[1]);if(r){extra.firstSaddled={...r,text:l};return false;}
+   }
+   if(mm=/^When CARDNAME enters and whenever it attacks while saddled, (.+)$/.exec(l)){
+    const r=effects(mm[1]);
+    if(r){extra.saddleArrival={...r,text:l};(extra.saddledAttack||=[]).push(extra.saddleArrival);return false;}
+   }
+   if(mm=/^Whenever a (Mount|Vehicle) you control enters(?: the battlefield)?, it becomes (saddled|an artifact creature) until end of turn\.$/.exec(l)){
+    const target=permanentTarget(mm[1]+' you control'),mount=mm[2]==='saddled';
+    (extra.hooks||=[]).push({on:'filteredArrival',spec:JSON.parse(target.slice(12)),r:{text:l,effects:[
+     {t:'mountVehicle',eventSubject:true,mount,vehicle:!mount}]} });return false;
+   }
+   if(mm=/^Whenever CARDNAME attacks while saddled, put a \+1\/\+1 counter on target creature that saddled it this turn\.$/.exec(l)){
+    (extra.saddledAttack||=[]).push({text:l,target:'saddle-rider',effects:[{t:'counters',n:1}]});return false;
    }
    if(mm=/^Whenever CARDNAME attacks while saddled, (.+)$/.exec(l)){
     const r=effects(mm[1].replace(/^untap it\b/i,'Untap CARDNAME').replace(/(put .+ counter[s]? on) it\b/i,'$1 CARDNAME'));
@@ -4645,7 +4667,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
-  delete c.unearthed;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.endDeparture;
+  delete c.unearthed;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
@@ -5375,6 +5397,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return n===XMARK?(c.targetX??s.stack.find(item=>item.card===c)?.x??maxX(s,p,c)):n;
  }
  function targetsOfKind(s,p,c,kind){if(!kind)return [];const targetingSource=c.source?onField(s,c.source)||c:c;
+  if(kind==='saddle-rider'){
+   const riders=targetingSource.saddleRiders?.turn===s.turn?targetingSource.saddleRiders.cards:[];
+   return targetsOfKind(s,p,c,'creature').filter(id=>riders.some(r=>r.id===id&&r.entry===onField(s,id)?.entrySerial));
+  }
   if(kind==='damaged-creature'||kind==='damaged-creature-opp')
    return targetsOfKind(s,p,c,kind.endsWith('-opp')?'creature-opp':'creature').filter(id=>onField(s,id)?.damagedTurn===s.turn);
   if(kind.startsWith('either:'))return [...new Set(kind.slice(7).split('|').flatMap(k=>targetsOfKind(s,p,c,k)))];
@@ -6803,6 +6829,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.mode==='discard'){if(new Set(away).size!==away.length||(L.optional?away.length>L.n:away.length!==L.n)&&!(away.length===1&&(L.alternateIds?.includes(away[0])||L.creatureAlternative&&s.players[p].hand.some(c=>c.id===away[0]&&isCreature(c)))))throw Error('Choose '+L.n+' card'+(L.n>1?'s':'')+' to discard.');s.pending=null;const cards=away.map(id=>s.players[p].hand.find(c=>c.id===id)).filter(Boolean);doDiscard(s,p,away);if(L.discardRule?.drawDiscarded)for(let i=0;i<cards.length;i++)draw(s,p);if(L.connive)conniveDone(s,onField(s,L.connive),cards[0]);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};if(!discardStep(s,L.caster,L.who,L.count,src,L.rest,L.target,L.discardRule)){apply(s,L.caster,src,[...discardFollowup(L.discardRule||{},cards),...L.rest],L.target);check(s);}return;}
   s.pending=null;finishLook(s,p,L.mode,away);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};apply(s,p,src,L.rest,L.target);check(s);}
  const inGy=(s,id)=>{for(const x of s.players){const c=x.graveyard.find(g=>g.id===id);if(c)return {x,c};}return null;};
+ function markSaddled(s,mount,riders=[]){
+  const first=mount.saddledTurn!==s.turn;
+  mount.saddledTurn=s.turn;
+  if(riders.length){
+   const cards=mount.saddleRiders?.turn===s.turn?mount.saddleRiders.cards:[];
+   mount.saddleRiders={turn:s.turn,cards:[...cards,...riders.filter(r=>!cards.some(c=>c.id===r.id&&c.entry===r.entry))]};
+  }
+  log(s,mount.name+' becomes saddled.');
+  const trigger=support(mount).firstSaddled;
+  if(first&&trigger)queueRulesTrigger(s,s.players.findIndex(x=>x.field.includes(mount)),mount,trigger);
+ }
  function markGoad(s,p,creature){
   (creature.goaded||={})[p]=(s.players[p].turnsTaken||0)+1;
   log(s,creature.name+' is goaded.');
@@ -7740,9 +7777,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      [e.self?onField(s,source.id):e.attached?attached:t].filter(Boolean);
     phaseOutCards(s,chosen);continue;
    }
+   if(e.t==='mountVehicle'){
+    const card=e.self?onField(s,source.id):t;
+    if(card&&(!e.self||!source.sourceOccurrence||fieldOccurrence(card.id,card.entrySerial)===source.sourceOccurrence)){
+     if(e.mount&&(support(card).saddle||subtype(card,'Mount')))markSaddled(s,card);
+     if(e.vehicle&&support(card).vehicle)card.crewed=true;
+    }
+    continue;
+   }
    if(e.t==='saddle'){
     const mount=onField(s,source.id);
-    if(mount&&mount.entrySerial===e.entry){mount.saddledTurn=s.turn;log(s,mount.name+' becomes saddled.');}
+    if(mount&&mount.entrySerial===e.entry)markSaddled(s,mount,e.riders);
     continue;
    }
    if(e.t==='depart'){
@@ -9203,6 +9248,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(lifecycle.unpaidEntryCounters&&!Object.values(manaPaid).some(n=>n>0))addCounters(s,c,{'+1/+1':lifecycle.unpaidEntryCounters});
  for(const r of lifecycle.paidManaArrival||[])if(Object.entries(r.required).every(([color,n])=>(manaPaid[color]||0)>=n))queueRulesTrigger(s,p,c,r);
  for(const r of lifecycle.forageEvents||[])if(r.phase==='entry')queueRulesTrigger(s,p,c,r);
+ if(lifecycle.saddleArrival)queueRulesTrigger(s,p,c,lifecycle.saddleArrival);
  if(lifecycle.countedTeamArrival)queueRulesTrigger(s,p,c,lifecycle.countedTeamArrival);
  if(lifecycle.vividEntry)queueRulesTrigger(s,p,c,lifecycle.vividEntry);
  if(lifecycle.millArrival&&(!lifecycle.millArrival.castOnly||cast&&!origin?.spellCopy))queueRulesTrigger(s,p,c,lifecycle.millArrival);
@@ -10115,7 +10161,7 @@ s.thatPlayer=dp;if(s.result)break;
   if(!mount||!canSaddle(s,p,mount))throw Error('That Mount can’t be saddled now.');
   const cards=contributors(s,p,mount,ids||saddlePick(s,p,mount),support(mount).saddle,true);
   cards.forEach(c=>tapPermanent(s,p,c));
-  const ab=abilityCard(s,p,mount,{effects:[{t:'saddle',entry:mount.entrySerial}]},'Saddle '+support(mount).saddle);
+  const ab=abilityCard(s,p,mount,{effects:[{t:'saddle',entry:mount.entrySerial,riders:cards.map(c=>({id:c.id,entry:c.entrySerial}))}]},'Saddle '+support(mount).saddle);
   pushTargetedAbility(s,p,ab,null);flushTapTriggers(s);
   log(s,(p?who(s,p)+' saddles ':'You saddle ')+mount.name+' with '+cards.map(c=>c.name).join(', ')+'.');
  }
