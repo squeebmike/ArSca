@@ -40,6 +40,7 @@ export function pullListPageBody(storeId) {
 <div data-list><p>Loading series…</p></div>
 <section class="mp-pull-box"><h2 style="margin-top:0">Don't see it?</h2><p>Ask for a series and the shop will look into adding it. It's on your list as soon as they do.</p>
 <div class="mp-pull-bar"><input data-ask maxlength="80" placeholder="Series name, e.g. Absolute Batman"><button class="mp-pull-btn ghost" type="button" data-ask-btn>Ask for it</button></div></section>
+<p style="margin-top:18px">Reading ShatterKid or Bone Grice? Add them above, and <a href="/fan-club">join the Fan Club</a> for early pages and first word on new issues.</p>
 <p style="margin-top:18px">Get a text when your books are in: add your phone number in <a href="/account">your account</a>. Otherwise we'll email you.</p>
 </main>
 <script>(function(){var C=${cfg},SK='mp-foc-session-v1',root=document.getElementById('mp-pull'),series=[],mine=[],signedIn=false,pending=null,needName=false;
