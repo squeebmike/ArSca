@@ -246,4 +246,14 @@ for(const big of [false,true]){
  const breaker=put(s,0,creature('Formation Breaker','{1}{G}',2,1,'As long as you control a creature with a counter on it, this creature gets +1/+2.'));
  auto(breaker);assert.equal(E.pw(breaker),2);rider.counters={'+1/+1':1};E.check(s);assert.equal(E.pw(breaker),3);
 }
+// "Look at the top card. If it's a land card, you may put it onto the battlefield tapped." A nonland stays on top.
+for(const landOnTop of [true,false]){
+ const s=table(),x=s.players[0];
+ const top=landOnTop?{...forest,id:'top-land'}:{...creature('Top Elf','{G}',1,1),id:'top-elf'};x.library.unshift(top);
+ const scout={name:'Land Scout',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped."};
+ auto(scout);const spell=put(s,0,scout,'hand');E.cast(s,0,spell.id);both(s);
+ if(s.pending)E.lookDone(s,0,s.pending.ids?.slice(0,1)||[]);
+ if(landOnTop){const land=x.field.find(c=>c.id==='top-land');assert.ok(land&&land.tapped);}
+ else assert.equal(x.library[0].id,'top-elf');
+}
 console.log('deck-lab standard batch ok');

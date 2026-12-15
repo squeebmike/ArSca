@@ -851,7 +851,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^tap each creature you don['’]t control$/i.test(t))return {e:{t:'tapOppCreatures'}};
   if(m=/^tap target (creature|artifact or creature|permanent|nonland permanent)( an opponent controls| you don't control)? and put a stun counter on it$/i.exec(t)){const r=effect('tap target '+m[1]+(m[2]||''));return r&&{e:{t:'stun'},target:r.target};}
   if(m=/^search your library for an? ((?:Plains|Island|Swamp|Mountain|Forest)(?:(?:,| or|, or) (?:an? )?(?:Plains|Island|Swamp|Mountain|Forest))*) card, put (?:it|that card) onto the battlefield( tapped)?, then shuffle$/i.exec(t))return {e:{t:'search',n:1,to:'field',tapped:!!m[2],type:'(?:'+m[1].match(/Plains|Island|Swamp|Mountain|Forest/g).join('|')+')'}};
-  if(/^search your library for up to two basic land cards, reveal those cards, (?:and )?put one onto the battlefield tapped and the other into your hand, then shuffle$/i.test(t))return {e:{t:'search',n:2,to:'split'}};
+  if(/^search your library for up to two basic land cards, reveal (?:those cards|them), (?:and )?put one onto the battlefield tapped and the other into your hand, then shuffle$/i.test(t))return {e:{t:'search',n:2,to:'split'}};
   if(m=/^search your library for a card, put (?:it|that card) into your hand, then shuffle$/i.exec(t))return {e:{t:'search',n:1,to:'hand',any:true}};
   if(m=/^return target (creature|artifact or enchantment) card from a graveyard to its owner['’]s hand$/i.exec(t))
    return {e:{t:'regrow'},target:m[1].toLowerCase()==='creature'?'gy-any-creature':'either:gy-any-artifact|gy-any-enchantment'};
@@ -1510,13 +1510,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      return {target:null,effects:[{t:'topSelection',untilSpec:spec,spec,types:[],to,bottom,all:true,max:1,shown:true},...rest.effects]};
    }
   }
-  const examine=/^(Look at|Reveal) the top card of your library\. If (?:it['’]s|that card is) an? (.+?), (you may )?put (?:it|that card) (into your hand|into your graveyard|onto the battlefield(?: tapped)?)\. Otherwise, put (?:it|that card) (into your hand|into your graveyard|on the bottom of your library)\.?$/i.exec(text);
+  const examine=/^(Look at|Reveal) the top card of your library\. If (?:it['’]s|that card is) an? (.+?), (you may )?put (?:it|that card) (into your hand|into your graveyard|onto the battlefield(?: tapped)?)(?:\. Otherwise, put (?:it|that card) (into your hand|into your graveyard|on the bottom of your library))?\.?$/i.exec(text);
   if(examine){
-   const spec=cardSpec(examine[2]),place=examine[4].toLowerCase(),alternative=examine[5].toLowerCase();
+   const spec=cardSpec(examine[2]),place=examine[4].toLowerCase(),alternative=(examine[5]||'top').toLowerCase();
    const to=/hand/.test(place)?'hand':/graveyard/.test(place)?'gy':/tapped/.test(place)?'tapped':'field';
    if(spec&&(!['field','tapped'].includes(to)||spec.alternatives?.every(a=>['land','creature'].includes(a.type))))
     return {target:null,effects:[{t:'topSelection',n:1,max:1,to,spec,types:[],optional:!!examine[3],
-     shown:/^reveal/i.test(examine[1]),bottom:/hand/.test(alternative)?'hand':/graveyard/.test(alternative)?'gy':'bottom',
+     shown:/^reveal/i.test(examine[1]),bottom:/hand/.test(alternative)?'hand':/graveyard/.test(alternative)?'gy':alternative==='top'?'top':'bottom',
      keepOnDecline:true}]};
   }
   const eachToken=/^Create (a|an|one) (.+?) for each (.+?)\.?$/i.exec(text);
@@ -7178,6 +7178,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.keepOnDecline&&!picked.length&&L.ids.length)x.library.unshift(...rest);
   else if(e.bottom==='gy')placeInGraveyard(s,x,rest);
   else if(e.bottom==='hand')x.hand.push(...rest);
+  else if(e.bottom==='top')x.library.unshift(...rest);
   else x.library.push(...ordered);
   if(e.to==='top')x.library.unshift(...picked);
   else if(e.to==='hand')x.hand.push(...picked);
