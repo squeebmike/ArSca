@@ -107,6 +107,58 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.equal(copy.counters['+1/+1'],6);assert.equal(E.pw(copy),6);assert.equal(E.tg(copy),6);
 }
 
+// A graveyard copy exiles the chosen card, triggers departure, and sacrifices only the token.
+{
+ const s=table();lands(s,0,mountain,4);
+ const wanted=put(s,0,elf('Small Specimen'),'graveyard');
+ put(s,0,{...elf('Large Specimen'),mana_cost:'{4}{G}',cmc:5},'graveyard');
+ put(s,1,elf('Opponent Specimen'),'graveyard');
+ const original=put(s,0,creature('Blastoneuron','{3}{R}',3,3,"Flying\nWhen this creature enters, exile target creature card with mana value 3 or less from your graveyard. Create a token that's a copy of it. That token gains haste. Sacrifice it at the beginning of the next end step.\nWhenever one or more cards leave your graveyard, each opponent loses 1 life and you gain 1 life."),'hand');
+ E.cast(s,0,original.id);both(s);
+ if(s.pending){assert.deepEqual(s.pending.ids,[wanted.id]);E.targetDone(s,0,wanted.id);}
+ for(let pass=0;s.stack.length&&pass<4;pass++)both(s);
+ const copy=s.players[0].field.find(c=>c.token);
+ assert.equal(copy.name,wanted.name);assert.ok(E.has(copy,'haste'));
+ assert.ok(s.players[0].exile.includes(wanted));assert.equal(s.players[1].life,19);
+ s.phase='main2';both(s);both(s);
+ assert.ok(s.players[0].field.includes(original));assert.ok(!s.players[0].field.includes(copy));
+}
+
+{
+ const s=table();lands(s,0,swamp,6);
+ const victim=put(s,0,creature('Legendary Elf','{G}',3,3,'','Legendary Creature — Elf'),'graveyard');
+ const saga=put(s,0,{name:'The Cloning of Shredder',type_line:'Enchantment — Saga',mana_cost:'{4}{B}',oracle_text:"(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Exile target creature card from your graveyard. Create a token that's a copy of it, except it isn't legendary and is a Mutant in addition to its other types.\nII, III — Create a token that's a copy of a card exiled with this Saga, except it isn't legendary and is a Mutant in addition to its other types."},'hand');
+ E.cast(s,0,saga.id);both(s);if(s.pending)E.targetDone(s,0,victim.id);both(s);
+ const copies=()=>s.players[0].field.filter(c=>c.token&&c.name===victim.name);
+ const advanceChapter=n=>{
+  for(let i=0;saga.counters?.lore<n&&i<100;i++){
+   if(s.phase==='attack')E.attack(s,s.active,[]);
+   else if(s.phase==='block')E.block(s,1-s.active,{});
+   else E.pass(s,s.priority);
+  }
+  assert.equal(saga.counters?.lore,n);
+  for(let i=0;s.stack.length&&i<5;i++)both(s);
+ };
+ assert.equal(copies()[0].type_line,'Creature — Elf Mutant');
+ advanceChapter(2);assert.equal(copies().length,2);
+ advanceChapter(3);assert.equal(copies().length,3);assert.ok(s.players[0].graveyard.includes(saga));
+ assert.ok(s.players[0].exile.includes(victim));
+}
+
+// Replacement effects apply once each to a batch and exclude the other player's creatures.
+{
+ const s=table();
+ const rule='If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.';
+ put(s,0,creature('Yoshimaru, Beloved Companion','{W}',1,1,rule));
+ put(s,0,creature('Michelangelo, Weirdness to 11','{2}{G}',2,2,rule));
+ const own=put(s,0,elf('Own Creature')),other=put(s,1,elf('Other Creature'));
+ const counter={name:'Counter Test',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put two +1/+1 counters on target creature.'};
+ for(const target of [own,other]){
+  const spell=put(s,0,counter,'hand');E.cast(s,0,spell.id,target.id);both(s);
+ }
+ assert.equal(own.counters['+1/+1'],4);assert.equal(other.counters['+1/+1'],2);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
