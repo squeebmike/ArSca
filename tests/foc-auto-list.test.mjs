@@ -13,7 +13,7 @@ const grab = (src, n) => { let s = src.indexOf('function ' + n + '('); assert.ok
 // ── Ratio quantities ──
 {
   const ctx = {};
-  vm.runInNewContext(grab(dash, 'focRatioOf') + grab(dash, 'focRatioQty') + 'this.q=focRatioQty;', ctx);
+  vm.runInNewContext(grab(dash, 'focRatioOf') + grab(dash, 'focKeepQty') + grab(dash, 'focListableQty') + grab(dash, 'focCartIsIn') + grab(dash, 'focRatioQty') + 'this.q=focRatioQty;', ctx);
   const q = v => ctx.q(v);
   assert.equal(q({ isIncentive:true, ratioThreshold:100 }), 1);
   assert.equal(q({ isIncentive:true, ratioThreshold:50 }), 2);
@@ -27,6 +27,7 @@ const grab = (src, n) => { let s = src.indexOf('function ' + n + '('); assert.ok
   assert.equal(q({ isIncentive:true, ratioThreshold:25, securedQuantity:1 }), 1, 'never more than secured');
   assert.equal(q({ isIncentive:true, ratioThreshold:25, storeQuantity:2 }), 2, 'or ordered');
   assert.equal(q({ variantLabel:'Cover A' }), 10, 'regular covers unchanged');
+  assert.equal(q({ isIncentive:true, ratioThreshold:25, securedQuantity:3, safetyStockQty:2 }), 1, 'KEEP copies come off what is listed');
   assert.match(dash, /function focDefaultEbayQty\(skuId\)\{var v=allFocSkus\(\)\.find\(function\(x\)\{return x\.id===skuId;\}\);return focRatioQty\(v\);\}/, 'the review screens use it too');
 }
 // 8 oz.
