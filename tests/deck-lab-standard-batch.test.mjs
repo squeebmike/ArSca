@@ -500,4 +500,17 @@ for(const [col,hit] of [['R',1],['G',0]]){
  const sp=put(s,0,{name:'Balm',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 2 life.'},'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(cup.counters?.charge,1);
 }
+// "Whenever CARDNAME attacks for the first time each turn, untap all creatures you control. After this phase, there is an additional combat phase."
+{
+ const s=table(),y=s.players[1];
+ const au=put(s,0,creature('Warleader','{1}',3,3,'Whenever CARDNAME attacks for the first time each turn, untap all creatures you control. After this phase, there is an additional combat phase.'));auto(au);
+ const life=y.life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[au.id]);while(s.stack.length)both(s);
+ assert.equal(au.tapped,false);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ while(s.phase!=='attack'&&s.phase!=='main2')step();
+ assert.equal(s.phase,'attack');assert.equal(y.life,life-3);
+ E.attack(s,0,[au.id]);while(s.stack.length)both(s);assert.equal(au.tapped,true);
+ while(s.phase!=='main2')step();assert.equal(y.life,life-6);
+}
 console.log('deck-lab standard batch ok');

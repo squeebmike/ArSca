@@ -327,6 +327,7 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^(?:CARDNAME|it) deals damage (?:to target (player|opponent) equal to the number of cards in (?:that player['’]s|their) hand|equal to the number of cards in (?:that player['’]s|their) hand to target (player|opponent))$/i.exec(t))
    return {target:(m[1]||m[2]).toLowerCase(),e:{t:'damage',targetHand:true}};
+  if(m=/^after this (?:phase|main phase), there (?:is an|are (two|three)) additional combat phases?$/i.exec(t))return {e:{t:'extraCombat',n:m[1]?num(m[1]):1}};
   if(m=/^(?:that player|they) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'poisonSeat',n:num(m[1])}};
   if(m=/^target (opponent|player) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {target:m[1].toLowerCase(),e:{t:'targetDoes',effect:{t:'poisonSelf',n:num(m[2])}}};
   if(m=/^(?:that player|they) (gains?|loses?) (\d+) life$/i.exec(t))
@@ -2464,6 +2465,7 @@ export function createDeckLabServerEngine(){
   if(m=/^you(?:['’]ve)? gained (\d+) or more life this turn$/i.exec(text))return {kind:'gainedLife',n:Number(m[1])};
   if(m=/^you['’]ve cast (two|three|four|five|\d+) or more instant and sorcery spells this turn$/i.exec(text))return {kind:'instantSorceryCount',n:num(m[1])};
   if(m=/^(two|three|four|five|\d+) or more sources you controlled dealt damage this turn$/i.exec(text))return {kind:'damageSources',n:num(m[1])};
+  if(/^it['’]s the first combat phase of the turn$/i.test(text))return {kind:'firstCombat'};
   if(m=/^(two|three|four|five|\d+) or more creatures attacked this turn$/i.exec(text))return {kind:'attackCount',n:num(m[1])};
   if(m=/^you attacked with (two|three|four) or more creatures this turn$/i.exec(text))return {kind:'attackCount',n:num(m[1])};
   if(/^you descended this turn$/i.test(text))return {kind:'descended'};
@@ -3301,6 +3303,7 @@ export function createDeckLabServerEngine(){
   // "When this enters or dies" / "Whenever this enters or attacks": the same effect on two triggers (2026-12-10).
   // "Whenever this attacks while you control …": the condition is checked as the creature attacks (2026-12-15).
   text=text.replace(/^When CARDNAME dies during your turn, /gm,'When CARDNAME dies, if it’s your turn, ');
+  text=text.replace(/^((?:[A-Z][\w ]+ — )?)Whenever CARDNAME attacks for the first time each turn, (?!if )/gm,'$1Whenever CARDNAME attacks, if it’s the first combat phase of the turn, ');
   text=text.replace(/^((?:[A-Z][\w ]+ — )?)Whenever CARDNAME attacks while ((?:you (?:don['’]t )?control|there are) [^,]+), (.+)$/gm,'$1Whenever CARDNAME attacks, if $2, $3');
   text=text.replace(/^(?:When|Whenever) CARDNAME enters(?: the battlefield)? or dies, (.+)$/gm,'When CARDNAME enters, $1\nWhen CARDNAME dies, $1').replace(/^Whenever CARDNAME enters(?: the battlefield)? or attacks, (.+)$/gm,'When CARDNAME enters, $1\nWhenever CARDNAME attacks, $1');
   // Bargain / gift: optional extra costs that read like kicker (2026-12-10). Endure N: counters on itself.
@@ -8335,6 +8338,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const q of seats)for(let k=0;k<e.n&&q!=null&&!s.players[q].eliminated&&!s.result;k++)draw(s,q);
     continue;
    }
+   if(e.t==='extraCombat'){s.extraCombat={turn:s.turn,n:(s.extraCombat?.turn===s.turn?s.extraCombat.n:0)+(e.n||1)};log(s,'There is an additional combat phase.');continue;}
    if(e.t==='poisonSelf'){if(!s.players[p].eliminated){s.players[p].poison=(s.players[p].poison||0)+e.n;log(s,s.players[p].name+' gets '+e.n+' poison.');}continue;}
    if(e.t==='poisonSeat'){
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){s.players[q].poison=(s.players[q].poison||0)+e.n;log(s,s.players[q].name+' gets '+e.n+' poison.');}
@@ -9930,6 +9934,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'topCard': {const card=x.library[0];return !!card&&(cond.type?permIs(card,[cond.type]):colorsOf(card).includes(cond.color));}
    case 'untapped': return !source.tapped;
    case 'firstTurns': return (x.turnsTaken??Math.floor((s.turn+1)/s.players.length))<=cond.n;
+   case 'firstCombat': return !(s.combatNo?.turn===s.turn&&s.combatNo.n>1);
    case 'attackCount': return x.attackTurn===s.turn&&x.attackCount>=cond.n;
    case 'typedControl': return x.field.filter(c=>(!cond.other||c!==source)&&cond.types.some(t=>t==='legendary creature'?isCreature(c)&&/\bLegendary\b/.test(c.type_line||''):t==='basic land'?isLand(c)&&/\bBasic\b/.test(c.type_line||''):permIs(c,[t]))).length>=cond.n;
    case 'crime': return x.crimeTurn===s.turn;
@@ -10767,7 +10772,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const x of s.players)if(x.pool?.length)x.pool=keepsCombatMana?x.pool.filter(u=>u.combat):[];
   const p=s.players[s.active];
   if(s.phase==='main1')s.phase='begin-combat';
-  else if(s.phase==='begin-combat'){s.phase='attack';s.attackers=[];s.blocks={};}
+  else if(s.phase==='begin-combat'){s.phase='attack';s.attackers=[];s.blocks={};s.combatNo={turn:s.turn,n:(s.combatNo?.turn===s.turn?s.combatNo.n:0)+1};}
   else if(s.phase==='attack-priority'){s.phase='block';const ds=new Set(s.attackers.map(id=>s.defOf?.[id]??nextPlayer(s,s.active)));s.blockQueue=[];for(let i=1;i<s.players.length;i++){const j=(s.active+i)%s.players.length;if(ds.has(j)&&!s.players[j].eliminated)s.blockQueue.push(j);}if(!s.blockQueue.length){s.phase='block-priority';}}
   else if(s.phase==='block-priority'){
    const fighters=[...s.attackers,...Object.values(s.blocks).flat()].map(id=>onField(s,id)).filter(Boolean);
@@ -10776,7 +10781,7 @@ s.thatPlayer=dp;if(s.result)break;
    else{combatDamage(s,false);s.phase='end-combat';log(s,'Combat damage dealt.');}
   }else if(s.phase==='first-strike-priority'){
    combatDamage(s,false);s.phase='end-combat';log(s,'Combat damage dealt.');
-  }else if(s.phase==='end-combat'){delete s.firstStrikers;s.phase='main2';statics(s);}
+  }else if(s.phase==='end-combat'){delete s.firstStrikers;if(s.extraCombat?.turn===s.turn&&s.extraCombat.n>0){s.extraCombat.n--;s.phase='begin-combat';log(s,'Additional combat phase.');}else s.phase='main2';statics(s);}
   else if(s.phase==='main2')s.phase='end';
   else if(s.phase==='end'||s.phase==='cleanup-priority'){
    if(p.hand.length>7&&!p.noHandLimit&&!p.field.some(c=>has(c,'no-max-hand'))){s.phase='discard';return;}
