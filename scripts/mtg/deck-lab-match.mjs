@@ -1624,6 +1624,20 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const spec=stat?{measure:'source-stat',value:stat[1].toLowerCase()}:countSpec(tokenCount[3].replace(/^the number of /i,''));
    if(spec)return {target:null,effects:[{t:'artifactTokens',kind:cap(tokenCount[2].toLowerCase()),tapped:!!tokenCount[1],n:COUNT,countSpec:spec}]};
   }
+  const dividedDamage=/^CARDNAME deals (\d+|X) damage divided as you choose among (one or two|one, two, or three|up to \w+|any number of) targets?(?: (.+?))?(?:, where X is ([^.]+?))?(?:\. (.+)|\.?)$/i.exec(text);
+  if(dividedDamage){
+   // A bare "targets" means any target. A following noun limits the target set.
+   const [,amount,quantity,description,measure,tail]=dividedDamage,filter=description?.replace(/\b(creatures|planeswalkers)\b/gi,w=>w.slice(0,-1)).replace(/ your opponents control$/i,' an opponent controls');
+   const kind=filter?permanentTarget(filter):'any',count=measure&&countSpec(measure.replace(/^the number of /i,''));
+   const n=/^\d+$/.test(amount)?Number(amount):0,max=quantity==='one or two'?2:quantity==='one, two, or three'?3:
+    quantity.startsWith('up to ')?num(quantity.split(' ').at(-1)):null;
+   const rest=tail&&effects(tail);
+   if(kind&&(n>0&&n<COUNT||count)&&(!tail||rest&&!rest.target)){
+    const minimum=/^(?:up to|any number)/i.test(quantity)?0:1;
+    const target=Array.from({length:n?Math.min(n,max??n):1},(_,i)=>(i>=minimum?'?':'')+kind);
+    return {target,effects:[{t:'spreadDamage',n,divisionCount:count,kind,max,minimum},...(rest?.effects||[])]};
+   }
+  }
   const measuredAction=/^((?:you )?(?:draw|mill) cards|you (?:gain|lose) life|each opponent loses life) equal to (?:the number of )?([^.]+?)(?:\. (.+)|\.?)$/i.exec(text);
   if(measuredAction){
    const selfStat=/^(?:its|his|her) (power|toughness)$/i.exec(measuredAction[2]);
@@ -2111,7 +2125,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(n>0&&duration)return {target:scope.startsWith('target ')?scope.slice(7):null,
     effects:[{t:'borrowTop',scope,n,duration,spellOnly:verb.toLowerCase()==='cast'}]};
   }
-  const exilePick=/^Exile the top (two|three|four) cards of your library\. Choose one of them\. (?:Until the end of your next turn, )?You may (play|cast) that card(?: this turn| until the end of your next turn)?\.?$/i.exec(text);
+  const exilePick=/^Exile the top (two|three|four) cards of your library\. Choose one(?: of them)?\. (?:Until the end of your next turn, )?You may (play|cast) that card(?: this turn| until the end of your next turn)?\.?$/i.exec(text);
   if(exilePick&&/this turn|next turn/i.test(text))return {target:null,effects:[{t:'impulseChoice',n:num(exilePick[1]),
    duration:/next turn/i.test(text)?'nextEnd':'turn',spellOnly:/cast/i.test(exilePick[2])}]};
   const linkedPlay=/^Exile the top (card|\w+ cards?) of your library\. (?:For as long as you control CARDNAME, )?You may (play|cast) (?:it|that card|those cards)(?: for as long as you control CARDNAME)?\.?$/i.exec(text);
@@ -2246,6 +2260,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const target=effect(sharedCounter[1]),self=effect('Put '+sharedCounter[2]+' '+sharedCounter[3]+' counter on CARDNAME');
    if(target?.target&&self)return {target:target.target,effects:[target.e,self.e]};
   }
+  const manaThen=/^(Add .+?)\. (.+)$/i.exec(text);
+  if(manaThen){
+   const mana=effect(manaThen[1]),rest=effects(manaThen[2]);
+   if(mana?.e.t==='addMana'&&rest&&!rest.target)return {target:null,effects:[mana.e,...rest.effects]};
+  }
   const actionTrigger=/^(.+?)\. When you do, (?:if (it has (?:\w+|\d+) or more [a-z-]+ counters on it), )?(.+)$/i.exec(text);
   if(actionTrigger){
    const base=effects(actionTrigger[1]),cond=actionTrigger[2]&&readCondition(actionTrigger[2].replace(/^it has/i,'CARDNAME has'));
@@ -2256,7 +2275,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   const ownSac=/^Sacrifice CARDNAME\. (If|When) you do, (.+)$/i.exec(text);
   if(ownSac){
-   const r=effects(ownSac[2]),reflexive=/^when/i.test(ownSac[1]);
+   const r=effects(ownSac[2].replace(/^(?:it|he|she) (deals|gains|gets)\b/i,'CARDNAME $1')),reflexive=/^when/i.test(ownSac[1]);
    if(r)return {target:reflexive?null:r.target,effects:[{t:'selfSacReward',reflexive,reward:{...r,text:ownSac[2]}}]};
   }
   const sacrificeUnless=/^(.+?) unless (?:that player|they) sacrifices? (?:a|an) (.+?)(?: of their choice)?\.?$/i.exec(text);
@@ -3334,6 +3353,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Ferocious'&&p.conditional?.some(r=>r.cond.kind==='power')||
     k==='Formidable'&&p.conditional?.some(r=>r.cond.kind==='teamStat')||
     p.tiered&&(k==='Tiered'||p.modes.some(m=>m.label===k))));
+  const spellEffects=[...(p.effects||[]),...(p.kicked||[]),...(p.modes||[]).flatMap(m=>m.effects||[])];
+  if(p.kind==='spell'&&spellEffects.some(e=>e.t==='spreadDamage'&&(e.n>2||e.divisionCount)))
+   p={...p,kind:'manual',reason:'Dividing this spell damage is not automated yet'};
   if(unknownKw&&p.kind!=='manual')p={...p,kind:'manual',reason:'Keyword not automated yet: '+unknownKw,etb:[],landfall:null};
   if(p.kind!=='manual'&&/\{X\}/.test(costOf(c)))p={...p,x:true};
   if(typeof p.overload==='string'){const cost=p.overload,txt=String(c.oracle_text||'').split('\n').filter(l=>!/^Overload /.test(l)).join('\n').replace(/\([^)]*\)/g,'').replace(/\btarget\b/gi,'each'),o=readText({...c,oracle_text:txt,keywords:(c.keywords||[]).filter(k=>k!=='Overload')});
@@ -8170,9 +8192,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(id==='graveyard'){s.pending={...L,mode:'forageCards',ids:s.players[p].graveyard.map(c=>c.id)};return;}
    finishForage(s,p,L,id==='decline'?null:id);return;
   }
+  if(L.choice.t==='damageDistribution'){
+   const {card,target,activated,n,counts}=L.choice;
+   chooseDamageDistribution(s,p,card,target,activated,n,[...counts,Number(id)]);
+   return;
+  }
   if(L.choice.t==='counterDistribution'){
    const {card,target,activated,partitions}=L.choice;
-   assignCounterDistribution(card,target,partitions[Number(id)]);
+   assignTargetDistribution(card,target,partitions[Number(id)]);
    pushTargetedAbility(s,p,card,target,activated);
    return;
   }
@@ -9991,6 +10018,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.drawFirst&&!s.result)gainLife(s,p,e.life);
     continue;
    }
+   if(e.t==='spreadDamage'){
+    for(const [slot,id] of (Array.isArray(allTargets)?allTargets:[]).entries()){
+     const amount=e.amounts?.[slot],seat=seatOfTarget(id),card=onField(s,id);
+     if(!amount)continue;
+     if(seat!==null)damagePlayer(s,seat,amount,source,p);
+     else if(card){
+      const dealt=remainingDamage(s,card,amount,source,p);
+      if(dealt&&isWalker(card))addCounters(s,card,{loyalty:-dealt});
+      else if(dealt)card.damage+=dealt;
+     }
+    }
+    continue;
+   }
    if(e.t==='spreadCounters'){
     for(const [slot,id] of (allTargets||[]).entries()){
      const card=onField(s,id),amount=e.amounts?.[slot];
@@ -10763,12 +10803,29 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return Array.from({length:n-slots+1},(_,i)=>n-slots+1-i)
    .flatMap(first=>counterPartitions(n-first,slots-1).map(rest=>[first,...rest]));
  }
- function assignCounterDistribution(card,target,counts){
+ function assignTargetDistribution(card,target,counts){
   const amounts=counts.slice(),profile=card.abilityProfile;
   const byTarget=target.map(id=>id?amounts.shift():0);
-  card.abilityProfile={...profile,effects:profile.effects.map(e=>e.t==='spreadCounters'?{...e,amounts:byTarget}:e)};
+  card.abilityProfile={...profile,effects:profile.effects.map(e=>['spreadCounters','spreadDamage'].includes(e.t)?{...e,amounts:byTarget}:e)};
+ }
+ function chooseDamageDistribution(s,p,card,target,activated,n,counts=[]){
+  const ids=target.filter(Boolean),remaining=n-counts.reduce((sum,amount)=>sum+amount,0),slots=ids.length-counts.length;
+  if(!slots||slots===1||slots===remaining||s.mode==='bot'&&p===1){
+   const tail=slots?Array.from({length:slots},(_,i)=>i===0?remaining-slots+1:1):[];
+   assignTargetDistribution(card,target,[...counts,...tail]);
+   pushTargetedAbility(s,p,card,target,activated);
+   return;
+  }
+  const recipient=ids[counts.length],name=onField(s,recipient)?.name||who(s,seatOfTarget(recipient));
+  const choices=Array.from({length:remaining-slots+1},(_,i)=>({id:String(i+1),label:String(i+1)}));
+  s.pending={kind:'look',mode:'effectChoice',controller:p,ids:choices.map(c=>c.id),choices,
+   name:'Assign damage to '+name+' · '+remaining+' remaining',choice:{t:'damageDistribution',card,target,activated,n,counts}};
  }
  function pushTargetedAbility(s,p,card,target,activated=false){
+  const damage=card.abilityProfile?.effects?.find(e=>e.t==='spreadDamage');
+  if(damage&&!damage.amounts&&Array.isArray(target)){
+   chooseDamageDistribution(s,p,card,target,activated,damage.n);return;
+  }
   const spread=card.abilityProfile?.effects?.find(e=>e.t==='spreadCounters');
   if(spread&&!spread.amounts){
    const ids=target.filter(Boolean),partitions=counterPartitions(spread.n,ids.length);
@@ -10778,7 +10835,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      name:card.name+' · Distribute '+spread.n+' counters',choice:{t:'counterDistribution',card,target,activated,partitions}};
     return;
    }
-   assignCounterDistribution(card,target,partitions[0]);
+   assignTargetDistribution(card,target,partitions[0]);
   }
   s.stack.push({card,controller:p,target,ability:true,...(activated?{activated:true}:{})});s.passes=0;
   onTargets(s,p,target,card.id);
@@ -10840,6 +10897,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     .filter(seat=>!s.players[seat].eliminated&&(scope==='player'||seat!==p));
    r={...r,target:seats.map(seat=>'?seat-permanent:'+seat+':'+filter),
     effects:[...seats.flatMap((_,slot)=>perSeat.map(effect=>({...effect,slot,...(effect.t==='exileUntil'?{entry:src.entrySerial}:{})}))),...r.effects]};
+  }
+  const division=r.effects.find(e=>e.t==='spreadDamage'&&e.divisionCount);
+  if(division){
+   const n=countOf(s,s.players[p],division.divisionCount,src);
+   const candidates=targetsOfKind(s,p,src,division.kind).length;
+   const target=Array.from({length:Math.min(n,division.max??n,candidates)},(_,i)=>(i>=division.minimum?'?':'')+division.kind);
+   r={...r,target:target.length?target:null,effects:r.effects.map(e=>e===division?{...e,n,divisionCount:null}:e)};
+   if(!r.target){queueRulesTrigger(s,p,src,r);return;}
   }
   const ab=abilityCard(s,p,src,r,r.text?String(r.text).replace(/CARDNAME/g,src.name):(String(src.oracle_text||'').split('\n').find(l=>/ enters/.test(l))||''));
   const picks=[];let ts=targets(s,p,ab);
@@ -11096,10 +11161,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const dmg=fx.find(e=>e.t==='damage');if(harm&&dmg){const kill=list.find(id=>{const x=onField(s,id);return x&&!has(x,'indestructible')&&tg(x)-x.damage<=dmg.n;});if(kill)return kill;if(list.includes('player'+foe))return 'player'+foe;}
   return list.find(id=>!String(id).startsWith('player'))||list[0];}
  function pause(s,c,p,zone){s.pending={id:c.id,name:c.name,controller:p,zone,text:String(c.oracle_text??(c.card_faces||[]).map(f=>f.oracle_text).join('\n')??'')};log(s,(p?who(s,p)+'’s ':'Your ')+c.name+': apply its text by hand, then tap Done.');}
- function distributeCounters(effects,targets){
-  if(!effects.some(e=>e.t==='distributeTwo'))return effects;
-  const single=Array.isArray(targets)&&targets.filter(Boolean).length===1;
-  return effects.map(e=>e.t==='distributeTwo'?{...e,single}:e);
+ function divisionForResolution(effects,targets){
+  const ids=Array.isArray(targets)?targets:[],count=ids.filter(Boolean).length;
+  return effects.map(e=>{
+   if(e.t==='distributeTwo')return {...e,single:count===1};
+   if(e.t==='spreadDamage'&&!e.amounts&&count&&e.n<=2)return {...e,amounts:ids.map(id=>id?e.n/count:0)};
+   return e;
+  });
  }
  function resolve(s){
   const item=s.stack.at(-1),{card:c,controller:p,target}=item,prof=support(c);
@@ -11109,7 +11177,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   s.stack.pop();
   if(item.ability){const live=onField(s,c.source),same=live&&(!c.sourceOccurrence||fieldOccurrence(live.id,live.entrySerial)===c.sourceOccurrence);
-  const src=same?live:{id:c.source,name:c.name.replace(/ · ability$/,''),sourceType:c.sourceType,colors:c.colors,sourceOccurrence:c.sourceOccurrence};if(c.condition&&!meetsCondition(s,p,src,c.condition,c.castSource,c.thatPlayer))log(s,c.name+' no longer meets its condition.');else if(prof.target&&!legalTarget(s,p,c,prof.target,target))log(s,'Target is no longer legal; the ability does nothing.');else{apply(s,p,src,distributeCounters(prof.effects,target),legalTarget(s,p,c,prof.target,target),c.thatPlayer);log(s,c.name+' resolves.');}check(s);s.priority=s.active;s.passes=0;return;}
+  const src=same?live:{id:c.source,name:c.name.replace(/ · ability$/,''),sourceType:c.sourceType,colors:c.colors,sourceOccurrence:c.sourceOccurrence};if(c.condition&&!meetsCondition(s,p,src,c.condition,c.castSource,c.thatPlayer))log(s,c.name+' no longer meets its condition.');else if(prof.target&&!legalTarget(s,p,c,prof.target,target))log(s,'Target is no longer legal; the ability does nothing.');else{apply(s,p,src,divisionForResolution(prof.effects,target),legalTarget(s,p,c,prof.target,target),c.thatPlayer);log(s,c.name+' resolves.');}check(s);s.priority=s.active;s.passes=0;return;}
   if(item.copy&&(['aura','permanent','creature','planeswalker'].includes(prof.kind)||prof.kind==='manual'&&!['instant','sorcery','land'].includes(prof.as)))c.token=true;
   const gift=item.giftTo!==undefined?prof.optCost.slice(5):null;
   if(item.warp)c.warpPending=(s.warpSerial=(s.warpSerial||0)+1);
@@ -11158,7 +11226,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   else{
    const tk=targetKind(c,item.mode,item.kicked),legal=legalTarget(s,p,prof.x?{...c,targetX:item.x??0}:c,tk,target),resolved=!tk||!!legal;
-   const fx=resolved?distributeCounters(fxOf(item),target):[],zone=fx.find(e=>e.spellZone)?.spellZone,owner=s.players[c.owner??p];
+   const fx=resolved?divisionForResolution(fxOf(item),target):[],zone=fx.find(e=>e.spellZone)?.spellZone,owner=s.players[c.owner??p];
    const cipher=resolved&&prof.cipher&&!item.copy;
    if(cipher){
     const otherwise=item.buyback&&!item.flashback?'hand':item.flashback||item.graveyardExile?'exile':'graveyard';

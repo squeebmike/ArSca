@@ -516,6 +516,41 @@ for(const kicked of [false,true]){
  E.targetDone(s,0,foe.id);both(s);assert.ok(s.players[1].graveyard.includes(foe));
 }
 
+// A target that leaves before resolution does not pass its assigned damage to another target.
+{
+ const s=table();lands(s,0,mountain,2);
+ const ally=put(s,0,elf('Bounce Target',3,3));
+ const twin=put(s,0,{name:'Twin Bolt',type_line:'Instant',mana_cost:'{1}{R}',oracle_text:'Twin Bolt deals 2 damage divided as you choose among one or two targets.'},'hand');
+ E.cast(s,0,twin.id,[ally.id,'player1']);
+ const bounce=put(s,0,{name:'Bounce',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature to its owner's hand."},'hand');
+ E.cast(s,0,bounce.id,ally.id);both(s);both(s);
+ assert.ok(s.players[0].hand.includes(ally));assert.equal(s.players[1].life,19);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,2);
+ const plan=put(s,0,{name:'Death to Our Enemies',type_line:'Enchantment',mana_cost:'{2}{R}',oracle_text:'Whenever you cast a noncreature spell, create a tapped Treasure token and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, it deals 7 damage divided as you choose among one or two targets.'},'field',{counters:{plan:3}});
+ const enemy=put(s,1,elf('Enemy',4,4));
+ const spell=put(s,0,{name:'Draw',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.ok(x.graveyard.includes(plan));assert.equal(s.pending?.kind,'target');
+ E.targetDone(s,0,enemy.id);E.targetDone(s,0,'player1');assert.equal(s.pending?.mode,'effectChoice');
+ E.lookDone(s,0,['5']);both(s);
+ assert.ok(s.players[1].graveyard.includes(enemy));assert.equal(s.players[1].life,18);
+ both(s);
+}
+
+{
+ const s=table();lands(s,0,mountain,3);
+ const enemy=put(s,1,elf('Enemy One',3,3)),other=put(s,1,elf('Enemy Two',3,3));
+ const ureni=put(s,0,creature('Ureni, the Song Unending','{0}',10,10,"Flying, protection from white and from black\nWhen Ureni enters, it deals X damage divided as you choose among any number of target creatures and/or planeswalkers your opponents control, where X is the number of lands you control.",'Legendary Creature — Spirit Dragon'),'hand');
+ E.cast(s,0,ureni.id);both(s);
+ assert.deepEqual(s.pending?.ids,[enemy.id,other.id]);E.targetDone(s,0,enemy.id);E.targetDone(s,0,other.id);
+ if(s.pending?.kind==='target')E.targetDone(s,0,null);
+ E.lookDone(s,0,['2']);put(s,0,mountain);both(s);
+ assert.equal(enemy.damage,2);assert.equal(other.damage,1);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
