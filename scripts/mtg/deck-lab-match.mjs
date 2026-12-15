@@ -233,7 +233,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return (m[1]?'block-only-filter:':'evade-filter:')+JSON.stringify(spec);
  }
  function cardSpec(text){
-  let body=text.trim(),limit;
+  let body=text.trim().replace(/\bcard with \{X\} in its mana cost\b/gi,'x-mana card'),limit;
   const value=/ with mana value (X|\d+)( or less| or greater| or \d+)?$/i.exec(body);
   if(value){
    body=body.slice(0,value.index);
@@ -246,6 +246,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(!body)return {any:true,limit};
   const parts=body.split(/,?\s+(?:and\/or|or)\s+|,\s+/i),allBasic=parts.length>1&&/^basic (?:Plains|Island|Swamp|Mountain|Forest)\b/i.test(parts[0]);
   const alternatives=parts.map(part=>{
+   if(part==='x-mana')return {withX:true};
    const words=part.trim().replace(/\bnon(white|blue|black|red|green)\b/gi,'non-$1').split(/\s+/),raw=words.pop(),type=raw.toLowerCase();
    const descriptive=/^(?:historic|multicolored|monocolored|colorless|nonland|noncreature|nonartifact|nonenchantment|legendary|snow|(?:non-)?(?:white|blue|black|red|green))$/i.test(raw);
    const common=/^(?:permanent|creature|land|artifact|enchantment|planeswalker|instant|sorcery|instant\/sorcery|battle)$/i.test(raw)?type:null;
@@ -269,6 +270,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const [types,subtypes='']=String(c.card_faces?.[0]?.type_line||c.type_line||'').split('—');
   const typeSet=types.trim().toLowerCase().split(/\s+/);
   return spec.alternatives.some(a=>{
+   if(a.withX)return (c.layout==='split'?c.card_faces:[c.card_faces?.[0]||c]).some(face=>/\{X\}/.test(face?.mana_cost||''));
    if(a.type==='permanent'?!permanentCard(c):a.type&&!typeSet.includes(a.type))return false;
    if(a.subtype&&!subtypes.trim().split(/\s+/).includes(a.subtype)&&!(isCreature(c)&&subtype(c,a.subtype)))return false;
    return a.flags.every(w=>COLOR_OF[w]?colorsOf(c).includes(COLOR_OF[w]):w.startsWith('non-')?!colorsOf(c).includes(COLOR_OF[w.slice(4)]):w==='multicolored'?colorsOf(c).length>1:
@@ -1849,10 +1851,27 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Choose a color\. Add an amount of mana of that color equal to your devotion to that color\.?$/i.test(text))return {target:null,effects:[{t:'addCount',devotion:true}]};
   const cloakTop=/^Look at the top (two|three|four|five|\d+) cards of your library, cloak (one|two|three|\d+) of them, and put the rest on the bottom of your library in a random order\.?$/i.exec(text);
   if(cloakTop)return {target:null,effects:[{t:'topSelection',to:'cloak',n:num(cloakTop[1]),max:num(cloakTop[2]),types:[],bottom:'random'}]};
+  const plotTop=/^Look at the top (two|three|four|\d+) cards of your library\. You may exile a nonland card from among them\. If you do, it becomes plotted\. Put the rest into your hand\.?$/i.exec(text);
+  if(plotTop)return {target:null,effects:[{t:'topSelection',n:num(plotTop[1]),max:1,types:[],spec:cardSpec('nonland card'),to:'plot',bottom:'hand',optional:true}]};
+  const optionalTop=/^Look at the top card of your library\. If it['’]s an? (.+?) card, you may reveal it and put it into your hand\. If you don['’]t put (?:it|the card) into your hand, you may put it (into your graveyard|on the bottom of your library)\.?$/i.exec(text);
+  if(optionalTop){
+   const spec=cardSpec(optionalTop[1]+' card');
+   if(spec)return {target:null,effects:[{t:'topSelection',n:1,max:1,to:'hand',bottom:'top',optional:true,reveal:true,types:[],spec,
+    onEmptyMove:optionalTop[2].toLowerCase().startsWith('into')?'gy':'bottom'}]};
+  }
+  const lifeTop=/^(?:Infusion — )?(Look at the top .+?\. You may reveal .+? and put it into your hand\.) If you gained life this turn, you may instead reveal (two|three) (.+?) from among them and put them into your hand\. (Put the rest .+)$/i.exec(text);
+  if(lifeTop){
+   const rule=readTopSelection(lifeTop[1]+' '+lifeTop[4]),look=lifeTop[1].split('. ')[0];
+   const boosted=readTopSelection(look+'. You may reveal '+lifeTop[2]+' '+lifeTop[3]+' from among them and put them into your hand. '+lifeTop[4]);
+   if(rule&&boosted&&!rule.tail&&!boosted.tail)return {target:null,effects:[{...rule.e,afterLife:boosted.e}]};
+  }
   const top=readTopSelection(text);
   if(top){
    const rest=top.tail?effects(top.tail):null;
    if(!top.tail||rest)return {target:rest?.target||null,effects:[top.e,...(rest?.effects||[])]};
+   const miss=/^If you didn['’]t put a card into your hand this way, (.+)$/i.exec(top.tail);
+   const onEmpty=miss&&effects(miss[1]);
+   if(top.e.to==='hand'&&onEmpty&&!onEmpty.target)return {target:null,effects:[{...top.e,onEmpty:onEmpty.effects}]};
   }
   if(/^Reveal the top card of your library and put (?:that card|it) into your hand\. You lose life equal to its mana value\.?$/i.test(text))return {target:null,effects:[{t:'revealDraw',lose:true}]};
   const graveToken=/^Exile target creature card(?: with mana value (\d+) or less)? from your graveyard\. Create a token that['’]s a copy of it(, except .+?)?(?:\. That token gains (haste)\. Sacrifice it at the beginning of the next end step)?\.?$/i.exec(text);
@@ -3210,7 +3229,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   for(const rule of [...(p.modes||[]),...(p.hooks||[]),p.cda,p.variableMana])if(rule?.label)flavorLabels.add(rule.label.toLowerCase());
   for(const label of p.saga?.labels||[])flavorLabels.add(label.toLowerCase());
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
-   !(k==='Plot'&&p.plot||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
+   !(k==='Plot'&&(p.plot||p.effects?.some(e=>e.t==='topSelection'&&e.to==='plot'))||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
     k==='Double'&&(p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
     k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
     k==='Power-up'&&p.abilities?.some(a=>a.powerUp)||
@@ -3242,7 +3261,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
     k==='Heal'&&/\bRegenerate\b/i.test(c.oracle_text||'')||
     k==='Delirium'&&(p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium'))||
-    k==='Infusion'&&(p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters)||
+    k==='Infusion'&&(p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
     k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
     k==='Metalcraft'&&(p.conditionalStats?.length||p.conditional?.length)||
@@ -4742,6 +4761,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const giftCopy=/^(Return target creature card from your graveyard to the battlefield)\. Then if the gift was promised and that creature isn['’]t legendary, create a token that['’]s a copy of that creature, except it['’]s (\d+)\/(\d+)\.$/.exec(all2);
    if(extra.flexPay&&/^Destroy target nonblack creature\. It can['’]t be regenerated\.$/.test(all2))
     return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,target:'creature-non:black',effects:[{t:'destroy',noRegen:true}]};
+   if(extra.kicker){
+    const depths=/^Look at the top (\w+) cards of your library\. If CARDNAME was kicked, look at the top (\w+) cards of your library instead\. (.+)$/i.exec(all2);
+    if(depths){
+     const ordinary=readTopSelection('Look at the top '+depths[1]+' cards of your library. '+depths[3]);
+     const paid=readTopSelection('Look at the top '+depths[2]+' cards of your library. '+depths[3]);
+     if(ordinary&&paid&&!ordinary.tail&&!paid.tail)return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,target:null,effects:[ordinary.e],kicked:[paid.e]};
+    }
+   }
    if(extra.optCost==='waterbend'){
     const instant=/\bInstant\b/.test(type);
     if(/^Draw two cards\. If CARDNAME['’]s additional cost was paid, instead shuffle your graveyard into your library, draw seven cards, and you have no maximum hand size for the rest of the game\. Exile CARDNAME\.$/.test(all2))
@@ -6421,9 +6448,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const x=s.players[p],c=x.hand.find(f=>f.id===id);
   if(!c||!canPlot(s,p,c))throw Error('You cannot plot that card now.');
   const cost=support(c).plot;
-  spend(s,x,payment(x,cost),cost);x.hand.splice(x.hand.indexOf(c),1);x.exile.push(c);c.plottedTurn=s.turn;
+  spend(s,x,payment(x,cost),cost);x.hand.splice(x.hand.indexOf(c),1);x.exile.push(c);
+  markPlotted(s,p,c);check(s);
+ }
+ function markPlotted(s,p,c){
+  c.plottedTurn=s.turn;
+  log(s,(p?who(s,p)+' plots ':'You plot ')+c.name+'.');
   const r=support(c).plotTrigger;
-  log(s,(p?who(s,p)+' plots ':'You plot ')+c.name+'.');if(r&&r.target)trigger(s,p,c,r);else if(r)apply(s,p,c,r.effects,null);check(s);
+  if(r)queueRulesTrigger(s,p,c,r);
  }
  function canSuspend(s,p,c){
   const x=s.players[p],rule=support(c).suspend;
@@ -7479,6 +7511,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function finishTopSelection(s,p,L,chosen,order){
   const x=s.players[p],e=L.selection,seen=L.shown.map(id=>x.library.find(c=>c.id===id)).filter(Boolean);
   const picked=chosen.map(id=>seen.find(c=>c.id===id)).filter(Boolean),rest=seen.filter(c=>!chosen.includes(c.id));
+  if(!picked.length&&seen.length&&e.onEmptyMove){
+   const ids=seen.map(c=>c.id),selection={...e,to:e.onEmptyMove,bottom:'top',onEmptyMove:null,spec:null,reveal:false};
+   const next={...L,selection,ids,max:1,min:0,destination:selection.to,fallbackMove:true};
+   if(s.mode==='bot'&&p===1)finishTopSelection(s,p,next,ids.slice(0,1),null);
+   else s.pending=next;
+   return;
+  }
   const ordered=order?.length?order.map(id=>rest.find(c=>c.id===id)).filter(Boolean):e.bottom==='random'?shuffled(rest,()=>shuffleRandom(s)):rest;
   const set=new Set(L.shown);x.library=x.library.filter(c=>!set.has(c.id));
   if(e.keepOnDecline&&!picked.length&&L.ids.length)x.library.unshift(...rest);
@@ -7489,7 +7528,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.to==='top')x.library.unshift(...picked);
   else if(e.to==='hand')x.hand.push(...picked);
   else if(e.to==='gy')placeInGraveyard(s,x,picked);
-  else if(e.to==='exile')x.exile.push(...picked);
+  else if(e.to==='exile'||e.to==='plot'){
+   x.exile.push(...picked);
+   if(e.to==='plot')for(const card of picked)markPlotted(s,p,card);
+  }
+  else if(e.to==='bottom')x.library.push(...picked);
   else if(e.to==='manifest'||e.to==='cloak'){
    for(const card of picked){
     makeFaceDown(card,e.to);card.sick=true;card.tapped=false;x.field.push(card);
@@ -7511,12 +7554,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    for(const {id,entry} of done){const c=onField(s,id);if(c?.entrySerial===entry)addCounters(s,c,{'+1/+1':e.counters});}
   }
   if(picked.length&&!['manifest','cloak'].includes(e.to))log(s,(p?who(s,p)+' takes ':'You take ')+(e.shown||e.reveal||e.to!=='hand'?picked.map(c=>c.name).join(', '):picked.length+' card'+(picked.length===1?'':'s'))+'.');
-  apply(s,p,L.source,L.rest,L.target);check(s);
+  const fallback=picked.length?[]:(e.onEmpty||[]).flatMap(effect=>effect.self?
+   L.source.entry!=null?[{...effect,entry:L.source.entry}]:[]:[effect]);
+  apply(s,p,L.source,[...fallback,...L.rest],L.target);check(s);
  }
  function startTopSelection(s,p,e,source,rest,target){
   const x=s.players[p],stop=e.untilSpec?x.library.findIndex(c=>cardMatchesSpec(c,e.untilSpec)):-1;
   const n=e.untilSpec?(stop<0?x.library.length:stop+1):e.dynamic?x.field.filter(c=>permIs(c,[e.dynamic])).length*e.times:e.n;
-  const top=x.library.slice(0,n);if(!top.length)return false;
+  const top=x.library.slice(0,n);
+  if(!top.length&&!e.onEmpty)return false;
+  if(e.afterLife&&x.lifeGained?.turn===s.turn)e=e.afterLife;
   const eligible=top.filter(c=>topEligible(c,e)),max=Math.min(e.max??Infinity,eligible.length),min=e.optional?0:max;
   const L={kind:'look',mode:'selectTop',controller:p,ids:eligible.map(c=>c.id),shown:top.map(c=>c.id),min,max,budget:e.total,selection:e,destination:e.to,
    name:source.name,source:{id:source.id,name:source.name,xPaid:source.xPaid,entry:onField(s,source.id)?.entrySerial},rest,target};

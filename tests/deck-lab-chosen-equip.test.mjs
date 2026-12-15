@@ -326,6 +326,48 @@ for(const duringEnd of [false,true]){
  assert.equal(x.exile.length,3);assert.ok(x.exile.every(c=>E.impulsePlayable(s,c,0)));
 }
 
+// Bargain changes how deep Farsight Ritual looks and keeps the same number of cards.
+for(const kicked of [false,true]){
+ const s=table(),x=s.players[0];lands(s,0,island,4);
+ const fodder=put(s,0,{name:'Bargain Artifact',type_line:'Artifact',oracle_text:'',mana_cost:'{0}'});
+ const ritual=put(s,0,{name:'Farsight Ritual',type_line:'Instant',mana_cost:'{2}{U}{U}',keywords:['Bargain'],oracle_text:'Bargain\nLook at the top four cards of your library. If this spell was bargained, look at the top eight cards of your library instead. Put two of them into your hand and the rest on the bottom of your library in a random order.'},'hand');
+ E.cast(s,0,ritual.id,null,null,kicked?{kicked:true,extra:fodder.id}:{});
+ both(s);
+ assert.equal(s.pending?.shown.length,kicked?8:4);assert.equal(s.pending?.min,2);
+ E.lookDone(s,0,s.pending.ids.slice(-2));assert.equal(x.hand.length,2);
+ assert.equal(x.graveyard.includes(fodder),kicked);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,5);lands(s,0,island,1);
+ const luck=put(s,0,{name:'Make Your Own Luck',type_line:'Sorcery',mana_cost:'{3}{G}{U}',keywords:['Plot'],oracle_text:'Look at the top three cards of your library. You may exile a nonland card from among them. If you do, it becomes plotted. Put the rest into your hand.'},'hand');
+ const picked=put(s,0,{...elf('Plotted Elf'),mana_cost:'{6}{G}'},'library');
+ x.library.unshift(x.library.pop());
+ const [plotCandidate,other1,other2]=x.library;assert.equal(plotCandidate,picked);
+ E.cast(s,0,luck.id);both(s);assert.deepEqual(s.pending.ids,[picked.id]);E.lookDone(s,0,[picked.id]);
+ assert.ok(x.exile.includes(picked));assert.ok(x.hand.includes(other1)&&x.hand.includes(other2));
+ assert.ok(!E.exileCastable(s,picked,0));s.turn++;assert.ok(E.exileCastable(s,picked,0));
+ E.cast(s,0,picked.id);both(s);assert.ok(x.field.includes(picked));
+}
+
+for(const choose of [false,true]){
+ const s=table(),x=s.players[0];lands(s,0,plains,3);
+ const ace=put(s,0,creature('Pulsar Squadron Ace','{2}{W}',2,2,"When this creature enters, look at the top five cards of your library. You may reveal a Spacecraft card from among them and put it into your hand. Put the rest on the bottom of your library in a random order. If you didn't put a card into your hand this way, put a +1/+1 counter on this creature."),'hand');
+ const ship=put(s,0,{name:'Test Spacecraft',type_line:'Artifact — Spacecraft',mana_cost:'{2}',oracle_text:''},'library');
+ x.library.unshift(x.library.pop());
+ E.cast(s,0,ace.id);both(s);assert.deepEqual(s.pending.ids,[ship.id]);E.lookDone(s,0,choose?[ship.id]:[]);
+ assert.equal(x.hand.includes(ship),choose);assert.equal(ace.counters?.['+1/+1']||0,choose?0:1);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,4);
+ const botanist=put(s,0,creature('Traveling Botanist','{1}{G}',1,2,"Whenever this creature becomes tapped, look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard."));
+ const first=x.library[0];s.phase='attack';E.attack(s,0,[botanist.id]);both(s);
+ assert.equal(s.pending?.selection.to,'hand');E.lookDone(s,0,[]);
+ assert.equal(s.pending?.selection.to,'gy');assert.deepEqual(s.pending.ids,[first.id]);E.lookDone(s,0,[first.id]);
+ assert.ok(x.graveyard.includes(first));
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);

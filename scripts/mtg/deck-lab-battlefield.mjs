@@ -450,7 +450,7 @@ function renderLook(add){
   const order=L.mode==='orderTop',cards=(order?L.ids:L.shown).map(id=>x.library.find(c=>c.id===id)).filter(Boolean);
   const chosen=lookAway.slice(),spent=chosen.reduce((n,id)=>n+Number(cards.find(c=>c.id===id)?.cmc||0),0);
   const valid=order?chosen.length===L.ids.length:chosen.length>=L.min&&chosen.length<=L.max&&(L.budget==null||spent<=L.budget);
-  $('dl-prompt').textContent=L.name+' · '+(order?'Choose the order for the bottom of your library.':L.destination==='manifest'?'Choose a card to manifest.':L.destination==='cloak'?'Choose a card to cloak.':L.min===L.max?'Choose '+L.max+' '+(L.max===1?'card.':'cards.'):'Choose up to '+L.max+' '+(L.max===1?'card.':'cards.'));
+  $('dl-prompt').textContent=L.name+' · '+(order?'Choose the order for the bottom of your library.':L.destination==='manifest'?'Choose a card to manifest.':L.destination==='cloak'?'Choose a card to cloak.':L.destination==='plot'?'Choose up to one card to plot.':L.fallbackMove?(L.destination==='gy'?'You may put this card into your graveyard.':'You may put this card on the bottom of your library.'):L.min===L.max?'Choose '+L.max+' '+(L.max===1?'card.':'cards.'):'Choose up to '+L.max+' '+(L.max===1?'card.':'cards.'));
   $('dl-feedback').textContent=order&&chosen.length?chosen.map(id=>cards.find(c=>c.id===id)?.name).join(' → '):L.budget!=null?'Total mana value '+spent+' of '+L.budget:'';
   add(order?'Use selected order':'Confirm selection',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,chosen));});
   const button=$('dl-controls').lastElementChild;if(button)button.disabled=!valid;
