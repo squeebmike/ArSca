@@ -630,4 +630,13 @@ for(const left of [false,true]){
  assert.equal(life-y.life,3);
  assert.equal(x.hand.length-hand,1);
 }
+// "CARDNAME deals twice X damage to target creature. If that creature would die this turn, exile it instead."
+{
+ const s=table(),y=s.players[1];
+ for(let i=0;i<3;i++)put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});
+ const big=put(s,1,creature('Big','{1}',1,4));
+ const k=put(s,0,{name:'Roar',type_line:'Instant',mana_cost:'{X}{R}',oracle_text:"CARDNAME deals twice X damage to target creature. If that creature would die this turn, exile it instead."},'hand');auto(k);
+ E.cast(s,0,k.id,big.id,null,{x:2});while(s.stack.length||s.pending){if(s.pending)E.targetDone(s,0,big.id);else both(s);}
+ assert.ok(!y.field.includes(big));assert.ok(y.exile.some(c=>c.id===big.id));
+}
 console.log('deck-lab standard batch ok');
