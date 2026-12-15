@@ -2641,6 +2641,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever one or more creatures you control (each with power greater than its base power|with \+1\/\+1 counters on them) deals? combat damage to a player, (.+)$/.exec(line)){
    r=effects(m[2]);if(r)return hook({on:'groupHit',filter:m[1].startsWith('each')?'aboveBase':'hasCounters',r:{...r,text:line}});
   }
+  // "Whenever one or more Allies you control deal combat damage to a player, …" (2026-12-15).
+  if(m=/^Whenever one or more ([A-Z][a-z]+) you control deal combat damage to a player, (.+)$/.exec(line)){
+   const one=m[1].replace(/ies$/,'y').replace(/(Elv|Dwarv|Wolv)es$/,(w,a)=>a.slice(0,-1)+'f').replace(/([^s])s$/,'$1'),spec=permanentTarget(one+' you control');
+   r=spec?.startsWith('perm-filter:')&&effects(m[2]);if(r)return hook({on:'groupHit',spec:JSON.parse(spec.slice(12)),r:{...r,text:line}});
+  }
   if(m=/^Whenever one or more creatures you control deal combat damage to a player, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'groupHit',r:{...r,text:line}});}
   if(m=/^Whenever CARDNAME blocks a creature with flying, CARDNAME gets ([+-]\d+)\/([+-]\d+) until end of turn\.$/.exec(line))
    return hook({on:'blocksFlying',text:line,p:Number(m[1]),q:Number(m[2])});
@@ -2672,8 +2677,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    r=effects(m[2]);if(r)return hook({on:'typedHit',type:m[1],r:{...r,text:line}});
   }
   // "Whenever a creature you control with deathtouch deals combat damage to a player, …" (2026-12-15).
-  if(m=/^Whenever an? ((?:\w+ )*creature) you control (with \w+ )?deals combat damage to a player, (.+)$/.exec(line)){
-   const spec=(m[1]!=='creature'||m[2])&&permanentTarget(m[1]+' you control'+(m[2]?' '+m[2].trim():''));
+  if(m=/^Whenever an? ((?:\w+ )*creature) you control (with \w+ |with (?:a|one or more) (?:(\+1\/\+1) )?counters? on it )?deals combat damage to a player, (.+)$/.exec(line)){
+   const counted=/counter/.test(m[2]||''),base=(m[1]!=='creature'||m[2])&&permanentTarget(m[1]+' you control'+(m[2]&&!counted?' '+m[2].trim():''));
+   const spec=base&&counted?'perm-filter:'+JSON.stringify({...JSON.parse(base.slice(12)),counter:{key:m[3]||null,present:true}}):base;m[3]=m[4];
    r=spec?.startsWith('perm-filter:')&&effects(m[3]);
    if(r&&!r.target)return hook({on:'filteredHit',spec:JSON.parse(spec.slice(12)),r:{...r,text:line}});
   }
@@ -10548,16 +10554,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(monarch>=0)for(const [o,,dp] of hits)if(dp===monarch&&o!==monarch)queueRulesTrigger(s,monarch,{id:'monarch',name:'The monarch'},
    {text:who(s,o)+' becomes the monarch.',effects:[{t:'becomeMonarch',seat:o}]});
   const groups=new Map();
-  for(const [owner,,defender,hit] of hits){
+  for(const [owner,_id,defender,hit] of hits){
    const key=owner+':'+defender,group=groups.get(key)||{};
-   group.aboveBase||=hit.aboveBase;group.hasCounters||=hit.hasCounters;
+   group.aboveBase||=hit.aboveBase;group.hasCounters||=hit.hasCounters;(group.ids||=[]).push(_id);
    groups.set(key,group);
   }
   for(const [o,id,dp,kind] of hits){
    const key=o+':'+dp,group=groups.get(key);
    if(group&&!s.result){
     groups.delete(key);
-    for(const {f,h} of hooksOf(s.players[o],'groupHit'))if(!h.filter||group[h.filter])queueRulesTrigger(s,o,f,{...h.r,thatPlayer:dp});
+    for(const {f,h} of hooksOf(s.players[o],'groupHit'))if((!h.filter||group[h.filter])&&(!h.spec||group.ids.some(i=>{const c=onField(s,i);return c&&matchesPermanent(s,c,h.spec);})))queueRulesTrigger(s,o,f,{...h.r,thatPlayer:dp});
    }
 s.thatPlayer=dp;if(s.result)break;
  for(const cardId of kind.cipher)queueRulesTrigger(s,o,{id,name:kind.sourceName},

@@ -315,4 +315,17 @@ for(const landOnTop of [true,false]){
  const life=x.life;while(s.phase!=='attack')both(s);E.attack(s,0,[d.id,a.id,b.id]);while(s.stack.length)both(s);
  assert.equal(x.life,life+3);
 }
+// Combat-damage triggers with a counter filter and an Ally group filter.
+for(const [text,setup,expected] of [
+ ['Whenever a creature you control with a counter on it deals combat damage to a player, draw a card.',(a,b)=>{a.counters={'+1/+1':1};},1],
+ ['Whenever a creature you control with a counter on it deals combat damage to a player, draw a card.',()=>{},0],
+ ['Whenever one or more Allies you control deal combat damage to a player, draw a card.',(a,b)=>{b.type_line='Creature — Human Ally';},1],
+ ['Whenever one or more Allies you control deal combat damage to a player, draw a card.',()=>{},0]]){
+ const s=table(),x=s.players[0];
+ const src=put(s,0,{name:'Watcher',type_line:'Enchantment',mana_cost:'{1}',oracle_text:text});auto(src);
+ const a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1));setup(a,b);E.check(s);
+ while(s.phase!=='attack')both(s);const hand=x.hand.length;E.attack(s,0,[a.id,b.id]);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
+ assert.equal(x.hand.length-hand,expected,text);
+}
 console.log('deck-lab standard batch ok');
