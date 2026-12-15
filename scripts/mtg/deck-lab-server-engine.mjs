@@ -327,6 +327,7 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^(?:CARDNAME|it) deals damage (?:to target (player|opponent) equal to the number of cards in (?:that player['’]s|their) hand|equal to the number of cards in (?:that player['’]s|their) hand to target (player|opponent))$/i.exec(t))
    return {target:(m[1]||m[2]).toLowerCase(),e:{t:'damage',targetHand:true}};
+  if(m=/^CARDNAME loses (defender|flying|haste|trample|menace) (?:and gains (.+?) )?until end of turn$/i.exec(t)){const gain=m[2]?kwList(m[2]):[];if(gain)return {e:{t:'loseKwSelf',lose:[m[1].toLowerCase()],gain}};}
   if(m=/^after this (?:phase|main phase), there (?:is an|are (two|three)) additional combat phases?$/i.exec(t))return {e:{t:'extraCombat',n:m[1]?num(m[1]):1}};
   if(m=/^(?:that player|they) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'poisonSeat',n:num(m[1])}};
   if(m=/^target (opponent|player) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {target:m[1].toLowerCase(),e:{t:'targetDoes',effect:{t:'poisonSelf',n:num(m[2])}}};
@@ -1768,6 +1769,7 @@ export function createDeckLabServerEngine(){
   text=text.replace(/\b(CARDNAME deals \d+ damage to any target) and (\d+ damage to each creature)\b/g,'$1. CARDNAME deals $2');
   text=text.replace(/\bLook at the top (two|three|four) cards of your library, then put them back in any order\.( You may shuffle\.)?/g,(a,n,sh)=>'Arrange the top '+n+' cards of your library'+(sh?' or shuffle':'')+'.');
   {const m=/^(.+?)\.? This ability triggers only once each turn\.?$/.exec(String(text));if(m){const r=effects(m[1]);if(!r)return null;let h=0;for(const ch of m[1])h=(h*31+ch.charCodeAt(0))%1000003;return {...r,effects:[{t:'once',k:h},...r.effects]};}}
+  {const m=/^(.+?)\.? This ability triggers only once\.?$/.exec(String(text));if(m){const r=effects(m[1]);if(!r)return null;let h=0;for(const ch of m[1])h=(h*31+ch.charCodeAt(0))%1000003;return {...r,effects:[{t:'once',k:h,ever:true},...r.effects]};}}
   if(/\bit['’]s still a land\.?$/i.test(text)){
    const converted=effect(text);if(converted?.e.t==='animateLand')return {target:null,effects:[converted.e]};
   }
@@ -5677,7 +5679,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(Object.entries(c.detained||{}).some(([seat,until])=>!s.players[seat].eliminated&&(s.players[seat].turnsTaken||0)<until))
     kw.push('cant-attack','cant-block','cant-activate');
-  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[];}}
+  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[])];}}
   for(const a of s.players[s.active].field){
    const bonus=a.attachedTo&&support(a).ownTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
@@ -8350,6 +8352,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const q of seats)for(let k=0;k<e.n&&q!=null&&!s.players[q].eliminated&&!s.result;k++)draw(s,q);
     continue;
    }
+   if(e.t==='loseKwSelf'){const me=onField(s,source.id);if(me){me.tempLost=[...(me.tempLost||[]),...e.lose];me.tempKw=[...(me.tempKw||[]),...e.gain];log(s,me.name+' loses '+e.lose.join(', ')+(e.gain.length?' and gains '+e.gain.join(', '):'')+' until end of turn.');}continue;}
    if(e.t==='extraCombat'){s.extraCombat={turn:s.turn,n:(s.extraCombat?.turn===s.turn?s.extraCombat.n:0)+(e.n||1)};log(s,'There is an additional combat phase.');continue;}
    if(e.t==='poisonSelf'){if(!s.players[p].eliminated){s.players[p].poison=(s.players[p].poison||0)+e.n;log(s,s.players[p].name+' gets '+e.n+' poison.');}continue;}
    if(e.t==='poisonSeat'){
@@ -9181,7 +9184,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='tap'&&t&&isOn(s,t)){tapPermanent(s,tctl,t,p);log(s,t.name+' is tapped.');continue;}
    if(e.t==='freeze'&&t&&isOn(s,t)){t.frozen=true;continue;}
-   if(e.t==='once'){const me=onField(s,source.source||source.id)||source,k='once'+e.k;if(me[k]===s.turn){log(s,source.name.replace(/ · ability$/,'')+' already triggered this turn.');return;}me[k]=s.turn;continue;}
+   if(e.t==='once'){const me=onField(s,source.source||source.id)||source,k='once'+e.k;if(e.ever?me[k]!=null&&me[k+'e']===me.entrySerial:me[k]===s.turn){log(s,source.name.replace(/ · ability$/,'')+' already triggered'+(e.ever?'.':' this turn.'));return;}me[k]=s.turn;me[k+'e']=me.entrySerial;continue;}
    if(e.t==='pumpSeat'){
     if(tp!==null)for(const card of s.players[tp].field.filter(isCreature))boostCard(s,p,card,{p:e.p,q:e.q,kw:[]});
     continue;
@@ -10812,7 +10815,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const c of s.players[s.active].field.slice())if(support(c).saga&&!s.pending)lore(s,s.active,c);
   check(s);
  }
- function closeTurnEffects(s){delete s.lastFieldStats;for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.backupGrants;delete c.trackDeath;delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
+ function closeTurnEffects(s){delete s.lastFieldStats;for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.tempLost;if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.backupGrants;delete c.trackDeath;delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
  function untapDuringOpponentTurn(s){
   for(const [seat,x] of s.players.entries()){
    if(seat===s.active||x.eliminated)continue;

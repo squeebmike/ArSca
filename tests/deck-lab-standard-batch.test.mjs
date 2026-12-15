@@ -527,4 +527,22 @@ for(const [col,hit] of [['R',1],['G',0]]){
  assert.equal(kn.counters?.['+1/+1'],1,'Knight triggers once');
  assert.ok(sc.counters['+1/+1']>=3,'Scourge grows');
 }
+// "Whenever you draw your second card each turn, CARDNAME loses defender and gains vigilance until end of turn."
+{
+ const s=table();
+ const an=put(s,0,creature('Analyst','{1}',3,3,'Defender\nWhenever you draw your second card each turn, CARDNAME loses defender and gains vigilance until end of turn.'));auto(an);
+ const sp=put(s,0,{name:'Two Ideas',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw two cards.'},'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);E.check(s);
+ assert.ok(!E.has(an,'defender'));assert.ok(E.has(an,'vigilance'));
+}
+// "Survival — … if CARDNAME is tapped, put a flying counter on it. This ability triggers only once."
+{
+ const s=table();
+ const ch=put(s,0,creature('Cheerleader','{1}',1,1,'Survival — At the beginning of your second main phase, if CARDNAME is tapped, put a flying counter on it. This ability triggers only once.'));auto(ch);
+ ch.tapped=true;s.phase='end-combat';s.priority=0;s.passes=0;
+ while(s.phase!=='end')both(s);
+ assert.equal(ch.counters?.flying,1);
+ ch.tapped=true;s.phase='end-combat';s.priority=0;s.passes=0;
+ while(s.phase!=='end')both(s);
+ assert.equal(ch.counters?.flying,1,'only once');
+}
 console.log('deck-lab standard batch ok');
