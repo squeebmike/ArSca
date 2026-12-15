@@ -4913,6 +4913,61 @@ for(const payMana of [false,true]){
  assert.throws(()=>E.activate(s,0,jace.id,0),/can.t be activated/);
 }
 
+// Forage pays with Food or three graveyard cards before a reflexive ability chooses a target.
+for(const payment of ['food','graveyard']){
+ const s=table(),x=s.players[0];
+ const food=put(s,0,{name:'Food',type_line:'Token Artifact — Food',oracle_text:''},'field',{token:true});
+ const returned=put(s,0,elf('Recover this permanent'),'graveyard');
+ const others=Array.from({length:3},(_,i)=>put(s,0,elf('Material '+i),'graveyard'));
+ const forager=put(s,0,{...creature('Curious Forager','{0}',3,2,
+  'When this creature enters, you may forage. When you do, return target permanent card from your graveyard to your hand.'),keywords:['Forage']},'hand');
+ E.cast(s,0,forager.id);both(s);assert.equal(s.stack.length,1);assert.ok(!s.pending);
+ both(s);assert.equal(s.pending.mode,'effectChoice');
+ E.lookDone(s,0,[payment==='food'?food.id:'graveyard']);
+ if(payment==='graveyard'){
+  assert.equal(s.pending.mode,'forageCards');
+  assert.throws(()=>E.lookDone(s,0,[others[0].id]),/three different/);
+  E.lookDone(s,0,others.map(c=>c.id));
+  assert.deepEqual(x.exile,others);
+ }
+ assert.equal(x.field.includes(food),payment!=='food');
+ assert.equal(s.pending.kind,'target');assert.ok(s.pending.ids.includes(returned.id));
+ E.targetDone(s,0,returned.id);both(s);assert.ok(x.hand.includes(returned));
+}
+
+// Forage paid for a mana ability produces mana immediately and does not open a priority window.
+{
+ const s=table(),x=s.players[0];
+ const forager=put(s,0,{...creature('Thornvault Forager','{0}',2,2,
+  '{T}, Forage: Add two mana in any combination of colors.'),keywords:['Forage']});
+ const foods=put(s,0,{name:'Food',type_line:'Token Artifact — Food',oracle_text:''},'field',{token:true});
+ E.activate(s,0,forager.id,0,null,null,foods.id);
+ assert.equal(s.stack.length,0);assert.ok(forager.tapped);assert.ok(!x.field.includes(foods));
+ assert.equal(x.pool.length,2);
+}
+
+// The counted team buff uses the battlefield at resolution and includes the entrant.
+{
+ const s=table(),ally=put(s,0,elf());
+ const hoof=put(s,0,creature('Craterhoof Behemoth','{0}',5,5,
+  'Haste\nWhen this creature enters, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control.'),'hand');
+ E.cast(s,0,hoof.id);both(s);assert.equal(E.pw(ally),2);
+ put(s,0,elf('Arrived before the trigger'));both(s);
+ assert.equal(E.pw(ally),5);assert.equal(E.pw(hoof),8);assert.ok(E.has(ally,'trample'));
+}
+
+// Resolving connive puts a counter on the selected creature after it discards a nonland card.
+{
+ const s=table(),x=s.players[0],target=put(s,0,elf());
+ const discard=put(s,0,elf('Nonland discard'),'hand');
+ const lookout=put(s,0,creature('Mob Lookout','{0}',3,2,
+  'When this creature enters, target creature you control connives.'),'hand');
+ E.cast(s,0,lookout.id);both(s);E.targetDone(s,0,target.id);both(s);
+ assert.equal(s.pending.mode,'discard');assert.ok(s.pending.ids.includes(discard.id));
+ E.lookDone(s,0,[discard.id]);
+ assert.equal(target.counters['+1/+1'],1);assert.ok(x.graveyard.includes(discard));
+}
+
 // The page strips the payment marker and offers graveyard lands.
 new Function(deckLabClient);
 assert.ok(deckLabClient.includes("replace(/\\{for:[^}]*\\}/,'')"));

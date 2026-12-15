@@ -493,6 +493,15 @@ function renderLook(add){
   g.innerHTML=x.graveyard.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');
   $('dl-controls').prepend(g);return;
  }
+ if(L.mode==='forageCards'){
+  $('dl-prompt').textContent=L.name+' · Choose three graveyard cards to exile.';$('dl-feedback').textContent='';
+  add('Exile three cards',()=>{const pick=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
+  $('dl-controls').lastElementChild.disabled=lookAway.length!==3;
+  add('Decline',()=>{lookAway=[];act(()=>Engine.lookDone(state,L.controller,[]));});
+  const g=document.createElement('div');g.className='dl-gallery dl-look';
+  g.innerHTML=x.graveyard.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');
+  $('dl-controls').prepend(g);return;
+ }
  if(L.mode==='recoverMilled'){
   $('dl-prompt').textContent=L.name+' · Choose '+(L.min?L.min:'up to '+L.n)+'.';$('dl-feedback').textContent='';
   add('Confirm · Return '+lookAway.length+' to hand',()=>{const pick=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
