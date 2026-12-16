@@ -79,11 +79,12 @@ assert.deepEqual(words({ words: ['gabriele', 'dell', 'otto', 'showcase', 'wrapar
 assert.ok(w.includes("queries.push(...comicCoverSearchWords(cover).map(word => [req.series, '#' + req.issue, word].join(' ')));"));
 assert.ok(w.includes("if (cover.ratio) queries.push([req.series, '#' + req.issue, '1:' + cover.ratio].join(' '));"));
 assert.ok(w.includes('if (qi >= 2 && (!req.deep || !matchingComicPcCandidates([...seen.values()], issue).length)) break;'), 'extra searches only for a "deep" book, and only when PriceCharting lists the issue');
-// "Why do I hit limits overnight?" -- the extra searches are capped: 15 books a run, each at most weekly.
+// "Why do I hit limits overnight?" -- the extra searches are capped: 30 books a run, each at most every 3 days.
 const sync = await import('../scripts/pricecharting-daily-sync.mjs');
-assert.equal(sync.DEEP_SEARCHES_PER_RUN, 15);
+assert.equal(sync.DEEP_SEARCHES_PER_RUN, 30);
+assert.equal(sync.DEEP_SEARCH_EVERY_MS, 3 * 86400000);
 assert.equal(sync.deepSearchDue({}, Date.now()), true);
-assert.equal(sync.deepSearchDue({ priceMatchMiss: { deepAt: new Date().toISOString() } }, Date.now()), false, 'not again within the week');
+assert.equal(sync.deepSearchDue({ priceMatchMiss: { deepAt: new Date().toISOString() } }, Date.now()), false, 'not again within 3 days');
 assert.equal(sync.deepSearchDue({ priceMatchMiss: { deepAt: new Date(Date.now() - 8 * 86400000).toISOString() } }, Date.now()), true);
 assert.ok(src.includes('...(deepSearchDue(x.row.data, now) && deepBudget-- > 0 ? { deep: true } : {})'));
 // Why a comic didn't match is kept on it, and cleared once it does.

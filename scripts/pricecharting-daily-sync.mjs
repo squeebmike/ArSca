@@ -103,7 +103,8 @@ export function withMatchMiss(data = {}, why = '', now = Date.now(), deepAt = 0)
 // The extra artist-name searches (the Worker's /comics/by-upc "deep") cost PriceCharting calls, and PriceCharting's
 // "too many requests" pauses every lookup for 45 minutes (2026-12-01: "Why do I hit limits overnight?"). So: at most
 // 15 books a run, and a book that still didn't match is searched that way again only after a week.
-export const DEEP_SEARCHES_PER_RUN = 15, DEEP_SEARCH_EVERY_MS = 7 * 86400000;
+// (2026-12-16: "it's not really finding them" -- more searches are OK) 30 a run, again after 3 days.
+export const DEEP_SEARCHES_PER_RUN = 30, DEEP_SEARCH_EVERY_MS = 3 * 86400000;
 export function deepSearchDue(d = {}, now = Date.now()) {
   const at = Date.parse(d.priceMatchMiss?.deepAt || '');
   return !Number.isFinite(at) || now - at >= DEEP_SEARCH_EVERY_MS;
@@ -218,14 +219,20 @@ export function comicTitleHint(d = {}) {
   // search ever ran -- the series now comes from the name ("AMAZING SPIDER-MAN #1001 ..."), and a leading "The" goes
   // ("THE AMAZING SPIDER-MAN" is PriceCharting's "Amazing Spider-Man").
   const nameSeries = (name.split(' -- ')[0].match(/^(.*?)\s*#\s*\d/) || [])[1] || '';
-  const series = String(d.series || meta.seriesName || meta.series || detail.seriesName || nameSeries || '').replace(/\s+/g, ' ').trim().replace(/^the\s+/i, '');
+  const seriesRaw = String(d.series || meta.seriesName || meta.series || detail.seriesName || nameSeries || '').replace(/\s+/g, ' ').trim().replace(/^the\s+/i, '');
+  // (2026-12-16) PriceCharting never has the store's "(2026)", "[Kai-Sei Era]" or a trailing "Issue" on a series.
+  const series = seriesRaw.replace(/\[[^\]]*\]/g, ' ').replace(/\(\s*(?:(?:19|20)\d{2}|one[\s-]*shot)\s*\)/gi, ' ').replace(/\s+issue\s*$/i, '').replace(/\s+/g, ' ').trim();
   if (!series) return null;
   let issue = String(d.issue || d.issueNumber || meta.number || meta.issueNumber || detail.number || '').replace(/^#/, '').trim();
   if (!issue) issue = (name.match(/#\s*(\d+(?:\.\d+)?[a-z]?)\b/i) || [])[1] || '';
-  const escaped = series.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escaped = seriesRaw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const cover = [name.replace(new RegExp(escaped, 'i'), ' ').replace(/^.*?#\s*\d+(?:\.\d+)?[a-z]?\b/i, ' '), d.variant || '']
     .join(' ').replace(/#\s*\d+(?:\.\d+)?[a-z]?\b/i, ' ').replace(/--/g, ' ').replace(/\s+/g, ' ').trim();
-  return { series, issue: issue || '1', cover };
+  // The catalog's cover artist: PriceCharting names covers by the artist's last name ("[Larraz]").
+  let artists = detail.coverArtists ?? meta.coverArtists ?? d.coverArtist ?? '';
+  if (typeof artists === 'string') { try { artists = /^\s*\[/.test(artists) ? JSON.parse(artists) : artists.split(/\s*[,;&]\s*/); } catch (_) { artists = []; } }
+  artists = (Array.isArray(artists) ? artists : []).map(a => String(a || '').trim()).filter(Boolean).slice(0, 4);
+  return { series, issue: issue || '1', cover, ...(artists.length ? { artists } : {}) };
 }
 export function gradingOf(d = {}) {
   const grader = String(d.grader || d.grading_company || '').trim(), grade = String(d.grade || '').trim();
