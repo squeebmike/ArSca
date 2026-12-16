@@ -991,4 +991,11 @@ for(const left of [false,true]){
  E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.ok(E.has(oiled,'indestructible'),'counter kind any');assert.ok(!E.has(bare,'indestructible'),'no counters');
 }
+// "Each creature you control with power 4 or greater can't be blocked by more than one creature."
+{
+ const s=table();
+ const buddy=put(s,0,creature('Buddy','{1}',1,1,"Each creature you control with power 4 or greater can't be blocked by more than one creature."));auto(buddy);
+ const big=put(s,0,creature('Big','{1}',4,4,'')),small=put(s,0,creature('Small','{1}',3,3,''));E.check(s);
+ assert.ok(E.has(big,'one-blocker'),'big gets it');assert.ok(!E.has(small,'one-blocker'),'small does not');
+}
 console.log('deck-lab standard batch ok');

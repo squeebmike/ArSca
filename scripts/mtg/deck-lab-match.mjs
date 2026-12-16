@@ -3267,6 +3267,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return true;
    }
   }
+  // "Each creature you control with power 4 or greater can't be blocked by more than one creature." (2026-12-16)
+  if(m=/^(?:Each creature|Creatures) you control (with .+?) can['’]t be blocked( by more than one creature)?\.$/.exec(line)){
+   const target=permanentTarget('creature you control '+m[1].replace(/ on them$/,' on it'));
+   if(target?.startsWith('perm-filter:')){out.lords.push({spec:JSON.parse(target.slice(12)),p:0,q:0,kw:[m[2]?'one-blocker':'unblockable']});return true;}
+  }
   const L=lordLine(line);if(L){out.lords.push(L);return true;}
   // Tribal cards: the type is chosen as the card enters (the most common creature type in that deck).
   if(/^As CARDNAME enters(?: the battlefield)?, choose a creature type\.$/.test(line)){out.chooseType=true;return true;}
