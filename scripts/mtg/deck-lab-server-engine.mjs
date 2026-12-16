@@ -191,7 +191,7 @@ export function createDeckLabServerEngine(){
   body=body.replace(/\b(noncreature|non-saga), nonland permanent\b/g,'$1 nonland permanent')
    .replace(/\bcreature token\b/g,'token creature');
   if(/^(?:other|another) /.test(body)){spec.other=true;body=body.replace(/^(?:other|another) /,'');}
-  body=body.replace(/\s+with (mana value|power|toughness) (\d+) or (less|greater)$/,(_,stat,n,cmp)=>{
+  body=body.replace(/\s+with (mana value|power or toughness|power|toughness) (\d+) or (less|greater)$/,(_,stat,n,cmp)=>{
    spec.value={stat,n:Number(n),max:cmp==='less'};return '';
   }).trim();
   body=body.replace(/ that entered(?: the battlefield)? this turn$/,()=>{spec.event='entered';return '';});
@@ -783,6 +783,10 @@ export function createDeckLabServerEngine(){
   if(/^return this card from your graveyard to the battlefield$/i.test(t))return {e:{t:'returnSource',to:'field'}};
   if(m=/^return this card from your graveyard to the battlefield( tapped)? with an? (finality|\+1\/\+1|shield|stun) counter on it$/i.exec(t))return {e:{t:'returnSource',to:'field',tapped:!!m[1],counters:{[m[2]]:1}}};
   if(/^return this card from your graveyard to your hand$/i.test(t))return {e:{t:'returnSource',to:'hand'}};
+  // "Return all instant and sorcery cards from your graveyard to your hand." / "You have no maximum hand size for the rest of the game." (2026-12-16)
+  if(m=/^return all (creature|land|artifact|enchantment|instant and sorcery|instant|sorcery) cards from your graveyard to your hand$/i.exec(t))
+   return {e:{t:'regrowAll',types:m[1].toLowerCase().split(' and ')}};
+  if(/^you have no maximum hand size for the rest of the game$/i.test(t))return {e:{t:'noHandLimit'}};
   if(m=/^return all (creature|land|artifact|enchantment) cards from your graveyard to the battlefield( tapped)?$/i.exec(t))
    return {e:{t:'reanimateAll',cardType:m[1].toLowerCase(),tapped:!!m[2]}};
   // "Return all creature cards with mana value 2 or less …", "… all nonland permanent cards …", "Put all creature cards from all graveyards onto the battlefield under your control." (2026-12-16)
@@ -2133,6 +2137,13 @@ export function createDeckLabServerEngine(){
    const r=effect(exileDamage[1]);
    if(r?.e.t==='damage')return {target:r.target,effects:[{...r.e,exileIfDies:true,requiresDamage:true,exileCreatureOnly:true}]};
   }
+  // "Untap one or two target creatures. They each get +2/+2 until end of turn." (2026-12-16)
+  {const pair=/^Untap (one or two|up to two) target creatures\. They each get ([+-]\d+)\/([+-]\d+) until end of turn\.$/i.exec(text);
+   if(pair){const pump=slot=>({t:'pump',p:Number(pair[2]),q:Number(pair[3]),kw:[],slot});
+    return {target:[/^one/i.test(pair[1])?'creature':'?creature','?creature'],effects:[{t:'untapTarget',slot:0},pump(0),{t:'untapTarget',slot:1},pump(1)]};}}
+  // A spell that ends "Exile CARDNAME." goes to exile instead of the graveyard (2026-12-16).
+  {const selfExile=/^(.+?\.)\s+Exile CARDNAME\.$/.exec(text);
+   if(selfExile&&!/\bExile CARDNAME\b/.test(selfExile[1])){const r=effects(selfExile[1]);if(r?.effects?.length&&!r.effects.some(e=>e.spellZone))return {...r,effects:[{...r.effects[0],spellZone:'exile'},...r.effects.slice(1)]};}}
   const extra=/^((?:Take|Target player takes) (?:an|two|three|\d+) extra turns? after this one)\. (Skip the untap step of that turn|Exile CARDNAME|Shuffle CARDNAME into its owner['’]s library)\.?$/i.exec(text);
   if(extra){
    const r=effect(extra[1]),tail=extra[2].toLowerCase();
@@ -6771,7 +6782,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(event==='entered'&&c.enteredTurn!==s.turn||event==='damaged'&&c.damagedTurn!==s.turn||event==='combat'&&c.attackedTurn!==s.turn&&c.blockedTurn!==s.turn)return false;
   if(value){
-   const n=value.stat==='power'?pw(c):value.stat==='toughness'?tg(c):c.roomDoors!=null?
+   const n=value.stat==='power or toughness'?(value.max?Math.min(pw(c),tg(c)):Math.max(pw(c),tg(c))):value.stat==='power'?pw(c):value.stat==='toughness'?tg(c):c.roomDoors!=null?
     [...roomCosts(c).matchAll(/\{([^}]+)\}/g)].reduce((n,[,symbol])=>n+(/^\d+$/.test(symbol)?Number(symbol):1),0):Number(c.cmc||0);
    if(value.op?value.op==='greater than'?n<=value.n:value.op==='less than'?n>=value.n:n!==value.n:
     value.max?n>value.n:n<value.n)return false;
@@ -10855,6 +10866,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     x.library=shuffled([...x.library,...cards],()=>shuffleRandom(s));continue;
    }
    if(e.t==='noHandLimit'){s.players[p].noHandLimit=true;continue;}
+   if(e.t==='regrowAll'){const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(card=>e.types.some(k=>new RegExp('\\b'+k+'\\b','i').test(String(card.type_line||'').split(' // ')[0]))));
+    x.hand.push(...cards);if(cards.length)log(s,cards.length+' card'+(cards.length>1?'s return':' returns')+' to your hand.');continue;}
    if(e.t==='gainOnCreatureDeath'){
     const x=s.players[p],old=x.deathLife?.turn===s.turn?x.deathLife.sources:[];
     x.deathLife={turn:s.turn,sources:[...old,{id:source.id,name:source.name}]};continue;

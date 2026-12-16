@@ -1271,4 +1271,17 @@ for(const left of [false,true]){
  const rb=put(s,0,{name:'Rebuke',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return all nonland permanents target player controls to their owner's hand."},'hand');
  E.cast(s,0,rb.id,'player1');both(s);assert.ok(o.hand.includes(rock));assert.ok(o.field.includes(land));assert.ok(x.field.includes(mine));
 }
+// Return all instants and sorceries to hand + self-exile, "power or toughness 4 or greater", untap-and-pump a pair.
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const old=put(s,0,{name:'Old Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Draw a card.'},'graveyard'),guy=put(s,0,creature('Guy','{1}',1,1,''),'graveyard');
+ const w=put(s,0,{name:'Wisdom',type_line:'Instant',mana_cost:'{0}',oracle_text:'Return all instant and sorcery cards from your graveyard to your hand. You have no maximum hand size for the rest of the game.\nExile CARDNAME.'},'hand');
+ E.cast(s,0,w.id,null);both(s);assert.ok(x.hand.includes(old));assert.ok(x.graveyard.includes(guy));assert.ok(x.exile.includes(w),'exiled itself');assert.equal(x.noHandLimit,true);
+ const wall=put(s,1,creature('Wall','{2}',0,5,'')),pup=put(s,1,creature('Pup','{1}',2,2,''));
+ const rc=put(s,0,{name:'Repel',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature with power or toughness 4 or greater.'},'hand');
+ const ts=E.targets(s,0,rc);assert.ok(ts.includes(wall.id));assert.ok(!ts.includes(pup.id));
+ const a=put(s,0,creature('A','{0}',1,1,'')),b=put(s,0,creature('B','{0}',1,1,''));a.tapped=b.tapped=true;
+ const ff=put(s,0,{name:'Footwork',type_line:'Instant',mana_cost:'{0}',oracle_text:'Untap one or two target creatures. They each get +2/+2 until end of turn.'},'hand');
+ E.cast(s,0,ff.id,[a.id,b.id]);both(s);assert.equal(a.tapped,false);assert.equal(b.tapped,false);assert.equal(E.pw(a),3);assert.equal(E.pw(b),3);
+}
 console.log('deck-lab standard batch ok');
