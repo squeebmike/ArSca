@@ -765,6 +765,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^return all creatures that aren['’]t of the chosen type to their owners['’] hands$/i.test(t))return {e:{t:'mass',how:'bounce',ts:['creature'],notTribe:true}};
   if(m=/^destroy all creatures with mana value (\d+) or (less|greater)$/i.exec(t))return {e:{t:'mass',how:'destroy',ts:['creature'],...(m[2]==='less'?{mvMax:Number(m[1])}:{mvMin:Number(m[1])})}};
   if(/^return this card from your graveyard to the battlefield$/i.test(t))return {e:{t:'returnSource',to:'field'}};
+  if(m=/^return this card from your graveyard to the battlefield( tapped)? with an? (finality|\+1\/\+1|shield|stun) counter on it$/i.exec(t))return {e:{t:'returnSource',to:'field',tapped:!!m[1],counters:{[m[2]]:1}}};
   if(/^return this card from your graveyard to your hand$/i.test(t))return {e:{t:'returnSource',to:'hand'}};
   if(m=/^return all (creature|land|artifact|enchantment) cards from your graveyard to the battlefield( tapped)?$/i.exec(t))
    return {e:{t:'reanimateAll',cardType:m[1].toLowerCase(),tapped:!!m[2]}};
@@ -1417,8 +1418,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const rider=/^(Create (?:a|an|one|two|three|\d+) .+? creature tokens?(?: with [^"]+?)?)( that(?:['’]s| are) tapped and attacking)?(?:(?:, then| and) (attach CARDNAME to it))?\.( (?:It|That token) gains haste until end of turn\.)?(?: (Sacrifice|Exile) (?:it|that token|them|those tokens) at (?:the beginning of (the|your) next end step|(end of combat))\.)?$/i.exec(text);
    // A token that gains haste only for the turn is accepted only when it also leaves at the end step.
    const hasty=!!rider?.[4];if(rider)rider.splice(4,1);
-   if(rider&&(!hasty||rider[4])&&(rider[2]||rider[3]||rider[4])){const base=effect(rider[1]);
-    if(base?.e.t==='tokens'&&!base.target)return {target:null,effects:[{...base.e,...(hasty?{kw:[...(base.e.kw||[]),'haste']}:{}),...(rider[2]?{tapped:true,attacking:true}:{}),...(rider[3]?{attachSelf:true}:{}),
+   if(rider&&(hasty||rider[2]||rider[3]||rider[4])){const base=effect(rider[1]);
+    if(base?.e.t==='tokens'&&!base.target)return {target:null,effects:[{...base.e,...(hasty&&rider[4]?{kw:[...(base.e.kw||[]),'haste']}:hasty?{hasteTurn:true}:{}),...(rider[2]?{tapped:true,attacking:true}:{}),...(rider[3]?{attachSelf:true}:{}),
      ...(rider[4]?{departure:{zone:/^exile/i.test(rider[4])?'exile':'graveyard',selfEnd:/^your$/i.test(rider[5]),...(rider[6]?{endCombat:true}:{})}}:{})}]};}}
   const multiplyStats=/^(Double|Triple) (?:(target creature(?: you control)?|CARDNAME)['’]s (power(?: and toughness)?)|the (power(?: and toughness)?) of (target creature(?: you control)?|each creature you control|CARDNAME)) until end of turn\.?$/i.exec(text);
   if(multiplyStats){
@@ -4760,7 +4761,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const sorcery=/ Activate only as a sorcery\.$/.test(l),r=effects(mm[2].replace(/ Activate only as a sorcery\.$/,''));
     if(r&&!Array.isArray(r.target)){extra.abilities.push({zone:'graveyard',exileSelf:true,cost:mm[1],sorcery,text:l,...r});return false;}
    }
-   if(mm=new RegExp('^(?:Delirium — |Descend \\d+ — )?'+COST+': Return this card from your graveyard (to your hand|to the battlefield)( tapped)?(?: with (.+?) on (?:it|him|her))?\\.(?: Activate only (.+)\\.)?$').exec(l)){
+   if(mm=new RegExp('^(?:Delirium — |Descend \\d+ — )?'+COST+': Return this card from your graveyard (to your hand|to the battlefield)( tapped)?(?: with (.+?) on (?:it|him|her|CARDNAME))?\\.(?: Activate only (.+)\\.)?$').exec(l)){
     const counters=mm[4]?readCounters(mm[4]):{},restriction=mm[5],sorcery=!!restriction?.includes('as a sorcery');
     const clause=restriction?.replace(/ and only as a sorcery$/,'').replace(/^if /,'');
     const cond=clause&&clause!=='as a sorcery'?readCondition(clause):null;
@@ -10936,6 +10937,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     entered(s,p,tk,false,null,event);created.push(tk);
     if((e.attachAfter||e.attachSelf)&&i===0&&equipment&&isOn(s,equipment)&&isOn(s,tk)&&(e.attachSelf||equipment.entrySerial===e.attachEntry)&&!isCreature(equipment))
      equipment.attachedTo=tk.id;
+    if(e.hasteTurn&&isOn(s,tk))boostCard(s,p,tk,{p:0,q:0,kw:['haste']});
     if(e.departure)(s.departures||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),id:tk.id,entry:tk.entrySerial,...e.departure});
    }log(s,(p?who(s,p)+' creates ':'You create ')+n+(e.tapped?' tapped ':' ')+(e.named?'token'+(n===1?'':'s')+' named '+e.named:e.name+' token'+(n===1?'':'s'))+'.');
     if(e.afterCounters){

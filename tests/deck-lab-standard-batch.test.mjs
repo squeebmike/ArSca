@@ -974,4 +974,13 @@ for(const left of [false,true]){
  counsel.counters.growth=5;E.check(s);
  assert.equal(E.pw(elf),4,'five counters: +3/+3');
 }
+// "Create a 1/1 red Goblin creature token. It gains haste until end of turn." -> haste only this turn.
+{
+ const s=table(),x=s.players[0];
+ const sp=put(s,0,{name:'Rally',type_line:'Instant',mana_cost:'{0}',oracle_text:'Create a 1/1 red Goblin creature token. It gains haste until end of turn.'},'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const gob=x.field.find(c=>c.token);assert.ok(gob&&E.has(gob,'haste'),'hasty now');
+ const turn=s.turn;for(let i=0;i<120&&s.turn<turn+2;i++)s.phase==='attack'?E.attack(s,s.active,[]):s.phase==='block'?E.block(s,1-s.active,{}):both(s);
+ assert.ok(!E.has(gob,'haste'),'haste gone later');
+}
 console.log('deck-lab standard batch ok');
