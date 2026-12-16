@@ -2802,6 +2802,10 @@ export function createDeckLabServerEngine(){
   return !remainder||bonus?{grants,bonus}:null;
  }
  function bonusLine(line){let m;
+  // Auras that set base power and toughness: "has base power and toughness 1/1[, has deathtouch,][ and is an Assassin in addition to its other types]",
+  // "loses all abilities and is a [color] Skeleton creature with base power and toughness 1/1" (2026-12-16).
+  if(m=/^Enchanted creature (loses all abilities and )?(?:has|is an? (?:(?:white|blue|black|red|green|colorless) )?[A-Z][a-z]+(?: creature)? with) base power and toughness (\d+)\/(\d+)(?:,? (?:and )?has ([a-z ]+?))?(?:,? and is an? ([A-Z][a-z]+) in addition to its other types)?\.$/.exec(line)){
+   const kw=m[4]?kwList(m[4]):[];if(kw)return {p:0,q:0,kw,base:{p:Number(m[2]),q:Number(m[3])},...(m[1]?{loseAll:true}:{}),...(m[5]?{types:[m[5]]}:{})};}
   const subtypeBonus=/^(Enchanted|Equipped) creature(?:(.*?) (?:and |, and ))?is an? ([A-Z][A-Za-z'-]+(?: [A-Z][A-Za-z'-]+)*) in addition to its other types\.$/.exec(line);
   if(subtypeBonus){
    const outer=subtypeBonus[1]+' creature',prefix=subtypeBonus[2]?.replace(/,$/,'').trim().replace(/, has /,' and has ');
@@ -5215,7 +5219,7 @@ export function createDeckLabServerEngine(){
       (linked[1]==='attacks'?attachmentAttacks:attachmentHits).push({...copied,text:line});continue;
      }
      if(granted)attachmentGrants.push(...granted.grants);
-     const b=granted?.bonus||bonusLine(line);if(b){bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;if(b.goad)bonus.goad=true;if(b.types?.length)(bonus.types||=[]).push(...b.types);if(b.allTypes)bonus.allTypes=true;if(b.loseAll)bonus.loseAll=true;continue;}
+     const b=granted?.bonus||bonusLine(line);if(b){bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;if(b.goad)bonus.goad=true;if(b.types?.length)(bonus.types||=[]).push(...b.types);if(b.allTypes)bonus.allTypes=true;if(b.loseAll)bonus.loseAll=true;if(b.base)bonus.base=b.base;continue;}
      // Other triggered lines on Auras/Equipment: keep them only when they become plain hooks (2026-12-15).
      if(!granted&&/^(?:[A-Z][\w ]+ — )?(?:Whenever|At the beginning)/.test(line)){const probe={hooks:[...(attachmentRules.hooks||[])]};if(permanentLine(line,probe)&&Object.keys(probe).every(k=>k==='hooks')&&probe.hooks.length>(attachmentRules.hooks||[]).length){attachmentRules.hooks=probe.hooks;continue;}}
      if(!granted)unknown.push(line);}
@@ -5520,7 +5524,7 @@ export function createDeckLabServerEngine(){
  function baseStat(c,key,stat){
   let baseEffect=c.turnBase&&c.turnBase.stamp>=(c.animation?.stamp||0)?c.turnBase:c.animation;
   if(c.fieldBase&&c.fieldBase.stamp>=(baseEffect?.stamp||0))baseEffect=c.fieldBase;
-  if(c.roleBase&&c.roleBase.stamp>=(baseEffect?.stamp||0))return c.roleBase.value;
+  if(c.roleBase&&c.roleBase.stamp>=(baseEffect?.stamp||0))return typeof c.roleBase.value==='object'?c.roleBase.value[key]:c.roleBase.value;
   if(baseEffect?.[key]!=null)return baseEffect[key];
   const printed=(c.caseSolved?support(c).caseCreature?.[stat]:undefined)??(c.layout==='leveler'?support(c).levelStats?.[stat]:undefined)??c[stat]??c.card_faces?.[c.face||0]?.[stat];
   return base(printed)+(c.cdaBase?.[key]||0);
@@ -6562,6 +6566,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const h=onField(s,a.attachedTo),grants=printedSupport(a).attachmentGrants;
    if(h&&grants?.length)(h.attachmentGrants||=[]).push(...grants.map(g=>({...g,attachmentId:a.id,attachmentEntry:a.entrySerial})));
   }
+  for(const aura of field){const bb=aura.attachedTo&&!aura.role&&printedSupport(aura).bonus?.base;if(!bb)continue;
+   const host=onField(s,aura.attachedTo);if(host&&(!host.roleBase||(aura.roleStamp||0)>=host.roleBase.stamp))host.roleBase={value:bb,stamp:aura.roleStamp||0};}
   for(const aura of field)if(aura.role==='Cursed'){
    const host=onField(s,aura.attachedTo);
    if(host&&(!host.roleBase||aura.roleStamp>=host.roleBase.stamp))host.roleBase={value:1,stamp:aura.roleStamp||0};
@@ -11498,7 +11504,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  delete c.copyExileOccurrence;delete c.blinkExile;delete c.earthbendExit;delete c.airbent;delete c.exilePermission;
  applyArrivalDecisions(s,p,c,decisions);
  recordArtifactArrival(s,p,c);
- if(mustEnterTapped(s,p,c,event))c.tapped=true;if(c.role)c.roleStamp=(s.continuousSerial=(s.continuousSerial||0)+1);c.fresh=true;c.enteredTurn=s.turn;c.entrySerial=(s.entrySerial=(s.entrySerial||0)+1);
+ if(mustEnterTapped(s,p,c,event))c.tapped=true;if(c.role||printedSupport(c).bonus?.base)c.roleStamp=(s.continuousSerial=(s.continuousSerial||0)+1);c.fresh=true;c.enteredTurn=s.turn;c.entrySerial=(s.entrySerial=(s.entrySerial||0)+1);
  const subtypeGrants=isCreature(c)?s.players[p].field.map(f=>support(f).teamBase?.subtype).filter(Boolean):[];
  (arrivals.records||=[]).push({entry:c.entrySerial,all:has(c,'changeling'),
   subtypes:[...(sourceTypes(c).split(' — ')[1]||'').split(/\s+/).filter(Boolean),...subtypeGrants,

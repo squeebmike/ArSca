@@ -1458,4 +1458,14 @@ for(const left of [false,true]){
  const ol=o.life,sp=put(s,0,{name:'Spark',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id,null);both(s);while(s.stack.length)both(s);
  assert.equal(o.life,ol-1,'token pings');
 }
+// Auras that set base power and toughness (and may strip abilities or add a keyword).
+{
+ const s=table(),o=s.players[1];
+ const foe=put(s,1,{...creature('Drake','{0}',4,4,''),keywords:['Flying'],oracle_text:'Flying'});
+ const ep=put(s,0,{name:'Piranhas',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nEnchanted creature loses all abilities and is a black Skeleton creature with base power and toughness 1/1.'},'hand');
+ E.cast(s,0,ep.id,foe.id);both(s);assert.equal(E.pw(foe),1);assert.equal(E.tg(foe),1);
+ const mine=put(s,0,creature('Mine','{0}',3,3,''));
+ const ck=put(s,0,{name:'Coerce',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nEnchanted creature has base power and toughness 1/1, has deathtouch, and is an Assassin in addition to its other types.'},'hand');
+ E.cast(s,0,ck.id,mine.id);both(s);assert.equal(E.pw(mine),1);assert.ok(E.has(mine,'deathtouch'));
+}
 console.log('deck-lab standard batch ok');
