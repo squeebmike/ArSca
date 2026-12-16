@@ -1395,7 +1395,7 @@ export function createDeckLabServerEngine(){
    .replace(/\beach (creature|permanent) you control other than CARDNAME\b/gi,'each other $1 you control')
    .replace(/^([A-Z][a-z]+s) you control other than CARDNAME get /,'other $1 you control get ')
    .replace(/\bup to one target player mills\b/i,'target player mills')
-   .replace(/\banother target (creature|nonland permanent|permanent|artifact|Goblin|attacking creature|nonattacking creature)\b(?! card)(?![^"]*"When CARDNAME dies)/g,'target other $1')
+   .replace(/(?<!tap or untap )\banother target (creature|nonland permanent|permanent|artifact|Goblin|attacking creature|nonattacking creature)\b(?! card)(?![^"]*"When CARDNAME dies)/g,'target other $1')
    .replace(/\b(destroy target [a-z ]+?) that player controls\b/i,'$1 an opponent controls')
    .replace(/^CARDNAME gets ([+-]\d+\/[+-]\d+) until end of turn and deals (\d+) damage to (each opponent|each creature your opponents control)\.$/i,'CARDNAME gets $1 until end of turn. CARDNAME deals $2 damage to $3.');
   {const selfHit=/^CARDNAME deals (\d+) damage to (any target|target creature|target player or planeswalker|target opponent) and (\d+) damage to you\.$/i.exec(plain);
