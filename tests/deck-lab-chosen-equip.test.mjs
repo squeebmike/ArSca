@@ -271,6 +271,49 @@ for(const zombie of [false,true]){
  assert.ok(x.noHandLimit);assert.ok(x.exile.includes(wisdom));
 }
 
+// Graveyard arrivals remember their origin and trigger once for a group of cards.
+{
+ const s=table(),x=s.players[0];
+ const hedge=put(s,0,{name:'Hedge Shredder',type_line:'Artifact — Vehicle',mana_cost:'{0}',power:'5',toughness:'5',
+  oracle_text:'Whenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.\nCrew 1'});
+ const first={...forest,id:'hedge-first',owner:0},second={...mountain,id:'hedge-second',owner:0};
+ const discarded=put(s,0,plains,'hand');
+ x.library.unshift(first,second);
+ const mill=put(s,0,{name:'Otherworldly Study',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Discard a card. Mill two cards.'},'hand');
+ assert.notEqual(kind(hedge),'manual');
+ E.cast(s,0,mill.id);both(s);
+ if(s.pending)E.lookDone(s,0,[discarded.id]);
+ assert.equal(s.stack.filter(it=>it.card.source===hedge.id).length,1);
+ while(s.stack.length)both(s);
+ assert.ok(x.graveyard.includes(discarded));
+ for(const card of [first,second]){assert.ok(x.field.includes(card));assert.ok(card.tapped);}
+}
+
+{
+ const s=table(),x=s.players[0],before=x.life;
+ const robot=put(s,0,{name:'Robot Domination',type_line:'Enchantment',mana_cost:'{0}',
+  oracle_text:'Whenever one or more creature cards are put into your graveyard from anywhere, you draw a card, lose 1 life, and put a plan counter on this enchantment.'});
+ const first=put(s,0,elf('First Creature')),second=put(s,0,elf('Second Creature'));
+ const wipe=put(s,0,{name:'Sweeping Verdict',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all creatures.'},'hand');
+ E.cast(s,0,wipe.id);both(s);
+ assert.equal(s.stack.filter(it=>it.card.source===robot.id).length,1);
+ while(s.stack.length)both(s);
+ assert.ok(x.graveyard.includes(first));assert.ok(x.graveyard.includes(second));
+ assert.equal(x.life,before-1);assert.equal(x.hand.length,1);assert.equal(robot.counters.plan,1);
+}
+
+{
+ const s=table(),x=s.players[0];
+ const sovereign=put(s,0,creature('Sovereign Okinec Ahau','{0}',3,4,
+  "Whenever this creature attacks, for each creature you control with power greater than that creature's base power, put a number of +1/+1 counters on that creature equal to the difference."));
+ const buffed=put(s,0,elf('Stronger Elf'), 'field',{boost:1,counters:{'+1/+1':1}});
+ const unchanged=put(s,0,elf('Unchanged Elf'));
+ s.phase='attack';E.attack(s,0,[sovereign.id]);while(s.stack.length)both(s);
+ assert.equal(buffed.counters['+1/+1'],3);assert.ok(!unchanged.counters?.['+1/+1']);
+ assert.ok(x.field.includes(sovereign));
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);
