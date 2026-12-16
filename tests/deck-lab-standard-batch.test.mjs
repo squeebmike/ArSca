@@ -1618,4 +1618,12 @@ for(const left of [false,true]){
  life=x.life;E.cast(s,0,elf.id);both(s);while(s.stack.length)both(s);
  assert.equal(x.life,life+1);assert.equal(E.pw(elf),2,'no counter');
 }
+// "When CARDNAME dies, put it on the bottom of its owner's library."
+{
+ const s=table(),x=s.players[0];
+ const fh=put(s,0,creature('Horseman','{0}',3,3,"When CARDNAME dies, put it on the bottom of its owner's library."));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,fh.id);both(s);while(s.stack.length)both(s);
+ assert.equal(x.library.at(-1)?.name,'Horseman');assert.ok(!x.graveyard.some(c=>c.name==='Horseman'));
+}
 console.log('deck-lab standard batch ok');
