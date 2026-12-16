@@ -2839,6 +2839,9 @@ export function createDeckLabServerEngine(){
   if(/^a creature died under your control this turn$/i.test(text))return {kind:'ownCreatureDied'};
   if(m=/^you['’]ve cast a spell with mana value (\d+) or greater this turn$/i.exec(text))return {kind:'bigCast',n:Number(m[1])};
   if(/^you['’]ve cast another spell this turn$/i.test(text))return {kind:'castCount',n:2};
+  if(/^an opponent (?:was|has been) dealt noncombat damage this turn$/i.test(text))return {kind:'oppNoncombatHurt'};
+  if(m=/^(?:it|CARDNAME|they) (?:hasn['’]t|haven['’]t) dealt (combat )?damage yet$/i.exec(text))return {kind:'neverDealt',combat:!!m[1]};
+  if(/^you['’]ve put one or more \+1\/\+1 counters on CARDNAME this turn$/i.test(text))return {kind:'counterPut',self:true};
   if(m=/^CARDNAME['’]s power is (\d+) or less$/i.exec(text))return {kind:'selfPowerAtMost',n:Number(m[1])};
   if(m=/^an opponent controls an? (planeswalker|creature|artifact|enchantment)$/i.exec(text)){const spec=countSpec(m[1]+'s you control');if(spec)return {kind:'countCondition',spec,n:1,opponents:'any'};}
   if(m=/^your life total is (\d+) or (less|greater)$/i.exec(text))return {kind:'lifeLimit',n:Number(m[1]),minimum:m[2].toLowerCase()==='greater'};
@@ -5822,7 +5825,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
-  delete c.preventDamage;delete c.exileIfDies;delete c.wasKicked;delete c.kickGranted;
+  delete c.preventDamage;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;
   delete c.escaped;
   delete c.backupGrants;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.triggeredOnce;delete c.arrivalGroup;
   for(const item of s.stack)for(const effect of item.card.abilityProfile?.effects||[])
@@ -7191,6 +7194,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function noteDamage(s,target,n,source,controller,combat=false){
   if(n<=0)return;
   if(target.id)target.damagedTurn=s.turn;
+  {const seat=s.players.indexOf(target);if(seat>=0&&!combat)target.noncombatHurtTurn=s.turn;const own=source?.id&&onField(s,source.id);if(own){own.dealtDamageEver=true;if(combat)own.dealtCombatEver=true;}}
   const live=source&&onField(s,source.id),c=live&&(source.entrySerial==null||live.entrySerial===source.entrySerial)?live:null,p=c?s.players.findIndex(x=>x.field.includes(c)):controller;
   if(source?.id&&p>=0&&s.players[p]){
    const x=s.players[p],ids=x.sourcesDealtDamage?.turn===s.turn?x.sourcesDealtDamage.ids:[],id=source.id+'@'+(c?.entrySerial??'');
@@ -11099,6 +11103,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'creatureDied': return s.diedCount?.turn===s.turn;
    case 'ownCreatureDied': return x.creaturesDied?.turn===s.turn;
    case 'selfPowerAtMost': return !!source&&pw(source)<=cond.n;
+   case 'oppNoncombatHurt': return s.players.some(o=>o!==x&&o.noncombatHurtTurn===s.turn);
+   case 'neverDealt': return !!source&&!(cond.combat?source.dealtCombatEver:source.dealtDamageEver);
    case 'bigCast': return x.bigCast?.turn===s.turn&&x.bigCast.mv>=cond.n;
    case 'counterPut': return cond.self?source?.counterPutTurn===s.turn:x.counterCreatureTurn===s.turn;
    case 'yourMain': return s.active===p&&/^main/.test(s.phase);

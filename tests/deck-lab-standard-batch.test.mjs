@@ -862,4 +862,21 @@ for(const left of [false,true]){
  assert.ok(E.has(ink,'unblockable'),'threshold');assert.ok(E.has(ill,'unblockable'),'two spells');assert.ok(!E.has(tiny,'unblockable'),'power 2');
  assert.ok(E.has(ginger,'trample')&&E.has(ginger,'haste'),'planeswalker');
 }
+// "has hexproof as long as it hasn't dealt damage yet", "as long as an opponent was dealt noncombat damage this turn",
+// "as long as you've put one or more +1/+1 counters on CARDNAME this turn".
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const guard=put(s,0,creature('Guard','{1}',3,3,"CARDNAME has hexproof as long as it hasn't dealt damage yet."));auto(guard);
+ const wordy=put(s,0,creature('Wordy','{1}',2,2,'As long as an opponent was dealt noncombat damage this turn, CARDNAME has flying and haste.'));auto(wordy);
+ const beast=put(s,0,creature('Beast','{1}',2,2,"As long as you've put one or more +1/+1 counters on CARDNAME this turn, CARDNAME has flying."));auto(beast);
+ E.check(s);
+ assert.ok(E.has(guard,'hexproof'));assert.ok(!E.has(wordy,'flying'));assert.ok(!E.has(beast,'flying'));
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to any target.'},'hand');E.cast(s,0,zap.id,'player1');while(s.stack.length)both(s);
+ const g=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature you control.'},'hand');E.cast(s,0,g.id,beast.id);while(s.stack.length)both(s);
+ E.check(s);assert.ok(E.has(wordy,'flying')&&E.has(wordy,'haste'),'noncombat damage');assert.ok(E.has(beast,'flying'),'counter this turn');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[guard.id]);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<40&&s.phase!=='main2';i++)step();
+ E.check(s);assert.ok(!E.has(guard,'hexproof'),'dealt damage');
+}
 console.log('deck-lab standard batch ok');
