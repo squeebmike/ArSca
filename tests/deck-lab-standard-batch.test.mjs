@@ -1258,4 +1258,17 @@ for(const left of [false,true]){
  assert.equal(E.canAttack(dillo,o,s),true);assert.equal(E.canBlock(dillo,foe),true);
  const ride=put(s,0,creature('Ride','{0}',20,20,'CARDNAME gets -X/-X, where X is your life total.'));x.life=15;E.check(s);assert.equal(E.pw(ride),5);
 }
+// Mass returns from graveyards (mana value cap, nonland permanents, all graveyards) and "all nonland permanents target player controls".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const small=put(s,0,{...creature('Small','{1}',1,1,''),cmc:1},'graveyard'),big=put(s,0,{...creature('Big','{5}',5,5,''),cmc:5},'graveyard');
+ const raise=put(s,0,{name:'Raise',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return all creature cards with mana value 2 or less from your graveyard to the battlefield.'},'hand');
+ E.cast(s,0,raise.id,null);both(s);assert.ok(x.field.includes(small));assert.ok(x.graveyard.includes(big));
+ const theirs=put(s,1,creature('Theirs','{2}',2,2,''),'graveyard');
+ const rise=put(s,0,{name:'Rise',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put all creature cards from all graveyards onto the battlefield under your control.'},'hand');
+ E.cast(s,0,rise.id,null);both(s);assert.ok(x.field.includes(theirs));assert.ok(x.field.includes(big));assert.ok(!o.graveyard.includes(theirs));
+ const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''}),land=put(s,1,{name:'Forest',type_line:'Basic Land — Forest',oracle_text:'{T}: Add {G}.'}),mine=put(s,0,creature('Mine','{1}',1,1,''));
+ const rb=put(s,0,{name:'Rebuke',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return all nonland permanents target player controls to their owner's hand."},'hand');
+ E.cast(s,0,rb.id,'player1');both(s);assert.ok(o.hand.includes(rock));assert.ok(o.field.includes(land));assert.ok(x.field.includes(mine));
+}
 console.log('deck-lab standard batch ok');

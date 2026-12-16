@@ -762,6 +762,11 @@ export function createDeckLabServerEngine(){
   if(/^return all nonland permanents to their owners['’] hands$/i.test(t))
    return {e:{t:'mass',how:'bounce',ts:['nonland']}};
   if(/^return all creatures to their owners['’] hands$/i.test(t))return {e:{t:'mass',how:'bounce',ts:['creature']}};
+  // "Return all nonland permanents target player controls to their owner's hand." / "Destroy all creatures target opponent controls." (2026-12-16)
+  if(m=/^(destroy|return) all (creatures|nonland permanents|artifacts|enchantments) target (player|opponent) controls( to their owners?['’]s?['’]? hands?)?$/i.exec(t)){
+   const bounce=/^return$/i.test(m[1]);
+   if(bounce===!!m[4])return {e:{t:'mass',how:bounce?'bounce':'destroy',ts:[{creatures:'creature','nonland permanents':'nonland',artifacts:'artifact',enchantments:'enchantment'}[m[2].toLowerCase()]],ofTarget:true},target:m[3].toLowerCase()};
+  }
   if(m=/^(destroy|exile|return) each (nonland permanent|artifact|creature|enchantment|artifact or enchantment|creature or planeswalker) (?:you don['’]t control|your opponents control)(?: to its owner['’]s hand)?$/i.exec(t)){const how=m[1].toLowerCase()==='return'?'bounce':m[1].toLowerCase();if(how==='bounce'!==/owner/i.test(t))return null;return {e:{t:'mass',how,ts:m[2].toLowerCase().replace(' permanent','').split(' or '),opp:true}};}
   if(m=/^put (a card|two cards|three cards) from your hand on top of your library(?: in any order)?$/i.exec(t))return {e:{t:'putBack',n:{'a card':1,'two cards':2,'three cards':3}[m[1].toLowerCase()]}};
   if(m=/^look at the top (two|three|four) cards of your library, then put them back in any order$/i.exec(t))return {e:{t:'arrange',n:num(m[1])}};
@@ -780,6 +785,10 @@ export function createDeckLabServerEngine(){
   if(/^return this card from your graveyard to your hand$/i.test(t))return {e:{t:'returnSource',to:'hand'}};
   if(m=/^return all (creature|land|artifact|enchantment) cards from your graveyard to the battlefield( tapped)?$/i.exec(t))
    return {e:{t:'reanimateAll',cardType:m[1].toLowerCase(),tapped:!!m[2]}};
+  // "Return all creature cards with mana value 2 or less …", "… all nonland permanent cards …", "Put all creature cards from all graveyards onto the battlefield under your control." (2026-12-16)
+  if(m=/^(?:return|put) all (creature|nonland permanent|artifact|enchantment) cards(?: with mana value (\d+) or less)? from (your|all) graveyards? (?:to|onto) the battlefield( tapped)?( under your control)?$/i.exec(t))
+   if(m[3].toLowerCase()==='your'||m[5])return {e:{t:'reanimateAll',cardType:m[1].toLowerCase()==='nonland permanent'?'nonland-permanent':m[1].toLowerCase(),
+    tapped:!!m[4],...(m[2]?{mvMax:Number(m[2])}:{}),...(m[3].toLowerCase()==='all'?{all:true}:{})}};
   if(m=/^destroy all creatures with power (\d+) or greater$/i.exec(t))return {e:{t:'mass',how:'destroy',ts:['creature'],powMin:Number(m[1])}};
   if(/^target opponent exiles a creature they control and their graveyard$/i.test(t))return {e:{t:'exileCreatureAndGrave'},target:'opponent'};
   if(/^exile all graveyards$/i.test(t))return {e:{t:'exileAllGy'}};
@@ -10238,7 +10247,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='reanimateAll'){
-    const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(card=>permIs(card,[e.cardType||'creature'])));
+    const x=s.players[p],fits=card=>(e.cardType==='nonland-permanent'?/\b(?:Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(String(card.type_line||'').split(' // ')[0])&&!/\bLand\b/.test(String(card.type_line||'')):permIs(card,[e.cardType||'creature']))&&
+     (e.mvMax==null||Number(card.cmc??manaValueOfCost(costOf(card)))<=e.mvMax);
+    const cards=(e.all?s.players:[x]).flatMap((y,i)=>{const seat=e.all?i:p;return removeFromGraveyard(s,y,y.graveyard.filter(fits)).map(c=>{if(c.owner==null)c.owner=seat;return c;});});
     for(const c of cards){c.tapped=!!e.tapped;c.sick=isCreature(c);x.field.push(c);}
     for(const c of cards)log(s,c.name+' returns to the battlefield'+(e.tapped?' tapped.':'.'));
     enterGroup(s,p,cards);
@@ -10696,7 +10707,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      continue;
     }
     for(const j of vic){const y=s.players[j];for(let k=0;k<e.n;k++){const pick=y.field.filter(c=>permIs(c,e.ts)&&(!e.nontoken||!c.token)).sort((a,b)=>(a.token?0:1)-(b.token?0:1)||(isCreature(a)?pw(a)+tg(a):0)-(isCreature(b)?pw(b)+tg(b):0)||Number(a.cmc||0)-Number(b.cmc||0))[0];if(!pick)break;sacrificePermanent(s,pick);log(s,(j?who(s,j)+' sacrifices ':'You sacrifice ')+pick.name+'.');}}continue;}
-   if(e.t==='mass'){let n=0;for(const x of s.players)for(const c of x.field.slice()){if(!permIs(c,e.ts)||!isOn(s,c)||(e.spec&&(e.spec.owner==='own'&&x!==s.players[p]||e.spec.owner==='opp'&&x===s.players[p]||e.spec.other&&c.id===source.id||!matchesPermanent(s,c,e.spec)))||e.nonlegendary&&/\bLegendary\b/.test(sourceTypes(c))||e.nonland&&isLand(c)||e.nontoken&&c.token||e.entered&&c.enteredTurn!==s.turn||e.powMin!==undefined&&pw(c)<e.powMin||e.exactMV!==undefined&&detainManaValue(c)!==e.exactMV||e.mvMax!==undefined&&Number(c.cmc||0)>e.mvMax||e.mvMin!==undefined&&Number(c.cmc||0)<e.mvMin||e.notTribe&&s.tribe&&subtype(c,s.tribe)||e.except?.some(type=>subtype(c,type))||e.opp&&x===s.players[p])continue;if(e.how==='tap'||e.how==='untap'){if(e.how==='tap')tapPermanent(s,s.players.indexOf(x),c,p);else untapPermanent(s,c);n++;continue;}if(e.how==='bounce'){leaveField(s,c,'hand');n++;continue;}if(e.how==='exile'){leaveField(s,c,'exile');n++;continue;}if(has(c,'indestructible')||spendShield(c)||!e.noRegen&&regenerates(s,c))continue;leaveField(s,c,'graveyard');n++;}log(s,n+' permanent'+(n===1?' is':'s are')+(e.how==='exile'?' exiled.':e.how==='bounce'?' returned to hand.':e.how==='tap'?' tapped.':e.how==='untap'?' untapped.':' destroyed.'));
+   if(e.t==='mass'){let n=0;for(const x of s.players)for(const c of x.field.slice()){if(e.ofTarget&&x!==s.players[tp]||!permIs(c,e.ts)||!isOn(s,c)||(e.spec&&(e.spec.owner==='own'&&x!==s.players[p]||e.spec.owner==='opp'&&x===s.players[p]||e.spec.other&&c.id===source.id||!matchesPermanent(s,c,e.spec)))||e.nonlegendary&&/\bLegendary\b/.test(sourceTypes(c))||e.nonland&&isLand(c)||e.nontoken&&c.token||e.entered&&c.enteredTurn!==s.turn||e.powMin!==undefined&&pw(c)<e.powMin||e.exactMV!==undefined&&detainManaValue(c)!==e.exactMV||e.mvMax!==undefined&&Number(c.cmc||0)>e.mvMax||e.mvMin!==undefined&&Number(c.cmc||0)<e.mvMin||e.notTribe&&s.tribe&&subtype(c,s.tribe)||e.except?.some(type=>subtype(c,type))||e.opp&&x===s.players[p])continue;if(e.how==='tap'||e.how==='untap'){if(e.how==='tap')tapPermanent(s,s.players.indexOf(x),c,p);else untapPermanent(s,c);n++;continue;}if(e.how==='bounce'){leaveField(s,c,'hand');n++;continue;}if(e.how==='exile'){leaveField(s,c,'exile');n++;continue;}if(has(c,'indestructible')||spendShield(c)||!e.noRegen&&regenerates(s,c))continue;leaveField(s,c,'graveyard');n++;}log(s,n+' permanent'+(n===1?' is':'s are')+(e.how==='exile'?' exiled.':e.how==='bounce'?' returned to hand.':e.how==='tap'?' tapped.':e.how==='untap'?' untapped.':' destroyed.'));
     if(n&&e.perRemoved){apply(s,p,source,[{...e.perRemoved,n:e.perRemoved.n*n},...list.slice(i+1)],allTargets);return;}
     continue;
    }
