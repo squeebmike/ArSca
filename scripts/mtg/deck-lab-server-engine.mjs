@@ -704,6 +704,7 @@ export function createDeckLabServerEngine(){
    return {e:{t:'graveCastTurn',spells:true,exile:true}};
   if(/^creature cards in your graveyard gain ["“]you may cast this card from your graveyard["”] until end of turn$/i.test(t))return {e:{t:'graveCastTurn'}};
   if(/^discard your hand, then draw (?:that many cards|cards equal to the number of cards discarded this way)$/i.test(t))return {e:{t:'discardHand',drawSame:true}};
+  if(m=/^you and target (opponent|player) each draw (a|one|two|three|four|\d+) cards?$/i.exec(t)){const n=num(m[2]);return {target:m[1].toLowerCase(),e:{t:'drawBoth',n}};}
   if(/^shuffle your graveyard into your library$/i.test(t))return {e:{t:'gyShuffle'}};
   if(/^discard your hand$/i.test(t))return {e:{t:'discardHand'}};
   if(/^each opponent discards their hand$/i.test(t))return {e:{t:'discardHand',opponents:true}};
@@ -1440,6 +1441,7 @@ export function createDeckLabServerEngine(){
    .replace(/(token(?: with [^,.]+)?), then (creatures you control get )/,(_,a,c)=>a+'. '+c[0].toUpperCase()+c.slice(1))
    .replace(/(^|\. )([Ss]urveil|[Ss]cry) (\d+), then ([a-z])/g,(_,a,k,n,c)=>a+k+' '+n+'. '+c.toUpperCase())
    .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
+   .replace(/^CARDNAME deals (\d+) damage to target creature and (\d+) damage to (?:its|that creature['’]s) controller\./,'CARDNAME deals $1 damage to target creature. CARDNAME deals $2 damage to that creature\'s controller.')
    .replace(/^(?:Until end of turn, )?([Tt]arget creature) gets ([+-]\d+\/[+-]\d+) for each ([^.]+?) and gains ([a-z ,]+?)(?: until end of turn)?\./,(m,a,b,c,d)=>/until end of turn/i.test(m)||/^Until/.test(m)?a+' gets '+b+' until end of turn for each '+c+'. It gains '+d+' until end of turn.':m)
    .replace(/^(CARDNAME gets [+-]X\/[+-](?:X|0) until end of turn, where X is )its (power|toughness)\./,"$1CARDNAME's $2.")
    .replace(/(^|, )([Uu]p to one) other target (creature|permanent|nonland permanent|artifact)\b(?![^.]*\. [^.]*\btarget\b)/,'$1$2 target other $3')
@@ -1525,6 +1527,8 @@ export function createDeckLabServerEngine(){
   }
   // "… target creature …. If that creature is a Bear, put a +1/+1 counter on it." (2026-12-16)
   // "Exile target creature. If it had mana value 3 or less, surveil 2." / "If it was tapped, create a Map token." (2026-12-16)
+  {const excess=/^(CARDNAME deals (?:\d+|X) damage to target (?:creature|creature or planeswalker)\.) If excess damage was dealt (?:to that (?:creature|permanent) )?this way, ([^.]+)\.$/.exec(text);
+   if(excess){const first=effects(excess[1]),second=effects(excess[2][0].toUpperCase()+excess[2].slice(1)+'.');if(first&&typeof first.target==='string'&&second&&!second.target)return {...first,effects:[...first.effects,{t:'ifExcess',effects:second.effects}]};}}
   {const thenPow=/^(Target creature gets [^.]+ until end of turn\.) Then if (?:that creature|its)['’]s power is (\d+) or less, destroy (?:it|that creature)\.$/.exec(text);
    if(thenPow){const first=effects(thenPow[1]);if(first&&typeof first.target==='string')return {...first,effects:[...first.effects,{t:'ifTargetIs',powMax:Number(thenPow[2]),effects:[{t:'destroy'}]}]};}}
   {const past=/^(.+?\.) If (?:it|that creature|its) (had mana value (\d+) or less|mana value was (\d+) or less|was tapped|was a token|wasn['’]t attacking|was dealt damage this turn), (.+?)\.$/.exec(text);
@@ -9200,6 +9204,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const {
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
+   if(e.t==='ifExcess'){apply(s,p,source,[...((s.excessDmg||0)>0?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if(e.t==='ifTargetIs'){const live=t?onField(s,t.id)||t:typeof target==='string'?s.players.flatMap(y=>[...y.hand,...y.graveyard,...y.exile]).find(c=>c.id===target):null,ok=e.mine?tctl===p:live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
      e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):e.mvMax!=null?Number(live.cmc||0)<=e.mvMax:e.powMax!=null?isOn(s,live)&&pw(live)<=e.powMax:e.wasTapped?!!live.tapped:e.notAttacking?!s.attackers?.includes(live.id):e.damagedTurn?live.damagedTurn===s.turn:!!e.any);
     apply(s,p,source,[...(ok?e.effects:[]),...list.slice(i+1)],allTargets);return;}
@@ -9465,6 +9470,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='libraryTop'&&t&&isOn(s,t)){moveToLibrary(s,t.owner??tctl,t.id,'top');continue;}
    if(e.t==='damageController'){if(tctl>=0)damagePlayer(s,tctl,e.n,source,p);continue;}
+   if(e.t==='drawBoth'){for(let k=0;k<e.n;k++)draw(s,p);if(tp!==null&&tp!==p)for(let k=0;k<e.n;k++)draw(s,tp);continue;}
    if(e.t==='gyShuffle'){const x=s.players[p];x.library=shuffled([...x.library,...x.graveyard.splice(0)],()=>shuffleRandom(s));log(s,(p?who(s,p)+' shuffles their':'You shuffle your')+' graveyard into the library.');continue;}
    if(e.t==='discardHand'){
     const handN=s.players[p].hand.length;
@@ -11041,7 +11047,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     else if(e.who==='opponents'){const from=e.bySubject&&onField(s,e.subjectId)||source;each(x=>damagePlayer(s,s.players.indexOf(x),e.n,from,p));}
     else if(tp!==null)damagePlayer(s,tp,e.n,source,p);
     else if(t){
-     const n=remainingDamage(s,t,e.n,source,p);
+     const rem=isCreature(t)?Math.max(0,tg(t)-t.damage):0,n=remainingDamage(s,t,e.n,source,p);
+     s.excessDmg=isCreature(t)&&!isWalker(t)?Math.max(0,n-rem):0;
      if(n&&isWalker(t))addCounters(s,t,{loyalty:-n});
      else if(n)t.damage+=n;
      if(e.exileIfDies&&(!e.requiresDamage||n>0)&&(!e.exileCreatureOnly||isCreature(t)))t.exileIfDies=true;
