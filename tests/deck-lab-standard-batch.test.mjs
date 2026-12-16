@@ -1221,4 +1221,20 @@ for(const left of [false,true]){
  x.library=Array.from({length:10},(_,i)=>creature('L'+i,'{1}',1,1,''));const h=x.hand.length,l2=x.life;E.cast(s,0,rd.id,null);both(s);
  assert.equal(x.hand.length,h-1+7);assert.equal(x.life,l2-7);
 }
+// "that creature deals 1 damage to each opponent", "deals damage … to defending player", and "X is that creature's power".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ put(s,0,creature('Ingris','{0}',1,1,'Whenever a creature you control attacks, that creature deals 1 damage to each opponent.'));
+ const leech=put(s,0,creature('Leech','{0}',2,2,'Lifelink'));
+ const barret=put(s,0,creature('Barret','{0}',2,2,'Whenever CARDNAME attacks, CARDNAME deals damage equal to the number of creatures you control to defending player.'));
+ while(s.phase!=='attack')both(s);const ol=o.life;E.attack(s,0,[leech.id,barret.id]);while(s.stack.length)both(s);
+ assert.equal(o.life,ol-2-3,'two pings plus three for Barret');
+}
+{
+ const s=table(),x=s.players[0];
+ const arni=put(s,0,creature('Arni','{0}',1,1,"Whenever another creature you control enters, CARDNAME gets +X/+0 until end of turn, where X is that creature's power."));
+ const rail=put(s,0,creature('Rail','{0}',1,1,'Whenever another creature you control enters, put X +1/+1 counters on it, where X is its power.'));
+ const big=put(s,0,creature('Big','{0}',3,3,''),'hand');E.cast(s,0,big.id,null);while(s.stack.length||s.pending)both(s);
+ assert.equal(E.pw(arni),4);assert.equal(E.pw(big),6,'three counters on the newcomer');assert.equal(E.pw(rail),1);
+}
 console.log('deck-lab standard batch ok');

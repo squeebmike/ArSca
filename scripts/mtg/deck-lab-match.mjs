@@ -401,6 +401,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^CARDNAME deals (\d+) damage to each attacking creature$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:'attacking-creatures'}};
   if(/^destroy all nonland creatures$/i.test(t))return {e:{t:'mass',how:'destroy',ts:['creature'],nonland:true}};
   if(/^destroy all creatures that entered this turn$/i.test(t))return {e:{t:'mass',how:'destroy',ts:['creature'],entered:true}};
+  // "that creature deals 1 damage to each opponent" from an attack/enter trigger: the event's creature is the source (2026-12-16).
+  if(m=/^(?:that creature|it) deals (\d+) damage to each opponent$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:'opponents',bySubject:true,eventSubject:true}};
   if(m=/^CARDNAME deals (\d+) damage to each creature defending player controls$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:'defending-creatures'}};
   if(m=/^CARDNAME deals (\d+) damage to each creature( without flying)? and each player$/i.exec(t))
    return {e:{t:'damage',n:Number(m[1]),who:'creatures-and-players',...(m[2]?{grounded:true}:{})}};
@@ -1414,6 +1416,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/(token(?: with [^,.]+)?), then (creatures you control get )/,(_,a,c)=>a+'. '+c[0].toUpperCase()+c.slice(1))
    .replace(/(^|\. )([Ss]urveil|[Ss]cry) (\d+), then ([a-z])/g,(_,a,k,n,c)=>a+k+' '+n+'. '+c.toUpperCase())
    .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
+   .replace(/\b(CARDNAME deals (?:\d+ damage|damage equal to [^.]+?)) to defending player\./,'$1 to each opponent.')
    .replace(/(^|\. )(Draw cards equal to (.+?)\. You lose life equal to) the number of cards drawn this way\./,'$1$2 $3.')
    .replace(/^(Return up to (?:two|three) target .+? cards? from your graveyard to your hand), then discard (a card|two cards)\.$/i,'$1. Discard $2.')
    .replace(/(?<!tap or untap )\banother target (creature|nonland permanent|permanent|artifact|Goblin|attacking creature|nonattacking creature)\b(?! card)(?![^"]*"When CARDNAME dies)/g,'target other $1')
@@ -3031,6 +3034,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  function bindEvent(rule,subject,value,thatPlayer){
   const effects=rule.effects.map(e=>({...e,...(e.eventSubject?{subjectId:subject?.id,subjectEntry:subject?.entrySerial}:{}),
+   ...(e.countSpec?.measure==='subject-power'&&subject?{countSpec:{measure:'event',value:Math.max(0,pw(subject))}}:{}),
    ...(e.eventAmount?{countSpec:{measure:'event',value}}:{})}));
   return {...rule,effects,thatPlayer};
  }
@@ -3252,7 +3256,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     countSpec:{measure:'subtype-arrivals',subtype:m[1]}}]}});
   if(m=/^Whenever (?:(CARDNAME or )?another |an? )?(nontoken )?(creature or artifact|artifact or creature|artifact and\/or creature|[A-Z][a-z]+|[a-z]+) you control enters(?: the battlefield)?, (.+)$/.exec(line)){
    const types=m[3].split(/ (?:or|and\/or) /),other=/^Whenever another /.test(line);
-   const named=m[4].replace(/^(?:it|that creature) explores\.$/,'Entered creature explores.').replace(/^(Put .+ on) (?:it|that creature)\.$/,'$1 the entering creature.');
+   const named=m[4].replace(/^(?:it|that creature) explores\.$/,'Entered creature explores.').replace(/^([Pp]ut .+ on) (?:it|that creature)(, where X is (?:its|that creature['’]s) power)?\.$/,(_,a,b)=>a+' the entering creature'+(b?', where X is that creature\'s power':'')+'.');
    let r=effects(named);
    // "put a +1/+1 counter on that creature and it gains haste until end of turn" (2026-12-16)
    {const both=!r&&/^(Put .+ on) (?:it|that creature) and (?:it|that creature) (gains|gets) (.+ until end of turn)\.$/.exec(m[4][0].toUpperCase()+m[4].slice(1));
@@ -3356,7 +3360,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever a creature you control enters, (.+ and put a plan counter on CARDNAME\.)$/.exec(line)){
    const r=effects(m[1]);if(r&&!r.target)return hook({on:'enterWatch',types:['creature'],r:{...r,text:line}});
   }
-  if(m=/^Whenever (?:another creature (?:you control )?|a creature you control |a nontoken creature you control |another nontoken creature you control )(?:with power (\d+) or greater )?enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&!r.effects.some(e=>e.t==='tokens')){out.allyEnters=r.effects;if(m[1])out.allyEntersPow=Number(m[1]);if(/nontoken/.test(line))out.allyNontoken=true;return true;}}
+  if(m=/^Whenever (?:another creature (?:you control )?|a creature you control |a nontoken creature you control |another nontoken creature you control )(?:with power (\d+) or greater )?enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&!r.effects.some(e=>e.t==='tokens'||e.countSpec?.measure==='subject-power')){out.allyEnters=r.effects;if(m[1])out.allyEntersPow=Number(m[1]);if(/nontoken/.test(line))out.allyNontoken=true;return true;}}
   if(m=/^Landfall — Whenever a land (?:you control )?enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'landEntry',r:{...r,text:line}});}
   if(m=/^Afflict (\d+)$/.exec(line)){out.afflict=Number(m[1]);return true;}
   if(m=/^Heroic — Whenever you cast a spell that targets CARDNAME, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.heroic=r.effects;return true;}}
@@ -3639,7 +3643,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever (a|an|another) (.+?) enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){
    const own=/ under your control,/.test(line),target=permanentTarget((m[1]==='another'?'other ':'')+m[2]+(own?' you control':''));
    const r=target&&eventEffects(m[3].replace(/^(?:it|that creature) explores\.$/,'Entered creature explores.')
-    .replace(/^(Put .+ on) (?:it|that creature)\.$/,'$1 the entering creature.'),true);
+    .replace(/^([Pp]ut .+ on) (?:it|that creature)(, where X is (?:its|that creature['’]s) power)?\.$/,(_,a,b)=>a+' the entering creature'+(b?', where X is that creature\'s power':'')+'.'),true);
    if(r)return hook({on:'filteredArrival',spec:JSON.parse(target.slice(12)),r:{...r,text:line}});
   }
   return false;}
@@ -6314,6 +6318,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sourceAttached)return {measure:'attachments',type:sourceAttached[1].toLowerCase()==='auras'?'Aura':'Equipment'};
   const counter=/^(?:([\w+/-]+) )?counters? on (?:CARDNAME|it)$/i.exec(t);
   if(counter)return {measure:'source-counter',key:counter[1]?counter[1].toLowerCase():'*'};
+  // "that creature's power" / "its power" in a trigger: the event's creature, bound when it triggers; else this card (2026-12-16).
+  if(/^that creature['’]s power$/i.test(t))return {measure:'subject-power'};
   if(/^(?:the )?greatest power among creature cards in your graveyard$/i.test(t))return {measure:'greatest-grave-power'};
   if(/^(?:the )?greatest mana value among cards in your graveyard$/i.test(t))return {measure:'greatest-grave-mv'};
   const greatest=/^(?:the )?greatest (power|toughness|mana value) among (other )?(creatures|permanents|artifacts|enchantments|lands) you control$/i.exec(t);
@@ -6364,6 +6370,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const c=onField(s,id);return c&&isCreature(c)&&(!sp.own||x.field.includes(c))&&(!sp.subtype||subtype(c,sp.subtype));
   }).length;
   if(sp.measure==='event')return sp.value;
+  if(sp.measure==='subject-power')return source&&onField(s,source.id)?Math.max(0,pw(onField(s,source.id))):0;
   if(sp.measure==='distinct-lands')return new Set(x.field.filter(isLand).filter(c=>!c.faceDown).map(c=>c.card_faces?.[c.face||0]?.name||c.name)).size;
   if(sp.measure==='transformed')return x.field.filter(c=>c.face===1&&['transform','double_faced_token'].includes(c.layout)).length;
   if(sp.measure==='opponents-below-half')return s.players.filter(y=>!y.eliminated&&y!==x&&y.life*2<(FORMATS[s.format]?.life||20)).length;
@@ -10960,7 +10967,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='damage'){
     if(e.who==='you')damagePlayer(s,p,e.n,source,p);
     else if(e.who==='that'){if(s.thatPlayer!=null)damagePlayer(s,s.thatPlayer,e.n,source,p);}
-    else if(e.who==='opponents')each(x=>damagePlayer(s,s.players.indexOf(x),e.n,source,p));
+    else if(e.who==='opponents'){const from=e.bySubject&&onField(s,e.subjectId)||source;each(x=>damagePlayer(s,s.players.indexOf(x),e.n,from,p));}
     else if(tp!==null)damagePlayer(s,tp,e.n,source,p);
     else if(t){
      const n=remainingDamage(s,t,e.n,source,p);
