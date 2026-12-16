@@ -1492,6 +1492,9 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  if(/^Exile target spell\. It becomes plotted\.?$/i.test(text))
+   return {target:'spell',effects:[{t:'exileSpell',plot:true}]};
+  if(/^Exile target spell\.?$/i.test(text))return {target:'spell',effects:[{t:'exileSpell'}]};
   const budgetReturn=/^Return up to (two|three|four|\d+) (target )?creature cards with total mana value (\d+) or less from your graveyard to the battlefield\.?(?: Put (a|one|two|\d+) \+1\/\+1 counters? on each of them\.)?$/i.exec(text);
   if(budgetReturn){
    const [,count,targeted,mv,counters]=budgetReturn,n=num(count),budget=Number(mv);
@@ -3979,7 +3982,7 @@ export function createDeckLabServerEngine(){
   for(const label of p.saga?.labels||[])flavorLabels.add(label.toLowerCase());
   const extraEffects=[...(p.modes||[]),...Object.values(p.saga?.chapters||{}),...(p.conditional||[]),...(p.saddledAttack||[]),p.attacksT].flatMap(rule=>rule?.effects||[]);
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
-   !(k==='Plot'&&(p.plot||p.effects?.some(e=>e.t==='topSelection'&&e.to==='plot'))||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
+   !(k==='Plot'&&(p.plot||p.plotHandSpells||p.etbT?.effects?.some(e=>e.t==='exileSpell'&&e.plot)||p.effects?.some(e=>e.t==='topSelection'&&e.to==='plot'||e.t==='exileSpell'&&e.plot))||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
     k==='Triple'&&extraEffects.some(e=>e.powerFactor===2)||
     k==='Double'&&(extraEffects.some(e=>e.doubled||e.t==='counterThenDouble'||e.t==='doubleCreatureCounters')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
     k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
@@ -4635,6 +4638,12 @@ export function createDeckLabServerEngine(){
    }
    if(mm=/^Whenever CARDNAME becomes the target of a spell or ability an opponent controls, (.+)$/.exec(l)){
     const r=effects(mm[1]);if(r&&!r.target){extra.opponentTargets={...r,text:l};return false;}
+   }
+   if(mm=/^Spells your opponents cast from graveyards or from exile cost \{(\d+)\} more to cast\.$/.exec(l)){
+    extra.exileGraveTax=Number(mm[1]);return false;
+   }
+   if(/^Whenever you cast a multicolored instant or sorcery spell from your hand, exile that spell instead of putting it into your graveyard as it resolves\. If you do, it becomes plotted\.$/.test(l)){
+    extra.plotHandSpells=true;return false;
    }
    if(mm=/^Whenever a creature you control( or a creature spell you control)? becomes the target of a spell or ability an opponent controls, (.+)$/.exec(l)){
     const exclude=/ other than that creature\.$/.test(mm[2]),body=exclude?mm[2].replace(/ other than that creature\.$/,'.'):mm[2];
@@ -7546,13 +7555,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  const printedOrAnimatedColors=c=>c.animation?.colors?.length?c.animation.colors:c.copiedColor?[c.copiedColor]:(support(c).kw||[]).includes('devoid')?[]:c.token_color!=null?
   [...new Set(String(c.token_color).toLowerCase().split(/[^a-z]+/).map(color=>COLOR_OF[color]).filter(Boolean))]:[...new Set([...(c.roomDoors!==undefined?roomCosts(c):costOf(c)).matchAll(/\{([^}]+)\}/g)]
   .flatMap(m=>m[1].split('/').filter(k=>ANY_COLOR.includes(k))))];
+ function exileGraveTax(s,p,c,opts){
+  const fromGrave=opts?.flashback||opts?.grave||opts?.offer&&s.pending?.card===c.id&&s.pending?.zone==='graveyard';
+  if(!fromGrave&&(c.id==null||!allExile(s).some(card=>card?.id===c.id)))return 0;
+  return s.players.reduce((n,x,i)=>i===p||x.eliminated?n:n+x.field.reduce((sum,f)=>sum+(support(f).exileGraveTax||0),0),0);
+ }
  function costForBase(s,p,c,target,opts){
   const wards=[...new Set([].concat(target||[]))].map(id=>onField(s,id)).filter(t=>t&&!s.players[p].field.includes(t)).reduce((n,t)=>n+kwN(t,'ward'),0);
   const flashExtra=!opts?.offer&&needsFlashSurcharge(s,p,c)?support(c).flashSurcharge:'';
   const alt=opts?.alt==='prototype'?support(c).prototypeCost?.mana_cost:ALT_MANA.includes(opts?.alt)?support(c)[opts.alt]:null;
   const offerCost=opts?.offer&&(s.pending?.card===c.id?s.pending.costOverride:opts.offerCost);
-  const blightFee=opts?.kicked?'':support(c).blightFee||'';
-  return (opts?.faceDown?'{3}':opts?.offer?offerCost||'':c.plottedTurn!=null?'':c.foretoldTurn!=null?support(c).foretell:opts?.grave==='flashback'?support(c).flashback:opts?.grave==='escape'?support(c).escape.cost:opts?.grave==='beam'?support(c).beam:opts?.grave==='mayhem'?support(c).mayhem:opts?.grave==='harmonize'?support(c).harmonize:opts?.warp?support(c).warp:opts?.sneak?support(c).sneak:opts?.alt==='airbend'?'{2}':opts?.alt==='pitch'||opts?.alt==='freeCast'?'':opts?.alt==='flexPay'?support(c).flexPay.cost||'':alt||costOf(c))+flashExtra+blightFee+(wards?'{'+wards+'}':'');
+  const blightFee=opts?.kicked?'':support(c).blightFee||'',zoneTax=exileGraveTax(s,p,c,opts);
+  return (opts?.faceDown?'{3}':opts?.offer?offerCost||'':c.plottedTurn!=null?'':c.foretoldTurn!=null?support(c).foretell:opts?.grave==='flashback'?support(c).flashback:opts?.grave==='escape'?support(c).escape.cost:opts?.grave==='beam'?support(c).beam:opts?.grave==='mayhem'?support(c).mayhem:opts?.grave==='harmonize'?support(c).harmonize:opts?.warp?support(c).warp:opts?.sneak?support(c).sneak:opts?.alt==='airbend'?'{2}':opts?.alt==='pitch'||opts?.alt==='freeCast'?'':opts?.alt==='flexPay'?support(c).flexPay.cost||'':alt||costOf(c))+flashExtra+blightFee+(zoneTax?'{'+zoneTax+'}':'')+(wards?'{'+wards+'}':'');
  }
  const sorceryTime=(s,p)=>s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;
  const ownsExiled=(s,p,c)=>s.players[p]?.exile.some(card=>card.id===c.id);
@@ -8212,11 +8226,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   // A cost the engine can't read ({X}, hybrid, Phyrexian…) is paid by hand: tap whichever lands the card asks for.
   const costOptions={kicked,x:X,mode,warp,sneak,alt,grave,extra:opts.extra,harmony:opts.harmony,behold:beheld?.id,replicate:replicates,squad,faceDown:opts.faceDown,offer:!!offer,offerCost:offer?.costOverride,buyback:!!opts?.buyback};
-  const cost=fb?(c.disturbCost||prof.flashback)+costForBase(s,p,c,tk?target:null).slice(costOf(c).length)+(pick==='pay-mana'?prof.additionalPayment?.mana||'':''):costFor(s,p,c,tk?target:null,costOptions),avail=x.field.filter(f=>!f.tapped&&manaColors(f).length).map(f=>f.id);
+  const cost=fb?(c.disturbCost||prof.flashback)+costForBase(s,p,c,tk?target:null,{flashback:true}).slice(costOf(c).length)+(pick==='pay-mana'?prof.additionalPayment?.mana||'':''):costFor(s,p,c,tk?target:null,costOptions),avail=x.field.filter(f=>!f.tapped&&manaColors(f).length).map(f=>f.id);
   const paymentOpts={...opts,x:X,target:tk?target:null},extraLife=additionalLife(c,paymentOpts);
   if(extraLife+wardLife(s,p,paymentOpts.target)>x.life)throw Error('You do not have enough life for the cost.');
   const manaPlayer=payingPlayer(s,p,c,paymentOpts);
-  const pay=opts.faceDown||fb||grave||warp||sneak||alt||offer||c.plottedTurn!=null||simpleCost(c)?payment(manaPlayer,cost,selected):Array.isArray(selected)&&new Set(selected).size===selected.length&&selected.every(id=>avail.includes(id))?selected:selected===null?[]:null;if(!pay)throw Error(costForBase(s,p,c,tk?target:null)!==costOf(c)?'Ward: this target makes the spell cost '+cost+'.':'Not enough untapped lands of the required colors for '+cost.replace(/\{for:[^}]*\}/,'')+'.');
+  const pay=opts.faceDown||fb||grave||warp||sneak||alt||offer||c.plottedTurn!=null||simpleCost(c)?payment(manaPlayer,cost,selected):Array.isArray(selected)&&new Set(selected).size===selected.length&&selected.every(id=>avail.includes(id))?selected:selected===null?[]:null;if(!pay)throw Error(tk&&costForBase(s,p,c,target,costOptions)!==costForBase(s,p,c,null,costOptions)?'Ward: this target makes the spell cost '+cost+'.':'Not enough untapped lands of the required colors for '+cost.replace(/\{for:[^}]*\}/,'')+'.');
   const webCreature=flex?.web&&onField(s,flexPicks[0]);
   if(webCreature&&(webCreature===casualty||webCreature===kickerVictim||contributors.includes(webCreature)))throw Error('Choose a different creature for Web-slinging.');
   if(webCreature&&!webCreature.tapped&&!pay.includes(webCreature.id)&&!conspirators.includes(webCreature))throw Error('Web-slinging requires a tapped creature.');
@@ -8384,6 +8398,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
 
   taxStep(s,p,s.players.flatMap((y,j)=>j===p||y.eliminated?[]:hooksOf(y,'oppCast').filter(({h})=>castMatches(h.kind,c,kicked)&&!(h.first&&x.nc!==1)).map(o=>({id:o.f.id,owner:j}))));
   s.players.forEach((y,j)=>{if(y.eliminated)return;for(const {f,h} of hooksOf(y,'anyCast'))if(castMatches(h.kind,c,kicked)){log(s,f.name+' triggers.');apply(s,j,f,h.effects,null);}});
+  if(fromHand&&/(?:Instant|Sorcery)/.test(spellTypes(c))&&cardColors(c).length>1)
+   for(const f of x.field)if(support(f).plotHandSpells)
+    queueRulesTrigger(s,p,f,{text:'Plot this spell as it resolves.',effects:[{t:'markPlotOnResolve',spell:c.id}]});
   if(fromZone==='exile')for(const {f,h} of hooksOf(x,'playedFromExile'))queueRulesTrigger(s,p,f,h.r);
   for(const f of x.field.slice())for(const r of support(f).castTriggers||[]){
    const nth=r.kind==='instant-sorcery'?x.isCasts:x.spellsCast;
@@ -10503,6 +10520,24 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      source:{id:source.id,name:source.name,oracle_text:source.oracle_text,image_uris:source.image_uris},rest:list.slice(i+1),target:allTargets};
     if(s.mode==='bot'&&p===1){finishPayOffer(s,p,L,x.life>e.life);return;}
     s.pending=L;return;
+   }
+   if(e.t==='markPlotOnResolve'){
+    const item=s.stack.find(it=>!it.ability&&it.card.id===e.spell);
+    if(item&&!item.copy)item.plotOnResolve=true;
+    continue;
+   }
+   if(e.t==='exileSpell'){
+    const index=s.stack.findIndex(it=>!it.ability&&it.card.id===target);
+    if(index<0)continue;
+    const [it]=s.stack.splice(index,1),card=it.card,owner=card.owner??it.controller;
+    if(!it.copy){
+     resetPrototype(card);
+     card.face=0;card.xPaid=0;card.tempKw=[];delete card.abilityProfile;delete card.colorChanges;
+     s.players[owner].exile.push(card);revealDeparture(s,card);
+     if(e.plot)markPlotted(s,owner,card);
+    }
+    log(s,card.name+' is exiled from the stack.');
+    continue;
    }
    if(e.t==='markSpellArrival'){
     const spell=s.stack.find(item=>!item.ability&&item.card.id===e.spell);
@@ -12864,6 +12899,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const rebound=item.rebound&&resolved;
     if(rebound)c.reboundAt=(s.players[p].turnsTaken||0)+1;
     if(item.flashback||adv||rebound||item.graveyardExile||zone==='exile'||resolved&&prof.paradigm)owner.exile.push(c);
+    else if(resolved&&!zone&&item.plotOnResolve){owner.exile.push(c);markPlotted(s,c.owner??p,c);}
     else if(zone==='library'){owner.library=shuffled([...owner.library,c],()=>shuffleRandom(s));log(s,c.name+' is shuffled into its owner’s library.');}
     else placeInGraveyard(s,owner,[c]);
    }

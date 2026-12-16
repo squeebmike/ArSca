@@ -489,6 +489,47 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.equal(one.counters['+1/+1'],1);assert.equal(two.counters['+1/+1'],1);
 }
 
+// Aven exiles an uncounterable spell and taxes the owner's later Plot cast.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const aven=put(s,0,{...creature('Aven Interrupter','{1}{W}{W}',2,2,'Flash\nFlying\nWhen this creature enters, exile target spell. It becomes plotted.\nSpells your opponents cast from graveyards or from exile cost {2} more to cast.'),keywords:['Plot','Flash','Flying']},'hand');
+ const spell=put(s,1,{name:'Uncounterable spell',type_line:'Instant',mana_cost:'{U}',oracle_text:"This spell can't be countered.\nDraw a card."},'hand');
+ lands(s,0,plains,3);lands(s,1,island,1);
+ assert.notEqual(kind(aven),'manual');
+ s.priority=1;E.cast(s,1,spell.id);E.pass(s,1);E.cast(s,0,aven.id);both(s);
+ assert.equal(s.pending.kind,'target');E.targetDone(s,0,spell.id);both(s);
+ assert.ok(y.exile.includes(spell));assert.equal(y.hand.length,0);
+ assert.equal(spell.plottedTurn,s.turn);
+ s.turn++;s.active=s.priority=1;s.phase='main1';
+ assert.equal(E.costFor(s,1,spell),'{2}');
+ const recall=put(s,1,{name:'Flashback test',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card.\nFlashback {U}'},'graveyard');
+ assert.equal(E.costFor(s,1,recall,null,{grave:'flashback'}),'{U}{2}');
+ assert.throws(()=>E.cast(s,1,spell.id),/required colors/);
+ lands(s,1,island,2);
+ const top=y.library[0];E.cast(s,1,spell.id);both(s);
+ assert.ok(y.hand.includes(top));assert.ok(y.graveyard.includes(spell));
+ assert.ok(x.field.includes(aven));
+}
+// Lilah's trigger marks a resolving hand spell, while a countered spell goes to the graveyard.
+for(const countered of [false,true]){
+ const s=table(),x=s.players[0];
+ const lilah=put(s,0,{...creature('Lilah, Undefeated Slickshot','{1}{U}{R}',3,3,'Prowess\nWhenever you cast a multicolored instant or sorcery spell from your hand, exile that spell instead of putting it into your graveyard as it resolves. If you do, it becomes plotted.'),keywords:['Prowess','Plot']});
+ const spell=put(s,0,{name:'Multicolored spell',type_line:'Instant',mana_cost:'{U}{R}',oracle_text:'Draw a card.'},'hand');
+ lands(s,0,island,1);lands(s,0,mountain,1);
+ assert.notEqual(kind(lilah),'manual');
+ const top=x.library[0];
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(s.stack[0].plotOnResolve,true);
+ if(countered){
+  lands(s,1,island,2);
+  const counter=put(s,1,{name:'Counterspell',type_line:'Instant',mana_cost:'{U}{U}',oracle_text:'Counter target spell.'},'hand');
+  E.pass(s,0);E.cast(s,1,counter.id,spell.id);both(s);
+  assert.ok(x.graveyard.includes(spell));assert.equal(spell.plottedTurn,undefined);assert.equal(x.library[0],top);
+ }else{
+  both(s);assert.ok(x.exile.includes(spell));assert.equal(spell.plottedTurn,s.turn);assert.ok(x.hand.includes(top));
+ }
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
