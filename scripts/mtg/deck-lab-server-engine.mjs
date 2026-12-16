@@ -3706,7 +3706,7 @@ export function createDeckLabServerEngine(){
     k==='Metalcraft'&&(p.conditionalStats?.length||p.conditional?.length)||
     k==='Fathomless descent'&&p.effects?.some(e=>e.countSpec?.zone==='graveyard'&&(e.countSpec.types?.includes('permanent')||e.countSpec.atoms?.some(a=>a.type==='permanent')))||
     k==='Descend'&&(p.modeCondition?.kind==='graveCount'||p.effects?.some(e=>e.test?.kind==='graveCount')||p.abilities?.some(a=>a.cond?.kind==='graveCount')||p.conditional?.some(r=>['descended','graveCount'].includes(r.cond.kind))||p.conditionalStats?.some(r=>r.cond.kind==='graveCount'))||
-    k==='Celebration'&&p.conditional?.some(r=>r.cond.kind==='nonlandEntered')||
+    k==='Celebration'&&(p.conditional?.some(r=>r.cond.kind==='nonlandEntered')||p.conditionalStats?.some(r=>r.cond.kind==='nonlandEntered'))||
     k==='Ferocious'&&p.conditional?.some(r=>r.cond.kind==='power')||
     k==='Formidable'&&p.conditional?.some(r=>r.cond.kind==='teamStat')||
     p.tiered&&(k==='Tiered'||p.modes.some(m=>m.label===k))));
@@ -4510,9 +4510,12 @@ export function createDeckLabServerEngine(){
    if(mm=/^Spells you cast but don['’]t own cost \{(\d+)\} less to cast\.$/.exec(l)){
     extra.reduce={kind:'any',otherOwner:true,n:Number(mm[1])};return false;
    }
-   if(mm=/^(?:(Instant and sorcery|Creature|Noncreature|Artifact|Enchantment) )?[Ss]pells you cast cost \{(\d+)\} less to cast(?: for each (.+))?\.$/.exec(l)){
-    const count=mm[3]?countSpec(mm[3]):null;
-    if(!mm[3]||count){extra.reduce={kind:{'Instant and sorcery':'instant-sorcery',Creature:'creature',Noncreature:'noncreature',Artifact:'artifact',Enchantment:'enchantment'}[mm[1]]||'any',n:Number(mm[2]),count};return false;}
+   if(mm=/^(?:During (your turn|turns other than yours), )?(?:(Instant and sorcery|Creature|Noncreature|Artifact|Enchantment|Planeswalker) )?[Ss]pells you cast cost \{(\d+)\} less to cast(?: for each (.+))?\.$/.exec(l)){
+    const [,when,category,n,quantity]=mm,count=quantity?countSpec(quantity):null;
+    if(!quantity||count){
+     const kind=category==='Instant and sorcery'?'instant-sorcery':category?.toLowerCase()||'any';
+     extra.reduce={kind,n:Number(n),count,when};return false;
+    }
    }
    if(/^Delve$/.test(l)){extra.delve=true;return false;}
    if(mm=new RegExp('^Strive [—-] CARDNAME costs '+COST+' more to cast for each target beyond the first\.$').exec(l)){
@@ -4526,6 +4529,10 @@ export function createDeckLabServerEngine(){
    if(mm=/^Creature spells you cast with power (\d+) or greater cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'creature',pow:Number(mm[1]),n:Number(mm[2])};return false;}
    if(mm=/^Aura and Equipment spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'aura-equip',n:Number(mm[1])};return false;}
    if(mm=/^(White|Blue|Black|Red|Green) spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={color:{White:'W',Blue:'U',Black:'B',Red:'R',Green:'G'}[mm[1]],n:Number(mm[2])};return false;}
+   if(mm=/^([A-Z][a-z'’-]+) spells(?: and ([A-Z][a-z'’-]+) spells)? you cast cost \{(\d+)\} less to cast\.$/.exec(l)){
+    const [,first,second,n]=mm;
+    extra.reduce={kind:'any',subtypes:second?[first,second]:[first],n:Number(n)};return false;
+   }
    if(mm=/^Creatures you control have base power and toughness (\d+)\/(\d+) and are ([A-Z][a-z]+)s in addition to their other types\.$/.exec(l)){
     extra.teamBase={p:Number(mm[1]),q:Number(mm[2]),subtype:mm[3]};return false;
    }
@@ -4690,7 +4697,7 @@ export function createDeckLabServerEngine(){
    if(/^CARDNAME doesn['’]t untap during your untap step unless you have an enduring story\.$/.test(l)){
     extra.conditionalStats=[...(extra.conditionalStats||[]),{cond:{kind:'enduringStory',invert:true},p:0,q:0,kw:['no-untap']}];return false;
    }
-   if(mm=/^(?:(?:Descend \d+|Metalcraft|Delirium|Threshold|Infusion|Corrupted) — )?(?:As long as (.+?), (?:CARDNAME|it|he|she) (.+)|CARDNAME (.+) as long as (.+))\.$/.exec(l)){
+   if(mm=/^(?:(?:Descend \d+|Metalcraft|Delirium|Threshold|Infusion|Corrupted|Celebration) — )?(?:As long as (.+?), (?:CARDNAME|it|he|she) (.+)|CARDNAME (.+) as long as (.+))\.$/.exec(l)){
     const cond=readCondition(mm[1]||mm[4]),words=mm[2]||mm[3];
     const stats=/^gets ([+-]\d+)\/([+-]\d+)(?: and has (.+))?$/.exec(words),hasKw=/^has (.+)$/.exec(words);
     const kw=stats?(stats[3]?kwList(stats[3]):[]):hasKw&&kwList(hasKw[1]);
@@ -7044,7 +7051,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const rule of x.nextSpellDiscounts||[])if(nextDiscountMatches(rule,c))
    n+=rule.affinity?countOf(s,x,rule.affinity,c):rule.n;
   for(const {f,h} of hooksOf(x,'affinityGrant'))if(castMatches(h.kind,c,kicked))n+=countOf(s,x,h.count,f);
-  for(const y of s.players)for(const f of y.field){const r=support(f).reduce;if(!r||y!==x&&!r.all||r.otherOwner&&(c.ownerSeat??c.owner??p)===p||r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))continue;if((r.color?cardColors(c).includes(r.color):castMatches(r.kind,c,false)&&!(r.pow&&!(Number(c.power)>=r.pow))))n+=r.n*(r.count?countOf(s,y,r.count,f):1);}return n;}
+  for(const [seat,y] of s.players.entries())for(const f of y.field){
+   const r=support(f).reduce;
+   if(!r||y!==x&&!r.all||r.otherOwner&&(c.ownerSeat??c.owner??p)===p||
+    r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
+    r.when&&(s.active===seat)!==(r.when==='your turn'))continue;
+   if(r.subtypes&&(prof.isAdventure||prof.isPrep||c.faceDown||!r.subtypes.some(kind=>subtype(c,kind))))continue;
+   const matches=r.color?cardColors(c).includes(r.color):castMatches(r.kind,c,false)&&!(r.pow&&!(Number(c.power)>=r.pow));
+   if(matches)n+=r.n*(r.count?countOf(s,y,r.count,f):1);
+  }
+  return n;
+ }
  function hasConvoke(s,p,c){return support(c).convoke||isCreature(c)&&s.players[p].field.some(f=>support(f).grantsCreatureConvoke);}
  function costFor(s,p,c,target,opts){if(!opts?.alt&&!['flashback','granted-flashback'].includes(opts?.grave)&&support(c).freeCmd&&s.players[p]?.field.some(f=>f.isCommander))return '';return manaPaymentPlan(s,p,c,target,opts).cost;}
  function topPermission(s,p,c){
@@ -11411,6 +11428,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(k==='any')return true;if(k==='noncreature')return !isCreature(c)&&!/\bCreature\b/.test(t);if(k==='instant-sorcery')return !!sp.isAdventure||sp.kind==='spell'||/\b(Instant|Sorcery)\b/.test(t);
   if(k==='creature')return /\bCreature\b/.test(t)&&!sp.isAdventure;if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='enchantment')return /\bEnchantment\b/.test(t);if(k==='aura')return /\bAura\b/.test(t);if(k==='aura-equip-vehicle')return /\b(Aura|Equipment|Vehicle)\b/.test(t);if(k==='aura-equip')return /\b(Aura|Equipment)\b/.test(t);
   if(k==='lesson')return !sp.isAdventure&&/\bLesson\b/.test(t.split('—')[1]||'');
+  if(k==='planeswalker')return !sp.isAdventure&&/\bPlaneswalker\b/.test(t);
   if(k==='with-adventure')return !!sp.adventure&&!sp.isAdventure;
   if(k==='historic')return /\b(Artifact|Legendary|Saga)\b/.test(t);if(k==='multicolored')return cardColors(c).length>1;if(k==='kicked')return !!kicked;return false;}
  // The deck's most common color by mana symbols (ties: W, U, B, R, G order).

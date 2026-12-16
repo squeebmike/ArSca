@@ -95,6 +95,55 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.ok(s.players[0].graveyard.some(c=>c.id===own.id));
 }
 
+// Each source reduces a matching spell once, even if it has both named subtypes.
+{
+ const s=table();
+ const banner=put(s,0,creature('Ballyrush Banneret','{1}{W}',2,1,'Kithkin spells and Soldier spells you cast cost {1} less to cast.','Creature — Kithkin Soldier'));
+ assert.notEqual(kind(banner),'manual');
+ const bothTypes=put(s,0,creature('Both types','{2}{W}',2,2,'','Creature — Kithkin Soldier'),'hand');
+ const kithkin=creature('Kithkin only','{2}{W}',2,2,'','Creature — Kithkin');
+ const soldier=creature('Soldier only','{2}{W}',2,2,'','Creature — Soldier');
+ const soldierSpell={name:'Soldier spell',type_line:'Kindred Instant — Soldier',mana_cost:'{2}{W}',oracle_text:'You gain 2 life.'};
+ assert.equal(E.costFor(s,0,bothTypes),'{1}{W}');
+ assert.equal(E.costFor(s,0,kithkin),'{1}{W}');
+ assert.equal(E.costFor(s,0,soldier),'{1}{W}');
+ assert.equal(E.costFor(s,0,soldierSpell),'{1}{W}');
+ assert.equal(E.costFor(s,0,elf()),'{1}{G}');
+ assert.equal(E.costFor(s,1,bothTypes),'{2}{W}');
+ lands(s,0,plains,2);E.cast(s,0,bothTypes.id);both(s);
+ assert.ok(s.players[0].field.includes(bothTypes));
+}
+{
+ const s=table();
+ const drake=put(s,0,creature('Geyser Drake','{2}{U}',2,3,'Flying\nDuring turns other than yours, spells you cast cost {1} less to cast.'));
+ const battlecrier=put(s,0,creature('Temur Battlecrier','{G}{U}{R}',4,3,'During your turn, spells you cast cost {1} less to cast for each creature you control with power 4 or greater.'));
+ assert.notEqual(kind(drake),'manual');
+ assert.notEqual(kind(battlecrier),'manual');
+ const spell={name:'Think Twice',type_line:'Instant',mana_cost:'{3}{U}',oracle_text:'Draw a card.'};
+ put(s,0,elf('Large creature',4,4));
+ assert.equal(E.costFor(s,0,spell),'{1}{U}');
+ assert.equal(E.costFor(s,1,spell),'{3}{U}');
+ s.active=1;
+ assert.equal(E.costFor(s,0,spell),'{2}{U}');
+}
+
+// Celebration counts nonland arrivals under the card's controller this turn.
+{
+ const s=table(),line='as long as two or more nonland permanents entered the battlefield under your control this turn.';
+ const guest=put(s,0,creature('Grand Ball Guest','{1}{R}',2,2,'Celebration — This creature gets +1/+1 and has trample '+line));
+ const pie=put(s,0,{...creature('Gallant Pie-Wielder','{2}{W}',2,3,'First strike\nCelebration — This creature has double strike '+line),keywords:['First strike','Celebration']});
+ assert.notEqual(kind(guest),'manual');assert.notEqual(kind(pie),'manual');
+ lands(s,0,forest,4);E.land(s,0,put(s,0,forest,'hand').id);
+ const enter=()=>{const c=put(s,0,elf(),'hand');E.cast(s,0,c.id);both(s);};
+ enter();
+ assert.equal(E.pw(guest),2);assert.equal(E.has(guest,'trample'),false);assert.equal(E.has(pie,'double strike'),false);
+ enter();
+ assert.equal(E.pw(guest),3);assert.equal(E.tg(guest),3);assert.ok(E.has(guest,'trample'));assert.ok(E.has(pie,'double strike'));
+ s.phase='end';both(s);
+ assert.equal(s.turn,2);
+ assert.equal(E.pw(guest),2);assert.equal(E.has(guest,'trample'),false);assert.equal(E.has(pie,'double strike'),false);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
