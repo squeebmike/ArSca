@@ -1017,4 +1017,13 @@ for(const left of [false,true]){
  pump(a);assert.equal(E.pw(a),3,'two creatures: +2');
  put(s,0,creature('C','{1}',1,1,''));pump(b);assert.equal(E.pw(b),5,'three creatures: +4 instead');
 }
+// "Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gains trample until end of turn."
+{
+ const s=table();
+ const a=put(s,0,creature('A','{1}',1,1,'')),b=put(s,0,creature('B','{1}',1,1,''));
+ const go=v=>{const sp=put(s,0,{name:'Rush',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gains trample until end of turn.'},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);};
+ go(a);assert.ok(!E.has(a,'trample'),'two creatures: no trample');
+ put(s,0,creature('C','{1}',1,1,''));go(b);assert.ok(E.has(b,'trample')&&E.pw(b)===3,'three creatures: trample too');
+}
 console.log('deck-lab standard batch ok');

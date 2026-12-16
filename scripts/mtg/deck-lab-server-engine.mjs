@@ -1496,6 +1496,15 @@ export function createDeckLabServerEngine(){
     if(first&&second&&(!Array.isArray(first.target)||first.target.length===1)&&(!second.target||aim&&second.target===aim.replace(/^\?/,'')||aim&&second.target==='creature'&&/creature/.test(aim))
      &&!first.effects.some(e=>e.slot>0)&&!second.effects.some(e=>e.slot>0))
      return {...first,effects:[{t:'if',test:cond,effects:second.effects,otherwise:first.effects}]};}}
+  // "X target creature …. If <condition>, it gains trample until end of turn." (2026-12-16)
+  {const add=/^(.+?\.) If ([^,]+), ((?:it|that creature|that permanent) .+?|.+? (?:on|to) (?:it|that creature))\.$/.exec(text);
+   if(add&&!/\bIf\b/.test(add[1])&&!/ instead$/.test(add[3])&&!/^(?:that (?:creature|permanent) (?:is|was|had|has)|you controlled)\b/.test(add[2])){
+    const cond=readCondition(add[2]),first=cond&&effects(add[1]);
+    const aim=first&&(Array.isArray(first.target)&&first.target.length===1?first.target[0]:first.target);
+    const rest=add[3].replace(/\b(on|to) (?:it|that creature)$/,'$1 target creature').replace(/^(?:it|that creature|that permanent) /,'target creature ');
+    const second=aim&&effects(rest[0].toUpperCase()+rest.slice(1)+'.');
+    if(second&&typeof aim==='string'&&(second.target===aim.replace(/^\?/,'')||second.target==='creature'&&/creature/.test(aim))&&!first.effects.some(e=>e.slot>0)&&!second.effects.some(e=>e.slot>0))
+     return {...first,effects:[...first.effects,{t:'if',test:cond,effects:second.effects,otherwise:[]}]};}}
   // "… If you controlled that permanent, draw a card." (2026-12-16)
   {const mine=/^(.+?\.) If you controlled (?:that permanent|it), (.+?)\.$/.exec(text);
    if(mine&&!/\bIf\b/.test(mine[1])){const first=effects(mine[1]),second=effects(mine[2][0].toUpperCase()+mine[2].slice(1)+'.');
@@ -5339,7 +5348,7 @@ export function createDeckLabServerEngine(){
     else if(r&&(dm=/^(?:it|CARDNAME) deals (\d+) damage(?: to that creature)? instead\.?$/.exec(more)))kicked=r.effects.map(e=>e.t==='damage'?{...e,n:Number(dm[1])}:e);
     else if(r&&r.target&&(dm=/^that creature (?:also )?(gains|gets) (.+?)( instead)?\.?$/.exec(more))){const k=effects('target creature '+dm[1]+' '+dm[2]);if(k&&(k.target===r.target||String(r.target).startsWith(k.target)))kicked=dm[3]?[...r.effects.filter(e=>!k.effects.some(q=>q.t===e.t)),...k.effects]:[...r.effects,...k.effects];}
     else{
-     const k=r&&effects(more.replace(/^(?:it|CARDNAME) also deals /i,'CARDNAME deals ').replace(/\banother target\b/i,'target'));
+     const k=r&&effects(more.replace(/^(?:it|CARDNAME) also deals /i,'CARDNAME deals ').replace(/^([A-Za-z]+(?: you control)?) also /,'$1 ').replace(/\banother target\b/i,'target'));
      if(k&&(!r.target||!k.target)){kicked=[...r.effects,...k.effects];kickedTarget=r.target||k.target;}
      else if(k&&typeof r.target==='string'&&typeof k.target==='string'){
       kickedTarget=[r.target,(/\b(?:another|other) target\b/i.test(more)?'':'=')+k.target];
