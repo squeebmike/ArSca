@@ -2839,6 +2839,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^a creature died under your control this turn$/i.test(text))return {kind:'ownCreatureDied'};
   if(m=/^you['’]ve cast a spell with mana value (\d+) or greater this turn$/i.exec(text))return {kind:'bigCast',n:Number(m[1])};
   if(/^you['’]ve cast another spell this turn$/i.test(text))return {kind:'castCount',n:2};
+  if(m=/^your life total is (\d+) or (less|greater)$/i.exec(text))return {kind:'lifeLimit',n:Number(m[1]),minimum:m[2].toLowerCase()==='greater'};
+  if(/^one or more cards left your graveyard this turn$/i.test(text))return {kind:'graveLeft'};
+  if(m=/^(an opponent controls|your opponents control) (two|three|four|five|\d+) or more (creatures|artifacts|lands|enchantments)$/i.exec(text)){
+   const spec=countSpec(m[3]+' you control');if(spec)return {kind:'countCondition',spec,n:num(m[2]),opponents:m[1].startsWith('your')?'sum':'any'};}
   if(/^you put a counter on a creature this turn$/i.test(text))return {kind:'counterPut',creature:true};
   if(/^you put a counter on CARDNAME this turn$/i.test(text))return {kind:'counterPut',self:true};
   if(/^it['’]s your main phase$/i.test(text))return {kind:'yourMain'};
@@ -3583,7 +3587,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Teamwork'&&p.teamwork!=null||
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
     k==='Heal'&&/\bRegenerate\b/i.test(c.oracle_text||'')||
-    k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
+    k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.less?.some(r=>r.cond?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
     k==='Infusion'&&(p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
     k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
@@ -4600,7 +4604,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^CARDNAME costs \{(\d+)\} less to cast if it targets a permanent with mana value (\d+)\.$/.exec(l)){
     extra.less=[...(extra.less||[]),{n:Number(mm[1]),targetMV:Number(mm[2])}];return false;
    }
-   if(mm=/^(?:Void — )?CARDNAME costs \{(\d+)\} less to cast if (.+)\.$/.exec(l)){
+   if(mm=/^(?:[\p{L} ]+ — )?CARDNAME costs \{(\d+)\} less to cast (?:if|as long as) (.+)\.$/u.exec(l)||(mm=/^CARDNAME costs \{(\d+)\} less to cast (during your turn)\.$/.exec(l))&&[mm[0],mm[1],"it's your turn"]){
     const cond=readCondition(mm[2]);if(cond){extra.less=[...(extra.less||[]),{n:Number(mm[1]),cond}];return false;}
    }
    if(mm=/^CARDNAME enters(?: the battlefield)? with (a|one|two|\d+) \+1\/\+1 counters? on it if a creature died this turn\.$/.exec(l)){
@@ -11056,6 +11060,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    });
    case 'countCondition': {
     if(cond.defender&&(that==null||!s.players[that]))return false;
+    if(cond.opponents){const opps=s.players.filter(o=>o!==x&&!o.eliminated).map(o=>countOf(s,o,cond.spec,source));
+     return (cond.opponents==='sum'?opps.reduce((a,b)=>a+b,0)>=cond.n:opps.some(n=>n>=cond.n))!==!!cond.invert;}
     const count=countOf(s,cond.defender?s.players[that]:x,cond.spec,source);
     return (cond.exact?count===cond.n:count>=cond.n)!==!!cond.invert;
    }

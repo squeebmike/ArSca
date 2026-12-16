@@ -831,4 +831,19 @@ for(const left of [false,true]){
  hand=x.hand.length;E.cast(s,0,b.id,'player1');while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand,'second spell draws');
 }
+// Conditional cost reductions: during your turn, opponents' creature count, life total, a card left your graveyard, delirium.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mod=put(s,0,{name:'Mod',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:'CARDNAME costs {1} less to cast during your turn.\nDraw a card.'},'hand');auto(mod);
+ assert.equal(E.costFor(s,0,mod,null),'{U}');
+ s.active=1;assert.equal(E.costFor(s,0,mod,null),'{1}{U}');s.active=0;
+ const lash=put(s,0,creature('Lash','{4}{G}',5,4,'CARDNAME costs {2} less to cast if your opponents control three or more creatures.'),'hand');auto(lash);
+ assert.equal(E.costFor(s,0,lash,null),'{4}{G}');
+ for(let i=0;i<3;i++)put(s,1,creature('Opp'+i,'{1}',1,1));
+ assert.equal(E.costFor(s,0,lash,null),'{2}{G}');
+ const end=put(s,0,{name:'Endgame',type_line:'Sorcery',mana_cost:'{4}{B}',oracle_text:'CARDNAME costs {2} less to cast if your life total is 5 or less.\nDraw a card.'},'hand');
+ assert.equal(E.costFor(s,0,end,null),'{4}{B}');x.life=5;assert.equal(E.costFor(s,0,end,null),'{2}{B}');
+ const drag=put(s,0,{name:'Drag',type_line:'Instant',mana_cost:'{4}{G}',oracle_text:'Delirium — CARDNAME costs {2} less to cast as long as there are four or more card types among cards in your graveyard.\nDraw a card.'},'hand');auto(drag);
+ assert.equal(E.costFor(s,0,drag,null),'{4}{G}');
+}
 console.log('deck-lab standard batch ok');
