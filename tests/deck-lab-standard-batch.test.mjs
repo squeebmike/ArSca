@@ -1568,4 +1568,13 @@ for(const left of [false,true]){
  const pl=put(s,0,{name:'Scheme',type_line:'Artifact — Plan',mana_cost:'{0}',oracle_text:''},'hand');E.cast(s,0,pl.id);both(s);
  assert.ok(E.has(dd,'indestructible'),'Plan counts');
 }
+// 'Foods you control have "{T}: Add {G}."'
+{
+ const s=table(),x=s.players[0];
+ const nr=put(s,0,{name:'Sweets',type_line:'Enchantment',mana_cost:'{0}',oracle_text:'When CARDNAME enters, create a Food token.\nFoods you control have "{T}: Add {G}."'},'hand');
+ E.cast(s,0,nr.id);both(s);while(s.stack.length)both(s);
+ const food=x.field.find(c=>/Food/.test(c.name));assert.ok(food,'food');
+ const sp=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{G}',oracle_text:'You gain 2 life.'},'hand');
+ const life=x.life;E.cast(s,0,sp.id,null);both(s);assert.equal(x.life,life+2);assert.ok(food.tapped,'food tapped for mana');
+}
 console.log('deck-lab standard batch ok');
