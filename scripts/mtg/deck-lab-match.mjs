@@ -6347,6 +6347,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^cards you(?:['’]ve)? drawn this turn$/i.test(t))return {measure:'turn-draws'};
   if(/^(?:the amount of )?life you(?:['’]ve)? gained this turn$/i.test(t))return {measure:'turn-gain'};
   if(/^(?:the number of )?spells you(?:['’]ve)? cast this turn$/i.test(t))return {measure:'turn-spells'};
+  if(/^(?:the number of )?other spells you(?:['’]ve)? cast this turn$/i.test(t))return {measure:'turn-spells',other:true};
   if(/^(?:the )?total (power|toughness) of creatures you control$/i.test(t))
    return {measure:'sum-stat',power:/power/i.test(t)};
   const half=/^half (?:the number of )?(.+?),? rounded (up|down)$/i.exec(t);
@@ -6363,6 +6364,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const filter=permanentTarget(filtered[1].replace(/\b(creatures|artifacts|enchantments|lands|permanents|planeswalkers)\b/gi,w=>w.slice(0,-1)));
    if(filter)return {measure:'permanent-count',spec:JSON.parse(filter.slice(12)),scope:filtered[2].toLowerCase()};
   }
+  const pairSub=/^([A-Z][a-z]+s) and ([A-Z][a-z]+s) you control$/.exec(t);
+  if(pairSub)return countSpec(pairSub[1]+' and/or '+pairSub[2]+' you control');
+  const plusCount=/^(?:the number of )?(.+? you control) plus the number of (.+)$/i.exec(t);
+  if(plusCount){const parts=[countSpec(plusCount[1]),countSpec(plusCount[2])];if(parts.every(Boolean))return {measure:'sum',parts};}
   const leading=/^(\w+) plus (?:the number of )?(.+)$/i.exec(t);
   if(leading){const add=num(leading[1]),spec=countSpec(leading[2]);if(Number.isInteger(add)&&spec)return {measure:'arithmetic',spec,mult:1,add};}
   const math=/^(twice )?(?:the number of )?(.+?)(?: (plus|minus) (\d+))?$/i.exec(t);
@@ -6453,7 +6458,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='turn-own-deaths')return x.creaturesDied?.turn===s.turn?x.creaturesDied.n:0;
   if(sp.measure==='turn-draws')return x.drawT===s.turn?x.drawN||0:0;
   if(sp.measure==='turn-gain')return x.lifeGained?.turn===s.turn?x.lifeGained.n:0;
-  if(sp.measure==='turn-spells')return x.spellTurn===s.turn?x.spellsCast||0:0;
+  if(sp.measure==='turn-spells')return Math.max(0,(x.spellTurn===s.turn?x.spellsCast||0:0)-(sp.other?1:0));
   if(sp.measure==='sum-stat')return Math.max(0,x.field.filter(isCreature).reduce((n,c)=>n+(sp.power?pw(c):tg(c)),0));
   if(sp.measure==='sum')return sp.parts.reduce((n,part)=>n+countOf(s,x,part,source),0);
   if(sp.measure==='half')return (sp.up?Math.ceil:Math.floor)(countOf(s,x,sp.spec,source)/2);

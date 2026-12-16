@@ -1409,4 +1409,16 @@ for(const left of [false,true]){
  const rr=put(s,0,{name:'Rings',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 4 damage to target creature. You gain life equal to the excess damage dealt this way.'},'hand');
  E.cast(s,0,rr.id,foe2.id);both(s);assert.equal(x.life,life+1);
 }
+// Counts: "creatures you control plus the number of Equipment you control", "2 plus the number of other spells you've cast this turn".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ put(s,0,creature('A','{0}',1,1,''));put(s,0,{name:'Sword',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:''});
+ const foe=put(s,1,creature('Foe','{0}',3,3,''));
+ const sl=put(s,0,{name:'Slash',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals damage equal to the number of creatures you control plus the number of Equipment you control to target creature.'},'hand');
+ E.cast(s,0,sl.id,foe.id);both(s);assert.equal(foe.damage,2,'1 creature + 1 equipment');
+ const big=put(s,1,creature('Big','{0}',9,9,''));
+ const filler=put(s,0,{name:'Filler',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,filler.id,null);both(s);
+ const ts=put(s,0,{name:'Salvo',type_line:'Instant',mana_cost:'{0}',oracle_text:"CARDNAME deals X damage to target creature, where X is 2 plus the number of other spells you've cast this turn."},'hand');
+ E.cast(s,0,ts.id,big.id);both(s);assert.equal(big.damage,4,'2 + Slash + Filler');
+}
 console.log('deck-lab standard batch ok');
