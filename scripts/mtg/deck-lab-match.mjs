@@ -370,6 +370,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'addMana',units:[[m[1],m[2],m[3]].filter(Boolean).map(k=>k[1].toUpperCase())]}};
   if(/^add one mana of any color$/i.test(t))return {e:{t:'addMana',units:[ANY_COLOR]}};
   if(/^target creature you control fights target creature (?:you don['’]t control|an opponent controls)$/i.test(t))return {e:{t:'fight',both:true},target:['creature-own','creature-opp']};
+  // "Another target creature you control fights up to one target creature an opponent controls." (2026-12-16)
+  if(m=/^(?:(another )target creature|target (?:(other) )?creature) you control fights (up to one )?target creature (?:you don['’]t control|an opponent controls)$/i.exec(t)){m[1]=m[1]||m[2];m[2]=m[3];}
+  if(m&&/fights/i.test(m[0]))
+   return {e:{t:'fight',both:true},target:[m[1]?permanentTarget('other creature you control'):'creature-own',(m[2]?'?':'')+'creature-opp']};
   if(/^target creature you control deals damage equal to its power to target creature or planeswalker$/i.test(t))
    return {e:{t:'fight',both:false},target:['creature-own','=perm:creature,planeswalker']};
   if(/^target creature you control deals damage equal to twice its power to target creature (?:you don['’]t control|an opponent controls)$/i.test(t))
@@ -1429,6 +1433,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/(token(?: with [^,.]+)?), then (creatures you control get )/,(_,a,c)=>a+'. '+c[0].toUpperCase()+c.slice(1))
    .replace(/(^|\. )([Ss]urveil|[Ss]cry) (\d+), then ([a-z])/g,(_,a,k,n,c)=>a+k+' '+n+'. '+c.toUpperCase())
    .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
+   .replace(/(target (?:permanent|creature|artifact|nonland permanent) an opponent controls\.) They create /,'$1 Its controller creates ')
+   .replace(/(^|, )(each opponent|target opponent) sacrifices (an? [^,.]+? of their choice), then sacrifices (an? [^,.]+? of their choice)\.$/i,(_,a,w,x,y)=>a+w+' sacrifices '+x+'. '+w[0].toUpperCase()+w.slice(1)+' sacrifices '+y+'.')
    .replace(/\b(CARDNAME deals (?:\d+ damage|damage equal to [^.]+?)) to defending player\./,'$1 to each opponent.')
    .replace(/(^|\. )(Draw cards equal to (.+?)\. You lose life equal to) the number of cards drawn this way\./,'$1$2 $3.')
    .replace(/^(Return up to (?:two|three) target .+? cards? from your graveyard to your hand), then discard (a card|two cards)\.$/i,'$1. Discard $2.')
@@ -1509,11 +1515,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // "… target creature …. If that creature is a Bear, put a +1/+1 counter on it." (2026-12-16)
   // "Exile target creature. If it had mana value 3 or less, surveil 2." / "If it was tapped, create a Map token." (2026-12-16)
-  {const past=/^(.+?\.) If (?:it|that creature|its) (had mana value (\d+) or less|mana value was (\d+) or less|was tapped|wasn['’]t attacking|was dealt damage this turn), (.+?)\.$/.exec(text);
+  {const past=/^(.+?\.) If (?:it|that creature|its) (had mana value (\d+) or less|mana value was (\d+) or less|was tapped|was a token|wasn['’]t attacking|was dealt damage this turn), (.+?)\.$/.exec(text);
    if(past){past[3]=past[3]||past[4];past[4]=past[5];}
    const first=past&&!/\bIf\b/.test(past[1])&&effects(past[1]),rest=past&&past[4],second=first&&effects(rest[0].toUpperCase()+rest.slice(1)+'.');
-   if(first&&typeof first.target==='string'&&second&&!second.target)
-    return {...first,effects:[{t:'ifTargetIs',...(past[3]?{mvMax:Number(past[3])}:/attacking/.test(past[2])?{notAttacking:true}:/damage/.test(past[2])?{damagedTurn:true}:{wasTapped:true}),pre:true,effects:second.effects},...first.effects]};}
+   if(first&&(typeof first.target==='string'||Array.isArray(first.target)&&first.target.length===1)&&second&&!second.target)
+    return {...first,effects:[{t:'ifTargetIs',...(Array.isArray(first.target)?{slot:0}:{}),...(past[3]?{mvMax:Number(past[3])}:/attacking/.test(past[2])?{notAttacking:true}:/damage/.test(past[2])?{damagedTurn:true}:/token/.test(past[2])?{token:true}:{wasTapped:true}),pre:true,effects:second.effects},...first.effects]};}
   {const rider=/^(.+?\.) If (?:that creature is|it['’]s|that card is) (?:an? ([A-Z][\w'’-]+(?:, [A-Z][\w'’-]+)*(?:,? or [A-Z][\w'’-]+)?)(?: card)?|(legendary|a token|attacking)), (.+?)\.$/.exec(text);
    if(rider&&!/\bIf\b/.test(rider[1])){const first=effects(rider[1]),
     rest=rider[4].replace(/\bon it$/,'on target creature').replace(/^it (?:also )?/,'target creature ').replace(/^that creature /,'target creature '),

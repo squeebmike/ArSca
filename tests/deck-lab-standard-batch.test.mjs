@@ -1295,4 +1295,20 @@ for(const left of [false,true]){
  x.hand=[];o.hand=[creature('H1','{1}',1,1,''),creature('H2','{1}',1,1,'')];
  inv('Investigate once for each opponent who has more cards in hand than you.');assert.equal(clues(),2);
 }
+// Two-step edict, "They create a Treasure token", "another target creature you control fights up to one", "If it was a token".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const ench=put(s,1,{name:'Aura Thing',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''}),cre=put(s,1,creature('Their Guy','{1}',2,2,''));
+ const vm=put(s,0,{name:'Mutilate',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each opponent sacrifices a nontoken enchantment of their choice, then sacrifices a nontoken creature of their choice.'},'hand');
+ E.cast(s,0,vm.id,null);while(s.pending)E.lookDone(s,1,[s.pending.ids[0]]);both(s);assert.ok(o.graveyard.includes(ench));assert.ok(o.graveyard.includes(cre));
+ const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const cg=put(s,0,{name:'Glare',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target permanent an opponent controls. They create a Treasure token.'},'hand');
+ E.cast(s,0,cg.id,rock.id);both(s);assert.ok(o.field.some(c=>c.name==='Treasure'));assert.ok(!x.field.some(c=>c.name==='Treasure'));
+ const mine=put(s,0,creature('Brawler','{0}',4,4,'')),foe=put(s,1,creature('Foe','{0}',3,3,''));
+ const ys=put(s,0,{name:'Scrap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Another target creature you control fights up to one target creature an opponent controls.'},'hand');
+ E.cast(s,0,ys.id,[mine.id,foe.id]);both(s);assert.ok(o.graveyard.includes(foe));assert.equal(mine.damage,3);
+ const tok=put(s,0,{...creature('Spirit','{0}',1,1,''),token:true}),h=x.hand.length;
+ const kr=put(s,0,{name:'Kirin',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return up to one target other nonland permanent you control to its owner's hand. If it was a token, draw a card."},'hand');
+ x.library=[creature('Lib','{1}',1,1,'')];E.cast(s,0,kr.id,[tok.id]);both(s);assert.equal(x.hand.length,h+1,'drew for the token');
+}
 console.log('deck-lab standard batch ok');
