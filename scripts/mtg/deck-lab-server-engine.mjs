@@ -586,7 +586,9 @@ export function createDeckLabServerEngine(){
    const [,amount,tapped,legendary,subtype,type,named,oracle]=m;
    const token={t:'tokens',n:num(amount),name:named,named,types:subtype,tapped:!!tapped,legendary:!!legendary,baseType:cap(type.toLowerCase()),
     oracle:oracle.replace(/\bthis token\b/gi,'this '+type.toLowerCase())};
-   if(token.n>0&&support(tokenCard(token)).kind===type.toLowerCase())return {e:token};
+   if(subtype?.toLowerCase()==='colorless'){delete token.types;token.color='colorless';}
+   const kind=type.toLowerCase()==='land'?'land':'permanent';
+   if(token.n>0&&support(tokenCard(token)).kind===kind)return {e:token};
   }
   if(m=/^(you may )?goad (up to one )?(other )?target (.+)$/i.exec(t)){
    const target=permanentTarget((m[3]||'')+m[4]);
@@ -2868,6 +2870,8 @@ export function createDeckLabServerEngine(){
   if(/^you(?:['’]ve)? cast both a creature spell and a noncreature spell this turn$/i.test(text))return {kind:'castBothTypes'};
   if(/^you gained and lost life this turn$/i.test(text))return {kind:'gainedAndLostLife'};
   if(/^CARDNAME has (?:a counter|one or more counters) on (?:it|him|her)$/i.test(text))return {kind:'sourceAnyCounter'};
+  if(m=/^(?:CARDNAME|it) has an (odd|even) number of counters on it$/i.exec(text))
+   return {kind:'counterParity',even:m[1].toLowerCase()==='even'};
   if(/^you(?:['’]ve)? cast a noncreature spell this turn$/i.test(text))return {kind:'castNoncreature'};
   if(/^you(?:['’]ve)? cast an instant or sorcery spell this turn$/i.test(text))return {kind:'castInstantSorcery'};
   // "an artifact entered the battlefield under your control this turn", "a Bird, Frog, Otter, or Rat entered …" (2026-12-15)
@@ -3041,6 +3045,10 @@ export function createDeckLabServerEngine(){
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
   // Generic "Whenever you gain life, <effect>." (2026-12-15)
+  if(m=/^Whenever you gain life, (.+\.) This ability triggers only once each turn\.$/.exec(line)){
+   const r=effects(m[1]);
+   if(r)return hook({on:'playerEvent',event:'gain',scope:'own',onceEachTurn:true,r:{...r,text:line}});
+  }
   if(m=/^Whenever you gain life, (?!.*\bthat much\b)(.+)$/.exec(line)){const r=effects(m[1]);if(r&&!r.target)return hook({on:'youGainFixed',r:{...r,text:line}});}
   if(/^If an opponent would lose life during your turn, they lose twice that much life instead\.$/.test(line))
    return hook({on:'opponentLifeDouble'});
@@ -3447,6 +3455,10 @@ export function createDeckLabServerEngine(){
    const r=effect('Add '+m[1]);
    if(r?.e.t==='addMana'){out.atT={...(out.atT||{}),main1:{text:line,effects:[{...r.e,restriction:'room'}]}};return true;}
   }
+  if(m=/^(?:Infusion — )?At the beginning of your end step, (.+) unless you gained life this turn\.$/.exec(line)){
+   const r=effects(m[1])||effects('You '+m[1]);
+   if(r&&!r.target){out.at={...(out.at||{}),end:[...(out.at?.end||[]),{t:'if',test:{kind:'gainedLife',n:1},effects:[],otherwise:r.effects}]};return true;}
+  }
   if(m=/^At the beginning of (your upkeep|your end step|combat on your turn|your first main phase), (.+)$/.exec(line)){r=effects(m[2]);if(r&&r.target){out.atT={...(out.atT||{}),[/upkeep/.test(m[1])?'upkeep':/combat/.test(m[1])?'begin-combat':/main phase/.test(m[1])?'main1':'end']:{...r,text:line}};return true;}}
   if(m=/^At the beginning of (your upkeep|combat on your turn|your first main phase|your end step|the end step|each end step), (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target){out.at={...(out.at||{}),[/upkeep/.test(m[1])?'upkeep':/combat/.test(m[1])?'begin-combat':/main phase/.test(m[1])?'main1':/your/.test(m[1])?'end':'end-any']:r.effects};return true;}}
   if(m=/^(?:[^.]+? — )?Whenever you cast a noncreature spell, if at least (\w+) mana was spent to cast it, (.+)$/.exec(line)){
@@ -3591,6 +3603,9 @@ export function createDeckLabServerEngine(){
    if(r)return hook({on:'dealtDamage',combat:!!m[1],kind:m[2],r:{...r,text:line}});
   }
   if(/^CARDNAME can['’]t attack alone\.$/.test(line)){out.noAttackAlone=true;return true;}
+  if(/^CARDNAME can['’]t attack or block unless it has an even number of counters on it\.$/.test(line)){
+   out.evenCountersForCombat=true;return true;
+  }
   if(m=/^Whenever a creature you control attacks alone, it gets \+X\/\+X until end of turn, where X is the number of (.+)\.$/.exec(line)){
    const count=countSpec(m[1]),target=permanentTarget('creature you control');
    if(count)return hook({on:'attackWatch',alone:true,spec:JSON.parse(target.slice(12)),r:{text:line,
@@ -3731,7 +3746,7 @@ export function createDeckLabServerEngine(){
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
     k==='Heal'&&/\bRegenerate\b/i.test(c.oracle_text||'')||
     k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
-    k==='Infusion'&&(p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
+    k==='Infusion'&&(p.at?.end?.some(e=>e.test?.kind==='gainedLife')||p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
     k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
     k==='Metalcraft'&&(p.conditionalStats?.length||p.conditional?.length)||
@@ -4329,8 +4344,12 @@ export function createDeckLabServerEngine(){
    if(mm=/^Whenever CARDNAME becomes the target of a spell or ability an opponent controls, (.+)$/.exec(l)){
     const r=effects(mm[1]);if(r&&!r.target){extra.opponentTargets={...r,text:l};return false;}
    }
-   if(/^Whenever a creature you control or a creature spell you control becomes the target of a spell or ability an opponent controls, draw a card\.$/.test(l)){
-    extra.allyOpponentTargets={text:l,effects:[{t:'draw',n:1}]};return false;
+   if(mm=/^Whenever a creature you control( or a creature spell you control)? becomes the target of a spell or ability an opponent controls, (.+)$/.exec(l)){
+    const exclude=/ other than that creature\.$/.test(mm[2]),body=exclude?mm[2].replace(/ other than that creature\.$/,'.'):mm[2];
+    const r=effects(body);
+    if(r&&(!exclude||r.target==='creature-own')){
+     extra.allyOpponentTargets={...r,text:l,spells:!!mm[1],exclude};return false;
+    }
    }
    if(mm=/^Whenever another creature you control enters(?: the battlefield)? while CARDNAME has a (-1\/-1) counter on it, remove a \1 counter from CARDNAME\.$/.exec(l)){
     extra.allyRemovesCounter={text:l,counter:mm[1]};return false;
@@ -5102,7 +5121,7 @@ export function createDeckLabServerEngine(){
    if(filter&&(units||out.spendOnly))return manual('Rules text not automated yet','Combined mana filter and alternative mana production',{...known,unknown});
    if(vehicle&&crew===null&&!extra.abilities.some(a=>a.effects.some(e=>e.t==='animArtifact'&&e.self)))return manual('Rules text not automated yet','Vehicle without Crew',{...known,unknown});
    if(/\bSaga\b/.test(type)&&!saga)return manual('Rules text not automated yet','Saga chapters',{...known,unknown});
-   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:crew===null?{}:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,singleBlockerGrants:out.singleBlockerGrants,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&mana.size===new Set(units.flat()).size?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
+   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:crew===null?{}:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,singleBlockerGrants:out.singleBlockerGrants,evenCountersForCombat:out.evenCountersForCombat,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&mana.size===new Set(units.flat()).size?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
   }
   // ARTIFACTS AND ENCHANTMENTS (not creatures, Auras, Equipment, Vehicles, Sagas…): mana rocks, anthems, enters effects,
   // activated abilities.
@@ -5539,7 +5558,11 @@ export function createDeckLabServerEngine(){
  const isLand=c=>{if(c.attachmentForm)return /\bLand\b/.test(c.attachmentForm.typeLine.split('—')[0]);const p=support(c);return p.kind==='land'||p.kind==='manual'&&p.as==='land';};
  const costOf=c=>String(c.abilityProfile?.advCost??(c.card_faces?.length&&(c.mana_cost===undefined||/ \/\/ /.test(c.mana_cost))?c.card_faces[c.face||0].mana_cost:c.mana_cost)??'');
  const simpleCost=c=>SIMPLE_COST.test(costOf(c))||!!support(c).x;
+ function evenCombatCounters(c){
+  return !support(c).evenCountersForCombat||Object.values(c.counters||{}).reduce((n,v)=>n+Math.max(0,v),0)%2===0;
+ }
  function canAttack(c,defender,s){
+  if(!evenCombatCounters(c))return false;
   const {attackLand,artifactAttack,attackCondition}=support(c);
   if(attackCondition&&s&&!meetsCondition(s,s.players.findIndex(x=>x.field.some(f=>f.id===c.id)),c,attackCondition))return false;
   const mayIgnoreDefender=has(c,'ignore-defender')||!!artifactAttack&&!!s&&s.players.some(x=>x.artifactEntryTurn===s.turn&&x.field.includes(c));
@@ -5595,7 +5618,7 @@ export function createDeckLabServerEngine(){
    return true;
   });
  }
- function canBlock(b,a){return isCreature(b)&&!b.tapped&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
+ function canBlock(b,a){return isCreature(b)&&evenCombatCounters(b)&&!b.tapped&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
  const sacForMana=c=>!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
  function manaColors(c){if(has(c,'cant-activate'))return [];let m=manaColorsRaw(c);if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
@@ -6955,6 +6978,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return n===XMARK?(c.targetX??s.stack.find(item=>item.card===c)?.x??maxX(s,p,c)):n;
  }
  function targetsOfKind(s,p,c,kind){if(!kind)return [];const targetingSource=c.source?onField(s,c.source)||c:c;
+  if(kind.startsWith('creature-own-except:'))return targetsOfKind(s,p,c,'creature-own').filter(id=>id!==kind.slice(20));
   if(kind==='own-attacking-alone')return s.attackers.length===1?targetsOfKind(s,p,c,'creature-own').filter(id=>s.attackers.includes(id)):[];
   if(kind==='saddle-rider'){
    const riders=targetingSource.saddleRiders?.turn===s.turn?targetingSource.saddleRiders.cards:[];
@@ -11578,6 +11602,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'castBothTypes': return x.creatureCastTurn===s.turn&&x.noncreatureCastTurn===s.turn;
    case 'gainedAndLostLife': return x.lifeLostTurn===s.turn&&x.lifeGained?.turn===s.turn;
    case 'sourceAnyCounter': return Object.values(source.counters||{}).some(n=>n>0);
+   case 'counterParity': {
+    const live=onField(s,source.id);
+    const counts=live?.entrySerial===source.entrySerial&&live?live.counters:s.lastFieldStats?.[source.sourceOccurrence]?.counters;
+    return ((Object.values(counts||{}).reduce((n,v)=>n+Math.max(0,v),0)%2)===0)===cond.even;
+   }
    case 'graveSpec': return x.graveyard.filter(c=>cardMatchesSpec(c,cond.spec)).length>=cond.n;
    case 'controlFilter': return x.field.filter(c=>(!cond.other||c.id!==source.id)&&matchesPermanent(s,c,cond.spec)).length>=cond.n;
    case 'castNoncreature': return x.noncreatureCastTurn===s.turn;
@@ -12008,7 +12037,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(controller!=null&&controller>=0&&controller!==p&&(item||isCreature(c))){
     for(const f of s.players[controller].field){
      const r=support(f).allyOpponentTargets;
-     if(r)queueRulesTrigger(s,controller,f,r);
+     if(r&&(!item||r.spells))queueRulesTrigger(s,controller,f,r.exclude?{...r,target:'creature-own-except:'+id}:r);
     }
    }
    if(!c)continue;

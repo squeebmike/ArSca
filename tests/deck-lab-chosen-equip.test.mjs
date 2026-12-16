@@ -293,6 +293,85 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.ok(x.field.includes(creatureCard));
 }
 
+// Opposing targeting can start a token or an independent trigger with a different target.
+{
+ const s=table(),x=s.players[0];
+ const maco=put(s,0,creature('MACO Strike Team','{2}{R}',2,2,'Whenever a creature you control becomes the target of a spell or ability an opponent controls, create a tapped 1/1 red Officer creature token.'));
+ const recruit=put(s,0,creature('Pawpatch Recruit','{G}',2,1,'Offspring {2}\nTrample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature.'));
+ const subject=put(s,0,elf('Targeted creature'));
+ const murder={name:'Murder',type_line:'Instant',mana_cost:'{1}{B}{B}',oracle_text:'Destroy target creature.'};
+ assert.notEqual(kind(maco),'manual');assert.notEqual(kind(recruit),'manual');
+ lands(s,1,swamp,3);s.priority=1;
+ E.cast(s,1,put(s,1,murder,'hand').id,subject.id);
+ assert.equal(s.pending.kind,'target');
+ assert.ok(s.pending.ids.includes(recruit.id));
+ assert.ok(!s.pending.ids.includes(subject.id));
+ assert.throws(()=>E.targetDone(s,0,subject.id),/target/i);
+ E.targetDone(s,0,recruit.id);while(s.stack.length)both(s);
+ assert.equal(recruit.counters['+1/+1'],1);
+ assert.ok(x.graveyard.includes(subject));
+ const token=x.field.find(c=>c.token&&c.type_line.includes('Officer'));
+ assert.ok(token?.tapped);assert.equal(E.pw(token),1);
+}
+
+// A named noncreature token preserves its leave-the-battlefield ability.
+{
+ const s=table(),x=s.players[0];
+ const manufacturing=put(s,0,{name:'Weapons Manufacturing',type_line:'Enchantment',mana_cost:'{1}{R}',oracle_text:'Whenever a nontoken artifact you control enters, create a colorless artifact token named Munitions with "When this token leaves the battlefield, it deals 2 damage to any target."'});
+ assert.notEqual(kind(manufacturing),'manual');
+ const artifact=put(s,0,{name:'Workshop artifact',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'hand');
+ const shatter=put(s,0,{name:'Shatter',type_line:'Instant',mana_cost:'{1}{R}',oracle_text:'Destroy target artifact.'},'hand');
+ lands(s,0,mountain,3);
+ E.cast(s,0,artifact.id);while(s.stack.length)both(s);
+ const munitions=x.field.filter(c=>c.name==='Munitions');
+ assert.equal(munitions.length,1);
+ assert.equal(munitions[0].type_line,'Token Artifact');
+ E.cast(s,0,shatter.id,munitions[0].id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.kind,'target');
+ E.targetDone(s,0,'player1');while(s.stack.length)both(s);
+ assert.equal(s.players[1].life,18);
+ assert.ok(!x.field.includes(munitions[0]));
+}
+
+// Counter parity counts each counter, including kinds other than +1/+1.
+{
+ const s=table(),x=s.players[0];
+ const sab=put(s,0,creature('Sab-Sunen, Luxa Embodied','{2}{G}{G}{U}',6,6,"Reach, trample, indestructible\nSab-Sunen can't attack or block unless it has an even number of counters on it.\nAt the beginning of your first main phase, put a +1/+1 counter on Sab-Sunen. Then if it has an odd number of counters on it, draw two cards."));
+ assert.notEqual(kind(sab),'manual');
+ assert.equal(E.canAttack(sab,null,s),true);assert.equal(E.canBlock(sab,null),true);
+ sab.counters={shield:3};
+ assert.equal(E.canAttack(sab,null,s),false);assert.equal(E.canBlock(sab,null),false);
+ sab.counters={shield:2};
+ s.phase='draw';const prior=x.hand.length;both(s);while(s.stack.length)both(s);
+ assert.equal(sab.counters['+1/+1'],1);assert.equal(x.hand.length,prior+2);
+ assert.equal(E.canAttack(sab,null,s),false);assert.equal(E.canBlock(sab,null),false);
+}
+{
+ const s=table(),x=s.players[0];
+ const kwia=put(s,0,creature('Kwia Vigorbloom','{2}{W}{W}',3,3,'Flying, vigilance, lifelink, ward {2}\nWhenever you gain life, create a colorless artifact token named Lotus with "{T}, Sacrifice this token: Add three mana of any one color." This ability triggers only once each turn.'));
+ assert.notEqual(kind(kwia),'manual');
+ const heal={name:'Healing spell',type_line:'Instant',mana_cost:'{W}',oracle_text:'You gain 2 life.'};
+ lands(s,0,plains,2);
+ for(let i=0;i<2;i++){E.cast(s,0,put(s,0,heal,'hand').id);while(s.stack.length)both(s);}
+ const lotuses=x.field.filter(c=>c.name==='Lotus');
+ assert.equal(lotuses.length,1);
+ const [lotus]=lotuses;
+ assert.ok(E.canActivate(s,0,lotus,0));
+ E.activate(s,0,lotus.id,0);assert.equal(s.pending.kind,'look');
+ E.lookDone(s,0,['U']);
+ const draw=put(s,0,{name:'Three-mana draw',type_line:'Instant',mana_cost:'{U}{U}{U}',oracle_text:'Draw a card.'},'hand');
+ assert.ok(!x.field.includes(lotus));E.cast(s,0,draw.id);both(s);
+}
+{
+ const s=table(),x=s.players[0];
+ const feaster=put(s,0,creature('Tragedy Feaster','{2}{B}',3,3,'Trample\nWard—Discard a card.\nInfusion — At the beginning of your end step, sacrifice a permanent unless you gained life this turn.'));
+ const plant=put(s,0,elf('Spare creature'));
+ assert.notEqual(kind(feaster),'manual');
+ s.phase='main2';both(s);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.kind,'look');E.lookDone(s,0,[plant.id]);
+ assert.ok(x.graveyard.includes(plant));assert.ok(x.field.includes(feaster));
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
