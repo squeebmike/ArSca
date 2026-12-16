@@ -530,6 +530,51 @@ for(const countered of [false,true]){
  }
 }
 
+// The graveyard reward depends on the exiled card's characteristics.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const ooze=put(s,0,creature('Scavenging Ooze','{1}{G}',2,2,'{G}: Exile target card from a graveyard. If it was a creature card, put a +1/+1 counter on this creature and you gain 1 life.'));
+ const notCreature=put(s,1,mountain,'graveyard'),aCreature=put(s,1,elf(),'graveyard');
+ lands(s,0,forest,2);
+ E.activate(s,0,ooze.id,0,notCreature.id);both(s);
+ assert.ok(y.exile.includes(notCreature));assert.equal(x.life,20);
+ E.activate(s,0,ooze.id,0,aCreature.id);both(s);
+ assert.ok(y.exile.includes(aCreature));assert.equal(x.life,21);assert.equal(ooze.counters['+1/+1'],1);
+}
+// The discount applies to the first qualifying spell, and a counterspell can see its actual cost.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const melek=put(s,0,creature('Melek, Reforged Researcher','{3}{U}{R}',2,2,'The first instant or sorcery spell you cast each turn costs {3} less to cast.'));
+ const spell={name:'Study spell',type_line:'Instant',mana_cost:'{3}{U}',oracle_text:'Draw a card.'};
+ const first=put(s,0,spell,'hand'),second=put(s,0,spell,'hand');
+ const unravel=put(s,1,{name:'Unravel',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:'Counter target spell. If the amount of mana spent to cast that spell was less than its mana value, you draw a card.'},'hand');
+ lands(s,0,island,1);lands(s,1,island,2);
+ assert.notEqual(kind(melek),'manual');assert.equal(E.costFor(s,0,first),'{U}');
+ E.cast(s,0,first.id);E.pass(s,0);
+ assert.equal(E.costFor(s,0,second),'{3}{U}');
+ const top=y.library[0];E.cast(s,1,unravel.id,first.id);while(s.stack.length)both(s);
+ assert.ok(y.hand.includes(top));assert.ok(x.graveyard.includes(first));
+}
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const reveler=put(s,0,creature('Silvan Reveler','{G}',1,1,'When this creature enters, draw a card, then discard a card. If you discard a land card this way, put it from your graveyard onto the battlefield tapped.'),'hand');
+ const selected=put(s,0,plains,'hand');
+ lands(s,0,forest,1);
+ E.cast(s,0,reveler.id);while(s.stack.length&&!s.pending)both(s);E.lookDone(s,0,[selected.id]);
+ assert.ok(x.field.includes(selected));assert.equal(selected.tapped,true);assert.equal(y.field.length,0);
+}
+{
+ const s=table(),x=s.players[0];
+ const jumper=put(s,0,creature('Claim Jumper','{2}{W}',3,3,'Vigilance\nWhen this creature enters, if an opponent controls more lands than you, you may search your library for a Plains card and put it onto the battlefield tapped. Then if an opponent controls more lands than you, repeat this process once. If you search your library this way, shuffle.'),'hand');
+ const found=put(s,0,plains,'library'),another=put(s,0,plains,'library');
+ lands(s,0,plains,3);lands(s,1,forest,4);
+ assert.notEqual(kind(jumper),'manual');E.cast(s,0,jumper.id);
+ while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['accept']);
+ assert.equal(s.pending.mode,'search');E.lookDone(s,0,[found.id]);
+ assert.ok(x.field.includes(found));assert.equal(found.tapped,true);assert.ok(x.library.includes(another));assert.equal(s.pending,null);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
