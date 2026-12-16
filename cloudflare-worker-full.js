@@ -16351,6 +16351,20 @@ async function routeRequest(request, env, ctx) {
         }).filter(match => match.seriesMatch && match.numberMatch && match.yearMatch)
           .sort((a, b) => b.score - a.score).map(match => ({ ...match.candidate, comicMatchScore:match.score }));
       };
+      // (2026-12-16: "it's not really finding them") Store series names carry extras PriceCharting never has:
+      // "THUNDERCATS (2026)", "Starship Godzilla: Invasion X [Kai-Sei Era]", "Disney The Haunted Mansion Issue".
+      // They go before the search and the exact series match.
+      const cleanComicSeriesName = value => String(value || '')
+        .replace(/\[[^\]]*\]/g, ' ').replace(/\(\s*(?:(?:19|20)\d{2}|one[\s-]*shot)\s*\)/gi, ' ')
+        .replace(/\s+issue\s*$/i, '').replace(/^the\s+/i, '').replace(/\s+/g, ' ').trim();
+      // Virgin / foil / sketch / 2nd print covers are different books: a title pick never crosses them.
+      const COMIC_COVER_KINDS = [/\bvirgin\b/i, /\bfoil\b/i, /\b(?:sketch|blank)\b/i, /\bfacsimile\b/i, /\bnewsstand\b/i, /\b(?:2nd|second)\s+print/i, /\b(?:3rd|third)\s+print/i];
+      const comicCoverKindsDiffer = (coverText, productName) => COMIC_COVER_KINDS.some((re, i) => {
+        const want = re.test(coverText), got = re.test(productName);
+        // PriceCharting names most DC foil covers "Foil Virgin" -- a foil book may take one.
+        if (i === 0 && got && !want && /\bfoil\b/i.test(coverText)) return false;
+        return want !== got;
+      });
       // Cover hint from an inventory comic's own title, e.g. "Cover F Clayton
       // Crain 3-Part Connecting Variant" or "Variant B (Madan)": the cover
       // letter, a 1:N ratio, and the remaining descriptive words (artist...).
@@ -16358,14 +16372,17 @@ async function routeRequest(request, env, ctx) {
       // The words worth a search of their own: names, not "foil"/"virgin"/"wraparound" (those only score a pick).
       const COMIC_COVER_LOOK_WORDS = new Set(['foil','virgin','glow','dark','card','stock','cardstock','wraparound','showcase','connecting','homage','black','white','color','block','inc','incentive','ratio','full','art','trade','dress','premium','mystery','blind','bag','bagged','polybagged','limited','photo','poster','sketch','blank','signed','spot','animation','style','one','shot','print','printing','net','bundle','facsimile','new','ptg','2nd','3rd']);
       const comicCoverSearchWords = cover => [...new Set(cover.words)].filter(w => !COMIC_COVER_LOOK_WORDS.has(w) && w.length > 2).sort((a, b) => b.length - a.length).slice(0, 3);
-      const comicCoverHint = text => {
+      const comicCoverHint = (text, artists) => {
         const raw = String(text || '');
+        // The catalog's cover artist ("Pepe Larraz" on a plain "Cover A"): PriceCharting names covers by the
+        // artist's last name ("[Larraz]"), so the last name is a cover word too.
+        const artistWords = (Array.isArray(artists) ? artists : []).map(name => normalizeComicRunText(name).split(' ').pop()).filter(word => word && word.length > 2 && !COMIC_COVER_STOP_WORDS.has(word));
         const letter = (raw.match(/\b(?:cover|cvr|variant|var)\s+([a-z])\b/i)?.[1] || '').toLowerCase();
         // "1:25", or IDW's "Variant RI (10)" -- a 1:10 retailer incentive.
         const ratio = raw.match(/\b1\s*:\s*(\d{1,4})\b/)?.[1] || raw.match(/\bRI\s*\(\s*(\d{1,4})\s*\)/i)?.[1] || '';
-        const words = [...new Set(normalizeComicRunText(raw.replace(/\b1\s*:\s*\d+\b/g, ' ').replace(/\bRI\s*\(\s*\d+\s*\)/gi, ' ')).split(' ')
-          .filter(word => word.length > 2 && !COMIC_COVER_STOP_WORDS.has(word) && !/^\d+$/.test(word)))];
-        return { letter, ratio, words };
+        const words = [...new Set([...normalizeComicRunText(raw.replace(/\b1\s*:\s*\d+\b/g, ' ').replace(/\bRI\s*\(\s*\d+\s*\)/gi, ' ')).split(' ')
+          .filter(word => word.length > 2 && !COMIC_COVER_STOP_WORDS.has(word) && !/^\d+$/.test(word)), ...artistWords])];
+        return { letter, ratio, words, text: raw };
       };
       // Picks exactly one PriceCharting cover among same-series, same-issue
       // candidates, or none -- a bulk price sync never guesses between covers.
@@ -16381,6 +16398,7 @@ async function routeRequest(request, env, ctx) {
           // ratio itself has to agree ("Allen" is not "Allen 1:25").
           const nameRatio = name.match(/\b1\s*:\s*(\d{1,4})\b/)?.[1] || '';
           if (nameRatio !== cover.ratio) return { product, score: 0, plain: false };
+          if (comicCoverKindsDiffer(cover.text || '', name)) return { product, score: 0, plain: false };
           if (cover.ratio) score += 2;
           if (cover.letter && new RegExp(' (?:cover|cvr|variant|var) ' + cover.letter + ' ').test(extra)) score += 2;
           return { product, score, plain: !extraWords.length };
@@ -17631,7 +17649,8 @@ async function routeRequest(request, env, ctx) {
             ? body.items.slice(0, 15).map(item => ({
                 key: cleanText(item?.key, 80),
                 upc: String(item?.upc || '').replace(/\D/g, ''),
-                series: cleanText(item?.series, 160),
+                series: cleanComicSeriesName(cleanText(item?.series, 160)),
+                artists: (Array.isArray(item?.artists) ? item.artists : []).map(name => cleanText(name, 60)).filter(Boolean).slice(0, 4),
                 issue: cleanText(item?.issue, 20).replace(/^#/, ''),
                 cover: cleanText(item?.cover, 200),
                 deep: item?.deep === true,
@@ -17639,11 +17658,12 @@ async function routeRequest(request, env, ctx) {
             : [...new Set((Array.isArray(body.upcs) ? body.upcs : []).map(v => String(v || '').replace(/\D/g, '')).filter(v => v.length === 17))].slice(0, 15).map(upc => ({ key: upc, upc }));
           if (!requests.length) return json({ ok: false, error: 'items (or upcs) required -- 17-digit comic barcodes or series + issue, max 15 per batch' }, 400);
           const searchCache = new Map();
+          let searchError = '';
           const searchComics = async q => {
             if (!searchCache.has(q)) {
               searchCache.set(q, pcFetch('/api/products', { q })
                 .then(data => (data.products || []).map(p => normalizePcProduct(p, q)).filter(isComicPcCandidate))
-                .catch(() => []));
+                .catch(error => { searchError = String(error?.message || error); searchCache.delete(q); return null; }));
             }
             return searchCache.get(q);
           };
@@ -17692,7 +17712,7 @@ async function routeRequest(request, env, ctx) {
             let ambiguous = [];
             if (!found && req.series && req.issue) {
               const issue = { seriesName: req.series, number: req.issue };
-              const cover = comicCoverHint(req.cover);
+              const cover = comicCoverHint(req.cover, req.artists);
               const queries = [[req.series, '#' + req.issue].join(' ')];
               if (cover.words.length) queries.push([req.series, '#' + req.issue, ...cover.words.slice(0, 2)].join(' '));
               // (2026-12-01: "Clay Mann foil Absolute Batman 25?! No matches on PriceCharting?") PriceCharting names a
@@ -17702,17 +17722,25 @@ async function routeRequest(request, env, ctx) {
               queries.push(...comicCoverSearchWords(cover).map(word => [req.series, '#' + req.issue, word].join(' ')));
               if (cover.ratio) queries.push([req.series, '#' + req.issue, '1:' + cover.ratio].join(' '));
               const seen = new Map();
+              let searchFailed = '';
               for (const [qi, q] of queries.entries()) {
                 // The name/ratio searches only once PriceCharting is known to list this series and issue at all.
                 // Only for a book the nightly sync marked "deep" (a few a run, each at most weekly -- every call counts toward
                 // PriceCharting's limit), and only once PriceCharting is known to list this series and issue at all.
                 if (qi >= 2 && (!req.deep || !matchingComicPcCandidates([...seen.values()], issue).length)) break;
-                (await searchComics(q)).forEach(p => { if (p.productId && !seen.has(p.productId)) seen.set(p.productId, p); });
+                const results = await searchComics(q);
+                // PriceCharting paused or failed: say so (the sync retries it), not "no comic yet".
+                if (!results) { searchFailed = searchError || 'PriceCharting search failed'; break; }
+                results.forEach(p => { if (p.productId && !seen.has(p.productId)) seen.set(p.productId, p); });
                 const pick = pickComicCoverCandidate(matchingComicPcCandidates([...seen.values()], issue), req.series, cover);
                 if (pick.product) { found = pick.product; via = 'title'; break; }
                 ambiguous = pick.candidates;
               }
-              if (!found && (!lastError || barcodeConflict)) lastError = (barcodeConflict ? barcodeConflict + '. ' : '') + (ambiguous.length
+              // (2026-12-16) 233 unmatched books said only "No such product (PriceCharting HTTP 404)" -- the barcode
+              // miss hid what the title search found. A barcode that just isn't listed no longer wins over that.
+              const barcodeMissing = /no such product|HTTP 404/i.test(lastError);
+              if (!found && searchFailed) lastError = (barcodeConflict ? barcodeConflict + '. ' : '') + searchFailed;
+              else if (!found && (!lastError || barcodeConflict || barcodeMissing)) lastError = (barcodeConflict ? barcodeConflict + '. ' : '') + (ambiguous.length
                 ? 'PriceCharting lists ' + req.series + ' #' + req.issue + ' but no single cover matched "' + (req.cover || 'Cover A') + '": ' + ambiguous.slice(0, 4).map(p => p.productName).join(' | ')
                 : 'No PriceCharting comic for ' + req.series + ' #' + req.issue + ' yet');
             }
