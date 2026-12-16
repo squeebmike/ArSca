@@ -412,6 +412,55 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.equal(E.costFor(s,0,fire,'player1',{x:3}),'{1}{R}');
 }
 
+// A cast-only arrival bounces even friendly non-Elementals and keeps Elementals on each side.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const flock=put(s,0,creature('Sunderflock','{4}{U}',5,5,"Flying\nThis spell costs {X} less to cast, where X is the greatest mana value among Elementals you control.\nWhen this creature enters, if you cast it, return all non-Elemental creatures to their owners' hands.",'Creature — Elemental'),'hand');
+ const ally=put(s,0,elf('Ally')),enemy=put(s,1,elf('Enemy'));
+ const elemental=put(s,0,{...creature('Cost reducer','{3}{U}',3,3,'','Creature — Elemental'),cmc:4});
+ lands(s,0,island,1);
+ assert.notEqual(kind(flock),'manual');assert.equal(E.costFor(s,0,flock),'{U}');
+ E.cast(s,0,flock.id);while(s.stack.length)both(s);
+ assert.ok(x.hand.includes(ally));assert.ok(y.hand.includes(enemy));
+ assert.ok(x.field.includes(elemental));assert.ok(x.field.includes(flock));
+}
+
+// Kicker changes both the target and which permanents get copied.
+{
+ const s=table(),x=s.players[0];
+ const mirror=put(s,0,{name:'Mirror Universe Intrusion',type_line:'Sorcery',mana_cost:'{2}{U}',oracle_text:"Kicker {4}{U}{B}\nCreate a token that's a copy of target creature an opponent controls, except it has menace. If this spell was kicked, instead for each creature target opponent controls, create a token that's a copy of that creature, except it has menace."},'hand');
+ put(s,1,elf('First opponent creature'));put(s,1,elf('Second opponent creature'));put(s,0,elf('Friendly creature'));
+ lands(s,0,island,8);lands(s,0,swamp,1);
+ assert.notEqual(kind(mirror),'manual');
+ E.cast(s,0,mirror.id,'player1',null,{kicked:true});while(s.stack.length)both(s);
+ assert.deepEqual(x.field.filter(c=>c.token).map(c=>c.name).sort(),['First opponent creature','Second opponent creature']);
+ assert.ok(x.field.filter(c=>c.token).every(c=>E.has(c,'menace')));
+}
+
+// Each selected Spree mode resolves with its assigned target and counts the affected zone.
+{
+ const s=table(),y=s.players[1];
+ const rush=put(s,0,{name:'Rush of Dread',type_line:'Sorcery',mana_cost:'{1}{B}{B}',oracle_text:"Spree\n+ {1} — Target opponent sacrifices half the creatures they control of their choice, rounded up.\n+ {2} — Target opponent discards half the cards in their hand, rounded up.\n+ {2} — Target opponent loses half their life, rounded up."},'hand');
+ for(let i=0;i<3;i++){put(s,1,elf('Opponent creature '+i));put(s,1,forest,'hand');}
+ lands(s,0,swamp,8);y.life=19;
+ assert.notEqual(kind(rush),'manual');
+ E.cast(s,0,rush.id,['player1','player1','player1'],null,{mode:[0,1,2]});while(s.stack.length)both(s);
+ assert.equal(y.field.length,1);assert.equal(y.hand.length,1);assert.equal(y.life,9);
+}
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const zodiark=put(s,0,creature('Zodiark, Umbral God','{5}{B}',6,6,"Indestructible\nWhen Zodiark enters, each player sacrifices half the non-God creatures they control of their choice, rounded down.\nWhenever a player sacrifices another creature, put a +1/+1 counter on Zodiark.",'Legendary Creature — God'),'hand');
+ for(let i=0;i<3;i++){put(s,0,elf('Friendly creature '+i));put(s,1,elf('Opponent creature '+i));}
+ lands(s,0,swamp,6);
+ assert.notEqual(kind(zodiark),'manual');
+ const choice=x.field.find(E.isCreature);
+ E.cast(s,0,zodiark.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.mode,'sacrificeGroup');assert.ok(!s.pending.ids.includes(zodiark.id));
+ E.lookDone(s,0,[choice.id]);while(s.stack.length)both(s);
+ assert.equal(y.field.filter(E.isCreature).length,2);
+ assert.equal(zodiark.counters['+1/+1'],2);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
