@@ -1007,6 +1007,75 @@ for(const landMilled of [true,false]){
  assert.ok(x.field.includes(target));assert.deepEqual(x.library,library);
 }
 
+// Seasoned Cryomancer creates a reflexive trigger with one stun target per discarded nonland card.
+{
+ const s=table(),x=s.players[0];
+ const cryomancer=put(s,0,creature('Seasoned Cryomancer','{0}',2,2,
+  'When this creature enters, draw two cards, then discard two cards. When you discard one or more nonland cards this way, tap up to that many target creatures and put a stun counter on each of them.\n{3}{U}{U}, Exile this card from your graveyard: Draw two cards.'),'hand');
+ const nonland=put(s,0,elf('Discarded creature'),'hand'),land=put(s,0,forest,'hand');
+ const victim=put(s,1,elf('Stun target')),other=put(s,1,elf('Unchosen'));
+ assert.equal(kind(cryomancer),'creature');E.cast(s,0,cryomancer.id);both(s);
+ if(!s.pending)both(s);
+ assert.equal(s.pending?.mode,'discard');assert.ok(s.pending.ids.includes(nonland.id));
+ E.lookDone(s,0,[nonland.id,land.id]);
+ assert.equal(s.pending?.kind,'target');assert.equal(s.pending.kindList?.length??s.pending.ability.abilityProfile.target.length,1);
+ E.targetDone(s,0,victim.id);both(s);
+ assert.ok(x.graveyard.includes(nonland));assert.ok(victim.tapped);assert.equal(victim.counters.stun,1);assert.ok(!other.tapped);
+}
+
+// An attack with several Faeries still loots once and chooses its target after discarding.
+{
+ const s=table(),x=s.players[0];
+ const talion=put(s,0,creature("Talion's Messenger",'{2}{U}',1,3,
+  "Flying\nWhenever you attack with one or more Faeries, draw a card, then discard a card. When you discard a card this way, put a +1/+1 counter on target Faerie you control.",'Creature — Faerie Noble'));
+ const faerie=put(s,0,creature('Winged creature','{0}',2,2,'','Creature — Faerie'));
+ const other=put(s,0,elf('Non-Faerie'));
+ const discard=put(s,0,elf('Discard choice'),'hand');
+ assert.equal(kind(talion),'creature');toCombat(s);E.attack(s,0,[talion.id,faerie.id]);
+ assert.equal(s.stack.length,1);assert.ok(!s.pending);both(s);
+ E.lookDone(s,0,[discard.id]);
+ assert.deepEqual(s.pending?.ids,[talion.id,faerie.id]);
+ E.targetDone(s,0,faerie.id);both(s);
+ assert.ok(x.graveyard.includes(discard));assert.equal(faerie.counters['+1/+1'],1);assert.ok(!other.counters?.['+1/+1']);
+}
+
+// Hostile Investigator triggers for either player but only once in the same turn.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const source=put(s,0,creature('Hostile Investigator','{3}{B}',4,3,
+  'When this creature enters, target opponent discards a card.\nWhenever one or more players discard one or more cards, investigate. This ability triggers only once each turn.'));
+ put(s,1,elf('One'),'hand');put(s,1,elf('Two'),'hand');
+ const spell={name:'Force discard',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target opponent discards a card.'};
+ assert.equal(kind(source),'creature');
+ for(let i=0;i<2;i++){
+  const card=put(s,0,spell,'hand');E.cast(s,0,card.id,'player1');both(s);
+  while(s.stack.length)both(s);
+ }
+ assert.equal(y.graveyard.length,2);assert.equal(x.field.filter(c=>c.token&&/Clue/.test(c.name)).length,1);
+}
+
+// Attacking different players alone can trigger independently in a four-seat game.
+{
+ const deck=Array.from({length:99},()=>({...forest,color_identity:['G']}));
+ const decks=Array.from({length:4},(_,seat)=>[...deck,{...creature('Commander '+seat,'{G}',2,2,'','Legendary Creature — Elf'),
+  color_identity:['G'],deckSection:'commander'}]);
+ const s=E.create(decks,{mode:'manual',format:'commander',random:()=>.4});
+ for(const x of s.players){x.field=[];x.hand=[];}
+ s.phase='attack';s.active=s.priority=0;
+ const jiang=put(s,0,creature('Jiang Yanggu, Alone','{4}{R}',4,4,
+  "Menace\nWhenever a creature you control attacks a player alone, discard a card, then draw a card. Then put a +1/+1 counter on that creature for each card you've discarded this turn.",
+  'Legendary Creature — Human Berserker'));
+ const a=put(s,0,elf('Solo attacker')),b=put(s,0,elf('Group one')),c=put(s,0,elf('Group two'));
+ const d=put(s,0,elf('Other solo attacker'));
+ put(s,0,forest,'hand');
+ assert.equal(kind(jiang),'creature');
+ E.attack(s,0,[a.id,b.id,c.id,d.id],{[a.id]:'player1',[b.id]:'player2',[c.id]:'player2',[d.id]:'player3'});
+ assert.equal(s.stack.length,2);
+ for(let i=0;i<8;i++)E.pass(s,s.priority);
+ assert.deepEqual([a.counters?.['+1/+1'],d.counters?.['+1/+1']].sort(),[1,2]);
+ assert.ok(!b.counters?.['+1/+1']);assert.ok(!c.counters?.['+1/+1']);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
