@@ -1032,7 +1032,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
   }
   if(m=/^return (up to one )?target (creature|artifact|enchantment|permanent|nonland permanent) card(?: with mana value (\d+) or less)? from your graveyard to the battlefield( tapped)? with (.+) on it$/i.exec(t)){
-   const counters=readCounters(m[5].replace(/^an additional /i,'a ')),type=m[2]==='permanent'?'perm':m[2]==='nonland permanent'?'nonlandperm':m[2];
+   const counters=readCounters(m[5].replace(/^an additional /i,'a ').replace(/^(\w+) additional /i,'$1 ')),type=m[2]==='permanent'?'perm':m[2]==='nonland permanent'?'nonlandperm':m[2];
    if(counters)return {e:{t:'reanimate',tapped:!!m[4],counters},target:'gy-own-'+type+(m[3]?':mv<='+m[3]:''),optional:!!m[1]};
   }
   if(m=/^(destroy|exile|tap|untap) (up to one )?((?:other|another) )?target (.+)$/i.exec(t)){
@@ -1478,7 +1478,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     {t:'addTemporarySubtype',type:'Warrior'},{t:'pump',p:0,q:0,kw:['haste']}]);
   }
   // "… target creature …. If that creature is a Bear, put a +1/+1 counter on it." (2026-12-16)
-  {const rider=/^(.+?\.) If that creature is (?:an? ([A-Z][\w'’-]+(?:, [A-Z][\w'’-]+)*(?:,? or [A-Z][\w'’-]+)?)|(legendary|a token|attacking)), (.+?)\.$/.exec(text);
+  {const rider=/^(.+?\.) If (?:that creature is|it['’]s|that card is) (?:an? ([A-Z][\w'’-]+(?:, [A-Z][\w'’-]+)*(?:,? or [A-Z][\w'’-]+)?)(?: card)?|(legendary|a token|attacking)), (.+?)\.$/.exec(text);
    if(rider&&!/\bIf\b/.test(rider[1])){const first=effects(rider[1]),
     rest=rider[4].replace(/\bon it$/,'on target creature').replace(/^it (?:also )?/,'target creature ').replace(/^that creature /,'target creature '),
     second=effects(rest[0].toUpperCase()+rest.slice(1)+'.');
@@ -5347,6 +5347,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    if(extra.kicker&&conditional){const r=effects(conditional[1]),more=conditional[3];let dm,kicked=null,kickedTarget=r?.target;
     if(r&&conditional[2]!=='If CARDNAME was kicked'){const k=effects(more);if(extra.optCost?.startsWith('gift-')&&k&&!k.target)return {kind:'spell',instant:/\bInstant\b/.test(type),target:r.target,effects:[...r.effects,...k.effects],kicked:r.effects,kw:kwU};}
+    else if(r&&r.effects.length===1&&r.effects[0].t==='regrow'&&(dm=/^instead (?:put|return) that card (?:on)?to the battlefield( tapped)?\.?$/.exec(more)))kicked=[{...r.effects[0],t:'reanimate',tapped:!!dm[1]}];
     else if(r&&more.startsWith('instead ')){
      const subject=/^instead (?:that creature|it) (?:gets|gains) /i.test(more);
      const k=effects(subject?more.replace(/^instead (?:that creature|it) /i,'target creature '):more.slice(8));
@@ -9089,7 +9090,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const {
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
-   if(e.t==='ifTargetIs'){const live=t&&(onField(s,t.id)||t),ok=e.mine?tctl===p:live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
+   if(e.t==='ifTargetIs'){const live=t?onField(s,t.id)||t:typeof target==='string'?s.players.flatMap(y=>[...y.hand,...y.graveyard,...y.exile]).find(c=>c.id===target):null,ok=e.mine?tctl===p:live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
      e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):false);
     apply(s,p,source,[...(ok?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if((e.choose||e.may&&['regrow','reanimate','search'].includes(e.t))&&!(s.mode==='bot'&&p===1)){

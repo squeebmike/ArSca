@@ -1066,4 +1066,18 @@ for(const left of [false,true]){
  for(const v of [foe,mine]){const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,v.id);both(s);}
  assert.ok(s.players[1].exile.some(c=>c.name==='Foe'),'foe exiled');assert.ok(x.graveyard.some(c=>c.name==='Mine'),'mine dies');
 }
+// Graveyard returns: "If it's a Zombie card" rider, extra counters, kicked straight to the battlefield.
+{
+ const s=table(),x=s.players[0];x.library=Array.from({length:5},(_,i)=>creature('Lib'+i,'{1}',1,1,''));
+ const z=put(s,0,{...creature('Old Zombie','{1}',2,2,''),type_line:'Creature — Zombie'},'graveyard'),b=put(s,0,creature('Old Bear','{1}',2,2,''),'graveyard');
+ const rec=()=>put(s,0,{name:'Recruit',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Return target creature card from your graveyard to your hand. If it's a Zombie card, draw a card."},'hand');
+ let c=rec(),h=x.hand.length;E.cast(s,0,c.id,z.id);both(s);assert.equal(x.hand.length,h+1,'zombie back plus a draw');
+ c=rec();h=x.hand.length;E.cast(s,0,c.id,b.id);both(s);assert.equal(x.hand.length,h,'bear back, no draw');
+ const d=put(s,0,creature('Dead One','{1}',1,1,''),'graveyard');
+ c=put(s,0,{name:'Reawaken',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.'},'hand');
+ E.cast(s,0,c.id,d.id);both(s);assert.equal(x.field.find(f=>f.name==='Dead One')?.counters?.['+1/+1'],2);
+ const e=put(s,0,creature('Dead Two','{1}',1,1,''),'graveyard');
+ c=put(s,0,{name:'Conviction',type_line:'Instant',mana_cost:'{0}',oracle_text:'Kicker {0}\nReturn target creature card from your graveyard to your hand. If this spell was kicked, instead put that card onto the battlefield tapped.'},'hand');
+ E.cast(s,0,c.id,e.id,null,{kicked:true});both(s);const back=x.field.find(f=>f.name==='Dead Two');assert.ok(back&&back.tapped,'kicked: battlefield tapped');
+}
 console.log('deck-lab standard batch ok');
