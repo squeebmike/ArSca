@@ -1559,4 +1559,13 @@ for(const left of [false,true]){
  const r3=put(s,0,{name:'Rally3',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,r3.id,null);both(s);
  assert.equal(E.pw(sk),4);assert.ok(sk.attachedAllTypes,'all types');
 }
+// "As long as you control an artifact creature or a Plan, CARDNAME has indestructible."
+{
+ const s=table();
+ const dd=put(s,0,creature('Doom','{0}',3,3,'As long as you control an artifact creature or a Plan, CARDNAME has indestructible.'));
+ const r1=put(s,0,{name:'R1',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,r1.id,null);both(s);
+ assert.ok(!E.has(dd,'indestructible'));
+ const pl=put(s,0,{name:'Scheme',type_line:'Artifact — Plan',mana_cost:'{0}',oracle_text:''},'hand');E.cast(s,0,pl.id);both(s);
+ assert.ok(E.has(dd,'indestructible'),'Plan counts');
+}
 console.log('deck-lab standard batch ok');

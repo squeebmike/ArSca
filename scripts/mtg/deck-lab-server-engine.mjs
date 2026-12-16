@@ -3087,7 +3087,8 @@ export function createDeckLabServerEngine(){
    if(filter&&n>0)return {kind:'controlFilter',spec:JSON.parse(filter.slice(12)),n,other:/^you control another /i.test(text)};
   }
   for(const op of ['or','and'])for(const match of text.matchAll(new RegExp(' '+op+' ','ig'))){
-   const left=readCondition(text.slice(0,match.index)),right=left&&readCondition(text.slice(match.index+match[0].length));
+   const head=text.slice(0,match.index),tail=text.slice(match.index+match[0].length);
+   const left=readCondition(head),right=left&&(readCondition(tail)||/^you control /i.test(head)&&/^(?:an?|another) /i.test(tail)&&readCondition('you control '+tail));
    if(left&&right)return {kind:'logical',op,left,right};
   }
   return null;
