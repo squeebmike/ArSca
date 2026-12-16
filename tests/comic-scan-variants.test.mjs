@@ -65,3 +65,32 @@ assert.match(app, /openBarcodeScanner\(\{camera:false\}\)/, 'a gun scan opens th
 assert.match(app, /if\(opts&&opts\.camera===false\)return;/);
 
 console.log('comic scan variants: ok');
+
+// ── Scan to cart / scan to find / scan into show ──
+// The printed comic barcode said "No in-stock item matches" there while
+// Research found it: those only took an exact label match. Now a comic
+// barcode opens a cover picker (scanned cover first) and the store taps the
+// cover in hand, since some covers share a barcode.
+{
+  const handler = grab('handleCartScanValue');
+  assert.match(handler, /const covers=cartScanComicCovers\(lookupValue\);/);
+  assert.match(handler, /renderCartScanCoverPicker\(covers,lookupValue\); return;/);
+  assert.match(handler, /cartScanUseItem\(item\);/, 'labels and QR codes still add straight to the cart');
+  const use = grab('cartScanUseItem');
+  assert.match(use, /jumpToInventoryItem\(item\)/);
+  assert.match(use, /window\.WB\.entryAdd\(item\.id\)/);
+  assert.match(use, /dashAddToCart\(item\.id\);/);
+  assert.match(grab('renderCartScanCoverPicker'), /CHECK THE COVER/);
+  assert.match(grab('renderCartScanCoverPicker'), /onclick="cartScanPickCover\(/, 'inline onclick must not use all (that is document.all there)');
+  assert.ok(!/onclick="[^"]*\ball\.find/.test(grab('renderCartScanCoverPicker')));
+  assert.match(fs.readFileSync('dashboard.html', 'utf8'), /<div id="cart-scan-picker"><\/div>/);
+
+  const make = mode => new Function('all', 'window', 'inventoryItemIsSellable', 'cartScanMode',
+    grab('inventoryItemsForBarcode') + grab('cartScanComicCovers') + '\nreturn cartScanComicCovers;')(all, { ArsCaBarcode: { normalizeBarcode } }, i => i.status !== 'sold', mode);
+  const covers = make('cart');
+  assert.deepEqual(covers('75960621668000131').map(i => i.id), ['x1c', 'x1a2', 'x1b'], 'scanned cover first');
+  assert.deepEqual(covers('759606216680').map(i => i.id), ['x1a2', 'x1b', 'x1c', 'x2a'], 'main barcode only: every issue');
+  assert.deepEqual(covers('6942600405783'), [], 'not a comic: no picker');
+  assert.deepEqual(covers('WO-SKU-123'), []);
+}
+console.log('scan to cart cover check: ok');

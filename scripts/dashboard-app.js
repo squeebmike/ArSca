@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.16.1-comic-scan';
+const APP_VERSION = '2026.12.16.2-cart-scan-covers';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -30093,6 +30093,7 @@ function openCartScanModal(mode){
   cartScanMode=mode==='find'||mode==='show'?mode:'cart';
   const modal=document.getElementById('cart-scan-modal');
   if(!modal) return;
+  clearCartScanCoverPicker();
   const titleEl=document.getElementById('cart-scan-title');
   const descEl=document.getElementById('cart-scan-desc');
   if(titleEl) titleEl.textContent=cartScanMode==='find'?'SCAN TO FIND':cartScanMode==='show'?'SCAN INTO SHOW':'SCAN TO CART';
@@ -30186,11 +30187,23 @@ async function handleCartScanValue(rawValue){
   // A show can sell anything still sellable (a received FOC book, a presale
   // copy); the cart only takes in-stock items.
   const item=(all||[]).find(i=>(cartScanMode==='show'?inventoryItemIsSellable(i):i.status==='in_stock')&&labelBarcodeValue(i)===lookupValue);
+  // Store ask: scanning the barcode printed ON a comic said "not in
+  // inventory" here while Research found it. A gun or camera often reads
+  // only the 12-digit part, and some publishers print one barcode on two
+  // covers -- so a comic barcode always opens a cover picker (the scanned
+  // cover first) and the store taps the cover in hand to confirm.
+  const covers=cartScanComicCovers(lookupValue);
+  if(covers.length&&(!item||covers.includes(item))){ renderCartScanCoverPicker(covers,lookupValue); return; }
   if(!item){
     setCartScanStatus('No in-stock item matches that barcode.','var(--red)');
     if(log)log.innerHTML=`<div style="color:var(--red)">✕ No match for "${escHtml(lookupValue)}"</div>`+log.innerHTML;
     return;
   }
+  cartScanUseItem(item);
+}
+function cartScanUseItem(item){
+  const log=document.getElementById('cart-scan-log');
+  clearCartScanCoverPicker();
   if(cartScanMode==='find'){
     jumpToInventoryItem(item);
     return;
@@ -30207,6 +30220,31 @@ async function handleCartScanValue(rawValue){
   showCartScanPokeball();
   setCartScanStatus('Added: '+item.name,'var(--g)');
   if(log)log.innerHTML=`<div style="color:var(--g)">✓ ${escHtml(item.name)}</div>`+log.innerHTML;
+}
+// The comic covers in stock that a scanned barcode could be: same 12-digit
+// series code, and the same issue when the 5-digit add-on was read. Empty for
+// anything that is not a comic barcode (labels, QR codes, sealed product).
+function cartScanComicCovers(value){
+  const n=window.ArsCaBarcode?.normalizeBarcode?.(value);
+  if(!n||!n.upcA)return [];
+  const sellable=i=>cartScanMode==='show'?inventoryItemIsSellable(i):i.status==='in_stock';
+  const comic=i=>[i.upc,i.barcode,i.raw?.upc].some(v=>{const d=String(v||'').replace(/\D/g,'');return d.length===17&&d.startsWith(n.upcA);});
+  return inventoryItemsForBarcode(n).filter(i=>sellable(i)&&comic(i));
+}
+// Inline onclick runs with document in scope, where `all` is document.all,
+// so the picked id is looked up here instead.
+function cartScanPickCover(id){const item=(all||[]).find(x=>String(x.id)===String(id));if(item)cartScanUseItem(item);}
+function clearCartScanCoverPicker(){const el=document.getElementById('cart-scan-picker');if(el)el.innerHTML='';}
+function renderCartScanCoverPicker(items,scanned){
+  const host=document.getElementById('cart-scan-picker');if(!host)return;
+  const digits=String(scanned||'').replace(/\D/g,'');
+  const verb=cartScanMode==='find'?'find it':cartScanMode==='show'?'add it to the show':'add it to the cart';
+  host.innerHTML=`<div style="font:700 10px var(--font-mono);color:var(--gold);letter-spacing:.5px;margin:8px 0 6px">CHECK THE COVER · tap the one in your hand to ${verb}${digits.length<17?' <span style="color:var(--dim)">(only the main barcode was read, so every issue in stock is shown)</span>':''}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">`+items.map(i=>{
+    const exact=digits.length===17&&String(i.upc||'').replace(/\D/g,'')===digits;
+    const img=inventoryImageUrl(i);
+    return `<button type="button" class="hbtn" style="display:grid;gap:4px;padding:6px;text-align:left;min-height:44px;${exact?'border-color:var(--g);box-shadow:0 0 0 2px var(--g) inset':''}" onclick="cartScanPickCover(${escHtml(JSON.stringify(String(i.id)))})">${img?`<img src="${escHtml(img)}" alt="" loading="lazy" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px">`:'<div style="aspect-ratio:2/3;display:grid;place-items:center;color:var(--dim);font-size:9px">NO PICTURE</div>'}<span style="font-size:9px;line-height:1.3;color:var(--text);white-space:normal">${exact?'<b style="color:var(--g)">SCANNED · </b>':''}${escHtml(i.name||'Comic')}</span><span style="font-size:9px;color:var(--dim)">${Number(inventoryAvailableQuantity(i)||0)} in stock</span></button>`;
+  }).join('')+'</div>';
+  setCartScanStatus(items.length===1?'Is this the cover? Tap it to confirm.':items.length+' covers match that barcode. Tap the one in your hand.','var(--gold)');
 }
 
 // Scan-to-find: instead of adding to a cart, clears any filter that would
