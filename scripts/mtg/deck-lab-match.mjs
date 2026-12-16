@@ -2839,6 +2839,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^a creature died under your control this turn$/i.test(text))return {kind:'ownCreatureDied'};
   if(m=/^you['’]ve cast a spell with mana value (\d+) or greater this turn$/i.exec(text))return {kind:'bigCast',n:Number(m[1])};
   if(/^you['’]ve cast another spell this turn$/i.test(text))return {kind:'castCount',n:2};
+  if(m=/^you have fewer than (two|three|four|five|six|seven) cards in hand$/i.exec(text))return {kind:'handLimit',n:num(m[1])-1,minimum:false};
+  if(/^you sacrificed one or more permanents this turn$/i.test(text))return {kind:'sacrificedThisTurn',type:'permanent'};
+  if(/^CARDNAME attacked this combat$/i.test(text))return {kind:'selfAttacked'};
+  if(/^(?:CARDNAME|it|they) (?:is|are|['’]re|['’]s) not a token$/i.test(text))return {kind:'sourceNotToken'};
+  if(/^a creature died under an opponent['’]s control this turn$/i.test(text))return {kind:'oppCreatureDied'};
+  if(/^CARDNAME is suspected$/i.test(text))return {kind:'sourceSuspected'};
   if(/^an opponent (?:was|has been) dealt noncombat damage this turn$/i.test(text))return {kind:'oppNoncombatHurt'};
   if(m=/^(?:it|CARDNAME|they) (?:hasn['’]t|haven['’]t) dealt (combat )?damage yet$/i.exec(text))return {kind:'neverDealt',combat:!!m[1]};
   if(/^you['’]ve put one or more \+1\/\+1 counters on CARDNAME this turn$/i.test(text))return {kind:'counterPut',self:true};
@@ -11105,6 +11111,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'selfPowerAtMost': return !!source&&pw(source)<=cond.n;
    case 'oppNoncombatHurt': return s.players.some(o=>o!==x&&o.noncombatHurtTurn===s.turn);
    case 'neverDealt': return !!source&&!(cond.combat?source.dealtCombatEver:source.dealtDamageEver);
+   case 'sourceNotToken': return !!source&&!source.token;
+   case 'oppCreatureDied': return s.players.some(o=>o!==x&&o.creaturesDied?.turn===s.turn);
+   case 'sourceSuspected': return !!onField(s,source?.id)?.suspected;
    case 'bigCast': return x.bigCast?.turn===s.turn&&x.bigCast.mv>=cond.n;
    case 'counterPut': return cond.self?source?.counterPutTurn===s.turn:x.counterCreatureTurn===s.turn;
    case 'yourMain': return s.active===p&&/^main/.test(s.phase);

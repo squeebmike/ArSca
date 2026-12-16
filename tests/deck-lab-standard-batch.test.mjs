@@ -879,4 +879,17 @@ for(const left of [false,true]){
  for(let i=0;i<40&&s.phase!=='main2';i++)step();
  E.check(s);assert.ok(!E.has(guard,'hexproof'),'dealt damage');
 }
+// "if you have fewer than three cards in hand", "if a creature died under an opponent's control this turn".
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<5;i++)put(s,0,{name:'Card',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'library');
+ const a=put(s,0,creature('Thin','{0}',1,1,'When CARDNAME enters, if you have fewer than three cards in hand, draw a card.'),'hand');
+ const b=put(s,0,creature('Grim','{0}',1,1,"When CARDNAME enters, if a creature died under an opponent's control this turn, you gain 3 life."),'hand');
+ const h0=x.hand.length;E.cast(s,0,a.id);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,h0,'drew with small hand');
+ const life=x.life;E.cast(s,0,b.id);while(s.stack.length)both(s);assert.equal(x.life,life,'no death yet');
+ y.creaturesDied={turn:s.turn,n:1};
+ const c=put(s,0,creature('Grim','{0}',1,1,"When CARDNAME enters, if a creature died under an opponent's control this turn, you gain 3 life."),'hand');
+ E.cast(s,0,c.id);while(s.stack.length)both(s);assert.equal(x.life,life+3,'opponent creature died');
+}
 console.log('deck-lab standard batch ok');
