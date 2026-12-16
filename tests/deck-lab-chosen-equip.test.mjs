@@ -57,6 +57,75 @@ const toCombat=s=>{while(s.phase!=='attack')both(s);};
 const elf=(n='Elf',p=2,t=2)=>creature(n,'{1}{G}',p,t);
 const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Goblin');
 
+// Cast watchers distinguish a spell's caster from their controller and count the right spells.
+{
+ const s=table(),human=s.players[0],foe=s.players[1];
+ const lizard=put(s,0,creature('Magebane Lizard','{1}{R}',1,4,"Whenever a player casts a noncreature spell, this creature deals damage to that player equal to the number of noncreature spells they've cast this turn."));
+ const raptor=put(s,1,creature('Scytheclaw Raptor','{2}{R}',4,3,"Whenever a player casts a spell, if it's not their turn, this creature deals 4 damage to them."));
+ assert.notEqual(kind(lizard),'manual');assert.notEqual(kind(raptor),'manual');
+ const instant={name:'Study Notes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'};
+ const cast=(p,card)=>{s.priority=p;const play=put(s,p,card,'hand');E.cast(s,p,play.id);while(s.stack.length)both(s);};
+ const life=human.life,oppLife=foe.life;
+ cast(0,instant);
+ cast(0,creature('Young Recruit','{0}',1,1));
+ cast(0,instant);
+ assert.equal(human.life,life-3);
+ cast(1,instant);
+ assert.equal(foe.life,oppLife-5,'the off-turn caster takes both penalties, even when they control the Raptor');
+}
+
+{
+ const s=table(),x=s.players[0],before=x.life;
+ put(s,0,creature('Magebane Lizard','{1}{R}',1,4,"Whenever a player casts a noncreature spell, this creature deals damage to that player equal to the number of noncreature spells they've cast this turn."));
+ const notes={name:'Study Notes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'};
+ const first=put(s,0,notes,'hand'),second=put(s,0,notes,'hand');
+ E.cast(s,0,first.id);E.cast(s,0,second.id);
+ while(s.stack.length)both(s);
+ assert.equal(x.life,before-4,'each trigger counts both spells when it resolves');
+}
+
+{
+ const s=table(),x=s.players[0];
+ const ally=put(s,0,elf('Original Elf'));
+ const march=put(s,0,{name:'March of the World Ooze',type_line:'Enchantment',mana_cost:'{0}',
+  oracle_text:"Creatures you control have base power and toughness 6/6 and are Oozes in addition to their other types.\nWhenever an opponent casts a spell, if it's not their turn, you create a 3/3 green Elephant creature token."},'hand');
+ E.cast(s,0,march.id);both(s);
+ assert.equal(E.pw(ally),6);
+ assert.equal(E.tg(ally),6);
+ const opponentCast=put(s,1,{name:'Study Notes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ s.priority=1;E.cast(s,1,opponentCast.id);while(s.stack.length)both(s);
+ const token=x.field.find(c=>c.token);assert.ok(token);
+ assert.equal(E.pw(token),6);assert.equal(E.tg(token),6);
+ assert.ok(token.attachedSubtypes.includes('Ooze'));assert.match(token.type_line,/\bElephant\b/);
+}
+
+for(const discard of [true,false]){
+ const s=table(),x=s.players[0],before=x.life;
+ const enchantment=put(s,1,{name:'Painful Quandary',type_line:'Enchantment',mana_cost:'{3}{B}{B}',
+  oracle_text:'Whenever an opponent casts a spell, that player loses 5 life unless they discard a card.'});
+ const spare=put(s,0,forest,'hand');
+ const spell=put(s,0,{name:'Study Notes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ assert.notEqual(kind(enchantment),'manual');E.cast(s,0,spell.id);both(s);
+ assert.equal(s.pending?.controller,0);assert.deepEqual(s.pending?.ids,[spare.id]);
+ E.lookDone(s,0,discard?[spare.id]:[]);both(s);
+ assert.equal(x.life,before-(discard?0:5));assert.equal(x.graveyard.includes(spare),discard);
+}
+
+// The second spell creates a Zombie, and each later Zombie counts the other entries that turn.
+{
+ const s=table(),x=s.players[0];
+ const geralf=put(s,0,creature('Geralf, the Fleshwright','{2}{U}',2,3,
+  'Whenever you cast a spell during your turn other than your first spell that turn, create a 2/2 blue and black Zombie Rogue creature token.\nWhenever a Zombie you control enters, put a +1/+1 counter on it for each other Zombie that entered the battlefield under your control this turn.'));
+ assert.notEqual(kind(geralf),'manual');
+ const spell={name:'Study Notes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'};
+ for(let i=0;i<3;i++){
+  const notes=put(s,0,spell,'hand');E.cast(s,0,notes.id);while(s.stack.length)both(s);
+  const tokens=x.field.filter(c=>c.token);
+  assert.equal(tokens.length,i);
+  if(i>0)assert.equal(tokens.at(-1).counters?.['+1/+1']||0,i-1);
+ }
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);

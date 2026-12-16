@@ -323,7 +323,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(target)return {target,optional:!!m[1],e:{t:'airbend'}};
   }
   if(m=/^earthbend (\d+)$/i.exec(t))return {target:permanentTarget('land you control'),e:{t:'earthbend',n:Number(m[1])}};
-  if(/^recruit$/i.test(t))return {e:{t:'recruit'}};
+  if(/^(?:you )?recruit$/i.test(t))return {e:{t:'recruit'}};
   if(/^you become the monarch$/i.test(t))return {e:{t:'becomeMonarch'}};
   if(/^CARDNAME can attack this turn as though it didn['’]t have defender$/i.test(t))
    return {e:{t:'pump',p:0,q:0,kw:['ignore-defender'],self:true}};
@@ -2336,6 +2336,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   const payOrBlight=new RegExp('^You may pay '+COST+'\\. If you don[’\']t, blight (\\d+)\\.?$','i').exec(text);
   if(payOrBlight)return {target:null,effects:[{t:'payOffer',cost:payOrBlight[1],life:0,reward:{effects:[]},decline:[{t:'blight',n:Number(payOrBlight[2])}]}]};
+  const discardOrLose=/^that player loses (\d+) life unless they discard a card\.?$/i.exec(text);
+  if(discardOrLose)return {target:null,effects:[{t:'offer',payer:'that',discard:true,reward:{text:'Discard a card.',effects:[]},
+   decline:[{t:'lifeSeat',n:Number(discardOrLose[1])}]}]};
   const lifeUnless=/^(target|each) opponent loses? (\d+) life unless (?:they|that player) (.+?)\.?$/i.exec(text);
   const damageUnless=/^each opponent may (.+?)\. (?:Then )?(?:CARDNAME|it) deals (?:(\d+) damage|damage equal to (?:its|CARDNAME['’]s) power) to each opponent who didn['’]t(?: sacrifice a permanent or discard a card this way)?\.?$/i.exec(text);
   const penalty=lifeUnless||damageUnless;
@@ -3131,6 +3134,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever you draw your second card each turn, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'youDraw',nth:2,r:{...r,text:line}});}
   if(/^Whenever a Dragon you control enters(?: the battlefield)?, put a \+1\/\+1 counter on CARDNAME\. Until end of turn, CARDNAME becomes a Dragon in addition to (?:its|his|her) other types and gains flying\.$/.test(line))
    return hook({on:'enterWatch',types:['Dragon'],r:{text:line,effects:[{t:'dragonArrival'}]}});
+  if(m=/^Whenever an? ([A-Z][a-z]+) you control enters(?: the battlefield)?, put a \+1\/\+1 counter on it for each other \1 that entered the battlefield under your control this turn\.$/.exec(line))
+   return hook({on:'enterWatch',types:[m[1]],r:{text:line,effects:[{t:'counters',n:COUNT,entered:true,
+    countSpec:{measure:'subtype-arrivals',subtype:m[1]}}]}});
   if(m=/^Whenever (?:(CARDNAME or )?another |an? )?(nontoken )?(creature or artifact|artifact or creature|artifact and\/or creature|[A-Z][a-z]+|[a-z]+) you control enters(?: the battlefield)?, (.+)$/.exec(line)){
    const types=m[3].split(/ (?:or|and\/or) /),other=/^Whenever another /.test(line);
    const named=m[4].replace(/^(?:it|that creature) explores\.$/,'Entered creature explores.').replace(/^(Put .+ on) (?:it|that creature)\.$/,'$1 the entering creature.');
@@ -3313,11 +3319,20 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r)return hook({on:'filteredCast',scope:actor.startsWith('you')?'own':actor.startsWith('an opponent')?'opp':null,
     spec,nth:['first','second','third','fourth'].indexOf(ordinal)+1,limit:null,r:{...r,text:line}});
   }
-  if(m=/^Whenever (you cast|a player casts|an opponent casts) (?:an? )?(?:(.+?) )?spell(?: with mana value (\d+)(?: or (greater|less))?)?(?: from (your hand|their hand|your library|the top of your library|your graveyard|a graveyard|exile|anywhere other than your hand))?( during (?:your|an opponent['’]s) turn)?, (.+)$/.exec(line)){
-   const [,actor,kind,limit,order,zone,phase,body]=m;
-   const spec=kind&&cardSpec(kind+' card'),r=(!kind||spec)&&effects(body.replace(/^they /i,'That player '));
-   if(r)return hook({on:'filteredCast',scope:actor==='you cast'?'own':actor==='an opponent casts'?'opp':null,
-    spec,limit:limit==null?null:Number(limit),order,zone,phase,r:{...r,text:line}});
+  if(m=/^(?:[\p{L}\p{N} '!?’-]+ — )?Whenever (you cast|a player casts|an opponent casts) (?:an? )?(?:(.+?) )?spell(?: with mana value (\d+)(?: or (greater|less))?)?(?: from (your hand|their hand|your library|the top of your library|your graveyard|a graveyard|exile|anywhere other than your hand))?( during (?:your|an opponent['’]s) turn)?( other than your first spell that turn)?, (.+)$/u.exec(line)){
+   const [,actor,kind,limit,order,zone,phase,afterFirst,body]=m;
+   const spec=kind&&cardSpec(kind+' card');
+   if(!kind||spec){
+    const offTurn=/^if it['’]s not their turn, (.+)$/.exec(body);
+    const underpaid=/^if the amount of mana spent to cast it was less than its mana value, (.+)$/.exec(body);
+    const counted=/^CARDNAME deals damage to that player equal to the number of (.+?) spells they['’]ve cast this turn\.$/.exec(body);
+    const count=counted&&cardSpec(counted[1]+' card');
+    const action=(offTurn?.[1]||underpaid?.[1]||body).replace(/^they /i,'That player ').replace(/^CARDNAME deal /,'CARDNAME deals ');
+    const r=count?{effects:[{t:'damage',who:'that',n:COUNT,countSpec:{measure:'caster-spells',spec:count}}]}:effects(action);
+    if(r)return hook({on:'filteredCast',scope:actor==='you cast'?'own':actor==='an opponent casts'?'opp':null,
+     spec,limit:limit==null?null:Number(limit),order,zone,phase,afterFirst:!!afterFirst,offTurn:!!offTurn,underpaid:!!underpaid,
+     r:{...r,text:line}});
+   }
   }
   if(m=/^Whenever you (earthbend|airbend), (.+)$/.exec(line)){
    const r=effects(m[2]);if(r)return hook({on:m[1]+'Event',r:{...r,text:line}});
@@ -4377,6 +4392,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Creature spells you cast with power (\d+) or greater cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'creature',pow:Number(mm[1]),n:Number(mm[2])};return false;}
    if(mm=/^Aura and Equipment spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'aura-equip',n:Number(mm[1])};return false;}
    if(mm=/^(White|Blue|Black|Red|Green) spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={color:{White:'W',Blue:'U',Black:'B',Red:'R',Green:'G'}[mm[1]],n:Number(mm[2])};return false;}
+   if(mm=/^Creatures you control have base power and toughness (\d+)\/(\d+) and are ([A-Z][a-z]+)s in addition to their other types\.$/.exec(l)){
+    extra.teamBase={p:Number(mm[1]),q:Number(mm[2]),subtype:mm[3]};return false;
+   }
    if(/^Creatures you control have base power and toughness each equal to the number of creatures you control\.$/.test(l)){
     extra.teamBase={count:true};return false;
    }
@@ -6181,6 +6199,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  const fieldOccurrence=(id,entry)=>id+'@'+(entry??'');
  function countOf(s,x,sp,source){
+  if(sp.measure==='caster-spells'){
+   const history=s.players[s.thatPlayer]?.castHistory;
+   return history?.turn===s.turn?history.cards.filter(card=>cardMatchesSpec(card,sp.spec)).length:0;
+  }
+  if(sp.measure==='subtype-arrivals')return x.permArrivals?.turn===s.turn?
+   (x.permArrivals.records||[]).filter(record=>record.entry!==sp.exclude&&(record.all||record.subtypes.includes(sp.subtype))).length:0;
   if(sp.measure==='permanentColors')return new Set(x.field.flatMap(cardColors)).size;
   if(sp.measure==='attackers')return s.attackers.filter(id=>{
    const c=onField(s,id);return c&&isCreature(c)&&(!sp.own||x.field.includes(c))&&(!sp.subtype||subtype(c,sp.subtype));
@@ -6278,6 +6302,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const c of creatures){
      if(rule.enchanted&&(c===source||!x.field.some(a=>a.attachedTo===c.id&&support(a).kind==='aura')))continue;
      if(rule.kw?.length)(c.fieldBaseKw||=[]).push(...rule.kw);
+     if(rule.subtype)(c.attachedSubtypes||=[]).push(rule.subtype);
      if(!c.fieldBase||c.fieldBase.stamp<=stamp)c.fieldBase={p:rule.count?creatures.length:rule.p,q:rule.count?creatures.length:rule.q,stamp};
     }
    }
@@ -7580,7 +7605,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(original){
    const castMV=stackManaValue(original);
    for(const {f,h} of hooksOf(x,'spellManaValue'))if(castMatches(h.kind,c,kicked))queueRulesTrigger(s,p,f,bindEvent(h.r,null,castMV,p));
-   const view={...c,type_line:spellTypes(c),card_faces:null,cmc:castMV,colors:spellColors};
+   const view={...c,type_line:prof.fusedTypes||prof.isAdventure?types:sourceTypes(c),card_faces:null,cmc:castMV,colors:spellColors};
    const history=x.castHistory?.turn===s.turn?x.castHistory.cards:[];
    const publicSpell={type_line:view.type_line,cmc:castMV,colors:spellColors,mana_cost:costOf(c)};
    history.push(publicSpell);x.castHistory={turn:s.turn,cards:history};
@@ -7592,6 +7617,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      'your library':'library','the top of your library':'library',exile:'exile','anywhere other than your hand':'not-hand'};
     if(h.zone&&(zones[h.zone]==='not-hand'?fromZone==='hand':zones[h.zone]!==fromZone))continue;
     if(h.phase&&(h.phase===' during your turn')!==(s.active===seat))continue;
+    if(h.offTurn&&s.active===p||h.underpaid&&(pay.manaSpent||0)>=castMV||h.afterFirst&&history.length<2)continue;
     queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:p});
    }
    x.castColors={turn:s.turn,colors:[...new Set([...(x.castColors?.turn===s.turn?x.castColors.colors:[]),...spellColors])]};
@@ -11182,7 +11208,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(p!==s.active&&support(c).vehicleOtherTurns)c.vehicleTurnActive=true;
  if(c.searchEntryCounters){addCounters(s,c,{'+1/+1':c.searchEntryCounters});delete c.searchEntryCounters;}
  if(isCreature(c)){const x=s.players[p];if(x.creatureArrivals?.turn!==s.turn)x.creatureArrivals={turn:s.turn,ids:[]};x.creatureArrivals.ids.push(c.id);}
- {const x=s.players[p];if(x.permArrivals?.turn!==s.turn)x.permArrivals={turn:s.turn,types:[]};x.permArrivals.types.push(sourceTypes(c));}
+
+ const arrivals=s.players[p].permArrivals?.turn===s.turn?s.players[p].permArrivals:
+  (s.players[p].permArrivals={turn:s.turn,types:[]});
+ arrivals.types.push(sourceTypes(c));
  const counted=support(c).countedArrival;
  if(counted){
   const controller=s.players[p],before={...controller,field:controller.field.filter(f=>f!==c)};
@@ -11196,6 +11225,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  applyArrivalDecisions(s,p,c,decisions);
  recordArtifactArrival(s,p,c);
  if(mustEnterTapped(s,p,c,event))c.tapped=true;if(c.role)c.roleStamp=(s.continuousSerial=(s.continuousSerial||0)+1);c.fresh=true;c.enteredTurn=s.turn;c.entrySerial=(s.entrySerial=(s.entrySerial||0)+1);
+ const subtypeGrants=isCreature(c)?s.players[p].field.map(f=>support(f).teamBase?.subtype).filter(Boolean):[];
+ (arrivals.records||=[]).push({entry:c.entrySerial,all:has(c,'changeling'),
+  subtypes:[...(sourceTypes(c).split(' — ')[1]||'').split(/\s+/).filter(Boolean),...subtypeGrants,
+   ...(c.isChosen?[c.chosenType]:[])]});
  startEngines(s,p,c);
  const lifecycle=support(c),wasCast=cast&&!origin?.spellCopy,entryRule=lifecycle.entryCounterRule;
  if(entryRule&&(entryRule.hand?wasCast&&origin?.fromHand:entryRule.castOnly?wasCast:meetsCondition(s,p,c,entryRule.cond,cast)))
@@ -11306,8 +11339,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(!deferComparisons)queueEntryComparisons(s,p,c);
  for(const {f,h} of hooksOf(s.players[p],'enterWatch')){
   const self=h.self&&f===c;
-  if(!self&&(h.other&&f===c||h.nontoken&&c.token||!h.types.some(t=>permIs(c,[t.toLowerCase()])||/^[A-Z]/.test(t)&&subtype(c,t))))continue;
-  const r=h.r,fx=r.effects.map(e=>e.t==='dragonArrival'?{...e,entry:f.entrySerial}:e.entered?{...e,subject:c.id}:e);
+  if(!self&&(h.other&&f===c||h.nontoken&&c.token||!h.types.some(t=>permIs(c,[t.toLowerCase()])||
+   /^[A-Z]/.test(t)&&(subtype(c,t)||subtypeGrants.includes(t)))))continue;
+  const r=h.r,fx=r.effects.map(e=>e.t==='dragonArrival'?{...e,entry:f.entrySerial}:
+   e.entered?{...e,subject:c.id,entry:c.entrySerial,...(e.countSpec?.measure==='subtype-arrivals'?
+    {countSpec:{...e.countSpec,exclude:c.entrySerial}}:{})}:e);
   queueRulesTrigger(s,p,f,{...r,effects:fx});
  }
  for(const r of support(c).conditional||[])if(r.phase==='arrival'&&meetsCondition(s,p,c,r.cond,cast))queueRulesTrigger(s,p,c,{...r,cast});if(support(c).enterPrepared&&support(c).prepare&&!c.prepared){c.prepared=true;log(s,c.name+' enters prepared.');}if(support(c).chooseType&&!c.chosenType){c.chosenType=bestTribe(s,p);if(support(c).chosenSelf)c.isChosen=true;log(s,c.name+': '+(p?who(s,p)+' chooses ':'you choose ')+c.chosenType+'.');}
