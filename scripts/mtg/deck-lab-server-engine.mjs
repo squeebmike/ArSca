@@ -391,6 +391,7 @@ export function createDeckLabServerEngine(){
    return {e:{t:'damage',landCount:true},target:'creature'};
   if(m=/^CARDNAME deals (\d+) damage to you$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:'you'}};
   if(m=/^CARDNAME deals (\d+) damage to target creature (?:an opponent controls|you don't control)$/i.exec(t))return {e:{t:'damage',n:Number(m[1])},target:'creature-opp'};
+  if(m=/^CARDNAME deals (\d+) damage to each creature except for tokens you control$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:'creatures',notOwnTokens:true}};
   if(m=/^CARDNAME deals (\d+) damage to each (creature|player|creature your opponents control|creature you don't control)$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:/^player/i.test(m[2])?'players':/opponents|don't/i.test(m[2])?'their-creatures':'creatures'}};
   if(/^target creature deals damage (?:to itself equal to its power|equal to its power to itself)$/i.test(t))return {e:{t:'selfPowerDamage'},target:'creature'};
   if(m=/^CARDNAME deals damage equal to its power to (any target|target creature(?: or planeswalker)?|each opponent)$/i.exec(t)){
@@ -861,6 +862,7 @@ export function createDeckLabServerEngine(){
   if(m=/^its controller may search their library for a basic land card, put (?:it|that card) onto the battlefield( tapped)?, then shuffle$/i.exec(t))return {e:{t:'ctlLand',tapped:!!m[1]}};
   if(m=/^(?:its|that creature['’]s|that permanent['’]s) controller creates (.+)$/i.exec(t)){const r=effect('create '+m[1]);if(r&&!r.target)return {e:{t:'ctlDo',e:r.e}};}
   if(m=/^(?:its|that creature['’]s|that permanent['’]s) controller (manifests dread|investigates|scries \w+|surveils \w+|mills \w+ cards?)$/i.exec(t)){const r=effect(m[1].replace(/^(\w+?)(?:ie)?s\b/,(w,b)=>/ies$/.test(w)?b+'y':b));if(r&&!r.target)return {e:{t:'ctlDo',e:r.e}};}
+  if(m=/^return (another|a) (permanent|nonland permanent) you control to its owner['’]s hand$/i.exec(t))return {e:{t:'returnByColor',colors:null,perm:m[2].toLowerCase(),other:m[1].toLowerCase()==='another'}};
   if(m=/^return a (?:(white|blue|black|red|green) )?creature you control to its owner['’]s hand$/i.exec(t))
    return {e:{t:'returnByColor',colors:m[1]?[COLOR_OF[m[1].toLowerCase()]]:null}};
   if(/^return a land you control to its owner['’]s hand$/i.test(t))return {e:{t:'bounceLand'}};
@@ -1434,6 +1436,7 @@ export function createDeckLabServerEngine(){
    .replace(/(token(?: with [^,.]+)?), then (creatures you control get )/,(_,a,c)=>a+'. '+c[0].toUpperCase()+c.slice(1))
    .replace(/(^|\. )([Ss]urveil|[Ss]cry) (\d+), then ([a-z])/g,(_,a,k,n,c)=>a+k+' '+n+'. '+c.toUpperCase())
    .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
+   .replace(/^(CARDNAME gets [+-]X\/[+-](?:X|0) until end of turn, where X is )its (power|toughness)\./,"$1CARDNAME's $2.")
    .replace(/(^|, )([Uu]p to one) other target (creature|permanent|nonland permanent|artifact)\b(?![^.]*\. [^.]*\btarget\b)/,'$1$2 target other $3')
    .replace(/(target (?:permanent|creature|artifact|nonland permanent) an opponent controls\.) They create /,'$1 Its controller creates ')
    .replace(/(^|, )(each opponent|target opponent) sacrifices (an? [^,.]+? of their choice), then sacrifices (an? [^,.]+? of their choice)\.$/i,(_,a,w,x,y)=>a+w+' sacrifices '+x+'. '+w[0].toUpperCase()+w.slice(1)+' sacrifices '+y+'.')
@@ -10435,7 +10438,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='adapt'){const me=onField(s,source.source||source.id);if(me&&!(me.counters?.['+1/+1']>0)){addCounters(s,me,{'+1/+1':e.n});log(s,me.name+' adapts.');}continue;}
    if(e.t==='returnByColor'){
-    const candidates=s.players[p].field.filter(c=>isCreature(c)&&(!e.colors||colorsOf(c).some(color=>e.colors.includes(color))));
+    const candidates=s.players[p].field.filter(c=>(e.perm?!(e.other&&c.id===source.id)&&!(e.perm==='nonland permanent'&&isLand(c)):isCreature(c))&&(!e.colors||colorsOf(c).some(color=>e.colors.includes(color))));
     if(!candidates.length)continue;
     if(candidates.length===1||s.mode==='bot'&&p===1){
      const c=candidates.sort((a,b)=>Number(!a.token)-Number(!b.token)||pw(a)-pw(b))[0];
@@ -10989,7 +10992,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const [i,x] of s.players.entries()){
      if(x.eliminated||e.who==='their-creatures'&&i===p||e.who==='defending-creatures'&&i!==s.defOf?.[source.id])continue;
      if(e.who==='creatures-and-players')damagePlayer(s,i,e.n,source,p);
-     for(const c of x.field)if(isCreature(c)&&(e.who!=='attacking-creatures'||s.attackers.includes(c.id))&&(!e.grounded||!has(c,'flying'))&&(!e.flying||has(c,'flying')))c.damage+=remainingDamage(s,c,e.n,source,p);
+     for(const c of x.field)if(isCreature(c)&&!(e.notOwnTokens&&i===p&&c.token)&&(e.who!=='attacking-creatures'||s.attackers.includes(c.id))&&(!e.grounded||!has(c,'flying'))&&(!e.flying||has(c,'flying')))c.damage+=remainingDamage(s,c,e.n,source,p);
     }
     continue;
    }

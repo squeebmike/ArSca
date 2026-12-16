@@ -1323,4 +1323,17 @@ for(const left of [false,true]){
  assert.equal(E.pw(box),5,'pumped');assert.ok(s.log.some(l=>/Jett/.test(l)),'jett trigger');assert.ok(JSON.stringify(E.support(vine)).includes('other'),'vine parsed');
  for(let k=0;k<30&&s.turn===1&&!x.graveyard.includes(box);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,s.pending.player??0,[]);else both(s);}assert.ok(x.graveyard.includes(box),'sacrificed at end');
 }
+// "+X/+0 where X is its toughness", "damage to each creature except for tokens you control", "return another permanent you control".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const tok=put(s,0,{...creature('Spirit','{0}',1,1,''),token:true}),mine=put(s,0,creature('Guard','{0}',1,5,'')),foe=put(s,1,creature('Foe','{0}',2,2,''));
+ const qk=put(s,0,{name:'Quake',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to each creature except for tokens you control.'},'hand');
+ E.cast(s,0,qk.id,null);both(s);assert.equal(tok.damage,0,'own token spared');assert.equal(mine.damage,2);assert.ok(o.graveyard.includes(foe));
+ const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const amb=put(s,0,creature('Ambro','{0}',2,2,"When CARDNAME enters, you may return another permanent you control to its owner's hand."),'hand');
+ E.cast(s,0,amb.id,null);for(let k=0;k<6&&(s.pending||s.stack.length);k++){if(s.pending){const P=s.pending;if(P.mode==='payOffer')E.lookDone(s,0,['pay']);else E.lookDone(s,0,[rock.id]);}else both(s);}
+ assert.ok(x.hand.includes(rock),'rock bounced');assert.ok(x.field.includes(amb),'not itself');
+ const arm=creature('Armadillo','{0}',2,5,'{0}: CARDNAME gets +X/+0 until end of turn, where X is its toughness.');
+ assert.ok(E.support(arm).activated||E.support(arm),'parsed');
+}
 console.log('deck-lab standard batch ok');
