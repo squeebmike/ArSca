@@ -173,6 +173,44 @@ for(const discard of [true,false]){
  assert.ok(x.graveyard.includes(garruk));assert.ok(x.exile.includes(controlled));assert.ok(!y.exile.includes(controlled));
 }
 
+// Effect-based replacement multiplies different counters, but a loyalty cost stays fixed.
+{
+ const s=table(),x=s.players[0];
+ const season={name:'Doubling Season',type_line:'Enchantment',mana_cost:'{0}',
+  oracle_text:'If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.\nIf an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead.'};
+ assert.notEqual(kind(season),'manual');
+ put(s,0,season);put(s,0,season);
+ const walker=put(s,0,{name:'Gatekeeper',type_line:'Legendary Planeswalker — Test',mana_cost:'{0}',loyalty:'3',
+  oracle_text:'+1: You gain 2 life.'},'hand');
+ E.cast(s,0,walker.id);both(s);
+ assert.equal(walker.counters.loyalty,12);
+ E.activate(s,0,walker.id,0);both(s);
+ assert.equal(walker.counters.loyalty,13);
+ const printed=put(s,0,creature('Young Guardian','{0}',1,1,'This creature enters with a +1/+1 counter on it.'),'hand');
+ E.cast(s,0,printed.id);both(s);
+ assert.equal(printed.counters['+1/+1'],4,'a printed entry counter is multiplied once per enchantment');
+ const blocked=put(s,0,elf('Dormant Elf'));
+ const instant=put(s,1,{name:'Deep Sleep',type_line:'Instant',mana_cost:'{0}',
+  oracle_text:'Tap target creature. Put a stun counter on it.'},'hand');
+ s.priority=1;E.cast(s,1,instant.id,blocked.id);both(s);
+ assert.equal(blocked.counters.stun,4,'the recipient’s replacement applies even to an opponent’s spell');
+ assert.ok(x.field.includes(printed));
+}
+
+{
+ const s=table(),x=s.players[0],life=x.life;
+ put(s,0,{name:'Doubling Season',type_line:'Enchantment',mana_cost:'{0}',
+  oracle_text:'If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead.'});
+ const saga=put(s,0,{name:'Saga Test',type_line:'Enchantment — Saga',mana_cost:'{0}',
+  oracle_text:'I — You gain 2 life.\nII — You gain 3 life.\nIII — You gain 4 life.'},'hand');
+ E.cast(s,0,saga.id);while(s.stack.length)both(s);
+ assert.equal(saga.counters.lore,2);
+ assert.equal(x.life,life+5,'both chapter thresholds crossed on entry trigger');
+ s.phase='draw';both(s);while(s.stack.length)both(s);
+ assert.equal(x.life,life+9);
+ assert.ok(x.graveyard.includes(saga),'the next turn-based lore counter completes the Saga');
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);
