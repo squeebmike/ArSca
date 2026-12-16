@@ -1358,4 +1358,14 @@ for(const left of [false,true]){
  const cb=put(s,0,{name:'Brilliance',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target player draws two cards and loses 2 life. Put a +1/+1 counter on up to one target creature.'},'hand');
  E.cast(s,0,cb.id,['player0',mine.id]);both(s);assert.equal(x.hand.length,h+2);assert.equal(x.life,life-2);assert.equal(E.pw(mine),2);
 }
+// "Then if that creature's power is 0 or less, destroy it", and abilities that are "sorcery speed and only once each turn".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const weak=put(s,1,creature('Weak','{0}',3,3,'')),strong=put(s,1,creature('Strong','{0}',4,4,''));
+ const dz=()=>put(s,0,{name:'Pressure',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target creature gets -3/-0 until end of turn. Then if that creature's power is 0 or less, destroy it."},'hand');
+ let c=dz();E.cast(s,0,c.id,weak.id);both(s);assert.ok(o.graveyard.includes(weak),'power 0 destroyed');
+ c=dz();E.cast(s,0,c.id,strong.id);both(s);assert.ok(o.field.includes(strong),'power 1 survives');assert.equal(E.pw(strong),1);
+ const sq=creature('Squad','{0}',2,2,'{0}: Untap target creature. Activate only as a sorcery and only once each turn.');
+ const ab=E.support(sq).abilities?.[0];assert.ok(ab&&ab.sorcery&&ab.once,'sorcery and once');
+}
 console.log('deck-lab standard batch ok');

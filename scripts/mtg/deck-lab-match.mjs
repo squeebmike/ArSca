@@ -1521,6 +1521,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // "… target creature …. If that creature is a Bear, put a +1/+1 counter on it." (2026-12-16)
   // "Exile target creature. If it had mana value 3 or less, surveil 2." / "If it was tapped, create a Map token." (2026-12-16)
+  {const thenPow=/^(Target creature gets [^.]+ until end of turn\.) Then if (?:that creature|its)['’]s power is (\d+) or less, destroy (?:it|that creature)\.$/.exec(text);
+   if(thenPow){const first=effects(thenPow[1]);if(first&&typeof first.target==='string')return {...first,effects:[...first.effects,{t:'ifTargetIs',powMax:Number(thenPow[2]),effects:[{t:'destroy'}]}]};}}
   {const past=/^(.+?\.) If (?:it|that creature|its) (had mana value (\d+) or less|mana value was (\d+) or less|was tapped|was a token|wasn['’]t attacking|was dealt damage this turn), (.+?)\.$/.exec(text);
    if(past){past[3]=past[3]||past[4];past[4]=past[5];}
    const first=past&&!/\bIf\b/.test(past[1])&&effects(past[1]),rest=past&&past[4],second=first&&effects(rest[0].toUpperCase()+rest.slice(1)+'.');
@@ -4954,7 +4956,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(ab){extra.abilities.push({...ab,boast:true,once:true,text:l});return false;}
    }
    const landMana=/\bLand\b/.test(type)&&/^\{T\}(?:: Add (?:\{[WUBRGC]\} for each |\{C\}\. If you control an Urza)|, Pay \d+ life: Add (?:one mana of any color|\{[WUBRGC]\}(?: or \{[WUBRGC]\})?)\.$)/.test(l);
-   if(!landMana&&!manaLine(l)&&!unitsLine(l)){const so=/ Activate only as a sorcery\./.test(l),once=/ Activate only once each turn\./.test(l),bare=l.replace(/ Activate only (?:as a sorcery|once each turn)\./g,''),ab=abilityLine(bare,once);if(ab){extra.abilities.push(so||once?{...ab,...(so?{sorcery:true}:{}),...(once?{once:true}:{}),text:l}:ab);return false;}}
+   if(!landMana&&!manaLine(l)&&!unitsLine(l)){const so=/ Activate only as a sorcery(?: and only once each turn)?\./.test(l),once=/ Activate only (?:as a sorcery and only )?once each turn\./.test(l),bare=l.replace(/ Activate only (?:as a sorcery and only once each turn|as a sorcery|once each turn)\./g,''),ab=abilityLine(bare,once);if(ab){extra.abilities.push(so||once?{...ab,...(so?{sorcery:true}:{}),...(once?{once:true}:{}),text:l}:ab);return false;}}
    return true;});
 
   if(extra.kicker&&!/^(Instant|Sorcery)\b/.test(type)&&!(/\b(Creature|Artifact|Enchantment)\b/.test(type)&&(extra.kickCounters||extra.kickEtb||extra.evidenceArrival||extra.tapGiftAura||extra.kickCopyArrival||extra.kickEnd||extra.kickArrival||extra.selfCast?.some(r=>r.kicked)||extra.offspring||extra.bargainDiscount)))return manual('Rules text not automated yet','Kicker '+extra.kicker);
@@ -9195,7 +9197,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
    if(e.t==='ifTargetIs'){const live=t?onField(s,t.id)||t:typeof target==='string'?s.players.flatMap(y=>[...y.hand,...y.graveyard,...y.exile]).find(c=>c.id===target):null,ok=e.mine?tctl===p:live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
-     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):e.mvMax!=null?Number(live.cmc||0)<=e.mvMax:e.wasTapped?!!live.tapped:e.notAttacking?!s.attackers?.includes(live.id):e.damagedTurn?live.damagedTurn===s.turn:!!e.any);
+     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):e.mvMax!=null?Number(live.cmc||0)<=e.mvMax:e.powMax!=null?isOn(s,live)&&pw(live)<=e.powMax:e.wasTapped?!!live.tapped:e.notAttacking?!s.attackers?.includes(live.id):e.damagedTurn?live.damagedTurn===s.turn:!!e.any);
     apply(s,p,source,[...(ok?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if((e.choose||e.may&&['regrow','reanimate','search'].includes(e.t))&&!(s.mode==='bot'&&p===1)){
     if(e.choose||e.t==='search'||inGy(s,target)){
