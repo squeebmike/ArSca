@@ -892,4 +892,16 @@ for(const left of [false,true]){
  const c=put(s,0,creature('Grim','{0}',1,1,"When CARDNAME enters, if a creature died under an opponent's control this turn, you gain 3 life."),'hand');
  E.cast(s,0,c.id);while(s.stack.length)both(s);assert.equal(x.life,life+3,'opponent creature died');
 }
+// "Whenever another permanent you control leaves the battlefield during your turn, … This ability triggers only once each turn."
+// plus "Return another target permanent you control to its owner's hand."
+{
+ const s=table(),x=s.players[0];
+ const suki=put(s,0,creature('Suki','{1}',2,2,'Whenever another permanent you control leaves the battlefield during your turn, create a 1/1 white Ally creature token. This ability triggers only once each turn.'));auto(suki);
+ const a=put(s,0,creature('Pal','{1}',1,1,'')),b=put(s,0,creature('Bud','{1}',1,1,''));
+ const allies=()=>x.field.filter(c=>c.token).length;
+ for(const v of [a,b]){const sp=put(s,0,{name:'Lift',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return another target permanent you control to its owner's hand."},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);}
+ assert.ok(x.hand.includes(a)&&x.hand.includes(b),'bounced');
+ assert.equal(allies(),1,'once each turn on your turn');
+}
 console.log('deck-lab standard batch ok');

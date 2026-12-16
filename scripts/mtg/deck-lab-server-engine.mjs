@@ -1033,8 +1033,8 @@ export function createDeckLabServerEngine(){
    const target=permanentTarget((m[3]||'')+m[4]),action=m[1].toLowerCase();
    if(target)return {e:{t:action==='untap'?'untapTarget':action},target,optional:!!m[2]};
   }
-  if(m=/^return (up to one )?(other )?target (.+) to its owner['’]s hand$/i.exec(t)){
-   const target=permanentTarget((m[2]||'')+m[3]);if(target)return {e:{t:'bounce'},target,optional:!!m[1]};
+  if(m=/^return (up to one )?(other |another )?target (.+) to its owner['’]s hand$/i.exec(t)){
+   const target=permanentTarget((m[2]?'other ':'')+m[3]);if(target)return {e:{t:'bounce'},target,optional:!!m[1]};
   }
   if(m=/^CARDNAME deals (\d+) damage to (up to one )?target (.+)$/i.exec(t)){
    const target=permanentTarget(m[3]);if(target)return {e:{t:'damage',n:Number(m[1])},target,optional:!!m[2]};
@@ -1395,6 +1395,7 @@ export function createDeckLabServerEngine(){
    .replace(/\beach (creature|permanent) you control other than CARDNAME\b/gi,'each other $1 you control')
    .replace(/^([A-Z][a-z]+s) you control other than CARDNAME get /,'other $1 you control get ')
    .replace(/\bup to one target player mills\b/i,'target player mills')
+   .replace(/\banother target (creature|nonland permanent|permanent|artifact|Goblin|attacking creature|nonattacking creature)\b(?! card)(?![^"]*"When CARDNAME dies)/g,'target other $1')
    .replace(/\b(destroy target [a-z ]+?) that player controls\b/i,'$1 an opponent controls')
    .replace(/^CARDNAME gets ([+-]\d+\/[+-]\d+) until end of turn and deals (\d+) damage to (each opponent|each creature your opponents control)\.$/i,'CARDNAME gets $1 until end of turn. CARDNAME deals $2 damage to $3.');
   {const selfHit=/^CARDNAME deals (\d+) damage to (any target|target creature|target player or planeswalker|target opponent) and (\d+) damage to you\.$/i.exec(plain);
@@ -3802,7 +3803,8 @@ export function createDeckLabServerEngine(){
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
   // Team cards ("Bebop & Rocksteady") use plural verbs for themselves (2026-12-16).
-  text=text.replace(/\b(When(?:ever)? CARDNAME) attack or block\b/g,'$1 attacks or blocks').replace(/\b(When(?:ever)? CARDNAME) (enter|attack|deal|leave)(?= |,)/g,'$1 $2s').replace(/\b(When(?:ever)? CARDNAME) die,/g,'$1 dies,');
+  text=text.replace(/\b(When(?:ever)? CARDNAME) attack or block\b/g,'$1 attacks or blocks').replace(/\b(When(?:ever)? CARDNAME) (enter|attack|deal|leave)(?= |,)/g,'$1 $2s').replace(/\b(When(?:ever)? CARDNAME) die,/g,'$1 dies,')
+   .replace(/^(Whenever (?:you sacrifice [^,\n]+?|(?:another|an?|one or more)\b[^,\n]*?(?:leaves? the battlefield|dies|die))) during your turn, (?!if )/gm,"$1, if it's your turn, ");
   // Character cards say "he"/"she"/"him"/"her" for themselves (2026-12-15); players are always "they".
   if(/\b(?:Creature|Planeswalker)\b/.test(type)&&/\b(?:[Hh]e|[Ss]he|him|her|his)\b/.test(text))text=text
    .replace(/\b(?:his|her) owner['’]s\b/g,"its owner's")
