@@ -877,6 +877,62 @@ for(const sacrifice of [false,true]){
  loot.tapped=false;assert.equal(E.canActivate(s,0,loot,0),false);
 }
 
+// Biogenic Upgrade locks the distribution before payment and preserves it when a target leaves.
+{
+ const s=table(),x=s.players[0];
+ lands(s,0,forest,6);
+ const first=put(s,0,elf('First'),'field',{counters:{'+1/+1':1}}),second=put(s,0,elf('Second'));
+ const spell=put(s,0,{name:'Biogenic Upgrade',type_line:'Sorcery',mana_cost:'{4}{G}{G}',keywords:['Double'],
+  oracle_text:'Distribute three +1/+1 counters among one, two, or three target creatures, then double the number of +1/+1 counters on each of those creatures.'},'hand');
+ const burn=put(s,1,{name:'Burn',type_line:'Instant',mana_cost:'{0}',oracle_text:'Burn deals 4 damage to any target.'},'hand');
+ assert.equal(kind(spell),'spell');
+ assert.throws(()=>E.cast(s,0,spell.id,[first.id,second.id,null],null,{counterAllocation:[3,0]}),/legal distribution/);
+ E.cast(s,0,spell.id,[first.id,second.id,null]);
+ assert.deepEqual(s.pending?.choices.map(c=>c.label),['2 on First, 1 on Second','1 on First, 2 on Second']);
+ assert.ok(x.hand.includes(spell));assert.ok(x.field.filter(E.isLand).every(land=>!land.tapped));
+ E.lookDone(s,0,['1']);
+ assert.deepEqual(s.stack.at(-1)?.counterAmounts,[1,2,0]);
+ E.pass(s,0);E.cast(s,1,burn.id,second.id);both(s);both(s);
+ assert.ok(x.graveyard.includes(second));assert.equal(first.counters['+1/+1'],4);
+}
+
+// Flytrap triggers at four distinct types and checks for six after distributing the counters.
+for(const six of [false,true]){
+ const s=table(),a=put(s,0,elf('First')),b=put(s,0,elf('Second'));
+ const flytrap=put(s,0,{...creature('Omnivorous Flytrap','{0}',2,4,
+  'Delirium — Whenever this creature enters or attacks, if there are four or more card types among cards in your graveyard, distribute two +1/+1 counters among one or two target creatures. Then if there are six or more card types among cards in your graveyard, double the number of +1/+1 counters on those creatures.'),
+  keywords:['Delirium','Double']},'hand');
+ for(const type_line of ['Artifact Creature','Land','Sorcery'])put(s,0,{name:type_line,type_line},'graveyard');
+ assert.equal(kind(flytrap),'creature');E.cast(s,0,flytrap.id);both(s);
+ E.targetDone(s,0,a.id);E.targetDone(s,0,b.id);
+ if(six)for(const type_line of ['Enchantment','Instant'])put(s,0,{name:type_line,type_line},'graveyard');
+ both(s);assert.equal(a.counters['+1/+1'],six?2:1);assert.equal(b.counters['+1/+1'],six?2:1);
+}
+
+// Doubling each kind of counter applies to artifacts and leaves zero quantities alone.
+{
+ const s=table();lands(s,0,forest,1);lands(s,0,island,1);
+ const zimone=put(s,0,creature('Zimone, Paradox Sculptor','{2}{G}{U}',1,4,
+  'At the beginning of combat on your turn, put a +1/+1 counter on each of up to two target creatures you control.\n{G}{U}, {T}: Double the number of each kind of counter on up to two target creatures and/or artifacts you control.',
+  'Legendary Creature — Human Wizard'));
+ const a=put(s,0,{name:'Battery',type_line:'Artifact',mana_cost:'{1}'},'field',{counters:{charge:2,stun:1}});
+ const b=put(s,0,elf('Target'),'field',{counters:{'+1/+1':1,shield:1}});
+ assert.equal(kind(zimone),'creature');
+ E.activate(s,0,zimone.id,0,[a.id,b.id]);both(s);
+ assert.deepEqual(a.counters,{charge:4,stun:2});assert.deepEqual(b.counters,{'+1/+1':2,shield:2});
+}
+
+// Byrke creates one untargeted doubling trigger for each qualifying attacker.
+{
+ const s=table(),byrke=put(s,0,creature('Byrke, Long Ear of the Law','{4}{G}{W}',4,4,
+  'Vigilance\nWhen Byrke enters, put a +1/+1 counter on each of up to two target creatures.\nWhenever a creature you control with a +1/+1 counter on it attacks, double the number of +1/+1 counters on it.',
+  'Legendary Creature — Rabbit Soldier'));
+ const a=put(s,0,elf('Augmented'),'field',{counters:{'+1/+1':2}}),b=put(s,0,elf('Unaided'));
+ assert.equal(kind(byrke),'creature');toCombat(s);E.attack(s,0,[a.id,b.id]);
+ assert.equal(s.stack.length,1);assert.ok(!s.pending);both(s);
+ assert.equal(a.counters['+1/+1'],4);assert.ok(!b.counters?.['+1/+1']);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);

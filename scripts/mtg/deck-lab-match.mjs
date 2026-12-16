@@ -1818,6 +1818,18 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const all=scale[1].toLowerCase()==='each';
    return {target:all?null:'creature-own',effects:[{t:'scaleUp',all}]};
   }
+  const distributed=/^Distribute (two|three) \+1\/\+1 counters among (one or two|one, two, or three) target creatures(?:, then double the number of \+1\/\+1 counters on each of those creatures|\. Then if (.+?), double the number of \+1\/\+1 counters on those creatures)\.?$/i.exec(text);
+  if(distributed){
+   const n=num(distributed[1]),slots=distributed[2]==='one or two'?2:3,cond=distributed[3]&&readCondition(distributed[3]);
+   if(slots<=n&&(!distributed[3]||cond))return {target:['creature',...Array(slots-1).fill('?creature')],
+    effects:[{t:'spreadCounters',counter:'+1/+1',n},{t:'doubleCreatureCounters',group:true,cond}]};
+  }
+  const doubleCounters=/^Double the number of (\+1\/\+1 counters|each kind of counter) on (up to two target|target) (.+?)\.?$/i.exec(text);
+  if(doubleCounters){
+   const kind=permanentTarget(doubleCounters[3].replace(/\b(creatures|artifacts|permanents)\b/g,type=>type.slice(0,-1)));
+   if(kind)return {target:doubleCounters[2]==='target'?kind:['?'+kind,'?'+kind],
+    effects:[{t:'doubleCreatureCounters',group:doubleCounters[2]!=='target',allKinds:doubleCounters[1]!=='+1/+1 counters'}]};
+  }
   const doubleTarget=/^Put a \+1\/\+1 counter on (target creature(?: you control)?), then double the number of \+1\/\+1 counters on that creature\.?$/i.exec(text);
   if(doubleTarget)return {target:permanentTarget(doubleTarget[1].replace(/^target /i,'')),effects:[{t:'counterThenDouble'}]};
   const surge=/^Put a \+1\/\+1 counter on (target|each) creature you control, then double the number of \+1\/\+1 counters on each creature that had a \+1\/\+1 counter put on it this way\.?$/i.exec(text);
@@ -2739,7 +2751,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(two|three|four|five|\d+) or more creatures attacked this turn$/i.exec(text))return {kind:'attackCount',n:num(m[1])};
   if(m=/^you attacked with (two|three|four) or more creatures this turn$/i.exec(text))return {kind:'attackCount',n:num(m[1])};
   if(/^you descended this turn$/i.test(text))return {kind:'descended'};
-  if(/^there are four or more card types among cards in your graveyard$/i.test(text))return {kind:'delirium'};
+  if(m=/^there are (four|five|six|seven|\d+) or more card types among cards in your graveyard$/i.exec(text))return {kind:'delirium',n:num(m[1])};
   if(/^you['’]ve scried or surveilled this turn$/i.test(text))return {kind:'scried'};
   if(m=/^there are (four|five|six|seven|eight|nine|ten|fourteen|fifteen|\d+) or more (permanent )?cards in your graveyard$/i.exec(text)){
    const n=m[1]==='fourteen'?14:num(m[1]);if(Number.isInteger(n))return {kind:'graveCount',n,permanent:!!m[2]};
@@ -2969,6 +2981,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever one or more of your opponents are attacked, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r)return hook({on:'opponentsAttacked',r:{...r,text:line}});
   }
+  if(/^Whenever a creature you control with a \+1\/\+1 counter on it attacks, double the number of \+1\/\+1 counters on it\.$/.test(line))
+   return hook({on:'attackWatch',spec:{owner:'own',parts:[{type:'creature'}],counter:{key:'+1/+1',present:true}},
+    r:{text:line,effects:[{t:'doubleCreatureCounters',eventSubject:true}]}});
   if(m=/^Whenever you attack, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'attack',r:{...r,text:line}});}
   if(m=/^Whenever a creature you control attacks alone, it gets ([+-]\d+)\/([+-]\d+) and gains (.+?) until end of turn\.$/.exec(line)){
    const kw=kwList(m[3]);if(kw)return hook({on:'attackAlone',p:Number(m[1]),q:Number(m[2]),kw,text:line});
@@ -3383,11 +3398,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     .map(([,label])=>label.toLowerCase())):[]);
   for(const rule of [...(p.modes||[]),...(p.hooks||[]),p.cda,p.variableMana])if(rule?.label)flavorLabels.add(rule.label.toLowerCase());
   for(const label of p.saga?.labels||[])flavorLabels.add(label.toLowerCase());
-  const extraEffects=[...(p.modes||[]),...Object.values(p.saga?.chapters||{}),p.attacksT].flatMap(rule=>rule?.effects||[]);
+  const extraEffects=[...(p.modes||[]),...Object.values(p.saga?.chapters||{}),...(p.conditional||[]),...(p.saddledAttack||[]),p.attacksT].flatMap(rule=>rule?.effects||[]);
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
    !(k==='Plot'&&(p.plot||p.effects?.some(e=>e.t==='topSelection'&&e.to==='plot'))||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
     k==='Triple'&&extraEffects.some(e=>e.powerFactor===2)||
-    k==='Double'&&(extraEffects.some(e=>e.doubled||e.t==='counterThenDouble')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
+    k==='Double'&&(extraEffects.some(e=>e.doubled||e.t==='counterThenDouble'||e.t==='doubleCreatureCounters')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
     k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
     k==='Power-up'&&p.abilities?.some(a=>a.powerUp)||
     k==='Station'&&p.station||k==='Renew'&&p.abilities?.some(a=>a.exileSelf)||k==='Start your engines!'&&p.startEngines||k==='Max speed'&&p.speedProfile||
@@ -3417,7 +3432,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Teamwork'&&p.teamwork!=null||
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
     k==='Heal'&&/\bRegenerate\b/i.test(c.oracle_text||'')||
-    k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium'))||
+    k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.conditional?.some(r=>r.cond.kind==='delirium'))||
     k==='Infusion'&&(p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
     k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
@@ -4375,6 +4390,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^When CARDNAME enters(?: the battlefield)?, (if you cast it, )?(mill \w+ cards?\. When you do, .+)$/i.exec(l)){
     const r=effects(mm[2]);
     if(r){extra.millArrival={...r,text:l,castOnly:!!mm[1]};return false;}
+   }
+   if(mm=/^(?:Delirium — )?Whenever CARDNAME enters or attacks, if (.+?), (.+)$/.exec(l)){
+    const cond=readCondition(mm[1]),r=cond&&effects(mm[2]);
+    if(r){(extra.conditional||=[]).push(...['arrival','attack'].map(phase=>({phase,cond,...r,text:l})));return false;}
    }
    if(mm=/^(?:(?:Raid|Void|Disappear|Celebration|Ferocious|Formidable|Metalcraft|Revolt|Corrupted|Coven|Threshold|Descend \d+) — )?(When CARDNAME enters(?: the battlefield)?|Whenever CARDNAME attacks|At the beginning of your (?:end step|upkeep)|At the beginning of combat on your turn), if (.+?), (.+)$/.exec(l)){
     const cond=readCondition(mm[2]),r=cond&&effects(mm[3]);
@@ -6188,7 +6207,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(item.viaMayhem&&prof.mayhemEffects)return prof.mayhemEffects;
    const selected=item.beheld&&prof.beheldEffects?prof.beheldEffects:item.kicked&&prof.kicked?prof.kicked:prof.effects||[];
    if(item.adamant&&prof.adamantEffects)return prof.adamantEffects;
-   const counted=selected.filter(e=>!e.requiresGraveCast||item.fromGrave).map(e=>e.converge?xify([e],item.colorsSpent||0)[0]:e);
+   const counted=selected.filter(e=>!e.requiresGraveCast||item.fromGrave).map(e=>e.converge?xify([e],item.colorsSpent||0)[0]:e.t==='spreadCounters'&&item.counterAmounts?{...e,amounts:item.counterAmounts}:e);
    const base=item.fromGrave?counted.map(e=>e.twiceFromGrave?{...e,count:2}:e.toIfFromGrave?{...e,to:e.toIfFromGrave}:e):counted;
    const extra=item.alt==='prowl'?prof.prowlEffects:item.alt==='surge'?prof.surgeEffects:item.castSubtypePaid&&!item.spellCopy&&prof.castSubtype?[prof.castSubtype.effect]:null;
    return extra?[...base,...extra]:base;
@@ -7121,6 +7140,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   s.pending=null;
   try{castInner(s,p,id,target,selected,{...opts,x:0},L);}
   catch(e){c.face=oldFace;c.abilityProfile=oldProfile;resetPrototype(c);s.pending=L;throw e;}
+  if(s.pending?.choice?.t==='castCounterDistribution'){c.face=oldFace;c.abilityProfile=oldProfile;resetPrototype(c);return;}
   finishCastOffer(s,p,L,true);
  }
  function cast(s,p,id,target,selected=null,opts={}){
@@ -7270,6 +7290,21 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(webCreature&&(webCreature===casualty||webCreature===kickerVictim||contributors.includes(webCreature)))throw Error('Choose a different creature for Web-slinging.');
   if(webCreature&&!webCreature.tapped&&!pay.includes(webCreature.id)&&!conspirators.includes(webCreature))throw Error('Web-slinging requires a tapped creature.');
   const webMV=webCreature?detainManaValue(webCreature):null;
+  const counterSpread=prof.effects?.find(e=>e.t==='spreadCounters');
+  let counterAmounts;
+  if(counterSpread){
+   const ids=target.filter(Boolean),partitions=counterPartitions(counterSpread.n,ids.length);
+   const requested=opts.counterAllocation;
+   if(requested!==undefined&&(!Array.isArray(requested)||requested.length!==ids.length||!partitions.some(part=>part.every((n,i)=>n===requested[i]))))
+    throw Error('Choose a legal distribution of counters.');
+   if(requested===undefined&&partitions.length>1&&!(s.mode==='bot'&&p===1)){
+    const choices=counterDistributionChoices(s,ids,partitions);
+    s.pending={kind:'look',mode:'effectChoice',controller:p,ids:choices.map(c=>c.id),choices,
+     name:c.name+' · Distribute '+counterSpread.n+' counters',choice:{t:'castCounterDistribution',card:id,target,selected,opts,offer,partitions}};
+    return;
+   }
+   counterAmounts=distributionByTarget(target,requested||partitions[0]);
+  }
   for(const id of tk?new Set([].concat(target)):[]){
    const wt=onField(s,id),life=wt&&!x.field.includes(wt)?kwN(wt,'wardlife'):0;
    if(life){loseLife(s,x,life);log(s,'Ward: '+(p?'opponent pays ':'you pay ')+life+' life.');}
@@ -7344,7 +7379,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const castSubtypePaid=prof.castSubtype&&x.field.some(card=>subtype(card,prof.castSubtype.type));
   const protectedSpell=x.protectNextSpell===s.turn;
   if(protectedSpell)delete x.protectNextSpell;
-  s.stack.push({card:c,controller:p,...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromHand?{fromHand:true}:{}),...(prof.entryPaidCounters?{manaSpent:pay.manaSpent||0}:{}),...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...((prof.paidManaArrival||prof.unpaidEntryCounters)?{manaPaid:pay.manaPaid}:{}),...(grave==='mayhem'?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(castSubtypePaid?{castSubtypePaid:true}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...(prof.rebound&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
+  s.stack.push({card:c,controller:p,...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromHand?{fromHand:true}:{}),...(prof.entryPaidCounters?{manaSpent:pay.manaSpent||0}:{}),...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...((prof.paidManaArrival||prof.unpaidEntryCounters)?{manaPaid:pay.manaPaid}:{}),...(grave==='mayhem'?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(castSubtypePaid?{castSubtypePaid:true}:{}),...(counterAmounts?{counterAmounts}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...(prof.rebound&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
   if(prof.modes&&modeList(mode).length)faceDilemma(s,p);
   if(casualty){
    const spell=s.stack.find(it=>it.card===c);
@@ -8369,6 +8404,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.choice.t==='damageDistribution'){
    const {card,target,activated,n,counts}=L.choice;
    chooseDamageDistribution(s,p,card,target,activated,n,[...counts,Number(id)]);
+   return;
+  }
+  if(L.choice.t==='castCounterDistribution'){
+   const {card,target,selected,opts,offer,partitions}=L.choice;
+   if(offer)s.pending=offer;
+   cast(s,p,card,target,selected,{...opts,counterAllocation:partitions[Number(id)]});
    return;
   }
   if(L.choice.t==='counterDistribution'){
@@ -9597,9 +9638,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='doubleCreatureCounters'){
-    if(e.mine){for(const c of s.players[p].field.filter(isCreature))if(c.counters?.['+1/+1']>0)addCounters(s,c,{'+1/+1':c.counters['+1/+1']});continue;}
-    const c=e.self?onField(s,source.source||source.id):t;
-    if(c?.counters?.['+1/+1']>0)addCounters(s,c,{'+1/+1':c.counters['+1/+1']});
+    if(e.cond&&!meetsCondition(s,p,source,e.cond))continue;
+    const cards=e.mine?s.players[p].field.filter(isCreature):e.group?[].concat(target||[]).map(id=>onField(s,id)):
+     [e.self?onField(s,source.source||source.id):t];
+    for(const c of cards)if(c?.counters){
+     const adds=Object.fromEntries(Object.entries(c.counters).filter(([key,n])=>n>0&&(e.allKinds||key==='+1/+1')));
+     if(Object.keys(adds).length)addCounters(s,c,adds);
+    }
     continue;
    }
    if(e.t==='exileWithAuras'||e.t==='exileAndReplace'){
@@ -10795,7 +10840,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'typedControl': return x.field.filter(c=>(!cond.other||c!==source)&&cond.types.some(t=>t==='legendary creature'?isCreature(c)&&/\bLegendary\b/.test(c.type_line||''):t==='basic land'?isLand(c)&&/\bBasic\b/.test(c.type_line||''):permIs(c,[t]))).length>=cond.n;
    case 'crime': return x.crimeTurn===s.turn;
    case 'scried': return x.scryTurn===s.turn;
-   case 'delirium': return new Set(x.graveyard.flatMap(c=>String(c.type_line||'').split('—')[0].match(/\b(?:Artifact|Battle|Creature|Enchantment|Instant|Kindred|Land|Planeswalker|Sorcery)\b/g)||[])).size>=4;
+   case 'delirium': return countOf(s,x,{measure:'grave-card-types',own:true},source)>=(cond.n||4);
    case 'graveCount': return (cond.permanent?x.graveyard.filter(permanentCard).length:x.graveyard.length)>=cond.n;
    case 'nonlandEntered': return x.nonlandEntryTurn===s.turn&&x.nonlandEntries>=cond.n;
    case 'teamStat': return x.field.filter(isCreature).reduce((n,c)=>n+(cond.stat==='power'?pw(c):tg(c)),0)>=cond.n;
@@ -11059,9 +11104,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return Array.from({length:n-slots+1},(_,i)=>n-slots+1-i)
    .flatMap(first=>counterPartitions(n-first,slots-1).map(rest=>[first,...rest]));
  }
+ function distributionByTarget(target,counts){
+  let slot=0;return target.map(id=>id?counts[slot++]:0);
+ }
+ function counterDistributionChoices(s,ids,partitions){
+  return partitions.map((counts,i)=>({id:String(i),label:counts.map((n,j)=>n+' on '+onField(s,ids[j]).name).join(', ')}));
+ }
  function assignTargetDistribution(card,target,counts){
-  const amounts=counts.slice(),profile=card.abilityProfile;
-  const byTarget=target.map(id=>id?amounts.shift():0);
+  const profile=card.abilityProfile,byTarget=distributionByTarget(target,counts);
   card.abilityProfile={...profile,effects:profile.effects.map(e=>['spreadCounters','spreadDamage'].includes(e.t)?{...e,amounts:byTarget}:e)};
  }
  function chooseDamageDistribution(s,p,card,target,activated,n,counts=[]){
@@ -11086,7 +11136,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(spread&&!spread.amounts){
    const ids=target.filter(Boolean),partitions=counterPartitions(spread.n,ids.length);
    if(partitions.length>1&&!(s.mode==='bot'&&p===1)){
-    const choices=partitions.map((counts,i)=>({id:String(i),label:counts.map((n,j)=>n+' on '+onField(s,ids[j]).name).join(', ')}));
+    const choices=counterDistributionChoices(s,ids,partitions);
     s.pending={kind:'look',mode:'effectChoice',controller:p,ids:choices.map(c=>c.id),choices,
      name:card.name+' · Distribute '+spread.n+' counters',choice:{t:'counterDistribution',card,target,activated,partitions}};
     return;
