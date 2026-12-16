@@ -1,5 +1,6 @@
 import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
 import { packageFor } from './scripts/shipping-package.mjs';
+import { extraComicAspects } from './scripts/ebay-comic-aspects.mjs';
 import { newArrivalsEmail } from './scripts/new-arrivals-email.mjs';
 import { focWeekEmail, focWeekPicks, upcomingFocCycles, isFocWeekEmailHour } from './scripts/foc-week-email.mjs';
 import { cleanSignup, signupConfirmEmail, signupPage, articleBookIndex, SIGNUP_TTL_SECONDS } from './scripts/new-arrivals-signup.mjs';
@@ -264,7 +265,17 @@ const METRON_BASE = 'https://metron.cloud/api';
 // as an open proxy. No AI, no paid lookup: one plain image fetch, cached.
 const CARD_IMAGE_HOSTS = ['pokemontcg.io', 'scryfall.io', 'scryfall.com', 'tcgplayer.com', 'pricecharting.com', 'sportscardspro.com',
   'storage.googleapis.com', 'ebayimg.com', 'tcgdex.net', 'pkmn.gg', 'limitlesstcg.com', 'limitlesstcg.nyc3.digitaloceanspaces.com',
-  'r2.dev', 'workers.dev', 'themanapocket.com', 'pokellector.com', 'bulbagarden.net'];
+  'r2.dev', 'workers.dev', 'themanapocket.com', 'pokellector.com', 'bulbagarden.net',
+  // comic cover art, so the FOC screen's MAKE BUNDLE IMAGE can draw covers onto one picture
+  'penguinrandomhouse.com', 'lunardistribution.com', 'metron.cloud', 'comicvine.gamespot.com'];
+// "Cover Bundle (A, B & D, 3 Books)" from the covers in a bundle -- the letter of each "Cover X ..." label.
+function focBundleDefaultLabel(labels = []) {
+  const letters = labels.map(l => (String(l || '').match(/\bCover\s+([A-Z]{1,2}\d?)\b/i) || [])[1]).filter(Boolean).map(x => x.toUpperCase());
+  const n = labels.length;
+  if (letters.length !== n || !n) return `All Covers Bundle (${n} Books)`.substring(0, 60);
+  const list = letters.length > 1 ? letters.slice(0, -1).join(', ') + ' & ' + letters[letters.length - 1] : letters[0];
+  return `Cover Bundle (${list}, ${n} Books)`.substring(0, 60);
+}
 function cardImageRelayAllowed(raw) {
   let u;
   try { u = new URL(String(raw || '')); } catch (e) { return false; }
@@ -6770,6 +6781,9 @@ async function routeRequest(request, env, ctx) {
         Tradition: 'US Comics', Era: 'Modern Age (1992-Now)', Language: 'English',
         Type: 'Comic Book', 'Unit of Sale': 'Single Unit', Style: 'Color',
         Signed: 'No', Personalized: 'No', Inscribed: 'No', Vintage: 'No',
+        // Character / Universe / Genre / Format from the book's own title, series and publisher
+        // (scripts/ebay-comic-aspects.mjs) -- Character is one of eBay's main comic filters.
+        ...extraComicAspects({ title: baseTitle, seriesTitle, publisher: sku.publisher || '', priceCents }),
       };
       // PRH's FOC import already captures the distributor's own solicitation
       // copy into sku.description (scripts/foc-preorders.mjs normalizePrhRow)
@@ -7126,6 +7140,8 @@ async function routeRequest(request, env, ctx) {
           skuId: sku.id, variantLabel: coverLabels[i], upc: sku.upc || '',
           imageUrl: sku.cover_image_url || '', price: (priceCents / 100).toFixed(2), priceCents,
           coverArtist: sku.cover_artist || '', onSaleDate: sku.on_sale_date || '',
+          // Ratio / incentive covers start OUT of a bundle on the review screen (store, 2026-12-16).
+          incentive: !!sku.is_incentive || /\b1\s*:\s*\d+\b|\bratio\b|\bincentive\b/i.test(coverLabels[i] || ''),
           eligible: !reason, reason,
         };
       });
@@ -7244,12 +7260,20 @@ async function routeRequest(request, env, ctx) {
           const bundleOwnImage = (typeof body.bundle.imageUrl === 'string' && body.bundle.imageUrl.trim()) ? body.bundle.imageUrl.trim().substring(0, 1000) : '';
           const bundleMainImage = (typeof body.mainImageUrl === 'string' && body.mainImageUrl.trim()) ? body.mainImageUrl.trim().substring(0, 1000) : '';
           const bundleImage = bundleOwnImage || bundleMainImage;
+          // Store request (2026-12-16): "I can actually click the covers that I want included ... the bundle to be able
+          // to say covers A, B, D if it doesn't include C". bundle.skuIds picks which listed covers are in it (two or
+          // more of them); without it the bundle is every listed cover, as before.
+          const listedIds = built.filter(v => v.skuId).map(v => v.skuId);
+          const pickedIds = Array.isArray(body.bundle.skuIds) ? [...new Set(body.bundle.skuIds.map(String))].filter(id => listedIds.includes(id)) : [];
+          const memberSkuIds = pickedIds.length >= 2 ? pickedIds : listedIds;
+          const members = built.filter(v => v.skuId && memberSkuIds.includes(v.skuId));
+          const memberImages = [...new Set(members.map(v => v.imageUrl).filter(Boolean))];
           bundleRequested = {
-            key: 'bundle', skuId: null,
-            label: (typeof body.bundle.label === 'string' && body.bundle.label.trim()) ? body.bundle.label.trim().substring(0, 60) : `All Covers Bundle (${built.length} Books)`,
+            key: 'bundle', skuId: null, memberSkuIds,
+            label: (typeof body.bundle.label === 'string' && body.bundle.label.trim()) ? body.bundle.label.trim().substring(0, 60) : focBundleDefaultLabel(members.map(v => v.label)),
             price: (bundlePriceCents / 100).toFixed(2), quantity: bundleQty,
-            imageUrl: bundleImage || allCoverImages[0] || anyCoverImage,
-            imageUrls: bundleImage ? [bundleImage] : allCoverImages,
+            imageUrl: bundleImage || memberImages[0] || allCoverImages[0] || anyCoverImage,
+            imageUrls: bundleImage ? [bundleImage] : (memberImages.length ? memberImages : allCoverImages),
             upc: '', aspectOverrides: {},
           };
           built.push(bundleRequested);
@@ -7289,7 +7313,7 @@ async function routeRequest(request, env, ctx) {
       const bundleVariant = built.find(v => !v.skuId);
       const coversListText = 'This listing includes ' + realCovers.length + ' cover option' + (realCovers.length === 1 ? '' : 's') + ' -- pick yours from the "Cover" dropdown above:\n'
         + realCovers.map(v => `- ${v.label} -- $${v.price}`).join('\n')
-        + (bundleVariant ? `\n\nAlso available as a bundle: ${bundleVariant.label} -- $${bundleVariant.price} (all ${realCovers.length} covers together).` : '');
+        + (bundleVariant ? `\n\nAlso available as a bundle: ${bundleVariant.label} -- $${bundleVariant.price} (${(bundleVariant.memberSkuIds || []).length && bundleVariant.memberSkuIds.length < realCovers.length ? realCovers.filter(v => bundleVariant.memberSkuIds.includes(v.skuId)).map(v => v.label).join(', ') + ' together' : 'all ' + realCovers.length + ' covers together'}).` : '');
       // An HTML template gets the cover list as HTML (plain newlines collapse
       // into one line on eBay).
       const coversListPart = /<\/?[a-z][\s\S]*>/i.test(descriptionBase)
@@ -7394,7 +7418,7 @@ async function routeRequest(request, env, ctx) {
                 source: v.skuId ? 'foc_presale' : 'foc_presale_bundle',
                 focSkuId: v.skuId || null, focCycleId: repSku.cycle_id || null,
                 ...(skuRow?.is_incentive ? { focIncentive: true } : {}),
-                focBundleSkuIds: v.skuId ? undefined : built.filter(x => x.skuId).map(x => x.skuId),
+                focBundleSkuIds: v.skuId ? undefined : (v.memberSkuIds || built.filter(x => x.skuId).map(x => x.skuId)),
                 focComicDetail: focPresaleComicDetail(skuRow || repSku, family),
                 onSaleDate: skuRow?.on_sale_date || repSku.on_sale_date || null,
                 focPresaleOriginalQty: v.quantity,

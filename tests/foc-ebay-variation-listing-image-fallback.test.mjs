@@ -46,7 +46,7 @@ assert.match(routeBody, /const bundleMainImage = \(typeof body\.mainImageUrl ===
   'must fall back to the general main/bundle image before falling back to the every-cover gallery');
 assert.match(routeBody, /const bundleImage = bundleOwnImage \|\| bundleMainImage;/,
   'the bundle-specific image must win over the general main image when both are provided');
-assert.match(routeBody, /imageUrl: bundleImage \|\| allCoverImages\[0\] \|\| anyCoverImage,\s*\n\s*imageUrls: bundleImage \? \[bundleImage\] : allCoverImages,/,
+assert.match(routeBody, /imageUrl: bundleImage \|\| memberImages\[0\] \|\| allCoverImages\[0\] \|\| anyCoverImage,\s*\n\s*imageUrls: bundleImage \? \[bundleImage\] : \(memberImages\.length \? memberImages : allCoverImages\),/,
   'the bundle variant must use the resolved single image alone when one exists, falling back to the full gallery of every selected cover\'s image only when neither upload was provided');
 
 // The bundle's TITLE is the shared group title (same as every other
@@ -95,7 +95,7 @@ assert.match(focDash, /function handleFocGroupBundleImageFile\(file\)\{handleFoc
 // a store request added after the bundle-fields-only toggle already
 // existed, so the checkbox's onchange must now target the shared wrapper,
 // not just the original narrower fields div.
-assert.match(focDash, /onchange="document\.getElementById\(\\'foc-eb-grp-bundle-fields-wrap\\'\)\.style\.display=this\.checked\?\\'block\\':\\'none\\'"/,
+assert.match(focDash, /onchange="document\.getElementById\(\\'foc-eb-grp-bundle-fields-wrap\\'\)\.style\.display=this\.checked\?\\'block\\':\\'none\\'[;"]/,
   'the bundle checkbox must toggle one shared wrapper containing both the bundle fields and the bundle image uploader');
 // The uploaded bundle image URL must actually reach the submit payload as
 // bundle.imageUrl, or the whole upload UI is decorative.

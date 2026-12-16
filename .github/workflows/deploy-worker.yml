@@ -184,6 +184,7 @@ on:
       - scripts/whatnot-show-prep.mjs
       - scripts/whatnot-show-events.mjs
       - scripts/shipping-package.mjs
+      - scripts/ebay-comic-aspects.mjs
       - scripts/new-arrivals-email.mjs
       - scripts/foc-week-email.mjs
       - scripts/new-arrivals-signup.mjs
