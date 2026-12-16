@@ -2839,6 +2839,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^a creature died under your control this turn$/i.test(text))return {kind:'ownCreatureDied'};
   if(m=/^you['’]ve cast a spell with mana value (\d+) or greater this turn$/i.exec(text))return {kind:'bigCast',n:Number(m[1])};
   if(/^you['’]ve cast another spell this turn$/i.test(text))return {kind:'castCount',n:2};
+  if(m=/^CARDNAME['’]s power is (\d+) or less$/i.exec(text))return {kind:'selfPowerAtMost',n:Number(m[1])};
+  if(m=/^an opponent controls an? (planeswalker|creature|artifact|enchantment)$/i.exec(text)){const spec=countSpec(m[1]+'s you control');if(spec)return {kind:'countCondition',spec,n:1,opponents:'any'};}
   if(m=/^your life total is (\d+) or (less|greater)$/i.exec(text))return {kind:'lifeLimit',n:Number(m[1]),minimum:m[2].toLowerCase()==='greater'};
   if(/^one or more cards left your graveyard this turn$/i.test(text))return {kind:'graveLeft'};
   if(m=/^(an opponent controls|your opponents control) (two|three|four|five|\d+) or more (creatures|artifacts|lands|enchantments)$/i.exec(text)){
@@ -3594,7 +3596,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Metalcraft'&&(p.conditionalStats?.length||p.conditional?.length)||
     k==='Fathomless descent'&&p.effects?.some(e=>e.countSpec?.zone==='graveyard'&&(e.countSpec.types?.includes('permanent')||e.countSpec.atoms?.some(a=>a.type==='permanent')))||
     k==='Descend'&&(p.modeCondition?.kind==='graveCount'||p.effects?.some(e=>e.test?.kind==='graveCount')||p.abilities?.some(a=>a.cond?.kind==='graveCount')||p.conditional?.some(r=>['descended','graveCount'].includes(r.cond.kind))||p.conditionalStats?.some(r=>r.cond.kind==='graveCount'))||
-    k==='Celebration'&&p.conditional?.some(r=>r.cond.kind==='nonlandEntered')||
+    k==='Celebration'&&(p.conditional?.some(r=>r.cond.kind==='nonlandEntered')||p.conditionalStats?.some(r=>r.cond.kind==='nonlandEntered'))||
     k==='Ferocious'&&p.conditional?.some(r=>r.cond.kind==='power')||
     k==='Formidable'&&p.conditional?.some(r=>r.cond.kind==='teamStat')||
     p.tiered&&(k==='Tiered'||p.modes.some(m=>m.label===k))));
@@ -4580,10 +4582,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^CARDNAME doesn['’]t untap during your untap step unless you have an enduring story\.$/.test(l)){
     extra.conditionalStats=[...(extra.conditionalStats||[]),{cond:{kind:'enduringStory',invert:true},p:0,q:0,kw:['no-untap']}];return false;
    }
-   if(mm=/^(?:(?:Descend \d+|Metalcraft|Delirium|Threshold|Infusion|Corrupted) — )?(?:As long as (.+?), (?:CARDNAME|it|he|she) (.+)|CARDNAME (.+) as long as (.+))\.$/.exec(l)){
-    const cond=readCondition(mm[1]||mm[4]),words=mm[2]||mm[3];
+   if(mm=/^(?:(?:Descend \d+|Metalcraft|Delirium|Threshold|Infusion|Corrupted|Celebration) — )?(?:As long as (.+?), (?:CARDNAME|it|he|she) (.+)|CARDNAME (.+) (?:as long as|if) (.+))\.$/.exec(l)){
+    const cond=readCondition(mm[1]||mm[4]),raw=mm[2]||mm[3],unb=/(?:^| and )can['’]t be blocked$/.test(raw),words=raw.replace(/(?:^| and )can['’]t be blocked$/,'');
     const stats=/^gets ([+-]\d+)\/([+-]\d+)(?: and has (.+))?$/.exec(words),hasKw=/^has (.+)$/.exec(words);
-    const kw=stats?(stats[3]?kwList(stats[3]):[]):hasKw&&kwList(hasKw[1]);
+    const base=unb&&!words?[]:stats?(stats[3]?kwList(stats[3]):[]):hasKw&&kwList(hasKw[1]);const kw=base&&(unb?[...base,'unblockable']:base);
     if(cond&&kw){extra.conditionalStats=[...(extra.conditionalStats||[]),{cond,p:Number(stats?.[1]||0),q:Number(stats?.[2]||0),kw}];return false;}
    }
    if(mm=/^(?:Vivid — )?CARDNAME costs \{(\d+)\} less to cast for each color among permanents you control\.$/.exec(l)){
@@ -11096,6 +11098,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'otherColorCreature': return x.field.some(c=>c!==source&&isCreature(c)&&(cond.colorless?!colorsOf(c).length:colorsOf(c).includes(cond.color)));
    case 'creatureDied': return s.diedCount?.turn===s.turn;
    case 'ownCreatureDied': return x.creaturesDied?.turn===s.turn;
+   case 'selfPowerAtMost': return !!source&&pw(source)<=cond.n;
    case 'bigCast': return x.bigCast?.turn===s.turn&&x.bigCast.mv>=cond.n;
    case 'counterPut': return cond.self?source?.counterPutTurn===s.turn:x.counterCreatureTurn===s.turn;
    case 'yourMain': return s.active===p&&/^main/.test(s.phase);

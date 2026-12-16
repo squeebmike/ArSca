@@ -846,4 +846,20 @@ for(const left of [false,true]){
  const drag=put(s,0,{name:'Drag',type_line:'Instant',mana_cost:'{4}{G}',oracle_text:'Delirium — CARDNAME costs {2} less to cast as long as there are four or more card types among cards in your graveyard.\nDraw a card.'},'hand');auto(drag);
  assert.equal(E.costFor(s,0,drag,null),'{4}{G}');
 }
+// Conditional evasion and keywords: "can't be blocked if/as long as …", "has … as long as an opponent controls a planeswalker".
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const ink=put(s,0,creature('Ink','{1}',2,1,"Threshold — CARDNAME can't be blocked as long as there are seven or more cards in your graveyard."));auto(ink);
+ const ill=put(s,0,creature('Ill','{1}',1,1,"CARDNAME can't be blocked if you've cast two or more spells this turn."));auto(ill);
+ const tiny=put(s,0,creature('Tiny','{1}',1,1,"CARDNAME can't be blocked if CARDNAME's power is 1 or less."));auto(tiny);
+ const ginger=put(s,0,creature('Ginger','{1}',3,3,'CARDNAME has trample, hexproof, and haste as long as an opponent controls a planeswalker.'));auto(ginger);
+ E.check(s);
+ assert.ok(!E.has(ink,'unblockable'));assert.ok(!E.has(ill,'unblockable'));assert.ok(E.has(tiny,'unblockable'));assert.ok(!E.has(ginger,'trample'));
+ for(let i=0;i<7;i++)put(s,0,forest,'graveyard');
+ for(let i=0;i<2;i++){const sp=put(s,0,{name:'Cantrip',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);}
+ put(s,1,{name:'Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{3}',loyalty:'3',oracle_text:'+1: You gain 1 life.'},'field',{counters:{loyalty:3}});
+ tiny.counters={'+1/+1':1};E.check(s);
+ assert.ok(E.has(ink,'unblockable'),'threshold');assert.ok(E.has(ill,'unblockable'),'two spells');assert.ok(!E.has(tiny,'unblockable'),'power 2');
+ assert.ok(E.has(ginger,'trample')&&E.has(ginger,'haste'),'planeswalker');
+}
 console.log('deck-lab standard batch ok');
