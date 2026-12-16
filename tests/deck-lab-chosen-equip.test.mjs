@@ -1076,6 +1076,58 @@ for(const landMilled of [true,false]){
  assert.ok(!b.counters?.['+1/+1']);assert.ok(!c.counters?.['+1/+1']);
 }
 
+// Moment of Glory's flashback adds one counter to each other creature without duplicating the main target.
+{
+ const s=table(),x=s.players[0];lands(s,0,plains,6);
+ const first=put(s,0,elf('Target')),second=put(s,0,elf('Other')),enemy=put(s,1,elf());
+ const spell=put(s,0,{name:'Moment of Glory',type_line:'Instant',mana_cost:'{W}',keywords:['Flashback'],
+  oracle_text:'Put a +1/+1 counter on target creature you control. If this spell was cast from a graveyard, also put a +1/+1 counter on each other creature you control.\nFlashback {4}{W}'},'hand');
+ assert.equal(kind(spell),'spell');E.cast(s,0,spell.id,first.id);both(s);
+ assert.equal(first.counters['+1/+1'],1);assert.ok(!second.counters?.['+1/+1']);
+ E.cast(s,0,spell.id,first.id,null,{grave:'flashback'});both(s);
+ assert.equal(first.counters['+1/+1'],2);assert.equal(second.counters['+1/+1'],1);
+ assert.ok(!enemy.counters?.['+1/+1']);assert.ok(x.exile.includes(spell));
+}
+
+// A cast-origin token reward applies only to the newly made tokens.
+{
+ const s=table(),x=s.players[0];lands(s,0,island,5);
+ const existing=put(s,0,creature('Earlier Otter','{0}',1,1,'','Creature — Otter'));
+ const spell=put(s,0,{name:'Otterball Antics',type_line:'Sorcery',mana_cost:'{1}{U}',keywords:['Flashback'],
+  oracle_text:'Create a 1/1 blue and red Otter creature token with prowess. If this spell was cast from anywhere other than your hand, put a +1/+1 counter on that creature.\nFlashback {3}{U}'},'graveyard');
+ assert.equal(kind(spell),'spell');E.cast(s,0,spell.id,null,null,{grave:'flashback'});both(s);
+ const token=x.field.find(c=>c.token);
+ assert.ok(token);assert.equal(token.counters['+1/+1'],1);assert.ok(!existing.counters?.['+1/+1']);
+}
+
+// Flashback can require a discard without changing the cost or the draw from hand.
+{
+ const s=table(),x=s.players[0];lands(s,0,island,4);
+ const spell=put(s,0,{name:'Twinned Vision',type_line:'Instant',mana_cost:'{U}',keywords:['Flashback'],
+  oracle_text:"Draw a card. If this spell wasn't cast from your hand, draw two cards instead.\nFlashback—{1}{U/R}{U/R}, Discard a card."},'graveyard');
+ const payment=put(s,0,elf('Payment'),'hand');
+ assert.equal(kind(spell),'spell');
+ assert.deepEqual(E.extraChoices(s,0,spell,{grave:'flashback'}),[payment.id]);
+ assert.throws(()=>E.cast(s,0,spell.id,null,null,{grave:'flashback'}),/Choose a card to discard/);
+ E.cast(s,0,spell.id,null,null,{grave:'flashback',extra:payment.id});both(s);
+ assert.equal(x.hand.length,2);assert.ok(x.graveyard.includes(payment));assert.ok(x.exile.includes(spell));
+}
+
+// A targeted card cast through Waverider is a new spell, then goes to exile.
+{
+ const s=table(),x=s.players[0];
+ const wizard=put(s,0,creature('Daring Waverider','{0}',4,4,
+  'When this creature enters, you may cast target instant or sorcery card with mana value 4 or less from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead.'),'hand');
+ const draw=put(s,0,{name:'Draw from grave',type_line:'Sorcery',mana_cost:'{3}{U}',cmc:4,
+  oracle_text:'Draw a card.'},'graveyard');
+ put(s,0,{name:'Too costly',type_line:'Sorcery',mana_cost:'{4}{U}',cmc:5,oracle_text:'Draw two cards.'},'graveyard');
+ assert.equal(kind(wizard),'creature');E.cast(s,0,wizard.id);both(s);
+ if(s.pending?.kind==='target'){assert.deepEqual(s.pending.ids,[draw.id]);E.targetDone(s,0,draw.id);}
+ assert.equal(s.stack.at(-1)?.target,draw.id);both(s);
+ assert.equal(s.pending?.mode,'castOffer');E.cast(s,0,draw.id,null,null,{offer:true});
+ both(s);assert.ok(x.exile.includes(draw));assert.equal(x.hand.length,1);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
