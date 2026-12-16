@@ -1421,4 +1421,15 @@ for(const left of [false,true]){
  const ts=put(s,0,{name:'Salvo',type_line:'Instant',mana_cost:'{0}',oracle_text:"CARDNAME deals X damage to target creature, where X is 2 plus the number of other spells you've cast this turn."},'hand');
  E.cast(s,0,ts.id,big.id);both(s);assert.equal(big.damage,4,'2 + Slash + Filler');
 }
+// "When it dies (under your control) this turn, …" delayed rewards.
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ x.library=Array.from({length:6},(_,i)=>creature('L'+i,'{1}',1,1,''));
+ const mine=put(s,0,creature('Mine','{0}',1,1,'')),foe=put(s,1,creature('Foe','{0}',1,1,''));
+ const dm=()=>put(s,0,{name:'Measures',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +1/-1 until end of turn. When it dies under your control this turn, draw two cards.'},'hand');
+ let h=x.hand.length,c=dm();E.cast(s,0,c.id,foe.id);both(s);while(s.stack.length||s.pending)both(s);
+ assert.ok(o.graveyard.includes(foe));assert.equal(x.hand.length,h,'not under your control');
+ h=x.hand.length;c=dm();E.cast(s,0,c.id,mine.id);both(s);while(s.stack.length||s.pending)both(s);
+ assert.ok(x.graveyard.includes(mine));assert.equal(x.hand.length,h+2,'drew two');
+}
 console.log('deck-lab standard batch ok');

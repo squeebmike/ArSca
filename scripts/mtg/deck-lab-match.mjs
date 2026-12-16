@@ -1864,12 +1864,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r&&r.effects.length===1&&r.effects[0].t==='reanimate')
     return {...r,effects:[{...r.effects[0],creatureEntryCounters:{[enterCounter[3]]:enterCounter[2]?num(enterCounter[2]):1}}]};
   }
-  const diesLater=/^(.+?)\. When that creature dies this turn, (.+)$/i.exec(text);
+  const diesLater=/^(.+?)\. When (?:that creature|it) dies( under your control)? this turn, (.+)$/i.exec(text);if(diesLater){diesLater.mine=!!diesLater[2];diesLater.splice(2,1);}
   if(diesLater){
    const before=effects(diesLater[1]),reward=effects(diesLater[2]);
    if(typeof before?.target==='string'&&before.effects.length===1&&['damage','pump','tap','freeze','counters','namedCounters'].includes(before.effects[0].t)&&
     before.target.startsWith('creature')&&reward){
-    return {target:before.target,effects:[...before.effects,{t:'trackDeath',reward:{...reward,text:diesLater[2]}}]};
+    return {target:before.target,effects:[...before.effects,{t:'trackDeath',...(diesLater.mine?{mine:true}:{}),reward:{...reward,text:diesLater[2]}}]};
    }
   }
   const graveOffer=/^You may cast (up to one )?target (.+?) from (your graveyard|an opponent['’]s graveyard|a graveyard) without paying its mana cost\.(?: If (?:that spell|it) would be put into (?:a|your|its owner['’]s) graveyard(?: this turn)?, exile it instead\.)?$/i.exec(text.trim().endsWith('.')?text.trim():text.trim()+'.');
@@ -6018,7 +6018,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(leave)queueRulesTrigger(s,ctl,c,withDepartingCounters(leave,lastCounters));
   if(zone==='graveyard'&&wasCre){
    temporaryEvent(s,ctl,'death',c);
-   for(const d of deathTriggers)if(d.turn===s.turn&&!s.players[d.p].eliminated)queueRulesTrigger(s,d.p,d.source,d.reward);
+   for(const d of deathTriggers)if(d.turn===s.turn&&!s.players[d.p].eliminated&&(!d.mine||controller===d.p))queueRulesTrigger(s,d.p,d.source,d.reward);
   }
   if(earthbends.length&&!c.token&&(zone==='exile'||zone==='graveyard')){
    const owner=c.owner??ctl;
@@ -9920,7 +9920,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='trackDeath'){
     if(t&&isOn(s,t)&&isCreature(t))(t.trackDeath||=[]).push({p,turn:s.turn,source:{id:source.id,name:source.name,
-     sourceType:sourceTypes(source),colors:colorsOf(source)},reward:e.reward});
+     sourceType:sourceTypes(source),colors:colorsOf(source)},reward:e.reward,...(e.mine?{mine:true}:{})});
     continue;
    }
    if(e.t==='graftMove'){
