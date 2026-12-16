@@ -945,4 +945,12 @@ for(const left of [false,true]){
  const spirit=x.field.find(c=>c.token&&/Spirit/.test(c.name+c.type_line));
  assert.ok(spirit,'spirit made');assert.equal(E.pw?E.pw(spirit):Number(spirit.power),3,'X = all counters');
 }
+// A counted "for each" sentence inside a multi-sentence spell.
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<2;i++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const sp=put(s,0,{name:'Gather',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a 1/1 white Ally creature token for each Plains you control. You gain 1 life.'},'hand');
+ const life=x.life;E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.token).length,2,'two allies');assert.equal(x.life,life+1,'then gain');
+}
 console.log('deck-lab standard batch ok');

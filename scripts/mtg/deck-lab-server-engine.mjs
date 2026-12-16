@@ -2619,6 +2619,15 @@ export function createDeckLabServerEngine(){
    if(same?.target&&['pump','freeze'].includes(same.e.t)){out.push({effect:same.e,slot:previous});continue;}
    const selfReference=previous<0&&out.at(-1)?.effect.self&&/^it (?:gets|gains|can['’]t be blocked this turn) ?/i.test(s);
    const rs=sentenceRules(selfReference?s.replace(/^it /i,'CARDNAME '):s);
+   // A whole sentence the single-sentence rules miss but effects() knows (counted "for each" lines) (2026-12-16).
+   if(!rs&&s.trim()!==text.trim()){
+    const whole=effects(s);
+    if(whole&&!Array.isArray(whole.target)&&!(whole.target&&slots.length)&&whole.effects.every(e=>!e.slot&&!e.ref)){
+     if(whole.target)slots.push(whole.target);
+     for(const e of whole.effects)out.push({effect:e,slot:whole.target?slots.length-1:null});
+     continue;
+    }
+   }
    if(!rs){
     const optional=/^You may ((?:create|put|return|exile|destroy|untap|tap|draw|gain|mill|scry|surveil|reveal)\b(?:[^."]|"[^"]*")+)(?:\.(?: (If you do|If you don['’]t), (.+))?)?$/i.exec(text);
     if(!optional)return null;
