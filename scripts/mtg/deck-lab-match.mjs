@@ -998,7 +998,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const target=permanentTarget(m[2]);if(target)return {target,optional:!!m[1],e:{t:'connive',targeted:true}};
   }
   if(/^CARDNAME explores$/i.test(t))return {e:{t:'explore'}};
-  if(m=/^counter target spell with mana value (one|two|three|\d+)( or less)?$/i.exec(t))return {e:{t:'counter'},target:(m[2]?'spell-mv-max:':'spell-mv:')+num(m[1])};
+  if(m=/^counter target spell with mana value (one|two|three|\d+)( or less| or greater)?$/i.exec(t))return {e:{t:'counter'},target:(m[2]===' or less'?'spell-mv-max:':m[2]?'spell-mv-min:':'spell-mv:')+num(m[1])};
   if(/^look at target player['’]s hand$/i.test(t))return {e:{t:'viewHand'},target:'player'};
   if(m=/^counter target spell unless its controller pays \{(\d+)\} for each card in your graveyard$/i.exec(t))
    return {e:{t:'graveCounterTax',n:Number(m[1])},target:'spell'};
@@ -1403,6 +1403,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/\beach (creature|permanent) you control other than CARDNAME\b/gi,'each other $1 you control')
    .replace(/^([A-Z][a-z]+s) you control other than CARDNAME get /,'other $1 you control get ')
    .replace(/\bup to one target player mills\b/i,'target player mills')
+   .replace(/(token(?: with [^,.]+)?), then (creatures you control get )/,(_,a,c)=>a+'. '+c[0].toUpperCase()+c.slice(1))
    .replace(/(^|\. )([Ss]urveil|[Ss]cry) (\d+), then ([a-z])/g,(_,a,k,n,c)=>a+k+' '+n+'. '+c.toUpperCase())
    .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
    .replace(/^(Return up to (?:two|three) target .+? cards? from your graveyard to your hand), then discard (a card|two cards)\.$/i,'$1. Discard $2.')
@@ -3643,7 +3644,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // A label with fully parsed Oracle text does not add a separate keyword rule.
   const flavorLabels=new Set(p.kind!=='manual'?[c,...(c.card_faces||[])].flatMap(face=>
-   [...String(face.oracle_text||'').matchAll(/^([A-Z][\p{L}0-9'’ ,!-]{1,55}) — (?=(?:When(?:ever)? |At the beginning |Equip (?:\{|legendary|commander)|\{[TWUBRGC\d]+\}|Sacrifice |Exile ))/gmu)]
+   [...String(face.oracle_text||'').matchAll(/^([A-Z][\p{L}0-9'’ ,!-]{1,55}) — (?=(?:When(?:ever)? |At the beginning |Equip (?:\{|legendary|commander)|\{[TWUBRGC\d]+\}|Sacrifice |Exile |[^\n—.]{1,60}? (?:can['’]t be blocked|has |gets |can['’]t block)|During your turn, |Other creatures you control ))/gmu)]
     .map(([,label])=>label.toLowerCase())):[]);
   for(const rule of [...(p.modes||[]),...(p.hooks||[]),p.cda,p.variableMana])if(rule?.label)flavorLabels.add(rule.label.toLowerCase());
   for(const label of p.saga?.labels||[])flavorLabels.add(label.toLowerCase());
@@ -3915,6 +3916,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/\b(CARDNAME|it) was cast using teamwork\b/g,'$1 was kicked')
    .replace(/\b(?:CARDNAME|it) endures (\d+)\b/g,'put $1 +1/+1 counters on CARDNAME');
   text=text.replace(/\. (If CARDNAME['’]s (?:prowl|mayhem) cost was paid, )/g,'.\n$1');
+  // Flavor words before static abilities: "Intangibility — CARDNAME can't be blocked." (2026-12-16)
+  text=text.replace(/^(\p{Lu}[\p{L}'’!-]*(?: [\p{L}'’!-]+){0,3}) — (?=CARDNAME (?:can['’]t be blocked|has |gets |can['’]t block)|During your turn, |Prevent all |Other creatures you control )/gmu,'');
   text=text.replace(/^(When CARDNAME enters(?: the battlefield)?, if you cast it, create .+ (?:copy|copies) of) it\.$/gm,'$1 CARDNAME.');
   text=text.replace(/(if CARDNAME is tapped, put a \+1\/\+1 counter) on (?:him|her)\./gi,'$1 on CARDNAME.');
  const all=text.split('\n').map(l=>l.trim()).filter(Boolean),extra=lastExtra;let mm;
@@ -6807,9 +6810,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    return s.stack.filter(it=>!it.ability&&it.card.id!==c.id&&cardMatchesSpec({...it.card,card_faces:null,
     type_line:spellTypes(it.card),cmc:stackManaValue(it),colors:colorsOf(it.card)},spec,limit)).map(it=>it.card.id);
   }
-  if(kind.startsWith('spell-mv:')||kind.startsWith('spell-mv-max:')){
-   const [limit,value]=kind.split(':'),n=targetBound(s,p,c,Number(value));
-   return s.stack.filter(t=>!t.ability&&t.card.id!==c.id&&(limit==='spell-mv-max'?stackManaValue(t)<=n:stackManaValue(t)===n)).map(t=>t.card.id);
+  if(kind.startsWith('spell-mv:')||kind.startsWith('spell-mv-max:')||kind.startsWith('spell-mv-min:')){
+   const [limit,value]=kind.split(':'),n=limit==='spell-mv-min'?Number(value):targetBound(s,p,c,Number(value));
+   return s.stack.filter(t=>!t.ability&&t.card.id!==c.id&&(limit==='spell-mv-max'?stackManaValue(t)<=n:limit==='spell-mv-min'?stackManaValue(t)>=n:stackManaValue(t)===n)).map(t=>t.card.id);
   }
   if(kind.startsWith('copy-stack-ability:')){
    const [,owner,spells]=kind.split(':');

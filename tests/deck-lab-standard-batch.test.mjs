@@ -1144,4 +1144,16 @@ for(const left of [false,true]){
  const ash=v=>{const c=put(s,0,{name:'Ashes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target creature. If it had mana value 3 or less, surveil 2.'},'hand');E.cast(s,0,c.id,v.id);both(s);};
  ash(big);assert.ok(!s.pending,'no surveil for mv 5');ash(small);assert.equal(s.pending?.mode,'surveil','surveil for mv 2');
 }
+// Counter mana value N or greater, flavor-word static lines, "token, then creatures you control get".
+{
+ const s=table(),x=s.players[0];
+ const big=put(s,1,{name:'Big Spell',type_line:'Sorcery',mana_cost:'{4}',cmc:4,oracle_text:'Draw a card.'}),small=put(s,1,{name:'Small Spell',type_line:'Sorcery',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'});
+ s.stack.push({card:big,controller:1},{card:small,controller:1});
+ const st=put(s,0,{name:'Stroke',type_line:'Instant',mana_cost:'{0}',oracle_text:'Counter target spell with mana value 4 or greater.'},'hand');
+ assert.deepEqual(E.targets(s,0,st),[big.id]);s.stack=[];
+ const g=put(s,0,{...creature('Ghosty','{0}',2,2,'Intangibility — CARDNAME can\'t be blocked.'),keywords:['Intangibility']});
+ assert.equal(E.support(g).kind,'creature');assert.ok(E.has(g,'unblockable'));
+ const h=put(s,0,{name:'Hire',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a 2/1 black Villain creature token with menace, then creatures you control get +1/+0 until end of turn.'},'hand');
+ E.cast(s,0,h.id);both(s);const v=x.field.find(c=>c.token);assert.ok(v);assert.equal(E.pw(v),3);assert.equal(E.pw(g),3);
+}
 console.log('deck-lab standard batch ok');
