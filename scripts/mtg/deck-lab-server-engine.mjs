@@ -1472,12 +1472,13 @@ export function createDeckLabServerEngine(){
     {t:'addTemporarySubtype',type:'Warrior'},{t:'pump',p:0,q:0,kw:['haste']}]);
   }
   // "… target creature …. If that creature is a Bear, put a +1/+1 counter on it." (2026-12-16)
-  {const rider=/^(.+?\.) If that creature is (?:an? ([A-Z][\w'’-]+)|(legendary)), (.+?)\.$/.exec(text);
+  {const rider=/^(.+?\.) If that creature is (?:an? ([A-Z][\w'’-]+(?:, [A-Z][\w'’-]+)*(?:,? or [A-Z][\w'’-]+)?)|(legendary|a token|attacking)), (.+?)\.$/.exec(text);
    if(rider&&!/\bIf\b/.test(rider[1])){const first=effects(rider[1]),
-    rest=rider[4].replace(/\bon it$/,'on target creature').replace(/^it /,'target creature ').replace(/^that creature /,'target creature '),
+    rest=rider[4].replace(/\bon it$/,'on target creature').replace(/^it (?:also )?/,'target creature ').replace(/^that creature /,'target creature '),
     second=effects(rest[0].toUpperCase()+rest.slice(1)+'.');
     if(first&&typeof first.target==='string'&&second&&(!second.target||typeof second.target==='string'))
-     return {...first,effects:[...first.effects,{t:'ifTargetIs',subtype:rider[2]||null,legendary:!!rider[3],effects:second.effects}]};}}
+     return {...first,effects:[...first.effects,{t:'ifTargetIs',subtypes:rider[2]?rider[2].split(/,? or |, /):null,legendary:rider[3]==='legendary',
+      token:rider[3]==='a token',attacking:rider[3]==='attacking',effects:second.effects}]};}}
   const controlWithSubtype=/^Gain control of target creature until end of turn\. Untap that creature\. It gains haste until end of turn\. If that creature is an? ([A-Z][a-z'-]+), it also gets ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i.exec(text);
   if(controlWithSubtype)return {target:'creature',effects:[{t:'controlUntilEnd'},{t:'untapTarget'},
    {t:'pump',p:0,q:0,kw:['haste']},{t:'pump',p:Number(controlWithSubtype[2]),q:Number(controlWithSubtype[3]),kw:[],ifTargetSubtype:controlWithSubtype[1]}]};
@@ -2621,10 +2622,10 @@ export function createDeckLabServerEngine(){
    const rs=sentenceRules(selfReference?s.replace(/^it /i,'CARDNAME '):s);
    // A whole sentence the single-sentence rules miss but effects() knows (counted "for each" lines) (2026-12-16).
    if(!rs&&s.trim()!==text.trim()){
-    const whole=effects(s);
-    if(whole&&!Array.isArray(whole.target)&&!(whole.target&&slots.length)&&whole.effects.every(e=>!e.slot&&!e.ref)){
-     if(whole.target)slots.push(whole.target);
-     for(const e of whole.effects)out.push({effect:e,slot:whole.target?slots.length-1:null});
+    const whole=effects(s),aim=Array.isArray(whole?.target)&&whole.target.length===1&&!whole.effects.some(e=>e.slot>0)?whole.target[0]:whole?.target;
+    if(whole&&!Array.isArray(aim)&&!(aim&&slots.length)&&whole.effects.every(e=>!e.slot&&!e.ref)){
+     if(aim)slots.push(aim);
+     for(const e of whole.effects)out.push({effect:e,slot:aim?slots.length-1:null});
      continue;
     }
    }
@@ -9036,7 +9037,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const {
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
-   if(e.t==='ifTargetIs'){const live=t&&onField(s,t.id),ok=live&&(e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):false);
+   if(e.t==='ifTargetIs'){const live=t&&(onField(s,t.id)||t),ok=live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
+     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):false);
     apply(s,p,source,[...(ok?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if((e.choose||e.may&&['regrow','reanimate','search'].includes(e.t))&&!(s.mode==='bot'&&p===1)){
     if(e.choose||e.t==='search'||inGy(s,target)){

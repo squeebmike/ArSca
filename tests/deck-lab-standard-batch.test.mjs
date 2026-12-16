@@ -953,4 +953,16 @@ for(const left of [false,true]){
  const life=x.life;E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(x.field.filter(c=>c.token).length,2,'two allies');assert.equal(x.life,life+1,'then gain');
 }
+// Riders: "If that creature is an Ally, it also gains flying" and "If that creature is attacking, CARDNAME deals 2 damage to that creature's controller."
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const ally=put(s,0,creature('Ally','{1}',1,1,'','Creature — Human Ally')),elf=put(s,0,creature('Elf','{1}',1,1,''));
+ for(const v of [ally,elf]){const sp=put(s,0,{name:'Yip',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature you control gets +2/+2 until end of turn. If that creature is an Ally, it also gains flying until end of turn.'},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);}
+ assert.ok(E.has(ally,'flying'),'ally flies');assert.ok(!E.has(elf,'flying'),'elf does not');
+ s.active=1;const ogre=put(s,1,creature('Ogre','{1}',3,3,''));s.attackers=[ogre.id];s.active=0;
+ const crack=put(s,0,{name:'Crack',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target creature deals damage equal to its power to itself. If that creature is attacking, CARDNAME deals 2 damage to that creature's controller."},'hand');
+ const life=y.life;E.cast(s,0,crack.id,ogre.id);while(s.stack.length)both(s);
+ assert.ok(!y.field.includes(ogre),'ogre died');assert.equal(y.life,life-2,'controller hit');
+}
 console.log('deck-lab standard batch ok');
