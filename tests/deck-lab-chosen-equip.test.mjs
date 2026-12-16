@@ -435,6 +435,45 @@ for(const kicked of [false,true]){
  assert.equal(foe.counters.stun,1);assert.equal(already.counters.stun,2);assert.ok(!excluded.tapped);
 }
 
+// Aura changes are continuous and the target keeps its counters when its base stats change.
+{
+ const s=table(),x=s.players[0],ally=put(s,0,creature('Winged Elf','{0}',4,5,'Flying','Artifact Creature — Elf'),
+  'field',{counters:{'+1/+1':1}});
+ const aura=put(s,0,{name:'Eaten by Piranhas',type_line:'Enchantment — Aura',mana_cost:'{0}',
+  oracle_text:'Flash\nEnchant creature\nEnchanted creature loses all abilities and is a black Skeleton creature with base power and toughness 1/1.'},'hand');
+ E.cast(s,0,aura.id,ally.id);both(s);
+ assert.equal(E.pw(ally),2);assert.equal(E.tg(ally),2);assert.ok(!E.has(ally,'flying'));
+ const artifactSpell=put(s,0,{name:'Remove Artifact',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact.'},'hand');
+ assert.ok(!E.targets(s,0,artifactSpell).includes(ally.id));
+ const removal=put(s,0,{name:'Remove Enchantment',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target enchantment.'},'hand');
+ E.cast(s,0,removal.id,aura.id);both(s);
+ assert.ok(x.graveyard.includes(aura));assert.equal(E.pw(ally),5);
+ assert.ok(E.has(ally,'flying'));assert.ok(E.targets(s,0,artifactSpell).includes(ally.id));
+}
+
+{
+ const s=table();
+ const artifact=put(s,0,{name:'Ancient Lens',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ const glyph=put(s,0,{name:'Zoetic Glyph',type_line:'Enchantment — Aura',mana_cost:'{0}',
+  oracle_text:'Enchant artifact\nEnchanted artifact is a Golem creature with base power and toughness 5/4 in addition to its other types.'},'hand');
+ E.cast(s,0,glyph.id,artifact.id);both(s);
+ assert.ok(E.isCreature(artifact));assert.equal(E.pw(artifact),5);assert.equal(E.tg(artifact),4);
+ const destroy=put(s,1,{name:'Remove Artifact',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact.'},'hand');
+ assert.ok(E.targets(s,1,destroy).includes(artifact.id));
+}
+
+{
+ const s=table(),ally=put(s,0,elf('Bound Elf'));
+ const aura=put(s,0,{name:'Blossombind',type_line:'Enchantment — Aura',mana_cost:'{0}',
+  oracle_text:"Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature can't become untapped and can't have counters put on it."},'hand');
+ E.cast(s,0,aura.id,ally.id);while(s.stack.length)both(s);
+ assert.ok(ally.tapped);
+ const ready=put(s,0,{name:'Refresh',type_line:'Instant',mana_cost:'{0}',oracle_text:'Untap target creature.'},'hand');
+ const counters=put(s,0,{name:'Reinforce the Elf',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature.'},'hand');
+ E.cast(s,0,ready.id,ally.id);both(s);E.cast(s,0,counters.id,ally.id);both(s);
+ assert.ok(ally.tapped);assert.ok(!ally.counters?.['+1/+1']);
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);
