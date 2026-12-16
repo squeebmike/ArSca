@@ -1368,4 +1368,14 @@ for(const left of [false,true]){
  const sq=creature('Squad','{0}',2,2,'{0}: Untap target creature. Activate only as a sorcery and only once each turn.');
  const ab=E.support(sq).abilities?.[0];assert.ok(ab&&ab.sorcery&&ab.once,'sorcery and once');
 }
+// "{T}, Exile CARDNAME:" costs, "shuffle your graveyard into your library", and "until end of turn, gets +1/+1 for each … and gains reach".
+{
+ const s=table(),x=s.players[0];
+ x.graveyard=[creature('G1','{1}',1,1,''),creature('G2','{1}',1,1,'')];x.library=[creature('L0','{1}',1,1,'')];
+ const cane=put(s,0,{name:'Cane',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{T}, Exile CARDNAME: Shuffle your graveyard into your library.'});
+ E.activate(s,0,cane.id,0);both(s);assert.equal(x.graveyard.length,0);assert.equal(x.library.length,3);assert.ok(x.exile.includes(cane),'cane exiled');
+ const a=put(s,0,creature('A','{0}',1,1,'')),b=put(s,0,creature('B','{0}',1,1,''));
+ const leg=put(s,0,{name:'Leg Up',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature gets +1/+1 for each creature you control and gains reach.'},'hand');
+ E.cast(s,0,leg.id,a.id);both(s);assert.equal(E.pw(a),3);assert.ok(E.has(a,'reach'));
+}
 console.log('deck-lab standard batch ok');
