@@ -511,6 +511,16 @@ function renderLook(add){
    add('Discard '+card.name,()=>act(()=>Engine.lookDone(state,L.controller,[card.id])));
   add('Cancel activation',()=>act(()=>Engine.lookDone(state,L.controller,[])));return;
  }
+ if(L.mode==='reanimateBudget'){
+  const value=Engine.evidenceValue(state,L.controller,lookAway);
+  $('dl-prompt').textContent='Return up to '+L.n+' creature cards from your graveyard.';
+  $('dl-feedback').textContent='Total mana value '+value+' of '+L.budget;
+  add(lookAway.length?'Return selected creatures':'Return no creatures',()=>{const ids=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));});
+  $('dl-controls').lastElementChild.disabled=lookAway.length>L.n||value>L.budget;
+  const g=document.createElement('div');g.className='dl-gallery dl-look';
+  g.innerHTML=x.graveyard.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');
+  $('dl-controls').prepend(g);return;
+ }
  if(L.mode==='evidence'){
   const value=Engine.evidenceValue(state,L.controller,lookAway);
   $('dl-prompt').textContent=L.name+' · Collect evidence '+L.n;

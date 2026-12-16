@@ -1492,6 +1492,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  const budgetReturn=/^Return up to (two|three|four|\d+) (target )?creature cards with total mana value (\d+) or less from your graveyard to the battlefield\.?(?: Put (a|one|two|\d+) \+1\/\+1 counters? on each of them\.)?$/i.exec(text);
+  if(budgetReturn){
+   const [,count,targeted,mv,counters]=budgetReturn,n=num(count),budget=Number(mv);
+   if(n>0&&n<=10)return {target:targeted?Array(n).fill('?gy-creatures-budget:'+budget):null,
+    effects:[{t:'reanimateBudget',n,budget,targeted:!!targeted,counters:counters?num(counters):0}]};
+  }
   const filteredCopies=/^for each creature target opponent controls, (create a token that['’]s a copy of) that creature(, except .+?)?\.?$/i.exec(text);
   if(filteredCopies){
    const base=effect(filteredCopies[1]+' target creature'+(filteredCopies[2]||''));
@@ -7254,6 +7260,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function slotOptions(s,p,c,slot,prior){
   const kind=slot.replace(/^\?/,'').replace(/^(?:=|@\d+:)/,'');
+  const total=/^gy-creatures-budget:(\d+)$/.exec(kind);
+  if(total){
+   const spent=evidenceValue(s,p,prior);
+   return targetsOfKind(s,p,c,'gy-own-creature').filter(id=>spent+evidenceValue(s,p,[id])<=Number(total[1]));
+  }
   if(kind!=='same-graveyard')return targetsOfKind(s,p,c,kind);
   const first=inGy(s,prior[0]);
   return targetsOfKind(s,p,c,'gy-any').filter(id=>!first||inGy(s,id)?.x===first.x);
@@ -8936,6 +8947,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return new Set(x.field.flatMap(c=>isWalker(c)?(sourceTypes(c).split('—')[1]||'').trim().split(/\s+/).filter(Boolean):[])).size;
  }
  function lookDone(s,p,away){const L=s.pending;if(!L||L.kind!=='look'||L.controller!==p)throw Error('Nothing to look at.');if(!Array.isArray(away)||away.some(id=>!L.ids.includes(id)))throw Error('Choose from the cards you are looking at.');
+  if(L.mode==='reanimateBudget'){
+   if(away.length>L.n||new Set(away).size!==away.length||evidenceValue(s,p,away)>L.budget)throw Error('Choose distinct creatures within the mana value limit.');
+   s.pending=null;bringBackCreatures(s,p,away,L.counters);
+   if(s.pending)(s.castContinuations||=[]).push({p,source:L.source,rest:L.rest,target:L.target});
+   else apply(s,p,L.source,L.rest,L.target);
+   check(s);return;
+  }
   if(L.mode==='proliferate'){
    if(new Set(away).size!==away.length)throw Error('Choose each permanent or player only once.');
    s.pending=null;proliferateSelected(s,p,away);apply(s,p,L.source,L.rest,L.target);check(s);return;
@@ -9701,6 +9719,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    sacrificePermanent(s,card,watchers,foodBatch,replacements,graveBatch);log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+card.name+'.');
   }
   for(const [seat,cards] of graveBatch)queueGraveArrivals(s,seat,cards);
+ }
+ function bringBackCreatures(s,p,ids,counters){
+  const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(c=>ids.includes(c.id)));
+  for(const c of cards){c.tapped=false;c.sick=true;x.field.push(c);log(s,c.name+' returns to the battlefield.');}
+  enterGroup(s,p,cards);
+  if(counters)for(const c of cards)if(x.field.includes(c))addCounters(s,c,{'+1/+1':counters});
  }
  function chooseSacrifices(s,p,e,source,rest,target,seats){
   for(const [i,seat] of seats.entries()){
@@ -10918,6 +10942,28 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(i>=0){const [card]=removeFromGraveyard(s,x,[x.graveyard[i]]);if(e.to==='hand')x.hand.push(card);
      else{card.sick=true;card.tapped=e.tapped;addCounters(s,card,e.counters);x.field.push(card);entered(s,p,card);}
      log(s,card.name+' returns '+(e.to==='hand'?'to hand.':'to the battlefield.'));}
+    continue;
+   }
+   if(e.t==='reanimateBudget'){
+    if(e.targeted){
+     const ids=Array.isArray(target)?target.filter(Boolean):[];
+     bringBackCreatures(s,p,ids,e.counters);
+    }else{
+     const spec=cardSpec('creature card');
+     const cards=s.players[p].graveyard.filter(c=>cardMatchesSpec(c,spec)&&evidenceManaValue(c)<=e.budget);
+     if(!cards.length)continue;
+     if(s.mode==='bot'&&p===1){
+      const picks=[];let spent=0;
+      for(const c of cards.slice().sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))){
+       const next=spent+evidenceManaValue(c);if(picks.length<e.n&&next<=e.budget){picks.push(c.id);spent=next;}
+      }
+      bringBackCreatures(s,p,picks,e.counters);
+     }else{
+      s.pending={kind:'look',mode:'reanimateBudget',controller:p,name:source.name,n:e.n,budget:e.budget,counters:e.counters,
+       ids:cards.map(c=>c.id),source,rest:list.slice(i+1),target:allTargets};return;
+     }
+    }
+    if(s.pending){(s.castContinuations||=[]).push({p,source,rest:list.slice(i+1),target:allTargets});return;}
     continue;
    }
    if(e.t==='reanimateAll'){
@@ -12618,7 +12664,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(picks.length===T.kindList.length)return true;
   const remaining=T.kindList.slice(picks.length).map(kind=>kind.replace(/^\?/,''));
   const kind=remaining[0];
-  if(!/^(?:=|@|same-graveyard$)/.test(kind)&&remaining.every(slot=>slot===kind)){
+  if(!/^(?:=|@|same-graveyard$|gy-creatures-budget:)/.test(kind)&&remaining.every(slot=>slot===kind)){
    const originals=T.original.slice(picks.length).filter(Boolean);
    const open=new Set([...originals,...targetsOfKind(s,item.controller,item.card,kind)].filter(id=>!picks.includes(id)));
    return open.size>=originals.length;

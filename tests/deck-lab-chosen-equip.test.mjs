@@ -461,6 +461,34 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.equal(zodiark.counters['+1/+1'],2);
 }
 
+// Lively Dirge chooses its creatures after the library search has resolved.
+{
+ const s=table(),x=s.players[0];
+ const dirge=put(s,0,{name:'Lively Dirge',type_line:'Sorcery',mana_cost:'{1}{B}',oracle_text:'Spree\n+ {1} — Search your library for a card, put it into your graveyard, then shuffle.\n+ {2} — Return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield.'},'hand');
+ const found=put(s,0,{...elf('Creature in library'),cmc:3},'library');
+ const cheap=put(s,0,{...elf('Cheap creature'),cmc:1},'graveyard'),costly=put(s,0,{...elf('Costly creature'),cmc:2},'graveyard');
+ lands(s,0,swamp,5);assert.notEqual(kind(dirge),'manual');
+ E.cast(s,0,dirge.id,null,null,{mode:[0,1]});both(s);
+ assert.equal(s.pending.mode,'search');
+ E.lookDone(s,0,[found.id]);
+ assert.equal(s.pending.mode,'reanimateBudget');
+ assert.ok(s.pending.ids.includes(found.id));
+ assert.throws(()=>E.lookDone(s,0,[found.id,costly.id]),/mana value/);
+ E.lookDone(s,0,[found.id,cheap.id]);assert.ok(x.field.includes(found));assert.ok(x.field.includes(cheap));assert.ok(x.graveyard.includes(costly));
+}
+// Scout for Survivors locks distinct, budgeted targets at casting time.
+{
+ const s=table(),x=s.players[0];
+ const scout=put(s,0,{name:'Scout for Survivors',type_line:'Sorcery',mana_cost:'{2}{W}',oracle_text:'Return up to three target creature cards with total mana value 3 or less from your graveyard to the battlefield. Put a +1/+1 counter on each of them.'},'hand');
+ const one=put(s,0,{...elf('One mana'),cmc:1},'graveyard'),two=put(s,0,{...elf('Two mana'),cmc:2},'graveyard'),three=put(s,0,{...elf('Three mana'),cmc:3},'graveyard');
+ lands(s,0,plains,3);assert.notEqual(kind(scout),'manual');
+ assert.throws(()=>E.cast(s,0,scout.id,[one.id,three.id,null]),/legal target/);
+ assert.equal(E.targets(s,0,scout,null,false,[one.id]).includes(three.id),false);
+ E.cast(s,0,scout.id,[one.id,two.id,null]);both(s);
+ assert.ok(x.field.includes(one));assert.ok(x.field.includes(two));assert.ok(x.graveyard.includes(three));
+ assert.equal(one.counters['+1/+1'],1);assert.equal(two.counters['+1/+1'],1);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
