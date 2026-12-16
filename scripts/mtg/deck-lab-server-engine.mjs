@@ -245,6 +245,8 @@ export function createDeckLabServerEngine(){
  }
  function cardSpec(text){
   let body=text.trim().replace(/\bcard with \{X\} in its mana cost\b/gi,'x-mana card'),limit;
+  const pv=/ with power (\d+) or less$/i.exec(body);
+  if(pv){const inner=cardSpec(body.slice(0,pv.index));return inner&&{...inner,powLimit:Number(pv[1])};}
   const value=/ with mana value (X|\d+)( or less| or greater| or \d+)?$/i.exec(body);
   if(value){
    body=body.slice(0,value.index);
@@ -274,6 +276,7 @@ export function createDeckLabServerEngine(){
  function cardMatchesSpec(c,spec,n){
   if(!spec)return false;
   if(spec.name)return c.name===spec.name;
+  if(spec.powLimit!=null&&!(Number(c.power)<=spec.powLimit))return false;
   if(spec.limit){
    const limit=n??spec.limit.n,value=Number(c.cmc??manaValueOfCost(costOf(c)));
    if(spec.limit.comparison==='or less'?value>limit:spec.limit.comparison==='or greater'?value<limit:value!==limit&&value!==spec.limit.other)return false;

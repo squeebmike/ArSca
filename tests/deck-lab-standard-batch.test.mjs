@@ -1495,4 +1495,13 @@ for(const left of [false,true]){
  const f=x.field.find(c=>c.name==='Forest');assert.ok(f,'land in play');assert.ok(f.tapped,'tapped');
  assert.equal(x.field.filter(c=>/Land/.test(c.type_line)).length,lands+1);assert.equal(x.library[0].name,'C');assert.equal(x.library.length,3);
 }
+// "target creature card with power 2 or less from your graveyard"
+{
+ const s=table(),x=s.players[0];
+ const small=put(s,0,creature('Imp','{3}',2,1,''),'graveyard'),big=put(s,0,creature('Ogre','{1}',5,5,''),'graveyard');
+ const txt='Return target creature card with power 2 or less from your graveyard to the battlefield.';
+ const a=put(s,0,{name:'Raise',type_line:'Sorcery',mana_cost:'{0}',oracle_text:txt},'hand');assert.throws(()=>E.cast(s,0,a.id,big.id),/legal target/);x.hand=x.hand.filter(c=>c.id!==a.id);
+ const b=put(s,0,{name:'Raise2',type_line:'Sorcery',mana_cost:'{0}',oracle_text:txt},'hand');E.cast(s,0,b.id,small.id);both(s);
+ assert.ok(x.field.some(c=>c.name==='Imp'),'small returned');
+}
 console.log('deck-lab standard batch ok');
