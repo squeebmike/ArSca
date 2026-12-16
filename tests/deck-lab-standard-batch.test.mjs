@@ -1131,4 +1131,17 @@ for(const left of [false,true]){
  for(const v of [a,piper]){const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,v.id);while(s.stack.length)both(s);}
  assert.equal(rats(),2,'rat for each death');
 }
+// "Other creatures you control of the chosen type", "for each Officer token", and past-state riders.
+{
+ const s=table(),x=s.players[0];
+ const auto=put(s,0,{...creature('Auto Lord','{0}',2,2,'As CARDNAME enters, choose a creature type.\nOther creatures you control of the chosen type get +1/+1.'),type_line:'Artifact Creature — Construct'},'field',{chosenType:'Elf'});
+ const e1=put(s,0,creature('Elf One','{0}',1,1,''));E.check(s);assert.equal(E.pw(e1),2);assert.equal(E.pw(auto),2,'not itself');
+ const ins=put(s,0,{...creature('Instructor','{0}',1,1,'CARDNAME gets +1/+0 for each Officer token you control.'),type_line:'Creature — Human'});
+ put(s,0,{...creature('Officer','{0}',1,1,''),type_line:'Creature — Human Officer'},'field',{token:true});put(s,0,{...creature('Officer Card','{0}',1,1,''),type_line:'Creature — Human Officer'});
+ E.check(s);assert.equal(E.pw(ins),2,'only the token counts');
+ x.library=Array.from({length:5},(_,i)=>creature('Lib'+i,'{1}',1,1,''));
+ const big=put(s,1,creature('Big One','{5}',5,5,'')),small=put(s,1,creature('Small One','{2}',2,2,''));big.cmc=5;small.cmc=2;
+ const ash=v=>{const c=put(s,0,{name:'Ashes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target creature. If it had mana value 3 or less, surveil 2.'},'hand');E.cast(s,0,c.id,v.id);both(s);};
+ ash(big);assert.ok(!s.pending,'no surveil for mv 5');ash(small);assert.equal(s.pending?.mode,'surveil','surveil for mv 2');
+}
 console.log('deck-lab standard batch ok');
