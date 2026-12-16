@@ -3341,6 +3341,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const types=m[3].split(/ (?:or|and\/or) /),other=/^Whenever another /.test(line);
    const named=m[4].replace(/^(?:it|that creature) explores\.$/,'Entered creature explores.').replace(/^([Pp]ut .+ on) (?:it|that creature)(, where X is (?:its|that creature['’]s) power)?\.$/,(_,a,b)=>a+' the entering creature'+(b?', where X is that creature\'s power':'')+'.');
    let r=effects(named);
+   // "…. If it's a Spider, put a +1/+1 counter on it." (2026-12-16)
+   {const iff=!r&&/^(.+?\.) If it['’]s an? ([A-Z][a-z]+), (put .+ on) it\.$/.exec(m[4]);
+    const a=iff&&effects(iff[1][0].toUpperCase()+iff[1].slice(1)),b=iff&&effects(iff[3][0].toUpperCase()+iff[3].slice(1)+' the entering creature.');
+    if(a&&b&&!a.target&&!b.target&&b.effects.every(e=>e.entered))r={target:null,effects:[...a.effects,{t:'ifEnteredIs',subtype:iff[2],entered:true,effects:b.effects}]};}
    // "put a +1/+1 counter on that creature and it gains haste until end of turn" (2026-12-16)
    {const both=!r&&/^(Put .+ on) (?:it|that creature) and (?:it|that creature) (gains|gets) (.+ until end of turn)\.$/.exec(m[4][0].toUpperCase()+m[4].slice(1));
     const a=both&&effects(both[1]+' the entering creature.'),b=both&&effects('Target creature '+both[2]+' '+both[3]+'.');
@@ -10151,6 +10155,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(attacker&&attacker.entrySerial===e.entry)addCounters(s,attacker,{'+1/+1':1});
     continue;
    }
+   if(e.t==='ifEnteredIs'){const c=e.subject&&onField(s,e.subject),ok=c&&(e.entry==null||c.entrySerial===e.entry)&&subtype(c,e.subtype);
+    apply(s,p,source,[...(ok?e.effects.map(x=>({...x,subject:e.subject,entry:e.entry})):[]),...list.slice(i+1)],allTargets);return;}
    if(e.t==='gainSubtype'){const c=t&&onField(s,t.id)||typeof target==='string'&&onField(s,target);if(c)(c.permSubtypes||=[]).push(...e.types);continue;}
    if(e.t==='namedCounters'){
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t||typeof target==='string'&&onField(s,target)];

@@ -1608,4 +1608,14 @@ for(const left of [false,true]){
  E.activate(s,0,big.id,0,[other.id]);if(s.pending?.kind==='target')E.targetDone(s,0,other.id);both(s);
  assert.equal(E.pw(other),5);assert.ok((other.permSubtypes||[]).includes('Mutant'));
 }
+// "Whenever another creature you control enters, you gain 1 life. If it's a Spider, put a +1/+1 counter on it."
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('May','{0}',1,1,"Whenever another creature you control enters, you gain 1 life. If it's a Spider, put a +1/+1 counter on it."));
+ const sp=put(s,0,creature('Spidey','{0}',2,2,'','Creature — Spider Hero'),'hand'),elf=put(s,0,creature('Elfie','{0}',2,2,''),'hand');
+ let life=x.life;E.cast(s,0,sp.id);both(s);while(s.stack.length)both(s);
+ assert.equal(x.life,life+1);assert.equal(E.pw(sp),3,'spider counter');
+ life=x.life;E.cast(s,0,elf.id);both(s);while(s.stack.length)both(s);
+ assert.equal(x.life,life+1);assert.equal(E.pw(elf),2,'no counter');
+}
 console.log('deck-lab standard batch ok');
