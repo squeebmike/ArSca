@@ -51,9 +51,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {cond:requirement||null,sorcery,cost:'',tap:true,tapHelper:true,text:line,effects:[{t:'addMana',units:[ANY_COLOR]}],target:null};
   const water=/^Waterbend \{(\d+)\}(, \{T\})?: (.+?)( Activate only during your turn\.)?$/.exec(line);
   if(water){
-   const n=Number(water[1]),r=effects(water[3]);
+   const n=Number(water[1]),positiveX=n===XMARK&&/\. 9999 can['’]t be 0\.$/.test(water[3]);
+   const r=effects(positiveX?water[3].replace(/ 9999 can['’]t be 0\.$/,''):water[3]);
    if(r)return {cond:water[4]?{kind:'yourTurn'}:requirement||null,
-    sorcery,waterbend:true,cost:'{'+n+'}{waterbend:'+n+'}',tap:!!water[2],text:line,...r};
+    sorcery,waterbend:true,minX:positiveX?1:0,cost:'{'+n+'}{waterbend:'+(n===XMARK?'X':n)+'}',tap:!!water[2],text:line,...r};
   }
   const energy=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Pay ((?:\\{E\\})+|\\w+ \\{E\\})(, Sacrifice CARDNAME)?: (.+)$','i').exec(line);
   if(energy){
@@ -462,6 +463,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     {t:'setBase',self:true,p:Number(m[1]),q:Number(m[2])}]}}};
   if(/^for each creature you control with power greater than that creature['’]s base power, put a number of \+1\/\+1 counters on that creature equal to the difference$/i.test(t))
    return {e:{t:'aboveBaseCounters'}};
+  if(m=/^creatures you control have base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
+   return {e:{t:'setBase',all:true,p:Number(m[1]),q:Number(m[2])}};
   if(m=/^CARDNAME has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
    return {e:{t:'setBase',self:true,p:Number(m[1]),q:Number(m[2])}};
   if(m=/^target creature has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
@@ -608,6 +611,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(?:enchanted|equipped) creature gains (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[1]);if(kw)return {e:{t:'attachedEffect',p:0,q:0,kw}};}
   if(/^regenerate enchanted creature$/i.test(t))return {e:{t:'attachedEffect',regen:true}};
   if(/^exile enchanted creature$/i.test(t))return {e:{t:'attachedEffect',exile:true}};
+  if(/^enchanted creature['’]s owner shuffles it into their library$/i.test(t))
+   return {e:{t:'attachedEffect',shuffle:true}};
   if(m=/^put (a|one|two|three) \+1\/\+1 counters? on (?:enchanted|equipped) creature$/i.exec(t))return {e:{t:'attachedEffect',counters:num(m[1])}};
   if(m=/^you may put (a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME$/i.exec(t))return {e:{t:'counterOffer',n:num(m[1])}};
   if(m=/^CARDNAME gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:[],self:true}};
@@ -694,6 +699,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const spec=cardSpec(m[1].replace(/^(instant) and (sorcery) /i,'$1 or $2 '));
    if(spec)return {e:{t:'regrowAll',spec}};
   }
+  if(/^you and permanents you control gain hexproof until end of turn$/i.test(t))
+   return {e:{t:'protectTeam',player:true,kw:'hexproof'}};
+  if(/^permanents you control (?:also )?gain indestructible until end of turn$/i.test(t))
+   return {e:{t:'protectTeam',kw:'indestructible'}};
   if(/^you have no maximum hand size for the rest of the game$/i.test(t))return {e:{t:'noHandLimit'}};
   if(/^you may choose a creature card in your graveyard\. If you do, return it to the battlefield with an additional \+1\/\+1 counter on it$/i.test(t))
    return {e:{t:'recoverCreature',battlefield:true}};
@@ -5318,6 +5327,23 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
       kicked:[{...damage,n:Number(damageReplace[1])},...bonus.effects]};
     }
    }
+   if(extra.kicker){
+    const instant=/\bInstant\b/.test(type);
+    const returnInstead=/^(Return target .+? card from your graveyard to your hand)\. If CARDNAME was kicked, instead put that card onto the battlefield( tapped)?\.$/.exec(all2);
+    if(returnInstead){
+     const r=effects(returnInstead[1]);
+     if(r?.effects[0]?.t==='regrow')return {kind:'spell',instant,kw:kwU,...r,kicked:[{t:'reanimate',tapped:!!returnInstead[2]}]};
+    }
+    const damageInstead=/^CARDNAME deals (\d+) damage to target creature or planeswalker\. If CARDNAME was kicked, (?:it|CARDNAME) deals (\d+) damage to that permanent instead\.$/.exec(all2);
+    if(damageInstead)return {kind:'spell',instant,kw:kwU,target:'perm:creature,planeswalker',
+     effects:[{t:'damage',n:Number(damageInstead[1])}],kicked:[{t:'damage',n:Number(damageInstead[2])}]};
+    const borrow=/^Target creature can['’]t block this turn\. If CARDNAME was kicked, gain control of that creature until end of turn, untap it, and it gains haste until end of turn(?:\. (.+))?\.$/.exec(all2);
+    if(borrow){
+     const noBlock={t:'pump',p:0,q:0,kw:['cant-block']},tail=borrow[1]?effects(borrow[1]):{effects:[]};
+     if(tail&&!tail.target)return {kind:'spell',instant,kw:kwU,target:'creature',effects:[noBlock,...tail.effects],
+      kicked:[noBlock,{t:'controlUntilEnd'},{t:'untapTarget'},{t:'pump',p:0,q:0,kw:['haste']},...tail.effects]};
+    }
+   }
    if(extra.kicker&&conditional){const r=effects(conditional[1]),more=conditional[3];let dm,kicked=null,kickedTarget=r?.target;
     if(r&&conditional[2]!=='If CARDNAME was kicked'){const k=effects(more);if(extra.optCost?.startsWith('gift-')&&k&&!k.target)return {kind:'spell',instant:/\bInstant\b/.test(type),target:r.target,effects:[...r.effects,...k.effects],kicked:r.effects,kw:kwU};}
     else if(r&&more.startsWith('instead ')){
@@ -9929,6 +9955,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      if(e.tap){tapPermanent(s,s.players.findIndex(x=>x.field.includes(c)),c,p);if(e.stuns)addCounters(s,c,{stun:e.stuns});log(s,c.name+' is tapped.');}
      else if(e.regen)c.regen=s.turn;
      else if(e.exile)leaveField(s,c,'exile');
+     else if(e.shuffle)leaveField(s,c,'shuffle-library');
      else if(e.counters){addCounters(s,c,{'+1/+1':e.counters});log(s,c.name+' gets '+e.counters+' +1/+1 counter'+(e.counters>1?'s':'')+'.');}
      else{c.boost=(c.boost||0)+e.p;c.tboost=(c.tboost||0)+e.q-e.p;c.tempKw=[...(c.tempKw||[]),...e.kw];}
     }
@@ -9967,8 +9994,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='setBase'){
-    const card=e.self?onField(s,source.id):t;
-    if(card){card.turnBase={p:e.p,q:e.q,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
+    const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t].filter(Boolean);
+    const stamp=s.continuousSerial=(s.continuousSerial||0)+1;
+    for(const card of cards){card.turnBase={p:e.p,q:e.q,stamp};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
     continue;
    }
    if(e.t==='switchStats'){const c=e.self?onField(s,source.id):t;if(c)c.switched=!c.switched;continue;}
@@ -10851,6 +10879,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='shuffleGraveyard'){
     const x=s.players[p],cards=removeFromGraveyard(s,x);
     x.library=shuffled([...x.library,...cards],()=>shuffleRandom(s));continue;
+   }
+   if(e.t==='protectTeam'){
+    const x=s.players[p];
+    for(const c of x.field)(c.tempKw||=[]).push(e.kw);
+    if(e.player)x.protection={turn:s.turn,kw:[...(x.protection?.turn===s.turn?x.protection.kw:[]),e.kw]};
+    continue;
    }
    if(e.t==='noHandLimit'){s.players[p].noHandLimit=true;continue;}
    if(e.t==='gainOnCreatureDeath'){
@@ -12453,7 +12487,7 @@ s.thatPlayer=dp;if(s.result)break;
   log(s,(p?who(s,p)+' saddles ':'You saddle ')+mount.name+' with '+cards.map(c=>c.name).join(', ')+'.');
  }
  function activationCost(s,p,c,a,paidX=0){
-  const printed=String(a.cost||'').replaceAll('{X}','{'+paidX+'}');
+  const printed=String(a.cost||'').replaceAll('{X}','{'+paidX+'}').replace('{waterbend:X}','{waterbend:'+paidX+'}');
   if(a.turnDiscount&&s.active===p)return lessGeneric(printed,a.turnDiscount);
   if(a.discount)return lessGeneric(printed,a.discount.n*countOf(s,s.players[p],a.discount.count,c));
   if(a.legendaryDiscount)return lessGeneric(printed,a.legendaryDiscount*s.players[p].field.filter(f=>isCreature(f)&&/\bLegendary\b/.test(sourceTypes(f))).length);
@@ -12490,7 +12524,7 @@ s.thatPlayer=dp;if(s.result)break;
    if(a.timing.startsWith('during your turn')&&s.active!==p||a.timing.includes('before attackers')&&!['upkeep','draw','main1','begin-combat'].includes(phase)||
     a.timing.startsWith('during an opponent')&&s.active===p||a.timing==='during combat'&&!['begin-combat','attack-priority','block-priority','first-strike-priority','end-combat'].includes(phase))return false;
   }if('loyalty' in a&&(c.loyaltyTurn===s.turn||a.loyalty!==null&&(c.counters?.loyalty||0)+a.loyalty<0))return false;if(a.tap&&(c.tapped||isCreature(c)&&c.sick&&!has(c,'haste')))return false;if(a.sorcery&&!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length))return false;if(a.boast&&c.attackedTurn!==s.turn||a.once&&c.onceAb?.[i]===s.turn||a.exhaust&&c.exhaustUsed?.[a.text])return false;if(a.powerUp&&(c.powerUps?.[i]||0)>=1+x.field.filter(f=>support(f).powerUpExtra).length)return false;if((a.energy||0)>(x.energy||0)||a.life&&x.life<a.life||a.discardCost&&!x.hand.length||a.removeCounters&&(c.counters?.[a.removeCounters.kind]||0)<a.removeCounters.n)return false;if(a.counterCost&&counterPaymentChoices(x,c,a.counterCost).length<a.counterCost.n)return false;
-  if(a.target&&!hasTargets(s,p,{...c,source:c.id,abilityProfile:{target:a.target}}))return false;if(a.forage&&!forageFoods(s,p).length&&x.graveyard.length<3||a.selectionCost&&selectionCostCards(s,p,c,a).length<a.selectionCost.n||a.sacKind&&!sacCandidates(x,c,a).length||a.tapHelper&&!tapHelpers(x,c).length||a.evidenceN&&!evidencePlan(s,p,c,a.evidenceN)||a.craft&&craftMaterials(x,c,a.craft).length<a.craft.n)return false;return !!payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a));}
+  if(a.target&&!hasTargets(s,p,{...c,source:c.id,abilityProfile:{target:a.target}}))return false;if(a.forage&&!forageFoods(s,p).length&&x.graveyard.length<3||a.selectionCost&&selectionCostCards(s,p,c,a).length<a.selectionCost.n||a.sacKind&&!sacCandidates(x,c,a).length||a.tapHelper&&!tapHelpers(x,c).length||a.evidenceN&&!evidencePlan(s,p,c,a.evidenceN)||a.craft&&craftMaterials(x,c,a.craft).length<a.craft.n)return false;return !!payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a,a.minX||0));}
  // "Sacrifice a creature:" costs (Ashnod's Altar, Viscera Seer, Goblin Bombardment...). The player picks which one;
  // left to the engine it's the least valuable: tokens first, then the cheapest.
  const SAC_KIND={creature:isCreature,artifact:c=>permIs(c,['artifact']),enchantment:c=>permIs(c,['enchantment']),permanent:()=>true,land:c=>isLand(c),token:c=>!!c.token,food:c=>/\bFood\b/.test(String(c.type_line||c.name||''))};
@@ -12548,14 +12582,14 @@ s.thatPlayer=dp;if(s.result)break;
   let a=c&&Number.isInteger(i)&&i>=0&&support(c).abilities?.[i];
   if(!a||!canActivate(s,p,c,i))throw Error('That ability can’t be activated now.');
   if(a.x){
-   const max=maximumActivationX(s,p,c,a);
+   const max=maximumActivationX(s,p,c,a),min=a.minX||0;
    if(paidX===null&&!(s.mode==='bot'&&p===1)){
-    s.pending={kind:'look',mode:'activationX',controller:p,n:max,ids:Array.from({length:max+1},(_,n)=>String(n)),
+    s.pending={kind:'look',mode:'activationX',controller:p,n:max,ids:Array.from({length:Math.max(0,max-min+1)},(_,n)=>String(n+min)),
      name:c.name+' · Choose X',activation:{id,i,target,selected,sacId}};
     return;
    }
    paidX=paidX??max;
-   if(!Number.isInteger(paidX)||paidX<0||paidX>max)throw Error('Choose an affordable value for X.');
+   if(!Number.isInteger(paidX)||paidX<min||paidX>max)throw Error('Choose an affordable value for X.');
    a={...a,effects:xify(a.effects,paidX),...(a.loyaltyX?{loyalty:-paidX}:{}),
     ...(a.removeCounters?.variable?{removeCounters:{...a.removeCounters,n:paidX}}:{})};
   }

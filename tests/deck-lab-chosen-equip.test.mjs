@@ -351,6 +351,57 @@ for(const solo of [false,true]){
  else assert.equal(E.canActivate(s,0,crowd,0),false);
 }
 
+// Waterbend X keeps zero out of the choices and accepts artifacts and creatures as payment.
+{
+ const s=table();
+ const katara=put(s,0,creature("Katara, Water Tribe's Hope",'{2}{W}{U}{U}',2,3,
+  "Waterbend {X}: Creatures you control have base power and toughness X/X until end of turn. X can't be 0. Activate only during your turn."));
+ const ally=put(s,0,elf('Waterbend Ally',4,4),'field',{counters:{'+1/+1':1}});
+ const foe=put(s,1,elf('Opponent Creature',3,3));
+ assert.notEqual(kind(katara),'manual');
+ E.activate(s,0,katara.id,0);
+ assert.deepEqual(s.pending.ids,['1','2']);
+ E.lookDone(s,0,['2']);both(s);
+ assert.ok(katara.tapped&&ally.tapped);
+ assert.equal(E.pw(katara),2);assert.equal(E.pw(ally),3);assert.equal(E.pw(foe),3);
+}
+
+for(const kicked of [false,true]){
+ const s=table(),x=s.players[0];
+ put(s,0,swamp);lands(s,0,forest,4);
+ const back=put(s,0,elf('Return Candidate'),'graveyard');
+ const conviction=put(s,0,{name:"Zuko's Conviction",type_line:'Instant',mana_cost:'{B}',
+  oracle_text:"Kicker {4}\nReturn target creature card from your graveyard to your hand. If this spell was kicked, instead put that card onto the battlefield tapped."},'hand');
+ assert.notEqual(kind(conviction),'manual');
+ E.cast(s,0,conviction.id,back.id,null,{kicked});both(s);
+ assert.equal(x.hand.includes(back),!kicked);assert.equal(x.field.includes(back),kicked);assert.equal(back.tapped,kicked);
+}
+
+for(const kicked of [false,true]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ put(s,0,plains);put(s,0,forest);
+ const testCreature=put(s,0,elf('Protected Ally'));
+ const original=y.hand.length;
+ const truce=put(s,0,{name:"Dawn's Truce",type_line:'Instant',mana_cost:'{1}{W}',
+  oracle_text:'Gift a card\nYou and permanents you control gain hexproof until end of turn. If the gift was promised, permanents you control also gain indestructible until end of turn.'},'hand');
+ E.cast(s,0,truce.id,null,null,{kicked});while(s.stack.length)both(s);
+ assert.ok(E.has(testCreature,'hexproof'));assert.equal(E.has(testCreature,'indestructible'),kicked);
+ assert.equal(y.hand.length-original,kicked?1:0);
+ const check=put(s,1,{name:'Target Check',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target player draws a card.'},'hand');
+ assert.ok(!E.targets(s,1,check).includes('player0'));assert.ok(x.field.includes(testCreature));
+}
+
+for(const kicked of [false,true]){
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,mountain,5);
+ const foe=put(s,1,elf('Borrowed Creature'),'field',{tapped:true});
+ const jet=put(s,0,{name:"Jet's Brainwashing",type_line:'Sorcery',mana_cost:'{R}',
+  oracle_text:"Kicker {3}\nTarget creature can't block this turn. If this spell was kicked, gain control of that creature until end of turn, untap it, and it gains haste until end of turn.\nCreate a Clue token."},'hand');
+ E.cast(s,0,jet.id,foe.id,null,{kicked});both(s);
+ assert.equal(x.field.includes(foe),kicked);assert.equal(y.field.includes(foe),!kicked);
+ assert.ok(E.has(foe,'cant-block'));assert.equal(E.has(foe,'haste'),kicked);assert.equal(foe.tapped,!kicked);
+ assert.ok(x.field.some(c=>c.token&&c.name==='Clue'));
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);
