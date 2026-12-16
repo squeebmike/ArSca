@@ -1546,4 +1546,17 @@ for(const left of [false,true]){
  const dr=put(s,0,creature('Drake','{0}',2,2,'','Creature — Dragon'),'hand');E.cast(s,0,dr.id);both(s);
  const life=x.life;E.cast(s,0,sp.id,null);both(s);assert.equal(x.life,life+1,'paid with the Mox');
 }
+// "As long as …, CARDNAME gets +2/+2 and is all creature types" / "has flying and is a Knight in addition to its other types."
+{
+ const s=table(),x=s.players[0];
+ const sq=put(s,0,creature('Squire','{0}',1,1,'As long as CARDNAME has three or more +1/+1 counters on it, it has flying and is a Knight in addition to its other types.','Creature — Cat'));
+ const rd=put(s,0,{name:'Rally',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,rd.id,null);both(s);
+ assert.ok(!E.has(sq,'flying'));
+ sq.counters={'+1/+1':3};const r2=put(s,0,{name:'Rally2',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,r2.id,null);both(s);
+ assert.ok(E.has(sq,'flying'));assert.ok((sq.attachedSubtypes||[]).includes('Knight'),'knight');
+ const sk=put(s,0,creature('Skrull','{0}',2,2,'As long as there are two or more creature cards in your graveyard, CARDNAME gets +2/+2 and is all creature types.'));
+ put(s,0,creature('D1','{0}',1,1,''),'graveyard');put(s,0,creature('D2','{0}',1,1,''),'graveyard');
+ const r3=put(s,0,{name:'Rally3',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,r3.id,null);both(s);
+ assert.equal(E.pw(sk),4);assert.ok(sk.attachedAllTypes,'all types');
+}
 console.log('deck-lab standard batch ok');
