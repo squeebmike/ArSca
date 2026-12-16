@@ -372,6 +372,46 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.ok(x.graveyard.includes(plant));assert.ok(x.field.includes(feaster));
 }
 
+// Haste-based evasion uses the blocker's current abilities.
+{
+ const s=table(),ginger=put(s,0,creature('Gingerbrute','{1}',1,1,"Haste\n{1}: This creature can't be blocked this turn except by creatures with haste.",'Artifact Creature — Food Golem'));
+ const plain=put(s,1,elf('Ordinary blocker')),swift=put(s,1,creature('Swift blocker','{G}',2,2,'Haste'));
+ lands(s,0,forest,1);
+ assert.notEqual(kind(ginger),'manual');
+ assert.equal(E.canBlock(plain,ginger),true);
+ E.activate(s,0,ginger.id,0);both(s);
+ assert.equal(E.canBlock(plain,ginger),false);
+ assert.equal(E.canBlock(swift,ginger),true);
+}
+
+// Team permissions and attachment counts update as permanents arrive or leave.
+{
+ const s=table(),x=s.players[0];
+ const wall=put(s,0,creature('Guard wall','{G}',1,4,'Defender','Creature — Wall'));
+ const ghalta=put(s,0,creature('Ghalta the Immovable','{10}{G}{G}',8,8,"Creatures you control can attack as though they didn't have defender."));
+ assert.equal(E.has(wall,'ignore-defender'),false);
+ E.check(s);assert.ok(E.canAttack(wall,null,s));
+ x.field.splice(x.field.indexOf(ghalta),1);E.check(s);assert.equal(E.canAttack(wall,null,s),false);
+ const kellan=put(s,0,creature('Kellan, the Fae-Blooded','{2}{R}',2,2,'Double strike\nOther creatures you control get +1/+0 for each Aura and Equipment attached to Kellan.'));
+ const aura=put(s,0,{name:'Plain Aura',type_line:'Enchantment — Aura',oracle_text:'Enchant creature'},'field',{attachedTo:kellan.id});
+ const equip=put(s,0,{name:'Plain Equipment',type_line:'Artifact — Equipment',oracle_text:'Equip {1}'},'field',{attachedTo:kellan.id});
+ E.check(s);assert.equal(E.pw(wall),3);assert.equal(E.pw(kellan),2);
+ equip.attachedTo=null;E.check(s);assert.equal(E.pw(wall),2);assert.equal(aura.attachedTo,kellan.id);
+}
+
+// Cost discounts count qualifying fliers and evaluate X as announced on the spell.
+{
+ const s=table();
+ const eagles=creature('The Lord of the Eagles','{5}{G}',4,4,'Flash\nThis spell costs {X} less to cast, where X is the total power of creatures you control with flying.\nFlying');
+ put(s,0,elf('Ground creature',5,5));put(s,0,creature('Flying creature','{G}',2,2,'Flying'));
+ assert.notEqual(kind(eagles),'manual');assert.equal(E.costFor(s,0,eagles),'{3}{G}');
+ const witch=put(s,0,creature('The Scarlet Witch','{2}{R}',2,3,"Instant and sorcery spells you cast with mana value 4 or greater cost {X} less to cast, where X is The Scarlet Witch's power."));
+ assert.notEqual(kind(witch),'manual');
+ const fire={name:'Variable spell',type_line:'Sorcery',mana_cost:'{X}{R}',oracle_text:'This spell deals X damage to any target.'};
+ assert.equal(E.costFor(s,0,fire,'player1',{x:2}),'{2}{R}');
+ assert.equal(E.costFor(s,0,fire,'player1',{x:3}),'{1}{R}');
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
