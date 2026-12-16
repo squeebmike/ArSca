@@ -57,6 +57,44 @@ const toCombat=s=>{while(s.phase!=='attack')both(s);};
 const elf=(n='Elf',p=2,t=2)=>creature(n,'{1}{G}',p,t);
 const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Goblin');
 
+// Opening hand permanents enter after mulligans without being cast.
+{
+ const deck=l=>Array.from({length:60},()=>l);
+ const s=E.create([deck(forest),deck(mountain)],{mode:'bot',random:()=>.4});
+ const line='If this card is in your opening hand, you may begin the game with it on the battlefield.';
+ const axe={name:'Leyline Axe',type_line:'Artifact — Equipment',mana_cost:'{4}',oracle_text:line+'\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}'};
+ const leyline={name:'Leyline of the Void',type_line:'Enchantment',mana_cost:'{2}{B}{B}',oracle_text:line+"\nIf a card would be put into an opponent's graveyard from anywhere, exile it instead."};
+ E.mulligan(s,0,()=>.4);
+ const bottomed=put(s,0,axe,'hand'),held=put(s,0,axe,'hand'),start=put(s,0,leyline,'hand');
+ const botAxe=put(s,1,axe,'hand');
+ E.keep(s,0,[bottomed.id]);
+ assert.equal(s.phase,'opening');
+ assert.deepEqual(s.pending.ids,[held.id,start.id]);
+ assert.throws(()=>E.lookDone(s,0,[start.id,start.id]),/one permanent/);
+ E.lookDone(s,0,[start.id]);
+ assert.equal(s.players[0].field[0],start);
+ assert.equal(s.players[1].field.length,0,'the active player finishes before the opponent chooses');
+ assert.deepEqual(s.pending.ids,[held.id]);
+ E.lookDone(s,0,[]);
+ assert.equal(s.phase,'main1');
+ assert.equal(s.pending,null);
+ assert.deepEqual(s.stack,[]);
+ assert.ok(s.players[0].hand.includes(held));
+ assert.equal(s.players[0].library.at(-1),bottomed);
+ assert.equal(s.players[1].field[0],botAxe);
+ assert.equal(botAxe.tapped,false);
+ assert.equal(botAxe.attachedTo,undefined);
+ assert.equal(s.players[0].landPlayed,false);
+ const opposing=put(s,1,elf('Opponent creature')),own=put(s,0,elf('Own creature'));
+ lands(s,0,swamp,6);
+ for(const target of [opposing,own]){
+  const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{1}{B}{B}',oracle_text:'Destroy target creature.'},'hand');
+  E.cast(s,0,kill.id,target.id);while(s.stack.length)both(s);
+ }
+ assert.ok(s.players[1].exile.some(c=>c.id===opposing.id));
+ assert.ok(s.players[0].graveyard.some(c=>c.id===own.id));
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];

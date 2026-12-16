@@ -350,6 +350,13 @@ function renderTarget(add){
 }
 function renderLook(add){
  const L=state.pending,x=state.players[L.controller];lookAway=lookAway.filter(id=>L.ids.includes(id));
+ if(L.mode==='openingPermanent'){
+  $('dl-prompt').textContent='You may begin with these cards on the battlefield.';
+  $('dl-feedback').textContent='';
+  add('Finish opening decisions',()=>act(()=>Engine.lookDone(state,L.controller,[])));
+  for(const c of x.hand.filter(c=>L.ids.includes(c.id)))add('Begin with '+c.name,()=>act(()=>Engine.lookDone(state,L.controller,[c.id])));
+  return;
+ }
  if(L.mode==='castOffer'){
   if(intent?.offer){renderCasting(add);return;}
   const c=(L.zone==='graveyard'?state.players.flatMap(p=>p.graveyard):x.exile).find(c=>c.id===L.card);

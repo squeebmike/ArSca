@@ -3966,6 +3966,7 @@ export function createDeckLabServerEngine(){
   const linkedArrival=linkedReturn&&all.map(l=>({l,m:/^When CARDNAME enters(?: the battlefield)?, (you may )?exile (?:(another) )?target (creature|nonland permanent|artifact or enchantment|land)( you control| an opponent controls)?\.$/.exec(l)}))
    .find(entry=>entry.m);
   const lines=all.filter((_,i)=>!modalLines.has(i)).map(l=>l.replace(/^(?:Benediction of the Omnissiah|Suppressing Fire|Grav-cannon|Endurant|Strange new worlds) — /,'')).filter(l=>{
+   if(/^If (?:this card|CARDNAME) is in your opening hand, you may begin the game with it on the battlefield\.$/.test(l)){extra.openingPermanent=true;return false;}
    if(linkedArrival&&(l===linkedReturn||l===linkedArrival.l)){
     const [,optional,another,kind,owner]=linkedArrival.m;
      extra.linkedArrival={text:linkedArrival.l,
@@ -5660,7 +5661,7 @@ export function createDeckLabServerEngine(){
    x.field.filter(c=>/\b(?:Legendary|Artifact)\b/.test(sourceTypes(c).split('—')[0])||subtype(c,'Saga')).length<3)return;
   x.enduringStory=true;log(s,(p?who(s,p)+' has':'You have')+' an enduring story.');
  }
- function eliminate(s,p,reason='Concession'){const x=s.players[p];if(!x||x.eliminated)throw Error('Player is already out.');x.eliminated=true;x.kept=true;if(x.monarch){x.monarch=false;becomeMonarch(s,p===s.active?nextPlayer(s,p):s.active);}reconcileControl(s);for(const card of [...s.players.flatMap(y=>[...y.field,...(y.phased||[])]),...s.stack.map(t=>t.card)])if(card.owner===p)revealDeparture(s,card);for(const card of x.exile)if(card.foretoldTurn!=null)log(s,who(s,p)+' reveals '+card.name+' from foretell.');for(const card of x.field.slice())if(card.owner!=null&&card.owner!==p)leaveField(s,card,'exile',true);
+ function eliminate(s,p,reason='Concession',automated=s.mode==='bot'){const x=s.players[p];if(!x||x.eliminated)throw Error('Player is already out.');x.eliminated=true;x.kept=true;if(x.monarch){x.monarch=false;becomeMonarch(s,p===s.active?nextPlayer(s,p):s.active);}reconcileControl(s);for(const card of [...s.players.flatMap(y=>[...y.field,...(y.phased||[])]),...s.stack.map(t=>t.card)])if(card.owner===p)revealDeparture(s,card);for(const card of x.exile)if(card.foretoldTurn!=null)log(s,who(s,p)+' reveals '+card.name+' from foretell.');for(const card of x.field.slice())if(card.owner!=null&&card.owner!==p)leaveField(s,card,'exile',true);
   for(const y of s.players)if(y!==x)y.field=y.field.filter(card=>card.owner!==p);
   s.attackers=s.attackers.filter(id=>onField(s,id));
   const successor=nextPlayer(s,p);
@@ -5672,7 +5673,12 @@ export function createDeckLabServerEngine(){
    const seat=c.controlBase??c.owner;
    if(seat!=null&&seat!==p&&!s.players[seat].eliminated)s.players[seat].phased.push(c);
   }
-  for(const z of ['hand','library','field','phased','graveyard','exile','commandZone','sideboard'])x[z]=[];s.stack=s.stack.filter(t=>t.controller!==p&&t.card.owner!==p);const alive=s.players.map((x,i)=>x.eliminated?null:i).filter(i=>i!==null);if(alive.length<2)s.result={winner:alive[0]??null,reason};else if(s.active===p){s.active=nextPlayer(s,p);s.priority=s.active;}if(s.phase==='opening'&&s.players.every(x=>x.kept))s.phase='main1';}
+  for(const z of ['hand','library','field','phased','graveyard','exile','commandZone','sideboard'])x[z]=[];s.stack=s.stack.filter(t=>t.controller!==p&&t.card.owner!==p);const alive=s.players.map((x,i)=>x.eliminated?null:i).filter(i=>i!==null);if(alive.length<2)s.result={winner:alive[0]??null,reason};else if(s.active===p){s.active=nextPlayer(s,p);s.priority=s.active;}if(s.phase==='opening'&&!s.result&&s.players.every(x=>x.kept)){
+   if(s.pending?.mode==='openingPermanent'){
+    if(s.pending.controller===p){const seats=s.pending.seats.slice(1);s.pending=null;openingPermanents(s,seats);}
+   }else if(automated)openingPermanents(s);else startFirstTurn(s);
+  }
+ }
  function who(s,p){return s.players.length>2?'Seat '+(p+1):'Opponent';}
  function nextPlayer(s,p){for(let i=1;i<=s.players.length;i++){const n=(p+i)%s.players.length;if(!s.players[n].eliminated)return n;}return p;}
  function temporaryEvent(s,seat,phase,subject=null,details={}){
@@ -5716,7 +5722,28 @@ export function createDeckLabServerEngine(){
   if(s.phase!=='opening')s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of y.field.slice())for(const h of support(f).hooks||[]){if(h.on==='youDraw'&&j===p&&(!h.nth||x.drawN===h.nth)){if(h.r.target)trigger(s,j,f,h.r);else apply(s,j,f,h.r.effects,null);}if(h.on==='oppDraw'&&j!==p){loseLife(s,x,h.n);log(s,f.name+': '+(p?who(s,p)+' loses ':'you lose ')+h.n+' life.');}}});}
  function hooksOf(x,on){return x.field.flatMap(f=>(support(f).hooks||[]).filter(h=>h.on===on).map(h=>({f,h})));}
  function mulligan(s,p,random){const x=s.players[p];if(s.phase!=='opening'||x.kept||x.mulligans>=7)throw Error('Cannot mulligan now.');x.library=shuffled([...x.hand,...x.library],random||(()=>shuffleRandom(s)));x.hand=[];x.mulliganCount=(x.mulliganCount||0)+1;x.mulligans=s.players.length>2?Math.max(0,x.mulliganCount-1):x.mulliganCount;for(let i=0;i<7;i++)draw(s,p);log(s,(p?who(s,p)+'':'You')+' mulligans to '+(7-x.mulligans)+'.');}
- function keep(s,p,bottom=[]){const x=s.players[p];if(s.phase!=='opening'||x.kept)throw Error('Cannot keep now.');if(new Set(bottom).size!==x.mulligans||bottom.length!==x.mulligans||bottom.some(id=>!x.hand.some(c=>c.id===id)))throw Error('Choose exactly '+x.mulligans+' card(s) to bottom.');for(const id of bottom)x.library.push(x.hand.splice(x.hand.findIndex(c=>c.id===id),1)[0]);x.kept=true;if(s.players.every(x=>x.kept)){s.phase='main1';s.priority=0;log(s,s.players.length>2?'Multiplayer: the starting player also draws. Apply beginning steps manually.':'You play first; skip your first draw. Precombat main phase.');}}
+ function startFirstTurn(s){
+  s.phase='main1';s.priority=s.active;
+  log(s,s.players.length>2?'Multiplayer: the starting player also draws. Apply beginning steps manually.':'You play first; skip your first draw. Precombat main phase.');
+ }
+ function putOpeningPermanent(s,p,id){
+  const x=s.players[p],i=x.hand.findIndex(c=>c.id===id);
+  if(i<0)throw Error('Choose a card in your opening hand.');
+  const [c]=x.hand.splice(i,1);c.sick=false;x.field.push(c);
+  log(s,c.name+' begins the game on the battlefield.');
+ }
+ function openingPermanents(s,seats=s.players.map((_,i)=>(s.active+i)%s.players.length)){
+  for(const [offset,p] of seats.entries()){
+   const x=s.players[p];
+   if(x.eliminated)continue;
+   const ids=x.hand.filter(c=>{const a=support(c);return a.kind!=='manual'&&a.openingPermanent;}).map(c=>c.id);
+   if(!ids.length)continue;
+   if(s.mode==='bot'&&p===1){for(const id of ids)putOpeningPermanent(s,p,id);continue;}
+   s.pending={kind:'look',mode:'openingPermanent',controller:p,ids,seats:seats.slice(offset),name:'Opening hand'};return;
+  }
+  startFirstTurn(s);
+ }
+ function keep(s,p,bottom=[],automated=s.mode==='bot'){const x=s.players[p];if(s.phase!=='opening'||x.kept)throw Error('Cannot keep now.');if(new Set(bottom).size!==x.mulligans||bottom.length!==x.mulligans||bottom.some(id=>!x.hand.some(c=>c.id===id)))throw Error('Choose exactly '+x.mulligans+' card(s) to bottom.');for(const id of bottom)x.library.push(x.hand.splice(x.hand.findIndex(c=>c.id===id),1)[0]);x.kept=true;if(s.players.every(x=>x.kept)){if(automated)openingPermanents(s);else startFirstTurn(s);}}
  const isOn=(s,c)=>s.players.some(x=>x.field.includes(c));
  const onField=(s,id)=>s.players.flatMap(x=>x.field).find(c=>c.id===id);
  const landColors=manaColors;
@@ -8452,6 +8479,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return card;
  }
  function lookDone(s,p,away){const L=s.pending;if(!L||L.kind!=='look'||L.controller!==p)throw Error('Nothing to look at.');if(!Array.isArray(away)||away.some(id=>!L.ids.includes(id)))throw Error('Choose from the cards you are looking at.');
+  if(L.mode==='openingPermanent'){
+   if(away.length>1)throw Error('Choose one permanent or finish opening decisions.');
+   if(away.length)putOpeningPermanent(s,p,away[0]);
+   s.pending=null;openingPermanents(s,away.length?L.seats:L.seats.slice(1));return;
+  }
   if(L.mode==='legendKeep'){
    if(away.length!==1)throw Error('Choose one legendary permanent to keep.');
    s.pending=null;
