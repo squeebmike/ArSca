@@ -1067,6 +1067,8 @@ export function createDeckLabServerEngine(){
    const kw=m[4]?kwList(m[4]):[];
    if(kw)return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),colors:[],type:m[3],kw}};
   }
+  if(m=/^(?:[Ii]t['’]s|[Ii]t is|[Ii]t becomes|[Tt]hat creature (?:is|becomes)) an? ([A-Z][a-z]+(?: [A-Z][a-z]+)?) in addition to its other types$/.exec(t))
+   return {e:{t:'gainSubtype',types:m[1].split(' '),ref:true}};
   if(m=/^put (.+?) on (CARDNAME|it|that creature|each creature you control|(up to one )?(?:other |another )?target .+)$/i.exec(t)){
    const counters=readCounters(m[1]);if(counters){
     if(m[2]==='each creature you control')return {e:{t:'namedCounters',counters,all:true}};
@@ -6042,7 +6044,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(c.unearthed)zone='exile';
   delete c.unearthed;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
-  const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
+  const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.permSubtypes;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
   delete c.preventDamage;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;
   delete c.escaped;
@@ -6321,7 +6323,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(s.players.length>2){for(let i=0;i<s.players.length&&!s.result;i++){const x=s.players[i];if(x.eliminated||!out(x))continue;const act=s.active===i;eliminate(s,i,x.life<=0?'Life reached zero':cmdOut(x)?'21 commander damage':'Ten poison counters');log(s,'Seat '+(i+1)+' loses the game.');if(s.blockQueue)s.blockQueue=s.blockQueue.filter(j=>j!==i);if(act&&!s.result&&s.phase!=='opening'){s.active=i;nextTurn(s);}}if(!s.result&&s.players[s.priority]?.eliminated){s.priority=nextPlayer(s,s.priority);s.passes=0;}return;}
   if(s.players.every(out))s.result={winner:null,reason:'Both players lost at once'};else for(let i=0;i<2;i++)if(out(s.players[i]))s.result={winner:1-i,reason:s.players[i].life<=0?'Life reached zero':cmdOut(s.players[i])?'21 commander damage':'Ten poison counters'};
  }
- const subtype=(c,t)=>c.attachedAllTypes||c.caseSolved&&support(c).caseCreature?.type===t||(c.tempSubtypes||[]).includes(t)||(c.attachedSubtypes||[]).includes(t)||(c.animation?.replaceType?c.animation.type===t:c.animation?.all||c.animation?.type===t||(c.amassTypes||[]).includes(t)||has(c,'changeling')||c.isChosen&&c.chosenType===t||new RegExp('\\b'+t+'\\b').test(String(c.type_line||'').split(' // ')[0].split('—')[1]||''));
+ const subtype=(c,t)=>c.attachedAllTypes||c.caseSolved&&support(c).caseCreature?.type===t||(c.tempSubtypes||[]).includes(t)||(c.permSubtypes||[]).includes(t)||(c.attachedSubtypes||[]).includes(t)||(c.animation?.replaceType?c.animation.type===t:c.animation?.all||c.animation?.type===t||(c.amassTypes||[]).includes(t)||has(c,'changeling')||c.isChosen&&c.chosenType===t||new RegExp('\\b'+t+'\\b').test(String(c.type_line||'').split(' // ')[0].split('—')[1]||''));
  // Lords and anthems, recomputed whenever the battlefield is checked: sp/sq/skw on each creature.
  function simpleCountSpec(t){let m;const types=w=>{const k=String(w).toLowerCase().replace(/\bcards?\b/,'').trim();if(!k)return {types:[],any:false};
    const any=/ and | or /.test(k);const parts=k.split(/ and | or |, | /).filter(Boolean).map(x=>x.replace(/ies$/,'y').replace(/(?<=[a-z]{3})s$/,''));
@@ -7338,7 +7340,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   Object.assign(c,{mana_cost:view.mana_cost,power:view.power,toughness:view.toughness,cmc:view.cmc});
  }
  function resetPrototype(c){if(c.prototypeOriginal){Object.assign(c,c.prototypeOriginal);delete c.prototypeOriginal;}}
- const creatureSubtypes=c=>[...new Set([...String(c.animation?.type||String(c.card_faces?.[c.face||0]?.type_line||c.type_line||'').split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean),...(c.tempSubtypes||[]),...(c.attachedSubtypes||[])])];
+ const creatureSubtypes=c=>[...new Set([...String(c.animation?.type||String(c.card_faces?.[c.face||0]?.type_line||c.type_line||'').split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean),...(c.tempSubtypes||[]),...(c.permSubtypes||[]),...(c.attachedSubtypes||[])])];
  function freeCastSource(s,p,c){
   const x=s.players[p],profile=support(c);
   if(isLand(c)||profile.kind==='manual'||c.plottedTurn!=null||c.foretoldTurn!=null)return null;
@@ -10145,8 +10147,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(attacker&&attacker.entrySerial===e.entry)addCounters(s,attacker,{'+1/+1':1});
     continue;
    }
+   if(e.t==='gainSubtype'){const c=t&&onField(s,t.id)||typeof target==='string'&&onField(s,target);if(c)(c.permSubtypes||=[]).push(...e.types);continue;}
    if(e.t==='namedCounters'){
-    const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t];
+    const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t||typeof target==='string'&&onField(s,target)];
     const recipients=cards.filter(c=>c&&(!e.other||c.id!==source.id)&&(!e.spec||matchesPermanent(s,c,e.spec))&&(!e.exceptTarget||c.id!==target)&&
      (!e.opponentTarget||tctl>=0&&tctl!==p)&&(!e.self||!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(c.id,c.entrySerial)));
     for(const c of recipients)addCounters(s,c,e.counters);

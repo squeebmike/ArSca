@@ -1589,4 +1589,12 @@ for(const left of [false,true]){
  E.cast(s,0,db.id,atk.id);both(s);
  const drone=x.field.find(c=>/Drone/.test(c.name));assert.ok(drone,'drone made');assert.ok(E.has(drone,'flying'));assert.ok(E.has(drone,'blocks-fliers'),'block limit');assert.ok(s.players[1].hand.some(c=>c.name==='Atk'));
 }
+// "Put a flying counter on it. It's a Spirit in addition to its other types."
+{
+ const s=table(),x=s.players[0];
+ const dead=put(s,0,creature('Witness','{2}',2,2,''),'graveyard');
+ const cw=put(s,0,{name:'Surprise',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Return target creature card with mana value 3 or less from your graveyard to the battlefield. Put a flying counter on it. It's a Spirit in addition to its other types."},'hand');
+ E.cast(s,0,cw.id,dead.id);both(s);
+ const back=x.field.find(c=>c.name==='Witness');assert.ok(back);assert.ok(E.has(back,'flying'));assert.ok((back.permSubtypes||[]).includes('Spirit'));
+}
 console.log('deck-lab standard batch ok');
