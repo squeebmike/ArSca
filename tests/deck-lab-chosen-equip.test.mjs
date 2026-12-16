@@ -1679,6 +1679,52 @@ for(const accept of [false,true]){
 
 const room=(left,right)=>({name:left[0]+' // '+right[0],type_line:'Enchantment — Room // Enchantment — Room',mana_cost:left[1]+' // '+right[1],layout:'split',card_faces:[left,right].map(([name,mana_cost,oracle_text])=>({name,type_line:'Enchantment — Room',mana_cost,oracle_text}))});
 
+const smokyRoom=()=>room(
+ ['Smoky Lounge','{2}{R}','At the beginning of your first main phase, add {R}{R}. Spend this mana only to cast Room spells and unlock doors.'],
+ ['Misty Salon','{3}{U}','When you unlock this door, create an X/X blue Spirit creature token with flying, where X is the number of unlocked doors among Rooms you control.']);
+
+{
+ const s=table(),x=s.players[0];
+ const lounge=put(s,0,smokyRoom(),'field',{roomDoors:1});
+ const other=put(s,0,room(['Left Door','{1}',''],['Right Door','{1}','']),'field',{roomDoors:3});
+ put(s,0,island);put(s,0,forest);
+ assert.equal(kind(smokyRoom()),'permanent');
+ s.phase='draw';both(s);
+ assert.equal(s.stack.at(-1).card.source,lounge.id);
+ both(s);assert.equal(x.pool.length,2);
+ assert.equal(E.payment({...x,field:[]},'{R}'),null,'ordinary costs cannot use that mana');
+ const nonroom=put(s,0,creature('Not a Room','{R}',1,1),'hand');
+ assert.throws(()=>E.cast(s,0,nonroom.id),/not enough untapped lands/i);
+ assert.ok(E.canUnlock(s,0,lounge,1));
+ E.unlock(s,0,lounge.id,1);assert.equal(x.pool.length,0);both(s);
+ const spirit=x.field.find(c=>c.token);
+ assert.equal(E.pw(spirit),4);assert.equal(E.tg(spirit),4);assert.ok(E.has(spirit,'flying'));
+ assert.equal(other.roomDoors,3);
+}
+
+{
+ const s=table(),x=s.players[0];
+ put(s,0,smokyRoom(),'field',{roomDoors:1});
+ const next=put(s,0,room(['Hallway','{1}{R}',''],['Other Hallway','{4}{U}','']),'hand');
+ s.phase='draw';both(s);both(s);
+ E.cast(s,0,next.id);both(s);
+ assert.ok(x.field.includes(next));assert.equal(next.roomDoors,1);assert.equal(x.pool.length,0);
+}
+
+for(const unlock of [true,false]){
+ const s=table(),x=s.players[0];
+ const r=put(s,0,room(['Entry Door','{1}',''],['Expensive Door','{4}{U}','']),'field',{roomDoors:1});
+ const enchantment=put(s,0,{name:'Lost Enchantment',type_line:'Enchantment',mana_cost:'{3}',oracle_text:''},'graveyard');
+ const dancers=put(s,0,creature('Ghostly Dancers','{0}',2,2,
+  'Flying\nWhen this creature enters, return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control.\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, create a 3/1 white Spirit creature token with flying.'),'hand');
+ E.cast(s,0,dancers.id);while(s.stack.length&&!s.pending)both(s);
+ const choice=s.pending.choices.find(c=>c.label.startsWith(unlock?'Unlock ':'Return '));
+ E.lookDone(s,0,[choice.id]);while(s.stack.length)both(s);
+ assert.equal(r.roomDoors,unlock?3:1);
+ assert.equal(x.hand.includes(enchantment),!unlock);
+ assert.equal(x.field.filter(c=>c.token).length,unlock?1:0);
+}
+
 // A cast Room opens its chosen door. The other door takes a separate payment.
 {
  const s=table();lands(s,0,mountain,8);const foe=put(s,1,elf('Guard',4,4));
