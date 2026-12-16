@@ -1378,4 +1378,14 @@ for(const left of [false,true]){
  const leg=put(s,0,{name:'Leg Up',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature gets +1/+1 for each creature you control and gains reach.'},'hand');
  E.cast(s,0,leg.id,a.id);both(s);assert.equal(E.pw(a),3);assert.ok(E.has(a,'reach'));
 }
+// "Target creature's owner shuffles it into their library", and "Creatures target player controls get +1/+1 and gain haste".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const foe=put(s,1,creature('Foe','{0}',3,3,''));o.library=[creature('OL','{1}',1,1,'')];
+ const ice=put(s,0,{name:'Frost',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target creature's owner shuffles it into their library."},'hand');
+ E.cast(s,0,ice.id,foe.id);both(s);assert.ok(o.library.includes(foe),'in library');assert.ok(!o.field.includes(foe));
+ const a=put(s,0,creature('A','{0}',1,1,'')),b=put(s,1,creature('B','{0}',1,1,''));
+ const gc=put(s,0,{name:'Rally',type_line:'Instant',mana_cost:'{0}',oracle_text:'Creatures target player controls get +1/+1 and gain haste until end of turn.'},'hand');
+ E.cast(s,0,gc.id,'player0');both(s);assert.equal(E.pw(a),2);assert.ok(E.has(a,'haste'));assert.equal(E.pw(b),1,'other player untouched');
+}
 console.log('deck-lab standard batch ok');
