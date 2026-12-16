@@ -904,4 +904,14 @@ for(const left of [false,true]){
  assert.ok(x.hand.includes(a)&&x.hand.includes(b),'bounced');
  assert.equal(allies(),1,'once each turn on your turn');
 }
+// "Untap another target creature you control. If that creature is a Bear, put a +1/+1 counter on it."
+{
+ const s=table(),x=s.players[0];
+ const bear=put(s,0,creature('Cub','{1}',2,2,'','Creature — Bear'),'field',{tapped:true});
+ const elk=put(s,0,creature('Elk','{1}',2,2,'','Creature — Elk'),'field',{tapped:true});
+ for(const v of [bear,elk]){const sp=put(s,0,{name:'Rouse',type_line:'Instant',mana_cost:'{0}',oracle_text:'Untap another target creature you control. If that creature is a Bear, put a +1/+1 counter on it.'},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);}
+ assert.ok(!bear.tapped&&!elk.tapped,'untapped');
+ assert.equal(bear.counters?.['+1/+1']||0,1,'bear grows');assert.equal(elk.counters?.['+1/+1']||0,0,'elk does not');
+}
 console.log('deck-lab standard batch ok');

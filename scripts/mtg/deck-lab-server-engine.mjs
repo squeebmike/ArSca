@@ -1470,6 +1470,13 @@ export function createDeckLabServerEngine(){
    if(command)return make('creature with mana value '+command[1]+' or less',[{t:'controlUntilEnd'},{t:'untapTarget'},
     {t:'addTemporarySubtype',type:'Warrior'},{t:'pump',p:0,q:0,kw:['haste']}]);
   }
+  // "… target creature …. If that creature is a Bear, put a +1/+1 counter on it." (2026-12-16)
+  {const rider=/^(.+?\.) If that creature is (?:an? ([A-Z][\w'’-]+)|(legendary)), (.+?)\.$/.exec(text);
+   if(rider&&!/\bIf\b/.test(rider[1])){const first=effects(rider[1]),
+    rest=rider[4].replace(/\bon it$/,'on target creature').replace(/^it /,'target creature ').replace(/^that creature /,'target creature '),
+    second=effects(rest[0].toUpperCase()+rest.slice(1)+'.');
+    if(first&&typeof first.target==='string'&&second&&(!second.target||typeof second.target==='string'))
+     return {...first,effects:[...first.effects,{t:'ifTargetIs',subtype:rider[2]||null,legendary:!!rider[3],effects:second.effects}]};}}
   const controlWithSubtype=/^Gain control of target creature until end of turn\. Untap that creature\. It gains haste until end of turn\. If that creature is an? ([A-Z][a-z'-]+), it also gets ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i.exec(text);
   if(controlWithSubtype)return {target:'creature',effects:[{t:'controlUntilEnd'},{t:'untapTarget'},
    {t:'pump',p:0,q:0,kw:['haste']},{t:'pump',p:Number(controlWithSubtype[2]),q:Number(controlWithSubtype[3]),kw:[],ifTargetSubtype:controlWithSubtype[1]}]};
@@ -9015,6 +9022,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const {
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
+   if(e.t==='ifTargetIs'){const live=t&&onField(s,t.id),ok=live&&(e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):false);
+    apply(s,p,source,[...(ok?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if((e.choose||e.may&&['regrow','reanimate','search'].includes(e.t))&&!(s.mode==='bot'&&p===1)){
     if(e.choose||e.t==='search'||inGy(s,target)){
      const labels=[{id:'accept',label:e.label||(e.t==='search'?'Search your library':'Return the chosen card')},{id:'decline',label:'Decline'}];
