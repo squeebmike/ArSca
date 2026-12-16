@@ -835,6 +835,7 @@ export function createDeckLabServerEngine(){
   if(/^its controller gains life equal to its power$/i.test(t))return {e:{t:'ctlGainPow'}};
   if(m=/^its controller may search their library for a basic land card, put (?:it|that card) onto the battlefield( tapped)?, then shuffle$/i.exec(t))return {e:{t:'ctlLand',tapped:!!m[1]}};
   if(m=/^(?:its|that creature['’]s|that permanent['’]s) controller creates (.+)$/i.exec(t)){const r=effect('create '+m[1]);if(r&&!r.target)return {e:{t:'ctlDo',e:r.e}};}
+  if(m=/^(?:its|that creature['’]s|that permanent['’]s) controller (manifests dread|investigates|scries \w+|surveils \w+|mills \w+ cards?)$/i.exec(t)){const r=effect(m[1].replace(/^(\w+?)(?:ie)?s\b/,(w,b)=>/ies$/.test(w)?b+'y':b));if(r&&!r.target)return {e:{t:'ctlDo',e:r.e}};}
   if(m=/^return a (?:(white|blue|black|red|green) )?creature you control to its owner['’]s hand$/i.exec(t))
    return {e:{t:'returnByColor',colors:m[1]?[COLOR_OF[m[1].toLowerCase()]]:null}};
   if(/^return a land you control to its owner['’]s hand$/i.test(t))return {e:{t:'bounceLand'}};
@@ -2791,7 +2792,9 @@ export function createDeckLabServerEngine(){
    const k=m[5]||m[6];if(k&&!(kw=kwList(k)))return null;return {other:!!m[1],type:m[2]||null,p:Number(m[3]||0),q:Number(m[4]||0),kw};}
   if(m=/^(Other |All |Each )?(.+?) (?:gets? ([+-]\d+)\/([+-]\d+)(?: and ha(?:s|ve) (.+?))?|ha(?:s|ve) (.+?))\.$/i.exec(line)){
    const filter=m[2].replace(/^Mounts and Vehicles you control$/,'Mount or Vehicle you control').replace(/\b(creatures|artifacts|enchantments|lands|permanents|planeswalkers|tokens)\b/gi,w=>w.slice(0,-1))
-    .replace(/ your opponents control$/i,' an opponent controls');
+    .replace(/ your opponents control$/i,' an opponent controls')
+    // "Rabbits, Bats, Birds, and Mice you control" -> "Rabbit, Bat, Bird, or Mouse you control" (2026-12-16)
+    .replace(/^((?:[A-Z][a-z]+, )*[A-Z][a-z]+,? (?:and|or) [A-Z][a-z]+)(?= you control$)/,list=>list.split(/,? (?:and|or) |, /).map(w=>({Mice:'Mouse',Elves:'Elf',Wolves:'Wolf',Dwarves:'Dwarf',Halflings:'Halfling'})[w]||w.replace(/ies$/,'y').replace(/s$/,'')).join(', or ').replace(/, or (?=[^,]+, or )/g,', '));
    const target=permanentTarget((m[1]?.toLowerCase()==='other '?'other ':'')+filter);
    const spec=target&&JSON.parse(target.slice(12)),abilities=m[5]||m[6],kw=abilities?kwList(abilities):[];
    if(spec&&kw&&(m[1]||spec.owner)&&!spec.parts.some(k=>k.subtype===m[2]))return {spec,all:!spec.owner,opponents:spec.owner==='opp',
@@ -6235,7 +6238,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^cards? in your hand$/i.test(t))return {measure:'own-hand'};
   if(/^experience counters you have$/i.test(t))return {measure:'player-counter',key:'experience'};
   if(/^(?:the amount of )?\{E\} you have$/i.test(t))return {measure:'player-counter',key:'energy'};
-  if(/^noncreature,? nonland cards in your graveyard$/i.test(t))return {measure:'grave-card-spec',spec:cardSpec('noncreature nonland cards')};
+  if(/^noncreature,? nonland cards? in your graveyard$/i.test(t))return {measure:'grave-card-spec',spec:cardSpec('noncreature nonland cards')};
   if(/^instant and sorcery cards in your graveyard$/i.test(t))return {zone:'graveyard',types:['instant','sorcery'],any:true};
   const totalMV=/^(?:the )?total mana value (?:of|among) (other )?(permanents|creatures|artifacts) you control$/i.exec(t);
   if(totalMV)return {measure:'total-mv',other:!!totalMV[1],type:totalMV[2].toLowerCase().slice(0,-1)};

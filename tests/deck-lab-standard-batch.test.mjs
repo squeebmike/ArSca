@@ -1182,4 +1182,18 @@ for(const left of [false,true]){
  const sk=put(s,0,{name:'Skul',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature you control gets +1/+1 and target creature an opponent controls gets -1/-1.'},'hand');
  E.cast(s,0,sk.id,[me.id,foe.id]);both(s);assert.equal(E.pw(me),3);assert.equal(E.pw(foe),1);
 }
+// Plural type-list lords, "noncreature, nonland card in your graveyard", "Its controller investigates".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ put(s,0,creature('Questy','{0}',2,2,'Other Rabbits, Bats, Birds, and Mice you control get +1/+1.'));
+ const sub=(n,t)=>put(s,0,{...creature(n,'{0}',1,1,''),type_line:'Creature — '+t});
+ const m=sub('Mousey','Mouse'),b=sub('Batty','Bat'),e=sub('Elfy','Elf');E.check(s);
+ assert.equal(E.pw(m),2);assert.equal(E.pw(b),2);assert.equal(E.pw(e),1);
+ const xa=put(s,0,creature('Xandy','{0}',2,2,'CARDNAME gets +1/+1 for each noncreature, nonland card in your graveyard.'));
+ put(s,0,{name:'Old Spell',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');put(s,0,creature('Old Guy','{1}',1,1,''),'graveyard');
+ E.check(s);assert.equal(E.pw(xa),3);
+ const v=put(s,1,creature('Victim','{0}',1,1,''));
+ const r=put(s,0,{name:'Remake',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature. Its controller investigates.'},'hand');
+ E.cast(s,0,r.id,v.id);both(s);assert.ok(o.field.some(c=>c.name==='Clue'),'controller gets the Clue');assert.ok(!x.field.some(c=>c.name==='Clue'));
+}
 console.log('deck-lab standard batch ok');
