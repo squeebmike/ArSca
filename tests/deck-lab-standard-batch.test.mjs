@@ -1517,4 +1517,15 @@ for(const left of [false,true]){
  const mm=put(s,0,{name:'Meek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gains trample until end of turn. It also gets +1/+0 until end of turn if you control a Mouse.'},'hand');
  E.cast(s,0,mm.id,m.id);both(s);assert.equal(E.pw(m),2);assert.ok(E.has(m,'trample'));
 }
+// "Whenever you cast a creature spell, put X +1/+1 counters on target creature you control, where X is that spell's mana value."
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Dawn',type_line:'Enchantment',mana_cost:'{0}',oracle_text:"Whenever you cast a creature spell, put X +1/+1 counters on target creature you control, where X is that spell's mana value."});
+ const mine=put(s,0,creature('Mine','{0}',1,1,''));
+ const big=put(s,0,{...creature('Big','{3}',3,3,''),cmc:3},'hand');
+ for(let i=0;i<3;i++)put(s,0,forest);
+ E.cast(s,0,big.id);
+ assert.equal(s.pending?.kind,'target');E.targetDone(s,0,mine.id);
+ both(s);assert.equal(E.pw(mine),4,'three counters');
+}
 console.log('deck-lab standard batch ok');

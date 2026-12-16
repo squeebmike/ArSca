@@ -3547,6 +3547,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(m[2].replace(/damage equal to that spell['’]s mana value/i,COUNT+' damage'));
    if(r)return hook({on:'spellManaValue',kind,r:{...r,effects:r.effects.map(e=>({...e,eventAmount:true})),text:line}});
   }
+  if(m=/^Whenever you cast (a|a noncreature|an artifact|a creature) spell, put X \+1\/\+1 counters on (target creature you control|CARDNAME), where X is that spell['’]s mana value\.$/i.exec(line)){
+   const kind=m[1].toLowerCase().split(' ')[1]||'any';
+   const r=effects('Put '+COUNT+' +1/+1 counters on '+m[2]+'.');
+   if(r)return hook({on:'spellManaValue',kind,r:{...r,effects:r.effects.map(e=>({...e,eventAmount:true})),text:line}});
+  }
   if(m=/^Whenever you play a land from exile or cast a spell from exile, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r)return hook({on:'playedFromExile',r:{...r,text:line}});
   }
