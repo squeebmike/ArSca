@@ -1475,4 +1475,24 @@ for(const left of [false,true]){
  const rm=put(s,0,{name:'Shellify',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:"Enchant creature\nEnchanted creature is a Turtle with base power and toughness 0/1. It can't attack and loses all abilities."},'hand');
  E.cast(s,0,rm.id,foe.id);both(s);assert.equal(E.pw(foe),0);assert.equal(E.tg(foe),1);assert.ok(E.has(foe,'cant-attack'),'cannot attack');
 }
+// "If that creature had power N or less, …" checks the target before it leaves.
+{
+ const s=table(),x=s.players[0];
+ const small=put(s,1,creature('Small','{0}',2,2,'')),big=put(s,1,creature('Big','{0}',5,5,''));
+ const txt='Exile target creature an opponent controls. If that creature had power 2 or less, you gain 3 life.';
+ let life=x.life;const a=put(s,0,{name:'Swat',type_line:'Sorcery',mana_cost:'{0}',oracle_text:txt},'hand');E.cast(s,0,a.id,small.id);both(s);
+ assert.equal(x.life,life+3,'small gains');assert.ok(!s.players[1].field.includes(small));
+ life=x.life;const b=put(s,0,{name:'Swat2',type_line:'Sorcery',mana_cost:'{0}',oracle_text:txt},'hand');E.cast(s,0,b.id,big.id);both(s);
+ assert.equal(x.life,life,'big no gain');
+}
+// "Put that card onto the battlefield tapped and the rest on the bottom of your library."
+{
+ const s=table(),x=s.players[0];
+ x.library=[];for(const c of [creature('A','{1}',1,1,''),creature('B','{1}',1,1,''),{name:'Forest',type_line:'Basic Land — Forest',oracle_text:''},creature('C','{1}',1,1,'')])put(s,0,c,'library');
+ const lands=x.field.filter(f=>/Land/.test(f.type_line)).length;
+ const lk=put(s,0,{name:'Lookout',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order.'},'hand');
+ E.cast(s,0,lk.id,null);both(s);
+ const f=x.field.find(c=>c.name==='Forest');assert.ok(f,'land in play');assert.ok(f.tapped,'tapped');
+ assert.equal(x.field.filter(c=>/Land/.test(c.type_line)).length,lands+1);assert.equal(x.library[0].name,'C');assert.equal(x.library.length,3);
+}
 console.log('deck-lab standard batch ok');
