@@ -2725,7 +2725,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   const out=[],slots=[];
   const bindable=e=>['damage','destroy','exile','bounce','pump','tap','freeze','counters','counterSet','namedCounters','removeCounterEffect','untap','drain','drawTarget','targetDoes','discard','regrow','graveToLibrary','reanimate','counter','copyTargetSpell','redirectSingle','redirectMany','exileCard','blink','ctlDo','ownerDo','damageController','libraryChoice','libraryPosition','phaseOut','suspect','role','controlUntilEnd','untapTarget','earthbend','airbend','borrowTop','connive','chooseKeyword'].includes(e.t);
-  for(const sentence of text.trim().split(/(?<=\.)\s+(?!If that creature)(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter(Boolean)){
+  for(const sentence of text.trim().split(/(?<=\.["”]?)\s+(?!If that creature)(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter(Boolean)){
    const previous=slots.length-1,s=effect(sentence)?sentence:sentence.replace(/^Then\s+/i,'');
    const same=previous>=0&&/^(?:it|that (?:creature|permanent)) (?:gets|gains|has|can['’]t) /i.test(s)?
     effect(s.replace(/^(?:it|that \w+) /i,'target creature ')):null;

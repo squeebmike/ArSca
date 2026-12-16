@@ -1447,4 +1447,15 @@ for(const left of [false,true]){
  E.cast(s,0,gr.id,two.id);both(s);z=kill();E.cast(s,0,z.id,two.id);both(s);while(s.stack.length||s.pending)both(s);
  assert.equal(x.hand.length,h+1,'drew on death');
 }
+// A sentence that ends in a quoted token ability ("…opponent.") is followed by more sentences.
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ x.library=Array.from({length:4},(_,i)=>creature('L'+i,'{1}',1,1,''));const h=x.hand.length,life=x.life;
+ const cp=put(s,0,{name:'Power Circle',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You draw two cards and you lose 2 life. Create a 0/1 black Wizard creature token with "Whenever you cast a noncreature spell, this token deals 1 damage to each opponent."\nWizards you control get +1/+0 and gain lifelink until end of turn.'},'hand');
+ E.cast(s,0,cp.id,null);both(s);
+ assert.equal(x.hand.length,h+2);assert.equal(x.life,life-2);
+ const wiz=x.field.find(f=>/Wizard/.test(f.name));assert.ok(wiz,'token');assert.equal(E.pw(wiz),1,'pumped');assert.ok(E.has(wiz,'lifelink'));
+ const ol=o.life,sp=put(s,0,{name:'Spark',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id,null);both(s);while(s.stack.length)both(s);
+ assert.equal(o.life,ol-1,'token pings');
+}
 console.log('deck-lab standard batch ok');
