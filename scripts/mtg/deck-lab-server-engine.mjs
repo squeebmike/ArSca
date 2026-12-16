@@ -3849,8 +3849,8 @@ export function createDeckLabServerEngine(){
   if(c.card_faces?.length||(c.layout&&!['normal','saga','prototype'].includes(c.layout)))return manual('Multi-face or special layout not automated yet');
   const type=String(c.type_line||''),name=String(c.name||'');
   const short=/^[^,]{3,}, /.test(name)?name.split(',')[0]:/^[A-Z][a-z]{3,} (?:of|the) /.test(name)&&!String(c.oracle_text||'').includes(name)?name.split(' ')[0]:null;
-  const hasX=/\{X\}/.test(c.mana_cost||'')||/^As an additional cost to cast [^\n]+, (?:pay X life|(?:exile|discard|sacrifice) X [^\n]+)\.$/m.test(c.oracle_text||'');
   let printed=String(c.oracle_text||'').replace(/\([^)]*\)/g,'');
+  const hasX=/\{X\}/.test(c.mana_cost||'')||/^As an additional cost to cast [^\n]+, (?:pay X life|waterbend \{X\}|(?:exile|discard|sacrifice) X [^\n]+)\.[ \t]*$/m.test(printed);
   if(/\bEquipment\b/.test(type))printed=printed.replace(/"([^"]+)"/g,(whole,grant)=>
    '"'+grant.replace('you may sacrifice '+name+'. When you do, this creature deals ','you may sacrifice ATTACHMENTNAME. When you do, this creature deals ')+'"');
   let text=printed.split(name).join('CARDNAME');if(short)text=text.split(short).join('CARDNAME');
@@ -4329,7 +4329,7 @@ export function createDeckLabServerEngine(){
     extra.convergeCounters={n:num(mm[1]),kind:mm[2]};return false;
    }
    if(mm=/^As an additional cost to cast CARDNAME, (you may )?waterbend \{(\d+)\}\.$/.exec(l)){
-    extra.waterbend=Number(mm[2]);if(mm[1]){extra.kicker='{0}';extra.optCost='waterbend';}return false;
+    extra.waterbend=Number(mm[2]);if(extra.waterbend===XMARK)extra.x=true;if(mm[1]){extra.kicker='{0}';extra.optCost='waterbend';}return false;
    }
    if(mm=/^As an additional cost to cast CARDNAME, you may collect evidence (\d+)\.(?: CARDNAME costs \{(\d+)\} less to cast if evidence was collected\.)?$/.exec(l)){
     extra.kicker='{0}';extra.optCost='evidence';extra.evidenceN=Number(mm[1]);
@@ -5365,6 +5365,13 @@ export function createDeckLabServerEngine(){
     }
     if(!kicked)return manual('Rules text not automated yet',plain.find(l=>/kicked|gift/.test(l)));
     return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),target:r.target,effects:r.effects,kicked,kickedTarget,kw:kwU};}
+   if(extra.waterbend===XMARK){
+    const instant=/\bInstant\b/.test(type);
+    if(/^Exile 9999 target creature cards from graveyards\. For each creature card exiled this way, create a token that['’]s a copy of it\. At the beginning of your next end step, sacrifice those tokens\.$/.test(all2))
+     return {kind:'spell',instant,kw:kwU,xTarget:{kind:'gy-any-creature'},effects:[{t:'exileCopyGroup'}]};
+    if(/^Tap up to 9999 target creatures, then distribute three stun counters among any number of tapped creatures your opponents control\.$/.test(all2))
+     return {kind:'spell',instant,kw:kwU,xTarget:{kind:'creature',optional:true},effects:[{t:'tapChosen'},{t:'distributeStun',n:3}]};
+   }
    if(extra.kicker&&!extra.bargainDiscount&&!extra.kickSplitSecond)return manual('Rules text not automated yet','Kicker '+extra.kicker);
    const selfExile=/^(.+\.) Exile CARDNAME\.$/.exec(all2);
    const original=effects(all2),exiling=!original&&selfExile&&effects(selfExile[1]);
@@ -5701,7 +5708,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return null;
  }
  function waterbendCost(c,opts){
-  const p=support(c);return p.waterbend&&(p.optCost!=='waterbend'||opts?.kicked)?p.waterbend:0;
+  const p=support(c);
+  if(p.waterbend===XMARK)return Math.max(0,opts?.x|0);
+  return p.waterbend&&(p.optCost!=='waterbend'||opts?.kicked)?p.waterbend:0;
  }
  function canWaterbend(c){return isCreature(c)||/\bArtifact\b/.test(sourceTypes(c).split('—')[0]);}
  function manaPayment(player,cost,selected=null){condCheck(player.field);
@@ -6532,7 +6541,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function striveTargets(s,p,c){
   const prof=support(c);return targetsOfKind(s,p,c,prof.striveTarget||prof.target);
  }
- function targetKind(c,mode,kicked=false){const prof=support(c);return prof.modes?modalTargets(prof,mode):kicked&&prof.kickedTarget!==undefined?prof.kickedTarget:prof.target;}
+ function targetKind(c,mode,kicked=false){
+  const prof=support(c);
+  if(prof.xTarget){
+   const n=Math.min(30,Math.max(0,(c.targetX??c.xPaid??0)|0));
+   return n>0?Array(n).fill((prof.xTarget.optional?'?':'')+prof.xTarget.kind):null;
+  }
+  return prof.modes?modalTargets(prof,mode):kicked&&prof.kickedTarget!==undefined?prof.kickedTarget:prof.target;
+ }
  function fxOf(item){
   const prof=support(item.card);
   if(!prof.modes){
@@ -6602,7 +6618,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function maxX(s,p,c,target,opts){
   if(!support(c).x||c.plottedTurn!=null||opts?.warp||opts?.sneak||opts?.offer||['airbend','freeCast'].includes(opts?.alt))return 0;
+  const xTarget=support(c).xTarget;
   let limit=s.mode==='bot'&&p===1&&support(c).extraLife===XMARK?Math.min(30,s.players[p].life-1):30;
+  if(xTarget&&!xTarget.optional)limit=Math.min(limit,targetsOfKind(s,p,c,xTarget.kind).length);
   if(exileCost(c,opts)?.n===XMARK||support(c).additionalSelection?.n===XMARK)limit=Math.min(limit,extraChoices(s,p,c,opts)?.length||0);
   let x=0;
   while(x<limit){
@@ -7629,7 +7647,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(casualty&&(casualty===kickerVictim||ec==='sacrifice'&&extraPicks.includes(casualty.id)))throw Error('Choose a different creature for each sacrifice cost.');
   if(ec==='sacrifice'&&kickerVictim&&extraPicks.includes(kickerVictim.id))
    throw Error('Choose a different permanent for each sacrifice cost.');
-  const mode=prof.modes?opts?.mode:null,kicked=!!(opts?.kicked&&prof.kicker),tk=targetKind(c,mode,kicked);
+  const mode=prof.modes?opts?.mode:null,kicked=!!(opts?.kicked&&prof.kicker),tk=targetKind(prof.xTarget?{...c,targetX:X}:c,mode,kicked);
+  if(prof.xTarget&&!tk&&[].concat(target||[]).some(Boolean))throw Error('Choose no targets when X is zero.');
+  if(prof.xTarget?.optional&&tk){const picks=[].concat(target||[]);target=picks.length<=X?[...picks,...Array(X-picks.length).fill(null)]:picks;}
   if(prof.modes){
    const limit=modeLimit(s,p,c);
    if(!modesOk(prof,mode,kicked,limit))throw Error('Choose '+(limit===1?'a mode':prof.pick?.[0]===2&&limit===2?'two modes':'one or more modes')+'.');
@@ -8933,6 +8953,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(c&&id==='untap')untapPermanent(s,c);
    apply(s,p,L.source,L.rest,L.allTargets??L.target);return;
   }
+  if(L.choice.t==='distributeStun'){
+   const e=L.choice;
+   apply(s,p,L.source,[{...e,n:e.n-1,picks:[...(e.picks||[]),id]},...L.rest],L.target);
+   return;
+  }
   if(L.choice.t==='recoverOrUnlock'){
    const [action,cardId,door]=JSON.parse(id),x=s.players[p];
    if(action==='unlock'){
@@ -9703,6 +9728,21 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     log(s,source.name+' creates '+count+' Zombie token'+(count===1?'':'s')+'.');continue;
    }
+   if(e.t==='exileCopyGroup'){
+    const x=s.players[p],origins=[];
+    for(const id of [].concat(allTargets||[])){
+     const g=inGy(s,id);if(!g)continue;
+     g.x.exile.push(...removeFromGraveyard(s,g.x,[g.c]));origins.push(g.c);
+    }
+    const count=2**x.field.filter(f=>support(f).tokenDouble).length;
+    const tokens=origins.flatMap(c=>Array.from({length:count},()=>cloneToken(s,p,c,{})));
+    if(tokens.length){
+     x.field.push(...tokens);enterGroup(s,p,tokens);
+     (s.departures||=[]).push({p,selfEnd:true,turn:s.turn+(s.phase==='end'?1:0),
+      tokens:tokens.map(c=>({id:c.id,entry:c.entrySerial}))});
+    }
+    continue;
+   }
    if(e.t==='copyPermanent'){
     const x=s.players[p],current=e.copy&&onField(s,source.id);
     const occurrence=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);
@@ -10377,6 +10417,25 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='artifactTokens'){const n=e.n*2**s.players[p].field.filter(f=>support(f).tokenDouble).length;const tokens=Array.from({length:n},()=>({...makeArtifactToken(s,p,e.kind),tapped:!!e.tapped}));s.players[p].field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+n+' '+e.kind+' token'+(n>1?'s':'')+'.');continue;}
    if(e.t==='transform'){const me=onField(s,source.id);if(me&&me.card_faces?.length===2)flip(s,me,me.face?0:1);continue;}
+   if(e.t==='tapChosen'){
+    const batch=new Set();
+    for(const id of [].concat(allTargets||[])){
+     const card=onField(s,id);if(card)tapPermanent(s,s.players.findIndex(x=>x.field.includes(card)),card,p,batch);
+    }
+    continue;
+   }
+   if(e.t==='distributeStun'){
+    const cards=s.players.flatMap((x,seat)=>seat===p||x.eliminated?[]:x.field.filter(c=>isCreature(c)&&c.tapped));
+    if(!cards.length)continue;
+    if(e.n>0&&cards.length>1&&!(s.mode==='bot'&&p===1)){
+     const choices=cards.map(c=>({id:c.id,label:c.name+' · '+(e.picks||[]).filter(id=>id===c.id).length+' assigned'}));
+     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Assign '+e.n+' stun counter'+(e.n===1?'':'s'),
+      ids:choices.map(c=>c.id),choices,choice:e,source,rest:list.slice(i+1),target:allTargets};return;
+    }
+    const picks=[...(e.picks||[]),...Array(e.n).fill(cards[0].id)];
+    for(const c of cards){const n=picks.filter(id=>id===c.id).length;if(n)addCounters(s,c,{stun:n});}
+    continue;
+   }
    if(e.t==='tapOppCreatures'){
     const batch=new Set();
     for(const [seat,x] of s.players.entries())if(seat!==p)tapGroup(s,seat,x.field.filter(isCreature),p,batch);
@@ -12040,7 +12099,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(item.alt==='evoke')queueRulesTrigger(s,p,c,{text:'Evoke — sacrifice this permanent.',effects:[{t:'depart',zone:'graveyard',entry:c.entrySerial}]});
   }
   else{
-   const tk=targetKind(c,item.mode,item.kicked),legal=legalTarget(s,p,prof.x?{...c,targetX:item.x??0}:c,tk,target),resolved=!tk||!!legal;
+   const view=prof.x?{...c,targetX:item.x??0}:c,tk=targetKind(view,item.mode,item.kicked),legal=legalTarget(s,p,view,tk,target),resolved=!tk||!!legal;
    const fx=resolved?divisionForResolution(fxOf(item),target):[],zone=fx.find(e=>e.spellZone)?.spellZone,owner=s.players[c.owner??p];
    const cipher=resolved&&prof.cipher&&!item.copy;
    if(cipher){
@@ -12191,6 +12250,11 @@ s.thatPlayer=dp;if(s.result)break;
    const departures=s.departures||[],ready=d=>d.turn<=s.turn&&(!d.selfEnd||d.p===s.active)||s.players[d.p].eliminated;
    s.departures=departures.filter(d=>!ready(d));
    for(const d of departures)if(ready(d)&&!s.players[d.p].eliminated){
+    if(d.tokens){
+     queueRulesTrigger(s,d.p,{id:'expiring-copies-'+d.p,name:'Token copies'},
+      {text:'Sacrifice the token copies.',effects:[{t:'encoreEnd',tokens:d.tokens}]});
+     continue;
+    }
     const card=onField(s,d.id);
     if(card?.entrySerial===d.entry)queueRulesTrigger(s,d.p,card,{text:'The returned permanent leaves the battlefield.',
      effects:[{t:'departInstance',id:d.id,entry:d.entry,zone:d.zone,controllerOnly:d.controllerOnly}]});
@@ -12921,6 +12985,14 @@ s.thatPlayer=dp;if(s.result)break;
  function botPlan(s,c,late){
   const prof=support(c),fx=(prof.effects||[]).map(e=>e.landCount?{...e,n:s.players[1].field.filter(isLand).length}:e),skill=s.skill,opp=s.players[0];if(prof.kind==='aura'){const b=prof.bonus,bad=b.p+b.q<0||b.kw.some(k=>/^cant-/.test(k)),pool=s.players[bad?0:1].field.filter(x=>targets(s,1,c).includes(x.id)).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a));return pool[0]?pool[0].id:false;}
   if(['creature','permanent','manual','planeswalker'].includes(prof.kind))return null;
+  if(prof.xTarget&&Array.isArray(prof.target)){
+   const ids=targets(s,1,c);
+   if(prof.xTarget.optional){
+    const picks=ids.filter(id=>opp.field.some(card=>card.id===id&&!card.tapped)).slice(0,prof.target.length);
+    return picks.length||opp.field.some(card=>isCreature(card)&&card.tapped)?picks:false;
+   }
+   return ids.length>=prof.target.length?ids.slice().sort((a,b)=>evidenceManaValue(inGy(s,b).c)-evidenceManaValue(inGy(s,a).c)).slice(0,prof.target.length):false;
+  }
   if(Array.isArray(prof.target))return pickPair(s,1,c,prof.target,false)||false;
   if(fx.some(e=>e.t==='namedCounters'&&e.counters?.['+1/+1']>0)&&prof.target){
    const mine=targets(s,1,c).filter(id=>s.players[1].field.some(f=>f.id===id&&isCreature(f)));
@@ -13140,7 +13212,7 @@ s.thatPlayer=dp;if(s.result)break;
     const behold=beholdChoices(s,1,c)[0]?.id;
     for(const mode of combos)for(const kicked of canKick?[true,false]:[false]){
      if(prof.modes&&!modesOk(prof,mode,kicked))continue;
-     const fx=fxOf({card:c,mode,kicked,beheld:!!behold}),target=targetKind(c,mode,kicked);
+     const fx=fxOf({card:c,mode,kicked,beheld:!!behold}),target=targetKind({...c,targetX:bx},mode,kicked);
      const view={...c,...(prof.x?{targetX:bx}:{}),abilityProfile:{...prof,modes:null,target,effects:prof.x?xify(fx,bx):fx}};
      const plan=botPlan(s,view,late);if(plan===false)continue;
      const opts={x:bx,mode,kicked,behold,grave:c.__grave};

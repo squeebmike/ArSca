@@ -402,6 +402,39 @@ for(const kicked of [false,true]){
  assert.ok(x.field.some(c=>c.token&&c.name==='Clue'));
 }
 
+// Waterbend X determines the required set of graveyard targets, with copies expiring on the caster's end step.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ lands(s,0,swamp,2);put(s,0,forest);
+ const helperA=put(s,0,elf('Cost Helper One')),helperB=put(s,0,elf('Cost Helper Two'));
+ const a=put(s,0,elf('Copy Candidate One'),'graveyard'),b=put(s,1,elf('Copy Candidate Two'),'graveyard');
+ const visions=put(s,0,{name:'Foggy Swamp Visions',type_line:'Sorcery',mana_cost:'{1}{B}{B}',
+  oracle_text:"As an additional cost to cast this spell, waterbend {X}. (You can tap artifacts and creatures here.)\nExile X target creature cards from graveyards. For each creature card exiled this way, create a token that's a copy of it. At the beginning of your next end step, sacrifice those tokens."},'hand');
+ assert.equal(E.maxX(s,0,visions),2);
+ assert.throws(()=>E.cast(s,0,visions.id,[a.id],null,{x:2}),/legal target/i);
+ assert.ok(!helperA.tapped&&!helperB.tapped);
+ E.cast(s,0,visions.id,[a.id,b.id],null,{x:2});both(s);
+ assert.ok(x.exile.includes(a)&&y.exile.includes(b));
+ assert.ok(helperA.tapped&&helperB.tapped);
+ assert.equal(x.field.filter(c=>c.token).length,2);
+ s.phase='main2';both(s);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.token).length,0);
+}
+
+// Choose fewer tap targets than X, then distribute all three counters among the currently tapped opposing creatures.
+{
+ const s=table();lands(s,0,island,2);
+ put(s,0,elf('Cost Helper One'));put(s,0,elf('Cost Helper Two'));
+ const foe=put(s,1,elf('Untapped Foe')),already=put(s,1,elf('Tapped Foe'),'field',{tapped:true});
+ const excluded=put(s,1,elf('Other Untapped Foe'));
+ const wave=put(s,0,{name:'Crashing Wave',type_line:'Instant',mana_cost:'{U}{U}',
+  oracle_text:'As an additional cost to cast this spell, waterbend {X}. (You can tap artifacts and creatures here.)\nTap up to X target creatures, then distribute three stun counters among any number of tapped creatures your opponents control.'},'hand');
+ E.cast(s,0,wave.id,[foe.id],null,{x:2});both(s);
+ assert.deepEqual(s.pending.ids,[foe.id,already.id]);
+ E.lookDone(s,0,[foe.id]);E.lookDone(s,0,[already.id]);E.lookDone(s,0,[already.id]);
+ assert.equal(foe.counters.stun,1);assert.equal(already.counters.stun,2);assert.ok(!excluded.tapped);
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);

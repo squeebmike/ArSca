@@ -38,6 +38,7 @@ const myCast=id=>{
  if(intent?.faceDown)return Engine.faceDownView(c);
  if(intent?.alt==='prototype')return Engine.prototypeView(c);
  if(intent?.alt==='awaken')return Engine.awakenView(c);
+ if(intent&&Engine.support(c).xTarget)return {...c,targetX:intent.x};
  return intent?.striveCount!=null?Engine.striveView(c,intent.striveCount):c;
 };
 const castZone=c=>state.players[0].library[0]?.id===c.id?'library':state.players.some(p=>p.exile.some(g=>g.id===c.id))?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
@@ -95,7 +96,7 @@ function beginCast(c,target=null,picked=false,opts={}){
  if(zone==='hand'&&Engine.support(c).adventure&&!c.abilityProfile&&opts.alt!=='freeCast'){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
  if(opts.grave==='harmonize')opts={...opts,harmony:Engine.harmonizePlan(state,0,c,target,opts)};
  const prof=Engine.support(c),striveCount=prof.strive?Math.min(1,Engine.striveTargets(state,0,c).length):null;
- intent={striveCount,id:c.id,name:c.name,fuse:opts.fuse,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,behold:opts.behold,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
+ intent={striveCount,id:c.id,name:c.name,fuse:opts.fuse,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,behold:opts.behold,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;if(prof.xTarget){intent.needsTarget=!!Engine.targetKind(view);intent.target=null;}intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
  if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&!prof.squad&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
  render();
@@ -163,12 +164,13 @@ function renderCasting(add){
  if(Engine.support(c).x){
   const top=Engine.maxX(state,0,c,intent.target,intent),setX=v=>{
    const oldCount=extraCount();intent.x=Math.max(0,Math.min(top,v));
+   if(Engine.support(c).xTarget){intent.needsTarget=intent.x>0;intent.target=null;intent.picks=[];}
    if(oldCount!==extraCount())intent.extra=null;
    const picked=intent.picks?.length?intent.picks:[].concat(intent.target||[]);
    if(picked.some((id,i)=>id&&!castTargets(c,picked.slice(0,i)).includes(id))){intent.target=null;intent.picks=[];}
    intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
   };
-  if(intent.x>top){intent.x=top;intent.extra=null;}
+  if(intent.x>top){setX(top);return;}
   add('X − 1',()=>setX(intent.x-1));const lo=$('dl-controls').lastElementChild;if(lo)lo.disabled=intent.x<=0;
   add('X = '+intent.x+' · + 1',()=>setX(intent.x+1));const hi=$('dl-controls').lastElementChild;if(hi)hi.disabled=intent.x>=top;
  }
@@ -207,6 +209,11 @@ function renderCasting(add){
  add('Auto-pay',()=>{intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();});
  add('Clear payment',()=>{intent.payment=[];render();});
  if(intent.target||intent.picks?.length)add('Change target selection',()=>{intent.target=null;intent.picks=[];render();});
+ if(needsTarget&&Engine.support(c).xTarget?.optional)add('Done choosing targets',()=>{
+  const picks=intent.picks||[];
+  intent.target=[...picks,...Array(Math.max(0,intent.x-picks.length)).fill(null)];
+  intent.picks=[];intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,intent.target,intent))||[];render();
+ });
  if(needsTarget&&Array.isArray(Engine.targetKind(c,intent.mode,intent.kicked))&&
    Engine.targetKind(c,intent.mode,intent.kicked)[intent.picks?.length||0]?.startsWith('?'))add('Skip this target',()=>chooseTarget(null));
  if(intent.extra)add('Change '+(intent.alt==='pitch'||intentExile()?'exile selection':intent.extra==='pay-life'||Engine.support(c).additionalPayment?'additional cost':intent.alt==='flexPay'?'selected cards':Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
