@@ -1373,6 +1373,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function effects(text){
   const bare=text.replace(/(^|\. )(?:Fathomless descent — |Delirium — (?=If ))/gi,'$1');
   if(bare!==text)return effects(bare);
+  // Mana that stays in the pool for the rest of the turn (2026-12-16).
+  {const keep=/^(.+?\.) Until end of turn, you don['’]t lose this mana as steps and phases end\.?$/i.exec(text);
+   if(keep){const r=effects(keep[1]);if(r&&!r.target&&r.effects.length&&r.effects.every(e=>e.t==='addMana'))return {...r,effects:r.effects.map(e=>({...e,keep:true}))};}}
   // A creature token with its own name: same token, printed name kept (2026-12-15).
   {const nm=/^(.*?\bcreature tokens? (?:with [a-z, ]+? )?)named ([A-Z][\w'’ ]*?[a-z])((?: that['’]s| that are)? tapped and attacking)?(\..*)$/.exec(text);
    if(nm&&!/"/.test(nm[1])){const r=effects(nm[1].trimEnd()+(nm[3]||'')+nm[4]);if(r){const i=r.effects.findIndex(e=>e.t==='tokens');
@@ -3338,6 +3341,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^Whenever you (earthbend|airbend), (.+)$/.exec(line)){
    const r=effects(m[2]);if(r)return hook({on:m[1]+'Event',r:{...r,text:line}});
+  }
+  // "+X/+0 … where X is the amount of mana spent to cast that spell" (2026-12-16).
+  if(m=/^Whenever you cast (a|a noncreature|an instant or sorcery|an artifact|a creature) spell, CARDNAME gets \+X\/\+0 until end of turn, where X is the amount of mana spent to cast that spell\.( If X is (\d+) or more, draw a card\.)?$/i.exec(line)){
+   const kind={'a':'any','a noncreature':'noncreature','an instant or sorcery':'instant-sorcery','an artifact':'artifact','a creature':'creature'}[m[1].toLowerCase()];
+   const effects=[{t:'pump',self:true,p:COUNT,q:0,kw:[],eventAmount:true},...(m[2]?[{t:'eventAtLeast',min:Number(m[3]),effects:[{t:'draw',n:1}]}]:[])];
+   return hook({on:'spellManaSpent',kind,r:{target:null,effects,text:line}});
   }
   if(m=/^Whenever you cast (a|a noncreature|an artifact|a creature) spell, (CARDNAME deals damage equal to that spell['’]s mana value to .+)$/i.exec(line)){
    const kind=m[1].toLowerCase().split(' ')[1]||'any';
@@ -7610,6 +7619,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(original){
    const castMV=stackManaValue(original);
    for(const {f,h} of hooksOf(x,'spellManaValue'))if(castMatches(h.kind,c,kicked))queueRulesTrigger(s,p,f,bindEvent(h.r,null,castMV,p));
+   for(const {f,h} of hooksOf(x,'spellManaSpent'))if(castMatches(h.kind,c,kicked)){const spent=pay.manaSpent||0;
+    queueRulesTrigger(s,p,f,{...bindEvent(h.r,null,spent,p),effects:bindEvent(h.r,null,spent,p).effects.flatMap(e=>e.t==='eventAtLeast'?(spent>=e.min?e.effects:[]):[e])});}
    const view={...c,type_line:prof.fusedTypes||prof.isAdventure?types:sourceTypes(c),card_faces:null,cmc:castMV,colors:spellColors};
    const history=x.castHistory?.turn===s.turn?x.castHistory.cards:[];
    const publicSpell={type_line:view.type_line,cmc:castMV,colors:spellColors,mana_cost:costOf(c)};
@@ -9603,8 +9614,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='addMana'){
     const x=s.players[p],units=Array.from({length:e.n??1},()=>e.units).flat();
     if(units.length){
-     x.pool=[...(x.pool||[]),...units.map(cols=>({id:'pool-'+(s.poolSerial=(s.poolSerial||0)+1),cols:[...cols]}))];
-     log(s,(p?who(s,p)+' adds ':'You add ')+units.map(u=>u.length>1?'one mana of any color':'{'+u[0]+'}').join('')+'. It empties when the step ends.');
+     x.pool=[...(x.pool||[]),...units.map(cols=>({id:'pool-'+(s.poolSerial=(s.poolSerial||0)+1),cols:[...cols],...(e.keep?{keepTurn:s.turn}:{})}))];
+     log(s,(p?who(s,p)+' adds ':'You add ')+units.map(u=>u.length>1?'one mana of any color':'{'+u[0]+'}').join('')+(e.keep?'. It stays until end of turn.':'. It empties when the step ends.'));
     }
     continue;
    }
@@ -12049,7 +12060,7 @@ s.thatPlayer=dp;if(s.result)break;
  }
  function advance(s){
   const keepsCombatMana=['begin-combat','attack-priority','block-priority','first-strike-priority'].includes(s.phase);
-  for(const x of s.players)if(x.pool?.length)x.pool=keepsCombatMana?x.pool.filter(u=>u.combat):[];
+  for(const x of s.players)if(x.pool?.length)x.pool=x.pool.filter(u=>u.keepTurn===s.turn&&s.phase!=='end'||keepsCombatMana&&u.combat);
   const p=s.players[s.active];
   if(s.phase==='main1')advancePhase(s,'begin-combat');
   else if(s.phase==='begin-combat'){s.phase='attack';s.attackers=[];s.blocks={};s.combatNo={turn:s.turn,n:(s.combatNo?.turn===s.turn?s.combatNo.n:0)+1};}

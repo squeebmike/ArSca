@@ -750,4 +750,25 @@ for(const left of [false,true]){
  assert.equal(y.life,life-1);
  const g=put(s,0,creature('Gremlin','{1}',2,2,'Whenever another creature you control with power 2 or less enters, you may discard a card. If you do, draw a card. Do this only once each turn.'));auto(g);
 }
+// "Until end of turn, you don't lose this mana as steps and phases end."
+{
+ const s=table(),x=s.players[0];
+ const col=put(s,0,creature('Collector','{1}',2,1,"Whenever CARDNAME attacks, add {R}. Until end of turn, you don't lose this mana as steps and phases end."));auto(col);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[col.id]);while(s.stack.length)both(s);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<40&&s.phase!=='main2';i++)step();
+ assert.equal(x.pool?.length,1,'red mana kept into main 2');
+ while(s.phase!=='end')both(s);
+ for(let i=0;i<6&&s.active===0;i++)both(s);
+ assert.ok(!x.pool?.length,'gone after the turn');
+}
+// "CARDNAME gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell."
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<3;i++)put(s,0,mountain);
+ const wurm=put(s,0,creature('Wurm','{1}',2,5,'Whenever you cast an instant or sorcery spell, CARDNAME gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell. If X is 3 or more, draw a card.'));auto(wurm);
+ const bolt=put(s,0,{name:'Big Shock',type_line:'Instant',mana_cost:'{2}{R}',oracle_text:'You gain 1 life.'},'hand');
+ const hand=x.hand.length;E.cast(s,0,bolt.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(wurm),5);assert.equal(x.hand.length,hand,'drew one after casting one');
+}
 console.log('deck-lab standard batch ok');
