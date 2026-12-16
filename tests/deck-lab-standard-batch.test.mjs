@@ -1347,4 +1347,15 @@ for(const left of [false,true]){
  const bk=put(s,0,{name:'Recall Wheel',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Discard your hand, then draw cards equal to the number of cards discarded this way.'},'hand');
  E.cast(s,0,bk.id,null);both(s);assert.ok(x.graveyard.includes(h1)&&x.graveyard.includes(h2));assert.equal(x.hand.length,2,'drew two');
 }
+// Edicts that take "the creature with the greatest power", and "target player draws and loses life" paired with a second target.
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const big=put(s,1,creature('Big','{1}',5,1,'')),small=put(s,1,creature('Small','{5}',1,5,''));
+ const cg=put(s,0,{name:'Greed',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target opponent sacrifices a creature with the greatest power among creatures they control.'},'hand');
+ E.cast(s,0,cg.id,'player1');both(s);assert.ok(o.graveyard.includes(big),'biggest power gone');assert.ok(o.field.includes(small));
+ x.library=Array.from({length:4},(_,i)=>creature('L'+i,'{1}',1,1,''));const life=x.life,h=x.hand.length;
+ const mine=put(s,0,creature('Mine','{0}',1,1,''));
+ const cb=put(s,0,{name:'Brilliance',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target player draws two cards and loses 2 life. Put a +1/+1 counter on up to one target creature.'},'hand');
+ E.cast(s,0,cb.id,['player0',mine.id]);both(s);assert.equal(x.hand.length,h+2);assert.equal(x.life,life-2);assert.equal(E.pw(mine),2);
+}
 console.log('deck-lab standard batch ok');
