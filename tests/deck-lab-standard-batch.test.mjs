@@ -1168,4 +1168,18 @@ for(const left of [false,true]){
  const m=put(s,0,{name:'Mettle',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +2/+2 until end of turn. Up to one other target creature gets +1/+1 until end of turn.'},'hand');
  E.cast(s,0,m.id,[a.id,b.id]);both(s);assert.equal(E.pw(a),3);assert.equal(E.pw(b),2);
 }
+// "If its mana value was N or less", "If it was dealt damage this turn", and split "Until end of turn, A gets … and B gets …".
+{
+ const s=table(),x=s.players[0];
+ const cheap=put(s,1,{...creature('Cheap','{1}',1,1,''),cmc:1}),pricey=put(s,1,{...creature('Pricey','{5}',5,5,''),cmc:5});
+ const treat=v=>{const c=put(s,0,{name:'Treats',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact or creature. If its mana value was 4 or less, create a Food token.'},'hand');E.cast(s,0,c.id,v.id);both(s);};
+ const foods=()=>x.field.filter(c=>c.name==='Food').length;treat(pricey);assert.equal(foods(),0);treat(cheap);assert.equal(foods(),1);
+ const hurt=put(s,1,creature('Hurt','{1}',1,5,'')),fine=put(s,1,creature('Fine','{1}',1,5,''));
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to target creature.'},'hand');E.cast(s,0,zap.id,hurt.id);both(s);
+ const sold=v=>{const c=put(s,0,{name:'Sold',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target creature. If it was dealt damage this turn, create a Clue token.'},'hand');E.cast(s,0,c.id,v.id);both(s);};
+ const clues=()=>x.field.filter(c=>c.name==='Clue').length;sold(fine);assert.equal(clues(),0);sold(hurt);assert.equal(clues(),1);
+ const me=put(s,0,creature('Mine','{0}',2,2,'')),foe=put(s,1,creature('Foe','{0}',2,2,''));
+ const sk=put(s,0,{name:'Skul',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature you control gets +1/+1 and target creature an opponent controls gets -1/-1.'},'hand');
+ E.cast(s,0,sk.id,[me.id,foe.id]);both(s);assert.equal(E.pw(me),3);assert.equal(E.pw(foe),1);
+}
 console.log('deck-lab standard batch ok');

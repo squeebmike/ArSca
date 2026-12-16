@@ -1404,6 +1404,7 @@ export function createDeckLabServerEngine(){
    .replace(/\beach (creature|permanent) you control other than CARDNAME\b/gi,'each other $1 you control')
    .replace(/^([A-Z][a-z]+s) you control other than CARDNAME get /,'other $1 you control get ')
    .replace(/\bup to one target player mills\b/i,'target player mills')
+   .replace(/^Until end of turn, (target creature[^,.]*?) gets ([+-]\d+\/[+-]\d+) and (target creature[^,.]*?) gets ([+-]\d+\/[+-]\d+)\.$/i,(_,a,b,c,d)=>a[0].toUpperCase()+a.slice(1)+' gets '+b+' until end of turn. '+c[0].toUpperCase()+c.slice(1)+' gets '+d+' until end of turn.')
    .replace(/(token(?: with [^,.]+)?), then (creatures you control get )/,(_,a,c)=>a+'. '+c[0].toUpperCase()+c.slice(1))
    .replace(/(^|\. )([Ss]urveil|[Ss]cry) (\d+), then ([a-z])/g,(_,a,k,n,c)=>a+k+' '+n+'. '+c.toUpperCase())
    .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
@@ -1485,10 +1486,11 @@ export function createDeckLabServerEngine(){
   }
   // "… target creature …. If that creature is a Bear, put a +1/+1 counter on it." (2026-12-16)
   // "Exile target creature. If it had mana value 3 or less, surveil 2." / "If it was tapped, create a Map token." (2026-12-16)
-  {const past=/^(.+?\.) If (?:it|that creature) (had mana value (\d+) or less|was tapped|wasn['’]t attacking), (.+?)\.$/.exec(text);
+  {const past=/^(.+?\.) If (?:it|that creature|its) (had mana value (\d+) or less|mana value was (\d+) or less|was tapped|wasn['’]t attacking|was dealt damage this turn), (.+?)\.$/.exec(text);
+   if(past){past[3]=past[3]||past[4];past[4]=past[5];}
    const first=past&&!/\bIf\b/.test(past[1])&&effects(past[1]),rest=past&&past[4],second=first&&effects(rest[0].toUpperCase()+rest.slice(1)+'.');
    if(first&&typeof first.target==='string'&&second&&!second.target)
-    return {...first,effects:[{t:'ifTargetIs',...(past[3]?{mvMax:Number(past[3])}:/attacking/.test(past[2])?{notAttacking:true}:{wasTapped:true}),pre:true,effects:second.effects},...first.effects]};}
+    return {...first,effects:[{t:'ifTargetIs',...(past[3]?{mvMax:Number(past[3])}:/attacking/.test(past[2])?{notAttacking:true}:/damage/.test(past[2])?{damagedTurn:true}:{wasTapped:true}),pre:true,effects:second.effects},...first.effects]};}
   {const rider=/^(.+?\.) If (?:that creature is|it['’]s|that card is) (?:an? ([A-Z][\w'’-]+(?:, [A-Z][\w'’-]+)*(?:,? or [A-Z][\w'’-]+)?)(?: card)?|(legendary|a token|attacking)), (.+?)\.$/.exec(text);
    if(rider&&!/\bIf\b/.test(rider[1])){const first=effects(rider[1]),
     rest=rider[4].replace(/\bon it$/,'on target creature').replace(/^it (?:also )?/,'target creature ').replace(/^that creature /,'target creature '),
@@ -9117,7 +9119,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
    if(e.t==='ifTargetIs'){const live=t?onField(s,t.id)||t:typeof target==='string'?s.players.flatMap(y=>[...y.hand,...y.graveyard,...y.exile]).find(c=>c.id===target):null,ok=e.mine?tctl===p:live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
-     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):e.mvMax!=null?Number(live.cmc||0)<=e.mvMax:e.wasTapped?!!live.tapped:e.notAttacking?!s.attackers?.includes(live.id):!!e.any);
+     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):e.mvMax!=null?Number(live.cmc||0)<=e.mvMax:e.wasTapped?!!live.tapped:e.notAttacking?!s.attackers?.includes(live.id):e.damagedTurn?live.damagedTurn===s.turn:!!e.any);
     apply(s,p,source,[...(ok?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if((e.choose||e.may&&['regrow','reanimate','search'].includes(e.t))&&!(s.mode==='bot'&&p===1)){
     if(e.choose||e.t==='search'||inGy(s,target)){
