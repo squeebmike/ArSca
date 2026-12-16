@@ -518,6 +518,45 @@ for(const detective of [false,true]){
  assert.deepEqual(E.manaColors(host),['C']);
 }
 
+// This spell chooses two creatures at resolution, even if one has shroud.
+{
+ const s=table(),x=s.players[0];
+ const one=put(s,0,creature('Quiet Elf','{0}',1,2,'Shroud'));
+ const five=put(s,0,elf('Large Elf',5,5));
+ const spare=put(s,0,elf('Spare Elf',2,2));
+ const spry=put(s,0,{name:'Spry and Mighty',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:"Choose exactly two creatures you control. You draw X cards and the chosen creatures get +X/+X and gain trample until end of turn, where X is the difference between the chosen creatures' powers."},'hand');
+ E.cast(s,0,spry.id);both(s);
+ assert.ok(s.pending.ids.includes(one.id));
+ E.lookDone(s,0,[one.id]);
+ assert.ok(!s.pending.ids.includes(one.id));
+ E.lookDone(s,0,[five.id]);
+ assert.equal(x.hand.length,4);assert.equal(E.pw(one),5);assert.equal(E.pw(five),9);
+ assert.ok(E.has(one,'trample')&&E.has(five,'trample'));assert.equal(E.pw(spare),2);
+}
+
+{
+ const s=table(),x=s.players[0];
+ const galion=put(s,0,creature("Galion, Elvenking's Butler",'{0}',2,2,
+  "Whenever Galion attacks, choose up to one other target creature you control. Its base power and toughness become equal to Galion's power and toughness until end of turn."),'field',{boost:2});
+ const ally=put(s,0,elf('Selected Ally',1,1),'field',{counters:{'+1/+1':1}});
+ const destroy=put(s,1,{name:'Clean Cut',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ s.phase='attack';E.attack(s,0,[galion.id]);assert.deepEqual(s.pending.ids,[ally.id]);
+ E.targetDone(s,0,ally.id);s.priority=1;E.cast(s,1,destroy.id,galion.id);both(s);both(s);
+ assert.ok(x.graveyard.includes(galion));
+ assert.equal(E.pw(ally),5);assert.equal(E.tg(ally),5);
+}
+
+{
+ const s=table();
+ const attacker=put(s,0,elf('Equipped Attacker',3,3)),target=put(s,0,elf('Chosen Attacker',4,4));
+ const gear=put(s,0,{name:'Atomic Microsizer',type_line:'Artifact — Equipment',mana_cost:'{0}',
+  oracle_text:"Equipped creature gets +1/+0.\nWhenever equipped creature attacks, choose up to one target creature. That creature can't be blocked this turn and has base power and toughness 1/1 until end of turn.\nEquip {2}"},'field',{attachedTo:attacker.id});
+ assert.notEqual(kind(gear),'manual');
+ s.phase='attack';E.attack(s,0,[attacker.id,target.id]);E.targetDone(s,0,target.id);both(s);
+ assert.equal(E.pw(target),1);assert.ok(E.has(target,'unblockable'));
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);

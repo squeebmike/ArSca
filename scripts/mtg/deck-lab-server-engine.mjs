@@ -2608,6 +2608,20 @@ export function createDeckLabServerEngine(){
    if(removal?.e.t==='removeCounterEffect'&&r&&(!r.target||trigger))return {target:null,effects:[{...removal.e,
     may:!!counterReward[1]||removal.e.may,trigger,reward:{...r,text:counterReward[4]}}]};
   }
+  const unblockSmall=/^Choose up to one target (other )?creature( you control)?\. That creature can['’]t be blocked this turn and has base power and toughness (\d+)\/(\d+) until end of turn\.$/i.exec(text);
+  if(unblockSmall){
+   const target=permanentTarget((unblockSmall[1]||'')+'creature'+(unblockSmall[2]||''));
+   return {target:['?'+target],effects:[{t:'setBase',p:Number(unblockSmall[3]),q:Number(unblockSmall[4]),kw:['unblockable'],slot:0}]};
+  }
+  const copyStats=/^Choose up to one other target creature you control\. Its base power and toughness become equal to CARDNAME['’]s power and toughness until end of turn\.$/i.exec(text);
+  if(copyStats)return {target:['?'+permanentTarget('other creature you control')],effects:[{t:'setBase',copyStats:true,slot:0}]};
+  const boostDifference=/^Choose exactly two creatures you control\. You draw X cards and the chosen creatures get \+X\/\+X and gain (.+?) until end of turn, where X is the difference between the chosen creatures['’] powers\.$/i.exec(text);
+  if(boostDifference){
+   const kw=kwList(boostDifference[1]);if(kw)return {target:null,effects:[{t:'powerDifference',kw}]};
+  }
+  const landSet=/^Target creature has base power and toughness (\d+)\/(\d+) until end of turn\. If you control (\w+|\d+) or more lands, that creature has base power and toughness (\d+)\/(\d+) until end of turn instead\.$/i.exec(text);
+  if(landSet&&num(landSet[3])>0)return {target:'creature',effects:[{t:'setBase',p:Number(landSet[1]),q:Number(landSet[2]),
+   lands:{n:num(landSet[3]),p:Number(landSet[4]),q:Number(landSet[5])}}]};
   const multiStun=/^(?:(Target player draws \w+ cards?)\. )?Tap up to (two|three) target creatures(?:(?: and put|\. Put) (?:a stun counter on (each of them|one of them)))(?:\. (.+))?\.?$/i.exec(text);
   if(multiStun){
    const first=multiStun[1]&&effects(multiStun[1]),after=multiStun[4]&&effects(multiStun[4]);
@@ -3282,6 +3296,9 @@ export function createDeckLabServerEngine(){
   if(/^If (?:an effect would create one or more tokens under your control, it creates twice that many of those tokens instead|one or more tokens would be created under your control, twice that many of those tokens are created instead)\.$/.test(line)){out.tokenDouble=true;return true;}
   if(/^If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead\.$/.test(line))
    return hook({on:'doubleEffectCounters'});
+  if(/^CARDNAME can['’]t be blocked by creatures that don['’]t have a name\.$/.test(line)){
+   out.hooks=[...(out.hooks||[]),{on:'namedBlockers'}];return true;
+  }
   if(m=/^During your turn, CARDNAME has (.+)\.$/.exec(line)){const kw=kwList(m[1]);if(kw){out.self={p:0,q:0,kw,life:null,turn:true};return true;}}
   // Werewolves: turn over at the start of a turn, counting the spells cast last turn.
   if(/^If CARDNAME would be put into a graveyard from anywhere, exile it instead\.$/.test(line)){out.exileInstead=true;return true;}
@@ -5527,6 +5544,7 @@ export function createDeckLabServerEngine(){
   return has(t,'pro:all')||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color));
  }
  function blocksGivenRestrictions(b,a){
+  if((support(a).hooks||[]).some(h=>h.on==='namedBlockers')&&(b.faceDown||isRoomCard(b)&&!b.roomDoors||!permanentName(b)))return false;
   return [...(support(a).kw||[]),...(a.tempKw||[]),...(a.skw||[]),...(a.grantedKw||[])].every(k=>{
    if(k.startsWith('evade-filter:'))return !matchesPermanent(null,b,JSON.parse(k.slice(13)));
    if(k.startsWith('block-only-filter:'))return matchesPermanent(null,b,JSON.parse(k.slice(18)));
@@ -9026,6 +9044,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(c&&id==='untap')untapPermanent(s,c);
    apply(s,p,L.source,L.rest,L.allTargets??L.target);return;
   }
+  if(L.choice.t==='powerDifference'){
+   const choice={...L.choice,picks:[...(L.choice.picks||[]),id]};
+   apply(s,p,L.source,[choice,...L.rest],L.target);
+   return;
+  }
   if(L.choice.t==='distributeStun'){
    const e=L.choice;
    apply(s,p,L.source,[{...e,n:e.n-1,picks:[...(e.picks||[]),id]},...L.rest],L.target);
@@ -10100,6 +10123,21 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='powerDifference'){
+    const x=s.players[p],cards=x.field.filter(isCreature),picks=e.picks||[];
+    if(cards.length<2)continue;
+    if(picks.length<2&&cards.length>2&&!(s.mode==='bot'&&p===1)){
+     const choices=cards.filter(c=>!picks.includes(c.id)).map(c=>({id:c.id,label:c.name+' · Power '+pw(c)}));
+     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose '+(picks.length?'another creature':'two creatures'),
+      ids:choices.map(c=>c.id),choices,choice:e,source,rest:list.slice(i+1),target:allTargets};return;
+    }
+    const sorted=cards.slice().sort((a,b)=>pw(a)-pw(b));
+    const [first,second]=picks.length===2?picks.map(id=>cards.find(c=>c.id===id)):[sorted[0],sorted.at(-1)];
+    if(!first||!second)continue;
+    const n=Math.abs(pw(first)-pw(second));for(let i=0;i<n;i++)draw(s,p);
+    for(const c of [first,second])boostCard(s,p,c,{p:n,q:n,kw:e.kw});
+    continue;
+   }
    if(e.t==='aboveBaseCounters'){
     statics(s);
     const increases=s.players[p].field.filter(isCreature).map(c=>({c,n:pw(c)-baseStat(c,'p','power')})).filter(({n})=>n>0);
@@ -10107,9 +10145,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='setBase'){
+    const live=e.copyStats&&onField(s,source.id);
+    const same=live&&(!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(live.id,live.entrySerial));
+    const last=e.copyStats&&s.lastFieldStats?.[source.sourceOccurrence];
+    const stats=e.copyStats?(same?{p:pw(live),q:tg(live)}:last&&{p:last.power,q:last.toughness}):
+     e.lands&&s.players[p].field.filter(isLand).length>=e.lands.n?e.lands:e;
+    if(!stats)continue;
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t].filter(Boolean);
     const stamp=s.continuousSerial=(s.continuousSerial||0)+1;
-    for(const card of cards){card.turnBase={p:e.p,q:e.q,stamp};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
+    for(const card of cards){card.turnBase={p:stats.p,q:stats.q,stamp};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
     continue;
    }
    if(e.t==='switchStats'){const c=e.self?onField(s,source.id):t;if(c)c.switched=!c.switched;continue;}
