@@ -1237,4 +1237,15 @@ for(const left of [false,true]){
  const big=put(s,0,creature('Big','{0}',3,3,''),'hand');E.cast(s,0,big.id,null);while(s.stack.length||s.pending)both(s);
  assert.equal(E.pw(arni),4);assert.equal(E.pw(big),6,'three counters on the newcomer');assert.equal(E.pw(rail),1);
 }
+// Aura "+1/+1 for each enchantment and has first strike", P/T = nonland permanents, "+X/+0 where X is the greatest mana value".
+{
+ const s=table(),x=s.players[0];
+ const bun=put(s,0,{...creature('Bunny','{0}',0,0,"CARDNAME's power and toughness are each equal to the number of nonland permanents you control."),power:'*',toughness:'*'});
+ const bear=put(s,0,creature('Bear','{0}',2,2,''));put(s,0,{name:'Forest',type_line:'Basic Land — Forest',oracle_text:'{T}: Add {G}.'});
+ const armor=put(s,0,{name:'Armor',type_line:'Enchantment — Aura',mana_cost:'{W}',oracle_text:'Enchant creature\nEnchanted creature gets +1/+1 for each enchantment you control and has first strike.'},'field',{attachedTo:bear.id});
+ E.check(s);assert.equal(E.pw(bun),3,'bunny, bear, aura');assert.equal(E.pw(bear),3);assert.ok(E.has(bear,'first strike'));
+ const esc=put(s,0,creature('Escort','{0}',1,1,'CARDNAME gets +X/+0, where X is the greatest mana value among other artifacts you control.'));
+ put(s,0,{name:'Relic',type_line:'Artifact',mana_cost:'{4}',cmc:4,oracle_text:''});put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ E.check(s);assert.equal(E.pw(esc),5);
+}
 console.log('deck-lab standard batch ok');
