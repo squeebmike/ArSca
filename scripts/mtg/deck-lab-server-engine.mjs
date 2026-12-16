@@ -3903,13 +3903,14 @@ export function createDeckLabServerEngine(){
   for(const [i,line] of all.entries()){
    const m=/^(.+), choose one [—-]$/.exec(line);
    if(!m)continue;
-   const event=m[1].replace(/^(?:Landfall|Flurry) — /,'');
+   let event=m[1].replace(/^(?:Landfall|Flurry|Morbid|Revolt|Raid) — /,''),evCond=null;
+   {const ce=/^(At the beginning of [^,]+), if (.+)$/.exec(event),c2=ce&&readCondition(ce[2]);if(c2){event=ce[1];evCond=c2;}else if(ce)continue;}
    const cast=/^Whenever you cast (?:an? )?(?:(.+?) )?spell$/.exec(event);
    const castSpec=cast?.[1]&&cardSpec(cast[1]+' card');
    const selfCast=/^When you cast CARDNAME$/.test(event);
    const timing=/^At the beginning of (your upkeep|your end step|combat on your turn|your first main phase|your second main phase|each upkeep|each end step)$/.exec(event);
-   const on=/^When CARDNAME enters(?: the battlefield)?$/.test(event)?'arrival':event==='When CARDNAME dies'?'dies':
-    event==='Whenever CARDNAME attacks'?'attack':event==='Whenever you attack'?'declare':
+   const on=/^When CARDNAME enters(?: the battlefield)?$/.test(event)?'arrival':/^When CARDNAME enters untapped$/.test(event)?'arrivalUntapped':event==='When CARDNAME dies'?'dies':
+    event==='When CARDNAME leaves the battlefield'?'leaves':event==='Whenever CARDNAME attacks'?'attack':event==='Whenever you attack'?'declare':
     /^Whenever a land you control enters(?: the battlefield)?$/.test(event)?'landfall':
     event==='Whenever CARDNAME deals combat damage to a player'?'combatHit':
     event==='Whenever CARDNAME becomes blocked'?'blocked':null;
@@ -3921,7 +3922,8 @@ export function createDeckLabServerEngine(){
     return r?{...r,text}:null;
    });
    if(modes.length<2||modes.some(r=>!r))continue;
-   const r={text:line,modes,effects:[]};
+   const r={text:line,modes,effects:[],...(evCond?{cond:evCond}:{})};
+   if(evCond&&!timing)continue;
    if(on)extra.modalHooks=[...(extra.modalHooks||[]),{on,r}];
    else if(selfCast)extra.selfCast=[...(extra.selfCast||[]),r];
    else {
@@ -5935,6 +5937,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(!x.eliminated&&x.deathLife?.turn===s.turn)for(const source of x.deathLife.sources)
     queueRulesTrigger(s,seat,source,{text:'A creature died. You gain 1 life.',effects:[{t:'gain',n:1}]});
   if(zone==='graveyard')for(const {on,r} of profile.modalHooks||[])if(on==='dies')trigger(s,ctl,c,r);
+  for(const {on,r} of profile.modalHooks||[])if(on==='leaves')trigger(s,ctl,c,r);
   if(zone==='graveyard'&&deathCopy)queueRulesTrigger(s,ctl,c,{...profile.deathCopy,effects:profile.deathCopy.effects.map(e=>({...e,copy:deathCopy}))});
   if(zone==='graveyard'&&profile.conditionalDeath&&meetsCondition(s,ctl,c,profile.conditionalDeath.cond))
    queueRulesTrigger(s,ctl,c,profile.conditionalDeath);
@@ -11441,7 +11444,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(entryProfile.arriveAndLeave)queueRulesTrigger(s,p,c,entryProfile.arriveAndLeave);
  if(entryProfile.exploit)queueRulesTrigger(s,p,c,{text:'Exploit',effects:[{t:'offer',types:['creature'],exploit:true,
   entry:c.entrySerial,reward:entryProfile.exploitReaction||{text:'Exploit',effects:[]},reflexive:true}]});
- for(const {on,r} of entryProfile.modalHooks||[])if(on==='arrival')trigger(s,p,c,r);
+ for(const {on,r} of entryProfile.modalHooks||[])if(on==='arrival'||on==='arrivalUntapped'&&!c.tapped)trigger(s,p,c,r);
  const linked=support(c).linkedArrival;
  if(linked)queueRulesTrigger(s,p,c,{...linked,effects:linked.effects.map(e=>({...e,entry:c.entrySerial}))});
  if(support(c).beheldArrival)queueRulesTrigger(s,p,c,support(c).beheldArrival);

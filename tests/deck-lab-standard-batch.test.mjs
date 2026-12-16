@@ -1040,4 +1040,15 @@ for(const left of [false,true]){
  const c=put(s,0,{...creature('Captain Iris Vale','{0}',2,2,'When Captain Vale enters, you gain 3 life.'),type_line:'Legendary Creature — Human'},'hand');
  const life=x.life;E.cast(s,0,c.id);while(s.stack.length)both(s);assert.equal(x.life,life+3,'nickname trigger');
 }
+// Modal triggers: a land that enters untapped, and leaving the battlefield.
+{
+ const s=table(),x=s.players[0];
+ const mk=(n,tapped)=>put(s,0,{name:n,type_line:'Land',mana_cost:'',oracle_text:(tapped?'CARDNAME enters tapped.\n':'')+'{T}: Add {C}.\nWhen CARDNAME enters untapped, choose one —\n• You gain 2 life.\n• Surveil 1.'},'hand');
+ const a=mk('Open Port',false),life=x.life;E.land(s,0,a.id);
+ assert.equal(s.pending?.mode,'effectChoice','untapped land asks');E.lookDone(s,0,['0']);both(s);assert.equal(x.life,life+2);
+ const b=mk('Shut Port',true);x.extraLand=5;E.land(s,0,b.id);assert.ok(!s.pending,'tapped land skips');assert.equal(x.life,life+2);
+ const pet=put(s,0,creature('Pocket Pet','{0}',1,1,'When CARDNAME leaves the battlefield, choose one —\n• You gain 3 life.\n• Scry 2.'));
+ const kill=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,pet.id);both(s);assert.equal(s.pending?.mode,'effectChoice','leave asks');E.lookDone(s,0,['0']);both(s);assert.equal(x.life,life+5);
+}
 console.log('deck-lab standard batch ok');
