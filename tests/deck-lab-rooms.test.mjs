@@ -15,6 +15,32 @@ const rev=r.revision;r=applyRoomAction(r,0,{type:'keep',args:[1,[]]},rev);assert
 assert.throws(()=>applyRoomAction(r,1,{type:'land',args:[0,r.state.players[1].hand.find(c=>c.name==='Forest')?.id]},r.revision),/legal/);
 assert.throws(()=>applyRoomAction(r,0,{type:'manual',args:[{player:0,kind:'life',value:50}]},r.revision),/not supported/);
 const f=r.state.players[0].hand.find(c=>c.name==='Forest');r=applyRoomAction(r,0,{type:'land',args:[0,f.id]},r.revision);assert.equal(roomView(r,1).state.players[1].field[0].name,'Forest');assert.equal(roomView(r,1).state.players[1].hand.length,6);
+// Only the prompted seat can see and answer a private opening choice.
+{
+ const setup=structuredClone(r),s=setup.state;
+ s.phase='opening';s.players.forEach(p=>{p.kept=false;});
+ const axe={id:'host-axe',owner:0,name:'Leyline Axe',type_line:'Artifact — Equipment',mana_cost:'{4}',oracle_text:'If this card is in your opening hand, you may begin the game with it on the battlefield.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}'};
+ s.players[0].hand.push(axe);
+ s.players[1].hand.push({...axe,id:'guest-axe',owner:1});
+ const action=(room,seat,type,ids)=>applyRoomAction(room,seat,{type,args:[1-seat,ids]},room.revision);
+ const guestKept=action(setup,1,'keep',[]);
+ assert.equal(guestKept.state.pending,undefined);
+ const bothKept=action(guestKept,0,'keep',[]);
+ assert.equal(bothKept.state.phase,'opening');
+ assert.deepEqual(roomView(bothKept,0).state.pending.ids,['host-axe']);
+ assert.deepEqual(roomView(bothKept,1).state.pending.ids,[]);
+ assert.throws(()=>action(bothKept,1,'lookDone',['host-axe']),/Nothing to look at/);
+ const hostChose=action(bothKept,0,'lookDone',['host-axe']);
+ assert.equal(roomView(hostChose,1).state.players[1].field.at(-1).name,'Leyline Axe');
+ assert.deepEqual(roomView(hostChose,1).state.pending.ids,['guest-axe']);
+ const started=action(hostChose,1,'lookDone',[]);
+ assert.equal(started.state.phase,'main1');
+ assert.ok(started.state.players[1].hand.some(c=>c.id==='guest-axe'));
+ let freeform=action({...setup,mode:'table'},1,'keep',[]);
+ freeform=action(freeform,0,'keep',[]);
+ assert.equal(freeform.state.phase,'main1');
+ assert.equal(freeform.state.pending,undefined);
+}
 const withForetell=structuredClone(r);
 withForetell.state.players[0].exile.push({id:'secret',name:'Hidden foretold spell',foretoldTurn:1});
 assert.equal(roomView(withForetell,0).state.players[0].exile[0].name,'Hidden foretold spell');

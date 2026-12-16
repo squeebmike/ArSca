@@ -5,7 +5,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // keywords and simple "enters" effects, instants and sorceries built from common effects). Anything else stays on the
  // freeform table -- nothing is guessed.
  const basics={Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G',Wastes:'C'};
- const KEYWORDS=['training','ascend','storm','ingest','ward-discard','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound'];
+ const KEYWORDS=['one-blocker','training','ascend','storm','ingest','ward-discard','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound'];
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
  const HANDLED=new Set([...KEYWORDS,'job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','landcycling','typecycling','afterlife','skulk']);
@@ -19,6 +19,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
    if(ability)return {...ability,once:true,text};
+  }
+  const turnDiscount=/\. This ability costs \{(\d+)\} less to activate during your turn\.$/.exec(line);
+  if(turnDiscount){
+   const ability=abilityLine(line.slice(0,turnDiscount.index+1),onceMana,xParsed);
+   if(ability)return {...ability,turnDiscount:Number(turnDiscount[1]),text};
   }
   const discount=/\. This ability costs \{(\d+)\} less to activate for each (.+)\.$/.exec(line);
   if(discount){
@@ -46,9 +51,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {cond:requirement||null,sorcery,cost:'',tap:true,tapHelper:true,text:line,effects:[{t:'addMana',units:[ANY_COLOR]}],target:null};
   const water=/^Waterbend \{(\d+)\}(, \{T\})?: (.+?)( Activate only during your turn\.)?$/.exec(line);
   if(water){
-   const n=Number(water[1]),r=effects(water[3]);
+   const n=Number(water[1]),positiveX=n===XMARK&&/\. 9999 can['’]t be 0\.$/.test(water[3]);
+   const r=effects(positiveX?water[3].replace(/ 9999 can['’]t be 0\.$/,''):water[3]);
    if(r)return {cond:water[4]?{kind:'yourTurn'}:requirement||null,
-    sorcery,waterbend:true,cost:'{'+n+'}{waterbend:'+n+'}',tap:!!water[2],text:line,...r};
+    sorcery,waterbend:true,minX:positiveX?1:0,cost:'{'+n+'}{waterbend:'+(n===XMARK?'X':n)+'}',tap:!!water[2],text:line,...r};
   }
   const energy=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Pay ((?:\\{E\\})+|\\w+ \\{E\\})(, Sacrifice CARDNAME)?: (.+)$','i').exec(line);
   if(energy){
@@ -158,6 +164,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const tribes=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast (?:an? ([A-Z][\w'-]+) (?:spell )?or (?:an? )?([A-Z][\w'-]+) spell|([A-Z][\w'-]+?)s?(?: or ([A-Z][\w'-]+?)s?)? spells)\.$/.exec(line);
   if(tribes)return {cols:anyCols(tribes[1]),only:'type:'+[tribes[2],tribes[3],tribes[4],tribes[5]].filter(Boolean).join('|')};
   // Card types: "Spend this mana only to cast a planeswalker spell." / "… instant and sorcery spells." (2026-12-15)
+  const abilityMana=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast an artifact spell or activate an ability\.$/.exec(line);
+  if(abilityMana)return {cols:anyCols(abilityMana[1]),only:'powerstone'};
   const typed=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast (?:a planeswalker spell|(?:an )?instant (?:and|or) sorcery spells?)\.$/.exec(line);
   if(typed)return {cols:anyCols(typed[1]),only:/planeswalker/.test(line)?'cardtype:Planeswalker':'cardtype:Instant|Sorcery'};
   const m=spendRe.exec(line);if(!m)return null;const cols=m[1]==='one mana of any color'?ANY_COLOR:[...m[1].matchAll(/\{([WUBRGC])\}/g)].map(x=>x[1]);const k=/chosen/.test(m[2])?'chosen':/artifact/.test(m[2])?'artifact':/creature/.test(m[2])?'creature':'legendary';return {cols,only:m[3]?k+'-cavern':k};}
@@ -166,8 +174,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function readCounters(text){
   const out={};
   for(const part of text.split(/,\s*(?:and )?|\s+and\s+/)){
-   const m=/^(a|an|one|two|three|four|five|\d+) ([a-z -]+|\+1\/\+1|-1\/-1) counters?$/i.exec(part);
-   if(!m)return null;
+   const m=/^(\w+) ([a-z -]+|\+1\/\+1|-1\/-1) counters?$/i.exec(part);
+   if(!m||!(num(m[1])>0))return null;
    const kind=m[2].toLowerCase();
    if(!COUNTER_KW.has(kind)&&!['+1/+1','-1/-1','stun','shield','finality','charge','lore','unlock','spore','time','rally','age','ki','soul','level','quest','growth','storage','divinity','verse','gem','hour','bait','bore','conqueror','landmark','net','promotion','revival','wish','plan','page','flood','blight','loot','hone','stash','impostor','film','supply','invasion','fellowship','bloodstain','rev','point','incubation','dream','ingenuity','chorus','peace','skewer','nest','possession','fire','coin'].includes(kind))return null;
    out[kind]=(out[kind]||0)+num(m[1]);
@@ -266,10 +274,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(descriptive)words.push(raw);
    const lead=common&&words.length&&/^[A-Z][A-Za-z'-]+$/.test(words.at(-1))&&!/^(?:Plains|Island|Swamp|Mountain|Forest)$/.test(words.at(-1))?words.pop():null;
    const subtype=lead||(common||descriptive?null:/^[A-Z][A-Za-z'-]+$/.test(raw)?raw:null);
-   const flags=words.map(w=>w.toLowerCase());
+   const excluded=words.find(w=>/^non-[A-Z][A-Za-z'-]+$/.test(w));
+   const flags=words.filter(w=>w!==excluded).map(w=>w.toLowerCase());
    if(allBasic&&!flags.includes('basic'))flags.push('basic');
    if(!common&&!subtype&&!descriptive||flags.some(w=>!['basic','nonbasic','legendary','nonlegendary','nonland','noncreature','nonartifact','nonenchantment','snow','artifact','enchantment','historic','multicolored','monocolored','colorless',...Object.keys(COLOR_OF),...Object.keys(COLOR_OF).map(color=>'non-'+color)].includes(w)))return null;
-   return {type:common,subtype,flags};
+   return {type:common,subtype,flags,...(excluded?{excluded:excluded.slice(4)}:{})};
   });
   return alternatives.every(Boolean)?{alternatives,limit}:null;
  }
@@ -287,7 +296,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return spec.alternatives.some(a=>{
    if(a.withX)return (c.layout==='split'?c.card_faces:[c.card_faces?.[0]||c]).some(face=>/\{X\}/.test(face?.mana_cost||''));
    if(a.type==='permanent'?!permanentCard(c):a.type&&!typeSet.includes(a.type))return false;
-   if(a.subtype&&!subtypes.trim().split(/\s+/).includes(a.subtype)&&!(isCreature(c)&&subtype(c,a.subtype)))return false;
+   const hasSubtype=kind=>subtypes.trim().split(/\s+/).includes(kind)||has(c,'changeling')||isCreature(c)&&subtype(c,kind);
+   if(a.subtype&&!hasSubtype(a.subtype)||a.excluded&&hasSubtype(a.excluded))return false;
    return a.flags.every(w=>COLOR_OF[w]?colorsOf(c).includes(COLOR_OF[w]):w.startsWith('non-')?!colorsOf(c).includes(COLOR_OF[w.slice(4)]):w==='multicolored'?colorsOf(c).length>1:
     w==='monocolored'?colorsOf(c).length===1:w==='colorless'?colorsOf(c).length===0:
     w==='historic'?typeSet.includes('legendary')||typeSet.includes('artifact')||/\bSaga\b/.test(subtypes):
@@ -460,11 +470,24 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^target attacking creature without flying gains (.+?) until end of turn$/i.exec(t)){
    const kw=kwList(m[1]);if(kw)return {e:{t:'pump',p:0,q:0,kw},target:'creature-attacking-grounded'};
   }
+  if(m=/^target creature you control that['’]s attacking alone gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))
+   return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:[]},target:'own-attacking-alone'};
   if(m=/^target attacking creature gains (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[1]);return kw?{e:{t:'pump',p:0,q:0,kw},target:'creature-attacking'}:null;}
   if(m=/^(?:until end of turn, )?(target .+?|CARDNAME) (?:has|have) base power and toughness (\d+)\/(\d+)(?: and gains (.+?))?(?: until end of turn)?$/i.exec(t)){
    const self=m[1]==='CARDNAME',target=self?null:permanentTarget(m[1].replace(/^target /i,'')),kw=m[4]?kwList(m[4]):[];
    if((self||target)&&kw&&/until end of turn/i.test(t))return {target,e:{t:'setBase',self,p:Number(m[2]),q:Number(m[3]),kw}};
   }
+  if(m=/^(up to one )?(other )?target creature( you control)? has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t)){
+   const target=permanentTarget((m[2]||'')+'creature'+(m[3]||''));
+   return {target,optional:!!m[1],e:{t:'setBase',p:Number(m[4]),q:Number(m[5])}};
+  }
+  if(m=/^you may have CARDNAME['’]s base power and toughness become (\d+)\/(\d+) until end of turn$/i.exec(t))
+   return {e:{t:'payOffer',cost:'',life:0,label:'Change base power and toughness',reward:{effects:[
+    {t:'setBase',self:true,p:Number(m[1]),q:Number(m[2])}]}}};
+  if(/^for each creature you control with power greater than that creature['’]s base power, put a number of \+1\/\+1 counters on that creature equal to the difference$/i.test(t))
+   return {e:{t:'aboveBaseCounters'}};
+  if(m=/^creatures you control have base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
+   return {e:{t:'setBase',all:true,p:Number(m[1]),q:Number(m[2])}};
   if(m=/^CARDNAME has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
    return {e:{t:'setBase',self:true,p:Number(m[1]),q:Number(m[2])}};
   if(m=/^target creature has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
@@ -544,6 +567,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {target:'opponent',e:{t:'edict',who:'target',n:1,ts:[m[1].toLowerCase().replace(' permanent','')],nontoken:true}};
   }
   if(m=/^(?:the )?defending player loses (\d+) life$/i.exec(t))return {e:{t:'defendLose',n:Number(m[1])}};
+  if(m=/^create an X\/X (white|blue|black|red|green) ([A-Z][a-z]+) creature token(?: with (.+?))?, where X is the number of unlocked doors among Rooms you control$/i.exec(t)){
+   const kw=m[3]?kwList(m[3]):[];
+   if(kw)return {e:{t:'tokens',n:1,p:COUNT,q:COUNT,color:m[1].toLowerCase(),name:m[2],kw,countSpec:{measure:'unlocked-doors'}}};
+  }
+  if(m=/^return an? (.+? card) from your graveyard to your hand or unlock a locked door of a Room you control$/i.exec(t)){
+   const spec=cardSpec(m[1]);if(spec)return {e:{t:'recoverOrUnlock',spec}};
+  }
   if(m=/^create an X\/X (white|blue|black|red|green) ([A-Z][a-z]+) creature token(?: with (.+?))?, where X is the number of cards in your hand$/i.exec(t)){
    const kw=m[3]?kwList(m[3]):[];
    if(kw)return {e:{t:'tokens',n:1,handSize:true,kw,name:m[2],color:m[1].toLowerCase()}};
@@ -577,7 +607,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const [,amount,tapped,legendary,subtype,type,named,oracle]=m;
    const token={t:'tokens',n:num(amount),name:named,named,types:subtype,tapped:!!tapped,legendary:!!legendary,baseType:cap(type.toLowerCase()),
     oracle:oracle.replace(/\bthis token\b/gi,'this '+type.toLowerCase())};
-   if(token.n>0&&support(tokenCard(token)).kind===type.toLowerCase())return {e:token};
+   if(subtype?.toLowerCase()==='colorless'){delete token.types;token.color='colorless';}
+   const kind=type.toLowerCase()==='land'?'land':'permanent';
+   if(token.n>0&&support(tokenCard(token)).kind===kind)return {e:token};
   }
   if(m=/^(you may )?goad (up to one )?(other )?target (.+)$/i.exec(t)){
    const target=permanentTarget((m[3]||'')+m[4]);
@@ -605,6 +637,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^regenerate enchanted creature$/i.test(t))return {e:{t:'attachedEffect',regen:true}};
   if(/^untap enchanted (?:creature|permanent)$/i.test(t))return {e:{t:'attachedEffect',untap:true}};
   if(/^exile enchanted creature$/i.test(t))return {e:{t:'attachedEffect',exile:true}};
+  if(/^enchanted creature['’]s owner shuffles it into their library$/i.test(t))
+   return {e:{t:'attachedEffect',shuffle:true}};
   if(m=/^put (a|one|two|three) \+1\/\+1 counters? on (?:enchanted|equipped) creature$/i.exec(t))return {e:{t:'attachedEffect',counters:num(m[1])}};
   if(m=/^you may put (a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME$/i.exec(t))return {e:{t:'counterOffer',n:num(m[1])}};
   if(m=/^CARDNAME gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:[],self:true}};
@@ -681,6 +715,22 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(?:you may )?search your library for (a|up to two) basic land cards?, (?:reveal (?:it|them), )?(?:then )?put (?:it|them|that card) (into your hand|onto the battlefield(?: tapped)?), then shuffle$/i.exec(t))return {e:{t:'search',n:num(m[1]==='a'?'a':'two'),to:/hand/.test(m[2])?'hand':'field',tapped:/tapped/.test(m[2])}};
   if(m=/^(?:you may )?return (?:up to one )?target (instant or sorcery card|card|artifact card|enchantment card|land card|creature card) from your graveyard to your hand$/i.exec(t)){const k=m[1].toLowerCase();return {e:{t:'regrow'},target:'gy-own-'+(k==='card'?'any':k==='instant or sorcery card'?'spell':k.replace(' card',''))};}
   if(/^return another target creature card from your graveyard to your hand$/i.test(t))return {e:{t:'regrow'},target:'gy-own-other-creature'};
+  if(m=/^return target (.+?) from your graveyard to your hand$/i.exec(t)){
+   const spec=cardSpec(m[1]);if(spec)return {e:{t:'regrow'},target:'gy-spec:'+JSON.stringify({spec,own:true})};
+   if(/^card that has an Adventure$/i.test(m[1]))return {e:{t:'regrow'},target:'gy-own-adventure'};
+  }
+  if(m=/^you may return an? (.+? card) from your graveyard to your hand$/i.exec(t)){
+   const spec=cardSpec(m[1]);if(spec)return {e:{t:'recoverCreature',spec}};
+  }
+  if(m=/^return all (.+? cards) from your graveyard to your hand$/i.exec(t)){
+   const spec=cardSpec(m[1].replace(/^(instant) and (sorcery) /i,'$1 or $2 '));
+   if(spec)return {e:{t:'regrowAll',spec}};
+  }
+  if(/^you and permanents you control gain hexproof until end of turn$/i.test(t))
+   return {e:{t:'protectTeam',player:true,kw:'hexproof'}};
+  if(/^permanents you control (?:also )?gain indestructible until end of turn$/i.test(t))
+   return {e:{t:'protectTeam',kw:'indestructible'}};
+  if(/^you have no maximum hand size for the rest of the game$/i.test(t))return {e:{t:'noHandLimit'}};
   if(/^you may choose a creature card in your graveyard\. If you do, return it to the battlefield with an additional \+1\/\+1 counter on it$/i.test(t))
    return {e:{t:'recoverCreature',battlefield:true}};
   if(/^you may return a creature card from your graveyard to your hand$/i.test(t))return {e:{t:'recoverCreature'}};
@@ -691,7 +741,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     target:'gy-own-'+(kinds[type]||type)+':mv<='+m[3],optional:!!m[1]};
   }
   if(m=/^return (up to one )?target (creature|permanent|nonland permanent) card from your graveyard to (your hand|the battlefield)$/i.exec(t))return {e:{t:/hand/.test(m[3])?'regrow':'reanimate'},target:'gy-own-'+(m[2].toLowerCase()==='creature'?'creature':m[2].toLowerCase()==='permanent'?'perm':'nonlandperm'),optional:!!m[1]};
-  if(m=/^exile (?:up to one )?target card from a graveyard$/i.exec(t))return {e:{t:'exileCard'},target:'gy-any'};
+  if(m=/^exile (?:up to one )?target card from (?:a graveyard|graveyards)$/i.exec(t))return {e:{t:'exileCard'},target:'gy-any'};
   if(/^target opponent exiles a card from their hand$/i.test(t))
    return {e:{t:'exileOwnHandCard'},target:'opponent'};
   if(m=/^exile target player's graveyard$/i.exec(t))return {e:{t:'exileGy'},target:'player'};
@@ -970,6 +1020,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'returnTransformed',owner:/owner/i.test(t)}};
   if(/^return CARDNAME to its owner['’]s hand$/i.test(t))return {e:{t:'bounceSelf'}};
   if(/^proliferate$/i.test(t))return {e:{t:'proliferate'}};
+  if(/^proliferate X times, where X is the number of planeswalker types among planeswalkers you control$/i.test(t))
+   return {e:{t:'repeatProliferate',walkerTypes:true}};
   if(m=/^bolster (\d+)$/i.exec(t))return {e:{t:'bolster',n:Number(m[1])}};
   if(/^prevent all damage that would be dealt to you this turn by attacking creatures$/i.test(t))return {e:{t:'preventAttackDamage'}};
   if(/^prevent all combat damage that would be dealt this turn by creatures target opponent controls$/i.test(t))
@@ -1423,6 +1475,22 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  if(/^Look at the top six cards of your library\. Put up to two land cards from among them onto the battlefield tapped and the rest on the bottom of your library in a random order\. If you put fewer than two lands onto the battlefield this way, proliferate a number of times equal to the difference\.?$/i.test(text))
+   return {target:null,effects:[{t:'topSelection',n:6,max:2,types:['land'],to:'tapped',optional:true,bottom:'random',proliferateShortfall:true}]};
+  const sameHand=/^(You may )?discard your hand[.,] (?:then )?draw (?:cards equal to the number of cards discarded this way|X cards, where X is the number of cards discarded this way)\.?(?: If you have an enduring story, CARDNAME deals X damage to each opponent\.)?$/i.exec(text);
+  if(sameHand){
+   const cycle={t:'wheel',storyDamage:/CARDNAME deals X damage/i.test(text)};
+   return {target:null,effects:sameHand[1]?[{t:'payOffer',cost:'',life:0,label:'Discard your hand',reward:{effects:[cycle]}}]:[cycle]};
+  }
+  const discardAny=/^Discard any number of cards, then draw that many cards(?: plus (one|two|\d+))?\.?$/i.exec(text);
+  if(discardAny)return {target:null,effects:[{t:'discard',who:'self',n:null,optional:true,drawDiscarded:true,drawExtra:discardAny[1]?num(discardAny[1]):0}]};
+  const grantIfCreature=/^(.+?)\. If it['’]s a creature, put (.+?) on it\.?$/i.exec(text);
+  if(grantIfCreature){
+   const base=effects(grantIfCreature[1]),counters=readCounters(grantIfCreature[2]);
+   if(typeof base?.target==='string'&&counters)return {...base,effects:[...base.effects,{t:'namedCounters',creatureOnly:true,counters}]};
+  }
+  if(/^Target creature you control deals damage equal to its power to any other target\. Then sacrifice it\.?$/i.test(text))
+   return {target:['creature-own','any'],effects:[{t:'strikeThenSacrifice'}]};
   const bare=text.replace(/(^|\. )(?:Fathomless descent — |Delirium — (?=If ))/gi,'$1');
   if(bare!==text)return effects(bare);
   // Mana that stays in the pool for the rest of the turn (2026-12-16).
@@ -1445,6 +1513,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/(counters? on each creature you control)\. Untap those creatures\./i,'$1. Untap each creature you control.')
    .replace(/^you gain (\d+) life and (suspect|surveil|scry|investigate|draw)\b/i,(_,n,v)=>'You gain '+n+' life. '+v[0].toUpperCase()+v.slice(1))
    .replace(/^sacrifice it unless you tap /i,'Sacrifice CARDNAME unless you tap ')
+   .replace(/^(Creatures you control get [+-]\d+\/[+-]\d+ until end of turn\. If it['’]s not your turn, )untap those creatures\.$/i,'$1untap all creatures you control.')
    .replace(/(^|\. )(Look at the top two cards of your library\. Put) one into your hand and the other /i,'$1$2 one of them into your hand and the other ')
    .replace(/(^|\. )Each opponent discards a card and loses (\d+) life\./i,'$1Each opponent discards a card. Each opponent loses $2 life.')
    .replace(/\bon each of up to (two|three) other target creatures\b/i,'on each of up to $1 target other creatures')
@@ -2170,9 +2239,18 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effect(grantedCopy[1]);
    if(r?.e.t==='copyPermanent')return {target:r.target,effects:[{...r.e,granted:grantedCopy[2].toLowerCase()}]};
   }
+  const typedRecovery=/^(Return target .+? from your graveyard to your hand)\. If it['’]s an? (.+? card), (.+)$/i.exec(text);
+  if(typedRecovery){
+   const first=effect(typedRecovery[1]),spec=cardSpec(typedRecovery[2]),reward=effects(typedRecovery[3]);
+   if(first?.e.t==='regrow'&&spec&&reward&&!reward.target)return {target:first.target,
+    effects:[{...first.e,reward:{spec,effects:reward.effects}}]};
+  }
+  const splitRecovery=/^Return up to two target nonland permanent cards from your graveyard to your hand, then return up to two target land cards from your graveyard to the battlefield tapped\.?$/i;
+  if(splitRecovery.test(text))return {target:['?gy-own-nonlandperm','?gy-own-nonlandperm','?gy-own-land','?gy-own-land'],
+   effects:[{t:'regrow',slot:0},{t:'regrow',slot:1},{t:'reanimate',slot:2,tapped:true},{t:'reanimate',slot:3,tapped:true}]};
   const multiple=multiEffect(text);
   if(multiple)return multiple;
-  const afterMulti=/^([^.]+)\. (.+)$/.exec(text);
+  const afterMulti=/^([^.]+?)(?:\. |, then )(.+)$/.exec(text);
   if(afterMulti){
    const first=multiEffect(afterMulti[1]);
    const rest=first&&effects(afterMulti[2]);
@@ -2702,6 +2780,20 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(removal?.e.t==='removeCounterEffect'&&r&&(!r.target||trigger))return {target:null,effects:[{...removal.e,
     may:!!counterReward[1]||removal.e.may,trigger,reward:{...r,text:counterReward[4]}}]};
   }
+  const unblockSmall=/^Choose up to one target (other )?creature( you control)?\. That creature can['’]t be blocked this turn and has base power and toughness (\d+)\/(\d+) until end of turn\.$/i.exec(text);
+  if(unblockSmall){
+   const target=permanentTarget((unblockSmall[1]||'')+'creature'+(unblockSmall[2]||''));
+   return {target:['?'+target],effects:[{t:'setBase',p:Number(unblockSmall[3]),q:Number(unblockSmall[4]),kw:['unblockable'],slot:0}]};
+  }
+  const copyStats=/^Choose up to one other target creature you control\. Its base power and toughness become equal to CARDNAME['’]s power and toughness until end of turn\.$/i.exec(text);
+  if(copyStats)return {target:['?'+permanentTarget('other creature you control')],effects:[{t:'setBase',copyStats:true,slot:0}]};
+  const boostDifference=/^Choose exactly two creatures you control\. You draw X cards and the chosen creatures get \+X\/\+X and gain (.+?) until end of turn, where X is the difference between the chosen creatures['’] powers\.$/i.exec(text);
+  if(boostDifference){
+   const kw=kwList(boostDifference[1]);if(kw)return {target:null,effects:[{t:'powerDifference',kw}]};
+  }
+  const landSet=/^Target creature has base power and toughness (\d+)\/(\d+) until end of turn\. If you control (\w+|\d+) or more lands, that creature has base power and toughness (\d+)\/(\d+) until end of turn instead\.$/i.exec(text);
+  if(landSet&&num(landSet[3])>0)return {target:'creature',effects:[{t:'setBase',p:Number(landSet[1]),q:Number(landSet[2]),
+   lands:{n:num(landSet[3]),p:Number(landSet[4]),q:Number(landSet[5])}}]};
   const multiStun=/^(?:(Target player draws \w+ cards?)\. )?Tap up to (two|three) target creatures(?:(?: and put|\. Put) (?:a stun counter on (each of them|one of them)))(?:\. (.+))?\.?$/i.exec(text);
   if(multiStun){
    const first=multiStun[1]&&effects(multiStun[1]),after=multiStun[4]&&effects(multiStun[4]);
@@ -2818,7 +2910,35 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const bonus=remainder?bonusLine(start[1]+' '+remainder+'.'):null;
   return !remainder||bonus?{grants,bonus}:null;
  }
- function bonusLine(line){let m;
+ function bonusLine(line,selfType){let m;
+  if(m=/^Enchanted creature loses all abilities and is an? (?:(green and white|white and blue|black and red|red and green|blue and black) )?([A-Z][a-z]+)( creature)? with base power and toughness (\d+)\/(\d+)( and "\{T\}: Add \{C\}")? named ([\p{L} -]+)\.$/u.exec(line)){
+   const [,colors,subtype,replace,p,q,mana,name]=m;
+   return {p:0,q:0,kw:[],loseAll:true,form:{p:Number(p),q:Number(q),subtype,name,types:['Creature'],replaceTypes:!!replace,
+    mana:mana?['C']:null,colors:colors?colors.split(' and ').map(color=>COLOR_OF[color]):null}};
+  }
+  if(/^Enchanted permanent is a colorless land with "\{T\}: Add \{C\}" and loses all other card types and abilities\.$/.test(line))
+   return {p:0,q:0,kw:[],loseAll:true,form:{types:['Land'],replaceTypes:true,mana:['C'],colors:[]}};
+  if(/^Enchanted permanent is a colorless Food artifact with "\{2\}, \{T\}, Sacrifice CARDNAME: You gain 3 life" and loses all other card types and abilities\.$/.test(line))
+   return {p:0,q:0,kw:[],loseAll:true,form:{types:['Artifact'],replaceTypes:true,subtype:'Food',food:true,colors:[]}};
+  if(m=/^Enchanted creature gets ([+-]\d+)\/([+-]\d+) as long as it['’]s an? ([A-Z][a-z]+) you control\. Otherwise, it has base power and toughness (\d+)\/(\d+) and can['’]t block \3s\.$/.exec(line))
+   return {p:0,q:0,kw:[],conditionalForm:{type:m[3],boost:{p:Number(m[1]),q:Number(m[2])},p:Number(m[4]),q:Number(m[5])}};
+  if(/^Enchanted creature can['’]t become untapped and can['’]t have counters put on it\.$/.test(line))
+   return {p:0,q:0,kw:['cant-untap','cant-put-counters']};
+  if(/^As long as enchanted creature is face down, it can['’]t be turned face up\.$/.test(line))
+   return {p:0,q:0,kw:['cant-turn-up']};
+  if(m=/^Enchanted (?:creature|artifact|permanent) (loses all abilities and )?is an? (?:(colorless|white|blue|black|red|green) )?([A-Z][A-Za-z'-]+)( artifact creature| creature)? with base power and toughness (\d+)\/(\d+)( in addition to its other types)?(?:\. (It has defender and loses all other abilities|It can['’]t attack and loses all abilities))?\.$/.exec(line)){
+   const [,loss,color,printedType,cardTypes,p,q,add,tail]=m;
+   const subtype=printedType==='CARDNAME'?selfType:printedType;
+   if(subtype){
+    const kw=!tail?[]:tail.startsWith('It has')?['defender']:['cant-attack'];
+    const types=cardTypes?.includes('artifact')?['Artifact','Creature']:['Creature'];
+    return {p:0,q:0,kw,loseAll:!!(loss||tail),form:{p:Number(p),q:Number(q),subtype,add:!!add,types,replaceTypes:!!(cardTypes&&!add),
+     colors:color?(color==='colorless'?[]:[COLOR_OF[color]]):null}};
+   }
+  }
+  if(m=/^Enchanted creature has base power and toughness (\d+)\/(\d+), has ([a-z ]+), and is an? ([A-Z][A-Za-z'-]+) in addition to its other types\.$/.exec(line)){
+   const kw=kwList(m[3]);if(kw)return {p:0,q:0,kw,form:{p:Number(m[1]),q:Number(m[2]),subtype:m[4],add:true,types:['Creature']}};
+  }
   // "Enchanted creature is a Turtle with base power and toughness 0/1. It can't attack and loses all abilities." (2026-12-16)
   if(m=/^Enchanted creature is an? [A-Z][a-z]+ with base power and toughness (\d+)\/(\d+)\. It (can['’]t attack|has defender) and loses all (?:other )?abilities\.$/.exec(line))
    return {p:0,q:0,kw:[/defender/.test(m[3])?'defender':'cant-attack'],base:{p:Number(m[1]),q:Number(m[2])},loseAll:true};
@@ -2925,6 +3045,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^you(?:['’]ve)? cast both a creature spell and a noncreature spell this turn$/i.test(text))return {kind:'castBothTypes'};
   if(/^you gained and lost life this turn$/i.test(text))return {kind:'gainedAndLostLife'};
   if(/^CARDNAME has (?:a counter|one or more counters) on (?:it|him|her)$/i.test(text))return {kind:'sourceAnyCounter'};
+  if(m=/^(?:CARDNAME|it) has an (odd|even) number of counters on it$/i.exec(text))
+   return {kind:'counterParity',even:m[1].toLowerCase()==='even'};
   if(/^you(?:['’]ve)? cast a noncreature spell this turn$/i.test(text))return {kind:'castNoncreature'};
   if(/^you(?:['’]ve)? cast an instant or sorcery spell this turn$/i.test(text))return {kind:'castInstantSorcery'};
   // "an artifact entered the battlefield under your control this turn", "a Bird, Frog, Otter, or Rat entered …" (2026-12-15)
@@ -3063,7 +3185,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^a creature is attacking you$/i.test(text))return {kind:'attackedByCreature'};
   if(/^(?:CARDNAME|it) is tapped$/i.test(text))return {kind:'sourceTapped'};
   if(/^it['’]s attacking$/i.test(text))return {kind:'sourceAttacking'};
-  if(/^it['’]s your turn$/i.test(text))return {kind:'yourTurn'};
+  if(/^it['’]s (not )?your turn$/i.test(text))return {kind:'yourTurn',invert:/\bnot\b/i.test(text)};
   if(/^an Equipment or Spacecraft entered (?:the battlefield )?under your control this turn$/i.test(text))return {kind:'equipmentOrSpacecraftEntered'};
   if(m=/^you control (\w+) or more untapped lands$/i.exec(text)){
    const n=num(m[1]),spec=countSpec('untapped lands you control');if(n>0)return {kind:'countCondition',n,spec};
@@ -3123,6 +3245,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
   // Generic "Whenever you gain life, <effect>." (2026-12-15)
+  if(m=/^Whenever you gain life, (.+\.) This ability triggers only once each turn\.$/.exec(line)){
+   const r=effects(m[1]);
+   if(r)return hook({on:'playerEvent',event:'gain',scope:'own',onceEachTurn:true,r:{...r,text:line}});
+  }
   if(m=/^Whenever you gain life, (?!.*\bthat much\b)(.+)$/.exec(line)){const r=effects(m[1]);if(r&&!r.target)return hook({on:'youGainFixed',r:{...r,text:line}});}
   if(/^If an opponent would lose life during your turn, they lose twice that much life instead\.$/.test(line))
    return hook({on:'opponentLifeDouble'});
@@ -3131,13 +3257,28 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever you tap an untapped (creature|artifact|land|permanent) an opponent controls, (.+)$/.exec(line)){
    const r=effects(m[2]);if(r)return hook({on:'tapOpponent',kind:m[1],r:{...r,text:line}});
   }
+  if(m=/^Whenever one or more (nontoken )?(creatures|[A-Z][a-z]+) you control become tapped, (.+)$/.exec(line)){
+   const type=m[2]==='creatures'?null:m[2].replace(/ies$/,'y').replace(/([^s])s$/,'$1');
+   const r=effects(m[3].replace(/, then (discard a card) and (put .+)$/i,'. $1. $2'));
+   if(r&&!r.target)return hook({on:'friendlyTapBatch',type,nontoken:!!m[1],r:{...r,text:line}});
+  }
+  if(m=/^Whenever CARDNAME becomes tapped to pay a teamwork cost, (.+)$/.exec(line)){
+   const r=effects(m[1]);if(r)return hook({on:'selfTap',tapReason:'teamwork',r:{...r,text:line}});
+  }
+  if(m=/^When CARDNAME enters(?: the battlefield)?, (return an? .+? card from your graveyard to your hand or unlock a locked door of a Room you control\.)$/.exec(line)){
+   const r=effects(m[1]);if(r)return hook({on:'namedArrival',r:{...r,text:line}});
+  }
   if(m=/^Whenever CARDNAME enters(?: the battlefield)? or becomes tapped, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r){hook({on:'namedArrival',r:{...r,text:line}});return hook({on:'selfTap',r:{...r,text:line}});}
   }
   if(m=/^(?:[\p{L}\p{N} '’-]+ — )?Whenever CARDNAME becomes tapped( during your turn| while it has an? ([+\-\w/]+) counter on it)?, (.+)$/.exec(line)){
    const once=/\. This ability triggers only once each turn\.$/.test(m[3]);
    const body=m[3].replace(/ This ability triggers only once each turn\.$/,''),intervening=/^if ([^,]+), (.+)$/i.exec(body);
-   const cond=intervening&&readCondition(intervening[1]),r=effects(cond?intervening[2]:body);
+   const cond=intervening&&readCondition(intervening[1]);
+   const alternate=/^(.+?)\. If ([^,]+), instead (.+)$/.exec(body);
+   const test=alternate&&readCondition(alternate[2]),base=test&&effects(alternate[1]),replacement=test&&effects(alternate[3]);
+   const r=base&&replacement&&!base.target&&!replacement.target?
+    {effects:[{t:'if',test,effects:replacement.effects,otherwise:base.effects}]}:effects(cond?intervening[2]:body);
    if(r)return hook({on:'selfTap',own:m[1]===' during your turn',counter:m[2],once,r:{...r,...(cond?{cond}:{}),text:line}});
   }
   if(m=/^Whenever a creature you control becomes tapped during your turn, if it['’]s the first time that creature has become tapped this turn, untap it\.$/.exec(line))
@@ -3391,9 +3532,19 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^If one or more \+1\/\+1 counters would be put on a (creature|permanent) you control, that many plus one \+1\/\+1 counters are put on (?:it|that permanent|that creature) instead\.$/.exec(line))
    return hook({on:'extraPlusCounter',creature:m[1]==='creature'});
   if(/^If (?:an effect would create one or more tokens under your control, it creates twice that many of those tokens instead|one or more tokens would be created under your control, twice that many of those tokens are created instead)\.$/.test(line)){out.tokenDouble=true;return true;}
+  if(/^If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead\.$/.test(line))
+   return hook({on:'doubleEffectCounters'});
+  if(/^CARDNAME can['’]t be blocked by creatures that don['’]t have a name\.$/.test(line)){
+   out.hooks=[...(out.hooks||[]),{on:'namedBlockers'}];return true;
+  }
   if(m=/^(?:[\p{L}' ’-]+ — )?(?:During your turn, CARDNAME has (.+)|CARDNAME has (.+) during your turn)\.$/u.exec(line)){const kw=kwList(m[1]||m[2]);if(kw){out.self={p:0,q:0,kw,life:null,turn:true};return true;}}
   // Werewolves: turn over at the start of a turn, counting the spells cast last turn.
   if(/^If CARDNAME would be put into a graveyard from anywhere, exile it instead\.$/.test(line)){out.exileInstead=true;return true;}
+  if(m=/^If (a card(?: or token)?|an instant or sorcery card) would be put into (a|your|an opponent['’]s) graveyard from anywhere, exile it instead\.$/.exec(line))
+   return hook({on:'graveReplacement',scope:m[2]==='a'?'all':m[2]==='your'?'own':'opponent',
+    tokens:m[1].endsWith('token'),spellCards:m[1].includes('sorcery')});
+  if(/^If a creature an opponent controls would die, exile it instead\.$/.test(line))
+   return hook({on:'graveReplacement',opponentCreature:true});
   if(/^At the beginning of each upkeep, if no spells were cast last turn, transform CARDNAME\.$/.test(line)){out.wolf='night';return true;}
   if(/^At the beginning of each upkeep, if a player cast two or more spells last turn, transform CARDNAME\.$/.test(line)){out.wolf='day';return true;}
   // CHOSEN COLOR (2026-12-10): the color is chosen as it enters (the deck's most common color).
@@ -3417,6 +3568,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(stats||target&&kw){
     out.lords.push(stats?{...stats,cond}:{spec:JSON.parse(target.slice(12)),p:0,q:0,kw,cond});
     return true;
+   }
+  }
+  if(m=/^(?:Each )?(.+?) you control(.*?) can['’]t be blocked by more than one creature\.$/.exec(line)){
+   const noun=m[1].replace(/^creatures?$/i,'creature'),tribe=/^[A-Z][a-z]+s$/.test(noun)?noun.slice(0,-1)+' creature':noun;
+   const counter=/^ with (?:a counter|one or more counters) on it$/.test(m[2]);
+   const filter=permanentTarget(tribe+' you control'+(counter?'':m[2]));
+   if(filter){
+    const spec=JSON.parse(filter.slice(12));
+    if(counter)spec.counter={present:true};
+    (out.singleBlockerGrants||=[]).push(spec);return true;
    }
   }
   if(/^Each creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power\.$/.test(line)){
@@ -3506,6 +3667,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(n>=0)return hook({on:'extraDrawLowHand',n,r:{text:line,effects:[{t:'drawLowOpponents',n}]}});
   }
   if(m=/^At the beginning of each opponent['’]s upkeep, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.oppUpkeep=r.effects;return true;}}
+  if(m=/^At the beginning of your first main phase, add ((?:\{[WUBRGC]\})+)\. Spend this mana only to cast Room spells and unlock doors\.$/.exec(line)){
+   const r=effect('Add '+m[1]);
+   if(r?.e.t==='addMana'){out.atT={...(out.atT||{}),main1:{text:line,effects:[{...r.e,restriction:'room'}]}};return true;}
+  }
+  if(m=/^(?:Infusion — )?At the beginning of your end step, (.+) unless you gained life this turn\.$/.exec(line)){
+   const r=effects(m[1])||effects('You '+m[1]);
+   if(r&&!r.target){out.at={...(out.at||{}),end:[...(out.at?.end||[]),{t:'if',test:{kind:'gainedLife',n:1},effects:[],otherwise:r.effects}]};return true;}
+  }
   if(m=/^At the beginning of (your upkeep|your end step|combat on your turn|your first main phase), (.+)$/.exec(line)){r=effects(m[2]);if(r&&r.target){out.atT={...(out.atT||{}),[/upkeep/.test(m[1])?'upkeep':/combat/.test(m[1])?'begin-combat':/main phase/.test(m[1])?'main1':'end']:{...r,text:line}};return true;}}
   if(m=/^At the beginning of (your upkeep|combat on your turn|your first main phase|your end step|the end step|each end step), (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target){out.at={...(out.at||{}),[/upkeep/.test(m[1])?'upkeep':/combat/.test(m[1])?'begin-combat':/main phase/.test(m[1])?'main1':/your/.test(m[1])?'end':'end-any']:r.effects};return true;}}
   if(m=/^(?:[^.]+? — )?Whenever you cast a noncreature spell, if at least (\w+) mana was spent to cast it, (.+)$/.exec(line)){
@@ -3574,6 +3743,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^Whenever you recruit, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r)return hook({on:'recruitEvent',r:{...r,text:line}});
+  }
+  if(m=/^Whenever one or more (.+? cards) are put into your graveyard from (anywhere|your library)(?: while CARDNAME has an? ([+-]1\/[+-]1|[a-z-]+) counter on it)?, (.+)$/.exec(line)){
+   const spec=cardSpec(m[1]),fromLibrary=m[2]==='your library',key=m[3];
+   const returning=/^put them onto the battlefield( tapped)?\.$/.exec(m[4]);
+   const program=returning?{effects:[{t:'graveArrivalReturn',tapped:!!returning[1]}]}:effects(
+    m[4].replace(/^you (draw \w+ cards?), (lose \d+ life), and (put .+)$/i,'$1. You $2. $3'));
+   if(spec&&program&&!program.target)return hook({on:'graveArrival',spec,fromLibrary,key,r:{...program,text:line}});
   }
   if(m=/^Whenever (one or more )?(?:a |an )?(.+?) leaves? your graveyard(?: (during your turn))?, (.+)$/.exec(line)){
    const spec=cardSpec(m[2]),r=spec&&eventEffects(m[4]);
@@ -3654,6 +3830,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r)return hook({on:'dealtDamage',combat:!!m[1],kind:m[2],r:{...r,text:line}});
   }
   if(/^CARDNAME can['’]t attack alone\.$/.test(line)){out.noAttackAlone=true;return true;}
+  if(/^CARDNAME can['’]t attack or block unless it has an even number of counters on it\.$/.test(line)){
+   out.evenCountersForCombat=true;return true;
+  }
   if(m=/^Whenever a creature you control attacks alone, it gets \+X\/\+X until end of turn, where X is the number of (.+)\.$/.exec(line)){
    const count=countSpec(m[1]),target=permanentTarget('creature you control');
    if(count)return hook({on:'attackWatch',alone:true,spec:JSON.parse(target.slice(12)),r:{text:line,
@@ -3794,7 +3973,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
     k==='Heal'&&/\bRegenerate\b/i.test(c.oracle_text||'')||
     k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.less?.some(r=>r.cond?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.blockCondition?.kind==='delirium'||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
-    k==='Infusion'&&(p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
+    k==='Infusion'&&(p.at?.end?.some(e=>e.test?.kind==='gainedLife')||p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
     k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
     k==='Metalcraft'&&(p.conditionalStats?.length||p.conditional?.length)||
@@ -3988,8 +4167,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(c.card_faces?.length||(c.layout&&!['normal','saga','prototype'].includes(c.layout)))return manual('Multi-face or special layout not automated yet');
   const type=String(c.type_line||''),name=String(c.name||'');
   const short=/^[^,]{3,}, /.test(name)?name.split(',')[0]:/^[A-Z][a-z]{3,} (?:of|the) /.test(name)&&!String(c.oracle_text||'').includes(name)?name.split(' ')[0]:null;
-  const hasX=/\{X\}/.test(c.mana_cost||'')||/^As an additional cost to cast [^\n]+, (?:pay X life|(?:exile|discard|sacrifice) X [^\n]+)\.$/m.test(c.oracle_text||'');
   let printed=String(c.oracle_text||'').replace(/\([^)]*\)/g,'');
+  const hasX=/\{X\}/.test(c.mana_cost||'')||/^As an additional cost to cast [^\n]+, (?:pay X life|waterbend \{X\}|(?:exile|discard|sacrifice) X [^\n]+)\.[ \t]*$/m.test(printed);
   if(/\bEquipment\b/.test(type))printed=printed.replace(/"([^"]+)"/g,(whole,grant)=>
    '"'+grant.replace('you may sacrifice '+name+'. When you do, this creature deals ','you may sacrifice ATTACHMENTNAME. When you do, this creature deals ')+'"');
   let text=printed.split(name).join('CARDNAME');if(short)text=text.split(short).join('CARDNAME');
@@ -4078,6 +4257,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(rq&&(manaLine(mr[1])||unitsLine(mr[1]))){extra.manaReq=rq;return mr[1];}
    return l;
   }).filter(l=>{
+   if(/^If (?:this card|CARDNAME) is in your opening hand, you may begin the game with it on the battlefield\.$/.test(l)){extra.openingPermanent=true;return false;}
+   if(mm=/^When CARDNAME enters(?: the battlefield)?, (?:it|CARDNAME) explores (\d{1,2}|9999) times\.$/.exec(l)){
+    extra.exploreArrival=Number(mm[1]);return false;
+   }
    if(linkedArrival&&(l===linkedReturn||l===linkedArrival.l)){
     const [,optional,another,kind,owner]=linkedArrival.m;
      extra.linkedArrival={text:linkedArrival.l,
@@ -4414,8 +4597,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Whenever CARDNAME becomes the target of a spell or ability an opponent controls, (.+)$/.exec(l)){
     const r=effects(mm[1]);if(r&&!r.target){extra.opponentTargets={...r,text:l};return false;}
    }
-   if(/^Whenever a creature you control or a creature spell you control becomes the target of a spell or ability an opponent controls, draw a card\.$/.test(l)){
-    extra.allyOpponentTargets={text:l,effects:[{t:'draw',n:1}]};return false;
+   if(mm=/^Whenever a creature you control( or a creature spell you control)? becomes the target of a spell or ability an opponent controls, (.+)$/.exec(l)){
+    const exclude=/ other than that creature\.$/.test(mm[2]),body=exclude?mm[2].replace(/ other than that creature\.$/,'.'):mm[2];
+    const r=effects(body);
+    if(r&&(!exclude||r.target==='creature-own')){
+     extra.allyOpponentTargets={...r,text:l,spells:!!mm[1],exclude};return false;
+    }
    }
    if(mm=/^Whenever another creature you control enters(?: the battlefield)? while CARDNAME has a (-1\/-1) counter on it, remove a \1 counter from CARDNAME\.$/.exec(l)){
     extra.allyRemovesCounter={text:l,counter:mm[1]};return false;
@@ -4494,7 +4681,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     extra.convergeCounters={n:num(mm[1]),kind:mm[2]};return false;
    }
    if(mm=/^As an additional cost to cast CARDNAME, (you may )?waterbend \{(\d+)\}\.$/.exec(l)){
-    extra.waterbend=Number(mm[2]);if(mm[1]){extra.kicker='{0}';extra.optCost='waterbend';}return false;
+    extra.waterbend=Number(mm[2]);if(extra.waterbend===XMARK)extra.x=true;if(mm[1]){extra.kicker='{0}';extra.optCost='waterbend';}return false;
    }
    if(mm=/^As an additional cost to cast CARDNAME, you may collect evidence (\d+)\.(?: CARDNAME costs \{(\d+)\} less to cast if evidence was collected\.)?$/.exec(l)){
     extra.kicker='{0}';extra.optCost='evidence';extra.evidenceN=Number(mm[1]);
@@ -4619,7 +4806,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    // "CARDNAME can't attack or block unless you control another creature with power 4 or greater." (2026-12-16)
    if(mm=/^(?:Delirium — )?CARDNAME can['’]t (attack or block|block) unless (.+)\.$/.exec(l)){
-    const cond=readCondition(mm[2]);if(cond){if(/attack/.test(mm[1]))extra.attackCondition=cond;extra.blockCondition=cond;return false;}
+    const cond=readCondition(mm[2]);
+    if(cond?.kind==='counterParity'&&cond.even&&mm[1]==='attack or block'){extra.evenCountersForCombat=true;return false;}
+    if(cond){if(/attack/.test(mm[1]))extra.attackCondition=cond;extra.blockCondition=cond;return false;}
    }
    if(mm=/^CARDNAME can['’]t attack unless (.+)\.$/.exec(l)){
     const cond=readCondition(mm[1]);if(cond){extra.attackCondition=cond;return false;}
@@ -4633,9 +4822,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Spells you cast but don['’]t own cost \{(\d+)\} less to cast\.$/.exec(l)){
     extra.reduce={kind:'any',otherOwner:true,n:Number(mm[1])};return false;
    }
-   if(mm=/^(?:(Instant and sorcery|Creature|Noncreature|Artifact|Enchantment) )?[Ss]pells you cast cost \{(\d+)\} less to cast(?: for each (.+))?\.$/.exec(l)){
-    const count=mm[3]?countSpec(mm[3]):null;
-    if(!mm[3]||count){extra.reduce={kind:{'Instant and sorcery':'instant-sorcery',Creature:'creature',Noncreature:'noncreature',Artifact:'artifact',Enchantment:'enchantment'}[mm[1]]||'any',n:Number(mm[2]),count};return false;}
+   if(mm=/^(?:During (your turn|turns other than yours), )?(?:(Instant and sorcery|Creature|Noncreature|Artifact|Enchantment|Planeswalker) )?[Ss]pells you cast cost \{(\d+)\} less to cast(?: for each (.+))?\.$/.exec(l)){
+    const [,when,category,n,quantity]=mm,count=quantity?countSpec(quantity):null;
+    if(!quantity||count){
+     const kind=category==='Instant and sorcery'?'instant-sorcery':category?.toLowerCase()||'any';
+     extra.reduce={kind,n:Number(n),count,when};return false;
+    }
    }
    if(/^Delve$/.test(l)){extra.delve=true;return false;}
    if(mm=new RegExp('^Strive [—-] CARDNAME costs '+COST+' more to cast for each target beyond the first\.$').exec(l)){
@@ -4650,6 +4842,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Aura and Equipment spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'aura-equip',n:Number(mm[1])};return false;}
    if(mm=/^(?!(?:White|Blue|Black|Red|Green|Colorless|Multicolored|Instant|Sorcery|Creature|Noncreature|Artifact|Enchantment|Legendary|Historic) )([A-Z][a-z]+) spells(?: and ([A-Z][a-z]+) spells)? you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'any',words:[mm[1],mm[2]].filter(Boolean),n:Number(mm[3])};return false;}
    if(mm=/^(White|Blue|Black|Red|Green) spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={color:{White:'W',Blue:'U',Black:'B',Red:'R',Green:'G'}[mm[1]],n:Number(mm[2])};return false;}
+   if(mm=/^([A-Z][a-z'’-]+) spells(?: and ([A-Z][a-z'’-]+) spells)? you cast cost \{(\d+)\} less to cast\.$/.exec(l)){
+    const [,first,second,n]=mm;
+    extra.reduce={kind:'any',subtypes:second?[first,second]:[first],n:Number(n)};return false;
+   }
    if(mm=/^Creatures you control have base power and toughness (\d+)\/(\d+) and are ([A-Z][a-z]+)s in addition to their other types\.$/.exec(l)){
     extra.teamBase={p:Number(mm[1]),q:Number(mm[2]),subtype:mm[3]};return false;
    }
@@ -4816,7 +5012,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    if(mm=/^(?:(?:Descend \d+|Metalcraft|Delirium|Threshold|Infusion|Corrupted|Celebration) — )?(?:As long as (.+?), (?:CARDNAME|it|he|she) (.+)|CARDNAME (.+) (?:as long as|if) (.+))\.$/.exec(l)){
     const tyM=/,? and is (all creature types|an? ([A-Z][a-z]+) in addition to its other types)$/.exec(mm[2]||mm[3]||''),types=tyM?(tyM[2]?{types:[tyM[2]]}:{allTypes:true}):{};
-    const cond=readCondition(mm[1]||mm[4]),raw=(mm[2]||mm[3]).replace(/,? and is (all creature types|an? ([A-Z][a-z]+) in addition to its other types)$/,''),unb=/(?:^| and )can['’]t be blocked$/.test(raw),words=raw.replace(/(?:^| and )can['’]t be blocked$/,'');
+    const cond=readCondition(mm[1]||mm[4]),raw=(mm[2]||mm[3]).replace(/,? and is (all creature types|an? ([A-Z][a-z]+) in addition to its other types)$/,''),unb=/(?:^| and )can['’]t be blocked$/.test(raw),words=raw.replace(/(?:^| and )can['’]t be blocked$/,'')
+     .replace(/^gets (?:an )?additional /,'gets ')
+     .replace(/^(.*?) and can['’]t be blocked by more than one creature$/,(whole,prefix)=>prefix+(/^has | and has /.test(prefix)?' and one-blocker':' and has one-blocker'))
+     .replace(/^can['’]t be blocked by more than one creature$/,'has one-blocker');
     const stats=/^gets ([+-]\d+)\/([+-]\d+)(?: and has (.+))?$/.exec(words),hasKw=/^has (.+)$/.exec(words);
     const base=unb&&!words?[]:stats?(stats[3]?kwList(stats[3]):[]):hasKw&&kwList(hasKw[1]);const kw=base&&(unb?[...base,'unblockable']:base);
     if(cond&&kw&&(words||tyM||unb)){extra.conditionalStats=[...(extra.conditionalStats||[]),{cond,p:Number(stats?.[1]||0),q:Number(stats?.[2]||0),kw,...types}];return false;}
@@ -5182,7 +5381,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(filter&&(units||out.spendOnly))return manual('Rules text not automated yet','Combined mana filter and alternative mana production',{...known,unknown});
    if(vehicle&&crew===null&&!extra.abilities.some(a=>a.effects.some(e=>e.t==='animArtifact'&&e.self)))return manual('Rules text not automated yet','Vehicle without Crew',{...known,unknown});
    if(/\bSaga\b/.test(type)&&!saga)return manual('Rules text not automated yet','Saga chapters',{...known,unknown});
-   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:crew===null?{}:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&mana.size===new Set(units.flat()).size?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
+   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:crew===null?{}:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,singleBlockerGrants:out.singleBlockerGrants,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&mana.size===new Set(units.flat()).size?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
   }
   // ARTIFACTS AND ENCHANTMENTS (not creatures, Auras, Equipment, Vehicles, Sagas…): mana rocks, anthems, enters effects,
   // activated abilities.
@@ -5259,7 +5458,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
       (linked[1]==='attacks'?attachmentAttacks:attachmentHits).push({...copied,text:line});continue;
      }
      if(granted)attachmentGrants.push(...granted.grants);
-     const b=granted?.bonus||bonusLine(line);if(b){bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;if(b.goad)bonus.goad=true;if(b.types?.length)(bonus.types||=[]).push(...b.types);if(b.allTypes)bonus.allTypes=true;if(b.loseAll)bonus.loseAll=true;if(b.base)bonus.base=b.base;continue;}
+     const b=granted?.bonus||bonusLine(line,short);if(b){if(b.form)bonus.form=b.form;if(b.conditionalForm)bonus.conditionalForm=b.conditionalForm;bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;if(b.goad)bonus.goad=true;if(b.types?.length)(bonus.types||=[]).push(...b.types);if(b.allTypes)bonus.allTypes=true;if(b.loseAll)bonus.loseAll=true;if(b.base)bonus.base=b.base;continue;}
      // Other triggered lines on Auras/Equipment: keep them only when they become plain hooks (2026-12-15).
      if(!granted&&/^(?:[A-Z][\w ]+ — )?(?:Whenever|At the beginning)/.test(line)){const probe={hooks:[...(attachmentRules.hooks||[])]};if(permanentLine(line,probe)&&Object.keys(probe).every(k=>k==='hooks')&&probe.hooks.length>(attachmentRules.hooks||[]).length){attachmentRules.hooks=probe.hooks;continue;}}
      if(!granted)unknown.push(line);}
@@ -5496,6 +5695,23 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
       kicked:[{...damage,n:Number(damageReplace[1])},...bonus.effects]};
     }
    }
+   if(extra.kicker){
+    const instant=/\bInstant\b/.test(type);
+    const returnInstead=/^(Return target .+? card from your graveyard to your hand)\. If CARDNAME was kicked, instead put that card onto the battlefield( tapped)?\.$/.exec(all2);
+    if(returnInstead){
+     const r=effects(returnInstead[1]);
+     if(r?.effects[0]?.t==='regrow')return {kind:'spell',instant,kw:kwU,...r,kicked:[{t:'reanimate',tapped:!!returnInstead[2]}]};
+    }
+    const damageInstead=/^CARDNAME deals (\d+) damage to target creature or planeswalker\. If CARDNAME was kicked, (?:it|CARDNAME) deals (\d+) damage to that permanent instead\.$/.exec(all2);
+    if(damageInstead)return {kind:'spell',instant,kw:kwU,target:'perm:creature,planeswalker',
+     effects:[{t:'damage',n:Number(damageInstead[1])}],kicked:[{t:'damage',n:Number(damageInstead[2])}]};
+    const borrow=/^Target creature can['’]t block this turn\. If CARDNAME was kicked, gain control of that creature until end of turn, untap it, and it gains haste until end of turn(?:\. (.+))?\.$/.exec(all2);
+    if(borrow){
+     const noBlock={t:'pump',p:0,q:0,kw:['cant-block']},tail=borrow[1]?effects(borrow[1]):{effects:[]};
+     if(tail&&!tail.target)return {kind:'spell',instant,kw:kwU,target:'creature',effects:[noBlock,...tail.effects],
+      kicked:[noBlock,{t:'controlUntilEnd'},{t:'untapTarget'},{t:'pump',p:0,q:0,kw:['haste']},...tail.effects]};
+    }
+   }
    if(extra.kicker&&conditional){const r=effects(conditional[1]),more=conditional[3];let dm,kicked=null,kickedTarget=r?.target;
     if(r&&conditional[2]!=='If CARDNAME was kicked'){const k=effects(more);if(extra.optCost?.startsWith('gift-')&&k&&!k.target)return {kind:'spell',instant:/\bInstant\b/.test(type),target:r.target,effects:[...r.effects,...k.effects],kicked:r.effects,kw:kwU};}
     else if(r&&r.effects.length===1&&r.effects[0].t==='regrow'&&(dm=/^instead (?:put|return) that card (?:on)?to the battlefield( tapped)?\.?$/.exec(more)))kicked=[{...r.effects[0],t:'reanimate',tapped:!!dm[1]}];
@@ -5518,14 +5734,28 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     }
     if(!kicked)return manual('Rules text not automated yet',plain.find(l=>/kicked|gift/.test(l)));
     return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),target:r.target,effects:r.effects,kicked,kickedTarget,kw:kwU};}
+   if(extra.waterbend===XMARK){
+    const instant=/\bInstant\b/.test(type);
+    if(/^Exile 9999 target creature cards from graveyards\. For each creature card exiled this way, create a token that['’]s a copy of it\. At the beginning of your next end step, sacrifice those tokens\.$/.test(all2))
+     return {kind:'spell',instant,kw:kwU,xTarget:{kind:'gy-any-creature'},effects:[{t:'exileCopyGroup'}]};
+    if(/^Tap up to 9999 target creatures, then distribute three stun counters among any number of tapped creatures your opponents control\.$/.test(all2))
+     return {kind:'spell',instant,kw:kwU,xTarget:{kind:'creature',optional:true},effects:[{t:'tapChosen'},{t:'distributeStun',n:3}]};
+   }
    if(extra.kicker&&!extra.bargainDiscount&&!extra.kickSplitSecond)return manual('Rules text not automated yet','Kicker '+extra.kicker);
-   const r=effects(plain.join(' '));if(!r)return manual('Rules text not automated yet',plain.find(l=>!effects(l))||plain[0]);
+   const selfExile=/^(.+\.) Exile CARDNAME\.$/.exec(all2);
+   const original=effects(all2),exiling=!original&&selfExile&&effects(selfExile[1]);
+   const r=original||exiling&&{...exiling,effects:exiling.effects.map((e,i)=>i===0?{...e,spellZone:'exile'}:e)};
+   if(!r)return manual('Rules text not automated yet',plain.find(l=>!effects(l))||plain[0]);
    return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),target:r.target,effects:r.effects,kw:kwU};
   }
   return manual('Card type not automated yet');
  }
  function support(c){
-  if(c.abilitiesLost){const base=printedSupport(c);if(base.kind!=='manual')return {kind:base.kind,as:base.as,kw:[],mana:[],lords:[],hooks:[],abilities:[],effects:[],etb:[],bonus:{p:0,q:0,kw:[]},lostAll:true};}
+  if(c.abilitiesLost){
+   const base=printedSupport(c),form=c.attachmentForm;
+   const abilities=form?.food?[{cost:'{2}',tap:true,sac:true,text:'{2}, {T}, Sacrifice this artifact: You gain 3 life.',effects:[{t:'gain',n:3}]}]:[];
+   return {kind:base.kind,as:base.as,kw:[],mana:[],lords:[],hooks:[],abilities,effects:[],etb:[],bonus:{p:0,q:0,kw:[]},lostAll:true};
+  }
   const p=printedSupport(c),grants=[...(c.backupGrants||[]),...(c.attachmentGrants||[])];
   if(!grants.length&&!c.walkerGrants?.length)return p;
   return {...p,abilities:[...(p.abilities||[]),...grants.flatMap(g=>g.abilities),...(c.walkerGrants||[])]};
@@ -5584,19 +5814,25 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
   }
  }
- const isCreature=c=>{if(c.notCreature||c.devotionInactive||c.impendingCast&&c.counters?.time>0)return false;if(c.animation||c.artifactAnimated)return true;const p=support(c);return !!p.caseCreature||p.stationCreature||p.creatureLand||p.kind==='creature'||isVehicleActive(c,p)||p.kind==='manual'&&p.as==='creature'||!!c.token&&/\bCreature\b/.test(c.type_line||'Creature');};
- const isWalker=c=>support(c).kind==='planeswalker'||support(c).kind==='manual'&&/\bPlaneswalker\b/.test(String(c.type_line||'').split(' // ')[0])&&c.counters?.loyalty!==undefined;
- const isLand=c=>{const p=support(c);return p.kind==='land'||p.kind==='manual'&&p.as==='land';};
+ const isCreature=c=>{if(c.attachmentForm)return /\bCreature\b/.test(c.attachmentForm.typeLine.split('—')[0]);if(c.notCreature||c.devotionInactive||c.impendingCast&&c.counters?.time>0)return false;if(c.animation||c.artifactAnimated)return true;const p=support(c);return !!p.caseCreature||p.stationCreature||p.creatureLand||p.kind==='creature'||isVehicleActive(c,p)||p.kind==='manual'&&p.as==='creature'||!!c.token&&/\bCreature\b/.test(c.type_line||'Creature');};
+ const isWalker=c=>c.attachmentForm?/\bPlaneswalker\b/.test(c.attachmentForm.typeLine.split('—')[0]):support(c).kind==='planeswalker'||support(c).kind==='manual'&&/\bPlaneswalker\b/.test(String(c.type_line||'').split(' // ')[0])&&c.counters?.loyalty!==undefined;
+ const isLand=c=>{if(c.attachmentForm)return /\bLand\b/.test(c.attachmentForm.typeLine.split('—')[0]);const p=support(c);return p.kind==='land'||p.kind==='manual'&&p.as==='land';};
  const costOf=c=>String(c.abilityProfile?.advCost??(c.card_faces?.length&&(c.mana_cost===undefined||/ \/\/ /.test(c.mana_cost))?c.card_faces[c.face||0].mana_cost:c.mana_cost)??'');
  const simpleCost=c=>SIMPLE_COST.test(costOf(c))||!!support(c).x;
+ function evenCombatCounters(c){
+  return !support(c).evenCountersForCombat||Object.values(c.counters||{}).reduce((n,v)=>n+Math.max(0,v),0)%2===0;
+ }
  function canAttack(c,defender,s){
+  if(!evenCombatCounters(c))return false;
   const {attackLand,artifactAttack,attackCondition}=support(c);
   if(attackCondition&&s&&!meetsCondition(s,s.players.findIndex(x=>x.field.some(f=>f.id===c.id)),c,attackCondition))return false;
   const mayIgnoreDefender=has(c,'ignore-defender')||!!artifactAttack&&!!s&&s.players.some(x=>x.artifactEntryTurn===s.turn&&x.field.includes(c));
   return (!s?.combatLandsOnly||isLand(c))&&(!attackLand||!defender||defender.field.some(f=>isLand(f)&&matchesLandSource(f,attackLand)))&&
    isCreature(c)&&!c.tapped&&(!c.sick||has(c,'haste'))&&(!has(c,'defender')||mayIgnoreDefender)&&!has(c,'cant-attack');
  }
- function sourceTypes(src){
+ function permanentName(c){return c.attachmentForm?.name||c.card_faces?.[c.face||0]?.name||c.name;}
+ function sourceTypes(src){return src.attachmentForm?.typeLine||nativeSourceTypes(src);}
+ function nativeSourceTypes(src){
   const solved=src.caseSolved&&support(src).caseCreature;
   if(solved){
    const [types,subtypes='']=String(src.type_line||'').split(' — ');
@@ -5636,17 +5872,18 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return has(t,'pro:all')||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color));
  }
  function blocksGivenRestrictions(b,a){
+  if((support(a).hooks||[]).some(h=>h.on==='namedBlockers')&&(b.faceDown||isRoomCard(b)&&!b.roomDoors||!permanentName(b)))return false;
   return [...(support(a).kw||[]),...(a.tempKw||[]),...(a.skw||[]),...(a.grantedKw||[])].every(k=>{
    if(k.startsWith('evade-filter:'))return !matchesPermanent(null,b,JSON.parse(k.slice(13)));
    if(k.startsWith('block-only-filter:'))return matchesPermanent(null,b,JSON.parse(k.slice(18)));
    return true;
   });
  }
- function canBlock(b,a){return isCreature(b)&&!b.tapped&&!b.blockLocked&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&b.token&&has(a,'evade-tokens'))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
+ function canBlock(b,a){return isCreature(b)&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
- const sacForMana=c=>/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
+ const sacForMana=c=>!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
  function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];let m=manaColorsRaw(c);if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
- function manaColorsRaw(c){const p=support(c);if(p.variableMana)return isCreature(c)&&c.sick&&!has(c,'haste')?[]:[...new Set((c.dynamicUnits||[]).flat())];if(p.powerMana&&pw(c)<=0)return [];if(p.orchard)return c.oppCols||[];if(isLand(c)){if(c.lowLands||c.dynamicMana===0||isCreature(c)&&c.sick&&!has(c,'haste'))return [];const b=p.cond&&c.condOk?[...new Set([...(p.colors||[]),...p.cond.cols])]:p.colors||[];return c.extraCols&&!p.units?[...new Set([...b,...c.extraCols])]:b;}if((p.kind==='permanent'||p.kind==='manual'&&p.as==='permanent')&&p.mana?.length)return p.mana;if(isCreature(c)&&(p.mana?.length||c.rite)&&(!c.sick||has(c,'haste')))return c.rite?[...new Set([...(p.mana||[]),...ANY_COLOR])]:p.mana;return [];}
+ function manaColorsRaw(c){if(c.attachmentForm?.mana)return isCreature(c)&&c.sick&&!has(c,'haste')?[]:c.attachmentForm.mana;const p=support(c);if(p.variableMana)return isCreature(c)&&c.sick&&!has(c,'haste')?[]:[...new Set((c.dynamicUnits||[]).flat())];if(p.powerMana&&pw(c)<=0)return [];if(p.orchard)return c.oppCols||[];if(isLand(c)){if(c.lowLands||c.dynamicMana===0||isCreature(c)&&c.sick&&!has(c,'haste'))return [];const b=p.cond&&c.condOk?[...new Set([...(p.colors||[]),...p.cond.cols])]:p.colors||[];return c.extraCols&&!p.units?[...new Set([...b,...c.extraCols])]:b;}if((p.kind==='permanent'||p.kind==='manual'&&p.as==='permanent')&&p.mana?.length)return p.mana;if(isCreature(c)&&(p.mana?.length||c.rite)&&(!c.sick||has(c,'haste')))return c.rite?[...new Set([...(p.mana||[]),...ANY_COLOR])]:p.mana;return [];}
  function parse(text){
   if(String(text).length>60000)throw Error('Decklist is too large. Limit: 60,000 characters.');
   let section='main';const entries=[],errors=[];
@@ -5751,7 +5988,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    x.field.filter(c=>/\b(?:Legendary|Artifact)\b/.test(sourceTypes(c).split('—')[0])||subtype(c,'Saga')).length<3)return;
   x.enduringStory=true;log(s,(p?who(s,p)+' has':'You have')+' an enduring story.');
  }
- function eliminate(s,p,reason='Concession'){const x=s.players[p];if(!x||x.eliminated)throw Error('Player is already out.');x.eliminated=true;x.kept=true;if(x.monarch){x.monarch=false;becomeMonarch(s,p===s.active?nextPlayer(s,p):s.active);}reconcileControl(s);for(const card of [...s.players.flatMap(y=>[...y.field,...(y.phased||[])]),...s.stack.map(t=>t.card)])if(card.owner===p)revealDeparture(s,card);for(const card of x.exile)if(card.foretoldTurn!=null)log(s,who(s,p)+' reveals '+card.name+' from foretell.');for(const card of x.field.slice())if(card.owner!=null&&card.owner!==p)leaveField(s,card,'exile',true);
+ function eliminate(s,p,reason='Concession',automated=s.mode==='bot'){const x=s.players[p];if(!x||x.eliminated)throw Error('Player is already out.');x.eliminated=true;x.kept=true;if(x.monarch){x.monarch=false;becomeMonarch(s,p===s.active?nextPlayer(s,p):s.active);}reconcileControl(s);for(const card of [...s.players.flatMap(y=>[...y.field,...(y.phased||[])]),...s.stack.map(t=>t.card)])if(card.owner===p)revealDeparture(s,card);for(const card of x.exile)if(card.foretoldTurn!=null)log(s,who(s,p)+' reveals '+card.name+' from foretell.');for(const card of x.field.slice())if(card.owner!=null&&card.owner!==p)leaveField(s,card,'exile',true);
   for(const y of s.players)if(y!==x)y.field=y.field.filter(card=>card.owner!==p);
   s.attackers=s.attackers.filter(id=>onField(s,id));
   const successor=nextPlayer(s,p);
@@ -5763,7 +6000,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const seat=c.controlBase??c.owner;
    if(seat!=null&&seat!==p&&!s.players[seat].eliminated)s.players[seat].phased.push(c);
   }
-  for(const z of ['hand','library','field','phased','graveyard','exile','commandZone','sideboard'])x[z]=[];s.stack=s.stack.filter(t=>t.controller!==p&&t.card.owner!==p);const alive=s.players.map((x,i)=>x.eliminated?null:i).filter(i=>i!==null);if(alive.length<2)s.result={winner:alive[0]??null,reason};else if(s.active===p){s.active=nextPlayer(s,p);s.priority=s.active;}if(s.phase==='opening'&&s.players.every(x=>x.kept))s.phase='main1';}
+  for(const z of ['hand','library','field','phased','graveyard','exile','commandZone','sideboard'])x[z]=[];s.stack=s.stack.filter(t=>t.controller!==p&&t.card.owner!==p);const alive=s.players.map((x,i)=>x.eliminated?null:i).filter(i=>i!==null);if(alive.length<2)s.result={winner:alive[0]??null,reason};else if(s.active===p){s.active=nextPlayer(s,p);s.priority=s.active;}if(s.phase==='opening'&&!s.result&&s.players.every(x=>x.kept)){
+   if(s.pending?.mode==='openingPermanent'){
+    if(s.pending.controller===p){const seats=s.pending.seats.slice(1);s.pending=null;openingPermanents(s,seats);}
+   }else if(automated)openingPermanents(s);else startFirstTurn(s);
+  }
+ }
  function who(s,p){return s.players.length>2?'Seat '+(p+1):'Opponent';}
  function nextPlayer(s,p){for(let i=1;i<=s.players.length;i++){const n=(p+i)%s.players.length;if(!s.players[n].eliminated)return n;}return p;}
  function temporaryEvent(s,seat,phase,subject=null,details={}){
@@ -5807,7 +6049,28 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(s.phase!=='opening')s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of y.field.slice())for(const h of support(f).hooks||[]){if(h.on==='youDraw'&&j===p&&(!h.nth||x.drawN===h.nth)){if(h.r.target)trigger(s,j,f,h.r);else apply(s,j,f,h.r.effects,null);}if(h.on==='oppDraw'&&j!==p){loseLife(s,x,h.n);log(s,f.name+': '+(p?who(s,p)+' loses ':'you lose ')+h.n+' life.');}}});}
  function hooksOf(x,on){return x.field.flatMap(f=>(support(f).hooks||[]).filter(h=>h.on===on).map(h=>({f,h})));}
  function mulligan(s,p,random){const x=s.players[p];if(s.phase!=='opening'||x.kept||x.mulligans>=7)throw Error('Cannot mulligan now.');x.library=shuffled([...x.hand,...x.library],random||(()=>shuffleRandom(s)));x.hand=[];x.mulliganCount=(x.mulliganCount||0)+1;x.mulligans=s.players.length>2?Math.max(0,x.mulliganCount-1):x.mulliganCount;for(let i=0;i<7;i++)draw(s,p);log(s,(p?who(s,p)+'':'You')+' mulligans to '+(7-x.mulligans)+'.');}
- function keep(s,p,bottom=[]){const x=s.players[p];if(s.phase!=='opening'||x.kept)throw Error('Cannot keep now.');if(new Set(bottom).size!==x.mulligans||bottom.length!==x.mulligans||bottom.some(id=>!x.hand.some(c=>c.id===id)))throw Error('Choose exactly '+x.mulligans+' card(s) to bottom.');for(const id of bottom)x.library.push(x.hand.splice(x.hand.findIndex(c=>c.id===id),1)[0]);x.kept=true;if(s.players.every(x=>x.kept)){s.phase='main1';s.priority=0;log(s,s.players.length>2?'Multiplayer: the starting player also draws. Apply beginning steps manually.':'You play first; skip your first draw. Precombat main phase.');}}
+ function startFirstTurn(s){
+  s.phase='main1';s.priority=s.active;
+  log(s,s.players.length>2?'Multiplayer: the starting player also draws. Apply beginning steps manually.':'You play first; skip your first draw. Precombat main phase.');
+ }
+ function putOpeningPermanent(s,p,id){
+  const x=s.players[p],i=x.hand.findIndex(c=>c.id===id);
+  if(i<0)throw Error('Choose a card in your opening hand.');
+  const [c]=x.hand.splice(i,1);c.sick=false;x.field.push(c);
+  log(s,c.name+' begins the game on the battlefield.');
+ }
+ function openingPermanents(s,seats=s.players.map((_,i)=>(s.active+i)%s.players.length)){
+  for(const [offset,p] of seats.entries()){
+   const x=s.players[p];
+   if(x.eliminated)continue;
+   const ids=x.hand.filter(c=>{const a=support(c);return a.kind!=='manual'&&a.openingPermanent;}).map(c=>c.id);
+   if(!ids.length)continue;
+   if(s.mode==='bot'&&p===1){for(const id of ids)putOpeningPermanent(s,p,id);continue;}
+   s.pending={kind:'look',mode:'openingPermanent',controller:p,ids,seats:seats.slice(offset),name:'Opening hand'};return;
+  }
+  startFirstTurn(s);
+ }
+ function keep(s,p,bottom=[],automated=s.mode==='bot'){const x=s.players[p];if(s.phase!=='opening'||x.kept)throw Error('Cannot keep now.');if(new Set(bottom).size!==x.mulligans||bottom.length!==x.mulligans||bottom.some(id=>!x.hand.some(c=>c.id===id)))throw Error('Choose exactly '+x.mulligans+' card(s) to bottom.');for(const id of bottom)x.library.push(x.hand.splice(x.hand.findIndex(c=>c.id===id),1)[0]);x.kept=true;if(s.players.every(x=>x.kept)){if(automated)openingPermanents(s);else startFirstTurn(s);}}
  const isOn=(s,c)=>s.players.some(x=>x.field.includes(c));
  const onField=(s,id)=>s.players.flatMap(x=>x.field).find(c=>c.id===id);
  const landColors=manaColors;
@@ -5851,7 +6114,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return null;
  }
  function waterbendCost(c,opts){
-  const p=support(c);return p.waterbend&&(p.optCost!=='waterbend'||opts?.kicked)?p.waterbend:0;
+  const p=support(c);
+  if(p.waterbend===XMARK)return Math.max(0,opts?.x|0);
+  return p.waterbend&&(p.optCost!=='waterbend'||opts?.kicked)?p.waterbend:0;
  }
  function canWaterbend(c){return isCreature(c)||/\bArtifact\b/.test(sourceTypes(c).split('—')[0]);}
  function manaPayment(player,cost,selected=null){condCheck(player.field);
@@ -5872,7 +6137,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const available=player.field.filter(c=>!c.tapped&&(bend&&canWaterbend(c)||!(only(c)&&!(support(c).free||[]).length)&&(manaColors(c).length&&(fbase(c)===null||fbase(c).length)||convoke&&isCreature(c)||art(c))));const cols=new Map(available.map(c=>[c.id,fbase(c)?.length?fbase(c):manaColors(c).length&&fbase(c)===null?manaColors(c):convoke&&isCreature(c)?cardColors(c):[]]));for(const c of available)if(only(c))cols.set(c.id,cols.get(c.id).filter(k=>(support(c).free||[]).includes(k)));
   if(selected!==null&&selected.some(id=>!available.some(c=>c.id===id)))return null;
   // Floating mana is always spent first, whether the sources are picked by hand or not.
-  const pool=(player.pool||[]).map(u=>({id:u.id,name:'Floating mana',type_line:'Mana',__pool:u.cols}));for(const u of pool)cols.set(u.id,u.__pool);
+  const roomPayment=forId==='room-unlock'||forCard&&isRoomCard(forCard);
+  const pool=(player.pool||[]).filter(u=>!u.restriction||u.restriction==='room'&&roomPayment)
+   .map(u=>({id:u.id,name:'Floating mana',type_line:'Mana',__pool:u.cols}));for(const u of pool)cols.set(u.id,u.__pool);
   const lands=[...pool,...(selected===null?available:selected.map(id=>available.find(c=>c.id===id)))].slice().sort((a,b)=>(b.__pool?1:0)-(a.__pool?1:0)||0).sort((a,b)=>(isCreature(a)?9:0)+cols.get(a.id).length-(isCreature(b)?9:0)-cols.get(b.id).length);
   let generic=0,spellGeneric=0;const colored=[];
   const symbols=[...String(cost||'').matchAll(/\{([^}]+)\}/g)].map(m=>m[1]);
@@ -5951,6 +6218,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(selected!==null&&ids.filter(id=>!String(id).startsWith('pool-')).length!==lands.length-pool.length)return null;
   const manaUnits=[...chosen,...gen].filter(j=>!water.has(units[j].id)&&(units[j].src.__pool||manaColors(units[j].src).length));
   if(water.size)Object.defineProperty(ids,'waterbendIds',{value:water});
+  if(water.size||convoke||improvise){
+   const usedMana=new Set(manaUnits.map(j=>units[j].id));
+   Object.defineProperty(ids,'tapPaymentIds',{value:new Set(ids.filter(id=>!usedMana.has(id)))});
+  }
   const assignments=manaUnits.map(j=>{
    const u=units[j],i=chosen.indexOf(j),same=sp(u.src).oneColor?chosen.find(k=>units[k].id===u.id&&asg[k]):undefined;
    const options=same!==undefined?[asg[same]]:sp(u.src).oneColor?[u.cols[0]]:i>=0?accepted(u,colored[i].symbol):u.cols;
@@ -6011,12 +6282,26 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   return removed;
  }
- function placeInGraveyard(s,x,cards){
+ function graveReplacements(s){
+  return s.players.flatMap((x,seat)=>x.eliminated?[]:[
+   ...hooksOf(x,'graveReplacement').map(({h})=>({seat,...h})),
+   ...x.field.filter(f=>has(f,'opp-die-exile')).map(()=>({seat,opponentCreature:true}))
+  ]);
+ }
+ function graveReplaced(rules,c,owner,controller,wasCreature){
+  return rules.some(rule=>{
+   if(rule.opponentCreature)return controller!=null&&controller!==rule.seat&&wasCreature;
+   if(rule.scope==='own'&&owner!==rule.seat||rule.scope==='opponent'&&owner===rule.seat||c.token&&!rule.tokens)return false;
+   return !rule.spellCards||/\b(Instant|Sorcery)\b/.test(sourceTypes(c).split('—')[0]);
+  });
+ }
+ function placeInGraveyard(s,x,cards,fromLibrary=false,batch){
+  const rules=graveReplacements(s),owner=s.players.indexOf(x);
   const grave=[];
   for(const c of cards){
    delete c.cipherHost;delete c.copyExileOccurrence;delete c.linkedExile;delete c.blinkExile;delete c.craftMark;delete c.airbent;delete c.exilePermission;delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;delete c.colorChanges;
    if(support(c).shuffleInstead)shuffleInstead(s,x,c);
-   else if(x.graveExileTurn===s.turn){x.exile.push(c);log(s,c.name+' is exiled.');}
+   else if(x.graveExileTurn===s.turn||graveReplaced(rules,c,owner)){x.exile.push(c);log(s,c.name+' is exiled.');}
    else{
     c.graveEntry=(s.graveEntry=(s.graveEntry||0)+1);
     grave.push(c);
@@ -6029,16 +6314,32 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    x.graveArrivals={turn:s.turn,cards:[...(x.graveArrivals?.turn===s.turn?x.graveArrivals.cards:[]),...cards]};
   }
   x.graveyard.push(...grave);
+  if(!grave.length)return;
+  if(batch){
+   const earlier=batch.get(owner)||[];
+   earlier.push(...grave);batch.set(owner,earlier);return;
+  }
+  queueGraveArrivals(s,owner,grave,fromLibrary);
+ }
+ function queueGraveArrivals(s,owner,grave,fromLibrary=false){
+  for(const {f,h} of hooksOf(s.players[owner],'graveArrival')){
+   if(h.fromLibrary&&!fromLibrary||h.key&&!(f.counters?.[h.key]>0))continue;
+   const matched=grave.filter(c=>cardMatchesSpec(c,h.spec));
+   if(!matched.length)continue;
+   const effects=h.r.effects.map(e=>e.t==='graveArrivalReturn'?{...e,cards:matched.map(c=>({id:c.id,entry:c.graveEntry}))}:e);
+   (s.tapTriggers||=[]).push({p:owner,source:f,r:{...h.r,effects}});
+  }
  }
  function withDepartingCounters(r,counters){
   return r.effects.some(e=>e.t==='transferCounters')?{...r,effects:r.effects.map(e=>e.t==='transferCounters'?{...e,counters}:e)}:r;
  }
- function leaveField(s,c,zone,keepExiled=false){
+ function leaveField(s,c,zone,keepExiled=false,replacements,graveBatch){
   if(isOn(s,c))(s.lastFieldStats||={})[fieldOccurrence(c.id,c.entrySerial)]={power:pw(c),toughness:tg(c),lifelink:has(c,'lifelink'),counters:{...c.counters}};
  const wasCre=isCreature(c),leave=support(c).onLeave||support(c).arriveAndLeave,exileIfDies=c.exileIfDies,lastCounters={...c.counters};
   const controller=s.players.findIndex(x=>x.field.includes(c)),profile=support(c),earthbends=c.earthbends||[];
   if(zone==='hand'&&controller>=0&&s.players[c.owner??controller])s.players[c.owner??controller].bouncedHomeTurn=s.turn;
   delete c.earthbends;
+  if(zone==='graveyard'&&controller>=0&&graveReplaced(replacements||graveReplacements(s),c,c.owner??controller,controller,wasCre))zone='exile';
   const observers=controller<0?[]:hooksOf(s.players[controller],'typedDeath').filter(({f,h})=>f===c&&h.self|| (f!==c||h.selfTyped)&&h.types.some(t=>permIs(c,[t]))&&(!h.subtype||subtype(c,h.subtype)));
   const deathWatch=controller<0?[]:s.players.flatMap((x,p)=>x.eliminated?[]:hooksOf(x,'permanentDeath')
    .filter(({f,h})=>(h.spec.owner!=='own'||p===controller)&&(h.spec.owner!=='opp'||p!==controller)&&
@@ -6053,7 +6354,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
-  delete c.unearthed;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
+  delete c.unearthed;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.permSubtypes;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
@@ -6064,7 +6365,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(effect.t==='stationCounters'&&effect.worker===c.id&&effect.workerEntry===c.entrySerial||
     effect.t==='mentor'&&item.card.source===c.id&&effect.entry===c.entrySerial)effect.lki=pw(c);
    else if(effect.t==='attachedEffect'&&item.card.source===c.id&&effect.entry===c.entrySerial)effect.last=attachment(s,c);
-  if(controller>=0)releaseHeld(s,c);if(zone==='graveyard'){if(profile.shuffleInstead)zone='shuffle-library';else if(profile.exileInstead||exileIfDies||wasCre&&s.players.some((x,p)=>p!==controller&&!x.eliminated&&(x.exileOpponentDeathsTurn===s.turn||x.field.some(f=>f!==c&&has(f,'opp-die-exile'))))||c.counters?.finality>0||s.players[c.owner??controller]?.graveExileTurn===s.turn)zone='exile';}if(isCreature(c)&&zone==='graveyard'){const x=s.players[controller];if(x)x.creaturesDied=x.creaturesDied?.turn===s.turn?{turn:s.turn,n:x.creaturesDied.n+1}:{turn:s.turn,n:1};s.diedThisTurn=true;s.diedCount=s.diedCount?.turn===s.turn?{turn:s.turn,n:s.diedCount.n+1}:{turn:s.turn,n:1};}const x=s.players.find(x=>x.field.includes(c));if(!x)return;delete c.warpPending;delete c.timedBoosts;delete c.attachedSubtypes;delete c.monstrous;delete c.animation;delete c.artifactAnimated;delete c.powerUps;delete c.exhaustUsed;delete c.vehicleTurnActive;delete c.classLevel;delete c.caseSolved;delete c.roomDoors;delete c.topUses;delete c.freeCastUsedTurn;delete c.attackedTurn;delete c.attacksInTurn;delete c.crimeTriggerTurn;x.leftTurn=s.turn;if(!isLand(c))s.nonlandLeftTurn=s.turn;x.field.splice(x.field.indexOf(c),1);s.attackers=s.attackers.filter(id=>id!==c.id);const dies=zone==='graveyard'&&support(c).dies,ctl=s.players.indexOf(x);const back=zone==='graveyard'&&!c.token&&isCreature(c)?(has(c,'undying')&&!(c.counters?.['+1/+1']>0)?'+1/+1':has(c,'persist')&&!(c.counters?.['-1/-1']>0)?'-1/-1':null):null;delete c.impendingCast;delete c.devotionInactive;resetPrototype(c);revealDeparture(s,c);if(!c.token){Object.assign(c,{damage:0,boost:0,tboost:0,tempKw:[],deathtouched:false,tapped:false,counters:{},sp:0,sq:0,skw:[],attachedTo:null,xPaid:0,face:0,crewed:false,renowned:false,chosenType:null,isChosen:false,chosenColor:null,notCreature:false,prepared:false});const toCmd=c.isCommander&&!keepExiled&&['graveyard','exile','library','shuffle-library'].includes(zone);const owner=s.players[c.owner??ctl];if(!toCmd&&zone==='shuffle-library')shuffleInstead(s,owner,c);else if(!toCmd&&zone==='graveyard')placeInGraveyard(s,owner,[c]);else owner[toCmd?'commandZone':zone].push(c);if(toCmd)log(s,c.name+' returns to the command zone.');}if(back){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.counters={[back]:1};c.sick=true;o.field.push(c);log(s,c.name+' returns with a '+back+' counter ('+(back==='+1/+1'?'undying':'persist')+').');entered(s,s.players.indexOf(o),c);}}
+  if(controller>=0)releaseHeld(s,c);if(zone==='graveyard'){if(profile.shuffleInstead)zone='shuffle-library';else if(profile.exileInstead||exileIfDies||wasCre&&s.players.some((x,p)=>p!==controller&&!x.eliminated&&x.exileOpponentDeathsTurn===s.turn)||c.counters?.finality>0||s.players[c.owner??controller]?.graveExileTurn===s.turn)zone='exile';}if(isCreature(c)&&zone==='graveyard'){const x=s.players[controller];if(x)x.creaturesDied=x.creaturesDied?.turn===s.turn?{turn:s.turn,n:x.creaturesDied.n+1}:{turn:s.turn,n:1};s.diedThisTurn=true;s.diedCount=s.diedCount?.turn===s.turn?{turn:s.turn,n:s.diedCount.n+1}:{turn:s.turn,n:1};}const x=s.players.find(x=>x.field.includes(c));if(!x)return;delete c.warpPending;delete c.timedBoosts;delete c.attachedSubtypes;delete c.monstrous;delete c.animation;delete c.artifactAnimated;delete c.powerUps;delete c.exhaustUsed;delete c.vehicleTurnActive;delete c.classLevel;delete c.caseSolved;delete c.roomDoors;delete c.topUses;delete c.freeCastUsedTurn;delete c.attackedTurn;delete c.attacksInTurn;delete c.crimeTriggerTurn;x.leftTurn=s.turn;if(!isLand(c))s.nonlandLeftTurn=s.turn;x.field.splice(x.field.indexOf(c),1);s.attackers=s.attackers.filter(id=>id!==c.id);const dies=zone==='graveyard'&&support(c).dies,ctl=s.players.indexOf(x);const back=zone==='graveyard'&&!c.token&&isCreature(c)?(has(c,'undying')&&!(c.counters?.['+1/+1']>0)?'+1/+1':has(c,'persist')&&!(c.counters?.['-1/-1']>0)?'-1/-1':null):null;delete c.impendingCast;delete c.devotionInactive;delete c.abilitiesLost;resetPrototype(c);revealDeparture(s,c);if(!c.token){Object.assign(c,{damage:0,boost:0,tboost:0,tempKw:[],deathtouched:false,tapped:false,counters:{},sp:0,sq:0,skw:[],attachedTo:null,xPaid:0,face:0,crewed:false,renowned:false,chosenType:null,isChosen:false,chosenColor:null,notCreature:false,prepared:false});const toCmd=c.isCommander&&!keepExiled&&['graveyard','exile','library','shuffle-library'].includes(zone);const owner=s.players[c.owner??ctl];if(!toCmd&&zone==='shuffle-library')shuffleInstead(s,owner,c);else if(!toCmd&&zone==='graveyard')placeInGraveyard(s,owner,[c],false,graveBatch);else owner[toCmd?'commandZone':zone].push(c);if(toCmd)log(s,c.name+' returns to the command zone.');}if(back){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.counters={[back]:1};c.sick=true;o.field.push(c);log(s,c.name+' returns with a '+back+' counter ('+(back==='+1/+1'?'undying':'persist')+').');entered(s,s.players.indexOf(o),c);}}
   if(leave)queueRulesTrigger(s,ctl,c,withDepartingCounters(leave,lastCounters));
   if(zone==='graveyard'&&wasCre){
    temporaryEvent(s,ctl,'death',c);
@@ -6248,7 +6549,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const byName=new Map();
    for(const c of x.field){
     if(c.faceDown||!/\bLegendary\b/.test(sourceTypes(c).split('—')[0])||c.token&&exceptions.includes('tokens'))continue;
-    const name=c.card_faces?.[c.face||0]?.name||c.name;
+    const name=permanentName(c);
     if(!byName.has(name))byName.set(name,[]);
     byName.get(name).push(c.id);
    }
@@ -6273,7 +6574,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return false;
  }
  function check(s){
-  if(s.result?.reason==='Alternative win condition')return;
+  if(s.pending?.mode==='proliferate'||s.result?.reason==='Alternative win condition')return;
   for(const [p,x] of s.players.entries())for(const c of x.field){const bc=support(c).blockCondition;if(bc)c.blockLocked=!meetsCondition(s,p,c,bc);else if(c.blockLocked)delete c.blockLocked;}
   for(const [p,x] of s.players.entries())if(!x.eliminated)for(const {f,h} of hooksOf(x,'counterThresholdExile')){
    if(!(f.counters?.[h.key]>=h.n)||s.stack.some(item=>item.card.sourceOccurrence===fieldOccurrence(f.id,f.entrySerial)&&
@@ -6305,7 +6606,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(let k=0;k<6;k++){for(const x of s.players)for(const a of x.field.slice()){const h=a.attachedTo&&attachmentHost(s,a.attachedTo);if((a.attachedTo||a.role)&&!(h&&canAttachAura(s,s.players.indexOf(x),a,h))){if(support(a).kind==='aura'||support(a).as==='permanent'&&/\bAura\b/.test(a.type_line||'')){const gone=support(a).exileInstead?' is exiled.':' goes to the graveyard.';leaveField(s,a,'graveyard');log(s,a.name+gone);}else a.attachedTo=null;}}
    for(const x of s.players)for(const c of x.field.slice()){const sg=support(c).saga;if(sg&&(c.counters?.lore||0)>=sg.last&&!s.stack.some(i=>i.card.source===c.id)&&s.pending?.ability?.source!==c.id){sacrificePermanent(s,c);log(s,c.name+' is sacrificed (final chapter).');}}
    for(const x of s.players)for(const c of x.field.slice())if(isWalker(c)&&(c.counters?.loyalty||0)<=0&&!(s.pending?.choice?.t==='empowerJace'&&s.pending.ids.includes(c.id))){leaveField(s,c,'graveyard');log(s,c.name+' has no loyalty left and goes to the graveyard.');}
-   reconcileControl(s);removeOlderRoles(s);statics(s);let died=false;
+   reconcileControl(s);removeOlderRoles(s);statics(s);let died=false;const replacements=graveReplacements(s),graveBatch=new Map();
    if(!s.pending){
     const legends=legendGroups(s);
     if(legends.length){
@@ -6313,7 +6614,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      died=true;
     }
    }
-   for(const x of s.players)for(const c of x.field.slice()){if(!isCreature(c)||!c.token&&!c.animation&&!support(c).caseCreature&&!support(c).cda?.q&&!/^-?\d+$/.test(String(c.toughness??c.card_faces?.[c.face||0]?.toughness)))continue;const t=tg(c);if(t<=0||!has(c,'indestructible')&&(c.damage>=t||c.deathtouched&&c.damage>0)&&!regenerates(s,c)){const ex=c.exileIfDies;leaveField(s,c,ex?'exile':'graveyard');log(s,c.name+(ex?' is exiled.':' dies.'));died=true;}}
+   for(const x of s.players)for(const c of x.field.slice()){if(!isCreature(c)||!c.token&&!c.animation&&!c.attachmentForm&&!support(c).caseCreature&&!support(c).cda?.q&&!/^-?\d+$/.test(String(c.toughness??c.card_faces?.[c.face||0]?.toughness)))continue;const t=tg(c);if(t<=0||!has(c,'indestructible')&&(c.damage>=t||c.deathtouched&&c.damage>0)&&!regenerates(s,c)){const ex=c.exileIfDies;leaveField(s,c,ex?'exile':'graveyard',false,replacements,graveBatch);log(s,c.name+(ex||!c.token&&s.players[c.owner??s.players.indexOf(x)].exile.includes(c)?' is exiled.':' dies.'));died=true;}}
+   for(const [seat,cards] of graveBatch)queueGraveArrivals(s,seat,cards);
    let countersRemoved=false;
    for(const x of s.players)for(const c of x.field){
     const counters=c.counters,paired=Math.min(counters?.['+1/+1']||0,counters?.['-1/-1']||0);
@@ -6334,7 +6636,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(s.players.length>2){for(let i=0;i<s.players.length&&!s.result;i++){const x=s.players[i];if(x.eliminated||!out(x))continue;const act=s.active===i;eliminate(s,i,x.life<=0?'Life reached zero':cmdOut(x)?'21 commander damage':'Ten poison counters');log(s,'Seat '+(i+1)+' loses the game.');if(s.blockQueue)s.blockQueue=s.blockQueue.filter(j=>j!==i);if(act&&!s.result&&s.phase!=='opening'){s.active=i;nextTurn(s);}}if(!s.result&&s.players[s.priority]?.eliminated){s.priority=nextPlayer(s,s.priority);s.passes=0;}return;}
   if(s.players.every(out))s.result={winner:null,reason:'Both players lost at once'};else for(let i=0;i<2;i++)if(out(s.players[i]))s.result={winner:1-i,reason:s.players[i].life<=0?'Life reached zero':cmdOut(s.players[i])?'21 commander damage':'Ten poison counters'};
  }
- const subtype=(c,t)=>c.attachedAllTypes||c.caseSolved&&support(c).caseCreature?.type===t||(c.tempSubtypes||[]).includes(t)||(c.permSubtypes||[]).includes(t)||(c.attachedSubtypes||[]).includes(t)||(c.animation?.replaceType?c.animation.type===t:c.animation?.all||c.animation?.type===t||(c.amassTypes||[]).includes(t)||has(c,'changeling')||c.isChosen&&c.chosenType===t||new RegExp('\\b'+t+'\\b').test(String(c.type_line||'').split(' // ')[0].split('—')[1]||''));
+ const subtype=(c,t)=>c.attachedAllTypes||c.caseSolved&&support(c).caseCreature?.type===t||(c.tempSubtypes||[]).includes(t)||(c.permSubtypes||[]).includes(t)||(c.attachedSubtypes||[]).includes(t)||(c.animation?.replaceType?c.animation.type===t:c.animation?.all||c.animation?.type===t||(c.amassTypes||[]).includes(t)||has(c,'changeling')||c.isChosen&&c.chosenType===t||new RegExp('\\b'+t+'\\b').test((c.attachmentForm?.typeLine||String(c.type_line||'').split(' // ')[0]).split('—')[1]||''));
  // Lords and anthems, recomputed whenever the battlefield is checked: sp/sq/skw on each creature.
  function simpleCountSpec(t){let m;const types=w=>{const k=String(w).toLowerCase().replace(/\bcards?\b/,'').trim();if(!k)return {types:[],any:false};
    const any=/ and | or /.test(k);const parts=k.split(/ and | or |, | /).filter(Boolean).map(x=>x.replace(/ies$/,'y').replace(/(?<=[a-z]{3})s$/,''));
@@ -6393,7 +6695,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^times you descended this turn$/i.test(t))return {measure:'turn-descends'};
   if(/^cards you(?:['’]ve)? discarded this turn$/i.test(t))return {measure:'turn-discards'};
   if(/^creatures? that died this turn$/i.test(t))return {measure:'turn-deaths'};
-  if(/^creatures that died under your control this turn$/i.test(t))return {measure:'turn-own-deaths'};
+  if(/^creatures? that died under your control this turn$/i.test(t))return {measure:'turn-own-deaths'};
   if(/^cards you(?:['’]ve)? drawn this turn$/i.test(t))return {measure:'turn-draws'};
   if(/^(?:the amount of )?life you(?:['’]ve)? gained this turn$/i.test(t))return {measure:'turn-gain'};
   if(/^(?:the number of )?spells you(?:['’]ve)? cast this turn$/i.test(t))return {measure:'turn-spells'};
@@ -6480,6 +6782,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  const fieldOccurrence=(id,entry)=>id+'@'+(entry??'');
  function countOf(s,x,sp,source){
   if(sp.measure==='own-hand')return x.hand.length;
+  if(sp.measure==='unlocked-doors')return x.field.reduce((sum,c)=>sum+unlockedRoomNames(c).length,0);
   if(sp.measure==='caster-spells'){
    const history=s.players[s.thatPlayer]?.castHistory;
    return history?.turn===s.turn?history.cards.filter(card=>cardMatchesSpec(card,sp.spec)).length:0;
@@ -6495,7 +6798,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='opp-more-hand')return s.players.filter(y=>y!==x&&!y.eliminated&&y.hand.length>x.hand.length).length;
   if(sp.measure==='excess')return Math.max(0,s.excessDmg||0);
   if(sp.measure==='subject-power')return source&&onField(s,source.id)?Math.max(0,pw(onField(s,source.id))):0;
-  if(sp.measure==='distinct-lands')return new Set(x.field.filter(isLand).filter(c=>!c.faceDown).map(c=>c.card_faces?.[c.face||0]?.name||c.name)).size;
+  if(sp.measure==='distinct-lands')return new Set(x.field.filter(isLand).filter(c=>!c.faceDown).map(permanentName)).size;
   if(sp.measure==='transformed')return x.field.filter(c=>c.face===1&&['transform','double_faced_token'].includes(c.layout)).length;
   if(sp.measure==='opponents-below-half')return s.players.filter(y=>!y.eliminated&&y!==x&&y.life*2<(FORMATS[s.format]?.life||20)).length;
   if(sp.measure==='named-grave'){
@@ -6576,6 +6879,38 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const is=c=>{if(sp.nonland&&isLand(c)||sp.other&&c===source||sp.color&&!colorsOf(c).includes(sp.color)||sp.colorless&&colorsOf(c).length)return false;if(!sp.types.length)return true;const tl=sp.zone==='field'&&c.card_faces?.[c.face||0]?.type_line||String(c.type_line||'').split(' // ').slice(0,c.layout==='split'?2:1).join(' ');const hit=k=>k==='creature'&&x.field.includes(c)?isCreature(c):new RegExp('\\b'+k+'\\b','i').test(tl);return sp.any?sp.types.some(hit):sp.types.every(hit);};
   const pool=sp.zone==='field'?x.field:sp.zone==='graveyard'?x.graveyard:sp.zone==='hand'?x.hand:s.players.filter(o=>o!==x).flatMap(o=>o.graveyard);return pool.filter(is).length;}
  const detainManaValue=c=>c.roomDoors!=null?manaValueOfCost(roomCosts(c)):Number(c.face&&c.layout==='modal_dfc'?manaValueOfCost(costOf(c)):c.cmc??manaValueOfCost(costOf(c)));
+ function attachmentForms(s,field){
+  const formed=[],conditional=[];
+  for(const aura of field){
+   const host=aura.attachedTo&&onField(s,aura.attachedTo),bonus=printedSupport(aura).bonus;
+   if(!host||!(bonus?.form||bonus?.conditionalForm)){delete aura.formHost;continue;}
+   if(aura.formHost!==host.id||aura.formEntry!==host.entrySerial){
+    aura.formHost=host.id;aura.formEntry=host.entrySerial;aura.formStamp=(s.continuousSerial=(s.continuousSerial||0)+1);
+   }
+   if(bonus.form)formed.push({host,form:bonus.form,loss:bonus.loseAll,stamp:aura.formStamp});
+   else conditional.push({aura,host,rule:bonus.conditionalForm,stamp:aura.formStamp});
+  }
+  for(const {host,form,loss,stamp} of formed.sort((a,b)=>a.stamp-b.stamp)){
+   const [types,subtypes='']=sourceTypes(host).split(' — ');
+   const previous=host.attachmentForm,words=types.trim().split(/\s+/);
+   const keep=form.replaceTypes?words.filter(word=>/^(Basic|Legendary|Ongoing|Snow|World)$/.test(word)):words;
+   const kind=[...new Set([...keep,...form.types])].join(' ');
+   const adds=form.add&&subtypes?subtypes.split(/\s+/):[];
+   const names=[...new Set([...adds,...(form.subtype?[form.subtype]:[])])].join(' ');
+   host.attachmentForm={typeLine:names?kind+' — '+names:kind,colors:form.colors??previous?.colors,
+    colorStamp:form.colors?stamp:previous?.colorStamp,name:form.name??previous?.name,
+    mana:loss?form.mana:previous?.mana,food:loss?form.food:previous?.food};
+   if(form.p!=null)host.fieldBase={p:form.p,q:form.q,stamp};
+  }
+  for(const {aura,host,rule,stamp} of conditional){
+   if(subtype(host,rule.type)&&s.players.some(x=>x.field.includes(aura)&&x.field.includes(host))){
+    (host.attachmentBoosts||=[]).push(rule.boost);
+   }else{
+    if((host.fieldBase?.stamp??-1)<=stamp)host.fieldBase={p:rule.p,q:rule.q,stamp};
+    (host.attachmentBlockTypes||=[]).push(rule.type);
+   }
+  }
+ }
  function fieldBaseEffects(s){
   for(const [p,x] of s.players.entries()){
    const creatures=x.field.filter(isCreature);
@@ -6600,7 +6935,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const bonus=player.field.filter(c=>{const cond=support(c).conditionalLand;return cond&&meetsCondition(s,p,c,cond);}).length;
    if(bonus)player.conditionalLandBonus=bonus;else delete player.conditionalLandBonus;
   }
-  for(const c of field){delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;delete c.attachedAllTypes;delete c.walkerGrants;}
+  for(const c of field){delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;delete c.attachedAllTypes;delete c.walkerGrants;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;c.abilitiesLost=false;}
+  attachmentForms(s,field);
+  for(const a of field)if(a.attachedTo&&printedSupport(a).bonus?.loseAll){
+   const host=onField(s,a.attachedTo);if(host)host.abilitiesLost=true;
+  }
   fieldBaseEffects(s);
   for(const a of field)if(a.attachedTo){
    const h=onField(s,a.attachedTo),grants=printedSupport(a).attachmentGrants;
@@ -6618,6 +6957,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const globalLords=s.players.flatMap(x=>x.field.flatMap(c=>(support(c).lords||[]).filter(L=>L.all||L.opponents).map(L=>[c,L])));
   for(const x of s.players){condCheck(x.field);{const rite=x.field.some(f=>support(f).rite);for(const c of x.field)c.rite=rite&&isCreature(c);}{const gm=x.field.flatMap(f=>support(f).grantMana||[]);for(const c of x.field){const cols=gm.filter(g=>g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)).map(g=>g.col);if(cols.length)c.grantCols=cols;else delete c.grantCols;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);for(const c of x.field){let p=0,q=0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[])];
+   for(const boost of c.attachmentBoosts||[]){p+=boost.p;q+=boost.q;}
    if(c.timedBoosts){
     c.timedBoosts=c.timedBoosts.filter(b=>b.combat?!['main1','main2','end','upkeep','draw','cleanup-priority'].includes(s.phase):
      !s.players[b.seat].eliminated&&(s.players[b.seat].turnsTaken||0)<b.through);
@@ -6625,13 +6965,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(Object.entries(c.detained||{}).some(([seat,until])=>!s.players[seat].eliminated&&(s.players[seat].turnsTaken||0)<until))
     kw.push('cant-attack','cant-block','cant-activate');
-  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);if(stat.types)(c.attachedSubtypes||=[]).push(...stat.types);if(stat.allTypes)c.attachedAllTypes=true;}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&!c.copiedFixedStats&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[]),...(c.timedBoosts||[]).flatMap(b=>b.lose||[])];c.abilitiesLost=false;}}
+  for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);if(stat.types)(c.attachedSubtypes||=[]).push(...stat.types);if(stat.allTypes)c.attachedAllTypes=true;}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=countOf(s,x,countBoost.spec,c);p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&!c.copiedFixedStats&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[]),...(c.timedBoosts||[]).flatMap(b=>b.lose||[])];}}
   for(const a of s.players[s.active].field){
    const bonus=a.attachedTo&&support(a).ownTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
-  for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));}}}
- const permIs=(c,ts)=>ts.some(k=>k==='snow-or-colorless-land'?isLand(c)&&(/\bSnow\b/.test(sourceTypes(c))||support(c).colors?.includes('C')||manaColors(c).includes('C')):k==='permanent'||k==='non-aura'&&!/\bAura\b/.test(sourceTypes(c).split('—')[1]||'')||k==='token'&&c.token||k==='flier'&&isCreature(c)&&has(c,'flying')||(k==='nonland'?!isLand(c):k==='creature'?isCreature(c):k==='artifact'?/\bArtifact\b/.test(sourceTypes(c).split('—')[0]):new RegExp('\\b'+k+'\\b','i').test(String(c.type_line||'').split(' // ')[0])));
+  for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));}}
+  for(const x of s.players){
+   const limits=x.field.flatMap(c=>support(c).singleBlockerGrants||[]);
+   if(limits.length)for(const c of x.field)if(isCreature(c)&&limits.some(spec=>matchesPermanent(s,c,spec)))c.skw.push('one-blocker');
+  }
+ }
+ const permIs=(c,ts)=>ts.some(k=>k==='snow-or-colorless-land'?isLand(c)&&(/\bSnow\b/.test(sourceTypes(c))||support(c).colors?.includes('C')||manaColors(c).includes('C')):k==='permanent'||k==='non-aura'&&!/\bAura\b/.test(sourceTypes(c).split('—')[1]||'')||k==='token'&&c.token||k==='flier'&&isCreature(c)&&has(c,'flying')||(k==='nonland'?!isLand(c):k==='creature'?isCreature(c):k==='artifact'?/\bArtifact\b/.test(sourceTypes(c).split('—')[0]):new RegExp('\\b'+k+'\\b','i').test(sourceTypes(c))));
  // Every legal target for a card's one target (hexproof: not by opponents).
  // A modal spell's target depends on the chosen mode.
  const entwineAll=(prof,mode)=>!!prof.entwine&&modeList(mode).length===prof.modes?.length;
@@ -6673,7 +7018,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function striveTargets(s,p,c){
   const prof=support(c);return targetsOfKind(s,p,c,prof.striveTarget||prof.target);
  }
- function targetKind(c,mode,kicked=false){const prof=support(c);return prof.modes?modalTargets(prof,mode):kicked&&prof.kickedTarget!==undefined?prof.kickedTarget:prof.target;}
+ function targetKind(c,mode,kicked=false){
+  const prof=support(c);
+  if(prof.xTarget){
+   const n=Math.min(30,Math.max(0,(c.targetX??c.xPaid??0)|0));
+   return n>0?Array(n).fill((prof.xTarget.optional?'?':'')+prof.xTarget.kind):null;
+  }
+  return prof.modes?modalTargets(prof,mode):kicked&&prof.kickedTarget!==undefined?prof.kickedTarget:prof.target;
+ }
  function fxOf(item){
   const prof=support(item.card);
   if(!prof.modes){
@@ -6743,7 +7095,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function maxX(s,p,c,target,opts){
   if(!support(c).x||c.plottedTurn!=null||opts?.warp||opts?.sneak||opts?.offer||['airbend','freeCast'].includes(opts?.alt))return 0;
+  const xTarget=support(c).xTarget;
   let limit=s.mode==='bot'&&p===1&&support(c).extraLife===XMARK?Math.min(30,s.players[p].life-1):30;
+  if(xTarget&&!xTarget.optional)limit=Math.min(limit,targetsOfKind(s,p,c,xTarget.kind).length);
   if(exileCost(c,opts)?.n===XMARK||support(c).additionalSelection?.n===XMARK)limit=Math.min(limit,extraChoices(s,p,c,opts)?.length||0);
   let x=0;
   while(x<limit){
@@ -6915,6 +7269,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return n===XMARK?(c.targetX??s.stack.find(item=>item.card===c)?.x??maxX(s,p,c)):n;
  }
  function targetsOfKind(s,p,c,kind){if(!kind)return [];const targetingSource=c.source?onField(s,c.source)||c:c;
+  if(kind.startsWith('creature-own-except:'))return targetsOfKind(s,p,c,'creature-own').filter(id=>id!==kind.slice(20));
+  if(kind==='own-attacking-alone')return s.attackers.length===1?targetsOfKind(s,p,c,'creature-own').filter(id=>s.attackers.includes(id)):[];
   if(kind==='saddle-rider'){
    const riders=targetingSource.saddleRiders?.turn===s.turn?targetingSource.saddleRiders.cards:[];
    return targetsOfKind(s,p,c,'creature').filter(id=>riders.some(r=>r.id===id&&r.entry===onField(s,id)?.entrySerial));
@@ -7011,6 +7367,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const {spec,own,opp,other}=JSON.parse(kind.slice(8)),limit=targetBound(s,p,c,spec.limit?.n);
    return s.players.flatMap((x,i)=>own&&i!==p||opp&&i===p?[]:x.graveyard.filter(card=>(!other||card.id!==(c.source||c.id))&&cardMatchesSpec(card,spec,limit)).map(card=>card.id));
   }
+  if(kind==='gy-own-adventure')return s.players[p].graveyard.filter(card=>card.card_faces?.length&&
+   (card.layout==='adventure'||card.card_faces.some(face=>/\bAdventure\b/.test(face.type_line||'')))).map(card=>card.id);
   if(kind.startsWith('gy-')){const own=kind.startsWith('gy-own'),opp=kind.startsWith('gy-opp'),want=kind.endsWith('creature')?c2=>isCreature(c2):kind.endsWith('perm')?c2=>permanentCard(c2):kind.endsWith('nonlandperm')?c2=>permanentCard(c2)&&!isLand(c2):kind.endsWith('spell')?spellCard:kind.endsWith('sorcery')?c2=>/\bSorcery\b/.test(String(c2.type_line||'').split(' // ')[0]):/-(artifact|enchantment|land)$/.test(kind)?c2=>new RegExp('\\b'+kind.split('-').pop()+'\\b','i').test(c2.type_line||''):()=>true;return s.players.flatMap((x,i)=>own&&i!==p||opp&&i===p?[]:x.graveyard.filter(want).map(g=>g.id));}
   if(kind.startsWith('perm-own:')){
    const ts=kind.slice(9).split(',');return s.players[p].field.filter(t=>!has(t,'shroud')&&!proFrom(t,c.source?onField(s,c.source)||c:c)&&permIs(t,ts)).map(t=>t.id);
@@ -7049,7 +7407,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const rule of x.nextSpellDiscounts||[])if(nextDiscountMatches(rule,c))
    n+=rule.affinity?countOf(s,x,rule.affinity,c):rule.n;
   for(const {f,h} of hooksOf(x,'affinityGrant'))if(castMatches(h.kind,c,kicked))n+=countOf(s,x,h.count,f);
-  for(const y of s.players)for(const f of y.field){const r=support(f).reduce;if(!r||y!==x&&!r.all||r.otherOwner&&(c.ownerSeat??c.owner??p)===p||r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))continue;if(r.words&&!r.words.some(w=>new RegExp('\\b'+w+'\\b').test(c.type_line||'')))continue;if((r.color?cardColors(c).includes(r.color):castMatches(r.kind,c,false)&&!(r.pow&&!(Number(c.power)>=r.pow))))n+=r.n*(r.count?countOf(s,y,r.count,f):1);}return n;}
+  for(const [seat,y] of s.players.entries())for(const f of y.field){
+   const r=support(f).reduce;
+   if(!r||y!==x&&!r.all||r.otherOwner&&(c.ownerSeat??c.owner??p)===p||
+    r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
+    r.when&&(s.active===seat)!==(r.when==='your turn'))continue;
+   if(r.subtypes&&(prof.isAdventure||prof.isPrep||c.faceDown||!r.subtypes.some(kind=>subtype(c,kind))))continue;
+   if(r.words&&!r.words.some(w=>new RegExp('\\b'+w+'\\b').test(c.type_line||'')))continue;
+   const matches=r.color?cardColors(c).includes(r.color):castMatches(r.kind,c,false)&&!(r.pow&&!(Number(c.power)>=r.pow));
+   if(matches)n+=r.n*(r.count?countOf(s,y,r.count,f):1);
+  }
+  return n;
+ }
  function hasConvoke(s,p,c){return support(c).convoke||isCreature(c)&&s.players[p].field.some(f=>support(f).grantsCreatureConvoke);}
  function costFor(s,p,c,target,opts){if(!opts?.alt&&!['flashback','granted-flashback'].includes(opts?.grave)&&support(c).freeCmd&&s.players[p]?.field.some(f=>f.isCommander))return '';return manaPaymentPlan(s,p,c,target,opts).cost;}
  function topPermission(s,p,c){
@@ -7100,19 +7469,20 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const markers=(c.exilePermission?.anyMana&&impulsePlayable(s,c,p)?'{any-type}':'')+(bend?'{waterbend:'+bend+'}':'')+
    (hasConvoke(s,p,c)?'{convoke}':'')+(prof.improvise?'{improvise}':'')+
    (prof.isAdventure||c.faceDown?s.players[p]?.field.some(f=>support(f).spendOnly==='powerstone')?'{for:!}':'':
-    (prof.adamantColor||s.players[p]?.field.some(f=>support(f).spendOnly))?'{for:'+c.id+'}':'');
+    (prof.adamantColor||s.players[p]?.field.some(f=>support(f).spendOnly)||prof.room&&s.players[p].pool?.some(u=>u.restriction==='room'))?'{for:'+c.id+'}':'');
   return {cost:delve.cost+markers,delve:delve.n};
  }
  function delveCards(s,p,c){const rank=g=>(/\bLand\b/.test(g.type_line||'')?0:support(g).flashback||g.layout==='transform'?3:/\bCreature\b/.test(g.type_line||'')?2:1);return s.players[p].graveyard.filter(g=>g.id!==c.id).slice().sort((a,b)=>rank(a)-rank(b));}
  function delved(s,p,c,cost){if(!support(c).delve)return {cost,n:0};let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});const n=Math.min(gen,delveCards(s,p,c).length);return {cost:(gen-n?'{'+(gen-n)+'}':'')+rest,n};}
  function cardColors(c){
-  const printed=c.abilityProfile?.fusedColors||printedOrAnimatedColors(c);
+  const form=c.attachmentForm,formColors=form?.colors&&form.colorStamp>=(c.animation?.stamp||0);
+  const printed=formColors?form.colors:c.abilityProfile?.fusedColors||printedOrAnimatedColors(c);
   const colors=c.animation?.colors?.length||!c.copiedAddedColors?printed:[...new Set([...printed,...c.copiedAddedColors])];
-  const after=c.animation?.colors?.length?c.animation.stamp||0:0;
+  const after=formColors?form.colorStamp:c.animation?.colors?.length?c.animation.stamp||0:0;
   return (c.colorChanges||[]).reduce((current,change)=>change.stamp<=after?current:
    change.add?[...new Set([...current,...change.colors])]:change.colors,colors);
  }
- const colorsOf=c=>{const k=cardColors(c);return k.length?k:(c.colors||[]).filter(x=>ANY_COLOR.includes(x));};
+ const colorsOf=c=>{const k=cardColors(c);return k.length||c.attachmentForm?.colors?k:(c.colors||[]).filter(x=>ANY_COLOR.includes(x));};
  const isRoomCard=c=>c.layout==='split'&&c.card_faces?.every(face=>face.type_line==='Enchantment — Room');
  const unlockedRoomNames=c=>isRoomCard(c)?c.card_faces.filter((_,i)=>(c.roomDoors||0)&(1<<i)).map(face=>face.name):[];
  const roomCosts=c=>c.card_faces.filter((f,i)=>c.roomDoors&(1<<i)).map(f=>f.mana_cost).join('');
@@ -7179,7 +7549,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function canUnlock(s,p,c,door){
   const x=s.players[p],room=c&&support(c).room,chosen=room?.doors[door];
   return !!(chosen&&Number.isInteger(door)&&!(c.roomDoors&(1<<door))&&x.field.includes(c)&&!s.result&&!s.pending&&
-   s.priority===p&&sorceryTime(s,p)&&payment(x,chosen.cost));
+   s.priority===p&&sorceryTime(s,p)&&payment(x,chosen.cost+'{for:room-unlock}'));
  }
  function doorOpened(s,p,c,door){
   const prof=support(c),chosen=prof.room.doors[door];c.roomDoors=(c.roomDoors||0)|(1<<door);
@@ -7191,7 +7561,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function unlock(s,p,id,door){
   const x=s.players[p],c=x.field.find(f=>f.id===id);
   if(!canUnlock(s,p,c,door))throw Error('You cannot unlock that door now.');
-  const cost=support(c).room.doors[door].cost;spend(s,x,payment(x,cost),cost);doorOpened(s,p,c,door);check(s);
+  const cost=support(c).room.doors[door].cost+'{for:room-unlock}';spend(s,x,payment(x,cost),cost);doorOpened(s,p,c,door);check(s);
  }
  function plot(s,p,id){
   const x=s.players[p],c=x.hand.find(f=>f.id===id);
@@ -7291,7 +7661,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    canCastNow(s,p,view)&&payment(x,costFor(s,p,view,null,{faceDown:true})));
  }
  function turnUpOptions(s,p,c){
-  if(!c?.hiddenFace||!s.players[p].field.includes(c)||s.priority!==p||s.pending||s.result||
+  if(!c?.hiddenFace||has(c,'cant-turn-up')||!s.players[p].field.includes(c)||s.priority!==p||s.pending||s.result||
    ['opening','attack','block','discard'].includes(s.phase)||p!==s.active&&s.players[s.active].field.some(f=>support(f).preventOpponentTurnUp))return [];
   const original=c.hiddenFace,options=[support(original).conceal],mana=original.card_faces?.[0]?.mana_cost??original.mana_cost;
   if(['manifest','cloak'].includes(c.faceDownMode)&&/\bCreature\b/.test(original.card_faces?.[0]?.type_line||original.type_line||'')&&mana)
@@ -7429,13 +7799,22 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    for(let i=0;i<(h.batch?1:n);i++)(s.tapTriggers||=[]).push({p,source:c,r:bindEvent(h.r,null,h.batch?n:1,null)});
   }
  }
- function addCounters(s,c,adds){
+ function effectCounterMultiplier(controller,c,entryEvent=c.addingEntryCounters?c.incomingEvent:null){
+  return controller?2**hooksOf(controller,'doubleEffectCounters').filter(({f})=>
+   entryEvent==null||f!==c&&f.incomingEvent!==entryEvent).length:1;
+ }
+ function multipliedCounters(adds,multiplier){
+  return multiplier===1?adds:Object.fromEntries(Object.entries(adds).map(([kind,n])=>[kind,n>0?n*multiplier:n]));
+ }
+ function addCounters(s,c,adds,asEffect=true){
+  if(has(c,'cant-put-counters'))adds=Object.fromEntries(Object.entries(adds||{}).filter(([,n])=>n<0));
+  const controller=Object.values(adds||{}).some(n=>n>0)?s.players.find(player=>player.field.includes(c)):null;
   if(adds?.['+1/+1']>0){
-   const controller=s.players.find(player=>player.field.includes(c));
    const extra=controller?hooksOf(controller,'extraPlusCounter').filter(({f,h})=>
     (!c.addingEntryCounters||f.incomingEvent!==c.incomingEvent)&&(!h.creature||isCreature(c))).length:0;
    if(extra)adds={...adds,'+1/+1':adds['+1/+1']+extra};
   }
+  if(asEffect&&controller)adds=multipliedCounters(adds,effectCounterMultiplier(controller,c));
   c.counters||={};
   for(const [kind,n] of Object.entries(adds||{}))c.counters[kind]=(c.counters[kind]||0)+n;
   addedCounters(s,c,adds);
@@ -7530,7 +7909,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    source.id===lock.id&&source.entrySerial===lock.entry));
  }
  function untapPermanent(s,c,step=false){
-  if(c.tapped&&untapLocked(s,c,step))return false;
+  if(c.tapped&&(has(c,'cant-untap')||untapLocked(s,c,step)))return false;
   if(c.tapped&&c.counters?.stun>0){c.counters.stun--;return false;}
   if(c.tapped){
    for(const [p,x] of s.players.entries())for(const source of x.field)if(source.attachedTo===c.id)
@@ -7538,16 +7917,26 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   c.tapped=false;return true;
  }
- function tapPermanent(s,p,c,actor=p){
+ function tapGroup(s,p,cards,actor=p,batch=new Set(),reason=null){
+  for(const c of cards)tapPermanent(s,p,c,actor,batch,reason);
+ }
+ function tapPermanent(s,p,c,actor=p,batch=null,reason=null){
   if(c.tapped)return;
   const first=c.tappedOnTurn!==s.turn;c.tappedOnTurn=s.turn;
   c.tapped=true;attachedTapOrDamage(s,c,false);
-  for(const h of support(c).hooks||[])if(h.on==='selfTap'&&(!h.own||s.active===p)&&(!h.counter||c.counters?.[h.counter]>0)&&
+  for(const h of support(c).hooks||[])if(h.on==='selfTap'&&(!h.tapReason||h.tapReason===reason)&&
+   (!h.own||s.active===p)&&(!h.counter||c.counters?.[h.counter]>0)&&
    (!h.r.cond||meetsCondition(s,p,c,h.r.cond))){
    const seen=c.onceTapRules||={};
    if(h.once&&seen[h.r.text]===s.turn)continue;
    if(h.once)seen[h.r.text]=s.turn;
    (s.tapTriggers||=[]).push({p,source:c,r:h.r});
+  }
+  if(isCreature(c))for(const {f,h} of hooksOf(s.players[p],'friendlyTapBatch')){
+   if(h.nontoken&&c.token||h.type&&!subtype(c,h.type))continue;
+   const key=f.id+'|'+h.r.text;
+   if(batch?.has(key))continue;
+   batch?.add(key);(s.tapTriggers||=[]).push({p,source:f,r:h.r});
   }
   if(first&&s.active===p&&isCreature(c))for(const {f,h} of hooksOf(s.players[p],'firstFriendlyTap'))
    (s.tapTriggers||=[]).push({p,source:f,r:{text:h.text,effects:[{t:'untapTarget',eventSubject:true,subjectId:c.id,subjectEntry:c.entrySerial}]}});
@@ -7569,14 +7958,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    (s.tapTriggers||=[]).push({p,source:f,r:h.r});
  }
  function spend(s,x,ids,cost){
-  const p=s.players.indexOf(x);
+  const p=s.players.indexOf(x),tapBatch=ids.tapPaymentIds?new Set():null;
   if(ids.lifePaid){loseLife(s,x,ids.lifePaid);log(s,(p?who(s,p)+' pays ':'You pay ')+ids.lifePaid+' life for Phyrexian mana.');}
   cost=ids.manaCost??cost;
   if(cost!==undefined){const n=painFrom(x,ids,cost);if(n){const dealt=damagePlayer(s,p,n);if(dealt)log(s,(p?who(s,p)+' takes ':'You take ')+dealt+' damage from painlands.');}}
   for(const id of ids){
    if(String(id).startsWith('pool-')){x.pool=(x.pool||[]).filter(u=>u.id!==id);continue;}
    const f=x.field.find(c=>c.id===id);if(!f)continue;
-   tapPermanent(s,p,f);
+   tapPermanent(s,p,f,p,ids.tapPaymentIds?.has(id)?tapBatch:null);
    if(ids.waterbendIds?.has(id))continue;
    if(ids.chargeUses?.includes(id))f.counters.charge--;
    if(ids.manaDamageIds?.has(id)){
@@ -7753,7 +8142,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(casualty&&(casualty===kickerVictim||ec==='sacrifice'&&extraPicks.includes(casualty.id)))throw Error('Choose a different creature for each sacrifice cost.');
   if(ec==='sacrifice'&&kickerVictim&&extraPicks.includes(kickerVictim.id))
    throw Error('Choose a different permanent for each sacrifice cost.');
-  const mode=prof.modes?opts?.mode:null,kicked=!!(opts?.kicked&&prof.kicker),tk=targetKind(c,mode,kicked);
+  const mode=prof.modes?opts?.mode:null,kicked=!!(opts?.kicked&&prof.kicker),tk=targetKind(prof.xTarget?{...c,targetX:X}:c,mode,kicked);
+  if(prof.xTarget&&!tk&&[].concat(target||[]).some(Boolean))throw Error('Choose no targets when X is zero.');
+  if(prof.xTarget?.optional&&tk){const picks=[].concat(target||[]);target=picks.length<=X?[...picks,...Array(X-picks.length).fill(null)]:picks;}
   if(prof.modes){
    const limit=modeLimit(s,p,c);
    if(!modesOk(prof,mode,kicked,limit))throw Error('Choose '+(limit===1?'a mode':prof.pick?.[0]===2&&limit===2?'two modes':'one or more modes')+'.');
@@ -7812,7 +8203,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(beheld)beholdDragon(s,p,beheld);
   if(freeSource&&support(freeSource).freeCastGrant?.once)freeSource.freeCastUsedTurn=s.turn;
   expend(s,p,pay.manaSpent);spend(s,x,pay,cost);
-  for(const creature of conspirators)tapPermanent(s,p,creature);
+  if(conspirators.length)tapGroup(s,p,conspirators);
   if(dn){const ex=delveCards(s,p,c).slice(0,dn);x.exile.push(...removeFromGraveyard(s,x,ex));log(s,(p?who(s,p)+' exiles ':'You exile ')+dn+' card'+(dn>1?'s':'')+' from the graveyard (delve).');}if(ec==='discard'&&pick!=='pay-life')doDiscard(s,p,extraPicks);if(extraLife){loseLife(s,x,extraLife);log(s,(p?who(s,p)+' pays ':'You pay ')+extraLife+' life.');}if(ec==='sacrifice')sacrificeGroup(s,p,extraPicks);
   if(casualty){sacrificePermanent(s,casualty);log(s,casualty.name+' is sacrificed (Casualty).');}
   if(evidence)exileEvidence(s,p,evidence);
@@ -7847,7 +8238,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(beamReturn){leaveField(s,beamReturn,'hand');log(s,beamReturn.name+' returns to its owner’s hand (Beam me up).');}
   if(helper)tapPermanent(s,p,helper);
-  for(const ally of contributors)tapPermanent(s,p,ally);
+  if(contributors.length)tapGroup(s,p,contributors,p,new Set(),'teamwork');
   if(returning){leaveField(s,returning,'hand');log(s,returning.name+' returns to its owner’s hand (sneak).');}
   const giftTo=kicked&&prof.optCost?.startsWith('gift-')?nextPlayer(s,p):null;
   const fromCmd=!fb&&!!x.commandZone?.includes(c);
@@ -8113,7 +8504,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // What a resolving spell or "enters" ability does.
  function gainLife(s,p,n){if(n<=0||s.players[p].noLifeGainTurn===s.turn||playerAuraRules(s,p,'noLifeGain').length||s.players.some((x,seat)=>!x.eliminated&&
   hooksOf(x,'lifeGainRestriction').some(({h})=>!h.scope||h.scope==='own'&&seat===p||h.scope==='opp'&&seat!==p)))return;n+=s.players[p].field.reduce((k,f)=>k+(has(f,'gain-plus-one')?1:0),0);n*=2**s.players[p].field.reduce((k,f)=>k+(has(f,'double-gain')?1:0),0);const x=s.players[p];x.life+=n;playerEvent(s,'gain',p,n,{first:x.lifeGained?.turn!==s.turn});x.lifeGained={turn:s.turn,n:(x.lifeGained?.turn===s.turn?x.lifeGained.n:0)+n};s.gainDepth=(s.gainDepth||0)+1;if(s.gainDepth<40)for(const {f,h} of hooksOf(s.players[p],'youGain')){const opp=s.players.map((y,j)=>j!==p&&!y.eliminated?j:null).filter(j=>j!==null);for(const j of h.who==='each'?opp:opp.slice(0,1).map(()=>s.players.length>2?nextPlayer(s,p):opp[0])){loseLife(s,s.players[j],n);log(s,f.name+': '+(j?who(s,j)+' loses ':'you lose ')+n+' life.');}}s.gainDepth--;for(const {f,h} of hooksOf(x,'youGainFixed'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});for(const c of s.players[p].field)if(support(c).lifegain){addCounters(s,c,{'+1/+1':1});}}
- function mill(s,p,n){const x=s.players[p],cards=x.library.splice(0,n);placeInGraveyard(s,x,cards);if(cards.length)log(s,(p?who(s,p)+' mills ':'You mill ')+cards.length+'.');return cards;}
+ function mill(s,p,n){const x=s.players[p],cards=x.library.splice(0,n);placeInGraveyard(s,x,cards,true);if(cards.length)log(s,(p?who(s,p)+' mills ':'You mill ')+cards.length+'.');return cards;}
  // SCRY / SURVEIL: look at the top cards and choose which go to the bottom (scry) or graveyard (surveil). The practice
  // opponent decides at once; you get a pick screen, and the rest of the spell finishes after it.
  function look(s,p,e,source,rest,target){
@@ -8126,7 +8517,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const {f,h} of hooksOf(s.players[p],'libraryLook'))if(!h.mode||h.mode===mode)
    (s.tapTriggers||=[]).push({p,source:f,r:h.r});
  }
- function finishLook(s,p,mode,away){libraryLookEvent(s,p,mode);const x=s.players[p];const moved=x.library.filter(c=>away.includes(c.id));x.library=x.library.filter(c=>!away.includes(c.id));if(mode==='scry')x.library.push(...moved);else placeInGraveyard(s,x,moved);log(s,(p?who(s,p)+' ':'You ')+(mode==='scry'?'scried ':mode==='explore'?'put ':'surveilled ')+moved.length+' card'+(moved.length===1?'':'s')+(mode==='scry'?' to the bottom.':' into the graveyard.'));}
+ function finishLook(s,p,mode,away){libraryLookEvent(s,p,mode);const x=s.players[p];const moved=x.library.filter(c=>away.includes(c.id));x.library=x.library.filter(c=>!away.includes(c.id));if(mode==='scry')x.library.push(...moved);else placeInGraveyard(s,x,moved,true);log(s,(p?who(s,p)+' ':'You ')+(mode==='scry'?'scried ':mode==='explore'?'put ':'surveilled ')+moved.length+' card'+(moved.length===1?'':'s')+(mode==='scry'?' to the bottom.':' into the graveyard.'));}
  // DISCARD: the practice opponent throws away its most expensive cards; you pick yours on a pick screen, then the
  // rest of the effect finishes. Returns true when it is waiting for you.
  function botDiscard(x,n){const lands=x.field.filter(isLand).length;return x.hand.slice().sort((a,b)=>(isLand(a)?(lands>=5?99:-1):Number(b.cmc||0))-(isLand(b)?(lands>=5?99:-1):Number(a.cmc||0))).slice(0,n).map(c=>c.id).reverse();}
@@ -8175,12 +8566,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const [k,q] of who.entries()){
    const x=s.players[q],hand=x.hand.filter(c=>(!rule.spec||cardMatchesSpec(c,rule.spec))&&(!rule.ids||rule.ids.includes(c.id)));
    const m=Math.min(n??hand.length,hand.length),alternate=rule.alternative&&m>1?hand.filter(c=>cardMatchesSpec(c,rule.alternative)):[];
-   if(!m){if(rule.drawShort)draw(s,p);if(rule.recruit||rule.discardReward||rule.discardTrigger){apply(s,p,source,[...discardFollowup(s,p,source,rule,[]),...rest],target);return true;}continue;}
+   if(!m){if(rule.drawShort)draw(s,p);for(let i=0;i<(rule.drawExtra||0)&&!s.result;i++)draw(s,q);if(rule.recruit||rule.discardReward||rule.discardTrigger){apply(s,p,source,[...discardFollowup(s,p,source,rule,[]),...rest],target);return true;}continue;}
    if(s.mode==='bot'&&q===1||!rule.optional&&m===hand.length&&!alternate.length){
     const picks=alternate.length?botDiscard({...x,hand:alternate},1):m===hand.length?hand.map(c=>c.id):botDiscard({...x,hand},m);
     doDiscard(s,q,picks);
     if(rule.recruit||rule.discardReward||rule.discardTrigger){apply(s,p,source,[...discardFollowup(s,p,source,rule,hand.filter(c=>picks.includes(c.id))),...rest],target);return true;}
-    if(rule.drawDiscarded)for(let i=0;i<m;i++)draw(s,q);
+    if(rule.drawDiscarded)for(let i=0;i<picks.length+(rule.drawExtra||0)&&!s.result;i++)draw(s,q);
     continue;
    }
    s.pending={kind:'look',mode:'discard',n:m,name:source.name+' · discard',controller:q,caster:p,ids:hand.map(c=>c.id),
@@ -8300,7 +8691,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(searchZones(e).includes('library'))x.library=shuffled(x.library,()=>shuffleRandom(s));
   if(e.to==='top')x.library.unshift(...got);
-  if(e.to==='gy')placeInGraveyard(s,x,got);
+  if(e.to==='gy')placeInGraveyard(s,x,got,searchZones(e).length===1&&searchZones(e)[0]==='library');
   for(const c of got)log(s,(p?who(s,p)+' puts ':'You put ')+(e.to==='top'?'a card on top of '+(p?'its':'your')+' library.':c.name+' into '+(p?'its':'your')+' graveyard.'));
   enterGroup(s,p,arrivals);
   return false;
@@ -8362,14 +8753,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const ordered=order?.length?order.map(id=>rest.find(c=>c.id===id)).filter(Boolean):e.bottom==='random'?shuffled(rest,()=>shuffleRandom(s)):rest;
   const set=new Set(L.shown);x.library=x.library.filter(c=>!set.has(c.id));
   if(e.keepOnDecline&&!picked.length&&L.ids.length)x.library.unshift(...rest);
-  else if(e.bottom==='gy')placeInGraveyard(s,x,rest);
+  else if(e.bottom==='gy')placeInGraveyard(s,x,rest,true);
   else if(e.bottom==='hand')x.hand.push(...rest);
   else if(e.bottom==='top')x.library.unshift(...rest);
   else x.library.push(...ordered);
   if(e.bottom==='shuffle')x.library=shuffled(x.library,()=>shuffleRandom(s));
   if(e.to==='top')x.library.unshift(...picked);
   else if(e.to==='hand')x.hand.push(...picked);
-  else if(e.to==='gy')placeInGraveyard(s,x,picked);
+  else if(e.to==='gy')placeInGraveyard(s,x,picked,true);
   else if(e.to==='exile'||e.to==='plot'){
    x.exile.push(...picked);
    if(e.to==='plot')for(const card of picked)markPlotted(s,p,card);
@@ -8401,13 +8792,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(picked.length&&!['manifest','cloak'].includes(e.to))log(s,(p?who(s,p)+' takes ':'You take ')+(e.shown||e.reveal||e.to!=='hand'?picked.map(c=>c.name).join(', '):picked.length+' card'+(picked.length===1?'':'s'))+'.');
   const fallback=picked.length?[]:(e.onEmpty||[]).flatMap(effect=>effect.self?
    L.source.entry!=null?[{...effect,entry:L.source.entry}]:[]:[effect]);
-  apply(s,p,L.source,[...fallback,...L.rest],L.target);check(s);
+  const after=e.proliferateShortfall?[{t:'repeatProliferate',n:Math.max(0,e.max-picked.length)}]:[];
+  apply(s,p,L.source,[...after,...fallback,...L.rest],L.target);check(s);
  }
  function startTopSelection(s,p,e,source,rest,target){
   const x=s.players[p],stop=e.untilSpec?x.library.findIndex(c=>cardMatchesSpec(c,e.untilSpec)):-1;
   const n=e.untilSpec?(stop<0?x.library.length:stop+1):e.dynamic?x.field.filter(c=>permIs(c,[e.dynamic])).length*e.times:e.n;
   const top=x.library.slice(0,n);
-  if(!top.length&&!e.onEmpty)return false;
+  if(!top.length&&!e.onEmpty&&!e.proliferateShortfall)return false;
   if(e.afterLife&&x.lifeGained?.turn===s.turn)e=e.afterLife;
   const eligible=top.filter(c=>topEligible(c,e)),max=Math.min(e.max??Infinity,eligible.length),min=e.optional?0:max;
   const L={kind:'look',mode:'selectTop',controller:p,ids:eligible.map(c=>c.id),shown:top.map(c=>c.id),min,max,budget:e.total,selection:e,destination:e.to,
@@ -8466,7 +8858,46 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else doDiscard(s,q,[id]);
   return card;
  }
+ const playerCounterKinds=['poison','energy','rad','experience'];
+ function countersOn(value){
+  return Object.keys(value.counters||{}).filter(key=>value.counters[key]>0);
+ }
+ function proliferateChoices(s){
+  const choices=[];
+  for(const [seat,x] of s.players.entries()){
+   if(x.eliminated)continue;
+   for(const c of x.field)if(countersOn(c).length)choices.push({id:c.id,label:c.name});
+   const kinds=playerCounterKinds.filter(key=>x[key]>0);
+   if(kinds.length)choices.push({id:'player'+seat,label:who(s,seat)+' ('+kinds.join(', ')+')'});
+  }
+  return choices;
+ }
+ function proliferateSelected(s,p,ids){
+  for(const id of ids){
+   const seat=seatOfTarget(id);
+   if(seat!=null){
+    const x=s.players[seat];
+    for(const key of playerCounterKinds)if(x[key]>0)x[key]++;
+   }else{
+    const c=onField(s,id);
+    if(c)addCounters(s,c,Object.fromEntries(countersOn(c).map(key=>[key,1])));
+   }
+  }
+  log(s,p?who(s,p)+' proliferates.':'You proliferate.');
+ }
+ function planeswalkerTypeCount(x){
+  return new Set(x.field.flatMap(c=>isWalker(c)?(sourceTypes(c).split('—')[1]||'').trim().split(/\s+/).filter(Boolean):[])).size;
+ }
  function lookDone(s,p,away){const L=s.pending;if(!L||L.kind!=='look'||L.controller!==p)throw Error('Nothing to look at.');if(!Array.isArray(away)||away.some(id=>!L.ids.includes(id)))throw Error('Choose from the cards you are looking at.');
+  if(L.mode==='proliferate'){
+   if(new Set(away).size!==away.length)throw Error('Choose each permanent or player only once.');
+   s.pending=null;proliferateSelected(s,p,away);apply(s,p,L.source,L.rest,L.target);check(s);return;
+  }
+  if(L.mode==='openingPermanent'){
+   if(away.length>1)throw Error('Choose one permanent or finish opening decisions.');
+   if(away.length)putOpeningPermanent(s,p,away[0]);
+   s.pending=null;openingPermanents(s,away.length?L.seats:L.seats.slice(1));return;
+  }
   if(L.mode==='legendKeep'){
    if(away.length!==1)throw Error('Choose one legendary permanent to keep.');
    s.pending=null;
@@ -8617,7 +9048,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(L.mode==='tax'){s.pending=null;const x=s.players[p],cost='{'+L.n+'}',f=onField(s,L.source);if(away.includes('pay')&&payment(x,cost)){spend(s,x,payment(x,cost),cost);log(s,(p?who(s,p)+' pays ':'You pay ')+cost+'.');}else if(f)apply(s,L.owner,f,(support(f).hooks||[]).find(h=>h.on==='oppCast').effects,null);taxStep(s,p,L.more||[]);check(s);return;}
   if(L.mode==='putback'||L.mode==='arrange'){if(L.mode==='putback'?away.length!==L.n||new Set(away).size!==L.n:away.length&&away.length!==L.n||!away.length&&!L.shuffle)throw Error(L.mode==='putback'?'Choose '+L.n+' card'+(L.n>1?'s':'')+' to put back.':'Put all '+L.n+' cards in order'+(L.shuffle?', or none to shuffle.':'.'));s.pending=null;if(L.mode==='putback')finishPutBack(s,p,away,L.to);else finishArrange(s,p,L,away);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};apply(s,p,src,L.rest,L.target);check(s);return;}
-  if(L.mode==='discard'){if(new Set(away).size!==away.length||(L.optional?away.length>L.n:away.length!==L.n)&&!(away.length===1&&(L.alternateIds?.includes(away[0])||L.creatureAlternative&&s.players[p].hand.some(c=>c.id===away[0]&&isCreature(c)))))throw Error('Choose '+L.n+' card'+(L.n>1?'s':'')+' to discard.');s.pending=null;const cards=away.map(id=>s.players[p].hand.find(c=>c.id===id)).filter(Boolean);doDiscard(s,p,away);if(L.discardRule?.drawDiscarded)for(let i=0;i<cards.length;i++)draw(s,p);if(L.connive)conniveDone(s,onField(s,L.connive),cards[0]);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};if(!discardStep(s,L.caster,L.who,L.count,src,L.rest,L.target,L.discardRule)){apply(s,L.caster,src,[...discardFollowup(s,L.caster,src,L.discardRule||{},cards),...L.rest],L.target);check(s);}return;}
+  if(L.mode==='discard'){if(new Set(away).size!==away.length||(L.optional?away.length>L.n:away.length!==L.n)&&!(away.length===1&&(L.alternateIds?.includes(away[0])||L.creatureAlternative&&s.players[p].hand.some(c=>c.id===away[0]&&isCreature(c)))))throw Error('Choose '+L.n+' card'+(L.n>1?'s':'')+' to discard.');s.pending=null;const cards=away.map(id=>s.players[p].hand.find(c=>c.id===id)).filter(Boolean);doDiscard(s,p,away);if(L.discardRule?.drawDiscarded)for(let i=0;i<cards.length+(L.discardRule.drawExtra||0)&&!s.result;i++)draw(s,p);if(L.connive)conniveDone(s,onField(s,L.connive),cards[0]);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};if(!discardStep(s,L.caster,L.who,L.count,src,L.rest,L.target,L.discardRule)){apply(s,L.caster,src,[...discardFollowup(s,L.caster,src,L.discardRule||{},cards),...L.rest],L.target);check(s);}return;}
   s.pending=null;finishLook(s,p,L.mode,away);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};apply(s,p,src,L.rest,L.target);check(s);}
  const inGy=(s,id)=>{for(const x of s.players){const c=x.graveyard.find(g=>g.id===id);if(c)return {x,c};}return null;};
  function markSaddled(s,mount,riders=[]){
@@ -8842,7 +9273,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function finishHiddenBorrow(s,p,seat,rule,id){
   const x=s.players[seat],shown=x.library.slice(0,rule.n),card=shown.find(c=>c.id===id);
   if(!card)return;
-  if(rule.restToGrave){x.library.splice(0,shown.length);placeInGraveyard(s,x,shown.filter(c=>c!==card));}
+  if(rule.restToGrave){x.library.splice(0,shown.length);placeInGraveyard(s,x,shown.filter(c=>c!==card),true);}
   else x.library.splice(x.library.indexOf(card),1);
   card.exilePermission={seat:p,hidden:true,duration:'indefinite',spellOnly:rule.spellOnly,anyMana:rule.anyMana};
   x.exile.push(card);
@@ -9059,6 +9490,29 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(c&&id==='untap')untapPermanent(s,c);
    apply(s,p,L.source,L.rest,L.allTargets??L.target);return;
   }
+  if(L.choice.t==='powerDifference'){
+   const choice={...L.choice,picks:[...(L.choice.picks||[]),id]};
+   apply(s,p,L.source,[choice,...L.rest],L.target);
+   return;
+  }
+  if(L.choice.t==='distributeStun'){
+   const e=L.choice;
+   apply(s,p,L.source,[{...e,n:e.n-1,picks:[...(e.picks||[]),id]},...L.rest],L.target);
+   return;
+  }
+  if(L.choice.t==='recoverOrUnlock'){
+   const [action,cardId,door]=JSON.parse(id),x=s.players[p];
+   if(action==='unlock'){
+    const room=x.field.find(c=>c.id===cardId);
+    if(room&&support(room).room?.doors[door]&&!(room.roomDoors&(1<<door)))doorOpened(s,p,room,door);
+   }else{
+    const card=x.graveyard.find(c=>c.id===cardId);
+    if(card&&cardMatchesSpec(card,L.choice.spec)){x.hand.push(...removeFromGraveyard(s,x,[card]));log(s,card.name+' returns to hand.');}
+   }
+   if(s.pending){if(L.rest.length)(s.castContinuations||=[]).push({p,source:L.source,rest:L.rest,target:L.target});}
+   else apply(s,p,L.source,L.rest,L.target);
+   return;
+  }
   if(L.choice.t==='recoverCreature'){
    const y=s.players[p],i=y.graveyard.findIndex(c=>c.id===id);
    if(i>=0){
@@ -9176,25 +9630,26 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return !item.ability&&(item.protectedSpell||s.players[item.controller]?.uncounterableTurn===s.turn||has(item.card,'uncounterable')||s.players[item.controller]?.field.some(f=>has(f,'uncounterable-mine')||support(f).uncounterableCreatures&&isCreature(item.card))||
    s.players.some(x=>x.field.some(f=>has(f,'uncounterable-all'))));
  }
- function sacrificePermanent(s,c,watchers,foodBatch=new Set()){
+ function sacrificePermanent(s,c,watchers,foodBatch=new Set(),replacements,graveBatch){
   const p=s.players.findIndex(x=>x.field.includes(c));
   if(p<0)return;
   {const x=s.players[p];if(x.sacrificedTurn!==s.turn){x.sacrificedTurn=s.turn;x.sacrificedTypes=[];}x.sacrificedTypes.push(sourceTypes(c));}
   const observers=watchers||hooksOf(s.players[p],'sacrificed');
   const events=observers.filter(({f,h})=>h.self?f===c:(!h.spec.other||f!==c)&&matchesPermanent(s,c,h.spec));
   const food=/\bFood\b/.test(sourceTypes(c).split('—')[1]||'')?hooksOf(s.players[p],'foodSacrifice'):[];
-  leaveField(s,c,'graveyard');
+  leaveField(s,c,'graveyard',false,replacements,graveBatch);
   for(const {f,h} of events)(s.tapTriggers||=[]).push({p,source:f,r:h.r});
   for(const {f,h} of food)if(!foodBatch.has(f.id)){
    foodBatch.add(f.id);(s.tapTriggers||=[]).push({p,source:f,r:h.r});
   }
  }
  function sacrificeGroup(s,p,ids){
-  const watchers=hooksOf(s.players[p],'sacrificed'),foodBatch=new Set();
+  const watchers=hooksOf(s.players[p],'sacrificed'),foodBatch=new Set(),replacements=graveReplacements(s),graveBatch=new Map();
   for(const id of ids){
    const card=s.players[p].field.find(c=>c.id===id);if(!card)continue;
-   sacrificePermanent(s,card,watchers,foodBatch);log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+card.name+'.');
+   sacrificePermanent(s,card,watchers,foodBatch,replacements,graveBatch);log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+card.name+'.');
   }
+  for(const [seat,cards] of graveBatch)queueGraveArrivals(s,seat,cards);
  }
  function chooseSacrifices(s,p,e,source,rest,target,seats){
   for(const [i,seat] of seats.entries()){
@@ -9247,7 +9702,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const card=onField(s,id),controller=card?s.players.findIndex(x=>x.field.includes(card)):s.stack.find(it=>it.card.id===id)?.controller??-1;
    return [id,{card,controller,power:card&&isCreature(card)?pw(card):0}];
   }));
+  let slottedTapBatch=null;
   for(const [i,step] of list.entries()){
+   slottedTapBatch=step.t==='tap'&&step.slot!=null?slottedTapBatch||new Set():null;
    if(step.t==='graftMove'){
     const donor=onField(s,source.id),recipient=onField(s,step.recipient);
     if(!donor||donor.entrySerial!==step.donorEntry||!donor.counters?.['+1/+1']||
@@ -9821,6 +10278,21 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     log(s,source.name+' creates '+count+' Zombie token'+(count===1?'':'s')+'.');continue;
    }
+   if(e.t==='exileCopyGroup'){
+    const x=s.players[p],origins=[];
+    for(const id of [].concat(allTargets||[])){
+     const g=inGy(s,id);if(!g)continue;
+     g.x.exile.push(...removeFromGraveyard(s,g.x,[g.c]));origins.push(g.c);
+    }
+    const count=2**x.field.filter(f=>support(f).tokenDouble).length;
+    const tokens=origins.flatMap(c=>Array.from({length:count},()=>cloneToken(s,p,c,{})));
+    if(tokens.length){
+     x.field.push(...tokens);enterGroup(s,p,tokens);
+     (s.departures||=[]).push({p,selfEnd:true,turn:s.turn+(s.phase==='end'?1:0),
+      tokens:tokens.map(c=>({id:c.id,entry:c.entrySerial}))});
+    }
+    continue;
+   }
    if(e.t==='copyPermanent'){
     const x=s.players[p],current=e.copy&&onField(s,source.id);
     const occurrence=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);
@@ -9899,7 +10371,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='addMana'){
     const x=s.players[p],units=Array.from({length:e.n??1},()=>e.units).flat();
     if(units.length){
-     x.pool=[...(x.pool||[]),...units.map(cols=>({id:'pool-'+(s.poolSerial=(s.poolSerial||0)+1),cols:[...cols],...(e.keep?{keepTurn:s.turn}:{})}))];
+     x.pool=[...(x.pool||[]),...units.map(cols=>({id:'pool-'+(s.poolSerial=(s.poolSerial||0)+1),cols:[...cols],...(e.restriction?{restriction:e.restriction}:{}),...(e.keep?{keepTurn:s.turn}:{})}))];
      log(s,(p?who(s,p)+' adds ':'You add ')+units.map(u=>u.length>1?'one mana of any color':'{'+u[0]+'}').join('')+(e.keep?'. It stays until end of turn.':'. It empties when the step ends.'));
     }
     continue;
@@ -9929,7 +10401,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='radStep'){
     const x=s.players[p],cards=x.library.splice(0,x.rad||0),nonlands=cards.filter(c=>!isLand(c)).length;
-    placeInGraveyard(s,x,cards);
+    placeInGraveyard(s,x,cards,true);
     x.rad=(x.rad||0)-nonlands;loseLife(s,x,nonlands);
     if(cards.length)log(s,who(s,p)+' mills '+cards.length+' for rad counters.');
     continue;
@@ -10039,8 +10511,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     s.pending=L;return;
    }
-   if(e.t==='explore'){const x=s.players[p],top=x.library[0],me=e.subject?onField(s,e.subject):e.targeted?t:onField(s,source.id),name=me?.name||source.name;if(!top){if(me)addCounters(s,me,{'+1/+1':1});continue;}if(isLand(top)){x.hand.push(x.library.shift());log(s,name+' explores: '+top.name+' goes to '+(p?'its':'your')+' hand.');continue;}
-    if(me)addCounters(s,me,{'+1/+1':1});log(s,name+' explores: a +1/+1 counter.');look(s,p,{t:'explore',n:1},me||source,list.slice(i+1),allTargets);return;}
+   if(e.t==='explore'){
+    const x=s.players[p],top=x.library[0],found=e.subject?onField(s,e.subject):e.targeted?t:onField(s,source.id);
+    const me=e.entry==null||found?.entrySerial===e.entry?found:null,name=me?.name||source.name;
+    if(!top){if(me)addCounters(s,me,{'+1/+1':1});continue;}
+    if(isLand(top)){x.hand.push(x.library.shift());log(s,name+' explores: '+top.name+' goes to '+(p?'its':'your')+' hand.');continue;}
+    if(me)addCounters(s,me,{'+1/+1':1});
+    log(s,name+' explores and reveals '+top.name+'.');
+    look(s,p,{t:'explore',n:1},me||source,list.slice(i+1),allTargets);return;
+   }
    if(e.t==='scry'||e.t==='surveil'){look(s,p,e.selfPower?{...e,n:Math.max(0,pw(onField(s,source.id)||source))}:e,source,list.slice(i+1),allTargets);return;}
    if(e.t==='putBack'){if(putBackStep(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='arrange'){if(arrangeStep(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
@@ -10074,6 +10553,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      else if(e.untap){c.tapped=false;log(s,c.name+' untaps.');}
      else if(e.regen)c.regen=s.turn;
      else if(e.exile)leaveField(s,c,'exile');
+     else if(e.shuffle)leaveField(s,c,'shuffle-library');
      else if(e.counters){addCounters(s,c,{'+1/+1':e.counters});log(s,c.name+' gets '+e.counters+' +1/+1 counter'+(e.counters>1?'s':'')+'.');}
      else{c.boost=(c.boost||0)+e.p;c.tboost=(c.tboost||0)+e.q-e.p;c.tempKw=[...(c.tempKw||[]),...e.kw];}
     }
@@ -10105,9 +10585,37 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='powerDifference'){
+    const x=s.players[p],cards=x.field.filter(isCreature),picks=e.picks||[];
+    if(cards.length<2)continue;
+    if(picks.length<2&&cards.length>2&&!(s.mode==='bot'&&p===1)){
+     const choices=cards.filter(c=>!picks.includes(c.id)).map(c=>({id:c.id,label:c.name+' · Power '+pw(c)}));
+     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose '+(picks.length?'another creature':'two creatures'),
+      ids:choices.map(c=>c.id),choices,choice:e,source,rest:list.slice(i+1),target:allTargets};return;
+    }
+    const sorted=cards.slice().sort((a,b)=>pw(a)-pw(b));
+    const [first,second]=picks.length===2?picks.map(id=>cards.find(c=>c.id===id)):[sorted[0],sorted.at(-1)];
+    if(!first||!second)continue;
+    const n=Math.abs(pw(first)-pw(second));for(let i=0;i<n;i++)draw(s,p);
+    for(const c of [first,second])boostCard(s,p,c,{p:n,q:n,kw:e.kw});
+    continue;
+   }
+   if(e.t==='aboveBaseCounters'){
+    statics(s);
+    const increases=s.players[p].field.filter(isCreature).map(c=>({c,n:pw(c)-baseStat(c,'p','power')})).filter(({n})=>n>0);
+    for(const {c,n} of increases)addCounters(s,c,{'+1/+1':n});
+    continue;
+   }
    if(e.t==='setBase'){
-    const card=e.self?onField(s,source.id):t;
-    if(card){card.turnBase={p:e.p,q:e.q,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
+    const live=e.copyStats&&onField(s,source.id);
+    const same=live&&(!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(live.id,live.entrySerial));
+    const last=e.copyStats&&s.lastFieldStats?.[source.sourceOccurrence];
+    const stats=e.copyStats?(same?{p:pw(live),q:tg(live)}:last&&{p:last.power,q:last.toughness}):
+     e.lands&&s.players[p].field.filter(isLand).length>=e.lands.n?e.lands:e;
+    if(!stats)continue;
+    const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t].filter(Boolean);
+    const stamp=s.continuousSerial=(s.continuousSerial||0)+1;
+    for(const card of cards){card.turnBase={p:stats.p,q:stats.q,stamp};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
     continue;
    }
    if(e.t==='switchStats'){const c=e.self?onField(s,source.id):t;if(c)c.switched=!c.switched;continue;}
@@ -10165,6 +10673,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t||typeof target==='string'&&onField(s,target)];
     const recipients=cards.filter(c=>c&&(!e.other||c.id!==source.id)&&(!e.spec||matchesPermanent(s,c,e.spec))&&(!e.exceptTarget||c.id!==target)&&
      (!e.opponentTarget||tctl>=0&&tctl!==p)&&(!e.self||!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(c.id,c.entrySerial)));
+    if(e.creatureOnly&&(!t||!isCreature(t)))continue;
     for(const c of recipients)addCounters(s,c,e.counters);
     if(recipients.length&&e.whenDone&&(!e.whenDone.cond||meetsCondition(s,p,source,e.whenDone.cond)))
      queueRulesTrigger(s,p,source,e.whenDone);
@@ -10370,11 +10879,25 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='search'){if(searchStep(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
+   if(e.t==='graveArrivalReturn'){
+    const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(c=>e.cards.some(record=>
+     record.id===c.id&&record.entry===c.graveEntry)));
+    for(const c of cards){c.tapped=e.tapped;c.sick=isCreature(c);x.field.push(c);log(s,c.name+' enters from the graveyard.');}
+    enterGroup(s,p,cards);continue;
+   }
+   if(e.t==='regrowAll'){
+    const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(c=>cardMatchesSpec(c,e.spec)));
+    x.hand.push(...cards);if(cards.length)log(s,cards.length+' cards return to '+(p?'their':'your')+' hand.');
+    continue;
+   }
    if(e.t==='regrow'||e.t==='exileCard'||e.t==='graveToLibrary'){
     const g=inGy(s,target);
     if(g){
      removeFromGraveyard(s,g.x,[g.c]);
-     if(e.t==='regrow'){(s.players[g.c.owner]||g.x).hand.push(g.c);log(s,g.c.name+' returns to '+(p?'the opponent’s':'your')+' hand.');}
+     if(e.t==='regrow'){
+      const owner=s.players[g.c.owner]||g.x;owner.hand.push(g.c);log(s,g.c.name+' returns to '+(p?'the opponent’s':'your')+' hand.');
+      if(e.reward&&cardMatchesSpec(g.c,e.reward.spec))apply(s,p,source,e.reward.effects,null);
+     }
      else if(e.t==='graveToLibrary'){
       const library=(s.players[g.c.owner]||g.x).library;
       if(e.to==='top')library.unshift(g.c);else library.push(g.c);
@@ -10479,15 +11002,35 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='artifactTokens'){const n=e.n*2**s.players[p].field.filter(f=>support(f).tokenDouble).length;const tokens=Array.from({length:n},()=>({...makeArtifactToken(s,p,e.kind),tapped:!!e.tapped}));s.players[p].field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+n+' '+e.kind+' token'+(n>1?'s':'')+'.');continue;}
    if(e.t==='transform'){const me=onField(s,source.id);if(me&&me.card_faces?.length===2)flip(s,me,me.face?0:1);continue;}
+   if(e.t==='tapChosen'){
+    const batch=new Set();
+    for(const id of [].concat(allTargets||[])){
+     const card=onField(s,id);if(card)tapPermanent(s,s.players.findIndex(x=>x.field.includes(card)),card,p,batch);
+    }
+    continue;
+   }
+   if(e.t==='distributeStun'){
+    const cards=s.players.flatMap((x,seat)=>seat===p||x.eliminated?[]:x.field.filter(c=>isCreature(c)&&c.tapped));
+    if(!cards.length)continue;
+    if(e.n>0&&cards.length>1&&!(s.mode==='bot'&&p===1)){
+     const choices=cards.map(c=>({id:c.id,label:c.name+' · '+(e.picks||[]).filter(id=>id===c.id).length+' assigned'}));
+     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Assign '+e.n+' stun counter'+(e.n===1?'':'s'),
+      ids:choices.map(c=>c.id),choices,choice:e,source,rest:list.slice(i+1),target:allTargets};return;
+    }
+    const picks=[...(e.picks||[]),...Array(e.n).fill(cards[0].id)];
+    for(const c of cards){const n=picks.filter(id=>id===c.id).length;if(n)addCounters(s,c,{stun:n});}
+    continue;
+   }
    if(e.t==='tapOppCreatures'){
-    for(const [seat,x] of s.players.entries())if(seat!==p)for(const c of x.field.filter(isCreature))tapPermanent(s,seat,c,p);
+    const batch=new Set();
+    for(const [seat,x] of s.players.entries())if(seat!==p)tapGroup(s,seat,x.field.filter(isCreature),p,batch);
     continue;
    }
    if(e.t==='counterOppSpells'){
     for(const it of s.stack.slice().reverse())if(!it.ability&&it.controller!==p)apply(s,p,source,[{t:'counter'}],it.card.id);
     continue;
    }
-   if(e.t==='tap'&&t&&isOn(s,t)){tapPermanent(s,tctl,t,p);log(s,t.name+' is tapped.');continue;}
+   if(e.t==='tap'&&t&&isOn(s,t)){tapPermanent(s,tctl,t,p,slottedTapBatch);log(s,t.name+' is tapped.');continue;}
    if(e.t==='freeze'&&t&&isOn(s,t)){t.frozen=true;continue;}
    if(e.t==='once'){const me=onField(s,source.source||source.id)||source,k='once'+e.k;if(e.ever?me[k]!=null&&me[k+'e']===me.entrySerial:me[k]===s.turn){log(s,source.name.replace(/ · ability$/,'')+' already triggered'+(e.ever?'.':' this turn.'));return;}me[k]=s.turn;me[k+'e']=me.entrySerial;continue;}
    if(e.t==='pumpSeat'){
@@ -10614,7 +11157,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='millLandOrCounters'){
     const x=s.players[p],cards=x.library.splice(0,e.n),entry=onField(s,source.id)?.entrySerial;
-    placeInGraveyard(s,x,cards);log(s,who(s,p)+' mills '+cards.length+' cards.');
+    placeInGraveyard(s,x,cards,true);log(s,who(s,p)+' mills '+cards.length+' cards.');
     const lands=cards.filter(c=>isLand(c)&&x.graveyard.includes(c)),choice={...e,entry};
     if(!lands.length||s.mode==='bot'&&p===1){
      finishMillLand(s,p,source,choice,lands[0]?.id||'decline');continue;
@@ -10623,8 +11166,20 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,choice,
      source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
    }
+   if(e.t==='recoverOrUnlock'){
+    const x=s.players[p];
+    const doors=x.field.flatMap(c=>(support(c).room?.doors||[]).flatMap((door,i)=>(c.roomDoors&(1<<i))?[]:
+     [{id:JSON.stringify(['unlock',c.id,i]),label:'Unlock '+door.name}]));
+    const grave=x.graveyard.filter(c=>cardMatchesSpec(c,e.spec)).map(c=>({id:JSON.stringify(['recover',c.id]),label:'Return '+c.name}));
+    const choices=[...doors,...grave];if(!choices.length)continue;
+    const L={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,
+     choice:e,source,rest:list.slice(i+1),target:allTargets};
+    if(choices.length===1||s.mode==='bot'&&p===1)resolveEffectChoice(s,p,L,choices[0].id);
+    else s.pending=L;
+    return;
+   }
    if(e.t==='recoverCreature'){
-    const cards=s.players[p].graveyard.filter(isCreature);if(!cards.length)continue;
+    const cards=s.players[p].graveyard.filter(c=>e.spec?cardMatchesSpec(c,e.spec):isCreature(c));if(!cards.length)continue;
     const choices=cards.map(c=>({id:c.id,label:'Return '+c.name+(e.battlefield?' to the battlefield':' to hand')}));
     choices.push({id:'decline',label:'Decline'});
     const L={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,
@@ -10650,7 +11205,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(enough)queueRulesTrigger(s,p,source,e.reward);
     continue;
    }
-   if(e.t==='millSelf'){const x=s.players[p];const k=Math.min(e.n,x.library.length);placeInGraveyard(s,x,x.library.splice(0,k));log(s,(p?who(s,p)+' mills ':'You mill ')+k+'.');continue;}
+   if(e.t==='millSelf'){const x=s.players[p];const k=Math.min(e.n,x.library.length);placeInGraveyard(s,x,x.library.splice(0,k),true);log(s,(p?who(s,p)+' mills ':'You mill ')+k+'.');continue;}
    if(e.t==='monstrosity'){const me=onField(s,source.source||source.id);if(me&&!me.monstrous){me.monstrous=true;addCounters(s,me,{'+1/+1':e.n});log(s,me.name+' becomes monstrous.');
     for(const h of support(me).hooks||[])if(h.on==='monstrous')queueRulesTrigger(s,p,me,h.r);
    }continue;}
@@ -10696,8 +11251,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='topLib'&&t&&isOn(s,t)){const own=s.players[t.owner??s.players.findIndex(x=>x.field.includes(t))];leaveField(s,t,'library');if(e.shuffle){own.library=shuffled(own.library,()=>shuffleRandom(s));log(s,t.name+' is shuffled into its owner’s library.');continue;}const lib=own.library;const i=lib.indexOf(t);if(i>0){lib.splice(i,1);lib.unshift(t);}log(s,t.name+' goes on top of its owner’s library.');continue;}
    if(e.t==='grantDeathReturn'){if(t&&isOn(s,t))t.deathReturnGrant={turn:s.turn,entry:t.entrySerial,tapped:e.tapped,counter:e.counter};continue;}
    if(e.t==='grantedReturn'){const o=s.players[e.owner],c=o?.graveyard.find(card=>card.id===e.id);if(c){c.deathReturnGrant=null;reanimateCard(s,e.owner,{x:o,c},{tapped:e.tapped,counters:e.counter?{'+1/+1':1}:null});}continue;}
-   if(e.t==='walkerCounters'){for(const w of s.players[p].field)if(isWalker(w))w.counters={...(w.counters||{}),loyalty:(w.counters?.loyalty||0)+e.n};continue;}
-   if(e.t==='loyaltyUp'){const me=onField(s,source.source||source.id);if(me)me.counters={...(me.counters||{}),loyalty:(me.counters?.loyalty||0)+e.n};continue;}
+   if(e.t==='walkerCounters'){for(const w of s.players[p].field)if(isWalker(w))addCounters(s,w,{loyalty:e.n});continue;}
+   if(e.t==='loyaltyUp'){const me=onField(s,source.source||source.id);if(me)addCounters(s,me,{loyalty:e.n});continue;}
    if(e.t==='untapCreatures'){for(const c of s.players[p].field.filter(isCreature))untapPermanent(s,c);continue;}
    if(e.t==='extraLand'){const n=e.n||1;s.players[p].extraLand=(s.players[p].extraLand||0)+n;log(s,(p?who(s,p):'You')+' may play '+(n===1?'an additional land':n+' additional lands')+' this turn.');continue;}
    if(e.t==='delayDraw'){s.delayedDraws=[...(s.delayedDraws||[]),{p,turn:s.turn,n:e.n||1}];continue;}
@@ -10739,6 +11294,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     for(const seat of seats)doDiscard(s,seat,s.players[seat].hand.map(c=>c.id));
     for(const seat of seats)for(let k=0;k<n&&!s.result&&!s.players[seat].eliminated;k++)draw(s,seat);
+    if(e.storyDamage&&s.players[p].enduringStory&&n>0)for(const [seat,player] of s.players.entries())if(seat!==p&&!player.eliminated)hit(s,source,seat,n,p);
     continue;
    }
    if(e.t==='windfall'){let most=0;s.players.forEach((x,j)=>{if(x.eliminated)return;most=Math.max(most,x.hand.length);doDiscard(s,j,x.hand.map(c=>c.id));});s.players.forEach((x,j)=>{if(x.eliminated)return;for(let k=0;k<most&&!s.result;k++)draw(s,j);});log(s,'Each player draws '+most+'.');continue;}
@@ -10821,7 +11377,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      continue;
     }
     for(const j of vic){const y=s.players[j];for(let k=0;k<e.n;k++){const pool=y.field.filter(c=>permIs(c,e.ts)&&(!e.nontoken||!c.token)),gv=c=>e.greatest==='power'?pw(c):Number(c.cmc||0),top=e.greatest&&pool.length?Math.max(...pool.map(gv)):null,pick=pool.filter(c=>top===null||gv(c)===top).sort((a,b)=>(a.token?0:1)-(b.token?0:1)||(isCreature(a)?pw(a)+tg(a):0)-(isCreature(b)?pw(b)+tg(b):0)||Number(a.cmc||0)-Number(b.cmc||0))[0];if(!pick)break;sacrificePermanent(s,pick);log(s,(j?who(s,j)+' sacrifices ':'You sacrifice ')+pick.name+'.');}}continue;}
-   if(e.t==='mass'){let n=0;for(const x of s.players)for(const c of x.field.slice()){if(e.ofTarget&&x!==s.players[tp]||!permIs(c,e.ts)||!isOn(s,c)||(e.spec&&(e.spec.owner==='own'&&x!==s.players[p]||e.spec.owner==='opp'&&x===s.players[p]||e.spec.other&&c.id===source.id||!matchesPermanent(s,c,e.spec)))||e.nonlegendary&&/\bLegendary\b/.test(sourceTypes(c))||e.nonland&&isLand(c)||e.nontoken&&c.token||e.entered&&c.enteredTurn!==s.turn||e.powMin!==undefined&&pw(c)<e.powMin||e.exactMV!==undefined&&detainManaValue(c)!==e.exactMV||e.mvMax!==undefined&&Number(c.cmc||0)>e.mvMax||e.mvMin!==undefined&&Number(c.cmc||0)<e.mvMin||e.notTribe&&s.tribe&&subtype(c,s.tribe)||e.except?.some(type=>subtype(c,type))||e.opp&&x===s.players[p])continue;if(e.how==='tap'||e.how==='untap'){if(e.how==='tap')tapPermanent(s,s.players.indexOf(x),c,p);else untapPermanent(s,c);n++;continue;}if(e.how==='bounce'){leaveField(s,c,'hand');n++;continue;}if(e.how==='exile'){leaveField(s,c,'exile');n++;continue;}if(has(c,'indestructible')||spendShield(c)||!e.noRegen&&regenerates(s,c))continue;leaveField(s,c,'graveyard');n++;}log(s,n+' permanent'+(n===1?' is':'s are')+(e.how==='exile'?' exiled.':e.how==='bounce'?' returned to hand.':e.how==='tap'?' tapped.':e.how==='untap'?' untapped.':' destroyed.'));
+   if(e.t==='mass'){let n=0;const replacements=e.how==='destroy'?graveReplacements(s):null,graveBatch=new Map(),tapBatch=new Set();for(const x of s.players)for(const c of x.field.slice()){if(e.ofTarget&&x!==s.players[tp]||!permIs(c,e.ts)||!isOn(s,c)||(e.spec&&(e.spec.owner==='own'&&x!==s.players[p]||e.spec.owner==='opp'&&x===s.players[p]||e.spec.other&&c.id===source.id||!matchesPermanent(s,c,e.spec)))||e.nonlegendary&&/\bLegendary\b/.test(sourceTypes(c))||e.nonland&&isLand(c)||e.nontoken&&c.token||e.entered&&c.enteredTurn!==s.turn||e.powMin!==undefined&&pw(c)<e.powMin||e.exactMV!==undefined&&detainManaValue(c)!==e.exactMV||e.mvMax!==undefined&&Number(c.cmc||0)>e.mvMax||e.mvMin!==undefined&&Number(c.cmc||0)<e.mvMin||e.notTribe&&s.tribe&&subtype(c,s.tribe)||e.except?.some(type=>subtype(c,type))||e.opp&&x===s.players[p])continue;if(e.how==='tap'||e.how==='untap'){if(e.how==='tap')tapPermanent(s,s.players.indexOf(x),c,p,tapBatch);else untapPermanent(s,c);n++;continue;}if(e.how==='bounce'){leaveField(s,c,'hand');n++;continue;}if(e.how==='exile'){leaveField(s,c,'exile');n++;continue;}if(has(c,'indestructible')||spendShield(c)||!e.noRegen&&regenerates(s,c))continue;leaveField(s,c,'graveyard',false,replacements,graveBatch);n++;}
+    for(const [seat,cards] of graveBatch)queueGraveArrivals(s,seat,cards);
+    log(s,n+' permanent'+(n===1?' is':'s are')+(e.how==='exile'?' exiled.':e.how==='bounce'?' returned to hand.':e.how==='tap'?' tapped.':e.how==='untap'?' untapped.':' destroyed.'));
     if(n&&e.perRemoved){apply(s,p,source,[{...e.perRemoved,n:e.perRemoved.n*n},...list.slice(i+1)],allTargets);return;}
     continue;
    }
@@ -10956,6 +11514,25 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='bounceSelf'){const me=onField(s,source.id);if(me){leaveField(s,me,'hand');log(s,me.name+' returns to its owner’s hand.');}continue;}
+   if(e.t==='repeatProliferate'){
+    const n=e.walkerTypes?planeswalkerTypeCount(s.players[p]):e.n;
+    if(n>0){apply(s,p,source,[...Array.from({length:n},()=>({t:'chooseProliferate'})),...list.slice(i+1)],allTargets);return;}
+    continue;
+   }
+   if(e.t==='chooseProliferate'){
+    const choices=proliferateChoices(s);
+    if(!choices.length){proliferateSelected(s,p,[]);continue;}
+    if(s.mode==='bot'&&p===1){
+     const picks=choices.filter(({id})=>{
+      const seat=seatOfTarget(id);
+      if(seat!=null){const player=s.players[seat];return seat===p?!player.poison&&!player.rad:!!(player.poison||player.rad);}
+      const c=onField(s,id),keys=countersOn(c);
+      return s.players[p].field.includes(c)?keys.some(k=>['+1/+1','loyalty','lore','charge','oil','shield'].includes(k))&&!keys.includes('-1/-1'):keys.includes('-1/-1');
+     });
+     proliferateSelected(s,p,picks.map(({id})=>id));continue;
+    }
+    s.pending={kind:'look',mode:'proliferate',controller:p,name:'Proliferate',choices,ids:choices.map(({id})=>id),source,rest:list.slice(i+1),target:allTargets};return;
+   }
    if(e.t==='proliferate'){const good=['+1/+1','loyalty','lore','charge','oil','shield'];s.players.forEach((x,i)=>{for(const c of x.field){const ks=Object.keys(c.counters||{}).filter(k=>c.counters[k]>0&&(i===p?good.includes(k):k==='-1/-1'));if(ks.length)addCounters(s,c,Object.fromEntries(ks.map(k=>[k,1])));}});log(s,(p?who(s,p)+' proliferates.':'You proliferate.'));continue;}
    if(e.t==='bolster'){const cs=s.players[p].field.filter(isCreature);if(cs.length){const lo=Math.min(...cs.map(tg)),c=cs.find(c=>tg(c)===lo);addCounters(s,c,{'+1/+1':e.n});log(s,c.name+' gets '+e.n+' +1/+1 counter'+(e.n>1?'s':'')+' (bolster).');}continue;}
    if(e.t==='tapSelf'){const me=onField(s,source.id);if(me&&!me.tapped){me.tapped=true;attachedTapOrDamage(s,me,false);log(s,me.name+' becomes tapped.');}continue;}
@@ -10967,6 +11544,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='shuffleGraveyard'){
     const x=s.players[p],cards=removeFromGraveyard(s,x);
     x.library=shuffled([...x.library,...cards],()=>shuffleRandom(s));continue;
+   }
+   if(e.t==='protectTeam'){
+    const x=s.players[p];
+    for(const c of x.field)(c.tempKw||=[]).push(e.kw);
+    if(e.player)x.protection={turn:s.turn,kw:[...(x.protection?.turn===s.turn?x.protection.kw:[]),e.kw]};
+    continue;
    }
    if(e.t==='noHandLimit'){s.players[p].noHandLimit=true;continue;}
    if(e.t==='sacAtEnd'){const me=onField(s,source.id);if(me)me.sacAtEnd=s.turn;continue;}
@@ -11082,13 +11665,22 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const dealers=e.sweep?[t]:e.fromSlots?[onField(s,first),onField(s,second)]:
      s.players[p].field.filter(c=>(!e.other||c.id!==source.id)&&matchesPermanent(s,c,e.dealers));
     const creatures=dealers.filter(c=>c&&isCreature(c)&&isOn(s,c));
-    if(e.tap)for(const c of creatures)tapPermanent(s,p,c);
+    if(e.tap)tapGroup(s,p,creatures);
     if(e.p||e.q)for(const c of creatures)boostCard(s,p,c,{p:e.p,q:e.q,kw:[]});
     const victim=e.fromSlots?onField(s,end):t;
     if(!victim)continue;
     const hits=creatures.map(c=>({c,n:pw(c),owner:s.players.findIndex(player=>player.field.includes(c))}));
     const recipients=e.sweep?s.players.flatMap(player=>player.field.filter(c=>c!==victim&&isCreature(c))):[victim];
     for(const {c,n,owner} of hits)for(const recipient of recipients)hit(s,c,recipient,n,owner);
+    continue;
+   }
+   if(e.t==='strikeThenSacrifice'){
+    const [left,right]=Array.isArray(target)?target:[];
+    const sourceCreature=onField(s,left);
+    if(!sourceCreature||!isCreature(sourceCreature))continue;
+    const other=seatOfTarget(right)??onField(s,right);
+    if(other!=null)hit(s,sourceCreature,other,Math.max(0,pw(sourceCreature)),p);
+    if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }
    if(e.t==='fight'){
@@ -11226,12 +11818,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // A permanent enters: its own "enters" effects, a targeted "enters" trigger, and other permanents' "whenever another
  // creature you control enters" triggers.
  // Add a lore counter and trigger that chapter.
- function lore(s,p,c){const sg=support(c).saga;if(!sg)return;c.counters={...(c.counters||{}),lore:(c.counters?.lore||0)+1};const n=c.counters.lore,r=sg.chapters[n];if(!r)return;
-  const R=['','I','II','III','IV','V','VI','VII'];log(s,c.name+' — chapter '+(R[n]||n)+'.');
-  if(r.effects.some(e=>e.t==='returnTransformed'))queueRulesTrigger(s,p,c,{...r,text:r.text||'Chapter '+(R[n]||n),effects:r.effects.map(e=>e.t==='returnTransformed'?{...e,entry:c.entrySerial}:e)});
-  else if(r.target)trigger(s,p,c,r);
-  else if(support(c).kind==='creature'||r.effects.some(e=>e.linkedCopy||e.whenDone||e.t==='millThenTrigger'))queueRulesTrigger(s,p,c,{...r,text:'Chapter '+n});
-  else apply(s,p,c,r.effects,null);
+ function lore(s,p,c,arrival=false){
+  const sg=support(c).saga;if(!sg)return;
+  const previous=c.counters?.lore||0;
+  const loreCounters=arrival?effectCounterMultiplier(s.players[p],c,c.incomingEvent):1;
+  c.counters={...(c.counters||{}),lore:previous+loreCounters};
+  for(let n=previous+1;n<=Math.min(sg.last,c.counters.lore);n++){
+   const r=sg.chapters[n];if(!r)continue;
+   const R=['','I','II','III','IV','V','VI','VII'];log(s,c.name+' — chapter '+(R[n]||n)+'.');
+   if(r.effects.some(e=>e.t==='returnTransformed'))queueRulesTrigger(s,p,c,{...r,text:r.text||'Chapter '+(R[n]||n),effects:r.effects.map(e=>e.t==='returnTransformed'?{...e,entry:c.entrySerial}:e)});
+   else if(r.target)trigger(s,p,c,r);
+   else if(loreCounters>1||support(c).kind==='creature'||r.effects.some(e=>e.linkedCopy||e.whenDone||e.t==='millThenTrigger'))queueRulesTrigger(s,p,c,{...r,text:'Chapter '+n});
+   else apply(s,p,c,r.effects,null);
+  }
  }
  function exileLinked(s,c,source,entry){
   leaveField(s,c,'exile');
@@ -11284,6 +11883,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(k==='any')return true;if(k==='noncreature')return !isCreature(c)&&!/\bCreature\b/.test(t);if(k==='instant-sorcery')return !!sp.isAdventure||sp.kind==='spell'||/\b(Instant|Sorcery)\b/.test(t);
   if(k==='creature')return /\bCreature\b/.test(t)&&!sp.isAdventure;if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='enchantment')return /\bEnchantment\b/.test(t);if(k==='aura')return /\bAura\b/.test(t);if(k==='aura-equip-vehicle')return /\b(Aura|Equipment|Vehicle)\b/.test(t);if(k==='aura-equip')return /\b(Aura|Equipment)\b/.test(t);
   if(k==='lesson')return !sp.isAdventure&&/\bLesson\b/.test(t.split('—')[1]||'');
+  if(k==='planeswalker')return !sp.isAdventure&&/\bPlaneswalker\b/.test(t);
   if(k==='with-adventure')return !!sp.adventure&&!sp.isAdventure;
   if(k==='historic')return /\b(Artifact|Legendary|Saga)\b/.test(t);if(k==='multicolored')return cardColors(c).length>1;if(k==='kicked')return !!kicked;return false;}
  // The deck's most common color by mana symbols (ties: W, U, B, R, G order).
@@ -11320,6 +11920,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'castBothTypes': return x.creatureCastTurn===s.turn&&x.noncreatureCastTurn===s.turn;
    case 'gainedAndLostLife': return x.lifeLostTurn===s.turn&&x.lifeGained?.turn===s.turn;
    case 'sourceAnyCounter': return Object.values(source.counters||{}).some(n=>n>0);
+   case 'counterParity': {
+    const live=onField(s,source.id);
+    const counts=live?.entrySerial===source.entrySerial&&live?live.counters:s.lastFieldStats?.[source.sourceOccurrence]?.counters;
+    return ((Object.values(counts||{}).reduce((n,v)=>n+Math.max(0,v),0)%2)===0)===cond.even;
+   }
    case 'graveSpec': return x.graveyard.filter(c=>cardMatchesSpec(c,cond.spec)).length>=cond.n;
    case 'controlFilter': return x.field.filter(c=>(!cond.other||c.id!==source.id)&&matchesPermanent(s,c,cond.spec)).length>=cond.n;
    case 'castNoncreature': return x.noncreatureCastTurn===s.turn;
@@ -11366,7 +11971,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    case 'damageSources': return x.sourcesDealtDamage?.turn===s.turn&&x.sourcesDealtDamage.ids.length>=cond.n;
    case 'namedPermanent': return x.field.some(c=>!c.faceDown&&permIs(c,[cond.type])&&
-    (c.card_faces?.[c.face||0]?.name||c.name)===(cond.name==='CARDNAME'?source.name:cond.name))!==cond.invert;
+    permanentName(c)===(cond.name==='CARDNAME'?permanentName(source):cond.name))!==cond.invert;
    case 'emptyHand': return !x.hand.length;
    case 'controlCounteredCreature': return x.field.some(c=>isCreature(c)&&Object.values(c.counters||{}).some(n=>n>0));
    case 'permEnteredThisTurn': return x.permArrivals?.turn===s.turn&&x.permArrivals.types.some(t=>cond.kinds.some(k=>new RegExp('\\b'+k+'\\b','i').test(t)));
@@ -11374,7 +11979,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'allColors': return new Set(x.field.flatMap(colorsOf)).size===5;
    case 'sourceTapped': return !!onField(s,source.id)?.tapped;
    case 'sourceAttacking': return s.attackers.includes(source.id)&&['attack-priority','block','block-priority','first-strike-priority','end-combat'].includes(s.phase);
-   case 'yourTurn': return s.active===p;
+   case 'yourTurn': return (s.active===p)!==!!cond.invert;
    case 'otherColorCreature': return x.field.some(c=>c!==source&&isCreature(c)&&(cond.colorless?!colorsOf(c).length:colorsOf(c).includes(cond.color)));
    case 'creatureDied': return s.diedCount?.turn===s.turn;
    case 'ownCreatureDied': return x.creaturesDied?.turn===s.turn;
@@ -11529,6 +12134,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,origin=null,deferComparisons=false){
  c.addingEntryCounters=true;c.incomingEvent=event;
+ if(c.counters&&Object.values(c.counters).some(n=>n>0))
+  c.counters=multipliedCounters(c.counters,effectCounterMultiplier(s.players[p],c));
  if(p!==s.active&&support(c).vehicleOtherTurns)c.vehicleTurnActive=true;
  if(c.searchEntryCounters){addCounters(s,c,{'+1/+1':c.searchEntryCounters});delete c.searchEntryCounters;}
  if(isCreature(c)){const x=s.players[p];if(x.creatureArrivals?.turn!==s.turn)x.creatureArrivals={turn:s.turn,ids:[]};x.creatureArrivals.ids.push(c.id);}
@@ -11608,6 +12215,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   effects:[{t:'fabricate',n:lifecycle.fabricate,entry:c.entrySerial}]});
  if(lifecycle.backup)for(const n of lifecycle.backup.amounts)
   queueRulesTrigger(s,p,c,{text:'Backup '+n,target:'creature',effects:[{t:'backup',n,grants:lifecycle.backup.grants}]});
+ if(lifecycle.exploreArrival!=null){
+  const n=lifecycle.exploreArrival===XMARK?cast?c.xPaid||0:0:lifecycle.exploreArrival;
+  queueRulesTrigger(s,p,c,{text:'Explore '+n+' '+(n===1?'time':'times')+'.',
+   effects:Array.from({length:n},()=>({t:'explore',entry:c.entrySerial}))});
+ }
  if(lifecycle.kickCopyArrival)queueRulesTrigger(s,p,c,{text:lifecycle.kickCopyArrival.text,
   effects:[{t:'copyNextSpell',spellKind:'instant-sorcery',max:lifecycle.kickCopyArrival.max,n:c.wasKicked?2:1}]});
  if(lifecycle.kickArrival)queueRulesTrigger(s,p,c,{text:'Enters the battlefield.',
@@ -11673,9 +12285,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  for(const r of support(c).conditional||[])if(r.phase==='arrival'&&meetsCondition(s,p,c,r.cond,cast))queueRulesTrigger(s,p,c,{...r,cast});if(support(c).enterPrepared&&support(c).prepare&&!c.prepared){c.prepared=true;log(s,c.name+' enters prepared.');}if(support(c).chooseType&&!c.chosenType){c.chosenType=bestTribe(s,p);if(support(c).chosenSelf)c.isChosen=true;log(s,c.name+': '+(p?who(s,p)+' chooses ':'you choose ')+c.chosenType+'.');}
  if(support(c).chooseColor&&!c.chosenColor){c.chosenColor=bestColor(s,p);log(s,c.name+': '+(p?who(s,p)+' chooses ':'you choose ')+{W:'white',U:'blue',B:'black',R:'red',G:'green'}[c.chosenColor]+'.');}
- if(support(c).fellowship&&c.chosenType&&!(c.counters?.fellowship>0)){const n=s.players[p].field.filter(f=>f!==c&&isCreature(f)&&subtype(f,c.chosenType)).length;if(n){c.counters={...(c.counters||{}),fellowship:n};log(s,c.name+' enters with '+n+' fellowship counter'+(n>1?'s':'')+'.');}}
+ if(support(c).fellowship&&c.chosenType&&!(c.counters?.fellowship>0)){const n=s.players[p].field.filter(f=>f!==c&&isCreature(f)&&subtype(f,c.chosenType)).length;if(n){addCounters(s,c,{fellowship:n});const placed=c.counters.fellowship;log(s,c.name+' enters with '+placed+' fellowship counter'+(placed>1?'s':'')+'.');}}
  if(isCreature(c))for(const f of s.players[p].field.slice())if(f!==c&&support(f).kindredDraw&&f.chosenType&&subtype(c,f.chosenType)){log(s,f.name+' triggers ('+c.name+').');apply(s,p,f,support(f).kindredDraw,null);}
- if(isCreature(c)){const k=s.players[p].field.filter(f=>f!==c&&support(f).mimic&&f.chosenType&&subtype(c,f.chosenType)).length;if(k){addCounters(s,c,{'+1/+1':k});log(s,c.name+' enters with '+k+' extra +1/+1 counter'+(k>1?'s':'')+'.');}}if(s.offspringOf===c.id){s.offspringOf=null;const t={...clone(c),id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,token:true,power:'1',toughness:'1',counters:{},tapped:false,sick:true,damage:0,boost:0};s.players[p].field.push(t);log(s,c.name+': offspring makes a 1/1 copy.');entered(s,p,t);}if(s.kickedArrival===c.id){s.kickedArrival=null;const r=support(c).kickEtb;if(r){log(s,c.name+' was kicked: its ability triggers.');if(r.target)trigger(s,p,c,r);else apply(s,p,c,r.effects,null);}}if(support(c).saga)lore(s,p,c);if(has(c,'daybound')||has(c,'nightbound')){if(!s.day)s.day='day';if(s.day==='night')flip(s,c,1,false);}const prof=support(c);if(prof.specialArrival)queueRulesTrigger(s,p,c,prof.specialArrival);if(prof.etb?.length)apply(s,p,c,prof.etb,null);if(prof.etbT)trigger(s,p,c,prof.etbT);
+ if(isCreature(c)){const k=s.players[p].field.filter(f=>f!==c&&support(f).mimic&&f.chosenType&&subtype(c,f.chosenType)).length;if(k){addCounters(s,c,{'+1/+1':k});log(s,c.name+' enters with '+k+' extra +1/+1 counter'+(k>1?'s':'')+'.');}}if(s.offspringOf===c.id){s.offspringOf=null;const t={...clone(c),id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,token:true,power:'1',toughness:'1',counters:{},tapped:false,sick:true,damage:0,boost:0};s.players[p].field.push(t);log(s,c.name+': offspring makes a 1/1 copy.');entered(s,p,t);}if(s.kickedArrival===c.id){s.kickedArrival=null;const r=support(c).kickEtb;if(r){log(s,c.name+' was kicked: its ability triggers.');if(r.target)trigger(s,p,c,r);else apply(s,p,c,r.effects,null);}}if(support(c).saga)lore(s,p,c,true);if(has(c,'daybound')||has(c,'nightbound')){if(!s.day)s.day='day';if(s.day==='night')flip(s,c,1,false);}const prof=support(c);if(prof.specialArrival)queueRulesTrigger(s,p,c,prof.specialArrival);if(prof.etb?.length)apply(s,p,c,prof.etb,null);if(prof.etbT)trigger(s,p,c,prof.etbT);
   if(isCreature(c))for(const f of s.players[p].field)if(f!==c&&has(f,'evolve')&&isCreature(f)&&(pw(c)>pw(f)||tg(c)>tg(f))){addCounters(s,f,{'+1/+1':1});log(s,f.name+' evolves.');}
   if(isCreature(c))for(const {f,h} of hooksOf(s.players[p],'alliancePump'))if(f!==c)
   queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'pumpOne',id:f.id,entry:f.entrySerial,p:h.p,q:h.q,kw:[]}]});
@@ -11754,7 +12366,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(controller!=null&&controller>=0&&controller!==p&&(item||isCreature(c))){
     for(const f of s.players[controller].field){
      const r=support(f).allyOpponentTargets;
-     if(r)queueRulesTrigger(s,controller,f,r);
+     if(r&&(!item||r.spells))queueRulesTrigger(s,controller,f,r.exclude?{...r,target:'creature-own-except:'+id}:r);
     }
    }
    if(!c)continue;
@@ -12130,7 +12742,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(item.alt==='evoke')queueRulesTrigger(s,p,c,{text:'Evoke — sacrifice this permanent.',effects:[{t:'depart',zone:'graveyard',entry:c.entrySerial}]});
   }
   else{
-   const tk=targetKind(c,item.mode,item.kicked),legal=legalTarget(s,p,prof.x?{...c,targetX:item.x??0}:c,tk,target),resolved=!tk||!!legal;
+   const view=prof.x?{...c,targetX:item.x??0}:c,tk=targetKind(view,item.mode,item.kicked),legal=legalTarget(s,p,view,tk,target),resolved=!tk||!!legal;
    const fx=resolved?divisionForResolution(fxOf(item),target):[],zone=fx.find(e=>e.spellZone)?.spellZone,owner=s.players[c.owner??p];
    const cipher=resolved&&prof.cipher&&!item.copy;
    if(cipher){
@@ -12181,7 +12793,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const hasCounters=(src.counters?.['+1/+1']||0)>0;
   s.combatHits.push([owner,src.id,dst,{types,all,enchanted,damage:n,ingest,cipher,entry:src.entrySerial,sourceName:src.name,aboveBase,hasCounters}]);
   if(src.isCommander){const taken=s.players[dst].commanderDamage||={};taken[src.id]=(taken[src.id]||0)+n;}
- }if(typeof dst!=='number'&&!isWalker(dst)&&has(src,'wither')&&!has(src,'infect')){dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return;}if(has(src,'infect')){if(typeof dst==='number'){s.players[dst].poison=(s.players[dst].poison||0)+n;}else if(isWalker(dst))dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};else dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return;}if(typeof dst==='number'&&kwN(src,'renown')&&!src.renowned){src.renowned=true;src.counters={...(src.counters||{}),'+1/+1':(src.counters?.['+1/+1']||0)+kwN(src,'renown')};log(s,src.name+' becomes renowned.');}if(typeof dst==='number'){loseLife(s,s.players[dst],n);if(kwN(src,'toxic'))s.players[dst].poison=(s.players[dst].poison||0)+kwN(src,'toxic');}else if(isWalker(dst)){dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};}else{dst.damage+=n;if(has(src,'deathtouch'))dst.deathtouched=true;}if(has(src,'lifelink'))gainLife(s,owner,n);}
+ }if(typeof dst!=='number'&&!isWalker(dst)&&has(src,'wither')&&!has(src,'infect')){dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return;}if(has(src,'infect')){if(typeof dst==='number'){s.players[dst].poison=(s.players[dst].poison||0)+n;}else if(isWalker(dst))dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};else dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return;}if(typeof dst==='number'&&kwN(src,'renown')&&!src.renowned){src.renowned=true;addCounters(s,src,{'+1/+1':kwN(src,'renown')});log(s,src.name+' becomes renowned.');}if(typeof dst==='number'){loseLife(s,s.players[dst],n);if(kwN(src,'toxic'))s.players[dst].poison=(s.players[dst].poison||0)+kwN(src,'toxic');}else if(isWalker(dst)){dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};}else{dst.damage+=n;if(has(src,'deathtouch'))dst.deathtouched=true;}if(has(src,'lifelink'))gainLife(s,owner,n);}
  function combatDamage(s,first){if(s.fog===s.turn&&s.noPreventTurn!==s.turn&&!s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable)))return;s.damageEvent=(s.damageEvent||0)+1;s.combatHits=[];combatDamageInner(s,first);const hits=s.combatHits;s.combatHits=[];
   const monarch=s.players.findIndex(x=>x.monarch);
   if(monarch>=0)for(const [o,,dp] of hits)if(dp===monarch&&o!==monarch)queueRulesTrigger(s,monarch,{id:'monarch',name:'The monarch'},
@@ -12281,6 +12893,11 @@ s.thatPlayer=dp;if(s.result)break;
    const departures=s.departures||[],ready=d=>d.turn<=s.turn&&(!d.selfEnd||d.p===s.active)||s.players[d.p].eliminated;
    s.departures=departures.filter(d=>!ready(d));
    for(const d of departures)if(ready(d)&&!s.players[d.p].eliminated){
+    if(d.tokens){
+     queueRulesTrigger(s,d.p,{id:'expiring-copies-'+d.p,name:'Token copies'},
+      {text:'Sacrifice the token copies.',effects:[{t:'encoreEnd',tokens:d.tokens}]});
+     continue;
+    }
     const card=onField(s,d.id);
     if(card?.entrySerial===d.entry)queueRulesTrigger(s,d.p,card,{text:'The returned permanent leaves the battlefield.',
      effects:[{t:'departInstance',id:d.id,entry:d.entry,zone:d.zone,controllerOnly:d.controllerOnly}]});
@@ -12351,7 +12968,7 @@ s.thatPlayer=dp;if(s.result)break;
    s.stack.push({card,controller:p,target:null,ability:true});log(s,c.name+'’s warp ability triggers.');
   }});
   if(s.phase==='end')for(const x of s.players)for(const c of x.field.slice())if(c.sacAtEnd===s.turn){sacrificePermanent(s,c);log(s,c.name+' is sacrificed at the end step.');}
-  s.players.forEach((x,i)=>{if(x.eliminated)return;for(const c of x.field.slice()){if(s.phase==='upkeep'&&i!==s.active&&support(c).oppUpkeep&&!s.pending){log(s,c.name+' triggers.');apply(s,i,c,support(c).oppUpkeep,null,s.active);}const aT=i===s.active&&support(c).atT?.[s.phase];if(aT&&isOn(s,c))trigger(s,i,c,aT);}});
+  s.players.forEach((x,i)=>{if(x.eliminated)return;for(const c of x.field.slice()){if(s.phase==='upkeep'&&i!==s.active&&support(c).oppUpkeep&&!s.pending){log(s,c.name+' triggers.');apply(s,i,c,support(c).oppUpkeep,null,s.active);}const aT=i===s.active&&support(c).atT?.[s.phase];if(aT&&isOn(s,c))queueRulesTrigger(s,i,c,aT);}});
   s.players.forEach((x,i)=>{for(const c of x.field.slice()){const at=support(c).at;if(!at)continue;const fx=i===s.active?[...(at[s.phase]||[]),...(s.phase==='end'?at['end-any']||[]:[])]:s.phase==='end'?at['end-any']||[]:[];
    if(fx.length&&!s.pending&&isOn(s,c)){log(s,c.name+' triggers.');apply(s,i,c,fx,null);}}});check(s);}
  function advancePhase(s,fallback){
@@ -12416,7 +13033,7 @@ s.thatPlayer=dp;if(s.result)break;
    }
   return limits;
  }
- const canUntapAtStep=(s,c)=>c.tapped&&!c.frozen&&!has(c,'no-untap')&&!untapLocked(s,c,true);
+ const canUntapAtStep=(s,c)=>c.tapped&&!c.frozen&&!has(c,'no-untap')&&!has(c,'cant-untap')&&!untapLocked(s,c,true);
  function validUntapSelection(s,player,limits,keep){
   const eligible=player.field.filter(c=>canUntapAtStep(s,c)),untapping=eligible.filter(c=>!keep.has(c.id)),
    landCount=untapping.filter(isLand).length;
@@ -12562,7 +13179,7 @@ s.thatPlayer=dp;if(s.result)break;
   busy(s);const v=s.players[p].field.find(c=>c.id===id);
   if(!v||!canCrew(s,p,v))throw Error('That Vehicle can’t be crewed now.');
   const cards=contributors(s,p,v,ids||crewPick(s,p,v),support(v).vehicle.crew,false);
-  cards.forEach(c=>tapPermanent(s,p,c));v.crewed=true;
+  tapGroup(s,p,cards);v.crewed=true;
   if(v.attachedTo)v.attachedTo=null;
   flushTapTriggers(s);check(s);
   log(s,(p?who(s,p)+' crews ':'You crew ')+v.name+' with '+cards.map(c=>c.name).join(', ')+'.');
@@ -12571,13 +13188,14 @@ s.thatPlayer=dp;if(s.result)break;
   busy(s);const mount=s.players[p].field.find(c=>c.id===id);
   if(!mount||!canSaddle(s,p,mount))throw Error('That Mount can’t be saddled now.');
   const cards=contributors(s,p,mount,ids||saddlePick(s,p,mount),support(mount).saddle,true);
-  cards.forEach(c=>tapPermanent(s,p,c));
+  tapGroup(s,p,cards);
   const ab=abilityCard(s,p,mount,{effects:[{t:'saddle',entry:mount.entrySerial,riders:cards.map(c=>({id:c.id,entry:c.entrySerial}))}]},'Saddle '+support(mount).saddle);
   pushTargetedAbility(s,p,ab,null);flushTapTriggers(s);
   log(s,(p?who(s,p)+' saddles ':'You saddle ')+mount.name+' with '+cards.map(c=>c.name).join(', ')+'.');
  }
  function activationCost(s,p,c,a,paidX=0){
-  const printed=String(a.cost||'').replaceAll('{X}','{'+paidX+'}');
+  const printed=String(a.cost||'').replaceAll('{X}','{'+paidX+'}').replace('{waterbend:X}','{waterbend:'+paidX+'}');
+  if(a.turnDiscount&&s.active===p)return lessGeneric(printed,a.turnDiscount);
   if(a.discount)return lessGeneric(printed,a.discount.n*countOf(s,s.players[p],a.discount.count,c));
   if(a.legendaryDiscount)return lessGeneric(printed,a.legendaryDiscount*s.players[p].field.filter(f=>isCreature(f)&&/\bLegendary\b/.test(sourceTypes(f))).length);
   if(!a.powerUp)return printed;
@@ -12612,8 +13230,8 @@ s.thatPlayer=dp;if(s.result)break;
  function canActivate(s,p,c,i){const a=support(c).abilities?.[i],x=s.players[p];if(!activationAllowed(c,isManaAbility(a)))return false;if(!isManaAbility(a)&&splitSecondOnStack(s))return false;if(!a||s.result||s.pending||s.priority!==p||['opening','attack','block','discard'].includes(s.phase)||!x[a.zone||'field'].includes(c)||a.cond&&!meetsCondition(s,p,c,a.cond))return false;if(a.timing){const phase=s.phase;
    if(a.timing.startsWith('during your turn')&&s.active!==p||a.timing.includes('before attackers')&&!['upkeep','draw','main1','begin-combat'].includes(phase)||
     a.timing.startsWith('during an opponent')&&s.active===p||a.timing==='during combat'&&!['begin-combat','attack-priority','block-priority','first-strike-priority','end-combat'].includes(phase))return false;
-  }if('loyalty' in a&&(c.loyaltyTurn===s.turn||a.loyalty!==null&&(c.counters?.loyalty||0)+a.loyalty<0))return false;if(a.tap&&(c.tapped||isCreature(c)&&c.sick&&!has(c,'haste')))return false;if(a.sorcery&&!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length))return false;if(a.boast&&c.attackedTurn!==s.turn||a.once&&c.onceAb?.[i]===s.turn||a.exhaust&&c.exhaustUsed?.[a.text])return false;if(a.powerUp&&(c.powerUps?.[i]||0)>=1+x.field.filter(f=>support(f).powerUpExtra).length)return false;if((a.energy||0)>(x.energy||0)||a.life&&x.life<a.life||a.discardCost&&!x.hand.length||a.removeCounters&&(c.counters?.[a.removeCounters.kind]||0)<a.removeCounters.n)return false;if(a.counterCost&&counterPaymentChoices(x,c,a.counterCost).length<a.counterCost.n)return false;
-  if(a.target&&!hasTargets(s,p,{...c,source:c.id,abilityProfile:{target:a.target}}))return false;if(a.forage&&!forageFoods(s,p).length&&x.graveyard.length<3||a.selectionCost&&selectionCostCards(s,p,c,a).length<a.selectionCost.n||a.sacKind&&!sacCandidates(x,c,a).length||a.tapHelper&&!tapHelpers(x,c).length||a.evidenceN&&!evidencePlan(s,p,c,a.evidenceN)||a.craft&&craftMaterials(x,c,a.craft).length<a.craft.n)return false;return !!payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a));}
+  }if(has(c,'cant-put-counters')&&(a.loyalty>0||a.putCounters&&Object.values(a.putCounters).some(n=>n>0)))return false;if('loyalty' in a&&(c.loyaltyTurn===s.turn||a.loyalty!==null&&(c.counters?.loyalty||0)+a.loyalty<0))return false;if(a.tap&&(c.tapped||isCreature(c)&&c.sick&&!has(c,'haste')))return false;if(a.sorcery&&!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length))return false;if(a.boast&&c.attackedTurn!==s.turn||a.once&&c.onceAb?.[i]===s.turn||a.exhaust&&c.exhaustUsed?.[a.text])return false;if(a.powerUp&&(c.powerUps?.[i]||0)>=1+x.field.filter(f=>support(f).powerUpExtra).length)return false;if((a.energy||0)>(x.energy||0)||a.life&&x.life<a.life||a.discardCost&&!x.hand.length||a.removeCounters&&(c.counters?.[a.removeCounters.kind]||0)<a.removeCounters.n)return false;if(a.counterCost&&counterPaymentChoices(x,c,a.counterCost).length<a.counterCost.n)return false;
+  if(a.target&&!hasTargets(s,p,{...c,source:c.id,abilityProfile:{target:a.target}}))return false;if(a.forage&&!forageFoods(s,p).length&&x.graveyard.length<3||a.selectionCost&&selectionCostCards(s,p,c,a).length<a.selectionCost.n||a.sacKind&&!sacCandidates(x,c,a).length||a.tapHelper&&!tapHelpers(x,c).length||a.evidenceN&&!evidencePlan(s,p,c,a.evidenceN)||a.craft&&craftMaterials(x,c,a.craft).length<a.craft.n)return false;return !!payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a,a.minX||0));}
  // "Sacrifice a creature:" costs (Ashnod's Altar, Viscera Seer, Goblin Bombardment...). The player picks which one;
  // left to the engine it's the least valuable: tokens first, then the cheapest.
  const SAC_KIND={creature:isCreature,artifact:c=>permIs(c,['artifact']),enchantment:c=>permIs(c,['enchantment']),permanent:()=>true,land:c=>isLand(c),token:c=>!!c.token,food:c=>/\bFood\b/.test(String(c.type_line||c.name||''))};
@@ -12671,14 +13289,14 @@ s.thatPlayer=dp;if(s.result)break;
   let a=c&&Number.isInteger(i)&&i>=0&&support(c).abilities?.[i];
   if(!a||!canActivate(s,p,c,i))throw Error('That ability can’t be activated now.');
   if(a.x){
-   const max=maximumActivationX(s,p,c,a);
+   const max=maximumActivationX(s,p,c,a),min=a.minX||0;
    if(paidX===null&&!(s.mode==='bot'&&p===1)){
-    s.pending={kind:'look',mode:'activationX',controller:p,n:max,ids:Array.from({length:max+1},(_,n)=>String(n)),
+    s.pending={kind:'look',mode:'activationX',controller:p,n:max,ids:Array.from({length:Math.max(0,max-min+1)},(_,n)=>String(n+min)),
      name:c.name+' · Choose X',activation:{id,i,target,selected,sacId}};
     return;
    }
    paidX=paidX??max;
-   if(!Number.isInteger(paidX)||paidX<0||paidX>max)throw Error('Choose an affordable value for X.');
+   if(!Number.isInteger(paidX)||paidX<min||paidX>max)throw Error('Choose an affordable value for X.');
    a={...a,effects:xify(a.effects,paidX),...(a.loyaltyX?{loyalty:-paidX}:{}),
     ...(a.removeCounters?.variable?{removeCounters:{...a.removeCounters,n:paidX}}:{})};
   }
@@ -12763,7 +13381,7 @@ s.thatPlayer=dp;if(s.result)break;
     subtype(victim,bonus.kind);
    if(earns)ab.abilityProfile.effects=[...(bonus.replace?[]:ab.abilityProfile.effects),...bonus.effects];
   }
-  const pay=payment({field:x.field.filter(f=>(!a.tap||f.id!==c.id)&&(f!==victim||!sacForMana(f))&&(f.id!==foragePay||!sacForMana(f))&&!(required.includes(f.id)&&(choose.action==='tap'||sacForMana(f)))),pool:x.pool},activationCost(s,p,c,a,paidX??0),selected);if(!pay)throw Error('Not enough untapped lands for that ability.');if(a.once)c.onceAb={...(c.onceAb||{}),[i]:s.turn};if(a.exhaust)c.exhaustUsed={...(c.exhaustUsed||{}),[a.text]:true};if(a.powerUp)c.powerUps={...(c.powerUps||{}),[i]:(c.powerUps?.[i]||0)+1};spend(s,x,pay);if(a.energy)x.energy-=a.energy;if(evidence)exileEvidence(s,p,evidence);if(a.removeCounters?.n)c.counters[a.removeCounters.kind]-=a.removeCounters.n;if(a.putCounters)addCounters(s,c,a.putCounters);if(a.exileSelf){x.exile.push(...removeFromGraveyard(s,x,[c]));}if(victim){if(isCreature(victim))s.sacPow=pw(victim);sacrificePermanent(s,victim);log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+victim.name+'.');}if(a.life){loseLife(s,x,a.life);log(s,(p?who(s,p)+' pays ':'You pay ')+a.life+' life.');}if(a.tap)tapPermanent(s,p,c);if(helper)tapPermanent(s,p,helper);if(a.sac){sacrificePermanent(s,c);log(s,c.name+' is sacrificed.');}if(a.exileOwn&&isOn(s,c)){leaveField(s,c,'exile');log(s,c.name+' is exiled.');}
+  const pay=payment({field:x.field.filter(f=>(!a.tap||f.id!==c.id)&&(f!==victim||!sacForMana(f))&&(f.id!==foragePay||!sacForMana(f))&&!(required.includes(f.id)&&(choose.action==='tap'||sacForMana(f)))),pool:x.pool},activationCost(s,p,c,a,paidX??0),selected);if(!pay)throw Error('Not enough untapped lands for that ability.');if(a.once)c.onceAb={...(c.onceAb||{}),[i]:s.turn};if(a.exhaust)c.exhaustUsed={...(c.exhaustUsed||{}),[a.text]:true};if(a.powerUp)c.powerUps={...(c.powerUps||{}),[i]:(c.powerUps?.[i]||0)+1};spend(s,x,pay);if(a.energy)x.energy-=a.energy;if(evidence)exileEvidence(s,p,evidence);if(a.removeCounters?.n)c.counters[a.removeCounters.kind]-=a.removeCounters.n;if(a.putCounters)addCounters(s,c,a.putCounters,false);if(a.exileSelf){x.exile.push(...removeFromGraveyard(s,x,[c]));}if(victim){if(isCreature(victim))s.sacPow=pw(victim);sacrificePermanent(s,victim);log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+victim.name+'.');}if(a.life){loseLife(s,x,a.life);log(s,(p?who(s,p)+' pays ':'You pay ')+a.life+' life.');}if(a.tap)tapPermanent(s,p,c);if(helper)tapPermanent(s,p,helper);if(a.sac){sacrificePermanent(s,c);log(s,c.name+' is sacrificed.');}if(a.exileOwn&&isOn(s,c)){leaveField(s,c,'exile');log(s,c.name+' is exiled.');}
   for(const {card,kind} of counters)card.counters[kind]--;
   if(choose){
    if(choose.action==='discard')doDiscard(s,p,required);
@@ -12866,7 +13484,8 @@ s.thatPlayer=dp;if(s.result)break;
   for(const [id,{defender,walker}] of Object.entries(assignments)){
    s.defOf[id]=defender;if(walker)s.attackAt[id]=walker;
   }
-  ids.forEach(id=>{const c=s.players[p].field.find(c=>c.id===id);c.attacksInTurn=(c.attackedTurn===s.turn?c.attacksInTurn||0:0)+1;c.attackedTurn=s.turn;if(!has(c,'vigilance'))tapPermanent(s,p,c);
+  const tapBatch=new Set();
+  ids.forEach(id=>{const c=s.players[p].field.find(c=>c.id===id);c.attacksInTurn=(c.attackedTurn===s.turn?c.attacksInTurn||0:0)+1;c.attackedTurn=s.turn;if(!has(c,'vigilance'))tapPermanent(s,p,c,p,tapBatch);
    for(const [kw,ty] of [['swampwalk','Swamp'],['islandwalk','Island'],['forestwalk','Forest'],['mountainwalk','Mountain'],['plainswalk','Plains']])if(has(c,kw)&&s.players[s.defOf[id]].field.some(f=>isLand(f)&&matchesLandSource(f,ty))){c.tempKw=[...(c.tempKw||[]),'unblockable'];log(s,c.name+' can’t be blocked ('+kw+').');}});
   if(ids.length===1){const ex=s.players[p].field.reduce((n,f)=>n+((support(f).kw||[]).filter(k=>k==='exalted').length),0);const c=s.players[p].field.find(c=>c.id===ids[0]);if(ex&&c){c.boost=(c.boost||0)+ex;log(s,c.name+' gets +'+ex+'/+'+ex+' (exalted).');}}s.phase=ids.length?'attack-priority':'end-combat';s.priority=p;s.passes=0;log(s,ids.length+' attacker(s).');if(ids.length){s.raid=s.turn;const x=s.players[p];x.attackTurn=s.turn;x.attackCount=ids.length;}
   for(const defender of s.attackedPlayers)for(const {p:seat,c,rule} of playerAuraRules(s,defender,'attack'))
@@ -13009,6 +13628,14 @@ s.thatPlayer=dp;if(s.result)break;
  function botPlan(s,c,late){
   const prof=support(c),fx=(prof.effects||[]).map(e=>e.landCount?{...e,n:s.players[1].field.filter(isLand).length}:e),skill=s.skill,opp=s.players[0];if(prof.kind==='aura'){const b=prof.bonus,bad=b.p+b.q<0||b.kw.some(k=>/^cant-/.test(k)),pool=s.players[bad?0:1].field.filter(x=>targets(s,1,c).includes(x.id)).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a));return pool[0]?pool[0].id:false;}
   if(['creature','permanent','manual','planeswalker'].includes(prof.kind))return null;
+  if(prof.xTarget&&Array.isArray(prof.target)){
+   const ids=targets(s,1,c);
+   if(prof.xTarget.optional){
+    const picks=ids.filter(id=>opp.field.some(card=>card.id===id&&!card.tapped)).slice(0,prof.target.length);
+    return picks.length||opp.field.some(card=>isCreature(card)&&card.tapped)?picks:false;
+   }
+   return ids.length>=prof.target.length?ids.slice().sort((a,b)=>evidenceManaValue(inGy(s,b).c)-evidenceManaValue(inGy(s,a).c)).slice(0,prof.target.length):false;
+  }
   if(Array.isArray(prof.target))return pickPair(s,1,c,prof.target,false)||false;
   if(fx.some(e=>e.t==='namedCounters'&&e.counters?.['+1/+1']>0)&&prof.target){
    const mine=targets(s,1,c).filter(id=>s.players[1].field.some(f=>f.id===id&&isCreature(f)));
@@ -13228,7 +13855,7 @@ s.thatPlayer=dp;if(s.result)break;
     const behold=beholdChoices(s,1,c)[0]?.id;
     for(const mode of combos)for(const kicked of canKick?[true,false]:[false]){
      if(prof.modes&&!modesOk(prof,mode,kicked))continue;
-     const fx=fxOf({card:c,mode,kicked,beheld:!!behold}),target=targetKind(c,mode,kicked);
+     const fx=fxOf({card:c,mode,kicked,beheld:!!behold}),target=targetKind({...c,targetX:bx},mode,kicked);
      const view={...c,...(prof.x?{targetX:bx}:{}),abilityProfile:{...prof,modes:null,target,effects:prof.x?xify(fx,bx):fx}};
      const plan=botPlan(s,view,late);if(plan===false)continue;
      const opts={x:bx,mode,kicked,behold,grave:c.__grave};
