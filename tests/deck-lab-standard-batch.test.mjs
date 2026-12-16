@@ -1094,4 +1094,14 @@ for(const left of [false,true]){
  E.cast(s,0,n2.id);both(s);if(s.pending)E.targetDone(s,0,null);while(s.stack.length)both(s);
  assert.ok(!x.field.find(c=>c.name==='Nurse Two').counters?.['+1/+1'],'no target, no counter');
 }
+// Short names: accented ("Íri"), "or another", and "Íri gets" in a legendary's text.
+{
+ const s=table(),x=s.players[0];
+ const leg=(n,text,sub='Dwarf')=>({...creature(n,'{0}',2,2,text),type_line:'Legendary Creature — '+sub});
+ const f=put(s,0,leg('Íri the Tracker','Whenever Íri or another nontoken Dwarf you control enters, you gain 1 life.'),'hand');
+ const life=x.life;E.cast(s,0,f.id);while(s.stack.length)both(s);assert.equal(x.life,life+1,'self enters');
+ const d=put(s,0,{...creature('Dwarf Pal','{0}',1,1,''),type_line:'Creature — Dwarf'},'hand');E.cast(s,0,d.id);while(s.stack.length)both(s);assert.equal(x.life,life+2,'another dwarf');
+ const o=put(s,0,leg('Ódo the Bold','As long as you control another Dwarf, Ódo gets +1/+0 and has haste.'));E.check(s);
+ assert.equal(E.pw(o),3);assert.ok(E.has(o,'haste'));
+}
 console.log('deck-lab standard batch ok');

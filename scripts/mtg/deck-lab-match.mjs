@@ -3871,7 +3871,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   let text=printed.split(name).join('CARDNAME');if(short)text=text.split(short).join('CARDNAME');
   // A shortened name in the text, like "Commander Musiker" for Commander Raffi Musiker (2026-12-16).
   {const words=new Set(name.replace(/[,"“”]/g,'').split(/\s+/));
-   for(const m of text.matchAll(/\b(?:When|Whenever|when|whenever) ((?:[A-Z][\w.'’-]*)(?: [A-Z][\w.'’-]*){0,2}) (?:enters|attacks|dies|deals|blocks|becomes|leaves)\b/g)){
+   for(const m of text.matchAll(/(?<![\p{L}\p{N}])(?:When|Whenever|when|whenever) ((?:\p{Lu}[\p{L}\p{N}.'’-]*)(?: \p{Lu}[\p{L}\p{N}.'’-]*){0,2}) (?:enters|attacks|dies|deals|blocks|becomes|leaves|or another)(?![\p{L}\p{N}])/gu)){
+    const nick=m[1];if(nick!=='CARDNAME'&&nick.split(' ').every(w=>words.has(w))&&nick.split(' ').length<words.size)text=text.split(nick).join('CARDNAME');}
+   if(/\bLegendary\b/.test(type))for(const m of text.matchAll(/(?:(?<=\bon )|(?<=^|[.:,—] ))(\p{Lu}[\p{L}\p{N}'’-]*\.?(?: \p{Lu}[\p{L}\p{N}'’-]*){0,2})(?= deals\b| gets\b|\.(?:$|\s))/gmu)){
     const nick=m[1];if(nick!=='CARDNAME'&&nick.split(' ').every(w=>words.has(w))&&nick.split(' ').length<words.size)text=text.split(nick).join('CARDNAME');}}
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
