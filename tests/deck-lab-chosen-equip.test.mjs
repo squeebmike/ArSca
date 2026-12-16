@@ -144,6 +144,72 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.equal(E.pw(guest),2);assert.equal(E.has(guest,'trample'),false);assert.equal(E.has(pie,'double strike'),false);
 }
 
+// Explore resolves sequentially from the paid X, with a triggered ability on the stack.
+{
+ const s=table(),x=s.players[0];
+ const spelunker=put(s,0,creature('Jadelight Spelunker','{X}{G}',1,1,'When this creature enters, it explores X times.','Creature — Merfolk Scout'),'hand');
+ const nonland=put(s,0,elf('Revealed nonland'),'library'),landCard=put(s,0,forest,'library');
+ x.library=[nonland,landCard,...x.library.filter(c=>c!==nonland&&c!==landCard)];
+ lands(s,0,forest,3);
+ assert.notEqual(kind(spelunker),'manual');
+ E.cast(s,0,spelunker.id,null,null,{x:2});both(s);
+ assert.equal(s.stack.length,1);assert.ok(s.stack[0].ability);
+ assert.equal(x.library[0],nonland);
+ both(s);
+ assert.equal(s.pending.mode,'explore');
+ assert.equal(spelunker.counters['+1/+1'],1);
+ E.lookDone(s,0,[nonland.id]);
+ assert.equal(s.pending,null);
+ assert.ok(x.graveyard.includes(nonland));assert.ok(x.hand.includes(landCard));
+ assert.equal(spelunker.counters['+1/+1'],1);
+}
+{
+ const s=table(),x=s.players[0],top=x.library[0];
+ const spelunker=put(s,0,creature('Jadelight Spelunker','{X}{G}',1,1,'When this creature enters, it explores X times.'),'hand');
+ lands(s,0,forest,1);
+ E.cast(s,0,spelunker.id,null,null,{x:0});both(s);
+ assert.equal(s.stack.length,1);
+ both(s);
+ assert.equal(x.library[0],top);assert.equal(s.pending,undefined);
+}
+
+// Proliferate gives every chosen recipient one of each counter kind, with a new choice each time.
+{
+ const s=table(),x=s.players[0],opp=s.players[1];
+ const tam=put(s,0,creature('Tam, the Possibility','{1}{G}{U}',2,4,'Planeswalker spells you cast cost {1} less to cast.\n{W}{U}{B}{R}{G}, {T}: Proliferate X times, where X is the number of planeswalker types among planeswalkers you control.'));
+ const walker=(name,type)=>({name,type_line:'Legendary Planeswalker — '+type,mana_cost:'{1}{U}',loyalty:'3',oracle_text:'+1: Draw a card.'});
+ const jace=put(s,0,walker('First Jace','Jace'),'field',{counters:{loyalty:3,shield:1}});
+ const other=put(s,0,walker('Second Jace','Jace'),'field',{counters:{loyalty:3}});
+ const tamiyo=put(s,0,walker('Tamiyo','Tamiyo'),'field',{counters:{loyalty:3}});
+ for(const basic of [forest,island,mountain,plains,swamp])lands(s,0,basic,1);
+ x.energy=1;opp.poison=2;
+ assert.notEqual(kind(tam),'manual');
+ assert.equal(E.costFor(s,0,walker('New Teferi','Teferi')),'{U}');
+ E.activate(s,0,tam.id,0);both(s);
+ assert.equal(s.pending.mode,'proliferate');
+ assert.throws(()=>E.lookDone(s,0,[jace.id,jace.id]),/only once/);
+ E.lookDone(s,0,[jace.id,'player0','player1']);
+ assert.equal(x.energy,2);assert.equal(opp.poison,3);
+ assert.deepEqual(jace.counters,{loyalty:4,shield:2});
+ assert.equal(s.pending.mode,'proliferate');
+ E.lookDone(s,0,[tamiyo.id]);
+ assert.equal(tamiyo.counters.loyalty,4);assert.equal(other.counters.loyalty,3);
+ assert.equal(s.pending,null);
+}
+{
+ const s=table(),x=s.players[0],marked=put(s,0,elf(),'field',{counters:{'+1/+1':1}});
+ const expand=put(s,0,{name:'Expand the Sphere',type_line:'Sorcery',mana_cost:'{3}{G}',oracle_text:'Look at the top six cards of your library. Put up to two land cards from among them onto the battlefield tapped and the rest on the bottom of your library in a random order. If you put fewer than two lands onto the battlefield this way, proliferate a number of times equal to the difference.'},'hand');
+ const hit=x.library[0];x.library=[hit,put(s,0,elf('Bottomed creature'),'library')];
+ lands(s,0,forest,4);
+ assert.notEqual(kind(expand),'manual');
+ E.cast(s,0,expand.id);both(s);
+ E.lookDone(s,0,[hit.id]);
+ assert.ok(x.field.includes(hit));assert.equal(hit.tapped,true);
+ assert.equal(s.pending.mode,'proliferate');
+ E.lookDone(s,0,[marked.id]);
+ assert.equal(marked.counters['+1/+1'],2);assert.equal(s.pending,null);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];

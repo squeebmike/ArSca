@@ -971,6 +971,8 @@ export function createDeckLabServerEngine(){
    return {e:{t:'returnTransformed',owner:/owner/i.test(t)}};
   if(/^return CARDNAME to its owner['’]s hand$/i.test(t))return {e:{t:'bounceSelf'}};
   if(/^proliferate$/i.test(t))return {e:{t:'proliferate'}};
+  if(/^proliferate X times, where X is the number of planeswalker types among planeswalkers you control$/i.test(t))
+   return {e:{t:'repeatProliferate',walkerTypes:true}};
   if(m=/^bolster (\d+)$/i.exec(t))return {e:{t:'bolster',n:Number(m[1])}};
   if(/^prevent all damage that would be dealt to you this turn by attacking creatures$/i.test(t))return {e:{t:'preventAttackDamage'}};
   if(/^prevent all combat damage that would be dealt this turn by creatures target opponent controls$/i.test(t))
@@ -1416,6 +1418,8 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  if(/^Look at the top six cards of your library\. Put up to two land cards from among them onto the battlefield tapped and the rest on the bottom of your library in a random order\. If you put fewer than two lands onto the battlefield this way, proliferate a number of times equal to the difference\.?$/i.test(text))
+   return {target:null,effects:[{t:'topSelection',n:6,max:2,types:['land'],to:'tapped',optional:true,bottom:'random',proliferateShortfall:true}]};
   const bare=text.replace(/(^|\. )(?:Fathomless descent — |Delirium — (?=If ))/gi,'$1');
   if(bare!==text)return effects(bare);
   // A creature token with its own name: same token, printed name kept (2026-12-15).
@@ -3967,6 +3971,9 @@ export function createDeckLabServerEngine(){
    .find(entry=>entry.m);
   const lines=all.filter((_,i)=>!modalLines.has(i)).map(l=>l.replace(/^(?:Benediction of the Omnissiah|Suppressing Fire|Grav-cannon|Endurant|Strange new worlds) — /,'')).filter(l=>{
    if(/^If (?:this card|CARDNAME) is in your opening hand, you may begin the game with it on the battlefield\.$/.test(l)){extra.openingPermanent=true;return false;}
+   if(mm=/^When CARDNAME enters(?: the battlefield)?, (?:it|CARDNAME) explores (\d{1,2}|9999) times\.$/.exec(l)){
+    extra.exploreArrival=Number(mm[1]);return false;
+   }
    if(linkedArrival&&(l===linkedReturn||l===linkedArrival.l)){
     const [,optional,another,kind,owner]=linkedArrival.m;
      extra.linkedArrival={text:linkedArrival.l,
@@ -6249,7 +6256,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return false;
  }
  function check(s){
-  if(s.result?.reason==='Alternative win condition')return;
+  if(s.pending?.mode==='proliferate'||s.result?.reason==='Alternative win condition')return;
   for(const [p,x] of s.players.entries())if(!x.eliminated)for(const {f,h} of hooksOf(x,'counterThresholdExile')){
    if(!(f.counters?.[h.key]>=h.n)||s.stack.some(item=>item.card.sourceOccurrence===fieldOccurrence(f.id,f.entrySerial)&&
     item.card.abilityProfile?.effects.some(e=>e.t==='counterThresholdExile')))continue;
@@ -8430,13 +8437,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(picked.length&&!['manifest','cloak'].includes(e.to))log(s,(p?who(s,p)+' takes ':'You take ')+(e.shown||e.reveal||e.to!=='hand'?picked.map(c=>c.name).join(', '):picked.length+' card'+(picked.length===1?'':'s'))+'.');
   const fallback=picked.length?[]:(e.onEmpty||[]).flatMap(effect=>effect.self?
    L.source.entry!=null?[{...effect,entry:L.source.entry}]:[]:[effect]);
-  apply(s,p,L.source,[...fallback,...L.rest],L.target);check(s);
+  const after=e.proliferateShortfall?[{t:'repeatProliferate',n:Math.max(0,e.max-picked.length)}]:[];
+  apply(s,p,L.source,[...after,...fallback,...L.rest],L.target);check(s);
  }
  function startTopSelection(s,p,e,source,rest,target){
   const x=s.players[p],stop=e.untilSpec?x.library.findIndex(c=>cardMatchesSpec(c,e.untilSpec)):-1;
   const n=e.untilSpec?(stop<0?x.library.length:stop+1):e.dynamic?x.field.filter(c=>permIs(c,[e.dynamic])).length*e.times:e.n;
   const top=x.library.slice(0,n);
-  if(!top.length&&!e.onEmpty)return false;
+  if(!top.length&&!e.onEmpty&&!e.proliferateShortfall)return false;
   if(e.afterLife&&x.lifeGained?.turn===s.turn)e=e.afterLife;
   const eligible=top.filter(c=>topEligible(c,e)),max=Math.min(e.max??Infinity,eligible.length),min=e.optional?0:max;
   const L={kind:'look',mode:'selectTop',controller:p,ids:eligible.map(c=>c.id),shown:top.map(c=>c.id),min,max,budget:e.total,selection:e,destination:e.to,
@@ -8495,7 +8503,41 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else doDiscard(s,q,[id]);
   return card;
  }
+ const playerCounterKinds=['poison','energy','rad','experience'];
+ function countersOn(value){
+  return Object.keys(value.counters||{}).filter(key=>value.counters[key]>0);
+ }
+ function proliferateChoices(s){
+  const choices=[];
+  for(const [seat,x] of s.players.entries()){
+   if(x.eliminated)continue;
+   for(const c of x.field)if(countersOn(c).length)choices.push({id:c.id,label:c.name});
+   const kinds=playerCounterKinds.filter(key=>x[key]>0);
+   if(kinds.length)choices.push({id:'player'+seat,label:who(s,seat)+' ('+kinds.join(', ')+')'});
+  }
+  return choices;
+ }
+ function proliferateSelected(s,p,ids){
+  for(const id of ids){
+   const seat=seatOfTarget(id);
+   if(seat!=null){
+    const x=s.players[seat];
+    for(const key of playerCounterKinds)if(x[key]>0)x[key]++;
+   }else{
+    const c=onField(s,id);
+    if(c)addCounters(s,c,Object.fromEntries(countersOn(c).map(key=>[key,1])));
+   }
+  }
+  log(s,p?who(s,p)+' proliferates.':'You proliferate.');
+ }
+ function planeswalkerTypeCount(x){
+  return new Set(x.field.flatMap(c=>isWalker(c)?(sourceTypes(c).split('—')[1]||'').trim().split(/\s+/).filter(Boolean):[])).size;
+ }
  function lookDone(s,p,away){const L=s.pending;if(!L||L.kind!=='look'||L.controller!==p)throw Error('Nothing to look at.');if(!Array.isArray(away)||away.some(id=>!L.ids.includes(id)))throw Error('Choose from the cards you are looking at.');
+  if(L.mode==='proliferate'){
+   if(new Set(away).size!==away.length)throw Error('Choose each permanent or player only once.');
+   s.pending=null;proliferateSelected(s,p,away);apply(s,p,L.source,L.rest,L.target);check(s);return;
+  }
   if(L.mode==='openingPermanent'){
    if(away.length>1)throw Error('Choose one permanent or finish opening decisions.');
    if(away.length)putOpeningPermanent(s,p,away[0]);
@@ -10106,8 +10148,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     s.pending=L;return;
    }
-   if(e.t==='explore'){const x=s.players[p],top=x.library[0],me=e.subject?onField(s,e.subject):e.targeted?t:onField(s,source.id),name=me?.name||source.name;if(!top){if(me)addCounters(s,me,{'+1/+1':1});continue;}if(isLand(top)){x.hand.push(x.library.shift());log(s,name+' explores: '+top.name+' goes to '+(p?'its':'your')+' hand.');continue;}
-    if(me)addCounters(s,me,{'+1/+1':1});log(s,name+' explores: a +1/+1 counter.');look(s,p,{t:'explore',n:1},me||source,list.slice(i+1),allTargets);return;}
+   if(e.t==='explore'){
+    const x=s.players[p],top=x.library[0],found=e.subject?onField(s,e.subject):e.targeted?t:onField(s,source.id);
+    const me=e.entry==null||found?.entrySerial===e.entry?found:null,name=me?.name||source.name;
+    if(!top){if(me)addCounters(s,me,{'+1/+1':1});continue;}
+    if(isLand(top)){x.hand.push(x.library.shift());log(s,name+' explores: '+top.name+' goes to '+(p?'its':'your')+' hand.');continue;}
+    if(me)addCounters(s,me,{'+1/+1':1});
+    log(s,name+' explores and reveals '+top.name+'.');
+    look(s,p,{t:'explore',n:1},me||source,list.slice(i+1),allTargets);return;
+   }
    if(e.t==='scry'||e.t==='surveil'){look(s,p,e.selfPower?{...e,n:Math.max(0,pw(onField(s,source.id)||source))}:e,source,list.slice(i+1),allTargets);return;}
    if(e.t==='putBack'){if(putBackStep(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='arrange'){if(arrangeStep(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
@@ -11094,6 +11143,25 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='bounceSelf'){const me=onField(s,source.id);if(me){leaveField(s,me,'hand');log(s,me.name+' returns to its owner’s hand.');}continue;}
+   if(e.t==='repeatProliferate'){
+    const n=e.walkerTypes?planeswalkerTypeCount(s.players[p]):e.n;
+    if(n>0){apply(s,p,source,[...Array.from({length:n},()=>({t:'chooseProliferate'})),...list.slice(i+1)],allTargets);return;}
+    continue;
+   }
+   if(e.t==='chooseProliferate'){
+    const choices=proliferateChoices(s);
+    if(!choices.length){proliferateSelected(s,p,[]);continue;}
+    if(s.mode==='bot'&&p===1){
+     const picks=choices.filter(({id})=>{
+      const seat=seatOfTarget(id);
+      if(seat!=null){const player=s.players[seat];return seat===p?!player.poison&&!player.rad:!!(player.poison||player.rad);}
+      const c=onField(s,id),keys=countersOn(c);
+      return s.players[p].field.includes(c)?keys.some(k=>['+1/+1','loyalty','lore','charge','oil','shield'].includes(k))&&!keys.includes('-1/-1'):keys.includes('-1/-1');
+     });
+     proliferateSelected(s,p,picks.map(({id})=>id));continue;
+    }
+    s.pending={kind:'look',mode:'proliferate',controller:p,name:'Proliferate',choices,ids:choices.map(({id})=>id),source,rest:list.slice(i+1),target:allTargets};return;
+   }
    if(e.t==='proliferate'){const good=['+1/+1','loyalty','lore','charge','oil','shield'];s.players.forEach((x,i)=>{for(const c of x.field){const ks=Object.keys(c.counters||{}).filter(k=>c.counters[k]>0&&(i===p?good.includes(k):k==='-1/-1'));if(ks.length)addCounters(s,c,Object.fromEntries(ks.map(k=>[k,1])));}});log(s,(p?who(s,p)+' proliferates.':'You proliferate.'));continue;}
    if(e.t==='bolster'){const cs=s.players[p].field.filter(isCreature);if(cs.length){const lo=Math.min(...cs.map(tg)),c=cs.find(c=>tg(c)===lo);addCounters(s,c,{'+1/+1':e.n});log(s,c.name+' gets '+e.n+' +1/+1 counter'+(e.n>1?'s':'')+' (bolster).');}continue;}
    if(e.t==='tapSelf'){const me=onField(s,source.id);if(me&&!me.tapped){me.tapped=true;attachedTapOrDamage(s,me,false);log(s,me.name+' becomes tapped.');}continue;}
@@ -11744,6 +11812,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   effects:[{t:'fabricate',n:lifecycle.fabricate,entry:c.entrySerial}]});
  if(lifecycle.backup)for(const n of lifecycle.backup.amounts)
   queueRulesTrigger(s,p,c,{text:'Backup '+n,target:'creature',effects:[{t:'backup',n,grants:lifecycle.backup.grants}]});
+ if(lifecycle.exploreArrival!=null){
+  const n=lifecycle.exploreArrival===XMARK?cast?c.xPaid||0:0:lifecycle.exploreArrival;
+  queueRulesTrigger(s,p,c,{text:'Explore '+n+' '+(n===1?'time':'times')+'.',
+   effects:Array.from({length:n},()=>({t:'explore',entry:c.entrySerial}))});
+ }
  if(lifecycle.kickCopyArrival)queueRulesTrigger(s,p,c,{text:lifecycle.kickCopyArrival.text,
   effects:[{t:'copyNextSpell',spellKind:'instant-sorcery',max:lifecycle.kickCopyArrival.max,n:c.wasKicked?2:1}]});
  if(lifecycle.kickArrival)queueRulesTrigger(s,p,c,{text:'Enters the battlefield.',

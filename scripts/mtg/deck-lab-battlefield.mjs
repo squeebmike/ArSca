@@ -422,6 +422,19 @@ function renderLook(add){
   add('Cancel crafting',()=>finish([]));
   return;
  }
+ if(L.mode==='proliferate'){
+  $('dl-prompt').textContent='Choose any number of permanents or players with counters.';
+  $('dl-feedback').textContent='';
+  for(const choice of L.choices){
+   const seat=/^player\d+$/.test(choice.id)?Number(choice.id.slice(6)):null;
+   const label=seat===null?choice.label:(seat===0?'You':state.players[seat].name||'Opponent')+choice.label.slice(choice.label.indexOf(' ('));
+   add((lookAway.includes(choice.id)?'✓ ':'')+label,()=>{
+    lookAway=lookAway.includes(choice.id)?lookAway.filter(id=>id!==choice.id):[...lookAway,choice.id];render();
+   });
+  }
+  add('Confirm proliferate choices',()=>{const ids=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));});
+  return;
+ }
  if(L.mode==='chooseColors'){
   $('dl-prompt').textContent=L.name+' · '+(L.n===1?'Choose a color':'Choose one or more colors');
   $('dl-feedback').textContent='';
