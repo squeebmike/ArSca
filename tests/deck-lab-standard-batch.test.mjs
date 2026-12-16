@@ -933,4 +933,16 @@ for(const left of [false,true]){
  while(s.stack.length)both(s);
  assert.ok(x.hand.length>=h+1,'end-step draw');
 }
+// "where X is its power" (self) and "where X is the number of counters on CARDNAME" (all kinds, last known on death).
+{
+ const s=table(),x=s.players[0];
+ const bane=put(s,0,creature('Bane','{0}',3,3,'When CARDNAME enters, put X +1/+1 counters on CARDNAME, where X is its power.'),'hand');
+ E.cast(s,0,bane.id);while(s.stack.length)both(s);
+ assert.equal(bane.counters?.['+1/+1']||0,3,'X = own power');
+ const urn=put(s,0,creature('Urn','{1}',1,1,'When CARDNAME dies, create an X/X blue Spirit creature token with flying, where X is the number of counters on CARDNAME.'),'field',{counters:{'+1/+1':1,oil:2}});auto(urn);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,urn.id);while(s.stack.length)both(s);
+ const spirit=x.field.find(c=>c.token&&/Spirit/.test(c.name+c.type_line));
+ assert.ok(spirit,'spirit made');assert.equal(E.pw?E.pw(spirit):Number(spirit.power),3,'X = all counters');
+}
 console.log('deck-lab standard batch ok');

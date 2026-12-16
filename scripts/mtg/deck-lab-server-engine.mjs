@@ -1676,7 +1676,7 @@ export function createDeckLabServerEngine(){
   {
   const size=/^(.+?), where X is (?:the number of )?(.+?)\.?$/i.exec(
    text.replace(/," (?=where X is )/i,'", '));
-  const scale=size&&countSpec(size[2]);
+  const scale=size&&(/^its power$/i.test(size[2])&&/CARDNAME/.test(size[1])&&!/\b(?:it|target|them|that)\b/i.test(size[1])?{measure:'source-stat',value:'power'}:countSpec(size[2]));
   if(scale){
    const fx=effects(size[1].replace(/\bX\b/g,String(COUNT)));
    if(fx&&fx.effects.some(e=>countFields.some(k=>Math.abs(e[k])===COUNT)||Object.values(e.counters||{}).includes(COUNT)))
@@ -6213,8 +6213,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(namedGrave)return {measure:'named-grave',name:namedGrave[1]};
   const sourceAttached=/^(Auras|Equipment) attached to (?:CARDNAME|it|him|her)$/i.exec(t);
   if(sourceAttached)return {measure:'attachments',type:sourceAttached[1].toLowerCase()==='auras'?'Aura':'Equipment'};
-  const counter=/^([\w+/-]+) counters? on (?:CARDNAME|it)$/i.exec(t);
-  if(counter)return {measure:'source-counter',key:counter[1].toLowerCase()};
+  const counter=/^(?:([\w+/-]+) )?counters? on (?:CARDNAME|it)$/i.exec(t);
+  if(counter)return {measure:'source-counter',key:counter[1]?counter[1].toLowerCase():'*'};
   if(/^(?:the )?greatest power among creature cards in your graveyard$/i.test(t))return {measure:'greatest-grave-power'};
   if(/^(?:the )?greatest mana value among cards in your graveyard$/i.test(t))return {measure:'greatest-grave-mv'};
   const greatest=/^(?:the )?greatest (power|toughness|mana value) among (other )?(creatures|permanents|artifacts|enchantments|lands) you control$/i.exec(t);
@@ -6296,11 +6296,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='source-counter'||sp.measure==='source-stat'){
    if(source.sourceOccurrence){
     const stats=s.lastFieldStats?.[source.sourceOccurrence];
-    if(stats)return sp.measure==='source-counter'?stats.counters?.[sp.key]||0:Math.max(0,stats[sp.value]);
+    if(stats)return sp.measure==='source-counter'?(sp.key==='*'?Object.values(stats.counters||{}).reduce((a,n)=>a+Math.max(0,n),0):stats.counters?.[sp.key]||0):Math.max(0,stats[sp.value]);
    }
    const live=onField(s,source.id),same=live&&(source.sourceOccurrence?fieldOccurrence(live.id,live.entrySerial)===source.sourceOccurrence:
     source.entrySerial==null||live.entrySerial===source.entrySerial),card=same?live:source;
-   return sp.measure==='source-counter'?card.counters?.[sp.key]||0:Math.max(0,sp.value==='power'?pw(card):tg(card));
+   return sp.measure==='source-counter'?(sp.key==='*'?Object.values(card.counters||{}).reduce((a,n)=>a+Math.max(0,n),0):card.counters?.[sp.key]||0):Math.max(0,sp.value==='power'?pw(card):tg(card));
   }
   if(sp.measure==='grave-card-spec')return x.graveyard.filter(c=>cardMatchesSpec(c,sp.spec)).length;
   if(sp.measure==='total-mv')return x.field.reduce((total,c)=>total+((!sp.other||c.id!==source?.id)&&permIs(c,[sp.type])?detainManaValue(c):0),0);
