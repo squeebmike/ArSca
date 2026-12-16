@@ -6386,6 +6386,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^opponents? who lost life this turn$/i.test(t))return {measure:'opp-lost-life'};
   if(/^opponents? who (?:has|have) more cards in (?:hand|their hand) than you$/i.test(t))return {measure:'opp-more-hand'};
   if(/^(?:the )?greatest power among creature cards in your graveyard$/i.test(t))return {measure:'greatest-grave-power'};
+  if(/^(?:the amount of |the )?excess damage dealt (?:to (?:that creature|that permanent|it) )?this way$/i.test(t))return {measure:'excess'};
   if(/^(?:the )?greatest mana value among cards in your graveyard$/i.test(t))return {measure:'greatest-grave-mv'};
   const greatest=/^(?:the )?greatest (power|toughness|mana value) among (other )?(creatures|permanents|artifacts|enchantments|lands) you control$/i.exec(t);
   if(greatest)return {measure:'greatest',value:greatest[1].toLowerCase(),type:greatest[3].toLowerCase().slice(0,-1),other:!!greatest[2]};
@@ -6437,6 +6438,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='event')return sp.value;
   if(sp.measure==='opp-lost-life')return s.players.filter(y=>y!==x&&!y.eliminated&&y.lifeLostTurn===s.turn).length;
   if(sp.measure==='opp-more-hand')return s.players.filter(y=>y!==x&&!y.eliminated&&y.hand.length>x.hand.length).length;
+  if(sp.measure==='excess')return Math.max(0,s.excessDmg||0);
   if(sp.measure==='subject-power')return source&&onField(s,source.id)?Math.max(0,pw(onField(s,source.id))):0;
   if(sp.measure==='distinct-lands')return new Set(x.field.filter(isLand).filter(c=>!c.faceDown).map(c=>c.card_faces?.[c.face||0]?.name||c.name)).size;
   if(sp.measure==='transformed')return x.field.filter(c=>c.face===1&&['transform','double_faced_token'].includes(c.layout)).length;

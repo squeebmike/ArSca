@@ -1399,4 +1399,14 @@ for(const left of [false,true]){
  const jb=put(s,0,{name:'Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:"CARDNAME deals 5 damage to target creature and 2 damage to that creature's controller."},'hand');
  E.cast(s,0,jb.id,foe.id);both(s);assert.ok(o.graveyard.includes(foe));assert.equal(o.life,life-2);
 }
+// Counts that read "the amount of excess damage dealt to that creature this way".
+{
+ const s=table(),x=s.players[0];
+ const foe=put(s,1,creature('Foe','{0}',2,2,''));
+ const gn=put(s,0,{name:'Negotiate',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'CARDNAME deals 5 damage to target creature. Create a number of 1/1 red Goblin creature tokens equal to the amount of excess damage dealt to that creature this way.'},'hand');
+ E.cast(s,0,gn.id,foe.id);both(s);assert.equal(x.field.filter(f=>/Goblin/.test(f.name)).length,3,'three excess');
+ const foe2=put(s,1,creature('Foe2','{0}',3,3,'')),life=x.life;
+ const rr=put(s,0,{name:'Rings',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 4 damage to target creature. You gain life equal to the excess damage dealt this way.'},'hand');
+ E.cast(s,0,rr.id,foe2.id);both(s);assert.equal(x.life,life+1);
+}
 console.log('deck-lab standard batch ok');
