@@ -596,8 +596,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^put (a|an|one|two|three|\d+) \+1\/\+1 counters? on (?:up to one )?another target creature you control$/i.exec(t))return {e:{t:'counters',n:num(m[1])},target:'creature-own-other'};
   if(m=/^target creature with power (\d+) or less can['’]t be blocked this turn$/i.exec(t))return {e:{t:'pump',p:0,q:0,kw:['unblockable']},target:'creature-pow<='+m[1]};
   if(/^destroy target artifact, enchantment, or creature with flying$/i.test(t))return {e:{t:'destroy'},target:'perm:artifact,enchantment,flier'};
-  if(/^put its counters on target creature you control$/i.test(t))
-   return {e:{t:'transferCounters'},target:'creature-own'};
+  if(m=/^(?:if it had counters on it, )?put (?:its|those) counters on (up to one )?target creature( you control)?$/i.exec(t))
+   return {e:{t:'transferCounters'},target:m[2]?'creature-own':'creature',...(m[1]?{optional:true}:{})};
   if(m=/^put (a|an|one|two|three|\d+) \+1\/\+1 counters? on (?:up to one )?target creature you control$/i.exec(t))return {e:{t:'counters',n:num(m[1])},target:'creature-own'};
   if(m=/^put (a|an|one|two|three|\d+) \+1\/\+1 counters? on it$/i.exec(t))return {e:{t:'counters',n:num(m[1]),self:true}};
   // "Destroy target artifact or enchantment", "Exile target creature or enchantment", "Destroy target nonland permanent".
@@ -1385,6 +1385,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/(^|\. )(Investigate|Proliferate|Populate) twice\./gi,'$1$2. $2.')
    .replace(/\. Do this only once each turn\.$/,'. This ability triggers only once each turn.')
    .replace(/^earthbend (\d+), then earthbend (\d+)\./i,'Earthbend $1. Earthbend $2.')
+   .replace(/^sacrifice (a|an) (nonland permanent|creature|artifact|enchantment|land)\.$/i,'You sacrifice $1 $2.')
+   .replace(/(counters? on each creature you control)\. Untap those creatures\./i,'$1. Untap each creature you control.')
+   .replace(/^you gain (\d+) life and (suspect|surveil|scry|investigate|draw)\b/i,(_,n,v)=>'You gain '+n+' life. '+v[0].toUpperCase()+v.slice(1))
    .replace(/^sacrifice it unless you tap /i,'Sacrifice CARDNAME unless you tap ')
    .replace(/(^|\. )(Look at the top two cards of your library\. Put) one into your hand and the other /i,'$1$2 one of them into your hand and the other ')
    .replace(/(^|\. )Each opponent discards a card and loses (\d+) life\./i,'$1Each opponent discards a card. Each opponent loses $2 life.')
@@ -2919,7 +2922,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return {target:null,effects:[{...r.e,eventSubject:true,eventAmount:measured}]};
   }
   const program=effects(text);
-  if(program&&(!subject||!program.effects.some(e=>e.ref))&&(!measured||program.effects.some(e=>countFields.some(key=>Math.abs(e[key])===COUNT))))
+  if(program&&(!subject||!program.effects.some(e=>e.ref))&&(!measured||program.effects.some(e=>countFields.some(key=>Math.abs(e[key])===COUNT)||Object.values(e.counters||{}).includes(COUNT))))
    return measured?{...program,effects:program.effects.map(e=>({...e,eventAmount:true}))}:program;
   return null;
  }
@@ -3436,7 +3439,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r)return hook({on:'receivedDamage',r:{...r,text:line}});
   }
   if(m=/^Whenever CARDNAME deals (combat )?damage to (a creature|a player|an opponent), (.+)$/.exec(line)){
-   const r=eventEffects(m[3].replace(/^that player /i,'That player '),m[2]==='a creature');
+   const r=eventEffects(m[3].replace(/^that player /i,'That player ').replace(m[2]==='a creature'?/^$/:/ counters on it\.$/,' counters on CARDNAME.'),m[2]==='a creature');
    if(r)return hook({on:'dealtDamage',combat:!!m[1],kind:m[2],r:{...r,text:line}});
   }
   if(/^CARDNAME can['’]t attack alone\.$/.test(line)){out.noAttackAlone=true;return true;}
@@ -5796,7 +5799,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const observers=controller<0?[]:hooksOf(s.players[controller],'typedDeath').filter(({f,h})=>f===c&&h.self|| (f!==c||h.selfTyped)&&h.types.some(t=>permIs(c,[t]))&&(!h.subtype||subtype(c,h.subtype)));
   const deathWatch=controller<0?[]:s.players.flatMap((x,p)=>x.eliminated?[]:hooksOf(x,'permanentDeath')
    .filter(({f,h})=>(h.spec.owner!=='own'||p===controller)&&(h.spec.owner!=='opp'||p!==controller)&&
-    (!h.spec.other||f!==c)&&matchesPermanent(s,c,h.spec)).map(({f,h})=>({p,f,r:h.r})));
+    (!h.spec.other||f!==c)&&matchesPermanent(s,c,h.spec)).map(({f,h})=>({p,f,r:withDepartingCounters(h.r,lastCounters)})));
   const departureWatch=controller<0?[]:s.players.flatMap((x,p)=>x.eliminated?[]:hooksOf(x,'filteredDeparture')
    .filter(({f,h})=>(h.spec.owner!=='own'||p===controller)&&(h.spec.owner!=='opp'||p!==controller)&&
     (!h.spec.other||f!==c)&&(!h.counter||Object.values(lastCounters).some(n=>n>0))&&matchesPermanent(s,c,h.spec))
@@ -5885,7 +5888,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(dies?.length){log(s,c.name+' dies: its ability triggers.');
    if(dies.some(e=>e.t==='borrowTop'))queueRulesTrigger(s,ctl,c,{text:'When CARDNAME dies.',effects:dies});
    else apply(s,ctl,{...c,counters:lastCounters},dies,null);}
-  if(zone==='graveyard'&&wasCre&&!s.result)s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of [...y.field,...(j===ctl&&!y.field.includes(c)?[c]:[])])for(const h of (f===c?profile:support(f)).hooks||[]){if(h.on!=='dies'||h.who==='ally'&&j!==ctl||h.nontoken&&c.token)continue;if(f===c?!h.self:false)continue;if(f!==c&&!y.field.includes(f))continue;log(s,f.name+' triggers ('+c.name+' died).');if(h.r.target)trigger(s,j,f,h.r);else apply(s,j,f,h.r.effects,null);}});const dT=zone==='graveyard'&&profile.diesT;if(dT){log(s,c.name+' dies: its ability triggers.');trigger(s,ctl,c,withDepartingCounters(dT,lastCounters));}
+  if(zone==='graveyard'&&wasCre&&!s.result)s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of [...y.field,...(j===ctl&&!y.field.includes(c)?[c]:[])])for(const h of (f===c?profile:support(f)).hooks||[]){if(h.on!=='dies'||h.who==='ally'&&j!==ctl||h.nontoken&&c.token)continue;if(f===c?!h.self:false)continue;if(f!==c&&!y.field.includes(f))continue;log(s,f.name+' triggers ('+c.name+' died).');const hr=withDepartingCounters(h.r,lastCounters);if(hr.target)trigger(s,j,f,hr);else apply(s,j,f,hr.effects,null);}});const dT=zone==='graveyard'&&profile.diesT;if(dT){log(s,c.name+' dies: its ability triggers.');trigger(s,ctl,c,withDepartingCounters(dT,lastCounters));}
   // ENDURING ("It's an enchantment"): back on the battlefield, no longer a creature.
   if(zone==='graveyard'&&wasCre&&!c.token&&profile.enduring){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.notCreature=true;c.sick=true;o.field.push(c);log(s,c.name+' returns to the battlefield as an enchantment.');entered(s,s.players.indexOf(o),c);}}}
  function regenerates(s,c){if(c.regen!==s.turn)return false;c.regen=0;tapPermanent(s,s.players.findIndex(x=>x.field.includes(c)),c);c.damage=0;c.deathtouched=false;s.attackers=s.attackers.filter(id=>id!==c.id);log(s,c.name+' regenerates.');return true;}

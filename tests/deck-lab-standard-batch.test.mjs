@@ -785,4 +785,28 @@ for(const left of [false,true]){
  const a=put(s,0,{name:'Bender',type_line:'Creature — Human',mana_cost:'{0}',power:'1',toughness:'1',oracle_text:'When CARDNAME enters, earthbend 1, then earthbend 1.'});auto(a);
  const b=put(s,0,{name:'Taxer',type_line:'Creature — Golem',mana_cost:'{0}',power:'4',toughness:'4',oracle_text:'When CARDNAME enters, sacrifice it unless you tap an untapped permanent you control.'});auto(b);
 }
+// Dies: "put its counters on up to one target creature you control", including another creature's death.
+{
+ const s=table(),x=s.players[0];
+ const host=put(s,0,creature('Host','{1}',2,2,'Whenever CARDNAME or another creature you control dies, if it had counters on it, put its counters on up to one target creature you control.'));auto(host);
+ const pal=put(s,0,creature('Pal','{1}',1,1));pal.counters={'+1/+1':2};
+ const heir=put(s,0,creature('Heir','{1}',1,1));
+ const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,pal.id);
+ for(let i=0;i<10&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,heir.id);else both(s);}
+ assert.equal(heir.counters?.['+1/+1'],2,'counters moved');
+}
+// "Whenever CARDNAME deals combat damage to a player, put that many incubation counters on it." / "sacrifice a nonland permanent."
+{
+ const s=table(),x=s.players[0];
+ const d=put(s,0,creature('Hatcher','{1}',3,3,'Whenever CARDNAME deals combat damage to a player, put that many incubation counters on it.'));auto(d);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[d.id]);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<40&&s.phase!=='main2';i++)step();
+ assert.equal(d.counters?.incubation,3);
+ const w=put(s,0,creature('Wrangler','{1}',2,2,'At the beginning of your end step, if CARDNAME attacked this turn, sacrifice a nonland permanent.'));auto(w);
+ const v=put(s,0,{name:'Virtue',type_line:'Enchantment',mana_cost:'{1}',oracle_text:'At the beginning of your end step, put a +1/+1 counter on each creature you control. Untap those creatures.'});auto(v);
+ d.tapped=true;
+ while(s.phase!=='end')both(s);for(let i=0;i<6&&(s.stack.length||s.pending||s.phase==='end');i++){if(s.pending)E.targetDone?.(s,0,null);both(s);}
+ assert.equal(d.tapped,false,'untapped by virtue');
+}
 console.log('deck-lab standard batch ok');
