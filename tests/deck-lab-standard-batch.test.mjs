@@ -1026,4 +1026,12 @@ for(const left of [false,true]){
  go(a);assert.ok(!E.has(a,'trample'),'two creatures: no trample');
  put(s,0,creature('C','{1}',1,1,''));go(b);assert.ok(E.has(b,'trample')&&E.pw(b)===3,'three creatures: trample too');
 }
+// "Each creature you control with toughness greater than its power assigns combat damage equal to its toughness …"
+{
+ const s=table();
+ const tort=put(s,0,creature('Tort','{1}',2,4,'Each creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.'));auto(tort);
+ const wall=put(s,0,creature('Wall','{1}',0,5,'')),brute=put(s,0,creature('Brute','{1}',5,1,''));E.check(s);
+ assert.ok(E.has(wall,'assign-toughness'),'wall assigns toughness');assert.ok(!E.has(brute,'assign-toughness'),'brute does not');
+ assert.equal(E.pw(wall),0);
+}
 console.log('deck-lab standard batch ok');

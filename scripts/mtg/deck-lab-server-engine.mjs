@@ -3294,6 +3294,8 @@ export function createDeckLabServerEngine(){
     return true;
    }
   }
+  if(/^Each creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power\.$/.test(line)){
+   out.lords.push({spec:{owner:'own',toughOverPower:true,parts:[{type:'creature'}]},p:0,q:0,kw:['assign-toughness']});return true;}
   // "Each creature you control with power 4 or greater can't be blocked by more than one creature." (2026-12-16)
   if(m=/^(?:Each creature|Creatures) you control (with .+?) can['’]t be blocked( by more than one creature)?\.$/.exec(line)){
    const target=permanentTarget('creature you control '+m[1].replace(/ on them$/,' on it'));
@@ -3968,7 +3970,7 @@ export function createDeckLabServerEngine(){
     extra.flexPay={action:'mana',cost:mm[2],need:mm[1],label:'Pay '+mm[2]};return false;
    }
    if(/^If you control a commander, you may cast CARDNAME without paying its mana cost\.$/.test(l)){extra.freeCmd=true;return false;}
-   if(/^CARDNAME can be your commander\.$/.test(l))return false;
+   if(/^CARDNAME can be your commander\.$/.test(l)||/^A deck can have any number of cards named CARDNAME\.$/.test(l))return false;
    if(mm=/^Partner with (.+)$/.exec(l)){
     extra.partnerSearches=[...(extra.partnerSearches||[]),mm[1]];
     return false;
@@ -4998,7 +5000,7 @@ export function createDeckLabServerEngine(){
     if(/^CARDNAME assigns combat damage equal to its toughness rather than its power\.$/.test(line)){kw.push('assign-toughness');continue;}
     if(m=/^CARDNAME can['’]t be blocked except by (white|blue|black|red|green) creatures\.$/.exec(line)){kw.push('block-only:'+COLOR_OF[m[1]]);continue;}
     if(m=/^CARDNAME can['’]t be blocked by (white|blue|black|red|green) creatures\.$/.exec(line)){kw.push('evade:'+COLOR_OF[m[1]]);continue;}
-    if(/^CARDNAME can be your commander\.$/.test(line))continue;
+    if(/^CARDNAME can be your commander\.$/.test(line)||/^A deck can have any number of cards named CARDNAME\.$/.test(line))continue;
     if(/^CARDNAME can block only creatures with flying\.$/.test(line)){kw.push('blocks-fliers');continue;}
     if(/^Creatures with power less than CARDNAME['’]s power can['’]t block it\.$/.test(line)){kw.push('evade-smaller');continue;}
     if(/^CARDNAME can['’]t be blocked\.$/.test(line)){kw.push('unblockable');continue;}
@@ -6684,7 +6686,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const legal=target.map((id,i)=>slotOptions(s,p,c,kind[i],target.slice(0,i)).includes(id)?id:null);
   return legal.some(Boolean)||!chosen.length&&kind.every(k=>k.startsWith('?'))?legal:null;
  }
- function matchesPermanent(s,c,{parts,value,keyword,counter,event}){
+ function matchesPermanent(s,c,{parts,value,keyword,counter,event,toughOverPower}){
+  if(toughOverPower&&!(tg(c)>pw(c)))return false;
   if(keyword&&!!has(c,keyword.key)!==keyword.present)return false;
   if(counter){
    const count=counter.key?c.counters?.[counter.key]||0:Object.values(c.counters||{}).reduce((n,v)=>n+Math.max(0,v),0);
