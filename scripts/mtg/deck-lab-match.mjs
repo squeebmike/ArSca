@@ -1437,6 +1437,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/(^|\. )(It|That creature) also (gets [+-]\d+\/[+-]\d+(?: and gains [a-z ]+?)? until end of turn|gains [a-z ]+? until end of turn) if (you control an? [A-Z][a-z]+)\./g,(_,a,b,c,d)=>a+'If '+d+', '+b.toLowerCase()+' '+c+'.')
    .replace(/(^|\. )You (gain \d+ life|draw a card|draw two cards|scry \d+|surveil \d+) if (you control an? [A-Z][a-z]+)\./g,'$1If $3, you $2.')
    .replace(/^Reveal the top card of your library\. If it['’]s an? ([a-z]+) card, draw a card\.$/,'Reveal the top card of your library. If it\'s a $1 card, put it into your hand.')
+   .replace(/(^|\. )Put a number of \+1\/\+1 counters equal to ([^.]+?) on ([^.]+?)\./g,'$1Put X +1/+1 counters on $3, where X is $2.')
    .replace(/(^|\. )(Investigate|Proliferate|Populate) twice\./gi,'$1$2. $2.')
    .replace(/\. Do this only once each turn\.$/,'. This ability triggers only once each turn.')
    .replace(/^earthbend (\d+), then earthbend (\d+)\./i,'Earthbend $1. Earthbend $2.')
@@ -1966,6 +1967,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if((!type||additive)&&kw&&(!tail||rest&&!rest.target))return {target:'perm:artifact,creature',
     effects:[{t:'maskArtifact',p:Number(power),q:Number(toughness),kw,type},...(rest?.effects||[])]};
   }
+  const pumpType=/^Until end of turn, target (creature(?: you control)?) gets ([+-]\d+)\/([+-]\d+) and becomes an? ([A-Z][a-z]+) in addition to its other types\.$/.exec(text);
+  if(pumpType){const target=permanentTarget(pumpType[1]);
+   if(target)return {target,effects:[{t:'pump',p:Number(pumpType[2]),q:Number(pumpType[3]),kw:[]},{t:'addTemporarySubtype',type:pumpType[4],kw:[]}]};}
   const gainsType=/^Until end of turn, target (.+?) becomes an? ([A-Z][\w-]+) in addition to its other types and gains (.+?)\.?$/i.exec(text);
   if(gainsType){
    const target=permanentTarget(gainsType[1]),type=gainsType[2],kw=kwList(gainsType[3]);

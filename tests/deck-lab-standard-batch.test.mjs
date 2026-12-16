@@ -1597,4 +1597,15 @@ for(const left of [false,true]){
  E.cast(s,0,cw.id,dead.id);both(s);
  const back=x.field.find(c=>c.name==='Witness');assert.ok(back);assert.ok(E.has(back,'flying'));assert.ok((back.permSubtypes||[]).includes('Spirit'));
 }
+// "gets +3/+1 and becomes a Dinosaur in addition to its other types" / "Put a number of +1/+1 counters equal to CARDNAME's power on …"
+{
+ const s=table();
+ const mine=put(s,0,creature('Mine','{0}',2,2,''));
+ const st=put(s,0,{name:'Formula',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature you control gets +3/+1 and becomes a Dinosaur in addition to its other types.'},'hand');
+ E.cast(s,0,st.id,mine.id);both(s);assert.equal(E.pw(mine),5);assert.ok((mine.tempSubtypes||[]).includes('Dinosaur'));
+ const big=put(s,0,creature('Big','{0}',4,4,"{0}: Put a number of +1/+1 counters equal to CARDNAME's power on up to one other target creature. That creature becomes a Mutant in addition to its other types."));
+ const other=put(s,0,creature('Other','{0}',1,1,''));
+ E.activate(s,0,big.id,0,[other.id]);if(s.pending?.kind==='target')E.targetDone(s,0,other.id);both(s);
+ assert.equal(E.pw(other),5);assert.ok((other.permSubtypes||[]).includes('Mutant'));
+}
 console.log('deck-lab standard batch ok');
