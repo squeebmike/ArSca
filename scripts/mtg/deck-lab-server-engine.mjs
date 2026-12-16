@@ -3863,6 +3863,10 @@ export function createDeckLabServerEngine(){
   if(/\bEquipment\b/.test(type))printed=printed.replace(/"([^"]+)"/g,(whole,grant)=>
    '"'+grant.replace('you may sacrifice '+name+'. When you do, this creature deals ','you may sacrifice ATTACHMENTNAME. When you do, this creature deals ')+'"');
   let text=printed.split(name).join('CARDNAME');if(short)text=text.split(short).join('CARDNAME');
+  // A shortened name in the text, like "Commander Musiker" for Commander Raffi Musiker (2026-12-16).
+  {const words=new Set(name.replace(/[,"“”]/g,'').split(/\s+/));
+   for(const m of text.matchAll(/\b(?:When|Whenever|when|whenever) ((?:[A-Z][\w.'’-]*)(?: [A-Z][\w.'’-]*){0,2}) (?:enters|attacks|dies|deals|blocks|becomes|leaves)\b/g)){
+    const nick=m[1];if(nick!=='CARDNAME'&&nick.split(' ').every(w=>words.has(w))&&nick.split(' ').length<words.size)text=text.split(nick).join('CARDNAME');}}
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();

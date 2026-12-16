@@ -1034,4 +1034,10 @@ for(const left of [false,true]){
  assert.ok(E.has(wall,'assign-toughness'),'wall assigns toughness');assert.ok(!E.has(brute,'assign-toughness'),'brute does not');
  assert.equal(E.pw(wall),0);
 }
+// A shortened name in the rules text ("When Captain Vale enters" on Captain Iris Vale).
+{
+ const s=table(),x=s.players[0];
+ const c=put(s,0,{...creature('Captain Iris Vale','{0}',2,2,'When Captain Vale enters, you gain 3 life.'),type_line:'Legendary Creature — Human'},'hand');
+ const life=x.life;E.cast(s,0,c.id);while(s.stack.length)both(s);assert.equal(x.life,life+3,'nickname trigger');
+}
 console.log('deck-lab standard batch ok');
