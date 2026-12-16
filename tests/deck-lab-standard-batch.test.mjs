@@ -1336,4 +1336,15 @@ for(const left of [false,true]){
  const arm=creature('Armadillo','{0}',2,5,'{0}: CARDNAME gets +X/+0 until end of turn, where X is its toughness.');
  assert.ok(E.support(arm).activated||E.support(arm),'parsed');
 }
+// "N damage to any target and M damage to any other target", "discard your hand, then draw cards equal to the number discarded".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const a=put(s,1,creature('Foe A','{0}',2,2,'')),b=put(s,1,creature('Foe B','{0}',1,1,''));
+ const bd=put(s,0,{name:'Rockfall',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to any target and 1 damage to any other target.'},'hand');
+ E.cast(s,0,bd.id,[a.id,b.id]);both(s);assert.ok(o.graveyard.includes(a)&&o.graveyard.includes(b),'both hit');
+ x.library=Array.from({length:5},(_,i)=>creature('L'+i,'{1}',1,1,''));
+ x.hand=[];const h1=put(s,0,creature('H1','{1}',1,1,''),'hand'),h2=put(s,0,creature('H2','{1}',1,1,''),'hand');
+ const bk=put(s,0,{name:'Recall Wheel',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Discard your hand, then draw cards equal to the number of cards discarded this way.'},'hand');
+ E.cast(s,0,bk.id,null);both(s);assert.ok(x.graveyard.includes(h1)&&x.graveyard.includes(h2));assert.equal(x.hand.length,2,'drew two');
+}
 console.log('deck-lab standard batch ok');

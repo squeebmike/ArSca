@@ -703,6 +703,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead$/i.test(t))
    return {e:{t:'graveCastTurn',spells:true,exile:true}};
   if(/^creature cards in your graveyard gain ["“]you may cast this card from your graveyard["”] until end of turn$/i.test(t))return {e:{t:'graveCastTurn'}};
+  if(/^discard your hand, then draw (?:that many cards|cards equal to the number of cards discarded this way)$/i.test(t))return {e:{t:'discardHand',drawSame:true}};
   if(/^discard your hand$/i.test(t))return {e:{t:'discardHand'}};
   if(/^each opponent discards their hand$/i.test(t))return {e:{t:'discardHand',opponents:true}};
   if(/^put a \+1\/\+1 counter on a creature you control$/i.test(t))return {e:{t:'boardChoice',types:['creature'],reward:[{t:'counters',n:1}]}};
@@ -2622,7 +2623,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const first=effect(tapPair[1]),second=effect(tapPair[2]+' target '+tapPair[3]);
    if(first?.target&&second?.target)return {target:[first.target,second.target],effects:[{...first.e,slot:0},{...second.e,slot:1}]};
   }
-  const splitDamage=/^CARDNAME deals (\d+) damage to (any target|target .+?) and (\d+) damage to (up to one |each of up to two )?(other )?(target .+?|targets?)\.?$/i.exec(text);
+  const splitDamage=/^CARDNAME deals (\d+) damage to (any target|target .+?) and (\d+) damage to (up to one |each of up to two )?(?:any )?(other )?(target .+?|targets?)\.?$/i.exec(text);
   if(splitDamage){
    const [,first,firstTarget,second,quantity,other,secondTarget]=splitDamage;
    const a=effect('CARDNAME deals '+first+' damage to '+firstTarget);
@@ -9459,7 +9460,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='libraryTop'&&t&&isOn(s,t)){moveToLibrary(s,t.owner??tctl,t.id,'top');continue;}
    if(e.t==='damageController'){if(tctl>=0)damagePlayer(s,tctl,e.n,source,p);continue;}
    if(e.t==='discardHand'){
+    const handN=s.players[p].hand.length;
     for(let i=0;i<s.players.length;i++)if(!s.players[i].eliminated&&(e.opponents?i!==p:i===p))doDiscard(s,i,s.players[i].hand.map(c=>c.id));
+    if(e.drawSame)for(let k=0;k<handN;k++)draw(s,p);
     continue;
    }
    if(e.t==='randomDiscard'){if(tp!==null)doDiscard(s,tp,shuffled(s.players[tp].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}
