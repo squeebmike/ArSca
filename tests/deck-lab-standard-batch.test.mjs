@@ -1051,4 +1051,19 @@ for(const left of [false,true]){
  const kill=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
  E.cast(s,0,kill.id,pet.id);both(s);assert.equal(s.pending?.mode,'effectChoice','leave asks');E.lookDone(s,0,['0']);both(s);assert.equal(x.life,life+5);
 }
+// Type-word cost cuts, life gain plus one, and opponents' creatures exiled instead of dying.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Drake Tender','{0}',1,1,'Dragon spells you cast cost {1} less to cast.'));
+ const drag=put(s,0,{...creature('Big Wyrm','{3}{R}',4,4,''),type_line:'Creature — Dragon'},'hand');
+ const elfc=put(s,0,creature('Plain Elf','{3}{G}',2,2,''),'hand');
+ assert.equal(E.costFor(s,0,drag,null),'{2}{R}');assert.equal(E.costFor(s,0,elfc,null),'{3}{G}');
+ put(s,0,creature('Kind Angel','{0}',2,2,'If you would gain life, you gain that much life plus 1 instead.'));
+ const tonic=put(s,0,{name:'Tonic',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 2 life.'},'hand');
+ const life=x.life;E.cast(s,0,tonic.id);both(s);assert.equal(x.life,life+3,'plus one');
+ put(s,0,creature('Grave Warden','{0}',2,2,'If a creature an opponent controls would die, exile it instead.'));
+ const foe=put(s,1,creature('Foe','{0}',1,1,'')),mine=put(s,0,creature('Mine','{0}',1,1,''));
+ for(const v of [foe,mine]){const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,v.id);both(s);}
+ assert.ok(s.players[1].exile.some(c=>c.name==='Foe'),'foe exiled');assert.ok(x.graveyard.some(c=>c.name==='Mine'),'mine dies');
+}
 console.log('deck-lab standard batch ok');
