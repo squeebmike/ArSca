@@ -262,6 +262,7 @@ export function createDeckLabServerEngine(){
  }
  function cardMatchesSpec(c,spec,n){
   if(!spec)return false;
+  if(spec.name)return c.name===spec.name;
   if(spec.limit){
    const limit=n??spec.limit.n,value=Number(c.cmc??manaValueOfCost(costOf(c)));
    if(spec.limit.comparison==='or less'?value>limit:spec.limit.comparison==='or greater'?value<limit:value!==limit&&value!==spec.limit.other)return false;
@@ -2112,6 +2113,26 @@ export function createDeckLabServerEngine(){
    const reward=forage[2]?effects(forage[2].replace(/\bon it\.?$/i,'on CARDNAME.')):null,when=/^when$/i.test(forage[1]||'');
    if(!forage[2]||reward&&(!reward.target||when))
     return {target:null,effects:[{t:'forage',when,reward:reward?{...reward,text:forage[2]}:null}]};
+  }
+  const millRecovery=/^(You may )?(?:You )?mill (\w+) cards?(?:\. (?:Then )?|, then )(you may )?(?:put|return) (a|an|one|up to (?:one|two|three)|any number of) (.+? cards?) (from among (?:them|those cards|the milled cards)|from your graveyard) ((?:into|to) your hand|on top of your library)\.?(?: (.+))?$/i.exec(text);
+  if(millRecovery){
+   const [,mayMill,amount,mayRecover,quantity,kind,pool,destination,tail]=millRecovery,n=num(amount),spec=cardSpec(kind);
+   const mayTake=!!mayRecover||/^(?:up to |any number)/i.test(quantity),max=/^any number/i.test(quantity)?n:num(quantity.split(' ').at(-1));
+   const failure=tail&&/^If you can['’]t, (.+)$/.exec(tail),success=tail&&/^If you put an? (.+? card) into your hand this way, (.+)$/.exec(tail);
+   const reward=success&&cardSpec(success[1]),rest=(failure||success)&&effects(failure?.[1]||success?.[2]);
+   if(spec&&n>0&&max>0&&(!tail||rest&&!rest.target&&(failure||reward)))return {target:null,effects:[{t:'millRecover',n,max,spec,
+    mayMill:!!mayMill,required:!mayTake,fromGrave:/^from your graveyard$/i.test(pool),to:/^on top/i.test(destination)?'top':'hand',
+    reward:failure?{ifNone:true,effects:rest.effects}:reward?{card:reward,effects:rest.effects}:null}]};
+  }
+  const millHalf=/^(Target (?:player|opponent)|each (?:player|opponent)) mills? half their library, rounded (up|down)\.?$/i.exec(text);
+  if(millHalf){
+   const who=millHalf[1].toLowerCase();
+   return {target:who.startsWith('target ')?who.slice(7):null,effects:[{t:'millHalf',who,roundUp:millHalf[2].toLowerCase()==='up'}]};
+  }
+  const countedMill=/^Mill (\w+) cards?(?:, then|\. Then) (put (?:a|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME) for each (.+? in your graveyard)\.?$/i.exec(text);
+  if(countedMill){
+   const n=num(countedMill[1]),put=effect(countedMill[2]),count=countSpec(countedMill[3]);
+   if(n>0&&count&&put?.e.t==='counters')return {target:null,effects:[{t:'millSelf',n},{...put.e,n:put.e.n*COUNT,countSpec:count}]};
   }
   const millReflexive=/^Mill (\w+) cards?\. When you do, (.+)$/i.exec(text);
   if(millReflexive){
@@ -4599,6 +4620,11 @@ export function createDeckLabServerEngine(){
    }
    if(/^Whenever you activate an exhaust ability, return this card from your graveyard to the battlefield\.$/.test(l)){
     extra.exhaustRecover={text:l};return false;
+   }
+   if(mm=/^Exile this card and (two|three) other cards named CARDNAME from your graveyard: Search your graveyard, hand, and\/or library for a card named (.+?) and put it onto the battlefield\. If you search your library this way, shuffle\. Activate only as a sorcery\.$/.exec(l)){
+    extra.abilities.push({zone:'graveyard',cost:'',exileSelf:true,sorcery:true,target:null,text:l,
+     selectionCost:{action:'exile',zone:'graveyard',n:num(mm[1]),spec:{name}},
+     effects:[{t:'search',n:1,cardName:mm[2],to:'field',pickZones:true,availableZones:['graveyard','hand','library']}]});return false;
    }
    if(l.startsWith('Exhaust — ')){
     const ab=abilityLine(l.slice('Exhaust — '.length),true);
@@ -7627,7 +7653,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // What a resolving spell or "enters" ability does.
  function gainLife(s,p,n){if(n<=0||s.players[p].noLifeGainTurn===s.turn||playerAuraRules(s,p,'noLifeGain').length||s.players.some((x,seat)=>!x.eliminated&&
   hooksOf(x,'lifeGainRestriction').some(({h})=>!h.scope||h.scope==='own'&&seat===p||h.scope==='opp'&&seat!==p)))return;n*=2**s.players[p].field.reduce((k,f)=>k+(has(f,'double-gain')?1:0),0);const x=s.players[p];x.life+=n;playerEvent(s,'gain',p,n,{first:x.lifeGained?.turn!==s.turn});x.lifeGained={turn:s.turn,n:(x.lifeGained?.turn===s.turn?x.lifeGained.n:0)+n};s.gainDepth=(s.gainDepth||0)+1;if(s.gainDepth<40)for(const {f,h} of hooksOf(s.players[p],'youGain')){const opp=s.players.map((y,j)=>j!==p&&!y.eliminated?j:null).filter(j=>j!==null);for(const j of h.who==='each'?opp:opp.slice(0,1).map(()=>s.players.length>2?nextPlayer(s,p):opp[0])){loseLife(s,s.players[j],n);log(s,f.name+': '+(j?who(s,j)+' loses ':'you lose ')+n+' life.');}}s.gainDepth--;for(const {f,h} of hooksOf(x,'youGainFixed'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});for(const c of s.players[p].field)if(support(c).lifegain){addCounters(s,c,{'+1/+1':1});}}
- function mill(s,p,n){const x=s.players[p],cards=x.library.splice(0,n);placeInGraveyard(s,x,cards);if(cards.length)log(s,(p?who(s,p)+' mills ':'You mill ')+cards.length+'.');}
+ function mill(s,p,n){const x=s.players[p],cards=x.library.splice(0,n);placeInGraveyard(s,x,cards);if(cards.length)log(s,(p?who(s,p)+' mills ':'You mill ')+cards.length+'.');return cards;}
  // SCRY / SURVEIL: look at the top cards and choose which go to the bottom (scry) or graveyard (surveil). The practice
  // opponent decides at once; you get a pick screen, and the rest of the spell finishes after it.
  function look(s,p,e,source,rest,target){
@@ -7698,9 +7724,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function searchPool(player,e){return searchZones(e).flatMap(zone=>player[zone]);}
  function searchStep(s,p,e,source,rest,target){const x=s.players[p],seen=new Map(),ids=[];
   if(e.pickZones&&!e.zones){
-   if(s.mode==='bot'&&p===1)e={...e,zones:['library','graveyard']};
+   if(s.mode==='bot'&&p===1)e={...e,zones:e.availableZones||['library','graveyard']};
    else{
-    const choices=[{id:'library',label:'Search the library'},{id:'graveyard',label:'Search the graveyard'},{id:'both',label:'Search both'}];
+    const available=e.availableZones;
+    const sets=available&&available.reduce((all,zone)=>[...all,...all.map(set=>[...set,zone])],[[]]).slice(1);
+    const choices=sets?sets.map(zones=>({id:zones.join(','),label:'Search '+zones.join(', ')})):
+     [{id:'library',label:'Search the library'},{id:'graveyard',label:'Search the graveyard'},{id:'both',label:'Search both'}];
     if(e.optionalZones)choices.push({id:'decline',label:'Decline'});
     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose where to search',
      choices,ids:choices.map(c=>c.id),choice:{t:'searchZones',effect:e},source,rest,target};
@@ -8106,7 +8135,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.mode==='recoverMilled'){
    if(away.length>L.n||away.length<(L.min||0)||new Set(away).size!==away.length)throw Error(L.min?'Choose '+L.min+' distinct cards.':'Choose up to '+L.n+' distinct cards.');
    s.pending=null;
-   const reward=finishMillRecovery(s,p,away,L.reward);
+   const reward=finishMillRecovery(s,p,away,L.reward,L.destination);
    apply(s,p,L.source,[...reward,...L.rest],L.target);check(s);return;
   }
   if(L.mode==='handland'){
@@ -8268,13 +8297,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(i<0)return;
   const [c]=x.hand.splice(i,1);x.exile.push(c);log(s,who(s,p)+' exiles '+c.name+' from hand.');
  }
- function finishMillRecovery(s,p,ids,reward){
-  const x=s.players[p],returned=[];
-  for(const id of ids){
-   const i=x.graveyard.findIndex(c=>c.id===id);
-   if(i>=0){const [c]=removeFromGraveyard(s,x,[x.graveyard[i]]);x.hand.push(c);returned.push(c);log(s,c.name+' goes to hand.');}
-  }
-  return reward&&(returned.some(c=>cardMatchesSpec(c,reward.card))||x.field.some(c=>matchesPermanent(s,c,reward.controls)))?reward.effects:[];
+ function finishMillRecovery(s,p,ids,reward,to){
+  const x=s.players[p],returned=ids.map(id=>x.graveyard.find(c=>c.id===id)).filter(Boolean);
+  removeFromGraveyard(s,x,returned);
+  if(to==='top')x.library.unshift(...returned);
+  else x.hand.push(...returned);
+  for(const c of returned)log(s,c.name+(to==='top'?' goes on top of the library.':' goes to hand.'));
+  if(!reward)return [];
+  const earns=reward.ifNone?!returned.length:reward.card&&returned.some(c=>cardMatchesSpec(c,reward.card))||
+   reward.controls&&x.field.some(c=>matchesPermanent(s,c,reward.controls));
+  return earns?reward.effects:[];
  }
  function finishMillLand(s,p,source,e,id){
   const x=s.players[p],i=id==='decline'?-1:x.graveyard.findIndex(c=>c.id===id);
@@ -8455,6 +8487,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    exileFromHand(s,p,id);
    apply(s,L.caster,L.source,L.rest,L.target);return;
   }
+  if(L.choice.t==='optionalMill'){
+   apply(s,p,L.source,[{...L.choice.effect,mayMill:false,n:id==='mill'?L.choice.effect.n:0},...L.rest],L.target);
+   return;
+  }
   if(L.choice.t==='millLandOrCounters'){
    finishMillLand(s,p,L.source,L.choice,id);
    apply(s,p,L.source,L.rest,L.target);return;
@@ -8498,7 +8534,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    return;
   }
   if(L.choice.t==='searchZones'){
-   const zones=id==='both'?['library','graveyard']:[id];
+   const zones=id==='both'?['library','graveyard']:id.split(',');
    apply(s,p,L.source,id==='decline'?L.rest:[{...L.choice.effect,zones},...L.rest],L.target);
    return;
   }
@@ -10006,7 +10042,6 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
-   if(e.t==='millHalf'){if(tp!==null)mill(s,tp,Math.floor(s.players[tp].library.length/2));continue;}
    if(e.t==='discardUnlessCreature'){
     const x=s.players[p],count=Math.min(2,x.hand.length);
     if(!count)continue;
@@ -10049,22 +10084,34 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'effectChoice',controller:tp,caster:p,name:source.name+' · Exile a card from your hand',
      ids:choices.map(c=>c.id),choices,source:{id:source.id,name:source.name},choice:e,rest:list.slice(i+1),target:allTargets};return;
    }
+   if(e.t==='millHalf'){
+    const seats=!e.who||e.who.startsWith('target')?[tp]:s.players.map((_,seat)=>seat).filter(seat=>e.who==='each player'||seat!==p);
+    for(const seat of seats)if(seat!==null&&!s.players[seat].eliminated){
+     const size=s.players[seat].library.length;
+     mill(s,seat,e.roundUp?Math.ceil(size/2):Math.floor(size/2));
+    }
+    continue;
+   }
    if(e.t==='millRecover'){
-    const x=s.players[p],cards=x.library.splice(0,e.n);
-    placeInGraveyard(s,x,cards);log(s,who(s,p)+' mills '+cards.length+' cards.');
+    if(e.mayMill&&!(s.mode==='bot'&&p===1)){
+     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:['mill','decline'],
+      choices:[{id:'mill',label:'Mill '+e.n+' cards'},{id:'decline',label:'Skip milling'}],source,
+      choice:{t:'optionalMill',effect:e},rest:list.slice(i+1),target:allTargets};return;
+    }
+    const x=s.players[p],cards=mill(s,p,e.n);
     const rewardLife=e.lessonLife&&cards.some(c=>cardMatchesSpec(c,cardSpec('Lesson card')))?[{t:'gain',n:e.lessonLife}]:[];
     const rest=[...rewardLife,...list.slice(i+1)];
-    const eligible=cards.filter(c=>x.graveyard.includes(c)&&(e.adventure?c.layout==='adventure':
+    const eligible=(e.fromGrave?x.graveyard:cards).filter(c=>x.graveyard.includes(c)&&(e.adventure?c.layout==='adventure':
      e.spec?cardMatchesSpec(c,e.spec):permIs(c,[e.cardType])&&permanentCard(c)));
     const min=e.required?Math.min(e.max,eligible.length):0;
     if(!eligible.length||e.all||min===eligible.length||s.mode==='bot'&&p===1){
      const chosen=eligible.sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a)).slice(0,e.max).map(c=>c.id),
-      reward=finishMillRecovery(s,p,chosen,e.reward);
+      reward=finishMillRecovery(s,p,chosen,e.reward,e.to);
      if(reward.length||rewardLife.length){apply(s,p,source,[...reward,...rest],allTargets);return;}
      continue;
     }
-    s.pending={kind:'look',mode:'recoverMilled',controller:p,ids:eligible.map(c=>c.id),n:e.max,min,reward:e.reward,
-     name:source.name+' · Return milled cards',source:{id:source.id,name:source.name},rest,target:allTargets};return;
+    s.pending={kind:'look',mode:'recoverMilled',controller:p,ids:eligible.map(c=>c.id),n:e.max,min,reward:e.reward,destination:e.to,
+     name:source.name+(e.fromGrave?' · Recover from the graveyard':' · Recover milled cards'),source,rest,target:allTargets};return;
    }
    if(e.t==='millLandOrCounters'){
     const x=s.players[p],cards=x.library.splice(0,e.n),entry=onField(s,source.id)?.entrySerial;

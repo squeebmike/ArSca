@@ -506,7 +506,7 @@ function renderLook(add){
  }
  if(L.mode==='recoverMilled'){
   $('dl-prompt').textContent=L.name+' · Choose '+(L.min?L.min:'up to '+L.n)+'.';$('dl-feedback').textContent='';
-  add('Confirm · Return '+lookAway.length+' to hand',()=>{const pick=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
+  add('Confirm · Move '+lookAway.length+(L.destination==='top'?' to top of library':' to hand'),()=>{const pick=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,pick));});
   $('dl-controls').lastElementChild.disabled=lookAway.length>L.n||lookAway.length<(L.min||0);
   const g=document.createElement('div');g.className='dl-gallery dl-look';g.innerHTML=x.graveyard.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');$('dl-controls').prepend(g);return;
  }

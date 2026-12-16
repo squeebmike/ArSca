@@ -933,6 +933,80 @@ for(const six of [false,true]){
  assert.equal(a.counters['+1/+1'],4);assert.ok(!b.counters?.['+1/+1']);
 }
 
+// A linked recovery can choose a newly milled permanent, but cannot take an older graveyard card.
+{
+ const s=table(),x=s.players[0];
+ const older=put(s,0,elf('Earlier'),'graveyard');
+ const milled=put(s,0,elf('Milled'),'library');
+ x.library.unshift(x.library.pop());
+ const spell=put(s,0,{name:'Midnight Tilling',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Mill four cards, then you may return a permanent card from among them to your hand.'},'hand');
+ assert.equal(kind(spell),'spell');E.cast(s,0,spell.id);both(s);
+ assert.equal(s.pending?.mode,'recoverMilled');assert.ok(s.pending.ids.includes(milled.id));assert.ok(!s.pending.ids.includes(older.id));
+ assert.throws(()=>E.lookDone(s,0,[older.id]));E.lookDone(s,0,[milled.id]);
+ assert.ok(x.hand.includes(milled));assert.ok(x.graveyard.includes(older));
+}
+
+// Skipping the optional mill still lets Another Chance return cards already in the graveyard.
+{
+ const s=table(),x=s.players[0],c=put(s,0,elf('Earlier'),'graveyard'),size=x.library.length;
+ const spell=put(s,0,{name:'Another Chance',type_line:'Instant',mana_cost:'{0}',
+  oracle_text:'You may mill two cards. Then return up to two creature cards from your graveyard to your hand.'},'hand');
+ assert.equal(kind(spell),'spell');E.cast(s,0,spell.id);both(s);E.lookDone(s,0,['decline']);
+ assert.equal(x.library.length,size);assert.deepEqual(s.pending?.ids,[c.id]);
+ E.lookDone(s,0,[c.id]);assert.ok(x.hand.includes(c));
+}
+
+// A required land recovery creates a Treasure only when the mill leaves no eligible land.
+for(const landMilled of [true,false]){
+ const s=table(),x=s.players[0];
+ const source=put(s,0,creature('Patient Naturalist','{0}',2,3,
+  "When this creature enters, mill three cards. Put a land card from among the milled cards into your hand. If you can't, create a Treasure token."),'hand');
+ const older=put(s,0,forest,'graveyard'),newLand=landMilled?put(s,0,mountain,'library'):null;
+ if(newLand)x.library.unshift(x.library.pop());
+ x.library.splice(newLand?1:0,newLand?2:3,...Array.from({length:newLand?2:3},(_,i)=>({name:'Instant '+i,id:'milled-i'+i,owner:0,type_line:'Instant'})));
+ assert.equal(kind(source),'creature');E.cast(s,0,source.id);both(s);both(s);
+ assert.ok(x.graveyard.includes(older));assert.equal(x.field.some(card=>card.token&&/Treasure/.test(card.name)),!landMilled);
+ if(newLand)assert.ok(x.hand.includes(newLand));
+}
+
+// A top-of-library destination moves the selected card out of the graveyard without drawing it.
+{
+ const s=table(),x=s.players[0];
+ const source=put(s,0,creature('Lluwen, Imperfect Naturalist','{0}',1,3,
+  'When Lluwen enters, mill four cards, then you may put a creature or land card from among the milled cards on top of your library.',
+  'Legendary Creature — Elf Druid'),'hand');
+ const c=put(s,0,elf('Milled creature'),'library');x.library.unshift(x.library.pop());
+ assert.equal(kind(source),'creature');E.cast(s,0,source.id);both(s);
+ assert.equal(s.pending?.destination,'top');E.lookDone(s,0,[c.id]);
+ assert.equal(x.library[0],c);assert.ok(!x.hand.includes(c));
+}
+
+// Rounding up an odd library mills the larger half.
+{
+ const s=table(),y=s.players[1];y.library=y.library.slice(0,5);
+ const spell=put(s,0,{name:"Kitsune's Technique",type_line:'Instant',mana_cost:'{0}',
+  oracle_text:'Target opponent mills half their library, rounded up.'},'hand');
+ assert.equal(kind(spell),'spell');E.cast(s,0,spell.id,'player1');both(s);
+ assert.equal(y.graveyard.length,3);assert.equal(y.library.length,2);
+}
+
+// Say Its Name pays with exactly three namesakes, then searches only the selected zones.
+{
+ const s=table(),x=s.players[0];
+ const card={name:'Say Its Name',type_line:'Sorcery',mana_cost:'{1}{G}',
+  oracle_text:"Mill three cards. Then you may return a creature or land card from your graveyard to your hand.\nExile this card and two other cards named Say Its Name from your graveyard: Search your graveyard, hand, and/or library for a card named Altanak, the Thrice-Called and put it onto the battlefield. If you search your library this way, shuffle. Activate only as a sorcery."};
+ const [source,a,b]=Array.from({length:3},()=>put(s,0,card,'graveyard'));
+ const unrelated=put(s,0,elf(),'graveyard');
+ const target=put(s,0,creature('Altanak, the Thrice-Called','{5}{G}{G}',9,9),'hand'),library=x.library.slice();
+ assert.equal(kind(source),'spell');assert.ok(E.canActivate(s,0,source,0));
+ assert.throws(()=>E.activate(s,0,source.id,0,null,null,[a.id,unrelated.id]));
+ E.activate(s,0,source.id,0,null,null,[a.id,b.id]);both(s);
+ assert.ok([source,a,b].every(c=>x.exile.includes(c)));
+ E.lookDone(s,0,['hand']);assert.deepEqual(s.pending?.ids,[target.id]);E.lookDone(s,0,[target.id]);
+ assert.ok(x.field.includes(target));assert.deepEqual(x.library,library);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
