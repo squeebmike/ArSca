@@ -771,4 +771,18 @@ for(const left of [false,true]){
  const hand=x.hand.length;E.cast(s,0,bolt.id);while(s.stack.length)both(s);
  assert.equal(E.pw(wurm),5);assert.equal(x.hand.length,hand,'drew one after casting one');
 }
+// Team names use plural verbs: "When The Pals enter, …"; "put a +1/+1 counter on another target creature".
+{
+ const s=table(),x=s.players[0];
+ const pals=put(s,0,{name:'The Pals',type_line:'Legendary Creature — Hobbit',mana_cost:'{0}',power:'2',toughness:'2',oracle_text:'When The Pals enter, put a +1/+1 counter on another target creature.'},'hand');auto(pals);
+ const buddy=put(s,0,creature('Buddy','{1}',1,1));
+ E.cast(s,0,pals.id);while(s.stack.length||s.pending){if(s.pending?.kind==='target'){assert.ok(!s.pending.ids.includes(pals.id),'another');E.targetDone(s,0,buddy.id);}else both(s);}
+ assert.equal(E.pw(buddy),2);assert.equal(E.pw(x.field.find(c=>c.name==='The Pals')),2,'not on itself');
+}
+// "earthbend 1, then earthbend 1." and "sacrifice it unless you tap an untapped permanent you control."
+{
+ const s=table();
+ const a=put(s,0,{name:'Bender',type_line:'Creature — Human',mana_cost:'{0}',power:'1',toughness:'1',oracle_text:'When CARDNAME enters, earthbend 1, then earthbend 1.'});auto(a);
+ const b=put(s,0,{name:'Taxer',type_line:'Creature — Golem',mana_cost:'{0}',power:'4',toughness:'4',oracle_text:'When CARDNAME enters, sacrifice it unless you tap an untapped permanent you control.'});auto(b);
+}
 console.log('deck-lab standard batch ok');

@@ -1017,11 +1017,11 @@ export function createDeckLabServerEngine(){
    const kw=kwList(m[6]);
    if(kw)return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),colors:[COLOR_OF[m[3].toLowerCase()],COLOR_OF[m[4].toLowerCase()]],type:m[5],kw}};
   }
-  if(m=/^put (.+?) on (CARDNAME|it|that creature|each creature you control|(up to one )?(?:other )?target .+)$/i.exec(t)){
+  if(m=/^put (.+?) on (CARDNAME|it|that creature|each creature you control|(up to one )?(?:other |another )?target .+)$/i.exec(t)){
    const counters=readCounters(m[1]);if(counters){
     if(m[2]==='each creature you control')return {e:{t:'namedCounters',counters,all:true}};
     if(/^(CARDNAME|it|that creature)$/i.test(m[2]))return {e:{t:'namedCounters',counters,self:m[2]==='CARDNAME',ref:m[2]!=='CARDNAME'}};
-    const target=permanentTarget(m[2].replace(/^(?:up to one )?(other )?target /i,(_,other)=>other||''));
+    const target=permanentTarget(m[2].replace(/^another target /i,'other target ').replace(/^(?:up to one )?(other )?target /i,(_,other)=>other||''));
     if(target)return {e:{t:'namedCounters',counters},target,optional:!!m[3]};
    }
   }
@@ -1384,6 +1384,8 @@ export function createDeckLabServerEngine(){
   const plain=text
    .replace(/(^|\. )(Investigate|Proliferate|Populate) twice\./gi,'$1$2. $2.')
    .replace(/\. Do this only once each turn\.$/,'. This ability triggers only once each turn.')
+   .replace(/^earthbend (\d+), then earthbend (\d+)\./i,'Earthbend $1. Earthbend $2.')
+   .replace(/^sacrifice it unless you tap /i,'Sacrifice CARDNAME unless you tap ')
    .replace(/(^|\. )(Look at the top two cards of your library\. Put) one into your hand and the other /i,'$1$2 one of them into your hand and the other ')
    .replace(/(^|\. )Each opponent discards a card and loses (\d+) life\./i,'$1Each opponent discards a card. Each opponent loses $2 life.')
    .replace(/\bon each of up to (two|three) other target creatures\b/i,'on each of up to $1 target other creatures')
@@ -3780,6 +3782,8 @@ export function createDeckLabServerEngine(){
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
+  // Team cards ("Bebop & Rocksteady") use plural verbs for themselves (2026-12-16).
+  text=text.replace(/\b(When(?:ever)? CARDNAME) attack or block\b/g,'$1 attacks or blocks').replace(/\b(When(?:ever)? CARDNAME) (enter|attack|deal|leave)(?= |,)/g,'$1 $2s').replace(/\b(When(?:ever)? CARDNAME) die,/g,'$1 dies,');
   // Character cards say "he"/"she"/"him"/"her" for themselves (2026-12-15); players are always "they".
   if(/\b(?:Creature|Planeswalker)\b/.test(type)&&/\b(?:[Hh]e|[Ss]he|him|her|his)\b/.test(text))text=text
    .replace(/\b(?:his|her) owner['’]s\b/g,"its owner's")
