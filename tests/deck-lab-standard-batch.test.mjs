@@ -1432,4 +1432,19 @@ for(const left of [false,true]){
  h=x.hand.length;c=dm();E.cast(s,0,c.id,mine.id);both(s);while(s.stack.length||s.pending)both(s);
  assert.ok(x.graveyard.includes(mine));assert.equal(x.hand.length,h+2,'drew two');
 }
+// Granted "When CARDNAME dies, …" until end of turn: return-plus-Treasure, and a plain draw reward.
+{
+ const s=table(),x=s.players[0];
+ x.library=Array.from({length:6},(_,i)=>creature('L'+i,'{1}',1,1,''));
+ const mine=put(s,0,creature('Mine','{0}',2,2,''));
+ const fy=put(s,0,{name:'Fake Death',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature gets +2/+0 and gains "When CARDNAME dies, return it to the battlefield tapped under its owner\'s control and you create a Treasure token."'},'hand');
+ E.cast(s,0,fy.id,mine.id);both(s);
+ const kill=()=>put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 5 damage to target creature.'},'hand');
+ let z=kill();E.cast(s,0,z.id,mine.id);both(s);while(s.stack.length||s.pending)both(s);
+ assert.ok(x.field.some(f=>f.name==='Mine'&&f.tapped),'returned tapped');assert.ok(x.field.some(f=>/Treasure/.test(f.name)),'treasure');
+ const two=put(s,0,creature('Two','{0}',1,1,'')),h=x.hand.length;
+ const gr=put(s,0,{name:'Last Gift',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature gets +1/+0 and gains "When CARDNAME dies, draw a card."'},'hand');
+ E.cast(s,0,gr.id,two.id);both(s);z=kill();E.cast(s,0,z.id,two.id);both(s);while(s.stack.length||s.pending)both(s);
+ assert.equal(x.hand.length,h+1,'drew on death');
+}
 console.log('deck-lab standard batch ok');
