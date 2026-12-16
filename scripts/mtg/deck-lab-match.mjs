@@ -20,6 +20,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
    if(ability)return {...ability,once:true,text};
   }
+  const turnDiscount=/\. This ability costs \{(\d+)\} less to activate during your turn\.$/.exec(line);
+  if(turnDiscount){
+   const ability=abilityLine(line.slice(0,turnDiscount.index+1),onceMana,xParsed);
+   if(ability)return {...ability,turnDiscount:Number(turnDiscount[1]),text};
+  }
   const discount=/\. This ability costs \{(\d+)\} less to activate for each (.+)\.$/.exec(line);
   if(discount){
    const count=countSpec(discount[2]),ability=count&&abilityLine(line.slice(0,discount.index+1),onceMana,xParsed);
@@ -253,10 +258,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(descriptive)words.push(raw);
    const lead=common&&words.length&&/^[A-Z][A-Za-z'-]+$/.test(words.at(-1))&&!/^(?:Plains|Island|Swamp|Mountain|Forest)$/.test(words.at(-1))?words.pop():null;
    const subtype=lead||(common||descriptive?null:/^[A-Z][A-Za-z'-]+$/.test(raw)?raw:null);
-   const flags=words.map(w=>w.toLowerCase());
+   const excluded=words.find(w=>/^non-[A-Z][A-Za-z'-]+$/.test(w));
+   const flags=words.filter(w=>w!==excluded).map(w=>w.toLowerCase());
    if(allBasic&&!flags.includes('basic'))flags.push('basic');
    if(!common&&!subtype&&!descriptive||flags.some(w=>!['basic','nonbasic','legendary','nonlegendary','nonland','noncreature','nonartifact','nonenchantment','snow','artifact','enchantment','historic','multicolored','monocolored','colorless',...Object.keys(COLOR_OF),...Object.keys(COLOR_OF).map(color=>'non-'+color)].includes(w)))return null;
-   return {type:common,subtype,flags};
+   return {type:common,subtype,flags,...(excluded?{excluded:excluded.slice(4)}:{})};
   });
   return alternatives.every(Boolean)?{alternatives,limit}:null;
  }
@@ -273,7 +279,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return spec.alternatives.some(a=>{
    if(a.withX)return (c.layout==='split'?c.card_faces:[c.card_faces?.[0]||c]).some(face=>/\{X\}/.test(face?.mana_cost||''));
    if(a.type==='permanent'?!permanentCard(c):a.type&&!typeSet.includes(a.type))return false;
-   if(a.subtype&&!subtypes.trim().split(/\s+/).includes(a.subtype)&&!(isCreature(c)&&subtype(c,a.subtype)))return false;
+   const hasSubtype=kind=>subtypes.trim().split(/\s+/).includes(kind)||has(c,'changeling')||isCreature(c)&&subtype(c,kind);
+   if(a.subtype&&!hasSubtype(a.subtype)||a.excluded&&hasSubtype(a.excluded))return false;
    return a.flags.every(w=>COLOR_OF[w]?colorsOf(c).includes(COLOR_OF[w]):w.startsWith('non-')?!colorsOf(c).includes(COLOR_OF[w.slice(4)]):w==='multicolored'?colorsOf(c).length>1:
     w==='monocolored'?colorsOf(c).length===1:w==='colorless'?colorsOf(c).length===0:
     w==='historic'?typeSet.includes('legendary')||typeSet.includes('artifact')||/\bSaga\b/.test(subtypes):
@@ -658,6 +665,18 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(?:you may )?search your library for (a|up to two) basic land cards?, (?:reveal (?:it|them), )?(?:then )?put (?:it|them|that card) (into your hand|onto the battlefield(?: tapped)?), then shuffle$/i.exec(t))return {e:{t:'search',n:num(m[1]==='a'?'a':'two'),to:/hand/.test(m[2])?'hand':'field',tapped:/tapped/.test(m[2])}};
   if(m=/^(?:you may )?return (?:up to one )?target (instant or sorcery card|card|artifact card|enchantment card|land card|creature card) from your graveyard to your hand$/i.exec(t)){const k=m[1].toLowerCase();return {e:{t:'regrow'},target:'gy-own-'+(k==='card'?'any':k==='instant or sorcery card'?'spell':k.replace(' card',''))};}
   if(/^return another target creature card from your graveyard to your hand$/i.test(t))return {e:{t:'regrow'},target:'gy-own-other-creature'};
+  if(m=/^return target (.+?) from your graveyard to your hand$/i.exec(t)){
+   const spec=cardSpec(m[1]);if(spec)return {e:{t:'regrow'},target:'gy-spec:'+JSON.stringify({spec,own:true})};
+   if(/^card that has an Adventure$/i.test(m[1]))return {e:{t:'regrow'},target:'gy-own-adventure'};
+  }
+  if(m=/^you may return an? (.+? card) from your graveyard to your hand$/i.exec(t)){
+   const spec=cardSpec(m[1]);if(spec)return {e:{t:'recoverCreature',spec}};
+  }
+  if(m=/^return all (.+? cards) from your graveyard to your hand$/i.exec(t)){
+   const spec=cardSpec(m[1].replace(/^(instant) and (sorcery) /i,'$1 or $2 '));
+   if(spec)return {e:{t:'regrowAll',spec}};
+  }
+  if(/^you have no maximum hand size for the rest of the game$/i.test(t))return {e:{t:'noHandLimit'}};
   if(/^you may choose a creature card in your graveyard\. If you do, return it to the battlefield with an additional \+1\/\+1 counter on it$/i.test(t))
    return {e:{t:'recoverCreature',battlefield:true}};
   if(/^you may return a creature card from your graveyard to your hand$/i.test(t))return {e:{t:'recoverCreature'}};
@@ -2031,9 +2050,18 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effect(grantedCopy[1]);
    if(r?.e.t==='copyPermanent')return {target:r.target,effects:[{...r.e,granted:grantedCopy[2].toLowerCase()}]};
   }
+  const typedRecovery=/^(Return target .+? from your graveyard to your hand)\. If it['’]s an? (.+? card), (.+)$/i.exec(text);
+  if(typedRecovery){
+   const first=effect(typedRecovery[1]),spec=cardSpec(typedRecovery[2]),reward=effects(typedRecovery[3]);
+   if(first?.e.t==='regrow'&&spec&&reward&&!reward.target)return {target:first.target,
+    effects:[{...first.e,reward:{spec,effects:reward.effects}}]};
+  }
+  const splitRecovery=/^Return up to two target nonland permanent cards from your graveyard to your hand, then return up to two target land cards from your graveyard to the battlefield tapped\.?$/i;
+  if(splitRecovery.test(text))return {target:['?gy-own-nonlandperm','?gy-own-nonlandperm','?gy-own-land','?gy-own-land'],
+   effects:[{t:'regrow',slot:0},{t:'regrow',slot:1},{t:'reanimate',slot:2,tapped:true},{t:'reanimate',slot:3,tapped:true}]};
   const multiple=multiEffect(text);
   if(multiple)return multiple;
-  const afterMulti=/^([^.]+)\. (.+)$/.exec(text);
+  const afterMulti=/^([^.]+?)(?:\. |, then )(.+)$/.exec(text);
   if(afterMulti){
    const first=multiEffect(afterMulti[1]);
    const rest=first&&effects(afterMulti[2]);
@@ -4587,6 +4615,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^CARDNAME costs \{(\d+)\} less to cast if it targets a permanent with mana value (\d+)\.$/.exec(l)){
     extra.less=[...(extra.less||[]),{n:Number(mm[1]),targetMV:Number(mm[2])}];return false;
    }
+   if(mm=/^CARDNAME costs \{(\d+)\} less to cast during your turn\.$/.exec(l)){
+    (extra.less||=[]).push({n:Number(mm[1]),cond:{kind:'yourTurn'}});return false;
+   }
    if(mm=/^(?:Void — )?CARDNAME costs \{(\d+)\} less to cast if (.+)\.$/.exec(l)){
     const cond=readCondition(mm[2]);if(cond){extra.less=[...(extra.less||[]),{n:Number(mm[1]),cond}];return false;}
    }
@@ -5265,7 +5296,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(!kicked)return manual('Rules text not automated yet',plain.find(l=>/kicked|gift/.test(l)));
     return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),target:r.target,effects:r.effects,kicked,kickedTarget,kw:kwU};}
    if(extra.kicker&&!extra.bargainDiscount&&!extra.kickSplitSecond)return manual('Rules text not automated yet','Kicker '+extra.kicker);
-   const r=effects(plain.join(' '));if(!r)return manual('Rules text not automated yet',plain.find(l=>!effects(l))||plain[0]);
+   const selfExile=/^(.+\.) Exile CARDNAME\.$/.exec(all2);
+   const original=effects(all2),exiling=!original&&selfExile&&effects(selfExile[1]);
+   const r=original||exiling&&{...exiling,effects:exiling.effects.map((e,i)=>i===0?{...e,spellZone:'exile'}:e)};
+   if(!r)return manual('Rules text not automated yet',plain.find(l=>!effects(l))||plain[0]);
    return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),target:r.target,effects:r.effects,kw:kwU};
   }
   return manual('Card type not automated yet');
@@ -6742,6 +6776,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const {spec,own,opp,other}=JSON.parse(kind.slice(8)),limit=targetBound(s,p,c,spec.limit?.n);
    return s.players.flatMap((x,i)=>own&&i!==p||opp&&i===p?[]:x.graveyard.filter(card=>(!other||card.id!==(c.source||c.id))&&cardMatchesSpec(card,spec,limit)).map(card=>card.id));
   }
+  if(kind==='gy-own-adventure')return s.players[p].graveyard.filter(card=>card.card_faces?.length&&
+   (card.layout==='adventure'||card.card_faces.some(face=>/\bAdventure\b/.test(face.type_line||'')))).map(card=>card.id);
   if(kind.startsWith('gy-')){const own=kind.startsWith('gy-own'),opp=kind.startsWith('gy-opp'),want=kind.endsWith('creature')?c2=>isCreature(c2):kind.endsWith('perm')?c2=>permanentCard(c2):kind.endsWith('nonlandperm')?c2=>permanentCard(c2)&&!isLand(c2):kind.endsWith('spell')?spellCard:kind.endsWith('sorcery')?c2=>/\bSorcery\b/.test(String(c2.type_line||'').split(' // ')[0]):/-(artifact|enchantment|land)$/.test(kind)?c2=>new RegExp('\\b'+kind.split('-').pop()+'\\b','i').test(c2.type_line||''):()=>true;return s.players.flatMap((x,i)=>own&&i!==p||opp&&i===p?[]:x.graveyard.filter(want).map(g=>g.id));}
   if(kind.startsWith('perm-own:')){
    const ts=kind.slice(9).split(',');return s.players[p].field.filter(t=>!has(t,'shroud')&&!proFrom(t,c.source?onField(s,c.source)||c:c)&&permIs(t,ts)).map(t=>t.id);
@@ -10090,11 +10126,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='search'){if(searchStep(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
+   if(e.t==='regrowAll'){
+    const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(c=>cardMatchesSpec(c,e.spec)));
+    x.hand.push(...cards);if(cards.length)log(s,cards.length+' cards return to '+(p?'their':'your')+' hand.');
+    continue;
+   }
    if(e.t==='regrow'||e.t==='exileCard'||e.t==='graveToLibrary'){
     const g=inGy(s,target);
     if(g){
      removeFromGraveyard(s,g.x,[g.c]);
-     if(e.t==='regrow'){(s.players[g.c.owner]||g.x).hand.push(g.c);log(s,g.c.name+' returns to '+(p?'the opponent’s':'your')+' hand.');}
+     if(e.t==='regrow'){
+      const owner=s.players[g.c.owner]||g.x;owner.hand.push(g.c);log(s,g.c.name+' returns to '+(p?'the opponent’s':'your')+' hand.');
+      if(e.reward&&cardMatchesSpec(g.c,e.reward.spec))apply(s,p,source,e.reward.effects,null);
+     }
      else if(e.t==='graveToLibrary'){
       const library=(s.players[g.c.owner]||g.x).library;
       if(e.to==='top')library.unshift(g.c);else library.push(g.c);
@@ -10344,7 +10388,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
    }
    if(e.t==='recoverCreature'){
-    const cards=s.players[p].graveyard.filter(isCreature);if(!cards.length)continue;
+    const cards=s.players[p].graveyard.filter(c=>e.spec?cardMatchesSpec(c,e.spec):isCreature(c));if(!cards.length)continue;
     const choices=cards.map(c=>({id:c.id,label:'Return '+c.name+(e.battlefield?' to the battlefield':' to hand')}));
     choices.push({id:'decline',label:'Decline'});
     const L={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,
@@ -12289,6 +12333,7 @@ s.thatPlayer=dp;if(s.result)break;
  }
  function activationCost(s,p,c,a,paidX=0){
   const printed=String(a.cost||'').replaceAll('{X}','{'+paidX+'}');
+  if(a.turnDiscount&&s.active===p)return lessGeneric(printed,a.turnDiscount);
   if(a.discount)return lessGeneric(printed,a.discount.n*countOf(s,s.players[p],a.discount.count,c));
   if(a.legendaryDiscount)return lessGeneric(printed,a.legendaryDiscount*s.players[p].field.filter(f=>isCreature(f)&&/\bLegendary\b/.test(sourceTypes(f))).length);
   if(!a.powerUp)return printed;

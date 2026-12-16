@@ -211,6 +211,66 @@ for(const discard of [true,false]){
  assert.ok(x.graveyard.includes(saga),'the next turn-based lore counter completes the Saga');
 }
 
+// Recovery keeps each destination tied to its own targets and checks the returned card's type.
+for(const zombie of [false,true]){
+ const s=table(),x=s.players[0],recruit=put(s,0,{name:'Cemetery Recruitment',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:"Return target creature card from your graveyard to your hand. If it's a Zombie card, draw a card."},'hand');
+ const card=put(s,0,creature('Returned Test Card','{0}',2,2,'',zombie?'Creature — Zombie':'Creature — Elf'),'graveyard');
+ E.cast(s,0,recruit.id,card.id);both(s);
+ assert.ok(x.hand.includes(card));assert.equal(x.hand.length,zombie?2:1);
+}
+
+{
+ const s=table(),x=s.players[0];
+ const weft=put(s,0,{name:'Pull Through the Weft',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Return up to two target nonland permanent cards from your graveyard to your hand, then return up to two target land cards from your graveyard to the battlefield tapped.'},'hand');
+ const card=put(s,0,elf('Returned Elf'),'graveyard'),basic=put(s,0,forest,'graveyard');
+ assert.throws(()=>E.cast(s,0,weft.id,[basic.id,null,card.id,null]),/target/i);
+ E.cast(s,0,weft.id,[card.id,null,basic.id,null]);both(s);
+ assert.ok(x.hand.includes(card));assert.ok(x.field.includes(basic));assert.ok(basic.tapped);
+}
+
+{
+ const s=table(),x=s.players[0];
+ const overlord=put(s,0,creature('Overlord of the Balemurk','{0}',5,5,
+  'When this creature enters, mill four cards, then you may return a non-Avatar creature card or a planeswalker card from your graveyard to your hand.'),'hand');
+ const avatar=put(s,0,creature('Avatar Test','{0}',3,2,'','Creature — Avatar'),'graveyard');
+ const eligible=put(s,0,elf('Eligible Elf'),'graveyard');
+ E.cast(s,0,overlord.id);while(s.stack.length&&!s.pending)both(s);
+ assert.ok(s.pending?.ids.includes(eligible.id));
+ assert.ok(!s.pending?.ids.includes(avatar.id));
+ E.lookDone(s,0,[eligible.id]);
+ assert.ok(x.hand.includes(eligible));assert.ok(x.graveyard.includes(avatar));
+}
+
+{
+ const s=table();
+ const mod=put(s,0,{name:'Mental Modulation',type_line:'Instant',mana_cost:'{1}{U}',
+  oracle_text:'This spell costs {1} less to cast during your turn.\nTap target artifact or creature.\nDraw a card.'},'hand');
+ const crown=put(s,0,{name:"Hylda's Crown of Winter",type_line:'Legendary Artifact',mana_cost:'{3}',
+  oracle_text:'{1}, {T}: Tap target creature. This ability costs {1} less to activate during your turn.'});
+ const target=put(s,1,elf());
+ assert.equal(E.costFor(s,0,mod,target.id),'{U}');
+ assert.equal(E.activationCost(s,0,crown,E.support(crown).abilities[0]),'');
+ s.active=1;
+ assert.equal(E.costFor(s,0,mod,target.id),'{1}{U}');
+ assert.equal(E.activationCost(s,0,crown,E.support(crown).abilities[0]),'{1}');
+ assert.throws(()=>E.activate(s,0,crown.id,0,target.id),/mana|activate|cost/i);
+ s.active=0;E.activate(s,0,crown.id,0,target.id);both(s);assert.ok(target.tapped);
+}
+
+{
+ const s=table(),x=s.players[0];
+ const wisdom=put(s,0,{name:'Wisdom of Ages',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Return all instant and sorcery cards from your graveyard to your hand. You have no maximum hand size for the rest of the game. Exile this spell.'},'hand');
+ const instant=put(s,0,{name:'Study Notes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'graveyard');
+ const sorcery=put(s,0,{name:'Final Notes',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.'},'graveyard');
+ const other=put(s,0,elf(),'graveyard');
+ E.cast(s,0,wisdom.id);both(s);
+ assert.deepEqual(x.hand,[instant,sorcery]);assert.deepEqual(x.graveyard,[other]);
+ assert.ok(x.noHandLimit);assert.ok(x.exile.includes(wisdom));
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);
