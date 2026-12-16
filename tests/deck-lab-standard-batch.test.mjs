@@ -1104,4 +1104,20 @@ for(const left of [false,true]){
  const o=put(s,0,leg('Ódo the Bold','As long as you control another Dwarf, Ódo gets +1/+0 and has haste.'));E.check(s);
  assert.equal(E.pw(o),3);assert.ok(E.has(o,'haste'));
 }
+// Subtype lists with "and", dealt-N-or-more-damage triggers, "surveil N, then …".
+{
+ const s=table(),x=s.players[0];x.library=Array.from({length:5},(_,i)=>creature('Lib'+i,'{1}',1,1,''));
+ const sub=(n,t)=>put(s,0,{...creature(n,'{0}',1,1,''),type_line:'Creature — '+t});
+ const bat=sub('Bat A','Bat'),spi=sub('Spider A','Spider'),elf=sub('Elf A','Elf');
+ put(s,0,creature('Pest Pal','{0}',1,1,'Whenever you gain life, put a +1/+1 counter on each Pest, Bat, Insect, Snake, and Spider you control.'));
+ const tonic=put(s,0,{name:'Tonic',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,tonic.id);while(s.stack.length)both(s);
+ assert.equal(bat.counters?.['+1/+1'],1);assert.equal(spi.counters?.['+1/+1'],1);assert.ok(!elf.counters?.['+1/+1']);
+ const by=put(s,0,creature('Bystand','{0}',1,9,'Whenever CARDNAME is dealt 3 or more damage, investigate.'));
+ const zap=n=>{const z=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals '+n+' damage to target creature.'},'hand');E.cast(s,0,z.id,by.id);while(s.stack.length)both(s);};
+ const clues=()=>x.field.filter(c=>c.name==='Clue').length;zap(2);assert.equal(clues(),0,'2 damage: no clue');zap(3);assert.equal(clues(),1,'3 damage: clue');
+ const au=put(s,0,creature('Auntie','{0}',3,3,'Whenever another creature you control dies, surveil 1, then remove a -1/-1 counter from CARDNAME.'),'field',{counters:{'-1/-1':2}});
+ const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,elf.id);
+ for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(au.counters['-1/-1'],1);
+}
 console.log('deck-lab standard batch ok');
