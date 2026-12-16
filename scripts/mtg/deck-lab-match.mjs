@@ -1401,6 +1401,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/\beach (creature|permanent) you control other than CARDNAME\b/gi,'each other $1 you control')
    .replace(/^([A-Z][a-z]+s) you control other than CARDNAME get /,'other $1 you control get ')
    .replace(/\bup to one target player mills\b/i,'target player mills')
+   .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
    .replace(/^(Return up to (?:two|three) target .+? cards? from your graveyard to your hand), then discard (a card|two cards)\.$/i,'$1. Discard $2.')
    .replace(/(?<!tap or untap )\banother target (creature|nonland permanent|permanent|artifact|Goblin|attacking creature|nonattacking creature)\b(?! card)(?![^"]*"When CARDNAME dies)/g,'target other $1')
    .replace(/\b(destroy target [a-z ]+?) that player controls\b/i,'$1 an opponent controls')
@@ -1485,6 +1486,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(first&&typeof first.target==='string'&&second&&(!second.target||typeof second.target==='string'))
      return {...first,effects:[...first.effects,{t:'ifTargetIs',subtypes:rider[2]?rider[2].split(/,? or |, /):null,legendary:rider[3]==='legendary',
       token:rider[3]==='a token',attacking:rider[3]==='attacking',effects:second.effects}]};}}
+  // "Return up to one target …. If you do, Y." — Y happens only when a target was chosen. (2026-12-16)
+  {const did=/^((?:[Rr]eturn|[Ee]xile|[Tt]ap|[Dd]estroy) up to one (?:other )?target [^.]+\.) If you do, ([^.]+\.)$/.exec(text);
+   const first=did&&effects(did[1]),second=first&&effects(did[2][0].toUpperCase()+did[2].slice(1));
+   if(first&&second&&!second.target&&Array.isArray(first.target)&&first.target.length===1)
+    return {...first,effects:[...first.effects,{t:'ifTargetIs',any:true,slot:0,effects:second.effects}]};}
   // "X. If <condition>, Y instead." (2026-12-16)
   {const alt=/^(.+?\.) If ([^,]+), (.+?) instead\.$/.exec(text);
    if(alt&&!/\bIf\b/.test(alt[1])&&!/^that (?:creature|permanent) is\b/.test(alt[2])){
@@ -9091,7 +9097,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
    if(e.t==='ifTargetIs'){const live=t?onField(s,t.id)||t:typeof target==='string'?s.players.flatMap(y=>[...y.hand,...y.graveyard,...y.exile]).find(c=>c.id===target):null,ok=e.mine?tctl===p:live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
-     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):false);
+     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):!!e.any);
     apply(s,p,source,[...(ok?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if((e.choose||e.may&&['regrow','reanimate','search'].includes(e.t))&&!(s.mode==='bot'&&p===1)){
     if(e.choose||e.t==='search'||inGy(s,target)){

@@ -1080,4 +1080,18 @@ for(const left of [false,true]){
  c=put(s,0,{name:'Conviction',type_line:'Instant',mana_cost:'{0}',oracle_text:'Kicker {0}\nReturn target creature card from your graveyard to your hand. If this spell was kicked, instead put that card onto the battlefield tapped.'},'hand');
  E.cast(s,0,c.id,e.id,null,{kicked:true});both(s);const back=x.field.find(f=>f.name==='Dead Two');assert.ok(back&&back.tapped,'kicked: battlefield tapped');
 }
+// "Kithkin creatures you control also gain …" and "return up to one …. If you do, …".
+{
+ const s=table(),x=s.players[0];
+ const kin=put(s,0,{...creature('Kin','{0}',1,1,''),type_line:'Creature — Kithkin'}),elf=put(s,0,creature('Elfy','{0}',1,1,''));
+ const k=put(s,0,{...creature('Fowl Knight','{0}',2,2,'When CARDNAME enters, creatures you control get +1/+0 until end of turn. Kithkin creatures you control also gain first strike until end of turn.'),type_line:'Creature — Kithkin Knight'},'hand');
+ E.cast(s,0,k.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(kin),2);assert.equal(E.pw(elf),2);assert.ok(E.has(kin,'first strike'));assert.ok(!E.has(elf,'first strike'));
+ const n=put(s,0,creature('Nurse Tree','{0}',1,1,'When CARDNAME enters, return up to one other target permanent you control to its owner\'s hand. If you do, put a +1/+1 counter on CARDNAME.'),'hand');
+ E.cast(s,0,n.id);both(s);if(s.pending)E.targetDone(s,0,elf.id);while(s.stack.length)both(s);
+ assert.ok(x.hand.includes(elf)||x.hand.some(c=>c.name==='Elfy'),'bounced');assert.equal(x.field.find(c=>c.name==='Nurse Tree').counters?.['+1/+1'],1);
+ const n2=put(s,0,creature('Nurse Two','{0}',1,1,'When CARDNAME enters, return up to one other target permanent you control to its owner\'s hand. If you do, put a +1/+1 counter on CARDNAME.'),'hand');
+ E.cast(s,0,n2.id);both(s);if(s.pending)E.targetDone(s,0,null);while(s.stack.length)both(s);
+ assert.ok(!x.field.find(c=>c.name==='Nurse Two').counters?.['+1/+1'],'no target, no counter');
+}
 console.log('deck-lab standard batch ok');
