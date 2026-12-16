@@ -314,6 +314,43 @@ for(const zombie of [false,true]){
  assert.ok(x.field.includes(sovereign));
 }
 
+// Simultaneously tapped Merfolk produce one trigger and a tapped token does not qualify.
+{
+ const s=table(),x=s.players[0];
+ const pilgrimage=put(s,0,{name:'Deeproot Pilgrimage',type_line:'Enchantment',mana_cost:'{0}',
+  oracle_text:'Whenever one or more nontoken Merfolk you control become tapped, create a 1/1 blue Merfolk creature token with hexproof.'});
+ const fish=n=>creature(n,'{0}',2,2,'','Creature — Merfolk');
+ const first=put(s,0,fish('First Merfolk')),second=put(s,0,fish('Second Merfolk'));
+ const token=put(s,0,fish('Merfolk Token'),'field',{token:true});
+ s.phase='attack';E.attack(s,0,[first.id,second.id,token.id]);
+ assert.equal(s.stack.filter(it=>it.card.source===pilgrimage.id).length,1);
+ while(s.stack.length)both(s);
+ const created=x.field.filter(c=>c.token&&c!==token);assert.equal(created.length,1);assert.ok(E.has(created[0],'hexproof'));
+ s.phase='attack';s.priority=0;token.tapped=false;E.attack(s,0,[token.id]);
+ assert.equal(s.stack.filter(it=>it.card.source===pilgrimage.id).length,0);
+}
+
+{
+ const s=table(),x=s.players[0];
+ const pilot=put(s,0,creature('Jett Reno, Problem Solver','{0}',3,3,
+  "Whenever this creature becomes tapped, surveil 1. If this creature's power is 4 or greater, instead draw a card."));
+ s.phase='attack';E.attack(s,0,[pilot.id]);
+ pilot.boost=1;
+ while(s.stack.length)both(s);
+ assert.ok(!s.pending);
+ assert.equal(x.hand.length,1,'the tap trigger checks power as it resolves');
+}
+
+for(const solo of [false,true]){
+ const s=table(),x=s.players[0],life=x.life;
+ const crowd=put(s,0,creature('Crowd of True Believers','{0}',1,2,
+  "{T}: Target creature you control that's attacking alone gets +1/+0 until end of turn. You gain 1 life."));
+ const fighter=put(s,0,elf('First Fighter')),second=put(s,0,elf('Second Fighter'));
+ s.phase='attack';E.attack(s,0,solo?[fighter.id]:[fighter.id,second.id]);
+ if(solo){E.activate(s,0,crowd.id,0,fighter.id);both(s);assert.equal(E.pw(fighter),3);assert.equal(x.life,life+1);}
+ else assert.equal(E.canActivate(s,0,crowd,0),false);
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);
