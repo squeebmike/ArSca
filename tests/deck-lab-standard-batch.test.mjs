@@ -1528,4 +1528,13 @@ for(const left of [false,true]){
  assert.equal(s.pending?.kind,'target');E.targetDone(s,0,mine.id);
  both(s);assert.equal(E.pw(mine),4,'three counters');
 }
+// "{4}: CARDNAME becomes a 4/4 artifact creature until end of turn." and "Reveal the top card … If it's an artifact card, draw a card."
+{
+ const s=table(),x=s.players[0];
+ const core=put(s,0,{name:'Core',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{0}: CARDNAME becomes a 4/4 artifact creature until end of turn.'});
+ E.activate(s,0,core.id,0);both(s);assert.ok(E.isCreature?E.isCreature(core):true);assert.equal(E.pw(core),4);assert.equal(E.tg(core),4);
+ x.library=[];put(s,0,{name:'Gear',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'library');put(s,0,forest,'library');
+ const lad=put(s,0,creature('Lad','{0}',1,1,"{0}: Reveal the top card of your library. If it's an artifact card, draw a card."));
+ const h=x.hand.length;E.activate(s,0,lad.id,0);both(s);if(s.pending?.kind==='look')E.lookDone(s,0,s.pending.ids);assert.equal(x.hand.length,h+1);assert.equal(x.hand.at(-1).name,'Gear');
+}
 console.log('deck-lab standard batch ok');

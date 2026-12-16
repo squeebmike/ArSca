@@ -1063,6 +1063,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const kw=kwList(m[6]);
    if(kw)return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),colors:[COLOR_OF[m[3].toLowerCase()],COLOR_OF[m[4].toLowerCase()]],type:m[5],kw}};
   }
+  if(m=/^CARDNAME becomes an? (\d+)\/(\d+) (?:([A-Z][a-z]+) )?artifact creature(?: with ([a-z, ]+?))? until end of turn$/.exec(t)){
+   const kw=m[4]?kwList(m[4]):[];
+   if(kw)return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),colors:[],type:m[3],kw}};
+  }
   if(m=/^put (.+?) on (CARDNAME|it|that creature|each creature you control|(up to one )?(?:other |another )?target .+)$/i.exec(t)){
    const counters=readCounters(m[1]);if(counters){
     if(m[2]==='each creature you control')return {e:{t:'namedCounters',counters,all:true}};
@@ -1430,6 +1434,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const plain=text
    .replace(/(^|\. )(It|That creature) also (gets [+-]\d+\/[+-]\d+(?: and gains [a-z ]+?)? until end of turn|gains [a-z ]+? until end of turn) if (you control an? [A-Z][a-z]+)\./g,(_,a,b,c,d)=>a+'If '+d+', '+b.toLowerCase()+' '+c+'.')
    .replace(/(^|\. )You (gain \d+ life|draw a card|draw two cards|scry \d+|surveil \d+) if (you control an? [A-Z][a-z]+)\./g,'$1If $3, you $2.')
+   .replace(/^Reveal the top card of your library\. If it['’]s an? ([a-z]+) card, draw a card\.$/,'Reveal the top card of your library. If it\'s a $1 card, put it into your hand.')
    .replace(/(^|\. )(Investigate|Proliferate|Populate) twice\./gi,'$1$2. $2.')
    .replace(/\. Do this only once each turn\.$/,'. This ability triggers only once each turn.')
    .replace(/^earthbend (\d+), then earthbend (\d+)\./i,'Earthbend $1. Earthbend $2.')
