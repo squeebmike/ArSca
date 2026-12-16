@@ -1284,4 +1284,15 @@ for(const left of [false,true]){
  const ff=put(s,0,{name:'Footwork',type_line:'Instant',mana_cost:'{0}',oracle_text:'Untap one or two target creatures. They each get +2/+2 until end of turn.'},'hand');
  E.cast(s,0,ff.id,[a.id,b.id]);both(s);assert.equal(a.tapped,false);assert.equal(b.tapped,false);assert.equal(E.pw(a),3);assert.equal(E.pw(b),3);
 }
+// "Investigate for each opponent who lost life this turn" / "… who has more cards in hand than you".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const clues=()=>x.field.filter(c=>c.name==='Clue').length;
+ const inv=t=>{const c=put(s,0,{name:'Sleuth',type_line:'Instant',mana_cost:'{0}',oracle_text:t},'hand');E.cast(s,0,c.id,null);both(s);};
+ inv('Investigate for each opponent who lost life this turn.');assert.equal(clues(),0);
+ const ping=put(s,0,{name:'Ping',type_line:'Instant',mana_cost:'{0}',oracle_text:'Ping deals 1 damage to each opponent.'},'hand');E.cast(s,0,ping.id,null);both(s);
+ inv('Investigate for each opponent who lost life this turn.');assert.equal(clues(),1);
+ x.hand=[];o.hand=[creature('H1','{1}',1,1,''),creature('H2','{1}',1,1,'')];
+ inv('Investigate once for each opponent who has more cards in hand than you.');assert.equal(clues(),2);
+}
 console.log('deck-lab standard batch ok');
