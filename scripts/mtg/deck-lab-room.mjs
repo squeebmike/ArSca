@@ -1,5 +1,5 @@
 import {DurableObject} from 'cloudflare:workers';
-import {roomEngine,ROOM_TTL,roomView,putRoomDeck,applyRoomAction,boundedJson,verifiedRoomDeck} from './deck-lab-room-model.mjs';
+import {roomEngine,ROOM_TTL,ROOM_SEATS,roomView,putRoomDeck,applyRoomAction,boundedJson,verifiedRoomDeck} from './deck-lab-room-model.mjs';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
 async function digest(value){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),v=>v.toString(16).padStart(2,'0')).join('');}
@@ -14,7 +14,7 @@ export class DeckLabRoom extends DurableObject{
    const path=new URL(request.url).pathname;
    if(path==='/create'){
     const b=await boundedJson(request);if(!['rules','table'].includes(b.mode)||!roomEngine.FORMATS[b.format||'casual'])return json({error:'Choose a valid format and room mode.'},400);
-    const capacity=b.capacity??2;if(![2,4].includes(capacity)||capacity===4&&!roomEngine.isCommanderFormat(b.format))return json({error:'Four-player rooms require a Commander format.'},400);
+    const capacity=b.capacity??2;if(!ROOM_SEATS.includes(capacity)||capacity>2&&!roomEngine.isCommanderFormat(b.format))return json({error:'Rooms for more than two players require a Commander format.'},400);
     const cards=await verifiedRoomDeck(b.cards);const hostKey=token(),invite=token(),hostHash=await digest(hostKey),inviteHash=await digest(invite);const invites=[invite,...Array.from({length:capacity-2},()=>token())],inviteHashes=await Promise.all(invites.map(digest));
     let r={revision:0,mode:b.mode,format:b.format||'casual',expiresAt:Date.now()+ROOM_TTL,players:[{keyHash:hostHash,name:'Host',cards:null},...Array(capacity-1).fill(null)],inviteHash,inviteHashes,state:null};
     r=putRoomDeck(r,0,cards,b.name,0);if(this.read())return json({error:'Room already exists.'},409);

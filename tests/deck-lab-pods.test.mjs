@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {roomEngine as E,roomView,putRoomDeck,applyRoomAction} from '../scripts/mtg/deck-lab-room-model.mjs';
+import {roomEngine as E,roomView,putRoomDeck,applyRoomAction,ROOM_SEATS} from '../scripts/mtg/deck-lab-room-model.mjs';
 const land={name:'Forest',type_line:'Basic Land — Forest',color_identity:['G'],legalities:{commander:'legal'}},cmd={name:'Test Commander',type_line:'Legendary Creature — Elf',color_identity:['G'],legalities:{commander:'legal'},mana_cost:'{G}',power:'1',toughness:'1'};
 const deck=()=>[{...cmd,deckSection:'commander'},...Array.from({length:99},()=>({...land,deckSection:'main'}))];
 let room={revision:0,mode:'table',format:'commander',players:Array.from({length:4},(_,i)=>({name:'Seat '+i,searching:false})),state:null};
@@ -82,3 +82,20 @@ room=applyRoomAction(room,0,{type:'concede'},room.revision);assert.equal(room.st
  r.state.players[1].field.pop();assert.ok(roomView(r,3).state.players[2].library.every(c=>c.hidden));
 }
 console.log('Four-player Commander: four decks/40 life, private seats, cyclic projection, free first mulligan, turn rotation, per-source damage, elimination and last-player result passed');
+
+// Bigger pods (2026-12-16: "What if we have 4 5 6 8 player games?"): rooms seat 3, 4, 5, 6 or 8 for Commander.
+assert.deepEqual(ROOM_SEATS,[2,3,4,5,6,8]);
+assert.throws(()=>E.create(Array.from({length:9},deck),{format:'commander'}),/three to eight/);
+assert.throws(()=>E.create(Array.from({length:5},deck),{format:'standard'}),/three to eight/);
+for(const n of [3,5,6,8]){
+ let r={revision:0,mode:'table',format:'commander',players:Array.from({length:n},(_,i)=>({name:'S'+i,searching:false})),state:null};
+ for(let i=0;i<n;i++)r=putRoomDeck(r,i,deck(),'S'+i,r.revision,()=>.5);
+ assert.equal(r.state.players.length,n);
+ for(let i=0;i<n;i++)r=applyRoomAction(r,i,{type:'keep',args:[0,[]]},r.revision);
+ assert.equal(r.state.phase,'main1');
+ const v=roomView(r,n-1);assert.equal(v.names[0],'S'+(n-1));assert.equal(v.names[1],'S0');assert.equal(v.state.players.length,n);
+ for(let t=0;t<n;t++){assert.equal(r.state.active,t);r=applyRoomAction(r,t,{type:'turn'},r.revision);}
+ assert.equal(r.state.active,0);
+ assert(JSON.stringify(r).length<1500000,'room stays well under the storage row limit');
+}
+console.log('Pods of 3, 5, 6 and 8 seats: decks, private views, and turn rotation passed');
