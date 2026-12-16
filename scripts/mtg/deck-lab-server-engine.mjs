@@ -593,6 +593,7 @@ export function createDeckLabServerEngine(){
   if(m=/^(?:enchanted|equipped) creature gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'attachedEffect',p:Number(m[1]),q:Number(m[2]),kw:[]}};
   if(m=/^(?:enchanted|equipped) creature gains (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[1]);if(kw)return {e:{t:'attachedEffect',p:0,q:0,kw}};}
   if(/^regenerate enchanted creature$/i.test(t))return {e:{t:'attachedEffect',regen:true}};
+  if(/^untap enchanted (?:creature|permanent)$/i.test(t))return {e:{t:'attachedEffect',untap:true}};
   if(/^exile enchanted creature$/i.test(t))return {e:{t:'attachedEffect',exile:true}};
   if(m=/^put (a|one|two|three) \+1\/\+1 counters? on (?:enchanted|equipped) creature$/i.exec(t))return {e:{t:'attachedEffect',counters:num(m[1])}};
   if(m=/^you may put (a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME$/i.exec(t))return {e:{t:'counterOffer',n:num(m[1])}};
@@ -1413,6 +1414,7 @@ export function createDeckLabServerEngine(){
    .replace(/(token(?: with [^,.]+)?), then (creatures you control get )/,(_,a,c)=>a+'. '+c[0].toUpperCase()+c.slice(1))
    .replace(/(^|\. )([Ss]urveil|[Ss]cry) (\d+), then ([a-z])/g,(_,a,k,n,c)=>a+k+' '+n+'. '+c.toUpperCase())
    .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
+   .replace(/(^|\. )(Draw cards equal to (.+?)\. You lose life equal to) the number of cards drawn this way\./,'$1$2 $3.')
    .replace(/^(Return up to (?:two|three) target .+? cards? from your graveyard to your hand), then discard (a card|two cards)\.$/i,'$1. Discard $2.')
    .replace(/(?<!tap or untap )\banother target (creature|nonland permanent|permanent|artifact|Goblin|attacking creature|nonattacking creature)\b(?! card)(?![^"]*"When CARDNAME dies)/g,'target other $1')
    .replace(/\b(destroy target [a-z ]+?) that player controls\b/i,'$1 an opponent controls')
@@ -6316,6 +6318,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^(?:the )?greatest mana value among cards in your graveyard$/i.test(t))return {measure:'greatest-grave-mv'};
   const greatest=/^(?:the )?greatest (power|toughness|mana value) among (other )?(creatures|permanents|artifacts|enchantments|lands) you control$/i.exec(t);
   if(greatest)return {measure:'greatest',value:greatest[1].toLowerCase(),type:greatest[3].toLowerCase().slice(0,-1),other:!!greatest[2]};
+  // "the greatest power among Giants you control" (2026-12-16).
+  const greatestSub=/^(?:the )?greatest (power|toughness) among (other )?([A-Z][a-z]+)s you control$/.exec(t);
+  if(greatestSub)return {measure:'greatest',value:greatestSub[1],type:greatestSub[3],other:!!greatestSub[2]};
   const stat=/^CARDNAME['’]s (power|toughness)$/i.exec(t);
   if(stat)return {measure:'source-stat',value:stat[1].toLowerCase()};
   const zone=/^(.+?) (you control|your opponents control|on the battlefield|in your graveyard|in all graveyards|in your hand)$/i.exec(t);
@@ -9928,6 +9933,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const c=which&&onField(s,which.id);
     if(c&&c.entrySerial===which.entry){
      if(e.tap){tapPermanent(s,s.players.findIndex(x=>x.field.includes(c)),c,p);if(e.stuns)addCounters(s,c,{stun:e.stuns});log(s,c.name+' is tapped.');}
+     else if(e.untap){c.tapped=false;log(s,c.name+' untaps.');}
      else if(e.regen)c.regen=s.turn;
      else if(e.exile)leaveField(s,c,'exile');
      else if(e.counters){addCounters(s,c,{'+1/+1':e.counters});log(s,c.name+' gets '+e.counters+' +1/+1 counter'+(e.counters>1?'s':'')+'.');}

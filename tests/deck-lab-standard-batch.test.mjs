@@ -1208,4 +1208,17 @@ for(const left of [false,true]){
  const f=put(s,0,{name:'Boost',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature that entered this turn.'},'hand');
  const ts=E.targets(s,0,f);assert.ok(ts.includes(neu.id));assert.ok(!ts.includes(old.id));
 }
+// "greatest power among Giants you control", untap enchanted permanent, "life equal to the number of cards drawn this way".
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{...creature('Big','{0}',5,5,''),type_line:'Creature — Giant'});put(s,0,creature('Huge','{0}',7,7,''));
+ const pm=put(s,0,{name:'Payday',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You gain X life, where X is the greatest power among Giants you control.'},'hand');
+ const l=x.life;E.cast(s,0,pm.id,null);both(s);assert.equal(x.life,l+5);
+ const tired=put(s,0,creature('Tired','{0}',1,1,''));tired.tapped=true;
+ const ss=put(s,0,{name:'Silk',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nWhen CARDNAME enters, untap enchanted permanent.'},'hand');
+ E.cast(s,0,ss.id,tired.id);both(s);both(s);assert.equal(tired.tapped,false,'untapped by the Aura');
+ const rd=put(s,0,{name:'Rise',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw cards equal to the greatest power among creatures you control. You lose life equal to the number of cards drawn this way.'},'hand');
+ x.library=Array.from({length:10},(_,i)=>creature('L'+i,'{1}',1,1,''));const h=x.hand.length,l2=x.life;E.cast(s,0,rd.id,null);both(s);
+ assert.equal(x.hand.length,h-1+7);assert.equal(x.life,l2-7);
+}
 console.log('deck-lab standard batch ok');
