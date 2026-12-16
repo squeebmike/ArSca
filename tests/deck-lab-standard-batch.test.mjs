@@ -998,4 +998,14 @@ for(const left of [false,true]){
  const big=put(s,0,creature('Big','{1}',4,4,'')),small=put(s,0,creature('Small','{1}',3,3,''));E.check(s);
  assert.ok(E.has(big,'one-blocker'),'big gets it');assert.ok(!E.has(small,'one-blocker'),'small does not');
 }
+// "Return target nonland permanent to its owner's hand. If you controlled that permanent, draw a card."
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<3;i++)put(s,0,{name:'Card',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'library');
+ const mine=put(s,0,creature('Mine','{1}',1,1,'')),theirs=put(s,1,creature('Theirs','{1}',1,1,''));
+ const cast=v=>{const sp=put(s,0,{name:'Boomer',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target nonland permanent to its owner's hand. If you controlled that permanent, draw a card."},'hand');
+  const h=x.hand.length;E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);return x.hand.length-h;};
+ assert.equal(cast(theirs),-1,'theirs: no draw');
+ assert.equal(cast(mine),1,'mine: back to hand and draw');
+}
 console.log('deck-lab standard batch ok');

@@ -1401,6 +1401,7 @@ export function createDeckLabServerEngine(){
    .replace(/\beach (creature|permanent) you control other than CARDNAME\b/gi,'each other $1 you control')
    .replace(/^([A-Z][a-z]+s) you control other than CARDNAME get /,'other $1 you control get ')
    .replace(/\bup to one target player mills\b/i,'target player mills')
+   .replace(/^(Return up to (?:two|three) target .+? cards? from your graveyard to your hand), then discard (a card|two cards)\.$/i,'$1. Discard $2.')
    .replace(/(?<!tap or untap )\banother target (creature|nonland permanent|permanent|artifact|Goblin|attacking creature|nonattacking creature)\b(?! card)(?![^"]*"When CARDNAME dies)/g,'target other $1')
    .replace(/\b(destroy target [a-z ]+?) that player controls\b/i,'$1 an opponent controls')
    .replace(/^CARDNAME gets ([+-]\d+\/[+-]\d+) until end of turn and deals (\d+) damage to (each opponent|each creature your opponents control)\.$/i,'CARDNAME gets $1 until end of turn. CARDNAME deals $2 damage to $3.');
@@ -1484,6 +1485,12 @@ export function createDeckLabServerEngine(){
     if(first&&typeof first.target==='string'&&second&&(!second.target||typeof second.target==='string'))
      return {...first,effects:[...first.effects,{t:'ifTargetIs',subtypes:rider[2]?rider[2].split(/,? or |, /):null,legendary:rider[3]==='legendary',
       token:rider[3]==='a token',attacking:rider[3]==='attacking',effects:second.effects}]};}}
+  // "… If you controlled that permanent, draw a card." (2026-12-16)
+  {const mine=/^(.+?\.) If you controlled (?:that permanent|it), (.+?)\.$/.exec(text);
+   if(mine&&!/\bIf\b/.test(mine[1])){const first=effects(mine[1]),second=effects(mine[2][0].toUpperCase()+mine[2].slice(1)+'.');
+    const aim=Array.isArray(first?.target)&&first.target.length===1?first.target[0]:first?.target;
+    if(first&&typeof aim==='string'&&second&&!second.target)
+     return {...first,effects:[...first.effects,{t:'ifTargetIs',mine:true,effects:second.effects}]};}}
   const controlWithSubtype=/^Gain control of target creature until end of turn\. Untap that creature\. It gains haste until end of turn\. If that creature is an? ([A-Z][a-z'-]+), it also gets ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i.exec(text);
   if(controlWithSubtype)return {target:'creature',effects:[{t:'controlUntilEnd'},{t:'untapTarget'},
    {t:'pump',p:0,q:0,kw:['haste']},{t:'pump',p:Number(controlWithSubtype[2]),q:Number(controlWithSubtype[3]),kw:[],ifTargetSubtype:controlWithSubtype[1]}]};
@@ -9051,7 +9058,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const {
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
-   if(e.t==='ifTargetIs'){const live=t&&(onField(s,t.id)||t),ok=live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
+   if(e.t==='ifTargetIs'){const live=t&&(onField(s,t.id)||t),ok=e.mine?tctl===p:live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
      e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):false);
     apply(s,p,source,[...(ok?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if((e.choose||e.may&&['regrow','reanimate','search'].includes(e.t))&&!(s.mode==='bot'&&p===1)){
