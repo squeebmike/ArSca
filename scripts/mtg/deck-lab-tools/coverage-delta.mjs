@@ -11,7 +11,7 @@ if(!revision||revision.startsWith('-')){
  process.exit(1);
 }
 const root=fileURLToPath(new URL('../../../',import.meta.url));
-const oldSource=execFileSync('git',['show',revision+':scripts/mtg/deck-lab-match.mjs'],{cwd:root,encoding:'utf8'});
+const oldSource=execFileSync('git',['show',revision+':scripts/mtg/deck-lab-match.mjs'],{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024});
 const {deckLabEngineSource}=await import('data:text/javascript;base64,'+Buffer.from(oldSource).toString('base64'));
 const oldEngine=new Function(deckLabEngineSource+'return Engine;')();
 const all=new Map();

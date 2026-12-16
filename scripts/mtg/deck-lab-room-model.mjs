@@ -61,8 +61,8 @@ export function applyRoomAction(room,seat,action,expected){
  const next=structuredClone(room),s=next.state;
  if(s.result)throw Error('This match has ended. Create another room for a rematch.');
  const {type,args=[]}=action||{};if(s.players[seat].eliminated)throw Error('You are out of this game.');
- if(type==='concede'){if(s.players.length>2)roomEngine.eliminate(s,seat,'Last player remaining');else s.result={winner:1-seat,reason:'Concession'};s.log.push(next.players[seat].name+' concedes.');}
- else if(type==='keep'){roomEngine.keep(s,seat,args[1]||[]);if(s.phase!=='opening'&&room.mode==='rules'&&s.players.length>2){roomEngine.draw(s,0);s.log[s.log.length-1]='Multiplayer: the starting player also draws. Precombat main phase.';}else if(s.phase!=='opening')s.log[s.log.length-1]=s.players.length>2?'Multiplayer: the starting player also draws. Beginning steps are manual.':'Host plays first and skips the first draw. Precombat main phase.';}
+ if(type==='concede'){if(s.players.length>2)roomEngine.eliminate(s,seat,'Last player remaining',room.mode==='rules');else s.result={winner:1-seat,reason:'Concession'};s.log.push(next.players[seat].name+' concedes.');}
+ else if(type==='keep')roomEngine.keep(s,seat,args[1]||[],room.mode==='rules');
  else if(type==='mulligan')roomEngine.mulligan(s,seat,secureRandom);
  else if(room.mode==='rules'){
   if(!['land','cast','plot','suspend','foretell','unlock','station','crew','saddle','ninjutsu','turnFaceUp','activate','targetDone','lookDone','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
@@ -88,6 +88,12 @@ export function applyRoomAction(room,seat,action,expected){
   if(s.phase==='opening'||s.active!==seat)throw Error('Only the active player can pass the turn.');if(s.stack.length)throw Error('Resolve the stack before passing the turn.');
   s.active=roomEngine.nextPlayer(s,s.active);s.priority=s.active;s.turn++;s.tableStep='upkeep';s.players[s.active].field.forEach(c=>c.tapped=false);s.log.push('Turn passed. Untap applied; draw and other turn actions are manual.');
  }else throw Error('Unknown table action.');
+ if(!s.result&&room.state.phase==='opening'&&s.phase==='main1'){
+  if(room.mode==='rules'&&s.players.length>2){
+   roomEngine.draw(s,s.active);
+   s.log.push('Multiplayer: the starting player also draws. Precombat main phase.');
+  }else if(type!=='concede')s.log[s.log.length-1]=s.players.length>2?'Multiplayer: the starting player also draws. Beginning steps are manual.':'Host plays first and skips the first draw. Precombat main phase.';
+ }
  next.revision++;s.decisions++;return next;
 }
 export async function boundedJson(message,max=250000){
