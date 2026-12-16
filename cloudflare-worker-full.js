@@ -6903,7 +6903,7 @@ async function routeRequest(request, env, ctx) {
       if (isPreview) {
         return json({
           ok: true, skuId: sku.id, quantity, price: (priceCents / 100).toFixed(2),
-          imageUrl: sku.cover_image_url || '', upc: sku.upc || '',
+          imageUrl: sku.cover_image_url || '', comingSoonUrl: focBookComingSoonImage(sku), upc: sku.upc || '',
           baseTitle: sku.title || '', variantLabel: sku.variant_label || '',
           bestOfferEnabled: true, handlingBusinessDays,
           ...defaults,
@@ -6965,7 +6965,7 @@ async function routeRequest(request, env, ctx) {
           title, description,
           price: (priceCents / 100).toFixed(2),
           quantity, categoryId: '259104', conditionId, condition: 'NEW',
-          imageUrl: sku.cover_image_url || undefined,
+          imageUrl: sku.cover_image_url || focBookComingSoonImage(sku) || undefined,
           upc: sku.upc || '',
           customAspects,
           bestOfferEnabled,
@@ -7030,7 +7030,8 @@ async function routeRequest(request, env, ctx) {
               // PRH cost is 50% of cover price -- our real wholesale rate, not an estimate.
               cost: Math.round(Number(sku.msrp_cents || 0) * 0.5) / 100,
               market: priceCents / 100, salePrice: priceCents / 100,
-              qty: quantity, quantity, image: sku.cover_image_url || '',
+              qty: quantity, quantity, image: sku.cover_image_url || focBookComingSoonImage(sku),
+              ...(!sku.cover_image_url && focBookComingSoonImage(sku) ? { focCoverPending: true } : {}),
               source: 'foc_presale', focSkuId: sku.id, focCycleId: sku.cycle_id, onSaleDate: sku.on_sale_date,
               ...(sku.is_incentive ? { focIncentive: true } : {}),
               focComicDetail: focPresaleComicDetail(sku, skuFamily),
@@ -7139,6 +7140,7 @@ async function routeRequest(request, env, ctx) {
         return {
           skuId: sku.id, variantLabel: coverLabels[i], upc: sku.upc || '',
           imageUrl: sku.cover_image_url || '', price: (priceCents / 100).toFixed(2), priceCents,
+          comingSoonUrl: focBookComingSoonImage(sku),
           coverArtist: sku.cover_artist || '', onSaleDate: sku.on_sale_date || '',
           // Ratio / incentive covers start OUT of a bundle on the review screen (store, 2026-12-16).
           incentive: !!sku.is_incentive || /\b1\s*:\s*\d+\b|\bratio\b|\bincentive\b/i.test(coverLabels[i] || ''),
@@ -7222,7 +7224,7 @@ async function routeRequest(request, env, ctx) {
       // leaving it blank -- "use all images from the FOC" -- since a
       // borrowed real cover photo beats no photo at all and eBay's
       // requirement is "at least one," not "the exact right one."
-      const anyCoverImage = built.find(v => v.imageUrl)?.imageUrl || '';
+      const anyCoverImage = built.find(v => v.imageUrl)?.imageUrl || built.map(v => bySkuId.get(v.skuId)?.comingSoonUrl).find(Boolean) || '';
       if (!anyCoverImage) return json({ ok: false, error: 'None of the selected covers have a cover image on file -- eBay requires at least one photo per listing. Add cover art to at least one selected cover first.' }, 400);
       // Every distinct real cover photo actually available, in selection
       // order -- used below as the bundle variant's own image gallery so
@@ -7232,7 +7234,7 @@ async function routeRequest(request, env, ctx) {
       // Store ask: a cover with no art yet shows "cover art coming soon"
       // (not another cover's art), and its row is marked so the real art
       // replaces it once it arrives (runScheduledFocCoverSwap).
-      built.forEach(v => { if (!v.imageUrl) { v.imageUrl = FOC_COVER_COMING_SOON_URL; v.coverPending = true; } });
+      built.forEach(v => { if (!v.imageUrl) { v.imageUrl = bySkuId.get(v.skuId)?.comingSoonUrl || FOC_COVER_COMING_SOON_URL; v.coverPending = true; } });
       // Optional extra "All Covers Bundle" variant -- not tied to any real
       // comic_sku (it's a synthetic offer, not a distributor line item), so
       // it's tracked below via a source:'foc_presale_bundle' inventory row
@@ -7513,7 +7515,7 @@ async function routeRequest(request, env, ctx) {
         `</Variations></Item>`;
       try { await ebayTradingApiCall(ebayToken, 'ReviseFixedPriceItem', reviseXml); }
       catch (e) { return json({ ok: false, error: 'eBay would not add the cover: ' + e.message }, 502); }
-      const image = sku.cover_image_url || FOC_COVER_COMING_SOON_URL;
+      const image = sku.cover_image_url || focBookComingSoonImage(sku) || FOC_COVER_COMING_SOON_URL;
       const { data: family } = await supabaseAdminFetch(env, `comic_title_families?id=eq.${encodeURIComponent(sku.family_id)}&select=*`);
       const sd = sibling.data || {};
       const { data: made } = await supabaseAdminFetch(env, 'inventory_items', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ store_id: storeId, status: 'presale', data: {
@@ -7804,6 +7806,29 @@ async function routeRequest(request, env, ctx) {
     // template, else the built-in one), every item specific, the Gemini
     // mailer size and weight, and the in-stock title. Photos, condition,
     // price, quantity and policies stay as eBay has them.
+    // A book with no cover art yet gets its own "cover art coming soon" picture (store, 2026-12-16: "a generic The
+    // Mana Pocket image ... with the actual name of the book ... so I can list books that don't have covers and still
+    // get pre-orders"). The dashboard draws it and uploads it; this saves its link on the book. Listings use it until
+    // the real art arrives, then the cover swap replaces it.
+    if (url.pathname === '/foc/ebay/coming-soon-image') {
+      if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
+      const storeId = requestStoreId(request, url);
+      const auth = await requireStoreUser(request, env, storeId, ['owner','admin']);
+      if (auth.error) return auth.error;
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const skuId = String(body.skuId || '').trim(), imageUrl = String(body.imageUrl || '').trim();
+      if (!/^[0-9a-f-]{36}$/i.test(skuId)) return json({ ok: false, error: 'skuId required' }, 400);
+      if (!imageUrl.startsWith(`${url.origin}/inventory/photo/inventory-photos/${storeId}/`) || imageUrl.length > 500) return json({ ok: false, error: 'Upload the picture first' }, 400);
+      const { data: rows } = await supabaseAdminFetch(env, `comic_skus?id=eq.${encodeURIComponent(skuId)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,flags,cover_image_url`);
+      const sku = rows?.[0];
+      if (!sku) return json({ ok: false, error: 'Book not found' }, 404);
+      const flags = { ...(sku.flags || {}), comingSoonImageUrl: imageUrl, comingSoonImageAt: new Date().toISOString() };
+      const { data: saved } = await supabaseAdminFetch(env, `comic_skus?id=eq.${encodeURIComponent(skuId)}&store_id=eq.${encodeURIComponent(storeId)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ flags }) });
+      const back = saved?.[0]?.flags?.comingSoonImageUrl || '';
+      if (back !== imageUrl) return json({ ok: false, error: 'Could not save the picture on the book' }, 500);
+      return json({ ok: true, skuId, imageUrl: back, hasCoverArt: !!sku.cover_image_url });
+    }
+
     if (url.pathname === '/foc/ebay/rebuild-listing') {
       if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
       const storeId = requestStoreId(request, url);
@@ -20754,6 +20779,12 @@ async function fillMissingLunarCovers(env, { storeId = '', origin = LUNAR_COVER_
 // one email listing what went up (or didn't after 3 tries).
 const FOC_INTERNAL_REQUESTS = new WeakSet();
 const FOC_COVER_COMING_SOON_URL = 'https://still-resonance-4f87.swarnerauto.workers.dev/foc/cover-coming-soon.jpg';
+// The book's own "cover art coming soon" picture (title, cover letter, artist), saved by /foc/ebay/coming-soon-image;
+// '' when none was made.
+function focBookComingSoonImage(sku) {
+  const u = String(sku?.flags?.comingSoonImageUrl || '');
+  return /^https:\/\/[^\s]+\/inventory\/photo\/inventory-photos\//.test(u) ? u : '';
+}
 let focCoverComingSoonCache = null;
 function focCoverComingSoonBytes() {
   if (!focCoverComingSoonCache) focCoverComingSoonCache = Uint8Array.from(atob(COVER_COMING_SOON_JPEG_BASE64), c => c.charCodeAt(0));
@@ -20855,6 +20886,18 @@ async function runFocEbayMatchOnce(env, ctx, { jobs = FOC_EBAY_MATCH_ONCE, post 
 // covers listed with the coming-soon picture whose real art has come in
 // (Lunar art is looked for on the same run) get it on eBay: the row's
 // image is updated and the listing's per-cover photos re-bound.
+async function focSwapSingleListingPhoto(token, ebaySku, imageUrl) {
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Content-Language': 'en-US', Accept: 'application/json' };
+  const at = `https://api.ebay.com/sell/inventory/v1/inventory_item/${encodeURIComponent(ebaySku)}`;
+  const res = await fetch(at, { headers });
+  const item = res.ok ? await res.json().catch(() => null) : null;
+  if (!item) throw new Error('could not read the listing (' + res.status + ')');
+  const body = { ...item };
+  delete body.sku; delete body.groupIds; delete body.inventoryItemGroupKeys;
+  body.product = { ...(item.product || {}), imageUrls: [imageUrl] };
+  const put = await fetch(at, { method: 'PUT', headers, body: JSON.stringify(body) });
+  if (!put.ok && put.status !== 204) throw new Error('eBay refused the photo (' + put.status + ')');
+}
 async function runScheduledFocCoverSwap(env, ctx) {
   const { data: rows } = await supabaseAdminFetch(env, `inventory_items?data->>focCoverPending=eq.true&status=in.(presale,in_stock)&select=id,store_id,data&limit=300`);
   const ids = [...new Set((rows || []).map(r => r.data?.focSkuId).filter(id => /^[0-9a-f-]{36}$/i.test(String(id || ''))))];
@@ -20864,7 +20907,7 @@ async function runScheduledFocCoverSwap(env, ctx) {
     const { data } = await supabaseAdminFetch(env, `comic_skus?id=in.(${ids.slice(i, i + 100).map(encodeURIComponent).join(',')})&select=id,cover_image_url`);
     for (const k of data || []) if (k.cover_image_url) art.set(k.id, k.cover_image_url);
   }
-  const groups = new Map();
+  const groups = new Map(), singles = [];
   let swapped = 0;
   for (const r of rows || []) {
     const url = art.get(r.data?.focSkuId);
@@ -20874,6 +20917,16 @@ async function runScheduledFocCoverSwap(env, ctx) {
     swapped++;
     await focLogActivity(env, r.store_id, ['Cover art swapped in on eBay: ' + String(rest.name || 'a cover').replace(/\s*-\s*PRESALE\s*$/i, '')]);
     if (rest.ebayInventoryItemGroupKey) groups.set(r.store_id + '|' + rest.ebayInventoryItemGroupKey, { storeId:r.store_id, groupKey:rest.ebayInventoryItemGroupKey });
+    else if (rest.ebaySku && rest.ebayApiSystem !== 'trading') singles.push({ sku: rest.ebaySku, url });
+  }
+  // A single-cover listing listed with its "coming soon" picture: the real art goes onto eBay too.
+  if (singles.length) {
+    let token = '';
+    try { token = await getEbayUserAccessToken(env); } catch (e) { console.error('FOC cover swap: no eBay token', e.message); }
+    for (const one of token ? singles : []) {
+      try { await focSwapSingleListingPhoto(token, one.sku, one.url); }
+      catch (e) { console.error('FOC cover swap: single listing photo failed', one.sku, e.message); }
+    }
   }
   for (const g of groups.values()) {
     try { const { res, data } = await focInternalPost(env, ctx, g.storeId, '/foc/ebay/repair-group-listing-photos', { groupKey:g.groupKey }); if (!res.ok || (data.failed || []).length) console.error('FOC cover swap: photo repair failed', g.groupKey, JSON.stringify(data).slice(0, 300)); }

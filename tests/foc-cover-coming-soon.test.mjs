@@ -59,10 +59,10 @@ assert.match(worker, /import \{ COVER_COMING_SOON_JPEG_BASE64 \} from '\.\/scrip
 assert.match(worker, /if \(url\.pathname === '\/foc\/cover-coming-soon\.jpg' && \(request\.method === 'GET' \|\| request\.method === 'HEAD'\)\) \{/);
 assert.match(fs.readFileSync('.github/workflows/deploy-worker.yml', 'utf8'), /- scripts\/cover-coming-soon\.mjs/);
 // Multi-cover listings use it (marked), instead of borrowing another cover's art.
-assert.match(worker, /built\.forEach\(v => \{ if \(!v\.imageUrl\) \{ v\.imageUrl = FOC_COVER_COMING_SOON_URL; v\.coverPending = true; \} \}\);/);
+assert.match(worker, /built\.forEach\(v => \{ if \(!v\.imageUrl\) \{ v\.imageUrl = bySkuId\.get\(v\.skuId\)\?\.comingSoonUrl \|\| FOC_COVER_COMING_SOON_URL; v\.coverPending = true; \} \}\);/);
 assert.doesNotMatch(worker, /built\.forEach\(v => \{ if \(!v\.imageUrl\) v\.imageUrl = anyCoverImage; \}\);/);
 assert.match(worker, /\.\.\.\(v\.coverPending \? \{ focCoverPending: true \} : \{\}\),/);
-assert.ok(worker.indexOf('const allCoverImages = [...new Set(built.map(v => v.imageUrl).filter(Boolean))];') < worker.indexOf('v.imageUrl = FOC_COVER_COMING_SOON_URL'), 'the bundle shows real covers only');
+assert.ok(worker.indexOf('const allCoverImages = [...new Set(built.map(v => v.imageUrl).filter(Boolean))];') < worker.indexOf('comingSoonUrl || FOC_COVER_COMING_SOON_URL; v.coverPending = true'), 'the bundle shows real covers only');
 
 // ── Adding a cover to a live listing: never twice, every Cover choice kept ──
 const add = worker.slice(worker.indexOf("if (url.pathname === '/foc/ebay/add-to-group-listing') {"), worker.indexOf("if (url.pathname === '/foc/ebay/repair-group-listing-photos') {"));
