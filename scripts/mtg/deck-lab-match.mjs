@@ -3701,7 +3701,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Teamwork'&&p.teamwork!=null||
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
     k==='Heal'&&/\bRegenerate\b/i.test(c.oracle_text||'')||
-    k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.less?.some(r=>r.cond?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
+    k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.less?.some(r=>r.cond?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.blockCondition?.kind==='delirium'||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
     k==='Infusion'&&(p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
     k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
@@ -4131,8 +4131,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     extra.rampage=[...(extra.rampage||[]),...[...l.matchAll(/rampage (\d+)/gi)].map(m=>Number(m[1]))];return false;
    }
    // "CARDNAME gets +X/+0, where X is the greatest mana value among other artifacts you control." (2026-12-16)
-   if(mm=/^CARDNAME gets \+X\/\+(X|0), where X is (.+)\.$/.exec(l)){
-    const spec=countSpec(mm[2])||countSpec(mm[2].replace(/^the number of /,''));if(spec){extra.countBoost={p:1,q:mm[1]==='X'?1:0,spec};return false;}
+   if(mm=/^CARDNAME gets ([+-])X\/([+-])(X|0), where X is (.+)\.$/.exec(l)){
+    const spec=countSpec(mm[4])||countSpec(mm[4].replace(/^the number of /,''));if(spec){extra.countBoost={p:mm[1]==='-'?-1:1,q:mm[3]==='X'?(mm[2]==='-'?-1:1):0,spec};return false;}
    }
    if(mm=/^CARDNAME gets ([+-]\d+)\/([+-]\d+) for each (.+)\.$/.exec(l)){
     const spec=countSpec(mm[3]);if(spec){extra.countBoost={p:Number(mm[1]),q:Number(mm[2]),spec};return false;}
@@ -4516,6 +4516,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    if(mm=/^As long as (.+?), you may play an additional land on each of your turns\.$/.exec(l)){
     const cond=readCondition(mm[1]);if(cond){extra.conditionalLand=cond;return false;}
+   }
+   // "CARDNAME can't attack or block unless you control another creature with power 4 or greater." (2026-12-16)
+   if(mm=/^(?:Delirium — )?CARDNAME can['’]t (attack or block|block) unless (.+)\.$/.exec(l)){
+    const cond=readCondition(mm[2]);if(cond){if(/attack/.test(mm[1]))extra.attackCondition=cond;extra.blockCondition=cond;return false;}
    }
    if(mm=/^CARDNAME can['’]t attack unless (.+)\.$/.exec(l)){
     const cond=readCondition(mm[1]);if(cond){extra.attackCondition=cond;return false;}
@@ -5537,7 +5541,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return true;
   });
  }
- function canBlock(b,a){return isCreature(b)&&!b.tapped&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&b.token&&has(a,'evade-tokens'))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
+ function canBlock(b,a){return isCreature(b)&&!b.tapped&&!b.blockLocked&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&b.token&&has(a,'evade-tokens'))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
  const sacForMana=c=>/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
  function manaColors(c){if(has(c,'cant-activate'))return [];let m=manaColorsRaw(c);if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
@@ -6169,6 +6173,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function check(s){
   if(s.result?.reason==='Alternative win condition')return;
+  for(const [p,x] of s.players.entries())for(const c of x.field){const bc=support(c).blockCondition;if(bc)c.blockLocked=!meetsCondition(s,p,c,bc);else if(c.blockLocked)delete c.blockLocked;}
   for(const [p,x] of s.players.entries())if(!x.eliminated)for(const {f,h} of hooksOf(x,'counterThresholdExile')){
    if(!(f.counters?.[h.key]>=h.n)||s.stack.some(item=>item.card.sourceOccurrence===fieldOccurrence(f.id,f.entrySerial)&&
     item.card.abilityProfile?.effects.some(e=>e.t==='counterThresholdExile')))continue;

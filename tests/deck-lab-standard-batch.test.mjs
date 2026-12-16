@@ -1248,4 +1248,14 @@ for(const left of [false,true]){
  put(s,0,{name:'Relic',type_line:'Artifact',mana_cost:'{4}',cmc:4,oracle_text:''});put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
  E.check(s);assert.equal(E.pw(esc),5);
 }
+// "can't attack or block unless …" and "-X/-X, where X is your life total".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const dillo=put(s,0,creature('Dillo','{0}',5,5,"CARDNAME can't attack or block unless you control another creature with power 4 or greater."));
+ const foe=put(s,1,creature('Foe','{0}',2,2,''));E.check(s);
+ assert.equal(E.canAttack(dillo,o,s),false);assert.equal(E.canBlock(dillo,foe),false);
+ put(s,0,creature('Pal','{0}',4,4,''));E.check(s);
+ assert.equal(E.canAttack(dillo,o,s),true);assert.equal(E.canBlock(dillo,foe),true);
+ const ride=put(s,0,creature('Ride','{0}',20,20,'CARDNAME gets -X/-X, where X is your life total.'));x.life=15;E.check(s);assert.equal(E.pw(ride),5);
+}
 console.log('deck-lab standard batch ok');
