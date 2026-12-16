@@ -107,7 +107,7 @@ assert.match(routeBody, /if \(!basePolicyId\) return json\(\{ ok: false, error: 
 // unlimited listing by accident -- both a real price AND a real quantity
 // are required before it's included at all.
 assert.match(routeBody, /if \(bundlePriceCents > 0 && bundleQty > 0\) \{/, 'the bundle variant must require both a positive price and a positive quantity before being included');
-assert.match(routeBody, /label: \(typeof body\.bundle\.label === 'string' && body\.bundle\.label\.trim\(\)\) \? body\.bundle\.label\.trim\(\)\.substring\(0, 60\) : `All Covers Bundle \(\$\{built\.length\}( Books\)`)?/,
+assert.match(routeBody, /label: \(typeof body\.bundle\.label === 'string' && body\.bundle\.label\.trim\(\)\) \? body\.bundle\.label\.trim\(\)\.substring\(0, 60\) : focBundleDefaultLabel\(members\.map\(v => v\.label\)\),/,
   'the bundle variant must default to a sensible auto-generated label when the store does not type one');
 
 // Every real cover variant (and the bundle, if included) becomes its own
@@ -118,7 +118,7 @@ assert.match(routeBody, /label: \(typeof body\.bundle\.label === 'string' && bod
 assert.match(routeBody, /ebayListingId: listingResult\.listingId, ebayOfferId: matched\.offerId,/, 'each created row must record the shared listingId but its OWN per-variant offerId');
 assert.match(routeBody, /ebayInventoryItemGroupKey: listingResult\.inventoryItemGroupKey,/, 'each created row must record the group key so later withdrawal logic can find its siblings');
 assert.match(routeBody, /source: v\.skuId \? 'foc_presale' : 'foc_presale_bundle',/, 'the bundle variant\'s row must be tagged with a distinct source, since it has no real focSkuId of its own');
-assert.match(routeBody, /focBundleSkuIds: v\.skuId \? undefined : built\.filter\(x => x\.skuId\)\.map\(x => x\.skuId\),/, 'the bundle row must reference every real cover it bundles, for later auditing');
+assert.match(routeBody, /focBundleSkuIds: v\.skuId \? undefined : \(v\.memberSkuIds \|\| built\.filter\(x => x\.skuId\)\.map\(x => x\.skuId\)\),/, 'the bundle row must reference every real cover it bundles, for later auditing');
 
 // ---------------------------------------------------------------------
 // Backend: withdrawFocPresaleRow (group-aware ending, foc-preorders.mjs)

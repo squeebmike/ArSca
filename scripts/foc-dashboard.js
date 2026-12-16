@@ -1285,7 +1285,7 @@ async function openEbayPresaleReview(skuId,opts){
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div><div style="font-family:\'Orbitron\',monospace;color:var(--gold);font-size:13px;letter-spacing:2px">REVIEW EBAY PRESALE LISTING</div>'+(focEbayBulkQueue?'<div style="font:9px var(--font-mono);color:var(--dim);margin-top:3px">Bulk listing -- '+focEbayBulkQueue.length+' more after this one · <button type="button" onclick="skipFocEbayBulkItem()" style="background:none;border:none;color:var(--gold);text-decoration:underline;cursor:pointer;font:inherit;padding:0">SKIP THIS ONE</button></div>':'')+'</div><button onclick="cancelFocEbayBulkListing()" style="background:none;border:none;color:var(--dim);font-size:22px;cursor:pointer">×</button></div>'+
     '<div style="font:9px var(--font-mono);color:var(--dim);margin-bottom:10px">Nothing is published to eBay until you click LIST ON EBAY below.'+(focEbayBulkQueue?' The next selected cover opens automatically after this one lists.':'')+'</div>'+
     '<div style="display:grid;grid-template-columns:80px 1fr;gap:12px;margin-bottom:12px;align-items:start">'+
-    (preview.imageUrl?'<img src="'+esc(preview.imageUrl)+'" style="width:80px;height:100px;object-fit:contain;background:#050507;border:1px solid var(--border);border-radius:6px">':'<div style="width:80px;height:100px;background:#050507;border:1px solid var(--border);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:9px">NO IMAGE</div>')+
+    (preview.imageUrl||preview.comingSoonUrl?'<div><img id="foc-eb-single-thumb" src="'+esc(preview.imageUrl||preview.comingSoonUrl)+'" style="width:80px;height:100px;object-fit:contain;background:#050507;border:1px solid var(--border);border-radius:6px">'+(preview.imageUrl?'':'<div style="font:7px var(--font-mono);color:var(--gold);text-align:center">COMING SOON</div>')+'</div>':'<div><div id="foc-eb-single-thumb-box" style="width:80px;height:100px;background:#050507;border:1px solid var(--border);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:9px">NO IMAGE</div><button type="button" class="hbtn" style="margin-top:4px;font-size:8px;padding:4px 6px;width:80px" onclick="makeFocComingSoonForSingle(this)" data-sku="'+esc(preview.skuId)+'" data-title="'+esc(preview.baseTitle||'')+'" data-label="'+esc(preview.variantLabel||'')+'" data-artist="'+esc((preview.customAspects&&preview.customAspects['Cover Artist'])||'')+'">MAKE COMING-SOON PICTURE</button></div>')+
     '<div><label style="font:9px var(--font-mono);color:var(--dim)">TITLE (eBay requires "PRESALE" disclosed here)</label>'+
     '<input id="foc-eb-title" maxlength="80" value="'+esc(preview.title)+'" style="width:100%;margin-top:4px;background:var(--surf2);border:1px solid var(--border);color:var(--text);padding:9px;border-radius:6px;font-size:12px;box-sizing:border-box">'+
     '<div id="foc-eb-title-count" style="font:8px var(--font-mono);color:var(--dim);text-align:right;margin-top:3px">'+preview.title.length+'/80</div></div></div>'+
@@ -1515,11 +1515,13 @@ async function openFamilyEbayGroupReview(familyId,opts){
   // same at-a-glance confirmation the single-cover review modal already
   // gives via its own cover preview image.
   var anyCoverImg=(preview.covers||[]).find(function(c){return c.imageUrl;});
+  window.focGroupPreviewCovers=preview.covers||[];
+  window.focGroupPreviewBook={title:preview.familyTitle||'',issue:preview.issueNumber||''};
   var coverRows=(preview.covers||[]).map(function(c){
     var disabled=c.eligible?'':'disabled';
-    var thumbUrl=c.imageUrl||(anyCoverImg&&anyCoverImg.imageUrl)||'';
+    var thumbUrl=c.imageUrl||c.comingSoonUrl||(anyCoverImg&&anyCoverImg.imageUrl)||'';
     var thumb=thumbUrl
-      ? '<img src="'+esc(thumbUrl)+'" style="width:34px;height:44px;object-fit:contain;background:#050507;border:1px solid var(--border);border-radius:4px" onerror="this.style.opacity=.16">'
+      ? '<img data-eb-cover-thumb="'+esc(c.skuId)+'" src="'+esc(thumbUrl)+'" style="width:34px;height:44px;object-fit:contain;background:#050507;border:1px solid var(--border);border-radius:4px" onerror="this.style.opacity=.16">'
       : '<div style="width:34px;height:44px;background:#050507;border:1px solid var(--border);border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--red);font-size:6px;text-align:center;line-height:1.2">NO COVER ART</div>';
     // Store report: "if an item has too long a name it won't let me edit
     // it" -- a CSS grid item's default min-width is auto (its content's
@@ -1531,7 +1533,7 @@ async function openFamilyEbayGroupReview(familyId,opts){
     return '<div class="foc-sku-fields" data-eb-cover-row="'+esc(c.skuId)+'" style="grid-template-columns:auto auto minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);align-items:end;padding:6px 0;border-bottom:1px solid var(--border);opacity:'+(c.eligible?'1':'.45')+'">'+
       '<label style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-eb-cover-cb="'+esc(c.skuId)+'" '+(c.eligible&&focGroupCoverOn(c.skuId)?'checked':'')+' '+disabled+'></label>'+
       thumb+
-      '<div style="min-width:0;overflow-wrap:break-word"><div style="font-weight:700;color:var(--text)">'+esc(c.variantLabel)+'</div><div style="font:8px var(--font-mono);color:var(--dim);overflow-wrap:break-word">'+(c.eligible?'UPC '+esc(c.upc)+(c.imageUrl?'':' · borrowing another cover\'s photo -- add its own cover art later'):esc(c.reason))+'</div></div>'+
+      '<div style="min-width:0;overflow-wrap:break-word"><div style="font-weight:700;color:var(--text)">'+esc(c.variantLabel)+'</div>'+(c.eligible?'<label class="foc-eb-bundle-pick" style="display:inline-flex;align-items:center;gap:4px;font:8px var(--font-mono);color:var(--gold);margin:2px 0"><input type="checkbox" data-eb-bundle-cb="'+esc(c.skuId)+'" '+(c.incentive?'':'checked')+'> IN BUNDLE'+(c.incentive?' (ratio cover -- off by default)':'')+'</label>':'')+'<div style="font:8px var(--font-mono);color:var(--dim);overflow-wrap:break-word">'+(c.eligible?'UPC '+esc(c.upc)+(c.imageUrl?'':' · borrowing another cover\'s photo -- add its own cover art later'):esc(c.reason))+'</div></div>'+
       '<label>PRICE<input class="tsi" data-eb-cover-price="'+esc(c.skuId)+'" type="number" min="0" step=".01" value="'+esc(c.price)+'" '+disabled+'></label>'+
       '<label>QTY<input class="tsi" data-eb-cover-qty="'+esc(c.skuId)+'" type="number" min="1" max="200" value="'+focDefaultEbayQty(c.skuId)+'" '+disabled+'></label>'+
       '</div>';
@@ -1580,12 +1582,14 @@ async function openFamilyEbayGroupReview(familyId,opts){
     '</div></details>'+
     '<label style="font:9px var(--font-mono);color:var(--dim);display:block;margin-bottom:10px">EBAY STORE CATEGORY (optional)<input id="foc-eb-grp-store-category" class="tsi" value="'+esc(lastStoreCategory)+'" style="margin-top:4px"></label>'+
     '<div style="font:9px var(--font-mono);color:var(--dim);margin-bottom:6px">COVERS ON THIS LISTING</div>'+coverRows+
-    '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)"><label style="display:flex;gap:6px;align-items:center;margin-bottom:4px;font:9px var(--font-mono);color:var(--dim)"><input id="foc-eb-grp-bundle-cb" type="checkbox" onchange="document.getElementById(\'foc-eb-grp-bundle-fields-wrap\').style.display=this.checked?\'block\':\'none\'"> INCLUDE "ALL COVERS BUNDLE" VARIANT</label>'+
+    (focSoonMissing(preview.covers).length?'<div style="margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="hbtn" id="foc-eb-grp-soon-btn" onclick="makeFocComingSoonForGroup()">MAKE COMING-SOON PICTURES ('+focSoonMissing(preview.covers).length+')</button><span style="font:8px var(--font-mono);color:var(--dim)">Covers with no art get a Mana Pocket picture with the book\'s title, cover letter and artist. The real art replaces it on eBay when it arrives.</span></div>':'')+
+    '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)"><label style="display:flex;gap:6px;align-items:center;margin-bottom:4px;font:9px var(--font-mono);color:var(--dim)"><input id="foc-eb-grp-bundle-cb" type="checkbox" onchange="document.getElementById(\'foc-eb-grp-bundle-fields-wrap\').style.display=this.checked?\'block\':\'none\';focBundleRefreshLabel()"> INCLUDE A BUNDLE OPTION (pick its covers with IN BUNDLE above)</label>'+
     '<div style="font:8px var(--font-mono);color:var(--dim);margin-bottom:8px">Shares the listing title above -- the bundle option shows in the Cover dropdown as whatever label you give it below. Upload a bundle image below for its own photo, or leave it blank to use every checked cover\'s own cover image instead.</div>'+
     '<div id="foc-eb-grp-bundle-fields-wrap" style="display:none">'+
-    '<div class="foc-sku-fields" style="grid-template-columns:1.6fr 1fr 1fr">'+
-    '<label>BUNDLE LABEL<input id="foc-eb-grp-bundle-label" class="tsi" placeholder="All Covers Bundle"></label>'+
-    '<label>BUNDLE PRICE<input id="foc-eb-grp-bundle-price" class="tsi" type="number" min="0" step=".01"></label>'+
+    '<div class="foc-sku-fields" style="grid-template-columns:1.6fr .8fr 1fr 1fr">'+
+    '<label>BUNDLE LABEL<input id="foc-eb-grp-bundle-label" class="tsi" placeholder="Cover Bundle (A, B & D, 3 Books)" oninput="this.dataset.edited=this.value.trim()?\'1\':\'\'"></label>'+
+    '<label>DISCOUNT %<input id="foc-eb-grp-bundle-discount" class="tsi" type="number" min="0" max="90" step="1" value="'+focBundleDiscountPct()+'" oninput="focBundleSaveDiscount(this.value);focBundleRefreshPrice()"></label>'+
+    '<label>BUNDLE PRICE<input id="foc-eb-grp-bundle-price" class="tsi" type="number" min="0" step=".01" oninput="this.dataset.edited=this.value.trim()?\'1\':\'\'"></label>'+
     '<label>BUNDLE QTY<input id="foc-eb-grp-bundle-qty" class="tsi" type="number" min="1" max="200" value="5"></label>'+
     '</div>'+
     // Store request: "i need a main image and a bundle image able to
@@ -1598,6 +1602,7 @@ async function openFamilyEbayGroupReview(familyId,opts){
     '<div style="display:flex;gap:8px;align-items:center">'+
     '<div id="foc-eb-grp-bundle-image-preview" style="width:44px;height:58px;flex-shrink:0;background:#050507;border:1px solid var(--border);border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:7px;text-align:center;overflow:hidden">NONE</div>'+
     '<input type="file" id="foc-eb-grp-bundle-image-file" accept="image/*" style="display:none" onchange="handleFocGroupBundleImageFile(this.files[0])">'+
+    '<button type="button" class="hbtn" style="color:var(--gold);border-color:var(--gold)" onclick="makeFocBundleImage()" title="Draws the IN BUNDLE covers onto one picture and uploads it as the bundle photo">MAKE BUNDLE IMAGE</button>'+
     '<button type="button" class="hbtn" onclick="document.getElementById(\'foc-eb-grp-bundle-image-file\').click()">UPLOAD</button>'+
     '<button type="button" class="hbtn" onclick="clearFocGroupBundleImage()">CLEAR</button>'+
     '<input type="hidden" id="foc-eb-grp-bundle-image-url" value="">'+
@@ -1752,6 +1757,197 @@ function clearFocGroupImage(idPrefix){
 }
 function handleFocGroupMainImageFile(file){handleFocGroupImageFile(file,'foc-eb-grp-main-image','Main listing photo');}
 function clearFocGroupMainImage(){clearFocGroupImage('foc-eb-grp-main-image');}
+// BUNDLE COVERS (store, 2026-12-16: "I can actually click the covers that I want included in that image for the bundle.
+// And then I need that bundle to be able to say covers A, B, D if it doesn't include C"). Each listed cover has an
+// IN BUNDLE box (ratio covers start unchecked); the bundle's name fills itself in from the picked covers' letters
+// until you type your own; MAKE BUNDLE IMAGE draws the picked covers onto one picture and uploads it.
+function focBundlePickedIds(){
+  var ids=[];
+  document.querySelectorAll('[data-eb-bundle-cb]').forEach(function(cb){
+    var id=cb.getAttribute('data-eb-bundle-cb'),listed=document.querySelector('[data-eb-cover-cb="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]');
+    if(cb.checked&&listed&&listed.checked)ids.push(id);
+  });
+  return ids;
+}
+function focBundlePickedCovers(){var ids=focBundlePickedIds();return (window.focGroupPreviewCovers||[]).filter(function(c){return ids.indexOf(String(c.skuId))>=0;});}
+function focBundleLetter(label){var m=String(label||'').match(/\bCover\s+([A-Z]{1,2}\d?)\b/i);return m?m[1].toUpperCase():'';}
+function focBundleLabelFor(covers){
+  var letters=covers.map(function(c){return focBundleLetter(c.variantLabel);}),n=covers.length;
+  if(!n)return '';
+  if(letters.some(function(l){return !l;}))return ('All Covers Bundle ('+n+' Books)').slice(0,60);
+  var list=letters.length>1?letters.slice(0,-1).join(', ')+' & '+letters[letters.length-1]:letters[0];
+  return ('Cover Bundle ('+list+', '+n+' Books)').slice(0,60);
+}
+function focBundleRefreshLabel(){
+  var el=document.getElementById('foc-eb-grp-bundle-label');
+  if(el&&!el.dataset.edited)el.value=focBundleLabelFor(focBundlePickedCovers());
+  focBundleRefreshPrice();
+}
+// BUNDLE PRICE fills itself in (store, 2026-12-16: "does it automatically do a different price, like X% discount ...
+// so I don't have to manually do it each time"): the picked covers' own prices added up, less DISCOUNT %, rounded
+// to the nearest .99. The % is remembered on this computer (10% to start). Typing your own price stops it following.
+function focBundleDiscountPct(){var v=10;try{var s=localStorage.getItem('focBundleDiscountPct');if(s!==null&&s!==''&&isFinite(Number(s)))v=Number(s);}catch(e){}return Math.max(0,Math.min(90,v));}
+function focBundleSaveDiscount(v){try{if(isFinite(Number(v)))localStorage.setItem('focBundleDiscountPct',String(Math.max(0,Math.min(90,Number(v)))));}catch(e){}}
+function focBundleCoverPrice(c){
+  var el=document.querySelector('[data-eb-cover-price="'+(window.CSS&&CSS.escape?CSS.escape(String(c.skuId)):c.skuId)+'"]');
+  var p=el?Number(el.value):Number(c.price||0);return isFinite(p)&&p>0?p:0;
+}
+function focBundlePriceFor(prices,pct){
+  var sum=prices.reduce(function(t,p){return t+(Number(p)>0?Number(p):0);},0);
+  if(!(sum>0))return 0;
+  var off=sum*(1-Math.max(0,Math.min(90,Number(pct)||0))/100);
+  var nice=Math.round(off+0.01)-0.01;
+  return nice>=1?Math.round(nice*100)/100:Math.round(off*100)/100;
+}
+function focBundleRefreshPrice(){
+  var el=document.getElementById('foc-eb-grp-bundle-price');if(!el||el.dataset.edited)return;
+  var pctEl=document.getElementById('foc-eb-grp-bundle-discount');
+  var price=focBundlePriceFor(focBundlePickedCovers().map(focBundleCoverPrice),pctEl?pctEl.value:focBundleDiscountPct());
+  el.value=price>0?price.toFixed(2):'';
+}
+document.addEventListener('change',function(e){if(e.target&&e.target.matches&&e.target.matches('[data-eb-bundle-cb],[data-eb-cover-cb]'))focBundleRefreshLabel();});
+document.addEventListener('input',function(e){if(e.target&&e.target.matches&&e.target.matches('[data-eb-cover-price]'))focBundleRefreshPrice();});
+// COVER ART COMING SOON (store, 2026-12-16: "a generic The Mana Pocket image ... in our colors, but with the actual
+// name of the book ... so I can list books that don't have covers and still get pre-orders"). One 1000 x 1500 picture
+// per cover: the book's title, a gold rule, COVER D, its ratio and artist, and COVER ART COMING SOON. Saved on the
+// book; every listing of it uses the picture until the real art arrives, then the cover swap puts the art on eBay.
+function focSoonMissing(covers){return (covers||[]).filter(function(c){return c.eligible&&!c.imageUrl&&!c.comingSoonUrl;});}
+function focSoonParts(title,issue,label,artist){
+  label=String(label||'').replace(/\s+/g,' ').trim();
+  var letter=(label.match(/\b(?:CVR|COVER)\s+([A-Z]{1,2}\d?)\b/i)||[])[1]||'';
+  var detail=label.replace(/\b(?:CVR|COVER)\s+[A-Z]{1,2}\d?\b/i,'').replace(/\bINC\b/i,'').replace(/\bVAR\b\.?/i,'Variant').replace(/\s+/g,' ').trim();
+  if(artist&&detail.toLowerCase().indexOf(String(artist).toLowerCase())<0)detail=(detail+' '+artist).trim();
+  var t=String(title||'').replace(/\s+/g,' ').trim();
+  if(issue&&!new RegExp('#\\s*'+String(issue).replace(/[^\w.]/g,'')+'\\b').test(t))t+=' #'+issue;
+  return {title:t,letter:letter?letter.toUpperCase():'',detail:detail.slice(0,60)};
+}
+function focSoonWrap(ctx,text,maxW){
+  var words=String(text).split(' '),lines=[],line='';
+  words.forEach(function(w){var tryLine=line?line+' '+w:w;if(ctx.measureText(tryLine).width>maxW&&line){lines.push(line);line=w;}else line=tryLine;});
+  if(line)lines.push(line);return lines;
+}
+function drawFocComingSoon(parts,logo){
+  var W=1000,H=1500,canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+  var ctx=canvas.getContext('2d'),lime='#b4f03c',purple='#9b1fd1',cream='#f7f2ff',sans='"Helvetica Neue",Arial,sans-serif';
+  // the store's colors: deep purple, a purple glow behind the logo, lime and purple frame
+  var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1d0731');g.addColorStop(.55,'#12041f');g.addColorStop(1,'#0a0312');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  var glow=ctx.createRadialGradient(W/2,190,20,W/2,190,520);glow.addColorStop(0,'rgba(155,31,209,.45)');glow.addColorStop(1,'rgba(155,31,209,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+  var glow2=ctx.createRadialGradient(W/2,H-250,20,W/2,H-250,560);glow2.addColorStop(0,'rgba(180,240,60,.16)');glow2.addColorStop(1,'rgba(180,240,60,0)');ctx.fillStyle=glow2;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle=lime;ctx.lineWidth=8;ctx.strokeRect(28,28,W-56,H-56);ctx.strokeStyle=purple;ctx.lineWidth=4;ctx.strokeRect(46,46,W-92,H-92);
+  ctx.textAlign='center';ctx.textBaseline='alphabetic';
+  if(logo&&logo.width){var lw=560,lh2=lw*logo.height/logo.width;ctx.drawImage(logo,(W-lw)/2,78,lw,lh2);}
+  else{ctx.fillStyle=lime;ctx.font='900 64px '+sans;ctx.fillText('THE MANA POCKET',W/2,220);}
+  ctx.fillStyle=purple;ctx.beginPath();if(ctx.roundRect)ctx.roundRect(W/2-90,470,180,44,22);else ctx.rect(W/2-90,470,180,44);ctx.fill();
+  ctx.fillStyle=cream;ctx.font='800 24px '+sans;ctx.fillText('PRESALE',W/2,501);
+  // the title, as big as fits in four lines
+  var size=92,lines;
+  do{ctx.font='900 '+size+'px '+sans;lines=focSoonWrap(ctx,parts.title.toUpperCase(),W-180);size-=6;}while((lines.length>4||lines.some(function(l){return ctx.measureText(l).width>W-180;}))&&size>40);
+  size+=6;var lh=size*1.08,top=Math.max(620,700-(lines.length-1)*lh/2);
+  ctx.fillStyle=cream;lines.forEach(function(l,i){ctx.fillText(l,W/2,top+i*lh);});
+  var y=top+(lines.length-1)*lh+60;
+  ctx.fillStyle=lime;ctx.fillRect(W/2-200,y,400,7);
+  y+=125;
+  if(parts.letter){ctx.fillStyle=lime;ctx.font='900 116px '+sans;ctx.fillText('COVER '+parts.letter,W/2,y);y+=78;}
+  if(parts.detail){ctx.fillStyle=cream;ctx.font='600 42px '+sans;focSoonWrap(ctx,parts.detail,W-200).slice(0,2).forEach(function(l){ctx.fillText(l,W/2,y);y+=54;});}
+  var band=ctx.createLinearGradient(0,H-330,0,H-160);band.addColorStop(0,'#7a12ab');band.addColorStop(1,'#4d0a70');
+  ctx.fillStyle=band;ctx.fillRect(46,H-330,W-92,170);ctx.fillStyle=lime;ctx.fillRect(46,H-330,W-92,5);ctx.fillRect(46,H-165,W-92,5);
+  ctx.fillStyle=lime;ctx.font='900 64px '+sans;ctx.fillText('COVER ART',W/2,H-255);ctx.fillText('COMING SOON',W/2,H-185);
+  ctx.fillStyle=cream;ctx.globalAlpha=.6;ctx.font='500 24px '+sans;ctx.fillText('Real cover art is added as soon as it is released',W/2,H-90);ctx.globalAlpha=1;
+  return canvas;
+}
+function focUploadCanvas(canvas){
+  return new Promise(function(resolve,reject){
+    canvas.toBlob(function(blob){
+      if(!blob){reject(new Error('Could not make the picture'));return;}
+      storeWorkerFetch('/inventory/photo/upload',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob})
+        .then(function(res){return res.json().catch(function(){return{};}).then(function(d){if(!res.ok||!d.ok)throw new Error(d.error||'Upload failed');resolve(d.url);});})
+        .catch(reject);
+    },'image/jpeg',.9);
+  });
+}
+var focSoonLogo=null;
+async function focSoonLoadLogo(){
+  if(focSoonLogo)return focSoonLogo;
+  var base='';try{base=typeof WORKER!=='undefined'?String(WORKER).replace(/\/$/,''):'';}catch(e){}
+  focSoonLogo=await new Promise(function(resolve){var img=new Image();img.crossOrigin='anonymous';img.onload=function(){resolve(img);};img.onerror=function(){resolve(null);};img.src=base+'/foc/mana-pocket-logo.webp';});
+  return focSoonLogo;
+}
+async function focMakeComingSoon(skuId,parts){
+  var url=await focUploadCanvas(drawFocComingSoon(parts,await focSoonLoadLogo()));
+  var saved=await api('/foc/ebay/coming-soon-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:getActiveStoreId(),skuId:skuId,imageUrl:url})});
+  if(!saved||!saved.ok||saved.imageUrl!==url)throw new Error((saved&&saved.error)||'Not saved');
+  return url;
+}
+async function makeFocComingSoonForGroup(){
+  var btn=document.getElementById('foc-eb-grp-soon-btn'),book=window.focGroupPreviewBook||{},todo=focSoonMissing(window.focGroupPreviewCovers);
+  if(!todo.length){toast_dash('Every cover already has a picture');return;}
+  if(btn){btn.disabled=true;btn.textContent='MAKING '+todo.length+'…';}
+  var made=0,failed=[];
+  for(var i=0;i<todo.length;i++){
+    var c=todo[i];
+    try{
+      var url=await focMakeComingSoon(c.skuId,focSoonParts(book.title,book.issue,c.variantLabel,c.coverArtist));
+      c.comingSoonUrl=url;made++;
+      var th=document.querySelector('[data-eb-cover-thumb="'+(window.CSS&&CSS.escape?CSS.escape(c.skuId):c.skuId)+'"]');if(th)th.src=url;
+    }catch(e){failed.push(c.variantLabel+': '+e.message);}
+  }
+  if(btn){btn.disabled=false;btn.textContent=failed.length?'TRY AGAIN ('+failed.length+')':'PICTURES MADE ✓';}
+  toast_dash(made+' coming-soon picture'+(made===1?'':'s')+' saved'+(failed.length?' · '+failed.length+' failed: '+failed[0]:''));
+}
+async function makeFocComingSoonForSingle(btn){
+  var parts=focSoonParts(btn.dataset.title,'',btn.dataset.label,btn.dataset.artist);
+  btn.disabled=true;btn.textContent='MAKING…';
+  try{
+    var url=await focMakeComingSoon(btn.dataset.sku,parts);
+    var box=document.getElementById('foc-eb-single-thumb-box');if(box)box.outerHTML='<img id="foc-eb-single-thumb" src="'+esc(url)+'" style="width:80px;height:100px;object-fit:contain;background:#050507;border:1px solid var(--border);border-radius:6px">';
+    btn.textContent='SAVED ✓';toast_dash('Coming-soon picture saved -- the listing will use it');
+  }catch(e){btn.disabled=false;btn.textContent='MAKE COMING-SOON PICTURE';toast_dash('Could not make the picture: '+e.message);}
+}
+function focBundleImageUrl(u){
+  u=String(u||'');if(!/^https:/i.test(u))return u;
+  var base='';try{base=typeof WORKER!=='undefined'?String(WORKER):'';}catch(e){}
+  return base?base.replace(/\/$/,'')+'/card-image?url='+encodeURIComponent(u):u;
+}
+function focLoadCoverImage(url){
+  return new Promise(function(resolve){
+    if(!url){resolve(null);return;}
+    var img=new Image();img.crossOrigin='anonymous';
+    img.onload=function(){resolve(img);};img.onerror=function(){resolve(null);};
+    img.src=focBundleImageUrl(url);
+  });
+}
+// The picture: the picked covers side by side (two rows from five covers up) on the store's dark background, each
+// with its letter under it, and "COVER BUNDLE · A, B & D" across the top. 1600 x 1600, eBay's recommended size.
+async function makeFocBundleImage(){
+  var covers=focBundlePickedCovers();
+  if(covers.length<2){toast_dash('Tick IN BUNDLE on at least 2 listed covers first');return;}
+  toast_dash('Making the bundle image…',3000);
+  var imgs=await Promise.all(covers.map(function(c){return focLoadCoverImage(c.imageUrl);}));
+  var W=1600,H=1600,cv=document.createElement('canvas');cv.width=W;cv.height=H;var g=cv.getContext('2d');
+  var bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#1d0731');bg.addColorStop(1,'#0a0312');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  g.strokeStyle='#b4f03c';g.lineWidth=6;g.strokeRect(28,28,W-56,H-56);
+  var letters=covers.map(function(c){return focBundleLetter(c.variantLabel);});
+  g.fillStyle='#b4f03c';g.textAlign='center';g.textBaseline='middle';
+  g.font='800 64px Arial, Helvetica, sans-serif';
+  g.fillText(letters.every(Boolean)?'COVER BUNDLE · '+(letters.length>1?letters.slice(0,-1).join(', ')+' & '+letters[letters.length-1]:letters[0]):'COVER BUNDLE',W/2,120);
+  g.fillStyle='#f7f2ff';g.font='600 38px Arial, Helvetica, sans-serif';g.fillText(covers.length+' books together',W/2,186);
+  var n=covers.length,rows=n>4?2:1,cols=Math.ceil(n/rows),top=250,bottom=H-90,gap=36;
+  var cellW=(W-120-gap*(cols-1))/cols,cellH=(bottom-top-gap*(rows-1))/rows-70;
+  var cw=Math.min(cellW,cellH/1.54),ch=cw*1.54;
+  for(var i=0;i<n;i++){
+    var r=Math.floor(i/cols),inRow=r<rows-1?cols:n-cols*(rows-1),k=i-r*cols;
+    var rowW=inRow*cw+(inRow-1)*gap,x=(W-rowW)/2+k*(cw+gap),y=top+r*(ch+70+gap);
+    g.fillStyle='#000a';g.fillRect(x+10,y+14,cw,ch);
+    if(imgs[i]){var im=imgs[i],sc=Math.min(cw/im.width,ch/im.height),dw=im.width*sc,dh=im.height*sc;g.fillStyle='#050507';g.fillRect(x,y,cw,ch);g.drawImage(im,x+(cw-dw)/2,y+(ch-dh)/2,dw,dh);}
+    else{g.fillStyle='#2a0b44';g.fillRect(x,y,cw,ch);g.fillStyle='#c9a6e8';g.font='600 30px Arial, Helvetica, sans-serif';g.fillText('Cover art',x+cw/2,y+ch/2-20);g.fillText('coming soon',x+cw/2,y+ch/2+22);}
+    g.strokeStyle='#b4f03c88';g.lineWidth=3;g.strokeRect(x,y,cw,ch);
+    g.fillStyle='#b4f03c';g.font='800 44px Arial, Helvetica, sans-serif';g.fillText(letters[i]?'COVER '+letters[i]:String(covers[i].variantLabel||'').slice(0,18),x+cw/2,y+ch+40);
+  }
+  var blob;
+  try{blob=await new Promise(function(res){cv.toBlob(res,'image/jpeg',.92);});}catch(e){blob=null;}
+  if(!blob){toast_dash('Could not make the image -- a cover picture could not be read. Upload one instead.');return;}
+  handleFocGroupBundleImageFile(new File([blob],'bundle.jpg',{type:'image/jpeg'}));
+}
 function handleFocGroupBundleImageFile(file){handleFocGroupImageFile(file,'foc-eb-grp-bundle-image','Bundle image');}
 function clearFocGroupBundleImage(){clearFocGroupImage('foc-eb-grp-bundle-image');}
 async function submitFamilyEbayGroupReview(familyId){
@@ -1778,6 +1974,7 @@ async function submitFamilyEbayGroupReview(familyId){
   if(bundleCb&&bundleCb.checked){
     bundle={
       included:true,
+      skuIds:focBundlePickedIds(),
       label:(document.getElementById('foc-eb-grp-bundle-label').value||'').trim()||undefined,
       price:document.getElementById('foc-eb-grp-bundle-price').value,
       quantity:parseInt(document.getElementById('foc-eb-grp-bundle-qty').value,10)||0,
@@ -3938,7 +4135,7 @@ function renderSlipReceived(summary,slip){
     (toShip.length?'<section class="foc-family"><header class="foc-family-head"><div class="foc-family-title">TO PACK &amp; SHIP / SET ASIDE ('+toShip.length+')</div></header>'+toShip.map(line).join('')+'</section>':'')+
     '<details class="foc-family"'+(toShip.length?'':' open')+'><summary class="foc-family-head" style="cursor:pointer"><div class="foc-family-title">EVERYTHING RECEIVED ('+rows.length+')</div></summary>'+rows.map(line).join('')+'</details>';
 }
-window.ensureFocPanel=function(){loadCycles(false);};window.loadFocCycles=loadCycles;window.openFocCycle=openCycle;window.handleFocImportFile=handleImport;window.handleLunarFocImportFile=handleLunarImport;window.switchFocDistributor=switchDistributor;window.loadLunarDiscountSettings=loadLunarDiscountSettings;window.saveLunarDiscountSettings=saveLunarDiscountSettings;window.filterFocAdmin=function(v){state.query=v;renderFamilies();};window.filterFocPublisher=function(v){state.publisher=v;renderFamilies();};window.filterFocFlag=function(v){state.flag=v;renderFamilies();};window.filterFocArtist=function(v){state.artist=v;renderFamilies();};window.openFocAddBundle=openFocAddBundle;window.closeFocAddBundle=closeFocAddBundle;window.focAddBundlePick=focAddBundlePick;window.focAddBundleCoverPrice=focAddBundleCoverPrice;window.focAddBundleEdit=focAddBundleEdit;window.focAddBundleReset=focAddBundleReset;window.submitFocAddBundle=submitFocAddBundle;window.handleFocGroupImageFile=handleFocGroupImageFile;window.filterFocEbay=function(v){state.ebay=v;renderFamilies();};window.saveFocSku=saveSku;window.saveFocFamily=saveFamily;window.toggleFocCycle=toggleCycle;window.archiveFocCycle=archiveCycle;window.unarchiveFocCycle=unarchiveCycle;window.saveFocCycleCutoff=saveCutoff;window.exportFocPrh=exportPrh;window.loadFocShippingSettings=loadShipping;window.saveFocShippingSettings=saveShipping;window.openReceiveShipment=openReceiveShipment;window.openPackingSlipScan=openPackingSlipScan;window.handleSlipFiles=handleSlipFiles;window.focSlipPickPhotos=slipPickPhotos;window.focSlipPick=focSlipPick;window.focSlipQty=focSlipQty;window.focSlipPrice=focSlipPrice;window.focSlipMarkup=focSlipMarkup;window.focTextPullHeld=focTextPullHeld;window.focSlipDamaged=focSlipDamaged;window.focCopyClaim=focCopyClaim;window.focDownloadClaim=focDownloadClaim;window.confirmSlipReceive=confirmSlipReceive;window.focPrintReceivedLabels=function(){queueReceivedLabels(pickState.labelItems,[]);};window.confirmReceiveShipment=confirmReceiveShipment;window.createFocEbayPresale=openEbayPresaleReview;window.submitEbayPresaleReview=submitEbayPresaleReview;window.openFamilyEbayGroupReview=openFamilyEbayGroupReview;window.submitFamilyEbayGroupReview=submitFamilyEbayGroupReview;window.handleFocGroupMainImageFile=handleFocGroupMainImageFile;window.clearFocGroupMainImage=clearFocGroupMainImage;window.handleFocGroupBundleImageFile=handleFocGroupBundleImageFile;window.clearFocGroupBundleImage=clearFocGroupBundleImage;window.loadEbaySafeDays=loadEbaySafeDays;window.saveFocEbaySafeDays=saveEbaySafeDays;window.openFocReview=openFocReview;window.openFocIntelligence=openFocIntelligence;window.submitPrhOrder=submitPrhOrder;window.handleFocPrhCartImportFile=handleFocPrhCartImportFile;window.endFocEbayListings=endFocEbayListings;window.toggleFocEndEbayAll=toggleFocEndEbayAll;window.confirmEndFocEbayListings=confirmEndFocEbayListings;window.repairFocEbayGroupPhotos=repairFocEbayGroupPhotos;window.fillLunarCovers=fillLunarCovers;window.reviewStoreQtyChanged=reviewStoreQtyChanged;window.focPublishBulkCheckboxChanged=focPublishBulkCheckboxChanged;window.toggleFocPublishBulkSelectAll=toggleFocPublishBulkSelectAll;window.bulkSetCustomerEnabled=bulkSetCustomerEnabled;window.openOrphanedEbayScan=openOrphanedEbayScan;window.endSelectedOrphanedEbayListings=endSelectedOrphanedEbayListings;
+window.ensureFocPanel=function(){loadCycles(false);};window.loadFocCycles=loadCycles;window.openFocCycle=openCycle;window.handleFocImportFile=handleImport;window.handleLunarFocImportFile=handleLunarImport;window.switchFocDistributor=switchDistributor;window.loadLunarDiscountSettings=loadLunarDiscountSettings;window.saveLunarDiscountSettings=saveLunarDiscountSettings;window.filterFocAdmin=function(v){state.query=v;renderFamilies();};window.filterFocPublisher=function(v){state.publisher=v;renderFamilies();};window.filterFocFlag=function(v){state.flag=v;renderFamilies();};window.filterFocArtist=function(v){state.artist=v;renderFamilies();};window.openFocAddBundle=openFocAddBundle;window.closeFocAddBundle=closeFocAddBundle;window.focAddBundlePick=focAddBundlePick;window.focAddBundleCoverPrice=focAddBundleCoverPrice;window.focAddBundleEdit=focAddBundleEdit;window.focAddBundleReset=focAddBundleReset;window.submitFocAddBundle=submitFocAddBundle;window.handleFocGroupImageFile=handleFocGroupImageFile;window.filterFocEbay=function(v){state.ebay=v;renderFamilies();};window.saveFocSku=saveSku;window.saveFocFamily=saveFamily;window.toggleFocCycle=toggleCycle;window.archiveFocCycle=archiveCycle;window.unarchiveFocCycle=unarchiveCycle;window.saveFocCycleCutoff=saveCutoff;window.exportFocPrh=exportPrh;window.loadFocShippingSettings=loadShipping;window.saveFocShippingSettings=saveShipping;window.openReceiveShipment=openReceiveShipment;window.openPackingSlipScan=openPackingSlipScan;window.handleSlipFiles=handleSlipFiles;window.focSlipPickPhotos=slipPickPhotos;window.focSlipPick=focSlipPick;window.focSlipQty=focSlipQty;window.focSlipPrice=focSlipPrice;window.focSlipMarkup=focSlipMarkup;window.focTextPullHeld=focTextPullHeld;window.focSlipDamaged=focSlipDamaged;window.focCopyClaim=focCopyClaim;window.focDownloadClaim=focDownloadClaim;window.confirmSlipReceive=confirmSlipReceive;window.focPrintReceivedLabels=function(){queueReceivedLabels(pickState.labelItems,[]);};window.confirmReceiveShipment=confirmReceiveShipment;window.createFocEbayPresale=openEbayPresaleReview;window.submitEbayPresaleReview=submitEbayPresaleReview;window.openFamilyEbayGroupReview=openFamilyEbayGroupReview;window.submitFamilyEbayGroupReview=submitFamilyEbayGroupReview;window.handleFocGroupMainImageFile=handleFocGroupMainImageFile;window.clearFocGroupMainImage=clearFocGroupMainImage;window.handleFocGroupBundleImageFile=handleFocGroupBundleImageFile;window.clearFocGroupBundleImage=clearFocGroupBundleImage;window.makeFocBundleImage=makeFocBundleImage;window.focBundleRefreshLabel=focBundleRefreshLabel;window.focBundleRefreshPrice=focBundleRefreshPrice;window.focBundleSaveDiscount=focBundleSaveDiscount;window.makeFocComingSoonForGroup=makeFocComingSoonForGroup;window.makeFocComingSoonForSingle=makeFocComingSoonForSingle;window.loadEbaySafeDays=loadEbaySafeDays;window.saveFocEbaySafeDays=saveEbaySafeDays;window.openFocReview=openFocReview;window.openFocIntelligence=openFocIntelligence;window.submitPrhOrder=submitPrhOrder;window.handleFocPrhCartImportFile=handleFocPrhCartImportFile;window.endFocEbayListings=endFocEbayListings;window.toggleFocEndEbayAll=toggleFocEndEbayAll;window.confirmEndFocEbayListings=confirmEndFocEbayListings;window.repairFocEbayGroupPhotos=repairFocEbayGroupPhotos;window.fillLunarCovers=fillLunarCovers;window.reviewStoreQtyChanged=reviewStoreQtyChanged;window.focPublishBulkCheckboxChanged=focPublishBulkCheckboxChanged;window.toggleFocPublishBulkSelectAll=toggleFocPublishBulkSelectAll;window.bulkSetCustomerEnabled=bulkSetCustomerEnabled;window.openOrphanedEbayScan=openOrphanedEbayScan;window.endSelectedOrphanedEbayListings=endSelectedOrphanedEbayListings;
 window.generateFocAiDescription=generateFocAiDescription;window.generateFocGroupAiDescription=generateFocGroupAiDescription;
 // Store report: "+ ADD TO INVENTORY" on a FOC cover-wall card threw
 // "quickAddFocSkuToInventory is not defined" -- this whole file is wrapped

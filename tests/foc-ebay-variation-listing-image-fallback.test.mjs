@@ -19,12 +19,12 @@ const routeBody = worker.slice(routeStart, routeEnd);
 
 // A cover missing its own cover_image_url must borrow another selected
 // cover's photo rather than publish with none.
-assert.match(routeBody, /const anyCoverImage = built\.find\(v => v\.imageUrl\)\?\.imageUrl \|\| '';/, 'must find a usable fallback image among the selected covers');
+assert.match(routeBody, /const anyCoverImage = built\.find\(v => v\.imageUrl\)\?\.imageUrl \|\| built\.map\(v => bySkuId\.get\(v\.skuId\)\?\.comingSoonUrl\)\.find\(Boolean\) \|\| '';/, 'must find a usable fallback image among the selected covers');
 assert.match(routeBody, /if \(!anyCoverImage\) return json\(\{ ok: false, error: 'None of the selected covers have a cover image on file/,
   'must fail with a clear, specific error BEFORE calling eBay if literally no selected cover has any image at all, instead of letting eBay\'s cryptic 400 be the only signal');
 // Store ask (later): a cover with no art yet shows "cover art coming soon" -- not another cover's art -- and is marked so
 // the real art replaces it when it arrives (runScheduledFocCoverSwap). Still never published blank.
-assert.match(routeBody, /built\.forEach\(v => \{ if \(!v\.imageUrl\) \{ v\.imageUrl = FOC_COVER_COMING_SOON_URL; v\.coverPending = true; \} \}\);/,
+assert.match(routeBody, /built\.forEach\(v => \{ if \(!v\.imageUrl\) \{ v\.imageUrl = bySkuId\.get\(v\.skuId\)\?\.comingSoonUrl \|\| FOC_COVER_COMING_SOON_URL; v\.coverPending = true; \} \}\);/,
   'every variant missing its own cover art must show the coming-soon cover (marked pending), not be published blank');
 
 // The bundle variant's image, absent a store-uploaded main photo, must be a
@@ -46,7 +46,7 @@ assert.match(routeBody, /const bundleMainImage = \(typeof body\.mainImageUrl ===
   'must fall back to the general main/bundle image before falling back to the every-cover gallery');
 assert.match(routeBody, /const bundleImage = bundleOwnImage \|\| bundleMainImage;/,
   'the bundle-specific image must win over the general main image when both are provided');
-assert.match(routeBody, /imageUrl: bundleImage \|\| allCoverImages\[0\] \|\| anyCoverImage,\s*\n\s*imageUrls: bundleImage \? \[bundleImage\] : allCoverImages,/,
+assert.match(routeBody, /imageUrl: bundleImage \|\| memberImages\[0\] \|\| allCoverImages\[0\] \|\| anyCoverImage,\s*\n\s*imageUrls: bundleImage \? \[bundleImage\] : \(memberImages\.length \? memberImages : allCoverImages\),/,
   'the bundle variant must use the resolved single image alone when one exists, falling back to the full gallery of every selected cover\'s image only when neither upload was provided');
 
 // The bundle's TITLE is the shared group title (same as every other
@@ -95,7 +95,7 @@ assert.match(focDash, /function handleFocGroupBundleImageFile\(file\)\{handleFoc
 // a store request added after the bundle-fields-only toggle already
 // existed, so the checkbox's onchange must now target the shared wrapper,
 // not just the original narrower fields div.
-assert.match(focDash, /onchange="document\.getElementById\(\\'foc-eb-grp-bundle-fields-wrap\\'\)\.style\.display=this\.checked\?\\'block\\':\\'none\\'"/,
+assert.match(focDash, /onchange="document\.getElementById\(\\'foc-eb-grp-bundle-fields-wrap\\'\)\.style\.display=this\.checked\?\\'block\\':\\'none\\'[;"]/,
   'the bundle checkbox must toggle one shared wrapper containing both the bundle fields and the bundle image uploader');
 // The uploaded bundle image URL must actually reach the submit payload as
 // bundle.imageUrl, or the whole upload UI is decorative.

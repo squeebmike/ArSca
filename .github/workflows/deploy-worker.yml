@@ -64,6 +64,7 @@ on:
       - scripts/article-extras.mjs
       - scripts/pull-list-page.mjs
       - scripts/cover-coming-soon.mjs
+      - scripts/mana-pocket-logo.mjs
       - scripts/restock.mjs
       - scripts/article-marketplace.mjs
       - tests/article-marketplace.test.mjs
@@ -184,6 +185,7 @@ on:
       - scripts/whatnot-show-prep.mjs
       - scripts/whatnot-show-events.mjs
       - scripts/shipping-package.mjs
+      - scripts/ebay-comic-aspects.mjs
       - scripts/new-arrivals-email.mjs
       - scripts/foc-week-email.mjs
       - scripts/new-arrivals-signup.mjs
