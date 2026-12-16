@@ -28,7 +28,7 @@ function extractFn(name, prefix = 'function ') {
   assert.deepEqual(find({ primary:'0841333126040', candidates:['841333126040', '0841333126040'] }).map(i => i.id), ['d'], 'a UPC saved as 12 digits matches its 13-digit EAN read');
   assert.deepEqual(find({ primary:'111', candidates:['111'] }), []);
 
-  assert.match(dashboard, /const inventoryHits=inventoryItemsForBarcode\(n\);renderBarcodeInventoryHits\(inventoryHits\);/, 'every scan checks inventory first, also offline');
+  assert.match(dashboard, /const inventoryHits=inventoryItemsForBarcode\(n\);renderBarcodeInventoryHits\(inventoryHits,n\);/, 'every scan checks inventory first, also offline');
   assert.match(dashboard, /<div id="barcode-inventory-hits"/);
 }
 

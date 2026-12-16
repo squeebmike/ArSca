@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.15.2-bundles';
+const APP_VERSION = '2026.12.16.1-comic-scan';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -29984,29 +29984,69 @@ async function barcodeLinkDeleteShared(id){
 // has no barcode for (new releases, imports) came back empty even though the
 // store had saved that exact barcode on the item. Any form of the code
 // (UPC-A, EAN-13, UPC-E) matches.
+// Store ask: scanning the barcode on a comic should pull up that book AND
+// every other cover/printing of it in stock. Comics are saved under the full
+// 17-digit code (12-digit series UPC + 5-digit add-on: issue, cover, printing)
+// while a scan was compared only on its 12-digit part, so a comic never
+// matched. Same 12 digits + same issue (first 3 add-on digits) = same book;
+// a scan with no add-on (some guns skip it) shows every issue of the series.
+function barcodeDigitsOf(i){
+  return [i.upc,i.barcode,i.barcodePrimary,i.raw?.upc,i.raw?.barcode].map(v=>String(v||'').replace(/\D/g,'')).filter(Boolean);
+}
 function inventoryItemsForBarcode(n){
   const codes=new Set((n?.candidates||[n?.primary]).filter(Boolean).map(String));
   if(!codes.size)return [];
+  const digitsOf=i=>[i.upc,i.barcode,i.barcodePrimary,i.raw?.upc,i.raw?.barcode].map(v=>String(v||'').replace(/\D/g,'')).filter(Boolean);
+  const base=String(n?.upcA||(String(n?.primary||'').length===12?n.primary:'')||'');
+  const supp=/^\d{5}$/.test(String(n?.supplement||''))?String(n.supplement):'';
+  const full=base&&supp?base+supp:'';
+  const rank=i=>{
+    let best=0;
+    for(const d of digitsOf(i)){
+      if(full&&d===full)return 3;
+      if(codes.has(d))best=Math.max(best,supp?2:3);
+      else if(base&&d.length===17&&d.slice(0,12)===base){
+        if(!supp)best=Math.max(best,2);
+        else if(d.slice(12,15)===supp.slice(0,3))best=Math.max(best,2);
+      }
+    }
+    return best;
+  };
+  const code=i=>digitsOf(i).find(d=>base&&d.startsWith(base))||digitsOf(i)[0]||'';
   return (all||[]).filter(i=>{
     const status=String(i.lifecycle||i.status||'in_stock').toLowerCase();
-    if(['sold','archived','returned','deleted'].includes(status))return false;
-    return [i.upc,i.barcode,i.barcodePrimary,i.raw?.upc,i.raw?.barcode].some(v=>{const d=String(v||'').replace(/\D/g,'');return d&&codes.has(d);});
-  }).slice(0,10);
+    return !['sold','archived','returned','deleted'].includes(status);
+  }).map(i=>({i,r:rank(i)})).filter(x=>x.r>0)
+    .sort((a,b)=>b.r-a.r||code(a.i).localeCompare(code(b.i))||String(a.i.name||'').localeCompare(String(b.i.name||'')))
+    .slice(0,60).map(x=>x.i);
 }
-function renderBarcodeInventoryHits(items=[]){
+function barcodeInventoryHitRow(i){
+  const id=escHtml(JSON.stringify(String(i.id||'')));
+  const image=i.thumbnail||i.image||i.imageUrl||i.photoDataUrl||'';
+  return `<div class="barcode-candidate"><div>${image?`<img src="${escHtml(image)}" alt="${escHtml(i.name||'Inventory item')}">`:'<div style="width:90px;height:120px;display:grid;place-items:center;background:#050607;color:var(--dim)">NO IMAGE</div>'}</div><div><div style="font-weight:800;color:var(--text)">${escHtml(i.name||'Inventory item')}</div><div style="font-size:10px;color:var(--dim);margin-top:3px">${escHtml([i.category,i.set||i.setName,i.upc].filter(Boolean).join(' · '))}</div><div style="font-size:13px;margin-top:7px">$${Number(inventoryListPrice(i)||0).toFixed(2)} · ${Number(inventoryAvailableQuantity(i)||0)} in stock</div></div><div class="barcode-candidate-actions"><button class="hbtn" onclick="closeBarcodeScanner();openEditModal(${id})">OPEN ITEM</button><button class="hbtn" onclick="dashAddToCart(${id})">ADD TO CART</button></div></div>`;
+}
+function renderBarcodeInventoryHits(items=[],n=null){
   const host=document.getElementById('barcode-inventory-hits');if(!host)return;
   if(!items.length){host.innerHTML='';return;}
-  host.innerHTML=`<div style="font:700 10px var(--font-mono);color:var(--g);letter-spacing:.6px;margin-bottom:6px">IN YOUR INVENTORY · ${items.length}</div>`+items.map(i=>{
-    const id=escHtml(JSON.stringify(String(i.id||'')));
-    const image=i.thumbnail||i.image||i.imageUrl||'';
-    return `<div class="barcode-candidate"><div>${image?`<img src="${escHtml(image)}" alt="${escHtml(i.name||'Inventory item')}">`:'<div style="width:90px;height:120px;display:grid;place-items:center;background:#050607;color:var(--dim)">NO IMAGE</div>'}</div><div><div style="font-weight:800;color:var(--text)">${escHtml(i.name||'Inventory item')}</div><div style="font-size:10px;color:var(--dim);margin-top:3px">${escHtml([i.category,i.set||i.setName].filter(Boolean).join(' · '))}</div><div style="font-size:13px;margin-top:7px">$${Number(inventoryListPrice(i)||0).toFixed(2)} · ${Number(inventoryAvailableQuantity(i)||0)} in stock</div></div><div class="barcode-candidate-actions"><button class="hbtn" onclick="closeBarcodeScanner();openEditModal(${id})">OPEN ITEM</button><button class="hbtn" onclick="dashAddToCart(${id})">ADD TO CART</button></div></div>`;
-  }).join('');
+  const head=t=>`<div style="font:700 10px var(--font-mono);color:var(--g);letter-spacing:.6px;margin:8px 0 6px">${t}</div>`;
+  const base=String(n?.upcA||'');const supp=/^\d{5}$/.test(String(n?.supplement||''))?String(n.supplement):'';
+  if(!base||!items.some(i=>barcodeDigitsOf(i).some(d=>d.length===17&&d.startsWith(base)))){
+    host.innerHTML=head('IN YOUR INVENTORY · '+items.length)+items.map(barcodeInventoryHitRow).join('');return;
+  }
+  if(!supp){
+    host.innerHTML=head('EVERY ISSUE OF THIS SERIES IN STOCK · '+items.length+' <span style="color:var(--dim)">(the scan had no 5-digit add-on, so the issue is unknown)</span>')+items.map(barcodeInventoryHitRow).join('');return;
+  }
+  const full=base+supp;
+  const exact=items.filter(i=>barcodeDigitsOf(i).includes(full)),others=items.filter(i=>!exact.includes(i));
+  host.innerHTML=(exact.length?head('THIS COVER · '+exact.length)+exact.map(barcodeInventoryHitRow).join(''):head('THIS COVER · NOT IN STOCK'))
+    +(others.length?head('OTHER COVERS &amp; PRINTINGS OF THIS ISSUE · '+others.length)+others.map(barcodeInventoryHitRow).join(''):'');
 }
 function setBarcodeStatus(message,tone=''){const el=document.getElementById('barcode-status');if(el){el.textContent=message||'';el.style.color=tone||'var(--dim)';}}
 
-async function openBarcodeScanner(){
+async function openBarcodeScanner(opts={}){
   const modal=document.getElementById('barcode-scanner-modal');if(!modal)return;modal.classList.add('on');document.body.style.overflow='hidden';resetBarcodeLookup(false);const active=qplCategoryKey(document.getElementById('qpl-cat')?.value||''),hint=document.getElementById('barcode-category-hint');if(hint&&active==='comic')hint.value='comics';
   setTimeout(()=>document.getElementById('barcode-manual-input')?.focus(),80);
+  if(opts&&opts.camera===false)return;
   if(navigator.mediaDevices?.getUserMedia&&'BarcodeDetector' in window)await startBarcodeCamera();
   else setBarcodeStatus('Barcode scanner unavailable in this browser. Use manual barcode entry or a USB scanner.','var(--gold)');
 }
@@ -31969,7 +32009,7 @@ async function lookupBarcodeProduct(){
     return;
   }
   const n=normalize(raw);barcodeCurrentNormalized=n;
-  const inventoryHits=inventoryItemsForBarcode(n);renderBarcodeInventoryHits(inventoryHits);
+  const inventoryHits=inventoryItemsForBarcode(n);renderBarcodeInventoryHits(inventoryHits,n);
   if(![8,12,13].includes(n.primary.length)){setBarcodeStatus('Barcode read looks too short or malformed. Correct it manually and try again.','var(--gold)');return;}
   setBarcodeStatus(n.isValidLikely?'Looking up UPC...':'Check digit looks unusual; treating this as evidence and trying the entered code.','var(--gold)');
   const saved=await barcodeLinkGetShared(barcodeLinkId(n)).catch(()=>null);let rows=saved?.confirmed?[{...saved.candidate,savedConfirmed:true,confidence:100,matchReason:['Saved confirmed barcode match',...(saved.candidate?.matchReason||[])]}]:[];
@@ -51792,3 +51832,42 @@ window.openStaffByteRider = openStaffByteRider;
 // Bring him back after hiding him: localStorage.removeItem('byterider-dash-hidden') or the Live Studio checkbox.
 function showDashByteRider(on){ try { localStorage.setItem('byterider-dash-hidden', on ? '0' : '1'); } catch(_) {} if(on) mountDashByteRider(); else document.querySelector('#byterider-dash button')?.click(); }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(mountDashByteRider, 1500)); else setTimeout(mountDashByteRider, 1500);
+
+
+// Store ask: "open our software, scan the barcode on the comic with the
+// scanner, and it takes me to that book and all its variants." A USB scanner
+// gun types the digits very fast and presses Enter. When no text box has the
+// cursor, catch that burst anywhere in the dashboard and open the barcode
+// lookup with it (no camera). Normal typing is far slower, so it never fires.
+function usbScanBurstToCode(keys){
+  if(!Array.isArray(keys)||keys.length<8)return '';
+  for(let k=1;k<keys.length;k++)if(keys[k].t-keys[k-1].t>60)return '';
+  const code=keys.map(k=>k.d).join('');
+  return /^\d{8,18}$/.test(code)?code:'';
+}
+async function openBarcodeLookupFromScan(code){
+  await openBarcodeScanner({camera:false});
+  const input=document.getElementById('barcode-manual-input');
+  if(input)input.value=code;
+  await lookupBarcodeProduct();
+}
+(function(){
+  if(typeof document==='undefined'||!document.addEventListener)return;
+  let keys=[];
+  const typing=el=>!!el&&(el.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName||''));
+  document.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||typing(e.target))return;
+    const now=Date.now();
+    if(/^\d$/.test(e.key)){
+      if(keys.length&&now-keys[keys.length-1].t>60)keys=[];
+      keys.push({d:e.key,t:now});return;
+    }
+    if(e.key==='Enter'){
+      const code=(keys.length&&now-keys[keys.length-1].t<=100)?usbScanBurstToCode(keys):'';
+      keys=[];
+      if(code){e.preventDefault();openBarcodeLookupFromScan(code);}
+      return;
+    }
+    keys=[];
+  },true);
+})();
