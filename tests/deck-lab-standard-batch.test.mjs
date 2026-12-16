@@ -1504,4 +1504,17 @@ for(const left of [false,true]){
  const b=put(s,0,{name:'Raise2',type_line:'Sorcery',mana_cost:'{0}',oracle_text:txt},'hand');E.cast(s,0,b.id,small.id);both(s);
  assert.ok(x.field.some(c=>c.name==='Imp'),'small returned');
 }
+// "target attacking, blocking, or tapped creature" and "You gain N life if you control a Bat." / "It also gets … if you control a Mouse."
+{
+ const s=table(),x=s.players[0];
+ const idle=put(s,1,creature('Idle','{0}',3,5,'')),tap=put(s,1,creature('Tapped','{0}',3,5,''),'field',{tapped:true});
+ put(s,0,{...creature('Bat','{0}',1,1,''),type_line:'Creature — Bat'});
+ const txt='CARDNAME deals 4 damage to target attacking, blocking, or tapped creature. You gain 3 life if you control a Bat.';
+ const a=put(s,0,{name:'Sonar',type_line:'Instant',mana_cost:'{0}',oracle_text:txt},'hand');
+ assert.throws(()=>E.cast(s,0,a.id,idle.id),/legal target/);
+ const life=x.life;E.cast(s,0,a.id,tap.id);both(s);assert.equal(tap.damage,4);assert.equal(x.life,life+3);
+ const m=put(s,0,{...creature('Mouse','{0}',1,1,''),type_line:'Creature — Mouse'});
+ const mm=put(s,0,{name:'Meek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gains trample until end of turn. It also gets +1/+0 until end of turn if you control a Mouse.'},'hand');
+ E.cast(s,0,mm.id,m.id);both(s);assert.equal(E.pw(m),2);assert.ok(E.has(m,'trample'));
+}
 console.log('deck-lab standard batch ok');
