@@ -174,6 +174,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function permanentTarget(text){
   // "each Pest, Bat, Insect, Snake, and Spider you control" reads as any of those types (2026-12-16).
   text=String(text).replace(/^((?:[A-Z][\w'’-]+, ){2,})and ([A-Z][\w'’-]+ )/,'$1or $2');
+  text=text.replace(/^([a-z ]+?) that['’]s ((?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))?)$/,'$2 $1');
   // Outlaws are Assassins, Mercenaries, Pirates, Rogues and Warlocks (2026-12-15).
   if(/^(?:other )?outlaws? (?:creatures? )?(?:you control|you don['’]t control|an opponent controls)?$|^(?:other )?outlaws?(?: creatures?)?$/i.test(text.trim()))
    text=text.trim().replace(/outlaws?(?: creatures?)?/i,'Assassin, Mercenary, Pirate, Rogue, or Warlock');
@@ -1484,10 +1485,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // "… target creature …. If that creature is a Bear, put a +1/+1 counter on it." (2026-12-16)
   // "Exile target creature. If it had mana value 3 or less, surveil 2." / "If it was tapped, create a Map token." (2026-12-16)
-  {const past=/^(.+?\.) If (?:it|that creature) (had mana value (\d+) or less|was tapped), (.+?)\.$/.exec(text);
+  {const past=/^(.+?\.) If (?:it|that creature) (had mana value (\d+) or less|was tapped|wasn['’]t attacking), (.+?)\.$/.exec(text);
    const first=past&&!/\bIf\b/.test(past[1])&&effects(past[1]),rest=past&&past[4],second=first&&effects(rest[0].toUpperCase()+rest.slice(1)+'.');
    if(first&&typeof first.target==='string'&&second&&!second.target)
-    return {...first,effects:[{t:'ifTargetIs',...(past[3]?{mvMax:Number(past[3])}:{wasTapped:true}),pre:true,effects:second.effects},...first.effects]};}
+    return {...first,effects:[{t:'ifTargetIs',...(past[3]?{mvMax:Number(past[3])}:/attacking/.test(past[2])?{notAttacking:true}:{wasTapped:true}),pre:true,effects:second.effects},...first.effects]};}
   {const rider=/^(.+?\.) If (?:that creature is|it['’]s|that card is) (?:an? ([A-Z][\w'’-]+(?:, [A-Z][\w'’-]+)*(?:,? or [A-Z][\w'’-]+)?)(?: card)?|(legendary|a token|attacking)), (.+?)\.$/.exec(text);
    if(rider&&!/\bIf\b/.test(rider[1])){const first=effects(rider[1]),
     rest=rider[4].replace(/\bon it$/,'on target creature').replace(/^it (?:also )?/,'target creature ').replace(/^that creature /,'target creature '),
@@ -2666,7 +2667,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     effect(s.replace(/^(?:it|that \w+) /i,'target creature ')):null;
    if(same?.target&&['pump','freeze'].includes(same.e.t)){out.push({effect:same.e,slot:previous});continue;}
    const selfReference=previous<0&&out.at(-1)?.effect.self&&/^it (?:gets|gains|can['’]t be blocked this turn) ?/i.test(s);
-   const rs=sentenceRules(selfReference?s.replace(/^it /i,'CARDNAME '):s);
+   // "Up to one other target creature …" after an earlier target: a different creature (2026-12-16).
+   const distinct=slots.length>0&&/^(?:up to one )?(?:other|another) target\b/i.test(s);
+   const rs=sentenceRules(selfReference?s.replace(/^it /i,'CARDNAME '):distinct?s.replace(/^(up to one )?(?:other|another) target\b/i,(_,u)=>(u?'Up to one ':'')+'target'):s);
    // A whole sentence the single-sentence rules miss but effects() knows (counted "for each" lines) (2026-12-16).
    if(!rs&&s.trim()!==text.trim()){
     const whole=effects(s),aim=Array.isArray(whole?.target)&&whole.target.length===1&&!whole.effects.some(e=>e.slot>0)?whole.target[0]:whole?.target;
@@ -2687,7 +2690,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    for(const r of rs){
     if(Array.isArray(r.target)||r.e.needsSubject&&!slots.length)return null;
-    if(r.target)slots.push((r.optional?'?':'')+(slots.length?'=':'')+r.target);
+    if(r.target)slots.push((r.optional?'?':'')+(slots.length&&!distinct?'=':'')+r.target);
     const slot=r.target||slots.length&&(r.e.ref||['ctlDo','ownerDo','damageController'].includes(r.e.t))?slots.length-1:null;
     out.push({effect:r.e.ref?{...r.e,self:slot===null}:r.e,slot});
    }
@@ -9114,7 +9117,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
    if(e.t==='ifTargetIs'){const live=t?onField(s,t.id)||t:typeof target==='string'?s.players.flatMap(y=>[...y.hand,...y.graveyard,...y.exile]).find(c=>c.id===target):null,ok=e.mine?tctl===p:live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
-     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):e.mvMax!=null?Number(live.cmc||0)<=e.mvMax:e.wasTapped?!!live.tapped:!!e.any);
+     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):e.mvMax!=null?Number(live.cmc||0)<=e.mvMax:e.wasTapped?!!live.tapped:e.notAttacking?!s.attackers?.includes(live.id):!!e.any);
     apply(s,p,source,[...(ok?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if((e.choose||e.may&&['regrow','reanimate','search'].includes(e.t))&&!(s.mode==='bot'&&p===1)){
     if(e.choose||e.t==='search'||inGy(s,target)){

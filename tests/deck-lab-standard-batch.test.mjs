@@ -1156,4 +1156,16 @@ for(const left of [false,true]){
  const h=put(s,0,{name:'Hire',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a 2/1 black Villain creature token with menace, then creatures you control get +1/+0 until end of turn.'},'hand');
  E.cast(s,0,h.id);both(s);const v=x.field.find(c=>c.token);assert.ok(v);assert.equal(E.pw(v),3);assert.equal(E.pw(g),3);
 }
+// "target creature or planeswalker that's black or red", "If it wasn't attacking", "Up to one other target creature".
+{
+ const s=table(),x=s.players[0],o=s.players[1];o.library=Array.from({length:5},(_,i)=>creature('OL'+i,'{1}',1,1,''));
+ const blk=put(s,1,{...creature('Dark One','{B}',2,2,''),colors:['B']}),grn=put(s,1,{...creature('Green One','{G}',2,2,''),colors:['G']});
+ const dec=put(s,0,{name:'Decree',type_line:'Instant',mana_cost:'{0}',oracle_text:"Exile target creature or planeswalker that's black or red."},'hand');
+ const ts=E.targets(s,0,dec);assert.ok(ts.includes(blk.id));assert.ok(!ts.includes(grn.id));
+ const end=put(s,0,{name:'End',type_line:'Instant',mana_cost:'{0}',oracle_text:"Destroy target creature. If it wasn't attacking, its controller draws a card."},'hand');
+ const h=o.hand.length;E.cast(s,0,end.id,grn.id);both(s);assert.equal(o.hand.length,h+1,'not attacking: draw');
+ const a=put(s,0,creature('Alpha','{0}',1,1,'')),b=put(s,0,creature('Beta','{0}',1,1,''));
+ const m=put(s,0,{name:'Mettle',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +2/+2 until end of turn. Up to one other target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,m.id,[a.id,b.id]);both(s);assert.equal(E.pw(a),3);assert.equal(E.pw(b),2);
+}
 console.log('deck-lab standard batch ok');
