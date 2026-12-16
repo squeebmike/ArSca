@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {deckLabBody,deckLabClient} from '../scripts/mtg/deck-lab-page.mjs';
+import {mobileStyles,mobileClient} from '../scripts/mtg/deck-lab-mobile.mjs';
+import {polishClient} from '../scripts/mtg/deck-lab-polish.mjs';
+new Function(deckLabClient);
+const html=deckLabBody();
+// The phone layer is on the page, and runs after the table tools but before polish (which stays last).
+assert(html.includes(mobileStyles));assert(deckLabClient.includes(mobileClient));assert(deckLabClient.endsWith(polishClient));
+assert(deckLabClient.indexOf(mobileClient)<deckLabClient.indexOf(polishClient));
+// 1. The hand fits the screen (overlap computed from the card count) and lifts/scrubs under the thumb.
+assert.match(mobileClient,/function fitHand\(\)/);assert.match(mobileStyles,/margin-left:var\(--dl-overlap/);
+assert.match(mobileStyles,/\[data-touched="true"\]\{transform:translateY\(-30px\) scale\(1\.32\)/);
+assert.match(mobileClient,/scrubbedAt=Date\.now\(\)/,'sliding to another card never plays it on release');
+// 2. 44px to a thumb: buttons on coarse pointers, and a larger hit area around small controls.
+assert.match(mobileStyles,/@media\(pointer:coarse\)\{[^]*min-height:44px!important/);
+assert.match(mobileStyles,/\.dl-match \.dl-peek::after\{content:'';position:absolute;inset:-11px\}/);
+assert.match(mobileClient,/moreIds=\['dl-edit','dl-focus','dl-view-log','dl-rematch','dl-export'\]/);
+// 3. Landscape phone: opponent top, you in the middle, hand along the bottom edge, actions in a right column.
+assert.match(mobileStyles,/grid-template-areas:'opponent controls' 'human controls'!important/);
+assert.match(mobileStyles,/#dl-human>\.dl-hand-zone\{position:fixed;left:max\(6px,env\(safe-area-inset-left\)\)/);
+// 4. Pods: a picker with each opponent's picture, name, life and a check opens that board; it follows the turn.
+assert.match(mobileClient,/<span class="dl-sp-label">Viewing:<\/span>/);
+assert.match(mobileClient,/aria-selected="'\+\(p===podView\)/);assert.match(mobileClient,/\(p===podView\?'✓':''\)/);
+assert.match(mobileClient,/if\(podFollow!==s\.active\)\{podFollow=s\.active;if\(s\.active>0&&!s\.players\[s\.active\]\.eliminated\)podView=s\.active;\}/);
+assert.match(deckLabClient,/data-seat="'\+\(i\+1\)\+'"/);assert.match(deckLabClient,/classList\.toggle\('dl-pod',s\.players\.length>2\)/);
+// 5. Room sizes offered on the page.
+for(const n of [2,3,4,5,6,8])assert(html.includes('<option value="'+n+'">'+n+' players'),'room size '+n);
+console.log('deck-lab mobile ok');

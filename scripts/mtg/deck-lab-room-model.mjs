@@ -1,6 +1,8 @@
 import {createDeckLabServerEngine} from './deck-lab-server-engine.mjs';
 export const roomEngine=createDeckLabServerEngine();
 export const ROOM_TTL=4*60*60*1000;
+// Seats a room can hold: 1v1 in any format, or a Commander pod of three to eight players.
+export const ROOM_SEATS=[2,3,4,5,6,8];
 export function secureRandom(){return crypto.getRandomValues(new Uint32Array(1))[0]/4294967296;}
 export function roomView(room,seat){
  const state=room.state?structuredClone(room.state):null;

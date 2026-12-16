@@ -30,7 +30,7 @@ function commanderDamageView(p){
 function commandZoneHtml(p){const cards=state.players[p].commandZone||[];return Engine.isCommanderFormat(state.format)?'<section class="dl-side-zone dl-command-zone" aria-label="'+(p?'Opponent':'Your')+' command zone"><h3>Command zone</h3><div class="dl-gallery">'+cards.map(c=>gameCard(c,p,'commandZone')).join('')+'</div></section>':'';}
 `;
 export const formatSetupClient=String.raw`
-$('dl-room-capacity').addEventListener('change',()=>{if($('dl-room-capacity').value==='4'&&!Engine.isCommanderFormat(selectedFormat())){$('dl-format').value='commander';updateFormatUi(true);}});
+$('dl-room-capacity').addEventListener('change',()=>{if(Number($('dl-room-capacity').value)>2&&!Engine.isCommanderFormat(selectedFormat())){$('dl-format').value='commander';updateFormatUi(true);}});
 $('dl-format').addEventListener('change',()=>updateFormatUi(true));
 for(let p=0;p<2;p++)$('dl-commander-'+p).addEventListener('input',()=>{decks[p]=null;});
 document.addEventListener('click',async e=>{
