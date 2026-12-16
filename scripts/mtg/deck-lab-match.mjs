@@ -339,7 +339,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {target:(m[1]||m[2]).toLowerCase(),e:{t:'damage',targetHand:true}};
   if(m=/^if this is the (second|third) time this ability has resolved this turn, (.+)$/i.exec(t)){const r=effects(m[2]);if(r&&!r.target){let k=0;for(const ch of m[2])k=(k*31+ch.charCodeAt(0))%1000003;return {e:{t:'nthResolve',n:num(m[1]==='second'?'two':'three'),k,effects:r.effects}};}}
   if(m=/^CARDNAME loses (defender|flying|haste|trample|menace) (?:and gains (.+?) )?until end of turn$/i.exec(t)){const gain=m[2]?kwList(m[2]):[];if(gain)return {e:{t:'loseKwSelf',lose:[m[1].toLowerCase()],gain}};}
-  if(m=/^after this (?:phase|main phase), there (?:is an|are (two|three)) additional combat phases?$/i.exec(t))return {e:{t:'extraCombat',n:m[1]?num(m[1]):1}};
+  if(m=/^(?:after this (?:phase|main phase), )?there (?:is an|are (two|three)) additional combat phases?(?: after this phase)?(?: followed by an additional main phase)?$/i.exec(t))
+   return {e:{t:'extraCombat',n:m[1]?num(m[1]):1,main:/followed by an additional main phase$/i.test(t)}};
+  if(/^CARDNAME must be blocked (?:each combat )?this turn if able$/i.test(t))
+   return {e:{t:'pump',self:true,p:0,q:0,kw:['must-be-blocked']}};
   if(m=/^(?:that player|they) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'poisonSeat',n:num(m[1])}};
   if(m=/^target (opponent|player) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {target:m[1].toLowerCase(),e:{t:'targetDoes',effect:{t:'poisonSelf',n:num(m[2])}}};
   if(m=/^(?:that player|they) (gains?|loses?) (\d+) life$/i.exec(t))
@@ -1487,6 +1490,25 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(sacrificeLoss){
    const spec=JSON.parse(permanentTarget(sacrificeLoss[1].replace(/^an? /i,'')).slice(12));
    return {target:null,effects:[{t:'edict',n:1,who:'opp',spec},{t:'drain',n:Number(sacrificeLoss[2])}]};
+  }
+  const restrictedCombat=/^(.+?\.) After this phase, there is an additional combat phase\. Only land creatures can attack during that combat phase\.$/i.exec(text);
+  if(restrictedCombat){
+   const base=effects(restrictedCombat[1]);
+   if(base)return {...base,effects:[...base.effects,{t:'extraCombat',n:1,landsOnly:true}]};
+  }
+  const extraWithUntap=/^(After this main phase, there (?:is an|are (?:two|three)) additional combat phases?\.) At the beginning of each combat this turn, untap all creatures that attacked this turn\.$/i.exec(text);
+  if(extraWithUntap){
+   const first=effects(extraWithUntap[1]);
+   if(first)return {target:null,effects:[...first.effects,{t:'temporaryEvent',phase:'combatBeginning',
+    r:{text:'Untap all creatures that attacked this turn.',effects:[{t:'untapPastAttackers'}]}}]};
+  }
+  if(/^There is an additional combat phase after this phase followed by an additional main phase\. When you next attack this turn, untap each creature you control\.$/i.test(text))
+   return {target:null,effects:[{t:'extraCombat',n:1,main:true},{t:'temporaryEvent',phase:'attack',once:true,
+    r:{text:'Untap each creature you control.',effects:effects('Untap all creatures you control.').effects}}]};
+  const defenderHit=/^Choose target opponent\. Whenever a creature you control deals combat damage to that player this turn, (.+)$/i.exec(text);
+  if(defenderHit){
+   const reward=effects(defenderHit[1]);
+   if(reward&&!reward.target)return {target:'opponent',effects:[{t:'temporaryEvent',phase:'combatHit',selectedDefender:true,r:{...reward,text:defenderHit[1]}}]};
   }
   const timed=/^(?:(.+?\.) )?(?:(?:Until end of turn, whenever (.+? attacks))|Whenever (.+?) this turn), (.+)$/i.exec(text)||
    /^(?:(.+?\.) )?(?:Until end of turn, whenever (.+?)), ()(.+)$/i.exec(text);
@@ -2780,6 +2802,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^you['’]ve cast (two|three|four|five|\d+) or more instant and sorcery spells this turn$/i.exec(text))return {kind:'instantSorceryCount',n:num(m[1])};
   if(m=/^(two|three|four|five|\d+) or more sources you controlled dealt damage this turn$/i.exec(text))return {kind:'damageSources',n:num(m[1])};
   if(/^it['’]s the first combat phase of the turn$/i.test(text))return {kind:'firstCombat'};
+  if(/^it['’]s your combat phase$/i.test(text))return {kind:'yourCombat'};
+  if(/^it['’]s CARDNAME['’]s first attack this turn$/i.test(text))return {kind:'firstAttack'};
   if(m=/^(two|three|four|five|\d+) or more creatures attacked this turn$/i.exec(text))return {kind:'attackCount',n:num(m[1])};
   if(m=/^you attacked with (two|three|four) or more creatures this turn$/i.exec(text))return {kind:'attackCount',n:num(m[1])};
   if(/^you descended this turn$/i.test(text))return {kind:'descended'};
@@ -3399,6 +3423,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=target&&eventEffects(body.replace(/^defending player /i,'That player '),!group);
    if(r)return hook({on:'attackWatch',spec:JSON.parse(target.slice(12)),group,opposes:!!opposes,r:{...r,text:line}});
   }
+  if(m=/^Whenever you attack with creatures with total power (\d+) or greater for the first time each turn, untap all attacking creatures\. After this phase, there is an additional combat phase\.$/.exec(line))
+   return hook({on:'attackWatch',spec:{owner:'own',parts:[{type:'creature'}]},group:true,totalPower:Number(m[1]),onceEachTurn:true,
+    r:{text:line,effects:[{t:'untapCurrentAttackers'},{t:'extraCombat',n:1}]}});
   if(m=/^Whenever you attack with (\w+) or more (.+?), (.+)$/.exec(line)){
    const n=num(m[1]),target=permanentTarget(m[2].replace(/\bcreatures\b/g,'creature'));
    const r=target&&Number.isFinite(n)&&eventEffects(m[3]);
@@ -3483,7 +3510,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Teamwork'&&p.teamwork!=null||
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
     k==='Heal'&&/\bRegenerate\b/i.test(c.oracle_text||'')||
-    k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.conditional?.some(r=>r.cond.kind==='delirium'))||
+    k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
     k==='Infusion'&&(p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
     k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
@@ -3699,7 +3726,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // "Whenever this attacks while you control …": the condition is checked as the creature attacks (2026-12-15).
   text=text.replace(/^When CARDNAME dies during your turn, /gm,'When CARDNAME dies, if it’s your turn, ');
   text=text.replace(/^(Whenever CARDNAME attacks, if [^,]+), it gains /gm,'$1, CARDNAME gains ').replace(/^(At the beginning of your end step, if CARDNAME [^,]+), return it to its owner['’]s hand\.$/gm,'$1, return CARDNAME to its owner’s hand.');
-  text=text.replace(/^((?:[A-Z][\w ]+ — )?)Whenever CARDNAME attacks for the first time each turn, (?!if )/gm,'$1Whenever CARDNAME attacks, if it’s the first combat phase of the turn, ');
+  text=text.replace(/^((?:[A-Z][\w ]+ — )?)Whenever CARDNAME attacks for the first time each turn, if /gm,'$1Whenever CARDNAME attacks, if it’s CARDNAME’s first attack this turn and ');
+  text=text.replace(/^((?:[A-Z][\w ]+ — )?)Whenever CARDNAME attacks for the first time each turn, (?!if )/gm,'$1Whenever CARDNAME attacks, if it’s CARDNAME’s first attack this turn, ');
   text=text.replace(/^((?:[A-Z][\w ]+ — )?)Whenever CARDNAME attacks while ((?:you (?:don['’]t )?control|there are) [^,]+), (.+)$/gm,'$1Whenever CARDNAME attacks, if $2, $3');
   text=text.replace(/^(?:When|Whenever) CARDNAME enters(?: the battlefield)? or dies, (.+)$/gm,'When CARDNAME enters, $1\nWhen CARDNAME dies, $1').replace(/^Whenever CARDNAME enters(?: the battlefield)? or attacks, (.+)$/gm,'When CARDNAME enters, $1\nWhenever CARDNAME attacks, $1');
   // Bargain / gift: optional extra costs that read like kicker (2026-12-10). Endure N: counters on itself.
@@ -4449,7 +4477,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const cond=readCondition(mm[1]),r=cond&&effects(mm[2]);
     if(r){(extra.conditional||=[]).push(...['arrival','attack'].map(phase=>({phase,cond,...r,text:l})));return false;}
    }
-   if(mm=/^(?:(?:Raid|Void|Disappear|Celebration|Ferocious|Formidable|Metalcraft|Revolt|Corrupted|Coven|Threshold|Descend \d+) — )?(When CARDNAME enters(?: the battlefield)?|Whenever CARDNAME attacks|At the beginning of your (?:end step|upkeep)|At the beginning of combat on your turn), if (.+?), (.+)$/.exec(l)){
+   if(mm=/^(?:(?:Raid|Void|Disappear|Celebration|Ferocious|Formidable|Metalcraft|Revolt|Corrupted|Coven|Threshold|Delirium|Descend \d+) — )?(When CARDNAME enters(?: the battlefield)?|Whenever CARDNAME attacks|At the beginning of your (?:end step|upkeep)|At the beginning of combat on your turn), if (.+?), (.+)$/.exec(l)){
     const cond=readCondition(mm[2]),r=cond&&effects(mm[3]);
     if(r&&(r.target||!l.startsWith('Raid — When '))){extra.conditional=[...(extra.conditional||[]),{phase:mm[1].startsWith('When CARDNAME enters')?'arrival':mm[1].startsWith('Whenever')?'attack':mm[1].endsWith('upkeep')?'upkeep':mm[1].includes('combat')?'begin-combat':'end',cond,...r,text:l}];return false;}
    }
@@ -5245,7 +5273,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const {attackLand,artifactAttack,attackCondition}=support(c);
   if(attackCondition&&s&&!meetsCondition(s,s.players.findIndex(x=>x.field.some(f=>f.id===c.id)),c,attackCondition))return false;
   const mayIgnoreDefender=has(c,'ignore-defender')||!!artifactAttack&&!!s&&s.players.some(x=>x.artifactEntryTurn===s.turn&&x.field.includes(c));
-  return (!attackLand||!defender||defender.field.some(f=>isLand(f)&&matchesLandSource(f,attackLand)))&&
+  return (!s?.combatLandsOnly||isLand(c))&&(!attackLand||!defender||defender.field.some(f=>isLand(f)&&matchesLandSource(f,attackLand)))&&
    isCreature(c)&&!c.tapped&&(!c.sick||has(c,'haste'))&&(!has(c,'defender')||mayIgnoreDefender)&&!has(c,'cant-attack');
  }
  function sourceTypes(src){
@@ -5422,7 +5450,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   for(const [p,player] of s.players.entries())if(!player.eliminated)for(const e of player.temporaryEvents||[]){
    if(e.turn!==s.turn||e.phase!==phase||p!==seat&&!e.types&&!e.subject||details.walker&&!e.walker||e.nontoken&&subject?.token||
     e.subject&&(!subject||e.subject!==fieldOccurrence(subject.id,subject.entrySerial))||e.alone&&!details.alone||
-    e.kind&&e.kind!==details.kind&&!(e.kind==='artifact'&&details.artifact)||
+    e.kind&&e.kind!==details.kind&&!(e.kind==='artifact'&&details.artifact)||e.defender!=null&&e.defender!==details.defender||
     e.types&&!e.types.some(type=>subtype(subject,type)))continue;
    const r=bindEvent(e.r,subject,details.damage??0,details.defender??null);
    if(e.once){
@@ -5715,7 +5743,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(effect.t==='stationCounters'&&effect.worker===c.id&&effect.workerEntry===c.entrySerial||
     effect.t==='mentor'&&item.card.source===c.id&&effect.entry===c.entrySerial)effect.lki=pw(c);
    else if(effect.t==='attachedEffect'&&item.card.source===c.id&&effect.entry===c.entrySerial)effect.last=attachment(s,c);
-  if(controller>=0)releaseHeld(s,c);if(zone==='graveyard'){if(profile.shuffleInstead)zone='shuffle-library';else if(profile.exileInstead||exileIfDies||wasCre&&s.players.some((x,p)=>p!==controller&&!x.eliminated&&x.exileOpponentDeathsTurn===s.turn)||c.counters?.finality>0||s.players[c.owner??controller]?.graveExileTurn===s.turn)zone='exile';}if(isCreature(c)&&zone==='graveyard'){const x=s.players[controller];if(x)x.creaturesDied=x.creaturesDied?.turn===s.turn?{turn:s.turn,n:x.creaturesDied.n+1}:{turn:s.turn,n:1};s.diedThisTurn=true;s.diedCount=s.diedCount?.turn===s.turn?{turn:s.turn,n:s.diedCount.n+1}:{turn:s.turn,n:1};}const x=s.players.find(x=>x.field.includes(c));if(!x)return;delete c.warpPending;delete c.timedBoosts;delete c.attachedSubtypes;delete c.monstrous;delete c.animation;delete c.artifactAnimated;delete c.powerUps;delete c.exhaustUsed;delete c.vehicleTurnActive;delete c.classLevel;delete c.caseSolved;delete c.roomDoors;delete c.topUses;delete c.freeCastUsedTurn;delete c.attackedTurn;delete c.crimeTriggerTurn;x.leftTurn=s.turn;if(!isLand(c))s.nonlandLeftTurn=s.turn;x.field.splice(x.field.indexOf(c),1);s.attackers=s.attackers.filter(id=>id!==c.id);const dies=zone==='graveyard'&&support(c).dies,ctl=s.players.indexOf(x);const back=zone==='graveyard'&&!c.token&&isCreature(c)?(has(c,'undying')&&!(c.counters?.['+1/+1']>0)?'+1/+1':has(c,'persist')&&!(c.counters?.['-1/-1']>0)?'-1/-1':null):null;delete c.impendingCast;delete c.devotionInactive;resetPrototype(c);revealDeparture(s,c);if(!c.token){Object.assign(c,{damage:0,boost:0,tboost:0,tempKw:[],deathtouched:false,tapped:false,counters:{},sp:0,sq:0,skw:[],attachedTo:null,xPaid:0,face:0,crewed:false,renowned:false,chosenType:null,isChosen:false,chosenColor:null,notCreature:false,prepared:false});const toCmd=c.isCommander&&!keepExiled&&['graveyard','exile','library','shuffle-library'].includes(zone);const owner=s.players[c.owner??ctl];if(!toCmd&&zone==='shuffle-library')shuffleInstead(s,owner,c);else if(!toCmd&&zone==='graveyard')placeInGraveyard(s,owner,[c]);else owner[toCmd?'commandZone':zone].push(c);if(toCmd)log(s,c.name+' returns to the command zone.');}if(back){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.counters={[back]:1};c.sick=true;o.field.push(c);log(s,c.name+' returns with a '+back+' counter ('+(back==='+1/+1'?'undying':'persist')+').');entered(s,s.players.indexOf(o),c);}}
+  if(controller>=0)releaseHeld(s,c);if(zone==='graveyard'){if(profile.shuffleInstead)zone='shuffle-library';else if(profile.exileInstead||exileIfDies||wasCre&&s.players.some((x,p)=>p!==controller&&!x.eliminated&&x.exileOpponentDeathsTurn===s.turn)||c.counters?.finality>0||s.players[c.owner??controller]?.graveExileTurn===s.turn)zone='exile';}if(isCreature(c)&&zone==='graveyard'){const x=s.players[controller];if(x)x.creaturesDied=x.creaturesDied?.turn===s.turn?{turn:s.turn,n:x.creaturesDied.n+1}:{turn:s.turn,n:1};s.diedThisTurn=true;s.diedCount=s.diedCount?.turn===s.turn?{turn:s.turn,n:s.diedCount.n+1}:{turn:s.turn,n:1};}const x=s.players.find(x=>x.field.includes(c));if(!x)return;delete c.warpPending;delete c.timedBoosts;delete c.attachedSubtypes;delete c.monstrous;delete c.animation;delete c.artifactAnimated;delete c.powerUps;delete c.exhaustUsed;delete c.vehicleTurnActive;delete c.classLevel;delete c.caseSolved;delete c.roomDoors;delete c.topUses;delete c.freeCastUsedTurn;delete c.attackedTurn;delete c.attacksInTurn;delete c.crimeTriggerTurn;x.leftTurn=s.turn;if(!isLand(c))s.nonlandLeftTurn=s.turn;x.field.splice(x.field.indexOf(c),1);s.attackers=s.attackers.filter(id=>id!==c.id);const dies=zone==='graveyard'&&support(c).dies,ctl=s.players.indexOf(x);const back=zone==='graveyard'&&!c.token&&isCreature(c)?(has(c,'undying')&&!(c.counters?.['+1/+1']>0)?'+1/+1':has(c,'persist')&&!(c.counters?.['-1/-1']>0)?'-1/-1':null):null;delete c.impendingCast;delete c.devotionInactive;resetPrototype(c);revealDeparture(s,c);if(!c.token){Object.assign(c,{damage:0,boost:0,tboost:0,tempKw:[],deathtouched:false,tapped:false,counters:{},sp:0,sq:0,skw:[],attachedTo:null,xPaid:0,face:0,crewed:false,renowned:false,chosenType:null,isChosen:false,chosenColor:null,notCreature:false,prepared:false});const toCmd=c.isCommander&&!keepExiled&&['graveyard','exile','library','shuffle-library'].includes(zone);const owner=s.players[c.owner??ctl];if(!toCmd&&zone==='shuffle-library')shuffleInstead(s,owner,c);else if(!toCmd&&zone==='graveyard')placeInGraveyard(s,owner,[c]);else owner[toCmd?'commandZone':zone].push(c);if(toCmd)log(s,c.name+' returns to the command zone.');}if(back){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.counters={[back]:1};c.sick=true;o.field.push(c);log(s,c.name+' returns with a '+back+' counter ('+(back==='+1/+1'?'undying':'persist')+').');entered(s,s.players.indexOf(o),c);}}
   if(leave)queueRulesTrigger(s,ctl,c,withDepartingCounters(leave,lastCounters));
   if(zone==='graveyard'&&wasCre){
    temporaryEvent(s,ctl,'death',c);
@@ -9171,7 +9199,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='nthResolve'){const me=onField(s,source.id)||source,key='res'+e.k,prev=me[key]?.turn===s.turn?me[key].n:0;me[key]={turn:s.turn,n:prev+1};if(prev+1===e.n){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='loseKwSelf'){const me=onField(s,source.id);if(me){me.tempLost=[...(me.tempLost||[]),...e.lose];me.tempKw=[...(me.tempKw||[]),...e.gain];log(s,me.name+' loses '+e.lose.join(', ')+(e.gain.length?' and gains '+e.gain.join(', '):'')+' until end of turn.');}continue;}
-   if(e.t==='extraCombat'){s.extraCombat={turn:s.turn,n:(s.extraCombat?.turn===s.turn?s.extraCombat.n:0)+(e.n||1)};log(s,'There is an additional combat phase.');continue;}
+   if(e.t==='extraCombat'){
+    const steps=Array.from({length:e.n||1},()=>({phase:'begin-combat',landsOnly:!!e.landsOnly}));
+    if(e.main)steps.push({phase:'main2'});
+    (s.nextPhases||=[]).unshift(...steps);log(s,'An additional combat phase is scheduled.');continue;
+   }
+   if(e.t==='untapPastAttackers'||e.t==='untapCurrentAttackers'){
+    const cards=e.t==='untapCurrentAttackers'?s.attackers.map(id=>onField(s,id)).filter(Boolean):
+     s.players.flatMap(x=>x.field.filter(c=>isCreature(c)&&c.attackedTurn===s.turn));
+    for(const c of cards)untapPermanent(s,c);
+    continue;
+   }
    if(e.t==='poisonSelf'){if(!s.players[p].eliminated){s.players[p].poison=(s.players[p].poison||0)+e.n;log(s,s.players[p].name+' gets '+e.n+' poison.');}continue;}
    if(e.t==='poisonSeat'){
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){s.players[q].poison=(s.players[q].poison||0)+e.n;log(s,s.players[q].name+' gets '+e.n+' poison.');}
@@ -9555,7 +9593,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='temporaryEvent'){
     const subject=e.selected?t:e.self?onField(s,source.id):null;
     if((e.selected||e.self)&&!subject)continue;
-    (s.players[p].temporaryEvents||=[]).push({...e,turn:s.turn,
+    (s.players[p].temporaryEvents||=[]).push({...e,turn:s.turn,...(e.selectedDefender&&tp!==null?{defender:tp}:{}),
      source:{id:source.id,name:source.name,sourceType:sourceTypes(source),colors:colorsOf(source),entrySerial:source.entrySerial},
      subject:subject&&fieldOccurrence(subject.id,subject.entrySerial)});
     continue;
@@ -10968,7 +11006,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'topCard': {const card=x.library[0];return !!card&&(cond.type?permIs(card,[cond.type]):colorsOf(card).includes(cond.color));}
    case 'untapped': return !source.tapped;
    case 'firstTurns': return (x.turnsTaken??Math.floor((s.turn+1)/s.players.length))<=cond.n;
-   case 'firstCombat': return !(s.combatNo?.turn===s.turn&&s.combatNo.n>1);
+   case 'firstCombat': return (s.combatNo?.turn===s.turn?s.combatNo.n:0)<=(s.phase==='begin-combat'?0:1);
+   case 'yourCombat': return s.active===p&&['begin-combat','attack-priority','block-priority','first-strike-priority','end-combat'].includes(s.phase);
+   case 'firstAttack': return source?.attackedTurn===s.turn&&source.attacksInTurn===1;
    case 'attackCount': return x.attackTurn===s.turn&&x.attackCount>=cond.n;
    case 'typedControl': return x.field.filter(c=>(!cond.other||c!==source)&&cond.types.some(t=>t==='legendary creature'?isCreature(c)&&/\bLegendary\b/.test(c.type_line||''):t==='basic land'?isLand(c)&&/\bBasic\b/.test(c.type_line||''):permIs(c,[t]))).length>=cond.n;
    case 'crime': return x.crimeTurn===s.turn;
@@ -11785,6 +11825,7 @@ s.thatPlayer=dp;if(s.result)break;
   check(s);
  }
  function phaseTriggers(s){
+  if(s.phase==='begin-combat')temporaryEvent(s,s.active,'combatBeginning');
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(seat!==s.active&&!x.eliminated)
    for(const {f,h} of hooksOf(x,'opponentUpkeepHand'))if(s.players[s.active].hand.length<=h.n)
     queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:s.active});
@@ -11887,11 +11928,23 @@ s.thatPlayer=dp;if(s.result)break;
   s.players.forEach((x,i)=>{if(x.eliminated)return;for(const c of x.field.slice()){if(s.phase==='upkeep'&&i!==s.active&&support(c).oppUpkeep&&!s.pending){log(s,c.name+' triggers.');apply(s,i,c,support(c).oppUpkeep,null,s.active);}const aT=i===s.active&&support(c).atT?.[s.phase];if(aT&&isOn(s,c))trigger(s,i,c,aT);}});
   s.players.forEach((x,i)=>{for(const c of x.field.slice()){const at=support(c).at;if(!at)continue;const fx=i===s.active?[...(at[s.phase]||[]),...(s.phase==='end'?at['end-any']||[]:[])]:s.phase==='end'?at['end-any']||[]:[];
    if(fx.length&&!s.pending&&isOn(s,c)){log(s,c.name+' triggers.');apply(s,i,c,fx,null);}}});check(s);}
+ function advancePhase(s,fallback){
+  if(s.extraCombat?.turn===s.turn&&s.extraCombat.n>0){
+   (s.nextPhases||=[]).push(...Array.from({length:s.extraCombat.n},()=>({phase:'begin-combat'})));
+   delete s.extraCombat;
+  }
+  const queued=s.insertedPhase?s.phaseQueue||[]:[{phase:fallback,normal:true}];
+  const [next,...rest]=[...(s.nextPhases||[]),...queued];
+  delete s.nextPhases;
+  s.phase=next.phase;s.combatLandsOnly=!!next.landsOnly;
+  if(next.normal){delete s.insertedPhase;delete s.phaseQueue;}
+  else{s.insertedPhase=true;s.phaseQueue=rest;log(s,next.phase==='main2'?'Additional main phase.':'Additional combat phase.');}
+ }
  function advance(s){
   const keepsCombatMana=['begin-combat','attack-priority','block-priority','first-strike-priority'].includes(s.phase);
   for(const x of s.players)if(x.pool?.length)x.pool=keepsCombatMana?x.pool.filter(u=>u.combat):[];
   const p=s.players[s.active];
-  if(s.phase==='main1')s.phase='begin-combat';
+  if(s.phase==='main1')advancePhase(s,'begin-combat');
   else if(s.phase==='begin-combat'){s.phase='attack';s.attackers=[];s.blocks={};s.combatNo={turn:s.turn,n:(s.combatNo?.turn===s.turn?s.combatNo.n:0)+1};}
   else if(s.phase==='attack-priority'){s.phase='block';const ds=new Set(s.attackers.map(id=>s.defOf?.[id]??nextPlayer(s,s.active)));s.blockQueue=[];for(let i=1;i<s.players.length;i++){const j=(s.active+i)%s.players.length;if(ds.has(j)&&!s.players[j].eliminated)s.blockQueue.push(j);}if(!s.blockQueue.length){s.phase='block-priority';}}
   else if(s.phase==='block-priority'){
@@ -11901,8 +11954,8 @@ s.thatPlayer=dp;if(s.result)break;
    else{combatDamage(s,false);s.phase='end-combat';log(s,'Combat damage dealt.');}
   }else if(s.phase==='first-strike-priority'){
    combatDamage(s,false);s.phase='end-combat';log(s,'Combat damage dealt.');
-  }else if(s.phase==='end-combat'){delete s.firstStrikers;if(s.extraCombat?.turn===s.turn&&s.extraCombat.n>0){s.extraCombat.n--;s.phase='begin-combat';log(s,'Additional combat phase.');}else s.phase='main2';statics(s);}
-  else if(s.phase==='main2')s.phase='end';
+  }else if(s.phase==='end-combat'){delete s.firstStrikers;advancePhase(s,'main2');statics(s);}
+  else if(s.phase==='main2')advancePhase(s,'end');
   else if(s.phase==='end'||s.phase==='cleanup-priority'){
    if(p.hand.length>7&&!p.noHandLimit&&!p.field.some(c=>has(c,'no-max-hand'))){s.phase='discard';return;}
    nextTurn(s);return;
@@ -11945,7 +11998,7 @@ s.thatPlayer=dp;if(s.result)break;
   const more=limits.any==null||untapping.length<limits.any;
   return !more||!eligible.some(c=>keep.has(c.id)&&!has(c,'optional-untap')&&(!isLand(c)||limits.lands==null||landCount<limits.lands));
  }
- function nextTurn(s){const previous=s.players[s.active];if(previous.tempCastTriggers)previous.tempCastTriggers=previous.tempCastTriggers.filter(t=>t.through>(previous.turnsTaken||0));closeTurnEffects(s);
+ function nextTurn(s){delete s.nextPhases;delete s.phaseQueue;delete s.insertedPhase;delete s.combatLandsOnly;const previous=s.players[s.active];if(previous.tempCastTriggers)previous.tempCastTriggers=previous.tempCastTriggers.filter(t=>t.through>(previous.turnsTaken||0));closeTurnEffects(s);
   for(const x of s.players){delete x.nextSpellCopies;delete x.nextSpellDiscounts;}
   const queue=s.extraTurns||[];
   while(queue.length&&s.players[queue[0].seat].eliminated)queue.shift();
@@ -12387,7 +12440,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const [id,{defender,walker}] of Object.entries(assignments)){
    s.defOf[id]=defender;if(walker)s.attackAt[id]=walker;
   }
-  ids.forEach(id=>{const c=s.players[p].field.find(c=>c.id===id);c.attackedTurn=s.turn;if(!has(c,'vigilance'))tapPermanent(s,p,c);
+  ids.forEach(id=>{const c=s.players[p].field.find(c=>c.id===id);c.attacksInTurn=(c.attackedTurn===s.turn?c.attacksInTurn||0:0)+1;c.attackedTurn=s.turn;if(!has(c,'vigilance'))tapPermanent(s,p,c);
    for(const [kw,ty] of [['swampwalk','Swamp'],['islandwalk','Island'],['forestwalk','Forest'],['mountainwalk','Mountain'],['plainswalk','Plains']])if(has(c,kw)&&s.players[s.defOf[id]].field.some(f=>isLand(f)&&matchesLandSource(f,ty))){c.tempKw=[...(c.tempKw||[]),'unblockable'];log(s,c.name+' can’t be blocked ('+kw+').');}});
   if(ids.length===1){const ex=s.players[p].field.reduce((n,f)=>n+((support(f).kw||[]).filter(k=>k==='exalted').length),0);const c=s.players[p].field.find(c=>c.id===ids[0]);if(ex&&c){c.boost=(c.boost||0)+ex;log(s,c.name+' gets +'+ex+'/+'+ex+' (exalted).');}}s.phase=ids.length?'attack-priority':'end-combat';s.priority=p;s.passes=0;log(s,ids.length+' attacker(s).');if(ids.length){s.raid=s.turn;const x=s.players[p];x.attackTurn=s.turn;x.attackCount=ids.length;}
   for(const defender of s.attackedPlayers)for(const {p:seat,c,rule} of playerAuraRules(s,defender,'attack'))
@@ -12404,7 +12457,12 @@ s.thatPlayer=dp;if(s.result)break;
    if(h.alone&&attackers.length!==1||h.minDeclared&&attackers.length<h.minDeclared)continue;
    const found=attackers.filter(c=>(!h.self||f===c)&&(!h.spec.other||f!==c)&&matchesPermanent(s,c,h.spec)&&
     (!h.attackPlayer||!s.attackAt[c.id])&&(!h.opposes||(s.defOf[c.id]===seat&&!s.attackAt[c.id])));
-   if(found.length<(h.minimum||1))continue;
+   if(found.length<(h.minimum||1)||h.totalPower!=null&&found.reduce((sum,c)=>sum+pw(c),0)<h.totalPower)continue;
+   if(h.onceEachTurn){
+    const seen=f.triggeredOnce||={};
+    if(seen[h.r.text]===s.turn)continue;
+    seen[h.r.text]=s.turn;
+   }
    if(h.soloDefender){
     for(const c of found)if(attackers.filter(a=>!s.attackAt[a.id]&&s.defOf[a.id]===s.defOf[c.id]).length===1)
      queueRulesTrigger(s,seat,f,bindEvent(h.r,c,1,s.defOf[c.id]));

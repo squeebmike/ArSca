@@ -1128,6 +1128,66 @@ for(const landMilled of [true,false]){
  both(s);assert.ok(x.exile.includes(draw));assert.equal(x.hand.length,1);
 }
 
+// Full Throttle inserts two combats immediately, including when cast in the postcombat main phase.
+for(const phase of ['main1','main2']){
+ const s=table(),x=s.players[0],attacked=put(s,0,elf('Attacked'),'field',{tapped:true,attackedTurn:s.turn}),other=put(s,0,elf('Other'),'field',{tapped:true});
+ const spell=put(s,0,{name:'Full Throttle',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'After this main phase, there are two additional combat phases.\nAt the beginning of each combat this turn, untap all creatures that attacked this turn.'},'hand');
+ s.phase=phase;
+ assert.equal(kind(spell),'spell');E.cast(s,0,spell.id);both(s);both(s);
+ for(let i=0;i<2;i++){
+  assert.equal(s.phase,'begin-combat');assert.ok(attacked.tapped);
+  assert.ok(s.stack.at(-1)?.ability);both(s);
+  assert.ok(!attacked.tapped);assert.ok(other.tapped);
+  attacked.tapped=true;both(s);E.attack(s,0,[]);both(s);
+ }
+ assert.equal(s.phase,phase==='main1'?'begin-combat':'end');
+ assert.ok(x.field.includes(attacked));
+}
+
+// All-Out Assault inserts its own main phase after the additional combat and untaps once.
+{
+ const s=table(),a=put(s,0,elf('Attacker'));
+ const spell=put(s,0,{name:'All-Out Assault',type_line:'Enchantment',mana_cost:'{0}',
+  oracle_text:"Creatures you control get +1/+1 and have deathtouch.\nWhen this enchantment enters, if it's your main phase, there is an additional combat phase after this phase followed by an additional main phase. When you next attack this turn, untap each creature you control."},'hand');
+ assert.equal(kind(spell),'permanent');E.cast(s,0,spell.id);both(s);both(s);both(s);both(s);
+ assert.equal(s.phase,'attack');E.attack(s,0,[a.id]);assert.ok(a.tapped);
+ both(s);assert.equal(a.tapped,false);
+ s.phase='end-combat';both(s);assert.equal(s.phase,'main2');
+ both(s);assert.equal(s.phase,'begin-combat');both(s);E.attack(s,0,[a.id]);
+ assert.ok(a.tapped);assert.equal(s.stack.length,0);
+}
+
+// The first attack by a creature can happen in an additional combat after it sat out the first.
+{
+ const s=table(),fear=put(s,0,creature('Fear of Missing Out','{1}{R}',2,3,
+  "When this creature enters, discard a card, then draw a card.\nDelirium — Whenever this creature attacks for the first time each turn, if there are four or more card types among cards in your graveyard, untap target creature. After this phase, there is an additional combat phase.",
+  'Enchantment Creature — Nightmare'));
+ for(const type_line of ['Artifact Creature','Land','Instant'])put(s,0,{name:type_line,type_line},'graveyard');
+ assert.equal(kind(fear),'creature');s.combatNo={turn:s.turn,n:1};s.phase='begin-combat';both(s);
+ E.attack(s,0,[fear.id]);
+ if(s.pending?.kind==='target')E.targetDone(s,0,fear.id);
+ assert.equal(s.stack.length,1);both(s);
+ assert.equal(fear.tapped,false);
+ s.phase='end-combat';both(s);both(s);E.attack(s,0,[fear.id]);
+ assert.equal(s.stack.length,0);assert.ok(fear.tapped);
+}
+
+// Bumi's restriction applies to the inserted combat only.
+{
+ const s=table(),x=s.players[0],bumi=put(s,0,creature('Bumi, Unleashed','{2}{R}{G}',5,4,
+  'Trample\nWhen Bumi enters, earthbend 4.\nWhenever Bumi deals combat damage to a player, untap all lands you control. After this phase, there is an additional combat phase. Only land creatures can attack during that combat phase.',
+  'Legendary Creature — Human Noble'));
+ const land=put(s,0,forest,'field',{tapped:true,animation:{p:2,q:2,kw:[],colors:[],persistent:true}});
+ const other=put(s,0,elf('Nonland'));
+ assert.equal(kind(bumi),'creature');toCombat(s);E.attack(s,0,[bumi.id]);both(s);E.block(s,1,{});both(s);
+ assert.ok(x.field.includes(land));assert.equal(land.tapped,false);
+ assert.equal(s.phase,'end-combat');both(s);both(s);
+ assert.equal(E.canAttack(other,s.players[1],s),false);assert.equal(E.canAttack(land,s.players[1],s),true);
+ assert.throws(()=>E.attack(s,0,[other.id]),/Invalid attacker/);
+ E.attack(s,0,[]);both(s);assert.equal(s.phase,'main2');assert.equal(E.canAttack(other,s.players[1],s),true);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
