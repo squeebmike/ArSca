@@ -1577,4 +1577,16 @@ for(const left of [false,true]){
  const sp=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{G}',oracle_text:'You gain 2 life.'},'hand');
  const life=x.life;E.cast(s,0,sp.id,null);both(s);assert.equal(x.life,life+2);assert.ok(food.tapped,'food tapped for mana');
 }
+// "Then draw a card for each creature that died this turn." / "If it was attacking, create … token with flying and "This token can block only creatures with flying.""
+{
+ const s=table(),x=s.players[0];
+ const foe=put(s,1,creature('Foe','{0}',2,2,''));
+ const de=put(s,0,{name:'Embrace',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy target creature an opponent controls. Then draw a card for each creature that died this turn.'},'hand');
+ x.library=Array.from({length:3},(_,i)=>creature('L'+i,'{1}',1,1,''));const h=x.hand.length;
+ E.cast(s,0,de.id,foe.id);both(s);assert.equal(x.hand.length,h-1+1,'one card drawn');
+ const atk=put(s,1,creature('Atk','{0}',2,2,''));s.attackers=[atk.id];
+ const db=put(s,0,{name:'Blast',type_line:'Instant',mana_cost:'{0}',oracle_text:'Return target nonland permanent to its owner\'s hand. If it was attacking, create a 1/1 colorless Drone artifact creature token with flying and "This token can block only creatures with flying."'},'hand');
+ E.cast(s,0,db.id,atk.id);both(s);
+ const drone=x.field.find(c=>/Drone/.test(c.name));assert.ok(drone,'drone made');assert.ok(E.has(drone,'flying'));assert.ok(E.has(drone,'blocks-fliers'),'block limit');assert.ok(s.players[1].hand.some(c=>c.name==='Atk'));
+}
 console.log('deck-lab standard batch ok');
