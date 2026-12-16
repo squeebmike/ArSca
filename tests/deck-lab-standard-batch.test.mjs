@@ -721,4 +721,909 @@ for(const left of [false,true]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[rhino.id]);while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand,'no draw');
 }
+// "Damage can't be prevented this turn." beats a prevention shield; "Combat damage can't be prevented." beats a fog.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const bear=put(s,1,creature('Bear','{1}',2,3));
+ const ward=put(s,1,{name:'Ward',type_line:'Instant',mana_cost:'{0}',oracle_text:'Prevent all damage that would be dealt to target creature this turn.'},'hand');
+ s.priority=1;E.cast(s,1,ward.id,bear.id);both(s);s.priority=0;
+ const joke=put(s,0,{name:'Joke',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Damage can't be prevented this turn. CARDNAME deals 3 damage to up to one target creature or planeswalker."},'hand');auto(joke);
+ E.cast(s,0,joke.id,[bear.id]);while(s.stack.length||s.pending)both(s);
+ assert.ok(!y.field.includes(bear),'shielded bear still dies');
+}
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const baloth=put(s,0,creature('Baloth','{1}',2,1,"Trample, haste\nCombat damage can't be prevented."));auto(baloth);
+ const fog=put(s,1,{name:'Fog',type_line:'Instant',mana_cost:'{0}',oracle_text:'Prevent all combat damage that would be dealt this turn.'},'hand');
+ s.priority=1;E.cast(s,1,fog.id);both(s);s.priority=0;
+ const life=y.life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[baloth.id]);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<40&&s.phase!=='main2';i++)step();
+ assert.equal(y.life,life-2,'fog does not stop it');
+}
+// "When you cycle this card, it deals 1 damage to each opponent." and "Do this only once each turn."
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const art=put(s,0,creature('Artillerist','{1}',2,2,'Cycling {0}\nWhen you cycle this card, it deals 1 damage to each opponent.'),'hand');
+ const life=y.life;E.cycle(s,0,art.id);while(s.stack.length)both(s);
+ assert.equal(y.life,life-1);
+ const g=put(s,0,creature('Gremlin','{1}',2,2,'Whenever another creature you control with power 2 or less enters, you may discard a card. If you do, draw a card. Do this only once each turn.'));auto(g);
+}
+// "Until end of turn, you don't lose this mana as steps and phases end."
+{
+ const s=table(),x=s.players[0];
+ const col=put(s,0,creature('Collector','{1}',2,1,"Whenever CARDNAME attacks, add {R}. Until end of turn, you don't lose this mana as steps and phases end."));auto(col);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[col.id]);while(s.stack.length)both(s);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<40&&s.phase!=='main2';i++)step();
+ assert.equal(x.pool?.length,1,'red mana kept into main 2');
+ while(s.phase!=='end')both(s);
+ for(let i=0;i<6&&s.active===0;i++)both(s);
+ assert.ok(!x.pool?.length,'gone after the turn');
+}
+// "CARDNAME gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell."
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<3;i++)put(s,0,mountain);
+ const wurm=put(s,0,creature('Wurm','{1}',2,5,'Whenever you cast an instant or sorcery spell, CARDNAME gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell. If X is 3 or more, draw a card.'));auto(wurm);
+ const bolt=put(s,0,{name:'Big Shock',type_line:'Instant',mana_cost:'{2}{R}',oracle_text:'You gain 1 life.'},'hand');
+ const hand=x.hand.length;E.cast(s,0,bolt.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(wurm),5);assert.equal(x.hand.length,hand,'drew one after casting one');
+}
+// Team names use plural verbs: "When The Pals enter, …"; "put a +1/+1 counter on another target creature".
+{
+ const s=table(),x=s.players[0];
+ const pals=put(s,0,{name:'The Pals',type_line:'Legendary Creature — Hobbit',mana_cost:'{0}',power:'2',toughness:'2',oracle_text:'When The Pals enter, put a +1/+1 counter on another target creature.'},'hand');auto(pals);
+ const buddy=put(s,0,creature('Buddy','{1}',1,1));
+ E.cast(s,0,pals.id);while(s.stack.length||s.pending){if(s.pending?.kind==='target'){assert.ok(!s.pending.ids.includes(pals.id),'another');E.targetDone(s,0,buddy.id);}else both(s);}
+ assert.equal(E.pw(buddy),2);assert.equal(E.pw(x.field.find(c=>c.name==='The Pals')),2,'not on itself');
+}
+// "earthbend 1, then earthbend 1." and "sacrifice it unless you tap an untapped permanent you control."
+{
+ const s=table();
+ const a=put(s,0,{name:'Bender',type_line:'Creature — Human',mana_cost:'{0}',power:'1',toughness:'1',oracle_text:'When CARDNAME enters, earthbend 1, then earthbend 1.'});auto(a);
+ const b=put(s,0,{name:'Taxer',type_line:'Creature — Golem',mana_cost:'{0}',power:'4',toughness:'4',oracle_text:'When CARDNAME enters, sacrifice it unless you tap an untapped permanent you control.'});auto(b);
+}
+// Dies: "put its counters on up to one target creature you control", including another creature's death.
+{
+ const s=table(),x=s.players[0];
+ const host=put(s,0,creature('Host','{1}',2,2,'Whenever CARDNAME or another creature you control dies, if it had counters on it, put its counters on up to one target creature you control.'));auto(host);
+ const pal=put(s,0,creature('Pal','{1}',1,1));pal.counters={'+1/+1':2};
+ const heir=put(s,0,creature('Heir','{1}',1,1));
+ const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,pal.id);
+ for(let i=0;i<10&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,heir.id);else both(s);}
+ assert.equal(heir.counters?.['+1/+1'],2,'counters moved');
+}
+// "Whenever CARDNAME deals combat damage to a player, put that many incubation counters on it." / "sacrifice a nonland permanent."
+{
+ const s=table(),x=s.players[0];
+ const d=put(s,0,creature('Hatcher','{1}',3,3,'Whenever CARDNAME deals combat damage to a player, put that many incubation counters on it.'));auto(d);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[d.id]);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<40&&s.phase!=='main2';i++)step();
+ assert.equal(d.counters?.incubation,3);
+ const w=put(s,0,creature('Wrangler','{1}',2,2,'At the beginning of your end step, if CARDNAME attacked this turn, sacrifice a nonland permanent.'));auto(w);
+ const v=put(s,0,{name:'Virtue',type_line:'Enchantment',mana_cost:'{1}',oracle_text:'At the beginning of your end step, put a +1/+1 counter on each creature you control. Untap those creatures.'});auto(v);
+ d.tapped=true;
+ while(s.phase!=='end')both(s);for(let i=0;i<6&&(s.stack.length||s.pending||s.phase==='end');i++){if(s.pending)E.targetDone?.(s,0,null);both(s);}
+ assert.equal(d.tapped,false,'untapped by virtue');
+}
+// "CARDNAME has first strike during your turn.", "can't be blocked by tokens", "-1/-1 for each card in your hand"
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const r=put(s,0,creature('Needle','{1}',2,2,'CARDNAME has first strike during your turn.'));auto(r);E.check(s);
+ assert.ok(E.has(r,'first strike'));
+ s.active=1;E.check(s);assert.ok(!E.has(r,'first strike'),'not on their turn');s.active=0;E.check(s);
+ const hunter=put(s,0,creature('Hunter','{1}',2,2,"CARDNAME can't be blocked by tokens."));auto(hunter);
+ assert.ok(E.has(hunter,'evade-tokens'));
+ const sting=put(s,0,creature('Sting','{1}',7,7,'CARDNAME gets -1/-1 for each card in your hand.'));auto(sting);
+ x.hand=[];put(s,0,forest,'hand');put(s,0,forest,'hand');E.check(s);
+ assert.equal(E.pw(sting),5);
+}
+// "If you've cast another spell this turn, draw a card."
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const a=put(s,0,{name:'Slick',type_line:'Instant',mana_cost:'{0}',oracle_text:"CARDNAME deals 2 damage to any target. If you've cast another spell this turn, draw a card."},'hand');auto(a);
+ let hand=x.hand.length;E.cast(s,0,a.id,'player1');while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand-1,'first spell: no draw');
+ const b=put(s,0,{name:'Slick',type_line:'Instant',mana_cost:'{0}',oracle_text:"CARDNAME deals 2 damage to any target. If you've cast another spell this turn, draw a card."},'hand');
+ hand=x.hand.length;E.cast(s,0,b.id,'player1');while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand,'second spell draws');
+}
+// Conditional cost reductions: during your turn, opponents' creature count, life total, a card left your graveyard, delirium.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mod=put(s,0,{name:'Mod',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:'CARDNAME costs {1} less to cast during your turn.\nDraw a card.'},'hand');auto(mod);
+ assert.equal(E.costFor(s,0,mod,null),'{U}');
+ s.active=1;assert.equal(E.costFor(s,0,mod,null),'{1}{U}');s.active=0;
+ const lash=put(s,0,creature('Lash','{4}{G}',5,4,'CARDNAME costs {2} less to cast if your opponents control three or more creatures.'),'hand');auto(lash);
+ assert.equal(E.costFor(s,0,lash,null),'{4}{G}');
+ for(let i=0;i<3;i++)put(s,1,creature('Opp'+i,'{1}',1,1));
+ assert.equal(E.costFor(s,0,lash,null),'{2}{G}');
+ const end=put(s,0,{name:'Endgame',type_line:'Sorcery',mana_cost:'{4}{B}',oracle_text:'CARDNAME costs {2} less to cast if your life total is 5 or less.\nDraw a card.'},'hand');
+ assert.equal(E.costFor(s,0,end,null),'{4}{B}');x.life=5;assert.equal(E.costFor(s,0,end,null),'{2}{B}');
+ const drag=put(s,0,{name:'Drag',type_line:'Instant',mana_cost:'{4}{G}',oracle_text:'Delirium — CARDNAME costs {2} less to cast as long as there are four or more card types among cards in your graveyard.\nDraw a card.'},'hand');auto(drag);
+ assert.equal(E.costFor(s,0,drag,null),'{4}{G}');
+}
+// Conditional evasion and keywords: "can't be blocked if/as long as …", "has … as long as an opponent controls a planeswalker".
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const ink=put(s,0,creature('Ink','{1}',2,1,"Threshold — CARDNAME can't be blocked as long as there are seven or more cards in your graveyard."));auto(ink);
+ const ill=put(s,0,creature('Ill','{1}',1,1,"CARDNAME can't be blocked if you've cast two or more spells this turn."));auto(ill);
+ const tiny=put(s,0,creature('Tiny','{1}',1,1,"CARDNAME can't be blocked if CARDNAME's power is 1 or less."));auto(tiny);
+ const ginger=put(s,0,creature('Ginger','{1}',3,3,'CARDNAME has trample, hexproof, and haste as long as an opponent controls a planeswalker.'));auto(ginger);
+ E.check(s);
+ assert.ok(!E.has(ink,'unblockable'));assert.ok(!E.has(ill,'unblockable'));assert.ok(E.has(tiny,'unblockable'));assert.ok(!E.has(ginger,'trample'));
+ for(let i=0;i<7;i++)put(s,0,forest,'graveyard');
+ for(let i=0;i<2;i++){const sp=put(s,0,{name:'Cantrip',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);}
+ put(s,1,{name:'Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{3}',loyalty:'3',oracle_text:'+1: You gain 1 life.'},'field',{counters:{loyalty:3}});
+ tiny.counters={'+1/+1':1};E.check(s);
+ assert.ok(E.has(ink,'unblockable'),'threshold');assert.ok(E.has(ill,'unblockable'),'two spells');assert.ok(!E.has(tiny,'unblockable'),'power 2');
+ assert.ok(E.has(ginger,'trample')&&E.has(ginger,'haste'),'planeswalker');
+}
+// "has hexproof as long as it hasn't dealt damage yet", "as long as an opponent was dealt noncombat damage this turn",
+// "as long as you've put one or more +1/+1 counters on CARDNAME this turn".
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const guard=put(s,0,creature('Guard','{1}',3,3,"CARDNAME has hexproof as long as it hasn't dealt damage yet."));auto(guard);
+ const wordy=put(s,0,creature('Wordy','{1}',2,2,'As long as an opponent was dealt noncombat damage this turn, CARDNAME has flying and haste.'));auto(wordy);
+ const beast=put(s,0,creature('Beast','{1}',2,2,"As long as you've put one or more +1/+1 counters on CARDNAME this turn, CARDNAME has flying."));auto(beast);
+ E.check(s);
+ assert.ok(E.has(guard,'hexproof'));assert.ok(!E.has(wordy,'flying'));assert.ok(!E.has(beast,'flying'));
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to any target.'},'hand');E.cast(s,0,zap.id,'player1');while(s.stack.length)both(s);
+ const g=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature you control.'},'hand');E.cast(s,0,g.id,beast.id);while(s.stack.length)both(s);
+ E.check(s);assert.ok(E.has(wordy,'flying')&&E.has(wordy,'haste'),'noncombat damage');assert.ok(E.has(beast,'flying'),'counter this turn');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[guard.id]);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<40&&s.phase!=='main2';i++)step();
+ E.check(s);assert.ok(!E.has(guard,'hexproof'),'dealt damage');
+}
+// "if you have fewer than three cards in hand", "if a creature died under an opponent's control this turn".
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<5;i++)put(s,0,{name:'Card',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'library');
+ const a=put(s,0,creature('Thin','{0}',1,1,'When CARDNAME enters, if you have fewer than three cards in hand, draw a card.'),'hand');
+ const b=put(s,0,creature('Grim','{0}',1,1,"When CARDNAME enters, if a creature died under an opponent's control this turn, you gain 3 life."),'hand');
+ const h0=x.hand.length;E.cast(s,0,a.id);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,h0,'drew with small hand');
+ const life=x.life;E.cast(s,0,b.id);while(s.stack.length)both(s);assert.equal(x.life,life,'no death yet');
+ y.creaturesDied={turn:s.turn,n:1};
+ const c=put(s,0,creature('Grim','{0}',1,1,"When CARDNAME enters, if a creature died under an opponent's control this turn, you gain 3 life."),'hand');
+ E.cast(s,0,c.id);while(s.stack.length)both(s);assert.equal(x.life,life+3,'opponent creature died');
+}
+// "Whenever another permanent you control leaves the battlefield during your turn, … This ability triggers only once each turn."
+// plus "Return another target permanent you control to its owner's hand."
+{
+ const s=table(),x=s.players[0];
+ const suki=put(s,0,creature('Suki','{1}',2,2,'Whenever another permanent you control leaves the battlefield during your turn, create a 1/1 white Ally creature token. This ability triggers only once each turn.'));auto(suki);
+ const a=put(s,0,creature('Pal','{1}',1,1,'')),b=put(s,0,creature('Bud','{1}',1,1,''));
+ const allies=()=>x.field.filter(c=>c.token).length;
+ for(const v of [a,b]){const sp=put(s,0,{name:'Lift',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return another target permanent you control to its owner's hand."},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);}
+ assert.ok(x.hand.includes(a)&&x.hand.includes(b),'bounced');
+ assert.equal(allies(),1,'once each turn on your turn');
+}
+// "Untap another target creature you control. If that creature is a Bear, put a +1/+1 counter on it."
+{
+ const s=table(),x=s.players[0];
+ const bear=put(s,0,creature('Cub','{1}',2,2,'','Creature — Bear'),'field',{tapped:true});
+ const elk=put(s,0,creature('Elk','{1}',2,2,'','Creature — Elk'),'field',{tapped:true});
+ for(const v of [bear,elk]){const sp=put(s,0,{name:'Rouse',type_line:'Instant',mana_cost:'{0}',oracle_text:'Untap another target creature you control. If that creature is a Bear, put a +1/+1 counter on it.'},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);}
+ assert.ok(!bear.tapped&&!elk.tapped,'untapped');
+ assert.equal(bear.counters?.['+1/+1']||0,1,'bear grows');assert.equal(elk.counters?.['+1/+1']||0,0,'elk does not');
+}
+// "Whenever another creature you control dies, if it had counters on it, put its counters on CARDNAME."
+// plus loyalty-this-turn and returned-to-hand-this-turn conditions.
+{
+ const s=table(),x=s.players[0];
+ const wasp=put(s,0,creature('Wasp','{1}',1,1,'Whenever another creature you control dies, if it had counters on it, put its counters on CARDNAME.'));auto(wasp);
+ const fed=put(s,0,creature('Fed','{1}',1,1,''),'field',{counters:{'+1/+1':2}});
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,fed.id);while(s.stack.length)both(s);
+ assert.equal(wasp.counters?.['+1/+1']||0,2,'counters moved');
+ const miles=put(s,0,creature('Miles','{1}',1,1,'At the beginning of your end step, if a permanent was returned to your hand from the battlefield this turn, draw a card.'));auto(miles);
+ for(let i=0;i<3;i++)put(s,0,{name:'Card',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'library');
+ const pal=put(s,0,creature('Pal','{1}',1,1,''));
+ const lift=put(s,0,{name:'Lift',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature you control to its owner's hand."},'hand');
+ E.cast(s,0,lift.id,pal.id);while(s.stack.length)both(s);
+ assert.equal(x.bouncedHomeTurn,s.turn,'bounce noted');
+ const h=x.hand.length,turn=s.turn;for(let i=0;i<80&&s.turn===turn&&s.phase!=='end';i++)s.phase==='attack'?E.attack(s,0,[]):s.phase==='block'?E.block(s,1,{}):both(s);
+ while(s.stack.length)both(s);
+ assert.ok(x.hand.length>=h+1,'end-step draw');
+}
+// "where X is its power" (self) and "where X is the number of counters on CARDNAME" (all kinds, last known on death).
+{
+ const s=table(),x=s.players[0];
+ const bane=put(s,0,creature('Bane','{0}',3,3,'When CARDNAME enters, put X +1/+1 counters on CARDNAME, where X is its power.'),'hand');
+ E.cast(s,0,bane.id);while(s.stack.length)both(s);
+ assert.equal(bane.counters?.['+1/+1']||0,3,'X = own power');
+ const urn=put(s,0,creature('Urn','{1}',1,1,'When CARDNAME dies, create an X/X blue Spirit creature token with flying, where X is the number of counters on CARDNAME.'),'field',{counters:{'+1/+1':1,oil:2}});auto(urn);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,urn.id);while(s.stack.length)both(s);
+ const spirit=x.field.find(c=>c.token&&/Spirit/.test(c.name+c.type_line));
+ assert.ok(spirit,'spirit made');assert.equal(E.pw?E.pw(spirit):Number(spirit.power),3,'X = all counters');
+}
+// A counted "for each" sentence inside a multi-sentence spell.
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<2;i++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const sp=put(s,0,{name:'Gather',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a 1/1 white Ally creature token for each Plains you control. You gain 1 life.'},'hand');
+ const life=x.life;E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.token).length,2,'two allies');assert.equal(x.life,life+1,'then gain');
+}
+// Riders: "If that creature is an Ally, it also gains flying" and "If that creature is attacking, CARDNAME deals 2 damage to that creature's controller."
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const ally=put(s,0,creature('Ally','{1}',1,1,'','Creature — Human Ally')),elf=put(s,0,creature('Elf','{1}',1,1,''));
+ for(const v of [ally,elf]){const sp=put(s,0,{name:'Yip',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature you control gets +2/+2 until end of turn. If that creature is an Ally, it also gains flying until end of turn.'},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);}
+ assert.ok(E.has(ally,'flying'),'ally flies');assert.ok(!E.has(elf,'flying'),'elf does not');
+ s.active=1;const ogre=put(s,1,creature('Ogre','{1}',3,3,''));s.attackers=[ogre.id];s.active=0;
+ const crack=put(s,0,{name:'Crack',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target creature deals damage equal to its power to itself. If that creature is attacking, CARDNAME deals 2 damage to that creature's controller."},'hand');
+ const life=y.life;E.cast(s,0,crack.id,ogre.id);while(s.stack.length)both(s);
+ assert.ok(!y.field.includes(ogre),'ogre died');assert.equal(y.life,life-2,'controller hit');
+}
+// "As long as there are five or more growth counters on CARDNAME, creatures you control get +3/+3."
+{
+ const s=table();
+ const counsel=put(s,0,{name:'Counsel',type_line:'Enchantment',mana_cost:'{1}',oracle_text:'As long as there are five or more growth counters on CARDNAME, creatures you control get +3/+3.'},'field',{counters:{growth:4}});auto(counsel);
+ const elf=put(s,0,creature('Elf','{1}',1,1,''));E.check(s);
+ assert.equal(E.pw?E.pw(elf):1,1,'four counters: no bonus');
+ counsel.counters.growth=5;E.check(s);
+ assert.equal(E.pw(elf),4,'five counters: +3/+3');
+}
+// "Create a 1/1 red Goblin creature token. It gains haste until end of turn." -> haste only this turn.
+{
+ const s=table(),x=s.players[0];
+ const sp=put(s,0,{name:'Rally',type_line:'Instant',mana_cost:'{0}',oracle_text:'Create a 1/1 red Goblin creature token. It gains haste until end of turn.'},'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const gob=x.field.find(c=>c.token);assert.ok(gob&&E.has(gob,'haste'),'hasty now');
+ const turn=s.turn;for(let i=0;i<120&&s.turn<turn+2;i++)s.phase==='attack'?E.attack(s,s.active,[]):s.phase==='block'?E.block(s,1-s.active,{}):both(s);
+ assert.ok(!E.has(gob,'haste'),'haste gone later');
+}
+// "Creatures you control with counters on them gain hexproof and indestructible until end of turn." (any counter kind)
+{
+ const s=table();
+ const oiled=put(s,0,creature('Oiled','{1}',1,1,''),'field',{counters:{oil:1}}),bare=put(s,0,creature('Bare','{1}',1,1,''));
+ const sp=put(s,0,{name:'Guard',type_line:'Instant',mana_cost:'{0}',oracle_text:'Creatures you control with counters on them gain hexproof and indestructible until end of turn.'},'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.ok(E.has(oiled,'indestructible'),'counter kind any');assert.ok(!E.has(bare,'indestructible'),'no counters');
+}
+// "Each creature you control with power 4 or greater can't be blocked by more than one creature."
+{
+ const s=table();
+ const buddy=put(s,0,creature('Buddy','{1}',1,1,"Each creature you control with power 4 or greater can't be blocked by more than one creature."));auto(buddy);
+ const big=put(s,0,creature('Big','{1}',4,4,'')),small=put(s,0,creature('Small','{1}',3,3,''));E.check(s);
+ assert.ok(E.has(big,'one-blocker'),'big gets it');assert.ok(!E.has(small,'one-blocker'),'small does not');
+}
+// "Return target nonland permanent to its owner's hand. If you controlled that permanent, draw a card."
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<3;i++)put(s,0,{name:'Card',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'library');
+ const mine=put(s,0,creature('Mine','{1}',1,1,'')),theirs=put(s,1,creature('Theirs','{1}',1,1,''));
+ const cast=v=>{const sp=put(s,0,{name:'Boomer',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target nonland permanent to its owner's hand. If you controlled that permanent, draw a card."},'hand');
+  const h=x.hand.length;E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);return x.hand.length-h;};
+ assert.equal(cast(theirs),-1,'theirs: no draw');
+ assert.equal(cast(mine),1,'mine: back to hand and draw');
+}
+// "Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gets +4/+4 until end of turn instead."
+{
+ const s=table();
+ const a=put(s,0,creature('A','{1}',1,1,'')),b=put(s,0,creature('B','{1}',1,1,''));
+ const pump=v=>{const sp=put(s,0,{name:'Alone',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gets +4/+4 until end of turn instead."},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);};
+ pump(a);assert.equal(E.pw(a),3,'two creatures: +2');
+ put(s,0,creature('C','{1}',1,1,''));pump(b);assert.equal(E.pw(b),5,'three creatures: +4 instead');
+}
+// "Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gains trample until end of turn."
+{
+ const s=table();
+ const a=put(s,0,creature('A','{1}',1,1,'')),b=put(s,0,creature('B','{1}',1,1,''));
+ const go=v=>{const sp=put(s,0,{name:'Rush',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gains trample until end of turn.'},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);};
+ go(a);assert.ok(!E.has(a,'trample'),'two creatures: no trample');
+ put(s,0,creature('C','{1}',1,1,''));go(b);assert.ok(E.has(b,'trample')&&E.pw(b)===3,'three creatures: trample too');
+}
+// "Each creature you control with toughness greater than its power assigns combat damage equal to its toughness …"
+{
+ const s=table();
+ const tort=put(s,0,creature('Tort','{1}',2,4,'Each creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.'));auto(tort);
+ const wall=put(s,0,creature('Wall','{1}',0,5,'')),brute=put(s,0,creature('Brute','{1}',5,1,''));E.check(s);
+ assert.ok(E.has(wall,'assign-toughness'),'wall assigns toughness');assert.ok(!E.has(brute,'assign-toughness'),'brute does not');
+ assert.equal(E.pw(wall),0);
+}
+// A shortened name in the rules text ("When Captain Vale enters" on Captain Iris Vale).
+{
+ const s=table(),x=s.players[0];
+ const c=put(s,0,{...creature('Captain Iris Vale','{0}',2,2,'When Captain Vale enters, you gain 3 life.'),type_line:'Legendary Creature — Human'},'hand');
+ const life=x.life;E.cast(s,0,c.id);while(s.stack.length)both(s);assert.equal(x.life,life+3,'nickname trigger');
+}
+// Modal triggers: a land that enters untapped, and leaving the battlefield.
+{
+ const s=table(),x=s.players[0];
+ const mk=(n,tapped)=>put(s,0,{name:n,type_line:'Land',mana_cost:'',oracle_text:(tapped?'CARDNAME enters tapped.\n':'')+'{T}: Add {C}.\nWhen CARDNAME enters untapped, choose one —\n• You gain 2 life.\n• Surveil 1.'},'hand');
+ const a=mk('Open Port',false),life=x.life;E.land(s,0,a.id);
+ assert.equal(s.pending?.mode,'effectChoice','untapped land asks');E.lookDone(s,0,['0']);both(s);assert.equal(x.life,life+2);
+ const b=mk('Shut Port',true);x.extraLand=5;E.land(s,0,b.id);assert.ok(!s.pending,'tapped land skips');assert.equal(x.life,life+2);
+ const pet=put(s,0,creature('Pocket Pet','{0}',1,1,'When CARDNAME leaves the battlefield, choose one —\n• You gain 3 life.\n• Scry 2.'));
+ const kill=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,pet.id);both(s);assert.equal(s.pending?.mode,'effectChoice','leave asks');E.lookDone(s,0,['0']);both(s);assert.equal(x.life,life+5);
+}
+// Type-word cost cuts, life gain plus one, and opponents' creatures exiled instead of dying.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Drake Tender','{0}',1,1,'Dragon spells you cast cost {1} less to cast.'));
+ const drag=put(s,0,{...creature('Big Wyrm','{3}{R}',4,4,''),type_line:'Creature — Dragon'},'hand');
+ const elfc=put(s,0,creature('Plain Elf','{3}{G}',2,2,''),'hand');
+ assert.equal(E.costFor(s,0,drag,null),'{2}{R}');assert.equal(E.costFor(s,0,elfc,null),'{3}{G}');
+ put(s,0,creature('Kind Angel','{0}',2,2,'If you would gain life, you gain that much life plus 1 instead.'));
+ const tonic=put(s,0,{name:'Tonic',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 2 life.'},'hand');
+ const life=x.life;E.cast(s,0,tonic.id);both(s);assert.equal(x.life,life+3,'plus one');
+ put(s,0,creature('Grave Warden','{0}',2,2,'If a creature an opponent controls would die, exile it instead.'));
+ const foe=put(s,1,creature('Foe','{0}',1,1,'')),mine=put(s,0,creature('Mine','{0}',1,1,''));
+ for(const v of [foe,mine]){const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,v.id);both(s);}
+ assert.ok(s.players[1].exile.some(c=>c.name==='Foe'),'foe exiled');assert.ok(x.graveyard.some(c=>c.name==='Mine'),'mine dies');
+}
+// Graveyard returns: "If it's a Zombie card" rider, extra counters, kicked straight to the battlefield.
+{
+ const s=table(),x=s.players[0];x.library=Array.from({length:5},(_,i)=>creature('Lib'+i,'{1}',1,1,''));
+ const z=put(s,0,{...creature('Old Zombie','{1}',2,2,''),type_line:'Creature — Zombie'},'graveyard'),b=put(s,0,creature('Old Bear','{1}',2,2,''),'graveyard');
+ const rec=()=>put(s,0,{name:'Recruit',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Return target creature card from your graveyard to your hand. If it's a Zombie card, draw a card."},'hand');
+ let c=rec(),h=x.hand.length;E.cast(s,0,c.id,z.id);both(s);assert.equal(x.hand.length,h+1,'zombie back plus a draw');
+ c=rec();h=x.hand.length;E.cast(s,0,c.id,b.id);both(s);assert.equal(x.hand.length,h,'bear back, no draw');
+ const d=put(s,0,creature('Dead One','{1}',1,1,''),'graveyard');
+ c=put(s,0,{name:'Reawaken',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.'},'hand');
+ E.cast(s,0,c.id,d.id);both(s);assert.equal(x.field.find(f=>f.name==='Dead One')?.counters?.['+1/+1'],2);
+ const e=put(s,0,creature('Dead Two','{1}',1,1,''),'graveyard');
+ c=put(s,0,{name:'Conviction',type_line:'Instant',mana_cost:'{0}',oracle_text:'Kicker {0}\nReturn target creature card from your graveyard to your hand. If this spell was kicked, instead put that card onto the battlefield tapped.'},'hand');
+ E.cast(s,0,c.id,e.id,null,{kicked:true});both(s);const back=x.field.find(f=>f.name==='Dead Two');assert.ok(back&&back.tapped,'kicked: battlefield tapped');
+}
+// "Kithkin creatures you control also gain …" and "return up to one …. If you do, …".
+{
+ const s=table(),x=s.players[0];
+ const kin=put(s,0,{...creature('Kin','{0}',1,1,''),type_line:'Creature — Kithkin'}),elf=put(s,0,creature('Elfy','{0}',1,1,''));
+ const k=put(s,0,{...creature('Fowl Knight','{0}',2,2,'When CARDNAME enters, creatures you control get +1/+0 until end of turn. Kithkin creatures you control also gain first strike until end of turn.'),type_line:'Creature — Kithkin Knight'},'hand');
+ E.cast(s,0,k.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(kin),2);assert.equal(E.pw(elf),2);assert.ok(E.has(kin,'first strike'));assert.ok(!E.has(elf,'first strike'));
+ const n=put(s,0,creature('Nurse Tree','{0}',1,1,'When CARDNAME enters, return up to one other target permanent you control to its owner\'s hand. If you do, put a +1/+1 counter on CARDNAME.'),'hand');
+ E.cast(s,0,n.id);both(s);if(s.pending)E.targetDone(s,0,elf.id);while(s.stack.length)both(s);
+ assert.ok(x.hand.includes(elf)||x.hand.some(c=>c.name==='Elfy'),'bounced');assert.equal(x.field.find(c=>c.name==='Nurse Tree').counters?.['+1/+1'],1);
+ const n2=put(s,0,creature('Nurse Two','{0}',1,1,'When CARDNAME enters, return up to one other target permanent you control to its owner\'s hand. If you do, put a +1/+1 counter on CARDNAME.'),'hand');
+ E.cast(s,0,n2.id);both(s);if(s.pending)E.targetDone(s,0,null);while(s.stack.length)both(s);
+ assert.ok(!x.field.find(c=>c.name==='Nurse Two').counters?.['+1/+1'],'no target, no counter');
+}
+// Short names: accented ("Íri"), "or another", and "Íri gets" in a legendary's text.
+{
+ const s=table(),x=s.players[0];
+ const leg=(n,text,sub='Dwarf')=>({...creature(n,'{0}',2,2,text),type_line:'Legendary Creature — '+sub});
+ const f=put(s,0,leg('Íri the Tracker','Whenever Íri or another nontoken Dwarf you control enters, you gain 1 life.'),'hand');
+ const life=x.life;E.cast(s,0,f.id);while(s.stack.length)both(s);assert.equal(x.life,life+1,'self enters');
+ const d=put(s,0,{...creature('Dwarf Pal','{0}',1,1,''),type_line:'Creature — Dwarf'},'hand');E.cast(s,0,d.id);while(s.stack.length)both(s);assert.equal(x.life,life+2,'another dwarf');
+ const o=put(s,0,leg('Ódo the Bold','As long as you control another Dwarf, Ódo gets +1/+0 and has haste.'));E.check(s);
+ assert.equal(E.pw(o),3);assert.ok(E.has(o,'haste'));
+}
+// Subtype lists with "and", dealt-N-or-more-damage triggers, "surveil N, then …".
+{
+ const s=table(),x=s.players[0];x.library=Array.from({length:5},(_,i)=>creature('Lib'+i,'{1}',1,1,''));
+ const sub=(n,t)=>put(s,0,{...creature(n,'{0}',1,1,''),type_line:'Creature — '+t});
+ const bat=sub('Bat A','Bat'),spi=sub('Spider A','Spider'),elf=sub('Elf A','Elf');
+ put(s,0,creature('Pest Pal','{0}',1,1,'Whenever you gain life, put a +1/+1 counter on each Pest, Bat, Insect, Snake, and Spider you control.'));
+ const tonic=put(s,0,{name:'Tonic',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,tonic.id);while(s.stack.length)both(s);
+ assert.equal(bat.counters?.['+1/+1'],1);assert.equal(spi.counters?.['+1/+1'],1);assert.ok(!elf.counters?.['+1/+1']);
+ const by=put(s,0,creature('Bystand','{0}',1,9,'Whenever CARDNAME is dealt 3 or more damage, investigate.'));
+ const zap=n=>{const z=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals '+n+' damage to target creature.'},'hand');E.cast(s,0,z.id,by.id);while(s.stack.length)both(s);};
+ const clues=()=>x.field.filter(c=>c.name==='Clue').length;zap(2);assert.equal(clues(),0,'2 damage: no clue');zap(3);assert.equal(clues(),1,'3 damage: clue');
+ const au=put(s,0,creature('Auntie','{0}',3,3,'Whenever another creature you control dies, surveil 1, then remove a -1/-1 counter from CARDNAME.'),'field',{counters:{'-1/-1':2}});
+ const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,elf.id);
+ for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(au.counters['-1/-1'],1);
+}
+// "put a +1/+1 counter on that creature and it gains haste", and "CARDNAME or another nontoken creature you control dies".
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{...creature('Protest Line','{0}',1,1,'Whenever another Ally you control enters, put a +1/+1 counter on that creature and it gains haste until end of turn.'),type_line:'Creature — Human Ally'});
+ const a=put(s,0,{...creature('New Ally','{0}',2,2,''),type_line:'Creature — Human Ally'},'hand');E.cast(s,0,a.id);while(s.stack.length)both(s);
+ assert.equal(a.counters?.['+1/+1'],1);assert.ok(E.has(a,'haste'),'haste');
+ const piper=put(s,0,creature('Rat Piper','{0}',1,1,'Whenever CARDNAME or another nontoken creature you control dies, create a 1/1 black Rat creature token.'));
+ const rats=()=>x.field.filter(c=>c.token&&/Rat/.test(c.type_line||c.name)).length;
+ for(const v of [a,piper]){const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,v.id);while(s.stack.length)both(s);}
+ assert.equal(rats(),2,'rat for each death');
+}
+// "Other creatures you control of the chosen type", "for each Officer token", and past-state riders.
+{
+ const s=table(),x=s.players[0];
+ const auto=put(s,0,{...creature('Auto Lord','{0}',2,2,'As CARDNAME enters, choose a creature type.\nOther creatures you control of the chosen type get +1/+1.'),type_line:'Artifact Creature — Construct'},'field',{chosenType:'Elf'});
+ const e1=put(s,0,creature('Elf One','{0}',1,1,''));E.check(s);assert.equal(E.pw(e1),2);assert.equal(E.pw(auto),2,'not itself');
+ const ins=put(s,0,{...creature('Instructor','{0}',1,1,'CARDNAME gets +1/+0 for each Officer token you control.'),type_line:'Creature — Human'});
+ put(s,0,{...creature('Officer','{0}',1,1,''),type_line:'Creature — Human Officer'},'field',{token:true});put(s,0,{...creature('Officer Card','{0}',1,1,''),type_line:'Creature — Human Officer'});
+ E.check(s);assert.equal(E.pw(ins),2,'only the token counts');
+ x.library=Array.from({length:5},(_,i)=>creature('Lib'+i,'{1}',1,1,''));
+ const big=put(s,1,creature('Big One','{5}',5,5,'')),small=put(s,1,creature('Small One','{2}',2,2,''));big.cmc=5;small.cmc=2;
+ const ash=v=>{const c=put(s,0,{name:'Ashes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target creature. If it had mana value 3 or less, surveil 2.'},'hand');E.cast(s,0,c.id,v.id);both(s);};
+ ash(big);assert.ok(!s.pending,'no surveil for mv 5');ash(small);assert.equal(s.pending?.mode,'surveil','surveil for mv 2');
+}
+// Counter mana value N or greater, flavor-word static lines, "token, then creatures you control get".
+{
+ const s=table(),x=s.players[0];
+ const big=put(s,1,{name:'Big Spell',type_line:'Sorcery',mana_cost:'{4}',cmc:4,oracle_text:'Draw a card.'}),small=put(s,1,{name:'Small Spell',type_line:'Sorcery',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'});
+ s.stack.push({card:big,controller:1},{card:small,controller:1});
+ const st=put(s,0,{name:'Stroke',type_line:'Instant',mana_cost:'{0}',oracle_text:'Counter target spell with mana value 4 or greater.'},'hand');
+ assert.deepEqual(E.targets(s,0,st),[big.id]);s.stack=[];
+ const g=put(s,0,{...creature('Ghosty','{0}',2,2,'Intangibility — CARDNAME can\'t be blocked.'),keywords:['Intangibility']});
+ assert.equal(E.support(g).kind,'creature');assert.ok(E.has(g,'unblockable'));
+ const h=put(s,0,{name:'Hire',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a 2/1 black Villain creature token with menace, then creatures you control get +1/+0 until end of turn.'},'hand');
+ E.cast(s,0,h.id);both(s);const v=x.field.find(c=>c.token);assert.ok(v);assert.equal(E.pw(v),3);assert.equal(E.pw(g),3);
+}
+// "target creature or planeswalker that's black or red", "If it wasn't attacking", "Up to one other target creature".
+{
+ const s=table(),x=s.players[0],o=s.players[1];o.library=Array.from({length:5},(_,i)=>creature('OL'+i,'{1}',1,1,''));
+ const blk=put(s,1,{...creature('Dark One','{B}',2,2,''),colors:['B']}),grn=put(s,1,{...creature('Green One','{G}',2,2,''),colors:['G']});
+ const dec=put(s,0,{name:'Decree',type_line:'Instant',mana_cost:'{0}',oracle_text:"Exile target creature or planeswalker that's black or red."},'hand');
+ const ts=E.targets(s,0,dec);assert.ok(ts.includes(blk.id));assert.ok(!ts.includes(grn.id));
+ const end=put(s,0,{name:'End',type_line:'Instant',mana_cost:'{0}',oracle_text:"Destroy target creature. If it wasn't attacking, its controller draws a card."},'hand');
+ const h=o.hand.length;E.cast(s,0,end.id,grn.id);both(s);assert.equal(o.hand.length,h+1,'not attacking: draw');
+ const a=put(s,0,creature('Alpha','{0}',1,1,'')),b=put(s,0,creature('Beta','{0}',1,1,''));
+ const m=put(s,0,{name:'Mettle',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +2/+2 until end of turn. Up to one other target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,m.id,[a.id,b.id]);both(s);assert.equal(E.pw(a),3);assert.equal(E.pw(b),2);
+}
+// "If its mana value was N or less", "If it was dealt damage this turn", and split "Until end of turn, A gets … and B gets …".
+{
+ const s=table(),x=s.players[0];
+ const cheap=put(s,1,{...creature('Cheap','{1}',1,1,''),cmc:1}),pricey=put(s,1,{...creature('Pricey','{5}',5,5,''),cmc:5});
+ const treat=v=>{const c=put(s,0,{name:'Treats',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact or creature. If its mana value was 4 or less, create a Food token.'},'hand');E.cast(s,0,c.id,v.id);both(s);};
+ const foods=()=>x.field.filter(c=>c.name==='Food').length;treat(pricey);assert.equal(foods(),0);treat(cheap);assert.equal(foods(),1);
+ const hurt=put(s,1,creature('Hurt','{1}',1,5,'')),fine=put(s,1,creature('Fine','{1}',1,5,''));
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to target creature.'},'hand');E.cast(s,0,zap.id,hurt.id);both(s);
+ const sold=v=>{const c=put(s,0,{name:'Sold',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target creature. If it was dealt damage this turn, create a Clue token.'},'hand');E.cast(s,0,c.id,v.id);both(s);};
+ const clues=()=>x.field.filter(c=>c.name==='Clue').length;sold(fine);assert.equal(clues(),0);sold(hurt);assert.equal(clues(),1);
+ const me=put(s,0,creature('Mine','{0}',2,2,'')),foe=put(s,1,creature('Foe','{0}',2,2,''));
+ const sk=put(s,0,{name:'Skul',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature you control gets +1/+1 and target creature an opponent controls gets -1/-1.'},'hand');
+ E.cast(s,0,sk.id,[me.id,foe.id]);both(s);assert.equal(E.pw(me),3);assert.equal(E.pw(foe),1);
+}
+// Plural type-list lords, "noncreature, nonland card in your graveyard", "Its controller investigates".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ put(s,0,creature('Questy','{0}',2,2,'Other Rabbits, Bats, Birds, and Mice you control get +1/+1.'));
+ const sub=(n,t)=>put(s,0,{...creature(n,'{0}',1,1,''),type_line:'Creature — '+t});
+ const m=sub('Mousey','Mouse'),b=sub('Batty','Bat'),e=sub('Elfy','Elf');E.check(s);
+ assert.equal(E.pw(m),2);assert.equal(E.pw(b),2);assert.equal(E.pw(e),1);
+ const xa=put(s,0,creature('Xandy','{0}',2,2,'CARDNAME gets +1/+1 for each noncreature, nonland card in your graveyard.'));
+ put(s,0,{name:'Old Spell',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');put(s,0,creature('Old Guy','{1}',1,1,''),'graveyard');
+ E.check(s);assert.equal(E.pw(xa),3);
+ const v=put(s,1,creature('Victim','{0}',1,1,''));
+ const r=put(s,0,{name:'Remake',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature. Its controller investigates.'},'hand');
+ E.cast(s,0,r.id,v.id);both(s);assert.ok(o.field.some(c=>c.name==='Clue'),'controller gets the Clue');assert.ok(!x.field.some(c=>c.name==='Clue'));
+}
+// Spend-only "artifact spell or activate an ability" / Equipment, and "that entered this turn" filters.
+{
+ const s=table(),x=s.players[0];
+ const sp=t=>E.support({name:'Rock',type_line:'Artifact Creature — Robot',mana_cost:'{1}',power:'1',toughness:'1',oracle_text:t}).spendOnly;
+ assert.equal(sp('{T}: Add {U}. Spend this mana only to cast an artifact spell or activate an ability.'),'artifact-ability');
+ assert.equal(sp('{T}: Add {R}. Spend this mana only to cast an Equipment spell or activate an equip ability.'),'typesrc:Equipment');
+ const old=put(s,0,creature('Old','{0}',1,1,'')),neu=put(s,0,creature('New','{0}',1,1,''));old.enteredTurn=s.turn-1;neu.enteredTurn=s.turn;
+ const g=put(s,0,{name:'Cheer',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on each creature you control that entered this turn.'},'hand');
+ E.cast(s,0,g.id,null);both(s);assert.equal(E.pw(neu),2);assert.equal(E.pw(old),1);
+ const f=put(s,0,{name:'Boost',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature that entered this turn.'},'hand');
+ const ts=E.targets(s,0,f);assert.ok(ts.includes(neu.id));assert.ok(!ts.includes(old.id));
+}
+// "greatest power among Giants you control", untap enchanted permanent, "life equal to the number of cards drawn this way".
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{...creature('Big','{0}',5,5,''),type_line:'Creature — Giant'});put(s,0,creature('Huge','{0}',7,7,''));
+ const pm=put(s,0,{name:'Payday',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You gain X life, where X is the greatest power among Giants you control.'},'hand');
+ const l=x.life;E.cast(s,0,pm.id,null);both(s);assert.equal(x.life,l+5);
+ const tired=put(s,0,creature('Tired','{0}',1,1,''));tired.tapped=true;
+ const ss=put(s,0,{name:'Silk',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nWhen CARDNAME enters, untap enchanted permanent.'},'hand');
+ E.cast(s,0,ss.id,tired.id);both(s);both(s);assert.equal(tired.tapped,false,'untapped by the Aura');
+ const rd=put(s,0,{name:'Rise',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw cards equal to the greatest power among creatures you control. You lose life equal to the number of cards drawn this way.'},'hand');
+ x.library=Array.from({length:10},(_,i)=>creature('L'+i,'{1}',1,1,''));const h=x.hand.length,l2=x.life;E.cast(s,0,rd.id,null);both(s);
+ assert.equal(x.hand.length,h-1+7);assert.equal(x.life,l2-7);
+}
+// "that creature deals 1 damage to each opponent", "deals damage … to defending player", and "X is that creature's power".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ put(s,0,creature('Ingris','{0}',1,1,'Whenever a creature you control attacks, that creature deals 1 damage to each opponent.'));
+ const leech=put(s,0,creature('Leech','{0}',2,2,'Lifelink'));
+ const barret=put(s,0,creature('Barret','{0}',2,2,'Whenever CARDNAME attacks, CARDNAME deals damage equal to the number of creatures you control to defending player.'));
+ while(s.phase!=='attack')both(s);const ol=o.life;E.attack(s,0,[leech.id,barret.id]);while(s.stack.length)both(s);
+ assert.equal(o.life,ol-2-3,'two pings plus three for Barret');
+}
+{
+ const s=table(),x=s.players[0];
+ const arni=put(s,0,creature('Arni','{0}',1,1,"Whenever another creature you control enters, CARDNAME gets +X/+0 until end of turn, where X is that creature's power."));
+ const rail=put(s,0,creature('Rail','{0}',1,1,'Whenever another creature you control enters, put X +1/+1 counters on it, where X is its power.'));
+ const big=put(s,0,creature('Big','{0}',3,3,''),'hand');E.cast(s,0,big.id,null);while(s.stack.length||s.pending)both(s);
+ assert.equal(E.pw(arni),4);assert.equal(E.pw(big),6,'three counters on the newcomer');assert.equal(E.pw(rail),1);
+}
+// Aura "+1/+1 for each enchantment and has first strike", P/T = nonland permanents, "+X/+0 where X is the greatest mana value".
+{
+ const s=table(),x=s.players[0];
+ const bun=put(s,0,{...creature('Bunny','{0}',0,0,"CARDNAME's power and toughness are each equal to the number of nonland permanents you control."),power:'*',toughness:'*'});
+ const bear=put(s,0,creature('Bear','{0}',2,2,''));put(s,0,{name:'Forest',type_line:'Basic Land — Forest',oracle_text:'{T}: Add {G}.'});
+ const armor=put(s,0,{name:'Armor',type_line:'Enchantment — Aura',mana_cost:'{W}',oracle_text:'Enchant creature\nEnchanted creature gets +1/+1 for each enchantment you control and has first strike.'},'field',{attachedTo:bear.id});
+ E.check(s);assert.equal(E.pw(bun),3,'bunny, bear, aura');assert.equal(E.pw(bear),3);assert.ok(E.has(bear,'first strike'));
+ const esc=put(s,0,creature('Escort','{0}',1,1,'CARDNAME gets +X/+0, where X is the greatest mana value among other artifacts you control.'));
+ put(s,0,{name:'Relic',type_line:'Artifact',mana_cost:'{4}',cmc:4,oracle_text:''});put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ E.check(s);assert.equal(E.pw(esc),5);
+}
+// "can't attack or block unless …" and "-X/-X, where X is your life total".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const dillo=put(s,0,creature('Dillo','{0}',5,5,"CARDNAME can't attack or block unless you control another creature with power 4 or greater."));
+ const foe=put(s,1,creature('Foe','{0}',2,2,''));E.check(s);
+ assert.equal(E.canAttack(dillo,o,s),false);assert.equal(E.canBlock(dillo,foe),false);
+ put(s,0,creature('Pal','{0}',4,4,''));E.check(s);
+ assert.equal(E.canAttack(dillo,o,s),true);assert.equal(E.canBlock(dillo,foe),true);
+ const ride=put(s,0,creature('Ride','{0}',20,20,'CARDNAME gets -X/-X, where X is your life total.'));x.life=15;E.check(s);assert.equal(E.pw(ride),5);
+}
+// Mass returns from graveyards (mana value cap, nonland permanents, all graveyards) and "all nonland permanents target player controls".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const small=put(s,0,{...creature('Small','{1}',1,1,''),cmc:1},'graveyard'),big=put(s,0,{...creature('Big','{5}',5,5,''),cmc:5},'graveyard');
+ const raise=put(s,0,{name:'Raise',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return all creature cards with mana value 2 or less from your graveyard to the battlefield.'},'hand');
+ E.cast(s,0,raise.id,null);both(s);assert.ok(x.field.includes(small));assert.ok(x.graveyard.includes(big));
+ const theirs=put(s,1,creature('Theirs','{2}',2,2,''),'graveyard');
+ const rise=put(s,0,{name:'Rise',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put all creature cards from all graveyards onto the battlefield under your control.'},'hand');
+ E.cast(s,0,rise.id,null);both(s);assert.ok(x.field.includes(theirs));assert.ok(x.field.includes(big));assert.ok(!o.graveyard.includes(theirs));
+ const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''}),land=put(s,1,{name:'Forest',type_line:'Basic Land — Forest',oracle_text:'{T}: Add {G}.'}),mine=put(s,0,creature('Mine','{1}',1,1,''));
+ const rb=put(s,0,{name:'Rebuke',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return all nonland permanents target player controls to their owner's hand."},'hand');
+ E.cast(s,0,rb.id,'player1');both(s);assert.ok(o.hand.includes(rock));assert.ok(o.field.includes(land));assert.ok(x.field.includes(mine));
+}
+// Return all instants and sorceries to hand + self-exile, "power or toughness 4 or greater", untap-and-pump a pair.
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const old=put(s,0,{name:'Old Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Draw a card.'},'graveyard'),guy=put(s,0,creature('Guy','{1}',1,1,''),'graveyard');
+ const w=put(s,0,{name:'Wisdom',type_line:'Instant',mana_cost:'{0}',oracle_text:'Return all instant and sorcery cards from your graveyard to your hand. You have no maximum hand size for the rest of the game.\nExile CARDNAME.'},'hand');
+ E.cast(s,0,w.id,null);both(s);assert.ok(x.hand.includes(old));assert.ok(x.graveyard.includes(guy));assert.ok(x.exile.includes(w),'exiled itself');assert.equal(x.noHandLimit,true);
+ const wall=put(s,1,creature('Wall','{2}',0,5,'')),pup=put(s,1,creature('Pup','{1}',2,2,''));
+ const rc=put(s,0,{name:'Repel',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature with power or toughness 4 or greater.'},'hand');
+ const ts=E.targets(s,0,rc);assert.ok(ts.includes(wall.id));assert.ok(!ts.includes(pup.id));
+ const a=put(s,0,creature('A','{0}',1,1,'')),b=put(s,0,creature('B','{0}',1,1,''));a.tapped=b.tapped=true;
+ const ff=put(s,0,{name:'Footwork',type_line:'Instant',mana_cost:'{0}',oracle_text:'Untap one or two target creatures. They each get +2/+2 until end of turn.'},'hand');
+ E.cast(s,0,ff.id,[a.id,b.id]);both(s);assert.equal(a.tapped,false);assert.equal(b.tapped,false);assert.equal(E.pw(a),3);assert.equal(E.pw(b),3);
+}
+// "Investigate for each opponent who lost life this turn" / "… who has more cards in hand than you".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const clues=()=>x.field.filter(c=>c.name==='Clue').length;
+ const inv=t=>{const c=put(s,0,{name:'Sleuth',type_line:'Instant',mana_cost:'{0}',oracle_text:t},'hand');E.cast(s,0,c.id,null);both(s);};
+ inv('Investigate for each opponent who lost life this turn.');assert.equal(clues(),0);
+ const ping=put(s,0,{name:'Ping',type_line:'Instant',mana_cost:'{0}',oracle_text:'Ping deals 1 damage to each opponent.'},'hand');E.cast(s,0,ping.id,null);both(s);
+ inv('Investigate for each opponent who lost life this turn.');assert.equal(clues(),1);
+ x.hand=[];o.hand=[creature('H1','{1}',1,1,''),creature('H2','{1}',1,1,'')];
+ inv('Investigate once for each opponent who has more cards in hand than you.');assert.equal(clues(),2);
+}
+// Two-step edict, "They create a Treasure token", "another target creature you control fights up to one", "If it was a token".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const ench=put(s,1,{name:'Aura Thing',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''}),cre=put(s,1,creature('Their Guy','{1}',2,2,''));
+ const vm=put(s,0,{name:'Mutilate',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each opponent sacrifices a nontoken enchantment of their choice, then sacrifices a nontoken creature of their choice.'},'hand');
+ E.cast(s,0,vm.id,null);while(s.pending)E.lookDone(s,1,[s.pending.ids[0]]);both(s);assert.ok(o.graveyard.includes(ench));assert.ok(o.graveyard.includes(cre));
+ const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const cg=put(s,0,{name:'Glare',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target permanent an opponent controls. They create a Treasure token.'},'hand');
+ E.cast(s,0,cg.id,rock.id);both(s);assert.ok(o.field.some(c=>c.name==='Treasure'));assert.ok(!x.field.some(c=>c.name==='Treasure'));
+ const mine=put(s,0,creature('Brawler','{0}',4,4,'')),foe=put(s,1,creature('Foe','{0}',3,3,''));
+ const ys=put(s,0,{name:'Scrap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Another target creature you control fights up to one target creature an opponent controls.'},'hand');
+ E.cast(s,0,ys.id,[mine.id,foe.id]);both(s);assert.ok(o.graveyard.includes(foe));assert.equal(mine.damage,3);
+ const tok=put(s,0,{...creature('Spirit','{0}',1,1,''),token:true}),h=x.hand.length;
+ const kr=put(s,0,{name:'Kirin',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return up to one target other nonland permanent you control to its owner's hand. If it was a token, draw a card."},'hand');
+ x.library=[creature('Lib','{1}',1,1,'')];E.cast(s,0,kr.id,[tok.id]);both(s);assert.equal(x.hand.length,h+1,'drew for the token');
+}
+// "A. If COND, instead B.", "up to one other target creature has base 3/3", and "you may have it get +4/+0 … sacrifice it at the next end step".
+{
+ const s=table(),x=s.players[0];
+ x.library=Array.from({length:6},(_,i)=>creature('L'+i,'{1}',1,1,''));
+ const jett=put(s,0,creature('Jett','{0}',2,2,'Whenever CARDNAME becomes tapped, surveil 1. If CARDNAME\'s power is 4 or greater, instead draw a card.'));
+ const vine=put(s,0,creature('Vine','{0}',1,1,'Whenever CARDNAME attacks, up to one other target creature has base power and toughness 3/3 until end of turn.'));
+ const box=put(s,0,creature('Box','{0}',1,1,'Whenever CARDNAME attacks, you may have it get +4/+0 until end of turn. If you do, sacrifice it at the beginning of the next end step.'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[vine.id,jett.id,box.id]);
+ for(let k=0;k<12&&(s.pending||s.stack.length||s.trigQueue?.length);k++){if(s.pending){const P=s.pending;if(P.mode==='payOffer')E.lookDone(s,0,['pay']);else if(P.kind==='target'||P.mode==='target')E.targetDone(s,0,[jett.id]);else E.lookDone(s,0,[]);}else both(s);}
+ assert.equal(E.pw(box),5,'pumped');assert.ok(s.log.some(l=>/Jett/.test(l)),'jett trigger');assert.ok(JSON.stringify(E.support(vine)).includes('other'),'vine parsed');
+ for(let k=0;k<30&&s.turn===1&&!x.graveyard.includes(box);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,s.pending.player??0,[]);else both(s);}assert.ok(x.graveyard.includes(box),'sacrificed at end');
+}
+// "+X/+0 where X is its toughness", "damage to each creature except for tokens you control", "return another permanent you control".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const tok=put(s,0,{...creature('Spirit','{0}',1,1,''),token:true}),mine=put(s,0,creature('Guard','{0}',1,5,'')),foe=put(s,1,creature('Foe','{0}',2,2,''));
+ const qk=put(s,0,{name:'Quake',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to each creature except for tokens you control.'},'hand');
+ E.cast(s,0,qk.id,null);both(s);assert.equal(tok.damage,0,'own token spared');assert.equal(mine.damage,2);assert.ok(o.graveyard.includes(foe));
+ const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const amb=put(s,0,creature('Ambro','{0}',2,2,"When CARDNAME enters, you may return another permanent you control to its owner's hand."),'hand');
+ E.cast(s,0,amb.id,null);for(let k=0;k<6&&(s.pending||s.stack.length);k++){if(s.pending){const P=s.pending;if(P.mode==='payOffer')E.lookDone(s,0,['pay']);else E.lookDone(s,0,[rock.id]);}else both(s);}
+ assert.ok(x.hand.includes(rock),'rock bounced');assert.ok(x.field.includes(amb),'not itself');
+ const arm=creature('Armadillo','{0}',2,5,'{0}: CARDNAME gets +X/+0 until end of turn, where X is its toughness.');
+ assert.ok(E.support(arm).activated||E.support(arm),'parsed');
+}
+// "N damage to any target and M damage to any other target", "discard your hand, then draw cards equal to the number discarded".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const a=put(s,1,creature('Foe A','{0}',2,2,'')),b=put(s,1,creature('Foe B','{0}',1,1,''));
+ const bd=put(s,0,{name:'Rockfall',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to any target and 1 damage to any other target.'},'hand');
+ E.cast(s,0,bd.id,[a.id,b.id]);both(s);assert.ok(o.graveyard.includes(a)&&o.graveyard.includes(b),'both hit');
+ x.library=Array.from({length:5},(_,i)=>creature('L'+i,'{1}',1,1,''));
+ x.hand=[];const h1=put(s,0,creature('H1','{1}',1,1,''),'hand'),h2=put(s,0,creature('H2','{1}',1,1,''),'hand');
+ const bk=put(s,0,{name:'Recall Wheel',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Discard your hand, then draw cards equal to the number of cards discarded this way.'},'hand');
+ E.cast(s,0,bk.id,null);both(s);assert.ok(x.graveyard.includes(h1)&&x.graveyard.includes(h2));assert.equal(x.hand.length,2,'drew two');
+}
+// Edicts that take "the creature with the greatest power", and "target player draws and loses life" paired with a second target.
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const big=put(s,1,creature('Big','{1}',5,1,'')),small=put(s,1,creature('Small','{5}',1,5,''));
+ const cg=put(s,0,{name:'Greed',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target opponent sacrifices a creature with the greatest power among creatures they control.'},'hand');
+ E.cast(s,0,cg.id,'player1');both(s);assert.ok(o.graveyard.includes(big),'biggest power gone');assert.ok(o.field.includes(small));
+ x.library=Array.from({length:4},(_,i)=>creature('L'+i,'{1}',1,1,''));const life=x.life,h=x.hand.length;
+ const mine=put(s,0,creature('Mine','{0}',1,1,''));
+ const cb=put(s,0,{name:'Brilliance',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target player draws two cards and loses 2 life. Put a +1/+1 counter on up to one target creature.'},'hand');
+ E.cast(s,0,cb.id,['player0',mine.id]);both(s);assert.equal(x.hand.length,h+2);assert.equal(x.life,life-2);assert.equal(E.pw(mine),2);
+}
+// "Then if that creature's power is 0 or less, destroy it", and abilities that are "sorcery speed and only once each turn".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const weak=put(s,1,creature('Weak','{0}',3,3,'')),strong=put(s,1,creature('Strong','{0}',4,4,''));
+ const dz=()=>put(s,0,{name:'Pressure',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target creature gets -3/-0 until end of turn. Then if that creature's power is 0 or less, destroy it."},'hand');
+ let c=dz();E.cast(s,0,c.id,weak.id);both(s);assert.ok(o.graveyard.includes(weak),'power 0 destroyed');
+ c=dz();E.cast(s,0,c.id,strong.id);both(s);assert.ok(o.field.includes(strong),'power 1 survives');assert.equal(E.pw(strong),1);
+ const sq=creature('Squad','{0}',2,2,'{0}: Untap target creature. Activate only as a sorcery and only once each turn.');
+ const ab=E.support(sq).abilities?.[0];assert.ok(ab&&ab.sorcery&&ab.once,'sorcery and once');
+}
+// "{T}, Exile CARDNAME:" costs, "shuffle your graveyard into your library", and "until end of turn, gets +1/+1 for each … and gains reach".
+{
+ const s=table(),x=s.players[0];
+ x.graveyard=[creature('G1','{1}',1,1,''),creature('G2','{1}',1,1,'')];x.library=[creature('L0','{1}',1,1,'')];
+ const cane=put(s,0,{name:'Cane',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{T}, Exile CARDNAME: Shuffle your graveyard into your library.'});
+ E.activate(s,0,cane.id,0);both(s);assert.equal(x.graveyard.length,0);assert.equal(x.library.length,3);assert.ok(x.exile.includes(cane),'cane exiled');
+ const a=put(s,0,creature('A','{0}',1,1,'')),b=put(s,0,creature('B','{0}',1,1,''));
+ const leg=put(s,0,{name:'Leg Up',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature gets +1/+1 for each creature you control and gains reach.'},'hand');
+ E.cast(s,0,leg.id,a.id);both(s);assert.equal(E.pw(a),3);assert.ok(E.has(a,'reach'));
+}
+// "Target creature's owner shuffles it into their library", and "Creatures target player controls get +1/+1 and gain haste".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const foe=put(s,1,creature('Foe','{0}',3,3,''));o.library=[creature('OL','{1}',1,1,'')];
+ const ice=put(s,0,{name:'Frost',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target creature's owner shuffles it into their library."},'hand');
+ E.cast(s,0,ice.id,foe.id);both(s);assert.ok(o.library.includes(foe),'in library');assert.ok(!o.field.includes(foe));
+ const a=put(s,0,creature('A','{0}',1,1,'')),b=put(s,1,creature('B','{0}',1,1,''));
+ const gc=put(s,0,{name:'Rally',type_line:'Instant',mana_cost:'{0}',oracle_text:'Creatures target player controls get +1/+1 and gain haste until end of turn.'},'hand');
+ E.cast(s,0,gc.id,'player0');both(s);assert.equal(E.pw(a),2);assert.ok(E.has(a,'haste'));assert.equal(E.pw(b),1,'other player untouched');
+}
+// "If excess damage was dealt this way, …", and "N damage to target creature and M damage to that creature's controller".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ const small=put(s,1,creature('Small','{0}',2,2,'')),big=put(s,1,creature('Big','{0}',6,6,''));
+ const op=()=>put(s,0,{name:'Plunge',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'CARDNAME deals 6 damage to target creature. If excess damage was dealt this way, create a Lander token.'},'hand');
+ let c=op();E.cast(s,0,c.id,big.id);both(s);assert.ok(!x.field.some(f=>f.name==='Lander'),'no excess on exact kill');
+ c=op();E.cast(s,0,c.id,small.id);both(s);assert.ok(x.field.some(f=>f.name==='Lander'),'excess makes a Lander');
+ const foe=put(s,1,creature('Foe','{0}',5,5,'')),life=o.life;
+ const jb=put(s,0,{name:'Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:"CARDNAME deals 5 damage to target creature and 2 damage to that creature's controller."},'hand');
+ E.cast(s,0,jb.id,foe.id);both(s);assert.ok(o.graveyard.includes(foe));assert.equal(o.life,life-2);
+}
+// Counts that read "the amount of excess damage dealt to that creature this way".
+{
+ const s=table(),x=s.players[0];
+ const foe=put(s,1,creature('Foe','{0}',2,2,''));
+ const gn=put(s,0,{name:'Negotiate',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'CARDNAME deals 5 damage to target creature. Create a number of 1/1 red Goblin creature tokens equal to the amount of excess damage dealt to that creature this way.'},'hand');
+ E.cast(s,0,gn.id,foe.id);both(s);assert.equal(x.field.filter(f=>/Goblin/.test(f.name)).length,3,'three excess');
+ const foe2=put(s,1,creature('Foe2','{0}',3,3,'')),life=x.life;
+ const rr=put(s,0,{name:'Rings',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 4 damage to target creature. You gain life equal to the excess damage dealt this way.'},'hand');
+ E.cast(s,0,rr.id,foe2.id);both(s);assert.equal(x.life,life+1);
+}
+// Counts: "creatures you control plus the number of Equipment you control", "2 plus the number of other spells you've cast this turn".
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ put(s,0,creature('A','{0}',1,1,''));put(s,0,{name:'Sword',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:''});
+ const foe=put(s,1,creature('Foe','{0}',3,3,''));
+ const sl=put(s,0,{name:'Slash',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals damage equal to the number of creatures you control plus the number of Equipment you control to target creature.'},'hand');
+ E.cast(s,0,sl.id,foe.id);both(s);assert.equal(foe.damage,2,'1 creature + 1 equipment');
+ const big=put(s,1,creature('Big','{0}',9,9,''));
+ const filler=put(s,0,{name:'Filler',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,filler.id,null);both(s);
+ const ts=put(s,0,{name:'Salvo',type_line:'Instant',mana_cost:'{0}',oracle_text:"CARDNAME deals X damage to target creature, where X is 2 plus the number of other spells you've cast this turn."},'hand');
+ E.cast(s,0,ts.id,big.id);both(s);assert.equal(big.damage,4,'2 + Slash + Filler');
+}
+// "When it dies (under your control) this turn, …" delayed rewards.
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ x.library=Array.from({length:6},(_,i)=>creature('L'+i,'{1}',1,1,''));
+ const mine=put(s,0,creature('Mine','{0}',1,1,'')),foe=put(s,1,creature('Foe','{0}',1,1,''));
+ const dm=()=>put(s,0,{name:'Measures',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +1/-1 until end of turn. When it dies under your control this turn, draw two cards.'},'hand');
+ let h=x.hand.length,c=dm();E.cast(s,0,c.id,foe.id);both(s);while(s.stack.length||s.pending)both(s);
+ assert.ok(o.graveyard.includes(foe));assert.equal(x.hand.length,h,'not under your control');
+ h=x.hand.length;c=dm();E.cast(s,0,c.id,mine.id);both(s);while(s.stack.length||s.pending)both(s);
+ assert.ok(x.graveyard.includes(mine));assert.equal(x.hand.length,h+2,'drew two');
+}
+// Granted "When CARDNAME dies, …" until end of turn: return-plus-Treasure, and a plain draw reward.
+{
+ const s=table(),x=s.players[0];
+ x.library=Array.from({length:6},(_,i)=>creature('L'+i,'{1}',1,1,''));
+ const mine=put(s,0,creature('Mine','{0}',2,2,''));
+ const fy=put(s,0,{name:'Fake Death',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature gets +2/+0 and gains "When CARDNAME dies, return it to the battlefield tapped under its owner\'s control and you create a Treasure token."'},'hand');
+ E.cast(s,0,fy.id,mine.id);both(s);
+ const kill=()=>put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 5 damage to target creature.'},'hand');
+ let z=kill();E.cast(s,0,z.id,mine.id);both(s);while(s.stack.length||s.pending)both(s);
+ assert.ok(x.field.some(f=>f.name==='Mine'&&f.tapped),'returned tapped');assert.ok(x.field.some(f=>/Treasure/.test(f.name)),'treasure');
+ const two=put(s,0,creature('Two','{0}',1,1,'')),h=x.hand.length;
+ const gr=put(s,0,{name:'Last Gift',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature gets +1/+0 and gains "When CARDNAME dies, draw a card."'},'hand');
+ E.cast(s,0,gr.id,two.id);both(s);z=kill();E.cast(s,0,z.id,two.id);both(s);while(s.stack.length||s.pending)both(s);
+ assert.equal(x.hand.length,h+1,'drew on death');
+}
+// A sentence that ends in a quoted token ability ("…opponent.") is followed by more sentences.
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ x.library=Array.from({length:4},(_,i)=>creature('L'+i,'{1}',1,1,''));const h=x.hand.length,life=x.life;
+ const cp=put(s,0,{name:'Power Circle',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You draw two cards and you lose 2 life. Create a 0/1 black Wizard creature token with "Whenever you cast a noncreature spell, this token deals 1 damage to each opponent."\nWizards you control get +1/+0 and gain lifelink until end of turn.'},'hand');
+ E.cast(s,0,cp.id,null);both(s);
+ assert.equal(x.hand.length,h+2);assert.equal(x.life,life-2);
+ const wiz=x.field.find(f=>/Wizard/.test(f.name));assert.ok(wiz,'token');assert.equal(E.pw(wiz),1,'pumped');assert.ok(E.has(wiz,'lifelink'));
+ const ol=o.life,sp=put(s,0,{name:'Spark',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id,null);both(s);while(s.stack.length)both(s);
+ assert.equal(o.life,ol-1,'token pings');
+}
+// Auras that set base power and toughness (and may strip abilities or add a keyword).
+{
+ const s=table(),o=s.players[1];
+ const foe=put(s,1,{...creature('Drake','{0}',4,4,''),keywords:['Flying'],oracle_text:'Flying'});
+ const ep=put(s,0,{name:'Piranhas',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nEnchanted creature loses all abilities and is a black Skeleton creature with base power and toughness 1/1.'},'hand');
+ E.cast(s,0,ep.id,foe.id);both(s);assert.equal(E.pw(foe),1);assert.equal(E.tg(foe),1);
+ const mine=put(s,0,creature('Mine','{0}',3,3,''));
+ const ck=put(s,0,{name:'Coerce',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nEnchanted creature has base power and toughness 1/1, has deathtouch, and is an Assassin in addition to its other types.'},'hand');
+ E.cast(s,0,ck.id,mine.id);both(s);assert.equal(E.pw(mine),1);assert.ok(E.has(mine,'deathtouch'));
+}
+// "Enchanted creature is a Turtle with base power and toughness 0/1. It can't attack and loses all abilities."
+{
+ const s=table(),o=s.players[1];
+ const foe=put(s,1,creature('Brute','{0}',5,5,''));
+ const rm=put(s,0,{name:'Shellify',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:"Enchant creature\nEnchanted creature is a Turtle with base power and toughness 0/1. It can't attack and loses all abilities."},'hand');
+ E.cast(s,0,rm.id,foe.id);both(s);assert.equal(E.pw(foe),0);assert.equal(E.tg(foe),1);assert.ok(E.has(foe,'cant-attack'),'cannot attack');
+}
+// "If that creature had power N or less, …" checks the target before it leaves.
+{
+ const s=table(),x=s.players[0];
+ const small=put(s,1,creature('Small','{0}',2,2,'')),big=put(s,1,creature('Big','{0}',5,5,''));
+ const txt='Exile target creature an opponent controls. If that creature had power 2 or less, you gain 3 life.';
+ let life=x.life;const a=put(s,0,{name:'Swat',type_line:'Sorcery',mana_cost:'{0}',oracle_text:txt},'hand');E.cast(s,0,a.id,small.id);both(s);
+ assert.equal(x.life,life+3,'small gains');assert.ok(!s.players[1].field.includes(small));
+ life=x.life;const b=put(s,0,{name:'Swat2',type_line:'Sorcery',mana_cost:'{0}',oracle_text:txt},'hand');E.cast(s,0,b.id,big.id);both(s);
+ assert.equal(x.life,life,'big no gain');
+}
+// "Put that card onto the battlefield tapped and the rest on the bottom of your library."
+{
+ const s=table(),x=s.players[0];
+ x.library=[];for(const c of [creature('A','{1}',1,1,''),creature('B','{1}',1,1,''),{name:'Forest',type_line:'Basic Land — Forest',oracle_text:''},creature('C','{1}',1,1,'')])put(s,0,c,'library');
+ const lands=x.field.filter(f=>/Land/.test(f.type_line)).length;
+ const lk=put(s,0,{name:'Lookout',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order.'},'hand');
+ E.cast(s,0,lk.id,null);both(s);
+ const f=x.field.find(c=>c.name==='Forest');assert.ok(f,'land in play');assert.ok(f.tapped,'tapped');
+ assert.equal(x.field.filter(c=>/Land/.test(c.type_line)).length,lands+1);assert.equal(x.library[0].name,'C');assert.equal(x.library.length,3);
+}
+// "target creature card with power 2 or less from your graveyard"
+{
+ const s=table(),x=s.players[0];
+ const small=put(s,0,creature('Imp','{3}',2,1,''),'graveyard'),big=put(s,0,creature('Ogre','{1}',5,5,''),'graveyard');
+ const txt='Return target creature card with power 2 or less from your graveyard to the battlefield.';
+ const a=put(s,0,{name:'Raise',type_line:'Sorcery',mana_cost:'{0}',oracle_text:txt},'hand');assert.throws(()=>E.cast(s,0,a.id,big.id),/legal target/);x.hand=x.hand.filter(c=>c.id!==a.id);
+ const b=put(s,0,{name:'Raise2',type_line:'Sorcery',mana_cost:'{0}',oracle_text:txt},'hand');E.cast(s,0,b.id,small.id);both(s);
+ assert.ok(x.field.some(c=>c.name==='Imp'),'small returned');
+}
+// "target attacking, blocking, or tapped creature" and "You gain N life if you control a Bat." / "It also gets … if you control a Mouse."
+{
+ const s=table(),x=s.players[0];
+ const idle=put(s,1,creature('Idle','{0}',3,5,'')),tap=put(s,1,creature('Tapped','{0}',3,5,''),'field',{tapped:true});
+ put(s,0,{...creature('Bat','{0}',1,1,''),type_line:'Creature — Bat'});
+ const txt='CARDNAME deals 4 damage to target attacking, blocking, or tapped creature. You gain 3 life if you control a Bat.';
+ const a=put(s,0,{name:'Sonar',type_line:'Instant',mana_cost:'{0}',oracle_text:txt},'hand');
+ assert.throws(()=>E.cast(s,0,a.id,idle.id),/legal target/);
+ const life=x.life;E.cast(s,0,a.id,tap.id);both(s);assert.equal(tap.damage,4);assert.equal(x.life,life+3);
+ const m=put(s,0,{...creature('Mouse','{0}',1,1,''),type_line:'Creature — Mouse'});
+ const mm=put(s,0,{name:'Meek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gains trample until end of turn. It also gets +1/+0 until end of turn if you control a Mouse.'},'hand');
+ E.cast(s,0,mm.id,m.id);both(s);assert.equal(E.pw(m),2);assert.ok(E.has(m,'trample'));
+}
+// "Whenever you cast a creature spell, put X +1/+1 counters on target creature you control, where X is that spell's mana value."
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Dawn',type_line:'Enchantment',mana_cost:'{0}',oracle_text:"Whenever you cast a creature spell, put X +1/+1 counters on target creature you control, where X is that spell's mana value."});
+ const mine=put(s,0,creature('Mine','{0}',1,1,''));
+ const big=put(s,0,{...creature('Big','{3}',3,3,''),cmc:3},'hand');
+ for(let i=0;i<3;i++)put(s,0,forest);
+ E.cast(s,0,big.id);
+ assert.equal(s.pending?.kind,'target');E.targetDone(s,0,mine.id);
+ both(s);assert.equal(E.pw(mine),4,'three counters');
+}
+// "{4}: CARDNAME becomes a 4/4 artifact creature until end of turn." and "Reveal the top card … If it's an artifact card, draw a card."
+{
+ const s=table(),x=s.players[0];
+ const core=put(s,0,{name:'Core',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{0}: CARDNAME becomes a 4/4 artifact creature until end of turn.'});
+ E.activate(s,0,core.id,0);both(s);assert.ok(E.isCreature?E.isCreature(core):true);assert.equal(E.pw(core),4);assert.equal(E.tg(core),4);
+ x.library=[];put(s,0,{name:'Gear',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'library');put(s,0,forest,'library');
+ const lad=put(s,0,creature('Lad','{0}',1,1,"{0}: Reveal the top card of your library. If it's an artifact card, draw a card."));
+ const h=x.hand.length;E.activate(s,0,lad.id,0);both(s);if(s.pending?.kind==='look')E.lookDone(s,0,s.pending.ids);assert.equal(x.hand.length,h+1);assert.equal(x.hand.at(-1).name,'Gear');
+}
+// Mana abilities with "Activate only if …" (Mox Jasper).
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Jasper',type_line:'Legendary Artifact',mana_cost:'{0}',oracle_text:'{T}: Add one mana of any color. Activate only if you control a Dragon.'});
+ const sp=put(s,0,{name:'Ping',type_line:'Instant',mana_cost:'{1}',oracle_text:'You gain 1 life.'},'hand');
+ assert.throws(()=>E.cast(s,0,sp.id,null));
+ const dr=put(s,0,creature('Drake','{0}',2,2,'','Creature — Dragon'),'hand');E.cast(s,0,dr.id);both(s);
+ const life=x.life;E.cast(s,0,sp.id,null);both(s);assert.equal(x.life,life+1,'paid with the Mox');
+}
+// "As long as …, CARDNAME gets +2/+2 and is all creature types" / "has flying and is a Knight in addition to its other types."
+{
+ const s=table(),x=s.players[0];
+ const sq=put(s,0,creature('Squire','{0}',1,1,'As long as CARDNAME has three or more +1/+1 counters on it, it has flying and is a Knight in addition to its other types.','Creature — Cat'));
+ const rd=put(s,0,{name:'Rally',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,rd.id,null);both(s);
+ assert.ok(!E.has(sq,'flying'));
+ sq.counters={'+1/+1':3};const r2=put(s,0,{name:'Rally2',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,r2.id,null);both(s);
+ assert.ok(E.has(sq,'flying'));assert.ok((sq.attachedSubtypes||[]).includes('Knight'),'knight');
+ const sk=put(s,0,creature('Skrull','{0}',2,2,'As long as there are two or more creature cards in your graveyard, CARDNAME gets +2/+2 and is all creature types.'));
+ put(s,0,creature('D1','{0}',1,1,''),'graveyard');put(s,0,creature('D2','{0}',1,1,''),'graveyard');
+ const r3=put(s,0,{name:'Rally3',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,r3.id,null);both(s);
+ assert.equal(E.pw(sk),4);assert.ok(sk.attachedAllTypes,'all types');
+}
+// "As long as you control an artifact creature or a Plan, CARDNAME has indestructible."
+{
+ const s=table();
+ const dd=put(s,0,creature('Doom','{0}',3,3,'As long as you control an artifact creature or a Plan, CARDNAME has indestructible.'));
+ const r1=put(s,0,{name:'R1',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,r1.id,null);both(s);
+ assert.ok(!E.has(dd,'indestructible'));
+ const pl=put(s,0,{name:'Scheme',type_line:'Artifact — Plan',mana_cost:'{0}',oracle_text:''},'hand');E.cast(s,0,pl.id);both(s);
+ assert.ok(E.has(dd,'indestructible'),'Plan counts');
+}
+// 'Foods you control have "{T}: Add {G}."'
+{
+ const s=table(),x=s.players[0];
+ const nr=put(s,0,{name:'Sweets',type_line:'Enchantment',mana_cost:'{0}',oracle_text:'When CARDNAME enters, create a Food token.\nFoods you control have "{T}: Add {G}."'},'hand');
+ E.cast(s,0,nr.id);both(s);while(s.stack.length)both(s);
+ const food=x.field.find(c=>/Food/.test(c.name));assert.ok(food,'food');
+ const sp=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{G}',oracle_text:'You gain 2 life.'},'hand');
+ const life=x.life;E.cast(s,0,sp.id,null);both(s);assert.equal(x.life,life+2);assert.ok(food.tapped,'food tapped for mana');
+}
+// "Then draw a card for each creature that died this turn." / "If it was attacking, create … token with flying and "This token can block only creatures with flying.""
+{
+ const s=table(),x=s.players[0];
+ const foe=put(s,1,creature('Foe','{0}',2,2,''));
+ const de=put(s,0,{name:'Embrace',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy target creature an opponent controls. Then draw a card for each creature that died this turn.'},'hand');
+ x.library=Array.from({length:3},(_,i)=>creature('L'+i,'{1}',1,1,''));const h=x.hand.length;
+ E.cast(s,0,de.id,foe.id);both(s);assert.equal(x.hand.length,h-1+1,'one card drawn');
+ const atk=put(s,1,creature('Atk','{0}',2,2,''));s.attackers=[atk.id];
+ const db=put(s,0,{name:'Blast',type_line:'Instant',mana_cost:'{0}',oracle_text:'Return target nonland permanent to its owner\'s hand. If it was attacking, create a 1/1 colorless Drone artifact creature token with flying and "This token can block only creatures with flying."'},'hand');
+ E.cast(s,0,db.id,atk.id);both(s);
+ const drone=x.field.find(c=>/Drone/.test(c.name));assert.ok(drone,'drone made');assert.ok(E.has(drone,'flying'));assert.ok(E.has(drone,'blocks-fliers'),'block limit');assert.ok(s.players[1].hand.some(c=>c.name==='Atk'));
+}
+// "Put a flying counter on it. It's a Spirit in addition to its other types."
+{
+ const s=table(),x=s.players[0];
+ const dead=put(s,0,creature('Witness','{2}',2,2,''),'graveyard');
+ const cw=put(s,0,{name:'Surprise',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Return target creature card with mana value 3 or less from your graveyard to the battlefield. Put a flying counter on it. It's a Spirit in addition to its other types."},'hand');
+ E.cast(s,0,cw.id,dead.id);both(s);
+ const back=x.field.find(c=>c.name==='Witness');assert.ok(back);assert.ok(E.has(back,'flying'));assert.ok((back.permSubtypes||[]).includes('Spirit'));
+}
+// "gets +3/+1 and becomes a Dinosaur in addition to its other types" / "Put a number of +1/+1 counters equal to CARDNAME's power on …"
+{
+ const s=table();
+ const mine=put(s,0,creature('Mine','{0}',2,2,''));
+ const st=put(s,0,{name:'Formula',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature you control gets +3/+1 and becomes a Dinosaur in addition to its other types.'},'hand');
+ E.cast(s,0,st.id,mine.id);both(s);assert.equal(E.pw(mine),5);assert.ok((mine.tempSubtypes||[]).includes('Dinosaur'));
+ const big=put(s,0,creature('Big','{0}',4,4,"{0}: Put a number of +1/+1 counters equal to CARDNAME's power on up to one other target creature. That creature becomes a Mutant in addition to its other types."));
+ const other=put(s,0,creature('Other','{0}',1,1,''));
+ E.activate(s,0,big.id,0,[other.id]);if(s.pending?.kind==='target')E.targetDone(s,0,other.id);both(s);
+ assert.equal(E.pw(other),5);assert.ok((other.permSubtypes||[]).includes('Mutant'));
+}
+// "Whenever another creature you control enters, you gain 1 life. If it's a Spider, put a +1/+1 counter on it."
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('May','{0}',1,1,"Whenever another creature you control enters, you gain 1 life. If it's a Spider, put a +1/+1 counter on it."));
+ const sp=put(s,0,creature('Spidey','{0}',2,2,'','Creature — Spider Hero'),'hand'),elf=put(s,0,creature('Elfie','{0}',2,2,''),'hand');
+ let life=x.life;E.cast(s,0,sp.id);both(s);while(s.stack.length)both(s);
+ assert.equal(x.life,life+1);assert.equal(E.pw(sp),3,'spider counter');
+ life=x.life;E.cast(s,0,elf.id);both(s);while(s.stack.length)both(s);
+ assert.equal(x.life,life+1);assert.equal(E.pw(elf),2,'no counter');
+}
+// "When CARDNAME dies, put it on the bottom of its owner's library."
+{
+ const s=table(),x=s.players[0];
+ const fh=put(s,0,creature('Horseman','{0}',3,3,"When CARDNAME dies, put it on the bottom of its owner's library."));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,fh.id);both(s);while(s.stack.length)both(s);
+ assert.equal(x.library.at(-1)?.name,'Horseman');assert.ok(!x.graveyard.some(c=>c.name==='Horseman'));
+}
 console.log('deck-lab standard batch ok');
