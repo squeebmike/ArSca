@@ -474,6 +474,50 @@ for(const kicked of [false,true]){
  assert.ok(ally.tapped);assert.ok(!ally.counters?.['+1/+1']);
 }
 
+{
+ const s=table(),x=s.players[0];
+ const winged=put(s,0,creature('Winged Elf','{0}',4,4,'Flying'));
+ const moon=put(s,0,{name:'Imprisoned in the Moon',type_line:'Enchantment — Aura',mana_cost:'{0}',
+  oracle_text:'Enchant creature, land, or planeswalker\nEnchanted permanent is a colorless land with "{T}: Add {C}" and loses all other card types and abilities.'},'hand');
+ E.cast(s,0,moon.id,winged.id);both(s);
+ assert.ok(E.isLand(winged));assert.ok(!E.isCreature(winged));assert.ok(!E.has(winged,'flying'));
+ assert.deepEqual(E.manaColors(winged),['C']);
+ const payable=put(s,0,{name:'Colorless Test',type_line:'Artifact',mana_cost:'{C}',oracle_text:''},'hand');
+ E.cast(s,0,payable.id);both(s);
+ assert.ok(winged.tapped&&x.field.includes(payable));
+}
+
+{
+ const s=table(),x=s.players[0],before=x.life;
+ lands(s,0,forest,2);const elfCard=put(s,0,elf('Food Candidate'));
+ const coat=put(s,0,{name:'Sugar Coat',type_line:'Enchantment — Aura',mana_cost:'{0}',
+  oracle_text:'Flash\nEnchant creature or Food\nEnchanted permanent is a colorless Food artifact with "{2}, {T}, Sacrifice this artifact: You gain 3 life" and loses all other card types and abilities.'},'hand');
+ E.cast(s,0,coat.id,elfCard.id);both(s);
+ assert.ok(!E.isCreature(elfCard));assert.ok(E.canActivate(s,0,elfCard,0));
+ E.activate(s,0,elfCard.id,0);both(s);
+ assert.equal(x.life,before+3);assert.ok(x.graveyard.includes(elfCard));
+ assert.equal(E.support(elfCard).kind,'creature','the card recovers its printed profile in the graveyard');
+}
+
+for(const detective of [false,true]){
+ const s=table();
+ const host=put(s,0,creature('Aura Recipient','{0}',3,3,'',detective?'Creature — Human Detective':'Creature — Human'));
+ const burden=put(s,0,{name:'Burden of Proof',type_line:'Enchantment — Aura',mana_cost:'{0}',
+  oracle_text:"Flash\nEnchant creature\nEnchanted creature gets +2/+2 as long as it's a Detective you control. Otherwise, it has base power and toughness 1/1 and can't block Detectives."},'hand');
+ const attacker=put(s,1,creature('Detective Attacker','{0}',1,1,'','Creature — Detective'));
+ E.cast(s,0,burden.id,host.id);both(s);
+ assert.equal(E.pw(host),detective?5:1);assert.equal(E.canBlock(host,attacker),detective);
+}
+
+{
+ const s=table(),host=put(s,1,elf('Original Name'));
+ const work=put(s,0,{name:'Honest Work',type_line:'Enchantment — Aura',mana_cost:'{0}',
+  oracle_text:'Enchant creature an opponent controls\nEnchanted creature loses all abilities and is a Citizen with base power and toughness 1/1 and "{T}: Add {C}" named Humble Merchant.'},'hand');
+ E.cast(s,0,work.id,host.id);both(s);
+ assert.equal(host.name,'Original Name');assert.equal(host.attachmentForm.name,'Humble Merchant');
+ assert.deepEqual(E.manaColors(host),['C']);
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);
