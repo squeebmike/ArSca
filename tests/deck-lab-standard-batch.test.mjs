@@ -1468,4 +1468,11 @@ for(const left of [false,true]){
  const ck=put(s,0,{name:'Coerce',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nEnchanted creature has base power and toughness 1/1, has deathtouch, and is an Assassin in addition to its other types.'},'hand');
  E.cast(s,0,ck.id,mine.id);both(s);assert.equal(E.pw(mine),1);assert.ok(E.has(mine,'deathtouch'));
 }
+// "Enchanted creature is a Turtle with base power and toughness 0/1. It can't attack and loses all abilities."
+{
+ const s=table(),o=s.players[1];
+ const foe=put(s,1,creature('Brute','{0}',5,5,''));
+ const rm=put(s,0,{name:'Shellify',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:"Enchant creature\nEnchanted creature is a Turtle with base power and toughness 0/1. It can't attack and loses all abilities."},'hand');
+ E.cast(s,0,rm.id,foe.id);both(s);assert.equal(E.pw(foe),0);assert.equal(E.tg(foe),1);assert.ok(E.has(foe,'cant-attack'),'cannot attack');
+}
 console.log('deck-lab standard batch ok');

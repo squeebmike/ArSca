@@ -2802,9 +2802,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return !remainder||bonus?{grants,bonus}:null;
  }
  function bonusLine(line){let m;
+  // "Enchanted creature is a Turtle with base power and toughness 0/1. It can't attack and loses all abilities." (2026-12-16)
+  if(m=/^Enchanted creature is an? [A-Z][a-z]+ with base power and toughness (\d+)\/(\d+)\. It (can['’]t attack|has defender) and loses all (?:other )?abilities\.$/.exec(line))
+   return {p:0,q:0,kw:[/defender/.test(m[3])?'defender':'cant-attack'],base:{p:Number(m[1]),q:Number(m[2])},loseAll:true};
   // Auras that set base power and toughness: "has base power and toughness 1/1[, has deathtouch,][ and is an Assassin in addition to its other types]",
   // "loses all abilities and is a [color] Skeleton creature with base power and toughness 1/1" (2026-12-16).
-  if(m=/^Enchanted creature (loses all abilities and )?(?:has|is an? (?:(?:white|blue|black|red|green|colorless) )?[A-Z][a-z]+(?: creature)? with) base power and toughness (\d+)\/(\d+)(?:,? (?:and )?has ([a-z ]+?))?(?:,? and is an? ([A-Z][a-z]+) in addition to its other types)?\.$/.exec(line)){
+  if(m=/^Enchanted creature (loses all abilities and )?(?:has|is an? (?:(?:white|blue|black|red|green|colorless)(?: and (?:white|blue|black|red|green))? )?[A-Z][a-z]+(?: creature)? with) base power and toughness (\d+)\/(\d+)(?:,? (?:and )?has ([a-z ]+?))?(?:,? and is an? ([A-Z][a-z]+) in addition to its other types)?(?: named [A-Z][\w' ]+)?\.$/.exec(line)){
    const kw=m[4]?kwList(m[4]):[];if(kw)return {p:0,q:0,kw,base:{p:Number(m[2]),q:Number(m[3])},...(m[1]?{loseAll:true}:{}),...(m[5]?{types:[m[5]]}:{})};}
   const subtypeBonus=/^(Enchanted|Equipped) creature(?:(.*?) (?:and |, and ))?is an? ([A-Z][A-Za-z'-]+(?: [A-Z][A-Za-z'-]+)*) in addition to its other types\.$/.exec(line);
   if(subtypeBonus){
