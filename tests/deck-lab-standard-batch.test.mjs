@@ -1008,4 +1008,13 @@ for(const left of [false,true]){
  assert.equal(cast(theirs),-1,'theirs: no draw');
  assert.equal(cast(mine),1,'mine: back to hand and draw');
 }
+// "Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gets +4/+4 until end of turn instead."
+{
+ const s=table();
+ const a=put(s,0,creature('A','{1}',1,1,'')),b=put(s,0,creature('B','{1}',1,1,''));
+ const pump=v=>{const sp=put(s,0,{name:'Alone',type_line:'Instant',mana_cost:'{0}',oracle_text:"Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gets +4/+4 until end of turn instead."},'hand');
+  E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);};
+ pump(a);assert.equal(E.pw(a),3,'two creatures: +2');
+ put(s,0,creature('C','{1}',1,1,''));pump(b);assert.equal(E.pw(b),5,'three creatures: +4 instead');
+}
 console.log('deck-lab standard batch ok');

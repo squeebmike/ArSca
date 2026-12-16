@@ -1485,6 +1485,17 @@ export function createDeckLabServerEngine(){
     if(first&&typeof first.target==='string'&&second&&(!second.target||typeof second.target==='string'))
      return {...first,effects:[...first.effects,{t:'ifTargetIs',subtypes:rider[2]?rider[2].split(/,? or |, /):null,legendary:rider[3]==='legendary',
       token:rider[3]==='a token',attacking:rider[3]==='attacking',effects:second.effects}]};}}
+  // "X. If <condition>, Y instead." (2026-12-16)
+  {const alt=/^(.+?\.) If ([^,]+), (.+?) instead\.$/.exec(text);
+   if(alt&&!/\bIf\b/.test(alt[1])&&!/^that (?:creature|permanent) is\b/.test(alt[2])){
+    const cond=readCondition(alt[2].replace(/^CARDNAME was kicked$/,'it was kicked')),first=cond&&effects(alt[1]);
+    const aim=first&&(Array.isArray(first.target)&&first.target.length===1?first.target[0]:first.target);
+    const rest=alt[3].replace(/\b(?:on|to) (?:it|that creature|that permanent)$/,m=>m.replace(/(?:it|that creature|that permanent)$/,'target creature'))
+     .replace(/^(?:it|that creature) /,'target creature ').replace(/ that creature /,' target creature ');
+    const second=first&&effects(rest[0].toUpperCase()+rest.slice(1)+'.');
+    if(first&&second&&(!Array.isArray(first.target)||first.target.length===1)&&(!second.target||aim&&second.target===aim.replace(/^\?/,'')||aim&&second.target==='creature'&&/creature/.test(aim))
+     &&!first.effects.some(e=>e.slot>0)&&!second.effects.some(e=>e.slot>0))
+     return {...first,effects:[{t:'if',test:cond,effects:second.effects,otherwise:first.effects}]};}}
   // "… If you controlled that permanent, draw a card." (2026-12-16)
   {const mine=/^(.+?\.) If you controlled (?:that permanent|it), (.+?)\.$/.exec(text);
    if(mine&&!/\bIf\b/.test(mine[1])){const first=effects(mine[1]),second=effects(mine[2][0].toUpperCase()+mine[2].slice(1)+'.');
