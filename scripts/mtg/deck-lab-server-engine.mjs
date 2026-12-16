@@ -195,6 +195,7 @@ export function createDeckLabServerEngine(){
    body=body.replace(/ (with|without) (flying|reach|defender|vigilance|haste|trample|menace|lifelink|deathtouch|hexproof|indestructible|first strike|double strike)$/,(_,verb,key)=>{
     spec.keyword={key,present:verb==='with'};return '';
    });
+   body=body.replace(/ with (?:a counter|counters) on (?:it|them)$/,()=>{spec.counter={present:true};return '';});
    body=body.replace(/ with (?:a|an|one or more) ([\w+/-]+) counters? on (?:it|them)$/,(_,key)=>{
     spec.counter={key,present:true};return '';
    }).replace(/ with ((?:\+1\/\+1|-1\/-1)|[a-z-]+) counters on (?:it|them)$/,(_,key)=>{

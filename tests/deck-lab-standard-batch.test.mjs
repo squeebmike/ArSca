@@ -983,4 +983,12 @@ for(const left of [false,true]){
  const turn=s.turn;for(let i=0;i<120&&s.turn<turn+2;i++)s.phase==='attack'?E.attack(s,s.active,[]):s.phase==='block'?E.block(s,1-s.active,{}):both(s);
  assert.ok(!E.has(gob,'haste'),'haste gone later');
 }
+// "Creatures you control with counters on them gain hexproof and indestructible until end of turn." (any counter kind)
+{
+ const s=table();
+ const oiled=put(s,0,creature('Oiled','{1}',1,1,''),'field',{counters:{oil:1}}),bare=put(s,0,creature('Bare','{1}',1,1,''));
+ const sp=put(s,0,{name:'Guard',type_line:'Instant',mana_cost:'{0}',oracle_text:'Creatures you control with counters on them gain hexproof and indestructible until end of turn.'},'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.ok(E.has(oiled,'indestructible'),'counter kind any');assert.ok(!E.has(bare,'indestructible'),'no counters');
+}
 console.log('deck-lab standard batch ok');
