@@ -80,6 +80,7 @@ import { mirrorLiveStudio } from './scripts/live-studio-mirror.mjs';
 import { noteLiveNow, pickLiveShow, publicLiveNow, liveNowKey, eventsWithLiveNow } from './scripts/live-now.mjs';
 import { pullListPageBody } from './scripts/pull-list-page.mjs';
 import { COVER_COMING_SOON_JPEG_BASE64 } from './scripts/cover-coming-soon.mjs';
+import { MANA_POCKET_LOGO_WEBP_BASE64 } from './scripts/mana-pocket-logo.mjs';
 import { buildRestockList } from './scripts/restock.mjs';
 import { extractSiteChrome, SITE_CHROME_SOURCE, currentChromeAssets } from './scripts/site-chrome.mjs';
 import {loadPokemonSets,loadPokemonSetCards,isCrawler as isPokemonCrawler} from './scripts/public-pokemon-sets.mjs';
@@ -18470,6 +18471,9 @@ async function routeRequest(request, env, ctx) {
     if (url.pathname === '/foc/cover-coming-soon.jpg' && (request.method === 'GET' || request.method === 'HEAD')) {
       return new Response(request.method === 'HEAD' ? null : focCoverComingSoonBytes(), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' } });
     }
+    if (url.pathname === '/foc/mana-pocket-logo.webp' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return new Response(request.method === 'HEAD' ? null : manaPocketLogoBytes(), { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' } });
+    }
     const lunarCoverMatch = url.pathname.match(/^\/foc\/lunar-cover\/([0-9]{4}[A-Z]{2}[0-9]{3,5})\.jpg$/i);
     if (lunarCoverMatch && (request.method === 'GET' || request.method === 'HEAD')) {
       const cacheKey = new Request(url.origin + url.pathname);
@@ -20784,6 +20788,11 @@ const FOC_COVER_COMING_SOON_URL = 'https://still-resonance-4f87.swarnerauto.work
 function focBookComingSoonImage(sku) {
   const u = String(sku?.flags?.comingSoonImageUrl || '');
   return /^https:\/\/[^\s]+\/inventory\/photo\/inventory-photos\//.test(u) ? u : '';
+}
+let manaPocketLogoCache = null;
+function manaPocketLogoBytes() {
+  if (!manaPocketLogoCache) manaPocketLogoCache = Uint8Array.from(atob(MANA_POCKET_LOGO_WEBP_BASE64), c => c.charCodeAt(0));
+  return manaPocketLogoCache;
 }
 let focCoverComingSoonCache = null;
 function focCoverComingSoonBytes() {

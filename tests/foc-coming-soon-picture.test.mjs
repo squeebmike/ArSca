@@ -42,4 +42,12 @@ assert.match(worker, /const image = sku\.cover_image_url \|\| focBookComingSoonI
 // The swap puts real art on single listings too, not only on multi-cover ones.
 assert.match(worker, /else if \(rest\.ebaySku && rest\.ebayApiSystem !== 'trading'\) singles\.push/);
 assert.match(grab(worker, 'focSwapSingleListingPhoto'), /imageUrls: \[imageUrl\]/);
+// The store's green and purple, with the logo on top (served by the Worker with open CORS so the canvas can upload).
+const draw = grab(dash, 'drawFocComingSoon');
+assert.match(draw, /lime='#b4f03c',purple='#9b1fd1'/);
+assert.match(draw, /ctx\.drawImage\(logo,/);
+assert.match(dash, /img\.crossOrigin='anonymous';[^\n]*\/foc\/mana-pocket-logo\.webp/);
+assert.match(worker, /url\.pathname === '\/foc\/mana-pocket-logo\.webp'[\s\S]{0,300}'Access-Control-Allow-Origin': '\*'/);
+const { MANA_POCKET_LOGO_WEBP_BASE64 } = await import('../scripts/mana-pocket-logo.mjs');
+assert.equal(Buffer.from(MANA_POCKET_LOGO_WEBP_BASE64, 'base64').subarray(8, 12).toString(), 'WEBP');
 console.log('foc-coming-soon-picture ok');

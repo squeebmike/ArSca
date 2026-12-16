@@ -1826,27 +1826,33 @@ function focSoonWrap(ctx,text,maxW){
   words.forEach(function(w){var tryLine=line?line+' '+w:w;if(ctx.measureText(tryLine).width>maxW&&line){lines.push(line);line=w;}else line=tryLine;});
   if(line)lines.push(line);return lines;
 }
-function drawFocComingSoon(parts){
+function drawFocComingSoon(parts,logo){
   var W=1000,H=1500,canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
-  var ctx=canvas.getContext('2d'),gold='#efc379',cream='#f6ead2',sans='"Helvetica Neue",Arial,sans-serif';
-  var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#13232c');g.addColorStop(1,'#0a141b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  ctx.strokeStyle=gold;ctx.lineWidth=6;ctx.strokeRect(30,30,W-60,H-60);ctx.lineWidth=2;ctx.strokeRect(46,46,W-92,H-92);
+  var ctx=canvas.getContext('2d'),lime='#b4f03c',purple='#9b1fd1',cream='#f7f2ff',sans='"Helvetica Neue",Arial,sans-serif';
+  // the store's colors: deep purple, a purple glow behind the logo, lime and purple frame
+  var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1d0731');g.addColorStop(.55,'#12041f');g.addColorStop(1,'#0a0312');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  var glow=ctx.createRadialGradient(W/2,190,20,W/2,190,520);glow.addColorStop(0,'rgba(155,31,209,.45)');glow.addColorStop(1,'rgba(155,31,209,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+  var glow2=ctx.createRadialGradient(W/2,H-250,20,W/2,H-250,560);glow2.addColorStop(0,'rgba(180,240,60,.16)');glow2.addColorStop(1,'rgba(180,240,60,0)');ctx.fillStyle=glow2;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle=lime;ctx.lineWidth=8;ctx.strokeRect(28,28,W-56,H-56);ctx.strokeStyle=purple;ctx.lineWidth=4;ctx.strokeRect(46,46,W-92,H-92);
   ctx.textAlign='center';ctx.textBaseline='alphabetic';
-  ctx.fillStyle=gold;ctx.font='700 34px '+sans;ctx.fillText('THE MANA POCKET',W/2,140);
-  ctx.fillStyle=cream;ctx.globalAlpha=.6;ctx.font='500 24px '+sans;ctx.fillText('PRESALE',W/2,182);ctx.globalAlpha=1;
+  if(logo&&logo.width){var lw=560,lh2=lw*logo.height/logo.width;ctx.drawImage(logo,(W-lw)/2,78,lw,lh2);}
+  else{ctx.fillStyle=lime;ctx.font='900 64px '+sans;ctx.fillText('THE MANA POCKET',W/2,220);}
+  ctx.fillStyle=purple;ctx.beginPath();if(ctx.roundRect)ctx.roundRect(W/2-90,470,180,44,22);else ctx.rect(W/2-90,470,180,44);ctx.fill();
+  ctx.fillStyle=cream;ctx.font='800 24px '+sans;ctx.fillText('PRESALE',W/2,501);
   // the title, as big as fits in four lines
-  var size=96,lines;
+  var size=92,lines;
   do{ctx.font='900 '+size+'px '+sans;lines=focSoonWrap(ctx,parts.title.toUpperCase(),W-180);size-=6;}while((lines.length>4||lines.some(function(l){return ctx.measureText(l).width>W-180;}))&&size>40);
-  size+=6;var lh=size*1.08,top=520-(lines.length-1)*lh/2;
+  size+=6;var lh=size*1.08,top=Math.max(620,700-(lines.length-1)*lh/2);
   ctx.fillStyle=cream;lines.forEach(function(l,i){ctx.fillText(l,W/2,top+i*lh);});
-  var y=top+(lines.length-1)*lh+70;
-  ctx.fillStyle=gold;ctx.fillRect(W/2-170,y,340,6);
-  y+=130;
-  if(parts.letter){ctx.fillStyle=gold;ctx.font='900 120px '+sans;ctx.fillText('COVER '+parts.letter,W/2,y);y+=80;}
-  if(parts.detail){ctx.fillStyle=cream;ctx.font='600 44px '+sans;focSoonWrap(ctx,parts.detail,W-200).slice(0,2).forEach(function(l){ctx.fillText(l,W/2,y);y+=56;});}
-  ctx.fillStyle='rgba(239,195,121,.12)';ctx.fillRect(46,H-330,W-92,170);
-  ctx.fillStyle=gold;ctx.font='900 64px '+sans;ctx.fillText('COVER ART',W/2,H-255);ctx.fillText('COMING SOON',W/2,H-185);
-  ctx.fillStyle=cream;ctx.globalAlpha=.55;ctx.font='500 24px '+sans;ctx.fillText('Real cover art is added as soon as it is released',W/2,H-90);ctx.globalAlpha=1;
+  var y=top+(lines.length-1)*lh+60;
+  ctx.fillStyle=lime;ctx.fillRect(W/2-200,y,400,7);
+  y+=125;
+  if(parts.letter){ctx.fillStyle=lime;ctx.font='900 116px '+sans;ctx.fillText('COVER '+parts.letter,W/2,y);y+=78;}
+  if(parts.detail){ctx.fillStyle=cream;ctx.font='600 42px '+sans;focSoonWrap(ctx,parts.detail,W-200).slice(0,2).forEach(function(l){ctx.fillText(l,W/2,y);y+=54;});}
+  var band=ctx.createLinearGradient(0,H-330,0,H-160);band.addColorStop(0,'#7a12ab');band.addColorStop(1,'#4d0a70');
+  ctx.fillStyle=band;ctx.fillRect(46,H-330,W-92,170);ctx.fillStyle=lime;ctx.fillRect(46,H-330,W-92,5);ctx.fillRect(46,H-165,W-92,5);
+  ctx.fillStyle=lime;ctx.font='900 64px '+sans;ctx.fillText('COVER ART',W/2,H-255);ctx.fillText('COMING SOON',W/2,H-185);
+  ctx.fillStyle=cream;ctx.globalAlpha=.6;ctx.font='500 24px '+sans;ctx.fillText('Real cover art is added as soon as it is released',W/2,H-90);ctx.globalAlpha=1;
   return canvas;
 }
 function focUploadCanvas(canvas){
@@ -1859,8 +1865,15 @@ function focUploadCanvas(canvas){
     },'image/jpeg',.9);
   });
 }
+var focSoonLogo=null;
+async function focSoonLoadLogo(){
+  if(focSoonLogo)return focSoonLogo;
+  var base='';try{base=typeof WORKER!=='undefined'?String(WORKER).replace(/\/$/,''):'';}catch(e){}
+  focSoonLogo=await new Promise(function(resolve){var img=new Image();img.crossOrigin='anonymous';img.onload=function(){resolve(img);};img.onerror=function(){resolve(null);};img.src=base+'/foc/mana-pocket-logo.webp';});
+  return focSoonLogo;
+}
 async function focMakeComingSoon(skuId,parts){
-  var url=await focUploadCanvas(drawFocComingSoon(parts));
+  var url=await focUploadCanvas(drawFocComingSoon(parts,await focSoonLoadLogo()));
   var saved=await api('/foc/ebay/coming-soon-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:getActiveStoreId(),skuId:skuId,imageUrl:url})});
   if(!saved||!saved.ok||saved.imageUrl!==url)throw new Error((saved&&saved.error)||'Not saved');
   return url;
@@ -1911,13 +1924,13 @@ async function makeFocBundleImage(){
   toast_dash('Making the bundle image…',3000);
   var imgs=await Promise.all(covers.map(function(c){return focLoadCoverImage(c.imageUrl);}));
   var W=1600,H=1600,cv=document.createElement('canvas');cv.width=W;cv.height=H;var g=cv.getContext('2d');
-  var bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#13232c');bg.addColorStop(1,'#0a141b');g.fillStyle=bg;g.fillRect(0,0,W,H);
-  g.strokeStyle='#efc379';g.lineWidth=6;g.strokeRect(28,28,W-56,H-56);
+  var bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#1d0731');bg.addColorStop(1,'#0a0312');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  g.strokeStyle='#b4f03c';g.lineWidth=6;g.strokeRect(28,28,W-56,H-56);
   var letters=covers.map(function(c){return focBundleLetter(c.variantLabel);});
-  g.fillStyle='#efc379';g.textAlign='center';g.textBaseline='middle';
+  g.fillStyle='#b4f03c';g.textAlign='center';g.textBaseline='middle';
   g.font='800 64px Arial, Helvetica, sans-serif';
   g.fillText(letters.every(Boolean)?'COVER BUNDLE · '+(letters.length>1?letters.slice(0,-1).join(', ')+' & '+letters[letters.length-1]:letters[0]):'COVER BUNDLE',W/2,120);
-  g.fillStyle='#e8eef0';g.font='600 38px Arial, Helvetica, sans-serif';g.fillText(covers.length+' books together',W/2,186);
+  g.fillStyle='#f7f2ff';g.font='600 38px Arial, Helvetica, sans-serif';g.fillText(covers.length+' books together',W/2,186);
   var n=covers.length,rows=n>4?2:1,cols=Math.ceil(n/rows),top=250,bottom=H-90,gap=36;
   var cellW=(W-120-gap*(cols-1))/cols,cellH=(bottom-top-gap*(rows-1))/rows-70;
   var cw=Math.min(cellW,cellH/1.54),ch=cw*1.54;
@@ -1926,9 +1939,9 @@ async function makeFocBundleImage(){
     var rowW=inRow*cw+(inRow-1)*gap,x=(W-rowW)/2+k*(cw+gap),y=top+r*(ch+70+gap);
     g.fillStyle='#000a';g.fillRect(x+10,y+14,cw,ch);
     if(imgs[i]){var im=imgs[i],sc=Math.min(cw/im.width,ch/im.height),dw=im.width*sc,dh=im.height*sc;g.fillStyle='#050507';g.fillRect(x,y,cw,ch);g.drawImage(im,x+(cw-dw)/2,y+(ch-dh)/2,dw,dh);}
-    else{g.fillStyle='#1d2f3a';g.fillRect(x,y,cw,ch);g.fillStyle='#9eb3bd';g.font='600 30px Arial, Helvetica, sans-serif';g.fillText('Cover art',x+cw/2,y+ch/2-20);g.fillText('coming soon',x+cw/2,y+ch/2+22);}
-    g.strokeStyle='#efc37988';g.lineWidth=3;g.strokeRect(x,y,cw,ch);
-    g.fillStyle='#efc379';g.font='800 44px Arial, Helvetica, sans-serif';g.fillText(letters[i]?'COVER '+letters[i]:String(covers[i].variantLabel||'').slice(0,18),x+cw/2,y+ch+40);
+    else{g.fillStyle='#2a0b44';g.fillRect(x,y,cw,ch);g.fillStyle='#c9a6e8';g.font='600 30px Arial, Helvetica, sans-serif';g.fillText('Cover art',x+cw/2,y+ch/2-20);g.fillText('coming soon',x+cw/2,y+ch/2+22);}
+    g.strokeStyle='#b4f03c88';g.lineWidth=3;g.strokeRect(x,y,cw,ch);
+    g.fillStyle='#b4f03c';g.font='800 44px Arial, Helvetica, sans-serif';g.fillText(letters[i]?'COVER '+letters[i]:String(covers[i].variantLabel||'').slice(0,18),x+cw/2,y+ch+40);
   }
   var blob;
   try{blob=await new Promise(function(res){cv.toBlob(res,'image/jpeg',.92);});}catch(e){blob=null;}

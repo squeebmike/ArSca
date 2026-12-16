@@ -64,6 +64,7 @@ on:
       - scripts/article-extras.mjs
       - scripts/pull-list-page.mjs
       - scripts/cover-coming-soon.mjs
+      - scripts/mana-pocket-logo.mjs
       - scripts/restock.mjs
       - scripts/article-marketplace.mjs
       - tests/article-marketplace.test.mjs
