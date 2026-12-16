@@ -1890,6 +1890,18 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const chooseToLibrary=/^Choose (up to one )?target (spell or permanent that['’]s red or green|creature spell or planeswalker spell)\. Its owner puts it on their choice of the top or bottom of their library\.?$/i.exec(text);
   if(chooseToLibrary)return {target:chooseToLibrary[2].toLowerCase().startsWith('creature')?'spell-of:creature,planeswalker':
    'either:spell-color:R|spell-color:G|perm-color:R|perm-color:G',optional:!!chooseToLibrary[1],effects:[{t:'libraryChoice'}]};
+  const counterTax=/^Counter target spell unless its controller pays \{(\d+|X)\}(.*)$/i.exec(text);
+  if(counterTax){
+   const fee=counterTax[1]==='X'?XMARK:Number(counterTax[1]),tail=counterTax[2].trim();
+   const exile=/^\. If that spell is countered this way, exile it instead of putting it into its owner['’]s graveyard\.?$/i.test(tail);
+   const reward=/^\. If they do, (.+)$/i.exec(tail),r=reward&&effects(reward[1]);
+   const higher=/^\. If (.+?), counter that spell unless its controller pays \{(\d+)\} instead\.?$/i.exec(tail);
+   const condition=higher&&readCondition(higher[1]);
+   const extra=/^\+?plus an additional \{(\d+)\} for each (.+?) you control\.?$/i.exec(tail);
+   const amount=extra&&countSpec(extra[2]+' you control');
+   if(exile||r&&!r.target||condition||amount)return {target:'spell',effects:[{t:'counter',tax:true,unless:fee,exile,
+    ifPaid:r?.effects||[],higher:condition?{condition,fee:Number(higher[2])}:null,extraTax:amount?{amount,fee:Number(extra[1])}:null}]};
+  }
   if(/^Counter target noncreature spell\. If that spell is countered this way, exile it instead of putting it into its owner['’]s graveyard\.?$/i.test(text))
    return {target:'spell-noncreature',effects:[{t:'counter',exile:true}]};
   const upToLands=/^Untap up to (one|two|three) (?:target )?lands? you control\.?$/i.exec(text);
@@ -2538,6 +2550,31 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(removal?.e.t==='removeCounterEffect'&&r&&(!r.target||trigger))return {target:null,effects:[{...removal.e,
     may:!!counterReward[1]||removal.e.may,trigger,reward:{...r,text:counterReward[4]}}]};
   }
+  const multiStun=/^(?:(Target player draws \w+ cards?)\. )?Tap up to (two|three) target creatures(?:(?: and put|\. Put) (?:a stun counter on (each of them|one of them)))(?:\. (.+))?\.?$/i.exec(text);
+  if(multiStun){
+   const first=multiStun[1]&&effects(multiStun[1]),after=multiStun[4]&&effects(multiStun[4]);
+   if((!multiStun[1]||first?.target==='player')&&(!multiStun[4]||after&&!after.target)){
+    const offset=first?1:0,n=num(multiStun[2]),slots=Array.from({length:n},(_,i)=>offset+i),one=/^one/i.test(multiStun[3]);
+    return {target:[...(first?['player']:[]),...slots.map(()=>'?creature')],effects:[
+     ...(first?.effects||[]).map(e=>({...e,slot:0})),...slots.map(slot=>({t:'tap',slot})),
+     ...(one?[{t:'stunOne',groupSlots:slots}]:slots.map(slot=>({t:'namedCounters',slot,counters:{stun:1}}))),...(after?.effects||[])]};
+   }
+  }
+  const stunWithDraw=/^Tap up to one target creature and put (a|one|two|three|\d+) stun counters? on it\. If you control that creature, draw (a|one|two|three|\d+) cards?\.?$/i.exec(text);
+  if(stunWithDraw)return {target:['?creature'],effects:[{t:'stun',slot:0,n:num(stunWithDraw[1])},
+   {t:'drawIfOwnTarget',slot:0,n:num(stunWithDraw[2])}]};
+  if(/^Tap up to one target creature\. If an opponent controls that creature, put a stun counter on it\.?$/i.test(text))
+   return {target:['?creature'],effects:[{t:'tap',slot:0},{t:'namedCounters',slot:0,counters:{stun:1},opponentTarget:true}]};
+  if(/^Tap target creature\. Put twice (?:X|9999) stun counters on it\.?$/i.test(text))
+   return {target:'creature',effects:[{t:'tap'},{t:'namedCounters',counters:{stun:2*XMARK}}]};
+  if(/^Choose target creature an opponent controls\. If it['’]s tapped, put a stun counter on it\. Otherwise, tap it\.?$/i.test(text))
+   return {target:'creature-opp',effects:[{t:'tapOrStun'}]};
+  if(/^Tap target creature\. You may put a stun counter on it\. If you do, put a stun counter on CARDNAME\.?$/i.test(text))
+   return {target:'creature',effects:[{t:'tap'},{t:'payOffer',cost:'',life:0,label:'Put stun counters',reward:{effects:[
+    {t:'namedCounters',counters:{stun:1}},{t:'namedCounters',self:true,counters:{stun:1}}]}}]};
+  if(/^Choose target creature an opponent controls\. Tap it, then you may sacrifice an artifact or creature\. If you do, put a stun counter on the chosen creature\.?$/i.test(text))
+   return {target:'creature-opp',effects:[{t:'tap'},{t:'offer',verb:'sacrifice',zone:'field',
+    spec:JSON.parse(permanentTarget('artifact or creature').slice(12)),reward:{text:'Put a stun counter on the chosen creature.',effects:[{t:'namedCounters',counters:{stun:1}}]}}]};
   const stunPair=/^Tap (up to two|one or two) target creatures( an opponent controls)?\. Put (a|one|two|three|\d+) stun counters? on each of them\.(?: (.+))?$/i.exec(text);
   if(stunPair){
    const rest=stunPair[4]?effects(stunPair[4]):{effects:[]},kind=stunPair[2]?'creature-opp':'creature';
@@ -2585,7 +2622,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  const SIMPLE_COST=/^(?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRG]|(?:[WUBRG]\/)?[WUBRG]\/P|2\/[WUBRG])\})*$/;
  const XMARK=9999,COUNT=9998,payable=cost=>SIMPLE_COST.test(String(cost).replaceAll('{X}','{0}'));
  const countFields=['n','p','q','unless','counters','maxMV','exactMV','life'];
- function xify(list,X){return (list||[]).map(e=>{const o={...e};for(const k of countFields)if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*X;else if(Math.abs(o[k])===2*XMARK)o[k]=Math.sign(o[k])*2*X;if(o.effects)o.effects=xify(o.effects,X);if(o.otherwise)o.otherwise=xify(o.otherwise,X);if(o.counters&&typeof o.counters==='object')o.counters=Object.fromEntries(Object.entries(o.counters).map(([k,n])=>[k,n===XMARK?X:n]));if(o.reward)o.reward={...o.reward,effects:xify(o.reward.effects,X)};if(o.decline)o.decline=xify(o.decline,X);return o;});}
+ function xify(list,X){return (list||[]).map(e=>{const o={...e};for(const k of countFields)if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*X;else if(Math.abs(o[k])===2*XMARK)o[k]=Math.sign(o[k])*2*X;if(o.effects)o.effects=xify(o.effects,X);if(o.otherwise)o.otherwise=xify(o.otherwise,X);if(o.counters&&typeof o.counters==='object')o.counters=Object.fromEntries(Object.entries(o.counters).map(([k,n])=>[k,n===XMARK?X:n===2*XMARK?2*X:n]));if(o.reward)o.reward={...o.reward,effects:xify(o.reward.effects,X)};if(o.decline)o.decline=xify(o.decline,X);return o;});}
  // LORDS / ANTHEMS: "Creatures you control get +1/+1.", "Other Elf creatures you control get +1/+1.", "Other Cats you
  // control get +1/+1.", "Other creatures you control have trample." -> {other, type, p, q, kw}.
  function grantedProgram(text){
@@ -3397,6 +3434,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever CARDNAME becomes the target of (a spell or ability|a spell|an ability)( an opponent controls)?, (.+)$/.exec(line)){
    const r=effects(m[3].replace(/that (?:spell or ability|spell|ability)['’]s controller/gi,'that player'));
    if(r)return hook({on:'targeted',spells:m[1]!=='an ability',abilities:m[1]!=='a spell',opp:!!m[2],r:{...r,text:line}});
+  }
+  if(m=/^Whenever you cast your second spell each turn, (.+)$/.exec(line)){
+   const r=effects(m[1]);
+   if(r)return hook({on:'filteredCast',scope:'own',nth:2,limit:null,r:{...r,text:line}});
   }
   if(m=/^Whenever you cast your first (?:(noncreature|creature|instant or sorcery) )?spell during each opponent['’]s turn, (.+)$/.exec(line)){
    const r=effects(m[2]),spec=m[1]&&cardSpec(m[1]+' card');
@@ -5016,7 +5057,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(modeCondition)plain[0]=conditionalModes[2]==='both'?'Choose one or both —':'Choose one or more —';
    // CHOOSE ONE: each bullet is a mode with its own effects and target; the caster picks one when casting.
    if(/^Choose one\. If you control a commander as you cast CARDNAME, you may choose both instead\.$/.test(plain[0]))plain[0]='Choose one —';
-   if(/^Choose (one —|one or both —|two —|one or more —)$/.test(plain[0])){const dualModes=plain[0]==='Choose one or both —';const pick=plain[0]==='Choose one —'?[1,1]:plain[0]==='Choose two —'?[2,2]:dualModes?[1,2]:[1,9];const modes=plain.slice(1).map(l=>{const line=/^• (.+)$/.exec(l)?.[1],named=line&&/^([\p{L}'’-]+(?: [\p{L}'’-]+){0,6}) — (.+)$/u.exec(line),r=line&&(effects(line)||named&&effects(named[2]));return r?{text:line.replace(/CARDNAME/g,name),effects:r.effects,target:r.target,...(named?{label:named[1]}:{})}:null;});
+   if(/^Choose (one —|one or both —|two —|one or more —)$/.test(plain[0])){const dualModes=plain[0]==='Choose one or both —';const pick=plain[0]==='Choose one —'?[1,1]:plain[0]==='Choose two —'?[2,2]:dualModes?[1,2]:[1,9];const modes=plain.slice(1).map(l=>{const line=/^• (.+)$/.exec(l)?.[1],named=line&&/^([\p{L}\p{N}'’-]+(?: [\p{L}\p{N}'’-]+){0,6}) — (.+)$/u.exec(line),r=line&&(effects(line)||named&&effects(named[2]));return r?{text:line.replace(/CARDNAME/g,name),effects:r.effects,target:r.target,...(named?{label:named[1]}:{})}:null;});
     if(modes.length<2||modes.some(x=>!x))return manual('Rules text not automated yet',plain[1+modes.findIndex(x=>!x)]||plain[0]);
     return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),modes,pick,target:null,effects:[],kw:kwU,...(modeCondition?{modeCondition}:dualModes?{dualModes}:{})};}
    if(extra.entwine)return manual('Rules text not automated yet','Entwine '+extra.entwine);
@@ -8530,6 +8571,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else if(!s.pending)apply(s,p,source,remaining,target,thatPlayer);
  }
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='stunOne'){
+   const card=onField(s,id);if(card)addCounters(s,card,{stun:1});
+   apply(s,p,L.source,L.rest,L.target);return;
+  }
   if(L.choice.t==='chooseKeyword'){
    const host=onField(s,L.choice.host);
    if(host&&host.entrySerial===L.choice.entry)boostCard(s,p,host,{p:0,q:0,kw:[id]});
@@ -9787,7 +9832,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='namedCounters'){
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t];
-    const recipients=cards.filter(c=>c&&(!e.other||c.id!==source.id)&&(!e.spec||matchesPermanent(s,c,e.spec))&&(!e.exceptTarget||c.id!==target));
+    const recipients=cards.filter(c=>c&&(!e.other||c.id!==source.id)&&(!e.spec||matchesPermanent(s,c,e.spec))&&(!e.exceptTarget||c.id!==target)&&
+     (!e.opponentTarget||tctl>=0&&tctl!==p)&&(!e.self||!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(c.id,c.entrySerial)));
     for(const c of recipients)addCounters(s,c,e.counters);
     if(recipients.length&&e.whenDone&&(!e.whenDone.cond||meetsCondition(s,p,source,e.whenDone.cond)))
      queueRulesTrigger(s,p,source,e.whenDone);
@@ -10508,6 +10554,22 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      (t.untapLocks||=[]).push({id:live.id,entry:live.entrySerial,seat:p,stepOnly:e.stepOnly});
     continue;
    }
+   if(e.t==='stunOne'){
+    const cards=[].concat(target||[]).map(id=>onField(s,id)).filter(Boolean);
+    if(!cards.length)continue;
+    if(cards.length===1||s.mode==='bot'&&p===1){
+     const card=cards.find(c=>!s.players[p].field.includes(c))||cards[0];addCounters(s,card,{stun:1});continue;
+    }
+    const choices=cards.map(card=>({id:card.id,label:card.name}));
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Put a stun counter on a target',
+     ids:choices.map(c=>c.id),choices,choice:e,source,rest:list.slice(i+1),target:allTargets};return;
+   }
+   if(e.t==='drawIfOwnTarget'){if(tctl===p)for(let i=0;i<e.n;i++)draw(s,p);continue;}
+   if(e.t==='tapOrStun'){
+    if(t?.tapped)addCounters(s,t,{stun:1});
+    else if(t)tapPermanent(s,tctl,t,p);
+    continue;
+   }
    if(e.t==='stun'&&t&&isOn(s,t)){tapPermanent(s,tctl,t,p);addCounters(s,t,{stun:e.n||1});log(s,t.name+' is tapped and stunned.');continue;}
    if(e.t==='regen'){const me=e.target?t:onField(s,source.source||source.id);if(me){me.regen=s.turn;log(s,me.name+' will regenerate this turn.');}continue;}
    if(e.t==='bottomCard'){const g=inGy(s,target);if(g){removeFromGraveyard(s,g.x,[g.c]);if(e.top)g.x.library.unshift(g.c);else g.x.library.push(g.c);log(s,g.c.name+' goes to the '+(e.top?'top':'bottom')+' of its owner’s library.');}continue;}
@@ -10778,12 +10840,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     if(n>0&&e.whenDone)queueRulesTrigger(s,p,source,e.whenDone);
    }
-   else if(e.t==='graveCounterTax'||e.t==='wardRedirect'){
+   else if(e.t==='graveCounterTax'||e.t==='wardRedirect'||e.t==='counter'&&e.tax){
     const affected=e.spell||target,spell=s.stack.find(x=>x.card.id===affected);
     if(!spell)continue;
-    const controller=spell.controller,life=e.life||0,cost=e.cost??'{'+(s.players[p].graveyard.length*e.n)+'}';
+    const controller=spell.controller,life=e.life||0;
+    const amount=e.tax?(e.higher&&meetsCondition(s,p,source,e.higher.condition)?e.higher.fee:e.unless)+
+     (e.extraTax?e.extraTax.fee*countOf(s,s.players[p],e.extraTax.amount,source):0):s.players[p].graveyard.length*e.n;
+    const cost=e.cost??'{'+amount+'}';
     const L={kind:'look',mode:'payOffer',controller,caster:p,ids:['pay'],name:e.spell?'Ward':source.name,cost,life,
-     offer:{cost,life,reward:{effects:[]},decline:[{t:'counter',spell:affected}]},
+     offer:{cost,life,reward:{effects:e.ifPaid||[]},decline:[{t:'counter',spell:affected,exile:e.exile}]},
      source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};
     const payer=s.players[controller],bot=s.mode==='bot'&&controller===1;
     if(!payment(payer,cost)||payer.life<life||bot){

@@ -1188,6 +1188,67 @@ for(const phase of ['main1','main2']){
  E.attack(s,0,[]);both(s);assert.equal(s.phase,'main2');assert.equal(E.canAttack(other,s.players[1],s),true);
 }
 
+// The targeted spell's controller can pay Syncopate's X or let their spell be exiled.
+for(const pay of [false,true]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ lands(s,0,island,3);lands(s,1,forest,2);
+ const draw=put(s,1,{name:'Study Notes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ const counter=put(s,0,{name:'Syncopate',type_line:'Instant',mana_cost:'{X}{U}',
+  oracle_text:"Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."},'hand');
+ assert.equal(kind(counter),'spell');
+ s.mode='manual';s.active=s.priority=1;
+ E.cast(s,1,draw.id);E.pass(s,1);E.cast(s,0,counter.id,draw.id,null,{x:2});both(s);
+ assert.equal(s.pending?.controller,1);assert.equal(s.pending?.cost,'{2}');
+ E.lookDone(s,1,pay?['pay']:[]);
+ assert.equal(y.exile.includes(draw),!pay);assert.ok(!y.graveyard.includes(draw));
+ if(pay){assert.ok(y.field.every(land=>land.tapped));both(s);assert.equal(y.hand.length,1);}
+ assert.ok(x.graveyard.includes(counter));
+}
+
+// The reward for paying the tax goes to the counterspell's controller.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ lands(s,0,island,2);lands(s,1,forest,2);
+ const draw=put(s,1,{name:'Study Notes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ const counter=put(s,0,{name:'Divert Disaster',type_line:'Instant',mana_cost:'{1}{U}',
+  oracle_text:'Counter target spell unless its controller pays {2}. If they do, you create a Lander token.'},'hand');
+ assert.equal(kind(counter),'spell');
+ s.mode='manual';s.active=s.priority=1;
+ E.cast(s,1,draw.id);E.pass(s,1);E.cast(s,0,counter.id,draw.id);both(s);E.lookDone(s,1,['pay']);
+ assert.ok(x.field.some(c=>c.token&&c.name==='Lander'));assert.ok(!y.field.some(c=>c.token));
+ assert.equal(s.stack.at(-1).card,draw);both(s);
+}
+
+// Stuns stay on the chosen creatures when a spell also targets a player.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const first=put(s,0,elf('First')),second=put(s,1,elf('Second'));
+ const spell=put(s,0,{name:'Homesickness',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Target player draws two cards. Tap up to two target creatures. Put a stun counter on each of them.'},'hand');
+ assert.equal(kind(spell),'spell');E.cast(s,0,spell.id,['player1',first.id,second.id]);both(s);
+ assert.equal(y.hand.length,2);assert.equal(x.hand.length,0);
+ for(const card of [first,second]){assert.ok(card.tapped);assert.equal(card.counters.stun,1);}
+}
+
+// The modal spell taps all its surviving targets, then lets its controller choose one to stun.
+{
+ const s=table(),first=put(s,1,elf('First')),second=put(s,1,elf('Second'));
+ const spell=put(s,0,{name:'Aerith Rescue Mission',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Choose one —\n• Take the Elevator — Create three 1/1 colorless Hero creature tokens.\n• Take 59 Flights of Stairs — Tap up to three target creatures. Put a stun counter on one of them.'},'hand');
+ assert.equal(kind(spell),'spell');E.cast(s,0,spell.id,[first.id,second.id,null],null,{mode:1});both(s);
+ assert.ok(first.tapped&&second.tapped);assert.deepEqual(s.pending?.ids,[first.id,second.id]);
+ E.lookDone(s,0,[second.id]);assert.equal(second.counters.stun,1);assert.ok(!first.counters?.stun);
+}
+
+// The stun count for Procrastinate is twice the chosen X.
+{
+ const s=table(),target=put(s,1,elf());lands(s,0,island,4);
+ const spell=put(s,0,{name:'Procrastinate',type_line:'Sorcery',mana_cost:'{X}{U}',
+  oracle_text:'Tap target creature. Put twice X stun counters on it.'},'hand');
+ assert.equal(kind(spell),'spell');E.cast(s,0,spell.id,target.id,null,{x:3});both(s);
+ assert.ok(target.tapped);assert.equal(target.counters.stun,6);
+}
+
 // A crime is recorded during casting and the same source triggers once per turn.
 {
  const s=table();lands(s,0,mountain,2);lands(s,0,island,2);
