@@ -126,6 +126,53 @@ for(const discard of [true,false]){
  }
 }
 
+// Graveyard replacements apply to every relevant zone and suppress death triggers.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const peace=put(s,0,{name:'Rest in Peace',type_line:'Enchantment',mana_cost:'{0}',
+  oracle_text:'When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead.'},'hand');
+ const old=put(s,1,elf('Buried Elf'),'graveyard');
+ assert.notEqual(kind(peace),'manual');
+ E.cast(s,0,peace.id);while(s.stack.length)both(s);
+ assert.ok(y.exile.includes(old));
+ const target=put(s,1,creature('Test Witness','{0}',2,2,'When this creature dies, you gain 7 life.'));
+ const wipe=put(s,0,{name:'Sweeping Verdict',type_line:'Sorcery',mana_cost:'{0}',
+  oracle_text:'Destroy all creatures and enchantments.'},'hand');
+ const life=y.life;
+ E.cast(s,0,wipe.id);while(s.stack.length)both(s);
+ assert.ok(x.exile.includes(peace),'the replacement applies to the source as it leaves');
+ assert.ok(y.exile.includes(target),'the replacement applies to other permanents destroyed in the same event');
+ assert.equal(y.life,life);
+ assert.ok(x.graveyard.includes(wipe),'the spell goes to the graveyard after the replacement leaves');
+}
+
+{
+ const s=table(),x=s.players[0];
+ const dryad=put(s,1,creature('Dryad Militant','{G/W}',2,1,
+  'If an instant or sorcery card would be put into a graveyard from anywhere, exile it instead.'));
+ assert.notEqual(kind(dryad),'manual');
+ const notes={name:'Study Notes',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'};
+ const milled={...notes,id:'milled-notes',owner:0};x.library.unshift(milled);
+ const mill=put(s,0,{name:'Grindstone Test',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Mill one card.'},'hand');
+ E.cast(s,0,mill.id);while(s.stack.length)both(s);
+ assert.ok(x.exile.includes(mill));assert.ok(x.exile.includes(milled));
+ const ordinary=put(s,0,elf('Target Elf'));
+ const removal=put(s,0,{name:'Clean Cut',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,removal.id,ordinary.id);while(s.stack.length)both(s);
+ assert.ok(x.graveyard.includes(ordinary));assert.ok(x.exile.includes(removal));
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const garruk=put(s,0,creature('Garruk, Veiled Butcher','{0}',4,4,
+  'If a creature an opponent controls would die, exile it instead.'));
+ const controlled=put(s,1,elf('Stolen Elf'),'field',{owner:0});
+ assert.notEqual(kind(garruk),'manual');
+ const sweep=put(s,0,{name:'Sweeping Verdict',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all creatures.'},'hand');
+ E.cast(s,0,sweep.id);while(s.stack.length)both(s);
+ assert.ok(x.graveyard.includes(garruk));assert.ok(x.exile.includes(controlled));assert.ok(!y.exile.includes(controlled));
+}
+
 // A copied creature has its printed stats and can expire independently of the original.
 {
  const s=table();lands(s,0,mountain,2);
