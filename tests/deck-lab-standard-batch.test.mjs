@@ -1120,4 +1120,15 @@ for(const left of [false,true]){
  for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
  assert.equal(au.counters['-1/-1'],1);
 }
+// "put a +1/+1 counter on that creature and it gains haste", and "CARDNAME or another nontoken creature you control dies".
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{...creature('Protest Line','{0}',1,1,'Whenever another Ally you control enters, put a +1/+1 counter on that creature and it gains haste until end of turn.'),type_line:'Creature — Human Ally'});
+ const a=put(s,0,{...creature('New Ally','{0}',2,2,''),type_line:'Creature — Human Ally'},'hand');E.cast(s,0,a.id);while(s.stack.length)both(s);
+ assert.equal(a.counters?.['+1/+1'],1);assert.ok(E.has(a,'haste'),'haste');
+ const piper=put(s,0,creature('Rat Piper','{0}',1,1,'Whenever CARDNAME or another nontoken creature you control dies, create a 1/1 black Rat creature token.'));
+ const rats=()=>x.field.filter(c=>c.token&&/Rat/.test(c.type_line||c.name)).length;
+ for(const v of [a,piper]){const k=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,v.id);while(s.stack.length)both(s);}
+ assert.equal(rats(),2,'rat for each death');
+}
 console.log('deck-lab standard batch ok');

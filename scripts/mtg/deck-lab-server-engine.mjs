@@ -3200,7 +3200,7 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever (CARDNAME or )?another (creature or artifact|artifact or creature|[A-Z][a-z]+) you control dies, (.+)$/.exec(line)){
    const r=effects(m[3]);if(r)return hook({on:'typedDeath',self:!!m[1],types:m[2].toLowerCase().split(' or '),r:{...r,text:line}});
   }
-  if(m=/^Whenever (another creature you control|a creature you control|another nontoken creature you control|a nontoken creature you control|another creature|a creature|CARDNAME or another creature you control|CARDNAME or another creature) dies, (.+)$/.exec(line)){r=effects(m[2]);if(r)return hook({on:'dies',who:/you control/.test(m[1])?'ally':'any',self:/CARDNAME/.test(m[1]),other:/another|CARDNAME/.test(m[1]),nontoken:/nontoken/.test(m[1]),r:{...r,text:line}});}
+  if(m=/^Whenever (another creature you control|a creature you control|another nontoken creature you control|a nontoken creature you control|another creature|a creature|CARDNAME or another (?:nontoken )?creature you control|CARDNAME or another creature) dies, (.+)$/.exec(line)){r=effects(m[2]);if(r)return hook({on:'dies',who:/you control/.test(m[1])?'ally':'any',self:/CARDNAME/.test(m[1]),other:/another|CARDNAME/.test(m[1]),nontoken:/nontoken/.test(m[1]),r:{...r,text:line}});}
   if(m=/^When there are (two|three|four|five|\d+) or more ([a-z-]+) counters on CARDNAME, exile it\. If you do, you gain (\d+) life\.$/.exec(line))
    return hook({on:'counterThresholdExile',n:num(m[1]),key:m[2],life:Number(m[3]),text:line});
   if(m=/^Whenever (?:a|another) creature you control with one or more counters on it dies, (Exile that many cards from the top of your library\. .+)$/i.exec(line)){
@@ -3233,7 +3233,11 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever (?:(CARDNAME or )?another |an? )?(nontoken )?(creature or artifact|artifact or creature|artifact and\/or creature|[A-Z][a-z]+|[a-z]+) you control enters(?: the battlefield)?, (.+)$/.exec(line)){
    const types=m[3].split(/ (?:or|and\/or) /),other=/^Whenever another /.test(line);
    const named=m[4].replace(/^(?:it|that creature) explores\.$/,'Entered creature explores.').replace(/^(Put .+ on) (?:it|that creature)\.$/,'$1 the entering creature.');
-   const r=effects(named);
+   let r=effects(named);
+   // "put a +1/+1 counter on that creature and it gains haste until end of turn" (2026-12-16)
+   {const both=!r&&/^(Put .+ on) (?:it|that creature) and (?:it|that creature) (gains|gets) (.+ until end of turn)\.$/.exec(m[4][0].toUpperCase()+m[4].slice(1));
+    const a=both&&effects(both[1]+' the entering creature.'),b=both&&effects('Target creature '+both[2]+' '+both[3]+'.');
+    if(a&&b&&!a.target&&b.target==='creature')r={target:null,effects:[...a.effects,...b.effects.map(e=>({...e,eventSubject:true}))]};}
    // Ordinary creature watchers already run through the creature-entry rules.
    if(r&&(types.some(t=>t.toLowerCase()!=='creature')||m[1]||r.effects.some(e=>e.entered)||r.target))return hook({on:'enterWatch',types,nontoken:!!m[2],other,self:!!m[1],r:{...r,text:line}});
   }
@@ -11491,7 +11495,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const r=h.r,fx=r.effects.map(e=>e.t==='dragonArrival'?{...e,entry:f.entrySerial}:
    e.entered?{...e,subject:c.id,entry:c.entrySerial,...(e.countSpec?.measure==='subtype-arrivals'?
     {countSpec:{...e.countSpec,exclude:c.entrySerial}}:{})}:e);
-  queueRulesTrigger(s,p,f,{...r,effects:fx});
+  queueRulesTrigger(s,p,f,bindEvent({...r,effects:fx},c,1,null));
  }
  for(const r of support(c).conditional||[])if(r.phase==='arrival'&&meetsCondition(s,p,c,r.cond,cast))queueRulesTrigger(s,p,c,{...r,cast});if(support(c).enterPrepared&&support(c).prepare&&!c.prepared){c.prepared=true;log(s,c.name+' enters prepared.');}if(support(c).chooseType&&!c.chosenType){c.chosenType=bestTribe(s,p);if(support(c).chosenSelf)c.isChosen=true;log(s,c.name+': '+(p?who(s,p)+' chooses ':'you choose ')+c.chosenType+'.');}
  if(support(c).chooseColor&&!c.chosenColor){c.chosenColor=bestColor(s,p);log(s,c.name+': '+(p?who(s,p)+' chooses ':'you choose ')+{W:'white',U:'blue',B:'black',R:'red',G:'green'}[c.chosenColor]+'.');}
