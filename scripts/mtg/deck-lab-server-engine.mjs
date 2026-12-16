@@ -596,6 +596,7 @@ export function createDeckLabServerEngine(){
   if(m=/^put (a|an|one|two|three|\d+) \+1\/\+1 counters? on (?:up to one )?another target creature you control$/i.exec(t))return {e:{t:'counters',n:num(m[1])},target:'creature-own-other'};
   if(m=/^target creature with power (\d+) or less can['’]t be blocked this turn$/i.exec(t))return {e:{t:'pump',p:0,q:0,kw:['unblockable']},target:'creature-pow<='+m[1]};
   if(/^destroy target artifact, enchantment, or creature with flying$/i.test(t))return {e:{t:'destroy'},target:'perm:artifact,enchantment,flier'};
+  if(/^put (?:its|those) counters on CARDNAME$/i.test(t))return {e:{t:'transferCounters',self:true}};
   if(m=/^(?:if it had counters on it, )?put (?:its|those) counters on (up to one )?target creature( you control)?$/i.exec(t))
    return {e:{t:'transferCounters'},target:m[2]?'creature-own':'creature',...(m[1]?{optional:true}:{})};
   if(m=/^put (a|an|one|two|three|\d+) \+1\/\+1 counters? on (?:up to one )?target creature you control$/i.exec(t))return {e:{t:'counters',n:num(m[1])},target:'creature-own'};
@@ -2847,6 +2848,9 @@ export function createDeckLabServerEngine(){
   if(/^a creature died under your control this turn$/i.test(text))return {kind:'ownCreatureDied'};
   if(m=/^you['’]ve cast a spell with mana value (\d+) or greater this turn$/i.exec(text))return {kind:'bigCast',n:Number(m[1])};
   if(/^you['’]ve cast another spell this turn$/i.test(text))return {kind:'castCount',n:2};
+  if(/^you['’]ve activated a loyalty ability this turn$/i.test(text))return {kind:'turnFlag',flag:'loyaltyUsedTurn'};
+  if(/^a face-down creature entered the battlefield under your control this turn$/i.test(text))return {kind:'turnFlag',flag:'faceDownEnteredTurn'};
+  if(/^a permanent was returned to your hand from the battlefield this turn$/i.test(text))return {kind:'turnFlag',flag:'bouncedHomeTurn'};
   if(m=/^you have fewer than (two|three|four|five|six|seven) cards in hand$/i.exec(text))return {kind:'handLimit',n:num(m[1])-1,minimum:false};
   if(/^you sacrificed one or more permanents this turn$/i.test(text))return {kind:'sacrificedThisTurn',type:'permanent'};
   if(/^CARDNAME attacked this combat$/i.test(text))return {kind:'selfAttacked'};
@@ -3149,7 +3153,7 @@ export function createDeckLabServerEngine(){
    if(r)return hook({on:'filteredDeparture',counter:true,spec:JSON.parse(permanentTarget(
     (line.startsWith('Whenever another')?'other ':'')+'creature you control').slice(12)),r:{...r,text:line}});
   }
-  if(m=/^Whenever (another|an?|one or more(?: other)?) (.+?) (dies|die|leaves? the battlefield|is put into a graveyard from the battlefield), (?:if (?:it|they) had (?:a counter|one or more counters) on (?:it|them), )?(.+)$/.exec(line)){
+  if(m=/^Whenever (another|an?|one or more(?: other)?) (.+?) (dies|die|leaves? the battlefield|is put into a graveyard from the battlefield), (?:if (?:it|they) had (?:a counter|one or more counters|counters) on (?:it|them), )?(.+)$/.exec(line)){
    const [,quantity,noun,action,body]=m,group=quantity.startsWith('one or more');
    const kind=noun.replace(/\b(creatures|artifacts|enchantments|permanents|tokens)\b/g,w=>w.slice(0,-1))
     .replace(/ under your control$/,' you control');
@@ -5821,6 +5825,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(isOn(s,c))(s.lastFieldStats||={})[fieldOccurrence(c.id,c.entrySerial)]={power:pw(c),toughness:tg(c),lifelink:has(c,'lifelink'),counters:{...c.counters}};
  const wasCre=isCreature(c),leave=support(c).onLeave||support(c).arriveAndLeave,exileIfDies=c.exileIfDies,lastCounters={...c.counters};
   const controller=s.players.findIndex(x=>x.field.includes(c)),profile=support(c),earthbends=c.earthbends||[];
+  if(zone==='hand'&&controller>=0&&s.players[c.owner??controller])s.players[c.owner??controller].bouncedHomeTurn=s.turn;
   delete c.earthbends;
   const observers=controller<0?[]:hooksOf(s.players[controller],'typedDeath').filter(({f,h})=>f===c&&h.self|| (f!==c||h.selfTyped)&&h.types.some(t=>permIs(c,[t]))&&(!h.subtype||subtype(c,h.subtype)));
   const deathWatch=controller<0?[]:s.players.flatMap((x,p)=>x.eliminated?[]:hooksOf(x,'permanentDeath')
@@ -5878,7 +5883,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    queueRulesTrigger(s,ctl,c,profile.conditionalDeath);
   for(const {p,f,h} of departureWatch)if(h.leave||zone==='graveyard'){
    const counters=Object.values(lastCounters).reduce((sum,n)=>sum+n,0);
-   const r=h.counter?bindEvent(h.r,c,counters,null):h.r;
+   const r=withDepartingCounters(h.counter?bindEvent(h.r,c,counters,null):h.r,lastCounters);
    queueOnceTrigger(s,p,f,r);
   }
   if(zone==='graveyard')for(const {p,f,r} of deathWatch)queueRulesTrigger(s,p,f,r);
@@ -9863,7 +9868,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='switchStats'){const c=e.self?onField(s,source.id):t;if(c)c.switched=!c.switched;continue;}
-   if(e.t==='transferCounters'){if(t&&e.counters)addCounters(s,t,e.counters);continue;}
+   if(e.t==='transferCounters'){const to=e.self?onField(s,source.id):t;if(to&&e.counters)addCounters(s,to,e.counters);continue;}
    if(e.t==='outlastCounter'){
     const c=onField(s,source.id);
     if(c&&c.entrySerial===e.entry)addCounters(s,c,{'+1/+1':1});
@@ -11122,6 +11127,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'selfPowerAtMost': return !!source&&pw(source)<=cond.n;
    case 'oppNoncombatHurt': return s.players.some(o=>o!==x&&o.noncombatHurtTurn===s.turn);
    case 'neverDealt': return !!source&&!(cond.combat?source.dealtCombatEver:source.dealtDamageEver);
+   case 'turnFlag': return x[cond.flag]===s.turn;
    case 'sourceNotToken': return !!source&&!source.token;
    case 'oppCreatureDied': return s.players.some(o=>o!==x&&o.creaturesDied?.turn===s.turn);
    case 'sourceSuspected': return !!onField(s,source?.id)?.suspected;
@@ -11323,6 +11329,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(bonus)queueRulesTrigger(s,p,f,{text:'Landfall',effects:[{t:'pumpOne',id:f.id,entry:f.entrySerial,p:bonus.p,q:bonus.q,kw:[]}]});
   }
  }
+ if(c.faceDown&&isCreature(c))s.players[p].faceDownEnteredTurn=s.turn;
  if(c.faceDown)for(const {f,h} of hooksOf(s.players[p],'faceDownEntry'))if(!h.creature||isCreature(c))queueRulesTrigger(s,p,f,h.r);
  if(lifecycle.mustEscape&&!c.escaped)queueRulesTrigger(s,p,c,{text:'Sacrifice this permanent unless it escaped.',
   effects:[{t:'depart',zone:'graveyard',entry:c.entrySerial}]});
@@ -12450,7 +12457,7 @@ s.thatPlayer=dp;if(s.result)break;
    throw Error('Choose a valid Forage payment.');
   const evidence=a.evidenceN?(sacId??evidencePlan(s,p,c,a.evidenceN)):null;
   if(a.evidenceN&&!validEvidence(s,p,c,evidence,a.evidenceN))throw Error('Choose valid graveyard cards for Collect Evidence.');
-  if('loyalty' in a){c.loyaltyTurn=s.turn;if(a.loyalty!==null)c.counters={...(c.counters||{}),loyalty:(c.counters?.loyalty||0)+a.loyalty};
+  if('loyalty' in a){c.loyaltyTurn=s.turn;x.loyaltyUsedTurn=s.turn;if(a.loyalty!==null)c.counters={...(c.counters||{}),loyalty:(c.counters?.loyalty||0)+a.loyalty};
    for(const {f,h} of hooksOf(x,'loyaltyActivated'))queueRulesTrigger(s,p,f,h.r);
    if(a.byHand){s.pending={id:c.id,name:c.name,controller:p,zone:'field',text:a.text.replace(/CARDNAME/g,c.name)};log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+': apply it by hand (adjust loyalty for X), then tap Done.');return;}}
   const materials=a.craft?craftMaterials(x,c,a.craft):[];

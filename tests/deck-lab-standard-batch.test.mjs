@@ -914,4 +914,23 @@ for(const left of [false,true]){
  assert.ok(!bear.tapped&&!elk.tapped,'untapped');
  assert.equal(bear.counters?.['+1/+1']||0,1,'bear grows');assert.equal(elk.counters?.['+1/+1']||0,0,'elk does not');
 }
+// "Whenever another creature you control dies, if it had counters on it, put its counters on CARDNAME."
+// plus loyalty-this-turn and returned-to-hand-this-turn conditions.
+{
+ const s=table(),x=s.players[0];
+ const wasp=put(s,0,creature('Wasp','{1}',1,1,'Whenever another creature you control dies, if it had counters on it, put its counters on CARDNAME.'));auto(wasp);
+ const fed=put(s,0,creature('Fed','{1}',1,1,''),'field',{counters:{'+1/+1':2}});
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,fed.id);while(s.stack.length)both(s);
+ assert.equal(wasp.counters?.['+1/+1']||0,2,'counters moved');
+ const miles=put(s,0,creature('Miles','{1}',1,1,'At the beginning of your end step, if a permanent was returned to your hand from the battlefield this turn, draw a card.'));auto(miles);
+ for(let i=0;i<3;i++)put(s,0,{name:'Card',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'library');
+ const pal=put(s,0,creature('Pal','{1}',1,1,''));
+ const lift=put(s,0,{name:'Lift',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature you control to its owner's hand."},'hand');
+ E.cast(s,0,lift.id,pal.id);while(s.stack.length)both(s);
+ assert.equal(x.bouncedHomeTurn,s.turn,'bounce noted');
+ const h=x.hand.length,turn=s.turn;for(let i=0;i<80&&s.turn===turn&&s.phase!=='end';i++)s.phase==='attack'?E.attack(s,0,[]):s.phase==='block'?E.block(s,1,{}):both(s);
+ while(s.stack.length)both(s);
+ assert.ok(x.hand.length>=h+1,'end-step draw');
+}
 console.log('deck-lab standard batch ok');
