@@ -809,4 +809,26 @@ for(const left of [false,true]){
  while(s.phase!=='end')both(s);for(let i=0;i<6&&(s.stack.length||s.pending||s.phase==='end');i++){if(s.pending)E.targetDone?.(s,0,null);both(s);}
  assert.equal(d.tapped,false,'untapped by virtue');
 }
+// "CARDNAME has first strike during your turn.", "can't be blocked by tokens", "-1/-1 for each card in your hand"
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const r=put(s,0,creature('Needle','{1}',2,2,'CARDNAME has first strike during your turn.'));auto(r);E.check(s);
+ assert.ok(E.has(r,'first strike'));
+ s.active=1;E.check(s);assert.ok(!E.has(r,'first strike'),'not on their turn');s.active=0;E.check(s);
+ const hunter=put(s,0,creature('Hunter','{1}',2,2,"CARDNAME can't be blocked by tokens."));auto(hunter);
+ assert.ok(E.has(hunter,'evade-tokens'));
+ const sting=put(s,0,creature('Sting','{1}',7,7,'CARDNAME gets -1/-1 for each card in your hand.'));auto(sting);
+ x.hand=[];put(s,0,forest,'hand');put(s,0,forest,'hand');E.check(s);
+ assert.equal(E.pw(sting),5);
+}
+// "If you've cast another spell this turn, draw a card."
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const a=put(s,0,{name:'Slick',type_line:'Instant',mana_cost:'{0}',oracle_text:"CARDNAME deals 2 damage to any target. If you've cast another spell this turn, draw a card."},'hand');auto(a);
+ let hand=x.hand.length;E.cast(s,0,a.id,'player1');while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand-1,'first spell: no draw');
+ const b=put(s,0,{name:'Slick',type_line:'Instant',mana_cost:'{0}',oracle_text:"CARDNAME deals 2 damage to any target. If you've cast another spell this turn, draw a card."},'hand');
+ hand=x.hand.length;E.cast(s,0,b.id,'player1');while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand,'second spell draws');
+}
 console.log('deck-lab standard batch ok');
