@@ -787,6 +787,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^return this card from your graveyard to the battlefield$/i.test(t))return {e:{t:'returnSource',to:'field'}};
   if(m=/^return this card from your graveyard to the battlefield( tapped)? with an? (finality|\+1\/\+1|shield|stun) counter on it$/i.exec(t))return {e:{t:'returnSource',to:'field',tapped:!!m[1],counters:{[m[2]]:1}}};
   if(/^return this card from your graveyard to your hand$/i.test(t))return {e:{t:'returnSource',to:'hand'}};
+  if(/^sacrifice (?:it|CARDNAME) at the beginning of the next end step$/i.test(t))return {e:{t:'sacAtEnd'}};
   // "Return all instant and sorcery cards from your graveyard to your hand." / "You have no maximum hand size for the rest of the game." (2026-12-16)
   if(m=/^return all (creature|land|artifact|enchantment|instant and sorcery|instant|sorcery) cards from your graveyard to your hand$/i.exec(t))
    return {e:{t:'regrowAll',types:m[1].toLowerCase().split(' and ')}};
@@ -1433,6 +1434,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/(token(?: with [^,.]+)?), then (creatures you control get )/,(_,a,c)=>a+'. '+c[0].toUpperCase()+c.slice(1))
    .replace(/(^|\. )([Ss]urveil|[Ss]cry) (\d+), then ([a-z])/g,(_,a,k,n,c)=>a+k+' '+n+'. '+c.toUpperCase())
    .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
+   .replace(/(^|, )([Uu]p to one) other target (creature|permanent|nonland permanent|artifact)\b(?![^.]*\. [^.]*\btarget\b)/,'$1$2 target other $3')
    .replace(/(target (?:permanent|creature|artifact|nonland permanent) an opponent controls\.) They create /,'$1 Its controller creates ')
    .replace(/(^|, )(each opponent|target opponent) sacrifices (an? [^,.]+? of their choice), then sacrifices (an? [^,.]+? of their choice)\.$/i,(_,a,w,x,y)=>a+w+' sacrifices '+x+'. '+w[0].toUpperCase()+w.slice(1)+' sacrifices '+y+'.')
    .replace(/\b(CARDNAME deals (?:\d+ damage|damage equal to [^.]+?)) to defending player\./,'$1 to each opponent.')
@@ -2548,6 +2550,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     spec:zone==='field'?JSON.parse(filter.slice(12)):filter,reflexive,other:amount.toLowerCase()==='another',
     reward:decline?{text:'Pay the cost.',effects:[]}:{...r,text:rest},decline:decline?r.effects:[]}]};
   }
+  // "Surveil 1. If CARDNAME's power is 4 or greater, instead draw a card." reads as If/Otherwise (2026-12-16).
+  {const instead=/^([^.]+\.) If ([^,.]+), instead ([^.]+\.)$/.exec(text);
+   if(instead&&!/^If /i.test(instead[1])&&readCondition(instead[2])){const r=effects('If '+instead[2]+', '+instead[3]+' Otherwise, '+instead[1][0].toLowerCase()+instead[1].slice(1));if(r)return r;}}
   const branch=/^(.*?)If ([^,.]+), ([^.]+\.) Otherwise, (.+)$/.exec(text);
   if(branch){
    const cond=readCondition(branch[2]),yes=cond&&effects(branch[3]),no=cond&&effects(branch[4]);
@@ -2719,6 +2724,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     }
    }
    if(!rs){
+    // "You may have it get +4/+0 until end of turn. If you do, sacrifice it at the beginning of the next end step." (2026-12-16)
+    {const have=/^You may have (?:it|CARDNAME) get ([^.]+)\.(?: If you do, (.+))?$/i.exec(text);
+     if(have){const first=effects('CARDNAME gets '+have[1]+'.'),follow=have[2]?effects(have[2][0].toUpperCase()+have[2].slice(1)):null;
+      if(first&&!first.target&&(!have[2]||follow&&!follow.target))return {target:null,effects:[{t:'payOffer',cost:'',life:0,label:'Get '+have[1].replace(/ until end of turn$/,''),
+       reward:{effects:[...first.effects,...(follow?.effects||[])]}}]};}}
     const optional=/^You may ((?:create|put|return|exile|destroy|untap|tap|draw|gain|mill|scry|surveil|reveal)\b(?:[^."]|"[^"]*")+)(?:\.(?: (If you do|If you don['’]t), (.+))?)?$/i.exec(text);
     if(!optional)return null;
     const first=effects(optional[1]),follow=optional[3]?effects(optional[3]):null;
@@ -10878,6 +10888,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     x.library=shuffled([...x.library,...cards],()=>shuffleRandom(s));continue;
    }
    if(e.t==='noHandLimit'){s.players[p].noHandLimit=true;continue;}
+   if(e.t==='sacAtEnd'){const me=onField(s,source.id);if(me)me.sacAtEnd=s.turn;continue;}
    if(e.t==='regrowAll'){const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(card=>e.types.some(k=>new RegExp('\\b'+k+'\\b','i').test(String(card.type_line||'').split(' // ')[0]))));
     x.hand.push(...cards);if(cards.length)log(s,cards.length+' card'+(cards.length>1?'s return':' returns')+' to your hand.');continue;}
    if(e.t==='gainOnCreatureDeath'){

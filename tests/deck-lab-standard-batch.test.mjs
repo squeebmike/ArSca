@@ -1311,4 +1311,16 @@ for(const left of [false,true]){
  const kr=put(s,0,{name:'Kirin',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return up to one target other nonland permanent you control to its owner's hand. If it was a token, draw a card."},'hand');
  x.library=[creature('Lib','{1}',1,1,'')];E.cast(s,0,kr.id,[tok.id]);both(s);assert.equal(x.hand.length,h+1,'drew for the token');
 }
+// "A. If COND, instead B.", "up to one other target creature has base 3/3", and "you may have it get +4/+0 … sacrifice it at the next end step".
+{
+ const s=table(),x=s.players[0];
+ x.library=Array.from({length:6},(_,i)=>creature('L'+i,'{1}',1,1,''));
+ const jett=put(s,0,creature('Jett','{0}',2,2,'Whenever CARDNAME becomes tapped, surveil 1. If CARDNAME\'s power is 4 or greater, instead draw a card.'));
+ const vine=put(s,0,creature('Vine','{0}',1,1,'Whenever CARDNAME attacks, up to one other target creature has base power and toughness 3/3 until end of turn.'));
+ const box=put(s,0,creature('Box','{0}',1,1,'Whenever CARDNAME attacks, you may have it get +4/+0 until end of turn. If you do, sacrifice it at the beginning of the next end step.'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[vine.id,jett.id,box.id]);
+ for(let k=0;k<12&&(s.pending||s.stack.length||s.trigQueue?.length);k++){if(s.pending){const P=s.pending;if(P.mode==='payOffer')E.lookDone(s,0,['pay']);else if(P.kind==='target'||P.mode==='target')E.targetDone(s,0,[jett.id]);else E.lookDone(s,0,[]);}else both(s);}
+ assert.equal(E.pw(box),5,'pumped');assert.ok(s.log.some(l=>/Jett/.test(l)),'jett trigger');assert.ok(JSON.stringify(E.support(vine)).includes('other'),'vine parsed');
+ for(let k=0;k<30&&s.turn===1&&!x.graveyard.includes(box);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,s.pending.player??0,[]);else both(s);}assert.ok(x.graveyard.includes(box),'sacrificed at end');
+}
 console.log('deck-lab standard batch ok');
