@@ -151,6 +151,9 @@ export function createDeckLabServerEngine(){
   const tribal=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast an? ([A-Z][\w'-]+) spell( or (?:to )?activate an ability of an? \2 source)?\.$/.exec(line);
   const anyCols=c=>c==='one mana of any color'?ANY_COLOR:[c[1]];
   if(tribal)return {cols:anyCols(tribal[1]),only:(tribal[3]?'typesrc:':'type:')+tribal[2]};
+  // "… only to cast a Ninja or Turtle spell." / "… only to cast Dragon spells." (2026-12-16)
+  const tribes=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast (?:an? ([A-Z][\w'-]+) (?:spell )?or (?:an? )?([A-Z][\w'-]+) spell|([A-Z][\w'-]+?)s?(?: or ([A-Z][\w'-]+?)s?)? spells)\.$/.exec(line);
+  if(tribes)return {cols:anyCols(tribes[1]),only:'type:'+[tribes[2],tribes[3],tribes[4],tribes[5]].filter(Boolean).join('|')};
   // Card types: "Spend this mana only to cast a planeswalker spell." / "… instant and sorcery spells." (2026-12-15)
   const typed=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast (?:a planeswalker spell|(?:an )?instant (?:and|or) sorcery spells?)\.$/.exec(line);
   if(typed)return {cols:anyCols(typed[1]),only:/planeswalker/.test(line)?'cardtype:Planeswalker':'cardtype:Instant|Sorcery'};
@@ -2821,6 +2824,10 @@ export function createDeckLabServerEngine(){
   if(m=/^(?:an opponent|one or more opponents) controls? more (creatures|artifacts|enchantments|lands) than you$/i.exec(text))
    return {kind:'moreOppType',type:m[1].toLowerCase().slice(0,-1)};
   if(m=/^CARDNAME is (equipped|enchanted|modified|untapped|tapped)$/i.exec(text))return {kind:'sourceStatus',status:m[1].toLowerCase()};
+  if(m=/^there are (two|three|four|five|six|seven|eight|nine|ten|\d+) or more ([\w +\/-]+) counters on CARDNAME$/i.exec(text))
+   return {kind:'sourceCounter',n:num(m[1]),maximum:false,exact:false,counter:m[2].toLowerCase()};
+  if(m=/^CARDNAME has an? ([\w+\/-]+) counter on CARDNAME$/i.exec(text))return {kind:'sourceCounter',n:1,maximum:false,exact:false,counter:m[1].toLowerCase()};
+  if(/^CARDNAME entered this turn$/i.test(text))return {kind:'sourceEnteredTurn'};
   if(m=/^CARDNAME has (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)(?: or (more|fewer))? ([\w +\/-]+) counters? on it$/i.exec(text))
    return {kind:'sourceCounter',n:num(m[1]),maximum:m[2]==='fewer',exact:!m[2],counter:m[3].toLowerCase()};
   if(m=/^you have (\w+) or more (experience|rad|energy) counters?$/i.exec(text)){
@@ -11046,7 +11053,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // The deck's most common color by mana symbols (ties: W, U, B, R, G order).
  function bestColor(s,p){const x=s.players[p],n={W:0,U:0,B:0,R:0,G:0};for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])for(const m of costOf(c).matchAll(/\{([WUBRG])(?:\/([WUBRG]))?\}/g)){n[m[1]]++;if(m[2])n[m[2]]++;}return ANY_COLOR.reduce((a,b)=>n[b]>n[a]?b:a,'W');}
  // Can this source's restricted mana pay for that card?
- function spendOk(src,card,casting=true){const k=String(support(src).spendOnly||'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(k.indexOf(':')+1)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
+ function spendOk(src,card,casting=true){const k=String(support(src).spendOnly||'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
  function bestTribe(s,p,board){const x=s.players[p],n={},add=(c,w)=>{if(!/\bCreature\b/.test(c.type_line||'')||(c.keywords||[]).includes('Changeling'))return;for(const t of (String(c.type_line).split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean))n[t]=(n[t]||0)+w;};
  for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])add(c,board&&x.field.includes(c)?10:1);if(board)s.players.forEach((y,i)=>{if(i!==p)y.field.forEach(c=>add(c,-10));});
  return Object.entries(n).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))[0]?.[0]||'Human';}
@@ -11139,6 +11146,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'oppNoncombatHurt': return s.players.some(o=>o!==x&&o.noncombatHurtTurn===s.turn);
    case 'neverDealt': return !!source&&!(cond.combat?source.dealtCombatEver:source.dealtDamageEver);
    case 'turnFlag': return x[cond.flag]===s.turn;
+   case 'sourceEnteredTurn': return onField(s,source?.id)?.enteredTurn===s.turn;
    case 'sourceNotToken': return !!source&&!source.token;
    case 'oppCreatureDied': return s.players.some(o=>o!==x&&o.creaturesDied?.turn===s.turn);
    case 'sourceSuspected': return !!onField(s,source?.id)?.suspected;

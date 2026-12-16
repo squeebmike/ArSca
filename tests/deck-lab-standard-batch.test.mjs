@@ -965,4 +965,13 @@ for(const left of [false,true]){
  const life=y.life;E.cast(s,0,crack.id,ogre.id);while(s.stack.length)both(s);
  assert.ok(!y.field.includes(ogre),'ogre died');assert.equal(y.life,life-2,'controller hit');
 }
+// "As long as there are five or more growth counters on CARDNAME, creatures you control get +3/+3."
+{
+ const s=table();
+ const counsel=put(s,0,{name:'Counsel',type_line:'Enchantment',mana_cost:'{1}',oracle_text:'As long as there are five or more growth counters on CARDNAME, creatures you control get +3/+3.'},'field',{counters:{growth:4}});auto(counsel);
+ const elf=put(s,0,creature('Elf','{1}',1,1,''));E.check(s);
+ assert.equal(E.pw?E.pw(elf):1,1,'four counters: no bonus');
+ counsel.counters.growth=5;E.check(s);
+ assert.equal(E.pw(elf),4,'five counters: +3/+3');
+}
 console.log('deck-lab standard batch ok');
