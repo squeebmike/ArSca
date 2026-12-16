@@ -210,6 +210,89 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.equal(marked.counters['+1/+1'],2);assert.equal(s.pending,null);
 }
 
+// The optional death trigger draws one more card than the player discards.
+{
+ const s=table(),x=s.players[0],colossus=put(s,0,creature('Colossus of the Blood Age','{5}{R}',5,5,'When this creature dies, discard any number of cards, then draw that many cards plus one.'));
+ const first=put(s,0,forest,'hand'),kept=put(s,0,forest,'hand'),top=x.library.slice(0,2);
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{1}{B}{B}',oracle_text:'Destroy target creature.'},'hand');
+ lands(s,0,swamp,3);E.cast(s,0,kill.id,colossus.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.mode,'discard');
+ E.lookDone(s,0,[first.id]);
+ assert.deepEqual(x.hand,[kept,...top]);assert.ok(x.graveyard.includes(first));
+}
+{
+ const s=table(),x=s.players[0],opponent=s.players[1];
+ const balin=put(s,0,creature('Balin, Loremaster','{2}{R}',2,2,'Whenever Balin or another Dwarf you control enters, you may discard your hand. Draw X cards, where X is the number of cards discarded this way. If you have an enduring story, Balin deals X damage to each opponent.','Creature — Dwarf'));
+ const dwarf=()=>put(s,0,creature('Dwarf friend','{R}',2,2,'','Creature — Dwarf'),'hand');
+ const kept=put(s,0,forest,'hand');lands(s,0,mountain,2);
+ assert.notEqual(kind(balin),'manual');
+ E.cast(s,0,dwarf().id);while(s.stack.length&&!s.pending)both(s);assert.equal(s.pending.mode,'payOffer');E.lookDone(s,0,[]);
+ assert.deepEqual(x.hand,[kept]);assert.equal(opponent.life,20);
+ x.enduringStory=true;
+ const top=x.library[0];E.cast(s,0,dwarf().id);while(s.stack.length&&!s.pending)both(s);E.lookDone(s,0,['pay']);
+ assert.deepEqual(x.hand,[top]);assert.ok(x.graveyard.includes(kept));assert.equal(opponent.life,19);
+}
+
+// Restricted blue mana can cast artifacts and pay to activate nonartifact abilities.
+{
+ const s=table(),x=s.players[0],guide=put(s,0,creature('Guidelight Optimizer','{1}{U}',1,3,'{T}: Add {U}. Spend this mana only to cast an artifact spell or activate an ability.','Artifact Creature — Robot'));
+ const draw=put(s,0,{name:'Blue spell',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card.'},'hand');
+ const artifact=put(s,0,{name:'Blue artifact',type_line:'Artifact',mana_cost:'{U}',oracle_text:''},'hand');
+ assert.notEqual(kind(guide),'manual');
+ assert.throws(()=>E.cast(s,0,draw.id),/Not enough untapped lands/);assert.equal(guide.tapped,false);
+ const ally=put(s,0,creature('Blue ability','{2}{U}',1,1,'{U}: Draw a card.'));
+ const top=x.library[0];E.activate(s,0,ally.id,0,[guide.id]);both(s);assert.ok(x.hand.includes(top));
+ guide.tapped=false;E.cast(s,0,artifact.id,null,[guide.id]);both(s);assert.ok(x.field.includes(artifact));
+}
+
+// Descend gives a second cumulative bonus and limits the number of creatures that can block it.
+{
+ const s=table(),x=s.players[0];
+ const akawalli=put(s,0,creature('Akawalli, the Seething Tower','{1}{B}{G}',3,3,"Descend 4 — As long as there are four or more permanent cards in your graveyard, Akawalli gets +2/+2 and has trample.\nDescend 8 — As long as there are eight or more permanent cards in your graveyard, Akawalli gets an additional +2/+2 and can't be blocked by more than one creature."));
+ for(let i=0;i<4;i++)put(s,0,forest,'graveyard');
+ E.check(s);assert.equal(E.pw(akawalli),5);assert.equal(E.has(akawalli,'one-blocker'),false);
+ for(let i=0;i<4;i++)put(s,0,forest,'graveyard');
+ E.check(s);assert.equal(E.pw(akawalli),7);assert.ok(E.has(akawalli,'trample'));assert.ok(E.has(akawalli,'one-blocker'));
+ x.graveyard.pop();E.check(s);assert.equal(E.pw(akawalli),5);
+}
+{
+ const s=table(),big=put(s,0,elf('Large creature',4,4)),small=put(s,0,elf('Small creature',3,3));
+ const flopsie=put(s,0,creature("Flopsie, Bumi's Buddy",'{3}{G}',4,4,'Each creature you control with power 4 or greater can’t be blocked by more than one creature.'));
+ assert.notEqual(kind(flopsie),'manual');
+ E.check(s);assert.ok(E.has(big,'one-blocker'));assert.equal(E.has(small,'one-blocker'),false);
+}
+{
+ const s=table(),x=s.players[0],fodder=put(s,0,elf('Attacking fodder',4,4)),foe=s.players[1];
+ const front=creature('Callous Sell-Sword','{1}{B}',2,2,'This creature enters with a +1/+1 counter on it for each creature that died under your control this turn.','Creature — Human Soldier');
+ const back={name:'Burn Together',type_line:'Sorcery — Adventure',mana_cost:'{R}',oracle_text:'Target creature you control deals damage equal to its power to any other target. Then sacrifice it.'};
+ const sell=put(s,0,{...front,name:'Callous Sell-Sword // Burn Together',layout:'adventure',card_faces:[front,back]},'hand');
+ assert.notEqual(kind(sell),'manual');
+ lands(s,0,mountain,1);lands(s,0,swamp,2);
+ E.cast(s,0,sell.id,[fodder.id,'player1'],null,{adventure:true});both(s);
+ assert.equal(foe.life,16);assert.ok(x.graveyard.includes(fodder));assert.ok(x.exile.includes(sell));
+ E.cast(s,0,sell.id);both(s);
+ assert.equal(sell.counters['+1/+1'],1);
+}
+{
+ const s=table(),x=s.players[0];
+ const shields={name:'Shields Up!',type_line:'Instant',mana_cost:'{W}',oracle_text:"Target artifact or creature you control gains hexproof and indestructible until end of turn. If it's a creature, put a +1/+1 counter on it."};
+ const creatureCard=put(s,0,elf()),artifact=put(s,0,{name:'Test artifact',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ lands(s,0,plains,2);
+ for(const card of [creatureCard,artifact]){
+  E.cast(s,0,put(s,0,shields,'hand').id,card.id);both(s);
+  assert.ok(E.has(card,'hexproof'));assert.ok(E.has(card,'indestructible'));
+ }
+ assert.equal(creatureCard.counters['+1/+1'],1);assert.equal(artifact.counters?.['+1/+1'],undefined);
+ const display={name:'Zealous Display',type_line:'Instant',mana_cost:'{2}{W}',oracle_text:"Creatures you control get +2/+0 until end of turn. If it's not your turn, untap those creatures."};
+ for(const active of [0,1]){
+  s.active=active;s.priority=0;creatureCard.tapped=true;
+  const extraLands=Array.from({length:3},()=>put(s,0,plains));
+  E.cast(s,0,put(s,0,display,'hand').id,null,extraLands.map(c=>c.id));both(s);
+  assert.equal(creatureCard.tapped,active===0);
+ }
+ assert.ok(x.field.includes(creatureCard));
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
