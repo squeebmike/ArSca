@@ -1196,4 +1196,16 @@ for(const left of [false,true]){
  const r=put(s,0,{name:'Remake',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature. Its controller investigates.'},'hand');
  E.cast(s,0,r.id,v.id);both(s);assert.ok(o.field.some(c=>c.name==='Clue'),'controller gets the Clue');assert.ok(!x.field.some(c=>c.name==='Clue'));
 }
+// Spend-only "artifact spell or activate an ability" / Equipment, and "that entered this turn" filters.
+{
+ const s=table(),x=s.players[0];
+ const sp=t=>E.support({name:'Rock',type_line:'Artifact Creature — Robot',mana_cost:'{1}',power:'1',toughness:'1',oracle_text:t}).spendOnly;
+ assert.equal(sp('{T}: Add {U}. Spend this mana only to cast an artifact spell or activate an ability.'),'artifact-ability');
+ assert.equal(sp('{T}: Add {R}. Spend this mana only to cast an Equipment spell or activate an equip ability.'),'typesrc:Equipment');
+ const old=put(s,0,creature('Old','{0}',1,1,'')),neu=put(s,0,creature('New','{0}',1,1,''));old.enteredTurn=s.turn-1;neu.enteredTurn=s.turn;
+ const g=put(s,0,{name:'Cheer',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on each creature you control that entered this turn.'},'hand');
+ E.cast(s,0,g.id,null);both(s);assert.equal(E.pw(neu),2);assert.equal(E.pw(old),1);
+ const f=put(s,0,{name:'Boost',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature that entered this turn.'},'hand');
+ const ts=E.targets(s,0,f);assert.ok(ts.includes(neu.id));assert.ok(!ts.includes(old.id));
+}
 console.log('deck-lab standard batch ok');

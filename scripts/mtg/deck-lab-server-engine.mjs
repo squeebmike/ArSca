@@ -144,12 +144,15 @@ export function createDeckLabServerEngine(){
  }
  function unitsLine(line){const m=/^\{T\}: Add ((?:\{[WUBRGC]\}){2,3})\.$/.exec(line);return m?[...m[1].matchAll(/\{([WUBRGC])\}/g)].map(x=>[x[1]]):null;}
  function manaLine(line){let m;if(/^\{T\}: Add one mana of the chosen color\.$/.test(line))return ['*color'];if(/^\{T\}: Add one mana of any color in your commander['’]s color identity\.$/.test(line))return ['*'];if(/^\{T\}(?:, Sacrifice CARDNAME)?: Add one mana of any color\.$/.test(line))return ANY_COLOR;if(m=/^\{T\}: Add (\{[WUBRGC]\})(?:,? (?:or )?(\{[WUBRGC]\}))?(?:,? or (\{[WUBRGC]\}))?\.$/.exec(line))return [m[1],m[2],m[3]].filter(Boolean).map(x=>x[1]);return null;}
- const spendRe=/^\{T\}: Add (one mana of any color|\{[WUBRGC]\}|\{[WUBRGC]\}\{[WUBRGC]\})\. Spend this mana only to cast (a creature spell of the chosen type|a creature spell|an artifact spell|a legendary spell)(?: or activate an ability of an artifact source)?(, and that spell can['’]t be countered)?\.$/;
+ const spendRe=/^\{T\}: Add (one mana of any color|\{[WUBRGC]\}|\{[WUBRGC]\}\{[WUBRGC]\})\. Spend this mana only to cast (a creature spell of the chosen type|a creature spell|an artifact spell|a legendary spell)(?: or activate an ability of (?:an artifact source|a creature source of the chosen type))?(, and that spell can['’]t be countered)?\.$/;
  // "Spend this mana only to cast …": which spells it can pay for, and whether they can't be countered.
  function spendLine(line){
   if(/^\{T\}: Add \{C\}\. This mana can['’]t be spent to cast a nonartifact spell\.$/.test(line))return {cols:['C'],only:'powerstone'};
   const tribal=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast an? ([A-Z][\w'-]+) spell( or (?:to )?activate an ability of an? \2 source)?\.$/.exec(line);
   const anyCols=c=>c==='one mana of any color'?ANY_COLOR:[c[1]];
+  // "… only to cast an artifact spell or (to) activate an ability." / "… an Equipment spell or activate an equip ability." (2026-12-16)
+  const abil=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast (an artifact spell or (?:to )?activate an ability|an Equipment spell or activate an equip ability)\.$/.exec(line);
+  if(abil)return {cols:anyCols(abil[1]),only:/Equipment/.test(abil[2])?'typesrc:Equipment':'artifact-ability'};
   if(tribal)return {cols:anyCols(tribal[1]),only:(tribal[3]?'typesrc:':'type:')+tribal[2]};
   // "… only to cast a Ninja or Turtle spell." / "… only to cast Dragon spells." (2026-12-16)
   const tribes=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast (?:an? ([A-Z][\w'-]+) (?:spell )?or (?:an? )?([A-Z][\w'-]+) spell|([A-Z][\w'-]+?)s?(?: or ([A-Z][\w'-]+?)s?)? spells)\.$/.exec(line);
@@ -191,6 +194,7 @@ export function createDeckLabServerEngine(){
   body=body.replace(/\s+with (mana value|power|toughness) (\d+) or (less|greater)$/,(_,stat,n,cmp)=>{
    spec.value={stat,n:Number(n),max:cmp==='less'};return '';
   }).trim();
+  body=body.replace(/ that entered(?: the battlefield)? this turn$/,()=>{spec.event='entered';return '';});
   if(!/ or |, /.test(body)){
    body=body.replace(/ with (mana value|power|toughness) (greater than|less than|equal to) (-?\d+)$/,(_,stat,op,n)=>{
     spec.value={stat,n:Number(n),op};return '';
@@ -206,8 +210,8 @@ export function createDeckLabServerEngine(){
    }).replace(/ (with one or more counters on (?:it|them)|with no counters on (?:it|them)|without counters)$/,(_,value)=>{
     spec.counter={present:value.startsWith('with one')};return '';
    });
-   body=body.replace(/ (?:that attacked or blocked this turn|that was dealt damage this turn)$/,value=>{
-    spec.event=/damage/.test(value)?'damaged':'combat';return '';
+   body=body.replace(/ (?:that attacked or blocked this turn|that was dealt damage this turn|that entered(?: the battlefield)? this turn)$/,value=>{
+    spec.event=/damage/.test(value)?'damaged':/entered/.test(value)?'entered':'combat';return '';
    });
   }
   const coloredKinds=/^(white|blue|black|red|green) or (white|blue|black|red|green) (creature|artifact|enchantment|planeswalker) or (creature|artifact|enchantment|planeswalker)$/.exec(body);
@@ -6733,7 +6737,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const count=counter.key?c.counters?.[counter.key]||0:Object.values(c.counters||{}).reduce((n,v)=>n+Math.max(0,v),0);
    if((count>0)!==counter.present)return false;
   }
-  if(event==='damaged'&&c.damagedTurn!==s.turn||event==='combat'&&c.attackedTurn!==s.turn&&c.blockedTurn!==s.turn)return false;
+  if(event==='entered'&&c.enteredTurn!==s.turn||event==='damaged'&&c.damagedTurn!==s.turn||event==='combat'&&c.attackedTurn!==s.turn&&c.blockedTurn!==s.turn)return false;
   if(value){
    const n=value.stat==='power'?pw(c):value.stat==='toughness'?tg(c):c.roomDoors!=null?
     [...roomCosts(c).matchAll(/\{([^}]+)\}/g)].reduce((n,[,symbol])=>n+(/^\d+$/.test(symbol)?Number(symbol):1),0):Number(c.cmc||0);
@@ -11131,7 +11135,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // The deck's most common color by mana symbols (ties: W, U, B, R, G order).
  function bestColor(s,p){const x=s.players[p],n={W:0,U:0,B:0,R:0,G:0};for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])for(const m of costOf(c).matchAll(/\{([WUBRG])(?:\/([WUBRG]))?\}/g)){n[m[1]]++;if(m[2])n[m[2]]++;}return ANY_COLOR.reduce((a,b)=>n[b]>n[a]?b:a,'W');}
  // Can this source's restricted mana pay for that card?
- function spendOk(src,card,casting=true){const k=String(support(src).spendOnly||'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
+ function spendOk(src,card,casting=true){const k=String(support(src).spendOnly||'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(k==='artifact-ability')return !casting||/\bArtifact\b/.test(t);if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
  function bestTribe(s,p,board){const x=s.players[p],n={},add=(c,w)=>{if(!/\bCreature\b/.test(c.type_line||'')||(c.keywords||[]).includes('Changeling'))return;for(const t of (String(c.type_line).split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean))n[t]=(n[t]||0)+w;};
  for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])add(c,board&&x.field.includes(c)?10:1);if(board)s.players.forEach((y,i)=>{if(i!==p)y.field.forEach(c=>add(c,-10));});
  return Object.entries(n).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))[0]?.[0]||'Human';}
