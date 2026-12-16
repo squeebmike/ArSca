@@ -1537,4 +1537,13 @@ for(const left of [false,true]){
  const lad=put(s,0,creature('Lad','{0}',1,1,"{0}: Reveal the top card of your library. If it's an artifact card, draw a card."));
  const h=x.hand.length;E.activate(s,0,lad.id,0);both(s);if(s.pending?.kind==='look')E.lookDone(s,0,s.pending.ids);assert.equal(x.hand.length,h+1);assert.equal(x.hand.at(-1).name,'Gear');
 }
+// Mana abilities with "Activate only if …" (Mox Jasper).
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Jasper',type_line:'Legendary Artifact',mana_cost:'{0}',oracle_text:'{T}: Add one mana of any color. Activate only if you control a Dragon.'});
+ const sp=put(s,0,{name:'Ping',type_line:'Instant',mana_cost:'{1}',oracle_text:'You gain 1 life.'},'hand');
+ assert.throws(()=>E.cast(s,0,sp.id,null));
+ const dr=put(s,0,creature('Drake','{0}',2,2,'','Creature — Dragon'),'hand');E.cast(s,0,dr.id);both(s);
+ const life=x.life;E.cast(s,0,sp.id,null);both(s);assert.equal(x.life,life+1,'paid with the Mox');
+}
 console.log('deck-lab standard batch ok');
