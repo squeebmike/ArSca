@@ -721,4 +721,33 @@ for(const left of [false,true]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[rhino.id]);while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand,'no draw');
 }
+// "Damage can't be prevented this turn." beats a prevention shield; "Combat damage can't be prevented." beats a fog.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const bear=put(s,1,creature('Bear','{1}',2,3));
+ const ward=put(s,1,{name:'Ward',type_line:'Instant',mana_cost:'{0}',oracle_text:'Prevent all damage that would be dealt to target creature this turn.'},'hand');
+ s.priority=1;E.cast(s,1,ward.id,bear.id);both(s);s.priority=0;
+ const joke=put(s,0,{name:'Joke',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Damage can't be prevented this turn. CARDNAME deals 3 damage to up to one target creature or planeswalker."},'hand');auto(joke);
+ E.cast(s,0,joke.id,[bear.id]);while(s.stack.length||s.pending)both(s);
+ assert.ok(!y.field.includes(bear),'shielded bear still dies');
+}
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const baloth=put(s,0,creature('Baloth','{1}',2,1,"Trample, haste\nCombat damage can't be prevented."));auto(baloth);
+ const fog=put(s,1,{name:'Fog',type_line:'Instant',mana_cost:'{0}',oracle_text:'Prevent all combat damage that would be dealt this turn.'},'hand');
+ s.priority=1;E.cast(s,1,fog.id);both(s);s.priority=0;
+ const life=y.life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[baloth.id]);
+ const step=()=>s.phase==='block'?E.block(s,1,{}):both(s);
+ for(let i=0;i<40&&s.phase!=='main2';i++)step();
+ assert.equal(y.life,life-2,'fog does not stop it');
+}
+// "When you cycle this card, it deals 1 damage to each opponent." and "Do this only once each turn."
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const art=put(s,0,creature('Artillerist','{1}',2,2,'Cycling {0}\nWhen you cycle this card, it deals 1 damage to each opponent.'),'hand');
+ const life=y.life;E.cycle(s,0,art.id);while(s.stack.length)both(s);
+ assert.equal(y.life,life-1);
+ const g=put(s,0,creature('Gremlin','{1}',2,2,'Whenever another creature you control with power 2 or less enters, you may discard a card. If you do, draw a card. Do this only once each turn.'));auto(g);
+}
 console.log('deck-lab standard batch ok');
