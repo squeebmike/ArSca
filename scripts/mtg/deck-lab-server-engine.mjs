@@ -1044,6 +1044,12 @@ export function createDeckLabServerEngine(){
   if(/^prevent all combat damage that would be dealt this turn by creatures target opponent controls$/i.test(t))
    return {target:'opponent',e:{t:'preventControllerCombat'}};
   if(/^whenever a creature attacks this turn, it gains lifelink until end of turn$/i.test(t))return {e:{t:'attackingLifelink'}};
+  if(/^prevent all damage that would be dealt to you and creatures you control this turn by creatures$/i.test(t))
+   return {e:{t:'preventCreatureDamage'}};
+  if(m=/^you get an emblem with "creatures you control get \+(\d+)\/\+(\d+)\.?"$/i.exec(t))
+   return {e:{t:'emblem',rule:{power:Number(m[1]),toughness:Number(m[2])}}};
+  if(/^you get an emblem with "instant and sorcery spells you cast have storm\.?"$/i.test(t))
+   return {e:{t:'emblem',rule:{storm:true}}};
   if(/^prevent all combat damage that would be dealt this turn$/i.test(t))return {e:{t:'fog'}};
   if(/^damage can['’]t be prevented this turn$/i.test(t))return {e:{t:'noPrevention'}};
   if(m=/^target (player|opponent) draws (a|one|two|three|\d+) cards? and loses (\d+) life$/i.exec(t))return {e:{t:'targetDoes',effect:{t:'drawLose',n:num(m[2]),life:Number(m[3])}},target:m[1].toLowerCase()==='player'?'player':'opponent'};
@@ -3591,6 +3597,10 @@ export function createDeckLabServerEngine(){
    return hook({on:'doubleCounters',types:['creature','Spacecraft','Planet']});
   if(/^If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead\.$/.test(line))
    return hook({on:'doubleEffectCounters'});
+  if(m=/^Prevent all combat damage that would be dealt to( and dealt by)? CARDNAME\.$/.exec(line))
+   return hook({on:'preventSelfCombat',out:!!m[1]});
+  if(/^Prevent all noncombat damage that would be dealt to other creatures you control\.$/.test(line))
+   return hook({on:'preventAllyNoncombat'});
   if(/^Instant and sorcery spells you cast have storm\.$/.test(line))return hook({on:'grantStorm'});
   if(/^Instant and sorcery spells you cast from your hand have cascade\.$/.test(line))return hook({on:'grantHandCascade'});
   if(/^If a source you control would deal damage to an opponent or a permanent an opponent controls, it deals double that damage instead\.$/.test(line))
@@ -4015,7 +4025,7 @@ export function createDeckLabServerEngine(){
   }
   // A label with fully parsed Oracle text does not add a separate keyword rule.
   const flavorLabels=new Set(p.kind!=='manual'?[c,...(c.card_faces||[])].flatMap(face=>
-   [...String(face.oracle_text||'').matchAll(/^([A-Z][\p{L}0-9'’ ,!-]{1,55}) — (?=(?:When(?:ever)? |At the beginning |Equip (?:\{|legendary|commander)|\{[TWUBRGC\d]+\}|Sacrifice |Exile |[^\n—.]{1,60}? (?:can['’]t be blocked|has |gets |can['’]t block)|During your turn, |Other creatures you control ))/gmu)]
+   [...String(face.oracle_text||'').matchAll(/^([A-Z][\p{L}0-9'’ ,!-]{1,55}) — (?=(?:When(?:ever)? |At the beginning |Equip (?:\{|legendary|commander)|\{[TWUBRGC\d]+\}|Sacrifice |Exile |[^\n—.]{1,60}? (?:can['’]t be blocked|has |gets |can['’]t block)|During your turn, |Prevent all |Other creatures you control ))/gmu)]
     .map(([,label])=>label.toLowerCase())):[]);
   for(const rule of [...(p.modes||[]),...(p.hooks||[]),p.cda,p.variableMana])if(rule?.label)flavorLabels.add(rule.label.toLowerCase());
   for(const label of p.saga?.labels||[])flavorLabels.add(label.toLowerCase());
@@ -4262,6 +4272,10 @@ export function createDeckLabServerEngine(){
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
+  // A token's printed name may contain a shortened name of the source.
+  const tokenName=/(\btoken named )(.+?)(?= with ")/g;
+  const names=[...printed.matchAll(tokenName)].map(match=>match[2]);
+  if(names.length){let i=0;text=text.replace(tokenName,(_,prefix)=>prefix+names[i++]);}
   // Team cards ("Bebop & Rocksteady") use plural verbs for themselves (2026-12-16).
   text=text.replace(/\b(When(?:ever)? CARDNAME) attack or block\b/g,'$1 attacks or blocks').replace(/\b(When(?:ever)? CARDNAME) (enter|attack|deal|leave)(?= |,)/g,'$1 $2s').replace(/\b(When(?:ever)? CARDNAME) die,/g,'$1 dies,')
    .replace(/^(Whenever (?:you sacrifice [^,\n]+?|(?:another|an?|one or more)\b[^,\n]*?(?:leaves? the battlefield|dies|die))) during your turn, (?!if )/gm,"$1, if it's your turn, ");
@@ -6784,6 +6798,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^attacking creatures?(?: you control)?$/i.test(t))return {measure:'attackers',own:/you control/i.test(t)};
   const attacking=/^attacking ([A-Z][a-z'-]+?)s? you control$/.exec(t);
   if(attacking)return {measure:'attackers',own:true,subtype:attacking[1]};
+  const namedCreatures=/^(other )?creatures you control named (.+)$/i.exec(t);
+  if(namedCreatures)return {measure:'named-creatures',other:!!namedCreatures[1],name:namedCreatures[2]};
   if(/^differently named lands you control$/i.test(t))return {measure:'distinct-lands'};
   if(/^transformed permanents you control$/i.test(t))return {measure:'transformed'};
   if(/^opponents? whose life total is less than half their starting life total$/i.test(t))return {measure:'opponents-below-half'};
@@ -6890,6 +6906,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  const fieldOccurrence=(id,entry)=>id+'@'+(entry??'');
  function countOf(s,x,sp,source){
   if(sp.measure==='own-hand')return x.hand.length;
+  if(sp.measure==='named-creatures')return x.field.filter(c=>isCreature(c)&&!c.faceDown&&
+   permanentName(c)===(sp.name==='CARDNAME'?source.name:sp.name)&&
+   (!sp.other||fieldOccurrence(c.id,c.entrySerial)!==(source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial)))).length;
   if(sp.measure==='unlocked-doors')return x.field.reduce((sum,c)=>sum+unlockedRoomNames(c).length,0);
   if(sp.measure==='caster-spells'){
    const history=s.players[s.thatPlayer]?.castHistory;
@@ -7076,7 +7095,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(abilities.length)for(const c of x.field)if(isWalker(c))c.walkerGrants=abilities;
   }
   const globalLords=s.players.flatMap(x=>x.field.flatMap(c=>(support(c).lords||[]).filter(L=>L.all||L.opponents).map(L=>[c,L])));
-  for(const x of s.players){condCheck(x.field,x.graveyard);{const rite=x.field.some(f=>support(f).rite);for(const c of x.field)c.rite=rite&&isCreature(c);}{const gm=x.field.flatMap(f=>support(f).grantMana||[]);for(const c of x.field){const cols=gm.filter(g=>g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)).map(g=>g.col);if(cols.length)c.grantCols=cols;else delete c.grantCols;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);for(const c of x.field){let p=0,q=0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[])];
+  for(const x of s.players){condCheck(x.field,x.graveyard);{const rite=x.field.some(f=>support(f).rite);for(const c of x.field)c.rite=rite&&isCreature(c);}{const gm=x.field.flatMap(f=>support(f).grantMana||[]);for(const c of x.field){const cols=gm.filter(g=>g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)).map(g=>g.col);if(cols.length)c.grantCols=cols;else delete c.grantCols;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
+   const emblemPower=(x.emblems||[]).reduce((sum,e)=>sum+(e.power||0),0),emblemToughness=(x.emblems||[]).reduce((sum,e)=>sum+(e.toughness||0),0);
+   for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[])];
    for(const boost of c.attachmentBoosts||[]){p+=boost.p;q+=boost.q;}
    if(c.timedBoosts){
     c.timedBoosts=c.timedBoosts.filter(b=>b.combat?!['main1','main2','end','upkeep','draw','cleanup-priority'].includes(s.phase):
@@ -8010,6 +8031,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(defended>=0)n*=2**playerAuraRules(s,defended,'doubleDamage').length;
   const unpreventable=s.noPreventTurn===s.turn||combat&&s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable));
   if(unpreventable){noteDamage(s,to,n,source,controller,combat);return n;}
+  const player=s.players[recipient],creatureTarget=defended<0&&isCreature(to);
+  if(combat&&(to.id&&support(to).hooks?.some(h=>h.on==='preventSelfCombat')||
+   live&&support(live).hooks?.some(h=>h.on==='preventSelfCombat'&&h.out)))return 0;
+  if(player?.preventCreatureDamage===s.turn&&(defended>=0||creatureTarget)&&source&&
+   /\bCreature\b/.test(sourceTypes(live||source).split('—')[0])&&!support(live||source).isAdventure)return 0;
+  if(!combat&&creatureTarget&&player&&hooksOf(player,'preventAllyNoncombat').some(({f})=>f!==to))return 0;
   if(to.preventAttackDamage===s.turn&&s.attackers.includes(source?.id))return 0;
   if(to.id&&source&&proFrom(to,source))return 0;
   const pool=to.preventDamage;
@@ -8413,7 +8440,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(original&&prof.commanderSpellCopies)queueRulesTrigger(s,p,c,{text:'Copy for each cast of your commander.',effects:[{t:'commanderSpellCopies',spell:clone(original)}]});
   if(replicates&&original)queueRulesTrigger(s,p,c,{text:'Replicate',effects:[{t:'copySpell',spell:clone(original),count:replicates}]});
   const instantOrSorcery=castMatches('instant-sorcery',c,kicked);
-  const stormInstances=(has(c,'storm')?1:0)+(instantOrSorcery?hooksOf(x,'grantStorm').length:0);
+  const stormInstances=(has(c,'storm')?1:0)+(instantOrSorcery?hooksOf(x,'grantStorm').length+(x.emblems||[]).filter(e=>e.storm).length:0);
   if(s.spellsThisTurn>1&&original)for(let i=0;i<stormInstances;i++)
    queueRulesTrigger(s,p,c,{text:'Storm',effects:[{t:'copySpell',spell:clone(original),count:s.spellsThisTurn-1}]});
   for(const f of x.field)for(let i=0;i<(support(f).extort||0);i++)
@@ -11867,6 +11894,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='attackingLifelink'){s.attackingLifelink={turn:s.turn,count:s.attackingLifelink?.turn===s.turn?s.attackingLifelink.count+1:1};continue;}
    if(e.t==='preventControllerCombat'){if(tp!==null)s.players[tp].combatDamagePreventedTurn=s.turn;continue;}
+   if(e.t==='emblem'){
+    (s.players[p].emblems||=[]).push(e.rule);
+    const rule=e.rule.storm?'Instant and sorcery spells you cast have storm.':
+     'Creatures you control get +'+e.rule.power+'/+'+e.rule.toughness+'.';
+    log(s,(p?who(s,p)+' gets':'You get')+' an emblem. '+rule);continue;
+   }
+   if(e.t==='preventCreatureDamage'){s.players[p].preventCreatureDamage=s.turn;continue;}
    if(e.t==='preventAttackDamage'){s.players[p].preventAttackDamage=s.turn;continue;}
    if(e.t==='damageGroup'){
     for(const [seat,player] of s.players.entries()){
@@ -14073,7 +14107,7 @@ s.thatPlayer=dp;if(s.result)break;
    }
    const fuses=p.hand.map(fusedView).filter(c=>c&&canCastNow(s,1,c)&&payment(p,costFor(s,1,c,null))).map(c=>({...c,__fuse:true}));
    const order=[...castable,...advs,...fuses].sort((a,b)=>{const ca=support(a).kind==='creature',cb=support(b).kind==='creature';if(ca!==cb)return ca?1:-1;return skill==='learner'?Number(a.cmc)-Number(b.cmc):Number(b.cmc)-Number(a.cmc);});
-   for(const w of p.field.filter(isWalker)){const abs=(support(w).abilities||[]).map((a,i)=>({a,i})).filter(({a,i})=>!a.byHand&&canActivate(s,1,w,i)).sort((x,y)=>y.a.loyalty-x.a.loyalty);
+   for(const w of p.field.filter(isWalker)){const abs=(support(w).abilities||[]).map((a,i)=>({a,i})).filter(({a,i})=>!a.byHand&&canActivate(s,1,w,i)).sort((x,y)=>Number(y.a.effects.some(e=>e.t==='emblem'))-Number(x.a.effects.some(e=>e.t==='emblem'))||y.a.loyalty-x.a.loyalty);
     for(const {a,i} of abs){const view={abilityProfile:{kind:'spell',target:a.target,effects:a.effects}};if(!a.target){activate(s,1,w.id,i);return true;}const ts=targets(s,1,view),t=ts.length&&pickTarget(s,1,view,ts);if(t){activate(s,1,w.id,i,t);return true;}}}
    for(const g of p.field){const i=(support(g).abilities||[]).findIndex(a=>a.effects[0]?.t==='attach'),ab=i>=0?support(g).abilities[i]:null,ok=ab?.target?targets(s,1,{id:'view',source:g.id,abilityProfile:{kind:'spell',target:ab.target,effects:ab.effects}}):null,best=p.field.filter(x=>isCreature(x)&&(!ok||ok.includes(x.id))).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a))[0];if(i>=0&&!g.attachedTo&&best&&canActivate(s,1,g,i)){activate(s,1,g.id,i,best.id);return true;}}
    for(const g of p.field){const pr=support(g).prepare;if(!g.prepared||!pr)continue;const view={id:g.id+'-pv',name:pr.advName,type_line:g.card_faces?.[1]?.type_line||'',mana_cost:pr.advCost,abilityProfile:pr};if(!canCastNow(s,1,view))continue;const plan=botPlan(s,view,true);if(plan===false||!payment(p,costFor(s,1,view,plan)))continue;cast(s,1,g.id,plan,null,{prepared:true});return true;}

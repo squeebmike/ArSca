@@ -739,6 +739,90 @@ for(const countered of [false,true]){
  assert.deepEqual(s.blocks[pet.id],[equal.id]);
 }
 
+// Combat prevention can cover either participant, or only damage to the blocker.
+for(const fog of [true,false]){
+ const s=table();
+ const attacker=put(s,0,elf('Attacker',4,6));
+ const blocker=put(s,1,fog?creature('Fog Bank','{1}{U}',0,2,
+  'Defender\nFlying\nPrevent all combat damage that would be dealt to and dealt by this creature.','Creature — Wall'):
+  creature('Diamond Weapon','{7}{G}{G}',8,8,
+   'This spell costs {1} less to cast for each permanent card in your graveyard.\nReach\nImmune — Prevent all combat damage that would be dealt to Diamond Weapon.',
+   'Legendary Artifact Creature — Elemental'),'field',fog?{boost:2}:{keywords:['Reach','Immune']});
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{[attacker.id]:blocker.id});both(s);
+ assert.equal(blocker.damage,0);
+ assert.equal(s.players[0].field.includes(attacker),fog);
+ if(fog)assert.equal(attacker.damage,0);
+}
+
+// The Barricade shields other friendly creatures only from noncombat damage.
+{
+ const s=table();
+ const wall=put(s,0,creature('Crystal Barricade','{1}{W}',0,4,
+  'Defender\nYou have hexproof.\nPrevent all noncombat damage that would be dealt to other creatures you control.',
+  'Artifact Creature — Wall'));
+ const ally=put(s,0,elf('Friendly creature',2,4)),foe=put(s,1,elf('Opposing creature',2,4));
+ for(const target of [wall,ally,foe]){
+  const bolt=put(s,0,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+  E.cast(s,0,bolt.id,target.id);both(s);
+ }
+ assert.deepEqual([wall.damage,ally.damage,foe.damage],[1,0,1]);
+ toCombat(s);E.attack(s,0,[ally.id]);both(s);E.block(s,1,{[ally.id]:foe.id});both(s);
+ assert.equal(ally.damage,2);
+}
+
+// Eerie Interference prevents creature damage to you or your creatures for this turn.
+{
+ const s=table(),x=s.players[0];
+ lands(s,0,plains,3);
+ const ally=put(s,0,elf('Friendly creature',2,4));
+ const foe=put(s,1,creature('Pinger','{0}',1,1,'{T}: Pinger deals 1 damage to any target.'));
+ const protection=put(s,0,{name:'Eerie Interference',type_line:'Instant',mana_cost:'{2}{W}',
+  oracle_text:'Prevent all damage that would be dealt to you and creatures you control this turn by creatures.'},'hand');
+ E.cast(s,0,protection.id);both(s);
+ s.priority=1;E.activate(s,1,foe.id,0,'player0');both(s);assert.equal(x.life,20);
+ const spell=put(s,1,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+ s.priority=1;E.cast(s,1,spell.id,ally.id);both(s);assert.equal(ally.damage,1);
+ s.turn++;foe.tapped=false;s.priority=1;
+ E.activate(s,1,foe.id,0,'player0');both(s);assert.equal(x.life,19);
+}
+
+// Hare Apparent counts the other creatures with its printed name.
+{
+ const s=table(),x=s.players[0];
+ const hare=creature('Hare Apparent','{1}{W}',2,2,
+  'When this creature enters, create a number of 1/1 white Rabbit creature tokens equal to the number of other creatures you control named Hare Apparent.\nA deck can have any number of cards named Hare Apparent.',
+  'Creature — Rabbit Noble');
+ lands(s,0,plains,6);
+ put(s,1,hare);
+ for(let i=0;i<3;i++){
+  const card=put(s,0,hare,'hand');E.cast(s,0,card.id);both(s);
+  if(s.stack.length)both(s);
+  assert.equal(x.field.filter(c=>c.token&&c.name==='Rabbit token').length,i*(i+1)/2);
+ }
+}
+
+// Emblems outlive their planeswalkers and apply to future creatures and spell casts.
+{
+ const s=table(),x=s.players[0];
+ const ajani=put(s,0,{name:'Ajani Resolute',type_line:'Legendary Planeswalker — Ajani',loyalty:'2',oracle_text:
+  'Whenever you gain life, put a loyalty counter on Ajani.\n0: You gain 1 life.\n−4: Create a 2/2 white Cat Soldier creature token named Ajani\'s Pridemate with "Whenever you gain life, put a +1/+1 counter on this token."\n−10: You get an emblem with "Creatures you control get +2/+2."'},'field',{counters:{loyalty:10}});
+ assert.equal(E.support(ajani).abilities[1].effects[0].named,"Ajani's Pridemate");
+ E.activate(s,0,ajani.id,2);both(s);assert.ok(x.graveyard.includes(ajani));
+ const ally=put(s,0,creature('Later creature','{0}',1,1),'hand');
+ E.cast(s,0,ally.id);both(s);assert.deepEqual([E.pw(ally),E.tg(ally)],[3,3]);
+ const ral=put(s,0,{name:'Ral, Crackling Wit',type_line:'Legendary Planeswalker — Ral',loyalty:'4',oracle_text:
+  'Whenever you cast a noncreature spell, put a loyalty counter on Ral.\n+1: Create a 1/1 blue and red Otter creature token with prowess.\n−3: Draw three cards, then discard two cards.\n−10: Draw three cards. You get an emblem with "Instant and sorcery spells you cast have storm."'},
+  'field',{counters:{loyalty:10}});
+ E.activate(s,0,ral.id,2);both(s);assert.ok(x.graveyard.includes(ral));assert.equal(x.hand.length,3);
+ const bolt=put(s,0,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+ E.cast(s,0,bolt.id,'player1');assert.equal(s.stack.length,2);
+ const botTable=table();botTable.active=1;botTable.priority=1;
+ const botRal=put(botTable,1,{name:ral.name,type_line:ral.type_line,loyalty:ral.loyalty,oracle_text:ral.oracle_text},
+  'field',{counters:{loyalty:10}});
+ assert.equal(E.bot(botTable),true);assert.ok(botTable.players[1].graveyard.includes(botRal));
+ both(botTable);assert.equal(botTable.players[1].emblems[0].storm,true);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
