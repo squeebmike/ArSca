@@ -575,6 +575,35 @@ for(const countered of [false,true]){
  assert.ok(x.field.includes(found));assert.equal(found.tapped,true);assert.ok(x.library.includes(another));assert.equal(s.pending,null);
 }
 
+// Loading Zone doubles counters on eligible permanents, including entry counters.
+{
+ const s=table(),x=s.players[0];
+ const zone=put(s,0,{name:'Loading Zone',type_line:'Enchantment',mana_cost:'{2}{G}',oracle_text:'If one or more counters would be put on a creature, Spacecraft, or Planet you control, twice that many of each of those kinds of counters are put on it instead.\nWarp {G}',keywords:['Warp']});
+ const subject=put(s,0,creature('Arrival creature','{G}',1,1,'This creature enters with two +1/+1 counters on it.'),'hand');
+ const artifact=put(s,0,{name:'Unrelated artifact',type_line:'Artifact',mana_cost:'{1}',oracle_text:'This artifact enters with two charge counters on it.'},'hand');
+ lands(s,0,forest,2);
+ assert.notEqual(kind(zone),'manual');
+ for(const c of [subject,artifact]){E.cast(s,0,c.id);while(s.stack.length)both(s);}
+ assert.equal(subject.counters['+1/+1'],4);assert.equal(artifact.counters.charge,2);
+ assert.ok(x.field.includes(subject));
+}
+// Each resolved tap trigger adds one to each counter kind for the current turn.
+{
+ const s=table(),x=s.players[0];
+ const brad=put(s,0,creature('Brad Boimler, Eager Ensign','{1}{W}',2,2,'Lifelink\nWhenever Brad Boimler becomes tapped, until end of turn, if one or more counters would be put on a permanent you control, that many plus one of each of those kinds of counters are put on that permanent instead.'));
+ const spell={name:'Counter placement',type_line:'Instant',mana_cost:'{G}',oracle_text:'Put a +1/+1 counter and a shield counter on target creature.'};
+ lands(s,0,forest,2);
+ assert.notEqual(kind(brad),'manual');
+ toCombat(s);E.attack(s,0,[brad.id]);
+ while(s.stack.length)both(s);
+ assert.equal(x.extraCounters.n,1);
+ E.cast(s,0,put(s,0,spell,'hand').id,brad.id);while(s.stack.length)both(s);
+ assert.deepEqual(brad.counters,{'+1/+1':2,shield:2});
+ s.turn++;s.phase='main1';s.priority=0;
+ E.cast(s,0,put(s,0,spell,'hand').id,brad.id);while(s.stack.length)both(s);
+ assert.deepEqual(brad.counters,{'+1/+1':3,shield:3});
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];

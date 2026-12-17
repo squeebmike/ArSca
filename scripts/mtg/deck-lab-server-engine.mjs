@@ -1492,6 +1492,8 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  if(/^Until end of turn, if one or more counters would be put on a permanent you control, that many plus one of each of those kinds of counters are put on that permanent instead\.?$/i.test(text))
+   return {target:null,effects:[{t:'extraCountersThisTurn'}]};
   if(/^Exile target spell\. It becomes plotted\.?$/i.test(text))
    return {target:'spell',effects:[{t:'exileSpell',plot:true}]};
   if(/^Exile target spell\.?$/i.test(text))return {target:'spell',effects:[{t:'exileSpell'}]};
@@ -3580,6 +3582,8 @@ export function createDeckLabServerEngine(){
   if(m=/^If one or more \+1\/\+1 counters would be put on a (creature|permanent) you control, that many plus one \+1\/\+1 counters are put on (?:it|that permanent|that creature) instead\.$/.exec(line))
    return hook({on:'extraPlusCounter',creature:m[1]==='creature'});
   if(/^If (?:an effect would create one or more tokens under your control, it creates twice that many of those tokens instead|one or more tokens would be created under your control, twice that many of those tokens are created instead)\.$/.test(line)){out.tokenDouble=true;return true;}
+  if(/^If one or more counters would be put on a creature, Spacecraft, or Planet you control, twice that many of each of those kinds of counters are put on it instead\.$/.test(line))
+   return hook({on:'doubleCounters',types:['creature','Spacecraft','Planet']});
   if(/^If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead\.$/.test(line))
    return hook({on:'doubleEffectCounters'});
   if(/^CARDNAME can['’]t be blocked by creatures that don['’]t have a name\.$/.test(line)){
@@ -7890,12 +7894,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    for(let i=0;i<(h.batch?1:n);i++)(s.tapTriggers||=[]).push({p,source:c,r:bindEvent(h.r,null,h.batch?n:1,null)});
   }
  }
- function effectCounterMultiplier(controller,c,entryEvent=c.addingEntryCounters?c.incomingEvent:null){
-  return controller?2**hooksOf(controller,'doubleEffectCounters').filter(({f})=>
-   entryEvent==null||f!==c&&f.incomingEvent!==entryEvent).length:1;
- }
- function multipliedCounters(adds,multiplier){
-  return multiplier===1?adds:Object.fromEntries(Object.entries(adds).map(([kind,n])=>[kind,n>0?n*multiplier:n]));
+ function replaceAddedCounters(s,controller,c,adds,asEffect=true,entryEvent=c.addingEntryCounters?c.incomingEvent:null){
+  if(!controller)return adds;
+  const applies=f=>entryEvent==null||f!==c&&f.incomingEvent!==entryEvent;
+  const effectDoubles=asEffect?hooksOf(controller,'doubleEffectCounters').filter(({f})=>applies(f)).length:0;
+  const doubles=hooksOf(controller,'doubleCounters').filter(({f,h})=>applies(f)&&permIs(c,h.types)).length;
+  const extra=controller.extraCounters?.turn===s.turn?controller.extraCounters.n:0;
+  const multiplier=2**(effectDoubles+doubles);
+  return extra||multiplier>1?Object.fromEntries(Object.entries(adds).map(([kind,n])=>[kind,n>0?(n+extra)*multiplier:n])):adds;
  }
  function addCounters(s,c,adds,asEffect=true){
   if(has(c,'cant-put-counters'))adds=Object.fromEntries(Object.entries(adds||{}).filter(([,n])=>n<0));
@@ -7905,7 +7911,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     (!c.addingEntryCounters||f.incomingEvent!==c.incomingEvent)&&(!h.creature||isCreature(c))).length:0;
    if(extra)adds={...adds,'+1/+1':adds['+1/+1']+extra};
   }
-  if(asEffect&&controller)adds=multipliedCounters(adds,effectCounterMultiplier(controller,c));
+  if(controller)adds=replaceAddedCounters(s,controller,c,adds,asEffect);
   c.counters||={};
   for(const [kind,n] of Object.entries(adds||{}))c.counters[kind]=(c.counters[kind]||0)+n;
   addedCounters(s,c,adds);
@@ -10547,6 +10553,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.mode==='bot'&&p===1){finishPayOffer(s,p,L,x.life>e.life);return;}
     s.pending=L;return;
    }
+   if(e.t==='extraCountersThisTurn'){
+    const x=s.players[p],prior=x.extraCounters?.turn===s.turn?x.extraCounters.n:0;
+    x.extraCounters={turn:s.turn,n:prior+1};continue;
+   }
    if(e.t==='markPlotOnResolve'){
     const item=s.stack.find(it=>!it.ability&&it.card.id===e.spell);
     if(item&&!item.copy)item.plotOnResolve=true;
@@ -11997,7 +12007,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function lore(s,p,c,arrival=false){
   const sg=support(c).saga;if(!sg)return;
   const previous=c.counters?.lore||0;
-  const loreCounters=arrival?effectCounterMultiplier(s.players[p],c,c.incomingEvent):1;
+  const loreCounters=replaceAddedCounters(s,s.players[p],c,{lore:1},arrival,arrival?c.incomingEvent:null).lore;
   c.counters={...(c.counters||{}),lore:previous+loreCounters};
   for(let n=previous+1;n<=Math.min(sg.last,c.counters.lore);n++){
    const r=sg.chapters[n];if(!r)continue;
@@ -12311,7 +12321,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function entered(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,origin=null,deferComparisons=false){
  c.addingEntryCounters=true;c.incomingEvent=event;
  if(c.counters&&Object.values(c.counters).some(n=>n>0))
-  c.counters=multipliedCounters(c.counters,effectCounterMultiplier(s.players[p],c));
+  c.counters=replaceAddedCounters(s,s.players[p],c,c.counters);
  if(p!==s.active&&support(c).vehicleOtherTurns)c.vehicleTurnActive=true;
  if(c.searchEntryCounters){addCounters(s,c,{'+1/+1':c.searchEntryCounters});delete c.searchEntryCounters;}
  if(isCreature(c)){const x=s.players[p];if(x.creatureArrivals?.turn!==s.turn)x.creatureArrivals={turn:s.turn,ids:[]};x.creatureArrivals.ids.push(c.id);}
