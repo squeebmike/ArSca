@@ -152,7 +152,7 @@ function renderCasting(add){
   }else{// Tap modes on and off, then confirm.
    const sel=intent.modeSel||(intent.modeSel=[]);$('dl-prompt').textContent=(prof.spree?'Spree · choose one or more (each adds its cost)':lo===2?'Choose two':lo===hi?'Choose '+lo:hi>2?'Choose one or more':'Choose one or both')+' · '+c.name;
    prof.modes.forEach((m,i)=>{add((sel.includes(i)?'✓ ':'')+m.text,()=>{intent.modeSel=sel.includes(i)?sel.filter(x=>x!==i):[...sel,i];render();});const b=$('dl-controls').lastElementChild;if(b)b.disabled=!ok.includes(i)&&!sel.includes(i);});
-   add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel,undefined,hi)||!!(prof.modeCondition||prof.dualModes)&&!Engine.hasTargets(state,0,c,sel);}
+   add('Confirm '+sel.length+' mode'+(sel.length===1?'':'s'),()=>chooseMode(c,sel.slice().sort((a,b)=>a-b)));const b=$('dl-controls').lastElementChild;if(b)b.disabled=!Engine.modesOk(prof,sel,undefined,hi)||!!(prof.modeCondition||prof.dualModes||prof.spree)&&!Engine.hasTargets(state,0,c,sel);}
   if(prof.entwine){
    const all=prof.modes.map((_,i)=>i);
    add('Entwine '+prof.entwine+' · Choose all modes',()=>chooseMode(c,all));
@@ -510,6 +510,16 @@ function renderLook(add){
   for(const card of x.hand.filter(c=>L.ids.includes(c.id)))
    add('Discard '+card.name,()=>act(()=>Engine.lookDone(state,L.controller,[card.id])));
   add('Cancel activation',()=>act(()=>Engine.lookDone(state,L.controller,[])));return;
+ }
+ if(L.mode==='reanimateBudget'){
+  const value=Engine.evidenceValue(state,L.controller,lookAway);
+  $('dl-prompt').textContent='Return up to '+L.n+' creature cards from your graveyard.';
+  $('dl-feedback').textContent='Total mana value '+value+' of '+L.budget;
+  add(lookAway.length?'Return selected creatures':'Return no creatures',()=>{const ids=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));});
+  $('dl-controls').lastElementChild.disabled=lookAway.length>L.n||value>L.budget;
+  const g=document.createElement('div');g.className='dl-gallery dl-look';
+  g.innerHTML=x.graveyard.filter(c=>L.ids.includes(c.id)).map(c=>cardHtml(c,'data-look="'+c.id+'" data-selected="'+lookAway.includes(c.id)+'"')).join('');
+  $('dl-controls').prepend(g);return;
  }
  if(L.mode==='evidence'){
   const value=Engine.evidenceValue(state,L.controller,lookAway);

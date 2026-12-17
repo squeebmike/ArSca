@@ -372,6 +372,209 @@ const goblin=(n='Goblin',p=2,t=2)=>creature(n,'{1}{R}',p,t,'','Creature — Gobl
  assert.ok(x.graveyard.includes(plant));assert.ok(x.field.includes(feaster));
 }
 
+// Haste-based evasion uses the blocker's current abilities.
+{
+ const s=table(),ginger=put(s,0,creature('Gingerbrute','{1}',1,1,"Haste\n{1}: This creature can't be blocked this turn except by creatures with haste.",'Artifact Creature — Food Golem'));
+ const plain=put(s,1,elf('Ordinary blocker')),swift=put(s,1,creature('Swift blocker','{G}',2,2,'Haste'));
+ lands(s,0,forest,1);
+ assert.notEqual(kind(ginger),'manual');
+ assert.equal(E.canBlock(plain,ginger),true);
+ E.activate(s,0,ginger.id,0);both(s);
+ assert.equal(E.canBlock(plain,ginger),false);
+ assert.equal(E.canBlock(swift,ginger),true);
+}
+
+// Team permissions and attachment counts update as permanents arrive or leave.
+{
+ const s=table(),x=s.players[0];
+ const wall=put(s,0,creature('Guard wall','{G}',1,4,'Defender','Creature — Wall'));
+ const ghalta=put(s,0,creature('Ghalta the Immovable','{10}{G}{G}',8,8,"Creatures you control can attack as though they didn't have defender."));
+ assert.equal(E.has(wall,'ignore-defender'),false);
+ E.check(s);assert.ok(E.canAttack(wall,null,s));
+ x.field.splice(x.field.indexOf(ghalta),1);E.check(s);assert.equal(E.canAttack(wall,null,s),false);
+ const kellan=put(s,0,creature('Kellan, the Fae-Blooded','{2}{R}',2,2,'Double strike\nOther creatures you control get +1/+0 for each Aura and Equipment attached to Kellan.'));
+ const aura=put(s,0,{name:'Plain Aura',type_line:'Enchantment — Aura',oracle_text:'Enchant creature'},'field',{attachedTo:kellan.id});
+ const equip=put(s,0,{name:'Plain Equipment',type_line:'Artifact — Equipment',oracle_text:'Equip {1}'},'field',{attachedTo:kellan.id});
+ E.check(s);assert.equal(E.pw(wall),3);assert.equal(E.pw(kellan),2);
+ equip.attachedTo=null;E.check(s);assert.equal(E.pw(wall),2);assert.equal(aura.attachedTo,kellan.id);
+}
+
+// Cost discounts count qualifying fliers and evaluate X as announced on the spell.
+{
+ const s=table();
+ const eagles=creature('The Lord of the Eagles','{5}{G}',4,4,'Flash\nThis spell costs {X} less to cast, where X is the total power of creatures you control with flying.\nFlying');
+ put(s,0,elf('Ground creature',5,5));put(s,0,creature('Flying creature','{G}',2,2,'Flying'));
+ assert.notEqual(kind(eagles),'manual');assert.equal(E.costFor(s,0,eagles),'{3}{G}');
+ const witch=put(s,0,creature('The Scarlet Witch','{2}{R}',2,3,"Instant and sorcery spells you cast with mana value 4 or greater cost {X} less to cast, where X is The Scarlet Witch's power."));
+ assert.notEqual(kind(witch),'manual');
+ const fire={name:'Variable spell',type_line:'Sorcery',mana_cost:'{X}{R}',oracle_text:'This spell deals X damage to any target.'};
+ assert.equal(E.costFor(s,0,fire,'player1',{x:2}),'{2}{R}');
+ assert.equal(E.costFor(s,0,fire,'player1',{x:3}),'{1}{R}');
+}
+
+// A cast-only arrival bounces even friendly non-Elementals and keeps Elementals on each side.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const flock=put(s,0,creature('Sunderflock','{4}{U}',5,5,"Flying\nThis spell costs {X} less to cast, where X is the greatest mana value among Elementals you control.\nWhen this creature enters, if you cast it, return all non-Elemental creatures to their owners' hands.",'Creature — Elemental'),'hand');
+ const ally=put(s,0,elf('Ally')),enemy=put(s,1,elf('Enemy'));
+ const elemental=put(s,0,{...creature('Cost reducer','{3}{U}',3,3,'','Creature — Elemental'),cmc:4});
+ lands(s,0,island,1);
+ assert.notEqual(kind(flock),'manual');assert.equal(E.costFor(s,0,flock),'{U}');
+ E.cast(s,0,flock.id);while(s.stack.length)both(s);
+ assert.ok(x.hand.includes(ally));assert.ok(y.hand.includes(enemy));
+ assert.ok(x.field.includes(elemental));assert.ok(x.field.includes(flock));
+}
+
+// Kicker changes both the target and which permanents get copied.
+{
+ const s=table(),x=s.players[0];
+ const mirror=put(s,0,{name:'Mirror Universe Intrusion',type_line:'Sorcery',mana_cost:'{2}{U}',oracle_text:"Kicker {4}{U}{B}\nCreate a token that's a copy of target creature an opponent controls, except it has menace. If this spell was kicked, instead for each creature target opponent controls, create a token that's a copy of that creature, except it has menace."},'hand');
+ put(s,1,elf('First opponent creature'));put(s,1,elf('Second opponent creature'));put(s,0,elf('Friendly creature'));
+ lands(s,0,island,8);lands(s,0,swamp,1);
+ assert.notEqual(kind(mirror),'manual');
+ E.cast(s,0,mirror.id,'player1',null,{kicked:true});while(s.stack.length)both(s);
+ assert.deepEqual(x.field.filter(c=>c.token).map(c=>c.name).sort(),['First opponent creature','Second opponent creature']);
+ assert.ok(x.field.filter(c=>c.token).every(c=>E.has(c,'menace')));
+}
+
+// Each selected Spree mode resolves with its assigned target and counts the affected zone.
+{
+ const s=table(),y=s.players[1];
+ const rush=put(s,0,{name:'Rush of Dread',type_line:'Sorcery',mana_cost:'{1}{B}{B}',oracle_text:"Spree\n+ {1} — Target opponent sacrifices half the creatures they control of their choice, rounded up.\n+ {2} — Target opponent discards half the cards in their hand, rounded up.\n+ {2} — Target opponent loses half their life, rounded up."},'hand');
+ for(let i=0;i<3;i++){put(s,1,elf('Opponent creature '+i));put(s,1,forest,'hand');}
+ lands(s,0,swamp,8);y.life=19;
+ assert.notEqual(kind(rush),'manual');
+ E.cast(s,0,rush.id,['player1','player1','player1'],null,{mode:[0,1,2]});while(s.stack.length)both(s);
+ assert.equal(y.field.length,1);assert.equal(y.hand.length,1);assert.equal(y.life,9);
+}
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const zodiark=put(s,0,creature('Zodiark, Umbral God','{5}{B}',6,6,"Indestructible\nWhen Zodiark enters, each player sacrifices half the non-God creatures they control of their choice, rounded down.\nWhenever a player sacrifices another creature, put a +1/+1 counter on Zodiark.",'Legendary Creature — God'),'hand');
+ for(let i=0;i<3;i++){put(s,0,elf('Friendly creature '+i));put(s,1,elf('Opponent creature '+i));}
+ lands(s,0,swamp,6);
+ assert.notEqual(kind(zodiark),'manual');
+ const choice=x.field.find(E.isCreature);
+ E.cast(s,0,zodiark.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.mode,'sacrificeGroup');assert.ok(!s.pending.ids.includes(zodiark.id));
+ E.lookDone(s,0,[choice.id]);while(s.stack.length)both(s);
+ assert.equal(y.field.filter(E.isCreature).length,2);
+ assert.equal(zodiark.counters['+1/+1'],2);
+}
+
+// Lively Dirge chooses its creatures after the library search has resolved.
+{
+ const s=table(),x=s.players[0];
+ const dirge=put(s,0,{name:'Lively Dirge',type_line:'Sorcery',mana_cost:'{1}{B}',oracle_text:'Spree\n+ {1} — Search your library for a card, put it into your graveyard, then shuffle.\n+ {2} — Return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield.'},'hand');
+ const found=put(s,0,{...elf('Creature in library'),cmc:3},'library');
+ const cheap=put(s,0,{...elf('Cheap creature'),cmc:1},'graveyard'),costly=put(s,0,{...elf('Costly creature'),cmc:2},'graveyard');
+ lands(s,0,swamp,5);assert.notEqual(kind(dirge),'manual');
+ E.cast(s,0,dirge.id,null,null,{mode:[0,1]});both(s);
+ assert.equal(s.pending.mode,'search');
+ E.lookDone(s,0,[found.id]);
+ assert.equal(s.pending.mode,'reanimateBudget');
+ assert.ok(s.pending.ids.includes(found.id));
+ assert.throws(()=>E.lookDone(s,0,[found.id,costly.id]),/mana value/);
+ E.lookDone(s,0,[found.id,cheap.id]);assert.ok(x.field.includes(found));assert.ok(x.field.includes(cheap));assert.ok(x.graveyard.includes(costly));
+}
+// Scout for Survivors locks distinct, budgeted targets at casting time.
+{
+ const s=table(),x=s.players[0];
+ const scout=put(s,0,{name:'Scout for Survivors',type_line:'Sorcery',mana_cost:'{2}{W}',oracle_text:'Return up to three target creature cards with total mana value 3 or less from your graveyard to the battlefield. Put a +1/+1 counter on each of them.'},'hand');
+ const one=put(s,0,{...elf('One mana'),cmc:1},'graveyard'),two=put(s,0,{...elf('Two mana'),cmc:2},'graveyard'),three=put(s,0,{...elf('Three mana'),cmc:3},'graveyard');
+ lands(s,0,plains,3);assert.notEqual(kind(scout),'manual');
+ assert.throws(()=>E.cast(s,0,scout.id,[one.id,three.id,null]),/legal target/);
+ assert.equal(E.targets(s,0,scout,null,false,[one.id]).includes(three.id),false);
+ E.cast(s,0,scout.id,[one.id,two.id,null]);both(s);
+ assert.ok(x.field.includes(one));assert.ok(x.field.includes(two));assert.ok(x.graveyard.includes(three));
+ assert.equal(one.counters['+1/+1'],1);assert.equal(two.counters['+1/+1'],1);
+}
+
+// Aven exiles an uncounterable spell and taxes the owner's later Plot cast.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const aven=put(s,0,{...creature('Aven Interrupter','{1}{W}{W}',2,2,'Flash\nFlying\nWhen this creature enters, exile target spell. It becomes plotted.\nSpells your opponents cast from graveyards or from exile cost {2} more to cast.'),keywords:['Plot','Flash','Flying']},'hand');
+ const spell=put(s,1,{name:'Uncounterable spell',type_line:'Instant',mana_cost:'{U}',oracle_text:"This spell can't be countered.\nDraw a card."},'hand');
+ lands(s,0,plains,3);lands(s,1,island,1);
+ assert.notEqual(kind(aven),'manual');
+ s.priority=1;E.cast(s,1,spell.id);E.pass(s,1);E.cast(s,0,aven.id);both(s);
+ assert.equal(s.pending.kind,'target');E.targetDone(s,0,spell.id);both(s);
+ assert.ok(y.exile.includes(spell));assert.equal(y.hand.length,0);
+ assert.equal(spell.plottedTurn,s.turn);
+ s.turn++;s.active=s.priority=1;s.phase='main1';
+ assert.equal(E.costFor(s,1,spell),'{2}');
+ const recall=put(s,1,{name:'Flashback test',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card.\nFlashback {U}'},'graveyard');
+ assert.equal(E.costFor(s,1,recall,null,{grave:'flashback'}),'{U}{2}');
+ assert.throws(()=>E.cast(s,1,spell.id),/required colors/);
+ lands(s,1,island,2);
+ const top=y.library[0];E.cast(s,1,spell.id);both(s);
+ assert.ok(y.hand.includes(top));assert.ok(y.graveyard.includes(spell));
+ assert.ok(x.field.includes(aven));
+}
+// Lilah's trigger marks a resolving hand spell, while a countered spell goes to the graveyard.
+for(const countered of [false,true]){
+ const s=table(),x=s.players[0];
+ const lilah=put(s,0,{...creature('Lilah, Undefeated Slickshot','{1}{U}{R}',3,3,'Prowess\nWhenever you cast a multicolored instant or sorcery spell from your hand, exile that spell instead of putting it into your graveyard as it resolves. If you do, it becomes plotted.'),keywords:['Prowess','Plot']});
+ const spell=put(s,0,{name:'Multicolored spell',type_line:'Instant',mana_cost:'{U}{R}',oracle_text:'Draw a card.'},'hand');
+ lands(s,0,island,1);lands(s,0,mountain,1);
+ assert.notEqual(kind(lilah),'manual');
+ const top=x.library[0];
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(s.stack[0].plotOnResolve,true);
+ if(countered){
+  lands(s,1,island,2);
+  const counter=put(s,1,{name:'Counterspell',type_line:'Instant',mana_cost:'{U}{U}',oracle_text:'Counter target spell.'},'hand');
+  E.pass(s,0);E.cast(s,1,counter.id,spell.id);both(s);
+  assert.ok(x.graveyard.includes(spell));assert.equal(spell.plottedTurn,undefined);assert.equal(x.library[0],top);
+ }else{
+  both(s);assert.ok(x.exile.includes(spell));assert.equal(spell.plottedTurn,s.turn);assert.ok(x.hand.includes(top));
+ }
+}
+
+// The graveyard reward depends on the exiled card's characteristics.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const ooze=put(s,0,creature('Scavenging Ooze','{1}{G}',2,2,'{G}: Exile target card from a graveyard. If it was a creature card, put a +1/+1 counter on this creature and you gain 1 life.'));
+ const notCreature=put(s,1,mountain,'graveyard'),aCreature=put(s,1,elf(),'graveyard');
+ lands(s,0,forest,2);
+ E.activate(s,0,ooze.id,0,notCreature.id);both(s);
+ assert.ok(y.exile.includes(notCreature));assert.equal(x.life,20);
+ E.activate(s,0,ooze.id,0,aCreature.id);both(s);
+ assert.ok(y.exile.includes(aCreature));assert.equal(x.life,21);assert.equal(ooze.counters['+1/+1'],1);
+}
+// The discount applies to the first qualifying spell, and a counterspell can see its actual cost.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const melek=put(s,0,creature('Melek, Reforged Researcher','{3}{U}{R}',2,2,'The first instant or sorcery spell you cast each turn costs {3} less to cast.'));
+ const spell={name:'Study spell',type_line:'Instant',mana_cost:'{3}{U}',oracle_text:'Draw a card.'};
+ const first=put(s,0,spell,'hand'),second=put(s,0,spell,'hand');
+ const unravel=put(s,1,{name:'Unravel',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:'Counter target spell. If the amount of mana spent to cast that spell was less than its mana value, you draw a card.'},'hand');
+ lands(s,0,island,1);lands(s,1,island,2);
+ assert.notEqual(kind(melek),'manual');assert.equal(E.costFor(s,0,first),'{U}');
+ E.cast(s,0,first.id);E.pass(s,0);
+ assert.equal(E.costFor(s,0,second),'{3}{U}');
+ const top=y.library[0];E.cast(s,1,unravel.id,first.id);while(s.stack.length)both(s);
+ assert.ok(y.hand.includes(top));assert.ok(x.graveyard.includes(first));
+}
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const reveler=put(s,0,creature('Silvan Reveler','{G}',1,1,'When this creature enters, draw a card, then discard a card. If you discard a land card this way, put it from your graveyard onto the battlefield tapped.'),'hand');
+ const selected=put(s,0,plains,'hand');
+ lands(s,0,forest,1);
+ E.cast(s,0,reveler.id);while(s.stack.length&&!s.pending)both(s);E.lookDone(s,0,[selected.id]);
+ assert.ok(x.field.includes(selected));assert.equal(selected.tapped,true);assert.equal(y.field.length,0);
+}
+{
+ const s=table(),x=s.players[0];
+ const jumper=put(s,0,creature('Claim Jumper','{2}{W}',3,3,'Vigilance\nWhen this creature enters, if an opponent controls more lands than you, you may search your library for a Plains card and put it onto the battlefield tapped. Then if an opponent controls more lands than you, repeat this process once. If you search your library this way, shuffle.'),'hand');
+ const found=put(s,0,plains,'library'),another=put(s,0,plains,'library');
+ lands(s,0,plains,3);lands(s,1,forest,4);
+ assert.notEqual(kind(jumper),'manual');E.cast(s,0,jumper.id);
+ while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['accept']);
+ assert.equal(s.pending.mode,'search');E.lookDone(s,0,[found.id]);
+ assert.ok(x.field.includes(found));assert.equal(found.tapped,true);assert.ok(x.library.includes(another));assert.equal(s.pending,null);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
