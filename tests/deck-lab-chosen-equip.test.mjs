@@ -823,6 +823,91 @@ for(const fog of [true,false]){
  both(botTable);assert.equal(botTable.players[1].emblems[0].storm,true);
 }
 
+// Activated discounts lock in the life changed before resolution and apply to each matching spell.
+for(const gained of [true,false]){
+ const s=table(),x=s.players[0],name=gained?'Will, Scion of Peace':'Rowan, Scion of War';
+ const source=put(s,0,creature(name,gained?'{1}{W}{U}':'{1}{B}{R}',2,4,
+  (gained?'Vigilance':'Menace')+'\n{T}: Spells you cast this turn that are '+(gained?'white and/or blue':'black and/or red')+
+   ' cost {X} less to cast, where X is the amount of life you '+(gained?'gained':'lost')+' this turn. Activate only as a sorcery.',
+  'Legendary Creature — Human Wizard'));
+ const change=()=>put(s,0,{name:'Life change',type_line:'Instant',mana_cost:'{0}',
+  oracle_text:gained?'You gain 2 life.':'You lose 2 life.'},'hand');
+ E.cast(s,0,change().id);both(s);assert.equal(x.life,gained?22:18);
+ E.activate(s,0,source.id,0);both(s);
+ E.cast(s,0,change().id);both(s);assert.equal(x.life,gained?24:16);
+ const mana=gained?plains:mountain,cost=gained?'{3}{W}':'{3}{R}';lands(s,0,mana,4);
+ for(let i=0;i<2;i++){
+  const card=put(s,0,creature('Matching spell '+i,cost,2,2),'hand');
+  assert.equal(E.costFor(s,0,card),gained?'{1}{W}':'{1}{R}');
+  E.cast(s,0,card.id);both(s);assert.ok(x.field.includes(card));
+ }
+ assert.equal(E.costFor(s,0,elf('Wrong color',2,2)),'{1}{G}');
+ s.turn++;assert.equal(E.costFor(s,0,creature('Next turn',cost,2,2)),cost);
+}
+
+// An equipped creature supplies Glamdring's current power without changing other costs.
+{
+ const s=table(),host=put(s,0,elf('Equipment bearer',2,2));
+ const gear=put(s,0,{name:'Glamdring, Foe-hammer // Gleam of Death',layout:'adventure',
+  type_line:'Legendary Artifact — Equipment // Sorcery — Adventure',mana_cost:'{2}',card_faces:[
+   {name:'Glamdring, Foe-hammer',type_line:'Legendary Artifact — Equipment',mana_cost:'{2}',
+    oracle_text:"Instant and sorcery spells you cast cost {X} less to cast, where X is equipped creature's power.\nEquip {2}"},
+   {name:'Gleam of Death',type_line:'Sorcery — Adventure',mana_cost:'{3}{U}',
+    oracle_text:'Mill six cards, then put all instant and sorcery cards from among them into your hand.'}
+  ]},'field',{attachedTo:host.id});
+ const spell={name:'Test sorcery',type_line:'Sorcery',mana_cost:'{4}{U}',oracle_text:'Draw a card.'};
+ assert.equal(E.costFor(s,0,spell),'{2}{U}');
+ host.counters={'+1/+1':1};assert.equal(E.costFor(s,0,spell),'{1}{U}');
+ assert.equal(E.costFor(s,0,elf()),'{1}{G}');
+ delete gear.attachedTo;assert.equal(E.costFor(s,0,spell),'{4}{U}');
+}
+
+// Granted Mayhem checks the current graveyard and uses a separate casting permission.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,4);
+ const norman=put(s,0,{name:'Norman Osborn // Green Goblin',layout:'transform',
+  type_line:'Legendary Creature — Human Scientist Villain // Legendary Creature — Goblin Human Villain',
+  mana_cost:'{1}{U}',power:'1',toughness:'1',card_faces:[
+   {name:'Norman Osborn',type_line:'Legendary Creature — Human Scientist Villain',mana_cost:'{1}{U}',power:'1',toughness:'1',
+    oracle_text:"Norman Osborn can't be blocked.\nWhenever Norman Osborn deals combat damage to a player, he connives.\n{1}{U}{B}{R}: Transform Norman Osborn. Activate only as a sorcery."},
+   {name:'Green Goblin',type_line:'Legendary Creature — Goblin Human Villain',mana_cost:'',power:'3',toughness:'3',
+    oracle_text:'Flying, menace\nSpells you cast from your graveyard cost {2} less to cast.\nGoblin Formula — Each nonland card in your graveyard has mayhem. The mayhem cost is equal to its mana cost.'}
+  ]});
+ const ordinary=put(s,0,creature('Later discarded','{3}{G}',2,2),'hand');
+ const milled=put(s,0,elf('Not discarded'),'graveyard');
+ const discard=put(s,0,{name:'Discard cost',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'As an additional cost to cast this spell, discard a card.\nDraw a card.'},'hand');
+ E.cast(s,0,discard.id,null,null,{extra:ordinary.id});both(s);
+ assert.equal(E.graveCasting(s,0,ordinary,'granted-mayhem'),null);
+ norman.face=1;
+ assert.equal(E.graveCasting(s,0,milled,'granted-mayhem'),null);
+ assert.equal(E.graveCasting(s,0,ordinary,'granted-mayhem'),ordinary);
+ assert.equal(E.costFor(s,0,ordinary,null,{grave:'granted-mayhem'}),'{1}{G}');
+ assert.equal(E.costFor(s,0,{...ordinary,id:'similar-from-hand'}),'{3}{G}');
+ E.cast(s,0,ordinary.id,null,null,{grave:'granted-mayhem'});both(s);assert.ok(x.field.includes(ordinary));
+}
+
+// Discard and sacrifice trigger their rewards on the stack after costs have been paid.
+{
+ const s=table(),x=s.players[0];
+ const titan=put(s,0,creature('Titanbones, Towering Heart','{3}{G}',4,4,
+  'Reach\nWhenever you gain life, put two +1/+1 counters on Titanbones.\nWhen you discard this card, you gain 3 life.',
+  'Legendary Creature — Skeleton Druid'),'hand');
+ const discard=put(s,0,{name:'Discard cost',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'As an additional cost to cast this spell, discard a card.\nDraw a card.'},'hand');
+ E.cast(s,0,discard.id,null,null,{extra:titan.id});assert.equal(x.life,20);
+ both(s);assert.equal(x.life,23);both(s);
+ const novelist=put(s,0,creature('Crime Novelist','{2}{R}',1,3,
+  'Whenever you sacrifice an artifact, put a +1/+1 counter on Crime Novelist and add {R}.','Creature — Goblin Bard'));
+ const artifact=put(s,0,{name:'Artifact to sacrifice',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ const cost=put(s,0,{name:'Sacrifice cost',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'As an additional cost to cast this spell, sacrifice an artifact.\nDraw a card.'},'hand');
+ E.cast(s,0,cost.id,null,null,{extra:artifact.id});assert.ok(x.graveyard.includes(artifact));
+ assert.equal(novelist.counters?.['+1/+1'],undefined);assert.equal(x.pool?.length||0,0);
+ assert.equal(s.stack.length,2);
+ both(s);assert.equal(novelist.counters['+1/+1'],1);assert.deepEqual(x.pool.map(m=>m.cols),[['R']]);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
