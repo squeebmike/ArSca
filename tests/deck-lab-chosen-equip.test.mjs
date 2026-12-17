@@ -1151,6 +1151,101 @@ for(const keep of [false,true]){
  both(s);assert.ok(x.field.some(c=>c.token&&c.name===attacker.name&&!c.type_line.includes('Legendary')));
 }
 
+// Leviathan taxes using the graveyard after surveil, and Brush Off checks the target's spell type.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,3);
+ const mills=put(s,0,elf('Surveilled creature'),'library');x.library.unshift(x.library.pop());
+ const enemy=put(s,1,{name:'Opponent instant',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ s.priority=1;E.cast(s,1,enemy.id);E.pass(s,1);
+ const brush={name:'Brush Off',type_line:'Instant',mana_cost:'{2}{U}{U}',
+  oracle_text:'This spell costs {1}{U} less to cast if it targets an instant or sorcery spell.\nCounter target spell.'};
+ assert.equal(E.costFor(s,0,brush,enemy.id),'{1}{U}');
+ assert.equal(E.costFor(s,0,brush),'{2}{U}{U}');
+ const spell=put(s,0,{name:'Swallowed by Leviathan',type_line:'Instant',mana_cost:'{2}{U}',
+  oracle_text:'Choose target spell. Surveil 2, then counter the chosen spell unless its controller pays {1} for each card in your graveyard.'},'hand');
+ E.cast(s,0,spell.id,enemy.id);both(s);assert.equal(s.pending?.mode,'surveil');
+ E.lookDone(s,0,[mills.id]);assert.ok(x.graveyard.includes(mills));assert.ok(y.graveyard.includes(enemy));
+}
+
+{
+ const s=table(),y=s.players[1];s.mode='hotseat';
+ lands(s,0,forest,2);lands(s,0,island,1);lands(s,1,island,4);
+ const ally=put(s,0,elf('Mutation recipient',2,2));
+ const enemy=put(s,1,{name:'Opponent instant',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ s.priority=1;E.cast(s,1,enemy.id);E.pass(s,1);
+ const spell=put(s,0,{name:'Repulsive Mutation',type_line:'Instant',mana_cost:'{X}{G}{U}',
+  oracle_text:'Put X +1/+1 counters on target creature you control. Then counter up to one target spell unless its controller pays mana equal to the greatest power among creatures you control.'},'hand');
+ E.cast(s,0,spell.id,[ally.id,enemy.id],null,{x:1});both(s);
+ assert.equal(E.pw(ally),3);assert.equal(s.pending?.cost,'{3}');assert.equal(s.pending?.controller,1);
+ E.lookDone(s,1,[]);assert.ok(y.graveyard.includes(enemy));
+}
+
+// A paid-for activated ability can be countered without undoing the cost.
+{
+ const s=table();lands(s,0,island,3);
+ const source=put(s,1,creature('Activated source','{W}',1,2,'{T}: You gain 1 life.'));
+ s.priority=1;E.activate(s,1,source.id,0);const ability=s.stack.at(-1).card;
+ E.pass(s,1);
+ const answer=put(s,0,{name:"Louisoix's Sacrifice",type_line:'Instant',mana_cost:'{U}',oracle_text:
+  'As an additional cost to cast this spell, sacrifice a legendary creature or pay {2}.\nCounter target activated ability, triggered ability, or noncreature spell.'},'hand');
+ E.cast(s,0,answer.id,ability.id,null,{extra:'pay-mana'});both(s);
+ assert.equal(s.stack.length,0);assert.equal(source.tapped,true);assert.equal(s.players[1].life,20);
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,1);lands(s,1,mountain,1);
+ const ally=put(s,0,elf('Protected creature'));
+ const droid=put(s,0,creature('Fugitive Droid','{U}',1,1,
+  "This creature can't be blocked if an artifact entered the battlefield under your control this turn.\n{U}, Sacrifice this creature: Counter target spell that targets an artifact or creature you control.",
+  'Artifact Creature — Robot Scientist'));
+ s.priority=1;
+ const bolt=put(s,1,{name:'Test Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Test Bolt deals 2 damage to any target.'},'hand');
+ E.cast(s,1,bolt.id,ally.id);E.pass(s,1);E.activate(s,0,droid.id,0,bolt.id);both(s);
+ assert.ok(x.graveyard.includes(droid));assert.ok(y.graveyard.includes(bolt));assert.equal(ally.damage,0);
+}
+
+// The counterspell grants the caster permission even when someone else owns the exiled card.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,6);lands(s,1,forest,2);
+ s.active=1;s.priority=1;
+ const target=put(s,1,elf('Captured creature'),'hand');E.cast(s,1,target.id);E.pass(s,1);
+ const decree=put(s,0,{name:"Thranduil's Decree",type_line:'Instant',mana_cost:'{4}{U}{U}',oracle_text:
+  "Counter target spell. If a permanent spell is countered this way, exile it instead of putting it into its owner's graveyard. You may cast that card without paying its mana cost for as long as it remains exiled."},'hand');
+ E.cast(s,0,decree.id,target.id);both(s);
+ assert.ok(y.exile.includes(target));assert.equal(E.canAlt(s,0,target,'freeCast'),true);assert.equal(E.canAlt(s,1,target,'freeCast'),false);
+ s.active=0;s.priority=0;s.phase='main1';
+ E.cast(s,0,target.id,null,null,{alt:'freeCast'});both(s);assert.ok(x.field.includes(target));assert.equal(target.owner,1);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,island,4);
+ const wizard=put(s,0,creature('Friendly wizard','{U}',1,2,'','Creature — Human Wizard'));wizard.sick=true;
+ lands(s,1,forest,2);
+ const spell=put(s,1,{name:'Opponent instant',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:'Draw a card.'},'hand');
+ s.priority=1;E.cast(s,1,spell.id);E.pass(s,1);
+ const sculpt=put(s,0,{name:'Mana Sculpt',type_line:'Instant',mana_cost:'{1}{U}{U}',oracle_text:
+  "Counter target spell. If you control a Wizard, add an amount of {C} equal to the amount of mana spent to cast that spell at the beginning of your next main phase."},'hand');
+ E.cast(s,0,sculpt.id,spell.id);both(s);
+ assert.equal(x.pool?.length||0,0);
+ toCombat(s);E.attack(s,0,[]);for(let i=0;i<10&&s.phase!=='main2';i++)both(s);
+ assert.equal(s.phase,'main2');assert.equal(s.stack.length,1);
+ both(s);assert.deepEqual(x.pool.map(m=>m.cols),[['C'],['C']]);
+}
+
+// Counting successful counters excludes spells that can't be countered and includes abilities.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,4);
+ const spell=put(s,1,{name:'Test spell',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ const secure=put(s,1,{name:'Uncounterable spell',type_line:'Instant',mana_cost:'{0}',oracle_text:"This spell can't be countered.\nDraw a card."},'hand');
+ const source=put(s,1,creature('Activated source','{W}',1,2,'{T}: You gain 1 life.'));
+ s.priority=1;E.cast(s,1,spell.id);E.cast(s,1,secure.id);E.activate(s,1,source.id,0);E.pass(s,1);
+ const answer=put(s,0,{name:"Glen Elendra's Answer",type_line:'Instant',mana_cost:'{2}{U}{U}',oracle_text:
+  "This spell can't be countered.\nCounter all spells your opponents control and all abilities your opponents control. Create a 1/1 blue and black Faerie creature token with flying for each spell and ability countered this way."},'hand');
+ E.cast(s,0,answer.id);both(s);
+ assert.deepEqual(s.stack.map(item=>item.card.id),[secure.id]);assert.ok(y.graveyard.includes(spell));
+ assert.equal(x.field.filter(c=>c.token&&c.name==='Faerie token'&&E.has(c,'flying')).length,2);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
