@@ -1062,6 +1062,95 @@ for(const search of [true,false]){
  assert.equal(vehicle.counters['+1/+1'],2);assert.equal(artifact.counters['+1/+1'],1);
 }
 
+// Copy spells use the paid X and preserve each chosen permanent's printed values.
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,5);
+ const target=put(s,0,elf('Original',3,4),'field',{counters:{'+1/+1':2}});
+ const spell=put(s,0,{name:'Devastating Onslaught',type_line:'Sorcery',mana_cost:'{X}{X}{R}',oracle_text:
+  'Create X tokens that are copies of target artifact or creature you control. Those tokens gain haste until end of turn. Sacrifice them at the beginning of the next end step.'},'hand');
+ E.cast(s,0,spell.id,target.id,null,{x:2});both(s);
+ const tokens=x.field.filter(c=>c.token);
+ assert.equal(tokens.length,2);
+ assert.ok(tokens.every(c=>E.pw(c)===3&&E.tg(c)===4&&E.has(c,'haste')&&c.copyExpires?.zone==='graveyard'));
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,5);
+ const one=put(s,1,elf('First original',2,2)),two=put(s,1,elf('Second original',3,4));
+ put(s,1,elf('Unchosen creature'));put(s,0,elf('Friendly creature'));
+ const spell=put(s,0,{name:'Dominion Infiltration',type_line:'Sorcery',mana_cost:'{X}{R}{R}{R}',oracle_text:
+  "Choose X target creatures your opponents control. For each of them, create a token that's a copy of that creature, except it has changeling. Those tokens gain haste. Exile those tokens at the beginning of the next end step."},'hand');
+ E.cast(s,0,spell.id,[one.id,two.id],null,{x:2});both(s);
+ const tokens=x.field.filter(c=>c.token);
+ assert.deepEqual(tokens.map(c=>c.name),[one.name,two.name]);
+ assert.ok(tokens.every(c=>E.has(c,'changeling')&&E.has(c,'haste')&&c.copyExpires?.zone==='exile'));
+}
+
+// Echocasting creates its token on the target player's battlefield.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,6);
+ const target=put(s,0,elf('Gifted copy',2,4));
+ const spell=put(s,0,{name:'Echocasting Symposium',type_line:'Sorcery — Lesson',mana_cost:'{4}{U}{U}',oracle_text:
+  "Target player creates a token that's a copy of target creature you control.\nParadigm"},'hand');
+ E.cast(s,0,spell.id,['player1',target.id]);both(s);
+ assert.ok(x.exile.includes(spell));assert.equal(x.field.some(c=>c.token),false);
+ assert.ok(y.field.some(c=>c.token&&c.owner===1&&c.name===target.name));
+}
+
+// Face Yourself gives each copy its own intervening-if sacrifice trigger.
+for(const keep of [false,true]){
+ const s=table(),x=s.players[0];lands(s,0,mountain,7);
+ put(s,1,elf('Copied foe',2,4));
+ if(keep)put(s,0,{name:'Planeswalker',type_line:'Legendary Planeswalker — Test',loyalty:'3',oracle_text:'0: You gain 1 life.'},'field',{counters:{loyalty:3}});
+ const spell=put(s,0,{name:'Face Yourself',type_line:'Sorcery',mana_cost:'{5}{R}{R}',oracle_text:
+  'For each creature target player controls, create a token that\'s a copy of that creature, except it has haste and "At the beginning of the end step, if you don\'t control a planeswalker, sacrifice this token."'},'hand');
+ E.cast(s,0,spell.id,'player1');both(s);
+ const token=x.field.find(c=>c.token);assert.ok(token&&E.has(token,'haste'));
+ toCombat(s);E.attack(s,0,[]);
+ for(let i=0;i<10&&s.phase!=='end';i++)both(s);
+ assert.equal(s.phase,'end');if(s.stack.length)both(s);
+ assert.equal(x.field.includes(token),keep);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,swamp,1);
+ const joo=put(s,0,creature('Joo Dee, One of Many','{1}{B}',1,1,
+  "{B}, {T}: Surveil 1. Create a token that's a copy of this creature, then sacrifice an artifact or creature. Activate only as a sorcery.",'Creature — Human Advisor'));
+ const spare=put(s,0,{name:'Spare artifact',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ E.activate(s,0,joo.id,0);both(s);assert.equal(s.pending?.mode,'surveil');
+ E.lookDone(s,0,[]);assert.equal(s.pending?.mode,'sacrificeGroup');
+ const token=x.field.find(c=>c.token);assert.ok(token);assert.equal(token.name,joo.name);
+ E.lookDone(s,0,[spare.id]);assert.ok(x.graveyard.includes(spare));assert.ok(x.field.includes(token));
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const harvester=put(s,0,creature('Abyssal Harvester','{1}{B}{B}',3,2,
+  "{T}: Exile target creature card from a graveyard that was put there this turn. Create a token that's a copy of it, except it's a Nightmare in addition to its other types. Then exile all other Nightmare tokens you control.",'Creature — Demon Warlock'));
+ const old=put(s,1,elf('Older creature'),'graveyard',{graveEntryTurn:s.turn-1});
+ const newer=put(s,1,elf('Recent creature',3,4),'graveyard',{graveEntryTurn:s.turn});
+ const oldToken=put(s,0,{...elf('Previous Nightmare'),type_line:'Token Creature — Nightmare',token:true});
+ const target=E.support(harvester).abilities[0].target;
+ assert.deepEqual(E.targets(s,0,{abilityProfile:{kind:'spell',target}}),[newer.id]);
+ E.activate(s,0,harvester.id,0,newer.id);both(s);
+ assert.ok(y.graveyard.includes(old));assert.ok(y.exile.includes(newer));assert.equal(x.field.includes(oldToken),false);
+ assert.ok(x.field.some(c=>c.token&&c.name===newer.name&&c.type_line.includes('Nightmare')));
+}
+
+// Combat copies survive losing their original before the copy trigger resolves.
+{
+ const s=table(),x=s.players[0];lands(s,1,mountain,1);
+ const attacker=put(s,0,creature('Legendary scout','{1}{G}',2,2,'','Legendary Creature — Elf'));
+ put(s,0,{name:'Impostor Syndrome',type_line:'Enchantment',mana_cost:'{4}{U}{U}',oracle_text:
+  "Whenever a nontoken creature you control deals combat damage to a player, create a token that's a copy of it, except it isn't legendary."});
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{});both(s);
+ assert.equal(s.stack.length,1);
+ const bolt=put(s,1,{name:'Test Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Test Bolt deals 2 damage to any target.'},'hand');
+ if(s.priority===0)E.pass(s,0);
+ E.cast(s,1,bolt.id,attacker.id);both(s);assert.ok(x.graveyard.includes(attacker));
+ both(s);assert.ok(x.field.some(c=>c.token&&c.name===attacker.name&&!c.type_line.includes('Legendary')));
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];

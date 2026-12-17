@@ -1188,13 +1188,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      const has=/\bit has (flying|haste|menace|trample)\b/i.exec(exception),nonlegendary=/\bit isn['’]t legendary\b|\bit['’]s not legendary\b/i.test(exception);
      const artifact=/\bit['’]s an artifact in addition to its other types\b/i.test(exception);
      const subtype=/\bit['’]s a ([A-Z][a-z]+) in addition to its other (?:creature )?types\b/.exec(exception);
-     const end=/^it has haste and "At the beginning of the end step, sacrifice this token\."$/i.test(exception);
+     const end=/^it has haste and "At the beginning of the end step, (if you don['’]t control a planeswalker, )?sacrifice this token\."$/i.exec(exception);
      const stats=/\bit['’]s (?:a|an) (\d+)\/(\d+) (?:(white|blue|black|red|green) )?([A-Z][a-z]+)( creature)? in addition to its other (?:colors and )?types\b/.exec(exception);
      const abilities=/\bit has (flying) and (haste)\b/i.exec(exception);
      const traits=[stats?.[0],abilities?.[0]].filter(Boolean).reduce((line,match)=>line.replace(match,''),exception);
      const remaining=traits.replace(/\bit has (?:flying|haste|menace|trample)\b/i,'').replace(/\bit isn['’]t legendary\b|\bit['’]s not legendary\b/i,'').replace(/\bit['’]s an artifact in addition to its other types\b/i,'').replace(/\bit['’]s a [A-Z][a-z]+ in addition to its other (?:creature )?types\b/,'').replace(/(?:\s*,?\s*and\s*|[.\s,])/gi,'');
      if(remaining&&!end)return null;
-     Object.assign(result,{kw:has?.[1].toLowerCase(),nonlegendary,artifact,subtype:subtype?.[1]||stats?.[4],intrinsicSac:end});
+     Object.assign(result,{kw:has?.[1].toLowerCase(),nonlegendary,artifact,subtype:subtype?.[1]||stats?.[4],intrinsicSac:!!end,sacUnlessWalker:!!end?.[1]});
      if(stats)Object.assign(result,{p:Number(stats[1]),q:Number(stats[2]),addColor:COLOR_OF[stats[3]],addCreature:!!stats[5]});
      if(abilities)result.kw=abilities.slice(1).map(word=>word.toLowerCase());
     }
@@ -1537,11 +1537,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(n>0&&n<=10)return {target:targeted?Array(n).fill('?gy-creatures-budget:'+budget):null,
     effects:[{t:'reanimateBudget',n,budget,targeted:!!targeted,counters:counters?num(counters):0}]};
   }
-  const filteredCopies=/^for each creature target opponent controls, (create a token that['’]s a copy of) that creature(, except .+?)?\.?$/i.exec(text);
+  const filteredCopies=/^for each creature target (opponent|player) controls, (create a token that['’]s a copy of) that creature(, except .+?)?\.?$/i.exec(text);
   if(filteredCopies){
-   const base=effect(filteredCopies[1]+' target creature'+(filteredCopies[2]||''));
-   if(base?.e.t==='copyPermanent')return {target:'opponent',effects:[{...base.e,each:'target-creatures'}]};
+   const base=effect(filteredCopies[2]+' target creature'+(filteredCopies[3]||''));
+   if(base?.e.t==='copyPermanent')return {target:filteredCopies[1].toLowerCase(),effects:[{...base.e,each:'target-creatures'}]};
   }
+  if(/^Target player creates a token that['’]s a copy of target creature you control\.?$/i.test(text))
+   return {target:['player','creature-own'],effects:[{t:'copyPermanent',n:1,recipientSlot:0,slot:1}]};
   if(/^Look at the top six cards of your library\. Put up to two land cards from among them onto the battlefield tapped and the rest on the bottom of your library in a random order\. If you put fewer than two lands onto the battlefield this way, proliferate a number of times equal to the difference\.?$/i.test(text))
    return {target:null,effects:[{t:'topSelection',n:6,max:2,types:['land'],to:'tapped',optional:true,bottom:'random',proliferateShortfall:true}]};
   const sameHand=/^(You may )?discard your hand[.,] (?:then )?draw (?:cards equal to the number of cards discarded this way|X cards, where X is the number of cards discarded this way)\.?(?: If you have an enduring story, CARDNAME deals X damage to each opponent\.)?$/i.exec(text);
@@ -2295,6 +2297,18 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      effects:[{...rule.e,exileCopy:!!graveToken,linkedCopy:!!linkedToken,
       ...(haste?{granted:haste.toLowerCase(),expires:'graveyard'}:{})}]};
    }
+  }
+  const recentGraveCopy=/^Exile target creature card from a graveyard that was put there this turn\. Create a token that['’]s a copy of it, except it['’]s a ([A-Z][a-z]+) in addition to its other types\. Then exile all other \1 tokens you control\.?$/i.exec(text);
+  if(recentGraveCopy)return {target:'gy-spec:'+JSON.stringify({spec:cardSpec('creature card'),thisTurn:true}),
+   effects:[{t:'copyPermanent',n:1,exileCopy:true,subtype:recentGraveCopy[1],clearOther:true}]};
+  const copyThenSacrifice=/^(Create a token that['’]s a copy of CARDNAME), then (sacrifice an? (?:artifact or creature|creature or artifact))\.?$/i.exec(text);
+  if(copyThenSacrifice){
+   const copy=effect(copyThenSacrifice[1]),sacrifice=effects('You '+copyThenSacrifice[2]+'.');
+   if(copy&&sacrifice&&!sacrifice.target)return {target:null,effects:[copy.e,...sacrifice.effects]};
+  }
+  const briefCopies=/^(Create (?:X|9999|\d+) tokens that are copies of target .+?)\. Those tokens gain haste until end of turn\. Sacrifice them at the beginning of the next end step\.?$/i.exec(text);
+  if(briefCopies){
+   const copy=effect(briefCopies[1]);if(copy?.target)return {target:copy.target,effects:[{...copy.e,hasteTurn:true,expires:'graveyard'}]};
   }
   const counterCopy=/^(Create a token that['’]s a copy of .+?)\. Put (one|two|three|four|five|six|\d+) \+1\/\+1 counters on it\.?$/i.exec(text);
   if(counterCopy){
@@ -3531,6 +3545,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^Alliance — Whenever another creature you control enters(?: the battlefield)?, CARDNAME gets ([+-]\d+)\/([+-]\d+) until end of turn\.$/.exec(line))
    return hook({on:'alliancePump',p:Number(m[1]),q:Number(m[2]),text:line});
+  if(m=/^Whenever a nontoken creature you control deals combat damage to a player, create a token that['’]s a copy of it(, except it isn['’]t legendary)?\.$/.exec(line))
+   return hook({on:'copyAllyHit',nonlegendary:!!m[1],text:line});
   if(m=/^Whenever an? ([A-Z][a-z-]+) you control deals combat damage to a player, (.+)$/.exec(line)){
    r=effects(m[2]);if(r)return hook({on:'typedHit',type:m[1],r:{...r,text:line}});
   }
@@ -5912,6 +5928,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      return {kind:'spell',instant,kw:kwU,xTarget:{kind:'creature',optional:true},effects:[{t:'tapChosen'},{t:'distributeStun',n:3}]};
    }
    if(extra.kicker&&!extra.bargainDiscount&&!extra.kickSplitSecond)return manual('Rules text not automated yet','Kicker '+extra.kicker);
+   if(/^Choose (?:X|9999) target creatures your opponents control\. For each of them, create a token that['’]s a copy of that creature, except it has changeling\. Those tokens gain haste\. Exile those tokens at the beginning of the next end step\.$/i.test(all2))
+    return {kind:'spell',instant:false,kw:kwU,xTarget:{kind:'creature-opp'},effects:[{t:'copyPermanent',n:1,each:'chosen',kw:'changeling',granted:'haste',expires:'exile'}]};
    const selfExile=/^(.+\.) Exile CARDNAME\.$/.exec(all2);
    const original=effects(all2),exiling=!original&&selfExile&&effects(selfExile[1]);
    const r=original||exiling&&{...exiling,effects:exiling.effects.map((e,i)=>i===0?{...e,spellZone:'exile'}:e)};
@@ -6478,7 +6496,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(support(c).shuffleInstead)shuffleInstead(s,x,c);
    else if(x.graveExileTurn===s.turn||graveReplaced(rules,c,owner)){x.exile.push(c);log(s,c.name+' is exiled.');}
    else{
-    c.graveEntry=(s.graveEntry=(s.graveEntry||0)+1);
+    c.graveEntry=(s.graveEntry=(s.graveEntry||0)+1);c.graveEntryTurn=s.turn;
     grave.push(c);
    }
   }
@@ -7571,8 +7589,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    return targetsOfKind(s,p,c,base).filter(id=>evidenceManaValue(inGy(s,id).c)<=limit);
   }
   if(kind.startsWith('gy-spec:')){
-   const {spec,own,opp,other}=JSON.parse(kind.slice(8)),limit=targetBound(s,p,c,spec.limit?.n);
-   return s.players.flatMap((x,i)=>own&&i!==p||opp&&i===p?[]:x.graveyard.filter(card=>(!other||card.id!==(c.source||c.id))&&cardMatchesSpec(card,spec,limit)).map(card=>card.id));
+   const {spec,own,opp,other,thisTurn}=JSON.parse(kind.slice(8)),limit=targetBound(s,p,c,spec.limit?.n);
+   return s.players.flatMap((x,i)=>own&&i!==p||opp&&i===p?[]:x.graveyard.filter(card=>(!other||card.id!==(c.source||c.id))&&(!thisTurn||card.graveEntryTurn===s.turn)&&cardMatchesSpec(card,spec,limit)).map(card=>card.id));
   }
   if(kind==='gy-own-adventure')return s.players[p].graveyard.filter(card=>card.card_faces?.length&&
    (card.layout==='adventure'||card.card_faces.some(face=>/\bAdventure\b/.test(face.type_line||'')))).map(card=>card.id);
@@ -8732,8 +8750,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.kw)token.oracle_text=[...[].concat(e.kw).map(cap),token.oracle_text||''].join('\n');
   if(e.addColor)token.copiedAddedColors=[...new Set([...(token.copiedAddedColors||[]),e.addColor])];
   if(e.granted)token.grantedKw=[e.granted];
-  if(e.intrinsicSac)token.oracle_text=(token.oracle_text||'')+'\nAt the beginning of the end step, sacrifice this '+(isCreature(token)?'creature':'artifact')+'.';
-  if(e.expires)token.copyExpires={zone:e.expires,turn:s.turn+(s.phase==='end'?1:0)};
+  if(e.hasteTurn)token.tempKw=['haste'];
+  if(e.intrinsicSac)token.oracle_text=(token.oracle_text||'')+'\nAt the beginning of the end step, '+
+   (e.sacUnlessWalker?"if you don't control a planeswalker, ":'')+'sacrifice this '+(isCreature(token)?'creature':'artifact')+'.';
+  if(e.expires)token.copyExpires={zone:e.expires,turn:s.turn+(['end','discard','cleanup-priority'].includes(s.phase)?1:0)};
   return token;
  }
  function tokenCard(e){
@@ -10638,7 +10658,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='copyPermanent'){
-    const x=s.players[p],current=e.copy&&onField(s,source.id);
+    const recipient=e.recipientSlot==null?p:seatOfTarget(allTargets?.[e.recipientSlot]);
+    if(recipient==null||s.players[recipient].eliminated)continue;
+    const x=s.players[recipient],current=e.copy&&onField(s,e.copyOf||source.id);
     const occurrence=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);
     const grave=e.exileCopy?inGy(s,target):null;
     if(e.exileCopy&&!grave)continue;
@@ -10650,13 +10672,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const linked=e.linkedCopy?s.players.flatMap(player=>player.exile)
      .find(card=>card.copyExileOccurrence===occurrence):null;
     const origin=e.linkedCopy?linked:grave?grave.c:e.copy?(current&&current.entrySerial===e.entry?current:e.copy):e.equipped?onField(s,source.attachedTo):e.self?[...x.field,...x.graveyard,...x.exile].find(c=>c.id===source.id):e.reanimated?onField(s,target):t;
-    const sources=e.each==='target-creatures'?(tp===null?[]:s.players[tp].field.filter(isCreature)):e.each?x.field.filter(c=>e.each==='tokens'?c.token:!c.token&&isCreature(c)):[origin].filter(c=>c&&(!e.requireNonlegendary||!/\bLegendary\b/.test(sourceTypes(c))));
-    const n=e.n*2**x.field.filter(f=>support(f).tokenDouble).length,tokens=sources.flatMap(c=>Array.from({length:n},()=>cloneToken(s,p,c,e)));
-    x.field.push(...tokens);enterGroup(s,p,tokens);
+    const sources=e.each==='chosen'?[].concat(allTargets||[]).filter(Boolean).map(id=>onField(s,id)).filter(Boolean):e.each==='target-creatures'?(tp===null?[]:s.players[tp].field.filter(isCreature)):e.each?x.field.filter(c=>e.each==='tokens'?c.token:!c.token&&isCreature(c)):[origin].filter(c=>c&&(!e.requireNonlegendary||!/\bLegendary\b/.test(sourceTypes(c))));
+    const n=e.n*2**x.field.filter(f=>support(f).tokenDouble).length,tokens=sources.flatMap(c=>Array.from({length:n},()=>cloneToken(s,recipient,c,e)));
+    const others=e.clearOther?x.field.filter(c=>c.token&&subtype(c,e.subtype)):[];
+    x.field.push(...tokens);enterGroup(s,recipient,tokens);
     for(const token of tokens){
      if(e.afterCounters)addCounters(s,token,{'+1/+1':e.afterCounters});
-     log(s,(p?who(s,p)+' creates ':'You create ')+'a token copy of '+token.name+'.');
+     log(s,(recipient?who(s,recipient)+' creates ':'You create ')+'a token copy of '+token.name+'.');
     }
+    for(const other of others)if(isOn(s,other))leaveField(s,other,'exile');
     continue;
    }
    if(e.t==='encoreEnd'){
@@ -13228,7 +13252,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const cipher=allExile(s).filter(c=>c.cipherHost?.id===src.id&&c.cipherHost?.entry===src.entrySerial).map(c=>c.id);
   const aboveBase=pw(src)>baseStat(src,'p','power');
   const hasCounters=(src.counters?.['+1/+1']||0)>0;
-  s.combatHits.push([owner,src.id,dst,{types,all,enchanted,damage:n,ingest,cipher,entry:src.entrySerial,sourceName:src.name,aboveBase,hasCounters}]);
+  const copy=!src.token&&hooksOf(x,'copyAllyHit').length?copyValues(src):null;
+  s.combatHits.push([owner,src.id,dst,{types,all,enchanted,damage:n,ingest,cipher,entry:src.entrySerial,sourceName:src.name,aboveBase,hasCounters,copy}]);
   if(src.isCommander){const taken=s.players[dst].commanderDamage||={};taken[src.id]=(taken[src.id]||0)+n;}
  }if(typeof dst!=='number'&&!isWalker(dst)&&has(src,'wither')&&!has(src,'infect')){dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return;}if(has(src,'infect')){if(typeof dst==='number'){s.players[dst].poison=(s.players[dst].poison||0)+n;}else if(isWalker(dst))dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};else dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return;}if(typeof dst==='number'&&kwN(src,'renown')&&!src.renowned){src.renowned=true;addCounters(s,src,{'+1/+1':kwN(src,'renown')});log(s,src.name+' becomes renowned.');}if(typeof dst==='number'){loseLife(s,s.players[dst],n);if(kwN(src,'toxic'))s.players[dst].poison=(s.players[dst].poison||0)+kwN(src,'toxic');}else if(isWalker(dst)){dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};}else{dst.damage+=n;if(has(src,'deathtouch'))dst.deathtouched=true;}if(has(src,'lifelink'))gainLife(s,owner,n);}
  function combatDamage(s,first){if(s.fog===s.turn&&s.noPreventTurn!==s.turn&&!s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable)))return;s.damageEvent=(s.damageEvent||0)+1;s.combatHits=[];combatDamageInner(s,first);const hits=s.combatHits;s.combatHits=[];
@@ -13252,6 +13277,8 @@ s.thatPlayer=dp;if(s.result)break;
   {text:'Cipher',effects:[{t:'cipherCopy',cardId,host:{id,entry:kind.entry}}]});
  for(let i=0;i<kind.ingest;i++)queueRulesTrigger(s,o,{id,name:kind.sourceName},{text:'Ingest',effects:[{t:'exileTop',n:1,seat:dp}]});
  if(kind.enchanted)for(const {f,h} of hooksOf(s.players[o],'enchantedHit'))queueRulesTrigger(s,o,f,h.r);
+ if(kind.copy)for(const {f,h} of hooksOf(s.players[o],'copyAllyHit'))
+  queueRulesTrigger(s,o,f,{text:h.text,effects:[{t:'copyPermanent',n:1,copyOf:id,copy:kind.copy,entry:kind.entry,nonlegendary:h.nonlegendary}]});
  for(const {f,h} of hooksOf(s.players[o],'blinkHit'))
   queueRulesTrigger(s,o,f,bindEvent(h.r,{id,entrySerial:kind.entry},kind.damage,dp));
  {const hitter=onField(s,id);if(hitter)for(const {f,h} of hooksOf(s.players[o],'filteredHit'))if(matchesPermanent(s,hitter,h.spec))queueRulesTrigger(s,o,f,{...h.r,thatPlayer:dp});}
@@ -13739,7 +13766,7 @@ s.thatPlayer=dp;if(s.result)break;
   }
   const helper=a.tapHelper?tapHelpers(x,c).find(f=>f.id===sacId):null;
   if(a.tapHelper&&!helper)throw Error('Choose an untapped creature to help pay for that ability.');
-  const ab={id:'ab-'+(s.abilitySerial=(s.abilitySerial||0)+1),name:c.name+' · ability',type_line:'Ability',oracle_text:a.text.replace(/CARDNAME/g,c.name),image_uris:c.image_uris,source:c.id,sourceOccurrence:fieldOccurrence(c.id,c.entrySerial),sourceType:sourceTypes(c),colors:colorsOf(c),owner:p,abilityProfile:{kind:'spell',instant:true,target:a.target,effects:a.effects.map(e=>e.t==='chargeDamage'?{t:'damage',n:c.counters?.charge||0}:e.t==='shuffleSelfDraw'?{...e,owner:c.owner??p}:e.t==='scavengeCounters'?{t:'counters',n:Math.max(0,support(c).cda?countOf(s,x,support(c).cda,c):base(c.power))}:['reviveToken','encore'].includes(e.t)?{...e,copy:copyValues(c)}:e.sameMV?{...e,exactMV:Number(c.cmc??manaValueOfCost(costOf(c)))}:(e.t==='attachedEffect'||e.t==='phaseOut'&&e.attached)?{...e,entry:c.entrySerial,last:attachment(s,c)}:['classLevel','levelUp','unearth','returnTransformed','outlastCounter','sacThenScry','moveSourceCounters'].includes(e.t)?{...e,entry:c.entrySerial}:e)}};
+  const ab={id:'ab-'+(s.abilitySerial=(s.abilitySerial||0)+1),name:c.name+' · ability',type_line:'Ability',oracle_text:a.text.replace(/CARDNAME/g,c.name),image_uris:c.image_uris,source:c.id,sourceOccurrence:fieldOccurrence(c.id,c.entrySerial),sourceType:sourceTypes(c),colors:colorsOf(c),owner:p,abilityProfile:{kind:'spell',instant:true,target:a.target,effects:a.effects.map(e=>e.t==='chargeDamage'?{t:'damage',n:c.counters?.charge||0}:e.t==='copyPermanent'&&e.self?{...e,copy:copyValues(c),entry:c.entrySerial}:e.t==='shuffleSelfDraw'?{...e,owner:c.owner??p}:e.t==='scavengeCounters'?{t:'counters',n:Math.max(0,support(c).cda?countOf(s,x,support(c).cda,c):base(c.power))}:['reviveToken','encore'].includes(e.t)?{...e,copy:copyValues(c)}:e.sameMV?{...e,exactMV:Number(c.cmc??manaValueOfCost(costOf(c)))}:(e.t==='attachedEffect'||e.t==='phaseOut'&&e.attached)?{...e,entry:c.entrySerial,last:attachment(s,c)}:['classLevel','levelUp','unearth','returnTransformed','outlastCounter','sacThenScry','moveSourceCounters'].includes(e.t)?{...e,entry:c.entrySerial}:e)}};
   if(Array.isArray(a.target)){
    const choices=targets(s,p,ab);
    if(target==null||s.mode==='bot'&&p===1&&!Array.isArray(target)){
