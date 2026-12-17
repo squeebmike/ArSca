@@ -604,6 +604,65 @@ for(const countered of [false,true]){
  assert.deepEqual(brad.counters,{'+1/+1':3,shield:3});
 }
 
+// Base toughness setters preserve power and apply before counters.
+{
+ const s=table();
+ const ally=put(s,0,elf('Friendly creature',3,5));
+ const rival=put(s,1,elf('Opposing creature',3,5),'field',{counters:{'+1/+1':1}});
+ const maha=put(s,0,creature('Maha, Its Feathers Night','{3}{B}{B}',6,5,
+  'Flying, trample\nWard—Discard a card.\nCreatures your opponents control have base toughness 1.',
+  'Legendary Creature — Elemental Bird'));
+ E.check(s);
+ assert.deepEqual([E.pw(ally),E.tg(ally)],[3,5]);
+ assert.deepEqual([E.pw(rival),E.tg(rival)],[4,2]);
+ s.players[0].field.splice(s.players[0].field.indexOf(maha),1);
+ E.check(s);assert.equal(E.tg(rival),6);
+}
+
+// The equipped creature tracks its Equipment controller's life total.
+{
+ const s=table();
+ const host=put(s,1,elf('Equipped creature',3,5),'field',{counters:{'+1/+1':1}});
+ const equipment=put(s,0,{name:'Aettir and Priwen',mana_cost:'{6}',type_line:'Legendary Artifact — Equipment',
+  oracle_text:'Equipped creature has base power and toughness X/X, where X is your life total.\nEquip {5}'},
+  'field',{attachedTo:host.id});
+ s.players[0].life=17;s.players[1].life=8;
+ E.check(s);assert.deepEqual([E.pw(host),E.tg(host)],[18,18]);
+ s.players[0].life=11;
+ E.check(s);assert.deepEqual([E.pw(host),E.tg(host)],[12,12]);
+ delete equipment.attachedTo;
+ E.check(s);assert.deepEqual([E.pw(host),E.tg(host)],[4,6]);
+}
+
+// The Door checks distinct permanent types and the Core counts permanent cards.
+{
+ const s=table(),x=s.players[0];
+ const door=put(s,0,{name:'Matzalantli, the Great Door // The Core',layout:'transform',
+  type_line:'Legendary Artifact // Legendary Land',mana_cost:'{3}',card_faces:[
+   {name:'Matzalantli, the Great Door',type_line:'Legendary Artifact',mana_cost:'{3}',
+    oracle_text:'{T}: Draw a card, then discard a card.\n{4}, {T}: Transform Matzalantli. Activate only if there are four or more permanent types among cards in your graveyard.'},
+   {name:'The Core',type_line:'Legendary Land',mana_cost:'',
+    oracle_text:'Fathomless descent — {T}: Add X mana of any one color, where X is the number of permanent cards in your graveyard.'}
+  ]});
+ lands(s,0,forest,4);
+ put(s,0,forest,'graveyard');
+ put(s,0,elf(),'graveyard');
+ put(s,0,elf('Second Elf'),'graveyard');
+ put(s,0,{name:'Artifact',type_line:'Artifact',oracle_text:''},'graveyard');
+ put(s,0,{name:'Kindred instant',type_line:'Kindred Instant — Elf',oracle_text:''},'graveyard');
+ assert.equal(E.canActivate(s,0,door,1),false);
+ put(s,0,{name:'Enchantment',type_line:'Enchantment',oracle_text:''},'graveyard');
+ assert.equal(E.canActivate(s,0,door,1),true);
+ E.activate(s,0,door.id,1);both(s);assert.equal(door.face,1);
+ door.tapped=false;
+ assert.ok(E.payment(x,'{U}{U}{U}{U}{U}',[door.id]));
+ assert.equal(E.payment(x,'{U}{U}{U}{U}{U}{U}',[door.id]),null);
+ assert.equal(E.payment(x,'{R}{U}',[door.id]),null);
+ E.activate(s,0,door.id,0);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['G']);
+ assert.deepEqual(x.pool.map(unit=>unit.cols),Array.from({length:5},()=>['G']));
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
