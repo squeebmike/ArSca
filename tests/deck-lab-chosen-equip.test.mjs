@@ -991,6 +991,77 @@ for(const search of [true,false]){
  assert.equal(ally.damage,1);assert.equal(rival.damage,3);
 }
 
+// An activated Aura uses the last creature it enchanted if the Aura leaves first.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,2);lands(s,1,plains,1);
+ const aura=put(s,0,{name:'Dramatic Accusation',type_line:'Enchantment — Aura',mana_cost:'{2}{U}',
+  oracle_text:"Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\n{U}{U}: Shuffle enchanted creature into its owner's library."});
+ const host=put(s,0,elf('Borrowed creature'),'field',{owner:1});aura.attachedTo=host.id;
+ E.activate(s,0,aura.id,0);
+ const response=put(s,1,{name:'Remove Aura',type_line:'Instant',mana_cost:'{W}',oracle_text:'Destroy target enchantment.'},'hand');
+ E.pass(s,0);E.cast(s,1,response.id,aura.id);both(s);assert.ok(x.graveyard.includes(aura));
+ both(s);assert.ok(y.library.includes(host));assert.equal(x.field.includes(host),false);
+}
+
+// Gandalf's owner draws even when another player controlled the ability.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,6);
+ const gandalf=put(s,0,creature('Gandalf, Wandering Wizard','{4}{U}',3,4,
+  "Ward {3}\n{6}: Gandalf's owner shuffles him into their library and draws three cards.",
+  'Legendary Creature — Avatar Wizard'),'field',{owner:1});
+ const before=y.library.length;
+ E.activate(s,0,gandalf.id,0);both(s);
+ assert.equal(x.hand.length,0);assert.equal(y.hand.length,3);assert.equal(y.library.length,before-2);
+ assert.ok(y.library.includes(gandalf)||y.hand.includes(gandalf));
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];s.mode='hotseat';lands(s,0,plains,2);
+ const creatureCard=put(s,1,elf('Exile target'),'field',{owner:0});
+ const basic=put(s,1,forest,'library');
+ const spell=put(s,0,{name:'70,000 Light-Years from Home',type_line:'Sorcery',mana_cost:'{1}{W}',oracle_text:
+  'Exile target creature or Spacecraft. Its controller may search their library for a basic land card, reveal it, put it into their hand, then shuffle.'},'hand');
+ E.cast(s,0,spell.id,creatureCard.id);both(s);
+ assert.ok(x.exile.includes(creatureCard));assert.equal(s.pending?.controller,1);
+ E.lookDone(s,1,['search']);assert.equal(s.pending?.mode,'search');E.lookDone(s,1,[basic.id]);
+ assert.ok(y.hand.includes(basic));assert.equal(x.hand.includes(basic),false);
+}
+
+// Locking a Room can remove its last unlocked door and unlocking it again fires its ability.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,3);
+ const room=put(s,0,{name:'Entry Door // Second Door',layout:'split',
+  type_line:'Enchantment — Room // Enchantment — Room',card_faces:[
+   {name:'Entry Door',type_line:'Enchantment — Room',mana_cost:'{1}',oracle_text:'When you unlock this door, you gain 2 life.'},
+   {name:'Second Door',type_line:'Enchantment — Room',mana_cost:'{4}',oracle_text:''}
+  ]},'field',{roomDoors:1});
+ const keys=put(s,0,{name:'Keys to the House',type_line:'Artifact',mana_cost:'{1}',oracle_text:
+  '{1}, {T}, Sacrifice this artifact: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{3}, {T}, Sacrifice this artifact: Lock or unlock a door of target Room you control. Activate only as a sorcery.'});
+ E.activate(s,0,keys.id,1,room.id);both(s);E.lookDone(s,0,['0']);
+ assert.equal(room.roomDoors,0);assert.ok(x.graveyard.includes(keys));
+ const marina=put(s,0,creature('Marina Vendrell','{W}{U}{B}{R}{G}',3,5,
+  'When Marina Vendrell enters, reveal the top seven cards of your library. Put all enchantment cards from among them into your hand and the rest on the bottom of your library in a random order.\n{T}: Lock or unlock a door of target Room you control. Activate only as a sorcery.',
+  'Legendary Creature — Human Warlock'));
+ E.activate(s,0,marina.id,0,room.id);both(s);E.lookDone(s,0,['0']);both(s);
+ assert.equal(room.roomDoors,1);assert.equal(x.life,22);
+}
+
+// Caradora applies to Vehicles even while they are uncrewed.
+{
+ const s=table();
+ put(s,0,creature('Caradora, Heart of Alacria','{2}{G}{W}',4,2,
+  'When Caradora enters, you may search your library for a Mount or Vehicle card, reveal it, put it into your hand, then shuffle.\nIf one or more +1/+1 counters would be put on a creature or Vehicle you control, that many plus one +1/+1 counters are put on it instead.',
+  'Legendary Creature — Human Knight'));
+ const vehicle=put(s,0,{name:'Uncrewed vehicle',type_line:'Artifact — Vehicle',mana_cost:'{0}',oracle_text:'Crew 2',power:'3',toughness:'3'});
+ const artifact=put(s,0,{name:'An artifact',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ for(const target of [vehicle,artifact]){
+  const spell=put(s,0,{name:'Counter spell',type_line:'Instant',mana_cost:'{0}',
+   oracle_text:'Put a +1/+1 counter on target permanent.'},'hand');
+  E.cast(s,0,spell.id,target.id);both(s);
+ }
+ assert.equal(vehicle.counters['+1/+1'],2);assert.equal(artifact.counters['+1/+1'],1);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
