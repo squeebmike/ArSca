@@ -663,6 +663,82 @@ for(const countered of [false,true]){
  assert.deepEqual(x.pool.map(unit=>unit.cols),Array.from({length:5},()=>['G']));
 }
 
+// Granted Storm creates a separate trigger for each instance.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Prismari, the Inspiration','{5}{U}{R}',7,7,
+  'Flying\nWard—Pay 5 life.\nInstant and sorcery spells you cast have storm.'));
+ const first=put(s,0,elf('First spell'),'hand');lands(s,0,forest,2);
+ E.cast(s,0,first.id);both(s);
+ const storm=put(s,0,{...C.grapeshot,mana_cost:'{0}'},'hand');
+ E.cast(s,0,storm.id,'player1');assert.equal(s.stack.length,3);
+ assert.equal(s.stack[0].card.id,storm.id);
+ assert.ok(x.field.includes(first));
+}
+
+// Quandrix grants Cascade to instants and sorceries cast from hand.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Quandrix, the Proof','{4}{G}{U}',6,6,
+  'Flying, trample\nCascade\nInstant and sorcery spells you cast from your hand have cascade.'));
+ lands(s,0,forest,3);
+ const fast={name:'Test flashback spell',type_line:'Instant',mana_cost:'{1}',
+  oracle_text:'You gain 2 life.\nFlashback {1}'};
+ const grave=put(s,0,fast,'graveyard');
+ E.cast(s,0,grave.id,null,null,{flashback:true});assert.equal(s.stack.length,1);both(s);
+ const hand=put(s,0,fast,'hand');
+ const hit={name:'Cascade hit',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You gain 3 life.',id:'granted-cascade'};
+ x.library.unshift(hit);
+ E.cast(s,0,hand.id);assert.equal(s.stack.length,2);
+ both(s);assert.equal(s.pending?.card,hit.id);
+ E.cast(s,0,hit.id,null,null,{offer:true});assert.equal(s.stack.length,2);
+ both(s);both(s);assert.equal(x.life,27);
+}
+
+// Damage replacements apply to opposing players and permanents, with combat restrictions.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ put(s,0,creature('Tomik, Izzet Sparkmage','{1}{R}',1,2,'Prowess\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead.'));
+ put(s,0,creature('Twinflame Tyrant','{3}{R}{R}',3,5,'Flying\nIf a source you control would deal damage to an opponent or a permanent an opponent controls, it deals double that damage instead.'));
+ const foe=put(s,1,elf('Opponent permanent',1,15)),ally=put(s,0,elf('Friendly permanent',1,15));
+ function hit(target){
+  const bolt=put(s,0,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',
+   oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+  E.cast(s,0,bolt.id,target);both(s);
+ }
+ hit(foe.id);assert.equal(foe.damage,4);
+ hit(ally.id);assert.equal(ally.damage,1);
+ hit('player0');assert.equal(x.life,19);
+ hit('player1');assert.equal(y.life,16);
+ const striker=put(s,0,elf('Unblocked striker',1,2));
+ toCombat(s);E.attack(s,0,[striker.id]);both(s);E.block(s,1,{});both(s);
+ assert.equal(y.life,14);
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,mountain,5);
+ const fire=put(s,0,{name:'Fated Firepower',type_line:'Enchantment',mana_cost:'{X}{R}{R}{R}',
+  oracle_text:'Flash\nThis enchantment enters with X fire counters on it.\nIf a source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus an amount of damage equal to the number of fire counters on this enchantment instead.'},'hand');
+ E.cast(s,0,fire.id,null,null,{x:2});both(s);
+ assert.ok(x.field.includes(fire));assert.equal(fire.counters.fire,2);
+ const bolt=()=>put(s,0,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',
+   oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+ E.cast(s,0,bolt().id,'player1');both(s);assert.equal(y.life,17);
+ fire.counters.fire=1;
+ E.cast(s,0,bolt().id,'player1');both(s);assert.equal(y.life,15);
+}
+
+{
+ const s=table();
+ const pet=put(s,0,creature('Prehistoric Pet','{W}',1,2,
+  "This creature can't be blocked by creatures with greater power.\n{1}{W}, {T}: Return another target creature you control to its owner's hand. Activate only during your turn."));
+ const strong=put(s,1,elf('Strong blocker',2,2)),equal=put(s,1,elf('Equal blocker',1,2));
+ toCombat(s);E.attack(s,0,[pet.id]);both(s);
+ assert.throws(()=>E.block(s,1,{[pet.id]:strong.id}),/cannot block/i);
+ E.block(s,1,{[pet.id]:equal.id});
+ assert.deepEqual(s.blocks[pet.id],[equal.id]);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];

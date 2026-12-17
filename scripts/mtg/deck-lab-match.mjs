@@ -3591,6 +3591,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return hook({on:'doubleCounters',types:['creature','Spacecraft','Planet']});
   if(/^If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead\.$/.test(line))
    return hook({on:'doubleEffectCounters'});
+  if(/^Instant and sorcery spells you cast have storm\.$/.test(line))return hook({on:'grantStorm'});
+  if(/^Instant and sorcery spells you cast from your hand have cascade\.$/.test(line))return hook({on:'grantHandCascade'});
+  if(/^If a source you control would deal damage to an opponent or a permanent an opponent controls, it deals double that damage instead\.$/.test(line))
+   return hook({on:'opponentDamage',multiply:2});
+  if(m=/^If a source you control would deal (noncombat )?damage to an opponent or a permanent an opponent controls, it deals that much damage plus (\d+) instead\.$/.exec(line))
+   return hook({on:'opponentDamage',noncombat:!!m[1],add:Number(m[2])});
+  if(m=/^If a source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus an amount of damage equal to the number of ([a-z-]+) counters on CARDNAME instead\.$/.exec(line))
+   return hook({on:'opponentDamage',counter:m[1]});
+  if(/^CARDNAME can['’]t be blocked by creatures with greater power\.$/.test(line))
+   return hook({on:'noStrongerBlockers'});
   if(/^CARDNAME can['’]t be blocked by creatures that don['’]t have a name\.$/.test(line)){
    out.hooks=[...(out.hooks||[]),{on:'namedBlockers'}];return true;
   }
@@ -4013,7 +4023,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
    !(k==='Plot'&&(p.plot||p.plotHandSpells||p.etbT?.effects?.some(e=>e.t==='exileSpell'&&e.plot)||p.effects?.some(e=>e.t==='topSelection'&&e.to==='plot'||e.t==='exileSpell'&&e.plot))||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
     k==='Triple'&&extraEffects.some(e=>e.powerFactor===2)||
-    k==='Double'&&(extraEffects.some(e=>e.doubled||e.t==='counterThenDouble'||e.t==='doubleCreatureCounters')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
+    k==='Double'&&(p.hooks?.some(h=>h.on==='opponentDamage'&&h.multiply===2)||extraEffects.some(e=>e.doubled||e.t==='counterThenDouble'||e.t==='doubleCreatureCounters')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
     k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
     k==='Power-up'&&p.abilities?.some(a=>a.powerUp)||
     k==='Station'&&p.station||k==='Renew'&&p.abilities?.some(a=>a.exileSelf)||k==='Start your engines!'&&p.startEngines||k==='Max speed'&&p.speedProfile||
@@ -5963,6 +5973,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    tribal.some(k=>k.startsWith('pro:tribe-')&&has(t,k)&&subtype(src,k.slice(10)));
  }
  function blocksGivenRestrictions(b,a){
+  if(pw(b)>pw(a)&&support(a).hooks?.some(h=>h.on==='noStrongerBlockers'))return false;
   if((support(a).hooks||[]).some(h=>h.on==='namedBlockers')&&(b.faceDown||isRoomCard(b)&&!b.roomDoors||!permanentName(b)))return false;
   return [...(support(a).kw||[]),...(a.tempKw||[]),...(a.skw||[]),...(a.grantedKw||[])].every(k=>{
    if(k.startsWith('evade-filter:'))return !matchesPermanent(null,b,JSON.parse(k.slice(13)));
@@ -7988,9 +7999,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function remainingDamage(s,to,n,source,controller,combat=false){
   if(n<=0||!to)return 0;
   const live=source&&onField(s,source.id),dealer=live?s.players.findIndex(x=>x.field.includes(live)):controller;
+  const defended=s.players.indexOf(to),recipient=defended>=0?defended:s.players.findIndex(x=>x.field.includes(to));
+  if(dealer>=0&&recipient>=0&&recipient!==dealer){
+   const rules=hooksOf(s.players[dealer],'opponentDamage').filter(({h})=>!combat||!h.noncombat);
+   n+=rules.reduce((sum,{f,h})=>sum+(h.counter?f.counters?.[h.counter]||0:h.add||0),0);
+   n*=rules.reduce((product,{h})=>product*(h.multiply||1),1);
+  }
   if(live&&isCreature(live)&&live.enteredTurn===s.turn&&dealer>=0)
    n*=2**hooksOf(s.players[dealer],'newCreatureDamageDouble').length;
-  const defended=s.players.indexOf(to);
   if(defended>=0)n*=2**playerAuraRules(s,defended,'doubleDamage').length;
   const unpreventable=s.noPreventTurn===s.turn||combat&&s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable));
   if(unpreventable){noteDamage(s,to,n,source,controller,combat);return n;}
@@ -8396,7 +8412,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(original&&prof.commanderSpellCopies)queueRulesTrigger(s,p,c,{text:'Copy for each cast of your commander.',effects:[{t:'commanderSpellCopies',spell:clone(original)}]});
   if(replicates&&original)queueRulesTrigger(s,p,c,{text:'Replicate',effects:[{t:'copySpell',spell:clone(original),count:replicates}]});
-  if(has(c,'storm')&&s.spellsThisTurn>1&&original)
+  const instantOrSorcery=castMatches('instant-sorcery',c,kicked);
+  const stormInstances=(has(c,'storm')?1:0)+(instantOrSorcery?hooksOf(x,'grantStorm').length:0);
+  if(s.spellsThisTurn>1&&original)for(let i=0;i<stormInstances;i++)
    queueRulesTrigger(s,p,c,{text:'Storm',effects:[{t:'copySpell',spell:clone(original),count:s.spellsThisTurn-1}]});
   for(const f of x.field)for(let i=0;i<(support(f).extort||0);i++)
    queueRulesTrigger(s,p,f,{text:'Extort',effects:[{t:'payOffer',cost:'{W/B}',life:0,reward:{effects:[{t:'extort'}]}}]});
@@ -8442,9 +8460,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(castMatches('instant-sorcery',c,kicked))for(const {f,h} of hooksOf(x,'opus'))
    queueRulesTrigger(s,p,f,{...(manaSpent>=5?h.increased:h.normal),text:h.text});
   for(const r of prof.selfCast||[])if(!r.kicked||kicked)queueRulesTrigger(s,p,c,r);
-  if(prof.cascade){
-   const cap=manaValueOfCost(costOf(c))+X-1;
-   for(let i=0;i<prof.cascade;i++)queueRulesTrigger(s,p,c,{text:'Cascade',effects:[{t:'revealCast',kind:'cascade',cap}]});
+  const cascadeInstances=(prof.cascade||0)+(instantOrSorcery&&fromHand?hooksOf(x,'grantHandCascade').length:0);
+  if(cascadeInstances&&original){
+   const cap=stackManaValue(original)-1;
+   for(let i=0;i<cascadeInstances;i++)queueRulesTrigger(s,p,c,{text:'Cascade',effects:[{t:'revealCast',kind:'cascade',cap}]});
   }
 
   taxStep(s,p,s.players.flatMap((y,j)=>j===p||y.eliminated?[]:hooksOf(y,'oppCast').filter(({h})=>castMatches(h.kind,c,kicked)&&!(h.first&&x.nc!==1)).map(o=>({id:o.f.id,owner:j}))));
