@@ -1236,6 +1236,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const spec=cardSpec(m[2]);if(spec)return {target:'gy-spec:'+JSON.stringify({spec,own:true}),optional:!!m[1],
     e:m[3].toLowerCase()==='into your hand'?{t:'regrow'}:{t:'graveToLibrary',to:/top/i.test(m[3])?'top':'bottom'}};
   }
+  if(m=/^the owner of target (.+?) puts it into their library second from the top or on the bottom$/i.exec(t)){
+   const target=permanentTarget(m[1]);
+   if(target)return {target,e:{t:'libraryChoice',first:'second from the top'}};
+  }
   if(m=/^(?:return|put) (up to one )?target (.+?) (?:on top|on the bottom) of its owner['’]s library$/i.exec(t)){
    const target=permanentTarget(m[2]);if(target)return {target,optional:!!m[1],e:{t:'libraryPosition',to:/ on top /i.test(t)?'top':'bottom'}};
   }
@@ -2893,6 +2897,19 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(rest&&!rest.target)return {target:['?creature','?creature'],effects:[
     {t:'tap',slot:0},{t:'tap',slot:1},{t:'freeze',slot:0},{t:'freeze',slot:1},...rest.effects]};
   }
+  if(/^For each player, destroy up to one nonbasic land that player controls\. For each land destroyed this way, its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle\.?$/i.test(text))
+   return {target:null,effects:[{t:'chooseLandsToDestroy'}]};
+  const landReplacement=/^Destroy target nonbasic land an opponent controls\. (?:Its controller|That land['’]s controller|That player)( may)? search(?:es)? their library for a basic land card, puts? it onto the battlefield( tapped)?( with a stun counter on it)?, then shuffles?\.?(?: (.+))?$/i.exec(text);
+  if(landReplacement){
+   const rest=landReplacement[4]?effects(landReplacement[4]):{effects:[]};
+   if(rest&&!rest.target)return {target:permanentTarget('nonbasic land an opponent controls'),
+    effects:[{t:'replaceDestroyedLand',may:!!landReplacement[1],tapped:!!landReplacement[2],stun:!!landReplacement[3]},...rest.effects]};
+  }
+  const protectCombat=/^Put (a|one|two|three|\d+) \+1\/\+1 counters? on target creature\. It gains (.+?) until end of turn\. Prevent all combat damage that would be dealt to it this turn\.?$/i.exec(text);
+  if(protectCombat){
+   const kw=kwList(protectCombat[2]);
+   if(kw)return {target:'creature',effects:[{t:'counters',n:num(protectCombat[1])},{t:'pump',p:0,q:0,kw},{t:'preventIncomingCombat'}]};
+  }
   const out=[],slots=[];
   const bindable=e=>['damage','destroy','exile','bounce','pump','tap','freeze','counters','counterSet','namedCounters','removeCounterEffect','untap','drain','drawTarget','targetDoes','discard','regrow','graveToLibrary','reanimate','counter','copyTargetSpell','redirectSingle','redirectMany','exileCard','blink','ctlDo','ownerDo','damageController','libraryChoice','libraryPosition','phaseOut','suspect','role','controlUntilEnd','untapTarget','earthbend','airbend','borrowTop','connive','chooseKeyword'].includes(e.t);
   for(const sentence of text.trim().split(/(?<=\.["”]?)\s+(?!If that creature)(?=(?:[^"]*"[^"]*")*[^"]*$)/).filter(Boolean)){
@@ -3693,7 +3710,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever you activate an exhaust ability, (.+)$/.exec(line)){
    r=effects(m[1]);if(r&&!r.target)return hook({on:'exhaustActivated',r:{...r,text:line}});
   }
-  if(m=/^When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(line)){r=effects(m[1].replace(/^(?:it|he|she) (?=deals |fights |gets |gains )/i,'CARDNAME '));if(r&&!r.target){out.etb.push(...r.effects);return true;}if(r&&!out.etbT){out.etbT=r;return true;}}
+  if(m=/^When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(line)){
+   r=effects(m[1].replace(/^(?:it|he|she) (?=deals |fights |gets |gains )/i,'CARDNAME '));
+   if(r?.effects.some(e=>e.t==='chooseLandsToDestroy'))return hook({on:'namedArrival',r:{...r,text:line}});
+   if(r&&!r.target){out.etb.push(...r.effects);return true;}
+   if(r&&!out.etbT){out.etbT=r;return true;}
+  }
   if(m=/^Morbid — At the beginning of your end step, if a creature died this turn, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.at={...(out.at||{}),end:[{t:'if',cond:'morbid',effects:r.effects}]};return true;}}
   if(m=/^Threshold — CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))? as long as there are seven or more cards in your graveyard\.$/.exec(line)){const kw=m[3]?kwList(m[3]):[];if(kw){out.self={p:Number(m[1]),q:Number(m[2]),kw,life:null,turn:false,gy:7};return true;}}
   if(m=/^Raid — When CARDNAME enters(?: the battlefield)?, if you attacked this turn, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.etb.push({t:'if',cond:'raid',effects:r.effects});return true;}}
@@ -6490,7 +6512,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.permSubtypes;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
-  delete c.preventDamage;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;
+  delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;
   delete c.escaped;
   delete c.backupGrants;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.triggeredOnce;delete c.arrivalGroup;
   for(const item of s.stack)for(const effect of item.card.abilityProfile?.effects||[])
@@ -8060,7 +8082,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const unpreventable=s.noPreventTurn===s.turn||combat&&s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable));
   if(unpreventable){noteDamage(s,to,n,source,controller,combat);return n;}
   const player=s.players[recipient],creatureTarget=defended<0&&isCreature(to);
-  if(combat&&(to.id&&support(to).hooks?.some(h=>h.on==='preventSelfCombat')||
+  if(combat&&(to.preventIncomingCombat===s.turn||to.id&&support(to).hooks?.some(h=>h.on==='preventSelfCombat')||
    live&&support(live).hooks?.some(h=>h.on==='preventSelfCombat'&&h.out)))return 0;
   if(player?.preventCreatureDamage===s.turn&&(defended>=0||creatureTarget)&&source&&
    /\bCreature\b/.test(sourceTypes(live||source).split('—')[0])&&!support(live||source).isAdventure)return 0;
@@ -8895,6 +8917,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     c.tapped=e.to==='split'||!!e.tapped;c.sick=isCreature(c);
     if(attachedTo)c.attachedTo=attachedTo;
     if(e.entryWithX&&e.maxMV>0)c.searchEntryCounters=e.maxMV;
+    if(e.stun)c.counters={...(c.counters||{}),stun:1};
     if(e.hasteThreshold!=null&&e.maxMV>=e.hasteThreshold)(c.tempKw||=[]).push('haste');
     x.field.push(c);arrivals.push(c);s.lastFetched=c.id;
    }
@@ -9238,8 +9261,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(finishSearch(s,p,L,aura?[L.card]:away,aura?away[0]:null))return;
    const source=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};
    const rest=!away.length&&L.onMiss?[...L.onMiss,...L.rest]:L.rest;
-   if(s.pending&&rest.length)(s.castContinuations||=[]).push({p,source,rest,target:L.target});
-   else apply(s,p,source,rest,L.target);
+   const caster=L.caster??p;
+   if(s.pending&&rest.length)(s.castContinuations||=[]).push({p:caster,source,rest,target:L.target});
+   else apply(s,caster,source,rest,L.target);
    check(s);return;
   }
   if(L.mode==='chooseColors'){
@@ -9391,10 +9415,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const at=owner.library.indexOf(card);
   if(at<0)return;
-  if(position==='top'||position==='third from the top'){
-   owner.library.splice(at,1);owner.library.splice(position==='top'?0:2,0,card);
-  }
-  log(s,card.name+(position==='third from the top'?' goes ':' goes on the ')+position+' of its owner’s library.');
+  const row={'top':0,'second from the top':1,'third from the top':2}[position];
+  if(row!=null){owner.library.splice(at,1);owner.library.splice(row,0,card);}
+  log(s,card.name+(row>0?' goes ':' goes on the ')+position+' of its owner’s library.');
  }
  function learnDone(s,p,L,id){
   const x=s.players[p],selected=x.sideboard?.find(c=>c.id===id),rest=L.rest;
@@ -9753,6 +9776,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    return;
   }
   if(L.choice.t==='learn'){learnDone(s,p,L,id);return;}
+  if(L.choice.t==='chooseLandToDestroy'){
+   const chosen=id==='decline'?L.choice.chosen:[...L.choice.chosen,id];
+   apply(s,p,L.source,[{t:'chooseLandsToDestroy',seats:L.choice.seats,chosen},...L.rest],L.target);return;
+  }
+  if(L.choice.t==='searchReplacementLand'){
+   if(id==='search'&&searchStep(s,p,L.choice.search,L.source,L.rest,L.target))return;
+   apply(s,L.caster,L.source,L.rest,L.target);return;
+  }
   if(L.choice.t==='libraryChoice'){
    moveToLibrary(s,p,L.choice.card,id);apply(s,L.caster,L.source,L.rest,L.target);return;
   }
@@ -9847,6 +9878,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function uncounterable(s,item){
   return !item.ability&&(item.protectedSpell||s.players[item.controller]?.uncounterableTurn===s.turn||has(item.card,'uncounterable')||s.players[item.controller]?.field.some(f=>has(f,'uncounterable-mine')||support(f).uncounterableCreatures&&isCreature(item.card))||
    s.players.some(x=>x.field.some(f=>has(f,'uncounterable-all'))));
+ }
+ function destroyPermanent(s,c,noRegen=false,replacements,graveBatch){
+  if(has(c,'indestructible')){log(s,c.name+' is indestructible.');return false;}
+  if(spendShield(c)||!noRegen&&regenerates(s,c))return false;
+  leaveField(s,c,'graveyard',false,replacements,graveBatch);log(s,c.name+' is destroyed.');return true;
  }
  function sacrificeObservers(s,p){
   return s.players.flatMap((x,seat)=>x.eliminated?[]:hooksOf(x,'sacrificed').filter(({h})=>h.anyPlayer||seat===p)
@@ -10208,6 +10244,48 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='chooseLandsToDestroy'){
+    const seats=e.seats||s.players.flatMap((x,seat)=>x.eliminated?[]:[seat]),chosen=[...(e.chosen||[])];
+    for(const [index,seat] of seats.entries()){
+     const lands=s.players[seat].field.filter(c=>isLand(c)&&!/\bBasic\b/.test(sourceTypes(c).split('—')[0]));
+     if(!lands.length)continue;
+     if(s.mode==='bot'&&p===1){
+      const land=seat===p?null:lands.find(c=>!has(c,'indestructible'));
+      if(land)chosen.push(land.id);
+      continue;
+     }
+     const choices=[...lands.map(c=>({id:c.id,label:c.name})),{id:'decline',label:'Skip '+who(s,seat)}];
+     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose a land '+who(s,seat)+' controls',
+      ids:choices.map(choice=>choice.id),choices,choice:{t:'chooseLandToDestroy',seats:seats.slice(index+1),chosen},
+      source,rest:list.slice(i+1),target:allTargets};return;
+    }
+    const replacements=graveReplacements(s),graveBatch=new Map(),searches=[];
+    for(const id of chosen){
+     const land=onField(s,id),seat=land?s.players.findIndex(x=>x.field.includes(land)):-1;
+     if(seat>=0&&destroyPermanent(s,land,false,replacements,graveBatch))
+      searches.push({t:'searchReplacementLand',seat,may:true,tapped:true});
+    }
+    for(const [seat,cards] of graveBatch)queueGraveArrivals(s,seat,cards);
+    const seatOrder=seat=>(seat-s.active+s.players.length)%s.players.length;
+    searches.sort((a,b)=>seatOrder(a.seat)-seatOrder(b.seat));
+    apply(s,p,source,[...searches,...list.slice(i+1)],allTargets);return;
+   }
+   if(e.t==='replaceDestroyedLand'||e.t==='searchReplacementLand'){
+    const seat=e.seat??tctl;
+    if(seat<0||s.players[seat].eliminated)continue;
+    if(e.t==='replaceDestroyedLand'){
+     if(!t||!isOn(s,t))continue;
+     destroyPermanent(s,t);
+    }
+    const search={t:'search',n:1,to:'field',tapped:e.tapped,stun:e.stun,caster:p},rest=list.slice(i+1);
+    if(e.may&&!(s.mode==='bot'&&seat===1)){
+     const choices=[{id:'search',label:'Search for a basic land'},{id:'decline',label:'Decline'}];
+     s.pending={kind:'look',mode:'effectChoice',controller:seat,caster:p,name:source.name,ids:['search','decline'],choices,
+      source,choice:{t:'searchReplacementLand',search},rest,target:allTargets};return;
+    }
+    if(searchStep(s,seat,search,source,rest,allTargets))return;
+    continue;
+   }
    if(e.t==='libraryPosition'){
     if(t&&isOn(s,t))moveToLibrary(s,t.owner??tctl,t.id,e.to);
     continue;
@@ -10223,6 +10301,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='randomDiscard'){if(tp!==null)doDiscard(s,tp,shuffled(s.players[tp].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}
+   if(e.t==='preventIncomingCombat'){if(t)t.preventIncomingCombat=s.turn;continue;}
    if(e.t==='preventDamage'){
     const recipient=e.who==='you'?s.players[p]:e.who==='source'?onField(s,source.id):tp===null?t:s.players[tp];
     if(recipient){
@@ -11535,9 +11614,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!card)continue;
     const owner=item?.copy?item.controller:card.owner??(item?.controller??s.players.findIndex(x=>x===g?.x||x.field.includes(card)));
     if(s.players[owner].eliminated)continue;
-    if(card.token||item?.copy||s.mode==='bot'&&owner===1){moveToLibrary(s,owner,card.id,'top');continue;}
-    const choices=[{id:'top',label:'Put on top'},{id:'bottom',label:'Put on bottom'}];
-    s.pending={kind:'look',mode:'effectChoice',controller:owner,caster:p,name:card.name,ids:['top','bottom'],choices,
+    const first=e.first||'top';
+    if(card.token||item?.copy||s.mode==='bot'&&owner===1){moveToLibrary(s,owner,card.id,first);continue;}
+    const choices=[{id:first,label:first==='top'?'Put on top':'Put second from the top'},{id:'bottom',label:'Put on bottom'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:owner,caster:p,name:card.name,ids:choices.map(choice=>choice.id),choices,
      source:{id:source.id,name:source.name},choice:{t:'libraryChoice',card:card.id},rest:list.slice(i+1),target:allTargets};
     return;
    }
@@ -12014,7 +12094,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     reconcileControl(s);
    }
    else if(e.t==='pump'&&t&&(!e.ifTargetSubtype||subtype(t,e.ifTargetSubtype)))boostCard(s,p,t,e);
-   else if(e.t==='destroy'&&t&&isOn(s,t)){if(has(t,'indestructible'))log(s,t.name+' is indestructible.');else if(spendShield(t)||!e.noRegen&&regenerates(s,t));else{leaveField(s,t,'graveyard');log(s,t.name+' is destroyed.');}}
+   else if(e.t==='destroy'&&t&&isOn(s,t))destroyPermanent(s,t,e.noRegen);
    else if(e.t==='convergeExile'&&t&&isOn(s,t)){if((t.roomDoors!=null?manaValueOfCost(roomCosts(t)):Number(t.cmc??manaValueOfCost(costOf(t))))<=e.maxMV)leaveField(s,t,'exile');}
    else if(e.t==='exile'&&t&&isOn(s,t)){leaveField(s,t,'exile');log(s,t.name+' is exiled.');}
    else if(e.t==='linkedExile'&&t&&isOn(s,t)){
@@ -13952,7 +14032,7 @@ s.thatPlayer=dp;if(s.result)break;
   if(!prof.target)return null;
   const ts=targets(s,1,c),foes=ts.map(id=>onField(s,id)).filter(x=>x&&opp.field.includes(x)).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a)),dmg=fx.find(e=>e.t==='damage');
   if(dmg){const kill=foes.find(x=>!has(x,'indestructible')&&tg(x)-x.damage<=dmg.n);if(ts.includes('player0')&&opp.life<=dmg.n)return 'player0';if(kill&&skill!=='learner')return kill.id;return late&&ts.includes('player0')?'player0':skill==='learner'&&kill?kill.id:false;}
-  if(fx.some(e=>['destroy','exile','bounce','libraryChoice','controlUntilEnd'].includes(e.t))){const best=foes.find(x=>!(fx.some(e=>e.t==='destroy')&&has(x,'indestructible')));return best&&(skill!=='learner'||late)?best.id:false;}
+  if(fx.some(e=>['destroy','replaceDestroyedLand','exile','bounce','libraryChoice','controlUntilEnd'].includes(e.t))){const best=foes.find(x=>!(fx.some(e=>e.t==='destroy')&&has(x,'indestructible')));return best&&(skill!=='learner'||late)?best.id:false;}
   if(ts.includes('player0'))return 'player0';
   return false;
  }

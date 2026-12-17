@@ -908,6 +908,89 @@ for(const gained of [true,false]){
  both(s);assert.equal(novelist.counters['+1/+1'],1);assert.deepEqual(x.pool.map(m=>m.cols),[['R']]);
 }
 
+// The owner chooses where the permanent goes, even when someone else controls it.
+for(const position of ['second from the top','bottom']){
+ const s=table(),x=s.players[0];lands(s,0,island,5);
+ const borrowed=put(s,1,elf('Borrowed permanent'),'field',{owner:0});
+ const top=x.library[0];
+ const lesson=put(s,0,{name:'Lost Days',type_line:'Instant — Lesson',mana_cost:'{4}{U}',
+  oracle_text:'The owner of target creature or enchantment puts it into their library second from the top or on the bottom. You create a Clue token.'},'hand');
+ E.cast(s,0,lesson.id,borrowed.id);both(s);
+ assert.equal(s.pending?.controller,0);assert.equal(x.field.some(c=>c.token),false);
+ E.lookDone(s,0,[position]);assert.equal(x.library[0],top);
+ assert.equal(position==='bottom'?x.library.at(-1):x.library[1],borrowed);
+ assert.ok(x.field.some(c=>c.name==='Clue'));
+}
+
+{
+ const s=table(),x=s.players[0];s.mode='hotseat';lands(s,0,island,4);
+ const threat=put(s,1,elf('Opposing creature')),scout=put(s,0,elf('Conniving creature'));
+ const discard=put(s,0,elf('Nonland discard'),'hand');
+ const stratagem=put(s,0,{name:"Trickster's Stratagem",type_line:'Sorcery',mana_cost:'{3}{U}',
+  oracle_text:'The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives.'},'hand');
+ E.cast(s,0,stratagem.id,[threat.id,scout.id]);both(s);assert.equal(s.pending?.controller,1);
+ E.lookDone(s,1,['bottom']);assert.equal(s.players[1].library.at(-1),threat);
+ assert.equal(s.pending?.mode,'discard');E.lookDone(s,0,[discard.id]);
+ assert.ok(x.graveyard.includes(discard));assert.equal(scout.counters['+1/+1'],1);
+}
+
+// Finish the ability for its original controller after another player searches.
+for(const search of [true,false]){
+ const s=table(),x=s.players[0],y=s.players[1];s.mode='hotseat';lands(s,0,forest,1);
+ const fault=put(s,0,{name:'Volatile Fault',type_line:'Land — Cave',oracle_text:
+  "{T}: Add {C}.\n{1}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That player may search their library for a basic land card, put it onto the battlefield, then shuffle. You create a Treasure token."});
+ const target=put(s,1,{name:'Nonbasic',type_line:'Land',oracle_text:'{T}: Add {C}.'});
+ const basic=put(s,1,plains,'library');
+ E.activate(s,0,fault.id,0,target.id);both(s);
+ assert.ok(y.graveyard.includes(target));assert.equal(s.pending?.controller,1);
+ E.lookDone(s,1,[search?'search':'decline']);
+ if(search){assert.equal(s.pending?.mode,'search');E.lookDone(s,1,[basic.id]);}
+ assert.equal(y.field.includes(basic),search);
+ assert.ok(x.field.some(c=>c.name==='Treasure'));assert.equal(y.field.some(c=>c.name==='Treasure'),false);
+}
+
+{
+ const s=table(),y=s.players[1];s.mode='hotseat';lands(s,0,mountain,4);
+ const hellkite=put(s,0,creature('Magmatic Hellkite','{2}{R}{R}',4,5,'Flying\nWhen this creature enters, destroy target nonbasic land an opponent controls. Its controller searches their library for a basic land card, puts it onto the battlefield tapped with a stun counter on it, then shuffles.','Creature — Dragon'),'hand');
+ const target=put(s,1,{name:'Nonbasic',type_line:'Land',oracle_text:'{T}: Add {C}.'});
+ const basic=put(s,1,plains,'library');
+ E.cast(s,0,hellkite.id);both(s);E.targetDone(s,0,target.id);both(s);
+ assert.equal(s.pending?.mode,'search');E.lookDone(s,1,[basic.id]);
+ assert.ok(y.field.includes(basic));assert.equal(basic.tapped,true);assert.equal(basic.counters.stun,1);
+}
+
+// The Buzzcrusher chooses without targeting, then destroys all chosen lands before anyone searches.
+{
+ const s=table(),x=s.players[0],y=s.players[1];s.mode='hotseat';lands(s,0,mountain,4);
+ const cave={name:'Test Cave',type_line:'Land — Cave',oracle_text:'{T}: Add {C}.'};
+ const home=put(s,0,cave),away=put(s,1,cave);
+ const buzz=put(s,0,creature("Krenko's Buzzcrusher",'{2}{R}{R}',4,4,
+  'Flying, trample\nWhen this creature enters, for each player, destroy up to one nonbasic land that player controls. For each land destroyed this way, its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.',
+  'Artifact Creature — Insect Thopter'),'hand');
+ E.cast(s,0,buzz.id);both(s);if(s.stack.length)both(s);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[home.id]);
+ assert.ok(x.field.includes(home));E.lookDone(s,0,[away.id]);
+ assert.ok(x.graveyard.includes(home));assert.ok(y.graveyard.includes(away));
+ assert.equal(s.pending?.controller,0);E.lookDone(s,0,['decline']);
+ assert.equal(s.pending?.controller,1);E.lookDone(s,1,['decline']);
+ assert.equal(s.pending,null);
+}
+
+// Fleeting Flight prevents combat damage only.
+{
+ const s=table();lands(s,0,plains,1);
+ const ally=put(s,0,elf('Protected creature',2,2));
+ const rival=put(s,1,creature('Reach blocker','{1}{G}',4,5,'Reach'));
+ const protection=put(s,0,{name:'Fleeting Flight',type_line:'Instant',mana_cost:'{W}',
+  oracle_text:'Put a +1/+1 counter on target creature. It gains flying until end of turn. Prevent all combat damage that would be dealt to it this turn.'},'hand');
+ E.cast(s,0,protection.id,ally.id);both(s);
+ assert.equal(ally.counters['+1/+1'],1);assert.ok(E.has(ally,'flying'));
+ const bolt=put(s,1,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+ s.priority=1;E.cast(s,1,bolt.id,ally.id);both(s);assert.equal(ally.damage,1);
+ toCombat(s);E.attack(s,0,[ally.id]);both(s);E.block(s,1,{[ally.id]:rival.id});both(s);
+ assert.equal(ally.damage,1);assert.equal(rival.damage,3);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
