@@ -1757,4 +1757,33 @@ for(const left of [false,true]){
   for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}resolve(s);
   assert.equal(x.hand.length,hand+3);}
 }
+// Batch 3 (2026-12-18): Insidious Roots (tokens tap for any color), Witherbloom (affinity), ability discounts.
+{
+ const resolve=s=>{for(let k=0;k<20&&s.stack.length;k++)both(s);};
+ {const roots={name:'Insidious Roots',type_line:'Enchantment',mana_cost:'{B}{G}',oracle_text:'Creature tokens you control have "{T}: Add one mana of any color."'};auto(roots);
+  const s=table();put(s,0,roots);const tok=put(s,0,{...creature('Plant','{0}',0,1),token:true}),plain=put(s,0,creature('Elf','{0}',1,1));E.check(s);
+  assert.equal(E.manaColors(tok).length,5);assert.equal(E.manaColors(plain).length,0);}
+ {const wb=creature('Witherbloom, the Balancer','{6}{B}{G}',5,5,'Affinity for creatures\nFlying, deathtouch\nInstant and sorcery spells you cast have affinity for creatures.','Legendary Creature — Elder Dragon');auto(wb);
+  const s=table(),x=s.players[0];put(s,0,wb);put(s,0,creature('A','{0}',1,1));put(s,0,creature('B','{0}',1,1));
+  const sp=put(s,0,{name:'Big Think',type_line:'Sorcery',mana_cost:'{3}',cmc:3,oracle_text:'Draw a card.'},'hand');
+  assert.ok(E.canCastNow(s,0,sp),'three creatures pay the {3}');}
+ {const gad=creature('Forensic Gadgeteer','{2}{U}',2,3,'Activated abilities of artifacts you control cost {1} less to activate. This effect can\'t reduce the mana in that cost to less than one mana.','Creature — Vedalken Artificer');auto(gad);
+  const s=table(),x=s.players[0];put(s,0,gad);put(s,0,forest);
+  const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{2}, {T}: Draw a card.'});
+  const hand=x.hand.length;E.activate(s,0,rock.id,0);resolve(s);assert.equal(x.hand.length,hand+1,'paid {1} with one Forest');
+  const s2=table(),y=s2.players[0];put(s2,0,gad);
+  const pin=put(s2,0,{name:'Pin',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{1}, {T}: Draw a card.'});
+  assert.throws(()=>E.activate(s2,0,pin.id,0),'a one-mana cost stays one mana');}
+}
+// Clarion Conqueror and Grand Abolisher (2026-12-18).
+{
+ const rock=()=>({name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{T}: You gain 1 life.'});
+ {const cc=creature('Clarion Conqueror','{2}{W}',3,3,'Flying\nActivated abilities of artifacts, creatures, and planeswalkers can\'t be activated.','Creature — Dragon');auto(cc);
+  const s=table(),r=put(s,0,rock());put(s,1,cc);assert.throws(()=>E.activate(s,0,r.id,0));}
+ {const ga=creature('Grand Abolisher','{W}{W}',2,2,'During your turn, your opponents can\'t cast spells or activate abilities of artifacts, creatures, or enchantments.','Creature — Human Cleric');auto(ga);
+  const s=table(),r=put(s,1,rock());put(s,0,ga);s.priority=1;
+  const bolt=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to any target.'},'hand');
+  assert.ok(!E.canCastNow(s,1,bolt),'no spells on our turn');assert.throws(()=>E.activate(s,1,r.id,0));
+  s.active=1;assert.ok(E.canCastNow(s,1,bolt),'fine on their own turn');}
+}
 console.log('deck-lab standard batch ok');
