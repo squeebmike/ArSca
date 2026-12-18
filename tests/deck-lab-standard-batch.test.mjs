@@ -1818,4 +1818,14 @@ for(const left of [false,true]){
  const named=creature('Named','{1}',2,2,'Big Brain — Whenever CARDNAME attacks, draw a card.');auto(named);
  assert.ok(!E.support(creature('Named2','{1}',2,2,'Channel — {1}{G}, Discard CARDNAME: Draw a card.')).abilities?.some(a=>a.text?.startsWith('{1}{G}, Discard')&&!a.zone),'hand abilities keep their name');
 }
+// Mathemagics (2^X cards) and Dark Matter Manipulator (+2/+0 per seven graveyard cards). (2026-12-18)
+{
+ const math={name:'Mathemagics',type_line:'Sorcery',mana_cost:'{X}{X}{U}{U}',oracle_text:'Target player draws 2ˣ cards.'};auto(math);
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:''});
+ const m=put(s,0,math,'hand');E.cast(s,0,m.id,'player0',null,{x:2});for(let k=0;k<10&&s.stack.length;k++)both(s);
+ assert.equal(x.hand.length,4,'X=2 draws four');
+ const dm=creature('Dark Matter Manipulator','{3}{B}',2,4,'When this creature enters, mill three cards.\nThis creature gets +2/+0 for every seven cards in your graveyard.','Creature — Horror');auto(dm);
+ const s2=table(),d=put(s2,0,dm);for(let i=0;i<13;i++)put(s2,0,forest,'graveyard');E.check(s2);assert.equal(E.pw(d),4);
+ put(s2,0,forest,'graveyard');E.check(s2);assert.equal(E.pw(d),6);
+}
 console.log('deck-lab standard batch ok');
