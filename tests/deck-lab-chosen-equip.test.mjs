@@ -1848,6 +1848,112 @@ for(const ours of [true,false]){
  }
 }
 
+// Fight participants are tracked across triggers and excess follows actual damage dealt.
+{
+ const spell=(name,oracle_text,type_line='Instant')=>({name,type_line,mana_cost:'{0}',oracle_text});
+ const play=(s,p,c,target)=>{const card=put(s,p,c,'hand');s.priority=p;E.cast(s,p,card.id,target);return card;};
+ const resolveStack=s=>{while(s.stack.length&&!s.pending)both(s);};
+ const remove=spell('Removal','Destroy target nonland permanent.');
+ const p=0;
+ const agni=spell('The Last Agni Kai',"Target creature you control fights target creature an opponent controls. If the creature the opponent controls is dealt excess damage this way, add that much {R}.\nUntil end of turn, you don't lose unspent red mana as steps and phases end.");
+ const rhino=spell("Rhino's Rampage",'Target creature you control gets +1/+0 until end of turn. It fights target creature an opponent controls. When excess damage is dealt to the creature an opponent controls this way, destroy up to one target noncreature artifact with mana value 3 or less.','Sorcery');
+ for(const c of [agni,rhino])assert.notEqual(kind(c),'manual');
+ {
+  const s=table(),x=s.players[0],ally=put(s,0,creature('Fighter','{0}',4,4,'Deathtouch')),foe=put(s,1,elf('Large creature',2,6));
+  play(s,p,agni,[ally.id,foe.id]);resolveStack(s);
+  assert.equal(x.pool.length,3);assert.equal(ally.damage,2);assert.ok(s.players[1].graveyard.includes(foe));
+  both(s);assert.equal(s.phase,'begin-combat');assert.equal(x.pool.length,3);
+ }
+ {
+  const s=table(),foe=put(s,1,elf()),ally=put(s,0,elf('Fighter',4,4));
+  const artifact=put(s,1,spell('Rock','','Artifact'));
+  play(s,p,rhino,[ally.id,foe.id]);both(s);
+  assert.equal(s.pending.kind,'target');E.targetDone(s,0,artifact.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(artifact));
+ }
+ {
+  const s=table(),foe=put(s,1,elf('Shielded Fighter'), 'field',{counters:{shield:1}}),ally=put(s,0,elf('Fighter',4,4));
+  play(s,p,agni,[ally.id,foe.id]);resolveStack(s);
+  assert.equal(s.players[0].pool?.length||0,0);
+  assert.ok(s.players[1].field.includes(foe));
+ }
+ for(const name of ['Pitiless Fists',"Meltstrider's Resolve",'Novel Nunchaku','Curse of the Werefox']){
+  const s=table(),ally=put(s,0,elf('Fighter',3,3)),foe=put(s,1,elf());
+  const ability='When this Aura enters, enchanted creature fights up to one target creature an opponent controls.';
+  const card=name==='Novel Nunchaku'?spell(name,'When this Equipment enters, attach it to target creature you control. When you do, equipped creature fights up to one target creature an opponent controls.\nEquipped creature gets +1/+1 and has trample.\nEquip {3}','Artifact — Equipment'):
+   name==='Curse of the Werefox'?spell(name,"Create a Monster Role token attached to target creature you control. When you do, that creature fights up to one target creature you don't control.",'Sorcery'):
+   spell(name,'Enchant creature you control\n'+ability+(name==='Pitiless Fists'?'\nEnchanted creature gets +2/+2.':"\nEnchanted creature gets +0/+2 and can't be blocked by more than one creature."),'Enchantment — Aura');
+  assert.notEqual(kind(card),'manual',name);
+  const attachment=play(s,p,card,name==='Novel Nunchaku'?null:ally.id);both(s);
+  if(name==='Novel Nunchaku'){E.targetDone(s,0,ally.id);both(s);}
+  assert.equal(s.pending.kind,'target');E.targetDone(s,0,foe.id);
+  if(name==='Pitiless Fists'){
+   play(s,1,remove,attachment.id);both(s);
+   assert.ok(s.players[0].graveyard.includes(attachment));
+  }
+  resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(foe),name);
+  assert.equal(ally.damage,2);
+  if(name==="Meltstrider's Resolve")assert.ok(E.has(ally,'one-blocker'));
+ }
+ {
+  const s=table(),ally=put(s,0,creature('Mount','{0}',2,3,'','Creature — Mount')),foe=put(s,1,elf('Defender',2,3));
+  const saddle=spell('Throw from the Saddle',"Target creature you control gets +1/+1 until end of turn. Put a +1/+1 counter on it instead if it's a Mount. Then it deals damage equal to its power to target creature you don't control.");
+  play(s,p,saddle,[ally.id,foe.id]);resolveStack(s);
+  assert.equal(ally.counters['+1/+1'],1);assert.equal(E.pw(ally),3);assert.equal(ally.damage,0);assert.ok(s.players[1].graveyard.includes(foe));
+ }
+ for(const earlier of [false,true]){
+  const s=table(),ally=put(s,0,elf()),foe=put(s,1,elf('Defender',2,3));
+  const barrage=spell('Burrog Barrage',"Target creature you control gets +1/+0 until end of turn if you've cast another instant or sorcery spell this turn. Then it deals damage equal to its power to up to one target creature an opponent controls.");
+  assert.notEqual(kind(barrage),'manual');
+  if(earlier){play(s,p,spell('Inspiration','Draw a card.'));resolveStack(s);}
+  play(s,p,barrage,[ally.id,foe.id]);resolveStack(s);
+  assert.equal(E.pw(ally),earlier?3:2);assert.equal(s.players[1].graveyard.includes(foe),earlier);
+ }
+ {
+  const s=table(),ally=put(s,0,elf('Fighter',3,3)),foe=put(s,1,elf()),other=put(s,0,elf('Ally'));
+  const betrayal=spell('Betrayal at the Vault','Target creature you control deals damage equal to its power to each of two other target creatures.');
+  assert.notEqual(kind(betrayal),'manual');
+  play(s,p,betrayal,[ally.id,foe.id,other.id]);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(foe));assert.ok(s.players[0].graveyard.includes(other));
+ }
+ {
+  const s=table(),foe=put(s,1,elf('Defender',1,1));
+  const agony={...spell("Archaic's Agony","Converge — Archaic's Agony deals X damage to target creature, where X is the number of colors of mana spent to cast this spell. Exile cards from the top of your library equal to the excess damage dealt to that creature this way. You may play those cards until the end of your next turn.",'Sorcery'),mana_cost:'{1}{R}'};
+  assert.notEqual(kind(agony),'manual');lands(s,0,forest,1);lands(s,0,mountain,1);
+  play(s,p,agony,foe.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(foe));assert.equal(s.players[0].exile.length,1);
+  assert.ok(E.impulsePlayable(s,s.players[0].exile[0],0));
+ }
+ {
+  const s=table(),walker=put(s,1,{name:'Watcher',type_line:'Planeswalker — Jace',loyalty:'4',mana_cost:'{0}',oracle_text:'−1: Draw a card.'},'field',{counters:{loyalty:4}});
+  const echoes=spell('Violent Echoes','Violent Echoes deals 6 damage to target creature or planeswalker. If excess damage was dealt to that permanent this way, empower Jace X, where X is that excess damage.');
+  play(s,p,echoes,walker.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(walker));
+  assert.equal(s.players[0].field.find(c=>c.token&&c.name==='Jace').counters.loyalty,2);
+ }
+ {
+  const s=table(),foe=put(s,1,elf()),dino=put(s,0,creature('Dinosaur','{0}',4,4,'','Creature — Dinosaur'));
+  lands(s,0,forest,2);
+  const hunter=creature('Itzquinth, Firstborn of Gishath','{0}',2,2,'Haste\nWhen Itzquinth enters, you may pay {2}. When you do, target Dinosaur you control deals damage equal to its power to another target creature.','Creature — Dinosaur');
+  assert.notEqual(kind(hunter),'manual');
+  play(s,p,hunter);both(s);
+  assert.equal(s.pending.mode,'payOffer');E.lookDone(s,0,['pay']);
+  E.targetDone(s,0,dino.id);E.targetDone(s,0,foe.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(foe));assert.equal(dino.damage,0);
+ }
+ {
+  const s=table(),dragon=put(s,1,creature('Dragon','{0}',4,4,'','Creature — Dragon')),victim=put(s,1,elf('Discard'),'hand');
+  const arrow=spell('The Black Arrow','Flash\nWhen The Black Arrow enters, it deals 1 damage to any target. If a Dragon is dealt damage this way, destroy it.\nEquipped creature gets +1/+1 and has reach.\nEquip {1}','Artifact — Equipment');
+  const shrieker=creature('Sonic Shrieker','{0}',3,3,'Flying\nWhen this creature enters, it deals 2 damage to any target and you gain 2 life. If a player is dealt damage this way, they discard a card.');
+  for(const c of [arrow,shrieker])assert.notEqual(kind(c),'manual',c.name);
+  play(s,p,arrow);both(s);E.targetDone(s,0,dragon.id);resolveStack(s);assert.ok(s.players[1].graveyard.includes(dragon));
+  const life=s.players[0].life;
+  play(s,p,shrieker);both(s);E.targetDone(s,0,'player1');resolveStack(s);
+  assert.equal(s.players[0].life,life+2);assert.ok(s.players[1].graveyard.includes(victim));
+ }
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
