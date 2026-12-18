@@ -1702,4 +1702,59 @@ for(const left of [false,true]){
   const spell=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');E.cast(s,0,spell.id);resolve(s);E.check(s);resolve(s);
   assert.equal(x.life,23);assert.equal(cat.counters?.['+1/+1'],2,'lifegain trigger twice');}
 }
+// Top Standard cards batch 2 (2026-12-18): ward variants, draw replacement, Ojer Taq, Torpor Orb, damage prevention,
+// Starwinder, Death Baron.
+{
+ const resolve=s=>{for(let k=0;k<20&&s.stack.length;k++)both(s);};
+ const bolt={name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to target creature.'};
+ // Ward—Sacrifice a creature: the bot pays by sacrificing; with no creature the spell is countered.
+ {const ripper=creature('Vein Ripper','{3}{B}{B}{B}',6,5,'Flying\nWard—Sacrifice a creature.','Creature — Vampire Demon');auto(ripper);
+  const s=table(),v=put(s,1,ripper),z=put(s,0,bolt,'hand');E.cast(s,0,z.id,v.id);resolve(s);
+  assert.ok(s.players[0].graveyard.includes(z));assert.equal(v.damage,0,'countered: we had no creature to sacrifice');
+  const s2=table(),v2=put(s2,0,ripper),fodder=put(s2,1,creature('Fodder','{1}',1,1));s2.priority=1;
+  const z2=put(s2,1,bolt,'hand');E.cast(s2,1,z2.id,v2.id);resolve(s2);
+  assert.ok(!s2.players[1].field.includes(fodder),'bot sacrificed a creature');assert.equal(v2.damage,1,'the spell resolved');}
+ // Ward—{2}, Pay 2 life and a granted "Ward—Pay 2 life."
+ {const gisa=creature('Gisa, the Hellraiser','{2}{B}{B}',4,4,'Ward—{2}, Pay 2 life.','Legendary Creature — Human Warlock');auto(gisa);
+  assert.deepEqual([...E.support(gisa).kw].sort(),['ward:2','wardlife:2']);
+  const sq=creature('Hexing Squelcher','{1}{R}',2,2,'This spell can\'t be countered.\nWard—Pay 2 life.\nSpells you control can\'t be countered.\nOther creatures you control have "Ward—Pay 2 life."','Creature — Goblin Sorcerer');auto(sq);
+  const s=table();put(s,1,sq);const bear=put(s,1,creature('Bear','{1}',2,2)),z=put(s,0,bolt,'hand');E.check(s);
+  E.cast(s,0,z.id,bear.id);assert.equal(s.players[0].life,18,'paid 2 life for the granted ward');}
+ // Draw replacement.
+ const drawer=(name,text)=>creature(name,'{0}',1,1,text,'Creature — Human');
+ {const spock=drawer('Mr. Spock','If you would draw a card, draw two cards instead.');auto(spock);
+  const s=table(),x=s.players[0];put(s,0,spock);const d=put(s,0,{name:'Peek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+  E.cast(s,0,d.id);resolve(s);assert.equal(x.hand.length,2);}
+ {const rid=drawer('Quantum Riddler','As long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead.');auto(rid);
+  const s=table(),x=s.players[0];put(s,0,rid);const d=put(s,0,{name:'Think',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw two cards.'},'hand');
+  E.cast(s,0,d.id);resolve(s);assert.equal(x.hand.length,3,'two plus one');}
+ {const bard=drawer('Bard, King of Dale','If you would draw a card except the first one you draw in each of your draw steps, draw two cards instead.');auto(bard);
+  const s=table(),x=s.players[1];put(s,1,bard);s.active=1;s.phase='upkeep';s.priority=1;const before=x.hand.length;
+  E.pass(s,1);E.pass(s,0);assert.equal(x.hand.length,before+1,'the draw step draw is not replaced');}
+ // Ojer Taq: three times as many creature tokens, Treasures unchanged.
+ {const ojer=creature('Ojer Taq','{2}{W}{W}',6,6,'Vigilance\nIf one or more creature tokens would be created under your control, three times that many of those tokens are created instead.','Legendary Creature — God');
+  const s=table(),x=s.players[0];put(s,0,ojer);
+  const sp=put(s,0,{name:'Rally',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create two 1/1 white Soldier creature tokens.'},'hand');E.cast(s,0,sp.id);resolve(s);
+  assert.equal(x.field.filter(c=>c.token&&/Soldier/.test(c.type_line)).length,6);
+  const tr=put(s,0,{name:'Loot',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a Treasure token.'},'hand');E.cast(s,0,tr.id);resolve(s);
+  assert.equal(x.field.filter(c=>c.name==='Treasure').length,1);}
+ // Torpor Orb: creature ETBs don't trigger; a land's still does.
+ {const orb={name:'Torpor Orb',type_line:'Artifact',mana_cost:'{2}',oracle_text:'Creatures entering don\'t cause abilities to trigger.'};auto(orb);
+  const s=table(),x=s.players[0];put(s,1,orb);
+  const c=put(s,0,creature('Healer','{0}',1,1,'When CARDNAME enters, you gain 2 life.'),'hand');E.cast(s,0,c.id);resolve(s);assert.equal(x.life,20);
+  put(s,0,creature('Lander','{0}',1,1,'Landfall — Whenever a land you control enters, you gain 1 life.'));const f=put(s,0,forest,'hand');E.land(s,0,f.id);resolve(s);assert.equal(x.life,21);}
+ // Prevent all damage to itself.
+ {const king=creature('Wall King','{0}',2,2,'Prevent all damage that would be dealt to CARDNAME.');auto(king);
+  const s=table(),k=put(s,1,king),z=put(s,0,bolt,'hand');E.cast(s,0,z.id,k.id);resolve(s);E.check(s);assert.equal(k.damage,0);assert.ok(s.players[1].field.includes(k));}
+ // Death Baron: Skeletons and other Zombies.
+ {const baron=creature('Death Baron','{1}{B}{B}',2,2,'Skeletons you control and other Zombies you control get +1/+1 and have deathtouch.','Creature — Zombie Wizard');auto(baron);
+  const s=table(),b=put(s,0,baron),sk=put(s,0,creature('Bones','{1}',1,1,'','Creature — Skeleton')),zo=put(s,0,creature('Walker','{1}',2,2,'','Creature — Zombie'));E.check(s);
+  assert.equal(E.pw(b),2,'not itself');assert.equal(E.pw(sk),2);assert.equal(E.pw(zo),3);assert.ok(E.has(zo,'deathtouch'));}
+ // Starwinder: draw that many cards.
+ {const star=creature('Starwinder','{5}{U}{U}',7,7,'Whenever a creature you control deals combat damage to a player, you may draw that many cards.','Creature — Leviathan');auto(star);
+  const s=table(),x=s.players[0];put(s,0,star);const a=put(s,0,creature('Attacker','{1}',3,3)),hand=x.hand.length;
+  while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);
+  for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}resolve(s);
+  assert.equal(x.hand.length,hand+3);}
+}
 console.log('deck-lab standard batch ok');
