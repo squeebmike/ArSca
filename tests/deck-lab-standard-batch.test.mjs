@@ -1673,4 +1673,224 @@ for(const left of [false,true]){
   assert.equal(s.players[1].life,17,'combat damage dealt');assert.equal(g.counters?.['+1/+1']||0,0,'combat damage is not noncombat');
   assert.equal(x.hand.length,hand,'Niv-Mizzet drew nothing from combat');}
 }
+// "Triggers an additional time": Annie Joins Up (legendary), Starfield Vocalist (entering), Traveling Chocobo (land/Bird),
+// Dr. Beverly Crusher (life gain). (2026-12-18)
+{
+ const annie={name:'Annie Joins Up',type_line:'Legendary Enchantment',mana_cost:'{1}{R}{G}{W}',oracle_text:'If a triggered ability of a legendary creature you control triggers, that ability triggers an additional time.'};
+ const vocal=creature('Starfield Vocalist','{3}{U}',3,4,'If a permanent entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.','Creature — Human Bard');
+ const choco=creature('Traveling Chocobo','{2}{G}',3,2,'If a land or Bird you control entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.','Creature — Bird');
+ const crusher=creature('Dr. Beverly Crusher','{1}{W}',2,2,'If you gaining life causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.','Legendary Creature — Human Doctor');
+ [annie,vocal,choco,crusher].forEach(auto);
+ const resolve=s=>{for(let k=0;k<20&&s.stack.length;k++)both(s);};
+ const lifeOnEnter=(name,type='Legendary Creature — Human')=>creature(name,'{0}',1,1,'When CARDNAME enters, you gain 1 life.',type);
+ // Annie: a legendary creature's ETB happens twice; a nonlegendary one's once.
+ {const s=table(),x=s.players[0];put(s,0,annie);
+  const leg=put(s,0,lifeOnEnter('Hero'),'hand');E.cast(s,0,leg.id);resolve(s);assert.equal(x.life,22,'legendary ETB twice');
+  const plain=put(s,0,lifeOnEnter('Soldier','Creature — Human'),'hand');E.cast(s,0,plain.id);resolve(s);assert.equal(x.life,23,'nonlegendary once');}
+ // Starfield Vocalist: any ETB twice; a non-entering trigger once.
+ {const s=table(),x=s.players[0];put(s,0,vocal);
+  const c=put(s,0,lifeOnEnter('Soldier','Creature — Human'),'hand');E.cast(s,0,c.id);resolve(s);assert.equal(x.life,22,'ETB twice');
+  const lf=put(s,0,creature('Lander','{0}',1,1,'Landfall — Whenever a land you control enters, you gain 1 life.'));
+  const f=put(s,0,forest,'hand');E.land(s,0,f.id);resolve(s);assert.equal(x.life,24,'landfall twice');}
+ // Traveling Chocobo: landfall twice, a Human's ETB once.
+ {const s=table(),x=s.players[0];put(s,0,choco);put(s,0,creature('Lander','{0}',1,1,'Landfall — Whenever a land you control enters, you gain 1 life.'));
+  const f=put(s,0,forest,'hand');E.land(s,0,f.id);resolve(s);assert.equal(x.life,22,'landfall twice');
+  const c=put(s,0,lifeOnEnter('Soldier','Creature — Human'),'hand');E.cast(s,0,c.id);resolve(s);assert.equal(x.life,23,'Human ETB once');}
+ // Dr. Beverly Crusher: "whenever you gain life" triggers twice.
+ {const s=table(),x=s.players[0];put(s,0,crusher);
+  const cat=put(s,0,creature('Ajani Cat','{0}',1,1,'Whenever you gain life, put a +1/+1 counter on CARDNAME.','Creature — Cat'));
+  const spell=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');E.cast(s,0,spell.id);resolve(s);E.check(s);resolve(s);
+  assert.equal(x.life,23);assert.equal(cat.counters?.['+1/+1'],2,'lifegain trigger twice');}
+}
+// Top Standard cards batch 2 (2026-12-18): ward variants, draw replacement, Ojer Taq, Torpor Orb, damage prevention,
+// Starwinder, Death Baron.
+{
+ const resolve=s=>{for(let k=0;k<20&&s.stack.length;k++)both(s);};
+ const bolt={name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to target creature.'};
+ // Ward—Sacrifice a creature: the bot pays by sacrificing; with no creature the spell is countered.
+ {const ripper=creature('Vein Ripper','{3}{B}{B}{B}',6,5,'Flying\nWard—Sacrifice a creature.','Creature — Vampire Demon');auto(ripper);
+  const s=table(),v=put(s,1,ripper),z=put(s,0,bolt,'hand');E.cast(s,0,z.id,v.id);resolve(s);
+  assert.ok(s.players[0].graveyard.includes(z));assert.equal(v.damage,0,'countered: we had no creature to sacrifice');
+  const s2=table(),v2=put(s2,0,ripper),fodder=put(s2,1,creature('Fodder','{1}',1,1));s2.priority=1;
+  const z2=put(s2,1,bolt,'hand');E.cast(s2,1,z2.id,v2.id);resolve(s2);
+  assert.ok(!s2.players[1].field.includes(fodder),'bot sacrificed a creature');assert.equal(v2.damage,1,'the spell resolved');}
+ // Ward—{2}, Pay 2 life and a granted "Ward—Pay 2 life."
+ {const gisa=creature('Gisa, the Hellraiser','{2}{B}{B}',4,4,'Ward—{2}, Pay 2 life.','Legendary Creature — Human Warlock');auto(gisa);
+  assert.deepEqual([...E.support(gisa).kw].sort(),['ward:2','wardlife:2']);
+  const sq=creature('Hexing Squelcher','{1}{R}',2,2,'This spell can\'t be countered.\nWard—Pay 2 life.\nSpells you control can\'t be countered.\nOther creatures you control have "Ward—Pay 2 life."','Creature — Goblin Sorcerer');auto(sq);
+  const s=table();put(s,1,sq);const bear=put(s,1,creature('Bear','{1}',2,2)),z=put(s,0,bolt,'hand');E.check(s);
+  E.cast(s,0,z.id,bear.id);assert.equal(s.players[0].life,18,'paid 2 life for the granted ward');}
+ // Draw replacement.
+ const drawer=(name,text)=>creature(name,'{0}',1,1,text,'Creature — Human');
+ {const spock=drawer('Mr. Spock','If you would draw a card, draw two cards instead.');auto(spock);
+  const s=table(),x=s.players[0];put(s,0,spock);const d=put(s,0,{name:'Peek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+  E.cast(s,0,d.id);resolve(s);assert.equal(x.hand.length,2);}
+ {const rid=drawer('Quantum Riddler','As long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead.');auto(rid);
+  const s=table(),x=s.players[0];put(s,0,rid);const d=put(s,0,{name:'Think',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw two cards.'},'hand');
+  E.cast(s,0,d.id);resolve(s);assert.equal(x.hand.length,3,'two plus one');}
+ {const bard=drawer('Bard, King of Dale','If you would draw a card except the first one you draw in each of your draw steps, draw two cards instead.');auto(bard);
+  const s=table(),x=s.players[1];put(s,1,bard);s.active=1;s.phase='upkeep';s.priority=1;const before=x.hand.length;
+  E.pass(s,1);E.pass(s,0);assert.equal(x.hand.length,before+1,'the draw step draw is not replaced');}
+ // Ojer Taq: three times as many creature tokens, Treasures unchanged.
+ {const ojer=creature('Ojer Taq','{2}{W}{W}',6,6,'Vigilance\nIf one or more creature tokens would be created under your control, three times that many of those tokens are created instead.','Legendary Creature — God');
+  const s=table(),x=s.players[0];put(s,0,ojer);
+  const sp=put(s,0,{name:'Rally',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create two 1/1 white Soldier creature tokens.'},'hand');E.cast(s,0,sp.id);resolve(s);
+  assert.equal(x.field.filter(c=>c.token&&/Soldier/.test(c.type_line)).length,6);
+  const tr=put(s,0,{name:'Loot',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a Treasure token.'},'hand');E.cast(s,0,tr.id);resolve(s);
+  assert.equal(x.field.filter(c=>c.name==='Treasure').length,1);}
+ // Torpor Orb: creature ETBs don't trigger; a land's still does.
+ {const orb={name:'Torpor Orb',type_line:'Artifact',mana_cost:'{2}',oracle_text:'Creatures entering don\'t cause abilities to trigger.'};auto(orb);
+  const s=table(),x=s.players[0];put(s,1,orb);
+  const c=put(s,0,creature('Healer','{0}',1,1,'When CARDNAME enters, you gain 2 life.'),'hand');E.cast(s,0,c.id);resolve(s);assert.equal(x.life,20);
+  put(s,0,creature('Lander','{0}',1,1,'Landfall — Whenever a land you control enters, you gain 1 life.'));const f=put(s,0,forest,'hand');E.land(s,0,f.id);resolve(s);assert.equal(x.life,21);}
+ // Prevent all damage to itself.
+ {const king=creature('Wall King','{0}',2,2,'Prevent all damage that would be dealt to CARDNAME.');auto(king);
+  const s=table(),k=put(s,1,king),z=put(s,0,bolt,'hand');E.cast(s,0,z.id,k.id);resolve(s);E.check(s);assert.equal(k.damage,0);assert.ok(s.players[1].field.includes(k));}
+ // Death Baron: Skeletons and other Zombies.
+ {const baron=creature('Death Baron','{1}{B}{B}',2,2,'Skeletons you control and other Zombies you control get +1/+1 and have deathtouch.','Creature — Zombie Wizard');auto(baron);
+  const s=table(),b=put(s,0,baron),sk=put(s,0,creature('Bones','{1}',1,1,'','Creature — Skeleton')),zo=put(s,0,creature('Walker','{1}',2,2,'','Creature — Zombie'));E.check(s);
+  assert.equal(E.pw(b),2,'not itself');assert.equal(E.pw(sk),2);assert.equal(E.pw(zo),3);assert.ok(E.has(zo,'deathtouch'));}
+ // Starwinder: draw that many cards.
+ {const star=creature('Starwinder','{5}{U}{U}',7,7,'Whenever a creature you control deals combat damage to a player, you may draw that many cards.','Creature — Leviathan');auto(star);
+  const s=table(),x=s.players[0];put(s,0,star);const a=put(s,0,creature('Attacker','{1}',3,3)),hand=x.hand.length;
+  while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);
+  for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}resolve(s);
+  assert.equal(x.hand.length,hand+3);}
+}
+// Batch 3 (2026-12-18): Insidious Roots (tokens tap for any color), Witherbloom (affinity), ability discounts.
+{
+ const resolve=s=>{for(let k=0;k<20&&s.stack.length;k++)both(s);};
+ {const roots={name:'Insidious Roots',type_line:'Enchantment',mana_cost:'{B}{G}',oracle_text:'Creature tokens you control have "{T}: Add one mana of any color."'};auto(roots);
+  const s=table();put(s,0,roots);const tok=put(s,0,{...creature('Plant','{0}',0,1),token:true}),plain=put(s,0,creature('Elf','{0}',1,1));E.check(s);
+  assert.equal(E.manaColors(tok).length,5);assert.equal(E.manaColors(plain).length,0);}
+ {const wb=creature('Witherbloom, the Balancer','{6}{B}{G}',5,5,'Affinity for creatures\nFlying, deathtouch\nInstant and sorcery spells you cast have affinity for creatures.','Legendary Creature — Elder Dragon');auto(wb);
+  const s=table(),x=s.players[0];put(s,0,wb);put(s,0,creature('A','{0}',1,1));put(s,0,creature('B','{0}',1,1));
+  const sp=put(s,0,{name:'Big Think',type_line:'Sorcery',mana_cost:'{3}',cmc:3,oracle_text:'Draw a card.'},'hand');
+  assert.ok(E.canCastNow(s,0,sp),'three creatures pay the {3}');}
+ {const gad=creature('Forensic Gadgeteer','{2}{U}',2,3,'Activated abilities of artifacts you control cost {1} less to activate. This effect can\'t reduce the mana in that cost to less than one mana.','Creature — Vedalken Artificer');auto(gad);
+  const s=table(),x=s.players[0];put(s,0,gad);put(s,0,forest);
+  const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{2}, {T}: Draw a card.'});
+  const hand=x.hand.length;E.activate(s,0,rock.id,0);resolve(s);assert.equal(x.hand.length,hand+1,'paid {1} with one Forest');
+  const s2=table(),y=s2.players[0];put(s2,0,gad);
+  const pin=put(s2,0,{name:'Pin',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{1}, {T}: Draw a card.'});
+  assert.throws(()=>E.activate(s2,0,pin.id,0),'a one-mana cost stays one mana');}
+}
+// Clarion Conqueror and Grand Abolisher (2026-12-18).
+{
+ const rock=()=>({name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{T}: You gain 1 life.'});
+ {const cc=creature('Clarion Conqueror','{2}{W}',3,3,'Flying\nActivated abilities of artifacts, creatures, and planeswalkers can\'t be activated.','Creature — Dragon');auto(cc);
+  const s=table(),r=put(s,0,rock());put(s,1,cc);assert.throws(()=>E.activate(s,0,r.id,0));}
+ {const ga=creature('Grand Abolisher','{W}{W}',2,2,'During your turn, your opponents can\'t cast spells or activate abilities of artifacts, creatures, or enchantments.','Creature — Human Cleric');auto(ga);
+  const s=table(),r=put(s,1,rock());put(s,0,ga);s.priority=1;
+  const bolt=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to any target.'},'hand');
+  assert.ok(!E.canCastNow(s,1,bolt),'no spells on our turn');assert.throws(()=>E.activate(s,1,r.id,0));
+  s.active=1;assert.ok(E.canCastNow(s,1,bolt),'fine on their own turn');}
+}
+// Batch 4 (2026-12-18): The Ten Rings / Doctor Octopus, Wizard's Staff, Delney, Spelunking.
+{
+ const resolve=s=>{for(let k=0;k<20&&s.stack.length;k++)both(s);};
+ {const rings={name:'The Ten Rings',type_line:'Legendary Artifact',mana_cost:'{6}',oracle_text:'Your maximum hand size is ten.\nAt the beginning of your end step, if you have fewer than ten cards in hand, draw cards equal to the difference.'};auto(rings);
+  const s=table(),x=s.players[0];put(s,0,rings);for(let i=0;i<3;i++)put(s,0,forest,'hand');s.phase='main2';
+  for(let k=0;k<30&&s.phase!=='end';k++)both(s);resolve(s);assert.equal(x.hand.length,10,'drew up to ten');
+  for(let k=0;k<10&&s.active===0;k++)both(s);assert.equal(s.active,1,'no discard with ten cards');}
+ {const staff={name:"Wizard's Staff",type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature has prowess.\nIf a triggered ability of equipped creature triggers, that ability triggers an additional time.\nEquip Wizard {1}\nEquip {3}'};auto(staff);
+  assert.ok(E.support(staff).abilities[0].target.includes('Wizard'),'Equip Wizard targets Wizards');
+  const s=table(),x=s.players[0],st=put(s,0,staff),w=put(s,0,creature('Wiz','{0}',1,1,'Whenever you cast a noncreature spell, you gain 1 life.','Creature — Human Wizard'));
+  st.attachedTo=w.id;const sp=put(s,0,{name:'Peek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+  E.cast(s,0,sp.id);resolve(s);assert.equal(x.life,22,'cast trigger twice');}
+ {const del=creature('Delney, Streetwise Lookout','{2}{W}',2,2,'Creatures you control with power 2 or less can\'t be blocked by creatures with power 3 or greater.\nIf a triggered ability of a creature you control with power 2 or less triggers, that ability triggers an additional time.','Legendary Creature — Human Scout');auto(del);
+  const s=table(),x=s.players[0];put(s,0,del);
+  const small=put(s,0,creature('Kid','{0}',1,1,'When CARDNAME enters, you gain 1 life.'),'hand');E.cast(s,0,small.id);resolve(s);assert.equal(x.life,22,'small ETB twice');
+  const big=put(s,1,creature('Ogre','{3}',3,3));E.check(s);assert.ok(!E.canBlock(big,small),'power 3 blocker cannot block');}
+ {const sp={name:'Spelunking',type_line:'Enchantment',mana_cost:'{2}{G}',oracle_text:'When this enchantment enters, draw a card, then you may put a land card from your hand onto the battlefield. If you put a Cave onto the battlefield this way, you gain 4 life.\nLands you control enter untapped.'};auto(sp);
+  const s=table(),x=s.players[1];put(s,1,sp);s.active=1;s.priority=1;s.phase='main1';
+  const tl=put(s,1,{name:'Slow Land',type_line:'Land',mana_cost:'',oracle_text:'CARDNAME enters tapped.\n{T}: Add {G}.'},'hand');E.land(s,1,tl.id);assert.equal(tl.tapped,false,'enters untapped');
+  const s2=table(),y=s2.players[1];s2.active=1;s2.priority=1;put(s2,1,{name:'Deep Cave',type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {C}.'},'hand');
+  const card=put(s2,1,{...sp,mana_cost:'{0}'},'hand');s2.priority=1;E.cast(s2,1,card.id);resolve(s2);assert.equal(y.life,24,'Cave: gain 4');}
+}
+// Chronicle of Victory (chosen-type lord with keywords, chosen-type cast draw) and named-ability prefixes. (2026-12-18)
+{
+ const chron={name:'Chronicle of Victory',type_line:'Legendary Artifact',mana_cost:'{6}',oracle_text:'As Chronicle of Victory enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2 and have first strike and trample.\nWhenever you cast a spell of the chosen type, draw a card.'};auto(chron);
+ const s=table(),x=s.players[0],elf=put(s,0,creature('Elf A','{0}',1,1));
+ const c=put(s,0,{...chron,mana_cost:'{0}'},'hand');E.cast(s,0,c.id);both(s);E.check(s);
+ assert.equal(c.chosenType,'Elf');assert.equal(E.pw(elf),3);assert.ok(E.has(elf,'first strike')&&E.has(elf,'trample'));
+ const hand=x.hand.length,e2=put(s,0,creature('Elf B','{0}',1,1),'hand');E.cast(s,0,e2.id);both(s);assert.equal(x.hand.length,hand+1,'cast an Elf: drew one');
+ const named=creature('Named','{1}',2,2,'Big Brain — Whenever CARDNAME attacks, draw a card.');auto(named);
+ assert.ok(!E.support(creature('Named2','{1}',2,2,'Channel — {1}{G}, Discard CARDNAME: Draw a card.')).abilities?.some(a=>a.text?.startsWith('{1}{G}, Discard')&&!a.zone),'hand abilities keep their name');
+}
+// Mathemagics (2^X cards) and Dark Matter Manipulator (+2/+0 per seven graveyard cards). (2026-12-18)
+{
+ const math={name:'Mathemagics',type_line:'Sorcery',mana_cost:'{X}{X}{U}{U}',oracle_text:'Target player draws 2ˣ cards.'};auto(math);
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:''});
+ const m=put(s,0,math,'hand');E.cast(s,0,m.id,'player0',null,{x:2});for(let k=0;k<10&&s.stack.length;k++)both(s);
+ assert.equal(x.hand.length,4,'X=2 draws four');
+ const dm=creature('Dark Matter Manipulator','{3}{B}',2,4,'When this creature enters, mill three cards.\nThis creature gets +2/+0 for every seven cards in your graveyard.','Creature — Horror');auto(dm);
+ const s2=table(),d=put(s2,0,dm);for(let i=0;i<13;i++)put(s2,0,forest,'graveyard');E.check(s2);assert.equal(E.pw(d),4);
+ put(s2,0,forest,'graveyard');E.check(s2);assert.equal(E.pw(d),6);
+}
+// Absolute Virtue: opponents can't target you and their damage to you is prevented. (2026-12-18)
+{
+ const av=creature('Absolute Virtue','{6}{W}{U}',8,8,'This spell can\'t be countered.\nFlying\nYou have protection from each of your opponents.','Legendary Creature — Avatar Warrior');auto(av);
+ const s=table(),x=s.players[0];put(s,0,av);s.priority=1;
+ const zap=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 3 damage to any target.'},'hand');
+ assert.throws(()=>E.cast(s,1,zap.id,'player0'));
+ const fire=put(s,1,{name:'Flame Wave',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Flame Wave deals 2 damage to each opponent.'},'hand');
+ s.active=1;s.priority=1;E.cast(s,1,fire.id);for(let k=0;k<10&&s.stack.length;k++)both(s);assert.equal(x.life,20);
+}
+// Valley Floodcaller: pump the listed types, then untap them. (2026-12-18)
+{
+ const vf=creature('Valley Floodcaller','{2}{U}',2,2,'Flash\nYou may cast noncreature spells as though they had flash.\nWhenever you cast a noncreature spell, Birds, Frogs, Otters, and Rats you control get +1/+1 until end of turn. Untap them.','Creature — Otter Wizard');auto(vf);
+ const s=table(),v=put(s,0,vf),frog=put(s,0,creature('Frog','{0}',1,1,'','Creature — Frog'),'field',{tapped:true}),elf=put(s,0,creature('Elf','{0}',1,1),'field',{tapped:true});
+ const sp=put(s,0,{name:'Peek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,sp.id);for(let k=0;k<10&&s.stack.length;k++)both(s);
+ assert.equal(E.pw(frog),2);assert.equal(frog.tapped,false);assert.equal(E.pw(v),3,'the Otter itself');assert.equal(elf.tapped,true);assert.equal(E.pw(elf),1);
+}
+// Radagast: the first creature spell each turn costs {2} less and has flash. (2026-12-18)
+{
+ const rad=creature('Radagast of Rhosgobel','{2}{G}',3,3,'The first creature spell you cast each turn costs {2} less to cast and can be cast as though it had flash.','Legendary Creature — Avatar Wizard');auto(rad);
+ const s=table();put(s,0,rad);put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{2}{G}',3,3),'hand'),bear2=put(s,0,creature('Bear Two','{2}{G}',3,3),'hand');
+ assert.equal(E.costFor(s,0,bear,null),'{G}','first creature costs {2} less');E.cast(s,0,bear.id);both(s);
+ assert.equal(E.costFor(s,0,bear2,null),'{2}{G}','second creature costs full');
+ const s2=table();put(s2,1,rad);put(s2,1,forest);const b3=put(s2,1,creature('Bear Three','{2}{G}',3,3),'hand');s2.priority=1;
+ assert.ok(E.canCastNow(s2,1,b3),'flash on our turn for the opponent');
+}
+// Named abilities that start with a number ("10,000 Needles — ...") are flavor too. (2026-12-18)
+{
+ const cactuar={name:'Jumbo Cactuar',type_line:'Creature — Plant',mana_cost:'{5}{G}{G}',cmc:7,power:'1',toughness:'7',keywords:['10,000 Needles'],
+  oracle_text:'10,000 Needles — Whenever this creature attacks, it gets +9999/+0 until end of turn.'};auto(cactuar);
+ const s=table(),c=put(s,0,cactuar);while(s.phase!=='attack')both(s);E.attack(s,0,[c.id]);while(s.stack.length)both(s);
+ assert.equal(E.pw(c),10000,'Jumbo Cactuar swings for 10,000');
+}
+// Dour Port-Mage: other creatures leaving without dying draw a card; dying does not. (2026-12-18)
+{
+ const mage=creature('Dour Port-Mage','{1}{U}',1,3,'Whenever one or more other creatures you control leave the battlefield without dying, draw a card.','Creature — Frog Wizard');auto(mage);
+ const s=table(),x=s.players[0];put(s,0,mage);const a=put(s,0,creature('A','{1}',2,2)),b=put(s,0,creature('B','{1}',2,2));
+ const bounce={name:'Unsummon',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"Return target creature to its owner's hand."};
+ const kill={name:'Slay',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'};
+ let hand=x.hand.length;const u=put(s,0,bounce,'hand');E.cast(s,0,u.id,a.id);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand+2,'bounced creature back in hand plus one card drawn');
+ hand=x.hand.length;const k=put(s,0,kill,'hand');E.cast(s,0,k.id,b.id);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand,'a creature dying draws nothing');
+}
+// Clive: "You may discard your hand, then draw cards equal to your devotion to red." (2026-12-18)
+{
+ const wheel={name:'Wheel',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Discard your hand, then draw cards equal to your devotion to red.'};auto(wheel);
+ auto({...wheel,oracle_text:'You may discard your hand, then draw cards equal to your devotion to red.'});
+ const s=table(),x=s.players[0];put(s,0,creature('Red One','{R}{R}',2,2));put(s,0,creature('Red Two','{1}{R}',2,2));
+ put(s,0,forest,'hand');const w=put(s,0,wheel,'hand');E.cast(s,0,w.id);for(let i=0;i<10&&s.stack.length&&!s.pending;i++)both(s);assert.ok(!s.pending);
+ assert.equal(x.hand.length,3,'devotion to red is 3');assert.ok(x.graveyard.some(c=>c.name==='Forest'),'old hand discarded');
+}
+// Demonic Counsel and Gleaming Splendor wordings read; Smile at Death returns two with counters. (2026-12-18)
+{
+ auto({name:'Demonic Counsel',type_line:'Sorcery',mana_cost:'{1}{B}',cmc:2,oracle_text:'Search your library for a Demon card, reveal it, put it into your hand, then shuffle.\nDelirium — If there are four or more card types among cards in your graveyard, instead search your library for any card, put it into your hand, then shuffle.'});
+ const splendor={name:'Gleaming Splendor',type_line:'Enchantment',mana_cost:'{1}{W}',cmc:2,oracle_text:'{0}: Two target players each draw a card.'};auto(splendor);
+ const s=table(),x=s.players[0],o=s.players[1],g=put(s,0,splendor);const h0=x.hand.length,h1=o.hand.length;
+ E.activate(s,0,g.id,0,'player1');while(s.stack.length)both(s);assert.equal(x.hand.length,h0+1);assert.equal(o.hand.length,h1+1);
+ const smile={name:'Smile at Death',type_line:'Enchantment',mana_cost:'{3}{W}{W}',cmc:5,oracle_text:'At the beginning of your upkeep, return up to two target creature cards with power 2 or less from your graveyard to the battlefield. Put a +1/+1 counter on each of those creatures.'};auto(smile);
+ const s2=table(),y=s2.players[1];put(s2,1,smile);put(s2,1,creature('Small A','{1}',2,2),'graveyard');put(s2,1,creature('Small B','{1}',1,1),'graveyard');put(s2,1,creature('Big','{4}',5,5),'graveyard');
+ s2.phase='end';for(let i=0;i<30&&!(s2.active===1&&s2.phase==='main1');i++){if(s2.pending)break;both(s2);}
+ for(let i=0;i<10&&s2.stack.length&&!s2.pending;i++)both(s2);
+ const back=y.field.filter(c=>c.name.startsWith('Small'));assert.equal(back.length,2,'both small creatures return');
+ assert.ok(back.every(c=>c.counters?.['+1/+1']===1),'each gets a +1/+1 counter');assert.ok(y.graveyard.some(c=>c.name==='Big'));
+}
 console.log('deck-lab standard batch ok');
