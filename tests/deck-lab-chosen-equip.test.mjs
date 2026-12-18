@@ -1741,6 +1741,113 @@ for(const ours of [true,false]){
  }
 }
 
+// Hand selection, discard history, and the destination of resolving Omens.
+{
+ const spell=(name,oracle_text,type_line='Instant')=>({name,type_line,mana_cost:'{0}',oracle_text});
+ const removal=spell('Removal','Destroy target creature.');
+ const demand=spell('Demand','Target player discards a card.');
+ const play=(s,p,c,target,opts)=>{const card=put(s,p,c,'hand');s.priority=p;E.cast(s,p,card.id,target,null,opts);return card;};
+ const resolveStack=s=>{while(s.stack.length&&!s.pending)both(s);};
+ const warlock=creature('Thought-Stalker Warlock','{0}',2,2,'Menace\nWhen this creature enters, choose target opponent. If they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card. Otherwise, they discard a card.');
+ const vitriol=spell('Stinging Vitriol','Stinging Vitriol deals 2 damage to target opponent. That player reveals their hand. You choose a nonland card from it. They discard that card.');
+ for(const c of [warlock,vitriol])assert.notEqual(kind(c),'manual',c.name);
+ {
+  const s=table(),foe=s.players[1],life=foe.life,plain=put(s,1,forest,'hand'),victim=put(s,1,elf(),'hand');
+  play(s,0,vitriol,'player1');both(s);
+  assert.equal(foe.life,life-2);assert.deepEqual(s.pending.ids,[victim.id]);
+  E.lookDone(s,0,[victim.id]);assert.ok(foe.graveyard.includes(victim));assert.ok(foe.hand.includes(plain));
+  const fallback=put(s,1,elf('Fallback'),'hand');
+  play(s,0,warlock);both(s);
+  if(s.pending?.kind==='target')E.targetDone(s,0,'player1');
+  both(s);assert.deepEqual(s.pending.ids,[fallback.id]);E.lookDone(s,0,[fallback.id]);
+ }
+ {
+  const s=table(),foe=s.players[1],land=put(s,1,forest,'hand');
+  play(s,0,warlock);both(s);if(s.pending?.kind==='target')E.targetDone(s,0,'player1');
+  resolveStack(s);assert.ok(foe.graveyard.includes(land),'without life loss the opponent can discard a land');
+ }
+ {
+  const s=table(),foe=s.players[1],land=put(s,1,forest,'hand'),filler=put(s,1,elf('Hidden Elf'),'hand');
+  const gearhulk=creature('Oildeep Gearhulk','{0}',4,4,"Lifelink, ward {1}\nWhen this creature enters, look at target player's hand. You may choose a card from it. If you do, that player discards that card, then draws a card.");
+  assert.notEqual(kind(gearhulk),'manual');
+  play(s,0,gearhulk);both(s);E.targetDone(s,0,'player1');both(s);
+  assert.ok(s.pending.ids.includes(land.id));const library=foe.library.length;
+  E.lookDone(s,0,[]);assert.equal(foe.library.length,library);assert.ok(foe.hand.includes(land));
+  play(s,0,gearhulk);both(s);E.targetDone(s,0,'player1');both(s);E.lookDone(s,0,[land.id]);
+  assert.ok(foe.graveyard.includes(land));assert.equal(foe.library.length,library-1);
+  assert.ok(foe.hand.includes(filler));
+ }
+ {
+  const s=table(),creature=put(s,1,elf('Cursed',4,4)),victim=put(s,1,elf('Hidden victim'),'hand');
+  const skull=spell('Cracked Skull',"Enchant creature\nWhen this Aura enters, look at target player's hand. You may choose a nonland card from it. That player discards that card.\nWhen enchanted creature is dealt damage, destroy it.",'Enchantment — Aura');
+  assert.notEqual(kind(skull),'manual');
+  play(s,0,skull,creature.id);both(s);E.targetDone(s,0,'player1');both(s);E.lookDone(s,0,[victim.id]);
+  assert.ok(s.players[1].graveyard.includes(victim));
+  play(s,0,spell('Sleep','Tap target creature.'),creature.id);resolveStack(s);assert.ok(s.players[1].field.includes(creature));
+  play(s,0,spell('Spark','Spark deals 1 damage to target creature.'),creature.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(creature));
+ }
+ {
+  const s=table(),x=s.players[0],land=put(s,0,forest,'hand');
+  const moonstone=creature('Moonstone, Harsh Mistress','{0}',3,3,'Flying\nWhenever you discard a card, you may exile that card from your graveyard. If you do, until the end of your next turn, you may play that card.');
+  assert.notEqual(kind(moonstone),'manual');put(s,0,moonstone);
+  play(s,1,demand,'player0');resolveStack(s);
+  assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['exile']);
+  assert.ok(x.exile.includes(land));assert.ok(E.impulsePlayable(s,land,0));
+  const shadow=spell('Shadow of the Goblin','Unreliable Visions — At the beginning of your first main phase, discard a card. If you do, draw a card.\nUndying Vengeance — Whenever you play a land or cast a spell from anywhere other than your hand, this enchantment deals 1 damage to each opponent.','Enchantment');
+  assert.notEqual(kind(shadow),'manual');put(s,0,shadow);const life=s.players[1].life;
+  s.priority=0;E.land(s,0,land.id);resolveStack(s);assert.equal(s.players[1].life,life-1);
+ }
+ {
+  const s=table(),x=s.players[0];
+  const misty=put(s,0,creature('Misty Knight, Hero for Hire','{0}',2,2,"{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn."));
+  assert.notEqual(kind(misty),'manual');lands(s,0,forest,2);
+  put(s,0,elf(),'hand');play(s,1,demand,'player0');resolveStack(s);
+  const second=put(s,0,elf('Second discard'),'hand');
+  const library=x.library.length;E.activate(s,0,misty.id,0,null,null,second.id);resolveStack(s);
+  assert.equal(x.library.length,library-2);assert.ok(x.graveyard.includes(second));
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1],life=foe.life;
+  const malboro=creature('Malboro','{0}',4,4,'Bad Breath — When this creature enters, each opponent discards a card, loses 2 life, and exiles the top three cards of their library.\nSwampcycling {2}');
+  assert.notEqual(kind(malboro),'manual');const victim=put(s,1,elf(),'hand');
+  play(s,0,malboro);resolveStack(s);
+  assert.ok(foe.graveyard.includes(victim));assert.equal(foe.life,life-2);assert.equal(foe.exile.length,3);
+  const aclazotz={name:'Aclazotz, Deepest Betrayal // Temple of the Dead',layout:'transform',type_line:'Legendary Creature — Bat God // Legendary Land',card_faces:[
+   {...creature('Aclazotz, Deepest Betrayal','{0}',4,4,"Flying, lifelink\nWhenever Aclazotz attacks, each opponent discards a card. For each opponent who can't, you draw a card.\nWhenever an opponent discards a land card, create a 1/1 black Bat creature token with flying.\nWhen Aclazotz dies, return it to the battlefield tapped and transformed under its owner's control."),type_line:'Legendary Creature — Bat God'},
+   {name:'Temple of the Dead',type_line:'Legendary Land',oracle_text:'{T}: Add {B}.\n{2}{B}, {T}: Transform this land. Activate only if a player has one or fewer cards in hand and only as a sorcery.'}
+  ]};
+  assert.notEqual(kind(aclazotz),'manual');const god=play(s,0,aclazotz);resolveStack(s);
+  const land=put(s,1,forest,'hand');play(s,0,demand,'player1');resolveStack(s);
+  assert.ok(foe.graveyard.includes(land));assert.equal(x.field.filter(c=>c.token&&c.name.includes('Bat')).length,1);
+  play(s,1,removal,god.id);resolveStack(s);assert.equal(god.face,1);assert.ok(E.isLand(god));assert.ok(god.tapped);
+  god.tapped=false;lands(s,0,swamp,3);s.priority=0;
+  const index=E.support(god).abilities.findIndex(a=>a.effects.some(e=>e.t==='transform'));
+  E.activate(s,0,god.id,index);resolveStack(s);assert.equal(god.face,0);
+ }
+ {
+  const dragon=(name,omen,text)=>({name:name+' // '+omen,layout:'adventure',type_line:'Creature — Dragon // Sorcery — Omen',
+   card_faces:[creature(name,'{0}',3,3,'Flying','Creature — Dragon'),spell(omen,text,'Sorcery — Omen')]});
+  const feral=dragon('Stormshriek Feral','Flush Out','Discard a card. If you do, draw two cards.');
+  const regent=dragon('Bloomvine Regent','Claim Territory','Search your library for up to two basic Forest cards, reveal them, put one onto the battlefield tapped and the other into your hand, then shuffle.');
+  for(const c of [feral,regent])assert.notEqual(kind(c),'manual',c.name);
+  for(const hasFodder of [false,true]){
+   const s=table(),x=s.players[0],fodder=hasFodder&&put(s,0,forest,'hand'),before=x.library.length;
+   const omen=play(s,0,feral,null,{adventure:true});resolveStack(s);
+   assert.ok(x.library.includes(omen));assert.equal(x.library.length,before+1-(hasFodder?2:0));
+   if(fodder)assert.ok(x.graveyard.includes(fodder));
+  }
+  const s=table(),x=s.players[0],dual={name:'Forest Dual',type_line:'Land — Forest Mountain',mana_cost:'',oracle_text:''};
+  x.library=[];const a=put(s,0,forest,'library'),b=put(s,0,forest,'library'),other=put(s,0,dual,'library');
+  const omen=play(s,0,regent,null,{adventure:true});both(s);assert.deepEqual(s.pending.ids,[a.id,b.id]);
+  E.lookDone(s,0,[a.id,b.id]);assert.ok(x.field.includes(a)&&a.tapped);assert.ok(x.hand.includes(b));assert.ok(x.library.includes(other));
+  assert.ok(x.library.includes(omen));
+  s.priority=0;const countered=play(s,0,feral,null,{adventure:true});
+  play(s,1,spell('Negating Spell','Counter target spell.'),countered.id);resolveStack(s);
+  assert.ok(x.graveyard.includes(countered));
+ }
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];

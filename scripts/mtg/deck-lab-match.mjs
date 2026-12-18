@@ -2295,6 +2295,19 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(lastingCast[1]);
    if(r)return {target:null,effects:[{t:'castUntil',r:{...r,text:lastingCast[1]}}]};
   }
+  const privateHand=/^Look at target player['’]s hand\. You may choose (?:a|an) ((?:.+? )?card) from it\. (?:If you do, )?That player discards that card(, then draws a card)?\.$/i.exec(text);
+  if(privateHand){
+   const spec=cardSpec(privateHand[1]);
+   if(spec)return {target:'player',effects:[{t:'revealHand',spec,optional:true,private:true,
+    ...(privateHand[2]?{linkedEffects:[{t:'drawTarget',n:1}]}:{})}]};
+  }
+  const damageHand=/^(CARDNAME deals \d+ damage to target opponent\.) That player reveals their hand\. (You choose .+?)$/i.exec(text);
+  if(damageHand){
+   const hit=effect(damageHand[1]),hand=effects('Target opponent reveals their hand. '+damageHand[2]);
+   if(hit?.target==='opponent'&&hand?.target==='opponent')return {target:'opponent',effects:[hit.e,...hand.effects]};
+  }
+  if(/^Choose target opponent\. If they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card\. Otherwise, they discard a card\.$/i.test(text))
+   return {target:'opponent',effects:[{t:'lifeLossDiscard'}]};
   const hand=/^Target (opponent|player) reveals their hand\. You (choose|may choose) (?:a|an) (.+? card) from it(?:\. (?:If you do, )?(?:That player discards (?:that card|it)|They discard (?:that card|it)|Exile that card)| and exile that card)\./i.exec(text);
   if(hand){
    const spec=cardSpec(hand[3].replace(/^noncreature, nonland /i,'noncreature nonland '));
@@ -2532,6 +2545,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(spec&&after&&!after.target&&result&&!result.target)
     return {target:null,effects:[{t:'discard',n:num(amount),who:'self',afterDiscard:after.effects,discardReward:{spec,effects:result.effects}}]};
   }
+  const conditionalDiscardDraw=/^Discard a card\. If you do, draw (a|one|two|three|\d+) cards?\.$/i.exec(text);
+  if(conditionalDiscardDraw)return {target:null,effects:[{t:'discard',who:'self',n:1,afterDiscard:[],
+   discardReward:{spec:cardSpec('card'),effects:[{t:'draw',n:num(conditionalDiscardDraw[1])}]}}]};
+  if(/^Draw a card for each card you['’]ve discarded this turn\.$/i.test(text))
+   return {target:null,effects:[{t:'draw',n:COUNT,countSpec:{measure:'turn-discards'}}]};
+  const groupBanish=/^Each opponent discards a card, loses (\d+) life, and exiles the top (one|two|three|\d+) cards of their library\.$/i.exec(text);
+  if(groupBanish)return {target:null,effects:[{t:'discard',n:1,who:'opponents'},{t:'drain',n:Number(groupBanish[1])},{t:'exileTop',n:num(groupBanish[2])}]};
   const discardShort=/^Each opponent discards (?:a|one) card\. For each opponent who can['’]t, you draw a card\.?$/i.exec(text);
   if(discardShort)return {target:null,effects:[{t:'discard',n:1,who:'opponents',drawShort:true}]};
   const playerLoot=/^Target player draws (one|two|three|four|\d+) cards?, then discards (a|one|two|three|four|\d+) cards?\.?$/i.exec(text);
@@ -3020,8 +3040,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Exile (?:another target|target other) nonland permanent\. If you controlled it, return it to the battlefield tapped\. Otherwise, its controller creates a 2\/2 white and blue Detective creature token\.?$/i.test(text))
    return {target:permanentTarget('other nonland permanent'),effects:[{t:'blink',tapped:true,ifControlled:true,
     otherwise:{t:'tokens',n:1,p:2,q:2,name:'Detective',color:'white blue',kw:[]}}]};
-  if(/^Search your library for up to two Forest cards and reveal them\. Put one of them onto the battlefield tapped and the other into your hand, then shuffle\.?$/i.test(text))
-   return {target:null,effects:[{t:'search',n:2,to:'split',type:'Forest',reveal:true}]};
+  const splitForest=/^Search your library for up to two (basic )?Forest cards(?: and reveal them\. Put one of them|, reveal them, put one) onto the battlefield tapped and the other into your hand, then shuffle\.?$/i.exec(text);
+  if(splitForest)return {target:null,effects:[{t:'search',n:2,to:'split',type:'Forest',basic:!!splitForest[1],reveal:true}]};
   const storedColor=/^Add (\w+) mana of any one color\. Until end of turn, you don['’]t lose this mana as steps and phases end\.?$/i.exec(text);
   if(storedColor&&num(storedColor[1])>0)return {target:null,effects:[{t:'addCount',chooseAmount:num(storedColor[1]),keep:true}]};
   const landReplacement=/^Destroy target nonbasic land an opponent controls\. (?:Its controller|That land['’]s controller|That player)( may)? search(?:es)? their library for a basic land card, puts? it onto the battlefield( tapped)?( with a stun counter on it)?, then shuffles?\.?(?: (.+))?$/i.exec(text);
@@ -3341,6 +3361,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^you['’]ve activated a loyalty ability this turn$/i.test(text))return {kind:'turnFlag',flag:'loyaltyUsedTurn'};
   if(/^a face-down creature entered the battlefield under your control this turn$/i.test(text))return {kind:'turnFlag',flag:'faceDownEnteredTurn'};
   if(/^a permanent was returned to your hand from the battlefield this turn$/i.test(text))return {kind:'turnFlag',flag:'bouncedHomeTurn'};
+  if(m=/^a player has (one|two|three|\d+) or fewer cards in hand$/i.exec(text))
+   return {kind:'handLimit',anyPlayer:true,n:num(m[1])};
   if(m=/^you have fewer than (two|three|four|five|six|seven) cards in hand$/i.exec(text))return {kind:'handLimit',n:num(m[1])-1,minimum:false};
   if(/^you sacrificed one or more permanents this turn$/i.test(text))return {kind:'sacrificedThisTurn',type:'permanent'};
   if(/^CARDNAME attacked this combat$/i.test(text))return {kind:'selfAttacked'};
@@ -4024,6 +4046,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects('Put '+COUNT+' +1/+1 counters on '+m[2]+'.');
    if(r)return hook({on:'spellManaValue',kind,r:{...r,effects:r.effects.map(e=>({...e,eventAmount:true})),text:line}});
   }
+  if(m=/^Whenever you play a land or cast a spell from anywhere other than your hand, (.+)$/.exec(line)){
+   const r=effects(m[1]);
+   if(r)return hook({on:'playedOutsideHand',r:{...r,text:line}});
+  }
+  if(m=/^Whenever an opponent discards an? (land|creature|artifact) card, (.+)$/.exec(line)){
+   const r=effects(m[2]);
+   if(r&&!r.target)return hook({on:'discardWatch',opponent:true,spec:cardSpec(m[1]+' card'),r:{...r,text:line}});
+  }
+  if(/^Whenever you discard a card, you may exile that card from your graveyard\. If you do, until the end of your next turn, you may play that card\.$/.test(line))
+   return hook({on:'discardWatch',permission:'nextEnd',text:line});
   if(m=/^Whenever you play a land from exile or cast a spell from exile, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r)return hook({on:'playedFromExile',r:{...r,text:line}});
   }
@@ -4450,7 +4482,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // exile and the permanent can be cast from there.
   if(c.layout==='adventure'&&c.card_faces?.length===2&&c.card_faces[1].type_line!==undefined){const A=support(faceCard(c,0)),B=support(faceCard(c,1));
    if(A.kind==='manual'||B.kind==='manual')return manual('Rules text not automated yet',(A.kind==='manual'?A:B).line||(A.kind==='manual'?A:B).reason,A.kind==='manual'?{...A,kind:'manual'}:{kw:A.kw,mana:A.mana,lords:A.lords,unknown:B.unknown||[B.line]});
-   return {...A,__faces:true,adventure:{...B,isAdventure:true,advCost:c.card_faces[1].mana_cost,advName:c.card_faces[1].name}};}
+   return {...A,__faces:true,adventure:{...B,isAdventure:true,isOmen:/\bOmen\b/.test(c.card_faces[1].type_line),advCost:c.card_faces[1].mana_cost,advName:c.card_faces[1].name}};}
   // DOUBLE-FACED: a transforming card plays its front and turns over when its text says so; a modal card is played
   // as either face. Both faces must be understood.
   if((c.layout==='transform'||c.layout==='modal_dfc')&&c.card_faces?.length===2&&c.card_faces[1].type_line!==undefined){const A=support(faceCard(c,0)),B=support(faceCard(c,1));
@@ -4818,6 +4850,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=new RegExp('^Mayhem(?: '+COST+')?$').exec(l)){extra.mayhem=mm[1]??'';return false;}
    if(mm=/^When CARDNAME enters(?: the battlefield)?, if it was cast from your graveyard, (.+)$/.exec(l)){
     const r=effects(mm[1].replace(/^attach it to /i,'Attach CARDNAME to '));if(r){extra.graveCastArrival={...r,text:l};return false;}
+   }
+   if(/^When CARDNAME dies, return it to the battlefield tapped and transformed under its owner['’]s control\.$/.test(l)){
+    extra.selfDeathReturn={tapped:true,face:1,text:l};return false;
    }
    if(mm=/^When CARDNAME dies, if it had an? ([a-z-]+) counter on it, return it to the battlefield with one fewer \1 counter on it at the beginning of the next end step\.$/.exec(l)){
     extra.selfDeathReturn={delayedCounter:mm[1],text:l};return false;
@@ -5798,6 +5833,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
       if(protectedKw){playerAura.push({on:'protection',kw:protectedKw});continue;}
      }
      if(aura&&/^Whenever enchanted creature deals damage, you gain that much life\.$/.test(line)){damageLife=true;continue;}
+     if(aura&&/^When enchanted creature is dealt damage, destroy it\.$/.test(line)){
+      attachmentRules.destroyOnDamage=line;continue;
+     }
      if(aura&&/^When enchanted creature becomes tapped or is dealt damage, destroy it\.$/.test(line)){
       attachmentRules.destroyOnTapOrDamage=line;continue;
      }
@@ -5832,7 +5870,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
     if(unknown.length)return manual('Rules text not automated yet',unknown[0],{kw,unknown,bonus});
-    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,playerAura,hooks:attachmentRules.hooks,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage};
+    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,playerAura,hooks:attachmentRules.hooks,destroyOnDamage:attachmentRules.destroyOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage};
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Role|Cartouche/.test(type))return manual('Card type not automated yet');
    const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null,pain=null,filt=null,orchard=false,oneColor=false;
@@ -8423,7 +8461,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function attachedTapOrDamage(s,victim,damage){
   if(!isOn(s,victim))return;
   for(const [p,x] of s.players.entries())for(const source of x.field){
-   const text=source.attachedTo===victim.id&&support(source).destroyOnTapOrDamage;
+   const prof=support(source),text=source.attachedTo===victim.id&&(prof.destroyOnTapOrDamage||damage&&prof.destroyOnDamage);
    if(!text)continue;
    const r={text,effects:[{t:'destroy',eventSubject:true,subjectId:victim.id,subjectEntry:victim.entrySerial}]};
    if(damage)damageTrigger(s,p,source,'attachment-tap-or-damage',1,r,victim);
@@ -8867,6 +8905,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(fromHand&&/(?:Instant|Sorcery)/.test(spellTypes(c))&&cardColors(c).length>1)
    for(const f of x.field)if(support(f).plotHandSpells)
     queueRulesTrigger(s,p,f,{text:'Plot this spell as it resolves.',effects:[{t:'markPlotOnResolve',spell:c.id}]});
+  if(fromZone!=='hand')for(const {f,h} of hooksOf(x,'playedOutsideHand'))queueRulesTrigger(s,p,f,h.r);
   if(fromZone==='exile')for(const {f,h} of hooksOf(x,'playedFromExile'))queueRulesTrigger(s,p,f,h.r);
   for(const f of x.field.slice())for(const r of support(f).castTriggers||[]){
    const nth=r.kind==='instant-sorcery'?x.isCasts:x.spellsCast;
@@ -9065,11 +9104,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function botDiscard(x,n){const lands=x.field.filter(isLand).length;return x.hand.slice().sort((a,b)=>(isLand(a)?(lands>=5?99:-1):Number(b.cmc||0))-(isLand(b)?(lands>=5?99:-1):Number(a.cmc||0))).slice(0,n).map(c=>c.id).reverse();}
  function conniveDone(s,me,g){if(me&&g&&!isLand(g)&&isOn(s,me)){addCounters(s,me,{'+1/+1':1});log(s,me.name+' gets a +1/+1 counter.');}}
  function doDiscard(s,q,ids){
-  const x=s.players[q];let discarded=0;
+  const x=s.players[q],discardedCards=[];
   for(const id of ids){
    const i=x.hand.findIndex(c=>c.id===id);if(i<0)continue;
-   discarded++;
    const [c]=x.hand.splice(i,1),profile=support(c),cost=profile.madness;
+   discardedCards.push(c);
    for(const h of profile.hooks||[])if(h.on==='selfDiscard')(s.tapTriggers||=[]).push({p:q,source:c,r:h.r});
    if(!cost){
     placeInGraveyard(s,x,[c]);
@@ -9079,12 +9118,20 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    x.exile.push(c);
    (s.tapTriggers||=[]).push({p:q,source:{id:c.id,name:c.name},r:{text:'Madness '+cost,effects:[{t:'revealCast',kind:'madness',card:c.id,costOverride:cost}]}});
   }
+  const discarded=discardedCards.length;
   if(!discarded)return;
   x.discardCount=(x.discardedTurn===s.turn?x.discardCount||0:0)+discarded;
   x.discardedTurn=s.turn;
   for(let i=0;i<discarded;i++)playerEvent(s,'discard',q,1);
   playerEvent(s,'discard',q,discarded,{batch:true});
   log(s,(q?who(s,q)+' discards ':'You discard ')+discarded+' card'+(discarded===1?'':'s')+'.');
+  for(const [seat,player] of s.players.entries())if(!player.eliminated)
+   for(const {f,h} of hooksOf(player,'discardWatch'))if(!!h.opponent===(seat!==q))
+    for(const card of discardedCards){
+     if(h.spec&&!cardMatchesSpec(card,h.spec)||h.permission&&!x.graveyard.includes(card))continue;
+     const r=h.permission?{text:h.text,effects:[{t:'exileDeath',id:card.id,owner:q,entry:card.graveEntry,permission:h.permission}]}:h.r;
+     (s.tapTriggers||=[]).push({p:seat,source:f,r});
+    }
   for(const {f,h} of hooksOf(x,'discardCounters'))
    (s.tapTriggers||=[]).push({p:q,source:f,r:{text:h.text,effects:[{t:'discardCounters',n:discarded,entry:f.entrySerial}]}});
 
@@ -9507,7 +9554,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(away.length>1||!L.optional&&!away.length)throw Error('Choose one revealed card.');
    s.pending=null;
    const chosen=away.length&&revealHandChoice(s,L.victim,away[0],L.exile);
-   const linked=chosen&&evidenceManaValue(chosen)<=L.linkedMax?L.linkedEffects:[];
+   const linked=chosen&&L.linkedEffects&&(L.linkedMax==null||evidenceManaValue(chosen)<=L.linkedMax)?L.linkedEffects:[];
    apply(s,p,L.source,[...linked,...L.rest],L.target);check(s);return;
   }
   if(L.mode==='entryChoice'||L.mode==='devour'){
@@ -9820,6 +9867,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(rule.evidence&&!validEvidence(s,p,card,ids,rule.evidence))throw Error('Choose evidence cards other than the card returning.');
   removeFromGraveyard(s,owner,[card]);owner.exile.push(card);
   log(s,card.name+' is exiled.');
+  if(rule.permission)grantExilePlay(s,p,card,{duration:rule.permission},source);
   if(rule.evidence){
    exileEvidence(s,p,ids);evidenceTriggers(s,p);
    owner.exile.splice(owner.exile.indexOf(card),1);
@@ -10219,6 +10267,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.creatureEntryCounters&&isCreature(c))addCounters(s,c,e.creatureEntryCounters);
   if(e.loseAbilities)c.returnAbilityLoss=true;
   if(e.subtype)c.permSubtypes=[...(c.permSubtypes||[]),e.subtype];
+  if(e.face===1&&c.layout==='transform'&&c.card_faces?.[1])c.face=1;
   if(e.haste)c.reanimatedHaste=true;
   s.players[p].field.push(c);log(s,c.name+' returns to the battlefield.');entered(s,p,c);
   if(e.animateVehicle&&/\bVehicle\b/.test(c.type_line||''))animateArtifact(s,c,{});
@@ -10908,16 +10957,22 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'viewHand',controller:p,ids:[],revealed:s.players[tp].hand.slice(),
      name:source.name,source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
    }
+   if(e.t==='lifeLossDiscard'){
+    if(tp===null)continue;
+    const next=s.players[tp].lifeLostTurn===s.turn?{t:'revealHand',spec:cardSpec('nonland card')}:{t:'discard',who:'target',n:1};
+    apply(s,p,source,[{...next,slot:e.slot},...list.slice(i+1)],allTargets);
+    return;
+   }
    if(e.t==='revealHand'){
     if(tp===null)continue;
     const hand=s.players[tp].hand;
-    log(s,(tp?who(s,tp)+' reveals ':'You reveal ')+(hand.length?hand.map(c=>c.name).join(', '):'an empty hand')+'.');
+    if(!e.private)log(s,(tp?who(s,tp)+' reveals ':'You reveal ')+(hand.length?hand.map(c=>c.name).join(', '):'an empty hand')+'.');
     const eligible=hand.filter(c=>e.spec?cardMatchesSpec(c,e.spec):cardMatchesSpec(c,cardSpec(e.filter+' card')));
     if(!eligible.length)continue;
     if(s.mode==='bot'&&p===1){
      const best=eligible.slice().sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))[0];
      const chosen=revealHandChoice(s,tp,best.id,e.exile);
-     if(chosen&&evidenceManaValue(chosen)<=e.linkedMax){apply(s,p,source,[...e.linkedEffects,...list.slice(i+1)],allTargets);return;}
+     if(chosen&&e.linkedEffects&&(e.linkedMax==null||evidenceManaValue(chosen)<=e.linkedMax)){apply(s,p,source,[...e.linkedEffects,...list.slice(i+1)],allTargets);return;}
      continue;
     }
     s.pending={kind:'look',mode:'revealHand',controller:p,ids:eligible.map(c=>c.id),revealed:hand.slice(),victim:tp,
@@ -12679,6 +12734,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   log(s,(p?who(s,p)+' plays ':'You play ')+c.name+(c.tapped?' (tapped).':'.'));
   entered(s,p,c);ascend(s,p);check(s);
   if(from===x.graveyard&&prof.graveEntry)queueRulesTrigger(s,p,c,prof.graveEntry);
+  if(from!==x.hand)for(const {f,h} of hooksOf(x,'playedOutsideHand'))queueRulesTrigger(s,p,f,h.r);
   if(from===exile)for(const {f,h} of hooksOf(x,'playedFromExile'))queueRulesTrigger(s,p,f,h.r);
   if(prof.kind==='manual'&&prof.pause)pause(s,c,p,'field');}
  // A permanent enters: its own "enters" effects, a targeted "enters" trigger, and other permanents' "whenever another
@@ -12805,7 +12861,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'opponentMonarch': return s.players.some(y=>y!==x&&y.monarch&&!y.eliminated);
    case 'lifeLimit': return cond.minimum?x.life>=cond.n:x.life<=cond.n;
    case 'thatHandMax': return !!s.players[that]&&!s.players[that].eliminated&&s.players[that].hand.length<=cond.n;
-   case 'handLimit': return cond.minimum?x.hand.length>=cond.n:x.hand.length<=cond.n;
+   case 'handLimit': return cond.anyPlayer?s.players.some(y=>!y.eliminated&&y.hand.length<=cond.n):
+    cond.minimum?x.hand.length>=cond.n:x.hand.length<=cond.n;
    case 'opponentLimit': return s.players.some(y=>{
     if(y===x||y.eliminated)return false;
     const value=cond.poison?y.poison||0:y.life;
@@ -13627,15 +13684,21 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }else log(s,'Target is no longer legal; '+c.name+' does not resolve.');
    c.xPaid=0;delete c.colorChanges;
    if(prof.isOverload||prof.isAwaken||prof.fused||prof.strivePaid!=null)delete c.abilityProfile;
-   const adv=!!prof.isAdventure;
-   if(adv){delete c.abilityProfile;c.onAdventure=!item.countered;log(s,c.name+' goes on an adventure (cast the creature from exile later).');}
+   const adv=!!prof.isAdventure,omen=adv&&prof.isOmen;
+   if(adv){
+    delete c.abilityProfile;
+    if(!omen){c.onAdventure=!item.countered;log(s,c.name+' goes on an adventure (cast the creature from exile later).');}
+   }
    c.face=0;
    if(!cipher&&resolved&&item.buyback&&!item.flashback&&!adv){
     owner.hand.push(c);log(s,c.name+' returns to '+(p?'its owner’s':'your')+' hand (buyback).');
+   }else if(!cipher&&omen&&resolved){
+    owner.library=shuffled(item.copy?owner.library:[...owner.library,c],()=>shuffleRandom(s));
+    log(s,item.copy?'The Omen copy shuffles its owner’s library.':c.name+' is shuffled into its owner’s library.');
    }else if(!cipher&&!item.copy){
     const rebound=item.rebound&&resolved;
     if(rebound)c.reboundAt=(s.players[p].turnsTaken||0)+1;
-    if(item.flashback||adv||rebound||item.graveyardExile||zone==='exile'||resolved&&prof.paradigm)owner.exile.push(c);
+    if(item.flashback||adv&&!omen||rebound||item.graveyardExile||zone==='exile'||resolved&&prof.paradigm)owner.exile.push(c);
     else if(resolved&&!zone&&item.plotOnResolve){owner.exile.push(c);markPlotted(s,c.owner??p,c);}
     else if(zone==='library'){owner.library=shuffled([...owner.library,c],()=>shuffleRandom(s));log(s,c.name+' is shuffled into its owner’s library.');}
     else placeInGraveyard(s,owner,[c]);
