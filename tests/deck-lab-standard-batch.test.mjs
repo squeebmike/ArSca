@@ -1649,4 +1649,28 @@ for(const left of [false,true]){
   assert.throws(()=>E.cast(s,0,elf.id,null,[src.id]));
   E.cast(s,0,ele.id,null,[src.id]);both(s);assert.ok(x.field.includes(ele));}
 }
+
+// Noncombat damage to an opponent: Massacre Girl, Master of Barbs, Niv-Mizzet; combat damage doesn't count. (2026-12-18)
+{
+ const girl=creature('Massacre Girl, Most Wanted','{3}{B}{B}',4,4,'Whenever an opponent is dealt noncombat damage, put a +1/+1 counter on CARDNAME.','Legendary Creature — Human Assassin');
+ const barbs=creature('Master of Barbs','{2}{R}',2,2,'Whenever one or more opponents are dealt noncombat damage, creatures you control get +1/+0 until end of turn.','Creature — Human Warrior');
+ const niv=creature('Niv-Mizzet, Visionary','{4}{U}{R}',5,5,'Flying\nYou have no maximum hand size.\nWhenever a source you control deals noncombat damage to an opponent, you draw that many cards.','Legendary Creature — Dragon Wizard');
+ [girl,barbs,niv].forEach(auto);
+ const shock=n=>({name:'Shock '+n,type_line:'Instant',mana_cost:'{0}',oracle_text:'Shock '+n+' deals 2 damage to each opponent.'});
+ {const s=table(),x=s.players[0],g=put(s,0,girl),b=put(s,0,barbs),v=put(s,0,niv),hand=x.hand.length;
+  const spell=put(s,0,shock(1),'hand');E.cast(s,0,spell.id);both(s);while(s.stack.length)both(s);E.check(s);
+  assert.equal(s.players[1].life,18);
+  assert.equal(g.counters?.['+1/+1'],1,'Massacre Girl got a counter');
+  assert.equal(E.pw(b),3,'Master of Barbs pumped');
+  assert.equal(x.hand.length,hand+2,'Niv-Mizzet drew that many (2)');}
+ // The opponent's own burn on us doesn't count, and neither does our combat damage.
+ {const s=table(),x=s.players[0],g=put(s,0,girl),hand=x.hand.length;
+  const theirs=put(s,1,shock(2),'hand');s.priority=1;E.cast(s,1,theirs.id);both(s);while(s.stack.length)both(s);
+  assert.equal(x.life,18);assert.equal(g.counters?.['+1/+1']||0,0);
+  const v=put(s,0,niv);const a=put(s,0,creature('Attacker','{1}',3,3));
+  while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);
+  for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
+  assert.equal(s.players[1].life,17,'combat damage dealt');assert.equal(g.counters?.['+1/+1']||0,0,'combat damage is not noncombat');
+  assert.equal(x.hand.length,hand,'Niv-Mizzet drew nothing from combat');}
+}
 console.log('deck-lab standard batch ok');
