@@ -4222,6 +4222,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=eventEffects(m[2].replace(/\b(it)\b(?= deals | gets | gains |\.$)/gi,'CARDNAME')),min=m[1]?num(m[1]):0;
    if(r&&(!m[1]||min>0))return hook({on:'receivedDamage',...(min?{min}:{}),r:{...r,text:line}});
   }
+  // Noncombat damage to an opponent: "Whenever an opponent is dealt noncombat damage, …" (each opponent),
+  // "Whenever one or more opponents are dealt noncombat damage, …" (once per damage event),
+  // "Whenever a source you control deals noncombat damage to an opponent, you draw that many cards." (2026-12-18)
+  if(m=/^Whenever (an opponent is|one or more opponents are) dealt noncombat damage, (.+)$|^Whenever a source you control deals noncombat damage to an opponent, (.+)$/.exec(line)){
+   const r=eventEffects(m[2]||m[3]);
+   if(r&&!r.target)return hook({on:'oppNoncombat',own:!!m[3],batch:/one or more/.test(m[1]||''),r:{...r,text:line}});
+  }
   if(m=/^Whenever CARDNAME deals (combat )?damage to (a creature|a player|an opponent), (.+)$/.exec(line)){
    const r=eventEffects(m[3].replace(/^that player /i,'That player ').replace(m[2]==='a creature'?/^$/:/ counters on it\.$/,' counters on CARDNAME.'),m[2]==='a creature');
    if(r)return hook({on:'dealtDamage',combat:!!m[1],kind:m[2],r:{...r,text:line}});
@@ -8449,6 +8456,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(!ids.includes(id))ids.push(id);
    x.sourcesDealtDamage={turn:s.turn,ids};
   }
+  {const seat=s.players.indexOf(target);
+   if(seat>=0&&!combat)for(const [q,y] of s.players.entries())if(q!==seat&&!y.eliminated)for(const f of y.field)
+    for(const [i,h] of (support(f).hooks||[]).entries())if(h.on==='oppNoncombat'&&(!h.own||p===q))
+     damageTrigger(s,q,f,'opp-noncombat-'+i,n,h.r,null,h.batch?null:seat);}
   if(c){
    const prof=support(c),seat=s.players.indexOf(target);
    if(seat>=0)for(const h of prof.hooks||[])if(h.on==='damageToPlayer'&&(!h.opponent||p!==seat)&&(!h.combat||combat))
