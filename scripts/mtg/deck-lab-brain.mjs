@@ -182,20 +182,24 @@ const Brain=(()=>{
 
  // ---- Search: try each candidate in many reshuffled copies ---------------------------------------
  // Common random numbers: copy k uses the same reshuffle for every candidate, so they are compared fairly.
- function search(s,p,{samples=8,horizon=4,budgetMs=1500,seed=1}={}){
+ // Successive halving: every move gets a few simulated games, then the weaker half is dropped and the
+ // survivors get more, so the thinking time goes to the moves that matter. The engine's own play always
+ // stays in the comparison. Copy k uses the same reshuffle for every move, so they are compared fairly.
+ function search(s,p,{samples=8,horizon=4,budgetMs=1500,seed=1,keep='bot'}={}){
   const list=candidates(s,p);if(list.length<2)return {best:list[0]||null,scored:list.map(c=>({...c,score:0,n:0}))};
   const started=now(),limit=s.turn+horizon,scored=list.map(c=>({...c,total:0,n:0,bad:0}));
-  for(let k=0;k<samples;k++){
-   for(const c of scored){
-    const r=rng(seed*7919+k*104729+s.turn);
-    const t=determinize(copy(s),p,r);
-    try{c.run(t);}catch{c.bad++;continue;}
-    const done=rollout(t,limit);if(!done){c.bad++;continue;}
-    c.total+=evaluate(done,p);c.n++;
-   }
-   if(k>=1&&now()-started>budgetMs)break;
+  let alive=scored,k=0;const round=Math.max(2,Math.ceil(samples/3));
+  const play=(c,k)=>{const r=rng(seed*7919+k*104729+s.turn),t=determinize(copy(s),p,r);try{c.run(t);}catch{c.bad++;return;}const done=rollout(t,limit);if(!done){c.bad++;return;}c.total+=evaluate(done,p);c.n++;};
+  while(alive.length&&k<samples*3){
+   for(let j=0;j<round;j++,k++)for(const c of alive)play(c,k);
+   for(const c of alive)c.score=c.n?c.total/c.n:-2;
+   if(now()-started>budgetMs||alive.length<=2&&k>=samples)break;
+   const sorted=[...alive].filter(c=>c.n>0).sort((a,b)=>b.score-a.score),half=sorted.slice(0,Math.max(2,Math.ceil(sorted.length/2)));
+   const base=alive.find(c=>c.kind===keep);if(base&&!half.includes(base))half.push(base);
+   alive=half;
   }
-  for(const c of scored)c.score=c.n?c.total/c.n:-2;
+  for(const c of scored)if(c.score==null)c.score=c.n?c.total/c.n:-2;
+  // Compare on equal footing: a move dropped early is ranked by what it showed before it was dropped.
   const valid=scored.filter(c=>c.n>0).sort((a,b)=>b.score-a.score);
   return {best:valid[0]||null,scored:valid};
  }
@@ -210,7 +214,7 @@ const Brain=(()=>{
  function botStep(s,level){
   if(level!=='elite'||!eliteMoment(s))return E.bot(s);
   const seed=(s.turn*131+(s.decisions||0)*17+s.players[1].hand.length)>>>0;
-  const {best,scored}=search(s,1,{samples:10,horizon:5,budgetMs:1200,seed});
+  const {best,scored}=search(s,1,{samples:12,horizon:5,budgetMs:1800,seed});
   // Keep the engine's own play unless another move is clearly better across the simulated games.
   const base=scored.find(c=>c.kind==='bot');
   if(!best||best.kind==='bot'||base&&best.score-base.score<0.06)return E.bot(s);

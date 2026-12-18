@@ -16,6 +16,7 @@ on:
       - scripts/mtg/deck-lab-house-decks.mjs
       - scripts/mtg/deck-lab-brain.mjs
       - scripts/mtg/deck-lab-coach.mjs
+      - scripts/mtg/deck-lab-quickplay.mjs
       - scripts/mtg/deck-lab-table-tools.mjs
       - scripts/mtg/deck-lab-online.mjs
       - scripts/mtg/deck-lab-room.mjs

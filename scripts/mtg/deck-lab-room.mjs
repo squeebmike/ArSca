@@ -13,7 +13,7 @@ export class DeckLabRoom extends DurableObject{
   try{
    const path=new URL(request.url).pathname;
    if(path==='/create'){
-    const b=await boundedJson(request);if(!['rules','table'].includes(b.mode)||!roomEngine.FORMATS[b.format||'casual'])return json({error:'Choose a valid format and room mode.'},400);
+    const b=await boundedJson(request);if(b.mode!=='rules'||!roomEngine.FORMATS[b.format||'casual'])return json({error:'Choose a valid format and room mode.'},400);
     const capacity=b.capacity??2;if(!ROOM_SEATS.includes(capacity)||capacity>2&&!roomEngine.isCommanderFormat(b.format))return json({error:'Rooms for more than two players require a Commander format.'},400);
     const cards=await verifiedRoomDeck(b.cards);const hostKey=token(),invite=token(),hostHash=await digest(hostKey),inviteHash=await digest(invite);const invites=[invite,...Array.from({length:capacity-2},()=>token())],inviteHashes=await Promise.all(invites.map(digest));
     let r={revision:0,mode:b.mode,format:b.format||'casual',expiresAt:Date.now()+ROOM_TTL,players:[{keyHash:hostHash,name:'Host',cards:null},...Array(capacity-1).fill(null)],inviteHash,inviteHashes,state:null};
