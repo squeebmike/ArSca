@@ -1323,6 +1323,98 @@ for(const keep of [false,true]){
  assert.ok(x.field.includes(sprinter));assert.equal(sprinter.counters['+1/+1'],1);
 }
 
+// As-it-turns-face-up counters apply without a trigger and also apply to a face-up arrival.
+for(const faceDown of [true,false]){
+ const s=table();lands(s,0,forest,8);lands(s,0,plains,1);
+ put(s,0,elf('Other creature'));put(s,0,elf('Second creature'));put(s,1,elf('Opponent'));
+ const warden=put(s,0,creature('Crowd-Control Warden','{3}{G}{W}',4,4,
+  'As this creature enters or is turned face up, put X +1/+1 counters on it, where X is the number of other creatures you control.\nDisguise {3}{G/W}{G/W}','Creature — Centaur Soldier'),'hand');
+ E.cast(s,0,warden.id,null,null,{faceDown});both(s);
+ if(faceDown){
+  assert.equal(warden.counters?.['+1/+1'],undefined);
+  E.turnFaceUp(s,0,warden.id);assert.equal(s.stack.length,0);
+ }
+ assert.equal(warden.counters['+1/+1'],2);
+}
+
+{
+ const s=table();lands(s,0,plains,6);
+ const ally=put(s,0,elf('Tapped friendly creature'),'field',{tapped:true});
+ const foe=put(s,1,elf('Tapped opponent'),'field',{tapped:true});
+ const essence=put(s,0,creature('Essence of Antiquity','{3}{W}{W}',1,10,
+  'Disguise {2}{W}\nWhen this creature is turned face up, creatures you control gain hexproof until end of turn. Untap them.',
+  'Artifact Creature — Golem'),'hand');
+ E.cast(s,0,essence.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,essence.id);both(s);
+ assert.equal(ally.tapped,false);assert.ok(E.has(ally,'hexproof'));
+ assert.equal(foe.tapped,true);assert.equal(E.has(foe,'hexproof'),false);
+}
+
+// The Gatekeeper uses who controlled the target at resolution, separately from ownership.
+for(const ours of [true,false]){
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,plains,5);
+ const target=put(s,ours?0:1,elf('Gatekeeper target'),'field',{owner:ours?1:0});
+ const gate=put(s,0,creature('Unyielding Gatekeeper','{1}{W}',3,2,
+  'Disguise {1}{W}\nWhen this creature is turned face up, exile another target nonland permanent. If you controlled it, return it to the battlefield tapped. Otherwise, its controller creates a 2/2 white and blue Detective creature token.',
+  'Creature — Elephant Cleric'),'hand');
+ E.cast(s,0,gate.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,gate.id);assert.ok(!s.pending.ids.includes(gate.id));
+ E.targetDone(s,0,target.id);both(s);
+ if(ours){assert.ok(x.field.includes(target));assert.equal(target.owner,1);assert.equal(target.tapped,true);}
+ else{assert.ok(x.exile.includes(target));assert.ok(y.field.some(c=>c.token&&c.name==='Detective token'));}
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,8);
+ const bloom=put(s,0,creature('Flourishing Bloom-Kin','{1}{G}',0,0,
+  'This creature gets +1/+1 for each Forest you control.\nDisguise {4}{G}\nWhen this creature is turned face up, search your library for up to two Forest cards and reveal them. Put one of them onto the battlefield tapped and the other into your hand, then shuffle.',
+  'Creature — Plant Elemental'),'hand');
+ const reveal=put(s,0,{name:'Forest dual land',type_line:'Land — Forest Island',oracle_text:'{T}: Add {G} or {U}.'},'library');
+ const basic=x.library[0];
+ E.cast(s,0,bloom.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,bloom.id);both(s);assert.equal(s.pending?.mode,'search');
+ E.lookDone(s,0,[reveal.id,basic.id]);assert.ok(x.field.includes(reveal));assert.equal(reveal.tapped,true);
+ assert.ok(x.hand.includes(basic));
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,6);
+ const branch=put(s,0,{name:'Branch of Vitu-Ghazi',type_line:'Land',oracle_text:
+  "{T}: Add {C}.\nDisguise {3}\nWhen this land is turned face up, add two mana of any one color. Until end of turn, you don't lose this mana as steps and phases end."},'hand');
+ E.cast(s,0,branch.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,branch.id);both(s);E.lookDone(s,0,['U']);
+ assert.ok(E.isLand(branch));assert.deepEqual(x.pool.map(m=>m.cols),[['U'],['U']]);
+ toCombat(s);assert.equal(x.pool.length,2);assert.ok(x.pool.every(m=>m.keepTurn===s.turn));
+}
+
+// A face-up Detective qualifies for both Detective abilities, while Cryptid's arrival trigger is separate.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,4);
+ const enforcer=put(s,0,creature('Perimeter Enforcer','{1}{W}',1,1,
+  'Flying, lifelink\nWhenever another Detective you control enters and whenever a Detective you control is turned face up, this creature gets +1/+1 until end of turn.',
+  'Creature — Human Detective'));
+ const cryptid=put(s,0,creature('Cryptid Inspector','{2}{G}',2,3,
+  'Vigilance\nWhenever a face-down permanent you control enters and whenever this creature or another permanent you control is turned face up, put a +1/+1 counter on this creature.',
+  'Creature — Elf Warrior'));
+ const hidden=put(s,0,creature('Test Detective','{1}{G}',2,2,'Disguise {G}','Creature — Human Detective'),'hand');
+ E.cast(s,0,hidden.id,null,null,{faceDown:true});both(s);both(s);
+ assert.equal(cryptid.counters['+1/+1'],1);assert.equal(E.pw(enforcer),1);
+ E.turnFaceUp(s,0,hidden.id);assert.equal(s.stack.length,2);
+ both(s);both(s);assert.ok(x.field.includes(hidden));
+ assert.equal(cryptid.counters['+1/+1'],2);assert.equal(E.pw(enforcer),2);
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,mountain,4);
+ put(s,0,creature('Pyrotechnic Performer','{1}{R}',3,2,
+  'Disguise {R}\nWhenever this creature or another creature you control is turned face up, that creature deals damage equal to its power to each opponent.',
+  'Creature — Lizard Assassin'));
+ const hidden=put(s,0,creature('Damage source','{1}{R}',4,4,'Lifelink\nDisguise {R}'),'hand');
+ E.cast(s,0,hidden.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,hidden.id);assert.equal(y.life,20);both(s);
+ assert.equal(y.life,16);assert.equal(x.life,24);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];

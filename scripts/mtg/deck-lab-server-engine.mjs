@@ -2953,6 +2953,15 @@ export function createDeckLabServerEngine(){
    const target=permanentTarget(landExile[1]);
    if(target)return {target,effects:[{t:'exileWithBasicSearch'}]};
   }
+  if(/^Creatures you control gain hexproof until end of turn\. Untap them\.?$/i.test(text))
+   return {target:null,effects:[{t:'pumpAll',who:'mine',p:0,q:0,kw:['hexproof']},{t:'untapCreatures'}]};
+  if(/^Exile (?:another target|target other) nonland permanent\. If you controlled it, return it to the battlefield tapped\. Otherwise, its controller creates a 2\/2 white and blue Detective creature token\.?$/i.test(text))
+   return {target:permanentTarget('other nonland permanent'),effects:[{t:'blink',tapped:true,ifControlled:true,
+    otherwise:{t:'tokens',n:1,p:2,q:2,name:'Detective',color:'white blue',kw:[]}}]};
+  if(/^Search your library for up to two Forest cards and reveal them\. Put one of them onto the battlefield tapped and the other into your hand, then shuffle\.?$/i.test(text))
+   return {target:null,effects:[{t:'search',n:2,to:'split',type:'Forest',reveal:true}]};
+  const storedColor=/^Add (\w+) mana of any one color\. Until end of turn, you don['’]t lose this mana as steps and phases end\.?$/i.exec(text);
+  if(storedColor&&num(storedColor[1])>0)return {target:null,effects:[{t:'addCount',chooseAmount:num(storedColor[1]),keep:true}]};
   const landReplacement=/^Destroy target nonbasic land an opponent controls\. (?:Its controller|That land['’]s controller|That player)( may)? search(?:es)? their library for a basic land card, puts? it onto the battlefield( tapped)?( with a stun counter on it)?, then shuffles?\.?(?: (.+))?$/i.exec(text);
   if(landReplacement){
    const rest=landReplacement[4]?effects(landReplacement[4]):{effects:[]};
@@ -3519,6 +3528,20 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever a face-down (creature|permanent) you control enters(?: the battlefield)?, (.+)$/.exec(line)){
    r=effects(m[2]);if(r)return hook({on:'faceDownEntry',creature:m[1]==='creature',r:{...r,text:line}});
   }
+  if(m=/^Whenever (CARDNAME or )?another ([A-Z][a-z'-]+) you control enters(?: the battlefield)? and whenever a \2 you control is turned face up, (.+)$/.exec(line)){
+   const r=effects(m[3]);
+   if(r){
+    const rule={...r,text:line};
+    hook({on:'enterWatch',types:[m[2]],other:true,self:!!m[1],r:rule});
+    return hook({on:'turnFaceUp',type:m[2],r:rule});
+   }
+  }
+  if(m=/^Whenever a face-down permanent you control enters(?: the battlefield)? and whenever CARDNAME or another permanent you control is turned face up, (.+)$/.exec(line)){
+   const r=effects(m[1]);
+   if(r){const rule={...r,text:line};hook({on:'faceDownEntry',r:rule});return hook({on:'turnFaceUp',r:rule});}
+  }
+  if(/^Whenever CARDNAME or another creature you control is turned face up, that creature deals damage equal to its power to each opponent\.$/.test(line))
+   return hook({on:'turnFaceUp',type:'creature',powerDamage:true,text:line});
   if(/^Whenever a face-down permanent you control is turned face up, put a \+1\/\+1 counter on it and a \+1\/\+1 counter on CARDNAME\.$/.test(line))
    return hook({on:'turnFaceUp',text:line,alsoSelf:true});
   if(/^Whenever you turn a permanent face up, put a \+1\/\+1 counter on it\.$/.test(line))
@@ -4532,6 +4555,10 @@ export function createDeckLabServerEngine(){
      extra.hooks=[...(extra.hooks||[]),{on:'filteredCast',scope:'own',limit:Number(mm[1]),order:mm[2],r:rule}];
      return false;
     }
+   }
+   if(mm=/^As CARDNAME enters(?: the battlefield)? or is turned face up, put X (\+1\/\+1|[a-z]+) counters on it, where X is the number of (.+)\.$/.exec(l)){
+    const count=countSpec(mm[2]);
+    if(count){const rule={count,key:mm[1],mult:1};extra.countedArrival=rule;extra.countedTurnUp=rule;return false;}
    }
    if(mm=/^As CARDNAME is turned face up, put (.+? counters) on it\.$/.exec(l)){
     const counters=readCounters(mm[1]);if(counters){extra.turnUpCounters=counters;return false;}
@@ -7988,8 +8015,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   log(s,c.name+' turns face up.');
   const rule=support(c);
   if(rule.turnUpCounters)addCounters(s,c,rule.turnUpCounters);
+  if(rule.countedTurnUp){
+   const n=countOf(s,x,rule.countedTurnUp.count,c);
+   if(n>0)addCounters(s,c,{[rule.countedTurnUp.key]:n});
+  }
   if(rule.onFaceUp)queueRulesTrigger(s,p,c,rule.onFaceUp);
   for(const {f,h} of hooksOf(x,'turnFaceUp')){
+   if(h.type&&(h.type==='creature'?!isCreature(c):!subtype(c,h.type)))continue;
+   if(h.r){queueRulesTrigger(s,p,f,h.r);continue;}
+   if(h.powerDamage){
+    const actor={id:c.id,entrySerial:c.entrySerial,name:c.name,sourceType:sourceTypes(c),colors:colorsOf(c),power:pw(c),lifelink:has(c,'lifelink')};
+    queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'faceUpPowerDamage',actor}]});continue;
+   }
    const counters=[{t:'counters',subject:c.id,entry:c.entrySerial,n:1}];
    if(h.alsoSelf)counters.push({t:'counters',subject:f.id,entry:f.entrySerial,n:1});
    queueRulesTrigger(s,p,f,{text:h.text,effects:counters});
@@ -9929,7 +9966,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else if(L.choice.t==='namedSearch'){
    if(id==='search'&&searchStep(s,p,L.choice.search,L.source,L.rest,L.target))return;
   }
-  else if(L.choice.t==='countedManaColor')addFixedMana(s,p,L.source,L.choice.n,id);
+  else if(L.choice.t==='countedManaColor')addFixedMana(s,p,L.source,L.choice.n,id,L.choice.keep);
   else if(L.choice.t==='typeChoice')apply(s,p,L.source,[{t:'mass',how:'destroy',ts:[id]}],null);
   else if(L.choice.t==='counterOffer'){
    const c=onField(s,L.source.id);
@@ -9962,17 +9999,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.counters)addCounters(s,card,{'+1/+1':e.counters});
   const prof=support(card);
   card.attachedTo=host;card.sick=isCreature(card);card.tapped=!!(e.tapped||prof.entersTapped||prof.tapped===true);
-  x.field.push(card);log(s,card.name+' returns to the battlefield.');entered(s,e.owner,card);
+  const controller=e.controller??e.owner;
+  s.players[controller].field.push(card);log(s,card.name+' returns to the battlefield.');entered(s,controller,card);
  }
  function blinkReturn(s,p,source,e,rest,target){
   const card=s.players[e.owner].exile.find(c=>c.id===e.id&&c.blinkExile===e.mark);
-  if(!card||s.players[e.owner].eliminated)return false;
+  const controller=e.controller??e.owner;
+  if(!card||s.players[controller].eliminated)return false;
   if(support(card).kind!=='aura'){putBlinkOntoField(s,card,e);return false;}
-  const hosts=auraHosts(s,e.owner,card);
+  const hosts=auraHosts(s,controller,card);
   if(!hosts.length)return false;
-  if(s.mode==='bot'&&e.owner===1){putBlinkOntoField(s,card,e,preferredAuraHost(s,e.owner,card,hosts).id);return false;}
+  if(s.mode==='bot'&&controller===1){putBlinkOntoField(s,card,e,preferredAuraHost(s,controller,card,hosts).id);return false;}
   const choices=hosts.map(c=>({id:c.id,label:c.name}));
-  s.pending={kind:'look',mode:'effectChoice',controller:e.owner,caster:p,name:card.name+' · Choose what it enchants',
+  s.pending={kind:'look',mode:'effectChoice',controller,caster:p,name:card.name+' · Choose what it enchants',
    ids:choices.map(c=>c.id),choices,source:{id:source.id,name:source.name},choice:{t:'blinkAura',effect:e},rest,target};
   return true;
  }
@@ -10316,15 +10355,24 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='faceUpPowerDamage'){
+    const a=e.actor,current=onField(s,a.id),live=current&&current.entrySerial===a.entrySerial?current:null;
+    const last=s.lastFieldStats?.[fieldOccurrence(a.id,a.entrySerial)]||a;
+    const dealer=live?s.players.findIndex(x=>x.field.includes(live)):p,n=live?pw(live):last.power;
+    let total=0;each(x=>{total+=damagePlayer(s,s.players.indexOf(x),n,live||a,dealer);});
+    if(total&&(live?has(live,'lifelink'):last.lifelink))gainLife(s,dealer,total);
+    continue;
+   }
    if(e.t==='blink'){
     if(t&&isOn(s,t)&&(!e.combat||t.attackedTurn===s.turn||t.blockedTurn===s.turn)){
      const q=t.owner??tctl,y=s.players[q];
      leaveField(s,t,'exile');
+     if(e.ifControlled&&tctl!==p){apply(s,tctl,source,[e.otherwise],null);continue;}
      const i=y.exile.indexOf(t);
      if(i>=0){
       const mark=s.blinkSerial=(s.blinkSerial||0)+1;
       t.blinkExile=mark;
-      const returnEffect={t:'blinkReturn',id:t.id,mark,owner:q,tapped:e.tapped,counters:e.counters};
+      const returnEffect={t:'blinkReturn',id:t.id,mark,owner:q,controller:e.ifControlled?p:q,tapped:e.tapped,counters:e.counters};
       if(e.delayed){
        (s.blinks||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),source:{id:source.id,name:source.name},effect:returnEffect});
        log(s,t.name+' is exiled until the next end step.');
@@ -10814,11 +10862,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      const permanent=e.sourcePower&&onField(s,source.source||source.id);
      const n=e.chooseAmount??(e.countedChoice?e.n:e.sourcePower?(permanent?Math.max(0,pw(permanent)):0):distinctPowers(s.players[p]));
      if(!n)continue;
-     if(s.mode==='bot'&&p===1)addFixedMana(s,p,source,n,manaColorForBot(s,p,n));
+     if(s.mode==='bot'&&p===1)addFixedMana(s,p,source,n,manaColorForBot(s,p,n),e.keep);
      else{
       const choices=Object.entries(COLOR_OF).map(([color,id])=>({id,label:cap(color)}));
       s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:[...ANY_COLOR],choices,
-       choice:{t:'countedManaColor',n},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
+       choice:{t:'countedManaColor',n,keep:e.keep},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
      }
      continue;
     }
@@ -13782,7 +13830,7 @@ s.thatPlayer=dp;if(s.result)break;
  }
  function distinctPowers(x){return new Set(x.field.filter(isCreature).map(pw)).size;}
  function manaPreview(n,color){return Array.from({length:n},(_,i)=>({id:'preview-mana-'+i,cols:[color]}));}
- function addFixedMana(s,p,source,n,color){apply(s,p,source,[{t:'addMana',units:Array.from({length:n},()=>[color])}],null);}
+ function addFixedMana(s,p,source,n,color,keep=false){apply(s,p,source,[{t:'addMana',units:Array.from({length:n},()=>[color]),keep}],null);}
  function manaColorForBot(s,p,n){
   const x=s.players[p],fallback=bestColor(s,p);
   const colors=[fallback,...ANY_COLOR.filter(color=>color!==fallback)];
