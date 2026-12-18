@@ -315,7 +315,7 @@ assert.equal(E.support({name:'Sphinx',type_line:'Sorcery',mana_cost:'{X}{U}',ora
 assert.equal(E.support(spell('Ember Bless','{1}{R}','Ember Bless deals 2 damage to each opponent and you gain 2 life.','Sorcery')).effects.length,2,'"and you gain" is a second effect');
 assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact an opponent controls.','Sorcery')).target,'perm-opp:artifact');
 // PLANESWALKERS: loyalty, one loyalty ability a turn, damage and attacks remove loyalty; unread abilities by hand.
-{const walker={name:'Vera, Ember Sage',type_line:'Legendary Planeswalker — Vera',mana_cost:'{2}{R}',loyalty:'3',keywords:[],oracle_text:'+1: You gain 2 life.\n−2: Vera deals 3 damage to target creature.\n−7: You get an emblem with "Creatures you control get +2/+2."'};
+{const walker={name:'Vera, Ember Sage',type_line:'Legendary Planeswalker — Vera',mana_cost:'{2}{R}',loyalty:'3',keywords:[],oracle_text:'+1: You gain 2 life.\n−2: Vera deals 3 damage to target creature.\n−7: You get an emblem with "Whenever you draw a card, this emblem deals 1 damage to each opponent."'};
  const prof=E.support(walker);assert.equal(prof.kind,'planeswalker');assert.deepEqual(prof.abilities.map(a=>[a.loyalty,!!a.byHand]),[[1,false],[-2,false],[-7,true]]);
  const s=table();lands(s,0,mountain,3);const v=put(s,0,walker,'hand'),bear=put(s,1,creature('Bear','{1}{G}',2,2));E.cast(s,0,v.id,null);both(s);assert.equal(v.counters.loyalty,3);
  assert(!E.canActivate(s,0,v,2),'not enough loyalty');E.activate(s,0,v.id,0);both(s);assert.equal(v.counters.loyalty,4);assert.equal(s.players[0].life,22);

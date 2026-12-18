@@ -575,6 +575,1385 @@ for(const countered of [false,true]){
  assert.ok(x.field.includes(found));assert.equal(found.tapped,true);assert.ok(x.library.includes(another));assert.equal(s.pending,null);
 }
 
+// Loading Zone doubles counters on eligible permanents, including entry counters.
+{
+ const s=table(),x=s.players[0];
+ const zone=put(s,0,{name:'Loading Zone',type_line:'Enchantment',mana_cost:'{2}{G}',oracle_text:'If one or more counters would be put on a creature, Spacecraft, or Planet you control, twice that many of each of those kinds of counters are put on it instead.\nWarp {G}',keywords:['Warp']});
+ const subject=put(s,0,creature('Arrival creature','{G}',1,1,'This creature enters with two +1/+1 counters on it.'),'hand');
+ const artifact=put(s,0,{name:'Unrelated artifact',type_line:'Artifact',mana_cost:'{1}',oracle_text:'This artifact enters with two charge counters on it.'},'hand');
+ lands(s,0,forest,2);
+ assert.notEqual(kind(zone),'manual');
+ for(const c of [subject,artifact]){E.cast(s,0,c.id);while(s.stack.length)both(s);}
+ assert.equal(subject.counters['+1/+1'],4);assert.equal(artifact.counters.charge,2);
+ assert.ok(x.field.includes(subject));
+}
+// Each resolved tap trigger adds one to each counter kind for the current turn.
+{
+ const s=table(),x=s.players[0];
+ const brad=put(s,0,creature('Brad Boimler, Eager Ensign','{1}{W}',2,2,'Lifelink\nWhenever Brad Boimler becomes tapped, until end of turn, if one or more counters would be put on a permanent you control, that many plus one of each of those kinds of counters are put on that permanent instead.'));
+ const spell={name:'Counter placement',type_line:'Instant',mana_cost:'{G}',oracle_text:'Put a +1/+1 counter and a shield counter on target creature.'};
+ lands(s,0,forest,2);
+ assert.notEqual(kind(brad),'manual');
+ toCombat(s);E.attack(s,0,[brad.id]);
+ while(s.stack.length)both(s);
+ assert.equal(x.extraCounters.n,1);
+ E.cast(s,0,put(s,0,spell,'hand').id,brad.id);while(s.stack.length)both(s);
+ assert.deepEqual(brad.counters,{'+1/+1':2,shield:2});
+ s.turn++;s.phase='main1';s.priority=0;
+ E.cast(s,0,put(s,0,spell,'hand').id,brad.id);while(s.stack.length)both(s);
+ assert.deepEqual(brad.counters,{'+1/+1':3,shield:3});
+}
+
+// Base toughness setters preserve power and apply before counters.
+{
+ const s=table();
+ const ally=put(s,0,elf('Friendly creature',3,5));
+ const rival=put(s,1,elf('Opposing creature',3,5),'field',{counters:{'+1/+1':1}});
+ const maha=put(s,0,creature('Maha, Its Feathers Night','{3}{B}{B}',6,5,
+  'Flying, trample\nWard—Discard a card.\nCreatures your opponents control have base toughness 1.',
+  'Legendary Creature — Elemental Bird'));
+ E.check(s);
+ assert.deepEqual([E.pw(ally),E.tg(ally)],[3,5]);
+ assert.deepEqual([E.pw(rival),E.tg(rival)],[4,2]);
+ s.players[0].field.splice(s.players[0].field.indexOf(maha),1);
+ E.check(s);assert.equal(E.tg(rival),6);
+}
+
+// The equipped creature tracks its Equipment controller's life total.
+{
+ const s=table();
+ const host=put(s,1,elf('Equipped creature',3,5),'field',{counters:{'+1/+1':1}});
+ const equipment=put(s,0,{name:'Aettir and Priwen',mana_cost:'{6}',type_line:'Legendary Artifact — Equipment',
+  oracle_text:'Equipped creature has base power and toughness X/X, where X is your life total.\nEquip {5}'},
+  'field',{attachedTo:host.id});
+ s.players[0].life=17;s.players[1].life=8;
+ E.check(s);assert.deepEqual([E.pw(host),E.tg(host)],[18,18]);
+ s.players[0].life=11;
+ E.check(s);assert.deepEqual([E.pw(host),E.tg(host)],[12,12]);
+ delete equipment.attachedTo;
+ E.check(s);assert.deepEqual([E.pw(host),E.tg(host)],[4,6]);
+}
+
+// The Door checks distinct permanent types and the Core counts permanent cards.
+{
+ const s=table(),x=s.players[0];
+ const door=put(s,0,{name:'Matzalantli, the Great Door // The Core',layout:'transform',
+  type_line:'Legendary Artifact // Legendary Land',mana_cost:'{3}',card_faces:[
+   {name:'Matzalantli, the Great Door',type_line:'Legendary Artifact',mana_cost:'{3}',
+    oracle_text:'{T}: Draw a card, then discard a card.\n{4}, {T}: Transform Matzalantli. Activate only if there are four or more permanent types among cards in your graveyard.'},
+   {name:'The Core',type_line:'Legendary Land',mana_cost:'',
+    oracle_text:'Fathomless descent — {T}: Add X mana of any one color, where X is the number of permanent cards in your graveyard.'}
+  ]});
+ lands(s,0,forest,4);
+ put(s,0,forest,'graveyard');
+ put(s,0,elf(),'graveyard');
+ put(s,0,elf('Second Elf'),'graveyard');
+ put(s,0,{name:'Artifact',type_line:'Artifact',oracle_text:''},'graveyard');
+ put(s,0,{name:'Kindred instant',type_line:'Kindred Instant — Elf',oracle_text:''},'graveyard');
+ assert.equal(E.canActivate(s,0,door,1),false);
+ put(s,0,{name:'Enchantment',type_line:'Enchantment',oracle_text:''},'graveyard');
+ assert.equal(E.canActivate(s,0,door,1),true);
+ E.activate(s,0,door.id,1);both(s);assert.equal(door.face,1);
+ door.tapped=false;
+ assert.ok(E.payment(x,'{U}{U}{U}{U}{U}',[door.id]));
+ assert.equal(E.payment(x,'{U}{U}{U}{U}{U}{U}',[door.id]),null);
+ assert.equal(E.payment(x,'{R}{U}',[door.id]),null);
+ E.activate(s,0,door.id,0);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['G']);
+ assert.deepEqual(x.pool.map(unit=>unit.cols),Array.from({length:5},()=>['G']));
+}
+
+// Granted Storm creates a separate trigger for each instance.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Prismari, the Inspiration','{5}{U}{R}',7,7,
+  'Flying\nWard—Pay 5 life.\nInstant and sorcery spells you cast have storm.'));
+ const first=put(s,0,elf('First spell'),'hand');lands(s,0,forest,2);
+ E.cast(s,0,first.id);both(s);
+ const storm=put(s,0,{...C.grapeshot,mana_cost:'{0}'},'hand');
+ E.cast(s,0,storm.id,'player1');assert.equal(s.stack.length,3);
+ assert.equal(s.stack[0].card.id,storm.id);
+ assert.ok(x.field.includes(first));
+}
+
+// Quandrix grants Cascade to instants and sorceries cast from hand.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Quandrix, the Proof','{4}{G}{U}',6,6,
+  'Flying, trample\nCascade\nInstant and sorcery spells you cast from your hand have cascade.'));
+ lands(s,0,forest,3);
+ const fast={name:'Test flashback spell',type_line:'Instant',mana_cost:'{1}',
+  oracle_text:'You gain 2 life.\nFlashback {1}'};
+ const grave=put(s,0,fast,'graveyard');
+ E.cast(s,0,grave.id,null,null,{flashback:true});assert.equal(s.stack.length,1);both(s);
+ const hand=put(s,0,fast,'hand');
+ const hit={name:'Cascade hit',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You gain 3 life.',id:'granted-cascade'};
+ x.library.unshift(hit);
+ E.cast(s,0,hand.id);assert.equal(s.stack.length,2);
+ both(s);assert.equal(s.pending?.card,hit.id);
+ E.cast(s,0,hit.id,null,null,{offer:true});assert.equal(s.stack.length,2);
+ both(s);both(s);assert.equal(x.life,27);
+}
+
+// Damage replacements apply to opposing players and permanents, with combat restrictions.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ put(s,0,creature('Tomik, Izzet Sparkmage','{1}{R}',1,2,'Prowess\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead.'));
+ put(s,0,creature('Twinflame Tyrant','{3}{R}{R}',3,5,'Flying\nIf a source you control would deal damage to an opponent or a permanent an opponent controls, it deals double that damage instead.'));
+ const foe=put(s,1,elf('Opponent permanent',1,15)),ally=put(s,0,elf('Friendly permanent',1,15));
+ function hit(target){
+  const bolt=put(s,0,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',
+   oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+  E.cast(s,0,bolt.id,target);both(s);
+ }
+ hit(foe.id);assert.equal(foe.damage,4);
+ hit(ally.id);assert.equal(ally.damage,1);
+ hit('player0');assert.equal(x.life,19);
+ hit('player1');assert.equal(y.life,16);
+ const striker=put(s,0,elf('Unblocked striker',1,2));
+ toCombat(s);E.attack(s,0,[striker.id]);both(s);E.block(s,1,{});both(s);
+ assert.equal(y.life,14);
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,mountain,5);
+ const fire=put(s,0,{name:'Fated Firepower',type_line:'Enchantment',mana_cost:'{X}{R}{R}{R}',
+  oracle_text:'Flash\nThis enchantment enters with X fire counters on it.\nIf a source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus an amount of damage equal to the number of fire counters on this enchantment instead.'},'hand');
+ E.cast(s,0,fire.id,null,null,{x:2});both(s);
+ assert.ok(x.field.includes(fire));assert.equal(fire.counters.fire,2);
+ const bolt=()=>put(s,0,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',
+   oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+ E.cast(s,0,bolt().id,'player1');both(s);assert.equal(y.life,17);
+ fire.counters.fire=1;
+ E.cast(s,0,bolt().id,'player1');both(s);assert.equal(y.life,15);
+}
+
+{
+ const s=table();
+ const pet=put(s,0,creature('Prehistoric Pet','{W}',1,2,
+  "This creature can't be blocked by creatures with greater power.\n{1}{W}, {T}: Return another target creature you control to its owner's hand. Activate only during your turn."));
+ const strong=put(s,1,elf('Strong blocker',2,2)),equal=put(s,1,elf('Equal blocker',1,2));
+ toCombat(s);E.attack(s,0,[pet.id]);both(s);
+ assert.throws(()=>E.block(s,1,{[pet.id]:strong.id}),/cannot block/i);
+ E.block(s,1,{[pet.id]:equal.id});
+ assert.deepEqual(s.blocks[pet.id],[equal.id]);
+}
+
+// Combat prevention can cover either participant, or only damage to the blocker.
+for(const fog of [true,false]){
+ const s=table();
+ const attacker=put(s,0,elf('Attacker',4,6));
+ const blocker=put(s,1,fog?creature('Fog Bank','{1}{U}',0,2,
+  'Defender\nFlying\nPrevent all combat damage that would be dealt to and dealt by this creature.','Creature — Wall'):
+  creature('Diamond Weapon','{7}{G}{G}',8,8,
+   'This spell costs {1} less to cast for each permanent card in your graveyard.\nReach\nImmune — Prevent all combat damage that would be dealt to Diamond Weapon.',
+   'Legendary Artifact Creature — Elemental'),'field',fog?{boost:2}:{keywords:['Reach','Immune']});
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{[attacker.id]:blocker.id});both(s);
+ assert.equal(blocker.damage,0);
+ assert.equal(s.players[0].field.includes(attacker),fog);
+ if(fog)assert.equal(attacker.damage,0);
+}
+
+// The Barricade shields other friendly creatures only from noncombat damage.
+{
+ const s=table();
+ const wall=put(s,0,creature('Crystal Barricade','{1}{W}',0,4,
+  'Defender\nYou have hexproof.\nPrevent all noncombat damage that would be dealt to other creatures you control.',
+  'Artifact Creature — Wall'));
+ const ally=put(s,0,elf('Friendly creature',2,4)),foe=put(s,1,elf('Opposing creature',2,4));
+ for(const target of [wall,ally,foe]){
+  const bolt=put(s,0,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+  E.cast(s,0,bolt.id,target.id);both(s);
+ }
+ assert.deepEqual([wall.damage,ally.damage,foe.damage],[1,0,1]);
+ toCombat(s);E.attack(s,0,[ally.id]);both(s);E.block(s,1,{[ally.id]:foe.id});both(s);
+ assert.equal(ally.damage,2);
+}
+
+// Eerie Interference prevents creature damage to you or your creatures for this turn.
+{
+ const s=table(),x=s.players[0];
+ lands(s,0,plains,3);
+ const ally=put(s,0,elf('Friendly creature',2,4));
+ const foe=put(s,1,creature('Pinger','{0}',1,1,'{T}: Pinger deals 1 damage to any target.'));
+ const protection=put(s,0,{name:'Eerie Interference',type_line:'Instant',mana_cost:'{2}{W}',
+  oracle_text:'Prevent all damage that would be dealt to you and creatures you control this turn by creatures.'},'hand');
+ E.cast(s,0,protection.id);both(s);
+ s.priority=1;E.activate(s,1,foe.id,0,'player0');both(s);assert.equal(x.life,20);
+ const spell=put(s,1,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+ s.priority=1;E.cast(s,1,spell.id,ally.id);both(s);assert.equal(ally.damage,1);
+ s.turn++;foe.tapped=false;s.priority=1;
+ E.activate(s,1,foe.id,0,'player0');both(s);assert.equal(x.life,19);
+}
+
+// Hare Apparent counts the other creatures with its printed name.
+{
+ const s=table(),x=s.players[0];
+ const hare=creature('Hare Apparent','{1}{W}',2,2,
+  'When this creature enters, create a number of 1/1 white Rabbit creature tokens equal to the number of other creatures you control named Hare Apparent.\nA deck can have any number of cards named Hare Apparent.',
+  'Creature — Rabbit Noble');
+ lands(s,0,plains,6);
+ put(s,1,hare);
+ for(let i=0;i<3;i++){
+  const card=put(s,0,hare,'hand');E.cast(s,0,card.id);both(s);
+  if(s.stack.length)both(s);
+  assert.equal(x.field.filter(c=>c.token&&c.name==='Rabbit token').length,i*(i+1)/2);
+ }
+}
+
+// Emblems outlive their planeswalkers and apply to future creatures and spell casts.
+{
+ const s=table(),x=s.players[0];
+ const ajani=put(s,0,{name:'Ajani Resolute',type_line:'Legendary Planeswalker — Ajani',loyalty:'2',oracle_text:
+  'Whenever you gain life, put a loyalty counter on Ajani.\n0: You gain 1 life.\n−4: Create a 2/2 white Cat Soldier creature token named Ajani\'s Pridemate with "Whenever you gain life, put a +1/+1 counter on this token."\n−10: You get an emblem with "Creatures you control get +2/+2."'},'field',{counters:{loyalty:10}});
+ assert.equal(E.support(ajani).abilities[1].effects[0].named,"Ajani's Pridemate");
+ E.activate(s,0,ajani.id,2);both(s);assert.ok(x.graveyard.includes(ajani));
+ const ally=put(s,0,creature('Later creature','{0}',1,1),'hand');
+ E.cast(s,0,ally.id);both(s);assert.deepEqual([E.pw(ally),E.tg(ally)],[3,3]);
+ const ral=put(s,0,{name:'Ral, Crackling Wit',type_line:'Legendary Planeswalker — Ral',loyalty:'4',oracle_text:
+  'Whenever you cast a noncreature spell, put a loyalty counter on Ral.\n+1: Create a 1/1 blue and red Otter creature token with prowess.\n−3: Draw three cards, then discard two cards.\n−10: Draw three cards. You get an emblem with "Instant and sorcery spells you cast have storm."'},
+  'field',{counters:{loyalty:10}});
+ E.activate(s,0,ral.id,2);both(s);assert.ok(x.graveyard.includes(ral));assert.equal(x.hand.length,3);
+ const bolt=put(s,0,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+ E.cast(s,0,bolt.id,'player1');assert.equal(s.stack.length,2);
+ const botTable=table();botTable.active=1;botTable.priority=1;
+ const botRal=put(botTable,1,{name:ral.name,type_line:ral.type_line,loyalty:ral.loyalty,oracle_text:ral.oracle_text},
+  'field',{counters:{loyalty:10}});
+ assert.equal(E.bot(botTable),true);assert.ok(botTable.players[1].graveyard.includes(botRal));
+ both(botTable);assert.equal(botTable.players[1].emblems[0].storm,true);
+}
+
+// Activated discounts lock in the life changed before resolution and apply to each matching spell.
+for(const gained of [true,false]){
+ const s=table(),x=s.players[0],name=gained?'Will, Scion of Peace':'Rowan, Scion of War';
+ const source=put(s,0,creature(name,gained?'{1}{W}{U}':'{1}{B}{R}',2,4,
+  (gained?'Vigilance':'Menace')+'\n{T}: Spells you cast this turn that are '+(gained?'white and/or blue':'black and/or red')+
+   ' cost {X} less to cast, where X is the amount of life you '+(gained?'gained':'lost')+' this turn. Activate only as a sorcery.',
+  'Legendary Creature — Human Wizard'));
+ const change=()=>put(s,0,{name:'Life change',type_line:'Instant',mana_cost:'{0}',
+  oracle_text:gained?'You gain 2 life.':'You lose 2 life.'},'hand');
+ E.cast(s,0,change().id);both(s);assert.equal(x.life,gained?22:18);
+ E.activate(s,0,source.id,0);both(s);
+ E.cast(s,0,change().id);both(s);assert.equal(x.life,gained?24:16);
+ const mana=gained?plains:mountain,cost=gained?'{3}{W}':'{3}{R}';lands(s,0,mana,4);
+ for(let i=0;i<2;i++){
+  const card=put(s,0,creature('Matching spell '+i,cost,2,2),'hand');
+  assert.equal(E.costFor(s,0,card),gained?'{1}{W}':'{1}{R}');
+  E.cast(s,0,card.id);both(s);assert.ok(x.field.includes(card));
+ }
+ assert.equal(E.costFor(s,0,elf('Wrong color',2,2)),'{1}{G}');
+ s.turn++;assert.equal(E.costFor(s,0,creature('Next turn',cost,2,2)),cost);
+}
+
+// An equipped creature supplies Glamdring's current power without changing other costs.
+{
+ const s=table(),host=put(s,0,elf('Equipment bearer',2,2));
+ const gear=put(s,0,{name:'Glamdring, Foe-hammer // Gleam of Death',layout:'adventure',
+  type_line:'Legendary Artifact — Equipment // Sorcery — Adventure',mana_cost:'{2}',card_faces:[
+   {name:'Glamdring, Foe-hammer',type_line:'Legendary Artifact — Equipment',mana_cost:'{2}',
+    oracle_text:"Instant and sorcery spells you cast cost {X} less to cast, where X is equipped creature's power.\nEquip {2}"},
+   {name:'Gleam of Death',type_line:'Sorcery — Adventure',mana_cost:'{3}{U}',
+    oracle_text:'Mill six cards, then put all instant and sorcery cards from among them into your hand.'}
+  ]},'field',{attachedTo:host.id});
+ const spell={name:'Test sorcery',type_line:'Sorcery',mana_cost:'{4}{U}',oracle_text:'Draw a card.'};
+ assert.equal(E.costFor(s,0,spell),'{2}{U}');
+ host.counters={'+1/+1':1};assert.equal(E.costFor(s,0,spell),'{1}{U}');
+ assert.equal(E.costFor(s,0,elf()),'{1}{G}');
+ delete gear.attachedTo;assert.equal(E.costFor(s,0,spell),'{4}{U}');
+}
+
+// Granted Mayhem checks the current graveyard and uses a separate casting permission.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,4);
+ const norman=put(s,0,{name:'Norman Osborn // Green Goblin',layout:'transform',
+  type_line:'Legendary Creature — Human Scientist Villain // Legendary Creature — Goblin Human Villain',
+  mana_cost:'{1}{U}',power:'1',toughness:'1',card_faces:[
+   {name:'Norman Osborn',type_line:'Legendary Creature — Human Scientist Villain',mana_cost:'{1}{U}',power:'1',toughness:'1',
+    oracle_text:"Norman Osborn can't be blocked.\nWhenever Norman Osborn deals combat damage to a player, he connives.\n{1}{U}{B}{R}: Transform Norman Osborn. Activate only as a sorcery."},
+   {name:'Green Goblin',type_line:'Legendary Creature — Goblin Human Villain',mana_cost:'',power:'3',toughness:'3',
+    oracle_text:'Flying, menace\nSpells you cast from your graveyard cost {2} less to cast.\nGoblin Formula — Each nonland card in your graveyard has mayhem. The mayhem cost is equal to its mana cost.'}
+  ]});
+ const ordinary=put(s,0,creature('Later discarded','{3}{G}',2,2),'hand');
+ const milled=put(s,0,elf('Not discarded'),'graveyard');
+ const discard=put(s,0,{name:'Discard cost',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'As an additional cost to cast this spell, discard a card.\nDraw a card.'},'hand');
+ E.cast(s,0,discard.id,null,null,{extra:ordinary.id});both(s);
+ assert.equal(E.graveCasting(s,0,ordinary,'granted-mayhem'),null);
+ norman.face=1;
+ assert.equal(E.graveCasting(s,0,milled,'granted-mayhem'),null);
+ assert.equal(E.graveCasting(s,0,ordinary,'granted-mayhem'),ordinary);
+ assert.equal(E.costFor(s,0,ordinary,null,{grave:'granted-mayhem'}),'{1}{G}');
+ assert.equal(E.costFor(s,0,{...ordinary,id:'similar-from-hand'}),'{3}{G}');
+ E.cast(s,0,ordinary.id,null,null,{grave:'granted-mayhem'});both(s);assert.ok(x.field.includes(ordinary));
+}
+
+// Discard and sacrifice trigger their rewards on the stack after costs have been paid.
+{
+ const s=table(),x=s.players[0];
+ const titan=put(s,0,creature('Titanbones, Towering Heart','{3}{G}',4,4,
+  'Reach\nWhenever you gain life, put two +1/+1 counters on Titanbones.\nWhen you discard this card, you gain 3 life.',
+  'Legendary Creature — Skeleton Druid'),'hand');
+ const discard=put(s,0,{name:'Discard cost',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'As an additional cost to cast this spell, discard a card.\nDraw a card.'},'hand');
+ E.cast(s,0,discard.id,null,null,{extra:titan.id});assert.equal(x.life,20);
+ both(s);assert.equal(x.life,23);both(s);
+ const novelist=put(s,0,creature('Crime Novelist','{2}{R}',1,3,
+  'Whenever you sacrifice an artifact, put a +1/+1 counter on Crime Novelist and add {R}.','Creature — Goblin Bard'));
+ const artifact=put(s,0,{name:'Artifact to sacrifice',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ const cost=put(s,0,{name:'Sacrifice cost',type_line:'Sorcery',mana_cost:'{0}',oracle_text:
+  'As an additional cost to cast this spell, sacrifice an artifact.\nDraw a card.'},'hand');
+ E.cast(s,0,cost.id,null,null,{extra:artifact.id});assert.ok(x.graveyard.includes(artifact));
+ assert.equal(novelist.counters?.['+1/+1'],undefined);assert.equal(x.pool?.length||0,0);
+ assert.equal(s.stack.length,2);
+ both(s);assert.equal(novelist.counters['+1/+1'],1);assert.deepEqual(x.pool.map(m=>m.cols),[['R']]);
+}
+
+// The owner chooses where the permanent goes, even when someone else controls it.
+for(const position of ['second from the top','bottom']){
+ const s=table(),x=s.players[0];lands(s,0,island,5);
+ const borrowed=put(s,1,elf('Borrowed permanent'),'field',{owner:0});
+ const top=x.library[0];
+ const lesson=put(s,0,{name:'Lost Days',type_line:'Instant — Lesson',mana_cost:'{4}{U}',
+  oracle_text:'The owner of target creature or enchantment puts it into their library second from the top or on the bottom. You create a Clue token.'},'hand');
+ E.cast(s,0,lesson.id,borrowed.id);both(s);
+ assert.equal(s.pending?.controller,0);assert.equal(x.field.some(c=>c.token),false);
+ E.lookDone(s,0,[position]);assert.equal(x.library[0],top);
+ assert.equal(position==='bottom'?x.library.at(-1):x.library[1],borrowed);
+ assert.ok(x.field.some(c=>c.name==='Clue'));
+}
+
+{
+ const s=table(),x=s.players[0];s.mode='hotseat';lands(s,0,island,4);
+ const threat=put(s,1,elf('Opposing creature')),scout=put(s,0,elf('Conniving creature'));
+ const discard=put(s,0,elf('Nonland discard'),'hand');
+ const stratagem=put(s,0,{name:"Trickster's Stratagem",type_line:'Sorcery',mana_cost:'{3}{U}',
+  oracle_text:'The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives.'},'hand');
+ E.cast(s,0,stratagem.id,[threat.id,scout.id]);both(s);assert.equal(s.pending?.controller,1);
+ E.lookDone(s,1,['bottom']);assert.equal(s.players[1].library.at(-1),threat);
+ assert.equal(s.pending?.mode,'discard');E.lookDone(s,0,[discard.id]);
+ assert.ok(x.graveyard.includes(discard));assert.equal(scout.counters['+1/+1'],1);
+}
+
+// Finish the ability for its original controller after another player searches.
+for(const search of [true,false]){
+ const s=table(),x=s.players[0],y=s.players[1];s.mode='hotseat';lands(s,0,forest,1);
+ const fault=put(s,0,{name:'Volatile Fault',type_line:'Land — Cave',oracle_text:
+  "{T}: Add {C}.\n{1}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That player may search their library for a basic land card, put it onto the battlefield, then shuffle. You create a Treasure token."});
+ const target=put(s,1,{name:'Nonbasic',type_line:'Land',oracle_text:'{T}: Add {C}.'});
+ const basic=put(s,1,plains,'library');
+ E.activate(s,0,fault.id,0,target.id);both(s);
+ assert.ok(y.graveyard.includes(target));assert.equal(s.pending?.controller,1);
+ E.lookDone(s,1,[search?'search':'decline']);
+ if(search){assert.equal(s.pending?.mode,'search');E.lookDone(s,1,[basic.id]);}
+ assert.equal(y.field.includes(basic),search);
+ assert.ok(x.field.some(c=>c.name==='Treasure'));assert.equal(y.field.some(c=>c.name==='Treasure'),false);
+}
+
+{
+ const s=table(),y=s.players[1];s.mode='hotseat';lands(s,0,mountain,4);
+ const hellkite=put(s,0,creature('Magmatic Hellkite','{2}{R}{R}',4,5,'Flying\nWhen this creature enters, destroy target nonbasic land an opponent controls. Its controller searches their library for a basic land card, puts it onto the battlefield tapped with a stun counter on it, then shuffles.','Creature — Dragon'),'hand');
+ const target=put(s,1,{name:'Nonbasic',type_line:'Land',oracle_text:'{T}: Add {C}.'});
+ const basic=put(s,1,plains,'library');
+ E.cast(s,0,hellkite.id);both(s);E.targetDone(s,0,target.id);both(s);
+ assert.equal(s.pending?.mode,'search');E.lookDone(s,1,[basic.id]);
+ assert.ok(y.field.includes(basic));assert.equal(basic.tapped,true);assert.equal(basic.counters.stun,1);
+}
+
+// The Buzzcrusher chooses without targeting, then destroys all chosen lands before anyone searches.
+{
+ const s=table(),x=s.players[0],y=s.players[1];s.mode='hotseat';lands(s,0,mountain,4);
+ const cave={name:'Test Cave',type_line:'Land — Cave',oracle_text:'{T}: Add {C}.'};
+ const home=put(s,0,cave),away=put(s,1,cave);
+ const buzz=put(s,0,creature("Krenko's Buzzcrusher",'{2}{R}{R}',4,4,
+  'Flying, trample\nWhen this creature enters, for each player, destroy up to one nonbasic land that player controls. For each land destroyed this way, its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.',
+  'Artifact Creature — Insect Thopter'),'hand');
+ E.cast(s,0,buzz.id);both(s);if(s.stack.length)both(s);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[home.id]);
+ assert.ok(x.field.includes(home));E.lookDone(s,0,[away.id]);
+ assert.ok(x.graveyard.includes(home));assert.ok(y.graveyard.includes(away));
+ assert.equal(s.pending?.controller,0);E.lookDone(s,0,['decline']);
+ assert.equal(s.pending?.controller,1);E.lookDone(s,1,['decline']);
+ assert.equal(s.pending,null);
+}
+
+// Fleeting Flight prevents combat damage only.
+{
+ const s=table();lands(s,0,plains,1);
+ const ally=put(s,0,elf('Protected creature',2,2));
+ const rival=put(s,1,creature('Reach blocker','{1}{G}',4,5,'Reach'));
+ const protection=put(s,0,{name:'Fleeting Flight',type_line:'Instant',mana_cost:'{W}',
+  oracle_text:'Put a +1/+1 counter on target creature. It gains flying until end of turn. Prevent all combat damage that would be dealt to it this turn.'},'hand');
+ E.cast(s,0,protection.id,ally.id);both(s);
+ assert.equal(ally.counters['+1/+1'],1);assert.ok(E.has(ally,'flying'));
+ const bolt=put(s,1,{name:'Test Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Test Bolt deals 1 damage to any target.'},'hand');
+ s.priority=1;E.cast(s,1,bolt.id,ally.id);both(s);assert.equal(ally.damage,1);
+ toCombat(s);E.attack(s,0,[ally.id]);both(s);E.block(s,1,{[ally.id]:rival.id});both(s);
+ assert.equal(ally.damage,1);assert.equal(rival.damage,3);
+}
+
+// An activated Aura uses the last creature it enchanted if the Aura leaves first.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,2);lands(s,1,plains,1);
+ const aura=put(s,0,{name:'Dramatic Accusation',type_line:'Enchantment — Aura',mana_cost:'{2}{U}',
+  oracle_text:"Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\n{U}{U}: Shuffle enchanted creature into its owner's library."});
+ const host=put(s,0,elf('Borrowed creature'),'field',{owner:1});aura.attachedTo=host.id;
+ E.activate(s,0,aura.id,0);
+ const response=put(s,1,{name:'Remove Aura',type_line:'Instant',mana_cost:'{W}',oracle_text:'Destroy target enchantment.'},'hand');
+ E.pass(s,0);E.cast(s,1,response.id,aura.id);both(s);assert.ok(x.graveyard.includes(aura));
+ both(s);assert.ok(y.library.includes(host));assert.equal(x.field.includes(host),false);
+}
+
+// Gandalf's owner draws even when another player controlled the ability.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,6);
+ const gandalf=put(s,0,creature('Gandalf, Wandering Wizard','{4}{U}',3,4,
+  "Ward {3}\n{6}: Gandalf's owner shuffles him into their library and draws three cards.",
+  'Legendary Creature — Avatar Wizard'),'field',{owner:1});
+ const before=y.library.length;
+ E.activate(s,0,gandalf.id,0);both(s);
+ assert.equal(x.hand.length,0);assert.equal(y.hand.length,3);assert.equal(y.library.length,before-2);
+ assert.ok(y.library.includes(gandalf)||y.hand.includes(gandalf));
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];s.mode='hotseat';lands(s,0,plains,2);
+ const creatureCard=put(s,1,elf('Exile target'),'field',{owner:0});
+ const basic=put(s,1,forest,'library');
+ const spell=put(s,0,{name:'70,000 Light-Years from Home',type_line:'Sorcery',mana_cost:'{1}{W}',oracle_text:
+  'Exile target creature or Spacecraft. Its controller may search their library for a basic land card, reveal it, put it into their hand, then shuffle.'},'hand');
+ E.cast(s,0,spell.id,creatureCard.id);both(s);
+ assert.ok(x.exile.includes(creatureCard));assert.equal(s.pending?.controller,1);
+ E.lookDone(s,1,['search']);assert.equal(s.pending?.mode,'search');E.lookDone(s,1,[basic.id]);
+ assert.ok(y.hand.includes(basic));assert.equal(x.hand.includes(basic),false);
+}
+
+// Locking a Room can remove its last unlocked door and unlocking it again fires its ability.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,3);
+ const room=put(s,0,{name:'Entry Door // Second Door',layout:'split',
+  type_line:'Enchantment — Room // Enchantment — Room',card_faces:[
+   {name:'Entry Door',type_line:'Enchantment — Room',mana_cost:'{1}',oracle_text:'When you unlock this door, you gain 2 life.'},
+   {name:'Second Door',type_line:'Enchantment — Room',mana_cost:'{4}',oracle_text:''}
+  ]},'field',{roomDoors:1});
+ const keys=put(s,0,{name:'Keys to the House',type_line:'Artifact',mana_cost:'{1}',oracle_text:
+  '{1}, {T}, Sacrifice this artifact: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{3}, {T}, Sacrifice this artifact: Lock or unlock a door of target Room you control. Activate only as a sorcery.'});
+ E.activate(s,0,keys.id,1,room.id);both(s);E.lookDone(s,0,['0']);
+ assert.equal(room.roomDoors,0);assert.ok(x.graveyard.includes(keys));
+ const marina=put(s,0,creature('Marina Vendrell','{W}{U}{B}{R}{G}',3,5,
+  'When Marina Vendrell enters, reveal the top seven cards of your library. Put all enchantment cards from among them into your hand and the rest on the bottom of your library in a random order.\n{T}: Lock or unlock a door of target Room you control. Activate only as a sorcery.',
+  'Legendary Creature — Human Warlock'));
+ E.activate(s,0,marina.id,0,room.id);both(s);E.lookDone(s,0,['0']);both(s);
+ assert.equal(room.roomDoors,1);assert.equal(x.life,22);
+}
+
+// Caradora applies to Vehicles even while they are uncrewed.
+{
+ const s=table();
+ put(s,0,creature('Caradora, Heart of Alacria','{2}{G}{W}',4,2,
+  'When Caradora enters, you may search your library for a Mount or Vehicle card, reveal it, put it into your hand, then shuffle.\nIf one or more +1/+1 counters would be put on a creature or Vehicle you control, that many plus one +1/+1 counters are put on it instead.',
+  'Legendary Creature — Human Knight'));
+ const vehicle=put(s,0,{name:'Uncrewed vehicle',type_line:'Artifact — Vehicle',mana_cost:'{0}',oracle_text:'Crew 2',power:'3',toughness:'3'});
+ const artifact=put(s,0,{name:'An artifact',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ for(const target of [vehicle,artifact]){
+  const spell=put(s,0,{name:'Counter spell',type_line:'Instant',mana_cost:'{0}',
+   oracle_text:'Put a +1/+1 counter on target permanent.'},'hand');
+  E.cast(s,0,spell.id,target.id);both(s);
+ }
+ assert.equal(vehicle.counters['+1/+1'],2);assert.equal(artifact.counters['+1/+1'],1);
+}
+
+// Copy spells use the paid X and preserve each chosen permanent's printed values.
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,5);
+ const target=put(s,0,elf('Original',3,4),'field',{counters:{'+1/+1':2}});
+ const spell=put(s,0,{name:'Devastating Onslaught',type_line:'Sorcery',mana_cost:'{X}{X}{R}',oracle_text:
+  'Create X tokens that are copies of target artifact or creature you control. Those tokens gain haste until end of turn. Sacrifice them at the beginning of the next end step.'},'hand');
+ E.cast(s,0,spell.id,target.id,null,{x:2});both(s);
+ const tokens=x.field.filter(c=>c.token);
+ assert.equal(tokens.length,2);
+ assert.ok(tokens.every(c=>E.pw(c)===3&&E.tg(c)===4&&E.has(c,'haste')&&c.copyExpires?.zone==='graveyard'));
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,5);
+ const one=put(s,1,elf('First original',2,2)),two=put(s,1,elf('Second original',3,4));
+ put(s,1,elf('Unchosen creature'));put(s,0,elf('Friendly creature'));
+ const spell=put(s,0,{name:'Dominion Infiltration',type_line:'Sorcery',mana_cost:'{X}{R}{R}{R}',oracle_text:
+  "Choose X target creatures your opponents control. For each of them, create a token that's a copy of that creature, except it has changeling. Those tokens gain haste. Exile those tokens at the beginning of the next end step."},'hand');
+ E.cast(s,0,spell.id,[one.id,two.id],null,{x:2});both(s);
+ const tokens=x.field.filter(c=>c.token);
+ assert.deepEqual(tokens.map(c=>c.name),[one.name,two.name]);
+ assert.ok(tokens.every(c=>E.has(c,'changeling')&&E.has(c,'haste')&&c.copyExpires?.zone==='exile'));
+}
+
+// Echocasting creates its token on the target player's battlefield.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,6);
+ const target=put(s,0,elf('Gifted copy',2,4));
+ const spell=put(s,0,{name:'Echocasting Symposium',type_line:'Sorcery — Lesson',mana_cost:'{4}{U}{U}',oracle_text:
+  "Target player creates a token that's a copy of target creature you control.\nParadigm"},'hand');
+ E.cast(s,0,spell.id,['player1',target.id]);both(s);
+ assert.ok(x.exile.includes(spell));assert.equal(x.field.some(c=>c.token),false);
+ assert.ok(y.field.some(c=>c.token&&c.owner===1&&c.name===target.name));
+}
+
+// Face Yourself gives each copy its own intervening-if sacrifice trigger.
+for(const keep of [false,true]){
+ const s=table(),x=s.players[0];lands(s,0,mountain,7);
+ put(s,1,elf('Copied foe',2,4));
+ if(keep)put(s,0,{name:'Planeswalker',type_line:'Legendary Planeswalker — Test',loyalty:'3',oracle_text:'0: You gain 1 life.'},'field',{counters:{loyalty:3}});
+ const spell=put(s,0,{name:'Face Yourself',type_line:'Sorcery',mana_cost:'{5}{R}{R}',oracle_text:
+  'For each creature target player controls, create a token that\'s a copy of that creature, except it has haste and "At the beginning of the end step, if you don\'t control a planeswalker, sacrifice this token."'},'hand');
+ E.cast(s,0,spell.id,'player1');both(s);
+ const token=x.field.find(c=>c.token);assert.ok(token&&E.has(token,'haste'));
+ toCombat(s);E.attack(s,0,[]);
+ for(let i=0;i<10&&s.phase!=='end';i++)both(s);
+ assert.equal(s.phase,'end');if(s.stack.length)both(s);
+ assert.equal(x.field.includes(token),keep);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,swamp,1);
+ const joo=put(s,0,creature('Joo Dee, One of Many','{1}{B}',1,1,
+  "{B}, {T}: Surveil 1. Create a token that's a copy of this creature, then sacrifice an artifact or creature. Activate only as a sorcery.",'Creature — Human Advisor'));
+ const spare=put(s,0,{name:'Spare artifact',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ E.activate(s,0,joo.id,0);both(s);assert.equal(s.pending?.mode,'surveil');
+ E.lookDone(s,0,[]);assert.equal(s.pending?.mode,'sacrificeGroup');
+ const token=x.field.find(c=>c.token);assert.ok(token);assert.equal(token.name,joo.name);
+ E.lookDone(s,0,[spare.id]);assert.ok(x.graveyard.includes(spare));assert.ok(x.field.includes(token));
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const harvester=put(s,0,creature('Abyssal Harvester','{1}{B}{B}',3,2,
+  "{T}: Exile target creature card from a graveyard that was put there this turn. Create a token that's a copy of it, except it's a Nightmare in addition to its other types. Then exile all other Nightmare tokens you control.",'Creature — Demon Warlock'));
+ const old=put(s,1,elf('Older creature'),'graveyard',{graveEntryTurn:s.turn-1});
+ const newer=put(s,1,elf('Recent creature',3,4),'graveyard',{graveEntryTurn:s.turn});
+ const oldToken=put(s,0,{...elf('Previous Nightmare'),type_line:'Token Creature — Nightmare',token:true});
+ const target=E.support(harvester).abilities[0].target;
+ assert.deepEqual(E.targets(s,0,{abilityProfile:{kind:'spell',target}}),[newer.id]);
+ E.activate(s,0,harvester.id,0,newer.id);both(s);
+ assert.ok(y.graveyard.includes(old));assert.ok(y.exile.includes(newer));assert.equal(x.field.includes(oldToken),false);
+ assert.ok(x.field.some(c=>c.token&&c.name===newer.name&&c.type_line.includes('Nightmare')));
+}
+
+// Combat copies survive losing their original before the copy trigger resolves.
+{
+ const s=table(),x=s.players[0];lands(s,1,mountain,1);
+ const attacker=put(s,0,creature('Legendary scout','{1}{G}',2,2,'','Legendary Creature — Elf'));
+ put(s,0,{name:'Impostor Syndrome',type_line:'Enchantment',mana_cost:'{4}{U}{U}',oracle_text:
+  "Whenever a nontoken creature you control deals combat damage to a player, create a token that's a copy of it, except it isn't legendary."});
+ toCombat(s);E.attack(s,0,[attacker.id]);both(s);E.block(s,1,{});both(s);
+ assert.equal(s.stack.length,1);
+ const bolt=put(s,1,{name:'Test Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Test Bolt deals 2 damage to any target.'},'hand');
+ if(s.priority===0)E.pass(s,0);
+ E.cast(s,1,bolt.id,attacker.id);both(s);assert.ok(x.graveyard.includes(attacker));
+ both(s);assert.ok(x.field.some(c=>c.token&&c.name===attacker.name&&!c.type_line.includes('Legendary')));
+}
+
+// Leviathan taxes using the graveyard after surveil, and Brush Off checks the target's spell type.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,3);
+ const mills=put(s,0,elf('Surveilled creature'),'library');x.library.unshift(x.library.pop());
+ const enemy=put(s,1,{name:'Opponent instant',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ s.priority=1;E.cast(s,1,enemy.id);E.pass(s,1);
+ const brush={name:'Brush Off',type_line:'Instant',mana_cost:'{2}{U}{U}',
+  oracle_text:'This spell costs {1}{U} less to cast if it targets an instant or sorcery spell.\nCounter target spell.'};
+ assert.equal(E.costFor(s,0,brush,enemy.id),'{1}{U}');
+ assert.equal(E.costFor(s,0,brush),'{2}{U}{U}');
+ const spell=put(s,0,{name:'Swallowed by Leviathan',type_line:'Instant',mana_cost:'{2}{U}',
+  oracle_text:'Choose target spell. Surveil 2, then counter the chosen spell unless its controller pays {1} for each card in your graveyard.'},'hand');
+ E.cast(s,0,spell.id,enemy.id);both(s);assert.equal(s.pending?.mode,'surveil');
+ E.lookDone(s,0,[mills.id]);assert.ok(x.graveyard.includes(mills));assert.ok(y.graveyard.includes(enemy));
+}
+
+{
+ const s=table(),y=s.players[1];s.mode='hotseat';
+ lands(s,0,forest,2);lands(s,0,island,1);lands(s,1,island,4);
+ const ally=put(s,0,elf('Mutation recipient',2,2));
+ const enemy=put(s,1,{name:'Opponent instant',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ s.priority=1;E.cast(s,1,enemy.id);E.pass(s,1);
+ const spell=put(s,0,{name:'Repulsive Mutation',type_line:'Instant',mana_cost:'{X}{G}{U}',
+  oracle_text:'Put X +1/+1 counters on target creature you control. Then counter up to one target spell unless its controller pays mana equal to the greatest power among creatures you control.'},'hand');
+ E.cast(s,0,spell.id,[ally.id,enemy.id],null,{x:1});both(s);
+ assert.equal(E.pw(ally),3);assert.equal(s.pending?.cost,'{3}');assert.equal(s.pending?.controller,1);
+ E.lookDone(s,1,[]);assert.ok(y.graveyard.includes(enemy));
+}
+
+// A paid-for activated ability can be countered without undoing the cost.
+{
+ const s=table();lands(s,0,island,3);
+ const source=put(s,1,creature('Activated source','{W}',1,2,'{T}: You gain 1 life.'));
+ s.priority=1;E.activate(s,1,source.id,0);const ability=s.stack.at(-1).card;
+ E.pass(s,1);
+ const answer=put(s,0,{name:"Louisoix's Sacrifice",type_line:'Instant',mana_cost:'{U}',oracle_text:
+  'As an additional cost to cast this spell, sacrifice a legendary creature or pay {2}.\nCounter target activated ability, triggered ability, or noncreature spell.'},'hand');
+ E.cast(s,0,answer.id,ability.id,null,{extra:'pay-mana'});both(s);
+ assert.equal(s.stack.length,0);assert.equal(source.tapped,true);assert.equal(s.players[1].life,20);
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,1);lands(s,1,mountain,1);
+ const ally=put(s,0,elf('Protected creature'));
+ const droid=put(s,0,creature('Fugitive Droid','{U}',1,1,
+  "This creature can't be blocked if an artifact entered the battlefield under your control this turn.\n{U}, Sacrifice this creature: Counter target spell that targets an artifact or creature you control.",
+  'Artifact Creature — Robot Scientist'));
+ s.priority=1;
+ const bolt=put(s,1,{name:'Test Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Test Bolt deals 2 damage to any target.'},'hand');
+ E.cast(s,1,bolt.id,ally.id);E.pass(s,1);E.activate(s,0,droid.id,0,bolt.id);both(s);
+ assert.ok(x.graveyard.includes(droid));assert.ok(y.graveyard.includes(bolt));assert.equal(ally.damage,0);
+}
+
+// The counterspell grants the caster permission even when someone else owns the exiled card.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,6);lands(s,1,forest,2);
+ s.active=1;s.priority=1;
+ const target=put(s,1,elf('Captured creature'),'hand');E.cast(s,1,target.id);E.pass(s,1);
+ const decree=put(s,0,{name:"Thranduil's Decree",type_line:'Instant',mana_cost:'{4}{U}{U}',oracle_text:
+  "Counter target spell. If a permanent spell is countered this way, exile it instead of putting it into its owner's graveyard. You may cast that card without paying its mana cost for as long as it remains exiled."},'hand');
+ E.cast(s,0,decree.id,target.id);both(s);
+ assert.ok(y.exile.includes(target));assert.equal(E.canAlt(s,0,target,'freeCast'),true);assert.equal(E.canAlt(s,1,target,'freeCast'),false);
+ s.active=0;s.priority=0;s.phase='main1';
+ E.cast(s,0,target.id,null,null,{alt:'freeCast'});both(s);assert.ok(x.field.includes(target));assert.equal(target.owner,1);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,island,4);
+ const wizard=put(s,0,creature('Friendly wizard','{U}',1,2,'','Creature — Human Wizard'));wizard.sick=true;
+ lands(s,1,forest,2);
+ const spell=put(s,1,{name:'Opponent instant',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:'Draw a card.'},'hand');
+ s.priority=1;E.cast(s,1,spell.id);E.pass(s,1);
+ const sculpt=put(s,0,{name:'Mana Sculpt',type_line:'Instant',mana_cost:'{1}{U}{U}',oracle_text:
+  "Counter target spell. If you control a Wizard, add an amount of {C} equal to the amount of mana spent to cast that spell at the beginning of your next main phase."},'hand');
+ E.cast(s,0,sculpt.id,spell.id);both(s);
+ assert.equal(x.pool?.length||0,0);
+ toCombat(s);E.attack(s,0,[]);for(let i=0;i<10&&s.phase!=='main2';i++)both(s);
+ assert.equal(s.phase,'main2');assert.equal(s.stack.length,1);
+ both(s);assert.deepEqual(x.pool.map(m=>m.cols),[['C'],['C']]);
+}
+
+// Counting successful counters excludes spells that can't be countered and includes abilities.
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,island,4);
+ const spell=put(s,1,{name:'Test spell',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ const secure=put(s,1,{name:'Uncounterable spell',type_line:'Instant',mana_cost:'{0}',oracle_text:"This spell can't be countered.\nDraw a card."},'hand');
+ const source=put(s,1,creature('Activated source','{W}',1,2,'{T}: You gain 1 life.'));
+ s.priority=1;E.cast(s,1,spell.id);E.cast(s,1,secure.id);E.activate(s,1,source.id,0);E.pass(s,1);
+ const answer=put(s,0,{name:"Glen Elendra's Answer",type_line:'Instant',mana_cost:'{2}{U}{U}',oracle_text:
+  "This spell can't be countered.\nCounter all spells your opponents control and all abilities your opponents control. Create a 1/1 blue and black Faerie creature token with flying for each spell and ability countered this way."},'hand');
+ E.cast(s,0,answer.id);both(s);
+ assert.deepEqual(s.stack.map(item=>item.card.id),[secure.id]);assert.ok(y.graveyard.includes(spell));
+ assert.equal(x.field.filter(c=>c.token&&c.name==='Faerie token'&&E.has(c,'flying')).length,2);
+}
+
+// Graveyard casting pays zone-specific discard and sacrifice costs.
+{
+ const s=table(),x=s.players[0];lands(s,0,swamp,6);
+ const ally=put(s,0,elf('Enchanted creature'));
+ const discarded=put(s,0,elf('Discard payment'),'hand');
+ const aura=put(s,0,{name:'Alien Symbiosis',type_line:'Enchantment — Aura',mana_cost:'{1}{B}',oracle_text:
+  'Enchant creature\nEnchanted creature gets +1/+1, has menace, and is a Symbiote in addition to its other types.\nYou may cast this card from your graveyard by discarding a card in addition to paying its other costs.'},'graveyard');
+ assert.throws(()=>E.cast(s,0,aura.id,ally.id,null,{grave:'native'}),/discard/i);
+ E.cast(s,0,aura.id,ally.id,null,{grave:'native',extra:discarded.id});both(s);
+ assert.ok(x.graveyard.includes(discarded));assert.equal(aura.attachedTo,ally.id);
+ const body=put(s,0,creature('Wickerfolk Indomitable','{3}{B}',4,5,
+  'You may cast this card from your graveyard by paying 2 life and sacrificing an artifact or creature in addition to paying its other costs.',
+  'Artifact Creature — Scarecrow'),'graveyard');
+ const artifact=put(s,0,{name:'Sacrifice payment',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ E.cast(s,0,body.id,null,null,{grave:'native',extra:artifact.id});both(s);
+ assert.equal(x.life,18);assert.ok(x.graveyard.includes(artifact));assert.ok(x.field.includes(body));
+}
+
+// Noctis charges life for an artifact spell and its finality survives the granting source.
+{
+ const s=table(),x=s.players[0];lands(s,0,island,2);
+ const noctis=put(s,0,creature('Noctis, Prince of Lucis','{1}{W}{U}{B}',4,3,
+  'Lifelink\nYou may cast artifact spells from your graveyard by paying 3 life in addition to paying their other costs. If you cast a spell this way, that artifact enters with a finality counter on it.',
+  'Legendary Creature — Human Noble'));
+ const artifact=put(s,0,{name:'Recovered artifact',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'graveyard');
+ E.cast(s,0,artifact.id,null,null,{grave:'grave-artifact-life'});
+ x.field.splice(x.field.indexOf(noctis),1);both(s);
+ assert.equal(x.life,17);assert.ok(x.field.includes(artifact));assert.equal(artifact.counters.finality,1);
+}
+
+// The Festival only grants casts in its controller's turn.
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,1);
+ put(s,0,{name:'Festival of Embers',type_line:'Enchantment',mana_cost:'{4}{R}',oracle_text:
+  'During your turn, you may cast instant and sorcery spells from your graveyard by paying 1 life in addition to their other costs.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.\n{1}{R}: Sacrifice this enchantment.'});
+ const spell=put(s,0,{name:'Ember spell',type_line:'Instant',mana_cost:'{R}',oracle_text:'Draw a card.'},'graveyard');
+ s.active=1;assert.equal(E.graveCasting(s,0,spell,'grave-instant-sorcery'),null);
+ s.active=0;E.cast(s,0,spell.id,null,null,{grave:'grave-instant-sorcery'});both(s);
+ assert.equal(x.life,19);assert.equal(x.hand.length,1);assert.ok(x.exile.includes(spell));
+}
+
+// Artifact creature permission is spent per source, and Leonardo checks either printed stat.
+{
+ const s=table(),x=s.players[0];lands(s,0,swamp,4);
+ put(s,0,creature('Overflow Submatrix','{2}{B}',2,3,
+  'Once during each of your turns, you may cast an artifact creature spell from your graveyard. If you cast a spell this way, that artifact creature enters with a finality counter on it.',
+  'Artifact Creature — Borg'));
+ put(s,0,creature('Leonardo, Sewer Samurai','{3}{W}',3,3,
+  'Sneak {2}{W}{W}\nDouble strike\nDuring your turn, you may cast creature spells with power or toughness 1 or less from your graveyard. If you cast a spell this way, that creature enters with a finality counter on it.',
+  'Legendary Creature — Mutant Ninja Turtle Samurai'));
+ const artifact=put(s,0,creature('Artifact with both stats above one','{B}',2,2,'','Artifact Creature — Construct'),'graveyard');
+ const second=put(s,0,creature('Another artifact creature','{B}',2,2,'','Artifact Creature — Construct'),'graveyard');
+ const scout=put(s,0,creature('Low toughness','{B}',3,1),'graveyard');
+ assert.equal(E.graveCasting(s,0,artifact,'grave-small-creature'),null);
+ E.cast(s,0,artifact.id,null,null,{grave:'grave-artifact-creature'});both(s);
+ assert.equal(artifact.counters.finality,1);assert.equal(E.graveCasting(s,0,second,'grave-artifact-creature'),null);
+ E.cast(s,0,scout.id,null,null,{grave:'grave-small-creature'});both(s);
+ assert.ok(x.field.includes(scout));assert.equal(scout.counters.finality,1);
+ s.turn++;assert.equal(E.graveCasting(s,0,second,'grave-artifact-creature'),second);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,swamp,1);lands(s,0,mountain,1);
+ const sprinter=put(s,0,creature('Undead Sprinter','{B}{R}',2,2,
+  'Trample, haste\nYou may cast this card from your graveyard if a non-Zombie creature died this turn. If you do, this creature enters with a +1/+1 counter on it.',
+  'Creature — Zombie'),'graveyard');
+ const zombie=put(s,1,creature('A Zombie','{B}',1,1,'','Creature — Zombie'));
+ const other=put(s,1,elf('A non-Zombie',1,1));
+ const kill=target=>{
+  const spell=put(s,0,{name:'Destroy spell',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+  E.cast(s,0,spell.id,target.id);both(s);
+ };
+ kill(zombie);assert.equal(E.graveCasting(s,0,sprinter,'native'),null);
+ kill(other);E.cast(s,0,sprinter.id,null,null,{grave:'native'});both(s);
+ assert.ok(x.field.includes(sprinter));assert.equal(sprinter.counters['+1/+1'],1);
+}
+
+// As-it-turns-face-up counters apply without a trigger and also apply to a face-up arrival.
+for(const faceDown of [true,false]){
+ const s=table();lands(s,0,forest,8);lands(s,0,plains,1);
+ put(s,0,elf('Other creature'));put(s,0,elf('Second creature'));put(s,1,elf('Opponent'));
+ const warden=put(s,0,creature('Crowd-Control Warden','{3}{G}{W}',4,4,
+  'As this creature enters or is turned face up, put X +1/+1 counters on it, where X is the number of other creatures you control.\nDisguise {3}{G/W}{G/W}','Creature — Centaur Soldier'),'hand');
+ E.cast(s,0,warden.id,null,null,{faceDown});both(s);
+ if(faceDown){
+  assert.equal(warden.counters?.['+1/+1'],undefined);
+  E.turnFaceUp(s,0,warden.id);assert.equal(s.stack.length,0);
+ }
+ assert.equal(warden.counters['+1/+1'],2);
+}
+
+{
+ const s=table();lands(s,0,plains,6);
+ const ally=put(s,0,elf('Tapped friendly creature'),'field',{tapped:true});
+ const foe=put(s,1,elf('Tapped opponent'),'field',{tapped:true});
+ const essence=put(s,0,creature('Essence of Antiquity','{3}{W}{W}',1,10,
+  'Disguise {2}{W}\nWhen this creature is turned face up, creatures you control gain hexproof until end of turn. Untap them.',
+  'Artifact Creature — Golem'),'hand');
+ E.cast(s,0,essence.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,essence.id);both(s);
+ assert.equal(ally.tapped,false);assert.ok(E.has(ally,'hexproof'));
+ assert.equal(foe.tapped,true);assert.equal(E.has(foe,'hexproof'),false);
+}
+
+// The Gatekeeper uses who controlled the target at resolution, separately from ownership.
+for(const ours of [true,false]){
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,plains,5);
+ const target=put(s,ours?0:1,elf('Gatekeeper target'),'field',{owner:ours?1:0});
+ const gate=put(s,0,creature('Unyielding Gatekeeper','{1}{W}',3,2,
+  'Disguise {1}{W}\nWhen this creature is turned face up, exile another target nonland permanent. If you controlled it, return it to the battlefield tapped. Otherwise, its controller creates a 2/2 white and blue Detective creature token.',
+  'Creature — Elephant Cleric'),'hand');
+ E.cast(s,0,gate.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,gate.id);assert.ok(!s.pending.ids.includes(gate.id));
+ E.targetDone(s,0,target.id);both(s);
+ if(ours){assert.ok(x.field.includes(target));assert.equal(target.owner,1);assert.equal(target.tapped,true);}
+ else{assert.ok(x.exile.includes(target));assert.ok(y.field.some(c=>c.token&&c.name==='Detective token'));}
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,8);
+ const bloom=put(s,0,creature('Flourishing Bloom-Kin','{1}{G}',0,0,
+  'This creature gets +1/+1 for each Forest you control.\nDisguise {4}{G}\nWhen this creature is turned face up, search your library for up to two Forest cards and reveal them. Put one of them onto the battlefield tapped and the other into your hand, then shuffle.',
+  'Creature — Plant Elemental'),'hand');
+ const reveal=put(s,0,{name:'Forest dual land',type_line:'Land — Forest Island',oracle_text:'{T}: Add {G} or {U}.'},'library');
+ const basic=x.library[0];
+ E.cast(s,0,bloom.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,bloom.id);both(s);assert.equal(s.pending?.mode,'search');
+ E.lookDone(s,0,[reveal.id,basic.id]);assert.ok(x.field.includes(reveal));assert.equal(reveal.tapped,true);
+ assert.ok(x.hand.includes(basic));
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,6);
+ const branch=put(s,0,{name:'Branch of Vitu-Ghazi',type_line:'Land',oracle_text:
+  "{T}: Add {C}.\nDisguise {3}\nWhen this land is turned face up, add two mana of any one color. Until end of turn, you don't lose this mana as steps and phases end."},'hand');
+ E.cast(s,0,branch.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,branch.id);both(s);E.lookDone(s,0,['U']);
+ assert.ok(E.isLand(branch));assert.deepEqual(x.pool.map(m=>m.cols),[['U'],['U']]);
+ toCombat(s);assert.equal(x.pool.length,2);assert.ok(x.pool.every(m=>m.keepTurn===s.turn));
+}
+
+// A face-up Detective qualifies for both Detective abilities, while Cryptid's arrival trigger is separate.
+{
+ const s=table(),x=s.players[0];lands(s,0,forest,4);
+ const enforcer=put(s,0,creature('Perimeter Enforcer','{1}{W}',1,1,
+  'Flying, lifelink\nWhenever another Detective you control enters and whenever a Detective you control is turned face up, this creature gets +1/+1 until end of turn.',
+  'Creature — Human Detective'));
+ const cryptid=put(s,0,creature('Cryptid Inspector','{2}{G}',2,3,
+  'Vigilance\nWhenever a face-down permanent you control enters and whenever this creature or another permanent you control is turned face up, put a +1/+1 counter on this creature.',
+  'Creature — Elf Warrior'));
+ const hidden=put(s,0,creature('Test Detective','{1}{G}',2,2,'Disguise {G}','Creature — Human Detective'),'hand');
+ E.cast(s,0,hidden.id,null,null,{faceDown:true});both(s);both(s);
+ assert.equal(cryptid.counters['+1/+1'],1);assert.equal(E.pw(enforcer),1);
+ E.turnFaceUp(s,0,hidden.id);assert.equal(s.stack.length,2);
+ both(s);both(s);assert.ok(x.field.includes(hidden));
+ assert.equal(cryptid.counters['+1/+1'],2);assert.equal(E.pw(enforcer),2);
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];lands(s,0,mountain,4);
+ put(s,0,creature('Pyrotechnic Performer','{1}{R}',3,2,
+  'Disguise {R}\nWhenever this creature or another creature you control is turned face up, that creature deals damage equal to its power to each opponent.',
+  'Creature — Lizard Assassin'));
+ const hidden=put(s,0,creature('Damage source','{1}{R}',4,4,'Lifelink\nDisguise {R}'),'hand');
+ E.cast(s,0,hidden.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,hidden.id);assert.equal(y.life,20);both(s);
+ assert.equal(y.life,16);assert.equal(x.life,24);
+}
+
+// Discover repeats once, even when the two cards go to hand at different times.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature("Curator of Sun's Creation",'{3}{R}',3,3,
+  'Whenever you discover, discover again for the same value. This ability triggers only once each turn.'));
+ const first=put(s,0,elf('First discovery'),'library'),second=put(s,0,elf('Second discovery'),'library');
+ x.library=[first,second,...x.library.filter(c=>c!==first&&c!==second)];
+ const spell=put(s,0,{name:'Discover spell',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Discover 3.'},'hand');
+ E.cast(s,0,spell.id);both(s);assert.equal(s.pending?.card,first.id);
+ E.lookDone(s,0,[]);assert.ok(x.hand.includes(first));assert.equal(s.stack.length,1);
+ both(s);assert.equal(s.pending?.card,second.id);assert.equal(s.pending.cap,3);
+ E.lookDone(s,0,[]);assert.ok(x.hand.includes(second));assert.equal(s.stack.length,0);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,7);
+ const hit=put(s,0,creature('Eight mana card','{7}{G}',4,4),'library',{cmc:8});
+ x.library.unshift(x.library.pop());
+ const lode=put(s,0,{name:'Hit the Mother Lode',type_line:'Sorcery',mana_cost:'{4}{R}{R}{R}',oracle_text:
+  "Discover 10. If the discovered card's mana value is less than 10, create a number of tapped Treasure tokens equal to the difference."},'hand');
+ E.cast(s,0,lode.id);both(s);assert.equal(s.pending?.card,hit.id);E.lookDone(s,0,[]);
+ const tokens=x.field.filter(c=>c.token&&c.name==='Treasure');
+ assert.equal(tokens.length,2);assert.ok(tokens.every(c=>c.tapped));assert.ok(x.hand.includes(hit));
+}
+
+// The first nonland card ends the search even if its spell costs too much.
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,3);
+ const skipped=x.library[0];
+ const high=put(s,0,creature('Equal to Mountain count','{2}{G}',2,2),'library',{cmc:3});
+ const low=put(s,0,elf('Later eligible card'),'library');
+ x.library=[skipped,high,low,...x.library.filter(c=>![skipped,high,low].includes(c))];
+ const spell=put(s,0,{name:'Solstice Revelations',type_line:'Instant — Lesson',mana_cost:'{2}{R}',oracle_text:
+  "Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's mana value is less than the number of Mountains you control. If you don't cast that card this way, put it into your hand.\nFlashback {6}{R}"},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(s.pending,null);assert.ok(x.hand.includes(high));assert.ok(x.exile.includes(skipped));assert.equal(x.library[0],low);
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];s.mode='hotseat';lands(s,0,mountain,2);
+ y.library=[];
+ const artifact=put(s,0,{name:'Borrowed artifact',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:''},'field',{owner:1});
+ const spell=put(s,0,{name:"Zoyowa's Justice",type_line:'Instant',mana_cost:'{1}{R}',oracle_text:
+  'The owner of target artifact or creature with mana value 1 or greater shuffles it into their library. Then that player discovers X, where X is its mana value.'},'hand');
+ E.cast(s,0,spell.id,artifact.id);both(s);
+ assert.equal(s.pending?.controller,1);assert.equal(s.pending?.cap,3);
+ E.lookDone(s,1,[]);assert.ok(y.hand.includes(artifact));assert.equal(x.hand.includes(artifact),false);
+}
+
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Spinner of Souls','{2}{G}',4,3,
+  'Reach\nWhenever another nontoken creature you control dies, you may reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest on the bottom of your library in a random order.'));
+ const creatureCard=put(s,0,elf('Revealed creature'),'library');
+ x.library.splice(1,0,x.library.pop());
+ const toKill=put(s,0,elf('Nontoken creature'));
+ const spell=put(s,0,{name:'Destroy spell',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,spell.id,toKill.id);both(s);if(!s.pending&&s.stack.length)both(s);
+ assert.equal(s.pending?.mode,'payOffer');E.lookDone(s,0,['pay']);
+ assert.ok(x.hand.includes(creatureCard));
+}
+
+// Lands from Riker enter together and are sacrificed at the controller's end step.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Will Riker, First in the Field','{3}{R}',4,3,
+  'At the beginning of combat on your turn, reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield and the rest on the bottom of your library in a random order. Sacrifice those lands at the beginning of your next end step.'));
+ const a=x.library[0],b=x.library[1];
+ const skipped=put(s,0,elf('Skipped nonland'),'library');x.library.splice(1,0,x.library.pop());
+ both(s);assert.equal(s.phase,'begin-combat');both(s);
+ assert.ok(x.field.includes(a)&&x.field.includes(b));
+ assert.equal(x.library.at(-1),skipped);
+ if(s.phase!=='attack')toCombat(s);
+ E.attack(s,0,[]);for(let i=0;i<10&&s.phase!=='end';i++)both(s);
+ assert.equal(s.phase,'end');
+ while(s.stack.length)both(s);
+ assert.ok(x.graveyard.includes(a)&&x.graveyard.includes(b));
+}
+
+// Life-gain conditions use the resolving player's turn history.
+{
+ const spell=(name,oracle_text,type_line='Instant')=>({name,type_line,mana_cost:'{0}',oracle_text});
+ const payLife=spell('Life Surge','You gain 2 life.');
+ const play=(s,card,target)=>{const c=put(s,0,card,'hand');E.cast(s,0,c.id,target);return c;};
+ const efflorescence=spell('Efflorescence','Put two +1/+1 counters on target creature.\nInfusion — If you gained life this turn, that creature also gains trample and indestructible until end of turn.');
+ const fate=spell('Foolish Fate',"Destroy target creature.\nInfusion — If you gained life this turn, that creature's controller loses 3 life.");
+ const curse=spell('Withering Curse','All creatures get -2/-2 until end of turn.\nInfusion — If you gained life this turn, destroy all creatures instead.','Sorcery');
+ const favor=spell("Lumaret's Favor",'Infusion — When you cast this spell, copy it if you gained life this turn. You may choose new targets for the copy.\nTarget creature gets +2/+4 until end of turn.');
+ const poisoner=creature("Poisoner's Apprentice",'{0}',2,2,'Infusion — When this creature enters, target creature an opponent controls gets -4/-4 until end of turn if you gained life this turn.');
+ const striker=creature('Thornfist Striker','{0}',2,2,'Ward {1}\nInfusion — Creatures you control get +1/+0 and have trample as long as you gained life this turn.');
+ for(const c of [efflorescence,fate,curse,favor,poisoner,striker])assert.notEqual(kind({...c,keywords:['Infusion',...(c===striker?['Ward']:[])]}),'manual',c.name);
+
+ for(const infused of [false,true]){
+  const s=table(),foe=s.players[1],life=foe.life;
+  const ally=put(s,0,elf()),enemy=put(s,1,elf());
+  if(infused){play(s,payLife);both(s);}
+  play(s,efflorescence,ally.id);both(s);
+  assert.equal(ally.counters['+1/+1'],2);
+  assert.equal(E.has(ally,'indestructible'),infused);
+  assert.equal(E.has(ally,'trample'),infused);
+  play(s,fate,enemy.id);both(s);
+  assert.ok(foe.graveyard.includes(enemy));
+  assert.equal(foe.life,life-(infused?3:0));
+ }
+ for(const infused of [false,true]){
+  const s=table(),foe=s.players[1];
+  const large=put(s,1,elf('Large',5,5)),small=put(s,1,creature('Small','{1}',2,2,'Indestructible'));
+  if(infused){play(s,payLife);both(s);}
+  play(s,curse);both(s);
+  assert.equal(foe.field.includes(large),!infused);
+  assert.equal(foe.field.includes(small),infused);
+ }
+ {
+  const s=table(),ally=put(s,0,elf()),victim=put(s,1,elf('Victim',3,3));
+  put(s,0,striker);E.check(s);
+  assert.equal(E.pw(ally),2);
+  play(s,poisoner);both(s);
+  assert.deepEqual(s.pending.ids,[victim.id]);
+  E.targetDone(s,0,victim.id);
+  play(s,payLife);both(s);both(s);
+  assert.ok(s.players[1].graveyard.includes(victim));
+  assert.equal(E.pw(ally),3);
+  assert.ok(E.has(ally,'trample'));
+ }
+ {
+  const s=table(),first=put(s,0,elf()),second=put(s,0,elf());
+  play(s,favor,first.id);
+  assert.equal(s.stack.length,2);
+  play(s,payLife);both(s);both(s);
+  assert.equal(s.pending.kind,'target');
+  E.targetDone(s,0,second.id);both(s);both(s);
+  assert.equal(E.tg(first),6);assert.equal(E.tg(second),6);
+ }
+ {
+  const s=table(),x=s.players[0],life=x.life;
+  const cornucopia={name:'Ancient Cornucopia',type_line:'Artifact',mana_cost:'{0}',oracle_text:"Whenever you cast a spell that's one or more colors, you may gain 1 life for each of that spell's colors. Do this only once each turn.\n{T}: Add one mana of any color."};
+  assert.notEqual(kind(cornucopia),'manual');put(s,0,cornucopia);
+  play(s,{...spell('Colorless study','Draw a card.'),colors:[]});assert.equal(s.stack.length,1);both(s);
+  lands(s,0,forest,2);lands(s,0,island,2);
+  const colored={...spell('Two-color study','Draw a card.'),mana_cost:'{G}{U}',colors:['G','U']};
+  play(s,colored);assert.equal(s.stack.length,2);both(s);
+  assert.equal(s.pending.mode,'effectChoice');
+  E.lookDone(s,0,['gain']);both(s);assert.equal(x.life,life+2);
+  play(s,colored);assert.equal(s.stack.length,1);both(s);
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1],life=x.life,oppLife=foe.life;
+  const rotcaller=put(s,0,creature('Valley Rotcaller','{0}',1,3,'Menace\nWhenever this creature attacks, each opponent loses X life and you gain X life, where X is the number of other Squirrels, Bats, Lizards, and Rats you control.','Creature — Squirrel Warlock'));
+  const gul=creature('Gul Dukat, Colonial Prefect','{0}',3,3,'Menace\nAt the beginning of each end step, each opponent loses life equal to the life that player lost this turn. You gain life equal to the life lost this way.');
+  assert.notEqual(kind(rotcaller),'manual');assert.notEqual(kind(gul),'manual');put(s,0,gul);
+  put(s,0,creature('Squirrel Bat','{0}',2,2,'','Creature — Squirrel Bat'));
+  put(s,0,creature('Rat','{0}',2,2,'','Creature — Rat'));
+  put(s,0,elf());
+  toCombat(s);E.attack(s,0,[rotcaller.id]);
+  assert.equal(x.life,life,'the life changes wait for the attack trigger to resolve');
+  both(s);
+  assert.equal(x.life,life+2);assert.equal(foe.life,oppLife-2);
+  s.phase='main2';s.active=0;s.priority=0;both(s);
+  assert.equal(s.phase,'end');
+  assert.ok(s.stack.length);both(s);
+  assert.equal(x.life,life+4);assert.equal(foe.life,oppLife-4);
+ }
+}
+
+// Counter replacements distinguish the player placing counters from the permanent's controller.
+{
+ const spell=(name,oracle_text)=>({name,type_line:'Instant',mana_cost:'{0}',oracle_text});
+ const permanent=(name,oracle_text,type_line='Artifact')=>({name,type_line,mana_cost:'{0}',oracle_text});
+ const resolveStack=s=>{while(s.stack.length){assert.ok(!s.pending);both(s);}};
+ const play=(s,p,c,target)=>{const card=put(s,p,c,'hand');s.priority=p;E.cast(s,p,card.id,target);return card;};
+ const grow=spell('Grow','Put a +1/+1 counter on target creature.');
+ const charge=spell('Charge','Put a charge counter on target artifact.');
+ const destroy=spell('Removal','Destroy target creature.');
+ const mBenga=creature("Dr. Joseph M'Benga",'{0}',2,2,"Other creatures you control with counters on them have hexproof.\nIf you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead.");
+ const crystal=permanent('The Earth Crystal','Green spells you cast cost {1} less to cast.\nIf one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.\n{4}{G}{G}, {T}: Distribute two +1/+1 counters among one or two target creatures you control.');
+ const doc=creature('Doc Samson, Super Psychiatrist','{0}',3,4,'If you would put one or more counters on a permanent you control, put that many plus one of each of those kinds of counters on that permanent instead.\n{T}: Add X mana of any one color, where X is Doc Samson’s power.');
+ const geordi=creature('Lt. Cmdr. Geordi La Forge','{0}',2,2,'If you would put one or more charge counters on an artifact you control, put twice that many charge counters on that artifact instead.');
+ const prairie=creature('Prairie Dog','{0}',2,2,"Lifelink\nAt the beginning of your end step, if you haven't cast a spell from your hand this turn, put a +1/+1 counter on this creature.\n{4}{W}: Until end of turn, if you would put one or more +1/+1 counters on a creature you control, put that many plus one +1/+1 counters on it instead.");
+ for(const c of [mBenga,crystal,doc,geordi,prairie])assert.notEqual(kind(c),'manual',c.name);
+ {
+  const s=table(),target=put(s,0,elf()),relic=put(s,0,permanent('Relic',''));
+  put(s,0,mBenga);put(s,0,crystal);put(s,0,doc);put(s,0,geordi);
+  play(s,1,grow,target.id);resolveStack(s);
+  assert.equal(target.counters['+1/+1'],2,'only the Crystal applies to a counter put by an opponent');
+  assert.ok(E.has(target,'hexproof'));
+  play(s,0,grow,target.id);resolveStack(s);
+  assert.equal(target.counters['+1/+1'],10,'one additional counter is applied before both doubles');
+  play(s,1,charge,relic.id);resolveStack(s);assert.equal(relic.counters.charge,1);
+  play(s,0,charge,relic.id);resolveStack(s);assert.equal(relic.counters.charge,5);
+  const newcomer=play(s,0,creature('Reinforcement','{0}',2,2,'This creature enters with a +1/+1 counter on it.'));
+  resolveStack(s);assert.equal(newcomer.counters['+1/+1'],8);
+ }
+ {
+  const s=table(),dog=put(s,0,prairie),ally=put(s,0,elf()),relic=put(s,0,permanent('Relic',''));
+  lands(s,0,plains,5);
+  E.activate(s,0,dog.id,0);resolveStack(s);
+  play(s,0,grow,ally.id);resolveStack(s);assert.equal(ally.counters['+1/+1'],2);
+  play(s,1,grow,ally.id);resolveStack(s);assert.equal(ally.counters['+1/+1'],3);
+  play(s,0,charge,relic.id);resolveStack(s);assert.equal(relic.counters.charge,1);
+  s.turn++;
+  play(s,0,grow,ally.id);resolveStack(s);assert.equal(ally.counters['+1/+1'],4);
+ }
+ {
+  const s=table(),hero=put(s,0,creature('Hero','{0}',2,2,'','Creature — Hero'));
+  const guard=creature('Wakandan Royal Guard','{0}',4,4,'Vigilance\nWhen this creature enters, put a +1/+1 counter on target creature. If that creature is another Hero, put two +1/+1 counters on it instead.','Creature — Human Soldier Hero');
+  assert.notEqual(kind(guard),'manual');
+  const first=play(s,0,guard);both(s);E.targetDone(s,0,first.id);resolveStack(s);
+  assert.equal(first.counters['+1/+1'],1);
+  play(s,0,guard);both(s);E.targetDone(s,0,hero.id);resolveStack(s);
+  assert.equal(hero.counters['+1/+1'],2);
+ }
+ {
+  const s=table(),doctor={...creature('Dr. McCoy, Surly Surgeon','{0}',2,2,'When Dr. McCoy enters, put a +1/+1 counter on another target creature you control.\nIf another creature you control with a +1/+1 counter on it would be destroyed, instead remove all +1/+1 counters from it and all damage already dealt to it is healed.'),keywords:['Heal']};
+  assert.notEqual(kind(doctor),'manual');
+  const ally=put(s,0,elf('Patient',3,3));
+  const surgeon=play(s,0,doctor);both(s);E.targetDone(s,0,ally.id);resolveStack(s);
+  ally.damage=1;
+  play(s,1,destroy,ally.id);resolveStack(s);
+  assert.equal(ally.damage,0);assert.equal(ally.counters['+1/+1'],0);assert.ok(s.players[0].field.includes(ally));
+  play(s,0,grow,ally.id);resolveStack(s);
+  play(s,1,spell('Burn','Burn deals 4 damage to target creature.'),ally.id);resolveStack(s);
+  assert.equal(ally.damage,0);assert.equal(ally.counters['+1/+1'],0);assert.ok(s.players[0].field.includes(ally));
+  play(s,0,grow,ally.id);resolveStack(s);
+  play(s,1,spell('Shrink','Target creature gets -4/-4 until end of turn.'),ally.id);resolveStack(s);
+  assert.ok(s.players[0].graveyard.includes(ally),'zero toughness does not destroy the creature');
+  play(s,0,grow,surgeon.id);resolveStack(s);play(s,1,destroy,surgeon.id);resolveStack(s);
+  assert.ok(s.players[0].graveyard.includes(surgeon),'the surgeon only protects other creatures');
+ }
+ {
+  const s=table(),life=s.players[1].life;
+  const vengeance=permanent('Vengeance Mission','Whenever a creature dies, put a quest counter on this enchantment. Target opponent loses 1 life. That player loses 2 life instead if there are seven or more quest counters on this enchantment.','Enchantment');
+  const support=permanent('Support Mission','Whenever a creature you control enters, put a quest counter on this enchantment. Put a +1/+1 counter on that creature. If this enchantment has five or more quest counters on it, instead put two +1/+1 counters on that creature.','Enchantment');
+  const conquest=permanent('Conquest Mission','Whenever a nontoken artifact you control enters, put a quest counter on this enchantment. Create a 1/1 colorless Borg artifact creature token. If this enchantment has six or more quest counters on it, create two of those tokens instead.','Enchantment');
+  for(const c of [vengeance,support,conquest])assert.notEqual(kind(c),'manual',c.name);
+  put(s,0,vengeance,'field',{counters:{quest:5}});
+  for(let i=0;i<2;i++){
+   const victim=put(s,1,elf());
+   play(s,0,destroy,victim.id);both(s);
+   if(s.pending)E.targetDone(s,0,'player1');
+   resolveStack(s);
+  }
+  assert.equal(s.players[1].life,life-3);
+  put(s,0,support,'field',{counters:{quest:3}});
+  const a=play(s,0,creature('First Recruit','{0}',2,2));resolveStack(s);
+  const b=play(s,0,creature('Second Recruit','{0}',2,2));resolveStack(s);
+  assert.equal(a.counters['+1/+1'],1);assert.equal(b.counters['+1/+1'],2);
+  put(s,0,conquest,'field',{counters:{quest:5}});
+  play(s,0,permanent('Artifact Recruit',''));resolveStack(s);
+  assert.equal(s.players[0].field.filter(c=>c.token&&c.name.includes('Borg')).length,2);
+ }
+}
+
+// Death triggers carry forward the last battlefield state and the resulting graveyard entry.
+{
+ const instant=(name,oracle_text)=>({name,type_line:'Instant',mana_cost:'{0}',oracle_text});
+ const removal=instant('Removal','Destroy target creature.');
+ const burn=instant('Burn','Burn deals 4 damage to target creature.');
+ const play=(s,p,c,target)=>{const card=put(s,p,c,'hand');s.priority=p;E.cast(s,p,card.id,target);return card;};
+ const resolveStack=s=>{while(s.stack.length&&!s.pending)both(s);};
+ const kill=(s,c)=>{play(s,1,removal,c.id);both(s);};
+ const vessel=creature('Infernal Vessel','{0}',2,2,"When this creature dies, if it wasn't a Demon, return it to the battlefield under its owner's control with two +1/+1 counters on it. It's a Demon in addition to its other types.");
+ const wretch=creature('Retched Wretch','{0}',2,2,"When this creature dies, if it had a -1/-1 counter on it, return it to the battlefield under its owner's control and it loses all abilities.");
+ const hellcat=creature('Hellcat, Undying Vigilante','{0}',2,2,"Haste\nWhen Hellcat dies, return her to the battlefield under her owner's control with a +1/+1 counter on her. She loses all abilities and gains haste.");
+ const cat=creature('Nine-Lives Familiar','{0}',1,1,'This creature enters with eight revival counters on it if you cast it.\nWhen this creature dies, if it had a revival counter on it, return it to the battlefield with one fewer revival counter on it at the beginning of the next end step.');
+ const slasher=creature('Unstoppable Slasher','{0}',2,3,"Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it.");
+ for(const c of [vessel,wretch,hellcat,cat,slasher])assert.notEqual(kind(c),'manual',c.name);
+ for(const [spec,counters,expected] of [[vessel,{}, {'+1/+1':2}],[wretch,{'-1/-1':1},{}],[hellcat,{}, {'+1/+1':1}],[slasher,{}, {stun:2}]]){
+  const s=table(),x=s.players[0],c=put(s,0,spec,'field',{counters});
+  kill(s,c);
+  assert.ok(x.graveyard.includes(c));assert.equal(s.stack.length,1);
+  resolveStack(s);
+  assert.ok(x.field.includes(c));assert.deepEqual(c.counters,expected);
+  if(spec===hellcat)assert.ok(E.has(c,'haste'));
+  if(spec===slasher)assert.ok(c.tapped);
+  if(spec===wretch||spec===hellcat)assert.ok(E.support(c).lostAll);
+  kill(s,c);resolveStack(s);assert.ok(x.graveyard.includes(c),c.name+' stays in the graveyard on its next death');
+ }
+ {
+  const s=table(),x=s.players[0];
+  const c=play(s,0,cat);resolveStack(s);assert.equal(c.counters.revival,8);
+  kill(s,c);resolveStack(s);assert.ok(x.graveyard.includes(c));assert.equal(s.stack.length,0);
+  s.phase='main2';s.priority=s.active;both(s);
+  assert.equal(s.phase,'end');assert.equal(s.stack.length,1);resolveStack(s);
+  assert.ok(x.field.includes(c));assert.equal(c.counters.revival,7);
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1],life=x.life;
+  const ares=creature('Ares, God of War','{0}',4,4,"Ares attacks each combat if able.\nWhenever an attacking creature you control dies, return that card to its owner's hand.");
+  const garna=creature('Garna, Bloodfist of Keld','{0}',4,4,'Whenever another creature you control dies, draw a card if it was attacking. Otherwise, Garna deals 1 damage to each opponent.');
+  const massacre=creature('Massacre Girl, Known Killer','{0}',4,4,"Menace\nCreatures you control have wither.\nWhenever a creature an opponent controls dies, if its toughness was less than 1, draw a card.");
+  for(const c of [ares,garna,massacre])assert.notEqual(kind(c),'manual',c.name);
+  put(s,0,ares);put(s,0,garna);put(s,1,massacre);
+  const attacker=put(s,0,elf()),bystander=put(s,0,elf('Bystander'));
+  s.attackers=[attacker.id];
+  kill(s,attacker);resolveStack(s);
+  assert.ok(x.hand.includes(attacker));assert.equal(x.hand.length,2);assert.equal(x.life,life);
+  const oppLife=foe.life;
+  play(s,1,instant('Shrink','Target creature gets -2/-2 until end of turn.'),bystander.id);resolveStack(s);
+  assert.equal(foe.life,oppLife-1);assert.equal(foe.hand.length,1);
+  put(s,0,elf('Another ally'));
+  const beforeWrath=foe.life;
+  play(s,0,{...instant('Wrath','Destroy all creatures.'),type_line:'Sorcery'});resolveStack(s);
+  assert.equal(foe.life,beforeWrath-2,'Garna sees both allies die in the same destruction event');
+ }
+ {
+  const s=table(),x=s.players[0];
+  const colony=creature('Tangled Colony','{0}',3,2,"This creature can't block.\nWhen this creature dies, create X 1/1 black Rat creature tokens with \"This token can't block,\" where X is the amount of damage dealt to it this turn.");
+  const fatal={...instant('Fatal Fissure','Choose target creature. When that creature dies this turn, you earthbend 4.'),keywords:['Earthbend']};
+  assert.notEqual(kind(colony),'manual');assert.notEqual(kind(fatal),'manual');
+  const c=put(s,0,colony),land=put(s,0,forest);
+  play(s,0,fatal,c.id);resolveStack(s);assert.equal(land.counters?.['+1/+1'],undefined);
+  play(s,1,burn,c.id);resolveStack(s);
+  if(s.pending){assert.deepEqual(s.pending.ids,[land.id]);E.targetDone(s,0,land.id);resolveStack(s);}
+  assert.equal(land.counters['+1/+1'],4);
+  const rats=x.field.filter(c=>c.token);
+  assert.equal(rats.length,4,'overkill damage counts toward the colony');
+  assert.ok(rats.every(c=>E.has(c,'cant-block')));
+ }
+ {
+  const s=table(),foe=s.players[1],c=put(s,0,slasher);
+  foe.life=21;toCombat(s);E.attack(s,0,[c.id]);both(s);E.block(s,1,{});
+  both(s);resolveStack(s);
+  assert.equal(foe.life,9,'the triggered ability rounds up half of the defending player’s post-combat life');
+ }
+}
+
+// Hand selection, discard history, and the destination of resolving Omens.
+{
+ const spell=(name,oracle_text,type_line='Instant')=>({name,type_line,mana_cost:'{0}',oracle_text});
+ const removal=spell('Removal','Destroy target creature.');
+ const demand=spell('Demand','Target player discards a card.');
+ const play=(s,p,c,target,opts)=>{const card=put(s,p,c,'hand');s.priority=p;E.cast(s,p,card.id,target,null,opts);return card;};
+ const resolveStack=s=>{while(s.stack.length&&!s.pending)both(s);};
+ const warlock=creature('Thought-Stalker Warlock','{0}',2,2,'Menace\nWhen this creature enters, choose target opponent. If they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card. Otherwise, they discard a card.');
+ const vitriol=spell('Stinging Vitriol','Stinging Vitriol deals 2 damage to target opponent. That player reveals their hand. You choose a nonland card from it. They discard that card.');
+ for(const c of [warlock,vitriol])assert.notEqual(kind(c),'manual',c.name);
+ {
+  const s=table(),foe=s.players[1],life=foe.life,plain=put(s,1,forest,'hand'),victim=put(s,1,elf(),'hand');
+  play(s,0,vitriol,'player1');both(s);
+  assert.equal(foe.life,life-2);assert.deepEqual(s.pending.ids,[victim.id]);
+  E.lookDone(s,0,[victim.id]);assert.ok(foe.graveyard.includes(victim));assert.ok(foe.hand.includes(plain));
+  const fallback=put(s,1,elf('Fallback'),'hand');
+  play(s,0,warlock);both(s);
+  if(s.pending?.kind==='target')E.targetDone(s,0,'player1');
+  both(s);assert.deepEqual(s.pending.ids,[fallback.id]);E.lookDone(s,0,[fallback.id]);
+ }
+ {
+  const s=table(),foe=s.players[1],land=put(s,1,forest,'hand');
+  play(s,0,warlock);both(s);if(s.pending?.kind==='target')E.targetDone(s,0,'player1');
+  resolveStack(s);assert.ok(foe.graveyard.includes(land),'without life loss the opponent can discard a land');
+ }
+ {
+  const s=table(),foe=s.players[1],land=put(s,1,forest,'hand'),filler=put(s,1,elf('Hidden Elf'),'hand');
+  const gearhulk=creature('Oildeep Gearhulk','{0}',4,4,"Lifelink, ward {1}\nWhen this creature enters, look at target player's hand. You may choose a card from it. If you do, that player discards that card, then draws a card.");
+  assert.notEqual(kind(gearhulk),'manual');
+  play(s,0,gearhulk);both(s);E.targetDone(s,0,'player1');both(s);
+  assert.ok(s.pending.ids.includes(land.id));const library=foe.library.length;
+  E.lookDone(s,0,[]);assert.equal(foe.library.length,library);assert.ok(foe.hand.includes(land));
+  play(s,0,gearhulk);both(s);E.targetDone(s,0,'player1');both(s);E.lookDone(s,0,[land.id]);
+  assert.ok(foe.graveyard.includes(land));assert.equal(foe.library.length,library-1);
+  assert.ok(foe.hand.includes(filler));
+ }
+ {
+  const s=table(),creature=put(s,1,elf('Cursed',4,4)),victim=put(s,1,elf('Hidden victim'),'hand');
+  const skull=spell('Cracked Skull',"Enchant creature\nWhen this Aura enters, look at target player's hand. You may choose a nonland card from it. That player discards that card.\nWhen enchanted creature is dealt damage, destroy it.",'Enchantment — Aura');
+  assert.notEqual(kind(skull),'manual');
+  play(s,0,skull,creature.id);both(s);E.targetDone(s,0,'player1');both(s);E.lookDone(s,0,[victim.id]);
+  assert.ok(s.players[1].graveyard.includes(victim));
+  play(s,0,spell('Sleep','Tap target creature.'),creature.id);resolveStack(s);assert.ok(s.players[1].field.includes(creature));
+  play(s,0,spell('Spark','Spark deals 1 damage to target creature.'),creature.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(creature));
+ }
+ {
+  const s=table(),x=s.players[0],land=put(s,0,forest,'hand');
+  const moonstone=creature('Moonstone, Harsh Mistress','{0}',3,3,'Flying\nWhenever you discard a card, you may exile that card from your graveyard. If you do, until the end of your next turn, you may play that card.');
+  assert.notEqual(kind(moonstone),'manual');put(s,0,moonstone);
+  play(s,1,demand,'player0');resolveStack(s);
+  assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['exile']);
+  assert.ok(x.exile.includes(land));assert.ok(E.impulsePlayable(s,land,0));
+  const shadow=spell('Shadow of the Goblin','Unreliable Visions — At the beginning of your first main phase, discard a card. If you do, draw a card.\nUndying Vengeance — Whenever you play a land or cast a spell from anywhere other than your hand, this enchantment deals 1 damage to each opponent.','Enchantment');
+  assert.notEqual(kind(shadow),'manual');put(s,0,shadow);const life=s.players[1].life;
+  s.priority=0;E.land(s,0,land.id);resolveStack(s);assert.equal(s.players[1].life,life-1);
+ }
+ {
+  const s=table(),x=s.players[0];
+  const misty=put(s,0,creature('Misty Knight, Hero for Hire','{0}',2,2,"{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn."));
+  assert.notEqual(kind(misty),'manual');lands(s,0,forest,2);
+  put(s,0,elf(),'hand');play(s,1,demand,'player0');resolveStack(s);
+  const second=put(s,0,elf('Second discard'),'hand');
+  const library=x.library.length;E.activate(s,0,misty.id,0,null,null,second.id);resolveStack(s);
+  assert.equal(x.library.length,library-2);assert.ok(x.graveyard.includes(second));
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1],life=foe.life;
+  const malboro=creature('Malboro','{0}',4,4,'Bad Breath — When this creature enters, each opponent discards a card, loses 2 life, and exiles the top three cards of their library.\nSwampcycling {2}');
+  assert.notEqual(kind(malboro),'manual');const victim=put(s,1,elf(),'hand');
+  play(s,0,malboro);resolveStack(s);
+  assert.ok(foe.graveyard.includes(victim));assert.equal(foe.life,life-2);assert.equal(foe.exile.length,3);
+  const aclazotz={name:'Aclazotz, Deepest Betrayal // Temple of the Dead',layout:'transform',type_line:'Legendary Creature — Bat God // Legendary Land',card_faces:[
+   {...creature('Aclazotz, Deepest Betrayal','{0}',4,4,"Flying, lifelink\nWhenever Aclazotz attacks, each opponent discards a card. For each opponent who can't, you draw a card.\nWhenever an opponent discards a land card, create a 1/1 black Bat creature token with flying.\nWhen Aclazotz dies, return it to the battlefield tapped and transformed under its owner's control."),type_line:'Legendary Creature — Bat God'},
+   {name:'Temple of the Dead',type_line:'Legendary Land',oracle_text:'{T}: Add {B}.\n{2}{B}, {T}: Transform this land. Activate only if a player has one or fewer cards in hand and only as a sorcery.'}
+  ]};
+  assert.notEqual(kind(aclazotz),'manual');const god=play(s,0,aclazotz);resolveStack(s);
+  const land=put(s,1,forest,'hand');play(s,0,demand,'player1');resolveStack(s);
+  assert.ok(foe.graveyard.includes(land));assert.equal(x.field.filter(c=>c.token&&c.name.includes('Bat')).length,1);
+  play(s,1,removal,god.id);resolveStack(s);assert.equal(god.face,1);assert.ok(E.isLand(god));assert.ok(god.tapped);
+  god.tapped=false;lands(s,0,swamp,3);s.priority=0;
+  const index=E.support(god).abilities.findIndex(a=>a.effects.some(e=>e.t==='transform'));
+  E.activate(s,0,god.id,index);resolveStack(s);assert.equal(god.face,0);
+ }
+ {
+  const dragon=(name,omen,text)=>({name:name+' // '+omen,layout:'adventure',type_line:'Creature — Dragon // Sorcery — Omen',
+   card_faces:[creature(name,'{0}',3,3,'Flying','Creature — Dragon'),spell(omen,text,'Sorcery — Omen')]});
+  const feral=dragon('Stormshriek Feral','Flush Out','Discard a card. If you do, draw two cards.');
+  const regent=dragon('Bloomvine Regent','Claim Territory','Search your library for up to two basic Forest cards, reveal them, put one onto the battlefield tapped and the other into your hand, then shuffle.');
+  for(const c of [feral,regent])assert.notEqual(kind(c),'manual',c.name);
+  for(const hasFodder of [false,true]){
+   const s=table(),x=s.players[0],fodder=hasFodder&&put(s,0,forest,'hand'),before=x.library.length;
+   const omen=play(s,0,feral,null,{adventure:true});resolveStack(s);
+   assert.ok(x.library.includes(omen));assert.equal(x.library.length,before+1-(hasFodder?2:0));
+   if(fodder)assert.ok(x.graveyard.includes(fodder));
+  }
+  const s=table(),x=s.players[0],dual={name:'Forest Dual',type_line:'Land — Forest Mountain',mana_cost:'',oracle_text:''};
+  x.library=[];const a=put(s,0,forest,'library'),b=put(s,0,forest,'library'),other=put(s,0,dual,'library');
+  const omen=play(s,0,regent,null,{adventure:true});both(s);assert.deepEqual(s.pending.ids,[a.id,b.id]);
+  E.lookDone(s,0,[a.id,b.id]);assert.ok(x.field.includes(a)&&a.tapped);assert.ok(x.hand.includes(b));assert.ok(x.library.includes(other));
+  assert.ok(x.library.includes(omen));
+  s.priority=0;const countered=play(s,0,feral,null,{adventure:true});
+  play(s,1,spell('Negating Spell','Counter target spell.'),countered.id);resolveStack(s);
+  assert.ok(x.graveyard.includes(countered));
+ }
+}
+
+// Fight participants are tracked across triggers and excess follows actual damage dealt.
+{
+ const spell=(name,oracle_text,type_line='Instant')=>({name,type_line,mana_cost:'{0}',oracle_text});
+ const play=(s,p,c,target)=>{const card=put(s,p,c,'hand');s.priority=p;E.cast(s,p,card.id,target);return card;};
+ const resolveStack=s=>{while(s.stack.length&&!s.pending)both(s);};
+ const remove=spell('Removal','Destroy target nonland permanent.');
+ const p=0;
+ const agni=spell('The Last Agni Kai',"Target creature you control fights target creature an opponent controls. If the creature the opponent controls is dealt excess damage this way, add that much {R}.\nUntil end of turn, you don't lose unspent red mana as steps and phases end.");
+ const rhino=spell("Rhino's Rampage",'Target creature you control gets +1/+0 until end of turn. It fights target creature an opponent controls. When excess damage is dealt to the creature an opponent controls this way, destroy up to one target noncreature artifact with mana value 3 or less.','Sorcery');
+ for(const c of [agni,rhino])assert.notEqual(kind(c),'manual');
+ {
+  const s=table(),x=s.players[0],ally=put(s,0,creature('Fighter','{0}',4,4,'Deathtouch')),foe=put(s,1,elf('Large creature',2,6));
+  play(s,p,agni,[ally.id,foe.id]);resolveStack(s);
+  assert.equal(x.pool.length,3);assert.equal(ally.damage,2);assert.ok(s.players[1].graveyard.includes(foe));
+  both(s);assert.equal(s.phase,'begin-combat');assert.equal(x.pool.length,3);
+ }
+ {
+  const s=table(),foe=put(s,1,elf()),ally=put(s,0,elf('Fighter',4,4));
+  const artifact=put(s,1,spell('Rock','','Artifact'));
+  play(s,p,rhino,[ally.id,foe.id]);both(s);
+  assert.equal(s.pending.kind,'target');E.targetDone(s,0,artifact.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(artifact));
+ }
+ {
+  const s=table(),foe=put(s,1,elf('Shielded Fighter'), 'field',{counters:{shield:1}}),ally=put(s,0,elf('Fighter',4,4));
+  play(s,p,agni,[ally.id,foe.id]);resolveStack(s);
+  assert.equal(s.players[0].pool?.length||0,0);
+  assert.ok(s.players[1].field.includes(foe));
+ }
+ for(const name of ['Pitiless Fists',"Meltstrider's Resolve",'Novel Nunchaku','Curse of the Werefox']){
+  const s=table(),ally=put(s,0,elf('Fighter',3,3)),foe=put(s,1,elf());
+  const ability='When this Aura enters, enchanted creature fights up to one target creature an opponent controls.';
+  const card=name==='Novel Nunchaku'?spell(name,'When this Equipment enters, attach it to target creature you control. When you do, equipped creature fights up to one target creature an opponent controls.\nEquipped creature gets +1/+1 and has trample.\nEquip {3}','Artifact — Equipment'):
+   name==='Curse of the Werefox'?spell(name,"Create a Monster Role token attached to target creature you control. When you do, that creature fights up to one target creature you don't control.",'Sorcery'):
+   spell(name,'Enchant creature you control\n'+ability+(name==='Pitiless Fists'?'\nEnchanted creature gets +2/+2.':"\nEnchanted creature gets +0/+2 and can't be blocked by more than one creature."),'Enchantment — Aura');
+  assert.notEqual(kind(card),'manual',name);
+  const attachment=play(s,p,card,name==='Novel Nunchaku'?null:ally.id);both(s);
+  if(name==='Novel Nunchaku'){E.targetDone(s,0,ally.id);both(s);}
+  assert.equal(s.pending.kind,'target');E.targetDone(s,0,foe.id);
+  if(name==='Pitiless Fists'){
+   play(s,1,remove,attachment.id);both(s);
+   assert.ok(s.players[0].graveyard.includes(attachment));
+  }
+  resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(foe),name);
+  assert.equal(ally.damage,2);
+  if(name==="Meltstrider's Resolve")assert.ok(E.has(ally,'one-blocker'));
+ }
+ {
+  const s=table(),ally=put(s,0,creature('Mount','{0}',2,3,'','Creature — Mount')),foe=put(s,1,elf('Defender',2,3));
+  const saddle=spell('Throw from the Saddle',"Target creature you control gets +1/+1 until end of turn. Put a +1/+1 counter on it instead if it's a Mount. Then it deals damage equal to its power to target creature you don't control.");
+  play(s,p,saddle,[ally.id,foe.id]);resolveStack(s);
+  assert.equal(ally.counters['+1/+1'],1);assert.equal(E.pw(ally),3);assert.equal(ally.damage,0);assert.ok(s.players[1].graveyard.includes(foe));
+ }
+ for(const earlier of [false,true]){
+  const s=table(),ally=put(s,0,elf()),foe=put(s,1,elf('Defender',2,3));
+  const barrage=spell('Burrog Barrage',"Target creature you control gets +1/+0 until end of turn if you've cast another instant or sorcery spell this turn. Then it deals damage equal to its power to up to one target creature an opponent controls.");
+  assert.notEqual(kind(barrage),'manual');
+  if(earlier){play(s,p,spell('Inspiration','Draw a card.'));resolveStack(s);}
+  play(s,p,barrage,[ally.id,foe.id]);resolveStack(s);
+  assert.equal(E.pw(ally),earlier?3:2);assert.equal(s.players[1].graveyard.includes(foe),earlier);
+ }
+ {
+  const s=table(),ally=put(s,0,elf('Fighter',3,3)),foe=put(s,1,elf()),other=put(s,0,elf('Ally'));
+  const betrayal=spell('Betrayal at the Vault','Target creature you control deals damage equal to its power to each of two other target creatures.');
+  assert.notEqual(kind(betrayal),'manual');
+  play(s,p,betrayal,[ally.id,foe.id,other.id]);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(foe));assert.ok(s.players[0].graveyard.includes(other));
+ }
+ {
+  const s=table(),foe=put(s,1,elf('Defender',1,1));
+  const agony={...spell("Archaic's Agony","Converge — Archaic's Agony deals X damage to target creature, where X is the number of colors of mana spent to cast this spell. Exile cards from the top of your library equal to the excess damage dealt to that creature this way. You may play those cards until the end of your next turn.",'Sorcery'),mana_cost:'{1}{R}'};
+  assert.notEqual(kind(agony),'manual');lands(s,0,forest,1);lands(s,0,mountain,1);
+  play(s,p,agony,foe.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(foe));assert.equal(s.players[0].exile.length,1);
+  assert.ok(E.impulsePlayable(s,s.players[0].exile[0],0));
+ }
+ {
+  const s=table(),walker=put(s,1,{name:'Watcher',type_line:'Planeswalker — Jace',loyalty:'4',mana_cost:'{0}',oracle_text:'−1: Draw a card.'},'field',{counters:{loyalty:4}});
+  const echoes=spell('Violent Echoes','Violent Echoes deals 6 damage to target creature or planeswalker. If excess damage was dealt to that permanent this way, empower Jace X, where X is that excess damage.');
+  play(s,p,echoes,walker.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(walker));
+  assert.equal(s.players[0].field.find(c=>c.token&&c.name==='Jace').counters.loyalty,2);
+ }
+ {
+  const s=table(),foe=put(s,1,elf()),dino=put(s,0,creature('Dinosaur','{0}',4,4,'','Creature — Dinosaur'));
+  lands(s,0,forest,2);
+  const hunter=creature('Itzquinth, Firstborn of Gishath','{0}',2,2,'Haste\nWhen Itzquinth enters, you may pay {2}. When you do, target Dinosaur you control deals damage equal to its power to another target creature.','Creature — Dinosaur');
+  assert.notEqual(kind(hunter),'manual');
+  play(s,p,hunter);both(s);
+  assert.equal(s.pending.mode,'payOffer');E.lookDone(s,0,['pay']);
+  E.targetDone(s,0,dino.id);E.targetDone(s,0,foe.id);resolveStack(s);
+  assert.ok(s.players[1].graveyard.includes(foe));assert.equal(dino.damage,0);
+ }
+ {
+  const s=table(),dragon=put(s,1,creature('Dragon','{0}',4,4,'','Creature — Dragon')),victim=put(s,1,elf('Discard'),'hand');
+  const arrow=spell('The Black Arrow','Flash\nWhen The Black Arrow enters, it deals 1 damage to any target. If a Dragon is dealt damage this way, destroy it.\nEquipped creature gets +1/+1 and has reach.\nEquip {1}','Artifact — Equipment');
+  const shrieker=creature('Sonic Shrieker','{0}',3,3,'Flying\nWhen this creature enters, it deals 2 damage to any target and you gain 2 life. If a player is dealt damage this way, they discard a card.');
+  for(const c of [arrow,shrieker])assert.notEqual(kind(c),'manual',c.name);
+  play(s,p,arrow);both(s);E.targetDone(s,0,dragon.id);resolveStack(s);assert.ok(s.players[1].graveyard.includes(dragon));
+  const life=s.players[0].life;
+  play(s,p,shrieker);both(s);E.targetDone(s,0,'player1');resolveStack(s);
+  assert.equal(s.players[0].life,life+2);assert.ok(s.players[1].graveyard.includes(victim));
+ }
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];

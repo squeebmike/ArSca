@@ -113,7 +113,7 @@ function confirmCast(){
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
  if(!intent.byHand)intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,null,intent))||[];
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.buyback&&!prof.extraCost&&!prof.x&&!intent.needsTarget){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,null,intent))||[];confirmCast();return;}render();}
+ if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!prof.kicker&&!prof.buyback&&!prof.extraCost&&!intent.needsExtra&&!prof.x&&!intent.needsTarget){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,null,intent))||[];confirmCast();return;}render();}
 function renderCasting(add){
  const c=myCast(intent.id);if(!c){intent=null;return;}
  if(intent.needsSide&&intent.modal){$('dl-prompt').textContent='Play which face? · '+c.card_faces[0].name+' or '+c.card_faces[1].name;$('dl-feedback').textContent='';
@@ -174,7 +174,7 @@ function renderCasting(add){
   add('X − 1',()=>setX(intent.x-1));const lo=$('dl-controls').lastElementChild;if(lo)lo.disabled=intent.x<=0;
   add('X = '+intent.x+' · + 1',()=>setX(intent.x+1));const hi=$('dl-controls').lastElementChild;if(hi)hi.disabled=intent.x>=top;
  }
- if(needsExtra()){const rules=Engine.support(c),sac=rules.extraCost==='sacrifice',exile=intentExile(),selection=rules.additionalSelection;$('dl-prompt').textContent=(intent.alt==='flexPay'?Engine.support(c).flexPay.label+(extraCount()>1?' ('+(intent.extra?.length||0)+' selected)':''):intent.alt==='pitch'?'Exile a '+Engine.support(c).pitch.label+' card from your hand':exile?'Exile '+extraCount()+' '+(exile.type?exile.type+' ':'')+'cards from your graveyard ('+(intent.extra?.length||0)+' selected)':rules.additionalPayment?(rules.additionalPayment.action==='sacrificeOrDiscard'?'Sacrifice an artifact or discard a card':rules.additionalPayment.action==='return'?'Return a '+rules.additionalPayment.noun+' to its owner’s hand':rules.additionalPayment.action==='tap'?'Tap '+extraCount()+' untapped '+rules.additionalPayment.noun:rules.additionalPayment.action==='life'?'Choose life or mana':rules.additionalPayment.action==='behold'?'Behold a '+rules.additionalPayment.noun:(rules.additionalPayment.action==='discard'?'Discard a ':'Sacrifice a ')+rules.additionalPayment.noun):selection?(sac?'Sacrifice ':'Discard ')+extraCount()+' '+selection.noun:sac?(({land:'Sacrifice a land',artifact:'Sacrifice an artifact or creature','artifact-only':'Sacrifice an artifact'}[Engine.support(c).extraSac]||'Sacrifice a creature')):intent.grave==='beam'?'Return a creature you control to its owner’s hand':intent.grave==='retrace'?'Discard a land card':'Discard a card')+' · additional cost for '+c.name;
+ if(needsExtra()){const rules=Engine.support(c),sac=rules.extraCost==='sacrifice'||intent.grave==='native'&&rules.graveCast?.extra==='sacrifice',exile=intentExile(),selection=rules.additionalSelection;$('dl-prompt').textContent=(intent.alt==='flexPay'?Engine.support(c).flexPay.label+(extraCount()>1?' ('+(intent.extra?.length||0)+' selected)':''):intent.alt==='pitch'?'Exile a '+Engine.support(c).pitch.label+' card from your hand':exile?'Exile '+extraCount()+' '+(exile.type?exile.type+' ':'')+'cards from your graveyard ('+(intent.extra?.length||0)+' selected)':rules.additionalPayment?(rules.additionalPayment.action==='sacrificeOrDiscard'?'Sacrifice an artifact or discard a card':rules.additionalPayment.action==='return'?'Return a '+rules.additionalPayment.noun+' to its owner’s hand':rules.additionalPayment.action==='tap'?'Tap '+extraCount()+' untapped '+rules.additionalPayment.noun:rules.additionalPayment.action==='life'?'Choose life or mana':rules.additionalPayment.action==='behold'?'Behold a '+rules.additionalPayment.noun:(rules.additionalPayment.action==='discard'?'Discard a ':'Sacrifice a ')+rules.additionalPayment.noun):selection?(sac?'Sacrifice ':'Discard ')+extraCount()+' '+selection.noun:sac&&intent.grave==='native'&&rules.graveCast?.extra==='sacrifice'?'Sacrifice an artifact or creature':sac?(({land:'Sacrifice a land',artifact:'Sacrifice an artifact or creature','artifact-only':'Sacrifice an artifact'}[Engine.support(c).extraSac]||'Sacrifice a creature')):intent.grave==='beam'?'Return a creature you control to its owner’s hand':intent.grave==='retrace'?'Discard a land card':'Discard a card')+' · additional cost for '+c.name;
   $('dl-feedback').textContent='Tap a glowing card.';
   if(Engine.extraChoices(state,0,c,intent)?.includes('pay-mana'))
    add('Pay '+rules.additionalPayment.mana+' instead',()=>{
@@ -371,7 +371,7 @@ function renderLook(add){
    });
    $('dl-controls').lastElementChild.disabled=!Engine.modesNow(state,L.controller,option.card).length;
   }
-  add(L.kindName==='discover'?'Put into hand':'Decline',()=>{
+  add(['discover','first-nonland'].includes(L.kindName)?'Put into hand':'Decline',()=>{
    if(c){c.face=0;delete c.abilityProfile;}
    act(()=>Engine.lookDone(state,L.controller,[]));
   });
@@ -588,7 +588,7 @@ function renderLook(add){
 document.addEventListener('click',e=>{const el=e.target.closest?.('[data-look]');if(!el||state?.pending?.kind!=='look')return;const id=el.dataset.look;lookAway=lookAway.includes(id)?lookAway.filter(x=>x!==id):[...lookAway,id];render();});
 // Cycling, activated abilities and flashback, offered when you tap the card.
 function advReady(c){const me=state.players[0];return !!(c.onAdventure&&me.exile.includes(c)&&rulesTable()&&!state.result&&!state.pending&&state.priority===0&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase)&&Engine.payment(me,Engine.costFor(state,0,c,null))&&!Engine.support(c).target);}
-const graveCastLabels=[['retrace','Retrace'],['jumpstart','Jump-start'],['escape','Escape'],['aftermath','Aftermath'],['mayhem','Mayhem'],['harmonize','Harmonize'],['beam','Beam me up'],['flashback','Flashback'],['granted-flashback','Granted flashback'],['native','Cast from graveyard']];
+const graveCastLabels=[['retrace','Retrace'],['jumpstart','Jump-start'],['escape','Escape'],['aftermath','Aftermath'],['mayhem','Mayhem'],['granted-mayhem','Granted mayhem'],['harmonize','Harmonize'],['beam','Beam me up'],['flashback','Flashback'],['granted-flashback','Granted flashback'],['native','Cast from graveyard'],['grave-artifact-life','Cast from graveyard · pay 3 life'],['grave-instant-sorcery','Cast from graveyard · pay 1 life'],['grave-artifact-creature','Cast from graveyard · artifact creature'],['grave-small-creature','Cast from graveyard · small creature']];
 function cardActions(c,zone,button){
  const prof=Engine.support(c),me=state.players[0];
  if(zone==='graveyard')for(const [grave,label] of graveCastLabels){
