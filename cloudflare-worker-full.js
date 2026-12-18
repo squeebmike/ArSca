@@ -14503,7 +14503,11 @@ async function routeRequest(request, env, ctx) {
       // (store, 2026-11-19: "can we have both options"), sold at its price in the show and the shop.
       const bin = parsed.data?.bin === true;
       const now = new Date().toISOString();
+      // How each item was set before, so one Whatnot refused goes back to that (store, 2026-12-18: "145 selected, only
+      // 135 in the show as an auction ... if I click not on Whatnot, it's not on Whatnot").
+      const before = new Map();
       for (const row of await readRows(itemIds)) {
+        before.set(row.id, { sellOnWhatnot: row.data?.sellOnWhatnot, whatnotShowOnly: row.data?.whatnotShowOnly });
         if (row.data?.sellOnWhatnot === true && (row.data?.whatnotShowOnly === true) === !bin) continue;
         await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${s}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' },
           body: JSON.stringify({ data: { ...(row.data || {}), sellOnWhatnot: true, whatnotShowOnly: !bin }, updated_at: now }) });
@@ -14515,7 +14519,18 @@ async function routeRequest(request, env, ctx) {
         saveProfileId: async (kind, pid) => { profileIds[kind] = pid; await deps.kvPut('whatnot-profiles:' + storeId, profileIds); } },
         // full: an auction starting at the item's own price (2026-12-03: "add to show, but at the price we have listed").
         bin ? { bin: true } : { auction: parsed.data?.full === true ? { percent: 100, min: 1 } : auctionRuleFrom(deps.listingSettings) });
-      return json({ ok: true, added: results.filter(r => r.added).length, results });
+      // Not in the show (an error, and not "In the show, but..."): its Whatnot setting goes back to what it was.
+      const failed = results.filter(r => !r.added && r.error && !/^In the show/.test(r.error) && before.has(r.id)).map(r => r.id)
+        .filter(id => { const b = before.get(id); return !(b.sellOnWhatnot === true && (b.whatnotShowOnly === true) === !bin); });
+      let reverted = 0;
+      if (failed.length) for (const row of await readRows(failed)) {
+        const b = before.get(row.id), data = { ...(row.data || {}) };
+        for (const k of ['sellOnWhatnot', 'whatnotShowOnly']) { if (b[k] === undefined) delete data[k]; else data[k] = b[k]; }
+        const r = await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${s}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ data, updated_at: new Date().toISOString() }) });
+        if (r.response?.ok) reverted++;
+      }
+      return json({ ok: true, added: results.filter(r => r.added).length, reverted, results });
     }
     // POST /whatnot/spots-list { showId, spots:[{ext,title,price}], category, photo, mode } -- the vending
     // machine's spots (a break, a surprise set) listed in the show, Whatnot only: nothing in inventory.

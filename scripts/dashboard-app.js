@@ -4623,7 +4623,7 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
     if(!showIds.length){ status.textContent = 'Pick at least one show.'; return; }
     const pickedKind = (m.querySelector('input[name="wn-show-kind"]:checked') || {}).value, bin = pickedKind === 'bin', full = pickedKind === 'full';
     const showName = id => { const sh = shows.find(x => x.id === id); return sh ? (sh.live ? 'LIVE NOW' : when(sh.startsAt)) + ' ' + (sh.title || '') : 'show'; };
-    go.disabled = true; const perShow = []; const problems = [];
+    go.disabled = true; const perShow = []; const problems = []; let reverted = 0;
     for(const showId of showIds){
       let added = 0;
       for(let i = 0; i < ids.length; i += 25){
@@ -4632,15 +4632,15 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
           const r = await storeWorkerFetch(WORKER + '/whatnot/show-only?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:ids.slice(i, i + 25), showId, ...(bin ? { bin:true } : full ? { full:true } : {}) }) });
           const d = await r.json().catch(() => ({}));
           if(!r.ok || !d.ok) throw new Error(d.error || 'Could not add to the show');
-          added += Number(d.added || 0); (d.results || []).forEach(x => { if(x.error) problems.push(showName(showId) + ' -- ' + (x.name || x.id) + ': ' + x.error); });
+          added += Number(d.added || 0); reverted += Number(d.reverted || 0); (d.results || []).forEach(x => { if(x.error) problems.push(showName(showId) + ' -- ' + (x.name || x.id) + ': ' + x.error); });
         } catch(e) { problems.push(showName(showId) + ': ' + (e.message || String(e))); }
       }
       perShow.push(added + ' in ' + showName(showId));
     }
     const added = perShow.reduce((n, t) => n + (parseInt(t, 10) || 0), 0);
-    status.innerHTML = '<span style="color:var(--g)">Added as ' + (bin ? 'Buy It Now' : full ? 'auctions starting at their price' : 'auctions') + ': ' + perShow.map(escHtml).join(' · ') + '.</span>' + (problems.length ? '<div style="color:var(--red);margin-top:4px">' + problems.slice(0, 8).map(escHtml).join('<br>') + '</div>' : '');
+    status.innerHTML = '<span style="color:var(--g)">Added as ' + (bin ? 'Buy It Now' : full ? 'auctions starting at their price' : 'auctions') + ': ' + perShow.map(escHtml).join(' · ') + '.</span>' + (problems.length ? '<div style="color:var(--red);margin-top:4px">' + problems.length + ' didn\'t go in' + (reverted ? ' (' + reverted + ' put back to how they were on Whatnot, so they aren\'t marked as auctions)' : '') + ':<br>' + problems.slice(0, 8).map(escHtml).join('<br>') + (problems.length > 8 ? '<br>...and ' + (problems.length - 8) + ' more' : '') + '</div>' : '');
     // This screen's copy now says Auction (a later edit keeps it).
-    if(added && typeof loadInventory === 'function'){ try { await loadInventory(); } catch(e) {} }
+    if((added || reverted) && typeof loadInventory === 'function'){ try { await loadInventory(); } catch(e) {} }
     go.textContent = 'DONE'; go.onclick = closePicker; go.disabled = false;
   };
 }
@@ -18660,12 +18660,21 @@ function clearInvBulkSelection(){
   renderTable();
 }
 
+// The bulk bar is fixed to the bottom of the screen (store, 2026-12-18: "it's in the way of my pagination"): the page
+// gets that much room at the bottom while the bar shows, so the page buttons scroll up above it.
+let invBulkBarObserver = null;
+function padForInvBulkBar(bar){
+  const apply = () => { const h = bar.offsetHeight; document.body.style.paddingBottom = h ? (h + 16) + 'px' : ''; };
+  if(!invBulkBarObserver && typeof ResizeObserver === 'function'){ invBulkBarObserver = new ResizeObserver(apply); invBulkBarObserver.observe(bar); }
+  apply();
+}
 function renderInvBulkBar(){
   const bar = document.getElementById('inv-bulk-bar');
   const countEl = document.getElementById('inv-bulk-count');
   if(!bar || !countEl) return;
   const n = inventoryBulkSelectedIds.size;
   bar.style.display = n>0 ? '' : 'none';
+  padForInvBulkBar(bar);
   countEl.textContent = n>0 ? `${n} item${n===1?'':'s'} selected` : '';
   // SELECT ALL MATCHING (store, 2026-11-13: "I click comics and not on Whatnot -- I should be able to select them all;
   // the pagination makes me go to each page"): every item the filters show, across all pages, in one tap.
