@@ -4556,8 +4556,54 @@ function whatnotModeOf(item = {}){ return item.sellOnWhatnot !== true ? 'off' : 
 // BUY IT NOW from an auction (2026-11-24: "I want all BIN items available all the time"): whatnotToBin asks the server to
 // take it off the show's auction on Whatnot and put it back in the shop at its price (the flag alone left it reserved).
 function whatnotModePatch(mode){ return { sellOnWhatnot: mode === 'bin' || mode === 'auction', whatnotShowOnly: mode === 'auction', ...(mode === 'bin' ? { whatnotToBin: true } : {}) }; }
-function whatnotModeChipHtml(item = {}){
+// WN AUCTION only on books really in a show still to come (store, 2026-12-18: "it shouldn't say it's there"). The server
+// says which auction-marked books are in a live or scheduled show; the rest show (and filter) as not on Whatnot, and one
+// tap sets them OFF.
+let whatnotAuctionStatus = null, whatnotAuctionStatusAt = 0, whatnotAuctionStatusBusy = false, whatnotAuctionStatusOff = false;
+function whatnotShownMode(item = {}){
   const mode = whatnotModeOf(item);
+  if(mode === 'auction' && whatnotAuctionStatus && !whatnotAuctionStatus.inShow.has(String(item.supabaseRowId || item.id))) return 'off';
+  return mode;
+}
+async function refreshWhatnotAuctionStatus(force = false){
+  if(whatnotAuctionStatusOff || whatnotAuctionStatusBusy || (!force && Date.now() - whatnotAuctionStatusAt < 180000)) return;
+  if(!force && !(all || []).some(i => whatnotModeOf(i) === 'auction')) return;
+  whatnotAuctionStatusBusy = true; whatnotAuctionStatusAt = Date.now();
+  try {
+    const r = await storeWorkerFetch(WORKER + '/whatnot/auction-status?store_id=' + encodeURIComponent(getActiveStoreId()), { cache:'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if(r.status === 403){ whatnotAuctionStatusOff = true; return; }
+    if(!r.ok || !d.ok) return;
+    whatnotAuctionStatus = { inShow: new Set((d.inShow || []).map(String)), notInShow: d.notInShow || [] };
+    renderWhatnotAuctionFix();
+    if(typeof filterState !== 'undefined' && ['on_whatnot','whatnot_auction','not_on_whatnot'].includes(filterState.listing) && typeof filterTable === 'function') filterTable(); else if(typeof renderTable === 'function') renderTable();
+  } catch(e) {} finally { whatnotAuctionStatusBusy = false; }
+}
+function renderWhatnotAuctionFix(){
+  const wrap = document.getElementById('inv-table-wrap'); if(!wrap) return;
+  let box = document.getElementById('wn-auction-fix');
+  const list = whatnotAuctionStatus?.notInShow || [];
+  if(!list.length){ if(box) box.remove(); return; }
+  if(!box){ box = document.createElement('div'); box.id = 'wn-auction-fix'; box.className = 'tc'; box.style.cssText = 'margin-bottom:8px;font:11px var(--font-mono);color:var(--gold)'; wrap.parentNode.insertBefore(box, wrap); }
+  box.innerHTML = '<span>' + list.length + ' book' + (list.length === 1 ? ' is' : 's are') + ' marked Whatnot auction but ' + (list.length === 1 ? 'isn\'t' : 'aren\'t') + ' in any upcoming show (shown as not on Whatnot).</span> <button class="fb" style="color:var(--gold)" id="wn-auction-fix-go">SEE LIST &amp; SET THEM OFF</button>';
+  box.querySelector('#wn-auction-fix-go').onclick = fixWhatnotAuctionMarks;
+}
+async function fixWhatnotAuctionMarks(){
+  const list = whatnotAuctionStatus?.notInShow || []; if(!list.length) return;
+  const names = list.slice(0, 25).map(x => '• ' + x.name).join('\n') + (list.length > 25 ? '\n...and ' + (list.length - 25) + ' more' : '');
+  if(!confirm('Set these ' + list.length + ' to OFF (not on Whatnot)? They are marked auction but are in no live or scheduled show.\n\n' + names)) return;
+  try {
+    const r = await storeWorkerFetch(WORKER + '/whatnot/auction-status?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:list.map(x => x.id) }) });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok || !d.ok) throw new Error(d.error || 'Could not update');
+    toast_dash(d.off + ' set to off Whatnot');
+    if(typeof loadInventory === 'function') await loadInventory();
+    await refreshWhatnotAuctionStatus(true);
+  } catch(e) { toast_dash(e.message || String(e)); }
+}
+window.fixWhatnotAuctionMarks = fixWhatnotAuctionMarks;
+function whatnotModeChipHtml(item = {}){
+  const mode = whatnotShownMode(item);
   if(mode === 'bin') return ' <span style="color:var(--g);font-size:8px" title="Whatnot: Buy It Now -- in your Whatnot shop, quantity and price kept the same as here">WN BIN</span>';
   if(mode === 'auction') return ' <span style="color:var(--purple);font-size:8px" title="Whatnot: Auction (show only) -- not in your shop; add it to a show to sell it">WN AUCTION</span>';
   return '';
@@ -4623,7 +4669,7 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
     if(!showIds.length){ status.textContent = 'Pick at least one show.'; return; }
     const pickedKind = (m.querySelector('input[name="wn-show-kind"]:checked') || {}).value, bin = pickedKind === 'bin', full = pickedKind === 'full';
     const showName = id => { const sh = shows.find(x => x.id === id); return sh ? (sh.live ? 'LIVE NOW' : when(sh.startsAt)) + ' ' + (sh.title || '') : 'show'; };
-    go.disabled = true; const perShow = []; const problems = [];
+    go.disabled = true; const perShow = []; const problems = []; let reverted = 0;
     for(const showId of showIds){
       let added = 0;
       for(let i = 0; i < ids.length; i += 25){
@@ -4632,15 +4678,16 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
           const r = await storeWorkerFetch(WORKER + '/whatnot/show-only?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:ids.slice(i, i + 25), showId, ...(bin ? { bin:true } : full ? { full:true } : {}) }) });
           const d = await r.json().catch(() => ({}));
           if(!r.ok || !d.ok) throw new Error(d.error || 'Could not add to the show');
-          added += Number(d.added || 0); (d.results || []).forEach(x => { if(x.error) problems.push(showName(showId) + ' -- ' + (x.name || x.id) + ': ' + x.error); });
+          added += Number(d.added || 0); reverted += Number(d.reverted || 0); (d.results || []).forEach(x => { if(x.error) problems.push(showName(showId) + ' -- ' + (x.name || x.id) + ': ' + x.error); });
         } catch(e) { problems.push(showName(showId) + ': ' + (e.message || String(e))); }
       }
       perShow.push(added + ' in ' + showName(showId));
     }
     const added = perShow.reduce((n, t) => n + (parseInt(t, 10) || 0), 0);
-    status.innerHTML = '<span style="color:var(--g)">Added as ' + (bin ? 'Buy It Now' : full ? 'auctions starting at their price' : 'auctions') + ': ' + perShow.map(escHtml).join(' · ') + '.</span>' + (problems.length ? '<div style="color:var(--red);margin-top:4px">' + problems.slice(0, 8).map(escHtml).join('<br>') + '</div>' : '');
+    status.innerHTML = '<span style="color:var(--g)">Added as ' + (bin ? 'Buy It Now' : full ? 'auctions starting at their price' : 'auctions') + ': ' + perShow.map(escHtml).join(' · ') + '.</span>' + (problems.length ? '<div style="color:var(--red);margin-top:4px">' + problems.length + ' didn\'t go in' + (reverted ? ' (' + reverted + ' set back: off Whatnot unless they were already up there)' : '') + ':<br>' + problems.slice(0, 8).map(escHtml).join('<br>') + (problems.length > 8 ? '<br>...and ' + (problems.length - 8) + ' more' : '') + '</div>' : '');
     // This screen's copy now says Auction (a later edit keeps it).
-    if(added && typeof loadInventory === 'function'){ try { await loadInventory(); } catch(e) {} }
+    if((added || reverted) && typeof loadInventory === 'function'){ try { await loadInventory(); } catch(e) {} }
+    if(typeof refreshWhatnotAuctionStatus === 'function') refreshWhatnotAuctionStatus(true);
     go.textContent = 'DONE'; go.onclick = closePicker; go.disabled = false;
   };
 }
@@ -18263,14 +18310,14 @@ function inventoryMatchesListing(i, listing){
   // on Whatnot?" ON WHATNOT = kept 1:1 by the sync (WN SYNC). NOT ON WHATNOT
   // leaves out items already up from an old CSV (the 📺 WHATNOT mark) -- those
   // are linked with LINK OLD WHATNOT LISTINGS, never listed a second time.
-  if(listing === 'on_whatnot') return i.sellOnWhatnot === true;
+  if(listing === 'on_whatnot') return i.sellOnWhatnot === true && whatnotShownMode(i) !== 'off';
   if(listing === 'whatnot_bin') return whatnotModeOf(i) === 'bin';
-  if(listing === 'whatnot_auction') return whatnotModeOf(i) === 'auction';
+  if(listing === 'whatnot_auction') return whatnotShownMode(i) === 'auction';
   // (2026-11-25: "what's the easiest way to see all connectors in inventory?")
   if(listing === 'connecting') return isConnectingCover(i) && (i.status || 'in_stock') === 'in_stock';
   // (2026-11-28: "how to see bundles in inventory tab?") every bundle still for sale, with its quantity.
   if(listing === 'bundles') return i.isBundle === true && (i.status || 'in_stock') === 'in_stock';
-  if(listing === 'not_on_whatnot') return i.sellOnWhatnot !== true && !i.whatnotListedAt;
+  if(listing === 'not_on_whatnot') return whatnotShownMode(i) === 'off' && !i.whatnotListedAt;
   return listing === 'listed_online' ? inventoryIsListed(i) : !inventoryIsListed(i);
 }
 function inventoryMatchesGrading(i, grading){
@@ -18406,6 +18453,7 @@ function filterTable(){
   if(typeof _invView !== 'undefined' && _invView === 'cards') renderCardView();
 }
 function renderTable(){
+  refreshWhatnotAuctionStatus();
   const start=(page-1)*PER, end=start+PER;
   const rows=filtered.slice(start,end);
   const tb=document.getElementById('tbody');
@@ -18660,12 +18708,21 @@ function clearInvBulkSelection(){
   renderTable();
 }
 
+// The bulk bar is fixed to the bottom of the screen (store, 2026-12-18: "it's in the way of my pagination"): the page
+// gets that much room at the bottom while the bar shows, so the page buttons scroll up above it.
+let invBulkBarObserver = null;
+function padForInvBulkBar(bar){
+  const apply = () => { const h = bar.offsetHeight; document.body.style.paddingBottom = h ? (h + 16) + 'px' : ''; };
+  if(!invBulkBarObserver && typeof ResizeObserver === 'function'){ invBulkBarObserver = new ResizeObserver(apply); invBulkBarObserver.observe(bar); }
+  apply();
+}
 function renderInvBulkBar(){
   const bar = document.getElementById('inv-bulk-bar');
   const countEl = document.getElementById('inv-bulk-count');
   if(!bar || !countEl) return;
   const n = inventoryBulkSelectedIds.size;
   bar.style.display = n>0 ? '' : 'none';
+  padForInvBulkBar(bar);
   countEl.textContent = n>0 ? `${n} item${n===1?'':'s'} selected` : '';
   // SELECT ALL MATCHING (store, 2026-11-13: "I click comics and not on Whatnot -- I should be able to select them all;
   // the pagination makes me go to each page"): every item the filters show, across all pages, in one tap.
