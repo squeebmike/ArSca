@@ -1579,6 +1579,94 @@ for(const ours of [true,false]){
  }
 }
 
+// Counter replacements distinguish the player placing counters from the permanent's controller.
+{
+ const spell=(name,oracle_text)=>({name,type_line:'Instant',mana_cost:'{0}',oracle_text});
+ const permanent=(name,oracle_text,type_line='Artifact')=>({name,type_line,mana_cost:'{0}',oracle_text});
+ const resolveStack=s=>{while(s.stack.length){assert.ok(!s.pending);both(s);}};
+ const play=(s,p,c,target)=>{const card=put(s,p,c,'hand');s.priority=p;E.cast(s,p,card.id,target);return card;};
+ const grow=spell('Grow','Put a +1/+1 counter on target creature.');
+ const charge=spell('Charge','Put a charge counter on target artifact.');
+ const destroy=spell('Removal','Destroy target creature.');
+ const mBenga=creature("Dr. Joseph M'Benga",'{0}',2,2,"Other creatures you control with counters on them have hexproof.\nIf you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead.");
+ const crystal=permanent('The Earth Crystal','Green spells you cast cost {1} less to cast.\nIf one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.\n{4}{G}{G}, {T}: Distribute two +1/+1 counters among one or two target creatures you control.');
+ const doc=creature('Doc Samson, Super Psychiatrist','{0}',3,4,'If you would put one or more counters on a permanent you control, put that many plus one of each of those kinds of counters on that permanent instead.\n{T}: Add X mana of any one color, where X is Doc Samson’s power.');
+ const geordi=creature('Lt. Cmdr. Geordi La Forge','{0}',2,2,'If you would put one or more charge counters on an artifact you control, put twice that many charge counters on that artifact instead.');
+ const prairie=creature('Prairie Dog','{0}',2,2,"Lifelink\nAt the beginning of your end step, if you haven't cast a spell from your hand this turn, put a +1/+1 counter on this creature.\n{4}{W}: Until end of turn, if you would put one or more +1/+1 counters on a creature you control, put that many plus one +1/+1 counters on it instead.");
+ for(const c of [mBenga,crystal,doc,geordi,prairie])assert.notEqual(kind(c),'manual',c.name);
+ {
+  const s=table(),target=put(s,0,elf()),relic=put(s,0,permanent('Relic',''));
+  put(s,0,mBenga);put(s,0,crystal);put(s,0,doc);put(s,0,geordi);
+  play(s,1,grow,target.id);resolveStack(s);
+  assert.equal(target.counters['+1/+1'],2,'only the Crystal applies to a counter put by an opponent');
+  assert.ok(E.has(target,'hexproof'));
+  play(s,0,grow,target.id);resolveStack(s);
+  assert.equal(target.counters['+1/+1'],10,'one additional counter is applied before both doubles');
+  play(s,1,charge,relic.id);resolveStack(s);assert.equal(relic.counters.charge,1);
+  play(s,0,charge,relic.id);resolveStack(s);assert.equal(relic.counters.charge,5);
+  const newcomer=play(s,0,creature('Reinforcement','{0}',2,2,'This creature enters with a +1/+1 counter on it.'));
+  resolveStack(s);assert.equal(newcomer.counters['+1/+1'],8);
+ }
+ {
+  const s=table(),dog=put(s,0,prairie),ally=put(s,0,elf()),relic=put(s,0,permanent('Relic',''));
+  lands(s,0,plains,5);
+  E.activate(s,0,dog.id,0);resolveStack(s);
+  play(s,0,grow,ally.id);resolveStack(s);assert.equal(ally.counters['+1/+1'],2);
+  play(s,1,grow,ally.id);resolveStack(s);assert.equal(ally.counters['+1/+1'],3);
+  play(s,0,charge,relic.id);resolveStack(s);assert.equal(relic.counters.charge,1);
+  s.turn++;
+  play(s,0,grow,ally.id);resolveStack(s);assert.equal(ally.counters['+1/+1'],4);
+ }
+ {
+  const s=table(),hero=put(s,0,creature('Hero','{0}',2,2,'','Creature — Hero'));
+  const guard=creature('Wakandan Royal Guard','{0}',4,4,'Vigilance\nWhen this creature enters, put a +1/+1 counter on target creature. If that creature is another Hero, put two +1/+1 counters on it instead.','Creature — Human Soldier Hero');
+  assert.notEqual(kind(guard),'manual');
+  const first=play(s,0,guard);both(s);E.targetDone(s,0,first.id);resolveStack(s);
+  assert.equal(first.counters['+1/+1'],1);
+  play(s,0,guard);both(s);E.targetDone(s,0,hero.id);resolveStack(s);
+  assert.equal(hero.counters['+1/+1'],2);
+ }
+ {
+  const s=table(),doctor={...creature('Dr. McCoy, Surly Surgeon','{0}',2,2,'When Dr. McCoy enters, put a +1/+1 counter on another target creature you control.\nIf another creature you control with a +1/+1 counter on it would be destroyed, instead remove all +1/+1 counters from it and all damage already dealt to it is healed.'),keywords:['Heal']};
+  assert.notEqual(kind(doctor),'manual');
+  const ally=put(s,0,elf('Patient',3,3));
+  const surgeon=play(s,0,doctor);both(s);E.targetDone(s,0,ally.id);resolveStack(s);
+  ally.damage=1;
+  play(s,1,destroy,ally.id);resolveStack(s);
+  assert.equal(ally.damage,0);assert.equal(ally.counters['+1/+1'],0);assert.ok(s.players[0].field.includes(ally));
+  play(s,0,grow,ally.id);resolveStack(s);
+  play(s,1,spell('Burn','Burn deals 4 damage to target creature.'),ally.id);resolveStack(s);
+  assert.equal(ally.damage,0);assert.equal(ally.counters['+1/+1'],0);assert.ok(s.players[0].field.includes(ally));
+  play(s,0,grow,ally.id);resolveStack(s);
+  play(s,1,spell('Shrink','Target creature gets -4/-4 until end of turn.'),ally.id);resolveStack(s);
+  assert.ok(s.players[0].graveyard.includes(ally),'zero toughness does not destroy the creature');
+  play(s,0,grow,surgeon.id);resolveStack(s);play(s,1,destroy,surgeon.id);resolveStack(s);
+  assert.ok(s.players[0].graveyard.includes(surgeon),'the surgeon only protects other creatures');
+ }
+ {
+  const s=table(),life=s.players[1].life;
+  const vengeance=permanent('Vengeance Mission','Whenever a creature dies, put a quest counter on this enchantment. Target opponent loses 1 life. That player loses 2 life instead if there are seven or more quest counters on this enchantment.','Enchantment');
+  const support=permanent('Support Mission','Whenever a creature you control enters, put a quest counter on this enchantment. Put a +1/+1 counter on that creature. If this enchantment has five or more quest counters on it, instead put two +1/+1 counters on that creature.','Enchantment');
+  const conquest=permanent('Conquest Mission','Whenever a nontoken artifact you control enters, put a quest counter on this enchantment. Create a 1/1 colorless Borg artifact creature token. If this enchantment has six or more quest counters on it, create two of those tokens instead.','Enchantment');
+  for(const c of [vengeance,support,conquest])assert.notEqual(kind(c),'manual',c.name);
+  put(s,0,vengeance,'field',{counters:{quest:5}});
+  for(let i=0;i<2;i++){
+   const victim=put(s,1,elf());
+   play(s,0,destroy,victim.id);both(s);
+   if(s.pending)E.targetDone(s,0,'player1');
+   resolveStack(s);
+  }
+  assert.equal(s.players[1].life,life-3);
+  put(s,0,support,'field',{counters:{quest:3}});
+  const a=play(s,0,creature('First Recruit','{0}',2,2));resolveStack(s);
+  const b=play(s,0,creature('Second Recruit','{0}',2,2));resolveStack(s);
+  assert.equal(a.counters['+1/+1'],1);assert.equal(b.counters['+1/+1'],2);
+  put(s,0,conquest,'field',{counters:{quest:5}});
+  play(s,0,permanent('Artifact Recruit',''));resolveStack(s);
+  assert.equal(s.players[0].field.filter(c=>c.token&&c.name.includes('Borg')).length,2);
+ }
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
