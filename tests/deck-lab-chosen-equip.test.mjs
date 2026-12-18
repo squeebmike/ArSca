@@ -1667,6 +1667,80 @@ for(const ours of [true,false]){
  }
 }
 
+// Death triggers carry forward the last battlefield state and the resulting graveyard entry.
+{
+ const instant=(name,oracle_text)=>({name,type_line:'Instant',mana_cost:'{0}',oracle_text});
+ const removal=instant('Removal','Destroy target creature.');
+ const burn=instant('Burn','Burn deals 4 damage to target creature.');
+ const play=(s,p,c,target)=>{const card=put(s,p,c,'hand');s.priority=p;E.cast(s,p,card.id,target);return card;};
+ const resolveStack=s=>{while(s.stack.length&&!s.pending)both(s);};
+ const kill=(s,c)=>{play(s,1,removal,c.id);both(s);};
+ const vessel=creature('Infernal Vessel','{0}',2,2,"When this creature dies, if it wasn't a Demon, return it to the battlefield under its owner's control with two +1/+1 counters on it. It's a Demon in addition to its other types.");
+ const wretch=creature('Retched Wretch','{0}',2,2,"When this creature dies, if it had a -1/-1 counter on it, return it to the battlefield under its owner's control and it loses all abilities.");
+ const hellcat=creature('Hellcat, Undying Vigilante','{0}',2,2,"Haste\nWhen Hellcat dies, return her to the battlefield under her owner's control with a +1/+1 counter on her. She loses all abilities and gains haste.");
+ const cat=creature('Nine-Lives Familiar','{0}',1,1,'This creature enters with eight revival counters on it if you cast it.\nWhen this creature dies, if it had a revival counter on it, return it to the battlefield with one fewer revival counter on it at the beginning of the next end step.');
+ const slasher=creature('Unstoppable Slasher','{0}',2,3,"Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it.");
+ for(const c of [vessel,wretch,hellcat,cat,slasher])assert.notEqual(kind(c),'manual',c.name);
+ for(const [spec,counters,expected] of [[vessel,{}, {'+1/+1':2}],[wretch,{'-1/-1':1},{}],[hellcat,{}, {'+1/+1':1}],[slasher,{}, {stun:2}]]){
+  const s=table(),x=s.players[0],c=put(s,0,spec,'field',{counters});
+  kill(s,c);
+  assert.ok(x.graveyard.includes(c));assert.equal(s.stack.length,1);
+  resolveStack(s);
+  assert.ok(x.field.includes(c));assert.deepEqual(c.counters,expected);
+  if(spec===hellcat)assert.ok(E.has(c,'haste'));
+  if(spec===slasher)assert.ok(c.tapped);
+  if(spec===wretch||spec===hellcat)assert.ok(E.support(c).lostAll);
+  kill(s,c);resolveStack(s);assert.ok(x.graveyard.includes(c),c.name+' stays in the graveyard on its next death');
+ }
+ {
+  const s=table(),x=s.players[0];
+  const c=play(s,0,cat);resolveStack(s);assert.equal(c.counters.revival,8);
+  kill(s,c);resolveStack(s);assert.ok(x.graveyard.includes(c));assert.equal(s.stack.length,0);
+  s.phase='main2';s.priority=s.active;both(s);
+  assert.equal(s.phase,'end');assert.equal(s.stack.length,1);resolveStack(s);
+  assert.ok(x.field.includes(c));assert.equal(c.counters.revival,7);
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1],life=x.life;
+  const ares=creature('Ares, God of War','{0}',4,4,"Ares attacks each combat if able.\nWhenever an attacking creature you control dies, return that card to its owner's hand.");
+  const garna=creature('Garna, Bloodfist of Keld','{0}',4,4,'Whenever another creature you control dies, draw a card if it was attacking. Otherwise, Garna deals 1 damage to each opponent.');
+  const massacre=creature('Massacre Girl, Known Killer','{0}',4,4,"Menace\nCreatures you control have wither.\nWhenever a creature an opponent controls dies, if its toughness was less than 1, draw a card.");
+  for(const c of [ares,garna,massacre])assert.notEqual(kind(c),'manual',c.name);
+  put(s,0,ares);put(s,0,garna);put(s,1,massacre);
+  const attacker=put(s,0,elf()),bystander=put(s,0,elf('Bystander'));
+  s.attackers=[attacker.id];
+  kill(s,attacker);resolveStack(s);
+  assert.ok(x.hand.includes(attacker));assert.equal(x.hand.length,2);assert.equal(x.life,life);
+  const oppLife=foe.life;
+  play(s,1,instant('Shrink','Target creature gets -2/-2 until end of turn.'),bystander.id);resolveStack(s);
+  assert.equal(foe.life,oppLife-1);assert.equal(foe.hand.length,1);
+  put(s,0,elf('Another ally'));
+  const beforeWrath=foe.life;
+  play(s,0,{...instant('Wrath','Destroy all creatures.'),type_line:'Sorcery'});resolveStack(s);
+  assert.equal(foe.life,beforeWrath-2,'Garna sees both allies die in the same destruction event');
+ }
+ {
+  const s=table(),x=s.players[0];
+  const colony=creature('Tangled Colony','{0}',3,2,"This creature can't block.\nWhen this creature dies, create X 1/1 black Rat creature tokens with \"This token can't block,\" where X is the amount of damage dealt to it this turn.");
+  const fatal={...instant('Fatal Fissure','Choose target creature. When that creature dies this turn, you earthbend 4.'),keywords:['Earthbend']};
+  assert.notEqual(kind(colony),'manual');assert.notEqual(kind(fatal),'manual');
+  const c=put(s,0,colony),land=put(s,0,forest);
+  play(s,0,fatal,c.id);resolveStack(s);assert.equal(land.counters?.['+1/+1'],undefined);
+  play(s,1,burn,c.id);resolveStack(s);
+  if(s.pending){assert.deepEqual(s.pending.ids,[land.id]);E.targetDone(s,0,land.id);resolveStack(s);}
+  assert.equal(land.counters['+1/+1'],4);
+  const rats=x.field.filter(c=>c.token);
+  assert.equal(rats.length,4,'overkill damage counts toward the colony');
+  assert.ok(rats.every(c=>E.has(c,'cant-block')));
+ }
+ {
+  const s=table(),foe=s.players[1],c=put(s,0,slasher);
+  foe.life=21;toCombat(s);E.attack(s,0,[c.id]);both(s);E.block(s,1,{});
+  both(s);resolveStack(s);
+  assert.equal(foe.life,9,'the triggered ability rounds up half of the defending player’s post-combat life');
+ }
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
