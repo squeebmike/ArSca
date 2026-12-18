@@ -26,7 +26,7 @@ export const mobileStyles = String.raw`
 .dl-pod-focus .dl-playing #dl-opponent,.dl-playing.dl-pod-focus #dl-opponent{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;overflow:visible!important;gap:4px!important}
 .dl-playing.dl-pod-focus .dl-pod-seat{grid-template-rows:auto minmax(0,1fr) minmax(0,1fr)}
 .dl-playing.dl-pod-focus .dl-pod-seat{display:none}.dl-playing.dl-pod-focus .dl-pod-seat[data-viewing="true"]{display:grid}
-.dl-own-hand .dl-cardwrap[data-touched="true"]{transform:translateY(-30px) scale(1.32) rotate(0)!important;z-index:20}
+.dl-own-hand .dl-cardwrap[data-touched="true"]{transform:translateY(-22px) scale(1.12) rotate(0)!important;z-index:20}
 @media(pointer:coarse){
  .dl-playing .dl-own-hand{touch-action:none;overflow-x:visible!important;justify-content:center!important}
  .dl-playing .dl-own-hand .dl-cardwrap+.dl-cardwrap{margin-left:var(--dl-overlap,-24px)!important}
@@ -36,9 +36,14 @@ export const mobileStyles = String.raw`
  .dl-playing .dl-own-hand .dl-peek{display:none}
  .dl-match .dl-life::after{content:'';position:absolute;inset:-8px;border-radius:50%}
  .dl-match .dl-side-meta summary{display:inline-block;padding:4px 2px;cursor:pointer}
- #dl-zoom{left:50%!important;top:max(8px,env(safe-area-inset-top))!important;width:min(330px,78vw);transform:translateX(-50%) scale(.94)}#dl-zoom.on{transform:translateX(-50%)}
+ /* Press and hold: the card fills the middle of the screen over a dimmed table, big enough to read. */
+ #dl-zoom{left:50%!important;top:50%!important;width:min(440px,92vw,calc((100dvh - 32px)/1.4));transform:translate(-50%,-50%) scale(.94)}#dl-zoom.on{transform:translate(-50%,-50%)}
+ #dl-zoom img,#dl-zoom .dl-zoom-text{box-shadow:0 0 0 200vmax rgba(4,10,14,.72)}
+ /* No phone "open image / save image" menu or text selection when you hold a card. */
+ #dl-match img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
+ #dl-match [data-card]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 }
-@media(pointer:coarse) and (orientation:landscape) and (max-height:600px){#dl-zoom{width:min(240px,calc((100dvh - 16px)/1.4))}}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:600px){#dl-zoom{width:min(320px,calc((100dvh - 16px)/1.4))}}
 @media(orientation:landscape) and (max-height:600px){
  .dl-playing .dl-match{padding:2px max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left))!important}
  .dl-playing .dl-matchbar{gap:6px;flex-wrap:nowrap;min-height:44px}.dl-playing .dl-matchbar h2,.dl-playing #dl-turn{display:none}
@@ -95,11 +100,13 @@ function fitHand(){
 addEventListener('resize',()=>requestAnimationFrame(fitHand));
 
 // Touch a hand card and it lifts; slide along the hand and the lift follows; hold still for the big card.
+// Holding a card on a phone shows our big card, never the browser's image menu.
+document.addEventListener('contextmenu',e=>{if(e.target.closest?.('#dl-match')&&!e.target.closest('textarea,input'))e.preventDefault();});
 let handTouch=null;
 function handCardAt(node){const wrap=node?.closest?.('#dl-human .dl-own-hand .dl-cardwrap');return wrap?.querySelector('[data-card]')||null;}
 function touchedCard(x,y){return handCardAt(document.elementFromPoint(x,y));}
 function liftCard(el){document.querySelectorAll('#dl-human .dl-own-hand [data-touched]').forEach(w=>w.removeAttribute('data-touched'));const wrap=el?.closest('.dl-cardwrap');if(wrap)wrap.dataset.touched='true';}
-document.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;const el=handCardAt(e.target);if(!el||e.target.closest('[data-peek]'))return;handTouch={el,start:el,pointer:e.pointerId,timer:setTimeout(()=>{if(handTouch&&!handDrag?.ghost)showZoom(handTouch.el,e.clientX,e.clientY);},300)};liftCard(el);},true);
+document.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;const el=handCardAt(e.target);if(!el||e.target.closest('[data-peek]'))return;handTouch={el,start:el,pointer:e.pointerId,timer:setTimeout(()=>{if(handTouch&&!handDrag?.ghost)showZoom(handTouch.el,e.clientX,e.clientY);},250)};liftCard(el);},true);
 document.addEventListener('pointermove',e=>{const t=handTouch;if(!t||e.pointerId!==t.pointer)return;if(handDrag?.ghost){liftCard(null);return;}const el=touchedCard(e.clientX,e.clientY);if(!el||el===t.el)return;t.el=el;liftCard(el);clearTimeout(t.timer);if(zoom.classList.contains('on'))showZoom(el,e.clientX,e.clientY);else t.timer=setTimeout(()=>{if(handTouch&&!handDrag?.ghost)showZoom(handTouch.el,e.clientX,e.clientY);},300);});
 function endHandTouch(e){const t=handTouch;if(!t||e.pointerId!==t.pointer)return;clearTimeout(t.timer);handTouch=null;liftCard(null);if(t.el!==t.start)scrubbedAt=Date.now();}
 let scrubbedAt=0;

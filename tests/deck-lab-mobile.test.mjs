@@ -9,7 +9,9 @@ assert(html.includes(mobileStyles));assert(deckLabClient.includes(mobileClient))
 assert(deckLabClient.indexOf(mobileClient)<deckLabClient.indexOf(polishClient));
 // 1. The hand fits the screen (overlap computed from the card count) and lifts/scrubs under the thumb.
 assert.match(mobileClient,/function fitHand\(\)/);assert.match(mobileStyles,/margin-left:var\(--dl-overlap/);
-assert.match(mobileStyles,/\[data-touched="true"\]\{transform:translateY\(-30px\) scale\(1\.32\)/);
+assert.match(mobileStyles,/\[data-touched="true"\]\{transform:translateY\(-22px\) scale\(1\.12\)/);
+// Holding a card: big centered card, no browser image menu.
+assert.match(mobileStyles,/#dl-zoom\{left:50%!important;top:50%!important;width:min\(440px,92vw/);assert.match(mobileStyles,/-webkit-touch-callout:none/);assert.match(mobileClient,/addEventListener\('contextmenu'/);
 assert.match(mobileClient,/scrubbedAt=Date\.now\(\)/,'sliding to another card never plays it on release');
 // 2. 44px to a thumb: buttons on coarse pointers, and a larger hit area around small controls.
 assert.match(mobileStyles,/@media\(pointer:coarse\)\{[^]*min-height:44px!important/);
