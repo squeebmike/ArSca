@@ -6,6 +6,11 @@ import {deckLabClient,deckLabBody} from '../scripts/mtg/deck-lab-page.mjs';
 const {E,Brain}=new Function(deckLabEngineSource+deckLabBrainSource+'return {E:Engine,Brain};')();
 assert(!/Math\.random/.test(deckLabBrainSource+coachClient),'no unseeded randomness in the bot or coach');
 assert(deckLabClient.includes('const Brain=')&&deckLabBody().includes('value="elite"')&&deckLabBody().includes('Coach replay')&&deckLabBody().includes('Ask the judge'));
+// Setup: three taps (format, deck, opponent) and every table is rules-checked. No freeform anywhere.
+{const body=deckLabBody();assert(body.includes('id="dl-q-play"')&&body.includes('data-qopp="elite"')&&body.includes('data-qopp="friend"'));
+ assert(!/value="manual"|value="table"|Freeform ·|Sandbox ·/.test(body),'no freeform or sandbox choice');
+ assert(body.includes('<input type="hidden" id="dl-mode" value="bot">')&&body.includes('<input type="hidden" id="dl-room-mode" value="rules">'));
+ assert(!/dl-mode'\)\.value='manual'|dl-room-mode'\)\.value='table'/.test(deckLabClient),'Commander no longer drops to freeform');}
 const a=Brain.rng(42),b=Brain.rng(42);assert.deepEqual([a(),a(),a()],[b(),b(),b()],'seeded generator repeats');
 const forest={name:'Forest',type_line:'Basic Land — Forest',oracle_text:'',mana_cost:'',cmc:0},bear={name:'Grizzly Bears',type_line:'Creature — Bear',power:'2',toughness:'2',oracle_text:'',mana_cost:'{1}{G}',cmc:2},giant={name:'Hill Giant',type_line:'Creature — Giant',power:'3',toughness:'3',oracle_text:'',mana_cost:'{3}{G}',cmc:4};
 const deck=()=>[...Array.from({length:24},()=>({...forest})),...Array.from({length:20},()=>({...bear})),...Array.from({length:16},()=>({...giant}))];
