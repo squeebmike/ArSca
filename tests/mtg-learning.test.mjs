@@ -47,6 +47,11 @@ r=await handleMtgLearning(req(body),env,{...deps,limit:async(env,key,n,seconds)=
 assert.equal(r.status,200);assert.deepEqual(quotaCalls.map(q=>[q.n,q.seconds]),[[3,60],[10,86400],[150,86400]]);
 assert(quotaCalls[0].key.includes(':burst:'));
 r=await handleMtgLearning(req(body),env,{...deps,fetcher:async(url,opts)=>url.includes('anthropic')?new Response('private upstream details',{status:429}):fetcher(url,opts)});assert.equal(r.status,503);assert(!(await r.text()).includes('private upstream'));
+// Deck Lab game snapshot: passed to the model as data, opponent hand dropped, oversize refused.
+calls=[];r=await handleMtgLearning(req({...body,game:{turn:4,phase:'main1',you:{life:18,battlefield:['Forest'],hand:['Giant Growth']},opponent:{life:12,battlefield:['Grizzly Bears'],hand:['SECRET CARD'],handCount:3},stack:['Shock'],recentLog:['Opponent casts Shock.']}}),env,deps);assert.equal(r.status,200);
+{const ai=JSON.parse(calls.find(c=>c.url.includes('anthropic.com')).options.body);const sent=JSON.parse(ai.messages[0].content);assert.equal(sent.game.opponent.life,12);assert.equal(sent.game.opponent.hand,undefined);assert(!ai.messages[0].content.includes('SECRET CARD'));assert.deepEqual(sent.game.you.hand,['Giant Growth']);assert(ai.system.includes('game snapshot'));}
+r=await handleMtgLearning(req({...body,game:'not an object'}),env,deps);assert.equal(r.status,400);
+r=await handleMtgLearning(req({...body,game:{recentLog:Array(12).fill('x'.repeat(200)),you:{battlefield:Array(40).fill('y'.repeat(120))}}}),env,deps);assert.equal(r.status,400);
 let docCalls=0;await assert.rejects(()=>loadRules(async()=>{docCalls++;return new Response('<a href="https://evil.test/rules.txt">TXT</a>');}),/could not be located/);assert.equal(docCalls,1);
 console.log('MTG lessons, card lookup, retrieval, citations, auth, quotas and failure handling passed.');
 
