@@ -27,6 +27,57 @@ export const mobileStyles = String.raw`
 .dl-playing.dl-pod-focus .dl-pod-seat{grid-template-rows:auto minmax(0,1fr) minmax(0,1fr)}
 .dl-playing.dl-pod-focus .dl-pod-seat{display:none}.dl-playing.dl-pod-focus .dl-pod-seat[data-viewing="true"]{display:grid}
 .dl-own-hand .dl-cardwrap[data-touched="true"]{transform:translateY(-22px) scale(1.12) rotate(0)!important;z-index:20}
+@media(max-width:700px) and (orientation:portrait),(orientation:landscape) and (max-height:600px){
+ /* Battlefield at a glance on phones: lands become labeled chips, which frees height for bigger permanents
+    with their names on them. Tap a card for its panel, hold it for the big view. */
+ #deck-lab.dl-playing .dl-side .dl-creatures h3,#deck-lab.dl-playing .dl-side .dl-lands h3{display:none}
+ #deck-lab.dl-playing .dl-creatures .dl-peek,#deck-lab.dl-playing .dl-lands .dl-peek{display:none}
+ #deck-lab.dl-playing .dl-side .dl-creatures .dl-gallery{gap:5px!important;justify-content:flex-start!important;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap}
+ #deck-lab.dl-playing .dl-side .dl-creatures .dl-cardwrap{max-height:none;height:calc(100% - 4px);aspect-ratio:5/7!important;width:auto!important;padding:0!important;margin:0!important}
+ #deck-lab.dl-playing .dl-side .dl-creatures .dl-cardwrap:has(>[data-tapped="true"]){aspect-ratio:1/1!important}
+ #deck-lab.dl-playing .dl-creatures .dl-card{position:relative}
+ #deck-lab.dl-playing .dl-creatures .dl-caption{display:block!important;position:absolute;left:0;right:0;bottom:0;margin:0;padding:2px 3px;font-size:9px;line-height:1.15;font-weight:700;color:#fff;background:linear-gradient(transparent,#000d 30%);border-radius:0 0 5px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;pointer-events:none}
+ #deck-lab.dl-playing .dl-creatures .dl-stats{bottom:14px}
+ #deck-lab.dl-playing .dl-side .dl-lands .dl-gallery{gap:4px;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;align-items:center;height:100%}
+ #deck-lab.dl-playing .dl-side .dl-lands .dl-cardwrap{height:26px!important;max-height:26px;width:auto!important;aspect-ratio:auto!important;flex:0 0 auto!important}
+ #deck-lab.dl-playing .dl-lands .dl-card{height:26px;padding:0 9px 0 7px;display:flex;align-items:center;gap:5px;border-radius:13px!important;background:#12232c!important;border:1.5px solid #6d8792!important;box-shadow:none;transform:none!important}
+ #deck-lab.dl-playing .dl-lands .dl-card img,#deck-lab.dl-playing .dl-lands .dl-fallback,#deck-lab.dl-playing .dl-lands .dl-stats{display:none!important}
+ #deck-lab.dl-playing .dl-lands .dl-caption{display:block!important;position:static;font-size:11px;font-weight:700;line-height:1;color:#eef4f6;white-space:nowrap;background:none;padding:0;margin:0}
+ #deck-lab.dl-playing .dl-lands .dl-card::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--land,#b9b3a7);flex:0 0 auto}
+ #deck-lab.dl-playing .dl-lands [data-mana^="W"]{--land:#f4ecc8;border-color:#d8cf9f!important}
+ #deck-lab.dl-playing .dl-lands [data-mana^="U"]{--land:#4fa3e0;border-color:#3f83b5!important}
+ #deck-lab.dl-playing .dl-lands [data-mana^="B"]{--land:#a98ab8;border-color:#7b6488!important}
+ #deck-lab.dl-playing .dl-lands [data-mana^="R"]{--land:#ec6a4f;border-color:#b5513c!important}
+ #deck-lab.dl-playing .dl-lands [data-mana^="G"]{--land:#55b874;border-color:#3f8b58!important}
+ #deck-lab.dl-playing .dl-lands [data-tapped="true"]{opacity:.42;border-style:dashed!important}
+ #deck-lab.dl-playing .dl-lands [data-tapped="true"] .dl-caption::after{content:' ⤵';font-weight:400}
+ #deck-lab.dl-playing .dl-lands [data-payment="true"]{border-color:#efc379!important;box-shadow:0 0 0 2px #efc37988}
+ #deck-lab.dl-playing .dl-lands [data-targetable="true"]{box-shadow:0 0 0 2px #67d6c8}
+}
+@media(max-width:700px) and (orientation:portrait){
+ #deck-lab.dl-playing .dl-board{grid-template-rows:minmax(150px,1fr) auto auto minmax(250px,1.55fr) auto}
+ #deck-lab.dl-playing #dl-opponent{grid-template-rows:28px 30px minmax(60px,1fr)}
+ #deck-lab.dl-playing #dl-human{grid-template-rows:28px minmax(60px,1fr) 30px 104px}
+ #deck-lab.dl-playing #dl-turn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #deck-lab.dl-playing .dl-side-header{min-height:0}
+}
+@media(orientation:landscape) and (max-height:600px){
+ /* Landscape phones (how Arena plays): one-line player headers, both boards the same height, permanents
+    across the full width and lands as a column of chips on the right. */
+ #deck-lab.dl-playing .dl-board{grid-template-rows:minmax(0,1fr) minmax(0,1fr)!important}
+ #deck-lab.dl-playing #dl-opponent:not(:has(.dl-pod-seat)),#deck-lab.dl-playing #dl-human{grid-template-columns:minmax(0,1fr) 112px!important;grid-template-rows:22px minmax(0,1fr)!important;gap:1px 6px!important}
+ #deck-lab.dl-playing .dl-side>.dl-side-header{min-height:0;align-items:center}
+ #deck-lab.dl-playing .dl-side>.dl-side-header>div:first-child{display:flex;flex-direction:row;align-items:baseline;gap:8px;min-width:0;white-space:nowrap;overflow:hidden}
+ #deck-lab.dl-playing .dl-side>.dl-side-header strong{font-size:12px}
+ #deck-lab.dl-playing .dl-side>.dl-side-header .dl-side-meta{font-size:10px}
+ #deck-lab.dl-playing .dl-side .dl-life{width:28px!important;height:28px;min-height:28px!important;flex-basis:28px;font-size:15px!important}
+ #deck-lab.dl-playing .dl-side .dl-resource-row{overflow:hidden}
+ #deck-lab.dl-playing .dl-side .dl-lands{height:100%}
+ #deck-lab.dl-playing .dl-side .dl-lands .dl-gallery{flex-wrap:wrap!important;align-content:flex-start;align-items:flex-start;overflow-y:auto;overflow-x:hidden;gap:3px;padding:2px 0}
+ #deck-lab.dl-playing .dl-side .dl-lands .dl-cardwrap{height:22px!important;max-height:22px}
+ #deck-lab.dl-playing .dl-lands .dl-card{height:22px;padding:0 5px 0 4px;gap:3px}
+ #deck-lab.dl-playing .dl-lands .dl-caption{font-size:10px}
+}
 @media(pointer:coarse){
  .dl-playing .dl-own-hand{touch-action:none;overflow-x:visible!important;justify-content:center!important}
  .dl-playing .dl-own-hand .dl-cardwrap+.dl-cardwrap{margin-left:var(--dl-overlap,-24px)!important}
@@ -51,8 +102,8 @@ export const mobileStyles = String.raw`
  .dl-playing .dl-match>.dl-phases{align-self:flex-end;margin:-46px 0 2px;height:44px;align-items:center;position:relative;z-index:5;max-width:calc(100% - 230px)}
  .dl-playing #dl-opponent .dl-hidden-hand{display:none}
  .dl-playing .dl-phases{gap:3px;padding:0 0 2px;font-size:10px}.dl-playing .dl-phases span{padding:1px 8px}
- .dl-playing .dl-board{grid-template-areas:'opponent controls' 'human controls'!important;grid-template-columns:minmax(0,1fr) 168px!important;grid-template-rows:minmax(0,.85fr) minmax(0,1.15fr)!important;padding:3px 3px 64px!important;gap:4px!important;overflow:hidden!important}
- .dl-playing .dl-controls{grid-area:controls;align-self:stretch;max-height:none!important;margin-bottom:-61px;padding:6px!important;overflow:auto}
+ .dl-playing .dl-board{grid-template-areas:'opponent controls' 'human controls'!important;grid-template-columns:minmax(0,1fr) 168px!important;grid-template-rows:minmax(0,.85fr) minmax(0,1.15fr)!important;padding:3px 3px 82px!important;gap:4px!important;overflow:hidden!important}
+ .dl-playing .dl-controls{grid-area:controls;align-self:stretch;max-height:none!important;margin-bottom:-79px;padding:6px!important;overflow:auto}
  .dl-playing .dl-controls button{min-height:44px!important;font-size:12px!important}.dl-playing .dl-controls .dl-primary{min-height:52px!important;font-size:15px!important}
  .dl-playing #dl-opponent:not(:has(.dl-pod-seat)),.dl-playing .dl-pod-seat,.dl-playing #dl-human{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important;grid-template-rows:32px minmax(0,1fr)!important;gap:2px 6px!important;min-height:0}
  .dl-playing #dl-opponent>.dl-side-header,.dl-playing .dl-pod-seat>.dl-side-header,.dl-playing #dl-human>.dl-side-header{grid-column:1/-1;grid-row:1}
@@ -62,10 +113,10 @@ export const mobileStyles = String.raw`
  .dl-playing .dl-side .dl-creatures .dl-gallery,.dl-playing .dl-side .dl-lands .dl-gallery{height:100%;padding:2px 0;align-items:center;overflow-y:hidden}
  .dl-playing .dl-side .dl-creatures .dl-cardwrap{flex:0 0 auto!important;height:calc(100% - 4px);max-height:112px;width:auto!important;aspect-ratio:5/7}
  .dl-playing .dl-side .dl-creatures .dl-cardwrap img{width:100%;height:100%;object-fit:contain}
- .dl-playing #dl-human>.dl-hand-zone{position:fixed;left:max(6px,env(safe-area-inset-left));right:calc(174px + env(safe-area-inset-right));bottom:0;height:62px;z-index:25;grid-column:auto;grid-row:auto;overflow:visible}
- .dl-playing .dl-own-hand{height:62px!important;padding:6px 8px 0!important;align-items:flex-start!important;overflow:visible!important}
- .dl-playing .dl-own-hand .dl-cardwrap{width:66px!important;flex-basis:66px!important}
- .dl-playing .dl-own-hand .dl-cardwrap[data-touched="true"]{transform:translateY(-70px) scale(1.25) rotate(0)!important}
+ .dl-playing #dl-human>.dl-hand-zone{position:fixed;left:max(6px,env(safe-area-inset-left));right:calc(174px + env(safe-area-inset-right));bottom:0;height:80px;z-index:25;grid-column:auto;grid-row:auto;overflow:visible}
+ .dl-playing .dl-own-hand{height:80px!important;padding:6px 8px 0!important;align-items:flex-start!important;overflow:visible!important}
+ .dl-playing .dl-own-hand .dl-cardwrap{width:76px!important;flex-basis:76px!important}
+ .dl-playing .dl-own-hand .dl-cardwrap[data-touched="true"]{transform:translateY(-118px) scale(1.7) rotate(0)!important;z-index:30}
  .dl-playing .dl-own-hand .dl-peek{display:none}
  .dl-playing .dl-life{width:34px!important;height:34px;min-height:34px!important;flex-basis:34px;font-size:17px!important}
  .dl-playing.dl-pod-focus .dl-pod-seat{grid-template-rows:46px minmax(0,1fr)!important;padding:2px 4px}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {deckLabBody,deckLabClient} from '../scripts/mtg/deck-lab-page.mjs';
 import {mobileStyles,mobileClient} from '../scripts/mtg/deck-lab-mobile.mjs';
 import {polishClient,polishStyles} from '../scripts/mtg/deck-lab-polish.mjs';
+import {feelStyles,feelHtml,feelClient} from '../scripts/mtg/deck-lab-feel.mjs';
 new Function(deckLabClient);
 const html=deckLabBody();
 // The phone layer is on the page, and runs after the table tools but before polish (which stays last).
@@ -11,7 +12,13 @@ assert(deckLabClient.indexOf(mobileClient)<deckLabClient.indexOf(polishClient));
 assert.match(mobileClient,/function fitHand\(\)/);assert.match(mobileStyles,/margin-left:var\(--dl-overlap/);
 assert.match(mobileStyles,/\[data-touched="true"\]\{transform:translateY\(-22px\) scale\(1\.12\)/);
 // Holding a card: big centered card, no browser image menu.
-assert.match(mobileStyles,/#dl-zoom\{left:50%!important;top:50%!important;width:min\(440px,92vw/);assert.match(mobileStyles,/-webkit-touch-callout:none/);assert.match(polishStyles,/#dl-zoom\{position:fixed;z-index:2147483000;/,'the big card sits above the full-screen match');assert.match(mobileClient,/addEventListener\('contextmenu'/);
+assert.match(mobileStyles,/#dl-zoom\{left:50%!important;top:50%!important;width:min\(440px,92vw/);assert.match(mobileStyles,/-webkit-touch-callout:none/);assert.match(polishStyles,/#dl-zoom\{position:fixed;z-index:2147483000;/,'the big card sits above the full-screen match');
+// Phone portrait battlefield at a glance: names on permanents, lands as colored chips, no magnifier buttons, Play not floating.
+assert.match(mobileStyles,/\.dl-creatures \.dl-caption\{display:block!important;position:absolute/);
+assert.match(mobileStyles,/\.dl-lands \[data-mana\^="B"\]/);assert.match(mobileStyles,/\.dl-creatures \.dl-peek,#deck-lab\.dl-playing \.dl-lands \.dl-peek\{display:none\}/);
+assert.match(deckLabClient,/data-mana="'/);
+assert(mobileStyles.includes('@media(max-width:700px) and (orientation:portrait),(orientation:landscape) and (max-height:600px){'),'labels and land chips in portrait and landscape');assert.match(mobileStyles,/grid-template-columns:minmax\(0,1fr\) 112px!important/);
+assert.match(mobileClient,/addEventListener\('contextmenu'/);
 assert.match(mobileClient,/scrubbedAt=Date\.now\(\)/,'sliding to another card never plays it on release');
 // 2. 44px to a thumb: buttons on coarse pointers, and a larger hit area around small controls.
 assert.match(mobileStyles,/@media\(pointer:coarse\)\{[^]*min-height:44px!important/);
@@ -27,4 +34,16 @@ assert.match(mobileClient,/if\(podFollow!==s\.active\)\{podFollow=s\.active;if\(
 assert.match(deckLabClient,/data-seat="'\+\(i\+1\)\+'"/);assert.match(deckLabClient,/classList\.toggle\('dl-pod',s\.players\.length>2\)/);
 // 5. Room sizes offered on the page.
 for(const n of [2,3,4,5,6,8])assert(html.includes('<option value="'+n+'">'+n+' players'),'room size '+n);
+// Feel: opponent spotlight, life/damage pops, death flash, grave/exile viewer, turn buzz; runs before polish.
+assert(html.includes(feelStyles)&&html.includes(feelHtml)&&deckLabClient.includes(feelClient));
+assert(deckLabClient.indexOf(feelClient)<deckLabClient.indexOf(polishClient));
+for(const id of ['dl-spot','dl-zones','dl-zones-strip','dl-zones-close'])assert(html.includes('id="'+id+'"'),id);
+assert.match(feelClient,/t\.controller===0\|\|prev\.stack\.has\(key\)/,'spotlight only the other side');
+assert.match(feelClient,/feelPop\(document\.querySelector\('#dl-match \.dl-life\[data-player="'\+p\+'"\]'\)/);
+assert.match(feelClient,/className='dl-ghost'/);assert.match(feelStyles,/prefers-reduced-motion:reduce/);
+assert.match(feelClient,/s\.mode==='bot'&&!s\.result&&navigator\.vibrate/);
+assert.match(deckLabClient,/<summary data-zones="'\+p\+'">Grave /);assert.match(feelClient,/if\(found\)interactCard\(found\.c,found\)/);
+assert(!/Math\.random/.test(feelClient),'no chance in the feel layer');
+// Landscape hand: taller, wider cards, and the board leaves room for it.
+assert.match(mobileStyles,/bottom:0;height:80px;z-index:25/);assert.match(mobileStyles,/\.dl-own-hand \.dl-cardwrap\{width:76px!important/);assert.match(mobileStyles,/padding:3px 3px 82px!important/);
 console.log('deck-lab mobile ok');
