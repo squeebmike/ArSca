@@ -16,6 +16,7 @@ assert.match(mobileStyles,/#dl-zoom\{left:50%!important;top:50%!important;width:
 assert.match(mobileStyles,/\.dl-creatures \.dl-caption\{display:block!important;position:absolute/);
 assert.match(mobileStyles,/\.dl-lands \[data-mana\^="B"\]/);assert.match(mobileStyles,/\.dl-creatures \.dl-peek,#deck-lab\.dl-playing \.dl-lands \.dl-peek\{display:none\}/);
 assert.match(deckLabClient,/data-mana="'/);
+assert(mobileStyles.includes('@media(max-width:700px) and (orientation:portrait),(orientation:landscape) and (max-height:600px){'),'labels and land chips in portrait and landscape');assert.match(mobileStyles,/grid-template-columns:minmax\(0,1fr\) 112px!important/);
 assert.match(mobileClient,/addEventListener\('contextmenu'/);
 assert.match(mobileClient,/scrubbedAt=Date\.now\(\)/,'sliding to another card never plays it on release');
 // 2. 44px to a thumb: buttons on coarse pointers, and a larger hit area around small controls.
