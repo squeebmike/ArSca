@@ -1246,6 +1246,83 @@ for(const keep of [false,true]){
  assert.equal(x.field.filter(c=>c.token&&c.name==='Faerie token'&&E.has(c,'flying')).length,2);
 }
 
+// Graveyard casting pays zone-specific discard and sacrifice costs.
+{
+ const s=table(),x=s.players[0];lands(s,0,swamp,6);
+ const ally=put(s,0,elf('Enchanted creature'));
+ const discarded=put(s,0,elf('Discard payment'),'hand');
+ const aura=put(s,0,{name:'Alien Symbiosis',type_line:'Enchantment — Aura',mana_cost:'{1}{B}',oracle_text:
+  'Enchant creature\nEnchanted creature gets +1/+1, has menace, and is a Symbiote in addition to its other types.\nYou may cast this card from your graveyard by discarding a card in addition to paying its other costs.'},'graveyard');
+ assert.throws(()=>E.cast(s,0,aura.id,ally.id,null,{grave:'native'}),/discard/i);
+ E.cast(s,0,aura.id,ally.id,null,{grave:'native',extra:discarded.id});both(s);
+ assert.ok(x.graveyard.includes(discarded));assert.equal(aura.attachedTo,ally.id);
+ const body=put(s,0,creature('Wickerfolk Indomitable','{3}{B}',4,5,
+  'You may cast this card from your graveyard by paying 2 life and sacrificing an artifact or creature in addition to paying its other costs.',
+  'Artifact Creature — Scarecrow'),'graveyard');
+ const artifact=put(s,0,{name:'Sacrifice payment',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ E.cast(s,0,body.id,null,null,{grave:'native',extra:artifact.id});both(s);
+ assert.equal(x.life,18);assert.ok(x.graveyard.includes(artifact));assert.ok(x.field.includes(body));
+}
+
+// Noctis charges life for an artifact spell and its finality survives the granting source.
+{
+ const s=table(),x=s.players[0];lands(s,0,island,2);
+ const noctis=put(s,0,creature('Noctis, Prince of Lucis','{1}{W}{U}{B}',4,3,
+  'Lifelink\nYou may cast artifact spells from your graveyard by paying 3 life in addition to paying their other costs. If you cast a spell this way, that artifact enters with a finality counter on it.',
+  'Legendary Creature — Human Noble'));
+ const artifact=put(s,0,{name:'Recovered artifact',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'graveyard');
+ E.cast(s,0,artifact.id,null,null,{grave:'grave-artifact-life'});
+ x.field.splice(x.field.indexOf(noctis),1);both(s);
+ assert.equal(x.life,17);assert.ok(x.field.includes(artifact));assert.equal(artifact.counters.finality,1);
+}
+
+// The Festival only grants casts in its controller's turn.
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,1);
+ put(s,0,{name:'Festival of Embers',type_line:'Enchantment',mana_cost:'{4}{R}',oracle_text:
+  'During your turn, you may cast instant and sorcery spells from your graveyard by paying 1 life in addition to their other costs.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.\n{1}{R}: Sacrifice this enchantment.'});
+ const spell=put(s,0,{name:'Ember spell',type_line:'Instant',mana_cost:'{R}',oracle_text:'Draw a card.'},'graveyard');
+ s.active=1;assert.equal(E.graveCasting(s,0,spell,'grave-instant-sorcery'),null);
+ s.active=0;E.cast(s,0,spell.id,null,null,{grave:'grave-instant-sorcery'});both(s);
+ assert.equal(x.life,19);assert.equal(x.hand.length,1);assert.ok(x.exile.includes(spell));
+}
+
+// Artifact creature permission is spent per source, and Leonardo checks either printed stat.
+{
+ const s=table(),x=s.players[0];lands(s,0,swamp,4);
+ put(s,0,creature('Overflow Submatrix','{2}{B}',2,3,
+  'Once during each of your turns, you may cast an artifact creature spell from your graveyard. If you cast a spell this way, that artifact creature enters with a finality counter on it.',
+  'Artifact Creature — Borg'));
+ put(s,0,creature('Leonardo, Sewer Samurai','{3}{W}',3,3,
+  'Sneak {2}{W}{W}\nDouble strike\nDuring your turn, you may cast creature spells with power or toughness 1 or less from your graveyard. If you cast a spell this way, that creature enters with a finality counter on it.',
+  'Legendary Creature — Mutant Ninja Turtle Samurai'));
+ const artifact=put(s,0,creature('Artifact with both stats above one','{B}',2,2,'','Artifact Creature — Construct'),'graveyard');
+ const second=put(s,0,creature('Another artifact creature','{B}',2,2,'','Artifact Creature — Construct'),'graveyard');
+ const scout=put(s,0,creature('Low toughness','{B}',3,1),'graveyard');
+ assert.equal(E.graveCasting(s,0,artifact,'grave-small-creature'),null);
+ E.cast(s,0,artifact.id,null,null,{grave:'grave-artifact-creature'});both(s);
+ assert.equal(artifact.counters.finality,1);assert.equal(E.graveCasting(s,0,second,'grave-artifact-creature'),null);
+ E.cast(s,0,scout.id,null,null,{grave:'grave-small-creature'});both(s);
+ assert.ok(x.field.includes(scout));assert.equal(scout.counters.finality,1);
+ s.turn++;assert.equal(E.graveCasting(s,0,second,'grave-artifact-creature'),second);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,swamp,1);lands(s,0,mountain,1);
+ const sprinter=put(s,0,creature('Undead Sprinter','{B}{R}',2,2,
+  'Trample, haste\nYou may cast this card from your graveyard if a non-Zombie creature died this turn. If you do, this creature enters with a +1/+1 counter on it.',
+  'Creature — Zombie'),'graveyard');
+ const zombie=put(s,1,creature('A Zombie','{B}',1,1,'','Creature — Zombie'));
+ const other=put(s,1,elf('A non-Zombie',1,1));
+ const kill=target=>{
+  const spell=put(s,0,{name:'Destroy spell',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+  E.cast(s,0,spell.id,target.id);both(s);
+ };
+ kill(zombie);assert.equal(E.graveCasting(s,0,sprinter,'native'),null);
+ kill(other);E.cast(s,0,sprinter.id,null,null,{grave:'native'});both(s);
+ assert.ok(x.field.includes(sprinter));assert.equal(sprinter.counters['+1/+1'],1);
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
