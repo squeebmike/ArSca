@@ -34,7 +34,7 @@ export const quickPlayStyles=`
  .dl #dl-q-decks .dl-q-tile{flex:0 0 72%;scroll-snap-align:start}
  .dl .dl-q-opp{grid-template-columns:1fr 1fr}
  .dl .dl-q-opp .dl-q-tile small{-webkit-line-clamp:2}
- .dl .dl-q-play{position:sticky;bottom:10px;z-index:5;max-width:none}
+ .dl .dl-q-play{max-width:none;margin-top:12px}
 }
 `;
 

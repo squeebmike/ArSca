@@ -11,7 +11,12 @@ assert(deckLabClient.indexOf(mobileClient)<deckLabClient.indexOf(polishClient));
 assert.match(mobileClient,/function fitHand\(\)/);assert.match(mobileStyles,/margin-left:var\(--dl-overlap/);
 assert.match(mobileStyles,/\[data-touched="true"\]\{transform:translateY\(-22px\) scale\(1\.12\)/);
 // Holding a card: big centered card, no browser image menu.
-assert.match(mobileStyles,/#dl-zoom\{left:50%!important;top:50%!important;width:min\(440px,92vw/);assert.match(mobileStyles,/-webkit-touch-callout:none/);assert.match(polishStyles,/#dl-zoom\{position:fixed;z-index:2147483000;/,'the big card sits above the full-screen match');assert.match(mobileClient,/addEventListener\('contextmenu'/);
+assert.match(mobileStyles,/#dl-zoom\{left:50%!important;top:50%!important;width:min\(440px,92vw/);assert.match(mobileStyles,/-webkit-touch-callout:none/);assert.match(polishStyles,/#dl-zoom\{position:fixed;z-index:2147483000;/,'the big card sits above the full-screen match');
+// Phone portrait battlefield at a glance: names on permanents, lands as colored chips, no magnifier buttons, Play not floating.
+assert.match(mobileStyles,/\.dl-creatures \.dl-caption\{display:block!important;position:absolute/);
+assert.match(mobileStyles,/\.dl-lands \[data-mana\^="B"\]/);assert.match(mobileStyles,/\.dl-creatures \.dl-peek,#deck-lab\.dl-playing \.dl-lands \.dl-peek\{display:none\}/);
+assert.match(deckLabClient,/data-mana="'/);
+assert.match(mobileClient,/addEventListener\('contextmenu'/);
 assert.match(mobileClient,/scrubbedAt=Date\.now\(\)/,'sliding to another card never plays it on release');
 // 2. 44px to a thumb: buttons on coarse pointers, and a larger hit area around small controls.
 assert.match(mobileStyles,/@media\(pointer:coarse\)\{[^]*min-height:44px!important/);
