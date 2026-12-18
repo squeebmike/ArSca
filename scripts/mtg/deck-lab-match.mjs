@@ -41,7 +41,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const sorcery=/\. Activate only as a sorcery\.$/.test(line);
   if(sorcery)line=line.replace(/\. Activate only as a sorcery\.$/,'.');
   line=line.replace(/^(?:Threshold|Delirium|Survival|Smear Campaign|Teleport|Astral Projection|Blow Up) — (?=\{)/,'');
-  const variable=!xParsed&&/^([^:]*\{(?:X|9999)\}[^:]*): (.+)$/.exec(line);
+  const variable=!xParsed&&/^([^:]*\{(?:X|999999)\}[^:]*): (.+)$/.exec(line);
   if(variable){
    const ability=abilityLine(variable[1].replace(/\{X\}/g,'{'+XMARK+'}')+': '+variable[2].replace(/\bX\b/g,String(XMARK)),onceMana,true);
    if(!ability||String(JSON.stringify(ability.target)||'').includes(String(XMARK)))return null;
@@ -51,8 +51,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {cond:requirement||null,sorcery,cost:'',tap:true,tapHelper:true,text:line,effects:[{t:'addMana',units:[ANY_COLOR]}],target:null};
   const water=/^Waterbend \{(\d+)\}(, \{T\})?: (.+?)( Activate only during your turn\.)?$/.exec(line);
   if(water){
-   const n=Number(water[1]),positiveX=n===XMARK&&/\. 9999 can['’]t be 0\.$/.test(water[3]);
-   const r=effects(positiveX?water[3].replace(/ 9999 can['’]t be 0\.$/,''):water[3]);
+   const n=Number(water[1]),positiveX=n===XMARK&&/\. 999999 can['’]t be 0\.$/.test(water[3]);
+   const r=effects(positiveX?water[3].replace(/ 999999 can['’]t be 0\.$/,''):water[3]);
    if(r)return {cond:water[4]?{kind:'yourTurn'}:requirement||null,
     sorcery,waterbend:true,minX:positiveX?1:0,cost:'{'+n+'}{waterbend:'+(n===XMARK?'X':n)+'}',tap:!!water[2],text:line,...r};
   }
@@ -1032,7 +1032,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^tap target (creature|artifact or creature|permanent|nonland permanent)( an opponent controls| you don't control)? and put a stun counter on it$/i.exec(t)){const r=effect('tap target '+m[1]+(m[2]||''));return r&&{e:{t:'stun'},target:r.target};}
   if(m=/^search your library for an? ((?:Plains|Island|Swamp|Mountain|Forest)(?:(?:,| or|, or) (?:an? )?(?:Plains|Island|Swamp|Mountain|Forest))*) card, put (?:it|that card) onto the battlefield( tapped)?, then shuffle$/i.exec(t))return {e:{t:'search',n:1,to:'field',tapped:!!m[2],type:'(?:'+m[1].match(/Plains|Island|Swamp|Mountain|Forest/g).join('|')+')'}};
   if(/^search your library for up to two basic land cards, reveal (?:those cards|them), (?:and )?put one onto the battlefield tapped and the other into your hand, then shuffle$/i.test(t))return {e:{t:'search',n:2,to:'split'}};
-  if(m=/^search your library for a card, put (?:it|that card) into your hand, then shuffle$/i.exec(t))return {e:{t:'search',n:1,to:'hand',any:true}};
+  if(m=/^search your library for (?:a|any) card, put (?:it|that card) into your hand, then shuffle$/i.exec(t))return {e:{t:'search',n:1,to:'hand',any:true}};
   if(m=/^return target (creature|artifact or enchantment) card from a graveyard to its owner['’]s hand$/i.exec(t))
    return {e:{t:'regrow'},target:m[1].toLowerCase()==='creature'?'gy-any-creature':'either:gy-any-artifact|gy-any-enchantment'};
   if(/^put target attacking or blocking creature on top of its owner['’]s library$/i.test(t))
@@ -1543,6 +1543,17 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(um){const r=effects(um[1]+'.'),g=r?.effects?.length===1&&r.effects[0].t==='pumpGroup'?r.effects[0]:null;
     if(r&&g&&!r.target)return {...r,effects:[g,{t:'untapGroup',spec:g.spec}]};}}
   if(/\bdraws? 2ˣ cards/.test(text)){const r=effects(text.replace(/2ˣ/g,'X'))||effects(text.replace(/2ˣ/g,String(XMARK))),mark=e=>e.t==='draw'&&e.n===XMARK?{...e,pow2:true}:e.effect?{...e,effect:mark(e.effect)}:e;return r&&{...r,effects:r.effects.map(mark)};}
+  // "Return up to two target creature cards with power 2 or less from your graveyard to the battlefield. Put a +1/+1
+  // counter on each of those creatures." (Smile at Death, 2026-12-18)
+  {const many=/^Return up to (two|three) target (creature) cards( with .+?)? from your graveyard to the battlefield\. Put a \+1\/\+1 counter on each of (?:them|those creatures)\.?$/i.exec(text);
+   if(many){const one=effects('Return target '+many[2]+' card'+(many[3]||'')+' from your graveyard to the battlefield.'),n=num(many[1]);
+    if(one&&typeof one.target==='string'&&one.effects.length===1&&one.effects[0].t==='reanimate')
+     return {target:Array(n).fill('?'+one.target),effects:Array.from({length:n},(_,slot)=>({...one.effects[0],slot,counters:{'+1/+1':1}}))};}}
+  // "Two target players each draw a card": the table picks you and an opponent (2026-12-18).
+  if(/^two target players each draw a card\.?$/i.test(text))return effects('You and target opponent each draw a card.');
+  // "You may discard your hand, then draw cards equal to ..." (Clive) is "discard your hand; if you do, draw" (2026-12-18).
+  {const wheel=/^(you may )?discard your hand, then (draw .+)$/i.exec(text);
+   if(wheel){const rest=wheel[2][0].toUpperCase()+wheel[2].slice(1),r=effects(wheel[1]?'You may discard your hand. If you do, '+wheel[2]:'Discard your hand. '+rest);if(r)return r;}}
   {const cave=/^(.+?)\. If you put a Cave onto the battlefield this way, you gain (\d+) life\.?$/i.exec(text);
    if(cave){const r=effects(cave[1]+'.'),put=r?.effects?.find(e=>e.t==='putHand'&&e.kind==='land');
     if(r&&put&&!r.target)return {...r,effects:r.effects.map(e=>e===put?{...e,caveGain:Number(cave[2])}:e)};}}
@@ -1728,12 +1739,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const action=removal[1].toLowerCase();
     if(!removal[4]||action==='exile')return make((removal[2]||'')+removal[3],[{t:removal[4]?'exileUntil':action}]);
    }
-   const tapped=/^tap up to one target (.+?) (?:that player|that opponent) controls\. Put (a|one|two|three|X|9999|\d+) stun counters? on each of (?:them|those (?:creatures|permanents))(?: and you gain (?:X|9999) life, where X is (?:the number of )?(.+?))?\.?$/i.exec(body);
+   const tapped=/^tap up to one target (.+?) (?:that player|that opponent) controls\. Put (a|one|two|three|X|999999|\d+) stun counters? on each of (?:them|those (?:creatures|permanents))(?: and you gain (?:X|999999) life, where X is (?:the number of )?(.+?))?\.?$/i.exec(body);
    if(tapped){
-    const count=tapped[3]&&countSpec(tapped[3]),n=/^(?:X|9999)$/i.test(tapped[2])?count&&COUNT:num(tapped[2]);
+    const count=tapped[3]&&countSpec(tapped[3]),n=/^(?:X|999999)$/i.test(tapped[2])?count&&COUNT:num(tapped[2]);
     if(n)return make(tapped[1],[{t:'tap'},{t:'namedCounters',counters:{stun:n},countSpec:count}],count?[{t:'gain',n:COUNT,countSpec:count}]:[]);
    }
-   const counters=/^put (?:X|9999) (\+1\/\+1|-1\/-1) counters on up to one target (.+?) that (?:player|opponent) controls, where X is (.+?)\.?$/i.exec(body);
+   const counters=/^put (?:X|999999) (\+1\/\+1|-1\/-1) counters on up to one target (.+?) that (?:player|opponent) controls, where X is (.+?)\.?$/i.exec(body);
    if(counters){
     const countSpecValue=countSpec(counters[3]);
     if(countSpecValue)return make(counters[2],[{t:'namedCounters',counters:{[counters[1]]:COUNT},countSpec:countSpecValue}]);
@@ -1899,7 +1910,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(spec)return {target:null,effects:[{t:'search',n:1,cardSpec:spec,noAbilities,pickZones:true,optionalZones:!!crossSearch[1],reveal:!!crossSearch[3],
     to:/hand$/i.test(crossSearch[4])?'hand':'field'}]};
   }
-  const variableSearch=/^Search your library and\/or graveyard for an? (.+?) with mana value (?:X|9999) or less and put it onto the battlefield with (?:X|9999) additional \+1\/\+1 counters on it\. If (?:X|9999) is (\d+) or greater, it gains haste until end of turn\. If you search your library this way, shuffle\.?$/i.exec(text);
+  const variableSearch=/^Search your library and\/or graveyard for an? (.+?) with mana value (?:X|999999) or less and put it onto the battlefield with (?:X|999999) additional \+1\/\+1 counters on it\. If (?:X|999999) is (\d+) or greater, it gains haste until end of turn\. If you search your library this way, shuffle\.?$/i.exec(text);
   if(variableSearch){
    const spec=cardSpec(variableSearch[1]);
    if(spec)return {target:null,effects:[{t:'search',n:1,cardSpec:spec,pickZones:true,to:'field',maxMV:XMARK,entryWithX:true,hasteThreshold:Number(variableSearch[2])}]};
@@ -2275,7 +2286,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   const surveilCounter=/^Choose target spell\. Surveil (\d+)(?:, then |\. )counter the chosen spell unless its controller pays \{(\d+)\} for each card in your graveyard\.?$/i.exec(text);
   if(surveilCounter)return {target:'spell',effects:[{t:'surveil',n:Number(surveilCounter[1])},{t:'graveCounterTax',n:Number(surveilCounter[2])}]};
-  if(/^Put (?:X|9999) \+1\/\+1 counters on target creature you control\. Then counter up to one target spell unless its controller pays mana equal to the greatest power among creatures you control\.?$/i.test(text))
+  if(/^Put (?:X|999999) \+1\/\+1 counters on target creature you control\. Then counter up to one target spell unless its controller pays mana equal to the greatest power among creatures you control\.?$/i.test(text))
    return {target:['creature-own','?spell'],effects:[{t:'counters',n:XMARK,slot:0},
     {t:'counter',tax:true,unless:COUNT,countSpec:{measure:'greatest',type:'creature',value:'power'},slot:1}]};
   const recruitCounter=/^Counter target spell\. If that spell['’]s mana value was (\d+) or less, recruit\.?$/i.exec(text);
@@ -2448,7 +2459,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const copy=effect(copyThenSacrifice[1]),sacrifice=effects('You '+copyThenSacrifice[2]+'.');
    if(copy&&sacrifice&&!sacrifice.target)return {target:null,effects:[copy.e,...sacrifice.effects]};
   }
-  const briefCopies=/^(Create (?:X|9999|\d+) tokens that are copies of target .+?)\. Those tokens gain haste until end of turn\. Sacrifice them at the beginning of the next end step\.?$/i.exec(text);
+  const briefCopies=/^(Create (?:X|999999|\d+) tokens that are copies of target .+?)\. Those tokens gain haste until end of turn\. Sacrifice them at the beginning of the next end step\.?$/i.exec(text);
   if(briefCopies){
    const copy=effect(briefCopies[1]);if(copy?.target)return {target:copy.target,effects:[{...copy.e,hasteTurn:true,expires:'graveyard'}]};
   }
@@ -2695,7 +2706,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(n||!ownEndPlay[1])return {target:null,effects:[{t:'borrowTop',scope:'your',duration:'nextEndStep',n:ownEndPlay[1]?n:COUNT,eventAmount:!ownEndPlay[1],
     spellOnly:ownEndPlay[2].toLowerCase()==='cast',one:/^one of/i.test(ownEndPlay[3])}]};
   }
-  const countedExile=/^Exile the top (?:X|9999) cards of your library, where X is (.+?)\. You may (play|cast) (?:those cards|them) (this turn|until your next end step)\.?$/i.exec(text);
+  const countedExile=/^Exile the top (?:X|999999) cards of your library, where X is (.+?)\. You may (play|cast) (?:those cards|them) (this turn|until your next end step)\.?$/i.exec(text);
   if(countedExile){
    const count=countSpec(countedExile[1].replace(/^the number of /i,''));
    if(count)return {target:null,effects:[{t:'borrowTop',scope:'your',n:COUNT,countSpec:count,duration:countedExile[3].toLowerCase()==='this turn'?'turn':'nextEndStep',spellOnly:countedExile[2].toLowerCase()==='cast'}]};
@@ -3065,7 +3076,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    {t:'drawIfOwnTarget',slot:0,n:num(stunWithDraw[2])}]};
   if(/^Tap up to one target creature\. If an opponent controls that creature, put a stun counter on it\.?$/i.test(text))
    return {target:['?creature'],effects:[{t:'tap',slot:0},{t:'namedCounters',slot:0,counters:{stun:1},opponentTarget:true}]};
-  if(/^Tap target creature\. Put twice (?:X|9999) stun counters on it\.?$/i.test(text))
+  if(/^Tap target creature\. Put twice (?:X|999999) stun counters on it\.?$/i.test(text))
    return {target:'creature',effects:[{t:'tap'},{t:'namedCounters',counters:{stun:2*XMARK}}]};
   if(/^Choose target creature an opponent controls\. If it['’]s tapped, put a stun counter on it\. Otherwise, tap it\.?$/i.test(text))
    return {target:'creature-opp',effects:[{t:'tapOrStun'}]};
@@ -3172,7 +3183,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return result.length?{effects:result,target}:null;
  }
  const SIMPLE_COST=/^(?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRG]|(?:[WUBRG]\/)?[WUBRG]\/P|2\/[WUBRG])\})*$/;
- const XMARK=9999,COUNT=9998,payable=cost=>SIMPLE_COST.test(String(cost).replaceAll('{X}','{0}'));
+ const XMARK=999999,COUNT=9998,payable=cost=>SIMPLE_COST.test(String(cost).replaceAll('{X}','{0}'));
  const countFields=['n','p','q','unless','counters','maxMV','exactMV','life'];
  function xify(list,X){return (list||[]).map(e=>{const o={...e};if(o.effect)o.effect=xify([o.effect],X)[0];if(o.pow2&&o.n===XMARK){o.n=2**Math.min(X,12);delete o.pow2;}for(const k of countFields)if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*X;else if(Math.abs(o[k])===2*XMARK)o[k]=Math.sign(o[k])*2*X;if(o.effects)o.effects=xify(o.effects,X);if(o.otherwise)o.otherwise=xify(o.otherwise,X);if(o.counters&&typeof o.counters==='object')o.counters=Object.fromEntries(Object.entries(o.counters).map(([k,n])=>[k,n===XMARK?X:n===2*XMARK?2*X:n]));if(o.reward)o.reward={...o.reward,effects:xify(o.reward.effects,X)};if(o.decline)o.decline=xify(o.decline,X);return o;});}
  // LORDS / ANTHEMS: "Creatures you control get +1/+1.", "Other Elf creatures you control get +1/+1.", "Other Cats you
@@ -3313,7 +3324,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.trim().replace(/^there['’]s (?=an? )/i,'there is ').replace(/^(?:he|she|it)['’]s (?=(?:equipped|enchanted|modified|untapped|tapped)\b)/i,'CARDNAME is ').replace(/^(?:he|she|it) (is|has)\b/i,'CARDNAME $1');
   if(m=/^an opponent has cast an? ((?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))*) spell this turn$/i.exec(text))
    return {kind:'opponentCastColor',colors:m[1].toLowerCase().split(' or ').map(color=>COLOR_OF[color])};
-  if(m=/^(?:X|9999) is (\w+) or (more|less)$/i.exec(text)){
+  if(m=/^(?:X|999999) is (\w+) or (more|less)$/i.exec(text)){
    const n=num(m[1]);if(Number.isInteger(n))return {kind:'paidX',n,max:m[2].toLowerCase()==='less'};
   }
   if(/^you(?:['’]ve)? faced (?:a|one or more) dilemmas? this turn$/i.test(text))return {kind:'dilemma'};
@@ -3798,13 +3809,15 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r)return hook({on:'filteredDeparture',counter:true,spec:JSON.parse(permanentTarget(
     (line.startsWith('Whenever another')?'other ':'')+'creature you control').slice(12)),r:{...r,text:line}});
   }
-  if(m=/^Whenever (another|an?|one or more(?: other)?) (.+?) (dies|die|leaves? the battlefield|is put into a graveyard from the battlefield), (?:if (?:it|they) had (?:a counter|one or more counters|counters) on (?:it|them), )?(.+)$/.exec(line)){
+  if(m=/^Whenever (another|an?|one or more(?: other)?) (.+?) (dies|die|leaves? the battlefield(?: without dying)?|is put into a graveyard from the battlefield), (?:if (?:it|they) had (?:a counter|one or more counters|counters) on (?:it|them), )?(.+)$/.exec(line)){
    const [,quantity,noun,action,body]=m,group=quantity.startsWith('one or more');
    const kind=noun.replace(/\b(creatures|artifacts|enchantments|permanents|tokens)\b/g,w=>w.slice(0,-1))
     .replace(/ under your control$/,' you control');
    const target=permanentTarget((/another|other/.test(quantity)?'other ':'')+kind),r=target&&effects(body);
-   if(r&&(!group||r.effects[0]?.t==='once'))
-    return hook({on:'filteredDeparture',leave:action.includes('leave'),counter:/, if (?:it|they) had |with one or more counters on it/.test(line),
+   // "One or more ... leave the battlefield without dying" (Dour Port-Mage) triggers once per batch (2026-12-18).
+   const batch=group&&r?.effects[0]?.t!=='once'&&/without dying/.test(action);
+   if(r&&(!group||r.effects[0]?.t==='once'||batch))
+    return hook({on:'filteredDeparture',leave:action.includes('leave'),noDie:/without dying/.test(action),batch,counter:/, if (?:it|they) had |with one or more counters on it/.test(line),
      spec:JSON.parse(target.slice(12)),r:{...r,text:line}});
   }
   if(m=/^Whenever (another|an?) (.+?) (dies|is put into a graveyard from the battlefield), (.+)$/.exec(line)){
@@ -4379,7 +4392,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // A label with fully parsed Oracle text does not add a separate keyword rule.
   const flavorLabels=new Set(p.kind!=='manual'?[c,...(c.card_faces||[])].flatMap(face=>
-   [...String(face.oracle_text||'').matchAll(/^([A-Z][\p{L}0-9'’ ,!-]{1,55}) — (?=(?:When(?:ever)? |At the beginning |Equip (?:\{|legendary|commander)|\{[TWUBRGC\d]+\}|Sacrifice |Exile |[^\n—.]{1,60}? (?:can['’]t be blocked|has |gets |can['’]t block)|During your turn, |Prevent all |Other creatures you control ))/gmu)]
+   [...String(face.oracle_text||'').matchAll(/^([A-Z0-9][\p{L}0-9'’ ,!-]{1,55}) — (?=(?:When(?:ever)? |At the beginning |Equip (?:\{|legendary|commander)|\{[TWUBRGC\d]+\}|Sacrifice |Exile |[^\n—.]{1,60}? (?:can['’]t be blocked|has |gets |can['’]t block)|During your turn, |Prevent all |Other creatures you control ))/gmu)]
     .map(([,label])=>label.toLowerCase())):[]);
   for(const rule of [...(p.modes||[]),...(p.hooks||[]),p.cda,p.variableMana])if(rule?.label)flavorLabels.add(rule.label.toLowerCase());
   for(const label of p.saga?.labels||[])flavorLabels.add(label.toLowerCase());
@@ -4711,7 +4724,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     extra.abilities.push({cost:'',tap:true,text:l,effects:[{t:'addCount',n:COUNT,countedChoice:true,countSpec:countSpec('permanent cards in your graveyard')}],target:null});return false;
    }
    if(/^If (?:this card|CARDNAME) is in your opening hand, you may begin the game with it on the battlefield\.$/.test(l)){extra.openingPermanent=true;return false;}
-   if(mm=/^When CARDNAME enters(?: the battlefield)?, (?:it|CARDNAME) explores (\d{1,2}|9999) times\.$/.exec(l)){
+   if(mm=/^When CARDNAME enters(?: the battlefield)?, (?:it|CARDNAME) explores (\d{1,2}|999999) times\.$/.exec(l)){
     extra.exploreArrival=Number(mm[1]);return false;
    }
    if(linkedArrival&&(l===linkedReturn||l===linkedArrival.l)){
@@ -5314,6 +5327,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Spells you cast but don['’]t own cost \{(\d+)\} less to cast\.$/.exec(l)){
     extra.reduce={kind:'any',otherOwner:true,n:Number(mm[1])};return false;
    }
+   if(mm=/^The first creature spell you cast each turn costs \{(\d+)\} less to cast( and can be cast as though it had flash)?\.$/.exec(l)){
+    extra.reduce={kind:'creature',first:true,n:Number(mm[1])};if(mm[2])extra.firstCreatureFlash=true;return false;
+   }
    if(mm=/^The first instant or sorcery spell you cast each turn costs \{(\d+)\} less to cast\.$/.exec(l)){
     extra.reduce={kind:'instant-sorcery',first:true,n:Number(mm[1])};return false;
    }
@@ -5567,7 +5583,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^CARDNAME enters with a number of \+1\/\+1 counters on (?:it|him|her) equal to the amount of mana spent to cast it\.$/.test(l)){
     extra.entryPaidCounters=true;return false;
    }
-   if(mm=/^CARDNAME enters(?: the battlefield)? with (?:X|9999) (\+1\/\+1|[a-z]+) counters on (?:it|him|her)(?:, where X is (?:the number of )?(.+))?\.$/.exec(l)){
+   if(mm=/^CARDNAME enters(?: the battlefield)? with (?:X|999999) (\+1\/\+1|[a-z]+) counters on (?:it|him|her)(?:, where X is (?:the number of )?(.+))?\.$/.exec(l)){
     const count=mm[2]&&countSpec(mm[2]);
     if(count){extra.countedArrival={count,key:mm[1],mult:1};return false;}
     if(!mm[2]){extra.enterNamed={counters:{[mm[1]]:XMARK}};return false;}
@@ -6254,13 +6270,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),target:r.target,effects:r.effects,kicked,kickedTarget,kw:kwU};}
    if(extra.waterbend===XMARK){
     const instant=/\bInstant\b/.test(type);
-    if(/^Exile 9999 target creature cards from graveyards\. For each creature card exiled this way, create a token that['’]s a copy of it\. At the beginning of your next end step, sacrifice those tokens\.$/.test(all2))
+    if(/^Exile 999999 target creature cards from graveyards\. For each creature card exiled this way, create a token that['’]s a copy of it\. At the beginning of your next end step, sacrifice those tokens\.$/.test(all2))
      return {kind:'spell',instant,kw:kwU,xTarget:{kind:'gy-any-creature'},effects:[{t:'exileCopyGroup'}]};
-    if(/^Tap up to 9999 target creatures, then distribute three stun counters among any number of tapped creatures your opponents control\.$/.test(all2))
+    if(/^Tap up to 999999 target creatures, then distribute three stun counters among any number of tapped creatures your opponents control\.$/.test(all2))
      return {kind:'spell',instant,kw:kwU,xTarget:{kind:'creature',optional:true},effects:[{t:'tapChosen'},{t:'distributeStun',n:3}]};
    }
    if(extra.kicker&&!extra.bargainDiscount&&!extra.kickSplitSecond)return manual('Rules text not automated yet','Kicker '+extra.kicker);
-   if(/^Choose (?:X|9999) target creatures your opponents control\. For each of them, create a token that['’]s a copy of that creature, except it has changeling\. Those tokens gain haste\. Exile those tokens at the beginning of the next end step\.$/i.test(all2))
+   if(/^Choose (?:X|999999) target creatures your opponents control\. For each of them, create a token that['’]s a copy of that creature, except it has changeling\. Those tokens gain haste\. Exile those tokens at the beginning of the next end step\.$/i.test(all2))
     return {kind:'spell',instant:false,kw:kwU,xTarget:{kind:'creature-opp'},effects:[{t:'copyPermanent',n:1,each:'chosen',kw:'changeling',granted:'haste',expires:'exile'}]};
    const selfExile=/^(.+\.) Exile CARDNAME\.$/.exec(all2);
    const original=effects(all2),exiling=!original&&selfExile&&effects(selfExile[1]);
@@ -6285,13 +6301,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function flavorStripped(c){
   if(c.card_faces?.length)return null;
   const KEEP=/^(?:Exhaust|Boast|Forecast|Companion|Max speed|Partner|Level|Chapter|Station|Renew|Channel|Bloodrush|Harmonize|[IVX]+|[IVX, ]+|∞|\d+\+?)$/;
-  let changed=false;
+  let changed=false;const dropped=new Set();
   const lines=String(c.oracle_text||'').split('\n').map(l=>{
-   const m=/^([A-Z][A-Za-z0-9,'’!?&. -]{1,40}?) — (.+)$/.exec(l);
+   const m=/^([A-Z0-9][A-Za-z0-9,'’!?&. -]{1,40}?) — (.+)$/.exec(l);
    if(!m||KEEP.test(m[1])||/\b(?:this card|from your hand|from your graveyard|Discard CARDNAME)\b/i.test(m[2]))return l;
-   changed=true;return m[2];
+   changed=true;dropped.add(m[1].toLowerCase());return m[2];
   });
-  return changed?{...c,oracle_text:lines.join('\n')}:null;
+  return changed?{...c,oracle_text:lines.join('\n'),keywords:(c.keywords||[]).filter(k=>!dropped.has(String(k).toLowerCase()))}:null;
  }
  function printedSupport(c){if(c.abilityProfile)return c.abilityProfile;
   if(c.layout==='split'&&c.card_faces?.[0]?.type_line==='Enchantment — Room'&&c.roomDoors!==undefined){
@@ -6964,7 +6980,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(zone==='graveyard'&&deathCopy)queueRulesTrigger(s,ctl,c,{...profile.deathCopy,effects:profile.deathCopy.effects.map(e=>({...e,copy:deathCopy}))});
   if(zone==='graveyard'&&profile.conditionalDeath&&meetsCondition(s,ctl,c,profile.conditionalDeath.cond))
    queueRulesTrigger(s,ctl,c,profile.conditionalDeath);
-  for(const {p,f,h} of departureWatch)if(h.leave||zone==='graveyard'){
+  for(const {p,f,h} of departureWatch)if((h.leave||zone==='graveyard')&&!(h.noDie&&zone==='graveyard'&&wasCre)&&
+    !(h.batch&&s.stack.some(it=>it.ability&&it.card?.source===f.id&&it.card.oracle_text===h.r.text.replace(/CARDNAME/g,f.name)))){
    const counters=Object.values(lastCounters).reduce((sum,n)=>sum+n,0);
    const r=withDepartingCounters(h.counter?bindEvent(h.r,c,counters,null):h.r,lastCounters);
    queueOnceTrigger(s,p,f,r);
@@ -8069,7 +8086,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const [seat,y] of s.players.entries())for(const f of y.field){
    const r=support(f).reduce;
    if(!r||y!==x&&!r.all||r.otherOwner&&(c.ownerSeat??c.owner??p)===p||
-    r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.first&&x.isCastTurn===s.turn&&x.isCasts>0||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
+    r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.first&&(r.kind==='creature'?x.creatureCastTurn===s.turn:x.isCastTurn===s.turn&&x.isCasts>0)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
     r.when&&(s.active===seat)!==(r.when==='your turn'))continue;
    if(r.subtypes&&(prof.isAdventure||prof.isPrep||c.faceDown||!r.subtypes.some(kind=>subtype(c,kind))))continue;
    if(r.words&&!r.words.some(w=>new RegExp('\\b'+w+'\\b').test(c.type_line||'')))continue;
@@ -8459,7 +8476,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function canCastNow(s,p,c,opts){
   if(!legendarySpellAllowed(s,p,c))return false;
-  if(castingLimited(s,p,c)||!passesCombatTiming(s,p,c))return false;if(support(c).aftermath===true&&opts?.grave!=='aftermath')return false;if(support(c).suspend&&!costOf(c)&&!opts?.suspending&&opts?.alt!=='freeCast')return false;if(c.plottedTurn!=null&&(c.plottedTurn>=s.turn||!sorceryTime(s,p)))return false;if(splitSecondOnStack(s))return false;if(s.active!==p&&s.players[s.active]?.field.some(f=>has(f,'silence-my-turn')||support(f).noActivate?.oppTurn))return false;if(opts?.sneak)return !!(support(c).sneak&&support(c).kind!=='manual'&&c.plottedTurn==null&&sneakAttackers(s,p).some(a=>a.id===opts.sneak));if(!isLand(c)&&support(c).kind!=='manual'&&s.players[p].field.some(f=>has(f,'flash-all')))return true;const prof=support(c);if(s.players[p].sorceryFlashTurn===s.turn&&(prof.isAdventure?!prof.instant:/\bSorcery\b/.test(sourceTypes(c))))return true;if(prof.beholdFlash&&beholdChoices(s,p,c).some(card=>card.id===opts?.behold))return true;if(prof.flashSurcharge&&prof.kind!=='manual')return true;if(prof.flashCondition&&meetsCondition(s,p,c,prof.flashCondition))return true;if(s.players[p].field.some(f=>support(f).flashSpells?.some(spec=>cardMatchesSpec({type_line:spellTypes(c)},spec))))return true;if(prof.kind==='manual'){if(prof.as==='land')return false;if(prof.as==='instant'||prof.flash)return true;return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;}if(['creature','permanent','aura','planeswalker'].includes(prof.kind)&&!prof.flash||prof.kind==='spell'&&!prof.instant)return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;return ['creature','permanent','aura','spell','planeswalker'].includes(prof.kind);}
+  if(castingLimited(s,p,c)||!passesCombatTiming(s,p,c))return false;if(support(c).aftermath===true&&opts?.grave!=='aftermath')return false;if(support(c).suspend&&!costOf(c)&&!opts?.suspending&&opts?.alt!=='freeCast')return false;if(c.plottedTurn!=null&&(c.plottedTurn>=s.turn||!sorceryTime(s,p)))return false;if(splitSecondOnStack(s))return false;if(s.active!==p&&s.players[s.active]?.field.some(f=>has(f,'silence-my-turn')||support(f).noActivate?.oppTurn))return false;if(opts?.sneak)return !!(support(c).sneak&&support(c).kind!=='manual'&&c.plottedTurn==null&&sneakAttackers(s,p).some(a=>a.id===opts.sneak));if(!isLand(c)&&support(c).kind!=='manual'&&s.players[p].field.some(f=>has(f,'flash-all')))return true;const prof=support(c);if(s.players[p].sorceryFlashTurn===s.turn&&(prof.isAdventure?!prof.instant:/\bSorcery\b/.test(sourceTypes(c))))return true;if(prof.beholdFlash&&beholdChoices(s,p,c).some(card=>card.id===opts?.behold))return true;if(prof.flashSurcharge&&prof.kind!=='manual')return true;if(prof.flashCondition&&meetsCondition(s,p,c,prof.flashCondition))return true;if(s.players[p].field.some(f=>support(f).flashSpells?.some(spec=>cardMatchesSpec({type_line:spellTypes(c)},spec))))return true;if(s.players[p].creatureCastTurn!==s.turn&&/\bCreature\b/.test(spellTypes(c))&&s.players[p].field.some(f=>support(f).firstCreatureFlash))return true;if(prof.kind==='manual'){if(prof.as==='land')return false;if(prof.as==='instant'||prof.flash)return true;return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;}if(['creature','permanent','aura','planeswalker'].includes(prof.kind)&&!prof.flash||prof.kind==='spell'&&!prof.instant)return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;return ['creature','permanent','aura','spell','planeswalker'].includes(prof.kind);}
  function painFrom(x,ids,cost){const used=ids.filter(id=>!ids.waterbendIds?.has(id)).map(id=>x.field.find(c=>c.id===id)).filter(Boolean),pains=used.filter(f=>support(f).pain),free=used.filter(f=>!support(f).pain);
   let need=[...String(cost||'').matchAll(/\{([WUBRG](?:\/[WUBRG])?)\}/g)].map(m=>m[1]);const left=free.slice();
   need=need.filter(sym=>{const i=left.findIndex(f=>sym.split('/').some(k=>manaColors(f).includes(k)));if(i<0)return true;left.splice(i,1);return false;});return Math.min(need.length,pains.length);}

@@ -1844,4 +1844,53 @@ for(const left of [false,true]){
  const sp=put(s,0,{name:'Peek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,sp.id);for(let k=0;k<10&&s.stack.length;k++)both(s);
  assert.equal(E.pw(frog),2);assert.equal(frog.tapped,false);assert.equal(E.pw(v),3,'the Otter itself');assert.equal(elf.tapped,true);assert.equal(E.pw(elf),1);
 }
+// Radagast: the first creature spell each turn costs {2} less and has flash. (2026-12-18)
+{
+ const rad=creature('Radagast of Rhosgobel','{2}{G}',3,3,'The first creature spell you cast each turn costs {2} less to cast and can be cast as though it had flash.','Legendary Creature — Avatar Wizard');auto(rad);
+ const s=table();put(s,0,rad);put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{2}{G}',3,3),'hand'),bear2=put(s,0,creature('Bear Two','{2}{G}',3,3),'hand');
+ assert.equal(E.costFor(s,0,bear,null),'{G}','first creature costs {2} less');E.cast(s,0,bear.id);both(s);
+ assert.equal(E.costFor(s,0,bear2,null),'{2}{G}','second creature costs full');
+ const s2=table();put(s2,1,rad);put(s2,1,forest);const b3=put(s2,1,creature('Bear Three','{2}{G}',3,3),'hand');s2.priority=1;
+ assert.ok(E.canCastNow(s2,1,b3),'flash on our turn for the opponent');
+}
+// Named abilities that start with a number ("10,000 Needles — ...") are flavor too. (2026-12-18)
+{
+ const cactuar={name:'Jumbo Cactuar',type_line:'Creature — Plant',mana_cost:'{5}{G}{G}',cmc:7,power:'1',toughness:'7',keywords:['10,000 Needles'],
+  oracle_text:'10,000 Needles — Whenever this creature attacks, it gets +9999/+0 until end of turn.'};auto(cactuar);
+ const s=table(),c=put(s,0,cactuar);while(s.phase!=='attack')both(s);E.attack(s,0,[c.id]);while(s.stack.length)both(s);
+ assert.equal(E.pw(c),10000,'Jumbo Cactuar swings for 10,000');
+}
+// Dour Port-Mage: other creatures leaving without dying draw a card; dying does not. (2026-12-18)
+{
+ const mage=creature('Dour Port-Mage','{1}{U}',1,3,'Whenever one or more other creatures you control leave the battlefield without dying, draw a card.','Creature — Frog Wizard');auto(mage);
+ const s=table(),x=s.players[0];put(s,0,mage);const a=put(s,0,creature('A','{1}',2,2)),b=put(s,0,creature('B','{1}',2,2));
+ const bounce={name:'Unsummon',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"Return target creature to its owner's hand."};
+ const kill={name:'Slay',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'};
+ let hand=x.hand.length;const u=put(s,0,bounce,'hand');E.cast(s,0,u.id,a.id);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand+2,'bounced creature back in hand plus one card drawn');
+ hand=x.hand.length;const k=put(s,0,kill,'hand');E.cast(s,0,k.id,b.id);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand,'a creature dying draws nothing');
+}
+// Clive: "You may discard your hand, then draw cards equal to your devotion to red." (2026-12-18)
+{
+ const wheel={name:'Wheel',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Discard your hand, then draw cards equal to your devotion to red.'};auto(wheel);
+ auto({...wheel,oracle_text:'You may discard your hand, then draw cards equal to your devotion to red.'});
+ const s=table(),x=s.players[0];put(s,0,creature('Red One','{R}{R}',2,2));put(s,0,creature('Red Two','{1}{R}',2,2));
+ put(s,0,forest,'hand');const w=put(s,0,wheel,'hand');E.cast(s,0,w.id);for(let i=0;i<10&&s.stack.length&&!s.pending;i++)both(s);assert.ok(!s.pending);
+ assert.equal(x.hand.length,3,'devotion to red is 3');assert.ok(x.graveyard.some(c=>c.name==='Forest'),'old hand discarded');
+}
+// Demonic Counsel and Gleaming Splendor wordings read; Smile at Death returns two with counters. (2026-12-18)
+{
+ auto({name:'Demonic Counsel',type_line:'Sorcery',mana_cost:'{1}{B}',cmc:2,oracle_text:'Search your library for a Demon card, reveal it, put it into your hand, then shuffle.\nDelirium — If there are four or more card types among cards in your graveyard, instead search your library for any card, put it into your hand, then shuffle.'});
+ const splendor={name:'Gleaming Splendor',type_line:'Enchantment',mana_cost:'{1}{W}',cmc:2,oracle_text:'{0}: Two target players each draw a card.'};auto(splendor);
+ const s=table(),x=s.players[0],o=s.players[1],g=put(s,0,splendor);const h0=x.hand.length,h1=o.hand.length;
+ E.activate(s,0,g.id,0,'player1');while(s.stack.length)both(s);assert.equal(x.hand.length,h0+1);assert.equal(o.hand.length,h1+1);
+ const smile={name:'Smile at Death',type_line:'Enchantment',mana_cost:'{3}{W}{W}',cmc:5,oracle_text:'At the beginning of your upkeep, return up to two target creature cards with power 2 or less from your graveyard to the battlefield. Put a +1/+1 counter on each of those creatures.'};auto(smile);
+ const s2=table(),y=s2.players[1];put(s2,1,smile);put(s2,1,creature('Small A','{1}',2,2),'graveyard');put(s2,1,creature('Small B','{1}',1,1),'graveyard');put(s2,1,creature('Big','{4}',5,5),'graveyard');
+ s2.phase='end';for(let i=0;i<30&&!(s2.active===1&&s2.phase==='main1');i++){if(s2.pending)break;both(s2);}
+ for(let i=0;i<10&&s2.stack.length&&!s2.pending;i++)both(s2);
+ const back=y.field.filter(c=>c.name.startsWith('Small'));assert.equal(back.length,2,'both small creatures return');
+ assert.ok(back.every(c=>c.counters?.['+1/+1']===1),'each gets a +1/+1 counter');assert.ok(y.graveyard.some(c=>c.name==='Big'));
+}
 console.log('deck-lab standard batch ok');
