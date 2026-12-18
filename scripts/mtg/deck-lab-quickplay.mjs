@@ -98,7 +98,7 @@ $('dl-q-play').onclick=async()=>{
    $('dl-q-link').value=$('dl-invite-link').value;$('dl-q-invite').hidden=false;$('dl-q-share').hidden=!navigator.share;qStatus('Game created. Waiting for your friend.');return;
   }
   qUse(1,qPick());qStatus('Loading their deck…');await qLoad(1);
-  $('dl-skill').value=qOpp;$('dl-mode').value='bot';qStatus('');start();
+  $('dl-skill').value=qOpp;$('dl-mode').value='bot';qStatus('');const was=state;start();if(state===was)qStatus($('dl-message').textContent);
  }catch(e){qStatus(e.message);}
  finally{btn.disabled=false;}
 };

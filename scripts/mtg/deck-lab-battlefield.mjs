@@ -42,7 +42,10 @@ const myCast=id=>{
  return intent?.striveCount!=null?Engine.striveView(c,intent.striveCount):c;
 };
 const castZone=c=>state.players[0].library[0]?.id===c.id?'library':state.players.some(p=>p.exile.some(g=>g.id===c.id))?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
+// A permanent of yours with a non-mana ability you can use right now glows like a playable card (tap it to choose).
+function canUseAbility(c){if(!state||!rulesTable()||state.priority!==0||state.pending||state.result)return false;return (Engine.support(c).abilities||[]).some((a,i)=>(a.zone||'field')==='field'&&!Engine.isManaAbility(a)&&Engine.canActivate(state,0,c,i));}
 function canPlay(c,p=0,zone='hand',opts){
+ if(state&&rulesTable()&&Engine.support(c).kind==='manual'&&(state.rulesOnly||state.mode==='remote-rules'))return false;
  if(opts?.alt==='awaken')c=Engine.awakenView(c);
  if(opts?.faceDown){const raw=physicalCast(c.id);return rulesTable()&&p===0&&!!raw&&Engine.canCastFaceDown(state,0,raw);}
  if(opts?.offer)return rulesTable()&&Engine.offerFaces(state,p,c).some(f=>f.face===(opts.face||0)&&!!f.adventure===!!opts.adventure&&f.alt===opts.alt)&&Engine.modesNow(state,p,c).length>0;
@@ -327,7 +330,7 @@ function gameCard(c,p,zone,extra=''){
  if(!state.result&&(c.hiddenExile||c.exilePermission?.hidden&&c.exilePermission.seat!==0))return cardHtml({name:'Face-down exiled card'});
  if(p!==0&&c.foretoldTurn!=null&&!state.result)return cardHtml({name:'Foretold card'});
  const targetable=(!!intent||pendingTarget())&&(['field','stack','graveyard','exile'].includes(zone)||needsExtra()&&zone==='hand')&&targetsNow().includes(c.id);
- return cardHtml(c,'data-card="'+c.id+'" data-payment="'+!!(intent&&p===0&&zone==='field'&&intent.payment.includes(c.id))+'" data-casting="'+!!(intent&&intent.id===c.id)+'" data-playable="'+canPlay(c,zone==='exile'?0:p,zone)+'" data-selected="'+(bottom.includes(c.id)||attacks.includes(c.id)||pendingBlocker===c.id||!!(Array.isArray(intent?.extra)&&intent.extra.includes(c.id)))+'" data-targetable="'+targetable+'" data-attacking="'+(state.attackers.includes(c.id)&&/combat|attack|block/.test(state.phase)||attacks.includes(c.id))+'" data-blocker="'+[...Object.values(state.blocks).flat(),...Object.values(blocking).flat()].includes(c.id)+'" data-sick="'+(rulesTable()&&zone==='field'&&Engine.isCreature(c)&&!!c.sick&&!Engine.has(c,'haste'))+'" data-attached="'+(zone==='field'&&!!c.attachedTo&&!/^player\d+$/.test(c.attachedTo))+'"'+(zone==='field'&&c.attachedTo?' title="Attached to '+esc(/^player\d+$/.test(c.attachedTo)?seatName(Number(c.attachedTo.slice(6))):locate(c.attachedTo)?.c.name||'a permanent')+'"':''),extra);
+ return cardHtml(c,'data-card="'+c.id+'" data-payment="'+!!(intent&&p===0&&zone==='field'&&intent.payment.includes(c.id))+'" data-casting="'+!!(intent&&intent.id===c.id)+'" data-playable="'+(canPlay(c,zone==='exile'?0:p,zone)||zone==='field'&&p===0&&canUseAbility(c))+'" data-selected="'+(bottom.includes(c.id)||attacks.includes(c.id)||pendingBlocker===c.id||!!(Array.isArray(intent?.extra)&&intent.extra.includes(c.id)))+'" data-targetable="'+targetable+'" data-attacking="'+(state.attackers.includes(c.id)&&/combat|attack|block/.test(state.phase)||attacks.includes(c.id))+'" data-blocker="'+[...Object.values(state.blocks).flat(),...Object.values(blocking).flat()].includes(c.id)+'" data-sick="'+(rulesTable()&&zone==='field'&&Engine.isCreature(c)&&!!c.sick&&!Engine.has(c,'haste'))+'" data-attached="'+(zone==='field'&&!!c.attachedTo&&!/^player\d+$/.test(c.attachedTo))+'"'+(zone==='field'&&c.attachedTo?' title="Attached to '+esc(/^player\d+$/.test(c.attachedTo)?seatName(Number(c.attachedTo.slice(6))):locate(c.attachedTo)?.c.name||'a permanent')+'"':''),extra);
 }
 // BY HAND (step 4): the game waits while you apply a card's text with the table tools.
 function renderByHand(add){
