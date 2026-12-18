@@ -47,8 +47,8 @@ export function putRoomDeck(room,seat,cards,name,expected,random=secureRandom){
  if(room.revision!==expected)throw Error('The room changed. Sync and try again.');
  if(room.state)throw Error('A match is already in progress.');
  const report=roomEngine.validateDeck(cards,room.format||'casual');if(report.errors.length)throw Error(report.errors.join(' '));
- // Rules rooms take any deck: cards the engine can't run yet are still cast with real mana, timing and the
- // stack, then their caster applies the printed effect by hand before play continues.
+ // Rules rooms play like Arena: every card must be one the engine runs. Nothing is applied by hand.
+ if(room.mode==='rules'){const bad=[...new Set(cards.filter(c=>roomEngine.support(c).kind==='manual').map(c=>c.name))];if(bad.length)throw Error('Not playable in rules games yet: '+bad.slice(0,8).join(', ')+(bad.length>8?' and '+(bad.length-8)+' more':'')+'. Swap them out to play online.');}
  const next=structuredClone(room);next.players[seat]={...next.players[seat],name:String(name||'Player').slice(0,60),cards};next.revision++;
  if(next.players.every(p=>p?.cards)){
   next.state=roomEngine.create(next.players.map(p=>p.cards),{mode:'manual',random,format:room.format||'casual'});
@@ -62,16 +62,15 @@ export function applyRoomAction(room,seat,action,expected){
  if(room.revision!==expected)throw Error('The room changed. Sync and try again.');
  if(!room.state)throw Error('Waiting for all players to load a deck.');
  const next=structuredClone(room),s=next.state;
+ // Rules rooms: cards the engine can't run are not playable and nothing is applied by hand (older rooms included).
+ s.rulesOnly=room.mode==='rules';
  if(s.result)throw Error('This match has ended. Create another room for a rematch.');
  const {type,args=[]}=action||{};if(s.players[seat].eliminated)throw Error('You are out of this game.');
  if(type==='concede'){if(s.players.length>2)roomEngine.eliminate(s,seat,'Last player remaining',room.mode==='rules');else s.result={winner:1-seat,reason:'Concession'};s.log.push(next.players[seat].name+' concedes.');}
  else if(type==='keep')roomEngine.keep(s,seat,args[1]||[],room.mode==='rules');
  else if(type==='mulligan')roomEngine.mulligan(s,seat,secureRandom);
  else if(room.mode==='rules'){
-  if(!['land','cast','plot','suspend','foretell','unlock','station','crew','saddle','ninjutsu','turnFaceUp','activate','targetDone','lookDone','byHandDone','manual','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
-  // Hand edits are only for applying a not-yet-automated card's text, by the player resolving it.
-  const byHand=s.pending&&!s.pending.kind&&s.pending.controller===seat;
-  if((type==='manual'||type==='byHandDone')&&!byHand)throw Error('You can only move cards by hand while resolving your own card by hand.');
+  if(!['land','cast','plot','suspend','foretell','unlock','station','crew','saddle','ninjutsu','turnFaceUp','activate','targetDone','lookDone','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
   // Actor comes from the bearer capability, never from the caller's player index.
   const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;
   if(type==='cast')params[1]=Array.isArray(params[1])?params[1].map(abs):abs(params[1]);
@@ -79,10 +78,7 @@ export function applyRoomAction(room,seat,action,expected){
   if(type==='targetDone')params[0]=abs(params[0]);
   if(type==='lookDone'&&Array.isArray(params[0]))params[0]=params[0].map(abs);
   if(type==='attack'&&params[1]&&typeof params[1]==='object')params[1]=Object.fromEntries(Object.entries(params[1]).map(([a,w])=>[a,abs(w)]));
-  if(type==='manual'){
-   const data=args[0];if(!data||typeof data!=='object'||!Number.isInteger(data.player)||data.player<0||data.player>=n)throw Error('Choose a player.');
-   roomEngine.manual(s,{...data,player:(data.player+seat)%n});s.log.push(next.players[seat].name+' applies '+s.pending.name+' by hand.');
-  }else roomEngine[type](s,seat,...params);
+  roomEngine[type](s,seat,...params);
  }else if(type==='manual'){
   if(s.phase==='opening')throw Error('Keep your opening hand first.');
   const data=args[0];if(!data||data.player!==0)throw Error('You can move only your own cards and adjust your own life.');

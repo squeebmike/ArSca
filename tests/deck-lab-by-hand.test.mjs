@@ -65,7 +65,16 @@ for(const skill of ['learner','regular','practiced']){
  }
  assert(m.result,skill+' by-hand match ends');console.log(skill+': '+m.turn+' turns');
 }
-// The page: Done button, by-hand tools, the "Apply an effect by hand" button.
+// Real games play like Arena (2026-12-18): with rulesOnly set, a card the engine can't run is not playable and
+// nothing can be applied by hand (no free library searches).
+{const s=table();s.rulesOnly=true;put(s,0,island);const o=put(s,0,opt,'hand');
+ assert.equal(E.canCastNow(s,0,o),false);assert.throws(()=>E.cast(s,0,o.id,null),/isn’t playable in rules games/);
+ assert.throws(()=>E.byHandOpen(s,0),/Nothing can be done by hand/);assert.throws(()=>E.manual(s,{player:0,kind:'search'}),/freeform/);
+ const ok=put(s,0,creature('Bear','{G}',2,2),'hand');assert.equal(E.unplayable(s,ok),false,'automated cards still play');}
+// The page: bot games are strict, the by-hand button is gone, and a deck with unplayable cards is refused at start.
 new Function(deckLabClient);
-for(const s of ['renderByHand(add)','Engine.byHandDone(state,0)','Engine.byHandOpen(state,0)','intent.byHand',"kind:'damage'"])assert(deckLabClient.includes(s),s);
+for(const s of ['renderByHand(add)','Engine.byHandDone(state,0)','intent.byHand',"kind:'damage'","if(state.mode==='bot')state.rulesOnly=true;","aren’t playable in rules games yet"])assert(deckLabClient.includes(s),s);
+assert(!deckLabClient.includes("add('Apply an effect by hand'")&&!deckLabClient.includes('Engine.byHandOpen(state'),'no by-hand button in bot games');
+// Tapping a card on the battlefield reaches the card (its abilities), and the magnifier opens it.
+assert(deckLabClient.includes('interactCard(located.shown||located.c,located)')&&deckLabClient.includes('inspect(found.shown||found.c,found)'));
 console.log('deck-lab by hand ok');

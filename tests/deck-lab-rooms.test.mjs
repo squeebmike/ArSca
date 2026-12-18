@@ -13,7 +13,7 @@ r=putRoomDeck(r,0,cards,'Host',0,()=>.5);r.players[1]={keyHash:'guest'};r=putRoo
 for(const seat of [0,1]){const v=roomView(r,seat),str=JSON.stringify(v);assert(!str.includes('keyHash'));assert(!str.includes('inviteHash'));assert.equal(v.state.players[0].hand.length,7);assert(v.state.players[0].hand.every(c=>c.name));assert(v.state.players[1].hand.every(c=>Object.keys(c).join()==='hidden'));assert(v.state.players.every(p=>p.library.every(c=>Object.keys(c).join()==='hidden')));assert.equal(v.state.active,seat===0?0:1);}
 const rev=r.revision;r=applyRoomAction(r,0,{type:'keep',args:[1,[]]},rev);assert.equal(r.state.players[0].kept,true,'actor index from the client cannot steal the other seat');assert.equal(r.state.players[1].kept,false);assert.throws(()=>applyRoomAction(r,1,{type:'keep',args:[0,[]]},rev),/changed/);r=applyRoomAction(r,1,{type:'keep',args:[0,[]]},r.revision);assert.equal(r.state.phase,'main1');
 assert.throws(()=>applyRoomAction(r,1,{type:'land',args:[0,r.state.players[1].hand.find(c=>c.name==='Forest')?.id]},r.revision),/legal/);
-assert.throws(()=>applyRoomAction(r,0,{type:'manual',args:[{player:0,kind:'life',value:50}]},r.revision),/by hand/);
+assert.throws(()=>applyRoomAction(r,0,{type:'manual',args:[{player:0,kind:'life',value:50}]},r.revision),/not supported/);assert.throws(()=>applyRoomAction(r,0,{type:'byHandDone',args:[0]},r.revision),/not supported/);
 const f=r.state.players[0].hand.find(c=>c.name==='Forest');r=applyRoomAction(r,0,{type:'land',args:[0,f.id]},r.revision);assert.equal(roomView(r,1).state.players[1].field[0].name,'Forest');assert.equal(roomView(r,1).state.players[1].hand.length,6);
 // Only the prompted seat can see and answer a private opening choice.
 {
@@ -113,27 +113,20 @@ const free={...structuredClone(r),mode:'table'};assert.throws(()=>applyRoomActio
 const moved=applyRoomAction(free,0,{type:'manual',args:[{player:0,from:'field',to:'graveyard',id:f.id}]},free.revision);assert.equal(roomView(moved,1).state.players[1].graveyard[0].name,'Forest');
 const searching=applyRoomAction(moved,1,{type:'search'},moved.revision);assert(roomView(searching,1).state.players[0].library.every(c=>c.name));assert(roomView(searching,0).state.players[1].library.every(c=>c.hidden));const shuffled=applyRoomAction(searching,1,{type:'shuffle'},searching.revision);assert(roomView(shuffled,1).state.players[0].library.every(c=>c.hidden));assert.throws(()=>applyRoomAction(r,0,{type:'search'},r.revision),/not supported/);
 const lost=applyRoomAction(r,0,{type:'concede'},r.revision);assert.equal(roomView(lost,1).state.result.winner,0);assert.throws(()=>applyRoomAction(lost,1,{type:'pass',args:[0]},lost.revision),/ended/);
-// Rules rooms accept cards the engine can't run yet: real mana, timing and stack, then the caster applies the text by hand.
+// Rules rooms play like Arena: a deck with cards the engine can't run is refused, and nothing is applied by hand.
 {
  const odd={name:'Odd Sorcery',type_line:'Sorcery',oracle_text:'Each player does a strange dance no engine understands.',mana_cost:'{G}',cmc:1,id:'33333333-3333-4333-8333-333333333333'};
  const deck=[...Array.from({length:24},()=>forest),...Array.from({length:36},()=>odd)];
  let q={revision:0,mode:'rules',expiresAt:Date.now()+10000,players:[{keyHash:'host'},null],state:null,inviteHash:'invite'};
- q=putRoomDeck(q,0,deck,'Host',0,()=>.5);q.players[1]={keyHash:'guest'};q=putRoomDeck(q,1,deck,'Guest',q.revision,()=>.5);
- q=applyRoomAction(q,0,{type:'keep',args:[0,[]]},q.revision);q=applyRoomAction(q,1,{type:'keep',args:[0,[]]},q.revision);
- const me=q.state.players[0],spell=me.hand.find(c=>c.name==='Odd Sorcery'),land=me.hand.find(c=>c.name==='Forest');
- assert(spell&&land,'test hand has the sorcery and a land');
- assert.throws(()=>applyRoomAction(q,0,{type:'cast',args:[0,spell.id,null]},q.revision),/untapped lands|mana|pay/i,'no casting a sorcery without the mana');
- const theirs=q.state.players[1].hand.find(c=>c.name==='Odd Sorcery');
- assert.throws(()=>applyRoomAction(q,1,{type:'cast',args:[0,theirs.id,null]},q.revision),/./,'the other player cannot cast a sorcery on your turn');
+ assert.throws(()=>putRoomDeck(q,0,deck,'Host',0,()=>.5),/Not playable in rules games yet: Odd Sorcery/);
+ // A room started before this rule (the deck got in) still can't cast the card or resolve anything by hand.
+ const ok=[...Array.from({length:60},()=>forest)];
+ q=putRoomDeck(q,0,ok,'Host',0,()=>.5);q.players[1]={keyHash:'guest'};q=putRoomDeck(q,1,ok,'Guest',q.revision,()=>.5);
+ q=applyRoomAction(q,0,{type:'keep',args:[0,[]]},q.revision);assert.equal(q.state.rulesOnly,true,'rules rooms run in strict mode');q=applyRoomAction(q,1,{type:'keep',args:[0,[]]},q.revision);
+ const me=q.state.players[0];me.hand.push({...odd,id:'odd-1',owner:0});const land=me.hand.find(c=>c.name==='Forest');
  q=applyRoomAction(q,0,{type:'land',args:[0,land.id]},q.revision);
- q=applyRoomAction(q,0,{type:'cast',args:[0,spell.id,null]},q.revision);
- assert.equal(q.state.stack.length,1,'the sorcery goes on the stack');
- assert.throws(()=>applyRoomAction(q,0,{type:'manual',args:[{player:0,kind:'draw'}]},q.revision),/by hand/);
- for(let i=0;i<4&&q.state.stack.length;i++)q=applyRoomAction(q,q.state.priority,{type:'pass',args:[0]},q.revision);
- assert(q.state.pending&&!q.state.pending.kind&&q.state.pending.controller===0,'caster now applies the text by hand');
- assert.throws(()=>applyRoomAction(q,1,{type:'byHandDone',args:[0]},q.revision),/by hand/,'only the caster finishes it');
- const hand=q.state.players[1].hand.length;q=applyRoomAction(q,0,{type:'manual',args:[{player:1,kind:'draw'}]},q.revision);assert.equal(q.state.players[1].hand.length,hand+1,'by-hand edits can reach the other player');
- q=applyRoomAction(q,0,{type:'byHandDone',args:[0]},q.revision);assert.equal(q.state.pending,null);
+ assert.throws(()=>applyRoomAction(q,0,{type:'cast',args:[0,'odd-1',null]},q.revision),/isn’t playable in rules games/);
+ assert.throws(()=>applyRoomAction(q,0,{type:'manual',args:[{player:0,kind:'search'}]},q.revision),/not supported/);
 }
 // Sandbox rooms still keep turn order and one land a turn.
 {
