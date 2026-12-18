@@ -102,8 +102,8 @@ export const mobileStyles = String.raw`
  .dl-playing .dl-match>.dl-phases{align-self:flex-end;margin:-46px 0 2px;height:44px;align-items:center;position:relative;z-index:5;max-width:calc(100% - 230px)}
  .dl-playing #dl-opponent .dl-hidden-hand{display:none}
  .dl-playing .dl-phases{gap:3px;padding:0 0 2px;font-size:10px}.dl-playing .dl-phases span{padding:1px 8px}
- .dl-playing .dl-board{grid-template-areas:'opponent controls' 'human controls'!important;grid-template-columns:minmax(0,1fr) 168px!important;grid-template-rows:minmax(0,.85fr) minmax(0,1.15fr)!important;padding:3px 3px 64px!important;gap:4px!important;overflow:hidden!important}
- .dl-playing .dl-controls{grid-area:controls;align-self:stretch;max-height:none!important;margin-bottom:-61px;padding:6px!important;overflow:auto}
+ .dl-playing .dl-board{grid-template-areas:'opponent controls' 'human controls'!important;grid-template-columns:minmax(0,1fr) 168px!important;grid-template-rows:minmax(0,.85fr) minmax(0,1.15fr)!important;padding:3px 3px 82px!important;gap:4px!important;overflow:hidden!important}
+ .dl-playing .dl-controls{grid-area:controls;align-self:stretch;max-height:none!important;margin-bottom:-79px;padding:6px!important;overflow:auto}
  .dl-playing .dl-controls button{min-height:44px!important;font-size:12px!important}.dl-playing .dl-controls .dl-primary{min-height:52px!important;font-size:15px!important}
  .dl-playing #dl-opponent:not(:has(.dl-pod-seat)),.dl-playing .dl-pod-seat,.dl-playing #dl-human{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important;grid-template-rows:32px minmax(0,1fr)!important;gap:2px 6px!important;min-height:0}
  .dl-playing #dl-opponent>.dl-side-header,.dl-playing .dl-pod-seat>.dl-side-header,.dl-playing #dl-human>.dl-side-header{grid-column:1/-1;grid-row:1}
@@ -113,10 +113,10 @@ export const mobileStyles = String.raw`
  .dl-playing .dl-side .dl-creatures .dl-gallery,.dl-playing .dl-side .dl-lands .dl-gallery{height:100%;padding:2px 0;align-items:center;overflow-y:hidden}
  .dl-playing .dl-side .dl-creatures .dl-cardwrap{flex:0 0 auto!important;height:calc(100% - 4px);max-height:112px;width:auto!important;aspect-ratio:5/7}
  .dl-playing .dl-side .dl-creatures .dl-cardwrap img{width:100%;height:100%;object-fit:contain}
- .dl-playing #dl-human>.dl-hand-zone{position:fixed;left:max(6px,env(safe-area-inset-left));right:calc(174px + env(safe-area-inset-right));bottom:0;height:62px;z-index:25;grid-column:auto;grid-row:auto;overflow:visible}
- .dl-playing .dl-own-hand{height:62px!important;padding:6px 8px 0!important;align-items:flex-start!important;overflow:visible!important}
- .dl-playing .dl-own-hand .dl-cardwrap{width:66px!important;flex-basis:66px!important}
- .dl-playing .dl-own-hand .dl-cardwrap[data-touched="true"]{transform:translateY(-70px) scale(1.25) rotate(0)!important}
+ .dl-playing #dl-human>.dl-hand-zone{position:fixed;left:max(6px,env(safe-area-inset-left));right:calc(174px + env(safe-area-inset-right));bottom:0;height:80px;z-index:25;grid-column:auto;grid-row:auto;overflow:visible}
+ .dl-playing .dl-own-hand{height:80px!important;padding:6px 8px 0!important;align-items:flex-start!important;overflow:visible!important}
+ .dl-playing .dl-own-hand .dl-cardwrap{width:76px!important;flex-basis:76px!important}
+ .dl-playing .dl-own-hand .dl-cardwrap[data-touched="true"]{transform:translateY(-118px) scale(1.7) rotate(0)!important;z-index:30}
  .dl-playing .dl-own-hand .dl-peek{display:none}
  .dl-playing .dl-life{width:34px!important;height:34px;min-height:34px!important;flex-basis:34px;font-size:17px!important}
  .dl-playing.dl-pod-focus .dl-pod-seat{grid-template-rows:46px minmax(0,1fr)!important;padding:2px 4px}

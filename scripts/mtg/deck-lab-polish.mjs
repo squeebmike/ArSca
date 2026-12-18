@@ -21,12 +21,12 @@ export const polishStyles = String.raw`
 @media(prefers-reduced-motion:reduce){#dl-banner.on{animation:none}#dl-zoom{transition:none}}
 `;
 
-export const polishHtml = `<div class="dl-toggles" aria-label="Play options"><label><input type="checkbox" id="dl-autopay" checked> Auto-tap mana</label><label><input type="checkbox" id="dl-autopass" checked> Auto-pass when I can’t play</label></div>`;
+export const polishHtml = `<div class="dl-toggles" aria-label="Play options"><label><input type="checkbox" id="dl-autopay" checked> Auto-tap mana</label><label><input type="checkbox" id="dl-autopass" checked> Auto-pass when I can’t play</label><label><input type="checkbox" id="dl-stopend" checked> Stop at their end step if I can respond</label></div>`;
 
 export const polishClient = String.raw`
 const polishPref=(k,d)=>{try{const v=localStorage.getItem('mp-deck-lab-'+k);return v==null?d:v==='1';}catch{return d;}};
-const autoPayOn=()=>$('dl-autopay')?$('dl-autopay').checked:true,autoPassOn=()=>$('dl-autopass')?$('dl-autopass').checked:true;
-for(const [id,k] of [['dl-autopay','autopay'],['dl-autopass','autopass']]){const el=$(id);if(!el)continue;el.checked=polishPref(k,true);el.addEventListener('change',()=>{try{localStorage.setItem('mp-deck-lab-'+k,el.checked?'1':'0');}catch{}autoHold=false;if(state)render();});}
+const autoPayOn=()=>$('dl-autopay')?$('dl-autopay').checked:true,autoPassOn=()=>$('dl-autopass')?$('dl-autopass').checked:true,stopEndOn=()=>$('dl-stopend')?$('dl-stopend').checked:true;
+for(const [id,k] of [['dl-autopay','autopay'],['dl-autopass','autopass'],['dl-stopend','stopend']]){const el=$(id);if(!el)continue;el.checked=polishPref(k,true);el.addEventListener('change',()=>{try{localStorage.setItem('mp-deck-lab-'+k,el.checked?'1':'0');}catch{}autoHold=false;if(state)render();});}
 let autoTimer=0,autoHold=false,lastActiveSeen=null,polishVersion=0;
 // AUTO-PASS: the one move that's forced, or null when the player has a real choice.
 function autoStep(){
@@ -46,6 +46,8 @@ function autoStep(){
  if(playable.length&&(s.stack.length||['attack-priority','block-priority','first-strike-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
  // Your main phase also stops for a usable ability (a planeswalker's loyalty ability, say) or a card on an adventure.
  if(s.active===0&&['main1','main2'].includes(s.phase)&&!s.stack.length&&(mine.field.some(c=>(Engine.support(c).abilities||[]).some((a,i)=>Engine.canActivate(s,0,c,i))||s.phase==='main1'&&Engine.support(c).vehicle&&Engine.canCrew(s,0,c))||mine.exile.some(c=>c.onAdventure&&canPlay(c,0,'exile'))))return null;
+ // Like Arena's end-of-turn stop: on the opponent's end step, stop if you hold an instant or an ability you can use.
+ if(stopEndOn()&&s.active!==0&&s.phase==='end'&&!s.stack.length&&(playable.length||mine.field.some(c=>canUseAbility(c))))return null;
  return ()=>Engine.pass(s,0);
 }
 function afterRender(){

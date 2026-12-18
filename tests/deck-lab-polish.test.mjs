@@ -14,4 +14,8 @@ assert.match(polishClient,/s\.mode!=='bot'/);
 assert.match(polishClient,/#dl-undo'\)\)autoHold=true/);
 // One-tap casting goes through the same confirmCast checks (payment, target, still playable).
 assert.match(deckLabClient,/autoPayOn\(\)&&!intent\.byHand&&!intent\.needsMode&&!prof\.kicker&&!prof\.buyback&&!intent\.needsExtra&&!prof\.strive&&prof\.casualty==null&&!Engine\.replicateCost\(state,0,c\)&&!prof\.squad&&Engine\.conspireChoices\(state,0,c\)\.length<2&&!prof\.x&&\(!intent\.needsTarget\|\|target\)&&intent\.grave!=='harmonize'\)\{confirmCast\(\);return;\}/);
+// Arena-style end-step stop: on the opponent's end step, auto-pass stops if you can respond (toggle, default on).
+assert(html.includes('id="dl-stopend" checked'),'end-step stop toggle');
+assert.match(polishClient,/if\(stopEndOn\(\)&&s\.active!==0&&s\.phase==='end'&&!s\.stack\.length&&\(playable\.length\|\|mine\.field\.some\(c=>canUseAbility\(c\)\)\)\)return null;/);
+assert.match(polishClient,/\['dl-stopend','stopend'\]/);
 console.log('deck-lab polish ok');
