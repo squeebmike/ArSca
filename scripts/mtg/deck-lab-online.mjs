@@ -29,7 +29,8 @@ async function syncRoom(force=false){
  catch(e){$('dl-leave-room').hidden=false;roomStatus((e.status===410?'Room expired. ':'Connection interrupted. ')+e.message+' Your seat is kept for reconnecting.');if(e.status===410){clearInterval(pollTimer);pollTimer=null;}}
  finally{onlineRequest=false;}
 }
-function startPolling(){clearInterval(pollTimer);pollTimer=setInterval(()=>syncRoom(),2500);}
+// Faster while a match is waiting on someone else, so their moves show up quickly.
+let pollTick=0;function startPolling(){clearInterval(pollTimer);pollTimer=setInterval(()=>{pollTick++;if(state&&!state.result&&!myMove(state)||pollTick%2===0)syncRoom();},1250);}
 const localAct=act;act=function(fn){
  if(!online)return localAct(fn);if(onlineBusy)return;let action;try{action=fn();if(!action?.type)throw Error('That local action is unavailable in an online room.');}catch(e){$('dl-feedback').textContent=e.message;return;}
  return sendRoomAction(action);
@@ -49,11 +50,16 @@ $('dl-create-room').onclick=async()=>{
  try{const data=await roomRequest('',{mode:$('dl-room-mode').value,format:selectedFormat(),capacity:Number($('dl-room-capacity').value),name:$('dl-name-0').value,cards:rowsForRoom()},null);online={room:data.room,key:data.key,revision:data.revision,seat:0};online.inviteLink=(data.invites||[data.invite]).map(invite=>{const link=new URL('/deck-lab',location.origin);link.hash=new URLSearchParams({room:data.room,join:invite});return link.href;}).join('\n');$('dl-invite-link').value=online.inviteLink;$('dl-invite-label').hidden=false;displayRoom(data);startPolling();}
  catch(e){roomStatus(e.message);}finally{onlineBusy=false;$('dl-create-room').disabled=false;}
 };
-$('dl-upload-room').onclick=async()=>{
- if(!online||onlineBusy)return;onlineBusy=true;roomStatus('Verifying your deck for the match…');
- try{const data=await roomRequest('/'+online.room+'/deck',{revision:online.revision,name:$('dl-name-0').value,cards:rowsForRoom()});displayRoom(data);}
- catch(e){roomStatus(e.message);}finally{onlineBusy=false;}
-};
+// Submits this seat's loaded deck. Returns true when the room accepted it; otherwise throws with the reason.
+async function submitRoomDeck(){
+ if(!online)throw Error('This invite is no longer connected. Open the link again.');
+ for(let i=0;i<40&&onlineBusy;i++)await new Promise(r=>setTimeout(r,250));
+ if(onlineBusy)throw Error('Still connecting to the game. Try again in a moment.');
+ onlineBusy=true;roomStatus('Verifying your deck for the match…');
+ try{const data=await roomRequest('/'+online.room+'/deck',{revision:online.revision,name:$('dl-name-0').value,cards:rowsForRoom()});displayRoom(data);return true;}
+ catch(e){roomStatus(e.message);throw e;}finally{onlineBusy=false;}
+}
+$('dl-upload-room').onclick=()=>submitRoomDeck().catch(()=>{});
 $('dl-copy-invite').onclick=async()=>{try{await navigator.clipboard.writeText($('dl-invite-link').value);roomStatus('Guest link copied. Send each invite line only to its intended guest.');}catch{$('dl-invite-link').select();roomStatus('Select and copy the guest link above.');}};
 $('dl-leave-room').onclick=()=>{clearInterval(pollTimer);online=null;state=null;$('dl-format').disabled=false;$('dl-room-capacity').disabled=false;$('dl-match').hidden=true;$('deck-lab').classList.remove('dl-online-connected','dl-playing');$('dl-invite-label').hidden=true;$('dl-leave-room').hidden=true;$('dl-upload-room').hidden=true;$('dl-rematch').hidden=false;$('dl-undo').hidden=false;try{sessionStorage.removeItem('mp-deck-room-active');localStorage.removeItem('mp-deck-room-last');}catch{}roomStatus('Disconnected on this device. The room remains available until it expires.');};
 const localStart=start;start=function(){if(online){roomStatus('Leave the online room before starting a local match.');return;}localStart();};$('dl-start').onclick=start;$('dl-rematch').onclick=start;
@@ -62,9 +68,16 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncRoom(t
  const fragment=new URLSearchParams(location.hash.slice(1)),room=fragment.get('room'),invite=fragment.get('join');
  if(room&&invite){
   // Remove the join capability from the address bar and referrer immediately.
-  window.history.replaceState(null,'',location.pathname+location.search);onlineBusy=true;
-  try{const key=roomKey();online={room,key,revision:-1,seat:1};rememberRoom();const data=await roomRequest('/'+room+'/join',{invite,key},null);displayRoom(data);startPolling();}
-  catch(e){roomStatus(e.message);}finally{onlineBusy=false;}
+  window.history.replaceState(null,'',location.pathname+location.search);
+  // The host opening their own invite on this device would trade their seat for the guest's: keep the host seat.
+  let saved=null;try{saved=JSON.parse(sessionStorage.getItem('mp-deck-room-active')||localStorage.getItem('mp-deck-room-last')||'null');}catch{}
+  if(saved?.room===room&&saved?.key&&saved.seat===0){online=saved;await syncRoom(true);startPolling();const t='That’s your own invite link. Send it to the other phone; this one stays your seat.';roomStatus(t);if($('dl-q-status'))$('dl-q-status').textContent=t;return;}
+  onlineBusy=true;
+  try{const key=roomKey();online={room,key,revision:-1,seat:1};rememberRoom();let data;
+   // A dropped connection retries the same join (the room accepts a repeat from the same key).
+   for(let i=0;;i++){try{data=await roomRequest('/'+room+'/join',{invite,key},null);break;}catch(e){if(e.status||i>=3)throw e;await new Promise(r=>setTimeout(r,1500*(i+1)));}}
+   displayRoom(data);startPolling();}
+  catch(e){online=null;try{sessionStorage.removeItem('mp-deck-room-active');if(saved?.room)localStorage.setItem('mp-deck-room-last',JSON.stringify(saved));else localStorage.removeItem('mp-deck-room-last');}catch{}const t='Couldn’t join the game: '+e.message+(e.status?' Ask for a new link.':' Check your connection and open the link again.');roomStatus(t);if($('dl-q-status'))$('dl-q-status').textContent=t;}finally{onlineBusy=false;}
  }else{
   try{online=JSON.parse(sessionStorage.getItem('mp-deck-room-active')||localStorage.getItem('mp-deck-room-last')||'null');if(online?.room&&online?.key){await syncRoom(true);startPolling();}else online=null;}catch{online=null;}
  }

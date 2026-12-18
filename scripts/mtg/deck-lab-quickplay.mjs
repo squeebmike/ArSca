@@ -89,7 +89,7 @@ $('dl-q-play').onclick=async()=>{
   if(qDeck==='custom'&&!$('dl-list-0').value.trim()){$('dl-advanced').open=true;$('dl-list-0').focus();throw Error('Paste your decklist first, then press Play.');}
   if(qDeck!=='custom')qUse(0,qDeck);
   qStatus('Loading your deck…');await qLoad(0);
-  if(guest){qStatus('Joining…');$('dl-upload-room').click();qStatus('Joined. The game starts when everyone has picked a deck.');return;}
+  if(guest){qStatus('Joining…');await submitRoomDeck();qStatus(state?'':'Joined. The game starts when everyone has picked a deck.');return;}
   if(qOpp==='friend'){
    $('dl-room-capacity').value=qFormat==='commander'?$('dl-q-players').value:'2';
    qStatus('Creating your game…');$('dl-create-room').click();
