@@ -14633,7 +14633,7 @@ s.thatPlayer=dp;if(s.result)break;
  const busy=s=>{if(s.pending)throw Error('Finish '+s.pending.name+' by hand first, then tap Done.');};
  // Open the by-hand tools (a card's text the engine can't apply: a trigger, an activated ability…) or finish them.
  function byHandOpen(s,p){busy(s);if(s.result||s.mode!=='bot'||s.priority!==p||s.phase==='opening')throw Error('You can apply effects by hand when you have priority.');s.pending={id:null,name:'Effect by hand',controller:p,zone:null,text:''};}
- function byHandDone(s,p){if(!s.pending)throw Error('Nothing is being resolved by hand.');if(s.pending.kind)throw Error(s.pending.kind==='look'?'Choose the cards first.':'Choose a target first.');if(p!==0&&s.mode==='bot')throw Error('Only you finish by-hand steps.');if(s.librarySearch){s.players[0].library=shuffled(s.players[0].library,()=>shuffleRandom(s));s.librarySearch=false;log(s,'You shuffle your library.');}s.pending=null;check(s);}
+ function byHandDone(s,p){if(!s.pending)throw Error('Nothing is being resolved by hand.');if(s.pending.kind)throw Error(s.pending.kind==='look'?'Choose the cards first.':'Choose a target first.');if(p!==0&&s.mode==='bot')throw Error('Only you finish by-hand steps.');if(s.librarySearch){s.players[p].library=shuffled(s.players[p].library,()=>shuffleRandom(s));s.librarySearch=false;log(s,p?who(s,p)+' shuffles their library.':'You shuffle your library.');}s.pending=null;check(s);}
  function pass(s,p){busy(s);if(s.result||s.priority!==p||['opening','attack','block','discard'].includes(s.phase))throw Error('Complete the current choice first.');if(++s.passes>=s.players.filter(x=>!x.eliminated).length){if(s.stack.length)resolve(s);else advance(s);}else s.priority=nextPlayer(s,p);}
  function attackDefense(s,p,assignment){
   let defender=null,walker=null;
@@ -14980,7 +14980,8 @@ s.thatPlayer=dp;if(s.result)break;
       if(!fxOf({card:c,kicked,beheld:!!behold}).some(e=>e.t==='libraryChoice'||!uncounterable(s,top)&&(e.t==='counter'||e.t==='graveCounterTax'&&!payment(opp,'{'+(p.graveyard.length*e.n)+'}')))||!targets(s,1,c,null,kicked).includes(top.card.id))continue;
       for(const alt of [undefined,'pitch','flexPay']){
        if(alt&&!canAlt(s,1,c,alt))continue;
-       const options=alt?extraChoices(s,1,c,{alt}):null,n=alt==='flexPay'?prof.flexPay?.n:0;
+       const chooses=!alt&&prof.extraCost==='choosePayment',options=alt||chooses?extraChoices(s,1,c,{alt}):null,n=alt==='flexPay'?prof.flexPay?.n:chooses?extraPickCount(c,{}):0;
+       if(chooses&&(options?.length||0)<Math.max(1,n))continue;
        const opts={kicked,alt,behold,extra:n>1?options?.slice(0,n):options?.[0]};
        if(payment(p,costFor(s,1,c,top.card.id,opts))){cast(s,1,c.id,top.card.id,null,opts);return true;}
       }

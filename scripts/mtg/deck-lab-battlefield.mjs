@@ -303,6 +303,7 @@ function selectBlocker(id,attacker){
  render();
 }
 function interactCard(c,context){
+ if(!c)return;if(typeof coachThinking!=='undefined'&&coachThinking){$('dl-feedback').textContent='Elite opponent is thinking…';return;}
  if(!state||state.result||!context){inspect(c,context);return;}if($('dl-match').dataset.motion==='moving')return;
  const {p,zone}=context;
  if(rulesTable()&&state.pending&&!intent?.offer){if(pendingTarget()&&state.pending.ids.includes(c.id)){act(()=>Engine.targetDone(state,0,c.id));return;}inspect(c,context);return;}

@@ -47,7 +47,8 @@ export function putRoomDeck(room,seat,cards,name,expected,random=secureRandom){
  if(room.revision!==expected)throw Error('The room changed. Sync and try again.');
  if(room.state)throw Error('A match is already in progress.');
  const report=roomEngine.validateDeck(cards,room.format||'casual');if(report.errors.length)throw Error(report.errors.join(' '));
- if(room.mode==='rules'&&cards.some(c=>(!c.deckSection||c.deckSection==='main')&&roomEngine.support(c).kind==='manual'))throw Error('This deck has cards outside automated rules coverage. Create a freeform room for this deck.');
+ // Rules rooms take any deck: cards the engine can't run yet are still cast with real mana, timing and the
+ // stack, then their caster applies the printed effect by hand before play continues.
  const next=structuredClone(room);next.players[seat]={...next.players[seat],name:String(name||'Player').slice(0,60),cards};next.revision++;
  if(next.players.every(p=>p?.cards)){
   next.state=roomEngine.create(next.players.map(p=>p.cards),{mode:'manual',random,format:room.format||'casual'});
@@ -67,7 +68,10 @@ export function applyRoomAction(room,seat,action,expected){
  else if(type==='keep')roomEngine.keep(s,seat,args[1]||[],room.mode==='rules');
  else if(type==='mulligan')roomEngine.mulligan(s,seat,secureRandom);
  else if(room.mode==='rules'){
-  if(!['land','cast','plot','suspend','foretell','unlock','station','crew','saddle','ninjutsu','turnFaceUp','activate','targetDone','lookDone','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
+  if(!['land','cast','plot','suspend','foretell','unlock','station','crew','saddle','ninjutsu','turnFaceUp','activate','targetDone','lookDone','byHandDone','manual','pass','attack','block','discard'].includes(type))throw Error('Action is not supported in a rules room.');
+  // Hand edits are only for applying a not-yet-automated card's text, by the player resolving it.
+  const byHand=s.pending&&!s.pending.kind&&s.pending.controller===seat;
+  if((type==='manual'||type==='byHandDone')&&!byHand)throw Error('You can only move cards by hand while resolving your own card by hand.');
   // Actor comes from the bearer capability, never from the caller's player index.
   const params=args.slice(1),n=s.players.length,abs=v=>typeof v==='string'&&/^player\d+$/.test(v)?'player'+((Number(v.slice(6))+seat)%n):v;
   if(type==='cast')params[1]=Array.isArray(params[1])?params[1].map(abs):abs(params[1]);
@@ -75,11 +79,19 @@ export function applyRoomAction(room,seat,action,expected){
   if(type==='targetDone')params[0]=abs(params[0]);
   if(type==='lookDone'&&Array.isArray(params[0]))params[0]=params[0].map(abs);
   if(type==='attack'&&params[1]&&typeof params[1]==='object')params[1]=Object.fromEntries(Object.entries(params[1]).map(([a,w])=>[a,abs(w)]));
-  roomEngine[type](s,seat,...params);
+  if(type==='manual'){
+   const data=args[0];if(!data||typeof data!=='object'||!Number.isInteger(data.player)||data.player<0||data.player>=n)throw Error('Choose a player.');
+   roomEngine.manual(s,{...data,player:(data.player+seat)%n});s.log.push(next.players[seat].name+' applies '+s.pending.name+' by hand.');
+  }else roomEngine[type](s,seat,...params);
  }else if(type==='manual'){
   if(s.phase==='opening')throw Error('Keep your opening hand first.');
   const data=args[0];if(!data||data.player!==0)throw Error('You can move only your own cards and adjust your own life.');
   const c=s.players[seat][data.from]?.find?.(c=>c.id===data.id),name=c?.name;
+  // Freeform still keeps turn order: on someone else's turn you may only cast instants and flash cards.
+  const intoPlay=c&&data.from==='hand'&&(['field','stack'].includes(data.to)||data.kind==='table-cast');
+  if(intoPlay&&s.active!==seat&&!/\bInstant\b/.test(c.type_line||'')&&!roomEngine.has(c,'flash'))throw Error('It is not your turn. On an opponent\u2019s turn you can only cast instants and cards with flash.');
+  if(intoPlay&&/\bLand\b/.test(c.type_line||'')&&s.players[seat].landPlayed)throw Error('You already played a land this turn.');
+  if(intoPlay&&/\bLand\b/.test(c.type_line||'')&&data.to==='field')s.players[seat].landPlayed=true;
   roomEngine.manual(s,{...data,player:seat});
   s.log.push((seat?'Guest':'Host')+' '+(data.kind==='draw'?'draws a card.':data.kind==='life'?'changes their life by '+data.value+'.':data.to&&['field','graveyard','exile'].includes(data.to)?'moves '+name+' to '+data.to+'.':'updates a card.'));
  }else if(type==='search'){
@@ -88,7 +100,7 @@ export function applyRoomAction(room,seat,action,expected){
   if(s.phase==='opening')throw Error('Keep your opening hand first.');s.players[seat].library=roomEngine.shuffled(s.players[seat].library,secureRandom);next.players[seat].searching=false;s.log.push((seat?'Guest':'Host')+' shuffles their library.');
  }else if(type==='turn'){
   if(s.phase==='opening'||s.active!==seat)throw Error('Only the active player can pass the turn.');if(s.stack.length)throw Error('Resolve the stack before passing the turn.');
-  s.active=roomEngine.nextPlayer(s,s.active);s.priority=s.active;s.turn++;s.tableStep='upkeep';s.players[s.active].field.forEach(c=>c.tapped=false);s.log.push('Turn passed. Untap applied; draw and other turn actions are manual.');
+  s.active=roomEngine.nextPlayer(s,s.active);s.priority=s.active;s.turn++;s.tableStep='upkeep';s.players[s.active].field.forEach(c=>c.tapped=false);s.players.forEach(x=>{x.landPlayed=false;});s.log.push('Turn passed. Untap applied; draw and other turn actions are manual.');
  }else throw Error('Unknown table action.');
  if(!s.result&&room.state.phase==='opening'&&s.phase==='main1'){
   if(room.mode==='rules'&&s.players.length>2){
