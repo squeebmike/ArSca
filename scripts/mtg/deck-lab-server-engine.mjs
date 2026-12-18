@@ -194,6 +194,8 @@ export function createDeckLabServerEngine(){
   }
   return out;
  }
+ // "Birds, Frogs, Otters, and Rats" -> Bird, Frog, Otter, Rat (Elves -> Elf; Octopus stays).
+ function singularType(t){return !t||/(?:ss|us)$/.test(t)?t:/ves$/.test(t)?t.slice(0,-3)+'f':/s$/.test(t)?t.slice(0,-1):t;}
  function permanentTarget(text){
   // "each Pest, Bat, Insect, Snake, and Spider you control" reads as any of those types (2026-12-16).
   text=String(text).replace(/^((?:[A-Z][\w'’-]+, ){2,})and ([A-Z][\w'’-]+ )/,'$1or $2');
@@ -248,7 +250,7 @@ export function createDeckLabServerEngine(){
    if(typed&&(!typed[2]||subtypes.has(typed[2])))return {qualifier:typed[1],type:typed[3],subtype:subtypes.get(typed[2])};
    const named=/^(?:(nontoken|legendary|nonlegendary|attacking|blocking|tapped|untapped) )?([a-z'-]+)$/.exec(part);
    return named&&subtypes.has(named[2])&&!/^(?:card|player|opponent|spell|ability|cardname)$/.test(named[2])?
-    {qualifier:named[1],type:'permanent',subtype:subtypes.get(named[2])}:null;
+    {qualifier:named[1],type:'permanent',subtype:singularType(subtypes.get(named[2]))}:null;
   });
   if(!parts.length||parts.some(x=>!x))return null;
   spec.parts=parts;
@@ -1537,6 +1539,9 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  {const um=/^(.+? you control get \+\d+\/\+\d+ until end of turn)\. Untap them\.?$/i.exec(text);
+   if(um){const r=effects(um[1]+'.'),g=r?.effects?.length===1&&r.effects[0].t==='pumpGroup'?r.effects[0]:null;
+    if(r&&g&&!r.target)return {...r,effects:[g,{t:'untapGroup',spec:g.spec}]};}}
   if(/\bdraws? 2ˣ cards/.test(text)){const r=effects(text.replace(/2ˣ/g,'X'))||effects(text.replace(/2ˣ/g,String(XMARK))),mark=e=>e.t==='draw'&&e.n===XMARK?{...e,pow2:true}:e.effect?{...e,effect:mark(e.effect)}:e;return r&&{...r,effects:r.effects.map(mark)};}
   {const cave=/^(.+?)\. If you put a Cave onto the battlefield this way, you gain (\d+) life\.?$/i.exec(text);
    if(cave){const r=effects(cave[1]+'.'),put=r?.effects?.find(e=>e.t==='putHand'&&e.kind==='land');
@@ -3623,6 +3628,8 @@ export function createDeckLabServerEngine(){
   if(m=/^You have (hexproof(?: from .+)?|shroud)\.$/.exec(line)){
    const kw=kwList(m[1]);if(kw)return hook({on:'playerProtection',kw});
   }
+  // Absolute Virtue: protection from each opponent = can't be targeted by them, and their damage to you is prevented.
+  if(/^You have protection from each of your opponents\.$/.test(line))return hook({on:'playerProtection',kw:['hexproof'],fromOpponents:true});
   if(m=/^Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, (.+)$/.exec(line)){
    if(/^you may return this card from your graveyard to your hand\.$/.test(m[1]))
     return hook({on:'eerieGrave',r:{text:line,effects:[{t:'eerieRecover'}]}});
@@ -8572,6 +8579,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const unpreventable=s.noPreventTurn===s.turn||combat&&s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable));
   if(unpreventable){noteDamage(s,to,n,source,controller,combat);return n;}
   const player=s.players[recipient],creatureTarget=defended<0&&isCreature(to);
+  if(defended>=0&&dealer>=0&&dealer!==defended&&hooksOf(player,'playerProtection').some(({h})=>h.fromOpponents))return 0;
   if(to.id&&support(to).hooks?.some(h=>h.on==='preventSelfCombat'&&h.all))return 0;
   if(combat&&(to.preventIncomingCombat===s.turn||to.id&&support(to).hooks?.some(h=>h.on==='preventSelfCombat')||
    live&&support(live).hooks?.some(h=>h.on==='preventSelfCombat'&&h.out)))return 0;
@@ -12229,6 +12237,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const choices=forageOptions(s,p);
     s.pending={...L,choices,ids:choices.map(c=>c.id)};return;
    }
+   if(e.t==='untapGroup'){for(const c of s.players[p].field.filter(c=>matchesPermanent(s,c,e.spec)))untapPermanent(s,c);continue;}
    if(e.t==='fillHand'){const k=e.n-s.players[p].hand.length;for(let i=0;i<k&&!s.result;i++)draw(s,p);continue;}
    if(e.t==='millThenTrigger'){
     const enough=s.players[p].library.length>=e.n;

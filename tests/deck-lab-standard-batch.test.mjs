@@ -1828,4 +1828,20 @@ for(const left of [false,true]){
  const s2=table(),d=put(s2,0,dm);for(let i=0;i<13;i++)put(s2,0,forest,'graveyard');E.check(s2);assert.equal(E.pw(d),4);
  put(s2,0,forest,'graveyard');E.check(s2);assert.equal(E.pw(d),6);
 }
+// Absolute Virtue: opponents can't target you and their damage to you is prevented. (2026-12-18)
+{
+ const av=creature('Absolute Virtue','{6}{W}{U}',8,8,'This spell can\'t be countered.\nFlying\nYou have protection from each of your opponents.','Legendary Creature — Avatar Warrior');auto(av);
+ const s=table(),x=s.players[0];put(s,0,av);s.priority=1;
+ const zap=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 3 damage to any target.'},'hand');
+ assert.throws(()=>E.cast(s,1,zap.id,'player0'));
+ const fire=put(s,1,{name:'Flame Wave',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Flame Wave deals 2 damage to each opponent.'},'hand');
+ s.active=1;s.priority=1;E.cast(s,1,fire.id);for(let k=0;k<10&&s.stack.length;k++)both(s);assert.equal(x.life,20);
+}
+// Valley Floodcaller: pump the listed types, then untap them. (2026-12-18)
+{
+ const vf=creature('Valley Floodcaller','{2}{U}',2,2,'Flash\nYou may cast noncreature spells as though they had flash.\nWhenever you cast a noncreature spell, Birds, Frogs, Otters, and Rats you control get +1/+1 until end of turn. Untap them.','Creature — Otter Wizard');auto(vf);
+ const s=table(),v=put(s,0,vf),frog=put(s,0,creature('Frog','{0}',1,1,'','Creature — Frog'),'field',{tapped:true}),elf=put(s,0,creature('Elf','{0}',1,1),'field',{tapped:true});
+ const sp=put(s,0,{name:'Peek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,sp.id);for(let k=0;k<10&&s.stack.length;k++)both(s);
+ assert.equal(E.pw(frog),2);assert.equal(frog.tapped,false);assert.equal(E.pw(v),3,'the Otter itself');assert.equal(elf.tapped,true);assert.equal(E.pw(elf),1);
+}
 console.log('deck-lab standard batch ok');
