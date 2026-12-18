@@ -3987,6 +3987,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Each other creature you control of the chosen type enters(?: the battlefield)? with an additional \+1\/\+1 counter on it\.$/.test(line)){out.mimic=true;return true;}
   if(m=/^(Other c|C)reatures you control of the chosen type get \+(\d+)\/\+(\d+)\.$/.exec(line)){out.lords.push({other:m[1]==='Other c',type:'*chosen',p:Number(m[2]),q:Number(m[3]),kw:[]});return true;}
   if(/^Whenever you cast a creature spell of the chosen type, draw a card\.$/.test(line)){out.onCast={kind:'creature',chosen:true,effects:[{t:'draw',n:1}],target:null,text:line};return true;}
+  if(/^Whenever you cast a spell of the chosen type, draw a card\.$/.test(line)){out.onCast={kind:'any',chosen:true,effects:[{t:'draw',n:1}],target:null,text:line};return true;}
+  if(m=/^Creatures you control of the chosen type get \+(\d+)\/\+(\d+)(?: and have (.+))?\.$/.exec(line)){const kw=m[3]?kwList(m[3]):[];if(kw){out.lords.push({other:false,type:'*chosen',p:Number(m[1]),q:Number(m[2]),kw});return true;}}
   if(/^At the beginning of your upkeep, look at the top card of your library\. If it['’]s a creature card of the chosen type, you may reveal it and put it into your hand\.$/.test(line)){out.at={...(out.at||{}),upkeep:[...(out.at?.upkeep||[]),{t:'hornLook'}]};return true;}
   if(/^CARDNAME enters(?: the battlefield)? prepared\.$/.test(line)){out.enterPrepared=true;return true;}
   if(/^CARDNAME enters(?: the battlefield)? tapped\.$/.test(line)){out.entersTapped=true;return true;}
@@ -6267,12 +6269,25 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(!grants.length&&!c.walkerGrants?.length)return p;
   return {...p,abilities:[...(p.abilities||[]),...grants.flatMap(g=>g.abilities),...(c.walkerGrants||[])]};
  }
+ // Named abilities ("Mental Organism — Pay 3 life: ...") are flavor: when a card only fails because of them, read it
+ // without the names (2026-12-18). Keyword-like prefixes and abilities used from the hand or graveyard keep theirs.
+ function flavorStripped(c){
+  if(c.card_faces?.length)return null;
+  const KEEP=/^(?:Exhaust|Boast|Forecast|Companion|Max speed|Partner|Level|Chapter|Station|Renew|Channel|Bloodrush|Harmonize|[IVX]+|[IVX, ]+|∞|\d+\+?)$/;
+  let changed=false;
+  const lines=String(c.oracle_text||'').split('\n').map(l=>{
+   const m=/^([A-Z][A-Za-z0-9,'’!?&. -]{1,40}?) — (.+)$/.exec(l);
+   if(!m||KEEP.test(m[1])||/\b(?:this card|from your hand|from your graveyard|Discard CARDNAME)\b/i.test(m[2]))return l;
+   changed=true;return m[2];
+  });
+  return changed?{...c,oracle_text:lines.join('\n')}:null;
+ }
  function printedSupport(c){if(c.abilityProfile)return c.abilityProfile;
   if(c.layout==='split'&&c.card_faces?.[0]?.type_line==='Enchantment — Room'&&c.roomDoors!==undefined){
    const printed=support({...c,roomDoors:undefined});
    if(printed.room)return {...printed.room.profiles[c.roomDoors],room:printed.room};
   }
-  if(c.face&&c.card_faces?.[c.face]&&(c.layout==='transform'||c.layout==='modal_dfc'||c.layout==='split')&&c.card_faces[c.face].type_line!=='Enchantment — Room')return support(faceCard(c,c.face));const key=(c.keywords||[]).join(',')+'|'+(c.name||'')+'|'+(c.type_line||'')+'|'+(c.oracle_text||'')+'|'+(c.mana_cost||'')+'|'+c.power+'/'+c.toughness+'|'+(c.layout||'')+'|'+(c.card_faces?.length||0);let p=profiles.get(key);if(!p){p=readProfile(c);if(profiles.size>3000)profiles.clear();profiles.set(key,p);}
+  if(c.face&&c.card_faces?.[c.face]&&(c.layout==='transform'||c.layout==='modal_dfc'||c.layout==='split')&&c.card_faces[c.face].type_line!=='Enchantment — Room')return support(faceCard(c,c.face));const key=(c.keywords||[]).join(',')+'|'+(c.name||'')+'|'+(c.type_line||'')+'|'+(c.oracle_text||'')+'|'+(c.mana_cost||'')+'|'+c.power+'/'+c.toughness+'|'+(c.layout||'')+'|'+(c.card_faces?.length||0);let p=profiles.get(key);if(!p){p=readProfile(c);if(p.kind==='manual'){const plain=flavorStripped(c);if(plain){const q=readProfile(plain);if(q.kind!=='manual')p=q;}}if(profiles.size>3000)profiles.clear();profiles.set(key,p);}
   if(p.caseProfile&&c.caseSolved)return {...p.caseProfile.complete,caseProfile:p.caseProfile};
   if(p.leveler){
    const count=c.counters?.level||0,band=p.leveler.bands.find(b=>count>=b.min&&(b.max===null||count<=b.max));

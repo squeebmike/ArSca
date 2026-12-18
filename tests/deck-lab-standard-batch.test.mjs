@@ -1808,4 +1808,14 @@ for(const left of [false,true]){
   const s2=table(),y=s2.players[1];s2.active=1;s2.priority=1;put(s2,1,{name:'Deep Cave',type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {C}.'},'hand');
   const card=put(s2,1,{...sp,mana_cost:'{0}'},'hand');s2.priority=1;E.cast(s2,1,card.id);resolve(s2);assert.equal(y.life,24,'Cave: gain 4');}
 }
+// Chronicle of Victory (chosen-type lord with keywords, chosen-type cast draw) and named-ability prefixes. (2026-12-18)
+{
+ const chron={name:'Chronicle of Victory',type_line:'Legendary Artifact',mana_cost:'{6}',oracle_text:'As Chronicle of Victory enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2 and have first strike and trample.\nWhenever you cast a spell of the chosen type, draw a card.'};auto(chron);
+ const s=table(),x=s.players[0],elf=put(s,0,creature('Elf A','{0}',1,1));
+ const c=put(s,0,{...chron,mana_cost:'{0}'},'hand');E.cast(s,0,c.id);both(s);E.check(s);
+ assert.equal(c.chosenType,'Elf');assert.equal(E.pw(elf),3);assert.ok(E.has(elf,'first strike')&&E.has(elf,'trample'));
+ const hand=x.hand.length,e2=put(s,0,creature('Elf B','{0}',1,1),'hand');E.cast(s,0,e2.id);both(s);assert.equal(x.hand.length,hand+1,'cast an Elf: drew one');
+ const named=creature('Named','{1}',2,2,'Big Brain — Whenever CARDNAME attacks, draw a card.');auto(named);
+ assert.ok(!E.support(creature('Named2','{1}',2,2,'Channel — {1}{G}, Discard CARDNAME: Draw a card.')).abilities?.some(a=>a.text?.startsWith('{1}{G}, Discard')&&!a.zone),'hand abilities keep their name');
+}
 console.log('deck-lab standard batch ok');
