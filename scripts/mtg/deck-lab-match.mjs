@@ -2310,6 +2310,21 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(spec)return {target:null,effects:[{t:'topSelection',n:1,max:1,to:'hand',bottom:'top',optional:true,reveal:true,types:[],spec,
     onEmptyMove:optionalTop[2].toLowerCase().startsWith('into')?'gy':'bottom'}]};
   }
+   const lifeReplacement=/^(.+?\.) (?:Infusion — )?If you gained life this turn, (destroy all creatures) instead\.$/i.exec(text);
+   if(lifeReplacement){
+    const base=effects(lifeReplacement[1]),bonus=effects('Destroy all creatures.');
+    if(base&&bonus&&!base.target&&!bonus.target)return {target:null,effects:[{t:'if',test:{kind:'gainedLife',n:1},effects:bonus.effects,otherwise:base.effects}]};
+   }
+   const lifeCounters=/^(Put .+? counters on target creature\.) (?:Infusion — )?If you gained life this turn, that creature also gains (.+?) until end of turn\.$/i.exec(text);
+   if(lifeCounters){
+    const base=effects(lifeCounters[1]),kw=kwList(lifeCounters[2]);
+    if(base?.target==='creature'&&kw)return {...base,effects:[...base.effects,
+     {t:'if',test:{kind:'gainedLife',n:1},effects:[{t:'pump',p:0,q:0,kw}],otherwise:[]}]};
+   }
+   const lifeDestroy=/^Destroy target creature\. (?:Infusion — )?If you gained life this turn, that creature['’]s controller loses (\d+) life\.$/i.exec(text);
+   if(lifeDestroy)return {target:'creature',effects:[{t:'destroy'},{t:'targetControllerLifeLoss',n:Number(lifeDestroy[1]),test:{kind:'gainedLife',n:1}}]};
+   if(/^Each opponent loses life equal to the life that player lost this turn\. You gain life equal to the life lost this way\.$/i.test(text))
+    return {target:null,effects:[{t:'repeatOpponentLifeLoss'}]};
   const lifeTop=/^(?:Infusion — )?(Look at the top .+?\. You may reveal .+? and put it into your hand\.) If you gained life this turn, you may instead reveal (two|three) (.+?) from among them and put them into your hand\. (Put the rest .+)$/i.exec(text);
   if(lifeTop){
    const rule=readTopSelection(lifeTop[1]+' '+lifeTop[4]),look=lifeTop[1].split('. ')[0];
@@ -3410,6 +3425,20 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return {...rule,effects,thatPlayer};
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+   if(m=/^(?:Infusion — )?When CARDNAME enters, target creature an opponent controls gets ([+-]\d+)\/([+-]\d+) until end of turn if you gained life this turn\.$/.exec(line)){
+    out.etbT={target:'creature-opp',effects:[{t:'if',test:{kind:'gainedLife',n:1},effects:[{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:[]}],otherwise:[]}]};
+    return true;
+   }
+   if(m=/^(?:Infusion — )?(Creatures you control .+?) as long as you gained life this turn\.$/.exec(line)){
+    const lord=lordLine(m[1]+'.');
+    if(lord){out.lords.push({...lord,cond:{kind:'gainedLife',n:1}});return true;}
+   }
+   if(/^Whenever you cast a spell that['’]s one or more colors, you may gain 1 life for each of that spell['’]s colors\. (?:Do this|This ability triggers) only once each turn\.$/.test(line))
+    return hook({on:'colorCountCast',text:line});
+   if(m=/^Whenever CARDNAME attacks, each opponent loses X life and you gain X life, where X is the number of other ([A-Z][a-z]+(?:, [A-Z][a-z]+)*,? and [A-Z][a-z]+) you control\.$/.exec(line)){
+    const types=m[1].split(/,? and |, /).map(type=>type.replace(/s$/,''));
+    return hook({on:'blockEvent',attacks:true,r:{text:line,effects:[{t:'typeAttackDrain',types}]}});
+   }
   // Generic "Whenever you gain life, <effect>." (2026-12-15)
   if(m=/^Whenever you gain life, (.+\.) This ability triggers only once each turn\.$/.exec(line)){
    const r=effects(m[1]);
@@ -4207,7 +4236,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
     k==='Heal'&&/\bRegenerate\b/i.test(c.oracle_text||'')||
     k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.less?.some(r=>r.cond?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.blockCondition?.kind==='delirium'||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
-    k==='Infusion'&&(p.at?.end?.some(e=>e.test?.kind==='gainedLife')||p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.effects?.some(e=>e.t==='topSelection'&&e.afterLife))||
+    k==='Infusion'&&(p.at?.end?.some(e=>e.test?.kind==='gainedLife')||p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.infusionCopy||p.lords?.some(l=>l.cond?.kind==='gainedLife')||p.etbT?.effects?.some(e=>e.test?.kind==='gainedLife')||p.effects?.some(e=>e.test?.kind==='gainedLife'||e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
     k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
     k==='Metalcraft'&&(p.conditionalStats?.length||p.conditional?.length)||
@@ -5002,7 +5031,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^As long as an artifact entered the battlefield under your control this turn, CARDNAME can attack as though it didn['’]t have defender\.$/.test(l)){
     extra.artifactAttack=true;return false;
    }
-   if(/^When you cast CARDNAME, copy it for each time you['’]ve cast your commander from the command zone this game\. You may choose new targets for the copies\.$/.test(l)){
+    if(/^(?:Infusion — )?When you cast CARDNAME, copy it if you gained life this turn\. You may choose new targets for the copy\.$/.test(l)){
+    extra.infusionCopy=true;return false;
+   }
+  if(/^When you cast CARDNAME, copy it for each time you['’]ve cast your commander from the command zone this game\. You may choose new targets for the copies\.$/.test(l)){
     extra.commanderSpellCopies=true;return false;
    }
    if(/^If CARDNAME was kicked, it has split second\.$/.test(l)){
@@ -8661,12 +8693,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(original&&prof.commanderSpellCopies)queueRulesTrigger(s,p,c,{text:'Copy for each cast of your commander.',effects:[{t:'commanderSpellCopies',spell:clone(original)}]});
   if(replicates&&original)queueRulesTrigger(s,p,c,{text:'Replicate',effects:[{t:'copySpell',spell:clone(original),count:replicates}]});
+  if(original&&prof.infusionCopy)queueRulesTrigger(s,p,c,{text:'Copy this spell if you gained life this turn.',cond:{kind:'gainedLife',n:1},effects:[{t:'copySpell',spell:clone(original)}]});
   const instantOrSorcery=castMatches('instant-sorcery',c,kicked);
   const stormInstances=(has(c,'storm')?1:0)+(instantOrSorcery?hooksOf(x,'grantStorm').length+(x.emblems||[]).filter(e=>e.storm).length:0);
   if(s.spellsThisTurn>1&&original)for(let i=0;i<stormInstances;i++)
    queueRulesTrigger(s,p,c,{text:'Storm',effects:[{t:'copySpell',spell:clone(original),count:s.spellsThisTurn-1}]});
   for(const f of x.field)for(let i=0;i<(support(f).extort||0);i++)
    queueRulesTrigger(s,p,f,{text:'Extort',effects:[{t:'payOffer',cost:'{W/B}',life:0,reward:{effects:[{t:'extort'}]}}]});
+  const actualColors=cardColors(c);
+  if(actualColors.length)for(const {f,h} of hooksOf(x,'colorCountCast'))
+   queueOnceTrigger(s,p,f,{text:h.text,effects:[{t:'once',k:h.text},{t:'optionalGain',n:actualColors.length}]});
   const spellColors=colorsOf(c);
   s.players.forEach((y,j)=>{if(!y.eliminated)for(const {f,h} of hooksOf(y,'colorCast'))
    if(!(h.scope==='own'&&j!==p||h.scope==='opp'&&j===p)){
@@ -10941,6 +10977,25 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      log(s,(p?who(s,p)+' adds ':'You add ')+units.map(u=>u.length>1?'one mana of any color':'{'+u[0]+'}').join('')+(e.keep?'. It stays until end of turn.':'. It empties when the step ends.'));
     }
     continue;
+   }
+   if(e.t==='targetControllerLifeLoss'){
+    if(tctl>=0&&meetsCondition(s,p,source,e.test))loseLife(s,s.players[tctl],e.n);
+    continue;
+   }
+   if(e.t==='repeatOpponentLifeLoss'){
+    let total=0;
+    for(const [seat,foe] of s.players.entries())if(seat!==p&&!foe.eliminated&&foe.lifeLostTurn===s.turn){
+     const before=foe.life;
+     loseLife(s,foe,foe.lifeLostAmount||0);
+     total+=before-foe.life;
+    }
+    gainLife(s,p,total);continue;
+   }
+   if(e.t==='typeAttackDrain'){
+    const occurrence=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);
+    const n=s.players[p].field.filter(c=>fieldOccurrence(c.id,c.entrySerial)!==occurrence&&isCreature(c)&&e.types.some(type=>subtype(c,type))).length;
+    for(const [seat,foe] of s.players.entries())if(seat!==p&&!foe.eliminated)loseLife(s,foe,n);
+    gainLife(s,p,n);continue;
    }
    if(e.t==='extort'){
     let lost=0;

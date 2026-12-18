@@ -1494,6 +1494,91 @@ for(const ours of [true,false]){
  assert.ok(x.graveyard.includes(a)&&x.graveyard.includes(b));
 }
 
+// Life-gain conditions use the resolving player's turn history.
+{
+ const spell=(name,oracle_text,type_line='Instant')=>({name,type_line,mana_cost:'{0}',oracle_text});
+ const payLife=spell('Life Surge','You gain 2 life.');
+ const play=(s,card,target)=>{const c=put(s,0,card,'hand');E.cast(s,0,c.id,target);return c;};
+ const efflorescence=spell('Efflorescence','Put two +1/+1 counters on target creature.\nInfusion — If you gained life this turn, that creature also gains trample and indestructible until end of turn.');
+ const fate=spell('Foolish Fate',"Destroy target creature.\nInfusion — If you gained life this turn, that creature's controller loses 3 life.");
+ const curse=spell('Withering Curse','All creatures get -2/-2 until end of turn.\nInfusion — If you gained life this turn, destroy all creatures instead.','Sorcery');
+ const favor=spell("Lumaret's Favor",'Infusion — When you cast this spell, copy it if you gained life this turn. You may choose new targets for the copy.\nTarget creature gets +2/+4 until end of turn.');
+ const poisoner=creature("Poisoner's Apprentice",'{0}',2,2,'Infusion — When this creature enters, target creature an opponent controls gets -4/-4 until end of turn if you gained life this turn.');
+ const striker=creature('Thornfist Striker','{0}',2,2,'Ward {1}\nInfusion — Creatures you control get +1/+0 and have trample as long as you gained life this turn.');
+ for(const c of [efflorescence,fate,curse,favor,poisoner,striker])assert.notEqual(kind({...c,keywords:['Infusion',...(c===striker?['Ward']:[])]}),'manual',c.name);
+
+ for(const infused of [false,true]){
+  const s=table(),foe=s.players[1],life=foe.life;
+  const ally=put(s,0,elf()),enemy=put(s,1,elf());
+  if(infused){play(s,payLife);both(s);}
+  play(s,efflorescence,ally.id);both(s);
+  assert.equal(ally.counters['+1/+1'],2);
+  assert.equal(E.has(ally,'indestructible'),infused);
+  assert.equal(E.has(ally,'trample'),infused);
+  play(s,fate,enemy.id);both(s);
+  assert.ok(foe.graveyard.includes(enemy));
+  assert.equal(foe.life,life-(infused?3:0));
+ }
+ for(const infused of [false,true]){
+  const s=table(),foe=s.players[1];
+  const large=put(s,1,elf('Large',5,5)),small=put(s,1,creature('Small','{1}',2,2,'Indestructible'));
+  if(infused){play(s,payLife);both(s);}
+  play(s,curse);both(s);
+  assert.equal(foe.field.includes(large),!infused);
+  assert.equal(foe.field.includes(small),infused);
+ }
+ {
+  const s=table(),ally=put(s,0,elf()),victim=put(s,1,elf('Victim',3,3));
+  put(s,0,striker);E.check(s);
+  assert.equal(E.pw(ally),2);
+  play(s,poisoner);both(s);
+  assert.deepEqual(s.pending.ids,[victim.id]);
+  E.targetDone(s,0,victim.id);
+  play(s,payLife);both(s);both(s);
+  assert.ok(s.players[1].graveyard.includes(victim));
+  assert.equal(E.pw(ally),3);
+  assert.ok(E.has(ally,'trample'));
+ }
+ {
+  const s=table(),first=put(s,0,elf()),second=put(s,0,elf());
+  play(s,favor,first.id);
+  assert.equal(s.stack.length,2);
+  play(s,payLife);both(s);both(s);
+  assert.equal(s.pending.kind,'target');
+  E.targetDone(s,0,second.id);both(s);both(s);
+  assert.equal(E.tg(first),6);assert.equal(E.tg(second),6);
+ }
+ {
+  const s=table(),x=s.players[0],life=x.life;
+  const cornucopia={name:'Ancient Cornucopia',type_line:'Artifact',mana_cost:'{0}',oracle_text:"Whenever you cast a spell that's one or more colors, you may gain 1 life for each of that spell's colors. Do this only once each turn.\n{T}: Add one mana of any color."};
+  assert.notEqual(kind(cornucopia),'manual');put(s,0,cornucopia);
+  play(s,{...spell('Colorless study','Draw a card.'),colors:[]});assert.equal(s.stack.length,1);both(s);
+  lands(s,0,forest,2);lands(s,0,island,2);
+  const colored={...spell('Two-color study','Draw a card.'),mana_cost:'{G}{U}',colors:['G','U']};
+  play(s,colored);assert.equal(s.stack.length,2);both(s);
+  assert.equal(s.pending.mode,'effectChoice');
+  E.lookDone(s,0,['gain']);both(s);assert.equal(x.life,life+2);
+  play(s,colored);assert.equal(s.stack.length,1);both(s);
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1],life=x.life,oppLife=foe.life;
+  const rotcaller=put(s,0,creature('Valley Rotcaller','{0}',1,3,'Menace\nWhenever this creature attacks, each opponent loses X life and you gain X life, where X is the number of other Squirrels, Bats, Lizards, and Rats you control.','Creature — Squirrel Warlock'));
+  const gul=creature('Gul Dukat, Colonial Prefect','{0}',3,3,'Menace\nAt the beginning of each end step, each opponent loses life equal to the life that player lost this turn. You gain life equal to the life lost this way.');
+  assert.notEqual(kind(rotcaller),'manual');assert.notEqual(kind(gul),'manual');put(s,0,gul);
+  put(s,0,creature('Squirrel Bat','{0}',2,2,'','Creature — Squirrel Bat'));
+  put(s,0,creature('Rat','{0}',2,2,'','Creature — Rat'));
+  put(s,0,elf());
+  toCombat(s);E.attack(s,0,[rotcaller.id]);
+  assert.equal(x.life,life,'the life changes wait for the attack trigger to resolve');
+  both(s);
+  assert.equal(x.life,life+2);assert.equal(foe.life,oppLife-2);
+  s.phase='main2';s.active=0;s.priority=0;both(s);
+  assert.equal(s.phase,'end');
+  assert.ok(s.stack.length);both(s);
+  assert.equal(x.life,life+4);assert.equal(foe.life,oppLife-4);
+ }
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
