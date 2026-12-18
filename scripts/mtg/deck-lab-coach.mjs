@@ -51,6 +51,7 @@ function driveBots(){
  if(steps>=60)throw Error('Opponent stopped at the action safety limit. Undo to review.');
 }
 function eliteThink(){
+ if(!state){coachThinking=false;return;}
  try{Brain.botStep(state,'elite');state.decisions++;}catch(e){try{Engine.bot(state);}catch{}}
  coachThinking=false;
  try{driveBots();}catch(e){$('dl-feedback').textContent=e.message;}
