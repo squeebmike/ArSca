@@ -1786,4 +1786,26 @@ for(const left of [false,true]){
   assert.ok(!E.canCastNow(s,1,bolt),'no spells on our turn');assert.throws(()=>E.activate(s,1,r.id,0));
   s.active=1;assert.ok(E.canCastNow(s,1,bolt),'fine on their own turn');}
 }
+// Batch 4 (2026-12-18): The Ten Rings / Doctor Octopus, Wizard's Staff, Delney, Spelunking.
+{
+ const resolve=s=>{for(let k=0;k<20&&s.stack.length;k++)both(s);};
+ {const rings={name:'The Ten Rings',type_line:'Legendary Artifact',mana_cost:'{6}',oracle_text:'Your maximum hand size is ten.\nAt the beginning of your end step, if you have fewer than ten cards in hand, draw cards equal to the difference.'};auto(rings);
+  const s=table(),x=s.players[0];put(s,0,rings);for(let i=0;i<3;i++)put(s,0,forest,'hand');s.phase='main2';
+  for(let k=0;k<30&&s.phase!=='end';k++)both(s);resolve(s);assert.equal(x.hand.length,10,'drew up to ten');
+  for(let k=0;k<10&&s.active===0;k++)both(s);assert.equal(s.active,1,'no discard with ten cards');}
+ {const staff={name:"Wizard's Staff",type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature has prowess.\nIf a triggered ability of equipped creature triggers, that ability triggers an additional time.\nEquip Wizard {1}\nEquip {3}'};auto(staff);
+  assert.ok(E.support(staff).abilities[0].target.includes('Wizard'),'Equip Wizard targets Wizards');
+  const s=table(),x=s.players[0],st=put(s,0,staff),w=put(s,0,creature('Wiz','{0}',1,1,'Whenever you cast a noncreature spell, you gain 1 life.','Creature — Human Wizard'));
+  st.attachedTo=w.id;const sp=put(s,0,{name:'Peek',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+  E.cast(s,0,sp.id);resolve(s);assert.equal(x.life,22,'cast trigger twice');}
+ {const del=creature('Delney, Streetwise Lookout','{2}{W}',2,2,'Creatures you control with power 2 or less can\'t be blocked by creatures with power 3 or greater.\nIf a triggered ability of a creature you control with power 2 or less triggers, that ability triggers an additional time.','Legendary Creature — Human Scout');auto(del);
+  const s=table(),x=s.players[0];put(s,0,del);
+  const small=put(s,0,creature('Kid','{0}',1,1,'When CARDNAME enters, you gain 1 life.'),'hand');E.cast(s,0,small.id);resolve(s);assert.equal(x.life,22,'small ETB twice');
+  const big=put(s,1,creature('Ogre','{3}',3,3));E.check(s);assert.ok(!E.canBlock(big,small),'power 3 blocker cannot block');}
+ {const sp={name:'Spelunking',type_line:'Enchantment',mana_cost:'{2}{G}',oracle_text:'When this enchantment enters, draw a card, then you may put a land card from your hand onto the battlefield. If you put a Cave onto the battlefield this way, you gain 4 life.\nLands you control enter untapped.'};auto(sp);
+  const s=table(),x=s.players[1];put(s,1,sp);s.active=1;s.priority=1;s.phase='main1';
+  const tl=put(s,1,{name:'Slow Land',type_line:'Land',mana_cost:'',oracle_text:'CARDNAME enters tapped.\n{T}: Add {G}.'},'hand');E.land(s,1,tl.id);assert.equal(tl.tapped,false,'enters untapped');
+  const s2=table(),y=s2.players[1];s2.active=1;s2.priority=1;put(s2,1,{name:'Deep Cave',type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {C}.'},'hand');
+  const card=put(s2,1,{...sp,mana_cost:'{0}'},'hand');s2.priority=1;E.cast(s2,1,card.id);resolve(s2);assert.equal(y.life,24,'Cave: gain 4');}
+}
 console.log('deck-lab standard batch ok');
