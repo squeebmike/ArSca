@@ -1626,4 +1626,27 @@ for(const left of [false,true]){
  E.cast(s,0,kill.id,fh.id);both(s);while(s.stack.length)both(s);
  assert.equal(x.library.at(-1)?.name,'Horseman');assert.ok(!x.graveyard.some(c=>c.name==='Horseman'));
 }
+
+// Two restricted mana from one tap: Lesson / Mount-Vehicle / Elemental-only, and nothing else. (2026-12-18)
+{
+ const herb=creature('Hermitic Herbalist','{G}{U}',2,3,'{T}: Add {C}.\n{T}: Add two mana in any combination of colors. Spend this mana only to cast Lesson spells.','Creature — Human Druid');
+ const stable=creature('Intrepid Stablemaster','{1}{G}',2,2,'Reach\n{T}: Add {G}.\n{T}: Add two mana of any one color. Spend this mana only to cast Mount or Vehicle spells.','Creature — Human Scout');
+ const flame=creature('Flamebraider','{1}{R}',2,2,'{T}: Add two mana in any combination of colors. Spend this mana only to cast Elemental spells or activate abilities of Elemental sources.','Creature — Elemental Bard');
+ [herb,stable,flame].forEach(auto);
+ {const s=table(),x=s.players[0],src=put(s,0,herb);
+  const plain=put(s,0,{name:'Plain draw',type_line:'Sorcery',mana_cost:'{U}{U}',oracle_text:'Draw a card.'},'hand');
+  const lesson=put(s,0,{name:'Study Hall',type_line:'Sorcery — Lesson',mana_cost:'{G}{U}',oracle_text:'Draw a card.'},'hand');
+  assert.throws(()=>E.cast(s,0,plain.id,null,[src.id]));assert.equal(src.tapped,false);
+  E.cast(s,0,lesson.id,null,[src.id]);both(s);assert.ok(x.graveyard.includes(lesson),'the Lesson resolved off two restricted mana');assert.equal(src.tapped,true);}
+ {const s=table(),x=s.players[0],src=put(s,0,stable);
+  const cart=put(s,0,{name:'Cart',type_line:'Artifact — Vehicle',mana_cost:'{1}{R}',oracle_text:'Crew 1',power:'3',toughness:'3'},'hand');
+  const bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand');
+  assert.throws(()=>E.cast(s,0,bear.id,null,[src.id]));
+  E.cast(s,0,cart.id,null,[src.id]);both(s);assert.ok(x.field.includes(cart),'two mana of one color paid for the Vehicle');}
+ {const s=table(),x=s.players[0],src=put(s,0,flame);
+  const ele=put(s,0,creature('Spark Elemental','{R}{R}',2,1,'','Creature — Elemental'),'hand');
+  const elf=put(s,0,creature('Elf','{R}{R}',2,1),'hand');
+  assert.throws(()=>E.cast(s,0,elf.id,null,[src.id]));
+  E.cast(s,0,ele.id,null,[src.id]);both(s);assert.ok(x.field.includes(ele));}
+}
 console.log('deck-lab standard batch ok');
