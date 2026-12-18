@@ -1415,6 +1415,85 @@ for(const ours of [true,false]){
  assert.equal(y.life,16);assert.equal(x.life,24);
 }
 
+// Discover repeats once, even when the two cards go to hand at different times.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature("Curator of Sun's Creation",'{3}{R}',3,3,
+  'Whenever you discover, discover again for the same value. This ability triggers only once each turn.'));
+ const first=put(s,0,elf('First discovery'),'library'),second=put(s,0,elf('Second discovery'),'library');
+ x.library=[first,second,...x.library.filter(c=>c!==first&&c!==second)];
+ const spell=put(s,0,{name:'Discover spell',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Discover 3.'},'hand');
+ E.cast(s,0,spell.id);both(s);assert.equal(s.pending?.card,first.id);
+ E.lookDone(s,0,[]);assert.ok(x.hand.includes(first));assert.equal(s.stack.length,1);
+ both(s);assert.equal(s.pending?.card,second.id);assert.equal(s.pending.cap,3);
+ E.lookDone(s,0,[]);assert.ok(x.hand.includes(second));assert.equal(s.stack.length,0);
+}
+
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,7);
+ const hit=put(s,0,creature('Eight mana card','{7}{G}',4,4),'library',{cmc:8});
+ x.library.unshift(x.library.pop());
+ const lode=put(s,0,{name:'Hit the Mother Lode',type_line:'Sorcery',mana_cost:'{4}{R}{R}{R}',oracle_text:
+  "Discover 10. If the discovered card's mana value is less than 10, create a number of tapped Treasure tokens equal to the difference."},'hand');
+ E.cast(s,0,lode.id);both(s);assert.equal(s.pending?.card,hit.id);E.lookDone(s,0,[]);
+ const tokens=x.field.filter(c=>c.token&&c.name==='Treasure');
+ assert.equal(tokens.length,2);assert.ok(tokens.every(c=>c.tapped));assert.ok(x.hand.includes(hit));
+}
+
+// The first nonland card ends the search even if its spell costs too much.
+{
+ const s=table(),x=s.players[0];lands(s,0,mountain,3);
+ const skipped=x.library[0];
+ const high=put(s,0,creature('Equal to Mountain count','{2}{G}',2,2),'library',{cmc:3});
+ const low=put(s,0,elf('Later eligible card'),'library');
+ x.library=[skipped,high,low,...x.library.filter(c=>![skipped,high,low].includes(c))];
+ const spell=put(s,0,{name:'Solstice Revelations',type_line:'Instant — Lesson',mana_cost:'{2}{R}',oracle_text:
+  "Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if the spell's mana value is less than the number of Mountains you control. If you don't cast that card this way, put it into your hand.\nFlashback {6}{R}"},'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.equal(s.pending,null);assert.ok(x.hand.includes(high));assert.ok(x.exile.includes(skipped));assert.equal(x.library[0],low);
+}
+
+{
+ const s=table(),x=s.players[0],y=s.players[1];s.mode='hotseat';lands(s,0,mountain,2);
+ y.library=[];
+ const artifact=put(s,0,{name:'Borrowed artifact',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:''},'field',{owner:1});
+ const spell=put(s,0,{name:"Zoyowa's Justice",type_line:'Instant',mana_cost:'{1}{R}',oracle_text:
+  'The owner of target artifact or creature with mana value 1 or greater shuffles it into their library. Then that player discovers X, where X is its mana value.'},'hand');
+ E.cast(s,0,spell.id,artifact.id);both(s);
+ assert.equal(s.pending?.controller,1);assert.equal(s.pending?.cap,3);
+ E.lookDone(s,1,[]);assert.ok(y.hand.includes(artifact));assert.equal(x.hand.includes(artifact),false);
+}
+
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Spinner of Souls','{2}{G}',4,3,
+  'Reach\nWhenever another nontoken creature you control dies, you may reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest on the bottom of your library in a random order.'));
+ const creatureCard=put(s,0,elf('Revealed creature'),'library');
+ x.library.splice(1,0,x.library.pop());
+ const toKill=put(s,0,elf('Nontoken creature'));
+ const spell=put(s,0,{name:'Destroy spell',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,spell.id,toKill.id);both(s);if(!s.pending&&s.stack.length)both(s);
+ assert.equal(s.pending?.mode,'payOffer');E.lookDone(s,0,['pay']);
+ assert.ok(x.hand.includes(creatureCard));
+}
+
+// Lands from Riker enter together and are sacrificed at the controller's end step.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Will Riker, First in the Field','{3}{R}',4,3,
+  'At the beginning of combat on your turn, reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield and the rest on the bottom of your library in a random order. Sacrifice those lands at the beginning of your next end step.'));
+ const a=x.library[0],b=x.library[1];
+ const skipped=put(s,0,elf('Skipped nonland'),'library');x.library.splice(1,0,x.library.pop());
+ both(s);assert.equal(s.phase,'begin-combat');both(s);
+ assert.ok(x.field.includes(a)&&x.field.includes(b));
+ assert.equal(x.library.at(-1),skipped);
+ if(s.phase!=='attack')toCombat(s);
+ E.attack(s,0,[]);for(let i=0;i<10&&s.phase!=='end';i++)both(s);
+ assert.equal(s.phase,'end');
+ while(s.stack.length)both(s);
+ assert.ok(x.graveyard.includes(a)&&x.graveyard.includes(b));
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];

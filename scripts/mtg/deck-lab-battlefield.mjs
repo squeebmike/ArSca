@@ -371,7 +371,7 @@ function renderLook(add){
    });
    $('dl-controls').lastElementChild.disabled=!Engine.modesNow(state,L.controller,option.card).length;
   }
-  add(L.kindName==='discover'?'Put into hand':'Decline',()=>{
+  add(['discover','first-nonland'].includes(L.kindName)?'Put into hand':'Decline',()=>{
    if(c){c.face=0;delete c.abilityProfile;}
    act(()=>Engine.lookDone(state,L.controller,[]));
   });
