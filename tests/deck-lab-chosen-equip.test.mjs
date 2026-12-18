@@ -2026,6 +2026,80 @@ for(const ours of [true,false]){
  }
 }
 
+// Attack triggers use the declared attackers and apply their effects on resolution.
+{
+ const play=(s,c,target=null,opts={})=>{const card=put(s,0,c,'hand');s.priority=0;E.cast(s,0,card.id,target,null,opts);return card;};
+ const resolveStack=s=>{while(s.stack.length&&!s.pending)both(s);};
+ const attack=(s,cards)=>{toCombat(s);E.attack(s,0,cards.map(c=>c.id));};
+ const finneas=creature('Finneas, Ace Archer','{0}',2,2,"Reach, vigilance\nWhenever Finneas attacks, put a +1/+1 counter on each other creature you control that's a token or a Rabbit. Then if creatures you control have total power 10 or greater, draw a card.",'Creature — Rabbit Archer');
+ const anim=creature('Anim Pakal, Thousandth Moon','{0}',1,2,'Whenever you attack with one or more non-Gnome creatures, put a +1/+1 counter on Anim Pakal, then create X 1/1 colorless Gnome artifact creature tokens that are tapped and attacking, where X is the number of +1/+1 counters on Anim Pakal.');
+ {
+  const s=table(),x=s.players[0],a=put(s,0,anim),f=put(s,0,finneas);
+  const rabbit=put(s,0,creature('Rabbit','{0}',3,3,'','Creature — Rabbit'));
+  const token=put(s,0,elf('Token'), 'field',{token:true}),other=put(s,0,elf('Bystander'));
+  attack(s,[f]);
+  assert.equal(a.counters?.['+1/+1'],undefined);
+  resolveStack(s);
+  const gnomes=x.field.filter(c=>c.token&&c!==token);assert.equal(gnomes.length,1);
+  assert.ok(gnomes[0].tapped&&s.attackers.includes(gnomes[0].id));
+  assert.equal(rabbit.counters['+1/+1'],1);assert.equal(token.counters['+1/+1'],1);
+  assert.equal(other.counters?.['+1/+1'],undefined);
+  assert.equal(x.hand.length,1);
+ }
+ {
+  const s=table(),x=s.players[0];
+  const hulk=creature('Threefold Thunderhulk','{0}',0,0,'This creature enters with three +1/+1 counters on it.\nWhenever this creature enters or attacks, create a number of 1/1 colorless Gnome artifact creature tokens equal to its power.\n{2}, Sacrifice another artifact: Put a +1/+1 counter on this creature.','Artifact Creature — Gnome');
+  const card=play(s,hulk);resolveStack(s);assert.equal(x.field.filter(c=>c.token).length,3);
+  card.sick=false;attack(s,[card]);resolveStack(s);assert.equal(x.field.filter(c=>c.token).length,6);
+ }
+ {
+  const s=table(),x=s.players[0];
+  const landmaker=creature('Overlord of the Hauntwoods','{0}',6,5,'Impending 4—{1}{G}{G}\nWhenever this permanent enters or attacks, create a tapped colorless land token named Everywhere that is every basic land type.','Enchantment Creature — Avatar Horror');
+  const card=play(s,landmaker);resolveStack(s);const token=x.field.find(c=>c.token);
+  assert.equal(token.name,'Everywhere');assert.ok(token.tapped&&E.isLand(token));
+  assert.equal(E.manaColors(token).length,5);
+  card.sick=false;attack(s,[card]);resolveStack(s);assert.equal(x.field.filter(c=>c.token).length,2);
+ }
+ {
+  const s=table(),x=s.players[0],land=put(s,0,mountain,'graveyard');
+  const tortoise=creature('Blossoming Tortoise','{0}',3,3,'Whenever this creature enters or attacks, mill three cards, then return a land card from your graveyard to the battlefield tapped.\nActivated abilities of lands you control cost {1} less to activate.\nLand creatures you control get +1/+1.');
+  play(s,tortoise);resolveStack(s);assert.ok(s.pending.ids.includes(land.id));
+  E.lookDone(s,0,[land.id]);assert.ok(x.field.includes(land)&&land.tapped);
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1];
+  const bronco=put(s,0,creature('Caustic Bronco','{0}',2,2,"Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled. Otherwise, each opponent loses that much life.\nSaddle 3",'Creature — Snake Horse Mount'));
+  const felidar=put(s,0,creature('Bounding Felidar','{0}',4,7,'Whenever this creature attacks while saddled, put a +1/+1 counter on each other creature you control. You gain 1 life for each of those creatures.\nSaddle 2','Creature — Cat Beast Mount'),'field',{saddledTurn:s.turn});
+  const helper=put(s,0,elf('Rider',3,3));
+  E.saddle(s,0,bronco.id,[helper.id]);resolveStack(s);
+  const revealed=put(s,0,elf('Revealed'),'library');x.library=[revealed,...x.library.filter(c=>c!==revealed)];
+  const life=x.life,foeLife=foe.life;attack(s,[bronco,felidar]);resolveStack(s);
+  assert.ok(x.hand.includes(revealed));assert.equal(x.life,life+2);assert.equal(foe.life,foeLife-2);
+  assert.equal(helper.counters['+1/+1'],1);assert.equal(felidar.counters?.['+1/+1'],undefined);
+ }
+ {
+  const s=table(),x=s.players[0];
+  const pirate=put(s,0,creature('Fearless Swashbuckler','{0}',3,3,'Haste\nVehicles you control have haste.\nWhenever you attack, if a Pirate and a Vehicle attacked this combat, draw three cards, then discard two cards.','Creature — Pirate'));
+  const vehicle=put(s,0,{...creature('Fast Boat','{0}',3,3,'Crew 1'),type_line:'Artifact — Vehicle'},'field',{crewed:true});
+  const rat=put(s,0,creature('Rat','{0}',1,1,'','Creature — Rat'));
+  const hooligan=put(s,0,creature('Charging Hooligan','{0}',2,2,'Whenever this creature attacks, it gets +1/+0 until end of turn for each attacking creature. If a Rat is attacking, this creature gains trample until end of turn.'));
+  const enemy=put(s,1,creature('Sabotage Strategist','{0}',2,2,'Flying, vigilance\nWhenever one or more creatures attack you, those creatures get -1/-0 until end of turn.\nExhaust — {5}{U}{U}: Put three +1/+1 counters on this creature.'));
+  const library=x.library.length;attack(s,[pirate,vehicle,rat,hooligan]);resolveStack(s);
+  if(s.pending?.mode==='discard'){E.lookDone(s,0,s.pending.ids.slice(0,2));resolveStack(s);}
+  assert.equal(x.library.length,library-3);assert.equal(x.hand.length,1);assert.equal(E.pw(hooligan),5);
+  assert.ok(E.has(hooligan,'trample'));assert.equal(E.pw(enemy),2);
+ }
+ {
+  const s=table(),shop=put(s,0,creature('Item Shopkeep','{0}',2,2,'Whenever you attack, target attacking equipped creature gains menace until end of turn.'));
+  const maskmaker=put(s,0,creature('Goblin Maskmaker','{0}',2,2,'Whenever this creature attacks, face-down spells you cast this turn cost {1} less to cast.'));
+  put(s,0,{name:'Gear',type_line:'Artifact — Equipment',mana_cost:'{0}',oracle_text:'Equip {1}'},'field',{attachedTo:maskmaker.id});
+  attack(s,[maskmaker,shop]);if(s.pending?.kind==='target')E.targetDone(s,0,maskmaker.id);resolveStack(s);
+  assert.ok(E.has(maskmaker,'menace'));assert.ok(!E.has(shop,'menace'));
+  const disguise={...creature('Disguised Elf','{4}{G}',2,2,'Disguise {2}'),id:'disguise-cost-fixture'};
+  assert.equal(E.costFor(s,0,E.faceDownView(disguise,'disguise'),null,{faceDown:'disguise'}),'{2}');
+ }
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
