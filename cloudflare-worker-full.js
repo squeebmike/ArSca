@@ -14483,6 +14483,37 @@ async function routeRequest(request, env, ctx) {
       let pushed = null; try { pushed = await pushWhatnotItemsNow(env, ctx, storeId, batch.map(r => r.id)); } catch (e) { pushed = { error: e.message }; }
       return json({ ok: true, done: results.filter(x => x.done).length, left: Math.max(0, ended.length - batch.length), problems: results.filter(x => x.error).map(x => { const r = batch.find(b => b.id === x.id); return (r?.data?.name || x.id) + ': ' + x.error; }).slice(0, 10), pushed: !!pushed && !pushed.error });
     }
+    // GET /whatnot/auction-status -- which books marked Auction (show only) are really in a show still to come (live or
+    // scheduled). The dashboard shows WN AUCTION only on those (store, 2026-12-18).
+    // POST /whatnot/auction-status { itemIds } -- sets the ones that are in no such show to OFF (not on Whatnot).
+    if (url.pathname === '/whatnot/auction-status' && (request.method === 'GET' || request.method === 'POST')) {
+      const storeId = requestStoreId(request, url);
+      const auth = await requireStoreUser(request, env, storeId, ['owner','admin','manager']);
+      if (auth.error) return auth.error;
+      if (storeId !== whatnotStoreId(env) || !env.WHATNOT_API_KEY) return json({ ok: false, error: 'Whatnot is not connected to this store' }, 403);
+      const s = encodeURIComponent(storeId);
+      const rows = (await supabaseAdminFetch(env, `inventory_items?store_id=eq.${s}&data->>sellOnWhatnot=eq.true&data->>whatnotShowOnly=eq.true&status=eq.in_stock&select=id,data&limit=3000`)).data || [];
+      const deps = whatnotDeps(env, ctx, storeId);
+      const active = new Set();
+      try { for (const sh of await upcomingWhatnotShows(deps.api)) active.add(String(sh.id)); } catch (e) { return json({ ok: false, error: 'Could not read your Whatnot shows: ' + e.message }, 502); }
+      try { const cur = await currentWhatnotShow(deps.api); if (cur?.live) active.add(String(cur.id)); } catch (_) {}
+      const inShow = [], notInShow = [];
+      for (const r of rows) {
+        const link = await deps.kvGet(`whatnot-link:${storeId}:${r.id}`);
+        if ((link?.shows || []).map(String).some(id => active.has(id))) inShow.push(r.id); else notInShow.push(r);
+      }
+      if (request.method === 'GET') return json({ ok: true, inShow, notInShow: notInShow.map(r => ({ id: r.id, name: String(r.data?.name || r.data?.title || 'Item').slice(0, 160) })) });
+      const parsed = await readJsonWithLimit(request, 128 * 1024);
+      if (parsed.error) return parsed.error;
+      const want = new Set((parsed.data?.itemIds || []).map(String));
+      let off = 0; const now = new Date().toISOString();
+      for (const r of notInShow.filter(r => want.has(r.id))) {
+        const p = await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(r.id)}&store_id=eq.${s}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ data: { ...(r.data || {}), sellOnWhatnot: false, whatnotShowOnly: false }, updated_at: now }) });
+        if (p.response?.ok) off++;
+      }
+      return json({ ok: true, off });
+    }
     // POST /whatnot/show-only { itemIds, showId } -- received FOC comics go
     // into the chosen show as auctions (50% of price or $4, whichever is
     // more) and are SHOW ONLY: never in the Buy It Now shop, and unsold ones
@@ -14519,13 +14550,17 @@ async function routeRequest(request, env, ctx) {
         saveProfileId: async (kind, pid) => { profileIds[kind] = pid; await deps.kvPut('whatnot-profiles:' + storeId, profileIds); } },
         // full: an auction starting at the item's own price (2026-12-03: "add to show, but at the price we have listed").
         bin ? { bin: true } : { auction: parsed.data?.full === true ? { percent: 100, min: 1 } : auctionRuleFrom(deps.listingSettings) });
-      // Not in the show (an error, and not "In the show, but..."): its Whatnot setting goes back to what it was.
-      const failed = results.filter(r => !r.added && r.error && !/^In the show/.test(r.error) && before.has(r.id)).map(r => r.id)
-        .filter(id => { const b = before.get(id); return !(b.sellOnWhatnot === true && (b.whatnotShowOnly === true) === !bin); });
+      // Not in the show (an error, and not "In the show, but..."): it isn't marked as on Whatnot unless it really is there
+      // (store, 2026-12-18: "it shouldn't say it's there"): a Buy It Now that is live in the shop stays Buy It Now, one
+      // already lined up as an auction in another show stays, and everything else goes OFF.
+      const failed = results.filter(r => !r.added && r.error && !/^In the show/.test(r.error) && before.has(r.id)).map(r => r.id);
       let reverted = 0;
       if (failed.length) for (const row of await readRows(failed)) {
-        const b = before.get(row.id), data = { ...(row.data || {}) };
-        for (const k of ['sellOnWhatnot', 'whatnotShowOnly']) { if (b[k] === undefined) delete data[k]; else data[k] = b[k]; }
+        const b = before.get(row.id), link = await deps.kvGet(`whatnot-link:${storeId}:${row.id}`);
+        const wasBin = b.sellOnWhatnot === true && b.whatnotShowOnly !== true;
+        const mode = wasBin && link?.published === true && !link?.auction ? 'bin' : link?.auction && (link?.shows || []).length ? 'auction' : 'off';
+        const data = { ...(row.data || {}), sellOnWhatnot: mode !== 'off', whatnotShowOnly: mode === 'auction' };
+        if (data.sellOnWhatnot === row.data?.sellOnWhatnot && data.whatnotShowOnly === (row.data?.whatnotShowOnly === true)) continue;
         const r = await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${s}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' },
           body: JSON.stringify({ data, updated_at: new Date().toISOString() }) });
         if (r.response?.ok) reverted++;

@@ -6,7 +6,8 @@ import fs from 'node:fs';
 const app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
 const start = app.indexOf('function inventoryMatchesListing(');
 const src = app.slice(start, app.indexOf('\n}\n', start) + 2);
-const match = new Function('inventoryIsListed', src + '\nreturn inventoryMatchesListing;')(i => !!i.ebayListingId);
+// whatnotShownMode: Whatnot mode as shown (an auction mark not in any show reads as off); plain mode here.
+const match = new Function('inventoryIsListed', 'whatnotShownMode', src + '\nreturn inventoryMatchesListing;')(i => !!i.ebayListingId, i => i.sellOnWhatnot !== true ? 'off' : i.whatnotShowOnly === true ? 'auction' : 'bin');
 const synced = { status: 'in_stock', sellOnWhatnot: true };
 const csvOnly = { status: 'in_stock', whatnotListedAt: '2026-10-01' };
 const notOn = { status: 'in_stock' };

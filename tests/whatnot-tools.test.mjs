@@ -172,7 +172,7 @@ console.log('whatnot tools checks passed');
   const [modeOf, patch] = new Function(modeSrc + 'return [whatnotModeOf, whatnotModePatch];')();
   assert.equal(modeOf({}), 'off'); assert.equal(modeOf({ sellOnWhatnot: true }), 'bin'); assert.equal(modeOf({ sellOnWhatnot: true, whatnotShowOnly: true }), 'auction');
   assert.deepEqual(patch('auction'), { sellOnWhatnot: true, whatnotShowOnly: true }); assert.deepEqual(patch('off'), { sellOnWhatnot: false, whatnotShowOnly: false });
-  assert.match(app, /if\(listing === 'whatnot_auction'\) return whatnotModeOf\(i\) === 'auction';/);
+  assert.match(app, /if\(listing === 'whatnot_auction'\) return whatnotShownMode\(i\) === 'auction';/);
   assert.match(app, /const auctionStart = \{ percent: pct > 0 && pct <= 100 \? pct : 50, min: min >= 1 \? Math\.round\(min\) : 4 \};/, 'the rule is saved in Settings');
   const worker = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
   assert.match(worker, /if \(existing\?\.auctionStart && !settings\.auctionStart\) kept\.auctionStart = existing\.auctionStart;/);
