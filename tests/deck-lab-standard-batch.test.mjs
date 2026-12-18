@@ -1673,4 +1673,33 @@ for(const left of [false,true]){
   assert.equal(s.players[1].life,17,'combat damage dealt');assert.equal(g.counters?.['+1/+1']||0,0,'combat damage is not noncombat');
   assert.equal(x.hand.length,hand,'Niv-Mizzet drew nothing from combat');}
 }
+// "Triggers an additional time": Annie Joins Up (legendary), Starfield Vocalist (entering), Traveling Chocobo (land/Bird),
+// Dr. Beverly Crusher (life gain). (2026-12-18)
+{
+ const annie={name:'Annie Joins Up',type_line:'Legendary Enchantment',mana_cost:'{1}{R}{G}{W}',oracle_text:'If a triggered ability of a legendary creature you control triggers, that ability triggers an additional time.'};
+ const vocal=creature('Starfield Vocalist','{3}{U}',3,4,'If a permanent entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.','Creature — Human Bard');
+ const choco=creature('Traveling Chocobo','{2}{G}',3,2,'If a land or Bird you control entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.','Creature — Bird');
+ const crusher=creature('Dr. Beverly Crusher','{1}{W}',2,2,'If you gaining life causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.','Legendary Creature — Human Doctor');
+ [annie,vocal,choco,crusher].forEach(auto);
+ const resolve=s=>{for(let k=0;k<20&&s.stack.length;k++)both(s);};
+ const lifeOnEnter=(name,type='Legendary Creature — Human')=>creature(name,'{0}',1,1,'When CARDNAME enters, you gain 1 life.',type);
+ // Annie: a legendary creature's ETB happens twice; a nonlegendary one's once.
+ {const s=table(),x=s.players[0];put(s,0,annie);
+  const leg=put(s,0,lifeOnEnter('Hero'),'hand');E.cast(s,0,leg.id);resolve(s);assert.equal(x.life,22,'legendary ETB twice');
+  const plain=put(s,0,lifeOnEnter('Soldier','Creature — Human'),'hand');E.cast(s,0,plain.id);resolve(s);assert.equal(x.life,23,'nonlegendary once');}
+ // Starfield Vocalist: any ETB twice; a non-entering trigger once.
+ {const s=table(),x=s.players[0];put(s,0,vocal);
+  const c=put(s,0,lifeOnEnter('Soldier','Creature — Human'),'hand');E.cast(s,0,c.id);resolve(s);assert.equal(x.life,22,'ETB twice');
+  const lf=put(s,0,creature('Lander','{0}',1,1,'Landfall — Whenever a land you control enters, you gain 1 life.'));
+  const f=put(s,0,forest,'hand');E.land(s,0,f.id);resolve(s);assert.equal(x.life,24,'landfall twice');}
+ // Traveling Chocobo: landfall twice, a Human's ETB once.
+ {const s=table(),x=s.players[0];put(s,0,choco);put(s,0,creature('Lander','{0}',1,1,'Landfall — Whenever a land you control enters, you gain 1 life.'));
+  const f=put(s,0,forest,'hand');E.land(s,0,f.id);resolve(s);assert.equal(x.life,22,'landfall twice');
+  const c=put(s,0,lifeOnEnter('Soldier','Creature — Human'),'hand');E.cast(s,0,c.id);resolve(s);assert.equal(x.life,23,'Human ETB once');}
+ // Dr. Beverly Crusher: "whenever you gain life" triggers twice.
+ {const s=table(),x=s.players[0];put(s,0,crusher);
+  const cat=put(s,0,creature('Ajani Cat','{0}',1,1,'Whenever you gain life, put a +1/+1 counter on CARDNAME.','Creature — Cat'));
+  const spell=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');E.cast(s,0,spell.id);resolve(s);E.check(s);resolve(s);
+  assert.equal(x.life,23);assert.equal(cat.counters?.['+1/+1'],2,'lifegain trigger twice');}
+}
 console.log('deck-lab standard batch ok');
