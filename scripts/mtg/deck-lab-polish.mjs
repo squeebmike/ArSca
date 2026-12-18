@@ -30,10 +30,10 @@ for(const [id,k] of [['dl-autopay','autopay'],['dl-autopass','autopass'],['dl-st
 let autoTimer=0,autoHold=false,lastActiveSeen=null,polishVersion=0;
 // AUTO-PASS: the one move that's forced, or null when the player has a real choice.
 function autoStep(){
- const s=state;if(!s||s.mode!=='bot'||s.result||s.pending||intent||autoHold||!autoPassOn()||$('dl-inspect').open||$('dl-match').hidden)return null;
+ const s=state;if(!s||!['bot','remote-rules'].includes(s.mode)||s.result||s.pending||intent||autoHold||!autoPassOn()||$('dl-inspect').open||$('dl-match').hidden)return null;
  const mine=s.players[0];
  if(s.phase==='attack'&&s.active===0)return mine.field.some(c=>s.players.some((y,j)=>j!==0&&!y.eliminated&&Engine.canAttack(c,y,s)))?null:()=>Engine.attack(s,0,[]);
- if(s.phase==='block'&&s.active===1)return mine.field.some(c=>Engine.isCreature(c)&&!c.tapped&&state.attackers.some(id=>{const a=state.players[1].field.find(x=>x.id===id);return a&&Engine.canBlock(c,a);}))?null:()=>Engine.block(s,0,{});
+ if(s.phase==='block'&&s.active===1&&s.players.length===2)return mine.field.some(c=>Engine.isCreature(c)&&!c.tapped&&state.attackers.some(id=>{const a=state.players[1].field.find(x=>x.id===id);return a&&Engine.canBlock(c,a);}))?null:()=>Engine.block(s,0,{});
  if(s.priority!==0||['opening','discard','attack','block'].includes(s.phase))return null;
  // Holding only instants doesn't stop every step: stop when a spell is on the stack, in combat, or in your main phase.
  if([...mine.hand,...mine.commandZone].some(c=>Engine.support(c).ninjutsu&&Engine.ninjutsuChoices(s,0,c).length))return null;

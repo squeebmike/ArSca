@@ -9,7 +9,7 @@ assert(deckLabClient.endsWith(polishClient),'polish runs last, after the table t
 // stack, in combat or in your main phase), and only runs vs the practice opponent.
 assert.match(polishClient,/const playable=mine\.hand\.filter\(c=>canPlay\(c,0,'hand'\)\|\|Engine\.support\(c\)\.pitch&&canPlay\(c,0,'hand',\{alt:'pitch'\}\)\);/);
 assert.match(polishClient,/s\.stack\.length\|\|\['attack-priority','block-priority','first-strike-priority'\]\.includes\(s\.phase\)\|\|s\.active===0&&\['main1','main2'\]\.includes\(s\.phase\)/);
-assert.match(polishClient,/s\.mode!=='bot'/);
+assert.match(polishClient,/!\['bot','remote-rules'\]\.includes\(s\.mode\)/,'auto-pass vs the bot and in online rules rooms, never at the freeform table');
 // Undo pauses auto-pass until the player acts again.
 assert.match(polishClient,/#dl-undo'\)\)autoHold=true/);
 // One-tap casting goes through the same confirmCast checks (payment, target, still playable).
