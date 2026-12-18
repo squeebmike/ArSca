@@ -1954,6 +1954,78 @@ for(const ours of [true,false]){
  }
 }
 
+// Casting graveyard copies preserves the originals and tracks each separate offer.
+{
+ const spell=(name,oracle_text,type_line='Instant')=>({name,type_line,mana_cost:'{0}',oracle_text});
+ const play=(s,p,c,target,opts={})=>{const card=put(s,p,c,'hand');s.priority=p;E.cast(s,p,card.id,target,null,opts);return card;};
+ const resolveStack=s=>{while(s.stack.length&&!s.pending)both(s);};
+ const offer=s=>{assert.equal(s.pending?.mode,'castOffer');return s.pending.card;};
+ const copy=(s,id)=>E.cast(s,0,id,null,null,{offer:true});
+ const shiko=creature('Shiko, Paragon of the Way','{0}',4,4,'Flying, vigilance\nWhen Shiko enters, exile target nonland card with mana value 3 or less from your graveyard. Copy it, then you may cast the copy without paying its mana cost.');
+ {
+  const s=table(),x=s.players[0],card=put(s,0,creature('Archived creature','{2}{G}',2,2),'graveyard');
+  const expensive=put(s,0,{...spell('Expensive','Draw a card.'),mana_cost:'{4}'},'graveyard');
+  play(s,0,shiko);both(s);assert.deepEqual(s.pending.ids,[card.id]);
+  E.targetDone(s,0,card.id);both(s);const id=offer(s);assert.notEqual(id,card.id);
+  copy(s,id);resolveStack(s);
+  assert.ok(x.field.some(c=>c.id===id&&c.token));assert.ok(x.exile.includes(card));assert.ok(x.graveyard.includes(expensive));
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1];
+  const old=put(s,1,spell('Old Trick','Draw a card.'),'graveyard',{graveEntryTurn:s.turn-1});
+  const fresh=put(s,1,{...spell('Fresh Trick','Draw a card.'),mana_cost:'{3}{U}'},'graveyard',{graveEntryTurn:s.turn});
+  const reenact=spell('Reenact the Crime','Exile target nonland card in a graveyard that was put there from anywhere this turn. Copy it. You may cast the copy without paying its mana cost.');
+  assert.throws(()=>play(s,0,reenact,old.id),/target/i);
+  play(s,0,reenact,fresh.id);both(s);const id=offer(s);
+  E.lookDone(s,0,[]);assert.ok(foe.exile.includes(fresh));assert.ok(!x.exile.some(c=>c.id===id));
+ }
+ {
+  const s=table(),x=s.players[0],original=put(s,0,spell('Memory','Draw a card.'),'graveyard');
+  const diversity=spell('Infinite Diversity','Federation — Exile target instant or sorcery card from your graveyard. Copy that card X times, where X is the number of creature types among non-Borg creatures you control. You may cast the copies without paying their mana costs. Exile Infinite Diversity.','Sorcery');
+  put(s,0,creature('Human Scout','{0}',2,2,'','Creature — Human Scout'));
+  put(s,0,creature('Another Scout','{0}',2,2,'','Creature — Scout'));
+  put(s,0,creature('Borg Wizard','{0}',2,2,'','Creature — Borg Wizard'));
+  const before=x.hand.length,card=play(s,0,diversity,original.id);both(s);
+  const first=offer(s);copy(s,first);const second=offer(s);assert.notEqual(first,second);
+  E.lookDone(s,0,[]);resolveStack(s);
+  assert.equal(x.hand.length,before+1);assert.ok(x.exile.includes(card));assert.ok(x.exile.includes(original));
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1],before=foe.life;
+  const ark=put(s,0,spell('Ark of Hunger','Whenever one or more cards leave your graveyard, this artifact deals 1 damage to each opponent and you gain 1 life.\n{T}: Mill a card. You may play that card this turn.','Artifact'));
+  const previouslyMilled=put(s,0,forest,'graveyard'),land=put(s,0,mountain,'library');
+  x.library=[land,...x.library.filter(c=>c!==land)];
+  E.activate(s,0,ark.id,0);resolveStack(s);
+  assert.ok(E.canPlayGraveLand(s,0,land));assert.ok(!E.canPlayGraveLand(s,0,previouslyMilled));
+  E.land(s,0,land.id);resolveStack(s);assert.equal(foe.life,before-1);
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1],top=put(s,0,forest,'library');
+  x.library=[top,...x.library.filter(c=>c!==top)];
+  const permanent=put(s,1,elf());
+  const suspend=spell('Suspend Aggression','Exile target nonland permanent and the top card of your library. For each of those cards, its owner may play it until the end of their next turn.');
+  play(s,0,suspend,permanent.id);resolveStack(s);
+  assert.ok(x.exile.includes(top)&&E.impulsePlayable(s,top,0));
+  assert.ok(foe.exile.includes(permanent)&&E.impulsePlayable(s,permanent,1));assert.ok(!E.impulsePlayable(s,permanent,0));
+ }
+ {
+  const s=table(),x=s.players[0],foe=s.players[1],other=put(s,1,{...spell('Foreign Spell','Draw a card.'),mana_cost:'{U}'},'graveyard');
+  const nita=put(s,0,creature('Nita, Forum Conciliator','{0}',2,2,"Whenever you cast a spell you don't own, put a +1/+1 counter on each creature you control.\n{2}, Sacrifice another creature: Exile target instant or sorcery card from an opponent's graveyard. You may cast it this turn, and mana of any type can be spent to cast that spell. If that spell would be put into a graveyard, exile it instead. Activate only as a sorcery."));
+  const fodder=put(s,0,elf());lands(s,0,mountain,3);
+  E.activate(s,0,nita.id,0,other.id,null,fodder.id);resolveStack(s);assert.ok(foe.exile.includes(other));
+  E.cast(s,0,other.id);resolveStack(s);
+  assert.equal(nita.counters['+1/+1'],1);assert.ok(foe.exile.includes(other));assert.ok(!E.impulsePlayable(s,other,0));
+ }
+ {
+  const s=table(),x=s.players[0],foe=put(s,1,elf('Defender',3,1));
+  lands(s,0,mountain,1);
+  const epiphany={...spell('End-Blaze Epiphany','End-Blaze Epiphany deals X damage to target creature. When that creature dies this turn, exile a number of cards from the top of your library equal to its power, then choose a card exiled this way. Until the end of your next turn, you may play that card.'),mana_cost:'{X}'};
+  play(s,0,epiphany,foe.id,{x:1});resolveStack(s);
+  assert.equal(x.exile.length,3);assert.equal(s.pending.ids.length,3);
+  const chosen=s.pending.ids[1];E.lookDone(s,0,[chosen]);assert.deepEqual(x.exile.filter(c=>E.impulsePlayable(s,c,0)).map(c=>c.id),[chosen]);
+ }
+}
+
 // Cast watchers distinguish a spell's caster from their controller and count the right spells.
 {
  const s=table(),human=s.players[0],foe=s.players[1];
