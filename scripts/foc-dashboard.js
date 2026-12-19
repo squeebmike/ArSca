@@ -1229,7 +1229,7 @@ async function openEbayPresaleReview(skuId,opts){
       // cleanly (see renderEbayDescriptionTemplate's [[...]] handling)
       // instead of showing a "CHOOSE YOUR COVER" section with one option.
       var singleBook=focEbayBookName(preview.baseTitle||preview.title,'');
-      var tokens={title:preview.baseTitle||preview.title.replace(/ - PRESALE$/,''),bookName:singleBook,seoLine:focEbaySeoLine({bookName:singleBook,publisher:asp.Publisher,releaseDate:preview.onSaleLabel,variant:preview.variantLabel,coverArtist:asp['Cover Artist'],writer:asp.Writer}),category:'Comic',price:preview.price,upc:preview.upc,
+      var tokens={title:preview.baseTitle||preview.title.replace(/ - PRESALE$/,''),bookName:singleBook,intro:focEbayIntro({bookName:singleBook,publisher:asp.Publisher,releaseDate:preview.onSaleLabel,variant:preview.variantLabel,coverArtist:asp['Cover Artist'],writer:asp.Writer,artist:asp.Artist}),seoLine:focEbaySeoLine({bookName:singleBook,publisher:asp.Publisher,releaseDate:preview.onSaleLabel,variant:preview.variantLabel,coverArtist:asp['Cover Artist'],writer:asp.Writer}),category:'Comic',price:preview.price,upc:preview.upc,
         variant:preview.variantLabel||'',releaseDate:preview.onSaleLabel||'',shippingLine:presaleShippingLine,coverChoices:'',
         publisher:asp.Publisher||'',writer:asp.Writer||'',artist:asp.Artist||'',coverArtist:asp['Cover Artist']||'',
         synopsis:preview.synopsis||'',condition:'New',quantity:'1'};
@@ -1471,11 +1471,11 @@ async function openFamilyEbayGroupReview(familyId,opts){
       // 8-cover bundle stays comfortably under the cap alongside the rest
       // of the template's fixed content.
       var coverChoices=eligibleCoverList.length>1?(isHtmlTemplate
-        ? '<ul style="margin:4px 0 0;padding-left:18px">'+eligibleCoverList.slice().sort(function(a,b){return String(a.variantLabel||'').localeCompare(String(b.variantLabel||''),undefined,{numeric:true});}).map(function(c){return '<li><b>'+esc(c.variantLabel)+'</b>'+(c.coverArtist?' -- '+esc(c.coverArtist):'')+'</li>';}).join('')+'</ul>'
+        ? '<ul style="margin:4px 0 0;padding-left:18px">'+eligibleCoverList.slice().sort(function(a,b){return String(a.variantLabel||'').localeCompare(String(b.variantLabel||''),undefined,{numeric:true});}).map(function(c){return '<li><b>'+esc(c.variantLabel)+'</b>'+(c.coverArtist&&String(c.variantLabel||'').toLowerCase().indexOf(String(c.coverArtist).toLowerCase())<0?' -- '+esc(c.coverArtist):'')+'</li>';}).join('')+'</ul>'
         : eligibleCoverList.map(function(c){return '- '+c.variantLabel+(c.coverArtist?' (cover art by '+c.coverArtist+')':'');}).join('\n')
       ):'';
       var groupBook=focEbayBookName(preview.familyTitle||preview.title,preview.issueNumber);
-      var tokens={title:preview.title.replace(/ - PRESALE$/,''),bookName:groupBook,seoLine:focEbaySeoLine({bookName:groupBook,publisher:asp.Publisher,releaseDate:preview.onSaleLabel,covers:eligibleCoverList,coverArtist:asp['Cover Artist'],writer:asp.Writer}),category:'Comic',price:'',upc:'',
+      var tokens={title:preview.title.replace(/ - PRESALE$/,''),bookName:groupBook,intro:focEbayIntro({bookName:groupBook,publisher:asp.Publisher,releaseDate:preview.onSaleLabel,covers:eligibleCoverList,coverArtist:asp['Cover Artist'],writer:asp.Writer,artist:asp.Artist}),seoLine:focEbaySeoLine({bookName:groupBook,publisher:asp.Publisher,releaseDate:preview.onSaleLabel,covers:eligibleCoverList,coverArtist:asp['Cover Artist'],writer:asp.Writer}),category:'Comic',price:'',upc:'',
         variant:'',releaseDate:preview.onSaleLabel||'',shippingLine:presaleShippingLine,coverChoices:coverChoices,
         publisher:asp.Publisher||'',writer:asp.Writer||'',artist:asp.Artist||'',coverArtist:asp['Cover Artist']||'',
         synopsis:preview.synopsis||'',condition:'New',quantity:'1'};
@@ -1948,6 +1948,27 @@ function focEbaySeoLine(o){
     'new comic book presale'
   ];
   return parts.filter(Boolean).join(' · ');
+}
+// Store ask (2026-12-19): no "Search terms:" box -- the words people search go into the description's own
+// sentences instead. One short opening paragraph built only from data on file: the book, publisher and year,
+// which covers (letters, ratios) and whose cover art, writer and artist. The presale sentence is its own line so
+// the in-stock switch can take it out (comicPresaleToInStockDescription).
+function focEbayList(a){a=(a||[]).filter(Boolean);return a.length<3?a.join(' and '):a.slice(0,-1).join(', ')+' and '+a[a.length-1];}
+function focEbayIntro(o){
+  o=o||{};
+  var book=String(o.bookName||'').trim();if(!book)return '';
+  var pub=String(o.publisher||'').trim(),year=(String(o.releaseDate||'').match(/\b(20\d\d)\b/)||[])[1]||'';
+  var pubText=pub?(/comics$/i.test(pub)?pub:pub+' Comics'):'';
+  var letters=focEbayCoverLetters(o.covers),ratios=focEbayRatios(o.covers);
+  var artists=[];
+  (o.covers&&o.covers.length?o.covers:[{coverArtist:o.coverArtist}]).forEach(function(c){String(c&&c.coverArtist||'').split(/\s*,\s*|\s*&\s*/).forEach(function(a){a=a.trim();if(a&&artists.indexOf(a)<0)artists.push(a);});});
+  var out=[esc(book)+([pubText,year].filter(Boolean).length?' ('+esc([pubText,year].filter(Boolean).join(', '))+')':'')+' -- brand-new, unread comic book.'];
+  if(letters.length>1)out.push('Pick from the Cover '+esc(focEbayList(letters))+' variants'+(ratios.length?', including the '+esc(focEbayList(ratios))+' ratio variant'+(ratios.length>1?'s':''):'')+(artists.length?', with cover art by '+esc(focEbayList(artists.slice(0,6))):'')+'.');
+  else if(o.variant||artists.length)out.push('This is the '+esc(o.variant||'cover')+(artists.length?' with cover art by '+esc(focEbayList(artists)):'')+'.');
+  var credits=[o.writer?'written by '+esc(String(o.writer).split(/\s*,\s*/).slice(0,2).join(' & ')):'',o.artist?'art by '+esc(String(o.artist).split(/\s*,\s*/).slice(0,2).join(' & ')):''].filter(Boolean);
+  if(credits.length)out.push(credits.join(', ').replace(/^./,function(c){return c.toUpperCase();})+'.');
+  out.push('Comic book presale -- ships on release day.');
+  return out.join(' ');
 }
 // A shared multi-cover listing's title: the book, publisher and year, then which covers and ratios are in it --
 // the words people actually search ("Cover A B C", "1:25 variant") -- always ending in " - PRESALE" (eBay's

@@ -3811,7 +3811,9 @@ function comicPresaleToInStockDescription(description) {
     // the FOC screens' newer shipping lines (2026-12-19), plain or as their own check-marked rows
     .replace(/Ships as soon as it arrives from our distributor on release day\./g, COMIC_IN_STOCK_SHIPPING)
     .replace(/<div style="margin-top:4px">&#10003; If the publisher moves the date, it ships the day it comes in\.<\/div>/g, '')
-    .replace(/\s*If the publisher moves the date, it ships the day it comes in\./g, '');
+    .replace(/\s*If the publisher moves the date, it ships the day it comes in\./g, '')
+    // the FOC screens' opening paragraph ends on its own presale sentence
+    .replace(/\s*Comic book presale -- ships on release day\./g, '');
   if (!isHtml) d = d.replace(/\n{3,}/g, '\n\n');
   return withComicListingNotices(d.trim(), { presale: false });
 }
