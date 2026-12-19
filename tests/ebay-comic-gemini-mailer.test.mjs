@@ -50,7 +50,7 @@ assert.equal(COMIC_GEMINI_MAILER.dimHeight, 1.25);
   assert.doesNotMatch(withComicListingNotices('In stock.', {}), /PRESALE/, 'an in-stock comic is never called a presale');
   const html = withComicListingNotices('<h2>Saga #1</h2><p>Story.</p>', { presale:true, onSaleLabel:'November 5, 2026' });
   assert.match(html, /<div style="[^"]*background:#ffd166[^"]*">PRESALE -- [^<]*<\/div>$/, 'an HTML template gets the notice as a PRESALE bar at the bottom');
-  assert.match(html, /<p>Bagged &amp; boarded and shipped in a Gemini mailer\.<\/p><div style/);
+  assert.match(html, /<b style=\"color:#c391ff\">SHIPPING<\/b> &#10003; Bagged &amp; boarded and shipped in a Gemini mailer\.<\/div><div style/, 'the fallback shipping line is a styled box, not a bare line');
   const long = withComicListingNotices('word '.repeat(1200), { presale:true, onSaleLabel:'November 5, 2026' });
   assert.ok(long.length <= 4000, 'stays inside eBay\'s 4000-character limit');
   assert.match(long, /PRESALE -- [^\n]*$/); assert.match(long, /Gemini mailer\.\n\nPRESALE/, 'both notices survive a long description');
@@ -60,7 +60,7 @@ assert.equal(COMIC_GEMINI_MAILER.dimHeight, 1.25);
 {
   const template = '<div>THE MANA POCKET</div><div style="background:#171717;color:#fff"><div style="color:#c391ff;font-weight:900">FAST, SECURE SHIPPING</div>\nWe pack every comic to arrive protected. For presale comics, orders ship once…</div><div>Questions before ordering?</div>';
   const out = withComicListingNotices(template, { presale:true, onSaleLabel:'December 2, 2026' });
-  assert.match(out, /FAST, SECURE SHIPPING<\/div>\nBagged &amp; boarded and shipped in a Gemini mailer\. \nWe pack every comic/, 'the Gemini line goes in the shipping section, not at the bottom');
+  assert.match(out, /FAST, SECURE SHIPPING<\/div>\s*Bagged &amp; boarded and shipped in a Gemini mailer\.\s+We pack every comic/, 'the Gemini line goes in the shipping section, not at the bottom');
   assert.doesNotMatch(out, /Questions before ordering\?<\/div><p>Bagged/, 'and not again at the bottom');
   assert.match(out, /Questions before ordering\?<\/div><div style="[^"]*background:#ffd166[^"]*">PRESALE -- [^<]*<\/div>$/, 'the PRESALE bar goes at the very bottom, and the lower-case "presale comics" sentence alone doesn\'t stop it');
   const rerun = out.replace(/<div style="max-width:760px;margin:[^"]*background:#ffd166;[^"]*">[^<]*<\/div>/g, '');

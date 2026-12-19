@@ -28,10 +28,17 @@ const { toInStock } = new Function([
     + '<div style="max-width:760px;margin:8px auto 0;background:#ffd166;color:#171717;border:2px solid #171717;padding:12px 16px">PRESALE -- This comic has not been released yet. Expected release/ship date: December 2, 2026. Your order ships once it arrives from our distributor.</div>';
   const out = toInStock(presale);
   assert.doesNotMatch(out, /PRESALE|presale|not been released|release dates may change/, 'nothing still calls it a presale');
-  assert.match(out, /Gemini mailer\.\n\nIn stock and ships within 1 business day with tracking\./, 'the shipping section says it ships now');
+  assert.match(out, /Gemini mailer\.\s+In stock and ships within 1 business day with tracking\./, 'the shipping section says it ships now');
   assert.match(out, /THE MANA POCKET<\/div><div>Saga #1<\/div>/, 'the rest of the store\'s template is untouched');
   assert.match(out, /Release Date: December 2, 2026/, 'the (now past) release date stays as a plain fact');
   assert.equal((out.match(/Gemini mailer/g) || []).length, 1, 'the Gemini line isn\'t added twice');
+}
+// The FOC screens' newer check-marked shipping rows (2026-12-19).
+{
+  const presale = '<div><div style="background:#171717;color:#fff"><div style="color:#8dff2a">FAST, SAFE SHIPPING</div><div style="margin-top:4px">&#10003; Bagged &amp; boarded and shipped in a Gemini mailer.</div><div style="margin-top:4px">&#10003; Ships as soon as it arrives from our distributor on release day.</div><div style="margin-top:4px">&#10003; If the publisher moves the date, it ships the day it comes in.</div></div></div>';
+  const out = toInStock(presale);
+  assert.match(out, /&#10003; In stock and ships within 1 business day with tracking\.<\/div><\/div><\/div>$/, 'the release-day row now says it ships now');
+  assert.doesNotMatch(out, /release day|publisher moves the date/, 'no presale shipping rows left');
 }
 
 // The default description (no store template), as eBay stores it.

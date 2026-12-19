@@ -43,4 +43,17 @@ assert.match(worker, /const memberSkuIds = pickedIds\.length >= 2 \? pickedIds :
 assert.match(worker, /focBundleSkuIds: v\.skuId \? undefined : \(v\.memberSkuIds \|\|/);
 const { focBundleDefaultLabel } = new Function(grab(worker, 'focBundleDefaultLabel') + '\nreturn { focBundleDefaultLabel };')();
 assert.equal(focBundleDefaultLabel(['Cover A', 'Cover B', 'Cover D']), 'Cover Bundle (A, B & D, 3 Books)');
+// Lunar's labels say "Cvr A Nick Dragotta" (store, 2026-12-19): read as cover A, same as "Cover A".
+assert.equal(focBundleLetter('Cvr A Nick Dragotta'), 'A');
+assert.equal(focBundleLetter('Cvr D 1:25 Dike Ruan'), 'D');
+assert.equal(focBundleLabelFor([{ variantLabel: 'Cvr A Nick Dragotta' }, { variantLabel: 'Cvr B Dike Ruan Card Stock' }, { variantLabel: 'Cvr E Nick Dragotta Foil' }]), 'Cover Bundle (A, B & E, 3 Books)');
+assert.equal(focBundleDefaultLabel(['Cvr A Nick Dragotta', 'Cvr C Gabriele Dell Otto']), 'Cover Bundle (A & C, 2 Books)');
+// Covers on our own server load straight (the relay can't fetch its own server); others go through the relay.
+const { focBundleImageUrl } = new Function('WORKER', [grab(dash, 'focBundleOwnHost'), grab(dash, 'focBundleImageUrl')].join('\n') + '\nreturn { focBundleImageUrl };')('https://still-resonance-4f87.swarnerauto.workers.dev');
+assert.equal(focBundleImageUrl('https://still-resonance-4f87.swarnerauto.workers.dev/foc/lunar-cover/1226DC0012.jpg'), 'https://still-resonance-4f87.swarnerauto.workers.dev/foc/lunar-cover/1226DC0012.jpg');
+assert.match(focBundleImageUrl('https://images.penguinrandomhouse.com/cover/x'), /\/card-image\?url=https%3A%2F%2Fimages\.penguinrandomhouse\.com/);
+assert.match(dash, /if\(!img&&first!==url&&\/\^https:\/i\.test\(url\)\)img=await focLoadOneImage\(url\);/, 'falls back to loading straight');
+assert.match(dash, /focLoadCoverImage\(c\.imageUrl\|\|c\.comingSoonUrl\|\|focGenericComingSoonUrl\(\)\)/);
+assert.match(dash, /function focGenericComingSoonUrl\(\)\{[^\n]*\/foc\/cover-coming-soon\.jpg/);
+assert.match(dash, /while\(fs>18&&g\.measureText\(cap\)\.width>cw\)/, 'labels shrink to fit under their cover');
 console.log('foc-ebay-bundle-picker ok');

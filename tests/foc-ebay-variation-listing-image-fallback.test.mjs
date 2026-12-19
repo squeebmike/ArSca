@@ -70,9 +70,11 @@ assert.match(createGroupBody, /imageUrl: v\.imageUrl \|\| b\.imageUrl,\s*\n\s*im
 // clear flag when one is missing/being borrowed) so the store sees this
 // before publishing, not just discovers it after an eBay error -- and must
 // explain the bundle's image/title behavior inline.
-assert.match(focDash, /var anyCoverImg=\(preview\.covers\|\|\[\]\)\.find\(function\(c\)\{return c\.imageUrl;\}\);/, 'the review modal must resolve a fallback thumbnail the same way the server does');
+// Store ask: a cover with no art shows the Mana Pocket "cover art coming soon" picture, never another cover's art.
+assert.match(focDash, /var thumbUrl=c\.imageUrl\|\|c\.comingSoonUrl\|\|focGenericComingSoonUrl\(\);/, 'the review modal must show the coming-soon picture the server publishes for a cover with no art');
+assert.doesNotMatch(focDash, /anyCoverImg/, 'no borrowing another cover\'s art in the review modal');
 assert.match(focDash, /NO COVER ART/, 'a cover with truly no image anywhere must show a clear flag, not a silently blank thumbnail');
-assert.match(focDash, /borrowing another cover\\'s photo -- add its own cover art later/, 'a cover borrowing a sibling\'s photo must say so explicitly, not look identical to one with its own real art');
+assert.match(focDash, /no cover art yet -- shows the Mana Pocket "cover art coming soon" picture until it arrives/, 'a cover with no art must say so explicitly');
 // Store request: "i need a main image and a bundle image able to upload
 // here" -- the bundle now gets its own dedicated upload, so the inline
 // copy explaining its image behavior changed to describe that instead of

@@ -45,9 +45,9 @@ assert.ok(fromDashboard.length > 4000, 'the case from the report: over eBay\'s c
   assert.ok(out.length <= 4000, 'fits eBay');
   assert.ok(out.endsWith(comicPresaleBannerHtml(label)), 'the yellow bar arrives whole, with the date, at the very bottom');
   assert.match(out, /Expected release\/ship date: November 25, 2026\./);
-  assert.match(out, /FAST, SECURE SHIPPING<\/div>\nWe pack every comic to arrive protected\. Bagged &amp; boarded and shipped in a Gemini mailer\./, 'the shipping section stays whole');
+  assert.match(out, /FAST, SECURE SHIPPING<\/div>\s*We pack every comic to arrive protected\. Bagged &amp; boarded and shipped in a Gemini mailer\./, 'the shipping section stays whole');
   assert.equal((out.match(/Gemini/g) || []).length, 1, 'no extra Gemini line at the bottom');
-  assert.match(out, /needing a bigger shelf\.<\/div>\n<\/div>\n?<div style="max-width:760px;margin:8px auto 0;background:#ffd166/, 'the tagline is kept, the bar right after it');
+  assert.match(out, /needing a bigger shelf\.<\/div>\s*<\/div>\s*<div style="max-width:760px;margin:8px auto 0;background:#ffd166/, 'the tagline is kept, the bar right after it');
   const syn = out.match(/SYNOPSIS<\/div>([^<]*)<\/div>/)[1];
   assert.ok(syn.length < synopsis.length && synopsis.startsWith(syn), 'the synopsis is what got shortened');
   assert.match(syn, /conquest\.$/, 'ending on a whole sentence');
@@ -96,5 +96,5 @@ assert.doesNotMatch(worker, /body\.description\.trim\(\)\.substring\(0, 4000\)/)
 assert.equal((worker.match(/body\.description\.trim\(\)\.substring\(0, 20000\)/g) || []).length, 2);
 // A multi-cover listing's cover list is HTML for an HTML template, and goes
 // above the bar (withComicListingNotices moves the bar to the end).
-assert.match(worker, /const coversListPart = \/<\\\/\?\[a-z\]\[\\s\\S\]\*>\/i\.test\(descriptionBase\)/);
+assert.match(worker, /const coversListPart = coversAlreadyListed \? '' : \/<\\\/\?\[a-z\]\[\\s\\S\]\*>\/i\.test\(descriptionBase\)/);
 console.log('Presale bar survives the length cap checks passed');
