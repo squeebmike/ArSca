@@ -44,7 +44,8 @@ assert.match(api.resolveEbayShippingLine('Comic', true, false, false, ''), /^Bag
 assert.match(dashboard, /\? \[isComic \? COMIC_GEMINI_LINE : '', 'For presale comics, orders ship promptly/, 'a presale comic\'s {shippingLine} says bagged & boarded / Gemini too');
 assert.match(dashboard, /const bodyText = comicPresaleLabel === null \? renderedBodyText : withComicPresaleBanner\(renderedBodyText, comicPresaleLabel\);/, 'the listing form\'s description opens with the PRESALE banner for a presale comic');
 assert.match(dashboard, /if\(fields\.comicPresaleLabel !== null && fields\.comicPresaleLabel !== undefined\) bodyText = withComicPresaleBanner\(bodyText, fields\.comicPresaleLabel\);/, 'the AI button keeps the banner');
-assert.equal((foc.match(/var presaleShippingLine=\[\(typeof COMIC_GEMINI_LINE!=='undefined'\?COMIC_GEMINI_LINE:'Bagged & boarded and shipped in a Gemini mailer\.'\),'For presale comics/g) || []).length, 2, 'both FOC review screens say bagged & boarded / Gemini');
+assert.equal((foc.match(/var presaleShippingLine=focEbayShippingLine\(isHtmlTemplate\);/g) || []).length, 2, 'both FOC review screens say bagged & boarded / Gemini');
+assert.match(foc, /function focEbayShippingLine\(isHtml\)\{\s*var lines=\[\(typeof COMIC_GEMINI_LINE!=='undefined'\?COMIC_GEMINI_LINE:'Bagged & boarded and shipped in a Gemini mailer\.'\)/, 'the shipping lines start with bagged & boarded / Gemini');
 assert.equal((foc.match(/var templateAlreadyDisclosesPresale=\/\\bPRESALE\\b\/\.test\(renderedBody\);/g) || []).length, 2, 'both FOC review screens add the PRESALE banner unless the template has its own');
 assert.equal((foc.match(/typeof comicPresaleBannerHtml==='function'\?comicPresaleBannerHtml\(preview\.onSaleLabel\|\|''\)/g) || []).length, 2, 'an HTML template gets the styled banner on the FOC screens');
 

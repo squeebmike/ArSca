@@ -271,7 +271,7 @@ const CARD_IMAGE_HOSTS = ['pokemontcg.io', 'scryfall.io', 'scryfall.com', 'tcgpl
   'penguinrandomhouse.com', 'lunardistribution.com', 'metron.cloud', 'comicvine.gamespot.com'];
 // "Cover Bundle (A, B & D, 3 Books)" from the covers in a bundle -- the letter of each "Cover X ..." label.
 function focBundleDefaultLabel(labels = []) {
-  const letters = labels.map(l => (String(l || '').match(/\bCover\s+([A-Z]{1,2}\d?)\b/i) || [])[1]).filter(Boolean).map(x => x.toUpperCase());
+  const letters = labels.map(l => (String(l || '').match(/\b(?:Cover|Cvr)\.?\s+([A-Z]{1,2}\d?)\b/i) || [])[1]).filter(Boolean).map(x => x.toUpperCase());
   const n = labels.length;
   if (letters.length !== n || !n) return `All Covers Bundle (${n} Books)`.substring(0, 60);
   const list = letters.length > 1 ? letters.slice(0, -1).join(', ') + ' & ' + letters[letters.length - 1] : letters[0];
@@ -3723,6 +3723,11 @@ function withComicListingNotices(description, { presale = false, onSaleLabel = '
   // A store template can be HTML; the notices then go in as HTML.
   const isHtml = /<\/?[a-z][\s\S]*>/i.test(body);
   const escape = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  // Store report (2026-12-19): a long synopsis pushed the store template's
+  // last sections (why-it-belongs, shipping) past eBay's 4000 characters and
+  // they were cut. The template's own line breaks and indents between tags
+  // count against the cap but show nothing on eBay, so they go first.
+  if (isHtml) body = body.replace(/>[ \t]*\n\s*</g, '><').replace(/[ \t]*\n\s*/g, ' ');
   // A yellow bar already in the description is taken out and put back at
   // the very end, after any shortening, so it always arrives whole.
   let keptBar = '';
@@ -3751,7 +3756,9 @@ function withComicListingNotices(description, { presale = false, onSaleLabel = '
       const at = shippingHeading.index + shippingHeading[0].length;
       body = body.slice(0, at) + '\n' + escape(COMIC_SHIPPING_NOTE) + ' ' + body.slice(at);
     } else {
-      tail = isHtml ? `<p>${escape(COMIC_SHIPPING_NOTE)}</p>` : COMIC_SHIPPING_NOTE;
+      // Store report: the bare line under the listing "looks like shit" --
+      // it now matches the template's dark shipping box.
+      tail = isHtml ? `<div style="max-width:760px;margin:8px auto 0;background:#171717;color:#fff;padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;box-sizing:border-box"><b style="color:#c391ff">SHIPPING</b> &#10003; ${escape(COMIC_SHIPPING_NOTE)}</div>` : COMIC_SHIPPING_NOTE;
     }
   }
   // eBay caps a description at 4000 characters -- the notices always fit.
@@ -3800,7 +3807,11 @@ function comicPresaleToInStockDescription(description) {
     .replace(/^Expected on-sale\/ship date:[^\n]*(?:\n+|$)/gm, '')
     // the template's {shippingLine} presale wording
     .replace(/For presale comics, orders ship promptly once the title reaches its official release date and inventory has been received from our distributor\./g, COMIC_IN_STOCK_SHIPPING)
-    .replace(/\s*Publisher and distributor release dates may change\. If a presale title is delayed, your order will ship as soon as the book becomes available\./g, '');
+    .replace(/\s*Publisher and distributor release dates may change\. If a presale title is delayed, your order will ship as soon as the book becomes available\./g, '')
+    // the FOC screens' newer shipping lines (2026-12-19), plain or as their own check-marked rows
+    .replace(/Ships as soon as it arrives from our distributor on release day\./g, COMIC_IN_STOCK_SHIPPING)
+    .replace(/<div style="margin-top:4px">&#10003; If the publisher moves the date, it ships the day it comes in\.<\/div>/g, '')
+    .replace(/\s*If the publisher moves the date, it ships the day it comes in\./g, '');
   if (!isHtml) d = d.replace(/\n{3,}/g, '\n\n');
   return withComicListingNotices(d.trim(), { presale: false });
 }
@@ -7319,7 +7330,13 @@ async function routeRequest(request, env, ctx) {
         + (bundleVariant ? `\n\nAlso available as a bundle: ${bundleVariant.label} -- $${bundleVariant.price} (${(bundleVariant.memberSkuIds || []).length && bundleVariant.memberSkuIds.length < realCovers.length ? realCovers.filter(v => bundleVariant.memberSkuIds.includes(v.skuId)).map(v => v.label).join(', ') + ' together' : 'all ' + realCovers.length + ' covers together'}).` : '');
       // An HTML template gets the cover list as HTML (plain newlines collapse
       // into one line on eBay).
-      const coversListPart = /<\/?[a-z][\s\S]*>/i.test(descriptionBase)
+      // Store report (2026-12-19): the store template already has its own
+      // CHOOSE YOUR COVER list naming every cover -- repeating them here cost
+      // ~500 of eBay's 4000 characters and pushed the shipping section off.
+      const plainLabel = t => String(t || '').replace(/&amp;/g, '&').replace(/\b(?:Ratio|Variant)\b/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+      const descriptionText = plainLabel(descriptionBase.replace(/<[^>]*>/g, ' '));
+      const coversAlreadyListed = /<\/?[a-z][\s\S]*>/i.test(descriptionBase) && /CHOOSE YOUR COVER/i.test(descriptionBase) && realCovers.every(v => descriptionText.includes(plainLabel(v.label)));
+      const coversListPart = coversAlreadyListed ? '' : /<\/?[a-z][\s\S]*>/i.test(descriptionBase)
         ? '<div style="max-width:760px;margin:8px auto 0;font-family:Arial,Helvetica,sans-serif;font-size:13px">' + coversListText.replace(/&/g, '&amp;').replace(/</g, '&lt;').split(/\n{2,}/).map(p => '<p>' + p.replace(/\n/g, '<br>') + '</p>').join('') + '</div>'
         : coversListText;
       const description = withComicListingNotices([descriptionBase, coversListPart].filter(Boolean).join(/<\/?[a-z][\s\S]*>/i.test(descriptionBase) ? '' : '\n\n'), { presale: true, onSaleLabel: defaults.onSaleLabel });

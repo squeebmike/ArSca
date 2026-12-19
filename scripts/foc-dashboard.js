@@ -1222,13 +1222,14 @@ async function openEbayPresaleReview(skuId,opts){
     var customTemplate=templates.Comic||templates.default||'';
     if(customTemplate&&typeof renderEbayDescriptionTemplate==='function'){
       var isHtmlTemplate=/<\/?[a-z][\s\S]*>/i.test(customTemplate);
-      var presaleShippingLine=[(typeof COMIC_GEMINI_LINE!=='undefined'?COMIC_GEMINI_LINE:'Bagged & boarded and shipped in a Gemini mailer.'),'For presale comics, orders ship promptly once the title reaches its official release date and inventory has been received from our distributor.',preview.onSaleLabel?('Release Date: '+preview.onSaleLabel+'.'):'','Publisher and distributor release dates may change. If a presale title is delayed, your order will ship as soon as the book becomes available.'].filter(Boolean).join('\n\n');
+      var presaleShippingLine=focEbayShippingLine(isHtmlTemplate);
       // Single-cover listing has no dropdown of covers to choose from, so
       // there's nothing to offer here -- an empty token lets a shared
       // template's "[[...{coverChoices}...]]" cover-picker section vanish
       // cleanly (see renderEbayDescriptionTemplate's [[...]] handling)
       // instead of showing a "CHOOSE YOUR COVER" section with one option.
-      var tokens={title:preview.baseTitle||preview.title.replace(/ - PRESALE$/,''),category:'Comic',price:preview.price,upc:preview.upc,
+      var singleBook=focEbayBookName(preview.baseTitle||preview.title,'');
+      var tokens={title:preview.baseTitle||preview.title.replace(/ - PRESALE$/,''),bookName:singleBook,seoLine:focEbaySeoLine({bookName:singleBook,publisher:asp.Publisher,releaseDate:preview.onSaleLabel,variant:preview.variantLabel,coverArtist:asp['Cover Artist'],writer:asp.Writer}),category:'Comic',price:preview.price,upc:preview.upc,
         variant:preview.variantLabel||'',releaseDate:preview.onSaleLabel||'',shippingLine:presaleShippingLine,coverChoices:'',
         publisher:asp.Publisher||'',writer:asp.Writer||'',artist:asp.Artist||'',coverArtist:asp['Cover Artist']||'',
         synopsis:preview.synopsis||'',condition:'New',quantity:'1'};
@@ -1437,6 +1438,7 @@ async function openFamilyEbayGroupReview(familyId,opts){
   var lastShipPolicyId='';try{lastShipPolicyId=localStorage.getItem('foc_ebay_last_ship_policy_id')||'';}catch(e){}
   if(lastShipPolicyId&&!shipPolicies.some(function(p){return String(p.id)===lastShipPolicyId;}))lastShipPolicyId='';
   var lastStoreCategory='Comic Books';try{lastStoreCategory=localStorage.getItem('foc_ebay_last_store_category')||'Comic Books';}catch(e){}
+  if(preview.title)preview.title=focGroupSeoTitle(preview.title,{releaseDate:preview.onSaleLabel,covers:(preview.covers||[]).filter(function(c){return c.eligible;})});
   var asp=preview.customAspects||{};
   // Store report: "it didn't take my template with the html to do the
   // themed listing" -- openEbayPresaleReview (single-cover) already
@@ -1453,7 +1455,7 @@ async function openFamilyEbayGroupReview(familyId,opts){
     var customTemplate=templates.Comic||templates.default||'';
     if(customTemplate&&typeof renderEbayDescriptionTemplate==='function'){
       var isHtmlTemplate=/<\/?[a-z][\s\S]*>/i.test(customTemplate);
-      var presaleShippingLine=[(typeof COMIC_GEMINI_LINE!=='undefined'?COMIC_GEMINI_LINE:'Bagged & boarded and shipped in a Gemini mailer.'),'For presale comics, orders ship promptly once the title reaches its official release date and inventory has been received from our distributor.',preview.onSaleLabel?('Release Date: '+preview.onSaleLabel+'.'):'','Publisher and distributor release dates may change. If a presale title is delayed, your order will ship as soon as the book becomes available.'].filter(Boolean).join('\n\n');
+      var presaleShippingLine=focEbayShippingLine(isHtmlTemplate);
       // Real per-cover data (not fabricated) for a template's own "choose
       // your cover" section -- every eligible cover a buyer will actually
       // see in this listing's real eBay dropdown, same eligible-only list
@@ -1469,10 +1471,11 @@ async function openFamilyEbayGroupReview(familyId,opts){
       // 8-cover bundle stays comfortably under the cap alongside the rest
       // of the template's fixed content.
       var coverChoices=eligibleCoverList.length>1?(isHtmlTemplate
-        ? '<ul style="margin:4px 0 0;padding-left:18px">'+eligibleCoverList.map(function(c){return '<li><b>'+esc(c.variantLabel)+'</b>'+(c.coverArtist?' -- '+esc(c.coverArtist):'')+'</li>';}).join('')+'</ul>'
+        ? '<ul style="margin:4px 0 0;padding-left:18px">'+eligibleCoverList.slice().sort(function(a,b){return String(a.variantLabel||'').localeCompare(String(b.variantLabel||''),undefined,{numeric:true});}).map(function(c){return '<li><b>'+esc(c.variantLabel)+'</b>'+(c.coverArtist?' -- '+esc(c.coverArtist):'')+'</li>';}).join('')+'</ul>'
         : eligibleCoverList.map(function(c){return '- '+c.variantLabel+(c.coverArtist?' (cover art by '+c.coverArtist+')':'');}).join('\n')
       ):'';
-      var tokens={title:preview.title.replace(/ - PRESALE$/,''),category:'Comic',price:'',upc:'',
+      var groupBook=focEbayBookName(preview.familyTitle||preview.title,preview.issueNumber);
+      var tokens={title:preview.title.replace(/ - PRESALE$/,''),bookName:groupBook,seoLine:focEbaySeoLine({bookName:groupBook,publisher:asp.Publisher,releaseDate:preview.onSaleLabel,covers:eligibleCoverList,coverArtist:asp['Cover Artist'],writer:asp.Writer}),category:'Comic',price:'',upc:'',
         variant:'',releaseDate:preview.onSaleLabel||'',shippingLine:presaleShippingLine,coverChoices:coverChoices,
         publisher:asp.Publisher||'',writer:asp.Writer||'',artist:asp.Artist||'',coverArtist:asp['Cover Artist']||'',
         synopsis:preview.synopsis||'',condition:'New',quantity:'1'};
@@ -1514,12 +1517,11 @@ async function openFamilyEbayGroupReview(familyId,opts){
   // shown here as a thumbnail (or a clear "NO COVER ART" flag) per row, the
   // same at-a-glance confirmation the single-cover review modal already
   // gives via its own cover preview image.
-  var anyCoverImg=(preview.covers||[]).find(function(c){return c.imageUrl;});
   window.focGroupPreviewCovers=preview.covers||[];
   window.focGroupPreviewBook={title:preview.familyTitle||'',issue:preview.issueNumber||''};
   var coverRows=(preview.covers||[]).map(function(c){
     var disabled=c.eligible?'':'disabled';
-    var thumbUrl=c.imageUrl||c.comingSoonUrl||(anyCoverImg&&anyCoverImg.imageUrl)||'';
+    var thumbUrl=c.imageUrl||c.comingSoonUrl||focGenericComingSoonUrl();
     var thumb=thumbUrl
       ? '<img data-eb-cover-thumb="'+esc(c.skuId)+'" src="'+esc(thumbUrl)+'" style="width:34px;height:44px;object-fit:contain;background:#050507;border:1px solid var(--border);border-radius:4px" onerror="this.style.opacity=.16">'
       : '<div style="width:34px;height:44px;background:#050507;border:1px solid var(--border);border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--red);font-size:6px;text-align:center;line-height:1.2">NO COVER ART</div>';
@@ -1533,7 +1535,7 @@ async function openFamilyEbayGroupReview(familyId,opts){
     return '<div class="foc-sku-fields" data-eb-cover-row="'+esc(c.skuId)+'" style="grid-template-columns:auto auto minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);align-items:end;padding:6px 0;border-bottom:1px solid var(--border);opacity:'+(c.eligible?'1':'.45')+'">'+
       '<label style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-eb-cover-cb="'+esc(c.skuId)+'" '+(c.eligible&&focGroupCoverOn(c.skuId)?'checked':'')+' '+disabled+'></label>'+
       thumb+
-      '<div style="min-width:0;overflow-wrap:break-word"><div style="font-weight:700;color:var(--text)">'+esc(c.variantLabel)+'</div>'+(c.eligible?'<label class="foc-eb-bundle-pick" style="display:inline-flex;align-items:center;gap:4px;font:8px var(--font-mono);color:var(--gold);margin:2px 0"><input type="checkbox" data-eb-bundle-cb="'+esc(c.skuId)+'" '+(c.incentive?'':'checked')+'> IN BUNDLE'+(c.incentive?' (ratio cover -- off by default)':'')+'</label>':'')+'<div style="font:8px var(--font-mono);color:var(--dim);overflow-wrap:break-word">'+(c.eligible?'UPC '+esc(c.upc)+(c.imageUrl?'':' · borrowing another cover\'s photo -- add its own cover art later'):esc(c.reason))+'</div></div>'+
+      '<div style="min-width:0;overflow-wrap:break-word"><div style="font-weight:700;color:var(--text)">'+esc(c.variantLabel)+'</div>'+(c.eligible?'<label class="foc-eb-bundle-pick" style="display:inline-flex;align-items:center;gap:4px;font:8px var(--font-mono);color:var(--gold);margin:2px 0"><input type="checkbox" data-eb-bundle-cb="'+esc(c.skuId)+'" '+(c.incentive?'':'checked')+'> IN BUNDLE'+(c.incentive?' (ratio cover -- off by default)':'')+'</label>':'')+'<div style="font:8px var(--font-mono);color:var(--dim);overflow-wrap:break-word">'+(c.eligible?'UPC '+esc(c.upc)+(c.imageUrl?'':' · no cover art yet -- shows the Mana Pocket "cover art coming soon" picture until it arrives'):esc(c.reason))+'</div></div>'+
       '<label>PRICE<input class="tsi" data-eb-cover-price="'+esc(c.skuId)+'" type="number" min="0" step=".01" value="'+esc(c.price)+'" '+disabled+'></label>'+
       '<label>QTY<input class="tsi" data-eb-cover-qty="'+esc(c.skuId)+'" type="number" min="1" max="200" value="'+focDefaultEbayQty(c.skuId)+'" '+disabled+'></label>'+
       '</div>';
@@ -1565,6 +1567,9 @@ async function openFamilyEbayGroupReview(familyId,opts){
     shipPolicies.map(function(p){return '<option value="'+esc(p.id)+'" '+(String(p.id)===lastShipPolicyId?'selected':'')+'>'+esc(p.name)+'</option>';}).join('')+
     '</select>'+(shipPolicies.length?'':'<div style="font:8px var(--font-mono);color:var(--red);margin-top:3px">Could not load your eBay shipping policies'+(shipPoliciesError?(': '+esc(shipPoliciesError)):'')+'.</div>')+'</label>'+
     '<label style="display:flex;gap:6px;align-items:center;margin-bottom:10px;font:9px var(--font-mono);color:var(--dim)"><input id="foc-eb-grp-best-offer" type="checkbox" checked> ALLOW BEST OFFER (every cover)</label>'+
+    // Store report (2026-12-19): offers never showed on a multi-cover listing. eBay's own rule: listings with a
+    // cover dropdown (variations) are Buy It Now only -- the setting is sent but eBay doesn't show Make Offer.
+    '<div style="margin:-6px 0 10px;font:8px var(--font-mono);color:var(--gold)">eBay doesn\'t show Make Offer on listings with a cover dropdown. To take offers on a cover, list it on its own.</div>'+
     '<div class="foc-sku-fields" style="grid-template-columns:1fr 1fr;margin-bottom:10px"><label>PACKAGE WEIGHT<input id="foc-eb-grp-weight" class="tsi" type="number" min=".1" step=".1" value="'+esc(preview.weightValue)+'"></label><label>UNIT<select id="foc-eb-grp-weight-unit" class="tsi"><option value="POUND" '+(preview.weightUnit==='POUND'?'selected':'')+'>LB</option><option value="OUNCE" '+(preview.weightUnit==='OUNCE'?'selected':'')+'>OZ</option></select></label></div>'+
     // Store report (live listing screenshot): "Series Title" showed up
     // blank on eBay's own item specifics page for a multi-cover listing too
@@ -1770,7 +1775,7 @@ function focBundlePickedIds(){
   return ids;
 }
 function focBundlePickedCovers(){var ids=focBundlePickedIds();return (window.focGroupPreviewCovers||[]).filter(function(c){return ids.indexOf(String(c.skuId))>=0;});}
-function focBundleLetter(label){var m=String(label||'').match(/\bCover\s+([A-Z]{1,2}\d?)\b/i);return m?m[1].toUpperCase():'';}
+function focBundleLetter(label){var m=String(label||'').match(/\b(?:Cover|Cvr)\.?\s+([A-Z]{1,2}\d?)\b/i);return m?m[1].toUpperCase():'';}
 function focBundleLabelFor(covers){
   var letters=covers.map(function(c){return focBundleLetter(c.variantLabel);}),n=covers.length;
   if(!n)return '';
@@ -1903,18 +1908,89 @@ async function makeFocComingSoonForSingle(btn){
     btn.textContent='SAVED ✓';toast_dash('Coming-soon picture saved -- the listing will use it');
   }catch(e){btn.disabled=false;btn.textContent='MAKE COMING-SOON PICTURE';toast_dash('Could not make the picture: '+e.message);}
 }
+// Covers saved on our own server (/foc/lunar-cover/..., coming-soon pictures) load straight from it -- it allows other
+// sites to read them -- because the relay can't fetch its own server (store, 2026-12-19: "it just made them blank").
+// Anything else goes through the relay, and straight if the relay can't get it.
+// Store ask (2026-12-19): "make this look better ... better SEO for the comics ... get more clicks". The store's
+// eBay template asks for {bookName} (the big heading) and {seoLine} (a search-terms line) -- neither was ever
+// filled in, so the heading came out blank. Both come only from data already on file.
+function focEbayBookName(title,issue){
+  var t=String(title||'').replace(/\s*-\s*PRESALE$/i,'').trim();
+  issue=String(issue||'').trim();
+  if(issue&&!new RegExp('#\\s*'+issue.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b').test(t))t+=' #'+issue;
+  return t;
+}
+function focEbayCoverLetters(covers){
+  var seen={};
+  return (covers||[]).map(function(c){var m=String(c&&c.variantLabel||'').match(/\b(?:Cover|Cvr)\.?\s+([A-Z]{1,2})\d?\b/i);return m?m[1].toUpperCase():'';})
+    .filter(function(l){if(!l||seen[l])return false;seen[l]=1;return true;}).sort();
+}
+function focEbayRatios(covers){
+  var seen={};
+  return (covers||[]).map(function(c){var m=String(c&&c.variantLabel||'').match(/\b1\s*:\s*(\d{2,4})\b/);return m?'1:'+m[1]:'';})
+    .filter(function(r){if(!r||seen[r])return false;seen[r]=1;return true;}).sort(function(a,b){return Number(a.slice(2))-Number(b.slice(2));});
+}
+function focEbaySeoLine(o){
+  o=o||{};
+  var book=o.bookName||'',pub=String(o.publisher||'').trim(),year=(String(o.releaseDate||'').match(/\b(20\d\d)\b/)||[])[1]||'';
+  var letters=focEbayCoverLetters(o.covers),ratios=focEbayRatios(o.covers);
+  var artists=[];
+  (o.covers||[]).forEach(function(c){String(c&&c.coverArtist||'').split(/\s*,\s*|\s*&\s*/).forEach(function(a){a=a.trim();if(a&&artists.indexOf(a)<0)artists.push(a);});});
+  String(o.coverArtist||'').split(/\s*,\s*|\s*&\s*/).forEach(function(a){a=a.trim();if(a&&artists.indexOf(a)<0)artists.push(a);});
+  var parts=[
+    book,
+    pub&&(pub+' Comics').replace(/Comics Comics$/,'Comics'),
+    year&&(String(book).replace(/\s*#.*$/,'')+' '+year),
+    letters.length>1?'Cover '+letters.join(' ')+' variants':(o.variant||''),
+    ratios.length?ratios.map(function(r){return r+' ratio variant';}).join(', '):'',
+    artists.length?artists.slice(0,6).join(', ')+' cover':'',
+    o.writer?String(o.writer).split(/\s*,\s*/)[0]+' comics':'',
+    'new comic book presale'
+  ];
+  return parts.filter(Boolean).join(' · ');
+}
+// A shared multi-cover listing's title: the book, publisher and year, then which covers and ratios are in it --
+// the words people actually search ("Cover A B C", "1:25 variant") -- always ending in " - PRESALE" (eBay's
+// presale rule) and never over eBay's 80 characters. Whatever doesn't fit is left off, from the end.
+function focGroupSeoTitle(base,o){
+  o=o||{};
+  var SUFFIX=' - PRESALE',max=80-SUFFIX.length;
+  var title=String(base||'').replace(/\s*-\s*PRESALE$/i,'').trim();
+  var year=(String(o.releaseDate||'').match(/\b(20\d\d)\b/)||[])[1]||'';
+  var letters=focEbayCoverLetters(o.covers),ratios=focEbayRatios(o.covers);
+  var extras=[year&&title.indexOf(year)<0?year:'',letters.length>1?'Cover '+letters.join(' '):'',ratios.length?ratios.join(' ')+' Variant':(letters.length>1?'Variant':'')];
+  extras.forEach(function(x){if(x&&(title+' '+x).length<=max)title+=' '+x;});
+  return title.substring(0,max).trim()+SUFFIX;
+}
+// The shipping box: three short promises a buyer can read at a glance (store report: the old run-on paragraph
+// "looks like shit"). The release date isn't repeated here -- the details list and the yellow PRESALE bar say it.
+function focEbayShippingLine(isHtml){
+  var lines=[(typeof COMIC_GEMINI_LINE!=='undefined'?COMIC_GEMINI_LINE:'Bagged & boarded and shipped in a Gemini mailer.'),'Ships as soon as it arrives from our distributor on release day.','If the publisher moves the date, it ships the day it comes in.'];
+  return isHtml?lines.map(function(l){return '<div style="margin-top:4px">&#10003; '+esc(l)+'</div>';}).join(''):lines.join(' ');
+}
+// The generic Mana Pocket purple/green "cover art coming soon" picture (FOC_COVER_COMING_SOON_URL on the worker).
+function focGenericComingSoonUrl(){ var base='';try{base=typeof WORKER!=='undefined'?String(WORKER):'';}catch(e){} return (base||'https://still-resonance-4f87.swarnerauto.workers.dev').replace(/\/+$/,'')+'/foc/cover-coming-soon.jpg'; }
+function focBundleOwnHost(u){
+  var base='';try{base=typeof WORKER!=='undefined'?String(WORKER):'';}catch(e){}
+  try{return !!base&&new URL(u).host===new URL(base).host;}catch(e){return false;}
+}
 function focBundleImageUrl(u){
-  u=String(u||'');if(!/^https:/i.test(u))return u;
+  u=String(u||'');if(!/^https:/i.test(u)||focBundleOwnHost(u))return u;
   var base='';try{base=typeof WORKER!=='undefined'?String(WORKER):'';}catch(e){}
   return base?base.replace(/\/$/,'')+'/card-image?url='+encodeURIComponent(u):u;
 }
-function focLoadCoverImage(url){
+function focLoadOneImage(src){
   return new Promise(function(resolve){
-    if(!url){resolve(null);return;}
     var img=new Image();img.crossOrigin='anonymous';
     img.onload=function(){resolve(img);};img.onerror=function(){resolve(null);};
-    img.src=focBundleImageUrl(url);
+    img.src=src;
   });
+}
+async function focLoadCoverImage(url){
+  if(!url)return null;
+  var first=focBundleImageUrl(url),img=await focLoadOneImage(first);
+  if(!img&&first!==url&&/^https:/i.test(url))img=await focLoadOneImage(url);
+  return img;
 }
 // The picture: the picked covers side by side (two rows from five covers up) on the store's dark background, each
 // with its letter under it, and "COVER BUNDLE · A, B & D" across the top. 1600 x 1600, eBay's recommended size.
@@ -1922,7 +1998,7 @@ async function makeFocBundleImage(){
   var covers=focBundlePickedCovers();
   if(covers.length<2){toast_dash('Tick IN BUNDLE on at least 2 listed covers first');return;}
   toast_dash('Making the bundle image…',3000);
-  var imgs=await Promise.all(covers.map(function(c){return focLoadCoverImage(c.imageUrl);}));
+  var imgs=await Promise.all(covers.map(function(c){return focLoadCoverImage(c.imageUrl||c.comingSoonUrl||focGenericComingSoonUrl());}));
   var W=1600,H=1600,cv=document.createElement('canvas');cv.width=W;cv.height=H;var g=cv.getContext('2d');
   var bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#1d0731');bg.addColorStop(1,'#0a0312');g.fillStyle=bg;g.fillRect(0,0,W,H);
   g.strokeStyle='#b4f03c';g.lineWidth=6;g.strokeRect(28,28,W-56,H-56);
@@ -1941,7 +2017,7 @@ async function makeFocBundleImage(){
     if(imgs[i]){var im=imgs[i],sc=Math.min(cw/im.width,ch/im.height),dw=im.width*sc,dh=im.height*sc;g.fillStyle='#050507';g.fillRect(x,y,cw,ch);g.drawImage(im,x+(cw-dw)/2,y+(ch-dh)/2,dw,dh);}
     else{g.fillStyle='#2a0b44';g.fillRect(x,y,cw,ch);g.fillStyle='#c9a6e8';g.font='600 30px Arial, Helvetica, sans-serif';g.fillText('Cover art',x+cw/2,y+ch/2-20);g.fillText('coming soon',x+cw/2,y+ch/2+22);}
     g.strokeStyle='#b4f03c88';g.lineWidth=3;g.strokeRect(x,y,cw,ch);
-    g.fillStyle='#b4f03c';g.font='800 44px Arial, Helvetica, sans-serif';g.fillText(letters[i]?'COVER '+letters[i]:String(covers[i].variantLabel||'').slice(0,18),x+cw/2,y+ch+40);
+    g.fillStyle='#b4f03c';var cap=letters[i]?'COVER '+letters[i]:String(covers[i].variantLabel||'').slice(0,18),fs=44;g.font='800 '+fs+'px Arial, Helvetica, sans-serif';while(fs>18&&g.measureText(cap).width>cw){fs-=2;g.font='800 '+fs+'px Arial, Helvetica, sans-serif';}g.fillText(cap,x+cw/2,y+ch+40);
   }
   var blob;
   try{blob=await new Promise(function(res){cv.toBlob(res,'image/jpeg',.92);});}catch(e){blob=null;}
