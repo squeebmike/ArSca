@@ -498,7 +498,7 @@ assert.match(rendererBody, /\.replace\(\/ \+\(\[,\.;:\]\)\/g, '\$1'\)/, 'must fi
 // PRESALE" string as {title}), or any template using both would double up
 // the variant text.
 assert.match(worker, /baseTitle: sku\.title \|\| '', variantLabel: sku\.variant_label \|\| ''/, 'preview must expose the plain title and variant separately for template tokens');
-assert.match(focDash, /title:preview\.baseTitle\|\|preview\.title\.replace\(\/ - PRESALE\$\/,''\),bookName:singleBook,seoLine:focEbaySeoLine\([^\n]*\),category:'Comic',price:preview\.price,upc:preview\.upc,\s*\n\s*variant:preview\.variantLabel\|\|''/,
+assert.match(focDash, /title:preview\.baseTitle\|\|preview\.title\.replace\(\/ - PRESALE\$\/,''\),bookName:singleBook,intro:focEbayIntro\([^\n]*\),seoLine:focEbaySeoLine\([^\n]*\),category:'Comic',price:preview\.price,upc:preview\.upc,\s*\n\s*variant:preview\.variantLabel\|\|''/,
   'the {title} token must use the plain base title, with variant passed separately, to avoid doubling the variant text');
 
 // Optional-clause syntax: [[...]] lets a template author mark a whole
