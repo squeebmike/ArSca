@@ -85,7 +85,7 @@ const p = patches[0][1].data;
 assert.deepEqual([p.source, p.lifecycle, p.pullHold.releasedHow, !!p.pullHold.releasedAt, p.pullHold.familyId], ['foc_receive', '', 'rung_up', true, F1], 'regular stock again; the note stays so it is never held twice');
 assert.equal((await post('/foc/admin/holds', { storeId:STORE, pullSubscriptionId:'nope' })).status, 400);
 const svc = fs.readFileSync('scripts/foc-preorders.mjs', 'utf8');
-assert.match(svc, /return deps\.json\(\{ok:true,holds:holdGroups\(rows,orders\|\|\[\],items\|\|\[\]\),pullHolds:pullHoldGroups\(rows\)\}\);/);
+assert.match(svc, /return deps\.json\(\{ok:true,holds:holdGroups\(rows,orders\|\|\[\],items\|\|\[\]\),pullHolds:pullHoldGroups\(rows\),reserveHolds:reserveHoldGroups\(rows\)\}\);/);
 assert.match(svc, /data->>source=in\.\(foc_hold,foc_receive\)&data->pullHold->>familyId=/, 'released copies still count as held before');
 console.log('Pull-list holds on receive checks passed');
 

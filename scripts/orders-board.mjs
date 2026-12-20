@@ -65,6 +65,8 @@ export function buildOrdersBoard({
   // Whatnot's own view (scripts/whatnot-sync.mjs): orders' buyer/show/status,
   // each order's shipment, and show titles by Whatnot show id.
   whatnotInfo = { orders: {}, ship: {}, showTitles: {} },
+  // Copies on hold for a pull list or reserved on the website (inventory rows, source foc_hold).
+  holdRows = [],
 }) {
   const linesBySale = new Map();
   for (const l of lines) { const list = linesBySale.get(l.sale_id) || []; list.push(l); linesBySale.set(l.sale_id, list); }
@@ -182,6 +184,10 @@ export function buildOrdersBoard({
     }));
   }
 
+  // PULL LISTS AND RESERVED BOOKS (store, 2026-12-20: "I want it to show up in the orders section for pull list
+  // also"): what's on hold under a customer's name, waiting for them to come in and pay -- one card per customer.
+  for (const o of holdOrders(holdRows)) website.push({ ...finish(o), reason: 'on hold -- pays at pickup' });
+
   const rank = { late: 0, ready: 1, waiting: 2, shipped: 3 };
   const sort = list => list.sort((a, b) => (rank[a.status] - rank[b.status]) || String(a.expectedDate || '9999').localeCompare(String(b.expectedDate || '9999')) || String(b.createdAt).localeCompare(String(a.createdAt)));
   const counts = list => list.reduce((c, o) => { c[o.status] = (c[o.status] || 0) + 1; return c; }, { late: 0, ready: 0, waiting: 0, shipped: 0 });
@@ -190,6 +196,28 @@ export function buildOrdersBoard({
     channels: { ebay: sort(ebay), whatnot: sort(whatnot), website: sort(website) },
     counts: { ebay: counts(ebay), whatnot: counts(whatnot), website: counts(website) },
   };
+}
+
+const holdPrice = d => Math.round((Number(d?.priceOverride) || Number(d?.salePrice) || Number(d?.market) || Number(d?.coverPrice) || 0) * 100) / 100;
+export function holdOrders(rows = []) {
+  const by = new Map();
+  for (const r of rows) {
+    const d = r?.data || {};
+    if (r?.status && r.status !== 'in_stock') continue;
+    if (d.source !== 'foc_hold' || d.lifecycle !== 'hold' || d.preorderHold?.orderId) continue;
+    const pull = d.pullHold?.subscriptionId && !d.pullHold?.releasedAt ? d.pullHold : null, res = !pull && d.reserveHold?.customerId && !d.reserveHold?.releasedAt ? d.reserveHold : null;
+    if (!pull && !res) continue;
+    const kind = pull ? 'pull' : 'reserve', who = pull ? (pull.customerId || pull.subscriptionId) : res.customerId, key = kind + ':' + who;
+    const at = (pull ? pull.heldAt : res.reservedAt) || r.created_at || '';
+    const o = by.get(key) || { channel: 'website', kind, id: key, number: kind === 'pull' ? 'PULL LIST' : 'RESERVED', buyer: text(pull ? pull.customerName : res.customerName, 80) || 'Customer', createdAt: at, total: 0, method: 'pickup', pickup: true, items: [], subscriptionIds: [], customerId: kind === 'reserve' ? res.customerId : (pull.customerId || '') };
+    if (pull && !o.subscriptionIds.includes(pull.subscriptionId)) o.subscriptionIds.push(pull.subscriptionId);
+    if (String(at) < String(o.createdAt)) o.createdAt = at;
+    const qty = Math.max(1, Math.floor(Number(d.qty ?? d.quantity ?? 1)) || 1), price = holdPrice(d);
+    o.total += price * qty;
+    o.items.push({ title: text(d.name, 160), qty, price, image: /^https:\/\//.test(String(d.image || '')) ? d.image : '', itemId: r.id || '', state: 'in', onSaleDate: dayOf(d.onSaleDate) });
+    by.set(key, o);
+  }
+  return [...by.values()];
 }
 
 // Each value is quoted and URL-encoded: a title's "#3" would otherwise end
@@ -281,7 +309,9 @@ export async function handleOrdersBoard(request, env, deps, url) {
     const { data: shows } = await db(`whatnot_shows?store_id=eq.${sid}&whatnot_show_id=not.is.null&select=whatnot_show_id,title&order=started_at.desc&limit=200`);
     for (const sh of shows || []) whatnotInfo.showTitles[sh.whatnot_show_id] = sh.title;
   } catch (_) {}
-  const board = buildOrdersBoard({ payments: payments || [], lines, inventoryById, receivedSkuIds, storefrontOrders: storefrontOrders || [], storefrontLines, focOrders: focOrders || [], focItems, shippedMarks, skuByTitle, today, whatnotInfo });
+  let holdRows = [];
+  try { const { data } = await db(`inventory_items?store_id=eq.${sid}&status=eq.in_stock&data->>source=eq.foc_hold&data->>lifecycle=eq.hold&select=id,status,created_at,data&limit=1000`); holdRows = data || []; } catch (_) {}
+  const board = buildOrdersBoard({ payments: payments || [], lines, inventoryById, receivedSkuIds, storefrontOrders: storefrontOrders || [], storefrontLines, focOrders: focOrders || [], focItems, shippedMarks, skuByTitle, today, whatnotInfo, holdRows });
   // Shipped orders older than 30 days just clutter the board.
   const cutoff = new Date(Date.now() - 30 * DAY).toISOString();
   for (const k of Object.keys(board.channels)) board.channels[k] = board.channels[k].filter(o => o.status !== 'shipped' || String(o.createdAt) >= cutoff);

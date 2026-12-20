@@ -79,6 +79,7 @@ import { handleDungeonSetups } from './scripts/dungeon-setups.mjs';
 import { mirrorLiveStudio } from './scripts/live-studio-mirror.mjs';
 import { noteLiveNow, pickLiveShow, publicLiveNow, liveNowKey, eventsWithLiveNow } from './scripts/live-now.mjs';
 import { pullListPageBody } from './scripts/pull-list-page.mjs';
+import { reservePageBody } from './scripts/reserve-page.mjs';
 import { COVER_COMING_SOON_JPEG_BASE64 } from './scripts/cover-coming-soon.mjs';
 import { MANA_POCKET_LOGO_WEBP_BASE64 } from './scripts/mana-pocket-logo.mjs';
 import { buildRestockList } from './scripts/restock.mjs';
@@ -9657,6 +9658,19 @@ async function routeRequest(request, env, ctx) {
       if (!['GET','HEAD'].includes(request.method)) return new Response('Method not allowed', {status:405,headers:{Allow:'GET, HEAD'}});
       if (url.pathname.endsWith('/')) return Response.redirect('https://www.themanapocket.com/links'+url.search,301);
       return new Response(request.method==='HEAD'?null:renderSocialLinksPage(), {headers:{'Content-Type':'text/html;charset=UTF-8','Cache-Control':'public, max-age=300'}});
+    }
+
+    // GET /preorders/reserve -- the comics that came in lately; customers reserve a copy, pay at pickup
+    // (scripts/reserve-page.mjs; the API is /public/preorders/reserve).
+    if ((url.pathname === '/preorders/reserve' || url.pathname === '/preorders/reserve/') && ['GET','HEAD'].includes(request.method)) {
+      const response = mtgHtmlResponse(request.method === 'HEAD' ? '' : mtgPageShell({
+        title: 'Reserve New Comics | The Mana Pocket',
+        description: 'Reserve the comics that just came in at The Mana Pocket: we set a copy aside under your name, and you pay when you pick it up.',
+        canonicalPath: '/preorders/reserve',
+        bodyHtml: reservePageBody(ITEM_DETAIL_STORE_ID),
+      }));
+      response.headers.set('Cache-Control', 'public, max-age=300');
+      return response;
     }
 
     // GET /preorders/pull-list -- customers pick their pull-list series

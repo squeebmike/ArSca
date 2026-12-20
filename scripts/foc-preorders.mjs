@@ -4530,6 +4530,111 @@ async function releasePullHolds(db,storeId,subscriptionId,how){
   }
   return (data||[]).length;
 }
+
+// ── RESERVE, PAY AT PICKUP (store, 2026-12-20: "send Sean the books we got in.. he can reserve them somehow without
+// payment" -- "I want it to show up in the orders section for pull list also"). The comics received lately are on a
+// page; a signed-in customer taps RESERVE and one copy goes ON HOLD under their name (its own inventory row, lifecycle
+// 'hold', like a pull-list copy -- the register, storefront and eBay won't sell it). Nothing is charged: they pay when
+// they pick it up. Staff ring it up (or put it back) from FOC -> ON HOLD or the Orders board.
+export const RESERVE_DAYS=30, RESERVE_MAX=40;
+const RESERVE_BLOCKED=new Set(['hold','archived','at_show','pulled_ebay','bundled','sold']);
+// What a held copy keeps of the shelf row: what it is and its price -- never another row's listing ids or photos.
+const RESERVE_KEEP=['name','category','publisher','upc','isbn','cost','market','salePrice','priceOverride','coverPrice','listPrice','image','focSkuId','focCycleId','focReceivedAt','series','issue','variant','onSaleDate','release_date','year','focComicDetail','description','autoFloor'];
+export const reserveQty=d=>Math.max(0,Math.floor(Number(d?.qty??d?.quantity??0)||0));
+export const reservePrice=d=>Math.round((Number(d?.priceOverride)||Number(d?.salePrice)||Number(d?.market)||Number(d?.coverPrice)||0)*100)/100;
+export function reservableRow(r){const d=r?.data||{};return !!r&&r.status==='in_stock'&&d.source==='foc_receive'&&!RESERVE_BLOCKED.has(String(d.lifecycle||''))&&d.dropship!==true&&d.ownershipType!=='supplier'&&reserveQty(d)>0;}
+// The page's list: one entry per book (copies of one cover on several rows add up), A to Z.
+export function reserveBooks(rows=[]){
+  const by=new Map();
+  for(const r of rows){if(!reservableRow(r))continue;const d=r.data,key=String(d.focSkuId||d.name||r.id);
+    const b=by.get(key)||{id:r.id,name:text(d.name,200),image:/^https:\/\//.test(String(d.image||''))?text(d.image,600):'',price:reservePrice(d),publisher:text(d.publisher,80),onSale:text(d.onSaleDate||d.release_date,10),qty:0,receivedAt:text(d.focReceivedAt||r.created_at,30)};
+    b.qty+=reserveQty(d);if(reserveQty(d)>(by.get(key)?.top||0)){b.id=r.id;b.top=reserveQty(d);}by.set(key,b);}
+  return [...by.values()].map(({top,...b})=>b).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'}));
+}
+// Held copies, one group per customer.
+export function reserveHoldGroups(rows=[]){
+  const by=new Map();
+  for(const r of rows){const h=r.data?.reserveHold||{};if(!h.customerId||r.data?.preorderHold?.orderId||r.data?.pullHold?.subscriptionId)continue;
+    const g=by.get(h.customerId)||{customerId:h.customerId,customerName:h.customerName||'Customer',heldAt:h.reservedAt||r.created_at,books:[]};
+    g.books.push({id:r.id,name:text(r.data?.name,200),qty:reserveQty(r.data),price:reservePrice(r.data),image:text(r.data?.image,600),reservedAt:h.reservedAt||''});
+    if(String(h.reservedAt||'')<String(g.heldAt||''))g.heldAt=h.reservedAt;by.set(h.customerId,g);}
+  return [...by.values()].sort((a,b)=>String(a.heldAt).localeCompare(String(b.heldAt)));
+}
+async function reserveNewRows(db,storeId,days=RESERVE_DAYS){
+  const since=new Date(Date.now()-days*864e5).toISOString();
+  const {data}=await db(`inventory_items?store_id=eq.${encodeURIComponent(storeId)}&status=eq.in_stock&data->>source=eq.foc_receive&created_at=gte.${encodeURIComponent(since)}&select=id,status,created_at,data&order=created_at.desc&limit=1500`);
+  return data||[];
+}
+async function myReserveRows(db,storeId,customer){
+  if(!customer)return [];
+  const {data}=await db(`inventory_items?store_id=eq.${encodeURIComponent(storeId)}&status=eq.in_stock&data->>source=eq.foc_hold&data->reserveHold->>customerId=eq.${encodeURIComponent(customer.id)}&select=id,created_at,data&order=created_at.asc&limit=200`);
+  return data||[];
+}
+const reserveMine=rows=>rows.map(r=>({id:r.id,name:text(r.data?.name,200),image:text(r.data?.image,600),price:reservePrice(r.data),reservedAt:r.data?.reserveHold?.reservedAt||''}));
+async function publicReserveBooks(request,env,deps,url){
+  const storeId=text(url.searchParams.get('store_id'),80);
+  if(!UUID_RE.test(storeId))return deps.json({ok:false,error:'store_id required'},400);
+  const books=reserveBooks(await reserveNewRows((p,o)=>deps.supabaseAdminFetch(env,p,o),storeId));
+  const res=deps.json({ok:true,days:RESERVE_DAYS,books});
+  try{res.headers?.set?.('Cache-Control','public, max-age=60');}catch(_){}
+  return res;
+}
+async function myReserves(request,env,deps,url){
+  const auth=await deps.requireAuthenticatedUser(request,env);if(auth.error)return auth.error;
+  const storeId=text(url.searchParams.get('store_id'),80);
+  if(!UUID_RE.test(storeId))return deps.json({ok:false,error:'store_id required'},400);
+  const db=(p,o)=>deps.supabaseAdminFetch(env,p,o),customer=await pullListCustomer(db,storeId,auth.user);
+  return deps.json({ok:true,name:customer?.name||'',hasCustomer:!!customer,reserved:reserveMine(await myReserveRows(db,storeId,customer))});
+}
+async function saveReserve(request,env,deps){
+  const auth=await deps.requireAuthenticatedUser(request,env);if(auth.error)return auth.error;
+  const limited=await deps.readJsonWithLimit(request,4*1024);if(limited.error)return limited.error;
+  const body=limited.data||{},storeId=text(body.storeId,80),itemId=text(body.itemId,80);
+  if(!UUID_RE.test(storeId)||!UUID_RE.test(itemId))return deps.json({ok:false,error:'Pick a book'},400);
+  const db=(p,o)=>deps.supabaseAdminFetch(env,p,o),s=encodeURIComponent(storeId);
+  let customer=await pullListCustomer(db,storeId,auth.user);
+  const mine=await myReserveRows(db,storeId,customer);
+  // Cancel: the copy goes back on the shelf (regular stock; the note stays so we can see it was reserved once).
+  if(body.cancel===true){
+    const r=mine.find(x=>x.id===itemId);if(!r)return deps.json({ok:false,error:'That book is not reserved for you'},404);
+    const d=r.data||{};
+    await db(`inventory_items?id=eq.${r.id}&store_id=eq.${s}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({data:{...d,source:'foc_receive',lifecycle:'',reserveHold:{...(d.reserveHold||{}),releasedAt:new Date().toISOString(),releasedHow:'customer_cancelled'}}})});
+    return deps.json({ok:true,reserved:reserveMine(mine.filter(x=>x.id!==r.id))});
+  }
+  if(mine.length>=RESERVE_MAX)return deps.json({ok:false,error:'That\'s '+RESERVE_MAX+' books on hold -- pick some up first, or call us'},409);
+  if(!customer){
+    const name=text(body.name,80).replace(/\s+/g,' ');
+    if(name.length<2)return deps.json({ok:false,error:'Enter your name so the shop knows whose books these are',needsName:true},400);
+    const {data:made}=await db('customers',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify([{store_id:storeId,name,email:auth.user.email||null,linked_user_id:auth.user.id,notes:'Reserved books on the website'}])});
+    customer=made?.[0];if(!customer)return deps.json({ok:false,error:'Could not save -- try again'},502);
+  }
+  const {data:found}=await db(`inventory_items?id=eq.${encodeURIComponent(itemId)}&store_id=eq.${s}&select=id,status,created_at,data&limit=1`);
+  const row=found?.[0];if(!reservableRow(row))return deps.json({ok:false,error:'Sorry -- that one just sold out'},409);
+  const d=row.data,n=reserveQty(d),stamp=new Date().toISOString(),hold={customerId:customer.id,customerName:text(customer.name,120)||'Customer',email:text(auth.user.email,160),reservedAt:stamp};
+  const qtyKey=d.qty!==undefined?'qty':'quantity',guard=`&data->>${qtyKey}=eq.${encodeURIComponent(String(d[qtyKey]))}&status=eq.in_stock`;
+  let heldId='';
+  if(n===1){
+    // The last copy: the shelf row itself goes on hold (no empty row left behind).
+    const {data:upd}=await db(`inventory_items?id=eq.${row.id}&store_id=eq.${s}${guard}`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({data:{...d,source:'foc_hold',lifecycle:'hold',reserveHold:hold}})});
+    if(!upd?.length)return deps.json({ok:false,error:'Sorry -- that one just sold out'},409);heldId=row.id;
+  }else{
+    // One copy comes off the shelf row (only if nobody changed it meanwhile), onto its own held row.
+    const {data:upd}=await db(`inventory_items?id=eq.${row.id}&store_id=eq.${s}${guard}`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({data:{...d,qty:n-1,quantity:n-1}})});
+    if(!upd?.length)return deps.json({ok:false,error:'That book just changed -- tap RESERVE again'},409);
+    const keep={};for(const k of RESERVE_KEEP)if(d[k]!==undefined)keep[k]=d[k];
+    try{const {data:ins}=await db('inventory_items',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify([{store_id:storeId,status:'in_stock',data:{...keep,qty:1,quantity:1,source:'foc_hold',lifecycle:'hold',reserveHold:{...hold,fromItemId:row.id}}}])});heldId=ins?.[0]?.id||'';}
+    catch(e){heldId='';}
+    if(!heldId){await db(`inventory_items?id=eq.${row.id}&store_id=eq.${s}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({data:{...upd[0].data,qty:reserveQty(upd[0].data)+1,quantity:reserveQty(upd[0].data)+1}})});return deps.json({ok:false,error:'Could not reserve it -- try again'},502);}
+  }
+  return deps.json({ok:true,heldId,reserved:reserveMine(await myReserveRows(db,storeId,customer))});
+}
+// Staff: reserved copies go back to regular stock -- rung up (scan them at the register) or back on the shelf.
+async function releaseReserveHolds(db,storeId,customerId,how){
+  const {data}=await db(`inventory_items?store_id=eq.${encodeURIComponent(storeId)}&data->>source=eq.foc_hold&status=eq.in_stock&data->reserveHold->>customerId=eq.${encodeURIComponent(customerId)}&select=id,data&limit=200`);
+  const at=new Date().toISOString();
+  for(const r of data||[]){const d=r.data||{};await db(`inventory_items?id=eq.${r.id}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({data:{...d,source:'foc_receive',lifecycle:'',reserveHold:{...(d.reserveHold||{}),releasedAt:at,releasedHow:how}}})});}
+  return (data||[]).length;
+}
 async function adminHolds(request,env,deps,url){
   if(request.method==='GET'){
     const storeId=text(url.searchParams.get('store_id'),80);
@@ -4541,11 +4646,18 @@ async function adminHolds(request,env,deps,url){
       db(`foc_preorder_orders?id=${inFilter(ids)}&select=id,status,customer_phone`),
       db(`foc_preorder_items?order_id=${inFilter(ids)}&select=order_id,status,sku:comic_skus(title,variant_label)`),
     ]):[{data:[]},{data:[]}];
-    return deps.json({ok:true,holds:holdGroups(rows,orders||[],items||[]),pullHolds:pullHoldGroups(rows)});
+    return deps.json({ok:true,holds:holdGroups(rows,orders||[],items||[]),pullHolds:pullHoldGroups(rows),reserveHolds:reserveHoldGroups(rows)});
   }
   const limited=await deps.readJsonWithLimit(request,8*1024);if(limited.error)return limited.error;
   const body=limited.data||{},storeId=text(body.storeId,80),orderId=text(body.orderId,80);
   const auth=await deps.requireStoreUser(request,env,storeId,['owner','admin','manager','employee']);if(auth.error)return auth.error;
+  const reserveCustomerId=text(body.reserveCustomerId,80);
+  if(reserveCustomerId){
+    if(!UUID_RE.test(reserveCustomerId))return deps.json({ok:false,error:'reserveCustomerId required'},400);
+    const how=body.how==='shelf'?'shelf':'rung_up';
+    const released=await releaseReserveHolds((path,options)=>deps.supabaseAdminFetch(env,path,options),storeId,reserveCustomerId,how);
+    return deps.json({ok:true,released,how});
+  }
   const pullSubscriptionId=text(body.pullSubscriptionId,80);
   if(pullSubscriptionId){
     if(!UUID_RE.test(pullSubscriptionId))return deps.json({ok:false,error:'pullSubscriptionId required'},400);
@@ -4908,6 +5020,9 @@ export async function handleFocRequest(request, env, url, deps) {
   if(path==='/public/preorders/picks'&&(request.method==='PATCH'||request.method==='DELETE'))return mutateSavedPicks(request,env,deps);
   if(path==='/public/preorders/waitlist'&&request.method==='POST')return waitlist(request,env,deps);
   if(path==='/public/preorders/my'&&request.method==='GET')return myPreorders(request,env,deps,url);
+  if(path==='/public/preorders/reserve/books'&&request.method==='GET')return publicReserveBooks(request,env,deps,url);
+  if(path==='/public/preorders/reserve'&&request.method==='GET')return myReserves(request,env,deps,url);
+  if(path==='/public/preorders/reserve'&&request.method==='POST')return saveReserve(request,env,deps);
   if(path==='/public/preorders/pull-list/series'&&request.method==='GET')return publicPullListSeries(request,env,deps,url);
   if(path==='/public/preorders/pull-list'&&request.method==='GET')return myPullList(request,env,deps,url);
   if(path==='/public/preorders/pull-list'&&request.method==='POST')return savePullList(request,env,deps);

@@ -2431,15 +2431,15 @@ async function openFocHolds(){
     var d=await api('/foc/admin/holds?store_id='+encodeURIComponent(getActiveStoreId()));
     var health=null;try{health=(await api('/foc/admin/stock-health?store_id='+encodeURIComponent(getActiveStoreId())+'&run=1')).report;}catch(e){}
     var unheld=health?((health.issues||[]).find(function(i){return i.key==='unheld';})||{items:[]}).items:[];
-    renderFocHolds(d.holds||[],unheld,d.pullHolds||[]);
+    renderFocHolds(d.holds||[],unheld,d.pullHolds||[],d.reserveHolds||[]);
   }
   catch(e){panel().innerHTML='<button class="hbtn" onclick="loadFocCycles()">← FOC WALL</button><div class="panel" style="margin-top:10px;color:var(--red)">Could not load holds: '+esc(e.message)+'</div>';}
 }
-function renderFocHolds(holds,unheld,pulls){
-  unheld=unheld||[];pulls=pulls||[];
-  panel().innerHTML='<section class="foc-hero"><div class="foc-toolbar"><button class="hbtn" onclick="loadFocCycles()">← FOC WALL</button><button class="hbtn" onclick="openFocHolds()">↻ REFRESH</button></div>'+
+function renderFocHolds(holds,unheld,pulls,reserves){
+  unheld=unheld||[];pulls=pulls||[];reserves=reserves||[];
+  panel().innerHTML='<section class="foc-hero"><div class="foc-toolbar"><button class="hbtn" onclick="loadFocCycles()">← FOC WALL</button><button class="hbtn" onclick="openFocHolds()">↻ REFRESH</button><button class="hbtn" style="color:var(--g)" title="A page of the comics that came in lately -- customers tap RESERVE, pay when they pick up" onclick="focCopyReserveLink()">🔗 COPY RESERVE LINK</button></div>'+
     '<div style="font:900 20px/1.1 \'Orbitron\',monospace;color:var(--text);margin-top:10px">📌 On Hold</div>'+
-    '<div style="font:10px/1.6 var(--font-mono);color:var(--dim);margin-top:4px">Paid website preorder copies and pull-list copies that came in. They can\'t be rung up, sold online or listed until you hand them over (or ring them up) here.</div></section>'+
+    '<div style="font:10px/1.6 var(--font-mono);color:var(--dim);margin-top:4px">Paid website preorder copies, pull-list copies that came in, and books customers reserved on the website (they pay at pickup). They can\'t be rung up, sold online or listed until you hand them over (or ring them up) here.</div></section>'+
     (unheld.length?'<section class="panel" style="padding:10px 14px;margin-bottom:10px;border-color:rgba(255,77,109,.45)"><div style="font:900 11px \'Orbitron\',monospace;color:var(--red);letter-spacing:1px">CAME IN BUT NOT SET ASIDE ('+unheld.length+')</div><div style="font:9px var(--font-mono);color:var(--dim);margin:3px 0 6px">Paid preorder copies that are on the shelf as regular stock. SET ASIDE moves a copy onto a hold for the customer.</div>'+
       unheld.map(function(u){return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--border);font:10px var(--font-mono)"><span style="color:var(--text)">'+esc(u.name)+'<br><span style="color:var(--dim)">'+esc(u.note||'')+'</span></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="hbtn" style="color:var(--gold);white-space:nowrap" onclick="focSetAside(\''+esc(u.preorderItemId||'')+'\')">SET ASIDE</button><button class="hbtn" style="white-space:nowrap" onclick="focSetAside(\''+esc(u.preorderItemId||'')+'\',true)">ALREADY HANDED OVER</button></span></div>';}).join('')+'</section>':'')+
     (holds.length?holds.map(function(g){
@@ -2456,7 +2456,27 @@ function renderFocHolds(holds,unheld,pulls){
         '<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="hbtn" style="color:var(--g)" title="Frees the copies so the register can sell them -- then scan them" onclick="focPullRelease(\''+esc(g.subscriptionId)+'\',\'rung_up\',\''+esc(g.customerName).replace(/&#39;/g,'')+'\')">🛒 RING UP</button><button class="hbtn" title="They didn\'t want it: back to regular stock" onclick="focPullRelease(\''+esc(g.subscriptionId)+'\',\'shelf\',\''+esc(g.customerName).replace(/&#39;/g,'')+'\')">↩ BACK ON SHELF</button></span></div>'+
         g.books.map(function(b){return '<div style="font:10px var(--font-mono);color:var(--text);padding:3px 0;border-top:1px solid var(--border)">'+(b.qty>1?b.qty+'× ':'')+esc(b.name)+(b.price?' <span style="color:var(--dim)">$'+Number(b.price).toFixed(2)+'</span>':'')+'</div>';}).join('')+'</section>';
     }).join(''):'')+
-    (!holds.length&&!pulls.length?'<div class="panel" style="padding:24px;text-align:center;color:var(--dim)">Nothing on hold right now.</div>':'');
+    (reserves.length?'<div style="font:900 11px \'Orbitron\',monospace;color:var(--g);letter-spacing:1px;margin:14px 0 6px">RESERVED ON THE WEBSITE ('+reserves.length+')</div>'+reserves.map(function(g){
+      var total=g.books.reduce(function(a,b){return a+(Number(b.price)||0)*(b.qty||1);},0),nm=esc(g.customerName).replace(/&#39;/g,'');
+      return '<section class="panel" style="padding:10px 14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap"><div><div style="font:800 13px var(--font-mono);color:var(--text)">'+esc(g.customerName)+'</div><div style="font:9px var(--font-mono);color:var(--dim)">RESERVED · PAYS AT PICKUP · '+g.books.length+' book'+(g.books.length===1?'':'s')+(total?' · $'+total.toFixed(2):'')+' · since '+esc(String(g.heldAt||'').slice(0,10))+'</div></div>'+
+        '<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="hbtn" style="color:var(--g)" onclick="focReserveRelease(\''+esc(g.customerId)+'\',\'rung_up\',\''+nm+'\')">🛒 RING UP</button><button class="hbtn" onclick="focReserveRelease(\''+esc(g.customerId)+'\',\'shelf\',\''+nm+'\')">BACK TO SHELF</button></span></div>'+
+        g.books.map(function(b){return '<div style="font:10px var(--font-mono);color:var(--text);padding:3px 0;border-top:1px solid var(--border)">'+esc(b.name)+(b.price?' <span style="color:var(--dim)">$'+Number(b.price).toFixed(2)+'</span>':'')+'</div>';}).join('')+'</section>';
+    }).join(''):'')+
+    (!holds.length&&!pulls.length&&!reserves.length?'<div class="panel" style="padding:24px;text-align:center;color:var(--dim)">Nothing on hold right now.</div>':'');
+}
+// RESERVE, PAY AT PICKUP (store, 2026-12-20): the link to send a customer, and their reserved copies back to stock.
+var FOC_RESERVE_URL='https://www.themanapocket.com/preorders/reserve';
+function focCopyReserveLink(){
+  var done=function(){toast_dash('Reserve link copied -- text or email it: '+FOC_RESERVE_URL);};
+  try{navigator.clipboard.writeText(FOC_RESERVE_URL).then(done,function(){prompt('Copy the reserve link:',FOC_RESERVE_URL);});}catch(e){prompt('Copy the reserve link:',FOC_RESERVE_URL);}
+}
+async function focReserveRelease(customerId,how,name){
+  if(!confirm(how==='shelf'?'Put '+name+'\'s reserved books back on the shelf as regular stock?':'Ring up '+name+'\'s reserved books? They go back to regular stock so the register can sell them -- then scan each one.'))return;
+  try{var d=await api('/foc/admin/holds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:getActiveStoreId(),reserveCustomerId:customerId,how:how})});
+    toast_dash((d.released||0)+' book'+(d.released===1?'':'s')+(how==='shelf'?' back on the shelf':' ready to ring up -- scan '+(d.released===1?'it':'them')+' at the register'));
+    if(typeof refreshInventoryQuietly==='function')try{await refreshInventoryQuietly();}catch(e){}
+    openFocHolds();}
+  catch(e){toast_dash('Could not update: '+e.message);}
 }
 async function focPullRelease(subscriptionId,how,name){
   if(!confirm(how==='shelf'?'Put '+name+'\'s pull-list copies back on the shelf as regular stock?':'Ring up '+name+'\'s pull-list books? They go back to regular stock so the register can sell them -- then scan each one.'))return;
@@ -2479,7 +2499,7 @@ async function focSetAside(itemId,handedOver){
   try{var d=await api('/foc/admin/holds/set-aside',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:getActiveStoreId(),preorderItemId:itemId,handedOver:!!handedOver})});toast_dash(handedOver?'Marked handed over':'Set aside: '+d.copies+' cop'+(d.copies===1?'y':'ies')+' on hold');openFocHolds();}
   catch(e){toast_dash('Could not set aside: '+e.message);}
 }
-window.openFocHolds=openFocHolds;window.focHandOver=focHandOver;window.focPullRelease=focPullRelease;window.focSetAside=focSetAside;
+window.openFocHolds=openFocHolds;window.focHandOver=focHandOver;window.focPullRelease=focPullRelease;window.focReserveRelease=focReserveRelease;window.focCopyReserveLink=focCopyReserveLink;window.focSetAside=focSetAside;
 
 // ── Presale stock check ──
 // Store report: "why does it think I have Cyberpunk 2077 #1?" and "more

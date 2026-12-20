@@ -107,7 +107,7 @@
     "test:live-studio": "node tests/live-studio.test.mjs",
     "test:live-studio-3d": "node tests/live-studio-3d.test.mjs",
     "test:live-studio-next-week": "node tests/live-studio-next-week.test.mjs",
-    "test:live-studio-holiday": "node tests/live-studio-holiday.test.mjs && node tests/live-studio-holiday-life.test.mjs",
+    "test:live-studio-holiday": "node tests/live-studio-holiday.test.mjs && node tests/live-studio-holiday-life.test.mjs && node tests/reserve-pay-at-pickup.test.mjs",
     "test:live-studio-middle-clear": "node tests/live-studio-middle-clear.test.mjs",
     "test:live-studio-dungeon": "node tests/live-studio-dungeon.test.mjs",
     "test:live-studio-ps1-sheds": "node tests/live-studio-ps1-sheds.test.mjs",
