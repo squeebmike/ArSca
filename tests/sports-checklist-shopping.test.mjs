@@ -165,7 +165,14 @@ console.log('Mobile section navigation, 1,975 numbered football references, exac
  memory.set('sports-ebay-photo-pause',{until:Date.now()+3600000});
  const retained=await sportsListings(e,null,s,g,d,{card:c,wait:true});assert.equal(retained.length,1);assert.equal(retained[0].itemId,recent.itemId);
  memory.set(savedKey,{...saved,at:Date.now()-31*3600000});
- await assert.rejects(sportsListings(e,null,s,g,d,{card:c,wait:true}),'expired listing data must not be served during an outage');
+ // 2026-12-20: past the 30-hour window, the last photo and price anyone saw
+ // still show (dated "Last seen on eBay") while eBay is paused; ended auctions never do.
+ const lastKey=[...memory.keys()].find(k=>k.startsWith('sports-last-seen-v1:sports-checklist-listings-v15:')&&k.endsWith(savedKey.split(':').slice(-2).join(':')));
+ assert.ok(lastKey,'a found listing is also kept as last seen');
+ const oldAt=Date.now()-5*864e5;memory.set(lastKey,{at:oldAt,items:[{...recent,checkedAt:oldAt},{...recent,itemId:'ended',endTime:new Date(Date.now()-1000).toISOString()}]});
+ const lastSeen=await sportsListings(e,null,s,g,d,{card:c,wait:true});assert.equal(lastSeen.length,1);assert.equal(lastSeen[0].checkedAt,oldAt);
+ memory.delete(lastKey);
+ await assert.rejects(sportsListings(e,null,s,g,d,{card:c,wait:true}),'with nothing ever seen, an outage still reports unavailable');
 }
 
 for(const section of groups){

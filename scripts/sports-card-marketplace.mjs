@@ -11,6 +11,7 @@ const escapeRegex=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 // them up), so a search is good for a day and kept 30 hours.
 const FRESH=24*60*60*1000;
 const RETAIN=30*60*60*1000;
+const LAST_SEEN='sports-last-seen-v1:',LAST_SEEN_TTL=60*24*60*60;
 const baseballClubNames=['diamondbacks|d backs|dbacks','braves','orioles','red sox','cubs','white sox','reds','indians|guardians','rockies','tigers','astros','royals','angels','dodgers','marlins','brewers','twins','mets','yankees','athletics','phillies','pirates','padres','giants','mariners','cardinals','rays|devil rays','rangers','blue jays','nationals|expos'].map(s=>s.split('|'));
 function conflictingBaseballTeam(title,card,set){
  if(set.sport!=='baseball'&&!/baseball/i.test(set.displayName||''))return false;
@@ -97,15 +98,25 @@ export async function sportsListings(env,ctx,set,group,deps,{card=null,wait=fals
    matches=eligible(retry.listings);
    checkedAt=Number(retry.checkedAt)||Date.now();
   }
-  return {at:checkedAt,items:matches.map(l=>({itemId:l.itemId,title:l.title,image:l.imageUrl,href:l.affiliateUrl,price:l.currency==='USD'&&Number.isFinite(Number(l.price))&&Number(l.price)>0?Number(l.price):null,priceKind:l.priceKind||'buyNow',checkedAt,endTime:l.endTime||null}))};
+  const items=matches.map(l=>({itemId:l.itemId,title:l.title,image:l.imageUrl,href:l.affiliateUrl,price:l.currency==='USD'&&Number.isFinite(Number(l.price))&&Number(l.price)>0?Number(l.price):null,priceKind:l.priceKind||'buyNow',checkedAt,endTime:l.endTime||null}));
+  // Keep the last photos and prices anyone saw for 60 days, so a paused or
+  // used-up eBay limit still shows them, dated, instead of nothing.
+  if(items.length){try{await env.LBA_KV.put(LAST_SEEN+key,JSON.stringify({at:checkedAt,items}),{expirationTtl:LAST_SEEN_TTL});}catch{}}
+  return {at:checkedAt,items};
  };
+ const lastSeen=async()=>{try{const last=await env.LBA_KV.get(LAST_SEEN+key,'json');return Array.isArray(last?.items)?live(last.items):[];}catch{return [];}};
  // Reapply exact identity rules to shared entries saved by older matchers.
  // Rejecting an obsolete cached match must not trigger an API stampede.
  const live=items=>items.filter(l=>(!l.endTime||Date.parse(l.endTime)>Date.now())&&(!card||sportsListingMatches(l,card,set,group)));
- if(wait)return live(await cachedPublicCatalog(env,ctx,key,load,{freshMs:FRESH,maxAgeMs:FRESH,staleMs:RETAIN,timeoutMs:9500}));
+ if(wait){
+  let items;try{items=live(await cachedPublicCatalog(env,ctx,key,load,{freshMs:FRESH,maxAgeMs:FRESH,staleMs:RETAIN,timeoutMs:9500}));}
+  catch(error){const last=await lastSeen();if(last.length)return last;throw error;}
+  return items.length?items:await lastSeen();
+ }
  let saved;try{saved=await env.LBA_KV.get('public-catalog:'+key,'json');}catch{}
  const age=Date.now()-Number(saved?.at);
- if(Array.isArray(saved?.items)&&age>=0&&age<RETAIN)return live(saved.items);
+ if(Array.isArray(saved?.items)&&age>=0&&age<RETAIN&&saved.items.length)return live(saved.items);
+ const last=await lastSeen();if(last.length)return last;
  // HTML requests, including crawler visits, only read cached marketplace data.
  // Visible card controls perform bounded refreshes through the JSON endpoints.
  return [];
@@ -137,7 +148,7 @@ export const sportsLookupScript=manaLoaderStyle+`<style>
 @media(max-width:600px){.mp-card-reference{width:140px;flex-basis:140px;min-height:190px}.mp-card-reference img,.mp-reference-photo img{width:140px;height:190px}.mp-card-parallels ul.mp-parallel-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.mp-parallel-card{min-width:0}.mp-parallel-reference{min-height:220px}.mp-parallel-card [data-sports-result] img{float:none;margin:0 auto 8px}.mp-parallel-card [data-sports-result] strong{display:none!important}}
 </style><script>(function(){
 /* data-mp-sports-lookup-runtime */
-function pausedPhotoText(data){var time=Date.parse(data.retryAt);return Number.isFinite(time)?'eBay photos paused until '+new Date(time).toLocaleString():'eBay photos temporarily unavailable';}
+function pausedPhotoText(data){return 'No saved eBay photo for this card yet. Use the eBay search below.';}
 function renderEstimate(figure,ref){
  var box=document.createElement('span'),label=document.createElement('small'),amount=document.createElement('strong'),note=document.createElement('small'),prices=ref.referencePrices||{};
  box.className='mp-reference-estimate';var fields=[['ungraded','Ungraded'],['grade9','Grade 9'],['psa10','PSA 10']].filter(function(pair){return prices.currency==='USD'&&typeof prices[pair[0]]==='number'&&Number.isFinite(prices[pair[0]])&&prices[pair[0]]>0;});
@@ -181,7 +192,8 @@ function renderListing(target,l){
  title.textContent=l.title;a.append(img,title);var action=document.createElement('span');action.className='mp-ebay-action';action.textContent='View on eBay →';a.append(action);
  p.textContent=(l.price?(l.priceKind==='currentBid'?'eBay auction bid: $':compact?'eBay · $':'eBay asking price: $')+Number(l.price).toFixed(2)+' USD':'Price unavailable')+(compact?'':' · check shipping and condition');
  var grade=l.title.match(/\\b(PSA|BGS|SGC|CGC|CSG|TAG|HGA)\\s*(?:GEM\\s*MT\\s*|MINT\\s*)?(\\d{1,2}(?:\\.\\d)?)/i);
- note.className='mp-meta';note.textContent=(compact?(grade?'Seller title: '+grade[1].toUpperCase()+' '+grade[2]+' · Seller photo':'Seller photo · Check serial stamp'):'Seller-provided title and photo. Verify the exact card and serial stamp; one-of-one claims are not authenticated by us.')+(Number.isFinite(l.checkedAt)?' · Price checked '+new Date(l.checkedAt).toLocaleString():'');
+ note.className='mp-meta';note.textContent=(compact?(grade?'Seller title: '+grade[1].toUpperCase()+' '+grade[2]+' · Seller photo':'Seller photo · Check serial stamp'):'Seller-provided title and photo. Verify the exact card and serial stamp; one-of-one claims are not authenticated by us.')+(Number.isFinite(l.checkedAt)?' · Price checked '+new Date(l.checkedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'');
+ if(Number.isFinite(l.checkedAt)&&Date.now()-l.checkedAt>864e5)p.textContent='Last seen on eBay '+new Date(l.checkedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' (may have sold) · '+p.textContent;
  img.onerror=function(){img.hidden=true;note.textContent='Seller photo unavailable. Check the listing for photos and condition.';};
  target.append(a,p,note);
 }

@@ -68,6 +68,7 @@ on:
       - scripts/live-now.mjs
       - scripts/article-extras.mjs
       - scripts/pull-list-page.mjs
+      - scripts/reserve-page.mjs
       - scripts/cover-coming-soon.mjs
       - scripts/mana-pocket-logo.mjs
       - scripts/restock.mjs

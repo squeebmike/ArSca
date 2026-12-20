@@ -18915,7 +18915,7 @@ function openSellModal(id){
   const item = all.find(i=>i.id===id);
   if(!item) return;
   if(inventoryRowPreorderHold(item.raw)) {
-    toast_dash(item.raw.pullHold?.subscriptionId && !item.raw.preorderHold ? `On hold for ${item.raw.pullHold.customerName || 'a customer'}'s pull list -- FOC → 📌 ON HOLD → RING UP, then scan it` : `On hold for ${item.raw.preorderHold?.customerName || 'a customer'}'s preorder -- hand it over from FOC → 📌 ON HOLD`);
+    toast_dash(item.raw.reserveHold?.customerId && !item.raw.preorderHold && !item.raw.pullHold ? `Reserved for ${item.raw.reserveHold.customerName || 'a customer'} -- Orders or FOC → 📌 ON HOLD → RING UP, then scan it` : item.raw.pullHold?.subscriptionId && !item.raw.preorderHold ? `On hold for ${item.raw.pullHold.customerName || 'a customer'}'s pull list -- FOC → 📌 ON HOLD → RING UP, then scan it` : `On hold for ${item.raw.preorderHold?.customerName || 'a customer'}'s preorder -- hand it over from FOC → 📌 ON HOLD`);
     return;
   }
   if(item.lifecycle === 'hold') {
@@ -21519,7 +21519,8 @@ function addSaleItemToCart(item = {}, options = {}){
       // Store report: a paid preorder copy got rung up for someone else.
       const who = inventoryItem.preorderHold?.customerName || inventoryItem.raw?.preorderHold?.customerName || '';
       const pullWho = !who && inventoryItem.raw?.pullHold?.subscriptionId ? (inventoryItem.raw.pullHold.customerName || 'a customer') : '';
-      toast_dash(pullWho ? `On hold for ${pullWho}'s pull list -- FOC → 📌 ON HOLD → RING UP, then scan it` : who ? `On hold for ${who}'s preorder -- hand it over from FOC → 📌 ON HOLD` : 'This item is on hold (not for sale)');
+      const resWho = !who && !pullWho && inventoryItem.raw?.reserveHold?.customerId ? (inventoryItem.raw.reserveHold.customerName || 'a customer') : '';
+      toast_dash(resWho ? `Reserved for ${resWho} -- Orders or FOC → 📌 ON HOLD → RING UP, then scan it` : pullWho ? `On hold for ${pullWho}'s pull list -- FOC → 📌 ON HOLD → RING UP, then scan it` : who ? `On hold for ${who}'s preorder -- hand it over from FOC → 📌 ON HOLD` : 'This item is on hold (not for sale)');
       return null;
     }
     if(!inventoryItemIsSellable(inventoryItem) || quantity + alreadyInCart > available){
@@ -22748,11 +22749,17 @@ function renderOrdersBoardFromCache(){
       if(o.setAsideCount) actions.push(`<button class="hbtn" style="font-size:9px;color:var(--g)" onclick="handOverFocOrderFromBoard('${escHtml(o.id)}')">${o.pickup ? 'PICKED UP' : 'SHIPPED'} WHAT'S IN (${Number(o.setAsideCount)})</button>`);
       actions.push(`<button class="hbtn" style="font-size:9px" onclick="completeFocOrderFromBoard('${escHtml(o.id)}',${o.pickup ? 'true' : 'false'})">ORDER COMPLETE</button>`);
     }
+    // Pull-list copies and reserved books: on hold under their name, paid for at pickup.
+    else if(o.channel === 'website' && (o.kind === 'pull' || o.kind === 'reserve')){
+      const arg = escHtml(JSON.stringify({ kind:o.kind, subs:o.subscriptionIds || [], customerId:o.customerId || '', name:o.buyer || '' })).replace(/'/g, '&#39;');
+      actions.push(`<button class="hbtn" style="font-size:9px;color:var(--g)" onclick='releaseHoldFromBoard(${arg},"rung_up")'>🛒 RING UP</button>`);
+      actions.push(`<button class="hbtn" style="font-size:9px" onclick='releaseHoldFromBoard(${arg},"shelf")'>BACK TO SHELF</button>`);
+    }
     else if(o.channel === 'website') actions.push(`<span style="font-size:9px;color:var(--dim)">${o.kind === 'preorder' ? 'Manage in COMIC PREORDER ORDERS below' : 'Manage in website orders below'}</span>`);
     return `<div style="border:1px solid ${o.status === 'late' ? 'rgba(255,77,109,.45)' : 'var(--border)'};border-radius:8px;padding:10px;background:var(--surf2)">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap">
         <div style="min-width:0">
-          <span style="font-family:var(--font-mono);font-size:9px;font-weight:700;color:${ORDER_CHANNEL_COLOR[o.channel]};border:1px solid ${ORDER_CHANNEL_COLOR[o.channel]};border-radius:4px;padding:1px 5px">${escHtml(ORDER_CHANNEL_LABEL[o.channel] || o.channel)}${o.kind === 'preorder' ? ' · PREORDER' : ''}</span>
+          <span style="font-family:var(--font-mono);font-size:9px;font-weight:700;color:${ORDER_CHANNEL_COLOR[o.channel]};border:1px solid ${ORDER_CHANNEL_COLOR[o.channel]};border-radius:4px;padding:1px 5px">${escHtml(ORDER_CHANNEL_LABEL[o.channel] || o.channel)}${o.kind === 'preorder' ? ' · PREORDER' : o.kind === 'pull' ? ' · PULL LIST' : o.kind === 'reserve' ? ' · RESERVED' : ''}</span>
           <b style="margin-left:6px;font-size:12px">#${escHtml(o.number || o.id)}</b>
           <span style="font-size:10px;color:var(--dim)">${o.buyer ? ' · ' + escHtml(o.buyer) : ''} · ${escHtml(orderBoardDate(o.createdAt))}${o.total ? ' · $' + Number(o.total).toFixed(2) : ''}${o.method ? ' · ' + escHtml(String(o.method).replace(/_/g, ' ')) : ''}</span>
         </div>
@@ -22764,6 +22771,24 @@ function renderOrdersBoardFromCache(){
       ${actions.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">${actions.join('')}</div>` : ''}
     </div>`;
   }).join('');
+}
+// A pull list's or reserved books' copies go back to regular stock: rung up (then scan them) or back on the shelf.
+async function releaseHoldFromBoard(o, how){
+  const what = o.kind === 'pull' ? 'pull-list books' : 'reserved books';
+  if(!confirm(how === 'shelf' ? 'Put ' + o.name + '\'s ' + what + ' back on the shelf as regular stock?' : 'Ring up ' + o.name + '\'s ' + what + '? They go back to regular stock so the register can sell them -- then scan each one.')) return;
+  try {
+    const bodies = o.kind === 'pull' ? (o.subs || []).map(id => ({ pullSubscriptionId:id })) : [{ reserveCustomerId:o.customerId }];
+    let released = 0;
+    for(const b of bodies){
+      const res = await storeWorkerFetch('/foc/admin/holds', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ storeId:getActiveStoreId(), how, ...b }) });
+      const data = await res.json().catch(() => ({}));
+      if(!res.ok || !data.ok) throw new Error(data.error || 'Could not update');
+      released += Number(data.released || 0);
+    }
+    toast_dash(released + ' book' + (released === 1 ? '' : 's') + (how === 'shelf' ? ' back on the shelf' : ' ready to ring up -- scan ' + (released === 1 ? 'it' : 'them') + ' at the register'));
+    if(typeof refreshInventoryQuietly === 'function') try { await refreshInventoryQuietly(); } catch(e) {}
+    renderOrdersBoard();
+  } catch(e) { toast_dash(e.message || String(e)); }
 }
 // The books set aside for this preorder go to the customer; the rest stay on order.
 async function handOverFocOrderFromBoard(orderId){
