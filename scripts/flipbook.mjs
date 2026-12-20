@@ -15,7 +15,7 @@ export function cleanFlipItems(list) {
   for (const b of (Array.isArray(list) ? list : []).slice(0, FLIP_MAX)) {
     const covers = (Array.isArray(b?.covers) ? b.covers : []).map(c => ({ label: str(c?.label, 60), image: https(c?.image), price: cents(c?.price), tag: str(c?.tag, 20), artist: str(c?.artist, 60), ...(c?.soon ? { soon: true } : {}) })).filter(c => c.image).slice(0, FLIP_COVERS);
     const title = str(b?.title, 90); if (!title || !covers.length) continue;
-    out.push({ title, covers, publisher: str(b?.publisher, 40), writer: str(b?.writer, 80), artist: str(b?.artist, 80), coverArtist: str(b?.coverArtist, 80), foc: str(b?.foc, 10), onSale: str(b?.onSale, 10), synopsis: str(b?.synopsis, FLIP_SYN) });
+    out.push({ title, covers, ...(str(b?.dist, 12) ? { dist: str(b.dist, 12) } : {}), publisher: str(b?.publisher, 40), writer: str(b?.writer, 80), artist: str(b?.artist, 80), coverArtist: str(b?.coverArtist, 80), foc: str(b?.foc, 10), onSale: str(b?.onSale, 10), synopsis: str(b?.synopsis, FLIP_SYN) });
   }
   return out;
 }
@@ -46,6 +46,21 @@ export function booksFromSkus(rows) {
   for (const [key, r] of bare) if (!by.has(key)) by.set(key, { title: r.title, covers: [{ label: 'COVER ART COMING SOON', image: COVER_SOON, price: (Number(r.customer_price_cents) || Number(r.msrp_cents) || 0) / 100, tag: '', inc: false, artist: '', soon: true }], publisher: r.publisher, writer: r.writer, artist: r.interior_artist, coverArtist: r.cover_artist, foc: r.foc_date, onSale: r.on_sale_date, synopsis: r.description });
   const az = (a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
   return [...by.values()].sort((a, b) => az(a.title, b.title)).map(b => ({ ...b, covers: b.covers.sort((a, c) => Number(a.inc) - Number(c.inc) || az(a.label, c.label)) }));
+}
+// PRH's books A to Z, then Lunar's A to Z (then anyone else's), each tagged PRH / LUNAR (store, 2026-12-20: "show prh in
+// alphabetical title order like the foc does. And then lunar alphabetical in order"). distOf(row) says whose a row is.
+export const DIST_ORDER = ['PRH', 'LUNAR'];
+export function booksByDistributor(rows, distOf = r => r.distributor) {
+  const groups = new Map();
+  for (const r of rows || []) { const d = String(distOf(r) || '').trim().toUpperCase(); if (!groups.has(d)) groups.set(d, []); groups.get(d).push(r); }
+  const rank = d => { const k = DIST_ORDER.indexOf(d); return k < 0 ? DIST_ORDER.length : k; };
+  return [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).flatMap(d => booksFromSkus(groups.get(d)).map(b => (d ? { ...b, dist: d } : b)));
+}
+// Where a book sits in its own distributor's run: "PRH 12 OF 140" (or just "BOOK 12 OF 140" when they're not split).
+export function distPlace(items, i) {
+  const d = items?.[i]?.dist; if (!d) return 'BOOK ' + (i + 1) + ' OF ' + (items?.length || 0);
+  let first = i; while (first > 0 && items[first - 1].dist === d) first--; let n = first; while (n < items.length && items[n].dist === d) n++;
+  return d + ' ' + (i - first + 1) + ' OF ' + (n - first);
 }
 // A book's time on screen: its seconds, longer when it has many covers (each cover gets a third of the seconds at least).
 // (2026-11-30: "they need to be able to read the whole synopsis") -- at least ~3.3 words a second of synopsis, max 90 s.
@@ -150,6 +165,7 @@ export const FLIP_CSS = `
 .fb-syn{position:relative;flex:1;min-height:0;overflow:hidden;font:500 30px/1.45 system-ui;color:#e6e9f0;-webkit-mask-image:linear-gradient(#000 85%,#0000)}
 .fb-syn div{will-change:transform}
 .fb-thumbs{display:flex;gap:12px;flex-wrap:wrap}.fb-thumbs.many{gap:8px}.fb-thumbs.many img{width:58px;border-width:3px}.fb-thumbs img{width:86px;aspect-ratio:2/3;object-fit:cover;border-radius:8px;opacity:.45;border:4px solid transparent;transition:all .3s}.fb-thumbs img.on{opacity:1;border-color:#ffd84a;transform:translateY(-6px)}
+.fb-dates span.fb-dist{background:#ffd84a;color:#141018;border-color:#ffd84a}
 .fb-bar{height:10px;background:#1f2636;border-radius:6px;overflow:hidden}.fb-bar i{display:block;height:100%;background:linear-gradient(90deg,#9dff6a,#ffd84a)}
 .fb-count{font:800 24px system-ui;color:#7f889c;text-align:right}
 .fb.gaming>:not(.fbg){display:none!important}.fbg{display:none}.fb.gaming .fbg{display:flex;flex-direction:column;position:absolute;inset:30px;gap:18px}
@@ -234,14 +250,14 @@ export function createFlipbook(doc, { img = u => u } = {}) {
         q('.fb-head span').textContent = flip.title || '';
         q('.fb-title').textContent = b.title;
         q('.fb-meta').innerHTML = [b.publisher && '<b>' + esc(b.publisher) + '</b>', b.writer && 'Writer <b>' + esc(b.writer) + '</b>', b.artist && 'Art <b>' + esc(b.artist) + '</b>', b.coverArtist && 'Cover <b>' + esc(b.coverArtist) + '</b>'].filter(Boolean).join(' · ');
-        q('.fb-dates').innerHTML = (b.foc ? '<span>ORDER BY ' + md(b.foc) + '</span>' : '') + (b.onSale ? '<span>IN STORES ' + md(b.onSale) + '</span>' : '') + '<span>PREORDER WITH US</span>';
+        q('.fb-dates').innerHTML = (b.dist ? '<span class="fb-dist">' + esc(b.dist) + '</span>' : '') + (b.foc ? '<span>ORDER BY ' + md(b.foc) + '</span>' : '') + (b.onSale ? '<span>IN STORES ' + md(b.onSale) + '</span>' : '') + '<span>PREORDER WITH US</span>';
         q('.fb-syn div').textContent = b.synopsis || 'No synopsis from the publisher yet -- ask us about it!';
       }
     }
     // The synopsis rolls up slowly over the book's time when it doesn't fit; the bar shows the time left on this book.
     const box = q('.fb-syn'), inner = q('.fb-syn div'), over = Math.max(0, inner.scrollHeight - box.clientHeight + 30), f = Math.min(1, Math.max(0, (at.into / at.per - 0.15) / 0.75));
     inner.style.transform = 'translateY(' + (-over * f) + 'px)';
-    q('.fb-bar i').style.width = (at.into / at.per * 100).toFixed(1) + '%'; q('.fb-count').textContent = (b.covers.length > 1 ? 'COVER ' + (at.c + 1) + ' OF ' + b.covers.length + '  ·  ' : '') + 'BOOK ' + (at.i + 1) + ' OF ' + at.n;
+    q('.fb-bar i').style.width = (at.into / at.per * 100).toFixed(1) + '%'; q('.fb-count').textContent = (b.covers.length > 1 ? 'COVER ' + (at.c + 1) + ' OF ' + b.covers.length + '  ·  ' : '') + distPlace(flip.items, at.i);
     raf = setTimeout(paint, 120); // ~8 times a second is smooth enough for a slow roll
   }
   return function draw(next, { now } = {}) { flip = next || null; if (typeof now === 'function') clock = now; const k = JSON.stringify([next?.on, next?.at, next?.mode, next?.secs, next?.title, next?.show, (next?.items || []).map(b => b.title)]); if (k !== lastK) { lastK = k; shown = ''; gameKey = ''; } if (raf) clearTimeout(raf); paint(); };
