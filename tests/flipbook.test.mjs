@@ -29,7 +29,7 @@ const room = read('scripts/live-studio-room.mjs'), api = read('scripts/live-stud
 for (const k of ['  setFlip(input = {}) {', 'f.items = cleanFlipItems(input.items)', "f.at -= input.step === 1 ? cur.per - cur.into : -(cur.into + bookMs(f, prev));", 'flip:state.flip || null']) assert.ok(room.includes(k), k);
 assert.ok(api.includes("url.pathname==='/live-studio/flip'"));
 for (const k of ["import('./flipbook.mjs?v=11')", "if('flip' in m)paintFlip(m.flip);", "if('flip' in ev.data)paintFlip(ev.data.flip);", 'now:()=>Date.now()+offset']) assert.ok(ov.includes(k), k);
-for (const k of ['id="fb-go"', 'id="fb-next"', 'id="fb-back"', 'id="fb-off"', 'id="fb-week"', 'id="fb-jump"', "sb.from('comic_skus').select('title,variant_label,cover_image_url,foc_date,on_sale_date,customer_price_cents,msrp_cents,description,writer,interior_artist,cover_artist,publisher,is_incentive,order_requirement').eq('store_id',id).in('cycle_id',ids)", "api('flip',body)", 'flip:flipCtl']) assert.ok(ctl.includes(k), k);
+for (const k of ['id="fb-go"', 'id="fb-next"', 'id="fb-back"', 'id="fb-off"', 'id="fb-week"', 'id="fb-jump"', "sb.from('comic_skus').select('cycle_id,title,variant_label,cover_image_url,foc_date,on_sale_date,customer_price_cents,msrp_cents,description,writer,interior_artist,cover_artist,publisher,is_incentive,order_requirement').eq('store_id',id).in('cycle_id',ids)", "api('flip',body)", 'flip:flipCtl']) assert.ok(ctl.includes(k), k);
 // The leader's entrance: letterboxed camera sweep round the leader, their name and line, then the fight.
 const b3 = read('scripts/beasts-3d.mjs');
 for (const k of ['const CUT_MS = 3200', 'function camFrame(now) {', "f('GYM LEADER', 8, 96, 5, '#ffd84a')", "gymOf(b.trainer).line", 'introAt = cutStart + cut', 'setTimeout(() => throwComics(), cut + 2200)']) assert.ok(b3.includes(k), k);
@@ -153,3 +153,12 @@ console.log('Cover vs cover says GRAB: passed');
   for (const t of ['AVENGERS #3', 'AMAZING SPIDER-MAN #10 FACSIMILE EDITION', 'BOOK OF NOSFERATU #2 (OF 4)', 'DUNGEON CRAWLER CARL #1 CVR A', 'VAMPIRELLA (2026) #5 CVRS W&X DYNAMITE COM SUSPIRIA (BUNDLE OF 2) VAR'])
     assert.ok(!NOT_COMIC.test(t), 'stays: ' + t);
 }
+// PRH A to Z, then Lunar A to Z (store, 2026-12-20), each book tagged, and the counter counts within its own run.
+{ const F = await import('../scripts/flipbook.mjs'), img = 'https://images.penguinrandomhouse.com/cover/d/abc';
+  const rows = [['ZORRO #1', 'Lunar'], ['ABSOLUTE BATMAN #27', 'Lunar'], ['X-MEN #4', 'PRH'], ['AMAZING SPIDER-MAN #1', 'PRH'], ['BATMAN #3', 'Lunar']].map(([title, d]) => ({ title, d, cover_image_url: img }));
+  const items = F.cleanFlipItems(F.booksByDistributor(rows, r => r.d));
+  assert.deepEqual(items.map(b => b.dist + ' ' + b.title), ['PRH AMAZING SPIDER-MAN #1', 'PRH X-MEN #4', 'LUNAR ABSOLUTE BATMAN #27', 'LUNAR BATMAN #3', 'LUNAR ZORRO #1']);
+  assert.equal(F.distPlace(items, 1), 'PRH 2 OF 2'); assert.equal(F.distPlace(items, 2), 'LUNAR 1 OF 3');
+  assert.equal(F.distPlace(F.cleanFlipItems(F.booksFromSkus(rows)), 0), 'BOOK 1 OF 5');
+  const ctl = readFileSync("scripts/live-studio-controls.js", "utf8"); assert.ok(ctl.includes('F.booksByDistributor(rows,r=>distOf.get(r.cycle_id))'));
+  console.log('flipbook PRH then Lunar: passed'); }

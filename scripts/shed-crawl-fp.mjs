@@ -714,7 +714,7 @@ SPRITES.mint2 = SPRITES.mint.map(r => r.replace(/[rw]/g, c => (c === 'r' ? 'w' :
 for (const k of ['ornamentg', 'ornamentb', 'ornamenty']) SPRITES[k] = SPRITES.ornament;
 for (const k of ['bulb2', 'bulbb', 'bulbb2', 'bulby', 'bulby2']) SPRITES[k] = SPRITES.bulb;
 for (const k of ['burnt', 'coalbit']) { SPRITES[k] = SPRITES.cookie; SPRITES[k + '2'] = SPRITES.cookie2; }
-SPRITES.stockingg = SPRITES.stocking; SPRITES.ember = SPRITES.spark; SPRITES.ember2 = SPRITES.spark2;
+SPRITES.burntman = SPRITES.gingerman; SPRITES.burntman2 = SPRITES.gingerman2; SPRITES.stockingg = SPRITES.stocking; SPRITES.ember = SPRITES.spark; SPRITES.ember2 = SPRITES.spark2;
 const SPRITE_COLORS = {
   coin: { y: [255, 210, 40], w: [255, 250, 200], o: [200, 130, 20] }, coin2: { y: [255, 210, 40], w: [255, 250, 200], o: [200, 130, 20] },
   butterfly: { p: [40, 20, 10], q: [255, 150, 30], k: [30, 24, 20] }, butterfly2: { p: [40, 20, 10], q: [255, 150, 30], k: [30, 24, 20] },
@@ -792,10 +792,11 @@ Object.assign(SPRITE_COLORS, {
   penguinslide: { k: [20, 22, 30], w: [240, 240, 245], o: [255, 150, 30] },
   spark: { y: [255, 230, 80], w: [255, 255, 230] }, ember: { y: [255, 120, 30], w: [255, 220, 120] },
   mint: { r: [220, 30, 50], w: [250, 250, 250] },
+  burntman: { b: [70, 40, 26], w: [150, 140, 130], r: [255, 110, 40], g: [255, 170, 60] },
   plane: { r: [210, 40, 40], b: [40, 100, 210], y: [250, 200, 40], w: [200, 230, 255], k: [40, 40, 48], p: [170, 170, 180] },
   elf: { r: [200, 30, 40], w: [250, 250, 250], s: [240, 196, 160], k: [30, 24, 20], n: [220, 110, 110], g: [40, 150, 70], y: [240, 200, 60] },
 });
-for (const k of ['mouse', 'penguinslide', 'spark', 'ember', 'mint', 'plane', 'elf']) SPRITE_COLORS[k + '2'] = SPRITE_COLORS[k];
+for (const k of ['burntman', 'mouse', 'penguinslide', 'spark', 'ember', 'mint', 'plane', 'elf']) SPRITE_COLORS[k + '2'] = SPRITE_COLORS[k];
 SPRITES.present2 = SPRITES.present;
 // The courier's other frames wear the same uniform; a moth is a butterfly in drab.
 SPRITES.moth = SPRITES.butterfly; SPRITES.moth2 = SPRITES.butterfly2; SPRITES.kartb = SPRITES.kartg = SPRITES.kart;
@@ -847,7 +848,7 @@ const SPRITE_SIZE = { block: 0.85, blockopen: 0.85, kart: 0.42, kartb: 0.42, kar
 Object.assign(SPRITE_GLOW, { xtree: 'yrb', oven: 'f', resurfacer: 'y', ornament: 'yw', ornamentg: 'yw', ornamentb: 'yw', ornamenty: 'yw', bulb: 'bw', bulbb: 'bw', bulby: 'bw', icicle: 'w', burnt: 'd', burnt2: 'd', coalbit: 'd', coalbit2: 'd', spark: 'yw', spark2: 'yw', ember: 'yw', ember2: 'yw' });
 Object.assign(SPRITE_SIZE, { ornament: 0.42, ornamentg: 0.42, ornamentb: 0.42, ornamenty: 0.42, bulb: 0.4, bulb2: 0.4, bulbb: 0.4, bulbb2: 0.4, bulby: 0.4, bulby2: 0.4, icicle: 0.36, stocking: 0.46, stockingg: 0.46, whisk: 0.44, ladle: 0.44,
   cookie: 0.18, cookie2: 0.18, burnt: 0.18, burnt2: 0.18, coalbit: 0.17, coalbit2: 0.17, mouse: 0.17, mouse2: 0.17, penguinslide: 0.24, penguinslide2: 0.24, spark: 0.2, spark2: 0.2, ember: 0.16, ember2: 0.16,
-  mint: 0.2, mint2: 0.2, plane: 0.3, plane2: 0.3, elf: 0.48, elf2: 0.48 });
+  mint: 0.2, mint2: 0.2, plane: 0.3, plane2: 0.3, elf: 0.48, elf2: 0.48, burntman: 0.38, burntman2: 0.38 });
 Object.assign(SPRITE_SIZE, { xtree: 1.0, present: 0.42, present2: 0.42, snowman: 0.72, candycane: 0.62, gingerman: 0.38, gingerman2: 0.38, penguin: 0.42, penguin2: 0.42, toysoldier: 0.58, toysoldier2: 0.58, oven: 0.72, cookietray: 0.3, resurfacer: 0.95, skater: 0.64, flake: 0.26, flake2: 0.26 });
 // The 3D-only props drawn flat when the 3D photos aren't there (no WebGL).
 const FLAT = { pedestal: 'crystal', merchant: 'figure', lockbox: 'cardbox', lockboxopen: 'comics', longbox: 'cardbox', longboxopen: 'comics', longboxstack: 'cardbox', shortbox: 'cardbox', crate: 'dollarbin', giftchest: 'present', giftchestopen: 'chestopen', coalpile: 'coalbit', minecart: 'cardbox', icespike: 'iceshard', frozenbox: 'cardbox', gumdrop: 'present2', peppermint: 'candycane', toypile: 'toysoldier', lightsball: 'xtree', coalbrazier: 'brazier', naughtylist: 'figure', sled: 'present' };
@@ -881,7 +882,7 @@ const MODEL_GLOW = new Set(['pedestal', 'merchant', 'chestopen', 'brazier', 'loc
 // Critters move on their own; they never hide for the props passing in front.
 const CRITTERS = new Set(['rat', 'rat2', 'bat', 'bat2', 'spider', 'coin', 'coin2', 'butterfly', 'butterfly2', 'moth', 'moth2', 'pigeon', 'pigeon2', 'kart', 'kartb', 'kartg', 'gingerman', 'gingerman2', 'penguin', 'penguin2', 'toysoldier', 'toysoldier2', 'flake', 'flake2',
   'ornament', 'ornamentg', 'ornamentb', 'ornamenty', 'bulb', 'bulb2', 'bulbb', 'bulbb2', 'bulby', 'bulby2', 'icicle', 'stocking', 'stockingg', 'whisk', 'ladle', 'cookie', 'cookie2', 'burnt', 'burnt2',
-  'coalbit', 'coalbit2', 'mouse', 'mouse2', 'penguinslide', 'penguinslide2', 'spark', 'spark2', 'ember', 'ember2', 'mint', 'mint2', 'plane', 'plane2', 'snowball']);
+  'coalbit', 'coalbit2', 'mouse', 'mouse2', 'penguinslide', 'penguinslide2', 'spark', 'spark2', 'ember', 'ember2', 'mint', 'mint2', 'plane', 'plane2', 'snowball', 'burntman', 'burntman2', 'elf', 'elf2']);
 // Each shed's own critters (store, 2026-12-20: "each shed should have its own shit"). wall: what runs or rolls along the
 // bottom of the walls; hang: what hangs from the ceiling and how (a spider on its thread, ornaments and stockings swaying,
 // light bulbs blinking, icicles, snowflakes drifting down); deep: what flies round the dungeon below; swoop: what comes
@@ -909,11 +910,11 @@ export function hangAt(life, x, y, i, n, t, models = false) {
 // out in the hall on a fixed clock -- coins hanging in the air in the 8-bit shed (bobbing, spinning), pigeons pecking
 // round the snowed-in shed and the big shed (now and then they take off), moths round the lights in the storm and on
 // the night shift, butterflies in the overgrown and garden sheds.
-export const RESIDENTS = { 'THE GINGERBREAD SHED': 'gingerman', 'THE ICE RINK SHED': 'penguin', 'THE TOY WORKSHOP': 'toysoldier', 'THE TANGLED LIGHTS SHED': 'moth', 'THE BURNT COOKIE SHED': 'gingerman', 'THE CHIMNEY SHED': 'pigeon', 'THE SNOW GLOBE SHED': 'flake', 'THE 8-BIT SHED': 'coin', 'THE SNOWED-IN SHED': 'pigeon', 'THE STORM SHED': 'moth', 'THE OVERGROWN SHED': 'butterfly', 'THE NIGHT SHIFT SHED': 'moth', 'THE BIG SHED': 'pigeon', 'GARDEN SHED': 'butterfly', 'HAUNTED POTTING SHED': 'moth' };
+export const RESIDENTS = { 'THE GINGERBREAD SHED': 'gingerman', 'THE ICE RINK SHED': 'penguin', 'THE TOY WORKSHOP': 'toysoldier', 'THE TANGLED LIGHTS SHED': 'moth', 'THE BURNT COOKIE SHED': 'burntman', 'THE CHIMNEY SHED': 'elf', 'THE SNOW GLOBE SHED': 'flake', 'THE 8-BIT SHED': 'coin', 'THE SNOWED-IN SHED': 'pigeon', 'THE STORM SHED': 'moth', 'THE OVERGROWN SHED': 'butterfly', 'THE NIGHT SHIFT SHED': 'moth', 'THE BIG SHED': 'pigeon', 'GARDEN SHED': 'butterfly', 'HAUNTED POTTING SHED': 'moth' };
 // Where they are on a stretch of hall (cx,cy its middle; ux,uy along it; i the stretch), at time t: a list of sprites.
 // The holiday ones borrow a way of moving: snowflakes hang and turn like the coins; gingerbread men, penguins and
 // toy soldiers mill about like the pigeons, and run off instead of flying.
-const RESIDENT_STYLE = { flake: 'coin', gingerman: 'pigeon', penguin: 'pigeon', toysoldier: 'pigeon' };
+const RESIDENT_STYLE = { flake: 'coin', gingerman: 'pigeon', penguin: 'pigeon', toysoldier: 'pigeon', burntman: 'pigeon', elf: 'pigeon' }; // (2026-12-20) the burnt cookie shed's charred gingerbread men, the chimney's elves
 export function residentsAt(kind0, cx, cy, ux, uy, i, t) {
   const out = [], lx = -uy, ly = ux, spr = RESIDENT_STYLE[kind0] ? kind0 : '', kind = RESIDENT_STYLE[kind0] || kind0;
   if (kind === 'coin') for (let k = -1; k <= 1; k++) { const spin = (t * 2.2 + k * 0.4 + i) % 1; out.push({ x: cx + ux * k * 0.42 + lx * 0.15 * ((i % 3) - 1), y: cy + uy * k * 0.42 + ly * 0.15 * ((i % 3) - 1), kind: spin < 0.5 ? (spr || 'coin') : (spr ? spr + '2' : 'coin2'), lift: (spr ? 0.55 : 0.42) + Math.sin(t * 2.6 + k + i) * 0.05, scale: 0.3, face: 0 }); }
@@ -960,7 +961,7 @@ export const HOLIDAY_PROPS = Object.freeze({
   'THE ICE RINK SHED': { theme: ['snowman', 'icespike', 'skater', 'penguin'], cool: ['sled', 'frozenbox', 'snowman', 'xtree'], s1: ['icespike', 'penguin', 'sled', 'snowman'], s2: ['frozenbox', 'snowman', 'icespike', 'skater'] },
   'THE TOY WORKSHOP': { theme: ['toysoldier', 'toypile', 'present', 'sled'], cool: ['toypile', 'present2', 'toysoldier', 'xtree'], s1: ['present', 'toypile', 'present2', 'toysoldier'], s2: ['sled', 'present', 'toypile', 'present2'] },
   'THE TANGLED LIGHTS SHED': { theme: ['lightsball', 'xtree', 'present', 'lightsball'], cool: ['xtree', 'lightsball', 'snowman', 'present2'], s1: ['lightsball', 'xtree', 'present2', 'lightsball'], s2: ['xtree', 'present', 'lightsball', 'snowman'] },
-  'THE BURNT COOKIE SHED': { theme: ['oven', 'cookietray', 'gingerman', 'fridge'], cool: ['cookietray', 'oven', 'gingerman', 'candycane'], s1: ['cookietray', 'gingerman', 'oven', 'present2'], s2: ['oven', 'cookietray', 'candycane', 'gingerman'] },
+  'THE BURNT COOKIE SHED': { theme: ['oven', 'cookietray', 'burntman', 'fridge'], cool: ['cookietray', 'oven', 'burntman', 'candycane'], s1: ['cookietray', 'burntman', 'oven', 'present2'], s2: ['oven', 'cookietray', 'candycane', 'burntman'] },
   'THE CHIMNEY SHED': { theme: ['coalpile', 'present2', 'naughtylist', 'xtree'], cool: ['coalbrazier', 'present', 'coalpile', 'xtree'], s1: ['present', 'coalpile', 'xtree', 'present2'], s2: ['naughtylist', 'present2', 'coalpile', 'xtree'] },
   'THE SNOW GLOBE SHED': { theme: ['snowman', 'xtree', 'sled', 'snowman'], cool: ['xtree', 'snowman', 'present', 'sled'], s1: ['snowman', 'xtree', 'snowman', 'present2'], s2: ['xtree', 'sled', 'snowman', 'present'] },
 });
@@ -1093,7 +1094,7 @@ Object.assign(MOMENTS, { 'THE GINGERBREAD SHED': ['crumble', 'march', 'elf', 'li
   'THE TOY WORKSHOP': ['jam', 'march', 'elf', 'lights'], 'THE TANGLED LIGHTS SHED': ['fuse', 'elf', 'lights'], 'THE BURNT COOKIE SHED': ['smoke', 'march', 'elf'],
   'THE CHIMNEY SHED': ['soot', 'elf', 'lights'], 'THE SNOW GLOBE SHED': ['shake', 'snowball', 'elf', 'skate'] });
 // Who marches past in each.
-export const MARCHERS = { 'THE GINGERBREAD SHED': 'gingerman', 'THE ICE RINK SHED': 'penguin', 'THE TOY WORKSHOP': 'toysoldier', 'THE BURNT COOKIE SHED': 'gingerman' };
+export const MARCHERS = { 'THE GINGERBREAD SHED': 'gingerman', 'THE ICE RINK SHED': 'penguin', 'THE TOY WORKSHOP': 'toysoldier', 'THE BURNT COOKIE SHED': 'burntman' };
 // What a sale does in each holiday shed (store, 2026-12-10: "something different for each shed that makes sense"):
 // icing and gumdrops splat down the gingerbread, a skater zooms past with the book, a present drops off the workshop
 // belt onto the pile, the tangled lights flash, a tray of (burnt) cookies comes out of the oven, a stocking with the
