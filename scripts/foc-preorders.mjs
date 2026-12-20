@@ -1,3 +1,4 @@
+import {comicDisplayName} from './comic-display-name.mjs';
 import { loadWeekSummary } from './foc-week-summary.mjs';
 import { renderBookAlertForm, alertBookTitle } from './book-alert-ui.mjs';
 import { comicFloor, comicIsIncentive } from './pricecharting-daily-sync.mjs';
@@ -4497,7 +4498,7 @@ export function holdGroups(rows=[],orders=[],items=[]){
   for(const r of rows){
     const h=r.data?.preorderHold||{};if(!h.orderId)continue;
     const g=byOrder.get(h.orderId)||{orderId:h.orderId,orderNumber:h.orderNumber||'',customerName:h.customerName||'Customer',fulfillment:h.fulfillment||'pickup',heldAt:h.heldAt||r.created_at,books:[]};
-    g.books.push({id:r.id,name:text(r.data?.name,200),qty:Number(r.data?.qty??r.data?.quantity??0),image:r.data?.image||''});
+    g.books.push({id:r.id,name:text(comicDisplayName(r.data?.name),200),qty:Number(r.data?.qty??r.data?.quantity??0),image:r.data?.image||''});
     byOrder.set(h.orderId,g);
   }
   return [...byOrder.values()].map(g=>{
@@ -4547,7 +4548,7 @@ export function reservableRow(r){const d=r?.data||{};return !!r&&r.status==='in_
 export function reserveBooks(rows=[]){
   const by=new Map();
   for(const r of rows){if(!reservableRow(r))continue;const d=r.data,key=String(d.focSkuId||d.name||r.id);
-    const b=by.get(key)||{id:r.id,name:text(d.name,200),image:/^https:\/\//.test(String(d.image||''))?text(d.image,600):'',price:reservePrice(d),publisher:text(d.publisher,80),onSale:text(d.onSaleDate||d.release_date,10),qty:0,receivedAt:text(d.focReceivedAt||r.created_at,30)};
+    const b=by.get(key)||{id:r.id,name:text(comicDisplayName(d.name),200),image:/^https:\/\//.test(String(d.image||''))?text(d.image,600):'',price:reservePrice(d),publisher:text(d.publisher,80),onSale:text(d.onSaleDate||d.release_date,10),qty:0,receivedAt:text(d.focReceivedAt||r.created_at,30)};
     b.qty+=reserveQty(d);if(reserveQty(d)>(by.get(key)?.top||0)){b.id=r.id;b.top=reserveQty(d);}by.set(key,b);}
   return [...by.values()].map(({top,...b})=>b).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'}));
 }

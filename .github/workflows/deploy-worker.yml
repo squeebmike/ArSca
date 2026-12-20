@@ -69,6 +69,7 @@ on:
       - scripts/article-extras.mjs
       - scripts/pull-list-page.mjs
       - scripts/reserve-page.mjs
+      - scripts/comic-display-name.mjs
       - scripts/cover-coming-soon.mjs
       - scripts/mana-pocket-logo.mjs
       - scripts/restock.mjs

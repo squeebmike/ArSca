@@ -89,3 +89,16 @@ assert.ok(fs.readFileSync('.github/workflows/deploy-worker.yml', 'utf8').include
 assert.ok(dash.includes("o.kind === 'reserve' ? ' · RESERVED'") && dash.includes('async function releaseHoldFromBoard(o, how)') && dash.includes('reserveCustomerId:o.customerId'));
 assert.ok(foc.includes('window.focCopyReserveLink=focCopyReserveLink') && foc.includes("var FOC_RESERVE_URL='https://www.themanapocket.com/preorders/reserve'") && foc.includes('RESERVED ON THE WEBSITE'));
 console.log('reserve, pay at pickup: passed');
+
+// Doubled distributor names show once (2026-12-20).
+{
+  const { comicDisplayName } = await import('../scripts/comic-display-name.mjs');
+  const eq = (a, b) => { if (a !== b) throw new Error(JSON.stringify(a) + ' !== ' + JSON.stringify(b)); };
+  eq(comicDisplayName('ABSOLUTE BATMAN BEYOND ARK-M #1 (ONE SHOT) CVR B DUSTIN NGUYEN CARD STOCK VAR -- Cvr B Dustin Nguyen Card Stock'), 'ABSOLUTE BATMAN BEYOND ARK-M #1 (ONE SHOT) CVR B DUSTIN NGUYEN CARD STOCK VAR');
+  eq(comicDisplayName('12-Foot Skeleton #1 Cover C 1:20 Ratio Signed by Tim Seeley -- Cover C 1:20 Ratio Signed by Tim Seeley'), '12-Foot Skeleton #1 Cover C 1:20 Ratio Signed by Tim Seeley');
+  eq(comicDisplayName('AMAZING SPIDER-MAN #1005 MARK SPEARS VARIANT -- Variant Title'), 'AMAZING SPIDER-MAN #1005 MARK SPEARS VARIANT');
+  eq(comicDisplayName('MAXIMUM X-MEN #1 POSTER -- Non-Book Item'), 'MAXIMUM X-MEN #1 POSTER');
+  eq(comicDisplayName('LAST DRIVER #3 (OF 5) 2ND PTG -- Simon Gough'), 'LAST DRIVER #3 (OF 5) 2ND PTG · Simon Gough');
+  eq(comicDisplayName('Plain Book #2'), 'Plain Book #2');
+  console.log('comic display names: ok');
+}

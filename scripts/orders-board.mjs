@@ -1,3 +1,4 @@
+import { comicDisplayName } from './comic-display-name.mjs';
 // Orders board: every eBay, Whatnot and website order in one place, sorted
 // into what the store actually needs to know -- what's in and ready to go
 // out, what's waiting on a book and when that book is due, and what's late
@@ -214,7 +215,7 @@ export function holdOrders(rows = []) {
     if (String(at) < String(o.createdAt)) o.createdAt = at;
     const qty = Math.max(1, Math.floor(Number(d.qty ?? d.quantity ?? 1)) || 1), price = holdPrice(d);
     o.total += price * qty;
-    o.items.push({ title: text(d.name, 160), qty, price, image: /^https:\/\//.test(String(d.image || '')) ? d.image : '', itemId: r.id || '', state: 'in', onSaleDate: dayOf(d.onSaleDate) });
+    o.items.push({ title: text(comicDisplayName(d.name), 160), qty, price, image: /^https:\/\//.test(String(d.image || '')) ? d.image : '', itemId: r.id || '', state: 'in', onSaleDate: dayOf(d.onSaleDate) });
     by.set(key, o);
   }
   return [...by.values()];
