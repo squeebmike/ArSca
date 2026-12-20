@@ -685,6 +685,36 @@ const SPRITES = {
   flake: [".......w........", ".....w.w.w......", "......www.......", "..w...www...w...", "...w..www..w....", "....wwwwwww.....", ".wwwwwwwwwwwww..", "....wwwwwww.....", "...w..www..w....", "..w...www...w...", "......www.......", ".....w.w.w......", ".......w........"],
   flake2: [".......w........", "......www.......", ".......w........", ".......w........", "......www.......", ".....wwwww......", "....wwwwwww.....", ".....wwwww......", "......www.......", ".......w........", ".......w........", "......www.......", ".......w........"],
 };
+// ── EACH HOLIDAY SHED'S OWN LIFE (store, 2026-12-20: "I don't understand why some of these sheds have bats and rats if
+// it's not that type of a shed ... each shed should have its own shit"): what rolls along its walls, hangs from its
+// ceiling, flies about its dungeon and swoops at you. All original pixel art.
+Object.assign(SPRITES, {
+  ornament: ['.......k........', '.......k........', '.......k........', '.......k........', '.......k........', '......yyy.......', '......yky.......', '....rrrrrrr.....', '...rrwwrrrrr....', '..rrwwrrrrrrr...', '..rrwrrrrrrrr...', '..rrrrrrrrrrr...', '..rrrrrrrrrrr...', '...rrrrrrrrr....', '....rrrrrrr.....', '......rrr.......'],
+  bulb: ['.......g........', '.......g........', '.......g........', '.......g........', '.......g........', '.......g........', '......ggg.......', '......sss.......', '......sss.......', '.....bbbbb......', '.....bwbbb......', '....bbwbbbb.....', '....bbbbbbb.....', '.....bbbbb......', '......bbb.......', '.......b........'],
+  icicle: ['cccccccccccccccc', '.cwcccwccccwccc.', '.cwcc.wccc.wcc..', '.cwc..wcc..wc...', '..wc..wc...wc...', '..wc..wc....c...', '..c...wc....c...', '..c....c........', '.......c........', '.......c........', '.......c........', '................', '.......d........', '................', '................', '................'],
+  stocking: ['.......k........', '.......k........', '.......k........', '....wwwwwww.....', '....wwwwwww.....', '....wwwwwww.....', '.....rrrrr......', '.....rgrrr......', '.....rrrrr......', '.....rrgrr......', '.....rrrrr......', '.....rrrrrrr....', '.....rrrrrrrr...', '.....rrrrrrrrr..', '......rrrrrrrr..', '.......rrrrrr...'],
+  whisk: ['.......k........', '......k.k.......', '.......k........', '......bbb.......', '......bbb.......', '......bbb.......', '......bbb.......', '......sss.......', '.....s.s.s......', '....s..s..s.....', '....s..s..s.....', '...s...s...s....', '...s...s...s....', '...s...s...s....', '....s..s..s.....', '.....sssss......'],
+  ladle: ['.......k........', '......k.k.......', '.......k........', '.......s........', '.......s........', '.......s........', '.......s........', '.......s........', '.......s........', '.......s........', '.......s........', '.....sssss......', '....swwwwws.....', '....sssssss.....', '.....sssss......', '................'],
+  cookie: ['......cccc......', '....cccccccc....', '...ccdccccdcc...', '...cccccccccc...', '...cccdccdccc...', '...cdccccccdc...', '....cccccccc....', '......cccc......'],
+  cookie2: ['......cccc......', '....ccccdccc....', '...cccccccccc...', '...cdcccdcccc...', '...cccccccccd...', '...ccccdccccc...', '....ccdccccc....', '......cccc......'],
+  mouse: ['.....yy.........', '.....y..........', '....yyy....aa...', '...bbbbbbbbbbe..', '..bbbbbbbbbbbbn.', 'tt.bbbbbbbbbbb..', '.t..o.....o.....'],
+  mouse2: ['....y.y.........', '.....y..........', '....yyy....aa...', '...bbbbbbbbbbe..', '..bbbbbbbbbbbbn.', 'tt.bbbbbbbbbbb..', '.t...o.....o....'],
+  penguinslide: ['..........kkk...', '.kkkkkkkkkkwkk..', 'kkwwwwwwwwkkkoo.', '.kwwwwwwwwwkk...', 'oo.kkkkkkkkk....'],
+  penguinslide2: ['..........kkk...', '.kkkkkkkkkkwkk..', 'kkwwwwwwwwkkkoo.', '.kwwwwwwwwwkk...', '.o.kkkkkkkkk....'],
+  spark: ['.......y........', '...y...y...y....', '....y.yyy.y.....', '.....ywwwy......', '..yyywwwwwyyy...', '.....ywwwy......', '....y.yyy.y.....', '...y...y...y....', '.......y........'],
+  spark2: ['.....y...y......', '......y.y.......', '...y..www..y....', '....yywwwyy.....', '.....wwwww......', '....yywwwyy.....', '...y..www..y....', '......y.y.......', '.....y...y......'],
+  mint: ['.....wwwwww.....', '...wwrrwwrrww...', '..wrrrwwrrrwww..', '..wwrrwwrrwwrw..', '..rwwrrrrwwrrw..', '..rrwwrrwwrrww..', '..wrrwwrrrwwrw..', '...wwrrwwrrww...', '.....wwwwww.....'],
+  plane: ['.....rrrrrrrr...', '.......k..k...p.', '.y.bbbbbbbbbbbp.', 'yybbbbwwbbbbbbp.', '.y.bbbbbbbbbbbp.', '.......k..k...p.', '.....rrrrrrrr...', '.........k......'],
+  plane2: ['.....rrrrrrrr.p.', '.......k..k...p.', '.y.bbbbbbbbbbb..', 'yybbbbwwbbbbbbb.', '.y.bbbbbbbbbbb..', '.......k..k...p.', '.....rrrrrrrr.p.', '.........k......'],
+  elf: ['.........w......', '........rr......', '.......rrr......', '......rrrrr.....', '.....wwwwwww....', '...s.sssssss.s..', '....ssksssks....', '.....sssssss....', '......ssnss.....', '.....ggggggg....', '....sggyyyggs...', '.....ggggggg....', '......gg.gg.....', '......kk.kk.....', '.....kk...kk....'],
+  elf2: ['.........w......', '........rr......', '.......rrr......', '......rrrrr.....', '.....wwwwwww....', '...s.sssssss.s..', '....ssksssks....', '.....sssssss....', '......ssnss.....', '.....ggggggg....', '....sggyyyggs...', '.....ggggggg....', '.......ggg......', '.......kkk......', '.......kk.......'],
+});
+SPRITES.iceshard = ['.......w........', '......wc........', '......cw....w...', '..w...cc...wc...', '..cw..cc...cc...', '..cc.wccw..cc...', '.wccwcccc.wccw..', '.cccccccccccccc.', 'cccccccccccccccc'];
+SPRITES.mint2 = SPRITES.mint.map(r => r.replace(/[rw]/g, c => (c === 'r' ? 'w' : 'r')));
+for (const k of ['ornamentg', 'ornamentb', 'ornamenty']) SPRITES[k] = SPRITES.ornament;
+for (const k of ['bulb2', 'bulbb', 'bulbb2', 'bulby', 'bulby2']) SPRITES[k] = SPRITES.bulb;
+for (const k of ['burnt', 'coalbit']) { SPRITES[k] = SPRITES.cookie; SPRITES[k + '2'] = SPRITES.cookie2; }
+SPRITES.stockingg = SPRITES.stocking; SPRITES.ember = SPRITES.spark; SPRITES.ember2 = SPRITES.spark2;
 const SPRITE_COLORS = {
   coin: { y: [255, 210, 40], w: [255, 250, 200], o: [200, 130, 20] }, coin2: { y: [255, 210, 40], w: [255, 250, 200], o: [200, 130, 20] },
   butterfly: { p: [40, 20, 10], q: [255, 150, 30], k: [30, 24, 20] }, butterfly2: { p: [40, 20, 10], q: [255, 150, 30], k: [30, 24, 20] },
@@ -747,6 +777,25 @@ const SPRITE_COLORS = {
   flake: { w: [235, 245, 255] },
 };
 for (const k of ['gingerman', 'penguin', 'toysoldier', 'flake']) SPRITE_COLORS[k + '2'] = SPRITE_COLORS[k];
+const ORN = (r, w) => ({ k: [70, 70, 80], y: [240, 200, 60], r, w });
+const BULB = (b, w) => ({ g: [30, 90, 40], s: [40, 120, 50], b, w });
+Object.assign(SPRITE_COLORS, {
+  ornament: ORN([210, 30, 50], [255, 220, 220]), ornamentg: ORN([30, 150, 80], [210, 255, 220]), ornamentb: ORN([40, 90, 220], [210, 225, 255]), ornamenty: ORN([235, 180, 40], [255, 245, 200]),
+  bulb: BULB([255, 60, 60], [255, 220, 200]), bulb2: BULB([90, 30, 30], [120, 90, 90]), bulbb: BULB([70, 140, 255], [220, 235, 255]), bulbb2: BULB([30, 50, 100], [90, 100, 130]), bulby: BULB([255, 210, 50], [255, 250, 210]), bulby2: BULB([100, 85, 30], [130, 120, 90]),
+  icicle: { c: [190, 228, 252], w: [250, 254, 255], d: [210, 240, 255] }, iceshard: { c: [170, 216, 248], w: [250, 254, 255] },
+  stocking: { k: [70, 70, 80], w: [250, 250, 250], r: [200, 30, 40], g: [40, 150, 70] }, stockingg: { k: [70, 70, 80], w: [250, 250, 250], r: [40, 140, 70], g: [220, 40, 50] },
+  whisk: { k: [70, 70, 80], b: [40, 30, 26], s: [196, 200, 210] }, ladle: { k: [70, 70, 80], s: [180, 184, 196], w: [120, 124, 136] },
+  cookie: { c: [222, 170, 96], d: [92, 54, 30] }, cookie2: { c: [222, 170, 96], d: [92, 54, 30] },
+  burnt: { c: [62, 38, 26], d: [255, 110, 40] }, burnt2: { c: [62, 38, 26], d: [255, 110, 40] },
+  coalbit: { c: [34, 32, 36], d: [255, 90, 30] }, coalbit2: { c: [34, 32, 36], d: [255, 90, 30] },
+  mouse: { b: [160, 168, 182], a: [230, 150, 160], e: [20, 20, 20], n: [220, 40, 50], t: [90, 90, 100], o: [40, 40, 48], y: [240, 200, 60] },
+  penguinslide: { k: [20, 22, 30], w: [240, 240, 245], o: [255, 150, 30] },
+  spark: { y: [255, 230, 80], w: [255, 255, 230] }, ember: { y: [255, 120, 30], w: [255, 220, 120] },
+  mint: { r: [220, 30, 50], w: [250, 250, 250] },
+  plane: { r: [210, 40, 40], b: [40, 100, 210], y: [250, 200, 40], w: [200, 230, 255], k: [40, 40, 48], p: [170, 170, 180] },
+  elf: { r: [200, 30, 40], w: [250, 250, 250], s: [240, 196, 160], k: [30, 24, 20], n: [220, 110, 110], g: [40, 150, 70], y: [240, 200, 60] },
+});
+for (const k of ['mouse', 'penguinslide', 'spark', 'ember', 'mint', 'plane', 'elf']) SPRITE_COLORS[k + '2'] = SPRITE_COLORS[k];
 SPRITES.present2 = SPRITES.present;
 // The courier's other frames wear the same uniform; a moth is a butterfly in drab.
 SPRITES.moth = SPRITES.butterfly; SPRITES.moth2 = SPRITES.butterfly2; SPRITES.kartb = SPRITES.kartg = SPRITES.kart;
@@ -795,10 +844,13 @@ const ANIM = {
 // What glows in the dark (screens, flames, crystals, eyes) and how big each prop stands.
 const SPRITE_GLOW = { chest: 'ygw', block: 'yw', blockopen: 'c', chestopen: 'ygwcs', arcade: 'msw', tv: 'sz', barrel: 'fy', crystal: 'cd', lavalamp: 'gl', candles: 'f', raccoon: 'w', cat: 'y', brazier: 'fy', bat: 'r', bat2: 'r', spider: 'r', forklift: 'r', crt: 's' };
 const SPRITE_SIZE = { block: 0.85, blockopen: 0.85, kart: 0.42, kartb: 0.42, kartg: 0.42, crt: 0.78, courier: 0.62, courier2: 0.62, courierback: 0.62, courierback2: 0.62, parcel: 0.3, forklift: 0.95, ghost: 0.55, snowball: 0.22, chest: 0.85, chestopen: 0.85, arcade: 0.95, fridge: 0.7, skeleton: 0.85, tv: 0.6, gumball: 0.6, lavalamp: 0.5, duck: 0.3, candles: 0.4, cone: 0.45, mower: 0.55, gnome: 0.5, crystal: 0.6, barrel: 0.6, trashcan: 0.6, raccoon: 0.45, cat: 0.4, bones: 0.3, coffin: 0.5, brazier: 0.55, trapdoor: 0.45, rat: 0.16, rat2: 0.16, bat: 0.2, bat2: 0.2, spider: 0.5 };
-Object.assign(SPRITE_GLOW, { xtree: 'yrb', oven: 'f', resurfacer: 'y' });
+Object.assign(SPRITE_GLOW, { xtree: 'yrb', oven: 'f', resurfacer: 'y', ornament: 'yw', ornamentg: 'yw', ornamentb: 'yw', ornamenty: 'yw', bulb: 'bw', bulbb: 'bw', bulby: 'bw', icicle: 'w', burnt: 'd', burnt2: 'd', coalbit: 'd', coalbit2: 'd', spark: 'yw', spark2: 'yw', ember: 'yw', ember2: 'yw' });
+Object.assign(SPRITE_SIZE, { ornament: 0.42, ornamentg: 0.42, ornamentb: 0.42, ornamenty: 0.42, bulb: 0.4, bulb2: 0.4, bulbb: 0.4, bulbb2: 0.4, bulby: 0.4, bulby2: 0.4, icicle: 0.36, stocking: 0.46, stockingg: 0.46, whisk: 0.44, ladle: 0.44,
+  cookie: 0.18, cookie2: 0.18, burnt: 0.18, burnt2: 0.18, coalbit: 0.17, coalbit2: 0.17, mouse: 0.17, mouse2: 0.17, penguinslide: 0.24, penguinslide2: 0.24, spark: 0.2, spark2: 0.2, ember: 0.16, ember2: 0.16,
+  mint: 0.2, mint2: 0.2, plane: 0.3, plane2: 0.3, elf: 0.48, elf2: 0.48 });
 Object.assign(SPRITE_SIZE, { xtree: 1.0, present: 0.42, present2: 0.42, snowman: 0.72, candycane: 0.62, gingerman: 0.38, gingerman2: 0.38, penguin: 0.42, penguin2: 0.42, toysoldier: 0.58, toysoldier2: 0.58, oven: 0.72, cookietray: 0.3, resurfacer: 0.95, skater: 0.64, flake: 0.26, flake2: 0.26 });
 // The 3D-only props drawn flat when the 3D photos aren't there (no WebGL).
-const FLAT = { pedestal: 'crystal', merchant: 'figure', lockbox: 'cardbox', lockboxopen: 'comics', longbox: 'cardbox', longboxopen: 'comics', longboxstack: 'cardbox', shortbox: 'cardbox', crate: 'dollarbin', giftchest: 'present', giftchestopen: 'chestopen', coalpile: 'bones', minecart: 'cardbox', icespike: 'crystal', frozenbox: 'cardbox', gumdrop: 'present2', peppermint: 'candycane', toypile: 'toysoldier', lightsball: 'xtree', coalbrazier: 'brazier', naughtylist: 'figure', sled: 'present' };
+const FLAT = { pedestal: 'crystal', merchant: 'figure', lockbox: 'cardbox', lockboxopen: 'comics', longbox: 'cardbox', longboxopen: 'comics', longboxstack: 'cardbox', shortbox: 'cardbox', crate: 'dollarbin', giftchest: 'present', giftchestopen: 'chestopen', coalpile: 'coalbit', minecart: 'cardbox', icespike: 'iceshard', frozenbox: 'cardbox', gumdrop: 'present2', peppermint: 'candycane', toypile: 'toysoldier', lightsball: 'xtree', coalbrazier: 'brazier', naughtylist: 'figure', sled: 'present' };
 // Each 3D prop's photo, as a share of the wall's height.
 const MODEL_SIZE = { pedestal: 0.9, merchant: 1.15, lockbox: 0.85, lockboxopen: 0.9, chest: 0.95, chestopen: 0.95, rat: 0.55, bat: 0.6, spider: 0.75, longbox: 0.8, longboxopen: 0.85, longboxstack: 1.0, shortbox: 0.75, crate: 0.8, coffin: 0.85, bones: 0.6, brazier: 0.9, giftchest: 0.95, giftchestopen: 0.95, coalpile: 0.7, minecart: 0.95, icespike: 1.05, frozenbox: 0.95, gumdrop: 0.6, peppermint: 1.1, toypile: 0.85, lightsball: 0.75, coalbrazier: 0.9, naughtylist: 1.0, sled: 0.85 };
 // The cracked wall's cracks: each pixel and the stage (1-3) it opens at. Fixed, no chance.
@@ -827,7 +879,32 @@ function decalFor(mx, my, side, cell, deep) {
 const NICHE = new Set([17, 18, 20, 23]);
 const MODEL_GLOW = new Set(['pedestal', 'merchant', 'chestopen', 'brazier', 'lockbox', 'lockboxopen']);
 // Critters move on their own; they never hide for the props passing in front.
-const CRITTERS = new Set(['rat', 'rat2', 'bat', 'bat2', 'spider', 'coin', 'coin2', 'butterfly', 'butterfly2', 'moth', 'moth2', 'pigeon', 'pigeon2', 'kart', 'kartb', 'kartg', 'gingerman', 'gingerman2', 'penguin', 'penguin2', 'toysoldier', 'toysoldier2', 'flake', 'flake2']);
+const CRITTERS = new Set(['rat', 'rat2', 'bat', 'bat2', 'spider', 'coin', 'coin2', 'butterfly', 'butterfly2', 'moth', 'moth2', 'pigeon', 'pigeon2', 'kart', 'kartb', 'kartg', 'gingerman', 'gingerman2', 'penguin', 'penguin2', 'toysoldier', 'toysoldier2', 'flake', 'flake2',
+  'ornament', 'ornamentg', 'ornamentb', 'ornamenty', 'bulb', 'bulb2', 'bulbb', 'bulbb2', 'bulby', 'bulby2', 'icicle', 'stocking', 'stockingg', 'whisk', 'ladle', 'cookie', 'cookie2', 'burnt', 'burnt2',
+  'coalbit', 'coalbit2', 'mouse', 'mouse2', 'penguinslide', 'penguinslide2', 'spark', 'spark2', 'ember', 'ember2', 'mint', 'mint2', 'plane', 'plane2', 'snowball']);
+// Each shed's own critters (store, 2026-12-20: "each shed should have its own shit"). wall: what runs or rolls along the
+// bottom of the walls; hang: what hangs from the ceiling and how (a spider on its thread, ornaments and stockings swaying,
+// light bulbs blinking, icicles, snowflakes drifting down); deep: what flies round the dungeon below; swoop: what comes
+// straight at you every 23 seconds. The classic sheds keep their rats, spiders and bats.
+export const CLASSIC_LIFE = Object.freeze({ wall: ['rat', 'rat2'], hang: ['spider'], how: 'thread', deep: ['bat', 'bat2'], swoop: ['bat', 'bat2'] });
+export const SHED_LIFE = Object.freeze({
+  'THE GINGERBREAD SHED': { wall: ['cookie', 'cookie2'], hang: ['ornament', 'ornamenty'], how: 'sway', deep: ['mint', 'mint2'], swoop: ['mint', 'mint2'] },
+  'THE ICE RINK SHED': { wall: ['penguinslide', 'penguinslide2'], hang: ['icicle'], how: 'fixed', deep: ['flake', 'flake2'], swoop: ['snowball', 'snowball'] },
+  'THE TOY WORKSHOP': { wall: ['mouse', 'mouse2'], hang: ['ornamentg', 'ornamentb'], how: 'sway', deep: ['plane', 'plane2'], swoop: ['plane', 'plane2'] },
+  'THE TANGLED LIGHTS SHED': { wall: ['spark', 'spark2'], hang: ['bulb', 'bulbb', 'bulby'], how: 'blink', deep: ['moth', 'moth2'], swoop: ['moth', 'moth2'] },
+  'THE BURNT COOKIE SHED': { wall: ['burnt', 'burnt2'], hang: ['whisk', 'ladle'], how: 'sway', deep: ['ember', 'ember2'], swoop: ['burnt', 'burnt2'] },
+  'THE CHIMNEY SHED': { wall: ['coalbit', 'coalbit2'], hang: ['stocking', 'stockingg'], how: 'sway', deep: ['ember', 'ember2'], swoop: ['coalbit', 'coalbit2'] },
+  'THE SNOW GLOBE SHED': { wall: ['snowball', 'snowball'], hang: ['flake'], how: 'fall', deep: ['flake', 'flake2'], swoop: ['snowball', 'snowball'] },
+});
+export const lifeFor = shed => SHED_LIFE[shed] || CLASSIC_LIFE;
+// What hangs over a stretch of hall (x, y where it hangs; i the stretch, n which one), at time t; models: 3D photos on.
+export function hangAt(life, x, y, i, n, t, models = false) {
+  const kind = life.hang[(i + n) % life.hang.length], size = SPRITE_SIZE[kind] || 0.4;
+  if (life.how === 'thread') { const ph = (t * 0.07 + i * 0.29) % 1, drop = ph < 0.15 ? ph / 0.15 : ph < 0.55 ? 1 : ph < 0.75 ? (0.75 - ph) / 0.2 : 0; return { x, y, kind, lift: (models ? 0.86 : 0.92) - drop * (models ? 0.48 : 0.42) + Math.sin(t * 0.8 + i) * 0.02, face: t * 0.3 + i }; }
+  if (life.how === 'blink') return { x, y, kind: ((t * 2 + i * 0.7 + n * 1.3) | 0) % 3 === 0 ? kind + '2' : kind, lift: 1 - size + Math.sin(t * 1.1 + i + n) * 0.01, face: 0 };
+  if (life.how === 'fall') { const ph = (t * 0.09 + i * 0.31 + n * 0.47) % 1; return { x: x + Math.sin(t * 1.3 + n) * 0.08, y: y + Math.cos(t * 1.1 + i) * 0.08, kind: (t * 3 + n | 0) % 2 ? kind : kind + '2', lift: (1 - size) * (1 - ph), scale: 0.55, face: 0 }; }
+  return { x: x + (life.how === 'sway' ? Math.sin(t * 1.4 + i + n * 2) * 0.04 : 0), y, kind, lift: 1 - size, face: 0 };
+}
 // THE RESIDENTS (store, 2026-12-09: "Do another pass to make eaxh floor feel alive"): every floor has its own, always
 // out in the hall on a fixed clock -- coins hanging in the air in the 8-bit shed (bobbing, spinning), pigeons pecking
 // round the snowed-in shed and the big shed (now and then they take off), moths round the lights in the storm and on
@@ -875,21 +952,30 @@ export function drawSprite(ctx, kind, px = 10, shade = 1) {
 const NEW_SHED_PROPS = { 'THE 8-BIT SHED': ['crt', 'gumball', 'duck', 'crt'], 'THE SNOWED-IN SHED': ['gnome', 'barrel', 'fridge', 'cone'], 'THE GARAGE': ['mower', 'cone', 'fridge', 'trashcan'],
   'THE STORM SHED': ['barrel', 'bucket', 'trashcan', 'cone'], 'THE OVERGROWN SHED': ['gnome', 'cat', 'gnome', 'mower'], 'THE NIGHT SHIFT SHED': ['tv', 'pizza', 'lavalamp', 'cat'],
   'THE BIG SHED': ['raccoon', 'arcade', 'crystal', 'gumball'],
-  'THE GINGERBREAD SHED': ['candycane', 'xtree', 'present', 'gingerman'], 'THE ICE RINK SHED': ['snowman', 'present2', 'xtree', 'candycane'],
-  'THE TOY WORKSHOP': ['toysoldier', 'present', 'xtree', 'present2'], 'THE TANGLED LIGHTS SHED': ['xtree', 'present', 'snowman', 'xtree'],
-  'THE BURNT COOKIE SHED': ['oven', 'cookietray', 'present2', 'fridge'], 'THE CHIMNEY SHED': ['xtree', 'present2', 'snowman', 'present'],
-  'THE SNOW GLOBE SHED': ['snowman', 'xtree', 'present', 'candycane'] };
+};
+// HOLIDAY HAVOC's own things, every third of the shed (2026-12-20: "make them more thematic, add some more details"):
+// theme (its own, all the way), cool (where the plain sheds put an arcade or a lava lamp), s1/s2 the middle and far thirds.
+export const HOLIDAY_PROPS = Object.freeze({
+  'THE GINGERBREAD SHED': { theme: ['candycane', 'gumdrop', 'peppermint', 'gingerman'], cool: ['gumdrop', 'present', 'peppermint', 'xtree'], s1: ['peppermint', 'gingerman', 'gumdrop', 'candycane'], s2: ['gumdrop', 'candycane', 'present2', 'peppermint'] },
+  'THE ICE RINK SHED': { theme: ['snowman', 'icespike', 'skater', 'penguin'], cool: ['sled', 'frozenbox', 'snowman', 'xtree'], s1: ['icespike', 'penguin', 'sled', 'snowman'], s2: ['frozenbox', 'snowman', 'icespike', 'skater'] },
+  'THE TOY WORKSHOP': { theme: ['toysoldier', 'toypile', 'present', 'sled'], cool: ['toypile', 'present2', 'toysoldier', 'xtree'], s1: ['present', 'toypile', 'present2', 'toysoldier'], s2: ['sled', 'present', 'toypile', 'present2'] },
+  'THE TANGLED LIGHTS SHED': { theme: ['lightsball', 'xtree', 'present', 'lightsball'], cool: ['xtree', 'lightsball', 'snowman', 'present2'], s1: ['lightsball', 'xtree', 'present2', 'lightsball'], s2: ['xtree', 'present', 'lightsball', 'snowman'] },
+  'THE BURNT COOKIE SHED': { theme: ['oven', 'cookietray', 'gingerman', 'fridge'], cool: ['cookietray', 'oven', 'gingerman', 'candycane'], s1: ['cookietray', 'gingerman', 'oven', 'present2'], s2: ['oven', 'cookietray', 'candycane', 'gingerman'] },
+  'THE CHIMNEY SHED': { theme: ['coalpile', 'present2', 'naughtylist', 'xtree'], cool: ['coalbrazier', 'present', 'coalpile', 'xtree'], s1: ['present', 'coalpile', 'xtree', 'present2'], s2: ['naughtylist', 'present2', 'coalpile', 'xtree'] },
+  'THE SNOW GLOBE SHED': { theme: ['snowman', 'xtree', 'sled', 'snowman'], cool: ['xtree', 'snowman', 'present', 'sled'], s1: ['snowman', 'xtree', 'snowman', 'present2'], s2: ['xtree', 'sled', 'snowman', 'present'] },
+});
+for (const [shed, h] of Object.entries(HOLIDAY_PROPS)) NEW_SHED_PROPS[shed] = h.theme;
 const SHED_PROPS = [['gnome', 'mower', 'cone', 'cat'], ['cone', 'barrel', 'fridge', 'mower'], ['duck', 'bucket', 'duck', 'cone'], ['skeleton', 'candles', 'cat', 'crystal'], ['raccoon', 'trashcan', 'raccoon', 'pizza'], ['barrel', 'skeleton', 'trashcan', 'candles'], ['crystal', 'candles', 'skeleton', 'crystal']];
 export function propsFor(layout, floor, shed = '', eve = false) {
   // THEME: this shed's own (gnomes in the garden shed, raccoons in the
   // raccoon one, skeletons and candles when it's haunted...); COOL: anywhere.
   const kinds = ['dollarbin', 'pic', 'THEME', 'comics', 'table', 'pic', 'COOL', 'comics', 'pic', 'THEME', 'cardbox', 'table', 'pic', 'figure', 'COOL', 'comics', 'THEME', 'pizza', 'eyes'], out = []; let picN = 0;
-  const hw = layout.hw || 0, theme = NEW_SHED_PROPS[shed] || SHED_PROPS[(Math.min(Math.max(1, floor), SHED_PROPS.length)) - 1], cool = ['arcade', 'tv', 'gumball', 'lavalamp', 'fridge', 'cat'];
+  const hp = HOLIDAY_PROPS[shed], hw = layout.hw || 0, theme = NEW_SHED_PROPS[shed] || SHED_PROPS[(Math.min(Math.max(1, floor), SHED_PROPS.length)) - 1], cool = hp?.cool || ['arcade', 'tv', 'gumball', 'lavalamp', 'fridge', 'cat'];
   const deep = ['longbox', 'pic', 'bones', 'longboxopen', 'pic', 'brazier', 'longboxstack', 'pic', 'coffin', 'shortbox', 'pic', 'crate', 'skeleton', 'pic', 'longbox', 'candles', 'longboxopen', 'pic', 'crystal'], split = layout.split ?? DUNGEON_AT, total = layout.len || routeLength(layout); let acc = 0, deepN = floor;
   let themeN = 0, coolN = floor, cabN = 0; // each in turn, so every one of them shows up
   // A holiday shed's other thirds get the season too (trees, snowmen, presents, candy canes), not the plain sheds' props.
-  const sTheme = [theme, ...(PALETTES[shed]?.style ? [['xtree', 'snowman', 'present', 'candycane'], ['present2', 'xtree', 'snowman', 'present']] : SECTION_PROPS)], sN = [0, floor, floor * 2];
-  const pick = (k, sc = 0) => k === 'THEME' ? theme[themeN++ % theme.length] : k === 'COOL' ? (sc ? sTheme[sc][sN[sc]++ % sTheme[sc].length] : cool[coolN++ % cool.length]) : k === 'table' && sc === 2 ? 'cardbox' : k === 'comics' && sc === 1 ? 'figure' : k;
+  const sTheme = [theme, ...(hp ? [hp.s1, hp.s2] : PALETTES[shed]?.style ? [['xtree', 'snowman', 'present', 'candycane'], ['present2', 'xtree', 'snowman', 'present']] : SECTION_PROPS)], sN = [0, floor, floor * 2];
+  const pick = (k, sc = 0) => k === 'eyes' && hp ? hp.cool[coolN++ % hp.cool.length] : k === 'THEME' ? theme[themeN++ % theme.length] : k === 'COOL' ? (sc ? sTheme[sc][sN[sc]++ % sTheme[sc].length] : cool[coolN++ % cool.length]) : k === 'table' && sc === 2 ? 'cardbox' : k === 'comics' && sc === 1 ? 'figure' : k;
   for (let i = 1; i < layout.route.length; i++) {
     const [x0, y0] = layout.route[i - 1], [x1, y1] = layout.route[i], n = Math.max(1, Math.floor(Math.hypot(x1 - x0, y1 - y0) / 2.5));
     const segLen = Math.hypot(x1 - x0, y1 - y0);
@@ -908,7 +994,7 @@ export function propsFor(layout, floor, shed = '', eve = false) {
   { const p = poseAt(layout, split); out.push({ x: p.x + Math.cos(p.ang) * 0.6, y: p.y + Math.sin(p.ang) * 0.6, kind: 'trapdoor', idx: picN++ }); }
   // Each room's own things, in its corners.
   for (const [rx, ry, rw, rh, th] of layout.rooms || []) {
-    const things = shed === EIGHT_BIT && !ROOM_THEMES[th ?? 0]?.dungeon ? ['crt', 'arcade', 'crt'] : PALETTES[shed]?.style && !ROOM_THEMES[th ?? 0]?.dungeon ? [theme[0], 'xtree', theme[2]] : HOLIDAY_DEEP[shed] && ROOM_THEMES[th ?? 0]?.dungeon ? HOLIDAY_DEEP[shed].props.filter(k => k !== 'pic').slice((th ?? 0) % 3, (th ?? 0) % 3 + 3) : ROOM_THEMES[th ?? 0]?.props || [];
+    const things = shed === EIGHT_BIT && !ROOM_THEMES[th ?? 0]?.dungeon ? ['crt', 'arcade', 'crt'] : PALETTES[shed]?.style && !ROOM_THEMES[th ?? 0]?.dungeon ? [theme[0], hp ? hp.cool[(th ?? 0) % hp.cool.length] : 'xtree', theme[2]] : HOLIDAY_DEEP[shed] && ROOM_THEMES[th ?? 0]?.dungeon ? HOLIDAY_DEEP[shed].props.filter(k => k !== 'pic').slice((th ?? 0) % 3, (th ?? 0) % 3 + 3) : ROOM_THEMES[th ?? 0]?.props || [];
     [[rx + 0.5, ry + 0.5], [rx + rw - 0.5, ry + rh - 0.5], [rx + rw - 0.5, ry + 0.5]].forEach(([x, y], j) => { if (things[j]) out.push({ x, y, kind: things[j], idx: picN++, face: Math.atan2(ry + rh / 2 - y, rx + rw / 2 - x) }); });
   }
   // The vault's pedestal behind the cracked wall.
@@ -1001,9 +1087,13 @@ const MOMENTS = { 'THE 8-BIT SHED': ['rising', 'duck', 'raccoon', 'ghost', 'para
 // HOLIDAY HAVOC's own (2026-12-10): the gingerbread walls crumble and a gingerbread man makes a run for it, the rink
 // machine crosses the ice, the workshop's belt jams and presents pour across, the tangled lights blow a fuse, the
 // cookies burn (smoke and the alarm), soot comes down the chimney, and a giant hand shakes the snow globe.
-Object.assign(MOMENTS, { 'THE GINGERBREAD SHED': ['crumble', 'raccoon', 'cat', 'ghost', 'lights'], 'THE ICE RINK SHED': ['resurfacer', 'snowball', 'cat', 'raccoon', 'ghost'],
-  'THE TOY WORKSHOP': ['jam', 'parade', 'cat', 'ghost', 'lights'], 'THE TANGLED LIGHTS SHED': ['fuse', 'raccoon', 'cat', 'ghost'], 'THE BURNT COOKIE SHED': ['smoke', 'raccoon', 'cat', 'ghost'],
-  'THE CHIMNEY SHED': ['soot', 'raccoon', 'cat', 'ghost', 'lights'], 'THE SNOW GLOBE SHED': ['shake', 'snowball', 'parade', 'cat', 'ghost'] });
+// (2026-12-20: "each shed should have its own shit") No raccoons, ghosts or the shed cat in them any more: an elf runs
+// across with a comic, the shed's own folk march past (gingerbread men, penguins, toy soldiers), a skater glides by.
+Object.assign(MOMENTS, { 'THE GINGERBREAD SHED': ['crumble', 'march', 'elf', 'lights'], 'THE ICE RINK SHED': ['resurfacer', 'skate', 'march', 'snowball', 'elf'],
+  'THE TOY WORKSHOP': ['jam', 'march', 'elf', 'lights'], 'THE TANGLED LIGHTS SHED': ['fuse', 'elf', 'lights'], 'THE BURNT COOKIE SHED': ['smoke', 'march', 'elf'],
+  'THE CHIMNEY SHED': ['soot', 'elf', 'lights'], 'THE SNOW GLOBE SHED': ['shake', 'snowball', 'elf', 'skate'] });
+// Who marches past in each.
+export const MARCHERS = { 'THE GINGERBREAD SHED': 'gingerman', 'THE ICE RINK SHED': 'penguin', 'THE TOY WORKSHOP': 'toysoldier', 'THE BURNT COOKIE SHED': 'gingerman' };
 // What a sale does in each holiday shed (store, 2026-12-10: "something different for each shed that makes sense"):
 // icing and gumdrops splat down the gingerbread, a skater zooms past with the book, a present drops off the workshop
 // belt onto the pile, the tangled lights flash, a tray of (burnt) cookies comes out of the oven, a stocking with the
@@ -1013,7 +1103,7 @@ export const HOLIDAY_SALE_LEN = { icing: 2.8, skater: 2.4, present: 3, flash: 1.
 // Christmas Eve (the 23rd's show and the days round it): more snow, more presents.
 export const isEveAt = (ms = Date.now()) => { const d = new Date(ms); return d.getMonth() === 11 && d.getDate() >= 21 && d.getDate() <= 27; };
 export const HOLIDAY_MOMENTS = ['crumble', 'resurfacer', 'jam', 'fuse', 'smoke', 'soot', 'shake'];
-const MOMENT_LEN = { crumble: 6, resurfacer: 7, jam: 6, fuse: 8, smoke: 9, soot: 6, shake: 7, raccoon: 2.4, parade: 4, cat: 5, duck: 5, ghost: 5, snowball: 1.4, lights: 3, rising: 9, drift: 9, blackout: 10, cctv: 8, forklift: 6 };
+const MOMENT_LEN = { elf: 2.6, march: 4.5, skate: 3, crumble: 6, resurfacer: 7, jam: 6, fuse: 8, smoke: 9, soot: 6, shake: 7, raccoon: 2.4, parade: 4, cat: 5, duck: 5, ghost: 5, snowball: 1.4, lights: 3, rising: 9, drift: 9, blackout: 10, cctv: 8, forklift: 6 };
 export function momentAt(shed, t) {
   const list = MOMENTS[shed] || ['raccoon', 'cat', 'ghost', 'lights'], k = Math.floor(t / MOMENT_EVERY), into = t - k * MOMENT_EVERY - 6, kind = list[((k % list.length) + list.length) % list.length], len = MOMENT_LEN[kind];
   return into >= 0 && into < len ? { kind, f: into / len } : null;
@@ -1531,21 +1621,21 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
     const list = props.map(p => ({ ...p }));
     // Critters on their rounds (fixed paths and timings): rats dart along the
     // walls, bats circle in the dungeon, spiders bob on their threads.
-    const R = map.layout.route, split = map.layout.split ?? DUNGEON_AT, total = map.layout.len || 1; let acc = 0;
+    const R = map.layout.route, split = map.layout.split ?? DUNGEON_AT, total = map.layout.len || 1, life = lifeFor(state.shed); let acc = 0;
     for (let i = 1; i < R.length; i++) {
       const [x0, y0] = R[i - 1], [x1, y1] = R[i], len = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / len, uy = (y1 - y0) / len, mid = (acc + len / 2) / total; acc += len;
       if (Math.abs((x0 + x1) / 2 - pose.x) + Math.abs((y0 + y1) / 2 - pose.y) > 16) continue;
       const cyc = (tm / 11 + i * 0.37) % 1;
       // A rat runs along the bottom of the wall, stops halfway to sniff, runs on.
-      if (i % 2 && cyc < 0.35) { const f = cyc / 0.35, fwd = i % 4 === 1, ff = f < 0.4 ? f / 0.4 * 0.45 : f < 0.62 ? 0.45 : 0.45 + (f - 0.62) / 0.38 * 0.55, sniff = f >= 0.4 && f < 0.62, a = fwd ? ff : 1 - ff; list.push({ x: x0 + 0.5 + ux * len * a - uy * 0.42, y: y0 + 0.5 + uy * len * a + ux * 0.42, kind: (tm * (sniff ? 3 : 8) | 0) % 2 ? 'rat' : 'rat2', face: Math.atan2(fwd ? uy : -uy, fwd ? ux : -ux) }); }
-      if (mid > split && i % 2 === 0) { const cx = x0 + 0.5 + ux * len / 2, cy = y0 + 0.5 + uy * len / 2, a = tm * 1.3 + i; list.push({ x: cx + Math.cos(a) * 0.7, y: cy + Math.sin(tm * 1.7 + i) * 0.45, kind: (tm * 9 | 0) % 2 ? 'bat' : 'bat2', lift: (models ? 0.3 : 0.62) + Math.sin(tm * 2.3 + i) * 0.08, face: a + Math.PI / 2 }); }
+      if (i % 2 && cyc < 0.35) { const f = cyc / 0.35, fwd = i % 4 === 1, ff = f < 0.4 ? f / 0.4 * 0.45 : f < 0.62 ? 0.45 : 0.45 + (f - 0.62) / 0.38 * 0.55, sniff = f >= 0.4 && f < 0.62, a = fwd ? ff : 1 - ff; list.push({ x: x0 + 0.5 + ux * len * a - uy * 0.42, y: y0 + 0.5 + uy * len * a + ux * 0.42, kind: (tm * (sniff ? 3 : 8) | 0) % 2 ? life.wall[0] : life.wall[1], face: Math.atan2(fwd ? uy : -uy, fwd ? ux : -ux) }); }
+      if (mid > split && i % 2 === 0) { const cx = x0 + 0.5 + ux * len / 2, cy = y0 + 0.5 + uy * len / 2, a = tm * 1.3 + i; list.push({ x: cx + Math.cos(a) * 0.7, y: cy + Math.sin(tm * 1.7 + i) * 0.45, kind: (tm * 9 | 0) % 2 ? life.deep[0] : life.deep[1], lift: (models && life === CLASSIC_LIFE ? 0.3 : 0.62) + Math.sin(tm * 2.3 + i) * 0.08, face: a + Math.PI / 2 }); }
       // A spider lets itself down on its thread, hangs there, climbs back up.
       if (mid <= split && RESIDENTS[state.shed]) for (let a = 1.5, n = 0; a < len - 0.5; a += 3.2, n++) if ((i + n) % 2 === 0) list.push(...residentsAt(RESIDENTS[state.shed], x0 + 0.5 + ux * a, y0 + 0.5 + uy * a, ux, uy, i * 5 + n, tm));
-      if (i % 3 === 0) { const ph = (tm * 0.07 + i * 0.29) % 1, drop = ph < 0.15 ? ph / 0.15 : ph < 0.55 ? 1 : ph < 0.75 ? (0.75 - ph) / 0.2 : 0; list.push({ x: x0 + 0.5 - uy * 0.3, y: y0 + 0.5 + ux * 0.3, kind: 'spider', lift: (models ? 0.86 : 0.92) - drop * (models ? 0.48 : 0.42) + Math.sin(tm * 0.8 + i) * 0.02, face: tm * 0.3 + i }); }
+      if (i % 3 === 0) for (let n = 0; n < (life.how === 'thread' ? 1 : 3); n++) { const a = n ? Math.min(len - 0.3, n * len / 3) : 0, sd = life.how === 'thread' ? 0.3 : (n % 2 ? -0.32 : 0.32); list.push(hangAt(life, x0 + 0.5 + ux * a - uy * sd, y0 + 0.5 + uy * a + ux * sd, i, n, tm, !!models)); }
     }
-    // Every 23 seconds a bat swoops down the hall, straight at you and over your head (in front of the hosts).
+    // Every 23 seconds a bat (or the shed's own: a toy plane, a snowball, a lump of coal...) swoops down the hall, straight at you and over your head (in front of the hosts).
     { const sw = (tm % 23) / 2.2; if (sw < 1 && fogMix > 0.3) { const fx0 = Math.cos(pose.ang), fy0 = Math.sin(pose.ang), d = 3.2 - sw * 3.6, sd = Math.sin(sw * Math.PI * 1.5) * 0.35;
-      list.push({ x: pose.x + fx0 * d - fy0 * sd, y: pose.y + fy0 * d + fx0 * sd, kind: (tm * 14 | 0) % 2 ? 'bat' : 'bat2', swoop: true, lift: 0.18 + sw * 0.5, face: pose.ang + Math.PI }); } }
+      list.push({ x: pose.x + fx0 * d - fy0 * sd, y: pose.y + fy0 * d + fx0 * sd, kind: (tm * 14 | 0) % 2 ? life.swoop[0] : life.swoop[1], swoop: true, lift: 0.18 + sw * 0.5, face: pose.ang + Math.PI }); } }
     // THE RACERS (store, 2026-12-09): three little go-karts lapping the floor, all day, on the clock.
     if (KART_SHEDS.has(state.shed) && !boss) for (const k of kartsAt(map.layout, tm)) list.push(k);
     // BACKGROUND MOMENTS (store, 2026-12-06: "Its hard to do a chest every 3 mins ... we just need more engaging shit"):
@@ -1558,6 +1648,9 @@ export function createShedCrawl(canvas, { w: VW = VIEW_W, h: VH = VIEW_H, fov: F
       if (m.kind === 'raccoon') { at(d, cross, 'raccoon'); at(d - 0.05, cross + 0.18, 'comics', { lift: 0.08, scale: 0.4 }); }
       else if (m.kind === 'parade') for (let k = 0; k < 3; k++) at(d + k * 0.15, cross - k * 0.45, 'raccoon');
       else if (m.kind === 'cat') at(d, 1.35 - 2.7 * f, 'cat');
+      else if (m.kind === 'elf') { at(d, cross, (tm * 8 | 0) % 2 ? 'elf' : 'elf2'); at(d - 0.05, cross + 0.2, 'comics', { lift: 0.14, scale: 0.4 }); }
+      else if (m.kind === 'march') { const who = MARCHERS[state.shed] || 'toysoldier'; for (let k = 0; k < 4; k++) at(d + (k % 2) * 0.15, -1.5 + 3.4 * f - k * 0.38, (tm * 5 + k | 0) % 2 ? who : who + '2'); }
+      else if (m.kind === 'skate') at(d + 0.1, 1.6 - 3.2 * f, 'skater', { lift: Math.abs(Math.sin(f * 14)) * 0.03 });
       else if (m.kind === 'forklift') at(d + 0.2, -1.5 + 3 * f, 'forklift');
       else if (m.kind === 'resurfacer') at(d + 0.2, 1.6 - 3.2 * f, 'resurfacer');
       else if (m.kind === 'crumble') { if (f > 0.25) at(d - 0.3, -1.4 + 3 * (f - 0.25) / 0.75 * 1.0, (tm * 8 | 0) % 2 ? 'gingerman' : 'gingerman2'); }

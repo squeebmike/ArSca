@@ -30,6 +30,9 @@ export const DUNGEON_SETS = Object.freeze({
 });
 // The holiday set's sheds (the crawl dresses them up; the bosses wear their holiday outfits there).
 export const HOLIDAY_SHEDS = Object.freeze([...DUNGEON_SETS.wk1217.sheds]);
+// Every shed we've built, from every set, kept (store, 2026-12-20: "I don't want to lose them ... eventually the chat
+// picks what shed we go to"): the list a pick will come from.
+export const ALL_SHEDS = Object.freeze([...new Set([...SHEDS, ...Object.values(DUNGEON_SETS).flatMap(s => s.sheds || [])])]);
 export const isHolidaySet = set => !!setOf(set)?.holiday;
 // CHRISTMAS EVE (the 23rd's show and the days round it): the same sheds, more of everything.
 export const isChristmasEve = (now = Date.now()) => { const d = new Date(now); return d.getMonth() === 11 && d.getDate() >= 21 && d.getDate() <= 27; };
