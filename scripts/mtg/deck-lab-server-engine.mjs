@@ -465,6 +465,7 @@ export function createDeckLabServerEngine(){
   // "When this Equipment enters, attach it to target Pirate you control." (2026-12-15)
   if(m=/^attach (?:CARDNAME|it) to target ([a-z]+) you control$/i.exec(t)){const target=!/^creature$/i.test(m[1])&&permanentTarget(cap(m[1])+' creature you control');if(target)return {e:{t:'attach'},target};}
   if(/^attach it to target creature you control$/i.test(t))return {e:{t:'attach'},target:'creature-own'};
+  if(/^attach (?:CARDNAME|it) to target legendary creature you control$/i.test(t))return {e:{t:'attach'},target:'creature-own-legendary'};
   if(/^you may cast sorcery spells this turn as though they had flash$/i.test(t))return {e:{t:'sorceryFlash'}};
   if(m=/^target (spell or permanent|permanent|creature) becomes (white|blue|black|red|green|the color(?: or colors)? of your choice)( in addition to its other colors)?(?: and (gets ([+-]\d+)\/([+-]\d+)|gains (.+?)))?( until end of turn)?$/i.exec(t)){
    const type=m[1].toLowerCase(),picked=m[2].toLowerCase(),kw=m[7]?kwList(m[7]):[];
@@ -657,6 +658,8 @@ export function createDeckLabServerEngine(){
   if(m=/^exile the top (card|two cards|three cards) of your library to play (until your next turn ends|this turn)$/i.exec(t))return {e:{t:'impulse',n:m[1]==='card'?1:num(m[1].split(' ')[0]),now:m[2]==='this turn'}};
   if(m=/^(?:you )?mill (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1])}};
   if(m=/^each opponent mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1]),who:'opponents'}};
+  if(/^your opponents can['’]t cast spells this turn$/i.test(t))return {e:{t:'silenceOpps'}};
+  if(m=/^each player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1]),who:'all'}};
   if(m=/^target player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1])},target:'player'};
   if(m=/^(target player|target opponent|each opponent) mills ([a-z]+|\d+) cards?$/i.exec(t)){
    const n=num(m[2]),who=m[1].toLowerCase();
@@ -2553,6 +2556,9 @@ export function createDeckLabServerEngine(){
    const first=effects(nextLesson[1]);
    if(first&&!first.target)return {target:null,effects:[...first.effects,{t:'copyNextSpell',spellKind:'lesson',n:1}]};
   }
+  // Geier Reach Sanitarium, Castle Locthwain (2026-12-21).
+  if(/^Each player draws a card, then discards a card\.?$/i.test(text))return {target:null,effects:[{t:'drawEach',n:1},{t:'discard',n:1,who:'all'}]};
+  if(/^Draw a card, then you lose life equal to the number of cards in your hand\.?$/i.test(text))return {target:null,effects:[{t:'draw',n:1},{t:'loseHand'}]};
   const oneColorMana=/^Add (two|three|four|five|\d+) mana of any one color\.?$/i.exec(text);
   if(oneColorMana)return {target:null,effects:[{t:'addCount',chooseAmount:num(oneColorMana[1])}]};
   const discardDraw=/^(?:(You may) discard|Discard|(Target player|Each player|Each opponent|That player) discards?) (up to )?(all the|a|one|two|three|four|five|\d+) (.*?cards?)(?: in (?:your|their) hand)?[.,] (?:then |if you do, )?(?:you draw|draw|(?:they|that player|each player|each opponent) draws?) that many cards\.?$/i.exec(text);
@@ -5752,7 +5758,7 @@ export function createDeckLabServerEngine(){
    const creatureLand=/\bCreature\b/.test(type)&&!lines.length&&/^-?\d+$/.test(c.power||'')&&/^-?\d+$/.test(c.toughness||'');
    if(/Enchantment/.test(type)||/Creature/.test(type)&&!creatureLand)return manual('Land with another card type');
    if(creatureLand)extra.creatureLand=true;
-   const colors=new Set(),etb=[],unknown=[],landKw=[],landAb=[],out={etb,lords:[],etbT:null};let chooseT=false,chooseC=false,spendOnly=null,spendCols=[],eachLand=null,minLands=0,tapped=false,shock=false,etbT=null,pain=null,sticky=false,units=null,filt=null,cond=null,lifeTap=0,orchard=false;
+   const colors=new Set(),etb=[],unknown=[],landKw=[],landAb=[],out={etb,lords:[],etbT:null};let oneLand=false,chooseT=false,chooseC=false,spendOnly=null,spendCols=[],eachLand=null,minLands=0,tapped=false,shock=false,etbT=null,pain=null,sticky=false,units=null,filt=null,cond=null,lifeTap=0,orchard=false;
    for(const sub of ['Plains','Island','Swamp','Mountain','Forest'])if(new RegExp('\\b'+sub+'\\b').test(type.split('—')[1]||''))colors.add(basics[sub]);
    for(const line of lines){let m;
     const mana=manaLine(line);if(mana){mana.forEach(x=>colors.add(x));continue;}
@@ -5773,6 +5779,10 @@ export function createDeckLabServerEngine(){
     if(line==='Indestructible'){landKw.push('indestructible');continue;}
     if(line==='You have no maximum hand size.'){landKw.push('no-max-hand');continue;}
     if(/^\{T\}: Add one mana of any color that a land an opponent controls could produce\.$/.test(line)){orchard=true;continue;}
+    // Reflecting Pool, Plaza of Heroes, Lotus Field (2026-12-21).
+    if(/^\{T\}: Add one mana of any type that a land you control could produce\.$/.test(line)){orchard='own';continue;}
+    if(m=/^\{T\}: Add one mana of any color among legendary (permanents|creatures and planeswalkers) you control\.$/.exec(line)){orchard=m[1]==='permanents'?'legend':'legendCP';continue;}
+    if(!units&&(m=/^\{T\}: Add (two|three) mana of any one color\.$/.exec(line))){units=Array.from({length:num(m[1])},()=>[...ANY_COLOR]);ANY_COLOR.forEach(k=>colors.add(k));oneLand=true;continue;}
     {const add=damagingManaLine(line);if(add){colors.add(add.color);extra.damageMana=add;continue;}}
     if(m=/^\{T\}, Pay (\d+) life: Add one mana of any color\.$/.exec(line)){ANY_COLOR.forEach(k=>colors.add(k));lifeTap=Number(m[1]);continue;}
     // Ancient Tomb ("{T}: Add {C}{C}. It deals 2 damage to you"), City of Brass (hurts whenever it's tapped), the slow
@@ -5810,14 +5820,14 @@ export function createDeckLabServerEngine(){
    if(unknown.length)return manual('Land ability not automated yet',unknown[0],{colors:[...colors],tapped,unknown});
    if(filt&&!units&&!cond&&!spendOnly&&!chooseC){const base=[...colors];return {...landRules,kind:'land',colors:[...new Set([...base,...filt.units.flat()])],color:base[0]||filt.units[0][0],tapped,shock,filter:filt.n,units:filt.units,base,...(landKw.length?{kw:landKw}:{})};}
    if(filt)return manual('Land ability not automated yet','filter land with other mana');
-   if(orchard&&!colors.size&&!filt&&!cond)return {...landRules,kind:'land',colors:[],tapped,shock,orchard:true,...(landKw.length?{kw:landKw}:{})};
+   if(orchard&&!filt&&!cond&&(!colors.size||orchard!==true))return {...landRules,kind:'land',colors:[],tapped,shock,orchard,...(colors.size?{fixed:[...colors]}:{}),...(landKw.length?{kw:landKw}:{})};
    if(lifeTap&&colors.size&&!cond&&!filt)return {...landRules,kind:'land',colors:[...colors],color:[...colors][0],tapped,shock,lifeTap,...(units?{units}:{}),...(landKw.length?{kw:landKw}:{})};
    if(cond&&colors.size)return {...landRules,kind:'land',colors:[...colors],color:[...colors][0],tapped,shock,cond,...(landKw.length?{kw:landKw}:{})};
    if(chooseC&&!colors.has('*color'))return manual('Land ability not automated yet','chosen color without its mana');
    if(!colors.size&&!landAb.length&&!extra.abilities?.length&&!extra.chargeMana)return manual('Land with no automated mana ability');
    if(spendOnly&&/chosen/.test(spendOnly)&&!chooseT)return manual('Land ability not automated yet','spend-only mana without a chosen type');
    const free=[...colors].filter(k=>k!=='*color');spendCols.forEach(k=>colors.add(k));
-   return {...landRules,kind:'land',colors:[...colors],color:[...colors].filter(k=>k!=='*color')[0],tapped,shock,...(chooseT?{chooseType:true}:{}),...(chooseC?{chooseColor:true}:{}),...(spendOnly?{spendOnly,free}:{}),...(eachLand?{eachLand}:{}),...(minLands?{minLands}:{}),...(landAb.length?{abilities:landAb}:{}),...(pain?{pain}:{}),...(sticky?{sticky}:{}),...(units&&colors.size===new Set(units.flat()).size?{units}:{}),...(landKw.length?{kw:landKw}:{})};
+   return {...landRules,kind:'land',colors:[...colors],color:[...colors].filter(k=>k!=='*color')[0],tapped,shock,...(chooseT?{chooseType:true}:{}),...(chooseC?{chooseColor:true}:{}),...(spendOnly?{spendOnly,free}:{}),...(eachLand?{eachLand}:{}),...(minLands?{minLands}:{}),...(landAb.length?{abilities:landAb}:{}),...(pain?{pain}:{}),...(sticky?{sticky}:{}),...(units&&colors.size===new Set(units.flat()).size?{units,...(oneLand?{oneColor:true}:{})}:{}),...(landKw.length?{kw:landKw}:{})};
   }
   // PLANESWALKERS enter with their loyalty; once per turn, at sorcery speed, one loyalty ability: +N adds loyalty,
   // -N removes it. Damage to a planeswalker removes loyalty; at 0 it goes to the graveyard. An ability the engine
@@ -6011,7 +6021,7 @@ export function createDeckLabServerEngine(){
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Role|Cartouche/.test(type))return manual('Card type not automated yet');
    const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null,pain=null,filt=null,orchard=false,oneColor=false;
-   for(const line of lines){const k=kwList(line);if(k){kw.push(...k);continue;}let pm;if(/^\{T\}: Add one mana of any color that a land an opponent controls could produce\.$/.test(line)){orchard=true;continue;}if(pm=/^\{T\}: Add (\{[WUBRG]\}) or (\{[WUBRG]\})\. CARDNAME deals 1 damage to you\.$/.exec(line)){mana.add(pm[1][1]);mana.add(pm[2][1]);pain=[pm[1][1],pm[2][1]];continue;}
+   for(const line of lines){const k=kwList(line);if(k){kw.push(...k);continue;}let pm;if(/^\{T\}: Add one mana of any color that a land an opponent controls could produce\.$/.test(line)){orchard=true;continue;}if(pm=/^\{T\}: Add one mana of any color among legendary (permanents|creatures and planeswalkers) you control\.$/.exec(line)){orchard=pm[1]==='permanents'?'legend':'legendCP';continue;}if(pm=/^\{T\}: Add (\{[WUBRG]\}) or (\{[WUBRG]\})\. CARDNAME deals 1 damage to you\.$/.exec(line)){mana.add(pm[1][1]);mana.add(pm[2][1]);pain=[pm[1][1],pm[2][1]];continue;}
     if(!filt&&(pm=/^\{(\d)\}, \{T\}: Add ((?:\{[WUBRGC]\}){2,3})\.$/.exec(line))){const u=[...pm[2].matchAll(/\{([WUBRGC])\}/g)].map(x=>[x[1]]);if(u.length>Number(pm[1])){filt={n:'{'+pm[1]+'}',units:u};u.forEach(x=>mana.add(x[0]));continue;}}
     // Gilded Lotus: three mana, all of one color.
     if(!units&&(pm=/^\{T\}: Add (two|three) mana of any one color\.$/.exec(line))){units=Array.from({length:pm[1]==='two'?2:3},()=>[...ANY_COLOR]);ANY_COLOR.forEach(x=>mana.add(x));oneColor=true;continue;}
@@ -6022,7 +6032,7 @@ export function createDeckLabServerEngine(){
    const known={kw,mana:[...mana],lords:out.lords};
    if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{...known,unknown});
    if(unknown.length)return manual('Rules text not automated yet',unknown[0],{...known,unknown});
-   return {kind:'permanent',kw,etb:out.etb,etbT:out.etbT,flash:kw.includes('flash'),mana:[...mana],...(units&&!filt&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(oneColor?{oneColor:true}:{})}:{}),...(filt&&!units?{filter:filt.n,units:filt.units,base:[...mana].filter(k=>!filt.units.flat().includes(k)||lines.some(l=>manaLine(l)?.includes(k)))}:{}),...(pain?{pain}:{}),...(orchard?{orchard:true}:{}),lords:out.lords,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead};
+   return {kind:'permanent',kw,etb:out.etb,etbT:out.etbT,flash:kw.includes('flash'),mana:[...mana],...(units&&!filt&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(oneColor?{oneColor:true}:{})}:{}),...(filt&&!units?{filter:filt.n,units:filt.units,base:[...mana].filter(k=>!filt.units.flat().includes(k)||lines.some(l=>manaLine(l)?.includes(k)))}:{}),...(pain?{pain}:{}),...(orchard?{orchard}:{}),lords:out.lords,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead};
   }
   if(/^(?:(?:Legendary|Kindred|Tribal|Snow) )*(Instant|Sorcery)\b/.test(type)&&(!/Adventure/.test(type)||c.layout==="normal"&&!c.card_faces)){
    if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet');
@@ -7564,7 +7574,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
   }
  }
- function statics(s){refreshVehicleTurns(s);for(let p=0;p<s.players.length;p++)for(const c of s.players[p].field){const rq=support(c).manaReq;if(rq)c.manaReqOk=!!meetsCondition(s,p,c,rq);}for(let p=0;p<s.players.length;p++)if(!s.players[p].eliminated){ascend(s,p);gainEnduringStory(s,p);}{const types=[...new Set(s.players.flatMap(y=>y.field.flatMap(f=>isLand(f)&&support(f).eachLand?[support(f).eachLand]:[])))];s.players.forEach(x=>{const lan=x.field.some(f=>support(f).lantern),n=x.field.filter(isLand).length;for(const l of x.field)if(isLand(l)){const e=[...types,...(lan?ANY_COLOR:[])];l.extraCols=e.length?e:undefined;l.lowLands=!!support(l).minLands&&n<support(l).minLands;}});}s.players.forEach((x,i)=>{if(!x.field.some(f=>support(f).orchard))return;const cols=[...new Set(s.players.flatMap((y,j)=>j===i||y.eliminated?[]:y.field.filter(isLand).flatMap(l=>support(l).orchard?[]:manaColors(l))))].filter(k=>k!=='C');for(const f of x.field)if(support(f).orchard)f.oppCols=cols;});
+ function statics(s){refreshVehicleTurns(s);for(let p=0;p<s.players.length;p++)for(const c of s.players[p].field){const rq=support(c).manaReq;if(rq)c.manaReqOk=!!meetsCondition(s,p,c,rq);}for(let p=0;p<s.players.length;p++)if(!s.players[p].eliminated){ascend(s,p);gainEnduringStory(s,p);}{const types=[...new Set(s.players.flatMap(y=>y.field.flatMap(f=>isLand(f)&&support(f).eachLand?[support(f).eachLand]:[])))];s.players.forEach(x=>{const lan=x.field.some(f=>support(f).lantern),n=x.field.filter(isLand).length;for(const l of x.field)if(isLand(l)){const e=[...types,...(lan?ANY_COLOR:[])];l.extraCols=e.length?e:undefined;l.lowLands=!!support(l).minLands&&n<support(l).minLands;}});}s.players.forEach((x,i)=>{if(!x.field.some(f=>support(f).orchard))return;const cols=[...new Set(s.players.flatMap((y,j)=>j===i||y.eliminated?[]:y.field.filter(isLand).flatMap(l=>support(l).orchard?[]:manaColors(l))))].filter(k=>k!=='C');
+   const own=[...new Set(x.field.filter(isLand).flatMap(l=>support(l).orchard?[]:manaColors(l)))].filter(k=>k!=='*'&&k!=='*color'),legendOf=cp=>[...new Set(x.field.filter(f=>/\bLegendary\b/.test(f.type_line||'')&&(!cp||isCreature(f)||/\bPlaneswalker\b/.test(f.type_line||''))).flatMap(f=>f.colors||[]))];
+   for(const f of x.field){const o=support(f).orchard;if(o)f.oppCols=[...new Set([...(support(f).fixed||[]),...(o==='own'?own:o==='legend'?legendOf(false):o==='legendCP'?legendOf(true):cols)])];}});
   const field=s.players.flatMap(x=>x.field);
   for(const [p,player] of s.players.entries()){
    updateDevotion(player.field);
@@ -8474,6 +8486,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function spellTypes(c){const prof=support(c);return prof.fusedTypes||(prof.isAdventure?(prof.instant?'Instant':'Sorcery'):sourceTypes(c).split('—')[0]);}
  function castingLimited(s,p,c){
   const x=s.players[p],types=spellTypes(c);
+  if(x.silencedTurn===s.turn)return true;
   const reached={all:x.spellTurn===s.turn,noncreature:x.ncTurn===s.turn&&!/\bCreature\b/.test(types),
    nonartifact:x.nonartifactTurn===s.turn&&!/\bArtifact\b/.test(types)};
   return s.players.some(y=>hooksOf(y,'castLimit').some(({h})=>reached[h.kind]));
@@ -11855,7 +11868,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
-   if(e.t==='mill'){const who=e.who==='opponents'?s.players.map((x,i)=>i).filter(i=>i!==p):[tp??p];for(const i of who)mill(s,i,e.n);continue;}
+   if(e.t==='mill'){const who=e.who==='all'?s.players.map((x,i)=>i).filter(i=>!s.players[i].eliminated):e.who==='opponents'?s.players.map((x,i)=>i).filter(i=>i!==p):[tp??p];for(const i of who)mill(s,i,e.n);continue;}
    if(e.t==='drawTarget'){if(tp!==null)for(let n=0;n<e.n&&!s.result&&!s.players[tp].eliminated;n++)draw(s,tp);continue;}
    if(e.t==='recruit'){
     draw(s,p);
@@ -12570,6 +12583,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='untapTarget'){const untapping=e.self?onField(s,source.id):t;if(untapping&&isOn(s,untapping)&&untapPermanent(s,untapping))log(s,untapping.name+' untaps.');continue;}
    if(e.t==='lose'){loseLife(s,s.players[p],e.n);continue;}
+   if(e.t==='silenceOpps'){s.players.forEach((y,j)=>{if(j!==p)y.silencedTurn=s.turn;});log(s,'Opponents can’t cast spells this turn.');continue;}
+   if(e.t==='loseHand'){const n=s.players[p].hand.length;if(n)loseLife(s,s.players[p],n);continue;}
    if(e.t==='craftReturn'){
     const owner=s.players[e.owner],i=owner.exile.findIndex(c=>c.id===source.id&&c.craftMark===e.mark);
     if(i<0)continue;

@@ -520,6 +520,31 @@ for(const [col,hit] of [['R',1],['G',0]]){
  E.block(s,1,{[wurm.id]:[wall.id]});while(s.phase!=='main2')both(s);
  assert.equal(s.players[1].life,life-6);assert.equal(wall.damage,0);
 }
+// Reflecting Pool, Plaza of Heroes, Mox Amber, Lotus Field, Silence, Castle Locthwain, Geier Reach (2026-12-21).
+{
+ const s=table();
+ const pool=put(s,0,{name:'Pool',type_line:'Land',oracle_text:'{T}: Add one mana of any type that a land you control could produce.'});auto(pool);
+ const plaza=put(s,0,{name:'Plaza',type_line:'Land',oracle_text:'{T}: Add {C}.\n{T}: Add one mana of any color among legendary permanents you control.'});auto(plaza);
+ const amber=put(s,0,{name:'Amber',type_line:'Legendary Artifact',mana_cost:'{0}',oracle_text:'{T}: Add one mana of any color among legendary creatures and planeswalkers you control.'});auto(amber);
+ put(s,0,{name:'Forest',type_line:'Basic Land — Forest',oracle_text:''});
+ put(s,0,{...creature('Hero','{R}',1,1,'','Legendary Creature — Human'),colors:['R']});
+ put(s,0,{name:'Relic',type_line:'Legendary Artifact',mana_cost:'{1}',colors:['U'],oracle_text:''});
+ E.check(s);
+ assert.deepEqual(E.manaColors(pool),['G']);assert.deepEqual([...E.manaColors(plaza)].sort(),['C','R','U']);assert.deepEqual(E.manaColors(amber),['R']);
+ const lotus={name:'Field',type_line:'Land',oracle_text:'Hexproof\nCARDNAME enters tapped.\n{T}: Add three mana of any one color.'};auto(lotus);
+ assert.equal(E.support(lotus).units.length,3);assert(E.support(lotus).oneColor);
+}
+{
+ const s=table();
+ const hush=put(s,0,{name:'Hush',type_line:'Instant',mana_cost:'{0}',oracle_text:"Your opponents can't cast spells this turn."},'hand');auto(hush);
+ E.cast(s,0,hush.id);while(s.stack.length)both(s);
+ const bolt=put(s,1,{name:'Ping',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');
+ s.players[1].silencedTurn=-1;const could=E.canCastNow(s,1,bolt);s.players[1].silencedTurn=s.turn;assert(could,'control: castable without Silence');
+ assert(!E.canCastNow(s,1,bolt),'the opponent cannot cast this turn');
+ const castle={name:'Castle',type_line:'Land',oracle_text:'{T}: Add {B}.\n{1}{B}{B}, {T}: Draw a card, then you lose life equal to the number of cards in your hand.'};auto(castle);
+ auto({name:'Sanitarium',type_line:'Land',oracle_text:'{T}: Add {C}.\n{2}, {T}: Each player draws a card, then discards a card.'});
+ auto({name:'Mill Rite',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Each player mills two cards.'});
+}
 // Umbra armor: the Aura dies instead of the creature, and damage is removed.
 {
  const s=table();
