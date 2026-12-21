@@ -545,6 +545,47 @@ for(const [col,hit] of [['R',1],['G',0]]){
  auto({name:'Sanitarium',type_line:'Land',oracle_text:'{T}: Add {C}.\n{2}, {T}: Each player draws a card, then discards a card.'});
  auto({name:'Mill Rite',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Each player mills two cards.'});
 }
+// Smothering Tithe, Chaos Warp, Mana Drain, Teferi's Protection, The One Ring (2026-12-21).
+{
+ const s=table();
+ const tithe=put(s,0,{name:'Tithe',type_line:'Enchantment',mana_cost:'{3}{W}',oracle_text:"Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token."});auto(tithe);
+ E.draw(s,1);while(s.stack.length)both(s);
+ assert.equal(s.players[0].field.filter(c=>/Treasure/.test(c.name)).length,1,'no mana to pay, so a Treasure');
+ const l1=put(s,1,{...forest}),l2=put(s,1,{...forest});
+ E.draw(s,1);while(s.stack.length)both(s);
+ assert.equal(s.players[0].field.filter(c=>/Treasure/.test(c.name)).length,1,'the bot pays {2}');assert(l1.tapped&&l2.tapped);
+}
+{
+ const s=table();
+ const warp=put(s,0,{name:'Warp',type_line:'Instant',mana_cost:'{0}',oracle_text:"The owner of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield."},'hand');auto(warp);
+ const big=put(s,1,creature('Big','{5}',6,6));const lib=s.players[1].library.length;
+ E.cast(s,0,warp.id,big.id);while(s.stack.length)both(s);
+ assert(!s.players[1].field.includes(big),'the target leaves');
+ assert.equal(s.players[1].field.length,1,'the top card (a Mountain) is put onto the battlefield');assert.equal(s.players[1].library.length,lib);
+}
+{
+ const s=table();
+ const drain=put(s,1,{name:'Drain',type_line:'Instant',mana_cost:'{0}',oracle_text:"Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value."});auto(drain);assert(E.support(drain).effects.some(e=>e.t==='counter'&&e.manaByValue&&e.manaNextMain==='C'));
+ const shield=put(s,0,{name:'Shield',type_line:'Instant',mana_cost:'{0}',oracle_text:"Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out. (While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)\nExile CARDNAME."},'hand');auto(shield);
+ const bear=put(s,0,creature('Bear','{1}',2,2));
+ E.cast(s,0,shield.id);while(s.stack.length)both(s);
+ const life=s.players[0].life;assert(!s.players[0].field.includes(bear)&&s.players[0].phased.includes(bear),'permanents phase out');
+ const zap=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 3 damage to any target.'},'hand');
+ assert(!E.targets(s,1,zap).includes('player0')&&E.targets(s,1,zap).includes('player1'),'the shielded player cannot be targeted');
+ const ring={name:'Ring',type_line:'Legendary Artifact',mana_cost:'{4}',oracle_text:"Indestructible\nWhen CARDNAME enters, if you cast it, you gain protection from everything until your next turn.\nAt the beginning of your upkeep, you lose 1 life for each burden counter on CARDNAME.\n{T}: Put a burden counter on CARDNAME, then draw a card for each burden counter on CARDNAME."};auto(ring);
+ const r=put(s,0,ring),hand=s.players[0].hand.length;E.activate(s,0,r.id,0);while(s.stack.length)both(s);
+ assert.equal(r.counters.burden,1);assert.equal(s.players[0].hand.length,hand+1);assert.equal(s.players[0].life,life);
+}
+// Wild Growth / Fertile Ground: the enchanted land makes one more mana.
+{
+ const s=table();
+ const f=put(s,0,{...forest});const two=put(s,0,creature('Two','{1}{G}',2,2),'hand');
+ E.check(s);assert(!E.payment(s.players[0],'{1}{G}'),'one Forest is not enough');
+ const growth=put(s,0,{name:'Growth',type_line:'Enchantment — Aura',mana_cost:'{G}',oracle_text:'Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional {G}.'},'field',{attachedTo:f.id});auto(growth);
+ E.check(s);assert.deepEqual(E.payment(s.players[0],'{1}{G}'),[f.id],'Forest plus Wild Growth pays {1}{G}');
+ E.cast(s,0,two.id);while(s.stack.length)both(s);assert(s.players[0].field.includes(two));
+ auto({name:'Sprawl',type_line:'Enchantment — Aura',mana_cost:'{G}',oracle_text:'Enchant Forest\nAs CARDNAME enters, choose a color.\nWhenever enchanted Forest is tapped for mana, its controller adds an additional one mana of the chosen color.'});
+}
 // Umbra armor: the Aura dies instead of the creature, and damage is removed.
 {
  const s=table();
