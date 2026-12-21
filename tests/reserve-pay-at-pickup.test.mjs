@@ -2,7 +2,7 @@
 // payment" -- "I want it to show up in the orders section for pull list also").
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { handleFocRequest, reserveBooks, reservableRow, reserveHoldGroups, reservePrice } from '../scripts/foc-preorders.mjs';
+import { handleFocRequest, reserveBooks, reservableRow, reserveHoldGroups, reservePrice, reserveStatusMap } from '../scripts/foc-preorders.mjs';
 import { buildOrdersBoard, holdOrders } from '../scripts/orders-board.mjs';
 import { reservePageBody } from '../scripts/reserve-page.mjs';
 
@@ -101,4 +101,17 @@ console.log('reserve, pay at pickup: passed');
   eq(comicDisplayName('LAST DRIVER #3 (OF 5) 2ND PTG -- Simon Gough'), 'LAST DRIVER #3 (OF 5) 2ND PTG · Simon Gough');
   eq(comicDisplayName('Plain Book #2'), 'Plain Book #2');
   console.log('comic display names: ok');
+}
+
+// The dashboard Status dropdown saves to the shared KV status map, not the row: Archived / On hold there hides the book too.
+{
+  const kv = { get: async k => k === `lba:${STORE}:inventory_lifecycle` ? JSON.stringify({ [ITEM]: 'archived', [LAST]: 'in_stock' }) : null };
+  const statuses = await reserveStatusMap({ LBA_KV: kv }, STORE);
+  assert.equal(statuses[ITEM], 'archived');
+  assert.ok(!reservableRow(shelf(ITEM, 2), statuses) && reservableRow(shelf(LAST, 1), statuses));
+  assert.ok(reservableRow(shelf(LAST, 1, { lifecycle: 'hold' }), statuses), 'the dashboard map is the newest word');
+  assert.deepEqual(reserveBooks([shelf(ITEM, 2), shelf(LAST, 1)], { [ITEM]: 'hold' }).map(b => [b.id, b.qty]), [[LAST, 1]]);
+  assert.deepEqual(await reserveStatusMap({}, STORE), {});
+  assert.deepEqual(await reserveStatusMap({ LBA_KV: { get: async () => 'not json' } }, STORE), {});
+  console.log('reserve page follows dashboard status: ok');
 }
