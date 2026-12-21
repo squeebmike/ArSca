@@ -493,6 +493,53 @@ for(const [col,hit] of [['R',1],['G',0]]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[lure.id]);while(s.phase!=='block')both(s);
  E.block(s,1,{});assert.deepEqual(s.blocks[lure.id],[wall.id]);
 }
+// Lure: "All creatures able to block CARDNAME do so." — every able blocker is pulled in, even off another attacker.
+{
+ const s=table();
+ const bard=put(s,0,creature('Lure Bard','{1}',2,2,'All creatures able to block CARDNAME do so.'));auto(bard);
+ const other=put(s,0,creature('Other','{1}',2,2));
+ const a=put(s,1,creature('Wall A','{1}',0,4)),b=put(s,1,creature('Wall B','{1}',0,4)),bird=put(s,1,creature('Bird','{1}',1,1,'Flying'));
+ const tapped=put(s,1,creature('Tired','{1}',1,1),'field',{tapped:true});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bard.id,other.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[other.id]:[b.id]});
+ assert.deepEqual([...s.blocks[bard.id]].sort(),[a.id,b.id,bird.id].sort(),'all untapped creatures block the lure');
+ assert(!s.blocks[other.id]?.length,'the blocker moved off the other attacker');assert(!s.blocks[bard.id].includes(tapped.id));
+ const mask={name:'Lure Mask',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +1/+1.\nAll creatures able to block equipped creature do so.\nEquip {3}'};auto(mask);
+ auto(creature('Guard','{1}',1,4,'CARDNAME can block any number of creatures.'));
+ auto({name:'Taunt',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'Target creature attacks this turn if able.'});
+ auto({name:'Rage',type_line:'Enchantment — Aura',mana_cost:'{R}',oracle_text:'Enchant creature\nEnchanted creature gets +2/+2 and attacks each combat if able.'});
+ auto(creature('Specter','{1}',2,2,'Flying\nWhenever CARDNAME deals combat damage to a player, that player discards two cards.'));
+ const dare={name:'Dare',type_line:'Instant',mana_cost:'{R}',oracle_text:'All creatures able to block target creature this turn do so.'};auto(dare);
+}
+// "You may have CARDNAME assign its combat damage as though it weren't blocked." — it goes to the player.
+{
+ const s=table();
+ const wurm=put(s,0,creature('Coil Wurm','{1}',6,6,"You may have CARDNAME assign its combat damage as though it weren't blocked."));auto(wurm);
+ const wall=put(s,1,creature('Wall','{1}',0,8));const life=s.players[1].life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[wurm.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[wurm.id]:[wall.id]});while(s.phase!=='main2')both(s);
+ assert.equal(s.players[1].life,life-6);assert.equal(wall.damage,0);
+}
+// Umbra armor: the Aura dies instead of the creature, and damage is removed.
+{
+ const s=table();
+ const bear=put(s,0,creature('Bear','{1}',2,2));
+ const umbra=put(s,0,{name:'Test Umbra',type_line:'Enchantment — Aura',mana_cost:'{1}',oracle_text:'Enchant creature\nEnchanted creature gets +1/+1.\nUmbra armor (If enchanted creature would be destroyed, instead remove all damage from it and destroy this Aura.)'},'field',{attachedTo:bear.id});auto(umbra);
+ const foe=put(s,1,creature('Brute','{1}',5,5));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bear.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[bear.id]:[foe.id]});while(s.phase!=='main2')both(s);
+ assert(s.players[0].field.includes(bear),'the creature survives');assert.equal(bear.damage,0);
+ assert(!s.players[0].field.includes(umbra)&&s.players[0].graveyard.some(c=>c.name==='Test Umbra'),'the Umbra is destroyed');
+}
+// "Whenever CARDNAME deals combat damage to a creature, tap that creature and it doesn't untap…" (Kashi-Tribe Reaver).
+{
+ const s=table();
+ const reaver=put(s,0,creature('Reaver','{1}',3,3,"Whenever CARDNAME deals combat damage to a creature, tap that creature and it doesn't untap during its controller's next untap step."));auto(reaver);
+ const wall=put(s,1,creature('Wall','{1}',0,5));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[reaver.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[reaver.id]:[wall.id]});while(s.phase!=='main2')both(s);
+ assert(wall.tapped&&wall.frozen,'the blocker is tapped and frozen');
+}
 // "Whenever you gain life, put a charge counter on CARDNAME."
 {
  const s=table();

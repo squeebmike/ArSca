@@ -51,3 +51,13 @@ assert(body.includes(batchHtml)&&body.includes('id="dl-batch-run"')&&demoHtml.in
 assert(deckLabClient.includes('const Batch=')&&deckLabClient.includes('const Bracket=')&&deckLabClient.includes("dl-insights-"));
 new Function(deckLabClient);
 console.log('Deck Lab test games, bracket check and table demo: passed');
+
+// A creature that must attack (Toski, 2026-12-21) never stops a bot game: the bot adds it to the attack.
+{
+ const brute={name:'Eager Brute',type_line:'Creature — Ogre',power:'1',toughness:'1',oracle_text:'Eager Brute attacks each combat if able.',mana_cost:'{1}{G}',cmc:2};
+ assert.notEqual(E.support(brute).kind,'manual','must-attack creature is automated');
+ const eager=[...Array(24).fill(forest),...Array(36).fill(brute)],wall={name:'Big Bear',type_line:'Creature — Bear',power:'4',toughness:'4',oracle_text:'',mana_cost:'{1}{G}',cmc:2};
+ const walls=[...Array(24).fill(forest),...Array(36).fill(wall)];
+ for(const g of Batch.plan(6)){const r=Batch.game(eager,walls,g);assert.notEqual(r.outcome,'error',r.error);}
+}
+console.log('must-attack creatures: passed');

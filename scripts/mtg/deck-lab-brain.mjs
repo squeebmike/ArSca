@@ -77,6 +77,20 @@ const Brain=(()=>{
   if(total>=op.life)return ready.map(c=>c.id);
   return ready.filter(a=>E.pw(a)>0&&!blockers.some(b=>{try{return E.canBlock(b,a)&&E.pw(b)>=E.tg(a)&&E.tg(b)>E.pw(a);}catch{return false;}})).map(c=>c.id);
  }
+ // Declare the planned attack; if a creature must attack (Toski, "attacks each combat if able"), add it and
+ // try again, then fall back to no attack and finally to everything that can attack (2026-12-21).
+ function legalAttack(s,p,plan){
+  let ids=[...plan];const ready=attackersFor(s,p);
+  for(let i=0;i<=ready.length;i++){
+   try{E.attack(s,p,ids);return true;}catch(e){
+    const name=String(e.message||'').match(/^(.+?) (?:must attack|attacks each combat if able)/)?.[1];
+    const add=name&&ready.find(c=>c.name===name&&!ids.includes(c.id));
+    if(!add)break;ids.push(add.id);
+   }
+  }
+  for(const tryIds of [[],ready.map(c=>c.id)]){try{E.attack(s,p,tryIds);return true;}catch{}}
+  throw Error('No legal attack found.');
+ }
  function sensibleBlocks(s,p){
   const me=s.players[p],foe=s.players[s.active],atk=(s.attackers||[]).map(id=>foe.field.find(c=>c.id===id)).filter(Boolean);
   const free=me.field.filter(c=>E.isCreature(c)&&!c.tapped),plan={};
@@ -110,7 +124,7 @@ const Brain=(()=>{
  // One action by the policy for seat p, if p is the one to act. Returns false when p has nothing to do.
  function policyStep(s,p){
   if(s.phase==='discard'&&s.active===p){const h=[...s.players[p].hand].sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0));E.discard(s,p,h[0].id);return true;}
-  if(s.phase==='attack'&&s.active===p&&s.priority===p&&!s.stack.length&&!s.attackDeclared){try{E.attack(s,p,sensibleAttack(s,p));}catch{E.attack(s,p,[]);}return true;}
+  if(s.phase==='attack'&&s.active===p&&s.priority===p&&!s.stack.length&&!s.attackDeclared){legalAttack(s,p,sensibleAttack(s,p));return true;}
   if(s.phase==='block'&&s.active!==p&&(!s.blockQueue?.length||s.blockQueue[0]===p)){try{E.block(s,p,sensibleBlocks(s,p));}catch{E.block(s,p,{});}return true;}
   if(s.priority!==p)return false;
   if(isMain(s)&&s.active===p&&!s.stack.length){
@@ -130,7 +144,7 @@ const Brain=(()=>{
   if(s.mode==='bot'&&E.bot(s))return true;
   if(policyStep(s,0))return true;
   if(s.priority===1){E.pass(s,1);return true;}
-  if(s.phase==='attack'&&s.active===1){try{E.attack(s,1,sensibleAttack(s,1));}catch{E.attack(s,1,[]);}return true;}
+  if(s.phase==='attack'&&s.active===1){legalAttack(s,1,sensibleAttack(s,1));return true;}
   if(s.phase==='block'&&s.active===0){try{E.block(s,1,sensibleBlocks(s,1));}catch{E.block(s,1,{});}return true;}
   if(s.phase==='discard'&&s.active===1){policyStep(s,1);return true;}
   return false;
