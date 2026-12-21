@@ -5,7 +5,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // keywords and simple "enters" effects, instants and sorceries built from common effects). Anything else stays on the
  // freeform table -- nothing is guessed.
  const basics={Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G',Wastes:'C'};
- const KEYWORDS=['one-blocker','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound'];
+ const KEYWORDS=['umbra armor','totem armor','lure','as-unblocked','freeze-hit','one-blocker','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound'];
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
  const HANDLED=new Set([...KEYWORDS,'job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','landcycling','typecycling','afterlife','skulk']);
@@ -560,6 +560,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const kw=kwList(m[3]);if(kw)return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw},target:'creature'};
   }
   if(m=/^target creature gets ([+-]\d+)\/([+-]\d+) until end of turn(?: and gains (.+?) until end of turn)?$/i.exec(t)){const kw=m[3]?kwList(m[3]):[];if(!kw)return null;return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw},target:'creature'};}
+  if(/^target creature attacks this turn if able$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['must-attack']},target:'creature'};
+  if(/^all creatures able to block target creature this turn do so$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['lure']},target:'creature'};
   if(m=/^target creature gains (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[1]);return kw?{e:{t:'pump',p:0,q:0,kw},target:'creature'}:null;}
   if(m=/^(destroy|exile) target (creature|creature an opponent controls|creature you don't control|tapped creature|attacking creature)$/i.exec(t))return {e:{t:m[1].toLowerCase()},target:/opponent|don't control/i.test(m[2])?'creature-opp':/tapped/i.test(m[2])?'creature-tapped':/attacking/i.test(m[2])?'creature-attacking':'creature'};
   if(/^return target creature to its owner's hand$/i.test(t))return {e:{t:'bounce'},target:'creature'};
@@ -966,7 +968,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^(?:you )?draw a card at the beginning of the next turn['’]s upkeep$/i.test(t))return {e:{t:'delayDraw'}};
   if(m=/^CARDNAME deals (\d+) damage to that player$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:'that'}};
   if(/^that player discards that many cards$/i.test(t))return {e:{t:'discardDealt'}};
-  if(/^that player discards a card$/i.test(t))return {e:{t:'discard',n:1,who:'that'}};
+  if(m=/^that player discards (a|one|two|three|\d+) cards?$/i.exec(t))return {e:{t:'discard',n:num(m[1]),who:'that'}};
   if(m=/^monstrosity (\d+)$/i.exec(t))return {e:{t:'monstrosity',n:Number(m[1])}};
   if(m=/^each player loses (\d+) life$/i.exec(t))return {e:{t:'eachLose',n:Number(m[1])}};
   const onLibrary=/^target (creature|nonland permanent|artifact or creature|creature or Spacecraft)['’]s owner puts it on their choice of the top or bottom of their library$/i.exec(t)||
@@ -3269,6 +3271,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Equipped creature gets ([+-]\d+)\/([+-]\d+) and loses (flying|trample|haste)\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:[],lose:[m[3]]};
   if(m=/^As long as equipped creature is legendary, it has (.+)\.$/.exec(line)){const kw=kwList(m[1]);return kw?{p:0,q:0,kw:[],legKw:kw}:null;}
   if(m=/^Equipped creature gets ([+-]\d+)\/([+-]\d+) and has protection from each color that['’]s not in your commander['’]s color identity\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:[],proOut:true};
+  if(/^All creatures able to block (?:enchanted|equipped) creature do so\.$/.test(line))return {p:0,q:0,kw:['lure']};
+  if(m=/^(?:Enchanted|Equipped) creature (?:gets ([+-]\d+)\/([+-]\d+) and )?attacks each combat if able\.$/.exec(line))return {p:Number(m[1]||0),q:Number(m[2]||0),kw:['must-attack']};
   if(m=/^(?:Enchanted (?:creature|permanent|artifact|land)|Equipped creature) gets ([+-]\d+)\/([+-]\d+) and can['’]t be blocked\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:['unblockable']};
   if(m=/^(?:Enchanted (?:creature|permanent|artifact|land)|Equipped creature) can['’]t be blocked(?: and has (.+?))?\.$/.exec(line)){const kw=m[1]?kwList(m[1]):[];return kw?{p:0,q:0,kw:['unblockable',...kw]}:null;}
   if(m=/^(?:Enchanted (?:creature|permanent|artifact|land)|Equipped creature) (?:gets ([+-]\d+)\/([+-]\d+)(?:,? and has (.+?))?|has (.+?))\.$/.exec(line)){const k=m[3]||m[4],kw=k?kwList(k):[];return kw?{p:Number(m[1]||0),q:Number(m[2]||0),kw}:null;}
@@ -4894,6 +4898,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     for(const key of l.toLowerCase().split(', '))extra[key]=(extra[key]||0)+1;
     return false;
    }
+   if(/^CARDNAME can block any number of creatures(?: each combat)?\.$/.test(l)){extra.extraBlocks=99;return false;}
    if(mm=/^CARDNAME can block (an|one|two|three|\d+) additional creatures? each combat\.$/.exec(l)){
     extra.extraBlocks=(extra.extraBlocks||0)+(mm[1]==='an'?1:num(mm[1]));return false;
    }
@@ -5878,6 +5883,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(/^CARDNAME can['’]t block\.$/.test(line)){kw.push('cant-block');continue;}
     if(/^CARDNAME can['’]t attack or block alone\.$/.test(line)){kw.push('cant-alone');continue;}
     if(/^CARDNAME must be blocked if able\.$/.test(line)){kw.push('must-be-blocked');continue;}
+    if(/^All creatures able to block CARDNAME do so\.$/.test(line)){kw.push('lure');continue;}
+    if(/^You may have CARDNAME assign its combat damage as though it weren['’]t blocked\.$/.test(line)){kw.push('as-unblocked');continue;}
+    if(/^Whenever CARDNAME deals combat damage to a creature, tap that creature and it doesn['’]t untap during its controller['’]s next untap step\.$/.test(line)){kw.push('freeze-hit');continue;}
     if(/^CARDNAME can['’]t attack\.$/.test(line)){kw.push('cant-attack');continue;}
     if(/^CARDNAME assigns combat damage equal to its toughness rather than its power\.$/.test(line)){kw.push('assign-toughness');continue;}
     if(m=/^CARDNAME can['’]t be blocked except by (white|blue|black|red|green) creatures\.$/.exec(line)){kw.push('block-only:'+COLOR_OF[m[1]]);continue;}
@@ -7038,6 +7046,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(zone==='graveyard'&&wasCre&&!s.result)s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of [...y.field,...(j===ctl&&!y.field.includes(c)?[c]:[])])for(const h of (f===c?profile:support(f)).hooks||[]){if(h.on!=='dies'||h.who==='ally'&&j!==ctl||h.nontoken&&c.token)continue;if(f===c?!h.self:false)continue;if(f!==c&&!y.field.includes(f))continue;log(s,f.name+' triggers ('+c.name+' died).');const hr=withDepartingCounters(h.r,lastCounters);if(hr.target)trigger(s,j,f,hr);else apply(s,j,f,hr.effects,null);}});const dT=zone==='graveyard'&&profile.diesT;if(dT){log(s,c.name+' dies: its ability triggers.');trigger(s,ctl,c,withDepartingCounters(dT,lastCounters));}
   // ENDURING ("It's an enchantment"): back on the battlefield, no longer a creature.
   if(zone==='graveyard'&&wasCre&&!c.token&&profile.enduring){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.notCreature=true;c.sick=true;o.field.push(c);log(s,c.name+' returns to the battlefield as an enchantment.');entered(s,s.players.indexOf(o),c);}}}
+ // Umbra armor: the Aura is destroyed instead and the creature's damage is removed (2026-12-21).
+ function umbraSaves(s,c){const a=s.players.flatMap(x=>x.field).find(a=>a.attachedTo===c.id&&(has(a,'umbra armor')||has(a,'totem armor')));if(!a)return false;
+  c.damage=0;c.deathtouched=false;leaveField(s,a,'graveyard');log(s,a.name+' is destroyed instead of '+c.name+'.');return true;}
  function regenerates(s,c){if(c.regen!==s.turn)return false;c.regen=0;tapPermanent(s,s.players.findIndex(x=>x.field.includes(c)),c);c.damage=0;c.deathtouched=false;s.attackers=s.attackers.filter(id=>id!==c.id);log(s,c.name+' regenerates.');return true;}
  function lifeWatch(s){if(!s.lifeSeen){s.lifeSeen=s.players.map(x=>x.life);return;}for(let k=0;k<20;k++){const lost=s.players.map((x,i)=>Math.max(0,(s.lifeSeen[i]??x.life)-x.life));s.lifeSeen=s.players.map(x=>x.life);if(!lost.some(Boolean))return;let any=false;s.players.forEach((y,j)=>{if(y.eliminated)return;for(const {f} of hooksOf(y,'oppLose')){const n=lost.reduce((t,v,i)=>t+(i!==j?v:0),0);if(n>0){any=true;log(s,f.name+': '+(j?who(s,j)+' gains ':'you gain ')+n+' life.');gainLife(s,j,n);}}});if(!any)return;}}
  function loseLife(s,x,n){
@@ -7216,7 +7227,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      died=true;
     }
    }
-   for(const x of s.players)for(const c of x.field.slice()){if(!isCreature(c)||!c.token&&!c.animation&&!c.attachmentForm&&!support(c).caseCreature&&!support(c).cda?.q&&!/^-?\d+$/.test(String(c.toughness??c.card_faces?.[c.face||0]?.toughness)))continue;const t=tg(c);if(t<=0||!has(c,'indestructible')&&(c.damage>=t||c.deathtouched&&c.damage>0)&&!regenerates(s,c)){if(t>0&&saveCounteredCreature(s,c)){died=true;continue;}const ex=c.exileIfDies;leaveField(s,c,ex?'exile':'graveyard',false,replacements,graveBatch);log(s,c.name+(ex||!c.token&&s.players[c.owner??s.players.indexOf(x)].exile.includes(c)?' is exiled.':' dies.'));died=true;}}
+   for(const x of s.players)for(const c of x.field.slice()){if(!isCreature(c)||!c.token&&!c.animation&&!c.attachmentForm&&!support(c).caseCreature&&!support(c).cda?.q&&!/^-?\d+$/.test(String(c.toughness??c.card_faces?.[c.face||0]?.toughness)))continue;const t=tg(c);if(t<=0||!has(c,'indestructible')&&(c.damage>=t||c.deathtouched&&c.damage>0)&&!umbraSaves(s,c)&&!regenerates(s,c)){if(t>0&&saveCounteredCreature(s,c)){died=true;continue;}const ex=c.exileIfDies;leaveField(s,c,ex?'exile':'graveyard',false,replacements,graveBatch);log(s,c.name+(ex||!c.token&&s.players[c.owner??s.players.indexOf(x)].exile.includes(c)?' is exiled.':' dies.'));died=true;}}
    for(const [seat,cards] of graveBatch)queueGraveArrivals(s,seat,cards);
    let countersRemoved=false;
    for(const x of s.players)for(const c of x.field){
@@ -10463,7 +10474,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function destroyPermanent(s,c,noRegen=false,replacements,graveBatch){
   if(has(c,'indestructible')){log(s,c.name+' is indestructible.');return false;}
-  if(spendShield(c)||!noRegen&&regenerates(s,c)||saveCounteredCreature(s,c))return false;
+  if(spendShield(c)||umbraSaves(s,c)||!noRegen&&regenerates(s,c)||saveCounteredCreature(s,c))return false;
   leaveField(s,c,'graveyard',false,replacements,graveBatch);log(s,c.name+' is destroyed.');return true;
  }
  function counterStackItem(s,p,item,e={},source=null){
@@ -13984,7 +13995,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const copy=!src.token&&hooksOf(x,'copyAllyHit').length?copyValues(src):null;
   s.combatHits.push([owner,src.id,dst,{types,all,enchanted,damage:n,ingest,cipher,entry:src.entrySerial,sourceName:src.name,aboveBase,hasCounters,copy}]);
   if(src.isCommander){const taken=s.players[dst].commanderDamage||={};taken[src.id]=(taken[src.id]||0)+n;}
- }if(typeof dst!=='number'&&!isWalker(dst)&&has(src,'wither')&&!has(src,'infect')){dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(has(src,'infect')){if(typeof dst==='number'){s.players[dst].poison=(s.players[dst].poison||0)+n;}else if(isWalker(dst))dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};else dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(typeof dst==='number'&&kwN(src,'renown')&&!src.renowned){src.renowned=true;addCounters(s,src,{'+1/+1':kwN(src,'renown')});log(s,src.name+' becomes renowned.');}if(typeof dst==='number'){loseLife(s,s.players[dst],n);if(kwN(src,'toxic'))s.players[dst].poison=(s.players[dst].poison||0)+kwN(src,'toxic');}else if(isWalker(dst)){dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};}else{dst.damage+=n;if(has(src,'deathtouch'))dst.deathtouched=true;}if(has(src,'lifelink'))gainLife(s,owner,n);return n;}
+ }if(combat&&n>0&&typeof dst!=='number'&&!isWalker(dst)&&has(src,'freeze-hit')){dst.tapped=true;dst.frozen=true;}
+ if(typeof dst!=='number'&&!isWalker(dst)&&has(src,'wither')&&!has(src,'infect')){dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(has(src,'infect')){if(typeof dst==='number'){s.players[dst].poison=(s.players[dst].poison||0)+n;}else if(isWalker(dst))dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};else dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(typeof dst==='number'&&kwN(src,'renown')&&!src.renowned){src.renowned=true;addCounters(s,src,{'+1/+1':kwN(src,'renown')});log(s,src.name+' becomes renowned.');}if(typeof dst==='number'){loseLife(s,s.players[dst],n);if(kwN(src,'toxic'))s.players[dst].poison=(s.players[dst].poison||0)+kwN(src,'toxic');}else if(isWalker(dst)){dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};}else{dst.damage+=n;if(has(src,'deathtouch'))dst.deathtouched=true;}if(has(src,'lifelink'))gainLife(s,owner,n);return n;}
  function combatDamage(s,first){if(s.fog===s.turn&&s.noPreventTurn!==s.turn&&!s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable)))return;s.damageEvent=(s.damageEvent||0)+1;s.combatHits=[];combatDamageInner(s,first);const hits=s.combatHits;s.combatHits=[];
   const monarch=s.players.findIndex(x=>x.monarch);
   if(monarch>=0)for(const [o,,dp] of hits)if(dp===monarch&&o!==monarch)queueRulesTrigger(s,monarch,{id:'monarch',name:'The monarch'},
@@ -14046,7 +14058,7 @@ s.thatPlayer=dp;if(s.result)break;
   }
   for(const id of s.attackers){const D=s.defOf?.[id]??nextPlayer(s,A),def=s.players[D];if(def.eliminated)continue;const a=att.field.find(c=>c.id===id);if(!a)continue;const ids=s.blocks[id]||[],blockers=ids.filter(b=>!s.removedBlockers?.includes(b)).map(b=>def.field.find(c=>c.id===b)).filter(Boolean);
    if(strikes(s,a,first)){let n=combatPower(a);
-    if(!s.blocks[id]){const w=s.attackAt?.[id]&&def.field.find(c=>c.id===s.attackAt[id]);hit(s,a,w||D,n,A,true);}
+    if(!s.blocks[id]||has(a,'as-unblocked')){const w=s.attackAt?.[id]&&def.field.find(c=>c.id===s.attackAt[id]);hit(s,a,w||D,n,A,true);}
     else if(blockers.length){for(const b of blockers){const need=Math.max(0,tg(b)-b.damage),lethal=has(a,'deathtouch')?Math.min(1,need):need,dealt=Math.min(n,lethal);hit(s,a,b,dealt,A,true);n-=dealt;}if(n>0){if(has(a,'trample'))hit(s,a,D,n,A,true);else hit(s,a,blockers.at(-1),n,A,true);}}
     else if(has(a,'trample'))hit(s,a,D,n,A,true);
    }
@@ -14820,6 +14832,11 @@ s.thatPlayer=dp;if(s.result)break;
   if(lone)throw Error(lone.name+' cannot block alone.');
   for(const c of s.players[p].field)if(counts.get(c.id)>blockCapacity(c))throw Error(c.name+' is assigned to too many attackers.');
   for(const [a,bs] of Object.entries(normalized)){if(new Set(bs).size!==bs.length)throw Error('A blocker can only be assigned once to the same attacker.');for(const b of bs){const why=blockProblem(s.players[p].field.find(c=>c.id===b),attacker(a));if(why)throw Error('Invalid blocker. '+why);}if(bs.length>1&&has(attacker(a),'one-blocker'))throw Error(attacker(a).name+' can’t be blocked by more than one creature.');const min=minimumBlockers(attacker(a));if(bs.length<min)throw Error(attacker(a).name+(min===2&&has(attacker(a),'menace')?' has menace: block it with two or more creatures, or not at all.':' requires at least '+min+' blockers.'));}
+  // Lure: every creature able to block it does so (2026-12-21).
+  for(const id of s.attackers){const at=attacker(id);if(!at||!has(at,'lure'))continue;
+   for(const b of s.players[p].field){if(!canBlock(b,at)||has(b,'cant-alone')||(normalized[id]||[]).includes(b.id))continue;
+    if((counts.get(b.id)||0)>=blockCapacity(b)){const from=Object.keys(normalized).find(a=>a!==id&&!(attacker(a)&&has(attacker(a),'lure'))&&normalized[a].includes(b.id));if(!from)continue;normalized[from]=normalized[from].filter(x=>x!==b.id);if(!normalized[from].length)delete normalized[from];counts.set(b.id,counts.get(b.id)-1);}
+    normalized[id]=[...(normalized[id]||[]),b.id];counts.set(b.id,(counts.get(b.id)||0)+1);log(s,b.name+' must block '+at.name+'.');}}
   // "must be blocked if able": a free creature that can block it is put in front of it (2026-12-15).
   for(const id of s.attackers){const at=attacker(id);if(!at||!has(at,'must-be-blocked')||normalized[id]?.length)continue;
    const free=s.players[p].field.filter(b=>!counts.has(b.id)&&canBlock(b,at)&&!has(b,'cant-alone')).sort((x,y)=>tg(y)-tg(x))[0];
