@@ -2646,11 +2646,16 @@ for(const left of [false,true]){
 }
 // Hydro-Channeler: paid any-color mana only for instants and sorceries. (2026-12-23)
 {
- const hc=creature('Channeler Test','{0}',1,3,'{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell.');auto(hc);
+ const hc=creature('Channeler Test','{0}',1,3,'{T}: Add {U}. Spend this mana only to cast an instant or sorcery spell.\n{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell.');auto(hc);
  const zap={name:'Zap',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Zap deals 1 damage to any target.'};auto(zap);
  const bear={...creature('Red Bear','{R}',2,2),cmc:1};auto(bear);
  const s=table(),y=s.players[1];const ch=put(s,0,hc);ch.sick=false;put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});
  const b=put(s,0,bear,'hand');assert.throws(()=>E.cast(s,0,b.id));
  const life=y.life,z=put(s,0,zap,'hand');E.cast(s,0,z.id,'player1');while(s.stack.length)both(s);assert.equal(y.life,life-1);
+}
+{
+ const hc=creature('Channeler Test','{0}',1,3,'{T}: Add {U}. Spend this mana only to cast an instant or sorcery spell.\n{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell.');auto(hc);
+ const peek={name:'Peek',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'};auto(peek);
+ const s=table(),x=s.players[0];const ch=put(s,0,hc);ch.sick=false;const hand=x.hand.length,z=put(s,0,peek,'hand');E.cast(s,0,z.id);while(s.stack.length)both(s);assert.equal(x.hand.length,hand+1);
 }
 console.log('deck-lab standard batch ok');

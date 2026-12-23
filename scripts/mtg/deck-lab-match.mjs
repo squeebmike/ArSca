@@ -6143,7 +6143,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const add=manaLine(line);if(add){add.forEach(x=>mana.add(x));continue;}
     if(!filter&&(m=/^\{(\d)\}, \{T\}: Add one mana of any color\.$/.exec(line))){filter='{'+m[1]+'}';continue;}
     // Hydro-Channeler: "{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell." (2026-12-23)
-    if(!filter&&!out.spendOnly&&(m=/^\{(\d)\}, \{T\}: Add one mana of any color\. Spend this mana only to cast an instant or sorcery spell\.$/.exec(line))){filter='{'+m[1]+'}';out.spendOnly='cardtype:Instant|Sorcery';out.spendCols=ANY_COLOR;continue;}
+    if(!filter&&(!out.spendOnly||out.spendOnly==='cardtype:Instant|Sorcery')&&(m=/^\{(\d)\}, \{T\}: Add one mana of any color\. Spend this mana only to cast an instant or sorcery spell\.$/.exec(line))){filter='{'+m[1]+'}';for(const k of out.spendCols||[])mana.add(k);out.spendOnly='cardtype:Instant|Sorcery';out.spendCols=[...new Set([...(out.spendCols||[]),...ANY_COLOR])];continue;}
     const output=unitsLine(line);if(output&&!units){units=output;output.forEach(([k])=>mana.add(k));continue;}
     if(!units&&(m=/^\{T\}: Add (two|three) mana of any one color\.$/.exec(line))){units=Array.from({length:num(m[1])},()=>[...ANY_COLOR]);ANY_COLOR.forEach(k=>mana.add(k));extra.oneColor=true;continue;}
     if(m=/^CARDNAME can['’]t attack unless (?:the )?defending player controls an? (Plains|Island|Swamp|Mountain|Forest)\.$/.exec(line)){extra.attackLand=m[1];continue;}
