@@ -1691,6 +1691,10 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Iron Hills Stalwart (2026-12-23).
+  if(/^Attach target Equipment you control to (?:up to one )?target creature you control\.?$/i.test(text)){
+   const gear=permanentTarget('Equipment you control');
+   if(gear)return {target:[gear,(/up to one/i.test(text)?'?':'')+'creature-own'],effects:[{t:'attachGear',slot:0,to:1}]};}
   // Boom Box (2026-12-23).
   if(/^Destroy up to one target artifact, up to one target creature, and up to one target land\.?$/i.test(text))
    return {target:['?perm:artifact','?creature','?perm:land'],effects:[{t:'destroy',slot:0},{t:'destroy',slot:1},{t:'destroy',slot:2}]};
@@ -13548,6 +13552,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const owner=s.players[e.owner],i=owner.graveyard.findIndex(c=>c.id===source.id&&c.entrySerial===e.entry);
     if(i>=0){const moved=removeFromGraveyard(s,owner,[owner.graveyard[i]]);
      if(e.to==='bottom')owner.library.push(...moved);else if(e.to==='shuffle')owner.library=shuffled([...owner.library,...moved],()=>shuffleRandom(s));else owner.hand.push(...moved);}
+    continue;
+   }
+   if(e.t==='attachGear'){
+    const ids=Array.isArray(allTargets)?allTargets:[],gear=onField(s,ids[e.slot]),host=onField(s,ids[e.to]);
+    if(gear&&host&&subtype(gear,'Equipment')&&isCreature(host)&&!isCreature(gear)){gear.attachedTo=host.id;log(s,gear.name+' is attached to '+host.name+'.');}
     continue;
    }
    if(e.t==='attach'){

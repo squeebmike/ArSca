@@ -4075,4 +4075,14 @@ for(const delirium of [false,true]){
  E.activate(s2,0,b2.id,0,[null,bear2.id,null]);while(s2.stack.length)both(s2);
  assert.ok(!s2.players[1].field.includes(bear2));
 }
+// Iron Hills Stalwart: ETB attaches your Equipment to your creature. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const sword=put(s,0,{name:'Blade',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +2/+0.\nEquip {2}'});
+ const bear=put(s,0,creature('Bear','{1}',2,2));
+ const st=put(s,0,creature('Iron Hills Stalwart','{0}',4,5,'Reach, trample\nWhen this creature enters, attach target Equipment you control to up to one target creature you control.','Creature — Dwarf Warrior'),'hand');
+ E.cast(s,0,st.id,null);
+ for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(sword.id)?sword.id:bear.id);else both(s);}
+ assert.equal(sword.attachedTo,bear.id);
+}
 console.log('deck-lab standard batch ok');
