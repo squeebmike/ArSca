@@ -2119,4 +2119,11 @@ for(const left of [false,true]){
  E.cast(s,0,spell.id,'player1');for(let i=0;i<4&&s.stack.length;i++)both(s);
  assert.equal(o.field.find(c=>c.id===b.id).tapped,false);
 }
+// "Activate only once." works once per permanent, even on later turns. (2026-12-23)
+{
+ const shucker=creature('Once Shucker','{0}',1,1,'{0}: Put a +1/+1 counter on this creature and draw a card. Activate only once.','Creature — Rat');auto(shucker);
+ const s=table(),x=s.players[0],c=put(s,0,shucker);
+ E.activate(s,0,c.id,0);while(s.stack.length)both(s);assert.equal(c.counters['+1/+1'],1);
+ assert.throws(()=>E.activate(s,0,c.id,0));s.turn+=2;assert.throws(()=>E.activate(s,0,c.id,0),'still used on a later turn');void x;
+}
 console.log('deck-lab standard batch ok');

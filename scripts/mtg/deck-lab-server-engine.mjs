@@ -20,6 +20,11 @@ export function createDeckLabServerEngine(){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
    if(ability)return {...ability,once:true,text};
   }
+  // "Activate only once." (ever, for this object) works like exhaust. (2026-12-23)
+  if(/(?:\. Activate only once| and only once)\.$/.test(line)&&!/each turn\.$/.test(line)){
+   const ability=abilityLine(line.replace(/\. Activate only once\.$/,'.').replace(/ and only once\.$/,'.'),onceMana,xParsed);
+   if(ability)return {...ability,exhaust:true,text};
+  }
   const turnDiscount=/\. This ability costs \{(\d+)\} less to activate during your turn\.$/.exec(line);
   if(turnDiscount){
    const ability=abilityLine(line.slice(0,turnDiscount.index+1),onceMana,xParsed);
