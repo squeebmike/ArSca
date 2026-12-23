@@ -2977,4 +2977,9 @@ for(const left of [false,true]){
  const rt={name:'Riot Test',type_line:'Instant — Lesson',mana_cost:'{0}',cmc:0,oracle_text:'Target creature gains menace until end of turn. (It can\'t be blocked except by two or more creatures.)\nCreatures target player controls get +2/+0 until end of turn.'};auto(rt);
  assert.notEqual(E.support(rt).kind,'manual');
 }
+// "During your turn, as long as CARDNAME is equipped, it has ..." reads as a turn-and-equipped condition. (2026-12-23)
+{
+ const cl=creature('Cloud Test','{0}',4,1,'During your turn, as long as Cloud Test is equipped, it has double strike and indestructible.');auto(cl);
+ const st=E.support(cl).conditionalStats;assert.ok(st&&st[0].cond.op==='and'&&st[0].kw.includes('double strike'));
+}
 console.log('deck-lab standard batch ok');

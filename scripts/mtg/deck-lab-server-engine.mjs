@@ -4984,6 +4984,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^(Equipped|Enchanted) creature gets ([+-]\d+\/[+-]\d+)(?:, can['’]t block, and is an? ([A-Z][a-z]+)| and can['’]t block)\.[ \t]*$/gm,(_,w,pt,sub)=>w+' creature gets '+pt+'.\n'+w+" creature can't block."+(sub?'\n'+w+' creature is a'+(/^[AEIOU]/.test(sub)?'n ':' ')+sub+'.':''));
   // How to Start a Riot: "Creatures target player controls get +2/+0 until end of turn." after another target; read as your own creatures. (2026-12-23)
   text=text.replace(/^(Target creature gains [a-z]+ until end of turn\.(?: \([^)]*\))?)[ \t]*\nCreatures target player controls get/m,'$1\nCreatures you control get');
+  // Cloud, Planet's Champion: "During your turn, as long as CARDNAME is equipped, it has ..." (2026-12-23)
+  text=text.replace(/^During your turn, as long as CARDNAME is (equipped|enchanted|attacking|tapped|untapped), /gm,"As long as it's your turn and CARDNAME is $1, ");
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
