@@ -642,6 +642,7 @@ export function createDeckLabServerEngine(){
   }
   // Mild-Mannered Librarian: "CARDNAME becomes a Werewolf." (lasting creature type) (2026-12-23)
   if(m=/^CARDNAME becomes an? ([A-Z][a-z]+)$/.exec(t))if(!['Copy'].includes(m[1]))return {e:{t:'gainSubtype',self:true,types:[m[1]]}};
+  if(m=/^each opponent blights (\d+)$/i.exec(t))return {e:{t:'opponentsDo',effect:{t:'blight',n:Number(m[1])}}};
   if(m=/^target opponent blights (\d+)$/i.exec(t))return {target:'opponent',e:{t:'targetDoes',effect:{t:'blight',n:Number(m[1])}}};
   if(/^double your life total$/i.test(t))return {e:{t:'doubleLife'}};
   // Early Winter: "Target opponent exiles an enchantment they control." (2026-12-23)
@@ -2654,6 +2655,9 @@ export function createDeckLabServerEngine(){
   // Phantom Train: "Put a +1/+1 counter on CARDNAME. It becomes a Spirit artifact creature in addition to its other types until end of turn." (2026-12-23)
   {const pt=/^(Put (?:a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME)\. It becomes an? ([A-Z][a-z]+) artifact creature in addition to its other types until end of turn\.?$/.exec(text),r=pt&&effects(pt[1]+'.');
    if(r&&!r.target&&r.effects.length===1)return {target:null,effects:[r.effects[0],{t:'animateLand',p:null,q:null,type:pt[2],colors:[],kw:[],artifact:true}]};}
+  // Crawling Barrens: "Put two +1/+1 counters on CARDNAME. Then you may have it become a 0/0 Elemental creature until end of turn. It's still a land." (2026-12-23)
+  {const cb=/^(Put (?:a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME)\. Then you may have it become a 0\/0 ([A-Z][a-z]+) creature until end of turn\. It['’]s still a land\.?$/.exec(text),r=cb&&effects(cb[1]+'.');
+   if(r&&!r.target&&r.effects.length===1)return {target:null,effects:[r.effects[0],{t:'animateLand',p:0,q:0,type:cb[2],colors:[],kw:[],choose:true,label:'Make it a 0/0 '+cb[2]+' creature'}]};}
   // Cut Propulsion: "Target creature deals damage to itself equal to its power. If that creature has flying, it deals twice that much damage to itself instead." (2026-12-23)
   if(/^Target creature deals damage to itself equal to its power\.( If that creature has flying, it deals twice that much damage to itself instead\.)?$/.test(text))
    return {target:'creature',effects:[{t:'selfHit',twiceIfFlying:/flying/.test(text)}]};
@@ -11113,6 +11117,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='drainGraveCreatures'){const n=s.players[p].graveyard.filter(isCreature).length;each(x=>loseLife(s,x,n));continue;}
    if(e.t==='targetDoes'){if(tp!==null)apply(s,tp,source,[e.effect],null);continue;}
+   if(e.t==='opponentsDo'){for(const o of s.players.map((_,k)=>k).filter(k=>k!==p&&!s.players[k].lost))apply(s,o,source,[e.effect],null);continue;}
    if(e.t==='tapAndSelfDamage'){
     if(t&&tctl>=0&&isOn(s,t)){
      tapPermanent(s,tctl,t,p);

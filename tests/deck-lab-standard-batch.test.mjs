@@ -2461,4 +2461,17 @@ for(const left of [false,true]){
  E.activate(s,0,me.id,0,'player1',null,[me.id]);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,1,[foe.id]);else both(s);}
  assert.equal(x.life,life-1);assert.equal(me.counters?.['-1/-1'],2);assert.equal(foe.counters?.['-1/-1'],2);
 }
+// High Perfect Morcant: each opponent blights 1 when it or another Elf enters. (2026-12-23)
+{
+ const hm=creature('Morcant Test','{0}',2,2,'Whenever Morcant Test or another Elf you control enters, each opponent blights 1.');hm.type_line='Creature — Elf Noble';auto(hm);
+ const s=table(),foe=put(s,1,creature('Foe','{1}',3,3)),sp=put(s,0,hm,'hand');E.cast(s,0,sp.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,1,[foe.id]);else both(s);}
+ assert.equal(foe.counters?.['-1/-1'],1);
+}
+// Crawling Barrens: counters, then optionally a 0/0 Elemental creature until end of turn. (2026-12-23)
+{
+ const cbl={name:'Barrens Test',type_line:'Land',mana_cost:'',oracle_text:"{T}: Add {C}.\n{0}: Put two +1/+1 counters on this land. Then you may have it become a 0/0 Elemental creature until end of turn. It's still a land."};auto(cbl);
+ const run=pick=>{const s=table(),b=put(s,0,cbl);E.activate(s,0,b.id,0);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[pick]);else both(s);}return b;};
+ const yes=run('accept');assert.ok(E.isCreature(yes));assert.equal(E.pw(yes),2);
+ const no=run('decline');assert.ok(!E.isCreature(no));assert.equal(no.counters?.['+1/+1'],2);
+}
 console.log('deck-lab standard batch ok');
