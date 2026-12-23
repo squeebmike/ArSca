@@ -3999,4 +3999,13 @@ for(const delirium of [false,true]){
  E.cast(s,0,h.id,bear.id);while(s.stack.length)both(s);
  assert.ok(y.field.includes(bear)&&!x.field.includes(bear));
 }
+// Howling Galefang: haste while you own an Adventure card in exile. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const g=put(s,0,creature('Howling Galefang','{2}{G}{G}',4,4,'Vigilance\nThis creature has haste as long as you own a card in exile that has an Adventure.','Creature — Beast'));
+ E.check(s);assert.ok(!E.has(g,'haste'));
+ const adv={name:'Hero // Quest',type_line:'Creature — Human // Sorcery — Adventure',mana_cost:'{1}{G}',oracle_text:'',card_faces:[{name:'Hero',type_line:'Creature — Human',oracle_text:''},{name:'Quest',type_line:'Sorcery — Adventure',oracle_text:'Draw a card.'}]};
+ const a=put(s,0,adv,'exile');a.onAdventure=true;
+ E.check(s);assert.ok(E.has(g,'haste'));
+}
 console.log('deck-lab standard batch ok');

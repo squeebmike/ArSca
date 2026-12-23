@@ -3803,6 +3803,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^you['’]ve cast a spell with mana value (\d+) or greater this turn$/i.exec(text))return {kind:'bigCast',n:Number(m[1])};
   if(/^you['’]ve cast another spell this turn$/i.test(text))return {kind:'castCount',n:2};
   if(/^you['’]ve activated a loyalty ability this turn$/i.test(text))return {kind:'turnFlag',flag:'loyaltyUsedTurn'};
+  // Howling Galefang (2026-12-23)
+  if(/^you own a card in exile that has an Adventure$/i.test(text))return {kind:'adventureInExile'};
   // Spider-Man 2099 (2026-12-23)
   if(/^you['’]ve played a land or cast a spell this turn from anywhere other than your hand$/i.test(text))return {kind:'turnFlag',flag:'outsideHandTurn'};
   if(/^a face-down creature entered the battlefield under your control this turn$/i.test(text))return {kind:'turnFlag',flag:'faceDownEnteredTurn'};
@@ -14003,6 +14005,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'oppNoncombatHurt': return s.players.some(o=>o!==x&&o.noncombatHurtTurn===s.turn);
    case 'neverDealt': return !!source&&!(cond.combat?source.dealtCombatEver:source.dealtDamageEver);
    case 'turnFlag': return x[cond.flag]===s.turn;
+   case 'adventureInExile': return (x.exile||[]).some(c=>c.onAdventure||(c.card_faces||[]).some(f=>/\bAdventure\b/.test(f.type_line||'')));
    case 'sourceEnteredTurn': return onField(s,source?.id)?.enteredTurn===s.turn;
    case 'sourceNotToken': return !!source&&!source.token;
    case 'oppCreatureDied': return s.players.some(o=>o!==x&&o.creaturesDied?.turn===s.turn);
