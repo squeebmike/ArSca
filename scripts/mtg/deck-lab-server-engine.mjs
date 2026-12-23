@@ -648,6 +648,7 @@ export function createDeckLabServerEngine(){
    return {e:{t:'addMana',units:Array.from({length:num(m[1])},()=>[...ANY_COLOR]),restriction:'type:'+m[2]}};
   // Magnetic Snuffler: "return target Equipment card from your graveyard to the battlefield attached to CARDNAME" (2026-12-23)
   if(m=/^return target Equipment card from your graveyard to the battlefield attached to CARDNAME$/i.exec(t)){const r=effect('return target Equipment card from your graveyard to the battlefield');if(r?.e.t==='reanimate')return {...r,e:{...r.e,attachSelf:true}};}
+  if(/^return all creature cards of the chosen type from your graveyard to the battlefield$/i.test(t))return {e:{t:'reanimateAll',cardTypes:['creature'],tapped:false,tribe:true}};
   // Fix What's Broken: "Return each artifact and creature card with mana value X from your graveyard to the battlefield." (2026-12-23)
   if(m=/^return each (artifact and creature|creature|artifact) card with mana value (\d+) from your graveyard to the battlefield$/i.exec(t))
    return {e:{t:'reanimateAll',cardTypes:m[1].toLowerCase().split(' and '),tapped:false,exactMV:Number(m[2])}};
@@ -12238,7 +12239,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='reanimateAll'){
     const x=s.players[p],fits=card=>(e.cardType==='nonland-permanent'?/\b(?:Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(String(card.type_line||'').split(' // ')[0])&&!/\bLand\b/.test(String(card.type_line||'')):permIs(card,e.cardTypes||[e.cardType||'creature']))&&(e.exactMV==null||Number(card.cmc??manaValueOfCost(costOf(card)))===e.exactMV)&&
-     (e.mvMax==null||Number(card.cmc??manaValueOfCost(costOf(card)))<=e.mvMax);
+     (e.mvMax==null||Number(card.cmc??manaValueOfCost(costOf(card)))<=e.mvMax)&&(!e.tribe||!!s.tribe&&subtype(card,s.tribe));
     const cards=(e.all?s.players:[x]).flatMap((y,i)=>{const seat=e.all?i:p;return removeFromGraveyard(s,y,y.graveyard.filter(fits)).map(c=>{if(c.owner==null)c.owner=seat;return c;});});
     for(const c of cards){c.tapped=!!e.tapped;c.sick=isCreature(c);x.field.push(c);}
     for(const c of cards)log(s,c.name+' returns to the battlefield'+(e.tapped?' tapped.':'.'));
@@ -13221,7 +13222,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='ownerDo'){const owner=t?.owner??tctl;if(owner>=0)apply(s,owner,source,[e.e],null);}
    else if(e.t==='bounce'&&t&&isOn(s,t)){leaveField(s,t,'hand');log(s,t.name+' returns to its owner’s hand.');}
    else if(e.t==='draw')for(let i=0;i<e.n&&!s.result;i++)draw(s,p);
-   else if(e.t==='chooseTribe'){s.tribe=bestTribe(s,p,true);log(s,(p?who(s,p)+' chooses ':'You choose ')+s.tribe+'.');}
+   else if(e.t==='chooseTribe'){s.tribe=list.slice(i+1).some(f=>f.t==='reanimateAll'&&f.tribe)?graveTribe(s,p):bestTribe(s,p,true);log(s,(p?who(s,p)+' chooses ':'You choose ')+s.tribe+'.');}
   else if(e.t==='hornLook'){const x=s.players[p],top=x.library[0];if(top&&source?.chosenType&&/\bCreature\b/.test(top.type_line||'')&&subtype(top,source.chosenType)){x.hand.push(x.library.shift());log(s,source.name+': '+(p?who(s,p)+' reveals ':'you reveal ')+top.name+' and put'+(p?'s':'')+' it into hand.');}else log(s,source.name+': '+(p?who(s,p)+' looks':'you look')+' at the top card.');}
   else if(e.t==='drawCount'){const mine=s.players[p].field.filter(isCreature),n=e.what==='died'?(s.players[p].creaturesDied?.turn===s.turn?s.players[p].creaturesDied.n:0):e.what==='tribe'?s.players[p].field.filter(c=>s.tribe&&subtype(c,s.tribe)).length:e.what==='power'?Math.max(0,...mine.map(pw)):e.what==='power-nonhuman'?Math.max(0,...mine.filter(c=>!subtype(c,'Human')).map(pw)):mine.length;for(let i=0;i<n&&!s.result;i++)draw(s,p);log(s,(p?who(s,p)+' draws ':'You draw ')+n+' card'+(n===1?'':'s')+'.');}
    else if(e.t==='untapLands'){const ls=s.players[p].field.filter(f=>isLand(f)&&f.tapped).slice(0,e.n).filter(c=>untapPermanent(s,c));if(ls.length)log(s,(p?who(s,p)+' untaps ':'You untap ')+ls.length+' land'+(ls.length===1?'':'s')+'.');}
@@ -13383,6 +13384,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function bestColor(s,p){const x=s.players[p],n={W:0,U:0,B:0,R:0,G:0};for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])for(const m of costOf(c).matchAll(/\{([WUBRG])(?:\/([WUBRG]))?\}/g)){n[m[1]]++;if(m[2])n[m[2]]++;}return ANY_COLOR.reduce((a,b)=>n[b]>n[a]?b:a,'W');}
  // Can this source's restricted mana pay for that card?
  function spendOk(src,card,casting=true){const k=String(src.__only??support(src).spendOnly??'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(k.startsWith('abilities'))return !casting&&(k==='abilities'||!!card&&new RegExp('\\b'+k.slice(10)+'\\b').test(sourceTypes(card)));if(k==='artifact-ability')return !casting||/\bArtifact\b/.test(t);if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
+ // Bloodline Bidding: the creature type with the most creature cards in your graveyard. (2026-12-23)
+ function graveTribe(s,p){const n={};for(const c of s.players[p].graveyard)if(/\bCreature\b/.test(c.type_line||''))for(const t of (String(c.type_line).split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean))n[t]=(n[t]||0)+1;
+  return Object.entries(n).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))[0]?.[0]||bestTribe(s,p,true);}
  function bestTribe(s,p,board){const x=s.players[p],n={},add=(c,w)=>{if(!/\bCreature\b/.test(c.type_line||'')||(c.keywords||[]).includes('Changeling'))return;for(const t of (String(c.type_line).split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean))n[t]=(n[t]||0)+w;};
  for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])add(c,board&&x.field.includes(c)?10:1);if(board)s.players.forEach((y,i)=>{if(i!==p)y.field.forEach(c=>add(c,-10));});
  return Object.entries(n).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))[0]?.[0]||'Human';}

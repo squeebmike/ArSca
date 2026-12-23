@@ -2629,4 +2629,11 @@ for(const left of [false,true]){
  rat.sick=false;while(s.phase!=='attack')both(s);E.attack(s,0,[rat.id]);while(s.stack.length)both(s);
  for(let k=0;k<10&&s.phase!=='block';k++)both(s);E.block(s,1,{[rat.id]:[wall.id]});while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(rat),3);
 }
+// Bloodline Bidding: choose the graveyard's main creature type and return all of them. (2026-12-23)
+{
+ const bb={name:'Bidding Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Choose a creature type. Return all creature cards of the chosen type from your graveyard to the battlefield.'};auto(bb);
+ const s=table(),x=s.players[0];put(s,0,creature('Elf A','{1}',1,1,'','Creature — Elf'),'graveyard');put(s,0,creature('Elf B','{1}',1,1,'','Creature — Elf'),'graveyard');put(s,0,creature('Orc','{1}',1,1,'','Creature — Orc'),'graveyard');
+ const sp=put(s,0,bb,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.ok(x.field.some(c=>c.name==='Elf A')&&x.field.some(c=>c.name==='Elf B'));assert.ok(!x.field.some(c=>c.name==='Orc'));
+}
 console.log('deck-lab standard batch ok');
