@@ -4364,4 +4364,14 @@ for(const delirium of [false,true]){
  assert.ok(x.field.includes(a)&&x.field.includes(b));assert.ok(x.graveyard.includes(c));
  const back=x.field.find(q=>q.id===jo.id);assert.ok(back&&!back.face);
 }
+// Head of the Hunt: opponent creatures that would die are exiled, and you get a 2/2 Wolf. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ put(s,0,creature('Head of the Hunt','{2}{B}{B}',3,4,'Flash\nIf a creature an opponent controls would die, exile it instead. When you do, create a 2/2 green Wolf creature token.','Creature — Wolf'));
+ const theirs=put(s,1,creature('Theirs','{1}',2,2)),mine=put(s,0,creature('Mine','{1}',2,2));
+ const kill=put(s,0,{name:'Wipe',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all creatures with power 2 or less.'},'hand');
+ E.cast(s,0,kill.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(y.exile.includes(theirs));assert.ok(x.graveyard.includes(mine));
+ assert.equal(x.field.filter(c=>c.token&&/Wolf/.test(c.type_line||c.name)).length,1);
+}
 console.log('deck-lab standard batch ok');

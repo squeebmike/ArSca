@@ -4435,6 +4435,9 @@ export function createDeckLabServerEngine(){
     tokens:m[1].endsWith('token'),spellCards:m[1].includes('sorcery')});
   if(/^If a creature an opponent controls would die, exile it instead\.$/.test(line))
    return hook({on:'graveReplacement',opponentCreature:true});
+  // Head of the Hunt (2026-12-23).
+  if(m=/^If a creature an opponent controls would die, exile it instead\. When you do, (.+)$/.exec(line)){
+   const r=effects(m[1]);if(r&&!r.target)return hook({on:'graveReplacement',opponentCreature:true,r:{...r,text:line}});}
   if(/^At the beginning of each upkeep, if no spells were cast last turn, transform CARDNAME\.$/.test(line)){out.wolf='night';return true;}
   if(/^At the beginning of each upkeep, if a player cast two or more spells last turn, transform CARDNAME\.$/.test(line)){out.wolf='day';return true;}
   // CHOSEN COLOR (2026-12-10): the color is chosen as it enters (the deck's most common color).
@@ -7654,7 +7657,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function graveReplacements(s){
   return s.players.flatMap((x,seat)=>x.eliminated?[]:[
-   ...hooksOf(x,'graveReplacement').map(({h})=>({seat,...h})),
+   ...hooksOf(x,'graveReplacement').map(({f,h})=>({seat,src:f,...h})),
    ...x.field.filter(f=>has(f,'opp-die-exile')).map(()=>({seat,opponentCreature:true}))
   ]);
  }
@@ -7731,7 +7734,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    .filter(({p,f,h})=>!(h.scope==='own'&&p!==controller||h.scope==='opp'&&p===controller||
     h.other&&f===c||h.attacking&&!wasAttacking||h.lowToughness&&tg(c)>=1)):[];
   delete c.earthbends;
-  if(zone==='graveyard'&&controller>=0&&graveReplaced(replacements||graveReplacements(s),c,c.owner??controller,controller,wasCre))zone='exile';
+  if(zone==='graveyard'&&controller>=0){const rules=replacements||graveReplacements(s);
+   if(graveReplaced(rules,c,c.owner??controller,controller,wasCre)){zone='exile';
+    for(const rule of rules)if(rule.r&&rule.opponentCreature&&controller!==rule.seat&&wasCre)queueRulesTrigger(s,rule.seat,rule.src,rule.r);}}
   const observers=controller<0?[]:hooksOf(s.players[controller],'typedDeath').filter(({f,h})=>f===c&&h.self|| (f!==c||h.selfTyped)&&h.types.some(t=>permIs(c,[t]))&&(!h.subtype||subtype(c,h.subtype)));
   const deathWatch=controller<0?[]:s.players.flatMap((x,p)=>x.eliminated?[]:hooksOf(x,'permanentDeath')
    .filter(({f,h})=>(h.spec.owner!=='own'||p===controller)&&(h.spec.owner!=='opp'||p!==controller)&&
