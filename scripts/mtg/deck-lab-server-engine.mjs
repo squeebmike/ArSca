@@ -8022,6 +8022,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const playerValue=/^your (life total|devotion to (white|blue|black|red|green)(?: and (white|blue|black|red|green))?)$/i.exec(t);
   if(playerValue)return playerValue[2]?{measure:'devotion',colors:playerValue.slice(2).filter(Boolean).map(w=>COLOR_OF[w.toLowerCase()])}:{measure:'life'};
+  // Triumphant Chomp: "2 or the greatest power among Dinosaurs you control, whichever is greater" (2026-12-23)
+  const floor=/^(\d+) or (.+), whichever is greater$/i.exec(t);
+  if(floor){const of=countSpec(floor[2]);if(of)return {measure:'atLeast',min:Number(floor[1]),of};}
   const sum=/^(.+?) and (?:for )?each (.+)$/i.exec(t);
   if(sum){const parts=sum.slice(1).map(countSpec);if(parts.every(Boolean))return {measure:'sum',parts};}
   const namedGrave=/^cards named (.+?) in your graveyard$/i.exec(t);
@@ -8114,6 +8117,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='turn-loss')return x.lifeLostTurn===s.turn?x.lifeLostAmount||0:0;
   if(sp.measure==='turn-spells')return Math.max(0,(x.spellTurn===s.turn?x.spellsCast||0:0)-(sp.other?1:0));
   if(sp.measure==='sum-stat')return Math.max(0,x.field.filter(isCreature).reduce((n,c)=>n+(sp.power?pw(c):tg(c)),0));
+  if(sp.measure==='atLeast')return Math.max(sp.min,countOf(s,x,sp.of,source));
   if(sp.measure==='sum')return sp.parts.reduce((n,part)=>n+countOf(s,x,part,source),0);
   if(sp.measure==='half')return (sp.up?Math.ceil:Math.floor)(countOf(s,x,sp.spec,source)/2);
   if(sp.measure==='distinct-characteristics'){

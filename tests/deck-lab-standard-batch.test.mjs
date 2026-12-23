@@ -3865,4 +3865,12 @@ for(const lessons of [false,true]){
  for(let k=0;k<6&&s.stack.length;k++)both(s);E.check(s);
  assert.equal(E.pw(w),3);assert.ok(E.has(big,'trample'));assert.ok(E.has(w,'trample'));
 }
+// Triumphant Chomp: damage equal to 2 or the greatest Dinosaur power, whichever is greater. (2026-12-23)
+{
+ const chomp=()=>({name:'Triumphant Chomp',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Triumphant Chomp deals damage to target creature equal to 2 or the greatest power among Dinosaurs you control, whichever is greater.'});
+ {const s=table();const foe=put(s,1,creature('Foe','{1}',1,5));const c=put(s,0,chomp(),'hand');
+  E.cast(s,0,c.id,foe.id);while(s.stack.length)both(s);assert.equal(foe.damage,2,'floor of 2');}
+ {const s=table();put(s,0,creature('Rex','{4}',4,4,'','Creature — Dinosaur'));const foe=put(s,1,creature('Foe','{1}',1,5));const c=put(s,0,chomp(),'hand');
+  E.cast(s,0,c.id,foe.id);while(s.stack.length)both(s);assert.equal(foe.damage,4,'Dinosaur power');}
+}
 console.log('deck-lab standard batch ok');
