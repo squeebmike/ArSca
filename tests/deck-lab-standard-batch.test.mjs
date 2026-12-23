@@ -4053,4 +4053,12 @@ for(const delirium of [false,true]){
  E.activate(s,0,st.id,idx,junk.id);while(s.stack.length)both(s);
  assert.ok(y.field.includes(junk));assert.equal(x.hand.length,hand+1);
 }
+// Trade the Helm: exchange control of your artifact or creature and an opponent's. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mine=put(s,0,creature('Rat','{1}',1,1)),theirs=put(s,1,creature('Giant','{5}',6,6));
+ const h=put(s,0,{name:'Trade the Helm',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Exchange control of target artifact or creature you control and target artifact or creature an opponent controls.\nCycling {2} ({2}, Discard this card: Draw a card.)'},'hand');
+ E.cast(s,0,h.id,[mine.id,theirs.id]);while(s.stack.length)both(s);
+ assert.ok(y.field.includes(mine)&&x.field.includes(theirs));
+}
 console.log('deck-lab standard batch ok');

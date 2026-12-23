@@ -1691,6 +1691,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Trade the Helm (2026-12-23). Approximation: your permanent goes to the next living opponent (the other player in 2-player games).
+  {const ex=/^Exchange control of target (.+?) you control and target (.+?) an opponent controls\.?$/i.exec(text);
+   if(ex){const a=permanentTarget(ex[1]+' you control'),b=permanentTarget(ex[2]+' an opponent controls');
+    if(a&&b)return {target:[a,b],effects:[{t:'donate',slot:0},{t:'controlUntilEnd',permanent:true,slot:1}]};}}
   // Stiltzkin, Moogle Merchant (2026-12-23).
   {const dm=/^(Target opponent gains control of another target permanent you control)\. If they do, you draw a card\.?$/i.exec(text);
    if(dm){const r=effects(dm[1]+'.');if(r&&r.effects.length===1&&r.effects[0].t==='donate')return {target:r.target,effects:[r.effects[0],{t:'draw',n:1}]};}}
