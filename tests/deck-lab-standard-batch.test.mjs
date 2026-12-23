@@ -2982,4 +2982,13 @@ for(const left of [false,true]){
  const cl=creature('Cloud Test','{0}',4,1,'During your turn, as long as Cloud Test is equipped, it has double strike and indestructible.');auto(cl);
  const st=E.support(cl).conditionalStats;assert.ok(st&&st[0].cond.op==='and'&&st[0].kw.includes('double strike'));
 }
+// Half-life loss: "that player loses half their life, rounded up" and "each opponent loses half their life". (2026-12-23)
+{
+ const dl=creature('Leo Test','{0}',3,3,'Whenever Leo Test deals combat damage to a player, create a 1/1 black Ninja creature token. Then if you control five or more Ninjas, that player loses half their life, rounded up.','Creature — Mutant Ninja Turtle');auto(dl);
+ const s=table(),y=s.players[1],d=put(s,0,dl);d.sick=false;for(let i=0;i<3;i++)put(s,0,creature('Nin','{1}',1,1,'','Creature — Ninja'));
+ s.phase='attack';E.attack(s,0,[d.id]);for(let i=0;i<20&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(y.life,Math.floor(17/2));
+ const hx=creature('Half Test','{0}',1,1,'When Half Test enters, each opponent loses half their life, rounded up.');auto(hx);
+ const s2=table(),z=s2.players[1];z.life=15;const h=put(s2,0,hx,'hand');E.cast(s2,0,h.id);while(s2.stack.length)both(s2);assert.equal(z.life,7);
+}
 console.log('deck-lab standard batch ok');

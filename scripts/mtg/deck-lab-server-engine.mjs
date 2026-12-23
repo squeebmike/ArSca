@@ -887,6 +887,9 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^target opponent discards half the cards in their hand, rounded (up|down)$/i.exec(t))
    return {target:'opponent',e:{t:'discard',who:'target',half:m[1].toLowerCase()}};
+  // Dark Leo & Shredder / Betor: "that player loses half their life" / "each opponent loses half their life", rounded up or down. (2026-12-23)
+  if(m=/^(that player|each opponent) loses half their life, rounded (up|down)$/i.exec(t))
+   return {e:m[1].toLowerCase()==='that player'?{t:'lifeSeat',gain:false,n:0,half:m[2].toLowerCase()}:{t:'drain',n:0,half:m[2].toLowerCase()}};
   if(m=/^target opponent loses half their life, rounded (up|down)$/i.exec(t))
    return {target:'opponent',e:{t:'drain',who:'target',half:m[1].toLowerCase()}};
   if(/^target player mills half their library, rounded down$/i.test(t))return {e:{t:'millHalf'},target:'player'};
@@ -11475,7 +11478,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='lifeSeat'){
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){
-     if(e.gain)gainLife(s,q,e.n);else loseLife(s,s.players[q],e.n);
+     if(e.gain)gainLife(s,q,e.n);else loseLife(s,s.players[q],e.half?roundHalf(s.players[q].life,e.half):e.n);
     }
     continue;
    }
@@ -13409,7 +13412,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='loseMV'){const c2=(target&&(onField(s,target)||inGy(s,target)?.c))||null;const n=Number(c2?.cmc||0);if(n){loseLife(s,s.players[p],n);log(s,(p?who(s,p)+' loses ':'You lose ')+n+' life.');}}
    else if(e.t==='gain')gainLife(s,p,e.n);
    else if(e.t==='drain'&&e.who==='target'){if(tp!==null)loseLife(s,s.players[tp],e.half?roundHalf(s.players[tp].life,e.half):e.n);}
-   else if(e.t==='drain')each(x=>loseLife(s,x,e.n));
+   else if(e.t==='drain')each(x=>loseLife(s,x,e.half?roundHalf(x.life,e.half):e.n));
    else if(e.t==='tokens'){const n=e.n*tokenMult(s.players[p].field,isCreature(tokenCard(e))),size=s.players[p].hand.length,token=e.handSize?{...e,p:size,q:size}:e,event=s.arrivalEvent=(s.arrivalEvent||0)+1,created=[];for(let i=0;i<n;i++){const tk=makeToken(s,p,token);tk.tapped=!!e.tapped;if(e.suspected)tk.suspected=true;if(e.expires)tk.copyExpires={zone:e.expires,turn:s.turn+(s.phase==='end'?1:0)};s.players[p].field.push(tk);if(e.eotKw)boostCard(s,p,tk,{p:0,q:0,kw:e.eotKw});
     const equipment=(e.attachEntry!=null||e.attachSelf)&&onField(s,source.id);
     if(e.attachToSource){const host=onField(s,source.id);if(host&&isCreature(host)){tk.attachedTo=host.id;log(s,tk.name+' is attached to '+host.name+'.');}}
