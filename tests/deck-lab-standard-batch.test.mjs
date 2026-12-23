@@ -3369,4 +3369,13 @@ for(const left of [false,true]){
  E.cast(s,0,renet.id,null);while(s.stack.length)both(s);
  assert.ok(y.hand.some(c=>c.id===fresh.id));assert.ok(y.field.some(c=>c.id===old.id));assert.ok(x.field.some(c=>c.id===forest.id));assert.ok(x.field.some(c=>c.id===renet.id));
 }
+// Asinine Antics: a Cursed Role on each creature your opponents control. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const a=put(s,1,creature('Big A','{4}',5,5)),b=put(s,1,creature('Big B','{4}',4,4)),mine=put(s,0,creature('Mine','{4}',4,4));
+ const spell=put(s,0,{name:'Asinine Antics',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'For each creature your opponents control, create a Cursed Role token attached to that creature.'},'hand');
+ E.cast(s,0,spell.id,null);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.role==='Cursed').length,2);
+ assert.equal(E.pw(a),1);assert.equal(E.pw(b),1);assert.equal(E.pw(mine),4);
+}
 console.log('deck-lab standard batch ok');

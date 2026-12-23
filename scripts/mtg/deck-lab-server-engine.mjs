@@ -1671,6 +1671,8 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Asinine Antics (2026-12-23).
+  if(m=/^For each creature your opponents control, create an? (\w+) Role token attached to that creature\.?$/i.exec(text))return {target:null,effects:[{t:'roleEachOpp',role:m[1][0].toUpperCase()+m[1].slice(1).toLowerCase()}]};
   // Renet, Temporal Apprentice (2026-12-23).
   if(/^return each other nonland permanent that entered this turn to its owner['’]s hand\.?$/i.test(text))return {target:null,effects:[{t:'bounceEnteredTurn'}]};
   // Run Away Together: in a two-player game the two creatures are yours and an opponent's (2026-12-23).
@@ -11660,8 +11662,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='roleEachOpp'){const hosts=s.players.flatMap((y,j)=>j===p?[]:y.field.filter(c=>isCreature(c)));apply(s,p,source,[...hosts.map(c=>({t:'role',role:e.role,hostId:c.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='role'){
-    const host=e.self?onField(s,source.id):t;
+    const host=e.self?onField(s,source.id):e.hostId?onField(s,e.hostId):t;
     if(!host||!isOn(s,host)||!isCreature(host)||has(host,'pro:all'))continue;
     const x=s.players[p],count=tokenMult(x.field,false),role=ROLES[e.role];
     for(let n=0;n<count;n++){
