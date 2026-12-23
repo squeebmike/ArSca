@@ -717,6 +717,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^(?:then )?draw half X cards, rounded down$/i.test(t)||/^(?:then )?draw half 999999 cards, rounded down$/i.test(t))return {e:{t:'draw',n:XMARK,halfDown:true}};
   // Skycoach Waypoint: "Target creature becomes prepared." (2026-12-23)
   if(/^target creature becomes prepared$/i.test(t))return {e:{t:'prepareTarget'},target:'creature'};
+  // Blossoming Tortoise: "return a land card from your graveyard to the battlefield tapped" (no target; chosen on resolution) (2026-12-23)
+  if(/^(?:then )?return a land card from your graveyard to the battlefield tapped$/i.test(t))return {e:{t:'returnGyLand',tapped:true}};
   // Puca's Eye: the chosen color is one no permanent you control has yet. (2026-12-23)
   if(/^CARDNAME becomes a color you need$/i.test(t))return {e:{t:'selfNeededColor'}};
   // Iron Hills Blacksmith: "create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" (2026-12-23)
@@ -4883,6 +4885,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/(^|, |— )CARDNAME get ([+-]\d+\/[+-]\d+)/gm,'$1CARDNAME gets $2');// The Neutrinos (2026-12-23)
   text=text.replace(/\byou may sacrifice a token or a land\b/g,'you may sacrifice a token or land');// West Wind Avatar (2026-12-23)
   text=text.replace(/\bdeals (\d+) damage to each of your opponents\b/g,'deals $1 damage to each opponent');// Aurelia, the Law Above (2026-12-23)
+  // Blossoming Tortoise: "mill three cards, then return a land card ..." (2026-12-23)
+  text=text.replace(/, mill (two|three|four) cards, then return a land card from your graveyard to the battlefield tapped\./g,', mill $1 cards. Then return a land card from your graveyard to the battlefield tapped.');
   // Wall Crawl: "create a ... token with reach, then you gain 1 life for each Spider you control." (2026-12-23)
   text=text.replace(/^(When CARDNAME enters, create an? [^,\n]+? creature token(?: with [a-z ]+)?), then (you gain 1 life for each [A-Z][a-z]+ you control)\.$/m,'$1. Then $2.');
   // Greed's Gambit: "you draw three cards, gain 6 life, and create ..." / "you discard a card, lose 2 life, and sacrifice a creature." (2026-12-23)
@@ -13170,6 +13174,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }
+   if(e.t==='returnGyLand'){const x=s.players[p],lands=x.graveyard.filter(c=>isLand(c));if(lands.length){const pick=lands.slice().sort((a,b)=>manaColors(b).length-manaColors(a).length)[0];
+    const [c]=removeFromGraveyard(s,x,[pick]);if(c){if(c.owner==null)c.owner=p;c.tapped=!!e.tapped;c.sick=false;x.field.push(c);log(s,c.name+' returns to the battlefield'+(e.tapped?' tapped.':'.'));enterGroup(s,p,[c]);}}continue;}
    if(e.t==='selfNeededColor'){const have=new Set(s.players[p].field.filter(f=>f.id!==source.id).flatMap(f=>cardColors(f)));const k=ANY_COLOR.find(k=>!have.has(k))||'W';changeColors(s,source.id,{kw:[]},[k]);log(s,source.name+' becomes '+({W:'white',U:'blue',B:'black',R:'red',G:'green'})[k]+'.');continue;}
    if(e.t==='pumpCard'){const c=onField(s,e.id);if(c)boostCard(s,p,c,{p:e.p,q:e.q,kw:[]});continue;}
    if(e.t==='markHand'){(s.handMark||={})[p]=s.players[p].hand.length>0;continue;}

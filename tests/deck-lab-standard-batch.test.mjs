@@ -2741,4 +2741,11 @@ for(const left of [false,true]){
  const life=x.life,h=x.hand.length,sp=put(s,0,gg,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(x.hand.length,h+3);assert.equal(x.life,life+6);assert.equal(x.field.filter(c=>/Bat/.test(c.name)).length,3);
 }
+// Blossoming Tortoise: mill three, then return a land card from your graveyard tapped. (2026-12-23)
+{
+ const bt=creature('Tortoise Test','{0}',3,5,'Whenever this creature enters or attacks, mill three cards, then return a land card from your graveyard to the battlefield tapped.');auto(bt);
+ const s=table(),x=s.players[0];x.library=[];put(s,0,creature('A','{1}',1,1),'library');put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'},'library');put(s,0,creature('B','{1}',1,1),'library');
+ const sp=put(s,0,bt,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const f=x.field.find(c=>c.name==='Forest');assert.ok(f&&f.tapped);assert.equal(x.graveyard.length,2);
+}
 console.log('deck-lab standard batch ok');
