@@ -2713,4 +2713,11 @@ for(const left of [false,true]){
  E.cast(s,0,put(s,0,gold,'hand').id);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(r),6);
  E.cast(s,0,put(s,0,grey,'hand').id);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(r),6);
 }
+// Puca's Eye: draw, then become a color you don't have yet. (2026-12-23)
+{
+ const pe={name:'Eye Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'When this artifact enters, draw a card, then choose a color. This artifact becomes the chosen color.\n{3}, {T}: Draw a card. Activate only if there are five colors among permanents you control.'};auto(pe);
+ const s=table(),x=s.players[0];put(s,0,creature('Lib','{1}',1,1),'library');put(s,0,{...creature('Whitey','{W}',1,1),colors:['W']});
+ const h=x.hand.length,sp=put(s,0,pe,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const eye=x.field.find(c=>c.name==='Eye Test');assert.equal(x.hand.length,h+1);assert.ok(/becomes blue/.test(s.log.slice(-3).join(' ')));
+}
 console.log('deck-lab standard batch ok');

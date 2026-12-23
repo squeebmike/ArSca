@@ -713,6 +713,8 @@ export function createDeckLabServerEngine(){
   if(m=/^you gain life equal to the sacrificed creature['’]s (power|toughness)$/i.exec(t))return {e:{t:'sacLife',stat:m[1].toLowerCase()}};
   // Wan Shi Tong, Librarian: "draw half X cards, rounded down" (2026-12-23)
   if(/^(?:then )?draw half X cards, rounded down$/i.test(t)||/^(?:then )?draw half 999999 cards, rounded down$/i.test(t))return {e:{t:'draw',n:XMARK,halfDown:true}};
+  // Puca's Eye: the chosen color is one no permanent you control has yet. (2026-12-23)
+  if(/^CARDNAME becomes a color you need$/i.test(t))return {e:{t:'selfNeededColor'}};
   // Iron Hills Blacksmith: "create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" (2026-12-23)
   if(m=/^create (a|an|one|two) colorless Equipment artifact tokens? named ([\w'’ -]+?) with "([^"]+)" and equip (\{\d+\})$/i.exec(t)){
    const token={t:'tokens',n:num(m[1]),name:m[2],named:m[2],types:'Equipment',tapped:false,legendary:false,baseType:'Artifact',color:'colorless',
@@ -4875,6 +4877,7 @@ export function createDeckLabServerEngine(){
   text=text.replace(/(^|, |— )CARDNAME get ([+-]\d+\/[+-]\d+)/gm,'$1CARDNAME gets $2');// The Neutrinos (2026-12-23)
   text=text.replace(/\byou may sacrifice a token or a land\b/g,'you may sacrifice a token or land');// West Wind Avatar (2026-12-23)
   text=text.replace(/\bdeals (\d+) damage to each of your opponents\b/g,'deals $1 damage to each opponent');// Aurelia, the Law Above (2026-12-23)
+  text=text.replace(/^When CARDNAME enters, draw a card, then choose a color\. CARDNAME becomes the chosen color\.$/m,'When CARDNAME enters, draw a card. CARDNAME becomes a color you need.');// Puca's Eye (2026-12-23)
   text=text.replace(/\b(When(?:ever)? CARDNAME) attack or block\b/g,'$1 attacks or blocks').replace(/\b(When(?:ever)? CARDNAME) (enter|attack|deal|leave)(?= |,)/g,'$1 $2s').replace(/\b(When(?:ever)? CARDNAME) die,/g,'$1 dies,')
    .replace(/^(Whenever (?:you sacrifice [^,\n]+?|(?:another|an?|one or more)\b[^,\n]*?(?:leaves? the battlefield|dies|die))) during your turn, (?!if )/gm,"$1, if it's your turn, ");
   // Character cards say "he"/"she"/"him"/"her" for themselves (2026-12-15); players are always "they".
@@ -13154,6 +13157,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }
+   if(e.t==='selfNeededColor'){const have=new Set(s.players[p].field.filter(f=>f.id!==source.id).flatMap(f=>cardColors(f)));const k=ANY_COLOR.find(k=>!have.has(k))||'W';changeColors(s,source.id,{kw:[]},[k]);log(s,source.name+' becomes '+({W:'white',U:'blue',B:'black',R:'red',G:'green'})[k]+'.');continue;}
    if(e.t==='pumpCard'){const c=onField(s,e.id);if(c)boostCard(s,p,c,{p:e.p,q:e.q,kw:[]});continue;}
    if(e.t==='markHand'){(s.handMark||={})[p]=s.players[p].hand.length>0;continue;}
    if(e.t==='drawIfMarked'){if(s.handMark?.[p]){s.handMark[p]=false;apply(s,p,source,[{t:'draw',n:e.n},...list.slice(i+1)],allTargets);return;}continue;}
