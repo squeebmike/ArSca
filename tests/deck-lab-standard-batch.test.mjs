@@ -4279,4 +4279,15 @@ for(const delirium of [false,true]){
  assert.deepEqual(run('Creature — Zombie Elf','Creature — Elf Warrior'),[true,true]);
  assert.deepEqual(run('Creature — Zombie','Creature — Elf'),[false,false]);
 }
+// Bilbo's Gambit: bounce a spell; with the gift promised, players can't cast spells this turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<4;i++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const sorc=put(s,0,{name:'Little Sorcery',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'You gain 1 life.'},'hand');
+ const gam=put(s,0,{name:'Bilbo\'s Gambit',type_line:'Instant',mana_cost:'{1}{W}',oracle_text:'Gift a Treasure (You may promise an opponent a gift as you cast this spell. If you do, they create a Treasure token before its other effects.)\nReturn target spell to its owner\'s hand. If the gift was promised, players can\'t cast spells this turn.'},'hand');
+ E.cast(s,0,sorc.id,null);const onStack=s.stack.find(e=>e.card?.id===sorc.id||e.id===sorc.id);
+ E.cast(s,0,gam.id,onStack?.id??sorc.id,null,{kicked:true});while(s.stack.length)both(s);
+ assert.ok(x.hand.includes(sorc));assert.equal(x.silencedTurn,s.turn);assert.equal(y.silencedTurn,s.turn);
+ assert.ok(y.field.some(c=>/Treasure/.test(c.type_line)));
+}
 console.log('deck-lab standard batch ok');

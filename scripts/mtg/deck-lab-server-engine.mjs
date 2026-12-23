@@ -800,6 +800,8 @@ export function createDeckLabServerEngine(){
   if(m=/^each opponent mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1]),who:'opponents'}};
   if(/^the owner of target permanent shuffles it into their library, then reveals the top card of their library\. If it['’]s a permanent card, they put it onto the battlefield$/i.test(t))return {e:{t:'chaosWarp'},target:'permanent'};
   if(/^your opponents can['’]t cast spells this turn$/i.test(t))return {e:{t:'silenceOpps'}};
+  // Bilbo's Gambit (2026-12-23): everyone, the caster included.
+  if(/^players can['’]t cast spells this turn$/i.test(t))return {e:{t:'silenceOpps',all:true}};
   if(m=/^each player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1]),who:'all'}};
   if(m=/^target player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1])},target:'player'};
   // Grub's Command (2026-12-23).
@@ -13503,7 +13505,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='lose'){loseLife(s,s.players[p],e.n);continue;}
    if(e.t==='drawTax'){if(!s.players[e.payer]?.eliminated&&taxStep(s,e.payer,[{id:source.id,owner:p,hook:'oppDrawTax'}]))return;continue;}
    if(e.t==='everythingShield'){const x=s.players[p];x.shieldThrough=x.turnsTaken||0;if(e.lifeLock)x.lifeLockThrough=x.shieldThrough;log(s,(p?who(s,p)+' gains':'You gain')+' protection from everything until '+(p?'their':'your')+' next turn.');continue;}
-   if(e.t==='silenceOpps'){s.players.forEach((y,j)=>{if(j!==p)y.silencedTurn=s.turn;});log(s,'Opponents can’t cast spells this turn.');continue;}
+   if(e.t==='silenceOpps'){s.players.forEach((y,j)=>{if(e.all||j!==p)y.silencedTurn=s.turn;});log(s,(e.all?'Players':'Opponents')+' can’t cast spells this turn.');continue;}
    if(e.t==='loseHand'){const n=s.players[p].hand.length;if(n)loseLife(s,s.players[p],n);continue;}
    if(e.t==='craftReturn'){
     const owner=s.players[e.owner],i=owner.exile.findIndex(c=>c.id===source.id&&c.craftMark===e.mark);
