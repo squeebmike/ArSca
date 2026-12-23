@@ -3744,4 +3744,15 @@ for(const kind of ['creature','land']){
  assert.equal(b.counters?.['+1/+1'],1);assert.equal(b.tapped,false);assert.equal(E.pw(b),4);
  assert.ok((b.tempSubtypes||[]).includes('Doctor'));
 }
+// Accumulate Wisdom: one of the top three to hand, or all three with three Lessons in the graveyard. (2026-12-23)
+for(const lessons of [false,true]){
+ const s=table(),x=s.players[0];
+ if(lessons)for(let i=0;i<3;i++)put(s,0,{name:'Lesson '+i,type_line:'Sorcery — Lesson',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ const aw=put(s,0,{name:'Accumulate Wisdom',type_line:'Instant — Lesson',mana_cost:'{0}',oracle_text:'Look at the top three cards of your library. Put one of those cards into your hand and the rest on the bottom of your library in any order. Put each of those cards into your hand instead if there are three or more Lesson cards in your graveyard.'},'hand');
+ const hand=x.hand.length,top=x.library.slice(0,3).map(c=>c.id);
+ E.cast(s,0,aw.id,null);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.kind,'look');
+ E.lookDone(s,0,lessons?top:[top[0]]);if(s.pending?.mode==='orderTop')E.lookDone(s,0,s.pending.ids);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand-1+(lessons?3:1));
+}
 console.log('deck-lab standard batch ok');

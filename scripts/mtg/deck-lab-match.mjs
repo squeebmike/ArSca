@@ -1695,6 +1695,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Kav Landseeker: the token is sacrificed at the end step of your next turn (2026-12-23).
   {const nt=/^([Cc]reate an? [A-Z][a-z]+ token)\. At the beginning of the end step on your next turn, sacrifice that token\.$/.exec(text);
    if(nt){const r=effects(nt[1]+'.');if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='artifactTokens')return {...r,effects:[{...r.effects[0],sacNextOwnEnd:true}]};}}
+  // Accumulate Wisdom: "Look at the top N ... Put one ... Put each of those cards into your hand instead if COND." (2026-12-23)
+  {const aw=/^(Look at the top (\w+) cards of your library\. Put one of those cards into your hand and the rest on the bottom of your library in any order\.) Put each of those cards into your hand instead if ([^.]+)\.$/.exec(text);
+   const n=aw&&num(aw[2]),cond=aw&&readCondition(aw[3]),base=aw&&effects(aw[1]);
+   if(base&&!base.target&&cond&&n>0&&base.effects[0]?.t==='topSelection')
+    return {target:null,effects:[{t:'if',test:cond,effects:[{...base.effects[0],max:n,bottom:null}],otherwise:base.effects}]};}
   // I'm a Doctor, Not a . . .: "X. Until end of turn, it gets +N/+N and becomes a TYPE." (2026-12-23)
   // Approximation: the new creature type is added; the other creature types are kept.
   {const bt=/^(.+?\.) Until end of turn, it gets ([+-]\d+)\/([+-]\d+) and becomes an? ([A-Z][a-z]+)\.$/.exec(text);
