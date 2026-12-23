@@ -4032,4 +4032,13 @@ for(const delirium of [false,true]){
  const ooze=x.field.find(c=>c.token&&/Ooze/.test(c.name));
  assert.equal(ooze?.counters?.['+1/+1'],4);
 }
+// Proft, Sinister Mastermind: can't be cast without seven cards in your graveyard. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const pr=put(s,0,creature('Proft, Sinister Mastermind','{0}',5,5,"Threshold — You can't cast this spell unless there are seven or more cards in your graveyard.\nMenace\n{B}, Discard this card: Target creature gets -3/-1 until end of turn.",'Legendary Creature — Human Rogue'),'hand');
+ for(let i=0;i<6;i++)put(s,0,forest,'graveyard');
+ assert.throws(()=>E.cast(s,0,pr.id,null));
+ put(s,0,forest,'graveyard');E.cast(s,0,pr.id,null);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(pr));
+}
 console.log('deck-lab standard batch ok');

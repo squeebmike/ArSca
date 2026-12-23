@@ -5886,6 +5886,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^CARDNAME can['’]t be copied\.$/.test(l)){extra.noSpellCopy=true;return false;}
    // Jace Reawakened: "You can't cast CARDNAME during your first, second, or third turns of the game." (2026-12-23)
    if(/^You can['’]t cast CARDNAME during your first, second, or third turns of the game\.$/.test(l)){extra.castFromOwnTurn=4;return false;}
+   // Proft, Sinister Mastermind (2026-12-23)
+   if(mm=/^Threshold — You can['’]t cast CARDNAME unless there are seven or more cards in your graveyard\.$/.exec(l)){extra.castGraveMin=7;return false;}
    if(/^Cast CARDNAME only during the declare attackers step and only if you['’]ve been attacked this step\.$/.test(l)){
     extra.defenseTiming=true;return false;
    }
@@ -9220,8 +9222,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return !!(prof.flashSurcharge&&!prof.flash&&!prof.instant&&!sorceryTime(s,p)&&!s.players[p].field.some(f=>has(f,'flash-all')));
  }
  function passesCombatTiming(s,p,c){
-  const {defenseTiming,combatTiming,castFromOwnTurn}=support(c);
+  const {defenseTiming,combatTiming,castFromOwnTurn,castGraveMin}=support(c);
   if(castFromOwnTurn&&(s.players[p]?.turnsTaken||0)<castFromOwnTurn)return false;
+  if(castGraveMin&&(s.players[p]?.graveyard.length||0)<castGraveMin)return false;
   if(defenseTiming)return s.phase==='attack-priority'&&s.attackedPlayers?.includes(p);
   if(!combatTiming)return true;
   const {step,turn,blockers}=combatTiming,phase=s.phase;
