@@ -3654,4 +3654,14 @@ for(const full of [true,false]){
  assert.equal(!!tok,full);if(tok)assert.ok(tok.tapped&&E.has(tok,'menace'));
  assert.equal(x.graveyard.length,gy+(full?0:2));
 }
+// Teyo, Lightshield Expert: hexproof, plus a +1/+1 counter on a creature or a loyalty counter on a planeswalker. (2026-12-23)
+for(const walker of [false,true]){
+ const s=table();
+ const tgt=walker?put(s,0,{name:'Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{3}',oracle_text:'+1: You gain 1 life.',loyalty:'3'}):put(s,0,creature('Bear','{1}',2,2));
+ if(walker)tgt.counters={loyalty:3};
+ const teyo=put(s,0,creature('Teyo, Lightshield Expert','{0}',0,3,"Flash\nWhen Teyo, Lightshield Expert enters, target permanent you control gains hexproof until end of turn. Put a +1/+1 counter on it if it's a creature. Put a loyalty counter on it if it's a planeswalker.",'Legendary Creature — Human Cleric'),'hand');
+ E.cast(s,0,teyo.id,null);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='target'||s.pending?.kind==='target')E.targetDone(s,0,tgt.id);else both(s);}
+ if(walker)assert.equal(tgt.counters.loyalty,4);else{assert.equal(tgt.counters?.['+1/+1'],1);assert.ok(E.has(tgt,'hexproof'));}
+}
 console.log('deck-lab standard batch ok');

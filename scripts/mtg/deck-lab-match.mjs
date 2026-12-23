@@ -1685,6 +1685,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Kav Landseeker: the token is sacrificed at the end step of your next turn (2026-12-23).
   {const nt=/^([Cc]reate an? [A-Z][a-z]+ token)\. At the beginning of the end step on your next turn, sacrifice that token\.$/.exec(text);
    if(nt){const r=effects(nt[1]+'.');if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='artifactTokens')return {...r,effects:[{...r.effects[0],sacNextOwnEnd:true}]};}}
+  // Teyo, Lightshield Expert: counters by the target's type (2026-12-23).
+  {const ty=/^(.+?\.) Put a \+1\/\+1 counter on it if it['’]s a creature\. Put a loyalty counter on it if it['’]s a planeswalker\.$/.exec(text);
+   if(ty){const r=effects(ty[1]);if(r&&typeof r.target==='string')return {...r,effects:[...r.effects,{t:'namedCounters',creatureOnly:true,counters:{'+1/+1':1}},{t:'namedCounters',walkerOnly:true,counters:{loyalty:1}}]};}}
   // Molten-Core Maestro: "add an amount of {R} equal to this creature's power" (2026-12-23).
   {const ap=/^[Aa]dd an amount of \{([WUBRGC])\} equal to CARDNAME['’]s power\.$/.exec(text);if(ap)return {target:null,effects:[{t:'addMana',units:[[ap[1]]],n:9998,countSpec:{measure:'source-stat',value:'power'}}]};}
   // Steal the Show: the rummaging player is the caster in practice (2026-12-23).
@@ -12376,6 +12379,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const recipients=cards.filter(c=>c&&(!e.other||c.id!==source.id)&&(!e.spec||matchesPermanent(s,c,e.spec))&&(!e.exceptTarget||c.id!==target)&&
      (!e.opponentTarget||tctl>=0&&tctl!==p)&&(!e.self||!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(c.id,c.entrySerial)));
     if(e.creatureOnly&&(!t||!isCreature(t)))continue;
+    if(e.walkerOnly&&(!t||!/\bPlaneswalker\b/.test(t.type_line||'')))continue;
     for(const c of recipients)putCounters(c,e.counters);
     if(recipients.length&&e.whenDone&&(!e.whenDone.cond||meetsCondition(s,p,source,e.whenDone.cond)))
      queueRulesTrigger(s,p,source,e.whenDone);
