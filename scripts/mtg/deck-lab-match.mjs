@@ -2816,6 +2816,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   const drawDiscard=/^Draw (two|three|four|\d+) cards\. Then discard two cards unless you discard a creature card\.?$/i.exec(text);
   if(drawDiscard)return {target:null,effects:[{t:'draw',n:num(drawDiscard[1])},{t:'discardUnlessCreature'}]};
+  // Steamcore Scholar: "unless you discard an instant or sorcery card or a creature card with flying" (2026-12-23)
+  const drawDiscardSpell=/^Draw (two|three|four|\d+) cards\. Then discard two cards unless you discard an instant or sorcery card or a creature card with flying\.?$/i.exec(text);
+  if(drawDiscardSpell)return {target:null,effects:[{t:'draw',n:num(drawDiscardSpell[1])},{t:'discardUnlessCreature',alt:'spellOrFlyer'}]};
   const forage=/^you may forage\.(?: (If|When) you do, (.+))?$/i.exec(text);
   if(forage){
    const reward=forage[2]?effects(forage[2].replace(/\bon it\.?$/i,'on CARDNAME.')):null,when=/^when$/i.test(forage[1]||'');
@@ -12533,6 +12536,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='discardUnlessCreature'){
     const x=s.players[p],count=Math.min(2,x.hand.length);
     if(!count)continue;
+    if(e.alt==='spellOrFlyer'){const ok=c=>/\b(?:Instant|Sorcery)\b/.test(c.type_line||'')||isCreature(c)&&/\bflying\b/i.test(c.oracle_text||'');
+     if(s.mode==='bot'&&p===1){const alts=x.hand.filter(ok);doDiscard(s,p,alts.length?botDiscard({...x,hand:alts},1):botDiscard(x,count));continue;}
+     s.pending={kind:'look',mode:'discard',n:count,alternateIds:x.hand.filter(ok).map(c=>c.id),alternativeLabel:'instant, sorcery, or flying creature',controller:p,caster:p,
+      name:source.name+' · Discard',ids:x.hand.map(c=>c.id),source:source.id,who:[],count,rest:list.slice(i+1),target:allTargets};return;}
     if(s.mode==='bot'&&p===1){
      const creatures=x.hand.filter(isCreature);
      doDiscard(s,p,creatures.length?botDiscard({...x,hand:creatures},1):botDiscard(x,count));continue;

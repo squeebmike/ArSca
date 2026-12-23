@@ -2773,4 +2773,12 @@ for(const left of [false,true]){
  const s=table(),c=put(s,0,creature('Pal','{1}',1,1)),sp=put(s,0,fs,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(E.pw(c),3);assert.ok(E.has(c,'trample'));assert.ok(E.has(c,'one-blocker'));
 }
+// Steamcore Scholar: discard two unless you discard an instant/sorcery or a flying creature. (2026-12-23)
+{
+ const sc=creature('Scholar Test','{0}',3,2,'Flying, vigilance\nWhen this creature enters, draw two cards. Then discard two cards unless you discard an instant or sorcery card or a creature card with flying.');auto(sc);
+ const s=table(),x=s.players[0];const bolt=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{R}',oracle_text:'CARDNAME deals 3 damage to any target.'},'hand');const bear=put(s,0,creature('Bear','{2}',2,2),'hand');
+ const sp=put(s,0,sc,'hand');E.cast(s,0,sp.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending?.mode,'discard');assert.ok(s.pending.alternateIds.includes(bolt.id));assert.ok(!s.pending.alternateIds.includes(bear.id));
+ const h=x.hand.length;E.lookDone(s,0,[bolt.id]);assert.equal(x.hand.length,h-1);assert.ok(x.graveyard.some(c=>c.id===bolt.id));
+}
 console.log('deck-lab standard batch ok');
