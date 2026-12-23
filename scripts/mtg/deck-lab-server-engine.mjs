@@ -900,8 +900,8 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^return (up to one )?target (creature|permanent|nonland permanent) card from your graveyard to (your hand|the battlefield)$/i.exec(t))return {e:{t:/hand/.test(m[3])?'regrow':'reanimate'},target:'gy-own-'+(m[2].toLowerCase()==='creature'?'creature':m[2].toLowerCase()==='permanent'?'perm':'nonlandperm'),optional:!!m[1]};
   if(m=/^exile (?:up to one )?target card from (?:a graveyard|graveyards)$/i.exec(t))return {e:{t:'exileCard'},target:'gy-any'};
-  if(/^target opponent exiles a card from their hand$/i.test(t))
-   return {e:{t:'exileOwnHandCard'},target:'opponent'};
+  if(m=/^target opponent exiles (a card|two cards|three cards) from their hand$/i.exec(t))
+   return {e:{t:'exileOwnHandCard',...(/^a /i.test(m[1])?{}:{n:num(m[1].split(' ')[0])})},target:'opponent'};
   if(m=/^exile target player's graveyard$/i.exec(t))return {e:{t:'exileGy'},target:'player'};
   if(m=/^target creature (?:an opponent controls|you don't control) gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:[]},target:'creature-opp'};
   if(m=/^CARDNAME deals (\d+) damage to target creature(?: or planeswalker)?\. If that creature(?: or planeswalker)? would die this turn, exile it instead$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),exileIfDies:true},target:'creature'};
@@ -4099,6 +4099,8 @@ export function createDeckLabServerEngine(){
   if(m=/^When an? ([A-Z][a-z]+) you control enters(?: the battlefield)?, return CARDNAME to its owner['’]s hand\.$/.exec(line)){out.allyEnters=[{t:'bounceSelf'}];out.allyKind=m[1];return true;}
   if(m=/^Creature( tokens|s) you control have "\{T\}: Add one mana of any color\."$/.exec(line)){out.rite=m[1]===' tokens'?'tokens':true;return true;}
   if(m=/^(Creatures|Foods|Artifacts|Treasures|Clues) you control have "\{T\}: Add \{([WUBRGC])\}\."$/.exec(line)){(out.grantMana||=[]).push({type:m[1].slice(0,-1),col:m[2]});return true;}
+  // A Realm Reborn: Other permanents you control have "{T}: Add one mana of any color." (2026-12-23)
+  if(/^Other permanents you control have "\{T\}: Add one mana of any color\."$/.test(line)){(out.grantMana||=[]).push(...['W','U','B','R','G'].map(col=>({type:'Permanent',other:true,col})));return true;}
   // Rok-Tahk: Creatures you control have "{T}: Add {G}{G}." Each such creature taps for two mana of that color.
   if(m=/^(Creatures|Artifacts) you control have "\{T\}: Add \{([WUBRGC])\}\{\2\}\."$/.exec(line)){(out.grantMana||=[]).push({type:m[1].slice(0,-1),col:m[2],n:2});return true;}
   if(m=/^Whenever one or more other creatures you control with power (\d+) or less enter(?: the battlefield)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&r.effects[0]?.t==='once'){out.allyEnters=r.effects;out.allyEntersMax=Number(m[1]);return true;}}
@@ -5005,6 +5007,10 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^(• )?Target creature gets ([+-]\d+\/[+-]\d+) until end of turn and can['’]t be blocked this turn\.[ \t]*$/gm,"$1Target creature gets $2 until end of turn. It can't be blocked this turn.");
   // Gearbane Orangutan mode: choosing "Sacrifice an artifact. If you do, ..." means you want to sacrifice one. (2026-12-23)
   text=text.replace(/^• Sacrifice an artifact\. If you do, (put .+ counters? on CARDNAME\.)[ \t]*$/m,'• You may sacrifice an artifact. If you do, $1');
+  // Dáin Ironfoot: "each equipped attacking creature gains" = attacking equipped creatures you control (only yours can attack on your trigger). (2026-12-23)
+  text=text.replace(/^(Whenever CARDNAME attacks), each equipped attacking creature gains (.+) until end of turn\.$/m,'$1, attacking equipped creatures you control gain $2 until end of turn.');
+  // Prismari Charm: "each of one or two targets". (2026-12-23)
+  text=text.replace(/deals (\d+) damage to each of one or two targets\./g,'deals $1 damage to each of up to two targets.');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
@@ -5627,6 +5633,7 @@ export function createDeckLabServerEngine(){
    if(mm=/^CARDNAME costs \{(\d+)\} less to cast for each creature that attacked this turn\.$/.exec(l)){
     extra.less=[...(extra.less||[]),{n:Number(mm[1]),each:'attacked'}];return false;
    }
+   if(mm=/^CARDNAME costs \{(\d+)\} more to cast if it targets an? ([A-Z][a-z]+)\.$/.exec(l)){const filter=permanentTarget(mm[2].toLowerCase()==='creature'?'creature':mm[2]);if(filter){extra.less=[...(extra.less||[]),{n:-Number(mm[1]),targetSpec:JSON.parse(filter.slice(12))}];return false;}}
    if(mm=/^CARDNAME costs \{(\d+)\}(?:\{([WUBRGC])\})? less to cast if it targets an? (.+)\.$/.exec(l)){
     const description=mm[3],spell=/^(.+) spell$/.exec(description);
     const spellSpec=spell&&cardSpec(spell[1]+' card');
@@ -8050,7 +8057,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(abilities.length)for(const c of x.field)if(isWalker(c))c.walkerGrants=abilities;
   }
   const globalLords=s.players.flatMap(x=>x.field.flatMap(c=>(support(c).lords||[]).filter(L=>L.all||L.opponents).map(L=>[c,L])));
-  for(const x of s.players){condCheck(x.field,x.graveyard);{const rites=x.field.map(f=>support(f).rite).filter(Boolean),rite=rites.includes(true);for(const c of x.field)c.rite=(rite||rites.includes('tokens')&&!!c.token||rites.some(r=>r.tribe&&subtype(c,r.tribe)))&&isCreature(c);}{const gm=x.field.flatMap(f=>support(f).grantMana||[]);for(const c of x.field){const hit=gm.filter(g=>g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)),cols=hit.map(g=>g.col),two=hit.find(g=>g.n>1);if(cols.length)c.grantCols=cols;else delete c.grantCols;if(two&&!manaColorsRaw(c).length)c.grantUnits=Array.from({length:two.n},()=>[two.col]);else delete c.grantUnits;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
+  for(const x of s.players){condCheck(x.field,x.graveyard);{const rites=x.field.map(f=>support(f).rite).filter(Boolean),rite=rites.includes(true);for(const c of x.field)c.rite=(rite||rites.includes('tokens')&&!!c.token||rites.some(r=>r.tribe&&subtype(c,r.tribe)))&&isCreature(c);}{const gm=x.field.flatMap(f=>(support(f).grantMana||[]).map(g=>({...g,from:f.id})));for(const c of x.field){const hit=gm.filter(g=>g.other&&g.from===c.id?false:g.type==='Permanent'?true:g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)),cols=hit.map(g=>g.col),two=hit.find(g=>g.n>1);if(cols.length)c.grantCols=cols;else delete c.grantCols;if(two&&!manaColorsRaw(c).length)c.grantUnits=Array.from({length:two.n},()=>[two.col]);else delete c.grantUnits;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
    const emblemPower=(x.emblems||[]).reduce((sum,e)=>sum+(e.power||0),0),emblemToughness=(x.emblems||[]).reduce((sum,e)=>sum+(e.toughness||0),0);
    for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[])];
    for(const boost of c.attachmentBoosts||[]){p+=boost.p;q+=boost.q;}
@@ -8524,7 +8531,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return kind==='any'||kind==='creature-or-player'?[...players.map(i=>'player'+i),...creatures,...walkers]:creatures;
  }
  // Ward {N}: a spell that targets an opponent's creature with ward costs {N} more (paid up front, as Arena asks).
- function lessGeneric(cost,n,force){if(n<=0&&!force)return cost;let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});return (gen-n>0?'{'+(gen-n)+'}':'')+rest;}
+ function lessGeneric(cost,n,force){if(n===0&&!force)return cost;// a negative n adds generic mana (Dragon's Prey)
+ let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});return (gen-n>0?'{'+(gen-n)+'}':'')+rest;}
  function matchesDiscountTarget(s,p,id,rule){
   if(rule.spellSpec){
    const item=s.stack.find(item=>!item.ability&&item.card.id===id);
@@ -10691,7 +10699,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(L.choice.t==='exileOwnHandCard'){
    exileFromHand(s,p,id);
-   apply(s,L.caster,L.source,L.rest,L.target);return;
+   apply(s,L.caster,L.source,L.choice.n>1?[{...L.choice,n:L.choice.n-1},...L.rest]:L.rest,L.target);return;
   }
   if(L.choice.t==='optionalMill'){
    apply(s,p,L.source,[{...L.choice.effect,mayMill:false,n:id==='mill'?L.choice.effect.n:0},...L.rest],L.target);
@@ -12695,7 +12703,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(tp===null)continue;
     const x=s.players[tp];
     if(!x.hand.length)continue;
-    if(x.hand.length===1||s.mode==='bot'&&tp===1){exileFromHand(s,tp,botDiscard(x,1)[0]);continue;}
+    if(x.hand.length<=(e.n||1)||s.mode==='bot'&&tp===1){for(const id of botDiscard(x,Math.min(e.n||1,x.hand.length)))exileFromHand(s,tp,id);continue;}
     const choices=x.hand.map(c=>({id:c.id,label:c.name,card:c}));
     s.pending={kind:'look',mode:'effectChoice',controller:tp,caster:p,name:source.name+' · Exile a card from your hand',
      ids:choices.map(c=>c.id),choices,source:{id:source.id,name:source.name},choice:e,rest:list.slice(i+1),target:allTargets};return;

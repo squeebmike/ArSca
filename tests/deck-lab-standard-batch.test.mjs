@@ -3043,4 +3043,47 @@ for(const topLand of [true,false]){
  E.lookDone(s,0,['0']);E.targetDone(s,0,bear.id);both(s);
  assert.equal(E.pw(bear),3);const wall=put(s,1,creature('Wall','{1}',0,4,'','Creature — Wall'));assert.ok(!E.canBlock(wall,bear,s),'bear cannot be blocked');assert.ok(E.canBlock(wall,lore,s));
 }
+// Dragon's Prey: costs {2} more if it targets a Dragon. (2026-12-23)
+{
+ const s=table();
+ const prey=put(s,0,{name:"Dragon's Prey",type_line:'Instant',mana_cost:'{2}{B}',cmc:3,oracle_text:"This spell costs {2} more to cast if it targets a Dragon.\nDestroy target creature."},'hand');
+ auto(prey);const dragon=put(s,1,creature('Wyrm','{4}{R}',4,4,'Flying','Creature — Dragon')),bear=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ assert.equal(E.costFor(s,0,prey,bear.id),'{2}{B}');assert.equal(E.costFor(s,0,prey,dragon.id),'{4}{B}');
+}
+// A Realm Reborn: other permanents you control tap for any color, not itself. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const realm=put(s,0,{name:'A Realm Reborn',type_line:'Enchantment',mana_cost:'{4}{G}{G}',cmc:6,oracle_text:'Other permanents you control have "{T}: Add one mana of any color."'});
+ auto(realm);const relic=put(s,0,{name:'Relic',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const nudge=put(s,0,{name:'Nudge',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,nudge.id);both(s);
+ assert.deepEqual([...E.manaColors(relic)].sort(),['B','G','R','U','W']);assert.deepEqual(E.manaColors(realm),[]);
+ const spell=put(s,0,{name:'Blue Draw',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,spell.id);both(s);assert.ok(relic.tapped);
+}
+// Dáin Ironfoot: each equipped attacking creature gains double strike. (2026-12-23)
+{
+ const s=table();
+ const dain=put(s,0,creature('Dáin Ironfoot','{2}{R}',2,2,'Whenever Dáin attacks, each equipped attacking creature gains double strike until end of turn.','Legendary Creature — Dwarf Warrior'));
+ auto(dain);const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear')),idle=put(s,0,creature('Idle','{1}{G}',2,2,'','Creature — Bear'));
+ put(s,0,{name:'Axe',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +1/+0.\nEquip {2}'},'field',{attachedTo:bear.id});
+ put(s,0,{name:'Axe',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +1/+0.\nEquip {2}'},'field',{attachedTo:idle.id});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[dain.id,bear.id]);while(s.stack.length)both(s);
+ assert.ok(E.has(bear,'double strike'));assert.ok(!E.has(dain,'double strike'));assert.ok(!E.has(idle,'double strike'));
+}
+// Perfect Intimidation: target opponent exiles two cards from their hand (bot picks, and you pick twice). (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ for(const n of ['A','B','C'])put(s,1,creature(n,'{1}',1,1),'hand');
+ const spell=put(s,0,{name:'Exile Two',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target opponent exiles two cards from their hand.'},'hand');
+ auto(spell);E.cast(s,0,spell.id,'player1');both(s);
+ assert.equal(y.hand.length,1);assert.equal(y.exile.length,2);
+}
+{
+ const s=table(),x=s.players[0];
+ const keep=['A','B','C'].map(n=>put(s,0,creature(n,'{1}',1,1),'hand'));
+ const spell=put(s,1,{name:'Exile Two',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target opponent exiles two cards from their hand.'},'hand');
+ E.pass(s,0);E.cast(s,1,spell.id,'player0');E.pass(s,s.priority);E.pass(s,s.priority);
+ E.lookDone(s,0,[keep[0].id]);E.lookDone(s,0,[keep[2].id]);
+ assert.deepEqual(x.hand.map(c=>c.id),[keep[1].id]);
+}
 console.log('deck-lab standard batch ok');
