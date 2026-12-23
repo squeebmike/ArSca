@@ -3714,4 +3714,14 @@ for(const walker of [false,true]){
  assert.ok(x.graveyard.includes(junk));assert.ok(!s.players[1].field.includes(foe),'Foe took 3');
  assert.equal(x.hand.length,hand-1+1-1);
 }
+// Long Feng: another creature or a land of yours going to the graveyard puts a +1/+1 counter on target creature. (2026-12-23)
+for(const kind of ['creature','land']){
+ const s=table();
+ const lf=put(s,0,creature('Long Feng, Grand Secretariat','{3}',2,3,'Whenever another creature you control or a land you control is put into a graveyard from the battlefield, put a +1/+1 counter on target creature you control.','Legendary Creature — Human Advisor'));
+ const victim=kind==='creature'?put(s,0,creature('Bear','{1}',2,2)):put(s,0,{...forest});
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:kind==='creature'?'Destroy target creature.':'Destroy target land.'},'hand');
+ E.cast(s,0,kill.id,victim.id);
+ for(let k=0;k<8&&(s.pending||s.stack.length);k++){if(s.pending?.kind==='target')E.targetDone(s,0,lf.id);else both(s);}
+ assert.equal(lf.counters?.['+1/+1'],1,kind);
+}
 console.log('deck-lab standard batch ok');

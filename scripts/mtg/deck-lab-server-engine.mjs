@@ -6926,6 +6926,9 @@ export function createDeckLabServerEngine(){
    // Hoarder's Overflow: "When this enters and whenever you expend 4, X" reads as two triggers (2026-12-23).
    const both=/^When (this [a-z]+) enters and whenever (you expend \d+), (.+)$/.exec(l);
    if(both){changed=true;return 'When '+both[1]+' enters, '+both[3]+'\nWhenever '+both[2]+', '+both[3];}
+   // Long Feng: "Whenever another creature you control or a land you control is put into a graveyard from the battlefield, X" is two triggers (2026-12-23).
+   const cl=/^Whenever another creature you control or a land you control is put into a graveyard from the battlefield, (.+)$/.exec(l);
+   if(cl){changed=true;return 'Whenever another creature you control dies, '+cl[1]+'\nWhenever a land you control is put into a graveyard from the battlefield, '+cl[1];}
    const m=/^([A-Z0-9][A-Za-z0-9,'’!?&. -]{1,40}?) — (.+)$/.exec(l);
    if(!m||KEEP.test(m[1])||/\b(?:this card|from your hand|from your graveyard|Discard CARDNAME)\b/i.test(m[2]))return l;
    changed=true;dropped.add(m[1].toLowerCase());return m[2];
