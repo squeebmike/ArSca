@@ -6989,6 +6989,9 @@ export function createDeckLabServerEngine(){
   if(c.card_faces?.length)return null;
   const KEEP=/^(?:Exhaust|Boast|Forecast|Companion|Max speed|Partner|Level|Chapter|Station|Renew|Channel|Bloodrush|Harmonize|[IVX]+|[IVX, ]+|∞|\d+\+?)$/;
   let changed=false;const dropped=new Set();
+  // Beastie Beatdown: "Choose target creature you control and target creature an opponent controls. / Delirium — If COND, put N on the creature you control. / The creature you control deals damage equal to its power to the creature an opponent controls." (2026-12-23)
+  const chosenBite=/^Choose target creature you control and target creature an opponent controls\.\n(?:[A-Z][a-z]+ — )?If ([^,]+), put (.+?) on the creature you control\.\nThe creature you control deals damage equal to its power to the creature an opponent controls\.$/.exec(String(c.oracle_text||''));
+  if(chosenBite)return {...c,oracle_text:'If '+chosenBite[1]+', put '+chosenBite[2]+' on target creature you control. Then that creature deals damage equal to its power to target creature an opponent controls.'};
   const lines=String(c.oracle_text||'').split('\n').map(l=>{
    // Hoarder's Overflow: "When this enters and whenever you expend 4, X" reads as two triggers (2026-12-23).
    const both=/^When (this [a-z]+) enters and whenever (you expend \d+), (.+)$/.exec(l);
@@ -12328,7 +12331,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='scry'||e.t==='surveil'){look(s,p,e.selfPower?{...e,n:Math.max(0,pw(onField(s,source.id)||source))}:e,source,list.slice(i+1),allTargets);return;}
    if(e.t==='putBack'){if(putBackStep(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='arrange'){if(arrangeStep(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
-   if(e.t==='if'&&e.test){const effects=meetsCondition(s,p,source,e.test)?e.effects:e.otherwise;apply(s,p,source,[...effects,...list.slice(i+1)],allTargets);return;}
+   if(e.t==='if'&&e.test){const effects=(meetsCondition(s,p,source,e.test)?e.effects:e.otherwise).map(x=>e.slot!=null&&x.slot==null?{...x,slot:e.slot}:x);apply(s,p,source,[...effects,...list.slice(i+1)],allTargets);return;}
    if(e.t==='if'){if(e.cond==='raid'&&s.raid===s.turn&&s.active===p||e.cond==='morbid'&&s.diedThisTurn){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='pumpOne'){const c=onField(s,e.id);if(c&&(e.entry==null||c.entrySerial===e.entry)){c.boost=(c.boost||0)+e.p;c.tboost=(c.tboost||0)+e.q-e.p;c.tempKw=[...(c.tempKw||[]),...e.kw];}continue;}
    if(e.t==='removeCounterEffect'){

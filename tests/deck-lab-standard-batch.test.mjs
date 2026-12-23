@@ -3946,4 +3946,13 @@ for(const big of [false,true]){
  E.activate(s,0,d.id,idx,null);while(s.stack.length)both(s);
  assert.equal(x.life,life+2);assert.equal(x.library[x.library.length-1],d);assert.ok(!x.graveyard.includes(d));
 }
+// Beastie Beatdown: bite; with delirium the creature first gets two +1/+1 counters. (2026-12-23)
+for(const delirium of [false,true]){
+ const s=table(),x=s.players[0];
+ if(delirium)for(const tl of ['Instant','Sorcery','Artifact','Creature — Bear'])put(s,0,{name:'G '+tl,type_line:tl,mana_cost:'{1}',oracle_text:'',power:'1',toughness:'1'},'graveyard');
+ const mine=put(s,0,creature('Mine','{1}',3,3)),foe=put(s,1,creature('Foe','{1}',1,9));
+ const b=put(s,0,{name:'Beastie Beatdown',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose target creature you control and target creature an opponent controls.\nDelirium — If there are four or more card types among cards in your graveyard, put two +1/+1 counters on the creature you control.\nThe creature you control deals damage equal to its power to the creature an opponent controls.'},'hand');
+ E.cast(s,0,b.id,[mine.id,foe.id]);while(s.stack.length)both(s);
+ assert.equal(foe.damage,delirium?5:3);assert.equal(mine.damage||0,0);
+}
 console.log('deck-lab standard batch ok');
