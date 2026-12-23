@@ -2302,4 +2302,11 @@ for(const left of [false,true]){
  E.activate(s,0,g.id,0);while(s.stack.length)both(s);
  assert.equal(tok.counters?.['+1/+1'],1);assert.ok(E.has(tok,'trample'));assert.ok(!real.counters?.['+1/+1']&&!E.has(real,'trample'),'nontoken untouched');
 }
+// Early Winter mode: "Target opponent exiles an enchantment they control." (2026-12-23)
+{
+ const ew={name:'Winter Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Target opponent exiles an enchantment they control.'};auto(ew);
+ const s=table(),y=s.players[1],pact=put(s,1,{name:'Pact',type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''}),bear=put(s,1,creature('Bear','{1}',2,2)),sp=put(s,0,ew,'hand');
+ E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);
+ assert.ok(!y.field.includes(pact)&&y.exile.includes(pact),'enchantment exiled');assert.ok(y.field.includes(bear));
+}
 console.log('deck-lab standard batch ok');
