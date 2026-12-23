@@ -5768,6 +5768,10 @@ export function createDeckLabServerEngine(){
     extra.freeCastGrant={zone:'exile',once:true};return false;
    }
    if(/^You may cast this card from exile\.$/.test(l)){extra.castFromExile=true;return false;}
+   // Serpent of the Pass: "If COND, you may cast CARDNAME as though it had flash." (2026-12-23).
+   if(mm=/^If (.+), you may cast CARDNAME as though it had flash\.$/.exec(l)){
+    const r=readCondition(mm[1]);if(r){extra.flashCondition=r;return false;}
+   }
    if(mm=/^You may cast CARDNAME as though it had flash if (.+)\.$/.exec(l)){
     const r=readCondition(mm[1]);if(r){extra.flashCondition=r;return false;}
    }

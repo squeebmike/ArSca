@@ -3444,4 +3444,12 @@ for(const alone of [true,false]){
  E.cast(s,0,bounce().id,scribe.id);run();
  assert.ok(x.hand.some(c=>c.id===scribe.id));assert.equal(keeper.counters?.['+1/+1']||0,k0+1);
 }
+// Serpent of the Pass: flash with three or more Lesson cards in your graveyard. (2026-12-23)
+{
+ const s=table(),x=s.players[0];s.phase='end';
+ const serpent=put(s,0,creature('Serpent of the Pass','{0}',6,5,'If there are three or more Lesson cards in your graveyard, you may cast this spell as though it had flash.','Creature — Serpent'),'hand');
+ const lesson=i=>put(s,0,{name:'Lesson '+i,type_line:'Sorcery — Lesson',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ lesson(1);lesson(2);assert.equal(E.canCastNow(s,0,serpent),false);
+ lesson(3);assert.equal(E.canCastNow(s,0,serpent),true);
+}
 console.log('deck-lab standard batch ok');
