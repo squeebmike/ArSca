@@ -936,6 +936,7 @@ export function createDeckLabServerEngine(){
   if(/^until end of turn, creatures you control gain "Whenever CARDNAME deals damage, you gain that much life\."$/i.test(t))
    return {e:{t:'pumpAll',who:'mine',p:0,q:0,kw:['damage-gain']}};
   if(/^untap all creatures you control$/i.test(t))return {e:{t:'untapCreatures'}};
+  if(m=/^untap all creatures target (player|opponent) controls$/i.exec(t))return {e:{t:'untapCreatures',seat:true},target:m[1].toLowerCase()};
   if(/^end the turn$/i.test(t))return {e:{t:'endTurn'}};
   if(/^(?:you )?untap all lands you control$/i.test(t))return {e:{t:'untapLands',n:999}};
   if(/^(?:CARDNAME|it) becomes prepared$/i.test(t)||/^if CARDNAME isn['’]t prepared, it becomes prepared$/i.test(t))return {e:{t:'prepare'}};
@@ -5368,7 +5369,7 @@ export function createDeckLabServerEngine(){
    }
    // "CARDNAME can't attack or block unless you control another creature with power 4 or greater." (2026-12-16)
    if(mm=/^(?:Delirium — )?CARDNAME can['’]t (attack or block|block) unless (.+)\.$/.exec(l)){
-    const cond=readCondition(mm[2]);
+    const cond=readCondition(mm[2].replace(/^its power is /,"CARDNAME's power is "));
     if(cond?.kind==='counterParity'&&cond.even&&mm[1]==='attack or block'){extra.evenCountersForCombat=true;return false;}
     if(cond){if(/attack/.test(mm[1]))extra.attackCondition=cond;extra.blockCondition=cond;return false;}
    }
@@ -6054,7 +6055,8 @@ export function createDeckLabServerEngine(){
      const death=/^(?:When|Whenever) enchanted creature dies, (.+)$/.exec(line);
      if(aura&&death){
       const rescue=/^return (?:that card|it) (?:to its owner['’]s hand|to the battlefield (?:tapped )?under (?:your|its owner['’]s) control)\.$/i.exec(death[1]);
-      const r=rescue?{effects:[{t:'recoverEnchanted',to:/ hand/i.test(rescue[0])?'hand':'field',owner:!/ under your control/i.test(rescue[0]),tapped:/ tapped /i.test(rescue[0])}]}:effects(death[1]);
+      const selfBack=/^return (?:this card|CARDNAME) to its owner['’]s hand\.$/i.test(death[1]);
+      const r=selfBack?{effects:[{t:'returnSource',to:'hand'}]}:rescue?{effects:[{t:'recoverEnchanted',to:/ hand/i.test(rescue[0])?'hand':'field',owner:!/ under your control/i.test(rescue[0]),tapped:/ tapped /i.test(rescue[0])}]}:effects(death[1]);
       if(r){attachmentDeaths.push({...r,text:line});continue;}
      }
      if(!aura){let mm=/^Whenever equipped creature dies, (.+)$/.exec(line),r=mm&&effects(mm[1]);if(r&&!r.target){eqDies=r.effects;continue;}mm=/^Whenever equipped creature deals combat damage to a player, (.+)$/.exec(line);r=mm&&effects(mm[1]);if(r){eqHit={...r,text:line};continue;}}
@@ -12438,7 +12440,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='grantedReturn'){const o=s.players[e.owner],c=o?.graveyard.find(card=>card.id===e.id);if(c){c.deathReturnGrant=null;reanimateCard(s,e.owner,{x:o,c},{tapped:e.tapped,counters:e.counter?{'+1/+1':1}:null});}continue;}
    if(e.t==='walkerCounters'){for(const w of s.players[p].field)if(isWalker(w))putCounters(w,{loyalty:e.n});continue;}
    if(e.t==='loyaltyUp'){const me=onField(s,source.source||source.id);if(me)putCounters(me,{loyalty:e.n});continue;}
-   if(e.t==='untapCreatures'){for(const c of s.players[p].field.filter(isCreature))untapPermanent(s,c);continue;}
+   if(e.t==='untapCreatures'){const seat=e.seat?tp:p;if(seat==null||!s.players[seat])continue;for(const c of s.players[seat].field.filter(isCreature))untapPermanent(s,c);continue;}
    if(e.t==='extraLand'){const n=e.n||1;s.players[p].extraLand=(s.players[p].extraLand||0)+n;log(s,(p?who(s,p):'You')+' may play '+(n===1?'an additional land':n+' additional lands')+' this turn.');continue;}
    if(e.t==='delayDraw'){s.delayedDraws=[...(s.delayedDraws||[]),{p,turn:s.turn,n:e.n||1}];continue;}
    if(e.t==='ifPow'){if(s.players[p].field.some(c=>isCreature(c)&&pw(c)>=e.n))apply(s,p,source,e.effects,null);else log(s,source.name+': no creature with power '+e.n+' or greater.');continue;}

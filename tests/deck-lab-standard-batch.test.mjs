@@ -2100,4 +2100,23 @@ for(const left of [false,true]){
  for(let i=0;i<6&&s.turn===turn;i++){if(s.pending)break;if(s.phase==='discard')break;both(s);}
  assert.equal(s.turn,turn+1,'the next turn starts');assert.equal(s.active,1);
 }
+// Technodrome needs power 6 to attack; Angelic Destiny returns to hand when its creature dies. (2026-12-23)
+{
+ const drome=creature('Technodrome','{0}',5,5,"Reach, trample\nThis creature can't attack or block unless its power is 6 or greater.",'Artifact Creature — Construct');auto(drome);
+ const s=table(),d=put(s,0,drome);while(s.phase!=='attack')both(s);
+ assert.throws(()=>E.attack(s,0,[d.id]),'power 5 cannot attack');
+ const s2=table(),d2=put(s2,0,drome,'field',{counters:{'+1/+1':1}});while(s2.phase!=='attack')both(s2);E.attack(s2,0,[d2.id]);assert.ok(s2.attackers.includes(d2.id),'power 6 attacks');
+ const destiny={name:'Angelic Destiny',type_line:'Enchantment — Aura',mana_cost:'{0}',cmc:0,oracle_text:'Enchant creature\nEnchanted creature gets +4/+4, has flying and first strike, and is an Angel in addition to its other types.\nWhen enchanted creature dies, return this card to its owner\'s hand.'};auto(destiny);
+ const s3=table(),x=s3.players[0],b=put(s3,0,creature('Bear','{1}',2,2)),a=put(s3,0,destiny,'field',{attachedTo:b.id});
+ const kill=put(s3,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s3,0,kill.id,b.id);for(let i=0;i<8&&(s3.stack.length||s3.pending);i++)both(s3);
+ assert.ok(x.graveyard.includes(b));assert.ok(x.hand.some(c=>c.id===a.id),'the Aura returns to hand');
+}
+// "Untap all creatures target player controls." (Rustler Rampage, 2026-12-23)
+{
+ const s=table(),o=s.players[1],b=put(s,1,creature('Tapped Foe','{1}',2,2),'field',{tapped:true});
+ const spell=put(s,0,{name:'Untap Theirs',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Untap all creatures target player controls.'},'hand');auto(spell);
+ E.cast(s,0,spell.id,'player1');for(let i=0;i<4&&s.stack.length;i++)both(s);
+ assert.equal(o.field.find(c=>c.id===b.id).tapped,false);
+}
 console.log('deck-lab standard batch ok');
