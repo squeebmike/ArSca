@@ -3844,4 +3844,16 @@ for(const lessons of [false,true]){
  E.cast(s,0,a.id,null);while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand-1+2,'two Soldiers + new Plant: two names');
 }
+// Kinbinding: creatures you control get +X/+X for each creature that entered under your control this turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const old=put(s,0,creature('Old','{1}',2,2));
+ const kb=put(s,0,{name:'Kinbinding',type_line:'Enchantment',mana_cost:'{3}{W}{W}',oracle_text:'Creatures you control get +X/+X, where X is the number of creatures that entered the battlefield under your control this turn.\nAt the beginning of combat on your turn, create a 1/1 green and white Kithkin creature token.'});
+ E.check(s);assert.equal(E.pw(old),2,'nothing entered yet');
+ const bear=put(s,0,creature('Bear','{0}',2,2),'hand');
+ E.cast(s,0,bear.id,null);while(s.stack.length)both(s);E.check(s);
+ assert.equal(E.pw(old),3,'one creature entered');
+ while(s.phase!=='attack')both(s);E.check(s);
+ assert.equal(E.pw(old),4,'Kithkin token entered at combat');
+}
 console.log('deck-lab standard batch ok');

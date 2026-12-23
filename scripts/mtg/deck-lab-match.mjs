@@ -4387,6 +4387,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Creatures you control can attack as though they didn['’]t have defender\.$/.test(line)){
    out.lords.push({p:0,q:0,kw:['ignore-defender']});return true;
   }
+  // Kinbinding: "Creatures you control get +X/+X, where X is the number of creatures that entered the battlefield under your control this turn." (2026-12-23)
+  if(m=/^(Other )?creatures you control get \+X\/\+X, where X is the number of (creatures that entered the battlefield under your control this turn)\.$/i.exec(line)){
+   const count=countSpec(m[2]);if(count){out.lords.push({other:!!m[1],p:1,q:1,kw:[],count});return true;}
+  }
   if(m=/^(Other )?creatures you control get ([+-]\d+)\/([+-]\d+) for each (.+) attached to (?:CARDNAME|it)\.$/i.exec(line)){
    const count=countSpec(m[4]+' attached to CARDNAME');
    if(count?.measure==='attachments'){out.lords.push({other:!!m[1],p:Number(m[2]),q:Number(m[3]),kw:[],count});return true;}
@@ -7970,6 +7974,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    return {measure:'field-card-types',other:/\bother\b/i.test(t)};
   if(/^card types among (?:cards in )?(?:all graveyards|your graveyard)$/i.test(t))return {measure:'grave-card-types',own:/your/i.test(t)};
   if(/^differently named creature tokens you control$/i.test(t))return {measure:'named-creature-tokens'};
+  if(/^creatures that entered the battlefield under your control this turn$/i.test(t))return {measure:'creature-arrivals'};
   if(/^dilemmas? you(?:['’]ve)? faced this turn$/i.test(t))return {measure:'dilemmas'};
   const ancestry=/^creatures you control that are ((?:[A-Z][a-z'-]+)(?: (?:and\/or|or) [A-Z][a-z'-]+)+)$/i.exec(t);
   if(ancestry){
@@ -8078,6 +8083,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const history=s.players[s.thatPlayer]?.castHistory;
    return history?.turn===s.turn?history.cards.filter(card=>cardMatchesSpec(card,sp.spec)).length:0;
   }
+  if(sp.measure==='creature-arrivals')return x.creatureArrivals?.turn===s.turn?x.creatureArrivals.ids.length:0;
   if(sp.measure==='subtype-arrivals')return x.permArrivals?.turn===s.turn?
    (x.permArrivals.records||[]).filter(record=>record.entry!==sp.exclude&&(record.all||record.subtypes.includes(sp.subtype))).length:0;
   if(sp.measure==='permanentColors')return new Set(x.field.flatMap(cardColors)).size;
