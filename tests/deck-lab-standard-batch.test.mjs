@@ -4085,4 +4085,19 @@ for(const delirium of [false,true]){
  for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(sword.id)?sword.id:bear.id);else both(s);}
  assert.equal(sword.attachedTo,bear.id);
 }
+// Culvert Ambusher: "target creature blocks this turn if able" makes it block. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const atk=put(s,0,creature('Raider','{1}',3,3));
+ const wall=put(s,1,creature('Wall','{1}',0,5));
+ const c=put(s,0,creature('Culvert Ambusher','{0}',4,5,'When this creature enters or is turned face up, target creature blocks this turn if able.\nDisguise {4}{G}','Creature — Wurm Horror'),'hand');
+ E.cast(s,0,c.id,null);
+ for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,wall.id);else both(s);}
+ assert.ok(E.has(wall,'must-block'));
+ for(let k=0;k<20&&s.phase!=='attack';k++)both(s);
+ E.attack(s,0,[atk.id]);
+ for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{});
+ assert.deepEqual(s.blocks[atk.id],[wall.id]);
+}
 console.log('deck-lab standard batch ok');
