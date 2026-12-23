@@ -1653,6 +1653,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Dread Summons: "Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black Zombie creature token." (2026-12-23)
+  if(/^Each player mills (?:X|999999) cards\. For each creature card put into a graveyard this way, you create a tapped 2\/2 black Zombie creature token\.?$/i.test(text))
+   return {target:null,effects:[{t:'millAllZombies',n:XMARK}]};
   if(/^Target creature you control explores, then it explores again\.?$/i.test(text))return {target:'creature-own',effects:[{t:'explore',targeted:true},{t:'explore',targeted:true}]};
   {const um=/^(.+? you control get \+\d+\/\+\d+ until end of turn)\. Untap them\.?$/i.exec(text);
    if(um){const r=effects(um[1]+'.'),g=r?.effects?.length===1&&r.effects[0].t==='pumpGroup'?r.effects[0]:null;
@@ -13243,6 +13246,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }
+   if(e.t==='millAllZombies'){let k=0;const n=e.n===XMARK?0:e.n;s.players.forEach((y,j)=>{if(!y.eliminated)k+=mill(s,j,n).filter(isCreature).length;});
+    if(k>0)apply(s,p,source,[{t:'tokens',n:k,p:2,q:2,kw:[],name:'Zombie',color:'black',tapped:true},...list.slice(i+1)],allTargets);else apply(s,p,source,list.slice(i+1),allTargets);return;}
    if(e.t==='millPut'){const x=s.players[p],milled=mill(s,p,e.n),ok=c=>e.types.some(k=>new RegExp('\\b'+k+'\\b','i').test(c.type_line||''));
     const pool=milled.filter(c=>x.graveyard.includes(c)&&ok(c)).sort((a,b)=>(b.cmc||0)-(a.cmc||0));
     if(pool.length){const [c]=removeFromGraveyard(s,x,[pool[0]]);if(c){if(c.owner==null)c.owner=p;c.tapped=false;c.sick=true;x.field.push(c);log(s,c.name+' is put onto the battlefield.');enterGroup(s,p,[c]);}}continue;}

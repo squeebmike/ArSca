@@ -2863,4 +2863,13 @@ for(const left of [false,true]){
  const sp=put(s,0,fq,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.ok(x.field.some(c=>c.name==='Big Beast'));assert.ok(!x.field.some(c=>c.name==='Deep'));assert.equal(x.graveyard.filter(c=>/Note|Small/.test(c.name)).length,6);
 }
+// Dread Summons: each player mills X; a tapped 2/2 Zombie per creature card milled. (2026-12-23)
+{
+ const ds={name:'Summons Test',type_line:'Sorcery',mana_cost:'{X}',oracle_text:'Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black Zombie creature token.'};auto(ds);
+ const s=table(),x=s.players[0],y=s.players[1];x.library=[];y.library=[];
+ for(const [p,arr] of [[0,['c','n','c']],[1,['c','n','n']]])for(const k of arr)put(s,p,k==='c'?creature('Guy','{1}',1,1):{name:'Note',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'library');
+ for(let k=0;k<3;k++)put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});
+ const sp=put(s,0,ds,'hand');E.cast(s,0,sp.id,null,null,{x:3});while(s.stack.length)both(s);
+ const z=x.field.filter(c=>c.token&&/Zombie/.test(c.type_line));assert.equal(z.length,3);assert.ok(z.every(c=>c.tapped));assert.equal(y.graveyard.length,3);
+}
 console.log('deck-lab standard batch ok');
