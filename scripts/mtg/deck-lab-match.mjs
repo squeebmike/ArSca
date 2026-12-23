@@ -1698,6 +1698,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Gone Fishing (Lake-town Mariners) (2026-12-23).
+  {const gf=/^Exile (two|up to two) target (creatures and\/or lands|creatures) you control, then return them to the battlefield under their owner['’]s control\.?$/i.exec(text);
+   if(gf){const spec=gf[2]==='creatures'?'creature-own':'perm-own:creature,land',opt=/up to/i.test(gf[1])?'?':'';
+    return {target:[opt+spec,'?'+spec],effects:[{t:'blink',tapped:false,slot:0},{t:'blink',tapped:false,slot:1}]};}}
   {const cm=/^Search your library for a card, put it into your hand, shuffle, then (discard a card at random)\.?$/i.exec(text);
    if(cm){const a=effects('Search your library for a card, put it into your hand, then shuffle.'),b=effects(cm[1][0].toUpperCase()+cm[1].slice(1)+'.');
     if(a&&b&&!a.target&&!b.target)return {target:null,effects:[...a.effects,...b.effects]};}}

@@ -4118,4 +4118,13 @@ for(const delirium of [false,true]){
  for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[prize.id]);else both(s);}
  assert.equal(x.hand.length,0);assert.equal(x.graveyard.length,1);assert.equal(x.graveyard[0],prize);
 }
+// Gone Fishing (Lake-town Mariners): blink two creatures and/or lands you control. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const bear=put(s,0,creature('Bear','{1}',2,2)),land=put(s,0,forest);bear.tapped=true;land.tapped=true;
+ const g=put(s,0,{name:'Gone Fishing',type_line:'Instant',mana_cost:'{0}',oracle_text:"Exile two target creatures and/or lands you control, then return them to the battlefield under their owner's control."},'hand');
+ E.cast(s,0,g.id,[bear.id,land.id]);while(s.stack.length)both(s);
+ const b2=x.field.find(c=>c.name==='Bear'),l2=x.field.find(c=>c.name==='Forest');
+ assert.ok(b2&&!b2.tapped&&l2&&!l2.tapped);
+}
 console.log('deck-lab standard batch ok');
