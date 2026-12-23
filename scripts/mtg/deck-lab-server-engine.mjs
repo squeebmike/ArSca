@@ -5640,6 +5640,10 @@ export function createDeckLabServerEngine(){
    }
    if(mm=new RegExp('^Equip (legendary creature|commander) '+COST+'$').exec(l)){extra.abilities.push({cost:mm[2],tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:mm[1]==='commander'?'creature-own-commander':'creature-own-legendary'});return false;}
    if(mm=new RegExp('^Equip ([A-Z][a-z]+) '+COST+'$').exec(l)){const kind=permanentTarget(mm[1]+' you control');if(kind){extra.abilities.push({cost:mm[2],tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:kind});return false;}}
+   // Equip paid with life or a sacrifice: "Equip—Pay 3 life. Activate only once each turn." / "Equip—Sacrifice a creature." (2026-12-23)
+   if(mm=/^(?:[^.]+ — )?Equip—(?:Pay (\d+) life|Sacrifice (a|another) (creature|artifact|nonland permanent))\.( Activate only once each turn\.)?$/.exec(l)){
+    const kind=mm[3]==='nonland permanent'?'nonland':mm[3];
+    extra.abilities.push({cost:'',tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:'creature-own',...(mm[1]?{life:Number(mm[1])}:{sacKind:{kind,other:mm[2]==='another'}}),...(mm[4]?{once:true}:{})});return false;}
    if(mm=new RegExp('^(?:[^.]+ — )?Equip '+COST+'$').exec(l)){extra.abilities.push({cost:mm[1],tap:false,sorcery:true,text:'Equip '+mm[1],effects:[{t:'attach'}],target:'creature-own'});return false;}
    if(/^When CARDNAME enters(?: the battlefield)?, return a creature you control to its owner['’]s hand\.$/.test(l)){
     extra.bounceArrival={text:l,effects:[{t:'returnByColor'}]};return false;
@@ -14751,7 +14755,7 @@ s.thatPlayer=dp;if(s.result)break;
   if(a.target&&!hasTargets(s,p,{...c,source:c.id,abilityProfile:{target:a.target}}))return false;if(a.forage&&!forageFoods(s,p).length&&x.graveyard.length<3||a.selectionCost&&selectionCostCards(s,p,c,a).length<a.selectionCost.n||a.sacKind&&!sacCandidates(x,c,a).length||a.tapHelper&&!tapHelpers(x,c).length||a.evidenceN&&!evidencePlan(s,p,c,a.evidenceN)||a.craft&&craftMaterials(x,c,a.craft).length<a.craft.n)return false;return !!payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a,a.minX||0));}
  // "Sacrifice a creature:" costs (Ashnod's Altar, Viscera Seer, Goblin Bombardment...). The player picks which one;
  // left to the engine it's the least valuable: tokens first, then the cheapest.
- const SAC_KIND={creature:isCreature,artifact:c=>permIs(c,['artifact']),enchantment:c=>permIs(c,['enchantment']),permanent:()=>true,land:c=>isLand(c),token:c=>!!c.token,food:c=>/\bFood\b/.test(String(c.type_line||c.name||''))};
+ const SAC_KIND={nonland:c=>!isLand(c),creature:isCreature,artifact:c=>permIs(c,['artifact']),enchantment:c=>permIs(c,['enchantment']),permanent:()=>true,land:c=>isLand(c),token:c=>!!c.token,food:c=>/\bFood\b/.test(String(c.type_line||c.name||''))};
  function counterPaymentChoices(x,source,cost){
   const cards=cost.team?x.field.filter(card=>permIs(card,[cost.team])):[source];
   if(!cost.same)return counterChoices(cards,cost.kind,cost.n);

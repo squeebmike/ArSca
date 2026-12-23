@@ -2482,4 +2482,14 @@ for(const left of [false,true]){
  E.cast(s,0,sp.id,null,null,{x:2});while(s.stack.length)both(s);
  assert.ok(!s.players[1].field.includes(a),'indestructible cheap one dies');assert.ok(s.players[1].field.includes(b),'big one lives');
 }
+// Equip paid with life (once each turn) or by sacrificing a creature. (2026-12-23)
+{
+ const gs={name:'Greatsword Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +3/+0.\nChaosbringer — Equip—Pay 3 life. Activate only once each turn.'};auto(gs);
+ const s=table(),x=s.players[0],eq=put(s,0,gs),a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1)),life=x.life;
+ E.activate(s,0,eq.id,0,a.id);while(s.stack.length)both(s);assert.equal(eq.attachedTo,a.id);assert.equal(x.life,life-3);assert.equal(E.pw(a),4);
+ assert.throws(()=>E.activate(s,0,eq.id,0,b.id));
+ const dt={name:'Tools Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +1/+1.\nEquip—Sacrifice a creature.'};auto(dt);
+ const t2=table(),e2=put(t2,0,dt),c=put(t2,0,creature('C','{1}',2,2)),d=put(t2,0,creature('D','{1}',1,1));
+ E.activate(t2,0,e2.id,0,c.id,null,d.id);while(t2.stack.length)both(t2);assert.ok(!t2.players[0].field.includes(d));assert.equal(e2.attachedTo,c.id);
+}
 console.log('deck-lab standard batch ok');
