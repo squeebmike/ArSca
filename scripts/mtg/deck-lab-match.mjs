@@ -711,6 +711,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^at the beginning of your next upkeep, discard (a|one|two|three|\d+) cards? at random$/i.exec(t))return {e:{t:'delayDiscard',n:num(m[1])}};
   // Ayli, Eternal Pilgrim: "You gain life equal to the sacrificed creature's toughness." (set when the cost is paid) (2026-12-23)
   if(m=/^you gain life equal to the sacrificed creature['’]s (power|toughness)$/i.exec(t))return {e:{t:'sacLife',stat:m[1].toLowerCase()}};
+  // Wan Shi Tong, Librarian: "draw half X cards, rounded down" (2026-12-23)
+  if(/^(?:then )?draw half X cards, rounded down$/i.test(t)||/^(?:then )?draw half 999999 cards, rounded down$/i.test(t))return {e:{t:'draw',n:XMARK,halfDown:true}};
   // Iron Hills Blacksmith: "create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" (2026-12-23)
   if(m=/^create (a|an|one|two) colorless Equipment artifact tokens? named ([\w'’ -]+?) with "([^"]+)" and equip (\{\d+\})$/i.exec(t)){
    const token={t:'tokens',n:num(m[1]),name:m[2],named:m[2],types:'Equipment',tapped:false,legendary:false,baseType:'Artifact',color:'colorless',
@@ -3368,7 +3370,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  const SIMPLE_COST=/^(?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRG]|(?:[WUBRG]\/)?[WUBRG]\/P|2\/[WUBRG])\})*$/;
  const XMARK=999999,COUNT=9998,payable=cost=>SIMPLE_COST.test(String(cost).replaceAll('{X}','{0}'));
  const countFields=['n','p','q','unless','counters','maxMV','exactMV','life','mvMax'];
- function xify(list,X){return (list||[]).map(e=>{if(e.spentX)return e;const o={...e};if(o.effect)o.effect=xify([o.effect],X)[0];if(o.pow2&&o.n===XMARK){o.n=2**Math.min(X,12);delete o.pow2;}for(const k of countFields)if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*(o.halfUp&&k==='n'?Math.ceil(X/2):X);else if(Math.abs(o[k])===2*XMARK)o[k]=Math.sign(o[k])*2*X;if(o.effects)o.effects=xify(o.effects,X);if(o.otherwise)o.otherwise=xify(o.otherwise,X);if(o.counters&&typeof o.counters==='object')o.counters=Object.fromEntries(Object.entries(o.counters).map(([k,n])=>[k,n===XMARK?X:n===2*XMARK?2*X:n]));if(o.reward)o.reward={...o.reward,effects:xify(o.reward.effects,X)};if(o.decline)o.decline=xify(o.decline,X);return o;});}
+ function xify(list,X){return (list||[]).map(e=>{if(e.spentX)return e;const o={...e};if(o.effect)o.effect=xify([o.effect],X)[0];if(o.pow2&&o.n===XMARK){o.n=2**Math.min(X,12);delete o.pow2;}for(const k of countFields)if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*(o.halfUp&&k==='n'?Math.ceil(X/2):o.halfDown&&k==='n'?Math.floor(X/2):X);else if(Math.abs(o[k])===2*XMARK)o[k]=Math.sign(o[k])*2*X;if(o.effects)o.effects=xify(o.effects,X);if(o.otherwise)o.otherwise=xify(o.otherwise,X);if(o.counters&&typeof o.counters==='object')o.counters=Object.fromEntries(Object.entries(o.counters).map(([k,n])=>[k,n===XMARK?X:n===2*XMARK?2*X:n]));if(o.reward)o.reward={...o.reward,effects:xify(o.reward.effects,X)};if(o.decline)o.decline=xify(o.decline,X);return o;});}
  // LORDS / ANTHEMS: "Creatures you control get +1/+1.", "Other Elf creatures you control get +1/+1.", "Other Cats you
  // control get +1/+1.", "Other creatures you control have trample." -> {other, type, p, q, kw}.
  function grantedProgram(text){
@@ -4863,6 +4865,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const names=[...printed.matchAll(tokenName)].map(match=>match[2]);
   if(names.length){let i=0;text=text.replace(tokenName,(_,prefix)=>prefix+names[i++]);}
   // Team cards ("Bebop & Rocksteady") use plural verbs for themselves (2026-12-16).
+  text=text.replace(/(^|, |— )CARDNAME get ([+-]\d+\/[+-]\d+)/gm,'$1CARDNAME gets $2');// The Neutrinos (2026-12-23)
+  text=text.replace(/\byou may sacrifice a token or a land\b/g,'you may sacrifice a token or land');// West Wind Avatar (2026-12-23)
   text=text.replace(/\b(When(?:ever)? CARDNAME) attack or block\b/g,'$1 attacks or blocks').replace(/\b(When(?:ever)? CARDNAME) (enter|attack|deal|leave)(?= |,)/g,'$1 $2s').replace(/\b(When(?:ever)? CARDNAME) die,/g,'$1 dies,')
    .replace(/^(Whenever (?:you sacrifice [^,\n]+?|(?:another|an?|one or more)\b[^,\n]*?(?:leaves? the battlefield|dies|die))) during your turn, (?!if )/gm,"$1, if it's your turn, ");
   // Character cards say "he"/"she"/"him"/"her" for themselves (2026-12-15); players are always "they".

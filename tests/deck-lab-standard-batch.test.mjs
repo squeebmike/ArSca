@@ -2689,4 +2689,11 @@ for(const left of [false,true]){
  const c=put(s,0,ay),wall=put(s,0,creature('Wall','{1}',0,5));const life=x.life;E.activate(s,0,c.id,0,null,null,wall.id);while(s.stack.length)both(s);
  assert.equal(x.life,life+5);assert.ok(!x.field.includes(wall));
 }
+// West Wind Avatar: may sacrifice a token or a land to gain 3 life. (2026-12-23)
+{
+ const ww=creature('Wind Test','{0}',5,5,'Whenever this creature enters or attacks, you may sacrifice a token or a land. If you do, you gain 3 life.');auto(ww);
+ const s=table(),x=s.players[0];const land=put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'});
+ const life=x.life,sp=put(s,0,ww,'hand');E.cast(s,0,sp.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(land.id)?[land.id]:['accept']);else both(s);}
+ assert.equal(x.life,life+3);assert.ok(!x.field.includes(land));
+}
 console.log('deck-lab standard batch ok');
