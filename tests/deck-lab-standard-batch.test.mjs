@@ -2855,4 +2855,12 @@ for(const left of [false,true]){
  const w=put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});ally.sick=false;bear.sick=false;E.check(s);
  assert.ok(E.manaColors(w).includes('U'));assert.ok(E.manaColors(ally).includes('B'));assert.equal(E.manaColors(bear).length,0);
 }
+// Fetch Quest / Bind to Life: mill seven, then put a matching card from among them onto the battlefield. (2026-12-23)
+{
+ const fq={name:'Fetch Test',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Mill seven cards. Then put a creature, enchantment, or land card from among the milled cards onto the battlefield.'};auto(fq);
+ const s=table(),x=s.players[0];x.library=[];for(let k=0;k<5;k++)put(s,0,{name:'Note'+k,type_line:'Instant',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'library');
+ put(s,0,creature('Big Beast','{5}',5,5),'library');put(s,0,creature('Small','{1}',1,1),'library');put(s,0,creature('Deep','{7}',7,7),'library');
+ const sp=put(s,0,fq,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.ok(x.field.some(c=>c.name==='Big Beast'));assert.ok(!x.field.some(c=>c.name==='Deep'));assert.equal(x.graveyard.filter(c=>/Note|Small/.test(c.name)).length,6);
+}
 console.log('deck-lab standard batch ok');

@@ -3052,6 +3052,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r&&!r.target)return {target:null,effects:[{t:'sacrificeOrDiscard',spec:JSON.parse(spec.slice(12)),
     reward:{...r,text:chooseDiscard[3]},reflexive:/^when$/i.test(chooseDiscard[2])}]};
   }
+  // Bind to Life / Fetch Quest: "Mill seven cards. Then put a creature card from among them onto the battlefield." (2026-12-23)
+  {const mp=/^Mill (seven|\d+) cards\. Then put an? ((?:(?:creature|enchantment|land|artifact),? )+(?:or (?:creature|enchantment|land|artifact) )?)card from among (?:them|the milled cards) onto the battlefield\.?$/i.exec(text);
+   if(mp)return {target:null,effects:[{t:'millPut',n:num(mp[1]),types:mp[2].match(/creature|enchantment|land|artifact/gi).map(k=>k.toLowerCase())}]};}
   // Aegis Sculptor: "You may exile two cards from your graveyard. If you do, ..." (2026-12-23)
   const gyExile=/^You may exile (two|three|four|five) cards from your graveyard\. If you do, (.+)$/i.exec(text);
   if(gyExile){const r=effects(gyExile[2]);if(r&&!r.target)return {target:null,effects:[{t:'gyExileOffer',n:{two:2,three:3,four:4,five:5}[gyExile[1].toLowerCase()],reward:r.effects}]};}
@@ -13240,6 +13243,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }
+   if(e.t==='millPut'){const x=s.players[p],milled=mill(s,p,e.n),ok=c=>e.types.some(k=>new RegExp('\\b'+k+'\\b','i').test(c.type_line||''));
+    const pool=milled.filter(c=>x.graveyard.includes(c)&&ok(c)).sort((a,b)=>(b.cmc||0)-(a.cmc||0));
+    if(pool.length){const [c]=removeFromGraveyard(s,x,[pool[0]]);if(c){if(c.owner==null)c.owner=p;c.tapped=false;c.sick=true;x.field.push(c);log(s,c.name+' is put onto the battlefield.');enterGroup(s,p,[c]);}}continue;}
    if(e.t==='returnGyLand'){const x=s.players[p],lands=x.graveyard.filter(c=>isLand(c));if(lands.length){const pick=lands.slice().sort((a,b)=>manaColors(b).length-manaColors(a).length)[0];
     const [c]=removeFromGraveyard(s,x,[pick]);if(c){if(c.owner==null)c.owner=p;c.tapped=!!e.tapped;c.sick=false;x.field.push(c);log(s,c.name+' returns to the battlefield'+(e.tapped?' tapped.':'.'));enterGroup(s,p,[c]);}}continue;}
    if(e.t==='selfNeededColor'){const have=new Set(s.players[p].field.filter(f=>f.id!==source.id).flatMap(f=>cardColors(f)));const k=ANY_COLOR.find(k=>!have.has(k))||'W';changeColors(s,source.id,{kw:[]},[k]);log(s,source.name+' becomes '+({W:'white',U:'blue',B:'black',R:'red',G:'green'})[k]+'.');continue;}
