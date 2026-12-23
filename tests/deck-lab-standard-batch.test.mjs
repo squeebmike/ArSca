@@ -4374,4 +4374,19 @@ for(const delirium of [false,true]){
  assert.ok(y.exile.includes(theirs));assert.ok(x.graveyard.includes(mine));
  assert.equal(x.field.filter(c=>c.token&&/Wolf/.test(c.type_line||c.name)).length,1);
 }
+// Anthropede: "you may discard a card or pay {2}. When you do, destroy target Room." Declining the payment offers the discard. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<4;i++)put(s,0,forest);
+ const room=put(s,1,{name:'Test Room',type_line:'Enchantment — Room',mana_cost:'{1}',oracle_text:'Test door text.'});
+ const ant=put(s,0,creature('Anthropede','{0}',3,4,'Reach\nWhen this creature enters, you may discard a card or pay {2}. When you do, destroy target Room.','Creature — Insect'),'hand');
+ const junk=put(s,0,creature('Junk','{9}',1,1),'hand');
+ E.cast(s,0,ant.id);
+ for(let i=0;i<12&&(s.stack.length||s.pending);i++){
+  if(s.pending?.mode==='payOffer')E.lookDone(s,0,[]);
+  else if(s.pending?.kind==='look')E.lookDone(s,0,s.pending.ids.includes(junk.id)?[junk.id]:[]);
+  else if(s.pending?.kind==='target')E.targetDone(s,0,room.id);
+  else both(s);}
+ assert.ok(x.graveyard.includes(junk));assert.ok(y.graveyard.includes(room));
+}
 console.log('deck-lab standard batch ok');

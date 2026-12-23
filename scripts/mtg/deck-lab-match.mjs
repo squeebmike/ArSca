@@ -3325,6 +3325,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const mana=effect(manaThen[1]),rest=effects(manaThen[2]);
    if(mana?.e.t==='addMana'&&rest&&!rest.target)return {target:null,effects:[mana.e,...rest.effects]};
   }
+  // Anthropede: "You may discard a card or pay {N}. When you do, ..." offers the payment first, then the discard if declined (2026-12-23).
+  {const dp=/^You may discard a card or pay (\{[^.]+\})\. (When|If) you do, (.+)$/i.exec(text);
+   if(dp){const pay=effects('You may pay '+dp[1]+'. '+dp[2]+' you do, '+dp[3]),dis=effects('You may discard a card. '+dp[2]+' you do, '+dp[3]);
+    if(pay?.effects.length===1&&pay.effects[0].t==='payOffer'&&dis?.effects.length===1&&dis.effects[0].t==='offer')
+     return {...pay,effects:[{...pay.effects[0],decline:[...(pay.effects[0].decline||[]),dis.effects[0]]}]};}}
   const actionTrigger=/^(.+?)\. When you do, (?:if (it has (?:\w+|\d+) or more [a-z-]+ counters on it), )?(.+)$/i.exec(text);
   if(actionTrigger){
    const base=effects(actionTrigger[1]),cond=actionTrigger[2]&&readCondition(actionTrigger[2].replace(/^it has/i,'CARDNAME has'));
