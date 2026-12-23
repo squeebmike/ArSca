@@ -3724,4 +3724,15 @@ for(const kind of ['creature','land']){
  for(let k=0;k<8&&(s.pending||s.stack.length);k++){if(s.pending?.kind==='target')E.targetDone(s,0,lf.id);else both(s);}
  assert.equal(lf.counters?.['+1/+1'],1,kind);
 }
+// Quick Draw: +1/+1 and first strike to yours; opposing creatures lose first strike and double strike. (2026-12-23)
+{
+ const s=table();
+ const mine=put(s,0,creature('Gunslinger','{1}',2,2));
+ const foe=put(s,1,creature('Duelist','{1}',2,2,'Double strike'));
+ const q=put(s,0,{name:'Quick Draw',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature you control gets +1/+1 and gains first strike until end of turn. Creatures target opponent controls lose first strike and double strike until end of turn.'},'hand');
+ assert.ok(E.has(foe,'double strike'));
+ E.cast(s,0,q.id,mine.id);while(s.stack.length)both(s);
+ assert.ok(E.has(mine,'first strike'));assert.equal(E.pw(mine),3);
+ assert.ok(!E.has(foe,'double strike'),'the Duelist loses double strike');
+}
 console.log('deck-lab standard batch ok');

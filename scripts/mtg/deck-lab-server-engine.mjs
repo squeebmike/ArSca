@@ -375,6 +375,11 @@ export function createDeckLabServerEngine(){
    const choices=[m[1],m[2],m[3]].map(k=>k.toLowerCase());
    if(choices.every(k=>k==='+1/+1'||kwList(k)?.length===1))return {e:{t:'chooseKeyword',self:true,counters:true,choices}};
   }
+  // Quick Draw: "Creatures target opponent controls lose first strike and double strike until end of turn" (2026-12-23).
+  // With one opponent, "target opponent" is each opponent.
+  if(m=/^creatures (?:target opponent controls|your opponents control) lose (.+?) until end of turn$/i.exec(t)){
+   const lose=kwList(m[1].replace(/ and /g,', '));if(lose?.length)return {e:{t:'loseKwTeam',lose}};
+  }
   if(m=/^(CARDNAME|(?:another )?target .+?) gains your choice of (.+) until end of turn$/i.exec(t)){
    const words=m[2].split(/,? or |, /),choices=words.map(kwList),self=m[1]==='CARDNAME',
     target=self?null:permanentTarget(m[1].replace(/\btarget /i,''));
@@ -11670,6 +11675,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='nthResolve'){const me=onField(s,source.id)||source,key='res'+e.k,prev=me[key]?.turn===s.turn?me[key].n:0;me[key]={turn:s.turn,n:prev+1};if(prev+1===e.n){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
+   if(e.t==='loseKwTeam'){for(const [i,x] of s.players.entries())if(i!==p)for(const c of x.field.filter(isCreature))c.tempLost=[...(c.tempLost||[]),...e.lose];log(s,'Opposing creatures lose '+e.lose.join(', ')+' until end of turn.');continue;}
    if(e.t==='loseKwSelf'){const me=onField(s,source.id);if(me){me.tempLost=[...(me.tempLost||[]),...e.lose];me.tempKw=[...(me.tempKw||[]),...e.gain];log(s,me.name+' loses '+e.lose.join(', ')+(e.gain.length?' and gains '+e.gain.join(', '):'')+' until end of turn.');}continue;}
    if(e.t==='extraCombat'){
     const steps=Array.from({length:e.n||1},()=>({phase:'begin-combat',landsOnly:!!e.landsOnly}));
