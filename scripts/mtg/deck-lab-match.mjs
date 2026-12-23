@@ -4962,7 +4962,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Increment'&&p.increment||k==='Opus'&&p.hooks?.some(h=>h.on==='opus')||
     k==='Harmonize'&&p.harmonize||
     k==='Mayhem'&&p.mayhem!=null||
-    k==='Forage'&&(p.forageEvents?.length||p.hooks?.some(h=>h.on==='foraged')||p.abilities?.some(a=>a.forage))||
+    k==='Forage'&&(p.forageEvents?.length||p.additionalPayment?.action==='sacrifice'&&p.additionalPayment.noun==='Food'||p.hooks?.some(h=>h.on==='foraged')||p.abilities?.some(a=>a.forage))||
     k==='Behold'&&(p.behold||p.beheldArrival||p.additionalPayment?.action==='behold')||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
@@ -6103,7 +6103,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     extra.beholdReturn=true;return false;
    }
    if(mm=/^As an additional cost to cast CARDNAME, (.+)\.$/.exec(l)){
-    const choice=mm[1],lastPay=/^(discard|sacrifice) an? (.+?) or pay ((?:\{[0-9WUBRGC]+\})+)$/.exec(choice),
+    // Feed the Cycle (2026-12-23). Approximation: forage is offered as "sacrifice a Food" only.
+    const choice=mm[1].replace(/^forage or pay ((?:\{[0-9WUBRGC]+\})+)$/,'sacrifice a Food or pay $1'),lastPay=/^(discard|sacrifice) an? (.+?) or pay ((?:\{[0-9WUBRGC]+\})+)$/.exec(choice),
      firstPay=/^pay ((?:\{[0-9WUBRGC]+\})+) or (discard|sacrifice) an? (.+)$/.exec(choice),
      returning=/^return an? (.+?) to its owner['’]s hand$/.exec(choice);
     const payment=lastPay?[lastPay[1],lastPay[2],lastPay[3]]:firstPay?[firstPay[2],firstPay[3],firstPay[1]]:returning?['return',returning[1],null]:null;

@@ -4254,4 +4254,17 @@ for(const delirium of [false,true]){
  E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.ok(x.graveyard.includes(a)&&y.graveyard.includes(b));assert.equal(y.library.length,5);assert.equal(x.library.length,mine);
 }
+// Feed the Cycle: as an additional cost, pay {B} (or sacrifice a Food, standing in for forage). (2026-12-23)
+{
+ const text='As an additional cost to cast this spell, forage or pay {B}. (To forage, exile three cards from your graveyard or sacrifice a Food.)\nDestroy target creature or planeswalker.';
+ const s=table(),y=s.players[1];
+ for(let i=0;i<3;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ const foe=put(s,1,creature('Foe','{3}',3,3));
+ const sp=put(s,0,{name:'Feed the Cycle',type_line:'Instant',mana_cost:'{1}{B}',oracle_text:text},'hand');
+ E.cast(s,0,sp.id,foe.id,null,{extra:'pay-mana'});while(s.stack.length)both(s);
+ assert.ok(y.graveyard.includes(foe));
+ const s2=table();for(let i=0;i<2;i++)put(s2,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ const f2=put(s2,1,creature('Foe','{3}',3,3)),sp2=put(s2,0,{name:'Feed the Cycle',type_line:'Instant',mana_cost:'{1}{B}',oracle_text:text},'hand');
+ assert.throws(()=>E.cast(s2,0,sp2.id,f2.id,null,{extra:'pay-mana'}));
+}
 console.log('deck-lab standard batch ok');
