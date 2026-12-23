@@ -2413,4 +2413,11 @@ for(const left of [false,true]){
  const s=table(),bear=put(s,0,creature('Bear','{1}',2,2));put(s,0,rope,'field',{attachedTo:bear.id});E.check(s);
  assert.equal(E.pw(bear),3);assert.equal(E.tg(bear),4);assert.ok(E.has(bear,'reach')&&E.has(bear,'one-blocker'));
 }
+// Hunter's Blowgun: deathtouch on your turn, reach otherwise. (2026-12-23)
+{
+ const bg={name:'Blowgun Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +1/+1.\nEquipped creature has deathtouch during your turn. Otherwise, it has reach.\nEquip {2}'};auto(bg);
+ const s=table(),bear=put(s,0,creature('Bear','{1}',2,2));put(s,0,bg,'field',{attachedTo:bear.id});E.check(s);
+ assert.equal(E.pw(bear),3);assert.ok(E.has(bear,'deathtouch')&&!E.has(bear,'reach'));
+ s.active=1;E.check(s);assert.ok(E.has(bear,'reach')&&!E.has(bear,'deathtouch'));
+}
 console.log('deck-lab standard batch ok');

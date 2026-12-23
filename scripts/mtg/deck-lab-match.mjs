@@ -5719,6 +5719,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^(?:Vivid — )?CARDNAME costs \{(\d+)\} less to cast for each color among permanents you control\.$/.exec(l)){
     extra.less=[...(extra.less||[]),{n:Number(mm[1]),each:'permanent-colors'}];return false;
    }
+   // Hunter's Blowgun: "Equipped creature has deathtouch during your turn. Otherwise, it has reach." (2026-12-23)
+   if(mm=/^Equipped creature has ([a-z ,]+?) during your turn\. Otherwise, it has ([a-z ,]+?)\.$/.exec(l)){
+    const own=kwList(mm[1]),other=kwList(mm[2]);
+    if(own&&other){extra.ownTurnEquipBonus={p:0,q:0,kw:own};extra.offTurnEquipBonus={p:0,q:0,kw:other};return false;}
+   }
    if(mm=/^During your turn, (equipped creature .+)\.$/.exec(l)){
     const bonus=bonusLine(mm[1][0].toUpperCase()+mm[1].slice(1)+'.');
     if(bonus){extra.ownTurnEquipBonus=bonus;return false;}
@@ -7793,6 +7798,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const [l,L] of lords){if((L.spec?!matchesPermanent(s,c,L.spec):!isCreature(c))||L.opponents&&x.field.includes(l)||L.cond&&!meetsCondition(s,s.players.findIndex(seat=>seat.field.includes(l)),l,L.cond)||L.withTopColors&&!colorsOf(c).some(color=>colorsOf(x.library[0]).includes(color))||L.other&&l===c||L.counter&&!(c.counters?.[L.counter]>0)||L.color&&!colorsOf(c).includes(L.color)||L.colorless&&colorsOf(c).length||L.type&&!(L.includeSelf&&l===c)&&!(L.type==='*chosen'?l.chosenType&&subtype(c,l.chosenType):L.type==='*color'?l.chosenColor&&colorsOf(c).includes(l.chosenColor):subtype(c,L.type))||L.withKw&&!(support(c).kw||[]).includes(L.withKw)&&!(c.tempKw||[]).includes(L.withKw))continue;{const k=L.per?(l.counters?.[L.per]||0):L.count?countOf(s,s.players.find(seat=>seat.field.includes(l)),L.count,l):1;p+=L.p*k;q+=L.q*k;}kw.push(...L.kw);}const me=isCreature(c)&&support(c).self;if(me&&(me.life===null||x.life>=me.life)&&(!me.gy||x.graveyard.length>=me.gy)&&(!me.turn||s.players[s.active]===x)){p+=me.p;q+=me.q;kw.push(...me.kw);}for(const stat of support(c).conditionalStats||[])if(meetsCondition(s,s.players.indexOf(x),c,stat.cond)){p+=stat.p;q+=stat.q;kw.push(...stat.kw);if(stat.types)(c.attachedSubtypes||=[]).push(...stat.types);if(stat.allTypes)c.attachedAllTypes=true;}const countBoost=isCreature(c)&&support(c).countBoost;if(countBoost){const n=Math.floor(countOf(s,x,countBoost.spec,c)/(countBoost.per||1));p+=countBoost.p*n;q+=countBoost.q*n;}const age=isCreature(c)&&support(c).perAgeStats;if(age){p+=age.p*(c.counters?.age||0);q+=age.q*(c.counters?.age||0);}const cd=isCreature(c)&&!c.copiedFixedStats&&support(c).cda;if(cd){const n=countOf(s,x,cd,c);c.cdaBase={p:n,q:cd.q?n+(cd.qAdd||0):0};}else delete c.cdaBase;c.sp=p;c.sq=q;c.skw=kw;c.lostKw=[...(c.tempLost||[]),...(c.timedBoosts||[]).flatMap(b=>b.lose||[])];}}
   for(const a of s.players[s.active].field){
    const bonus=a.attachedTo&&support(a).ownTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
+   if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
+  }
+  for(const [seat,y] of s.players.entries())if(seat!==s.active)for(const a of y.field){
+   const bonus=a.attachedTo&&support(a).offTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
   for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));}}
