@@ -1708,6 +1708,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Approximation: the new creature type is added; the other creature types are kept.
   {const bt=/^(.+?\.) Until end of turn, it gets ([+-]\d+)\/([+-]\d+) and becomes an? ([A-Z][a-z]+)\.$/.exec(text);
    if(bt){const r=effects(bt[1]);if(r&&typeof r.target==='string')return {...r,effects:[...r.effects,{t:'pump',p:Number(bt[2]),q:Number(bt[3]),kw:[]},{t:'addTemporarySubtype',type:bt[4],kw:[]}]};}}
+  // Audience with Trostani: "Create <token>, then draw cards equal to N." reads as two sentences (2026-12-23).
+  {const cd=/^(Create (?:a|an|one|two|three) [^".]+? tokens?), then (draw cards equal to .+)$/.exec(text);
+   if(cd){const r=effects(cd[1]+'. D'+cd[2].slice(1));if(r)return r;}}
   // Glacial Dragonhunt: "Draw a card, then you may discard a card. When you discard a nonland card this way, X" (2026-12-23).
   // Approximation: only a nonland card can be discarded (discarding a land does nothing anyway).
   {const gd=/^Draw a card, then you may discard a card\. When you discard a nonland card this way, (.+)$/.exec(text);

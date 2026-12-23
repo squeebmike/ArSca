@@ -3834,4 +3834,14 @@ for(const lessons of [false,true]){
  E.cast(s,0,e.id,null);while(s.stack.length)both(s);
  assert.equal(E.pw(foe),1);assert.ok(!foe.suspected);assert.ok(x.field.some(c=>/Clue/.test(c.name)));
 }
+// Audience with Trostani: a Plant, then draw for each differently named creature token. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{...creature('Soldier','{0}',1,1,'','Creature — Soldier'),token:true});
+ put(s,0,{...creature('Soldier','{0}',1,1,'','Creature — Soldier'),token:true});
+ const a=put(s,0,{name:'Audience with Trostani',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a 0/1 green Plant creature token, then draw cards equal to the number of differently named creature tokens you control.'},'hand');
+ const hand=x.hand.length;
+ E.cast(s,0,a.id,null);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand-1+2,'two Soldiers + new Plant: two names');
+}
 console.log('deck-lab standard batch ok');
