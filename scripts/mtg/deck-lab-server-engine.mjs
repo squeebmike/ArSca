@@ -1672,7 +1672,7 @@ export function createDeckLabServerEngine(){
  }
  function effects(text){
   // Asinine Antics (2026-12-23).
-  if(m=/^For each creature your opponents control, create an? (\w+) Role token attached to that creature\.?$/i.exec(text))return {target:null,effects:[{t:'roleEachOpp',role:m[1][0].toUpperCase()+m[1].slice(1).toLowerCase()}]};
+  {const rm=/^For each creature your opponents control, create an? (\w+) Role token attached to that creature\.?$/i.exec(text);if(rm)return {target:null,effects:[{t:'roleEachOpp',role:rm[1][0].toUpperCase()+rm[1].slice(1).toLowerCase()}]};}
   // Renet, Temporal Apprentice (2026-12-23).
   if(/^return each other nonland permanent that entered this turn to its owner['’]s hand\.?$/i.test(text))return {target:null,effects:[{t:'bounceEnteredTurn'}]};
   // Run Away Together: in a two-player game the two creatures are yours and an opponent's (2026-12-23).
