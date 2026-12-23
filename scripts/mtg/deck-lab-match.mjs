@@ -138,7 +138,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r)return {cond:requirement||null,sorcery,cost:cost||'',tap:!!tap,text:line,
     selectionCost:{action,zone,n,spec},...r};
   }
-  const m=/^((?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRG])\})*)(?:,? ?(\{T\}))?(?:,? ?Pay (\d+) life)?(,? ?(?:Sacrifice|Exile) CARDNAME)?(?:,? ?Sacrifice (an?|another) (creature|artifact|enchantment|land|permanent|token|Food))?: (.+)$/.exec(line);if(!m||!m[1]&&!m[2]&&!m[3]&&!m[4]&&!m[5])return null;
+  const m=/^((?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRG])\})*)(?:,? ?(\{T\}))?(?:,? ?Pay (\d+) life)?(,? ?(?:Sacrifice|Exile) CARDNAME)?(?:,? ?Sacrifice (an?|another) (creature|artifact|enchantment|land|permanent|token|Food|suspected creature))?: (.+)$/.exec(line);if(!m||!m[1]&&!m[2]&&!m[3]&&!m[4]&&!m[5])return null;
   const body=m[4]?m[7].replace(/^It deals /,'CARDNAME deals '):m[7];
   const rider=m[5]&&/^(.+?\.) If (the sacrificed creature was suspected|a[n]? [\w'-]+ was sacrificed this way|you sacrificed a[n]? [\w'-]+ this way), (.+)$/i.exec(body);
   const r=effects(rider?rider[1]:body);
@@ -7494,6 +7494,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^basic land types among lands you control$/i.test(t))return {measure:'domain'};
   if(/^cards? in your hand$/i.test(t))return {measure:'own-hand'};
   if(/^your speed$/i.test(t))return {measure:'speed'};
+  {const fg=/^graveyard with (seven|\d+) or more cards in it$/i.exec(t);if(fg)return {measure:'full-graveyards',n:num(fg[1])};}
   if(/^experience counters you have$/i.test(t))return {measure:'player-counter',key:'experience'};
   if(/^(?:the amount of )?\{E\} you have$/i.test(t))return {measure:'player-counter',key:'energy'};
   if(/^noncreature,? nonland cards? in your graveyard$/i.test(t))return {measure:'grave-card-spec',spec:cardSpec('noncreature nonland cards')};
@@ -7624,6 +7625,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function countOf(s,x,sp,source){
   if(sp.measure==='own-hand')return x.hand.length;
   if(sp.measure==='speed')return x.speed||0;
+  if(sp.measure==='full-graveyards')return s.players.filter(y=>y.graveyard.length>=sp.n).length;
   if(sp.measure==='named-creatures')return x.field.filter(c=>isCreature(c)&&!c.faceDown&&
    permanentName(c)===(sp.name==='CARDNAME'?source.name:sp.name)&&
    (!sp.other||fieldOccurrence(c.id,c.entrySerial)!==(source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial)))).length;
@@ -14759,7 +14761,7 @@ s.thatPlayer=dp;if(s.result)break;
   if(a.target&&!hasTargets(s,p,{...c,source:c.id,abilityProfile:{target:a.target}}))return false;if(a.forage&&!forageFoods(s,p).length&&x.graveyard.length<3||a.selectionCost&&selectionCostCards(s,p,c,a).length<a.selectionCost.n||a.sacKind&&!sacCandidates(x,c,a).length||a.tapHelper&&!tapHelpers(x,c).length||a.evidenceN&&!evidencePlan(s,p,c,a.evidenceN)||a.craft&&craftMaterials(x,c,a.craft).length<a.craft.n)return false;return !!payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a,a.minX||0));}
  // "Sacrifice a creature:" costs (Ashnod's Altar, Viscera Seer, Goblin Bombardment...). The player picks which one;
  // left to the engine it's the least valuable: tokens first, then the cheapest.
- const SAC_KIND={nonland:c=>!isLand(c),creature:isCreature,artifact:c=>permIs(c,['artifact']),enchantment:c=>permIs(c,['enchantment']),permanent:()=>true,land:c=>isLand(c),token:c=>!!c.token,food:c=>/\bFood\b/.test(String(c.type_line||c.name||''))};
+ const SAC_KIND={'suspected creature':c=>isCreature(c)&&!!c.suspected,nonland:c=>!isLand(c),creature:isCreature,artifact:c=>permIs(c,['artifact']),enchantment:c=>permIs(c,['enchantment']),permanent:()=>true,land:c=>isLand(c),token:c=>!!c.token,food:c=>/\bFood\b/.test(String(c.type_line||c.name||''))};
  function counterPaymentChoices(x,source,cost){
   const cards=cost.team?x.field.filter(card=>permIs(card,[cost.team])):[source];
   if(!cost.same)return counterChoices(cards,cost.kind,cost.n);

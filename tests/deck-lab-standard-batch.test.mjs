@@ -2498,4 +2498,18 @@ for(const left of [false,true]){
  const s=table(),eq=put(s,0,bf),a=put(s,0,creature('A','{1}',1,1)),h=put(s,0,creature('H','{1}',1,1),'hand');
  E.activate(s,0,eq.id,1,a.id,null,[h.id]);while(s.stack.length)both(s);assert.equal(eq.attachedTo,a.id);assert.ok(s.players[0].graveyard.includes(h));
 }
+// Rune-Brand Juggler: sacrifice a suspected creature as a cost. (2026-12-23)
+{
+ const rj=creature('Juggler Test','{0}',3,3,'{0}, Sacrifice a suspected creature: Target creature gets -5/-5 until end of turn.');auto(rj);
+ const s=table(),j=put(s,0,rj),sus=put(s,0,creature('Sus','{1}',1,1)),foe=put(s,1,creature('Foe','{1}',4,4));
+ assert.throws(()=>E.activate(s,0,j.id,0,foe.id));sus.suspected=true;
+ E.activate(s,0,j.id,0,foe.id);while(s.stack.length)both(s);assert.ok(!s.players[0].field.includes(sus));assert.ok(!s.players[1].field.includes(foe));
+}
+// Master's Councillors: +2/+0 for each graveyard with seven or more cards. (2026-12-23)
+{
+ const mc=creature('Councillors Test','{0}',2,4,'This creature gets +2/+0 for each graveyard with seven or more cards in it.');auto(mc);
+ const s=table(),c=put(s,0,mc);E.check(s);assert.equal(E.pw(c),2);
+ for(let k=0;k<7;k++){put(s,0,creature('G'+k,'{1}',1,1),'graveyard');put(s,1,creature('H'+k,'{1}',1,1),'graveyard');}
+ E.check(s);assert.equal(E.pw(c),6);
+}
 console.log('deck-lab standard batch ok');
