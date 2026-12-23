@@ -5827,6 +5827,10 @@ export function createDeckLabServerEngine(){
     const types=mm[2].split(/ and | or /);
     extra.less=[...(extra.less||[]),{n:Number(mm[1]),count:{zone:'graveyard',types,any:types.length>1}}];return false;
    }
+   // Huskburster Swarm (2026-12-23). Approximation: exile counts cards in your exile pile.
+   if(mm=/^CARDNAME costs \{(\d+)\} less to cast for each creature card you own in exile and in your graveyard\.$/.exec(l)){
+    extra.less=[...(extra.less||[]),{n:Number(mm[1]),count:{measure:'sum',parts:[{zone:'graveyard',types:['creature']},{zone:'exile',types:['creature']}]}}];return false;
+   }
    if(mm=/^CARDNAME costs \{(\d+)\} less to cast for each \{E\} you have\.$/.exec(l)){
     extra.less=[...(extra.less||[]),{n:Number(mm[1]),count:{measure:'player-counter',key:'energy'}}];return false;
    }
@@ -8227,7 +8231,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='age')return 1+2*(source.counters?.age||0);
   if(sp.measure==='maxCreatureMV')return Math.max(0,...x.field.filter(isCreature).map(c=>Number(c.cmc??manaValueOfCost(costOf(c)))));
   const is=c=>{if(sp.nonland&&isLand(c)||sp.other&&c===source||sp.color&&!colorsOf(c).includes(sp.color)||sp.colorless&&colorsOf(c).length)return false;if(!sp.types.length)return true;const tl=sp.zone==='field'&&c.card_faces?.[c.face||0]?.type_line||String(c.type_line||'').split(' // ').slice(0,c.layout==='split'?2:1).join(' ');const hit=k=>k==='creature'&&x.field.includes(c)?isCreature(c):new RegExp('\\b'+k+'\\b','i').test(tl);return sp.adventure&&(c.layout==='adventure'||(c.card_faces||[]).some(face=>/\bAdventure\b/.test(face.type_line||'')))||(sp.any?sp.types.some(hit):sp.types.every(hit));};
-  const pool=sp.zone==='field'?x.field:sp.zone==='graveyard'?x.graveyard:sp.zone==='hand'?x.hand:s.players.filter(o=>o!==x).flatMap(o=>o.graveyard);return pool.filter(is).length;}
+  const pool=sp.zone==='field'?x.field:sp.zone==='graveyard'?x.graveyard:sp.zone==='hand'?x.hand:sp.zone==='exile'?(x.exile||[]):s.players.filter(o=>o!==x).flatMap(o=>o.graveyard);return pool.filter(is).length;}
  const detainManaValue=c=>c.roomDoors!=null?manaValueOfCost(roomCosts(c)):Number(c.face&&c.layout==='modal_dfc'?manaValueOfCost(costOf(c)):c.cmc??manaValueOfCost(costOf(c)));
  function attachmentForms(s,field){
   const formed=[],conditional=[],lifeBased=[];

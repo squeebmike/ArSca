@@ -4008,4 +4008,16 @@ for(const delirium of [false,true]){
  const a=put(s,0,adv,'exile');a.onAdventure=true;
  E.check(s);assert.ok(E.has(g,'haste'));
 }
+// Huskburster Swarm: {1} less for each creature card you own in exile and in your graveyard. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<2;i++)put(s,0,forest);
+ for(let i=0;i<3;i++)put(s,0,creature('Dead'+i,'{1}',1,1),'graveyard');
+ for(let i=0;i<2;i++)put(s,0,creature('Gone'+i,'{1}',1,1),'exile');
+ put(s,0,{name:'Rock',type_line:'Sorcery',mana_cost:'{1}',oracle_text:''},'exile');
+ const h=put(s,0,creature('Huskburster Swarm','{7}{B}',6,6,'This spell costs {1} less to cast for each creature card you own in exile and in your graveyard.\nMenace, deathtouch','Creature — Elemental Insect'),'hand');
+ put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ E.cast(s,0,h.id,null);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(h));
+}
 console.log('deck-lab standard batch ok');
