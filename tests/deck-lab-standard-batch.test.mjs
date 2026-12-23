@@ -2668,4 +2668,18 @@ for(const left of [false,true]){
  for(let k=0;k<300&&s.active===1;k++)step();for(let k=0;k<300&&s.phase!=='main1';k++)step();
  assert.equal(x.graveyard.length,g+3);
 }
+// Digsite Conservator: exile up to four cards from a single graveyard. (2026-12-23)
+{
+ const dc=creature('Digsite Test','{0}',2,1,'Sacrifice this creature: Exile up to four target cards from a single graveyard. Activate only as a sorcery.');auto(dc);
+ const s=table(),y=s.players[1];const src=put(s,0,dc);const ids=[0,1,2,3].map(k=>put(s,1,creature('Dead'+k,'{1}',1,1),'graveyard').id);const keep=put(s,1,creature('Kept','{1}',1,1),'graveyard');
+ E.activate(s,0,src.id,0,ids);while(s.stack.length)both(s);
+ assert.equal(y.graveyard.length,1);assert.equal(y.graveyard[0].id,keep.id);assert.equal(y.exile.length,4);
+}
+// Krumar Initiate: {X}{B}, {T}, Pay X life: endure X (as counters). (2026-12-23)
+{
+ const ki=creature('Krumar Test','{0}',1,1,'{X}{B}, {T}, Pay X life: This creature endures X. Activate only as a sorcery.');auto(ki);
+ const s=table(),x=s.players[0];for(let k=0;k<3;k++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ const c=put(s,0,ki);c.sick=false;const life=x.life;E.activate(s,0,c.id,0,null,null,null,2);while(s.stack.length)both(s);
+ assert.equal(x.life,life-2);assert.equal(E.pw(c),3);
+}
 console.log('deck-lab standard batch ok');

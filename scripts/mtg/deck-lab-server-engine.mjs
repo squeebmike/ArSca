@@ -56,7 +56,7 @@ export function createDeckLabServerEngine(){
   line=line.replace(/^(?:Threshold|Delirium|Survival|Smear Campaign|Teleport|Astral Projection|Blow Up) — (?=\{)/,'');
   const variable=!xParsed&&/^([^:]*\{(?:X|999999)\}[^:]*): (.+)$/.exec(line);
   if(variable){
-   const ability=abilityLine(variable[1].replace(/\{X\}/g,'{'+XMARK+'}')+': '+variable[2].replace(/\bX\b/g,String(XMARK)),onceMana,true);
+   const ability=abilityLine(variable[1].replace(/\{X\}/g,'{'+XMARK+'}').replace(/\bPay X life\b/,'Pay '+XMARK+' life')+': '+variable[2].replace(/\bX\b/g,String(XMARK)),onceMana,true);
    if(!ability||String(JSON.stringify(ability.target)||'').includes(String(XMARK)))return null;
    return {...ability,cost:ability.cost.replaceAll('{'+XMARK+'}','{X}'),x:true,cond:requirement||ability.cond,sorcery:sorcery||ability.sorcery,text};
   }
@@ -1577,8 +1577,9 @@ export function createDeckLabServerEngine(){
    target='gy-own-'+(m[3]==='permanent'?'perm':m[3])+(m[4]?':mv<='+m[4]:'');
    return {target:Array(num(m[2])).fill((m[1]?'?':'')+target),effects:Array.from({length:num(m[2])},(_,slot)=>
     ({t:m[5]==='your hand'?'regrow':'reanimate',slot,tapped:m[5].endsWith(' tapped')}))};
-  }else if(/^exile up to two target cards from a single graveyard$/i.test(t)){
-   return {target:['?gy-any','?same-graveyard'],effects:[{t:'exileCard',slot:0},{t:'exileCard',slot:1}]};
+  }else if(m=/^exile up to (two|three|four) target cards from a single graveyard$/i.exec(t)){
+   // Digsite Conservator: up to four. (2026-12-23)
+   const n=num(m[1]);return {target:['?gy-any',...Array(n-1).fill('?same-graveyard')],effects:Array.from({length:n},(_,slot)=>({t:'exileCard',slot}))};
   }else{
    const many=/^((?:Destroy |Exile |Tap |Untap |Return |Put .+? on each of )?)(?:(up to) |(one|two|three) or )?(two|three|four|five|six|\d+) target (.+)$/i.exec(t);
    if(!many)return null;
@@ -4882,7 +4883,7 @@ export function createDeckLabServerEngine(){
   // Bargain / gift: optional extra costs that read like kicker (2026-12-10). Endure N: counters on itself.
   text=text.replace(/\bIf CARDNAME was bargained, /g,'If CARDNAME was kicked, ').replace(/\bif it was bargained, /g,'if it was kicked, ').replace(/\bIf the gift was promised, /g,'If CARDNAME was kicked, ').replace(/\bif the gift was promised, /g,'if it was kicked, ')
    .replace(/\b(CARDNAME|it) was cast using teamwork\b/g,'$1 was kicked')
-   .replace(/\b(?:CARDNAME|it) endures (\d+)\b/g,'put $1 +1/+1 counters on CARDNAME');
+   .replace(/\b(?:CARDNAME|it) endures (\d+|X)\b/g,'put $1 +1/+1 counters on CARDNAME');
   text=text.replace(/\. (If CARDNAME['’]s (?:prowl|mayhem) cost was paid, )/g,'.\n$1');
   // Flavor words before static abilities: "Intangibility — CARDNAME can't be blocked." (2026-12-16)
   text=text.replace(/^(\p{Lu}[\p{L}'’!-]*(?: [\p{L}'’!-]+){0,3}) — (?=CARDNAME (?:can['’]t be blocked|has |gets |can['’]t block)|During your turn, |Prevent all |Other creatures you control )/gmu,'');
@@ -14834,7 +14835,7 @@ s.thatPlayer=dp;if(s.result)break;
  function canActivate(s,p,c,i){const a=support(c).abilities?.[i],x=s.players[p];if(a?.byHand&&strictRules(s))return false;if(!activationAllowed(c,isManaAbility(a))||activationLocked(s,p,c))return false;if(!isManaAbility(a)&&splitSecondOnStack(s))return false;if(!a||s.result||s.pending||s.priority!==p||['opening','attack','block','discard'].includes(s.phase)||!x[a.zone||'field'].includes(c)||a.cond&&!meetsCondition(s,p,c,a.cond))return false;if(a.timing){const phase=s.phase;
    if(a.timing.startsWith('during your turn')&&s.active!==p||a.timing.includes('before attackers')&&!['upkeep','draw','main1','begin-combat'].includes(phase)||
     a.timing.startsWith('during an opponent')&&s.active===p||a.timing==='during combat'&&!['begin-combat','attack-priority','block-priority','first-strike-priority','end-combat'].includes(phase))return false;
-  }if(has(c,'cant-put-counters')&&(a.loyalty>0||a.putCounters&&Object.values(a.putCounters).some(n=>n>0)))return false;if('loyalty' in a&&(c.loyaltyTurn===s.turn||a.loyalty!==null&&(c.counters?.loyalty||0)+a.loyalty<0))return false;if(a.tap&&(c.tapped||isCreature(c)&&c.sick&&!has(c,'haste')))return false;if(a.sorcery&&!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length))return false;if(a.boast&&c.attackedTurn!==s.turn||a.once&&c.onceAb?.[i]===s.turn||a.exhaust&&c.exhaustUsed?.[a.text])return false;if(a.powerUp&&(c.powerUps?.[i]||0)>=1+x.field.filter(f=>support(f).powerUpExtra).length)return false;if((a.energy||0)>(x.energy||0)||a.life&&x.life<a.life||a.discardCost&&!x.hand.length||a.removeCounters&&(c.counters?.[a.removeCounters.kind]||0)<a.removeCounters.n)return false;if(a.counterCost&&counterPaymentChoices(x,c,a.counterCost).length<a.counterCost.n)return false;
+  }if(has(c,'cant-put-counters')&&(a.loyalty>0||a.putCounters&&Object.values(a.putCounters).some(n=>n>0)))return false;if('loyalty' in a&&(c.loyaltyTurn===s.turn||a.loyalty!==null&&(c.counters?.loyalty||0)+a.loyalty<0))return false;if(a.tap&&(c.tapped||isCreature(c)&&c.sick&&!has(c,'haste')))return false;if(a.sorcery&&!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length))return false;if(a.boast&&c.attackedTurn!==s.turn||a.once&&c.onceAb?.[i]===s.turn||a.exhaust&&c.exhaustUsed?.[a.text])return false;if(a.powerUp&&(c.powerUps?.[i]||0)>=1+x.field.filter(f=>support(f).powerUpExtra).length)return false;if((a.energy||0)>(x.energy||0)||a.life&&a.life!==XMARK&&x.life<a.life||a.discardCost&&!x.hand.length||a.removeCounters&&(c.counters?.[a.removeCounters.kind]||0)<a.removeCounters.n)return false;if(a.counterCost&&counterPaymentChoices(x,c,a.counterCost).length<a.counterCost.n)return false;
   if(a.target&&!hasTargets(s,p,{...c,source:c.id,abilityProfile:{target:a.target}}))return false;if(a.forage&&!forageFoods(s,p).length&&x.graveyard.length<3||a.selectionCost&&selectionCostCards(s,p,c,a).length<a.selectionCost.n||a.sacKind&&!sacCandidates(x,c,a).length||a.tapHelper&&!tapHelpers(x,c).length||a.evidenceN&&!evidencePlan(s,p,c,a.evidenceN)||a.craft&&craftMaterials(x,c,a.craft).length<a.craft.n)return false;return !!payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a,a.minX||0));}
  // "Sacrifice a creature:" costs (Ashnod's Altar, Viscera Seer, Goblin Bombardment...). The player picks which one;
  // left to the engine it's the least valuable: tokens first, then the cheapest.
@@ -14893,7 +14894,7 @@ s.thatPlayer=dp;if(s.result)break;
   let a=c&&Number.isInteger(i)&&i>=0&&support(c).abilities?.[i];
   if(!a||!canActivate(s,p,c,i))throw Error('That ability can’t be activated now.');
   if(a.x){
-   const max=maximumActivationX(s,p,c,a),min=a.minX||0;
+   const max=a.life===XMARK?Math.min(maximumActivationX(s,p,c,a),Math.max(0,s.players[p].life-1)):maximumActivationX(s,p,c,a),min=a.minX||0;
    if(paidX===null&&!(s.mode==='bot'&&p===1)){
     s.pending={kind:'look',mode:'activationX',controller:p,n:max,ids:Array.from({length:Math.max(0,max-min+1)},(_,n)=>String(n+min)),
      name:c.name+' · Choose X',activation:{id,i,target,selected,sacId}};
@@ -14901,7 +14902,7 @@ s.thatPlayer=dp;if(s.result)break;
    }
    paidX=paidX??max;
    if(!Number.isInteger(paidX)||paidX<min||paidX>max)throw Error('Choose an affordable value for X.');
-   a={...a,effects:xify(a.effects,paidX),...(a.loyaltyX?{loyalty:-paidX}:{}),
+   a={...a,effects:xify(a.effects,paidX),...(a.loyaltyX?{loyalty:-paidX}:{}),...(a.life===XMARK?{life:paidX}:{}),
     ...(a.removeCounters?.variable?{removeCounters:{...a.removeCounters,n:paidX}}:{})};
   }
   const helper=a.tapHelper?tapHelpers(x,c).find(f=>f.id===sacId):null;
