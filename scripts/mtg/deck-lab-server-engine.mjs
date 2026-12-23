@@ -31,6 +31,12 @@ export function createDeckLabServerEngine(){
    const cond=readCondition(ifDiscount[2]),ability=cond&&abilityLine(line.slice(0,ifDiscount.index+1),onceMana,xParsed);
    if(ability)return {...ability,condDiscount:{n:Number(ifDiscount[1]),cond},text};
   }
+  // Raft Security Officer (2026-12-23).
+  const tgtDiscount=/\. This ability costs \{(\d+)\} less to activate if it targets a creature with power (\d+) or less\.$/.exec(line);
+  if(tgtDiscount){
+   const ability=abilityLine(line.slice(0,tgtDiscount.index+1),onceMana,xParsed);
+   if(ability&&ability.target)return {...ability,targetDiscount:{n:Number(tgtDiscount[1]),power:Number(tgtDiscount[2])},text};
+  }
   const turnDiscount=/\. This ability costs \{(\d+)\} less to activate during your turn\.$/.exec(line);
   if(turnDiscount){
    const ability=abilityLine(line.slice(0,turnDiscount.index+1),onceMana,xParsed);
@@ -15368,8 +15374,8 @@ s.thatPlayer=dp;if(s.result)break;
  }
  // Ally ability discounts (2026-12-18): Forensic Gadgeteer, Mutagen Man, Agatha of the Vile Cauldron. Generic mana only;
  // with the "can't reduce ... to less than one mana" clause at least one mana stays.
- function activationCost(s,p,c,a,paidX=0){
-  const base=activationCostBase(s,p,c,a,paidX);let n=0,floor=false;
+ function activationCost(s,p,c,a,paidX=0,target){
+  const base=activationCostBase(s,p,c,a,paidX,target);let n=0,floor=false;
   for(const f of s.players[p]?.field||[]){const d=support(f).abilityLess;if(!d)continue;
    const types=sourceTypes(c);
    if(d.kind==='artifacts'&&/\bArtifact\b/.test(types)||d.kind==='artifact tokens'&&c.token&&/\bArtifact\b/.test(types)||d.kind==='creatures'&&isCreature(c)||d.kind==='lands'&&isLand(c)){
@@ -15380,8 +15386,12 @@ s.thatPlayer=dp;if(s.result)break;
   if(floor)n=Math.min(n,Math.max(0,total-1));
   return lessGeneric(base,n);
  }
- function activationCostBase(s,p,c,a,paidX=0){
+ function activationCostBase(s,p,c,a,paidX=0,target){
   const printed=String(a.cost||'').replaceAll('{X}','{'+paidX+'}').replace('{waterbend:X}','{waterbend:'+paidX+'}');
+  // Before a target is chosen, assume the discount when some creature could get it.
+  if(a.targetDiscount){const small=f=>f&&isCreature(f)&&pw(f)<=a.targetDiscount.power;
+   const t=target!=null?onField(s,target):null;
+   return (target!=null?small(t):s.players.some(y=>y.field.some(small)))?lessGeneric(printed,a.targetDiscount.n):printed;}
   if(a.turnDiscount&&s.active===p)return lessGeneric(printed,a.turnDiscount);
   if(a.condDiscount)return meetsCondition(s,p,c,a.condDiscount.cond)?lessGeneric(printed,a.condDiscount.n):printed;
   if(a.discount)return lessGeneric(printed,a.discount.n*countOf(s,s.players[p],a.discount.count,c));
@@ -15571,7 +15581,7 @@ s.thatPlayer=dp;if(s.result)break;
     subtype(victim,bonus.kind);
    if(earns)ab.abilityProfile.effects=[...(bonus.replace?[]:ab.abilityProfile.effects),...bonus.effects];
   }
-  const pay=payment({field:x.field.filter(f=>(!a.tap||f.id!==c.id)&&(f!==victim||!sacForMana(f))&&(f.id!==foragePay||!sacForMana(f))&&!(required.includes(f.id)&&(choose.action==='tap'||sacForMana(f)))),pool:x.pool},activationCost(s,p,c,a,paidX??0),selected);if(!pay)throw Error('Not enough untapped lands for that ability.');if(a.once)c.onceAb={...(c.onceAb||{}),[i]:s.turn};if(a.exhaust)c.exhaustUsed={...(c.exhaustUsed||{}),[a.text]:true};if(a.powerUp)c.powerUps={...(c.powerUps||{}),[i]:(c.powerUps?.[i]||0)+1};spend(s,x,pay);if(a.energy)x.energy-=a.energy;if(evidence)exileEvidence(s,p,evidence);if(a.removeCounters?.n)c.counters[a.removeCounters.kind]-=a.removeCounters.n;if(a.putCounters)addCounters(s,c,a.putCounters,false);if(a.exileSelf){x.exile.push(...removeFromGraveyard(s,x,[c]));}if(a.bottomSelf){x.library.push(...removeFromGraveyard(s,x,[c]));}if(victim){if(isCreature(victim)){s.sacPow=pw(victim);const vt=tg(victim),vp=pw(victim);if(a.effects?.some(e=>e.t==='sacLife')){a={...a,effects:a.effects.map(e=>e.t==='sacLife'?{...(e.draw?{t:'draw'}:{t:'gain'}),n:Math.max(0,e.stat==='power'?vp:vt)}:e)};if(ab.abilityProfile)ab.abilityProfile={...ab.abilityProfile,effects:a.effects};}}sacrificePermanent(s,victim);log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+victim.name+'.');}if(a.life){loseLife(s,x,a.life);log(s,(p?who(s,p)+' pays ':'You pay ')+a.life+' life.');}if(a.tap)tapPermanent(s,p,c);if(a.exert)c.frozen=true;if(helper)tapPermanent(s,p,helper);if(a.sac){sacrificePermanent(s,c);log(s,c.name+' is sacrificed.');}if(a.exileOwn&&isOn(s,c)){leaveField(s,c,'exile');log(s,c.name+' is exiled.');}
+  const pay=payment({field:x.field.filter(f=>(!a.tap||f.id!==c.id)&&(f!==victim||!sacForMana(f))&&(f.id!==foragePay||!sacForMana(f))&&!(required.includes(f.id)&&(choose.action==='tap'||sacForMana(f)))),pool:x.pool},activationCost(s,p,c,a,paidX??0,target),selected);if(!pay)throw Error('Not enough untapped lands for that ability.');if(a.once)c.onceAb={...(c.onceAb||{}),[i]:s.turn};if(a.exhaust)c.exhaustUsed={...(c.exhaustUsed||{}),[a.text]:true};if(a.powerUp)c.powerUps={...(c.powerUps||{}),[i]:(c.powerUps?.[i]||0)+1};spend(s,x,pay);if(a.energy)x.energy-=a.energy;if(evidence)exileEvidence(s,p,evidence);if(a.removeCounters?.n)c.counters[a.removeCounters.kind]-=a.removeCounters.n;if(a.putCounters)addCounters(s,c,a.putCounters,false);if(a.exileSelf){x.exile.push(...removeFromGraveyard(s,x,[c]));}if(a.bottomSelf){x.library.push(...removeFromGraveyard(s,x,[c]));}if(victim){if(isCreature(victim)){s.sacPow=pw(victim);const vt=tg(victim),vp=pw(victim);if(a.effects?.some(e=>e.t==='sacLife')){a={...a,effects:a.effects.map(e=>e.t==='sacLife'?{...(e.draw?{t:'draw'}:{t:'gain'}),n:Math.max(0,e.stat==='power'?vp:vt)}:e)};if(ab.abilityProfile)ab.abilityProfile={...ab.abilityProfile,effects:a.effects};}}sacrificePermanent(s,victim);log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+victim.name+'.');}if(a.life){loseLife(s,x,a.life);log(s,(p?who(s,p)+' pays ':'You pay ')+a.life+' life.');}if(a.tap)tapPermanent(s,p,c);if(a.exert)c.frozen=true;if(helper)tapPermanent(s,p,helper);if(a.sac){sacrificePermanent(s,c);log(s,c.name+' is sacrificed.');}if(a.exileOwn&&isOn(s,c)){leaveField(s,c,'exile');log(s,c.name+' is exiled.');}
   for(const {card,kind} of counters)card.counters[kind]--;
   if(choose){
    if(choose.action==='discard')doDiscard(s,p,required);

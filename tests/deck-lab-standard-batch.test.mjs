@@ -4189,4 +4189,15 @@ for(const delirium of [false,true]){
  E.activate(s,0,df.id,idx,tr.id);while(s.stack.length)both(s);
  assert.ok(y.field.includes(tr));assert.equal(x.hand.length,hand+1);
 }
+// Raft Security Officer: tapping a creature with power 3 or less costs {1} less. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const ro=put(s,0,creature('Raft Security Officer','{1}{W}',2,2,'{2}, {T}: Tap target creature. This ability costs {1} less to activate if it targets a creature with power 3 or less.','Creature — Human Soldier'));
+ put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const big=put(s,1,creature('Big','{5}',5,5)),small=put(s,1,creature('Small','{1}',2,2));
+ const idx=E.support(ro).abilities.findIndex(a=>/Tap target creature/.test(a.text||''));
+ assert.throws(()=>E.activate(s,0,ro.id,idx,big.id));
+ E.activate(s,0,ro.id,idx,small.id);while(s.stack.length)both(s);
+ assert.ok(small.tapped);assert.ok(!big.tapped);
+}
 console.log('deck-lab standard batch ok');
