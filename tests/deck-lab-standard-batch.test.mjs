@@ -3873,4 +3873,15 @@ for(const lessons of [false,true]){
  {const s=table();put(s,0,creature('Rex','{4}',4,4,'','Creature — Dinosaur'));const foe=put(s,1,creature('Foe','{1}',1,5));const c=put(s,0,chomp(),'hand');
   E.cast(s,0,c.id,foe.id);while(s.stack.length)both(s);assert.equal(foe.damage,4,'Dinosaur power');}
 }
+// Flow State: one of the top three to hand, or two with an instant and a sorcery in the graveyard. (2026-12-23)
+for(const both2 of [false,true]){
+ const s=table(),x=s.players[0];
+ if(both2){put(s,0,{name:'Old Instant',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');put(s,0,{name:'Old Sorcery',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');}
+ const fs=put(s,0,{name:'Flow State',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. If there is an instant card and a sorcery card in your graveyard, instead put two of them into your hand and the rest on the bottom of your library in any order.'},'hand');
+ const hand=x.hand.length,top=x.library.slice(0,3).map(c=>c.id);
+ E.cast(s,0,fs.id,null);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.kind,'look');
+ E.lookDone(s,0,both2?top.slice(0,2):[top[0]]);if(s.pending?.mode==='orderTop')E.lookDone(s,0,s.pending.ids);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand-1+(both2?2:1));
+}
 console.log('deck-lab standard batch ok');

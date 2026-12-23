@@ -1699,6 +1699,10 @@ export function createDeckLabServerEngine(){
   {const un=/^(.+?) If any of them are suspected, they['’]re no longer suspected\.$/.exec(text);
    const r=un&&/Creatures your opponents control get [+-]\d+\/[+-]\d+ until end of turn\.$/.test(un[1])&&effects(un[1]);
    if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'unsuspectAll',who:'theirs'}]};}
+  // Flow State: "Look at the top N... Put one of them into your hand and the rest on the bottom... If COND, instead put two of them into your hand and the rest on the bottom of your library in any order." (2026-12-23)
+  {const fs=/^(Look at the top \w+ cards of your library\. Put one of them into your hand and the rest on the bottom of your library in any order\.) If ([^,]+), instead put (\w+) of them into your hand and the rest on the bottom of your library in any order\.$/.exec(text);
+   const cond=fs&&readCondition(fs[2]),base=fs&&effects(fs[1]),more=fs&&effects(fs[1].replace('Put one of them','Put '+fs[3]+' of them'));
+   if(base&&more&&cond&&!base.target&&!more.target)return {target:null,effects:[{t:'if',test:cond,effects:more.effects,otherwise:base.effects}]};}
   // Accumulate Wisdom: "Look at the top N ... Put one ... Put each of those cards into your hand instead if COND." (2026-12-23)
   {const aw=/^(Look at the top (\w+) cards of your library\. Put one of those cards into your hand and the rest on the bottom of your library in any order\.) Put each of those cards into your hand instead if ([^.]+)\.$/.exec(text);
    const n=aw&&num(aw[2]),cond=aw&&readCondition(aw[3]),base=aw&&effects(aw[1]);
@@ -3862,6 +3866,10 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^(?:there are )?(\w+) or more (permanent )?cards (?:are )?in your graveyard$/i.exec(text)){
    const n=num(m[1]);if(Number.isFinite(n))return {kind:'graveCount',n,permanent:!!m[2]};
+  }
+  // Flow State: "there is an instant card and a sorcery card in your graveyard" (2026-12-23)
+  if(m=/^there is an? (\w+) card and an? (\w+) card in your graveyard$/i.exec(text)){
+   const a=cardSpec(m[1]+' card'),b=cardSpec(m[2]+' card');if(a&&b)return {kind:'graveSpecs',specs:[a,b]};
   }
   if(m=/^(?:there (?:is an?|are (\w+) or more)) (.+? cards?) in your graveyard$/i.exec(text)){
    const spec=cardSpec(m[2]),n=m[1]?num(m[1]):1;
@@ -13886,6 +13894,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const counts=live?.entrySerial===source.entrySerial&&live?live.counters:s.lastFieldStats?.[source.sourceOccurrence]?.counters;
     return ((Object.values(counts||{}).reduce((n,v)=>n+Math.max(0,v),0)%2)===0)===cond.even;
    }
+   case 'graveSpecs': return cond.specs.every(spec=>x.graveyard.some(c=>cardMatchesSpec(c,spec)));
    case 'graveSpec': return x.graveyard.filter(c=>cardMatchesSpec(c,cond.spec)).length>=cond.n;
    case 'controlFilter': return x.field.filter(c=>(!cond.other||c.id!==source.id)&&matchesPermanent(s,c,cond.spec)).length>=cond.n;
    case 'castNoncreature': return x.noncreatureCastTurn===s.turn;
