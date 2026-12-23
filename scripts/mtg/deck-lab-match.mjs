@@ -634,6 +634,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^you gain (\d+) life$/i.exec(t))return {e:{t:'gain',n:Number(m[1])}};
   if(m=/^each opponent loses (\d+) life$/i.exec(t))return {e:{t:'drain',n:Number(m[1])}};
   if(/^each opponent loses X life, where X is the number of creature cards in your graveyard$/i.test(t))return {e:{t:'drainGraveCreatures'}};
+  if(/^draw X cards, where X is the number of cards that were put into target player['’]s graveyard from their library this turn$/i.test(t))return {e:{t:'drawCount',what:'libToGrave'},target:'player'};
   if(/^draw a card for each creature that died under your control this turn$/i.test(t))return {e:{t:'drawCount',what:'died'}};
   if(/^draw a card for each card type among spells you['’]ve cast this turn$/i.test(t))return {e:{t:'drawCount',what:'castTypes'}};
   if(/^draw cards equal to the greatest power among creatures you control$/i.test(t))return {e:{t:'drawCount',what:'power'}};
@@ -7473,6 +7474,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const n=grave.filter(permanentCard).length;
   if(n){x.descendedCount=x.descendedTurn===s.turn?(x.descendedCount||0)+n:n;x.descendedTurn=s.turn;}
+  // Cruel Calculations: cards put into this graveyard from the library this turn (2026-12-23).
+  if(fromLibrary&&grave.length)x.libToGrave={turn:s.turn,n:(x.libToGrave?.turn===s.turn?x.libToGrave.n:0)+grave.length};
   if(grave.length){
    const cards=grave.map(c=>({type_line:c.card_faces?.[0]?.type_line||c.type_line,cmc:c.cmc,colors:colorsOf(c),mana_cost:costOf(c)}));
    x.graveArrivals={turn:s.turn,cards:[...(x.graveArrivals?.turn===s.turn?x.graveArrivals.cards:[]),...cards]};
@@ -13599,7 +13602,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='draw')for(let i=0;i<e.n&&!s.result;i++)draw(s,p);
    else if(e.t==='chooseTribe'){s.tribe=list.slice(i+1).some(f=>f.t==='reanimateAll'&&f.tribe)?graveTribe(s,p):bestTribe(s,p,true);log(s,(p?who(s,p)+' chooses ':'You choose ')+s.tribe+'.');}
   else if(e.t==='hornLook'){const x=s.players[p],top=x.library[0];if(top&&source?.chosenType&&/\bCreature\b/.test(top.type_line||'')&&subtype(top,source.chosenType)){x.hand.push(x.library.shift());log(s,source.name+': '+(p?who(s,p)+' reveals ':'you reveal ')+top.name+' and put'+(p?'s':'')+' it into hand.');}else log(s,source.name+': '+(p?who(s,p)+' looks':'you look')+' at the top card.');}
-  else if(e.t==='drawCount'){const mine=s.players[p].field.filter(isCreature),n=e.what==='castTypes'?(s.players[p].castTypes?.turn===s.turn?s.players[p].castTypes.types.length:0):e.what==='died'?(s.players[p].creaturesDied?.turn===s.turn?s.players[p].creaturesDied.n:0):e.what==='tribe'?s.players[p].field.filter(c=>s.tribe&&subtype(c,s.tribe)).length:e.what==='power'?Math.max(0,...mine.map(pw)):e.what==='power-nonhuman'?Math.max(0,...mine.filter(c=>!subtype(c,'Human')).map(pw)):mine.length;for(let i=0;i<n&&!s.result;i++)draw(s,p);log(s,(p?who(s,p)+' draws ':'You draw ')+n+' card'+(n===1?'':'s')+'.');}
+  else if(e.t==='drawCount'){const mine=s.players[p].field.filter(isCreature),n=e.what==='libToGrave'?(s.players[tp??p]?.libToGrave?.turn===s.turn?s.players[tp??p].libToGrave.n:0):e.what==='castTypes'?(s.players[p].castTypes?.turn===s.turn?s.players[p].castTypes.types.length:0):e.what==='died'?(s.players[p].creaturesDied?.turn===s.turn?s.players[p].creaturesDied.n:0):e.what==='tribe'?s.players[p].field.filter(c=>s.tribe&&subtype(c,s.tribe)).length:e.what==='power'?Math.max(0,...mine.map(pw)):e.what==='power-nonhuman'?Math.max(0,...mine.filter(c=>!subtype(c,'Human')).map(pw)):mine.length;for(let i=0;i<n&&!s.result;i++)draw(s,p);log(s,(p?who(s,p)+' draws ':'You draw ')+n+' card'+(n===1?'':'s')+'.');}
    else if(e.t==='untapLands'){const ls=s.players[p].field.filter(f=>isLand(f)&&f.tapped).slice(0,e.n).filter(c=>untapPermanent(s,c));if(ls.length)log(s,(p?who(s,p)+' untaps ':'You untap ')+ls.length+' land'+(ls.length===1?'':'s')+'.');}
    else if(e.t==='loseMV'){const c2=(target&&(onField(s,target)||inGy(s,target)?.c))||null;const n=Number(c2?.cmc||0);if(n){loseLife(s,s.players[p],n);log(s,(p?who(s,p)+' loses ':'You lose ')+n+' life.');}}
    else if(e.t==='gain')gainLife(s,p,e.n);

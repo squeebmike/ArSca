@@ -3632,4 +3632,15 @@ for(const big of [true,false]){
  for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(y.life,20-4-2-2);
 }
+// Cruel Calculations: draw X, X = cards put into the target player's graveyard from their library this turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mill=put(s,0,{name:'Mill Three',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target player mills three cards.'},'hand');
+ const cc=put(s,0,{name:'Cruel Calculations',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Draw X cards, where X is the number of cards that were put into target player's graveyard from their library this turn."},'hand');
+ E.cast(s,0,mill.id,'player1');while(s.stack.length)both(s);
+ assert.equal(y.graveyard.length,3);
+ const hand=x.hand.length;
+ E.cast(s,0,cc.id,'player1');while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand-1+3);
+}
 console.log('deck-lab standard batch ok');
