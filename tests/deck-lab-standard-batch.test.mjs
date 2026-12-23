@@ -4225,4 +4225,14 @@ for(const delirium of [false,true]){
   E.cast(s,0,sp.id,[a.id,b.id]);while(s.stack.length)both(s);
   assert.ok(x.field.includes(a)&&y.field.includes(b));}
 }
+// Expel the Interlopers: choose a number; destroy all creatures with at least that much power. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<5;i++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const small=put(s,0,creature('Small','{1}',2,2)),three=put(s,1,creature('Three','{3}',3,3)),big=put(s,1,creature('Big','{5}',5,5));
+ const sp=put(s,0,{name:'Expel the Interlopers',type_line:'Sorcery',mana_cost:'{3}{W}{W}',oracle_text:'Choose a number between 0 and 10. Destroy all creatures with power greater than or equal to the chosen number.'},'hand');
+ E.cast(s,0,sp.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending?.choice?.t,'expelNumber');E.lookDone(s,0,['n3']);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(small));assert.ok(y.graveyard.includes(three)&&y.graveyard.includes(big));
+}
 console.log('deck-lab standard batch ok');

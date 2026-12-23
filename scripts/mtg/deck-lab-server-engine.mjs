@@ -1704,6 +1704,8 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Expel the Interlopers (2026-12-23).
+  if(/^Choose a number between 0 and 10\. Destroy all creatures with power greater than or equal to the chosen number\.?$/i.test(text))return {effects:[{t:'expelNumber'}]};
   {const fd=/^Shuffle CARDNAME and target (creature with a stun counter on it) into their owners['’] libraries\.?$/i.exec(text);
    if(fd){const spec=permanentTarget(fd[1]);if(spec)return {target:spec,effects:[{t:'topLib',shuffle:true},{t:'shuffleSelf'}]};}}
   // Don & Leo, Problem Solvers (2026-12-23).
@@ -10983,6 +10985,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else if(!s.pending)apply(s,p,source,remaining,target,thatPlayer);
  }
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='expelNumber'){
+   const n=Number(String(id).slice(1));log(s,L.name+': the chosen number is '+n+'.');
+   apply(s,p,L.source,[{t:'mass',how:'destroy',ts:['creature'],powMin:n},...L.rest],L.target);return;
+  }
   if(L.choice.t==='stunOne'){
    const card=onField(s,id);if(card)addCounters(s,card,{stun:1});
    apply(s,p,L.source,L.rest,L.target);return;
@@ -12759,6 +12765,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='notMainThen'){if(!(s.active===p&&/^main/.test(s.phase))){apply(s,p,source,[...e.then,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='doubleLife'){const n=s.players[p].life;if(n>0)gainLife(s,p,n);continue;}
    if(e.t==='discard'){const who=['all','opponents'].includes(e.who)?s.players.map((_,i)=>(s.active+i)%s.players.length).filter(j=>!s.players[j].eliminated&&(e.who==='all'||j!==p)):e.who==='self'?[p]:e.who==='that'?(s.thatPlayer!=null?[s.thatPlayer]:[]):[e.victim??tp??p];if(discardStep(s,p,who,e.n,source,list.slice(i+1),allTargets,e))return;continue;}
+   if(e.t==='expelNumber'){
+    const choices=Array.from({length:11},(_,n)=>({id:'n'+n,label:'Power '+n+' or greater'}));
+    const L={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,
+     source:{id:source.id,name:source.name},choice:{t:'expelNumber'},rest:list.slice(i+1),target:allTargets};
+    if(s.mode==='bot'&&p===1){let best='n10',score=-1e9;
+     for(let n=10;n>=0;n--){let v=0;for(const [k,y] of s.players.entries())for(const f of y.field)if(isCreature(f)&&pw(f)>=n)v+=(k===p?-1:1)*(1+(f.cmc||0));if(v>score){score=v;best='n'+n;}}
+     resolveEffectChoice(s,p,L,best);return;}
+    s.pending=L;return;
+   }
    if(e.t==='graveToTop'){
     const x=s.players[p],i=x.graveyard.findIndex(c=>c.id===source.id&&c.graveEntry===e.graveEntry);
     if(i<0)continue;const [card]=x.graveyard.splice(i,1);x.library.unshift(card);log(s,card.name+' goes on top of '+(p?who(s,p)+'’s':'your')+' library.');continue;
