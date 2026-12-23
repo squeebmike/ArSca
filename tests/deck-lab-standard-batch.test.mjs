@@ -3490,4 +3490,16 @@ for(const alone of [true,false]){
  for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending&&s.pending.mode==='discard')E.lookDone(s,0,[a.id,b.id]);else both(s);}
  assert.equal(x.hand.length,3);assert.ok(x.hand.some(c=>c.name==='Keep'));assert.ok(x.graveyard.some(c=>c.id===a.id)&&x.graveyard.some(c=>c.id===b.id));
 }
+// April O'Neil, Hacktivist: end step draw per card type among spells cast this turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature("April O'Neil, Hacktivist",'{3}{U}',1,4,"At the beginning of your end step, draw a card for each card type among spells you've cast this turn.",'Legendary Creature — Human Scientist'));
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');
+ const bot=put(s,0,creature('Bot','{0}',1,1,'','Artifact Creature — Robot'),'hand');
+ E.cast(s,0,zap.id,null);while(s.stack.length)both(s);E.cast(s,0,bot.id,null);while(s.stack.length)both(s);
+ const hand=x.hand.length;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[]);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand+3);
+}
 console.log('deck-lab standard batch ok');
