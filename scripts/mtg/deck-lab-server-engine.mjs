@@ -3580,6 +3580,7 @@ export function createDeckLabServerEngine(){
    const filter=permanentTarget(m[1]);if(filter)return {kind:'controlWithCounter',spec:JSON.parse(filter.slice(12)),
     other:/^you control another /i.test(text),key:m[2].toLowerCase()};
   }
+  if(m=/^you['’]ve sacrificed (two|three|four|\d+) or more permanents this turn$/i.exec(text))return {kind:'sacrificedN',n:num(m[1])};
   if(m=/^you can reveal or control another ([A-Z][a-z]+)$/i.exec(text))return {kind:'revealOrControl',type:m[1]};
   if(m=/^you have at least (\w+) life more than your starting life total$/i.exec(text)){const n=num(m[1]);if(Number.isFinite(n))return {kind:'lifeAboveStart',n};}
   if(m=/^you have (\w+) or (more|less|fewer) life$/i.exec(text)){
@@ -4908,6 +4909,12 @@ export function createDeckLabServerEngine(){
   text=text.replace(/, you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do or if you control another \1, (you gain \d+ life)\./g,', $2 if you can reveal or control another $1.');
   // Anti-Venom: "if he was cast" (2026-12-23)
   text=text.replace(/^(When CARDNAME enters), if (?:he|she|they) (?:was|were) cast, /m,'$1, if it was cast, ');
+  // Obsessive Pursuit: "When CARDNAME enters and at the beginning of your upkeep, X" (2026-12-23)
+  text=text.replace(/^When CARDNAME enters and at the beginning of your upkeep, (.+)$/m,'When CARDNAME enters, $1\nAt the beginning of your upkeep, $1');
+  // Obsessive Pursuit: "If X is three or more, that creature gains lifelink until end of turn." (2026-12-23)
+  text=text.replace(/(where X is the number of permanents you['’]ve sacrificed this turn)\. If X is (two|three|four) or more, that creature gains ([a-z]+) until end of turn\./g,'$1. If you\'ve sacrificed $2 or more permanents this turn, it gains $3 until end of turn.');
+  // Spider-Punk: "Spells and abilities can't be countered." (abilities are rarely countered here) (2026-12-23)
+  text=text.replace(/^Spells and abilities can['’]t be countered\.$/m,"Spells can't be countered.");
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
@@ -5240,9 +5247,12 @@ export function createDeckLabServerEngine(){
     return false;
    }
    if(l==='Nontoken creatures you control have riot.'){extra.grantsRiot=true;return false;}
+   // Spider-Punk: "Other Spiders you control have riot." (2026-12-23)
+   {const g=/^Other ([A-Z][a-z]+?)s you control have riot\.$/.exec(l);if(g){extra.grantsRiot={tribe:g[1]};return false;}}
    if(/^Creature spells you control can['’]t be countered\.$/.test(l)){extra.uncounterableCreatures=true;return false;}
    if(/^Instant and sorcery spells you control can['’]t be countered\.$/.test(l)){extra.uncounterableSpells=true;return false;}
    if(/^Combat damage can['’]t be prevented\.$/.test(l)){extra.combatUnpreventable=true;return false;}
+   if(/^Damage can['’]t be prevented\.$/.test(l)){extra.allUnpreventable=true;return false;}
    if(mm=/^Casualty (\d+)$/.exec(l)){extra.casualty=Number(mm[1]);return false;}
    if(/^Conspire(?:, conspire)*$/i.test(l)){
     extra.conspire=(extra.conspire||0)+l.split(',').length;return false;
@@ -7617,6 +7627,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^basic land types among lands you control$/i.test(t))return {measure:'domain'};
   if(/^cards? in your hand$/i.test(t))return {measure:'own-hand'};
   if(/^your speed$/i.test(t))return {measure:'speed'};
+  if(/^permanents you['’]ve sacrificed this turn$/i.test(t))return {measure:'sacrificed-this-turn'};
   {const fg=/^graveyard with (seven|\d+) or more cards in it$/i.exec(t);if(fg)return {measure:'full-graveyards',n:num(fg[1])};}
   if(/^experience counters you have$/i.test(t))return {measure:'player-counter',key:'experience'};
   if(/^(?:the amount of )?\{E\} you have$/i.test(t))return {measure:'player-counter',key:'energy'};
@@ -7748,6 +7759,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function countOf(s,x,sp,source){
   if(sp.measure==='own-hand')return x.hand.length;
   if(sp.measure==='speed')return x.speed||0;
+  if(sp.measure==='sacrificed-this-turn')return x.sacrificedTurn===s.turn?(x.sacrificedTypes||[]).length:0;
   if(sp.measure==='full-graveyards')return s.players.filter(y=>y.graveyard.length>=sp.n).length;
   if(sp.measure==='named-creatures')return x.field.filter(c=>isCreature(c)&&!c.faceDown&&
    permanentName(c)===(sp.name==='CARDNAME'?source.name:sp.name)&&
@@ -8973,7 +8985,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(live&&isCreature(live)&&live.enteredTurn===s.turn&&dealer>=0)
    n*=2**hooksOf(s.players[dealer],'newCreatureDamageDouble').length;
   if(defended>=0)n*=2**playerAuraRules(s,defended,'doubleDamage').length;
-  const unpreventable=s.noPreventTurn===s.turn||combat&&s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable));
+  const unpreventable=noPrevent(s)||combat&&s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable));
   if(unpreventable){noteDamage(s,to,n,source,controller,combat);return n;}
   const player=s.players[recipient],creatureTarget=defended<0&&isCreature(to);
   if(defended>=0&&dealer>=0&&dealer!==defended&&hooksOf(player,'playerProtection').some(({h})=>h.fromOpponents))return 0;
@@ -9633,6 +9645,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.expires)token.copyExpires={zone:e.expires,turn:s.turn+(['end','discard','cleanup-priority'].includes(s.phase)?1:0)};
   return token;
  }
+ // Sunspine Lynx / Spider-Punk: "Damage can't be prevented." as a static (2026-12-23)
+ function noPrevent(s){return s.noPreventTurn===s.turn||s.players.some(x=>x.field.some(f=>support(f).allUnpreventable));}
  function tokenCard(e){
   const type=e.baseType||'Creature',subtype=e.types||(type==='Creature'?e.name:'');
   return {token:true,name:e.named||e.name+' token',type_line:'Token '+(e.legendary?'Legendary ':'')+(e.extraType?cap(e.extraType.toLowerCase())+' ':'')+type+(subtype?' — '+subtype:''),
@@ -13519,6 +13533,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'opponentMonarch': return s.players.some(y=>y!==x&&y.monarch&&!y.eliminated);
    case 'lifeLimit': return cond.minimum?x.life>=cond.n:x.life<=cond.n;
    case 'revealOrControl': return x.hand.some(c=>subtype(c,cond.type))||x.field.some(f=>f.id!==source?.id&&isCreature(f)&&subtype(f,cond.type));
+   case 'sacrificedN': return x.sacrificedTurn===s.turn&&(x.sacrificedTypes||[]).length>=cond.n;
    case 'lifeAboveStart': return x.life>=(FORMATS[s.format]?.life||20)+cond.n;
    case 'thatHandMax': return !!s.players[that]&&!s.players[that].eliminated&&s.players[that].hand.length<=cond.n;
    case 'handLimit': return cond.anyPlayer?s.players.some(y=>!y.eliminated&&y.hand.length<=cond.n):
@@ -13631,7 +13646,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function arrivalChoices(s,p,c){
   const choices=[...(support(c).arrivalChoices||[])];
-  if(!c.token&&isCreature(c))for(const f of s.players[p].field)if(f!==c&&support(f).grantsRiot)choices.push({kind:'riot'});
+  if(isCreature(c))for(const f of s.players[p].field){const g=f!==c&&support(f).grantsRiot;if(g&&(g===true?!c.token:subtype(c,g.tribe))){choices.push({kind:'riot'});break;}}
   return choices;
  }
  function defaultArrivalDecision(s,p,c,option){
@@ -14411,7 +14426,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  // COMBAT DAMAGE: a first-strike step when any creature in combat has first or double strike, then the regular step.
  const strikes=(s,c,first)=>first?s.firstStrikers.includes(c.id):!s.firstStrikers?.includes(c.id)||has(c,'double strike');
- function hit(s,src,dst,n,owner,combat=false){if(combat&&s.players[owner]?.combatDamagePreventedTurn===s.turn&&s.noPreventTurn!==s.turn&&!s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable)))return;
+ function hit(s,src,dst,n,owner,combat=false){if(combat&&s.players[owner]?.combatDamagePreventedTurn===s.turn&&!noPrevent(s)&&!s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable)))return;
   n=remainingDamage(s,typeof dst==='number'?s.players[dst]:dst,n,src,owner,combat);if(!n)return;
   if(combat&&isCreature(src)&&(typeof dst==='number'||isWalker(dst)))temporaryEvent(s,owner,'combatHit',src,
    {damage:n,defender:typeof dst==='number'?dst:s.players.findIndex(player=>player.field.includes(dst)),walker:typeof dst!=='number'});
@@ -14431,7 +14446,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(src.isCommander){const taken=s.players[dst].commanderDamage||={};taken[src.id]=(taken[src.id]||0)+n;}
  }if(combat&&n>0&&typeof dst!=='number'&&!isWalker(dst)&&has(src,'freeze-hit')){dst.tapped=true;dst.frozen=true;}
  if(typeof dst!=='number'&&!isWalker(dst)&&has(src,'wither')&&!has(src,'infect')){dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(has(src,'infect')){if(typeof dst==='number'){s.players[dst].poison=(s.players[dst].poison||0)+n;}else if(isWalker(dst))dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};else dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(typeof dst==='number'&&kwN(src,'renown')&&!src.renowned){src.renowned=true;addCounters(s,src,{'+1/+1':kwN(src,'renown')});log(s,src.name+' becomes renowned.');}if(typeof dst==='number'){loseLife(s,s.players[dst],n);if(kwN(src,'toxic'))s.players[dst].poison=(s.players[dst].poison||0)+kwN(src,'toxic');}else if(isWalker(dst)){dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};}else{dst.damage+=n;if(has(src,'deathtouch'))dst.deathtouched=true;}if(has(src,'lifelink'))gainLife(s,owner,n);return n;}
- function combatDamage(s,first){if(s.fog===s.turn&&s.noPreventTurn!==s.turn&&!s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable)))return;s.damageEvent=(s.damageEvent||0)+1;s.combatHits=[];combatDamageInner(s,first);const hits=s.combatHits;s.combatHits=[];
+ function combatDamage(s,first){if(s.fog===s.turn&&!noPrevent(s)&&!s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable)))return;s.damageEvent=(s.damageEvent||0)+1;s.combatHits=[];combatDamageInner(s,first);const hits=s.combatHits;s.combatHits=[];
   const monarch=s.players.findIndex(x=>x.monarch);
   if(monarch>=0)for(const [o,,dp] of hits)if(dp===monarch&&o!==monarch)queueRulesTrigger(s,monarch,{id:'monarch',name:'The monarch'},
    {text:who(s,o)+' becomes the monarch.',effects:[{t:'becomeMonarch',seat:o}]});

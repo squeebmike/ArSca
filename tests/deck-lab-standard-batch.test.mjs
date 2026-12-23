@@ -2796,4 +2796,24 @@ for(const left of [false,true]){
  const s=table(),c=put(s,0,creature('Pal','{1}',1,1)),sp=put(s,0,ji,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(E.pw(c),4);assert.ok(E.has(c,'must-be-blocked'));s.turn++;E.check(s);
 }
+// Obsessive Pursuit: enters + upkeep clue; attack counters equal to permanents sacrificed this turn. (2026-12-23)
+{
+ const op={name:'Pursuit Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:"When this enchantment enters and at the beginning of your upkeep, you lose 1 life and create a Clue token.\nWhenever you attack, put X +1/+1 counters on target attacking creature, where X is the number of permanents you've sacrificed this turn. If X is three or more, that creature gains lifelink until end of turn."};auto(op);
+ const s=table(),x=s.players[0],life=x.life,sp=put(s,0,op,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.life,life-1);assert.ok(x.field.some(c=>/Clue/.test(c.name)));
+ const a=put(s,0,creature('Hitter','{1}',2,2));a.sick=false;x.sacrificedTurn=s.turn;x.sacrificedTypes=['Artifact','Artifact','Creature'];
+ s.phase='attack';E.attack(s,0,[a.id]);for(let i=0;i<4&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone(s,0,a.id);else both(s);}
+ assert.equal(a.counters?.['+1/+1'],3);assert.ok(E.has(a,'lifelink'));
+}
+// Spider-Punk: other Spiders have riot; damage can't be prevented. (2026-12-23)
+{
+ const pk=creature('Punk Test','{0}',2,1,"Riot\nOther Spiders you control have riot.\nSpells and abilities can't be countered.\nDamage can't be prevented.",'Creature — Spider Human Hero');auto(pk);
+ const s=table();put(s,0,pk);const sp=put(s,0,creature('Webby','{0}',1,1,'','Creature — Spider'),'hand');E.cast(s,0,sp.id);while(s.stack.length&&!s.pending)both(s);
+ assert.ok(s.pending,'riot choice offered');
+ const t2=table(),pk2=put(t2,0,pk),foe=put(t2,1,creature('Foe','{1}',2,2));
+ const fog=put(t2,1,{name:'Shield',type_line:'Instant',mana_cost:'{0}',oracle_text:'Prevent the next 3 damage that would be dealt to target creature this turn.'},'hand');auto(fog);
+ t2.active=t2.priority=1;E.cast(t2,1,fog.id,foe.id);while(t2.stack.length)both(t2);t2.active=t2.priority=0;
+ const zap=put(t2,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to target creature.'},'hand');E.cast(t2,0,zap.id,foe.id);while(t2.stack.length)both(t2);
+ assert.ok(!t2.players[1].field.includes(foe),'prevention ignored');
+}
 console.log('deck-lab standard batch ok');
