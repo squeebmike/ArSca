@@ -6140,6 +6140,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      if(filter){extra.extraCost='choosePayment';extra.additionalPayment={action,noun,mana,
       spec:action==='discard'?filter:JSON.parse(filter.slice(12))};return false;}
     }
+    // Soaring Stoneglider: "exile two cards from your graveyard or pay {1}{W}" (2026-12-23).
+    const graveOrPay=/^exile (two|three|four|\d+) cards from your graveyard or pay ((?:\{[0-9WUBRGC]+\})+)$/.exec(choice);
+    if(graveOrPay){extra.extraCost='choosePayment';extra.additionalPayment={action:'graveExile',n:num(graveOrPay[1]),mana:graveOrPay[2]};return false;}
     // Champions: "behold a Kithkin and exile it" — the beheld card stays exiled until this leaves. (2026-12-23)
     const beholdExile=/^behold an? ([A-Z][A-Za-z'-]+) and exile it$/.exec(choice);
     if(beholdExile){
@@ -8645,6 +8648,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const rule=prof.additionalPayment,fromHand=['discard','sacrificeOrDiscard','behold'].includes(rule.action)?x.hand.filter(card=>card.id!==c.id&&
      (rule.action==='sacrificeOrDiscard'||cardMatchesSpec(card,rule.handSpec||rule.spec))):[],
     fromField=rule.spec&&rule.action!=='discard'?x.field.filter(card=>(rule.action!=='tap'||!card.tapped)&&matchesPermanent(s,card,rule.spec)):[];
+   if(rule.action==='graveExile')return x.graveyard.filter(card=>card.id!==c.id).map(card=>card.id).concat(rule.mana?['pay-mana']:[]);
    return [...fromField,...fromHand].map(card=>card.id).concat(rule.mana?['pay-mana']:[],rule.action==='life'&&x.life>=prof.discardOrLife?['pay-life']:[]);
   }
   if(prof.extraCost==='sacrifice'&&prof.additionalSelection)return x.field.filter(f=>
@@ -9705,7 +9709,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
   }
   if(ec==='choosePayment'){
-   const choices=extraChoices(s,p,c,opts),n=extraPickCount(c,opts);
+   const choices=extraChoices(s,p,c,opts),n=pick==='pay-mana'||pick==='pay-life'?1:extraPickCount(c,opts);
    if(n===1&&typeof pick!=='string'||extraPicks.length!==n||new Set(extraPicks).size!==n||extraPicks.some(id=>!choices.includes(id)))
     throw Error('Choose a permitted additional cost.');
   }
@@ -9842,7 +9846,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   let beheldExile=null;
   if(ec==='choosePayment'&&!['pay-mana','pay-life'].includes(pick)){
    const action=prof.additionalPayment.action;
-   if(action==='tap'){
+   if(action==='graveExile'){
+    const ids=new Set(extraPicks);x.exile.push(...removeFromGraveyard(s,x,x.graveyard.filter(f=>ids.has(f.id))));
+    log(s,(p?who(s,p)+' exiles ':'You exile ')+ids.size+' cards from the graveyard.');
+   }else if(action==='tap'){
     for(const id of extraPicks)tapPermanent(s,p,x.field.find(card=>card.id===id));
    }else if(action==='behold'){
     const hand=x.hand.find(card=>card.id===pick),card=hand||x.field.find(card=>card.id===pick);
@@ -16193,11 +16200,14 @@ s.thatPlayer=dp;if(s.result)break;
       }
       else if(prof.extraCost==='choosePayment'){
        const ordered=[...ex.filter(id=>id!=='pay-mana').sort((a,b)=>{
-        const merit=id=>{const f=onField(s,id);if(id==='pay-life')return prof.discardOrLife;return f?(f.token?-10:pw(f)+tg(f)):evidenceManaValue(p.hand.find(c=>c.id===id));};
+        const merit=id=>{const f=onField(s,id);if(id==='pay-life')return prof.discardOrLife;const h=p.hand.find(c=>c.id===id)||p.graveyard.find(c=>c.id===id);return f?(f.token?-10:pw(f)+tg(f)):h?evidenceManaValue(h):0;};
         return merit(a)-merit(b);
        }),...ex.filter(id=>id==='pay-mana')];
        const affordable=choice=>{const trial={...opts,alt,warp,extra:choice,target:plan};return payment(payingPlayer(s,1,c,trial),costFor(s,1,c,plan,trial));};
-       if(prof.additionalPayment.action==='tap'){
+       if(prof.additionalPayment.action==='graveExile'){
+        const g=ex.filter(id=>id!=='pay-mana');
+        if(g.length>=n&&affordable(g.slice(0,n)))extra=g.slice(0,n);else if(ex.includes('pay-mana')&&affordable('pay-mana'))extra='pay-mana';
+       }else if(prof.additionalPayment.action==='tap'){
         const orderedByMana=ordered.slice().sort((a,b)=>manaColors(onField(s,a)).length-manaColors(onField(s,b)).length);
         const picks=orderedByMana.slice(0,n);if(affordable(picks))extra=picks;
        }else extra=ordered.find(affordable);

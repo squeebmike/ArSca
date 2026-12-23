@@ -4389,4 +4389,18 @@ for(const delirium of [false,true]){
   else both(s);}
  assert.ok(x.graveyard.includes(junk));assert.ok(y.graveyard.includes(room));
 }
+// Soaring Stoneglider: additional cost "exile two cards from your graveyard or pay {1}{W}". (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const text='As an additional cost to cast this spell, exile two cards from your graveyard or pay {1}{W}.\nFlying, vigilance';
+ const a=put(s,0,creature('Old A','{1}',1,1),'graveyard'),b=put(s,0,creature('Old B','{1}',1,1),'graveyard');
+ const g1=put(s,0,creature('Soaring Stoneglider','{0}',4,3,text,'Creature — Elephant Cleric'),'hand');
+ assert.throws(()=>E.cast(s,0,g1.id,null,null,{extra:[a.id]}));
+ E.cast(s,0,g1.id,null,null,{extra:[a.id,b.id]});both(s);
+ assert.ok(x.field.includes(g1));assert.ok(x.exile.includes(a)&&x.exile.includes(b));
+ for(let i=0;i<2;i++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const g2=put(s,0,creature('Soaring Stoneglider','{0}',4,3,text,'Creature — Elephant Cleric'),'hand');
+ E.cast(s,0,g2.id,null,null,{extra:'pay-mana'});both(s);
+ assert.ok(x.field.includes(g2));assert.equal(x.field.filter(f=>f.tapped).length,2);
+}
 console.log('deck-lab standard batch ok');
