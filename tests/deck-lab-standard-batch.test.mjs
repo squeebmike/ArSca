@@ -2212,4 +2212,11 @@ for(const left of [false,true]){
  const lath=creature('Lathril Test','{0}',2,3,'{T}, Tap ten untapped Elves you control: Each opponent loses 10 life and you gain 10 life.','Legendary Creature — Elf Noble');auto(lath);
  const a=E.support(lath).abilities.find(x=>x.selectionCost);assert.equal(a.selectionCost.n,10);assert.equal(a.selectionCost.action,'tap');
 }
+// Ashling's Command mode: "CARDNAME deals 2 damage to each creature target player controls." (2026-12-23)
+{
+ const cmd={name:'Command Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Command Test deals 2 damage to each creature target player controls.'};auto(cmd);
+ const s=table(),mine=put(s,0,creature('Mine','{1}',2,2)),theirs=put(s,1,creature('Theirs','{1}',2,2)),sp=put(s,0,cmd,'hand');
+ E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(theirs),'their creature dies');assert.ok(s.players[0].field.includes(mine),'mine is untouched');
+}
 console.log('deck-lab standard batch ok');
