@@ -4322,6 +4322,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(m[1]);
    if(r){hook({on:'namedArrival',r:{...r,text:line}});return hook({on:'sacrificed',self:true,r:{...r,text:line}});}
   }
+  // Vengeful Tracker: "Whenever an opponent sacrifices an artifact, CARDNAME deals 2 damage to them." (2026-12-23)
+  if(m=/^Whenever an opponent sacrifices (an? )(.+?), (.+)$/.exec(line)){
+   const spec=permanentTarget(m[2]),r=spec&&effects(m[3].replace(/\b(?:to|on) them\.$/,m=>m.split(' ')[0]+' that player.').replace(/^they /,'that player '));
+   if(r&&!r.target)return hook({on:'sacrificed',opponentOnly:true,spec:JSON.parse(spec.slice(12)),r:{...r,text:line}});
+  }
   if(m=/^Whenever a player sacrifices (another |an? )(.+?), (.+)$/.exec(line)){
    const spec=permanentTarget((m[1]==='another '?'other ':'')+m[2]),r=spec&&effects(m[3]);
    if(r)return hook({on:'sacrificed',anyPlayer:true,spec:JSON.parse(spec.slice(12)),r:{...r,text:line}});
@@ -10679,7 +10684,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return true;
  }
  function sacrificeObservers(s,p){
-  return s.players.flatMap((x,seat)=>x.eliminated?[]:hooksOf(x,'sacrificed').filter(({h})=>h.anyPlayer||seat===p)
+  return s.players.flatMap((x,seat)=>x.eliminated?[]:hooksOf(x,'sacrificed').filter(({h})=>h.opponentOnly?seat!==p:h.anyPlayer||seat===p)
    .map(({f,h})=>({f,h,seat})));
  }
  function sacrificePermanent(s,c,watchers,foodBatch=new Set(),replacements,graveBatch){
@@ -10690,7 +10695,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const events=observers.filter(({f,h})=>h.self?f===c:(!h.spec.other||f!==c)&&matchesPermanent(s,c,h.spec));
   const food=/\bFood\b/.test(sourceTypes(c).split('—')[1]||'')?hooksOf(s.players[p],'foodSacrifice'):[];
   leaveField(s,c,'graveyard',false,replacements,graveBatch);
-  for(const {f,h,seat} of events)(s.tapTriggers||=[]).push({p:seat,source:f,r:h.r});
+  for(const {f,h,seat} of events)(s.tapTriggers||=[]).push({p:seat,source:f,r:h.anyPlayer||h.opponentOnly?{...h.r,thatPlayer:p}:h.r});
   for(const {f,h} of food)if(!foodBatch.has(f.id)){
    foodBatch.add(f.id);(s.tapTriggers||=[]).push({p,source:f,r:h.r});
   }

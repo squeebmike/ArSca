@@ -2351,4 +2351,13 @@ for(const left of [false,true]){
  assert.equal(l.counters?.['+1/+1'],2);assert.equal(x.hand.length,hand+1);assert.ok(l.permSubtypes?.includes('Werewolf'));
  assert.throws(()=>E.activate(s,0,l.id,0));
 }
+// Vengeful Tracker: an opponent's artifact sacrifice costs them 2 life; mine doesn't. (2026-12-23)
+{
+ const vt=creature('Tracker Test','{0}',2,2,'Whenever an opponent sacrifices an artifact, this creature deals 2 damage to them.');auto(vt);
+ const bauble={name:'Bauble Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{0}, Sacrifice this artifact: You gain 1 life.'};auto(bauble);
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,vt);const b=put(s,1,bauble),mine=put(s,0,bauble);
+ s.active=1;s.priority=1;const ly=y.life,lx=x.life;E.activate(s,1,b.id,0);for(let i=0;i<8&&s.stack.length;i++)both(s);
+ assert.equal(y.life,ly+1-2);
+ s.active=0;s.priority=0;E.activate(s,0,mine.id,0);for(let i=0;i<8&&s.stack.length;i++)both(s);assert.equal(x.life,lx+1);
+}
 console.log('deck-lab standard batch ok');
