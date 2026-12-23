@@ -58,6 +58,7 @@ export const productPresentationStyles = `<style>
 export function customerTypeMatches(item, value) {
   const key = String(value || '').trim().toLowerCase();
   const aliases = {'graded':'graded card','graded single':'graded card','stuffed animals':'stuffed animal'};
+  if(key === 'unspecified')return item.productTypeWasMissing === true || !String(item.configuration || item.productType || '').trim();
   return !key || key === 'all' || customerProductType(item).toLowerCase() === (aliases[key] || key)
     || item.productTypeSlug === key || String(item.configuration || '').toLowerCase() === key;
 }
