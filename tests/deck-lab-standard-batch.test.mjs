@@ -2885,4 +2885,11 @@ for(const left of [false,true]){
  const cc=creature('Captain Test','{0}',2,2,'At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. Then that creature gains menace until end of turn if creatures you control have total power 8 or greater.');auto(cc);
  const prof=E.support(cc);assert.notEqual(prof.kind,'manual');const txt=JSON.stringify(prof);assert.ok(txt.includes('menace'));assert.ok(txt.includes('pump'));
 }
+// Finneas: attack counters on tokens and Rabbits, draw with 10+ total power. (2026-12-23)
+{
+ const fn=creature('Finneas Test','{0}',1,2,"Reach, vigilance\nWhenever Finneas Test attacks, put a +1/+1 counter on each other creature you control that's a token or a Rabbit. Then if creatures you control have total power 10 or greater, draw a card.",'Creature — Rabbit Archer');auto(fn);
+ const s=table(),x=s.players[0],f=put(s,0,fn),r=put(s,0,creature('Bun','{1}',1,1,'','Creature — Rabbit')),b=put(s,0,creature('Bear','{1}',2,2,'','Creature — Bear')),big=put(s,0,creature('Big','{1}',5,5,'','Creature — Bear'));
+ for(let k=0;k<2;k++)put(s,0,creature('Lib','{1}',1,1),'library');f.sick=false;const h=x.hand.length;s.phase='attack';E.attack(s,0,[f.id]);while(s.stack.length)both(s);
+ assert.equal(r.counters?.['+1/+1'],1);assert.ok(!b.counters?.['+1/+1']);assert.equal(x.hand.length,h+1);
+}
 console.log('deck-lab standard batch ok');

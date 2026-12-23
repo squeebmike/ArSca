@@ -4943,6 +4943,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/, create two tokens that are copies of (?:it|CARDNAME)\./g,", create a token that's a copy of CARDNAME, then create a token that's a copy of CARDNAME.");
   // Cantankerous Captain: "Then that creature gains menace until end of turn if creatures you control have total power 8 or greater." (2026-12-23)
   text=text.replace(/\. Then that creature gains ([a-z]+) until end of turn if (creatures you control have total power \d+ or greater)\./g,'. If $2, it gains $1 until end of turn.');
+  // Finneas: "each other creature you control that's a token or a Rabbit. Then if creatures you control have total power 10 or greater, draw a card." (2026-12-23)
+  text=text.replace(/on each other creature you control that['’]s a token or an? ([A-Z][a-z]+)\. Then if (creatures you control have total power \d+ or greater), /g,'on each other creature token or $1 you control. If $2, ');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
