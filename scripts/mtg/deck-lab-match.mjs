@@ -3387,6 +3387,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^All creatures able to block (?:enchanted|equipped) creature do so\.$/.test(line))return {p:0,q:0,kw:['lure']};
   if(m=/^(?:Enchanted|Equipped) creature (?:gets ([+-]\d+)\/([+-]\d+) and )?attacks each combat if able\.$/.exec(line))return {p:Number(m[1]||0),q:Number(m[2]||0),kw:['must-attack']};
   if(m=/^(?:Enchanted (?:creature|permanent|artifact|land)|Equipped creature) gets ([+-]\d+)\/([+-]\d+) and can['’]t be blocked\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:['unblockable']};
+  // Rope: "Equipped creature gets +1/+2, has reach, and can't be blocked by more than one creature." (2026-12-23)
+  if(m=/^(?:Enchanted|Equipped) creature (?:gets ([+-]\d+)\/([+-]\d+)(?:, has ([a-z ,]+?),)? and )?can['’]t be blocked by more than one creature\.$/.exec(line)){
+   const kw=m[3]?kwList(m[3]):[];if(kw)return {p:Number(m[1]||0),q:Number(m[2]||0),kw:[...kw,'one-blocker']};}
   if(m=/^(?:Enchanted (?:creature|permanent|artifact|land)|Equipped creature) can['’]t be blocked(?: and has (.+?))?\.$/.exec(line)){const kw=m[1]?kwList(m[1]):[];return kw?{p:0,q:0,kw:['unblockable',...kw]}:null;}
   if(m=/^(?:Enchanted (?:creature|permanent|artifact|land)|Equipped creature) (?:gets ([+-]\d+)\/([+-]\d+)(?:,? and has (.+?))?|has (.+?))\.$/.exec(line)){const k=m[3]||m[4],kw=k?kwList(k):[];return kw?{p:Number(m[1]||0),q:Number(m[2]||0),kw}:null;}
   if(m=/^Enchanted (?:creature|permanent|artifact|land)(?:['’]s| (.+?)(?:, and its| and its|\. Its)) activated abilities can['’]t be activated( unless they['’]re mana abilities)?\.$/.exec(line)){

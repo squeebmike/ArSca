@@ -2407,4 +2407,10 @@ for(const left of [false,true]){
  for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,s.pending.ids?.slice(0,1)||[]);else both(s);}
  assert.equal(g.counters?.['+1/+1'],3);assert.ok(g.permSubtypes?.includes('Demon'));assert.ok(g.colorChanges?.some(c=>c.colors.includes('B')&&c.add));
 }
+// Rope: equipped creature gets +1/+2, reach, and can't be blocked by more than one creature. (2026-12-23)
+{
+ const rope={name:'Rope Test',type_line:'Artifact — Clue Equipment',mana_cost:'{0}',cmc:0,oracle_text:"Equipped creature gets +1/+2, has reach, and can't be blocked by more than one creature.\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {3}"};auto(rope);
+ const s=table(),bear=put(s,0,creature('Bear','{1}',2,2));put(s,0,rope,'field',{attachedTo:bear.id});E.check(s);
+ assert.equal(E.pw(bear),3);assert.equal(E.tg(bear),4);assert.ok(E.has(bear,'reach')&&E.has(bear,'one-blocker'));
+}
 console.log('deck-lab standard batch ok');
