@@ -1691,6 +1691,10 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Slime Against Humanity: "Create a 0/0 ... token. Put X +1/+1 counters on it, where X is COUNT." (2026-12-23)
+  {const xm=/^(Create an? [^.]+ token(?: with [^.]+)?\.) Put X \+1\/\+1 counters on it, where X is (.+?)\.?$/i.exec(text);
+   if(xm){const base=effects(xm[1]),spec=countSpec(xm[2]);
+    if(base&&!base.target&&spec&&base.effects.length===1&&base.effects[0].t==='tokens'&&!base.effects[0].afterCounters)return {target:null,effects:[{...base.effects[0],afterCounters:1,counterGroups:spec,groupSize:1}]};}}
   // Amalia Benavides Aguirre (2026-12-23).
   {const am=/^CARDNAME explores\. Then destroy all other creatures if its power is exactly (\d+)\.?$/i.exec(text);
    if(am)return {target:null,effects:[{t:'explore'},{t:'ifSourcePower',n:Number(am[1]),effects:[{t:'mass',how:'destroy',ts:['creature'],exceptSource:true}]}]};}
@@ -7994,7 +7998,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^instant and sorcery cards in your graveyard$/i.test(t))return {zone:'graveyard',types:['instant','sorcery'],any:true};
   // Frantic Firebolt: "cards in your graveyard that are instant cards, sorcery cards, and/or have an Adventure" (2026-12-23)
   if(/^cards in your graveyard that are instant cards, sorcery cards, and\/or have an Adventure$/i.test(t))return {zone:'graveyard',types:['instant','sorcery'],any:true,adventure:true};
-  {const plus=/^(\d+) plus the number of (.+)$/i.exec(t);if(plus){const of=countSpec(plus[2]);if(of)return {measure:'plus',n:Number(plus[1]),of};}}
+  {const plus=/^(\d+|one|two|three|four|five) plus the (?:total )?number of (.+)$/i.exec(t);if(plus){const of=countSpec(plus[2]);if(of)return {measure:'plus',n:num(plus[1]),of};}}
+  if(/^cards you own in exile and in your graveyard that are Oozes or are named (?:Slime Against Humanity|CARDNAME)$/i.test(t))return {measure:'oozeSlime'};
   const totalStat=/^(?:the )?total (power|toughness) of (other )?creatures you control with (.+)$/i.exec(t);
   if(totalStat){
    const filter=permanentTarget('creature with '+totalStat[3]);
@@ -8164,6 +8169,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='turn-spells')return Math.max(0,(x.spellTurn===s.turn?x.spellsCast||0:0)-(sp.other?1:0));
   if(sp.measure==='sum-stat')return Math.max(0,x.field.filter(isCreature).reduce((n,c)=>n+(sp.power?pw(c):tg(c)),0));
   if(sp.measure==='plus')return sp.n+countOf(s,x,sp.of,source);
+  if(sp.measure==='oozeSlime')return [...x.graveyard,...(x.exile||[])].filter(c=>subtype(c,'Ooze')||c.name==='Slime Against Humanity').length;
   if(sp.measure==='atLeast')return Math.max(sp.min,countOf(s,x,sp.of,source));
   if(sp.measure==='sum')return sp.parts.reduce((n,part)=>n+countOf(s,x,part,source),0);
   if(sp.measure==='half')return (sp.up?Math.ceil:Math.floor)(countOf(s,x,sp.spec,source)/2);

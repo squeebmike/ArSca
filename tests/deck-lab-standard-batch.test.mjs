@@ -4020,4 +4020,16 @@ for(const delirium of [false,true]){
  E.cast(s,0,h.id,null);while(s.stack.length)both(s);
  assert.ok(x.field.includes(h));
 }
+// Slime Against Humanity: Ooze token with 2 + (Oozes/Slimes you own in exile and graveyard) counters. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const text='Create a 0/0 green Ooze creature token with trample. Put X +1/+1 counters on it, where X is two plus the total number of cards you own in exile and in your graveyard that are Oozes or are named Slime Against Humanity.\nA deck can have any number of cards named Slime Against Humanity.';
+ put(s,0,{name:'Slime Against Humanity',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:text},'graveyard');
+ put(s,0,creature('Gloop','{1}',1,1,'','Creature — Ooze'),'exile');
+ put(s,0,creature('Bear','{1}',2,2),'graveyard');
+ const h=put(s,0,{name:'Slime Against Humanity',type_line:'Sorcery',mana_cost:'{0}',oracle_text:text},'hand');
+ E.cast(s,0,h.id,null);while(s.stack.length)both(s);
+ const ooze=x.field.find(c=>c.token&&/Ooze/.test(c.name));
+ assert.equal(ooze?.counters?.['+1/+1'],4);
+}
 console.log('deck-lab standard batch ok');
