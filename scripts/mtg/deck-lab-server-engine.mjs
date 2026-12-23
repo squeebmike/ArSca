@@ -1671,6 +1671,8 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Hymn of the Faller: "draw another card" after a draw (2026-12-23).
+  if(/, draw another card\.?$/.test(text))text=text.replace(/, draw another card(\.?)$/,', draw a card$1');
   // Dread Summons: "Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black Zombie creature token." (2026-12-23)
   if(/^Each player mills (?:X|999999) cards\. For each creature card put into a graveyard this way, you create a tapped 2\/2 black Zombie creature token\.?$/i.test(text))
    return {target:null,effects:[{t:'millAllZombies',n:XMARK}]};

@@ -3342,4 +3342,13 @@ for(const [i,draws] of [[0,0],[1,1]]){
  const hand=x.hand.length;E.activate(s,0,walker.id,i);while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand+draws);
 }
+// Hymn of the Faller: Void draws another card only when a nonland permanent left. (2026-12-23)
+for(const left of [false,true]){
+ const s=table(),x=s.players[0];
+ const hymn=put(s,0,{name:'Hymn of the Faller',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Surveil 1, then you draw a card and lose 1 life.\nVoid — If a nonland permanent left the battlefield this turn or a spell was warped this turn, draw another card.'},'hand');
+ if(left){const bear=put(s,1,creature('Bear','{1}{G}',2,2));const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,bear.id);while(s.stack.length)both(s);}
+ const hand=x.hand.length;E.cast(s,0,hymn.id,null);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending&&E.lookDone)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(x.hand.length,hand-1+(left?2:1),String(left));assert.equal(x.life,19);
+}
 console.log('deck-lab standard batch ok');
