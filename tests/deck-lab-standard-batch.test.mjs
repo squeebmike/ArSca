@@ -2175,4 +2175,12 @@ for(const left of [false,true]){
  const s=table(),x=s.players[0],m=put(s,0,mon);E.activate(s,0,m.id,0);while(s.stack.length)both(s);
  const w=x.field.filter(c=>c.token);assert.equal(w.length,3);assert.ok(w.every(c=>E.has(c,'menace')&&E.has(c,'haste')),'menace and haste this turn');
 }
+// Salt Road Skirmish: destroy, then two hasty Warriors that are sacrificed at the next end step. (2026-12-23)
+{
+ const sk={name:'Skirmish Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature. Create two 1/1 red Warrior creature tokens. They gain haste until end of turn. Sacrifice them at the beginning of the next end step.'};auto(sk);
+ const s=table(),x=s.players[0],foe=put(s,1,creature('Foe','{1}',2,2)),sp=put(s,0,sk,'hand');
+ E.cast(s,0,sp.id,foe.id);while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe),'target destroyed');
+ const w=x.field.filter(c=>c.token);assert.equal(w.length,2);assert.ok(w.every(c=>E.has(c,'haste')&&c.copyExpires?.zone==='graveyard'));
+}
 console.log('deck-lab standard batch ok');

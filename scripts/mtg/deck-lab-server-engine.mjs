@@ -2599,9 +2599,12 @@ export function createDeckLabServerEngine(){
   if(/^Each player draws a card, then discards a card\.?$/i.test(text))return {target:null,effects:[{t:'drawEach',n:1},{t:'discard',n:1,who:'all'}]};
   if(/^Draw a card, then you lose life equal to the number of cards in your hand\.?$/i.test(text))return {target:null,effects:[{t:'draw',n:1},{t:'loseHand'}]};
   // "Create three 1/1 red Warrior creature tokens. They gain menace and haste until end of turn." (Mardu Monument, 2026-12-23)
-  {const tg=/^(Create [^.]+? tokens?(?: with [^."]+)?)\. (?:They|It|That token|Those tokens) gains? ([a-z ,]+?) until end of turn\.?$/i.exec(text);
-   const r=tg&&effects(tg[1]+'.'),kw=tg&&kwList(tg[2]);
-   if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens'&&kw?.length)return {target:null,effects:[{...r.effects[0],eotKw:kw}]};}
+  // Salt Road Skirmish: "... They gain haste until end of turn. Sacrifice them at the beginning of the next end step."
+  {const tg=/^((?:[^."]+\. )?)(Create [^.]+? tokens?(?: with [^."]+)?)\. (?:They|It|That token|Those tokens) gains? ([a-z ,]+?) until end of turn(?:\. (Sacrifice|Exile) (?:them|it) at the beginning of the next end step)?\.?$/i.exec(text);
+   const lead=tg?.[1]?effects(tg[1].trim()):null,r=tg&&effects(tg[2]+'.'),kw=tg&&kwList(tg[3]);
+   if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens'&&kw?.length&&(!tg[1]||lead)){
+    const tok={...r.effects[0],eotKw:kw,...(tg[4]?{expires:/Sacrifice/i.test(tg[4])?'graveyard':'exile'}:{})};
+    return {target:lead?.target||null,effects:[...(lead?.effects||[]),tok]};}}
   const oneColorMana=/^Add (two|three|four|five|\d+) mana of any one color\.?$/i.exec(text);
   if(oneColorMana)return {target:null,effects:[{t:'addCount',chooseAmount:num(oneColorMana[1])}]};
   // "{4}, {T}: Add four mana in any combination of colors." (Baxter Building, 2026-12-23)
