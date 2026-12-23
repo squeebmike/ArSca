@@ -4125,6 +4125,8 @@ export function createDeckLabServerEngine(){
   // Rhystic Study, Esper Sentinel: the caster may pay, or you draw.
   if(m=/^Whenever an opponent casts (a|a noncreature|an instant or sorcery|their first noncreature) spell(?: each turn)?, (?:you may )?draw a card unless that player pays \{(\d+|X)\}(, where X is CARDNAME['’]s power)?\.$/.exec(line)){if(m[2]==='X'&&!m[3])return false;return hook({on:'oppCast',kind:m[1]==='a'?'any':m[1]==='an instant or sorcery'?'instant-sorcery':'noncreature',first:/first/.test(m[1]),n:m[2]==='X'?'power':Number(m[2]),effects:[{t:'draw',n:1}]});}
   if(m=/^Whenever one or more other creatures die, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target&&r.effects[0]?.t==='once')return hook({on:'dies',who:'any',self:false,other:true,nontoken:false,r:{...r,text:line}});}
+  // Great Fierce Bee, Chainsaw: one trigger for each group of creatures that die at the same time. (2026-12-23)
+  if(m=/^Whenever one or more (other )?creatures die, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target)return hook({on:'dies',who:'any',self:!m[1],other:!!m[1],nontoken:false,batch:true,r:{...r,text:line}});}
   if(/^Whenever you discard one or more cards, put that many \+1\/\+1 counters on CARDNAME\.$/.test(line))
    return hook({on:'discardCounters',text:line});
   if(m=/^Whenever an opponent draws a card, they lose (\d+) life\.$/.exec(line))return hook({on:'oppDraw',n:Number(m[1])});
@@ -5017,6 +5019,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/deals (\d+) damage to each of one or two targets\./g,'deals $1 damage to each of up to two targets.');
   // Steer Clear: "if you controlled a Mount as you cast CARDNAME" is checked as it resolves (a Mount rarely leaves in between). (2026-12-23)
   text=text.replace(/ instead if you controlled an? ([A-Z][a-z]+) as you cast CARDNAME\./g,' instead if you control a $1.');
+  // Chainsaw: "+X/+0, where X is the number of rev counters on CARDNAME" = +1/+0 for each. (2026-12-23)
+  text=text.replace(/^Equipped creature gets \+X\/\+(X|0), where X is the number of ([a-z+\/0-9-]+) counters on CARDNAME\.[ \t]*$/m,(_,q,k)=>'Equipped creature gets +1/+'+(q==='X'?'1':'0')+' for each '+k+' counter on CARDNAME.');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
@@ -7502,7 +7506,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(dies?.length){log(s,c.name+' dies: its ability triggers.');
    if(dies.some(e=>e.t==='borrowTop'))queueRulesTrigger(s,ctl,c,{text:'When CARDNAME dies.',effects:dies});
    else apply(s,ctl,{...c,counters:lastCounters},dies,null);}
-  if(zone==='graveyard'&&wasCre&&!s.result)s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of [...y.field,...(j===ctl&&!y.field.includes(c)?[c]:[])])for(const h of (f===c?profile:support(f)).hooks||[]){if(h.on!=='dies'||h.who==='ally'&&j!==ctl||h.nontoken&&c.token)continue;if(f===c?!h.self:false)continue;if(f!==c&&!y.field.includes(f))continue;log(s,f.name+' triggers ('+c.name+' died).');const hr=withDepartingCounters(h.r,lastCounters);if(hr.target)trigger(s,j,f,hr);else apply(s,j,f,hr.effects,null);}});const dT=zone==='graveyard'&&profile.diesT;if(dT){log(s,c.name+' dies: its ability triggers.');trigger(s,ctl,c,withDepartingCounters(dT,lastCounters));}
+  if(zone==='graveyard'&&wasCre&&!s.result)s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of [...y.field,...(j===ctl&&!y.field.includes(c)?[c]:[])])for(const h of (f===c?profile:support(f)).hooks||[]){if(h.on!=='dies'||h.who==='ally'&&j!==ctl||h.nontoken&&c.token)continue;if(f===c?!h.self:false)continue;if(f!==c&&!y.field.includes(f))continue;if(h.batch&&graveBatch){const seen=graveBatch.batchSeen||=new Set(),key=f.id+'|'+h.r.text;if(seen.has(key))continue;seen.add(key);}log(s,f.name+' triggers ('+c.name+' died).');const hr=withDepartingCounters(h.r,lastCounters);if(hr.target)trigger(s,j,f,hr);else apply(s,j,f,hr.effects,null);}});const dT=zone==='graveyard'&&profile.diesT;if(dT){log(s,c.name+' dies: its ability triggers.');trigger(s,ctl,c,withDepartingCounters(dT,lastCounters));}
   // ENDURING ("It's an enchantment"): back on the battlefield, no longer a creature.
   if(zone==='graveyard'&&wasCre&&!c.token&&profile.enduring){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.notCreature=true;c.sick=true;o.field.push(c);log(s,c.name+' returns to the battlefield as an enchantment.');entered(s,s.players.indexOf(o),c);}}}
  // Umbra armor: the Aura is destroyed instead and the creature's damage is removed (2026-12-21).

@@ -3107,4 +3107,26 @@ for(const mount of [false,true]){
  E.cast(s,0,sc.id,att.id);E.pass(s,s.priority);E.pass(s,s.priority);
  assert.equal(att.damage,mount?4:2);
 }
+// "Whenever one or more creatures die": one trigger per group (Chainsaw), "other" excludes itself (Great Fierce Bee). (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const saw=put(s,0,{name:'Chainsaw',type_line:'Artifact — Equipment',mana_cost:'{1}{R}',cmc:2,oracle_text:'Whenever one or more creatures die, put a rev counter on this Equipment.\nEquipped creature gets +X/+0, where X is the number of rev counters on this Equipment.\nEquip {3}'});
+ auto(saw);const holder=put(s,0,creature('Holder','{1}',1,5));saw.attachedTo=holder.id;
+ for(const n of ['A','B','C'])put(s,1,creature(n,'{1}',1,1));
+ const wipe=put(s,0,{name:'Small Wipe',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all creatures with toughness 2 or less.'},'hand');
+ E.cast(s,0,wipe.id);both(s);while(s.stack.length)both(s);
+ assert.equal(s.players[1].field.length,0);assert.equal(saw.counters?.rev,1,'three deaths at once, one counter');assert.equal(E.pw(holder),2);
+ const bolt=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 5 damage to target creature.'},'hand');
+ E.cast(s,0,bolt.id,holder.id);while(s.stack.length)both(s);assert.equal(saw.counters?.rev,2);
+}
+{
+ const s=table(),x=s.players[0];
+ const bee=put(s,0,creature('Great Fierce Bee','{2}{B}',2,2,'Flying\nWhenever one or more other creatures die, scry 1.','Creature — Insect'));
+ auto(bee);const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 5 damage to target creature.'},'hand');
+ E.cast(s,0,zap.id,bee.id);let looks=0;for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending){looks++;E.lookDone(s,0,[]);}else both(s);}
+ assert.equal(looks,0,'the Bee does not see itself die');
+ const s2=table();put(s2,0,bee);const foe=put(s2,1,creature('Foe','{1}',1,1));const z2=put(s2,0,zap,'hand');
+ E.cast(s2,0,z2.id,foe.id);looks=0;for(let k=0;k<6&&(s2.stack.length||s2.pending);k++){if(s2.pending){looks++;E.lookDone(s2,0,[]);}else both(s2);}
+ assert.equal(looks,1);
+}
 console.log('deck-lab standard batch ok');
