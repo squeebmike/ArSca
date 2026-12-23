@@ -3856,4 +3856,13 @@ for(const lessons of [false,true]){
  while(s.phase!=='attack')both(s);E.check(s);
  assert.equal(E.pw(old),4,'Kithkin token entered at combat');
 }
+// Wargling: attacking while you control a 4-power creature gives it +1/+0 and your creatures trample. (2026-12-23)
+{
+ const s=table();
+ const w=put(s,0,creature('Wargling','{1}{G}',2,2,'Ferocious — Whenever this creature attacks while you control a creature with power 4 or greater, until end of turn, this creature gets +1/+0 and creatures you control gain trample.','Creature — Wolf'));
+ const big=put(s,0,creature('Big','{4}',4,4));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[w.id]);
+ for(let k=0;k<6&&s.stack.length;k++)both(s);E.check(s);
+ assert.equal(E.pw(w),3);assert.ok(E.has(big,'trample'));assert.ok(E.has(w,'trample'));
+}
 console.log('deck-lab standard batch ok');
