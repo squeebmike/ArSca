@@ -2955,4 +2955,17 @@ for(const left of [false,true]){
  const ev=y.field.find(c=>c.name==='Envoy Test');assert.equal(ev.counters?.['+1/+1'],1);assert.equal(y.hand.length,hand-1);
  const e2=put(s2,0,te,'hand'),h2=y.hand.length;E.cast(s2,0,e2.id);while(s2.stack.length)both(s2);assert.equal(y.hand.length,h2);
 }
+// Sapling Nursery: Treefolk and Forests gain indestructible. (2026-12-23)
+{
+ const sn={name:'Nursery Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:'Landfall — Whenever a land you control enters, create a 3/4 green Treefolk creature token with reach.\n{0}, Exile this enchantment: Treefolk and Forests you control gain indestructible until end of turn.'};auto(sn);
+ const s=table(),x=s.players[0],n=put(s,0,sn),f=put(s,0,land('Forest','Forest')),tf=put(s,0,creature('Tree','{1}',2,4,'','Creature — Treefolk')),bear=put(s,0,creature('Bear','{1}',2,2));
+ E.activate(s,0,n.id,0);while(s.stack.length)both(s);assert.ok(E.has(tf,'indestructible'));assert.ok(E.has(f,'indestructible'));assert.ok(!E.has(bear,'indestructible'));
+}
+// Generous Plunderer: upkeep Treasures for both, attack damage per defending artifacts. (2026-12-23)
+{
+ const gp=creature('Plunderer Test','{0}',2,2,'Menace\nAt the beginning of your upkeep, you may create a Treasure token. When you do, target opponent creates a tapped Treasure token.\nWhenever this creature attacks, it deals damage to defending player equal to the number of artifacts they control.');auto(gp);
+ const s=table(),x=s.players[0],y=s.players[1],g=put(s,0,gp);g.sick=false;for(let i=0;i<3;i++)put(s,1,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const life=y.life;s.phase='attack';E.attack(s,0,[g.id]);while(s.stack.length)both(s);assert.equal(y.life,life-3);
+ const p=E.support(gp);assert.ok(JSON.stringify(p).includes('Treasure'));
+}
 console.log('deck-lab standard batch ok');

@@ -4974,6 +4974,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/create a number of (\d+\/\d+ [^.\n]*? tokens) equal to (?:its|CARDNAME['’]s) power\./g,"create X $1, where X is CARDNAME's power.");
   // Trade Route Envoy: "X if you control Y. If you don't draw a card this way, Z." (2026-12-23)
   text=text.replace(/draw a card if (you control [^.\n]+)\. If you don['’]t draw a card this way, ([^.\n]+)\./g,'draw a card if $1. $2 unless $1.');
+  // Sapling Nursery: "Treefolk and Forests you control gain indestructible until end of turn." (2026-12-23)
+  text=text.replace(/: ([A-Z][a-z]+) and ([A-Z][a-z]+s) you control gain ([a-z]+) until end of turn\./g,': $1 you control gain $3 until end of turn. $2 you control gain $3 until end of turn.');
+  // Generous Plunderer: "When you do, target opponent creates a tapped Treasure token." / "deals damage to defending player equal to the number of artifacts they control" (2026-12-23)
+  text=text.replace(/you may create a Treasure token\. When you do, target opponent creates a tapped Treasure token\./g,'you may create a Treasure token. If you do, each opponent creates a tapped Treasure token.');
+  text=text.replace(/^(Whenever CARDNAME attacks), (?:it|CARDNAME) deals damage to defending player equal to the number of ([a-z]+s) they control\.$/m,'$1, CARDNAME deals X damage to each opponent, where X is the number of $2 your opponents control.');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
