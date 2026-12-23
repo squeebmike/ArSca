@@ -1885,6 +1885,10 @@ export function createDeckLabServerEngine(){
     const also=grant[7]&&effects(grant[7][0].toUpperCase()+grant[7].slice(1)+'.');
     if(base?.e.t==='pump'&&typeof base.target==='string'&&kw&&(!grant[7]||also&&!also.target))return {target:base.target,effects:[{...base.e,kw:[...base.e.kw,...kw]},
      {t:'grantDeathReturn',tapped:!!grant[5],counter:!!grant[6],...(grant[8]?{suspect:true}:{})},...(also?[{t:'trackDeath',reward:{...also,text:grant[7]}}]:[])]};}}
+  // Trash the Town: a creature gains "Whenever this creature deals combat damage to a player, X." until end of turn (2026-12-23).
+  {const hit=/^(?:Until end of turn, )?((?:another )?target creature(?: you control)?) gains ["“]Whenever (?:this creature|CARDNAME) deals combat damage to a player, ([^"”]+?)\.?["”](?: until end of turn)?\.?$/i.exec(text);
+   if(hit){const base=effect(hit[1]+' gets +0/+0 until end of turn'),reward=effects(hit[2][0].toUpperCase()+hit[2].slice(1)+'.');
+    if(base?.e.t==='pump'&&typeof base.target==='string'&&reward&&!reward.target)return {target:base.target,effects:[{t:'grantTempHit',reward:{effects:reward.effects,text:hit[2]}}]};}}
   // A creature gains "When CARDNAME dies, <reward>." until end of turn — the reward fires if it dies this turn (2026-12-16).
   {const grant=/^(?:Until end of turn, )?((?:another )?target creature(?: you control)?) (?:gets ([+-]\d+)\/([+-]\d+) and )?gains (?:(\w+) and )?["“]When CARDNAME dies, ((?!return it to the battlefield)[^"”]+?)\.["”](?: until end of turn)?\.?$/i.exec(text);
    if(grant){const base=effect(grant[1]+' gets '+(grant[2]||'+0')+'/'+(grant[3]||'+0')+' until end of turn'),kw=grant[4]?kwList(grant[4]):[],reward=effects(grant[5][0].toUpperCase()+grant[5].slice(1)+'.');
@@ -13069,6 +13073,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='topLib'&&t&&isOn(s,t)){if(e.shuffle){shufflePermanent(s,t);continue;}const own=s.players[t.owner??s.players.findIndex(x=>x.field.includes(t))];leaveField(s,t,'library');const lib=own.library;const i=lib.indexOf(t);if(i>0){lib.splice(i,1);lib.unshift(t);}log(s,t.name+' goes on top of its owner’s library.');continue;}
+   if(e.t==='grantTempHit'){if(t&&isOn(s,t)){const keep=t.tempHit?.turn===s.turn&&t.tempHit.entry===t.entrySerial?t.tempHit.list:[];t.tempHit={turn:s.turn,entry:t.entrySerial,list:[...keep,e.reward]};}continue;}
    if(e.t==='grantDeathReturn'){if(t&&isOn(s,t))t.deathReturnGrant={turn:s.turn,entry:t.entrySerial,tapped:e.tapped,counter:e.counter,suspect:!!e.suspect};continue;}
    if(e.t==='grantedReturn'){const o=s.players[e.owner],c=o?.graveyard.find(card=>card.id===e.id);if(c){c.deathReturnGrant=null;reanimateCard(s,e.owner,{x:o,c},{tapped:e.tapped,counters:e.counter?{'+1/+1':1}:null});if(e.suspect){const back=onField(s,c.id);if(back)back.suspected=true;}}continue;}
    if(e.t==='walkerCounters'){for(const w of s.players[p].field)if(isWalker(w))putCounters(w,{loyalty:e.n});continue;}
@@ -14813,6 +14818,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const trigger of rules.attachmentHits||[])queueRulesTrigger(s,j,a,{...trigger,thatPlayer:dp});
   if(!r)continue;log(s,a.name+' triggers.');if(r.target)trigger(s,j,a,r);else apply(s,j,a,r.effects,null);}});const c=onField(s,id),r=c&&support(c).combatHit;
  for(const hook of c?support(c).modalHooks||[]:[])if(hook.on==='combatHit')queueRulesTrigger(s,o,c,{...hook.r,thatPlayer:dp});
+ if(c?.tempHit?.turn===s.turn&&c.tempHit.entry===c.entrySerial)for(const g of c.tempHit.list)queueRulesTrigger(s,o,c,{text:'Whenever '+c.name+' deals combat damage to a player, '+g.text+'.',effects:g.effects,thatPlayer:dp});
  for(const trigger of backupTriggers(c,'deals combat damage'))queueRulesTrigger(s,o,c,trigger);if(!r||s.result)continue;
  if(r.effects.some(e=>e.t==='discardDealt')){
   queueRulesTrigger(s,o,c,{...r,effects:r.effects.map(e=>e.t==='discardDealt'?{t:'discard',n:kind.damage,victim:dp}:e)});continue;

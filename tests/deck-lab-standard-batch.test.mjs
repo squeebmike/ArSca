@@ -3777,4 +3777,16 @@ for(const lessons of [false,true]){
  const gob=x.field.filter(c=>c.token&&/Goblin/.test(c.name));
  assert.equal(gob.length,3);assert.ok(E.has(gob[0],'haste'));
 }
+// Trash the Town: spree mode 3 grants "deals combat damage to a player, draw two cards" for the turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const b=put(s,0,creature('Bear','{1}',2,2));
+ const tt=put(s,0,{name:'Trash the Town',type_line:'Instant',mana_cost:'{G}',oracle_text:'Spree (Choose one or more additional costs.)\n+ {2} — Put two +1/+1 counters on target creature.\n+ {1} — Target creature gains trample until end of turn.\n+ {1} — Until end of turn, target creature gains "Whenever this creature deals combat damage to a player, draw two cards."'},'hand');
+ for(let i=0;i<4;i++)put(s,0,{...forest});E.check(s);
+ E.cast(s,0,tt.id,b.id,null,{mode:[2]});while(s.stack.length)both(s);
+ const hand=x.hand.length;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[b.id]);
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(x.hand.length,hand+2,'drew two');
+}
 console.log('deck-lab standard batch ok');
