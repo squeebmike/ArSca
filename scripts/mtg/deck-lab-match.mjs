@@ -1685,6 +1685,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Kav Landseeker: the token is sacrificed at the end step of your next turn (2026-12-23).
   {const nt=/^([Cc]reate an? [A-Z][a-z]+ token)\. At the beginning of the end step on your next turn, sacrifice that token\.$/.exec(text);
    if(nt){const r=effects(nt[1]+'.');if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='artifactTokens')return {...r,effects:[{...r.effects[0],sacNextOwnEnd:true}]};}}
+  // Haunt the Network: "Choose target opponent. X. Then the chosen player loses X life and you gain X life, where X is N" (2026-12-23).
+  {const ht=/^Choose target opponent\. (.+?\.) Then the chosen player loses X life and you gain X life, where X is (the number of .+?)\.$/.exec(text);
+   if(ht){const a=effects(ht[1]),d=effects('Target opponent loses life equal to '+ht[2]+'.'),g=effects('You gain life equal to '+ht[2]+'.');
+    if(a&&!a.target&&d&&g&&!g.target)return {target:d.target,effects:[...a.effects,...d.effects,...g.effects]};}}
   // Teyo, Lightshield Expert: counters by the target's type (2026-12-23).
   {const ty=/^(.+?\.) Put a \+1\/\+1 counter on it if it['’]s a creature\. Put a loyalty counter on it if it['’]s a planeswalker\.$/.exec(text);
    if(ty){const r=effects(ty[1]);if(r&&typeof r.target==='string')return {...r,effects:[...r.effects,{t:'namedCounters',creatureOnly:true,counters:{'+1/+1':1}},{t:'namedCounters',walkerOnly:true,counters:{loyalty:1}}]};}}

@@ -3664,4 +3664,14 @@ for(const walker of [false,true]){
  for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='target'||s.pending?.kind==='target')E.targetDone(s,0,tgt.id);else both(s);}
  if(walker)assert.equal(tgt.counters.loyalty,4);else{assert.equal(tgt.counters?.['+1/+1'],1);assert.ok(E.has(tgt,'hexproof'));}
 }
+// Haunt the Network: two Thopters, then drain X where X is artifacts you control. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const h=put(s,0,{name:'Haunt the Network',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose target opponent. Create two 1/1 colorless Thopter artifact creature tokens with flying. Then the chosen player loses X life and you gain X life, where X is the number of artifacts you control.'},'hand');
+ const ly=y.life,lx=x.life;
+ E.cast(s,0,h.id,'player1');while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.token&&/Thopter/.test(c.name)).length,2);
+ assert.equal(y.life,ly-3);assert.equal(x.life,lx+3);
+}
 console.log('deck-lab standard batch ok');
