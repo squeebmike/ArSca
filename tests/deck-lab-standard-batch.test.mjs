@@ -2607,4 +2607,13 @@ for(const left of [false,true]){
  const sp=put(s,0,ms,'hand');E.cast(s,0,sp.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone?E.targetDone(s,0,gear.id):E.lookDone(s,0,[gear.id]);else both(s);}
  const sn=x.field.find(c=>c.name==='Snuffler Test'),g=x.field.find(c=>c.name==='Club');E.check(s);assert.ok(g);assert.equal(g.attachedTo,sn.id);assert.equal(E.pw(sn),4);
 }
+// Abstract Paintmage: first-main-phase {U}{R} only for instants and sorceries. (2026-12-23)
+{
+ const ap=creature('Paintmage Test','{0}',2,2,'At the beginning of your first main phase, add {U}{R}. Spend this mana only to cast instant and sorcery spells.');auto(ap);
+ const bolt={name:'Two Bolt',type_line:'Instant',mana_cost:'{U}{R}',cmc:2,oracle_text:'Two Bolt deals 2 damage to any target.'};auto(bolt);
+ const bear={...creature('Bear','{U}{R}',2,2),cmc:2};auto(bear);
+ const s=table(),x=s.players[0];put(s,0,ap);s.phase='upkeep';s.stack=[];while(s.phase!=='main1')both(s);while(s.stack.length)both(s);
+ assert.equal(x.pool.length,2);const b=put(s,0,bear,'hand');assert.throws(()=>E.cast(s,0,b.id));
+ const y=s.players[1],life=y.life,sp=put(s,0,bolt,'hand');E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);assert.equal(y.life,life-2);
+}
 console.log('deck-lab standard batch ok');

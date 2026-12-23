@@ -4269,6 +4269,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(n>=0)return hook({on:'extraDrawLowHand',n,r:{text:line,effects:[{t:'drawLowOpponents',n}]}});
   }
   if(m=/^At the beginning of each opponent['’]s upkeep, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.oppUpkeep=r.effects;return true;}}
+  // Abstract Paintmage: "At the beginning of your first main phase, add {U}{R}. Spend this mana only to cast instant and sorcery spells." (2026-12-23)
+  if(m=/^At the beginning of your first main phase, add ((?:\{[WUBRGC]\})+)\. Spend this mana only to cast instant and sorcery spells\.$/.exec(line)){
+   const r=effect('Add '+m[1]);
+   if(r?.e.t==='addMana'){out.atT={...(out.atT||{}),main1:{text:line,effects:[{...r.e,restriction:'cardtype:Instant|Sorcery'}]}};return true;}
+  }
   if(m=/^At the beginning of your first main phase, add ((?:\{[WUBRGC]\})+)\. Spend this mana only to cast Room spells and unlock doors\.$/.exec(line)){
    const r=effect('Add '+m[1]);
    if(r?.e.t==='addMana'){out.atT={...(out.atT||{}),main1:{text:line,effects:[{...r.e,restriction:'room'}]}};return true;}
