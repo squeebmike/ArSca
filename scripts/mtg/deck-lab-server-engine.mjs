@@ -6847,6 +6847,9 @@ export function createDeckLabServerEngine(){
   const KEEP=/^(?:Exhaust|Boast|Forecast|Companion|Max speed|Partner|Level|Chapter|Station|Renew|Channel|Bloodrush|Harmonize|[IVX]+|[IVX, ]+|∞|\d+\+?)$/;
   let changed=false;const dropped=new Set();
   const lines=String(c.oracle_text||'').split('\n').map(l=>{
+   // Hoarder's Overflow: "When this enters and whenever you expend 4, X" reads as two triggers (2026-12-23).
+   const both=/^When (this [a-z]+) enters and whenever (you expend \d+), (.+)$/.exec(l);
+   if(both){changed=true;return 'When '+both[1]+' enters, '+both[3]+'\nWhenever '+both[2]+', '+both[3];}
    const m=/^([A-Z0-9][A-Za-z0-9,'’!?&. -]{1,40}?) — (.+)$/.exec(l);
    if(!m||KEEP.test(m[1])||/\b(?:this card|from your hand|from your graveyard|Discard CARDNAME)\b/i.test(m[2]))return l;
    changed=true;dropped.add(m[1].toLowerCase());return m[2];

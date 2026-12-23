@@ -3399,4 +3399,17 @@ for(const alone of [true,false]){
  for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending&&s.pending.kind==='look')E.lookDone(s,0,[]);else both(s);}
  assert.equal(!!hero.tapped,!alone,String(alone));
 }
+// Hoarder's Overflow: stash counter on entry and on expend 4; sacrifice to rummage that many. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<6;i++)put(s,0,land('Mountain','Mountain'));
+ const ho=put(s,0,{name:"Hoarder's Overflow",type_line:'Enchantment',mana_cost:'{1}{R}',cmc:2,oracle_text:"When this enchantment enters and whenever you expend 4, put a stash counter on it. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)\n{1}{R}, Sacrifice this enchantment: Discard your hand, then draw cards equal to the number of stash counters on this enchantment."},'hand');
+ E.cast(s,0,ho.id,null);while(s.stack.length)both(s);
+ const live=x.field.find(c=>c.id===ho.id);assert.equal(live.counters?.stash,1);
+ const ogre=put(s,0,creature('Ogre','{1}{R}',2,2),'hand');E.cast(s,0,ogre.id,null);while(s.stack.length)both(s);
+ assert.equal(live.counters?.stash,2);
+ put(s,0,creature('Junk','{1}',1,1),'hand');
+ E.activate(s,0,ho.id,0);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,2);assert.ok(x.graveyard.some(c=>c.name==='Junk'));
+}
 console.log('deck-lab standard batch ok');
