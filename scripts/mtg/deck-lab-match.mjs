@@ -646,6 +646,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^CARDNAME becomes an? ([A-Z][a-z]+)$/.exec(t))if(!['Copy'].includes(m[1]))return {e:{t:'gainSubtype',self:true,types:[m[1]]}};
   if(m=/^add (two|three|four|five) mana in any combination of colors for ([A-Z][a-z]+) spells only$/i.exec(t))
    return {e:{t:'addMana',units:Array.from({length:num(m[1])},()=>[...ANY_COLOR]),restriction:'type:'+m[2]}};
+  // Magnetic Snuffler: "return target Equipment card from your graveyard to the battlefield attached to CARDNAME" (2026-12-23)
+  if(m=/^return target Equipment card from your graveyard to the battlefield attached to CARDNAME$/i.exec(t)){const r=effect('return target Equipment card from your graveyard to the battlefield');if(r?.e.t==='reanimate')return {...r,e:{...r.e,attachSelf:true}};}
   // Fix What's Broken: "Return each artifact and creature card with mana value X from your graveyard to the battlefield." (2026-12-23)
   if(m=/^return each (artifact and creature|creature|artifact) card with mana value (\d+) from your graveyard to the battlefield$/i.exec(t))
    return {e:{t:'reanimateAll',cardTypes:m[1].toLowerCase().split(' and '),tapped:false,exactMV:Number(m[2])}};
@@ -12289,7 +12291,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
        source:{id:source.id,name:source.name},choice:{t:'reanimateAura',card:g.c.id,effect:e},rest:list.slice(i+1),target:allTargets};
       return;
      }
-    }else reanimateCard(s,controller,g,e);
+    }else{reanimateCard(s,controller,g,e);if(e.attachSelf){const live=onField(s,g.c.id),host=onField(s,source.id);if(live&&host&&isCreature(host)){live.attachedTo=host.id;log(s,live.name+' is attached to '+host.name+'.');}}}
     continue;
    }
    if(e.t==='exileGy'){if(tp!==null){const x=s.players[tp];x.exile.push(...removeFromGraveyard(s,x));log(s,(tp?who(s,tp)+'’s':'Your')+' graveyard is exiled.');}continue;}

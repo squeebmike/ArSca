@@ -2600,4 +2600,11 @@ for(const left of [false,true]){
  const axe=x.field.find(c=>c.name==='Axe'),smith=x.field.find(c=>c.name==='Smith Test');assert.ok(axe&&axe.token);
  E.activate(s,0,axe.id,0,smith.id);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(smith),2);
 }
+// Magnetic Snuffler: return an Equipment from the graveyard attached to it. (2026-12-23)
+{
+ const ms=creature('Snuffler Test','{0}',2,2,'When this creature enters, return target Equipment card from your graveyard to the battlefield attached to this creature.');auto(ms);
+ const s=table(),x=s.players[0],gear=put(s,0,{name:'Club',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +2/+0.\nEquip {1}'},'graveyard');
+ const sp=put(s,0,ms,'hand');E.cast(s,0,sp.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone?E.targetDone(s,0,gear.id):E.lookDone(s,0,[gear.id]);else both(s);}
+ const sn=x.field.find(c=>c.name==='Snuffler Test'),g=x.field.find(c=>c.name==='Club');E.check(s);assert.ok(g);assert.equal(g.attachedTo,sn.id);assert.equal(E.pw(sn),4);
+}
 console.log('deck-lab standard batch ok');
