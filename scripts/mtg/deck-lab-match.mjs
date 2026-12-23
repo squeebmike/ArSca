@@ -3984,6 +3984,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Each player who has cast a nonartifact spell this turn can['’]t cast additional nonartifact spells\.$/.test(line))
    return hook({on:'castLimit',kind:'nonartifact'});
   if(/^Nonbasic lands your opponents control enter tapped\.$/.test(line))return hook({on:'opposingNonbasicTapped'});
+  // Tellah, Great Sage: tiers by mana spent on a noncreature spell (2026-12-23).
+  if(m=/^Whenever you cast a noncreature spell, (.+?\.) If (four|five|six) or more mana was spent to cast that spell, (.+?\.) If (six|seven|eight|nine|ten) or more mana was spent to cast that spell, sacrifice CARDNAME and it deals that much damage to each opponent\.$/.exec(line)){
+   const base=effects(m[1]),mid=effects(m[3]);
+   if(base&&mid&&!base.target&&!mid.target)return hook({on:'spentTiers',kind:'noncreature',text:line,base:base.effects,tiers:[{n:num(m[2]),effects:mid.effects},{n:num(m[4]),effects:[{t:'sacSelf'},{t:'damage',n:'SPENT',who:'opponents'}]}]});
+  }
   if(m=/^Opus — Whenever you cast an instant or sorcery spell, (.+)$/.exec(line)){
    const discard=/^Draw a card\. Then discard a card unless five or more mana was spent to cast that spell\.$/i.test(m[1]);
    if(discard)return hook({on:'opus',normal:{target:null,effects:[{t:'draw',n:1},{t:'discard',n:1,who:'self'}]},
@@ -9684,6 +9689,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const {f,h} of hooksOf(x,'subtypeCast'))if(h.types.some(type=>subtype(c,type)||
    String(types.split('—')[1]||'').trim().split(/\s+/).includes(type)))queueRulesTrigger(s,p,f,h.r);
   if(!/\bCreature\b/.test(types)&&x.nc===1)for(const {f,h} of hooksOf(x,'empowerCast'))queueRulesTrigger(s,p,f,h.r);
+  for(const {f,h} of hooksOf(x,'spentTiers'))if(castMatches(h.kind,c,kicked)){
+   const list=[...h.base];for(const t of h.tiers)if(manaSpent>=t.n)list.push(...t.effects.map(e=>e.n==='SPENT'?{...e,n:manaSpent}:e));
+   queueRulesTrigger(s,p,f,{target:null,effects:list,text:h.text});
+  }
   if(castMatches('instant-sorcery',c,kicked))for(const {f,h} of hooksOf(x,'opus'))
    queueRulesTrigger(s,p,f,{...(manaSpent>=5?h.increased:h.normal),text:h.text});
   for(const r of prof.selfCast||[])if(!r.kicked||kicked)queueRulesTrigger(s,p,c,r);

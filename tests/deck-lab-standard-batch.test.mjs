@@ -3535,4 +3535,18 @@ for(const vehicle of [true,false]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[av.id]);
  assert.equal(x.field.filter(c=>/^Warrior/.test(c.name)&&c.tapped&&s.attackers.includes(c.id)).length,2);
 }
+// Tellah, Great Sage: token always; 4+ mana draws two; 8+ sacrifices Tellah for that much damage. (2026-12-23)
+for(const cost of [0,4,8]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ const text="Whenever you cast a noncreature spell, create a 1/1 colorless Hero creature token. If four or more mana was spent to cast that spell, draw two cards. If eight or more mana was spent to cast that spell, sacrifice Tellah, Great Sage and it deals that much damage to each opponent.";
+ const t=put(s,0,creature('Tellah, Great Sage','{3}{U}{R}',3,3,text,'Legendary Creature — Human Wizard'));
+ for(let k=0;k<cost;k++)put(s,0,land('Island','Island'));E.check(s);
+ const sp=put(s,0,{name:'Spell',type_line:'Sorcery',mana_cost:'{'+cost+'}',oracle_text:'You gain 1 life.'},'hand');
+ const hand=x.hand.length;
+ E.cast(s,0,sp.id,null);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>/Hero/.test(c.name)).length,1);
+ assert.equal(x.hand.length,hand-1+(cost>=4?2:0));
+ assert.equal(x.field.some(c=>c.id===t.id),cost<8);
+ assert.equal(y.life,20-(cost>=8?8:0));
+}
 console.log('deck-lab standard batch ok');
