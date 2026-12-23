@@ -3921,6 +3921,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return hook({on:'blocksFlying',text:line,p:Number(m[1]),q:Number(m[2])});
   if(m=/^Whenever CARDNAME (blocks|becomes blocked by|blocks or becomes blocked by) a creature, CARDNAME deals (\d+) damage to that creature\.$/.exec(line))
    return hook({on:'combatPairDamage',blocks:m[1].startsWith('blocks'),blocked:m[1].includes('becomes blocked'),n:Number(m[2]),text:line});
+  // Tattered Ratter: "Whenever a Rat you control becomes blocked, it gets +2/+0 until end of turn." (2026-12-23)
+  if(m=/^Whenever an? ([A-Z][a-z]+|creature) you control becomes blocked, it gets \+(\d+)\/\+(\d+) until end of turn\.$/.exec(line))
+   return hook({on:'allyBlocked',type:m[1]==='creature'?null:m[1],p:Number(m[2]),q:Number(m[3]),r:{text:line,effects:[]}});
   if(m=/^Whenever CARDNAME (blocks(?: or becomes blocked)?|becomes blocked), (.+)$/.exec(line)){
    r=effects(m[2]);if(r)return hook({on:'blockEvent',blocks:m[1].startsWith('blocks'),blocked:m[1].includes('becomes blocked'),r:{...r,text:line}});
   }
@@ -13125,6 +13128,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }
+   if(e.t==='pumpCard'){const c=onField(s,e.id);if(c)boostCard(s,p,c,{p:e.p,q:e.q,kw:[]});continue;}
    if(e.t==='markHand'){(s.handMark||={})[p]=s.players[p].hand.length>0;continue;}
    if(e.t==='drawIfMarked'){if(s.handMark?.[p]){s.handMark[p]=false;apply(s,p,source,[{t:'draw',n:e.n},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='destroySameName'){if(t){const nm=permanentName(t),all=s.players.flatMap(y=>y.field.filter(c=>c!==t&&!c.faceDown&&permanentName(c)===nm));destroyPermanent(s,t);for(const c of all)if(isOn(s,c))destroyPermanent(s,c);}continue;}
@@ -15197,6 +15201,8 @@ s.thatPlayer=dp;if(s.result)break;
     for(const {on,r} of support(at).modalHooks||[])if(on==='blocked')queueRulesTrigger(s,s.active,at,{...r,thatPlayer:defender});
     for(const n of support(at).rampage||[])queueRulesTrigger(s,s.active,at,{text:'Rampage '+n,effects:[{t:'rampage',n,entry:at.entrySerial}]});
     for(const h of support(at).hooks||[])if(h.on==='blockEvent'&&h.blocked)queueRulesTrigger(s,s.active,at,h.r);
+    if(bs.length)for(const f of s.players[s.active].field)for(const h of support(f).hooks||[])if(h.on==='allyBlocked'&&isCreature(at)&&(!h.type||subtype(at,h.type)))
+     queueRulesTrigger(s,s.active,f,{text:h.r.text,effects:[{t:'pumpCard',id:at.id,p:h.p,q:h.q}]});
    }
    for(const id of bs){
     const bl=onField(s,id);if(!bl)continue;

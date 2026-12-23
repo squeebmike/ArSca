@@ -2622,4 +2622,11 @@ for(const left of [false,true]){
  const s=table(),x=s.players[0];put(s,0,lh);const c=put(s,0,creature('Kid','{1}',1,1));E.check(s);assert.equal(E.pw(c),1);
  x.life=26;E.check(s);assert.equal(E.pw(c),1);x.life=27;E.check(s);assert.equal(E.pw(c),3);
 }
+// Tattered Ratter: a Rat you control that becomes blocked gets +2/+0. (2026-12-23)
+{
+ const tr=creature('Ratter Test','{0}',2,2,'Whenever a Rat you control becomes blocked, it gets +2/+0 until end of turn.','Creature — Rat');auto(tr);
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,tr);const rat=put(s,0,creature('Gnawer','{1}',1,1,'','Creature — Rat'));const wall=put(s,1,creature('Wall','{1}',0,9));
+ rat.sick=false;while(s.phase!=='attack')both(s);E.attack(s,0,[rat.id]);while(s.stack.length)both(s);
+ for(let k=0;k<10&&s.phase!=='block';k++)both(s);E.block(s,1,{[rat.id]:[wall.id]});while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(rat),3);
+}
 console.log('deck-lab standard batch ok');
