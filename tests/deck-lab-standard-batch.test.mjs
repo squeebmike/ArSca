@@ -2872,4 +2872,12 @@ for(const left of [false,true]){
  const sp=put(s,0,ds,'hand');E.cast(s,0,sp.id,null,null,{x:3});while(s.stack.length)both(s);
  const z=x.field.filter(c=>c.token&&/Zombie/.test(c.type_line));assert.equal(z.length,3);assert.ok(z.every(c=>c.tapped));assert.equal(y.graveyard.length,3);
 }
+// U.S.Agent: named Equipment token attached on entry. Mabel: "create Cragflame, a legendary ... token". (2026-12-23)
+{
+ const us=creature('Agent Test','{0}',3,2,'When Agent Test enters, create a colorless Equipment artifact token named Sturdy Shield with "Equipped creature gets +1/+2" and equip {2}. Attach it to Agent Test.');auto(us);
+ const s=table(),x=s.players[0],sp=put(s,0,us,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const a=x.field.find(c=>c.id===sp.id),sh=x.field.find(c=>c.name==='Sturdy Shield');assert.ok(sh);assert.equal(sh.attachedTo,a.id);E.check(s);assert.equal(E.pw(a),4);
+ const mb=creature('Mabel Test','{0}',3,3,'When Mabel Test enters, create Cragflame, a legendary colorless Equipment artifact token with "Equipped creature gets +1/+1 and has vigilance, trample, and haste" and equip {2}.','Creature — Mouse Soldier');auto(mb);
+ const sp2=put(s,0,mb,'hand');E.cast(s,0,sp2.id);while(s.stack.length)both(s);const cf=x.field.find(c=>c.name==='Cragflame');assert.ok(cf&&/Legendary/.test(cf.type_line));
+}
 console.log('deck-lab standard batch ok');

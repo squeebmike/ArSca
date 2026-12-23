@@ -730,6 +730,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const token={t:'tokens',n:num(m[1]),name:'Vehicle',named:'Vehicle',types:'Vehicle',vehicle:true,p:Number(m[2]),q:Number(m[3]),tapped:false,legendary:false,baseType:'Artifact',color:'colorless',oracle:'Crew '+m[4]};
    if(token.n>0&&support(tokenCard(token)).kind!=='manual')return {e:token};
   }
+  // Mabel: "create Cragflame, a legendary colorless Equipment artifact token with "..." and equip {2}" (2026-12-23)
+  if(m=/^create ([A-Z][\w'’ -]+?), a (legendary )?colorless Equipment artifact token with "([^"]+)" and equip (\{\d+\})$/.exec(t)){
+   const token={t:'tokens',n:1,name:m[1],named:m[1],types:'Equipment',tapped:false,legendary:!!m[2],baseType:'Artifact',color:'colorless',oracle:m[3].replace(/([^.])$/,'$1.')+'\nEquip '+m[4]};
+   if(support(tokenCard(token)).kind==='permanent')return {e:token};
+  }
   // Iron Hills Blacksmith: "create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" (2026-12-23)
   if(m=/^create (a|an|one|two) colorless Equipment artifact tokens? named ([\w'’ -]+?) with "([^"]+)" and equip (\{\d+\})$/i.exec(t)){
    const token={t:'tokens',n:num(m[1]),name:m[2],named:m[2],types:'Equipment',tapped:false,legendary:false,baseType:'Artifact',color:'colorless',
@@ -3055,6 +3060,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r&&!r.target)return {target:null,effects:[{t:'sacrificeOrDiscard',spec:JSON.parse(spec.slice(12)),
     reward:{...r,text:chooseDiscard[3]},reflexive:/^when$/i.test(chooseDiscard[2])}]};
   }
+  // U.S.Agent: "create ... Equipment artifact token named ... Attach it to CARDNAME." (2026-12-23)
+  {const at=/^(Create [^.]*Equipment artifact token[^"]*"[^"]*"[^.]*)\. Attach it to CARDNAME\.?$/i.exec(text);
+   if(at){const b=effect(at[1].replace(/^C/,'c'));if(b?.e?.t==='tokens'&&!b.target)return {target:null,effects:[{...b.e,attachToSource:true}]};}}
   // Bind to Life / Fetch Quest: "Mill seven cards. Then put a creature card from among them onto the battlefield." (2026-12-23)
   {const mp=/^Mill (seven|\d+) cards\. Then put an? ((?:(?:creature|enchantment|land|artifact),? )+(?:or (?:creature|enchantment|land|artifact) )?)card from among (?:them|the milled cards) onto the battlefield\.?$/i.exec(text);
    if(mp)return {target:null,effects:[{t:'millPut',n:num(mp[1]),types:mp[2].match(/creature|enchantment|land|artifact/gi).map(k=>k.toLowerCase())}]};}
@@ -13357,6 +13365,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='drain')each(x=>loseLife(s,x,e.n));
    else if(e.t==='tokens'){const n=e.n*tokenMult(s.players[p].field,isCreature(tokenCard(e))),size=s.players[p].hand.length,token=e.handSize?{...e,p:size,q:size}:e,event=s.arrivalEvent=(s.arrivalEvent||0)+1,created=[];for(let i=0;i<n;i++){const tk=makeToken(s,p,token);tk.tapped=!!e.tapped;if(e.suspected)tk.suspected=true;if(e.expires)tk.copyExpires={zone:e.expires,turn:s.turn+(s.phase==='end'?1:0)};s.players[p].field.push(tk);if(e.eotKw)boostCard(s,p,tk,{p:0,q:0,kw:e.eotKw});
     const equipment=(e.attachEntry!=null||e.attachSelf)&&onField(s,source.id);
+    if(e.attachToSource){const host=onField(s,source.id);if(host&&isCreature(host)){tk.attachedTo=host.id;log(s,tk.name+' is attached to '+host.name+'.');}}
     if(!e.attachAfter&&!e.attachSelf&&i===0&&equipment&&equipment.entrySerial===e.attachEntry&&!isCreature(equipment))equipment.attachedTo=tk.id;
     if(e.attacking&&Array.isArray(s.attackers)&&/attack|block|strike|damage/.test(s.phase)){
      const defender=s.defOf?.[source.id]??Object.values(s.defOf||{})[0]??s.players.findIndex((y,j)=>j!==p&&!y.eliminated);
