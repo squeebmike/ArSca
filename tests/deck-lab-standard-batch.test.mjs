@@ -2219,4 +2219,11 @@ for(const left of [false,true]){
  E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);
  assert.ok(!s.players[1].field.includes(theirs),'their creature dies');assert.ok(s.players[0].field.includes(mine),'mine is untouched');
 }
+// Light of Judgment: 6 damage, then destroy up to one Equipment attached to that creature. (2026-12-23)
+{
+ const lj={name:'Judgment Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Judgment Test deals 6 damage to target creature. Destroy up to one Equipment attached to that creature.'};auto(lj);
+ const s=table(),foe=put(s,1,creature('Knight','{1}',2,2)),sword=put(s,1,{name:'Sword',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +1/+1.\nEquip {1}'}),sp=put(s,0,lj,'hand');
+ sword.attachedTo=foe.id;E.cast(s,0,sp.id,foe.id);while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe),'creature dies');assert.ok(!s.players[1].field.includes(sword),'its Equipment is destroyed');
+}
 console.log('deck-lab standard batch ok');

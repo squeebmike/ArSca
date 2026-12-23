@@ -2611,6 +2611,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens'&&kw?.length&&(!tg[1]||lead)){
     const tok={...r.effects[0],eotKw:kw,...(tg[4]?{expires:/Sacrifice/i.test(tg[4])?'graveyard':'exile'}:{})};
     return {target:lead?.target||null,effects:[...(lead?.effects||[]),tok]};}}
+  {const lj=/^(CARDNAME deals \d+ damage to target creature)\. Destroy up to one Equipment attached to that creature\.?$/i.exec(text),r=lj&&effect(lj[1]);
+   if(r?.e&&r.target)return {target:r.target,effects:[r.e,{t:'destroyAttachedGear'}]};}
   const oneColorMana=/^Add (two|three|four|five|\d+) mana of any one color\.?$/i.exec(text);
   if(oneColorMana)return {target:null,effects:[{t:'addCount',chooseAmount:num(oneColorMana[1])}]};
   // "{4}, {T}: Add four mana in any combination of colors." (Baxter Building, 2026-12-23)
@@ -13002,6 +13004,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!e.afterOtherSpell||history?.turn===s.turn&&history.cards.some(spell=>spell.id!==source.id&&/\b(?:Instant|Sorcery)\b/.test(spell.type_line)))boostCard(s,p,t,e);
    }
    else if(e.t==='destroy'&&t&&isOn(s,t))destroyPermanent(s,t,e.noRegen);
+   // Light of Judgment: "Destroy up to one Equipment attached to that creature." The target may already be gone; its gear stays put either way.
+   else if(e.t==='destroyAttachedGear'&&t){const gear=s.players.flatMap(x=>x.field).find(a=>a.attachedTo===t.id&&subtype(a,'Equipment'));if(gear)destroyPermanent(s,gear);}
    else if(e.t==='convergeExile'&&t&&isOn(s,t)){if((t.roomDoors!=null?manaValueOfCost(roomCosts(t)):Number(t.cmc??manaValueOfCost(costOf(t))))<=e.maxMV)leaveField(s,t,'exile');}
    else if(e.t==='exile'&&t&&isOn(s,t)){leaveField(s,t,'exile');log(s,t.name+' is exiled.');}
    else if(e.t==='linkedExile'&&t&&isOn(s,t)){
