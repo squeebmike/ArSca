@@ -3473,4 +3473,12 @@ for(const alone of [true,false]){
  E.cast(s,0,spell.id,cat.id);while(s.stack.length)both(s);
  assert.ok(x.field.some(c=>/Clue/.test(c.name)));assert.equal(E.pw(cat),3);assert.ok(E.has(cat,'flying'));assert.ok(!cat.tapped);
 }
+// Cease: exile up to two cards from one graveyard, gain 2 life and draw a card. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const g1=put(s,1,creature('Gy One','{1}',1,1),'graveyard'),g2=put(s,1,creature('Gy Two','{1}',1,1),'graveyard');
+ const cease=put(s,0,{name:'Cease',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile up to two target cards from a single graveyard. Target player gains 2 life and draws a card.'},'hand');
+ const hand=x.hand.length;E.cast(s,0,cease.id,[g1.id,g2.id]);while(s.stack.length)both(s);
+ assert.equal(y.graveyard.length,0);assert.equal(x.life,22);assert.equal(x.hand.length,hand);
+}
 console.log('deck-lab standard batch ok');
