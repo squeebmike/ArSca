@@ -3527,7 +3527,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // "loses all abilities and is a [color] Skeleton creature with base power and toughness 1/1" (2026-12-16).
   if(m=/^Enchanted creature (loses all abilities and )?(?:has|is an? (?:(?:white|blue|black|red|green|colorless)(?: and (?:white|blue|black|red|green))? )?[A-Z][a-z]+(?: creature)? with) base power and toughness (\d+)\/(\d+)(?:,? (?:and )?has ([a-z ]+?))?(?:,? and is an? ([A-Z][a-z]+) in addition to its other types)?(?: named [A-Z][\w' ]+)?\.$/.exec(line)){
    const kw=m[4]?kwList(m[4]):[];if(kw)return {p:0,q:0,kw,base:{p:Number(m[2]),q:Number(m[3])},...(m[1]?{loseAll:true}:{}),...(m[5]?{types:[m[5]]}:{})};}
-  const subtypeBonus=/^(Enchanted|Equipped) creature(?:(.*?) (?:and |, and ))?is an? ([A-Z][A-Za-z'-]+(?: [A-Z][A-Za-z'-]+)*) in addition to its other types\.$/.exec(line);
+  const subtypeBonus=/^(Enchanted|Equipped) creature(?:(.*?) (?:and |, and )| )is an? ([A-Z][A-Za-z'-]+(?: [A-Z][A-Za-z'-]+)*) in addition to its other types\.$/.exec(line);
   if(subtypeBonus){
    const outer=subtypeBonus[1]+' creature',prefix=subtypeBonus[2]?.replace(/,$/,'').trim().replace(/, has /,' and has ');
    const bonus=prefix?bonusLine(outer+' '+prefix+'.'):{p:0,q:0,kw:[]};

@@ -3558,4 +3558,15 @@ for(const cost of [0,4,8]){
  for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(y.life,20-4-2);
 }
+// Red Mage's Rapier: job select Hero, and the granted "+2/+0 on a noncreature spell" trigger. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const rap=put(s,0,{name:"Red Mage's Rapier",type_line:'Artifact — Equipment',mana_cost:'{0}',oracle_text:'Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature has "Whenever you cast a noncreature spell, this creature gets +2/+0 until end of turn" and is a Wizard in addition to its other types.\nEquip {3}',keywords:['Job select','Equip']},'hand');
+ E.cast(s,0,rap.id);while(s.stack.length)both(s);
+ const hero=x.field.find(c=>c.token);assert.ok(hero);assert.equal(x.field.find(c=>c.id===rap.id).attachedTo,hero.id);
+ assert.equal(E.pw(hero),1);
+ const sp=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');
+ E.cast(s,0,sp.id,null);while(s.stack.length)both(s);
+ assert.equal(E.pw(hero),3);
+}
 console.log('deck-lab standard batch ok');
