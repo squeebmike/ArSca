@@ -3025,4 +3025,22 @@ for(const topLand of [true,false]){
  if(topLand)assert.ok(x.field.some(c=>c.id===handLand.id&&c.tapped),'Nicanzil puts a land in tapped');
  else{assert.equal(nic.counters?.['+1/+1'],1);assert.ok(x.hand.some(c=>c.id===handLand.id));}
 }
+// Modal ETBs: Gearbane Orangutan's sacrifice mode and Lore's unblockable mode. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const relic=put(s,0,{name:'Relic',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const ape=put(s,0,creature('Gearbane Orangutan','{0}',3,3,'Reach\nWhen this creature enters, choose one —\n• Destroy up to one target artifact.\n• Sacrifice an artifact. If you do, put two +1/+1 counters on this creature.','Creature — Ape'),'hand');
+ auto(ape);E.cast(s,0,ape.id);both(s);
+ assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['1']);
+ for(let k=0;k<6&&(s.pending||s.stack.length);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(relic.id)?[relic.id]:s.pending.ids?.slice(0,1)||[]);else both(s);}
+ assert.ok(x.graveyard.some(c=>c.id===relic.id));assert.equal(ape.counters?.['+1/+1'],2);
+}
+{
+ const s=table();
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const lore=put(s,0,creature('Lore, Positronic Provocateur','{0}',2,2,"When Lore enters, choose one —\n• Target creature gets +1/+0 until end of turn and can't be blocked this turn.\n• Surveil 2.",'Legendary Creature — Android'),'hand');
+ auto(lore);E.cast(s,0,lore.id);both(s);
+ E.lookDone(s,0,['0']);E.targetDone(s,0,bear.id);both(s);
+ assert.equal(E.pw(bear),3);const wall=put(s,1,creature('Wall','{1}',0,4,'','Creature — Wall'));assert.ok(!E.canBlock(wall,bear,s),'bear cannot be blocked');assert.ok(E.canBlock(wall,lore,s));
+}
 console.log('deck-lab standard batch ok');

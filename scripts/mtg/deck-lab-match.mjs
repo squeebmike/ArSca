@@ -4997,6 +4997,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^(Target creature gains [a-z]+ until end of turn\.(?: \([^)]*\))?)[ \t]*\nCreatures target player controls get/m,'$1\nCreatures you control get');
   // Cloud, Planet's Champion: "During your turn, as long as CARDNAME is equipped, it has ..." (2026-12-23)
   text=text.replace(/^During your turn, as long as CARDNAME is (equipped|enchanted|attacking|tapped|untapped), /gm,"As long as it's your turn and CARDNAME is $1, ");
+  // Sabotage Strategist: in a two-player game the creatures that attack you are the attacking creatures. (2026-12-23)
+  text=text.replace(/^Whenever one or more creatures attack you, those creatures get ([+-]\d+\/[+-]\d+) until end of turn\.$/m,'Whenever one or more creatures attack you, attacking creatures get $1 until end of turn.');
+  // Unstable Experiment: "draws a card, then up to one target creature you control connives". (2026-12-23)
+  text=text.replace(/^Target player draws a card, then up to one target creature you control connives\.$/m,'Target player draws a card. Up to one target creature you control connives.');
+  // Lore, Positronic Provocateur mode: "gets +1/+0 until end of turn and can't be blocked this turn". (2026-12-23)
+  text=text.replace(/^(• )?Target creature gets ([+-]\d+\/[+-]\d+) until end of turn and can['’]t be blocked this turn\.[ \t]*$/gm,"$1Target creature gets $2 until end of turn. It can't be blocked this turn.");
+  // Gearbane Orangutan mode: choosing "Sacrifice an artifact. If you do, ..." means you want to sacrifice one. (2026-12-23)
+  text=text.replace(/^• Sacrifice an artifact\. If you do, (put .+ counters? on CARDNAME\.)[ \t]*$/m,'• You may sacrifice an artifact. If you do, $1');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
