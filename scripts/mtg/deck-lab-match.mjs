@@ -41,6 +41,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const count=countSpec(discount[2]),ability=count&&abilityLine(line.slice(0,discount.index+1),onceMana,xParsed);
    if(ability)return {...ability,discount:{n:Number(discount[1]),count},text};
   }
+  // Basri, Tomorrow's Champion: "{W}, {T}, Exert CARDNAME: ..." — exerting skips its next untap. (2026-12-23)
+  {const ex=/^(.*\{T\}), Exert CARDNAME: (.+)$/.exec(line);if(ex){const a=abilityLine(ex[1]+': '+ex[2],onceMana,xParsed);return a&&!a.selectionCost?{...a,exert:true,text:line}:null;}}
   if(/\. Activate only if .+ and only once each turn\.$/.test(line)){
    const a=abilityLine(line.replace(/ and only once each turn\.$/,'.'),true,xParsed);
    if(a)return {...a,once:true,text};
@@ -4555,6 +4557,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
    !(k==='Plot'&&(p.plot||p.plotHandSpells||p.etbT?.effects?.some(e=>e.t==='exileSpell'&&e.plot)||p.effects?.some(e=>e.t==='topSelection'&&e.to==='plot'||e.t==='exileSpell'&&e.plot))||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
     k==='Triple'&&extraEffects.some(e=>e.powerFactor===2)||
+    k==='Exert'&&(p.abilities||[]).some(a=>a.exert)||
     k==='Double'&&[...extraEffects,...(p.effects||[])].some(e=>e.t==='doubleLife')||
     k==='Double'&&(p.hooks?.some(h=>h.on==='opponentDamage'&&h.multiply===2)||extraEffects.some(e=>e.doubled||e.t==='counterThenDouble'||e.t==='doubleCreatureCounters')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
     k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
@@ -14908,7 +14911,7 @@ s.thatPlayer=dp;if(s.result)break;
     subtype(victim,bonus.kind);
    if(earns)ab.abilityProfile.effects=[...(bonus.replace?[]:ab.abilityProfile.effects),...bonus.effects];
   }
-  const pay=payment({field:x.field.filter(f=>(!a.tap||f.id!==c.id)&&(f!==victim||!sacForMana(f))&&(f.id!==foragePay||!sacForMana(f))&&!(required.includes(f.id)&&(choose.action==='tap'||sacForMana(f)))),pool:x.pool},activationCost(s,p,c,a,paidX??0),selected);if(!pay)throw Error('Not enough untapped lands for that ability.');if(a.once)c.onceAb={...(c.onceAb||{}),[i]:s.turn};if(a.exhaust)c.exhaustUsed={...(c.exhaustUsed||{}),[a.text]:true};if(a.powerUp)c.powerUps={...(c.powerUps||{}),[i]:(c.powerUps?.[i]||0)+1};spend(s,x,pay);if(a.energy)x.energy-=a.energy;if(evidence)exileEvidence(s,p,evidence);if(a.removeCounters?.n)c.counters[a.removeCounters.kind]-=a.removeCounters.n;if(a.putCounters)addCounters(s,c,a.putCounters,false);if(a.exileSelf){x.exile.push(...removeFromGraveyard(s,x,[c]));}if(victim){if(isCreature(victim))s.sacPow=pw(victim);sacrificePermanent(s,victim);log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+victim.name+'.');}if(a.life){loseLife(s,x,a.life);log(s,(p?who(s,p)+' pays ':'You pay ')+a.life+' life.');}if(a.tap)tapPermanent(s,p,c);if(helper)tapPermanent(s,p,helper);if(a.sac){sacrificePermanent(s,c);log(s,c.name+' is sacrificed.');}if(a.exileOwn&&isOn(s,c)){leaveField(s,c,'exile');log(s,c.name+' is exiled.');}
+  const pay=payment({field:x.field.filter(f=>(!a.tap||f.id!==c.id)&&(f!==victim||!sacForMana(f))&&(f.id!==foragePay||!sacForMana(f))&&!(required.includes(f.id)&&(choose.action==='tap'||sacForMana(f)))),pool:x.pool},activationCost(s,p,c,a,paidX??0),selected);if(!pay)throw Error('Not enough untapped lands for that ability.');if(a.once)c.onceAb={...(c.onceAb||{}),[i]:s.turn};if(a.exhaust)c.exhaustUsed={...(c.exhaustUsed||{}),[a.text]:true};if(a.powerUp)c.powerUps={...(c.powerUps||{}),[i]:(c.powerUps?.[i]||0)+1};spend(s,x,pay);if(a.energy)x.energy-=a.energy;if(evidence)exileEvidence(s,p,evidence);if(a.removeCounters?.n)c.counters[a.removeCounters.kind]-=a.removeCounters.n;if(a.putCounters)addCounters(s,c,a.putCounters,false);if(a.exileSelf){x.exile.push(...removeFromGraveyard(s,x,[c]));}if(victim){if(isCreature(victim))s.sacPow=pw(victim);sacrificePermanent(s,victim);log(s,(p?who(s,p)+' sacrifices ':'You sacrifice ')+victim.name+'.');}if(a.life){loseLife(s,x,a.life);log(s,(p?who(s,p)+' pays ':'You pay ')+a.life+' life.');}if(a.tap)tapPermanent(s,p,c);if(a.exert)c.frozen=true;if(helper)tapPermanent(s,p,helper);if(a.sac){sacrificePermanent(s,c);log(s,c.name+' is sacrificed.');}if(a.exileOwn&&isOn(s,c)){leaveField(s,c,'exile');log(s,c.name+' is exiled.');}
   for(const {card,kind} of counters)card.counters[kind]--;
   if(choose){
    if(choose.action==='discard')doDiscard(s,p,required);

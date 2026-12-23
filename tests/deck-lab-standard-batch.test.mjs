@@ -2512,4 +2512,10 @@ for(const left of [false,true]){
  for(let k=0;k<7;k++){put(s,0,creature('G'+k,'{1}',1,1),'graveyard');put(s,1,creature('H'+k,'{1}',1,1),'graveyard');}
  E.check(s);assert.equal(E.pw(c),6);
 }
+// Basri, Tomorrow's Champion: Exert as an ability cost keeps it tapped through the next untap. (2026-12-23)
+{
+ const bt=creature('Exert Test','{0}',2,3,'{0}, {T}, Exert Exert Test: Create a 1/1 white Cat creature token with lifelink.');auto(bt);
+ const s=table(),b=put(s,0,bt);E.activate(s,0,b.id,0);while(s.stack.length)both(s);
+ assert.ok(b.tapped&&b.frozen);assert.ok(s.players[0].field.some(c=>c.token&&/Cat/.test(c.name+c.type_line)));
+}
 console.log('deck-lab standard batch ok');
