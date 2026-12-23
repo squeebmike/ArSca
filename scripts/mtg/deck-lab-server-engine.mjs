@@ -1880,11 +1880,11 @@ export function createDeckLabServerEngine(){
     {t:'targetDoes',effect:{t:'discard',n:hitDiscard[3]==='a card'?1:num(hitDiscard[3].split(' ')[0])}}]};}
   if(plain!==text)return effects(plain);
   // A creature gains "When this dies, return it to the battlefield …" for the turn (2026-12-15).
-  {const grant=/^(?:Until end of turn, )?((?:another )?target creature(?: you control)?) (?:gets ([+-]\d+)\/([+-]\d+) and )?gains (?:(\w+) and )?["“]When CARDNAME dies, return it to the battlefield (tapped )?under its owner['’]s control( with a \+1\/\+1 counter on it)?(?: and you ([^"”]+?))?\.["”](?: until end of turn)?\.?$/i.exec(text);
+  {const grant=/^(?:Until end of turn, )?((?:another )?target creature(?: you control)?) (?:gets ([+-]\d+)\/([+-]\d+) and )?gains (?:(\w+) and )?["“]When CARDNAME dies, return it to the battlefield (tapped )?under its owner['’]s control( with a \+1\/\+1 counter on it)?(?: and you ([^"”]+?))?( and suspect it)?\.["”](?: until end of turn)?\.?$/i.exec(text);
    if(grant){const base=effect(grant[1]+' gets '+(grant[2]||'+0')+'/'+(grant[3]||'+0')+' until end of turn'),kw=grant[4]?kwList(grant[4]):[];
     const also=grant[7]&&effects(grant[7][0].toUpperCase()+grant[7].slice(1)+'.');
     if(base?.e.t==='pump'&&typeof base.target==='string'&&kw&&(!grant[7]||also&&!also.target))return {target:base.target,effects:[{...base.e,kw:[...base.e.kw,...kw]},
-     {t:'grantDeathReturn',tapped:!!grant[5],counter:!!grant[6]},...(also?[{t:'trackDeath',reward:{...also,text:grant[7]}}]:[])]};}}
+     {t:'grantDeathReturn',tapped:!!grant[5],counter:!!grant[6],...(grant[8]?{suspect:true}:{})},...(also?[{t:'trackDeath',reward:{...also,text:grant[7]}}]:[])]};}}
   // A creature gains "When CARDNAME dies, <reward>." until end of turn — the reward fires if it dies this turn (2026-12-16).
   {const grant=/^(?:Until end of turn, )?((?:another )?target creature(?: you control)?) (?:gets ([+-]\d+)\/([+-]\d+) and )?gains (?:(\w+) and )?["“]When CARDNAME dies, ((?!return it to the battlefield)[^"”]+?)\.["”](?: until end of turn)?\.?$/i.exec(text);
    if(grant){const base=effect(grant[1]+' gets '+(grant[2]||'+0')+'/'+(grant[3]||'+0')+' until end of turn'),kw=grant[4]?kwList(grant[4]):[],reward=effects(grant[5][0].toUpperCase()+grant[5].slice(1)+'.');
@@ -7639,7 +7639,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   {const grant=c.deathReturnGrant;c.deathReturnGrant=null;
    if(zone==='graveyard'&&wasCre&&!c.token&&grant?.turn===s.turn&&grant.entry===c.entrySerial)
-    queueRulesTrigger(s,ctl,c,{text:'Return '+c.name+' to the battlefield.',effects:[{t:'grantedReturn',id:c.id,owner:c.owner??ctl,tapped:grant.tapped,counter:grant.counter}]});}
+    queueRulesTrigger(s,ctl,c,{text:'Return '+c.name+' to the battlefield.',effects:[{t:'grantedReturn',id:c.id,owner:c.owner??ctl,tapped:grant.tapped,counter:grant.counter,suspect:grant.suspect}]});}
   if(zone==='graveyard'&&!c.token&&profile.exileDeath){
    const rule=profile.exileDeath,owner=c.owner??ctl;
    if(s.players[owner].graveyard.includes(c)){
@@ -13063,8 +13063,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='topLib'&&t&&isOn(s,t)){if(e.shuffle){shufflePermanent(s,t);continue;}const own=s.players[t.owner??s.players.findIndex(x=>x.field.includes(t))];leaveField(s,t,'library');const lib=own.library;const i=lib.indexOf(t);if(i>0){lib.splice(i,1);lib.unshift(t);}log(s,t.name+' goes on top of its owner’s library.');continue;}
-   if(e.t==='grantDeathReturn'){if(t&&isOn(s,t))t.deathReturnGrant={turn:s.turn,entry:t.entrySerial,tapped:e.tapped,counter:e.counter};continue;}
-   if(e.t==='grantedReturn'){const o=s.players[e.owner],c=o?.graveyard.find(card=>card.id===e.id);if(c){c.deathReturnGrant=null;reanimateCard(s,e.owner,{x:o,c},{tapped:e.tapped,counters:e.counter?{'+1/+1':1}:null});}continue;}
+   if(e.t==='grantDeathReturn'){if(t&&isOn(s,t))t.deathReturnGrant={turn:s.turn,entry:t.entrySerial,tapped:e.tapped,counter:e.counter,suspect:!!e.suspect};continue;}
+   if(e.t==='grantedReturn'){const o=s.players[e.owner],c=o?.graveyard.find(card=>card.id===e.id);if(c){c.deathReturnGrant=null;reanimateCard(s,e.owner,{x:o,c},{tapped:e.tapped,counters:e.counter?{'+1/+1':1}:null});if(e.suspect){const back=onField(s,c.id);if(back)back.suspected=true;}}continue;}
    if(e.t==='walkerCounters'){for(const w of s.players[p].field)if(isWalker(w))putCounters(w,{loyalty:e.n});continue;}
    if(e.t==='loyaltyUp'){const me=onField(s,source.source||source.id);if(me)putCounters(me,{loyalty:e.n});continue;}
    if(e.t==='untapCreatures'){const seat=e.seat?tp:p;if(seat==null||!s.players[seat])continue;for(const c of s.players[seat].field.filter(isCreature))untapPermanent(s,c);continue;}

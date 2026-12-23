@@ -3755,4 +3755,16 @@ for(const lessons of [false,true]){
  E.lookDone(s,0,lessons?top:[top[0]]);if(s.pending?.mode==='orderTop')E.lookDone(s,0,s.pending.ids);while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand-1+(lessons?3:1));
 }
+// Presumed Dead: +2/+0 and "When this creature dies, return it ... and suspect it." (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const b=put(s,0,creature('Bear','{1}',2,2));
+ const pd=put(s,0,{name:'Presumed Dead',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature gets +2/+0 and gains "When this creature dies, return it to the battlefield under its owner\'s control and suspect it." (A suspected creature has menace and can\'t block.)'},'hand');
+ E.cast(s,0,pd.id,b.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(b),4);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,b.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++)both(s);
+ const back=x.field.find(c=>c.name==='Bear');
+ assert.ok(back,'Bear returns');assert.ok(back.suspected,'and is suspected');assert.ok(E.has(back,'menace'));
+}
 console.log('deck-lab standard batch ok');
