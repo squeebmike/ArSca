@@ -3378,4 +3378,16 @@ for(const left of [false,true]){
  assert.equal(x.field.filter(c=>c.role==='Cursed').length,2);
  assert.equal(E.pw(a),1);assert.equal(E.pw(b),1);assert.equal(E.pw(mine),4);
 }
+// Amalia Benavides Aguirre: explore on lifegain, wipe other creatures at exactly 20 power. (2026-12-23)
+for(const [start,wipe] of [[17,true],[16,false]]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ const amalia=put(s,0,creature('Amalia Benavides Aguirre','{W}{B}',2,2,'Ward—Pay 3 life.\nWhenever you gain life, Amalia Benavides Aguirre explores. Then destroy all other creatures if its power is exactly 20.','Legendary Creature — Vampire Scout'),'field',{counters:{'+1/+1':start}});
+ const other=put(s,1,creature('Other','{1}',1,1));
+ x.library.unshift({id:'top-spell',owner:0,name:'Top Spell',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'});
+ const heal=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');
+ E.cast(s,0,heal.id,null);
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending&&s.pending.kind==='look')E.lookDone(s,0,[]);else both(s);}
+ assert.equal(E.pw(amalia),start+3);assert.ok(x.field.some(c=>c.id===amalia.id));
+ assert.equal(y.field.some(c=>c.id===other.id),!wipe,String(start));
+}
 console.log('deck-lab standard batch ok');
