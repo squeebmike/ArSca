@@ -1695,6 +1695,10 @@ export function createDeckLabServerEngine(){
   // Kav Landseeker: the token is sacrificed at the end step of your next turn (2026-12-23).
   {const nt=/^([Cc]reate an? [A-Z][a-z]+ token)\. At the beginning of the end step on your next turn, sacrifice that token\.$/.exec(text);
    if(nt){const r=effects(nt[1]+'.');if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='artifactTokens')return {...r,effects:[{...r.effects[0],sacNextOwnEnd:true}]};}}
+  // Eliminate the Impossible: "... Creatures your opponents control get -2/-0 until end of turn. If any of them are suspected, they're no longer suspected." (2026-12-23)
+  {const un=/^(.+?) If any of them are suspected, they['’]re no longer suspected\.$/.exec(text);
+   const r=un&&/Creatures your opponents control get [+-]\d+\/[+-]\d+ until end of turn\.$/.test(un[1])&&effects(un[1]);
+   if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'unsuspectAll',who:'theirs'}]};}
   // Accumulate Wisdom: "Look at the top N ... Put one ... Put each of those cards into your hand instead if COND." (2026-12-23)
   {const aw=/^(Look at the top (\w+) cards of your library\. Put one of those cards into your hand and the rest on the bottom of your library in any order\.) Put each of those cards into your hand instead if ([^.]+)\.$/.exec(text);
    const n=aw&&num(aw[2]),cond=aw&&readCondition(aw[3]),base=aw&&effects(aw[1]);
@@ -11702,6 +11706,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='nthResolve'){const me=onField(s,source.id)||source,key='res'+e.k,prev=me[key]?.turn===s.turn?me[key].n:0;me[key]={turn:s.turn,n:prev+1};if(prev+1===e.n){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
+   if(e.t==='unsuspectAll'){for(const [i,x] of s.players.entries())if(e.who!=='theirs'||i!==p)for(const c of x.field)if(c.suspected)c.suspected=false;continue;}
    if(e.t==='loseKwTeam'){for(const [i,x] of s.players.entries())if(i!==p)for(const c of x.field.filter(isCreature))c.tempLost=[...(c.tempLost||[]),...e.lose];log(s,'Opposing creatures lose '+e.lose.join(', ')+' until end of turn.');continue;}
    if(e.t==='loseKwSelf'){const me=onField(s,source.id);if(me){me.tempLost=[...(me.tempLost||[]),...e.lose];me.tempKw=[...(me.tempKw||[]),...e.gain];log(s,me.name+' loses '+e.lose.join(', ')+(e.gain.length?' and gains '+e.gain.join(', '):'')+' until end of turn.');}continue;}
    if(e.t==='extraCombat'){

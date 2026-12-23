@@ -3826,4 +3826,12 @@ for(const lessons of [false,true]){
  for(let k=0;k<40&&s.phase!=='main2';k++){if(s.pending?.mode==='payOffer')E.lookDone(s,0,['pay']);else if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(x.hand.length,hand+1);assert.equal(x.life,life-1);
 }
+// Eliminate the Impossible: Clue, opposing creatures get -2/-0 and stop being suspected. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const foe=put(s,1,creature('Suspect','{1}',3,3));foe.suspected=true;
+ const e=put(s,0,{name:'Eliminate the Impossible',type_line:'Instant',mana_cost:'{0}',oracle_text:"Investigate. Creatures your opponents control get -2/-0 until end of turn. If any of them are suspected, they're no longer suspected."},'hand');
+ E.cast(s,0,e.id,null);while(s.stack.length)both(s);
+ assert.equal(E.pw(foe),1);assert.ok(!foe.suspected);assert.ok(x.field.some(c=>/Clue/.test(c.name)));
+}
 console.log('deck-lab standard batch ok');
