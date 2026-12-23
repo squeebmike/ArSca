@@ -702,6 +702,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    if(token.n>0)return {e:token};
   }
+  // Mutable Explorer: "create a tapped Mutavault token" (a land with {T}: Add {C} that can become a 2/2 with all creature types). (2026-12-23)
+  if(/^create a tapped Mutavault token$/i.test(t)){
+   const token={t:'tokens',n:1,name:'Mutavault',named:'Mutavault',tapped:true,legendary:false,baseType:'Land',color:'colorless',
+    oracle:"{T}: Add {C}.\n{1}: This land becomes a 2/2 Shapeshifter creature with changeling until end of turn. It's still a land."};
+   if(support(tokenCard(token)).kind==='land')return {e:token};
+  }
   // Iron Hills Blacksmith: "create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" (2026-12-23)
   if(m=/^create (a|an|one|two) colorless Equipment artifact tokens? named ([\w'’ -]+?) with "([^"]+)" and equip (\{\d+\})$/i.exec(t)){
    const token={t:'tokens',n:num(m[1]),name:m[2],named:m[2],types:'Equipment',tapped:false,legendary:false,baseType:'Artifact',color:'colorless',

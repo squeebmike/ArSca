@@ -2636,4 +2636,12 @@ for(const left of [false,true]){
  const sp=put(s,0,bb,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.ok(x.field.some(c=>c.name==='Elf A')&&x.field.some(c=>c.name==='Elf B'));assert.ok(!x.field.some(c=>c.name==='Orc'));
 }
+// Mutable Explorer: a tapped Mutavault land token that can animate. (2026-12-23)
+{
+ const me=creature('Explorer Test','{0}',1,1,'When this creature enters, create a tapped Mutavault token.');auto(me);
+ const s=table(),x=s.players[0];put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});
+ const sp=put(s,0,me,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const mv=x.field.find(c=>c.name==='Mutavault');assert.ok(mv&&mv.tapped&&!E.isCreature(mv));
+ E.activate(s,0,mv.id,0);while(s.stack.length)both(s);E.check(s);assert.ok(E.isCreature(mv));assert.equal(E.pw(mv),2);
+}
 console.log('deck-lab standard batch ok');
