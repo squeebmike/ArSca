@@ -116,7 +116,9 @@ export function createDeckLabServerEngine(){
    const zone=action==='discard'?'hand':action==='exile'?'graveyard':'field';
    const exile=zone!=='graveyard'||/ from your graveyard$/i.test(noun);
    const normalized=noun.replace(/ from your graveyard$/i,'').replace(/\b(creatures|artifacts|enchantments|lands|permanents|tokens|Treasures|Foods|Clues)\b/g,w=>w.slice(0,-1));
-   const raw=zone==='field'?permanentTarget((other?'other ':'')+normalized):cardSpec(normalized);
+   // Tapping already needs untapped permanents, so "untapped" can drop away when it stacks with another word.
+   const tapNoun=action==='tap'&&/^(?:other )?untapped \S+ \S+/i.test(normalized)?normalized.replace(/^((?:other )?)untapped /i,'$1'):normalized;
+   const raw=zone==='field'?permanentTarget((other?'other ':'')+tapNoun)||permanentTarget((other?'other ':'')+normalized):cardSpec(normalized);
    const spec=zone==='field'&&raw?JSON.parse(raw.slice(12)):raw;
    const legacy=action==='sacrifice'&&n===1&&/^(?:creature|artifact|enchantment|land|permanent|token|Food)$/.test(noun);
    const r=exile&&!legacy&&n>0&&n<=20&&spec&&(action!=='tap'||/^(?:other )?untapped /i.test(normalized))&&effects(body);
@@ -941,6 +943,7 @@ export function createDeckLabServerEngine(){
   if(/^until end of turn, creatures you control gain "Whenever CARDNAME deals damage, you gain that much life\."$/i.test(t))
    return {e:{t:'pumpAll',who:'mine',p:0,q:0,kw:['damage-gain']}};
   if(/^untap all creatures you control$/i.test(t))return {e:{t:'untapCreatures'}};
+  if(/^draw (?:a|one|two|three|\d+) cards? and lose \d+ life$/i.test(t))return effect('you '+t);
   if(m=/^untap all creatures target (player|opponent) controls$/i.exec(t))return {e:{t:'untapCreatures',seat:true},target:m[1].toLowerCase()};
   if(/^end the turn$/i.test(t))return {e:{t:'endTurn'}};
   if(/^(?:you )?untap all lands you control$/i.test(t))return {e:{t:'untapLands',n:999}};

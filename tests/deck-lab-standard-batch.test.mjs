@@ -2126,4 +2126,13 @@ for(const left of [false,true]){
  E.activate(s,0,c.id,0);while(s.stack.length)both(s);assert.equal(c.counters['+1/+1'],1);
  assert.throws(()=>E.activate(s,0,c.id,0));s.turn+=2;assert.throws(()=>E.activate(s,0,c.id,0),'still used on a later turn');void x;
 }
+// Collation Trimatrix: tapping three untapped artifact creatures as a cost; "draw a card and lose 1 life". (2026-12-23)
+{
+ const tri={name:'Trimatrix Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'Tap three untapped artifact creatures you control: You draw a card and lose 1 life.'};auto(tri);
+ const s=table(),x=s.players[0],t=put(s,0,tri),bots=[1,2,3].map(i=>put(s,0,creature('Bot'+i,'{1}',1,1,'','Artifact Creature — Robot')));put(s,0,creature('Elf','{1}',1,1));
+ const hand=x.hand.length,life=x.life;E.activate(s,0,t.id,0);
+ for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending?.ids){E.lookDone?.(s,0,s.pending.ids.filter(id=>bots.some(b=>b.id===id)).slice(0,3));continue;}both(s);}
+ assert.ok(bots.every(b=>b.tapped),'the three robots are tapped');assert.equal(x.hand.length,hand+1);assert.equal(x.life,life-1);
+ auto({name:'Sip',type_line:'Sorcery',mana_cost:'{B}',cmc:1,oracle_text:'Draw a card and lose 1 life.'});
+}
 console.log('deck-lab standard batch ok');
