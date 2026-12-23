@@ -1345,7 +1345,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^for each (token|nontoken creature) you control, create a token that['’]s a copy of (?:that permanent|that creature)(?:, except it isn['’]t legendary)?$/i.exec(t)){
    return {e:{t:'copyPermanent',n:1,each:m[1]==='token'?'tokens':'creatures',nonlegendary:/legendary/.test(t)}};
   }
-  if(m=/^CARDNAME fights (up to one )?(?:(another) target|target(?: (other))?) (.+)$/i.exec(t)){
+  if(m=/^CARDNAME fights (up to one )?(?:(another|other) target|target(?: (other))?) (.+)$/i.exec(t)){
    const target=permanentTarget((m[2]||m[3]?'other ':'')+m[4]);if(target)return {e:{t:'fight',both:true,sourceFight:true},target,optional:!!m[1]};
   }
   if(m=/^(?:CARDNAME|it) deals (\d+) damage to target (.+)$/i.exec(t)){
@@ -4679,7 +4679,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Living weapon'&&p.armToken==='germ'||k==='For Mirrodin!'&&p.armToken==='rebel'||
     k==='Teamwork'&&p.teamwork!=null||
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
-    k==='Heal'&&(/\bRegenerate\b/i.test(c.oracle_text||'')||p.hooks?.some(h=>h.on==='saveCounteredCreature'))||
+    k==='Heal'&&(/\bRegenerate\b/i.test(c.oracle_text||'')||p.healOnDamage||p.hooks?.some(h=>h.on==='saveCounteredCreature'))||
     k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.less?.some(r=>r.cond?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.blockCondition?.kind==='delirium'||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
     k==='Infusion'&&(p.at?.end?.some(e=>e.test?.kind==='gainedLife')||p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.infusionCopy||p.lords?.some(l=>l.cond?.kind==='gainedLife')||p.etbT?.effects?.some(e=>e.test?.kind==='gainedLife')||p.effects?.some(e=>e.test?.kind==='gainedLife'||e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
@@ -4909,6 +4909,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^(When CARDNAME enters, create an? [^,\n]+? creature token(?: with [a-z ]+)?), then (you gain 1 life for each [A-Z][a-z]+ you control)\.$/m,'$1. Then $2.');
   // Armored Kincaller: "you may reveal a Dinosaur card from your hand. If you do or if you control another Dinosaur, you gain 3 life." (2026-12-23)
   text=text.replace(/, you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do or if you control another \1, (you gain \d+ life)\./g,', $2 if you can reveal or control another $1.');
+  // Wolverine: "When CARDNAME enters, he fights up to one other target creature." (2026-12-23)
+  text=text.replace(/^(When CARDNAME enters), (?:he|she|they) fights? /m,'$1, CARDNAME fights ');
   // Anti-Venom: "if he was cast" (2026-12-23)
   text=text.replace(/^(When CARDNAME enters), if (?:he|she|they) (?:was|were) cast, /m,'$1, if it was cast, ');
   // Obsessive Pursuit: "When CARDNAME enters and at the beginning of your upkeep, X" (2026-12-23)
@@ -5783,6 +5785,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^\{T\}, Remove a charge counter from CARDNAME: Add one mana of any color\.$/.test(l)){
     extra.chargeMana=true;return false;
    }
+   // Wolverine: "If damage would be dealt to CARDNAME, instead that damage is dealt, but all other damage already dealt to him is healed." (2026-12-23)
+   if(/^If damage would be dealt to CARDNAME, instead that damage is dealt, but all other damage already dealt to (?:it|him|her|them) is healed\.$/.test(l)){extra.healOnDamage=true;return false;}
    // Anti-Venom: "If damage would be dealt to CARDNAME, prevent that damage and put that many +1/+1 counters on it." (2026-12-23)
    if(/^If damage would be dealt to CARDNAME, prevent that damage and put that many \+1\/\+1 counters on (?:it|him|her|them|CARDNAME)\.$/.test(l)){
     extra.damageToCounters=true;return false;
@@ -9004,6 +9008,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const blocked=pool?.turn===s.turn?Math.min(n,pool.n):0;
   if(n>blocked&&to.id&&spendShield(to))return 0;
   if(blocked)pool.n-=blocked;
+  if(n>blocked&&to.id&&support(to).healOnDamage&&to.damage)to.damage=0;
   if(n>blocked&&to.id&&support(to).damageToCounters){addCounters(s,to,{'+1/+1':n-blocked});return 0;}
   if(n>blocked&&to.id&&support(to).phantomPrevention){
    if(to.phantomDamageEvent!==s.damageEvent){

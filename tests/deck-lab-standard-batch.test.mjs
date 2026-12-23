@@ -2823,4 +2823,13 @@ for(const left of [false,true]){
  const a=s.players[0].life,b=s.players[1].life,sp=put(s,0,lx,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(s.players[0].life,a);assert.equal(s.players[1].life,b-2);
 }
+// Wolverine: fights up to one other target creature; new damage heals old damage. (2026-12-23)
+{
+ const wv=creature('Wolvie Test','{0}',4,4,'Haste\nWhen Wolvie Test enters, he fights up to one other target creature.\nIf damage would be dealt to Wolvie Test, instead that damage is dealt, but all other damage already dealt to him is healed.');auto(wv);
+ const s=table(),foe=put(s,1,creature('Foe','{1}',3,3)),sp=put(s,0,wv,'hand');E.cast(s,0,sp.id);
+ for(let i=0;i<4&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone(s,0,foe.id);else both(s);}
+ const w=s.players[0].field.find(c=>c.id===sp.id);assert.ok(!s.players[1].field.includes(foe));assert.equal(w.damage,3);
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to target creature.'},'hand');E.cast(s,0,zap.id,w.id);while(s.stack.length)both(s);
+ assert.ok(s.players[0].field.includes(w));assert.equal(w.damage,2);
+}
 console.log('deck-lab standard batch ok');
