@@ -222,7 +222,9 @@ export function createDeckLabServerEngine(){
   return out;
  }
  // "Birds, Frogs, Otters, and Rats" -> Bird, Frog, Otter, Rat (Elves -> Elf; Octopus stays).
- function singularType(t){return !t||/(?:ss|us)$/.test(t)?t:/ves$/.test(t)?t.slice(0,-3)+'f':/s$/.test(t)?t.slice(0,-1):t;}
+ // Irregular plurals of creature types: Heroes, Mercenaries, Allies, Foxes, Witches (2026-12-23).
+ const Y_TYPES=new Set(['Ally','Mercenary','Spy','Pony','Harpy','Army','Fury','Sentry','Deputy','Emissary','Monkey']);
+ function singularType(t){if(!t||/(?:ss|us)$/.test(t))return t;if(/ves$/.test(t))return t.slice(0,-3)+'f';if(t==='Heroes')return 'Hero';if(/ies$/.test(t)&&Y_TYPES.has(t.slice(0,-3)+'y'))return t.slice(0,-3)+'y';if(/(?:x|ch|sh)es$/.test(t))return t.slice(0,-2);return /s$/.test(t)?t.slice(0,-1):t;}
  function permanentTarget(text){
   // "each Pest, Bat, Insect, Snake, and Spider you control" reads as any of those types (2026-12-16).
   text=String(text).replace(/^((?:[A-Z][\w'’-]+, ){2,})and ([A-Z][\w'’-]+ )/,'$1or $2');
@@ -3537,7 +3539,7 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^(Other )?creatures you control with (flying|trample|deathtouch|lifelink|vigilance|haste|menace|reach) get \+(\d+)\/\+(\d+)\.$/.exec(line))return {other:!!m[1],type:null,withKw:m[2],p:Number(m[3]),q:Number(m[4]),kw:[]};
   if(m=/^(Other )?(?:([A-Z][a-z]+) )?[Cc]reatures you control (?:get \+(\d+)\/\+(\d+)(?: and have (.+?))?|have (.+?))\.$/.exec(line)||/^(Other )?([A-Z][a-z]+?)s you control (?:get \+(\d+)\/\+(\d+)(?: and have (.+?))?|have (.+?))\.$/.exec(line)){
-   const k=m[5]||m[6];if(k&&!(kw=kwList(k)))return null;return {other:!!m[1],type:m[2]||null,p:Number(m[3]||0),q:Number(m[4]||0),kw};}
+   const k=m[5]||m[6];if(k&&!(kw=kwList(k)))return null;return {other:!!m[1],type:m[2]&&!/[Cc]reatures you control/.test(line)?singularType(m[2]+'s'):m[2]||null,p:Number(m[3]||0),q:Number(m[4]||0),kw};}
   if(m=/^(Other |All |Each )?(.+?) (?:gets? ([+-]\d+)\/([+-]\d+)(?: and ha(?:s|ve) (.+?))?|ha(?:s|ve) (.+?))\.$/i.exec(line)){
    const filter=m[2].replace(/^Mounts and Vehicles you control$/,'Mount or Vehicle you control').replace(/\b(creatures|artifacts|enchantments|lands|permanents|planeswalkers|tokens)\b/gi,w=>w.slice(0,-1))
     .replace(/ your opponents control$/i,' an opponent controls')
@@ -3740,6 +3742,8 @@ export function createDeckLabServerEngine(){
   if(/^you(?:['’]ve)? lost life this turn$/i.test(text))return {kind:'lostLife'};
   if(/^CARDNAME or another artifact entered the battlefield under your control this turn$/i.test(text))return {kind:'artifactEntered'};
   if(/^you attacked this turn$/i.test(text))return {kind:'attacked'};
+  // Avengers Assemble!: "you attacked with a Hero this turn". (2026-12-23)
+  if(m=/^you attacked with an? ([A-Z][a-z]+) this turn$/.exec(text))return {kind:'attackedWith',sub:m[1]};
   if(/^a permanent left the battlefield under your control this turn$/i.test(text))return {kind:'left'};
   if(/^a nonland permanent left the battlefield this turn or a spell was warped this turn$/i.test(text))return {kind:'void'};
   if(/^an opponent controls more lands than you$/i.test(text))return {kind:'moreOppLand'};
@@ -13733,6 +13737,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'enteredCast': return !!cast;
    case 'attackedByCreature': return s.attackers.some(id=>s.defOf?.[id]===p&&!s.attackAt?.[id]&&onField(s,id));
    case 'attacked': return s.raid===s.turn&&s.active===p;
+   case 'attackedWith': return x.attackTurn===s.turn&&(x.attackers||[]).some(c=>subtype(c,cond.sub));
    case 'noHandSpell': return x.handSpellTurn!==s.turn;
    case 'castCount': return x.spellTurn===s.turn&&x.spellsCast>=cond.n;
    case 'left': return x.leftTurn===s.turn;
@@ -15309,7 +15314,7 @@ s.thatPlayer=dp;if(s.result)break;
   const tapBatch=new Set();
   ids.forEach(id=>{const c=s.players[p].field.find(c=>c.id===id);c.attacksInTurn=(c.attackedTurn===s.turn?c.attacksInTurn||0:0)+1;c.attackedTurn=s.turn;if(!has(c,'vigilance'))tapPermanent(s,p,c,p,tapBatch);
    for(const [kw,ty] of [['swampwalk','Swamp'],['islandwalk','Island'],['forestwalk','Forest'],['mountainwalk','Mountain'],['plainswalk','Plains']])if(has(c,kw)&&s.players[s.defOf[id]].field.some(f=>isLand(f)&&matchesLandSource(f,ty))){c.tempKw=[...(c.tempKw||[]),'unblockable'];log(s,c.name+' can’t be blocked ('+kw+').');}});
-  if(ids.length===1){const ex=s.players[p].field.reduce((n,f)=>n+((support(f).kw||[]).filter(k=>k==='exalted').length),0);const c=s.players[p].field.find(c=>c.id===ids[0]);if(ex&&c){c.boost=(c.boost||0)+ex;log(s,c.name+' gets +'+ex+'/+'+ex+' (exalted).');}}s.phase=ids.length?'attack-priority':'end-combat';s.priority=p;s.passes=0;log(s,ids.length+' attacker(s).');if(ids.length){s.raid=s.turn;const x=s.players[p];x.attackTurn=s.turn;x.attackCount=ids.length;}
+  if(ids.length===1){const ex=s.players[p].field.reduce((n,f)=>n+((support(f).kw||[]).filter(k=>k==='exalted').length),0);const c=s.players[p].field.find(c=>c.id===ids[0]);if(ex&&c){c.boost=(c.boost||0)+ex;log(s,c.name+' gets +'+ex+'/+'+ex+' (exalted).');}}s.phase=ids.length?'attack-priority':'end-combat';s.priority=p;s.passes=0;log(s,ids.length+' attacker(s).');if(ids.length){s.raid=s.turn;const x=s.players[p];x.attackTurn=s.turn;x.attackCount=ids.length;x.attackers=ids.map(id=>x.field.find(c=>c.id===id)).filter(Boolean).map(c=>({...c}));}
   for(const defender of s.attackedPlayers)for(const {p:seat,c,rule} of playerAuraRules(s,defender,'attack'))
    queueRulesTrigger(s,seat,c,{...rule.r,thatPlayer:defender});
   if(ids.length)for(const f of s.players[p].field)for(const {on,r} of support(f).modalHooks||[])if(on==='declare')trigger(s,p,f,r);

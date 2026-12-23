@@ -3149,4 +3149,22 @@ for(const mount of [false,true]){
  for(let k=0;k<4&&(s.pending||s.stack.length);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.slice(0,1)||[]);else both(s);}
  assert.equal(foe.damage,6);assert.equal(y.life,18);assert.equal(x.graveyard.filter(c=>c.name==='Old').length,0);
 }
+// Irregular plural lords (Elves, Heroes, Allies, Mercenaries) and Avengers Assemble!'s "attacked with a Hero". (2026-12-23)
+for(const [text,type,p] of [['Other Elves you control get +1/+1.','Creature — Elf Warrior',2],['Allies you control get +1/+1.','Creature — Human Ally',2],['Mercenaries you control get +1/+1.','Creature — Human Mercenary',2],['Wolves you control get +1/+1.','Creature — Wolf',2]]){
+ const s=table();put(s,0,{name:'Lord Card',type_line:'Enchantment',mana_cost:'{1}',oracle_text:text});
+ const guy=put(s,0,creature('Guy','{1}',1,1,'',type));
+ const nudge=put(s,0,{name:'Nudge',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,nudge.id);both(s);
+ assert.equal(E.pw(guy),p,text);
+}
+for(const heroAttacks of [true,false]){
+ const s=table(),x=s.players[0];
+ const av=put(s,0,{name:'Avengers Assemble!',type_line:'Enchantment',mana_cost:'{2}{W}',cmc:3,oracle_text:'Flash\nHeroes you control get +2/+2.\nAt the beginning of each end step, if you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn, draw a card.'});
+ auto(av);const hero=put(s,0,creature('Cap','{1}{W}',2,2,'','Creature — Human Soldier Hero')),grunt=put(s,0,creature('Grunt','{1}',2,2,'','Creature — Human Soldier'));
+ const nudge=put(s,0,{name:'Nudge',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Scry 1.'},'hand');E.cast(s,0,nudge.id);both(s);if(s.pending)E.lookDone(s,0,[]);
+ assert.equal(E.pw(hero),4);assert.equal(E.pw(grunt),2);
+ const hand=x.hand.length;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[heroAttacks?hero.id:grunt.id]);
+ for(let k=0;k<30&&!(s.active===1);k++){if(s.pending)E.lookDone(s,s.pending.player??0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ assert.equal(x.hand.length,hand+(heroAttacks?1:0));
+}
 console.log('deck-lab standard batch ok');
