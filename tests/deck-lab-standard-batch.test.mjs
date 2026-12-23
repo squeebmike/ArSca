@@ -2006,4 +2006,989 @@ for(const left of [false,true]){
  const back=y.field.filter(c=>c.name.startsWith('Small'));assert.equal(back.length,2,'both small creatures return');
  assert.ok(back.every(c=>c.counters?.['+1/+1']===1),'each gets a +1/+1 counter');assert.ok(y.graveyard.some(c=>c.name==='Big'));
 }
+// Spell taxes (Thalia, the Survivor; Thalia's old "Noncreature spells cost {1} more") and plainer wordings. (2026-12-23)
+{
+ const thalia=creature('Thalia, the Survivor','{2}{W}',2,3,'Noncreature spells your opponents cast cost {1} more to cast.');auto(thalia);
+ const s=table(),x=s.players[0],o=s.players[1];put(s,1,thalia);
+ const cost=(p,c)=>E.costFor(s,p,c,null).match(/\{[^}]+\}/g).sort().join('');
+ const bolt=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand');
+ assert.equal(cost(0,bolt),'{1}{R}','opponent pays one more for a noncreature spell');
+ assert.equal(cost(0,bear),'{1}{G}','creature spells are not taxed');
+ const mine=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ assert.equal(cost(1,mine),'{R}','its controller is not taxed');
+ const old=put(s,1,creature('Old Thalia','{1}{W}',2,1,'Noncreature spells cost {1} more to cast.'));auto(old);
+ assert.equal(cost(1,mine),'{1}{R}','the symmetric tax hits everyone');assert.equal(cost(0,bolt),'{2}{R}');
+ for(const t of ['Instant and sorcery spells you control have lifelink.','Attacking creature tokens you control have first strike.'])auto(creature('Static','{2}',2,2,t));
+ auto({name:'Nameless Inversion',type_line:'Kindred Instant — Shapeshifter',mana_cost:'{1}{B}',cmc:2,oracle_text:'Changeling\nTarget creature gets +3/-3 and loses all creature types until end of turn.'});
+ void x;void o;
+}
+// The Eternity Elevator: {C}{C}{C} below 20 charge counters, X of one color at 20+. Lifelink for a target player's team. (2026-12-23)
+{
+ const elevator={name:'The Eternity Elevator',type_line:'Legendary Artifact — Spacecraft',mana_cost:'{5}',cmc:5,oracle_text:'{T}: Add {C}{C}{C}.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery.)\n20+ | {T}: Add X mana of any one color, where X is the number of charge counters on The Eternity Elevator.'};
+ auto(elevator);
+ const s=table(),x=s.players[0],low=put(s,0,elevator,'field',{counters:{charge:5}});
+ assert.ok(E.payment(x,'{3}',[low.id]));assert.equal(E.payment(x,'{G}',[low.id]),null,'colorless only below 20');
+ const s2=table(),y=s2.players[0],high=put(s2,0,elevator,'field',{counters:{charge:21}});
+ assert.ok(E.payment(y,'{G}'.repeat(21),[high.id]));assert.equal(E.payment(y,'{G}'.repeat(22),[high.id]),null);
+ E.activate(s2,0,high.id,0);E.lookDone(s2,0,['G']);assert.equal(y.pool.length,21);
+ const s3=table(),z=s3.players[1],b=put(s3,1,creature('Bear','{1}{G}',2,2));
+ const spell=put(s3,0,{name:'Team Lifelink',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Creatures target player controls gain lifelink until end of turn.'},'hand');auto(spell);
+ E.cast(s3,0,spell.id,'player1');for(let i=0;i<6&&s3.stack.length;i++)both(s3);
+ assert.ok(E.has(z.field.find(c=>c.id===b.id),'lifelink'),'the targeted player\'s creatures gain lifelink');
+}
+// "Distribute three +1/+1 counters among any number of target creatures you control." (2026-12-23)
+{
+ const s=table(),x=s.players[0],a=put(s,0,creature('First','{1}',1,1)),b=put(s,0,creature('Second','{1}',1,1));
+ const spell=put(s,0,{name:'Picnic Spread',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Distribute three +1/+1 counters among any number of target creatures you control.'},'hand');auto(spell);
+ E.cast(s,0,spell.id,[a.id,b.id,null]);assert.ok(s.pending?.choices?.length>=2,'asks how to split');
+ E.lookDone(s,0,[s.pending.choices[0].id]);for(let i=0;i<6&&s.stack.length;i++)both(s);
+ assert.equal((a.counters?.['+1/+1']||0)+(b.counters?.['+1/+1']||0),3,'three counters placed');
+ assert.ok(a.counters?.['+1/+1']>0&&b.counters?.['+1/+1']>0,'both targets get at least one');void x;
+}
+// "When CARDNAME enters, choose two —": each pair is one choice and both halves happen. (2026-12-23)
+{
+ const crusher=creature('Pair Crusher','{0}',3,3,'When Pair Crusher enters, choose two —\n• Pair Crusher deals 4 damage to target creature or planeswalker.\n• Create a 2/2 colorless Wizard Soldier creature token.\n• Draw a card.','Artifact Creature — Robot');auto(crusher);
+ const s=table(),x=s.players[0],o=s.players[1],foe=put(s,1,creature('Foe','{3}',4,4));
+ const c=put(s,0,crusher,'hand'),hand=x.hand.length;E.cast(s,0,c.id);for(let i=0;i<4&&s.stack.length&&!s.pending;i++)both(s);
+ assert.equal(s.pending?.mode,'effectChoice');assert.deepEqual(s.pending.choices.map(ch=>ch.label.split(' + ').length),[2,2,2],'three pairs');
+ const pick=s.pending.choices.find(ch=>/damage/.test(ch.label)&&/Draw/.test(ch.label));E.lookDone(s,0,[pick.id]);
+ for(let i=0;i<10&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target'){assert.ok(s.pending.ids.includes(foe.id));E.targetDone(s,0,foe.id);}else both(s);}
+ assert.ok(!s.pending);
+ assert.ok(o.graveyard.some(c=>c.name==='Foe'),'4 damage kills the foe');assert.equal(x.hand.length,hand,'drew one card (crusher left the hand)');
+}
+// Champions: behold a Kithkin and exile it; it comes back to hand when the Champion leaves. (2026-12-23)
+{
+ const champ={...creature('Champion of the Clachan','{0}',4,5,'Flash\nAs an additional cost to cast this spell, behold a Kithkin and exile it. (Exile a Kithkin you control or a Kithkin card from your hand.)\nOther Kithkin you control get +1/+1.\nWhen this creature leaves the battlefield, return the exiled card to its owner\'s hand.','Creature — Kithkin Knight'),keywords:['Behold']};
+ auto(champ);
+ const s=table(),x=s.players[0],kith=put(s,0,creature('Kithkin Pal','{W}',1,1,'','Creature — Kithkin'),'hand'),bear=put(s,0,creature('Bear','{1}',2,2),'hand');
+ const c=put(s,0,champ,'hand');
+ assert.deepEqual(E.extraChoices(s,0,c),[kith.id],'only a Kithkin, no mana option');
+ E.cast(s,0,c.id,null,null,{extra:kith.id});both(s);
+ assert.ok(x.field.includes(c)&&x.exile.includes(kith)&&!x.hand.includes(kith),'the Kithkin is exiled');
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,c.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(x.graveyard.includes(c));assert.ok(x.hand.includes(kith)&&!x.exile.includes(kith),'the Kithkin returns to hand');void bear;
+}
+// "where X is your speed" (The Speed Demon, Momentum Breaker). (2026-12-23)
+{
+ const demon=creature('Speed Demon Test','{0}',5,5,'Start your engines!\nAt the beginning of your end step, you draw X cards and lose X life, where X is your speed.','Creature — Demon');auto(demon);
+ const s=table(),x=s.players[0];put(s,0,demon);x.speed=3;const hand=x.hand.length,life=x.life;
+ s.phase='main2';for(let i=0;i<12&&s.active===0&&!['cleanup','cleanup-priority'].includes(s.phase);i++){if(s.pending)break;both(s);if(s.stack.length===0&&x.hand.length>hand)break;}
+ for(let i=0;i<6&&s.stack.length&&!s.pending;i++)both(s);
+ assert.equal(x.hand.length,hand+3,'draws three at speed 3');assert.equal(x.life,life-3,'loses three');
+ const breaker=put(s,0,{name:'Breaker Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'Start your engines!\n{0}, Sacrifice this artifact: You gain life equal to your speed.'});auto(breaker);
+}
+// "Target creature you control explores, then it explores again." (Over the Edge, 2026-12-23)
+{
+ const s=table(),x=s.players[0],b=put(s,0,creature('Scout','{1}',1,1));
+ x.library=[...[0,1].map(i=>({...E.clone(creature('Spell'+i,'{2}',2,2)),id:'nl'+i,owner:0})),...x.library];
+ const spell=put(s,0,{name:'Twice Explore',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Target creature you control explores, then it explores again.'},'hand');auto(spell);
+ E.cast(s,0,spell.id,b.id);
+ for(let i=0;i<12&&(s.stack.length||s.pending);i++){if(s.pending?.mode==='explore'||s.pending?.kind==='look'){E.lookDone(s,0,[]);continue;}both(s);}
+ assert.equal(b.counters?.['+1/+1'],2,'two nonland reveals give two counters');
+}
+// "End the turn." (Time Stop, Ultima): other spells on the stack are exiled and the next turn begins. (2026-12-23)
+{
+ const s=table(),x=s.players[0],o=s.players[1],turn=s.turn;
+ const stop={name:'Time Stop Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'End the turn.'};auto(stop);
+ auto({name:'Ultima Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Destroy all artifacts and creatures. End the turn.'});
+ const bolt=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ const t=put(s,1,stop,'hand');
+ E.cast(s,0,bolt.id,'player1');E.pass(s,0);E.cast(s,1,t.id);both(s);
+ assert.ok(x.exile.includes(bolt),'the other spell is exiled');assert.equal(o.life,20,'it never resolves');
+ for(let i=0;i<6&&s.turn===turn;i++){if(s.pending)break;if(s.phase==='discard')break;both(s);}
+ assert.equal(s.turn,turn+1,'the next turn starts');assert.equal(s.active,1);
+}
+// Technodrome needs power 6 to attack; Angelic Destiny returns to hand when its creature dies. (2026-12-23)
+{
+ const drome=creature('Technodrome','{0}',5,5,"Reach, trample\nThis creature can't attack or block unless its power is 6 or greater.",'Artifact Creature — Construct');auto(drome);
+ const s=table(),d=put(s,0,drome);while(s.phase!=='attack')both(s);
+ assert.throws(()=>E.attack(s,0,[d.id]),'power 5 cannot attack');
+ const s2=table(),d2=put(s2,0,drome,'field',{counters:{'+1/+1':1}});while(s2.phase!=='attack')both(s2);E.attack(s2,0,[d2.id]);assert.ok(s2.attackers.includes(d2.id),'power 6 attacks');
+ const destiny={name:'Angelic Destiny',type_line:'Enchantment — Aura',mana_cost:'{0}',cmc:0,oracle_text:'Enchant creature\nEnchanted creature gets +4/+4, has flying and first strike, and is an Angel in addition to its other types.\nWhen enchanted creature dies, return this card to its owner\'s hand.'};auto(destiny);
+ const s3=table(),x=s3.players[0],b=put(s3,0,creature('Bear','{1}',2,2)),a=put(s3,0,destiny,'field',{attachedTo:b.id});
+ const kill=put(s3,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s3,0,kill.id,b.id);for(let i=0;i<8&&(s3.stack.length||s3.pending);i++)both(s3);
+ assert.ok(x.graveyard.includes(b));assert.ok(x.hand.some(c=>c.id===a.id),'the Aura returns to hand');
+}
+// "Untap all creatures target player controls." (Rustler Rampage, 2026-12-23)
+{
+ const s=table(),o=s.players[1],b=put(s,1,creature('Tapped Foe','{1}',2,2),'field',{tapped:true});
+ const spell=put(s,0,{name:'Untap Theirs',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Untap all creatures target player controls.'},'hand');auto(spell);
+ E.cast(s,0,spell.id,'player1');for(let i=0;i<4&&s.stack.length;i++)both(s);
+ assert.equal(o.field.find(c=>c.id===b.id).tapped,false);
+}
+// "Activate only once." works once per permanent, even on later turns. (2026-12-23)
+{
+ const shucker=creature('Once Shucker','{0}',1,1,'{0}: Put a +1/+1 counter on this creature and draw a card. Activate only once.','Creature — Rat');auto(shucker);
+ const s=table(),x=s.players[0],c=put(s,0,shucker);
+ E.activate(s,0,c.id,0);while(s.stack.length)both(s);assert.equal(c.counters['+1/+1'],1);
+ assert.throws(()=>E.activate(s,0,c.id,0));s.turn+=2;assert.throws(()=>E.activate(s,0,c.id,0),'still used on a later turn');void x;
+}
+// Collation Trimatrix: tapping three untapped artifact creatures as a cost; "draw a card and lose 1 life". (2026-12-23)
+{
+ const tri={name:'Trimatrix Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'Tap three untapped artifact creatures you control: You draw a card and lose 1 life.'};auto(tri);
+ const s=table(),x=s.players[0],t=put(s,0,tri),bots=[1,2,3].map(i=>put(s,0,creature('Bot'+i,'{1}',1,1,'','Artifact Creature — Robot')));put(s,0,creature('Elf','{1}',1,1));
+ const hand=x.hand.length,life=x.life;E.activate(s,0,t.id,0);
+ for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending?.ids){E.lookDone?.(s,0,s.pending.ids.filter(id=>bots.some(b=>b.id===id)).slice(0,3));continue;}both(s);}
+ assert.ok(bots.every(b=>b.tapped),'the three robots are tapped');assert.equal(x.hand.length,hand+1);assert.equal(x.life,life-1);
+ auto({name:'Sip',type_line:'Sorcery',mana_cost:'{B}',cmc:1,oracle_text:'Draw a card and lose 1 life.'});
+}
+// "This ability costs {2} less to activate if you control a creature with a +1/+1 counter on it." (Starport Security, 2026-12-23)
+{
+ const guard=creature('Starport Test','{0}',3,2,'{3}{W}, {T}: Tap another target creature. This ability costs {2} less to activate if you control a creature with a +1/+1 counter on it.','Creature — Human Soldier');auto(guard);
+ const s=table(),g=put(s,0,guard),a=E.support(g).abilities[0];
+ const sym=c=>String(c).match(/\{[^}]+\}/g).sort().join('');
+ assert.equal(sym(E.activationCost(s,0,g,a)),sym('{3}{W}'));
+ put(s,0,creature('Pumped','{1}',1,1),'field',{counters:{'+1/+1':1}});
+ assert.equal(sym(E.activationCost(s,0,g,a)),sym('{1}{W}'),'two less with a countered creature');
+}
+// Hydraulic Helper: "{T}: Add {U}. This mana can't be spent to cast a nonartifact spell." (2026-12-23)
+{
+ const helper=creature('Helper Test','{0}',1,1,"{T}: Add {U}. This mana can't be spent to cast a nonartifact spell.",'Artifact Creature — Robot');auto(helper);
+ const s=table(),x=s.players[0];put(s,0,helper);
+ const fish=put(s,0,creature('Blue Fish','{U}',1,1,'','Creature — Fish'),'hand'),bot=put(s,0,creature('Blue Bot','{U}',1,1,'','Artifact Creature — Robot'),'hand');
+ assert.throws(()=>E.cast(s,0,fish.id),'not for a nonartifact spell');
+ E.cast(s,0,bot.id);both(s);assert.ok(x.field.includes(bot),'pays for an artifact spell');
+}
+// "{T}: Add {C}{C}. Spend this mana only to activate abilities." (Pit Automaton, The Enigma Jewel; 2026-12-23)
+{
+ const rock={name:'Ability Rock',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{T}: Add {C}{C}. Spend this mana only to activate abilities.'};auto(rock);
+ const s=table(),x=s.players[0];put(s,0,rock);
+ const bear=put(s,0,creature('Bear','{2}',2,2),'hand');assert.throws(()=>E.cast(s,0,bear.id),'not for spells');
+ const drawer=put(s,0,{name:'Drawer',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{2}: Draw a card.'});const hand=x.hand.length;
+ E.activate(s,0,drawer.id,0);while(s.stack.length)both(s);assert.equal(x.hand.length,hand+1,'pays for an ability');
+}
+// Baxter Building: "{4}, {T}: Add four mana in any combination of colors." (2026-12-23)
+{
+ const baxter={name:'Baxter Test',type_line:'Land',mana_cost:'',cmc:0,oracle_text:'{T}: Add {C}.\n{4}, {T}: Add four mana in any combination of colors.'};auto(baxter);
+ const sup=E.support(baxter);assert.equal(sup.kind,'land');
+ const s=table(),x=s.players[0];put(s,0,baxter);
+ for(let i=0;i<4;i++)put(s,0,{name:'Waste'+i,type_line:'Basic Land',mana_cost:'',cmc:0,oracle_text:'{T}: Add {C}.'});
+ const spell=put(s,0,creature('Rainbow','{W}{U}{B}{R}',4,4),'hand');E.cast(s,0,spell.id);both(s);
+ assert.ok(x.field.includes(spell),'four wastes plus the building make all four colors');
+}
+// Mardu Monument: "Create three 1/1 red Warrior creature tokens. They gain menace and haste until end of turn." (2026-12-23)
+{
+ const mon={name:'Monument Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{0}, {T}, Sacrifice CARDNAME: Create three 1/1 red Warrior creature tokens. They gain menace and haste until end of turn.'};auto(mon);
+ const s=table(),x=s.players[0],m=put(s,0,mon);E.activate(s,0,m.id,0);while(s.stack.length)both(s);
+ const w=x.field.filter(c=>c.token);assert.equal(w.length,3);assert.ok(w.every(c=>E.has(c,'menace')&&E.has(c,'haste')),'menace and haste this turn');
+}
+// Salt Road Skirmish: destroy, then two hasty Warriors that are sacrificed at the next end step. (2026-12-23)
+{
+ const sk={name:'Skirmish Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature. Create two 1/1 red Warrior creature tokens. They gain haste until end of turn. Sacrifice them at the beginning of the next end step.'};auto(sk);
+ const s=table(),x=s.players[0],foe=put(s,1,creature('Foe','{1}',2,2)),sp=put(s,0,sk,'hand');
+ E.cast(s,0,sp.id,foe.id);while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe),'target destroyed');
+ const w=x.field.filter(c=>c.token);assert.equal(w.length,2);assert.ok(w.every(c=>E.has(c,'haste')&&c.copyExpires?.zone==='graveyard'));
+}
+// Two-word targets: "target attacking equipped creature" (Item Shopkeep) and "target attacking creature token" (Old Hob). (2026-12-23)
+{
+ const hob=creature('Hob Test','{0}',2,2,'{0}: Target attacking creature token gains indestructible until end of turn.','Creature — Cat');auto(hob);
+ const s=table(),h=put(s,0,hob),tok=put(s,0,creature('Tok','{0}',1,1),'field',{token:true}),real=put(s,0,creature('Real','{0}',1,1));
+ s.attackers=[tok.id,real.id];
+ const probe={...h,source:h.id,abilityProfile:{target:E.support(hob).abilities[0].target}},ids=E.targets(s,0,probe);
+ assert.ok(ids.includes(tok.id),'attacking token is a target');assert.ok(!ids.includes(real.id),'nontoken is not');
+ s.attackers=[real.id];assert.ok(!E.targets(s,0,probe).includes(tok.id),'non-attacking token is not');
+ auto(creature('Shopkeep Test','{1}',2,2,'Whenever you attack, target attacking equipped creature gains menace until end of turn.'));
+}
+// Deep Space Scan: "You have no maximum hand size until your next turn." (2026-12-23)
+{
+ const scan={name:'Scan Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Draw three cards. You have no maximum hand size until your next turn.'};auto(scan);
+ const s=table(),x=s.players[0],sp=put(s,0,scan,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.noHandLimitTurn,s.turn,'no hand limit this turn');assert.ok(!x.noHandLimit,'not for the rest of the game');
+}
+// Bumi Bash: "Destroy target land creature or nonbasic land." (2026-12-23)
+{
+ const bash={name:'Bash Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target land creature or nonbasic land.'};auto(bash);
+ const s=table(),manland=put(s,1,{name:'Manland',type_line:'Land Creature — Elemental',mana_cost:'',cmc:0,power:'3',toughness:'3',oracle_text:''}),
+  bear=put(s,1,creature('Bear','{1}',2,2)),forest=put(s,1,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',cmc:0,oracle_text:'({T}: Add {G}.)'}),
+  probe={...bash,id:'probe'},ids=E.targets(s,0,probe);
+ assert.ok(ids.includes(manland.id));assert.ok(!ids.includes(bear.id),'plain creature is not a target');assert.ok(!ids.includes(forest.id),'basic land is not a target');
+}
+// Lathril: "{T}, Tap ten untapped Elves you control: ..." — number words past five in selection costs. (2026-12-23)
+{
+ const lath=creature('Lathril Test','{0}',2,3,'{T}, Tap ten untapped Elves you control: Each opponent loses 10 life and you gain 10 life.','Legendary Creature — Elf Noble');auto(lath);
+ const a=E.support(lath).abilities.find(x=>x.selectionCost);assert.equal(a.selectionCost.n,10);assert.equal(a.selectionCost.action,'tap');
+}
+// Ashling's Command mode: "CARDNAME deals 2 damage to each creature target player controls." (2026-12-23)
+{
+ const cmd={name:'Command Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Command Test deals 2 damage to each creature target player controls.'};auto(cmd);
+ const s=table(),mine=put(s,0,creature('Mine','{1}',2,2)),theirs=put(s,1,creature('Theirs','{1}',2,2)),sp=put(s,0,cmd,'hand');
+ E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(theirs),'their creature dies');assert.ok(s.players[0].field.includes(mine),'mine is untouched');
+}
+// Light of Judgment: 6 damage, then destroy up to one Equipment attached to that creature. (2026-12-23)
+{
+ const lj={name:'Judgment Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Judgment Test deals 6 damage to target creature. Destroy up to one Equipment attached to that creature.'};auto(lj);
+ const s=table(),foe=put(s,1,creature('Knight','{1}',2,2)),sword=put(s,1,{name:'Sword',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +1/+1.\nEquip {1}'}),sp=put(s,0,lj,'hand');
+ sword.attachedTo=foe.id;E.cast(s,0,sp.id,foe.id);while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe),'creature dies');assert.ok(!s.players[1].field.includes(sword),'its Equipment is destroyed');
+}
+// Judgment Bolt: 5 to the creature and X to its controller, X = Equipment you control; "Each of your opponents discards". (2026-12-23)
+{
+ const jb={name:'Bolt Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"Bolt Test deals 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control."};auto(jb);
+ const s=table(),foe=put(s,1,creature('Ogre','{1}',4,4)),sp=put(s,0,jb,'hand'),life=s.players[1].life;
+ for(let i=0;i<2;i++)put(s,0,{name:'Gear'+i,type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equip {1}'});
+ E.cast(s,0,sp.id,foe.id);while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe));assert.equal(s.players[1].life,life-2,'two Equipment means 2 damage');
+ const pizza={name:'Pizza Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Each of your opponents discards a card.'};auto(pizza);
+}
+// Break the Spell: draw only when the destroyed enchantment was yours or a token. (2026-12-23)
+{
+ const bs={name:'Break Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target enchantment. If a permanent you controlled or a token was destroyed this way, draw a card.'};auto(bs);
+ const ench=n=>({name:n,type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const run=(seat,extra)=>{const s=table(),x=s.players[0],e=put(s,seat,ench('Aura'+seat),'field',extra),sp=put(s,0,bs,'hand'),hand=x.hand.length;
+  E.cast(s,0,sp.id,e.id);while(s.stack.length)both(s);assert.ok(!s.players[seat].field.includes(e));return x.hand.length-(hand-1);};
+ assert.equal(run(1),0,'opponent nontoken: no draw');assert.equal(run(0),1,'mine: draw');assert.equal(run(1,{token:true}),1,'token: draw');
+}
+// Champion of the Path: an entering Elemental deals damage equal to its own power to each opponent. (2026-12-23)
+{
+ const champ=creature('Path Test','{0}',3,3,'Whenever another Elemental you control enters, it deals damage equal to its power to each opponent.','Creature — Elemental Warrior');auto(champ);
+ const s=table(),life=s.players[1].life;put(s,0,champ);
+ const big=put(s,0,creature('Big Elemental','{0}',5,5,'','Creature — Elemental'),'hand');E.cast(s,0,big.id);while(s.stack.length)both(s);
+ assert.equal(s.players[1].life,life-5,'uses the entering creature\'s power');
+ const bear=put(s,0,creature('Bear','{0}',2,2,'','Creature — Bear'),'hand');E.cast(s,0,bear.id);while(s.stack.length)both(s);
+ assert.equal(s.players[1].life,life-5,'non-Elementals do nothing');
+}
+// The Mechanist: "Until end of turn, target artifact token you control becomes a 3/1 Construct artifact creature with flying." (2026-12-23)
+{
+ const mech=creature('Mechanist Test','{0}',1,3,'{T}: Until end of turn, target artifact token you control becomes a 3/1 Construct artifact creature with flying.','Creature — Human Artificer');auto(mech);
+ const s=table(),m=put(s,0,mech),clue=put(s,0,{name:'Clue',type_line:'Token Artifact — Clue',mana_cost:'',cmc:0,oracle_text:'{2}, Sacrifice this artifact: Draw a card.'},'field',{token:true});
+ assert.ok(!E.isCreature?.(clue));E.activate(s,0,m.id,0,clue.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++){if(s.pending&&E.targetDone)E.targetDone(s,0,clue.id);else both(s);}
+ const c=s.players[0].field.find(x=>x.id===clue.id);assert.ok(c.animation,'animated');assert.ok(E.has(c,'flying'));
+}
+// Sphinx of the Final Word: "Instant and sorcery spells you control can't be countered." (2026-12-23)
+{
+ const sphinx=creature('Sphinx Test','{0}',5,5,"Flying\nInstant and sorcery spells you control can't be countered.",'Creature — Sphinx');auto(sphinx);
+ const run=withSphinx=>{const s=table(),x=s.players[0];if(withSphinx)put(s,0,sphinx);
+  const study=put(s,0,{name:'Study',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Draw two cards.'},'hand'),no=put(s,1,{name:'No',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Counter target spell.'},'hand');
+  const hand=x.hand.length;E.cast(s,0,study.id);E.pass(s,0);let countered=true;try{E.cast(s,1,no.id,study.id);}catch{countered=false;}while(s.stack.length)both(s);return [x.hand.length-hand,countered];};
+ assert.deepEqual(run(false),[-1,true],'without the Sphinx the sorcery is countered');assert.equal(run(true)[0],1,'with it the sorcery resolves');
+}
+// Manhole Missile: 3 damage, then the optional hand-to-bottom loot. (2026-12-23)
+{
+ const mm={name:'Missile Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Missile Test deals 3 damage to target creature. You may put a card from your hand on the bottom of your library. If you do, draw a card.'};auto(mm);
+ const fx=E.support(mm).effects;assert.equal(fx[0].t,'damage');assert.equal(fx[1].t,'payOffer');assert.deepEqual(fx[1].reward.effects.map(e=>e.t),['putBack','draw']);
+ const s=table(),foe=put(s,1,creature('Foe','{1}',3,3)),sp=put(s,0,mm,'hand');E.cast(s,0,sp.id,foe.id);
+ for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[]);else both(s);}assert.ok(!s.players[1].field.includes(foe));
+}
+// Defossilize: the returned creature explores twice. (2026-12-23)
+{
+ const df={name:'Defossilize Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Return target creature card from your graveyard to the battlefield. That creature explores, then it explores again.'};auto(df);
+ const s=table(),x=s.players[0],dead=put(s,0,creature('Dino','{4}',4,4,'','Creature — Dinosaur'),'graveyard');
+ x.library.unshift(put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',cmc:0,oracle_text:'({T}: Add {B}.)'},'library'),put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',cmc:0,oracle_text:'({T}: Add {U}.)'},'library'));
+ x.library=[...new Set(x.library)];
+ const sp=put(s,0,df,'hand'),hand=x.hand.length;E.cast(s,0,sp.id,dead.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.field.includes(dead),'back on the battlefield');assert.equal(x.hand.length,hand-1+2,'two lands revealed go to hand');
+}
+// Shredder's Technique: lose 2 life only when an enchantment was destroyed. (2026-12-23)
+{
+ const st={name:'Technique Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature or enchantment. If an enchantment was destroyed this way, you lose 2 life.'};auto(st);
+ const run=card=>{const s=table(),x=s.players[0],v=put(s,1,card),sp=put(s,0,st,'hand'),life=x.life;E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(v));return life-x.life;};
+ assert.equal(run(creature('Bear','{1}',2,2)),0);assert.equal(run({name:'Pact',type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''}),2);
+}
+// Trystan's Command mode: "Creatures target player controls get +3/+3 until end of turn. Untap them." (2026-12-23)
+{
+ const tc={name:'Command Pump',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Creatures target player controls get +3/+3 until end of turn. Untap them.'};auto(tc);
+ const s=table(),elf=put(s,0,creature('Elf','{1}',1,1),'field',{tapped:true}),sp=put(s,0,tc,'hand');E.cast(s,0,sp.id,'player0');while(s.stack.length)both(s);
+ assert.ok(!elf.tapped,'untapped');assert.equal(E.pw?E.pw(elf):4,4);
+}
+// Sandstorm Salvager: counters on each creature token, which gain trample this turn. (2026-12-23)
+{
+ const sv={name:'Salvager Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{0}, {T}: Put a +1/+1 counter on each creature token you control. They gain trample until end of turn.'};auto(sv);
+ const s=table(),g=put(s,0,sv),tok=put(s,0,creature('Tok','{0}',1,1),'field',{token:true}),real=put(s,0,creature('Real','{0}',1,1));
+ E.activate(s,0,g.id,0);while(s.stack.length)both(s);
+ assert.equal(tok.counters?.['+1/+1'],1);assert.ok(E.has(tok,'trample'));assert.ok(!real.counters?.['+1/+1']&&!E.has(real,'trample'),'nontoken untouched');
+}
+// Early Winter mode: "Target opponent exiles an enchantment they control." (2026-12-23)
+{
+ const ew={name:'Winter Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Target opponent exiles an enchantment they control.'};auto(ew);
+ const s=table(),y=s.players[1],pact=put(s,1,{name:'Pact',type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''}),bear=put(s,1,creature('Bear','{1}',2,2)),sp=put(s,0,ew,'hand');
+ E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);
+ assert.ok(!y.field.includes(pact)&&y.exile.includes(pact),'enchantment exiled');assert.ok(y.field.includes(bear));
+}
+// Tribute to Hunger: edict, then gain life equal to the sacrificed creature's toughness. (2026-12-23)
+{
+ const th={name:'Tribute Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"Target opponent sacrifices a creature of their choice. You gain life equal to that creature's toughness."};auto(th);
+ const s=table(),x=s.players[0],wall=put(s,1,creature('Wall','{1}',0,5)),sp=put(s,0,th,'hand'),life=x.life;
+ E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(wall));assert.equal(x.life-life,5);
+}
+// Live Long and Prosper: double life, draw equal to hand size, no hand limit. (2026-12-23)
+{
+ const ll={name:'Prosper Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:"This spell can't be countered.\nDouble your life total. Draw cards equal to the number of cards in your hand. You have no maximum hand size until your next turn."};auto(ll);
+ const s=table(),x=s.players[0];x.life=7;x.hand.length=0;for(let i=0;i<3;i++)put(s,0,creature('Elf'+i,'{1}',1,1),'hand');const sp=put(s,0,ll,'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.life,14);assert.equal(x.hand.length,6);
+}
+// Turtle-Duck: base power only until end of turn, plus trample. (2026-12-23)
+{
+ const td=creature('Duck Test','{0}',0,4,'{0}: Until end of turn, this creature has base power 4 and gains trample.');auto(td);
+ const s=table(),d=put(s,0,td);E.activate(s,0,d.id,0);while(s.stack.length)both(s);
+ assert.equal(E.pw(d),4);assert.equal(E.tg(d),4);assert.ok(E.has(d,'trample'));
+}
+// Selfless Police Captain: when it leaves, its +1/+1 counters move to target creature you control. (2026-12-23)
+{
+ const pc=creature('Captain Test','{0}',1,1,'This creature enters with a +1/+1 counter on it.\nWhen this creature leaves the battlefield, put its +1/+1 counters on target creature you control.');auto(pc);
+ const kill={name:'Kill Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'};auto(kill);
+ const s=table(),cap=put(s,0,pc,'field',{counters:{'+1/+1':2}}),bear=put(s,0,creature('Bear','{1}',2,2)),sp=put(s,0,kill,'hand');
+ E.cast(s,0,sp.id,cap.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else both(s);}
+ assert.equal(bear.counters?.['+1/+1'],2);
+}
+// Sheriff of Safe Passage: one counter plus one per other creature. (2026-12-23)
+{
+ const sh=creature('Sheriff Test','{0}',0,0,'This creature enters with a +1/+1 counter on it plus an additional +1/+1 counter on it for each other creature you control.');auto(sh);
+ const s=table();put(s,0,creature('Elf A','{1}',1,1));put(s,0,creature('Elf B','{1}',1,1));const sp=put(s,0,sh,'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);const on=s.players[0].field.find(c=>c.name==='Sheriff Test');
+ assert.ok(on,'survives');assert.equal(on.counters?.['+1/+1'],3);
+}
+// Mild-Mannered Librarian: becomes a Werewolf, two counters, draw; once only. (2026-12-23)
+{
+ const ml=creature('Librarian Test','{0}',1,1,'{0}: This creature becomes a Werewolf. Put two +1/+1 counters on it and you draw a card. Activate only once.');auto(ml);
+ const s=table(),x=s.players[0],l=put(s,0,ml),hand=x.hand.length;E.activate(s,0,l.id,0);while(s.stack.length)both(s);
+ assert.equal(l.counters?.['+1/+1'],2);assert.equal(x.hand.length,hand+1);assert.ok(l.permSubtypes?.includes('Werewolf'));
+ assert.throws(()=>E.activate(s,0,l.id,0));
+}
+// Vengeful Tracker: an opponent's artifact sacrifice costs them 2 life; mine doesn't. (2026-12-23)
+{
+ const vt=creature('Tracker Test','{0}',2,2,'Whenever an opponent sacrifices an artifact, this creature deals 2 damage to them.');auto(vt);
+ const bauble={name:'Bauble Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{0}, Sacrifice this artifact: You gain 1 life.'};auto(bauble);
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,vt);const b=put(s,1,bauble),mine=put(s,0,bauble);
+ s.active=1;s.priority=1;const ly=y.life,lx=x.life;E.activate(s,1,b.id,0);for(let i=0;i<8&&s.stack.length;i++)both(s);
+ assert.equal(y.life,ly+1-2);
+ s.active=0;s.priority=0;E.activate(s,0,mine.id,0);for(let i=0;i<8&&s.stack.length;i++)both(s);assert.equal(x.life,lx+1);
+}
+// Red Guardian: only a creature that dealt damage this turn is a legal target. (2026-12-23)
+{
+ const rg=creature('Guardian Test','{0}',2,2,'When this creature enters, destroy target creature an opponent controls that dealt damage this turn.');auto(rg);
+ const s=table(),hit=put(s,1,creature('Hitter','{1}',2,2),'field',{dealtDamageTurn:s.turn}),calm=put(s,1,creature('Calm','{1}',2,2));
+ const probe={...rg,source:'x',abilityProfile:{target:E.support(rg).etbT.target}};const ids=E.targets(s,0,probe).map(c=>c.id??c);
+ assert.ok(ids.includes(hit.id)&&!ids.includes(calm.id),'only the damage dealer');
+}
+// Dose of Dawnglow: reanimate; blight 2 only outside your main phase. (2026-12-23)
+{
+ const dd={name:'Dawnglow Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"Return target creature card from your graveyard to the battlefield. Then if it isn't your main phase, blight 2."};auto(dd);
+ const run=main=>{const s=table(),x=s.players[0],g=put(s,0,creature('Ogre','{4}',4,4),'graveyard'),sp=put(s,0,dd,'hand');if(!main){s.active=1;s.phase='upkeep';s.priority=0;}
+  E.cast(s,0,sp.id,g.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone?.(s,0,x.field.find(c=>c.name==='Ogre')?.id);else both(s);}
+  const o=x.field.find(c=>c.name==='Ogre');assert.ok(o,'returned');return o.counters?.['-1/-1']||0;};
+ assert.equal(run(true),0);assert.equal(run(false),2);
+}
+// Haunted Screen: seven counters, then it is a 0/0 Spirit creature for good. (2026-12-23)
+{
+ const hs={name:'Screen Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{0}: Put seven +1/+1 counters on this artifact. It becomes a 0/0 Spirit creature in addition to its other types. Activate only once.'};auto(hs);
+ const s=table(),c=put(s,0,hs);E.activate(s,0,c.id,0);while(s.stack.length)both(s);
+ assert.ok(E.isCreature?E.isCreature(c):!!c.animation,'creature');assert.equal(E.pw(c),7);assert.equal(E.tg(c),7);
+ s.turn++;assert.ok(s.players[0].field.includes(c)&&E.pw(c)===7);
+}
+// Named modes with commas ("• Plain, Simple Garak — ...") parse as modes. (2026-12-23)
+{
+ const tl={name:'Loyalty Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Choose one —\n• Plain, Simple Garak — Exile target card from a graveyard. Draw a card.\n• Of the Obsidian Order — Return target creature card from your graveyard to your hand.'};
+ const r=E.support(tl);assert.equal(r.kind,'spell');assert.equal(r.modes.length,2);assert.deepEqual(r.modes[0].effects.map(e=>e.t),['exileCard','draw']);
+}
+// Budding Insurgent: draw only when the destroyed permanent was a legendary enchantment. (2026-12-23)
+{
+ const bi={name:'Insurgent Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target artifact or enchantment. If that permanent was a legendary enchantment, draw a card.'};auto(bi);
+ const run=card=>{const s=table(),x=s.players[0],v=put(s,1,card),sp=put(s,0,bi,'hand'),h=x.hand.length;E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(v));return x.hand.length-(h-1);};
+ assert.equal(run({name:'Pact',type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''}),0);
+ assert.equal(run({name:'Shrine',type_line:'Legendary Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''}),1);
+}
+// Hidetsugu's Second Rite: 10 damage only at exactly 10 life. (2026-12-23)
+{
+ const hr={name:'Rite Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"If target player has exactly 10 life, Rite Test deals 10 damage to that player."};auto(hr);
+ const run=life=>{const s=table(),y=s.players[1];y.life=life;const sp=put(s,0,hr,'hand');E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);return y.life;};
+ assert.equal(run(10),0);assert.equal(run(11),11);
+}
+// Possessed Goat: three counters, becomes a black Demon too; once only. (2026-12-23)
+{
+ const pg=creature('Goat Test','{0}',1,1,'{0}, Discard a card: Put three +1/+1 counters on this creature and it becomes a black Demon in addition to its other colors and types. Activate only once.');pg.colors=['G'];auto(pg);
+ const s=table(),g=put(s,0,pg),spare=put(s,0,creature('Spare','{1}',1,1),'hand');E.activate(s,0,g.id,0,null,null,spare.id);
+ for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,s.pending.ids?.slice(0,1)||[]);else both(s);}
+ assert.equal(g.counters?.['+1/+1'],3);assert.ok(g.permSubtypes?.includes('Demon'));assert.ok(g.colorChanges?.some(c=>c.colors.includes('B')&&c.add));
+}
+// Rope: equipped creature gets +1/+2, reach, and can't be blocked by more than one creature. (2026-12-23)
+{
+ const rope={name:'Rope Test',type_line:'Artifact — Clue Equipment',mana_cost:'{0}',cmc:0,oracle_text:"Equipped creature gets +1/+2, has reach, and can't be blocked by more than one creature.\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {3}"};auto(rope);
+ const s=table(),bear=put(s,0,creature('Bear','{1}',2,2));put(s,0,rope,'field',{attachedTo:bear.id});E.check(s);
+ assert.equal(E.pw(bear),3);assert.equal(E.tg(bear),4);assert.ok(E.has(bear,'reach')&&E.has(bear,'one-blocker'));
+}
+// Hunter's Blowgun: deathtouch on your turn, reach otherwise. (2026-12-23)
+{
+ const bg={name:'Blowgun Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +1/+1.\nEquipped creature has deathtouch during your turn. Otherwise, it has reach.\nEquip {2}'};auto(bg);
+ const s=table(),bear=put(s,0,creature('Bear','{1}',2,2));put(s,0,bg,'field',{attachedTo:bear.id});E.check(s);
+ assert.equal(E.pw(bear),3);assert.ok(E.has(bear,'deathtouch')&&!E.has(bear,'reach'));
+ s.active=1;E.check(s);assert.ok(E.has(bear,'reach')&&!E.has(bear,'deathtouch'));
+}
+// Fiery Annihilation: 5 damage, exile attached Equipment, exile the creature if it dies. (2026-12-23)
+{
+ const fa={name:'Annihilation Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Annihilation Test deals 5 damage to target creature. Exile up to one target Equipment attached to that creature. If that creature would die this turn, exile it instead.'};auto(fa);
+ const s=table(),y=s.players[1],ogre=put(s,1,creature('Ogre','{3}',3,3)),gear=put(s,1,{name:'Club',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +1/+0.\nEquip {1}'},'field',{attachedTo:ogre.id});E.check(s);
+ const sp=put(s,0,fa,'hand');E.cast(s,0,sp.id,ogre.id);while(s.stack.length)both(s);
+ assert.ok(y.exile.includes(gear),'equipment exiled');assert.ok(y.exile.some(c=>c.name==='Ogre')&&!y.graveyard.some(c=>c.name==='Ogre'),'creature exiled');
+}
+// Tendril of the Mycotyrant: a land gets seven counters and stays a 0/0 Fungus creature with haste. (2026-12-23)
+{
+ const tm=creature('Tendril Test','{0}',2,2,"{0}: Put seven +1/+1 counters on target noncreature land you control. It becomes a 0/0 Fungus creature with haste. It's still a land.");auto(tm);
+ const s=table(),src=put(s,0,tm),land=put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'});
+ E.activate(s,0,src.id,0,land.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(land),7);assert.ok(E.has(land,'haste'));s.turn++;assert.equal(E.pw(land),7);
+}
+// Cut Propulsion: a creature hits itself for its power, twice that if it flies. (2026-12-23)
+{
+ const cp={name:'Propulsion Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Target creature deals damage to itself equal to its power. If that creature has flying, it deals twice that much damage to itself instead.'};auto(cp);
+ const run=c=>{const s=table(),v=put(s,1,c),sp=put(s,0,cp,'hand');E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);return s.players[1].field.includes(v);};
+ assert.equal(run(creature('Wall','{1}',2,3)),true);assert.equal(run(creature('Bird','{1}',2,3,'Flying')),false);assert.equal(run(creature('Ogre','{1}',3,3)),false);
+}
+// Phantom Train: sacrifice fodder, gain a counter, be a Spirit artifact creature this turn. (2026-12-23)
+{
+ const pt={name:'Train Test',type_line:'Artifact — Vehicle',mana_cost:'{0}',cmc:0,power:'4',toughness:'4',oracle_text:'Trample\nSacrifice another artifact or creature: Put a +1/+1 counter on this Vehicle. It becomes a Spirit artifact creature in addition to its other types until end of turn.'};auto(pt);
+ const s=table(),tr=put(s,0,pt),fod=put(s,0,creature('Fodder','{1}',1,1));E.activate(s,0,tr.id,0,null,null,[fod.id]);while(s.stack.length)both(s);
+ assert.ok(!s.players[0].field.includes(fod));assert.ok(E.isCreature(tr),'creature now');assert.equal(E.pw(tr),5);
+}
+// Sting-Slinger: Blight 1 as an activation cost (a -1/-1 counter on a creature you pick). (2026-12-23)
+{
+ const ss=creature('Slinger Test','{0}',2,2,'{0}, {T}, Blight 1: This creature deals 2 damage to each opponent.');auto(ss);
+ const s=table(),y=s.players[1],sl=put(s,0,ss),ox=put(s,0,creature('Ox','{1}',3,3)),life=y.life;
+ E.activate(s,0,sl.id,0,null,null,[ox.id]);while(s.stack.length)both(s);
+ assert.equal(y.life,life-2);assert.equal(ox.counters?.['-1/-1'],1);assert.ok(!sl.counters?.['-1/-1']);
+ assert.throws(()=>{const t2=table(),a=put(t2,0,ss),b=put(t2,0,creature('Ox','{1}',3,3));E.activate(t2,0,a.id,0,null,null,[]);});
+}
+// Champion of the Weird: pay life and blight to make the opponent blight. (2026-12-23)
+{
+ const cw=creature('Weird Test','{0}',4,4,'Pay 1 life, Blight 2: Target opponent blights 2. Activate only as a sorcery.');auto(cw);
+ const s=table(),x=s.players[0],me=put(s,0,cw),foe=put(s,1,creature('Foe','{1}',3,3)),life=x.life;
+ E.activate(s,0,me.id,0,'player1',null,[me.id]);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,1,[foe.id]);else both(s);}
+ assert.equal(x.life,life-1);assert.equal(me.counters?.['-1/-1'],2);assert.equal(foe.counters?.['-1/-1'],2);
+}
+// High Perfect Morcant: each opponent blights 1 when it or another Elf enters. (2026-12-23)
+{
+ const hm=creature('Morcant Test','{0}',2,2,'Whenever Morcant Test or another Elf you control enters, each opponent blights 1.');hm.type_line='Creature — Elf Noble';auto(hm);
+ const s=table(),foe=put(s,1,creature('Foe','{1}',3,3)),sp=put(s,0,hm,'hand');E.cast(s,0,sp.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,1,[foe.id]);else both(s);}
+ assert.equal(foe.counters?.['-1/-1'],1);
+}
+// Crawling Barrens: counters, then optionally a 0/0 Elemental creature until end of turn. (2026-12-23)
+{
+ const cbl={name:'Barrens Test',type_line:'Land',mana_cost:'',oracle_text:"{T}: Add {C}.\n{0}: Put two +1/+1 counters on this land. Then you may have it become a 0/0 Elemental creature until end of turn. It's still a land."};auto(cbl);
+ const run=pick=>{const s=table(),b=put(s,0,cbl);E.activate(s,0,b.id,0);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[pick]);else both(s);}return b;};
+ const yes=run('accept');assert.ok(E.isCreature(yes));assert.equal(E.pw(yes),2);
+ const no=run('decline');assert.ok(!E.isCreature(no));assert.equal(no.counters?.['+1/+1'],2);
+}
+// Day of Black Sun: X sets the mana value cap, and indestructible doesn't save them. (2026-12-23)
+{
+ const db={name:'Black Sun Test',type_line:'Sorcery',mana_cost:'{X}{B}{B}',cmc:2,oracle_text:'Each creature with mana value X or less loses all abilities until end of turn. Destroy those creatures.'};auto(db);
+ const s=table(),a=put(s,1,{...creature('Cheap','{1}',1,1,'Indestructible'),cmc:1}),b=put(s,1,{...creature('Big','{4}',4,4),cmc:4}),sp=put(s,0,db,'hand');
+ for(let k=0;k<4;k++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ E.cast(s,0,sp.id,null,null,{x:2});while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(a),'indestructible cheap one dies');assert.ok(s.players[1].field.includes(b),'big one lives');
+}
+// Equip paid with life (once each turn) or by sacrificing a creature. (2026-12-23)
+{
+ const gs={name:'Greatsword Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +3/+0.\nChaosbringer — Equip—Pay 3 life. Activate only once each turn.'};auto(gs);
+ const s=table(),x=s.players[0],eq=put(s,0,gs),a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1)),life=x.life;
+ E.activate(s,0,eq.id,0,a.id);while(s.stack.length)both(s);assert.equal(eq.attachedTo,a.id);assert.equal(x.life,life-3);assert.equal(E.pw(a),4);
+ assert.throws(()=>E.activate(s,0,eq.id,0,b.id));
+ const dt={name:'Tools Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +1/+1.\nEquip—Sacrifice a creature.'};auto(dt);
+ const t2=table(),e2=put(t2,0,dt),c=put(t2,0,creature('C','{1}',2,2)),d=put(t2,0,creature('D','{1}',1,1));
+ E.activate(t2,0,e2.id,0,c.id,null,d.id);while(t2.stack.length)both(t2);assert.ok(!t2.players[0].field.includes(d));assert.equal(e2.attachedTo,c.id);
+}
+// Bloodthorn Flail: equip by discarding a card. (2026-12-23)
+{
+ const bf={name:'Flail Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +2/+1.\nEquip—Pay {3} or discard a card.'};auto(bf);
+ const s=table(),eq=put(s,0,bf),a=put(s,0,creature('A','{1}',1,1)),h=put(s,0,creature('H','{1}',1,1),'hand');
+ E.activate(s,0,eq.id,1,a.id,null,[h.id]);while(s.stack.length)both(s);assert.equal(eq.attachedTo,a.id);assert.ok(s.players[0].graveyard.includes(h));
+}
+// Rune-Brand Juggler: sacrifice a suspected creature as a cost. (2026-12-23)
+{
+ const rj=creature('Juggler Test','{0}',3,3,'{0}, Sacrifice a suspected creature: Target creature gets -5/-5 until end of turn.');auto(rj);
+ const s=table(),j=put(s,0,rj),sus=put(s,0,creature('Sus','{1}',1,1)),foe=put(s,1,creature('Foe','{1}',4,4));
+ assert.throws(()=>E.activate(s,0,j.id,0,foe.id));sus.suspected=true;
+ E.activate(s,0,j.id,0,foe.id);while(s.stack.length)both(s);assert.ok(!s.players[0].field.includes(sus));assert.ok(!s.players[1].field.includes(foe));
+}
+// Master's Councillors: +2/+0 for each graveyard with seven or more cards. (2026-12-23)
+{
+ const mc=creature('Councillors Test','{0}',2,4,'This creature gets +2/+0 for each graveyard with seven or more cards in it.');auto(mc);
+ const s=table(),c=put(s,0,mc);E.check(s);assert.equal(E.pw(c),2);
+ for(let k=0;k<7;k++){put(s,0,creature('G'+k,'{1}',1,1),'graveyard');put(s,1,creature('H'+k,'{1}',1,1),'graveyard');}
+ E.check(s);assert.equal(E.pw(c),6);
+}
+// Basri, Tomorrow's Champion: Exert as an ability cost keeps it tapped through the next untap. (2026-12-23)
+{
+ const bt=creature('Exert Test','{0}',2,3,'{0}, {T}, Exert Exert Test: Create a 1/1 white Cat creature token with lifelink.');auto(bt);
+ const s=table(),b=put(s,0,bt);E.activate(s,0,b.id,0);while(s.stack.length)both(s);
+ assert.ok(b.tapped&&b.frozen);assert.ok(s.players[0].field.some(c=>c.token&&/Cat/.test(c.name+c.type_line)));
+}
+// Getaway Glamer: destroy only if no other creature has greater power. (2026-12-23)
+{
+ const gg={name:'Glamer Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature if no other creature has greater power.'};auto(gg);
+ const s=table(),big=put(s,1,creature('Big','{1}',5,5)),small=put(s,1,creature('Small','{1}',2,2));
+ let sp=put(s,0,gg,'hand');E.cast(s,0,sp.id,small.id);while(s.stack.length)both(s);assert.ok(s.players[1].field.includes(small));
+ sp=put(s,0,gg,'hand');E.cast(s,0,sp.id,big.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(big));
+}
+// Matterbending Mage: casting an X spell makes it unblockable this turn. (2026-12-23)
+{
+ const mm=creature('Matter Test','{0}',2,2,"Whenever you cast a spell with {X} in its mana cost, this creature can't be blocked this turn.");auto(mm);
+ const xs={name:'X Bolt',type_line:'Instant',mana_cost:'{X}',cmc:0,oracle_text:'X Bolt deals X damage to any target.'};auto(xs);
+ const s=table(),m=put(s,0,mm);assert.ok(!E.has(m,'unblockable'));
+ const sp=put(s,0,xs,'hand');E.cast(s,0,sp.id,'player1',null,{x:0});while(s.stack.length)both(s);assert.ok(E.has(m,'unblockable'));
+}
+// The Goose Mother: half X Food tokens, rounded up. (2026-12-23)
+{
+ const gm={...creature('Goose Test','{X}{G}{U}',0,0,'Flying\nGoose Test enters with X +1/+1 counters on it.\nWhen Goose Test enters, create half X Food tokens, rounded up.'),cmc:2};auto(gm);
+ const s=table();for(let k=0;k<6;k++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+ put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'});
+ const sp=put(s,0,gm,'hand');E.cast(s,0,sp.id,null,null,{x:3});for(let i=0;i<6&&s.stack.length;i++)both(s);
+ assert.equal(s.players[0].field.filter(c=>c.token&&/Food/.test(c.name)).length,2);
+}
+// Desolation of Smaug: four mana only for Dragon spells. (2026-12-23)
+{
+ const ds={name:'Desolation Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Desolation Test deals 3 damage to each non-Dragon creature.\nAdd four mana in any combination of colors. Spend this mana only to cast Dragon spells.'};auto(ds);
+ const dr={...creature('Drake Lord','{2}{R}{R}',4,4,'Flying'),type_line:'Creature — Dragon',cmc:4};auto(dr);
+ const og={...creature('Big Ogre','{2}{R}{R}',4,4),cmc:4};auto(og);
+ const s=table(),x=s.players[0],foe=put(s,1,creature('Foe','{1}',2,2)),sp=put(s,0,ds,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe));assert.equal(x.pool.length,4);
+ const o=put(s,0,og,'hand');assert.throws(()=>E.cast(s,0,o.id));
+ const d=put(s,0,dr,'hand');E.cast(s,0,d.id);while(s.stack.length)both(s);assert.ok(x.field.some(c=>c.name==='Drake Lord'));
+}
+// Spectacular Pileup ignores indestructible; Maelstrom Pulse hits every copy of the name. (2026-12-23)
+{
+ const pu={name:'Pileup Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'All creatures and Vehicles lose indestructible until end of turn, then destroy all creatures and Vehicles.'};auto(pu);
+ const s=table(),a=put(s,1,creature('Wall','{1}',0,4,'Indestructible')),sp=put(s,0,pu,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(a));
+ const mp={name:'Pulse Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target nonland permanent and all other permanents with the same name as that permanent.'};auto(mp);
+ const t2=table(),g1=put(t2,1,creature('Goblin','{1}',1,1)),g2=put(t2,1,creature('Goblin','{1}',1,1)),g3=put(t2,0,creature('Goblin','{1}',1,1)),o=put(t2,1,creature('Orc','{1}',1,1));
+ const p2=put(t2,0,mp,'hand');E.cast(t2,0,p2.id,g1.id);while(t2.stack.length)both(t2);
+ assert.ok(![g1,g2].some(c=>t2.players[1].field.includes(c))&&!t2.players[0].field.includes(g3));assert.ok(t2.players[1].field.includes(o));
+}
+// Molten Note: damage equals the total mana spent, then untap your creatures. (2026-12-23)
+{
+ const mn={name:'Note Test',type_line:'Sorcery',mana_cost:'{X}{R}{W}',cmc:2,oracle_text:'Note Test deals damage to target creature equal to the amount of mana spent to cast this spell. Untap all creatures you control.'};auto(mn);
+ const s=table();for(let k=0;k<3;k++)put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const me=put(s,0,creature('Tapped','{1}',1,1)),foe=put(s,1,creature('Foe','{1}',4,4)),foe2=put(s,1,creature('Foe2','{1}',5,5));me.tapped=true;
+ const sp=put(s,0,mn,'hand');E.cast(s,0,sp.id,foe.id,null,{x:2});while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe),'4 mana spent kills a 4/4');assert.equal(me.tapped,false);
+ for(const l of s.players[0].field)l.tapped=false;const sp2=put(s,0,mn,'hand');E.cast(s,0,sp2.id,foe2.id,null,{x:2});while(s.stack.length)both(s);assert.ok(s.players[1].field.includes(foe2),'4 damage does not kill a 5/5');
+}
+// Fanatic of the Harrowing: everyone discards; you draw only if you discarded. (2026-12-23)
+{
+ const fh=creature('Fanatic Test','{0}',2,2,'When Fanatic Test enters, each player discards a card. If you discarded a card this way, draw a card.');auto(fh);
+ const run=withCard=>{const s=table(),x=s.players[0];for(let k=0;k<5;k++)put(s,0,creature('L'+k,'{1}',1,1),'library');put(s,1,creature('Y','{1}',1,1),'hand');
+  if(withCard)put(s,0,creature('H','{1}',1,1),'hand');const sp=put(s,0,fh,'hand');E.cast(s,0,sp.id);
+  for(let i=0;i<10&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,s.pending.controller??0,[s.pending.ids?.[0]].filter(Boolean));else both(s);}
+  return {hand:x.hand.length,foe:s.players[1].hand.length};};
+ assert.deepEqual(run(true),{hand:1,foe:0});assert.deepEqual(run(false),{hand:0,foe:0});
+}
+// Hawkeye's Bow: when the equipped creature becomes tapped, each opponent takes 1. (2026-12-23)
+{
+ const hb={name:'Bow Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +1/+0 and has reach.\nWhenever equipped creature becomes tapped, it deals 1 damage to each opponent.\nEquip {1}'};auto(hb);
+ const s=table(),y=s.players[1],a=put(s,0,creature('Archer','{1}',2,2)),b=put(s,0,hb,'field',{attachedTo:a.id});E.check(s);const life=y.life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let i=0;i<4&&s.stack.length;i++)both(s);
+ assert.equal(y.life,life-1);
+}
+// Fix What's Broken: pay X life, return artifacts and creatures with mana value exactly X. (2026-12-23)
+{
+ const fw={name:'Fix Test',type_line:'Sorcery',mana_cost:'{X}{W}{W}',cmc:2,oracle_text:'As an additional cost to cast this spell, pay X life.\nReturn each artifact and creature card with mana value X from your graveyard to the battlefield.'};auto(fw);
+ const s=table(),x=s.players[0];for(let k=0;k<4;k++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ put(s,0,{...creature('Two','{2}',2,2),cmc:2},'graveyard');put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''},'graveyard');put(s,0,{...creature('Three','{3}',3,3),cmc:3},'graveyard');
+ const life=x.life,sp=put(s,0,fw,'hand');E.cast(s,0,sp.id,null,null,{x:2});while(s.stack.length)both(s);
+ assert.equal(x.life,life-2);assert.ok(x.field.some(c=>c.name==='Two')&&x.field.some(c=>c.name==='Rock'));assert.ok(!x.field.some(c=>c.name==='Three'));
+}
+// Iron Hills Blacksmith: an Axe Equipment token that can be equipped. (2026-12-23)
+{
+ const ib=creature('Smith Test','{0}',1,1,'When Smith Test enters, create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}.');auto(ib);
+ const s=table(),x=s.players[0];put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});
+ const sp=put(s,0,ib,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const axe=x.field.find(c=>c.name==='Axe'),smith=x.field.find(c=>c.name==='Smith Test');assert.ok(axe&&axe.token);
+ E.activate(s,0,axe.id,0,smith.id);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(smith),2);
+}
+// Magnetic Snuffler: return an Equipment from the graveyard attached to it. (2026-12-23)
+{
+ const ms=creature('Snuffler Test','{0}',2,2,'When this creature enters, return target Equipment card from your graveyard to the battlefield attached to this creature.');auto(ms);
+ const s=table(),x=s.players[0],gear=put(s,0,{name:'Club',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +2/+0.\nEquip {1}'},'graveyard');
+ const sp=put(s,0,ms,'hand');E.cast(s,0,sp.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone?E.targetDone(s,0,gear.id):E.lookDone(s,0,[gear.id]);else both(s);}
+ const sn=x.field.find(c=>c.name==='Snuffler Test'),g=x.field.find(c=>c.name==='Club');E.check(s);assert.ok(g);assert.equal(g.attachedTo,sn.id);assert.equal(E.pw(sn),4);
+}
+// Abstract Paintmage: first-main-phase {U}{R} only for instants and sorceries. (2026-12-23)
+{
+ const ap=creature('Paintmage Test','{0}',2,2,'At the beginning of your first main phase, add {U}{R}. Spend this mana only to cast instant and sorcery spells.');auto(ap);
+ const bolt={name:'Two Bolt',type_line:'Instant',mana_cost:'{U}{R}',cmc:2,oracle_text:'Two Bolt deals 2 damage to any target.'};auto(bolt);
+ const bear={...creature('Bear','{U}{R}',2,2),cmc:2};auto(bear);
+ const s=table(),x=s.players[0];put(s,0,ap);s.phase='upkeep';s.stack=[];while(s.phase!=='main1')both(s);while(s.stack.length)both(s);
+ assert.equal(x.pool.length,2);const b=put(s,0,bear,'hand');assert.throws(()=>E.cast(s,0,b.id));
+ const y=s.players[1],life=y.life,sp=put(s,0,bolt,'hand');E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);assert.equal(y.life,life-2);
+}
+// Leyline of Hope: +2/+2 team once you are 7 above your starting life. (2026-12-23)
+{
+ const lh={name:'Hope Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:'As long as you have at least 7 life more than your starting life total, creatures you control get +2/+2.'};auto(lh);
+ const s=table(),x=s.players[0];put(s,0,lh);const c=put(s,0,creature('Kid','{1}',1,1));E.check(s);assert.equal(E.pw(c),1);
+ x.life=26;E.check(s);assert.equal(E.pw(c),1);x.life=27;E.check(s);assert.equal(E.pw(c),3);
+}
+// Tattered Ratter: a Rat you control that becomes blocked gets +2/+0. (2026-12-23)
+{
+ const tr=creature('Ratter Test','{0}',2,2,'Whenever a Rat you control becomes blocked, it gets +2/+0 until end of turn.','Creature — Rat');auto(tr);
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,tr);const rat=put(s,0,creature('Gnawer','{1}',1,1,'','Creature — Rat'));const wall=put(s,1,creature('Wall','{1}',0,9));
+ rat.sick=false;while(s.phase!=='attack')both(s);E.attack(s,0,[rat.id]);while(s.stack.length)both(s);
+ for(let k=0;k<10&&s.phase!=='block';k++)both(s);E.block(s,1,{[rat.id]:[wall.id]});while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(rat),3);
+}
+// Bloodline Bidding: choose the graveyard's main creature type and return all of them. (2026-12-23)
+{
+ const bb={name:'Bidding Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Choose a creature type. Return all creature cards of the chosen type from your graveyard to the battlefield.'};auto(bb);
+ const s=table(),x=s.players[0];put(s,0,creature('Elf A','{1}',1,1,'','Creature — Elf'),'graveyard');put(s,0,creature('Elf B','{1}',1,1,'','Creature — Elf'),'graveyard');put(s,0,creature('Orc','{1}',1,1,'','Creature — Orc'),'graveyard');
+ const sp=put(s,0,bb,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.ok(x.field.some(c=>c.name==='Elf A')&&x.field.some(c=>c.name==='Elf B'));assert.ok(!x.field.some(c=>c.name==='Orc'));
+}
+// Mutable Explorer: a tapped Mutavault land token that can animate. (2026-12-23)
+{
+ const me=creature('Explorer Test','{0}',1,1,'When this creature enters, create a tapped Mutavault token.');auto(me);
+ const s=table(),x=s.players[0];put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});
+ const sp=put(s,0,me,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const mv=x.field.find(c=>c.name==='Mutavault');assert.ok(mv&&mv.tapped&&!E.isCreature(mv));
+ E.activate(s,0,mv.id,0);while(s.stack.length)both(s);E.check(s);assert.ok(E.isCreature(mv));assert.equal(E.pw(mv),2);
+}
+// Hydro-Channeler: paid any-color mana only for instants and sorceries. (2026-12-23)
+{
+ const hc=creature('Channeler Test','{0}',1,3,'{T}: Add {U}. Spend this mana only to cast an instant or sorcery spell.\n{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell.');auto(hc);
+ const zap={name:'Zap',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Zap deals 1 damage to any target.'};auto(zap);
+ const bear={...creature('Red Bear','{R}',2,2),cmc:1};auto(bear);
+ const s=table(),y=s.players[1];const ch=put(s,0,hc);ch.sick=false;put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});
+ const b=put(s,0,bear,'hand');assert.throws(()=>E.cast(s,0,b.id));
+ const life=y.life,z=put(s,0,zap,'hand');E.cast(s,0,z.id,'player1');while(s.stack.length)both(s);assert.equal(y.life,life-1);
+}
+{
+ const hc=creature('Channeler Test','{0}',1,3,'{T}: Add {U}. Spend this mana only to cast an instant or sorcery spell.\n{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell.');auto(hc);
+ const peek={name:'Peek',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'};auto(peek);
+ const s=table(),x=s.players[0];const ch=put(s,0,hc);ch.sick=false;const hand=x.hand.length,z=put(s,0,peek,'hand');E.cast(s,0,z.id);while(s.stack.length)both(s);assert.equal(x.hand.length,hand+1);
+}
+// Casey Jones: draw three now, discard three at random at your next upkeep. (2026-12-23)
+{
+ const cj=creature('Casey Test','{0}',3,3,'When Casey Test enters, draw three cards. At the beginning of your next upkeep, discard three cards at random.');auto(cj);
+ const s=table(),x=s.players[0];for(let k=0;k<10;k++)put(s,0,creature('Filler'+k,'{1}',1,1),'library');
+ const h=x.hand.length,sp=put(s,0,cj,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);assert.equal(x.hand.length,h+3);
+ const g=x.graveyard.length,step=()=>{if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,s.active?0:1,{});else both(s);};
+ for(let k=0;k<300&&s.active!==1;k++)step();for(let k=0;k<300&&s.phase!=='main1';k++)step();assert.equal(s.active,1);assert.equal(x.graveyard.length,g);
+ for(let k=0;k<300&&s.active===1;k++)step();for(let k=0;k<300&&s.phase!=='main1';k++)step();
+ assert.equal(x.graveyard.length,g+3);
+}
+// Digsite Conservator: exile up to four cards from a single graveyard. (2026-12-23)
+{
+ const dc=creature('Digsite Test','{0}',2,1,'Sacrifice this creature: Exile up to four target cards from a single graveyard. Activate only as a sorcery.');auto(dc);
+ const s=table(),y=s.players[1];const src=put(s,0,dc);const ids=[0,1,2,3].map(k=>put(s,1,creature('Dead'+k,'{1}',1,1),'graveyard').id);const keep=put(s,1,creature('Kept','{1}',1,1),'graveyard');
+ E.activate(s,0,src.id,0,ids);while(s.stack.length)both(s);
+ assert.equal(y.graveyard.length,1);assert.equal(y.graveyard[0].id,keep.id);assert.equal(y.exile.length,4);
+}
+// Krumar Initiate: {X}{B}, {T}, Pay X life: endure X (as counters). (2026-12-23)
+{
+ const ki=creature('Krumar Test','{0}',1,1,'{X}{B}, {T}, Pay X life: This creature endures X. Activate only as a sorcery.');auto(ki);
+ const s=table(),x=s.players[0];for(let k=0;k<3;k++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ const c=put(s,0,ki);c.sick=false;const life=x.life;E.activate(s,0,c.id,0,null,null,null,2);while(s.stack.length)both(s);
+ assert.equal(x.life,life-2);assert.equal(E.pw(c),3);
+}
+// Ayli, Eternal Pilgrim: sacrifice another creature, gain life equal to its toughness. (2026-12-23)
+{
+ const ay=creature('Ayli Test','{0}',2,3,'{1}, Sacrifice another creature: You gain life equal to the sacrificed creature\'s toughness.');auto(ay);
+ const s=table(),x=s.players[0];put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const c=put(s,0,ay),wall=put(s,0,creature('Wall','{1}',0,5));const life=x.life;E.activate(s,0,c.id,0,null,null,wall.id);while(s.stack.length)both(s);
+ assert.equal(x.life,life+5);assert.ok(!x.field.includes(wall));
+}
+// West Wind Avatar: may sacrifice a token or a land to gain 3 life. (2026-12-23)
+{
+ const ww=creature('Wind Test','{0}',5,5,'Whenever this creature enters or attacks, you may sacrifice a token or a land. If you do, you gain 3 life.');auto(ww);
+ const s=table(),x=s.players[0];const land=put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'});
+ const life=x.life,sp=put(s,0,ww,'hand');E.cast(s,0,sp.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(land.id)?[land.id]:['accept']);else both(s);}
+ assert.equal(x.life,life+3);assert.ok(!x.field.includes(land));
+}
+// Aurelia, the Law Above: a player attacking with three or more creatures draws you a card; five or more also burns. (2026-12-23)
+{
+ const au=creature('Aurelia Test','{0}',4,4,'Whenever a player attacks with three or more creatures, you draw a card.\nWhenever a player attacks with five or more creatures, Aurelia Test deals 3 damage to each of your opponents and you gain 3 life.');auto(au);
+ const s=table(),x=s.players[0],y=s.players[1];for(let k=0;k<5;k++)put(s,0,creature('Lib'+k,'{1}',1,1),'library');put(s,0,au);
+ const team=[0,1,2,3,4].map(k=>{const c=put(s,0,creature('Kid'+k,'{1}',1,1));c.sick=false;return c;});
+ const h=x.hand.length,life=x.life,ylife=y.life;while(s.phase!=='attack')both(s);E.attack(s,0,team.map(c=>c.id));while(s.stack.length)both(s);
+ assert.equal(x.hand.length,h+1);assert.equal(x.life,life+3);assert.equal(y.life,ylife-3);
+}
+// Ramos, Dragon Engine: a counter per color of each spell you cast. (2026-12-23)
+{
+ const ra=creature('Ramos Test','{0}',4,4,'Whenever you cast a spell, put a +1/+1 counter on Ramos Test for each of that spell\'s colors.\nRemove five +1/+1 counters from Ramos Test: Add {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}. Activate only once each turn.');auto(ra);
+ const gold={name:'Gold Peek',type_line:'Instant',mana_cost:'{0}',cmc:0,colors:['U','R'],oracle_text:'Draw a card.'};auto(gold);
+ const grey={name:'Grey Peek',type_line:'Instant',mana_cost:'{0}',cmc:0,colors:[],oracle_text:'Draw a card.'};auto(grey);
+ const s=table(),x=s.players[0];for(let k=0;k<3;k++)put(s,0,creature('Lib'+k,'{1}',1,1),'library');const r=put(s,0,ra);
+ E.cast(s,0,put(s,0,gold,'hand').id);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(r),6);
+ E.cast(s,0,put(s,0,grey,'hand').id);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(r),6);
+}
+// Puca's Eye: draw, then become a color you don't have yet. (2026-12-23)
+{
+ const pe={name:'Eye Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'When this artifact enters, draw a card, then choose a color. This artifact becomes the chosen color.\n{3}, {T}: Draw a card. Activate only if there are five colors among permanents you control.'};auto(pe);
+ const s=table(),x=s.players[0];put(s,0,creature('Lib','{1}',1,1),'library');put(s,0,{...creature('Whitey','{W}',1,1),colors:['W']});
+ const h=x.hand.length,sp=put(s,0,pe,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const eye=x.field.find(c=>c.name==='Eye Test');assert.equal(x.hand.length,h+1);assert.ok(/becomes blue/.test(s.log.slice(-3).join(' ')));
+}
+// Skycoach Waypoint: {3}, {T}: target creature becomes prepared. (2026-12-23)
+{
+ const sw={name:'Waypoint Test',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{3}, {T}: Target creature becomes prepared.'};auto(sw);
+ const eater={name:'Adventurous Eater // Have a Bite',type_line:'Creature — Human Warlock // Sorcery',mana_cost:'{2}{B} // {B}',cmc:3,power:'3',toughness:'2',layout:'prepare',card_faces:[{name:'Adventurous Eater',mana_cost:'{2}{B}',type_line:'Creature — Human Warlock',oracle_text:"This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",power:'3',toughness:'2'},{name:'Have a Bite',mana_cost:'{B}',type_line:'Sorcery',oracle_text:'Put a +1/+1 counter on target creature. You gain 1 life.'}]};
+ const s=table();for(let k=0;k<3;k++)put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});
+ const w=put(s,0,sw),e=put(s,0,eater);e.prepared=false;E.activate(s,0,w.id,0,e.id);while(s.stack.length)both(s);assert.equal(e.prepared,true);
+}
+// Kid Loki: creatures you put +1/+1 counters on this turn have hexproof. (2026-12-23)
+{
+ const kl=creature('Loki Test','{0}',1,2,"Each creature you control that you've put one or more +1/+1 counters on this turn has hexproof.");auto(kl);
+ const s=table();put(s,0,kl);const c=put(s,0,creature('Pal','{1}',1,1)),o=put(s,1,creature('Foe','{1}',1,1));E.check(s);assert.ok(!E.has(c,'hexproof'));
+ c.counterPutTurn=s.turn;o.counterPutTurn=s.turn;E.check(s);assert.ok(E.has(c,'hexproof'));assert.ok(!E.has(o,'hexproof'));
+ s.turn++;E.check(s);assert.ok(!E.has(c,'hexproof'));
+}
+// Greed's Gambit: three-part "you X, Y, and Z" triggers. (2026-12-23)
+{
+ const gg={name:'Gambit Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:'When this enchantment enters, you draw three cards, gain 6 life, and create three 2/1 black Bat creature tokens with flying.\nAt the beginning of your end step, you discard a card, lose 2 life, and sacrifice a creature.\nWhen this enchantment leaves the battlefield, you discard three cards, lose 6 life, and sacrifice three creatures.'};auto(gg);
+ const s=table(),x=s.players[0];for(let k=0;k<5;k++)put(s,0,creature('Lib'+k,'{1}',1,1),'library');
+ const life=x.life,h=x.hand.length,sp=put(s,0,gg,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,h+3);assert.equal(x.life,life+6);assert.equal(x.field.filter(c=>/Bat/.test(c.name)).length,3);
+}
+// Blossoming Tortoise: mill three, then return a land card from your graveyard tapped. (2026-12-23)
+{
+ const bt=creature('Tortoise Test','{0}',3,5,'Whenever this creature enters or attacks, mill three cards, then return a land card from your graveyard to the battlefield tapped.');auto(bt);
+ const s=table(),x=s.players[0];x.library=[];put(s,0,creature('A','{1}',1,1),'library');put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'},'library');put(s,0,creature('B','{1}',1,1),'library');
+ const sp=put(s,0,bt,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const f=x.field.find(c=>c.name==='Forest');assert.ok(f&&f.tapped);assert.equal(x.graveyard.length,2);
+}
+// Armored Kincaller: reveal a Dinosaur or control another Dinosaur to gain 3 life. (2026-12-23)
+{
+ const ak=creature('Kincaller Test','{0}',3,3,'When this creature enters, you may reveal a Dinosaur card from your hand. If you do or if you control another Dinosaur, you gain 3 life.','Creature — Dinosaur');auto(ak);
+ const run=(setup)=>{const s=table(),x=s.players[0];setup(s);const life=x.life,sp=put(s,0,ak,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);return x.life-life;};
+ assert.equal(run(()=>{}),0);
+ assert.equal(run(s=>put(s,0,creature('Rex','{5}',5,5,'','Creature — Dinosaur'),'hand')),3);
+ assert.equal(run(s=>put(s,0,creature('Rex','{5}',5,5,'','Creature — Dinosaur'))),3);
+ assert.equal(run(s=>put(s,1,creature('Rex','{5}',5,5,'','Creature — Dinosaur'))),0);
+}
+// Aegis Sculptor: upkeep exile two from graveyard for a counter. Anti-Venom: damage becomes counters. (2026-12-23)
+{
+ const ag=creature('Sculptor Test','{0}',1,3,'At the beginning of your upkeep, you may exile two cards from your graveyard. If you do, put a +1/+1 counter on this creature.');auto(ag);
+ const s=table(),x=s.players[0],a=put(s,0,ag);put(s,0,creature('G1','{1}',1,1),'graveyard');put(s,0,creature('G2','{1}',1,1),'graveyard');put(s,0,creature('G3','{1}',1,1),'graveyard');
+ s.active=s.priority=1;s.phase='end';s.passes=0;for(let i=0;i<8&&!(a.counters?.['+1/+1']);i++)s.phase==='block'?E.block(s,0,{}):both(s);
+ assert.equal(a.counters?.['+1/+1'],1);assert.equal(x.graveyard.length,1);
+ const av=creature('Venom Test','{0}',2,2,'If damage would be dealt to Venom Test, prevent that damage and put that many +1/+1 counters on him.');auto(av);
+ const t2=table(),v=put(t2,1,av),bolt=put(t2,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 3 damage to target creature.'},'hand');
+ E.cast(t2,0,bolt.id,v.id);while(t2.stack.length)both(t2);assert.equal(v.counters?.['+1/+1'],3);assert.ok(t2.players[1].field.includes(v));assert.ok(!v.damage);
+}
+// Full Steam Ahead: team pump with trample and "can't be blocked by more than one creature". (2026-12-23)
+{
+ const fs={name:'Steam Test',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Until end of turn, each creature you control gets +2/+2 and gains trample and "This creature can\'t be blocked by more than one creature."'};auto(fs);
+ const s=table(),c=put(s,0,creature('Pal','{1}',1,1)),sp=put(s,0,fs,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(c),3);assert.ok(E.has(c,'trample'));assert.ok(E.has(c,'one-blocker'));
+}
+// Steamcore Scholar: discard two unless you discard an instant/sorcery or a flying creature. (2026-12-23)
+{
+ const sc=creature('Scholar Test','{0}',3,2,'Flying, vigilance\nWhen this creature enters, draw two cards. Then discard two cards unless you discard an instant or sorcery card or a creature card with flying.');auto(sc);
+ const s=table(),x=s.players[0];const bolt=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{R}',oracle_text:'CARDNAME deals 3 damage to any target.'},'hand');const bear=put(s,0,creature('Bear','{2}',2,2),'hand');
+ const sp=put(s,0,sc,'hand');E.cast(s,0,sp.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending?.mode,'discard');assert.ok(s.pending.alternateIds.includes(bolt.id));assert.ok(!s.pending.alternateIds.includes(bear.id));
+ const h=x.hand.length;E.lookDone(s,0,[bolt.id]);assert.equal(x.hand.length,h-1);assert.ok(x.graveyard.some(c=>c.id===bolt.id));
+}
+// Mu Yanling: 3/2 Vehicle token with crew 1; flying Vehicles; flyers connecting draw a card. (2026-12-23)
+{
+ const mu=creature('Mu Test','{0}',2,2,'When Mu Test enters, create a 3/2 colorless Vehicle artifact token with crew 1.\nVehicles you control have flying.\nWhenever one or more creatures you control with flying deal combat damage to a player, draw a card.');auto(mu);
+ const s=table(),x=s.players[0];for(let k=0;k<3;k++)put(s,0,creature('Lib'+k,'{1}',1,1),'library');const sp=put(s,0,mu,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const v=x.field.find(c=>/Vehicle/.test(c.type_line));assert.ok(v);assert.ok(!E.isCreature(v));
+ const m=x.field.find(c=>c.id===sp.id);m.sick=false;v.sick=false;E.crew(s,0,v.id,[m.id]);assert.ok(E.isCreature(v));assert.equal(E.pw(v),3);assert.ok(E.has(v,'flying'));
+ const h=x.hand.length,life=s.players[1].life;s.phase='attack';E.attack(s,0,[v.id]);for(let i=0;i<6&&s.players[1].life===life;i++)s.phase==='block'?E.block(s,1,{}):both(s);
+ assert.equal(s.players[1].life,life-3);while(s.stack.length)both(s);assert.equal(x.hand.length,h+1);
+}
+// Joraga Invocation: team +3/+3 and must be blocked this turn if able. (2026-12-23)
+{
+ const ji={name:'Invocation Test',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each creature you control gets +3/+3 until end of turn and must be blocked this turn if able.'};auto(ji);
+ const s=table(),c=put(s,0,creature('Pal','{1}',1,1)),sp=put(s,0,ji,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(c),4);assert.ok(E.has(c,'must-be-blocked'));s.turn++;E.check(s);
+}
+// Obsessive Pursuit: enters + upkeep clue; attack counters equal to permanents sacrificed this turn. (2026-12-23)
+{
+ const op={name:'Pursuit Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:"When this enchantment enters and at the beginning of your upkeep, you lose 1 life and create a Clue token.\nWhenever you attack, put X +1/+1 counters on target attacking creature, where X is the number of permanents you've sacrificed this turn. If X is three or more, that creature gains lifelink until end of turn."};auto(op);
+ const s=table(),x=s.players[0],life=x.life,sp=put(s,0,op,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.life,life-1);assert.ok(x.field.some(c=>/Clue/.test(c.name)));
+ const a=put(s,0,creature('Hitter','{1}',2,2));a.sick=false;x.sacrificedTurn=s.turn;x.sacrificedTypes=['Artifact','Artifact','Creature'];
+ s.phase='attack';E.attack(s,0,[a.id]);for(let i=0;i<4&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone(s,0,a.id);else both(s);}
+ assert.equal(a.counters?.['+1/+1'],3);assert.ok(E.has(a,'lifelink'));
+}
+// Spider-Punk: other Spiders have riot; damage can't be prevented. (2026-12-23)
+{
+ const pk=creature('Punk Test','{0}',2,1,"Riot\nOther Spiders you control have riot.\nSpells and abilities can't be countered.\nDamage can't be prevented.",'Creature — Spider Human Hero');auto(pk);
+ const s=table();put(s,0,pk);const sp=put(s,0,creature('Webby','{0}',1,1,'','Creature — Spider'),'hand');E.cast(s,0,sp.id);while(s.stack.length&&!s.pending)both(s);
+ assert.ok(s.pending,'riot choice offered');
+ const t2=table(),pk2=put(t2,0,pk),foe=put(t2,1,creature('Foe','{1}',2,2));
+ const fog=put(t2,1,{name:'Shield',type_line:'Instant',mana_cost:'{0}',oracle_text:'Prevent the next 3 damage that would be dealt to target creature this turn.'},'hand');auto(fog);
+ t2.active=t2.priority=1;E.cast(t2,1,fog.id,foe.id);while(t2.stack.length)both(t2);t2.active=t2.priority=0;
+ const zap=put(t2,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to target creature.'},'hand');E.cast(t2,0,zap.id,foe.id);while(t2.stack.length)both(t2);
+ assert.ok(!t2.players[1].field.includes(foe),'prevention ignored');
+}
+// Sunspine Lynx: damage to each player equal to their nonbasic lands. (2026-12-23)
+{
+ const lx=creature('Lynx Test','{0}',5,4,"Players can't gain life.\nDamage can't be prevented.\nWhen this creature enters, it deals damage to each player equal to the number of nonbasic lands that player controls.");auto(lx);
+ const s=table();put(s,1,{name:'Odd Land',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.'});put(s,1,{name:'Odd Land 2',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.'});put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:''});
+ const a=s.players[0].life,b=s.players[1].life,sp=put(s,0,lx,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(s.players[0].life,a);assert.equal(s.players[1].life,b-2);
+}
+// Wolverine: fights up to one other target creature; new damage heals old damage. (2026-12-23)
+{
+ const wv=creature('Wolvie Test','{0}',4,4,'Haste\nWhen Wolvie Test enters, he fights up to one other target creature.\nIf damage would be dealt to Wolvie Test, instead that damage is dealt, but all other damage already dealt to him is healed.');auto(wv);
+ const s=table(),foe=put(s,1,creature('Foe','{1}',3,3)),sp=put(s,0,wv,'hand');E.cast(s,0,sp.id);
+ for(let i=0;i<4&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone(s,0,foe.id);else both(s);}
+ const w=s.players[0].field.find(c=>c.id===sp.id);assert.ok(!s.players[1].field.includes(foe));assert.equal(w.damage,3);
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to target creature.'},'hand');E.cast(s,0,zap.id,w.id);while(s.stack.length)both(s);
+ assert.ok(s.players[0].field.includes(w));assert.equal(w.damage,2);
+}
+// Wall Crawl: Spider token, gain per Spider, Spiders +1/+1 and evade defenders. (2026-12-23)
+{
+ const wc={name:'Crawl Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:"When this enchantment enters, create a 2/1 green Spider creature token with reach, then you gain 1 life for each Spider you control.\nSpiders you control get +1/+1 and can't be blocked by creatures with defender."};auto(wc);
+ const s=table(),x=s.players[0],life=x.life;put(s,0,creature('Webber','{1}',1,1,'','Creature — Spider'));const sp=put(s,0,wc,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.life,life+2);const tok=x.field.find(c=>c.token&&/Spider/.test(c.type_line));assert.equal(E.pw(tok),3);assert.ok(E.has(tok,'evade-defender'));
+ const wall=put(s,1,creature('Wall','{1}',0,4,'Defender','Creature — Wall'));tok.sick=false;s.phase='attack';E.attack(s,0,[tok.id]);for(let i=0;i<4&&s.phase!=='block';i++)both(s);assert.equal(s.phase,'block');
+ assert.throws(()=>E.block(s,1,{[tok.id]:[wall.id]}),/block|Block/);const bear=put(s,1,creature('Bear','{1}',2,2));E.block(s,1,{[tok.id]:[bear.id]});
+}
+// Gruff Triplets: nontoken entry makes two copies; dying grows the others by its power. (2026-12-23)
+{
+ const gt=creature('Triplets Test','{0}',3,3,'Trample\nWhen this creature enters, if it isn\'t a token, create two tokens that are copies of it.\nWhen this creature dies, put a number of +1/+1 counters equal to its power on each creature you control named Triplets Test.','Creature — Satyr Warrior');auto(gt);
+ const s=table(),x=s.players[0],sp=put(s,0,gt,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const trips=x.field.filter(c=>c.name==='Triplets Test');assert.equal(trips.length,3);
+ const tok=trips.find(c=>c.token);const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 5 damage to target creature.'},'hand');E.cast(s,0,zap.id,tok.id);while(s.stack.length)both(s);
+ const left=x.field.filter(c=>c.name==='Triplets Test');assert.equal(left.length,2);assert.ok(left.every(c=>c.counters?.['+1/+1']===3));
+}
+// Great Divide Guide: lands and Allies tap for any color. (2026-12-23)
+{
+ const gd=creature('Guide Test','{0}',2,3,'Each land and Ally you control has "{T}: Add one mana of any color."','Creature — Human Scout Ally');auto(gd);
+ const s=table(),x=s.players[0],g=put(s,0,gd),ally=put(s,0,creature('Pal','{1}',1,1,'','Creature — Human Ally')),bear=put(s,0,creature('Bear','{1}',2,2,'','Creature — Bear'));
+ const w=put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});ally.sick=false;bear.sick=false;E.check(s);
+ assert.ok(E.manaColors(w).includes('U'));assert.ok(E.manaColors(ally).includes('B'));assert.equal(E.manaColors(bear).length,0);
+}
+// Fetch Quest / Bind to Life: mill seven, then put a matching card from among them onto the battlefield. (2026-12-23)
+{
+ const fq={name:'Fetch Test',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Mill seven cards. Then put a creature, enchantment, or land card from among the milled cards onto the battlefield.'};auto(fq);
+ const s=table(),x=s.players[0];x.library=[];for(let k=0;k<5;k++)put(s,0,{name:'Note'+k,type_line:'Instant',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'library');
+ put(s,0,creature('Big Beast','{5}',5,5),'library');put(s,0,creature('Small','{1}',1,1),'library');put(s,0,creature('Deep','{7}',7,7),'library');
+ const sp=put(s,0,fq,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.ok(x.field.some(c=>c.name==='Big Beast'));assert.ok(!x.field.some(c=>c.name==='Deep'));assert.equal(x.graveyard.filter(c=>/Note|Small/.test(c.name)).length,6);
+}
+// Dread Summons: each player mills X; a tapped 2/2 Zombie per creature card milled. (2026-12-23)
+{
+ const ds={name:'Summons Test',type_line:'Sorcery',mana_cost:'{X}',oracle_text:'Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black Zombie creature token.'};auto(ds);
+ const s=table(),x=s.players[0],y=s.players[1];x.library=[];y.library=[];
+ for(const [p,arr] of [[0,['c','n','c']],[1,['c','n','n']]])for(const k of arr)put(s,p,k==='c'?creature('Guy','{1}',1,1):{name:'Note',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'library');
+ for(let k=0;k<3;k++)put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});
+ const sp=put(s,0,ds,'hand');E.cast(s,0,sp.id,null,null,{x:3});while(s.stack.length)both(s);
+ const z=x.field.filter(c=>c.token&&/Zombie/.test(c.type_line));assert.equal(z.length,3);assert.ok(z.every(c=>c.tapped));assert.equal(y.graveyard.length,3);
+}
+// U.S.Agent: named Equipment token attached on entry. Mabel: "create Cragflame, a legendary ... token". (2026-12-23)
+{
+ const us=creature('Agent Test','{0}',3,2,'When Agent Test enters, create a colorless Equipment artifact token named Sturdy Shield with "Equipped creature gets +1/+2" and equip {2}. Attach it to Agent Test.');auto(us);
+ const s=table(),x=s.players[0],sp=put(s,0,us,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const a=x.field.find(c=>c.id===sp.id),sh=x.field.find(c=>c.name==='Sturdy Shield');assert.ok(sh);assert.equal(sh.attachedTo,a.id);E.check(s);assert.equal(E.pw(a),4);
+ const mb=creature('Mabel Test','{0}',3,3,'When Mabel Test enters, create Cragflame, a legendary colorless Equipment artifact token with "Equipped creature gets +1/+1 and has vigilance, trample, and haste" and equip {2}.','Creature — Mouse Soldier');auto(mb);
+ const sp2=put(s,0,mb,'hand');E.cast(s,0,sp2.id);while(s.stack.length)both(s);const cf=x.field.find(c=>c.name==='Cragflame');assert.ok(cf&&/Legendary/.test(cf.type_line));
+}
+// Cantankerous Captain: combat pump, menace with 8+ total power. (2026-12-23)
+{
+ const cc=creature('Captain Test','{0}',2,2,'At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. Then that creature gains menace until end of turn if creatures you control have total power 8 or greater.');auto(cc);
+ const prof=E.support(cc);assert.notEqual(prof.kind,'manual');const txt=JSON.stringify(prof);assert.ok(txt.includes('menace'));assert.ok(txt.includes('pump'));
+}
+// Finneas: attack counters on tokens and Rabbits, draw with 10+ total power. (2026-12-23)
+{
+ const fn=creature('Finneas Test','{0}',1,2,"Reach, vigilance\nWhenever Finneas Test attacks, put a +1/+1 counter on each other creature you control that's a token or a Rabbit. Then if creatures you control have total power 10 or greater, draw a card.",'Creature — Rabbit Archer');auto(fn);
+ const s=table(),x=s.players[0],f=put(s,0,fn),r=put(s,0,creature('Bun','{1}',1,1,'','Creature — Rabbit')),b=put(s,0,creature('Bear','{1}',2,2,'','Creature — Bear')),big=put(s,0,creature('Big','{1}',5,5,'','Creature — Bear'));
+ for(let k=0;k<2;k++)put(s,0,creature('Lib','{1}',1,1),'library');f.sick=false;const h=x.hand.length;s.phase='attack';E.attack(s,0,[f.id]);while(s.stack.length)both(s);
+ assert.equal(r.counters?.['+1/+1'],1);assert.ok(!b.counters?.['+1/+1']);assert.equal(x.hand.length,h+1);
+}
+// Glimmer Seeker: draw with a Glimmer, else make one. Bounding Felidar: saddled attack counters + life per other creature. (2026-12-23)
+{
+ const gs=creature('Seeker Test','{0}',2,2,"Survival — At the beginning of your second main phase, if this creature is tapped, draw a card if you control a Glimmer creature. If you don't control a Glimmer creature, create a 1/1 white Glimmer enchantment creature token.",'Creature — Human Survivor');auto(gs);
+ const p=E.support(gs);assert.notEqual(p.kind,'manual');const txt=JSON.stringify(p);assert.ok(txt.includes('Glimmer')&&txt.includes('draw'));
+ const bf=creature('Felidar Test','{0}',3,3,'Whenever this creature attacks while saddled, put a +1/+1 counter on each other creature you control. You gain 1 life for each of those creatures.\nSaddle 2','Creature — Cat Beast Mount');auto(bf);
+ const s=table(),x=s.players[0],f=put(s,0,bf),a=put(s,0,creature('A','{1}',2,2)),b=put(s,0,creature('B','{1}',1,1));f.sick=false;a.sick=false;
+ E.saddle(s,0,f.id,[a.id]);while(s.stack.length)both(s);const life=x.life;s.phase='attack';E.attack(s,0,[f.id]);while(s.stack.length)both(s);
+ assert.equal(b.counters?.['+1/+1'],1);assert.equal(a.counters?.['+1/+1'],1);assert.ok(!f.counters?.['+1/+1']);assert.equal(x.life,life+2);
+}
+// Sawblade Skinripper, Palani's Hatcher, Old Hob: end-step sacrifice damage, Egg hatching, temporary hasty token. (2026-12-23)
+{
+ const sk=creature('Skinripper Test','{0}',3,2,'Menace\nAt the beginning of your end step, if you sacrificed one or more permanents this turn, this creature deals that much damage to any target.');auto(sk);
+ const ph=creature('Hatcher Test','{0}',5,3,'Other Dinosaurs you control have haste.\nWhen this creature enters, create two 0/1 green Dinosaur Egg creature tokens.\nAt the beginning of combat on your turn, if you control one or more Eggs, sacrifice an Egg, then create a 3/3 green Dinosaur creature token.','Creature — Dinosaur');auto(ph);
+ const oh=creature('Hob Test','{0}',3,2,'At the beginning of combat on your turn, create a 2/2 red Mutant creature token. It gains haste until end of turn. Destroy it at the beginning of the next end step.','Creature — Mutant Cat');auto(oh);
+ for(const c of [sk,ph,oh])assert.notEqual(E.support(c).kind,'manual',c.name);
+ const t1=JSON.stringify(E.support(sk));assert.ok(t1.includes('sacrificed-this-turn')&&t1.includes('sacrificedN'));
+ const t2=JSON.stringify(E.support(ph));assert.ok(t2.includes('Egg')&&t2.includes('Dinosaur'));
+}
+// Territorial Witchstalker, Jenova, Inventive Wingsmith. (2026-12-23)
+{
+ const tw=creature('Witch Test','{0}',0,5,'Defender\nAt the beginning of combat on your turn, if you control a creature with power 4 or greater, this creature gets +1/+0 until end of turn and can attack this turn as though it didn\'t have defender.');auto(tw);
+ const jn=creature('Jenova Test','{0}',4,4,"At the beginning of combat on your turn, put a number of +1/+1 counters equal to Jenova Test's power on up to one other target creature. That creature becomes a Mutant in addition to its other types.",'Creature — Alien');auto(jn);
+ const iw=creature('Wingsmith Test','{0}',2,1,"At the beginning of your end step, if you haven't cast a spell from your hand this turn and this creature doesn't have a flying counter on it, put a flying counter on it.");auto(iw);
+ for(const c of [tw,jn,iw])assert.notEqual(E.support(c).kind,'manual',c.name);
+ const s=table(),x=s.players[0],w=put(s,0,tw),j=put(s,0,jn),pal=put(s,0,creature('Pal','{1}',1,1));w.sick=false;
+ s.phase='main1';s.priority=0;for(let i=0;i<6&&s.phase!=='attack';i++){if(s.pending)E.targetDone(s,0,pal.id);else both(s);}
+ while(s.stack.length||s.pending){if(s.pending)E.targetDone(s,0,pal.id);else both(s);}
+ assert.equal(pal.counters?.['+1/+1'],4);assert.ok(/Mutant/.test(pal.type_line)||E.support(pal)&&JSON.stringify(pal).includes('Mutant'));
+ assert.ok(E.has(w,'ignore-defender'));assert.equal(E.pw(w),1);E.attack(s,0,[w.id]);assert.ok(s.attackers.includes(w.id));
+}
+// Spider-Slayer: damage to a Spider destroys it; Collision Course counts creatures and Vehicles. (2026-12-23)
+{
+ const ss=creature('Slayer Test','{0}',1,3,'Whenever Slayer Test deals damage to a Spider, destroy that creature.');auto(ss);
+ const s=table(),sl=put(s,0,ss);sl.sick=false;const sp=put(s,1,creature('Big Spider','{1}',1,6,'Reach','Creature — Spider'));
+ s.phase='attack';E.attack(s,0,[sl.id]);for(let i=0;i<4&&s.phase!=='block';i++)both(s);E.block(s,1,{[sl.id]:[sp.id]});
+ for(let i=0;i<12&&s.players[1].field.includes(sp);i++)both(s);assert.ok(!s.players[1].field.includes(sp));
+ const s2=table(),bl=put(s2,0,ss),bear=put(s2,1,creature('Bear','{1}',1,6));bl.sick=false;s2.phase='attack';E.attack(s2,0,[bl.id]);for(let i=0;i<4&&s2.phase!=='block';i++)both(s2);E.block(s2,1,{[bl.id]:[bear.id]});
+ for(let i=0;i<12&&s2.phase!=='main2';i++)both(s2);assert.ok(s2.players[1].field.includes(bear));
+ const cc={name:'Course Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Choose one —\n• Course Test deals X damage to target creature, where X is the number of permanents you control that are creatures and/or Vehicles.\n• Destroy target artifact.'};auto(cc);
+ assert.notEqual(E.support(cc).kind,'manual');
+}
+// Alesha: raid end step reanimates a creature with mana value up to her power. (2026-12-23)
+{
+ const al=creature('Alesha Test','{0}',3,2,"First strike\nWhenever Alesha Test attacks, put a +1/+1 counter on it.\nRaid — At the beginning of your end step, if you attacked this turn, return target creature card with mana value less than or equal to Alesha Test's power from your graveyard to the battlefield.");auto(al);
+ const s=table(),x=s.players[0],a=put(s,0,al);a.sick=false;const small=put(s,0,{...creature('Four Drop','{4}',4,4),cmc:4},'graveyard'),big=put(s,0,{...creature('Five Drop','{5}',5,5),cmc:5},'graveyard');
+ s.phase='attack';E.attack(s,0,[a.id]);while(s.stack.length)both(s);assert.equal(E.pw(a),4);
+ for(let i=0;i<30&&!x.field.includes(small)&&!x.field.includes(big);i++){if(s.pending){const ids=s.pending.options||s.pending.targets||[];assert.ok(!JSON.stringify(ids).includes(big.id));E.targetDone(s,0,small.id);}else if(s.phase==='block')E.block(s,1,{});else if(s.phase==='attack'){console.log(s.priority,s.attackers,s.log.slice(-3));break;}else both(s);}
+ assert.ok(x.field.includes(small));assert.ok(!x.field.includes(big));
+}
+// Notary Hobbits, Threefold Thunderhulk, Trade Route Envoy. (2026-12-23)
+{
+ const nh={...creature('Hobbits Test','{0}',2,2,"When Hobbits Test enter, if they're not a token, create two tokens that are copies of them, except the tokens aren't legendary.\n{T}: Add {C} for each Halfling you control.",'Legendary Creature — Halfling Advisor')};auto(nh);
+ const tt=creature('Hulk Test','{0}',0,0,'This creature enters with three +1/+1 counters on it.\nWhenever this creature enters or attacks, create a number of 1/1 colorless Gnome artifact creature tokens equal to its power.\n{2}, Sacrifice another artifact: Put a +1/+1 counter on this creature.','Artifact Creature — Gnome');auto(tt);
+ const te=creature('Envoy Test','{0}',2,2,"When this creature enters, draw a card if you control a creature with a counter on it. If you don't draw a card this way, put a +1/+1 counter on this creature.",'Creature — Dog Soldier');auto(te);
+ for(const c of [nh,tt,te])assert.notEqual(E.support(c).kind,'manual',c.name);
+ const s=table(),x=s.players[0];const h=put(s,0,nh,'hand');E.cast(s,0,h.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.name==='Hobbits Test').length,3);assert.equal(x.field.filter(c=>c.name==='Hobbits Test'&&c.token).length,2);
+ const k=put(s,0,tt,'hand');E.cast(s,0,k.id);while(s.stack.length)both(s);assert.equal(x.field.filter(c=>c.token&&/Gnome/.test(c.name+c.type_line)).length,3);
+ for(let i=0;i<2;i++)put(s,0,creature('Lib','{1}',1,1),'library');
+ const s2=table(),y=s2.players[0];for(let i=0;i<2;i++)put(s2,0,creature('Lib','{1}',1,1),'library');const e1=put(s2,0,te,'hand'),hand=y.hand.length;E.cast(s2,0,e1.id);while(s2.stack.length)both(s2);
+ const ev=y.field.find(c=>c.name==='Envoy Test');assert.equal(ev.counters?.['+1/+1'],1);assert.equal(y.hand.length,hand-1);
+ const e2=put(s2,0,te,'hand'),h2=y.hand.length;E.cast(s2,0,e2.id);while(s2.stack.length)both(s2);assert.equal(y.hand.length,h2);
+}
+// Sapling Nursery: Treefolk and Forests gain indestructible. (2026-12-23)
+{
+ const sn={name:'Nursery Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:'Landfall — Whenever a land you control enters, create a 3/4 green Treefolk creature token with reach.\n{0}, Exile this enchantment: Treefolk and Forests you control gain indestructible until end of turn.'};auto(sn);
+ const s=table(),x=s.players[0],n=put(s,0,sn),f=put(s,0,land('Forest','Forest')),tf=put(s,0,creature('Tree','{1}',2,4,'','Creature — Treefolk')),bear=put(s,0,creature('Bear','{1}',2,2));
+ E.activate(s,0,n.id,0);while(s.stack.length)both(s);assert.ok(E.has(tf,'indestructible'));assert.ok(E.has(f,'indestructible'));assert.ok(!E.has(bear,'indestructible'));
+}
+// Generous Plunderer: upkeep Treasures for both, attack damage per defending artifacts. (2026-12-23)
+{
+ const gp=creature('Plunderer Test','{0}',2,2,'Menace\nAt the beginning of your upkeep, you may create a Treasure token. When you do, target opponent creates a tapped Treasure token.\nWhenever this creature attacks, it deals damage to defending player equal to the number of artifacts they control.');auto(gp);
+ const s=table(),x=s.players[0],y=s.players[1],g=put(s,0,gp);g.sick=false;for(let i=0;i<3;i++)put(s,1,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const life=y.life;s.phase='attack';E.attack(s,0,[g.id]);while(s.stack.length)both(s);assert.equal(y.life,life-3);
+ const p=E.support(gp);assert.ok(JSON.stringify(p).includes('Treasure'));
+}
+// My Precious: equip for {2} and 2 life; hexproof and unblockable. How to Start a Riot: menace plus team pump. (2026-12-23)
+{
+ const mp={name:'Precious Test',type_line:'Legendary Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:"Equipped creature has hexproof and can't be blocked.\nEquip—{2}, Pay 2 life."};auto(mp);
+ const s=table(),x=s.players[0],e=put(s,0,mp),b=put(s,0,creature('Bear','{1}',2,2));for(let i=0;i<2;i++)put(s,0,land('Wastes','Wastes'));
+ const life=x.life;s.phase='main1';E.activate(s,0,e.id,0,b.id);while(s.stack.length)both(s);
+ assert.equal(e.attachedTo,b.id);assert.equal(x.life,life-2);assert.ok(E.has(b,'hexproof'));
+ const rt={name:'Riot Test',type_line:'Instant — Lesson',mana_cost:'{0}',cmc:0,oracle_text:'Target creature gains menace until end of turn. (It can\'t be blocked except by two or more creatures.)\nCreatures target player controls get +2/+0 until end of turn.'};auto(rt);
+ assert.notEqual(E.support(rt).kind,'manual');
+}
+// "During your turn, as long as CARDNAME is equipped, it has ..." reads as a turn-and-equipped condition. (2026-12-23)
+{
+ const cl=creature('Cloud Test','{0}',4,1,'During your turn, as long as Cloud Test is equipped, it has double strike and indestructible.');auto(cl);
+ const st=E.support(cl).conditionalStats;assert.ok(st&&st[0].cond.op==='and'&&st[0].kw.includes('double strike'));
+}
+// Half-life loss: "that player loses half their life, rounded up" and "each opponent loses half their life". (2026-12-23)
+{
+ const dl=creature('Leo Test','{0}',3,3,'Whenever Leo Test deals combat damage to a player, create a 1/1 black Ninja creature token. Then if you control five or more Ninjas, that player loses half their life, rounded up.','Creature — Mutant Ninja Turtle');auto(dl);
+ const s=table(),y=s.players[1],d=put(s,0,dl);d.sick=false;for(let i=0;i<3;i++)put(s,0,creature('Nin','{1}',1,1,'','Creature — Ninja'));
+ s.phase='attack';E.attack(s,0,[d.id]);for(let i=0;i<20&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(y.life,Math.floor(17/2));
+ const hx=creature('Half Test','{0}',1,1,'When Half Test enters, each opponent loses half their life, rounded up.');auto(hx);
+ const s2=table(),z=s2.players[1];z.life=15;const h=put(s2,0,hx,'hand');E.cast(s2,0,h.id);while(s2.stack.length)both(s2);assert.equal(z.life,7);
+}
 console.log('deck-lab standard batch ok');
