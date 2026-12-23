@@ -41,3 +41,14 @@ console.log('Product gallery, exact cart payload, stock cap, live feedback, modi
   assert.equal(ev.defaultPrevented,true);assert.equal(opened.id,'exact-copy');
 }
 console.log('Make an offer and ask-the-shop parts passed');
+
+{
+  const page=parseHTML('<html><body>'+parts.gallery+parts.buy+'</body></html>');
+  let visibility,adds=0;page.window.WO={getCart:()=>[],addToCart:()=>{adds++;}};
+  vm.runInNewContext(parts.script.slice(8,-9),{window:page.window,document:page.document,IntersectionObserver:class{constructor(fn){visibility=fn;}observe(){}},MutationObserver:class{observe(){}}});
+  visibility([{isIntersecting:false}]);
+  assert.equal(page.document.getElementById('mp-product-buybar').hidden,false);
+  assert.ok(page.document.body.classList.contains('mp-product-buybar-visible'));
+  page.document.querySelector('#mp-product-buybar button').click();assert.equal(adds,1,'mobile control forwards to the existing exact-copy cart handler');
+  visibility([{isIntersecting:true}]);assert.equal(page.document.getElementById('mp-product-buybar').hidden,true);
+}

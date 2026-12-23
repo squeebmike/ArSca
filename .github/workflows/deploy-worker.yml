@@ -90,6 +90,10 @@ on:
       - scripts/storefront-seo.mjs
       - scripts/department-filters.mjs
       - scripts/store-analytics.mjs
+      - scripts/storefront-presentation.mjs
+      - scripts/storefront-help.mjs
+      - tests/storefront-help.test.mjs
+      - tests/storefront-presentation.test.mjs
       - scripts/product-shopping.mjs
       - scripts/storefront-offers.mjs
       - scripts/google-shopping-feed.mjs
@@ -271,7 +275,7 @@ jobs:
         run: node --import=./tests/helpers/dashboard-source-hook.mjs --test tests/seo-discovery-regressions.test.mjs tests/foc-preorder-share-page.test.mjs tests/backlist-catalog.test.mjs tests/comic-new-releases.test.mjs tests/bcw-storefront.test.mjs tests/item-seo-pages.test.mjs
 
       - name: Verify automatic book alerts
-        run: node --import=./tests/helpers/cloudflare-modules-hook.mjs --test tests/article-marketplace.test.mjs tests/book-alerts.test.mjs tests/book-alert-management.test.mjs tests/comic-articles.test.mjs tests/pocket-guides.test.mjs tests/social-links-page.test.mjs tests/store-shopping-improvements.test.mjs tests/department-pages.test.mjs tests/product-shopping.test.mjs
+        run: node --import=./tests/helpers/cloudflare-modules-hook.mjs --test tests/article-marketplace.test.mjs tests/book-alerts.test.mjs tests/book-alert-management.test.mjs tests/comic-articles.test.mjs tests/pocket-guides.test.mjs tests/social-links-page.test.mjs tests/store-shopping-improvements.test.mjs tests/department-pages.test.mjs tests/product-shopping.test.mjs tests/storefront-presentation.test.mjs tests/storefront-help.test.mjs
 
       - name: Verify unified comic search
         run: node --import=./tests/helpers/cloudflare-modules-hook.mjs --test tests/comic-search.test.mjs tests/preorder-mobile-rollout.test.mjs

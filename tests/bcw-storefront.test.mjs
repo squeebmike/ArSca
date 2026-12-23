@@ -1,3 +1,5 @@
+import {customerProductType} from '../scripts/storefront-presentation.mjs';
+import {comicDisplayName} from '../scripts/comic-display-name.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -25,7 +27,7 @@ ctx.all=[{id:'owned',status:'in_stock',qty:2,market:20,cost:5}, {...mapped,cost:
 ctx.renderStats();
 assert.equal(elements.s1.textContent,1);assert.match(elements.s1b.textContent,/^2 units/);assert.equal(elements.s2.textContent,'40');assert.equal(elements.s7.textContent,'40');assert.equal(elements.s5.textContent,'10');
 assert.equal(ctx.inventoryCostBasis({...mapped,cost:999}),0);
-const publicCtx=vm.createContext({storefrontComicDetailFor:()=>null,offerAllowed:()=>false});
+const publicCtx=vm.createContext({customerProductType,comicDisplayName,storefrontComicDetailFor:()=>null,offerAllowed:()=>false});
 for(const name of ['shopSellsFocPresale']) vm.runInContext(fn(worker,name),publicCtx);
 for(const name of ['storefrontCleanText','storefrontDescriptionText','storefrontCleanUrl','storefrontCategorySlug','storefrontProductTypeSlug','roundUpToDollar','marketRulePrice','shapeStorefrontItem']) vm.runInContext(fn(worker,name),publicCtx);
 const item=publicCtx.shapeStorefrontItem(incoming);

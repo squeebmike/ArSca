@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const savedFetch=globalThis.fetch,savedCaches=globalThis.caches;
+globalThis.caches={default:{match:async()=>null,put:async()=>{}}};
+globalThis.fetch=async input=>{
+ const url=String(input.url||input);
+ if(url.includes('/privacy-policy'))return new Response('<html><body>No chrome</body></html>');
+ if(url.endsWith('/sitemap.xml'))return new Response('<urlset><url><loc>https://www.themanapocket.com/order-confirmation</loc></url><url><loc>https://www.themanapocket.com/shop</loc></url></urlset>',{headers:{'Content-Type':'application/xml'}});
+ if(url.endsWith('/order-confirmation'))return new Response('<h1>Order confirmed</h1>');
+ return new Response(JSON.stringify([{id:'real-print',status:'in_stock',data:{name:'Actual print',category:'Artwork',quantity:1,priceOverride:30,onlineListed:true,image:'https://images.example/print.jpg'}}]),{headers:{'Content-Type':'application/json'}});
+};
+try{
+ const {default:api}=await import('../cloudflare-worker-full.js');
+ const get=path=>api.fetch(new Request('https://www.themanapocket.com'+path),{SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'test'},{waitUntil(){}});
+ const policy=await get('/shipping-and-returns');assert.equal(policy.status,200);assert.match(await policy.text(),/within 7 days of purchase/);
+ const gallery=await get('/shawnwarnerart');assert.equal(gallery.status,200);const html=await gallery.text();assert.match(html,/Actual print/);assert.match(html,/\/item\/real-print\/actual-print/);
+ const sitemap=await get('/sitemap.xml');assert.doesNotMatch(await sitemap.text(),/order-confirmation/);
+ const confirmation=await get('/order-confirmation');assert.equal(confirmation.headers.get('X-Robots-Tag'),'noindex, follow');assert.match(await confirmation.text(),/Order confirmed/);
+ const config=fs.readFileSync('wrangler.deploy.jsonc','utf8');for(const route of ['shipping-and-returns','shawnwarnerart','sitemap.xml','order-confirmation'])assert.ok(config.includes('www.themanapocket.com/'+route+'*'));
+}finally{globalThis.fetch=savedFetch;globalThis.caches=savedCaches;}
+console.log('Live-route handlers: real art, policy summary, utility indexing and route bindings passed');

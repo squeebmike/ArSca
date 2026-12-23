@@ -1,3 +1,5 @@
+import {customerProductType} from '../scripts/storefront-presentation.mjs';
+import {comicDisplayName} from '../scripts/comic-display-name.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -6,7 +8,7 @@ const source=fs.readFileSync('cloudflare-worker-full.js','utf8');
 const start=source.indexOf('function storefrontCleanText');
 const end=source.indexOf('\nfunction json(',start);
 assert.ok(start>=0&&end>start,'storefront shaping helpers must exist');
-const context={offerAllowed:()=>false,roundUpToDollar:value=>Math.ceil(Number(value)||0),marketRulePrice:value=>Math.ceil(Number(value)||0)};
+const context={customerProductType,comicDisplayName,offerAllowed:()=>false,roundUpToDollar:value=>Math.ceil(Number(value)||0),marketRulePrice:value=>Math.ceil(Number(value)||0)};
 vm.runInNewContext(source.slice(start,end)+';this.shapeStorefrontItem=shapeStorefrontItem;',context);
 const publisherCopy='<p>The &lsquo;Cats &amp; friends.</p><p>Read &#35;1 &mdash; now.</p><script>doNotRun()</script>';
 assert.equal(context.storefrontDescriptionText(publisherCopy),'The ‘Cats & friends. Read #1 — now.');
