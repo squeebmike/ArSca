@@ -3314,4 +3314,24 @@ for(const mountain of [true,false]){
  E.activate(s,0,elixir.id,0);while(s.stack.length)both(s);
  assert.equal(x.life,22);assert.equal(x.library.length,lib+2);assert.equal(x.graveyard.filter(c=>/Land/.test(c.type_line)).length,1);assert.ok(x.exile.some(c=>c.id===elixir.id));
 }
+// Virulent Silencer: nontoken artifact creatures give two poison on combat damage to a player. (2026-12-23)
+for(const kind of ['artifact','token','plain']){
+ const s=table(),y=s.players[1];
+ put(s,0,creature('Virulent Silencer','{1}{B}',2,1,'Whenever a nontoken artifact creature you control deals combat damage to a player, that player gets two poison counters.','Artifact Creature — Phyrexian Assassin'));
+ const hitter=put(s,0,creature('Hitter','{2}',1,1,'',kind==='plain'?'Creature — Golem':'Artifact Creature — Golem'),'field',kind==='token'?{token:true}:{});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[hitter.id]);
+ for(let k=0;k<20&&s.phase!=='main2'&&!s.result;k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(y.poison||0,kind==='artifact'?2:0,kind);
+}
+// Gratuitous Violence: creatures you control deal double damage; spells don't. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ put(s,0,{name:'Gratuitous Violence',type_line:'Enchantment',mana_cost:'{2}{R}{R}{R}',cmc:5,oracle_text:'If a creature you control would deal damage to a permanent or player, it deals double that damage instead.'});
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bear.id]);
+ for(let k=0;k<20&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(y.life,16);
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 2 damage to target player.'},'hand');
+ E.cast(s,0,zap.id,'player1');while(s.stack.length)both(s);assert.equal(y.life,14);
+}
 console.log('deck-lab standard batch ok');
