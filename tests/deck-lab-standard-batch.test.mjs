@@ -2492,4 +2492,10 @@ for(const left of [false,true]){
  const t2=table(),e2=put(t2,0,dt),c=put(t2,0,creature('C','{1}',2,2)),d=put(t2,0,creature('D','{1}',1,1));
  E.activate(t2,0,e2.id,0,c.id,null,d.id);while(t2.stack.length)both(t2);assert.ok(!t2.players[0].field.includes(d));assert.equal(e2.attachedTo,c.id);
 }
+// Bloodthorn Flail: equip by discarding a card. (2026-12-23)
+{
+ const bf={name:'Flail Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +2/+1.\nEquip—Pay {3} or discard a card.'};auto(bf);
+ const s=table(),eq=put(s,0,bf),a=put(s,0,creature('A','{1}',1,1)),h=put(s,0,creature('H','{1}',1,1),'hand');
+ E.activate(s,0,eq.id,1,a.id,null,[h.id]);while(s.stack.length)both(s);assert.equal(eq.attachedTo,a.id);assert.ok(s.players[0].graveyard.includes(h));
+}
 console.log('deck-lab standard batch ok');

@@ -5644,6 +5644,10 @@ export function createDeckLabServerEngine(){
    if(mm=/^(?:[^.]+ — )?Equip—(?:Pay (\d+) life|Sacrifice (a|another) (creature|artifact|nonland permanent))\.( Activate only once each turn\.)?$/.exec(l)){
     const kind=mm[3]==='nonland permanent'?'nonland':mm[3];
     extra.abilities.push({cost:'',tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:'creature-own',...(mm[1]?{life:Number(mm[1])}:{sacKind:{kind,other:mm[2]==='another'}}),...(mm[4]?{once:true}:{})});return false;}
+   // Bloodthorn Flail: "Equip—Pay {3} or discard a card." gives two equip abilities. (2026-12-23)
+   if(mm=new RegExp('^Equip—Pay '+COST+' or discard a card\\.$').exec(l)){
+    extra.abilities.push({cost:mm[1],tap:false,sorcery:true,text:'Equip '+mm[1],effects:[{t:'attach'}],target:'creature-own'},
+     {cost:'',tap:false,sorcery:true,text:'Equip—Discard a card',effects:[{t:'attach'}],target:'creature-own',selectionCost:{action:'discard',zone:'hand',n:1,spec:{any:true}}});return false;}
    if(mm=new RegExp('^(?:[^.]+ — )?Equip '+COST+'$').exec(l)){extra.abilities.push({cost:mm[1],tap:false,sorcery:true,text:'Equip '+mm[1],effects:[{t:'attach'}],target:'creature-own'});return false;}
    if(/^When CARDNAME enters(?: the battlefield)?, return a creature you control to its owner['’]s hand\.$/.test(l)){
     extra.bounceArrival={text:l,effects:[{t:'returnByColor'}]};return false;
