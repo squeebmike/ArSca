@@ -3167,4 +3167,26 @@ for(const heroAttacks of [true,false]){
  for(let k=0;k<30&&!(s.active===1);k++){if(s.pending)E.lookDone(s,s.pending.player??0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
  assert.equal(x.hand.length,hand+(heroAttacks?1:0));
 }
+// Elrond, Moon-Reader: draw once a turn when you activate a creature's ability. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Elrond, Moon-Reader',type_line:'Legendary Creature — Elf Noble',mana_cost:'{3}{U}{U}',cmc:5,power:'3',toughness:'5',oracle_text:'Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.'});
+ const elf=put(s,0,creature('Pumper','{G}',1,1,'{0}: CARDNAME gets +1/+0 until end of turn.','Creature — Elf Druid'));elf.sick=false;
+ const elf2=put(s,0,creature('Pumper Two','{G}',1,1,'{0}: CARDNAME gets +1/+0 until end of turn.','Creature — Elf Druid'));elf2.sick=false;
+ const hand=x.hand.length;
+ E.activate(s,0,elf.id,0);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand+1);
+ E.activate(s,0,elf2.id,0);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand+1,'only once each turn');
+}
+// Shardmage's Rescue: hexproof only on the turn the Aura entered; +1/+1 always. (2026-12-23)
+{
+ const s=table();
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ const aura=put(s,0,{name:"Shardmage's Rescue",type_line:'Enchantment — Aura',mana_cost:'{W}',cmc:1,oracle_text:'Flash\nEnchant creature you control\nAs long as this Aura entered this turn, enchanted creature has hexproof.\nEnchanted creature gets +1/+1.'},'hand');
+ put(s,0,land('Plains','Plains'));auto(aura);E.cast(s,0,aura.id,bear.id);while(s.stack.length)both(s);
+ assert.equal(aura.attachedTo,bear.id);assert.equal(E.pw(bear),3);assert.ok(E.has(bear,'hexproof'),'hexproof this turn');
+ s.turn+=1;const nudge=put(s,0,{name:'Nudge',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,nudge.id);both(s);
+ assert.ok(!E.has(bear,'hexproof'),'no hexproof later');assert.equal(E.pw(bear),3);
+}
 console.log('deck-lab standard batch ok');
