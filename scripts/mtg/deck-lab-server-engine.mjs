@@ -4747,6 +4747,8 @@ export function createDeckLabServerEngine(){
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
+  // Sheriff of Safe Passage: "enters with a +1/+1 counter on it plus an additional +1/+1 counter on it for each ..." (2026-12-23)
+  text=text.replace(/^CARDNAME enters with an? \+1\/\+1 counter on it plus an additional \+1\/\+1 counter on it (for each [^.\n]+)\.$/m,'CARDNAME enters with a +1/+1 counter on it.\nCARDNAME enters with a +1/+1 counter on it $1.');
   // A token's printed name may contain a shortened name of the source.
   const tokenName=/(\btoken named )(.+?)(?= with ")/g;
   const names=[...printed.matchAll(tokenName)].map(match=>match[2]);

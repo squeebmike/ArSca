@@ -2337,4 +2337,11 @@ for(const left of [false,true]){
  E.cast(s,0,sp.id,cap.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else both(s);}
  assert.equal(bear.counters?.['+1/+1'],2);
 }
+// Sheriff of Safe Passage: one counter plus one per other creature. (2026-12-23)
+{
+ const sh=creature('Sheriff Test','{0}',0,0,'This creature enters with a +1/+1 counter on it plus an additional +1/+1 counter on it for each other creature you control.');auto(sh);
+ const s=table();put(s,0,creature('Elf A','{1}',1,1));put(s,0,creature('Elf B','{1}',1,1));const sp=put(s,0,sh,'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);const on=s.players[0].field.find(c=>c.name==='Sheriff Test');
+ assert.ok(on,'survives');assert.equal(on.counters?.['+1/+1'],3);
+}
 console.log('deck-lab standard batch ok');
