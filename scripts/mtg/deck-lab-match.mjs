@@ -1712,6 +1712,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Approximation: the new creature type is added; the other creature types are kept.
   {const bt=/^(.+?\.) Until end of turn, it gets ([+-]\d+)\/([+-]\d+) and becomes an? ([A-Z][a-z]+)\.$/.exec(text);
    if(bt){const r=effects(bt[1]);if(r&&typeof r.target==='string')return {...r,effects:[...r.effects,{t:'pump',p:Number(bt[2]),q:Number(bt[3]),kw:[]},{t:'addTemporarySubtype',type:bt[4],kw:[]}]};}}
+  // Restorative Technique: "Target player gains N life, then searches their library for X, puts it onto the battlefield tapped, then shuffles. REST" (2026-12-23)
+  // Approximation: the player is always you (the bot and the table only ramp themselves).
+  {const rt=/^Target player gains (\d+) life, then searches their library for (a basic land card), puts it onto the battlefield tapped, then shuffles\. (.+)$/.exec(text);
+   if(rt){const r=effects('You gain '+rt[1]+' life. Search your library for '+rt[2]+', put it onto the battlefield tapped, then shuffle. '+rt[3]);if(r)return r;}}
   // Wargling: "until end of turn, CARDNAME gets +1/+0 and creatures you control gain trample." (2026-12-23)
   {const ue=/^Until end of turn, (CARDNAME) gets ([+-]\d+\/[+-]\d+) and (creatures you control) gain ([a-z ]+)\.$/i.exec(text);
    if(ue){const r=effects(ue[1]+' gets '+ue[2]+' until end of turn. '+ue[3][0].toUpperCase()+ue[3].slice(1)+' gain '+ue[4]+' until end of turn.');if(r)return r;}}

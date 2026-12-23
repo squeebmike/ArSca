@@ -3895,4 +3895,15 @@ for(const both2 of [false,true]){
  E.cast(s,0,f.id,foe.id);while(s.stack.length)both(s);
  assert.equal(foe.damage,4,'2 + instant + Adventure card');
 }
+// Restorative Technique: gain 2 life, fetch a basic land tapped, +1/+1 counter on up to one creature. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ x.library.unshift(put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'},'library'));
+ const bear=put(s,0,creature('Bear','{1}',2,2));
+ const r=put(s,0,{name:'Restorative Technique',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target player gains 2 life, then searches their library for a basic land card, puts it onto the battlefield tapped, then shuffles. Put a +1/+1 counter on up to one target creature.'},'hand');
+ const life=x.life,lands=x.field.filter(c=>/Land/.test(c.type_line)).length;
+ E.cast(s,0,r.id,bear.id);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='look'||s.pending?.kind==='search')E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ assert.equal(x.life,life+2);assert.equal(x.field.filter(c=>/Land/.test(c.type_line)).length,lands+1);assert.equal(bear.counters?.['+1/+1'],1);
+}
 console.log('deck-lab standard batch ok');
