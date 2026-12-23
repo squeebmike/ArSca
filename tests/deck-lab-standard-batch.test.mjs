@@ -2235,4 +2235,12 @@ for(const left of [false,true]){
  assert.ok(!s.players[1].field.includes(foe));assert.equal(s.players[1].life,life-2,'two Equipment means 2 damage');
  const pizza={name:'Pizza Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Each of your opponents discards a card.'};auto(pizza);
 }
+// Break the Spell: draw only when the destroyed enchantment was yours or a token. (2026-12-23)
+{
+ const bs={name:'Break Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target enchantment. If a permanent you controlled or a token was destroyed this way, draw a card.'};auto(bs);
+ const ench=n=>({name:n,type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const run=(seat,extra)=>{const s=table(),x=s.players[0],e=put(s,seat,ench('Aura'+seat),'field',extra),sp=put(s,0,bs,'hand'),hand=x.hand.length;
+  E.cast(s,0,sp.id,e.id);while(s.stack.length)both(s);assert.ok(!s.players[seat].field.includes(e));return x.hand.length-(hand-1);};
+ assert.equal(run(1),0,'opponent nontoken: no draw');assert.equal(run(0),1,'mine: draw');assert.equal(run(1,{token:true}),1,'token: draw');
+}
 console.log('deck-lab standard batch ok');

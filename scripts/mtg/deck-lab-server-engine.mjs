@@ -2614,6 +2614,8 @@ export function createDeckLabServerEngine(){
   {const lj=/^(CARDNAME deals \d+ damage to target creature)\. Destroy up to one Equipment attached to that creature\.?$/i.exec(text),r=lj&&effect(lj[1]);
    if(r?.e&&r.target)return {target:r.target,effects:[r.e,{t:'destroyAttachedGear'}]};}
   // Judgment Bolt: "... 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control." (2026-12-23)
+  {const bs=/^(Destroy target [^.]+)\. If a permanent you controlled or a token was destroyed this way, draw a card\.?$/i.exec(text),r=bs&&effect(bs[1]);
+   if(r?.e?.t==='destroy'&&r.target)return {target:r.target,effects:[{...r.e,drawIfMineOrToken:true}]};}
   {const jb=/^(CARDNAME deals \d+ damage to target creature) and X damage to that creature['’]s controller, where X is (.+?)\.?$/i.exec(text),r=jb&&effect(jb[1]),count=jb&&countSpec(jb[2].replace(/^the number of /i,''));
    if(r?.e&&r.target&&count)return {target:r.target,effects:[r.e,{t:'damageController',count}]};}
   const oneColorMana=/^Add (two|three|four|five|\d+) mana of any one color\.?$/i.exec(text);
@@ -13007,7 +13009,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const history=s.players[p].castHistory;
     if(!e.afterOtherSpell||history?.turn===s.turn&&history.cards.some(spell=>spell.id!==source.id&&/\b(?:Instant|Sorcery)\b/.test(spell.type_line)))boostCard(s,p,t,e);
    }
-   else if(e.t==='destroy'&&t&&isOn(s,t))destroyPermanent(s,t,e.noRegen);
+   else if(e.t==='destroy'&&t&&isOn(s,t)){
+    // Break the Spell: "If a permanent you controlled or a token was destroyed this way, draw a card."
+    const mineOrToken=s.players[p].field.includes(t)||!!t.token;destroyPermanent(s,t,e.noRegen);
+    if(e.drawIfMineOrToken&&mineOrToken&&!isOn(s,t))draw(s,p);
+   }
    // Light of Judgment: "Destroy up to one Equipment attached to that creature." The target may already be gone; its gear stays put either way.
    else if(e.t==='destroyAttachedGear'&&t){const gear=s.players.flatMap(x=>x.field).find(a=>a.attachedTo===t.id&&subtype(a,'Equipment'));if(gear)destroyPermanent(s,gear);}
    else if(e.t==='convergeExile'&&t&&isOn(s,t)){if((t.roomDoors!=null?manaValueOfCost(roomCosts(t)):Number(t.cmc??manaValueOfCost(costOf(t))))<=e.maxMV)leaveField(s,t,'exile');}
