@@ -2781,4 +2781,13 @@ for(const left of [false,true]){
  assert.equal(s.pending?.mode,'discard');assert.ok(s.pending.alternateIds.includes(bolt.id));assert.ok(!s.pending.alternateIds.includes(bear.id));
  const h=x.hand.length;E.lookDone(s,0,[bolt.id]);assert.equal(x.hand.length,h-1);assert.ok(x.graveyard.some(c=>c.id===bolt.id));
 }
+// Mu Yanling: 3/2 Vehicle token with crew 1; flying Vehicles; flyers connecting draw a card. (2026-12-23)
+{
+ const mu=creature('Mu Test','{0}',2,2,'When Mu Test enters, create a 3/2 colorless Vehicle artifact token with crew 1.\nVehicles you control have flying.\nWhenever one or more creatures you control with flying deal combat damage to a player, draw a card.');auto(mu);
+ const s=table(),x=s.players[0];for(let k=0;k<3;k++)put(s,0,creature('Lib'+k,'{1}',1,1),'library');const sp=put(s,0,mu,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const v=x.field.find(c=>/Vehicle/.test(c.type_line));assert.ok(v);assert.ok(!E.isCreature(v));
+ const m=x.field.find(c=>c.id===sp.id);m.sick=false;v.sick=false;E.crew(s,0,v.id,[m.id]);assert.ok(E.isCreature(v));assert.equal(E.pw(v),3);assert.ok(E.has(v,'flying'));
+ const h=x.hand.length,life=s.players[1].life;s.phase='attack';E.attack(s,0,[v.id]);for(let i=0;i<6&&s.players[1].life===life;i++)s.phase==='block'?E.block(s,1,{}):both(s);
+ assert.equal(s.players[1].life,life-3);while(s.stack.length)both(s);assert.equal(x.hand.length,h+1);
+}
 console.log('deck-lab standard batch ok');

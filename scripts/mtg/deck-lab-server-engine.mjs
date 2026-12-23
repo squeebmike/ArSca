@@ -721,6 +721,11 @@ export function createDeckLabServerEngine(){
   if(/^(?:then )?return a land card from your graveyard to the battlefield tapped$/i.test(t))return {e:{t:'returnGyLand',tapped:true}};
   // Puca's Eye: the chosen color is one no permanent you control has yet. (2026-12-23)
   if(/^CARDNAME becomes a color you need$/i.test(t))return {e:{t:'selfNeededColor'}};
+  // Mu Yanling: "create a 3/2 colorless Vehicle artifact token with crew 1" (2026-12-23)
+  if(m=/^create (a|an|one|two) (\d+)\/(\d+) colorless Vehicle artifact tokens? with crew (\d+)$/i.exec(t)){
+   const token={t:'tokens',n:num(m[1]),name:'Vehicle',named:'Vehicle',types:'Vehicle',vehicle:true,p:Number(m[2]),q:Number(m[3]),tapped:false,legendary:false,baseType:'Artifact',color:'colorless',oracle:'Crew '+m[4]};
+   if(token.n>0&&support(tokenCard(token)).kind!=='manual')return {e:token};
+  }
   // Iron Hills Blacksmith: "create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" (2026-12-23)
   if(m=/^create (a|an|one|two) colorless Equipment artifact tokens? named ([\w'’ -]+?) with "([^"]+)" and equip (\{\d+\})$/i.exec(t)){
    const token={t:'tokens',n:num(m[1]),name:m[2],named:m[2],types:'Equipment',tapped:false,legendary:false,baseType:'Artifact',color:'colorless',
@@ -3939,6 +3944,9 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever one or more creatures you control (each with power greater than its base power|with \+1\/\+1 counters on them) deals? combat damage to a player, (.+)$/.exec(line)){
    r=effects(m[2]);if(r)return hook({on:'groupHit',filter:m[1].startsWith('each')?'aboveBase':'hasCounters',r:{...r,text:line}});
   }
+  // Mu Yanling: "Whenever one or more creatures you control with flying deal combat damage to a player, ..." (2026-12-23)
+  if(m=/^Whenever one or more creatures you control (with [a-z]+) deal combat damage to a player, (.+)$/.exec(line)){
+   const spec=permanentTarget('creature you control '+m[1]);r=spec?.startsWith('perm-filter:')&&effects(m[2]);if(r)return hook({on:'groupHit',spec:JSON.parse(spec.slice(12)),r:{...r,text:line}});}
   // "Whenever one or more Allies you control deal combat damage to a player, …" (2026-12-15).
   if(m=/^Whenever one or more ([A-Z][a-z]+) you control deal combat damage to a player, (.+)$/.exec(line)){
    const one=m[1].replace(/ies$/,'y').replace(/(Elv|Dwarv|Wolv)es$/,(w,a)=>a.slice(0,-1)+'f').replace(/([^s])s$/,'$1'),spec=permanentTarget(one+' you control');
@@ -9627,7 +9635,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const type=e.baseType||'Creature',subtype=e.types||(type==='Creature'?e.name:'');
   return {token:true,name:e.named||e.name+' token',type_line:'Token '+(e.legendary?'Legendary ':'')+(e.extraType?cap(e.extraType.toLowerCase())+' ':'')+type+(subtype?' — '+subtype:''),
    mana_cost:'',oracle_text:e.oracle||(e.kw||[]).map(k=>cap(k.replace(/^firebending:(\d+)$/,'firebending $1'))).join(', '),
-   ...(type==='Creature'?{power:String(e.p),toughness:String(e.q)}:{}),token_color:e.color};
+   ...(type==='Creature'||e.vehicle?{power:String(e.p),toughness:String(e.q)}:{}),token_color:e.color};
  }
  // Token multipliers: Doubling Season-style doublers, and Ojer Taq (creature tokens only, three times as many).
  function tokenMult(field,creature){let n=1;for(const f of field){const d=support(f).tokenDouble;if(d===true)n*=2;else if(d==='creature3'&&creature)n*=3;}return n;}
