@@ -3906,4 +3906,13 @@ for(const both2 of [false,true]){
  for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='look'||s.pending?.kind==='search')E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
  assert.equal(x.life,life+2);assert.equal(x.field.filter(c=>/Land/.test(c.type_line)).length,lands+1);assert.equal(bear.counters?.['+1/+1'],1);
 }
+// Synchronized Charge: two +1/+1 counters split over two creatures, then creatures with counters gain vigilance and trample. (2026-12-23)
+{
+ const s=table();
+ const a=put(s,0,creature('A','{1}',2,2)),b=put(s,0,creature('B','{1}',2,2)),c=put(s,0,creature('C','{1}',2,2));
+ const sc=put(s,0,{name:'Synchronized Charge',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Distribute two +1/+1 counters among one or two target creatures you control. Creatures you control with counters on them gain vigilance and trample until end of turn.'},'hand');
+ E.cast(s,0,sc.id,[a.id,b.id]);while(s.stack.length)both(s);E.check(s);
+ assert.equal(a.counters?.['+1/+1'],1);assert.equal(b.counters?.['+1/+1'],1);
+ assert.ok(E.has(a,'trample')&&E.has(b,'vigilance'));assert.ok(!E.has(c,'trample'));
+}
 console.log('deck-lab standard batch ok');

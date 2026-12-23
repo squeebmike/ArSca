@@ -2746,6 +2746,10 @@ export function createDeckLabServerEngine(){
    const n=num(spread[1]),slots=spread[2]==='one or two'?2:spread[2]==='any number of'?n:3,kind=spread[3]?'creature-own':'creature';
    if(slots<=n)return {target:[kind,...Array(slots-1).fill('?'+kind)],effects:[{t:'spreadCounters',counter:'+1/+1',n}]};
   }
+  // Synchronized Charge: "Distribute ... target creatures you control. <untargeted rest>" (2026-12-23)
+  {const dr=/^(Distribute (?:two|three|four|five) \+1\/\+1 counters among [^.]+? target creatures(?: you control)?\.) (.+)$/i.exec(text);
+   const head=dr&&effects(dr[1]),rest=dr&&effects(dr[2]);
+   if(head&&rest&&!rest.target)return {target:head.target,effects:[...head.effects,...rest.effects]};}
   if(/^Distribute two \+1\/\+1 counters among one or two target creatures you control\.?$/i.test(text))
    return {target:['creature-own','?creature-own'],effects:[{t:'distributeTwo'}]};
   const nextCopy=/^(?:(.+?)\. )?When you (?:next cast an instant or sorcery spell|cast your next instant or sorcery spell)(?: with mana value (\d+) or less)? this turn, copy (?:that spell|it)(?: (twice|\d+ times))?\. You may choose new targets for the cop(?:y|ies)\.?$/i.exec(text);
