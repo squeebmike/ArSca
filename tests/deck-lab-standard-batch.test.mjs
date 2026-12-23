@@ -2840,4 +2840,12 @@ for(const left of [false,true]){
  const wall=put(s,1,creature('Wall','{1}',0,4,'Defender','Creature — Wall'));tok.sick=false;s.phase='attack';E.attack(s,0,[tok.id]);for(let i=0;i<4&&s.phase!=='block';i++)both(s);assert.equal(s.phase,'block');
  assert.throws(()=>E.block(s,1,{[tok.id]:[wall.id]}),/block|Block/);const bear=put(s,1,creature('Bear','{1}',2,2));E.block(s,1,{[tok.id]:[bear.id]});
 }
+// Gruff Triplets: nontoken entry makes two copies; dying grows the others by its power. (2026-12-23)
+{
+ const gt=creature('Triplets Test','{0}',3,3,'Trample\nWhen this creature enters, if it isn\'t a token, create two tokens that are copies of it.\nWhen this creature dies, put a number of +1/+1 counters equal to its power on each creature you control named Triplets Test.','Creature — Satyr Warrior');auto(gt);
+ const s=table(),x=s.players[0],sp=put(s,0,gt,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const trips=x.field.filter(c=>c.name==='Triplets Test');assert.equal(trips.length,3);
+ const tok=trips.find(c=>c.token);const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 5 damage to target creature.'},'hand');E.cast(s,0,zap.id,tok.id);while(s.stack.length)both(s);
+ const left=x.field.filter(c=>c.name==='Triplets Test');assert.equal(left.length,2);assert.ok(left.every(c=>c.counters?.['+1/+1']===3));
+}
 console.log('deck-lab standard batch ok');

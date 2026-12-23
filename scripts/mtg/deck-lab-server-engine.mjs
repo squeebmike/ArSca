@@ -721,6 +721,8 @@ export function createDeckLabServerEngine(){
   if(/^(?:then )?return a land card from your graveyard to the battlefield tapped$/i.test(t))return {e:{t:'returnGyLand',tapped:true}};
   // Sunspine Lynx: "CARDNAME deals damage to each player equal to the number of nonbasic lands that player controls" (2026-12-23)
   if(/^CARDNAME deals damage to each player equal to the number of nonbasic lands that player controls$/i.test(t))return {e:{t:'damage',n:0,who:'players',perNonbasic:true}};
+  // Gruff Triplets: "put a number of +1/+1 counters equal to its power on each creature you control named CARDNAME" (2026-12-23)
+  if(/^put a number of \+1\/\+1 counters equal to its power on each creature you control named CARDNAME$/i.test(t))return {e:{t:'sameNameCounters',stat:'power'}};
   // Puca's Eye: the chosen color is one no permanent you control has yet. (2026-12-23)
   if(/^CARDNAME becomes a color you need$/i.test(t))return {e:{t:'selfNeededColor'}};
   // Mu Yanling: "create a 3/2 colorless Vehicle artifact token with crew 1" (2026-12-23)
@@ -3661,7 +3663,7 @@ export function createDeckLabServerEngine(){
   if(m=/^you have fewer than (two|three|four|five|six|seven) cards in hand$/i.exec(text))return {kind:'handLimit',n:num(m[1])-1,minimum:false};
   if(/^you sacrificed one or more permanents this turn$/i.test(text))return {kind:'sacrificedThisTurn',type:'permanent'};
   if(/^CARDNAME attacked this combat$/i.test(text))return {kind:'selfAttacked'};
-  if(/^(?:CARDNAME|it|they) (?:is|are|['’]re|['’]s) not a token$/i.test(text))return {kind:'sourceNotToken'};
+  if(/^(?:CARDNAME|it|they) (?:(?:is|are|['’]re|['’]s) not|isn['’]t|aren['’]t) a token$/i.test(text))return {kind:'sourceNotToken'};
   if(/^a creature died under an opponent['’]s control this turn$/i.test(text))return {kind:'oppCreatureDied'};
   if(/^CARDNAME is suspected$/i.test(text))return {kind:'sourceSuspected'};
   if(/^an opponent (?:was|has been) dealt noncombat damage this turn$/i.test(text))return {kind:'oppNoncombatHurt'};
@@ -4921,6 +4923,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^Spells and abilities can['’]t be countered\.$/m,"Spells can't be countered.");
   // Wall Crawl: "... and can't be blocked by creatures with defender." (2026-12-23)
   text=text.replace(/^([A-Z][a-z]+s you control get [+-]\d+\/[+-]\d+) and can['’]t be blocked by creatures with defender\.$/m,'$1 and have evade-defender.');
+  // Gruff Triplets: "create two tokens that are copies of it" (2026-12-23)
+  text=text.replace(/, create two tokens that are copies of (?:it|CARDNAME)\./g,", create a token that's a copy of CARDNAME, then create a token that's a copy of CARDNAME.");
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
@@ -11374,6 +11378,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='sameNameCounters'){const n=countOf(s,s.players[p],{measure:'source-stat',value:e.stat},source),name=permanentName(source);
+    if(n>0)for(const card of s.players[p].field)if(isCreature(card)&&card.id!==source.id&&permanentName(card)===name)putCounters(card,{'+1/+1':n});continue;}
    if(e.t==='groupCounters'){
     for(const [seat,player] of s.players.entries()){
      if(e.spec.owner==='own'&&seat!==p||e.spec.owner==='opp'&&seat===p)continue;
