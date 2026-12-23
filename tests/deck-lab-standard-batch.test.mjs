@@ -2518,4 +2518,18 @@ for(const left of [false,true]){
  const s=table(),b=put(s,0,bt);E.activate(s,0,b.id,0);while(s.stack.length)both(s);
  assert.ok(b.tapped&&b.frozen);assert.ok(s.players[0].field.some(c=>c.token&&/Cat/.test(c.name+c.type_line)));
 }
+// Getaway Glamer: destroy only if no other creature has greater power. (2026-12-23)
+{
+ const gg={name:'Glamer Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature if no other creature has greater power.'};auto(gg);
+ const s=table(),big=put(s,1,creature('Big','{1}',5,5)),small=put(s,1,creature('Small','{1}',2,2));
+ let sp=put(s,0,gg,'hand');E.cast(s,0,sp.id,small.id);while(s.stack.length)both(s);assert.ok(s.players[1].field.includes(small));
+ sp=put(s,0,gg,'hand');E.cast(s,0,sp.id,big.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(big));
+}
+// Matterbending Mage: casting an X spell makes it unblockable this turn. (2026-12-23)
+{
+ const mm=creature('Matter Test','{0}',2,2,"Whenever you cast a spell with {X} in its mana cost, this creature can't be blocked this turn.");auto(mm);
+ const xs={name:'X Bolt',type_line:'Instant',mana_cost:'{X}',cmc:0,oracle_text:'X Bolt deals X damage to any target.'};auto(xs);
+ const s=table(),m=put(s,0,mm);assert.ok(!E.has(m,'unblockable'));
+ const sp=put(s,0,xs,'hand');E.cast(s,0,sp.id,'player1',null,{x:0});while(s.stack.length)both(s);assert.ok(E.has(m,'unblockable'));
+}
 console.log('deck-lab standard batch ok');

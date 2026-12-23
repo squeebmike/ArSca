@@ -644,6 +644,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // Mild-Mannered Librarian: "CARDNAME becomes a Werewolf." (lasting creature type) (2026-12-23)
   if(m=/^CARDNAME becomes an? ([A-Z][a-z]+)$/.exec(t))if(!['Copy'].includes(m[1]))return {e:{t:'gainSubtype',self:true,types:[m[1]]}};
+  // Getaway Glamer: "Destroy target creature if no other creature has greater power." (2026-12-23)
+  if(/^destroy target creature if no other creature has greater power$/i.test(t))return {target:'creature',e:{t:'destroyIfBiggest'}};
   if(m=/^each opponent blights (\d+)$/i.exec(t))return {e:{t:'opponentsDo',effect:{t:'blight',n:Number(m[1])}}};
   if(m=/^target opponent blights (\d+)$/i.exec(t))return {target:'opponent',e:{t:'targetDoes',effect:{t:'blight',n:Number(m[1])}}};
   if(/^double your life total$/i.test(t))return {e:{t:'doubleLife'}};
@@ -4253,6 +4255,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const min=num(m[1]);
    r=effects(m[2].replace(/ and it (can['’]t be blocked this turn)/,'. CARDNAME $1'));
    if(Number.isInteger(min)&&r)return hook({on:'paidNoncreatureCast',min,r:{...r,text:line}});
+  }
+  // Matterbending Mage: "Whenever you cast a spell with {X} in its mana cost, ..." (2026-12-23)
+  if(m=/^Whenever you cast a spell with \{X\} in its mana cost, (.+)$/.exec(line)){
+   r=effects(m[1]);if(r)return hook({on:'xSpellCast',r:{...r,text:line}});
   }
   if(m=/^Whenever you cast a noncreature spell or a ([A-Z][\w-]+) spell, (.+)$/.exec(line)){
    r=effects(m[2]);if(r)return hook({on:'noncreatureOrSubtypeCast',subtype:m[1],r:{...r,text:line}});
@@ -9318,6 +9324,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const noncreatureSpell=!!support(c).isAdventure||castMatches('noncreature',c,kicked);
   temporaryEvent(s,p,'cast',c,{kind:noncreatureSpell?'noncreature':'creature',artifact:/\bArtifact\b/.test(types)});
   if(noncreatureSpell)for(const {f,h} of hooksOf(x,'paidNoncreatureCast'))if(manaSpent>=h.min)queueRulesTrigger(s,p,f,h.r);
+  if(/\{X\}/.test(String(c.card_faces?.[0]?.mana_cost??c.mana_cost??'')))for(const {f,h} of hooksOf(x,'xSpellCast'))queueRulesTrigger(s,p,f,h.r);
   for(const {f,h} of hooksOf(x,'noncreatureOrSubtypeCast'))if(noncreatureSpell||
    String(sourceTypes(c).split('—')[1]||'').trim().split(/\s+/).includes(h.subtype))queueRulesTrigger(s,p,f,h.r);
   for(const f of x.field)if(support(f).increment&&(manaSpent>pw(f)||manaSpent>tg(f)))
@@ -13076,6 +13083,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }
+   if(e.t==='destroyIfBiggest'){if(t&&isCreature(t)&&!s.players.some(y=>y.field.some(c=>c!==t&&isCreature(c)&&pw(c)>pw(t))))destroyPermanent(s,t);continue;}
    if(e.t==='selfHit'){if(t&&isCreature(t)){const own=s.players.findIndex(x=>x.field.includes(t));hit(s,t,t,pw(t)*(e.twiceIfFlying&&has(t,'flying')?2:1),own);}continue;}
    if(e.t==='fight'){
     s.excessDmg=0;
