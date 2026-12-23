@@ -4559,6 +4559,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever you attack with creatures with total power (\d+) or greater for the first time each turn, untap all attacking creatures\. After this phase, there is an additional combat phase\.$/.exec(line))
    return hook({on:'attackWatch',spec:{owner:'own',parts:[{type:'creature'}]},group:true,totalPower:Number(m[1]),onceEachTurn:true,
     r:{text:line,effects:[{t:'untapCurrentAttackers'},{t:'extraCombat',n:1}]}});
+  // Aurelia, the Law Above: "Whenever a player attacks with three or more creatures, ..." (2026-12-23)
+  if(m=/^Whenever a player attacks with (\w+) or more creatures, (.+)$/.exec(line)){
+   const n=num(m[1]),r=Number.isFinite(n)&&eventEffects(m[2]);
+   if(r)return hook({on:'attackWatch',spec:{parts:[{type:'creature'}]},group:true,minimum:n,r:{...r,text:line}});
+  }
   if(m=/^Whenever you attack with (\w+) or more (.+?), (.+)$/.exec(line)){
    const n=num(m[1]),target=permanentTarget(m[2].replace(/\bcreatures\b/g,'creature'));
    const r=target&&Number.isFinite(n)&&eventEffects(m[3]);
@@ -4867,6 +4872,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Team cards ("Bebop & Rocksteady") use plural verbs for themselves (2026-12-16).
   text=text.replace(/(^|, |— )CARDNAME get ([+-]\d+\/[+-]\d+)/gm,'$1CARDNAME gets $2');// The Neutrinos (2026-12-23)
   text=text.replace(/\byou may sacrifice a token or a land\b/g,'you may sacrifice a token or land');// West Wind Avatar (2026-12-23)
+  text=text.replace(/\bdeals (\d+) damage to each of your opponents\b/g,'deals $1 damage to each opponent');// Aurelia, the Law Above (2026-12-23)
   text=text.replace(/\b(When(?:ever)? CARDNAME) attack or block\b/g,'$1 attacks or blocks').replace(/\b(When(?:ever)? CARDNAME) (enter|attack|deal|leave)(?= |,)/g,'$1 $2s').replace(/\b(When(?:ever)? CARDNAME) die,/g,'$1 dies,')
    .replace(/^(Whenever (?:you sacrifice [^,\n]+?|(?:another|an?|one or more)\b[^,\n]*?(?:leaves? the battlefield|dies|die))) during your turn, (?!if )/gm,"$1, if it's your turn, ");
   // Character cards say "he"/"she"/"him"/"her" for themselves (2026-12-15); players are always "they".

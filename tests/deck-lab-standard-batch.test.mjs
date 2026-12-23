@@ -2696,4 +2696,12 @@ for(const left of [false,true]){
  const life=x.life,sp=put(s,0,ww,'hand');E.cast(s,0,sp.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(land.id)?[land.id]:['accept']);else both(s);}
  assert.equal(x.life,life+3);assert.ok(!x.field.includes(land));
 }
+// Aurelia, the Law Above: a player attacking with three or more creatures draws you a card; five or more also burns. (2026-12-23)
+{
+ const au=creature('Aurelia Test','{0}',4,4,'Whenever a player attacks with three or more creatures, you draw a card.\nWhenever a player attacks with five or more creatures, Aurelia Test deals 3 damage to each of your opponents and you gain 3 life.');auto(au);
+ const s=table(),x=s.players[0],y=s.players[1];for(let k=0;k<5;k++)put(s,0,creature('Lib'+k,'{1}',1,1),'library');put(s,0,au);
+ const team=[0,1,2,3,4].map(k=>{const c=put(s,0,creature('Kid'+k,'{1}',1,1));c.sick=false;return c;});
+ const h=x.hand.length,life=x.life,ylife=y.life;while(s.phase!=='attack')both(s);E.attack(s,0,team.map(c=>c.id));while(s.stack.length)both(s);
+ assert.equal(x.hand.length,h+1);assert.equal(x.life,life+3);assert.equal(y.life,ylife-3);
+}
 console.log('deck-lab standard batch ok');
