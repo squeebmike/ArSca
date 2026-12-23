@@ -3276,4 +3276,13 @@ for(const kicked of [false,true]){
  put(s,0,land('Plains','Plains'));E.cast(s,0,bird.id);while(s.stack.length)both(s);
  assert.equal(E.costFor(s,0,bird2),'{1}{W}','only the first each turn');
 }
+// Grab the Prize: 2 damage to each opponent only when the discarded card wasn't a land. (2026-12-23)
+for(const nonland of [true,false]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ const fodder=put(s,0,nonland?creature('Fodder','{1}',1,1):land('Swamp','Swamp'),'hand');
+ const prize=put(s,0,{name:'Grab the Prize',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"As an additional cost to cast this spell, discard a card.\nDraw two cards. If the discarded card wasn't a land card, Grab the Prize deals 2 damage to each opponent."},'hand');
+ const hand=x.hand.length;
+ E.cast(s,0,prize.id,null,null,{extra:fodder.id});while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand-2+2);assert.equal(y.life,nonland?18:20);
+}
 console.log('deck-lab standard batch ok');

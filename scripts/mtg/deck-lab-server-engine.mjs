@@ -2909,6 +2909,8 @@ export function createDeckLabServerEngine(){
    if(offer&&tail)return {target:tail.target,effects:[...offer.effects,...tail.effects]};
   }
   // Heated Argument: same shape with "exile a card from your graveyard" as the optional cost. (2026-12-23)
+  // Grab the Prize: "If the discarded card wasn't a land card, ..." (2026-12-23)
+  {const prize=/^(.+?)\. If the discarded card wasn['’]t a land card, (.+)$/i.exec(text);if(prize){const base=effects(prize[1]+'.'),reward=effects(prize[2]);if(base&&reward&&!reward.target)return {...base,effects:[...base.effects,{t:'ifCostDiscardNonland',effects:reward.effects}]};}}
   {const archway=/^Return a land you control to its owner['’]s hand\. If another Desert was returned this way, surveil (\d+)\.?$/i.exec(text);if(archway)return {target:null,effects:[{t:'bounceLand',desertSurveil:Number(archway[1])}]};}
   const discardTail=/^(.+?)\. (You may (?:discard a card|exile a card from your graveyard)\. If you do, .+)$/i.exec(text);
   if(discardTail){
@@ -9493,7 +9495,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(freeSource&&x.field.includes(freeSource)&&support(freeSource).freeCastGrant?.once)freeSource.freeCastUsedTurn=s.turn;
   expend(s,p,pay.manaSpent);spend(s,x,pay,cost);
   if(conspirators.length)tapGroup(s,p,conspirators);
-  if(dn){const ex=delveCards(s,p,c).slice(0,dn);x.exile.push(...removeFromGraveyard(s,x,ex));log(s,(p?who(s,p)+' exiles ':'You exile ')+dn+' card'+(dn>1?'s':'')+' from the graveyard (delve).');}if(ec==='discard'&&pick!=='pay-life')doDiscard(s,p,extraPicks);if(extraLife){loseLife(s,x,extraLife);log(s,(p?who(s,p)+' pays ':'You pay ')+extraLife+' life.');}if(ec==='sacrifice')sacrificeGroup(s,p,extraPicks);
+  if(dn){const ex=delveCards(s,p,c).slice(0,dn);x.exile.push(...removeFromGraveyard(s,x,ex));log(s,(p?who(s,p)+' exiles ':'You exile ')+dn+' card'+(dn>1?'s':'')+' from the graveyard (delve).');}if(ec==='discard'&&pick!=='pay-life'){c.costDiscardNonland=extraPicks.some(id=>{const h=x.hand.find(card=>card.id===id);return h&&!isLand(h);});doDiscard(s,p,extraPicks);}if(extraLife){loseLife(s,x,extraLife);log(s,(p?who(s,p)+' pays ':'You pay ')+extraLife+' life.');}if(ec==='sacrifice')sacrificeGroup(s,p,extraPicks);
   if(casualty){sacrificePermanent(s,casualty);log(s,casualty.name+' is sacrificed (Casualty).');}
   if(evidence)exileEvidence(s,p,evidence);
   if(blightVictim)addCounters(s,blightVictim,{'-1/-1':prof.blightN});
@@ -11559,6 +11561,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){s.players[q].poison=(s.players[q].poison||0)+e.n;log(s,s.players[q].name+' gets '+e.n+' poison.');}
     continue;
    }
+   if(e.t==='ifCostDiscardNonland'){if(source?.costDiscardNonland){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='millSeat'){const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated)mill(s,q,e.n);continue;}
    if(e.t==='lifeSeat'){
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){
