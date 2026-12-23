@@ -790,6 +790,7 @@ export function createDeckLabServerEngine(){
   if(/^permanents you control (?:also )?gain indestructible until end of turn$/i.test(t))
    return {e:{t:'protectTeam',kw:'indestructible'}};
   if(/^you have no maximum hand size for the rest of the game$/i.test(t))return {e:{t:'noHandLimit'}};
+  if(/^you have no maximum hand size until (?:your next turn|end of turn)$/i.test(t))return {e:{t:'noHandLimit',turn:true}};
   if(/^you may choose a creature card in your graveyard\. If you do, return it to the battlefield with an additional \+1\/\+1 counter on it$/i.test(t))
    return {e:{t:'recoverCreature',battlefield:true}};
   if(/^you may return a creature card from your graveyard to your hand$/i.test(t))return {e:{t:'recoverCreature'}};
@@ -921,6 +922,7 @@ export function createDeckLabServerEngine(){
   if(m=/^return all (creature|land|artifact|enchantment|instant and sorcery|instant|sorcery) cards from your graveyard to your hand$/i.exec(t))
    return {e:{t:'regrowAll',types:m[1].toLowerCase().split(' and ')}};
   if(/^you have no maximum hand size for the rest of the game$/i.test(t))return {e:{t:'noHandLimit'}};
+  if(/^you have no maximum hand size until (?:your next turn|end of turn)$/i.test(t))return {e:{t:'noHandLimit',turn:true}};
   if(m=/^return all (creature|land|artifact|enchantment) cards from your graveyard to the battlefield( tapped)?$/i.exec(t))
    return {e:{t:'reanimateAll',cardType:m[1].toLowerCase(),tapped:!!m[2]}};
   // "Return all creature cards with mana value 2 or less …", "… all nonland permanent cards …", "Put all creature cards from all graveyards onto the battlefield under your control." (2026-12-16)
@@ -12777,7 +12779,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.player)x.protection={turn:s.turn,kw:[...(x.protection?.turn===s.turn?x.protection.kw:[]),e.kw]};
     continue;
    }
-   if(e.t==='noHandLimit'){s.players[p].noHandLimit=true;continue;}
+   // Only the active player discards at cleanup, so "until your next turn" just covers this turn's cleanup.
+   if(e.t==='noHandLimit'){if(e.turn)s.players[p].noHandLimitTurn=s.turn;else s.players[p].noHandLimit=true;continue;}
    if(e.t==='sacAtEnd'){const me=onField(s,source.id);if(me)me.sacAtEnd=s.turn;continue;}
    if(e.t==='regrowAll'){const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(card=>e.types.some(k=>new RegExp('\\b'+k+'\\b','i').test(String(card.type_line||'').split(' // ')[0]))));
     x.hand.push(...cards);if(cards.length)log(s,cards.length+' card'+(cards.length>1?'s return':' returns')+' to your hand.');continue;}
@@ -14366,7 +14369,7 @@ s.thatPlayer=dp;if(s.result)break;
   }else if(s.phase==='end-combat'){delete s.firstStrikers;advancePhase(s,'main2');statics(s);}
   else if(s.phase==='main2')advancePhase(s,'end');
   else if(s.phase==='end'||s.phase==='cleanup-priority'){
-   if(p.hand.length>maxHandSize(p)&&!p.noHandLimit&&!p.field.some(c=>has(c,'no-max-hand'))){s.phase='discard';return;}
+   if(p.hand.length>maxHandSize(p)&&!p.noHandLimit&&p.noHandLimitTurn!==s.turn&&!p.field.some(c=>has(c,'no-max-hand'))){s.phase='discard';return;}
    nextTurn(s);return;
   }else if(s.phase==='upkeep'){
    const skip=p.field.some(c=>has(c,'skip-draw'))||s.players.some((x,seat)=>!x.eliminated&&

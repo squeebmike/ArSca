@@ -2193,4 +2193,10 @@ for(const left of [false,true]){
  s.attackers=[real.id];assert.ok(!E.targets(s,0,probe).includes(tok.id),'non-attacking token is not');
  auto(creature('Shopkeep Test','{1}',2,2,'Whenever you attack, target attacking equipped creature gains menace until end of turn.'));
 }
+// Deep Space Scan: "You have no maximum hand size until your next turn." (2026-12-23)
+{
+ const scan={name:'Scan Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Draw three cards. You have no maximum hand size until your next turn.'};auto(scan);
+ const s=table(),x=s.players[0],sp=put(s,0,scan,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.noHandLimitTurn,s.turn,'no hand limit this turn');assert.ok(!x.noHandLimit,'not for the rest of the game');
+}
 console.log('deck-lab standard batch ok');
