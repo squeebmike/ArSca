@@ -629,6 +629,8 @@ export function createDeckLabServerEngine(){
    const r=effect('create '+m[2]);
    if(r&&['tokens','artifactTokens'].includes(r.e.t))return {e:{t:'targetDoes',effect:r.e},target:m[1].toLowerCase()};
   }
+  // Mild-Mannered Librarian: "CARDNAME becomes a Werewolf." (lasting creature type) (2026-12-23)
+  if(m=/^CARDNAME becomes an? ([A-Z][a-z]+)$/.exec(t))if(!['Copy'].includes(m[1]))return {e:{t:'gainSubtype',self:true,types:[m[1]]}};
   if(/^double your life total$/i.test(t))return {e:{t:'doubleLife'}};
   // Early Winter: "Target opponent exiles an enchantment they control." (2026-12-23)
   if(m=/^target opponent exiles an? (artifact|creature|enchantment|planeswalker|nonland permanent) they control$/i.exec(t))
@@ -11879,7 +11881,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='ifEnteredIs'){const c=e.subject&&onField(s,e.subject),ok=c&&(e.entry==null||c.entrySerial===e.entry)&&subtype(c,e.subtype);
     apply(s,p,source,[...(ok?e.effects.map(x=>({...x,subject:e.subject,entry:e.entry})):[]),...list.slice(i+1)],allTargets);return;}
-   if(e.t==='gainSubtype'){const c=t&&onField(s,t.id)||typeof target==='string'&&onField(s,target);if(c)(c.permSubtypes||=[]).push(...e.types);continue;}
+   if(e.t==='gainSubtype'){const c=e.self?onField(s,source.id):t&&onField(s,t.id)||typeof target==='string'&&onField(s,target);if(c)(c.permSubtypes||=[]).push(...e.types);continue;}
    if(e.t==='namedCounters'){
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t||typeof target==='string'&&onField(s,target)];
     const recipients=cards.filter(c=>c&&(!e.other||c.id!==source.id)&&(!e.spec||matchesPermanent(s,c,e.spec))&&(!e.exceptTarget||c.id!==target)&&

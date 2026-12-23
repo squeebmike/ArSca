@@ -2344,4 +2344,11 @@ for(const left of [false,true]){
  E.cast(s,0,sp.id);while(s.stack.length)both(s);const on=s.players[0].field.find(c=>c.name==='Sheriff Test');
  assert.ok(on,'survives');assert.equal(on.counters?.['+1/+1'],3);
 }
+// Mild-Mannered Librarian: becomes a Werewolf, two counters, draw; once only. (2026-12-23)
+{
+ const ml=creature('Librarian Test','{0}',1,1,'{0}: This creature becomes a Werewolf. Put two +1/+1 counters on it and you draw a card. Activate only once.');auto(ml);
+ const s=table(),x=s.players[0],l=put(s,0,ml),hand=x.hand.length;E.activate(s,0,l.id,0);while(s.stack.length)both(s);
+ assert.equal(l.counters?.['+1/+1'],2);assert.equal(x.hand.length,hand+1);assert.ok(l.permSubtypes?.includes('Werewolf'));
+ assert.throws(()=>E.activate(s,0,l.id,0));
+}
 console.log('deck-lab standard batch ok');
