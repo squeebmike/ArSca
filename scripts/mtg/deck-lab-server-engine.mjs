@@ -936,6 +936,7 @@ export function createDeckLabServerEngine(){
   if(/^until end of turn, creatures you control gain "Whenever CARDNAME deals damage, you gain that much life\."$/i.test(t))
    return {e:{t:'pumpAll',who:'mine',p:0,q:0,kw:['damage-gain']}};
   if(/^untap all creatures you control$/i.test(t))return {e:{t:'untapCreatures'}};
+  if(/^end the turn$/i.test(t))return {e:{t:'endTurn'}};
   if(/^(?:you )?untap all lands you control$/i.test(t))return {e:{t:'untapLands',n:999}};
   if(/^(?:CARDNAME|it) becomes prepared$/i.test(t)||/^if CARDNAME isn['’]t prepared, it becomes prepared$/i.test(t))return {e:{t:'prepare'}};
   if(m=/^if (two|three|four) or more creatures died this turn, (?:CARDNAME|it) becomes prepared$/i.exec(t))return {e:{t:'prepare',died:num(m[1])}};
@@ -1550,6 +1551,7 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  if(/^Target creature you control explores, then it explores again\.?$/i.test(text))return {target:'creature-own',effects:[{t:'explore',targeted:true},{t:'explore',targeted:true}]};
   {const um=/^(.+? you control get \+\d+\/\+\d+ until end of turn)\. Untap them\.?$/i.exec(text);
    if(um){const r=effects(um[1]+'.'),g=r?.effects?.length===1&&r.effects[0].t==='pumpGroup'?r.effects[0]:null;
     if(r&&g&&!r.target)return {...r,effects:[g,{t:'untapGroup',spec:g.spec}]};}}
@@ -11235,6 +11237,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     else if(e.counter==='fade'){sacrificePermanent(s,c);log(s,c.name+' is sacrificed (fading).');}
     continue;
    }
+   // END THE TURN (Time Stop, Ultima): spells and abilities on the stack are exiled, combat ends, and the turn goes
+   // straight to cleanup. The rest of this effect list still happens first. (2026-12-23)
+   if(e.t==='endTurn'){
+    for(const item of s.stack.splice(0)){const k=item.card;if(!item.copy&&!item.ability&&k){delete k.abilityProfile;k.face=0;resetPrototype(k);s.players[k.owner??item.controller].exile.push(k);}}
+    s.trigQueue=[];s.attackers=[];s.blocks={};delete s.firstStrikers;delete s.nextPhases;delete s.insertedPhase;delete s.phaseQueue;delete s.extraCombat;
+    s.endTurnPending=true;log(s,'The turn ends.');continue;
+   }
    if(e.t==='returnBeheld'){const o=s.players.find(y=>y.exile.some(k=>k.id===e.id));if(o){const k=o.exile.find(k=>k.id===e.id);o.exile.splice(o.exile.indexOf(k),1);const home=s.players[k.owner??s.players.indexOf(o)];home.hand.push(k);log(s,k.name+' returns to '+(home===s.players[0]?'your':'its owner’s')+' hand.');}continue;}
    if(e.t==='defendLose'){const defender=s.defOf?.[source.id];if(defender!=null)loseLife(s,s.players[defender],e.n);continue;}
    if(e.t==='viewHand'){
@@ -14077,7 +14086,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
   }
   if(item.fromGrave&&prof.graveCastArrival&&s.players[p].field.includes(c))queueRulesTrigger(s,p,c,prof.graveCastArrival);
-  check(s);s.priority=s.active;s.passes=0;
+  check(s);if(s.endTurnPending){delete s.endTurnPending;s.phase='cleanup-priority';}s.priority=s.active;s.passes=0;
  }
  // COMBAT DAMAGE: a first-strike step when any creature in combat has first or double strike, then the regular step.
  const strikes=(s,c,first)=>first?s.firstStrikers.includes(c.id):!s.firstStrikers?.includes(c.id)||has(c,'double strike');

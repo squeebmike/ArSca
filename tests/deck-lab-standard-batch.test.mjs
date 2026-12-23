@@ -2079,4 +2079,25 @@ for(const left of [false,true]){
  assert.equal(x.hand.length,hand+3,'draws three at speed 3');assert.equal(x.life,life-3,'loses three');
  const breaker=put(s,0,{name:'Breaker Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'Start your engines!\n{0}, Sacrifice this artifact: You gain life equal to your speed.'});auto(breaker);
 }
+// "Target creature you control explores, then it explores again." (Over the Edge, 2026-12-23)
+{
+ const s=table(),x=s.players[0],b=put(s,0,creature('Scout','{1}',1,1));
+ x.library=[...[0,1].map(i=>({...E.clone(creature('Spell'+i,'{2}',2,2)),id:'nl'+i,owner:0})),...x.library];
+ const spell=put(s,0,{name:'Twice Explore',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Target creature you control explores, then it explores again.'},'hand');auto(spell);
+ E.cast(s,0,spell.id,b.id);
+ for(let i=0;i<12&&(s.stack.length||s.pending);i++){if(s.pending?.mode==='explore'||s.pending?.kind==='look'){E.lookDone(s,0,[]);continue;}both(s);}
+ assert.equal(b.counters?.['+1/+1'],2,'two nonland reveals give two counters');
+}
+// "End the turn." (Time Stop, Ultima): other spells on the stack are exiled and the next turn begins. (2026-12-23)
+{
+ const s=table(),x=s.players[0],o=s.players[1],turn=s.turn;
+ const stop={name:'Time Stop Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'End the turn.'};auto(stop);
+ auto({name:'Ultima Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Destroy all artifacts and creatures. End the turn.'});
+ const bolt=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ const t=put(s,1,stop,'hand');
+ E.cast(s,0,bolt.id,'player1');E.pass(s,0);E.cast(s,1,t.id);both(s);
+ assert.ok(x.exile.includes(bolt),'the other spell is exiled');assert.equal(o.life,20,'it never resolves');
+ for(let i=0;i<6&&s.turn===turn;i++){if(s.pending)break;if(s.phase==='discard')break;both(s);}
+ assert.equal(s.turn,turn+1,'the next turn starts');assert.equal(s.active,1);
+}
 console.log('deck-lab standard batch ok');
