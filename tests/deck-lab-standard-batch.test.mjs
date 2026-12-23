@@ -2037,4 +2037,37 @@ for(const left of [false,true]){
  E.cast(s3,0,spell.id,'player1');for(let i=0;i<6&&s3.stack.length;i++)both(s3);
  assert.ok(E.has(z.field.find(c=>c.id===b.id),'lifelink'),'the targeted player\'s creatures gain lifelink');
 }
+// "Distribute three +1/+1 counters among any number of target creatures you control." (2026-12-23)
+{
+ const s=table(),x=s.players[0],a=put(s,0,creature('First','{1}',1,1)),b=put(s,0,creature('Second','{1}',1,1));
+ const spell=put(s,0,{name:'Picnic Spread',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Distribute three +1/+1 counters among any number of target creatures you control.'},'hand');auto(spell);
+ E.cast(s,0,spell.id,[a.id,b.id,null]);assert.ok(s.pending?.choices?.length>=2,'asks how to split');
+ E.lookDone(s,0,[s.pending.choices[0].id]);for(let i=0;i<6&&s.stack.length;i++)both(s);
+ assert.equal((a.counters?.['+1/+1']||0)+(b.counters?.['+1/+1']||0),3,'three counters placed');
+ assert.ok(a.counters?.['+1/+1']>0&&b.counters?.['+1/+1']>0,'both targets get at least one');void x;
+}
+// "When CARDNAME enters, choose two —": each pair is one choice and both halves happen. (2026-12-23)
+{
+ const crusher=creature('Pair Crusher','{0}',3,3,'When Pair Crusher enters, choose two —\n• Pair Crusher deals 4 damage to target creature or planeswalker.\n• Create a 2/2 colorless Wizard Soldier creature token.\n• Draw a card.','Artifact Creature — Robot');auto(crusher);
+ const s=table(),x=s.players[0],o=s.players[1],foe=put(s,1,creature('Foe','{3}',4,4));
+ const c=put(s,0,crusher,'hand'),hand=x.hand.length;E.cast(s,0,c.id);for(let i=0;i<4&&s.stack.length&&!s.pending;i++)both(s);
+ assert.equal(s.pending?.mode,'effectChoice');assert.deepEqual(s.pending.choices.map(ch=>ch.label.split(' + ').length),[2,2,2],'three pairs');
+ const pick=s.pending.choices.find(ch=>/damage/.test(ch.label)&&/Draw/.test(ch.label));E.lookDone(s,0,[pick.id]);
+ for(let i=0;i<10&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target'){assert.ok(s.pending.ids.includes(foe.id));E.targetDone(s,0,foe.id);}else both(s);}
+ assert.ok(!s.pending);
+ assert.ok(o.graveyard.some(c=>c.name==='Foe'),'4 damage kills the foe');assert.equal(x.hand.length,hand,'drew one card (crusher left the hand)');
+}
+// Champions: behold a Kithkin and exile it; it comes back to hand when the Champion leaves. (2026-12-23)
+{
+ const champ={...creature('Champion of the Clachan','{0}',4,5,'Flash\nAs an additional cost to cast this spell, behold a Kithkin and exile it. (Exile a Kithkin you control or a Kithkin card from your hand.)\nOther Kithkin you control get +1/+1.\nWhen this creature leaves the battlefield, return the exiled card to its owner\'s hand.','Creature — Kithkin Knight'),keywords:['Behold']};
+ auto(champ);
+ const s=table(),x=s.players[0],kith=put(s,0,creature('Kithkin Pal','{W}',1,1,'','Creature — Kithkin'),'hand'),bear=put(s,0,creature('Bear','{1}',2,2),'hand');
+ const c=put(s,0,champ,'hand');
+ assert.deepEqual(E.extraChoices(s,0,c),[kith.id],'only a Kithkin, no mana option');
+ E.cast(s,0,c.id,null,null,{extra:kith.id});both(s);
+ assert.ok(x.field.includes(c)&&x.exile.includes(kith)&&!x.hand.includes(kith),'the Kithkin is exiled');
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,c.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(x.graveyard.includes(c));assert.ok(x.hand.includes(kith)&&!x.exile.includes(kith),'the Kithkin returns to hand');void bear;
+}
 console.log('deck-lab standard batch ok');

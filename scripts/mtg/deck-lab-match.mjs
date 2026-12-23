@@ -567,7 +567,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(destroy|exile) target (creature|creature an opponent controls|creature you don't control|tapped creature|attacking creature)$/i.exec(t))return {e:{t:m[1].toLowerCase()},target:/opponent|don't control/i.test(m[2])?'creature-opp':/tapped/i.test(m[2])?'creature-tapped':/attacking/i.test(m[2])?'creature-attacking':'creature'};
   if(/^return target creature to its owner's hand$/i.test(t))return {e:{t:'bounce'},target:'creature'};
   if(/^return target creature (?:an opponent controls|you don['’]t control) to its owner's hand$/i.test(t))return {e:{t:'bounce'},target:'creature-opp'};
-  if(m=/^(?:you )?draw (a|one|two|three|four|\d+) cards?$/i.exec(t))return {e:{t:'draw',n:num(m[1])}};
+  if(m=/^(?:you )?draw (a|one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards?$/i.exec(t))return {e:{t:'draw',n:num(m[1])}};
   if(/^double the number of \+1\/\+1 counters on CARDNAME$/i.test(t))return {e:{t:'doubleCreatureCounters',self:true}};
   if(/^double the number of \+1\/\+1 counters on each creature you control$/i.test(t))return {e:{t:'doubleCreatureCounters',mine:true}};
   if(/^CARDNAME deals damage equal to the number of charge counters on it to any target$/i.test(t))
@@ -661,7 +661,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'exileTop',n:m[2].toLowerCase()==='card'?1:num(m[2].split(' ')[0])},
     target:m[1].toLowerCase()==='each opponent'?null:m[1].toLowerCase()==='target player'?'player':'opponent'};
   if(m=/^exile the top (card|two cards|three cards) of your library to play (until your next turn ends|this turn)$/i.exec(t))return {e:{t:'impulse',n:m[1]==='card'?1:num(m[1].split(' ')[0]),now:m[2]==='this turn'}};
-  if(m=/^(?:you )?mill (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1])}};
+  if(m=/^(?:you )?mill (a|one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1])}};
   if(m=/^each opponent mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1]),who:'opponents'}};
   if(/^the owner of target permanent shuffles it into their library, then reveals the top card of their library\. If it['’]s a permanent card, they put it onto the battlefield$/i.test(t))return {e:{t:'chaosWarp'},target:'permanent'};
   if(/^your opponents can['’]t cast spells this turn$/i.test(t))return {e:{t:'silenceOpps'}};
@@ -1025,7 +1025,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^put target card from your graveyard on the bottom of your library$/i.test(t))return {e:{t:'bottomCard'},target:'gy-own-any'};
   if(m=/^adapt (\d+)$/i.exec(t))return {e:{t:'adapt',n:Number(m[1])}};
   if(m=/^amass (Zombies|Orcs|Phyrexians|Goblins) (\d+)$/i.exec(t))return {e:{t:'amass',n:Number(m[2]),type:cap(m[1].toLowerCase().replace(/s$/,''))}};
-  if(m=/^(?:you may )?mill (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'millSelf',n:num(m[1])}};
+  if(m=/^(?:you may )?mill (a|one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards?$/i.exec(t))return {e:{t:'millSelf',n:num(m[1])}};
   if(/^(?:it|CARDNAME) connives$/i.test(t))return {e:{t:'connive'}};
   if(m=/^you may draw (a|one|two|\d+) cards?$/i.exec(t))return {e:{t:'draw',n:num(m[1])}};
   if(m=/^(Take|Target player takes) (an|two|three|\d+) extra turns? after this one$/i.exec(t))
@@ -2525,6 +2525,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effect(extra[1]),tail=extra[2].toLowerCase();
    return {target:r.target,effects:[{...r.e,skipUntap:tail.startsWith('skip'),
     ...(tail.startsWith('exile')?{spellZone:'exile'}:tail.startsWith('shuffle')?{spellZone:'library'}:{})}]};
+  }
+  // "Distribute three +1/+1 counters among one, two, or three / any number of target creatures (you control)." (2026-12-23)
+  const spread=/^Distribute (two|three|four|five) \+1\/\+1 counters among (one or two|one, two, or three|any number of) target creatures( you control)?\.?$/i.exec(text);
+  if(spread&&!(spread[2]==='one or two'&&spread[1]==='two'&&spread[3])){
+   const n=num(spread[1]),slots=spread[2]==='one or two'?2:spread[2]==='any number of'?n:3,kind=spread[3]?'creature-own':'creature';
+   if(slots<=n)return {target:[kind,...Array(slots-1).fill('?'+kind)],effects:[{t:'spreadCounters',counter:'+1/+1',n}]};
   }
   if(/^Distribute two \+1\/\+1 counters among one or two target creatures you control\.?$/i.test(text))
    return {target:['creature-own','?creature-own'],effects:[{t:'distributeTwo'}]};
@@ -4699,13 +4705,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // losing creature types changes nothing the engine tracks.
   text=text.replace(/^Instant and sorcery spells you control have lifelink\.$/gm,'Spells you control have lifelink.')
    .replace(/^Attacking creature tokens you control have /gm,'Attacking tokens you control have ')
-   .replace(/^(Target creature gets [+-]\d+\/[+-]\d+) and loses all creature types (until end of turn\.)$/gm,'$1 $2');
+   .replace(/^(Target creature gets [+-]\d+\/[+-]\d+) and loses all creature types (until end of turn\.)$/gm,'$1 $2')
+   // Big number words read as digits where most rules only list one to five.
+   .replace(/\b(draws?|mills?|discards?|scry|surveil|exiles?) (six|seven|eight|nine|ten) (cards?)\b/gi,(_,v,n,c)=>v+' '+NUM[n.toLowerCase()]+' '+c);
  const all=text.split('\n').map(l=>l.trim()).filter(Boolean),extra=lastExtra;let mm;
   if(/\b(?:manifest (?:dread|the top card)|cloak (?:the top card|(?:one|two|three|\d+) of them))\b/i.test(text))extra.faceDownEffects=true;
   const modalLines=new Set();
   for(const [i,line] of all.entries()){
-   const m=/^(.+), choose one [—-]$/.exec(line);
+   const m=/^(.+), choose (one|two|one or both) [—-]$/.exec(line);
    if(!m)continue;
+   const pickTwo=m[2]!=='one',bothOptional=m[2]==='one or both';
    let event=m[1].replace(/^(?:Landfall|Flurry|Morbid|Revolt|Raid) — /,''),evCond=null;
    {const ce=/^(At the beginning of [^,]+), if (.+)$/.exec(event),c2=ce&&readCondition(ce[2]);if(c2){event=ce[1];evCond=c2;}else if(ce)continue;}
    const cast=/^Whenever you cast (?:an? )?(?:(.+?) )?spell$/.exec(event);
@@ -4725,6 +4734,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return r?{...r,text}:null;
    });
    if(modes.length<2||modes.some(r=>!r))continue;
+   // "Choose two" / "choose one or both": each allowed pair becomes one combined mode, in printed order.
+   // Only pairs where at most one mode targets, and the other is plain effects, can be joined. (2026-12-23)
+   if(pickTwo){
+    const plain=r=>!r.target&&Object.keys(r).every(k=>['effects','text','target'].includes(k));
+    const join=(a,b)=>a.target&&b.target||!(plain(a)||plain(b))?null:{...(plain(a)?b:a),effects:[...a.effects,...b.effects],text:a.text+' + '+b.text};
+    if(bothOptional&&modes.length!==2)continue;
+    const pairs=[];for(let x=0;x<modes.length;x++)for(let y=x+1;y<modes.length;y++)pairs.push(join(modes[x],modes[y]));
+    if(pairs.some(p=>!p))continue;
+    modes.splice(0,modes.length,...pairs,...(bothOptional?modes:[]));
+   }
    const r={text:line,modes,effects:[],...(evCond?{cond:evCond}:{})};
    if(evCond&&!timing)continue;
    if(on)extra.modalHooks=[...(extra.modalHooks||[]),{on,r}];
@@ -5440,6 +5459,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^As an additional cost to cast CARDNAME, pay (\d+) life\.$/.exec(l)){
     extra.extraLife=Number(mm[1]);if(extra.extraLife===XMARK)extra.x=true;return false;
    }
+   if(/^When CARDNAME leaves the battlefield, return the exiled card to its owner['’]s hand\.$/.test(l)&&extra.additionalPayment?.exile){
+    extra.beholdReturn=true;return false;
+   }
    if(mm=/^As an additional cost to cast CARDNAME, (.+)\.$/.exec(l)){
     const choice=mm[1],lastPay=/^(discard|sacrifice) an? (.+?) or pay ((?:\{[0-9WUBRGC]+\})+)$/.exec(choice),
      firstPay=/^pay ((?:\{[0-9WUBRGC]+\})+) or (discard|sacrifice) an? (.+)$/.exec(choice),
@@ -5449,6 +5471,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      const [action,noun,mana]=payment,filter=action==='discard'?cardSpec(noun):permanentTarget(noun);
      if(filter){extra.extraCost='choosePayment';extra.additionalPayment={action,noun,mana,
       spec:action==='discard'?filter:JSON.parse(filter.slice(12))};return false;}
+    }
+    // Champions: "behold a Kithkin and exile it" — the beheld card stays exiled until this leaves. (2026-12-23)
+    const beholdExile=/^behold an? ([A-Z][A-Za-z'-]+) and exile it$/.exec(choice);
+    if(beholdExile){
+     const noun=beholdExile[1],filter=permanentTarget(noun),handSpec=cardSpec(noun+' card');
+     if(filter&&handSpec){extra.extraCost='choosePayment';extra.additionalPayment={action:'behold',exile:true,noun,mana:null,
+      spec:JSON.parse(filter.slice(12)),handSpec};return false;}
     }
     const beholdOrMana=/^behold an? ([A-Z][A-Za-z'-]+) or pay ((?:\{[0-9WUBRGC]+\})+)$/.exec(choice);
     if(beholdOrMana){
@@ -7025,6 +7054,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     queueRulesTrigger(s,seat,source,{text:'A creature died. You gain 1 life.',effects:[{t:'gain',n:1}]});
   if(zone==='graveyard')for(const {on,r} of profile.modalHooks||[])if(on==='dies')trigger(s,ctl,c,r);
   for(const {on,r} of profile.modalHooks||[])if(on==='leaves')trigger(s,ctl,c,r);
+  if(profile.beholdReturn&&c.beholdExiled){queueRulesTrigger(s,ctl,c,{text:'Return the exiled card to its owner’s hand.',effects:[{t:'returnBeheld',id:c.beholdExiled}]});delete c.beholdExiled;}
   if(zone==='graveyard'&&deathCopy)queueRulesTrigger(s,ctl,c,{...profile.deathCopy,effects:profile.deathCopy.effects.map(e=>({...e,copy:deathCopy}))});
   if(zone==='graveyard'&&profile.conditionalDeath&&meetsCondition(s,ctl,c,profile.conditionalDeath.cond))
    queueRulesTrigger(s,ctl,c,profile.conditionalDeath);
@@ -9021,6 +9051,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(ec==='exile'){
    const ids=new Set(pick);x.exile.push(...removeFromGraveyard(s,x,x.graveyard.filter(f=>ids.has(f.id))));
   }
+  let beheldExile=null;
   if(ec==='choosePayment'&&!['pay-mana','pay-life'].includes(pick)){
    const action=prof.additionalPayment.action;
    if(action==='tap'){
@@ -9029,6 +9060,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const hand=x.hand.find(card=>card.id===pick),card=hand||x.field.find(card=>card.id===pick);
     if(prof.additionalPayment.noun==='Dragon')beholdDragon(s,p,card);
     else log(s,(p?who(s,p)+' beholds ':'You behold ')+card.name+(hand?' from hand.':'.'));
+    if(prof.additionalPayment.exile){
+     if(hand){x.hand.splice(x.hand.indexOf(hand),1);s.players[hand.owner??p].exile.push(hand);}else leaveField(s,card,'exile');
+     beheldExile=card.id;log(s,card.name+' is exiled.');
+    }
    }else{
     const permanent=x.field.find(card=>card.id===pick);
     if(!permanent)doDiscard(s,p,[pick]);
@@ -9049,7 +9084,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.cipherHost;
   delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;delete c.airbent;delete c.exilePermission;
   if(fromCmd){c.commandCasts=(c.commandCasts||0)+1;log(s,c.name+' is cast from the command zone.');}c.onAdventure=false;c.mayPlay=0;delete c.mayPlayThrough;delete c.warpExiledTurn;delete c.plottedTurn;delete c.foretoldTurn;
-  delete c.copyExileOccurrence;delete c.linkedExile;delete c.craftMark;
+  delete c.copyExileOccurrence;delete c.linkedExile;delete c.craftMark;delete c.beholdExiled;
+  if(beheldExile)c.beholdExiled=beheldExile;
   const castSubtypePaid=prof.castSubtype&&x.field.some(card=>subtype(card,prof.castSubtype.type));
   const protectedSpell=x.protectNextSpell===s.turn;
   if(protectedSpell)delete x.protectNextSpell;
@@ -11197,6 +11233,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     else if(e.counter==='fade'){sacrificePermanent(s,c);log(s,c.name+' is sacrificed (fading).');}
     continue;
    }
+   if(e.t==='returnBeheld'){const o=s.players.find(y=>y.exile.some(k=>k.id===e.id));if(o){const k=o.exile.find(k=>k.id===e.id);o.exile.splice(o.exile.indexOf(k),1);const home=s.players[k.owner??s.players.indexOf(o)];home.hand.push(k);log(s,k.name+' returns to '+(home===s.players[0]?'your':'its owner’s')+' hand.');}continue;}
    if(e.t==='defendLose'){const defender=s.defOf?.[source.id];if(defender!=null)loseLife(s,s.players[defender],e.n);continue;}
    if(e.t==='viewHand'){
     if(tp===null||s.mode==='bot'&&p===1)continue;
