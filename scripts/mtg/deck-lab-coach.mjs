@@ -143,6 +143,8 @@ function judgeRenderCards(){
 }
 $('dl-judge-open').onclick=()=>{$('dl-judge-answer').textContent='';judgeRenderCards();$('dl-judge').showModal();$('dl-judge-q').focus();};
 $('dl-judge-close').onclick=()=>$('dl-judge').close();
+let judgeScenario=null;
+$('dl-judge-answer').addEventListener('click',e=>{if(e.target.id==='dl-judge-show'&&judgeScenario){$('dl-judge').close();rpStart(judgeScenario);}});
 $('dl-judge-q').addEventListener('input',()=>{clearTimeout(judgeTyping);judgeTyping=setTimeout(judgeRenderCards,400);});let judgeTyping=null;
 $('dl-judge-cards').addEventListener('change',e=>{const on=[...$('dl-judge-cards').querySelectorAll('input:checked')];if(on.length>4){e.target.checked=false;$('dl-judge-answer').textContent='Pick up to four cards.';}});
 $('dl-judge-ask').onclick=async()=>{
@@ -156,6 +158,9 @@ $('dl-judge-ask').onclick=async()=>{
   const a=await r.json().catch(()=>({}));
   if(!r.ok||a.error){out.textContent=a.error||'The judge could not answer right now.';return;}
   out.innerHTML='<p>'+esc(a.answer||'')+'</p>'+(a.steps?.length?'<ol>'+a.steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>':'')+(a.needed?.length?'<p class="dl-note">To be sure, ByteRider_97 needs: '+esc(a.needed.join('; '))+'</p>':'')+(a.sources?.length?'<p class="dl-note">Rules: '+esc(a.sources.map(s=>s.id).join(', '))+(a.rulesDate?' · Comprehensive Rules of '+esc(a.rulesDate):'')+'</p>':'')+'<p class="dl-note">An educational explanation, not an official judge ruling.</p>';
+  // Rules replay (2026-12-23): when the answer can be shown on a table, offer to play it out step by step.
+  judgeScenario=a.scenario&&typeof a.scenario==='object'?{...a.scenario,question}:null;
+  if(judgeScenario)out.insertAdjacentHTML('beforeend','<p><button type="button" id="dl-judge-show">Show me on the table</button></p>');
  }catch{out.textContent='The judge could not answer right now. Try again in a minute.';}
  finally{$('dl-judge-ask').disabled=false;}
 };

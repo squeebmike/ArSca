@@ -19,6 +19,7 @@ on:
       - scripts/mtg/deck-lab-bracket.mjs
       - scripts/mtg/deck-lab-insights.mjs
       - scripts/mtg/deck-lab-demo.mjs
+      - scripts/mtg/deck-lab-replay.mjs
       - scripts/mtg/deck-lab-coach.mjs
       - scripts/mtg/deck-lab-quickplay.mjs
       - scripts/mtg/deck-lab-table-tools.mjs
