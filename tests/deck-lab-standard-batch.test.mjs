@@ -3924,4 +3924,17 @@ for(const big of [false,true]){
  E.cast(s,0,sp.id,null);while(s.stack.length)both(s);E.check(s);
  assert.equal(E.pw(fd),3);assert.equal(E.has(fd,'double strike'),big);
 }
+// Ark of Hunger / Tablet of Discovery: mill a card, and you may play it this turn (a land or a spell). (2026-12-23)
+{
+ const ark={name:'Ark of Hunger',type_line:'Artifact',mana_cost:'{2}{R}{W}',oracle_text:'Whenever one or more cards leave your graveyard, this artifact deals 1 damage to each opponent and you gain 1 life.\n{T}: Mill a card. You may play that card this turn.'};
+ {const s=table(),x=s.players[0];x.landPlayed=false;
+  const a=put(s,0,ark);x.library.unshift(put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'},'library'));
+  const top=x.library[0];E.activate(s,0,a.id,0,null);while(s.stack.length)both(s);
+  assert.ok(x.graveyard.includes(top));E.land(s,0,top.id);assert.ok(x.field.includes(top),'land played from graveyard');}
+ {const s=table(),x=s.players[0];
+  const a=put(s,0,ark);x.library.unshift(put(s,0,{name:'Snack',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'library'));
+  const top=x.library[0];E.activate(s,0,a.id,0,null);while(s.stack.length)both(s);
+  const life=x.life;E.cast(s,0,top.id,null,null,{grave:'native'});while(s.stack.length)both(s);
+  assert.ok(x.life>=life+3,'spell cast from graveyard');}
+}
 console.log('deck-lab standard batch ok');
