@@ -2474,4 +2474,12 @@ for(const left of [false,true]){
  const yes=run('accept');assert.ok(E.isCreature(yes));assert.equal(E.pw(yes),2);
  const no=run('decline');assert.ok(!E.isCreature(no));assert.equal(no.counters?.['+1/+1'],2);
 }
+// Day of Black Sun: X sets the mana value cap, and indestructible doesn't save them. (2026-12-23)
+{
+ const db={name:'Black Sun Test',type_line:'Sorcery',mana_cost:'{X}{B}{B}',cmc:2,oracle_text:'Each creature with mana value X or less loses all abilities until end of turn. Destroy those creatures.'};auto(db);
+ const s=table(),a=put(s,1,{...creature('Cheap','{1}',1,1,'Indestructible'),cmc:1}),b=put(s,1,{...creature('Big','{4}',4,4),cmc:4}),sp=put(s,0,db,'hand');
+ for(let k=0;k<4;k++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ E.cast(s,0,sp.id,null,null,{x:2});while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(a),'indestructible cheap one dies');assert.ok(s.players[1].field.includes(b),'big one lives');
+}
 console.log('deck-lab standard batch ok');
