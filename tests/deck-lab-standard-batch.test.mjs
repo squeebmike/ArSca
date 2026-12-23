@@ -2892,4 +2892,22 @@ for(const left of [false,true]){
  for(let k=0;k<2;k++)put(s,0,creature('Lib','{1}',1,1),'library');f.sick=false;const h=x.hand.length;s.phase='attack';E.attack(s,0,[f.id]);while(s.stack.length)both(s);
  assert.equal(r.counters?.['+1/+1'],1);assert.ok(!b.counters?.['+1/+1']);assert.equal(x.hand.length,h+1);
 }
+// Glimmer Seeker: draw with a Glimmer, else make one. Bounding Felidar: saddled attack counters + life per other creature. (2026-12-23)
+{
+ const gs=creature('Seeker Test','{0}',2,2,"Survival — At the beginning of your second main phase, if this creature is tapped, draw a card if you control a Glimmer creature. If you don't control a Glimmer creature, create a 1/1 white Glimmer enchantment creature token.",'Creature — Human Survivor');auto(gs);
+ const p=E.support(gs);assert.notEqual(p.kind,'manual');const txt=JSON.stringify(p);assert.ok(txt.includes('Glimmer')&&txt.includes('draw'));
+ const bf=creature('Felidar Test','{0}',3,3,'Whenever this creature attacks while saddled, put a +1/+1 counter on each other creature you control. You gain 1 life for each of those creatures.\nSaddle 2','Creature — Cat Beast Mount');auto(bf);
+ const s=table(),x=s.players[0],f=put(s,0,bf),a=put(s,0,creature('A','{1}',2,2)),b=put(s,0,creature('B','{1}',1,1));f.sick=false;a.sick=false;
+ E.saddle(s,0,f.id,[a.id]);while(s.stack.length)both(s);const life=x.life;s.phase='attack';E.attack(s,0,[f.id]);while(s.stack.length)both(s);
+ assert.equal(b.counters?.['+1/+1'],1);assert.equal(a.counters?.['+1/+1'],1);assert.ok(!f.counters?.['+1/+1']);assert.equal(x.life,life+2);
+}
+// Sawblade Skinripper, Palani's Hatcher, Old Hob: end-step sacrifice damage, Egg hatching, temporary hasty token. (2026-12-23)
+{
+ const sk=creature('Skinripper Test','{0}',3,2,'Menace\nAt the beginning of your end step, if you sacrificed one or more permanents this turn, this creature deals that much damage to any target.');auto(sk);
+ const ph=creature('Hatcher Test','{0}',5,3,'Other Dinosaurs you control have haste.\nWhen this creature enters, create two 0/1 green Dinosaur Egg creature tokens.\nAt the beginning of combat on your turn, if you control one or more Eggs, sacrifice an Egg, then create a 3/3 green Dinosaur creature token.','Creature — Dinosaur');auto(ph);
+ const oh=creature('Hob Test','{0}',3,2,'At the beginning of combat on your turn, create a 2/2 red Mutant creature token. It gains haste until end of turn. Destroy it at the beginning of the next end step.','Creature — Mutant Cat');auto(oh);
+ for(const c of [sk,ph,oh])assert.notEqual(E.support(c).kind,'manual',c.name);
+ const t1=JSON.stringify(E.support(sk));assert.ok(t1.includes('sacrificed-this-turn')&&t1.includes('sacrificedN'));
+ const t2=JSON.stringify(E.support(ph));assert.ok(t2.includes('Egg')&&t2.includes('Dinosaur'));
+}
 console.log('deck-lab standard batch ok');

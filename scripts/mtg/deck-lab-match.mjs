@@ -3598,7 +3598,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const filter=permanentTarget(m[1]);if(filter)return {kind:'controlWithCounter',spec:JSON.parse(filter.slice(12)),
     other:/^you control another /i.test(text),key:m[2].toLowerCase()};
   }
-  if(m=/^you['’]ve sacrificed (two|three|four|\d+) or more permanents this turn$/i.exec(text))return {kind:'sacrificedN',n:num(m[1])};
+  if(m=/^you(?:['’]ve)? sacrificed (one|two|three|four|\d+) or more permanents this turn$/i.exec(text))return {kind:'sacrificedN',n:num(m[1])};
   if(m=/^you can reveal or control another ([A-Z][a-z]+)$/i.exec(text))return {kind:'revealOrControl',type:m[1]};
   if(m=/^you have at least (\w+) life more than your starting life total$/i.exec(text)){const n=num(m[1]);if(Number.isFinite(n))return {kind:'lifeAboveStart',n};}
   if(m=/^you have (\w+) or (more|less|fewer) life$/i.exec(text)){
@@ -4945,6 +4945,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/\. Then that creature gains ([a-z]+) until end of turn if (creatures you control have total power \d+ or greater)\./g,'. If $2, it gains $1 until end of turn.');
   // Finneas: "each other creature you control that's a token or a Rabbit. Then if creatures you control have total power 10 or greater, draw a card." (2026-12-23)
   text=text.replace(/on each other creature you control that['’]s a token or an? ([A-Z][a-z]+)\. Then if (creatures you control have total power \d+ or greater), /g,'on each other creature token or $1 you control. If $2, ');
+  // Glimmer Seeker: "X if you control a Y. If you don't control a Y, Z." (2026-12-23)
+  text=text.replace(/ if you control an? ([A-Z][a-z]+ creature)\. If you don['’]t control an? \1, ([a-z])([^.\n]+)\./g,(_,what,c,rest)=>' if you control a '+what+'. '+c.toUpperCase()+rest+' unless you control a '+what+'.');
+  // Bounding Felidar: "put a +1/+1 counter on each other creature you control. You gain 1 life for each of those creatures." (2026-12-23)
+  text=text.replace(/put a \+1\/\+1 counter on each other creature you control\. You gain 1 life for each of those creatures\./g,'put a +1/+1 counter on each other creature you control. You gain 1 life for each other creature you control.');
+  // Sawblade Skinripper: "CARDNAME deals that much damage to any target" after "if you sacrificed one or more permanents this turn" (2026-12-23)
+  text=text.replace(/^(At the beginning of your end step, if you sacrificed one or more permanents this turn, CARDNAME deals) that much damage to any target\.$/m,"$1 X damage to any target, where X is the number of permanents you've sacrificed this turn.");
+  // Palani's Hatcher: "if you control one or more Eggs, sacrifice an Egg, then create ..." (2026-12-23)
+  text=text.replace(/^(At the beginning of combat on your turn), if you control one or more ([A-Z][a-z]+)s, sacrifice an? \2, then (create [^.\n]+)\.$/m,(_,lead,k,rest)=>lead+', you may sacrifice a'+(/^[AEIOU]/.test(k)?'n ':' ')+k+'. If you do, '+rest+'.');
+  // Old Hob: "Destroy it at the beginning of the next end step." on a fresh token (2026-12-23)
+  text=text.replace(/(creature token\. It gains haste until end of turn\.) Destroy it at the beginning of the next end step\./g,'$1 Sacrifice it at the beginning of the next end step.');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
