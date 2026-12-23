@@ -3452,4 +3452,17 @@ for(const alone of [true,false]){
  lesson(1);lesson(2);assert.equal(E.canCastNow(s,0,serpent),false);
  lesson(3);assert.equal(E.canCastNow(s,0,serpent),true);
 }
+// Vengeful Townsfolk: one counter per batch of other creatures you control dying. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const town=put(s,0,creature('Vengeful Townsfolk','{1}{W}',3,1,'Whenever one or more other creatures you control die, put a +1/+1 counter on this creature.','Creature — Human Citizen'),'field',{indestructible:true});
+ put(s,0,creature('A','{1}',1,1));put(s,0,creature('B','{1}',1,1));put(s,1,creature('Enemy','{1}',1,1));
+ const shock=put(s,0,{name:'Ping All',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Ping All deals 1 damage to each creature your opponents control.'},'hand');
+ E.cast(s,0,shock.id,null);while(s.stack.length)both(s);
+ assert.equal(town.counters?.['+1/+1']||0,0);
+ const wipe=put(s,0,{name:'Small Wipe',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all creatures with power 1 or less.'},'hand');
+ E.cast(s,0,wipe.id,null);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.name==='A'||c.name==='B').length,0);
+ assert.equal(town.counters?.['+1/+1']||0,1);
+}
 console.log('deck-lab standard batch ok');

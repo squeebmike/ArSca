@@ -4117,7 +4117,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     .replace(/ under your control$/,' you control');
    const target=permanentTarget((/another|other/.test(quantity)?'other ':'')+kind),r=target&&effects(body);
    // "One or more ... leave the battlefield without dying" (Dour Port-Mage) triggers once per batch (2026-12-18).
-   const batch=group&&r?.effects[0]?.t!=='once'&&/without dying/.test(action);
+   // Vengeful Townsfolk: "one or more (other) creatures you control die" also triggers once per batch (2026-12-23).
+   const batch=group&&r?.effects[0]?.t!=='once'&&(/without dying/.test(action)||/^die$/.test(action));
    if(r&&(!group||r.effects[0]?.t==='once'||batch))
     return hook({on:'filteredDeparture',leave:action.includes('leave'),noDie:/without dying/.test(action),batch,counter:/, if (?:it|they) had |with one or more counters on it/.test(line),
      spec:JSON.parse(target.slice(12)),r:{...r,text:line}});
