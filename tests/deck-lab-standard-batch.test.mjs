@@ -2400,4 +2400,11 @@ for(const left of [false,true]){
  const run=life=>{const s=table(),y=s.players[1];y.life=life;const sp=put(s,0,hr,'hand');E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);return y.life;};
  assert.equal(run(10),0);assert.equal(run(11),11);
 }
+// Possessed Goat: three counters, becomes a black Demon too; once only. (2026-12-23)
+{
+ const pg=creature('Goat Test','{0}',1,1,'{0}, Discard a card: Put three +1/+1 counters on this creature and it becomes a black Demon in addition to its other colors and types. Activate only once.');pg.colors=['G'];auto(pg);
+ const s=table(),g=put(s,0,pg),spare=put(s,0,creature('Spare','{1}',1,1),'hand');E.activate(s,0,g.id,0,null,null,spare.id);
+ for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,s.pending.ids?.slice(0,1)||[]);else both(s);}
+ assert.equal(g.counters?.['+1/+1'],3);assert.ok(g.permSubtypes?.includes('Demon'));assert.ok(g.colorChanges?.some(c=>c.colors.includes('B')&&c.add));
+}
 console.log('deck-lab standard batch ok');

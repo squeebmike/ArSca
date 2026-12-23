@@ -2642,6 +2642,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Hidetsugu's Second Rite: "If target player has exactly 10 life, CARDNAME deals 10 damage to that player." (2026-12-23)
   {const hr=/^If target player has exactly (\d+) life, CARDNAME deals (\d+) damage to that player\.?$/i.exec(text);
    if(hr)return {target:'player',effects:[{t:'ifTargetLife',n:Number(hr[1]),then:[{t:'damage',n:Number(hr[2])}]}]};}
+  // Possessed Goat: "Put three +1/+1 counters on CARDNAME and it becomes a black Demon in addition to its other colors and types." (2026-12-23)
+  {const pg=/^(Put (?:a|an|one|two|three|four|five|\d+) \+1\/\+1 counters? on CARDNAME) and it becomes an? (white|blue|black|red|green) ([A-Z][a-z]+) in addition to its other colors and types\.?$/i.exec(text),r=pg&&effects(pg[1]+'.');
+   if(r&&!r.target&&r.effects.length===1)return {target:null,effects:[r.effects[0],{t:'gainSubtype',self:true,types:[pg[3]],addColor:COLOR_OF[pg[2].toLowerCase()]}]};}
   // Dose of Dawnglow: "... Then if it isn't your main phase, blight 2." (2026-12-23)
   {const dm=/^(.+?)\. Then if it isn['’]t your main phase, (.+)$/i.exec(text),r=dm&&effects(dm[1]+'.'),then=dm&&effects(dm[2][0].toUpperCase()+dm[2].slice(1));
    if(r&&then&&!then.target&&r.effects.length)return {target:r.target,effects:[...r.effects,{t:'notMainThen',then:then.effects}]};}
@@ -11897,7 +11900,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='ifEnteredIs'){const c=e.subject&&onField(s,e.subject),ok=c&&(e.entry==null||c.entrySerial===e.entry)&&subtype(c,e.subtype);
     apply(s,p,source,[...(ok?e.effects.map(x=>({...x,subject:e.subject,entry:e.entry})):[]),...list.slice(i+1)],allTargets);return;}
-   if(e.t==='gainSubtype'){const c=e.self?onField(s,source.id):t&&onField(s,t.id)||typeof target==='string'&&onField(s,target);if(c)(c.permSubtypes||=[]).push(...e.types);continue;}
+   if(e.t==='gainSubtype'){const c=e.self?onField(s,source.id):t&&onField(s,t.id)||typeof target==='string'&&onField(s,target);if(c&&e.addColor)changeColors(s,c.id,{add:true,temporary:false,p:0,q:0,kw:[]},[e.addColor]);if(c)(c.permSubtypes||=[]).push(...e.types);continue;}
    if(e.t==='namedCounters'){
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t||typeof target==='string'&&onField(s,target)];
     const recipients=cards.filter(c=>c&&(!e.other||c.id!==source.id)&&(!e.spec||matchesPermanent(s,c,e.spec))&&(!e.exceptTarget||c.id!==target)&&
