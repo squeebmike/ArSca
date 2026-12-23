@@ -1782,6 +1782,9 @@ export function createDeckLabServerEngine(){
   }
   if(/^Target creature you control deals damage equal to its power to any other target\. Then sacrifice it\.?$/i.test(text))
    return {target:['creature-own','any'],effects:[{t:'strikeThenSacrifice'}]};
+  // Self-Destruct (2026-12-23).
+  if(/^Target creature you control deals X damage to any other target and X damage to itself, where X is its power\.?$/i.test(text))
+   return {target:['creature-own','any'],effects:[{t:'strikeThenSacrifice',selfHit:true}]};
   const bare=text.replace(/(^|\. )(?:Fathomless descent — |Delirium — (?=If ))/gi,'$1');
   if(bare!==text)return effects(bare);
   // Mana that stays in the pool for the rest of the turn (2026-12-16).
@@ -13429,7 +13432,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const sourceCreature=onField(s,left);
     if(!sourceCreature||!isCreature(sourceCreature))continue;
     const other=seatOfTarget(right)??onField(s,right);
-    if(other!=null)hit(s,sourceCreature,other,Math.max(0,pw(sourceCreature)),p);
+    const x=Math.max(0,pw(sourceCreature));
+    if(other!=null)hit(s,sourceCreature,other,x,p);
+    if(e.selfHit){if(onField(s,sourceCreature.id))hit(s,sourceCreature,sourceCreature,x,p);continue;}
     if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }

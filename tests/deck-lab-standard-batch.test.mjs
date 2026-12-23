@@ -3421,4 +3421,14 @@ for(const alone of [true,false]){
  const hand=x.hand.length;E.cast(s,0,spell.id,'player0');while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand-1+2);assert.ok(x.hand.some(c=>c.name==='Goblin C'));assert.equal(x.graveyard.filter(c=>/Elf B|Bear|Mountain/.test(c.name)).length,3);
 }
+// Self-Destruct: your creature deals its power to another target and to itself. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const big=put(s,0,creature('Big','{3}',3,5)),small=put(s,0,creature('Small','{1}',2,2));
+ const sd=()=>put(s,0,{name:'Self-Destruct',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature you control deals X damage to any other target and X damage to itself, where X is its power.'},'hand');
+ E.cast(s,0,sd().id,[big.id,'player1']);while(s.stack.length)both(s);
+ assert.equal(y.life,17);assert.ok(x.field.some(c=>c.id===big.id));assert.equal(big.damage,3);
+ E.cast(s,0,sd().id,[small.id,'player1']);while(s.stack.length)both(s);
+ assert.equal(y.life,15);assert.ok(!x.field.some(c=>c.id===small.id));
+}
 console.log('deck-lab standard batch ok');
