@@ -3296,4 +3296,12 @@ for(const saddled of [false,true]){
  assert.ok(x.hand.some(c=>c.id==='top3'));
  assert.equal(x.life,saddled?20:17);assert.equal(y.life,saddled?17:20);
 }
+// Koth, the Geomancer: landfall pings each opponent, and adds {R} only for a Mountain. (2026-12-23)
+for(const mountain of [true,false]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ put(s,0,creature('Koth, the Geomancer','{2}{R}',2,4,"Reach\nLandfall — Whenever a land you control enters, Koth deals 1 damage to each opponent. If that land is a Mountain, add {R}.",'Legendary Creature — Human Warrior'));
+ const l=put(s,0,mountain?land('Mountain','Mountain'):land('Forest','Forest'),'hand');
+ x.pool=[];E.land(s,0,l.id);while(s.stack.length)both(s);
+ assert.equal(y.life,19);assert.equal((x.pool||[]).filter(u=>u.cols.includes('R')).length,mountain?1:0);
+}
 console.log('deck-lab standard batch ok');

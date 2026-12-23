@@ -2913,6 +2913,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const prize=/^(.+?)\. If the discarded card wasn['’]t a land card, (.+)$/i.exec(text);if(prize){const base=effects(prize[1]+'.'),reward=effects(prize[2]);if(base&&reward&&!reward.target)return {...base,effects:[...base.effects,{t:'ifCostDiscardNonland',effects:reward.effects}]};}}
   // Caustic Bronco (2026-12-23).
   if(/^Reveal the top card of your library and put it into your hand\. You lose life equal to that card['’]s mana value if CARDNAME isn['’]t saddled\. Otherwise, each opponent loses that much life\.?$/i.test(text))return {target:null,effects:[{t:'broncoReveal'}]};
+  // Koth, the Geomancer: "If that land is a Mountain, add {R}." (2026-12-23)
+  {const landSub=/^(.+?)\. If that land is an? (Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Cave|Town), (.+)$/i.exec(text);if(landSub){const base=effects(landSub[1]+'.'),reward=effects(landSub[3]);if(base&&!base.target&&reward&&!reward.target)return {target:null,effects:[...base.effects,{t:'ifEventLandSub',sub:landSub[2],effects:reward.effects}]};}}
   {const archway=/^Return a land you control to its owner['’]s hand\. If another Desert was returned this way, surveil (\d+)\.?$/i.exec(text);if(archway)return {target:null,effects:[{t:'bounceLand',desertSurveil:Number(archway[1])}]};}
   const discardTail=/^(.+?)\. (You may (?:discard a card|exile a card from your graveyard)\. If you do, .+)$/i.exec(text);
   if(discardTail){
@@ -11565,6 +11567,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='broncoReveal'){const x=s.players[p],top=x.library.shift();if(top){x.hand.push(top);const mv=Number(top.cmc??manaValueOfCost(costOf(top)))||0,me=onField(s,source?.id);log(s,(p?who(s,p)+' reveals ':'You reveal ')+top.name+' and put'+(p?'s':'')+' it into '+(p?'their':'your')+' hand.');
      if(mv>0){if(me?.saddledTurn===s.turn){for(const [q,y] of s.players.entries())if(q!==p&&!y.eliminated)loseLife(s,y,mv);}else loseLife(s,x,mv);}}continue;}
+   if(e.t==='ifEventLandSub'){const l=onField(s,e.landId);if(l?subtype(l,e.sub):new RegExp('\\b'+e.sub+'\\b').test(e.landTypes||'')){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='ifCostDiscardNonland'){if(source?.costDiscardNonland){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='millSeat'){const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated)mill(s,q,e.n);continue;}
    if(e.t==='lifeSeat'){
@@ -13972,7 +13975,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const rules=support(f),bonus=rules.landfall;
    for(const {on,r} of rules.modalHooks||[])if(on==='landfall')trigger(s,p,f,r);
    if(rules.landfallFx)queueRulesTrigger(s,p,f,{text:'Landfall',effects:rules.landfallFx});
-   for(const {on,r} of rules.hooks||[])if(on==='landEntry')queueRulesTrigger(s,p,f,r);
+   for(const {on,r} of rules.hooks||[])if(on==='landEntry')queueRulesTrigger(s,p,f,r.effects.some(e=>e.t==='ifEventLandSub')?{...r,effects:r.effects.map(e=>e.t==='ifEventLandSub'?{...e,landId:c.id,landTypes:c.type_line}:e)}:r);
    if(bonus)queueRulesTrigger(s,p,f,{text:'Landfall',effects:[{t:'pumpOne',id:f.id,entry:f.entrySerial,p:bonus.p,q:bonus.q,kw:[]}]});
   }
  }
