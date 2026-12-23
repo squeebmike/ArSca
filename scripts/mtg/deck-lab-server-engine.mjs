@@ -936,6 +936,8 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^target player draws (a|one|two|three|four|\d+) cards?$/i.exec(t))return {e:{t:'drawTarget',n:num(m[1])},target:'player'};
   if(m=/^(target opponent|each opponent|target player) discards (a|one|two|three|\d+) cards?$/i.exec(t))return {e:{t:'discard',n:num(m[2]),who:/each/i.test(m[1])?'opponents':undefined},target:/^target opponent/i.test(m[1])?'opponent':/^target player/i.test(m[1])?'player':null};
+  // Curse-Marred Demon (2026-12-23); the pick uses the game's fixed-seed shuffle.
+  if(m=/^discard (a|one|two|three|\d+) cards? at random$/i.exec(t))return {e:{t:'randomDiscard',n:num(m[1]),self:true}};
   if(m=/^target opponent discards (a|one|two|three|\d+) cards? at random$/i.exec(t))return {target:'opponent',e:{t:'randomDiscard',n:num(m[1])}};
   if(/^you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead$/i.test(t))
    return {e:{t:'graveCastTurn',spells:true,exile:true}};
@@ -1696,6 +1698,9 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  {const cm=/^Search your library for a card, put it into your hand, shuffle, then (discard a card at random)\.?$/i.exec(text);
+   if(cm){const a=effects('Search your library for a card, put it into your hand, then shuffle.'),b=effects(cm[1][0].toUpperCase()+cm[1].slice(1)+'.');
+    if(a&&b&&!a.target&&!b.target)return {target:null,effects:[...a.effects,...b.effects]};}}
   // Iron Hills Stalwart (2026-12-23).
   if(/^Attach target Equipment you control to (?:up to one )?target creature you control\.?$/i.test(text)){
    const gear=permanentTarget('Equipment you control');
@@ -11764,7 +11769,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.drawSame)for(let k=0;k<handN;k++)draw(s,p);
     continue;
    }
-   if(e.t==='randomDiscard'){if(tp!==null)doDiscard(s,tp,shuffled(s.players[tp].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}
+   if(e.t==='randomDiscard'){if(e.self){doDiscard(s,p,shuffled(s.players[p].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}if(tp!==null)doDiscard(s,tp,shuffled(s.players[tp].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}
    if(e.t==='preventIncomingCombat'){if(t)t.preventIncomingCombat=s.turn;continue;}
    if(e.t==='preventDamage'){
     const recipient=e.who==='you'?s.players[p]:e.who==='source'?onField(s,source.id):tp===null?t:s.players[tp];

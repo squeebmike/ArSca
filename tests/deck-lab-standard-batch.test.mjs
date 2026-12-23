@@ -4109,4 +4109,13 @@ for(const delirium of [false,true]){
  for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='look')E.lookDone(s,0,[a.id,b.id,c.id]);else both(s);}
  assert.ok([a,b,c].every(z=>x.field.includes(z)));
 }
+// Curse-Marred Demon: tutor any card, then discard a card at random. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const prize=put(s,0,creature('Prize','{1}',3,3),'library');for(let i=0;i<3;i++)put(s,0,forest,'library');
+ const d=put(s,0,creature('Curse-Marred Demon','{0}',6,6,'Flying\nWhen this creature enters, search your library for a card, put it into your hand, shuffle, then discard a card at random.','Creature — Demon'),'hand');
+ E.cast(s,0,d.id,null);
+ for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[prize.id]);else both(s);}
+ assert.equal(x.hand.length,0);assert.equal(x.graveyard.length,1);assert.equal(x.graveyard[0],prize);
+}
 console.log('deck-lab standard batch ok');
