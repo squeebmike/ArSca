@@ -2911,6 +2911,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Heated Argument: same shape with "exile a card from your graveyard" as the optional cost. (2026-12-23)
   // Grab the Prize: "If the discarded card wasn't a land card, ..." (2026-12-23)
   {const prize=/^(.+?)\. If the discarded card wasn['’]t a land card, (.+)$/i.exec(text);if(prize){const base=effects(prize[1]+'.'),reward=effects(prize[2]);if(base&&reward&&!reward.target)return {...base,effects:[...base.effects,{t:'ifCostDiscardNonland',effects:reward.effects}]};}}
+  // Caustic Bronco (2026-12-23).
+  if(/^Reveal the top card of your library and put it into your hand\. You lose life equal to that card['’]s mana value if CARDNAME isn['’]t saddled\. Otherwise, each opponent loses that much life\.?$/i.test(text))return {target:null,effects:[{t:'broncoReveal'}]};
   {const archway=/^Return a land you control to its owner['’]s hand\. If another Desert was returned this way, surveil (\d+)\.?$/i.exec(text);if(archway)return {target:null,effects:[{t:'bounceLand',desertSurveil:Number(archway[1])}]};}
   const discardTail=/^(.+?)\. (You may (?:discard a card|exile a card from your graveyard)\. If you do, .+)$/i.exec(text);
   if(discardTail){
@@ -11561,6 +11563,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){s.players[q].poison=(s.players[q].poison||0)+e.n;log(s,s.players[q].name+' gets '+e.n+' poison.');}
     continue;
    }
+   if(e.t==='broncoReveal'){const x=s.players[p],top=x.library.shift();if(top){x.hand.push(top);const mv=Number(top.cmc??manaValueOfCost(costOf(top)))||0,me=onField(s,source?.id);log(s,(p?who(s,p)+' reveals ':'You reveal ')+top.name+' and put'+(p?'s':'')+' it into '+(p?'their':'your')+' hand.');
+     if(mv>0){if(me?.saddledTurn===s.turn){for(const [q,y] of s.players.entries())if(q!==p&&!y.eliminated)loseLife(s,y,mv);}else loseLife(s,x,mv);}}continue;}
    if(e.t==='ifCostDiscardNonland'){if(source?.costDiscardNonland){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='millSeat'){const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated)mill(s,q,e.n);continue;}
    if(e.t==='lifeSeat'){

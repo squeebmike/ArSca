@@ -3285,4 +3285,15 @@ for(const nonland of [true,false]){
  E.cast(s,0,prize.id,null,null,{extra:fodder.id});while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand-2+2);assert.equal(y.life,nonland?18:20);
 }
+// Caustic Bronco: you lose life equal to the revealed card's mana value, or opponents do if it's saddled. (2026-12-23)
+for(const saddled of [false,true]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ const bronco=put(s,0,creature('Caustic Bronco','{1}{B}',2,2,"Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled. Otherwise, each opponent loses that much life.",'Creature — Horse Mount'));
+ x.library.unshift({...creature('Three Drop','{2}{B}',3,3),id:'top3',cmc:3,owner:0});
+ if(saddled)bronco.saddledTurn=s.turn;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bronco.id]);
+ for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.hand.some(c=>c.id==='top3'));
+ assert.equal(x.life,saddled?20:17);assert.equal(y.life,saddled?17:20);
+}
 console.log('deck-lab standard batch ok');
