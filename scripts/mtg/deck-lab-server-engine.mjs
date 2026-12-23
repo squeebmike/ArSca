@@ -1680,6 +1680,8 @@ export function createDeckLabServerEngine(){
   {const rm=/^For each creature your opponents control, create an? (\w+) Role token attached to that creature\.?$/i.exec(text);if(rm)return {target:null,effects:[{t:'roleEachOpp',role:rm[1][0].toUpperCase()+rm[1].slice(1).toLowerCase()}]};}
   // Renet, Temporal Apprentice (2026-12-23).
   if(/^return each other nonland permanent that entered this turn to its owner['’]s hand\.?$/i.test(text))return {target:null,effects:[{t:'bounceEnteredTurn'}]};
+  // Steal the Show: the rummaging player is the caster in practice (2026-12-23).
+  if(/^Target player discards any number of cards, then draws that many cards\.?$/.test(text))return effects('Discard any number of cards, then draw that many cards.');
   // Cease: the second target player is the caster in practice (2026-12-23).
   if(/^Exile up to two target cards from a single graveyard\. Target player gains (\d+) life and draws a card\.?$/.test(text))return effects(text.replace(/Target player gains (\d+) life and draws a card/,'You gain $1 life and draw a card'));
   // Panther Pounce: the caster is the player who investigates (2026-12-23).

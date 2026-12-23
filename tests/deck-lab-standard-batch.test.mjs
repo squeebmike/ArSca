@@ -3481,4 +3481,13 @@ for(const alone of [true,false]){
  const hand=x.hand.length;E.cast(s,0,cease.id,[g1.id,g2.id]);while(s.stack.length)both(s);
  assert.equal(y.graveyard.length,0);assert.equal(x.life,22);assert.equal(x.hand.length,hand);
 }
+// Steal the Show mode: discard any number of cards, then draw that many. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const a=put(s,0,creature('Junk A','{1}',1,1),'hand'),b=put(s,0,creature('Junk B','{1}',1,1),'hand');put(s,0,creature('Keep','{1}',1,1),'hand');
+ const spell=put(s,0,{name:'Steal Mode',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target player discards any number of cards, then draws that many cards.'},'hand');
+ E.cast(s,0,spell.id,null);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending&&s.pending.mode==='discard')E.lookDone(s,0,[a.id,b.id]);else both(s);}
+ assert.equal(x.hand.length,3);assert.ok(x.hand.some(c=>c.name==='Keep'));assert.ok(x.graveyard.some(c=>c.id===a.id)&&x.graveyard.some(c=>c.id===b.id));
+}
 console.log('deck-lab standard batch ok');
