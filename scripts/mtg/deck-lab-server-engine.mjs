@@ -4559,6 +4559,10 @@ export function createDeckLabServerEngine(){
    const r=effects(m[2]);
    if(r)return hook({on:'cycleEvent',scope:m[1]==='you cycle'?'own':m[1].startsWith('an opponent')?'opp':null,r:{...r,text:line}});
   }
+  // Way of the Mind Sculptor (2026-12-23).
+  if(m=/^Whenever you activate a loyalty ability, if you removed (two|three|\d+) or more loyalty counters to activate it, (.+)$/.exec(line)){
+   const r=effects(m[2]);if(r)return hook({on:'loyaltyActivated',minRemoved:num(m[1]),r:{...r,text:line}});
+  }
   if(m=/^Whenever you activate a loyalty ability, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r)return hook({on:'loyaltyActivated',r:{...r,text:line}});
   }
@@ -15213,7 +15217,7 @@ s.thatPlayer=dp;if(s.result)break;
   const evidence=a.evidenceN?(sacId??evidencePlan(s,p,c,a.evidenceN)):null;
   if(a.evidenceN&&!validEvidence(s,p,c,evidence,a.evidenceN))throw Error('Choose valid graveyard cards for Collect Evidence.');
   if('loyalty' in a){c.loyaltyTurn=s.turn;x.loyaltyUsedTurn=s.turn;if(a.loyalty!==null)c.counters={...(c.counters||{}),loyalty:(c.counters?.loyalty||0)+a.loyalty};
-   for(const {f,h} of hooksOf(x,'loyaltyActivated'))queueRulesTrigger(s,p,f,h.r);
+   for(const {f,h} of hooksOf(x,'loyaltyActivated'))if(!h.minRemoved||a.loyalty!==null&&a.loyalty<=-h.minRemoved)queueRulesTrigger(s,p,f,h.r);
    if(a.loyalty>0)for(const {f,h} of hooksOf(x,'loyaltyCountersPut'))queueRulesTrigger(s,p,f,h.r);
    for(const [q,y] of s.players.entries())if(q!==p&&!y.eliminated)for(const {f,h} of hooksOf(y,'oppLoyaltyActivated'))queueRulesTrigger(s,q,f,{...h.r,thatPlayer:p});
    if(a.byHand){s.pending={id:c.id,name:c.name,controller:p,zone:'field',text:a.text.replace(/CARDNAME/g,c.name)};log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+': apply it by hand (adjust loyalty for X), then tap Done.');return;}}

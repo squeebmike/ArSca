@@ -3334,4 +3334,12 @@ for(const kind of ['artifact','token','plain']){
  const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 2 damage to target player.'},'hand');
  E.cast(s,0,zap.id,'player1');while(s.stack.length)both(s);assert.equal(y.life,14);
 }
+// Way of the Mind Sculptor: draw only when a loyalty ability removed two or more counters. (2026-12-23)
+for(const [i,draws] of [[0,0],[1,1]]){
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Way of the Mind Sculptor',type_line:'Legendary Enchantment',mana_cost:'{2}{U}',oracle_text:'Whenever you activate a loyalty ability, if you removed two or more loyalty counters to activate it, draw a card.'});
+ const walker=put(s,0,{name:'Test Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{3}',loyalty:'5',oracle_text:'+1: You gain 1 life.\n−2: You gain 2 life.'},'field',{counters:{loyalty:5}});
+ const hand=x.hand.length;E.activate(s,0,walker.id,i);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand+draws);
+}
 console.log('deck-lab standard batch ok');
