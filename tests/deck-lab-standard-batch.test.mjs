@@ -4150,4 +4150,15 @@ for(const delirium of [false,true]){
   E.cast(s,0,r.id,junk.id,null,{mode:[1]});while(s.stack.length)both(s);
   assert.ok(y.field.includes(junk));assert.equal(x.hand.length,hand+3);}
 }
+// Floodpits Drowner: shuffle itself and a stunned creature into their owners' libraries. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const fd=put(s,0,creature('Floodpits Drowner','{1}{U}',2,1,"Flash\nVigilance\nWhen this creature enters, tap target creature an opponent controls and put a stun counter on it.\n{1}{U}, {T}: Shuffle this creature and target creature with a stun counter on it into their owners' libraries.",'Creature — Merfolk'));
+ for(let i=0;i<2;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+ const plain=put(s,1,creature('Plain','{1}',2,2)),stunned=put(s,1,creature('Stunned','{1}',3,3),'field',{counters:{stun:1}});
+ const idx=E.support(fd).abilities.findIndex(a=>/Shuffle/.test(a.text||''));
+ assert.throws(()=>E.activate(s,0,fd.id,idx,plain.id));
+ E.activate(s,0,fd.id,idx,stunned.id);while(s.stack.length)both(s);
+ assert.ok(!x.field.includes(fd)&&x.library.includes(fd));assert.ok(!y.field.includes(stunned)&&y.library.includes(stunned));
+}
 console.log('deck-lab standard batch ok');

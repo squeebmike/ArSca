@@ -1698,6 +1698,8 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  {const fd=/^Shuffle CARDNAME and target (creature with a stun counter on it) into their owners['’] libraries\.?$/i.exec(text);
+   if(fd){const spec=permanentTarget(fd[1]);if(spec)return {target:spec,effects:[{t:'topLib',shuffle:true},{t:'shuffleSelf'}]};}}
   // Don & Leo, Problem Solvers (2026-12-23).
   if(/^Exile up to one target artifact you control and up to one target creature you control\. Then return them to the battlefield under their owners['’] control\.?$/i.test(text))
    return {target:['?perm-own:artifact','?creature-own'],effects:[{t:'blink',tapped:false,slot:0},{t:'blink',tapped:false,slot:1}]};
@@ -13194,6 +13196,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(let i=0;i<e.n&&!s.result&&!s.players[owner].eliminated;i++)draw(s,owner);
     continue;
    }
+   // Floodpits Drowner: shuffle the source itself too (2026-12-23).
+   if(e.t==='shuffleSelf'){const me=onField(s,source.id);if(me)shufflePermanent(s,me);continue;}
    if(e.t==='topLib'&&t&&isOn(s,t)){if(e.shuffle){shufflePermanent(s,t);continue;}const own=s.players[t.owner??s.players.findIndex(x=>x.field.includes(t))];leaveField(s,t,'library');const lib=own.library;const i=lib.indexOf(t);if(i>0){lib.splice(i,1);lib.unshift(t);}log(s,t.name+' goes on top of its owner’s library.');continue;}
    if(e.t==='grantTempHit'){if(t&&isOn(s,t)){const keep=t.tempHit?.turn===s.turn&&t.tempHit.entry===t.entrySerial?t.tempHit.list:[];t.tempHit={turn:s.turn,entry:t.entrySerial,list:[...keep,e.reward]};}continue;}
    if(e.t==='grantDeathReturn'){if(t&&isOn(s,t))t.deathReturnGrant={turn:s.turn,entry:t.entrySerial,tapped:e.tapped,counter:e.counter,suspect:!!e.suspect};continue;}
