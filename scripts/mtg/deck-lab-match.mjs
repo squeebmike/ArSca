@@ -2915,6 +2915,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Reveal the top card of your library and put it into your hand\. You lose life equal to that card['’]s mana value if CARDNAME isn['’]t saddled\. Otherwise, each opponent loses that much life\.?$/i.test(text))return {target:null,effects:[{t:'broncoReveal'}]};
   // Koth, the Geomancer: "If that land is a Mountain, add {R}." (2026-12-23)
   {const landSub=/^(.+?)\. If that land is an? (Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Cave|Town), (.+)$/i.exec(text);if(landSub){const base=effects(landSub[1]+'.'),reward=effects(landSub[3]);if(base&&!base.target&&reward&&!reward.target)return {target:null,effects:[...base.effects,{t:'ifEventLandSub',sub:landSub[2],effects:reward.effects}]};}}
+  // Elixir (2026-12-23).
+  if(/^Shuffle all nonland cards from your graveyard into your library\. You gain life equal to the number of cards shuffled into your library this way\.?$/i.test(text))return {target:null,effects:[{t:'gyShuffle',nonland:true,gainEach:true}]};
   {const archway=/^Return a land you control to its owner['’]s hand\. If another Desert was returned this way, surveil (\d+)\.?$/i.exec(text);if(archway)return {target:null,effects:[{t:'bounceLand',desertSurveil:Number(archway[1])}]};}
   const discardTail=/^(.+?)\. (You may (?:discard a card|exile a card from your graveyard)\. If you do, .+)$/i.exec(text);
   if(discardTail){
@@ -11505,7 +11507,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='enteringPowerBurn'){const c=s.allyEntering,n=c?Math.max(0,pw(c)):0;if(n)s.players.forEach((x,i)=>{if(i!==p&&!x.eliminated)damagePlayer(s,i,n,c,p);});continue;}
    if(e.t==='damageController'){const n=e.count?countOf(s,s.players[p],e.count,source):e.n;if(tctl>=0&&n>0)damagePlayer(s,tctl,n,source,p);continue;}
    if(e.t==='drawBoth'){for(let k=0;k<e.n;k++)draw(s,p);if(tp!==null&&tp!==p)for(let k=0;k<e.n;k++)draw(s,tp);continue;}
-   if(e.t==='gyShuffle'){const x=s.players[p];x.library=shuffled([...x.library,...x.graveyard.splice(0)],()=>shuffleRandom(s));log(s,(p?who(s,p)+' shuffles their':'You shuffle your')+' graveyard into the library.');continue;}
+   if(e.t==='gyShuffle'){const x=s.players[p];if(e.nonland){const moved=removeFromGraveyard(s,x,x.graveyard.filter(c=>!isLand(c)));x.library=shuffled([...x.library,...moved],()=>shuffleRandom(s));log(s,(p?who(s,p)+' shuffles ':'You shuffle ')+moved.length+' nonland card'+(moved.length===1?'':'s')+' into the library.');if(e.gainEach&&moved.length)gainLife(s,p,moved.length);continue;}x.library=shuffled([...x.library,...x.graveyard.splice(0)],()=>shuffleRandom(s));log(s,(p?who(s,p)+' shuffles their':'You shuffle your')+' graveyard into the library.');continue;}
    if(e.t==='discardHand'){
     const handN=s.players[p].hand.length;
     for(let i=0;i<s.players.length;i++)if(!s.players[i].eliminated&&(e.opponents?i!==p:i===p))doDiscard(s,i,s.players[i].hand.map(c=>c.id));

@@ -3304,4 +3304,14 @@ for(const mountain of [true,false]){
  x.pool=[];E.land(s,0,l.id);while(s.stack.length)both(s);
  assert.equal(y.life,19);assert.equal((x.pool||[]).filter(u=>u.cols.includes('R')).length,mountain?1:0);
 }
+// Elixir: shuffle nonland graveyard cards into the library and gain that much life. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<5;i++)put(s,0,land('Forest','Forest'));
+ const elixir=put(s,0,{name:'Elixir',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:'This artifact enters tapped.\n{5}, {T}, Exile this artifact: Shuffle all nonland cards from your graveyard into your library. You gain life equal to the number of cards shuffled into your library this way.'});
+ put(s,0,creature('Dead A','{1}',1,1),'graveyard');put(s,0,creature('Dead B','{1}',1,1),'graveyard');put(s,0,land('Swamp','Swamp'),'graveyard');
+ const lib=x.library.length;
+ E.activate(s,0,elixir.id,0);while(s.stack.length)both(s);
+ assert.equal(x.life,22);assert.equal(x.library.length,lib+2);assert.equal(x.graveyard.filter(c=>/Land/.test(c.type_line)).length,1);assert.ok(x.exile.some(c=>c.id===elixir.id));
+}
 console.log('deck-lab standard batch ok');
