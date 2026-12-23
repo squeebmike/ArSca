@@ -2559,4 +2559,13 @@ for(const left of [false,true]){
  const p2=put(t2,0,mp,'hand');E.cast(t2,0,p2.id,g1.id);while(t2.stack.length)both(t2);
  assert.ok(![g1,g2].some(c=>t2.players[1].field.includes(c))&&!t2.players[0].field.includes(g3));assert.ok(t2.players[1].field.includes(o));
 }
+// Molten Note: damage equals the total mana spent, then untap your creatures. (2026-12-23)
+{
+ const mn={name:'Note Test',type_line:'Sorcery',mana_cost:'{X}{R}{W}',cmc:2,oracle_text:'Note Test deals damage to target creature equal to the amount of mana spent to cast this spell. Untap all creatures you control.'};auto(mn);
+ const s=table();for(let k=0;k<3;k++)put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const me=put(s,0,creature('Tapped','{1}',1,1)),foe=put(s,1,creature('Foe','{1}',4,4)),foe2=put(s,1,creature('Foe2','{1}',5,5));me.tapped=true;
+ const sp=put(s,0,mn,'hand');E.cast(s,0,sp.id,foe.id,null,{x:2});while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe),'4 mana spent kills a 4/4');assert.equal(me.tapped,false);
+ for(const l of s.players[0].field)l.tapped=false;const sp2=put(s,0,mn,'hand');E.cast(s,0,sp2.id,foe2.id,null,{x:2});while(s.stack.length)both(s);assert.ok(s.players[1].field.includes(foe2),'4 damage does not kill a 5/5');
+}
 console.log('deck-lab standard batch ok');

@@ -2663,6 +2663,9 @@ export function createDeckLabServerEngine(){
   // Phantom Train: "Put a +1/+1 counter on CARDNAME. It becomes a Spirit artifact creature in addition to its other types until end of turn." (2026-12-23)
   {const pt=/^(Put (?:a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME)\. It becomes an? ([A-Z][a-z]+) artifact creature in addition to its other types until end of turn\.?$/.exec(text),r=pt&&effects(pt[1]+'.');
    if(r&&!r.target&&r.effects.length===1)return {target:null,effects:[r.effects[0],{t:'animateLand',p:null,q:null,type:pt[2],colors:[],kw:[],artifact:true}]};}
+  // Molten Note: "CARDNAME deals damage to target creature equal to the amount of mana spent to cast CARDNAME. ..." (2026-12-23)
+  {const mn=/^CARDNAME deals damage to target creature equal to the amount of mana spent to cast CARDNAME\.(?: (.+))?$/.exec(text),r=mn&&effects('CARDNAME deals '+XMARK+' damage to target creature.'+(mn[1]?' '+mn[1]:''));
+   if(r&&r.effects[0]?.t==='damage'&&r.effects[0].n===XMARK)return {...r,effects:[{...r.effects[0],spentX:true},...r.effects.slice(1)]};}
   // Spectacular Pileup: "All creatures and Vehicles lose indestructible until end of turn, then destroy all creatures and Vehicles." (2026-12-23)
   {const sp=/^All (creatures(?: and Vehicles)?) lose indestructible until end of turn, then destroy all \1\.$/.exec(text),r=sp&&effects('Destroy all '+sp[1]+'.');
    if(r&&r.effects.length===1&&r.effects[0].t==='mass')return {target:null,effects:[{...r.effects[0],noIndestructible:true}]};}
@@ -3340,7 +3343,7 @@ export function createDeckLabServerEngine(){
  const SIMPLE_COST=/^(?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRG]|(?:[WUBRG]\/)?[WUBRG]\/P|2\/[WUBRG])\})*$/;
  const XMARK=999999,COUNT=9998,payable=cost=>SIMPLE_COST.test(String(cost).replaceAll('{X}','{0}'));
  const countFields=['n','p','q','unless','counters','maxMV','exactMV','life','mvMax'];
- function xify(list,X){return (list||[]).map(e=>{const o={...e};if(o.effect)o.effect=xify([o.effect],X)[0];if(o.pow2&&o.n===XMARK){o.n=2**Math.min(X,12);delete o.pow2;}for(const k of countFields)if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*(o.halfUp&&k==='n'?Math.ceil(X/2):X);else if(Math.abs(o[k])===2*XMARK)o[k]=Math.sign(o[k])*2*X;if(o.effects)o.effects=xify(o.effects,X);if(o.otherwise)o.otherwise=xify(o.otherwise,X);if(o.counters&&typeof o.counters==='object')o.counters=Object.fromEntries(Object.entries(o.counters).map(([k,n])=>[k,n===XMARK?X:n===2*XMARK?2*X:n]));if(o.reward)o.reward={...o.reward,effects:xify(o.reward.effects,X)};if(o.decline)o.decline=xify(o.decline,X);return o;});}
+ function xify(list,X){return (list||[]).map(e=>{if(e.spentX)return e;const o={...e};if(o.effect)o.effect=xify([o.effect],X)[0];if(o.pow2&&o.n===XMARK){o.n=2**Math.min(X,12);delete o.pow2;}for(const k of countFields)if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*(o.halfUp&&k==='n'?Math.ceil(X/2):X);else if(Math.abs(o[k])===2*XMARK)o[k]=Math.sign(o[k])*2*X;if(o.effects)o.effects=xify(o.effects,X);if(o.otherwise)o.otherwise=xify(o.otherwise,X);if(o.counters&&typeof o.counters==='object')o.counters=Object.fromEntries(Object.entries(o.counters).map(([k,n])=>[k,n===XMARK?X:n===2*XMARK?2*X:n]));if(o.reward)o.reward={...o.reward,effects:xify(o.reward.effects,X)};if(o.decline)o.decline=xify(o.decline,X);return o;});}
  // LORDS / ANTHEMS: "Creatures you control get +1/+1.", "Other Elf creatures you control get +1/+1.", "Other Cats you
  // control get +1/+1.", "Other creatures you control have trample." -> {other, type, p, q, kw}.
  function grantedProgram(text){
@@ -7930,7 +7933,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(bonus&&(bonus.origin==='graveyard'?item.fromGrave:!item.fromHand&&(bonus.origin==='not-hand'||!item.spellCopy)))
     selected=bonus.replace?bonus.effects:[...selected,...bonus.effects];
    if(item.adamant&&prof.adamantEffects)return prof.adamantEffects;
-   const counted=selected.filter(e=>!e.requiresGraveCast||item.fromGrave).map(e=>e.converge?xify([e],item.colorsSpent||0)[0]:e.t==='spreadCounters'&&item.counterAmounts?{...e,amounts:item.counterAmounts}:e);
+   const counted=selected.filter(e=>!e.requiresGraveCast||item.fromGrave).map(e=>e.converge?xify([e],item.colorsSpent||0)[0]:e.spentX?xify([{...e,spentX:false}],item.manaSpent||0)[0]:e.t==='spreadCounters'&&item.counterAmounts?{...e,amounts:item.counterAmounts}:e);
    const base=item.fromGrave?counted.map(e=>e.twiceFromGrave?{...e,count:2}:e.toIfFromGrave?{...e,to:e.toIfFromGrave}:e):counted;
    const extra=item.alt==='prowl'?prof.prowlEffects:item.alt==='surge'?prof.surgeEffects:item.castSubtypePaid&&!item.spellCopy&&prof.castSubtype?[prof.castSubtype.effect]:null;
    return extra?[...base,...extra]:base;
