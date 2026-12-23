@@ -2568,4 +2568,13 @@ for(const left of [false,true]){
  assert.ok(!s.players[1].field.includes(foe),'4 mana spent kills a 4/4');assert.equal(me.tapped,false);
  for(const l of s.players[0].field)l.tapped=false;const sp2=put(s,0,mn,'hand');E.cast(s,0,sp2.id,foe2.id,null,{x:2});while(s.stack.length)both(s);assert.ok(s.players[1].field.includes(foe2),'4 damage does not kill a 5/5');
 }
+// Fanatic of the Harrowing: everyone discards; you draw only if you discarded. (2026-12-23)
+{
+ const fh=creature('Fanatic Test','{0}',2,2,'When Fanatic Test enters, each player discards a card. If you discarded a card this way, draw a card.');auto(fh);
+ const run=withCard=>{const s=table(),x=s.players[0];for(let k=0;k<5;k++)put(s,0,creature('L'+k,'{1}',1,1),'library');put(s,1,creature('Y','{1}',1,1),'hand');
+  if(withCard)put(s,0,creature('H','{1}',1,1),'hand');const sp=put(s,0,fh,'hand');E.cast(s,0,sp.id);
+  for(let i=0;i<10&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,s.pending.controller??0,[s.pending.ids?.[0]].filter(Boolean));else both(s);}
+  return {hand:x.hand.length,foe:s.players[1].hand.length};};
+ assert.deepEqual(run(true),{hand:1,foe:0});assert.deepEqual(run(false),{hand:0,foe:0});
+}
 console.log('deck-lab standard batch ok');

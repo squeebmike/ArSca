@@ -2663,6 +2663,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Phantom Train: "Put a +1/+1 counter on CARDNAME. It becomes a Spirit artifact creature in addition to its other types until end of turn." (2026-12-23)
   {const pt=/^(Put (?:a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME)\. It becomes an? ([A-Z][a-z]+) artifact creature in addition to its other types until end of turn\.?$/.exec(text),r=pt&&effects(pt[1]+'.');
    if(r&&!r.target&&r.effects.length===1)return {target:null,effects:[r.effects[0],{t:'animateLand',p:null,q:null,type:pt[2],colors:[],kw:[],artifact:true}]};}
+  // Fanatic of the Harrowing: "Each player discards a card. If you discarded a card this way, draw a card." (2026-12-23)
+  if(/^[Ee]ach player discards a card\. If you discarded a card this way, draw a card\.$/.test(text))
+   return {target:null,effects:[{t:'markHand'},{t:'discard',n:1,who:'all'},{t:'drawIfMarked',n:1}]};
   // Molten Note: "CARDNAME deals damage to target creature equal to the amount of mana spent to cast CARDNAME. ..." (2026-12-23)
   {const mn=/^CARDNAME deals damage to target creature equal to the amount of mana spent to cast CARDNAME\.(?: (.+))?$/.exec(text),r=mn&&effects('CARDNAME deals '+XMARK+' damage to target creature.'+(mn[1]?' '+mn[1]:''));
    if(r&&r.effects[0]?.t==='damage'&&r.effects[0].n===XMARK)return {...r,effects:[{...r.effects[0],spentX:true},...r.effects.slice(1)]};}
@@ -13099,6 +13102,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }
+   if(e.t==='markHand'){(s.handMark||={})[p]=s.players[p].hand.length>0;continue;}
+   if(e.t==='drawIfMarked'){if(s.handMark?.[p]){s.handMark[p]=false;apply(s,p,source,[{t:'draw',n:e.n},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='destroySameName'){if(t){const nm=permanentName(t),all=s.players.flatMap(y=>y.field.filter(c=>c!==t&&!c.faceDown&&permanentName(c)===nm));destroyPermanent(s,t);for(const c of all)if(isOn(s,c))destroyPermanent(s,c);}continue;}
    if(e.t==='destroyIfBiggest'){if(t&&isCreature(t)&&!s.players.some(y=>y.field.some(c=>c!==t&&isCreature(c)&&pw(c)>pw(t))))destroyPermanent(s,t);continue;}
    if(e.t==='selfHit'){if(t&&isCreature(t)){const own=s.players.findIndex(x=>x.field.includes(t));hit(s,t,t,pw(t)*(e.twiceIfFlying&&has(t,'flying')?2:1),own);}continue;}
