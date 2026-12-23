@@ -2734,4 +2734,11 @@ for(const left of [false,true]){
  c.counterPutTurn=s.turn;o.counterPutTurn=s.turn;E.check(s);assert.ok(E.has(c,'hexproof'));assert.ok(!E.has(o,'hexproof'));
  s.turn++;E.check(s);assert.ok(!E.has(c,'hexproof'));
 }
+// Greed's Gambit: three-part "you X, Y, and Z" triggers. (2026-12-23)
+{
+ const gg={name:'Gambit Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:'When this enchantment enters, you draw three cards, gain 6 life, and create three 2/1 black Bat creature tokens with flying.\nAt the beginning of your end step, you discard a card, lose 2 life, and sacrifice a creature.\nWhen this enchantment leaves the battlefield, you discard three cards, lose 6 life, and sacrifice three creatures.'};auto(gg);
+ const s=table(),x=s.players[0];for(let k=0;k<5;k++)put(s,0,creature('Lib'+k,'{1}',1,1),'library');
+ const life=x.life,h=x.hand.length,sp=put(s,0,gg,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,h+3);assert.equal(x.life,life+6);assert.equal(x.field.filter(c=>/Bat/.test(c.name)).length,3);
+}
 console.log('deck-lab standard batch ok');
