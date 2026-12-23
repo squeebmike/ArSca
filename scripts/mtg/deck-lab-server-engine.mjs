@@ -5049,6 +5049,7 @@ export function createDeckLabServerEngine(){
    }
    if(l==='Nontoken creatures you control have riot.'){extra.grantsRiot=true;return false;}
    if(/^Creature spells you control can['’]t be countered\.$/.test(l)){extra.uncounterableCreatures=true;return false;}
+   if(/^Instant and sorcery spells you control can['’]t be countered\.$/.test(l)){extra.uncounterableSpells=true;return false;}
    if(/^Combat damage can['’]t be prevented\.$/.test(l)){extra.combatUnpreventable=true;return false;}
    if(mm=/^Casualty (\d+)$/.exec(l)){extra.casualty=Number(mm[1]);return false;}
    if(/^Conspire(?:, conspire)*$/i.test(l)){
@@ -10614,7 +10615,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   log(s,(p?who(s,p)+' amasses ':'You amass ')+e.type+'s '+e.n+'.');
  }
  function uncounterable(s,item){
-  return !item.ability&&(item.protectedSpell||s.players[item.controller]?.uncounterableTurn===s.turn||has(item.card,'uncounterable')||s.players[item.controller]?.field.some(f=>has(f,'uncounterable-mine')||support(f).uncounterableCreatures&&isCreature(item.card))||
+  return !item.ability&&(item.protectedSpell||s.players[item.controller]?.uncounterableTurn===s.turn||has(item.card,'uncounterable')||s.players[item.controller]?.field.some(f=>has(f,'uncounterable-mine')||support(f).uncounterableCreatures&&isCreature(item.card)||support(f).uncounterableSpells&&/\b(?:Instant|Sorcery)\b/.test(String(item.card?.type_line||'').split(' // ')[0]))||
    s.players.some(x=>x.field.some(f=>has(f,'uncounterable-all'))));
  }
  function saveCounteredCreature(s,c){

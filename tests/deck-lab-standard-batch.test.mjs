@@ -2259,4 +2259,12 @@ for(const left of [false,true]){
  assert.ok(!E.isCreature?.(clue));E.activate(s,0,m.id,0,clue.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++){if(s.pending&&E.targetDone)E.targetDone(s,0,clue.id);else both(s);}
  const c=s.players[0].field.find(x=>x.id===clue.id);assert.ok(c.animation,'animated');assert.ok(E.has(c,'flying'));
 }
+// Sphinx of the Final Word: "Instant and sorcery spells you control can't be countered." (2026-12-23)
+{
+ const sphinx=creature('Sphinx Test','{0}',5,5,"Flying\nInstant and sorcery spells you control can't be countered.",'Creature — Sphinx');auto(sphinx);
+ const run=withSphinx=>{const s=table(),x=s.players[0];if(withSphinx)put(s,0,sphinx);
+  const study=put(s,0,{name:'Study',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Draw two cards.'},'hand'),no=put(s,1,{name:'No',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Counter target spell.'},'hand');
+  const hand=x.hand.length;E.cast(s,0,study.id);E.pass(s,0);let countered=true;try{E.cast(s,1,no.id,study.id);}catch{countered=false;}while(s.stack.length)both(s);return [x.hand.length-hand,countered];};
+ assert.deepEqual(run(false),[-1,true],'without the Sphinx the sorcery is countered');assert.equal(run(true)[0],1,'with it the sorcery resolves');
+}
 console.log('deck-lab standard batch ok');
