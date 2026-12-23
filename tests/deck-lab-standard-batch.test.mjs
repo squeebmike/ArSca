@@ -2532,4 +2532,12 @@ for(const left of [false,true]){
  const s=table(),m=put(s,0,mm);assert.ok(!E.has(m,'unblockable'));
  const sp=put(s,0,xs,'hand');E.cast(s,0,sp.id,'player1',null,{x:0});while(s.stack.length)both(s);assert.ok(E.has(m,'unblockable'));
 }
+// The Goose Mother: half X Food tokens, rounded up. (2026-12-23)
+{
+ const gm={...creature('Goose Test','{X}{G}{U}',0,0,'Flying\nGoose Test enters with X +1/+1 counters on it.\nWhen Goose Test enters, create half X Food tokens, rounded up.'),cmc:2};auto(gm);
+ const s=table();for(let k=0;k<6;k++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+ put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'});
+ const sp=put(s,0,gm,'hand');E.cast(s,0,sp.id,null,null,{x:3});for(let i=0;i<6&&s.stack.length;i++)both(s);
+ assert.equal(s.players[0].field.filter(c=>c.token&&/Food/.test(c.name)).length,2);
+}
 console.log('deck-lab standard batch ok');

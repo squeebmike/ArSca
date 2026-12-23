@@ -646,6 +646,8 @@ export function createDeckLabServerEngine(){
   if(m=/^CARDNAME becomes an? ([A-Z][a-z]+)$/.exec(t))if(!['Copy'].includes(m[1]))return {e:{t:'gainSubtype',self:true,types:[m[1]]}};
   // Getaway Glamer: "Destroy target creature if no other creature has greater power." (2026-12-23)
   if(/^destroy target creature if no other creature has greater power$/i.test(t))return {target:'creature',e:{t:'destroyIfBiggest'}};
+  // The Goose Mother: "create half X Food tokens, rounded up" (2026-12-23)
+  if(m=/^create half (\d+) (Food|Treasure|Clue) tokens, rounded up$/i.exec(t))if(Number(m[1])===XMARK)return {e:{t:'artifactTokens',n:XMARK,kind:m[2],halfUp:true}};
   if(m=/^each opponent blights (\d+)$/i.exec(t))return {e:{t:'opponentsDo',effect:{t:'blight',n:Number(m[1])}}};
   if(m=/^target opponent blights (\d+)$/i.exec(t))return {target:'opponent',e:{t:'targetDoes',effect:{t:'blight',n:Number(m[1])}}};
   if(/^double your life total$/i.test(t))return {e:{t:'doubleLife'}};
@@ -3329,7 +3331,7 @@ export function createDeckLabServerEngine(){
  const SIMPLE_COST=/^(?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRG]|(?:[WUBRG]\/)?[WUBRG]\/P|2\/[WUBRG])\})*$/;
  const XMARK=999999,COUNT=9998,payable=cost=>SIMPLE_COST.test(String(cost).replaceAll('{X}','{0}'));
  const countFields=['n','p','q','unless','counters','maxMV','exactMV','life','mvMax'];
- function xify(list,X){return (list||[]).map(e=>{const o={...e};if(o.effect)o.effect=xify([o.effect],X)[0];if(o.pow2&&o.n===XMARK){o.n=2**Math.min(X,12);delete o.pow2;}for(const k of countFields)if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*X;else if(Math.abs(o[k])===2*XMARK)o[k]=Math.sign(o[k])*2*X;if(o.effects)o.effects=xify(o.effects,X);if(o.otherwise)o.otherwise=xify(o.otherwise,X);if(o.counters&&typeof o.counters==='object')o.counters=Object.fromEntries(Object.entries(o.counters).map(([k,n])=>[k,n===XMARK?X:n===2*XMARK?2*X:n]));if(o.reward)o.reward={...o.reward,effects:xify(o.reward.effects,X)};if(o.decline)o.decline=xify(o.decline,X);return o;});}
+ function xify(list,X){return (list||[]).map(e=>{const o={...e};if(o.effect)o.effect=xify([o.effect],X)[0];if(o.pow2&&o.n===XMARK){o.n=2**Math.min(X,12);delete o.pow2;}for(const k of countFields)if(Math.abs(o[k])===XMARK)o[k]=Math.sign(o[k])*(o.halfUp&&k==='n'?Math.ceil(X/2):X);else if(Math.abs(o[k])===2*XMARK)o[k]=Math.sign(o[k])*2*X;if(o.effects)o.effects=xify(o.effects,X);if(o.otherwise)o.otherwise=xify(o.otherwise,X);if(o.counters&&typeof o.counters==='object')o.counters=Object.fromEntries(Object.entries(o.counters).map(([k,n])=>[k,n===XMARK?X:n===2*XMARK?2*X:n]));if(o.reward)o.reward={...o.reward,effects:xify(o.reward.effects,X)};if(o.decline)o.decline=xify(o.decline,X);return o;});}
  // LORDS / ANTHEMS: "Creatures you control get +1/+1.", "Other Elf creatures you control get +1/+1.", "Other Cats you
  // control get +1/+1.", "Other creatures you control have trample." -> {other, type, p, q, kw}.
  function grantedProgram(text){
