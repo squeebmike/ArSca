@@ -5326,6 +5326,10 @@ export function createDeckLabServerEngine(){
     const r=effects(mm[1].replace(/^it deals /i,'CARDNAME deals '));
     if(r){extra.surgeArrival={...r,text:l};return false;}
    }
+   // Leonardo, Leader in Blue (2026-12-23).
+   if(mm=/^When CARDNAME enters(?: the battlefield)?, if (?:its|CARDNAME['’]s) sneak cost was paid, (.+)$/.exec(l)){
+    const r=effects(mm[1]);if(r){extra.sneakEntry={...r,text:l};return false;}
+   }
    if(mm=/^When CARDNAME enters(?: the battlefield)?, if (?:its|CARDNAME['’]s) prowl cost was paid, (.+)$/.exec(l)){
     const r=effects(mm[1]);if(r){extra.prowlEntry={...r,text:l};return false;}
    }
@@ -14638,6 +14642,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(item.adamant&&prof.adamantArrival)queueRulesTrigger(s,p,c,prof.adamantArrival);
    if(item.alt==='surge'&&prof.surgeArrival)queueRulesTrigger(s,p,c,prof.surgeArrival);
    if(item.alt==='prowl'&&prof.prowlEntry)queueRulesTrigger(s,p,c,prof.prowlEntry);
+   if(item.sneakCombat&&prof.sneakEntry)queueRulesTrigger(s,p,c,prof.sneakEntry);
    if(item.alt==='blitz')(s.departures||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),
     id:c.id,entry:c.entrySerial,zone:'graveyard',controllerOnly:true});
    if(item.alt==='evoke')queueRulesTrigger(s,p,c,{text:'Evoke — sacrifice this permanent.',effects:[{t:'depart',zone:'graveyard',entry:c.entrySerial}]});

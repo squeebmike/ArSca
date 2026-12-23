@@ -3569,4 +3569,14 @@ for(const cost of [0,4,8]){
  E.cast(s,0,sp.id,null);while(s.stack.length)both(s);
  assert.equal(E.pw(hero),3);
 }
+// Leonardo, Leader in Blue: +2/+0 to your creatures only when his sneak cost was paid. (2026-12-23)
+for(const sneaked of [true,false]){
+ const s=table(),x=s.players[0];
+ const scout=put(s,0,creature('Scout','{1}',1,1)),other=put(s,0,creature('Other','{1}',2,2));
+ const leo=put(s,0,{...creature('Leonardo, Leader in Blue','{0}',2,2,'Sneak {0}\nWhen Leonardo, Leader in Blue enters, if his sneak cost was paid, creatures you control get +2/+0 until end of turn.','Legendary Creature — Mutant Ninja Turtle'),keywords:['Sneak']},'hand');
+ if(sneaked){s.attackers=[scout.id];s.defOf={[scout.id]:1};s.blocks={};s.phase='block-priority';E.cast(s,0,leo.id,null,null,{sneak:scout.id});}
+ else E.cast(s,0,leo.id,null);
+ while(s.stack.length)both(s);
+ assert.equal(E.pw(other),sneaked?4:2);
+}
 console.log('deck-lab standard batch ok');
