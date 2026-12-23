@@ -3579,4 +3579,15 @@ for(const sneaked of [true,false]){
  while(s.stack.length)both(s);
  assert.equal(E.pw(other),sneaked?4:2);
 }
+// The Last Ronin's Technique: sneak makes the three Spirits enter tapped and attacking. (2026-12-23)
+for(const sneaked of [true,false]){
+ const s=table(),x=s.players[0];
+ const scout=put(s,0,creature('Scout','{1}',1,1));
+ const tech=put(s,0,{name:"The Last Ronin's Technique",type_line:'Instant',mana_cost:'{0}',keywords:['Sneak'],oracle_text:"Sneak {0} (You may cast this spell for {0} if you also return an unblocked attacker you control to hand during the declare blockers step.)\nCreate three 1/1 white Ninja Turtle Spirit creature tokens. If this spell's sneak cost was paid, they enter tapped and attacking."},'hand');
+ if(sneaked){s.attackers=[scout.id];s.defOf={[scout.id]:1};s.blocks={};s.phase='block-priority';E.cast(s,0,tech.id,null,null,{sneak:scout.id});}
+ else E.cast(s,0,tech.id,null);
+ while(s.stack.length)both(s);
+ const toks=x.field.filter(c=>c.token);assert.equal(toks.length,3);
+ assert.equal(toks.filter(c=>c.tapped&&s.attackers.includes(c.id)).length,sneaked?3:0);
+}
 console.log('deck-lab standard batch ok');

@@ -6698,6 +6698,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(r&&bonus&&!bonus.target)return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,...r,beheldEffects:[...r.effects,...bonus.effects]};
     if(r&&counter&&r.effects.length===1&&r.effects[0].t==='counter')return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,...r,beheldEffects:[{...r.effects[0],unless:Number(counter[1])}]};
    }
+   // The Last Ronin's Technique: sneak makes the created tokens enter tapped and attacking (2026-12-23).
+   const sneakTok=/^(Create [^.]+ tokens?)\. If (?:CARDNAME['’]s|this spell['’]s) sneak cost was paid, (?:they|it) enters? tapped and attacking\.$/.exec(all2);
+   if(extra.sneak&&sneakTok){
+    const base=effects(sneakTok[1]+'.'),attacking=effects(sneakTok[1]+' that are tapped and attacking.');
+    if(base&&attacking&&!base.target&&!attacking.target)return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,...base,sneakEffects:attacking.effects};
+   }
    const surge=/^(.+?) If CARDNAME['’]s surge cost was paid, (.+)$/.exec(all2);
    if(extra.surge&&surge){
     const base=effects(surge[1]),bonus=effects(surge[2]);
@@ -8271,6 +8277,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(item.adamant&&prof.adamantEffects)return prof.adamantEffects;
    const counted=selected.filter(e=>!e.requiresGraveCast||item.fromGrave).map(e=>e.converge?xify([e],item.colorsSpent||0)[0]:e.spentX?xify([{...e,spentX:false}],item.manaSpent||0)[0]:e.t==='spreadCounters'&&item.counterAmounts?{...e,amounts:item.counterAmounts}:e);
    const base=item.fromGrave?counted.map(e=>e.twiceFromGrave?{...e,count:2}:e.toIfFromGrave?{...e,to:e.toIfFromGrave}:e):counted;
+   if(item.sneakCombat&&prof.sneakEffects)return prof.sneakEffects;
    const extra=item.alt==='prowl'?prof.prowlEffects:item.alt==='surge'?prof.surgeEffects:item.castSubtypePaid&&!item.spellCopy&&prof.castSubtype?[prof.castSubtype.effect]:null;
    return extra?[...base,...extra]:base;
   }
