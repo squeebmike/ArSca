@@ -4232,6 +4232,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^As CARDNAME enters(?: the battlefield)?, choose a creature type\.$/.test(line)){out.chooseType=true;return true;}
   if(/^CARDNAME is the chosen type in addition to its other types\.$/.test(line)){out.chosenSelf=true;return true;}
   if(/^Lands you control have "\{T\}: Add one mana of any color\."$/.test(line)){out.lantern=true;return true;}
+  // Great Divide Guide: 'Each land and Ally you control has "{T}: Add one mana of any color."' (2026-12-23)
+  if(m=/^Each land and ([A-Z][a-z]+) you control has "\{T\}: Add one mana of any color\."$/.exec(line)){if(out.rite)return false;out.lantern=true;out.rite={tribe:m[1]};return true;}
   if(/^Each other creature you control of the chosen type enters(?: the battlefield)? with an additional \+1\/\+1 counter on it\.$/.test(line)){out.mimic=true;return true;}
   if(m=/^(Other c|C)reatures you control of the chosen type get \+(\d+)\/\+(\d+)\.$/.exec(line)){out.lords.push({other:m[1]==='Other c',type:'*chosen',p:Number(m[2]),q:Number(m[3]),kw:[]});return true;}
   if(/^Whenever you cast a creature spell of the chosen type, draw a card\.$/.test(line)){out.onCast={kind:'creature',chosen:true,effects:[{t:'draw',n:1}],target:null,text:line};return true;}
@@ -7968,7 +7970,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(abilities.length)for(const c of x.field)if(isWalker(c))c.walkerGrants=abilities;
   }
   const globalLords=s.players.flatMap(x=>x.field.flatMap(c=>(support(c).lords||[]).filter(L=>L.all||L.opponents).map(L=>[c,L])));
-  for(const x of s.players){condCheck(x.field,x.graveyard);{const rites=x.field.map(f=>support(f).rite).filter(Boolean),rite=rites.includes(true);for(const c of x.field)c.rite=(rite||rites.length>0&&!!c.token)&&isCreature(c);}{const gm=x.field.flatMap(f=>support(f).grantMana||[]);for(const c of x.field){const cols=gm.filter(g=>g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)).map(g=>g.col);if(cols.length)c.grantCols=cols;else delete c.grantCols;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
+  for(const x of s.players){condCheck(x.field,x.graveyard);{const rites=x.field.map(f=>support(f).rite).filter(Boolean),rite=rites.includes(true);for(const c of x.field)c.rite=(rite||rites.includes('tokens')&&!!c.token||rites.some(r=>r.tribe&&subtype(c,r.tribe)))&&isCreature(c);}{const gm=x.field.flatMap(f=>support(f).grantMana||[]);for(const c of x.field){const cols=gm.filter(g=>g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)).map(g=>g.col);if(cols.length)c.grantCols=cols;else delete c.grantCols;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
    const emblemPower=(x.emblems||[]).reduce((sum,e)=>sum+(e.power||0),0),emblemToughness=(x.emblems||[]).reduce((sum,e)=>sum+(e.toughness||0),0);
    for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[])];
    for(const boost of c.attachmentBoosts||[]){p+=boost.p;q+=boost.q;}

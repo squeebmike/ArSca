@@ -2848,4 +2848,11 @@ for(const left of [false,true]){
  const tok=trips.find(c=>c.token);const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 5 damage to target creature.'},'hand');E.cast(s,0,zap.id,tok.id);while(s.stack.length)both(s);
  const left=x.field.filter(c=>c.name==='Triplets Test');assert.equal(left.length,2);assert.ok(left.every(c=>c.counters?.['+1/+1']===3));
 }
+// Great Divide Guide: lands and Allies tap for any color. (2026-12-23)
+{
+ const gd=creature('Guide Test','{0}',2,3,'Each land and Ally you control has "{T}: Add one mana of any color."','Creature — Human Scout Ally');auto(gd);
+ const s=table(),x=s.players[0],g=put(s,0,gd),ally=put(s,0,creature('Pal','{1}',1,1,'','Creature — Human Ally')),bear=put(s,0,creature('Bear','{1}',2,2,'','Creature — Bear'));
+ const w=put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});ally.sick=false;bear.sick=false;E.check(s);
+ assert.ok(E.manaColors(w).includes('U'));assert.ok(E.manaColors(ally).includes('B'));assert.equal(E.manaColors(bear).length,0);
+}
 console.log('deck-lab standard batch ok');
