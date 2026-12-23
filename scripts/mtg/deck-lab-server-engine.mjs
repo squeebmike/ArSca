@@ -1236,6 +1236,8 @@ export function createDeckLabServerEngine(){
    return {e:{t:'returnTransformed',owner:/owner/i.test(t)}};
   // Dominant Sagas (Jill, Dion, ...): "Exile CARDNAME, then return it to the battlefield (front face up)." (2026-12-23)
   if(/^exile CARDNAME, then return it to the battlefield\s*(?:\(front face up\))?\s*$/i.test(t))return {e:{t:'returnTransformed',front:true}};
+  // Ifrit, Warden of Inferno (2026-12-23).
+  if(m=/^if CARDNAME has (two|three|four|\d+) or more lore counters on it, exile it, then return it to the battlefield\s*(?:\(front face up\))?\s*$/i.exec(t))return {e:{t:'returnTransformed',front:true,minLore:num(m[1])}};
   if(/^return CARDNAME to its owner['’]s hand$/i.test(t))return {e:{t:'bounceSelf'}};
   if(/^proliferate$/i.test(t))return {e:{t:'proliferate'}};
   if(/^proliferate X times, where X is the number of planeswalker types among planeswalkers you control$/i.test(t))
@@ -13529,6 +13531,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='returnTransformed'){
     const c=onField(s,source.id);
     if(!c||e.entry!=null&&c.entrySerial!==e.entry)continue;
+    if(e.minLore&&(c.counters?.lore||0)<e.minLore)continue;
     const owner=s.players[c.owner??p];leaveField(s,c,'exile',true);
     const i=owner.exile.indexOf(c);
     if(i>=0&&e.front){

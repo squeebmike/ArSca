@@ -4334,4 +4334,18 @@ for(const delirium of [false,true]){
  const back=x.field.find(c=>c.id===jill.id);
  assert.ok(back);assert.ok(!back.face);assert.ok(land.tapped);
 }
+// Ifrit, Warden of Inferno II, III: add {R}{R}{R}{R}; with three or more lore counters it returns front face up. (2026-12-23)
+{
+ const run=lore=>{const s=table(),x=s.players[0];
+  for(let i=0;i<6;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+  const clive=put(s,0,{name:"Clive, Ifrit's Dominant // Ifrit, Warden of Inferno",layout:'transform',type_line:'Legendary Creature — Human Noble Warrior // Legendary Enchantment Creature — Saga Demon',mana_cost:'{4}{R}',power:'5',toughness:'5',card_faces:[
+   {name:"Clive, Ifrit's Dominant",type_line:'Legendary Creature — Human Noble Warrior',mana_cost:'{4}{R}',power:'5',toughness:'5',oracle_text:"{4}{R}{R}, {T}: Exile Clive, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery."},
+   {name:'Ifrit, Warden of Inferno',type_line:'Legendary Enchantment Creature — Saga Demon',mana_cost:'',power:'9',toughness:'9',oracle_text:'(As this Saga enters and after your draw step, add a lore counter.)\nI — Lunge — Ifrit fights up to one other target creature.\nII, III — Brimstone — Add {R}{R}{R}{R}. If Ifrit has three or more lore counters on it, exile it, then return it to the battlefield (front face up).'}]});
+  clive.face=1;clive.counters={lore};
+  for(let k=0;k<200&&!(s.turn===3&&/main/.test(s.phase)&&!s.stack.length&&!s.pending);k++){
+   if(s.pending?.kind==='target')E.targetDone(s,s.pending.controller??0,s.pending.ids[0]);else if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);}
+  return x.field.find(c=>c.id===clive.id);};
+ const stays=run(1);assert.equal(stays?.face,1);
+ const back=run(2);assert.ok(back&&!back.face);
+}
 console.log('deck-lab standard batch ok');
