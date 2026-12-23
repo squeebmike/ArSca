@@ -96,7 +96,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     counterCost:{n,kind:counterCost[4],team:counterCost[5]==='CARDNAME'?null:counterCost[5].includes('artifact')?'artifact':'creature',
      same:/^an? /.test(counterCost[5])},...r};
   }
-  const remove=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Remove (a|one|two|three|four|\\d+) (\\+1/\\+1|-1/-1|[a-z][a-z -]*?) counters? from CARDNAME: (.+)$').exec(line);
+  const remove=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Remove (a|one|two|three|four|five|six|\\d+) (\\+1/\\+1|-1/-1|[a-z][a-z -]*?) counters? from CARDNAME: (.+)$').exec(line);
   if(remove){
    const r=effects(remove[5].replace(/^It (gets|deals) /,'CARDNAME $1 '));
    if(r)return {cond:requirement||null,sorcery,cost:remove[1]||'',tap:!!remove[2],
@@ -4559,6 +4559,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever you attack with creatures with total power (\d+) or greater for the first time each turn, untap all attacking creatures\. After this phase, there is an additional combat phase\.$/.exec(line))
    return hook({on:'attackWatch',spec:{owner:'own',parts:[{type:'creature'}]},group:true,totalPower:Number(m[1]),onceEachTurn:true,
     r:{text:line,effects:[{t:'untapCurrentAttackers'},{t:'extraCombat',n:1}]}});
+  // Ramos, Dragon Engine: "Whenever you cast a spell, put a +1/+1 counter on CARDNAME for each of that spell's colors." (2026-12-23)
+  if(/^Whenever you cast a spell, put a \+1\/\+1 counter on CARDNAME for each of that spell['’]s colors\.$/.test(line)){out.onCast={kind:'any',perColor:true,effects:[{t:'counters',n:1,self:true}],target:null,text:line};return true;}
   // Aurelia, the Law Above: "Whenever a player attacks with three or more creatures, ..." (2026-12-23)
   if(m=/^Whenever a player attacks with (\w+) or more creatures, (.+)$/.exec(line)){
    const n=num(m[1]),r=Number.isFinite(n)&&eventEffects(m[2]);
@@ -9432,7 +9434,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(mine.length)for(const {f,h} of hooksOf(s.players[p],'castTargetsAlly'))queueRulesTrigger(s,p,f,h.r);}
   if(/\{X\}/.test(costOf(c)))for(const {f,h} of hooksOf(x,'castXLook'))
    queueRulesTrigger(s,p,f,{...h.r,effects:h.r.effects.map(e=>({...e,n:X}))});
-  for(const f of x.field.slice()){const oc=support(f).onCast;if(oc&&castMatches(oc.kind,c,kicked)&&!(oc.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))){log(s,f.name+' triggers.');if(oc.target)trigger(s,p,f,oc);else for(let k=extraTriggers(s,p,f,oc);k>=0;k--)apply(s,p,f,oc.effects,null);}}
+  for(const f of x.field.slice()){const oc=support(f).onCast;if(oc&&castMatches(oc.kind,c,kicked)&&!(oc.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))){log(s,f.name+' triggers.');if(oc.target)trigger(s,p,f,oc);else{const cols=oc.perColor?new Set([...(c.colors||[]),...[...String(costOf(c)||'').matchAll(/\{([WUBRG])(?:\/[WUBRGP])?\}/g)].map(m=>m[1])]).size:1;if(cols)for(let k=extraTriggers(s,p,f,oc);k>=0;k--)apply(s,p,f,oc.perColor?oc.effects.map(e=>({...e,n:(e.n||1)*cols})):oc.effects,null);}}}
   // Prowess: each noncreature spell gives +1/+1 until end of turn.
   if(!isCreature(c))for(const f of x.field)if(has(f,'prowess')){f.boost=(f.boost||0)+1;log(s,f.name+' gets +1/+1 (prowess).');}
   flushTapTriggers(s);

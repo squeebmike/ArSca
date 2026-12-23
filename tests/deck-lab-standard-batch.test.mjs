@@ -2704,4 +2704,13 @@ for(const left of [false,true]){
  const h=x.hand.length,life=x.life,ylife=y.life;while(s.phase!=='attack')both(s);E.attack(s,0,team.map(c=>c.id));while(s.stack.length)both(s);
  assert.equal(x.hand.length,h+1);assert.equal(x.life,life+3);assert.equal(y.life,ylife-3);
 }
+// Ramos, Dragon Engine: a counter per color of each spell you cast. (2026-12-23)
+{
+ const ra=creature('Ramos Test','{0}',4,4,'Whenever you cast a spell, put a +1/+1 counter on Ramos Test for each of that spell\'s colors.\nRemove five +1/+1 counters from Ramos Test: Add {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}. Activate only once each turn.');auto(ra);
+ const gold={name:'Gold Peek',type_line:'Instant',mana_cost:'{0}',cmc:0,colors:['U','R'],oracle_text:'Draw a card.'};auto(gold);
+ const grey={name:'Grey Peek',type_line:'Instant',mana_cost:'{0}',cmc:0,colors:[],oracle_text:'Draw a card.'};auto(grey);
+ const s=table(),x=s.players[0];for(let k=0;k<3;k++)put(s,0,creature('Lib'+k,'{1}',1,1),'library');const r=put(s,0,ra);
+ E.cast(s,0,put(s,0,gold,'hand').id);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(r),6);
+ E.cast(s,0,put(s,0,grey,'hand').id);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(r),6);
+}
 console.log('deck-lab standard batch ok');
