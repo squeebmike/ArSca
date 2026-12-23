@@ -2748,4 +2748,13 @@ for(const left of [false,true]){
  const sp=put(s,0,bt,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  const f=x.field.find(c=>c.name==='Forest');assert.ok(f&&f.tapped);assert.equal(x.graveyard.length,2);
 }
+// Armored Kincaller: reveal a Dinosaur or control another Dinosaur to gain 3 life. (2026-12-23)
+{
+ const ak=creature('Kincaller Test','{0}',3,3,'When this creature enters, you may reveal a Dinosaur card from your hand. If you do or if you control another Dinosaur, you gain 3 life.','Creature — Dinosaur');auto(ak);
+ const run=(setup)=>{const s=table(),x=s.players[0];setup(s);const life=x.life,sp=put(s,0,ak,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);return x.life-life;};
+ assert.equal(run(()=>{}),0);
+ assert.equal(run(s=>put(s,0,creature('Rex','{5}',5,5,'','Creature — Dinosaur'),'hand')),3);
+ assert.equal(run(s=>put(s,0,creature('Rex','{5}',5,5,'','Creature — Dinosaur'))),3);
+ assert.equal(run(s=>put(s,1,creature('Rex','{5}',5,5,'','Creature — Dinosaur'))),0);
+}
 console.log('deck-lab standard batch ok');

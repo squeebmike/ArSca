@@ -3569,6 +3569,7 @@ export function createDeckLabServerEngine(){
    const filter=permanentTarget(m[1]);if(filter)return {kind:'controlWithCounter',spec:JSON.parse(filter.slice(12)),
     other:/^you control another /i.test(text),key:m[2].toLowerCase()};
   }
+  if(m=/^you can reveal or control another ([A-Z][a-z]+)$/i.exec(text))return {kind:'revealOrControl',type:m[1]};
   if(m=/^you have at least (\w+) life more than your starting life total$/i.exec(text)){const n=num(m[1]);if(Number.isFinite(n))return {kind:'lifeAboveStart',n};}
   if(m=/^you have (\w+) or (more|less|fewer) life$/i.exec(text)){
    const n=num(m[1]);if(Number.isFinite(n))return {kind:'lifeLimit',n,minimum:m[2].toLowerCase()==='more'};
@@ -4889,6 +4890,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/, mill (two|three|four) cards, then return a land card from your graveyard to the battlefield tapped\./g,', mill $1 cards. Then return a land card from your graveyard to the battlefield tapped.');
   // Wall Crawl: "create a ... token with reach, then you gain 1 life for each Spider you control." (2026-12-23)
   text=text.replace(/^(When CARDNAME enters, create an? [^,\n]+? creature token(?: with [a-z ]+)?), then (you gain 1 life for each [A-Z][a-z]+ you control)\.$/m,'$1. Then $2.');
+  // Armored Kincaller: "you may reveal a Dinosaur card from your hand. If you do or if you control another Dinosaur, you gain 3 life." (2026-12-23)
+  text=text.replace(/, you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do or if you control another \1, (you gain \d+ life)\./g,', $2 if you can reveal or control another $1.');
   // Greed's Gambit: "you draw three cards, gain 6 life, and create ..." / "you discard a card, lose 2 life, and sacrifice a creature." (2026-12-23)
   text=text.replace(/^((?:When|Whenever|At) [^,\n]+), you ((?:draw|discard) [^,.\n]+), ((?:gain|lose) \d+ life), and ((?:create|sacrifice) [^.\n]+)\.$/gm,(_,lead,a,b,c)=>{
    const sac=/^sacrifice (two|three|four) creatures$/.exec(c),n={two:2,three:3,four:4}[sac?.[1]];
@@ -13483,6 +13486,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'opponentDiscard': return s.players.some(y=>y!==x&&!y.eliminated&&y.discardedTurn===s.turn);
    case 'opponentMonarch': return s.players.some(y=>y!==x&&y.monarch&&!y.eliminated);
    case 'lifeLimit': return cond.minimum?x.life>=cond.n:x.life<=cond.n;
+   case 'revealOrControl': return x.hand.some(c=>subtype(c,cond.type))||x.field.some(f=>f.id!==source?.id&&isCreature(f)&&subtype(f,cond.type));
    case 'lifeAboveStart': return x.life>=(FORMATS[s.format]?.life||20)+cond.n;
    case 'thatHandMax': return !!s.players[that]&&!s.players[that].eliminated&&s.players[that].hand.length<=cond.n;
    case 'handLimit': return cond.anyPlayer?s.players.some(y=>!y.eliminated&&y.hand.length<=cond.n):
