@@ -2832,4 +2832,12 @@ for(const left of [false,true]){
  const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to target creature.'},'hand');E.cast(s,0,zap.id,w.id);while(s.stack.length)both(s);
  assert.ok(s.players[0].field.includes(w));assert.equal(w.damage,2);
 }
+// Wall Crawl: Spider token, gain per Spider, Spiders +1/+1 and evade defenders. (2026-12-23)
+{
+ const wc={name:'Crawl Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:"When this enchantment enters, create a 2/1 green Spider creature token with reach, then you gain 1 life for each Spider you control.\nSpiders you control get +1/+1 and can't be blocked by creatures with defender."};auto(wc);
+ const s=table(),x=s.players[0],life=x.life;put(s,0,creature('Webber','{1}',1,1,'','Creature — Spider'));const sp=put(s,0,wc,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.life,life+2);const tok=x.field.find(c=>c.token&&/Spider/.test(c.type_line));assert.equal(E.pw(tok),3);assert.ok(E.has(tok,'evade-defender'));
+ const wall=put(s,1,creature('Wall','{1}',0,4,'Defender','Creature — Wall'));tok.sick=false;s.phase='attack';E.attack(s,0,[tok.id]);for(let i=0;i<4&&s.phase!=='block';i++)both(s);assert.equal(s.phase,'block');
+ assert.throws(()=>E.block(s,1,{[tok.id]:[wall.id]}),/block|Block/);const bear=put(s,1,creature('Bear','{1}',2,2));E.block(s,1,{[tok.id]:[bear.id]});
+}
 console.log('deck-lab standard batch ok');
