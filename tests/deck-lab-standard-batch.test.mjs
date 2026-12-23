@@ -2169,4 +2169,10 @@ for(const left of [false,true]){
  const spell=put(s,0,creature('Rainbow','{W}{U}{B}{R}',4,4),'hand');E.cast(s,0,spell.id);both(s);
  assert.ok(x.field.includes(spell),'four wastes plus the building make all four colors');
 }
+// Mardu Monument: "Create three 1/1 red Warrior creature tokens. They gain menace and haste until end of turn." (2026-12-23)
+{
+ const mon={name:'Monument Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{0}, {T}, Sacrifice CARDNAME: Create three 1/1 red Warrior creature tokens. They gain menace and haste until end of turn.'};auto(mon);
+ const s=table(),x=s.players[0],m=put(s,0,mon);E.activate(s,0,m.id,0);while(s.stack.length)both(s);
+ const w=x.field.filter(c=>c.token);assert.equal(w.length,3);assert.ok(w.every(c=>E.has(c,'menace')&&E.has(c,'haste')),'menace and haste this turn');
+}
 console.log('deck-lab standard batch ok');

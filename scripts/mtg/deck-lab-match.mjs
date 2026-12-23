@@ -2598,6 +2598,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Geier Reach Sanitarium, Castle Locthwain (2026-12-21).
   if(/^Each player draws a card, then discards a card\.?$/i.test(text))return {target:null,effects:[{t:'drawEach',n:1},{t:'discard',n:1,who:'all'}]};
   if(/^Draw a card, then you lose life equal to the number of cards in your hand\.?$/i.test(text))return {target:null,effects:[{t:'draw',n:1},{t:'loseHand'}]};
+  // "Create three 1/1 red Warrior creature tokens. They gain menace and haste until end of turn." (Mardu Monument, 2026-12-23)
+  {const tg=/^(Create [^.]+? tokens?(?: with [^."]+)?)\. (?:They|It|That token|Those tokens) gains? ([a-z ,]+?) until end of turn\.?$/i.exec(text);
+   const r=tg&&effects(tg[1]+'.'),kw=tg&&kwList(tg[2]);
+   if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens'&&kw?.length)return {target:null,effects:[{...r.effects[0],eotKw:kw}]};}
   const oneColorMana=/^Add (two|three|four|five|\d+) mana of any one color\.?$/i.exec(text);
   if(oneColorMana)return {target:null,effects:[{t:'addCount',chooseAmount:num(oneColorMana[1])}]};
   // "{4}, {T}: Add four mana in any combination of colors." (Baxter Building, 2026-12-23)
@@ -13023,7 +13027,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='gain')gainLife(s,p,e.n);
    else if(e.t==='drain'&&e.who==='target'){if(tp!==null)loseLife(s,s.players[tp],e.half?roundHalf(s.players[tp].life,e.half):e.n);}
    else if(e.t==='drain')each(x=>loseLife(s,x,e.n));
-   else if(e.t==='tokens'){const n=e.n*tokenMult(s.players[p].field,isCreature(tokenCard(e))),size=s.players[p].hand.length,token=e.handSize?{...e,p:size,q:size}:e,event=s.arrivalEvent=(s.arrivalEvent||0)+1,created=[];for(let i=0;i<n;i++){const tk=makeToken(s,p,token);tk.tapped=!!e.tapped;if(e.suspected)tk.suspected=true;if(e.expires)tk.copyExpires={zone:e.expires,turn:s.turn+(s.phase==='end'?1:0)};s.players[p].field.push(tk);
+   else if(e.t==='tokens'){const n=e.n*tokenMult(s.players[p].field,isCreature(tokenCard(e))),size=s.players[p].hand.length,token=e.handSize?{...e,p:size,q:size}:e,event=s.arrivalEvent=(s.arrivalEvent||0)+1,created=[];for(let i=0;i<n;i++){const tk=makeToken(s,p,token);tk.tapped=!!e.tapped;if(e.suspected)tk.suspected=true;if(e.expires)tk.copyExpires={zone:e.expires,turn:s.turn+(s.phase==='end'?1:0)};s.players[p].field.push(tk);if(e.eotKw)boostCard(s,p,tk,{p:0,q:0,kw:e.eotKw});
     const equipment=(e.attachEntry!=null||e.attachSelf)&&onField(s,source.id);
     if(!e.attachAfter&&!e.attachSelf&&i===0&&equipment&&equipment.entrySerial===e.attachEntry&&!isCreature(equipment))equipment.attachedTo=tk.id;
     if(e.attacking&&Array.isArray(s.attackers)&&/attack|block|strike|damage/.test(s.phase)){
