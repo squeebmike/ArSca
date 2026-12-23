@@ -2600,6 +2600,9 @@ export function createDeckLabServerEngine(){
   if(/^Draw a card, then you lose life equal to the number of cards in your hand\.?$/i.test(text))return {target:null,effects:[{t:'draw',n:1},{t:'loseHand'}]};
   const oneColorMana=/^Add (two|three|four|five|\d+) mana of any one color\.?$/i.exec(text);
   if(oneColorMana)return {target:null,effects:[{t:'addCount',chooseAmount:num(oneColorMana[1])}]};
+  // "{4}, {T}: Add four mana in any combination of colors." (Baxter Building, 2026-12-23)
+  const comboMana=/^Add (two|three|four|five) mana in any combination of colors\.?$/i.exec(text);
+  if(comboMana)return {target:null,effects:[{t:'addMana',units:Array.from({length:num(comboMana[1])},()=>[...ANY_COLOR])}]};
   const discardDraw=/^(?:(You may) discard|Discard|(Target player|Each player|Each opponent|That player) discards?) (up to )?(all the|a|one|two|three|four|five|\d+) (.*?cards?)(?: in (?:your|their) hand)?[.,] (?:then |if you do, )?(?:you draw|draw|(?:they|that player|each player|each opponent) draws?) that many cards\.?$/i.exec(text);
   if(discardDraw){
    const [,may,actor,upTo,amount,description]=discardDraw,who=actor?.toLowerCase(),spec=cardSpec(description.trim());
@@ -5850,6 +5853,8 @@ export function createDeckLabServerEngine(){
     if(/^As CARDNAME enters(?: the battlefield)?, choose a creature type\.$/.test(line)){chooseT=true;continue;}
     if(m=/^(CARDNAME enters(?: the battlefield)? tapped\. )?As (?:CARDNAME|it) enters(?: the battlefield)?, choose a color\.$/.exec(line)){chooseC=true;if(m[1])tapped=true;continue;}
     if(!filt&&(m=/^\{(\d)\}, \{T\}: Add one mana of any color\.$/.exec(line))){filt={n:'{'+m[1]+'}',units:[[...ANY_COLOR]]};continue;}
+    // Baxter Building: "{4}, {T}: Add four mana in any combination of colors." (2026-12-23)
+    if(!filt&&(m=/^\{(\d)\}, \{T\}: Add (two|three|four|five) mana in any combination of colors\.$/.exec(line))&&num(m[2])>=Number(m[1])){filt={n:'{'+m[1]+'}',units:Array.from({length:num(m[2])},()=>[...ANY_COLOR])};continue;}
     if(!cond&&(m=/^\{T\}: Add (\{[WUBRG]\}) or (\{[WUBRG]\})\. Activate only if CARDNAME entered this turn or if you control a basic land\.$/.exec(line))){cond={cols:[m[1][1],m[2][1]],types:['Basic'],fresh:true};continue;}
     {const so=spendLine(line);if(so&&!so.units&&!spendOnly){spendCols=so.cols;spendOnly=so.only;continue;}}
     if(line==='Indestructible'){landKw.push('indestructible');continue;}

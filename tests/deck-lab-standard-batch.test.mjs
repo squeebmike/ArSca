@@ -2160,4 +2160,13 @@ for(const left of [false,true]){
  const drawer=put(s,0,{name:'Drawer',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{2}: Draw a card.'});const hand=x.hand.length;
  E.activate(s,0,drawer.id,0);while(s.stack.length)both(s);assert.equal(x.hand.length,hand+1,'pays for an ability');
 }
+// Baxter Building: "{4}, {T}: Add four mana in any combination of colors." (2026-12-23)
+{
+ const baxter={name:'Baxter Test',type_line:'Land',mana_cost:'',cmc:0,oracle_text:'{T}: Add {C}.\n{4}, {T}: Add four mana in any combination of colors.'};auto(baxter);
+ const sup=E.support(baxter);assert.equal(sup.kind,'land');
+ const s=table(),x=s.players[0];put(s,0,baxter);
+ for(let i=0;i<4;i++)put(s,0,{name:'Waste'+i,type_line:'Basic Land',mana_cost:'',cmc:0,oracle_text:'{T}: Add {C}.'});
+ const spell=put(s,0,creature('Rainbow','{W}{U}{B}{R}',4,4),'hand');E.cast(s,0,spell.id);both(s);
+ assert.ok(x.field.includes(spell),'four wastes plus the building make all four colors');
+}
 console.log('deck-lab standard batch ok');
