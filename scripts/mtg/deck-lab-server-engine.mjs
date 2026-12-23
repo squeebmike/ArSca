@@ -2900,7 +2900,8 @@ export function createDeckLabServerEngine(){
    const offer=effects(discardHead[1]),tail=effects(discardHead[2]);
    if(offer&&tail)return {target:tail.target,effects:[...offer.effects,...tail.effects]};
   }
-  const discardTail=/^(.+?)\. (You may discard a card\. If you do, .+)$/i.exec(text);
+  // Heated Argument: same shape with "exile a card from your graveyard" as the optional cost. (2026-12-23)
+  const discardTail=/^(.+?)\. (You may (?:discard a card|exile a card from your graveyard)\. If you do, .+)$/i.exec(text);
   if(discardTail){
    const base=effects(discardTail[1]),offer=effects(discardTail[2]);
    if(base&&offer&&!offer.target)return {target:base.target,effects:[...base.effects,...offer.effects]};
@@ -6428,6 +6429,10 @@ export function createDeckLabServerEngine(){
      if(aura&&/^When enchanted creature is dealt damage, destroy it\.$/.test(line)){
       attachmentRules.destroyOnDamage=line;continue;
      }
+     // Sleep Magic: the Aura goes away when the creature is dealt damage. (2026-12-23)
+     if(aura&&/^When enchanted creature is dealt damage, sacrifice CARDNAME\.$/.test(line)){
+      attachmentRules.sacOnDamage=line;continue;
+     }
      if(aura&&/^When enchanted creature becomes tapped or is dealt damage, destroy it\.$/.test(line)){
       attachmentRules.destroyOnTapOrDamage=line;continue;
      }
@@ -6468,7 +6473,7 @@ export function createDeckLabServerEngine(){
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
     if(unknown.length)return manual('Rules text not automated yet',unknown[0],{kw,unknown,bonus});
-    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage};
+    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,sacOnDamage:attachmentRules.sacOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage};
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Role|Cartouche/.test(type))return manual('Card type not automated yet');
    const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null,pain=null,filt=null,orchard=false,oneColor=false;
@@ -9134,9 +9139,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function attachedTapOrDamage(s,victim,damage){
   if(!isOn(s,victim))return;
   for(const [p,x] of s.players.entries())for(const source of x.field){
-   const prof=support(source),text=source.attachedTo===victim.id&&(prof.destroyOnTapOrDamage||damage&&prof.destroyOnDamage);
+   const prof=support(source),sac=damage&&source.attachedTo===victim.id&&prof.sacOnDamage,text=sac||source.attachedTo===victim.id&&(prof.destroyOnTapOrDamage||damage&&prof.destroyOnDamage);
    if(!text)continue;
-   const r={text,effects:[{t:'destroy',eventSubject:true,subjectId:victim.id,subjectEntry:victim.entrySerial}]};
+   const r=sac?{text,effects:[{t:'sacSelf'}]}:{text,effects:[{t:'destroy',eventSubject:true,subjectId:victim.id,subjectEntry:victim.entrySerial}]};
    if(damage)damageTrigger(s,p,source,'attachment-tap-or-damage',1,r,victim);
    else (s.tapTriggers||=[]).push({p,source,r});
   }

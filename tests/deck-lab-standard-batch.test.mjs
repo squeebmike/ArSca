@@ -3129,4 +3129,24 @@ for(const mount of [false,true]){
  E.cast(s2,0,z2.id,foe.id);looks=0;for(let k=0;k<6&&(s2.stack.length||s2.pending);k++){if(s2.pending){looks++;E.lookDone(s2,0,[]);}else both(s2);}
  assert.equal(looks,1);
 }
+// Sleep Magic: tapped and locked down until the creature is dealt damage, then the Aura is sacrificed. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const foe=put(s,1,creature('Foe','{3}',3,5));
+ put(s,0,land('Island','Island'));const sleep=put(s,0,{name:'Sleep Magic',type_line:'Enchantment — Aura',mana_cost:'{U}',cmc:1,oracle_text:"Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nWhen enchanted creature is dealt damage, sacrifice this Aura."},'hand');
+ auto(sleep);E.cast(s,0,sleep.id,foe.id);while(s.stack.length)both(s);
+ assert.ok(foe.tapped);assert.equal(sleep.attachedTo,foe.id);
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to target creature.'},'hand');
+ E.cast(s,0,zap.id,foe.id);while(s.stack.length)both(s);
+ assert.ok(x.graveyard.some(c=>c.id===sleep.id),'Aura sacrificed');assert.ok(s.players[1].field.includes(foe));
+}
+// Heated Argument: optional graveyard exile adds 2 damage to the creature's controller. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const foe=put(s,1,creature('Foe','{3}',3,7));put(s,0,creature('Old','{1}',1,1),'graveyard');
+ const arg=put(s,0,{name:'Heated Argument',type_line:'Instant',mana_cost:'{0}',oracle_text:"Heated Argument deals 6 damage to target creature. You may exile a card from your graveyard. If you do, Heated Argument also deals 2 damage to that creature's controller."},'hand');
+ auto(arg);E.cast(s,0,arg.id,foe.id);both(s);
+ for(let k=0;k<4&&(s.pending||s.stack.length);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.slice(0,1)||[]);else both(s);}
+ assert.equal(foe.damage,6);assert.equal(y.life,18);assert.equal(x.graveyard.filter(c=>c.name==='Old').length,0);
+}
 console.log('deck-lab standard batch ok');
