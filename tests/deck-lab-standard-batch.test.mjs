@@ -2135,4 +2135,13 @@ for(const left of [false,true]){
  assert.ok(bots.every(b=>b.tapped),'the three robots are tapped');assert.equal(x.hand.length,hand+1);assert.equal(x.life,life-1);
  auto({name:'Sip',type_line:'Sorcery',mana_cost:'{B}',cmc:1,oracle_text:'Draw a card and lose 1 life.'});
 }
+// "This ability costs {2} less to activate if you control a creature with a +1/+1 counter on it." (Starport Security, 2026-12-23)
+{
+ const guard=creature('Starport Test','{0}',3,2,'{3}{W}, {T}: Tap another target creature. This ability costs {2} less to activate if you control a creature with a +1/+1 counter on it.','Creature — Human Soldier');auto(guard);
+ const s=table(),g=put(s,0,guard),a=E.support(g).abilities[0];
+ const sym=c=>String(c).match(/\{[^}]+\}/g).sort().join('');
+ assert.equal(sym(E.activationCost(s,0,g,a)),sym('{3}{W}'));
+ put(s,0,creature('Pumped','{1}',1,1),'field',{counters:{'+1/+1':1}});
+ assert.equal(sym(E.activationCost(s,0,g,a)),sym('{1}{W}'),'two less with a countered creature');
+}
 console.log('deck-lab standard batch ok');

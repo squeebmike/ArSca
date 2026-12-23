@@ -25,6 +25,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const ability=abilityLine(line.replace(/\. Activate only once\.$/,'.').replace(/ and only once\.$/,'.'),onceMana,xParsed);
    if(ability)return {...ability,exhaust:true,text};
   }
+  // "This ability costs {2} less to activate if you control a creature with a +1/+1 counter on it." (2026-12-23)
+  const ifDiscount=/\. This ability costs \{(\d+)\} less to activate if (?!it targets)(.+)\.$/.exec(line);
+  if(ifDiscount){
+   const cond=readCondition(ifDiscount[2]),ability=cond&&abilityLine(line.slice(0,ifDiscount.index+1),onceMana,xParsed);
+   if(ability)return {...ability,condDiscount:{n:Number(ifDiscount[1]),cond},text};
+  }
   const turnDiscount=/\. This ability costs \{(\d+)\} less to activate during your turn\.$/.exec(line);
   if(turnDiscount){
    const ability=abilityLine(line.slice(0,turnDiscount.index+1),onceMana,xParsed);
@@ -14560,6 +14566,7 @@ s.thatPlayer=dp;if(s.result)break;
  function activationCostBase(s,p,c,a,paidX=0){
   const printed=String(a.cost||'').replaceAll('{X}','{'+paidX+'}').replace('{waterbend:X}','{waterbend:'+paidX+'}');
   if(a.turnDiscount&&s.active===p)return lessGeneric(printed,a.turnDiscount);
+  if(a.condDiscount)return meetsCondition(s,p,c,a.condDiscount.cond)?lessGeneric(printed,a.condDiscount.n):printed;
   if(a.discount)return lessGeneric(printed,a.discount.n*countOf(s,s.players[p],a.discount.count,c));
   if(a.legendaryDiscount)return lessGeneric(printed,a.legendaryDiscount*s.players[p].field.filter(f=>isCreature(f)&&/\bLegendary\b/.test(sourceTypes(f))).length);
   if(!a.powerUp)return printed;
