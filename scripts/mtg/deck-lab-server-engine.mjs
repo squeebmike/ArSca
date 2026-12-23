@@ -3040,6 +3040,9 @@ export function createDeckLabServerEngine(){
    if(r&&!r.target)return {target:null,effects:[{t:'sacrificeOrDiscard',spec:JSON.parse(spec.slice(12)),
     reward:{...r,text:chooseDiscard[3]},reflexive:/^when$/i.test(chooseDiscard[2])}]};
   }
+  // Aegis Sculptor: "You may exile two cards from your graveyard. If you do, ..." (2026-12-23)
+  const gyExile=/^You may exile (two|three|four|five) cards from your graveyard\. If you do, (.+)$/i.exec(text);
+  if(gyExile){const r=effects(gyExile[2]);if(r&&!r.target)return {target:null,effects:[{t:'gyExileOffer',n:{two:2,three:3,four:4,five:5}[gyExile[1].toLowerCase()],reward:r.effects}]};}
   const payLife=/^You may pay (\d+) life\. (If|When) you do, (.+)$/i.exec(text);
   if(payLife){
    const r=effects(payLife[3]),reflexive=/^when$/i.test(payLife[2]);
@@ -4892,6 +4895,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^(When CARDNAME enters, create an? [^,\n]+? creature token(?: with [a-z ]+)?), then (you gain 1 life for each [A-Z][a-z]+ you control)\.$/m,'$1. Then $2.');
   // Armored Kincaller: "you may reveal a Dinosaur card from your hand. If you do or if you control another Dinosaur, you gain 3 life." (2026-12-23)
   text=text.replace(/, you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do or if you control another \1, (you gain \d+ life)\./g,', $2 if you can reveal or control another $1.');
+  // Anti-Venom: "if he was cast" (2026-12-23)
+  text=text.replace(/^(When CARDNAME enters), if (?:he|she|they) (?:was|were) cast, /m,'$1, if it was cast, ');
   // Greed's Gambit: "you draw three cards, gain 6 life, and create ..." / "you discard a card, lose 2 life, and sacrifice a creature." (2026-12-23)
   text=text.replace(/^((?:When|Whenever|At) [^,\n]+), you ((?:draw|discard) [^,.\n]+), ((?:gain|lose) \d+ life), and ((?:create|sacrifice) [^.\n]+)\.$/gm,(_,lead,a,b,c)=>{
    const sac=/^sacrifice (two|three|four) creatures$/.exec(c),n={two:2,three:3,four:4}[sac?.[1]];
@@ -5750,6 +5755,10 @@ export function createDeckLabServerEngine(){
    }
    if(/^\{T\}, Remove a charge counter from CARDNAME: Add one mana of any color\.$/.test(l)){
     extra.chargeMana=true;return false;
+   }
+   // Anti-Venom: "If damage would be dealt to CARDNAME, prevent that damage and put that many +1/+1 counters on it." (2026-12-23)
+   if(/^If damage would be dealt to CARDNAME, prevent that damage and put that many \+1\/\+1 counters on (?:it|him|her|them|CARDNAME)\.$/.test(l)){
+    extra.damageToCounters=true;return false;
    }
    if(/^If damage would be dealt to CARDNAME, prevent that damage\. Remove a \+1\/\+1 counter from CARDNAME\.$/.test(l)){
     extra.phantomPrevention=true;return false;
@@ -8966,6 +8975,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const blocked=pool?.turn===s.turn?Math.min(n,pool.n):0;
   if(n>blocked&&to.id&&spendShield(to))return 0;
   if(blocked)pool.n-=blocked;
+  if(n>blocked&&to.id&&support(to).damageToCounters){addCounters(s,to,{'+1/+1':n-blocked});return 0;}
   if(n>blocked&&to.id&&support(to).phantomPrevention){
    if(to.phantomDamageEvent!==s.damageEvent){
     to.phantomDamageEvent=s.damageEvent;
@@ -11777,6 +11787,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='mentor'){if(t)putCounters(t,{'+1/+1':1});continue;}
+   if(e.t==='gyExileOffer'){const x=s.players[p];if(x.graveyard.length>=e.n){
+    const pick=x.graveyard.slice().sort((a,b)=>(isLand(b)-isLand(a))||((a.cmc||0)-(b.cmc||0))).slice(0,e.n),gone=removeFromGraveyard(s,x,pick);x.exile.push(...gone);
+    log(s,source.name+': exiled '+gone.map(c=>c.name).join(', ')+' from the graveyard.');apply(s,p,source,[...e.reward,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='payOffer'){
     const x=s.players[p];if(x.life<e.life||(x.energy||0)<(e.energy||0)||!payment(x,e.cost)){
      if(e.decline)apply(s,p,source,e.decline,target);

@@ -2757,4 +2757,14 @@ for(const left of [false,true]){
  assert.equal(run(s=>put(s,0,creature('Rex','{5}',5,5,'','Creature — Dinosaur'))),3);
  assert.equal(run(s=>put(s,1,creature('Rex','{5}',5,5,'','Creature — Dinosaur'))),0);
 }
+// Aegis Sculptor: upkeep exile two from graveyard for a counter. Anti-Venom: damage becomes counters. (2026-12-23)
+{
+ const ag=creature('Sculptor Test','{0}',1,3,'At the beginning of your upkeep, you may exile two cards from your graveyard. If you do, put a +1/+1 counter on this creature.');auto(ag);
+ const s=table(),x=s.players[0],a=put(s,0,ag);put(s,0,creature('G1','{1}',1,1),'graveyard');put(s,0,creature('G2','{1}',1,1),'graveyard');put(s,0,creature('G3','{1}',1,1),'graveyard');
+ s.active=s.priority=1;s.phase='end';s.passes=0;for(let i=0;i<8&&!(a.counters?.['+1/+1']);i++)s.phase==='block'?E.block(s,0,{}):both(s);
+ assert.equal(a.counters?.['+1/+1'],1);assert.equal(x.graveyard.length,1);
+ const av=creature('Venom Test','{0}',2,2,'If damage would be dealt to Venom Test, prevent that damage and put that many +1/+1 counters on him.');auto(av);
+ const t2=table(),v=put(t2,1,av),bolt=put(t2,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 3 damage to target creature.'},'hand');
+ E.cast(t2,0,bolt.id,v.id);while(t2.stack.length)both(t2);assert.equal(v.counters?.['+1/+1'],3);assert.ok(t2.players[1].field.includes(v));assert.ok(!v.damage);
+}
 console.log('deck-lab standard batch ok');
