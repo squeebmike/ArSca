@@ -3824,6 +3824,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(m[2]);
    if(r&&!r.target)return hook({on:'playerEvent',event:'explore',scope:'own',...(m[1]?{land:m[1]}:{}),r:{...r,text:line}});
   }
+  // Herald of Eternal Dawn, Platinum Angel style (2026-12-23).
+  if(/^You can['’]t lose the game and your opponents can['’]t win the game\.$/.test(line))return hook({on:'cantLose'});
   // Elrond, Moon-Reader (2026-12-23).
   if(m=/^Whenever you activate an ability of a creature, (.+\.) This ability triggers only once each turn\.$/.exec(line)){
    const r=effects(m[1]);
@@ -7102,7 +7104,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(s.players.some((y,seat)=>!y.eliminated&&hooksOf(y,'drawLimit').some(({h})=>
     drawn>=h.n&&appliesToSeat(h.scope,seat,p))))return;
   }
-  if(!x.library.length){if(s.players.length>2)eliminate(s,p,'Last player remaining');else s.result={winner:1-p,reason:'Tried to draw from an empty library'};return;}x.hand.push(x.library.shift());if(s.phase!=='opening'){if(x.drawT!==s.turn){x.drawT=s.turn;x.drawN=0;}x.drawN++;playerEvent(s,'draw',p,1,{nth:x.drawN});
+  if(!x.library.length){if(hooksOf(x,'cantLose').length)return;if(s.players.length>2)eliminate(s,p,'Last player remaining');else s.result={winner:1-p,reason:'Tried to draw from an empty library'};return;}x.hand.push(x.library.shift());if(s.phase!=='opening'){if(x.drawT!==s.turn){x.drawT=s.turn;x.drawN=0;}x.drawN++;playerEvent(s,'draw',p,1,{nth:x.drawN});
    if(x.drawN===3)for(const f of x.field)for(const r of backupTriggers(f,'draws third'))(s.tapTriggers||=[]).push({p,source:f,r});}
   if(s.phase!=='opening')s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of y.field.slice())for(const h of support(f).hooks||[]){if(h.on==='youDraw'&&j===p&&(!h.nth||x.drawN===h.nth)){if(h.r.target)trigger(s,j,f,h.r);else apply(s,j,f,h.r.effects,null);}if(h.on==='oppDrawTax'&&j!==p)queueRulesTrigger(s,j,f,{text:f.name+': pay {'+h.n+'} or its controller gets the reward.',effects:[{t:'drawTax',payer:p}]});if(h.on==='oppDraw'&&j!==p){loseLife(s,x,h.n);log(s,f.name+': '+(p?who(s,p)+' loses ':'you lose ')+h.n+' life.');}}});}
  function hooksOf(x,on){return x.field.flatMap(f=>(support(f).hooks||[]).filter(h=>h.on===on).map(h=>({f,h})));}
@@ -7735,7 +7737,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   processHeldAuras(s);
   flushTapTriggers(s);
-  const cmdOut=p=>Object.values(p.commanderDamage||{}).some(n=>n>=21),out=p=>p.life<=0||(p.poison||0)>=10||cmdOut(p);
+  const cmdOut=p=>Object.values(p.commanderDamage||{}).some(n=>n>=21),out=p=>!hooksOf(p,'cantLose').length&&(p.life<=0||(p.poison||0)>=10||cmdOut(p));
   if(s.players.length>2){for(let i=0;i<s.players.length&&!s.result;i++){const x=s.players[i];if(x.eliminated||!out(x))continue;const act=s.active===i;eliminate(s,i,x.life<=0?'Life reached zero':cmdOut(x)?'21 commander damage':'Ten poison counters');log(s,'Seat '+(i+1)+' loses the game.');if(s.blockQueue)s.blockQueue=s.blockQueue.filter(j=>j!==i);if(act&&!s.result&&s.phase!=='opening'){s.active=i;nextTurn(s);}}if(!s.result&&s.players[s.priority]?.eliminated){s.priority=nextPlayer(s,s.priority);s.passes=0;}return;}
   if(s.players.every(out))s.result={winner:null,reason:'Both players lost at once'};else for(let i=0;i<2;i++)if(out(s.players[i]))s.result={winner:1-i,reason:s.players[i].life<=0?'Life reached zero':cmdOut(s.players[i])?'21 commander damage':'Ten poison counters'};
  }
@@ -9425,7 +9427,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const costOptions={kicked,x:X,mode,warp,sneak,alt,grave,extra:opts.extra,harmony:opts.harmony,behold:beheld?.id,replicate:replicates,squad,faceDown:opts.faceDown,offer:!!offer,offerCost:offer?.costOverride,buyback:!!opts?.buyback};
   const cost=fb?(c.disturbCost||prof.flashback)+costForBase(s,p,c,tk?target:null,{flashback:true}).slice(costOf(c).length)+(pick==='pay-mana'?prof.additionalPayment?.mana||'':''):costFor(s,p,c,tk?target:null,costOptions),avail=x.field.filter(f=>!f.tapped&&manaColors(f).length).map(f=>f.id);
   const paymentOpts={...opts,x:X,target:tk?target:null},extraLife=additionalLife(c,paymentOpts);
-  if(extraLife+wardLife(s,p,paymentOpts.target)>x.life)throw Error('You do not have enough life for the cost.');
+  if(extraLife+wardLife(s,p,paymentOpts.target)>0&&extraLife+wardLife(s,p,paymentOpts.target)>x.life)throw Error('You do not have enough life for the cost.');
   const manaPlayer=payingPlayer(s,p,c,paymentOpts);
   const pay=opts.faceDown||fb||grave||warp||sneak||alt||offer||c.plottedTurn!=null||simpleCost(c)?payment(manaPlayer,cost,selected):Array.isArray(selected)&&new Set(selected).size===selected.length&&selected.every(id=>avail.includes(id))?selected:selected===null?[]:null;if(!pay)throw Error(tk&&costForBase(s,p,c,target,costOptions)!==costForBase(s,p,c,null,costOptions)?'Ward: this target makes the spell cost '+cost+'.':'Not enough untapped lands of the required colors for '+cost.replace(/\{for:[^}]*\}/,'')+'.');
   const webCreature=flex?.web&&onField(s,flexPicks[0]);
@@ -12361,7 +12363,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='winRooms'){
-    if(!s.result&&new Set(s.players[p].field.flatMap(unlockedRoomNames)).size>=e.n)
+    if(!s.result&&new Set(s.players[p].field.flatMap(unlockedRoomNames)).size>=e.n&&!s.players.some((y,i)=>i!==p&&!y.eliminated&&hooksOf(y,'cantLose').length))
      s.result={winner:p,reason:'Alternative win condition'};
     continue;
    }

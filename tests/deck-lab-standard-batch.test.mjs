@@ -3216,4 +3216,18 @@ for(const desert of [true,false]){
  E.cast(s,0,zap.id,'player1');while(s.stack.length)both(s);
  assert.equal(y.life,9,'20-2=18, then loses 9');
 }
+// Herald of Eternal Dawn: you don't lose at 0 life or from drawing with an empty library. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const herald=put(s,0,{name:'Herald of Eternal Dawn',type_line:'Creature — Angel',mana_cost:'{4}{W}{W}{W}',cmc:7,power:'6',toughness:'6',oracle_text:"Flash\nFlying\nYou can't lose the game and your opponents can't win the game."});
+ const ouch=put(s,0,{name:'Ouch',type_line:'Instant',mana_cost:'{0}',oracle_text:'You lose 25 life.'},'hand');
+ E.cast(s,0,ouch.id);while(s.stack.length)both(s);
+ assert.ok(x.life<=0);assert.equal(s.result,null,'still in the game');
+ const lib=x.library.splice(0);const dig=put(s,0,{name:'Dig',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,dig.id);while(s.stack.length)both(s);assert.equal(s.result,null,'empty library draw is fine');
+ x.library.push(...lib);
+ const kill=put(s,1,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.pass(s,0);E.cast(s,1,kill.id,herald.id);while(s.stack.length&&!s.result)both(s);
+ assert.equal(s.result?.winner,1,'loses once Herald is gone');
+}
 console.log('deck-lab standard batch ok');
