@@ -3991,4 +3991,12 @@ for(const delirium of [false,true]){
  E.activate(s,0,doll.id,idx,null);while(s.stack.length)both(s);
  assert.equal(x.field.filter(c=>/Spider/.test(c.name)&&c.token).length,2);
 }
+// Harmless Offering: the opponent gains control of a permanent you control. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const bear=put(s,0,creature('Bear','{1}',2,2));
+ const h=put(s,0,{name:'Harmless Offering',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target opponent gains control of target permanent you control.'},'hand');
+ E.cast(s,0,h.id,bear.id);while(s.stack.length)both(s);
+ assert.ok(y.field.includes(bear)&&!x.field.includes(bear));
+}
 console.log('deck-lab standard batch ok');

@@ -600,6 +600,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^creatures (you control|your opponents control) get ([+-]\d+)\/([+-]\d+)(?: and gain (.+?))? until end of turn$/i.exec(t)){const kw=m[4]?kwList(m[4]):[];return kw?{e:{t:'pumpAll',who:/opponents/i.test(m[1])?'theirs':'mine',p:Number(m[2]),q:Number(m[3]),kw}}:null;}
   if(m=/^each creature you control with power (\d+) or greater gets \+(\d+)\/\+(\d+)(?: and gains (.+?))? until end of turn$/i.exec(t)){const kw=m[4]?kwList(m[4]):[];return kw?{e:{t:'pumpAll',who:'mine',pow:Number(m[1]),p:Number(m[2]),q:Number(m[3]),kw}}:null;}
   if(m=/^(creatures|permanents) you control gain (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[2]);return kw?{e:{t:'pumpAll',who:'mine',p:0,q:0,kw}}:null;}
+  if(m=/^target opponent gains control of target (.+? you control)$/i.exec(t)){const spec=permanentTarget(m[1]);if(spec)return {e:{t:'donate'},target:spec};}
   if(m=/^gain control of target (.+?)( until end of turn)?$/i.exec(t)){
    const spec=permanentTarget(m[1]);
    if(spec)return {e:{t:'controlUntilEnd',permanent:!m[2]},target:spec};
@@ -13680,6 +13681,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      if(n&&e.destroySubtype&&subtype(t,e.destroySubtype))destroyPermanent(s,t);
      if(e.exileIfDies&&(!e.requiresDamage||n>0)&&(!e.exileCreatureOnly||isCreature(t)))t.exileIfDies=true;
     }
+   }
+   // Harmless Offering: "Target opponent gains control of target permanent you control." Approximation: the next living opponent. (2026-12-23)
+   else if(e.t==='donate'&&t&&isOn(s,t)){
+    let q=p;for(let i=1;i<s.players.length;i++){const k=(p+i)%s.players.length;if(!s.players[k].eliminated){q=k;break;}}
+    if(q!==p){t.controlPermanent={player:q,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};reconcileControl(s);}
    }
    else if(e.t==='controlUntilEnd'&&t&&isOn(s,t)){
     t[e.permanent?'controlPermanent':'controlUntil']={player:p,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};
