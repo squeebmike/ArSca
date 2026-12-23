@@ -480,6 +480,10 @@ export function createDeckLabServerEngine(){
    const target=aim==='target creature'?'creature':aim==='target player'?'player':aim==='target creature or player'?'creature-or-player':aim==='any target'?'any':null;
    return {target,e:{t:'preventDamage',n:m[1]?Number(m[1]):null,who:aim==='you'?'you':aim==='cardname'?'source':'target'}};
   }
+  // The Mechanist / Tough Cookie: "Until end of turn, target artifact token you control becomes a 3/1 Construct artifact creature with flying." (2026-12-23)
+  if(m=/^until end of turn, target (artifact token|noncreature artifact|artifact) you control becomes an? (\d+)\/(\d+) (?:([A-Z][a-z]+) )?artifact creature(?: with ([a-z ,]+))?$/i.exec(t)){
+   const kw=m[5]?kwList(m[5]):[],target=permanentTarget(m[1].toLowerCase()+' you control');
+   if(target&&(!m[5]||kw?.length))return {e:{t:'animateLand',p:Number(m[2]),q:Number(m[3]),type:m[4]||'',colors:[],kw,targeted:true,artifact:true},target};}
   if(m=/^target land you control becomes an? (\d+)\/(\d+) ([A-Z][a-z]+) creature with haste that['’]s still a land$/i.exec(t))
    return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),type:m[3],colors:[],kw:['haste'],targeted:true,persistent:true},target:'perm-own:land'};
   if(m=/^attach CARDNAME to target creature (you control|an opponent controls)$/i.exec(t))

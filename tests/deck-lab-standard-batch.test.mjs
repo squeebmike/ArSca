@@ -2252,4 +2252,11 @@ for(const left of [false,true]){
  const bear=put(s,0,creature('Bear','{0}',2,2,'','Creature — Bear'),'hand');E.cast(s,0,bear.id);while(s.stack.length)both(s);
  assert.equal(s.players[1].life,life-5,'non-Elementals do nothing');
 }
+// The Mechanist: "Until end of turn, target artifact token you control becomes a 3/1 Construct artifact creature with flying." (2026-12-23)
+{
+ const mech=creature('Mechanist Test','{0}',1,3,'{T}: Until end of turn, target artifact token you control becomes a 3/1 Construct artifact creature with flying.','Creature — Human Artificer');auto(mech);
+ const s=table(),m=put(s,0,mech),clue=put(s,0,{name:'Clue',type_line:'Token Artifact — Clue',mana_cost:'',cmc:0,oracle_text:'{2}, Sacrifice this artifact: Draw a card.'},'field',{token:true});
+ assert.ok(!E.isCreature?.(clue));E.activate(s,0,m.id,0,clue.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++){if(s.pending&&E.targetDone)E.targetDone(s,0,clue.id);else both(s);}
+ const c=s.players[0].field.find(x=>x.id===clue.id);assert.ok(c.animation,'animated');assert.ok(E.has(c,'flying'));
+}
 console.log('deck-lab standard batch ok');
