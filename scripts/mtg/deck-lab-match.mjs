@@ -644,6 +644,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // Mild-Mannered Librarian: "CARDNAME becomes a Werewolf." (lasting creature type) (2026-12-23)
   if(m=/^CARDNAME becomes an? ([A-Z][a-z]+)$/.exec(t))if(!['Copy'].includes(m[1]))return {e:{t:'gainSubtype',self:true,types:[m[1]]}};
+  if(m=/^add (two|three|four|five) mana in any combination of colors for ([A-Z][a-z]+) spells only$/i.exec(t))
+   return {e:{t:'addMana',units:Array.from({length:num(m[1])},()=>[...ANY_COLOR]),restriction:'type:'+m[2]}};
   // Getaway Glamer: "Destroy target creature if no other creature has greater power." (2026-12-23)
   if(/^destroy target creature if no other creature has greater power$/i.test(t))return {target:'creature',e:{t:'destroyIfBiggest'}};
   // The Goose Mother: "create half X Food tokens, rounded up" (2026-12-23)
@@ -2697,6 +2699,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const oneColorMana=/^Add (two|three|four|five|\d+) mana of any one color\.?$/i.exec(text);
   if(oneColorMana)return {target:null,effects:[{t:'addCount',chooseAmount:num(oneColorMana[1])}]};
   // "{4}, {T}: Add four mana in any combination of colors." (Baxter Building, 2026-12-23)
+  // Desolation of Smaug: "Add four mana in any combination of colors. Spend this mana only to cast Dragon spells." (2026-12-23)
   const comboMana=/^Add (two|three|four|five) mana in any combination of colors\.?$/i.exec(text);
   if(comboMana)return {target:null,effects:[{t:'addMana',units:Array.from({length:num(comboMana[1])},()=>[...ANY_COLOR])}]};
   const discardDraw=/^(?:(You may) discard|Discard|(Target player|Each player|Each opponent|That player) discards?) (up to )?(all the|a|one|two|three|four|five|\d+) (.*?cards?)(?: in (?:your|their) hand)?[.,] (?:then |if you do, )?(?:you draw|draw|(?:they|that player|each player|each opponent) draws?) that many cards\.?$/i.exec(text);
@@ -4806,6 +4809,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
+  // Desolation of Smaug: restricted combo mana becomes one sentence. (2026-12-23)
+  text=text.replace(/^Add (two|three|four|five) mana in any combination of colors\. Spend this mana only to cast ([A-Z][a-z]+) spells\.$/m,'Add $1 mana in any combination of colors for $2 spells only.');
   // Have for Dinner: "Create a 1/1 white Human creature token and a Food token." reads as two creates. (2026-12-23)
   text=text.replace(/^Create (an? \d+\/\d+ [a-z ]+? [A-Z][a-z]+(?: [A-Z][a-z]+)? creature token) and (an? (?:Food|Treasure|Clue|Map|Blood) token)\.$/m,'Create $1. Create $2.');
   // Sheriff of Safe Passage: "enters with a +1/+1 counter on it plus an additional +1/+1 counter on it for each ..." (2026-12-23)
@@ -6939,7 +6944,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(selected!==null&&selected.some(id=>!available.some(c=>c.id===id)))return null;
   // Floating mana is always spent first, whether the sources are picked by hand or not.
   const roomPayment=forId==='room-unlock'||forCard&&isRoomCard(forCard);
-  const pool=(player.pool||[]).filter(u=>!u.restriction||u.restriction==='room'&&roomPayment)
+  const pool=(player.pool||[]).filter(u=>!u.restriction||u.restriction==='room'&&roomPayment||u.restriction!=='room'&&!!forCard&&spendOk({__only:u.restriction},forCard,forId!==null))
    .map(u=>({id:u.id,name:'Floating mana',type_line:'Mana',__pool:u.cols}));for(const u of pool)cols.set(u.id,u.__pool);
   const lands=[...pool,...(selected===null?available:selected.map(id=>available.find(c=>c.id===id)))].slice().sort((a,b)=>(b.__pool?1:0)-(a.__pool?1:0)||0).sort((a,b)=>(isCreature(a)?9:0)+cols.get(a.id).length-(isCreature(b)?9:0)-cols.get(b.id).length);
   let generic=0,spellGeneric=0;const colored=[];
@@ -8407,7 +8412,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const markers=(c.exilePermission?.anyMana&&impulsePlayable(s,c,p)?'{any-type}':'')+(bend?'{waterbend:'+bend+'}':'')+
    (hasConvoke(s,p,c)?'{convoke}':'')+(prof.improvise?'{improvise}':'')+
    (prof.isAdventure||c.faceDown?s.players[p]?.field.some(f=>support(f).spendOnly==='powerstone')?'{for:!}':'':
-    (prof.adamantColor||s.players[p]?.field.some(f=>support(f).spendOnly)||prof.room&&s.players[p].pool?.some(u=>u.restriction==='room'))?'{for:'+c.id+'}':'');
+    (prof.adamantColor||s.players[p]?.field.some(f=>support(f).spendOnly)||prof.room&&s.players[p].pool?.some(u=>u.restriction==='room')||s.players[p].pool?.some(u=>u.restriction&&u.restriction!=='room'))?'{for:'+c.id+'}':'');
   return {cost:delve.cost+markers,delve:delve.n};
  }
  function delveCards(s,p,c){const rank=g=>(/\bLand\b/.test(g.type_line||'')?0:support(g).flashback||g.layout==='transform'?3:/\bCreature\b/.test(g.type_line||'')?2:1);return s.players[p].graveyard.filter(g=>g.id!==c.id).slice().sort((a,b)=>rank(a)-rank(b));}
@@ -13335,7 +13340,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // The deck's most common color by mana symbols (ties: W, U, B, R, G order).
  function bestColor(s,p){const x=s.players[p],n={W:0,U:0,B:0,R:0,G:0};for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])for(const m of costOf(c).matchAll(/\{([WUBRG])(?:\/([WUBRG]))?\}/g)){n[m[1]]++;if(m[2])n[m[2]]++;}return ANY_COLOR.reduce((a,b)=>n[b]>n[a]?b:a,'W');}
  // Can this source's restricted mana pay for that card?
- function spendOk(src,card,casting=true){const k=String(support(src).spendOnly||'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(k.startsWith('abilities'))return !casting&&(k==='abilities'||!!card&&new RegExp('\\b'+k.slice(10)+'\\b').test(sourceTypes(card)));if(k==='artifact-ability')return !casting||/\bArtifact\b/.test(t);if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
+ function spendOk(src,card,casting=true){const k=String(src.__only??support(src).spendOnly??'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(k.startsWith('abilities'))return !casting&&(k==='abilities'||!!card&&new RegExp('\\b'+k.slice(10)+'\\b').test(sourceTypes(card)));if(k==='artifact-ability')return !casting||/\bArtifact\b/.test(t);if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
  function bestTribe(s,p,board){const x=s.players[p],n={},add=(c,w)=>{if(!/\bCreature\b/.test(c.type_line||'')||(c.keywords||[]).includes('Changeling'))return;for(const t of (String(c.type_line).split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean))n[t]=(n[t]||0)+w;};
  for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])add(c,board&&x.field.includes(c)?10:1);if(board)s.players.forEach((y,i)=>{if(i!==p)y.field.forEach(c=>add(c,-10));});
  return Object.entries(n).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))[0]?.[0]||'Human';}

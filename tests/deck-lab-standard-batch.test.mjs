@@ -2540,4 +2540,14 @@ for(const left of [false,true]){
  const sp=put(s,0,gm,'hand');E.cast(s,0,sp.id,null,null,{x:3});for(let i=0;i<6&&s.stack.length;i++)both(s);
  assert.equal(s.players[0].field.filter(c=>c.token&&/Food/.test(c.name)).length,2);
 }
+// Desolation of Smaug: four mana only for Dragon spells. (2026-12-23)
+{
+ const ds={name:'Desolation Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Desolation Test deals 3 damage to each non-Dragon creature.\nAdd four mana in any combination of colors. Spend this mana only to cast Dragon spells.'};auto(ds);
+ const dr={...creature('Drake Lord','{2}{R}{R}',4,4,'Flying'),type_line:'Creature — Dragon',cmc:4};auto(dr);
+ const og={...creature('Big Ogre','{2}{R}{R}',4,4),cmc:4};auto(og);
+ const s=table(),x=s.players[0],foe=put(s,1,creature('Foe','{1}',2,2)),sp=put(s,0,ds,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe));assert.equal(x.pool.length,4);
+ const o=put(s,0,og,'hand');assert.throws(()=>E.cast(s,0,o.id));
+ const d=put(s,0,dr,'hand');E.cast(s,0,d.id);while(s.stack.length)both(s);assert.ok(x.field.some(c=>c.name==='Drake Lord'));
+}
 console.log('deck-lab standard batch ok');
