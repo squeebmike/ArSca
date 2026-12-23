@@ -2329,4 +2329,12 @@ for(const left of [false,true]){
  const s=table(),d=put(s,0,td);E.activate(s,0,d.id,0);while(s.stack.length)both(s);
  assert.equal(E.pw(d),4);assert.equal(E.tg(d),4);assert.ok(E.has(d,'trample'));
 }
+// Selfless Police Captain: when it leaves, its +1/+1 counters move to target creature you control. (2026-12-23)
+{
+ const pc=creature('Captain Test','{0}',1,1,'This creature enters with a +1/+1 counter on it.\nWhen this creature leaves the battlefield, put its +1/+1 counters on target creature you control.');auto(pc);
+ const kill={name:'Kill Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'};auto(kill);
+ const s=table(),cap=put(s,0,pc,'field',{counters:{'+1/+1':2}}),bear=put(s,0,creature('Bear','{1}',2,2)),sp=put(s,0,kill,'hand');
+ E.cast(s,0,sp.id,cap.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else both(s);}
+ assert.equal(bear.counters?.['+1/+1'],2);
+}
 console.log('deck-lab standard batch ok');

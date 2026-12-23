@@ -726,8 +726,8 @@ export function createDeckLabServerEngine(){
   if(m=/^target creature with power (\d+) or less can['’]t be blocked this turn$/i.exec(t))return {e:{t:'pump',p:0,q:0,kw:['unblockable']},target:'creature-pow<='+m[1]};
   if(/^destroy target artifact, enchantment, or creature with flying$/i.test(t))return {e:{t:'destroy'},target:'perm:artifact,enchantment,flier'};
   if(/^put (?:its|those) counters on CARDNAME$/i.test(t))return {e:{t:'transferCounters',self:true}};
-  if(m=/^(?:if it had counters on it, )?put (?:its|those) counters on (up to one )?target creature( you control)?$/i.exec(t))
-   return {e:{t:'transferCounters'},target:m[2]?'creature-own':'creature',...(m[1]?{optional:true}:{})};
+  if(m=/^(?:if it had counters on it, )?put (?:its|those) (\+1\/\+1 )?counters on (up to one )?target creature( you control)?$/i.exec(t))
+   return {e:{t:'transferCounters',...(m[1]?{kind:'+1/+1'}:{})},target:m[3]?'creature-own':'creature',...(m[2]?{optional:true}:{})};
   if(m=/^put (a|an|one|two|three|\d+) \+1\/\+1 counters? on (?:up to one )?target creature you control$/i.exec(t))return {e:{t:'counters',n:num(m[1])},target:'creature-own'};
   if(m=/^put (a|an|one|two|three|\d+) \+1\/\+1 counters? on it$/i.exec(t))return {e:{t:'counters',n:num(m[1]),self:true}};
   // "Destroy target artifact or enchantment", "Exile target creature or enchantment", "Destroy target nonland permanent".
@@ -11823,7 +11823,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='switchStats'){const c=e.self?onField(s,source.id):t;if(c)c.switched=!c.switched;continue;}
-   if(e.t==='transferCounters'){const to=e.self?onField(s,source.id):t;if(to&&e.counters)putCounters(to,e.counters);continue;}
+   if(e.t==='transferCounters'){const to=e.self?onField(s,source.id):t,counters=e.kind&&e.counters?{[e.kind]:e.counters[e.kind]||0}:e.counters;if(to&&counters)putCounters(to,counters);continue;}
    if(e.t==='outlastCounter'){
     const c=onField(s,source.id);
     if(c&&c.entrySerial===e.entry)putCounters(c,{'+1/+1':1});
