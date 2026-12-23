@@ -2070,4 +2070,13 @@ for(const left of [false,true]){
  E.cast(s,0,kill.id,c.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
  assert.ok(x.graveyard.includes(c));assert.ok(x.hand.includes(kith)&&!x.exile.includes(kith),'the Kithkin returns to hand');void bear;
 }
+// "where X is your speed" (The Speed Demon, Momentum Breaker). (2026-12-23)
+{
+ const demon=creature('Speed Demon Test','{0}',5,5,'Start your engines!\nAt the beginning of your end step, you draw X cards and lose X life, where X is your speed.','Creature — Demon');auto(demon);
+ const s=table(),x=s.players[0];put(s,0,demon);x.speed=3;const hand=x.hand.length,life=x.life;
+ s.phase='main2';for(let i=0;i<12&&s.active===0&&!['cleanup','cleanup-priority'].includes(s.phase);i++){if(s.pending)break;both(s);if(s.stack.length===0&&x.hand.length>hand)break;}
+ for(let i=0;i<6&&s.stack.length&&!s.pending;i++)both(s);
+ assert.equal(x.hand.length,hand+3,'draws three at speed 3');assert.equal(x.life,life-3,'loses three');
+ const breaker=put(s,0,{name:'Breaker Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'Start your engines!\n{0}, Sacrifice this artifact: You gain life equal to your speed.'});auto(breaker);
+}
 console.log('deck-lab standard batch ok');

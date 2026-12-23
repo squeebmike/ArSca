@@ -7344,6 +7344,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const t=String(text).trim();
   if(/^basic land types among lands you control$/i.test(t))return {measure:'domain'};
   if(/^cards? in your hand$/i.test(t))return {measure:'own-hand'};
+  if(/^your speed$/i.test(t))return {measure:'speed'};
   if(/^experience counters you have$/i.test(t))return {measure:'player-counter',key:'experience'};
   if(/^(?:the amount of )?\{E\} you have$/i.test(t))return {measure:'player-counter',key:'energy'};
   if(/^noncreature,? nonland cards? in your graveyard$/i.test(t))return {measure:'grave-card-spec',spec:cardSpec('noncreature nonland cards')};
@@ -7473,6 +7474,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  const fieldOccurrence=(id,entry)=>id+'@'+(entry??'');
  function countOf(s,x,sp,source){
   if(sp.measure==='own-hand')return x.hand.length;
+  if(sp.measure==='speed')return x.speed||0;
   if(sp.measure==='named-creatures')return x.field.filter(c=>isCreature(c)&&!c.faceDown&&
    permanentName(c)===(sp.name==='CARDNAME'?source.name:sp.name)&&
    (!sp.other||fieldOccurrence(c.id,c.entrySerial)!==(source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial)))).length;
