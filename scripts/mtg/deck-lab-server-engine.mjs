@@ -532,6 +532,10 @@ export function createDeckLabServerEngine(){
    const self=m[1]==='CARDNAME',target=self?null:permanentTarget(m[1].replace(/^target /i,'')),kw=m[4]?kwList(m[4]):[];
    if((self||target)&&kw&&/until end of turn/i.test(t))return {target,e:{t:'setBase',self,p:Number(m[2]),q:Number(m[3]),kw}};
   }
+  // Turtle-Duck: "Until end of turn, CARDNAME has base power 4 and gains trample." Toughness stays printed. (2026-12-23)
+  if(m=/^(?:until end of turn, )?CARDNAME has base power (\d+)(?: and gains (.+?))?(?: until end of turn)?$/i.exec(t)){
+   const kw=m[2]?kwList(m[2]):[];if(kw&&/until end of turn/i.test(t))return {e:{t:'setBase',self:true,p:Number(m[1]),q:null,kw}};
+  }
   if(m=/^(up to one )?(other )?target creature( you control)? has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t)){
    const target=permanentTarget((m[2]||'')+'creature'+(m[3]||''));
    return {target,optional:!!m[1],e:{t:'setBase',p:Number(m[4]),q:Number(m[5])}};

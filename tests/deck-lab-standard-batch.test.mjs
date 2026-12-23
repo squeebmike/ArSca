@@ -2323,4 +2323,10 @@ for(const left of [false,true]){
  E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(x.life,14);assert.equal(x.hand.length,6);
 }
+// Turtle-Duck: base power only until end of turn, plus trample. (2026-12-23)
+{
+ const td=creature('Duck Test','{0}',0,4,'{0}: Until end of turn, this creature has base power 4 and gains trample.');auto(td);
+ const s=table(),d=put(s,0,td);E.activate(s,0,d.id,0);while(s.stack.length)both(s);
+ assert.equal(E.pw(d),4);assert.equal(E.tg(d),4);assert.ok(E.has(d,'trample'));
+}
 console.log('deck-lab standard batch ok');
