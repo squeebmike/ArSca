@@ -4170,4 +4170,13 @@ for(const delirium of [false,true]){
  E.cast(s,0,sp.id,null);while(s.stack.length)both(s);
  assert.equal(x.life,life+1);
 }
+// Gate Colossus: when a Gate enters under your control, it goes from your graveyard to the top of your library. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const gc=put(s,0,creature('Gate Colossus','{8}',8,8,'Affinity for Gates\nThis creature can\'t be blocked by creatures with power 2 or less.\nWhenever a Gate you control enters, you may put this card from your graveyard on top of your library.','Artifact Creature — Construct'),'graveyard');
+ put(s,0,forest,'library');
+ const gate=put(s,0,{name:'Test Gate',type_line:'Land — Gate',mana_cost:'',oracle_text:'{T}: Add {G}.'},'hand');
+ E.land(s,0,gate.id);for(let k=0;k<5&&(s.stack.length||s.pending);k++)both(s);
+ assert.ok(!x.graveyard.includes(gc));assert.equal(x.library[0],gc);
+}
 console.log('deck-lab standard batch ok');

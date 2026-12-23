@@ -4071,6 +4071,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // Absolute Virtue: protection from each opponent = can't be targeted by them, and their damage to you is prevented.
   if(/^You have protection from each of your opponents\.$/.test(line))return hook({on:'playerProtection',kw:['hexproof'],fromOpponents:true});
+  // Gate Colossus (2026-12-23). Approximation: the "may" is always taken.
+  if(/^Whenever a Gate you control enters, you may put this card from your graveyard on top of your library\.$/.test(line))
+   return hook({on:'gateGrave',r:{text:line,effects:[{t:'graveToTop'}]}});
   if(m=/^Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, (.+)$/.exec(line)){
    if(/^you may return this card from your graveyard to your hand\.$/.test(m[1]))
     return hook({on:'eerieGrave',r:{text:line,effects:[{t:'eerieRecover'}]}});
@@ -12742,6 +12745,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='notMainThen'){if(!(s.active===p&&/^main/.test(s.phase))){apply(s,p,source,[...e.then,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='doubleLife'){const n=s.players[p].life;if(n>0)gainLife(s,p,n);continue;}
    if(e.t==='discard'){const who=['all','opponents'].includes(e.who)?s.players.map((_,i)=>(s.active+i)%s.players.length).filter(j=>!s.players[j].eliminated&&(e.who==='all'||j!==p)):e.who==='self'?[p]:e.who==='that'?(s.thatPlayer!=null?[s.thatPlayer]:[]):[e.victim??tp??p];if(discardStep(s,p,who,e.n,source,list.slice(i+1),allTargets,e))return;continue;}
+   if(e.t==='graveToTop'){
+    const x=s.players[p],i=x.graveyard.findIndex(c=>c.id===source.id&&c.graveEntry===e.graveEntry);
+    if(i<0)continue;const [card]=x.graveyard.splice(i,1);x.library.unshift(card);log(s,card.name+' goes on top of '+(p?who(s,p)+'’s':'your')+' library.');continue;
+   }
    if(e.t==='eerieRecover'){
     const card=s.players[p].graveyard.find(c=>c.id===source.id&&c.graveEntry===e.graveEntry);
     if(!card)continue;
@@ -14323,6 +14330,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  addedCounters(s,c,c.counters);
  if(support(c).room&&c.roomDoors===undefined)c.roomDoors=0;
  if(/\bEnchantment\b/.test(sourceTypes(c)))queueEerie(s,p);
+ if(/\bGate\b/.test(c.type_line||''))for(const card of s.players[p].graveyard)for(const hook of support(card).hooks||[])if(hook.on==='gateGrave')
+  queueRulesTrigger(s,p,card,{...hook.r,effects:[{t:'graveToTop',graveEntry:card.graveEntry}]});
  for(const h of support(c).hooks||[])if(h.on==='namedArrival'||h.on==='empowerArrival'||h.on==='blightArrival'||h.on==='evidenceActionArrival')queueRulesTrigger(s,p,c,h.r);
  const ev=support(c).evidenceArrival;
  if(ev)queueRulesTrigger(s,p,c,{...ev,effects:c.wasKicked?ev.kicked:ev.effects});
