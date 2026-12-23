@@ -3086,4 +3086,25 @@ for(const topLand of [true,false]){
  E.lookDone(s,0,[keep[0].id]);E.lookDone(s,0,[keep[2].id]);
  assert.deepEqual(x.hand.map(c=>c.id),[keep[1].id]);
 }
+// Danitha: spells you cast that target an opponent or their creature; Steer Clear's Mount check. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ const dan=put(s,0,creature('Danitha, Spear of Agony','{W}',1,1,'First strike\nWhenever you cast a spell that targets an opponent or a creature an opponent controls, put a +1/+1 counter on Danitha.','Legendary Creature — Human Knight'));
+ auto(dan);const foe=put(s,1,creature('Foe','{1}',1,3)),mine=put(s,0,creature('Mine','{1}',1,1));
+ const zap=()=>put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to any target.'},'hand');
+ let z=zap();E.cast(s,0,z.id,'player1');while(s.stack.length)both(s);assert.equal(dan.counters?.['+1/+1'],1);
+ z=zap();E.cast(s,0,z.id,foe.id);while(s.stack.length)both(s);assert.equal(dan.counters?.['+1/+1'],2);
+ z=zap();E.cast(s,0,z.id,mine.id);while(s.stack.length)both(s);assert.equal(dan.counters?.['+1/+1'],2,'own creature does not count');
+ assert.equal(y.life,19);
+}
+for(const mount of [false,true]){
+ const s=table();
+ const att=put(s,1,creature('Raider','{3}',5,5));
+ if(mount)put(s,0,creature('Steed','{1}',2,2,'','Creature — Horse Mount'));
+ const sc=put(s,0,{name:'Steer Clear',type_line:'Instant',mana_cost:'{0}',oracle_text:'Steer Clear deals 2 damage to target attacking or blocking creature. Steer Clear deals 4 damage to that creature instead if you controlled a Mount as you cast Steer Clear.'},'hand');
+ auto(sc);s.active=1;s.priority=1;s.phase='attack';E.attack(s,1,[att.id]);
+ for(let k=0;k<4&&s.priority!==0;k++)E.pass(s,s.priority);
+ E.cast(s,0,sc.id,att.id);E.pass(s,s.priority);E.pass(s,s.priority);
+ assert.equal(att.damage,mount?4:2);
+}
 console.log('deck-lab standard batch ok');

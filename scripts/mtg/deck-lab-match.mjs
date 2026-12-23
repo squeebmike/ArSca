@@ -4520,6 +4520,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever you activate a loyalty ability, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r)return hook({on:'loyaltyActivated',r:{...r,text:line}});
   }
+  // Danitha, Spear of Agony: a spell you cast targets an opponent and/or a creature an opponent controls. (2026-12-23)
+  if(m=/^Whenever you cast a spell that targets (an opponent or a creature an opponent controls|a creature an opponent controls|an opponent), (.+)$/.exec(line)){
+   const r=effects(m[2]);if(r)return hook({on:'castTargetsOpp',players:/^an opponent/.test(m[1]),creatures:/creature/.test(m[1]),r:{...r,text:line}});
+  }
   if(m=/^Whenever you cast a spell that targets a creature you control, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r)return hook({on:'castTargetsAlly',r:{...r,text:line}});
   }
@@ -5011,6 +5015,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^(Whenever CARDNAME attacks), each equipped attacking creature gains (.+) until end of turn\.$/m,'$1, attacking equipped creatures you control gain $2 until end of turn.');
   // Prismari Charm: "each of one or two targets". (2026-12-23)
   text=text.replace(/deals (\d+) damage to each of one or two targets\./g,'deals $1 damage to each of up to two targets.');
+  // Steer Clear: "if you controlled a Mount as you cast CARDNAME" is checked as it resolves (a Mount rarely leaves in between). (2026-12-23)
+  text=text.replace(/ instead if you controlled an? ([A-Z][a-z]+) as you cast CARDNAME\./g,' instead if you control a $1.');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
@@ -9593,7 +9599,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(noncreatureSpell)for(const f of x.field)for(const r of backupTriggers(f,'casts noncreature'))queueRulesTrigger(s,p,f,r);
   onTargets(s,p,tk?target:null,c.id,true);
   if(tk&&target!=null){const mine=[].concat(target).map(id=>onField(s,id)).filter(t=>t&&isCreature(t)&&s.players[p].field.includes(t));
-   if(mine.length)for(const {f,h} of hooksOf(s.players[p],'castTargetsAlly'))queueRulesTrigger(s,p,f,h.r);}
+   if(mine.length)for(const {f,h} of hooksOf(s.players[p],'castTargetsAlly'))queueRulesTrigger(s,p,f,h.r);
+   const ids=[].concat(target).map(String),oppPlayer=ids.some(id=>/^player\d+$/.test(id)&&Number(id.slice(6))!==p),oppCreature=ids.some(id=>{const t=onField(s,id);return t&&isCreature(t)&&!s.players[p].field.includes(t);});
+   for(const {f,h} of hooksOf(s.players[p],'castTargetsOpp'))if(h.players&&oppPlayer||h.creatures&&oppCreature)queueRulesTrigger(s,p,f,h.r);}
   if(/\{X\}/.test(costOf(c)))for(const {f,h} of hooksOf(x,'castXLook'))
    queueRulesTrigger(s,p,f,{...h.r,effects:h.r.effects.map(e=>({...e,n:X}))});
   for(const f of x.field.slice()){const oc=support(f).onCast;if(oc&&castMatches(oc.kind,c,kicked)&&!(oc.chosen&&!(f.chosenType&&subtype(c,f.chosenType)))){log(s,f.name+' triggers.');if(oc.target)trigger(s,p,f,oc);else{const cols=oc.perColor?new Set([...(c.colors||[]),...[...String(costOf(c)||'').matchAll(/\{([WUBRG])(?:\/[WUBRGP])?\}/g)].map(m=>m[1])]).size:1;if(cols)for(let k=extraTriggers(s,p,f,oc);k>=0;k--)apply(s,p,f,oc.perColor?oc.effects.map(e=>({...e,n:(e.n||1)*cols})):oc.effects,null);}}}
