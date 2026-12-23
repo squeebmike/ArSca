@@ -3502,4 +3502,18 @@ for(const alone of [true,false]){
  for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand+3);
 }
+// Groundchuck & Dirtbag: each land you tap for mana also adds {G}. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Groundchuck & Dirtbag','{4}{G}{G}',8,8,'Trample\nWhenever you tap a land for mana, add {G}.','Legendary Creature — Ox Mole Mutant'));
+ put(s,0,land('Mountain','Mountain'));put(s,0,land('Mountain','Mountain'));E.check(s);
+ const big=put(s,0,creature('Big','{2}{G}{G}',4,4),'hand');
+ E.cast(s,0,big.id,null);while(s.stack.length)both(s);
+ assert.ok(x.field.some(c=>c.id===big.id));
+}
+{
+ const s=table();put(s,0,land('Mountain','Mountain'));put(s,0,land('Mountain','Mountain'));E.check(s);
+ const big=put(s,0,creature('Big','{2}{G}{G}',4,4),'hand');
+ assert.throws(()=>E.cast(s,0,big.id,null));
+}
 console.log('deck-lab standard batch ok');

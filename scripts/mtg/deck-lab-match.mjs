@@ -4226,6 +4226,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Prevent all damage that would be dealt to CARDNAME\.$/.test(line))return hook({on:'preventSelfCombat',all:true});
   if(/^Prevent all noncombat damage that would be dealt to other creatures you control\.$/.test(line))
    return hook({on:'preventAllyNoncombat'});
+  // Groundchuck & Dirtbag (2026-12-23).
+  if(m=/^Whenever you tap a land for mana, add \{([WUBRGC])\}\.$/.exec(line))return hook({on:'landManaExtra',unit:m[1]});
   if(/^Instant and sorcery spells you cast have storm\.$/.test(line))return hook({on:'grantStorm'});
   if(/^Instant and sorcery spells you cast from your hand have cascade\.$/.test(line))return hook({on:'grantHandCascade'});
   // Gratuitous Violence (2026-12-23).
@@ -8137,6 +8139,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const field=s.players.flatMap(x=>x.field);
   // Mana Auras on lands: the land makes one more unit of mana (Wild Growth, Utopia Sprawl).
   {const boosts=new Map();for(const x of s.players)for(const a of x.field){const b=support(a).landBoost;if(b&&a.attachedTo)boosts.set(a.attachedTo,[...(boosts.get(a.attachedTo)||[]),...b.map(u=>u[0]==='*chosen'?(a.chosenColor?[a.chosenColor]:null):u).filter(Boolean)]);}
+   for(const x of s.players){const extra=hooksOf(x,'landManaExtra').map(({h})=>[h.unit]);if(extra.length)for(const l of x.field)if(isLand(l))boosts.set(l.id,[...(boosts.get(l.id)||[]),...extra]);}
    for(const l of field){if(!isLand(l))continue;const extra=boosts.get(l.id);if(extra?.length&&manaColors(l).length){delete l.dynamicUnits;const base=support(l).units||[manaColors(l)];l.dynamicUnits=[...base,...extra];l.boostedUnits=true;}else if(l.boostedUnits){delete l.dynamicUnits;delete l.boostedUnits;}}}
   for(const [p,player] of s.players.entries()){
    updateDevotion(player.field);
