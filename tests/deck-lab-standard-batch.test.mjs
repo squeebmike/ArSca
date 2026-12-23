@@ -2387,4 +2387,17 @@ for(const left of [false,true]){
  const tl={name:'Loyalty Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Choose one —\n• Plain, Simple Garak — Exile target card from a graveyard. Draw a card.\n• Of the Obsidian Order — Return target creature card from your graveyard to your hand.'};
  const r=E.support(tl);assert.equal(r.kind,'spell');assert.equal(r.modes.length,2);assert.deepEqual(r.modes[0].effects.map(e=>e.t),['exileCard','draw']);
 }
+// Budding Insurgent: draw only when the destroyed permanent was a legendary enchantment. (2026-12-23)
+{
+ const bi={name:'Insurgent Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target artifact or enchantment. If that permanent was a legendary enchantment, draw a card.'};auto(bi);
+ const run=card=>{const s=table(),x=s.players[0],v=put(s,1,card),sp=put(s,0,bi,'hand'),h=x.hand.length;E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(v));return x.hand.length-(h-1);};
+ assert.equal(run({name:'Pact',type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''}),0);
+ assert.equal(run({name:'Shrine',type_line:'Legendary Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''}),1);
+}
+// Hidetsugu's Second Rite: 10 damage only at exactly 10 life. (2026-12-23)
+{
+ const hr={name:'Rite Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"If target player has exactly 10 life, Rite Test deals 10 damage to that player."};auto(hr);
+ const run=life=>{const s=table(),y=s.players[1];y.life=life;const sp=put(s,0,hr,'hand');E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);return y.life;};
+ assert.equal(run(10),0);assert.equal(run(11),11);
+}
 console.log('deck-lab standard batch ok');

@@ -2639,6 +2639,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Defossilize: "Return target creature card from your graveyard to the battlefield. That creature explores, then it explores again."
   {const df=/^(Return target creature card from your graveyard to the battlefield)\. (?:That creature|It) explores(, then it explores again)?\.?$/i.exec(text),r=df&&effects(df[1]+'.');
    if(r?.target&&r.effects.length===1&&r.effects[0].t==='reanimate')return {target:r.target,effects:[r.effects[0],{t:'explore',targeted:true},...(df[2]?[{t:'explore',targeted:true}]:[])]};}
+  // Hidetsugu's Second Rite: "If target player has exactly 10 life, CARDNAME deals 10 damage to that player." (2026-12-23)
+  {const hr=/^If target player has exactly (\d+) life, CARDNAME deals (\d+) damage to that player\.?$/i.exec(text);
+   if(hr)return {target:'player',effects:[{t:'ifTargetLife',n:Number(hr[1]),then:[{t:'damage',n:Number(hr[2])}]}]};}
   // Dose of Dawnglow: "... Then if it isn't your main phase, blight 2." (2026-12-23)
   {const dm=/^(.+?)\. Then if it isn['’]t your main phase, (.+)$/i.exec(text),r=dm&&effects(dm[1]+'.'),then=dm&&effects(dm[2][0].toUpperCase()+dm[2].slice(1));
    if(r&&then&&!then.target&&r.effects.length)return {target:r.target,effects:[...r.effects,{t:'notMainThen',then:then.effects}]};}
@@ -2651,8 +2654,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Trystan's Command: "Creatures target player controls get +3/+3 until end of turn. Untap them."
   {const tc=/^(Creatures target (?:player|opponent) controls (?:get|gain) [^.]+)\. Untap them\.?$/i.exec(text),r=tc&&effect(tc[1]);
    if(r?.e?.t==='pumpAll'&&r.target)return {target:r.target,effects:[r.e,{t:'untapCreatures',seat:true}]};}
-  {const st=/^(Destroy target [^.]+)\. If an enchantment was destroyed this way, (.+)$/i.exec(text),r=st&&effect(st[1]),then=st&&effects(st[2][0].toUpperCase()+st[2].slice(1));
-   if(r?.e?.t==='destroy'&&r.target&&then&&!then.target)return {target:r.target,effects:[{...r.e,ifEnchantment:then.effects}]};}
+  {const st=/^(Destroy target [^.]+)\. If (?:an enchantment was destroyed this way|that permanent was an? (legendary )?enchantment), (.+)$/i.exec(text),r=st&&effect(st[1]),then=st&&effects(st[3][0].toUpperCase()+st[3].slice(1));
+   if(r?.e?.t==='destroy'&&r.target&&then&&!then.target)return {target:r.target,effects:[{...r.e,ifEnchantment:then.effects,...(st[2]?{ifLegendary:true}:{})}]};}
   {const bs=/^(Destroy target [^.]+)\. If a permanent you controlled or a token was destroyed this way, draw a card\.?$/i.exec(text),r=bs&&effect(bs[1]);
    if(r?.e?.t==='destroy'&&r.target)return {target:r.target,effects:[{...r.e,drawIfMineOrToken:true}]};}
   {const jb=/^(CARDNAME deals \d+ damage to target creature) and X damage to that creature['’]s controller, where X is (.+?)\.?$/i.exec(text),r=jb&&effect(jb[1]),count=jb&&countSpec(jb[2].replace(/^the number of /i,''));
@@ -12083,6 +12086,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!s.result&&discardStep(s,p,[p],e.discard,source,list.slice(i+1),allTargets,{ids}))return;
     continue;
    }
+   if(e.t==='ifTargetLife'){if(tp!=null&&s.players[tp]?.life===e.n){apply(s,p,source,[...e.then,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='notMainThen'){if(!(s.active===p&&/^main/.test(s.phase))){apply(s,p,source,[...e.then,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='doubleLife'){const n=s.players[p].life;if(n>0)gainLife(s,p,n);continue;}
    if(e.t==='discard'){const who=['all','opponents'].includes(e.who)?s.players.map((_,i)=>(s.active+i)%s.players.length).filter(j=>!s.players[j].eliminated&&(e.who==='all'||j!==p)):e.who==='self'?[p]:e.who==='that'?(s.thatPlayer!=null?[s.thatPlayer]:[]):[e.victim??tp??p];if(discardStep(s,p,who,e.n,source,list.slice(i+1),allTargets,e))return;continue;}
@@ -13067,7 +13071,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='destroy'&&t&&isOn(s,t)){
     // Break the Spell: "If a permanent you controlled or a token was destroyed this way, draw a card."
     // Shredder's Technique: "If an enchantment was destroyed this way, you lose 2 life."
-    const mineOrToken=s.players[p].field.includes(t)||!!t.token,wasEnchantment=/\bEnchantment\b/.test(sourceTypes(t));destroyPermanent(s,t,e.noRegen);
+    const mineOrToken=s.players[p].field.includes(t)||!!t.token,wasEnchantment=/\bEnchantment\b/.test(sourceTypes(t))&&(!e.ifLegendary||/\bLegendary\b/.test(sourceTypes(t)));destroyPermanent(s,t,e.noRegen);
     if(e.drawIfMineOrToken&&mineOrToken&&!isOn(s,t))draw(s,p);
     if(e.ifEnchantment&&wasEnchantment&&!isOn(s,t))apply(s,p,source,e.ifEnchantment,null);
    }
