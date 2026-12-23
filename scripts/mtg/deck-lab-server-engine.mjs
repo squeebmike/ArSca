@@ -4246,6 +4246,9 @@ export function createDeckLabServerEngine(){
   if(/^Instant and sorcery spells you cast from your hand have cascade\.$/.test(line))return hook({on:'grantHandCascade'});
   // Gratuitous Violence (2026-12-23).
   if(/^If a creature you control would deal damage to a permanent or player, it deals double that damage instead\.$/.test(line))return hook({on:'creatureDamageDouble'});
+  // Valley Flamecaller: listed creature types you control deal that much damage plus 1 (2026-12-23).
+  if(m=/^If an? ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+) you control would deal damage to a permanent or player, it deals that much damage plus (\d+) instead\.$/.exec(line))
+   return hook({on:'creatureDamagePlus',subs:m[1].split(/, (?:or )?/),n:Number(m[2])});
   // Kuja's Flare Star (2026-12-23).
   if(m=/^(?:[A-Z][a-z]+ Star — )?If an? ([A-Z][a-z]+) you control would deal damage to a permanent or player, it deals double that damage instead\.$/.exec(line))return hook({on:'creatureDamageDouble',sub:m[1]});
   if(/^If a source you control would deal damage to an opponent or a permanent an opponent controls, it deals double that damage instead\.$/.test(line))
@@ -9224,6 +9227,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    n+=rules.reduce((sum,{f,h})=>sum+(h.counter?f.counters?.[h.counter]||0:h.add||0),0);
    n*=rules.reduce((product,{h})=>product*(h.multiply||1),1);
   }
+  if(n>0&&live&&isCreature(live)&&dealer>=0)n+=hooksOf(s.players[dealer],'creatureDamagePlus').filter(({h})=>h.subs.some(k=>subtype(live,k))).reduce((a,{h})=>a+h.n,0);
   if(live&&isCreature(live)&&live.enteredTurn===s.turn&&dealer>=0)
    n*=2**hooksOf(s.players[dealer],'newCreatureDamageDouble').length;
   if(live&&isCreature(live)&&dealer>=0)n*=2**hooksOf(s.players[dealer],'creatureDamageDouble').filter(({h})=>!h.sub||subtype(live,h.sub)).length;

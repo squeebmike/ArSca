@@ -3623,4 +3623,13 @@ for(const big of [true,false]){
  assert.equal(E.pw(m),3);
  assert.equal((x.pool||[]).filter(u=>u.cols?.includes('R')).length,big?3:0,JSON.stringify(x.pool));
 }
+// Valley Flamecaller: your Lizards, Mice, Otters and Raccoons deal 1 more damage. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ const vf=put(s,0,creature('Valley Flamecaller','{2}{R}',3,3,'If a Lizard, Mouse, Otter, or Raccoon you control would deal damage to a permanent or player, it deals that much damage plus 1 instead.','Creature — Lizard Warlock'));
+ const mouse=put(s,0,creature('Mouse','{1}',1,1,'','Creature — Mouse Soldier')),bear=put(s,0,creature('Bear','{1}',2,2));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[vf.id,mouse.id,bear.id]);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(y.life,20-4-2-2);
+}
 console.log('deck-lab standard batch ok');
