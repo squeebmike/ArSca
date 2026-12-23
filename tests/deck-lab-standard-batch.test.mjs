@@ -2267,4 +2267,11 @@ for(const left of [false,true]){
   const hand=x.hand.length;E.cast(s,0,study.id);E.pass(s,0);let countered=true;try{E.cast(s,1,no.id,study.id);}catch{countered=false;}while(s.stack.length)both(s);return [x.hand.length-hand,countered];};
  assert.deepEqual(run(false),[-1,true],'without the Sphinx the sorcery is countered');assert.equal(run(true)[0],1,'with it the sorcery resolves');
 }
+// Manhole Missile: 3 damage, then the optional hand-to-bottom loot. (2026-12-23)
+{
+ const mm={name:'Missile Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Missile Test deals 3 damage to target creature. You may put a card from your hand on the bottom of your library. If you do, draw a card.'};auto(mm);
+ const fx=E.support(mm).effects;assert.equal(fx[0].t,'damage');assert.equal(fx[1].t,'payOffer');assert.deepEqual(fx[1].reward.effects.map(e=>e.t),['putBack','draw']);
+ const s=table(),foe=put(s,1,creature('Foe','{1}',3,3)),sp=put(s,0,mm,'hand');E.cast(s,0,sp.id,foe.id);
+ for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[]);else both(s);}assert.ok(!s.players[1].field.includes(foe));
+}
 console.log('deck-lab standard batch ok');

@@ -2618,6 +2618,10 @@ export function createDeckLabServerEngine(){
   {const lj=/^(CARDNAME deals \d+ damage to target creature)\. Destroy up to one Equipment attached to that creature\.?$/i.exec(text),r=lj&&effect(lj[1]);
    if(r?.e&&r.target)return {target:r.target,effects:[r.e,{t:'destroyAttachedGear'}]};}
   // Judgment Bolt: "... 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control." (2026-12-23)
+  // Manhole Missile: a damage sentence, then "You may put a card from your hand on the bottom of your library. If you do, draw a card." (2026-12-23)
+  {const mm=/^(CARDNAME deals \d+ damage to (?:target creature|any target))\. (You may put a card from your hand on the bottom of your library\. If you do, draw a card\.?)$/i.exec(text);
+   const a=mm&&effect(mm[1]),b=mm&&effects(mm[2]);
+   if(a?.e&&a.target&&b&&!b.target)return {target:a.target,effects:[a.e,...b.effects]};}
   {const bs=/^(Destroy target [^.]+)\. If a permanent you controlled or a token was destroyed this way, draw a card\.?$/i.exec(text),r=bs&&effect(bs[1]);
    if(r?.e?.t==='destroy'&&r.target)return {target:r.target,effects:[{...r.e,drawIfMineOrToken:true}]};}
   {const jb=/^(CARDNAME deals \d+ damage to target creature) and X damage to that creature['’]s controller, where X is (.+?)\.?$/i.exec(text),r=jb&&effect(jb[1]),count=jb&&countSpec(jb[2].replace(/^the number of /i,''));
