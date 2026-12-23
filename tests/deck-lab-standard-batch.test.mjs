@@ -3884,4 +3884,15 @@ for(const both2 of [false,true]){
  E.lookDone(s,0,both2?top.slice(0,2):[top[0]]);if(s.pending?.mode==='orderTop')E.lookDone(s,0,s.pending.ids);while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand-1+(both2?2:1));
 }
+// Frantic Firebolt: X is 2 plus instants, sorceries and Adventure cards in your graveyard. (2026-12-23)
+{
+ const s=table();
+ put(s,0,{name:'Old Instant',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ put(s,0,{name:'Old Bear',type_line:'Creature — Bear',mana_cost:'{1}',oracle_text:'',power:'2',toughness:'2'},'graveyard');
+ put(s,0,{name:'Tale Knight // Quest',layout:'adventure',type_line:'Creature — Human Knight // Sorcery — Adventure',mana_cost:'{1}',oracle_text:'',power:'1',toughness:'1',card_faces:[{name:'Tale Knight',type_line:'Creature — Human Knight',mana_cost:'{1}',oracle_text:''},{name:'Quest',type_line:'Sorcery — Adventure',mana_cost:'{1}',oracle_text:'Draw a card.'}]},'graveyard');
+ const foe=put(s,1,creature('Foe','{1}',1,9));
+ const f=put(s,0,{name:'Frantic Firebolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Frantic Firebolt deals X damage to target creature, where X is 2 plus the number of cards in your graveyard that are instant cards, sorcery cards, and/or have an Adventure.'},'hand');
+ E.cast(s,0,f.id,foe.id);while(s.stack.length)both(s);
+ assert.equal(foe.damage,4,'2 + instant + Adventure card');
+}
 console.log('deck-lab standard batch ok');

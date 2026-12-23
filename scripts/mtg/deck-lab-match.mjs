@@ -7957,6 +7957,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^(?:the amount of )?\{E\} you have$/i.test(t))return {measure:'player-counter',key:'energy'};
   if(/^noncreature,? nonland cards? in your graveyard$/i.test(t))return {measure:'grave-card-spec',spec:cardSpec('noncreature nonland cards')};
   if(/^instant and sorcery cards in your graveyard$/i.test(t))return {zone:'graveyard',types:['instant','sorcery'],any:true};
+  // Frantic Firebolt: "cards in your graveyard that are instant cards, sorcery cards, and/or have an Adventure" (2026-12-23)
+  if(/^cards in your graveyard that are instant cards, sorcery cards, and\/or have an Adventure$/i.test(t))return {zone:'graveyard',types:['instant','sorcery'],any:true,adventure:true};
+  {const plus=/^(\d+) plus the number of (.+)$/i.exec(t);if(plus){const of=countSpec(plus[2]);if(of)return {measure:'plus',n:Number(plus[1]),of};}}
   const totalStat=/^(?:the )?total (power|toughness) of (other )?creatures you control with (.+)$/i.exec(t);
   if(totalStat){
    const filter=permanentTarget('creature with '+totalStat[3]);
@@ -8125,6 +8128,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='turn-loss')return x.lifeLostTurn===s.turn?x.lifeLostAmount||0:0;
   if(sp.measure==='turn-spells')return Math.max(0,(x.spellTurn===s.turn?x.spellsCast||0:0)-(sp.other?1:0));
   if(sp.measure==='sum-stat')return Math.max(0,x.field.filter(isCreature).reduce((n,c)=>n+(sp.power?pw(c):tg(c)),0));
+  if(sp.measure==='plus')return sp.n+countOf(s,x,sp.of,source);
   if(sp.measure==='atLeast')return Math.max(sp.min,countOf(s,x,sp.of,source));
   if(sp.measure==='sum')return sp.parts.reduce((n,part)=>n+countOf(s,x,part,source),0);
   if(sp.measure==='half')return (sp.up?Math.ceil:Math.floor)(countOf(s,x,sp.spec,source)/2);
@@ -8191,7 +8195,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
 
   if(sp.measure==='age')return 1+2*(source.counters?.age||0);
   if(sp.measure==='maxCreatureMV')return Math.max(0,...x.field.filter(isCreature).map(c=>Number(c.cmc??manaValueOfCost(costOf(c)))));
-  const is=c=>{if(sp.nonland&&isLand(c)||sp.other&&c===source||sp.color&&!colorsOf(c).includes(sp.color)||sp.colorless&&colorsOf(c).length)return false;if(!sp.types.length)return true;const tl=sp.zone==='field'&&c.card_faces?.[c.face||0]?.type_line||String(c.type_line||'').split(' // ').slice(0,c.layout==='split'?2:1).join(' ');const hit=k=>k==='creature'&&x.field.includes(c)?isCreature(c):new RegExp('\\b'+k+'\\b','i').test(tl);return sp.any?sp.types.some(hit):sp.types.every(hit);};
+  const is=c=>{if(sp.nonland&&isLand(c)||sp.other&&c===source||sp.color&&!colorsOf(c).includes(sp.color)||sp.colorless&&colorsOf(c).length)return false;if(!sp.types.length)return true;const tl=sp.zone==='field'&&c.card_faces?.[c.face||0]?.type_line||String(c.type_line||'').split(' // ').slice(0,c.layout==='split'?2:1).join(' ');const hit=k=>k==='creature'&&x.field.includes(c)?isCreature(c):new RegExp('\\b'+k+'\\b','i').test(tl);return sp.adventure&&(c.layout==='adventure'||(c.card_faces||[]).some(face=>/\bAdventure\b/.test(face.type_line||'')))||(sp.any?sp.types.some(hit):sp.types.every(hit));};
   const pool=sp.zone==='field'?x.field:sp.zone==='graveyard'?x.graveyard:sp.zone==='hand'?x.hand:s.players.filter(o=>o!==x).flatMap(o=>o.graveyard);return pool.filter(is).length;}
  const detainManaValue=c=>c.roomDoors!=null?manaValueOfCost(roomCosts(c)):Number(c.face&&c.layout==='modal_dfc'?manaValueOfCost(costOf(c)):c.cmc??manaValueOfCost(costOf(c)));
  function attachmentForms(s,field){
