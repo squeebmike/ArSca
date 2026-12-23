@@ -2584,4 +2584,20 @@ for(const left of [false,true]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let i=0;i<4&&s.stack.length;i++)both(s);
  assert.equal(y.life,life-1);
 }
+// Fix What's Broken: pay X life, return artifacts and creatures with mana value exactly X. (2026-12-23)
+{
+ const fw={name:'Fix Test',type_line:'Sorcery',mana_cost:'{X}{W}{W}',cmc:2,oracle_text:'As an additional cost to cast this spell, pay X life.\nReturn each artifact and creature card with mana value X from your graveyard to the battlefield.'};auto(fw);
+ const s=table(),x=s.players[0];for(let k=0;k<4;k++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ put(s,0,{...creature('Two','{2}',2,2),cmc:2},'graveyard');put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''},'graveyard');put(s,0,{...creature('Three','{3}',3,3),cmc:3},'graveyard');
+ const life=x.life,sp=put(s,0,fw,'hand');E.cast(s,0,sp.id,null,null,{x:2});while(s.stack.length)both(s);
+ assert.equal(x.life,life-2);assert.ok(x.field.some(c=>c.name==='Two')&&x.field.some(c=>c.name==='Rock'));assert.ok(!x.field.some(c=>c.name==='Three'));
+}
+// Iron Hills Blacksmith: an Axe Equipment token that can be equipped. (2026-12-23)
+{
+ const ib=creature('Smith Test','{0}',1,1,'When Smith Test enters, create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}.');auto(ib);
+ const s=table(),x=s.players[0];put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});
+ const sp=put(s,0,ib,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ const axe=x.field.find(c=>c.name==='Axe'),smith=x.field.find(c=>c.name==='Smith Test');assert.ok(axe&&axe.token);
+ E.activate(s,0,axe.id,0,smith.id);while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(smith),2);
+}
 console.log('deck-lab standard batch ok');

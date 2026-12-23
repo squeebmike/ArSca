@@ -646,6 +646,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^CARDNAME becomes an? ([A-Z][a-z]+)$/.exec(t))if(!['Copy'].includes(m[1]))return {e:{t:'gainSubtype',self:true,types:[m[1]]}};
   if(m=/^add (two|three|four|five) mana in any combination of colors for ([A-Z][a-z]+) spells only$/i.exec(t))
    return {e:{t:'addMana',units:Array.from({length:num(m[1])},()=>[...ANY_COLOR]),restriction:'type:'+m[2]}};
+  // Fix What's Broken: "Return each artifact and creature card with mana value X from your graveyard to the battlefield." (2026-12-23)
+  if(m=/^return each (artifact and creature|creature|artifact) card with mana value (\d+) from your graveyard to the battlefield$/i.exec(t))
+   return {e:{t:'reanimateAll',cardTypes:m[1].toLowerCase().split(' and '),tapped:false,exactMV:Number(m[2])}};
   // Getaway Glamer: "Destroy target creature if no other creature has greater power." (2026-12-23)
   if(/^destroy target creature if no other creature has greater power$/i.test(t))return {target:'creature',e:{t:'destroyIfBiggest'}};
   // The Goose Mother: "create half X Food tokens, rounded up" (2026-12-23)
@@ -695,6 +698,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(!token.kw)return null;
    }
    if(token.n>0)return {e:token};
+  }
+  // Iron Hills Blacksmith: "create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" (2026-12-23)
+  if(m=/^create (a|an|one|two) colorless Equipment artifact tokens? named ([\w'’ -]+?) with "([^"]+)" and equip (\{\d+\})$/i.exec(t)){
+   const token={t:'tokens',n:num(m[1]),name:m[2],named:m[2],types:'Equipment',tapped:false,legendary:false,baseType:'Artifact',color:'colorless',
+    oracle:m[3].replace(/([^.])$/,'$1.')+'\nEquip '+m[4]};
+   if(token.n>0&&support(tokenCard(token)).kind==='permanent')return {e:token};
   }
   if(m=/^create (a|an|one|two|three|four|\d+) (tapped )?(legendary )?(?:([A-Z][a-z]+) )?(land|artifact|enchantment) tokens? named ([\w'’ -]+?) with "([^"]+)"$/i.exec(t)){
    const [,amount,tapped,legendary,subtype,type,named,oracle]=m;
@@ -12217,7 +12226,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='reanimateAll'){
-    const x=s.players[p],fits=card=>(e.cardType==='nonland-permanent'?/\b(?:Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(String(card.type_line||'').split(' // ')[0])&&!/\bLand\b/.test(String(card.type_line||'')):permIs(card,[e.cardType||'creature']))&&
+    const x=s.players[p],fits=card=>(e.cardType==='nonland-permanent'?/\b(?:Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(String(card.type_line||'').split(' // ')[0])&&!/\bLand\b/.test(String(card.type_line||'')):permIs(card,e.cardTypes||[e.cardType||'creature']))&&(e.exactMV==null||Number(card.cmc??manaValueOfCost(costOf(card)))===e.exactMV)&&
      (e.mvMax==null||Number(card.cmc??manaValueOfCost(costOf(card)))<=e.mvMax);
     const cards=(e.all?s.players:[x]).flatMap((y,i)=>{const seat=e.all?i:p;return removeFromGraveyard(s,y,y.graveyard.filter(fits)).map(c=>{if(c.owner==null)c.owner=seat;return c;});});
     for(const c of cards){c.tapped=!!e.tapped;c.sick=isCreature(c);x.field.push(c);}
