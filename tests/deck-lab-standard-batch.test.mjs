@@ -2207,4 +2207,9 @@ for(const left of [false,true]){
   probe={...bash,id:'probe'},ids=E.targets(s,0,probe);
  assert.ok(ids.includes(manland.id));assert.ok(!ids.includes(bear.id),'plain creature is not a target');assert.ok(!ids.includes(forest.id),'basic land is not a target');
 }
+// Lathril: "{T}, Tap ten untapped Elves you control: ..." — number words past five in selection costs. (2026-12-23)
+{
+ const lath=creature('Lathril Test','{0}',2,3,'{T}, Tap ten untapped Elves you control: Each opponent loses 10 life and you gain 10 life.','Legendary Creature — Elf Noble');auto(lath);
+ const a=E.support(lath).abilities.find(x=>x.selectionCost);assert.equal(a.selectionCost.n,10);assert.equal(a.selectionCost.action,'tap');
+}
 console.log('deck-lab standard batch ok');

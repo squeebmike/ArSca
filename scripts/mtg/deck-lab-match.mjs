@@ -116,7 +116,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r)
     return {cond:requirement||null,sorcery,cost:discard[1]||'',tap:!!discard[2],discardCost:true,sac:!!discard[3],text:line,...r};
   }
-  const selection=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?(Sacrifice|Discard|Exile|Tap) (a|an|another|one|two|three|four|five|\\d+) (.+?): (.+)$','i').exec(line);
+  const selection=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?(Sacrifice|Discard|Exile|Tap) (a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\\d+) (.+?): (.+)$','i').exec(line);
   if(selection){
    const [,cost,tap,verb,amount,noun,body]=selection,action=verb.toLowerCase(),other=amount.toLowerCase()==='another',n=other?1:num(amount);
    const zone=action==='discard'?'hand':action==='exile'?'graveyard':'field';
