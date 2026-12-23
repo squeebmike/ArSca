@@ -2625,6 +2625,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Defossilize: "Return target creature card from your graveyard to the battlefield. That creature explores, then it explores again."
   {const df=/^(Return target creature card from your graveyard to the battlefield)\. (?:That creature|It) explores(, then it explores again)?\.?$/i.exec(text),r=df&&effects(df[1]+'.');
    if(r?.target&&r.effects.length===1&&r.effects[0].t==='reanimate')return {target:r.target,effects:[r.effects[0],{t:'explore',targeted:true},...(df[2]?[{t:'explore',targeted:true}]:[])]};}
+  // Sandstorm Salvager: "Put a +1/+1 counter on each creature token you control. They gain trample until end of turn." (2026-12-23)
+  {const sv=/^(Put (?:a|an|one|two|three) [^.]+ counters? on each [^.]+)\. They gain ([a-z ,]+?) until end of turn\.?$/i.exec(text),r=sv&&effects(sv[1]+'.'),kw=sv&&kwList(sv[2]);
+   if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='groupCounters'&&kw?.length)return {target:null,effects:[{...r.effects[0],eotKw:kw}]};}
   // Trystan's Command: "Creatures target player controls get +3/+3 until end of turn. Untap them."
   {const tc=/^(Creatures target (?:player|opponent) controls (?:get|gain) [^.]+)\. Untap them\.?$/i.exec(text),r=tc&&effect(tc[1]);
    if(r?.e?.t==='pumpAll'&&r.target)return {target:r.target,effects:[r.e,{t:'untapCreatures',seat:true}]};}
@@ -10886,7 +10889,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='groupCounters'){
     const rows=s.players.flatMap((player,seat)=>player.eliminated||(e.spec.owner==='own'&&seat!==p)||(e.spec.owner==='opp'&&seat===p)?[]:player.field)
      .filter(c=>(!e.spec.other||c.id!==source.id)&&matchesPermanent(s,c,e.spec));
-    for(const card of rows)putCounters(card,e.counters);
+    for(const card of rows){putCounters(card,e.counters);if(e.eotKw)boostCard(s,p,card,{p:0,q:0,kw:e.eotKw});}
     continue;
    }
    if(e.t==='countThreshold'){

@@ -2295,4 +2295,11 @@ for(const left of [false,true]){
  const s=table(),elf=put(s,0,creature('Elf','{1}',1,1),'field',{tapped:true}),sp=put(s,0,tc,'hand');E.cast(s,0,sp.id,'player0');while(s.stack.length)both(s);
  assert.ok(!elf.tapped,'untapped');assert.equal(E.pw?E.pw(elf):4,4);
 }
+// Sandstorm Salvager: counters on each creature token, which gain trample this turn. (2026-12-23)
+{
+ const sv={name:'Salvager Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{0}, {T}: Put a +1/+1 counter on each creature token you control. They gain trample until end of turn.'};auto(sv);
+ const s=table(),g=put(s,0,sv),tok=put(s,0,creature('Tok','{0}',1,1),'field',{token:true}),real=put(s,0,creature('Real','{0}',1,1));
+ E.activate(s,0,g.id,0);while(s.stack.length)both(s);
+ assert.equal(tok.counters?.['+1/+1'],1);assert.ok(E.has(tok,'trample'));assert.ok(!real.counters?.['+1/+1']&&!E.has(real,'trample'),'nontoken untouched');
+}
 console.log('deck-lab standard batch ok');
