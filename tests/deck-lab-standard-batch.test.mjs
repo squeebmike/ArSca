@@ -3979,4 +3979,16 @@ for(const delirium of [false,true]){
   assert.equal(y.life,outside?life-2:life);
  }
 }
+// Twitching Doll: tap for any color and put a nest counter on it; sacrifice it for a 2/2 Spider per counter. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const doll=put(s,0,creature('Twitching Doll','{1}{G}',2,2,'{T}: Add one mana of any color. Put a nest counter on this creature.\n{T}, Sacrifice this creature: Create a 2/2 green Spider creature token with reach for each counter on this creature. Activate only as a sorcery.','Artifact Creature — Spider Toy'));
+ const sp=put(s,0,{name:'Glimmer',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'You gain 1 life.'},'hand');
+ E.cast(s,0,sp.id,null);while(s.stack.length)both(s);
+ assert.equal(doll.counters?.nest,1);
+ doll.tapped=false;doll.counters.nest=2;doll.summoningSick=false;doll.sick=false;
+ const idx=E.support(doll).abilities.findIndex(a=>/Spider/.test(a.text||''));
+ E.activate(s,0,doll.id,idx,null);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>/Spider/.test(c.name)&&c.token).length,2);
+}
 console.log('deck-lab standard batch ok');

@@ -6530,6 +6530,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
     {const so=spendLine(line);if(so&&!out.spendOnly&&!(so.units&&units)){out.spendOnly=so.only;out.spendCols=so.cols;if(so.units){units=so.units;if(so.oneColor)extra.oneColor=true;}continue;}}
     {const add=damagingManaLine(line);if(add){mana.add(add.color);extra.damageMana=add;continue;}}
+    // Twitching Doll: "{T}: Add one mana of any color. Put a nest counter on CARDNAME." (2026-12-23)
+    if(!extra.tapCounter&&(m=/^\{T\}: Add one mana of any color\. Put an? ([a-z+\/0-9-]+) counter on CARDNAME\.$/.exec(line))){ANY_COLOR.forEach(k=>mana.add(k));extra.tapCounter=m[1];continue;}
     const add=manaLine(line);if(add){add.forEach(x=>mana.add(x));continue;}
     if(!filter&&(m=/^\{(\d)\}, \{T\}: Add one mana of any color\.$/.exec(line))){filter='{'+m[1]+'}';continue;}
     // Hydro-Channeler: "{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell." (2026-12-23)
@@ -9470,6 +9472,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(dealt)log(s,f.name+' deals '+dealt+' damage to '+(p?who(s,p):'you')+'.');
    }
    if(support(f).lifeTap){loseLife(s,x,support(f).lifeTap);log(s,f.name+': '+(p?who(s,p)+' pays ':'you pay ')+support(f).lifeTap+' life.');}
+   if(support(f).tapCounter&&!ids.waterbendIds?.has(id))addCounters(s,f,{[support(f).tapCounter]:1},true,x);
    if(support(f).sticky)f.frozen=true;
    if(sacForMana(f)){sacrificePermanent(s,f);log(s,f.name+' is sacrificed for mana.');}
   }
