@@ -2226,4 +2226,13 @@ for(const left of [false,true]){
  sword.attachedTo=foe.id;E.cast(s,0,sp.id,foe.id);while(s.stack.length)both(s);
  assert.ok(!s.players[1].field.includes(foe),'creature dies');assert.ok(!s.players[1].field.includes(sword),'its Equipment is destroyed');
 }
+// Judgment Bolt: 5 to the creature and X to its controller, X = Equipment you control; "Each of your opponents discards". (2026-12-23)
+{
+ const jb={name:'Bolt Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"Bolt Test deals 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control."};auto(jb);
+ const s=table(),foe=put(s,1,creature('Ogre','{1}',4,4)),sp=put(s,0,jb,'hand'),life=s.players[1].life;
+ for(let i=0;i<2;i++)put(s,0,{name:'Gear'+i,type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equip {1}'});
+ E.cast(s,0,sp.id,foe.id);while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(foe));assert.equal(s.players[1].life,life-2,'two Equipment means 2 damage');
+ const pizza={name:'Pizza Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Each of your opponents discards a card.'};auto(pizza);
+}
 console.log('deck-lab standard batch ok');

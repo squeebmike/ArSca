@@ -2613,6 +2613,9 @@ export function createDeckLabServerEngine(){
     return {target:lead?.target||null,effects:[...(lead?.effects||[]),tok]};}}
   {const lj=/^(CARDNAME deals \d+ damage to target creature)\. Destroy up to one Equipment attached to that creature\.?$/i.exec(text),r=lj&&effect(lj[1]);
    if(r?.e&&r.target)return {target:r.target,effects:[r.e,{t:'destroyAttachedGear'}]};}
+  // Judgment Bolt: "... 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control." (2026-12-23)
+  {const jb=/^(CARDNAME deals \d+ damage to target creature) and X damage to that creature['’]s controller, where X is (.+?)\.?$/i.exec(text),r=jb&&effect(jb[1]),count=jb&&countSpec(jb[2].replace(/^the number of /i,''));
+   if(r?.e&&r.target&&count)return {target:r.target,effects:[r.e,{t:'damageController',count}]};}
   const oneColorMana=/^Add (two|three|four|five|\d+) mana of any one color\.?$/i.exec(text);
   if(oneColorMana)return {target:null,effects:[{t:'addCount',chooseAmount:num(oneColorMana[1])}]};
   // "{4}, {T}: Add four mana in any combination of colors." (Baxter Building, 2026-12-23)
@@ -4743,6 +4746,7 @@ export function createDeckLabServerEngine(){
   text=text.replace(/(if CARDNAME is tapped, put a \+1\/\+1 counter) on (?:him|her)\./gi,'$1 on CARDNAME.');
   // Same rules, plainer words (2026-12-23): only instants and sorceries deal damage as spells; attacking tokens are creatures;
   // losing creature types changes nothing the engine tracks.
+  text=text.replace(/\bEach of your opponents (discards|loses|mills|sacrifices)\b/g,'Each opponent $1');
   text=text.replace(/^Instant and sorcery spells you control have lifelink\.$/gm,'Spells you control have lifelink.')
    .replace(/^Attacking creature tokens you control have /gm,'Attacking tokens you control have ')
    .replace(/^(Target creature gets [+-]\d+\/[+-]\d+) and loses all creature types (until end of turn\.)$/gm,'$1 $2')
@@ -11079,7 +11083,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     leaveField(s,t,'shuffle-library');const top=owner.library[0];if(!top)continue;log(s,'Revealed: '+top.name+'.');
     if(permanentCard(top)){owner.library.shift();const prof=support(top);top.tapped=!!(prof.tapped===true||prof.entersTapped);top.sick=isCreature(top);if(prof.kind==='planeswalker')addCounters(s,top,{loyalty:prof.loyalty});owner.field.push(top);log(s,top.name+' is put onto the battlefield.');entered(s,o,top);}
     continue;}
-   if(e.t==='damageController'){if(tctl>=0)damagePlayer(s,tctl,e.n,source,p);continue;}
+   if(e.t==='damageController'){const n=e.count?countOf(s,s.players[p],e.count,source):e.n;if(tctl>=0&&n>0)damagePlayer(s,tctl,n,source,p);continue;}
    if(e.t==='drawBoth'){for(let k=0;k<e.n;k++)draw(s,p);if(tp!==null&&tp!==p)for(let k=0;k<e.n;k++)draw(s,tp);continue;}
    if(e.t==='gyShuffle'){const x=s.players[p];x.library=shuffled([...x.library,...x.graveyard.splice(0)],()=>shuffleRandom(s));log(s,(p?who(s,p)+' shuffles their':'You shuffle your')+' graveyard into the library.');continue;}
    if(e.t==='discardHand'){
