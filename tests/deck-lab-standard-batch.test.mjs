@@ -3248,4 +3248,13 @@ for(const kicked of [false,true]){
  E.cast(s,0,truce.id,null,null,{kicked});while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand-1+(kicked?1:0));
 }
+// Gideon the Oathless punishes an opponent's loyalty ability; Inspired Tethermage grows on + loyalty. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,1,{name:'Gideon the Oathless',type_line:'Legendary Creature — Human Soldier',mana_cost:'{1}{W}{W}',power:'3',toughness:'3',oracle_text:'Whenever an opponent activates a loyalty ability, Gideon the Oathless deals 1 damage to that player.'});
+ const teth=put(s,0,{name:'Inspired Tethermage',type_line:'Creature — Human Wizard',mana_cost:'{1}{U}{R}',power:'2',toughness:'2',oracle_text:'Whenever you put one or more loyalty counters on a planeswalker, put a +1/+1 counter on Inspired Tethermage.'});
+ const walker=put(s,0,{name:'Test Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{3}',loyalty:'3',oracle_text:'+1: Draw a card.'},'field',{counters:{loyalty:3}});
+ E.activate(s,0,walker.id,0);while(s.stack.length)both(s);
+ assert.equal(x.life,19);assert.equal(teth.counters?.['+1/+1'],1);assert.equal(s.players[1].life,20);
+}
 console.log('deck-lab standard batch ok');

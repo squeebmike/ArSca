@@ -4548,6 +4548,13 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever you activate a loyalty ability, (.+)$/.exec(line)){
    const r=effects(m[1]);if(r)return hook({on:'loyaltyActivated',r:{...r,text:line}});
   }
+  // Gideon the Oathless; Inspired Tethermage (2026-12-23).
+  if(m=/^Whenever an opponent activates a loyalty ability, (.+)$/.exec(line)){
+   const r=effects(m[1]);if(r&&!r.target)return hook({on:'oppLoyaltyActivated',r:{...r,text:line}});
+  }
+  if(m=/^Whenever you put one or more loyalty counters on a planeswalker, (.+)$/.exec(line)){
+   const r=effects(m[1]);if(r&&!r.target)return hook({on:'loyaltyCountersPut',r:{...r,text:line}});
+  }
   // Danitha, Spear of Agony: a spell you cast targets an opponent and/or a creature an opponent controls. (2026-12-23)
   if(m=/^Whenever you cast a spell that targets (an opponent or a creature an opponent controls|a creature an opponent controls|an opponent), (.+)$/.exec(line)){
    const r=effects(m[2]);if(r)return hook({on:'castTargetsOpp',players:/^an opponent/.test(m[1]),creatures:/creature/.test(m[1]),r:{...r,text:line}});
@@ -15182,6 +15189,8 @@ s.thatPlayer=dp;if(s.result)break;
   if(a.evidenceN&&!validEvidence(s,p,c,evidence,a.evidenceN))throw Error('Choose valid graveyard cards for Collect Evidence.');
   if('loyalty' in a){c.loyaltyTurn=s.turn;x.loyaltyUsedTurn=s.turn;if(a.loyalty!==null)c.counters={...(c.counters||{}),loyalty:(c.counters?.loyalty||0)+a.loyalty};
    for(const {f,h} of hooksOf(x,'loyaltyActivated'))queueRulesTrigger(s,p,f,h.r);
+   if(a.loyalty>0)for(const {f,h} of hooksOf(x,'loyaltyCountersPut'))queueRulesTrigger(s,p,f,h.r);
+   for(const [q,y] of s.players.entries())if(q!==p&&!y.eliminated)for(const {f,h} of hooksOf(y,'oppLoyaltyActivated'))queueRulesTrigger(s,q,f,{...h.r,thatPlayer:p});
    if(a.byHand){s.pending={id:c.id,name:c.name,controller:p,zone:'field',text:a.text.replace(/CARDNAME/g,c.name)};log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+': apply it by hand (adjust loyalty for X), then tap Done.');return;}}
   const materials=a.craft?craftMaterials(x,c,a.craft):[];
   if(a.craft&&sacId==null&&!(s.mode==='bot'&&p===1)){
