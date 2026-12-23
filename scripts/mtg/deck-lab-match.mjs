@@ -1691,6 +1691,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Boom Box (2026-12-23).
+  if(/^Destroy up to one target artifact, up to one target creature, and up to one target land\.?$/i.test(text))
+   return {target:['?perm:artifact','?creature','?perm:land'],effects:[{t:'destroy',slot:0},{t:'destroy',slot:1},{t:'destroy',slot:2}]};
   // Trade the Helm (2026-12-23). Approximation: your permanent goes to the next living opponent (the other player in 2-player games).
   {const ex=/^Exchange control of target (.+?) you control and target (.+?) an opponent controls\.?$/i.exec(text);
    if(ex){const a=permanentTarget(ex[1]+' you control'),b=permanentTarget(ex[2]+' an opponent controls');

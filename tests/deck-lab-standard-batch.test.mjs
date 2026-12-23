@@ -4061,4 +4061,18 @@ for(const delirium of [false,true]){
  E.cast(s,0,h.id,[mine.id,theirs.id]);while(s.stack.length)both(s);
  assert.ok(y.field.includes(mine)&&x.field.includes(theirs));
 }
+// Boom Box: destroy up to one artifact, up to one creature, and up to one land. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const box=put(s,0,{name:'Boom Box',type_line:'Artifact',mana_cost:'{2}',oracle_text:'{6}, {T}, Sacrifice this artifact: Destroy up to one target artifact, up to one target creature, and up to one target land.'});
+ for(let i=0;i<6;i++)put(s,0,forest);
+ const art=put(s,1,{name:'Gizmo',type_line:'Artifact',mana_cost:'{1}',oracle_text:''}),bear=put(s,1,creature('Bear','{1}',2,2)),land=put(s,1,forest);
+ E.activate(s,0,box.id,0,[art.id,bear.id,land.id]);while(s.stack.length)both(s);
+ assert.ok(!y.field.includes(art)&&!y.field.includes(bear)&&!y.field.includes(land)&&!x.field.includes(box));
+ const s2=table(),b2=put(s2,0,{name:'Boom Box',type_line:'Artifact',mana_cost:'{2}',oracle_text:'{6}, {T}, Sacrifice this artifact: Destroy up to one target artifact, up to one target creature, and up to one target land.'});
+ for(let i=0;i<6;i++)put(s2,0,forest);
+ const bear2=put(s2,1,creature('Bear','{1}',2,2));
+ E.activate(s2,0,b2.id,0,[null,bear2.id,null]);while(s2.stack.length)both(s2);
+ assert.ok(!s2.players[1].field.includes(bear2));
+}
 console.log('deck-lab standard batch ok');
