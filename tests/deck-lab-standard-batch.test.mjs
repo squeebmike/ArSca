@@ -2144,4 +2144,20 @@ for(const left of [false,true]){
  put(s,0,creature('Pumped','{1}',1,1),'field',{counters:{'+1/+1':1}});
  assert.equal(sym(E.activationCost(s,0,g,a)),sym('{1}{W}'),'two less with a countered creature');
 }
+// Hydraulic Helper: "{T}: Add {U}. This mana can't be spent to cast a nonartifact spell." (2026-12-23)
+{
+ const helper=creature('Helper Test','{0}',1,1,"{T}: Add {U}. This mana can't be spent to cast a nonartifact spell.",'Artifact Creature — Robot');auto(helper);
+ const s=table(),x=s.players[0];put(s,0,helper);
+ const fish=put(s,0,creature('Blue Fish','{U}',1,1,'','Creature — Fish'),'hand'),bot=put(s,0,creature('Blue Bot','{U}',1,1,'','Artifact Creature — Robot'),'hand');
+ assert.throws(()=>E.cast(s,0,fish.id),'not for a nonartifact spell');
+ E.cast(s,0,bot.id);both(s);assert.ok(x.field.includes(bot),'pays for an artifact spell');
+}
+// "{T}: Add {C}{C}. Spend this mana only to activate abilities." (Pit Automaton, The Enigma Jewel; 2026-12-23)
+{
+ const rock={name:'Ability Rock',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{T}: Add {C}{C}. Spend this mana only to activate abilities.'};auto(rock);
+ const s=table(),x=s.players[0];put(s,0,rock);
+ const bear=put(s,0,creature('Bear','{2}',2,2),'hand');assert.throws(()=>E.cast(s,0,bear.id),'not for spells');
+ const drawer=put(s,0,{name:'Drawer',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{2}: Draw a card.'});const hand=x.hand.length;
+ E.activate(s,0,drawer.id,0);while(s.stack.length)both(s);assert.equal(x.hand.length,hand+1,'pays for an ability');
+}
 console.log('deck-lab standard batch ok');
