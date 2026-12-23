@@ -2243,4 +2243,13 @@ for(const left of [false,true]){
   E.cast(s,0,sp.id,e.id);while(s.stack.length)both(s);assert.ok(!s.players[seat].field.includes(e));return x.hand.length-(hand-1);};
  assert.equal(run(1),0,'opponent nontoken: no draw');assert.equal(run(0),1,'mine: draw');assert.equal(run(1,{token:true}),1,'token: draw');
 }
+// Champion of the Path: an entering Elemental deals damage equal to its own power to each opponent. (2026-12-23)
+{
+ const champ=creature('Path Test','{0}',3,3,'Whenever another Elemental you control enters, it deals damage equal to its power to each opponent.','Creature — Elemental Warrior');auto(champ);
+ const s=table(),life=s.players[1].life;put(s,0,champ);
+ const big=put(s,0,creature('Big Elemental','{0}',5,5,'','Creature — Elemental'),'hand');E.cast(s,0,big.id);while(s.stack.length)both(s);
+ assert.equal(s.players[1].life,life-5,'uses the entering creature\'s power');
+ const bear=put(s,0,creature('Bear','{0}',2,2,'','Creature — Bear'),'hand');E.cast(s,0,bear.id);while(s.stack.length)both(s);
+ assert.equal(s.players[1].life,life-5,'non-Elementals do nothing');
+}
 console.log('deck-lab standard batch ok');

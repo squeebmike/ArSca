@@ -3920,6 +3920,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // Ordinary creature watchers already run through the creature-entry rules.
    if(r&&(types.some(t=>t.toLowerCase()!=='creature')||m[1]||r.effects.some(e=>e.entered)||r.target))return hook({on:'enterWatch',types,nontoken:!!m[2],other,self:!!m[1],r:{...r,text:line}});
   }
+  // Champion of the Path: "Whenever another Elemental you control enters, it deals damage equal to its power to each opponent." (2026-12-23)
+  if(m=/^Whenever another ([A-Z][a-z]+|creature) you control enters(?: the battlefield)?, it deals damage equal to its power to each opponent\.$/.exec(line)){
+   out.allyEnters=[{t:'enteringPowerBurn'}];if(m[1]!=='creature')out.allyKind=m[1];return true;}
   if(m=/^When an? ([A-Z][a-z]+) you control enters(?: the battlefield)?, return CARDNAME to its owner['’]s hand\.$/.exec(line)){out.allyEnters=[{t:'bounceSelf'}];out.allyKind=m[1];return true;}
   if(m=/^Creature( tokens|s) you control have "\{T\}: Add one mana of any color\."$/.exec(line)){out.rite=m[1]===' tokens'?'tokens':true;return true;}
   if(m=/^(Creatures|Foods|Artifacts|Treasures|Clues) you control have "\{T\}: Add \{([WUBRGC])\}\."$/.exec(line)){(out.grantMana||=[]).push({type:m[1].slice(0,-1),col:m[2]});return true;}
@@ -11085,6 +11088,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     leaveField(s,t,'shuffle-library');const top=owner.library[0];if(!top)continue;log(s,'Revealed: '+top.name+'.');
     if(permanentCard(top)){owner.library.shift();const prof=support(top);top.tapped=!!(prof.tapped===true||prof.entersTapped);top.sick=isCreature(top);if(prof.kind==='planeswalker')addCounters(s,top,{loyalty:prof.loyalty});owner.field.push(top);log(s,top.name+' is put onto the battlefield.');entered(s,o,top);}
     continue;}
+   if(e.t==='enteringPowerBurn'){const c=s.allyEntering,n=c?Math.max(0,pw(c)):0;if(n)s.players.forEach((x,i)=>{if(i!==p&&!x.eliminated)damagePlayer(s,i,n,c,p);});continue;}
    if(e.t==='damageController'){const n=e.count?countOf(s,s.players[p],e.count,source):e.n;if(tctl>=0&&n>0)damagePlayer(s,tctl,n,source,p);continue;}
    if(e.t==='drawBoth'){for(let k=0;k<e.n;k++)draw(s,p);if(tp!==null&&tp!==p)for(let k=0;k<e.n;k++)draw(s,tp);continue;}
    if(e.t==='gyShuffle'){const x=s.players[p];x.library=shuffled([...x.library,...x.graveyard.splice(0)],()=>shuffleRandom(s));log(s,(p?who(s,p)+' shuffles their':'You shuffle your')+' graveyard into the library.');continue;}
@@ -13618,7 +13622,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(isCreature(c))for(const f of s.players[p].field)if(f!==c&&has(f,'evolve')&&isCreature(f)&&(pw(c)>pw(f)||tg(c)>tg(f))){addCounters(s,f,{'+1/+1':1});log(s,f.name+' evolves.');}
   if(isCreature(c))for(const {f,h} of hooksOf(s.players[p],'alliancePump'))if(f!==c)
   queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'pumpOne',id:f.id,entry:f.entrySerial,p:h.p,q:h.q,kw:[]}]});
- if(isCreature(c))for(const f of s.players[p].field.slice()){const ak=support(f).allyKind,a=(f!==c||support(f).allyEntersSelf)&&!(ak&&f!==c&&!(/^(white|blue|black|red|green)$/.test(ak)?cardColors(c).includes({white:'W',blue:'U',black:'B',red:'R',green:'G'}[ak]):subtype(c,ak)))&&!(support(f).allyEntersPow&&pw(c)<support(f).allyEntersPow)&&!(support(f).allyEntersMax!==undefined&&(f===c||pw(c)>support(f).allyEntersMax))&&!(support(f).allyNontoken&&c.token)&&support(f).allyEnters;if(a){log(s,f.name+' triggers.');apply(s,p,f,a,null);}}}
+ if(isCreature(c))for(const f of s.players[p].field.slice()){const ak=support(f).allyKind,a=(f!==c||support(f).allyEntersSelf)&&!(ak&&f!==c&&!(/^(white|blue|black|red|green)$/.test(ak)?cardColors(c).includes({white:'W',blue:'U',black:'B',red:'R',green:'G'}[ak]):subtype(c,ak)))&&!(support(f).allyEntersPow&&pw(c)<support(f).allyEntersPow)&&!(support(f).allyEntersMax!==undefined&&(f===c||pw(c)>support(f).allyEntersMax))&&!(support(f).allyNontoken&&c.token)&&support(f).allyEnters;if(a){log(s,f.name+' triggers.');s.allyEntering=c;apply(s,p,f,a,null);}}}
  // TRIGGERS WITH A TARGET ("When this enters, destroy target creature an opponent controls"): the controller chooses
  // a target as it triggers, then it uses the stack. No legal target: it does nothing. The practice opponent picks.
  function recordCrime(s,p,target){
