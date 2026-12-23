@@ -3955,4 +3955,12 @@ for(const delirium of [false,true]){
  E.cast(s,0,b.id,[mine.id,foe.id]);while(s.stack.length)both(s);
  assert.equal(foe.damage,delirium?5:3);assert.equal(mine.damage||0,0);
 }
+// Get Out: mode two returns one or two of your creatures and/or enchantments to your hand. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const bear=put(s,0,creature('Bear','{1}',2,2)),ench=put(s,0,{name:'Glow',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''});
+ const g=put(s,0,{name:'Get Out',type_line:'Instant',mana_cost:'{0}',oracle_text:'Choose one —\n• Counter target creature or enchantment spell.\n• Return one or two target creatures and/or enchantments you own to your hand.'},'hand');
+ E.cast(s,0,g.id,[bear.id,ench.id],null,{mode:[1]});while(s.stack.length)both(s);
+ assert.ok(x.hand.includes(bear)&&x.hand.includes(ench));
+}
 console.log('deck-lab standard batch ok');

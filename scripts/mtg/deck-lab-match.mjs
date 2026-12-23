@@ -1619,6 +1619,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    target='creature';e={t:'pump',p:Number(m[2]),q:Number(m[3]),kw:[]};required=m[1];
   }else if(/^return one or two target attacking creatures to their owners?['’]s? hands?$/i.test(t)){
    return {target:['creature-attacking','?creature-attacking'],effects:[{t:'bounce',slot:0},{t:'bounce',slot:1}]};
+  }else if(m=/^return (up to two|one or two|two) target creatures and\/or enchantments you own to your hand$/i.exec(t)){
+   // Get Out (2026-12-23). Approximation: "you own" reads as "you control".
+   target='perm-own:creature,enchantment';e={t:'bounce'};required=m[1];
   }else if(m=/^return (up to two|one or two|two) other target (nonland permanents|creatures)( an opponent controls| you control)? to their owners['’] hands$/i.exec(t)){
    target=permanentTarget('other '+(m[2]==='creatures'?'creature':'nonland permanent')+(m[3]||''));e={t:'bounce'};required=m[1];
   }else if(m=/^return (up to two|one or two|two) target (nonland permanents|creatures)( an opponent controls| you control)? to their owners['’] hands$/i.exec(t)){
