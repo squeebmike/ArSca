@@ -1016,7 +1016,7 @@ export function createDeckLabServerEngine(){
   }
   if(/^lock or unlock a door of target Room you control$/i.test(t))
    return {e:{t:'toggleRoomDoor'},target:permanentTarget('room you control')};
-  if(m=/^creatures target (player|opponent) controls (gets? .+)$/i.exec(t)){const r=effect('creatures you control '+m[2]);if(r&&r.e.t==='pumpAll'&&!r.target)return {e:{...r.e,who:'target'},target:m[1].toLowerCase()};}
+  if(m=/^creatures target (player|opponent) controls ((?:gets?|gains?) .+)$/i.exec(t)){const r=effect('creatures you control '+m[2]);if(r&&r.e.t==='pumpAll'&&!r.target)return {e:{...r.e,who:'target'},target:m[1].toLowerCase()};}
   if(/^put target creature on top of its owner['’]s library$/i.test(t))return {e:{t:'topLib'},target:'creature'};
   if(/^put target nonland permanent on top of its owner['’]s library$/i.test(t))return {e:{t:'topLib'},target:'perm:nonland'};
   if(m=/^put (a|one|two|\d+) loyalty counters? on CARDNAME$/i.exec(t))return {e:{t:'loyaltyUp',n:num(m[1])}};
@@ -4695,6 +4695,11 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^(\p{Lu}[\p{L}'’!-]*(?: [\p{L}'’!-]+){0,3}) — (?=CARDNAME (?:can['’]t be blocked|has |gets |can['’]t block)|During your turn, |Prevent all |Other creatures you control )/gmu,'');
   text=text.replace(/^(When CARDNAME enters(?: the battlefield)?, if you cast it, create .+ (?:copy|copies) of) it\.$/gm,'$1 CARDNAME.');
   text=text.replace(/(if CARDNAME is tapped, put a \+1\/\+1 counter) on (?:him|her)\./gi,'$1 on CARDNAME.');
+  // Same rules, plainer words (2026-12-23): only instants and sorceries deal damage as spells; attacking tokens are creatures;
+  // losing creature types changes nothing the engine tracks.
+  text=text.replace(/^Instant and sorcery spells you control have lifelink\.$/gm,'Spells you control have lifelink.')
+   .replace(/^Attacking creature tokens you control have /gm,'Attacking tokens you control have ')
+   .replace(/^(Target creature gets [+-]\d+\/[+-]\d+) and loses all creature types (until end of turn\.)$/gm,'$1 $2');
  const all=text.split('\n').map(l=>l.trim()).filter(Boolean),extra=lastExtra;let mm;
   if(/\b(?:manifest (?:dread|the top card)|cloak (?:the top card|(?:one|two|three|\d+) of them))\b/i.test(text))extra.faceDownEffects=true;
   const modalLines=new Set();
@@ -5117,6 +5122,9 @@ export function createDeckLabServerEngine(){
    if(mm=/^Whenever CARDNAME becomes the target of a spell or ability an opponent controls, (.+)$/.exec(l)){
     const r=effects(mm[1]);if(r&&!r.target){extra.opponentTargets={...r,text:l};return false;}
    }
+   if(mm=/^(Noncreature |Creature |Instant and sorcery |Artifact |Enchantment )?spells (your opponents cast )?cost \{(\d+)\} more to cast\.$/i.exec(l)){
+    extra.spellTax=[...(extra.spellTax||[]),{n:Number(mm[3]),kind:(mm[1]||'').trim().toLowerCase(),oppsOnly:!!mm[2]}];return false;
+   }
    if(mm=/^Spells your opponents cast from graveyards or from exile cost \{(\d+)\} more to cast\.$/.exec(l)){
     extra.exileGraveTax=Number(mm[1]);return false;
    }
@@ -5223,6 +5231,10 @@ export function createDeckLabServerEngine(){
    if(mm=new RegExp('^Offspring '+COST+'$').exec(l)){extra.kicker=mm[1];extra.offspring=true;return false;}
    if(/^Convoke$/.test(l)){extra.convoke=true;return false;}
    if(/^Improvise$/.test(l)){extra.improvise=true;return false;}
+   if(/^\{T\}: Add X mana of any one color, where X is the number of charge counters on CARDNAME\.$/.test(l)){
+    extra.variableMana={kind:'charge'};extra.oneColor=true;
+    extra.abilities.push({cost:'',tap:true,text:l,target:null,effects:[{t:'addCount',sourceCharge:true}]});return false;
+   }
    if(/^\{T\}: Add X mana of any one color, where X is (?:CARDNAME|this creature)['’]s power\.$/.test(l)){
     extra.variableMana={kind:'power'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,target:null,effects:[{t:'addCount',sourcePower:true}]});return false;
@@ -6677,6 +6689,7 @@ export function createDeckLabServerEngine(){
    const prof=support(c),rule=prof.countMana,variable=prof.variableMana;
    if(variable)c.dynamicUnits=variable.kind==='colors'?[...new Set(field.flatMap(colorsOf))].map(color=>[color]):
     variable.kind==='power'?Array.from({length:Math.max(0,pw(c))},()=>ANY_COLOR):
+    variable.kind==='charge'?Array.from({length:Math.max(0,c.counters?.charge||0)},()=>ANY_COLOR):
     variable.kind==='grave-permanents'?(graveyard||[]).filter(permanentCard).map(()=>ANY_COLOR):
     field.filter(card=>subtype(card,variable.type)).map(()=>[variable.color]);
    if(prof.powerMana)c.dynamicMana=Math.max(0,pw(c));
@@ -8217,12 +8230,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!fromGrave&&(c.id==null||!allExile(s).some(card=>card?.id===c.id)))return 0;
   return s.players.reduce((n,x,i)=>i===p||x.eliminated?n:n+x.field.reduce((sum,f)=>sum+(support(f).exileGraveTax||0),0),0);
  }
+ // "Noncreature spells your opponents cast cost {1} more" and the like: a generic surcharge from permanents on the field.
+ function spellTaxFor(s,p,c){
+  const tl=String(c.type_line||c.card_faces?.[0]?.type_line||'').split('—')[0];
+  const fits=k=>!k||(k==='noncreature'?!/\bCreature\b/.test(tl):k==='creature'?/\bCreature\b/.test(tl):k==='instant and sorcery'?/\b(?:Instant|Sorcery)\b/.test(tl):new RegExp('\\b'+k+'\\b','i').test(tl));
+  return s.players.reduce((n,x,i)=>x.eliminated?n:n+x.field.reduce((sum,f)=>sum+(support(f).spellTax||[]).reduce((t,r)=>t+((r.oppsOnly&&i===p)||!fits(r.kind)?0:r.n),0),0),0);
+ }
  function costForBase(s,p,c,target,opts){
   const wards=[...new Set([].concat(target||[]))].map(id=>onField(s,id)).filter(t=>t&&!s.players[p].field.includes(t)).reduce((n,t)=>n+kwN(t,'ward'),0);
   const flashExtra=!opts?.offer&&needsFlashSurcharge(s,p,c)?support(c).flashSurcharge:'';
   const alt=opts?.alt==='prototype'?support(c).prototypeCost?.mana_cost:ALT_MANA.includes(opts?.alt)?support(c)[opts.alt]:null;
   const offerCost=opts?.offer&&(s.pending?.card===c.id?s.pending.costOverride:opts.offerCost);
-  const blightFee=opts?.kicked?'':support(c).blightFee||'',zoneTax=exileGraveTax(s,p,c,opts);
+  const blightFee=opts?.kicked?'':support(c).blightFee||'',zoneTax=exileGraveTax(s,p,c,opts)+(opts?.faceDown?0:spellTaxFor(s,p,c));
   return (opts?.faceDown?'{3}':opts?.offer?offerCost||'':c.plottedTurn!=null?'':c.foretoldTurn!=null?support(c).foretell:opts?.grave==='flashback'?support(c).flashback:opts?.grave==='escape'?support(c).escape.cost:opts?.grave==='beam'?support(c).beam:opts?.grave==='mayhem'?support(c).mayhem:opts?.grave==='harmonize'?support(c).harmonize:opts?.warp?support(c).warp:opts?.sneak?support(c).sneak:opts?.alt==='airbend'?'{2}':opts?.alt==='pitch'||opts?.alt==='freeCast'?'':opts?.alt==='flexPay'?support(c).flexPay.cost||'':alt||costOf(c))+flashExtra+blightFee+(zoneTax?'{'+zoneTax+'}':'')+(wards?'{'+wards+'}':'');
  }
  const sorceryTime=(s,p)=>s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;
@@ -11356,9 +11375,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='exileAllGy'){for(const [j,x] of s.players.entries()){if(e.opponents&&j===p)continue;x.exile.push(...removeFromGraveyard(s,x));}log(s,e.opponents?'Each opponent’s graveyard is exiled.':'All graveyards are exiled.');continue;}
    if(e.t==='selfBurn'){s.players.forEach((x,j)=>{if(x.eliminated)return;const n=e.n*x.field.filter(isCreature).length;if(n){const dealt=damagePlayer(s,j,n,source,p);if(dealt)log(s,(j?who(s,j)+' takes ':'You take ')+dealt+' damage from '+(j?'their':'your')+' creatures.');}});continue;}
    if(e.t==='addCount'){
-    if(e.distinctPower||e.sourcePower||e.chooseAmount||e.countedChoice){
-     const permanent=e.sourcePower&&onField(s,source.source||source.id);
-     const n=e.chooseAmount??(e.countedChoice?e.n:e.sourcePower?(permanent?Math.max(0,pw(permanent)):0):distinctPowers(s.players[p]));
+    if(e.distinctPower||e.sourcePower||e.sourceCharge||e.chooseAmount||e.countedChoice){
+     const permanent=(e.sourcePower||e.sourceCharge)&&onField(s,source.source||source.id);
+     const n=e.chooseAmount??(e.countedChoice?e.n:e.sourcePower?(permanent?Math.max(0,pw(permanent)):0):e.sourceCharge?(permanent?.counters?.charge||0):distinctPowers(s.players[p]));
      if(!n)continue;
      if(s.mode==='bot'&&p===1)addFixedMana(s,p,source,n,manaColorForBot(s,p,n),e.keep);
      else{

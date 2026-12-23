@@ -2006,4 +2006,35 @@ for(const left of [false,true]){
  const back=y.field.filter(c=>c.name.startsWith('Small'));assert.equal(back.length,2,'both small creatures return');
  assert.ok(back.every(c=>c.counters?.['+1/+1']===1),'each gets a +1/+1 counter');assert.ok(y.graveyard.some(c=>c.name==='Big'));
 }
+// Spell taxes (Thalia, the Survivor; Thalia's old "Noncreature spells cost {1} more") and plainer wordings. (2026-12-23)
+{
+ const thalia=creature('Thalia, the Survivor','{2}{W}',2,3,'Noncreature spells your opponents cast cost {1} more to cast.');auto(thalia);
+ const s=table(),x=s.players[0],o=s.players[1];put(s,1,thalia);
+ const cost=(p,c)=>E.costFor(s,p,c,null).match(/\{[^}]+\}/g).sort().join('');
+ const bolt=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand');
+ assert.equal(cost(0,bolt),'{1}{R}','opponent pays one more for a noncreature spell');
+ assert.equal(cost(0,bear),'{1}{G}','creature spells are not taxed');
+ const mine=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ assert.equal(cost(1,mine),'{R}','its controller is not taxed');
+ const old=put(s,1,creature('Old Thalia','{1}{W}',2,1,'Noncreature spells cost {1} more to cast.'));auto(old);
+ assert.equal(cost(1,mine),'{1}{R}','the symmetric tax hits everyone');assert.equal(cost(0,bolt),'{2}{R}');
+ for(const t of ['Instant and sorcery spells you control have lifelink.','Attacking creature tokens you control have first strike.'])auto(creature('Static','{2}',2,2,t));
+ auto({name:'Nameless Inversion',type_line:'Kindred Instant — Shapeshifter',mana_cost:'{1}{B}',cmc:2,oracle_text:'Changeling\nTarget creature gets +3/-3 and loses all creature types until end of turn.'});
+ void x;void o;
+}
+// The Eternity Elevator: {C}{C}{C} below 20 charge counters, X of one color at 20+. Lifelink for a target player's team. (2026-12-23)
+{
+ const elevator={name:'The Eternity Elevator',type_line:'Legendary Artifact — Spacecraft',mana_cost:'{5}',cmc:5,oracle_text:'{T}: Add {C}{C}{C}.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery.)\n20+ | {T}: Add X mana of any one color, where X is the number of charge counters on The Eternity Elevator.'};
+ auto(elevator);
+ const s=table(),x=s.players[0],low=put(s,0,elevator,'field',{counters:{charge:5}});
+ assert.ok(E.payment(x,'{3}',[low.id]));assert.equal(E.payment(x,'{G}',[low.id]),null,'colorless only below 20');
+ const s2=table(),y=s2.players[0],high=put(s2,0,elevator,'field',{counters:{charge:21}});
+ assert.ok(E.payment(y,'{G}'.repeat(21),[high.id]));assert.equal(E.payment(y,'{G}'.repeat(22),[high.id]),null);
+ E.activate(s2,0,high.id,0);E.lookDone(s2,0,['G']);assert.equal(y.pool.length,21);
+ const s3=table(),z=s3.players[1],b=put(s3,1,creature('Bear','{1}{G}',2,2));
+ const spell=put(s3,0,{name:'Team Lifelink',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Creatures target player controls gain lifelink until end of turn.'},'hand');auto(spell);
+ E.cast(s3,0,spell.id,'player1');for(let i=0;i<6&&s3.stack.length;i++)both(s3);
+ assert.ok(E.has(z.field.find(c=>c.id===b.id),'lifelink'),'the targeted player\'s creatures gain lifelink');
+}
 console.log('deck-lab standard batch ok');
