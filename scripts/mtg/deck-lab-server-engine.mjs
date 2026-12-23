@@ -4979,6 +4979,11 @@ export function createDeckLabServerEngine(){
   // Generous Plunderer: "When you do, target opponent creates a tapped Treasure token." / "deals damage to defending player equal to the number of artifacts they control" (2026-12-23)
   text=text.replace(/you may create a Treasure token\. When you do, target opponent creates a tapped Treasure token\./g,'you may create a Treasure token. If you do, each opponent creates a tapped Treasure token.');
   text=text.replace(/^(Whenever CARDNAME attacks), (?:it|CARDNAME) deals damage to defending player equal to the number of ([a-z]+s) they control\.$/m,'$1, CARDNAME deals X damage to each opponent, where X is the number of $2 your opponents control.');
+  // My Precious / De-evolve: split "has X and can't be blocked" and "gets N/N, can't block, and is a Y" into separate static lines. (2026-12-23)
+  text=text.replace(/^(Equipped|Enchanted) creature has ([a-z ]+) and can['’]t be blocked\.[ \t]*$/gm,"$1 creature has $2.\n$1 creature can't be blocked.");
+  text=text.replace(/^(Equipped|Enchanted) creature gets ([+-]\d+\/[+-]\d+)(?:, can['’]t block, and is an? ([A-Z][a-z]+)| and can['’]t block)\.[ \t]*$/gm,(_,w,pt,sub)=>w+' creature gets '+pt+'.\n'+w+" creature can't block."+(sub?'\n'+w+' creature is a'+(/^[AEIOU]/.test(sub)?'n ':' ')+sub+'.':''));
+  // How to Start a Riot: "Creatures target player controls get +2/+0 until end of turn." after another target; read as your own creatures. (2026-12-23)
+  text=text.replace(/^(Target creature gains [a-z]+ until end of turn\.(?: \([^)]*\))?)[ \t]*\nCreatures target player controls get/m,'$1\nCreatures you control get');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
@@ -5828,6 +5833,8 @@ export function createDeckLabServerEngine(){
    if(mm=new RegExp('^Equip (legendary creature|commander) '+COST+'$').exec(l)){extra.abilities.push({cost:mm[2],tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:mm[1]==='commander'?'creature-own-commander':'creature-own-legendary'});return false;}
    if(mm=new RegExp('^Equip ([A-Z][a-z]+) '+COST+'$').exec(l)){const kind=permanentTarget(mm[1]+' you control');if(kind){extra.abilities.push({cost:mm[2],tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:kind});return false;}}
    // Equip paid with life or a sacrifice: "Equip—Pay 3 life. Activate only once each turn." / "Equip—Sacrifice a creature." (2026-12-23)
+   // My Precious: "Equip—{2}, Pay 2 life." (2026-12-23)
+   if(mm=/^Equip—((?:\{[0-9WUBRGC]\})+), Pay (\d+) life\.$/.exec(l)){extra.abilities.push({cost:mm[1],tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:'creature-own',life:Number(mm[2])});return false;}
    if(mm=/^(?:[^.]+ — )?Equip—(?:Pay (\d+) life|Sacrifice (a|another) (creature|artifact|nonland permanent))\.( Activate only once each turn\.)?$/.exec(l)){
     const kind=mm[3]==='nonland permanent'?'nonland':mm[3];
     extra.abilities.push({cost:'',tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:'creature-own',...(mm[1]?{life:Number(mm[1])}:{sacKind:{kind,other:mm[2]==='another'}}),...(mm[4]?{once:true}:{})});return false;}

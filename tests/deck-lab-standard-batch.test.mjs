@@ -2968,4 +2968,13 @@ for(const left of [false,true]){
  const life=y.life;s.phase='attack';E.attack(s,0,[g.id]);while(s.stack.length)both(s);assert.equal(y.life,life-3);
  const p=E.support(gp);assert.ok(JSON.stringify(p).includes('Treasure'));
 }
+// My Precious: equip for {2} and 2 life; hexproof and unblockable. How to Start a Riot: menace plus team pump. (2026-12-23)
+{
+ const mp={name:'Precious Test',type_line:'Legendary Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:"Equipped creature has hexproof and can't be blocked.\nEquip—{2}, Pay 2 life."};auto(mp);
+ const s=table(),x=s.players[0],e=put(s,0,mp),b=put(s,0,creature('Bear','{1}',2,2));for(let i=0;i<2;i++)put(s,0,land('Wastes','Wastes'));
+ const life=x.life;s.phase='main1';E.activate(s,0,e.id,0,b.id);while(s.stack.length)both(s);
+ assert.equal(e.attachedTo,b.id);assert.equal(x.life,life-2);assert.ok(E.has(b,'hexproof'));
+ const rt={name:'Riot Test',type_line:'Instant — Lesson',mana_cost:'{0}',cmc:0,oracle_text:'Target creature gains menace until end of turn. (It can\'t be blocked except by two or more creatures.)\nCreatures target player controls get +2/+0 until end of turn.'};auto(rt);
+ assert.notEqual(E.support(rt).kind,'manual');
+}
 console.log('deck-lab standard batch ok');
