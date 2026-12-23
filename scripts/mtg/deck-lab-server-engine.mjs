@@ -116,6 +116,13 @@ export function createDeckLabServerEngine(){
    if(r)
     return {cond:requirement||null,sorcery,cost:discard[1]||'',tap:!!discard[2],discardCost:true,sac:!!discard[3],text:line,...r};
   }
+  // Blight as an activation cost: "{1}{R}, {T}, Blight 1: ..." puts -1/-1 counters on a creature you control. (2026-12-23)
+  const blight=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Blight (\\d+): (.+)$').exec(line);
+  if(blight){
+   const r=effects(blight[4]);
+   if(r)return {cond:requirement||null,sorcery,cost:blight[1]||'',tap:!!blight[2],text:line,
+    selectionCost:{action:'blight',zone:'field',n:1,blightN:Number(blight[3]),spec:{parts:[{type:'creature'}]}},...r};
+  }
   const selection=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?(Sacrifice|Discard|Exile|Tap) (a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\\d+) (.+?): (.+)$','i').exec(line);
   if(selection){
    const [,cost,tap,verb,amount,noun,body]=selection,action=verb.toLowerCase(),other=amount.toLowerCase()==='another',n=other?1:num(amount);
@@ -14888,6 +14895,7 @@ s.thatPlayer=dp;if(s.result)break;
    if(choose.action==='discard')doDiscard(s,p,required);
    else if(choose.action==='sacrifice')sacrificeGroup(s,p,required);
    else if(choose.action==='tap')for(const id of required)tapPermanent(s,p,onField(s,id));
+   else if(choose.action==='blight')for(const id of required){const f=onField(s,id);if(f)addCounters(s,f,{'-1/-1':choose.blightN||1},true,p);}
    else{
     const selected=new Set(required);
     x.exile.push(...removeFromGraveyard(s,x,x.graveyard.filter(card=>selected.has(card.id))));

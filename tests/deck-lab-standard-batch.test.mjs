@@ -2446,4 +2446,12 @@ for(const left of [false,true]){
  const s=table(),tr=put(s,0,pt),fod=put(s,0,creature('Fodder','{1}',1,1));E.activate(s,0,tr.id,0,null,null,[fod.id]);while(s.stack.length)both(s);
  assert.ok(!s.players[0].field.includes(fod));assert.ok(E.isCreature(tr),'creature now');assert.equal(E.pw(tr),5);
 }
+// Sting-Slinger: Blight 1 as an activation cost (a -1/-1 counter on a creature you pick). (2026-12-23)
+{
+ const ss=creature('Slinger Test','{0}',2,2,'{0}, {T}, Blight 1: This creature deals 2 damage to each opponent.');auto(ss);
+ const s=table(),y=s.players[1],sl=put(s,0,ss),ox=put(s,0,creature('Ox','{1}',3,3)),life=y.life;
+ E.activate(s,0,sl.id,0,null,null,[ox.id]);while(s.stack.length)both(s);
+ assert.equal(y.life,life-2);assert.equal(ox.counters?.['-1/-1'],1);assert.ok(!sl.counters?.['-1/-1']);
+ assert.throws(()=>{const t2=table(),a=put(t2,0,ss),b=put(t2,0,creature('Ox','{1}',3,3));E.activate(t2,0,a.id,0,null,null,[]);});
+}
 console.log('deck-lab standard batch ok');
