@@ -2283,4 +2283,16 @@ for(const left of [false,true]){
  const sp=put(s,0,df,'hand'),hand=x.hand.length;E.cast(s,0,sp.id,dead.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
  assert.ok(x.field.includes(dead),'back on the battlefield');assert.equal(x.hand.length,hand-1+2,'two lands revealed go to hand');
 }
+// Shredder's Technique: lose 2 life only when an enchantment was destroyed. (2026-12-23)
+{
+ const st={name:'Technique Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature or enchantment. If an enchantment was destroyed this way, you lose 2 life.'};auto(st);
+ const run=card=>{const s=table(),x=s.players[0],v=put(s,1,card),sp=put(s,0,st,'hand'),life=x.life;E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(v));return life-x.life;};
+ assert.equal(run(creature('Bear','{1}',2,2)),0);assert.equal(run({name:'Pact',type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''}),2);
+}
+// Trystan's Command mode: "Creatures target player controls get +3/+3 until end of turn. Untap them." (2026-12-23)
+{
+ const tc={name:'Command Pump',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Creatures target player controls get +3/+3 until end of turn. Untap them.'};auto(tc);
+ const s=table(),elf=put(s,0,creature('Elf','{1}',1,1),'field',{tapped:true}),sp=put(s,0,tc,'hand');E.cast(s,0,sp.id,'player0');while(s.stack.length)both(s);
+ assert.ok(!elf.tapped,'untapped');assert.equal(E.pw?E.pw(elf):4,4);
+}
 console.log('deck-lab standard batch ok');

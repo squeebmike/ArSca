@@ -2625,6 +2625,11 @@ export function createDeckLabServerEngine(){
   // Defossilize: "Return target creature card from your graveyard to the battlefield. That creature explores, then it explores again."
   {const df=/^(Return target creature card from your graveyard to the battlefield)\. (?:That creature|It) explores(, then it explores again)?\.?$/i.exec(text),r=df&&effects(df[1]+'.');
    if(r?.target&&r.effects.length===1&&r.effects[0].t==='reanimate')return {target:r.target,effects:[r.effects[0],{t:'explore',targeted:true},...(df[2]?[{t:'explore',targeted:true}]:[])]};}
+  // Trystan's Command: "Creatures target player controls get +3/+3 until end of turn. Untap them."
+  {const tc=/^(Creatures target (?:player|opponent) controls (?:get|gain) [^.]+)\. Untap them\.?$/i.exec(text),r=tc&&effect(tc[1]);
+   if(r?.e?.t==='pumpAll'&&r.target)return {target:r.target,effects:[r.e,{t:'untapCreatures',seat:true}]};}
+  {const st=/^(Destroy target [^.]+)\. If an enchantment was destroyed this way, (.+)$/i.exec(text),r=st&&effect(st[1]),then=st&&effects(st[2][0].toUpperCase()+st[2].slice(1));
+   if(r?.e?.t==='destroy'&&r.target&&then&&!then.target)return {target:r.target,effects:[{...r.e,ifEnchantment:then.effects}]};}
   {const bs=/^(Destroy target [^.]+)\. If a permanent you controlled or a token was destroyed this way, draw a card\.?$/i.exec(text),r=bs&&effect(bs[1]);
    if(r?.e?.t==='destroy'&&r.target)return {target:r.target,effects:[{...r.e,drawIfMineOrToken:true}]};}
   {const jb=/^(CARDNAME deals \d+ damage to target creature) and X damage to that creature['’]s controller, where X is (.+?)\.?$/i.exec(text),r=jb&&effect(jb[1]),count=jb&&countSpec(jb[2].replace(/^the number of /i,''));
@@ -13027,8 +13032,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    else if(e.t==='destroy'&&t&&isOn(s,t)){
     // Break the Spell: "If a permanent you controlled or a token was destroyed this way, draw a card."
-    const mineOrToken=s.players[p].field.includes(t)||!!t.token;destroyPermanent(s,t,e.noRegen);
+    // Shredder's Technique: "If an enchantment was destroyed this way, you lose 2 life."
+    const mineOrToken=s.players[p].field.includes(t)||!!t.token,wasEnchantment=/\bEnchantment\b/.test(sourceTypes(t));destroyPermanent(s,t,e.noRegen);
     if(e.drawIfMineOrToken&&mineOrToken&&!isOn(s,t))draw(s,p);
+    if(e.ifEnchantment&&wasEnchantment&&!isOn(s,t))apply(s,p,source,e.ifEnchantment,null);
    }
    // Light of Judgment: "Destroy up to one Equipment attached to that creature." The target may already be gone; its gear stays put either way.
    else if(e.t==='destroyAttachedGear'&&t){const gear=s.players.flatMap(x=>x.field).find(a=>a.attachedTo===t.id&&subtype(a,'Equipment'));if(gear)destroyPermanent(s,gear);}
