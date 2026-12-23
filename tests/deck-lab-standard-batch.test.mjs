@@ -3937,4 +3937,13 @@ for(const big of [false,true]){
   const life=x.life;E.cast(s,0,top.id,null,null,{grave:'native'});while(s.stack.length)both(s);
   assert.ok(x.life>=life+3,'spell cast from graveyard');}
 }
+// Daniels, Temporal Agent: {2}, put this card from your graveyard on the bottom of your library: gain 2 life. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<2;i++)put(s,0,forest);
+ const d=put(s,0,creature('Daniels, Temporal Agent','{2}{B/G}{B/G}',3,3,'When Daniels enters, return target creature card from your graveyard to your hand.\n{2}, Put this card from your graveyard on the bottom of your library: You gain 2 life.','Legendary Creature — Human Advisor'),'graveyard');
+ const life=x.life,idx=E.support(d).abilities.findIndex(a=>a.zone==='graveyard');
+ E.activate(s,0,d.id,idx,null);while(s.stack.length)both(s);
+ assert.equal(x.life,life+2);assert.equal(x.library[x.library.length-1],d);assert.ok(!x.graveyard.includes(d));
+}
 console.log('deck-lab standard batch ok');
