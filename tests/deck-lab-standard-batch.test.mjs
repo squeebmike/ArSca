@@ -3351,4 +3351,22 @@ for(const left of [false,true]){
  for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending&&E.lookDone)E.lookDone(s,0,[]);else both(s);}
  assert.equal(x.hand.length,hand-1+(left?2:1),String(left));assert.equal(x.life,19);
 }
+// Run Away Together: bounce one of your creatures and one of an opponent's. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mine=put(s,0,creature('Mine','{1}',1,1)),theirs=put(s,1,creature('Theirs','{1}',1,1));
+ const spell=put(s,0,{name:'Run Away Together',type_line:'Instant',mana_cost:'{0}',oracle_text:"Choose two target creatures controlled by different players. Return those creatures to their owners' hands."},'hand');
+ E.cast(s,0,spell.id,[mine.id,theirs.id]);while(s.stack.length)both(s);
+ assert.ok(x.hand.some(c=>c.id===mine.id));assert.ok(y.hand.some(c=>c.id===theirs.id));
+}
+// Renet, Temporal Apprentice: bounce each other nonland permanent that entered this turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const old=put(s,1,creature('Old','{1}',1,1),'field',{enteredTurn:s.turn-1});
+ const fresh=put(s,1,creature('Fresh','{1}',1,1),'field',{enteredTurn:s.turn});
+ const forest=put(s,0,land('Forest','Forest'),'field',{enteredTurn:s.turn});
+ const renet=put(s,0,creature('Renet, Temporal Apprentice','{0}',2,4,'Flash\nWhen Renet enters, return each other nonland permanent that entered this turn to its owner\'s hand.','Legendary Creature — Human Wizard'),'hand');
+ E.cast(s,0,renet.id,null);while(s.stack.length)both(s);
+ assert.ok(y.hand.some(c=>c.id===fresh.id));assert.ok(y.field.some(c=>c.id===old.id));assert.ok(x.field.some(c=>c.id===forest.id));assert.ok(x.field.some(c=>c.id===renet.id));
+}
 console.log('deck-lab standard batch ok');

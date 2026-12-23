@@ -1671,6 +1671,11 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Renet, Temporal Apprentice (2026-12-23).
+  if(/^return each other nonland permanent that entered this turn to its owner['’]s hand\.?$/i.test(text))return {target:null,effects:[{t:'bounceEnteredTurn'}]};
+  // Run Away Together: in a two-player game the two creatures are yours and an opponent's (2026-12-23).
+  if(/^Choose two target creatures controlled by different players\. Return those creatures to their owners['’] hands\.?$/i.test(text))
+   return effects("Return target creature you control to its owner's hand. Return target creature an opponent controls to its owner's hand.");
   // Hymn of the Faller: "draw another card" after a draw (2026-12-23).
   if(/, draw another card\.?$/.test(text))text=text.replace(/, draw another card(\.?)$/,', draw a card$1');
   // Dread Summons: "Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black Zombie creature token." (2026-12-23)
@@ -13202,6 +13207,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='bounceEnteredTurn'){for(const y of s.players)for(const c of y.field.slice())if(c.id!==source?.id&&!isLand(c)&&c.enteredTurn===s.turn){leaveField(s,c,'hand');log(s,c.name+' returns to its owner’s hand.');}continue;}
    if(e.t==='bounceSelf'){const me=onField(s,source.id);if(me){leaveField(s,me,'hand');log(s,me.name+' returns to its owner’s hand.');}continue;}
    if(e.t==='repeatProliferate'){
     const n=e.walkerTypes?planeswalkerTypeCount(s.players[p]):e.n;
