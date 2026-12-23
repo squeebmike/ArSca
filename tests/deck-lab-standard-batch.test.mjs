@@ -2682,4 +2682,11 @@ for(const left of [false,true]){
  const c=put(s,0,ki);c.sick=false;const life=x.life;E.activate(s,0,c.id,0,null,null,null,2);while(s.stack.length)both(s);
  assert.equal(x.life,life-2);assert.equal(E.pw(c),3);
 }
+// Ayli, Eternal Pilgrim: sacrifice another creature, gain life equal to its toughness. (2026-12-23)
+{
+ const ay=creature('Ayli Test','{0}',2,3,'{1}, Sacrifice another creature: You gain life equal to the sacrificed creature\'s toughness.');auto(ay);
+ const s=table(),x=s.players[0];put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const c=put(s,0,ay),wall=put(s,0,creature('Wall','{1}',0,5));const life=x.life;E.activate(s,0,c.id,0,null,null,wall.id);while(s.stack.length)both(s);
+ assert.equal(x.life,life+5);assert.ok(!x.field.includes(wall));
+}
 console.log('deck-lab standard batch ok');
