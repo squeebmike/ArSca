@@ -2367,4 +2367,12 @@ for(const left of [false,true]){
  const probe={...rg,source:'x',abilityProfile:{target:E.support(rg).etbT.target}};const ids=E.targets(s,0,probe).map(c=>c.id??c);
  assert.ok(ids.includes(hit.id)&&!ids.includes(calm.id),'only the damage dealer');
 }
+// Dose of Dawnglow: reanimate; blight 2 only outside your main phase. (2026-12-23)
+{
+ const dd={name:'Dawnglow Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"Return target creature card from your graveyard to the battlefield. Then if it isn't your main phase, blight 2."};auto(dd);
+ const run=main=>{const s=table(),x=s.players[0],g=put(s,0,creature('Ogre','{4}',4,4),'graveyard'),sp=put(s,0,dd,'hand');if(!main){s.active=1;s.phase='upkeep';s.priority=0;}
+  E.cast(s,0,sp.id,g.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone?.(s,0,x.field.find(c=>c.name==='Ogre')?.id);else both(s);}
+  const o=x.field.find(c=>c.name==='Ogre');assert.ok(o,'returned');return o.counters?.['-1/-1']||0;};
+ assert.equal(run(true),0);assert.equal(run(false),2);
+}
 console.log('deck-lab standard batch ok');

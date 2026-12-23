@@ -2636,6 +2636,9 @@ export function createDeckLabServerEngine(){
   // Defossilize: "Return target creature card from your graveyard to the battlefield. That creature explores, then it explores again."
   {const df=/^(Return target creature card from your graveyard to the battlefield)\. (?:That creature|It) explores(, then it explores again)?\.?$/i.exec(text),r=df&&effects(df[1]+'.');
    if(r?.target&&r.effects.length===1&&r.effects[0].t==='reanimate')return {target:r.target,effects:[r.effects[0],{t:'explore',targeted:true},...(df[2]?[{t:'explore',targeted:true}]:[])]};}
+  // Dose of Dawnglow: "... Then if it isn't your main phase, blight 2." (2026-12-23)
+  {const dm=/^(.+?)\. Then if it isn['’]t your main phase, (.+)$/i.exec(text),r=dm&&effects(dm[1]+'.'),then=dm&&effects(dm[2][0].toUpperCase()+dm[2].slice(1));
+   if(r&&then&&!then.target&&r.effects.length)return {target:r.target,effects:[...r.effects,{t:'notMainThen',then:then.effects}]};}
   // Sandstorm Salvager: "Put a +1/+1 counter on each creature token you control. They gain trample until end of turn." (2026-12-23)
   {const sv=/^(Put (?:a|an|one|two|three) [^.]+ counters? on each [^.]+)\. They gain ([a-z ,]+?) until end of turn\.?$/i.exec(text),r=sv&&effects(sv[1]+'.'),kw=sv&&kwList(sv[2]);
    if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='groupCounters'&&kw?.length)return {target:null,effects:[{...r.effects[0],eotKw:kw}]};}
@@ -12077,6 +12080,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!s.result&&discardStep(s,p,[p],e.discard,source,list.slice(i+1),allTargets,{ids}))return;
     continue;
    }
+   if(e.t==='notMainThen'){if(!(s.active===p&&/^main/.test(s.phase))){apply(s,p,source,[...e.then,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='doubleLife'){const n=s.players[p].life;if(n>0)gainLife(s,p,n);continue;}
    if(e.t==='discard'){const who=['all','opponents'].includes(e.who)?s.players.map((_,i)=>(s.active+i)%s.players.length).filter(j=>!s.players[j].eliminated&&(e.who==='all'||j!==p)):e.who==='self'?[p]:e.who==='that'?(s.thatPlayer!=null?[s.thatPlayer]:[]):[e.victim??tp??p];if(discardStep(s,p,who,e.n,source,list.slice(i+1),allTargets,e))return;continue;}
    if(e.t==='eerieRecover'){
