@@ -2382,4 +2382,9 @@ for(const left of [false,true]){
  assert.ok(E.isCreature?E.isCreature(c):!!c.animation,'creature');assert.equal(E.pw(c),7);assert.equal(E.tg(c),7);
  s.turn++;assert.ok(s.players[0].field.includes(c)&&E.pw(c)===7);
 }
+// Named modes with commas ("• Plain, Simple Garak — ...") parse as modes. (2026-12-23)
+{
+ const tl={name:'Loyalty Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Choose one —\n• Plain, Simple Garak — Exile target card from a graveyard. Draw a card.\n• Of the Obsidian Order — Return target creature card from your graveyard to your hand.'};
+ const r=E.support(tl);assert.equal(r.kind,'spell');assert.equal(r.modes.length,2);assert.deepEqual(r.modes[0].effects.map(e=>e.t),['exileCard','draw']);
+}
 console.log('deck-lab standard batch ok');
