@@ -4403,4 +4403,14 @@ for(const delirium of [false,true]){
  E.cast(s,0,g2.id,null,null,{extra:'pay-mana'});both(s);
  assert.ok(x.field.includes(g2));assert.equal(x.field.filter(f=>f.tapped).length,2);
 }
+// Those Old Scientists III: up to two target cards in graveyards are shuffled into their owners' libraries. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const a=put(s,1,creature('Their Dead','{1}',1,1),'graveyard'),b=put(s,0,creature('My Dead','{1}',1,1),'graveyard');
+ const libY=y.library.length,libX=x.library.length;
+ const sp=put(s,0,{name:'Shuffle Back',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose up to two target cards in graveyards. The owners of those cards shuffle them into their libraries.'},'hand');
+ E.cast(s,0,sp.id,[a.id,b.id]);both(s);
+ assert.ok(y.library.includes(a)&&!y.graveyard.includes(a));assert.ok(x.library.includes(b)&&!x.graveyard.includes(b));
+ assert.equal(y.library.length,libY+1);assert.equal(x.library.length,libX+1);
+}
 console.log('deck-lab standard batch ok');

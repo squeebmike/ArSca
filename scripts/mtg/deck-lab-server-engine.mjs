@@ -1660,6 +1660,9 @@ export function createDeckLabServerEngine(){
    target='gy-own-'+(m[3]==='permanent'?'perm':m[3])+(m[4]?':mv<='+m[4]:'');
    return {target:Array(num(m[2])).fill((m[1]?'?':'')+target),effects:Array.from({length:num(m[2])},(_,slot)=>
     ({t:m[5]==='your hand'?'regrow':'reanimate',slot,tapped:m[5].endsWith(' tapped')}))};
+  }else if(m=/^(?:choose up to (two|three) target cards in graveyards\. The owners of those cards shuffle them into their libraries|shuffle up to (two|three) target cards from graveyards into their owners['’] libraries)$/i.exec(t)){
+   // Those Old Scientists III (2026-12-23).
+   const n=num(m[1]||m[2]);return {target:Array(n).fill('?gy-any'),effects:Array.from({length:n},(_,slot)=>({t:'graveToLibrary',to:'shuffle',slot}))};
   }else if(m=/^exile up to (two|three|four) target cards from a single graveyard$/i.exec(t)){
    // Digsite Conservator: up to four. (2026-12-23)
    const n=num(m[1]);return {target:['?gy-any',...Array(n-1).fill('?same-graveyard')],effects:Array.from({length:n},(_,slot)=>({t:'exileCard',slot}))};
@@ -12901,8 +12904,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      }
      else if(e.t==='graveToLibrary'){
       const library=(s.players[g.c.owner]||g.x).library;
-      if(e.to==='top')library.unshift(g.c);else library.push(g.c);
-      log(s,g.c.name+' goes to the '+e.to+' of its owner’s library.');
+      if(e.to==='shuffle')shuffleInstead(s,g.x,g.c);
+      else{if(e.to==='top')library.unshift(g.c);else library.push(g.c);
+      log(s,g.c.name+' goes to the '+e.to+' of its owner’s library.');}
      }
      else{
       g.x.exile.push(g.c);log(s,g.c.name+' is exiled from the graveyard.');
