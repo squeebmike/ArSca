@@ -1707,6 +1707,10 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Singularity Rupture (2026-12-23). Approximation: "any number of target players" is every opponent.
+  if(/^Destroy all creatures, then any number of target players each mill half their library, rounded down\.?$/i.test(text)){
+   const a=effects('Destroy all creatures.'),b=effects('Each opponent mills half their library, rounded down.');
+   if(a&&b)return {effects:[...a.effects,...b.effects]};}
   // Expel the Interlopers (2026-12-23).
   if(/^Choose a number between 0 and 10\. Destroy all creatures with power greater than or equal to the chosen number\.?$/i.test(text))return {effects:[{t:'expelNumber'}]};
   {const fd=/^Shuffle CARDNAME and target (creature with a stun counter on it) into their owners['’] libraries\.?$/i.exec(text);

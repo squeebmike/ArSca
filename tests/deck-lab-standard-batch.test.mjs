@@ -4244,4 +4244,14 @@ for(const delirium of [false,true]){
  E.cast(s,0,sp.id,big.id,null,{mode:[0]});while(s.stack.length)both(s);E.check(s);
  assert.equal(E.pw(big),0);assert.equal(E.tough?E.tough(big):0,E.tough?1:0);
 }
+// Singularity Rupture: destroy all creatures, then opponents mill half their library. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<8;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ const a=put(s,0,creature('Mine','{1}',1,1)),b=put(s,1,creature('Theirs','{2}',2,2));
+ y.library.length=0;for(let i=0;i<10;i++)put(s,1,forest,'library');const mine=x.library.length;
+ const sp=put(s,0,{name:'Singularity Rupture',type_line:'Sorcery',mana_cost:'{3}{B}{B}{B}',oracle_text:'Destroy all creatures, then any number of target players each mill half their library, rounded down.'},'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.ok(x.graveyard.includes(a)&&y.graveyard.includes(b));assert.equal(y.library.length,5);assert.equal(x.library.length,mine);
+}
 console.log('deck-lab standard batch ok');
