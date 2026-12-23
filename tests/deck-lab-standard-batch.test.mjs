@@ -2375,4 +2375,11 @@ for(const left of [false,true]){
   const o=x.field.find(c=>c.name==='Ogre');assert.ok(o,'returned');return o.counters?.['-1/-1']||0;};
  assert.equal(run(true),0);assert.equal(run(false),2);
 }
+// Haunted Screen: seven counters, then it is a 0/0 Spirit creature for good. (2026-12-23)
+{
+ const hs={name:'Screen Test',type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:'{0}: Put seven +1/+1 counters on this artifact. It becomes a 0/0 Spirit creature in addition to its other types. Activate only once.'};auto(hs);
+ const s=table(),c=put(s,0,hs);E.activate(s,0,c.id,0);while(s.stack.length)both(s);
+ assert.ok(E.isCreature?E.isCreature(c):!!c.animation,'creature');assert.equal(E.pw(c),7);assert.equal(E.tg(c),7);
+ s.turn++;assert.ok(s.players[0].field.includes(c)&&E.pw(c)===7);
+}
 console.log('deck-lab standard batch ok');

@@ -485,6 +485,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^until end of turn, target (artifact token|noncreature artifact|artifact) you control becomes an? (\d+)\/(\d+) (?:([A-Z][a-z]+) )?artifact creature(?: with ([a-z ,]+))?$/i.exec(t)){
    const kw=m[5]?kwList(m[5]):[],target=permanentTarget(m[1].toLowerCase()+' you control');
    if(target&&(!m[5]||kw?.length))return {e:{t:'animateLand',p:Number(m[2]),q:Number(m[3]),type:m[4]||'',colors:[],kw,targeted:true,artifact:true},target};}
+  // Haunted Screen: "It becomes a 0/0 Spirit creature in addition to its other types." Lasting. (2026-12-23)
+  if(m=/^(?:CARDNAME|[Ii]t) becomes an? (\d+)\/(\d+) ([A-Z][a-z]+) creature in addition to its other types$/.exec(t))
+   return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),type:m[3],colors:[],kw:[],persistent:true}};
   if(m=/^target land you control becomes an? (\d+)\/(\d+) ([A-Z][a-z]+) creature with haste that['’]s still a land$/i.exec(t))
    return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),type:m[3],colors:[],kw:['haste'],targeted:true,persistent:true},target:'perm-own:land'};
   if(m=/^attach CARDNAME to target creature (you control|an opponent controls)$/i.exec(t))
