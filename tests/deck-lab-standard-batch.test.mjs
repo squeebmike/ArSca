@@ -4320,4 +4320,18 @@ for(const delirium of [false,true]){
  E.cast(s,0,quake.id);while(s.stack.length)both(s);
  assert.ok(x.field.includes(mine));assert.ok(y.graveyard.includes(theirs));
 }
+// Shiva, Warden of Ice III: tap opponents' lands, then it returns front face up. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<6;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+ const jill=put(s,0,{name:"Jill, Shiva's Dominant // Shiva, Warden of Ice",layout:'transform',type_line:'Legendary Creature — Human Noble Warrior // Legendary Enchantment Creature — Saga Elemental',mana_cost:'{2}{U}',power:'2',toughness:'2',card_faces:[
+  {name:"Jill, Shiva's Dominant",type_line:'Legendary Creature — Human Noble Warrior',mana_cost:'{2}{U}',power:'2',toughness:'2',oracle_text:"When Jill enters, return up to one other target nonland permanent to its owner's hand.\n{3}{U}{U}, {T}: Exile Jill, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery."},
+  {name:'Shiva, Warden of Ice',type_line:'Legendary Enchantment Creature — Saga Elemental',mana_cost:'',power:'4',toughness:'5',oracle_text:'(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Mesmerize — Target creature can\'t be blocked this turn.\nIII — Cold Snap — Tap all lands your opponents control. Exile Shiva, then return it to the battlefield (front face up).'}]});
+ jill.face=1;jill.counters={lore:2};
+ const land=put(s,1,forest);
+ for(let k=0;k<200&&!(s.turn===3&&/main/.test(s.phase)&&!s.stack.length&&!s.pending);k++){
+  if(s.pending?.kind==='target')E.targetDone(s,s.pending.controller??0,s.pending.ids[0]);else if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);}
+ const back=x.field.find(c=>c.id===jill.id);
+ assert.ok(back);assert.ok(!back.face);assert.ok(land.tapped);
+}
 console.log('deck-lab standard batch ok');

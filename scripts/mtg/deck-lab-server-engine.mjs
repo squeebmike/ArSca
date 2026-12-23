@@ -1234,6 +1234,8 @@ export function createDeckLabServerEngine(){
   if(m=/^target (opponent|player) loses (\d+) life$/i.exec(t))return {e:{t:'drain',n:Number(m[2]),who:'target'},target:m[1].toLowerCase()};
   if(/^exile CARDNAME, then return (?:it|that card) to the battlefield transformed under (?:your|its owner['’]s) control$/i.test(t))
    return {e:{t:'returnTransformed',owner:/owner/i.test(t)}};
+  // Dominant Sagas (Jill, Dion, ...): "Exile CARDNAME, then return it to the battlefield (front face up)." (2026-12-23)
+  if(/^exile CARDNAME, then return it to the battlefield\s*(?:\(front face up\))?\s*$/i.test(t))return {e:{t:'returnTransformed',front:true}};
   if(/^return CARDNAME to its owner['’]s hand$/i.test(t))return {e:{t:'bounceSelf'}};
   if(/^proliferate$/i.test(t))return {e:{t:'proliferate'}};
   if(/^proliferate X times, where X is the number of planeswalker types among planeswalkers you control$/i.test(t))
@@ -13529,7 +13531,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!c||e.entry!=null&&c.entrySerial!==e.entry)continue;
     const owner=s.players[c.owner??p];leaveField(s,c,'exile',true);
     const i=owner.exile.indexOf(c);
-    if(i>=0&&c.layout==='transform'&&c.card_faces?.[1]){
+    if(i>=0&&e.front){
+     owner.exile.splice(i,1);delete c.face;c.sick=isCreature(c);
+     s.players[c.owner??p].field.push(c);log(s,c.name+' returns to the battlefield.');entered(s,c.owner??p,c);
+    }
+    else if(i>=0&&c.layout==='transform'&&c.card_faces?.[1]){
      owner.exile.splice(i,1);c.face=1;c.sick=isCreature(c);
      const controller=e.owner?(c.owner??p):p;
      s.players[controller].field.push(c);log(s,c.card_faces[1].name+' enters transformed.');entered(s,controller,c);
