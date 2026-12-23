@@ -708,6 +708,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     oracle:"{T}: Add {C}.\n{1}: This land becomes a 2/2 Shapeshifter creature with changeling until end of turn. It's still a land."};
    if(support(tokenCard(token)).kind==='land')return {e:token};
   }
+  if(m=/^at the beginning of your next upkeep, discard (a|one|two|three|\d+) cards? at random$/i.exec(t))return {e:{t:'delayDiscard',n:num(m[1])}};
   // Iron Hills Blacksmith: "create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" (2026-12-23)
   if(m=/^create (a|an|one|two) colorless Equipment artifact tokens? named ([\w'’ -]+?) with "([^"]+)" and equip (\{\d+\})$/i.exec(t)){
    const token={t:'tokens',n:num(m[1]),name:m[2],named:m[2],types:'Equipment',tapped:false,legendary:false,baseType:'Artifact',color:'colorless',
@@ -12666,6 +12667,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='loyaltyUp'){const me=onField(s,source.source||source.id);if(me)putCounters(me,{loyalty:e.n});continue;}
    if(e.t==='untapCreatures'){const seat=e.seat?tp:p;if(seat==null||!s.players[seat])continue;for(const c of s.players[seat].field.filter(isCreature))untapPermanent(s,c);continue;}
    if(e.t==='extraLand'){const n=e.n||1;s.players[p].extraLand=(s.players[p].extraLand||0)+n;log(s,(p?who(s,p):'You')+' may play '+(n===1?'an additional land':n+' additional lands')+' this turn.');continue;}
+   if(e.t==='delayDiscard'){s.delayedDraws=[...(s.delayedDraws||[]),{p,turn:s.turn,n:e.n,own:true,randomDiscard:true}];continue;}
    if(e.t==='delayDraw'){s.delayedDraws=[...(s.delayedDraws||[]),{p,turn:s.turn,n:e.n||1}];continue;}
    if(e.t==='ifPow'){if(s.players[p].field.some(c=>isCreature(c)&&pw(c)>=e.n))apply(s,p,source,e.effects,null);else log(s,source.name+': no creature with power '+e.n+' or greater.');continue;}
    if(e.t==='untapFetched'){const l=s.lastFetched&&s.players[p].field.find(c=>c.id===s.lastFetched);if(l&&s.players[p].field.filter(isLand).length>=e.n&&untapPermanent(s,l))log(s,l.name+' untaps.');continue;}
@@ -14516,7 +14518,9 @@ s.thatPlayer=dp;if(s.result)break;
     queueRulesTrigger(s,s.active,c,{text:counter==='fade'?'Fading':'Vanishing',effects:[{t:'upkeepCounter',entry,counter}]});
    }
   }
-  if(s.phase==='upkeep'&&s.delayedDraws?.length){const due=s.delayedDraws.filter(d=>d.turn<s.turn);s.delayedDraws=s.delayedDraws.filter(d=>d.turn>=s.turn);for(const d of due){for(let k=0;k<(d.n||1);k++)draw(s,d.p);log(s,(d.p?who(s,d.p)+' draws ':'You draw ')+((d.n||1)>1?d.n+' cards':'a card')+' (delayed).');}}
+  if(s.phase==='upkeep'&&s.delayedDraws?.length){const isDue=d=>d.turn<s.turn&&(!d.own||s.active===d.p);const due=s.delayedDraws.filter(isDue);s.delayedDraws=s.delayedDraws.filter(d=>!isDue(d));for(const d of due){
+   // Casey Jones: "At the beginning of your next upkeep, discard three cards at random." (2026-12-23)
+   if(d.randomDiscard){const x=s.players[d.p];log(s,(d.p?who(s,d.p)+' discards ':'You discard ')+Math.min(d.n,x.hand.length)+' at random (delayed).');doDiscard(s,d.p,shuffled(x.hand,()=>shuffleRandom(s)).slice(0,d.n).map(c=>c.id));continue;}for(let k=0;k<(d.n||1);k++)draw(s,d.p);log(s,(d.p?who(s,d.p)+' draws ':'You draw ')+((d.n||1)>1?d.n+' cards':'a card')+' (delayed).');}}
   for(const c of s.players[s.active].field.slice())for(const r of support(c).conditional||[])if(r.phase===s.phase&&meetsCondition(s,s.active,c,r.cond))queueRulesTrigger(s,s.active,c,r);
   if(s.phase==='end'&&s.encoreEnd?.length){
    const due=s.encoreEnd.filter(e=>e.turn===s.turn);

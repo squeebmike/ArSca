@@ -2658,4 +2658,14 @@ for(const left of [false,true]){
  const peek={name:'Peek',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'};auto(peek);
  const s=table(),x=s.players[0];const ch=put(s,0,hc);ch.sick=false;const hand=x.hand.length,z=put(s,0,peek,'hand');E.cast(s,0,z.id);while(s.stack.length)both(s);assert.equal(x.hand.length,hand+1);
 }
+// Casey Jones: draw three now, discard three at random at your next upkeep. (2026-12-23)
+{
+ const cj=creature('Casey Test','{0}',3,3,'When Casey Test enters, draw three cards. At the beginning of your next upkeep, discard three cards at random.');auto(cj);
+ const s=table(),x=s.players[0];for(let k=0;k<10;k++)put(s,0,creature('Filler'+k,'{1}',1,1),'library');
+ const h=x.hand.length,sp=put(s,0,cj,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);assert.equal(x.hand.length,h+3);
+ const g=x.graveyard.length,step=()=>{if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,s.active?0:1,{});else both(s);};
+ for(let k=0;k<300&&s.active!==1;k++)step();for(let k=0;k<300&&s.phase!=='main1';k++)step();assert.equal(s.active,1);assert.equal(x.graveyard.length,g);
+ for(let k=0;k<300&&s.active===1;k++)step();for(let k=0;k<300&&s.phase!=='main1';k++)step();
+ assert.equal(x.graveyard.length,g+3);
+}
 console.log('deck-lab standard batch ok');
