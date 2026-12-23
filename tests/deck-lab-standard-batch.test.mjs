@@ -4348,4 +4348,20 @@ for(const delirium of [false,true]){
  const stays=run(1);assert.equal(stays?.face,1);
  const back=run(2);assert.ok(back&&!back.face);
 }
+// Phoenix, Warden of Fire III: return creature cards with total mana value 6 or less, then it returns front face up. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<6;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+ const a=put(s,0,creature('Two','{2}',2,2),'graveyard'),b=put(s,0,creature('Three','{3}',3,3),'graveyard'),c=put(s,0,creature('Five','{5}',5,5),'graveyard');
+ const jo=put(s,0,{name:"Joshua, Phoenix's Dominant // Phoenix, Warden of Fire",layout:'transform',type_line:'Legendary Creature — Human Noble Wizard // Legendary Enchantment Creature — Saga Phoenix',mana_cost:'{1}{R}{W}',power:'3',toughness:'4',card_faces:[
+  {name:"Joshua, Phoenix's Dominant",type_line:'Legendary Creature — Human Noble Wizard',mana_cost:'{1}{R}{W}',power:'3',toughness:'4',oracle_text:"{3}{R}{W}, {T}: Exile Joshua, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery."},
+  {name:'Phoenix, Warden of Fire',type_line:'Legendary Enchantment Creature — Saga Phoenix',mana_cost:'',power:'4',toughness:'4',oracle_text:'(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Rising Flames — Phoenix deals 2 damage to each opponent.\nIII — Flames of Rebirth — Return any number of target creature cards with total mana value 6 or less from your graveyard to the battlefield. Exile Phoenix, then return it to the battlefield (front face up).\nFlying, lifelink'}]});
+ jo.face=1;jo.counters={lore:2};
+ const want=[a.id,b.id];
+ for(let k=0;k<200&&!(s.turn===3&&/main/.test(s.phase)&&!s.stack.length&&!s.pending);k++){
+  if(s.pending?.kind==='target'){const id=want.find(i=>s.pending.ids.includes(i));if(id){want.splice(want.indexOf(id),1);E.targetDone(s,0,id);}else E.targetDone(s,0,null);}
+  else if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);}
+ assert.ok(x.field.includes(a)&&x.field.includes(b));assert.ok(x.graveyard.includes(c));
+ const back=x.field.find(q=>q.id===jo.id);assert.ok(back&&!back.face);
+}
 console.log('deck-lab standard batch ok');

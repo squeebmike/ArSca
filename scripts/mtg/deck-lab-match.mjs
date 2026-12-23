@@ -1726,6 +1726,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Destroy all creatures, then any number of target players each mill half their library, rounded down\.?$/i.test(text)){
    const a=effects('Destroy all creatures.'),b=effects('Each opponent mills half their library, rounded down.');
    if(a&&b)return {effects:[...a.effects,...b.effects]};}
+  // Dominant Sagas: "<effect>. Exile CARDNAME, then return it to the battlefield (front face up)." (2026-12-23)
+  {const fr=/^(.+?\.) Exile CARDNAME, then return it to the battlefield\s*(?:\(front face up\))?\s*\.$/.exec(text);
+   if(fr){const r=effects(fr[1]);if(r&&r.effects?.length&&!r.effects.some(e=>e.t==='manual'))return {...r,effects:[...r.effects,{t:'returnTransformed',front:true}]};}}
   // Expel the Interlopers (2026-12-23).
   if(/^Choose a number between 0 and 10\. Destroy all creatures with power greater than or equal to the chosen number\.?$/i.test(text))return {effects:[{t:'expelNumber'}]};
   {const fd=/^Shuffle CARDNAME and target (creature with a stun counter on it) into their owners['’] libraries\.?$/i.exec(text);
@@ -1897,9 +1900,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return {target:null,effects:[{t:'catchUpSearch',search}]};
    }
   }
-  const budgetReturn=/^Return up to (two|three|four|\d+) (target )?creature cards with total mana value (\d+) or less from your graveyard to the battlefield\.?(?: Put (a|one|two|\d+) \+1\/\+1 counters? on each of them\.)?$/i.exec(text);
+  // "any number of" (Phoenix, Warden of Fire, 2026-12-23) gets one optional slot per point of budget, at most 10.
+  const budgetReturn=/^Return (?:up to )?(two|three|four|\d+|any number of) (target )?creature cards with total mana value (\d+) or less from your graveyard to the battlefield\.?(?: Put (a|one|two|\d+) \+1\/\+1 counters? on each of them\.)?$/i.exec(text);
   if(budgetReturn){
-   const [,count,targeted,mv,counters]=budgetReturn,n=num(count),budget=Number(mv);
+   const [,count,targeted,mv,counters]=budgetReturn,budget=Number(mv),n=/any/i.test(count)?Math.min(10,Math.max(1,budget)):num(count);
    if(n>0&&n<=10)return {target:targeted?Array(n).fill('?gy-creatures-budget:'+budget):null,
     effects:[{t:'reanimateBudget',n,budget,targeted:!!targeted,counters:counters?num(counters):0}]};
   }
