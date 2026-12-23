@@ -370,6 +370,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const target=self?null:permanentTarget(m[1].replace(/^(?:up to one )?target /i,''));
    if(self||target)return {target,optional,e:{t:'mountVehicle',self,mount:m[2].toLowerCase()==='saddled',vehicle:/artifact/i.test(m[2])}};
   }
+  // Reluctant Role Model: "put a flying, lifelink, or +1/+1 counter on it" (2026-12-23).
+  if(m=/^put an? ([a-z]+(?: [a-z]+)?), ([a-z]+(?: [a-z]+)?),? or (\+1\/\+1|[a-z]+(?: [a-z]+)?) counter on (?:it|CARDNAME)$/i.exec(t)){
+   const choices=[m[1],m[2],m[3]].map(k=>k.toLowerCase());
+   if(choices.every(k=>k==='+1/+1'||kwList(k)?.length===1))return {e:{t:'chooseKeyword',self:true,counters:true,choices}};
+  }
   if(m=/^(CARDNAME|(?:another )?target .+?) gains your choice of (.+) until end of turn$/i.exec(t)){
    const words=m[2].split(/,? or |, /),choices=words.map(kwList),self=m[1]==='CARDNAME',
     target=self?null:permanentTarget(m[1].replace(/\btarget /i,''));
@@ -10811,7 +10816,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(L.choice.t==='chooseKeyword'){
    const host=onField(s,L.choice.host);
-   if(host&&host.entrySerial===L.choice.entry)boostCard(s,p,host,{p:0,q:0,kw:[id]});
+   if(host&&host.entrySerial===L.choice.entry){if(L.choice.counters)addCounters(s,host,{[id]:1},true,s.players[p]);else boostCard(s,p,host,{p:0,q:0,kw:[id]});}
    apply(s,p,L.source,L.rest,L.target,L.thatPlayer);return;
   }
   if(L.choice.t==='forage'){
@@ -12806,11 +12811,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='chooseKeyword'){
     const host=e.self?onField(s,source.id):t;
     if(!host)continue;
-    if(s.mode==='bot'&&p===1){boostCard(s,p,host,{p:0,q:0,kw:[e.choices.find(k=>!has(host,k))||e.choices[0]]});continue;}
+    if(s.mode==='bot'&&p===1){const k=e.choices.find(k=>k!=='+1/+1'&&!has(host,k))||e.choices[0];if(e.counters)putCounters(host,{[k]:1});else boostCard(s,p,host,{p:0,q:0,kw:[k]});continue;}
     const choices=e.choices.map(k=>({id:k,label:cap(k)}));
     s.pending={kind:'look',mode:'effectChoice',controller:p,name:host.name+' · Choose an ability',
      ids:e.choices,choices,source,rest:list.slice(i+1),target:allTargets,thatPlayer:s.thatPlayer,
-     choice:{t:'chooseKeyword',host:host.id,entry:host.entrySerial}};return;
+     choice:{t:'chooseKeyword',host:host.id,entry:host.entrySerial,counters:!!e.counters}};return;
    }
    if(e.t==='connive'){
     const me=e.targeted?t:onField(s,source.source||source.id);

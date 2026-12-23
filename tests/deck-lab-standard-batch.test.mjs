@@ -3691,4 +3691,13 @@ for(const walker of [false,true]){
  E.check(s);assert.deepEqual(E.payment(s.players[0],'{G}{U}'),[f.id],'Forest with the Aura (blue) pays {G}{U}');
  assert.equal(f.auraColor,'U','the land is blue');
 }
+// Reluctant Role Model: Survival — choose a flying, lifelink, or +1/+1 counter. (2026-12-23)
+{
+ const s=table();
+ const r=put(s,0,creature('Reluctant Role Model','{0}',2,2,'Survival — At the beginning of your second main phase, if Reluctant Role Model is tapped, put a flying, lifelink, or +1/+1 counter on it.','Creature — Human Survivor'));
+ r.tapped=true;
+ for(let k=0;k<30&&!(s.pending?.ids);k++){if(s.phase==='block')E.block(s,1,{});else if(s.phase==='attack')E.attack(s,0,[]);else both(s);}
+ assert.deepEqual(s.pending.ids,['flying','lifelink','+1/+1']);E.lookDone(s,0,['lifelink']);
+ assert.equal(r.counters?.lifelink,1);assert.ok(E.has(r,'lifelink'));
+}
 console.log('deck-lab standard batch ok');
