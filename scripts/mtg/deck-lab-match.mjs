@@ -3754,6 +3754,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^you attacked this turn$/i.test(text))return {kind:'attacked'};
   // Avengers Assemble!: "you attacked with a Hero this turn". (2026-12-23)
   if(m=/^you attacked with an? ([A-Z][a-z]+) this turn$/.exec(text))return {kind:'attackedWith',sub:m[1]};
+  // Deepway Navigator: "you attacked with three or more Merfolk this turn". (2026-12-23)
+  if(m=/^you attacked with (two|three|four|five|\d+) or more ([A-Z][a-z]+) this turn$/.exec(text))return {kind:'attackedWith',sub:singularType(m[2]),n:num(m[1])};
   if(/^a permanent left the battlefield under your control this turn$/i.test(text))return {kind:'left'};
   if(/^a nonland permanent left the battlefield this turn or a spell was warped this turn$/i.test(text))return {kind:'void'};
   if(/^an opponent controls more lands than you$/i.test(text))return {kind:'moreOppLand'};
@@ -3826,6 +3828,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // Herald of Eternal Dawn, Platinum Angel style (2026-12-23).
   if(/^You can['’]t lose the game and your opponents can['’]t win the game\.$/.test(line))return hook({on:'cantLose'});
+  // Jolly Gerbils (2026-12-23).
+  if(m=/^Whenever you give a gift, (.+)$/.exec(line)){const r=effects(m[1]);if(r&&!r.target)return hook({on:'playerEvent',event:'gift',scope:'own',r:{...r,text:line}});}
   // Elrond, Moon-Reader (2026-12-23).
   if(m=/^Whenever you activate an ability of a creature, (.+\.) This ability triggers only once each turn\.$/.exec(line)){
    const r=effects(m[1]);
@@ -12576,7 +12580,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
-   if(e.t==='gift'){giveGift(s,e.to,e.gift);continue;}
+   if(e.t==='gift'){giveGift(s,e.to,e.gift);playerEvent(s,'gift',p,1);continue;}
    if(e.t==='collectEvidence'){
     const plan=evidencePlan(s,p,null,e.n);
     if(!plan)continue;
@@ -13757,7 +13761,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'enteredCast': return !!cast;
    case 'attackedByCreature': return s.attackers.some(id=>s.defOf?.[id]===p&&!s.attackAt?.[id]&&onField(s,id));
    case 'attacked': return s.raid===s.turn&&s.active===p;
-   case 'attackedWith': return x.attackTurn===s.turn&&(x.attackers||[]).some(c=>subtype(c,cond.sub));
+   case 'attackedWith': return x.attackTurn===s.turn&&(x.attackers||[]).filter(c=>subtype(c,cond.sub)).length>=(cond.n||1);
    case 'noHandSpell': return x.handSpellTurn!==s.turn;
    case 'castCount': return x.spellTurn===s.turn&&x.spellsCast>=cond.n;
    case 'left': return x.leftTurn===s.turn;
@@ -14549,7 +14553,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(prof.paradigm&&!(s.players[p].paradigms||[]).some(card=>card.name===c.name))
      (s.players[p].paradigms||=[]).push(copyValues(c));
     if(has(c,'ascend'))ascend(s,p,true);
-    if(gift)giveGift(s,item.giftTo,gift);
+    if(gift){giveGift(s,item.giftTo,gift);playerEvent(s,'gift',p,1);}
     apply(s,p,c,cipher?[...fx,{t:'encodeCipher',card:c.id}]:fx,legal);log(s,c.name+' resolves.');
    }else log(s,'Target is no longer legal; '+c.name+' does not resolve.');
    c.xPaid=0;delete c.colorChanges;

@@ -3230,4 +3230,22 @@ for(const desert of [true,false]){
  E.pass(s,0);E.cast(s,1,kill.id,herald.id);while(s.stack.length&&!s.result)both(s);
  assert.equal(s.result?.winner,1,'loses once Herald is gone');
 }
+// Deepway Navigator: Merfolk get +1/+0 once you attacked with three or more Merfolk this turn. (2026-12-23)
+for(const n of [3,2]){
+ const s=table();
+ const nav=put(s,0,{name:'Deepway Navigator',type_line:'Creature — Merfolk Wizard',mana_cost:'{W}{U}',cmc:2,power:'2',toughness:'2',oracle_text:'Flash\nWhen this creature enters, untap each other Merfolk you control.\nAs long as you attacked with three or more Merfolk this turn, Merfolk you control get +1/+0.'});
+ const fish=[0,1,2].map(i=>put(s,0,creature('Fish '+i,'{U}',1,1,'','Creature — Merfolk')));
+ while(s.phase!=='attack')both(s);E.attack(s,0,fish.slice(0,n).map(f=>f.id));
+ const nudge=put(s,0,{name:'Nudge',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,nudge.id);both(s);
+ assert.equal(E.pw(nav),n>=3?3:2);assert.equal(E.pw(fish[0]),n>=3?2:1);
+}
+// Jolly Gerbils: draw a card whenever you give a gift. (2026-12-23)
+for(const kicked of [false,true]){
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Jolly Gerbils',type_line:'Creature — Hamster Citizen',mana_cost:'{1}{W}',cmc:2,power:'2',toughness:'3',oracle_text:'Whenever you give a gift, draw a card.'});
+ const truce=put(s,0,{name:"Dawn's Truce",type_line:'Instant',mana_cost:'{0}',oracle_text:'Gift a card\nYou and permanents you control gain hexproof until end of turn. If the gift was promised, permanents you control also gain indestructible until end of turn.'},'hand');
+ const hand=x.hand.length;
+ E.cast(s,0,truce.id,null,null,{kicked});while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand-1+(kicked?1:0));
+}
 console.log('deck-lab standard batch ok');
