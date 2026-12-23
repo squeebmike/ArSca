@@ -4267,4 +4267,16 @@ for(const delirium of [false,true]){
  const f2=put(s2,1,creature('Foe','{3}',3,3)),sp2=put(s2,0,{name:'Feed the Cycle',type_line:'Instant',mana_cost:'{1}{B}',oracle_text:text},'hand');
  assert.throws(()=>E.cast(s2,0,sp2.id,f2.id,null,{extra:'pay-mana'}));
 }
+// Unbury: return two creature cards that share a creature type. (2026-12-23)
+{
+ const text='Choose one —\n• Return target creature card from your graveyard to your hand.\n• Return two target creature cards that share a creature type from your graveyard to your hand.';
+ const run=(t1,t2)=>{const s=table(),x=s.players[0];
+  for(let i=0;i<2;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+  const a=put(s,0,creature('A','{1}',1,1,'',t1),'graveyard'),b=put(s,0,creature('B','{1}',1,1,'',t2),'graveyard');
+  const sp=put(s,0,{name:'Unbury',type_line:'Instant',mana_cost:'{1}{B}',oracle_text:text},'hand');
+  E.cast(s,0,sp.id,[a.id,b.id],null,{mode:[1]});while(s.stack.length)both(s);
+  return [x.hand.includes(a),x.hand.includes(b)];};
+ assert.deepEqual(run('Creature — Zombie Elf','Creature — Elf Warrior'),[true,true]);
+ assert.deepEqual(run('Creature — Zombie','Creature — Elf'),[false,false]);
+}
 console.log('deck-lab standard batch ok');

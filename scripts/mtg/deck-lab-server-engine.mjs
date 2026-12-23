@@ -1707,6 +1707,10 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Unbury, second mode (2026-12-23): the two cards must share a creature type, checked as it resolves.
+  if(/^Return two target creature cards that share a creature type from your graveyard to your hand\.?$/i.test(text)){
+   const r=effects('Return two target creature cards from your graveyard to your hand.');
+   if(r)return {...r,effects:[{t:'requireSharedSubtype'},...r.effects]};}
   // Singularity Rupture (2026-12-23). Approximation: "any number of target players" is every opponent.
   if(/^Destroy all creatures, then any number of target players each mill half their library, rounded down\.?$/i.test(text)){
    const a=effects('Destroy all creatures.'),b=effects('Each opponent mills half their library, rounded down.');
@@ -12843,6 +12847,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='regrowAll'){
     const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(c=>cardMatchesSpec(c,e.spec)));
     x.hand.push(...cards);if(cards.length)log(s,cards.length+' cards return to '+(p?'their':'your')+' hand.');
+    continue;
+   }
+   if(e.t==='requireSharedSubtype'){
+    const cards=(Array.isArray(allTargets)?allTargets:[]).map(id=>inGy(s,id)?.c).filter(Boolean);
+    const sub=c=>new Set(String(c.type_line||'').split('—')[1]?.trim().split(/\s+/).filter(Boolean)||[]);
+    if(cards.length===2&&![...sub(cards[0])].some(w=>sub(cards[1]).has(w))){log(s,source.name+': those cards share no creature type.');return;}
     continue;
    }
    if(e.t==='regrow'||e.t==='exileCard'||e.t==='graveToLibrary'){
