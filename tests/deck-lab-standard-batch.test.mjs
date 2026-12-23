@@ -2720,4 +2720,11 @@ for(const left of [false,true]){
  const h=x.hand.length,sp=put(s,0,pe,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  const eye=x.field.find(c=>c.name==='Eye Test');assert.equal(x.hand.length,h+1);assert.ok(/becomes blue/.test(s.log.slice(-3).join(' ')));
 }
+// Skycoach Waypoint: {3}, {T}: target creature becomes prepared. (2026-12-23)
+{
+ const sw={name:'Waypoint Test',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{3}, {T}: Target creature becomes prepared.'};auto(sw);
+ const eater={name:'Adventurous Eater // Have a Bite',type_line:'Creature — Human Warlock // Sorcery',mana_cost:'{2}{B} // {B}',cmc:3,power:'3',toughness:'2',layout:'prepare',card_faces:[{name:'Adventurous Eater',mana_cost:'{2}{B}',type_line:'Creature — Human Warlock',oracle_text:"This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",power:'3',toughness:'2'},{name:'Have a Bite',mana_cost:'{B}',type_line:'Sorcery',oracle_text:'Put a +1/+1 counter on target creature. You gain 1 life.'}]};
+ const s=table();for(let k=0;k<3;k++)put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});
+ const w=put(s,0,sw),e=put(s,0,eater);e.prepared=false;E.activate(s,0,w.id,0,e.id);while(s.stack.length)both(s);assert.equal(e.prepared,true);
+}
 console.log('deck-lab standard batch ok');

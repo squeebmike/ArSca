@@ -713,6 +713,8 @@ export function createDeckLabServerEngine(){
   if(m=/^you gain life equal to the sacrificed creature['’]s (power|toughness)$/i.exec(t))return {e:{t:'sacLife',stat:m[1].toLowerCase()}};
   // Wan Shi Tong, Librarian: "draw half X cards, rounded down" (2026-12-23)
   if(/^(?:then )?draw half X cards, rounded down$/i.test(t)||/^(?:then )?draw half 999999 cards, rounded down$/i.test(t))return {e:{t:'draw',n:XMARK,halfDown:true}};
+  // Skycoach Waypoint: "Target creature becomes prepared." (2026-12-23)
+  if(/^target creature becomes prepared$/i.test(t))return {e:{t:'prepareTarget'},target:'creature'};
   // Puca's Eye: the chosen color is one no permanent you control has yet. (2026-12-23)
   if(/^CARDNAME becomes a color you need$/i.test(t))return {e:{t:'selfNeededColor'}};
   // Iron Hills Blacksmith: "create a colorless Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" (2026-12-23)
@@ -11641,6 +11643,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.ifColor){const tc=t||s.stack.find(it=>it.card.id===target)?.card;if(!tc||!colorsOf(tc).includes(e.ifColor)){log(s,(tc?tc.name+' is not '+{W:'white',U:'blue',B:'black',R:'red',G:'green'}[e.ifColor]:'No target')+': nothing happens.');continue;}}
+   if(e.t==='prepareTarget'){if(t&&isCreature(t)&&support(t).prepare&&!t.prepared){t.prepared=true;log(s,t.name+' becomes prepared.');}continue;}
    if(e.t==='prepare'){const me=onField(s,source.source||source.id);if(me&&support(me).prepare&&!me.prepared&&!(e.died&&(s.diedCount?.turn===s.turn?s.diedCount.n:0)<e.died)){me.prepared=true;log(s,me.name+' becomes prepared.');}continue;}
    if(e.t==='exileCreatureAndGrave'){
     if(tp===null)continue;
