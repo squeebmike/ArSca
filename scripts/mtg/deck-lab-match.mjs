@@ -3067,8 +3067,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const mp=/^Mill (seven|\d+) cards\. Then put an? ((?:(?:creature|enchantment|land|artifact),? )+(?:or (?:creature|enchantment|land|artifact) )?)card from among (?:them|the milled cards) onto the battlefield\.?$/i.exec(text);
    if(mp)return {target:null,effects:[{t:'millPut',n:num(mp[1]),types:mp[2].match(/creature|enchantment|land|artifact/gi).map(k=>k.toLowerCase())}]};}
   // Aegis Sculptor: "You may exile two cards from your graveyard. If you do, ..." (2026-12-23)
-  const gyExile=/^You may exile (two|three|four|five) cards from your graveyard\. If you do, (.+)$/i.exec(text);
-  if(gyExile){const r=effects(gyExile[2]);if(r&&!r.target)return {target:null,effects:[{t:'gyExileOffer',n:{two:2,three:3,four:4,five:5}[gyExile[1].toLowerCase()],reward:r.effects}]};}
+  const gyExile=/^You may exile (a card|two cards|three cards|four cards|five cards) from your graveyard\. If you do, (.+)$/i.exec(text);
+  if(gyExile){const r=effects(gyExile[2]);if(r&&!r.target)return {target:null,effects:[{t:'gyExileOffer',n:{'a card':1,'two cards':2,'three cards':3,'four cards':4,'five cards':5}[gyExile[1].toLowerCase()],reward:r.effects}]};}
   const payLife=/^You may pay (\d+) life\. (If|When) you do, (.+)$/i.exec(text);
   if(payLife){
    const r=effects(payLife[3]),reflexive=/^when$/i.test(payLife[2]);
@@ -4968,6 +4968,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/the number of permanents you control that are creatures and\/or Vehicles/g,'the number of creatures and/or Vehicles you control');
   // Alesha: "return target creature card with mana value less than or equal to CARDNAME's power from your graveyard to the battlefield" (2026-12-23)
   text=text.replace(/^(Raid — )?(At the beginning of your end step, if you attacked this turn), return target creature card with mana value less than or equal to CARDNAME['’]s power from your graveyard to the battlefield\.$/m,'$2, return target creature card with mana value CARDPOWER or less from your graveyard to the battlefield.');
+  // The Notary Hobbits: plural self-reference and non-legendary copies. (2026-12-23)
+  text=text.replace(/^When CARDNAME enter, if they['’]re not a token, create two tokens that are copies of them, except the tokens aren['’]t legendary\.$/m,"When CARDNAME enters, if it isn't a token, create a token that's a copy of CARDNAME, except it isn't legendary, then create a token that's a copy of CARDNAME, except it isn't legendary.");
+  // Threefold Thunderhulk: "create a number of ... tokens equal to its power" (2026-12-23)
+  text=text.replace(/create a number of (\d+\/\d+ [^.\n]*? tokens) equal to (?:its|CARDNAME['’]s) power\./g,"create X $1, where X is CARDNAME's power.");
+  // Trade Route Envoy: "X if you control Y. If you don't draw a card this way, Z." (2026-12-23)
+  text=text.replace(/draw a card if (you control [^.\n]+)\. If you don['’]t draw a card this way, ([^.\n]+)\./g,'draw a card if $1. $2 unless $1.');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)

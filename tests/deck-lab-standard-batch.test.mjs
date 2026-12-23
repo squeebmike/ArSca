@@ -2941,4 +2941,18 @@ for(const left of [false,true]){
  for(let i=0;i<30&&!x.field.includes(small)&&!x.field.includes(big);i++){if(s.pending){const ids=s.pending.options||s.pending.targets||[];assert.ok(!JSON.stringify(ids).includes(big.id));E.targetDone(s,0,small.id);}else if(s.phase==='block')E.block(s,1,{});else if(s.phase==='attack'){console.log(s.priority,s.attackers,s.log.slice(-3));break;}else both(s);}
  assert.ok(x.field.includes(small));assert.ok(!x.field.includes(big));
 }
+// Notary Hobbits, Threefold Thunderhulk, Trade Route Envoy. (2026-12-23)
+{
+ const nh={...creature('Hobbits Test','{0}',2,2,"When Hobbits Test enter, if they're not a token, create two tokens that are copies of them, except the tokens aren't legendary.\n{T}: Add {C} for each Halfling you control.",'Legendary Creature — Halfling Advisor')};auto(nh);
+ const tt=creature('Hulk Test','{0}',0,0,'This creature enters with three +1/+1 counters on it.\nWhenever this creature enters or attacks, create a number of 1/1 colorless Gnome artifact creature tokens equal to its power.\n{2}, Sacrifice another artifact: Put a +1/+1 counter on this creature.','Artifact Creature — Gnome');auto(tt);
+ const te=creature('Envoy Test','{0}',2,2,"When this creature enters, draw a card if you control a creature with a counter on it. If you don't draw a card this way, put a +1/+1 counter on this creature.",'Creature — Dog Soldier');auto(te);
+ for(const c of [nh,tt,te])assert.notEqual(E.support(c).kind,'manual',c.name);
+ const s=table(),x=s.players[0];const h=put(s,0,nh,'hand');E.cast(s,0,h.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.name==='Hobbits Test').length,3);assert.equal(x.field.filter(c=>c.name==='Hobbits Test'&&c.token).length,2);
+ const k=put(s,0,tt,'hand');E.cast(s,0,k.id);while(s.stack.length)both(s);assert.equal(x.field.filter(c=>c.token&&/Gnome/.test(c.name+c.type_line)).length,3);
+ for(let i=0;i<2;i++)put(s,0,creature('Lib','{1}',1,1),'library');
+ const s2=table(),y=s2.players[0];for(let i=0;i<2;i++)put(s2,0,creature('Lib','{1}',1,1),'library');const e1=put(s2,0,te,'hand'),hand=y.hand.length;E.cast(s2,0,e1.id);while(s2.stack.length)both(s2);
+ const ev=y.field.find(c=>c.name==='Envoy Test');assert.equal(ev.counters?.['+1/+1'],1);assert.equal(y.hand.length,hand-1);
+ const e2=put(s2,0,te,'hand'),h2=y.hand.length;E.cast(s2,0,e2.id);while(s2.stack.length)both(s2);assert.equal(y.hand.length,h2);
+}
 console.log('deck-lab standard batch ok');
