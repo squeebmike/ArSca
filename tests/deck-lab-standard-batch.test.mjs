@@ -2309,4 +2309,18 @@ for(const left of [false,true]){
  E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);
  assert.ok(!y.field.includes(pact)&&y.exile.includes(pact),'enchantment exiled');assert.ok(y.field.includes(bear));
 }
+// Tribute to Hunger: edict, then gain life equal to the sacrificed creature's toughness. (2026-12-23)
+{
+ const th={name:'Tribute Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"Target opponent sacrifices a creature of their choice. You gain life equal to that creature's toughness."};auto(th);
+ const s=table(),x=s.players[0],wall=put(s,1,creature('Wall','{1}',0,5)),sp=put(s,0,th,'hand'),life=x.life;
+ E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);
+ assert.ok(!s.players[1].field.includes(wall));assert.equal(x.life-life,5);
+}
+// Live Long and Prosper: double life, draw equal to hand size, no hand limit. (2026-12-23)
+{
+ const ll={name:'Prosper Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:"This spell can't be countered.\nDouble your life total. Draw cards equal to the number of cards in your hand. You have no maximum hand size until your next turn."};auto(ll);
+ const s=table(),x=s.players[0];x.life=7;x.hand.length=0;for(let i=0;i<3;i++)put(s,0,creature('Elf'+i,'{1}',1,1),'hand');const sp=put(s,0,ll,'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.life,14);assert.equal(x.hand.length,6);
+}
 console.log('deck-lab standard batch ok');

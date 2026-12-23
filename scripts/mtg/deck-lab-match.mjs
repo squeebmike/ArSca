@@ -625,6 +625,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effect('create '+m[2]);
    if(r&&['tokens','artifactTokens'].includes(r.e.t))return {e:{t:'targetDoes',effect:r.e},target:m[1].toLowerCase()};
   }
+  if(/^double your life total$/i.test(t))return {e:{t:'doubleLife'}};
   // Early Winter: "Target opponent exiles an enchantment they control." (2026-12-23)
   if(m=/^target opponent exiles an? (artifact|creature|enchantment|planeswalker|nonland permanent) they control$/i.exec(t))
    return {target:'opponent',e:{t:'edict',who:'target',n:1,ts:[m[1].toLowerCase().replace(' permanent','')],exile:true}};
@@ -2631,6 +2632,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Sandstorm Salvager: "Put a +1/+1 counter on each creature token you control. They gain trample until end of turn." (2026-12-23)
   {const sv=/^(Put (?:a|an|one|two|three) [^.]+ counters? on each [^.]+)\. They gain ([a-z ,]+?) until end of turn\.?$/i.exec(text),r=sv&&effects(sv[1]+'.'),kw=sv&&kwList(sv[2]);
    if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='groupCounters'&&kw?.length)return {target:null,effects:[{...r.effects[0],eotKw:kw}]};}
+  // Tribute to Hunger: "Target opponent sacrifices a creature of their choice. You gain life equal to that creature's toughness." (2026-12-23)
+  {const th=/^(Target opponent sacrifices a creature of their choice)\. You gain life equal to that creature['’]s toughness\.?$/i.exec(text),r=th&&effect(th[1]);
+   if(r?.e?.t==='edict'&&!r.e.spec)return {target:r.target,effects:[{...r.e,gainToughness:true}]};}
   // Trystan's Command: "Creatures target player controls get +3/+3 until end of turn. Untap them."
   {const tc=/^(Creatures target (?:player|opponent) controls (?:get|gain) [^.]+)\. Untap them\.?$/i.exec(text),r=tc&&effect(tc[1]);
    if(r?.e?.t==='pumpAll'&&r.target)return {target:r.target,effects:[r.e,{t:'untapCreatures',seat:true}]};}
@@ -12057,6 +12061,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!s.result&&discardStep(s,p,[p],e.discard,source,list.slice(i+1),allTargets,{ids}))return;
     continue;
    }
+   if(e.t==='doubleLife'){const n=s.players[p].life;if(n>0)gainLife(s,p,n);continue;}
    if(e.t==='discard'){const who=['all','opponents'].includes(e.who)?s.players.map((_,i)=>(s.active+i)%s.players.length).filter(j=>!s.players[j].eliminated&&(e.who==='all'||j!==p)):e.who==='self'?[p]:e.who==='that'?(s.thatPlayer!=null?[s.thatPlayer]:[]):[e.victim??tp??p];if(discardStep(s,p,who,e.n,source,list.slice(i+1),allTargets,e))return;continue;}
    if(e.t==='eerieRecover'){
     const card=s.players[p].graveyard.find(c=>c.id===source.id&&c.graveEntry===e.graveEntry);
@@ -12638,7 +12643,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      if(chooseSacrifices(s,p,e,source,list.slice(i+1),allTargets,order))return;
      continue;
     }
-    for(const j of vic){const y=s.players[j];for(let k=0;k<e.n;k++){const pool=y.field.filter(c=>permIs(c,e.ts)&&(!e.nontoken||!c.token)),gv=c=>e.greatest==='power'?pw(c):Number(c.cmc||0),top=e.greatest&&pool.length?Math.max(...pool.map(gv)):null,pick=pool.filter(c=>top===null||gv(c)===top).sort((a,b)=>(a.token?0:1)-(b.token?0:1)||(isCreature(a)?pw(a)+tg(a):0)-(isCreature(b)?pw(b)+tg(b):0)||Number(a.cmc||0)-Number(b.cmc||0))[0];if(!pick)break;if(e.exile){leaveField(s,pick,'exile');log(s,(j?who(s,j)+' exiles ':'You exile ')+pick.name+'.');continue;}sacrificePermanent(s,pick);log(s,(j?who(s,j)+' sacrifices ':'You sacrifice ')+pick.name+'.');}}continue;}
+    for(const j of vic){const y=s.players[j];for(let k=0;k<e.n;k++){const pool=y.field.filter(c=>permIs(c,e.ts)&&(!e.nontoken||!c.token)),gv=c=>e.greatest==='power'?pw(c):Number(c.cmc||0),top=e.greatest&&pool.length?Math.max(...pool.map(gv)):null,pick=pool.filter(c=>top===null||gv(c)===top).sort((a,b)=>(a.token?0:1)-(b.token?0:1)||(isCreature(a)?pw(a)+tg(a):0)-(isCreature(b)?pw(b)+tg(b):0)||Number(a.cmc||0)-Number(b.cmc||0))[0];if(!pick)break;if(e.gainToughness)gainLife(s,p,Math.max(0,tg(pick)));if(e.exile){leaveField(s,pick,'exile');log(s,(j?who(s,j)+' exiles ':'You exile ')+pick.name+'.');continue;}sacrificePermanent(s,pick);log(s,(j?who(s,j)+' sacrifices ':'You sacrifice ')+pick.name+'.');}}continue;}
    if(e.t==='mass'){let n=0;const replacements=e.how==='destroy'?graveReplacements(s):null,graveBatch=e.how==='destroy'?startGraveBatch(s):new Map(),tapBatch=new Set();for(const x of s.players)for(const c of x.field.slice()){if(e.ofTarget&&x!==s.players[tp]||!permIs(c,e.ts)||!isOn(s,c)||(e.spec&&(e.spec.owner==='own'&&x!==s.players[p]||e.spec.owner==='opp'&&x===s.players[p]||e.spec.other&&c.id===source.id||!matchesPermanent(s,c,e.spec)))||e.nonlegendary&&/\bLegendary\b/.test(sourceTypes(c))||e.nonland&&isLand(c)||e.nontoken&&c.token||e.entered&&c.enteredTurn!==s.turn||e.powMin!==undefined&&pw(c)<e.powMin||e.exactMV!==undefined&&detainManaValue(c)!==e.exactMV||e.mvMax!==undefined&&Number(c.cmc||0)>e.mvMax||e.mvMin!==undefined&&Number(c.cmc||0)<e.mvMin||e.notTribe&&s.tribe&&subtype(c,s.tribe)||e.except?.some(type=>subtype(c,type))||e.opp&&x===s.players[p])continue;if(e.how==='tap'||e.how==='untap'){if(e.how==='tap')tapPermanent(s,s.players.indexOf(x),c,p,tapBatch);else untapPermanent(s,c);n++;continue;}if(e.how==='bounce'){leaveField(s,c,'hand');n++;continue;}if(e.how==='exile'){leaveField(s,c,'exile');n++;continue;}if(has(c,'indestructible')||spendShield(c)||!e.noRegen&&regenerates(s,c)||saveCounteredCreature(s,c))continue;leaveField(s,c,'graveyard',false,replacements,graveBatch);n++;}
     for(const [seat,cards] of graveBatch)queueGraveArrivals(s,seat,cards);
     log(s,n+' permanent'+(n===1?' is':'s are')+(e.how==='exile'?' exiled.':e.how==='bounce'?' returned to hand.':e.how==='tap'?' tapped.':e.how==='untap'?' untapped.':' destroyed.'));
