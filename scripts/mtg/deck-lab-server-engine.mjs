@@ -947,6 +947,8 @@ export function createDeckLabServerEngine(){
   if(m=/^sacrifice (a|one|two|three|four) lands?$/i.exec(t))return {e:{t:'edict',n:num(m[1]),who:'self',spec:JSON.parse(permanentTarget('land').slice(12))}};
   if(/^untap CARDNAME$/i.test(t))return {e:{t:'untapSelf'}};
   if(/^tap CARDNAME$/i.test(t))return {e:{t:'tapSelf'}};
+  // Sporogenic Infection: "... of their choice other than enchanted creature". (2026-12-23)
+  if(m=/^(target player|target opponent|each opponent) sacrifices a creature of their choice other than enchanted creature$/i.exec(t)){const base=effect(t.replace(/ other than enchanted creature$/i,''));if(base?.e?.t==='edict'&&!base.e.spec)return {...base,e:{...base.e,notEnchanted:true}};}
   if(m=/^(each opponent|each player|each other player|that player|target opponent|target player) sacrifices (a|an|one|two|three) (creature|nonland permanent|permanent|artifact|enchantment|creature or planeswalker)s?(?: with the greatest (power|mana value) among (?:creatures|creatures and planeswalkers) they control)?(?: of their choice)?$/i.exec(t))return {e:{t:'edict',...(m[4]?{greatest:m[4].toLowerCase()==='power'?'power':'mv'}:{}),who:/^target/i.test(m[1])?'target':/that/i.test(m[1])?'that':/each player/i.test(m[1])?'all':'opponents',n:num(m[2]==='an'?'a':m[2]),ts:m[3].toLowerCase().replace(/nonland permanent/,'nonland').split(' or ')},target:/^target/i.test(m[1])?(/opponent/i.test(m[1])?'opponent':'player'):undefined};
   if(m=/^(destroy|exile) each (creature|artifact|enchantment|planeswalker|nonland permanent)$/i.exec(t))
    return {e:{t:'mass',how:m[1].toLowerCase(),ts:[m[2].toLowerCase().replace(' permanent','')]}};
@@ -5781,6 +5783,10 @@ export function createDeckLabServerEngine(){
    if(mm=/^The first creature spell you cast each turn costs \{(\d+)\} less to cast( and can be cast as though it had flash)?\.$/.exec(l)){
     extra.reduce={kind:'creature',first:true,n:Number(mm[1])};if(mm[2])extra.firstCreatureFlash=true;return false;
    }
+   // Momo, Friendly Flier (2026-12-23).
+   if(mm=/^The first (?:non-([A-Z][a-z]+) )?creature spell with flying you cast during each of your turns costs \{(\d+)\} less to cast\.$/.exec(l)){
+    extra.reduce={kind:'creature',firstFlyer:true,notSub:mm[1]||null,n:Number(mm[2])};return false;
+   }
    if(mm=/^The first instant or sorcery spell you cast each turn costs \{(\d+)\} less to cast\.$/.exec(l)){
     extra.reduce={kind:'instant-sorcery',first:true,n:Number(mm[1])};return false;
    }
@@ -8622,6 +8628,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(!r||y!==x&&!r.all||r.otherOwner&&(c.ownerSeat??c.owner??p)===p||
     r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.first&&(r.kind==='creature'?x.creatureCastTurn===s.turn:x.isCastTurn===s.turn&&x.isCasts>0)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
     r.when&&(s.active===seat)!==(r.when==='your turn'))continue;
+   if(r.firstFlyer&&(s.active!==p||x.flyerCastTurn===s.turn||!(prof.kw||[]).includes('flying')||r.notSub&&subtype(c,r.notSub)))continue;
    if(r.subtypes&&(prof.isAdventure||prof.isPrep||c.faceDown||!r.subtypes.some(kind=>subtype(c,kind))))continue;
    if(r.words&&!r.words.some(w=>new RegExp('\\b'+w+'\\b').test(c.type_line||'')))continue;
    if(r.minMV!=null&&stackManaValue({card:c,x:paidX})<r.minMV)continue;
@@ -9475,6 +9482,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   {const mv=Number(c.cmc??manaValueOfCost(costOf(c)));if(!(x.bigCast?.turn===s.turn&&x.bigCast.mv>=mv))x.bigCast={turn:s.turn,mv};}
   const types=spellTypes(c);
   if(!/\bCreature\b/.test(types))x.noncreatureCastTurn=s.turn;else x.creatureCastTurn=s.turn;
+  if(/\bCreature\b/.test(types)&&p===s.active&&(support(c).kw||[]).includes('flying')&&!x.field.some(f=>support(f).reduce?.notSub&&subtype(c,support(f).reduce.notSub)))x.flyerCastTurn=s.turn;
   if(!/\bArtifact\b/.test(types))x.nonartifactTurn=s.turn;
   if(!/\bCreature\b/.test(types)){x.ncTurn===s.turn?x.nc++:(x.ncTurn=s.turn,x.nc=1);}
   if(castMatches('instant-sorcery',c,kicked)){x.isCasts=x.isCastTurn===s.turn?(x.isCasts||0)+1:1;x.isCastTurn=s.turn;}
@@ -13030,7 +13038,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      if(chooseSacrifices(s,p,e,source,list.slice(i+1),allTargets,order))return;
      continue;
     }
-    for(const j of vic){const y=s.players[j];for(let k=0;k<e.n;k++){const pool=y.field.filter(c=>permIs(c,e.ts)&&(!e.nontoken||!c.token)),gv=c=>e.greatest==='power'?pw(c):Number(c.cmc||0),top=e.greatest&&pool.length?Math.max(...pool.map(gv)):null,pick=pool.filter(c=>top===null||gv(c)===top).sort((a,b)=>(a.token?0:1)-(b.token?0:1)||(isCreature(a)?pw(a)+tg(a):0)-(isCreature(b)?pw(b)+tg(b):0)||Number(a.cmc||0)-Number(b.cmc||0))[0];if(!pick)break;if(e.gainToughness)gainLife(s,p,Math.max(0,tg(pick)));if(e.exile){leaveField(s,pick,'exile');log(s,(j?who(s,j)+' exiles ':'You exile ')+pick.name+'.');continue;}sacrificePermanent(s,pick);log(s,(j?who(s,j)+' sacrifices ':'You sacrifice ')+pick.name+'.');}}continue;}
+    for(const j of vic){const y=s.players[j];for(let k=0;k<e.n;k++){const pool=y.field.filter(c=>permIs(c,e.ts)&&(!e.nontoken||!c.token)&&!(e.notEnchanted&&c.id===onField(s,source?.id)?.attachedTo)),gv=c=>e.greatest==='power'?pw(c):Number(c.cmc||0),top=e.greatest&&pool.length?Math.max(...pool.map(gv)):null,pick=pool.filter(c=>top===null||gv(c)===top).sort((a,b)=>(a.token?0:1)-(b.token?0:1)||(isCreature(a)?pw(a)+tg(a):0)-(isCreature(b)?pw(b)+tg(b):0)||Number(a.cmc||0)-Number(b.cmc||0))[0];if(!pick)break;if(e.gainToughness)gainLife(s,p,Math.max(0,tg(pick)));if(e.exile){leaveField(s,pick,'exile');log(s,(j?who(s,j)+' exiles ':'You exile ')+pick.name+'.');continue;}sacrificePermanent(s,pick);log(s,(j?who(s,j)+' sacrifices ':'You sacrifice ')+pick.name+'.');}}continue;}
    if(e.t==='mass'){let n=0;const replacements=e.how==='destroy'?graveReplacements(s):null,graveBatch=e.how==='destroy'?startGraveBatch(s):new Map(),tapBatch=new Set();for(const x of s.players)for(const c of x.field.slice()){if(e.ofTarget&&x!==s.players[tp]||!permIs(c,e.ts)||!isOn(s,c)||(e.spec&&(e.spec.owner==='own'&&x!==s.players[p]||e.spec.owner==='opp'&&x===s.players[p]||e.spec.other&&c.id===source.id||!matchesPermanent(s,c,e.spec)))||e.nonlegendary&&/\bLegendary\b/.test(sourceTypes(c))||e.nonland&&isLand(c)||e.nontoken&&c.token||e.entered&&c.enteredTurn!==s.turn||e.powMin!==undefined&&pw(c)<e.powMin||e.exactMV!==undefined&&detainManaValue(c)!==e.exactMV||e.mvMax!==undefined&&Number(c.cmc||0)>e.mvMax||e.mvMin!==undefined&&Number(c.cmc||0)<e.mvMin||e.notTribe&&s.tribe&&subtype(c,s.tribe)||e.except?.some(type=>subtype(c,type))||e.opp&&x===s.players[p])continue;if(e.how==='tap'||e.how==='untap'){if(e.how==='tap')tapPermanent(s,s.players.indexOf(x),c,p,tapBatch);else untapPermanent(s,c);n++;continue;}if(e.how==='bounce'){leaveField(s,c,'hand');n++;continue;}if(e.how==='exile'){leaveField(s,c,'exile');n++;continue;}if(has(c,'indestructible')&&!e.stripAbilities&&!e.noIndestructible||spendShield(c)||!e.noRegen&&!e.stripAbilities&&regenerates(s,c)||saveCounteredCreature(s,c))continue;leaveField(s,c,'graveyard',false,replacements,graveBatch);n++;}
     for(const [seat,cards] of graveBatch)queueGraveArrivals(s,seat,cards);
     log(s,n+' permanent'+(n===1?' is':'s are')+(e.how==='exile'?' exiled.':e.how==='bounce'?' returned to hand.':e.how==='tap'?' tapped.':e.how==='untap'?' untapped.':' destroyed.'));

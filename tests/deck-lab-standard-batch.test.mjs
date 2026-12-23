@@ -3257,4 +3257,23 @@ for(const kicked of [false,true]){
  E.activate(s,0,walker.id,0);while(s.stack.length)both(s);
  assert.equal(x.life,19);assert.equal(teth.counters?.['+1/+1'],1);assert.equal(s.players[1].life,20);
 }
+// Sporogenic Infection: the player sacrifices a creature other than the enchanted one. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ const small=put(s,1,creature('Small','{1}',1,1)),big=put(s,1,creature('Big','{4}',5,5));
+ const inf=put(s,0,{name:'Sporogenic Infection',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nWhen this Aura enters, target player sacrifices a creature of their choice other than enchanted creature.\nWhen enchanted creature is dealt damage, destroy it.'},'hand');
+ auto(inf);E.cast(s,0,inf.id,small.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.targetDone(s,0,'player1');else both(s);}
+ assert.ok(y.field.includes(small),'enchanted creature stays');assert.ok(!y.field.includes(big),'other creature sacrificed');
+}
+// Momo, Friendly Flier: first non-Lemur flyer each of your turns costs {1} less. (2026-12-23)
+{
+ const s=table();
+ put(s,0,{name:'Momo, Friendly Flier',type_line:'Legendary Creature — Lemur Bat Ally',mana_cost:'{1}{W}',cmc:2,power:'1',toughness:'1',oracle_text:'Flying\nThe first non-Lemur creature spell with flying you cast during each of your turns costs {1} less to cast.\nWhenever another creature you control with flying enters, Momo gets +1/+1 until end of turn.'});
+ const bird=put(s,0,creature('Bird','{1}{W}',1,1,'Flying','Creature — Bird'),'hand'),bird2=put(s,0,creature('Bird Two','{1}{W}',1,1,'Flying','Creature — Bird'),'hand');
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand'),lemur=put(s,0,creature('Lemur','{1}{W}',1,1,'Flying','Creature — Lemur'),'hand');
+ assert.equal(E.costFor(s,0,bird),'{W}');assert.equal(E.costFor(s,0,bear),'{1}{G}');assert.equal(E.costFor(s,0,lemur),'{1}{W}');
+ put(s,0,land('Plains','Plains'));E.cast(s,0,bird.id);while(s.stack.length)both(s);
+ assert.equal(E.costFor(s,0,bird2),'{1}{W}','only the first each turn');
+}
 console.log('deck-lab standard batch ok');
