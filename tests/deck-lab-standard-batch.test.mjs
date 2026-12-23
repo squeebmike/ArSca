@@ -3431,4 +3431,17 @@ for(const alone of [true,false]){
  E.cast(s,0,sd().id,[small.id,'player1']);while(s.stack.length)both(s);
  assert.equal(y.life,15);assert.ok(!x.field.some(c=>c.id===small.id));
 }
+// Three Tree Scribe: itself or another creature you control leaving without dying gives a +1/+1 counter. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const scribe=put(s,0,creature('Three Tree Scribe','{1}{G}',2,3,'Whenever this creature or another creature you control leaves the battlefield without dying, put a +1/+1 counter on target creature you control.','Creature — Frog Druid'));
+ const other=put(s,0,creature('Other','{1}',1,1)),keeper=put(s,0,creature('Keeper','{1}',1,1));
+ const bounce=()=>put(s,0,{name:'Unsummon',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature to its owner's hand."},'hand');
+ const run=()=>{for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending&&s.pending.kind==='target')E.targetDone(s,0,keeper.id);else both(s);}};
+ E.cast(s,0,bounce().id,other.id);run();
+ assert.equal((keeper.counters?.['+1/+1']||0)+(scribe.counters?.['+1/+1']||0),1);
+ const k0=keeper.counters?.['+1/+1']||0;
+ E.cast(s,0,bounce().id,scribe.id);run();
+ assert.ok(x.hand.some(c=>c.id===scribe.id));assert.equal(keeper.counters?.['+1/+1']||0,k0+1);
+}
 console.log('deck-lab standard batch ok');

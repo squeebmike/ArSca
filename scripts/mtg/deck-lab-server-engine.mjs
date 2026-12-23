@@ -4109,6 +4109,8 @@ export function createDeckLabServerEngine(){
    if(r)return hook({on:'filteredDeparture',counter:true,spec:JSON.parse(permanentTarget(
     (line.startsWith('Whenever another')?'other ':'')+'creature you control').slice(12)),r:{...r,text:line}});
   }
+  // Three Tree Scribe: "CARDNAME or another creature you control leaves ... without dying" = any creature you control (2026-12-23).
+  if(/^Whenever CARDNAME or another creature you control leaves the battlefield without dying, /.test(line))line=line.replace(/^Whenever CARDNAME or another creature you control/,'Whenever a creature you control');
   if(m=/^Whenever (another|an?|one or more(?: other)?) (.+?) (dies|die|leaves? the battlefield(?: without dying)?|is put into a graveyard from the battlefield), (?:if (?:it|they) had (?:a counter|one or more counters|counters) on (?:it|them), )?(.+)$/.exec(line)){
    const [,quantity,noun,action,body]=m,group=quantity.startsWith('one or more');
    const kind=noun.replace(/\b(creatures|artifacts|enchantments|permanents|tokens)\b/g,w=>w.slice(0,-1))
