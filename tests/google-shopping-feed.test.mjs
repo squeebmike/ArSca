@@ -42,3 +42,7 @@ assert.match(worker, /url\.pathname === '\/feeds\/google-shopping\.xml'/);
 assert.match(worker, /googleShoppingFeed\(allListable, \{ itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable \}\)/, 'feed uses the cached shop list and the shop availability rule');
 assert.match(fs.readFileSync(new URL('../wrangler.deploy.jsonc', import.meta.url), 'utf8'), /"www\.themanapocket\.com\/feeds\/\*"/, 'the website domain routes /feeds/ to the Worker');
 console.log('Google Shopping feed: fields, escaping, identifiers, condition, presale and skips passed');
+
+assert.equal(feedEntry({...base,name:'Pikachu PSA 10',image:'https://tcgplayer-cdn.tcgplayer.com/product/1.jpg',photos:[]}),null,'raw reference photos do not represent the graded item');
+assert.match(feedEntry({...base,name:'Pikachu PSA 10',image:'https://tcgplayer-cdn.tcgplayer.com/product/1.jpg',photos:['https://shop.test/actual-slab.jpg']}),/<g:image_link>https:\/\/shop.test\/actual-slab.jpg/);
+assert.equal(feedCondition({name:'Pikachu PSA 10',condition:'New'}),'used','graded listing does not become a new raw card');

@@ -8771,7 +8771,7 @@ async function routeRequest(request, env, ctx) {
         }
         await db('pos_payments', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ id:crypto.randomUUID(), sale_id:sale.id, store_id:storeId, method:'Stripe Card', amount:totalCents / 100, status:intent.status, provider:'stripe', stripe_mode:mode, stripe_payment_intent_id:intent.id, currency:intent.currency, amount_cents:totalCents, processing_fee_paid_by:'platform_account' }) });
       }
-      return json({ ok:true, orderId:order.id, confirmationNumber:order.confirmation_number, clientSecret:intent.client_secret, publishableKey:cfg.publishableKey, amountCents:totalCents, mode });
+      return json({ ok:true, orderId:order.id, confirmationNumber:order.confirmation_number, clientSecret:intent.client_secret, publishableKey:cfg.publishableKey, amountCents:totalCents, shippingFeeCents:Number(order.shipping_fee_cents||0), fulfillmentMethod:order.fulfillment_method, pointsRedeemed, mode });
     }
 
     // POST /public/storefront/paid -- the checkout page calls this right

@@ -9,6 +9,7 @@
 // Identifiers come from productIdentity (real GS1 barcodes only); a comic's
 // 17-digit UPC+supplement is never cut down into a fake GTIN.
 import { productIdentity, productCondition } from './storefront-seo.mjs';
+import { gradingPresentation, isReferencePhoto } from './storefront-presentation.mjs';
 
 const SITE = 'https://www.themanapocket.com';
 const xml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]))
@@ -22,6 +23,7 @@ const ymd = s => /^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? String(s).slice(0,
 // treats a missing condition as "new", so anything graded or described as
 // played/used must say used, and only a clearly new item says new.
 export function feedCondition(item = {}) {
+  if(gradingPresentation(item).graded)return 'used';
   const c = productCondition(item.condition);
   if (c === 'https://schema.org/NewCondition') return 'new';
   if (c === 'https://schema.org/UsedCondition' || item.gradingCompany || item.grade) return 'used';
@@ -34,7 +36,9 @@ export function feedEntry(item, { itemSlug, available = true } = {}) {
   if (!item || !item.id || !item.name || !available || item.linkUrl) return null;
   const price = Number(item.price);
   if (!(Number.isFinite(price) && price > 0)) return null;
-  const photos = [...new Set([item.image, ...(item.photos || [])].map(httpsUrl).filter(Boolean))];
+  // A raw-card reference does not depict the slab being sold. Keep the shop
+  // listing, but require a saved exact-copy photo for this Merchant feed.
+  const photos = [...new Set([item.image, ...(item.photos || [])].map(httpsUrl).filter(Boolean))].filter(src=>!gradingPresentation(item).graded||!isReferencePhoto(src));
   if (!photos.length) return null;
   const presale = !!item.presaleShipsLater;
   const releaseDate = ymd(item.onSaleDate || item.comic?.storeDate);
