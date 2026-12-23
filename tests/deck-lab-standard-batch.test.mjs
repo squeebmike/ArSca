@@ -2616,4 +2616,10 @@ for(const left of [false,true]){
  assert.equal(x.pool.length,2);const b=put(s,0,bear,'hand');assert.throws(()=>E.cast(s,0,b.id));
  const y=s.players[1],life=y.life,sp=put(s,0,bolt,'hand');E.cast(s,0,sp.id,'player1');while(s.stack.length)both(s);assert.equal(y.life,life-2);
 }
+// Leyline of Hope: +2/+2 team once you are 7 above your starting life. (2026-12-23)
+{
+ const lh={name:'Hope Test',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:'As long as you have at least 7 life more than your starting life total, creatures you control get +2/+2.'};auto(lh);
+ const s=table(),x=s.players[0];put(s,0,lh);const c=put(s,0,creature('Kid','{1}',1,1));E.check(s);assert.equal(E.pw(c),1);
+ x.life=26;E.check(s);assert.equal(E.pw(c),1);x.life=27;E.check(s);assert.equal(E.pw(c),3);
+}
 console.log('deck-lab standard batch ok');

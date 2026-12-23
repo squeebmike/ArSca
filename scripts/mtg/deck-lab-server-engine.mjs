@@ -3548,6 +3548,7 @@ export function createDeckLabServerEngine(){
    const filter=permanentTarget(m[1]);if(filter)return {kind:'controlWithCounter',spec:JSON.parse(filter.slice(12)),
     other:/^you control another /i.test(text),key:m[2].toLowerCase()};
   }
+  if(m=/^you have at least (\w+) life more than your starting life total$/i.exec(text)){const n=num(m[1]);if(Number.isFinite(n))return {kind:'lifeAboveStart',n};}
   if(m=/^you have (\w+) or (more|less|fewer) life$/i.exec(text)){
    const n=num(m[1]);if(Number.isFinite(n))return {kind:'lifeLimit',n,minimum:m[2].toLowerCase()==='more'};
   }
@@ -13426,6 +13427,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'opponentDiscard': return s.players.some(y=>y!==x&&!y.eliminated&&y.discardedTurn===s.turn);
    case 'opponentMonarch': return s.players.some(y=>y!==x&&y.monarch&&!y.eliminated);
    case 'lifeLimit': return cond.minimum?x.life>=cond.n:x.life<=cond.n;
+   case 'lifeAboveStart': return x.life>=(FORMATS[s.format]?.life||20)+cond.n;
    case 'thatHandMax': return !!s.players[that]&&!s.players[that].eliminated&&s.players[that].hand.length<=cond.n;
    case 'handLimit': return cond.anyPlayer?s.players.some(y=>!y.eliminated&&y.hand.length<=cond.n):
     cond.minimum?x.hand.length>=cond.n:x.hand.length<=cond.n;
