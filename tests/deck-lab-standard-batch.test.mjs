@@ -4309,4 +4309,15 @@ for(const delirium of [false,true]){
  E.cast(s,0,sp.id,raider.id);while(s.stack.length&&!s.pending)both(s);
  assert.ok(!y.field.includes(raider));assert.ok(y.library.includes(raider));
 }
+// Summon: Alexander I, II: prevent all damage to creatures you control this turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<4;i++)put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});
+ const mine=put(s,0,creature('Mine','{1}',2,2)),theirs=put(s,1,creature('Theirs','{1}',2,2));
+ const ward=put(s,0,{name:'Ward Off',type_line:'Instant',mana_cost:'{0}',oracle_text:'Prevent all damage that would be dealt to creatures you control this turn.'},'hand');
+ E.cast(s,0,ward.id);while(s.stack.length)both(s);
+ const quake=put(s,0,{name:'Quake',type_line:'Sorcery',mana_cost:'{2}',oracle_text:'Quake deals 3 damage to each creature.'},'hand');
+ E.cast(s,0,quake.id);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(mine));assert.ok(y.graveyard.includes(theirs));
+}
 console.log('deck-lab standard batch ok');

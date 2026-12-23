@@ -801,6 +801,8 @@ export function createDeckLabServerEngine(){
   if(/^the owner of target permanent shuffles it into their library, then reveals the top card of their library\. If it['’]s a permanent card, they put it onto the battlefield$/i.test(t))return {e:{t:'chaosWarp'},target:'permanent'};
   if(/^your opponents can['’]t cast spells this turn$/i.test(t))return {e:{t:'silenceOpps'}};
   // Bilbo's Gambit (2026-12-23): everyone, the caster included.
+  // Crystal Fragments // Summon: Alexander (2026-12-23).
+  if(/^prevent all damage that would be dealt to creatures you control this turn$/i.test(t))return {e:{t:'shieldCreatures'}};
   if(/^players can['’]t cast spells this turn$/i.test(t))return {e:{t:'silenceOpps',all:true}};
   if(m=/^each player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1]),who:'all'}};
   if(m=/^target player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1])},target:'player'};
@@ -9454,6 +9456,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(to.id&&support(to).hooks?.some(h=>h.on==='preventSelfCombat'&&h.all))return 0;
   if(combat&&(to.preventIncomingCombat===s.turn||to.id&&support(to).hooks?.some(h=>h.on==='preventSelfCombat')||
    live&&support(live).hooks?.some(h=>h.on==='preventSelfCombat'&&h.out)))return 0;
+  if(player?.shieldCreaturesTurn===s.turn&&creatureTarget)return 0;
   if(player?.preventCreatureDamage===s.turn&&(defended>=0||creatureTarget)&&source&&
    /\bCreature\b/.test(sourceTypes(live||source).split('—')[0])&&!support(live||source).isAdventure)return 0;
   if(!combat&&creatureTarget&&player&&hooksOf(player,'preventAllyNoncombat').some(({f})=>f!==to))return 0;
@@ -13695,6 +13698,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     log(s,(p?who(s,p)+' gets':'You get')+' an emblem. '+rule);continue;
    }
    if(e.t==='preventCreatureDamage'){s.players[p].preventCreatureDamage=s.turn;continue;}
+   if(e.t==='shieldCreatures'){s.players[p].shieldCreaturesTurn=s.turn;log(s,'Damage to '+(p?who(s,p)+'’s':'your')+' creatures is prevented this turn.');continue;}
    if(e.t==='preventAttackDamage'){s.players[p].preventAttackDamage=s.turn;continue;}
    if(e.t==='damageGroup'){
     for(const [seat,player] of s.players.entries()){
