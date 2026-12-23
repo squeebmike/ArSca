@@ -3527,4 +3527,12 @@ for(const vehicle of [true,false]){
  assert.ok(!y.field.some(c=>c.id===foe.id)&&!x.field.some(c=>c.id===fodder.id));
  assert.equal(x.hand.length,hand-1+(vehicle?1:0));
 }
+// Avenger of the Fallen: Mobilize X = creature cards in your graveyard. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const av=put(s,0,creature('Avenger of the Fallen','{2}{B}',2,4,'Deathtouch\nMobilize X, where X is the number of creature cards in your graveyard.'));
+ put(s,0,creature('Dead A','{1}',1,1),'graveyard');put(s,0,creature('Dead B','{1}',1,1),'graveyard');put(s,0,land('Swamp','Swamp'),'graveyard');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[av.id]);
+ assert.equal(x.field.filter(c=>/^Warrior/.test(c.name)&&c.tapped&&s.attackers.includes(c.id)).length,2);
+}
 console.log('deck-lab standard batch ok');
