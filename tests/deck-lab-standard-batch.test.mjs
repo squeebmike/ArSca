@@ -2550,4 +2550,13 @@ for(const left of [false,true]){
  const o=put(s,0,og,'hand');assert.throws(()=>E.cast(s,0,o.id));
  const d=put(s,0,dr,'hand');E.cast(s,0,d.id);while(s.stack.length)both(s);assert.ok(x.field.some(c=>c.name==='Drake Lord'));
 }
+// Spectacular Pileup ignores indestructible; Maelstrom Pulse hits every copy of the name. (2026-12-23)
+{
+ const pu={name:'Pileup Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'All creatures and Vehicles lose indestructible until end of turn, then destroy all creatures and Vehicles.'};auto(pu);
+ const s=table(),a=put(s,1,creature('Wall','{1}',0,4,'Indestructible')),sp=put(s,0,pu,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(a));
+ const mp={name:'Pulse Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target nonland permanent and all other permanents with the same name as that permanent.'};auto(mp);
+ const t2=table(),g1=put(t2,1,creature('Goblin','{1}',1,1)),g2=put(t2,1,creature('Goblin','{1}',1,1)),g3=put(t2,0,creature('Goblin','{1}',1,1)),o=put(t2,1,creature('Orc','{1}',1,1));
+ const p2=put(t2,0,mp,'hand');E.cast(t2,0,p2.id,g1.id);while(t2.stack.length)both(t2);
+ assert.ok(![g1,g2].some(c=>t2.players[1].field.includes(c))&&!t2.players[0].field.includes(g3));assert.ok(t2.players[1].field.includes(o));
+}
 console.log('deck-lab standard batch ok');
