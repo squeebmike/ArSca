@@ -3682,4 +3682,13 @@ for(const walker of [false,true]){
  put(s,0,{name:'New Horizons',type_line:'Enchantment — Aura',mana_cost:'{2}{G}',oracle_text:'Enchant land\nWhen this Aura enters, put a +1/+1 counter on target creature you control.\nEnchanted land has "{T}: Add two mana of any one color."'},'field',{attachedTo:f.id});
  E.check(s);assert.deepEqual(E.payment(s.players[0],'{U}{U}'),[f.id],'Forest with New Horizons pays {U}{U}');
 }
+// Shimmerwilds Growth: the enchanted land is the chosen color and adds one more of it. (2026-12-23)
+{
+ const s=table();
+ const f=put(s,0,{...forest});
+ E.check(s);assert(!E.payment(s.players[0],'{G}{U}'),'a Forest alone cannot pay {G}{U}');
+ put(s,0,{name:'Shimmerwilds Growth',type_line:'Enchantment — Aura',mana_cost:'{1}{G}',oracle_text:'Enchant land\nAs this Aura enters, choose a color.\nEnchanted land is the chosen color.\nWhenever enchanted land is tapped for mana, its controller adds an additional one mana of the chosen color.'},'field',{attachedTo:f.id,chosenColor:'U'});
+ E.check(s);assert.deepEqual(E.payment(s.players[0],'{G}{U}'),[f.id],'Forest with the Aura (blue) pays {G}{U}');
+ assert.equal(f.auraColor,'U','the land is blue');
+}
 console.log('deck-lab standard batch ok');
