@@ -600,7 +600,7 @@ export function createDeckLabServerEngine(){
   if(m=/^creatures (you control|your opponents control) get ([+-]\d+)\/([+-]\d+)(?: and gain (.+?))? until end of turn$/i.exec(t)){const kw=m[4]?kwList(m[4]):[];return kw?{e:{t:'pumpAll',who:/opponents/i.test(m[1])?'theirs':'mine',p:Number(m[2]),q:Number(m[3]),kw}}:null;}
   if(m=/^each creature you control with power (\d+) or greater gets \+(\d+)\/\+(\d+)(?: and gains (.+?))? until end of turn$/i.exec(t)){const kw=m[4]?kwList(m[4]):[];return kw?{e:{t:'pumpAll',who:'mine',pow:Number(m[1]),p:Number(m[2]),q:Number(m[3]),kw}}:null;}
   if(m=/^(creatures|permanents) you control gain (.+?) until end of turn$/i.exec(t)){const kw=kwList(m[2]);return kw?{e:{t:'pumpAll',who:'mine',p:0,q:0,kw}}:null;}
-  if(m=/^target opponent gains control of target (.+? you control)$/i.exec(t)){const spec=permanentTarget(m[1]);if(spec)return {e:{t:'donate'},target:spec};}
+  if(m=/^target opponent gains control of (?:another )?target (.+? you control)$/i.exec(t)){const spec=permanentTarget((/another/i.test(t)?'other ':'')+m[1]);if(spec)return {e:{t:'donate'},target:spec};}
   if(m=/^gain control of target (.+?)( until end of turn)?$/i.exec(t)){
    const spec=permanentTarget(m[1]);
    if(spec)return {e:{t:'controlUntilEnd',permanent:!m[2]},target:spec};
@@ -1691,6 +1691,9 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Stiltzkin, Moogle Merchant (2026-12-23).
+  {const dm=/^(Target opponent gains control of another target permanent you control)\. If they do, you draw a card\.?$/i.exec(text);
+   if(dm){const r=effects(dm[1]+'.');if(r&&r.effects.length===1&&r.effects[0].t==='donate')return {target:r.target,effects:[r.effects[0],{t:'draw',n:1}]};}}
   // Slime Against Humanity: "Create a 0/0 ... token. Put X +1/+1 counters on it, where X is COUNT." (2026-12-23)
   {const xm=/^(Create an? [^.]+ token(?: with [^.]+)?\.) Put X \+1\/\+1 counters on it, where X is (.+?)\.?$/i.exec(text);
    if(xm){const base=effects(xm[1]),spec=countSpec(xm[2]);

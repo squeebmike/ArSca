@@ -4041,4 +4041,16 @@ for(const delirium of [false,true]){
  put(s,0,forest,'graveyard');E.cast(s,0,pr.id,null);while(s.stack.length)both(s);
  assert.ok(x.field.includes(pr));
 }
+// Stiltzkin, Moogle Merchant: give away another permanent you control, then draw. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const st=put(s,0,creature('Stiltzkin, Moogle Merchant','{W}',1,2,'Lifelink\n{2}, {T}: Target opponent gains control of another target permanent you control. If they do, you draw a card.','Legendary Creature — Moogle'));
+ for(let i=0;i<2;i++)put(s,0,forest);
+ const junk=put(s,0,{name:'Junk',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ for(let i=0;i<3;i++)put(s,0,forest,'library');
+ const hand=x.hand.length,idx=E.support(st).abilities.findIndex(a=>/gains control/.test(a.text||''));
+ assert.throws(()=>E.activate(s,0,st.id,idx,st.id));
+ E.activate(s,0,st.id,idx,junk.id);while(s.stack.length)both(s);
+ assert.ok(y.field.includes(junk));assert.equal(x.hand.length,hand+1);
+}
 console.log('deck-lab standard batch ok');
