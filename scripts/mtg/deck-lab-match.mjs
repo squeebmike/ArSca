@@ -584,6 +584,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'setBase',all:true,p:Number(m[1]),q:Number(m[2])}};
   if(m=/^CARDNAME has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
    return {e:{t:'setBase',self:true,p:Number(m[1]),q:Number(m[2])}};
+  // Metamorphic Blast (2026-12-23). Approximation: the color and creature-type change is not tracked.
+  if(m=/^until end of turn, target creature becomes an? (?:white|blue|black|red|green|colorless) [a-z]+ with base power and toughness (\d+)\/(\d+)$/i.exec(t))
+   return {e:{t:'setBase',p:Number(m[1]),q:Number(m[2])},target:'creature'};
   if(m=/^target creature has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(t))
    return {e:{t:'setBase',p:Number(m[1]),q:Number(m[2])},target:'creature'};
   if(m=/^target blocking creature gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))

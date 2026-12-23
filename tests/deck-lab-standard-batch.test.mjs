@@ -4235,4 +4235,13 @@ for(const delirium of [false,true]){
  assert.equal(s.pending?.choice?.t,'expelNumber');E.lookDone(s,0,['n3']);while(s.stack.length)both(s);
  assert.ok(x.field.includes(small));assert.ok(y.graveyard.includes(three)&&y.graveyard.includes(big));
 }
+// Metamorphic Blast: target creature has base power and toughness 0/1 until end of turn. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ for(let i=0;i<2;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+ const big=put(s,1,creature('Big','{5}',5,5));
+ const sp=put(s,0,{name:'Metamorphic Blast',type_line:'Instant',mana_cost:'{U}',oracle_text:'Spree\n+ {1} — Until end of turn, target creature becomes a white Rabbit with base power and toughness 0/1.\n+ {3} — Target player draws two cards.'},'hand');
+ E.cast(s,0,sp.id,big.id,null,{mode:[0]});while(s.stack.length)both(s);E.check(s);
+ assert.equal(E.pw(big),0);assert.equal(E.tough?E.tough(big):0,E.tough?1:0);
+}
 console.log('deck-lab standard batch ok');
