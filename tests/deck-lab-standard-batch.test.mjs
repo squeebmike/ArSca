@@ -3963,4 +3963,20 @@ for(const delirium of [false,true]){
  E.cast(s,0,g.id,[bear.id,ench.id],null,{mode:[1]});while(s.stack.length)both(s);
  assert.ok(x.hand.includes(bear)&&x.hand.includes(ench));
 }
+// Spider-Man 2099: can't be cast in your first three turns; end step damage after playing from outside your hand. (2026-12-23)
+{
+ const text="From the Future — You can't cast Spider-Man 2099 during your first, second, or third turns of the game.\nDouble strike, vigilance\nAt the beginning of your end step, if you've played a land or cast a spell this turn from anywhere other than your hand, Spider-Man 2099 deals damage equal to his power to any target.";
+ {const s=table(),x=s.players[0];x.turnsTaken=1;for(let i=0;i<2;i++)put(s,0,forest);
+  const sm=put(s,0,creature('Spider-Man 2099','{0}',2,1,text,'Legendary Creature — Spider Human Hero'),'hand');
+  assert.throws(()=>E.cast(s,0,sm.id,null));x.turnsTaken=4;E.cast(s,0,sm.id,null);while(s.stack.length)both(s);assert.ok(x.field.includes(sm));}
+ for(const outside of [false,true]){
+  const s=table(),x=s.players[0],y=s.players[1];x.landPlayed=false;
+  put(s,0,creature('Spider-Man 2099','{0}',2,1,text,'Legendary Creature — Spider Human Hero'));
+  const land=put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'},outside?'graveyard':'hand');
+  if(outside)land.gravePlayTurn=s.turn;E.land(s,0,land.id);
+  const life=y.life;
+  for(let k=0;k<60&&s.turn===1;k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.phase==='attack')E.attack(s,0,[]);else both(s);}
+  assert.equal(y.life,outside?life-2:life);
+ }
+}
 console.log('deck-lab standard batch ok');

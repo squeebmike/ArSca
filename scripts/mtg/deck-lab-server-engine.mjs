@@ -3802,6 +3802,8 @@ export function createDeckLabServerEngine(){
   if(m=/^you['’]ve cast a spell with mana value (\d+) or greater this turn$/i.exec(text))return {kind:'bigCast',n:Number(m[1])};
   if(/^you['’]ve cast another spell this turn$/i.test(text))return {kind:'castCount',n:2};
   if(/^you['’]ve activated a loyalty ability this turn$/i.test(text))return {kind:'turnFlag',flag:'loyaltyUsedTurn'};
+  // Spider-Man 2099 (2026-12-23)
+  if(/^you['’]ve played a land or cast a spell this turn from anywhere other than your hand$/i.test(text))return {kind:'turnFlag',flag:'outsideHandTurn'};
   if(/^a face-down creature entered the battlefield under your control this turn$/i.test(text))return {kind:'turnFlag',flag:'faceDownEnteredTurn'};
   if(/^a permanent was returned to your hand from the battlefield this turn$/i.test(text))return {kind:'turnFlag',flag:'bouncedHomeTurn'};
   if(m=/^a player has (one|two|three|\d+) or fewer cards in hand$/i.exec(text))
@@ -5871,6 +5873,8 @@ export function createDeckLabServerEngine(){
    if(l==='Paradigm'){extra.paradigm=true;return false;}
    if(l==='Storied'){extra.storied=true;return false;}
    if(/^CARDNAME can['’]t be copied\.$/.test(l)){extra.noSpellCopy=true;return false;}
+   // Jace Reawakened: "You can't cast CARDNAME during your first, second, or third turns of the game." (2026-12-23)
+   if(/^You can['’]t cast CARDNAME during your first, second, or third turns of the game\.$/.test(l)){extra.castFromOwnTurn=4;return false;}
    if(/^Cast CARDNAME only during the declare attackers step and only if you['’]ve been attacked this step\.$/.test(l)){
     extra.defenseTiming=true;return false;
    }
@@ -9201,7 +9205,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return !!(prof.flashSurcharge&&!prof.flash&&!prof.instant&&!sorceryTime(s,p)&&!s.players[p].field.some(f=>has(f,'flash-all')));
  }
  function passesCombatTiming(s,p,c){
-  const {defenseTiming,combatTiming}=support(c);
+  const {defenseTiming,combatTiming,castFromOwnTurn}=support(c);
+  if(castFromOwnTurn&&(s.players[p]?.turnsTaken||0)<castFromOwnTurn)return false;
   if(defenseTiming)return s.phase==='attack-priority'&&s.attackedPlayers?.includes(p);
   if(!combatTiming)return true;
   const {step,turn,blockers}=combatTiming,phase=s.phase;
@@ -9849,6 +9854,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(fromHand&&/(?:Instant|Sorcery)/.test(spellTypes(c))&&cardColors(c).length>1)
    for(const f of x.field)if(support(f).plotHandSpells)
     queueRulesTrigger(s,p,f,{text:'Plot this spell as it resolves.',effects:[{t:'markPlotOnResolve',spell:c.id}]});
+  if(fromZone!=='hand')x.outsideHandTurn=s.turn;
   if(fromZone!=='hand')for(const {f,h} of hooksOf(x,'playedOutsideHand'))queueRulesTrigger(s,p,f,h.r);
   if(fromZone==='exile')for(const {f,h} of hooksOf(x,'playedFromExile'))queueRulesTrigger(s,p,f,h.r);
   for(const f of x.field.slice())for(const r of support(f).castTriggers||[]){
@@ -13804,6 +13810,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   log(s,(p?who(s,p)+' plays ':'You play ')+c.name+(c.tapped?' (tapped).':'.'));
   entered(s,p,c);ascend(s,p);check(s);
   if(from===x.graveyard&&prof.graveEntry)queueRulesTrigger(s,p,c,prof.graveEntry);
+  if(from!==x.hand)x.outsideHandTurn=s.turn;
   if(from!==x.hand)for(const {f,h} of hooksOf(x,'playedOutsideHand'))queueRulesTrigger(s,p,f,h.r);
   if(from===exile)for(const {f,h} of hooksOf(x,'playedFromExile'))queueRulesTrigger(s,p,f,h.r);
   if(prof.kind==='manual'&&prof.pause)pause(s,c,p,'field');}
