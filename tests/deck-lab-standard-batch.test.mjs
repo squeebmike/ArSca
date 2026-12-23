@@ -3590,4 +3590,12 @@ for(const sneaked of [true,false]){
  const toks=x.field.filter(c=>c.token);assert.equal(toks.length,3);
  assert.equal(toks.filter(c=>c.tapped&&s.attackers.includes(c.id)).length,sneaked?3:0);
 }
+// Full Bore: +3/+2; trample and haste only for a creature cast for its warp cost. (2026-12-23)
+for(const warped of [true,false]){
+ const s=table();
+ const c=put(s,0,creature('Rider','{1}',1,1));if(warped)c.warpPending=99;
+ const fb=put(s,0,{name:'Full Bore',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature you control gets +3/+2 until end of turn. If that creature was cast for its warp cost, it also gains trample and haste until end of turn.'},'hand');
+ E.cast(s,0,fb.id,c.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(c),4);assert.equal(E.has(c,'trample'),warped);assert.equal(E.has(c,'haste'),warped);
+}
 console.log('deck-lab standard batch ok');

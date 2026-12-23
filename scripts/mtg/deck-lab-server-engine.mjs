@@ -1936,11 +1936,13 @@ export function createDeckLabServerEngine(){
    if(excess){const first=effects(excess[1]),second=effects(excess[2][0].toUpperCase()+excess[2].slice(1)+'.');if(first&&typeof first.target==='string'&&second&&!second.target)return {...first,effects:[...first.effects,{t:'ifExcess',effects:second.effects}]};}}
   {const thenPow=/^(Target creature gets [^.]+ until end of turn\.) Then if (?:that creature|its)['’]s power is (\d+) or less, destroy (?:it|that creature)\.$/.exec(text);
    if(thenPow){const first=effects(thenPow[1]);if(first&&typeof first.target==='string')return {...first,effects:[...first.effects,{t:'ifTargetIs',powMax:Number(thenPow[2]),effects:[{t:'destroy'}]}]};}}
-  {const past=/^(.+?\.) If (?:it|that creature|its) (had mana value (\d+) or less|mana value was (\d+) or less|was tapped|was a token|wasn['’]t attacking|was attacking|was dealt damage this turn|had power (\d+) or less), (.+?)\.(["”]?)$/.exec(text);
+  {const past=/^(.+?\.) If (?:it|that creature|its) (had mana value (\d+) or less|mana value was (\d+) or less|was tapped|was a token|wasn['’]t attacking|was attacking|was dealt damage this turn|had power (\d+) or less|was cast for its warp cost), (.+?)\.(["”]?)$/.exec(text);
    if(past){past[3]=past[3]||past[4];past.pow=past[5];past[4]=past[6];past.q=past[7];}
-   const first=past&&!/\bIf\b/.test(past[1])&&effects(past[1]),rest=past&&past[4],second=first&&effects(rest[0].toUpperCase()+rest.slice(1)+'.'+past.q);
+   const first=past&&!/\bIf\b/.test(past[1])&&effects(past[1]),rest=past&&past[4].replace(/^it also /,'it ');let second=first&&effects(rest[0].toUpperCase()+rest.slice(1)+'.'+past.q);
+   // Full Bore: "it also gains trample and haste" pumps the same target (2026-12-23).
+   if(first&&!second&&/^it gains [a-z ,]+ until end of turn$/.test(rest)){const g=effects('Target creature '+rest.slice(3)+'.');if(g&&g.effects.every(e=>e.t==='pump'))second={effects:g.effects};}
    if(first&&(typeof first.target==='string'||Array.isArray(first.target)&&first.target.length===1)&&second&&!second.target)
-    return {...first,effects:[{t:'ifTargetIs',...(Array.isArray(first.target)?{slot:0}:{}),...(past.pow?{powMax:Number(past.pow)}:past[3]?{mvMax:Number(past[3])}:/^was attacking/.test(past[2])?{attacking:true}:/attacking/.test(past[2])?{notAttacking:true}:/damage/.test(past[2])?{damagedTurn:true}:/token/.test(past[2])?{token:true}:{wasTapped:true}),pre:true,effects:second.effects},...first.effects]};}
+    return {...first,effects:[{t:'ifTargetIs',...(Array.isArray(first.target)?{slot:0}:{}),...(past.pow?{powMax:Number(past.pow)}:past[3]?{mvMax:Number(past[3])}:/^was attacking/.test(past[2])?{attacking:true}:/attacking/.test(past[2])?{notAttacking:true}:/warp/.test(past[2])?{warped:true}:/damage/.test(past[2])?{damagedTurn:true}:/token/.test(past[2])?{token:true}:{wasTapped:true}),pre:true,effects:second.effects},...first.effects]};}
   {const rider=/^(.+?\.) If (?:that creature is|it['’]s|that card is) (?:an? ([A-Z][\w'’-]+(?:, [A-Z][\w'’-]+)*(?:,? or [A-Z][\w'’-]+)?)(?: card)?|(legendary|a token|attacking)), (.+?)\.$/.exec(text);
    if(rider&&!/\bIf\b/.test(rider[1])){const first=effects(rider[1]),
     rest=rider[4].replace(/\bon it$/,'on target creature').replace(/^it (?:also )?/,'target creature ').replace(/^that creature /,'target creature '),
@@ -11237,7 +11239,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
    if(e.t==='ifExcess'){apply(s,p,source,[...((s.excessDmg||0)>0?e.effects:[]),...list.slice(i+1)],allTargets);return;}
    if(e.t==='ifTargetIs'){const live=t?onField(s,t.id)||t:typeof target==='string'?s.players.flatMap(y=>[...y.hand,...y.graveyard,...y.exile]).find(c=>c.id===target):null,ok=e.mine?tctl===p:live&&(e.subtypes?e.subtypes.some(k=>subtype(live,k)):e.subtype?subtype(live,e.subtype):e.legendary?/\bLegendary\b/.test(live.type_line||''):
-     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):e.mvMax!=null?Number(live.cmc||0)<=e.mvMax:e.powMax!=null?isOn(s,live)&&pw(live)<=e.powMax:e.wasTapped?!!live.tapped:e.notAttacking?!s.attackers?.includes(live.id):e.damagedTurn?live.damagedTurn===s.turn:!!e.any);
+     e.token?!!live.token:e.attacking?!!s.attackers?.includes(live.id):e.mvMax!=null?Number(live.cmc||0)<=e.mvMax:e.powMax!=null?isOn(s,live)&&pw(live)<=e.powMax:e.wasTapped?!!live.tapped:e.notAttacking?!s.attackers?.includes(live.id):e.damagedTurn?live.damagedTurn===s.turn:e.warped?!!live.warpPending:!!e.any);
     apply(s,p,source,[...(ok?e.effects:e.otherwise||[]),...list.slice(i+1)],allTargets);return;}
    if((e.choose||e.may&&['regrow','reanimate','search'].includes(e.t))&&!(s.mode==='bot'&&p===1)){
     if(e.choose||e.t==='search'||inGy(s,target)){
