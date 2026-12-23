@@ -3789,4 +3789,18 @@ for(const lessons of [false,true]){
  for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(x.hand.length,hand+2,'drew two');
 }
+// The Pride of Hull Clade: a defender gets +1/+0, can attack, and draws cards equal to its toughness on a hit. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const wall=put(s,0,creature('Wall','{1}',0,4,'Defender','Creature — Wall'));
+ const pride=put(s,0,creature('The Pride of Hull Clade','{10}{G}',2,6,'Defender\n{2}{U}{U}: Until end of turn, target creature you control gets +1/+0, gains "Whenever this creature deals combat damage to a player, draw cards equal to its toughness," and can attack as though it didn\'t have defender.','Legendary Creature — Crocodile Elk Turtle'));
+ for(let i=0;i<4;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+ E.check(s);E.activate(s,0,pride.id,0,wall.id);
+ for(let k=0;k<6&&(s.pending||s.stack.length);k++){if(s.pending?.kind==='target')E.targetDone(s,0,wall.id);else both(s);}
+ assert.equal(E.pw(wall),1);
+ const hand=x.hand.length;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[wall.id]);
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(x.hand.length,hand+4,'drew four');
+}
 console.log('deck-lab standard batch ok');

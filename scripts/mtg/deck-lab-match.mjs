@@ -1889,6 +1889,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const hit=/^(?:Until end of turn, )?((?:another )?target creature(?: you control)?) gains ["“]Whenever (?:this creature|CARDNAME) deals combat damage to a player, ([^"”]+?)\.?["”](?: until end of turn)?\.?$/i.exec(text);
    if(hit){const base=effect(hit[1]+' gets +0/+0 until end of turn'),reward=effects(hit[2][0].toUpperCase()+hit[2].slice(1)+'.');
     if(base?.e.t==='pump'&&typeof base.target==='string'&&reward&&!reward.target)return {target:base.target,effects:[{t:'grantTempHit',reward:{effects:reward.effects,text:hit[2]}}]};}}
+  // The Pride of Hull Clade: "...gets +1/+0, gains "Whenever this creature deals combat damage to a player, X," and can attack as though it didn't have defender." (2026-12-23)
+  {const hc=/^Until end of turn, (target creature(?: you control)?) gets ([+-]\d+)\/([+-]\d+), gains ["“]Whenever (?:this creature|CARDNAME) deals combat damage to a player, ([^"”]+?),?["”] and can attack as though it didn['’]t have defender\.$/i.exec(text);
+   if(hc){const base=effect(hc[1]+' gets '+hc[2]+'/'+hc[3]+' until end of turn'),reward=effects(hc[4].replace(/\bits (power|toughness)\b/,"CARDNAME's $1").replace(/^./,x=>x.toUpperCase())+'.');
+    if(base?.e.t==='pump'&&typeof base.target==='string'&&reward&&!reward.target)return {target:base.target,effects:[{...base.e,kw:[...base.e.kw,'ignore-defender']},{t:'grantTempHit',reward:{effects:reward.effects,text:hc[4]}}]};}}
   // A creature gains "When CARDNAME dies, <reward>." until end of turn — the reward fires if it dies this turn (2026-12-16).
   {const grant=/^(?:Until end of turn, )?((?:another )?target creature(?: you control)?) (?:gets ([+-]\d+)\/([+-]\d+) and )?gains (?:(\w+) and )?["“]When CARDNAME dies, ((?!return it to the battlefield)[^"”]+?)\.["”](?: until end of turn)?\.?$/i.exec(text);
    if(grant){const base=effect(grant[1]+' gets '+(grant[2]||'+0')+'/'+(grant[3]||'+0')+' until end of turn'),kw=grant[4]?kwList(grant[4]):[],reward=effects(grant[5][0].toUpperCase()+grant[5].slice(1)+'.');
