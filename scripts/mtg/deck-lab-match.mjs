@@ -2622,6 +2622,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const mm=/^(CARDNAME deals \d+ damage to (?:target creature|any target))\. (You may put a card from your hand on the bottom of your library\. If you do, draw a card\.?)$/i.exec(text);
    const a=mm&&effect(mm[1]),b=mm&&effects(mm[2]);
    if(a?.e&&a.target&&b&&!b.target)return {target:a.target,effects:[a.e,...b.effects]};}
+  // Defossilize: "Return target creature card from your graveyard to the battlefield. That creature explores, then it explores again."
+  {const df=/^(Return target creature card from your graveyard to the battlefield)\. (?:That creature|It) explores(, then it explores again)?\.?$/i.exec(text),r=df&&effects(df[1]+'.');
+   if(r?.target&&r.effects.length===1&&r.effects[0].t==='reanimate')return {target:r.target,effects:[r.effects[0],{t:'explore',targeted:true},...(df[2]?[{t:'explore',targeted:true}]:[])]};}
   {const bs=/^(Destroy target [^.]+)\. If a permanent you controlled or a token was destroyed this way, draw a card\.?$/i.exec(text),r=bs&&effect(bs[1]);
    if(r?.e?.t==='destroy'&&r.target)return {target:r.target,effects:[{...r.e,drawIfMineOrToken:true}]};}
   {const jb=/^(CARDNAME deals \d+ damage to target creature) and X damage to that creature['’]s controller, where X is (.+?)\.?$/i.exec(text),r=jb&&effect(jb[1]),count=jb&&countSpec(jb[2].replace(/^the number of /i,''));

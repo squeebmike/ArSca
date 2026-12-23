@@ -2274,4 +2274,13 @@ for(const left of [false,true]){
  const s=table(),foe=put(s,1,creature('Foe','{1}',3,3)),sp=put(s,0,mm,'hand');E.cast(s,0,sp.id,foe.id);
  for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[]);else both(s);}assert.ok(!s.players[1].field.includes(foe));
 }
+// Defossilize: the returned creature explores twice. (2026-12-23)
+{
+ const df={name:'Defossilize Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Return target creature card from your graveyard to the battlefield. That creature explores, then it explores again.'};auto(df);
+ const s=table(),x=s.players[0],dead=put(s,0,creature('Dino','{4}',4,4,'','Creature — Dinosaur'),'graveyard');
+ x.library.unshift(put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',cmc:0,oracle_text:'({T}: Add {B}.)'},'library'),put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',cmc:0,oracle_text:'({T}: Add {U}.)'},'library'));
+ x.library=[...new Set(x.library)];
+ const sp=put(s,0,df,'hand'),hand=x.hand.length;E.cast(s,0,sp.id,dead.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.field.includes(dead),'back on the battlefield');assert.equal(x.hand.length,hand-1+2,'two lands revealed go to hand');
+}
 console.log('deck-lab standard batch ok');
