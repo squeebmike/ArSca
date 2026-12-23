@@ -4299,4 +4299,14 @@ for(const delirium of [false,true]){
  const army=x.field.find(c=>/Army/.test(c.type_line||''));
  assert.ok(army);assert.equal(gm.attachedTo,army.id);assert.equal(E.pw(army),2);assert.ok(E.has(army,'menace'));
 }
+// Lagoon Breach: the owner of an attacking creature puts it on top or bottom of their library. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ for(let i=0;i<2;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+ const raider=put(s,1,creature('Raider','{3}',3,3));
+ s.attackers=[raider.id];s.defOf={[raider.id]:0};
+ const sp=put(s,0,{name:'Lagoon Breach',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:"The owner of target attacking creature you don't control puts it on their choice of the top or bottom of their library."},'hand');
+ E.cast(s,0,sp.id,raider.id);while(s.stack.length&&!s.pending)both(s);
+ assert.ok(!y.field.includes(raider));assert.ok(y.library.includes(raider));
+}
 console.log('deck-lab standard batch ok');

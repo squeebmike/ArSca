@@ -1709,6 +1709,9 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Lagoon Breach (Horned Loch-Whale) (2026-12-23): the owner picks top or bottom.
+  if(/^The owner of target attacking creature you don['’]t control puts it on their choice of the top or bottom of their library\.?$/i.test(text)){
+   const r=effects('Put target attacking creature you don\'t control on top of its owner\'s library.');if(r)return {target:r.target,effects:[{t:'libraryChoice'}]};}
   // Unbury, second mode (2026-12-23): the two cards must share a creature type, checked as it resolves.
   if(/^Return two target creature cards that share a creature type from your graveyard to your hand\.?$/i.test(text)){
    const r=effects('Return two target creature cards from your graveyard to your hand.');
