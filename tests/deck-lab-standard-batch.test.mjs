@@ -4209,4 +4209,20 @@ for(const delirium of [false,true]){
  E.cast(s,0,g.id,[mine.id,theirs.id],null,{mode:[0]});while(s.stack.length)both(s);
  assert.ok(x.field.includes(theirs));assert.ok(y.field.includes(mine));
 }
+// Burglar's Plot (Bilbo): exchange two nonland permanents only if they share a card type. (2026-12-23)
+{
+ const text='Exchange control of two target nonland permanents that share a card type.';
+ {const s=table(),x=s.players[0],y=s.players[1];
+  for(let i=0;i<5;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+  const a=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''}),b=put(s,1,{name:'Crown',type_line:'Artifact',mana_cost:'{4}',oracle_text:''});
+  const sp=put(s,0,{name:'Plot',type_line:'Sorcery',mana_cost:'{4}{U}',oracle_text:text},'hand');
+  E.cast(s,0,sp.id,[a.id,b.id]);while(s.stack.length)both(s);
+  assert.ok(x.field.includes(b)&&y.field.includes(a));}
+ {const s=table(),x=s.players[0],y=s.players[1];
+  for(let i=0;i<5;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+  const a=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''}),b=put(s,1,creature('Bear','{2}',2,2));
+  const sp=put(s,0,{name:'Plot',type_line:'Sorcery',mana_cost:'{4}{U}',oracle_text:text},'hand');
+  E.cast(s,0,sp.id,[a.id,b.id]);while(s.stack.length)both(s);
+  assert.ok(x.field.includes(a)&&y.field.includes(b));}
+}
 console.log('deck-lab standard batch ok');
