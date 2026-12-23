@@ -3915,4 +3915,13 @@ for(const both2 of [false,true]){
  assert.equal(a.counters?.['+1/+1'],1);assert.equal(b.counters?.['+1/+1'],1);
  assert.ok(E.has(a,'trample')&&E.has(b,'vigilance'));assert.ok(!E.has(c,'trample'));
 }
+// Expressive Firedancer: +1/+1 per instant or sorcery; double strike too if five or more mana was spent. (2026-12-23)
+for(const big of [false,true]){
+ const s=table(),x=s.players[0];
+ const fd=put(s,0,creature('Expressive Firedancer','{1}{R}',2,2,'Opus — Whenever you cast an instant or sorcery spell, this creature gets +1/+1 until end of turn. If five or more mana was spent to cast that spell, this creature also gains double strike until end of turn.','Creature — Human Sorcerer'));
+ for(let i=0;i<5;i++)put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});
+ const sp=put(s,0,{name:'Spell',type_line:'Sorcery',mana_cost:big?'{4}{R}':'{R}',oracle_text:'You gain 1 life.'},'hand');
+ E.cast(s,0,sp.id,null);while(s.stack.length)both(s);E.check(s);
+ assert.equal(E.pw(fd),3);assert.equal(E.has(fd,'double strike'),big);
+}
 console.log('deck-lab standard batch ok');

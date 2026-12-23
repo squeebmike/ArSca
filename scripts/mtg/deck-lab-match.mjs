@@ -4072,7 +4072,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const split=/^(.+?\.) If five or more mana was spent to cast that spell, (.+)$/.exec(m[1]);
    if(split){
     const instead=/ instead\.$/.test(split[2]),normal=effects(split[1]);
-    const text=split[2].replace(/ instead\.$/,'.').replace(/^that player mills /i,'Target player mills ');
+    const text=split[2].replace(/ instead\.$/,'.').replace(/^that player mills /i,'Target player mills ').replace(/^(CARDNAME) also /,'$1 ');
     const increased=effects(text);
     if(normal&&increased&&(!increased.target||normal.target===increased.target)){
      return hook({on:'opus',normal,increased:{target:increased.target||normal.target,
