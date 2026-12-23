@@ -2790,4 +2790,10 @@ for(const left of [false,true]){
  const h=x.hand.length,life=s.players[1].life;s.phase='attack';E.attack(s,0,[v.id]);for(let i=0;i<6&&s.players[1].life===life;i++)s.phase==='block'?E.block(s,1,{}):both(s);
  assert.equal(s.players[1].life,life-3);while(s.stack.length)both(s);assert.equal(x.hand.length,h+1);
 }
+// Joraga Invocation: team +3/+3 and must be blocked this turn if able. (2026-12-23)
+{
+ const ji={name:'Invocation Test',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each creature you control gets +3/+3 until end of turn and must be blocked this turn if able.'};auto(ji);
+ const s=table(),c=put(s,0,creature('Pal','{1}',1,1)),sp=put(s,0,ji,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(c),4);assert.ok(E.has(c,'must-be-blocked'));s.turn++;E.check(s);
+}
 console.log('deck-lab standard batch ok');
