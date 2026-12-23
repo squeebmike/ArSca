@@ -3412,4 +3412,13 @@ for(const alone of [true,false]){
  E.activate(s,0,ho.id,0);while(s.stack.length)both(s);
  assert.equal(x.hand.length,2);assert.ok(x.graveyard.some(c=>c.name==='Junk'));
 }
+// Grub's Command mode: mill five, Goblin cards milled go to hand. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ x.library.unshift(creature('Goblin A','{R}',1,1,'','Creature — Goblin'),creature('Elf B','{G}',1,1,'','Creature — Elf'),creature('Goblin C','{R}',1,1,'','Creature — Goblin Warrior'),land('Mountain','Mountain'),creature('Bear','{1}{G}',2,2));
+ x.library.slice(0,5).forEach((c,i)=>{c.id=c.id||('lib-'+i);c.owner=0;});
+ const spell=put(s,0,{name:'Grub Mode',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target player mills five cards, then puts each Goblin card milled this way into their hand.'},'hand');
+ const hand=x.hand.length;E.cast(s,0,spell.id,'player0');while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand-1+2);assert.ok(x.hand.some(c=>c.name==='Goblin C'));assert.equal(x.graveyard.filter(c=>/Elf B|Bear|Mountain/.test(c.name)).length,3);
+}
 console.log('deck-lab standard batch ok');

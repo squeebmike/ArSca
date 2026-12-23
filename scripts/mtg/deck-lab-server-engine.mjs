@@ -775,6 +775,8 @@ export function createDeckLabServerEngine(){
   if(/^your opponents can['’]t cast spells this turn$/i.test(t))return {e:{t:'silenceOpps'}};
   if(m=/^each player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1]),who:'all'}};
   if(m=/^target player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1])},target:'player'};
+  // Grub's Command (2026-12-23).
+  if(m=/^target player mills (a|one|two|three|four|five|\d+) cards?, then puts each ([A-Z][a-z]+) card milled this way into their hand$/i.exec(t))return {e:{t:'millTypeToHand',n:num(m[1]),sub:m[2]},target:'player'};
   if(m=/^(target player|target opponent|each opponent) mills ([a-z]+|\d+) cards?$/i.exec(t)){
    const n=num(m[2]),who=m[1].toLowerCase();
    if(n>0)return {e:{t:'mill',n,who:who==='each opponent'?'opponents':undefined},target:who.startsWith('target ')?who.slice(7):undefined};
@@ -12473,6 +12475,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='millTypeToHand'){const i=tp??p,y=s.players[i],cards=mill(s,i,e.n).filter(c=>subtype(c,e.sub)),back=removeFromGraveyard(s,y,cards);y.hand.push(...back);if(back.length)log(s,back.map(c=>c.name).join(', ')+' go'+(back.length===1?'es':'')+' to '+(i?who(s,i)+'’s':'your')+' hand.');continue;}
    if(e.t==='mill'){const who=e.who==='all'?s.players.map((x,i)=>i).filter(i=>!s.players[i].eliminated):e.who==='opponents'?s.players.map((x,i)=>i).filter(i=>i!==p):[tp??p];for(const i of who)mill(s,i,e.n);continue;}
    if(e.t==='drawTarget'){if(tp!==null)for(let n=0;n<e.n&&!s.result&&!s.players[tp].eliminated;n++)draw(s,tp);continue;}
    if(e.t==='recruit'){
