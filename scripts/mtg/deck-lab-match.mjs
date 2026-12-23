@@ -260,6 +260,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(sharedType)body=(sharedType[1]+sharedType[2]).split(/,? or |, /).map(color=>color+' '+sharedType[3]).join(' or ');
   const parts=body.split(/,? or |, /).map(part=>{
    if(part==='non-saga nonland permanent')return {qualifier:'non-saga nonland',type:'permanent'};
+   {const two=/^(attacking|blocking|tapped|untapped) (equipped|enchanted|nontoken|legendary|modified|token) creature$/.exec(part);
+    if(two)return {qualifier:two[1],qualifier2:two[2],type:'creature'};}
    if(/^noncreature nonland permanent$/.test(part))return {qualifier:'noncreature nonland',type:'permanent'};
    const m=/^(?:(tapped|untapped|basic|nontoken|attacking|blocking|artifact|enchantment|nonbasic|nonland|noncreature|non-[a-z]+|white|blue|black|red|green) )?(creature|artifact|enchantment|planeswalker|battle|permanent|land|room|vehicle|equipment|aura|token)$/.exec(part)||
     /^(nonbasic)(land)$/.exec(part)||/^(nonland) (permanent)$/.exec(part)||/^(noncreature) (artifact|enchantment|permanent)$/.exec(part);
@@ -8019,7 +8021,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(value.op?value.op==='greater than'?n<=value.n:value.op==='less than'?n>=value.n:n!==value.n:
     value.max?n>value.n:n<value.n)return false;
   }
-  return parts.some(({type,qualifier:q,subtype:name})=>{
+  const one=({type,qualifier:q,subtype:name})=>{
    if(name&&!String(sourceTypes(c).split('—')[1]||'').trim().split(/\s+/).includes(name)&&!(isCreature(c)&&subtype(c,name)))return false;
    if(!permIs(c,[type]))return false;
    if(!q)return true;
@@ -8045,7 +8047,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(q==='non-outlaw')return !['Assassin','Mercenary','Pirate','Rogue','Warlock'].some(t=>subtype(c,t));
    if(q.startsWith('non-'))return !subtype(c,cap(q.slice(4)))&&!new RegExp('\\b'+q.slice(4)+'\\b','i').test(sourceTypes(c));
    return colorsOf(c).includes({white:'W',blue:'U',black:'B',red:'R',green:'G'}[q]);
-  });
+  };
+  // Two words before the noun ("attacking equipped creature", "attacking creature token") must both hold.
+  return parts.some(part=>part.qualifier2?one(part)&&one({type:part.type,qualifier:part.qualifier2}):one(part));
  }
  function spellCard(c){return /\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0]);}
  function targetBound(s,p,c,n){

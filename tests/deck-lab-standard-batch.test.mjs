@@ -2183,4 +2183,14 @@ for(const left of [false,true]){
  assert.ok(!s.players[1].field.includes(foe),'target destroyed');
  const w=x.field.filter(c=>c.token);assert.equal(w.length,2);assert.ok(w.every(c=>E.has(c,'haste')&&c.copyExpires?.zone==='graveyard'));
 }
+// Two-word targets: "target attacking equipped creature" (Item Shopkeep) and "target attacking creature token" (Old Hob). (2026-12-23)
+{
+ const hob=creature('Hob Test','{0}',2,2,'{0}: Target attacking creature token gains indestructible until end of turn.','Creature — Cat');auto(hob);
+ const s=table(),h=put(s,0,hob),tok=put(s,0,creature('Tok','{0}',1,1),'field',{token:true}),real=put(s,0,creature('Real','{0}',1,1));
+ s.attackers=[tok.id,real.id];
+ const probe={...h,source:h.id,abilityProfile:{target:E.support(hob).abilities[0].target}},ids=E.targets(s,0,probe);
+ assert.ok(ids.includes(tok.id),'attacking token is a target');assert.ok(!ids.includes(real.id),'nontoken is not');
+ s.attackers=[real.id];assert.ok(!E.targets(s,0,probe).includes(tok.id),'non-attacking token is not');
+ auto(creature('Shopkeep Test','{1}',2,2,'Whenever you attack, target attacking equipped creature gains menace until end of turn.'));
+}
 console.log('deck-lab standard batch ok');
