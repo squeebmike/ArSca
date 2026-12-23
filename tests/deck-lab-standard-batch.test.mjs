@@ -2816,4 +2816,11 @@ for(const left of [false,true]){
  const zap=put(t2,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 2 damage to target creature.'},'hand');E.cast(t2,0,zap.id,foe.id);while(t2.stack.length)both(t2);
  assert.ok(!t2.players[1].field.includes(foe),'prevention ignored');
 }
+// Sunspine Lynx: damage to each player equal to their nonbasic lands. (2026-12-23)
+{
+ const lx=creature('Lynx Test','{0}',5,4,"Players can't gain life.\nDamage can't be prevented.\nWhen this creature enters, it deals damage to each player equal to the number of nonbasic lands that player controls.");auto(lx);
+ const s=table();put(s,1,{name:'Odd Land',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.'});put(s,1,{name:'Odd Land 2',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.'});put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:''});
+ const a=s.players[0].life,b=s.players[1].life,sp=put(s,0,lx,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(s.players[0].life,a);assert.equal(s.players[1].life,b-2);
+}
 console.log('deck-lab standard batch ok');

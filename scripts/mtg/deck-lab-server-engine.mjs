@@ -719,6 +719,8 @@ export function createDeckLabServerEngine(){
   if(/^target creature becomes prepared$/i.test(t))return {e:{t:'prepareTarget'},target:'creature'};
   // Blossoming Tortoise: "return a land card from your graveyard to the battlefield tapped" (no target; chosen on resolution) (2026-12-23)
   if(/^(?:then )?return a land card from your graveyard to the battlefield tapped$/i.test(t))return {e:{t:'returnGyLand',tapped:true}};
+  // Sunspine Lynx: "CARDNAME deals damage to each player equal to the number of nonbasic lands that player controls" (2026-12-23)
+  if(/^CARDNAME deals damage to each player equal to the number of nonbasic lands that player controls$/i.test(t))return {e:{t:'damage',n:0,who:'players',perNonbasic:true}};
   // Puca's Eye: the chosen color is one no permanent you control has yet. (2026-12-23)
   if(/^CARDNAME becomes a color you need$/i.test(t))return {e:{t:'selfNeededColor'}};
   // Mu Yanling: "create a 3/2 colorless Vehicle artifact token with crew 1" (2026-12-23)
@@ -13189,7 +13191,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
-   if(e.t==='damage'&&e.who==='players'){s.players.forEach((x,j)=>{if(!x.eliminated)damagePlayer(s,j,e.n,source,p);});continue;}
+   if(e.t==='damage'&&e.who==='players'){s.players.forEach((x,j)=>{if(!x.eliminated){const n=e.perNonbasic?x.field.filter(c=>isLand(c)&&!/\bBasic\b/.test(c.type_line||'')).length:e.n;if(n>0)damagePlayer(s,j,n,source,p);}});continue;}
    if(e.t==='selfPowerDamage'){if(t)hit(s,t,t,pw(t),tctl);continue;}
    if(e.t==='powerStrike'){
     if(e.twoVictims){
