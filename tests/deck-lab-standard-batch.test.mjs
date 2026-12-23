@@ -2577,4 +2577,11 @@ for(const left of [false,true]){
   return {hand:x.hand.length,foe:s.players[1].hand.length};};
  assert.deepEqual(run(true),{hand:1,foe:0});assert.deepEqual(run(false),{hand:0,foe:0});
 }
+// Hawkeye's Bow: when the equipped creature becomes tapped, each opponent takes 1. (2026-12-23)
+{
+ const hb={name:'Bow Test',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +1/+0 and has reach.\nWhenever equipped creature becomes tapped, it deals 1 damage to each opponent.\nEquip {1}'};auto(hb);
+ const s=table(),y=s.players[1],a=put(s,0,creature('Archer','{1}',2,2)),b=put(s,0,hb,'field',{attachedTo:a.id});E.check(s);const life=y.life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let i=0;i<4&&s.stack.length;i++)both(s);
+ assert.equal(y.life,life-1);
+}
 console.log('deck-lab standard batch ok');
