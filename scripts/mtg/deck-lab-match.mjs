@@ -260,6 +260,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(sharedType)body=(sharedType[1]+sharedType[2]).split(/,? or |, /).map(color=>color+' '+sharedType[3]).join(' or ');
   const parts=body.split(/,? or |, /).map(part=>{
    if(part==='non-saga nonland permanent')return {qualifier:'non-saga nonland',type:'permanent'};
+   if(part==='land creature')return {qualifier:'land',type:'creature'};// Bumi Bash (2026-12-23)
    {const two=/^(attacking|blocking|tapped|untapped) (equipped|enchanted|nontoken|legendary|modified|token) creature$/.exec(part);
     if(two)return {qualifier:two[1],qualifier2:two[2],type:'creature'};}
    if(/^noncreature nonland permanent$/.test(part))return {qualifier:'noncreature nonland',type:'permanent'};
@@ -8043,6 +8044,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(q==='token')return !!c.token;
    if(q.startsWith('non-')&&COLOR_OF[q.slice(4)])return !colorsOf(c).includes(COLOR_OF[q.slice(4)]);
    if(q==='nonland')return !isLand(c);
+   if(q==='land')return isLand(c);
    if(q==='basic')return /\bBasic\b/.test(sourceTypes(c));
    if(q==='nonbasic')return !/\bBasic\b/.test(c.type_line||'');
    if(q==='noncreature')return !isCreature(c);if(q==='noncreature nonland')return !isCreature(c)&&!isLand(c);if(q==='non-saga nonland')return !isLand(c)&&!subtype(c,'Saga');if(q==='artifact'||q==='enchantment')return permIs(c,[q]);

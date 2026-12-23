@@ -2199,4 +2199,12 @@ for(const left of [false,true]){
  const s=table(),x=s.players[0],sp=put(s,0,scan,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
  assert.equal(x.noHandLimitTurn,s.turn,'no hand limit this turn');assert.ok(!x.noHandLimit,'not for the rest of the game');
 }
+// Bumi Bash: "Destroy target land creature or nonbasic land." (2026-12-23)
+{
+ const bash={name:'Bash Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target land creature or nonbasic land.'};auto(bash);
+ const s=table(),manland=put(s,1,{name:'Manland',type_line:'Land Creature — Elemental',mana_cost:'',cmc:0,power:'3',toughness:'3',oracle_text:''}),
+  bear=put(s,1,creature('Bear','{1}',2,2)),forest=put(s,1,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',cmc:0,oracle_text:'({T}: Add {G}.)'}),
+  probe={...bash,id:'probe'},ids=E.targets(s,0,probe);
+ assert.ok(ids.includes(manland.id));assert.ok(!ids.includes(bear.id),'plain creature is not a target');assert.ok(!ids.includes(forest.id),'basic land is not a target');
+}
 console.log('deck-lab standard batch ok');
