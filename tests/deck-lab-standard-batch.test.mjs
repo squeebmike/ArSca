@@ -3549,4 +3549,13 @@ for(const cost of [0,4,8]){
  assert.equal(x.field.some(c=>c.id===t.id),cost<8);
  assert.equal(y.life,20-(cost>=8?8:0));
 }
+// Trance Kuja's Flare Star: only Wizards you control deal double damage. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ put(s,0,creature('Trance Kuja','{0}',6,6,'Flare Star — If a Wizard you control would deal damage to a permanent or player, it deals double that damage instead.','Legendary Creature — Avatar Wizard'));
+ const wiz=put(s,0,creature('Wiz','{1}',2,2,'','Creature — Human Wizard')),bear=put(s,0,creature('Bear','{1}',2,2));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[wiz.id,bear.id]);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(y.life,20-4-2);
+}
 console.log('deck-lab standard batch ok');
