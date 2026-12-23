@@ -2434,4 +2434,16 @@ for(const left of [false,true]){
  E.activate(s,0,src.id,0,land.id);while(s.stack.length)both(s);
  assert.equal(E.pw(land),7);assert.ok(E.has(land,'haste'));s.turn++;assert.equal(E.pw(land),7);
 }
+// Cut Propulsion: a creature hits itself for its power, twice that if it flies. (2026-12-23)
+{
+ const cp={name:'Propulsion Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Target creature deals damage to itself equal to its power. If that creature has flying, it deals twice that much damage to itself instead.'};auto(cp);
+ const run=c=>{const s=table(),v=put(s,1,c),sp=put(s,0,cp,'hand');E.cast(s,0,sp.id,v.id);while(s.stack.length)both(s);return s.players[1].field.includes(v);};
+ assert.equal(run(creature('Wall','{1}',2,3)),true);assert.equal(run(creature('Bird','{1}',2,3,'Flying')),false);assert.equal(run(creature('Ogre','{1}',3,3)),false);
+}
+// Phantom Train: sacrifice fodder, gain a counter, be a Spirit artifact creature this turn. (2026-12-23)
+{
+ const pt={name:'Train Test',type_line:'Artifact — Vehicle',mana_cost:'{0}',cmc:0,power:'4',toughness:'4',oracle_text:'Trample\nSacrifice another artifact or creature: Put a +1/+1 counter on this Vehicle. It becomes a Spirit artifact creature in addition to its other types until end of turn.'};auto(pt);
+ const s=table(),tr=put(s,0,pt),fod=put(s,0,creature('Fodder','{1}',1,1));E.activate(s,0,tr.id,0,null,null,[fod.id]);while(s.stack.length)both(s);
+ assert.ok(!s.players[0].field.includes(fod));assert.ok(E.isCreature(tr),'creature now');assert.equal(E.pw(tr),5);
+}
 console.log('deck-lab standard batch ok');

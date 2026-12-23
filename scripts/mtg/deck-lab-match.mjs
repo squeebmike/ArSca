@@ -2643,6 +2643,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Hidetsugu's Second Rite: "If target player has exactly 10 life, CARDNAME deals 10 damage to that player." (2026-12-23)
   {const hr=/^If target player has exactly (\d+) life, CARDNAME deals (\d+) damage to that player\.?$/i.exec(text);
    if(hr)return {target:'player',effects:[{t:'ifTargetLife',n:Number(hr[1]),then:[{t:'damage',n:Number(hr[2])}]}]};}
+  // Phantom Train: "Put a +1/+1 counter on CARDNAME. It becomes a Spirit artifact creature in addition to its other types until end of turn." (2026-12-23)
+  {const pt=/^(Put (?:a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME)\. It becomes an? ([A-Z][a-z]+) artifact creature in addition to its other types until end of turn\.?$/.exec(text),r=pt&&effects(pt[1]+'.');
+   if(r&&!r.target&&r.effects.length===1)return {target:null,effects:[r.effects[0],{t:'animateLand',p:null,q:null,type:pt[2],colors:[],kw:[],artifact:true}]};}
+  // Cut Propulsion: "Target creature deals damage to itself equal to its power. If that creature has flying, it deals twice that much damage to itself instead." (2026-12-23)
+  if(/^Target creature deals damage to itself equal to its power\.( If that creature has flying, it deals twice that much damage to itself instead\.)?$/.test(text))
+   return {target:'creature',effects:[{t:'selfHit',twiceIfFlying:/flying/.test(text)}]};
   // Tendril of the Mycotyrant: "Put seven +1/+1 counters on target noncreature land you control. It becomes a 0/0 Fungus creature with haste. It's still a land." (2026-12-23)
   {const tm=/^Put (a|one|two|three|four|five|six|seven|eight|\d+) \+1\/\+1 counters? on target (noncreature )?land you control\. It becomes a 0\/0 ([A-Z][a-z]+) creature with haste\. It['’]s still a land\.?$/.exec(text);
    if(tm)return {target:tm[2]?permanentTarget('noncreature land you control'):'perm-own:land',effects:[{t:'counters',n:num(tm[1])},{t:'animateLand',p:0,q:0,type:tm[3],colors:[],kw:['haste'],targeted:true,persistent:true}]};}
@@ -6095,7 +6101,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(!payable(c.mana_cost||'')||!statOk(c.power,!!out.cda,out.cda?.measure==='age')||!statOk(c.toughness,!!out.cda?.q,out.cda?.measure==='age'||out.cda?.qAdd===1))return manual('Variable cost or stats not automated yet',unknown[0],{...known,unknown});
    if(unknown.length)return manual('Rules text not automated yet',unknown[0],{...known,unknown});
    if(filter&&(units||out.spendOnly))return manual('Rules text not automated yet','Combined mana filter and alternative mana production',{...known,unknown});
-   if(vehicle&&crew===null&&!extra.abilities.some(a=>a.effects.some(e=>e.t==='animArtifact'&&e.self)))return manual('Rules text not automated yet','Vehicle without Crew',{...known,unknown});
+   if(vehicle&&crew===null&&!extra.abilities.some(a=>a.effects.some(e=>(e.t==='animArtifact'&&e.self||e.t==='animateLand'&&!e.targeted&&!e.team))))return manual('Rules text not automated yet','Vehicle without Crew',{...known,unknown});
    if(/\bSaga\b/.test(type)&&!saga)return manual('Rules text not automated yet','Saga chapters',{...known,unknown});
    return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:crew===null?{}:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,opponentBaseToughness:out.opponentBaseToughness,singleBlockerGrants:out.singleBlockerGrants,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
   }
@@ -13041,6 +13047,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.players[p].field.includes(sourceCreature))sacrificePermanent(s,sourceCreature);
     continue;
    }
+   if(e.t==='selfHit'){if(t&&isCreature(t)){const own=s.players.findIndex(x=>x.field.includes(t));hit(s,t,t,pw(t)*(e.twiceIfFlying&&has(t,'flying')?2:1),own);}continue;}
    if(e.t==='fight'){
     s.excessDmg=0;
     const live=onField(s,source.id),same=live&&(!source.sourceOccurrence||fieldOccurrence(live.id,live.entrySerial)===source.sourceOccurrence);
