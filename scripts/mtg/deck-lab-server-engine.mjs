@@ -6527,10 +6527,12 @@ export function createDeckLabServerEngine(){
      }
      if(/^When you sacrifice CARDNAME, /.test(line)&&permanentLine(line,attachmentRules))continue;
      const granted=attachedProgram(line);
-     const linked=/^Whenever (?:enchanted|equipped) creature (attacks|deals combat damage to a player), (.+)$/.exec(line);
+     // S.H.I.E.L.D. Spy Kit: "attacks alone"; "untap it" means the equipped creature (2026-12-23).
+     const linked=/^Whenever (?:enchanted|equipped) creature (attacks(?: alone)?|deals combat damage to a player), (.+)$/.exec(line);
      const copied=linked&&effects(linked[2].replace(/^that player /i,'That player '));
      if(copied){
-      (linked[1]==='attacks'?attachmentAttacks:attachmentHits).push({...copied,text:line});continue;
+      const fixed={...copied,effects:copied.effects.map(e=>e.t==='untapTarget'&&e.self?{t:'untapAttached'}:e),...(linked[1]==='attacks alone'?{alone:true}:{})};
+      (linked[1]!=='deals combat damage to a player'?attachmentAttacks:attachmentHits).push({...fixed,text:line});continue;
      }
      if(granted)attachmentGrants.push(...granted.grants);
      const b=granted?.bonus||bonusLine(line,short);if(b){if(b.form)bonus.form=b.form;if(b.conditionalForm)bonus.conditionalForm=b.conditionalForm;if(b.lifeBase)bonus.lifeBase=true;bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;if(b.goad)bonus.goad=true;if(b.types?.length)(bonus.types||=[]).push(...b.types);if(b.allTypes)bonus.allTypes=true;if(b.loseAll)bonus.loseAll=true;if(b.base)bonus.base=b.base;if(b.condBonus)bonus.condBonus=[...(bonus.condBonus||[]),...b.condBonus];continue;}
@@ -11665,6 +11667,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='untapAttached'){const a=onField(s,source.id),host=a?.attachedTo&&onField(s,a.attachedTo);if(host&&host.tapped){host.tapped=false;log(s,host.name+' untaps.');}continue;}
    if(e.t==='ifSourcePower'){const me=onField(s,source.id);if(me&&pw(me)===e.n){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEachOpp'){const hosts=s.players.flatMap((y,j)=>j===p?[]:y.field.filter(c=>isCreature(c)));apply(s,p,source,[...hosts.map(c=>({t:'role',role:e.role,hostId:c.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='role'){
@@ -15431,7 +15434,7 @@ s.thatPlayer=dp;if(s.result)break;
    for(const [seat,x] of s.players.entries())for(const attachment of x.field){
     if(attachment.attachedTo!==id)continue;
     const profile=support(attachment),eqAttack=profile.eqAttack;
-    for(const r of profile.attachmentAttacks||[])queueRulesTrigger(s,seat,attachment,{...r,thatPlayer:s.defOf[id]});
+    for(const r of profile.attachmentAttacks||[])if(!r.alone||ids.length===1)queueRulesTrigger(s,seat,attachment,{...r,thatPlayer:s.defOf[id]});
     if(eqAttack)queueRulesTrigger(s,seat,attachment,{...eqAttack,target:'seat-creature:'+s.defOf[id]});
     const r=support(attachment).roleAttack;
     if(r&&(!r.cond||meetsCondition(s,p,c,r.cond)))queueRulesTrigger(s,p,c,r);

@@ -3390,4 +3390,13 @@ for(const [start,wipe] of [[17,true],[16,false]]){
  assert.equal(E.pw(amalia),start+3);assert.ok(x.field.some(c=>c.id===amalia.id));
  assert.equal(y.field.some(c=>c.id===other.id),!wipe,String(start));
 }
+// S.H.I.E.L.D. Spy Kit: equipped creature attacking alone untaps and you scry 1. (2026-12-23)
+for(const alone of [true,false]){
+ const s=table();
+ const hero=put(s,0,creature('Hero','{1}',2,2)),buddy=put(s,0,creature('Buddy','{1}',1,1));
+ put(s,0,{name:'S.H.I.E.L.D. Spy Kit',type_line:'Artifact — Equipment',mana_cost:'{W}',oracle_text:'Equipped creature gets +1/+1.\nWhenever equipped creature attacks alone, untap it and scry 1.\nEquip {1}'},'field',{attachedTo:hero.id});
+ while(s.phase!=='attack')both(s);E.attack(s,0,alone?[hero.id]:[hero.id,buddy.id]);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending&&s.pending.kind==='look')E.lookDone(s,0,[]);else both(s);}
+ assert.equal(!!hero.tapped,!alone,String(alone));
+}
 console.log('deck-lab standard batch ok');
