@@ -1724,6 +1724,9 @@ export function createDeckLabServerEngine(){
   // Stiltzkin, Moogle Merchant (2026-12-23).
   {const dm=/^(Target opponent gains control of (?:another )?target (?:nonland )?permanent you control)\. If they do, you draw (a card|two cards|three cards)\.?$/i.exec(text);
    if(dm){const r=effects(dm[1]+'.');if(r&&r.effects.length===1&&r.effects[0].t==='donate')return {target:r.target,effects:[r.effects[0],{t:'draw',n:dm[2]==='a card'?1:num(dm[2].split(' ')[0])}]};}}
+  // Discerning Financier (2026-12-23): "another player" is the next opponent, as with donate.
+  {const cf=/^Choose another player\. That player gains control of (target .+? you control)\. You draw a card\.?$/i.exec(text);
+   if(cf){const r=effects('Target opponent gains control of '+cf[1]+'.');if(r&&r.effects.length===1&&r.effects[0].t==='donate')return {target:r.target,effects:[r.effects[0],{t:'draw',n:1}]};}}
   // Rules of Acquisition, 3rd Rule (2026-12-23): the opponent draws first, while they still control the permanent.
   {const ra=/^(Gain control of target nonland permanent an opponent controls)\. That opponent draws (a card|two cards|three cards)\.?$/i.exec(text);
    if(ra){const r=effects(ra[1]+'.');if(r&&r.effects.length===1&&r.effects[0].t==='controlUntilEnd')return {target:r.target,effects:[{t:'ctlDo',e:{t:'draw',n:ra[2]==='a card'?1:num(ra[2].split(' ')[0])}},r.effects[0]]};}}

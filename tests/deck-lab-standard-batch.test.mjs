@@ -4179,4 +4179,14 @@ for(const delirium of [false,true]){
  E.land(s,0,gate.id);for(let k=0;k<5&&(s.stack.length||s.pending);k++)both(s);
  assert.ok(!x.graveyard.includes(gc));assert.equal(x.library[0],gc);
 }
+// Discerning Financier: give a Treasure to another player and draw a card. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,forest,'library');
+ const df=put(s,0,creature('Discerning Financier','{3}{W}',2,4,'At the beginning of your upkeep, if an opponent controls more lands than you, create a Treasure token.\n{2}{W}: Choose another player. That player gains control of target Treasure you control. You draw a card.','Creature — Human Citizen'));
+ for(let i=0;i<3;i++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const tr=put(s,0,{name:'Treasure',type_line:'Token Artifact — Treasure',mana_cost:'',oracle_text:'{T}, Sacrifice this token: Add one mana of any color.',token:true});
+ const idx=E.support(df).abilities.findIndex(a=>/another player/.test(a.text||'')),hand=x.hand.length;
+ E.activate(s,0,df.id,idx,tr.id);while(s.stack.length)both(s);
+ assert.ok(y.field.includes(tr));assert.equal(x.hand.length,hand+1);
+}
 console.log('deck-lab standard batch ok');
