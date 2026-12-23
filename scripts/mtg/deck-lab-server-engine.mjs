@@ -2936,6 +2936,8 @@ export function createDeckLabServerEngine(){
   }
   // Heated Argument: same shape with "exile a card from your graveyard" as the optional cost. (2026-12-23)
   // Grab the Prize: "If the discarded card wasn't a land card, ..." (2026-12-23)
+  // Hellish Sideswipe (2026-12-23).
+  {const sv=/^(.+?)\. If the sacrificed permanent was an? ([A-Z][a-z]+), (.+)$/.exec(text);if(sv){const base=effects(sv[1]+'.'),reward=effects(sv[3]);if(base&&reward&&!reward.target)return {...base,effects:[...base.effects,{t:'ifCostSacType',type:sv[2],effects:reward.effects}]};}}
   {const prize=/^(.+?)\. If the discarded card wasn['’]t a land card, (.+)$/i.exec(text);if(prize){const base=effects(prize[1]+'.'),reward=effects(prize[2]);if(base&&reward&&!reward.target)return {...base,effects:[...base.effects,{t:'ifCostDiscardNonland',effects:reward.effects}]};}}
   // Caustic Bronco (2026-12-23).
   if(/^Reveal the top card of your library and put it into your hand\. You lose life equal to that card['’]s mana value if CARDNAME isn['’]t saddled\. Otherwise, each opponent loses that much life\.?$/i.test(text))return {target:null,effects:[{t:'broncoReveal'}]};
@@ -9552,7 +9554,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(freeSource&&x.field.includes(freeSource)&&support(freeSource).freeCastGrant?.once)freeSource.freeCastUsedTurn=s.turn;
   expend(s,p,pay.manaSpent);spend(s,x,pay,cost);
   if(conspirators.length)tapGroup(s,p,conspirators);
-  if(dn){const ex=delveCards(s,p,c).slice(0,dn);x.exile.push(...removeFromGraveyard(s,x,ex));log(s,(p?who(s,p)+' exiles ':'You exile ')+dn+' card'+(dn>1?'s':'')+' from the graveyard (delve).');}if(ec==='discard'&&pick!=='pay-life'){c.costDiscardNonland=extraPicks.some(id=>{const h=x.hand.find(card=>card.id===id);return h&&!isLand(h);});doDiscard(s,p,extraPicks);}if(extraLife){loseLife(s,x,extraLife);log(s,(p?who(s,p)+' pays ':'You pay ')+extraLife+' life.');}if(ec==='sacrifice')sacrificeGroup(s,p,extraPicks);
+  if(dn){const ex=delveCards(s,p,c).slice(0,dn);x.exile.push(...removeFromGraveyard(s,x,ex));log(s,(p?who(s,p)+' exiles ':'You exile ')+dn+' card'+(dn>1?'s':'')+' from the graveyard (delve).');}if(ec==='discard'&&pick!=='pay-life'){c.costDiscardNonland=extraPicks.some(id=>{const h=x.hand.find(card=>card.id===id);return h&&!isLand(h);});doDiscard(s,p,extraPicks);}if(extraLife){loseLife(s,x,extraLife);log(s,(p?who(s,p)+' pays ':'You pay ')+extraLife+' life.');}if(ec==='sacrifice'){c.costSacTypes=extraPicks.map(id=>x.field.find(f=>f.id===id)?.type_line||'');sacrificeGroup(s,p,extraPicks);}
   if(casualty){sacrificePermanent(s,casualty);log(s,casualty.name+' is sacrificed (Casualty).');}
   if(evidence)exileEvidence(s,p,evidence);
   if(blightVictim)addCounters(s,blightVictim,{'-1/-1':prof.blightN});
@@ -11621,6 +11623,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='broncoReveal'){const x=s.players[p],top=x.library.shift();if(top){x.hand.push(top);const mv=Number(top.cmc??manaValueOfCost(costOf(top)))||0,me=onField(s,source?.id);log(s,(p?who(s,p)+' reveals ':'You reveal ')+top.name+' and put'+(p?'s':'')+' it into '+(p?'their':'your')+' hand.');
      if(mv>0){if(me?.saddledTurn===s.turn){for(const [q,y] of s.players.entries())if(q!==p&&!y.eliminated)loseLife(s,y,mv);}else loseLife(s,x,mv);}}continue;}
    if(e.t==='ifEventLandSub'){const l=onField(s,e.landId);if(l?subtype(l,e.sub):new RegExp('\\b'+e.sub+'\\b').test(e.landTypes||'')){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
+   if(e.t==='ifCostSacType'){if((source?.costSacTypes||[]).some(t=>new RegExp('\\b'+e.type+'\\b').test(t))){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='ifCostDiscardNonland'){if(source?.costDiscardNonland){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='millSeat'){const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated)mill(s,q,e.n);continue;}
    if(e.t==='lifeSeat'){

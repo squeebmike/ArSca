@@ -3516,4 +3516,15 @@ for(const alone of [true,false]){
  const big=put(s,0,creature('Big','{2}{G}{G}',4,4),'hand');
  assert.throws(()=>E.cast(s,0,big.id,null));
 }
+// Hellish Sideswipe: draw only when the sacrificed permanent was a Vehicle. (2026-12-23)
+for(const vehicle of [true,false]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ const fodder=put(s,0,vehicle?{name:'Cart',type_line:'Artifact — Vehicle',mana_cost:'{1}',oracle_text:'Crew 1',power:'2',toughness:'2'}:creature('Fodder','{1}',1,1));
+ const foe=put(s,1,creature('Foe','{2}',2,2));
+ const sw=put(s,0,{name:'Hellish Sideswipe',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'As an additional cost to cast this spell, sacrifice an artifact or creature.\nDestroy target creature or Vehicle. If the sacrificed permanent was a Vehicle, draw a card.'},'hand');
+ const hand=x.hand.length;
+ E.cast(s,0,sw.id,foe.id,null,{extra:fodder.id});while(s.stack.length)both(s);
+ assert.ok(!y.field.some(c=>c.id===foe.id)&&!x.field.some(c=>c.id===fodder.id));
+ assert.equal(x.hand.length,hand-1+(vehicle?1:0));
+}
 console.log('deck-lab standard batch ok');
