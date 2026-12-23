@@ -3735,4 +3735,13 @@ for(const kind of ['creature','land']){
  assert.ok(E.has(mine,'first strike'));assert.equal(E.pw(mine),3);
  assert.ok(!E.has(foe,'double strike'),'the Duelist loses double strike');
 }
+// I'm a Doctor, Not a . . .: +1/+1 counter, untap, +1/+1 until end of turn, and it becomes a Doctor. (2026-12-23)
+{
+ const s=table();
+ const b=put(s,0,creature('Bear','{1}',2,2));b.tapped=true;
+ const d=put(s,0,{name:"I'm a Doctor, Not a . . .",type_line:'Instant',mana_cost:'{0}',oracle_text:"Put a +1/+1 counter on target creature you control. Untap it. Until end of turn, it gets +1/+1 and becomes a Doctor. (It loses all other creature types.)"},'hand');
+ E.cast(s,0,d.id,b.id);while(s.stack.length)both(s);
+ assert.equal(b.counters?.['+1/+1'],1);assert.equal(b.tapped,false);assert.equal(E.pw(b),4);
+ assert.ok((b.tempSubtypes||[]).includes('Doctor'));
+}
 console.log('deck-lab standard batch ok');

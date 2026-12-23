@@ -1695,6 +1695,10 @@ export function createDeckLabServerEngine(){
   // Kav Landseeker: the token is sacrificed at the end step of your next turn (2026-12-23).
   {const nt=/^([Cc]reate an? [A-Z][a-z]+ token)\. At the beginning of the end step on your next turn, sacrifice that token\.$/.exec(text);
    if(nt){const r=effects(nt[1]+'.');if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='artifactTokens')return {...r,effects:[{...r.effects[0],sacNextOwnEnd:true}]};}}
+  // I'm a Doctor, Not a . . .: "X. Until end of turn, it gets +N/+N and becomes a TYPE." (2026-12-23)
+  // Approximation: the new creature type is added; the other creature types are kept.
+  {const bt=/^(.+?\.) Until end of turn, it gets ([+-]\d+)\/([+-]\d+) and becomes an? ([A-Z][a-z]+)\.$/.exec(text);
+   if(bt){const r=effects(bt[1]);if(r&&typeof r.target==='string')return {...r,effects:[...r.effects,{t:'pump',p:Number(bt[2]),q:Number(bt[3]),kw:[]},{t:'addTemporarySubtype',type:bt[4],kw:[]}]};}}
   // Glacial Dragonhunt: "Draw a card, then you may discard a card. When you discard a nonland card this way, X" (2026-12-23).
   // Approximation: only a nonland card can be discarded (discarding a land does nothing anyway).
   {const gd=/^Draw a card, then you may discard a card\. When you discard a nonland card this way, (.+)$/.exec(text);
