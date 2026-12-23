@@ -2767,4 +2767,10 @@ for(const left of [false,true]){
  const t2=table(),v=put(t2,1,av),bolt=put(t2,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 3 damage to target creature.'},'hand');
  E.cast(t2,0,bolt.id,v.id);while(t2.stack.length)both(t2);assert.equal(v.counters?.['+1/+1'],3);assert.ok(t2.players[1].field.includes(v));assert.ok(!v.damage);
 }
+// Full Steam Ahead: team pump with trample and "can't be blocked by more than one creature". (2026-12-23)
+{
+ const fs={name:'Steam Test',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Until end of turn, each creature you control gets +2/+2 and gains trample and "This creature can\'t be blocked by more than one creature."'};auto(fs);
+ const s=table(),c=put(s,0,creature('Pal','{1}',1,1)),sp=put(s,0,fs,'hand');E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(c),3);assert.ok(E.has(c,'trample'));assert.ok(E.has(c,'one-blocker'));
+}
 console.log('deck-lab standard batch ok');

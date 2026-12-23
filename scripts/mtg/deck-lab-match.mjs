@@ -4897,6 +4897,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/, you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do or if you control another \1, (you gain \d+ life)\./g,', $2 if you can reveal or control another $1.');
   // Anti-Venom: "if he was cast" (2026-12-23)
   text=text.replace(/^(When CARDNAME enters), if (?:he|she|they) (?:was|were) cast, /m,'$1, if it was cast, ');
+  // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
+  text=text.replace(/ and "(?:This creature|CARDNAME) can['’]t be blocked by more than one creature\."/g,' and one-blocker');
   // Greed's Gambit: "you draw three cards, gain 6 life, and create ..." / "you discard a card, lose 2 life, and sacrifice a creature." (2026-12-23)
   text=text.replace(/^((?:When|Whenever|At) [^,\n]+), you ((?:draw|discard) [^,.\n]+), ((?:gain|lose) \d+ life), and ((?:create|sacrifice) [^.\n]+)\.$/gm,(_,lead,a,b,c)=>{
    const sac=/^sacrifice (two|three|four) creatures$/.exec(c),n={two:2,three:3,four:4}[sac?.[1]];
