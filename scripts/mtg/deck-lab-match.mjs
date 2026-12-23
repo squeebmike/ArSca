@@ -222,7 +222,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^(?:other )?outlaws? (?:creatures? )?(?:you control|you don['’]t control|an opponent controls)?$|^(?:other )?outlaws?(?: creatures?)?$/i.test(text.trim()))
    text=text.trim().replace(/outlaws?(?: creatures?)?/i,'Assassin, Mercenary, Pirate, Rogue, or Warlock');
   if(/^non-aura permanent you control$/i.test(text.trim()))return 'perm-own:non-aura';
-  const s=text.toLowerCase(),spec={};
+  const s=text.toLowerCase().replace(/ that dealt damage this turn$/,''),spec={};
+  if(/ that dealt damage this turn$/i.test(text))spec.dealtThisTurn=true;
   const subtypes=new Map([...text.matchAll(/\b([A-Z][A-Za-z'-]+)\b/g)].map(([,name])=>[name.toLowerCase(),name]));
   let body=s.replace(/\band\/or\b/g,'or').replace(/\s{2,}/g,' ')
    .replace(/^non(artifact|enchantment|white|blue|black|red|green|snow|human) /,'non-$1 ').replace(/\b(you control|you don['’]t control|an opponent controls)\b/,owner=>{
@@ -8063,7 +8064,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const legal=target.map((id,i)=>slotOptions(s,p,c,kind[i],target.slice(0,i)).includes(id)?id:null);
   return legal.some(Boolean)||!chosen.length&&kind.every(k=>k.startsWith('?'))?legal:null;
  }
- function matchesPermanent(s,c,{parts,value,keyword,counter,event,toughOverPower}){
+ function matchesPermanent(s,c,{parts,value,keyword,counter,event,toughOverPower,dealtThisTurn}){
+  if(dealtThisTurn&&c.dealtDamageTurn!==s.turn)return false;
   if(toughOverPower&&!(tg(c)>pw(c)))return false;
   if(keyword&&!!has(c,keyword.key)!==keyword.present)return false;
   if(counter){
@@ -8732,7 +8734,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const prior=target.receivedDamage?.turn===s.turn?target.receivedDamage.n:0;
    target.receivedDamage={turn:s.turn,n:prior+n};
   }
-  {const seat=s.players.indexOf(target);if(seat>=0&&!combat)target.noncombatHurtTurn=s.turn;const own=source?.id&&onField(s,source.id);if(own){own.dealtDamageEver=true;if(combat)own.dealtCombatEver=true;}}
+  {const seat=s.players.indexOf(target);if(seat>=0&&!combat)target.noncombatHurtTurn=s.turn;const own=source?.id&&onField(s,source.id);if(own){own.dealtDamageEver=true;own.dealtDamageTurn=s.turn;if(combat)own.dealtCombatEver=true;}}
   const live=source&&onField(s,source.id),c=live&&(source.entrySerial==null||live.entrySerial===source.entrySerial)?live:null,p=c?s.players.findIndex(x=>x.field.includes(c)):controller;
   if(source?.id&&p>=0&&s.players[p]){
    const x=s.players[p],ids=x.sourcesDealtDamage?.turn===s.turn?x.sourcesDealtDamage.ids:[],id=source.id+'@'+(c?.entrySerial??'');

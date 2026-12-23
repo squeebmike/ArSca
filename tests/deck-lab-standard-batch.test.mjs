@@ -2360,4 +2360,11 @@ for(const left of [false,true]){
  assert.equal(y.life,ly+1-2);
  s.active=0;s.priority=0;E.activate(s,0,mine.id,0);for(let i=0;i<8&&s.stack.length;i++)both(s);assert.equal(x.life,lx+1);
 }
+// Red Guardian: only a creature that dealt damage this turn is a legal target. (2026-12-23)
+{
+ const rg=creature('Guardian Test','{0}',2,2,'When this creature enters, destroy target creature an opponent controls that dealt damage this turn.');auto(rg);
+ const s=table(),hit=put(s,1,creature('Hitter','{1}',2,2),'field',{dealtDamageTurn:s.turn}),calm=put(s,1,creature('Calm','{1}',2,2));
+ const probe={...rg,source:'x',abilityProfile:{target:E.support(rg).etbT.target}};const ids=E.targets(s,0,probe).map(c=>c.id??c);
+ assert.ok(ids.includes(hit.id)&&!ids.includes(calm.id),'only the damage dealer');
+}
 console.log('deck-lab standard batch ok');
