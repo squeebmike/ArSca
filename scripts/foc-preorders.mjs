@@ -1971,11 +1971,13 @@ async function pullListMine(db,storeId,customer,includeStopped=false){
   return (data||[]).map(r=>({id:r.id,seriesId:r.series_id,title:text(r.series?.title,160),publisher:text(r.series?.publisher,80),requested:r.series?.active===false,active:r.active!==false}));
 }
 function pullPhoto(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
+// Observed catalog vocabularies for the same publisher; never bridge a prose-book imprint.
+function pullPublisherKey(value){const key=String(value||'').trim().toLowerCase();return ({'marvel universe':'marvel','boom! studios':'boom entertainment'})[key]||key;}
 // Read existing public FOC records; never create issues or infer a different cover.
 async function pullCatalogUpcoming(db,storeId,series){
   if(!series.length)return [];
   const today=new Date().toISOString().slice(0,10),store=encodeURIComponent(storeId);
-  const {data:skus,response}=await db(`comic_skus?store_id=eq.${store}&customer_enabled=eq.true&on_sale_date=gte.${today}&select=id,family_id,title,variant_label,is_incentive,cover_image_url,on_sale_date,customer_enabled&order=on_sale_date.asc,id.asc&limit=600`);
+  const {data:skus,response}=await db(`comic_skus?store_id=eq.${store}&customer_enabled=eq.true&on_sale_date=gte.${today}&is_incentive=eq.false&or=(variant_label.ilike.*cover%20a*,variant_label.ilike.*cvr%20a*,variant_label.is.null,variant_label.eq.,variant_label.in.(Cover,Regular,Main,Standard))&select=id,family_id,title,variant_label,is_incentive,cover_image_url,on_sale_date,customer_enabled&order=on_sale_date.asc,id.asc&limit=600`);
   if(response&&!response.ok)throw Error('unavailable');
   const covers=(skus||[]).filter(s=>s.customer_enabled===true&&String(s.on_sale_date||'').slice(0,10)>=today&&isPullListCover(s));
   const ids=[...new Set(covers.map(s=>s.family_id).filter(Boolean))],families=[];
@@ -1985,7 +1987,7 @@ async function pullCatalogUpcoming(db,storeId,series){
   }
   const result=[],seen=new Set();
   for(const cover of covers){const family=families.find(f=>f.id===cover.family_id);if(!family||seen.has(family.id))continue;
-    const matches=series.filter(s=>comicSeriesKey({series:s.title})===pullListSeriesKey(family)&&(!s.publisher||!family.publisher||String(s.publisher).trim().toLowerCase()===String(family.publisher).trim().toLowerCase()));
+    const matches=series.filter(s=>comicSeriesKey({series:s.title})===pullListSeriesKey(family)&&(!s.publisher||!family.publisher||pullPublisherKey(s.publisher)===pullPublisherKey(family.publisher)));
     if(matches.length!==1)continue;const sub=matches[0];seen.add(family.id);
     result.push({id:cover.id,seriesId:sub.seriesId||sub.id,title:text(sub.title,160),issue:text(family.issue_number,40),variant:text(cover.variant_label,120)||'Cover A',image:pullPhoto(cover.cover_image_url),releaseDate:cover.on_sale_date,cutoff:null});
   }

@@ -143,7 +143,7 @@ console.log('Website pull-list sign-up and quiet-series checks passed');
 
 // Stored catalog previews use the same series identity and regular-cover policy as receiving.
 {
- const calls=[];const series=[{id:S1,title:'Absolute Batman',publisher:'DC'}];
+ const calls=[];let familyPublisher='DC';const series=[{id:S1,title:'Absolute Batman',publisher:'DC'}];
  const cover={id:'cover-a',family_id:'family-a',title:'Absolute Batman #99 Cover A',variant_label:'Cover A',is_incentive:false,customer_enabled:true,on_sale_date:'2099-01-01',cover_image_url:'https://images.example/a.jpg'};
  const deps={json:(body,status=200)=>({body,status,headers:new Headers()}),requireAuthenticatedUser:async()=>({user:{id:USER}}),supabaseAdminFetch:async(env,path)=>{
   calls.push(path);
@@ -151,7 +151,7 @@ console.log('Website pull-list sign-up and quiet-series checks passed');
   if(path.startsWith('pull_list_subscriptions?'))return{data:[{id:'subscription',series_id:S1,active:true,series:{title:'Absolute Batman',publisher:'DC',active:true}}]};
   if(path.startsWith('pull_list_series?'))return{data:series};
   if(path.startsWith('comic_skus?'))return{data:[{...cover,id:'variant',variant_label:'Cover B'},cover,{...cover,id:'private',customer_enabled:false},{...cover,id:'old',on_sale_date:'2000-01-01'}]};
-  if(path.startsWith('comic_title_families?'))return{data:[{id:'family-a',series_name:'Absolute Batman',title:'Absolute Batman #99',issue_number:'99',publisher:'DC'}]};
+  if(path.startsWith('comic_title_families?'))return{data:[{id:'family-a',series_name:'Absolute Batman',title:'Absolute Batman #99',issue_number:'99',publisher:familyPublisher}]};
   if(path.startsWith('inventory_items?'))return{data:[
    {id:'ours',status:'in_stock',data:{name:'Our held book',quantity:1,lifecycle:'hold',pullHold:{customerId:CUST},notes:'PRIVATE'}},
    {id:'theirs',status:'in_stock',data:{name:'Private other book',quantity:1,lifecycle:'hold',pullHold:{customerId:'other'}}},
@@ -167,7 +167,11 @@ console.log('Website pull-list sign-up and quiet-series checks passed');
  assert.doesNotMatch(JSON.stringify(own.body),/PRIVATE|Private other book/);
  assert.ok(calls.some(x=>x.includes('data->pullHold->>customerId=eq.'+CUST)));
  assert.ok(calls.filter(x=>x.startsWith('comic_')).every(x=>x.includes('store_id=eq.'+STORE)));
- series[0].publisher='Marvel';
+ series[0].publisher='Marvel Universe';familyPublisher='Marvel';
+ assert.equal((await send('/public/preorders/pull-list/series?store_id='+STORE)).body.series[0].image,cover.cover_image_url,'observed publisher aliases retain exact regular-cover match');
+ series[0].publisher='BOOM! Studios';familyPublisher='Boom Entertainment';
+ assert.equal((await send('/public/preorders/pull-list/series?store_id='+STORE)).body.series[0].image,cover.cover_image_url);
+ familyPublisher='Random House Worlds';
  assert.equal((await send('/public/preorders/pull-list/series?store_id='+STORE)).body.series[0].image,'','different publisher must not supply a preview');
 }
 console.log('Pull-list activity: regular-cover identity, future/public filtering, tenant scope and private hold isolation checked');
