@@ -1690,6 +1690,10 @@ export function createDeckLabServerEngine(){
   // Kav Landseeker: the token is sacrificed at the end step of your next turn (2026-12-23).
   {const nt=/^([Cc]reate an? [A-Z][a-z]+ token)\. At the beginning of the end step on your next turn, sacrifice that token\.$/.exec(text);
    if(nt){const r=effects(nt[1]+'.');if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='artifactTokens')return {...r,effects:[{...r.effects[0],sacNextOwnEnd:true}]};}}
+  // Glacial Dragonhunt: "Draw a card, then you may discard a card. When you discard a nonland card this way, X" (2026-12-23).
+  // Approximation: only a nonland card can be discarded (discarding a land does nothing anyway).
+  {const gd=/^Draw a card, then you may discard a card\. When you discard a nonland card this way, (.+)$/.exec(text);
+   if(gd){const a=effects('Draw a card.'),b=effects('You may discard a nonland card. When you do, '+gd[1]);if(a&&!a.target&&b)return {target:b.target,effects:[...a.effects,...b.effects]};}}
   // Haunt the Network: "Choose target opponent. X. Then the chosen player loses X life and you gain X life, where X is N" (2026-12-23).
   {const ht=/^Choose target opponent\. (.+?\.) Then the chosen player loses X life and you gain X life, where X is (the number of .+?)\.$/.exec(text);
    if(ht){const a=effects(ht[1]),d=effects('Target opponent loses life equal to '+ht[2]+'.'),g=effects('You gain life equal to '+ht[2]+'.');

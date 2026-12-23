@@ -3700,4 +3700,18 @@ for(const walker of [false,true]){
  assert.deepEqual(s.pending.ids,['flying','lifelink','+1/+1']);E.lookDone(s,0,['lifelink']);
  assert.equal(r.counters?.lifelink,1);assert.ok(E.has(r,'lifelink'));
 }
+// Glacial Dragonhunt: draw, may discard a nonland card; when you do, 3 damage to target creature. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const foe=put(s,1,creature('Foe','{1}',3,3));
+ const junk=put(s,0,creature('Junk','{1}',1,1),'hand');
+ const g=put(s,0,{name:'Glacial Dragonhunt',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card, then you may discard a card. When you discard a nonland card this way, Glacial Dragonhunt deals 3 damage to target creature.'},'hand');
+ const hand=x.hand.length;
+ E.cast(s,0,g.id,null);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending.mode,'offer');assert.ok(s.pending.ids.includes(junk.id));
+ E.lookDone(s,0,[junk.id]);
+ for(let k=0;k<6&&(s.pending||s.stack.length);k++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ assert.ok(x.graveyard.includes(junk));assert.ok(!s.players[1].field.includes(foe),'Foe took 3');
+ assert.equal(x.hand.length,hand-1+1-1);
+}
 console.log('deck-lab standard batch ok');
