@@ -2727,4 +2727,11 @@ for(const left of [false,true]){
  const s=table();for(let k=0;k<3;k++)put(s,0,{name:'Wastes',type_line:'Basic Land',mana_cost:'',oracle_text:'({T}: Add {C}.)'});
  const w=put(s,0,sw),e=put(s,0,eater);e.prepared=false;E.activate(s,0,w.id,0,e.id);while(s.stack.length)both(s);assert.equal(e.prepared,true);
 }
+// Kid Loki: creatures you put +1/+1 counters on this turn have hexproof. (2026-12-23)
+{
+ const kl=creature('Loki Test','{0}',1,2,"Each creature you control that you've put one or more +1/+1 counters on this turn has hexproof.");auto(kl);
+ const s=table();put(s,0,kl);const c=put(s,0,creature('Pal','{1}',1,1)),o=put(s,1,creature('Foe','{1}',1,1));E.check(s);assert.ok(!E.has(c,'hexproof'));
+ c.counterPutTurn=s.turn;o.counterPutTurn=s.turn;E.check(s);assert.ok(E.has(c,'hexproof'));assert.ok(!E.has(o,'hexproof'));
+ s.turn++;E.check(s);assert.ok(!E.has(c,'hexproof'));
+}
 console.log('deck-lab standard batch ok');
