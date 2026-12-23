@@ -4100,4 +4100,13 @@ for(const delirium of [false,true]){
  E.block(s,1,{});
  assert.deepEqual(s.blocks[atk.id],[wall.id]);
 }
+// Ghalta, Stampede Tyrant: put any number of creature cards from your hand onto the battlefield. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const a=put(s,0,creature('Ape','{4}',4,4),'hand'),b=put(s,0,creature('Bat','{1}',1,1),'hand'),c=put(s,0,creature('Cat','{2}',2,2),'hand');
+ const g=put(s,0,creature('Ghalta, Stampede Tyrant','{0}',12,12,'Trample\nWhen Ghalta enters, put any number of creature cards from your hand onto the battlefield.','Legendary Creature — Elder Dinosaur'),'hand');
+ E.cast(s,0,g.id,null);
+ for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='look')E.lookDone(s,0,[a.id,b.id,c.id]);else both(s);}
+ assert.ok([a,b,c].every(z=>x.field.includes(z)));
+}
 console.log('deck-lab standard batch ok');

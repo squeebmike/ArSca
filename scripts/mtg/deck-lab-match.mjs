@@ -1002,6 +1002,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^put CARDNAME on top of its owner['’]s library$/i.test(t))return {e:{t:'topSelf'}};
   if(m=/^you may put a land card from your hand onto the battlefield( tapped)?$/i.exec(t))
    return {e:{t:'putHand',kind:'land',n:1,tapped:!!m[1]}};
+  // Ghalta, Stampede Tyrant (2026-12-23): "any number" uses the up-to picker with a large cap.
+  if(/^put any number of creature cards from your hand onto the battlefield$/i.test(t))return {e:{t:'putHand',kind:'creature',n:99}};
   if(m=/^put up to (two|three) creature cards from your hand onto the battlefield$/i.exec(t))
    return {e:{t:'putHand',kind:'creature',n:num(m[1])}};
   if(m=/^its controller may draw up to (two|three) cards at the beginning of the next turn['’]s upkeep$/i.exec(t))return {e:{t:'ctlDo',e:{t:'delayDraw',n:num(m[1])}}};
