@@ -1698,6 +1698,9 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Don & Leo, Problem Solvers (2026-12-23).
+  if(/^Exile up to one target artifact you control and up to one target creature you control\. Then return them to the battlefield under their owners['’] control\.?$/i.test(text))
+   return {target:['?perm-own:artifact','?creature-own'],effects:[{t:'blink',tapped:false,slot:0},{t:'blink',tapped:false,slot:1}]};
   // Gone Fishing (Lake-town Mariners) (2026-12-23).
   {const gf=/^Exile (two|up to two) target (creatures and\/or lands|creatures) you control, then return them to the battlefield under their owner['’]s control\.?$/i.exec(text);
    if(gf){const spec=gf[2]==='creatures'?'creature-own':'perm-own:creature,land',opt=/up to/i.test(gf[1])?'?':'';

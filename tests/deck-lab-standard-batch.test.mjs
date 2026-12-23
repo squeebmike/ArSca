@@ -4127,4 +4127,13 @@ for(const delirium of [false,true]){
  const b2=x.field.find(c=>c.name==='Bear'),l2=x.field.find(c=>c.name==='Forest');
  assert.ok(b2&&!b2.tapped&&l2&&!l2.tapped);
 }
+// Don & Leo, Problem Solvers: end step blinks up to one artifact and up to one creature you control. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Don & Leo, Problem Solvers','{5}',4,4,"Vigilance\nAt the beginning of your end step, exile up to one target artifact you control and up to one target creature you control. Then return them to the battlefield under their owners' control.",'Legendary Creature — Mutant Ninja Turtle'));
+ const gizmo=put(s,0,{name:'Gizmo',type_line:'Artifact',mana_cost:'{1}',oracle_text:''}),bear=put(s,0,creature('Bear','{1}',2,2));gizmo.tapped=true;bear.tapped=true;
+ for(let k=0;k<80&&s.turn===1;k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(gizmo.id)?gizmo.id:bear.id);else if(s.phase==='attack')E.attack(s,0,[]);else both(s);}
+ const g2=x.field.find(c=>c.name==='Gizmo'),b2=x.field.find(c=>c.name==='Bear');
+ assert.ok(g2&&g2.id!==gizmo.id||g2&&!g2.tapped);assert.ok(b2&&!b2.tapped);
+}
 console.log('deck-lab standard batch ok');
