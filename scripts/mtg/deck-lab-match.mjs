@@ -2643,6 +2643,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Hidetsugu's Second Rite: "If target player has exactly 10 life, CARDNAME deals 10 damage to that player." (2026-12-23)
   {const hr=/^If target player has exactly (\d+) life, CARDNAME deals (\d+) damage to that player\.?$/i.exec(text);
    if(hr)return {target:'player',effects:[{t:'ifTargetLife',n:Number(hr[1]),then:[{t:'damage',n:Number(hr[2])}]}]};}
+  // Tendril of the Mycotyrant: "Put seven +1/+1 counters on target noncreature land you control. It becomes a 0/0 Fungus creature with haste. It's still a land." (2026-12-23)
+  {const tm=/^Put (a|one|two|three|four|five|six|seven|eight|\d+) \+1\/\+1 counters? on target (noncreature )?land you control\. It becomes a 0\/0 ([A-Z][a-z]+) creature with haste\. It['’]s still a land\.?$/.exec(text);
+   if(tm)return {target:tm[2]?permanentTarget('noncreature land you control'):'perm-own:land',effects:[{t:'counters',n:num(tm[1])},{t:'animateLand',p:0,q:0,type:tm[3],colors:[],kw:['haste'],targeted:true,persistent:true}]};}
   // Possessed Goat: "Put three +1/+1 counters on CARDNAME and it becomes a black Demon in addition to its other colors and types." (2026-12-23)
   {const pg=/^(Put (?:a|an|one|two|three|four|five|\d+) \+1\/\+1 counters? on CARDNAME) and it becomes an? (white|blue|black|red|green) ([A-Z][a-z]+) in addition to its other colors and types\.?$/i.exec(text),r=pg&&effects(pg[1]+'.');
    if(r&&!r.target&&r.effects.length===1)return {target:null,effects:[r.effects[0],{t:'gainSubtype',self:true,types:[pg[3]],addColor:COLOR_OF[pg[2].toLowerCase()]}]};}

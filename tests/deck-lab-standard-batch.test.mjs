@@ -2427,4 +2427,11 @@ for(const left of [false,true]){
  const sp=put(s,0,fa,'hand');E.cast(s,0,sp.id,ogre.id);while(s.stack.length)both(s);
  assert.ok(y.exile.includes(gear),'equipment exiled');assert.ok(y.exile.some(c=>c.name==='Ogre')&&!y.graveyard.some(c=>c.name==='Ogre'),'creature exiled');
 }
+// Tendril of the Mycotyrant: a land gets seven counters and stays a 0/0 Fungus creature with haste. (2026-12-23)
+{
+ const tm=creature('Tendril Test','{0}',2,2,"{0}: Put seven +1/+1 counters on target noncreature land you control. It becomes a 0/0 Fungus creature with haste. It's still a land.");auto(tm);
+ const s=table(),src=put(s,0,tm),land=put(s,0,{name:'Forest',type_line:'Basic Land — Forest',mana_cost:'',oracle_text:'({T}: Add {G}.)'});
+ E.activate(s,0,src.id,0,land.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(land),7);assert.ok(E.has(land,'haste'));s.turn++;assert.equal(E.pw(land),7);
+}
 console.log('deck-lab standard batch ok');
