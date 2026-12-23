@@ -6583,6 +6583,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(!extra.tapCounter&&(m=/^\{T\}: Add one mana of any color\. Put an? ([a-z+\/0-9-]+) counter on CARDNAME\.$/.exec(line))){ANY_COLOR.forEach(k=>mana.add(k));extra.tapCounter=m[1];continue;}
     const add=manaLine(line);if(add){add.forEach(x=>mana.add(x));continue;}
     if(!filter&&(m=/^\{(\d)\}, \{T\}: Add one mana of any color\.$/.exec(line))){filter='{'+m[1]+'}';continue;}
+    // Foraging Wickermaw (2026-12-23). Approximation: works like a {1} filter that taps it (once a turn); the color change is not tracked.
+    if(!filter&&(m=/^\{(\d)\}: Add one mana of any color\. CARDNAME becomes that color until end of turn\. Activate only once each turn\.$/.exec(line))){filter='{'+m[1]+'}';continue;}
     // Hydro-Channeler: "{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell." (2026-12-23)
     if(!filter&&(!out.spendOnly||out.spendOnly==='cardtype:Instant|Sorcery')&&(m=/^\{(\d)\}, \{T\}: Add one mana of any color\. Spend this mana only to cast an instant or sorcery spell\.$/.exec(line))){filter='{'+m[1]+'}';for(const k of out.spendCols||[])mana.add(k);out.spendOnly='cardtype:Instant|Sorcery';out.spendCols=[...new Set([...(out.spendCols||[]),...ANY_COLOR])];continue;}
     const output=unitsLine(line);if(output&&!units){units=output;output.forEach(([k])=>mana.add(k));continue;}

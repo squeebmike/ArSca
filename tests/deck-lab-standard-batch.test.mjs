@@ -4161,4 +4161,13 @@ for(const delirium of [false,true]){
  E.activate(s,0,fd.id,idx,stunned.id);while(s.stack.length)both(s);
  assert.ok(!x.field.includes(fd)&&x.library.includes(fd));assert.ok(!y.field.includes(stunned)&&y.library.includes(stunned));
 }
+// Foraging Wickermaw: {1}: add one mana of any color (once a turn). (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Foraging Wickermaw','{2}',1,3,'When this creature enters, surveil 1.\n{1}: Add one mana of any color. This creature becomes that color until end of turn. Activate only once each turn.','Artifact Creature — Scarecrow'));
+ put(s,0,forest);
+ const sp=put(s,0,{name:'Splash',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'You gain 1 life.'},'hand'),life=x.life;
+ E.cast(s,0,sp.id,null);while(s.stack.length)both(s);
+ assert.equal(x.life,life+1);
+}
 console.log('deck-lab standard batch ok');
