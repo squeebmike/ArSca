@@ -3465,4 +3465,12 @@ for(const alone of [true,false]){
  assert.equal(x.field.filter(c=>c.name==='A'||c.name==='B').length,0);
  assert.equal(town.counters?.['+1/+1']||0,1);
 }
+// Panther Pounce: investigate, then pump, give flying and untap the target. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const cat=put(s,0,creature('Cat','{1}',2,2),'field',{tapped:true});
+ const spell=put(s,0,{name:'Panther Pounce',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target player investigates. Target creature gets +1/+0 and gains flying until end of turn. Untap it.'},'hand');
+ E.cast(s,0,spell.id,cat.id);while(s.stack.length)both(s);
+ assert.ok(x.field.some(c=>/Clue/.test(c.name)));assert.equal(E.pw(cat),3);assert.ok(E.has(cat,'flying'));assert.ok(!cat.tapped);
+}
 console.log('deck-lab standard batch ok');

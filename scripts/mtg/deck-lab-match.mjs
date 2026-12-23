@@ -1680,6 +1680,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const rm=/^For each creature your opponents control, create an? (\w+) Role token attached to that creature\.?$/i.exec(text);if(rm)return {target:null,effects:[{t:'roleEachOpp',role:rm[1][0].toUpperCase()+rm[1].slice(1).toLowerCase()}]};}
   // Renet, Temporal Apprentice (2026-12-23).
   if(/^return each other nonland permanent that entered this turn to its owner['’]s hand\.?$/i.test(text))return {target:null,effects:[{t:'bounceEnteredTurn'}]};
+  // Panther Pounce: the caster is the player who investigates (2026-12-23).
+  if(/^Target player investigates\. (Target creature .+)$/.test(text))return effects(text.replace(/^Target player investigates\. /,'Investigate. '));
   // Run Away Together: in a two-player game the two creatures are yours and an opponent's (2026-12-23).
   if(/^Choose two target creatures controlled by different players\. Return those creatures to their owners['’] hands\.?$/i.test(text))
    return effects("Return target creature you control to its owner's hand. Return target creature an opponent controls to its owner's hand.");
