@@ -3214,6 +3214,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // "Surveil 1. If CARDNAME's power is 4 or greater, instead draw a card." reads as If/Otherwise (2026-12-16).
   {const instead=/^([^.]+\.) If ([^,.]+), instead ([^.]+\.)$/.exec(text);
    if(instead&&!/^If /i.test(instead[1])&&readCondition(instead[2])){const r=effects('If '+instead[2]+', '+instead[3]+' Otherwise, '+instead[1][0].toLowerCase()+instead[1].slice(1));if(r)return r;}}
+  // HYDRA Troopers: "X if COND. Otherwise, Y." reads as If/Otherwise (2026-12-23).
+  {const post=/^([A-Za-z][^.]*?) if ([^,.]+)\. Otherwise, (.+)$/.exec(text);
+   if(post&&!/\bif\b/i.test(post[1])&&readCondition(post[2])){const r=effects('If '+post[2]+', '+post[1][0].toLowerCase()+post[1].slice(1)+'. Otherwise, '+post[3]);if(r)return r;}}
   const branch=/^(.*?)If ([^,.]+), ([^.]+\.) Otherwise, (.+)$/.exec(text);
   if(branch){
    const cond=readCondition(branch[2]),yes=cond&&effects(branch[3]),no=cond&&effects(branch[4]);

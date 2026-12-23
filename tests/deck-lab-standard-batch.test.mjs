@@ -3643,4 +3643,15 @@ for(const big of [true,false]){
  E.cast(s,0,cc.id,'player1');while(s.stack.length)both(s);
  assert.equal(x.hand.length,hand-1+3);
 }
+// HYDRA Troopers: a tapped 2/1 Villain with two+ creature cards in your graveyard, otherwise mill two. (2026-12-23)
+for(const full of [true,false]){
+ const s=table(),x=s.players[0];
+ if(full){put(s,0,creature('Dead A','{1}',1,1),'graveyard');put(s,0,creature('Dead B','{1}',1,1),'graveyard');}
+ const gy=x.graveyard.length;
+ const h=put(s,0,creature('HYDRA Troopers','{0}',2,2,'When this creature enters, create a tapped 2/1 black Villain creature token with menace if there are two or more creature cards in your graveyard. Otherwise, mill two cards.','Creature — Human Soldier Villain'),'hand');
+ E.cast(s,0,h.id,null);while(s.stack.length)both(s);
+ const tok=x.field.find(c=>c.token);
+ assert.equal(!!tok,full);if(tok)assert.ok(tok.tapped&&E.has(tok,'menace'));
+ assert.equal(x.graveyard.length,gy+(full?0:2));
+}
 console.log('deck-lab standard batch ok');
