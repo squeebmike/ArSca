@@ -2910,4 +2910,16 @@ for(const left of [false,true]){
  const t1=JSON.stringify(E.support(sk));assert.ok(t1.includes('sacrificed-this-turn')&&t1.includes('sacrificedN'));
  const t2=JSON.stringify(E.support(ph));assert.ok(t2.includes('Egg')&&t2.includes('Dinosaur'));
 }
+// Territorial Witchstalker, Jenova, Inventive Wingsmith. (2026-12-23)
+{
+ const tw=creature('Witch Test','{0}',0,5,'Defender\nAt the beginning of combat on your turn, if you control a creature with power 4 or greater, this creature gets +1/+0 until end of turn and can attack this turn as though it didn\'t have defender.');auto(tw);
+ const jn=creature('Jenova Test','{0}',4,4,"At the beginning of combat on your turn, put a number of +1/+1 counters equal to Jenova Test's power on up to one other target creature. That creature becomes a Mutant in addition to its other types.",'Creature — Alien');auto(jn);
+ const iw=creature('Wingsmith Test','{0}',2,1,"At the beginning of your end step, if you haven't cast a spell from your hand this turn and this creature doesn't have a flying counter on it, put a flying counter on it.");auto(iw);
+ for(const c of [tw,jn,iw])assert.notEqual(E.support(c).kind,'manual',c.name);
+ const s=table(),x=s.players[0],w=put(s,0,tw),j=put(s,0,jn),pal=put(s,0,creature('Pal','{1}',1,1));w.sick=false;
+ s.phase='main1';s.priority=0;for(let i=0;i<6&&s.phase!=='attack';i++){if(s.pending)E.targetDone(s,0,pal.id);else both(s);}
+ while(s.stack.length||s.pending){if(s.pending)E.targetDone(s,0,pal.id);else both(s);}
+ assert.equal(pal.counters?.['+1/+1'],4);assert.ok(/Mutant/.test(pal.type_line)||E.support(pal)&&JSON.stringify(pal).includes('Mutant'));
+ assert.ok(E.has(w,'ignore-defender'));assert.equal(E.pw(w),1);E.attack(s,0,[w.id]);assert.ok(s.attackers.includes(w.id));
+}
 console.log('deck-lab standard batch ok');
