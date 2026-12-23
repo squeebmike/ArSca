@@ -4290,4 +4290,13 @@ for(const delirium of [false,true]){
  assert.ok(x.hand.includes(sorc));assert.equal(x.silencedTurn,s.turn);assert.equal(y.silencedTurn,s.turn);
  assert.ok(y.field.some(c=>/Treasure/.test(c.type_line)));
 }
+// Goblin Plate Mail: amass Goblins 1, then attach to the amassed Army. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<2;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ const gm=put(s,0,{name:'Goblin Plate Mail',type_line:'Artifact — Equipment',mana_cost:'{1}{B}',oracle_text:'When this Equipment enters, amass Goblins 1, then attach this Equipment to the amassed Army. (To amass Goblins 1, put a +1/+1 counter on an Army you control. It\'s also a Goblin. If you don\'t control an Army, create a 0/0 black Goblin Army creature token first.)\nEquipped creature gets +1/+0 and has menace.\nEquip {4}'},'hand');
+ E.cast(s,0,gm.id);while(s.stack.length)both(s);E.check(s);
+ const army=x.field.find(c=>/Army/.test(c.type_line||''));
+ assert.ok(army);assert.equal(gm.attachedTo,army.id);assert.equal(E.pw(army),2);assert.ok(E.has(army,'menace'));
+}
 console.log('deck-lab standard batch ok');

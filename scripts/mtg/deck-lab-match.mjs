@@ -1179,7 +1179,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^exile target card from an opponent['’]s graveyard$/i.test(t))return {e:{t:'exileCard'},target:'gy-opp-any'};
   if(/^put target card from your graveyard on the bottom of your library$/i.test(t))return {e:{t:'bottomCard'},target:'gy-own-any'};
   if(m=/^adapt (\d+)$/i.exec(t))return {e:{t:'adapt',n:Number(m[1])}};
-  if(m=/^amass (Zombies|Orcs|Phyrexians|Goblins) (\d+)$/i.exec(t))return {e:{t:'amass',n:Number(m[2]),type:cap(m[1].toLowerCase().replace(/s$/,''))}};
+  if(m=/^amass (Zombies|Orcs|Phyrexians|Goblins) (\d+)(, then attach CARDNAME to the amassed Army)?$/i.exec(t))return {e:{t:'amass',n:Number(m[2]),type:cap(m[1].toLowerCase().replace(/s$/,'')),...(m[3]?{attach:true}:{})}};
   if(m=/^(?:you may )?mill (a|one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards?$/i.exec(t))return {e:{t:'millSelf',n:num(m[1])}};
   if(/^(?:it|CARDNAME) connives$/i.test(t))return {e:{t:'connive'}};
   if(m=/^you may draw (a|one|two|\d+) cards?$/i.exec(t))return {e:{t:'draw',n:num(m[1])}};
@@ -11094,7 +11094,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(L.choice.t==='amass'){
    const c=onField(s,id);
-   if(c)amassArmy(s,p,c,L.choice);
+   if(c)amassArmy(s,p,c,L.choice,L.source);
    apply(s,p,L.source,L.rest,L.target);return;
   }
   if(L.choice.t==='chooseProtection'){
@@ -11325,10 +11325,13 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.animateVehicle&&/\bVehicle\b/.test(c.type_line||''))animateArtifact(s,c,{});
   if(e.departure)(s.departures||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),id:c.id,entry:c.entrySerial,...e.departure});
  }
- function amassArmy(s,p,army,e){
+ function amassArmy(s,p,army,e,src){
   if(!subtype(army,e.type))(army.amassTypes||=[]).push(e.type);
   if(e.n>0)addCounters(s,army,{'+1/+1':e.n});
   log(s,(p?who(s,p)+' amasses ':'You amass ')+e.type+'s '+e.n+'.');
+  // Goblin Plate Mail: "then attach CARDNAME to the amassed Army". (2026-12-23)
+  const gear=e.attach&&src&&onField(s,src.id);
+  if(gear&&isOn(s,army)&&!isCreature(gear)&&s.players[p].field.includes(gear))gear.attachedTo=army.id;
  }
  function uncounterable(s,item){
   return !item.ability&&(item.protectedSpell||s.players[item.controller]?.uncounterableTurn===s.turn||has(item.card,'uncounterable')||s.players[item.controller]?.field.some(f=>has(f,'uncounterable-mine')||support(f).uncounterableCreatures&&isCreature(item.card)||support(f).uncounterableSpells&&/\b(?:Instant|Sorcery)\b/.test(String(item.card?.type_line||'').split(' // ')[0]))||
@@ -13057,9 +13060,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!armies.length){
      const army=makeToken(s,p,{name:e.type+' Army',p:0,q:0,kw:[],color:'black'});
      army.type_line='Token Creature — '+e.type+' Army';x.field.push(army);entered(s,p,army);
-     amassArmy(s,p,army,e);
+     amassArmy(s,p,army,e,source);
     }else if(armies.length===1||s.mode==='bot'&&p===1){
-     amassArmy(s,p,armies.sort((a,b)=>pw(b)-pw(a))[0],e);
+     amassArmy(s,p,armies.sort((a,b)=>pw(b)-pw(a))[0],e,source);
     }else{
      s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose an Army',
       ids:armies.map(c=>c.id),choices:armies.map(c=>({id:c.id,label:c.name,card:c})),choice:e,
