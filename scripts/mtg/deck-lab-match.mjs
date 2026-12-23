@@ -3767,7 +3767,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  function eventEffects(body,subject=false){
   const measured=/\bthat (?:much|many)\b/i.test(body);
-  const text=measured?body.replace(/\bthat (?:much|many)\b/gi,String(COUNT)):body;
+  // "look at / reveal that many cards from the top of your library" reads like "the top N cards" (Symbiote Spider-Man, Gishath).
+  const text=(measured?body.replace(/\bthat (?:much|many)\b/gi,String(COUNT)):body).replace(new RegExp('^(look at|reveal) '+COUNT+' cards from the top of your library','i'),(_,v)=>v+' the top '+COUNT+' cards of your library');
   if(subject&&!/\btarget\b/i.test(text)){
    const pointer=/(?:it|that (?:creature|permanent))/i;
    const direct=/^(?:it|that (?:creature|permanent)) (?:gets|gains|has|can['’]t) /i.test(text)?
@@ -3803,6 +3804,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return hook({on:'blockEvent',attacks:true,r:{text:line,effects:[{t:'typeAttackDrain',types}]}});
    }
   // Generic "Whenever you gain life, <effect>." (2026-12-15)
+  // Explore triggers (Merfolk Cave-Diver, Nicanzil): a creature you control explores, optionally a land or nonland card. (2026-12-23)
+  if(m=/^Whenever a creature you control explores(?: an? (land|nonland) card)?, (.+\.)$/.exec(line)){
+   const r=effects(m[2]);
+   if(r&&!r.target)return hook({on:'playerEvent',event:'explore',scope:'own',...(m[1]?{land:m[1]}:{}),r:{...r,text:line}});
+  }
   if(m=/^Whenever you gain life, (.+\.) This ability triggers only once each turn\.$/.exec(line)){
    const r=effects(m[1]);
    if(r)return hook({on:'playerEvent',event:'gain',scope:'own',onceEachTurn:true,r:{...r,text:line}});
@@ -4093,6 +4099,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^When an? ([A-Z][a-z]+) you control enters(?: the battlefield)?, return CARDNAME to its owner['’]s hand\.$/.exec(line)){out.allyEnters=[{t:'bounceSelf'}];out.allyKind=m[1];return true;}
   if(m=/^Creature( tokens|s) you control have "\{T\}: Add one mana of any color\."$/.exec(line)){out.rite=m[1]===' tokens'?'tokens':true;return true;}
   if(m=/^(Creatures|Foods|Artifacts|Treasures|Clues) you control have "\{T\}: Add \{([WUBRGC])\}\."$/.exec(line)){(out.grantMana||=[]).push({type:m[1].slice(0,-1),col:m[2]});return true;}
+  // Rok-Tahk: Creatures you control have "{T}: Add {G}{G}." Each such creature taps for two mana of that color.
+  if(m=/^(Creatures|Artifacts) you control have "\{T\}: Add \{([WUBRGC])\}\{\2\}\."$/.exec(line)){(out.grantMana||=[]).push({type:m[1].slice(0,-1),col:m[2],n:2});return true;}
   if(m=/^Whenever one or more other creatures you control with power (\d+) or less enter(?: the battlefield)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&r.effects[0]?.t==='once'){out.allyEnters=r.effects;out.allyEntersMax=Number(m[1]);return true;}}
   if(m=/^Whenever a player casts an instant or sorcery spell, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target)return hook({on:'anyCast',kind:'instant-sorcery',effects:r.effects});}
   // "Whenever you cast a spell that's white, blue, black, or red, …" (2026-12-15)
@@ -7014,7 +7022,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function playerEvent(s,event,seat,value,extra={}){
   for(const [p,x] of s.players.entries())if(!x.eliminated)for(const {f,h} of hooksOf(x,'playerEvent')){
    if(h.event!==event||h.scope==='own'&&p!==seat||h.scope==='opp'&&p===seat||
-    h.second&&extra.nth!==2||!!h.batch!==!!extra.batch||h.first&&!extra.first||h.yourTurn&&s.active!==seat)continue;
+    h.second&&extra.nth!==2||!!h.batch!==!!extra.batch||h.land&&(h.land==='land')!==!!extra.land||h.first&&!extra.first||h.yourTurn&&s.active!==seat)continue;
    if(h.onceEachTurn){
     const seen=f.triggeredOnce||={};
     if(seen[h.r.text]===s.turn)continue;
@@ -7154,7 +7162,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   colored.sort((a,b)=>a.symbol.length-b.symbol.length);
   // Each source gives units of mana (most give one; Sol Ring gives {C}{C}, a bounce land {W}{U}).
-  const units=lands.flatMap(l=>{if(l.__pool)return [{id:l.id,cols:l.__pool,k:0,src:l}];const u=fbase(l)===null&&!only(l)&&manaColors(l).length&&(l.dynamicUnits||support(l).units);return u?u.map((c,k)=>({id:l.id,cols:c,k,src:l})):Array.from({length:l.dynamicMana??1},(_,k)=>({id:l.id,cols:cols.get(l.id),k,src:l}));});
+  const units=lands.flatMap(l=>{if(l.__pool)return [{id:l.id,cols:l.__pool,k:0,src:l}];const u=fbase(l)===null&&!only(l)&&manaColors(l).length&&(l.dynamicUnits||support(l).units||l.grantUnits);return u?u.map((c,k)=>({id:l.id,cols:c,k,src:l})):Array.from({length:l.dynamicMana??1},(_,k)=>({id:l.id,cols:cols.get(l.id),k,src:l}));});
   if(colored.length+generic>units.length)return null;
   const waterOnly=u=>bend&&!u.src.__pool&&canWaterbend(u.src)&&!u.cols.length&&!(convoke&&isCreature(u.src)||art(u.src));
   // Colored symbols go to units that make them; with dual lands a choice can be undone when a later symbol runs out.
@@ -8034,7 +8042,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(abilities.length)for(const c of x.field)if(isWalker(c))c.walkerGrants=abilities;
   }
   const globalLords=s.players.flatMap(x=>x.field.flatMap(c=>(support(c).lords||[]).filter(L=>L.all||L.opponents).map(L=>[c,L])));
-  for(const x of s.players){condCheck(x.field,x.graveyard);{const rites=x.field.map(f=>support(f).rite).filter(Boolean),rite=rites.includes(true);for(const c of x.field)c.rite=(rite||rites.includes('tokens')&&!!c.token||rites.some(r=>r.tribe&&subtype(c,r.tribe)))&&isCreature(c);}{const gm=x.field.flatMap(f=>support(f).grantMana||[]);for(const c of x.field){const cols=gm.filter(g=>g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)).map(g=>g.col);if(cols.length)c.grantCols=cols;else delete c.grantCols;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
+  for(const x of s.players){condCheck(x.field,x.graveyard);{const rites=x.field.map(f=>support(f).rite).filter(Boolean),rite=rites.includes(true);for(const c of x.field)c.rite=(rite||rites.includes('tokens')&&!!c.token||rites.some(r=>r.tribe&&subtype(c,r.tribe)))&&isCreature(c);}{const gm=x.field.flatMap(f=>support(f).grantMana||[]);for(const c of x.field){const hit=gm.filter(g=>g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)),cols=hit.map(g=>g.col),two=hit.find(g=>g.n>1);if(cols.length)c.grantCols=cols;else delete c.grantCols;if(two&&!manaColorsRaw(c).length)c.grantUnits=Array.from({length:two.n},()=>[two.col]);else delete c.grantUnits;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
    const emblemPower=(x.emblems||[]).reduce((sum,e)=>sum+(e.power||0),0),emblemToughness=(x.emblems||[]).reduce((sum,e)=>sum+(e.toughness||0),0);
    for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[])];
    for(const boost of c.attachmentBoosts||[]){p+=boost.p;q+=boost.q;}
@@ -12018,8 +12026,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const x=s.players[p],top=x.library[0],found=e.subject?onField(s,e.subject):e.targeted?t:onField(s,source.id);
     const me=e.entry==null||found?.entrySerial===e.entry?found:null,name=me?.name||source.name;
     if(!top){if(me)putCounters(me,{'+1/+1':1});continue;}
-    if(isLand(top)){x.hand.push(x.library.shift());log(s,name+' explores: '+top.name+' goes to '+(p?'its':'your')+' hand.');continue;}
-    if(me)putCounters(me,{'+1/+1':1});
+    if(isLand(top)){x.hand.push(x.library.shift());log(s,name+' explores: '+top.name+' goes to '+(p?'its':'your')+' hand.');playerEvent(s,'explore',p,1,{land:true});continue;}
+    if(me)putCounters(me,{'+1/+1':1});playerEvent(s,'explore',p,1,{land:false});
     log(s,name+' explores and reveals '+top.name+'.');
     look(s,p,{t:'explore',n:1},me||source,list.slice(i+1),allTargets);return;
    }

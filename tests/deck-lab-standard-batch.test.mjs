@@ -2991,4 +2991,38 @@ for(const left of [false,true]){
  const hx=creature('Half Test','{0}',1,1,'When Half Test enters, each opponent loses half their life, rounded up.');auto(hx);
  const s2=table(),z=s2.players[1];z.life=15;const h=put(s2,0,hx,'hand');E.cast(s2,0,h.id);while(s2.stack.length)both(s2);assert.equal(z.life,7);
 }
+// Rok-Tahk: each creature you control taps for {G}{G}.
+{
+ const s=table(),x=s.players[0];
+ const rok=put(s,0,{name:'Rok-Tahk, Budding Scientist',type_line:'Legendary Creature — Brikar Scientist',mana_cost:'{4}{G}{G}',cmc:6,power:'5',toughness:'5',oracle_text:'Creatures you control have "{T}: Add {G}{G}."\nWhen Rok-Tahk enters, create Murf, a legendary 0/1 green Ooze Slug creature token with indestructible.'});
+ auto(rok);const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const nudge=put(s,0,{name:'Nudge',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,nudge.id);both(s);
+ const spell=put(s,0,creature('Big Elf','{2}{G}{G}',4,4),'hand');
+ E.cast(s,0,spell.id);both(s);
+ assert.ok(x.field.some(c=>c.name==='Big Elf'),'two creatures pay four mana');
+ assert.ok(rok.tapped&&bear.tapped);
+}
+// "Look at that many cards from the top of your library" after combat damage (Symbiote Spider-Man's first ability). (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const spidey=put(s,0,creature('Look Striker','{2}{U}',3,3,'Whenever CARDNAME deals combat damage to a player, look at that many cards from the top of your library. Put one of them into your hand and the rest into your graveyard.'));
+ auto(spidey);const lib=x.library.length,gy=x.graveyard.length,hand=x.hand.length;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[spidey.id]);
+ for(let k=0;k<12&&!['main2','end'].includes(s.phase);k++){if(s.pending)E.lookDone(s,s.pending.player??0,[s.pending.ids?.[0]??s.pending.cards?.[0]?.id].filter(Boolean));else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ assert.equal(s.players[1].life,17);assert.equal(x.library.length,lib-3,'looked at three');assert.equal(x.hand.length,hand+1);assert.equal(x.graveyard.length,gy+2);
+}
+// Explore triggers: Merfolk Cave-Diver pumps on any explore; Nicanzil reacts to land vs nonland. (2026-12-23)
+for(const topLand of [true,false]){
+ const s=table(),x=s.players[0];
+ const diver=put(s,0,creature('Merfolk Cave-Diver','{3}{U}',3,3,"Whenever a creature you control explores, this creature gets +1/+0 until end of turn and can't be blocked this turn.",'Creature — Merfolk Scout'));
+ const nic=put(s,0,{name:'Nicanzil, Current Conductor',type_line:'Legendary Creature — Merfolk Scout',mana_cost:'{G}{U}',cmc:2,power:'2',toughness:'3',oracle_text:'Whenever a creature you control explores a land card, you may put a land card from your hand onto the battlefield tapped.\nWhenever a creature you control explores a nonland card, put a +1/+1 counter on Nicanzil.'});
+ auto(diver);auto(nic);
+ x.library.unshift(topLand?{...forest,id:'top1',owner:0}:{...creature('Top Elf','{G}',1,1),id:'top1',owner:0});
+ const handLand=put(s,0,forest,'hand');
+ const scout=put(s,0,creature('Scout','{0}',1,1,'When CARDNAME enters, it explores.','Creature — Merfolk Scout'),'hand');
+ E.cast(s,0,scout.id);for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(handLand.id)?[handLand.id]:[]);else both(s);}
+ assert.equal(E.pw(diver),4,'Cave-Diver +1/+0');
+ if(topLand)assert.ok(x.field.some(c=>c.id===handLand.id&&c.tapped),'Nicanzil puts a land in tapped');
+ else{assert.equal(nic.counters?.['+1/+1'],1);assert.ok(x.hand.some(c=>c.id===handLand.id));}
+}
 console.log('deck-lab standard batch ok');
