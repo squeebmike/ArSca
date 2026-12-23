@@ -6528,6 +6528,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
       // Wild Growth, Fertile Ground, Utopia Sprawl (2026-12-21).
       const boost=/^Whenever enchanted (?:land|Forest) is tapped for mana, its controller adds an additional ((?:\{[WUBRGC]\})+|one mana of any color|one mana of the chosen color)\.$/.exec(line);
       if(boost){landBoost=boost[1].startsWith('{')?[...boost[1].matchAll(/\{(.)\}/g)].map(x=>[x[1]]):/chosen/.test(boost[1])?[['*chosen']]:[[...ANY_COLOR]];continue;}
+      // New Horizons: the land taps for two mana of any one color (base becomes any color, plus one more) (2026-12-23).
+      if(/^Enchanted land has "\{T\}: Add two mana of any one color\."$/.test(line)){landBoost=[['*anybase'],[...ANY_COLOR]];continue;}
       if(/^As CARDNAME enters(?: the battlefield)?, choose a color\.$/.test(line)){auraChoose=true;continue;}
      }
      if(aura){
@@ -8184,7 +8186,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // Mana Auras on lands: the land makes one more unit of mana (Wild Growth, Utopia Sprawl).
   {const boosts=new Map();for(const x of s.players)for(const a of x.field){const b=support(a).landBoost;if(b&&a.attachedTo)boosts.set(a.attachedTo,[...(boosts.get(a.attachedTo)||[]),...b.map(u=>u[0]==='*chosen'?(a.chosenColor?[a.chosenColor]:null):u).filter(Boolean)]);}
    for(const x of s.players){const extra=hooksOf(x,'landManaExtra').map(({h})=>[h.unit]);if(extra.length)for(const l of x.field)if(isLand(l))boosts.set(l.id,[...(boosts.get(l.id)||[]),...extra]);}
-   for(const l of field){if(!isLand(l))continue;const extra=boosts.get(l.id);if(extra?.length&&manaColors(l).length){delete l.dynamicUnits;const base=support(l).units||[manaColors(l)];l.dynamicUnits=[...base,...extra];l.boostedUnits=true;}else if(l.boostedUnits){delete l.dynamicUnits;delete l.boostedUnits;}}}
+   for(const l of field){if(!isLand(l))continue;const extra=boosts.get(l.id);if(extra?.length&&manaColors(l).length){delete l.dynamicUnits;const anyBase=extra.some(u=>u[0]==='*anybase');const base=anyBase?[[...ANY_COLOR]]:support(l).units||[manaColors(l)];l.dynamicUnits=[...base,...extra.filter(u=>u[0]!=='*anybase')];l.boostedUnits=true;}else if(l.boostedUnits){delete l.dynamicUnits;delete l.boostedUnits;}}}
   for(const [p,player] of s.players.entries()){
    updateDevotion(player.field);
    const bonus=player.field.filter(c=>{const cond=support(c).conditionalLand;return cond&&meetsCondition(s,p,c,cond);}).length;

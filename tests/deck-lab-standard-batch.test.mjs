@@ -3674,4 +3674,12 @@ for(const walker of [false,true]){
  assert.equal(x.field.filter(c=>c.token&&/Thopter/.test(c.name)).length,2);
  assert.equal(y.life,ly-3);assert.equal(x.life,lx+3);
 }
+// New Horizons: the enchanted Forest taps for two mana of any one color. (2026-12-23)
+{
+ const s=table();
+ const f=put(s,0,{...forest});
+ E.check(s);assert(!E.payment(s.players[0],'{U}{U}'),'a Forest alone cannot pay {U}{U}');
+ put(s,0,{name:'New Horizons',type_line:'Enchantment — Aura',mana_cost:'{2}{G}',oracle_text:'Enchant land\nWhen this Aura enters, put a +1/+1 counter on target creature you control.\nEnchanted land has "{T}: Add two mana of any one color."'},'field',{attachedTo:f.id});
+ E.check(s);assert.deepEqual(E.payment(s.players[0],'{U}{U}'),[f.id],'Forest with New Horizons pays {U}{U}');
+}
 console.log('deck-lab standard batch ok');
