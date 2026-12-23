@@ -1886,9 +1886,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(base?.e.t==='pump'&&typeof base.target==='string'&&kw&&(!grant[7]||also&&!also.target))return {target:base.target,effects:[{...base.e,kw:[...base.e.kw,...kw]},
      {t:'grantDeathReturn',tapped:!!grant[5],counter:!!grant[6],...(grant[8]?{suspect:true}:{})},...(also?[{t:'trackDeath',reward:{...also,text:grant[7]}}]:[])]};}}
   // Trash the Town: a creature gains "Whenever this creature deals combat damage to a player, X." until end of turn (2026-12-23).
-  {const hit=/^(?:Until end of turn, )?((?:another )?target creature(?: you control)?) gains ["“]Whenever (?:this creature|CARDNAME) deals combat damage to a player, ([^"”]+?)\.?["”](?: until end of turn)?\.?$/i.exec(text);
-   if(hit){const base=effect(hit[1]+' gets +0/+0 until end of turn'),reward=effects(hit[2][0].toUpperCase()+hit[2].slice(1)+'.');
-    if(base?.e.t==='pump'&&typeof base.target==='string'&&reward&&!reward.target)return {target:base.target,effects:[{t:'grantTempHit',reward:{effects:reward.effects,text:hit[2]}}]};}}
+  // Herd Heirloom: also "gets +N/+N and" / "gains KW and" before the quoted ability.
+  {const hit=/^(?:Until end of turn, )?((?:another )?target (?:attacking )?creature(?: you control)?(?: with power \d+ or greater)?) (?:gets ([+-]\d+)\/([+-]\d+) and )?gains (?:([a-z ]+?) and )?["“]Whenever (?:this creature|CARDNAME) deals combat damage to a player, ([^"”]+?)\.?["”](?: until end of turn)?\.?$/i.exec(text);
+   if(hit){const base=effect(hit[1]+' gets '+(hit[2]||'+0')+'/'+(hit[3]||'+0')+' until end of turn'),kw=hit[4]?kwList(hit[4]):[],reward=effects(hit[5][0].toUpperCase()+hit[5].slice(1)+'.');
+    if(base?.e.t==='pump'&&typeof base.target==='string'&&kw&&reward&&!reward.target)return {target:base.target,effects:[...(hit[2]||kw.length?[{...base.e,kw:[...base.e.kw,...kw]}]:[]),{t:'grantTempHit',reward:{effects:reward.effects,text:hit[5]}}]};}}
   // The Pride of Hull Clade: "...gets +1/+0, gains "Whenever this creature deals combat damage to a player, X," and can attack as though it didn't have defender." (2026-12-23)
   {const hc=/^Until end of turn, (target creature(?: you control)?) gets ([+-]\d+)\/([+-]\d+), gains ["“]Whenever (?:this creature|CARDNAME) deals combat damage to a player, ([^"”]+?),?["”] and can attack as though it didn['’]t have defender\.$/i.exec(text);
    if(hc){const base=effect(hc[1]+' gets '+hc[2]+'/'+hc[3]+' until end of turn'),reward=effects(hc[4].replace(/\bits (power|toughness)\b/,"CARDNAME's $1").replace(/^./,x=>x.toUpperCase())+'.');

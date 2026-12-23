@@ -3803,4 +3803,18 @@ for(const lessons of [false,true]){
  for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(x.hand.length,hand+4,'drew four');
 }
+// Herd Heirloom: a power-4 creature gains trample and "deals combat damage to a player, draw a card" for the turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const big=put(s,0,creature('Big','{4}',4,4));
+ const hh=put(s,0,{name:'Herd Heirloom',type_line:'Artifact',mana_cost:'{1}{G}',oracle_text:'{T}: Add one mana of any color. Spend this mana only to cast a creature spell.\n{T}: Until end of turn, target creature you control with power 4 or greater gains trample and "Whenever this creature deals combat damage to a player, draw a card."'});
+ E.check(s);const idx=E.support(hh).abilities?.findIndex?.(a=>/trample/.test(a.text||''));
+ E.activate(s,0,hh.id,idx>=0?idx:0,big.id);
+ for(let k=0;k<6&&(s.pending||s.stack.length);k++){if(s.pending?.kind==='target')E.targetDone(s,0,big.id);else both(s);}
+ assert.ok(E.has(big,'trample'));
+ const hand=x.hand.length;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[big.id]);
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(x.hand.length,hand+1,'drew one');
+}
 console.log('deck-lab standard batch ok');
