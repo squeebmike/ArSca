@@ -1724,6 +1724,9 @@ export function createDeckLabServerEngine(){
   if(/^Destroy up to one target artifact, up to one target creature, and up to one target land\.?$/i.test(text))
    return {target:['?perm:artifact','?creature','?perm:land'],effects:[{t:'destroy',slot:0},{t:'destroy',slot:1},{t:'destroy',slot:2}]};
   // Trade the Helm (2026-12-23). Approximation: your permanent goes to the next living opponent (the other player in 2-player games).
+  // Shifting Grift (2026-12-23): any two of the type, whoever controls them.
+  {const ex=/^Exchange control of two target (creatures|artifacts|enchantments)\.?$/i.exec(text);
+   if(ex){const k=ex[1].toLowerCase()==='creatures'?'creature':'perm:'+ex[1].toLowerCase().slice(0,-1);return {target:[k,k],effects:[{t:'exchange'}]};}}
   {const ex=/^Exchange control of target (.+?) you control and target (.+?) an opponent controls\.?$/i.exec(text);
    if(ex){const a=permanentTarget(ex[1]+' you control'),b=permanentTarget(ex[2]+' an opponent controls');
     if(a&&b)return {target:[a,b],effects:[{t:'donate',slot:0},{t:'controlUntilEnd',permanent:true,slot:1}]};}}
@@ -13759,6 +13762,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
    }
    // Harmless Offering: "Target opponent gains control of target permanent you control." Approximation: the next living opponent. (2026-12-23)
+   else if(e.t==='exchange'){
+    const [a,b]=(Array.isArray(allTargets)?allTargets:[]).map(id=>onField(s,id));
+    const ctl=c=>s.players.findIndex(x=>x.field.includes(c));
+    if(a&&b&&a!==b){const ca=ctl(a),cb=ctl(b);
+     if(ca>=0&&cb>=0&&ca!==cb){a.controlPermanent={player:cb,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};b.controlPermanent={player:ca,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};reconcileControl(s);log(s,a.name+' and '+b.name+' trade controllers.');}}
+   }
    else if(e.t==='donate'&&t&&isOn(s,t)){
     let q=p;for(let i=1;i<s.players.length;i++){const k=(p+i)%s.players.length;if(!s.players[k].eliminated){q=k;break;}}
     if(q!==p){t.controlPermanent={player:q,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};reconcileControl(s);}

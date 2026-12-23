@@ -4200,4 +4200,13 @@ for(const delirium of [false,true]){
  E.activate(s,0,ro.id,idx,small.id);while(s.stack.length)both(s);
  assert.ok(small.tapped);assert.ok(!big.tapped);
 }
+// Shifting Grift: exchange control of two target creatures. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<4;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+ const mine=put(s,0,creature('Mine','{1}',1,1)),theirs=put(s,1,creature('Theirs','{5}',5,5));
+ const g=put(s,0,{name:'Shifting Grift',type_line:'Sorcery',mana_cost:'{U}{U}',oracle_text:'Spree\n+ {2} — Exchange control of two target creatures.\n+ {1} — Exchange control of two target artifacts.\n+ {1} — Exchange control of two target enchantments.'},'hand');
+ E.cast(s,0,g.id,[mine.id,theirs.id],null,{mode:[0]});while(s.stack.length)both(s);
+ assert.ok(x.field.includes(theirs));assert.ok(y.field.includes(mine));
+}
 console.log('deck-lab standard batch ok');
