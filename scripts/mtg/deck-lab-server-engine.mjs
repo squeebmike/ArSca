@@ -890,8 +890,8 @@ export function createDeckLabServerEngine(){
   if(m=/^target opponent loses half their life, rounded (up|down)$/i.exec(t))
    return {target:'opponent',e:{t:'drain',who:'target',half:m[1].toLowerCase()}};
   if(/^target player mills half their library, rounded down$/i.test(t))return {e:{t:'millHalf'},target:'player'};
-  if(m=/^return (up to one )?target (creature|artifact|enchantment|permanent|nonland permanent) card with mana value (\d+) or less from your graveyard to (your hand|the battlefield)( tapped)?$/i.exec(t)){
-   const kinds={permanent:'perm','nonland permanent':'nonlandperm'},type=m[2].toLowerCase();
+  if(m=/^return (up to one )?target (creature|artifact|enchantment|permanent|nonland permanent) card with mana value (\d+|CARDPOWER) or less from your graveyard to (your hand|the battlefield)( tapped)?$/i.exec(t)){
+   const kinds={permanent:'perm','nonland permanent':'nonlandperm'},type=m[2].toLowerCase();if(m[3]==='CARDPOWER')m[3]='pow';
    return {e:{t:m[4].toLowerCase()==='your hand'?'regrow':'reanimate',tapped:!!m[5]},
     target:'gy-own-'+(kinds[type]||type)+':mv<='+m[3],optional:!!m[1]};
   }
@@ -4540,6 +4540,9 @@ export function createDeckLabServerEngine(){
    const r=eventEffects(m[2]||m[3]);
    if(r&&!r.target)return hook({on:'oppNoncombat',own:!!m[3],batch:/one or more/.test(m[1]||''),r:{...r,text:line}});
   }
+  // Spider-Slayer: "Whenever CARDNAME deals damage to a Spider, destroy that creature." (2026-12-23)
+  if(m=/^Whenever CARDNAME deals (combat )?damage to an? ((?!Player\b|Opponent\b)[A-Z][a-z]+), destroy that creature\.$/.exec(line))
+   return hook({on:'dealtDamage',combat:!!m[1],kind:'a creature',sub:m[2],r:{target:null,effects:[{t:'destroy',eventSubject:true,eventAmount:false}],text:line}});
   if(m=/^Whenever CARDNAME deals (combat )?damage to (a creature|a player|an opponent), (.+)$/.exec(line)){
    const r=eventEffects(m[3].replace(/^that player /i,'That player ').replace(m[2]==='a creature'?/^$/:/ counters on it\.$/,' counters on CARDNAME.'),m[2]==='a creature');
    if(r)return hook({on:'dealtDamage',combat:!!m[1],kind:m[2],r:{...r,text:line}});
@@ -4961,6 +4964,10 @@ export function createDeckLabServerEngine(){
   text=text.replace(/put a number of \+1\/\+1 counters equal to CARDNAME['’]s power on (up to one other target creature)\./g,"put X +1/+1 counters on $1, where X is CARDNAME's power.");
   // Inventive Wingsmith: "... and CARDNAME doesn't have a flying counter on it, put a flying counter on it." (2026-12-23)
   text=text.replace(/^(At the beginning of your end step, if you haven['’]t cast a spell from your hand this turn) and CARDNAME doesn['’]t have a flying counter on it, put a flying counter on it\.$/m,'$1, put a flying counter on CARDNAME.');
+  // Collision Course: "the number of permanents you control that are creatures and/or Vehicles" (2026-12-23)
+  text=text.replace(/the number of permanents you control that are creatures and\/or Vehicles/g,'the number of creatures and/or Vehicles you control');
+  // Alesha: "return target creature card with mana value less than or equal to CARDNAME's power from your graveyard to the battlefield" (2026-12-23)
+  text=text.replace(/^(Raid — )?(At the beginning of your end step, if you attacked this turn), return target creature card with mana value less than or equal to CARDNAME['’]s power from your graveyard to the battlefield\.$/m,'$2, return target creature card with mana value CARDPOWER or less from your graveyard to the battlefield.');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)
@@ -8457,7 +8464,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='gy-own-other-creature')return targetsOfKind(s,p,c,'gy-own-creature').filter(id=>id!==(c.source||c.id));
   if(kind==='gy-own-spirit')return s.players[p].graveyard.filter(c=>subtype(c,'Spirit')).map(c=>c.id);
   if(kind.startsWith('gy-')&&kind.includes(':mv<=')){
-   const [base,mv]=kind.split(':mv<='),limit=targetBound(s,p,c,Number(mv));
+   const [base,mv]=kind.split(':mv<='),limit=mv==='pow'?pw(targetingSource):targetBound(s,p,c,Number(mv));
    return targetsOfKind(s,p,c,base).filter(id=>evidenceManaValue(inGy(s,id).c)<=limit);
   }
   if(kind.startsWith('gy-spec:')){
@@ -8994,7 +9001,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(seat>=0)for(const h of prof.hooks||[])if(h.on==='damageToPlayer'&&(!h.opponent||p!==seat)&&(!h.combat||combat))
     (s.tapTriggers||=[]).push({p,source:c,r:{...h.r,thatPlayer:seat}});
    for(const [i,h] of (prof.hooks||[]).entries())if(h.on==='dealtDamage'&&(!h.combat||combat)&&
-    (h.kind==='a creature'?target.id&&isCreature(target):seat>=0&&(h.kind!=='an opponent'||p!==seat)))
+    (h.kind==='a creature'?target.id&&isCreature(target)&&(!h.sub||subtype(target,h.sub)):seat>=0&&(h.kind!=='an opponent'||p!==seat)))
      damageTrigger(s,p,c,'dealt-'+i,n,h.r,h.kind==='a creature'?target:null,seat<0?null:seat);
    if(prof.damageLife||has(c,'damage-gain'))damageTrigger(s,p,c,'gain',n);
    for(const [seat,x] of s.players.entries())for(const aura of x.field)

@@ -2922,4 +2922,23 @@ for(const left of [false,true]){
  assert.equal(pal.counters?.['+1/+1'],4);assert.ok(/Mutant/.test(pal.type_line)||E.support(pal)&&JSON.stringify(pal).includes('Mutant'));
  assert.ok(E.has(w,'ignore-defender'));assert.equal(E.pw(w),1);E.attack(s,0,[w.id]);assert.ok(s.attackers.includes(w.id));
 }
+// Spider-Slayer: damage to a Spider destroys it; Collision Course counts creatures and Vehicles. (2026-12-23)
+{
+ const ss=creature('Slayer Test','{0}',1,3,'Whenever Slayer Test deals damage to a Spider, destroy that creature.');auto(ss);
+ const s=table(),sl=put(s,0,ss);sl.sick=false;const sp=put(s,1,creature('Big Spider','{1}',1,6,'Reach','Creature — Spider'));
+ s.phase='attack';E.attack(s,0,[sl.id]);for(let i=0;i<4&&s.phase!=='block';i++)both(s);E.block(s,1,{[sl.id]:[sp.id]});
+ for(let i=0;i<12&&s.players[1].field.includes(sp);i++)both(s);assert.ok(!s.players[1].field.includes(sp));
+ const s2=table(),bl=put(s2,0,ss),bear=put(s2,1,creature('Bear','{1}',1,6));bl.sick=false;s2.phase='attack';E.attack(s2,0,[bl.id]);for(let i=0;i<4&&s2.phase!=='block';i++)both(s2);E.block(s2,1,{[bl.id]:[bear.id]});
+ for(let i=0;i<12&&s2.phase!=='main2';i++)both(s2);assert.ok(s2.players[1].field.includes(bear));
+ const cc={name:'Course Test',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Choose one —\n• Course Test deals X damage to target creature, where X is the number of permanents you control that are creatures and/or Vehicles.\n• Destroy target artifact.'};auto(cc);
+ assert.notEqual(E.support(cc).kind,'manual');
+}
+// Alesha: raid end step reanimates a creature with mana value up to her power. (2026-12-23)
+{
+ const al=creature('Alesha Test','{0}',3,2,"First strike\nWhenever Alesha Test attacks, put a +1/+1 counter on it.\nRaid — At the beginning of your end step, if you attacked this turn, return target creature card with mana value less than or equal to Alesha Test's power from your graveyard to the battlefield.");auto(al);
+ const s=table(),x=s.players[0],a=put(s,0,al);a.sick=false;const small=put(s,0,{...creature('Four Drop','{4}',4,4),cmc:4},'graveyard'),big=put(s,0,{...creature('Five Drop','{5}',5,5),cmc:5},'graveyard');
+ s.phase='attack';E.attack(s,0,[a.id]);while(s.stack.length)both(s);assert.equal(E.pw(a),4);
+ for(let i=0;i<30&&!x.field.includes(small)&&!x.field.includes(big);i++){if(s.pending){const ids=s.pending.options||s.pending.targets||[];assert.ok(!JSON.stringify(ids).includes(big.id));E.targetDone(s,0,small.id);}else if(s.phase==='block')E.block(s,1,{});else if(s.phase==='attack'){console.log(s.priority,s.attackers,s.log.slice(-3));break;}else both(s);}
+ assert.ok(x.field.includes(small));assert.ok(!x.field.includes(big));
+}
 console.log('deck-lab standard batch ok');
