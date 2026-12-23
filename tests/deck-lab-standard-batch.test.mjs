@@ -3613,4 +3613,14 @@ for(const warped of [true,false]){
  const mine=s.turn;for(let k=0;k<200&&s.turn===mine;k++)step();
  assert.ok(!lander(),'gone after your next end step');
 }
+// Molten-Core Maestro: Opus counter, and {R} equal to its power after a 5+ mana spell. (2026-12-23)
+for(const big of [true,false]){
+ const s=table(),x=s.players[0];
+ const m=put(s,0,creature('Molten-Core Maestro','{1}{R}',2,2,"Menace\nOpus — Whenever you cast an instant or sorcery spell, put a +1/+1 counter on this creature. If five or more mana was spent to cast that spell, add an amount of {R} equal to this creature's power.",'Creature — Goblin Bard'));
+ const cost=big?5:1;for(let k=0;k<cost;k++)put(s,0,land('Mountain','Mountain'));E.check(s);
+ const sp=put(s,0,{name:'Spell',type_line:'Sorcery',mana_cost:'{'+cost+'}',oracle_text:'You gain 1 life.'},'hand');
+ E.cast(s,0,sp.id,null);while(s.stack.length)both(s);
+ assert.equal(E.pw(m),3);
+ assert.equal((x.pool||[]).filter(u=>u.cols?.includes('R')).length,big?3:0,JSON.stringify(x.pool));
+}
 console.log('deck-lab standard batch ok');

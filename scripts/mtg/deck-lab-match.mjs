@@ -1684,6 +1684,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Kav Landseeker: the token is sacrificed at the end step of your next turn (2026-12-23).
   {const nt=/^([Cc]reate an? [A-Z][a-z]+ token)\. At the beginning of the end step on your next turn, sacrifice that token\.$/.exec(text);
    if(nt){const r=effects(nt[1]+'.');if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='artifactTokens')return {...r,effects:[{...r.effects[0],sacNextOwnEnd:true}]};}}
+  // Molten-Core Maestro: "add an amount of {R} equal to this creature's power" (2026-12-23).
+  {const ap=/^[Aa]dd an amount of \{([WUBRGC])\} equal to CARDNAME['’]s power\.$/.exec(text);if(ap)return {target:null,effects:[{t:'addMana',units:[[ap[1]]],n:9998,countSpec:{measure:'source-stat',value:'power'}}]};}
   // Steal the Show: the rummaging player is the caster in practice (2026-12-23).
   if(/^Target player discards any number of cards, then draws that many cards\.?$/.test(text))return effects('Discard any number of cards, then draw that many cards.');
   // Cease: the second target player is the caster in practice (2026-12-23).
