@@ -4136,4 +4136,18 @@ for(const delirium of [false,true]){
  const g2=x.field.find(c=>c.name==='Gizmo'),b2=x.field.find(c=>c.name==='Bear');
  assert.ok(g2&&g2.id!==gizmo.id||g2&&!g2.tapped);assert.ok(b2&&!b2.tapped);
 }
+// Rules of Acquisition: steal and the opponent draws three, or donate and you draw three. (2026-12-23)
+{
+ const text='Choose one —\n• Follow the 3rd Rule — Gain control of target nonland permanent an opponent controls. That opponent draws three cards.\n• Follow the 98th Rule — Target opponent gains control of target nonland permanent you control. If they do, you draw three cards.';
+ {const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,1,forest,'library');
+  const giant=put(s,1,creature('Giant','{5}',6,6)),hand=y.hand.length;
+  const r=put(s,0,{name:'Rules of Acquisition',type_line:'Sorcery',mana_cost:'{0}',oracle_text:text},'hand');
+  E.cast(s,0,r.id,giant.id,null,{mode:[0]});while(s.stack.length)both(s);
+  assert.ok(x.field.includes(giant));assert.equal(y.hand.length,hand+3);}
+ {const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,forest,'library');
+  const junk=put(s,0,{name:'Junk',type_line:'Artifact',mana_cost:'{1}',oracle_text:''}),hand=x.hand.length;
+  const r=put(s,0,{name:'Rules of Acquisition',type_line:'Sorcery',mana_cost:'{0}',oracle_text:text},'hand');
+  E.cast(s,0,r.id,junk.id,null,{mode:[1]});while(s.stack.length)both(s);
+  assert.ok(y.field.includes(junk));assert.equal(x.hand.length,hand+3);}
+}
 console.log('deck-lab standard batch ok');
