@@ -3189,4 +3189,31 @@ for(const heroAttacks of [true,false]){
  s.turn+=1;const nudge=put(s,0,{name:'Nudge',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,nudge.id);both(s);
  assert.ok(!E.has(bear,'hexproof'),'no hexproof later');assert.equal(E.pw(bear),3);
 }
+// Arid Archway: bounces a land; surveil 1 only when it bounced another Desert. (2026-12-23)
+for(const desert of [true,false]){
+ const s=table(),x=s.players[0];
+ const old=put(s,0,{name:desert?'Old Desert':'Old Forest',type_line:desert?'Land — Desert':'Basic Land — Forest',mana_cost:'',oracle_text:desert?'{T}: Add {C}.':''});
+ const arch=put(s,0,{name:'Arid Archway',type_line:'Land — Desert',mana_cost:'',oracle_text:"This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand. If another Desert was returned this way, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{T}: Add {C}{C}."},'hand');
+ E.land(s,0,arch.id);
+ for(let k=0;k<5&&(s.stack.length||s.pending);k++){if(s.pending){assert.ok(desert,'surveil only for a Desert');E.lookDone(s,0,[]);}else both(s);}
+ assert.ok(x.hand.some(c=>c.id===old.id),'land returned');assert.ok(x.field.some(c=>c.id===arch.id));
+}
+// The Master of Lake-town: a player who loses life mills that many cards. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ put(s,0,{name:'The Master of Lake-town',type_line:'Legendary Creature — Human Advisor',mana_cost:'{3}{U}',cmc:4,power:'3',toughness:'4',oracle_text:'Whenever a player loses life, that player mills that many cards.'});
+ const lib=y.library.length,gy=y.graveyard.length;
+ const bolt=put(s,0,{name:'Jolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Each opponent loses 3 life.'},'hand');
+ E.cast(s,0,bolt.id);while(s.stack.length)both(s);
+ assert.equal(y.life,17);assert.equal(y.library.length,lib-3);assert.equal(y.graveyard.length,gy+3);
+}
+// Grievous Wound: enchanted player can't gain life and loses half their life when dealt damage. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ const wound=put(s,0,{name:'Grievous Wound',type_line:'Enchantment — Aura Curse',mana_cost:'{0}',oracle_text:"Enchant player\nEnchanted player can't gain life.\nWhenever enchanted player is dealt damage, they lose half their life, rounded up."},'hand');
+ E.cast(s,0,wound.id,'player1');while(s.stack.length)both(s);assert.equal(wound.attachedTo,'player1');
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 2 damage to target player.'},'hand');
+ E.cast(s,0,zap.id,'player1');while(s.stack.length)both(s);
+ assert.equal(y.life,9,'20-2=18, then loses 9');
+}
 console.log('deck-lab standard batch ok');

@@ -420,6 +420,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'pump',self:true,p:0,q:0,kw:['must-be-blocked']}};
   if(m=/^(?:that player|they) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'poisonSeat',n:num(m[1])}};
   if(m=/^target (opponent|player) gets? (a|one|two|three|\d+) poison counters?$/i.exec(t))return {target:m[1].toLowerCase(),e:{t:'targetDoes',effect:{t:'poisonSelf',n:num(m[2])}}};
+  // The Master of Lake-town: "that player mills that many cards". (2026-12-23)
+  if(m=/^(?:that player|they) mills? (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'millSeat',n:num(m[1])}};
   if(m=/^(?:that player|they) (gains?|loses?) (\d+) life$/i.exec(t))
    return {e:{t:'lifeSeat',gain:/^gain/i.test(m[1]),n:Number(m[2])}};
   if(m=/^(?:CARDNAME|it) deals (\d+) damage to (?:that player|them)$/i.exec(t))
@@ -1086,6 +1088,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^return a (?:(white|blue|black|red|green) )?creature you control to its owner['’]s hand$/i.exec(t))
    return {e:{t:'returnByColor',colors:m[1]?[COLOR_OF[m[1].toLowerCase()]]:null}};
   if(/^return a land you control to its owner['’]s hand$/i.test(t))return {e:{t:'bounceLand'}};
+  // Arid Archway (2026-12-23).
+  if(m=/^return a land you control to its owner['’]s hand\. If another Desert was returned this way, surveil (\d+)$/i.exec(t))return {e:{t:'bounceLand',desertSurveil:Number(m[1])}};
   if(/^(?:you )?draw a card at the beginning of the next turn['’]s upkeep$/i.test(t))return {e:{t:'delayDraw'}};
   if(m=/^CARDNAME deals (\d+) damage to that player$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:'that'}};
   if(/^that player discards that many cards$/i.test(t))return {e:{t:'discardDealt'}};
@@ -2903,6 +2907,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(offer&&tail)return {target:tail.target,effects:[...offer.effects,...tail.effects]};
   }
   // Heated Argument: same shape with "exile a card from your graveyard" as the optional cost. (2026-12-23)
+  {const archway=/^Return a land you control to its owner['’]s hand\. If another Desert was returned this way, surveil (\d+)\.?$/i.exec(text);if(archway)return {target:null,effects:[{t:'bounceLand',desertSurveil:Number(archway[1])}]};}
   const discardTail=/^(.+?)\. (You may (?:discard a card|exile a card from your graveyard)\. If you do, .+)$/i.exec(text);
   if(discardTail){
    const base=effects(discardTail[1]),offer=effects(discardTail[2]);
@@ -6424,10 +6429,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      if(aura){
       const phase=/^At the beginning of enchanted player['’]s (upkeep|end step), (.+)$/.exec(line);
       const attack=/^Whenever enchanted player is attacked, (.+)$/.exec(line);
-      const trigger=phase||attack;
+      // Grievous Wound: "Whenever enchanted player is dealt damage, they ..." (2026-12-23)
+      const hurt=/^Whenever enchanted player is dealt damage, (.+)$/.exec(line);
+      const trigger=phase||attack||hurt;
       if(trigger){
-       const body=phase?phase[2]:attack[1],r=effects(body.replace(/enchanted player/gi,'that player'));
-       if(r){playerAura.push({on:phase?(phase[1]==='upkeep'?'upkeep':'end'):'attack',r:{...r,text:line}});continue;}
+       const body=phase?phase[2]:(attack||hurt)[1],r=effects(body.replace(/enchanted player/gi,'that player').replace(/^they (lose|gain|mill|discard|draw|sacrifice)\b/i,'that player $1s').replace(/^they /i,'that player '));
+       if(r){playerAura.push({on:phase?(phase[1]==='upkeep'?'upkeep':'end'):hurt?'damaged':'attack',r:{...r,text:line}});continue;}
       }
       if(/^Enchanted player can['’]t gain life\.$/.test(line)){playerAura.push({on:'noLifeGain'});continue;}
       if(/^If a source would deal damage to enchanted player, it deals double that damage to that player instead\.$/.test(line)){
@@ -9061,7 +9068,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const prior=target.receivedDamage?.turn===s.turn?target.receivedDamage.n:0;
    target.receivedDamage={turn:s.turn,n:prior+n};
   }
-  {const seat=s.players.indexOf(target);if(seat>=0&&!combat)target.noncombatHurtTurn=s.turn;const own=source?.id&&onField(s,source.id);if(own){own.dealtDamageEver=true;own.dealtDamageTurn=s.turn;if(combat)own.dealtCombatEver=true;}}
+  {const seat=s.players.indexOf(target);if(seat>=0&&!combat)target.noncombatHurtTurn=s.turn;if(seat>=0)for(const {p:auraSeat,c:aura,rule} of playerAuraRules(s,seat,'damaged'))(s.tapTriggers||=[]).push({p:auraSeat,source:aura,r:{...rule.r,thatPlayer:seat}});const own=source?.id&&onField(s,source.id);if(own){own.dealtDamageEver=true;own.dealtDamageTurn=s.turn;if(combat)own.dealtCombatEver=true;}}
   const live=source&&onField(s,source.id),c=live&&(source.entrySerial==null||live.entrySerial===source.entrySerial)?live:null,p=c?s.players.findIndex(x=>x.field.includes(c)):controller;
   if(source?.id&&p>=0&&s.players[p]){
    const x=s.players[p],ids=x.sourcesDealtDamage?.turn===s.turn?x.sourcesDealtDamage.ids:[],id=source.id+'@'+(c?.entrySerial??'');
@@ -11531,6 +11538,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){s.players[q].poison=(s.players[q].poison||0)+e.n;log(s,s.players[q].name+' gets '+e.n+' poison.');}
     continue;
    }
+   if(e.t==='millSeat'){const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated)mill(s,q,e.n);continue;}
    if(e.t==='lifeSeat'){
     const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated){
      if(e.gain)gainLife(s,q,e.n);else loseLife(s,s.players[q],e.half?roundHalf(s.players[q].life,e.half):e.n);
@@ -13025,7 +13033,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='ctlGainPow'){if(tctl>=0&&tpow>0)gainLife(s,tctl,tpow);continue;}
    if(e.t==='ctlLand'){if(tctl<0)continue;const y=s.players[tctl],i=y.library.findIndex(c=>/^Basic\b/.test(c.type_line||'')&&isLand(c));if(i>=0){const [l]=y.library.splice(i,1);l.tapped=e.tapped;l.sick=false;y.field.push(l);log(s,(tctl?who(s,tctl):'You')+' put'+(tctl?'s ':' ')+l.name+' onto the battlefield.');entered(s,tctl,l);}y.library=shuffled(y.library,()=>shuffleRandom(s));continue;}
    if(e.t==='ctlDo'){if(tctl>=0)apply(s,tctl,source,[e.e],null);continue;}
-   if(e.t==='bounceLand'){const x=s.players[p],me=source&&x.field.find(c=>c.id===source.id),ls=x.field.filter(c=>isLand(c)&&c!==me).sort((a,b)=>(b.tapped?1:0)-(a.tapped?1:0)||manaColors(a).length-manaColors(b).length),l=ls[0]||me;if(l){leaveField(s,l,'hand');log(s,l.name+' returns to '+(p?'its owner’s':'your')+' hand.');}continue;}
+   if(e.t==='bounceLand'){const x=s.players[p],me=source&&x.field.find(c=>c.id===source.id),ls=x.field.filter(c=>isLand(c)&&c!==me).sort((a,b)=>(b.tapped?1:0)-(a.tapped?1:0)||manaColors(a).length-manaColors(b).length),l=e.desertSurveil?ls.find(c=>/\bDesert\b/.test(c.type_line||''))||ls[0]||me:ls[0]||me;if(l){leaveField(s,l,'hand');log(s,l.name+' returns to '+(p?'its owner’s':'your')+' hand.');}if(e.desertSurveil&&l&&l!==me&&/\bDesert\b/.test(l.type_line||'')){apply(s,p,source,[{t:'surveil',n:e.desertSurveil},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='extraTurn'){
     const seat=tp??p;
     if(s.players[seat].eliminated)continue;
