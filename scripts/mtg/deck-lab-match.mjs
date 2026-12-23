@@ -4542,6 +4542,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(m[2].replace(/damage equal to that spell['’]s mana value/i,COUNT+' damage'));
    if(r)return hook({on:'spellManaValue',kind,r:{...r,effects:r.effects.map(e=>({...e,eventAmount:true})),text:line}});
   }
+  // Ovika, Enigma Goliath: "create X <tokens>, where X is the mana value of that spell" (2026-12-23).
+  if(m=/^Whenever you cast (a|a noncreature|an artifact|a creature) spell, create X (.+? tokens?), where X is (?:the mana value of that spell|that spell['’]s mana value)\.( They gain haste until end of turn\.)?$/i.exec(line)){
+   const kind=m[1].toLowerCase().split(' ')[1]||'any';
+   const r=effects('Create '+COUNT+' '+m[2]+'.'+(m[3]||''));
+   if(r&&r.effects.length===1&&r.effects[0].t==='tokens')return hook({on:'spellManaValue',kind,r:{...r,effects:r.effects.map(e=>({...e,eventAmount:true})),text:line}});
+  }
   if(m=/^Whenever you cast (a|a noncreature|an artifact|a creature) spell, put X \+1\/\+1 counters on (target creature you control|CARDNAME), where X is that spell['’]s mana value\.$/i.exec(line)){
    const kind=m[1].toLowerCase().split(' ')[1]||'any';
    const r=effects('Put '+COUNT+' +1/+1 counters on '+m[2]+'.');

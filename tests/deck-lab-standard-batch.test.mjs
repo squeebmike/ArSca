@@ -3767,4 +3767,14 @@ for(const lessons of [false,true]){
  const back=x.field.find(c=>c.name==='Bear');
  assert.ok(back,'Bear returns');assert.ok(back.suspected,'and is suspected');assert.ok(E.has(back,'menace'));
 }
+// Ovika, Enigma Goliath: a noncreature spell makes X hasty 1/1 Goblins, X = its mana value. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Ovika, Enigma Goliath','{7}',6,6,'Whenever you cast a noncreature spell, create X 1/1 red Phyrexian Goblin creature tokens, where X is the mana value of that spell. They gain haste until end of turn.','Legendary Creature — Phyrexian Nightmare'));
+ for(const k of ['R','R','R'])put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});
+ const spell=put(s,0,{name:'Three Spell',type_line:'Sorcery',mana_cost:'{2}{R}',cmc:3,oracle_text:'You gain 1 life.'},'hand');
+ E.check(s);E.cast(s,0,spell.id,null);while(s.stack.length)both(s);
+ const gob=x.field.filter(c=>c.token&&/Goblin/.test(c.name));
+ assert.equal(gob.length,3);assert.ok(E.has(gob[0],'haste'));
+}
 console.log('deck-lab standard batch ok');
