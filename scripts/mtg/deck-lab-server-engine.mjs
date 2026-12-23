@@ -4941,6 +4941,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^([A-Z][a-z]+s you control get [+-]\d+\/[+-]\d+) and can['’]t be blocked by creatures with defender\.$/m,'$1 and have evade-defender.');
   // Gruff Triplets: "create two tokens that are copies of it" (2026-12-23)
   text=text.replace(/, create two tokens that are copies of (?:it|CARDNAME)\./g,", create a token that's a copy of CARDNAME, then create a token that's a copy of CARDNAME.");
+  // Cantankerous Captain: "Then that creature gains menace until end of turn if creatures you control have total power 8 or greater." (2026-12-23)
+  text=text.replace(/\. Then that creature gains ([a-z]+) until end of turn if (creatures you control have total power \d+ or greater)\./g,'. If $2, it gains $1 until end of turn.');
   // Joraga Invocation: "gets +3/+3 until end of turn and must be blocked this turn if able" (2026-12-23)
   text=text.replace(/^Each creature you control gets ([+-]\d+\/[+-]\d+) until end of turn and must be blocked this turn if able\.$/m,'Until end of turn, each creature you control gets $1 and gains must-be-blocked.');
   // Full Steam Ahead: 'gains trample and "This creature can't be blocked by more than one creature."' (2026-12-23)

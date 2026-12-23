@@ -2880,4 +2880,9 @@ for(const left of [false,true]){
  const mb=creature('Mabel Test','{0}',3,3,'When Mabel Test enters, create Cragflame, a legendary colorless Equipment artifact token with "Equipped creature gets +1/+1 and has vigilance, trample, and haste" and equip {2}.','Creature — Mouse Soldier');auto(mb);
  const sp2=put(s,0,mb,'hand');E.cast(s,0,sp2.id);while(s.stack.length)both(s);const cf=x.field.find(c=>c.name==='Cragflame');assert.ok(cf&&/Legendary/.test(cf.type_line));
 }
+// Cantankerous Captain: combat pump, menace with 8+ total power. (2026-12-23)
+{
+ const cc=creature('Captain Test','{0}',2,2,'At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. Then that creature gains menace until end of turn if creatures you control have total power 8 or greater.');auto(cc);
+ const prof=E.support(cc);assert.notEqual(prof.kind,'manual');const txt=JSON.stringify(prof);assert.ok(txt.includes('menace'));assert.ok(txt.includes('pump'));
+}
 console.log('deck-lab standard batch ok');
