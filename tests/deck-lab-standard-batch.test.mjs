@@ -3598,4 +3598,19 @@ for(const warped of [true,false]){
  E.cast(s,0,fb.id,c.id);while(s.stack.length)both(s);
  assert.equal(E.pw(c),4);assert.equal(E.has(c,'trample'),warped);assert.equal(E.has(c,'haste'),warped);
 }
+// Kav Landseeker: the Lander is sacrificed at the end step of your next turn, not this one. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const kav=put(s,0,creature('Kav Landseeker','{0}',5,3,"Menace\nWhen this creature enters, create a Lander token. At the beginning of the end step on your next turn, sacrifice that token.",'Creature — Kavu Soldier'),'hand');
+ E.cast(s,0,kav.id,null);while(s.stack.length)both(s);
+ const lander=()=>x.field.find(c=>c.token&&/Lander/.test(c.name));assert.ok(lander());
+ const step=()=>{if(s.pending)E.lookDone(s,s.pending.player??0,[]);else if(s.phase==='block')E.block(s,s.active===0?1:0,{});else if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);};
+ const startTurn=s.turn;
+ for(let k=0;k<200&&s.turn===startTurn;k++)step();
+ assert.ok(lander(),'survives the first end step');
+ for(let k=0;k<200&&s.active!==0;k++)step();
+ assert.ok(lander(),'survives the opponent turn');
+ const mine=s.turn;for(let k=0;k<200&&s.turn===mine;k++)step();
+ assert.ok(!lander(),'gone after your next end step');
+}
 console.log('deck-lab standard batch ok');
