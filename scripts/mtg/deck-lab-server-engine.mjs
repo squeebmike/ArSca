@@ -2629,8 +2629,9 @@ export function createDeckLabServerEngine(){
    if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens'&&kw?.length&&(!tg[1]||lead)){
     const tok={...r.effects[0],eotKw:kw,...(tg[4]?{expires:/Sacrifice/i.test(tg[4])?'graveyard':'exile'}:{})};
     return {target:lead?.target||null,effects:[...(lead?.effects||[]),tok]};}}
-  {const lj=/^(CARDNAME deals \d+ damage to target creature)\. Destroy up to one Equipment attached to that creature\.?$/i.exec(text),r=lj&&effect(lj[1]);
-   if(r?.e&&r.target)return {target:r.target,effects:[r.e,{t:'destroyAttachedGear'}]};}
+  // Fiery Annihilation: "... Exile up to one target Equipment attached to that creature. If that creature would die this turn, exile it instead." (2026-12-23)
+  {const lj=/^(CARDNAME deals \d+ damage to target creature)\. (Destroy|Exile) up to one (?:target )?Equipment attached to that creature\.( If that creature would die this turn, exile it instead\.)?$/i.exec(text),r=lj&&effect(lj[1]);
+   if(r?.e&&r.target)return {target:r.target,effects:[...(lj[3]?[{t:'exileOnDeath'}]:[]),r.e,{t:'destroyAttachedGear',...(/exile/i.test(lj[2])?{exile:true}:{})}]};}
   // Judgment Bolt: "... 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control." (2026-12-23)
   // Manhole Missile: a damage sentence, then "You may put a card from your hand on the bottom of your library. If you do, draw a card." (2026-12-23)
   {const mm=/^(CARDNAME deals \d+ damage to (?:target creature|any target))\. (You may put a card from your hand on the bottom of your library\. If you do, draw a card\.?)$/i.exec(text);
@@ -4770,6 +4771,8 @@ export function createDeckLabServerEngine(){
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
+  // Have for Dinner: "Create a 1/1 white Human creature token and a Food token." reads as two creates. (2026-12-23)
+  text=text.replace(/^Create (an? \d+\/\d+ [a-z ]+? [A-Z][a-z]+(?: [A-Z][a-z]+)? creature token) and (an? (?:Food|Treasure|Clue|Map|Blood) token)\.$/m,'Create $1. Create $2.');
   // Sheriff of Safe Passage: "enters with a +1/+1 counter on it plus an additional +1/+1 counter on it for each ..." (2026-12-23)
   text=text.replace(/^CARDNAME enters with an? \+1\/\+1 counter on it plus an additional \+1\/\+1 counter on it (for each [^.\n]+)\.$/m,'CARDNAME enters with a +1/+1 counter on it.\nCARDNAME enters with a +1/+1 counter on it $1.');
   // A token's printed name may contain a shortened name of the source.
@@ -13091,7 +13094,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.ifEnchantment&&wasEnchantment&&!isOn(s,t))apply(s,p,source,e.ifEnchantment,null);
    }
    // Light of Judgment: "Destroy up to one Equipment attached to that creature." The target may already be gone; its gear stays put either way.
-   else if(e.t==='destroyAttachedGear'&&t){const gear=s.players.flatMap(x=>x.field).find(a=>a.attachedTo===t.id&&subtype(a,'Equipment'));if(gear)destroyPermanent(s,gear);}
+   else if(e.t==='destroyAttachedGear'&&t){const gear=s.players.flatMap(x=>x.field).find(a=>a.attachedTo===t.id&&subtype(a,'Equipment'));if(gear){if(e.exile)leaveField(s,gear,'exile');else destroyPermanent(s,gear);}}
    else if(e.t==='convergeExile'&&t&&isOn(s,t)){if((t.roomDoors!=null?manaValueOfCost(roomCosts(t)):Number(t.cmc??manaValueOfCost(costOf(t))))<=e.maxMV)leaveField(s,t,'exile');}
    else if(e.t==='exile'&&t&&isOn(s,t)){leaveField(s,t,'exile');log(s,t.name+' is exiled.');}
    else if(e.t==='linkedExile'&&t&&isOn(s,t)){

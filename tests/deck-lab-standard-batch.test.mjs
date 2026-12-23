@@ -2420,4 +2420,11 @@ for(const left of [false,true]){
  assert.equal(E.pw(bear),3);assert.ok(E.has(bear,'deathtouch')&&!E.has(bear,'reach'));
  s.active=1;E.check(s);assert.ok(E.has(bear,'reach')&&!E.has(bear,'deathtouch'));
 }
+// Fiery Annihilation: 5 damage, exile attached Equipment, exile the creature if it dies. (2026-12-23)
+{
+ const fa={name:'Annihilation Test',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Annihilation Test deals 5 damage to target creature. Exile up to one target Equipment attached to that creature. If that creature would die this turn, exile it instead.'};auto(fa);
+ const s=table(),y=s.players[1],ogre=put(s,1,creature('Ogre','{3}',3,3)),gear=put(s,1,{name:'Club',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +1/+0.\nEquip {1}'},'field',{attachedTo:ogre.id});E.check(s);
+ const sp=put(s,0,fa,'hand');E.cast(s,0,sp.id,ogre.id);while(s.stack.length)both(s);
+ assert.ok(y.exile.includes(gear),'equipment exiled');assert.ok(y.exile.some(c=>c.name==='Ogre')&&!y.graveyard.some(c=>c.name==='Ogre'),'creature exiled');
+}
 console.log('deck-lab standard batch ok');
