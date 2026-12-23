@@ -117,11 +117,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return {cond:requirement||null,sorcery,cost:discard[1]||'',tap:!!discard[2],discardCost:true,sac:!!discard[3],text:line,...r};
   }
   // Blight as an activation cost: "{1}{R}, {T}, Blight 1: ..." puts -1/-1 counters on a creature you control. (2026-12-23)
-  const blight=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Blight (\\d+): (.+)$').exec(line);
+  const blight=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?(?:Pay (\\d+) life, )?Blight (\\d+)(, Sacrifice CARDNAME)?: (.+)$').exec(line);
   if(blight){
-   const r=effects(blight[4]);
-   if(r)return {cond:requirement||null,sorcery,cost:blight[1]||'',tap:!!blight[2],text:line,
-    selectionCost:{action:'blight',zone:'field',n:1,blightN:Number(blight[3]),spec:{parts:[{type:'creature'}]}},...r};
+   const r=effects(blight[6]);
+   if(r)return {cond:requirement||null,sorcery,cost:blight[1]||'',tap:!!blight[2],text:line,...(blight[3]?{life:Number(blight[3])}:{}),sac:!!blight[5],
+    selectionCost:{action:'blight',zone:'field',n:1,blightN:Number(blight[4]),spec:{parts:[{type:'creature'}]}},...r};
   }
   const selection=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?(Sacrifice|Discard|Exile|Tap) (a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\\d+) (.+?): (.+)$','i').exec(line);
   if(selection){
@@ -642,6 +642,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   // Mild-Mannered Librarian: "CARDNAME becomes a Werewolf." (lasting creature type) (2026-12-23)
   if(m=/^CARDNAME becomes an? ([A-Z][a-z]+)$/.exec(t))if(!['Copy'].includes(m[1]))return {e:{t:'gainSubtype',self:true,types:[m[1]]}};
+  if(m=/^target opponent blights (\d+)$/i.exec(t))return {target:'opponent',e:{t:'targetDoes',effect:{t:'blight',n:Number(m[1])}}};
   if(/^double your life total$/i.test(t))return {e:{t:'doubleLife'}};
   // Early Winter: "Target opponent exiles an enchantment they control." (2026-12-23)
   if(m=/^target opponent exiles an? (artifact|creature|enchantment|planeswalker|nonland permanent) they control$/i.exec(t))

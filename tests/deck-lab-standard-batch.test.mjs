@@ -2454,4 +2454,11 @@ for(const left of [false,true]){
  assert.equal(y.life,life-2);assert.equal(ox.counters?.['-1/-1'],1);assert.ok(!sl.counters?.['-1/-1']);
  assert.throws(()=>{const t2=table(),a=put(t2,0,ss),b=put(t2,0,creature('Ox','{1}',3,3));E.activate(t2,0,a.id,0,null,null,[]);});
 }
+// Champion of the Weird: pay life and blight to make the opponent blight. (2026-12-23)
+{
+ const cw=creature('Weird Test','{0}',4,4,'Pay 1 life, Blight 2: Target opponent blights 2. Activate only as a sorcery.');auto(cw);
+ const s=table(),x=s.players[0],me=put(s,0,cw),foe=put(s,1,creature('Foe','{1}',3,3)),life=x.life;
+ E.activate(s,0,me.id,0,'player1',null,[me.id]);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,1,[foe.id]);else both(s);}
+ assert.equal(x.life,life-1);assert.equal(me.counters?.['-1/-1'],2);assert.equal(foe.counters?.['-1/-1'],2);
+}
 console.log('deck-lab standard batch ok');
