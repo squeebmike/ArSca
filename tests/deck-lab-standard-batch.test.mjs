@@ -3817,4 +3817,13 @@ for(const lessons of [false,true]){
  for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(x.hand.length,hand+1,'drew one');
 }
+// Hive Mind Coprocessor: artifact creatures have "combat damage to a player: may pay 1 life, draw a card". (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const hm=put(s,0,creature('Hive Mind Coprocessor','{4}{B}',3,4,'Artifact creatures you control have "Whenever this creature deals combat damage to a player, you may pay 1 life. If you do, draw a card."','Artifact Creature — Borg'));
+ const hand=x.hand.length,life=x.life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[hm.id]);
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.pending?.mode==='payOffer')E.lookDone(s,0,['pay']);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(x.hand.length,hand+1);assert.equal(x.life,life-1);
+}
 console.log('deck-lab standard batch ok');

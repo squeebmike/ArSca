@@ -6955,6 +6955,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // Hoarder's Overflow: "When this enters and whenever you expend 4, X" reads as two triggers (2026-12-23).
    const both=/^When (this [a-z]+) enters and whenever (you expend \d+), (.+)$/.exec(l);
    if(both){changed=true;return 'When '+both[1]+' enters, '+both[3]+'\nWhenever '+both[2]+', '+both[3];}
+   // Hive Mind Coprocessor: 'Artifact creatures you control have "Whenever this creature deals combat damage to a player, X."' (2026-12-23)
+   const team=/^(Artifact creatures|Creatures) you control have ["“]Whenever (?:this creature|CARDNAME) deals combat damage to a player, ([^"”]+)["”]\.?$/.exec(l);
+   if(team&&!/\b(?:this creature|CARDNAME|it|its)\b/i.test(team[2])){changed=true;return 'Whenever '+(team[1]==='Creatures'?'a creature':'an artifact creature')+' you control deals combat damage to a player, '+team[2].replace(/\.?$/,'.');}
    // Long Feng: "Whenever another creature you control or a land you control is put into a graveyard from the battlefield, X" is two triggers (2026-12-23).
    const cl=/^Whenever another creature you control or a land you control is put into a graveyard from the battlefield, (.+)$/.exec(l);
    if(cl){changed=true;return 'Whenever another creature you control dies, '+cl[1]+'\nWhenever a land you control is put into a graveyard from the battlefield, '+cl[1];}
