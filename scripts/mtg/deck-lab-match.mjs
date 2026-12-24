@@ -2664,6 +2664,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const pumpType=/^Until end of turn, target (creature(?: you control)?) gets ([+-]\d+)\/([+-]\d+) and becomes an? ([A-Z][a-z]+) in addition to its other types\.$/.exec(text);
   if(pumpType){const target=permanentTarget(pumpType[1]);
    if(target)return {target,effects:[{t:'pump',p:Number(pumpType[2]),q:Number(pumpType[3]),kw:[]},{t:'addTemporarySubtype',type:pumpType[4],kw:[]}]};}
+  // Jump Scare (2026-12-24).
+  const pumpGainsType=/^Until end of turn, target (creature(?: you control)?) gets ([+-]\d+)\/([+-]\d+), gains ([a-z]+), and becomes an? ([A-Z][a-z]+)( enchantment)? creature in addition to its other types\.$/.exec(text);
+  if(pumpGainsType){const target=permanentTarget(pumpGainsType[1]);
+   if(target)return {target,effects:[{t:'pump',p:Number(pumpGainsType[2]),q:Number(pumpGainsType[3]),kw:[pumpGainsType[4]]},{t:'addTemporarySubtype',type:pumpGainsType[5],kw:[],enchantment:!!pumpGainsType[6]}]};}
   const gainsType=/^Until end of turn, target (.+?) becomes an? ([A-Z][\w-]+) in addition to its other types and gains (.+?)\.?$/i.exec(text);
   if(gainsType){
    const target=permanentTarget(gainsType[1]),type=gainsType[2],kw=kwList(gainsType[3]);
@@ -7851,6 +7855,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   let printed=src.sourceType||src.card_faces?.[src.face||0]?.type_line||String(src.type_line||'').split(' // ')[0];
   // Assimilate (Death Is Irrelevant, 2026-12-23): a Borg artifact creature that loses its other creature types.
   if(src.assimilated){const types=printed.split(' — ')[0].trim().split(/\s+/);printed=[...new Set([...types.filter(t=>t!=='Creature'&&t!=='Artifact'),'Artifact','Creature'])].join(' ')+' — Borg';}
+  // Jump Scare (2026-12-24): an enchantment in addition to its other types until end of turn.
+  if(src.tempEnchantment&&!/\bEnchantment\b/.test(printed)){const [ty,...rest]=printed.split(' — ');printed=['Enchantment '+ty,...rest].join(' — ');}
   const animatedVehicle=/\bVehicle\b/.test(printed)&&isVehicleActive(src,support(src));
   if(!src.animation&&!src.artifactAnimated&&!animatedVehicle)return printed;
   const [types,subtypes]=printed.split(' — '),artifact=src.artifactAnimated||src.animation?.artifact;
@@ -8422,7 +8428,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(c.unearthed)zone='exile';
   delete c.unearthed;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
-  const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.permSubtypes;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
+  const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
   delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;
   delete c.escaped;
@@ -13552,7 +13558,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='landBecomes'){if(t&&isLand(t)){const ty=e.type==='*choice'?landTypeChoice(s,p,t):e.type;t.tempBasic={type:ty,turn:s.turn};statics(s);log(s,t.name+' becomes '+(/^[AEIOU]/.test(ty)?'an ':'a ')+ty+' until end of turn.');}continue;}
    if(e.t==='addTemporarySubtype'){
-    if(t){(t.tempSubtypes||=[]).push(e.type);(t.tempKw||=[]).push(...e.kw);statics(s);}
+    if(t){(t.tempSubtypes||=[]).push(e.type);(t.tempKw||=[]).push(...e.kw);if(e.enchantment)t.tempEnchantment=true;statics(s);}
     continue;
    }
    if(e.t==='animArtifact'){

@@ -5884,4 +5884,13 @@ for(const glimmer of [true,false]){
  E.draw(s,0);both(s);
  assert.ok(!s.result);assert.equal(E.pw(lc),10);assert.ok(E.has?E.has(lc,'flying'):true);
 }
+// Standard batch 22 (2026-12-24).
+// +2/+2, flying, and becomes a Horror enchantment creature until end of turn (Jump Scare).
+{
+ const s=table(),x=s.players[0];put(s,0,{...forest,name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const js=put(s,0,{name:'Jump Scare',type_line:'Instant',mana_cost:'{W}',cmc:1,colors:['W'],oracle_text:'Until end of turn, target creature gets +2/+2, gains flying, and becomes a Horror enchantment creature in addition to its other types.'},'hand');
+ E.cast(s,0,js.id,b.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(b),4);assert.ok(b.tempSubtypes.includes('Horror'));assert.equal(b.tempEnchantment,true);assert.ok((b.tempKw||[]).includes('flying')||(b.pumpKw||[]).includes('flying')||JSON.stringify(b).includes('flying'));
+}
 console.log('deck-lab standard batch ok');
