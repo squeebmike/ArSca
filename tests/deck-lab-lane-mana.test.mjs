@@ -292,4 +292,57 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',oracle_text:''},'hand');E.cast(s,0,rock.id);while(s.stack.length)both(s);
  assert(x.field.some(c=>c.id===rock.id));
 }
+// --- Batch 8 ---
+// Ensoul Artifact: the artifact becomes a 5/5 creature.
+{
+ const s=table();const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ put(s,0,{name:'Ensoul Artifact',type_line:'Enchantment — Aura',mana_cost:'{1}{U}',oracle_text:'Enchant artifact\nEnchanted artifact is a creature with base power and toughness 5/5 in addition to its other types.'},'field',{attachedTo:rock.id});
+ E.check(s);assert(E.isCreature(rock));assert.deepEqual([E.pw(rock),E.tg(rock)],[5,5]);
+}
+// Sleeping Potion: sacrificed when the enchanted creature becomes a target.
+{
+ const s=table(),y=s.players[1];const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const pot=put(s,1,aura('Sleeping Potion',"When CARDNAME enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nWhen enchanted creature becomes the target of a spell or ability, sacrifice CARDNAME.",'{1}{U}'),'field',{attachedTo:bear.id});auto(pot);
+ const sp=put(s,0,{name:'Lift',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,sp.id,bear.id);while(s.stack.length)both(s);
+ assert(!y.field.includes(pot));assert(y.graveyard.some(c=>c.id===pot.id));
+}
+// Dragon Fangs returns from the graveyard attached to a big creature.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const fangs=put(s,0,aura('Dragon Fangs','Enchanted creature gets +1/+1 and has trample.\nWhen a creature with mana value 6 or greater enters, you may return this card from your graveyard to the battlefield attached to that creature.','{1}{G}'),'graveyard');auto(fangs);
+ const big=put(s,0,creature('Wurm','{6}',6,6,'','Creature — Wurm'),'hand',{cmc:6});E.cast(s,0,big.id);while(s.stack.length)both(s);
+ const live=x.field.find(c=>c.id===fangs.id);assert(live,'Fangs returns');assert.equal(live.attachedTo,big.id);E.check(s);assert.equal(E.pw(big),7);
+}
+// --- Batch 9 ---
+// Blood Moon: nonbasic lands are Mountains. Back to Basics: nonbasic lands don't untap.
+{
+ const s=table(),y=s.players[1];const atoll=put(s,1,{name:'Coral Atoll',type_line:'Land',mana_cost:'',oracle_text:"CARDNAME enters tapped.\nWhen CARDNAME enters, sacrifice it unless you return an untapped Island you control to its owner's hand.\n{T}: Add {C}{U}."});
+ put(s,0,{name:'Blood Moon',type_line:'Enchantment',mana_cost:'{2}{R}',oracle_text:'Nonbasic lands are Mountains.'});
+ E.check(s);assert(E.payment(y,'{R}'));assert(!E.payment(y,'{U}'));
+ const t=table();const dual=put(t,1,{name:'Old Dual',type_line:'Land — Forest Island',mana_cost:'',oracle_text:'({T}: Add {G} or {U}.)'},'field',{tapped:true});const f=put(t,1,forest,'field',{tapped:true});
+ put(t,0,{name:'Back to Basics',type_line:'Enchantment',mana_cost:'{2}{U}',oracle_text:"Nonbasic lands don't untap during their controllers' untap steps."});
+ toUpkeep(t,1);assert.equal(dual.tapped,true);assert.equal(f.tapped,false);
+}
+// Corrupted Roots: "Whenever enchanted land becomes tapped, its controller loses 2 life."
+{
+ const s=table(),y=s.players[1];const f=put(s,1,forest);
+ put(s,0,{name:'Corrupted Roots',type_line:'Enchantment — Aura',mana_cost:'{B}',oracle_text:'Enchant Forest or Plains\nWhenever enchanted land becomes tapped, its controller loses 2 life.'},'field',{attachedTo:f.id});
+ s.active=1;s.priority=1;const elf=put(s,1,creature('Elf','{G}',1,1),'hand');E.cast(s,1,elf.id);while(s.stack.length)both(s);
+ assert.equal(y.life,18);
+}
+// Pillar of the Paruns pays only for multicolored spells.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'Pillar of the Paruns',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add one mana of any color. Spend this mana only to cast a multicolored spell.'});
+ const mono=put(s,0,{...creature('Mono','{W}',1,1),colors:['W']},'hand');assert.throws(()=>E.cast(s,0,mono.id));
+ const gold=put(s,0,{...creature('Gold','{W/U}',1,1),colors:['W','U']},'hand');E.cast(s,0,gold.id);while(s.stack.length)both(s);assert(x.field.some(c=>c.id===gold.id));
+}
+// Zo-Zu: "Whenever a land enters, CARDNAME deals 2 damage to that land's controller." Strength of Unity counts basic land types.
+{
+ const s=table(),y=s.players[1];put(s,0,creature('Zo-Zu the Punisher','{1}{R}{R}',2,2,"Whenever a land enters, CARDNAME deals 2 damage to that land's controller.",'Legendary Creature — Goblin Warrior'));
+ s.active=1;s.priority=1;const l=put(s,1,mountain,'hand');E.land(s,1,l.id);while(s.stack.length)both(s);assert.equal(y.life,18);
+ const t=table();put(t,0,forest);put(t,0,island);put(t,0,mountain);const bear=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ put(t,0,aura('Strength of Unity','Domain — Enchanted creature gets +1/+1 for each basic land type among lands you control.','{3}{W}'),'field',{attachedTo:bear.id});
+ E.check(t);assert.equal(E.pw(bear),5);
+}
 console.log('deck-lab lane mana ok');

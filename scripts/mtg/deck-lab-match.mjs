@@ -203,6 +203,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^([A-Z][\w'-]+?) spells$/.exec(t))return 'type:'+m[1];
   return null;}
  function spendLine(line){
+  // Pillar of the Paruns: "Spend this mana only to cast a multicolored spell." (lane mana)
+  {const mc=/^\{T\}: Add (one mana of any color|\{[WUBRGC]\})\. Spend this mana only to cast a multicolored spell\.$/.exec(line);if(mc)return {cols:mc[1].startsWith('{')?[mc[1][1]]:ANY_COLOR,only:'multicolor'};}
   // Renowned Weaponsmith / Soldevi Machinist: mana only for artifact spells and/or abilities of artifacts. (lane mana)
   {const ar=/^\{T\}: Add ((?:\{[WUBRGC]\}){1,2})\. Spend this mana only to (cast artifact spells or activate abilities of artifacts|activate abilities of artifacts)\.$/.exec(line);
    if(ar){const sym=[...ar[1].matchAll(/\{([WUBRGC])\}/g)].map(x=>x[1]),only=/^cast/.test(ar[2])?'artifact-both':'abilities:Artifact';return sym.length>1?{cols:[...new Set(sym)],only,units:sym.map(k=>[k])}:{cols:sym,only};}}
@@ -3797,6 +3799,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const color=COLOR_OF[m[3]];return {p:0,q:0,kw:[],condBonus:[{cond:{kind:'attachedIs',color},p:Number(m[1]),q:Number(m[2]),kw:[]},{cond:{kind:'attachedIs',color,not:true},p:Number(m[4]),q:Number(m[5]),kw:[]}]};}
   // Air Bladder, Gauntlets of Light, Flickering Ward. (lane mana)
   if(/^Enchanted creature can block only creatures with flying\.$/.test(line))return {p:0,q:0,kw:['blocks-fliers']};
+  // Ensoul Artifact: "Enchanted artifact is a creature with base power and toughness 5/5 in addition to its other types." (lane mana)
+  if(m=/^Enchanted artifact is a creature with base power and toughness (\d+)\/(\d+) in addition to its other types\.$/.exec(line))return {p:0,q:0,kw:[],form:{p:Number(m[1]),q:Number(m[2]),add:true,types:['Creature']}};
   // Echo Circlet / Entangler. (lane mana)
   if(/^(?:Enchanted|Equipped) creature can block an additional creature each combat\.$/.test(line))return {p:0,q:0,kw:['extra-block']};
   if(/^(?:Enchanted|Equipped) creature can block any number of creatures\.$/.test(line))return {p:0,q:0,kw:['block-any']};
@@ -4633,6 +4637,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Lands you control are every basic land type in addition to their other types\.$/.test(line))return hook({on:'landsEveryBasic'});
   if(m=/^Whenever a player taps an? (land|nonbasic land|Plains|Island|Swamp|Mountain|Forest) for mana, CARDNAME deals (\d+) damage to that player\.$/.exec(line))
    return hook({on:'landTapDamage',kind:m[1]==='nonbasic land'?'nonbasic':m[1],n:Number(m[2]),text:line});
+  // Blood Moon / Back to Basics / Zo-Zu the Punisher. (lane mana)
+  if(/^Nonbasic lands are Mountains\.$/.test(line))return hook({on:'nonbasicMountains'});
+  if(/^Nonbasic lands don['’]t untap during their controllers['’] untap steps\.$/.test(line))return hook({on:'typeNoUntap',type:'*nonbasic'});
+  if(m=/^Whenever a land enters(?: the battlefield)?, CARDNAME deals (\d+) damage to that land['’]s controller\.$/.exec(line))return hook({on:'landEnterDamage',n:Number(m[1]),text:line});
   // Choke: "Islands don't untap during their controllers' untap steps." (lane mana)
   if(m=/^(Plains|Islands|Swamps|Mountains|Forests) don['’]t untap during their controllers['’] untap steps\.$/.exec(line))return hook({on:'typeNoUntap',type:m[1]==='Plains'?'Plains':m[1].slice(0,-1)});
   // Mana Flare: every player's lands make one more mana of a type the land makes. (lane mana)
@@ -6963,7 +6971,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(lifeTap&&colors.size&&!cond&&!filt)return {...landRules,kind:'land',colors:[...colors],color:[...colors][0],tapped,shock,lifeTap,...(units?{units}:{}),...(landKw.length?{kw:landKw}:{})};
    if(cond&&colors.size)return {...landRules,kind:'land',colors:[...colors],color:[...colors][0],tapped,shock,cond,...(landKw.length?{kw:landKw}:{})};
    if(chooseC&&!colors.has('*color'))return manual('Land ability not automated yet','chosen color without its mana');
-   if(!colors.size&&!landAb.length&&!extra.abilities?.length&&!extra.chargeMana)return manual('Land with no automated mana ability');
+   if(!colors.size&&!spendCols.length&&!landAb.length&&!extra.abilities?.length&&!extra.chargeMana)return manual('Land with no automated mana ability');
    if(spendOnly&&/chosen/.test(spendOnly)&&!chooseT)return manual('Land ability not automated yet','spend-only mana without a chosen type');
    const free=[...colors].filter(k=>k!=='*color');spendCols.forEach(k=>colors.add(k));
    return {...landRules,kind:'land',colors:[...colors],color:[...colors].filter(k=>k!=='*color')[0],tapped,shock,...(chooseT?{chooseType:true}:{}),...(chooseC?{chooseColor:true}:{}),...(spendOnly?{spendOnly,free}:{}),...(eachLand?{eachLand}:{}),...(minLands?{minLands}:{}),...(landAb.length?{abilities:landAb}:{}),...(pain?{pain,...(painN>1?{painN}:{}),...(painAny&&!colors.has('C')?{painAlways:true}:{})}:{}),...(sticky?{sticky}:{}),...(units&&colors.size===new Set(units.flat()).size?{units,...(oneLand?{oneColor:true}:{})}:{}),...(landKw.length?{kw:landKw}:{})};
@@ -7166,6 +7174,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      if(aura&&/^When enchanted creature is dealt damage, sacrifice CARDNAME\.$/.test(line)){
       attachmentRules.sacOnDamage=line;continue;
      }
+     // Dragon Fangs: "When a creature with mana value 6 or greater enters, you may return this card from your graveyard to the battlefield attached to that creature." (lane mana)
+     {const df=aura&&/^When a creature with mana value (\d+) or greater enters(?: the battlefield)?, you may return this card from your graveyard to the battlefield attached to that creature\.$/.exec(line);if(df){(attachmentRules.hooks||=[]).push({on:'graveAttachMV',n:Number(df[1]),text:line});continue;}}
+     if(aura&&/^When enchanted creature becomes the target of a spell or ability, sacrifice CARDNAME\.$/.test(line)){attachmentRules.sacOnTargeted=line;continue;}
      // Blight: "When enchanted land becomes tapped, destroy it." (lane mana)
      if(aura&&/^When enchanted land becomes tapped, destroy it\.$/.test(line)){attachmentRules.destroyOnTap=line;continue;}
      if(aura&&/^When enchanted creature becomes tapped or is dealt damage, destroy it\.$/.test(line)){
@@ -7175,8 +7186,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      const onUntap=untaps&&effects(untaps[1]);
      if(onUntap){attachmentUntaps.push({...onUntap,text:line});continue;}
      // Hawkeye's Bow: "Whenever equipped creature becomes tapped, it deals 1 damage to each opponent." (2026-12-23)
-     const taps=/^Whenever (?:equipped|enchanted) creature becomes tapped, (.+)$/.exec(line);
-     const onTap=taps&&effects(taps[1].replace(/^it deals /,'CARDNAME deals '));
+     const taps=/^Whenever (?:equipped|enchanted) (?:creature|land) becomes tapped, (.+)$/.exec(line);
+     const onTap=taps&&effects(taps[1].replace(/^it deals /,'CARDNAME deals ').replace(/^its controller /,'that player '));
      if(onTap&&!onTap.target){attachmentTaps.push({...onTap,text:line});continue;}
      if(!aura&&/^Whenever equipped creature attacks, tap target creature defending player controls\.$/.test(line)){
       eqAttack={text:line,effects:[{t:'tap'}]};continue;
@@ -7188,7 +7199,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
       const r=selfBack?{effects:[{t:'returnSource',to:'hand'}]}:rescue?{effects:[{t:'recoverEnchanted',to:/ hand/i.test(rescue[0])?'hand':'field',owner:!/ under your control/i.test(rescue[0]),tapped:/ tapped /i.test(rescue[0])}]}:effects(death[1]);
       if(r){attachmentDeaths.push({...r,text:line});continue;}
      }
-     if(!aura){let mm=/^Whenever equipped creature dies, (.+)$/.exec(line),r=mm&&effects(mm[1]);if(r&&!r.target){eqDies=r.effects;continue;}mm=/^Whenever equipped creature deals combat damage to a player, (.+)$/.exec(line);r=mm&&effects(mm[1]);if(r){eqHit={...r,text:line};continue;}}
+     if(!aura){let mm=/^Whenever equipped creature dies, (.+)$/.exec(line),r=mm&&effects(mm[1]);if(r&&!r.target){eqDies=r.effects;continue;}mm=/^Whenever equipped creature deals combat damage to a player(?: or battle)?, (.+)$/.exec(line);r=mm&&effects(mm[1]);if(r){eqHit={...r,text:line};continue;}}
      if(!aura&&/^Instant and sorcery spells you cast cost \{X\} less to cast, where X is equipped creature['’]s power\.$/.test(line)){
       (attachmentRules.hooks||=[]).push({on:'equippedPowerDiscount'});continue;
      }
@@ -7219,7 +7230,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
     if(unknown.length)return manual('Rules text not automated yet',unknown[0],{kw,unknown,bonus});
-    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(attachedMana?{attachedMana}:{}),...(auraDealt?{auraDealt}:{}),...(auraPrevent?{auraPrevent}:{}),...(landChosenColor?{landChosenColor}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,sacOnDamage:attachmentRules.sacOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage,...(attachmentRules.destroyOnTap?{destroyOnTap:attachmentRules.destroyOnTap}:{}),...(attachmentRules.blocks?{attachmentBlocks:attachmentRules.blocks}:{}),...(attachmentRules.flashSac?{flashSac:true}:{}),...(attachmentRules.blocked?{attachmentBlocked:attachmentRules.blocked}:{}),...(attachmentRules.at?{at:attachmentRules.at}:{})};
+    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(attachedMana?{attachedMana}:{}),...(auraDealt?{auraDealt}:{}),...(auraPrevent?{auraPrevent}:{}),...(landChosenColor?{landChosenColor}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,sacOnDamage:attachmentRules.sacOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage,...(attachmentRules.destroyOnTap?{destroyOnTap:attachmentRules.destroyOnTap}:{}),...(attachmentRules.blocks?{attachmentBlocks:attachmentRules.blocks}:{}),...(attachmentRules.flashSac?{flashSac:true}:{}),...(attachmentRules.sacOnTargeted?{sacOnTargeted:attachmentRules.sacOnTargeted}:{}),...(attachmentRules.blocked?{attachmentBlocked:attachmentRules.blocked}:{}),...(attachmentRules.at?{at:attachmentRules.at}:{})};
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Role|Cartouche/.test(type))return manual('Card type not automated yet');
    const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null,pain=null,filt=null,orchard=false,oneColor=false;
@@ -8552,7 +8563,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const known=simpleCountSpec(text);
   if(known)return known;
   const t=String(text).trim();
-  if(/^basic land types among lands you control$/i.test(t))return {measure:'domain'};
+  if(/^basic land types? among lands you control$/i.test(t))return {measure:'domain'};
   if(/^cards? in your hand$/i.test(t))return {measure:'own-hand'};
   if(/^your speed$/i.test(t))return {measure:'speed'};
   if(/^permanents you['’]ve sacrificed this turn$/i.test(t))return {measure:'sacrificed-this-turn'};
@@ -8924,6 +8935,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
   for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));if(b.proChosen&&a.chosenColor)h.skw.push('pro:'+a.chosenColor);if(b.landType&&isLand(h))h.basicAs=b.landType;if(b.condBonus)for(const cb of b.condBonus)if(meetsCondition(s,s.players.indexOf(x),a,cb.cond)){h.sp+=cb.p;h.sq+=cb.q;h.skw.push(...cb.kw);}}}
+  if(s.players.some(y=>!y.eliminated&&hooksOf(y,'nonbasicMountains').length))for(const l of field)if(isLand(l)&&!/\bBasic\b/.test(l.type_line||''))l.basicAs='Mountain';
   for(const x of s.players){
    const limits=x.field.flatMap(c=>support(c).singleBlockerGrants||[]);
    if(limits.length)for(const c of x.field)if(isCreature(c)&&limits.some(spec=>matchesPermanent(s,c,spec)))c.skw.push('one-blocker');
@@ -10066,7 +10078,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const first=c.tappedOnTurn!==s.turn;c.tappedOnTurn=s.turn;
   c.tapped=true;attachedTapOrDamage(s,c,false);
   for(const [q,y] of s.players.entries())for(const source of y.field)if(source.attachedTo===c.id)
-   for(const r of support(source).attachmentTaps||[])(s.tapTriggers||=[]).push({p:q,source,r});
+   for(const r of support(source).attachmentTaps||[])(s.tapTriggers||=[]).push({p:q,source,r:{...r,thatPlayer:p}});
   for(const h of support(c).hooks||[])if(h.on==='selfTap'&&(!h.tapReason||h.tapReason===reason)&&
    (!h.own||s.active===p)&&(!h.counter||c.counters?.[h.counter]>0)&&
    (!h.r.cond||meetsCondition(s,p,c,h.r.cond))){
@@ -13457,6 +13469,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.mode==='bot'&&p===1){resolveEffectChoice(s,p,L,card.id);return;}
     s.pending=L;return;
    }
+   if(e.t==='graveAttach'){const g=inGy(s,source.id),host=onField(s,e.hostId);if(g&&host&&host.entrySerial===e.hostEntry&&(e.graveEntry==null||g.c.graveEntry===e.graveEntry)){reanimateCard(s,p,g,{},host.id);log(s,g.c.name+' returns attached to '+host.name+'.');}continue;}
    if(e.t==='returnSource'){
     const x=s.players[p],i=x.graveyard.findIndex(c=>c.id===source.id&&(!e.sameEntry||c.graveEntry===e.graveEntry));
     if(i>=0){const [card]=removeFromGraveyard(s,x,[x.graveyard[i]]);if(e.to==='hand')x.hand.push(card);
@@ -14704,7 +14717,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function wardColor(s,p){const n={W:0,U:0,B:0,R:0,G:0};s.players.forEach((y,j)=>{if(j===p||y.eliminated)return;for(const c of [...y.field,...y.graveyard,...(y.commandZone||[])])for(const k of colorsOf(c))if(k in n)n[k]++;});return ANY_COLOR.reduce((a,b)=>n[b]>n[a]?b:a,'W');}
  function bestColor(s,p){const x=s.players[p],n={W:0,U:0,B:0,R:0,G:0};for(const c of [...x.field,...x.hand,...x.library,...x.graveyard,...(x.commandZone||[])])for(const m of costOf(c).matchAll(/\{([WUBRG])(?:\/([WUBRG]))?\}/g)){n[m[1]]++;if(m[2])n[m[2]]++;}return ANY_COLOR.reduce((a,b)=>n[b]>n[a]?b:a,'W');}
  // Can this source's restricted mana pay for that card?
- function spendOk(src,card,casting=true){const k=String(src.__only??support(src).spendOnly??'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(k.startsWith('abilities'))return !casting&&(k==='abilities'||!!card&&new RegExp('\\b'+k.slice(10)+'\\b').test(sourceTypes(card)));if(k==='artifact-ability')return !casting||/\bArtifact\b/.test(t);if(k==='artifact-both')return casting?/\bArtifact\b/.test(t):!!card&&/\bArtifact\b/.test(sourceTypes(card));if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
+ function spendOk(src,card,casting=true){const k=String(src.__only??support(src).spendOnly??'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(k.startsWith('abilities'))return !casting&&(k==='abilities'||!!card&&new RegExp('\\b'+k.slice(10)+'\\b').test(sourceTypes(card)));if(k==='artifact-ability')return !casting||/\bArtifact\b/.test(t);if(k==='multicolor')return casting&&!!card&&colorsOf(card).length>=2;if(k==='artifact-both')return casting?/\bArtifact\b/.test(t):!!card&&/\bArtifact\b/.test(sourceTypes(card));if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
  // Bloodline Bidding: the creature type with the most creature cards in your graveyard. (2026-12-23)
  function graveTribe(s,p){const n={};for(const c of s.players[p].graveyard)if(/\bCreature\b/.test(c.type_line||''))for(const t of (String(c.type_line).split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean))n[t]=(n[t]||0)+1;
   return Object.entries(n).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))[0]?.[0]||bestTribe(s,p,true);}
@@ -15081,6 +15094,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  addedCounters(s,c,c.counters);
  if(support(c).room&&c.roomDoors===undefined)c.roomDoors=0;
  if(/\bEnchantment\b/.test(sourceTypes(c)))queueEerie(s,p);
+ if(isLand(c))for(const [q,y] of s.players.entries())if(!y.eliminated)for(const {f,h} of hooksOf(y,'landEnterDamage'))queueRulesTrigger(s,q,f,{text:h.text,effects:[{t:'damage',n:h.n,who:'that'}],thatPlayer:p});
+ if(isCreature(c)){const mv=Number(c.cmc??manaValueOfCost(costOf(c)));for(const [q,y] of s.players.entries())if(!y.eliminated)for(const card of y.graveyard)for(const h of support(card).hooks||[])
+  if(h.on==='graveAttachMV'&&mv>=h.n)queueRulesTrigger(s,q,card,{text:h.text,effects:[{t:'graveAttach',hostId:c.id,hostEntry:c.entrySerial,graveEntry:card.graveEntry}]});}
  if(/\bGate\b/.test(c.type_line||''))for(const card of s.players[p].graveyard)for(const hook of support(card).hooks||[])if(hook.on==='gateGrave')
   queueRulesTrigger(s,p,card,{...hook.r,effects:[{t:'graveToTop',graveEntry:card.graveEntry}]});
  for(const h of support(c).hooks||[])if(h.on==='namedArrival'||h.on==='empowerArrival'||h.on==='blightArrival'||h.on==='evidenceActionArrival')queueRulesTrigger(s,p,c,h.r);
@@ -15232,6 +15248,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(prof.fragileTarget&&(prof.fragileTarget!=='spell'||spell))queueRulesTrigger(s,controller,c,{text:prof.fragileTarget==='hand'?'Return this permanent to its owner’s hand when it is targeted.':'Sacrifice this permanent when it is targeted.',
     effects:[{t:'depart',zone:prof.fragileTarget==='hand'?'hand':'graveyard',entry:c.entrySerial}]});
+   // Sleeping Potion: the Aura is sacrificed when the enchanted creature becomes a target. (lane mana)
+   for(const [seat,y] of s.players.entries())for(const a of y.field)if(a.attachedTo===c.id&&support(a).sacOnTargeted)queueRulesTrigger(s,seat,a,{text:support(a).sacOnTargeted,effects:[{t:'sacSelf'}]});
   }
  }
  function abilityCard(s,p,src,r,text){return {id:'ab-'+(s.abilitySerial=(s.abilitySerial||0)+1),name:src.name+' · ability',type_line:'Ability',oracle_text:text||'',image_uris:src.image_uris,source:src.id,sourceOccurrence:fieldOccurrence(src.id,src.entrySerial),sourceType:sourceTypes(src),colors:colorsOf(src),owner:p,condition:r.cond,castSource:r.cast,thatPlayer:r.thatPlayer,dilemma:r.dilemma,abilityProfile:{kind:'spell',instant:true,target:r.target,effects:r.effects}};}
@@ -15962,7 +15980,7 @@ s.thatPlayer=dp;if(s.result)break;
    }
   return limits;
  }
- const typeNoUntap=(s,c)=>s.players.some(y=>!y.eliminated&&hooksOf(y,'typeNoUntap').some(({h})=>subtype(c,h.type)));
+ const typeNoUntap=(s,c)=>s.players.some(y=>!y.eliminated&&hooksOf(y,'typeNoUntap').some(({h})=>h.type==='*nonbasic'?isLand(c)&&!/\bBasic\b/.test(c.type_line||''):subtype(c,h.type)));
  const canUntapAtStep=(s,c)=>c.tapped&&!c.frozen&&!has(c,'no-untap')&&!typeNoUntap(s,c)&&!has(c,'cant-untap')&&!untapLocked(s,c,true);
  function validUntapSelection(s,player,limits,keep){
   const eligible=player.field.filter(c=>canUntapAtStep(s,c)),untapping=eligible.filter(c=>!keep.has(c.id)),
