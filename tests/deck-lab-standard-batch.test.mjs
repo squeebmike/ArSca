@@ -5012,4 +5012,14 @@ for(const glimmer of [true,false]){
  assert.equal(x.field.filter(c=>/^Sneaky Rogue/.test(c.name)).length,2);
  assert.equal(x.field.filter(c=>/^Plain Bear/.test(c.name)).length,1);
 }
+// Chancellor of Tales: Adventure spells you cast are copied. (2026-12-23)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ put(s,0,creature('Chancellor of Tales','{4}{U}',4,4,'Flying\nWhenever you cast an Adventure spell, you may copy it. You may choose new targets for the copy.','Creature — Faerie Advisor'));
+ const k=put(s,0,{name:'Story Elf // Read Aloud',layout:'adventure',type_line:'Creature — Elf // Sorcery — Adventure',mana_cost:'{1}{G}',oracle_text:'',power:'1',toughness:'1',card_faces:[{name:'Story Elf',type_line:'Creature — Elf',mana_cost:'{1}{G}',oracle_text:'',power:'1',toughness:'1'},{name:'Read Aloud',type_line:'Sorcery — Adventure',mana_cost:'{G}',oracle_text:'Draw a card.'}]},'hand');
+ const hand=x.hand.length;
+ E.cast(s,0,k.id,null,null,{adventure:true});for(let i=0;i<8&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.hand.length,hand-1+2);
+ assert.ok(x.exile.some(c=>c.id===k.id&&c.onAdventure));
+}
 console.log('deck-lab standard batch ok');
