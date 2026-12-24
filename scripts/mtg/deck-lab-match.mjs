@@ -567,6 +567,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const self=m[1]==='CARDNAME',target=self?null:permanentTarget(m[1].replace(/^target /i,'')),kw=m[4]?kwList(m[4]):[];
    if((self||target)&&kw&&/until end of turn/i.test(t))return {target,e:{t:'setBase',self,p:Number(m[2]),q:Number(m[3]),kw}};
   }
+  // Energybending (2026-12-23): lands tap for every color this turn.
+  if(/^lands you control gain all basic land types until end of turn$/i.test(t))return {e:{t:'landsAllBasic'}};
   // PuPu UFO (2026-12-23): "Until end of turn, CARDNAME's base power becomes equal to the number of Towns you control."
   if(m=/^until end of turn, CARDNAME['’]s base power becomes equal to the number of (.+?)$/i.exec(t)){const spec=countSpec(m[1]);if(spec)return {e:{t:'setBase',self:true,p:0,q:null,powerCount:spec,kw:[]}};}
   // Turtle-Duck: "Until end of turn, CARDNAME has base power 4 and gains trample." Toughness stays printed. (2026-12-23)
@@ -7398,7 +7400,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function canBlock(b,a){return isCreature(b)&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
  const sacForMana=c=>!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
- function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];let m=manaColorsRaw(c);if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
+ function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];let m=manaColorsRaw(c);if(c.allBasicTypes&&isLand(c))m=[...new Set([...m,'W','U','B','R','G'])];if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
  function manaColorsRaw(c){if(c.attachmentForm?.mana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:c.attachmentForm.mana;const p=support(c);if(p.variableMana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:[...new Set((c.dynamicUnits||[]).flat())];if(p.powerMana&&pw(c)<=0)return [];if(p.orchard)return c.oppCols||[];if(isLand(c)){if(c.lowLands||c.dynamicMana===0||isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate'))return [];const b=p.cond&&c.condOk?[...new Set([...(p.colors||[]),...p.cond.cols])]:p.colors||[];return c.extraCols&&!p.units?[...new Set([...b,...c.extraCols])]:b;}if((p.kind==='permanent'||p.kind==='manual'&&p.as==='permanent')&&p.mana?.length)return p.mana;if(isCreature(c)&&(p.mana?.length||c.rite)&&(!c.sick||has(c,'haste')))return c.rite?[...new Set([...(p.mana||[]),...ANY_COLOR])]:p.mana;return [];}
  function parse(text){
   if(String(text).length>60000)throw Error('Decklist is too large. Limit: 60,000 characters.');
@@ -12728,6 +12730,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const {c,n} of increases)putCounters(c,{'+1/+1':n});
     continue;
    }
+   if(e.t==='landsAllBasic'){for(const l of s.players[p].field.filter(isLand))l.allBasicTypes=true;log(s,'Lands '+who(s,p)+' controls gain all basic land types until end of turn.');continue;}
    if(e.t==='setBase'){
     const live=e.copyStats&&onField(s,source.id);
     const same=live&&(!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(live.id,live.entrySerial));
@@ -15463,7 +15466,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const c of s.players[s.active].field.slice())if(support(c).saga&&!s.pending)lore(s,s.active,c);
   check(s);
  }
- function closeTurnEffects(s){delete s.lastFieldStats;for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.tempLost;if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.backupGrants;delete c.trackDeath;delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
+ function closeTurnEffects(s){delete s.lastFieldStats;for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){delete c.allBasicTypes;c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.tempLost;if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.backupGrants;delete c.trackDeath;delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
  function untapDuringOpponentTurn(s){
   for(const [seat,x] of s.players.entries()){
    if(seat===s.active||x.eliminated)continue;

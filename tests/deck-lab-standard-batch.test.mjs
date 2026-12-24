@@ -4924,4 +4924,16 @@ for(const glimmer of [true,false]){
  E.check(s);s.active=1;s.priority=1;s.phase='attack';
  assert.throws(()=>E.attack(s,1,[ogre.id]),/Invalid attacker/);E.attack(s,1,[bear.id]);
 }
+// Energybending: lands you control tap for every color until end of turn. (2026-12-23)
+{
+ const s=table();
+ const f1=put(s,0,forest),f2=put(s,0,forest),f3=put(s,0,forest);
+ const eb=put(s,0,{name:'Energybending',type_line:'Instant — Lesson',mana_cost:'{2}',oracle_text:'Lands you control gain all basic land types until end of turn.\nDraw a card.'},'hand');
+ const lib=s.players[0].library.length;
+ E.cast(s,0,eb.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(s.players[0].library.length,lib-1);
+ assert.ok(['W','U','B','R','G'].every(k=>E.manaColors(f3).includes(k)));
+ for(let k=0;k<40&&s.active===0;k++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(s.active,1);assert.ok(!E.manaColors(f3).includes('U'));
+}
 console.log('deck-lab standard batch ok');
