@@ -4744,6 +4744,7 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^Spells your opponents cast that target CARDNAME cost \{(\d+)\} more to cast\.$/.exec(line)){out.spellTargetTax=Number(m[1]);return true;}
   if(m=/^Spells your opponents cast that target CARDNAME cost an additional (\d+) life to cast\.$/.exec(line)){out.spellTargetLife=Number(m[1]);return true;}
+  if(/^Ward[—-]Pay life equal to CARDNAME['’]s power\.$/.test(line)){out.wardLifePower=true;return true;}// Phyrexian Fleshgorger (2026-12-24)
   // Diligent Zookeeper (2026-12-23).
   if(/^Each non-Human creature you control gets \+1\/\+1 for each of its creature types, to a maximum of 10\.$/.test(line)){out.lords.push({other:false,p:1,q:1,kw:[],perTypes:10,notType:'Human'});return true;}
   // Shang-Chi, Master of Kung Fu: creature abilities ignore summoning sickness (2026-12-23).
@@ -5331,7 +5332,7 @@ export function createDeckLabServerEngine(){
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
-    k==='Madness'&&p.madness||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
+    k==='Madness'&&p.madness||k==='Multikicker'&&p.multikicker||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
     k==='Retrace'&&p.retrace||(k==='Jump-start'||k==='Jump')&&p.jumpstart||k==='Escape'&&p.escape||
     k==='Foretell'&&p.foretell||k==='Fabricate'&&p.fabricate!=null||k==='Boast'&&p.abilities?.some(a=>a.boast)||
     k==='Backup'&&p.backup||k==='Modular'&&p.modular!=null||
@@ -5354,7 +5355,7 @@ export function createDeckLabServerEngine(){
   if(p.kind==='spell'&&spellEffects.some(e=>e.t==='spreadDamage'&&(e.n>2||e.divisionCount)))
    p={...p,kind:'manual',reason:'Dividing this spell damage is not automated yet'};
   if(unknownKw&&p.kind!=='manual')p={...p,kind:'manual',reason:'Keyword not automated yet: '+unknownKw,etb:[],landfall:null};
-  if(p.kind!=='manual'&&/\{X\}/.test(costOf(c)))p={...p,x:true};
+  if(p.kind!=='manual'&&(/\{X\}/.test(costOf(c))||p.multikicker))p={...p,x:true};
   if(typeof p.overload==='string'){const cost=p.overload,txt=String(c.oracle_text||'').split('\n').filter(l=>!/^Overload /.test(l)).join('\n').replace(/\([^)]*\)/g,'').replace(/\btarget\b/gi,'each'),o=readText({...c,oracle_text:txt,keywords:(c.keywords||[]).filter(k=>k!=='Overload')});
    p=p.kind==='spell'&&o.kind==='spell'&&!o.target?{...p,overload:{cost,effects:o.effects}}:{...p,kind:'manual',reason:'Rules text not automated yet',line:'Overload '+cost,overload:null};}
   if(p.kind!=='manual')return p;
@@ -5535,7 +5536,18 @@ export function createDeckLabServerEngine(){
   const type=String(c.type_line||''),name=String(c.name||'');
   const short=/^[^,]{3,}, /.test(name)?name.split(',')[0]:/^[A-Z][a-z]{3,} (?:of|the) /.test(name)&&!String(c.oracle_text||'').includes(name)?name.split(' ')[0]:null;
   let printed=String(c.oracle_text||'').replace(/\([^)]*\)/g,'');
-  const hasX=/\{X\}/.test(c.mana_cost||'')||/^As an additional cost to cast [^\n]+, (?:pay X life|waterbend \{X\}|(?:exile|discard|sacrifice) X [^\n]+)\.[ \t]*$/m.test(printed);
+  // Multikicker (2026-12-24): the number of kicks is paid like X, so "for each time it was kicked" reads as X.
+  const multi=/^Multikicker \{/m.test(printed)&&!/\{X\}/.test(c.mana_cost||'')&&printed.split(/(?<=\.)\s+/).every(sn=>!/\bX\b/.test(sn)||/where X is the number of times [^.]+ was kicked/.test(sn));
+  if(multi){const S='(?:it|he|she|they|this spell|this creature|this enchantment|this artifact|'+name.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')+')';
+   printed=printed.replace(new RegExp('a (\\+1/\\+1|charge) counter on (?:it|him|her|them) for each time '+S+' was kicked','g'),'X $1 counters on it')
+    .replace(new RegExp('create an? (.+?) token for each time '+S+' was kicked','g'),'create X $1 tokens')
+    .replace(new RegExp('you gain 1 life for each time '+S+' was kicked','g'),'you gain X life')
+    .replace(new RegExp('you gain 2 life for each time '+S+' was kicked','g'),'you gain '+(2*XMARK)+' life')
+    .replace(new RegExp('discards a card for each time '+S+' was kicked','g'),'discards X cards')
+    .replace(new RegExp('Draw a card for each time '+S+' was kicked','g'),'Draw X cards')
+    .replace(new RegExp(', where X is the number of times '+S+' was kicked','g'),'')
+    .replace(new RegExp('deals damage to (.+?) equal to twice the number of times '+S+' was kicked','g'),'deals twice X damage to $1');}
+  const hasX=multi||/\{X\}/.test(c.mana_cost||'')||/^As an additional cost to cast [^\n]+, (?:pay X life|waterbend \{X\}|(?:exile|discard|sacrifice) X [^\n]+)\.[ \t]*$/m.test(printed);
   if(/\bEquipment\b/.test(type))printed=printed.replace(/"([^"]+)"/g,(whole,grant)=>
    '"'+grant.replace('you may sacrifice '+name+'. When you do, this creature deals ','you may sacrifice ATTACHMENTNAME. When you do, this creature deals ')+'"');
   let text=printed.split(name).join('CARDNAME');if(short)text=text.split(short).join('CARDNAME');
@@ -5937,7 +5949,7 @@ export function createDeckLabServerEngine(){
    if(mm=new RegExp('^Flashback '+COST+'$').exec(l)){extra.flashback=mm[1];return false;}
    if(mm=new RegExp('^Flashback[—-]'+COST+', Pay (\\d+) life\\.?$').exec(l)){extra.flashback=mm[1];extra.flashbackLife=Number(mm[2]);return false;}// 2026-12-24
    // Group Project: "Flashback—Tap three untapped creatures you control." (2026-12-23)
-   if(mm=/^Flashback—Tap (two|three|four|five) untapped creatures you control\.?$/.exec(l)){extra.flashback='{0}';extra.flashbackTap=num(mm[1]);return false;}
+   if(mm=/^Flashback—Tap (two|three|four|five) untapped (?:(white|blue|black|red|green) )?creatures you control\.?$/.exec(l)){extra.flashback='{0}';extra.flashbackTap=num(mm[1]);if(mm[2])extra.flashbackTapColor={white:'W',blue:'U',black:'B',red:'R',green:'G'}[mm[2]];return false;}
    if(mm=new RegExp('^Beam me up '+COST+'$','i').exec(l)){extra.beam=mm[1];return false;}
    if(/^Cascade(?:, cascade)*$/.test(l)){extra.cascade=l.split(', ').length;return false;}
    if(l==='Rebound'){extra.rebound=true;return false;}
@@ -6145,8 +6157,8 @@ export function createDeckLabServerEngine(){
    if(mm=/^Cumulative upkeep\s*—\s*Add \{([WUBRGC])\}\.$/.exec(l)){
     extra.cumulativeUpkeep={add:mm[1]};return false;
    }
-   if(mm=/^Cumulative upkeep\s*—\s*(Draw a card|Put a -1\/-1 counter on CARDNAME)\.$/.exec(l)){// Psychic Vortex, Aboroth (2026-12-24)
-    const r=effects(mm[1]+'.');if(r&&!r.target){extra.cumulativeUpkeep={each:r.effects,label:mm[1]};return false;}
+   if(mm=/^Cumulative upkeep\s*—\s*(Draw a card|Put a -1\/-1 counter on CARDNAME|Sacrifice a (land|creature))\.$/.exec(l)){// Psychic Vortex, Aboroth, Polar Kraken (2026-12-24)
+    const r=effects(mm[1]+'.');if(r&&!r.target){extra.cumulativeUpkeep={each:r.effects,label:mm[1],sacType:mm[2]||null};return false;}
    }
    if(/^Cumulative upkeep\s*—\s*Discard a card\.$/.test(l)){
     extra.cumulativeUpkeep={discard:true};return false;
@@ -6234,6 +6246,9 @@ export function createDeckLabServerEngine(){
    // Landcycling: discard it, search for a basic land (of a type) into your hand.
    // Typecycling for a creature type, e.g. Hobbit Hole's "Halflingcycling {4}" (2026-12-23).
    if(mm=new RegExp('^(Halfling|Wizard|Sliver|Elf|Goblin|Dragon|Zombie|Vampire|Dinosaur|Spirit)cycling '+COST+'$').exec(l)){extra.cycling=mm[2];extra.typecycling=mm[1];return false;}
+   // Two landcyclings for the same cost, e.g. "Islandcycling {2}, swampcycling {2}" (2026-12-24).
+   if((mm=new RegExp('^(Plains|Island|Swamp|Mountain|Forest)cycling '+COST+', (plains|island|swamp|mountain|forest)cycling '+COST+'$').exec(l))&&mm[2]===mm[4]){
+    const second=mm[3][0].toUpperCase()+mm[3].slice(1);extra.cycling=mm[2];extra.landcycling='(?:'+mm[1]+'|'+second+')';return false;}
    if(mm=new RegExp('^(Basic land|Plains|Island|Swamp|Mountain|Forest)cycling '+COST+'$').exec(l)){extra.cycling=mm[2];extra.landcycling=mm[1]==='Basic land'?'basic':mm[1];return false;}
    if(mm=/^Afterlife (\d+)$/.exec(l)){const n=Number(mm[1]);extra.dies=[...(extra.dies||[]),{t:'tokens',n,p:1,q:1,kw:['flying'],name:'Spirit',color:'white and black'}];return false;}
    if(mm=/^Raid — CARDNAME enters(?: the battlefield)? with (a|an|one|two|three|\d+) \+1\/\+1 counters? on it if you attacked this turn\.$/.exec(l)){extra.raidCounters=num(mm[1]);return false;}
@@ -6299,6 +6314,7 @@ export function createDeckLabServerEngine(){
     if(!mm[1]&&!mm[3])return true;
     extra.kicker='{0}';extra.optCost='blight';extra.blightN=Number(mm[2]);extra.blightFee=mm[3]||'';return false;
    }
+   if(mm=new RegExp('^Multikicker '+COST+'$').exec(l)){extra.multikicker=mm[1];return false;}
    if(/^Epic$/.test(l)){extra.epic=true;return false;}// Endless Swarm (2026-12-24)
    if(/^Bargain$/.test(l)){extra.kicker='{0}';extra.optCost='bargain';return false;}
    if(extra.optCost==='bargain'&&(mm=/^CARDNAME costs \{(\d+)\} less to cast if it['’]s bargained\.$/.exec(l))){extra.bargainDiscount=Number(mm[1]);return false;}
@@ -7172,7 +7188,7 @@ export function createDeckLabServerEngine(){
    if(filter&&(units||out.spendOnly&&out.spendOnly!=='cardtype:Instant|Sorcery'))return manual('Rules text not automated yet','Combined mana filter and alternative mana production',{...known,unknown});
    if(vehicle&&crew===null&&!extra.abilities.some(a=>a.effects.some(e=>(e.t==='animArtifact'&&e.self||e.t==='animateLand'&&!e.targeted&&!e.team))))return manual('Rules text not automated yet','Vehicle without Crew',{...known,unknown});
    if(/\bSaga\b/.test(type)&&!saga)return manual('Rules text not automated yet','Saga chapters',{...known,unknown});
-   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:crew===null?{}:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,opponentBaseToughness:out.opponentBaseToughness,singleBlockerGrants:out.singleBlockerGrants,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,...(out.auraPacify?{auraPacify:true}:{}),hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,...(out.spellsSplitSecond?{spellsSplitSecond:true}:{}),...(out.equipTargetLess?{equipTargetLess:out.equipTargetLess}:{}),...(out.spellTargetLife?{spellTargetLife:out.spellTargetLife}:{}),...(out.spellTargetTax?{spellTargetTax:out.spellTargetTax}:{}),...(out.selfDieExile?{selfDieExile:true}:{}),afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
+   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:crew===null?{}:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,opponentBaseToughness:out.opponentBaseToughness,singleBlockerGrants:out.singleBlockerGrants,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,...(out.auraPacify?{auraPacify:true}:{}),hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,...(out.spellsSplitSecond?{spellsSplitSecond:true}:{}),...(out.equipTargetLess?{equipTargetLess:out.equipTargetLess}:{}),...(out.spellTargetLife?{spellTargetLife:out.spellTargetLife}:{}),...(out.wardLifePower?{wardLifePower:true}:{}),...(out.spellTargetTax?{spellTargetTax:out.spellTargetTax}:{}),...(out.selfDieExile?{selfDieExile:true}:{}),afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
   }
   // ARTIFACTS AND ENCHANTMENTS (not creatures, Auras, Equipment, Vehicles, Sagas…): mana rocks, anthems, enters effects,
   // activated abilities.
@@ -7329,7 +7345,7 @@ export function createDeckLabServerEngine(){
    const known={kw,mana:[...mana],lords:out.lords};
    if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{...known,unknown});
    if(unknown.length)return manual('Rules text not automated yet',unknown[0],{...known,unknown});
-   return {kind:'permanent',kw,etb:out.etb,etbT:out.etbT,flash:kw.includes('flash'),mana:[...mana],...(units&&!filt&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(oneColor?{oneColor:true}:{})}:{}),...(filt&&!units?{filter:filt.n,units:filt.units,base:[...mana].filter(k=>!filt.units.flat().includes(k)||lines.some(l=>manaLine(l)?.includes(k)))}:{}),...(pain?{pain}:{}),...(orchard?{orchard}:{}),lords:out.lords,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,...(out.auraPacify?{auraPacify:true}:{}),hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,...(out.spellsSplitSecond?{spellsSplitSecond:true}:{}),...(out.equipTargetLess?{equipTargetLess:out.equipTargetLess}:{}),...(out.spellTargetLife?{spellTargetLife:out.spellTargetLife}:{}),...(out.spellTargetTax?{spellTargetTax:out.spellTargetTax}:{}),...(out.selfDieExile?{selfDieExile:true}:{}),afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead};
+   return {kind:'permanent',kw,etb:out.etb,etbT:out.etbT,flash:kw.includes('flash'),mana:[...mana],...(units&&!filt&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(oneColor?{oneColor:true}:{})}:{}),...(filt&&!units?{filter:filt.n,units:filt.units,base:[...mana].filter(k=>!filt.units.flat().includes(k)||lines.some(l=>manaLine(l)?.includes(k)))}:{}),...(pain?{pain}:{}),...(orchard?{orchard}:{}),lords:out.lords,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,...(out.auraPacify?{auraPacify:true}:{}),hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,...(out.spellsSplitSecond?{spellsSplitSecond:true}:{}),...(out.equipTargetLess?{equipTargetLess:out.equipTargetLess}:{}),...(out.spellTargetLife?{spellTargetLife:out.spellTargetLife}:{}),...(out.wardLifePower?{wardLifePower:true}:{}),...(out.spellTargetTax?{spellTargetTax:out.spellTargetTax}:{}),...(out.selfDieExile?{selfDieExile:true}:{}),afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead};
   }
   if(/^(?:(?:Legendary|Kindred|Tribal|Snow) )*(Instant|Sorcery)\b/.test(type)&&(!/Adventure/.test(type)||c.layout==="normal"&&!c.card_faces)){
    if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet');
@@ -9163,7 +9179,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    .reduce((total,c)=>total+wardLifeOf(c),0);
  }
  // Ward—Pay N life, printed or granted (Hexing Squelcher's "Other creatures you control have ...").
- function wardLifeOf(c){let n=kwN(c,'wardlife');for(let k=9;k>n;k--)if(has(c,'wardlife:'+k)){n=k;break;}return n+(support(c).spellTargetLife||0);}
+ function wardLifeOf(c){let n=kwN(c,'wardlife');for(let k=9;k>n;k--)if(has(c,'wardlife:'+k)){n=k;break;}return n+(support(c).spellTargetLife||0)+(support(c).wardLifePower?Math.max(0,pw(c)):0);}
  function maxX(s,p,c,target,opts){
   if(!support(c).x||c.plottedTurn!=null||opts?.warp||opts?.sneak||opts?.offer||['airbend','freeCast'].includes(opts?.alt))return 0;
   const xTarget=support(c).xTarget;
@@ -9218,7 +9234,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(exile)return x.graveyard.filter(f=>f.id!==c.id&&(!exile.type||
    (exile.type==='permanent'?permanentCard(f):permIs(f,exile.type.split(' or '))))).map(f=>f.id);
   if(nativeGraveCost(c,opts)?.extra==='sacrifice')return x.field.filter(f=>isCreature(f)||permIs(f,['artifact'])).map(f=>f.id);
-  if(flashbackTaps(c,opts))return x.field.filter(f=>isCreature(f)&&!f.tapped).map(f=>f.id);
+  if(flashbackTaps(c,opts))return x.field.filter(f=>isCreature(f)&&!f.tapped&&(!prof.flashbackTapColor||colorsOf(f).includes(prof.flashbackTapColor))).map(f=>f.id);
   if(grave==='beam')return x.field.filter(f=>isCreature(f)&&!support(f).cantBeam).map(f=>f.id);
   if(grave==='retrace'||grave==='jumpstart'||nativeGraveCost(c,opts)?.extra==='discard'||prof.extraCost==='discard'||flashbackDiscards(c,opts)){
    const options=x.hand.filter(h=>h.id!==c.id&&(grave!=='retrace'||isLand(h))&&
@@ -9586,7 +9602,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const paidExtra=opts?.extra==='pay-mana'?prof.additionalPayment?.mana||'':'';
   const tax=s.players[p].commandZone?.some(card=>card.id===c.id)?2*(c.commandCasts||0):0;
   let printed=(costForBase(s,p,c,target,opts)+(tax?'{'+tax+'}':'')+paidExtra+(bend?'{'+bend+'}':'')+squad+beholdTax+revealTax+(prof.strive?prof.strive.repeat(Math.max(0,count-1)):'')+
-   (replicate?replicate.repeat(Math.min(30,Math.max(0,opts?.replicate|0))):'')).replaceAll('{X}',prof.x?'{'+Math.max(0,opts?.x|0)+'}':'{X}');
+   (replicate?replicate.repeat(Math.min(30,Math.max(0,opts?.replicate|0))):'')+(prof.multikicker?prof.multikicker.repeat(Math.min(30,Math.max(0,opts?.x|0))):'')).replaceAll('{X}',prof.x?'{'+Math.max(0,opts?.x|0)+'}':'{X}');
   for(const rule of prof.less||[])if(rule.color&&[].concat(target||[]).some(id=>matchesDiscountTarget(s,p,id,rule)))
    printed=printed.replace('{'+rule.color+'}','');
   const raw=lessGeneric(printed,reduction(s,p,c,target,opts?.kicked,opts?.x||0)+(helper?Math.max(0,pw(helper)):0),tax>0)+(opts?.kicked&&support(c).kicker?support(c).kicker:'')+(opts?.buyback&&support(c).buyback?support(c).buyback:'')+(entwineAll(support(c),opts?.mode)?support(c).entwine:'')+(support(c).escalate?support(c).escalate.repeat(Math.max(0,modeList(opts?.mode).length-1)):'');const sp=support(c).spree?(opts?.mode!==null&&opts?.mode!==undefined?modeList(opts.mode).map(i=>support(c).modes[i]?.cost||'').join(''):support(c).modes.map(m=>m.cost).sort((a,b)=>a.length-b.length)[0]):'';const amount=sp?lessGeneric(raw+sp,0,true):raw;
@@ -12776,6 +12792,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     putCounters(c,{age:1});
     const n=c.counters.age,upkeep=e.upkeep,decline=[{t:'depart',entry:e.entry,zone:'graveyard',requireControl:true}];
     if(upkeep.discard&&s.players[p].hand.length<n){apply(s,p,source,decline,null);continue;}
+    if(upkeep.sacType&&(s.players[p].field.filter(f=>permIs(f,[upkeep.sacType])).length<n||s.mode==='bot'&&p===1&&n>2)){apply(s,p,source,decline,null);continue;}
     const cost=lessGeneric((upkeep.mana||'').repeat(n),0,true),life=(upkeep.life||0)*n;
     const reward=upkeep.each?Array.from({length:n},()=>upkeep.each).flat():upkeep.discard?[{t:'discard',who:'self',n}]:upkeep.add?[{t:'addMana',units:Array.from({length:n},()=>[upkeep.add])}]:[];
     const label=upkeep.each?upkeep.label.replace('CARDNAME',source.name)+(n===1?'':' × '+n):upkeep.discard?'Discard '+n+' card'+(n===1?'':'s'):
