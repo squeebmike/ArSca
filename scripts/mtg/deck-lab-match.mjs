@@ -1406,6 +1406,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^(?:[Ii]t['’]s|[Ii]t is|[Ii]t becomes|[Tt]hat creature (?:is|becomes)) an? ([A-Z][a-z]+(?: [A-Z][a-z]+)?) in addition to its other types$/.exec(t))
    return {e:{t:'gainSubtype',types:m[1].split(' '),ref:true}};
+  // Compelled Duel, Emergent Growth (2026-12-24).
+  if(m=/^target creature gets \+(\d+)\/\+(\d+) until end of turn and must be blocked this turn if able$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:['must-be-blocked']},target:'creature'};
+  if(/^target creature must be blocked this turn if able$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['must-be-blocked']},target:'creature'};
   // Optional upsides that are always taken: Soul's Attendant, Ajani's Mantra, Ebon Dragon (2026-12-24).
   if(m=/^you may gain (\d+|a|one|two|three|four|five) life$/i.exec(t))return {e:{t:'optionalGain',n:num(m[1])}};
   if(/^you may have target opponent discard a card$/i.test(t))return effect('target opponent discards a card');
@@ -1415,8 +1418,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^defending player gets (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'defendPoison',n:num(m[1])}};
   if(m=/^each opponent gets (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'oppPoison',n:num(m[1])}};
   if(m=/^you get (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'poisonSelf',n:num(m[1])}};
-  if(m=/^(?:sacrifice (?:it|CARDNAME)|return (?:it|CARDNAME) to its owner['’]s hand|exile (?:it|CARDNAME)) at end of combat$/i.exec(t))
-   return {e:{t:'selfEndCombat',zone:/^sacrifice/i.test(t)?'graveyard':/^exile/i.test(t)?'exile':'hand'}};
+  if(m=/^(?:sacrifice (?:it|CARDNAME)|return (?:it|CARDNAME) to its owner['’]s hand|exile (?:it|CARDNAME)|destroy (?:it|CARDNAME)) at end of combat$/i.exec(t))
+   return {e:{t:'selfEndCombat',zone:/^sacrifice/i.test(t)?'graveyard':/^exile/i.test(t)?'exile':/^destroy/i.test(t)?'destroy':'hand'}};
   // Karoo-style pay lands: Archway Commons, Rupture Spire, Transguild Promenade (2026-12-24).
   if(m=/^sacrifice (?:it|CARDNAME) unless you pay ((?:\{(?:\d+|[WUBRGC])\})+)$/i.exec(t))return {e:{t:'payOffer',cost:m[1],life:0,label:'Pay '+m[1]+' (or sacrifice it)',reward:{effects:[]},decline:[{t:'sacSelf'}]}};
   // Seismic Stomp, Falter, Magmatic Chasm (2026-12-24).
@@ -3580,6 +3583,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Boommobile (2026-12-23): "Add four mana of any one color. Spend this mana only to activate abilities."
   const abilityMana=/^Add (two|three|four|five) mana of any one color\. Spend this mana only to activate abilities\.?$/i.exec(text);
   if(abilityMana)return {target:null,effects:[{t:'addCount',chooseAmount:num(abilityMana[1]),restriction:'abilities'}]};
+  // Enlarge, King Harald's Revenge: "... It must be blocked this turn if able." (2026-12-24)
+  {const mb=/^(.+?\.) It must be blocked this turn if able\.$/.exec(text);
+   if(mb){const r=effects(mb[1]);const k=r?.effects.findIndex(e=>e.t==='pump'&&!e.self);if(r&&r.target&&k>=0&&r.effects.filter(e=>e.t==='pump').length===1)
+    return {...r,effects:r.effects.map((e,i)=>i===k?{...e,kw:[...(e.kw||[]),'must-be-blocked']}:e)};}}
   // Dissipate, Void Shatter, Assert Authority (2026-12-24).
   {const cx=/^(Counter target .+?)\. If that spell is countered this way, exile it instead of putting it into its owner['’]s graveyard\.(?:\s+(.+))?$/.exec(text);
    if(cx){const r=effects(cx[1]+'.'),rest=cx[2]?effects(cx[2]):{effects:[]};if(r&&rest&&!rest.target&&r.effects.length===1&&r.effects[0].t==='counter')return {...r,effects:[{...r.effects[0],exile:true},...rest.effects]};}}
@@ -4065,6 +4072,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^you(?:['’]ve)? lost life this turn$/i.test(text))return {kind:'lostLife'};
   if(/^CARDNAME or another artifact entered the battlefield under your control this turn$/i.test(text))return {kind:'artifactEntered'};
   if(/^you attacked this turn$/i.test(text))return {kind:'attacked'};
+  // Curious Obsession, See Red (2026-12-24).
+  if(/^you didn['’]t attack with a creature this turn$/i.test(text))return {kind:'notAttacked'};
   // Avengers Assemble!: "you attacked with a Hero this turn". (2026-12-23)
   if(m=/^you attacked with an? ([A-Z][a-z]+) this turn$/.exec(text))return {kind:'attackedWith',sub:m[1]};
   // Deepway Navigator: "you attacked with three or more Merfolk this turn". (2026-12-23)
@@ -4749,7 +4758,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Battalion: Boros Elite, Tajic, Warmind Infantry … (2026-12-24).
   if(m=/^(?:Battalion — )?Whenever CARDNAME and at least (two|three) other creatures attack, (.+)$/.exec(line)){r=effects(m[2]);if(r)return hook({on:'blockEvent',attacks:true,r:{...r,cond:{kind:'attackersMin',n:num(m[1])+1},text:line}});}
   if(m=/^Whenever CARDNAME attacks?, (.+)$/.exec(line)){r=effects(m[1]);if(r?.effects.some(e=>e.t==='nextSpellDiscount'||e.t==='offer'&&e.measuredPower))return hook({on:'blockEvent',attacks:true,r:{...r,text:line}});if(r&&!r.target){out.attacks=r.effects;return true;}if(r&&!out.attacksT){out.attacksT={...r,text:line};return true;}}
-  if(m=/^Whenever CARDNAME deals combat damage to a player(?: or battle)?, (.+)$/.exec(line)){r=effects(m[1]);if(r){out.combatHit={...r,text:line};return true;}}
+  if(m=/^Whenever CARDNAME deals combat damage to a player(?: or battle| or planeswalker)?, (.+)$/.exec(line)){r=effects(m[1]);if(r){out.combatHit={...r,text:line};return true;}}
   if(m=/^At the beginning of (each opponent['’]s draw step|each player['’]s draw step|your draw step), (?:if ([^,]+), )?(.+)$/.exec(line)){
    const cond=m[2]?readCondition(m[2]):null,r=effects(m[3].replace(/\b(draws?) an additional card\b/,'$1 a card'));
    if(r&&(!m[2]||cond))return hook({on:'anyPhase',phase:'draw',opponent:m[1].startsWith('each opp'),own:m[1].startsWith('your'),r:{...r,...(cond?{cond}:{}),text:line}});
@@ -12123,7 +12132,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='selfEndCombat'){const card=onField(s,source.id);if(card)(s.departures||=[]).push({p,turn:s.turn,id:card.id,entry:card.entrySerial,zone:e.zone,endCombat:true});continue;}
    if(e.t==='departInstance'){
     const card=onField(s,e.id);
-    if(card?.entrySerial===e.entry&&(!e.controllerOnly||s.players[p].field.includes(card))){if(e.zone==='graveyard')sacrificePermanent(s,card);else leaveField(s,card,e.zone);}
+    if(card?.entrySerial===e.entry&&(!e.controllerOnly||s.players[p].field.includes(card))){if(e.zone==='graveyard')sacrificePermanent(s,card);else if(e.zone==='destroy')destroyPermanent(s,card);else leaveField(s,card,e.zone);}
     continue;
    }
    if(e.t==='graveCastOne'){const g=inGy(s,target);if(g){g.c.graveCastTurn=s.turn;log(s,g.c.name+' may be cast from the graveyard this turn.');}continue;}
@@ -14595,6 +14604,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'enteredCast': return !!cast;
    case 'attackedByCreature': return s.attackers.some(id=>s.defOf?.[id]===p&&!s.attackAt?.[id]&&onField(s,id));
    case 'attacked': return s.raid===s.turn&&s.active===p;
+   case 'notAttacked': return !(s.raid===s.turn&&s.active===p);
    case 'attackedWith': return x.attackTurn===s.turn&&(x.attackers||[]).filter(c=>subtype(c,cond.sub)).length>=(cond.n||1);
    case 'noHandSpell': return x.handSpellTurn!==s.turn;
    case 'castCount': return x.spellTurn===s.turn&&x.spellsCast>=cond.n;

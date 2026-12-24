@@ -5455,4 +5455,30 @@ for(const glimmer of [true,false]){
  E.cast(s,0,shock.id,g.id);while(s.stack.length)both(s);
  assert.ok(x.exile.some(c=>c.id===g.id));assert.ok(!x.graveyard.some(c=>c.id===g.id));
 }
+// Cross-format batch 4 (2026-12-24).
+// "If you didn't attack with a creature this turn" (See Red, Curious Obsession).
+{
+ const sr={name:'See Red',type_line:'Enchantment — Aura',mana_cost:'{1}{R}',oracle_text:"Enchant creature\nEnchanted creature gets +2/+1 and has first strike.\nAt the beginning of your end step, if you didn't attack with a creature this turn, sacrifice See Red."};
+ assert.notEqual(E.support(sr).kind,'manual');
+}
+// Combat damage to a player or planeswalker (Dreadhorde Butcher).
+{
+ const db=creature('Dreadhorde Butcher','{B}{R}',1,1,"Haste\nWhenever this creature deals combat damage to a player or planeswalker, put a +1/+1 counter on this creature.\nWhen this creature dies, it deals damage equal to its power to any target.",'Creature — Zombie Warrior');
+ assert.notEqual(E.support(db).kind,'manual');
+}
+// Pump plus "must be blocked this turn if able" (Compelled Duel, Enlarge).
+{
+ const cd={name:'Compelled Duel',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:'Target creature gets +3/+3 until end of turn and must be blocked this turn if able.'};
+ const fx=E.support(cd).effects;assert.equal(fx[0].p,3);assert.ok(fx[0].kw.includes('must-be-blocked'));
+ const en={name:'Enlarge',type_line:'Sorcery',mana_cost:'{3}{G}{G}',oracle_text:'Target creature gets +7/+7 and gains trample until end of turn. It must be blocked this turn if able.'};
+ const fe=E.support(en).effects;assert.ok(fe[0].kw.includes('trample')&&fe[0].kw.includes('must-be-blocked'));
+}
+// Destroy it at end of combat (Cinder Wall).
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Raider','{1}{R}',2,2));
+ const w=put(s,1,creature('Cinder Wall','{R}',3,3,'Defender\nWhen this creature blocks, destroy it at end of combat.','Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[w.id]});for(let k=0;k<30&&s.phase!=='main2';k++)both(s);
+ assert.ok(!y.field.includes(w));
+}
 console.log('deck-lab standard batch ok');
