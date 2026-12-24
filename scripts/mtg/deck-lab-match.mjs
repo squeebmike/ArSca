@@ -6149,6 +6149,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Cast CARDNAME only during (combat|the declare attackers step|the declare blockers step)(?: on (your|an opponent['’]s) turn)?(?: (before|after) blockers are declared)?\.$/.exec(l)){
     extra.combatTiming={step:mm[1],turn:mm[2]||null,blockers:mm[3]||null};return false;
    }
+   // Zaffai and the Tempests (2026-12-23).
+   if(/^Once during each of your turns, you may cast an instant or sorcery spell from your hand without paying its mana cost\.$/.test(l)){
+    extra.freeCastGrant={zone:'hand',once:true,ownTurn:true,spellTypes:'Instant|Sorcery'};return false;
+   }
    if(/^You may cast spells from your hand without paying their mana costs\.$/.test(l)){extra.freeCastGrant={zone:'hand'};return false;}
    if(/^You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs\.$/.test(l)){
     extra.freeCastGrant={zone:'hand',creatureLimit:true};return false;
@@ -9537,6 +9541,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const r=support(source).freeCastGrant;
    if(!r||r.once&&source.freeCastUsedTurn===s.turn||r.zone==='hand'&&!hand||r.zone==='exile'&&!exile)return false;
    if(r.creatureLimit&&manaValueOfCost(costOf(c))>x.field.filter(isCreature).length)return false;
+   if(r.ownTurn&&s.active!==p||r.spellTypes&&!new RegExp('\\b(?:'+r.spellTypes+')\\b').test(type))return false;
    return !r.subtype||String(type.split('—')[1]||'').trim().split(/\s+/).includes(r.subtype)||
     !profile.isAdventure&&subtype(c,r.subtype);
   })||null;

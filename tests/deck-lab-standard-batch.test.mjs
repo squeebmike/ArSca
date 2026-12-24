@@ -5239,4 +5239,16 @@ for(const glimmer of [true,false]){
  assert.equal(E.turnUpOptions(s,0,fc)[0].cost,'{2}{R}');
  E.turnFaceUp(s,0,fc.id);assert.equal(fc.name,'Fugitive Codebreaker');
 }
+// Zaffai and the Tempests: once on each of your turns, cast an instant or sorcery from hand for free. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Zaffai and the Tempests','{5}{U}{R}',5,7,'Once during each of your turns, you may cast an instant or sorcery spell from your hand without paying its mana cost.','Legendary Creature — Human Bard Sorcerer'));
+ const a=put(s,0,{name:'Free Study A',type_line:'Sorcery',mana_cost:'{3}{U}',oracle_text:'Draw a card.'},'hand');
+ const b=put(s,0,{name:'Free Study B',type_line:'Sorcery',mana_cost:'{3}{U}',oracle_text:'Draw a card.'},'hand');
+ const bear=put(s,0,creature('Free Bear','{1}{G}',2,2,''),'hand');
+ assert.throws(()=>E.cast(s,0,bear.id,null,null,{alt:'freeCast'}));assert.ok(x.hand.includes(bear));
+ E.cast(s,0,a.id,null,null,{alt:'freeCast'});while(s.stack.length)both(s);
+ assert.ok(x.graveyard.includes(a));
+ assert.throws(()=>E.cast(s,0,b.id,null,null,{alt:'freeCast'}));
+}
 console.log('deck-lab standard batch ok');
