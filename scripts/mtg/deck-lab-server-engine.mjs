@@ -1729,6 +1729,10 @@ export function createDeckLabServerEngine(){
   if(/^Destroy all creatures, then any number of target players each mill half their library, rounded down\.?$/i.test(text)){
    const a=effects('Destroy all creatures.'),b=effects('Each opponent mills half their library, rounded down.');
    if(a&&b)return {effects:[...a.effects,...b.effects]};}
+  // Sandman, Shifting Scoundrel: "Return this card and target land card from your graveyard to the battlefield tapped." (2026-12-23)
+  {const both=/^Return this card and (target [^.]+? card) from your graveyard to the battlefield( tapped)?\.$/i.exec(text);
+   if(both){const other=effects('Return '+both[1]+' from your graveyard to the battlefield'+(both[2]||'')+'.');
+    if(other?.target&&other.effects.length===1)return {target:other.target,effects:[{t:'returnSource',to:'field',tapped:!!both[2]},...other.effects]};}}
   // Dominant Sagas: "<effect>. Exile CARDNAME, then return it to the battlefield (front face up)." (2026-12-23)
   {const fr=/^(.+?\.) Exile CARDNAME, then return it to the battlefield\s*(?:\(front face up\))?\s*\.$/.exec(text);
    if(fr){const r=effects(fr[1]);if(r&&r.effects?.length&&!r.effects.some(e=>e.t==='manual'))return {...r,effects:[...r.effects,{t:'returnTransformed',front:true}]};}}
@@ -6448,6 +6452,10 @@ export function createDeckLabServerEngine(){
    if(mm=new RegExp('^(?:Renew — )?'+COST+', Exile this card from your graveyard: (.+)$').exec(l)){
     const sorcery=/ Activate only as a sorcery\.$/.test(l),r=effects(mm[2].replace(/ Activate only as a sorcery\.$/,''));
     if(r&&!Array.isArray(r.target)){extra.abilities.push({zone:'graveyard',exileSelf:true,cost:mm[1],sorcery,text:l,...r});return false;}
+   }
+   // Sandman, Shifting Scoundrel (2026-12-23).
+   if(mm=new RegExp('^'+COST+': (Return this card and target [^.]+? card from your graveyard to the battlefield(?: tapped)?\\.)$').exec(l)){
+    const r=effects(mm[2]);if(r?.target){extra.abilities.push({zone:'graveyard',cost:mm[1],sorcery:false,text:l,...r});return false;}
    }
    if(mm=new RegExp('^(?:Delirium — |Descend \\d+ — )?'+COST+': Return this card from your graveyard (to your hand|to the battlefield)( tapped)?(?: with (.+?) on (?:it|him|her|CARDNAME))?\\.(?: Activate only (.+)\\.)?$').exec(l)){
     const counters=mm[4]?readCounters(mm[4]):{},restriction=mm[5],sorcery=!!restriction?.includes('as a sorcery');

@@ -4449,4 +4449,13 @@ for(const delirium of [false,true]){
  for(let k=0;k<300&&!(s.turn===5&&/main/.test(s.phase)&&!s.stack.length&&!s.pending);k++){if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);}
  assert.ok(y.field.includes(foe));assert.equal(x.life,life+2);
 }
+// Sandman, Shifting Scoundrel: from the graveyard, return it and a target land card to the battlefield tapped. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<5;i++)put(s,0,forest);
+ const land=put(s,0,forest,'graveyard');
+ const sand=put(s,0,creature('Sandman, Shifting Scoundrel','{1}{G}{G}',0,0,"Sandman's power and toughness are each equal to the number of lands you control.\nSandman can't be blocked by creatures with power 2 or less.\n{3}{G}{G}: Return this card and target land card from your graveyard to the battlefield tapped.",'Legendary Creature — Sand Elemental Villain'),'graveyard');
+ E.activate(s,0,sand.id,0,land.id);both(s);
+ assert.ok(x.field.includes(sand)&&sand.tapped);assert.ok(x.field.includes(land)&&land.tapped);
+}
 console.log('deck-lab standard batch ok');
