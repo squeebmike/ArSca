@@ -632,6 +632,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const target=permanentTarget((m[2]||'')+'creature'+(m[3]||''));
    return {target,optional:!!m[1],e:{t:'setBase',p:Number(m[4]),q:Number(m[5])}};
   }
+  // (lane mana) Seven of Nine: a lasting base power and toughness change.
+  if(m=/^CARDNAME['’]s base power and toughness become (\d+)\/(\d+)$/i.exec(t))return {e:{t:'setBase',self:true,perm:true,p:Number(m[1]),q:Number(m[2]),kw:[]}};
   if(m=/^you may have CARDNAME['’]s base power and toughness become (\d+)\/(\d+) until end of turn$/i.exec(t))
    return {e:{t:'payOffer',cost:'',life:0,label:'Change base power and toughness',reward:{effects:[
     {t:'setBase',self:true,p:Number(m[1]),q:Number(m[2])}]}}};
@@ -1906,6 +1908,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const ag=/^Attach up to one target Equipment you control to target (creature you control|attacking creature)\.?$/i.exec(text);if(ag){
    const gear=permanentTarget('Equipment you control');
    if(gear)return {target:['?'+gear,/attacking/i.test(ag[1])?'creature-attacking':'creature-own'],effects:[{t:'attachGear',slot:0,to:1}]};}}
+  if(/^choose a creature type\. Create a Treasure token for each creature you control of that type\.?$/i.test(text))return {target:null,effects:[{t:'tribeTreasure'}]};
+  // (lane mana) Embermouth Sentinel: the land goes on top, or onto the battlefield tapped if you control a TYPE.
+  {const em=/^(You may search your library for a basic land card, reveal it, then shuffle and put that card on top)\. If you control an? ([A-Z][a-z]+), put that card onto the battlefield tapped instead\.?$/i.exec(text),r=em&&effects(em[1]+'.');
+   if(r?.effects.length===1&&r.effects[0].t==='search')return {...r,effects:[{...r.effects[0],unlessType:em[2]}]};}
   // (lane mana) Realm of Koh: "This token can't block or be blocked by non-Spirit creatures."
   {const kb=/^(Create .+ creature token) with "This token can['’]t block or be blocked by non-([A-Z][a-z]+) creatures\."\.?$/.exec(text),r=kb&&effects(kb[1]+' with "This token can\'t be blocked except by '+kb[2]+'s."');
    if(r?.effects.length===1&&r.effects[0].oracle)return {...r,effects:[{...r.effects[0],oracle:'This creature can\'t block.\nThis creature can\'t be blocked except by '+kb[2]+'s.'}]};}
@@ -2134,7 +2140,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/\beach (creature|permanent) you control other than CARDNAME\b/gi,'each other $1 you control')
    .replace(/^([A-Z][a-z]+s) you control other than CARDNAME get /,'other $1 you control get ')
    .replace(/\bup to one target player mills\b/i,'target player mills')
-   .replace(/^Until end of turn, (target creature[^,.]*?) gets ([+-]\d+\/[+-]\d+) and (target creature[^,.]*?) gets ([+-]\d+\/[+-]\d+)\.$/i,(_,a,b,c,d)=>a[0].toUpperCase()+a.slice(1)+' gets '+b+' until end of turn. '+c[0].toUpperCase()+c.slice(1)+' gets '+d+' until end of turn.')
+   .replace(/^Until end of turn, (target creature[^,.]*?) gets ([+-]\d+\/[+-]\d+) and (target creature[^,.]*?) gets ([+-]\d+\/[+-]\d+)\.?$/i,(_,a,b,c,d)=>a[0].toUpperCase()+a.slice(1)+' gets '+b+' until end of turn. '+c[0].toUpperCase()+c.slice(1)+' gets '+d+' until end of turn.')
    .replace(/(token(?: with [^,.]+)?), then (creatures you control get )/,(_,a,c)=>a+'. '+c[0].toUpperCase()+c.slice(1))
    .replace(/(^|\. )([Ss]urveil|[Ss]cry) (\d+), then ([a-z])/g,(_,a,k,n,c)=>a+k+' '+n+'. '+c.toUpperCase())
    .replace(/(\. )([A-Z][a-z]+ creatures you control) also (gain|get) /g,'$1$2 $3 ')
@@ -4192,6 +4198,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^CARDNAME attacked this turn$/i.test(text))return {kind:'selfAttacked'};
   if(m=/^defending player controls no (.+)$/i.exec(text)){const r=readCondition('you control no '+m[1].replace(/^([A-Z]\w+) creatures$/,'$1s'));if(r?.kind==='countCondition')return {...r,defender:true};}
   if(/^a card left your graveyard this turn$/i.test(text))return {kind:'graveLeft'};
+  // (lane mana) Cavernous Maw.
+  if(m=/^the number of other ([A-Z][a-z]+)s you control plus the number of \1 cards in your graveyard is (two|three|four|five|\d+) or greater$/i.exec(text))return {kind:'typeFieldGrave',type:m[1],n:num(m[2])};
   // (lane mana) Blitzball.
   if(/^an opponent was dealt combat damage by a legendary creature this turn$/i.test(text))return {kind:'oppLegendHit'};
   if(/^CARDNAME didn['’]t enter the battlefield this turn$/i.test(text))return {kind:'notEnteredThisTurn'};
@@ -5646,6 +5654,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^(Enchanted creature has protection from [^.\n]+\.) This effect doesn['’]t remove CARDNAME\.$/gm,'$1');
   // Glowcap Lantern: looking at your own top card is hidden information only, so the grant keeps just its trigger. (lane mana)
   text=text.replace(/^(Equipped creature has )"You may look at the top card of your library any time" and "/gm,'$1"');
+  // Cavernous Maw: "It's still a Cave land." (lane mana)
+  text=text.replace(/It['’]s still a Cave land\./g,"It's still a land.");
   // Marooned: being "beamed up" never happens in Deck Lab. (lane mana)
   text=text.replace(/^(Enchanted permanent doesn['’]t untap during its controller['’]s untap step) and can['’]t be beamed up\.$/gm,'$1.');
   // Support N on an instant or sorcery (2026-12-24): counters on up to N target creatures.
@@ -7849,6 +7859,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function baseStat(c,key,stat){
   let baseEffect=c.turnBase&&c.turnBase.stamp>=(c.animation?.stamp||0)?c.turnBase:c.animation;
   if(c.fieldBase&&c.fieldBase.stamp>=(baseEffect?.stamp||0))baseEffect=c.fieldBase;
+  if(c.permBase&&c.permBase.stamp>=(baseEffect?.stamp||0))baseEffect=c.permBase;
   if(key==='q'&&c.opponentToughness&&c.opponentToughness.stamp>=(baseEffect?.stamp||0))baseEffect=c.opponentToughness;
   if(c.roleBase&&c.roleBase.stamp>=(baseEffect?.stamp||0))return typeof c.roleBase.value==='object'?c.roleBase.value[key]:c.roleBase.value;
   if(baseEffect?.[key]!=null)return baseEffect[key];
@@ -8480,7 +8491,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
-  delete c.unearthed;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
+  delete c.unearthed;delete c.permBase;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
@@ -13535,7 +13546,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.onlyHigher&&e.self){const me=onField(s,source.id);if(!me||stats.p<=baseStat(me,'p','power'))continue;}
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t].filter(Boolean);
     const stamp=s.continuousSerial=(s.continuousSerial||0)+1;
-    for(const card of cards){card.turnBase={p:stats.p,q:stats.q,stamp};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
+    for(const card of cards){if(e.perm){card.permBase={p:stats.p,q:stats.q,stamp};continue;}card.turnBase={p:stats.p,q:stats.q,stamp};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
     continue;
    }
    if(e.t==='switchStats'){const c=e.self?onField(s,source.id):t;if(c)c.switched=!c.switched;continue;}
@@ -13859,7 +13870,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     enterGroup(s,p,cards);
     continue;
    }
-   if(e.t==='search'){if(searchStep(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
+   if(e.t==='search'){const ee=e.unlessType&&s.players[p].field.some(c=>subtype(c,e.unlessType))?{...e,to:'field',tapped:true}:e;if(searchStep(s,p,ee,source,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='graveArrivalReturn'){
     const x=s.players[p],cards=removeFromGraveyard(s,x,x.graveyard.filter(c=>e.cards.some(record=>
      record.id===c.id&&record.entry===c.graveEntry)));
@@ -14004,6 +14015,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const [i,seat] of seats.entries())if(counts[i]===most)apply(s,seat,source,[{t:'artifactTokens',n:1,kind:'Clue'}],null);
     continue;
    }
+   // (lane mana) Orcrist, Goblin-cleaver: the engine names the creature type you control the most of.
+   if(e.t==='tribeTreasure'){const ty=bestTribe(s,p,true),n=ty?s.players[p].field.filter(c=>isCreature(c)&&subtype(c,ty)).length:0;if(ty)log(s,who(s,p)+' choose'+(p?'s ':' ')+ty+'.');if(n)apply(s,p,source,[{t:'artifactTokens',n,kind:'Treasure'}],null);continue;}
    if(e.t==='artifactTokens'){const n=e.n*tokenMult(s.players[p].field,false);const tokens=Array.from({length:n},()=>({...makeArtifactToken(s,p,e.kind),tapped:!!e.tapped,...(e.sacNextOwnEnd?{sacOwnTurn:(s.players[p].turnsTaken||0)+1}:{})}));if(n){for(const {h} of hooksOf(s.players[p],'artifactTokenMap'))for(let k=0;k<h.n;k++)tokens.push(makeArtifactToken(s,p,'Map'));}s.players[p].field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+n+' '+e.kind+' token'+(n>1?'s':'')+(tokens.length>n?' and '+(tokens.length-n)+' Map token'+(tokens.length-n>1?'s':''):'')+'.');continue;}
    if(e.t==='transform'){const me=onField(s,source.id);if(me&&me.card_faces?.length===2)flip(s,me,me.face?0:1);continue;}
    if(e.t==='tapChosen'){
@@ -15239,6 +15252,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'exiledThisTurn': {if(s.exiledTurn===s.turn)return true;const before=new Set(s.exileSnapshot||[]);return s.players.some(y=>y.exile.some(c=>!before.has(c.id)));}
    case 'attackersInclude': {const att=(s.attackers||[]).map(id=>onField(s,id)).filter(Boolean);return cond.subs.every(t=>att.some(c=>subtype(c,t)));}
    case 'graveLeft': return x.graveLeftTurn===s.turn;
+   case 'typeFieldGrave': return x.field.filter(c=>c!==source&&subtype(c,cond.type)).length+x.graveyard.filter(c=>subtype(c,cond.type)).length>=cond.n;
    case 'oppLegendHit': return s.players.some(y=>y!==x&&y.legendHitTurn===s.turn);
    case 'notEnteredThisTurn': return source?.enteredTurn!==s.turn;
    case 'diedCount': return s.diedCount?.turn===s.turn&&s.diedCount.n>=cond.n;
