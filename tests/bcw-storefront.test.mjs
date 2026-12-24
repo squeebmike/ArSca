@@ -1,3 +1,4 @@
+import './helpers/mock-body-html-rewriter.mjs';
 import {customerProductType} from '../scripts/storefront-presentation.mjs';
 import {comicDisplayName} from '../scripts/comic-display-name.mjs';
 import assert from 'node:assert/strict';
