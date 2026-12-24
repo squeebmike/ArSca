@@ -4501,7 +4501,8 @@ export function createDeckLabServerEngine(){
   if(/^If a triggered ability of a legendary creature you control triggers, that ability triggers an additional time\.$/.test(line)){out.trigDouble={src:'legendaryCreature'};return true;}
   if(/^If a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time\.$/.test(line)){out.trigDouble={src:'chosenOther'};return true;}
   // Splinter (Ninja), Katara (Ally), Twinflame Travelers (another Elemental) (2026-12-23).
-  if(m=/^If a triggered ability of (an?|another) ([A-Z][a-z]+)(?: creature)? you control triggers, (?:that ability|it) triggers an additional time\.$/.exec(line)){out.trigDouble={src:'typedCreature',type:m[2],other:m[1]==='another'};return true;}
+  if(m=/^(?:As long as (.+?), i|I)f a triggered ability of (an?|another) ([A-Z][a-z]+)(?: creature)? you control triggers, (?:that ability|it) triggers an additional time\.$/.exec(line)){
+   const cond=m[1]&&readCondition(m[1]);if(!m[1]||cond){out.trigDouble={src:'typedCreature',type:m[3],other:m[2]==='another',...(cond?{cond}:{})};return true;}}
   if(/^As long as CARDNAME is equipped, if a triggered ability of CARDNAME or an Equipment attached to it triggers, that ability triggers an additional time\.$/.test(line)){out.trigDouble={src:'selfEquipped'};return true;}
   if(m=/^If a (permanent|land or Bird you control) entering(?: the battlefield)? causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time\.$/.exec(line)){out.trigDouble={cause:'enter',landBird:m[1]!=='permanent'};return true;}
   if(/^If you gaining life causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time\.$/.test(line)){out.trigDouble={cause:'gain'};return true;}
@@ -14697,7 +14698,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const gear=x.field.filter(e=>e.attachedTo===f.id&&/\bEquipment\b/.test(e.type_line||''));
     n+=gear.length&&(me===f||gear.includes(me))?1:0;
    }
-   else if(d.src==='typedCreature')n+=isCreature(me)&&(!d.other||me!==f)&&subtype(me,d.type)?1:0;
+   else if(d.src==='typedCreature')n+=isCreature(me)&&(!d.other||me!==f)&&subtype(me,d.type)&&(!d.cond||meetsCondition(s,p,f,d.cond))?1:0;
    else if(d.src==='smallCreature')n+=isCreature(me)&&pw(me)<=d.n?1:0;
    else if(d.src==='equipped')n+=f.attachedTo===me.id&&isCreature(me)?1:0;
    else if(d.cause==='enter')n+=cause?.kind==='enter'&&(!d.landBird||cause.p===p&&(isLand(cause.card)||subtype(cause.card,'Bird')))?1:0;

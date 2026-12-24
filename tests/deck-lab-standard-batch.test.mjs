@@ -4663,4 +4663,16 @@ for(const delirium of [false,true]){
  E.cast(s,0,monk.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.life,23);
 }
+// Bifur, Melodic Rider: Dwarf triggers happen twice only while you have an enduring story. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Bifur, Melodic Rider','{4}{R}{W}',4,4,'Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, if a triggered ability of a Dwarf you control triggers, that ability triggers an additional time.','Legendary Creature — Dwarf Bard'));
+ const d1=put(s,0,creature('Dwarf One','{0}',1,1,'When CARDNAME enters, you gain 1 life.','Creature — Dwarf'),'hand');
+ E.cast(s,0,d1.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.life,21);
+ x.enduringStory=true;
+ const d2=put(s,0,creature('Dwarf Two','{0}',1,1,'When CARDNAME enters, you gain 1 life.','Creature — Dwarf'),'hand');
+ E.cast(s,0,d2.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.life,23);
+}
 console.log('deck-lab standard batch ok');
