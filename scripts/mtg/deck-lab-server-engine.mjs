@@ -988,7 +988,7 @@ export function createDeckLabServerEngine(){
   if(/^tap CARDNAME$/i.test(t))return {e:{t:'tapSelf'}};
   // Sporogenic Infection: "... of their choice other than enchanted creature". (2026-12-23)
   if(m=/^(target player|target opponent|each opponent) sacrifices a creature of their choice other than enchanted creature$/i.exec(t)){const base=effect(t.replace(/ other than enchanted creature$/i,''));if(base?.e?.t==='edict'&&!base.e.spec)return {...base,e:{...base.e,notEnchanted:true}};}
-  if(m=/^(each opponent|each player|each other player|that player|target opponent|target player) sacrifices (a|an|one|two|three) (creature|nonland permanent|permanent|artifact|enchantment|creature or planeswalker)s?(?: with the greatest (power|mana value) among (?:creatures|creatures and planeswalkers) they control)?(?: of their choice)?$/i.exec(t))return {e:{t:'edict',...(m[4]?{greatest:m[4].toLowerCase()==='power'?'power':'mv'}:{}),who:/^target/i.test(m[1])?'target':/that/i.test(m[1])?'that':/each player/i.test(m[1])?'all':'opponents',n:num(m[2]==='an'?'a':m[2]),ts:m[3].toLowerCase().replace(/nonland permanent/,'nonland').split(' or ')},target:/^target/i.test(m[1])?(/opponent/i.test(m[1])?'opponent':'player'):undefined};
+  if(m=/^(each opponent|each player|each other player|that player|target opponent|target player) sacrifices (a|an|one|two|three|thirteen) (creature|nonland permanent|permanent|artifact|enchantment|creature or planeswalker)s?(?: with the greatest (power|mana value) among (?:creatures|creatures and planeswalkers) they control)?(?: of their choice)?$/i.exec(t))return {e:{t:'edict',...(m[4]?{greatest:m[4].toLowerCase()==='power'?'power':'mv'}:{}),who:/^target/i.test(m[1])?'target':/that/i.test(m[1])?'that':/each player/i.test(m[1])?'all':'opponents',n:num(m[2]==='an'?'a':m[2]),ts:m[3].toLowerCase().replace(/nonland permanent/,'nonland').split(' or ')},target:/^target/i.test(m[1])?(/opponent/i.test(m[1])?'opponent':'player'):undefined};
   if(m=/^(destroy|exile) each (creature|artifact|enchantment|planeswalker|nonland permanent)$/i.exec(t))
    return {e:{t:'mass',how:m[1].toLowerCase(),ts:[m[2].toLowerCase().replace(' permanent','')]}};
   if(m=/^(destroy|exile) all (creatures|artifacts|enchantments|planeswalkers|nonland permanents|artifacts and enchantments|creatures and planeswalkers|artifacts, creatures, and enchantments)$/i.exec(t))return {e:{t:'mass',how:m[1].toLowerCase(),ts:m[2].toLowerCase().replace(/nonland permanents/,'nonland').replace(/s\b/g,'').split(/, and |, | and /)}};
@@ -5521,6 +5521,10 @@ export function createDeckLabServerEngine(){
    if(mm=new RegExp("^You may pay "+COST+" rather than pay CARDNAME['’]s mana cost\\.$").exec(l)){
     extra.flexPay={action:'mana',cost:mm[1],label:'Pay '+mm[1]};return false;
    }
+   // Blasphemous Edict (2026-12-23): "You may pay {B} rather than pay CARDNAME's mana cost if there are thirteen or more creatures on the battlefield."
+   if(mm=new RegExp("^You may pay "+COST+" rather than pay CARDNAME['’]s mana cost if there are (thirteen|\\d+) or more creatures on the battlefield\\.$").exec(l)){
+    extra.flexPay={action:'mana',cost:mm[1],need:'creatures>='+num(mm[2]),label:'Pay '+mm[1]};return false;
+   }
    if(mm=new RegExp("^If (four or more creatures are attacking|exactly one creature is attacking|an opponent drew three or more cards this turn), you may pay "+COST+" rather than pay CARDNAME['’]s mana cost\\.$").exec(l)){
     extra.flexPay={action:'mana',cost:mm[2],need:mm[1],label:'Pay '+mm[2]};return false;
    }
@@ -9401,6 +9405,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const attacking=['attack-priority','block','block-priority','first-strike-priority','end-combat'].includes(s.phase)?s.attackers.length:0;
   if(rule.need==='four or more creatures are attacking'&&attacking<4||
    rule.need==='exactly one creature is attacking'&&attacking!==1||
+   String(rule.need||'').startsWith('creatures>=')&&s.players.reduce((n,y)=>n+y.field.filter(isCreature).length,0)<Number(rule.need.slice(11))||
    rule.need==='an opponent drew three or more cards this turn'&&!s.players.some((o,i)=>i!==p&&o.drawT===s.turn&&o.drawN>=3))return false;
   return (flexPayChoices(s,p,c)?.length??1)>=(rule.n||1);
  }

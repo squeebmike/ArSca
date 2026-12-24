@@ -4854,4 +4854,15 @@ for(const glimmer of [true,false]){
  put(t,0,{name:'Jace, Test',type_line:'Legendary Planeswalker — Jace',mana_cost:'{2}{U}{U}',loyalty:'4',oracle_text:'+1: Draw a card.'},'hand');
  const b=put(t,0,land(),'hand');E.land(t,0,b.id);assert.ok(!b.tapped,'Jace in hand: untapped');
 }
+// Blasphemous Edict: {B} alternative cost with 13+ creatures out; each player sacrifices thirteen. (2026-12-23)
+{
+ const s=table();
+ const edict=put(s,0,{name:'Blasphemous Edict',type_line:'Sorcery',mana_cost:'{3}{B}{B}',oracle_text:"You may pay {B} rather than pay this spell's mana cost if there are thirteen or more creatures on the battlefield.\nEach player sacrifices thirteen creatures of their choice."},'hand');
+ put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ for(let i=0;i<12;i++)put(s,i%2,creature('Bear '+i,'{1}{G}',2,2,''));
+ assert.throws(()=>E.cast(s,0,edict.id,null,null,{alt:'flexPay'}));
+ put(s,1,creature('Bear 12','{1}{G}',2,2,''));
+ E.cast(s,0,edict.id,null,null,{alt:'flexPay'});for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(s.players.reduce((n,y)=>n+y.field.filter(f=>/Creature/.test(f.type_line)).length,0),0);
+}
 console.log('deck-lab standard batch ok');
