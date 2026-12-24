@@ -6139,7 +6139,6 @@ for(const mv of [2,5]){
  auto(mc);E.cast(s,0,mc.id);let pick=0;for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,[bear.id,foe.id][pick++]);else both(s);}
  assert.equal(E.pw(bear),4);assert.equal(E.tg(foe),1);
 }
-<<<<<<< HEAD
 // Creatures lane batch 2 (2026-12-24).
 // Kellan, Daring Traveler: a small creature on top goes to hand; anything else may go to the graveyard. Journey On counts opponents with artifacts.
 for(const hit of [true,false]){
@@ -6227,7 +6226,7 @@ for(const n of [0,2]){
  const spell=put(s,0,{name:'Pump',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature.'},'hand');
  E.cast(s,0,spell.id,orc.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else both(s);}
  assert.equal(y.life,18);
-=======
+}
 // Players can't draw or gain life; each draw step, that player loses 3 life and tutors a card (Mornsong Aria).
 {
  const s=table(),x=s.players[0],o=s.players[1];
@@ -6236,6 +6235,5 @@ for(const n of [0,2]){
  const life=o.life,oh=o.hand.length,turn=s.turn;
  for(let i=0;i<160&&!(s.turn>turn&&s.phase==='main1');i++){if(s.pending?.kind==='look'||s.pending?.ids)E.lookDone(s,s.pending.controller??s.active,[]);else if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else both(s);}
  assert.equal(o.life,life-3);assert.equal(o.hand.length,oh+1);
->>>>>>> 98f59bc398247be66a6f2e1293b681ddac3b9958
 }
 console.log('deck-lab standard batch ok');
