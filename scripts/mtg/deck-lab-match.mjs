@@ -4528,6 +4528,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Boom Scholar (2026-12-23).
   if(m=/^Exhaust abilities of other permanents you control cost \{(\d+)\} less to activate\.$/.exec(line)){out.abilityLess={kind:'exhaust-other',n:Number(m[1])};return true;}
   // Samut, Tyrant of Naktamun (2026-12-23).
+  // Lo and Li (2026-12-23): "Noble creatures you control and Lesson spells you control have lifelink."
+  if(m=/^([A-Z][a-z]+) creatures you control and ([A-Z][a-z]+) spells you control have (lifelink|deathtouch)\.$/.exec(line)){out.lords.push({other:false,type:m[1],p:0,q:0,kw:[m[3]]},{other:false,type:'Spell',spellType:m[2],p:0,q:0,kw:[m[3]]});return true;}
   if(/^Instant and sorcery spells you control have split second\.$/.test(line)){out.spellsSplitSecond=true;return true;}
   // Doorkeeper Thrull (2026-12-23).
   if(/^Artifacts and creatures entering(?: the battlefield)? don['’]t cause abilities to trigger\.$/.test(line)){out.trigDouble={cause:'noCreatureEnter',artifacts:true};return true;}
@@ -9642,7 +9644,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function damagePlayer(s,p,n,source,controller){
   const x=s.players[p],dealt=remainingDamage(s,x,n,source,controller);
-  if(dealt){(s.hurt||={})[p]=s.turn;loseLife(s,x,dealt);}
+  if(dealt){(s.hurt||={})[p]=s.turn;loseLife(s,x,dealt);
+   // Lifelink for instant and sorcery damage to a player (spells granted lifelink); permanents' lifelink is handled by their callers. (2026-12-23)
+   if(source&&typeof source==='object'&&/\b(?:Instant|Sorcery)\b/.test(source.type_line||'')&&has(source,'lifelink')){const q=typeof controller==='number'?controller:s.players.findIndex(y=>y.field.includes(source));const g=q>=0?q:source.owner;if(typeof g==='number'&&s.players[g])gainLife(s,g,dealt);}}
   return dealt;
  }
  function attachedTapOrDamage(s,victim,damage){
@@ -10034,6 +10038,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(protectedSpell)delete x.protectNextSpell;
   if(graveGrant&&GRAVE_CAST_GRANTS[grave].once&&x.field.includes(graveGrant))graveGrant.graveGrantUsedTurn=s.turn;
   const graveEntryCounters=graveGrant&&GRAVE_CAST_GRANTS[grave].finality||nativeGrave?.finality?{finality:1}:nativeGrave?.counter?{'+1/+1':1}:null;
+  // "Instant and sorcery spells you control have lifelink." / Lo and Li's "Lesson spells you control have lifelink." (2026-12-23)
+  if(/\b(?:Instant|Sorcery)\b/.test(c.type_line||'')){const sk=s.players[p].field.flatMap(f=>(support(f).lords||[]).filter(L=>L.type==='Spell'&&(!L.spellType||subtype(c,L.spellType))).flatMap(L=>L.kw||[]));
+   if(sk.length)c.grantedKw=[...new Set([...(c.grantedKw||[]),...sk])];}
   s.stack.push({card:c,controller:p,...(graveEntryCounters?{graveEntryCounters}:{}),...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromHand?{fromHand:true}:{}),manaSpent:pay.manaSpent||0,...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...((prof.paidManaArrival||prof.unpaidEntryCounters)?{manaPaid:pay.manaPaid}:{}),...(['mayhem','granted-mayhem'].includes(grave)?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(castSubtypePaid?{castSubtypePaid:true}:{}),...(counterAmounts?{counterAmounts}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...(prof.rebound&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
   if(prof.modes&&modeList(mode).length)faceDilemma(s,p);
   if(casualty){

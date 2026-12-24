@@ -4865,4 +4865,16 @@ for(const glimmer of [true,false]){
  E.cast(s,0,edict.id,null,null,{alt:'flexPay'});for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(s.players.reduce((n,y)=>n+y.field.filter(f=>/Creature/.test(f.type_line)).length,0),0);
 }
+// Lo and Li: Noble creatures and Lesson spells you control have lifelink; spell lifelink now gains life on damage to players. (2026-12-23)
+{
+ for(const [type,gain] of [['Sorcery — Lesson',2],['Sorcery',0]]){
+  const s=table(),x=s.players[0];put(s,0,mountain);
+  put(s,0,creature('Lo and Li, Twin Tutors','{4}{B}',2,2,'Noble creatures you control and Lesson spells you control have lifelink.','Legendary Creature — Human Advisor'));
+  const n=put(s,0,creature('Noble Kid','{1}',1,1,'','Creature — Human Noble'));
+  const b=put(s,0,{name:'Lesson Shock',type_line:type,mana_cost:'{R}',oracle_text:'Lesson Shock deals 2 damage to any target.'},'hand');
+  E.check(s);assert.ok(E.has(n,'lifelink'));
+  const life=x.life;E.cast(s,0,b.id,'player1');for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+  assert.equal(s.players[1].life,18);assert.equal(x.life-life,gain,type);
+ }
+}
 console.log('deck-lab standard batch ok');
