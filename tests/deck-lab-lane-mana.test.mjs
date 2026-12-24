@@ -543,4 +543,46 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  E.check(s);const i=E.support(a).abilities?.length?0:0;E.activate(s,0,a.id,ab(a,/bait/));while(s.stack.length)both(s);
  assert(pole.tapped&&a.tapped);assert.equal(pole.counters?.bait,1);toUpkeep(s,0);assert(x.field.some(c=>c.name==='Fish'||/Fish/.test(c.type_line||'')));
 }
+// --- Batch 16 ---
+// Thorin, Mountain-king: attaching Equipment triggers the reflexive damage from the equipped creature.
+{
+ const s=table(),y=s.players[1];for(let i=0;i<4;i++)put(s,0,mountain);const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));
+ const g=put(s,0,gear('Pick','Equipped creature gets +2/+0.'));const foe=put(s,1,creature('Ogre','{2}{R}',3,3,'','Creature — Ogre'));
+ const th=put(s,0,creature('Thorin, Mountain-king','{3}{R}',4,4,'Trample\nWhen Thorin enters, attach any number of target Equipment you control to target creature you control. When one or more Equipment become attached to that creature this way, that creature deals damage equal to its power to up to one target creature.','Legendary Creature — Dwarf Noble'),'hand');
+ E.cast(s,0,th.id);for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(foe.id)?foe.id:a.id);else both(s);}
+ assert.equal(g.attachedTo,a.id);assert(!y.field.includes(foe));
+}
+// Ninja's Blades: the granted trigger loots, and the damaged player loses life equal to the discarded card's mana value.
+{
+ const s=table(),x=s.players[0],y=s.players[1];const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));
+ put(s,0,{name:"Ninja's Blades",type_line:'Artifact — Equipment',mana_cost:'{2}{B}',oracle_text:'Equipped creature gets +1/+1, is a Ninja in addition to its other types, and has "Whenever this creature deals combat damage to a player, draw a card, then discard a card. That player loses life equal to the discarded card\'s mana value."\nEquip {2}'},'field',{attachedTo:a.id});
+ E.check(s);assert(E.subtype?E.subtype(a,'Ninja'):true);x.hand.length=0;x.library=[0,1,2].map(i=>({...E.clone(creature('Big','{5}{G}',6,6,'','Creature — Beast')),id:'big'+i,owner:0,cmc:6}));
+ fight(s,[a.id]);for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ assert.equal(y.life,20-3-6);
+}
+// Marooned: pay {3} as it enters to tap the enchanted permanent; it stays tapped. Airtight Alibi: untaps, grants hexproof, unsuspects, blocks suspicion.
+{
+ const s=table(),y=s.players[1];for(let i=0;i<4;i++)put(s,0,island);const b=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const m=put(s,0,{name:'Marooned',type_line:'Enchantment — Aura',mana_cost:'{U}',oracle_text:"Enchant artifact or creature\nWhen this Aura enters, you may pay {3}. If you do, tap enchanted permanent.\nEnchanted permanent doesn't untap during its controller's untap step and can't be beamed up."},'hand');
+ E.cast(s,0,m.id,b.id);for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='payOffer')E.lookDone(s,0,['pay']);else both(s);}
+ assert(b.tapped);toUpkeep(s,1);assert(b.tapped);
+ const t=table();for(let i=0;i<3;i++)put(t,0,forest);const c=put(t,0,creature('Scout','{G}',2,2,'','Creature — Elf'),'field',{tapped:true,suspected:true});
+ const al=put(t,0,{name:'Airtight Alibi',type_line:'Enchantment — Aura',mana_cost:'{2}{G}',oracle_text:"Flash\nEnchant creature\nWhen this Aura enters, untap enchanted creature. It gains hexproof until end of turn. If it's suspected, it's no longer suspected.\nEnchanted creature gets +2/+2 and can't become suspected."},'hand');
+ E.cast(t,0,al.id,c.id);while(t.stack.length)both(t);assert(!c.tapped&&!c.suspected&&E.has(c,'hexproof'));assert.equal(E.pw(c),4);
+}
+// Riverchurn Monument: opponents mill two; the exhaust mills each opponent as many cards as their graveyard holds.
+{
+ const s=table(),y=s.players[1];put(s,0,island);put(s,0,island);const mon=put(s,0,{name:'Riverchurn Monument',type_line:'Artifact',mana_cost:'{1}{U}',oracle_text:'{1}, {T}: Any number of target players each mill two cards.\nExhaust — {2}{U}{U}, {T}: Any number of target players each mill cards equal to the number of cards in their graveyard.'});
+ const g0=y.graveyard.length;E.activate(s,0,mon.id,0);while(s.stack.length)both(s);assert.equal(y.graveyard.length,g0+2);
+ mon.tapped=false;for(let i=0;i<4;i++)put(s,0,island);const g1=y.graveyard.length;E.activate(s,0,mon.id,1);while(s.stack.length)both(s);assert.equal(y.graveyard.length,g1*2);
+}
+// White Lotus Tile: X is the largest group of creatures sharing a type. Interdimensional Web Watch: mana only for spells cast from exile.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'White Lotus Tile',type_line:'Artifact',mana_cost:'{4}',oracle_text:'This artifact enters tapped.\n{T}: Add X mana of any one color, where X is the greatest number of creatures you control that have a creature type in common.'});
+ for(let i=0;i<3;i++)put(s,0,creature('Elfling','{G}',1,1,'','Creature — Elf'));put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ E.check(s);assert(E.payment(x,'{R}{R}{R}'));assert(!E.payment(x,'{R}{R}{R}{R}'));
+ const t=table(),z=t.players[0];put(t,0,{name:'Interdimensional Web Watch',type_line:'Artifact',mana_cost:'{4}',oracle_text:'{T}: Add two mana in any combination of colors. Spend this mana only to cast spells from exile.'});
+ const ex=put(t,0,creature('Exiled','{1}{G}',2,2,'','Creature — Bear'),'exile'),hd=put(t,0,creature('Held','{1}{G}',2,2,'','Creature — Bear'),'hand');
+ assert(E.payment(z,'{U}{G}{for:'+ex.id+'}'));assert(!E.payment(z,'{G}{for:'+hd.id+'}'));
+}
 console.log('deck-lab lane mana ok');

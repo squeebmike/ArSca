@@ -5893,4 +5893,16 @@ for(const glimmer of [true,false]){
  E.cast(s,0,js.id,b.id);while(s.stack.length)both(s);
  assert.equal(E.pw(b),4);assert.ok(b.tempSubtypes.includes('Horror'));assert.equal(b.tempEnchantment,true);assert.ok((b.tempKw||[]).includes('flying')||(b.pumpKw||[]).includes('flying')||JSON.stringify(b).includes('flying'));
 }
+// Standard batch 23 (2026-12-24).
+// Another Dinosaur enters: may set this creature's base power to its power until end of turn (Belligerent Yearling).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const by=put(s,0,creature('Belligerent Yearling','{1}{R}',3,2,'Trample\nWhenever another Dinosaur you control enters, you may have this creature\'s base power become equal to that creature\'s power until end of turn.','Creature — Dinosaur'));
+ const big=put(s,0,{...creature('Big Dino','{4}{G}',6,6,'','Creature — Dinosaur'),cmc:5},'hand');
+ E.cast(s,0,big.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(by),6);
+ const small=put(s,0,{...creature('Tiny Dino','{G}',1,1,'','Creature — Dinosaur'),cmc:1},'hand');
+ E.cast(s,0,small.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(by),6);
+}
 console.log('deck-lab standard batch ok');
