@@ -5072,4 +5072,14 @@ for(const glimmer of [true,false]){
  E.cast(s,0,big.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
  assert.ok(x.field.includes(big));assert.ok(br.tapped);
 }
+// Social Snub: copied when cast while you control a creature. (2026-12-23)
+{
+ const snub=n=>({name:'Social Snub '+n,type_line:'Sorcery',mana_cost:'{G}',oracle_text:'When you cast this spell while you control a creature, you may copy this spell.\nEach opponent loses 1 life and you gain 1 life.'});
+ const s=table(),y=s.players[1];put(s,0,forest);
+ const a=put(s,0,snub('A'),'hand');E.cast(s,0,a.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(y.life,19);
+ const t2=table(),y2=t2.players[1];put(t2,0,forest);put(t2,0,creature('Witness','{G}',1,1,''));
+ const b=put(t2,0,snub('B'),'hand');E.cast(t2,0,b.id);for(let i=0;i<8&&(t2.stack.length||t2.pending);i++)both(t2);
+ assert.equal(y2.life,18);
+}
 console.log('deck-lab standard batch ok');
