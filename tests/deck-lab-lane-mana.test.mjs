@@ -494,4 +494,53 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  while(t.phase!=='attack')both(t);E.attack(t,0,[r.id]);for(let k=0;k<8&&(t.stack.length||t.pending);k++){if(t.pending?.kind==='target')E.targetDone(t,0,t.pending.ids.includes(g.id)?g.id:r.id);else both(t);}
  assert.equal(g.attachedTo,r.id);
 }
+// --- Batch 15: restricted mana engine work ---
+// Sunken Citadel: two chosen-color mana only for land abilities (activation costs carry the source's types).
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Sunken Citadel',type_line:'Land — Cave',mana_cost:'',oracle_text:'This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources.'},'field',{chosenColor:'U'});
+ E.check(s);assert(E.payment(x,'{U}'));assert(!E.payment(x,'{U}{U}'));assert(E.payment(x,'{U}{U}{abil:Land — Cave}'));assert(!E.payment(x,'{U}{U}{abil:Artifact}'));
+}
+// Steelswarm Operator: {U} for artifact spells, {U}{U} for abilities of artifact sources.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Steelswarm Operator','{1}{U}',1,1,'Flying\n{T}: Add {U}. Spend this mana only to cast an artifact spell.\n{T}: Add {U}{U}. Spend this mana only to activate abilities of artifact sources.','Artifact Creature — Robot Soldier'));
+ const art=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'hand'),bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'hand');
+ assert(E.payment(x,'{U}{for:'+art.id+'}'));assert(!E.payment(x,'{U}{U}{for:'+art.id+'}'));assert(!E.payment(x,'{1}{for:'+bear.id+'}'));
+ const giz=put(s,0,{name:'Gizmo',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{2}: You gain 1 life.'});
+ E.activate(s,0,giz.id,0);while(s.stack.length)both(s);assert.equal(x.life,21);
+}
+// Tin Street Gossip, Overgrown Zealot, Creeping Peeper: face-down spells, turning face up, enchantments and doors.
+{
+ const s=table(),x=s.players[0];const any=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'hand');
+ const g=put(s,0,creature('Tin Street Gossip','{2}{R}{G}',4,4,'Vigilance\n{T}: Add {R}{G}. Spend this mana only to cast face-down spells or to turn creatures face up.','Creature — Lizard Advisor'));
+ assert(E.payment(x,'{2}{for:facedown}'));assert(E.payment(x,'{R}{G}{for:faceup}'));assert(!E.payment(x,'{G}{for:'+any.id+'}'));
+ g.tapped=true;const z=put(s,0,creature('Overgrown Zealot','{1}{G}',2,2,'{T}: Add one mana of any color.\n{T}: Add two mana of any one color. Spend this mana only to turn permanents face up.','Creature — Elf Druid'));
+ assert(E.payment(x,'{B}{B}{for:faceup}'));assert(!E.payment(x,'{B}{G}{for:faceup}'));assert(E.payment(x,'{B}{for:'+any.id+'}'));assert(!E.payment(x,'{B}{B}{for:'+any.id+'}'));
+ z.tapped=true;put(s,0,creature('Creeping Peeper','{1}{U}',2,2,'{T}: Add {U}. Spend this mana only to cast an enchantment spell, unlock a door, or turn a permanent face up.','Creature — Eye'));
+ const ench=put(s,0,{name:'Glow',type_line:'Enchantment',mana_cost:'{U}',oracle_text:''},'hand');
+ assert(E.payment(x,'{U}{for:'+ench.id+'}'));assert(E.payment(x,'{U}{for:room-unlock}'));assert(!E.payment(x,'{U}{for:'+any.id+'}'));
+}
+// Woodland Weavemaster: power-sized mana only for Elf spells and abilities. Resonating Lute: lands also make two mana for instants and sorceries.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Woodland Weavemaster','{1}{G}',2,2,"Vigilance\n{T}: Add X mana of any one color, where X is CARDNAME's power. Spend this mana only to cast Elf spells and activate abilities of Elf sources.",'Creature — Elf Druid'));
+ const elf=put(s,0,creature('Elfling','{G}{G}',1,1,'','Creature — Elf'),'hand'),bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'hand');
+ E.check(s);assert(E.payment(x,'{G}{G}{for:'+elf.id+'}'));assert(!E.payment(x,'{G}{for:'+bear.id+'}'));
+ const t=table(),z=t.players[0];put(t,0,forest);put(t,0,{name:'Resonating Lute',type_line:'Artifact',mana_cost:'{2}{U}{R}',oracle_text:'Lands you control have "{T}: Add two mana of any one color. Spend this mana only to cast instant and sorcery spells."'});
+ const bolt=put(t,0,{name:'Zap',type_line:'Instant',mana_cost:'{U}{U}',oracle_text:''},'hand'),b2=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'hand');
+ E.check(t);assert(E.payment(z,'{U}{U}{for:'+bolt.id+'}'));assert(!E.payment(z,'{G}{G}{for:'+b2.id+'}'));assert(E.payment(z,'{G}{for:'+b2.id+'}'));
+}
+// Carnelian Orb of Dragonkind: a Dragon cast with its mana gains haste.
+{
+ const s=table();for(let i=0;i<3;i++)put(s,0,mountain);put(s,0,{name:'Carnelian Orb of Dragonkind',type_line:'Artifact',mana_cost:'{2}{R}',oracle_text:'{T}: Add {R}. If that mana is spent on a Dragon creature spell, it gains haste until end of turn.'});
+ const d=put(s,0,creature('Whelp','{3}{R}',4,4,'','Creature — Dragon'),'hand');E.cast(s,0,d.id);while(s.stack.length)both(s);assert(E.has(d,'haste'));
+}
+// Fishing Pole: the granted ability taps the Pole for a bait counter; untapping the creature turns it into a Fish.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));
+ const pole=put(s,0,gear('Fishing Pole','Equipped creature has "{1}, {T}, Tap CARDNAME: Put a bait counter on CARDNAME."\nWhenever equipped creature becomes untapped, remove a bait counter from CARDNAME. If you do, create a 1/1 blue Fish creature token.'),'field',{attachedTo:a.id});
+ E.check(s);const i=E.support(a).abilities?.length?0:0;E.activate(s,0,a.id,ab(a,/bait/));while(s.stack.length)both(s);
+ assert(pole.tapped&&a.tapped);assert.equal(pole.counters?.bait,1);toUpkeep(s,0);assert(x.field.some(c=>c.name==='Fish'||/Fish/.test(c.type_line||'')));
+}
 console.log('deck-lab lane mana ok');
