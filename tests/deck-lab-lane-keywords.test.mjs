@@ -834,4 +834,38 @@ for(const pay of [true,false]){
  E.cast(s,0,'h3',null,null,{alt:'freeCast'});both(s);assert.ok(x.field.some(c=>c.id==='h3'));
 }
 
+// Reconfigure: attach to a creature you control (it isn't a creature while attached), unattach, or fall off as a creature.
+{
+ const boar={...creature('Bronzeplate Boar','{2}{R}',3,2,'Trample\nEquipped creature gets +3/+2 and has trample.\nReconfigure {5} ({5}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn\'t a creature.)','Artifact Creature — Equipment Boar'),keywords:['Trample','Reconfigure']};
+ auto(boar);assert.ok(E.support(boar).reconfigure);
+ const s=table(),x=s.players[0];s.phase='main1';s.active=0;s.priority=0;for(let i=0;i<15;i++)put(s,0,forest);
+ const b=put(s,0,boar),bear=put(s,0,creature('Bear','{2}',2,2));
+ const ri=E.support(b).abilities.findIndex(a=>a.effects[0]?.t==='reconfigure');
+ E.activate(s,0,b.id,ri,bear.id);both(s);
+ assert.equal(b.attachedTo,bear.id);assert.ok(!E.isCreature(b));assert.equal(E.pw(bear),5);assert.ok(E.has(bear,'trample'));
+ const ui=E.support(b).abilities.findIndex(a=>a.effects[0]?.t==='unreconfigure');
+ E.activate(s,0,b.id,ui);both(s);
+ assert.ok(!b.attachedTo);assert.ok(E.isCreature(b));assert.equal(E.pw(bear),2);assert.equal(E.pw(b),3);
+ E.activate(s,0,b.id,ri,bear.id);both(s);assert.equal(b.attachedTo,bear.id);
+ E.cast(s,0,put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand').id,bear.id);both(s);
+ assert.ok(x.field.includes(b));assert.ok(E.isCreature(b));assert.ok(!b.attachedTo);
+}
+
+// Soulbond: pairs when it or another creature enters; both get the bonus while paired.
+{
+ const force={...creature('Trusted Forcemage','{2}{G}',2,2,'Soulbond (You may pair this creature with another unpaired creature when either enters. They remain paired for as long as you control both of them.)\nAs long as Trusted Forcemage is paired with another creature, each of those creatures gets +1/+1.','Creature — Human Shaman'),keywords:['Soulbond']};
+ const wing={...creature('Wingcrafter','{2}{U}',1,1,'Soulbond\nAs long as Wingcrafter is paired with another creature, both creatures have flying.','Creature — Human Wizard'),keywords:['Soulbond']};
+ auto(force);auto(wing);assert.ok(E.support(force).soulbond&&E.support(force).pairBonus);
+ const s=table(),x=s.players[0];s.phase='main1';s.active=0;s.priority=0;for(let i=0;i<8;i++)put(s,0,forest);for(let i=0;i<3;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const bear=put(s,0,creature('Bear','{2}',2,2)),f=put(s,0,force,'hand');
+ E.cast(s,0,f.id);both(s);
+ assert.equal(E.pw(bear),3);assert.equal(E.tg(f),3);
+ const w=put(s,0,wing,'hand');E.cast(s,0,w.id);both(s);
+ assert.ok(!E.has(w,'flying'),'nobody unpaired to pair with');
+ const ogre=put(s,0,creature('Ogre','{3}',3,3),'hand');E.cast(s,0,ogre.id);both(s);
+ const o=x.field.find(c=>c.name==='Ogre');assert.ok(E.has(o,'flying')&&E.has(w,'flying'),'a creature entering pairs with the unpaired soulbond creature');
+ E.cast(s,0,put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand').id,bear.id);both(s);
+ assert.equal(E.pw(f),2,'the pair ends when the partner leaves');
+}
+
 console.log('deck-lab lane keywords ok');
