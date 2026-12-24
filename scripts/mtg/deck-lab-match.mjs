@@ -5,13 +5,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // keywords and simple "enters" effects, instants and sorceries built from common effects). Anything else stays on the
  // freeform table -- nothing is guessed.
  const basics={Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G',Wastes:'C'};
-<<<<<<< HEAD
- const KEYWORDS=['must-block','basilisk-hit','no-combat-damage','umbra armor','totem armor','lure','as-unblocked','freeze-hit','one-blocker','must-be-blocked','evade-defender','ignore-defender','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound','assist','enlist','provoke'];
- const HANDLED_EXTRA=['dredge'];
-=======
- const KEYWORDS=['must-block','umbra armor','totem armor','lure','as-unblocked','freeze-hit','one-blocker','must-be-blocked','evade-defender','ignore-defender','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound','assist','enlist','provoke','banding'];
+ const KEYWORDS=['must-block','basilisk-hit','no-combat-damage','umbra armor','totem armor','lure','as-unblocked','freeze-hit','one-blocker','must-be-blocked','evade-defender','ignore-defender','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound','assist','enlist','provoke','banding'];
  const HANDLED_EXTRA=['dredge','champion'];
->>>>>>> 3d4cfb2a0c9e95b88019b163516bd5f24e2a2fc6
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
  const HANDLED=new Set([...KEYWORDS,...HANDLED_EXTRA,'double','flare star','job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','amplify','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','halflingcycling','wizardcycling','slivercycling','elfcycling','goblincycling','dragoncycling','zombiecycling','vampirecycling','dinosaurcycling','spiritcycling','landcycling','typecycling','afterlife','skulk']);
@@ -1124,7 +1119,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return m[1].toLowerCase()==='each'?{e:{t:'mass',how:'destroy',ts:['snow-or-colorless-land']}}:
     {e:{t:'destroy'},target:'snow-or-colorless-land'};
   }
-  if(m=/^counter target spell or ability(?: unless its controller pays \{(\d+)\})?$/i.exec(t))
+  if(m=/^counter target spell(?:,| or) (?:activated ability, or triggered )?ability(?: unless its controller pays \{(\d+)\})?$/i.exec(t))
    return {e:{t:'counter',unless:Number(m[1]||0)},target:'spell-or-ability'};
   if(m=/^counter target (white|blue|black|red|green)(?: or (white|blue|black|red|green))? spell$/i.exec(t))
    return {e:{t:'counter'},target:'spell-color:'+m.slice(1).filter(Boolean).map(color=>COLOR_OF[color.toLowerCase()]).join(',')};
@@ -2795,7 +2790,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(/^Choose target opponent\. If they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card\. Otherwise, they discard a card\.$/i.test(text))
    return {target:'opponent',effects:[{t:'lifeLossDiscard'}]};
-  const hand=/^Target (opponent|player) reveals their hand\. You (choose|may choose) (?:a|an) (.+? card) from it(?:\. (?:If you do, )?(?:That player discards (?:that card|it)|They discard (?:that card|it)|Exile that card)| and exile that card)\./i.exec(text);
+  const hand=/^Target (opponent|player) reveals their hand\. You (choose|may choose) (?:a|an) ((?:.+? )?card) from it(?:\. (?:If you do, )?(?:That player discards (?:that card|it)|They discard (?:that card|it)|Exile that card)| and exile that card)\./i.exec(text);
   if(hand){
    const spec=cardSpec(hand[3].replace(/^noncreature, nonland /i,'noncreature nonland '));
    const tail=text.slice(hand[0].length).trim(),exile=/exile that card/i.test(hand[0]);
@@ -5501,14 +5496,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
-<<<<<<< HEAD
   // Green Ward: "Enchanted creature has protection from green. This effect doesn't remove CARDNAME." (lane mana)
   text=text.replace(/^(Enchanted creature has protection from [^.\n]+\.) This effect doesn['’]t remove CARDNAME\.$/gm,'$1');
-=======
   // Support N on an instant or sorcery (2026-12-24): counters on up to N target creatures.
   if(/\b(?:Instant|Sorcery)\b/.test(type))text=text.replace(/^Support (two|three|\d+)\. *$/m,(_,n)=>'Put a +1/+1 counter on each of up to '+n+' target creatures.');
   text=text.replace(/^Champion (an? (?:creature|[A-Z][a-z]+(?: or [A-Z][a-z]+)?)) *$/m,'When CARDNAME enters, champion $1.');
->>>>>>> 3d4cfb2a0c9e95b88019b163516bd5f24e2a2fc6
   // Desolation of Smaug: restricted combo mana becomes one sentence. (2026-12-23)
   text=text.replace(/^Add (two|three|four|five) mana in any combination of colors\. Spend this mana only to cast ([A-Z][a-z]+) spells\.$/m,'Add $1 mana in any combination of colors for $2 spells only.');
   // Have for Dinner: "Create a 1/1 white Human creature token and a Food token." reads as two creates. (2026-12-23)
@@ -6136,6 +6128,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^When CARDNAME becomes the target of a spell or ability, sacrifice it\.$/.test(l)){extra.fragileTarget=true;return false;}
    // Labyrinth Guardian, Dream Strix; Petrahydrox, Mirozel (2026-12-24).
    if(/^When CARDNAME becomes the target of a spell, sacrifice it\.$/.test(l)){extra.fragileTarget='spell';return false;}
+   if(/^Creatures without flying can['’]t attack\.$/.test(l)){extra.moat=true;return false;}
    if(/^When CARDNAME becomes the target of a spell or ability, return CARDNAME to its owner['’]s hand\.$/.test(l)){extra.fragileTarget='hand';return false;}
    if(mm=new RegExp('^Encore '+COST+'$').exec(l)){
     extra.abilities.push({cost:mm[1],zone:'graveyard',exileSelf:true,sorcery:true,target:null,text:l,effects:[{t:'encore'}]});return false;
@@ -7631,6 +7624,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(!evenCombatCounters(c))return false;
   const {attackLand,artifactAttack,attackCondition}=support(c);
   if(attackCondition&&s&&!meetsCondition(s,s.players.findIndex(x=>x.field.some(f=>f.id===c.id)),c,attackCondition))return false;
+  // Moat, Magus of the Moat (2026-12-24).
+  if(s&&!has(c,'flying')&&s.players.some(x=>!x.eliminated&&x.field.some(f=>support(f).moat)))return false;
   // Eriette of the Charmed Apple: creatures enchanted by an Aura you control can't attack you or your planeswalkers. (2026-12-23)
   {const defs=defender?[defender]:s?s.players.filter(y=>!y.eliminated&&!y.field.includes(c)):[];
    const pacified=y=>y.field.some(f=>support(f).auraPacify)&&y.field.some(a=>a.attachedTo===c.id&&/\bAura\b/.test(a.type_line||''));

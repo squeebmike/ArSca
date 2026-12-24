@@ -5611,4 +5611,24 @@ for(const glimmer of [true,false]){
  const wf=put(s,0,{name:'War Flare',type_line:'Instant',mana_cost:'{2}{G}',oracle_text:'Creatures you control get +2/+1 until end of turn. Untap those creatures.'},'hand');
  E.cast(s,0,wf.id);while(s.stack.length)both(s);assert.equal(b.tapped,false);
 }
+// Cross-format batch 8 (2026-12-24).
+// Reveal hand, you choose a card, that player discards it (Coercion).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);put(s,0,forest);
+ const lc=put(s,1,forest,'hand');
+ const co=put(s,0,{name:'Coercion',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:'Target opponent reveals their hand. You choose a card from it. That player discards that card.'},'hand');
+ E.cast(s,0,co.id,'player1');for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[lc.id]);else both(s);}
+ assert.ok(!y.hand.some(c=>c.id===lc.id));
+}
+// Counter target spell, activated ability, or triggered ability (Disallow).
+{
+ const d={name:'Disallow',type_line:'Instant',mana_cost:'{1}{U}{U}',oracle_text:'Counter target spell, activated ability, or triggered ability.'};
+ const pr=E.support(d);assert.equal(pr.target,'spell-or-ability');assert.equal(pr.effects[0].t,'counter');
+}
+// Creatures without flying can't attack (Moat).
+{
+ const s=table();put(s,1,{name:'Moat',type_line:'Enchantment',mana_cost:'{2}{U}{U}',oracle_text:"Creatures without flying can't attack."});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2)),f=put(s,0,creature('Bird','{1}',1,1,'Flying'));
+ while(s.phase!=='attack')both(s);assert.throws(()=>E.attack(s,0,[b.id]));E.attack(s,0,[f.id]);
+}
 console.log('deck-lab standard batch ok');
