@@ -4567,4 +4567,15 @@ for(const delirium of [false,true]){
  E.cast(s,0,sp.id,null,null,{kicked:true});for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.hand.length,7);assert.ok(!x.graveyard.includes(old));assert.ok(x.exile.includes(sp));
 }
+// Samut, Tyrant of Naktamun: instant and sorcery spells you control have split second. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Samut, Tyrant of Naktamun','{1}{U}',2,2,'Instant and sorcery spells you control have split second.','Legendary Creature — Human Wizard'));
+ const mine=put(s,0,{name:'Tiny Gift',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');
+ const theirs=put(s,1,{name:'Their Gift',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');
+ E.cast(s,0,mine.id);E.pass(s,0);
+ assert.throws(()=>E.cast(s,1,theirs.id));
+ for(let i=0;i<4&&s.stack.length;i++)both(s);
+ assert.equal(x.life,21);assert.ok(s.players[1].hand.includes(theirs));
+}
 console.log('deck-lab standard batch ok');
