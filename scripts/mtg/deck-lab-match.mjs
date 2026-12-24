@@ -5064,7 +5064,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Mayhem'&&p.mayhem!=null||
     k==='Forage'&&(p.forageEvents?.length||p.additionalPayment?.action==='sacrifice'&&p.additionalPayment.noun==='Food'||p.hooks?.some(h=>h.on==='foraged')||p.abilities?.some(a=>a.forage))||
     k==='Assimilate'&&JSON.stringify([p.effects,p.hooks,p.atT,p.at,p.etb,p.abilities,extraEffects]).includes('"assimilate":true')||
-    k==='Behold'&&(p.behold||p.beheldArrival||p.additionalPayment?.action==='behold')||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||
+    k==='Behold'&&(p.behold||p.beheldArrival||p.additionalPayment?.action==='behold'||String(p.tapped?.unless||'').startsWith('behold:'))||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
@@ -6640,6 +6640,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(m=/^Whenever CARDNAME becomes tapped, CARDNAME deals (\d+) damage to you\.$/.exec(line)){lifeTap=Number(m[1]);continue;}
     if(m=/^As CARDNAME enters(?: the battlefield)?, you may reveal an? (Plains|Island|Swamp|Mountain|Forest) or (Plains|Island|Swamp|Mountain|Forest) card from your hand\. If you don['’]t, CARDNAME enters(?: the battlefield)? tapped\.$/.exec(line)){tapped={unless:'reveal:'+m[1]+'|'+m[2]};continue;}
     if(m=/^As CARDNAME enters(?: the battlefield)?, you may pay (\d+) life\. If you don['’]t, it enters(?: the battlefield)? tapped\.$/.exec(line)){shock=Number(m[1]);continue;}
+    // Theorist's Sanctum (2026-12-23): behold a Jace (control one or reveal one from hand) or it enters tapped.
+    if(m=/^As CARDNAME enters(?: the battlefield)?, you may behold an? ([A-Z][a-z]+)\. If you don['’]t, CARDNAME enters(?: the battlefield)? tapped\.$/.exec(line)){tapped={unless:'behold:'+m[1]};continue;}
     if(!filt&&(m=/^\{(\d)\}, \{T\}: Add ((?:\{[WUBRGC]\}){2,3})\.$/.exec(line))){const u=[...m[2].matchAll(/\{([WUBRGC])\}/g)].map(x=>[x[1]]);if(u.length>Number(m[1])){filt={n:'{'+m[1]+'}',units:u};continue;}}
     if(!filt&&(m=/^\{([WUBRG])\/([WUBRG])\}, \{T\}: Add \{(.)\}\{(.)\}, \{(.)\}\{(.)\}, or \{(.)\}\{(.)\}\.$/.exec(line))&&m[3]===m[1]&&m[8]===m[2]){filt={n:'{'+m[1]+'/'+m[2]+'}',units:[[m[1],m[2]],[m[1],m[2]]]};continue;}
     if(!cond&&(m=/^\{T\}: Add (\{[WUBRG]\})(?: or (\{[WUBRG]\}))?\. Activate only if you control an? (Plains|Island|Swamp|Mountain|Forest)(?: or an? (Plains|Island|Swamp|Mountain|Forest))?\.$/.exec(line))){cond={cols:[m[1][1],...(m[2]?[m[2][1]]:[])],types:[m[3],...(m[4]?[m[4]]:[])]};continue;}
@@ -14125,7 +14127,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // "Pay 2 life or it enters tapped": pay while life is comfortable.
   if(mustEnterTapped(s,p,c,(s.arrivalEvent||0)+1))c.tapped=true;
   if(prof.shock&&!c.tapped){const n=prof.shock===true?2:prof.shock;if(x.life>4+n)loseLife(s,x,n);else c.tapped=true;}if(prof.tapped===true||prof.tapped?.when&&!meetsCondition(s,p,c,prof.tapped.when))c.tapped=true;else if(prof.tapped?.unless){const u=prof.tapped.unless,others=x.field.filter(f=>f!==c&&isLand(f)).length;
-   const ok=u.startsWith('opponentlands>=')?s.players.reduce((n,y,j)=>n+(p!==j&&!y.eliminated?y.field.filter(isLand).length:0),0)>=Number(u.slice('opponentlands>='.length)):u==='opponents>=2'?s.players.filter((y,j)=>j!==p&&!y.eliminated).length>=2:u==='basics>=2'?x.field.filter(f=>f!==c&&isLand(f)&&/\bBasic\b/.test(f.type_line||'')).length>=2:u==='lands>=2'?others>=2:u==='lands<=2'?others<=2:u.startsWith('life<=')?s.players.some(y=>y.life<=Number(u.slice(6))):u.startsWith('reveal:')?x.hand.some(h=>u.slice(7).split('|').some(t=>new RegExp('\\b'+t+'\\b').test(h.type_line||''))):u.startsWith('type:')?x.field.some(f=>f!==c&&isLand(f)&&u.slice(5).split('|').some(t=>new RegExp('\\b'+t+'\\b').test(f.type_line||''))):s.players.some(y=>y.field.some(f=>/\bPlaneswalker\b/.test(f.type_line||'')));if(!ok)c.tapped=true;}
+   const ok=u.startsWith('opponentlands>=')?s.players.reduce((n,y,j)=>n+(p!==j&&!y.eliminated?y.field.filter(isLand).length:0),0)>=Number(u.slice('opponentlands>='.length)):u==='opponents>=2'?s.players.filter((y,j)=>j!==p&&!y.eliminated).length>=2:u==='basics>=2'?x.field.filter(f=>f!==c&&isLand(f)&&/\bBasic\b/.test(f.type_line||'')).length>=2:u==='lands>=2'?others>=2:u==='lands<=2'?others<=2:u.startsWith('life<=')?s.players.some(y=>y.life<=Number(u.slice(6))):u.startsWith('behold:')?[...x.field.filter(f=>f!==c),...x.hand].some(h=>new RegExp('\\b'+u.slice(7)+'\\b').test(h.type_line||'')):u.startsWith('reveal:')?x.hand.some(h=>u.slice(7).split('|').some(t=>new RegExp('\\b'+t+'\\b').test(h.type_line||''))):u.startsWith('type:')?x.field.some(f=>f!==c&&isLand(f)&&u.slice(5).split('|').some(t=>new RegExp('\\b'+t+'\\b').test(f.type_line||''))):s.players.some(y=>y.field.some(f=>/\bPlaneswalker\b/.test(f.type_line||'')));if(!ok)c.tapped=true;}
   log(s,(p?who(s,p)+' plays ':'You play ')+c.name+(c.tapped?' (tapped).':'.'));
   entered(s,p,c);ascend(s,p);check(s);
   if(from===x.graveyard&&prof.graveEntry)queueRulesTrigger(s,p,c,prof.graveEntry);

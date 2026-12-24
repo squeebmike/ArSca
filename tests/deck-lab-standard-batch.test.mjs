@@ -4845,4 +4845,13 @@ for(const glimmer of [true,false]){
  E.cast(s,0,bolt.id,'player1');for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(s.players[1].life,18);assert.equal(x.life,19);assert.ok(cave.tapped);
 }
+// Theorist's Sanctum: enters untapped only if you behold a Jace. (2026-12-23)
+{
+ const land=()=>({name:"Theorist's Sanctum",type_line:'Land — Island',mana_cost:'',oracle_text:"({T}: Add {U}.)\nAs CARDNAME enters, you may behold a Jace. If you don't, CARDNAME enters tapped.\n{2}{U}, {T}: Empower Jace 2."});
+ const s=table();s.landPlayed=0;s.players[0].landsPlayed=0;
+ const a=put(s,0,land(),'hand');E.land(s,0,a.id);assert.ok(a.tapped,'no Jace: tapped');
+ const t=table();
+ put(t,0,{name:'Jace, Test',type_line:'Legendary Planeswalker — Jace',mana_cost:'{2}{U}{U}',loyalty:'4',oracle_text:'+1: Draw a card.'},'hand');
+ const b=put(t,0,land(),'hand');E.land(t,0,b.id);assert.ok(!b.tapped,'Jace in hand: untapped');
+}
 console.log('deck-lab standard batch ok');
