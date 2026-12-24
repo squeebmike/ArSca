@@ -4521,4 +4521,18 @@ for(const delirium of [false,true]){
  for(let k=0;k<20&&!s.result;k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(s.result?.winner,0);assert.equal(y.life,15);
 }
+// Doorkeeper Thrull: artifacts and creatures entering don't cause abilities to trigger; a land still does. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,1,creature('Doorkeeper Thrull','{1}{W}',1,2,'Flash\nFlying\nArtifacts and creatures entering don\'t cause abilities to trigger.','Creature — Thrull'));
+ const a=put(s,0,{name:'Life Box',type_line:'Artifact',mana_cost:'{0}',oracle_text:'When this artifact enters, you gain 2 life.'},'hand');
+ E.cast(s,0,a.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(x.field.includes(a));assert.equal(x.life,20);
+ const c=put(s,0,creature('Healer','{0}',1,1,'When CARDNAME enters, you gain 2 life.'),'hand');
+ E.cast(s,0,c.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.life,20);
+ put(s,0,creature('Lander','{0}',1,1,'Landfall — Whenever a land you control enters, you gain 1 life.'));
+ const f=put(s,0,forest,'hand');E.land(s,0,f.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.life,21);
+}
 console.log('deck-lab standard batch ok');

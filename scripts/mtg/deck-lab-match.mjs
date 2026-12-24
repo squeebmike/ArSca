@@ -4481,6 +4481,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Activated abilities of artifacts, creatures, and planeswalkers can['’]t be activated\.$/.test(line)){out.noActivate={types:['Artifact','Creature','Planeswalker']};return true;}
   if(/^During your turn, your opponents can['’]t cast spells or activate abilities of artifacts, creatures, or enchantments\.$/.test(line)){out.noActivate={types:['Artifact','Creature','Enchantment'],oppTurn:true};return true;}
   if(/^Creatures entering(?: the battlefield)? don['’]t cause abilities to trigger\.$/.test(line)){out.trigDouble={cause:'noCreatureEnter'};return true;}
+  // Doorkeeper Thrull (2026-12-23).
+  if(/^Artifacts and creatures entering(?: the battlefield)? don['’]t cause abilities to trigger\.$/.test(line)){out.trigDouble={cause:'noCreatureEnter',artifacts:true};return true;}
   if(/^If you would draw a card, draw two cards instead\.$/.test(line)){out.drawReplace='two';return true;}
   if(/^As long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead\.$/.test(line)){out.drawReplace='riddler';return true;}
   if(/^If you would draw a card except the first one you draw in each of your draw steps, draw two cards instead\.$/.test(line)){out.drawReplace='bard';return true;}
@@ -14660,7 +14662,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const x=s.players[p];if(!x||!src||r?.noDouble)return 0;
   const me=x.field.find(f=>f.id===src.id);if(!me)return 0;
   const cause=s.trigCause;let n=0;
-  if(cause?.kind==='enter'&&isCreature(cause.card)&&s.players.some(y=>!y.eliminated&&y.field.some(f=>support(f).trigDouble?.cause==='noCreatureEnter')))return -1;
+  if(cause?.kind==='enter'&&s.players.some(y=>!y.eliminated&&y.field.some(f=>{const d=support(f).trigDouble;return d?.cause==='noCreatureEnter'&&(isCreature(cause.card)||d.artifacts&&/\bArtifact\b/.test(sourceTypes(cause.card).split('—')[0]));})))return -1;
   for(const f of x.field){
    const d=support(f).trigDouble;if(!d)continue;
    if(d.src==='legendaryCreature')n+=isCreature(me)&&/\bLegendary\b/.test(me.type_line||'')?1:0;
