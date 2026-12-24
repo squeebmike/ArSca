@@ -1876,9 +1876,10 @@ export function createDeckLabServerEngine(){
    if(cm){const a=effects('Search your library for a card, put it into your hand, then shuffle.'),b=effects(cm[1][0].toUpperCase()+cm[1].slice(1)+'.');
     if(a&&b&&!a.target&&!b.target)return {target:null,effects:[...a.effects,...b.effects]};}}
   // (lane mana) Swordsman: "attach up to one target Equipment you control to target creature you control"; Beatrix: all of them.
-  if(/^Attach up to one target Equipment you control to target creature you control\.?$/i.test(text)){
+  // Raubahn, Bull of Ala Mhigo: "... to target attacking creature".
+  {const ag=/^Attach up to one target Equipment you control to target (creature you control|attacking creature)\.?$/i.exec(text);if(ag){
    const gear=permanentTarget('Equipment you control');
-   if(gear)return {target:['?'+gear,'creature-own'],effects:[{t:'attachGear',slot:0,to:1}]};}
+   if(gear)return {target:['?'+gear,/attacking/i.test(ag[1])?'creature-attacking':'creature-own'],effects:[{t:'attachGear',slot:0,to:1}]};}}
   if(/^(?:You may )?attach any number of Equipment you control to target creature you control\.?$/i.test(text))return {target:'creature-own',effects:[{t:'attachAllGear'}]};
   // Iron Hills Stalwart (2026-12-23).
   if(/^Attach target Equipment you control to (?:up to one )?target creature you control\.?$/i.test(text)){
@@ -3651,6 +3652,13 @@ export function createDeckLabServerEngine(){
   {const ut=/^([Cc]reatures you control .+?|[Pp]ut a \+1\/\+1 counter on each creature you control)\. Untap those creatures\.$/.exec(text);
    if(ut){const r=effects(ut[1]+'.');if(r&&!r.target)return {...r,effects:[...r.effects,{t:'untapCreatures'}]};}}
   if(/^Take an extra turn after this one\. At the beginning of that turn['’]s end step, you lose the game\.$/.test(text))return {target:null,effects:[{t:'extraTurn',n:1,doom:true}]};
+  // Lotuslight Dancers (2026-12-24).
+  {const ld=/^[Ss]earch your library for an? (white|blue|black|red|green) card, an? (white|blue|black|red|green) card, and an? (white|blue|black|red|green) card\. Put those cards into your graveyard, then shuffle\.$/.exec(text);
+   if(ld){const parts=ld.slice(1).map(col=>effects('Search your library for a '+col+' card, put it into your graveyard, then shuffle.'));if(parts.every(r=>r&&!r.target))return {target:null,effects:parts.flatMap(r=>r.effects)};}}
+  // Outlaw Stitcher (2026-12-24).
+  if(/^[Cc]reate a 2\/2 blue and black Zombie Rogue creature token, then put two \+1\/\+1 counters on that token for each spell you['’]ve cast this turn other than the first\.$/.test(text))return {target:null,effects:[{t:'tokenThenCounters',token:{t:'tokens',n:1,p:2,q:2,kw:[],name:'Zombie Rogue',color:'blue black'},per:'spellsAfterFirst',k:2}]};
+  // Alien Invasion (2026-12-24).
+  if(/^[Cc]reate a 1\/1 red Alien creature token with haste and "This token attacks each combat if able\." Put a \+1\/\+1 counter on it for each invasion counter on (?:this enchantment|CARDNAME), then put an invasion counter on (?:this enchantment|CARDNAME)\.$/.test(text))return {target:null,effects:[{t:'tokenThenCounters',token:{t:'tokens',n:1,p:1,q:1,kw:[],name:'Alien',color:'red',oracle:'haste.\nthis creature attacks each combat if able.'},per:'sourceCounter',counter:'invasion',k:1,addSource:'invasion'}]};
   // First Contact (2026-12-24).
   {const fcm=/^(Mill four cards\. You may put a permanent card from among them into your hand\.) If (?:this spell|CARDNAME) is the first spell you['’]ve cast this game, you gain (\d+) life\.$/.exec(text);if(fcm){const r=effects(fcm[1]);if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'firstSpellGain',n:Number(fcm[2])}]};}}
   // Quag Feast (2026-12-24).
@@ -7258,10 +7266,13 @@ export function createDeckLabServerEngine(){
     }if(/^If CARDNAME would be put into a graveyard from anywhere, exile it instead\.$/.test(line)){exi=true;continue;}
      // (lane mana) Magitek Scythe: a named entry trigger that may attach the Equipment and grant a keyword.
      {const mm=/^(?:[^—]+ — )?When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(line);
-      const txt=mm&&mm[1].replace(/^you may attach it to target creature you control\. If you do, that creature gains ([a-z ]+) until end of turn( and must be blocked this turn if able)?\.$/i,(_,k,mb)=>'Attach CARDNAME to target creature you control. It gains '+k+' until end of turn.'+(mb?' It must be blocked this turn if able.':''));
+      // (lane mana) Due Diligence: "target creature you control other than enchanted creature".
+      const notHost=mm&&/target creature you control other than enchanted creature/i.test(mm[1]);
+      const txt=mm&&mm[1].replace(/target creature you control other than enchanted creature/i,'target creature you control').replace(/^you may attach it to target creature you control\. If you do, that creature gains ([a-z ]+) until end of turn( and must be blocked this turn if able)?\.$/i,(_,k,mb)=>'Attach CARDNAME to target creature you control. It gains '+k+' until end of turn.'+(mb?' It must be blocked this turn if able.':''));
       const r=mm&&!/^tap enchanted creature\.?$/i.test(txt)&&effects(txt.replace(/^attach it to /i,'Attach CARDNAME to '));
       if(r&&!r.target){aetb.push(...r.effects);continue;}
-      if(r?.target&&!aetbT){aetbT={...r,text:line};continue;}
+      if(r?.target&&!aetbT&&notHost){const ft=permanentTarget('creature you control'),sp=ft?.startsWith('perm-filter:')&&JSON.parse(ft.slice(12));if(sp&&r.target==='creature-own'){aetbT={...r,target:'perm-filter:'+JSON.stringify({...sp,notHost:true}),text:line};continue;}}
+      if(r?.target&&!aetbT&&!notHost){aetbT={...r,text:line};continue;}
      }
      if(aura){
       const tap=/^When CARDNAME enters(?: the battlefield)?, tap enchanted (?:creature|permanent|artifact|land)(?: and (.+)|\. (It becomes unprepared))?\.$/.exec(line);
@@ -9470,7 +9481,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const spec=JSON.parse(kind.slice(12)),src=c.source?onField(s,c.source)||c:c;
    if(spec.value?.n===XMARK)spec.value.n=targetBound(s,p,c,XMARK);
    return s.players.flatMap((x,i)=>spec.owner==='own'&&i!==p||spec.owner==='opp'&&i===p?[]:x.field.filter(t=>
-    (!spec.other||t.id!==src.id)&&(i===p||!hexproofFrom(t,targetingSource))&&!has(t,'shroud')&&!proFrom(t,src)&&matchesPermanent(s,t,spec)).map(t=>t.id));
+    (!spec.other||t.id!==src.id)&&(!spec.notHost||t.id!==src.attachedTo)&&(i===p||!hexproofFrom(t,targetingSource))&&!has(t,'shroud')&&!proFrom(t,src)&&matchesPermanent(s,t,spec)).map(t=>t.id));
   }
   if(kind.startsWith('counter-kinds:')){
    const kinds=kind.slice(14).split(',');
@@ -10572,7 +10583,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!/\bArtifact\b/.test(types))x.nonartifactTurn=s.turn;
   if(!/\bCreature\b/.test(types)){x.ncTurn===s.turn?x.nc++:(x.ncTurn=s.turn,x.nc=1);}
   if(castMatches('instant-sorcery',c,kicked)){x.isCasts=x.isCastTurn===s.turn?(x.isCasts||0)+1:1;x.isCastTurn=s.turn;}
-  s.spellsThisTurn=(s.spellsThisTurn||0)+1;if(s.players[p])s.players[p].spellsCastGame=(s.players[p].spellsCastGame||0)+1;if(p===s.active)s.activeSpellsThisTurn=(s.activeSpellsThisTurn||0)+1;
+  s.spellsThisTurn=(s.spellsThisTurn||0)+1;if(s.players[p]){const cx=s.players[p];cx.spellsCastGame=(cx.spellsCastGame||0)+1;cx.spellsTurn=cx.spellsTurn?.turn===s.turn?{turn:s.turn,n:cx.spellsTurn.n+1}:{turn:s.turn,n:1};}if(p===s.active)s.activeSpellsThisTurn=(s.activeSpellsThisTurn||0)+1;
   {const cav=pay.map(id=>x.field.find(f=>f.id===id)).find(f=>f&&/cavern/.test(support(f).spendOnly||'')&&spendOk(f,c));if(cav){c.tempKw=[...(c.tempKw||[]),'uncounterable'];log(s,c.name+' can’t be countered ('+cav.name+').');}}
   if(fromTop){x.library.shift();if(fromTop.once)fromTop.source.topUses={...(fromTop.source.topUses||{}),[fromTop.i]:s.turn};}
   if(beheld)beholdDragon(s,p,beheld);
@@ -13913,6 +13924,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const c of all){if(e.exile){if(isOn(s,c))leaveField(s,c,'exile');}else boostCard(s,p,c,{t:'pump',p:e.p,q:e.q,kw:[]});}continue;}
    if(e.t==='drawOppTapped'){if(tp==null)continue;const n=s.players[tp].field.filter(c=>isCreature(c)&&c.tapped).length;for(let i=0;i<n&&!s.result;i++)draw(s,p);continue;}
    if(e.t==='cantBlockSource'){if(t&&isOn(s,t)){t.tempKw=[...(t.tempKw||[]),'cant-block-vs:'+source.id];}continue;}
+   if(e.t==='tokenThenCounters'){const x=s.players[p],before=new Set(x.field.map(c=>c.id));apply(s,p,source,[e.token],allTargets);
+    const src=onField(s,source.id),made=x.field.filter(c=>!before.has(c.id)&&c.token!==false&&c.name.startsWith(e.token.name));
+    const n=e.per==='spellsAfterFirst'?Math.max(0,(x.spellsTurn?.turn===s.turn?x.spellsTurn.n:0)-1)*e.k:(src?.counters?.[e.counter]||0)*e.k;
+    if(n)for(const c of made)addCounters(s,c,{'+1/+1':n});
+    if(e.addSource&&src)addCounters(s,src,{[e.addSource]:1});continue;}
    if(e.t==='firstSpellGain'){if((s.players[p].spellsCastGame||0)===1)gainLife(s,p,e.n);continue;}
    if(e.t==='quagFeast'){mill(s,p,2);if(t&&isOn(s,t)&&Number(t.cmc||0)<=s.players[p].graveyard.length)destroyPermanent(s,t,false);continue;}
    if(e.t==='comeBackWrong'){if(!t||!isOn(s,t))continue;const owner=t.owner??s.players.findIndex(y=>y.field.includes(t));destroyPermanent(s,t,false);
