@@ -4132,6 +4132,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  function bonusLine(line,selfType){let m;
   // Conditional Aura/Equipment bonus: "As long as COND, enchanted creature has hexproof." (Shardmage's Rescue, 2026-12-23)
+  // (lane mana) Runemarks: the condition after the bonus. "(Enchanted|Equipped) creature gets +N/+N [and has KW] as long as COND."
+  if(m=/^(?:Enchanted|Equipped) creature (?:gets ([+-]\d+)\/([+-]\d+)(?: and has ([a-z ,]+?))?|has ([a-z ,]+?)) as long as (you control .+|you have .+|it['’]s your turn)\.$/.exec(line)){
+   const cond=readCondition(m[5]),abil=m[3]||m[4],kw=abil?kwList(abil):[];
+   if(cond&&cond.kind!=='manual'&&kw)return {p:0,q:0,kw:[],condBonus:[{cond,p:Number(m[1]||0),q:Number(m[2]||0),kw}]};
+  }
   if(m=/^As long as (.+?), (enchanted|equipped) creature (?:gets ([+-]\d+)\/([+-]\d+)(?: and has (.+?))?|has (.+?))\.$/.exec(line)){
    const cond=readCondition(m[1]),abil=m[5]||m[6],kw=abil?kwList(abil):[];
    if(cond&&cond.kind!=='manual'&&kw)return {p:0,q:0,kw:[],condBonus:[{cond,p:Number(m[3]||0),q:Number(m[4]||0),kw}]};
@@ -5043,6 +5048,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // (lane mana) Zhao, the Moon Slayer.
   if(m=/^As long as CARDNAME has an? ([a-z]+) counter on (?:it|him|her|CARDNAME), nonbasic lands are Mountains\.$/.exec(line))return hook({on:'nonbasicMountains',counter:m[1]});
   if(/^Nonbasic lands don['’]t untap during their controllers['’] untap steps\.$/.test(line))return hook({on:'typeNoUntap',type:'*nonbasic'});
+  if(/^Untap all artifacts you control during each other player['’]s untap step\.$/.test(line))return hook({on:'clockUntap'});
   // (lane mana) Meekstone, Arena of the Ancients.
   if(m=/^Creatures with power (\d+) or greater don['’]t untap during their controllers['’] untap steps\.$/.exec(line))return hook({on:'typeNoUntap',type:'*power',n:Number(m[1])});
   if(/^Legendary creatures don['’]t untap during their controllers['’] untap steps\.$/.test(line))return hook({on:'typeNoUntap',type:'*legendCreature'});
@@ -5977,6 +5983,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^(Equipped creature has )"You may look at the top card of your library any time" and "/gm,'$1"');
   // Mimic / Dire Mimic: "becomes a Shapeshifter artifact creature with base power and toughness 3/3". (lane mana)
   text=text.replace(/CARDNAME becomes an? ([A-Z][a-z]+) artifact creature with base power and toughness (\d+)\/(\d+) until end of turn\./g,'CARDNAME becomes a $2/$3 $1 artifact creature until end of turn.');
+  // (lane mana) Runechanter's Pike: "has KW and gets +X/+0, where X is the number of Ys" reads as the "for each Y" bonus.
+  text=text.replace(/^(Equipped|Enchanted) creature (?:has ([a-z ]+) and )?gets \+X\/\+(0|X), where X is the number of (.+?) (cards in your graveyard|creatures you control|artifacts you control|lands you control)\.$/m,(m0,who,kw,q,what,tail)=>who+' creature gets +1/+'+(q==='X'?'1':'0')+' for each '+what+' '+tail.replace(/^(card|creature|artifact|land)s/,'$1')+(kw?' and has '+kw:'')+'.');
+  // (lane mana) Reaper's Talisman, Bestial Fury: "Whenever enchanted/equipped creature attacks, it gets/gains ..."
+  text=text.replace(/^Whenever (enchanted|equipped) creature (attacks|blocks|becomes blocked), it (gets [+-]\d+\/[+-]\d+(?: and gains [a-z ]+)?|gains [a-z ]+) until end of turn\.$/m,'Whenever $1 creature $2, $1 creature $3 until end of turn.');
+  // (lane mana) Extra Arms: "Whenever enchanted creature attacks, it deals N damage to any target."
+  text=text.replace(/^Whenever (enchanted|equipped) creature attacks, it deals (\d+) damage to any target\.$/m,'Whenever $1 creature attacks, CARDNAME deals $2 damage to any target.');
+  // (lane mana) Latulla's Orders: "deals combat damage to defending player".
+  text=text.replace(/^Whenever (enchanted|equipped) creature deals combat damage to defending player, /m,'Whenever $1 creature deals combat damage to a player, ');
   // (lane mana) Geistcatcher's Rig: "you may have it deal N damage".
   text=text.replace(/^When CARDNAME enters, you may have it deal (\d+) damage to /m,'When CARDNAME enters, you may have CARDNAME deal $1 damage to ');
   // (lane mana) Shrines: "At the beginning of your upkeep and whenever you cast a COLOR spell, X" is two triggers.
@@ -17067,6 +17081,8 @@ s.thatPlayer=dp;if(s.result)break;
   }
   x.landPlayed=false;x.landPlays=0;x.extraLand=0;
   const phasing={departures:phased.departures,arrivals:phased.arrivals.map(({c})=>c.id)};
+  // (lane mana) Unwinding Clock: its controller's artifacts untap during each other player's untap step too.
+  if(!extra?.skipUntap)for(const y of s.players)if(y!==x&&!y.eliminated&&hooksOf(y,'clockUntap').length)for(const c of y.field)if(canUntapAtStep(s,c)&&/\bArtifact\b/.test(sourceTypes(c)))untapPermanent(s,c,true);
   // (lane mana) Imi Statue, Damping Field: only one artifact untaps (the engine keeps the costliest).
   s.untapHold=[];if(!extra?.skipUntap&&s.players.some(y=>!y.eliminated&&hooksOf(y,'oneArtifactUntap').length)){const arts=x.field.filter(c=>canUntapAtStep(s,c)&&/\bArtifact\b/.test(sourceTypes(c))).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0));s.untapHold=arts.slice(1).map(c=>c.id);}
   const eligible=extra?.skipUntap?[]:x.field.filter(c=>canUntapAtStep(s,c)&&!s.untapHold.includes(c.id)),limits=untapLimits(s,seat);
