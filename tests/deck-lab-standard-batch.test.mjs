@@ -4486,4 +4486,16 @@ for(const delirium of [false,true]){
  assert.ok(cs.every(c=>c.tapped));assert.ok(x.exile.includes(gp));
  assert.equal(x.field.filter(c=>c.token).length,1);
 }
+// Down in the Valley II: the Saga gains Landfall (create a 1/1 Elf). (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<10;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+ const saga=put(s,0,{name:'Down in the Valley',type_line:'Enchantment — Saga',mana_cost:'{2}{G}',oracle_text:'(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nII — This Saga gains "Landfall — Whenever a land you control enters, create a 1/1 green Elf creature token."\nIII, IV — Elves you control get +1/+0 and gain vigilance until end of turn.'});
+ saga.counters={lore:1};
+ const land=put(s,0,forest,'hand');
+ for(let k=0;k<200&&!(s.turn===3&&/main/.test(s.phase)&&!s.stack.length&&!s.pending);k++){if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);}
+ assert.equal(saga.counters.lore,2);
+ E.land(s,0,land.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.field.filter(c=>c.token&&/Elf/.test(c.name+(c.type_line||''))).length,1);
+}
 console.log('deck-lab standard batch ok');

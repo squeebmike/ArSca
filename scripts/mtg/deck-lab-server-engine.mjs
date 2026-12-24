@@ -1232,7 +1232,7 @@ export function createDeckLabServerEngine(){
   if(/^target creature can['’]t be blocked this turn$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['unblockable']},target:'creature'};
   if(m=/^you lose (\d+) life$/i.exec(t))return {e:{t:'lose',n:Number(m[1])}};
   if(m=/^target (opponent|player) loses (\d+) life$/i.exec(t))return {e:{t:'drain',n:Number(m[2]),who:'target'},target:m[1].toLowerCase()};
-  if(/^exile CARDNAME, then return (?:it|that card) to the battlefield transformed under (?:your|its owner['’]s) control$/i.test(t))
+  if(/^exile CARDNAME, then return (?:it|that card|CARDNAME) to the battlefield transformed under (?:your|its owner['’]s) control$/i.test(t))
    return {e:{t:'returnTransformed',owner:/owner/i.test(t)}};
   // Dominant Sagas (Jill, Dion, ...): "Exile CARDNAME, then return it to the battlefield (front face up)." (2026-12-23)
   if(/^exile CARDNAME, then return it to the battlefield\s*(?:\(front face up\))?\s*$/i.test(t))return {e:{t:'returnTransformed',front:true}};
@@ -1729,6 +1729,10 @@ export function createDeckLabServerEngine(){
   if(/^Destroy all creatures, then any number of target players each mill half their library, rounded down\.?$/i.test(text)){
    const a=effects('Destroy all creatures.'),b=effects('Each opponent mills half their library, rounded down.');
    if(a&&b)return {effects:[...a.effects,...b.effects]};}
+  // Down in the Valley II: "CARDNAME gains "<triggered ability>"" with no duration (2026-12-23).
+  {const sg=/^CARDNAME gains ["“]((?:Landfall — )?Whenever [^"”]+)["”]\.?$/.exec(text);
+   if(sg){const g=printedSupport({name:'x',type_line:'Enchantment',mana_cost:'',oracle_text:sg[1]});
+    if(g.kind!=='manual'&&g.hooks?.length)return {target:null,effects:[{t:'selfGrantText',text:sg[1]}]};}}
   // Sandman, Shifting Scoundrel: "Return this card and target land card from your graveyard to the battlefield tapped." (2026-12-23)
   {const both=/^Return this card and (target [^.]+? card) from your graveyard to the battlefield( tapped)?\.$/i.exec(text);
    if(both){const other=effects('Return '+both[1]+' from your graveyard to the battlefield'+(both[2]||'')+'.');
@@ -7125,6 +7129,7 @@ export function createDeckLabServerEngine(){
   }
   return manual('Card type not automated yet');
  }
+ const SELF_GRANT_CACHE=new Map();
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -7132,6 +7137,13 @@ export function createDeckLabServerEngine(){
    return {kind:base.kind,as:base.as,kw:[],mana:[],lords:[],hooks:[],abilities,effects:[],etb:[],bonus:{p:0,q:0,kw:[]},lostAll:true};
   }
   const p=printedSupport(c),grants=[...(c.backupGrants||[]),...(c.attachmentGrants||[])];
+  if(c.selfGrants?.length){
+   // Down in the Valley: "This Saga gains "<ability>"" (2026-12-23).
+   const extra=c.selfGrants.map(text=>{let g=SELF_GRANT_CACHE.get(text);if(!g){g=printedSupport({name:c.name,type_line:'Enchantment',mana_cost:'',oracle_text:text});SELF_GRANT_CACHE.set(text,g);}return g;});
+   const merged={...p,hooks:[...(p.hooks||[]),...extra.flatMap(g=>g.hooks||[])],abilities:[...(p.abilities||[]),...extra.flatMap(g=>g.abilities||[])]};
+   if(!grants.length&&!c.walkerGrants?.length)return merged;
+   return {...merged,abilities:[...merged.abilities,...grants.flatMap(g=>g.abilities),...(c.walkerGrants||[])]};
+  }
   if(!grants.length&&!c.walkerGrants?.length)return p;
   return {...p,abilities:[...(p.abilities||[]),...grants.flatMap(g=>g.abilities),...(c.walkerGrants||[])]};
  }
@@ -7801,7 +7813,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
   delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;
   delete c.escaped;
-  delete c.backupGrants;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.triggeredOnce;delete c.arrivalGroup;
+  delete c.backupGrants;delete c.selfGrants;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.triggeredOnce;delete c.arrivalGroup;
   for(const item of s.stack)for(const effect of item.card.abilityProfile?.effects||[])
    if(effect.t==='stationCounters'&&effect.worker===c.id&&effect.workerEntry===c.entrySerial||
     effect.t==='mentor'&&item.card.source===c.id&&effect.entry===c.entrySerial)effect.lki=pw(c);
@@ -11780,6 +11792,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
+   if(e.t==='selfGrantText'){const me=onField(s,source.id);if(me)(me.selfGrants||=[]).push(e.text);continue;}
    if(e.t==='grantProgram'){
     if(t&&isOn(s,t))(t.backupGrants||=[]).push(e.grant);
     continue;
