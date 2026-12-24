@@ -3895,7 +3895,7 @@ export function createDeckLabServerEngine(){
   if(m=/^CARDNAME['’]s power is (\d+) or greater$/i.exec(text))return {kind:'sourcePower',n:Number(m[1])};
   if(/^you(?:['’]ve)? committed a crime this turn$/i.test(text))return {kind:'crime'};
   // Veteran Survivor (2026-12-23).
-  {const ew=/^there are (two|three|four|five|\d+) or more cards exiled with CARDNAME$/i.exec(text);if(ew)return {kind:'exiledWithSelf',n:num(ew[1])};}
+  {const ew=/^there are (two|three|four|five|\d+) or more (cards|card types among cards) exiled with CARDNAME$/i.exec(text);if(ew)return {kind:'exiledWithSelf',n:num(ew[1]),types:ew[2]!=='cards'};}
   // Rampaging Soulrager (2026-12-23).
   {const ud=/^there are (two|three|four|\d+) or more unlocked doors among Rooms you control$/i.exec(text);if(ud)return {kind:'unlockedDoors',n:num(ud[1])};}
   // Hundred-Battle Veteran (2026-12-23).
@@ -14341,7 +14341,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'attackCount': return x.attackTurn===s.turn&&x.attackCount>=cond.n;
    case 'typedControl': return x.field.filter(c=>(!cond.other||c!==source)&&cond.types.some(t=>t==='legendary creature'?isCreature(c)&&/\bLegendary\b/.test(c.type_line||''):t==='basic land'?isLand(c)&&/\bBasic\b/.test(c.type_line||''):permIs(c,[t]))).length>=cond.n;
    case 'crime': return x.crimeTurn===s.turn;
-   case 'exiledWithSelf': return !!source&&s.players.reduce((n,y)=>n+y.exile.filter(c=>c.exiledWithSource?.id===source.id&&c.exiledWithSource.entry===source.entrySerial).length,0)>=cond.n;
+   case 'exiledWithSelf':{if(!source)return false;const ex=s.players.flatMap(y=>y.exile.filter(c=>c.exiledWithSource?.id===source.id&&c.exiledWithSource.entry===source.entrySerial));
+    return (cond.types?new Set(ex.flatMap(c=>String(c.type_line||'').split(' // ')[0].split('—')[0].match(/\b(?:Artifact|Battle|Creature|Enchantment|Instant|Kindred|Land|Planeswalker|Sorcery)\b/g)||[])).size:ex.length)>=cond.n;}
    case 'unlockedDoors': return countOf(s,x,{measure:'unlocked-doors'},source)>=cond.n;
    case 'counterKinds': return new Set(x.field.filter(isCreature).flatMap(f=>Object.entries(f.counters||{}).filter(([,v])=>v>0).map(([k])=>k))).size>=cond.n;
    case 'scried': return x.scryTurn===s.turn;

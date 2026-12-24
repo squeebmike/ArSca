@@ -4767,4 +4767,16 @@ for(const delirium of [false,true]){
  const ninjas=x.field.filter(c=>c.token&&/^Ninja/.test(c.name));
  assert.equal(ninjas.length,1);assert.equal(E.pw(ninjas[0]),2);
 }
+// Keen-Eyed Curator: +4/+4 and trample with four card types among cards it exiled. (2026-12-23)
+{
+ const s=table();
+ for(let i=0;i<4;i++)put(s,0,forest);
+ const cur=put(s,0,creature('Keen-Eyed Curator','{G}{G}',3,3,'As long as there are four or more card types among cards exiled with CARDNAME, CARDNAME gets +4/+4 and has trample.\n{1}: Exile target card from a graveyard.','Creature — Raccoon Scout'));
+ const cards=[forest,{name:'Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Bolt deals 3 damage to any target.'},creature('Bear','{1}{G}',2,2,''),{name:'Think',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'Draw a card.'}].map(c=>put(s,1,c,'graveyard'));
+ cards.forEach((g,i)=>{
+  E.activate(s,0,cur.id,0,g.id);for(let k=0;k<4&&(s.stack.length||s.pending);k++)both(s);
+  E.check(s);assert.equal(E.pw(cur),i<3?3:7,'after '+(i+1));
+ });
+ assert.ok(E.has(cur,'trample'));
+}
 console.log('deck-lab standard batch ok');
