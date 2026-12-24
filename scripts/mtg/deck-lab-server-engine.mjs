@@ -6086,6 +6086,8 @@ export function createDeckLabServerEngine(){
    if(mm=/^Each instant and sorcery spell you cast has casualty (\d+)\./.exec(l)){extra.grantSpellCasualty=Number(mm[1]);return false;}
    // Social Snub (2026-12-23): "you may" is treated as yes.
    if(/^When you cast CARDNAME while you control a creature, you may copy CARDNAME\.$/.test(l)){extra.creatureCopy=true;return false;}
+   // Photon Blast Barrage (2026-12-23): copies keep the original target.
+   if(/^When you cast CARDNAME, copy it (?:X|999999) times\. You may choose new targets for the copies\.$/.test(l)){extra.copyXTimes=true;return false;}
    // Sage of the Skies (2026-12-23).
    if(/^When you cast CARDNAME, if you['’]ve cast another spell this turn, copy CARDNAME\.$/.test(l)){extra.secondSpellCopy=true;return false;}
   if(/^When you cast CARDNAME, copy it for each time you['’]ve cast your commander from the command zone this game\. You may choose new targets for the copies\.$/.test(l)){
@@ -10122,6 +10124,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(original&&prof.isAdventure&&!prof.isOmen)for(const f of x.field)if(support(f).copyAdventureSpells)queueRulesTrigger(s,p,f,{text:'Copy the Adventure spell.',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original)for(const f of x.field)if(support(f).copyWhileAttacking&&(s.attackers||[]).includes(f.id))queueRulesTrigger(s,p,f,{text:'Copy the spell (attacking).',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original&&prof.creatureCopy&&x.field.some(isCreature))queueRulesTrigger(s,p,c,{text:'Copy this spell (you control a creature).',effects:[{t:'copySpell',spell:clone(original)}]});
+  if(original&&prof.copyXTimes&&original.x>0)queueRulesTrigger(s,p,c,{text:'Copy this spell X times.',effects:[{t:'copySpell',spell:clone(original),count:original.x}]});
   if(original&&prof.secondSpellCopy&&x.castHistory?.turn===s.turn&&x.castHistory.cards.some(k=>k.id!==c.id))queueRulesTrigger(s,p,c,{text:'Copy this spell (you cast another spell this turn).',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original&&prof.infusionCopy)queueRulesTrigger(s,p,c,{text:'Copy this spell if you gained life this turn.',cond:{kind:'gainedLife',n:1},effects:[{t:'copySpell',spell:clone(original)}]});
   const instantOrSorcery=castMatches('instant-sorcery',c,kicked);

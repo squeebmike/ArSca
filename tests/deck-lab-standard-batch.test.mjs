@@ -5092,4 +5092,12 @@ for(const glimmer of [true,false]){
  const h=x.hand.length;E.cast(s,0,ping.id,null,null,{conspire:[a.id,b.id]});for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.hand.length,h-1+2);assert.ok(a.tapped&&b.tapped);
 }
+// Photon Blast Barrage: copied X times; each copy deals 1 damage to the same creature. (2026-12-23)
+{
+ const s=table(),y=s.players[1];for(let i=0;i<4;i++)put(s,0,forest);
+ const foe=put(s,1,creature('Big Target','{4}{G}',0,5,''));
+ const pb=put(s,0,{name:'Photon Blast Barrage',type_line:'Sorcery',mana_cost:'{X}{G}{G}',oracle_text:'When you cast this spell, copy it X times. You may choose new targets for the copies.\nPhoton Blast Barrage deals 1 damage to target creature.'},'hand');
+ E.cast(s,0,pb.id,foe.id,null,{x:2});for(let i=0;i<10&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone(s,0,foe.id);else both(s);}
+ assert.equal(foe.damage,3);
+}
 console.log('deck-lab standard batch ok');
