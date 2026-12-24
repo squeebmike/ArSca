@@ -822,4 +822,79 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const s=table(),x=s.players[0];const g=put(s,0,creature('Junk Golem','{4}',1,1,'At the beginning of your upkeep, sacrifice Junk Golem unless you remove a +1/+1 counter from it.','Artifact Creature — Golem'),'field',{counters:{'+1/+1':1}});
  toUpkeep(s,0);assert.equal(g.counters['+1/+1'],0);assert(x.field.includes(g));toUpkeep(s,0);assert(!x.field.includes(g));
 }
+// --- Batch 24 ---
+// The Endstone: draw on each land played and spell cast; at your end step life becomes half the starting life.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'The Endstone',type_line:'Legendary Artifact',mana_cost:'{7}',oracle_text:'Whenever you play a land or cast a spell, draw a card.\nAt the beginning of your end step, your life total becomes half your starting life total, rounded up.'});
+ const n=x.hand.length,l=put(s,0,{...forest,id:undefined},'hand');E.land(s,0,l.id);while(s.stack.length)both(s);assert.equal(x.hand.length,n+1);
+ s.active=s.priority=0;s.phase='main2';s.passes=0;for(let k=0;k<12&&s.phase!=='cleanup'&&!(s.active===1);k++)both(s);while(s.stack.length)both(s);assert.equal(x.life,10);
+}
+// Multiversal Passage: the chosen basic type; 2 life or tapped.
+{
+ const s=table(),x=s.players[0];const mp=put(s,0,{name:'Multiversal Passage',type_line:'Land',mana_cost:'',oracle_text:"As this land enters, choose a basic land type. Then you may pay 2 life. If you don't, it enters tapped.\nThis land is the chosen type."},'field',{chosenColor:'U'});
+ E.check(s);assert.equal(mp.basicAs,'Island');assert(E.payment(x,'{U}'));
+}
+// Ronin Warclub: attaches itself to each creature that enters.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);const w=put(s,0,gear('Ronin Warclub','Equipped creature gets +2/+1.\nWhenever a creature you control enters, attach Ronin Warclub to that creature.'));
+ const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'hand');E.cast(s,0,b.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,['0']);else both(s);}assert.equal(w.attachedTo,b.id);
+}
+// Astral Cornucopia: one chosen color per charge counter.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'Astral Cornucopia',type_line:'Artifact',mana_cost:'{X}{X}{X}',oracle_text:'Astral Cornucopia enters with X charge counters on it.\n{T}: Choose a color. Add one mana of that color for each charge counter on Astral Cornucopia.'},'field',{counters:{charge:2}});
+ E.check(s);assert(E.payment(x,'{R}{R}'));assert(!E.payment(x,'{R}{R}{R}'));
+}
+// Razorgrass Screen must block. Geistcatcher's Rig may shoot a flier. Mark of Fury returns at end step.
+{
+ const s=table();const r=put(s,0,creature('Razorgrass Screen','{1}',2,1,'Razorgrass Screen blocks each combat if able.','Artifact Creature — Wall'));assert(E.has(r,'must-block'));
+ const t=table();for(let k=0;k<6;k++)put(t,0,forest);const bird=put(t,1,creature('Bird','{1}{U}',1,4,'Flying','Creature — Bird'));
+ const rig=put(t,0,creature("Geistcatcher's Rig",'{6}',4,5,"When Geistcatcher's Rig enters, you may have it deal 4 damage to target creature with flying.",'Artifact Creature — Construct'),'hand');
+ E.cast(t,0,rig.id);for(let k=0;k<8&&(t.stack.length||t.pending);k++){if(t.pending?.kind==='target')E.targetDone(t,0,bird.id);else if(t.pending)E.lookDone(t,0,[t.pending.ids[0]]);else both(t);}assert(!t.players[1].field.includes(bird));
+ const u=table(),y=u.players[0];const b=put(u,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));const mf=put(u,0,aura('Mark of Fury','Enchanted creature has haste.\nAt the beginning of the end step, return Mark of Fury to its owner\'s hand.','{R}'),'field',{attachedTo:b.id});
+ u.active=u.priority=0;u.phase='main2';u.passes=0;for(let k=0;k<12&&!y.hand.includes(mf);k++)both(u);while(u.stack.length)both(u);assert(y.hand.includes(mf));
+}
+// Meekstone keeps big creatures tapped; Arena of the Ancients keeps legends tapped.
+{
+ const s=table();put(s,1,{name:'Meekstone',type_line:'Artifact',mana_cost:'{1}',oracle_text:"Creatures with power 3 or greater don't untap during their controllers' untap steps."});
+ const big=put(s,0,creature('Ogre','{2}{R}',3,3,'','Creature — Ogre'),'field',{tapped:true}),small=put(s,0,creature('Elf','{G}',1,1,'','Creature — Elf'),'field',{tapped:true});
+ toUpkeep(s,0);assert(big.tapped);assert(!small.tapped);
+ const t=table();put(t,1,{name:'Arena of the Ancients',type_line:'Artifact',mana_cost:'{3}',oracle_text:"Legendary creatures don't untap during their controllers' untap steps.\nWhen this artifact enters, tap all legendary creatures."});
+ const lg=put(t,0,creature('Hero','{2}',2,2,'','Legendary Creature — Human'),'field',{tapped:true});toUpkeep(t,0);assert(lg.tapped);
+}
+// Dingus Egg: a land going to the graveyard deals 2 damage to its controller.
+{
+ const s=table(),y=s.players[1];put(s,0,{name:'Dingus Egg',type_line:'Artifact',mana_cost:'{4}',oracle_text:"Whenever a land is put into a graveyard from the battlefield, Dingus Egg deals 2 damage to that land's controller."});
+ const l=put(s,1,{...mountain});const before=y.life;
+ {const z=put(s,0,{name:'Stone Rain',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy target land.'},'hand');E.cast(s,0,z.id,l.id);}
+ while(s.stack.length||s.pending){if(s.pending?.kind==='target')E.targetDone(s,0,l.id);else both(s);}assert.equal(before-y.life,2);
+}
+// --- Batch 25 ---
+// Runechanter's Pike: first strike and +1/+0 per instant and sorcery card in your graveyard.
+{
+ const s=table(),x=s.players[0];const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,gear("Runechanter's Pike",'Equipped creature has first strike and gets +X/+0, where X is the number of instant and sorcery cards in your graveyard.'),'field',{attachedTo:b.id});
+ put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'graveyard');put(s,0,{name:'Ponder',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'Draw a card.'},'graveyard');
+ E.check(s);assert.equal(E.pw(b),4);assert(E.has(b,'first strike'));
+}
+// Abzan Runemark: vigilance only while you control a black or green permanent.
+{
+ const s=table();const b=put(s,0,creature('Soldier','{W}',1,1,'','Creature — Human'));const rm=aura('Abzan Runemark','Enchanted creature gets +2/+2.\nEnchanted creature has vigilance as long as you control a black or green permanent.','{2}{W}');put(s,0,rm,'field',{attachedTo:b.id});
+ E.check(s);assert.equal(E.pw(b),3);assert(!E.has(b,'vigilance'));put(s,0,{...creature('Elf','{G}',1,1,'','Creature — Elf'),colors:['G']});E.check(s);assert(E.has(b,'vigilance'));
+}
+// Reaper's Talisman: equipped creature gains deathtouch when it attacks. Extra Arms: 2 damage when it attacks.
+{
+ const s=table(),y=s.players[1];const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,gear("Reaper's Talisman",'Whenever equipped creature attacks, it gains deathtouch until end of turn.'),'field',{attachedTo:b.id});
+ put(s,0,aura('Extra Arms','Whenever enchanted creature attacks, it deals 2 damage to any target.','{4}{R}'),'field',{attachedTo:b.id});
+ s.phase='main1';s.active=s.priority=0;E.check(s);const before=y.life;while(s.phase!=='attack')both(s);E.attack(s,0,[b.id]);for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else both(s);}
+ assert(E.has(b,'deathtouch'));assert(before-y.life>=2);
+}
+// Latulla's Orders: combat damage to the defending player may destroy one of their artifacts.
+{
+ const s=table(),y=s.players[1];const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,aura("Latulla's Orders",'Whenever enchanted creature deals combat damage to defending player, you may destroy target artifact that player controls.','{1}{R}'),'field',{attachedTo:b.id});
+ const art=put(s,1,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});E.check(s);assert(E.support(s.players[0].field.find(c=>c.name==="Latulla's Orders")).kind!=='manual');
+}
+// Unwinding Clock: your artifacts untap during each other player's untap step.
+{
+ const s=table();put(s,0,{name:'Unwinding Clock',type_line:'Artifact',mana_cost:'{4}',oracle_text:"Untap all artifacts you control during each other player's untap step."});const a=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'field',{tapped:true});
+ toUpkeep(s,1);assert(!a.tapped);
+}
 console.log('deck-lab lane mana ok');
