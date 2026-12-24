@@ -2328,6 +2328,31 @@ export function createDeckLabServerEngine(){
   // Expensive Taste, Outrageous Robbery (2026-12-24): exiled face down from an opponent's library, playable while exiled.
   {const et=/^(?:Exile the top (two|three|999999) cards of target opponent['’]s library|Target opponent exiles the top (two|three|999999) cards of their library) face down\. You may look at and play those cards for as long as they remain exiled\.( If you cast a spell this way, you may spend mana as though it were mana of any type to cast it\.)?$/i.exec(text);
    if(et){const w=et[1]||et[2],n=w==='999999'?XMARK:num(w);return {target:'opponent',effects:[{t:'borrowTop',scope:'target opponent',n,duration:'indefinite',spellOnly:false,...(et[3]?{anyMana:true}:{})}]};}}
+  // Spells lane batch 6 (2026-12-24): Mutinous Massacre, Zimone's Experiment, Dream Harvest, Improvisation Capstone, Binding Negotiation,
+  // Anzrag's Rampage, Elemental Teachings, Officious Interrogation, Another Round, Pox Plague.
+  if(/^Choose odd or even\. Destroy each creature with mana value of the chosen quality\. Then gain control of all creatures until end of turn\. Untap them\. They gain haste until end of turn\.?$/i.test(text))
+   return {target:null,effects:[{t:'parityChoice',effects:[{t:'threatenAll',type:'creature',own:true}]}]};
+  if(/^Look at the top five cards of your library\. You may reveal up to two creature and\/or land cards from among them, then put the rest on the bottom of your library in a random order\. Put all land cards revealed this way onto the battlefield tapped and put all creature cards revealed this way into your hand\.?$/i.test(text)){
+   const r=effects('Look at the top five cards of your library. You may reveal up to two creature and/or land cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.');
+   if(r?.effects?.length===1&&r.effects[0].t==='topSelection')return {target:null,effects:[{...r.effects[0],landsToField:true}]};}
+  {const eu=/^(Each opponent exiles cards from the top of their library until they have|Exile cards from the top of your library until you) exiled? cards with total mana value (\d+) or greater(?: this way)?\. (?:Until end of turn, you may cast cards exiled this way|You may cast any number of spells from among them) without paying their mana costs\.?$/i.exec(text);
+   if(eu)return {target:null,effects:[{t:'exileUntilTotal',who:/^Each opponent/i.test(eu[1])?'opponents':'self',total:Number(eu[2])}]};}
+  if(/^Target opponent reveals their hand\. You may choose a nonland card from it\. If you do, they discard it\. Otherwise, you may put a face-up exiled card they own into their graveyard\.?$/i.test(text)){
+   const r=effects('Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.');
+   if(r?.target==='opponent')return {target:'opponent',effects:[{t:'exiledToGrave'},...r.effects]};}
+  if(/^Destroy all artifacts you don['’]t control, then exile the top X cards of your library, where X is the number of artifacts that were put into graveyards from the battlefield this turn\. You may put a creature card exiled this way onto the battlefield\. It gains haste\. Return it to your hand at the beginning of the next end step\.?$/i.test(text))
+   return {target:null,effects:[{t:'mass',how:'destroy',ts:['artifact'],opp:true},{t:'anzrag'}]};
+  if(/^Search your library for up to four land cards with different names and reveal them\. An opponent chooses two of those cards\. Put the chosen cards into your graveyard and the rest onto the battlefield tapped, then shuffle\.?$/i.test(text))
+   return {target:null,effects:[{t:'elementalTeachings',n:4,toGrave:2}]};
+  // Officious Interrogation. Approximation: one target player.
+  if(/^Choose any number of target players\. Investigate (?:X|999999) times, where (?:X|999999) is the total number of creatures those players control\.?$/i.test(text))
+   return {target:'player',effects:[{t:'investigateCreatures'}]};
+  // Another Round. Approximation: every nontoken creature you control is exiled and returned.
+  if(/^Exile any number of creatures you control, then return them to the battlefield under their owner['’]s control\. Then repeat this process (?:X|999999) more times\.?$/i.test(text))
+   return {target:null,effects:[{t:'anotherRound',n:XMARK}]};
+  if(/^Each player loses half their life, then discards half the cards in their hand, then sacrifices half the permanents they control of their choice\. Round down each time\.?$/i.test(text)){
+   const sac=effect('Each player sacrifices half the permanents they control of their choice, rounded down');
+   if(sac?.e?.t==='edict')return {target:null,effects:[{t:'loseHalfAll',half:'down'},{t:'discard',who:'all',half:'down'},sac.e]};}
   // Spells lane batch 5 (2026-12-24): Random Encounter, Overwrite the Multiverse, Worlds Within Worlds, The End, Suspend Aggression,
   // Brilliance Unleashed, Push the Limit, Branching Timeline, Genesis Wave, Worldsoul's Rage, Destined Confrontation, Sphinx's Approach, Finale of Revelation.
   if(/^Shuffle your library, then mill (?:four|4) cards\. Put each creature card milled this way onto the battlefield\. They gain haste\. At the beginning of the next end step, return those creatures to their owner['’]s hand\.?$/i.test(text))
@@ -7102,6 +7127,8 @@ export function createDeckLabServerEngine(){
    if(mm=/^When you control no (Plains|Islands|Swamps|Mountains|Forests), sacrifice CARDNAME\.$/.exec(l)){
     extra.requiresLand=mm[1]==='Plains'?mm[1]:mm[1].slice(0,-1);return false;
    }
+   // Officious Interrogation (2026-12-24): one target is chosen, so the extra cost never applies.
+   if(/^CARDNAME costs \{W\}\{U\} more to cast for each target beyond the first\.$/.test(l)&&/Choose any number of target players\. Investigate X times/.test(text))return false;
    // Killian's Confidence (2026-12-24): a trigger that works from the graveyard.
    if(mm=/^Whenever one or more creatures you control deal combat damage to a player, (you may pay .+?\. If you do, return this card from your graveyard to your hand\.)$/i.exec(l)){
     const r=effects(mm[1]);
@@ -8874,6 +8901,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
+  if(zone==='graveyard'&&/\bArtifact\b/.test(sourceTypes(c)))s.artifactsToGrave={turn:s.turn,n:(s.artifactsToGrave?.turn===s.turn?s.artifactsToGrave.n:0)+1};// Anzrag's Rampage (2026-12-24)
   delete c.unearthed;delete c.permBase;delete c.silencedBy;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.grantedKw;delete c.leylineAllColors;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
@@ -11775,6 +11803,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else x.library.push(...ordered);
   if(e.bottom==='shuffle')x.library=shuffled(x.library,()=>shuffleRandom(s));
   if(e.to==='top')x.library.unshift(...picked);
+  else if(e.to==='hand'&&e.landsToField){const lands=picked.filter(isLand);x.hand.push(...picked.filter(c=>!lands.includes(c)));// Zimone's Experiment (2026-12-24)
+   for(const c of lands){c.tapped=true;c.sick=false;x.field.push(c);}if(lands.length)enterGroup(s,p,lands);}
   else if(e.to==='hand')x.hand.push(...picked);
   else if(e.to==='gy')placeInGraveyard(s,x,picked,true);
   else if(e.to==='exile'||e.to==='plot'){
@@ -12370,6 +12400,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='applyChoice'){apply(s,p,L.source,[...(L.choice.options[id]||[]),...(L.rest||[])],L.target);return;}// Mutinous Massacre (2026-12-24)
   if(L.choice.t==='ringBearer'){setRingBearer(s,p,onField(s,id));if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='demonstrate'){if(id==='copy')demonstrateNow(s,p,L.choice.spell);if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='exertChoice'){const me=onField(s,L.choice.id);if(id==='exert'&&me&&me.entrySerial===L.choice.entry)exertNow(s,p,me);if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
@@ -13111,6 +13142,49 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
+   // Spells lane batch 6 (2026-12-24).
+   // Mutinous Massacre: the caster chooses odd or even.
+   if(e.t==='parityChoice'){const opt=par=>[{t:'mass',how:'destroy',ts:['creature'],parity:par},...e.effects];
+    if(s.mode==='bot'&&p===1){const score=par=>s.players.reduce((n,x,j)=>n+x.field.filter(c=>isCreature(c)&&(detainManaValue(c)%2===1)===(par==='odd')).reduce((k,c)=>k+(j===p?-1:1)*(1+Math.max(0,pw(c))),0),0);
+     apply(s,p,source,[...opt(score('odd')>score('even')?'odd':'even'),...list.slice(i+1)],allTargets);return;}
+    const choices=[{id:'odd',label:'Odd'},{id:'even',label:'Even (zero is even)'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose odd or even',ids:choices.map(c=>c.id),choices,
+     choice:{t:'applyChoice',options:{odd:opt('odd'),even:opt('even')}},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   // Dream Harvest, Improvisation Capstone. Approximation: the exiled spells can be cast free until end of turn.
+   if(e.t==='exileUntilTotal'){const seats=e.who==='self'?[p]:s.players.map((x,j)=>j).filter(j=>j!==p&&!s.players[j].eliminated);
+    for(const j of seats){const y=s.players[j];let total=0;const got=[];
+     while(y.library.length&&total<e.total){const c=y.library.shift();y.exile.push(c);got.push(c);total+=Number(c.cmc??manaValueOfCost(costOf(c)));}
+     if(got.length)log(s,got.map(c=>c.name).join(', ')+(got.length===1?' is':' are')+' exiled.');
+     for(const c of got)if(!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true},source);}
+    continue;}
+   // Binding Negotiation. Approximation: a face-up exiled card is put into the graveyard only when no nonland card is in hand.
+   if(e.t==='exiledToGrave'){const y=tp!=null&&s.players[tp];if(!y||y.hand.some(c=>!isLand(c)))continue;
+    const pool=s.players.flatMap(x=>x.exile.filter(c=>(c.owner??s.players.indexOf(x))===tp&&!c.faceDown&&!c.hidden).map(c=>({x,c})));
+    const pick=pool.find(({c})=>c.exilePermission||c.onAdventure||c.plottedTurn!=null||c.foretoldTurn!=null||c.warpExiledTurn!=null)||pool[0];
+    if(pick){pick.x.exile.splice(pick.x.exile.indexOf(pick.c),1);placeInGraveyard(s,y,[pick.c]);log(s,pick.c.name+' is put into its owner’s graveyard from exile.');}
+    continue;}
+   // Anzrag's Rampage. Approximation: the best creature card exiled this way is always put onto the battlefield.
+   if(e.t==='anzrag'){const x=s.players[p],n=s.artifactsToGrave?.turn===s.turn?s.artifactsToGrave.n:0,got=x.library.splice(0,n);x.exile.push(...got);
+    if(got.length)log(s,got.length+' card'+(got.length===1?' is':'s are')+' exiled from the top of the library.');
+    const best=got.filter(isCreature).sort((a,b)=>(Number(b.cmc||0)+pw(b))-(Number(a.cmc||0)+pw(a)))[0];
+    if(best){x.exile.splice(x.exile.indexOf(best),1);Object.assign(best,{tapped:false,sick:true,damage:0,boost:0});(best.tempKw||=[]).push('haste');best.endDeparture='hand';x.field.push(best);log(s,best.name+' enters the battlefield with haste.');entered(s,p,best);}
+    continue;}
+   // Elemental Teachings. Approximation: the opponent puts the two nonbasic lands (if any) into the graveyard.
+   if(e.t==='elementalTeachings'){const x=s.players[p],names=new Set(),found=[];
+    for(const c of x.library)if(isLand(c)&&!names.has(c.name)&&found.length<e.n){names.add(c.name);found.push(c);}
+    x.library=x.library.filter(c=>!found.includes(c));
+    if(found.length)log(s,(p?who(s,p)+' reveals ':'You reveal ')+found.map(c=>c.name).join(', ')+'.');
+    const toGrave=found.slice().sort((a,b)=>Number(/\bBasic\b/.test(a.type_line||''))-Number(/\bBasic\b/.test(b.type_line||''))).slice(0,e.toGrave);
+    placeInGraveyard(s,x,toGrave,true);const rest=found.filter(c=>!toGrave.includes(c));
+    for(const c of rest){c.tapped=true;c.sick=false;x.field.push(c);}if(rest.length)enterGroup(s,p,rest);
+    x.library=shuffled(x.library,()=>shuffleRandom(s));
+    continue;}
+   if(e.t==='investigateCreatures'){const n=tp!=null&&s.players[tp]?s.players[tp].field.filter(isCreature).length:0;if(n)apply(s,p,source,[{t:'artifactTokens',n,kind:'Clue'}]);continue;}
+   if(e.t==='anotherRound'){for(let k=0;k<=Math.max(0,e.n);k++){const cs=s.players[p].field.filter(c=>isCreature(c)&&!c.token&&isOn(s,c));
+     for(const c of cs){const owner=c.owner??p;leaveField(s,c,'exile');if(!s.players[owner].exile.includes(c))continue;const mark='round-'+(s.blinkSerial=(s.blinkSerial||0)+1);c.blinkExile=mark;putBlinkOntoField(s,c,{owner,mark});}}
+    continue;}
+   // Pox Plague.
+   if(e.t==='loseHalfAll'){for(const x of s.players)if(!x.eliminated)loseLife(s,x,roundHalf(x.life,e.half));continue;}
    // Spells lane batch 5 (2026-12-24).
    // Random Encounter: creature cards milled this way come in with haste and go back to hand at the next end step.
    if(e.t==='shuffleMillReanimate'){const x=s.players[p];x.library=shuffled(x.library,()=>shuffleRandom(s));
@@ -13215,6 +13289,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const c of took)c.controlUntil={player:p,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};
     reconcileControl(s);
     for(const c of took)if(isOn(s,c)){untapPermanent(s,c);boostCard(s,p,c,{t:'pump',p:0,q:0,kw:['haste']});}
+    if(e.own)for(const c of s.players[p].field)if(isCreature(c)&&!took.includes(c)){untapPermanent(s,c);boostCard(s,p,c,{t:'pump',p:0,q:0,kw:['haste']});}// Mutinous Massacre (2026-12-24)
     continue;}
    // Vindictive Triumph: a cheap permanent returns under your control until the next end step.
    if(e.t==='exileSteal'){if(t&&isOn(s,t)){const mv=Number(t.cmc??manaValueOfCost(costOf(t))),q=t.owner??tctl,y=s.players[q];
@@ -15039,7 +15114,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      continue;
     }
     for(const j of vic){const y=s.players[j];for(let k=0;k<e.n;k++){const pool=y.field.filter(c=>permIs(c,e.ts)&&(!e.nontoken||!c.token)&&!(e.notEnchanted&&c.id===onField(s,source?.id)?.attachedTo)),gv=c=>e.greatest==='power'?pw(c):Number(c.cmc||0),top=e.greatest&&pool.length?Math.max(...pool.map(gv)):null,pick=pool.filter(c=>top===null||gv(c)===top).sort((a,b)=>(a.token?0:1)-(b.token?0:1)||(isCreature(a)?pw(a)+tg(a):0)-(isCreature(b)?pw(b)+tg(b):0)||Number(a.cmc||0)-Number(b.cmc||0))[0];if(!pick)break;if(e.gainToughness)gainLife(s,p,Math.max(0,tg(pick)));if(e.exile){leaveField(s,pick,'exile');log(s,(j?who(s,j)+' exiles ':'You exile ')+pick.name+'.');continue;}sacrificePermanent(s,pick);log(s,(j?who(s,j)+' sacrifices ':'You sacrifice ')+pick.name+'.');}}continue;}
-   if(e.t==='mass'){let n=0;const replacements=e.how==='destroy'?graveReplacements(s):null,graveBatch=e.how==='destroy'?startGraveBatch(s):new Map(),tapBatch=new Set();for(const x of s.players)for(const c of x.field.slice()){if(e.ofTarget&&x!==s.players[tp]||!permIs(c,e.ts)||!isOn(s,c)||e.exceptSource&&c.id===source?.id||(e.spec&&(e.spec.owner==='own'&&x!==s.players[p]||e.spec.owner==='opp'&&x===s.players[p]||e.spec.other&&c.id===source.id||!matchesPermanent(s,c,e.spec)))||e.nonlegendary&&/\bLegendary\b/.test(sourceTypes(c))||e.nonland&&isLand(c)||e.nontoken&&c.token||e.entered&&c.enteredTurn!==s.turn||e.powMin!==undefined&&pw(c)<e.powMin||e.exactMV!==undefined&&detainManaValue(c)!==e.exactMV||e.mvMax!==undefined&&Number(c.cmc||0)>e.mvMax||e.mvMin!==undefined&&Number(c.cmc||0)<e.mvMin||e.notTribe&&s.tribe&&subtype(c,s.tribe)||e.except?.some(type=>subtype(c,type))||e.opp&&x===s.players[p])continue;if(e.how==='tap'||e.how==='untap'){if(e.how==='tap')tapPermanent(s,s.players.indexOf(x),c,p,tapBatch);else untapPermanent(s,c);n++;continue;}if(e.how==='bounce'){leaveField(s,c,'hand');n++;continue;}if(e.how==='exile'){leaveField(s,c,'exile');n++;continue;}if(has(c,'indestructible')&&!e.stripAbilities&&!e.noIndestructible||spendShield(c)||!e.noRegen&&!e.stripAbilities&&regenerates(s,c)||saveCounteredCreature(s,c))continue;leaveField(s,c,'graveyard',false,replacements,graveBatch);n++;}
+   if(e.t==='mass'){let n=0;const replacements=e.how==='destroy'?graveReplacements(s):null,graveBatch=e.how==='destroy'?startGraveBatch(s):new Map(),tapBatch=new Set();for(const x of s.players)for(const c of x.field.slice()){if(e.ofTarget&&x!==s.players[tp]||!permIs(c,e.ts)||!isOn(s,c)||e.exceptSource&&c.id===source?.id||(e.spec&&(e.spec.owner==='own'&&x!==s.players[p]||e.spec.owner==='opp'&&x===s.players[p]||e.spec.other&&c.id===source.id||!matchesPermanent(s,c,e.spec)))||e.nonlegendary&&/\bLegendary\b/.test(sourceTypes(c))||e.nonland&&isLand(c)||e.nontoken&&c.token||e.entered&&c.enteredTurn!==s.turn||e.powMin!==undefined&&pw(c)<e.powMin||e.exactMV!==undefined&&detainManaValue(c)!==e.exactMV||e.parity&&(detainManaValue(c)%2===1)!==(e.parity==='odd')||e.mvMax!==undefined&&Number(c.cmc||0)>e.mvMax||e.mvMin!==undefined&&Number(c.cmc||0)<e.mvMin||e.notTribe&&s.tribe&&subtype(c,s.tribe)||e.except?.some(type=>subtype(c,type))||e.opp&&x===s.players[p])continue;if(e.how==='tap'||e.how==='untap'){if(e.how==='tap')tapPermanent(s,s.players.indexOf(x),c,p,tapBatch);else untapPermanent(s,c);n++;continue;}if(e.how==='bounce'){leaveField(s,c,'hand');n++;continue;}if(e.how==='exile'){leaveField(s,c,'exile');n++;continue;}if(has(c,'indestructible')&&!e.stripAbilities&&!e.noIndestructible||spendShield(c)||!e.noRegen&&!e.stripAbilities&&regenerates(s,c)||saveCounteredCreature(s,c))continue;leaveField(s,c,'graveyard',false,replacements,graveBatch);n++;}
     for(const [seat,cards] of graveBatch)queueGraveArrivals(s,seat,cards);
     log(s,n+' permanent'+(n===1?' is':'s are')+(e.how==='exile'?' exiled.':e.how==='bounce'?' returned to hand.':e.how==='tap'?' tapped.':e.how==='untap'?' untapped.':' destroyed.'));
     if(n&&e.perRemoved){apply(s,p,source,[{...e.perRemoved,n:e.perRemoved.n*n},...list.slice(i+1)],allTargets);return;}
