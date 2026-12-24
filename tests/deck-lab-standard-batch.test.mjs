@@ -5279,4 +5279,9 @@ for(const glimmer of [true,false]){
  E.cast(s,0,ship.id);while(s.stack.length)both(s);
  assert.ok(x.field.includes(ship));assert.equal(ship.counters?.charge,2);
 }
+// Quicksilver, Brash Blur: may begin the game on the battlefield ("with him"). (2026-12-23)
+{
+ const q={name:'Quicksilver, Brash Blur',type_line:'Legendary Creature — Human Mutant Hero',mana_cost:'{4}{R}',power:'4',toughness:'3',oracle_text:'Double strike\nIf Quicksilver is in your opening hand, you may begin the game with him on the battlefield.'};
+ assert.equal(E.support(q).openingPermanent,true);
+}
 console.log('deck-lab standard batch ok');

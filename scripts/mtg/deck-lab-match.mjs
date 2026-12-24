@@ -5544,7 +5544,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     extra.variableMana={kind:'grave-permanents'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,effects:[{t:'addCount',n:COUNT,countedChoice:true,countSpec:countSpec('permanent cards in your graveyard')}],target:null});return false;
    }
-   if(/^If (?:this card|CARDNAME) is in your opening hand, you may begin the game with it on the battlefield\.$/.test(l)){extra.openingPermanent=true;return false;}
+   // Quicksilver, Brash Blur (2026-12-23): "... begin the game with him on the battlefield."
+   if(/^If (?:this card|CARDNAME) is in your opening hand, you may begin the game with (?:it|him|her|them) on the battlefield\.$/.test(l)){extra.openingPermanent=true;return false;}
    if(mm=/^When CARDNAME enters(?: the battlefield)?, (?:it|CARDNAME) explores (\d{1,2}|999999) times\.$/.exec(l)){
     extra.exploreArrival=Number(mm[1]);return false;
    }
