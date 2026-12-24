@@ -6264,6 +6264,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // Labyrinth Guardian, Dream Strix; Petrahydrox, Mirozel (2026-12-24).
    if(/^When CARDNAME becomes the target of a spell, sacrifice it\.$/.test(l)){extra.fragileTarget='spell';return false;}
    if(/^Creatures without flying can['’]t attack\.$/.test(l)){extra.moat=true;return false;}
+   if(/^If you would draw a card while your library has no cards in it, skip that draw instead\.$/.test(l)){extra.skipEmptyDraw=true;return false;}
+   if(mm=/^As long as there are no cards in your library, (?:this creature|CARDNAME) has base power and toughness (\d+)\/(\d+) and has ([a-z]+) and ([a-z]+)\.$/.exec(l)){extra.emptyLibForm={p:Number(mm[1]),q:Number(mm[2]),kw:[mm[3],mm[4]]};return false;}
    if(mm=/^Whenever a creature an opponent controls with power or toughness (\d+) or less blocks, CARDNAME deals 1 damage to that creature['’]s controller\.$/.exec(l)){extra.weakBlockPing=Number(mm[1]);return false;}
    if(/^If a spell or ability an opponent controls causes you to discard (?:this card|CARDNAME), put it onto the battlefield instead of putting it into your graveyard\.$/.test(l)){extra.discardToField=true;return false;}
    if(/^At the beginning of the end step, if no creatures are on the battlefield, sacrifice CARDNAME\.$/.test(l)){extra.lonelySac=true;return false;}
@@ -7793,6 +7795,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(key==='q'&&c.opponentToughness&&c.opponentToughness.stamp>=(baseEffect?.stamp||0))baseEffect=c.opponentToughness;
   if(c.roleBase&&c.roleBase.stamp>=(baseEffect?.stamp||0))return typeof c.roleBase.value==='object'?c.roleBase.value[key]:c.roleBase.value;
   if(baseEffect?.[key]!=null)return baseEffect[key];
+  if(c.libEmptyForm){const ef=support(c).emptyLibForm;if(ef)return ef[key];}
   const printed=(c.caseSolved?support(c).caseCreature?.[stat]:undefined)??(c.layout==='leveler'?support(c).levelStats?.[stat]:undefined)??c[stat]??c.card_faces?.[c.face||0]?.[stat];
   return base(printed)+(c.cdaBase?.[key]||0);
  }
@@ -8072,7 +8075,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(s.phase!=='opening'&&x.dredge!==false&&(s.rulesOnly||s.mode==='bot'&&p===1||x.dredge)){
    const d=x.graveyard.map(c=>({c,n:kwN(c,'dredge')})).filter(o=>o.n&&x.library.length>=o.n+(x.dredge?0:5)).sort((a,b)=>(b.c.cmc||0)-(a.c.cmc||0))[0];
    if(d){mill(s,p,d.n);const i=x.graveyard.indexOf(d.c);if(i>=0){x.graveyard.splice(i,1);x.hand.push(d.c);log(s,(p?who(s,p)+' dredges ':'You dredge ')+d.c.name+'.');}return;}}
-  if(!x.library.length){if(hooksOf(x,'cantLose').length)return;if(s.players.length>2)eliminate(s,p,'Last player remaining');else s.result={winner:1-p,reason:'Tried to draw from an empty library'};return;}const drawnCard=x.library.shift();x.hand.push(drawnCard);if(s.phase!=='opening'){if(x.drawT!==s.turn){x.drawT=s.turn;x.drawN=0;}x.drawN++;playerEvent(s,'draw',p,1,{nth:x.drawN});
+  if(!x.library.length){if(hooksOf(x,'cantLose').length)return;if(x.field.some(f=>support(f).skipEmptyDraw))return;if(s.players.length>2)eliminate(s,p,'Last player remaining');else s.result={winner:1-p,reason:'Tried to draw from an empty library'};return;}const drawnCard=x.library.shift();x.hand.push(drawnCard);if(s.phase!=='opening'){if(x.drawT!==s.turn){x.drawT=s.turn;x.drawN=0;}x.drawN++;playerEvent(s,'draw',p,1,{nth:x.drawN});
    // MIRACLE (2026-12-24): the first card drawn this turn may be cast right away for its miracle cost.
    const miracle=x.drawN===1&&support(drawnCard).kind!=='manual'&&support(drawnCard).miracle;
    if(miracle){log(s,(p?who(s,p)+' reveals ':'You reveal ')+drawnCard.name+' (miracle).');(s.tapTriggers||=[]).push({p,source:{id:drawnCard.id,name:drawnCard.name},r:{text:'Miracle '+miracle,effects:[{t:'revealCast',kind:'miracle',card:drawnCard.id,zone:'hand',costOverride:miracle}]}});}
@@ -9137,6 +9140,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(limits.length)for(const c of x.field)if(isCreature(c)&&limits.some(spec=>matchesPermanent(s,c,spec)))c.skw.push('one-blocker');
    // Delney: small creatures can't be blocked by big ones.
    for(const f of x.field){const e=support(f).smallEvade;if(e)for(const c of x.field)if(isCreature(c)&&pw(c)<=e.max)c.skw.push('evade-strong:'+e.min);}
+   // Living Conundrum (2026-12-24).
+   for(const c of x.field){const ef=support(c).emptyLibForm;if(!ef)continue;c.libEmptyForm=!x.library.length;if(c.libEmptyForm)c.skw.push(...ef.kw);}
    // High Ground, Brave the Sands (2026-12-24).
    if(x.field.some(f=>support(f).allyExtraBlock))for(const c of x.field)if(isCreature(c))c.skw.push('extra-block');
   }
