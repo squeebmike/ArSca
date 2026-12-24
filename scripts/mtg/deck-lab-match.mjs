@@ -5759,6 +5759,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^Each red or green instant or sorcery spell you cast has conspire\.$/.test(l)){
     extra.grantsConspire=true;return false;
    }
+   // Raiding Schemes (2026-12-23).
+   if(/^Each noncreature spell you cast has conspire\./.test(l)){extra.grantsNoncreatureConspire=true;return false;}
    if(mm=new RegExp('^Squad '+COST+'$').exec(l)){extra.squad=mm[1];return false;}
    if(mm=new RegExp('^Replicate '+COST+'$').exec(l)){extra.replicate=mm[1];return false;}
    if(l==='Each Sliver spell you cast has replicate. The replicate cost is equal to its mana cost.'){extra.sliverReplicate=true;return false;}
@@ -10265,7 +10267,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function conspireCount(s,p,c){
   const colors=colorsOf(c),granted=castMatches('instant-sorcery',c,false)&&colors.some(k=>k==='R'||k==='G')?
    s.players[p].field.filter(f=>support(f).grantsConspire).length:0;
-  return (support(c).conspire||0)+granted;
+  const noncreature=!isLand(c)&&!/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])?s.players[p].field.filter(f=>support(f).grantsNoncreatureConspire).length:0;
+  return (support(c).conspire||0)+granted+noncreature;
  }
  function conspireChoices(s,p,c){
   if(!conspireCount(s,p,c))return [];

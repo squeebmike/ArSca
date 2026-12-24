@@ -5082,4 +5082,14 @@ for(const glimmer of [true,false]){
  const b=put(t2,0,snub('B'),'hand');E.cast(t2,0,b.id);for(let i=0;i<8&&(t2.stack.length||t2.pending);i++)both(t2);
  assert.equal(y2.life,18);
 }
+// Raiding Schemes: noncreature spells you cast have conspire. (2026-12-23)
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ put(s,0,{name:'Raiding Schemes',type_line:'Enchantment',mana_cost:'{3}{R}{G}',oracle_text:'Each noncreature spell you cast has conspire. (As you cast the spell, you may tap two untapped creatures you control that share a color with it. When you do, copy it.)'});
+ const a=put(s,0,creature('Green Pal A','{G}',1,1,'')),b=put(s,0,creature('Green Pal B','{G}',1,1,''));
+ const ping=put(s,0,{name:'Green Study',type_line:'Instant',mana_cost:'{G}',oracle_text:'Draw a card.'},'hand');
+ assert.equal(E.conspireCount(s,0,ping),1);assert.equal(E.conspireCount(s,0,creature('Bear Q','{1}{G}',2,2,'')),0);
+ const h=x.hand.length;E.cast(s,0,ping.id,null,null,{conspire:[a.id,b.id]});for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.hand.length,h-1+2);assert.ok(a.tapped&&b.tapped);
+}
 console.log('deck-lab standard batch ok');
