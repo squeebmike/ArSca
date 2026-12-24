@@ -2128,6 +2128,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/(^|\. )Each opponent discards a card and loses (\d+) life\./i,'$1Each opponent discards a card. Each opponent loses $2 life.')
    .replace(/\bon each of up to (two|three) other target creatures\b/i,'on each of up to $1 target other creatures')
    .replace(/\beach (creature|permanent) you control other than CARDNAME\b/gi,'each other $1 you control')
+   // Council of Echoes (2026-12-24): "up to one target nonland permanent other than CARDNAME".
+   .replace(/\bup to one target ((?:nonland |nontoken |non-[A-Z][a-z]+ )*(?:permanent|creature|artifact|enchantment)) other than CARDNAME\b/g,'up to one other target $1')
    .replace(/^([A-Z][a-z]+s) you control other than CARDNAME get /,'other $1 you control get ')
    .replace(/\bup to one target player mills\b/i,'target player mills')
    .replace(/^Until end of turn, (target creature[^,.]*?) gets ([+-]\d+\/[+-]\d+) and (target creature[^,.]*?) gets ([+-]\d+\/[+-]\d+)\.$/i,(_,a,b,c,d)=>a[0].toUpperCase()+a.slice(1)+' gets '+b+' until end of turn. '+c[0].toUpperCase()+c.slice(1)+' gets '+d+' until end of turn.')
