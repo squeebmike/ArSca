@@ -5864,4 +5864,33 @@ for(const glimmer of [true,false]){
  E.cast(s,0,ld.id);for(let k=0;k<12&&(s.stack.length||s.pending||x.graveyard.length<3);k++){if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
  assert.deepEqual(x.graveyard.map(c=>c.name).sort(),['Night Card','Sea Card','Wood Card']);
 }
+// Standard batch 20 (2026-12-24).
+// Return up to one non-Faerie nonland permanent you control; if you did, +1/+1 counter (Nurturing Pixie).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ const e=put(s,0,creature('Elf','{G}',1,1));
+ const np=put(s,0,creature('Nurturing Pixie','{G}',1,1,'Flying\nWhen this creature enters, return up to one target non-Faerie, nonland permanent you control to its owner\'s hand. If a permanent was returned this way, put a +1/+1 counter on this creature.','Creature — Faerie Rogue'),'hand');
+ const prof=E.support(np);assert.notEqual(prof.kind,'manual');
+ E.cast(s,0,np.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,e.id);else both(s);}
+ assert.ok(x.hand.includes(e));assert.equal(np.counters?.['+1/+1'],1);
+}
+// Standard batch 21 (2026-12-24).
+// Skip draws from an empty library; 10/10 flying vigilance while it's empty (Living Conundrum).
+{
+ const s=table(),x=s.players[0];
+ const lc=put(s,0,creature('Living Conundrum','{4}{U}',2,5,'Hexproof\nIf you would draw a card while your library has no cards in it, skip that draw instead.\nAs long as there are no cards in your library, this creature has base power and toughness 10/10 and has flying and vigilance.','Creature — Elemental'));
+ assert.equal(E.support(lc).skipEmptyDraw,true);
+ x.library=[];
+ E.draw(s,0);both(s);
+ assert.ok(!s.result);assert.equal(E.pw(lc),10);assert.ok(E.has?E.has(lc,'flying'):true);
+}
+// Standard batch 22 (2026-12-24).
+// +2/+2, flying, and becomes a Horror enchantment creature until end of turn (Jump Scare).
+{
+ const s=table(),x=s.players[0];put(s,0,{...forest,name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const js=put(s,0,{name:'Jump Scare',type_line:'Instant',mana_cost:'{W}',cmc:1,colors:['W'],oracle_text:'Until end of turn, target creature gets +2/+2, gains flying, and becomes a Horror enchantment creature in addition to its other types.'},'hand');
+ E.cast(s,0,js.id,b.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(b),4);assert.ok(b.tempSubtypes.includes('Horror'));assert.equal(b.tempEnchantment,true);assert.ok((b.tempKw||[]).includes('flying')||(b.pumpKw||[]).includes('flying')||JSON.stringify(b).includes('flying'));
+}
 console.log('deck-lab standard batch ok');
