@@ -5063,4 +5063,13 @@ for(const glimmer of [true,false]){
  for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(y.life,20);assert.equal(y.library.length,Math.max(0,lib-10));
 }
+// Brigid, Doun's Mind: tap for X {G} or X {W}, X = other creatures you control. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const br=put(s,0,creature("Brigid, Doun's Mind",'{1}{G}{W}',4,4,'{T}: Add X {G} or X {W}, where X is the number of other creatures you control.','Legendary Creature — Kithkin Soldier'));br.sick=false;
+ for(let i=0;i<3;i++)put(s,0,creature('Kith '+i,'{G}',1,1,''));
+ const big=put(s,0,creature('Triple Green','{G}{G}{G}',3,3,''),'hand');
+ E.cast(s,0,big.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(x.field.includes(big));assert.ok(br.tapped);
+}
 console.log('deck-lab standard batch ok');

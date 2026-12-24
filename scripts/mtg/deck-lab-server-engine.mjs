@@ -6016,6 +6016,10 @@ export function createDeckLabServerEngine(){
    if(mm=/^(Vivid — )?\{T\}: For each color among permanents you control, add one mana of that color\.$/.exec(l)){
     extra.variableMana={kind:'colors',label:mm[1]?'Vivid':null};return false;
    }
+   // Brigid, Doun's Mind (2026-12-23).
+   if(mm=/^\{T\}: Add X \{([WUBRG])\} or X \{([WUBRG])\}, where X is the number of other creatures you control\.$/.exec(l)){
+    extra.variableMana={kind:'otherCreatures',colors:[mm[1],mm[2]]};extra.oneColor=true;return false;
+   }
    if(mm=/^\{T\}: Add \{([WUBRGC])\} for each ([A-Z][a-z'-]+) you control\.$/.exec(l)){
     extra.variableMana={kind:'subtype',type:mm[2],color:mm[1]};return false;
    }
@@ -7630,6 +7634,7 @@ export function createDeckLabServerEngine(){
     variable.kind==='power'?Array.from({length:Math.max(0,pw(c))},()=>ANY_COLOR):
     variable.kind==='charge'?Array.from({length:Math.max(0,c.counters?.charge||0)},()=>ANY_COLOR):
     variable.kind==='grave-permanents'?(graveyard||[]).filter(permanentCard).map(()=>ANY_COLOR):
+    variable.kind==='otherCreatures'?field.filter(card=>card!==c&&isCreature(card)).map(()=>[...variable.colors]):
     field.filter(card=>subtype(card,variable.type)).map(()=>[variable.color]);
    if(prof.powerMana)c.dynamicMana=Math.max(0,pw(c));
    if(rule)c.dynamicMana=field.filter(f=>matchesLandSource(f,rule.type)).length;
