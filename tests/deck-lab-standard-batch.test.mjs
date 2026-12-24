@@ -4957,4 +4957,16 @@ for(const glimmer of [true,false]){
  const bear=put(s,0,creature('Bear','{2}',2,2,''),'hand');put(s,0,rock());put(s,0,rock());
  assert.throws(()=>E.cast(s,0,bear.id));
 }
+// Zidane, Tantalus Thief: you create a Treasure when an opponent gains control of your permanent. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Zidane, Tantalus Thief','{3}{R}{W}',3,3,'When Zidane enters, gain control of target creature an opponent controls until end of turn. Untap it. It gains lifelink and haste until end of turn.\nWhenever an opponent gains control of a permanent from you, you create a Treasure token.','Legendary Creature — Human Mutant Scout'));
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,''));
+ put(s,1,mountain);put(s,1,mountain);
+ const steal=put(s,1,{name:'Borrow',type_line:'Sorcery',mana_cost:'{1}{R}',oracle_text:'Gain control of target creature until end of turn.'},'hand');
+ s.active=1;s.priority=1;
+ E.cast(s,1,steal.id,bear.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(s.players[1].field.includes(bear));
+ assert.equal(x.field.filter(c=>/Treasure/.test(c.name)).length,1);
+}
 console.log('deck-lab standard batch ok');

@@ -4449,6 +4449,7 @@ export function createDeckLabServerEngine(){
    return hook({on:'youGainFixed',r:{text:line,effects:[{t:'drain',n:Number(m[1]),who:'opponents'}]}});
   if(m=/^Whenever you gain life, (target|each) opponent loses that much life\.$/.exec(line))return hook({on:'youGain',who:m[1]});
   if(/^Whenever an opponent loses life, you gain that much life\.$/.test(line))return hook({on:'oppLose'});
+  if(m=/^Whenever an opponent gains control of a permanent from you, (.+)$/.exec(line)){r=effects(m[1].replace(/^you create /,'create '));if(r&&!r.target)return hook({on:'lostControl',r:{...r,text:line}});}
   if(/^Each creature that['’]s enchanted by an Aura you control can['’]t attack you or planeswalkers you control\.$/.test(line)){out.auraPacify=true;return true;}
   if(m=/^Creatures can['’]t attack you(?: or planeswalkers you control)? unless their controller pays \{(\d+)\} for each creature they control that['’]s attacking you\.$/.exec(line)){out.attackTax=Number(m[1]);return true;}
   if(m=/^If you would put one or more counters on a (creature|artifact|permanent) you control, put (twice that many|that many plus one) of each of those kinds of counters on that \1 instead\.$/.exec(line))
@@ -8115,6 +8116,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(next===p||s.players[next].eliminated)continue;
    const from=s.players[p].field;
    from.splice(from.indexOf(c),1);s.players[next].field.push(c);
+   // Zidane, Tantalus Thief: "Whenever an opponent gains control of a permanent from you, …" (2026-12-23)
+   for(const {f,h} of hooksOf(s.players[p],'lostControl'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});
    endControlledPermissions(s,c);
    c.sick=true;s.attackers=s.attackers.filter(id=>id!==c.id);
    if(Object.values(s.blocks||{}).some(ids=>ids.includes(c.id)))s.removedBlockers=[...(s.removedBlockers||[]),c.id];
