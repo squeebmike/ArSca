@@ -5349,4 +5349,60 @@ for(const glimmer of [true,false]){
  const chip=put(s,0,{name:'Chip',type_line:'Instant',mana_cost:'{G}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,chip.id);while(s.stack.length)both(s);
  assert.equal(drake.counters?.oil,1);
 }
+// Cross-format batch 2 (2026-12-24).
+// Unblocked attacker gives the defending player poison (Crypt Cobra).
+{
+ const s=table();const cobra=put(s,0,creature('Crypt Cobra','{3}{B}',3,3,"Whenever this creature attacks and isn't blocked, defending player gets a poison counter.",'Creature — Snake'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[cobra.id]);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
+ assert.equal(s.players[1].poison,1);
+}
+// Attacks or blocks: sacrifice it at end of combat (Mardu Blazebringer).
+{
+ const s=table(),x=s.players[0];const m=put(s,0,creature('Mardu Blazebringer','{2}{R}',4,4,'When this creature attacks or blocks, sacrifice it at end of combat.','Creature — Ogre Warrior'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[m.id]);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
+ assert.ok(!x.field.includes(m));assert.ok(x.graveyard.some(c=>c.id===m.id));
+}
+// Activate no more than twice each turn (Pit Imp).
+{
+ const s=table();for(let i=0;i<3;i++)put(s,0,forest);
+ const imp=put(s,0,creature('Pit Imp','{B}',0,1,'Flying\n{G}: This creature gets +1/+0 until end of turn. Activate no more than twice each turn.','Creature — Imp'));
+ E.activate(s,0,imp.id,0);both(s);E.activate(s,0,imp.id,0);both(s);
+ assert.equal(E.pw(imp),2);assert.equal(E.canActivate(s,0,imp.id,0),false);
+}
+// Artifacts, creatures, and lands your opponents control enter tapped (Kismet).
+{
+ const s=table();put(s,0,{name:'Kismet',type_line:'Enchantment',mana_cost:'{3}{W}',oracle_text:'Artifacts, creatures, and lands your opponents control enter tapped.'});
+ s.active=1;s.priority=1;const l=put(s,1,forest,'hand');E.land(s,1,l.id);assert.equal(s.players[1].field.find(c=>c.id===l.id).tapped,true);
+ s.active=0;s.priority=0;const mine=put(s,0,forest,'hand');E.land(s,0,mine.id);assert.equal(s.players[0].field.find(c=>c.id===mine.id).tapped,false);
+}
+// Second from the top (Chronostutter).
+{
+ const s=table(),y=s.players[1];for(let i=0;i<7;i++)put(s,0,forest);
+ const bear=put(s,1,creature('Bear','{1}{G}',2,2));const top=y.library[0];
+ const cs=put(s,0,{name:'Chronostutter',type_line:'Instant',mana_cost:'{5}{U}',oracle_text:"Put target creature into its owner's library second from the top."},'hand');cs.mana_cost='{5}{G}';
+ E.cast(s,0,cs.id,bear.id);while(s.stack.length)both(s);
+ assert.equal(y.library[0],top);assert.equal(y.library[1].name,'Bear');
+}
+// Each creature you control assigns combat damage equal to its toughness (High Alert).
+{
+ const s=table();put(s,0,{name:'High Alert',type_line:'Enchantment',mana_cost:'{2}{G}{W}',oracle_text:'Each creature you control assigns combat damage equal to its toughness rather than its power.'});
+ const w=put(s,0,creature('Brick','{1}',0,4));const life=s.players[1].life;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[w.id]);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(s.players[1].life,life-4);
+}
+// Battalion (Boros Elite).
+{
+ const s=table();const elite=put(s,0,creature('Boros Elite','{W}',1,1,'Battalion — Whenever this creature and at least two other creatures attack, this creature gets +2/+2 until end of turn.','Creature — Human Soldier'));
+ const a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[elite.id,a.id,b.id]);while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.equal(E.pw(elite),3);
+}
+// Threshold — gets +2/+2 and can't block (Childhood Horror).
+{
+ const s=table(),x=s.players[0];const h=put(s,0,creature('Childhood Horror','{3}{B}',2,2,"Flying\nThreshold — As long as there are seven or more cards in your graveyard, this creature gets +2/+2 and can't block.",'Creature — Horror'));
+ const self=E.support(h).self;assert.equal(self.gy,7);assert.equal(self.p,2);assert.ok(self.kw.includes('cant-block'));
+}
 console.log('deck-lab standard batch ok');
