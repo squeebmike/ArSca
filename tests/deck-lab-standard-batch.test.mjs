@@ -4704,4 +4704,16 @@ for(const delirium of [false,true]){
  E.check(s);assert.equal(E.pw(bear),4);
  for(const k of ['vigilance','trample','indestructible'])assert.ok(E.has(bear,k),k);
 }
+// Captain America, Super-Soldier: with a shield counter, you and other Heroes have hexproof. (2026-12-23)
+{
+ const s=table();
+ const cap=put(s,0,creature('Captain America, Super-Soldier','{1}{W}{W}',3,3,'First strike\nCARDNAME enters with a shield counter on him.\nAs long as CARDNAME has a shield counter on him, you and other Heroes you control have hexproof.','Legendary Creature — Human Soldier Hero'),'field',{counters:{shield:1}});
+ const hero=put(s,0,creature('Sidekick','{1}{W}',2,2,'','Creature — Human Hero'));
+ const zap=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 3 damage to any target.'},'hand');
+ E.check(s);
+ assert.ok(E.has(hero,'hexproof'));
+ let t=E.targets(s,1,zap);assert.ok(!t.includes('player0')&&!t.includes(hero.id)&&t.includes(cap.id));
+ cap.counters.shield=0;E.check(s);
+ t=E.targets(s,1,zap);assert.ok(t.includes('player0')&&t.includes(hero.id));
+}
 console.log('deck-lab standard batch ok');

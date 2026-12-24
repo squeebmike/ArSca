@@ -4140,6 +4140,11 @@ export function createDeckLabServerEngine(){
    return hook({on:'skipDraw',opponents:m[1].startsWith('Your opponents')});
   if(m=/^(Players|Your opponents|You) can['’]t gain life\.$/.exec(line))
    return hook({on:'lifeGainRestriction',scope:m[1]==='You'?'own':m[1]==='Your opponents'?'opp':null});
+  // Captain America, Super-Soldier (2026-12-23).
+  if(m=/^As long as (.+?), you and other ([A-Z][a-z]+?)(?:es|s)? you control have (hexproof|shroud)\.$/.exec(line)){
+   const cond=readCondition(m[1]);
+   if(cond){out.lords.push({other:true,type:m[2],p:0,q:0,kw:[m[3]],cond});return hook({on:'playerProtection',kw:[m[3]],cond});}
+  }
   if(m=/^You have (hexproof(?: from .+)?|shroud)\.$/.exec(line)){
    const kw=kwList(m[1]);if(kw)return hook({on:'playerProtection',kw});
   }
@@ -7315,7 +7320,7 @@ export function createDeckLabServerEngine(){
  function playerTargetable(s,p,seat,source){
   const x=s.players[seat];
   if(x.eliminated)return false;
-  const kw=[...hooksOf(x,'playerProtection').flatMap(({h})=>h.kw),...playerAuraRules(s,seat,'protection').flatMap(({rule})=>rule.kw),...(x.protection?.turn===s.turn?x.protection.kw:[]),...(shielded(x)?['shroud']:[])];
+  const kw=[...hooksOf(x,'playerProtection').filter(({f,h})=>!h.cond||meetsCondition(s,seat,f,h.cond)).flatMap(({h})=>h.kw),...playerAuraRules(s,seat,'protection').flatMap(({rule})=>rule.kw),...(x.protection?.turn===s.turn?x.protection.kw:[]),...(shielded(x)?['shroud']:[])];
   return !kw.includes('shroud')&&(p===seat||!kw.includes('hexproof')&&
    !colorsOf(source).some(color=>kw.includes('hexproof:'+color)));
  }
