@@ -1326,7 +1326,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^if CARDNAME has (two|three|four|\d+) or more lore counters on it, exile it, then return it to the battlefield\s*(?:\(front face up\))?\s*$/i.exec(t))return {e:{t:'returnTransformed',front:true,minLore:num(m[1])}};
   if(/^return CARDNAME to its owner['’]s hand$/i.test(t))return {e:{t:'bounceSelf'}};
   if(/^proliferate$/i.test(t))return {e:{t:'proliferate'}};
-  if(/^populate$/i.test(t))return {e:{t:'populate'}};// Populate (2026-12-24): copy your best creature token.
+  if(/^populate$/i.test(t))return {e:{t:'populate'}};
+  if(/^populate tapped and attacking$/i.test(t))return {e:{t:'populate',attacking:true}};
+  if(m=/^populate (twice|X times|(\d+) times)$/i.exec(t))return {e:{t:'populate',n:/twice/i.test(m[1])?2:m[2]?Number(m[2]):XMARK}};// Populate (2026-12-24): copy your best creature token.
   if(/^proliferate X times, where X is the number of planeswalker types among planeswalkers you control$/i.test(t))
    return {e:{t:'repeatProliferate',walkerTypes:true}};
   if(m=/^bolster (\d+)$/i.exec(t))return {e:{t:'bolster',n:Number(m[1])}};
@@ -5364,7 +5366,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
-    k==='Madness'&&p.madness||k==='Populate'&&JSON.stringify(p).includes('"t":"populate"')||k==='Multikicker'&&p.multikicker||k==='Haunt'&&p.hauntKw&&p.haunt||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
+    k==='Madness'&&p.madness||k==='Populate'&&JSON.stringify(p).includes('"t":"populate"')||k==='Multikicker'&&p.multikicker||k==='Haunt'&&p.hauntKw&&p.haunt||k==='Bloodthirst'&&p.bloodthirstX||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
     k==='Retrace'&&p.retrace||(k==='Jump-start'||k==='Jump')&&p.jumpstart||k==='Escape'&&p.escape||
     k==='Foretell'&&p.foretell||k==='Fabricate'&&p.fabricate!=null||k==='Boast'&&p.abilities?.some(a=>a.boast)||
     k==='Backup'&&p.backup||k==='Modular'&&p.modular!=null||
@@ -5622,6 +5624,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/, you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do or if you control another \1, (you gain \d+ life)\./g,', $2 if you can reveal or control another $1.');
   // Wolverine: "When CARDNAME enters, he fights up to one other target creature." (2026-12-23)
   text=text.replace(/^(When CARDNAME enters), (?:he|she|they) fights? /m,'$1, CARDNAME fights ');
+  text=text.replace(/\bpopulate\. The token enters tapped and attacking\./g,'populate tapped and attacking.');// Ghired (2026-12-24)
   // Haunt (2026-12-24): the enters trigger also fires when the haunted creature dies.
   text=text.replace(/^When CARDNAME enters or the creature it haunts dies, (.+)$/m,'When CARDNAME enters, $1\nHAUNTDIES: $1').replace(/^When the creature (?:this card|CARDNAME|it) haunts dies, (.+)$/m,'HAUNTDIES: $1');
   text=text.replace(/^(When CARDNAME enters), if (?:he|she|they) (?:was|were) kicked, /m,'$1, if it was kicked, ');// Josu Vess (2026-12-24)
@@ -6081,6 +6084,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // Raiding Schemes (2026-12-23).
    if(/^Each noncreature spell you cast has conspire\./.test(l)){extra.grantsNoncreatureConspire=true;return false;}
    if(mm=new RegExp('^Squad '+COST+'$').exec(l)){extra.squad=mm[1];return false;}
+   if(mm=/^Squad[—-]Exile (two|three|four|five) cards from your graveyard\.$/.exec(l)){extra.squad='{0}';extra.squadExile=num(mm[1]);return false;}// Ruthless Radrat (2026-12-24)
    if(mm=new RegExp('^Replicate '+COST+'$').exec(l)){extra.replicate=mm[1];return false;}
    // Replicate paid without mana (2026-12-24): energy, or tapping an untapped creature of a type.
    if(mm=/^Replicate[—-](?:Pay ((?:\{E\})+)|Tap an untapped ([A-Z][a-z]+) you control)\.$/.exec(l)){extra.replicate='{0}';extra.replicateBy=mm[1]?{energy:mm[1].length/3}:{tap:mm[2]};return false;}
@@ -6217,6 +6221,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=new RegExp('^Echo '+COST+'$').exec(l)){extra.echo=mm[1];return false;}
    if(/^Echo[—-]Discard a card\.$/.test(l)){extra.echo='discard';return false;}// 2026-12-24
    if(mm=/^(Soulshift|Fading|Vanishing) (\d+)$/.exec(l)){extra[mm[1].toLowerCase()]=Number(mm[2]);return false;}
+   if(/^Bloodthirst X$/.test(l)||l==='Bloodthirst '+XMARK){extra.bloodthirstX=true;return false;}// Petrified Wood-Kin (2026-12-24)
+   if(/^Vanishing$/.test(l)){extra.vanishing=0;return false;}// Tidewalker: its time counters come from another line (2026-12-24)
    if(mm=/^Whenever you cast a spell that targets CARDNAME, (.+)$/.exec(l)){
     const r=effects(mm[1]);if(r&&!r.target){extra.selfSpellTarget={...r,text:l};return false;}
    }
@@ -6313,6 +6319,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=new RegExp('^Recover '+COST+'$').exec(l)){extra.recover=mm[1];return false;}
    if(mm=/^Ripple (\d+)$/.exec(l)){extra.ripple=Number(mm[1]);return false;}
    if(mm=new RegExp('^Splice onto (Arcane|instant or sorcery) '+COST+'$').exec(l)){extra.splice={onto:mm[1],cost:mm[2]};return false;}// 2026-12-24
+   if(mm=/^Splice onto (Arcane|instant or sorcery)[—-](?:Exile (two|three|four|five) cards from your graveyard|Sacrifice (a|two|three) (Mountain|Forest|Island|Swamp|Plains|land)s?|Return an? (white|blue|black|red|green) creature you control to its owner['’]s hand)\.$/.exec(l)){
+    extra.splice={onto:mm[1],cost:'',extra:mm[2]?{exile:num(mm[2])}:mm[4]?{sac:mm[4],n:num(mm[3])}:{bounce:{white:'W',blue:'U',black:'B',red:'R',green:'G'}[mm[5]]}};return false;}// Horobi's Whisper (2026-12-24)
    if(mm=new RegExp('^Escalate '+COST+'$').exec(l)){extra.escalate=mm[1];return false;}
    if(/^Escalate[—-]Discard a card\.$/.test(l)){extra.escalate='{0}';extra.escalateDiscard=true;return false;}// 2026-12-24: paid per mode beyond the first
    if(mm=new RegExp('^Kicker '+COST+'$').exec(l)){extra.kicker=mm[1];return false;}
@@ -9711,10 +9719,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(new Set(ids).size!==ids.length||cards.some(h=>!h||h===c||h.id===c.id))throw Error('Choose different splice cards from your hand.');
   for(const h of cards){const sp=support(h).splice,types=spellTypes(c);
    if(!sp||support(h).kind!=='spell'||support(h).modes||support(h).x||(sp.onto==='Arcane'?!/\bArcane\b/.test(sourceTypes(c)):!/\b(?:Instant|Sorcery)\b/.test(types)))throw Error(h?.name+' can’t be spliced onto '+c.name+'.');}
+  const need={exile:0,sac:{},bounce:{}};for(const h of cards){const e=support(h).splice.extra;if(!e)continue;if(e.exile)need.exile+=e.exile;if(e.sac)need.sac[e.sac]=(need.sac[e.sac]||0)+e.n;if(e.bounce)need.bounce[e.bounce]=(need.bounce[e.bounce]||0)+1;}
+  if(x.graveyard.filter(g=>g.id!==c.id).length<need.exile)throw Error('Not enough cards in your graveyard to splice.');
+  for(const [k,n] of Object.entries(need.sac))if(x.field.filter(f=>isLand(f)&&(k==='land'||subtype(f,k))).length<n)throw Error('Not enough '+k+'s to sacrifice for splice.');
+  for(const [k,n] of Object.entries(need.bounce))if(x.field.filter(f=>isCreature(f)&&colorsOf(f).includes(k)).length<n)throw Error('No creature of that color to return for splice.');
   return cards;}
+ function paySpliceExtras(s,p,c,ids){const x=s.players[p];// non-mana splice costs (2026-12-24)
+  for(const id of ids){const h=x.hand.find(k=>k.id===id),e=h&&support(h).splice.extra;if(!e)continue;
+   if(e.exile){const cards=x.graveyard.filter(g=>g.id!==c.id).slice(0,e.exile);removeFromGraveyard(s,x,cards);x.exile.push(...cards);log(s,(p?who(s,p)+' exiles ':'You exile ')+cards.length+' cards from the graveyard (splice).');}
+   if(e.sac)for(const f of x.field.filter(f=>isLand(f)&&(e.sac==='land'||subtype(f,e.sac))).sort((a,b)=>Number(b.tapped)-Number(a.tapped)).slice(0,e.n)){sacrificePermanent(s,f);log(s,f.name+' is sacrificed (splice).');}
+   if(e.bounce){const f=x.field.filter(f=>isCreature(f)&&colorsOf(f).includes(e.bounce)).sort((a,b)=>pw(a)-pw(b))[0];if(f){leaveField(s,f,'hand');log(s,f.name+' returns to its owner’s hand (splice).');}}}}
  function spliceCost(s,p,c,opts){try{return spliceCards(s,p,c,opts).map(h=>support(h).splice.cost).join('');}catch{return '';}}
  function botSplices(s,c,target,o){if(!/\b(?:Instant|Sorcery)\b/.test(spellTypes(c)))return [];const picks=[];
-  for(const h of s.players[1].hand){const prof=support(h);if(h===c||!prof.splice||prof.target||prof.kind!=='spell'||prof.modes||prof.x||!prof.effects?.every(e=>['draw','tokens','gain','artifactTokens'].includes(e.t)))continue;
+  for(const h of s.players[1].hand){const prof=support(h);if(h===c||!prof.splice||prof.splice.extra||prof.target||prof.kind!=='spell'||prof.modes||prof.x||!prof.effects?.every(e=>['draw','tokens','gain','artifactTokens'].includes(e.t)))continue;
    const trial={...o,splice:[...picks,h.id]};try{spliceCards(s,1,c,trial);}catch{continue;}
    if(payment(payingPlayer(s,1,c,trial),costFor(s,1,c,target,trial)))picks.push(h.id);}
   return picks;}
@@ -10212,9 +10229,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   noteDamage(s,to,n-blocked,source,controller,combat);
   return n-blocked;
  }
+ // Damage dealt to each player this turn, for Bloodthirst X (2026-12-24).
+ function hurtAmount(s,p,n){const h=(s.hurtN||={});if(h[p]?.turn!==s.turn)h[p]={turn:s.turn,n:0};h[p].n+=n;}
  function damagePlayer(s,p,n,source,controller){
   const x=s.players[p],dealt=remainingDamage(s,x,n,source,controller);
-  if(dealt){(s.hurt||={})[p]=s.turn;loseLife(s,x,dealt);
+  if(dealt){(s.hurt||={})[p]=s.turn;hurtAmount(s,p,dealt);loseLife(s,x,dealt);
    // Lifelink for instant and sorcery damage to a player (spells granted lifelink); permanents' lifelink is handled by their callers. (2026-12-23)
    if(source&&typeof source==='object'&&/\b(?:Instant|Sorcery)\b/.test(source.type_line||'')&&has(source,'lifelink')){const q=typeof controller==='number'?controller:s.players.findIndex(y=>y.field.includes(source));const g=q>=0?q:source.owner;if(typeof g==='number'&&s.players[g])gainLife(s,g,dealt);}}
   return dealt;
@@ -10489,6 +10508,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!contributors)throw Error('Choose untapped creatures with enough total power for teamwork.');
   const squad=opts.squad??0;
   if(!Number.isInteger(squad)||squad<0||squad>30||squad&&!prof.squad)throw Error('Choose a valid number of Squad payments.');
+  const squadExiles=prof.squadExile&&squad?x.graveyard.filter(g=>g.id!==c.id).slice(0,prof.squadExile*squad):[];
+  if(prof.squadExile&&squadExiles.length<prof.squadExile*squad)throw Error('Exile '+prof.squadExile+' cards from your graveyard for each Squad payment.');
   const replicates=opts.replicate??0;
   if(!Number.isInteger(replicates)||replicates<0||replicates>30||replicates&&!replicateCost(s,p,c))throw Error('Choose a valid number of Replicate payments.');
   if(replicates&&!replicateByOk(s,p,c,replicates))throw Error(prof.replicateBy.energy?'You don’t have enough energy to replicate that many times.':'Tap an untapped '+prof.replicateBy.tap+' for each Replicate payment.');
@@ -10576,6 +10597,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(escalatePicks.length)doDiscard(s,p,escalatePicks.map(h=>h.id));
   if(replicates&&prof.replicateBy){if(prof.replicateBy.energy){x.energy-=prof.replicateBy.energy*replicates;log(s,(p?who(s,p)+' pays ':'You pay ')+prof.replicateBy.energy*replicates+' energy (replicate).');}
    else for(const f of replicateHelpers(s,p,c).slice(0,replicates))tapPermanent(s,p,f);}
+  if(opts.splice?.length)paySpliceExtras(s,p,c,opts.splice);
+  if(squadExiles.length){removeFromGraveyard(s,x,squadExiles);x.exile.push(...squadExiles);log(s,(p?who(s,p)+' exiles ':'You exile ')+squadExiles.length+' cards from the graveyard (squad).');}
   for(const f of kickLands){sacrificePermanent(s,f);log(s,f.name+' is sacrificed ('+(opts?.kicked&&prof.kickLands?'kicker':'entwine')+').');}
   if(buybackCost){if(buybackCost.life){loseLife(s,x,buybackCost.life);log(s,(p?who(s,p)+' pays ':'You pay ')+buybackCost.life+' life (buyback).');}
    else if(buybackCost.sac)for(const f of buybackPicks){sacrificePermanent(s,f);log(s,f.name+' is sacrificed (buyback).');}
@@ -14487,8 +14510,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'proliferate',controller:p,name:'Proliferate',choices,ids:choices.map(({id})=>id),source,rest:list.slice(i+1),target:allTargets};return;
    }
    if(e.t==='proliferate'){const good=['+1/+1','loyalty','lore','charge','oil','shield'];s.players.forEach((x,i)=>{for(const c of x.field){const ks=Object.keys(c.counters||{}).filter(k=>c.counters[k]>0&&(i===p?good.includes(k):k==='-1/-1'));if(ks.length)putCounters(c,Object.fromEntries(ks.map(k=>[k,1])));}});log(s,(p?who(s,p)+' proliferates.':'You proliferate.'));continue;}
-   if(e.t==='populate'){const x=s.players[p],best=x.field.filter(c=>c.token&&isCreature(c)).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a))[0];
-    if(best){const token=cloneToken(s,p,best,{});x.field.push(token);enterGroup(s,p,[token]);helmMaps(s,p,[token]);log(s,(p?who(s,p)+' populates: ':'You populate: ')+'a token copy of '+best.name+'.');}
+   if(e.t==='populate'){const x=s.players[p];
+    for(let k=0;k<Math.min(50,e.n??1);k++){const best=x.field.filter(c=>c.token&&isCreature(c)).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a))[0];if(!best)break;
+     const token=cloneToken(s,p,best,{tapped:!!e.attacking});x.field.push(token);
+     if(e.attacking&&Array.isArray(s.attackers)&&/attack|block|strike|damage/.test(s.phase)){const defender=s.defOf?.[source.id]??Object.values(s.defOf||{})[0]??s.players.findIndex((y,j)=>j!==p&&!y.eliminated);s.attackers.push(token.id);s.defOf={...(s.defOf||{}),[token.id]:defender};}
+     enterGroup(s,p,[token]);helmMaps(s,p,[token]);log(s,(p?who(s,p)+' populates: ':'You populate: ')+'a token copy of '+best.name+(e.attacking?', tapped and attacking':'')+'.');}
     continue;}
    if(e.t==='bolster'){const cs=s.players[p].field.filter(isCreature);if(cs.length){const lo=Math.min(...cs.map(tg)),c=cs.find(c=>tg(c)===lo);putCounters(c,{'+1/+1':e.n});log(s,c.name+' gets '+e.n+' +1/+1 counter'+(e.n>1?'s':'')+' (bolster).');}continue;}
    if(e.t==='tapSelf'){const me=onField(s,source.id);if(me&&!me.tapped){me.tapped=true;attachedTapOrDamage(s,me,false);log(s,me.name+' becomes tapped.');}continue;}
@@ -15883,6 +15909,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kwN(c,'amplify')){const types=String(sourceTypes(c).split('—')[1]||'').trim().split(/\s+/).filter(Boolean);
    const shown=s.players[p].hand.filter(h=>h.id!==c.id&&/\bCreature\b/.test(sourceTypes(h))&&types.some(t=>subtype(h,t)));
    if(shown.length){addCounters(s,c,{'+1/+1':shown.length*kwN(c,'amplify')});log(s,c.name+': amplify reveals '+shown.map(h=>h.name).join(', ')+'.');}}
+  if(support(c).bloodthirstX){const n=Object.entries(s.hurtN||{}).filter(([j,h])=>Number(j)!==p&&h.turn===s.turn).reduce((a,[,h])=>a+h.n,0);if(n)addCounters(s,c,{'+1/+1':n});}
   if(kwN(c,'bloodthirst')&&Object.entries(s.hurt||{}).some(([j,t])=>Number(j)!==p&&t===s.turn))addCounters(s,c,{'+1/+1':kwN(c,'bloodthirst')});
   if(prof.raidCounters&&s.raid===s.turn)addCounters(s,c,{'+1/+1':prof.raidCounters});
   if(item.escaped){c.escaped=true;if(prof.escapeCounters)addCounters(s,c,{'+1/+1':prof.escapeCounters});}
@@ -15960,7 +15987,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(combat&&isCreature(src)&&(typeof dst==='number'||isWalker(dst)))temporaryEvent(s,owner,'combatHit',src,
    {damage:n,defender:typeof dst==='number'?dst:s.players.findIndex(player=>player.field.includes(dst)),walker:typeof dst!=='number'});
   if(combat&&typeof dst==='number'){
-  s.hurt={...(s.hurt||{}),[dst]:s.turn};
+  s.hurt={...(s.hurt||{}),[dst]:s.turn};hurtAmount(s,dst,n);
   const x=s.players[owner],previous=x.combatCast?.turn===s.turn?x.combatCast:null;
   const types=[...creatureSubtypes(src),...(src.isChosen&&src.chosenType?[src.chosenType]:[])],all=!!(src.attachedAllTypes||src.animation?.all||has(src,'changeling'));
   x.combatCast={turn:s.turn,types:[...new Set([...(previous?.types||[]),...types])],
@@ -17242,7 +17269,7 @@ s.thatPlayer=dp;if(s.result)break;
       while(replicate<3&&replicateByOk(s,1,c,replicate+1)&&payment(payingPlayer(s,1,c,opts),costFor(s,1,c,null,{...opts,replicate:replicate+1})))replicate++;
      }
      let squad=0;
-     if(prof.squad)while(squad<3){
+     if(prof.squad)while(squad<3&&(!prof.squadExile||p.graveyard.filter(g=>g.id!==c.id).length>=prof.squadExile*(squad+1))){
       const paymentOptions={...opts,extra,replicate,squad:squad+1};
       if(!payment(payingPlayer(s,1,c,paymentOptions),costFor(s,1,c,targetsForCast,paymentOptions)))break;
       squad++;
