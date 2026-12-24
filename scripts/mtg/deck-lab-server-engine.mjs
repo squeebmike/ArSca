@@ -3904,6 +3904,8 @@ export function createDeckLabServerEngine(){
   if(m=/^you have fewer than (two|three|four|five|six|seven) cards in hand$/i.exec(text))return {kind:'handLimit',n:num(m[1])-1,minimum:false};
   if(/^you sacrificed one or more permanents this turn$/i.test(text))return {kind:'sacrificedThisTurn',type:'permanent'};
   if(/^CARDNAME attacked this combat$/i.test(text))return {kind:'selfAttacked'};
+  // Ennis, Debate Moderator (2026-12-23): cards that left the battlefield for exile, or any card in exile now that wasn't at the start of the turn.
+  if(/^one or more cards were put into exile this turn$/i.test(text))return {kind:'exiledThisTurn'};
   // Fearless Swashbuckler (2026-12-23).
   if(m=/^an? ([A-Z][a-z]+)(?: and an? ([A-Z][a-z]+))? attacked this combat$/.exec(text))return {kind:'attackersInclude',subs:[m[1],m[2]].filter(Boolean)};
   if(/^(?:CARDNAME|it|they) (?:(?:is|are|['’]re|['’]s) not|isn['’]t|aren['’]t) a token$/i.test(text))return {kind:'sourceNotToken'};
@@ -7732,6 +7734,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return grave;
  }
  function leaveField(s,c,zone,keepExiled=false,replacements,graveBatch){
+  if(zone==='exile')s.exiledTurn=s.turn;
   if(isOn(s,c))(s.lastFieldStats||={})[fieldOccurrence(c.id,c.entrySerial)]={power:pw(c),toughness:tg(c),lifelink:has(c,'lifelink'),counters:{...c.counters}};
  const lastZombie=subtype(c,'Zombie');
  const wasCre=isCreature(c),leave=support(c).onLeave||support(c).arriveAndLeave,exileIfDies=c.exileIfDies,lastCounters={...c.counters};
@@ -14185,6 +14188,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'yourMain': return s.active===p&&/^main/.test(s.phase);
    case 'permEnteredCount': return x.permArrivals?.turn===s.turn&&x.permArrivals.types.filter(t=>new RegExp('\\b'+cond.type+'\\b','i').test(t)).length>=cond.n;
    case 'selfAttacked': return source?.attackedTurn===s.turn;
+   case 'exiledThisTurn': {if(s.exiledTurn===s.turn)return true;const before=new Set(s.exileSnapshot||[]);return s.players.some(y=>y.exile.some(c=>!before.has(c.id)));}
    case 'attackersInclude': {const att=(s.attackers||[]).map(id=>onField(s,id)).filter(Boolean);return cond.subs.every(t=>att.some(c=>subtype(c,t)));}
    case 'graveLeft': return x.graveLeftTurn===s.turn;
    case 'notEnteredThisTurn': return source?.enteredTurn!==s.turn;
@@ -15313,6 +15317,7 @@ s.thatPlayer=dp;if(s.result)break;
   const extra=queue.shift(),regular=s.turnResumeFrom??s.active;
   if(extra){s.turnResumeFrom=regular;s.active=extra.seat;}
   else{delete s.turnResumeFrom;s.active=nextPlayer(s,regular);}
+  s.exileSnapshot=s.players.flatMap(x=>x.exile.map(c=>c.id));
   s.diedThisTurn=false;s.turn++;s.lastTurnSpells=s.spellsThisTurn||0;s.lastActiveSpells=s.activeSpellsThisTurn||0;
   s.spellsThisTurn=0;s.activeSpellsThisTurn=0;s.priority=s.active;s.passes=0;refreshVehicleTurns(s);
   const phased=extra?.skipUntap?{arrivals:[],departures:[]}:phaseAtUntap(s),seat=s.active,x=s.players[seat];

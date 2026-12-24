@@ -4425,4 +4425,15 @@ for(const delirium of [false,true]){
   return x.hand.length-hand0;};
  assert.equal(run(false),0);assert.equal(run(true),1);
 }
+// Ennis, Debate Moderator: end step +1/+1 counter only if a card was put into exile this turn. (2026-12-23)
+{
+ const run=exileOne=>{const s=table(),x=s.players[0],y=s.players[1];
+  for(let i=0;i<6;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+  const ennis=put(s,0,creature('Ennis, Debate Moderator','{1}{W}',1,1,'At the beginning of your end step, if one or more cards were put into exile this turn, put a +1/+1 counter on Ennis.','Legendary Creature — Human Advisor'));
+  if(exileOne){const dead=put(s,1,creature('Dead','{1}',1,1),'graveyard');
+   const sp=put(s,0,{name:'Grave Exile',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target card from a graveyard.'},'hand');E.cast(s,0,sp.id,dead.id);both(s);}
+  for(let k=0;k<100&&s.turn===1;k++){if(s.phase==='attack')E.attack(s,0,[]);else both(s);}
+  return ennis.counters?.['+1/+1']||0;};
+ assert.equal(run(false),0);assert.equal(run(true),1);
+}
 console.log('deck-lab standard batch ok');
