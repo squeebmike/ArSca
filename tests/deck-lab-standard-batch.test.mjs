@@ -4498,4 +4498,14 @@ for(const delirium of [false,true]){
  E.land(s,0,land.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.field.filter(c=>c.token&&/Elf/.test(c.name+(c.type_line||''))).length,1);
 }
+// Death Is Irrelevant: end step assimilate (+1/+1 counter, Borg artifact creature, indestructible from its static). (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<6;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+ put(s,0,{name:'Death Is Irrelevant',type_line:'Enchantment',mana_cost:'{6}{B}{B}',oracle_text:'Artifact creatures you control have indestructible.\nAt the beginning of your end step, assimilate target creature card from a graveyard. (Put it onto the battlefield under your control with a +1/+1 counter. It\'s a Borg artifact creature and loses all other creature types.)'});
+ const dead=put(s,1,creature('Their Bear','{2}',2,2,'','Creature — Bear'),'graveyard');
+ for(let k=0;k<100&&s.turn===1;k++){if(s.pending?.kind==='target')E.targetDone(s,0,dead.id);else if(s.phase==='attack')E.attack(s,0,[]);else both(s);}
+ assert.ok(x.field.includes(dead));assert.equal(dead.counters?.['+1/+1'],1);
+ E.check(s);assert.ok(E.has(dead,'indestructible'));
+}
 console.log('deck-lab standard batch ok');
