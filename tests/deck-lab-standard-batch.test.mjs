@@ -4936,4 +4936,13 @@ for(const glimmer of [true,false]){
  for(let k=0;k<40&&s.active===0;k++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(s.active,1);assert.ok(!E.manaColors(f3).includes('U'));
 }
+// Rubble Rouser: {T}, exile a card from your graveyard: add {R} and deal 1 damage to each opponent. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const rr=put(s,0,creature('Rubble Rouser','{2}{R}',1,4,'When this creature enters, you may discard a card. If you do, draw a card.\n{T}, Exile a card from your graveyard: Add {R}. When you do, this creature deals 1 damage to each opponent.','Creature — Dwarf Sorcerer'));
+ const g=put(s,0,forest,'graveyard');
+ const idx=E.support(rr).abilities.findIndex(a=>/Exile a card/.test(a.text||''));assert.ok(idx>=0);
+ E.activate(s,0,rr.id,idx);for(let i=0;i<4&&(s.stack.length||s.pending);i++){if(s.pending&&s.pending.ids)E.lookDone(s,0,[g.id]);else both(s);}
+ assert.ok(rr.tapped);assert.ok(x.exile.some(c=>c.id===g.id));assert.equal(s.players[1].life,19);
+}
 console.log('deck-lab standard batch ok');

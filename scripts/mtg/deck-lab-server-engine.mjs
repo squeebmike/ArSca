@@ -5433,6 +5433,8 @@ export function createDeckLabServerEngine(){
   // Same rules, plainer words (2026-12-23): only instants and sorceries deal damage as spells; attacking tokens are creatures;
   // losing creature types changes nothing the engine tracks.
   text=text.replace(/\bEach of your opponents (discards|loses|mills|sacrifices)\b/g,'Each opponent $1');
+  // Rubble Rouser (2026-12-23): the reflexive "When you do" damage rides on the same ability.
+  text=text.replace(/^(\{T\}, Exile a card from your graveyard: Add \{[WUBRGC]\}\.) When you do, (CARDNAME deals \d+ damage to each opponent\.)$/gm,'$1 $2');
   text=text.replace(/^Instant and sorcery spells you control have lifelink\.$/gm,'Spells you control have lifelink.')
    .replace(/^Attacking creature tokens you control have /gm,'Attacking tokens you control have ')
    .replace(/^(Target creature gets [+-]\d+\/[+-]\d+) and loses all creature types (until end of turn\.)$/gm,'$1 $2')
