@@ -3659,6 +3659,9 @@ export function createDeckLabServerEngine(){
   {const ut=/^([Cc]reatures you control .+?|[Pp]ut a \+1\/\+1 counter on each creature you control)\. Untap those creatures\.$/.exec(text);
    if(ut){const r=effects(ut[1]+'.');if(r&&!r.target)return {...r,effects:[...r.effects,{t:'untapCreatures'}]};}}
   if(/^Take an extra turn after this one\. At the beginning of that turn['’]s end step, you lose the game\.$/.test(text))return {target:null,effects:[{t:'extraTurn',n:1,doom:true}]};
+  // Nurturing Pixie (2026-12-24).
+  if(/^[Rr]eturn up to one target non-Faerie, nonland permanent you control to its owner['’]s hand\. If a permanent was returned this way, put a \+1\/\+1 counter on (?:this creature|CARDNAME)\.$/.test(text))
+   return {target:['?perm-filter:'+JSON.stringify({owner:'own',parts:[{qualifier:'nonland',qualifier2:'non-faerie',type:'permanent'}]})],effects:[{t:'bounce',slot:0},{t:'counters',n:1,self:true,slot:0}]};
   // Lotuslight Dancers (2026-12-24).
   {const ld=/^[Ss]earch your library for an? (white|blue|black|red|green) card, an? (white|blue|black|red|green) card, and an? (white|blue|black|red|green) card\. Put those cards into your graveyard, then shuffle\.$/.exec(text);
    if(ld){const parts=ld.slice(1).map(col=>effects('Search your library for a '+col+' card, put it into your graveyard, then shuffle.'));if(parts.every(r=>r&&!r.target))return {target:null,effects:parts.flatMap(r=>r.effects)};}}

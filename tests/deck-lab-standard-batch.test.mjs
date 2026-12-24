@@ -5864,4 +5864,14 @@ for(const glimmer of [true,false]){
  E.cast(s,0,ld.id);for(let k=0;k<12&&(s.stack.length||s.pending||x.graveyard.length<3);k++){if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
  assert.deepEqual(x.graveyard.map(c=>c.name).sort(),['Night Card','Sea Card','Wood Card']);
 }
+// Standard batch 20 (2026-12-24).
+// Return up to one non-Faerie nonland permanent you control; if you did, +1/+1 counter (Nurturing Pixie).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ const e=put(s,0,creature('Elf','{G}',1,1));
+ const np=put(s,0,creature('Nurturing Pixie','{G}',1,1,'Flying\nWhen this creature enters, return up to one target non-Faerie, nonland permanent you control to its owner\'s hand. If a permanent was returned this way, put a +1/+1 counter on this creature.','Creature — Faerie Rogue'),'hand');
+ const prof=E.support(np);assert.notEqual(prof.kind,'manual');
+ E.cast(s,0,np.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,e.id);else both(s);}
+ assert.ok(x.hand.includes(e));assert.equal(np.counters?.['+1/+1'],1);
+}
 console.log('deck-lab standard batch ok');
