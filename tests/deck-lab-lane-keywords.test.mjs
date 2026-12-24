@@ -618,4 +618,68 @@ for(const pay of [true,false]){
  }
 }
 
+// Incubate N: an Incubator token with N +1/+1 counters; {2} transforms it into a 0/0 Phyrexian artifact creature.
+{
+ const rep={name:'Merciless Repurposing',type_line:'Instant',mana_cost:'{0}',keywords:['Incubate'],oracle_text:'Exile target creature. Incubate 3. (Create an Incubator token with three +1/+1 counters on it and "{2}: Transform this artifact." It transforms into a 0/0 Phyrexian artifact creature.)'};
+ auto(rep);
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);
+ const ogre=put(s,1,creature('Ogre','{3}',3,4)),r=put(s,0,rep,'hand');E.cast(s,0,r.id,ogre.id);both(s);
+ const inc=x.field.find(f=>f.name==='Incubator');assert.ok(inc);assert.ok(!E.isCreature(inc));assert.equal(inc.counters['+1/+1'],3);
+ E.activate(s,0,inc.id,0);both(s);
+ assert.ok(E.isCreature(inc));assert.equal(E.pw(inc),3);
+}
+
+// The Ring tempts you: choose a Ring-bearer; level 1 skulk-style evasion, 2 loots on attack, 3 dooms blockers, 4 drains 3 on a hit.
+{
+ const uruk={...creature('Uruk-hai Berserker','{0}',3,2,'When this creature enters, the Ring tempts you.','Creature — Orc Berserker'),keywords:['The Ring Tempts You']};
+ const naz={...creature('Nazgûl','{0}',1,2,'Deathtouch\nWhen Nazgûl enters, the Ring tempts you.\nWhenever the Ring tempts you, put a +1/+1 counter on each Wraith you control.\nA deck can have up to nine cards named Nazgûl.','Legendary Creature — Wraith Knight'),keywords:['Deathtouch','The Ring Tempts You']};
+ auto(uruk);auto(naz);
+ const s=table(),x=s.players[0],y=s.players[1];
+ const bear=put(s,0,creature('Bear','{2}',2,2));
+ const u=put(s,0,uruk,'hand');E.cast(s,0,u.id);let g=0;while(!s.pending&&g++<5)both(s);
+ assert.equal(s.pending?.choice?.t,'ringBearer');E.lookDone(s,0,[bear.id]);while(s.stack.length)both(s);
+ assert.equal(x.ring,1);assert.ok(E.has(bear,'skulk'));assert.ok(!E.has(u,'skulk'));
+ const n=put(s,0,naz,'hand');E.cast(s,0,n.id);g=0;while(!s.pending&&g++<5)both(s);E.lookDone(s,0,[bear.id]);while(s.stack.length)both(s);
+ assert.equal(x.ring,2);assert.equal(n.counters?.['+1/+1'],1);
+ x.ring=4;for(let i=0;i<3;i++)x.library.unshift(E.clone(forest));x.hand.push(E.clone(forest));
+ const wall=put(s,1,creature('Wall','{1}',1,5));
+ while(s.phase!=='attack')both(s);const hand0=x.hand.length;E.attack(s,0,[bear.id]);g=0;while(!s.pending&&g++<5)both(s);
+ assert.match(s.pending.name,/discard/);E.lookDone(s,0,[x.hand[0].id]);assert.equal(x.hand.length,hand0);
+ while(s.phase!=='block')both(s);
+ E.block(s,1,{[bear.id]:[wall.id]});while(s.phase!=='main2'&&!s.result)both(s);
+ assert.ok(!y.field.includes(wall),'the blocker is sacrificed at end of combat');
+{
+ const s=table(),x=s.players[0],y=s.players[1];const b=put(s,0,creature('Bear','{2}',2,2));b.ringBearer=b.entrySerial??0;x.ring=4;x.library.unshift(E.clone(forest));x.hand.push(E.clone(forest));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[b.id]);let g=0;while(!s.pending&&g++<5)both(s);E.lookDone(s,0,[x.hand[0].id]);
+ while(s.phase!=='block')both(s);E.block(s,1,{});while(s.phase!=='main2'&&!s.result)both(s);while(s.stack.length)both(s);
+ assert.equal(y.life,15);
+}
+}
+
+// Explore twice, explore watchers with a target, investigate N times.
+{
+ const jade={...creature('Jadelight Ranger','{0}',2,1,'When this creature enters, it explores, then it explores again.','Creature — Merfolk Scout'),keywords:['Explore']};
+ const chupa={...creature('Lurking Chupacabra','{3}{B}',2,3,'Whenever a creature you control explores, target creature an opponent controls gets -2/-2 until end of turn.','Creature — Beast Horror')};
+ const carn={...creature('Carnage Interpreter','{0}',5,5,'Menace\nWhen this creature enters, discard your hand, then investigate four times.','Creature — Human Detective'),keywords:['Menace','Investigate']};
+ auto(jade);auto(carn);auto(chupa);
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,chupa);const ogre=put(s,1,creature('Ogre','{3}',3,4));
+ x.library.unshift(E.clone(creature('Big','{5}',5,5)),E.clone(creature('Big2','{5}',5,5)));
+ const j=put(s,0,jade,'hand');E.cast(s,0,j.id);let g=0;
+ while((s.stack.length||s.pending)&&g++<20){if(s.pending){const P=s.pending;if(P.mode==='target'||P.kind==='target')E.targetDone(s,0,ogre.id);else E.lookDone(s,0,P.ids?.slice(0,0)||[]);}else both(s);}
+ assert.equal(j.counters?.['+1/+1'],2);assert.ok(!y.field.includes(ogre),'two -2/-2 triggers kill the 3/4');
+ const c=put(s,0,carn,'hand');x.hand.push(E.clone(forest));E.cast(s,0,c.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(f=>f.name==='Clue').length,4);
+}
+
+// Granted afflict (Lazotep Sliver) and amass Slivers.
+{
+ const laz={...creature('Lazotep Sliver','{2}{B}',2,2,'Sliver creatures you control have afflict 2. (Whenever a Sliver you control becomes blocked, defending player loses 2 life.)\nWhenever a nontoken Sliver you control dies, amass Slivers 2.','Creature — Zombie Sliver')};
+ auto(laz);
+ const s=table(),x=s.players[0],y=s.players[1];const l=put(s,0,laz),o=put(s,0,creature('Other Sliver','{1}',1,1,'','Creature — Sliver'));
+ const wall=put(s,1,creature('Wall','{1}',0,6));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[o.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[o.id]:[wall.id]});while(s.phase!=='main2'&&!s.result)both(s);
+ assert.equal(y.life,18,'afflict 2 from the lord');
+}
+
 console.log('deck-lab lane keywords ok');

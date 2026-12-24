@@ -6022,4 +6022,25 @@ const toEndStep=s=>{for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='attack'
  for(let k=0;k<30&&!y.graveyard.includes(gizmo)&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending?.kind==='target')E.targetDone(s,0,gizmo.id);else if(s.priority===0&&s.stack.length===0&&s.players[0].hand.includes(di))E.cast(s,0,di.id,b.id);else both(s);}
  assert.ok(y.graveyard.includes(gizmo));assert.equal(y.life,16);
 }
+// Standard batch 25 (2026-12-24).
+// A dying creature returns with a counter and a new type (Valkyrie's Call: +1/+1, flying, Angel; Thunderbolts Conspiracy: finality, Hero).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<2;i++)put(s,0,{...forest,name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ put(s,0,{name:'Valkyrie\'s Call',type_line:'Enchantment',mana_cost:'{3}{W}{W}',cmc:5,oracle_text:'Whenever a nontoken, non-Angel creature you control dies, return that card to the battlefield under its owner\'s control with a +1/+1 counter on it. It has flying and is an Angel in addition to its other types.'});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{B}',cmc:1,colors:['B'],oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,b.id);while(s.stack.length)both(s);
+ const back=x.field.find(c=>c.name==='Bear');assert.ok(back);assert.equal(back.counters['+1/+1'],1);assert.ok(back.grantedKw.includes('flying'));assert.ok(back.permSubtypes.includes('Angel'));
+ const kill2=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{B}',cmc:1,colors:['B'],oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill2.id,back.id);while(s.stack.length)both(s);
+ assert.ok(!x.field.some(c=>c.name==='Bear'));
+}
+{
+ const s=table(),x=s.players[0];put(s,0,{...forest,name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ put(s,0,{name:'Thunderbolts Conspiracy',type_line:'Enchantment',mana_cost:'{3}{B}',cmc:4,oracle_text:'Flash\nWhenever a Villain you control dies, return it to the battlefield under its owner\'s control with a finality counter on it. That creature is a Hero in addition to its other types. (If a creature with a finality counter on it would die, exile it instead.)'});
+ const v=put(s,0,creature('Goon','{1}{B}',2,2,'','Creature — Human Villain'));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{B}',cmc:1,colors:['B'],oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,v.id);while(s.stack.length)both(s);
+ const back=x.field.find(c=>c.name==='Goon');assert.ok(back);assert.equal(back.counters.finality,1);assert.ok(back.permSubtypes.includes('Hero'));
+}
 console.log('deck-lab standard batch ok');
