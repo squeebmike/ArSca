@@ -12,7 +12,7 @@ globalThis.fetch=async input=>{
 try{
  const {default:api}=await import('../cloudflare-worker-full.js');
  const get=path=>api.fetch(new Request('https://www.themanapocket.com'+path),{SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'test'},{waitUntil(){}});
- const policy=await get('/shipping-and-returns');assert.equal(policy.status,200);assert.match(await policy.text(),/within 7 days of purchase/);
+ const policy=await get('/shipping-and-returns');assert.equal(policy.status,200);const policyText=await policy.text();assert.match(policyText,/Returns are accepted for defective items only/);assert.match(policyText,/do not accept change-of-mind returns or exchanges/);assert.doesNotMatch(policyText,/within 7 days|unopened sealed products and raw singles may be returned/);
  const gallery=await get('/shawnwarnerart');assert.equal(gallery.status,200);const html=await gallery.text();assert.match(html,/Actual print/);assert.match(html,/\/item\/real-print\/actual-print/);
  const sitemap=await get('/sitemap.xml');assert.doesNotMatch(await sitemap.text(),/order-confirmation/);
  const confirmation=await get('/order-confirmation');assert.equal(confirmation.headers.get('X-Robots-Tag'),'noindex, follow');assert.match(await confirmation.text(),/Order confirmed/);
