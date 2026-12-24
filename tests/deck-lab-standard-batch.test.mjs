@@ -4806,4 +4806,16 @@ for(const glimmer of [true,false]){
  if(glimmer){E.unlock(s,0,room.id,1);assert.equal(room.roomDoors,3);}
  else assert.throws(()=>E.unlock(s,0,room.id,1),/cannot unlock/);
 }
+// Species 8472: opponents' artifact abilities can't target it; their spells still can. (2026-12-23)
+{
+ const s=table();
+ const sp=put(s,0,creature('Species 8472','{4}{G}{G}',6,6,'This creature can\'t be blocked by artifact creatures.\nCARDNAME can\'t be the target of abilities from artifact sources your opponents control.','Creature — Insect Beast'));
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,''));
+ const rod=put(s,1,{name:'Ping Rod',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{T}: Ping Rod deals 1 damage to target creature.'});
+ const zap=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 3 damage to any target.'},'hand');
+ assert.ok(E.targets(s,1,zap).includes(sp.id));
+ s.priority=1;
+ assert.throws(()=>E.activate(s,1,rod.id,0,sp.id));
+ E.activate(s,1,rod.id,0,bear.id);
+}
 console.log('deck-lab standard batch ok');

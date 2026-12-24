@@ -6756,6 +6756,8 @@ export function createDeckLabServerEngine(){
     if(/^CARDNAME assigns combat damage equal to its toughness rather than its power\.$/.test(line)){kw.push('assign-toughness');continue;}
     if(m=/^CARDNAME can['’]t be blocked except by (white|blue|black|red|green) creatures\.$/.exec(line)){kw.push('block-only:'+COLOR_OF[m[1]]);continue;}
     if(m=/^CARDNAME can['’]t be blocked by (white|blue|black|red|green) creatures\.$/.exec(line)){kw.push('evade:'+COLOR_OF[m[1]]);continue;}
+    // Species 8472 (2026-12-23).
+    if(/^CARDNAME can['’]t be the target of abilities from artifact sources your opponents control\.$/.test(line)){kw.push('hexproof-artifact-abilities');continue;}
     if(/^CARDNAME can be your commander\.$/.test(line)||/^A deck can have any number of cards named CARDNAME\.$/.test(line))continue;
     if(/^CARDNAME can block only creatures with flying\.$/.test(line)){kw.push('blocks-fliers');continue;}
     if(/^Creatures with power less than CARDNAME['’]s power can['’]t block it\.$/.test(line)){kw.push('evade-smaller');continue;}
@@ -7325,6 +7327,9 @@ export function createDeckLabServerEngine(){
   return (artifact||animatedVehicle)&&subtypes?type+' — '+subtypes:type;
  }
  function hexproofFrom(target,source){
+  // Species 8472 (2026-12-23): can't be targeted by abilities of opponents' artifacts. Artifact permanent spells don't target
+  // on cast, so any non-instant, non-sorcery artifact source is treated as an ability.
+  if(has(target,'hexproof-artifact-abilities')&&source){const t=sourceTypes(source).split('—')[0];if(/\bArtifact\b/.test(t)&&!/\b(?:Instant|Sorcery)\b/.test(t))return true;}
   return has(target,'hexproof')||colorsOf(source).some(color=>has(target,'hexproof:'+color));
  }
  const seatOfTarget=id=>typeof id==='string'&&/^player\d+$/.test(id)?Number(id.slice(6)):null;
