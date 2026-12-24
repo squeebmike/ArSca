@@ -5294,4 +5294,12 @@ for(const glimmer of [true,false]){
  put(s,1,{name:'Kasmina, Enigmatic Mentor',type_line:'Legendary Planeswalker — Kasmina',mana_cost:'{3}{U}',loyalty:'5',oracle_text:'Spells your opponents cast that target a creature or planeswalker you control cost {2} more to cast.\n−2: Create a 2/2 blue Wizard creature token. Draw a card, then discard a card.'});
  assert.equal(E.costFor(s,0,shock,bear.id),'{R}{2}');
 }
+// Amplify N: reveal hand creatures that share a type; N +1/+1 counters each. (2026-12-24)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const brute=put(s,0,creature('Zombie Brute','{6}{B}'.replace('{6}{B}','{3}'),5,4,'Amplify 1 (As this creature enters, put a +1/+1 counter on it for each Zombie card you reveal in your hand.)\nTrample','Creature — Zombie'),'hand');
+ put(s,0,creature('Hand Zombie','{1}{B}',2,2,'','Creature — Zombie'),'hand');put(s,0,creature('Hand Zombie Two','{1}{B}',2,2,'','Creature — Human Zombie'),'hand');put(s,0,creature('Hand Elf','{G}',1,1),'hand');
+ E.cast(s,0,brute.id);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(brute));assert.equal(brute.counters?.['+1/+1'],2);
+}
 console.log('deck-lab standard batch ok');
