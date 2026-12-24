@@ -21,6 +21,9 @@ export function createDeckLabServerEngine(){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
    if(ability)return {...ability,once:true,text};
   }
+  // (lane mana) Essence Anchor: "Activate only during your turn and only if COND."
+  {const both=/\. Activate only during your turn and only if ([^.]+)\.$/.exec(line);
+   if(both){const cond=readCondition(both[1]),ability=cond&&abilityLine(line.slice(0,both.index+1)+' Activate only during your turn.',onceMana,xParsed);if(ability&&!ability.cond)return {...ability,cond,text};}}
   // Pit Imp / Phyrexian Battleflies / Fire-Belly Changeling: "Activate no more than twice each turn." (2026-12-24)
   {const lim=/\. Activate no more than (twice|three times) each turn\.$/.exec(line);
    if(lim){const ability=abilityLine(line.slice(0,lim.index+1),onceMana,xParsed);if(ability)return {...ability,perTurn:lim[1]==='twice'?2:3,text};}}
@@ -284,6 +287,8 @@ export function createDeckLabServerEngine(){
    spec.value={stat,n:Number(n),max:cmp==='less'};return '';
   }).trim();
   body=body.replace(/ that entered(?: the battlefield)? this turn$/,()=>{spec.event='entered';return '';});
+  // (lane mana) Hexhaven Dueling Arena: "target creature that attacked this turn".
+  body=body.replace(/ that attacked this turn$/,()=>{spec.event='attacked';return '';});
   // Jarl of the Forsaken: "creature or planeswalker an opponent controls that was dealt damage this turn" (2026-12-24).
   if(/ or /.test(body)&&/ that was dealt damage this turn$/.test(body)){spec.event='damaged';body=body.replace(/ that was dealt damage this turn$/,'');}
   if(!/ or |, /.test(body)){
@@ -804,6 +809,7 @@ export function createDeckLabServerEngine(){
   if(/^(?:then )?draw half X cards, rounded down$/i.test(t)||/^(?:then )?draw half 999999 cards, rounded down$/i.test(t))return {e:{t:'draw',n:XMARK,halfDown:true}};
   // Skycoach Waypoint: "Target creature becomes prepared." (2026-12-23)
   if(/^target creature becomes prepared$/i.test(t))return {e:{t:'prepareTarget'},target:'creature'};
+  {const pt=/^target (creature (?:that|with|you|an opponent)[^.]*?) becomes prepared$/i.exec(t),k=pt&&permanentTarget(pt[1]);if(k)return {e:{t:'prepareTarget'},target:k};}
   // Blossoming Tortoise: "return a land card from your graveyard to the battlefield tapped" (no target; chosen on resolution) (2026-12-23)
   if(/^(?:then )?return a land card from your graveyard to the battlefield tapped$/i.test(t))return {e:{t:'returnGyLand',tapped:true}};
   // Sunspine Lynx: "CARDNAME deals damage to each player equal to the number of nonbasic lands that player controls" (2026-12-23)
@@ -1456,7 +1462,7 @@ export function createDeckLabServerEngine(){
    const type=m[1]==='instant or sorcery'?'spell':m[1]==='permanent'?'perm':m[1];
    return {e:{t:'bottomCard',top:true},target:'gy-own-'+type};
   }
-  if(m=/^(?:until end of turn, )?CARDNAME becomes a (\d+)\/(\d+) (?:(white|blue|black|red|green)(?: and (white|blue|black|red|green))? )?(?:([A-Z][a-z]+) )?creature(?: with (.+?))?(?: until end of turn)?\. It['’]s still a land$/i.exec(t)){
+  if(m=/^(?:until end of turn, )?CARDNAME becomes a (\d+)\/(\d+) (?:(white|blue|black|red|green)(?: and (white|blue|black|red|green))? )?(?:([A-Z][a-z]+) )?creature(?: with (.+?))?(?: until end of turn)?(?:\.|(?<=\.")) It['’]s still a land$/i.exec(t)){
    const own=m[6]?.replace(/^"During your turn, CARDNAME has (.+)\."$/i,'$1'),onlyOwn=!!m[6]&&own!==m[6],all=own==='vigilance and all creature types';
    const kw=all?['vigilance']:own?kwList(own):[];
    if(kw)return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),colors:[m[3],m[4]].filter(Boolean).map(c=>({white:'W',blue:'U',black:'B',red:'R',green:'G'})[c.toLowerCase()]),type:m[5],kw,onlyOwn,all}};
@@ -1903,6 +1909,9 @@ export function createDeckLabServerEngine(){
   {const ag=/^Attach up to one target Equipment you control to target (creature you control|attacking creature)\.?$/i.exec(text);if(ag){
    const gear=permanentTarget('Equipment you control');
    if(gear)return {target:['?'+gear,/attacking/i.test(ag[1])?'creature-attacking':'creature-own'],effects:[{t:'attachGear',slot:0,to:1}]};}}
+  // (lane mana) Realm of Koh: "This token can't block or be blocked by non-Spirit creatures."
+  {const kb=/^(Create .+ creature token) with "This token can['’]t block or be blocked by non-([A-Z][a-z]+) creatures\."\.?$/.exec(text),r=kb&&effects(kb[1]+' with "This token can\'t be blocked except by '+kb[2]+'s."');
+   if(r?.effects.length===1&&r.effects[0].oracle)return {...r,effects:[{...r.effects[0],oracle:'This creature can\'t block.\nThis creature can\'t be blocked except by '+kb[2]+'s.'}]};}
   if(/^(?:You may )?attach any number of Equipment you control to target creature you control\.?$/i.test(text))return {target:'creature-own',effects:[{t:'attachAllGear'}]};
   // (lane mana) Thorin, Mountain-king: attach Equipment, then a reflexive trigger once any became attached.
   {const th=/^Attach any number of target Equipment you control to target creature you control\. When one or more Equipment become attached to that creature this way, that creature deals damage equal to its power to up to one target creature\.?$/i.exec(text);
@@ -3009,6 +3018,8 @@ export function createDeckLabServerEngine(){
   {const dr=/^(Distribute (?:two|three|four|five) \+1\/\+1 counters among [^.]+? target creatures(?: you control)?\.) (.+)$/i.exec(text);
    const head=dr&&effects(dr[1]),rest=dr&&effects(dr[2]);
    if(head&&rest&&!rest.target)return {target:head.target,effects:[...head.effects,...rest.effects]};}
+  // (lane mana) Cloudspire Skycycle: "among one or two other target Vehicles and/or creatures you control".
+  if(/^Distribute two \+1\/\+1 counters among one or two other target Vehicles and\/or creatures you control\.?$/i.test(text)){const k=permanentTarget('other creature or Vehicle you control');if(k)return {target:[k,'?'+k],effects:[{t:'distributeTwo'}]};}
   if(/^Distribute two \+1\/\+1 counters among one or two target creatures you control\.?$/i.test(text))
    return {target:['creature-own','?creature-own'],effects:[{t:'distributeTwo'}]};
   const nextCopy=/^(?:(.+?)\. )?When you (?:next cast an instant or sorcery spell|cast your next instant or sorcery spell)(?: with mana value (\d+) or less)? this turn, copy (?:that spell|it)(?: (twice|\d+ times))?\. You may choose new targets for the cop(?:y|ies)\.?$/i.exec(text);
@@ -4186,6 +4197,8 @@ export function createDeckLabServerEngine(){
   if(/^CARDNAME attacked this turn$/i.test(text))return {kind:'selfAttacked'};
   if(m=/^defending player controls no (.+)$/i.exec(text)){const r=readCondition('you control no '+m[1].replace(/^([A-Z]\w+) creatures$/,'$1s'));if(r?.kind==='countCondition')return {...r,defender:true};}
   if(/^a card left your graveyard this turn$/i.test(text))return {kind:'graveLeft'};
+  // (lane mana) Blitzball.
+  if(/^an opponent was dealt combat damage by a legendary creature this turn$/i.test(text))return {kind:'oppLegendHit'};
   if(/^CARDNAME didn['’]t enter the battlefield this turn$/i.test(text))return {kind:'notEnteredThisTurn'};
   if(m=/^(two|three|four|\d+) or more creatures died this turn$/i.exec(text))return {kind:'diedCount',n:num(m[1])};
   if(m=/^you(?:['’]ve)? gained (\d+) or more life this turn$/i.exec(text))return {kind:'gainedLife',n:Number(m[1])};
@@ -7471,6 +7484,7 @@ export function createDeckLabServerEngine(){
     {const so=spendLine(line);if(so&&!out.spendOnly&&!(so.units&&units)){out.spendOnly=so.only;out.spendCols=so.cols;if(so.units){units=so.units;if(so.oneColor)oneColor=true;}continue;}}
     if(!filt&&(pm=/^\{(\d)\}, \{T\}: Add one mana of any color\.$/.exec(line))){filt={n:'{'+pm[1]+'}',units:[[...ANY_COLOR]]};ANY_COLOR.forEach(x=>mana.add(x));continue;}
     if(/^Sacrifice CARDNAME: Add one mana of any color\.$/.test(line)){ANY_COLOR.forEach(color=>mana.add(color));continue;}
+   if(/^\{T\}: Add \{R\}\. When that mana is spent to cast a red instant or sorcery spell, copy that spell and you may choose new targets for the copy\.$/.test(line)){mana.add('R');(out.hooks||=[]).push({on:'spentCopy'});continue;}
    {const sh=/^\{T\}: Add \{([WUBRGC])\}\. If that mana is spent on an? ([A-Z][a-z]+) creature spell, it gains haste until end of turn\.$/.exec(line);if(sh){mana.add(sh[1]);(out.hooks||=[]).push({on:'spentHaste',type:sh[2]});continue;}}
    const add=manaLine(line);if(add){add.forEach(x=>mana.add(x));continue;}const u=unitsLine(line);if(u&&!units){units=u;u.forEach(x=>mana.add(x[0]));continue;}if(permanentLine(line,out))continue;unknown.push(line);}
    const known={kw,mana:[...mana],lords:out.lords};
@@ -9491,7 +9505,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const count=counter.key?c.counters?.[counter.key]||0:Object.values(c.counters||{}).reduce((n,v)=>n+Math.max(0,v),0);
    if((count>0)!==counter.present)return false;
   }
-  if(event==='entered'&&c.enteredTurn!==s.turn||event==='damaged'&&c.damagedTurn!==s.turn||event==='combat'&&c.attackedTurn!==s.turn&&c.blockedTurn!==s.turn)return false;
+  if(event==='entered'&&c.enteredTurn!==s.turn||event==='damaged'&&c.damagedTurn!==s.turn||event==='combat'&&c.attackedTurn!==s.turn&&c.blockedTurn!==s.turn||event==='attacked'&&c.attackedTurn!==s.turn)return false;
   if(value){
    const n=value.stat==='power or toughness'?(value.max?Math.min(pw(c),tg(c)):Math.max(pw(c),tg(c))):value.stat==='power'?pw(c):value.stat==='toughness'?tg(c):c.roomDoors!=null?
     [...roomCosts(c).matchAll(/\{([^}]+)\}/g)].reduce((n,[,symbol])=>n+(/^\d+$/.test(symbol)?Number(symbol):1),0):Number(c.cmc||0);
@@ -10754,6 +10768,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(spell)queueRulesTrigger(s,p,c,{text:'Casualty '+casualtyOf(s,p,c),effects:[{t:'copySpell',spell:clone(spell)}]});
   }
   const original=s.stack.find(it=>it.card===c);
+  // (lane mana) Pyromancer's Goggles: its mana spent on a red instant or sorcery copies that spell.
+  if(original)for(const g of pay.map(id=>x.field.find(f=>f.id===id)).filter(f=>f&&(support(f).hooks||[]).some(h=>h.on==='spentCopy')))
+   if(colorsOf(c).includes('R')&&/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0]))queueRulesTrigger(s,p,g,{text:g.name,effects:[{t:'copySpell',spell:clone(original)}]});
   if(evidence)evidenceTriggers(s,p);
   for(let i=0;original&&i<conspirators.length/2;i++)
    queueRulesTrigger(s,p,c,{text:'Conspire',effects:[{t:'copySpell',spell:clone(original)}]});
@@ -15242,6 +15259,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'exiledThisTurn': {if(s.exiledTurn===s.turn)return true;const before=new Set(s.exileSnapshot||[]);return s.players.some(y=>y.exile.some(c=>!before.has(c.id)));}
    case 'attackersInclude': {const att=(s.attackers||[]).map(id=>onField(s,id)).filter(Boolean);return cond.subs.every(t=>att.some(c=>subtype(c,t)));}
    case 'graveLeft': return x.graveLeftTurn===s.turn;
+   case 'oppLegendHit': return s.players.some(y=>y!==x&&y.legendHitTurn===s.turn);
    case 'notEnteredThisTurn': return source?.enteredTurn!==s.turn;
    case 'diedCount': return s.diedCount?.turn===s.turn&&s.diedCount.n>=cond.n;
    case 'opponentLostLife': return s.players.some(y=>y!==x&&y.lifeLostTurn===s.turn);
@@ -16125,6 +16143,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const aboveBase=pw(src)>baseStat(src,'p','power');
   const hasCounters=(src.counters?.['+1/+1']||0)>0;
   const copy=!src.token&&hooksOf(x,'copyAllyHit').length?copyValues(src):null;
+  if(/\bLegendary\b/.test(String(src.type_line||'').split(' // ')[0])&&s.players[dst])s.players[dst].legendHitTurn=s.turn;
   s.combatHits.push([owner,src.id,dst,{types,all,enchanted,damage:n,ingest,cipher,entry:src.entrySerial,sourceName:src.name,aboveBase,hasCounters,copy}]);
   if(src.isCommander){const taken=s.players[dst].commanderDamage||={};taken[src.id]=(taken[src.id]||0)+n;}
  }if(combat&&n>0&&typeof dst!=='number'&&!isWalker(dst)&&has(src,'freeze-hit')){dst.tapped=true;dst.frozen=true;}
