@@ -4900,4 +4900,19 @@ for(const glimmer of [true,false]){
  E.cast(s,0,big.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(eq.attachedTo,big.id);E.check(s);assert.equal(E.pw(big),9);
 }
+// Quintessential Katana: attaches to an entering Ninja; equipped creature untaps and gains you 2 life on combat damage. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const kat=put(s,0,{name:'Quintessential Katana',type_line:'Artifact — Equipment',mana_cost:'{W}',oracle_text:'Equipped creature gets +1/+1 and has "Whenever this creature deals combat damage, untap it and you gain 2 life."\nWhenever a Ninja you control enters, you may attach this Equipment to it.\nEquip {2}'});
+ for(let i=0;i<4;i++)put(s,0,forest);
+ const elf=put(s,0,creature('Elf','{1}{G}',2,2,''),'hand');
+ E.cast(s,0,elf.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);assert.ok(!kat.attachedTo);
+ const ninja=put(s,0,creature('Ninja','{1}{G}',2,2,'','Creature — Human Ninja'),'hand');
+ E.cast(s,0,ninja.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(kat.attachedTo,ninja.id);E.check(s);assert.equal(E.pw(ninja),3);
+ ninja.sick=false;const life=x.life;
+ for(let k=0;k<10&&s.phase!=='attack';k++)both(s); E.attack(s,0,[ninja.id]);
+ for(let k=0;k<20&&!(s.phase==='main2'&&!s.stack.length&&!s.pending);k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(s.players[1].life,17);assert.equal(x.life,life+2);assert.ok(!ninja.tapped);
+}
 console.log('deck-lab standard batch ok');

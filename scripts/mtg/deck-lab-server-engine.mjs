@@ -3663,6 +3663,7 @@ export function createDeckLabServerEngine(){
   }
   const a=abilityLine(text);
   if(a)return {abilities:[a],triggers:[]};
+  {const any=/^Whenever CARDNAME deals combat damage, (.+)$/.exec(text),r=any&&effects(any[1]);if(r&&!r.target)return {abilities:[],triggers:[{...r,text,on:'combat damage any'}]};}
   const m=/^When(?:ever)? CARDNAME (attacks|dies|becomes tapped|deals combat damage to a player), (.+)$/.exec(text);
   const r=m&&effects(m[2]);
   return r?{abilities:[],triggers:[{...r,text,on:m[1]}]}:null;
@@ -4641,6 +4642,9 @@ export function createDeckLabServerEngine(){
   // Doc Ock's Tentacles (2026-12-23): "Whenever a creature you control with mana value 5 or greater enters, you may attach this Equipment to it."
   if(m=/^Whenever a creature you control with mana value (\d+) or greater enters, you may attach (?:CARDNAME|this Equipment) to it\.$/.exec(line))
    return hook({on:'compareArrival',test:'attachSelf',minMv:Number(m[1]),text:line});
+  // Quintessential Katana: "Whenever a Ninja you control enters, you may attach this Equipment to it."
+  if(m=/^Whenever an? ([A-Z][a-z]+) you control enters, you may attach (?:CARDNAME|this Equipment) to it\.$/.exec(line))
+   return hook({on:'compareArrival',test:'attachSelf',sub:m[1],text:line});
   if(m=/^Whenever a creature you control enters, draw a card if its power is (\d+) or greater\. Otherwise, put (one|two|three|\d+) \+1\/\+1 counters? on it\.$/.exec(line))
    return hook({on:'compareArrival',test:'draw',threshold:Number(m[1]),n:num(m[2]),text:line});
   if(/^Whenever another creature you control enters, put a \+1\/\+1 counter on that creature if its power is less than CARDNAME['’]s power\. Otherwise, put a \+1\/\+1 counter on CARDNAME\.$/.test(line))
@@ -4924,6 +4928,8 @@ export function createDeckLabServerEngine(){
   // Spider-Slayer: "Whenever CARDNAME deals damage to a Spider, destroy that creature." (2026-12-23)
   if(m=/^Whenever CARDNAME deals (combat )?damage to an? ((?!Player\b|Opponent\b)[A-Z][a-z]+), destroy that creature\.$/.exec(line))
    return hook({on:'dealtDamage',combat:!!m[1],kind:'a creature',sub:m[2],r:{target:null,effects:[{t:'destroy',eventSubject:true,eventAmount:false}],text:line}});
+  // Quintessential Katana's grant (2026-12-23): "Whenever CARDNAME deals combat damage, untap it and you gain 2 life."
+  if(m=/^Whenever CARDNAME deals combat damage, (.+)$/.exec(line)){const r=eventEffects(m[1],false);if(r&&!r.target)return hook({on:'dealtDamage',combat:true,kind:'any',r:{...r,text:line}});}
   if(m=/^Whenever CARDNAME deals (combat )?damage to (a creature|a player|an opponent), (.+)$/.exec(line)){
    const r=eventEffects(m[3].replace(/^that player /i,'That player ').replace(m[2]==='a creature'?/^$/:/ counters on it\.$/,' counters on CARDNAME.'),m[2]==='a creature');
    if(r)return hook({on:'dealtDamage',combat:!!m[1],kind:m[2],r:{...r,text:line}});
@@ -9573,10 +9579,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      damageTrigger(s,q,f,'opp-noncombat-'+i,n,h.r,null,h.batch?null:seat);}
   if(c){
    const prof=support(c),seat=s.players.indexOf(target);
+   // Granted "Whenever this creature deals combat damage, …" (Quintessential Katana). (2026-12-23)
+   if(combat&&n>0)for(const [i,r] of backupTriggers(c,'combat damage any').entries())damageTrigger(s,p,c,'granted-combat-'+i,n,r,null,null);
    if(seat>=0)for(const h of prof.hooks||[])if(h.on==='damageToPlayer'&&(!h.opponent||p!==seat)&&(!h.combat||combat))
     (s.tapTriggers||=[]).push({p,source:c,r:{...h.r,thatPlayer:seat}});
    for(const [i,h] of (prof.hooks||[]).entries())if(h.on==='dealtDamage'&&(!h.combat||combat)&&
-    (h.kind==='a creature'?target.id&&isCreature(target)&&(!h.sub||subtype(target,h.sub)):seat>=0&&(h.kind!=='an opponent'||p!==seat)))
+    (h.kind==='any'?true:h.kind==='a creature'?target.id&&isCreature(target)&&(!h.sub||subtype(target,h.sub)):seat>=0&&(h.kind!=='an opponent'||p!==seat)))
      damageTrigger(s,p,c,'dealt-'+i,n,h.r,h.kind==='a creature'?target:null,seat<0?null:seat);
    if(prof.damageLife||has(c,'damage-gain'))damageTrigger(s,p,c,'gain',n);
    for(const [seat,x] of s.players.entries())for(const aura of x.field)
@@ -14478,7 +14486,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   statics(s);
   const entrant=statWitness(c);
   for(const {f,h} of comparisons){
-   if(h.other&&c===f||h.color&&!colorsOf(c).includes(h.color)||h.minMv!=null&&evidenceManaValue(c)<h.minMv)continue;
+   if(h.other&&c===f||h.color&&!colorsOf(c).includes(h.color)||h.minMv!=null&&evidenceManaValue(c)<h.minMv||h.sub&&!subtype(c,h.sub))continue;
    const watcher=statWitness(f);
    if(h.test==='greater'&&!higherArrivalStats(entrant,watcher,h.toughness))continue;
    queueRulesTrigger(s,p,f,{text:h.text,effects:[{...h,t:'compareArrival',entrant,watcher}]});
