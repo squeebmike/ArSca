@@ -4578,4 +4578,15 @@ for(const delirium of [false,true]){
  for(let i=0;i<4&&s.stack.length;i++)both(s);
  assert.equal(x.life,21);assert.ok(s.players[1].hand.includes(theirs));
 }
+// Dwarven Mauler: equip abilities that target it cost {2} less. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,forest);
+ const mauler=put(s,0,creature('Dwarven Mauler','{R}',1,1,'Equip abilities you activate that target CARDNAME cost {2} less to activate.','Creature — Dwarf Warrior'));
+ const other=put(s,0,creature('Plain Bear','{2}',2,2,''));
+ const sword=put(s,0,{name:'Test Blade',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +2/+0.\nEquip {3}'});
+ assert.throws(()=>E.activate(s,0,sword.id,0,other.id));
+ E.activate(s,0,sword.id,0,mauler.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(sword.attachedTo,mauler.id);E.check(s);assert.equal(E.pw(mauler),3);
+}
 console.log('deck-lab standard batch ok');
