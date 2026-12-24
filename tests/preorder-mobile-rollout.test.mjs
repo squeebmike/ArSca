@@ -10,8 +10,9 @@ let src='https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@old/preorders-loader.
 const el={getAttribute(){return src;},setAttribute(name,value){assert.equal(name,'src');src=value;}};
 handlers.get('script[src]').element(el);
 assert.equal(src,'https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@76452f8/preorders-loader.js');
-src='https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@old/wo-ui.js';handlers.get('script[src]').element(el);assert.match(src,/@76452f8\/wo-ui\.js$/);
+src='https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@old/wo-ui.js';handlers.get('script[src]').element(el);assert.match(src,/@3384d3e8b80da9656aa1603a8225032313e6fb79\/wo-ui\.js$/);
 src='https://example.com/preorders-loader.js';handlers.get('script[src]').element(el);assert.equal(src,'https://example.com/preorders-loader.js');
+src='https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@future-release/wo-ui.js';handlers.get('script[src]').element(el);assert.match(src,/@future-release\/wo-ui\.js$/);
 handlers.clear();
 injectComicSearch(response,new Request('https://www.themanapocket.com/books'));
 assert.equal(handlers.has('script[src]'),false);

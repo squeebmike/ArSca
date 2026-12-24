@@ -101,7 +101,8 @@ export function injectComicSearch(response, request) {
   const rewriter=new HTMLRewriter();
   if(path === '/preorders') rewriter.on('script[src]', { element(el) {
     const src=el.getAttribute('src') || '';
-    if(/^https:\/\/cdn\.jsdelivr\.net\/gh\/squeebmike\/wo-scripts@[^/]+\/(?:preorders(?:-loader)?|wo-ui)\.js(?:\?.*)?$/.test(src)) el.setAttribute('src',src.replace(/wo-scripts@[^/]+\//,'wo-scripts@76452f8/'));
+    if(/^https:\/\/cdn\.jsdelivr\.net\/gh\/squeebmike\/wo-scripts@[^/]+\/preorders(?:-loader)?\.js(?:\?.*)?$/.test(src)) el.setAttribute('src',src.replace(/wo-scripts@[^/]+\//,'wo-scripts@76452f8/'));
+    if(/^https:\/\/cdn\.jsdelivr\.net\/gh\/squeebmike\/wo-scripts@(?:old|9111f30|cce8b1d|0734020|b19809a|77a76cd|76452f8|96a1371)\/wo-ui\.js(?:\?.*)?$/.test(src)) el.setAttribute('src',src.replace(/wo-scripts@[^/]+\//,'wo-scripts@3384d3e8b80da9656aa1603a8225032313e6fb79/'));
   } });
   return rewriter.on('body', { element(el) { el.append('<script defer src="/comics/search.js"></script>', { html: true }); } }).transform(response);
 }
