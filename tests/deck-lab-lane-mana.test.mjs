@@ -585,4 +585,81 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const ex=put(t,0,creature('Exiled','{1}{G}',2,2,'','Creature — Bear'),'exile'),hd=put(t,0,creature('Held','{1}{G}',2,2,'','Creature — Bear'),'hand');
  assert(E.payment(z,'{U}{G}{for:'+ex.id+'}'));assert(!E.payment(z,'{G}{for:'+hd.id+'}'));
 }
+// --- Batch 17 ---
+// Essence Anchor: the token ability needs your turn and a card having left your graveyard.
+{
+ const s=table(),x=s.players[0];const an=put(s,0,{name:'Essence Anchor',type_line:'Artifact',mana_cost:'{2}{U}',oracle_text:'At the beginning of your upkeep, surveil 1.\n{T}: Create a 2/2 black Zombie Druid creature token. Activate only during your turn and only if a card left your graveyard this turn.'});
+ assert.throws(()=>E.activate(s,0,an.id,0));x.graveLeftTurn=s.turn;E.activate(s,0,an.id,0);while(s.stack.length)both(s);assert(x.field.some(c=>/^Zombie Druid/.test(c.name)));
+}
+// Hexhaven Dueling Arena: only a creature that attacked this turn can be made prepared.
+{
+ const s=table();for(let i=0;i<2;i++)put(s,0,forest);const ar=put(s,0,{name:'Hexhaven Dueling Arena',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{2}, {T}: Target creature that attacked this turn becomes prepared. Activate only as a sorcery.'});
+ const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf')),b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'field',{attackedTurn:s.turn});
+ assert.deepEqual(E.support(ar).abilities.find(x=>x.cost==='{2}').target,'perm-filter:{"event":"attacked","parts":[{"type":"creature"}]}');
+ assert(E.check&&true);assert.throws(()=>E.activate(s,0,ar.id,E.support(ar).abilities.findIndex(x=>x.cost==='{2}'),a.id));
+}
+// Realm of Koh: the Spirit token can't block and only Spirits can block it.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:''});
+ const rk=put(s,0,{name:'Realm of Koh',type_line:'Land',mana_cost:'',oracle_text:"This land enters tapped unless you control a basic land.\n{T}: Add {B}.\n{3}{B}, {T}: Create a 1/1 colorless Spirit creature token with \"This token can't block or be blocked by non-Spirit creatures.\""});
+ E.activate(s,0,rk.id,ab(rk,/Spirit/));while(s.stack.length)both(s);const sp=x.field.find(c=>/^Spirit/.test(c.name));assert(sp);assert(E.has(sp,'cant-block'));
+}
+// Pyromancer's Goggles: its red mana on a red instant copies the spell.
+{
+ const s=table(),y=s.players[1];put(s,0,{name:"Pyromancer's Goggles",type_line:'Legendary Artifact',mana_cost:'{5}',oracle_text:'{T}: Add {R}. When that mana is spent to cast a red instant or sorcery spell, copy that spell and you may choose new targets for the copy.'});
+ const bolt=put(s,0,{name:'Jolt',type_line:'Instant',mana_cost:'{R}',colors:['R'],oracle_text:'Jolt deals 2 damage to target player.'},'hand');
+ E.cast(s,0,bolt.id,'player1');for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes('player1')?'player1':s.pending.ids[0]);else both(s);}assert.equal(y.life,16);
+}
+// Restless Spire: the granted first strike only counts on your turn. Cloudspire Skycycle: counters on other Vehicles/creatures.
+{
+ const p=E.support({name:'Restless Spire',type_line:'Land',mana_cost:'',oracle_text:'This land enters tapped.\n{T}: Add {U} or {R}.\n{U}{R}: Until end of turn, this land becomes a 2/1 blue and red Elemental creature with "During your turn, this creature has first strike." It\'s still a land.\nWhenever this land attacks, scry 1.'});
+ const an=p.abilities.flatMap(a=>a.effects).find(e=>e.t==='animateLand');assert(an.onlyOwn&&an.kw.includes('first strike'));
+ const s=table();for(let i=0;i<3;i++)put(s,0,mountain);put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:''});const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));
+ const cy=put(s,0,{name:'Cloudspire Skycycle',type_line:'Artifact — Vehicle',mana_cost:'{2}{R}{W}',power:'2',toughness:'3',oracle_text:'Flying\nWhen this Vehicle enters, distribute two +1/+1 counters among one or two other target Vehicles and/or creatures you control.\nCrew 1'},'hand');
+ E.cast(s,0,cy.id);for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target'){assert(!s.pending.ids.includes(cy.id));E.targetDone(s,0,a.id);}else both(s);}
+ assert.equal(a.counters?.['+1/+1'],2);
+}
+// Blitzball: draws two only after a legendary creature dealt combat damage to an opponent.
+{
+ const s=table(),x=s.players[0];const bz=put(s,0,{name:'Blitzball',type_line:'Artifact',mana_cost:'{3}',oracle_text:'{T}: Add one mana of any color.\nGOOOOAAAALLL! — {T}, Sacrifice this artifact: Draw two cards. Activate only if an opponent was dealt combat damage by a legendary creature this turn.'});
+ const i=ab(bz,/Draw two/);assert.throws(()=>E.activate(s,0,bz.id,i));
+ const lg=put(s,0,creature('Hero','{1}{R}',3,3,'','Legendary Creature — Human'));fight(s,[lg.id]);while(s.stack.length)both(s);
+ assert(s.players[1].legendHitTurn===s.turn);const h=x.hand.length;E.activate(s,0,bz.id,i);while(s.stack.length)both(s);assert.equal(x.hand.length,h+2);
+}
+// --- Batch 18 ---
+// Orcrist, Goblin-cleaver: a hit makes a Treasure for each creature of your most common type.
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Gob','{R}',2,2,'','Creature — Goblin'));put(s,0,creature('Gob2','{R}',1,1,'','Creature — Goblin'),'field',{tapped:true});put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'field',{tapped:true});
+ put(s,0,{name:'Orcrist, Goblin-cleaver',type_line:'Legendary Artifact — Equipment',mana_cost:'{3}',oracle_text:'Equipped creature gets +2/+2 and has trample.\nWhenever equipped creature deals combat damage to a player, choose a creature type. Create a Treasure token for each creature you control of that type.\nEquip {3}'},'field',{attachedTo:a.id});
+ fight(s,[a.id]);while(s.stack.length)both(s);assert.equal(x.field.filter(c=>/Treasure/.test(c.name)).length,2);
+}
+// Cavernous Maw: animates only with three other Caves on the battlefield or in the graveyard.
+{
+ const s=table(),x=s.players[0];const cave=n=>({name:n,type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {C}.'});for(let i=0;i<2;i++)put(s,0,forest);
+ const maw=put(s,0,{name:'Cavernous Maw',type_line:'Land — Cave',mana_cost:'',oracle_text:"{T}: Add {C}.\n{2}: This land becomes a 3/3 Elemental creature until end of turn. It's still a Cave land. Activate only if the number of other Caves you control plus the number of Cave cards in your graveyard is three or greater."});
+ const i=ab(maw,/3\/3/);put(s,0,cave('C1'));put(s,0,cave('C2'),'graveyard');assert.throws(()=>E.activate(s,0,maw.id,i));
+ put(s,0,cave('C3'),'graveyard');E.activate(s,0,maw.id,i);while(s.stack.length)both(s);assert.equal(E.pw(maw),3);
+}
+// Seven of Nine: the activated ability sets a lasting 7/9 base.
+{
+ const s=table();for(let i=0;i<7;i++)put(s,0,{name:'Isle '+i,type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {U}.'});
+ const sv=put(s,0,creature('Seven of Nine, Unassimilated','{1}{U}',1,1,"At the beginning of your first main phase, draw a card. Then discard a card unless you control five or more differently named lands.\n{6}{U}: CARDNAME's base power and toughness become 7/9. Activate only if you control seven or more differently named lands.",'Legendary Artifact Creature — Human Officer'));
+ E.activate(s,0,sv.id,0);while(s.stack.length)both(s);assert.equal(E.pw(sv),7);toUpkeep(s,1);assert.equal(E.pw(sv),7);
+}
+// Monoist Circuit-Feeder: +X/+0 and -0/-X where X counts your artifacts.
+{
+ const s=table(),y=s.players[1];for(let i=0;i<6;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:''});put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf')),foe=put(s,1,creature('Ogre','{2}{R}',3,2,'','Creature — Ogre'));
+ const m=put(s,0,creature('Monoist Circuit-Feeder','{4}{B}{B}',4,3,'Flying\nWhen this creature enters, until end of turn, target creature you control gets +X/+0 and target creature an opponent controls gets -0/-X, where X is the number of artifacts you control.','Artifact Creature — Nautilus'),'hand');
+ E.cast(s,0,m.id);for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(foe.id)?foe.id:a.id);else both(s);}
+ assert.equal(E.pw(a),4);assert(!y.field.includes(foe));
+}
+// Embermouth Sentinel: with a Dragon, the basic land comes in tapped instead of going on top.
+{
+ const s=table(),x=s.players[0];put(s,0,creature('Wyrm','{4}{R}',4,4,'','Creature — Dragon'));put(s,0,forest);put(s,0,forest);
+ x.library=[{...E.clone(forest),id:'lib-f',owner:0},...x.library];
+ const em=put(s,0,creature('Embermouth Sentinel','{2}',2,1,'When this creature enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top. If you control a Dragon, put that card onto the battlefield tapped instead.','Artifact Creature — Chimera'),'hand');
+ const before=x.field.filter(c=>E.isLand(c)).length;E.cast(s,0,em.id);for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ assert.equal(x.field.filter(c=>E.isLand(c)).length,before+1);
+}
 console.log('deck-lab lane mana ok');
