@@ -4725,4 +4725,15 @@ for(const delirium of [false,true]){
  for(let k=0;k<200&&!(s.turn===2&&/main/.test(s.phase)&&!s.stack.length&&!s.pending);k++){if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);}
  assert.equal(s.active,1);assert.equal(y.library.length,lib-2);
 }
+// Veteran Survivor: +3/+3 and hexproof with three or more cards exiled with it. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ const vet=put(s,0,creature('Veteran Survivor','{W}',2,1,'Survival — At the beginning of your second main phase, if CARDNAME is tapped, exile up to one target card from a graveyard.\nAs long as there are three or more cards exiled with CARDNAME, CARDNAME gets +3/+3 and has hexproof.','Creature — Human Survivor'));
+ const tag={id:vet.id,entry:vet.entrySerial};
+ for(let i=0;i<2;i++)put(s,1,forest,'exile',{exiledWithSource:tag});
+ put(s,1,forest,'exile');
+ E.check(s);assert.equal(E.pw(vet),2);assert.ok(!E.has(vet,'hexproof'));
+ put(s,1,forest,'exile',{exiledWithSource:tag});
+ E.check(s);assert.equal(E.pw(vet),5);assert.ok(E.has(vet,'hexproof'));
+}
 console.log('deck-lab standard batch ok');

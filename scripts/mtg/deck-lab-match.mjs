@@ -3887,6 +3887,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^CARDNAME['’]s power is (\d+) or greater$/i.exec(text))return {kind:'sourcePower',n:Number(m[1])};
   if(/^you(?:['’]ve)? committed a crime this turn$/i.test(text))return {kind:'crime'};
+  // Veteran Survivor (2026-12-23).
+  {const ew=/^there are (two|three|four|five|\d+) or more cards exiled with CARDNAME$/i.exec(text);if(ew)return {kind:'exiledWithSelf',n:num(ew[1])};}
   // Rampaging Soulrager (2026-12-23).
   {const ud=/^there are (two|three|four|\d+) or more unlocked doors among Rooms you control$/i.exec(text);if(ud)return {kind:'unlockedDoors',n:num(ud[1])};}
   // Hundred-Battle Veteran (2026-12-23).
@@ -13018,7 +13020,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
       log(s,g.c.name+' goes to the '+e.to+' of its owner’s library.');}
      }
      else{
-      g.x.exile.push(g.c);log(s,g.c.name+' is exiled from the graveyard.');
+      g.x.exile.push(g.c);if(source?.id)g.c.exiledWithSource={id:source.id,entry:source.entrySerial};log(s,g.c.name+' is exiled from the graveyard.');
       if(e.creatureReward&&cardMatchesSpec(g.c,cardSpec('creature card'))){
        apply(s,p,source,[...e.creatureReward,...list.slice(i+1)],allTargets);return;
       }
@@ -14331,6 +14333,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'attackCount': return x.attackTurn===s.turn&&x.attackCount>=cond.n;
    case 'typedControl': return x.field.filter(c=>(!cond.other||c!==source)&&cond.types.some(t=>t==='legendary creature'?isCreature(c)&&/\bLegendary\b/.test(c.type_line||''):t==='basic land'?isLand(c)&&/\bBasic\b/.test(c.type_line||''):permIs(c,[t]))).length>=cond.n;
    case 'crime': return x.crimeTurn===s.turn;
+   case 'exiledWithSelf': return !!source&&s.players.reduce((n,y)=>n+y.exile.filter(c=>c.exiledWithSource?.id===source.id&&c.exiledWithSource.entry===source.entrySerial).length,0)>=cond.n;
    case 'unlockedDoors': return countOf(s,x,{measure:'unlocked-doors'},source)>=cond.n;
    case 'counterKinds': return new Set(x.field.filter(isCreature).flatMap(f=>Object.entries(f.counters||{}).filter(([,v])=>v>0).map(([k])=>k))).size>=cond.n;
    case 'scried': return x.scryTurn===s.turn;
