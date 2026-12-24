@@ -5405,4 +5405,54 @@ for(const glimmer of [true,false]){
  const s=table(),x=s.players[0];const h=put(s,0,creature('Childhood Horror','{3}{B}',2,2,"Flying\nThreshold — As long as there are seven or more cards in your graveyard, this creature gets +2/+2 and can't block.",'Creature — Horror'));
  const self=E.support(h).self;assert.equal(self.gy,7);assert.equal(self.p,2);assert.ok(self.kw.includes('cant-block'));
 }
+// Cross-format batch 3 (2026-12-24).
+// Counter and exile (Dissipate-style), with a trailing line (No Escape).
+{
+ const ne={name:'No Escape',type_line:'Instant',mana_cost:'{2}{U}',oracle_text:"Counter target creature or planeswalker spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.\nScry 1."};
+ const fx=E.support(ne).effects;assert.equal(fx[0].t,'counter');assert.equal(fx[0].exile,true);assert.equal(fx[1].t,'scry');
+}
+// "You may gain N life" and "you may have target opponent discard a card" resolve as the upside.
+{
+ const att=creature("Soul's Attendant",'{W}',1,1,'Whenever another creature enters, you may gain 1 life.','Creature — Human Cleric');
+ assert.notEqual(E.support(att).kind,'manual');
+ const dragon=creature('Ebon Dragon','{5}{B}{B}',5,4,'Flying\nWhen this creature enters, you may have target opponent discard a card.','Creature — Dragon');
+ assert.notEqual(E.support(dragon).kind,'manual');
+}
+// Tap or untap target artifact, creature, or land (Twiddle).
+{
+ const s=table();put(s,0,forest);const bear=put(s,1,creature('Bear','{1}{G}',2,2));
+ const tw=put(s,0,{name:'Twiddle',type_line:'Instant',mana_cost:'{G}',oracle_text:'You may tap or untap target artifact, creature, or land.'},'hand');
+ E.cast(s,0,tw.id,bear.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,['tap']);else both(s);}
+ assert.equal(bear.tapped,true);
+}
+// Becomes blocked: defending player discards (Alley Grifters).
+{
+ const s=table(),y=s.players[1];const g=put(s,0,creature('Alley Grifters','{1}{B}{B}',2,2,'Whenever this creature becomes blocked, defending player discards a card.','Creature — Human Mercenary'));
+ const wall=put(s,1,creature('Wall','{1}',0,4));put(s,1,forest,'hand');put(s,1,forest,'hand');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[g.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[g.id]:[wall.id]});for(let k=0;k<10&&(s.stack.length||s.trigQueue?.length||s.pending);k++){if(s.pending)E.lookDone(s,1,[y.hand[0].id]);else both(s);}
+ assert.equal(y.hand.length,1);
+}
+// Blocking freezes the attacker (Wall of Frost).
+{
+ const s=table();const a=put(s,0,creature('Raider','{1}{R}',2,2));
+ const wall=put(s,1,creature('Wall of Frost','{1}{U}{U}',0,7,"Defender\nWhenever this creature blocks a creature, that creature doesn't untap during its controller's next untap step.",'Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[wall.id]});while(s.stack.length||s.trigQueue?.length)both(s);assert.equal(a.frozen,true);
+}
+// When you cast a creature spell, sacrifice this (Skittering Horror).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);
+ const h=put(s,0,creature('Skittering Horror','{2}{B}',4,3,'When you cast a creature spell, sacrifice this creature.','Creature — Horror'));
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand');E.cast(s,0,bear.id);while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.ok(!x.field.includes(h));assert.ok(x.field.includes(bear));
+}
+// If this would die, exile it instead (Gloomshrieker).
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);
+ const g=put(s,0,creature('Gloomshrieker','{1}{B}{G}',2,1,'If this creature would die, exile it instead.','Creature — Cat Beast'));
+ const shock=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,shock.id,g.id);while(s.stack.length)both(s);
+ assert.ok(x.exile.some(c=>c.id===g.id));assert.ok(!x.graveyard.some(c=>c.id===g.id));
+}
 console.log('deck-lab standard batch ok');
