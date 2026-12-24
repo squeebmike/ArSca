@@ -4887,4 +4887,17 @@ for(const glimmer of [true,false]){
  E.activate(s,0,ufo.id,idx);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(E.pw(ufo),3);assert.equal(E.tg(ufo),4);
 }
+// Doc Ock's Tentacles: attaches to a creature with mana value 5+ that enters under your control. (2026-12-23)
+{
+ const s=table();
+ const eq=put(s,0,{name:"Doc Ock's Tentacles",type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Whenever a creature you control with mana value 5 or greater enters, you may attach this Equipment to it.\nEquipped creature gets +4/+4.\nEquip {5}'});
+ for(let i=0;i<5;i++)put(s,0,forest);
+ const small=put(s,0,creature('Small','{1}{G}',2,2,''),'hand');
+ E.cast(s,0,small.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(!eq.attachedTo);
+ for(let i=0;i<5;i++)put(s,0,forest);
+ const big=put(s,0,{...creature('Big','{4}{G}',5,5,''),cmc:5},'hand');
+ E.cast(s,0,big.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(eq.attachedTo,big.id);E.check(s);assert.equal(E.pw(big),9);
+}
 console.log('deck-lab standard batch ok');

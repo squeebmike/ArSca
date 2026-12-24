@@ -4638,6 +4638,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^Whenever (another|a) creature you control enters, if (?:it has greater power( or toughness)? than CARDNAME|its power is greater than CARDNAME['’]s power( or its toughness is greater than CARDNAME['’]s toughness)?), put a \+1\/\+1 counter on CARDNAME( and investigate)?\.$/.exec(line))
    return hook({on:'compareArrival',other:m[1]==='another',test:'greater',toughness:!!(m[2]||m[3]),clue:!!m[4],text:line});
+  // Doc Ock's Tentacles (2026-12-23): "Whenever a creature you control with mana value 5 or greater enters, you may attach this Equipment to it."
+  if(m=/^Whenever a creature you control with mana value (\d+) or greater enters, you may attach (?:CARDNAME|this Equipment) to it\.$/.exec(line))
+   return hook({on:'compareArrival',test:'attachSelf',minMv:Number(m[1]),text:line});
   if(m=/^Whenever a creature you control enters, draw a card if its power is (\d+) or greater\. Otherwise, put (one|two|three|\d+) \+1\/\+1 counters? on it\.$/.exec(line))
    return hook({on:'compareArrival',test:'draw',threshold:Number(m[1]),n:num(m[2]),text:line});
   if(/^Whenever another creature you control enters, put a \+1\/\+1 counter on that creature if its power is less than CARDNAME['’]s power\. Otherwise, put a \+1\/\+1 counter on CARDNAME\.$/.test(line))
@@ -12741,6 +12744,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='compareArrival'){
     const card=witnessPermanent(s,e.entrant),watcher=witnessPermanent(s,e.watcher);
+    if(e.test==='attachSelf'){if(card&&watcher&&isCreature(card)&&s.players[p].field.includes(card)){watcher.attachedTo=card.id;log(s,watcher.name+' is attached to '+card.name+'.');}continue;}
     const entrant=witnessStats(s,e.entrant),self=witnessStats(s,e.watcher);
     if(e.test==='greater'){
      if(higherArrivalStats(entrant,self,e.toughness)){
@@ -14474,7 +14478,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   statics(s);
   const entrant=statWitness(c);
   for(const {f,h} of comparisons){
-   if(h.other&&c===f||h.color&&!colorsOf(c).includes(h.color))continue;
+   if(h.other&&c===f||h.color&&!colorsOf(c).includes(h.color)||h.minMv!=null&&evidenceManaValue(c)<h.minMv)continue;
    const watcher=statWitness(f);
    if(h.test==='greater'&&!higherArrivalStats(entrant,watcher,h.toughness))continue;
    queueRulesTrigger(s,p,f,{text:h.text,effects:[{...h,t:'compareArrival',entrant,watcher}]});
