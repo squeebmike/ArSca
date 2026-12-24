@@ -471,7 +471,7 @@ export function createDeckLabServerEngine(){
   if(m=/^add (two|three|four|five|six|\d+) mana in any combination of \{([WUBRGC])\} and\/or \{([WUBRGC])\}$/i.exec(t))return {e:{t:'addMana',units:[[m[2],m[3]]],n:num(m[1])}};
   if(m=/^add (two|three|four|five|six|\d+) mana in any combination of colors$/i.exec(t))
    return {e:{t:'addMana',units:Array.from({length:num(m[1])},()=>[...ANY_COLOR])}};
-  if(m=/^add \{([WUBRGC])\} for each (basic Swamp|Swamp|creature|artifact|land) you control$/i.exec(t))return {e:{t:'addCount',color:m[1].toUpperCase(),type:m[2]}};
+  if(m=/^add \{([WUBRGC])\} for each (basic Swamp|Swamp|creature|artifact|enchantment|land) you control$/i.exec(t))return {e:{t:'addCount',color:m[1].toUpperCase(),type:m[2]}};
   if(/^choose a color\. add an amount of mana of that color equal to your devotion to that color$/i.test(t))return {e:{t:'addCount',devotion:true}};
   if(m=/^add ((?:\{[WUBRGC]\})+)$/i.exec(t))return {e:{t:'addMana',units:[...m[1].matchAll(/\{([WUBRGC])\}/g)].map(x=>[x[1]])}};
   if(m=/^add (\{[WUBRGC]\})(?:, (\{[WUBRGC]\}),)? or (\{[WUBRGC]\})$/i.exec(t))
@@ -3748,6 +3748,10 @@ export function createDeckLabServerEngine(){
   // True-Faith Censer / Serra's Boon / Twisted Embrace: bonuses that depend on what the attached permanent is. (lane mana)
   if(m=/^As long as (?:equipped|enchanted) (?:creature|permanent) is an? ([A-Z][a-z]+|creature), it gets an additional ([+-]\d+)\/([+-]\d+)\.$/.exec(line)||/^As long as enchanted permanent is a (creature), it gets ([+-]\d+)\/([+-]\d+)\.$/.exec(line))
    return {p:0,q:0,kw:[],condBonus:[{cond:m[1]==='creature'?{kind:'attachedIs',creature:true}:{kind:'attachedIs',sub:m[1]},p:Number(m[2]),q:Number(m[3]),kw:[]}]};
+  if(m=/^Enchanted creature gets ([+-]\d+)\/([+-]\d+) as long as it['’]s an? ([A-Z][a-z]+)\. Otherwise, it gets ([+-]\d+)\/([+-]\d+)\.$/.exec(line))
+   return {p:0,q:0,kw:[],condBonus:[{cond:{kind:'attachedIs',sub:m[3]},p:Number(m[1]),q:Number(m[2]),kw:[]},{cond:{kind:'attachedIs',sub:m[3],not:true},p:Number(m[4]),q:Number(m[5]),kw:[]}]};
+  if(m=/^As long as enchanted permanent is a creature, it gets ([+-]\d+)\/([+-]\d+) and has ([a-z ,]+)\.$/.exec(line)){const kw=kwList(m[3]);if(kw)return {p:0,q:0,kw:[],condBonus:[{cond:{kind:'attachedIs',creature:true},p:Number(m[1]),q:Number(m[2]),kw}]};}
+  if(m=/^As long as equipped creature is an? ([A-Z][a-z]+)(?: or an? ([A-Z][a-z]+))?, it has ([a-z ,]+)\.$/.exec(line)){const kw=kwList(m[3]);if(kw)return {p:0,q:0,kw:[],condBonus:[{cond:{kind:'attachedIs',subs:[m[1],m[2]].filter(Boolean)},p:0,q:0,kw}]};}
   if(m=/^Enchanted creature gets ([+-]\d+)\/([+-]\d+) as long as it['’]s (white|blue|black|red|green)\. Otherwise, it gets ([+-]\d+)\/([+-]\d+)\.$/.exec(line)){
    const color=COLOR_OF[m[3]];return {p:0,q:0,kw:[],condBonus:[{cond:{kind:'attachedIs',color},p:Number(m[1]),q:Number(m[2]),kw:[]},{cond:{kind:'attachedIs',color,not:true},p:Number(m[4]),q:Number(m[5]),kw:[]}]};}
   // Air Bladder, Gauntlets of Light, Flickering Ward. (lane mana)
@@ -3811,7 +3815,11 @@ export function createDeckLabServerEngine(){
    return {p:Number(m[1]||0),q:Number(m[2]||0),kw:[],goad:true};
   if(m=/^Equipped creature(?: gets ([+-]\d+)\/([+-]\d+) and)? is (?:all|every) creature types?\.$/.exec(line))
    return {p:Number(m[1]||0),q:Number(m[2]||0),kw:[],allTypes:true};
+  // Arachnoform: "Enchanted creature gets +2/+2, has reach, and is every creature type." (lane mana)
+  if(m=/^(?:Enchanted|Equipped) creature gets ([+-]\d+)\/([+-]\d+), has ([a-z ]+), and is (?:all|every) creature types?\.$/.exec(line)){const kw=kwList(m[3]);if(kw)return {p:Number(m[1]),q:Number(m[2]),kw,allTypes:true};}
   if(m=/^Equipped creature gets ([+-]\d+)\/([+-]\d+) and loses (flying|trample|haste)\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:[],lose:[m[3]]};
+  // Sky Tether: "Enchanted creature has defender and loses flying." (lane mana)
+  if(m=/^Enchanted creature has (defender) and loses (flying)\.$/.exec(line))return {p:0,q:0,kw:[m[1]],lose:[m[2]]};
   if(m=/^As long as equipped creature is legendary, it has (.+)\.$/.exec(line)){const kw=kwList(m[1]);return kw?{p:0,q:0,kw:[],legKw:kw}:null;}
   if(m=/^Equipped creature gets ([+-]\d+)\/([+-]\d+) and has protection from each color that['’]s not in your commander['’]s color identity\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:[],proOut:true};
   if(/^All creatures able to block (?:enchanted|equipped) creature do so\.$/.test(line))return {p:0,q:0,kw:['lure']};
@@ -6792,7 +6800,7 @@ export function createDeckLabServerEngine(){
    for(const sub of ['Plains','Island','Swamp','Mountain','Forest'])if(new RegExp('\\b'+sub+'\\b').test(type.split('—')[1]||''))colors.add(basics[sub]);
    for(const line of lines){let m;
     const mana=manaLine(line);if(mana){mana.forEach(x=>colors.add(x));continue;}
-    if(m=/^\{T\}: Add \{([WUBRGC])\} for each (creature|artifact|land|basic Swamp|Swamp|Plains|Island|Mountain|Forest) you control\.$/.exec(line)){
+    if(m=/^\{T\}: Add \{([WUBRGC])\} for each (creature|artifact|enchantment|land|basic Swamp|Swamp|Plains|Island|Mountain|Forest) you control\.$/.exec(line)){
      extra.countMana={color:m[1],type:m[2]};colors.add(m[1]);continue;
     }
     if(m=/^\{T\}: Add \{C\}\. If you control an Urza['’]s ([A-Z][A-Za-z-]+) and an Urza['’]s ([A-Z][A-Za-z-]+), add ((?:\{C\}){2,3}) instead\.$/.exec(line)){
@@ -14510,7 +14518,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function meetsCondition(s,p,source,cond,cast,that=s.thatPlayer){
   const x=s.players[p];
   switch(cond.kind){
-   case 'attachedIs':{const h=source?.attachedTo&&onField(s,source.attachedTo);const ok=!!h&&(cond.sub?subtype(h,cond.sub):cond.color?colorsOf(h).includes(cond.color):isCreature(h));return cond.not?!!h&&!ok:ok;}
+   case 'attachedIs':{const h=source?.attachedTo&&onField(s,source.attachedTo);const ok=!!h&&(cond.subs?cond.subs.some(t=>subtype(h,t)):cond.sub?subtype(h,cond.sub):cond.color?colorsOf(h).includes(cond.color):isCreature(h));return cond.not?!!h&&!ok:ok;}
    case 'logical': return cond.op==='and'?meetsCondition(s,p,source,cond.left,cast)&&meetsCondition(s,p,source,cond.right,cast):
     meetsCondition(s,p,source,cond.left,cast)||meetsCondition(s,p,source,cond.right,cast);
    case 'greatestCreaturePower': {

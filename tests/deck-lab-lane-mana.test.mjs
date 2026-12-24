@@ -219,4 +219,27 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  const choke={name:'Choke',type_line:'Enchantment',mana_cost:'{2}{G}',oracle_text:"Islands don't untap during their controllers' untap steps."};auto(choke);put(s,0,choke);
  toUpkeep(s,1);assert.equal(i.tapped,true);assert.equal(f.tapped,false);
 }
+// --- Batch 5: more attached bonuses and Serra's Sanctum ---
+{
+ const s=table();const pirate=put(s,0,creature('Corsair','{U}',1,1,'','Creature — Human Pirate'));const elf=put(s,0,creature('Elf','{G}',3,3));
+ const legs="Flash\nEnchant creature\nEnchanted creature gets +0/+2 as long as it's a Pirate. Otherwise, it gets -2/-0.";
+ put(s,0,{name:'Sea Legs',type_line:'Enchantment — Aura',mana_cost:'{U}',oracle_text:legs},'field',{attachedTo:pirate.id});
+ put(s,0,{name:'Sea Legs',type_line:'Enchantment — Aura',mana_cost:'{U}',oracle_text:legs},'field',{attachedTo:elf.id});
+ const angel=put(s,0,creature('Angel','{W}',2,2,'','Creature — Angel'));
+ put(s,0,gear('Bladed Bracers','Equipped creature gets +1/+1.\nAs long as equipped creature is a Human or an Angel, it has vigilance.'),'field',{attachedTo:angel.id});
+ const bird=put(s,0,creature('Bird','{U}',1,1,'Flying','Creature — Bird'));
+ put(s,1,aura('Sky Tether','Enchanted creature has defender and loses flying.','{W}'),'field',{attachedTo:bird.id});
+ E.check(s);assert.deepEqual([E.pw(pirate),E.tg(pirate)],[1,3]);assert.deepEqual([E.pw(elf),E.tg(elf)],[1,3]);
+ assert(E.has(angel,'vigilance'));assert(E.has(bird,'defender'));assert(!E.has(bird,'flying'));
+ const jukai={name:'Favor of Jukai',type_line:'Enchantment — Aura',mana_cost:'{1}{G}',oracle_text:'Enchant permanent\nAs long as enchanted permanent is a creature, it gets +3/+3 and has reach.'};
+ const big=put(s,0,creature('Kid','{G}',1,1));put(s,0,jukai,'field',{attachedTo:big.id});E.check(s);assert.equal(E.pw(big),4);assert(E.has(big,'reach'));
+ const arach=aura('Arachnoform','Enchanted creature gets +2/+2, has reach, and is every creature type.');auto(arach);assert(E.support(arach).bonus.allTypes);
+}
+// Serra's Sanctum: "{T}: Add {W} for each enchantment you control."
+{
+ const s=table(),x=s.players[0];
+ const sanctum=put(s,0,{name:"Serra's Sanctum",type_line:'Legendary Land',mana_cost:'',oracle_text:'{T}: Add {W} for each enchantment you control.'});auto(sanctum);
+ for(let i=0;i<3;i++)put(s,0,{name:'Glow',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''});
+ assert.deepEqual(E.support(sanctum).countMana,{color:'W',type:'enchantment'});E.check(s);assert(E.payment(x,'{W}{W}{W}'),'three enchantments make {W}{W}{W}');
+}
 console.log('deck-lab lane mana ok');
