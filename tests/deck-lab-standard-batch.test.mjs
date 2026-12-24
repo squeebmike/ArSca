@@ -5719,4 +5719,58 @@ for(const glimmer of [true,false]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
  E.block(s,1,{[a.id]:[g.id]});while(s.stack.length||s.trigQueue?.length)both(s);assert.ok(!y.field.includes(g));
 }
+// Cross-format batch 12 (2026-12-24).
+// Extra turn, then lose at that turn's end step (Final Fortune).
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);put(s,0,mountain);
+ const ff=put(s,0,{name:'Final Fortune',type_line:'Instant',mana_cost:'{R}{R}',oracle_text:"Take an extra turn after this one. At the beginning of that turn's end step, you lose the game."},'hand');
+ E.cast(s,0,ff.id);while(s.stack.length)both(s);
+ const t0=s.turn;
+ for(let k=0;k<300&&!s.result;k++){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else if(s.phase==='discard')E.discard?.(s,s.active,x.hand.slice(0,x.hand.length-7).map(c=>c.id));else both(s);}
+ assert.equal(s.result?.winner,1);assert.equal(s.turn,t0+1);
+}
+// Target creature can't block this creature this turn (Spin Engine).
+{
+ const s=table();put(s,0,mountain);
+ const se=put(s,0,creature('Spin Engine','{3}',3,1,"{R}: Target creature can't block this creature this turn.",'Artifact Creature — Construct'));
+ const w=put(s,1,creature('Wall','{1}',0,4)),w2=put(s,1,creature('Wall 2','{1}',0,4));
+ while(s.phase!=='main1')both(s);
+ E.activate(s,0,se.id,0,w.id);while(s.stack.length)both(s);
+ assert.equal(E.canBlock(w,se),false);assert.equal(E.canBlock(w2,se),true);
+}
+// Standard batch 13 (2026-12-24).
+// Opponent makes you discard this: put it onto the battlefield (Wilt-Leaf Liege).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);
+ const wl=put(s,1,creature('Wilt-Leaf Liege','{1}{G}{G}{G}',4,4,"Other green creatures you control get +1/+1.\nOther white creatures you control get +1/+1.\nIf a spell or ability an opponent controls causes you to discard this card, put it onto the battlefield instead of putting it into your graveyard.",'Creature — Elf Knight'),'hand');
+ const d=put(s,0,{name:'Test Discard',type_line:'Sorcery',mana_cost:'{G}',oracle_text:'Target player discards a card.'},'hand');
+ E.cast(s,0,d.id,'player1');while(s.stack.length)both(s);
+ assert.ok(y.field.includes(wl));assert.ok(!y.graveyard.includes(wl));
+}
+// Destroy, then return it under your control; sacrifice at end step (Come Back Wrong).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const b=put(s,1,creature('Bear','{1}{G}',2,2));
+ const cb=put(s,0,{name:'Come Back Wrong',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:'Destroy target creature. If a creature card is put into a graveyard this way, return it to the battlefield under your control. Sacrifice it at the beginning of your next end step.'},'hand');
+ E.cast(s,0,cb.id,b.id);while(s.stack.length)both(s);
+ assert.ok(x.field.some(c=>c.name==='Bear'));
+}
+// Exile attackers; that player gets that many basic lands tapped (Settle the Wreckage).
+{
+ const s=table(),y=s.players[1];for(let i=0;i<4;i++)put(s,0,forest);
+ const a1=put(s,1,creature('Raider','{R}',2,2)),a2=put(s,1,creature('Raider 2','{R}',2,2)),h=put(s,1,creature('Home','{R}',2,2));
+ s.attackers=[a1.id,a2.id];const lands=y.field.filter(c=>/Land/.test(c.type_line)).length;
+ const st=put(s,0,{name:'Settle the Wreckage',type_line:'Instant',mana_cost:'{2}{G}{G}',oracle_text:'Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle.'},'hand');
+ E.cast(s,0,st.id,'player1');while(s.stack.length)both(s);
+ assert.ok(y.exile.includes(a1)&&y.exile.includes(a2)&&y.field.includes(h));
+ assert.equal(y.field.filter(c=>/Land/.test(c.type_line)&&c.tapped).length,lands+2);
+}
+// Bounce all creatures; two Faeries per opponent who had one (Faerie Slumber Party).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ put(s,0,creature('Elf','{G}',1,1));const b=put(s,1,creature('Bear','{1}{G}',2,2));
+ const fs=put(s,0,{name:'Faerie Slumber Party',type_line:'Sorcery',mana_cost:'{4}{G}{G}',oracle_text:'Return all creatures to their owners\' hands. For each opponent who controlled a creature returned this way, you create two 1/1 blue Faerie creature tokens with flying and "This token can block only creatures with flying."'},'hand');
+ E.cast(s,0,fs.id);while(s.stack.length)both(s);
+ assert.ok(s.players[1].hand.includes(b));assert.equal(x.field.filter(c=>/^Faerie/.test(c.name)).length,2);
+}
 console.log('deck-lab standard batch ok');
