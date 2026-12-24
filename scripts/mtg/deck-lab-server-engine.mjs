@@ -3786,6 +3786,9 @@ export function createDeckLabServerEngine(){
    const color=COLOR_OF[m[3]];return {p:0,q:0,kw:[],condBonus:[{cond:{kind:'attachedIs',color},p:Number(m[1]),q:Number(m[2]),kw:[]},{cond:{kind:'attachedIs',color,not:true},p:Number(m[4]),q:Number(m[5]),kw:[]}]};}
   // Air Bladder, Gauntlets of Light, Flickering Ward. (lane mana)
   if(/^Enchanted creature can block only creatures with flying\.$/.test(line))return {p:0,q:0,kw:['blocks-fliers']};
+  // Echo Circlet / Entangler. (lane mana)
+  if(/^(?:Enchanted|Equipped) creature can block an additional creature each combat\.$/.test(line))return {p:0,q:0,kw:['extra-block']};
+  if(/^(?:Enchanted|Equipped) creature can block any number of creatures\.$/.test(line))return {p:0,q:0,kw:['block-any']};
   // Spreading Seas: "Enchanted land is an Island." The land makes only that basic type's mana. (lane mana)
   if(m=/^Enchanted land is an? (Plains|Island|Swamp|Mountain|Forest)\.$/.exec(line))return {p:0,q:0,kw:[],landType:m[1]};
   if(m=/^(?:Enchanted|Equipped) creature gets ([+-]\d+)\/([+-]\d+) and assigns combat damage equal to its toughness rather than its power\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:['assign-toughness']};
@@ -4547,6 +4550,8 @@ export function createDeckLabServerEngine(){
   if(/^Other permanents you control have "\{T\}: Add one mana of any color\."$/.test(line)){(out.grantMana||=[]).push(...['W','U','B','R','G'].map(col=>({type:'Permanent',other:true,col})));return true;}
   // Rok-Tahk: Creatures you control have "{T}: Add {G}{G}." Each such creature taps for two mana of that color.
   if(m=/^(Creatures|Artifacts) you control have "\{T\}: Add \{([WUBRGC])\}\{\2\}\."$/.exec(line)){(out.grantMana||=[]).push({type:m[1].slice(0,-1),col:m[2],n:2});return true;}
+  // Tyvar Kell / Sachi: "Elves you control have "{T}: Add {B}."", "Shamans you control have "{T}: Add {G}{G}."" (lane mana)
+  if(m=/^([A-Z][a-z]+(?:ves|s)) you control have "\{T\}: Add \{([WUBRGC])\}(\{\2\})?\."$/.exec(line)){const type=m[1].endsWith('ves')?m[1].slice(0,-3)+'f':m[1].slice(0,-1);if(!['Creature','Food','Artifact','Treasure','Clue'].includes(type)){(out.grantMana||=[]).push({type,col:m[2],...(m[3]?{n:2}:{})});return true;}}
   if(m=/^Whenever one or more other creatures you control with power (\d+) or less enter(?: the battlefield)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&r.effects[0]?.t==='once'){out.allyEnters=r.effects;out.allyEntersMax=Number(m[1]);return true;}}
   if(m=/^Whenever a player casts an instant or sorcery spell, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target)return hook({on:'anyCast',kind:'instant-sorcery',effects:r.effects});}
   // "Whenever you cast a spell that's white, blue, black, or red, …" (2026-12-15)
@@ -4615,6 +4620,8 @@ export function createDeckLabServerEngine(){
   if(/^Whenever you tap a land for mana, add one mana of any type that land produced\.$/.test(line))return hook({on:'landManaExtra',unit:'*same'});
   // Prismatic Omen / Dryad of the Ilysian Grove. (lane mana)
   if(/^Lands you control are every basic land type in addition to their other types\.$/.test(line))return hook({on:'landsEveryBasic'});
+  if(m=/^Whenever a player taps an? (land|nonbasic land|Plains|Island|Swamp|Mountain|Forest) for mana, CARDNAME deals (\d+) damage to that player\.$/.exec(line))
+   return hook({on:'landTapDamage',kind:m[1]==='nonbasic land'?'nonbasic':m[1],n:Number(m[2]),text:line});
   // Choke: "Islands don't untap during their controllers' untap steps." (lane mana)
   if(m=/^(Plains|Islands|Swamps|Mountains|Forests) don['’]t untap during their controllers['’] untap steps\.$/.exec(line))return hook({on:'typeNoUntap',type:m[1]==='Plains'?'Plains':m[1].slice(0,-1)});
   // Mana Flare: every player's lands make one more mana of a type the land makes. (lane mana)
@@ -7154,6 +7161,11 @@ export function createDeckLabServerEngine(){
       (attachmentRules.hooks||=[]).push({on:'equippedPowerDiscount'});continue;
      }
      if(/^When you sacrifice CARDNAME, /.test(line)&&permanentLine(line,attachmentRules))continue;
+     // Favor of the Woods / Ferocity / Contaminated Bond: block triggers of the attached creature. (lane mana)
+     {const bk=/^Whenever (?:enchanted|equipped) creature (blocks|blocks or becomes blocked|attacks or blocks), (.+)$/.exec(line);
+      const r=bk&&effects(bk[2].replace(/^its controller /i,'That player ').replace(/ on it(\.?)$/,' on enchanted creature$1'));
+      if(r&&!r.target){const rule={...r,text:line,...(/^That player /.test(bk[2].replace(/^its controller /i,'That player '))?{controllerSeat:true}:{})};
+       (attachmentRules.blocks||=[]).push(rule);if(bk[1]==='blocks or becomes blocked')(attachmentRules.blocked||=[]).push(rule);if(bk[1]==='attacks or blocks')attachmentAttacks.push(rule);continue;}}
      const granted=attachedProgram(line);
      // S.H.I.E.L.D. Spy Kit: "attacks alone"; "untap it" means the equipped creature (2026-12-23).
      const linked=/^Whenever (?:enchanted|equipped) creature (attacks(?: alone)?|deals combat damage to a player), (.+)$/.exec(line);
@@ -7173,7 +7185,7 @@ export function createDeckLabServerEngine(){
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
     if(unknown.length)return manual('Rules text not automated yet',unknown[0],{kw,unknown,bonus});
-    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(attachedMana?{attachedMana}:{}),...(auraDealt?{auraDealt}:{}),...(auraPrevent?{auraPrevent}:{}),...(landChosenColor?{landChosenColor}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,sacOnDamage:attachmentRules.sacOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage,...(attachmentRules.destroyOnTap?{destroyOnTap:attachmentRules.destroyOnTap}:{}),...(attachmentRules.at?{at:attachmentRules.at}:{})};
+    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(attachedMana?{attachedMana}:{}),...(auraDealt?{auraDealt}:{}),...(auraPrevent?{auraPrevent}:{}),...(landChosenColor?{landChosenColor}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,sacOnDamage:attachmentRules.sacOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage,...(attachmentRules.destroyOnTap?{destroyOnTap:attachmentRules.destroyOnTap}:{}),...(attachmentRules.blocks?{attachmentBlocks:attachmentRules.blocks}:{}),...(attachmentRules.blocked?{attachmentBlocked:attachmentRules.blocked}:{}),...(attachmentRules.at?{at:attachmentRules.at}:{})};
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Role|Cartouche/.test(type))return manual('Card type not automated yet');
    const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null,pain=null,filt=null,orchard=false,oneColor=false;
@@ -10036,6 +10048,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const f=x.field.find(c=>c.id===id);if(!f)continue;
    tapPermanent(s,p,f,p,ids.tapPaymentIds?.has(id)?tapBatch:null);
    if(ids.waterbendIds?.has(id))continue;
+   if(isLand(f)&&!ids.tapPaymentIds?.has(id))landManaTapped(s,p,f);
    if(ids.chargeUses?.includes(id))f.counters.charge--;
    if(ids.manaDamageIds?.has(id)){
     const dealt=damagePlayer(s,p,support(f).damageMana.n,f,p);
@@ -16381,7 +16394,7 @@ s.thatPlayer=dp;if(s.result)break;
    for(const [seat,x] of s.players.entries())for(const attachment of x.field){
     if(attachment.attachedTo!==id)continue;
     const profile=support(attachment),eqAttack=profile.eqAttack;
-    for(const r of profile.attachmentAttacks||[])if(!r.alone||ids.length===1)queueRulesTrigger(s,seat,attachment,{...r,thatPlayer:s.defOf[id]});
+    for(const r of profile.attachmentAttacks||[])if(!r.alone||ids.length===1)queueRulesTrigger(s,seat,attachment,{...r,thatPlayer:r.controllerSeat?s.active:s.defOf[id]});
     if(eqAttack)queueRulesTrigger(s,seat,attachment,{...eqAttack,target:'seat-creature:'+s.defOf[id]});
     const r=support(attachment).roleAttack;
     if(r&&(!r.cond||meetsCondition(s,p,c,r.cond)))queueRulesTrigger(s,p,c,r);
@@ -16432,7 +16445,12 @@ s.thatPlayer=dp;if(s.result)break;
   for(const id of ids){const c=onField(s,id),a=c&&support(c).attacks;if(a){log(s,c.name+' attack trigger.');apply(s,p,c,a,null,s.defOf[id]);}const aT=c&&support(c).attacksT;if(aT)trigger(s,p,c,{...aT,thatPlayer:s.defOf[id]});for(const r of backupTriggers(c,'attacks'))queueRulesTrigger(s,p,c,r);const mob=c&&(kwN(c,'mobilize')+(support(c).mobilizeGrave?s.players[p].graveyard.filter(isCreature).length:0));if(mob){for(let k=0;k<mob;k++){const tk=makeToken(s,p,{name:'Warrior',p:1,q:1,kw:[],color:'red'});tk.tapped=true;tk.sacAtEnd=s.turn;s.players[p].field.push(tk);s.attackers.push(tk.id);}log(s,c.name+' mobilizes '+mob+' attacking Warrior'+(mob>1?'s':'')+'.');}}check(s);}
  // Why a block is illegal, or '' when it is fine.
  function minimumBlockers(c){return Math.max(has(c,'menace')?2:1,support(c).minBlockers||1);}
- function blockCapacity(c){return 1+(support(c).extraBlocks||0);}
+ // Manabarbs / Scald / Burning Earth: "Whenever a player taps a land for mana, CARDNAME deals N damage to that player." (lane mana)
+ function landManaTapped(s,p,l){for(const [seat,y] of s.players.entries())if(!y.eliminated)for(const {f,h} of hooksOf(y,'landTapDamage'))
+  if(h.kind==='land'||h.kind==='nonbasic'&&!/\bBasic\b/.test(l.type_line||'')||h.kind!=='nonbasic'&&subtype(l,h.kind))(s.tapTriggers||=[]).push({p:seat,source:f,r:{text:h.text,effects:[{t:'damage',n:h.n,who:'that'}],thatPlayer:p}});}
+ function blockCapacity(c){return 1+(support(c).extraBlocks||0)+(has(c,'extra-block')?1:0)+(has(c,'block-any')?98:0);}
+ // Triggers on Auras and Equipment when the creature they're attached to blocks or becomes blocked. (lane mana)
+ function attachedCombat(s,c,key,ctl){for(const [seat,x] of s.players.entries())for(const a of x.field)if(a.attachedTo===c.id)for(const r of support(a)[key]||[])queueRulesTrigger(s,seat,a,{...r,thatPlayer:ctl});}
  function blockProblem(b,a){if(!b||!isCreature(b))return 'Choose one of your creatures.';if(b.tapped)return b.name+' is tapped.';if(!a)return 'That creature is not attacking.';if(!canBlock(b,a))return has(b,'blocks-fliers')?b.name+' can block only creatures with flying.':has(a,'flying')&&!has(b,'flying')&&!has(b,'reach')?a.name+' has flying and requires a blocker with flying or reach.':b.name+' cannot block '+a.name+'.';return '';}
  function combatPairDamage(s,seat,source,victim,blocking){
   for(const h of support(source).hooks||[])if(h.on==='combatPairDamage'&&(blocking?h.blocks:h.blocked)){
@@ -16483,6 +16501,7 @@ s.thatPlayer=dp;if(s.result)break;
     for(const {on,r} of support(at).modalHooks||[])if(on==='blocked')queueRulesTrigger(s,s.active,at,{...r,thatPlayer:defender});
     for(const n of support(at).rampage||[])queueRulesTrigger(s,s.active,at,{text:'Rampage '+n,effects:[{t:'rampage',n,entry:at.entrySerial}]});
     for(const h of support(at).hooks||[])if(h.on==='blockEvent'&&h.blocked)queueRulesTrigger(s,s.active,at,h.r);
+    if(bs.length)attachedCombat(s,at,'attachmentBlocked',s.active);
     for(const h of support(at).hooks||[])if(h.on==='blockedPer'&&bs.length>(h.beyond||0)){const k=bs.length-(h.beyond||0);queueRulesTrigger(s,s.active,at,{text:at.name+' becomes blocked by '+bs.length+' creature'+(bs.length>1?'s':''),effects:[{t:'pumpCard',id:at.id,p:h.p*k,q:h.q*k}]});}
     if(bs.length)s.players.forEach((y,yi)=>{for(const f of y.field)for(const h of support(f).hooks||[])if(h.on==='allyBlocked'&&(yi===s.active||h.anyone)&&isCreature(at)&&(!h.type||subtype(at,h.type)))
      queueRulesTrigger(s,yi,f,{text:h.r.text,effects:[{t:'pumpCard',id:at.id,p:h.p*(h.per?bs.length:1),q:h.q*(h.per?bs.length:1)}]});});
@@ -16495,6 +16514,7 @@ s.thatPlayer=dp;if(s.result)break;
       queueRulesTrigger(s,defender,bl,{text:h.text,effects:[{t:'pumpOne',id,entry:bl.entrySerial,p:h.p,q:h.q,kw:[]}]});
      if(h.on==='blockEvent'&&h.blocks&&!declaredBlockers.has(id)&&(!h.r.cond||meetsCondition(s,defender,bl,h.r.cond)))queueRulesTrigger(s,defender,bl,h.r);
     }
+    if(!declaredBlockers.has(id))attachedCombat(s,bl,'attachmentBlocks',defender);
     bl.blockedTurn=s.turn;declaredBlockers.add(id);
    }
   }
