@@ -179,4 +179,58 @@ for(const pay of [true,false]){
  assert.ok(y.field.includes(wall));assert.ok(y.field.includes(chump),'all damage went on the wall');assert.equal(y.life,20,'no trample damage');
 }
 
+// Morph paid with life, or by returning Islands.
+{
+ const cut={...creature('Zombie Cutthroat','{3}{B}{B}',3,4,'Morph—Pay 5 life. (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)','Creature — Zombie'),keywords:['Morph']};
+ const seer={...creature('Fathom Seer','{1}{U}',1,3,"Morph—Return two Islands you control to their owner's hand. (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)\nWhen this creature is turned face up, draw two cards.",'Creature — Illusion'),keywords:['Morph']};
+ auto(cut);auto(seer);
+ const s=table(),x=s.players[0],island=land('Island','Island');for(let i=0;i<3;i++)put(s,0,island);
+ const z=put(s,0,cut,'hand');E.cast(s,0,z.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,z.id);assert.equal(x.life,15);assert.equal(E.pw(z),3);
+ const f=put(s,0,seer,'hand');for(const l of x.field)l.tapped=false;E.cast(s,0,f.id,null,null,{faceDown:true});both(s);
+ const hand=x.hand.length;E.turnFaceUp(s,0,f.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.name==='Island').length,1);assert.equal(x.hand.length,hand+4);// two Islands and two draws
+}
+
+// Evoke by exiling a card of the color: it enters, its trigger happens, then it is sacrificed.
+{
+ const grief={...creature('Grief','{2}{B}{B}',3,2,"Menace\nWhen this creature enters, target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nEvoke—Exile a black card from your hand.",'Creature — Elemental Incarnation'),keywords:['Menace','Evoke']};
+ auto(grief);
+ const s=table(),x=s.players[0],g=put(s,0,grief,'hand'),fuel=put(s,0,{name:'Black Card',type_line:'Sorcery',mana_cost:'{B}',colors:['B'],oracle_text:'Draw a card.'},'hand');
+ assert.ok(E.canAlt(s,0,g,'pitch'));E.cast(s,0,g.id,null,null,{alt:'pitch',extra:fuel.id});
+ for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.exile.includes(fuel));assert.ok(x.graveyard.includes(g),'evoked creature is sacrificed');
+}
+
+// Echo—Discard a card: at your next upkeep, discard a card or the creature is sacrificed.
+for(const pay of [true,false]){
+ const headliner={...creature('Rakdos Headliner','{B}{R}',3,3,'Haste\nEcho—Discard a card. (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)','Creature — Devil'),keywords:['Haste','Echo']};
+ auto(headliner);
+ const s=table(),x=s.players[0],h=put(s,0,headliner,'field',{enteredTurn:s.turn}),spare=put(s,0,forest,'hand'),start=s.turn;
+ for(let i=0;i<200&&s.pending?.mode!=='offer'&&s.turn<start+3;i++){if(s.pending)E.lookDone(s,s.pending.controller,[]);else if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else if(s.phase==='discard')E.discard(s,s.active,s.players[s.active].hand.find(c=>c.id!==spare.id).id);else E.pass(s,s.priority);}
+ assert.equal(s.pending?.mode,'offer');E.lookDone(s,0,pay?[x.hand.find(c=>c.id===spare.id)?.id??x.hand[0].id]:[]);
+ assert.equal(x.field.includes(h),pay);
+}
+
+// Splice onto Arcane: pay the splice cost too; the spliced effect happens with its own target; the card stays in hand.
+{
+ const ray={name:'Glacial Ray',type_line:'Instant — Arcane',mana_cost:'{1}{R}',cmc:2,keywords:['Splice'],oracle_text:'Glacial Ray deals 2 damage to any target.\nSplice onto Arcane {1}{R} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card\'s effects to that spell.)'};
+ const arcane={name:'Lava Spike',type_line:'Sorcery — Arcane',mana_cost:'{R}',cmc:1,oracle_text:'Lava Spike deals 3 damage to target player or planeswalker.'};
+ auto(ray);
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,mountain);
+ const bear=put(s,1,creature('Bear','{2}',2,2)),r=put(s,0,ray,'hand'),spike=put(s,0,arcane,'hand');
+ assert.equal(E.costFor(s,0,spike,'player1',{splice:[r.id]}),'{R}{1}{R}');
+ assert.throws(()=>E.cast(s,0,spike.id,'player1',null,{splice:[r.id]}),/legal target/);
+ E.cast(s,0,spike.id,'player1',null,{splice:[r.id],spliceTargets:{[r.id]:bear.id}});both(s);
+ assert.equal(y.life,17);assert.ok(!y.field.includes(bear));assert.ok(x.hand.includes(r));
+ const plain=put(s,0,{name:'Plain Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Plain Shock deals 2 damage to any target.'},'hand');
+ assert.throws(()=>E.cast(s,0,plain.id,'player1',null,{splice:[r.id],spliceTargets:{[r.id]:'player1'}}),/can’t be spliced/);
+}
+
+// A card with no mana cost (Evermind) can't be cast; it can only be spliced.
+{
+ const ever={name:'Evermind',type_line:'Instant — Arcane',mana_cost:'',oracle_text:"(Nonexistent mana costs can't be paid.)\nDraw a card.\nSplice onto Arcane {1}{U} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card's effects to that spell.)"};
+ auto(ever);const s=table(),e=put(s,0,ever,'hand');assert.ok(!E.canCastNow(s,0,e));assert.throws(()=>E.cast(s,0,e.id));
+}
+
 console.log('deck-lab lane keywords ok');
