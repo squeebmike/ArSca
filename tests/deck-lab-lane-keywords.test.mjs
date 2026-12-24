@@ -540,4 +540,53 @@ for(const pay of [true,false]){
  const s2=table(),w2=put(s2,0,wake,'hand');E.cast(s2,0,w2.id);both(s2);assert.equal(s2.players[0].field.length,0);
 }
 
+// Bloodthirst X counts the damage dealt to opponents this turn; Vanishing with no number uses counters from another line.
+{
+ const kin={...creature('Petrified Wood-Kin','{0}',3,3,"This spell can't be countered.\nBloodthirst X (This creature enters with X +1/+1 counters on it, where X is the damage dealt to your opponents this turn.)\nProtection from instants",'Creature — Elemental Warrior'),keywords:['Bloodthirst','Protection']};
+ auto(kin);
+ const s=table();const shock=()=>put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ let b=shock();E.cast(s,0,b.id,'player1');both(s);b=shock();E.cast(s,0,b.id,'player1');both(s);s.players[1].life-=4;
+ const k=put(s,0,kin,'hand');E.cast(s,0,k.id);both(s);assert.equal(E.pw(k),7,'4 damage, not 8 life lost');
+ const tide={...creature('Tidewalker','{0}',0,0,"This creature enters with a time counter on it for each Island you control.\nVanishing (At the beginning of your upkeep, remove a time counter from this creature. When the last is removed, sacrifice it.)\nTidewalker's power and toughness are each equal to the number of time counters on it.",'Creature — Elemental'),keywords:['Vanishing']};
+ auto(tide);
+}
+
+// Populate X times; Ghired's populated token enters tapped and attacking.
+{
+ const flower={name:'Full Flowering',type_line:'Sorcery',mana_cost:'{X}{G}{W}',keywords:['Populate'],oracle_text:"Populate X times. (To populate, create a token that's a copy of a creature token you control.)"};
+ auto(flower);
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);put(s,0,land('Plains','Plains'));
+ const saproling=put(s,0,{...creature('Saproling Token','',1,1,'','Token Creature — Saproling'),token:true});
+ const f=put(s,0,flower,'hand');E.cast(s,0,f.id,null,null,{x:3});both(s);
+ assert.equal(x.field.filter(c=>c.token&&/Saproling/.test(c.name)).length,4);
+ const ghired={...creature('Ghired, Conclave Exile','{0}',2,5,'When Ghired enters, create a 4/4 green Rhino creature token with trample.\nWhenever Ghired attacks, populate. The token enters tapped and attacking.','Legendary Creature — Human Shaman'),keywords:['Populate']};
+ auto(ghired);
+ const s2=table(),x2=s2.players[0];const g=put(s2,0,ghired,'hand');E.cast(s2,0,g.id);while(s2.stack.length)both(s2);g.sick=false;
+ s2.phase='attack';E.attack(s2,0,[g.id]);while(s2.stack.length)both(s2);
+ const rhinos=x2.field.filter(c=>c.token&&/Rhino/.test(c.name));assert.equal(rhinos.length,2);
+ assert.ok(rhinos.some(r=>r.tapped&&s2.attackers.includes(r.id)));
+}
+
+// Squad—Exile four cards from your graveyard.
+{
+ const rat={...creature('Ruthless Radrat','{0}',5,4,'Squad—Exile four cards from your graveyard. (As an additional cost to cast this spell, you may pay its squad cost any number of times. When this creature enters, create that many tokens that are copies of it.)\nMenace','Creature — Rat'),keywords:['Squad','Menace']};
+ auto(rat);
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest,'graveyard');
+ const r=put(s,0,rat,'hand');assert.throws(()=>E.cast(s,0,r.id,null,null,{squad:2}),/Exile 4 cards/);
+ E.cast(s,0,r.id,null,null,{squad:1});while(s.stack.length)both(s);
+ assert.equal(x.field.filter(f=>/Radrat/.test(f.name)).length,2);assert.equal(x.graveyard.length,1);assert.equal(x.exile.length,4);
+}
+
+// Splice paid without mana: sacrifice Mountains, exile graveyard cards.
+{
+ const torrent={name:'Torrent of Stone',type_line:'Instant — Arcane',mana_cost:'{3}{R}',keywords:['Splice'],oracle_text:"Torrent of Stone deals 4 damage to target creature.\nSplice onto Arcane—Sacrifice two Mountains. (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card's effects to that spell.)"};
+ const spike={name:'Arcane Spike',type_line:'Instant — Arcane',mana_cost:'{0}',oracle_text:'Arcane Spike deals 1 damage to any target.'};
+ auto(torrent);
+ const s=table(),x=s.players[0];put(s,0,mountain);put(s,0,mountain);put(s,0,forest);
+ const bear=put(s,1,creature('Ogre','{3}',3,4)),tr=put(s,0,torrent,'hand'),sp=put(s,0,spike,'hand');
+ E.cast(s,0,sp.id,'player1',null,{splice:[tr.id],spliceTargets:{[tr.id]:bear.id}});both(s);
+ assert.ok(!s.players[1].field.includes(bear));assert.equal(x.field.filter(f=>f.name==='Mountain').length,0);assert.ok(x.hand.includes(tr));
+ const sp2=put(s,0,spike,'hand');assert.throws(()=>E.cast(s,0,sp2.id,'player1',null,{splice:[tr.id],spliceTargets:{[tr.id]:bear.id}}),/Mountains/);
+}
+
 console.log('deck-lab lane keywords ok');
