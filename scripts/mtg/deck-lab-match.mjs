@@ -8,7 +8,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  const KEYWORDS=['must-block','umbra armor','totem armor','lure','as-unblocked','freeze-hit','one-blocker','must-be-blocked','evade-defender','ignore-defender','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound'];
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
- const HANDLED=new Set([...KEYWORDS,'double','flare star','job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','landcycling','typecycling','afterlife','skulk']);
+ const HANDLED=new Set([...KEYWORDS,'double','flare star','job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','halflingcycling','wizardcycling','slivercycling','elfcycling','goblincycling','dragoncycling','zombiecycling','vampirecycling','dinosaurcycling','spiritcycling','landcycling','typecycling','afterlife','skulk']);
  const COST='((?:\\{(?:\\d+|[WUBRGC]|[WUBRG]/[WUBRG])\\})+)';
  const ANY_COLOR=['W','U','B','R','G'],COLOR_OF={white:'W',blue:'U',black:'B',red:'R',green:'G'};
  const NUM={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
@@ -5956,6 +5956,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return false;
    }
    // Landcycling: discard it, search for a basic land (of a type) into your hand.
+   // Typecycling for a creature type, e.g. Hobbit Hole's "Halflingcycling {4}" (2026-12-23).
+   if(mm=new RegExp('^(Halfling|Wizard|Sliver|Elf|Goblin|Dragon|Zombie|Vampire|Dinosaur|Spirit)cycling '+COST+'$').exec(l)){extra.cycling=mm[2];extra.typecycling=mm[1];return false;}
    if(mm=new RegExp('^(Basic land|Plains|Island|Swamp|Mountain|Forest)cycling '+COST+'$').exec(l)){extra.cycling=mm[2];extra.landcycling=mm[1]==='Basic land'?'basic':mm[1];return false;}
    if(mm=/^Afterlife (\d+)$/.exec(l)){const n=Number(mm[1]);extra.dies=[...(extra.dies||[]),{t:'tokens',n,p:1,q:1,kw:['flying'],name:'Spirit',color:'white and black'}];return false;}
    if(mm=/^Raid — CARDNAME enters(?: the battlefield)? with (a|an|one|two|three|\d+) \+1\/\+1 counters? on it if you attacked this turn\.$/.exec(l)){extra.raidCounters=num(mm[1]);return false;}
@@ -15645,18 +15647,18 @@ s.thatPlayer=dp;if(s.result)break;
   if(!pay)throw Error('Not enough untapped lands to cycle ('+cost+').');
   const profile=support(c),lc=profile.landcycling,trigger=profile.cycleReaction;
   spend(s,x,pay);log(s,(p?who(s,p)+' cycles ':'You cycle ')+c.name+'.');s.passes=0;
-  const search={t:'search',n:1,to:'hand',type:lc==='basic'?null:lc};
+  const tc=profile.typecycling,search=tc?{t:'search',n:1,to:'hand',kind:tc}:{t:'search',n:1,to:'hand',type:lc==='basic'?null:lc};
   const watching=s.players.flatMap((player,seat)=>player.eliminated?[]:hooksOf(player,'cycleEvent')
    .filter(({h})=>!(h.scope==='own'&&seat!==p||h.scope==='opp'&&seat===p)).map(({f,h})=>({seat,f,r:h.r})));
   if(trigger||watching.length){
-   queueRulesTrigger(s,p,c,{text:'Cycling',effects:[lc?search:{t:'draw',n:1}]});
+   queueRulesTrigger(s,p,c,{text:'Cycling',effects:[lc||tc?search:{t:'draw',n:1}]});
    doDiscard(s,p,[c.id]);flushTapTriggers(s);
    if(trigger)queueRulesTrigger(s,p,c,trigger);
    for(const {seat,f,r} of watching)queueRulesTrigger(s,seat,f,{...r,thatPlayer:p});
    return;
   }
   doDiscard(s,p,[c.id]);flushTapTriggers(s);
-  if(lc){searchStep(s,p,search,c,[],null);return;}draw(s,p);
+  if(lc||tc){searchStep(s,p,search,c,[],null);return;}draw(s,p);
  }
  // ACTIVATED ABILITIES ("{1}{G}: …", "{T}: …"): pay, then the ability goes on the stack like a spell.
  function stationChoices(s,p,site){

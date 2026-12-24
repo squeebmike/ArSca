@@ -5147,4 +5147,12 @@ for(const glimmer of [true,false]){
  E.cast(s,0,lesson.id);run();
  assert.equal(total(),3);
 }
+// Hobbit Hole: Halflingcycling {4} finds a Halfling card. (2026-12-23)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const hole=put(s,0,{name:'Hobbit Hole',type_line:'Land',mana_cost:'',oracle_text:'{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nHalflingcycling {4} ({4}, Discard this card: Search your library for a Halfling card, reveal it, put it into your hand, then shuffle.)'},'hand');
+ const hob=creature('Shire Halfling','{G}',1,1,'','Creature — Halfling Citizen');x.library.splice(5,0,hob);
+ E.cycle(s,0,hole.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[hob.id]);else both(s);}
+ assert.ok(x.hand.includes(hob));assert.ok(x.graveyard.includes(hole));
+}
 console.log('deck-lab standard batch ok');
