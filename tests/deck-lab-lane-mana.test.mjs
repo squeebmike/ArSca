@@ -626,4 +626,40 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const lg=put(s,0,creature('Hero','{1}{R}',3,3,'','Legendary Creature — Human'));fight(s,[lg.id]);while(s.stack.length)both(s);
  assert(s.players[1].legendHitTurn===s.turn);const h=x.hand.length;E.activate(s,0,bz.id,i);while(s.stack.length)both(s);assert.equal(x.hand.length,h+2);
 }
+// --- Batch 18 ---
+// Orcrist, Goblin-cleaver: a hit makes a Treasure for each creature of your most common type.
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Gob','{R}',2,2,'','Creature — Goblin'));put(s,0,creature('Gob2','{R}',1,1,'','Creature — Goblin'),'field',{tapped:true});put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'field',{tapped:true});
+ put(s,0,{name:'Orcrist, Goblin-cleaver',type_line:'Legendary Artifact — Equipment',mana_cost:'{3}',oracle_text:'Equipped creature gets +2/+2 and has trample.\nWhenever equipped creature deals combat damage to a player, choose a creature type. Create a Treasure token for each creature you control of that type.\nEquip {3}'},'field',{attachedTo:a.id});
+ fight(s,[a.id]);while(s.stack.length)both(s);assert.equal(x.field.filter(c=>/Treasure/.test(c.name)).length,2);
+}
+// Cavernous Maw: animates only with three other Caves on the battlefield or in the graveyard.
+{
+ const s=table(),x=s.players[0];const cave=n=>({name:n,type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {C}.'});for(let i=0;i<2;i++)put(s,0,forest);
+ const maw=put(s,0,{name:'Cavernous Maw',type_line:'Land — Cave',mana_cost:'',oracle_text:"{T}: Add {C}.\n{2}: This land becomes a 3/3 Elemental creature until end of turn. It's still a Cave land. Activate only if the number of other Caves you control plus the number of Cave cards in your graveyard is three or greater."});
+ const i=ab(maw,/3\/3/);put(s,0,cave('C1'));put(s,0,cave('C2'),'graveyard');assert.throws(()=>E.activate(s,0,maw.id,i));
+ put(s,0,cave('C3'),'graveyard');E.activate(s,0,maw.id,i);while(s.stack.length)both(s);assert.equal(E.pw(maw),3);
+}
+// Seven of Nine: the activated ability sets a lasting 7/9 base.
+{
+ const s=table();for(let i=0;i<7;i++)put(s,0,{name:'Isle '+i,type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {U}.'});
+ const sv=put(s,0,creature('Seven of Nine, Unassimilated','{1}{U}',1,1,"At the beginning of your first main phase, draw a card. Then discard a card unless you control five or more differently named lands.\n{6}{U}: CARDNAME's base power and toughness become 7/9. Activate only if you control seven or more differently named lands.",'Legendary Artifact Creature — Human Officer'));
+ E.activate(s,0,sv.id,0);while(s.stack.length)both(s);assert.equal(E.pw(sv),7);toUpkeep(s,1);assert.equal(E.pw(sv),7);
+}
+// Monoist Circuit-Feeder: +X/+0 and -0/-X where X counts your artifacts.
+{
+ const s=table(),y=s.players[1];for(let i=0;i<6;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:''});put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf')),foe=put(s,1,creature('Ogre','{2}{R}',3,2,'','Creature — Ogre'));
+ const m=put(s,0,creature('Monoist Circuit-Feeder','{4}{B}{B}',4,3,'Flying\nWhen this creature enters, until end of turn, target creature you control gets +X/+0 and target creature an opponent controls gets -0/-X, where X is the number of artifacts you control.','Artifact Creature — Nautilus'),'hand');
+ E.cast(s,0,m.id);for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(foe.id)?foe.id:a.id);else both(s);}
+ assert.equal(E.pw(a),4);assert(!y.field.includes(foe));
+}
+// Embermouth Sentinel: with a Dragon, the basic land comes in tapped instead of going on top.
+{
+ const s=table(),x=s.players[0];put(s,0,creature('Wyrm','{4}{R}',4,4,'','Creature — Dragon'));put(s,0,forest);put(s,0,forest);
+ x.library=[{...E.clone(forest),id:'lib-f',owner:0},...x.library];
+ const em=put(s,0,creature('Embermouth Sentinel','{2}',2,1,'When this creature enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top. If you control a Dragon, put that card onto the battlefield tapped instead.','Artifact Creature — Chimera'),'hand');
+ const before=x.field.filter(c=>E.isLand(c)).length;E.cast(s,0,em.id);for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ assert.equal(x.field.filter(c=>E.isLand(c)).length,before+1);
+}
 console.log('deck-lab lane mana ok');
