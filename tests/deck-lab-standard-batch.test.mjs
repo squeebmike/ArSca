@@ -6966,6 +6966,81 @@ for(const n of [4,8]){
  put(s2,0,mountain);put(s2,0,mountain);E.cast(s2,0,sp2.id);while(s2.stack.length)both(s2);
  assert.ok(s2.players[0].field.includes(sp1)&&s2.players[0].field.includes(sp2));
 }
+// Spells lane batch 6 (2026-12-24).
+// Destroy the chosen parity, then take every creature for the turn (Mutinous Massacre).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const odd=put(s,1,{...creature('Odd','{1}',1,1),cmc:1}),even=put(s,1,{...creature('Even','{2}',2,2),cmc:2},'field',{tapped:true}),mine=put(s,0,{...creature('Mine','{3}',3,3),cmc:3},'field',{tapped:true});
+ const mm=put(s,0,{name:'Mutinous Massacre',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose odd or even. Destroy each creature with mana value of the chosen quality. Then gain control of all creatures until end of turn. Untap them. They gain haste until end of turn. (Zero is even.)'},'hand');
+ auto(mm);E.cast(s,0,mm.id);both(s);assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['odd']);
+ assert.ok(!y.field.includes(odd)&&!x.field.includes(mine));assert.ok(x.field.includes(even));assert.ok(!even.tapped&&E.has(even,'haste'));
+}
+// Lands revealed go onto the battlefield tapped, creatures to hand (Zimone's Experiment).
+{
+ const s=table(),x=s.players[0];x.library=[];const l=put(s,0,forest,'library'),c=put(s,0,creature('Kid','{1}',1,1),'library');for(let i=0;i<3;i++)put(s,0,{name:'Sorc '+i,type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'library');
+ const ze=put(s,0,{name:'Zimone\'s Experiment',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Look at the top five cards of your library. You may reveal up to two creature and/or land cards from among them, then put the rest on the bottom of your library in a random order. Put all land cards revealed this way onto the battlefield tapped and put all creature cards revealed this way into your hand.'},'hand');
+ auto(ze);E.cast(s,0,ze.id);both(s);E.lookDone(s,0,[l.id,c.id]);
+ assert.ok(x.field.includes(l)&&l.tapped);assert.ok(x.hand.includes(c));assert.equal(x.library.length,3);
+}
+// Exile until total mana value 5; cast them free this turn (Dream Harvest).
+{
+ const s=table(),y=s.players[1];y.library=[];const a=put(s,1,{...creature('Two','{2}',2,2),cmc:2},'library'),b=put(s,1,{...creature('Three','{3}',3,3),cmc:3},'library'),c=put(s,1,forest,'library');
+ const dh=put(s,0,{name:'Dream Harvest',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each opponent exiles cards from the top of their library until they have exiled cards with total mana value 5 or greater this way. Until end of turn, you may cast cards exiled this way without paying their mana costs.'},'hand');
+ auto(dh);E.cast(s,0,dh.id);both(s);
+ assert.ok(y.exile.includes(a)&&y.exile.includes(b));assert.ok(y.library.includes(c));assert.ok(b.exilePermission?.freeMana&&b.exilePermission.seat===0);
+ E.cast(s,0,b.id,null,null,{alt:'freeCast'});both(s);assert.ok(s.players[0].field.includes(b));
+}
+// Exile until total mana value 4 and cast them free (Improvisation Capstone).
+{
+ const s=table(),x=s.players[0];x.library=[];const a=put(s,0,{...creature('Four','{4}',4,4),cmc:4},'library');
+ const ic=put(s,0,{name:'Improvisation Capstone',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Exile cards from the top of your library until you exile cards with total mana value 4 or greater. You may cast any number of spells from among them without paying their mana costs.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)'},'hand');
+ auto(ic);E.cast(s,0,ic.id);both(s);assert.ok(x.exile.includes(a)&&a.exilePermission?.freeMana);
+}
+// No nonland card in hand: a face-up exiled card goes to the graveyard (Binding Negotiation).
+{
+ const s=table(),y=s.players[1];put(s,1,forest,'hand');const ex=put(s,1,creature('Exiled','{2}',2,2),'exile',{onAdventure:true});
+ const bn=put(s,0,{name:'Binding Negotiation',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target opponent reveals their hand. You may choose a nonland card from it. If you do, they discard it. Otherwise, you may put a face-up exiled card they own into their graveyard.'},'hand');
+ auto(bn);E.cast(s,0,bn.id,'player1');both(s);for(let k=0;k<3&&s.pending;k++)E.lookDone(s,0,s.pending.ids.slice(0,1));
+ assert.ok(y.graveyard.includes(ex));
+ const s2=table(),y2=s2.players[1];const sp=put(s2,1,{name:'Their Spell',type_line:'Sorcery',mana_cost:'{2}',oracle_text:'Draw a card.'},'hand');
+ const bn2=put(s2,0,bn,'hand');E.cast(s2,0,bn2.id,'player1');both(s2);for(let k=0;k<3&&s2.pending;k++)E.lookDone(s2,0,s2.pending.ids.filter(id=>id===sp.id));
+ assert.ok(y2.graveyard.includes(sp));
+}
+// Destroy opposing artifacts, exile that many, and put a creature onto the battlefield (Anzrag's Rampage).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const a1=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''}),a2=put(s,1,{name:'Rock 2',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ x.library=[];const big=put(s,0,{...creature('Big','{4}',4,4),cmc:4},'library');put(s,0,forest,'library');put(s,0,forest,'library');
+ const ar=put(s,0,{name:'Anzrag\'s Rampage',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all artifacts you don\'t control, then exile the top X cards of your library, where X is the number of artifacts that were put into graveyards from the battlefield this turn. You may put a creature card exiled this way onto the battlefield. It gains haste. Return it to your hand at the beginning of the next end step.'},'hand');
+ auto(ar);E.cast(s,0,ar.id);both(s);
+ assert.ok(y.graveyard.includes(a1)&&y.graveyard.includes(a2));assert.ok(x.field.includes(big)&&E.has(big,'haste'));assert.equal(x.exile.length,1);
+ toEndStep(s);for(let k=0;k<4&&s.stack.length;k++)both(s);assert.ok(x.hand.includes(big));
+}
+// Four differently named lands: two to the graveyard, two onto the battlefield tapped (Elemental Teachings).
+{
+ const s=table(),x=s.players[0];x.library=[];const ls=['Forest','Mountain','Island','Swamp'].map(n=>put(s,0,land(n,n),'library'));put(s,0,forest,'library');
+ const et=put(s,0,{name:'Elemental Teachings',type_line:'Instant — Lesson',mana_cost:'{0}',oracle_text:'Search your library for up to four land cards with different names and reveal them. An opponent chooses two of those cards. Put the chosen cards into your graveyard and the rest onto the battlefield tapped, then shuffle.'},'hand');
+ auto(et);E.cast(s,0,et.id);both(s);
+ assert.equal(ls.filter(c=>x.graveyard.includes(c)).length,2);assert.equal(ls.filter(c=>x.field.includes(c)&&c.tapped).length,2);assert.equal(x.library.length,1);
+}
+// Investigate once per creature the target player controls (Officious Interrogation).
+{
+ const s=table(),x=s.players[0];put(s,1,creature('A','{1}',1,1));put(s,1,creature('B','{1}',1,1));
+ const oi=put(s,0,{name:'Officious Interrogation',type_line:'Instant',mana_cost:'{0}',oracle_text:'This spell costs {W}{U} more to cast for each target beyond the first.\nChoose any number of target players. Investigate X times, where X is the total number of creatures those players control.'},'hand');
+ auto(oi);E.cast(s,0,oi.id,'player1');both(s);assert.equal(x.field.filter(c=>c.name==='Clue').length,2);
+}
+// Exile and return your creatures X+1 times (Another Round).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);const ent=put(s,0,creature('Entry','{1}',1,1,'When this creature enters, you gain 1 life.'));
+ const ar=put(s,0,{name:'Another Round',type_line:'Sorcery',mana_cost:'{X}{X}',cmc:0,oracle_text:'Exile any number of creatures you control, then return them to the battlefield under their owner\'s control. Then repeat this process X more times.'},'hand');
+ auto(ar);put(s,0,forest);const life=x.life;E.cast(s,0,ar.id,null,null,{x:1});both(s);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.field.includes(ent));assert.equal(x.life,life+2);
+}
+// Half life, half hand, half permanents (Pox Plague).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++){put(s,1,forest);put(s,1,{name:'Card '+i,type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'hand');}
+ const pp=put(s,0,{name:'Pox Plague',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each player loses half their life, then discards half the cards in their hand, then sacrifices half the permanents they control of their choice. Round down each time.'},'hand');
+ auto(pp);E.cast(s,0,pp.id);both(s);for(let k=0;k<4&&s.pending;k++)E.lookDone(s,s.pending.controller??0,s.pending.ids.slice(0,s.pending.n||0));
+ assert.equal(y.life,10);assert.equal(x.life,10);assert.equal(y.hand.length,2);assert.equal(y.field.length,2);
+}
 // Cast creatures are destroyed and replaced with a 2/2 Zombie Druid; tokens made other ways stay (The Sibsig Ceremony).
 {
  const s=table(),x=s.players[0];
