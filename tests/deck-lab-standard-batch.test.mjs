@@ -6866,4 +6866,95 @@ for(const n of [4,8]){
  const lg=put(s,0,creature('Legend','{2}',2,2,'','Legendary Creature — Human'),'hand');E.cast(s,0,lg.id);for(let i=0;i<10&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(y.life,life-1);assert.equal(y.library.length,lib-1);
 }
+// Creatures lane batch 6 (2026-12-24).
+// Xu-Ifit, Osteoharmonist: the returned creature is also a Skeleton and has no abilities.
+{
+ const s=table(),x=s.players[0];
+ const xu=put(s,0,creature('Xu-Ifit, Osteoharmonist','{3}',2,3,"{T}: Return target creature card from your graveyard to the battlefield. It's a Skeleton in addition to its other types and has no abilities. Activate only as a sorcery.",'Legendary Creature — Human Wizard'));
+ const dead=put(s,0,creature('Flyer','{2}',2,2,'Flying','Creature — Bird'),'graveyard');
+ auto(xu);E.activate(s,0,xu.id,0,dead.id);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(dead));assert.ok(!E.has(dead,'flying'));assert.ok(E.support(dead)&&(dead.permSubtypes||[]).includes('Skeleton'));
+}
+// Salvation Swan: a creature without flying is exiled and returns at the next end step with a flying counter.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{2}',2,2,'','Creature — Bear'));
+ const sw=put(s,0,creature('Salvation Swan','{4}',3,3,'Flash\nFlying\nWhenever this creature or another Bird you control enters, exile up to one target creature you control without flying. Return it to the battlefield under its owner\'s control with a flying counter on it at the beginning of the next end step.','Creature — Bird Cleric'),'hand');
+ auto(sw);E.cast(s,0,sw.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else both(s);}
+ assert.ok(x.exile.includes(bear));
+ const turn=s.turn;for(let i=0;i<80&&!x.field.includes(bear)&&s.turn===turn;i++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.ok(x.field.includes(bear));assert.ok(E.has(bear,'flying'));
+}
+// The Invincible Iron Man: at combat an artifact card from hand enters; an Equipment is attached to him.
+{
+ const s=table(),x=s.players[0];
+ const im=put(s,0,creature('The Invincible Iron Man','{6}',6,6,'Flying, haste\nAt the beginning of combat on your turn, you may put an artifact card from your hand onto the battlefield. If it\'s an Equipment, attach it to The Invincible Iron Man.','Legendary Artifact Creature — Human Hero'));
+ const gear=put(s,0,{name:'Repulsor',type_line:'Artifact — Equipment',mana_cost:'{3}',cmc:3,oracle_text:'Equipped creature gets +2/+0.\nEquip {2}'},'hand');auto(im);
+ for(let k=0;k<12&&!x.field.includes(gear);k++){if(s.pending)E.lookDone(s,0,[gear.id]);else both(s);}
+ assert.ok(x.field.includes(gear));assert.equal(gear.attachedTo,im.id);assert.equal(E.pw(im),8);
+}
+// Agency Outfitter: Magnifying Glass from the graveyard and Thinking Cap from the library both enter.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const glass=put(s,0,{name:'Magnifying Glass',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:'{T}: Add {C}.'},'graveyard');
+ const cap=put(s,0,{name:'Thinking Cap',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +1/+2.\nEquip {3}'},'library');
+ const ao=put(s,0,creature('Agency Outfitter','{6}',4,3,'Flying\nWhen this creature enters, you may search your graveyard, hand and/or library for a card named Magnifying Glass and/or a card named Thinking Cap and put them onto the battlefield. If you search your library this way, shuffle.','Creature — Sphinx Detective'),'hand');
+ auto(ao);E.cast(s,0,ao.id);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.filter(id=>id===glass.id||id===cap.id).slice(0,1));else both(s);}
+ assert.ok(x.field.includes(glass));assert.ok(x.field.includes(cap));
+}
+// Norin, Swift Survivalist: a blocked creature that would die is exiled and may be played again this turn.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Norin, Swift Survivalist','{1}',2,1,"Norin can't block.\nWhenever a creature you control becomes blocked, you may exile it. You may play that card from exile this turn.",'Legendary Creature — Human Coward'));
+ const runner=put(s,0,creature('Runner','{2}',2,2,'','Creature — Human')),wall=put(s,1,creature('Wall','{2}',3,4,'','Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[runner.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[runner.id]:[wall.id]});for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.exile.includes(runner));assert.equal(runner.mayPlay,s.turn);assert.equal(wall.damage||0,0);
+}
+// Kraven the Hunter: only the opponent's biggest creature dying draws and grows him.
+{
+ const s=table(),x=s.players[0];
+ const kr=put(s,0,creature('Kraven the Hunter','{3}',4,3,'Trample\nWhenever a creature an opponent controls with the greatest power among creatures that player controls dies, draw a card and put a +1/+1 counter on Kraven the Hunter.','Legendary Creature — Human Warrior Villain'));
+ auto(kr);const big=put(s,1,creature('Big','{3}',3,3,'','Creature — Bear')),small=put(s,1,creature('Small','{1}',1,1,'','Creature — Bear'));
+ const kill=id=>{const k=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,id);for(let i=0;i<6&&s.stack.length;i++)both(s);};
+ let hand=x.hand.length;kill(small.id);assert.equal(x.hand.length,hand);assert.equal(kr.counters?.['+1/+1']||0,0);
+ kill(big.id);assert.equal(x.hand.length,hand+1);assert.equal(kr.counters['+1/+1'],1);
+}
+// Justice, Vance Astrovik: returning another nonland permanent of yours to hand adds a counter.
+{
+ const s=table(),x=s.players[0];
+ const ju=put(s,0,creature('Justice, Vance Astrovik','{3}',2,2,"Flying\nWhen Justice enters, return up to one target nonland, nontoken permanent to its owner's hand.\nWhenever another nonland permanent you control is returned to its owner's hand, put a +1/+1 counter on Justice.",'Legendary Creature — Mutant Hero'));
+ auto(ju);const pal=put(s,0,creature('Pal','{2}',2,2,'','Creature — Bear'));
+ const bounce=put(s,0,{name:'Unsummon',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature to its owner's hand."},'hand');
+ E.cast(s,0,bounce.id,pal.id);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.hand.includes(pal));assert.equal(ju.counters['+1/+1'],1);
+}
+// Rat King, Verminister: sacrificing three Rats returns a creature card and every card with its name.
+{
+ const s=table(),x=s.players[0];
+ const rk=put(s,0,creature('Rat King, Verminister','{2}',1,1,'Disappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, create a 1/1 black Rat creature token and put a +1/+1 counter on Rat King.\n{T}, Sacrifice three Rats: Return target creature card and all other cards with the same name as that card from your graveyard to the battlefield tapped.','Legendary Creature — Rat Avatar'));
+ auto(rk);const rats=[0,1,2].map(i=>put(s,0,creature('Rat '+i,'{1}',1,1,'','Creature — Rat')));
+ const a=put(s,0,creature('Twin','{3}',3,3,'','Creature — Ogre'),'graveyard'),b=put(s,0,creature('Twin','{3}',3,3,'','Creature — Ogre'),'graveyard');
+ E.activate(s,0,rk.id,0,a.id,null,rats.map(r=>r.id));for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.field.includes(a)&&x.field.includes(b));assert.ok(a.tapped&&b.tapped);assert.equal(rats.filter(r=>x.graveyard.includes(r)).length,3);
+}
+// Mister Hyde, Monster Within: the second mode removes a counter (a harmful one first) to draw.
+{
+ const s=table(),x=s.players[0];
+ auto(creature('Mister Hyde, Monster Within','{3}',2,2,'At the beginning of your upkeep, choose one —\n• Put a +1/+1 counter on Mister Hyde.\n• Remove a counter from a creature you control. If you do, draw a card.','Legendary Creature — Human Villain'));
+ const sick=put(s,0,creature('Sick','{2}',3,3,'','Creature — Bear'));sick.counters={'-1/-1':1,'+1/+1':2};
+ const sp=put(s,0,{name:'Hyde Mode',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Remove a counter from a creature you control. If you do, draw a card.'},'hand');
+ auto(sp);const hand=x.hand.length;E.cast(s,0,sp.id);both(s);
+ assert.equal(x.hand.length,hand);assert.deepEqual(sick.counters,{'+1/+1':2});
+}
+// Fireglass Mentor: exile the top two, choose one; only that one may be played this turn.
+{
+ const s=table(),x=s.players[0];
+ auto(creature('Fireglass Mentor','{2}',2,1,'At the beginning of your second main phase, if an opponent lost life this turn, exile the top two cards of your library. Choose one of them. Until end of turn, you may play that card.','Creature — Lizard Warlock'));
+ const sp=put(s,0,{name:'Mentor Pick',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Exile the top two cards of your library. Choose one of them. Until end of turn, you may play that card.'},'hand');
+ auto(sp);const [a,b]=x.library.slice(0,2);E.cast(s,0,sp.id);both(s);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[b.id]);
+ assert.ok(x.exile.includes(a)&&x.exile.includes(b));assert.equal(b.mayPlay,s.turn);assert.ok(!a.mayPlay);
+}
 console.log('deck-lab standard batch ok');
