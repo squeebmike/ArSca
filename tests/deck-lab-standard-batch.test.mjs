@@ -5180,7 +5180,7 @@ for(const glimmer of [true,false]){
  const ex=put(s,0,creature('Doomsday Excruciator','{G}',6,6,'Flying\nWhen this creature enters, if it was cast, each player exiles all but the bottom six cards of their library face down.\nAt the beginning of your upkeep, draw a card.','Creature — Demon'),'hand');
  E.cast(s,0,ex.id);for(let i=0;i<6&&s.stack.length;i++)both(s);
  assert.equal(x.library.length,6);assert.equal(y.library.length,6);assert.equal(x.library[5],bottom);
- assert.ok(x.exile.length>=4&&x.exile.every(c=>c.faceDownExile));
+ assert.ok(x.exile.length>=4&&x.exile.every(c=>c.hiddenExile));
 }
 // Appa, Steadfast Guardian: airbend any number of your other nonland permanents. (2026-12-23)
 {
@@ -5219,5 +5219,15 @@ for(const glimmer of [true,false]){
  assert.equal((x.pool||[]).filter(u=>u.restriction==='abilities'&&u.cols.includes('R')).length,4);
  const bolt=put(s,0,{name:'Red Pool Test',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'Draw a card.'},'hand');
  assert.throws(()=>E.cast(s,0,bolt.id));
+}
+// Paranormal Analyst: manifest dread's graveyard card goes to hand instead. (2026-12-23)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<2;i++)put(s,0,forest);
+ put(s,0,creature('Paranormal Analyst','{1}{U}',1,3,'Whenever you manifest dread, put a card you put into your graveyard this way into your hand.','Creature — Human Detective'));
+ const spell=put(s,0,{name:'Dread Test',type_line:'Sorcery',mana_cost:'{1}{G}',keywords:['Manifest','Manifest dread'],oracle_text:'Manifest dread.'},'hand');
+ const first=put(s,0,creature('Dread Down','{1}{G}',3,3,''),'library'),other=put(s,0,creature('Dread Back','{G}',1,1,''),'library');
+ x.library=[first,other,...x.library.filter(c=>c!==first&&c!==other)];
+ E.cast(s,0,spell.id);both(s);E.lookDone(s,0,[first.id]);
+ assert.ok(x.hand.includes(other));assert.ok(!x.graveyard.includes(other));assert.equal(first.faceDownMode,'manifest');
 }
 console.log('deck-lab standard batch ok');

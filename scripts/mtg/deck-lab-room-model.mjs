@@ -15,7 +15,7 @@ export function roomView(room,seat){
   state.players.forEach((p,i)=>{if(i!==seat||!room.players[seat].searching)p.library=p.library.map((c,j)=>j===0&&revealed[i]&&c.id===revealed[i]||i===seat&&visible.has(c.id)?c:{hidden:true});if(i!==seat){if(!state.result)[...p.field,...(p.phased||[])].forEach(c=>delete c.hiddenFace);p.hand=p.hand.map(()=>({hidden:true}));p.sideboard=(p.sideboard||[]).map(()=>({hidden:true}));if(!state.result)p.exile=p.exile.map(c=>c.foretoldTurn!=null?{foretoldTurn:c.foretoldTurn}:c);}});
   const count=state.players.length,order=Array.from({length:count},(_,i)=>(seat+i)%count),relative=p=>(p-seat+count)%count;
   for(const p of state.players){
-   if(!state.result)p.exile=p.exile.map(c=>c.exilePermission?.hidden&&c.exilePermission.seat!==seat?{id:c.id,hiddenExile:true}:c);
+   if(!state.result)p.exile=p.exile.map(c=>c.hiddenExile||c.exilePermission?.hidden&&c.exilePermission.seat!==seat?{id:c.id,hiddenExile:true}:c);
    for(const zone of ['hand','field','library','graveyard','exile','commandZone'])
     for(const c of p[zone]||[])if(c.owner!=null)c.ownerSeat=relative(c.owner);
   }

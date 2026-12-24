@@ -4763,6 +4763,7 @@ export function createDeckLabServerEngine(){
   if(m=/^(?:Magecraft — )?Whenever you cast (?:or copy )?(?:an? )?(instant or sorcery|noncreature|creature|artifact|enchantment|multicolored|Aura|historic|kicked|Aura, Equipment, or Vehicle)? ?spell, (.+)$/.exec(line)){r=effects(m[2]);const k=m[1]?m[1].toLowerCase():'any';if(r){out.onCast={kind:k==='instant or sorcery'?'instant-sorcery':k==='aura, equipment, or vehicle'?'aura-equip-vehicle':k,effects:r.effects,target:r.target||null,text:line};return true;}}
   if(m=/^CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))? as long as (you have (\d+) or more life|it['’]s your turn)\.$/.exec(line)||/^As long as (it['’]s your turn|you have (\d+) or more life), CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))?\.$/.exec(line)){
    const lead=/^As long/.test(line),p=Number(lead?m[3]:m[1]),q=Number(lead?m[4]:m[2]),k=lead?m[5]:m[3],cond=lead?m[1]:m[4],life=lead?m[2]:m[5],kw=k?kwList(k):[];if(kw){out.self={p,q,kw,life:life?Number(life):null,turn:/turn/.test(cond)};return true;}}
+  if(/^Whenever you manifest dread, put a card you put into your graveyard this way into your hand\.$/.test(line))return hook({on:'dreadToHand'});
   if(m=/^Whenever you cast a non-([A-Z][a-z]+) spell, (.+)$/.exec(line)){
    const notSpec=cardSpec(m[1]+' card'),r=notSpec&&effects(m[2]);
    if(r)return hook({on:'filteredCast',scope:'own',notSpec,limit:null,r:{...r,text:line}});
@@ -10708,7 +10709,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const ordered=order?.length?order.map(id=>rest.find(c=>c.id===id)).filter(Boolean):e.bottom==='random'?shuffled(rest,()=>shuffleRandom(s)):rest;
   const set=new Set(L.shown);x.library=x.library.filter(c=>!set.has(c.id));
   if(e.keepOnDecline&&!picked.length&&L.ids.length)x.library.unshift(...rest);
-  else if(e.bottom==='gy')placeInGraveyard(s,x,rest,true);
+  else if(e.bottom==='gy'){placeInGraveyard(s,x,rest,true);
+   // Paranormal Analyst (2026-12-23): after manifesting dread, a card put into the graveyard this way goes to hand.
+   const back=e.to==='manifest'&&hooksOf(x,'dreadToHand').length?rest.find(c=>x.graveyard.includes(c)):null;
+   if(back){x.graveyard.splice(x.graveyard.indexOf(back),1);x.hand.push(back);log(s,(p?who(s,p)+' puts ':'You put ')+back.name+' into '+(p?'their':'your')+' hand.');}
+  }
   else if(e.bottom==='hand')x.hand.push(...rest);
   else if(e.bottom==='top')x.library.unshift(...rest);
   else x.library.push(...ordered);
@@ -13084,7 +13089,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='millTypeToHand'){const i=tp??p,y=s.players[i],cards=mill(s,i,e.n).filter(c=>subtype(c,e.sub)),back=removeFromGraveyard(s,y,cards);y.hand.push(...back);if(back.length)log(s,back.map(c=>c.name).join(', ')+' go'+(back.length===1?'es':'')+' to '+(i?who(s,i)+'’s':'your')+' hand.');continue;}
-   if(e.t==='exileAllButBottom'){for(const x of s.players){if(x.eliminated)continue;const cut=x.library.splice(0,Math.max(0,x.library.length-e.n));for(const c of cut)c.faceDownExile=true;x.exile.push(...cut);log(s,who(s,s.players.indexOf(x))+' exiles '+cut.length+' cards from the top of their library face down.');}continue;}
+   if(e.t==='exileAllButBottom'){for(const x of s.players){if(x.eliminated)continue;const cut=x.library.splice(0,Math.max(0,x.library.length-e.n));for(const c of cut)c.hiddenExile=true;x.exile.push(...cut);log(s,who(s,s.players.indexOf(x))+' exiles '+cut.length+' cards from the top of their library face down.');}continue;}
    if(e.t==='mill'){const who=e.who==='all'?s.players.map((x,i)=>i).filter(i=>!s.players[i].eliminated):e.who==='opponents'?s.players.map((x,i)=>i).filter(i=>i!==p):[tp??p];for(const i of who){const before=s.players[i].graveyard.length;mill(s,i,e.n);if(e.playTurn)for(const c of s.players[i].graveyard.slice(before)){if(isLand(c))c.gravePlayTurn=s.turn;else c.graveCastTurn=s.turn;}}continue;}
    if(e.t==='drawTarget'){if(tp!==null)for(let n=0;n<e.n&&!s.result&&!s.players[tp].eliminated;n++)draw(s,tp);continue;}
    if(e.t==='recruit'){
