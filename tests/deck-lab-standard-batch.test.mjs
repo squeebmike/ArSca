@@ -4990,4 +4990,16 @@ for(const glimmer of [true,false]){
  E.cast(s,0,v2.id);run();assert.equal(x.library.length,lib-1);
  assert.ok(x.field.includes(v2));
 }
+// Sage of the Skies: copied (as a token) when you've already cast another spell this turn. (2026-12-23)
+{
+ const sage=()=>creature('Sage of the Skies','{2}{G}',2,3,"When you cast this spell, if you've cast another spell this turn, copy this spell.\nFlying, lifelink",'Creature — Human Monk');
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const a=put(s,0,sage(),'hand');E.cast(s,0,a.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.field.filter(c=>/^Sage of the Skies/.test(c.name)).length,1);
+ const t2=table(),y=t2.players[0];for(let i=0;i<5;i++)put(t2,0,forest);
+ const ping=put(t2,0,{name:'Ping',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'hand');
+ E.cast(t2,0,ping.id);for(let i=0;i<4&&(t2.stack.length||t2.pending);i++)both(t2);
+ const b=put(t2,0,sage(),'hand');E.cast(t2,0,b.id);for(let i=0;i<8&&(t2.stack.length||t2.pending);i++)both(t2);
+ const sages=y.field.filter(c=>/^Sage of the Skies/.test(c.name));assert.equal(sages.length,2);assert.equal(sages.filter(c=>c.token).length,1);
+}
 console.log('deck-lab standard batch ok');
