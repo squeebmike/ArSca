@@ -4533,6 +4533,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^At the beginning of the upkeep of enchanted creature['’]s controller, (that player .+)$/.exec(line)){
    const r=eventEffects(m[1]);if(r&&!r.target)return hook({on:'enchantedUpkeep',r:{...r,text:line}});
   }
+  // (lane mana) Narcolepsy: every upkeep, tap the enchanted creature if it's untapped.
+  if(/^At the beginning of each upkeep, if enchanted creature is untapped, tap it\.$/.test(line))return hook({on:'eachUpkeepHost',r:{target:null,text:line,effects:[{t:'attachedEffect',tap:true,ifUntapped:true}]}});
   // Wanderlust / Unstable Mutation: "CARDNAME deals N damage to that player" or "put a -1/-1 counter on that creature". (lane mana)
   if(m=/^At the beginning of the upkeep of enchanted (?:creature|land)['’]s controller, (CARDNAME deals (\d+) damage to that player|put (?:a|one|two) -1\/-1 counters? on that creature)\.$/.exec(line)){
    const r=effects(m[1].replace(/that creature$/,'enchanted creature'));
@@ -6603,6 +6605,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=new RegExp('^Offspring '+COST+'$').exec(l)){extra.kicker=mm[1];extra.offspring=true;return false;}
    if(/^Convoke$/.test(l)){extra.convoke=true;return false;}
    if(/^Improvise$/.test(l)){extra.improvise=true;return false;}
+   // (lane mana) Everflowing Chalice.
+   if(/^\{T\}: Add \{C\} for each charge counter on CARDNAME\.$/.test(l)){extra.variableMana={kind:'chargeC'};return false;}
    if(/^\{T\}: Add X mana of any one color, where X is the number of charge counters on CARDNAME\.$/.test(l)){
     extra.variableMana={kind:'charge'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,target:null,effects:[{t:'addCount',sourceCharge:true}]});return false;
@@ -7326,6 +7330,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(m=/^CARDNAME enters(?: the battlefield)? tapped unless (.+)\.$/.exec(line)){
      const when=readCondition(m[1]);if(when){tapped={when};continue;}
     }
+    // (lane mana) Hall of the Bandit Lord, Boseiju: life-tap mana that rewards the spell it pays for.
+    if(m=/^\{T\}, Pay (\d+) life: Add \{C\}\. If that mana is spent on (a creature spell, it gains haste|an instant or sorcery spell, that spell can['’]t be countered)\.$/.exec(line)){
+     colors.add('C');lifeTap=Number(m[1]);(out.hooks||=[]).push(/haste/.test(m[2])?{on:'spentHaste',type:null}:{on:'spentUncounter'});continue;}
     if(m=/^\{T\}, Pay (\d+) life: Add (\{[WUBRGC]\})(?: or (\{[WUBRGC]\}))?\.$/.exec(line)){
      colors.add(m[2][1]);if(m[3])colors.add(m[3][1]);lifeTap=Number(m[1]);continue;
     }
@@ -7478,7 +7485,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(filter&&(units||out.spendOnly&&out.spendOnly!=='cardtype:Instant|Sorcery'))return manual('Rules text not automated yet','Combined mana filter and alternative mana production',{...known,unknown});
    if(vehicle&&crew===null&&!extra.abilities.some(a=>a.effects.some(e=>(e.t==='animArtifact'&&e.self||e.t==='animateLand'&&!e.targeted&&!e.team))))return manual('Rules text not automated yet','Vehicle without Crew',{...known,unknown});
    if(/\bSaga\b/.test(type)&&!saga)return manual('Rules text not automated yet','Saga chapters',{...known,unknown});
-   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:crew===null?{}:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,opponentBaseToughness:out.opponentBaseToughness,singleBlockerGrants:out.singleBlockerGrants,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,...(out.auraPacify?{auraPacify:true}:{}),hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,...(out.spellsSplitSecond?{spellsSplitSecond:true}:{}),...(out.equipTargetLess?{equipTargetLess:out.equipTargetLess}:{}),...(out.spellTargetLife?{spellTargetLife:out.spellTargetLife}:{}),...(out.wardLifePower?{wardLifePower:true}:{}),...(out.spellTargetTax?{spellTargetTax:out.spellTargetTax}:{}),...(out.selfDieExile?{selfDieExile:true}:{}),afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
+   return {kind:vehicle?'permanent':'creature',...(saga?{saga}:{}),...(vehicle?{vehicle:crew===null?{}:{crew}}:{}),...(equippedBonus?{bonus:equippedBonus}:{}),kw,etb,opponentBaseToughness:out.opponentBaseToughness,singleBlockerGrants:out.singleBlockerGrants,flash:kw.includes('flash'),mana:filter?[...new Set([...mana,...ANY_COLOR])]:[...mana],...(filter?{filter,base:[...mana],units:[ANY_COLOR]}:units&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(extra.oneColor?{oneColor:true}:{})}:{}),landfall,lords:out.lords,etbT:out.etbT,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,...(out.auraPacify?{auraPacify:true}:{}),hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,...(out.tapGain?{tapGain:out.tapGain}:{}),grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,...(out.spellsSplitSecond?{spellsSplitSecond:true}:{}),...(out.equipTargetLess?{equipTargetLess:out.equipTargetLess}:{}),...(out.spellTargetLife?{spellTargetLife:out.spellTargetLife}:{}),...(out.wardLifePower?{wardLifePower:true}:{}),...(out.spellTargetTax?{spellTargetTax:out.spellTargetTax}:{}),...(out.selfDieExile?{selfDieExile:true}:{}),afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead,cda:out.cda};
   }
   // ARTIFACTS AND ENCHANTMENTS (not creatures, Auras, Equipment, Vehicles, Sagas…): mana rocks, anthems, enters effects,
   // activated abilities.
@@ -7498,9 +7505,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/\b(Aura|Equipment)\b/.test(type)&&!/Vehicle|Saga|Class|Room|Case|Background|Role|Shrine/.test(type)){
     const aura=/\bAura\b/.test(type),bonus={p:0,q:0,kw:[]},kw=[],unknown=[],aetb=[];let enchant=null,exi=false,aetbT=null,eqDies=null,eqHit=null,eqAttack=null,damageLife=false,tapEnchanted=null,landBoost=null,attachedMana=null,auraDealt=null,auraPrevent=null,landChosenColor=false,auraChoose=false,attachmentGrants=[],attachmentDeaths=[],attachmentHits=[],attachmentAttacks=[],attachmentUntaps=[],attachmentTaps=[],playerAura=[];const attachmentRules={};
     for(let line of lines){const k=kwList(line);if(k){kw.push(...k);continue;}
+     {const mc=aura&&/^Enchanted creature has "Cumulative upkeep (\{\d+\})\."$/.exec(line);if(mc){attachmentRules.hostCumulative={mana:mc[1]};continue;}}
      if(aura&&/^As long as enchanted permanent is a Vehicle, it['’]s a creature in addition to its other types\.$/.test(line)){attachmentRules.vehicleCreature=true;continue;}
      // (lane mana) Sunbond, Light of Promise: life gained puts that many +1/+1 counters on the enchanted creature.
      if(aura&&/^Enchanted creature has "Whenever you gain life, put that many \+1\/\+1 counters on CARDNAME\."$/.test(line)){(attachmentRules.hooks||=[]).push({on:'playerEvent',event:'gain',scope:'own',second:false,batch:false,r:{effects:[{t:'attachedEffect',counters:COUNT,eventAmount:true}],target:null,text:line}});continue;}
+     // (lane mana) Vow of Duty / Torment / ...: "..., and can't attack you or planeswalkers you control."
+     if(aura&&/^Enchanted creature gets [+-]\d+\/[+-]\d+, has ([a-z ]+), and can['’]t attack you or planeswalkers you control\.$/.test(line)){attachmentRules.vowPacify=true;line=line.replace(/, has ([a-z ]+), and can['’]t attack you or planeswalkers you control\.$/,' and has $1.');}
      // (lane mana) Airtight Alibi: "... and can't become suspected."
      if(aura&&/^Enchanted creature gets [+-]\d+\/[+-]\d+ and can['’]t become suspected\.$/.test(line)){attachmentRules.noSuspect=true;line=line.replace(/ and can['’]t become suspected\.$/,'.');}
      // (lane mana) Marooned, Airtight Alibi: an Aura's entry trigger that acts on the enchanted permanent.
@@ -7643,7 +7653,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
     if(unknown.length)return manual('Rules text not automated yet',unknown[0],{kw,unknown,bonus});
-    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(attachedMana?{attachedMana}:{}),...(auraDealt?{auraDealt}:{}),...(auraPrevent?{auraPrevent}:{}),...(landChosenColor?{landChosenColor}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(attachmentRules.eqDiesSub?{eqDiesSub:attachmentRules.eqDiesSub}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,sacOnDamage:attachmentRules.sacOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage,...(attachmentRules.destroyOnTap?{destroyOnTap:attachmentRules.destroyOnTap}:{}),...(attachmentRules.blocks?{attachmentBlocks:attachmentRules.blocks}:{}),...(attachmentRules.flashSac?{flashSac:true}:{}),...(attachmentRules.baitPole?{baitPole:true}:{}),...(attachmentRules.hostEtb?{hostEtb:attachmentRules.hostEtb}:{}),...(attachmentRules.noSuspect?{noSuspect:true}:{}),...(attachmentRules.vehicleCreature?{vehicleCreature:true}:{}),...(attachmentRules.lords?{lords:attachmentRules.lords}:{}),...(attachmentRules.sacOnTargeted?{sacOnTargeted:attachmentRules.sacOnTargeted}:{}),...(attachmentRules.blocked?{attachmentBlocked:attachmentRules.blocked}:{}),...(attachmentRules.at?{at:attachmentRules.at}:{})};
+    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(attachedMana?{attachedMana}:{}),...(auraDealt?{auraDealt}:{}),...(auraPrevent?{auraPrevent}:{}),...(landChosenColor?{landChosenColor}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(attachmentRules.eqDiesSub?{eqDiesSub:attachmentRules.eqDiesSub}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,sacOnDamage:attachmentRules.sacOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage,...(attachmentRules.destroyOnTap?{destroyOnTap:attachmentRules.destroyOnTap}:{}),...(attachmentRules.blocks?{attachmentBlocks:attachmentRules.blocks}:{}),...(attachmentRules.flashSac?{flashSac:true}:{}),...(attachmentRules.baitPole?{baitPole:true}:{}),...(attachmentRules.hostEtb?{hostEtb:attachmentRules.hostEtb}:{}),...(attachmentRules.noSuspect?{noSuspect:true}:{}),...(attachmentRules.vehicleCreature?{vehicleCreature:true}:{}),...(attachmentRules.vowPacify?{vowPacify:true}:{}),...(attachmentRules.hostCumulative?{hostCumulative:attachmentRules.hostCumulative}:{}),...(attachmentRules.lords?{lords:attachmentRules.lords}:{}),...(attachmentRules.sacOnTargeted?{sacOnTargeted:attachmentRules.sacOnTargeted}:{}),...(attachmentRules.blocked?{attachmentBlocked:attachmentRules.blocked}:{}),...(attachmentRules.at?{at:attachmentRules.at}:{})};
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Role|Cartouche/.test(type))return manual('Card type not automated yet');
    const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null,pain=null,filt=null,orchard=false,oneColor=false;
@@ -7656,11 +7666,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(/^Sacrifice CARDNAME: Add one mana of any color\.$/.test(line)){ANY_COLOR.forEach(color=>mana.add(color));continue;}
    if(/^\{T\}: Add \{R\}\. When that mana is spent to cast a red instant or sorcery spell, copy that spell and you may choose new targets for the copy\.$/.test(line)){mana.add('R');(out.hooks||=[]).push({on:'spentCopy'});continue;}
    {const sh=/^\{T\}: Add \{([WUBRGC])\}\. If that mana is spent on an? ([A-Z][a-z]+) creature spell, it gains haste until end of turn\.$/.exec(line);if(sh){mana.add(sh[1]);(out.hooks||=[]).push({on:'spentHaste',type:sh[2]});continue;}}
+   // (lane mana) Pristine Talisman.
+   {const tg=/^\{T\}: Add \{([WUBRGC])\}\. You gain (\d+) life\.$/.exec(line);if(tg){mana.add(tg[1]);out.tapGain=Number(tg[2]);continue;}}
    const add=manaLine(line);if(add){add.forEach(x=>mana.add(x));continue;}const u=unitsLine(line);if(u&&!units){units=u;u.forEach(x=>mana.add(x[0]));continue;}if(permanentLine(line,out))continue;unknown.push(line);}
    const known={kw,mana:[...mana],lords:out.lords};
    if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{...known,unknown});
    if(unknown.length)return manual('Rules text not automated yet',unknown[0],{...known,unknown});
-   return {kind:'permanent',kw,etb:out.etb,etbT:out.etbT,flash:kw.includes('flash'),mana:[...mana],...(units&&!filt&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(oneColor?{oneColor:true}:{})}:{}),...(filt&&!units?{filter:filt.n,units:filt.units,base:[...mana].filter(k=>!filt.units.flat().includes(k)||lines.some(l=>manaLine(l)?.includes(k)))}:{}),...(pain?{pain}:{}),...(orchard?{orchard}:{}),lords:out.lords,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,...(out.auraPacify?{auraPacify:true}:{}),hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,...(out.spellsSplitSecond?{spellsSplitSecond:true}:{}),...(out.equipTargetLess?{equipTargetLess:out.equipTargetLess}:{}),...(out.spellTargetLife?{spellTargetLife:out.spellTargetLife}:{}),...(out.wardLifePower?{wardLifePower:true}:{}),...(out.spellTargetTax?{spellTargetTax:out.spellTargetTax}:{}),...(out.selfDieExile?{selfDieExile:true}:{}),afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead};
+   return {kind:'permanent',kw,etb:out.etb,etbT:out.etbT,flash:kw.includes('flash'),mana:[...mana],...(units&&!filt&&(mana.size===new Set(units.flat()).size||out.spendOnly&&out.spendCols.length)?{units,...(oneColor?{oneColor:true}:{})}:{}),...(filt&&!units?{filter:filt.n,units:filt.units,base:[...mana].filter(k=>!filt.units.flat().includes(k)||lines.some(l=>manaLine(l)?.includes(k)))}:{}),...(pain?{pain}:{}),...(orchard?{orchard}:{}),lords:out.lords,allyEnters:out.allyEnters,heroic:out.heroic,allyEntersPow:out.allyEntersPow,allyEntersMax:out.allyEntersMax,allyEntersSelf:out.allyEntersSelf,oppUpkeep:out.oppUpkeep,atT:out.atT,allyKind:out.allyKind,allyNontoken:out.allyNontoken,attackTax:out.attackTax,...(out.auraPacify?{auraPacify:true}:{}),hooks:out.hooks,noAttackAlone:out.noAttackAlone,tokenDouble:out.tokenDouble,chooseType:out.chooseType,...(out.spendOnly?{spendOnly:out.spendOnly,free:[...mana],mana:[...new Set([...mana,...out.spendCols])]}:{}),rite:out.rite,...(out.tapGain?{tapGain:out.tapGain}:{}),grantMana:out.grantMana,enterPrepared:out.enterPrepared,chooseColor:out.chooseColor,trigDouble:out.trigDouble,drawReplace:out.drawReplace,abilityLess:out.abilityLess,noActivate:out.noActivate,maxHand:out.maxHand,smallEvade:out.smallEvade,landsUntapped:out.landsUntapped,fellowship:out.fellowship,kindredDraw:out.kindredDraw,chosenSelf:out.chosenSelf,mimic:out.mimic,lantern:out.lantern,landfallFx:out.landfallFx,...(out.spellsSplitSecond?{spellsSplitSecond:true}:{}),...(out.equipTargetLess?{equipTargetLess:out.equipTargetLess}:{}),...(out.spellTargetLife?{spellTargetLife:out.spellTargetLife}:{}),...(out.wardLifePower?{wardLifePower:true}:{}),...(out.spellTargetTax?{spellTargetTax:out.spellTargetTax}:{}),...(out.selfDieExile?{selfDieExile:true}:{}),afflict:out.afflict,attacks:out.attacks,attacksT:out.attacksT,combatHit:out.combatHit,at:out.at,onCast:out.onCast,self:out.self,entersTapped:out.entersTapped,wolf:out.wolf,exileInstead:out.exileInstead};
   }
   if(/^(?:(?:Legendary|Kindred|Tribal|Snow) )*(Instant|Sorcery)\b/.test(type)&&(!/Adventure/.test(type)||c.layout==="normal"&&!c.card_faces)){
    if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet');
@@ -8106,7 +8118,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(s&&!has(c,'flying')&&s.players.some(x=>!x.eliminated&&x.field.some(f=>support(f).moat)))return false;
   // Eriette of the Charmed Apple: creatures enchanted by an Aura you control can't attack you or your planeswalkers. (2026-12-23)
   {const defs=defender?[defender]:s?s.players.filter(y=>!y.eliminated&&!y.field.includes(c)):[];
-   const pacified=y=>y.field.some(f=>support(f).auraPacify)&&y.field.some(a=>a.attachedTo===c.id&&/\bAura\b/.test(a.type_line||''));
+   const pacified=y=>y.field.some(f=>support(f).auraPacify)&&y.field.some(a=>a.attachedTo===c.id&&/\bAura\b/.test(a.type_line||''))||y.field.some(a=>a.attachedTo===c.id&&support(a).vowPacify);
    if(defs.length&&defs.every(pacified))return false;}
   const mayIgnoreDefender=has(c,'ignore-defender')||!!artifactAttack&&!!s&&s.players.some(x=>x.artifactEntryTurn===s.turn&&x.field.includes(c));
   return (!s?.combatLandsOnly||isLand(c))&&(!attackLand||!defender||defender.field.some(f=>isLand(f)&&matchesLandSource(f,attackLand)))&&
@@ -8391,6 +8403,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(variable)c.dynamicUnits=variable.kind==='colors'?[...new Set(field.flatMap(colorsOf))].map(color=>[color]):
     variable.kind==='power'?Array.from({length:Math.max(0,pw(c))},()=>ANY_COLOR):
     variable.kind==='charge'?Array.from({length:Math.max(0,c.counters?.charge||0)},()=>ANY_COLOR):
+    variable.kind==='chargeC'?Array.from({length:Math.max(0,c.counters?.charge||0)},()=>['C']):
     variable.kind==='grave-permanents'?(graveyard||[]).filter(permanentCard).map(()=>ANY_COLOR):
     variable.kind==='otherCreatures'?field.filter(card=>card!==c&&isCreature(card)).map(()=>[...variable.colors]):
     variable.kind==='commonType'?(()=>{const cr=field.filter(isCreature),ts=new Set(cr.flatMap(card=>String(card.type_line||'').split(' // ')[0].split('—')[1]?.trim().split(/\s+/)||[]));let n=0;for(const t of ts)n=Math.max(n,cr.filter(card=>subtype(card,t)).length);return Array.from({length:n},()=>ANY_COLOR);})():
@@ -9132,6 +9145,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sum){const parts=sum.slice(1).map(countSpec);if(parts.every(Boolean))return {measure:'sum',parts};}
   const namedGrave=/^cards named (.+?) in your graveyard$/i.exec(t);
   if(namedGrave)return {measure:'named-grave',name:namedGrave[1]};
+  if(/^(?:of )?its colors$/i.test(t))return {measure:'host-colors'};
   const sourceAttached=/^(Auras?(?: and Equipment)?|Equipment) attached to (?:CARDNAME|it|him|her)$/i.exec(t);
   if(sourceAttached)return {measure:'attachments',types:/and Equipment/i.test(sourceAttached[1])?['Aura','Equipment']:/^Aura/i.test(sourceAttached[1])?['Aura']:['Equipment']};
   const counter=/^(?:([\w+/-]+) )?counters? on (?:CARDNAME|it)$/i.exec(t);
@@ -9238,7 +9252,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='arithmetic')return Math.max(0,sp.mult*countOf(s,x,sp.spec,source)+sp.add);
   if(sp.measure==='life')return Math.max(0,x.life);
   if(sp.measure==='devotion')return devotion(x.field,sp.colors||[sp.color]);
-  if(sp.measure==='attachments')return s.players.reduce((n,y)=>n+y.field.filter(a=>a.attachedTo===source.id&&sp.types.some(type=>subtype(a,type))).length,0);
+  // (lane mana) An Aura or Equipment counts what's attached to its host (Thran Power Suit); Blessing of the Nephilim counts the host's colors.
+  if(sp.measure==='host-colors'){const h=source?.attachedTo&&onField(s,source.attachedTo);return h?colorsOf(h).length:0;}
+  if(sp.measure==='attachments'){const hid=source?.attachedTo||source?.id;return s.players.reduce((n,y)=>n+y.field.filter(a=>a.attachedTo===hid&&sp.types.some(type=>subtype(a,type))).length,0);}
   if(sp.measure==='player-counter')return x[sp.key]||0;
   if(sp.measure==='domain')return Object.keys(basics).filter(type=>type!=='Wastes'&&x.field.some(c=>isLand(c)&&matchesLandSource(c,type))).length;
   if(sp.measure==='source-counter'||sp.measure==='source-stat'){
@@ -10646,6 +10662,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const dealt=damagePlayer(s,p,support(f).damageMana.n,f,p);
     if(dealt)log(s,f.name+' deals '+dealt+' damage to '+(p?who(s,p):'you')+'.');
    }
+   if(support(f).tapGain){gainLife(s,p,support(f).tapGain);}
    if(support(f).lifeTap){loseLife(s,x,support(f).lifeTap);log(s,f.name+': '+(p?who(s,p)+' pays ':'you pay ')+support(f).lifeTap+' life.');}
    if(support(f).tapCounter&&!ids.waterbendIds?.has(id))addCounters(s,f,{[support(f).tapCounter]:1},true,x);
    if(support(f).sticky)f.frozen=true;
@@ -10907,8 +10924,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!/\bCreature\b/.test(types)){x.ncTurn===s.turn?x.nc++:(x.ncTurn=s.turn,x.nc=1);}
   if(castMatches('instant-sorcery',c,kicked)){x.isCasts=x.isCastTurn===s.turn?(x.isCasts||0)+1:1;x.isCastTurn=s.turn;}
   s.spellsThisTurn=(s.spellsThisTurn||0)+1;if(s.players[p]){const cx=s.players[p];cx.spellsCastGame=(cx.spellsCastGame||0)+1;cx.spellsTurn=cx.spellsTurn?.turn===s.turn?{turn:s.turn,n:cx.spellsTurn.n+1}:{turn:s.turn,n:1};}if(p===s.active)s.activeSpellsThisTurn=(s.activeSpellsThisTurn||0)+1;
+  {const bo=pay.map(id=>x.field.find(f=>f.id===id)).find(f=>f&&(support(f).hooks||[]).some(h=>h.on==='spentUncounter'));if(bo&&/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0])){c.tempKw=[...(c.tempKw||[]),'uncounterable'];log(s,c.name+' can’t be countered ('+bo.name+').');}}
   // (lane mana) Carnelian Orb of Dragonkind: its mana spent on a Dragon creature spell gives that creature haste.
-  {const orb=pay.map(id=>x.field.find(f=>f.id===id)).find(f=>f&&(support(f).hooks||[]).some(h=>h.on==='spentHaste'&&/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])&&subtype(c,h.type)));if(orb){c.spentHaste=true;log(s,c.name+' will gain haste ('+orb.name+').');}}
+  {const orb=pay.map(id=>x.field.find(f=>f.id===id)).find(f=>f&&(support(f).hooks||[]).some(h=>h.on==='spentHaste'&&/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])&&(!h.type||subtype(c,h.type))));if(orb){c.spentHaste=true;log(s,c.name+' will gain haste ('+orb.name+').');}}
   {const cav=pay.map(id=>x.field.find(f=>f.id===id)).find(f=>f&&/cavern/.test(support(f).spendOnly||'')&&spendOk(f,c));if(cav){c.tempKw=[...(c.tempKw||[]),'uncounterable'];log(s,c.name+' can’t be countered ('+cav.name+').');}}
   if(fromTop){x.library.shift();if(fromTop.once)fromTop.source.topUses={...(fromTop.source.topUses||{}),[fromTop.i]:s.turn};}
   if(beheld)beholdDragon(s,p,beheld);
@@ -13760,7 +13778,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const aura=onField(s,source.id),which=aura&&(e.entry==null||aura.entrySerial===e.entry)?attachment(s,aura):e.last;
     const c=which&&onField(s,which.id);
     if(c&&c.entrySerial===which.entry){
-     if(e.tap){tapPermanent(s,s.players.findIndex(x=>x.field.includes(c)),c,p);if(e.stuns)putCounters(c,{stun:e.stuns});log(s,c.name+' is tapped.');}
+     if(e.tap&&e.ifUntapped&&c.tapped){}
+     else if(e.tap){tapPermanent(s,s.players.findIndex(x=>x.field.includes(c)),c,p);if(e.stuns)putCounters(c,{stun:e.stuns});log(s,c.name+' is tapped.');}
      else if(e.untap){c.tapped=false;log(s,c.name+' untaps.');}
      else if(e.unprepare){if(c.prepared){c.prepared=false;log(s,c.name+' becomes unprepared.');}}
      else if(e.unsuspect){if(c.suspected){c.suspected=false;log(s,c.name+' is no longer suspected.');}}
@@ -16534,6 +16553,8 @@ s.thatPlayer=dp;if(s.result)break;
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(!x.eliminated)
    for(const {f,h} of hooksOf(x,'enchantedUpkeep'))if(f.attachedTo&&s.players[s.active].field.some(c=>c.id===f.attachedTo))
     queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:s.active});
+  if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(!x.eliminated)
+   for(const {f,h} of hooksOf(x,'eachUpkeepHost'))if(f.attachedTo&&s.players.some(y=>y.field.some(c=>c.id===f.attachedTo&&!c.tapped)))queueRulesTrigger(s,seat,f,h.r);
   if(s.phase==='upkeep')for(const e of s.players[s.active].epic||[])queueRulesTrigger(s,s.active,{...e,id:'epic-'+e.id},{text:'Epic: copy '+e.name+'.',effects:e.effects});
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(seat!==s.active&&!x.eliminated)
    for(const {f,h} of hooksOf(x,'opponentUpkeepHand'))if(s.players[s.active].hand.length<=h.n)
@@ -16611,6 +16632,8 @@ s.thatPlayer=dp;if(s.result)break;
    if(prof.upkeepCost)queueRulesTrigger(s,s.active,c,{text:'Pay the upkeep cost or sacrifice '+c.name+'.',effects:[{t:'payOffer',cost:prof.upkeepCost,life:0,
     reward:{effects:[]},decline:[{t:'depart',entry,zone:'graveyard'}]}]});
    if(prof.cumulativeUpkeep)queueRulesTrigger(s,s.active,c,{text:'Cumulative upkeep',effects:[{t:'cumulativeUpkeep',entry,upkeep:prof.cumulativeUpkeep}]});
+   // (lane mana) Mana Chains: an Aura grants cumulative upkeep.
+   for(const y of s.players)for(const a of y.field)if(a.attachedTo===c.id&&support(a).hostCumulative)queueRulesTrigger(s,s.active,c,{text:'Cumulative upkeep',effects:[{t:'cumulativeUpkeep',entry,upkeep:support(a).hostCumulative}]});
    if(prof.echo&&c.echoSettledBy!==s.active&&c.enteredTurn!==s.turn){
     c.echoSettledBy=s.active;
     if(prof.echo==='discard')queueRulesTrigger(s,s.active,c,{text:'Echo — discard a card',effects:[{t:'offer',discard:true,reward:{text:'Discard a card.',effects:[]},decline:[{t:'depart',entry,zone:'graveyard'}]}]});
