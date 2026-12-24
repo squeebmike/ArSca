@@ -589,4 +589,33 @@ for(const pay of [true,false]){
  const sp2=put(s,0,spike,'hand');assert.throws(()=>E.cast(s,0,sp2.id,'player1',null,{splice:[tr.id],spliceTargets:{[tr.id]:bear.id}}),/Mountains/);
 }
 
+// Exert as it attacks: a choice, a reflexive trigger, and no untap next turn; "whenever you exert" watchers.
+{
+ const brawler={...creature('Hooded Brawler','{2}{G}',3,2,'You may exert this creature as it attacks. When you do, it gets +2/+2 until end of turn. (An exerted creature won\'t untap during your next untap step.)','Creature — Human Warrior')};
+ const twins={...creature('Trueheart Twins','{4}{R}',4,4,'You may exert this creature as it attacks.\nWhenever you exert a creature, creatures you control get +1/+0 until end of turn.','Creature — Jackal Warrior')};
+ auto(brawler);auto(twins);
+ for(const choose of ['exert','decline']){
+  const s=table();const b=put(s,0,brawler),t=put(s,0,twins);s.phase='attack';E.attack(s,0,[b.id]);
+  let g=0;while(!s.pending&&g++<5)both(s);
+  assert.equal(s.pending?.choice?.t,'exertChoice');E.lookDone(s,0,[choose]);while(s.stack.length)both(s);
+  assert.equal(E.pw(b),choose==='exert'?6:3);assert.equal(!!b.frozen,choose==='exert');assert.equal(E.pw(t),choose==='exert'?5:4);
+ }
+ const s=table();const b=put(s,0,brawler);s.phase='attack';E.attack(s,0,[b.id],{exert:[]});both(s);assert.ok(!s.pending);assert.equal(E.pw(b),3);
+}
+
+// Clash: compare the top cards' mana values; a resolving spell can return to its owner's hand.
+{
+ const elite={...creature("Nath's Elite",'{0}',4,2,"All creatures able to block this creature do so.\nWhen this creature enters, clash with an opponent. If you win, put a +1/+1 counter on this creature.",'Creature — Elf Warrior'),keywords:['Clash']};
+ const ants={name:'Release the Ants',type_line:'Instant',mana_cost:'{0}',keywords:['Clash'],oracle_text:"Release the Ants deals 1 damage to any target. Clash with an opponent. If you win, return Release the Ants to its owner's hand."};
+ auto(elite);auto(ants);
+ const big={...creature('Big','{7}',7,7),cmc:7},small={...creature('Small','{1}',1,1),cmc:1};
+ for(const win of [true,false]){
+  const s=table(),x=s.players[0],y=s.players[1];x.library.unshift({...E.clone(win?big:small),id:'top0'});y.library.unshift({...E.clone(win?small:big),id:'top1'});
+  const e=put(s,0,elite,'hand');E.cast(s,0,e.id);while(s.stack.length)both(s);assert.equal(E.pw(e),win?5:4);
+  x.library.unshift({...E.clone(win?big:small),id:'top2'});y.library.unshift({...E.clone(win?small:big),id:'top3'});
+  const a=put(s,0,ants,'hand');E.cast(s,0,a.id,'player1');both(s);
+  assert.equal(y.life,19);assert.equal(x.hand.includes(a),win);assert.equal(x.graveyard.includes(a),!win);
+ }
+}
+
 console.log('deck-lab lane keywords ok');
