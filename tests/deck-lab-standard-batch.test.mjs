@@ -5262,4 +5262,13 @@ for(const glimmer of [true,false]){
  const spider=creature('Top Spider','{G}',1,2,'Reach','Creature — Spider');x.library.unshift(spider);
  E.cast(s,0,spider.id);while(s.stack.length)both(s);assert.ok(x.field.includes(spider));
 }
+// Worldwalker Helm: artifact tokens come with an additional Map token. (2026-12-23)
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ put(s,0,{name:'Worldwalker Helm',type_line:'Artifact',mana_cost:'{1}{U}',oracle_text:'If you would create one or more artifact tokens, instead create those tokens plus an additional Map token.\n{1}{U}, {T}: Create a token that\'s a copy of target artifact token you control.'});
+ const sp=put(s,0,{name:'Treasure Test',type_line:'Sorcery',mana_cost:'{G}',oracle_text:'Create a Treasure token.'},'hand');
+ E.cast(s,0,sp.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.token&&/Treasure/.test(c.name)).length,1);
+ assert.equal(x.field.filter(c=>c.token&&/Map/.test(c.name)).length,1);
+}
 console.log('deck-lab standard batch ok');

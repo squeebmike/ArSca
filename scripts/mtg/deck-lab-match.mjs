@@ -4763,6 +4763,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(?:Magecraft — )?Whenever you cast (?:or copy )?(?:an? )?(instant or sorcery|noncreature|creature|artifact|enchantment|multicolored|Aura|historic|kicked|Aura, Equipment, or Vehicle)? ?spell, (.+)$/.exec(line)){r=effects(m[2]);const k=m[1]?m[1].toLowerCase():'any';if(r){out.onCast={kind:k==='instant or sorcery'?'instant-sorcery':k==='aura, equipment, or vehicle'?'aura-equip-vehicle':k,effects:r.effects,target:r.target||null,text:line};return true;}}
   if(m=/^CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))? as long as (you have (\d+) or more life|it['’]s your turn)\.$/.exec(line)||/^As long as (it['’]s your turn|you have (\d+) or more life), CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))?\.$/.exec(line)){
    const lead=/^As long/.test(line),p=Number(lead?m[3]:m[1]),q=Number(lead?m[4]:m[2]),k=lead?m[5]:m[3],cond=lead?m[1]:m[4],life=lead?m[2]:m[5],kw=k?kwList(k):[];if(kw){out.self={p,q,kw,life:life?Number(life):null,turn:/turn/.test(cond)};return true;}}
+  // Worldwalker Helm (2026-12-23).
+  if(/^If you would create one or more artifact tokens, instead create those tokens plus an additional Map token\.$/.test(line))return hook({on:'artifactTokenMap',n:1});
   if(/^Whenever you manifest dread, put a card you put into your graveyard this way into your hand\.$/.test(line))return hook({on:'dreadToHand'});
   if(m=/^Whenever you cast a non-([A-Z][a-z]+) spell, (.+)$/.exec(line)){
    const notSpec=cardSpec(m[1]+' card'),r=notSpec&&effects(m[2]);
@@ -10443,6 +10445,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    ...(type==='Creature'||e.vehicle?{power:String(e.p),toughness:String(e.q)}:{}),token_color:e.color};
  }
  // Token multipliers: Doubling Season-style doublers, and Ojer Taq (creature tokens only, three times as many).
+ // Worldwalker Helm: an extra Map token whenever artifact tokens are created (2026-12-23).
+ function helmMaps(s,p,tokens){
+  if(!tokens.some(t=>/\bArtifact\b/.test(t.type_line||'')))return;
+  const maps=hooksOf(s.players[p],'artifactTokenMap').flatMap(({h})=>Array.from({length:h.n},()=>makeArtifactToken(s,p,'Map')));
+  if(maps.length){s.players[p].field.push(...maps);enterGroup(s,p,maps);log(s,(p?who(s,p)+' creates ':'You create ')+maps.length+' Map token'+(maps.length>1?'s':'')+'.');}
+ }
  function tokenMult(field,creature){let n=1;for(const f of field){const d=support(f).tokenDouble;if(d===true)n*=2;else if(d==='creature3'&&creature)n*=3;}return n;}
  function makeToken(s,p,e){return {...tokenCard(e),id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,tapped:!!e.tapped,sick:!e.baseType,damage:0,boost:0};}
  // What a resolving spell or "enters" ability does.
@@ -12508,7 +12516,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const sources=e.each==='chosen'?[].concat(allTargets||[]).filter(Boolean).map(id=>onField(s,id)).filter(Boolean):e.each==='target-creatures'?(tp===null?[]:s.players[tp].field.filter(isCreature)):e.each?x.field.filter(c=>e.each==='tokens'?c.token:!c.token&&isCreature(c)):[origin].filter(c=>c&&(!e.requireNonlegendary||!/\bLegendary\b/.test(sourceTypes(c))));
     const n=e.n*tokenMult(x.field,sources.some(isCreature)),tokens=sources.flatMap(c=>Array.from({length:n},()=>cloneToken(s,recipient,c,e)));
     const others=e.clearOther?x.field.filter(c=>c.token&&subtype(c,e.subtype)):[];
-    x.field.push(...tokens);enterGroup(s,recipient,tokens);
+    x.field.push(...tokens);enterGroup(s,recipient,tokens);helmMaps(s,recipient,tokens);
     for(const token of tokens){
      if(e.afterCounters)putCounters(token,{'+1/+1':e.afterCounters});
      log(s,(recipient?who(s,recipient)+' creates ':'You create ')+'a token copy of '+token.name+'.');
@@ -13327,7 +13335,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const [i,seat] of seats.entries())if(counts[i]===most)apply(s,seat,source,[{t:'artifactTokens',n:1,kind:'Clue'}],null);
     continue;
    }
-   if(e.t==='artifactTokens'){const n=e.n*tokenMult(s.players[p].field,false);const tokens=Array.from({length:n},()=>({...makeArtifactToken(s,p,e.kind),tapped:!!e.tapped,...(e.sacNextOwnEnd?{sacOwnTurn:(s.players[p].turnsTaken||0)+1}:{})}));s.players[p].field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+n+' '+e.kind+' token'+(n>1?'s':'')+'.');continue;}
+   if(e.t==='artifactTokens'){const n=e.n*tokenMult(s.players[p].field,false);const tokens=Array.from({length:n},()=>({...makeArtifactToken(s,p,e.kind),tapped:!!e.tapped,...(e.sacNextOwnEnd?{sacOwnTurn:(s.players[p].turnsTaken||0)+1}:{})}));if(n){for(const {h} of hooksOf(s.players[p],'artifactTokenMap'))for(let k=0;k<h.n;k++)tokens.push(makeArtifactToken(s,p,'Map'));}s.players[p].field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+n+' '+e.kind+' token'+(n>1?'s':'')+(tokens.length>n?' and '+(tokens.length-n)+' Map token'+(tokens.length-n>1?'s':''):'')+'.');continue;}
    if(e.t==='transform'){const me=onField(s,source.id);if(me&&me.card_faces?.length===2)flip(s,me,me.face?0:1);continue;}
    if(e.t==='tapChosen'){
     const batch=new Set();
