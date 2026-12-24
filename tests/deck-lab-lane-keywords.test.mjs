@@ -763,4 +763,31 @@ for(const pay of [true,false]){
  assert.equal(y.field.filter(f=>/^Survivor/.test(f.name)).length,3);assert.ok(x.field.includes(war));
 }
 
+// Bestow: cast as an Aura for its bestow cost; when the enchanted creature leaves, it becomes a creature again.
+{
+ const dryad={...creature('Leafcrown Dryad','{1}{G}',2,2,'Bestow {3}{G} (If you cast this card for its bestow cost, it\'s an Aura spell with enchant creature. It becomes a creature again if it\'s not attached.)\nReach\nEnchanted creature gets +2/+2 and has reach.','Enchantment Creature — Nymph Dryad'),keywords:['Bestow','Reach']};
+ auto(dryad);assert.ok(E.support(dryad).bestow);
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{2}',2,2)),d=put(s,0,dryad,'hand');
+ assert.equal(E.costFor(s,0,d,bear.id,{bestow:true}),'{3}{G}');
+ E.cast(s,0,d.id,bear.id,null,{bestow:true});both(s);
+ assert.equal(d.attachedTo,bear.id);assert.ok(!E.isCreature(d));assert.equal(E.pw(bear),4);assert.ok(E.has(bear,'reach'));
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,bear.id);both(s);
+ assert.ok(x.field.includes(d),'it stays');assert.ok(E.isCreature(d));assert.equal(E.pw(d),2);assert.ok(!d.attachedTo);
+ E.cast(s,0,put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand').id,d.id);both(s);
+ assert.ok(x.graveyard.includes(d));assert.ok(/Creature/.test(d.type_line));
+}
+
+// Bestow "Whenever CARDNAME or enchanted creature attacks" works in both forms.
+{
+ const spite={...creature('Spiteful Returned','{1}{B}',1,1,'Bestow {3}{B}\nWhenever Spiteful Returned or enchanted creature attacks, defending player loses 2 life.\nEnchanted creature gets +1/+1.','Enchantment Creature — Zombie'),keywords:['Bestow']};
+ auto(spite);
+ const s=table(),y=s.players[1];for(let i=0;i<4;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ const bear=put(s,0,creature('Bear','{2}',2,2)),sp=put(s,0,spite,'hand');E.cast(s,0,sp.id,bear.id,null,{bestow:true});both(s);
+ assert.equal(E.pw(bear),3);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bear.id]);while(s.phase!=='block')both(s);
+ assert.equal(y.life,18,'the enchanted creature attacked');
+}
+
 console.log('deck-lab lane keywords ok');

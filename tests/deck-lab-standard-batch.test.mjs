@@ -6529,6 +6529,93 @@ for(const n of [0,2]){
  for(let i=0;i<20&&s.phase!=='attack';i++){if(s.pending?.kind==='look')E.lookDone(s,0,[]);else both(s);}
  assert.equal(s.phase,'attack');assert.equal(E.pw(rs),3);E.attack(s,0,[rs.id]);assert.ok(s.attackers.includes(rs.id)||s.attackers.some?.(a=>a===rs.id||a.id===rs.id));
 }
+// Spells lane batch 4 (2026-12-24).
+// Fetch a basic land tapped and put a counter on a creature (Prishe's Wanderings).
+{
+ const s=table(),x=s.players[0];const b=put(s,0,creature('Bear','{1}{G}',2,2));const lands=x.field.filter(c=>/Land/.test(c.type_line)).length;
+ const pw=put(s,0,{name:'Prishe\'s Wanderings',type_line:'Instant',mana_cost:'{0}',oracle_text:'Search your library for a basic land card or Town card, put it onto the battlefield tapped, then shuffle. When you search your library this way, put a +1/+1 counter on target creature you control.'},'hand');
+ auto(pw);E.cast(s,0,pw.id,b.id);both(s);for(let k=0;k<3&&s.pending;k++)E.lookDone(s,0,s.pending.ids.slice(0,1));
+ assert.equal(x.field.filter(c=>/Land/.test(c.type_line)).length,lands+1);assert.equal(b.counters?.['+1/+1'],1);
+}
+// A planeswalker deals damage equal to its loyalty (Compel Brutality).
+{
+ const s=table(),y=s.players[1];
+ const w=put(s,0,{name:'Test Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{3}',loyalty:'4',oracle_text:'+1: You gain 1 life.'},'field',{counters:{loyalty:4}});
+ const foe=put(s,1,creature('Foe','{3}',4,4));
+ const cb=put(s,0,{name:'Compel Brutality',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose one —\n• Target creature you control deals damage equal to its power to target creature or planeswalker an opponent controls.\n• Target planeswalker you control deals damage equal to its loyalty to target creature or planeswalker an opponent controls.'},'hand');
+ auto(cb);E.cast(s,0,cb.id,[w.id,foe.id],null,{mode:1});both(s);
+ assert.ok(!y.field.includes(foe));
+}
+// Return a nonland permanent card if its mana value fits the graveyard count (Squirming Emergence).
+{
+ const s=table(),x=s.players[0];
+ const big=put(s,0,{...creature('Three','{3}',3,3),cmc:3},'graveyard');put(s,0,forest,'graveyard');put(s,0,creature('Other','{1}',1,1),'graveyard');
+ const se=put(s,0,{name:'Squirming Emergence',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Fathomless descent — Return to the battlefield target nonland permanent card in your graveyard with mana value less than or equal to the number of permanent cards in your graveyard.'},'hand');
+ auto(se);E.cast(s,0,se.id,big.id);both(s);
+ assert.ok(x.field.includes(big));
+}
+// Exile an opponent's top cards face down and play them (Expensive Taste / Outrageous Robbery).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,{...forest,name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ const top=y.library.slice(0,2);
+ const ro=put(s,0,{name:'Outrageous Robbery',type_line:'Instant',mana_cost:'{X}{B}{B}',cmc:2,oracle_text:'Target opponent exiles the top X cards of their library face down. You may look at and play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any type to cast it.'},'hand');
+ auto(ro);E.cast(s,0,ro.id,'player1',null,{x:1});both(s);
+ assert.ok(y.exile.includes(top[0]));assert.equal(top[0].exilePermission?.seat,0);assert.ok(top[0].exilePermission?.anyMana);
+ assert.notEqual(E.support({name:'Decadent Dragon // Expensive Taste',layout:'adventure',type_line:'Creature — Dragon // Instant — Adventure',mana_cost:'{2}{R}{R} // {2}{B}',power:'4',toughness:'4',oracle_text:'',card_faces:[{name:'Decadent Dragon',type_line:'Creature — Dragon',mana_cost:'{2}{R}{R}',power:'4',toughness:'4',oracle_text:'Flying, trample\nWhenever this creature attacks, create a Treasure token.'},{name:'Expensive Taste',type_line:'Instant — Adventure',mana_cost:'{2}{B}',oracle_text:'Exile the top two cards of target opponent\'s library face down. You may look at and play those cards for as long as they remain exiled.'}]}).kind,'manual');
+}
+// Artifact, land, and enchantment cards return as 5/5 Elemental creatures (Relive the Past).
+{
+ const s=table(),x=s.players[0];
+ const art=put(s,0,{name:'Gizmo',type_line:'Artifact',mana_cost:'{2}',oracle_text:''},'graveyard'),l=put(s,0,{...forest},'graveyard');
+ const rp=put(s,0,{name:'Relive the Past',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return up to one target artifact card, up to one target land card, and up to one target non-Aura enchantment card from your graveyard to the battlefield. They are 5/5 Elemental creatures in addition to their other types.'},'hand');
+ auto(rp);E.cast(s,0,rp.id,[art.id,l.id,null]);both(s);
+ assert.ok(x.field.includes(art)&&x.field.includes(l));assert.ok(E.isCreature(art)&&E.isCreature(l));assert.equal(E.pw(art),5);
+}
+// X targets, X copies each (Doppelgang).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,{...forest,name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const dg=put(s,0,{name:'Doppelgang',type_line:'Sorcery',mana_cost:'{X}{X}{X}{G}{U}',cmc:2,oracle_text:'For each of X target permanents, create X tokens that are copies of that permanent.'},'hand');
+ put(s,0,forest);auto(dg);E.cast(s,0,dg.id,[b.id],null,{x:1});both(s);
+ assert.equal(x.field.filter(c=>c.name==='Bear').length,2);
+}
+// Gift promised: the exiled card can be cast (Cruelclaw's Heist).
+{
+ const s=table(),y=s.players[1];
+ const theirs=put(s,1,{name:'Their Spell',type_line:'Sorcery',mana_cost:'{2}',oracle_text:'Draw a card.'},'hand');
+ const ch=put(s,0,{name:'Cruelclaw\'s Heist',type_line:'Sorcery',mana_cost:'{0}',keywords:['Gift'],oracle_text:'Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nTarget opponent reveals their hand. You choose a nonland card from it. Exile that card. If the gift was promised, you may cast that card for as long as it remains exiled, and mana of any type can be spent to cast it.'},'hand');
+ auto(ch);E.cast(s,0,ch.id,'player1',null,{kicked:true});both(s);
+ for(let k=0;k<3&&s.pending;k++)E.lookDone(s,0,s.pending.ids.filter(id=>id===theirs.id).slice(0,1));
+ assert.ok(y.exile.includes(theirs));assert.equal(theirs.exilePermission?.seat,0);
+}
+// Base power and toughness X plus 1 (Fractalize).
+{
+ const s=table();for(let i=0;i<4;i++)put(s,0,{...forest,name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const fr=put(s,0,{name:'Fractalize',type_line:'Instant',mana_cost:'{X}{U}',cmc:1,oracle_text:'Until end of turn, target creature becomes a green and blue Fractal with base power and toughness each equal to X plus 1. (It loses all other colors and creature types.)'},'hand');
+ auto(fr);E.cast(s,0,fr.id,b.id,null,{x:3});both(s);
+ assert.equal(E.pw(b),4);assert.equal(E.tg(b),4);
+}
+// Threaten plus an Equipment that comes off at the end step (Unexpected Request).
+{
+ const s=table(),x=s.players[0];
+ const foe=put(s,1,creature('Foe','{2}',3,3),'field',{tapped:true});const gear=put(s,0,{name:'Axe',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +1/+0.\nEquip {1}'});
+ const ur=put(s,0,{name:'Unexpected Request',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. You may attach an Equipment you control to that creature. If you do, unattach it at the beginning of the next end step.'},'hand');
+ auto(ur);E.cast(s,0,ur.id,foe.id);both(s);
+ assert.ok(x.field.includes(foe));assert.ok(!foe.tapped);assert.equal(gear.attachedTo,foe.id);
+ toEndStep(s);both(s);
+ assert.equal(gear.attachedTo,null);
+}
+// A stolen Spacecraft gets ten charge counters until the end step (Systems Override).
+{
+ const s=table(),x=s.players[0];
+ const ship=put(s,1,{name:'Ship',type_line:'Artifact — Spacecraft',mana_cost:'{3}',oracle_text:''});
+ const so=put(s,0,{name:'Systems Override',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Gain control of target artifact or creature until end of turn. Untap that permanent. It gains haste until end of turn. If it\'s a Spacecraft, put ten charge counters on it. If you do, remove ten charge counters from it at the beginning of the next end step.'},'hand');
+ auto(so);E.cast(s,0,so.id,ship.id);both(s);
+ assert.ok(x.field.includes(ship));assert.equal(ship.counters?.charge,10);
+ toEndStep(s);both(s);
+ assert.equal(ship.counters?.charge||0,0);
+}
 // Creatures lane batch 4 (2026-12-24).
 // Hoarding Dragon: an artifact card is exiled from the library; when the Dragon dies, it goes to its owner's hand.
 {
@@ -6745,5 +6832,38 @@ for(const n of [4,8]){
  const tok=x.field.find(c=>c.token&&c.name==='Their Elf');assert.ok(tok);
  assert.equal(E.pw(tok),5);assert.equal(E.tg(tok),5);assert.ok(/Demon/.test(tok.type_line)&&!/Elf/.test(tok.type_line));
  assert.ok(E.has(tok,'lifelink')&&E.has(tok,'trample'));
+}
+// Standard batch 31 (2026-12-24).
+// Each nonland permanent you control is all colors (Leyline of the Guildpact); legend rule exception for one creature type (Spider-Verse rule).
+{
+ const s=table(),x=s.players[0];const f=put(s,0,forest);
+ put(s,0,{name:'Leyline of the Guildpact',type_line:'Enchantment',mana_cost:'{G/W}{G/U}{B/G}{R/G}',cmc:4,oracle_text:'If this card is in your opening hand, you may begin the game with it on the battlefield.\nEach nonland permanent you control is all colors.\nLands you control are every basic land type in addition to their other types.'});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));const o=put(s,1,creature('Foe','{1}{B}',2,2));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,o.id);while(s.stack.length)both(s);
+ assert.deepEqual(E.colorsOf?E.colorsOf(b):b.leylineAllColors&&['W','U','B','R','G'],['W','U','B','R','G']);assert.ok(!f.leylineAllColors);
+ const s2=table();const pv=put(s2,0,{name:'Webby',type_line:'Enchantment',mana_cost:'{R}',oracle_text:'The "legend rule" doesn\'t apply to Spiders you control.'});
+ assert.equal(E.support(pv).legendException,'sub:Spider');
+ const sp1=put(s2,0,creature('Spider Hero','{1}{R}',2,2,'','Legendary Creature — Spider Human Hero')),sp2=put(s2,0,creature('Spider Hero','{1}{R}',2,2,'','Legendary Creature — Spider Human Hero'),'hand');
+ put(s2,0,mountain);put(s2,0,mountain);E.cast(s2,0,sp2.id);while(s2.stack.length)both(s2);
+ assert.ok(s2.players[0].field.includes(sp1)&&s2.players[0].field.includes(sp2));
+}
+// Cast creatures are destroyed and replaced with a 2/2 Zombie Druid; tokens made other ways stay (The Sibsig Ceremony).
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'The Sibsig Ceremony',type_line:'Legendary Enchantment',mana_cost:'{B}{B}{B}',cmc:3,oracle_text:'Creature spells you cast cost {2} less to cast.\nWhenever a creature you control enters, if you cast it, destroy that creature, then create a 2/2 black Zombie Druid creature token.'});
+ put(s,0,forest);const b=put(s,0,creature('Bear','{2}{G}',2,2),'hand');
+ E.cast(s,0,b.id);for(let i=0;i<10&&s.stack.length;i++)both(s);
+ assert.ok(x.graveyard.includes(b));const z=x.field.find(c=>/Zombie Druid/.test(c.type_line||'')||c.name==='Zombie Druid');assert.ok(z);
+ const n=x.field.length;const g=put(s,0,creature('Free Bear','{1}{G}',2,2));assert.ok(x.field.includes(g));assert.equal(x.field.length,n+1);
+}
+// "any number of target players each discard a card / each mill a card and lose 1 life" plays as each opponent (Tinybones Joins Up).
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,1,forest,'hand');put(s,1,forest,'hand');
+ const tj=put(s,0,{name:'Tinybones Joins Up',type_line:'Legendary Enchantment',mana_cost:'{0}',cmc:0,oracle_text:'When Tinybones Joins Up enters, any number of target players each discard a card.\nWhenever a legendary creature you control enters, any number of target players each mill a card and lose 1 life.'},'hand');
+ const h=y.hand.length;E.cast(s,0,tj.id);for(let i=0;i<10&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(y.hand.length,h-1);
+ const life=y.life,lib=y.library.length;put(s,0,forest);put(s,0,forest);
+ const lg=put(s,0,creature('Legend','{2}',2,2,'','Legendary Creature — Human'),'hand');E.cast(s,0,lg.id);for(let i=0;i<10&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(y.life,life-1);assert.equal(y.library.length,lib-1);
 }
 console.log('deck-lab standard batch ok');

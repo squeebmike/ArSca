@@ -757,4 +757,69 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const s=table();const b=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,aura('Vow of Duty',"Enchanted creature gets +2/+2, has vigilance, and can't attack you or planeswalkers you control.",'{2}{W}'),'field',{attachedTo:b.id});
  E.check(s);assert.equal(E.pw(b),4);assert(E.has(b,'vigilance'));assert(!E.canAttack(b,null,s));
 }
+// --- Batch 22 ---
+// Iron Maiden: damage equals the opponent's hand size minus 4. Wheel of Torture: 3 minus hand size.
+{
+ const s=table(),y=s.players[1];put(s,0,{name:'Iron Maiden',type_line:'Artifact',mana_cost:'{3}',oracle_text:"At the beginning of each opponent's upkeep, this artifact deals X damage to that player, where X is the number of cards in their hand minus 4."});
+ y.hand=[];for(let k=0;k<6;k++)put(s,1,{name:'Filler '+k,type_line:'Instant',mana_cost:'{9}',oracle_text:''},'hand');const before=y.life;toUpkeep(s,1);assert.equal(before-y.life,2);
+ const t=table(),z=t.players[1];put(t,0,{name:'Wheel of Torture',type_line:'Artifact',mana_cost:'{3}',oracle_text:"At the beginning of each opponent's upkeep, this artifact deals X damage to that player, where X is 3 minus the number of cards in their hand."});
+ z.hand=[];z.library=[];const b2=z.life;toUpkeep(t,1);assert.equal(b2-z.life,3);
+}
+// Steel Golem: you can't cast creature spells.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);put(s,0,{...creature('Steel Golem','{3}',3,4,"You can't cast creature spells.",'Artifact Creature — Golem')});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'hand');assert.throws(()=>E.cast(s,0,b.id));assert(s.players[0].hand.includes(b));
+}
+// Stormrider Rig: attaches to a creature that enters under your control.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);const rig=put(s,0,gear('Stormrider Rig','Equipped creature gets +1/+1.\nWhenever a creature you control enters, you may attach this Equipment to it.'));
+ const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'hand');E.cast(s,0,b.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,['0']);else both(s);}
+ assert.equal(rig.attachedTo,b.id);E.check(s);assert.equal(E.pw(b),3);
+}
+// Grafted Wargear: moving it to another creature sacrifices the old host.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);const a=put(s,0,creature('Old','{1}',1,1,'','Creature — Human')),b=put(s,0,creature('New','{1}',1,1,'','Creature — Human'));
+ const w=put(s,0,{name:'Grafted Wargear',type_line:'Artifact — Equipment',mana_cost:'{3}',oracle_text:'Equipped creature gets +3/+2.\nWhenever this Equipment becomes unattached from a permanent, sacrifice that permanent.\nEquip {0}'},'field',{attachedTo:a.id});
+ E.activate(s,0,w.id,ab(w,/^Equip/),b.id);while(s.stack.length)both(s);assert.equal(w.attachedTo,b.id);assert(!x.field.includes(a));
+}
+// Oketra's Monument: white creature spells cost {1} less; others don't.
+{
+ const s=table();put(s,0,{name:"Oketra's Monument",type_line:'Legendary Artifact',mana_cost:'{3}',oracle_text:'White creature spells you cast cost {1} less to cast.'});put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});
+ const w=put(s,0,{...creature('Squire','{1}{W}',1,2,'','Creature — Human'),colors:['W']},'hand');E.cast(s,0,w.id);assert(!s.players[0].hand.includes(w));
+ const t=table();put(t,0,{name:"Oketra's Monument",type_line:'Legendary Artifact',mana_cost:'{3}',oracle_text:'White creature spells you cast cost {1} less to cast.'});put(t,0,forest);
+ const g=put(t,0,{...creature('Bear','{1}{G}',2,2,'','Creature — Bear'),colors:['G']},'hand');assert.throws(()=>E.cast(t,0,g.id));assert(t.players[0].hand.includes(g));
+}
+// Weakstone: every attacking creature gets -1/-0.
+{
+ const s=table();put(s,1,{name:'Weakstone',type_line:'Artifact',mana_cost:'{4}',oracle_text:'Attacking creatures get -1/-0.'});const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ E.check(s);assert.equal(E.pw(b),2);b.attacking=true;s.attackers=[b.id];E.check(s);assert.equal(E.pw(b),1);
+}
+// --- Batch 23 ---
+// Shrine of Loyal Legions: a charge counter each upkeep and for each white spell.
+{
+ const s=table();const sh=put(s,0,{name:'Shrine of Loyal Legions',type_line:'Artifact',mana_cost:'{2}{W}',oracle_text:'At the beginning of your upkeep and whenever you cast a white spell, put a charge counter on this artifact.\n{3}, {T}, Sacrifice this artifact: Create a 1/1 colorless Phyrexian Myr artifact creature token for each charge counter on this artifact.'});
+ toUpkeep(s,0);assert.equal(sh.counters?.charge,1);
+ put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});const w=put(s,0,{...creature('Squire','{W}',1,1,'','Creature — Human'),colors:['W']},'hand');s.phase='main1';s.priority=0;E.cast(s,0,w.id);while(s.stack.length)both(s);assert.equal(sh.counters.charge,2);
+}
+// Transguild Courier is all colors. Tatterkite can't have counters put on it.
+{
+ const s=table();const c=put(s,0,creature('Transguild Courier','{4}',3,3,'Transguild Courier is all colors.','Artifact Creature — Golem'));assert(E.support(c).allColorsSelf);
+ const k=put(s,0,creature('Tatterkite','{3}',2,1,"Flying\nTatterkite can't have counters put on it.",'Artifact Creature — Scarecrow'));assert(E.has(k,'cant-put-counters'));
+}
+// Mobile Fort: {3}: +3/-1 and it can attack despite defender.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);put(s,0,forest);const f=put(s,0,creature('Mobile Fort','{4}',0,6,"Defender\n{3}: Mobile Fort gets +3/-1 until end of turn and can attack this turn as though it didn't have defender. Activate only once each turn.",'Artifact Creature — Wall'));
+ assert(!E.canAttack(f,null,s));E.activate(s,0,f.id,ab(f,/^\{3\}/));while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(f),3);assert(E.canAttack(f,null,s));
+}
+// Endoskeleton: +0/+3 while it stays tapped.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const en=put(s,0,{name:'Endoskeleton',type_line:'Artifact',mana_cost:'{2}',oracle_text:'You may choose not to untap Endoskeleton during your untap step.\n{2}, {T}: Target creature gets +0/+3 for as long as Endoskeleton remains tapped.'});
+ E.activate(s,0,en.id,ab(en,/^\{2\}, \{T\}/),b.id);while(s.stack.length)both(s);E.check(s);assert.equal(E.tg(b),5);en.tapped=false;E.check(s);assert.equal(E.tg(b),2);
+}
+// Junk Golem: each upkeep remove a +1/+1 counter, or sacrifice it.
+{
+ const s=table(),x=s.players[0];const g=put(s,0,creature('Junk Golem','{4}',1,1,'At the beginning of your upkeep, sacrifice Junk Golem unless you remove a +1/+1 counter from it.','Artifact Creature — Golem'),'field',{counters:{'+1/+1':1}});
+ toUpkeep(s,0);assert.equal(g.counters['+1/+1'],0);assert(x.field.includes(g));toUpkeep(s,0);assert(!x.field.includes(g));
+}
 console.log('deck-lab lane mana ok');
