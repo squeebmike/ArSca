@@ -897,4 +897,36 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const s=table();put(s,0,{name:'Unwinding Clock',type_line:'Artifact',mana_cost:'{4}',oracle_text:"Untap all artifacts you control during each other player's untap step."});const a=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'field',{tapped:true});
  toUpkeep(s,1);assert(!a.tapped);
 }
+// --- Batch 26 ---
+// Dust Corona: +2/+0 and fliers can't block it. Sharpened Pitchfork: +1/+1 only on a Human.
+{
+ const s=table();const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,aura('Dust Corona',"Enchanted creature gets +2/+0 and can't be blocked by creatures with flying.",'{R}'),'field',{attachedTo:b.id});
+ E.check(s);assert.equal(E.pw(b),4);assert(E.support(s.players[0].field.find(c=>c.name==='Dust Corona')).bonus.kw.some(k=>/^evade-filter:/.test(k)));
+ const h=put(s,0,creature('Villager','{W}',1,1,'','Creature — Human')),o=put(s,0,creature('Orc','{R}',1,1,'','Creature — Orc'));
+ const pf=put(s,0,gear('Sharpened Pitchfork','Equipped creature has first strike.\nAs long as equipped creature is a Human, it gets +1/+1.'),'field',{attachedTo:h.id});E.check(s);assert.equal(E.pw(h),2);
+ pf.attachedTo=o.id;E.check(s);assert.equal(E.pw(o),1);assert(E.has(o,'first strike'));
+}
+// Secluded Glen: enters untapped only if you reveal a Faerie.
+{
+ const glen={name:'Secluded Glen',type_line:'Land',mana_cost:'',oracle_text:"As Secluded Glen enters, you may reveal a Faerie card from your hand. If you don't, Secluded Glen enters tapped.\n{T}: Add {U} or {B}."};
+ const s=table();const a=put(s,0,glen,'hand');s.players[0].hand=s.players[0].hand.filter(c=>c===a);E.land(s,0,a.id);assert(a.tapped);
+ const t=table();const b=put(t,0,glen,'hand');t.players[0].hand=t.players[0].hand.filter(c=>c===b);put(t,0,creature('Pixie','{U}',1,1,'Flying','Creature — Faerie'),'hand');E.land(t,0,b.id);assert(!b.tapped);
+}
+// Creeping Tar Pit: a 3/2 that can't be blocked this turn.
+{
+ const s=table();put(s,0,island);put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});put(s,0,island);
+ const tp=put(s,0,{name:'Creeping Tar Pit',type_line:'Land',mana_cost:'',oracle_text:"Creeping Tar Pit enters tapped.\n{T}: Add {U} or {B}.\n{1}{U}{B}: Until end of turn, Creeping Tar Pit becomes a 3/2 blue and black Elemental creature. It's still a land. It can't be blocked this turn."});
+ E.activate(s,0,tp.id,ab(tp,/becomes a 3\/2/));while(s.stack.length)both(s);E.check(s);assert(E.isCreature(tp));assert.equal(E.pw(tp),3);assert(E.has(tp,'unblockable'));
+}
+// Tomb of the Spirit Dragon: 1 life per colorless creature.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);const tomb=put(s,0,{name:'Tomb of the Spirit Dragon',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{2}, {T}: You gain 1 life for each colorless creature you control.'});
+ put(s,0,{...creature('Golem','{3}',3,3,'','Artifact Creature — Golem'),colors:[]});put(s,0,{...creature('Bear','{1}{G}',2,2,'','Creature — Bear'),colors:['G']});
+ E.activate(s,0,tomb.id,ab(tomb,/You gain/));while(s.stack.length)both(s);assert.equal(x.life,21);
+}
+// Planar Nexus counts as a Gate and a Cave.
+{
+ const s=table();const nx=put(s,0,{name:'Planar Nexus',type_line:'Land',mana_cost:'',oracle_text:"This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color."});
+ assert(E.support(nx).kind!=='manual');
+}
 console.log('deck-lab lane mana ok');

@@ -1503,7 +1503,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^(?:until end of turn, )?CARDNAME becomes a (\d+)\/(\d+) (?:(white|blue|black|red|green)(?: and (white|blue|black|red|green))? )?(?:([A-Z][a-z]+(?:-[A-Z][a-z]+)?) )?(?:artifact )?creature(?: with (.+?))?(?: until end of turn)?(?:\.|(?<=\.")) It['’]s still a land$/i.exec(t)){
    const own=m[6]?.replace(/^"During your turn, CARDNAME has (.+)\."$/i,'$1'),onlyOwn=!!m[6]&&own!==m[6],all=own==='vigilance and all creature types';
-   const kw=all?['vigilance']:own?kwList(own):[];
+   const kw=all?['vigilance']:own==='unblockable'?['unblockable']:own?kwList(own):[];
    // (lane mana) Mishra's Factory / Foundry: "... Assembly-Worker artifact creature ...".
    if(kw)return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),colors:[m[3],m[4]].filter(Boolean).map(c=>({white:'W',blue:'U',black:'B',red:'R',green:'G'})[c.toLowerCase()]),type:m[5],kw,onlyOwn,all,...(/ artifact creature/i.test(t)?{artifact:true}:{})}};
   }
@@ -4268,6 +4268,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^All creatures able to block (?:enchanted|equipped) creature do so\.$/.test(line))return {p:0,q:0,kw:['lure']};
   if(m=/^(?:Enchanted|Equipped) creature (?:gets ([+-]\d+)\/([+-]\d+) and )?attacks each combat if able\.$/.exec(line))return {p:Number(m[1]||0),q:Number(m[2]||0),kw:['must-attack']};
   if(m=/^(?:Enchanted (?:creature|permanent|artifact|land)|Equipped creature) gets ([+-]\d+)\/([+-]\d+) and can['’]t be blocked\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:['unblockable']};
+  // (lane mana) Dust Corona, Skyblinder Staff: "gets +N/+N and can't be blocked by X."
+  if(m=/^(?:Enchanted|Equipped) creature gets ([+-]\d+)\/([+-]\d+) and (can['’]t be blocked (?:except )?by .+)\.$/.exec(line)){const rule=blockingKeyword(m[3]);if(rule)return {p:Number(m[1]),q:Number(m[2]),kw:[rule]};}
+  // (lane mana) Sharpened Pitchfork: "As long as equipped creature is a Human, it gets +1/+1."
+  if(m=/^As long as (?:equipped|enchanted) creature is an? ([A-Z][a-z]+), it gets ([+-]\d+)\/([+-]\d+)\.$/.exec(line))return {p:0,q:0,kw:[],condBonus:[{cond:{kind:'attachedIs',sub:m[1]},p:Number(m[2]),q:Number(m[3]),kw:[]}]};
   // Rope: "Equipped creature gets +1/+2, has reach, and can't be blocked by more than one creature." (2026-12-23)
   if(m=/^(?:Enchanted|Equipped) creature (?:gets ([+-]\d+)\/([+-]\d+)(?:, has ([a-z ,]+?),)? and )?can['’]t be blocked by more than one creature\.$/.exec(line)){
    const kw=m[3]?kwList(m[3]):[];if(kw)return {p:Number(m[1]||0),q:Number(m[2]||0),kw:[...kw,'one-blocker']};}
@@ -6058,6 +6062,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^Whenever (enchanted|equipped) creature attacks, it deals (\d+) damage to any target\.$/m,'Whenever $1 creature attacks, CARDNAME deals $2 damage to any target.');
   // (lane mana) Latulla's Orders: "deals combat damage to defending player".
   text=text.replace(/^Whenever (enchanted|equipped) creature deals combat damage to defending player, /m,'Whenever $1 creature deals combat damage to a player, ');
+  // (lane mana) Creeping Tar Pit: "... creature. It's still a land. It can't be blocked this turn."
+  text=text.replace(/creature\. It['’]s still a land\. It can['’]t be blocked this turn\./g,"creature with unblockable. It's still a land.");
+  // (lane mana) Tomb of the Spirit Dragon: "You gain 1 life for each colorless creature you control."
+  text=text.replace(/: You gain 1 life for each colorless creature you control\./g,': You gain X life, where X is the number of colorless creatures you control.');
   // (lane mana) Geistcatcher's Rig: "you may have it deal N damage".
   text=text.replace(/^When CARDNAME enters, you may have it deal (\d+) damage to /m,'When CARDNAME enters, you may have CARDNAME deal $1 damage to ');
   // (lane mana) Shrines: "At the beginning of your upkeep and whenever you cast a COLOR spell, X" is two triggers.
@@ -7570,6 +7578,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(m=/^\{T\}: Add one mana of any color\. CARDNAME deals (\d+) damage to you\.$/.exec(line)){for(const k of ANY_COLOR)colors.add(k);pain=[...ANY_COLOR];painN=Number(m[1]);painAny=true;continue;}
     if(m=/^\{T\}: Add (\{[WUBRG]\}) or (\{[WUBRG]\})\. CARDNAME doesn['’]t untap during your next untap step\.$/.exec(line)){colors.add(m[1][1]);colors.add(m[2][1]);sticky=true;continue;}
     if(/^As CARDNAME enters(?: the battlefield)?, choose a creature type\.$/.test(line)){chooseT=true;continue;}
+    if(/^CARDNAME is every nonbasic land type\.$/.test(line))continue;// (lane mana) Planar Nexus: read by subtype()
     // (lane mana) Multiversal Passage: the chosen basic type, modelled as its color; pay 2 life or it enters tapped.
     if(/^As CARDNAME enters, choose a basic land type\. Then you may pay 2 life\. If you don['’]t, it enters tapped\.$/.test(line)){chooseC=true;shock=true;colors.add('*color');out.chosenBasic=true;continue;}
     if(out.chosenBasic&&/^CARDNAME is the chosen type\.$/.test(line))continue;
@@ -7594,6 +7603,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     // "reveal a land card" lands, and "pay 3 life or it enters tapped" (2026-12-09).
     if(m=/^\{T\}: Add ((?:\{[WUBRGC]\}){2,3})\. CARDNAME deals (\d+) damage to you\.$/.exec(line)){units=[...m[1].matchAll(/\{([WUBRGC])\}/g)].map(x=>[x[1]]);units.forEach(x=>colors.add(x[0]));lifeTap=Number(m[2]);continue;}
     if(m=/^Whenever CARDNAME becomes tapped, CARDNAME deals (\d+) damage to you\.$/.exec(line)){lifeTap=Number(m[1]);continue;}
+    // (lane mana) Secluded Glen, Auntie's Hovel and the other Lorwyn tribal lands: reveal a card of one type.
+    if(m=/^As CARDNAME enters(?: the battlefield)?, you may reveal an? ([A-Z][a-z]+) card from your hand\. If you don['’]t, CARDNAME enters(?: the battlefield)? tapped\.$/.exec(line)){tapped={unless:'reveal:'+m[1]};continue;}
     if(m=/^As CARDNAME enters(?: the battlefield)?, you may reveal an? (Plains|Island|Swamp|Mountain|Forest) or (Plains|Island|Swamp|Mountain|Forest) card from your hand\. If you don['’]t, CARDNAME enters(?: the battlefield)? tapped\.$/.exec(line)){tapped={unless:'reveal:'+m[1]+'|'+m[2]};continue;}
     if(m=/^As CARDNAME enters(?: the battlefield)?, you may pay (\d+) life\. If you don['’]t, it enters(?: the battlefield)? tapped\.$/.exec(line)){shock=Number(m[1]);continue;}
     // Theorist's Sanctum (2026-12-23): behold a Jace (control one or reveal one from hand) or it enters tapped.
@@ -9331,7 +9342,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(s.players.length>2){for(let i=0;i<s.players.length&&!s.result;i++){const x=s.players[i];if(x.eliminated||!out(x))continue;const act=s.active===i;eliminate(s,i,x.life<=0?'Life reached zero':cmdOut(x)?'21 commander damage':'Ten poison counters');log(s,'Seat '+(i+1)+' loses the game.');if(s.blockQueue)s.blockQueue=s.blockQueue.filter(j=>j!==i);if(act&&!s.result&&s.phase!=='opening'){s.active=i;nextTurn(s);}}if(!s.result&&s.players[s.priority]?.eliminated){s.priority=nextPlayer(s,s.priority);s.passes=0;}return;}
   if(s.players.every(out))s.result={winner:null,reason:'Both players lost at once'};else for(let i=0;i<2;i++)if(out(s.players[i]))s.result={winner:1-i,reason:s.players[i].life<=0?'Life reached zero':cmdOut(s.players[i])?'21 commander damage':'Ten poison counters'};
  }
- const subtype=(c,t)=>c.basicAs&&/^(?:Plains|Island|Swamp|Mountain|Forest)$/.test(t)?c.basicAs===t:subtypeRaw(c,t),subtypeRaw=(c,t)=>c.attachedAllTypes||c.addBasic?.includes(t)||c.everyBasic&&/^(?:Plains|Island|Swamp|Mountain|Forest)$/.test(t)||c.caseSolved&&support(c).caseCreature?.type===t||(c.tempSubtypes||[]).includes(t)||(c.permSubtypes||[]).includes(t)||(c.attachedSubtypes||[]).includes(t)||(c.animation?.replaceType?c.animation.type===t:c.animation?.all||c.animation?.type===t||(c.amassTypes||[]).includes(t)||has(c,'changeling')||c.isChosen&&c.chosenType===t||new RegExp('\\b'+t+'\\b').test((c.attachmentForm?.typeLine||String(c.type_line||'').split(' // ')[0]).split('—')[1]||''));
+ const subtype=(c,t)=>c.basicAs&&/^(?:Plains|Island|Swamp|Mountain|Forest)$/.test(t)?c.basicAs===t:subtypeRaw(c,t),subtypeRaw=(c,t)=>c.attachedAllTypes||/^(?:Cave|Desert|Gate|Lair|Locus|Mine|Power-Plant|Sphere|Tower|Urza['’]s|Town)$/.test(t)&&c.oracle_text&&/is every nonbasic land type/.test(c.oracle_text)&&isLand(c)||c.addBasic?.includes(t)||c.everyBasic&&/^(?:Plains|Island|Swamp|Mountain|Forest)$/.test(t)||c.caseSolved&&support(c).caseCreature?.type===t||(c.tempSubtypes||[]).includes(t)||(c.permSubtypes||[]).includes(t)||(c.attachedSubtypes||[]).includes(t)||(c.animation?.replaceType?c.animation.type===t:c.animation?.all||c.animation?.type===t||(c.amassTypes||[]).includes(t)||has(c,'changeling')||c.isChosen&&c.chosenType===t||new RegExp('\\b'+t+'\\b').test((c.attachmentForm?.typeLine||String(c.type_line||'').split(' // ')[0]).split('—')[1]||''));
  // Lords and anthems, recomputed whenever the battlefield is checked: sp/sq/skw on each creature.
  function simpleCountSpec(t){let m;const types=w=>{const k=String(w).toLowerCase().replace(/\bcards?\b/,'').trim();if(!k)return {types:[],any:false};
    const any=/ and | or /.test(k);const parts=k.split(/ and | or |, | /).filter(Boolean).map(x=>x.replace(/ies$/,'y').replace(/(?<=[a-z]{3})s$/,''));
