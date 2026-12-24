@@ -93,10 +93,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(Number.isFinite(n)&&r)return {cond:requirement||null,sorcery,cost:energy[1]||'',tap:!!energy[2],
     energy:n,sac:!!energy[4],text:line,...r};
   }
-  const timing=/\. Activate only (during your turn(?:, before attackers are declared)?|during an opponent['’]s turn|during combat)\.$/.exec(line);
+  const timing=/\. Activate only (during your turn(?:, before attackers are declared)?|during an opponent['’]s turn|during combat|during your upkeep)\.$/.exec(line);
   if(timing){
    const ability=abilityLine(line.slice(0,timing.index+1),onceMana,xParsed);
-   if(ability)return {...ability,timing:timing[1],text};
+   if(ability)return {...ability,timing:timing[1]==='during your upkeep'?'your upkeep':timing[1],text};// (lane mana) Life Chisel: "during your upkeep"
   }
   // Saltcrusted Steppe: "{1}, Remove X storage counters from CARDNAME: Add X mana in any combination of {G} and/or {W}." (lane mana)
   {const st=/^((?:\{[0-9WUBRGC]\})+), Remove X storage counters from CARDNAME: Add X mana in any combination of \{([WUBRGC])\} and\/or \{([WUBRGC])\}\.$/.exec(line);
@@ -1073,6 +1073,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^discard your hand, then draw (?:that many cards|cards equal to the number of cards discarded this way)$/i.test(t))return {e:{t:'discardHand',drawSame:true}};
   if(m=/^you and target (opponent|player) each draw (a|one|two|three|four|\d+) cards?$/i.exec(t)){const n=num(m[2]);return {target:m[1].toLowerCase(),e:{t:'drawBoth',n}};}
   if(/^shuffle your graveyard into your library$/i.test(t))return {e:{t:'gyShuffle'}};
+  if(/^shuffle CARDNAME and your graveyard into their owner['’]s library$/i.test(t))return {e:{t:'elixirShuffle'}};// (lane mana) Elixir of Immortality
   if(/^discard your hand$/i.test(t))return {e:{t:'discardHand'}};
   if(/^each opponent discards their hand$/i.test(t))return {e:{t:'discardHand',opponents:true}};
   if(/^put a \+1\/\+1 counter on a creature you control$/i.test(t))return {e:{t:'boardChoice',types:['creature'],reward:[{t:'counters',n:1}]}};
@@ -4437,6 +4438,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^you(?:['’]ve)? sacrificed an? (artifact|creature|enchantment|land|permanent|Food|Clue|Treasure|Blood) this turn$/i.exec(text))return {kind:'sacrificedThisTurn',type:m[1]};
   if(/^an opponent has more life than you$/i.test(text))return {kind:'opponentMore',key:'life'};
   if(/^an opponent has more cards in hand than you$/i.test(text))return {kind:'opponentMore',key:'hand'};
+  // (lane mana) Windwright Mage: "an artifact card is in your graveyard".
+  if(m=/^an? (creature|land|artifact|instant|sorcery|enchantment) card is in your graveyard$/i.exec(text))return {kind:'countCondition',n:1,spec:{zone:'graveyard',types:[m[1].toLowerCase()]}};
   if(m=/^(?:there are )?(\w+) or more (creature|land|artifact|instant|sorcery) cards? (?:are )?in your graveyard$/i.exec(text)){
    const n=num(m[1]);if(Number.isFinite(n))return {kind:'countCondition',n,spec:{zone:'graveyard',types:[m[2].toLowerCase()]}};
   }
@@ -4737,8 +4740,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^Whenever a creature you control becomes tapped during your turn, if it['’]s the first time that creature has become tapped this turn, untap it\.$/.exec(line))
    return hook({on:'firstFriendlyTap',text:line});
-  if(m=/^(?:[\p{L}\p{N} '’-]+ — )?(Nonbasic lands|Creatures|Artifacts|Lands|Artifacts and creatures|Creatures and lands|Artifacts, creatures, and lands|Creatures and nonbasic lands)( your opponents control)? enter(?: the battlefield)? tapped\.$/u.exec(line)){
-   const noun=m[1].toLowerCase().replace(/\b(creatures|artifacts|lands)\b/g,word=>word.slice(0,-1)).replace(/,? and /,' or ').replace(', ',', '),spec=permanentTarget(noun);
+  if(m=/^(?:[\p{L}\p{N} '’-]+ — )?(Nonbasic lands|Creatures|Permanents|Artifacts|Lands|Artifacts and creatures|Creatures and lands|Artifacts, creatures, and lands|Creatures and nonbasic lands)( your opponents control)? enter(?: the battlefield)? tapped\.$/u.exec(line)){
+   const noun=m[1].toLowerCase().replace(/\b(creatures|artifacts|lands|permanents)\b/g,word=>word.slice(0,-1)).replace(/,? and /,' or ').replace(', ',', '),spec=permanentTarget(noun);
    if(spec)return hook({on:'entryTapped',opp:!!m[2],spec:JSON.parse(spec.slice(12)),label:line.split(' — ')[1]?line.split(' — ')[0]:null});
   }
   if(m=/^(?:Each )?(other )?(creatures?|[A-Z][\w'-]+s?|Vehicle and creature) you control enters? with (?:an additional|one additional|a) \+1\/\+1 counter on (?:it|them)(?: for each (.+))?\.$/i.exec(line)){
@@ -4789,12 +4792,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // (lane mana) Dingus Egg: damage to the controller of the land that went to the graveyard.
   if(m=/^Whenever a land is put into a graveyard from the battlefield, CARDNAME deals (\d+) damage to that land['’]s controller\.$/.exec(line))
    return hook({on:'filteredDeparture',leave:false,noDie:false,batch:false,counter:false,thatController:true,spec:{parts:[{type:'land'}]},r:{effects:[{t:'damage',n:Number(m[1]),who:'that'}],target:null,text:line}});
+  // (lane mana) Rust Elemental: sacrifice another artifact (the cheapest), or tap it and lose life.
+  if(m=/^At the beginning of your upkeep, sacrifice another artifact\. If you can['’]t, tap CARDNAME and you lose (\d+) life\.$/.exec(line))return hook({on:'anyPhase',phase:'upkeep',own:true,r:{target:null,text:line,effects:[{t:'sacArtifactOr',life:Number(m[1])}]}});
   // (lane mana) Junk Golem: remove a +1/+1 counter, or sacrifice it.
   if(/^At the beginning of your upkeep, sacrifice CARDNAME unless you remove a \+1\/\+1 counter from it\.$/.test(line))return hook({on:'anyPhase',phase:'upkeep',own:true,r:{target:null,text:line,effects:[{t:'counterOrSac',counter:'+1/+1'}]}});
   // (lane mana) Narcolepsy: every upkeep, tap the enchanted creature if it's untapped.
   if(/^At the beginning of each upkeep, if enchanted creature is untapped, tap it\.$/.test(line))return hook({on:'eachUpkeepHost',r:{target:null,text:line,effects:[{t:'attachedEffect',tap:true,ifUntapped:true}]}});
   // Wanderlust / Unstable Mutation: "CARDNAME deals N damage to that player" or "put a -1/-1 counter on that creature". (lane mana)
-  if(m=/^At the beginning of the upkeep of enchanted (?:creature|land)['’]s controller, (CARDNAME deals (\d+) damage to that player|put (?:a|one|two) -1\/-1 counters? on that creature)\.$/.exec(line)){
+  if(m=/^At the beginning of the upkeep of enchanted (?:creature|land|enchantment|artifact)['’]s controller, (CARDNAME deals (\d+) damage to that player|put (?:a|one|two) -1\/-1 counters? on that creature)\.$/.exec(line)){
    const r=effects(m[1].replace(/that creature$/,'enchanted creature'));
    if(r&&!r.target)return hook({on:'enchantedUpkeep',r:{...r,text:line}});
   }
@@ -5373,6 +5378,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return hook({on:'compareArrival',test:'attachSelf',minMv:Number(m[1]),text:line});
   if(/^Whenever CARDNAME becomes unattached from a permanent, sacrifice that permanent\.$/.test(line)){out.graftSac=true;return true;}
   if(/^CARDNAME is all colors\.$/.test(line)){out.allColorsSelf=true;return true;}
+  if(/^Whenever a creature an opponent controls enters, you may attach (?:CARDNAME|this Aura) to that creature\.$/.test(line))return hook({on:'compareArrival',test:'attachSelf',opp:true,text:line});
   // (lane mana) Stormrider Rig, Sai of the Shinobi: any creature you control.
   if(/^Whenever a creature you control enters, (?:you may attach (?:CARDNAME|this Equipment) to it|attach (?:CARDNAME|this Equipment) to that creature)\.$/.test(line))return hook({on:'compareArrival',test:'attachSelf',text:line});
   // Quintessential Katana: "Whenever a Ninja you control enters, you may attach this Equipment to it."
@@ -6151,6 +6157,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/: You gain 1 life for each colorless creature you control\./g,': You gain X life, where X is the number of colorless creatures you control.');
   // (lane mana) Obelisk of Undoing, Despotic Scepter: the engine reads "you own" as "you control".
   text=text.replace(/target permanent you both own and control to your hand\./g,"target permanent you control to its owner's hand.").replace(/^\{T\}: Destroy target permanent you own\./m,'{T}: Destroy target permanent you control.');
+  // (lane mana) Long-Range Sensor: "Whenever you attack a player" (the engine's attacks target players).
+  text=text.replace(/^Whenever you attack a player, /m,'Whenever you attack, ');
   // (lane mana) Geistcatcher's Rig: "you may have it deal N damage".
   text=text.replace(/^When CARDNAME enters, you may have it deal (\d+) damage to /m,'When CARDNAME enters, you may have CARDNAME deal $1 damage to ');
   // (lane mana) Shrines: "At the beginning of your upkeep and whenever you cast a COLOR spell, X" is two triggers.
@@ -6811,6 +6819,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^(Noncreature |Creature |Instant and sorcery |Artifact |Enchantment )?spells (your opponents cast )?cost \{(\d+)\} more to cast\.$/i.exec(l)){
     extra.spellTax=[...(extra.spellTax||[]),{n:Number(mm[3]),kind:(mm[1]||'').trim().toLowerCase(),oppsOnly:!!mm[2]}];return false;
    }
+   // (lane mana) Defense Grid: "Each spell costs {3} more to cast except during its controller's turn."
+   if(mm=/^Each spell costs \{(\d+)\} more to cast except during its controller['’]s turn\.$/.exec(l)){extra.spellTax=[...(extra.spellTax||[]),{n:Number(mm[1]),kind:'',offTurn:true}];return false;}
    if(mm=/^Spells your opponents cast from graveyards or from exile cost \{(\d+)\} more to cast\.$/.exec(l)){
     extra.exileGraveTax=Number(mm[1]);return false;
    }
@@ -7189,6 +7199,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Creature spells you cast with power (\d+) or greater cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'creature',pow:Number(mm[1]),n:Number(mm[2])};return false;}
    if(mm=/^Aura and Equipment spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'aura-equip',n:Number(mm[1])};return false;}
    if(mm=/^(?!(?:White|Blue|Black|Red|Green|Colorless|Multicolored|Instant|Sorcery|Creature|Noncreature|Artifact|Enchantment|Legendary|Historic) )([A-Z][a-z]+) spells(?: and ([A-Z][a-z]+) spells)? you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'any',words:[mm[1],mm[2]].filter(Boolean),n:Number(mm[3])};return false;}
+   // (lane mana) Mana Matrix: "Instant and enchantment spells you cast cost {2} less to cast."
+   if(mm=/^(Instant|Sorcery|Artifact|Enchantment|Creature) and (instant|sorcery|artifact|enchantment|creature) spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'any',words:[mm[1],cap(mm[2])],n:Number(mm[3])};return false;}
    // (lane mana) Eye of Ugin: "Colorless Eldrazi spells you cast cost {2} less to cast."
    if(mm=/^Colorless ([A-Z][a-z]+) spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'any',subtypes:[mm[1]],colorless:true,n:Number(mm[2])};return false;}
    // (lane mana) Oketra's Monument and friends: colored creature spells.
@@ -10475,7 +10487,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function spellTaxFor(s,p,c){
   const tl=String(c.type_line||c.card_faces?.[0]?.type_line||'').split('—')[0];
   const fits=k=>!k||(k==='noncreature'?!/\bCreature\b/.test(tl):k==='creature'?/\bCreature\b/.test(tl):k==='instant and sorcery'?/\b(?:Instant|Sorcery)\b/.test(tl):new RegExp('\\b'+k+'\\b','i').test(tl));
-  return s.players.reduce((n,x,i)=>x.eliminated?n:n+x.field.reduce((sum,f)=>sum+(support(f).spellTax||[]).reduce((t,r)=>t+((r.oppsOnly&&i===p)||!fits(r.kind)?0:r.n),0),0),0);
+  return s.players.reduce((n,x,i)=>x.eliminated?n:n+x.field.reduce((sum,f)=>sum+(support(f).spellTax||[]).reduce((t,r)=>t+((r.oppsOnly&&i===p)||r.offTurn&&s.active===p||!fits(r.kind)?0:r.n),0),0),0);
  }
  // SPLICE (2026-12-24): reveal splice cards from hand as you cast an Arcane (or instant/sorcery) spell; pay their splice
  // costs too, and their effects happen after the spell's, each with its own target.
@@ -13690,6 +13702,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='enteringPowerBurn'){const c=s.allyEntering,n=c?Math.max(0,pw(c)):0;if(n)s.players.forEach((x,i)=>{if(i!==p&&!x.eliminated)damagePlayer(s,i,n,c,p);});continue;}
    if(e.t==='damageController'){const n=e.count?countOf(s,s.players[p],e.count,source):e.n;if(tctl>=0&&n>0)damagePlayer(s,tctl,n,source,p);continue;}
    if(e.t==='drawBoth'){for(let k=0;k<e.n;k++)draw(s,p);if(tp!==null&&tp!==p)for(let k=0;k<e.n;k++)draw(s,tp);continue;}
+   if(e.t==='elixirShuffle'){const me=onField(s,source.id);if(me)shufflePermanent(s,me);apply(s,p,source,[{t:'gyShuffle'}],null);continue;}
    if(e.t==='gyShuffle'){const x=s.players[p];if(e.nonland){const moved=removeFromGraveyard(s,x,x.graveyard.filter(c=>!isLand(c)));x.library=shuffled([...x.library,...moved],()=>shuffleRandom(s));log(s,(p?who(s,p)+' shuffles ':'You shuffle ')+moved.length+' nonland card'+(moved.length===1?'':'s')+' into the library.');if(e.gainEach&&moved.length)gainLife(s,p,moved.length);continue;}x.library=shuffled([...x.library,...x.graveyard.splice(0)],()=>shuffleRandom(s));log(s,(p?who(s,p)+' shuffles their':'You shuffle your')+' graveyard into the library.');continue;}
    if(e.t==='discardHand'){
     const handN=s.players[p].hand.length;
@@ -14499,7 +14512,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='compareArrival'){
     const card=witnessPermanent(s,e.entrant),watcher=witnessPermanent(s,e.watcher);
-    if(e.test==='attachSelf'){if(card&&watcher&&isCreature(card)&&s.players[p].field.includes(card)){watcher.attachedTo=card.id;log(s,watcher.name+' is attached to '+card.name+'.');}continue;}
+    if(e.test==='attachSelf'){if(card&&watcher&&isCreature(card)&&(e.opp?!s.players[p].field.includes(card)&&s.players.some(y=>y.field.includes(card)):s.players[p].field.includes(card))){watcher.attachedTo=card.id;log(s,watcher.name+' is attached to '+card.name+'.');}continue;}
     const entrant=witnessStats(s,e.entrant),self=witnessStats(s,e.watcher);
     if(e.test==='greater'){
      if(higherArrivalStats(entrant,self,e.toughness)){
@@ -15680,6 +15693,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='halfStartLife'){const x=s.players[p],start=FORMATS[s.format]?.life||20,to=Math.ceil(start/2);if(x.life>to)loseLife(s,x,x.life-to);else if(x.life<to)gainLife(s,p,to-x.life);log(s,who(s,p)+'’s life total becomes '+to+'.');continue;}
+   if(e.t==='sacArtifactOr'){const x=s.players[p],me=onField(s,source.id),arts=x.field.filter(f=>f!==me&&/\bArtifact\b/.test(sourceTypes(f))).sort((a,b)=>Number(a.cmc||0)-Number(b.cmc||0));
+    if(arts.length){sacrificePermanent(s,arts[0]);log(s,arts[0].name+' is sacrificed ('+source.name+').');}else{if(me)tapPermanent(s,p,me,p);loseLife(s,x,e.life);log(s,source.name+': '+(p?who(s,p)+' loses ':'you lose ')+e.life+' life.');}continue;}
    if(e.t==='counterOrSac'){const me=onField(s,source.id);if(me){if(me.counters?.[e.counter]>0){me.counters[e.counter]--;log(s,me.name+': a '+e.counter+' counter is removed.');}else{sacrificePermanent(s,me);log(s,me.name+' is sacrificed.');}}continue;}
    if(e.t==='handDamage'){const q=s.thatPlayer;if(q!=null&&s.players[q]&&!s.players[q].eliminated){const h=s.players[q].hand.length,n=e.minus!=null?h-e.minus:e.from-h;if(n>0){const d=damagePlayer(s,q,n,source,p);if(d)log(s,source.name+' deals '+d+' damage to '+who(s,q)+'.');}}continue;}
    if(e.t==='gearCounter'){const g=s.players[p].field.find(f=>f.attachedTo===source.id&&!f.tapped&&support(f).baitPole);if(g){tapPermanent(s,p,g,p);putCounters(g,{[e.counter]:1});log(s,g.name+' gets a '+e.counter+' counter.');}continue;}
@@ -16346,15 +16361,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function queueEntryComparisons(s,p,c){
   if(!isCreature(c))return;
-  const comparisons=hooksOf(s.players[p],'compareArrival');
+  // (lane mana) Prison Term: an "opp" watcher reacts to creatures entering under an opponent's control.
+  const comparisons=[...hooksOf(s.players[p],'compareArrival').filter(({h})=>!h.opp).map(x=>({...x,q:p})),...s.players.flatMap((y,q)=>q===p||y.eliminated?[]:hooksOf(y,'compareArrival').filter(({h})=>h.opp).map(x=>({...x,q})))];
   if(!comparisons.length)return;
   statics(s);
   const entrant=statWitness(c);
-  for(const {f,h} of comparisons){
+  for(const {f,h,q} of comparisons){
    if(h.other&&c===f||h.color&&!colorsOf(c).includes(h.color)||h.minMv!=null&&evidenceManaValue(c)<h.minMv||h.sub&&!subtype(c,h.sub))continue;
    const watcher=statWitness(f);
    if(h.test==='greater'&&!higherArrivalStats(entrant,watcher,h.toughness))continue;
-   queueRulesTrigger(s,p,f,{text:h.text,effects:[{...h,t:'compareArrival',entrant,watcher}]});
+   queueRulesTrigger(s,q,f,{text:h.text,effects:[{...h,t:'compareArrival',entrant,watcher}]});
   }
  }
  function enterGroup(s,p,cards){

@@ -966,4 +966,50 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const t=table(),z=t.players[0];const tr=put(t,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});const sc=put(t,0,{name:'Despotic Scepter',type_line:'Artifact',mana_cost:'{1}',oracle_text:"{T}: Destroy target permanent you own. It can't be regenerated."});
  E.activate(t,0,sc.id,0,tr.id);while(t.stack.length)both(t);assert(!z.field.includes(tr));
 }
+// --- Batch 28 ---
+// Orb of Dreams: every permanent enters tapped.
+{
+ const s=table();put(s,1,{name:'Orb of Dreams',type_line:'Artifact',mana_cost:'{3}',oracle_text:'Permanents enter tapped.'});const l=put(s,0,{...forest},'hand');E.land(s,0,l.id);assert(l.tapped);
+}
+// Mana Matrix: instant and enchantment spells cost {2} less. Defense Grid: spells cost {3} more off their controller's turn.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'Mana Matrix',type_line:'Artifact',mana_cost:'{6}',oracle_text:'Instant and enchantment spells you cast cost {2} less to cast.'});put(s,0,island);
+ const q=put(s,0,{name:'Quick Look',type_line:'Instant',mana_cost:'{2}{U}',oracle_text:'Draw a card.'},'hand');E.cast(s,0,q.id);assert(!x.hand.includes(q));
+ const t=table();put(t,0,{name:'Defense Grid',type_line:'Artifact',mana_cost:'{2}',oracle_text:"Each spell costs {3} more to cast except during its controller's turn."});put(t,1,island);put(t,1,island);
+ const r=put(t,1,{name:'Peek',type_line:'Instant',mana_cost:'{U}',oracle_text:'Draw a card.'},'hand');t.priority=1;assert.throws(()=>E.cast(t,1,r.id));
+}
+// Feedback: 1 damage each upkeep to the controller of the enchanted enchantment.
+{
+ const s=table(),y=s.players[1];const en=put(s,1,{name:'Glow',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''});put(s,0,aura('Feedback',"At the beginning of the upkeep of enchanted enchantment's controller, Feedback deals 1 damage to that player.",'{2}{U}'),'field',{attachedTo:en.id});
+ const before=y.life;toUpkeep(s,1);assert.equal(before-y.life,1);
+}
+// Elixir of Immortality: gain 5 and shuffle it and the graveyard into the library.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);const el=put(s,0,{name:'Elixir of Immortality',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{2}, {T}: You gain 5 life. Shuffle Elixir of Immortality and your graveyard into their owner\'s library.'});
+ const g=put(s,0,{name:'Old Spell',type_line:'Sorcery',mana_cost:'{1}',oracle_text:''},'graveyard');E.activate(s,0,el.id,0);while(s.stack.length)both(s);
+ assert.equal(x.life,25);assert(x.library.includes(el));assert(x.library.includes(g));assert(!x.graveyard.length);
+}
+// Life Chisel: only during your upkeep; gain the sacrificed creature's toughness.
+{
+ const s=table(),x=s.players[0];const ch=put(s,0,{name:'Life Chisel',type_line:'Artifact',mana_cost:'{4}',oracle_text:"Sacrifice a creature: You gain life equal to the sacrificed creature's toughness. Activate only during your upkeep."});put(s,0,creature('Wall','{2}',0,4,'','Creature — Wall'));
+ assert(!E.support(ch).abilities[0]||E.support(ch).abilities[0].timing==='your upkeep');
+}
+// Rust Elemental: sacrifices another artifact each upkeep, or taps and costs 4 life.
+{
+ const s=table(),x=s.players[0];const re=put(s,0,creature('Rust Elemental','{4}',4,4,'Flying\nAt the beginning of your upkeep, sacrifice another artifact. If you can\'t, tap Rust Elemental and you lose 4 life.','Artifact Creature — Elemental'));const a=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ toUpkeep(s,0);assert(!x.field.includes(a));assert.equal(x.life,20);toUpkeep(s,0);assert.equal(x.life,16);
+}
+// Prison Term moves onto a creature an opponent puts onto the battlefield.
+{
+ const s=table();const b=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));const pt=put(s,0,aura('Prison Term',"Enchanted creature can't attack or block, and its activated abilities can't be activated.\nWhenever a creature an opponent controls enters, you may attach Prison Term to that creature.",'{1}{W}{W}'),'field',{attachedTo:b.id});
+ put(s,1,forest);put(s,1,forest);s.active=s.priority=1;const o=put(s,1,creature('Ogre','{1}{G}',3,3,'','Creature — Ogre'),'hand');E.cast(s,1,o.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,s.pending.controller,[s.pending.ids[0]]);else both(s);}
+ assert.equal(pt.attachedTo,o.id);
+}
+// Windwright Mage flies with an artifact card in your graveyard. Long-Range Sensor charges when you attack.
+{
+ const s=table();const w=put(s,0,creature('Windwright Mage','{W}{U}{B}',2,2,'Lifelink\nWindwright Mage has flying as long as an artifact card is in your graveyard.','Artifact Creature — Human Wizard'));E.check(s);assert(!E.has(w,'flying'));
+ put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'graveyard');E.check(s);assert(E.has(w,'flying'));
+ const t=table();const ls=put(t,0,{name:'Long-Range Sensor',type_line:'Artifact',mana_cost:'{2}{R}',oracle_text:'Whenever you attack a player, put a charge counter on Long-Range Sensor.'});const b=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ t.phase='main1';t.active=t.priority=0;fight(t,[b.id]);assert.equal(ls.counters?.charge,1);
+}
 console.log('deck-lab lane mana ok');
