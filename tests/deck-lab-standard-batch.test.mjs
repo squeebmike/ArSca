@@ -5576,4 +5576,39 @@ for(const glimmer of [true,false]){
  E.cast(s,0,sh.id,ub.id);while(s.stack.length||s.trigQueue?.length)both(s);
  assert.equal(x.library[0].id,ub.id);
 }
+// Cross-format batch 7 (2026-12-24).
+// When this becomes the target of a spell, sacrifice it (Dream Strix); return it to hand (Mirozel).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);
+ const ds=put(s,1,creature('Dream Strix','{2}{U}',2,1,'Flying\nWhen this creature becomes the target of a spell, sacrifice it.\nWhen this creature dies, learn.','Creature — Bird Illusion'));
+ const gr=put(s,0,{name:'Giant Growth',type_line:'Instant',mana_cost:'{G}',oracle_text:'Target creature gets +3/+3 until end of turn.'},'hand');
+ E.cast(s,0,gr.id,ds.id);for(let k=0;k<10&&(s.stack.length||s.trigQueue?.length||s.pending);k++){if(s.pending)E.lookDone(s,1,[]);else both(s);}
+ assert.ok(!y.field.includes(ds));
+ const mz=creature('Mirozel','{3}{U}',2,3,"Flying\nWhen this creature becomes the target of a spell or ability, return this creature to its owner's hand.",'Creature — Illusion');
+ assert.equal(E.support(mz).fragileTarget,'hand');
+}
+// Attacks or blocks each combat if able (Iron Golem).
+{
+ const ig=creature('Iron Golem','{4}',4,6,'This creature attacks or blocks each combat if able.','Artifact Creature — Golem');
+ const kw=E.support(ig).kw;assert.ok(kw.includes('must-attack')&&kw.includes('must-block'));
+}
+// Prevent all combat damage dealt by target attacking creature (Kor Haven, Restrain).
+{
+ const s=table(),y=s.players[1];put(s,1,forest);put(s,1,forest);put(s,1,forest);put(s,1,forest);
+ const a=put(s,0,creature('Raider','{1}{R}',3,3));
+ const r=put(s,1,{name:'Restrain',type_line:'Instant',mana_cost:'{2}{G}',oracle_text:'Prevent all combat damage that would be dealt by target attacking creature this turn.\nDraw a card at the beginning of the next turn\u2019s upkeep.'},'hand');
+ const fx=E.support({name:'R2',type_line:'Instant',mana_cost:'{2}{W}',oracle_text:'Prevent all combat damage that would be dealt by target attacking creature this turn.'});
+ assert.equal(fx.target,'creature-attacking');assert.ok(fx.effects[0].kw.includes('no-combat-damage'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ a.tempKw=[...(a.tempKw||[]),'no-combat-damage'];
+ E.block(s,1,{});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.equal(y.life,20);
+}
+// Creatures you control get +N/+N. Untap those creatures (War Flare).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));b.tapped=true;
+ const wf=put(s,0,{name:'War Flare',type_line:'Instant',mana_cost:'{2}{G}',oracle_text:'Creatures you control get +2/+1 until end of turn. Untap those creatures.'},'hand');
+ E.cast(s,0,wf.id);while(s.stack.length)both(s);assert.equal(b.tapped,false);
+}
 console.log('deck-lab standard batch ok');
