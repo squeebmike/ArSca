@@ -4826,4 +4826,13 @@ for(const glimmer of [true,false]){
  put(s,1,{name:'Bolt',type_line:'Instant',mana_cost:'{R}',colors:['R'],oracle_text:'Bolt deals 3 damage to any target.'},'exile',{exiledWithSource:{id:pit.id,entry:pit.entrySerial}});
  E.check(s);const cols=E.manaColors(pit);assert.ok(cols.includes('R')&&cols.includes('C')&&!cols.includes('G'),String(cols));
 }
+// Song of Stupefaction: enchanted permanent gets -X/-0, X = permanent cards in your graveyard. (2026-12-23)
+{
+ const s=table();
+ const ogre=put(s,1,creature('Ogre','{3}{R}',4,4,''));
+ put(s,0,{name:'Song of Stupefaction',type_line:'Enchantment — Aura',mana_cost:'{1}{U}',oracle_text:'Enchant creature or Vehicle\nWhen this Aura enters, you may mill two cards.\nFathomless descent — Enchanted permanent gets -X/-0, where X is the number of permanent cards in your graveyard.'},'field',{attachedTo:ogre.id});
+ put(s,0,forest,'graveyard');put(s,0,creature('Bear','{1}{G}',2,2,''),'graveyard');
+ put(s,0,{name:'Think',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'Draw a card.'},'graveyard');
+ E.check(s);assert.equal(E.pw(ogre),2);assert.equal(E.tg(ogre),4);
+}
 console.log('deck-lab standard batch ok');

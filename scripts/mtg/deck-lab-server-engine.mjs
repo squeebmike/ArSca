@@ -3726,6 +3726,9 @@ export function createDeckLabServerEngine(){
    if(bonus)return {...bonus,types:subtypeBonus[3].split(' ')};
   }
   // EQUIPMENT (2026-12-10): per-land bonuses, losing a keyword, "can't be blocked", legendary-only and commander-color protection.
+  // Song of Stupefaction (2026-12-23): "Enchanted permanent gets -X/-0, where X is the number of <things>."
+  {const wx=/^(?:Fathomless descent — )?Enchanted (?:creature|permanent) gets ([+-])X\/([+-])(X|0), where X is the number of (.+?)\.$/.exec(line);
+   if(wx){const spec=countSpec(wx[4]);if(spec)return {p:0,q:0,kw:[],per:{n:[wx[1]==='-'?-1:1,wx[3]==='0'?0:wx[2]==='-'?-1:1],spec}};}}
   if(m=/^(?:Domain — )?(?:Enchanted|Equipped) creature gets ([+-]\d+)\/([+-]\d+) for each (.+?)(?: and has ([a-z ,]+))?\.$/.exec(line)){
    // "… for each enchantment you control and has first strike." (2026-12-16)
    const spec=countSpec(m[3]),kw=m[4]?kwList(m[4]):[];if(spec&&kw)return {p:0,q:0,kw,per:{n:[Number(m[1]),Number(m[2])],spec}};
