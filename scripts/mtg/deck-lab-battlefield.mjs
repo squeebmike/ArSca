@@ -661,6 +661,13 @@ function cardActions(c,zone,button){
  if(c.onAdventure&&me.exile.includes(c)){const ok=advReady(c);
   button('Cast '+(c.card_faces?.[0]?.name||c.name)+' from exile '+Engine.costOf(c),()=>act(()=>Engine.cast(state,0,c.id,null)),ok);}
  const name=id=>id==='player0'?'You':id==='player1'?'Opponent':(locate(id)?.c.name||'target');
+ // KICKER A AND/OR B: one button for each set of kickers.
+ if(zone==='hand'&&prof.doubleKicker&&!c.abilityProfile&&me.hand.includes(c)&&!prof.x)for(const [K,pr] of Object.entries(prof.doubleKicker.variants)){const v={...c,abilityProfile:pr},ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase);
+  const ts=pr.kind==='spell'&&pr.target?Engine.targets(state,0,v,null,true):[null];
+  for(const t of ts)button('Kicked '+pr.kicker+(t?' → '+name(t):''),()=>act(()=>Engine.cast(state,0,c.id,t,null,{kicks:K})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,t,{kicked:true})));}
+ // BESTOW: cast it as an Aura on a creature for its bestow cost.
+ if(zone==='hand'&&prof.bestow&&prof.kind!=='manual'&&me.hand.includes(c)){const v={...c,type_line:'Enchantment — Aura',abilityProfile:{...prof.bestow.profile,advCost:prof.bestow.cost}},ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase);
+  for(const t of Engine.targets(state,0,v))button('Bestow '+prof.bestow.cost+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{bestow:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,t)));}
  if(zone==='hand'&&prof.overload&&me.hand.includes(c)){const v={...c,abilityProfile:{...prof,target:null,effects:prof.overload.effects,advCost:prof.overload.cost,isOverload:true,overload:null}};
   button('Overload '+prof.overload.cost+' · hits every one you don’t control',()=>act(()=>Engine.cast(state,0,c.id,null,null,{overload:true})),!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase)&&!!Engine.payment(me,Engine.costFor(state,0,v,null)));}
  // PREPARED: cast a copy of the creature's spell.

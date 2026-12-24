@@ -794,4 +794,78 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const s=table();put(s,1,{name:'Weakstone',type_line:'Artifact',mana_cost:'{4}',oracle_text:'Attacking creatures get -1/-0.'});const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
  E.check(s);assert.equal(E.pw(b),2);b.attacking=true;s.attackers=[b.id];E.check(s);assert.equal(E.pw(b),1);
 }
+// --- Batch 23 ---
+// Shrine of Loyal Legions: a charge counter each upkeep and for each white spell.
+{
+ const s=table();const sh=put(s,0,{name:'Shrine of Loyal Legions',type_line:'Artifact',mana_cost:'{2}{W}',oracle_text:'At the beginning of your upkeep and whenever you cast a white spell, put a charge counter on this artifact.\n{3}, {T}, Sacrifice this artifact: Create a 1/1 colorless Phyrexian Myr artifact creature token for each charge counter on this artifact.'});
+ toUpkeep(s,0);assert.equal(sh.counters?.charge,1);
+ put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:'({T}: Add {W}.)'});const w=put(s,0,{...creature('Squire','{W}',1,1,'','Creature — Human'),colors:['W']},'hand');s.phase='main1';s.priority=0;E.cast(s,0,w.id);while(s.stack.length)both(s);assert.equal(sh.counters.charge,2);
+}
+// Transguild Courier is all colors. Tatterkite can't have counters put on it.
+{
+ const s=table();const c=put(s,0,creature('Transguild Courier','{4}',3,3,'Transguild Courier is all colors.','Artifact Creature — Golem'));assert(E.support(c).allColorsSelf);
+ const k=put(s,0,creature('Tatterkite','{3}',2,1,"Flying\nTatterkite can't have counters put on it.",'Artifact Creature — Scarecrow'));assert(E.has(k,'cant-put-counters'));
+}
+// Mobile Fort: {3}: +3/-1 and it can attack despite defender.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);put(s,0,forest);const f=put(s,0,creature('Mobile Fort','{4}',0,6,"Defender\n{3}: Mobile Fort gets +3/-1 until end of turn and can attack this turn as though it didn't have defender. Activate only once each turn.",'Artifact Creature — Wall'));
+ assert(!E.canAttack(f,null,s));E.activate(s,0,f.id,ab(f,/^\{3\}/));while(s.stack.length)both(s);E.check(s);assert.equal(E.pw(f),3);assert(E.canAttack(f,null,s));
+}
+// Endoskeleton: +0/+3 while it stays tapped.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const en=put(s,0,{name:'Endoskeleton',type_line:'Artifact',mana_cost:'{2}',oracle_text:'You may choose not to untap Endoskeleton during your untap step.\n{2}, {T}: Target creature gets +0/+3 for as long as Endoskeleton remains tapped.'});
+ E.activate(s,0,en.id,ab(en,/^\{2\}, \{T\}/),b.id);while(s.stack.length)both(s);E.check(s);assert.equal(E.tg(b),5);en.tapped=false;E.check(s);assert.equal(E.tg(b),2);
+}
+// Junk Golem: each upkeep remove a +1/+1 counter, or sacrifice it.
+{
+ const s=table(),x=s.players[0];const g=put(s,0,creature('Junk Golem','{4}',1,1,'At the beginning of your upkeep, sacrifice Junk Golem unless you remove a +1/+1 counter from it.','Artifact Creature — Golem'),'field',{counters:{'+1/+1':1}});
+ toUpkeep(s,0);assert.equal(g.counters['+1/+1'],0);assert(x.field.includes(g));toUpkeep(s,0);assert(!x.field.includes(g));
+}
+// --- Batch 24 ---
+// The Endstone: draw on each land played and spell cast; at your end step life becomes half the starting life.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'The Endstone',type_line:'Legendary Artifact',mana_cost:'{7}',oracle_text:'Whenever you play a land or cast a spell, draw a card.\nAt the beginning of your end step, your life total becomes half your starting life total, rounded up.'});
+ const n=x.hand.length,l=put(s,0,{...forest,id:undefined},'hand');E.land(s,0,l.id);while(s.stack.length)both(s);assert.equal(x.hand.length,n+1);
+ s.active=s.priority=0;s.phase='main2';s.passes=0;for(let k=0;k<12&&s.phase!=='cleanup'&&!(s.active===1);k++)both(s);while(s.stack.length)both(s);assert.equal(x.life,10);
+}
+// Multiversal Passage: the chosen basic type; 2 life or tapped.
+{
+ const s=table(),x=s.players[0];const mp=put(s,0,{name:'Multiversal Passage',type_line:'Land',mana_cost:'',oracle_text:"As this land enters, choose a basic land type. Then you may pay 2 life. If you don't, it enters tapped.\nThis land is the chosen type."},'field',{chosenColor:'U'});
+ E.check(s);assert.equal(mp.basicAs,'Island');assert(E.payment(x,'{U}'));
+}
+// Ronin Warclub: attaches itself to each creature that enters.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);const w=put(s,0,gear('Ronin Warclub','Equipped creature gets +2/+1.\nWhenever a creature you control enters, attach Ronin Warclub to that creature.'));
+ const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'hand');E.cast(s,0,b.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,['0']);else both(s);}assert.equal(w.attachedTo,b.id);
+}
+// Astral Cornucopia: one chosen color per charge counter.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'Astral Cornucopia',type_line:'Artifact',mana_cost:'{X}{X}{X}',oracle_text:'Astral Cornucopia enters with X charge counters on it.\n{T}: Choose a color. Add one mana of that color for each charge counter on Astral Cornucopia.'},'field',{counters:{charge:2}});
+ E.check(s);assert(E.payment(x,'{R}{R}'));assert(!E.payment(x,'{R}{R}{R}'));
+}
+// Razorgrass Screen must block. Geistcatcher's Rig may shoot a flier. Mark of Fury returns at end step.
+{
+ const s=table();const r=put(s,0,creature('Razorgrass Screen','{1}',2,1,'Razorgrass Screen blocks each combat if able.','Artifact Creature — Wall'));assert(E.has(r,'must-block'));
+ const t=table();for(let k=0;k<6;k++)put(t,0,forest);const bird=put(t,1,creature('Bird','{1}{U}',1,4,'Flying','Creature — Bird'));
+ const rig=put(t,0,creature("Geistcatcher's Rig",'{6}',4,5,"When Geistcatcher's Rig enters, you may have it deal 4 damage to target creature with flying.",'Artifact Creature — Construct'),'hand');
+ E.cast(t,0,rig.id);for(let k=0;k<8&&(t.stack.length||t.pending);k++){if(t.pending?.kind==='target')E.targetDone(t,0,bird.id);else if(t.pending)E.lookDone(t,0,[t.pending.ids[0]]);else both(t);}assert(!t.players[1].field.includes(bird));
+ const u=table(),y=u.players[0];const b=put(u,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));const mf=put(u,0,aura('Mark of Fury','Enchanted creature has haste.\nAt the beginning of the end step, return Mark of Fury to its owner\'s hand.','{R}'),'field',{attachedTo:b.id});
+ u.active=u.priority=0;u.phase='main2';u.passes=0;for(let k=0;k<12&&!y.hand.includes(mf);k++)both(u);while(u.stack.length)both(u);assert(y.hand.includes(mf));
+}
+// Meekstone keeps big creatures tapped; Arena of the Ancients keeps legends tapped.
+{
+ const s=table();put(s,1,{name:'Meekstone',type_line:'Artifact',mana_cost:'{1}',oracle_text:"Creatures with power 3 or greater don't untap during their controllers' untap steps."});
+ const big=put(s,0,creature('Ogre','{2}{R}',3,3,'','Creature — Ogre'),'field',{tapped:true}),small=put(s,0,creature('Elf','{G}',1,1,'','Creature — Elf'),'field',{tapped:true});
+ toUpkeep(s,0);assert(big.tapped);assert(!small.tapped);
+ const t=table();put(t,1,{name:'Arena of the Ancients',type_line:'Artifact',mana_cost:'{3}',oracle_text:"Legendary creatures don't untap during their controllers' untap steps.\nWhen this artifact enters, tap all legendary creatures."});
+ const lg=put(t,0,creature('Hero','{2}',2,2,'','Legendary Creature — Human'),'field',{tapped:true});toUpkeep(t,0);assert(lg.tapped);
+}
+// Dingus Egg: a land going to the graveyard deals 2 damage to its controller.
+{
+ const s=table(),y=s.players[1];put(s,0,{name:'Dingus Egg',type_line:'Artifact',mana_cost:'{4}',oracle_text:"Whenever a land is put into a graveyard from the battlefield, Dingus Egg deals 2 damage to that land's controller."});
+ const l=put(s,1,{...mountain});const before=y.life;
+ {const z=put(s,0,{name:'Stone Rain',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy target land.'},'hand');E.cast(s,0,z.id,l.id);}
+ while(s.stack.length||s.pending){if(s.pending?.kind==='target')E.targetDone(s,0,l.id);else both(s);}assert.equal(before-y.life,2);
+}
 console.log('deck-lab lane mana ok');

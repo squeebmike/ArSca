@@ -763,4 +763,75 @@ for(const pay of [true,false]){
  assert.equal(y.field.filter(f=>/^Survivor/.test(f.name)).length,3);assert.ok(x.field.includes(war));
 }
 
+// Bestow: cast as an Aura for its bestow cost; when the enchanted creature leaves, it becomes a creature again.
+{
+ const dryad={...creature('Leafcrown Dryad','{1}{G}',2,2,'Bestow {3}{G} (If you cast this card for its bestow cost, it\'s an Aura spell with enchant creature. It becomes a creature again if it\'s not attached.)\nReach\nEnchanted creature gets +2/+2 and has reach.','Enchantment Creature — Nymph Dryad'),keywords:['Bestow','Reach']};
+ auto(dryad);assert.ok(E.support(dryad).bestow);
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{2}',2,2)),d=put(s,0,dryad,'hand');
+ assert.equal(E.costFor(s,0,d,bear.id,{bestow:true}),'{3}{G}');
+ E.cast(s,0,d.id,bear.id,null,{bestow:true});both(s);
+ assert.equal(d.attachedTo,bear.id);assert.ok(!E.isCreature(d));assert.equal(E.pw(bear),4);assert.ok(E.has(bear,'reach'));
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,bear.id);both(s);
+ assert.ok(x.field.includes(d),'it stays');assert.ok(E.isCreature(d));assert.equal(E.pw(d),2);assert.ok(!d.attachedTo);
+ E.cast(s,0,put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand').id,d.id);both(s);
+ assert.ok(x.graveyard.includes(d));assert.ok(/Creature/.test(d.type_line));
+}
+
+// Bestow "Whenever CARDNAME or enchanted creature attacks" works in both forms.
+{
+ const spite={...creature('Spiteful Returned','{1}{B}',1,1,'Bestow {3}{B}\nWhenever Spiteful Returned or enchanted creature attacks, defending player loses 2 life.\nEnchanted creature gets +1/+1.','Enchantment Creature — Zombie'),keywords:['Bestow']};
+ auto(spite);
+ const s=table(),y=s.players[1];for(let i=0;i<4;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ const bear=put(s,0,creature('Bear','{2}',2,2)),sp=put(s,0,spite,'hand');E.cast(s,0,sp.id,bear.id,null,{bestow:true});both(s);
+ assert.equal(E.pw(bear),3);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bear.id]);while(s.phase!=='block')both(s);
+ assert.equal(y.life,18,'the enchanted creature attacked');
+}
+
+// Kicker A and/or B: pay one kicker, the other, or both.
+{
+ const ill={name:'Illuminate',type_line:'Sorcery',mana_cost:'{X}{R}',oracle_text:'Kicker {2}{R} and/or {3}{U} (You may pay an additional {2}{R} and/or {3}{U} as you cast this spell.)\nIlluminate deals X damage to target creature. If this spell was kicked with its {2}{R} kicker, it deals X damage to that creature\'s controller. If this spell was kicked with its {3}{U} kicker, you draw X cards.',keywords:['Kicker']};
+ auto(ill);assert.ok(E.support(ill).doubleKicker);
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<10;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ for(let i=0;i<4;i++)put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',oracle_text:'({T}: Add {R}.)'});
+ const ogre=put(s,1,creature('Ogre','{3}',3,3));
+ for(let i=0;i<5;i++)x.library.push({id:'lib'+i,name:'Card',type_line:'Instant',oracle_text:''});
+ const c=put(s,0,ill,'hand'),hand=x.hand.length;
+ E.cast(s,0,c.id,ogre.id,null,{kicks:'AB',x:2});both(s);
+ assert.ok(ogre.damage>=2||!s.players[1].field.includes(ogre));assert.equal(y.life,18);assert.equal(x.hand.length,hand-1+2);
+ assert.ok(!c.abilityProfile,'the kicked reading is cleared');
+}
+{
+ const arch={...creature('Archangel of Wrath','{2}{W}{W}',3,4,'Kicker {B} and/or {R} (You may pay an additional {B} and/or {R} as you cast this spell.)\nFlying, lifelink\nWhen this creature enters, if it was kicked, it deals 2 damage to any target.\nWhen this creature enters, if it was kicked twice, it deals 2 damage to any target.','Creature — Angel'),keywords:['Kicker','Flying','Lifelink']};
+ auto(arch);
+ const s=table(),y=s.players[1];
+ for(const t of ['Plains','Plains','Swamp','Mountain','Plains','Plains'])put(s,0,{name:t,type_line:'Basic Land — '+t,oracle_text:'({T}: Add {'+({Plains:'W',Swamp:'B',Mountain:'R'})[t]+'}.)'});
+ const a=put(s,0,arch,'hand');
+ E.cast(s,0,a.id,null,null,{kicks:'AB'});
+ for(let i=0;i<20&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else both(s);}
+ assert.equal(y.life,16);assert.ok(E.has(a,'flying'));
+}
+
+// Hideaway: the land exiles one of the top cards; its ability lets you play it free once the condition is met.
+{
+ const bridge={name:'Mosswort Bridge',type_line:'Land',oracle_text:'Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nThis land enters tapped.\n{T}: Add {G}.\n{G}, {T}: You may play the exiled card without paying its mana cost if creatures you control have total power 10 or greater.',keywords:['Hideaway']};
+ auto(bridge);assert.ok(E.support(bridge).hideaway);
+ const s=table(),x=s.players[0];s.phase='main1';s.active=0;s.priority=0;
+ const ids=['h1','h2','h3','h4','h5'];x.library=ids.map((id,i)=>({id,name:i===2?'Big Ogre':'Filler '+i,type_line:'Creature — Ogre',mana_cost:'{9}',cmc:9,power:'9',toughness:'9',oracle_text:''}));
+ const b=put(s,0,bridge,'hand');E.land(s,0,b.id);
+ for(let i=0;i<5&&s.stack.length&&!s.pending;i++)both(s);
+ assert.equal(s.pending?.mode,'selectTop');E.lookDone(s,0,['h3']);
+ assert.ok(x.exile.some(c=>c.id==='h3'));assert.deepEqual(x.library.slice(-3).map(c=>c.id).sort(),['h1','h2','h4']);
+ assert.deepEqual(x.field.find(c=>c.id===b.id).hidden,['h3']);
+ b.tapped=false;put(s,0,forest);put(s,0,creature('Giant','{5}',10,10));
+ const bf=x.field.find(c=>c.id===b.id),i=E.support(bf).abilities.findIndex(a=>a.effects[0]?.t==='playHidden');
+ E.activate(s,0,b.id,i);both(s);
+ const ogre=x.exile.find(c=>c.id==='h3');assert.ok(ogre.exilePermission?.freeMana);
+ assert.equal(E.costFor(s,0,ogre,null,{alt:'freeCast'}),'');
+ E.cast(s,0,'h3',null,null,{alt:'freeCast'});both(s);assert.ok(x.field.some(c=>c.id==='h3'));
+}
+
 console.log('deck-lab lane keywords ok');
