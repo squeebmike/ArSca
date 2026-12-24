@@ -691,4 +691,38 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const s=table(),x=s.players[0];put(s,0,creature('Llanowar','{G}',1,1,'{T}: Add {G}.','Creature — Elf Druid'));
  E.check(s);assert(!E.payment(x,'{G}{G}'));put(s,0,{name:'Leyline of Abundance',type_line:'Enchantment',mana_cost:'{2}{G}{G}',oracle_text:'Whenever you tap a creature for mana, add an additional {G}.'});E.check(s);assert(E.payment(x,'{G}{G}'));
 }
+// --- Batch 20 ---
+// Mimic: becomes a 3/3 Shapeshifter artifact creature until end of turn.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);const m=put(s,0,{name:'Mimic',type_line:'Artifact — Treasure',mana_cost:'{2}',oracle_text:'{T}, Sacrifice this artifact: Add one mana of any color.\n{2}: This artifact becomes a Shapeshifter artifact creature with base power and toughness 3/3 until end of turn.'});
+ E.activate(s,0,m.id,ab(m,/3\/3/));while(s.stack.length)both(s);assert(E.isCreature(m));assert.equal(E.pw(m),3);
+}
+// Nature's Revolt: every land is a 2/2 creature, and stops being one when it leaves.
+{
+ const s=table();const f=put(s,0,forest),g=put(s,1,forest);const nr=put(s,0,{name:"Nature's Revolt",type_line:'Enchantment',mana_cost:'{3}{G}{G}',oracle_text:'All lands are 2/2 creatures that are still lands.'});
+ E.check(s);assert(E.isCreature(f)&&E.isCreature(g));assert.equal(E.pw(g),2);s.players[0].field=s.players[0].field.filter(c=>c!==nr);E.check(s);assert(!E.isCreature(f));
+}
+// Energy Flux: each artifact's controller pays {2} at upkeep or sacrifices it.
+{
+ const s=table(),y=s.players[1];const art=put(s,1,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});put(s,0,{name:'Energy Flux',type_line:'Enchantment',mana_cost:'{2}{U}',oracle_text:'All artifacts have "At the beginning of your upkeep, sacrifice this artifact unless you pay {2}."'});
+ toUpkeep(s,1);assert(!y.field.includes(art));
+ const t=table(),z=t.players[1];const a2=put(t,1,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});put(t,1,forest);put(t,1,forest);put(t,0,{name:'Energy Flux',type_line:'Enchantment',mana_cost:'{2}{U}',oracle_text:'All artifacts have "At the beginning of your upkeep, sacrifice this artifact unless you pay {2}."'});
+ toUpkeep(t,1);assert(z.field.includes(a2));
+}
+// Horizon Stone: unspent mana turns colorless instead of emptying.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'Horizon Stone',type_line:'Artifact',mana_cost:'{5}',oracle_text:'If you would lose unspent mana, that mana becomes colorless instead.'});
+ x.pool=[{id:'pool-x',cols:['G']}];while(s.phase==='main1')both(s);assert.deepEqual(x.pool.map(u=>u.cols),[['C']]);
+}
+// Ceta Disciple: {G}, {T} filters into any color.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,creature('Ceta Disciple','{U}',1,1,'{R}, {T}: Target creature gets +2/+0 until end of turn.\n{G}, {T}: Add one mana of any color.','Creature — Merfolk Wizard'));
+ E.check(s);assert(E.payment(x,'{B}'));assert(!E.payment(x,'{B}{G}'));
+}
+// Imi Statue: only one artifact untaps each untap step.
+{
+ const s=table(),x=s.players[0];const a=put(s,0,{name:'Rock A',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:''},'field',{tapped:true}),b=put(s,0,{name:'Rock B',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''},'field',{tapped:true});
+ put(s,1,{name:'Imi Statue',type_line:'Artifact',mana_cost:'{3}',oracle_text:"Players can't untap more than one artifact during their untap steps."});const f=put(s,0,forest,'field',{tapped:true});
+ toUpkeep(s,1);toUpkeep(s,0);assert(!a.tapped&&b.tapped&&!f.tapped);
+}
 console.log('deck-lab lane mana ok');

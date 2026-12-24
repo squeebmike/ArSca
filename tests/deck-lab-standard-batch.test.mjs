@@ -6043,6 +6043,117 @@ const toEndStep=s=>{for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='attack'
  E.cast(s,0,kill.id,v.id);while(s.stack.length)both(s);
  const back=x.field.find(c=>c.name==='Goon');assert.ok(back);assert.equal(back.counters.finality,1);assert.ok(back.permSubtypes.includes('Hero'));
 }
+// Spells lane batch 2 (2026-12-24).
+// Two targets each gain haste and a Monster Role (Become Brutes).
+{
+ const s=table(),x=s.players[0];
+ const a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1));
+ const bb=put(s,0,{name:'Become Brutes',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'One or two target creatures each gain haste until end of turn. For each of those creatures, create a Monster Role token attached to it. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has trample.)'},'hand');
+ auto(bb);E.cast(s,0,bb.id,[a.id,b.id]);both(s);
+ assert.equal(E.pw(a),2);assert.equal(E.pw(b),2);assert.ok(E.has(a,'haste')&&E.has(b,'trample'));
+}
+// A creature that entered this turn gets a counter before the fight (Malamet Battle Glyph).
+{
+ const s=table(),y=s.players[1];
+ const mine=put(s,0,creature('New','{2}',3,3),'field',{enteredTurn:s.turn}),foe=put(s,1,creature('Foe','{2}',3,4));
+ const mb=put(s,0,{name:'Malamet Battle Glyph',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose target creature you control and target creature you don\'t control. If the creature you control entered this turn, put a +1/+1 counter on it. Then those creatures fight each other.'},'hand');
+ auto(mb);E.cast(s,0,mb.id,[mine.id,foe.id]);both(s);
+ assert.equal(mine.counters?.['+1/+1'],1);assert.ok(!y.field.includes(foe));assert.ok(s.players[0].field.includes(mine));
+}
+// Draw X, then put a permanent with mana value X or less from hand onto the battlefield tapped (Mind into Matter).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,{...forest,name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const big=put(s,0,{...creature('Two Drop','{1}{G}',2,2),cmc:2},'hand');
+ const mm=put(s,0,{name:'Mind into Matter',type_line:'Sorcery',mana_cost:'{X}{G}{U}',cmc:2,oracle_text:'Draw X cards. Then you may put a permanent card with mana value X or less from your hand onto the battlefield tapped.'},'hand');
+ auto(mm);put(s,0,{...forest,name:'Forest'});E.cast(s,0,mm.id,null,null,{x:2});both(s);
+ if(s.pending)E.lookDone(s,0,[big.id]);
+ assert.ok(x.field.includes(big));assert.ok(big.tapped);
+}
+// Lands from the top twenty enter tapped; gain 8 (Through the Forest Gate).
+{
+ const s=table(),x=s.players[0];const lands=x.library.filter(c=>/Land/.test(c.type_line)).length;
+ const fg=put(s,0,{name:'Through the Forest Gate',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Look at the top twenty cards of your library, put any number of land cards from among them onto the battlefield tapped, then shuffle. You gain 8 life.'},'hand');
+ auto(fg);E.cast(s,0,fg.id);both(s);
+ if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,3));
+ assert.equal(x.field.filter(c=>/Land/.test(c.type_line)).length,3);assert.ok(lands>=3);assert.equal(x.life,28);
+}
+// Look at twice X, keep X, lose X (Stargaze).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,{...forest,name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ const sg=put(s,0,{name:'Stargaze',type_line:'Sorcery',mana_cost:'{X}{B}{B}',cmc:2,oracle_text:'Look at twice X cards from the top of your library. Put X cards from among them into your hand and the rest into your graveyard. You lose X life.'},'hand');
+ auto(sg);E.cast(s,0,sg.id,null,null,{x:1});both(s);
+ if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));
+ assert.equal(x.hand.length,1);assert.equal(x.graveyard.filter(c=>c.id!==sg.id).length,1);assert.equal(x.life,19);
+}
+// Converge: two Fractals with X counters each and X life (Snarl Song).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,{...forest,name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const ss=put(s,0,{name:'Snarl Song',type_line:'Sorcery',mana_cost:'{G}{U}',cmc:2,oracle_text:'Converge — Create two 0/0 green and blue Fractal creature tokens. Put X +1/+1 counters on each of them and you gain X life, where X is the number of colors of mana spent to cast this spell.'},'hand');
+ auto(ss);E.cast(s,0,ss.id);both(s);
+ const fr=x.field.filter(c=>/Fractal/.test(c.name+c.type_line));
+ assert.equal(fr.length,2);assert.ok(fr.every(c=>c.counters?.['+1/+1']===2));assert.equal(x.life,22);
+}
+// Kicked: a basic land and a Shrine (Aang's Journey).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);put(s,0,forest);
+ const shrine=put(s,0,{name:'Test Shrine',type_line:'Legendary Enchantment — Shrine',mana_cost:'{1}',oracle_text:''},'library');
+ const aj=put(s,0,{name:'Aang\'s Journey',type_line:'Sorcery — Lesson',mana_cost:'{2}',cmc:2,oracle_text:'Kicker {2} (You may pay an additional {2} as you cast this spell.)\nSearch your library for a basic land card. If this spell was kicked, instead search your library for a basic land card and a Shrine card. Reveal those cards, put them into your hand, then shuffle.\nYou gain 2 life.'},'hand');
+ auto(aj);put(s,0,forest);E.cast(s,0,aj.id,null,null,{kicked:true});both(s);
+ for(let k=0;k<4&&s.pending;k++)E.lookDone(s,0,s.pending.ids.slice(0,1));
+ assert.ok(x.hand.includes(shrine));assert.ok(x.hand.some(c=>c.name==='Forest'||c.name==='Mountain'));assert.equal(x.life,22);
+}
+// Gift promised: destroy all creatures, then one of yours comes back (Starfall Invocation).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mine=put(s,0,{...creature('Mine','{4}',4,4),cmc:4}),foe=put(s,1,creature('Foe','{2}',2,2));
+ const sf=put(s,0,{name:'Starfall Invocation',type_line:'Sorcery',mana_cost:'{0}',keywords:['Gift'],oracle_text:'Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nDestroy all creatures. If the gift was promised, return a creature card put into your graveyard this way to the battlefield under your control.'},'hand');
+ auto(sf);E.cast(s,0,sf.id,null,null,{kicked:true});both(s);
+ assert.ok(x.field.includes(mine));assert.ok(y.graveyard.includes(foe));
+}
+// X=6: destroy toughness 6 or less, lose 6, steal one back (Zero Point Ballad).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<8;i++)put(s,0,{...forest,name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ const foe=put(s,1,{...creature('Foe','{5}',5,5),cmc:5}),huge=put(s,1,creature('Huge','{7}',7,7));
+ const zp=put(s,0,{name:'Zero Point Ballad',type_line:'Sorcery',mana_cost:'{X}{B}{B}',cmc:2,oracle_text:'Destroy all creatures with toughness X or less. You lose X life. If X is 6 or more, return a creature card put into a graveyard this way to the battlefield under your control.'},'hand');
+ auto(zp);E.cast(s,0,zp.id,null,null,{x:6});both(s);
+ assert.ok(x.field.includes(foe));assert.ok(y.field.includes(huge));assert.equal(x.life,14);
+}
+// Bargained: a cheap creature card returns to the battlefield, the other to hand (Back for Seconds).
+{
+ const s=table(),x=s.players[0];
+ const a=put(s,0,{...creature('Cheap','{3}',3,3),cmc:3},'graveyard'),b=put(s,0,{...creature('Other','{5}',5,5),cmc:5},'graveyard');
+ put(s,0,{name:'Treasure',type_line:'Token Artifact — Treasure',mana_cost:'',token:true,oracle_text:'{T}, Sacrifice this artifact: Add one mana of any color.'});
+ const bs=put(s,0,{name:'Back for Seconds',type_line:'Sorcery',mana_cost:'{0}',keywords:['Bargain'],oracle_text:'Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nReturn up to two target creature cards from your graveyard to your hand. If this spell was bargained, you may put one of those cards with mana value 4 or less onto the battlefield instead of putting it into your hand.'},'hand');
+ auto(bs);E.cast(s,0,bs.id,[a.id,b.id],null,{kicked:true});both(s);
+ assert.ok(x.field.includes(a));assert.ok(x.hand.includes(b));
+}
+// Untap, +2/+2, and a Dwarf takes an Equipment (Vow to Erebor).
+{
+ const s=table(),x=s.players[0];
+ const d=put(s,0,creature('Dwarf','{1}{R}',2,2,'','Creature — Dwarf Warrior'),'field',{tapped:true});
+ const gear=put(s,0,{name:'Axe',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +1/+0.\nEquip {1}'});
+ const ve=put(s,0,{name:'Vow to Erebor',type_line:'Instant',mana_cost:'{0}',oracle_text:'Untap target creature you control. It gets +2/+2 until end of turn. If it\'s a Dwarf, you may attach an Equipment you control to it.'},'hand');
+ auto(ve);E.cast(s,0,ve.id,d.id);both(s);
+ assert.ok(!d.tapped);assert.equal(gear.attachedTo,d.id);
+}
+// Return an instant or sorcery card and add {R} (Sorceress's Schemes).
+{
+ const s=table(),x=s.players[0];
+ const old=put(s,0,{name:'Old Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Draw a card.'},'graveyard');
+ const sc=put(s,0,{name:'Sorceress\'s Schemes',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return target instant or sorcery card from your graveyard or exiled card with flashback you own to your hand. Add {R}.\nFlashback {4}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)'},'hand');
+ auto(sc);E.cast(s,0,sc.id,old.id);both(s);
+ assert.ok(x.hand.includes(old));
+}
+// Without a Faerie, you also exile a card from your hand (Ego Drain).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const theirs=put(s,1,{name:'Their Spell',type_line:'Sorcery',mana_cost:'{2}',oracle_text:'Draw a card.'},'hand');
+ const mine=put(s,0,forest,'hand');
+ const ed=put(s,0,{name:'Ego Drain',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target opponent reveals their hand. You choose a nonland card from it. That player discards that card. If you don\'t control a Faerie, exile a card from your hand.'},'hand');
+ auto(ed);E.cast(s,0,ed.id,'player1');both(s);
+ for(let k=0;k<4&&s.pending;k++)E.lookDone(s,0,s.pending.ids.slice(0,1));
+ assert.ok(y.graveyard.includes(theirs));assert.ok(x.exile.includes(mine));
+}
 // Creatures lane batch 1 (2026-12-24).
 // Deep-Cavern Bat: a nonland card is exiled from the opponent's hand until the Bat leaves, then returns to that hand.
 {
@@ -6313,5 +6424,15 @@ for(const n of [0,2]){
  const sw=put(s,0,creature('Selfless Safewright','{5}',4,2,'Flash\nConvoke\nWhen this creature enters, choose a creature type. Other permanents you control of that type gain hexproof and indestructible until end of turn.','Creature — Elf Warrior'),'hand');
  auto(sw);E.cast(s,0,sw.id);while(s.stack.length)both(s);
  assert.ok(E.has(elf,'indestructible'));assert.ok(E.has(elf,'hexproof'));assert.equal(E.has(bear,'indestructible'),false);
+}
+// Standard batch 28 (2026-12-24).
+// At the beginning of combat, if you've cast two spells this turn, it becomes a 3/3 Monk with haste until end of turn (Reverberating Summons).
+{
+ const s=table(),x=s.players[0];
+ const rs=put(s,0,{name:'Reverberating Summons',type_line:'Enchantment',mana_cost:'{1}{R}',cmc:2,oracle_text:'At the beginning of each combat, if you\'ve cast two or more spells this turn, this enchantment becomes a 3/3 Monk creature with haste in addition to its other types until end of turn.\n{1}{R}, Discard your hand, Sacrifice this enchantment: Draw two cards.'});
+ assert.notEqual(E.support(rs).kind,'manual');
+ for(const n of ['Ping','Pong']){const c=put(s,0,{name:n,type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,c.id);while(s.stack.length)both(s);}
+ for(let i=0;i<20&&s.phase!=='attack';i++){if(s.pending?.kind==='look')E.lookDone(s,0,[]);else both(s);}
+ assert.equal(s.phase,'attack');assert.equal(E.pw(rs),3);E.attack(s,0,[rs.id]);assert.ok(s.attackers.includes(rs.id)||s.attackers.some?.(a=>a===rs.id||a.id===rs.id));
 }
 console.log('deck-lab standard batch ok');
