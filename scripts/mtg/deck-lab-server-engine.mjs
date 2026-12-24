@@ -4900,6 +4900,12 @@ export function createDeckLabServerEngine(){
   if(/^Lands you control enter(?: the battlefield)? untapped\.$/.test(line)){out.landsUntapped=true;return true;}
   if(m=/^If a triggered ability of (equipped creature|a creature you control with power (\d+) or less) triggers, that ability triggers an additional time\.$/.exec(line)){out.trigDouble=m[2]?{src:'smallCreature',n:Number(m[2])}:{src:'equipped'};return true;}
   if(m=/^Creatures you control with power (\d+) or less can['’]t be blocked by creatures with power (\d+) or greater\.$/.exec(line)){out.smallEvade={max:Number(m[1]),min:Number(m[2])};return true;}
+  if(/^If you would lose unspent mana, that mana becomes colorless instead\.$/.test(line))return hook({on:'poolColorless'});
+  if(/^Players can['’]t untap more than one artifact during their untap steps\.$/.test(line))return hook({on:'oneArtifactUntap'});
+  // (lane mana) Kataki, War's Wage; Energy Flux.
+  if(m=/^All artifacts have "At the beginning of your upkeep, sacrifice CARDNAME unless you pay (\{\d+\})\."$/.exec(line))return hook({on:'artifactUpkeep',cost:m[1]});
+  // (lane mana) Nature's Revolt, Living Plane.
+  if(m=/^All lands are (\d+)\/(\d+) creatures that are still lands\.$/.exec(line))return hook({on:'allLandsCreatures',p:Number(m[1]),q:Number(m[2])});
   // (lane mana) Null Rod, Stony Silence, Collector Ouphe.
   if(/^Activated abilities of artifacts can['’]t be activated\.$/.test(line)){out.noActivate={types:['Artifact']};return true;}
   if(/^Activated abilities of artifacts, creatures, and planeswalkers can['’]t be activated\.$/.test(line)){out.noActivate={types:['Artifact','Creature','Planeswalker']};return true;}
@@ -5733,6 +5739,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^(Enchanted creature has protection from [^.\n]+\.) This effect doesn['’]t remove CARDNAME\.$/gm,'$1');
   // Glowcap Lantern: looking at your own top card is hidden information only, so the grant keeps just its trigger. (lane mana)
   text=text.replace(/^(Equipped creature has )"You may look at the top card of your library any time" and "/gm,'$1"');
+  // Mimic / Dire Mimic: "becomes a Shapeshifter artifact creature with base power and toughness 3/3". (lane mana)
+  text=text.replace(/CARDNAME becomes an? ([A-Z][a-z]+) artifact creature with base power and toughness (\d+)\/(\d+) until end of turn\./g,'CARDNAME becomes a $2/$3 $1 artifact creature until end of turn.');
   // Cavernous Maw: "It's still a Cave land." (lane mana)
   text=text.replace(/It['’]s still a Cave land\./g,"It's still a land.");
   // Marooned: being "beamed up" never happens in Deck Lab. (lane mana)
@@ -7340,7 +7348,8 @@ export function createDeckLabServerEngine(){
     // (lane mana) Quirion Explorer: a creature with the Exotic Orchard ability.
     if(/^\{T\}: Add one mana of any color that a land an opponent controls could produce\.$/.test(line)){extra.orchard=true;continue;}
     const add=manaLine(line);if(add){add.forEach(x=>mana.add(x));continue;}
-    if(!filter&&(m=/^\{(\d)\}, \{T\}: Add one mana of any color\.$/.exec(line))){filter='{'+m[1]+'}';continue;}
+    // (lane mana) Ceta Disciple, Necra Disciple: a coloured filter cost.
+    if(!filter&&(m=/^\{(\d|[WUBRG])\}, \{T\}: Add one mana of any color\.$/.exec(line))){filter='{'+m[1]+'}';continue;}
     // Foraging Wickermaw (2026-12-23). Approximation: works like a {1} filter that taps it (once a turn); the color change is not tracked.
     if(!filter&&(m=/^\{(\d)\}: Add one mana of any color\. CARDNAME becomes that color until end of turn\. Activate only once each turn\.$/.exec(line))){filter='{'+m[1]+'}';continue;}
     // Hydro-Channeler: "{1}, {T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell." (2026-12-23)
@@ -9254,6 +9263,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    for(const f of x.field){const o=support(f).orchard;if(o)f.oppCols=[...new Set([...(support(f).fixed||[]),...(o==='own'?own:o==='legend'?legendOf(false):o==='legendCP'?legendOf(true):o==='exiledWith'?s.players.flatMap(y=>y.exile.filter(e=>e.exiledWithSource?.id===f.id&&e.exiledWithSource.entry===f.entrySerial).flatMap(e=>e.colors||[])):cols)])];}});
   const field=s.players.flatMap(x=>x.field);
   {const adds=s.players.flatMap(y=>y.eliminated?[]:hooksOf(y,'allLandsAdd').map(({h})=>h.type));for(const l of field)if(isLand(l)&&adds.length)l.addBasic=adds;else delete l.addBasic;}
+  // (lane mana) Nature's Revolt / Living Plane: every land is a creature while the hook stays.
+  {const h=s.players.flatMap(x=>hooksOf(x,'allLandsCreatures'))[0]?.h;for(const x of s.players)for(const c of x.field){if(!isLand(c))continue;
+   if(h){const a=c.animation?.staticLand?c.animation:c.animation?.revert?.staticLand?c.animation.revert:null;if(!a&&!c.animation)c.animation={t:'animateLand',p:h.p,q:h.q,colors:[],kw:[],persistent:true,staticLand:true,stamp:0};else if(a){a.p=h.p;a.q=h.q;}}
+   else if(c.animation?.staticLand)delete c.animation;else if(c.animation?.revert?.staticLand)delete c.animation.revert;}}
   // (lane mana) Aerial / Siege Modification: an Aura makes the enchanted Vehicle a creature.
   {const hosts=new Set(s.players.flatMap(x=>x.field.filter(a=>a.attachedTo&&support(a).vehicleCreature).map(a=>a.attachedTo)));for(const x of s.players)for(const c of x.field){if(hosts.has(c.id))c.auraVehicle=true;else if(c.auraVehicle)delete c.auraVehicle;}}
   // (lane mana) Activation locks also stop mana abilities.
@@ -16464,8 +16477,11 @@ s.thatPlayer=dp;if(s.result)break;
    delete c.reboundAt;
    queueRulesTrigger(s,s.active,c,{text:'Rebound',effects:[{t:'revealCast',kind:'rebound',card:c.id}]});
   }
+  // (lane mana) Kataki, War's Wage / Energy Flux: every artifact has an upkeep cost.
+  const artTax=s.phase==='upkeep'?s.players.flatMap(x=>hooksOf(x,'artifactUpkeep')).map(({h})=>h.cost):[];
   if(s.phase==='upkeep')for(const c of s.players[s.active].field){
    const prof=support(c),entry=c.entrySerial;
+   if(artTax.length&&/\bArtifact\b/.test(sourceTypes(c)))for(const cost of artTax)queueRulesTrigger(s,s.active,c,{text:'Pay '+cost+' or sacrifice '+c.name+'.',effects:[{t:'payOffer',cost,life:0,reward:{effects:[]},decline:[{t:'depart',entry,zone:'graveyard'}]}]});
    if(prof.upkeepCost)queueRulesTrigger(s,s.active,c,{text:'Pay the upkeep cost or sacrifice '+c.name+'.',effects:[{t:'payOffer',cost:prof.upkeepCost,life:0,
     reward:{effects:[]},decline:[{t:'depart',entry,zone:'graveyard'}]}]});
    if(prof.cumulativeUpkeep)queueRulesTrigger(s,s.active,c,{text:'Cumulative upkeep',effects:[{t:'cumulativeUpkeep',entry,upkeep:prof.cumulativeUpkeep}]});
@@ -16531,8 +16547,9 @@ s.thatPlayer=dp;if(s.result)break;
  }
  function advance(s){
   const keepsCombatMana=['begin-combat','attack-priority','block-priority','first-strike-priority'].includes(s.phase);
-  for(const x of s.players)if(x.pool?.length)x.pool=x.pool.filter(u=>s.phase!=='end'&&(u.keepTurn===s.turn||
-   x.retainedMana?.turn===s.turn&&u.cols.length===1&&x.retainedMana.colors.includes(u.cols[0]))||keepsCombatMana&&u.combat);
+  // (lane mana) Horizon Stone, Kruphix: mana that would empty becomes colorless instead.
+  for(const x of s.players)if(x.pool?.length){const keepC=hooksOf(x,'poolColorless').length>0;x.pool=x.pool.flatMap(u=>s.phase!=='end'&&(u.keepTurn===s.turn||
+   x.retainedMana?.turn===s.turn&&u.cols.length===1&&x.retainedMana.colors.includes(u.cols[0]))||keepsCombatMana&&u.combat?[u]:keepC?[{...u,cols:['C']}]:[]);}
   const p=s.players[s.active];
   if(s.phase==='main1')advancePhase(s,'begin-combat');
   else if(s.phase==='begin-combat'){s.phase='attack';s.attackers=[];s.blocks={};s.combatNo={turn:s.turn,n:(s.combatNo?.turn===s.turn?s.combatNo.n:0)+1};}
@@ -16611,7 +16628,9 @@ s.thatPlayer=dp;if(s.result)break;
   }
   x.landPlayed=false;x.landPlays=0;x.extraLand=0;
   const phasing={departures:phased.departures,arrivals:phased.arrivals.map(({c})=>c.id)};
-  const eligible=extra?.skipUntap?[]:x.field.filter(c=>canUntapAtStep(s,c)),limits=untapLimits(s,seat);
+  // (lane mana) Imi Statue, Damping Field: only one artifact untaps (the engine keeps the costliest).
+  s.untapHold=[];if(!extra?.skipUntap&&s.players.some(y=>!y.eliminated&&hooksOf(y,'oneArtifactUntap').length)){const arts=x.field.filter(c=>canUntapAtStep(s,c)&&/\bArtifact\b/.test(sourceTypes(c))).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0));s.untapHold=arts.slice(1).map(c=>c.id);}
+  const eligible=extra?.skipUntap?[]:x.field.filter(c=>canUntapAtStep(s,c)&&!s.untapHold.includes(c.id)),limits=untapLimits(s,seat);
   const restrictAll=eligible.length>limits.any,restrictLands=eligible.filter(isLand).length>limits.lands;
   const candidates=eligible.filter(c=>restrictAll||restrictLands&&isLand(c)||has(c,'optional-untap'));
   const restricted=restrictAll||restrictLands;
@@ -16635,7 +16654,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const c of s.players[seat].field){
    if(!skip){
     if(c.frozen)c.frozen=false;
-    else if(!keepTapped.has(c.id)&&!has(c,'no-untap')&&!typeNoUntap(s,c))untapPermanent(s,c,true);
+    else if(!keepTapped.has(c.id)&&!s.untapHold?.includes(c.id)&&!has(c,'no-untap')&&!typeNoUntap(s,c))untapPermanent(s,c,true);
    }
    c.sick=false;
   }
