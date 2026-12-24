@@ -415,6 +415,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {target:{permanent:'either:spell|perm:permanent',creature:'either:spell|creature','nonland permanent':'either:spell|perm:nonland'}[m[1].toLowerCase()],e:{t:'bounce'}};
   // Ego Drain (2026-12-24): you exile a card from your own hand.
   if(/^exile a card from your hand$/i.test(t))return {e:{t:'selfDo',effect:{t:'exileOwnHandCard'}}};
+  // Flourishing Grapple, Final Showdown (2026-12-24): abilities lost until end of turn.
+  if(m=/^(target .+?) loses all abilities until end of turn$/i.exec(t)){const target=permanentTarget(m[1].replace(/^target /i,''));if(target)return {target,e:{t:'loseAll'}};}
+  if(/^all creatures lose all abilities until end of turn$/i.test(t))return {e:{t:'loseAllMass'}};
+  // Step Between Worlds, Turtles in Time (2026-12-24). Approximation: every player chooses to shuffle and draw.
+  if(m=/^each player may shuffle their hand and graveyard into their library(?:\. Each player who does|, then each player who does) draws? (seven|7) cards$/i.exec(t))return {e:{t:'wheelSeven'}};
+  // Morningtide's Light (2026-12-24).
+  if(/^until your next turn, prevent all damage that would be dealt to you$/i.test(t))return {e:{t:'preventYouUntilNext'}};
   // Molten Tide (Pyre Rhymer, 2026-12-23): "Until end of turn, whenever you tap a Mountain for mana, add an additional {R}."
   if(m=/^until end of turn, whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional \{([WUBRGC])\}$/i.exec(t))
    return {e:{t:'turnLandBoost',land:m[1][0].toUpperCase()+m[1].slice(1).toLowerCase(),unit:m[2].toUpperCase()}};
@@ -2282,6 +2289,44 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const sc=/^Return target instant or sorcery card from your graveyard or exiled card with flashback you own to your hand\.(?: (.+))?$/i.exec(text);
    const rest=sc?.[1]?effects(sc[1]):{effects:[]},base=sc&&effects('Return target instant or sorcery card from your graveyard to your hand.');
    if(base&&rest&&!rest.target)return {target:base.target,effects:[...base.effects,...rest.effects]};}
+  // Step Between Worlds (2026-12-24): the two-sentence wording.
+  if(/^Each player may shuffle their hand and graveyard into their library\. Each player who does draws (?:seven|7) cards\.?$/i.test(text))return {target:null,effects:[{t:'wheelSeven'}]};
+  // Secret Identity (2026-12-24). Approximation: the new creature type is added; the other creature types are kept.
+  {const sb=/^Until end of turn, (target creature(?: you control)?) becomes an? ([A-Z][a-z]+) with base power and toughness (\d+)\/(\d+)(?: and gains (.+?))?\.?$/.exec(text);
+   const kw=sb&&(sb[5]?kwList(sb[5]):[]),base=sb&&kw&&effect('Until end of turn, '+sb[1]+' has base power and toughness '+sb[3]+'/'+sb[4]+(kw.length?' and gains '+sb[5]:''));
+   if(base?.e.t==='setBase'&&typeof base.target==='string')return {target:base.target,effects:[base.e,{t:'addTemporarySubtype',type:sb[2],kw:[]}]};}
+  // Final Showdown (2026-12-24). Approximation: the chosen creature is a target.
+  {const ch=/^Choose a creature you control\. It gains (.+?) until end of turn\.?$/i.exec(text);
+   const r=ch&&effect('Target creature you control gains '+ch[1]+' until end of turn');
+   if(r?.e.t==='pump')return {target:'creature-own',effects:[r.e]};}
+  // Flourishing Grapple (2026-12-24).
+  {const fg=/^(Target .+?) loses all abilities until end of turn\. Target creature you control deals damage equal to its power to that permanent\.?$/.exec(text);
+   const lose=fg&&effect(fg[1]+' loses all abilities until end of turn');
+   if(lose?.e.t==='loseAll'&&typeof lose.target==='string')return {target:['creature-own',lose.target],effects:[{t:'loseAll',slot:1},{t:'fight',both:false}]};}
+  // Behold the Sinister Six! (2026-12-24): cards sharing a name with one already returned stay put.
+  {const bs=/^Return up to (two|three|four|five|six) target creature cards with different names from your graveyard to (the battlefield|your hand)\.?$/i.exec(text);
+   if(bs){const n=num(bs[1]);return {target:Array(n).fill('?gy-own-creature'),effects:[{t:'distinctNames',effects:[{t:/hand/.test(bs[2])?'regrow':'reanimate',tapped:false}]}]};}}
+  // Rise from the Wreck (2026-12-24). Approximation: "creature card with no abilities" is any creature card.
+  if(/^Return up to one target creature card, up to one target Mount card, up to one target Vehicle card, and up to one target creature card with no abilities from your graveyard to your hand\.?$/i.test(text)){
+   const mount=effect('Return target Mount card from your graveyard to your hand'),vehicle=effect('Return target Vehicle card from your graveyard to your hand');
+   if(mount?.target&&vehicle?.target)return {target:['?gy-own-creature','?'+mount.target,'?'+vehicle.target,'?gy-own-creature'],effects:[0,1,2,3].map(slot=>({t:'regrow',slot}))};}
+  // Pull (Push // Pull) (2026-12-24).
+  {const pl=/^Put up to two target creature cards from a single graveyard onto the battlefield under your control\. They gain haste until end of turn\. Sacrifice them at the beginning of the next end step\.?$/i.test(text);
+   if(pl)return {target:['?gy-any-creature','?same-graveyard-creature'],effects:[0,1].map(slot=>({t:'reanimate',slot,hasteAndSacrifice:true}))};}
+  // Cathartic Parting (2026-12-24).
+  if(/^The owner of target artifact or enchantment an opponent controls shuffles it into their library\. You may shuffle up to four target cards from your graveyard into your library\.?$/i.test(text))
+   return {target:['perm-opp:artifact,enchantment',...Array(4).fill('?gy-own')],effects:[{t:'topLib',shuffle:true,slot:0},...[1,2,3,4].map(slot=>({t:'graveToLibrary',to:'shuffle',slot}))]};
+  // Rite of Renewal (2026-12-24). Approximation: the four cards come from any one graveyard.
+  {const rr=/^Return up to two target permanent cards from your graveyard to your hand\. Target player shuffles up to four target cards from their graveyard into their library\.( Exile CARDNAME\.)?$/i.exec(text);
+   if(rr)return {target:['?gy-own-perm','?gy-own-perm','?gy-any',...Array(3).fill('?same-graveyard')],effects:[{t:'regrow',slot:0},{t:'regrow',slot:1},...[2,3,4,5].map(slot=>({t:'graveToLibrary',to:'shuffle',slot,...(rr[1]&&slot===2?{spellZone:'exile'}:{})}))]};}
+  // Morningtide's Light (2026-12-24). Approximation: "any number of target creatures" is up to four.
+  {const ml=/^Exile any number of target creatures\. At the beginning of the next end step, return those cards to the battlefield tapped under their owners['’] control\.(?: (.+?))?$/i.exec(text);
+   const rest=ml?.[1]?effects(ml[1]):{effects:[]};
+   if(ml&&rest&&!rest.target)return {target:Array(4).fill('?creature'),effects:[...[0,1,2,3].map(slot=>({t:'blink',delayed:true,tapped:true,combat:false,counters:0,slot})),...rest.effects]};}
+  // Not Dead After All (2026-12-24).
+  {const nd=/^Until end of turn, (target creature(?: you control)?) gains ["“]When CARDNAME dies, return it to the battlefield tapped under its owner['’]s control, then create an? (\w+) Role token attached to it\.["”]\.?$/i.exec(text);
+   const role=nd&&effect('Create a '+nd[2]+' Role token attached to target creature'),base=nd&&effect(nd[1]+' gets +0/+0 until end of turn');
+   if(role?.e.t==='role'&&typeof base?.target==='string')return {target:base.target,effects:[{t:'grantDeathReturn',tapped:true,counter:false,role:role.e.role}]};}
   // Token riders: tapped and attacking, attach this Equipment to it, leave at the next end step (2026-12-15).
   {const rider=/^(Create (?:a|an|one|two|three|\d+) .+? creature tokens?(?: with [^"]+?)?)( that(?:['’]s| are) tapped and attacking)?(?:(?:, then| and) (attach CARDNAME to it))?\.( (?:It|That token) gains haste until end of turn\.)?(?: (Sacrifice|Exile) (?:it|that token|them|those tokens) at (?:the beginning of (the|your) next end step|(end of combat))\.)?$/i.exec(text);
    // A token that gains haste only for the turn is accepted only when it also leaves at the end step.
@@ -8777,7 +8822,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   {const grant=c.deathReturnGrant;c.deathReturnGrant=null;
    if(zone==='graveyard'&&wasCre&&!c.token&&grant?.turn===s.turn&&grant.entry===c.entrySerial)
-    queueRulesTrigger(s,ctl,c,{text:'Return '+c.name+' to the battlefield.',effects:[{t:'grantedReturn',id:c.id,owner:c.owner??ctl,tapped:grant.tapped,counter:grant.counter,suspect:grant.suspect}]});}
+    queueRulesTrigger(s,ctl,c,{text:'Return '+c.name+' to the battlefield.',effects:[{t:'grantedReturn',id:c.id,owner:c.owner??ctl,tapped:grant.tapped,counter:grant.counter,suspect:grant.suspect,...(grant.role?{role:grant.role}:{})}]});}
   if(zone==='graveyard'&&wasCre&&profile.diesBoundReturn&&s.players.some(y=>y.graveyard.includes(c)))
    queueRulesTrigger(s,ctl,c,{text:profile.diesBoundReturn.text,target:'gy-spec:'+JSON.stringify({spec:{...profile.diesBoundReturn.spec,limit:{n:lastPower,comparison:'or less'}},own:true,other:true}),effects:[{t:'reanimate'}]});
   if(zone==='graveyard'&&!c.token&&profile.exileDeath){
@@ -9404,6 +9449,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const a of field)if(a.attachedTo&&printedSupport(a).bonus?.loseAll){
    const host=onField(s,a.attachedTo);if(host)host.abilitiesLost=true;
   }
+  for(const c of field)if(c.loseAllTurn===s.turn)c.abilitiesLost=true;// Flourishing Grapple (2026-12-24)
   fieldBaseEffects(s);
   for(const a of field)if(a.attachedTo){
    const h=onField(s,a.attachedTo),grants=printedSupport(a).attachmentGrants;
@@ -9726,6 +9772,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const spent=evidenceValue(s,p,prior);
    return targetsOfKind(s,p,c,'gy-own-creature').filter(id=>spent+evidenceValue(s,p,[id])<=Number(total[1]));
   }
+  if(kind==='same-graveyard-creature'){const first=inGy(s,prior[0]);return targetsOfKind(s,p,c,'gy-any-creature').filter(id=>!first||inGy(s,id)?.x===first.x);}// Pull (2026-12-24)
   if(kind!=='same-graveyard')return targetsOfKind(s,p,c,kind);
   const first=inGy(s,prior[0]);
   return targetsOfKind(s,p,c,'gy-any').filter(id=>!first||inGy(s,id)?.x===first.x);
@@ -10551,6 +10598,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(to.id&&source&&proFrom(to,source))return 0;
   const pool=to.preventDamage;
   if(pool?.turn===s.turn&&pool.n===null)return 0;
+  if(to.preventAllThrough>(to.turnsTaken||0)&&s.players.includes(to))return 0;// Morningtide's Light (2026-12-24)
   const blocked=pool?.turn===s.turn?Math.min(n,pool.n):0;
   if(n>blocked&&to.id&&spendShield(to))return 0;
   if(blocked)pool.n-=blocked;
@@ -12928,6 +12976,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
+   // (2026-12-24) Flourishing Grapple, Final Showdown: abilities lost until end of turn.
+   if(e.t==='loseAll'){if(t&&isOn(s,t))t.loseAllTurn=s.turn;continue;}
+   if(e.t==='loseAllMass'){for(const x of s.players)for(const c of x.field)if(isCreature(c))c.loseAllTurn=s.turn;continue;}
+   // Step Between Worlds, Turtles in Time.
+   if(e.t==='wheelSeven'){for(const [j,x] of s.players.entries()){if(x.eliminated)continue;x.library=shuffled([...x.library,...x.hand,...x.graveyard],()=>shuffleRandom(s));x.hand=[];x.graveyard=[];}
+    log(s,'Each player shuffles their hand and graveyard into their library.');
+    for(const [j,x] of s.players.entries())if(!x.eliminated)for(let k=0;k<7&&!s.result;k++)draw(s,j);continue;}
+   // Morningtide's Light.
+   if(e.t==='preventYouUntilNext'){s.players[p].preventAllThrough=(s.players[p].turnsTaken||0)+1;continue;}
+   // Behold the Sinister Six!: one card per name.
+   if(e.t==='distinctNames'){const seen=new Set();for(const id of [].concat(allTargets||[]).filter(Boolean)){const g=inGy(s,id);if(!g||seen.has(g.c.name))continue;seen.add(g.c.name);apply(s,p,source,e.effects,id);if(s.pending)break;}continue;}
    // (2026-12-24) Ego Drain: an effect that a player makes themselves do.
    if(e.t==='selfDo'){apply(s,p,source,[e.effect],'player'+p);if(s.pending){s.pending.rest=[...(s.pending.rest||[]),...list.slice(i+1)];return;}continue;}
    // Starfall Invocation, Zero Point Ballad: a wipe, then the best creature card it put into a graveyard returns under your control.
@@ -14641,8 +14700,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='shuffleSelf'){const me=onField(s,source.id);if(me)shufflePermanent(s,me);continue;}
    if(e.t==='topLib'&&t&&isOn(s,t)){if(e.shuffle){shufflePermanent(s,t);continue;}const own=s.players[t.owner??s.players.findIndex(x=>x.field.includes(t))];leaveField(s,t,'library');const lib=own.library;const i=lib.indexOf(t);if(i>=0){lib.splice(i,1);lib.splice(Math.min(e.depth||0,lib.length),0,t);}log(s,t.name+(e.depth?' goes '+(e.depth===1?'second':'third')+' from the top of':' goes on top of')+' its owner’s library.');continue;}
    if(e.t==='grantTempHit'){if(t&&isOn(s,t)){const keep=t.tempHit?.turn===s.turn&&t.tempHit.entry===t.entrySerial?t.tempHit.list:[];t.tempHit={turn:s.turn,entry:t.entrySerial,list:[...keep,e.reward]};}continue;}
-   if(e.t==='grantDeathReturn'){if(t&&isOn(s,t))t.deathReturnGrant={turn:s.turn,entry:t.entrySerial,tapped:e.tapped,counter:e.counter,suspect:!!e.suspect};continue;}
-   if(e.t==='grantedReturn'){const o=s.players[e.owner],c=o?.graveyard.find(card=>card.id===e.id);if(c){c.deathReturnGrant=null;reanimateCard(s,e.owner,{x:o,c},{tapped:e.tapped,counters:e.counter?{'+1/+1':1}:null});if(e.suspect){const back=onField(s,c.id);if(back)back.suspected=true;}}continue;}
+   if(e.t==='grantDeathReturn'){if(t&&isOn(s,t))t.deathReturnGrant={turn:s.turn,entry:t.entrySerial,tapped:e.tapped,counter:e.counter,suspect:!!e.suspect,...(e.role?{role:e.role}:{})};continue;}
+   if(e.t==='grantedReturn'){const o=s.players[e.owner],c=o?.graveyard.find(card=>card.id===e.id);if(c){c.deathReturnGrant=null;reanimateCard(s,e.owner,{x:o,c},{tapped:e.tapped,counters:e.counter?{'+1/+1':1}:null});if(e.suspect){const back=onField(s,c.id);if(back)back.suspected=true;}if(e.role){const back=onField(s,c.id);if(back)apply(s,e.owner,back,[{t:'role',role:e.role,self:true}],null);}}continue;}
    if(e.t==='walkerCounters'){for(const w of s.players[p].field)if(isWalker(w))putCounters(w,{loyalty:e.n});continue;}
    if(e.t==='loyaltyUp'){const me=onField(s,source.source||source.id);if(me)putCounters(me,{loyalty:e.n});continue;}
    if(e.t==='untapCreatures'){const seat=e.seat?tp:p;if(seat==null||!s.players[seat])continue;for(const c of s.players[seat].field.filter(isCreature))untapPermanent(s,c);continue;}

@@ -6347,6 +6347,100 @@ for(const n of [0,2]){
  for(let i=0;i<160&&!(s.turn>turn&&s.phase==='main1');i++){if(s.pending?.kind==='look'||s.pending?.ids)E.lookDone(s,s.pending.controller??s.active,[]);else if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else both(s);}
  assert.equal(o.life,life-3);assert.equal(o.hand.length,oh+1);
 }
+// Spells lane batch 3 (2026-12-24).
+// Conceal mode: a 1/1 Citizen with hexproof until end of turn (Secret Identity).
+{
+ const s=table();
+ const b=put(s,0,creature('Bear','{1}{G}',4,4));
+ const si=put(s,0,{name:'Secret Identity',type_line:'Instant',mana_cost:'{0}',oracle_text:'Choose one —\n• Conceal — Until end of turn, target creature you control becomes a Citizen with base power and toughness 1/1 and gains hexproof.\n• Reveal — Until end of turn, target creature you control becomes a Hero with base power and toughness 3/4 and gains flying and vigilance.'},'hand');
+ auto(si);E.cast(s,0,si.id,b.id,null,{mode:0});both(s);
+ assert.equal(E.pw(b),1);assert.ok(E.has(b,'hexproof'));
+}
+// Spree: all creatures lose abilities; your chosen creature is indestructible (Final Showdown).
+{
+ const s=table();for(let i=0;i<2;i++)put(s,0,{...forest,name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});
+ const mine=put(s,0,creature('Mine','{1}',2,2,'Flying')),foe=put(s,1,creature('Foe','{1}',2,2,'Flying'));
+ const fs=put(s,0,{name:'Final Showdown',type_line:'Instant',mana_cost:'{W}',oracle_text:'Spree (Choose one or more additional costs.)\n+ {1} — All creatures lose all abilities until end of turn.\n+ {1} — Choose a creature you control. It gains indestructible until end of turn.\n+ {3}{W}{W} — Destroy all creatures.'},'hand');
+ auto(fs);put(s,0,{...forest,name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});E.cast(s,0,fs.id,mine.id,null,{mode:[0,1]});while(s.stack.length)both(s);
+ E.statics?.(s);assert.ok(!E.has(foe,'flying'));assert.ok(E.has(mine,'indestructible'));
+}
+// Strip abilities from a red or white creature, then bite it (Flourishing Grapple).
+{
+ const s=table(),y=s.players[1];
+ const mine=put(s,0,creature('Mine','{3}',4,4)),foe=put(s,1,{...creature('Foe','{2}{R}',3,3,'Indestructible'),colors:['R']});
+ const fg=put(s,0,{name:'Flourishing Grapple',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature or planeswalker an opponent controls that\'s red or white loses all abilities until end of turn. Target creature you control deals damage equal to its power to that permanent.'},'hand');
+ auto(fg);E.cast(s,0,fg.id,[mine.id,foe.id]);both(s);
+ assert.ok(!y.field.includes(foe));
+}
+// Up to six creature cards with different names (Behold the Sinister Six!).
+{
+ const s=table(),x=s.players[0];
+ const a=put(s,0,creature('Same','{1}',1,1),'graveyard'),b=put(s,0,creature('Same','{1}',1,1),'graveyard'),c=put(s,0,creature('Other','{1}',1,1),'graveyard');
+ const bs=put(s,0,{name:'Behold the Sinister Six!',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return up to six target creature cards with different names from your graveyard to the battlefield.'},'hand');
+ auto(bs);E.cast(s,0,bs.id,[a.id,b.id,c.id,null,null,null]);both(s);
+ assert.ok(x.field.includes(a)&&x.field.includes(c));assert.ok(x.graveyard.includes(b));
+}
+// One creature, Mount, and Vehicle card back to hand (Rise from the Wreck).
+{
+ const s=table(),x=s.players[0];
+ const c=put(s,0,creature('Guy','{1}',1,1),'graveyard'),v=put(s,0,{name:'Cart',type_line:'Artifact — Vehicle',mana_cost:'{2}',power:'3',toughness:'3',oracle_text:'Crew 1'},'graveyard');
+ const rw=put(s,0,{name:'Rise from the Wreck',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return up to one target creature card, up to one target Mount card, up to one target Vehicle card, and up to one target creature card with no abilities from your graveyard to your hand.'},'hand');
+ auto(rw);E.cast(s,0,rw.id,[c.id,null,v.id,null]);both(s);
+ assert.ok(x.hand.includes(c)&&x.hand.includes(v));
+}
+// Two creature cards from one graveyard, hasty, sacrificed at the end step (Pull).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const a=put(s,1,creature('Theirs A','{2}',2,2),'graveyard'),b=put(s,1,creature('Theirs B','{2}',2,2),'graveyard');
+ const pull={name:'Push // Pull',layout:'split',type_line:'Sorcery // Sorcery',mana_cost:'{0} // {0}',oracle_text:'',card_faces:[{name:'Push',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy target tapped creature.'},{name:'Pull',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Put up to two target creature cards from a single graveyard onto the battlefield under your control. They gain haste until end of turn. Sacrifice them at the beginning of the next end step.'}]};
+ assert.notEqual(E.support({...pull,face:1}).kind,'manual');
+}
+// Shuffle an opposing artifact away and graveyard cards back (Cathartic Parting).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const art=put(s,1,{name:'Gizmo',type_line:'Artifact',mana_cost:'{2}',oracle_text:''}),g=put(s,0,creature('Old','{1}',1,1),'graveyard');
+ const cp=put(s,0,{name:'Cathartic Parting',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'The owner of target artifact or enchantment an opponent controls shuffles it into their library. You may shuffle up to four target cards from your graveyard into your library.'},'hand');
+ auto(cp);E.cast(s,0,cp.id,[art.id,g.id,null,null,null]);both(s);
+ assert.ok(y.library.includes(art));assert.ok(x.library.includes(g));
+}
+// Two permanents back to hand; four graveyard cards shuffled; exile itself (Rite of Renewal).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const a=put(s,0,creature('Mine','{1}',1,1),'graveyard'),t=put(s,1,creature('Theirs','{1}',1,1),'graveyard');
+ const rr=put(s,0,{name:'Rite of Renewal',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return up to two target permanent cards from your graveyard to your hand. Target player shuffles up to four target cards from their graveyard into their library. Exile Rite of Renewal.'},'hand');
+ auto(rr);E.cast(s,0,rr.id,[a.id,null,t.id,null,null,null]);both(s);
+ assert.ok(x.hand.includes(a));assert.ok(y.library.includes(t));assert.ok(x.exile.includes(rr));
+}
+// Exiled creatures return tapped at the end step; you take no damage until your next turn (Morningtide's Light).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const foe=put(s,1,creature('Foe','{1}',2,2));
+ const ml=put(s,0,{name:'Morningtide\'s Light',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Exile any number of target creatures. At the beginning of the next end step, return those cards to the battlefield tapped under their owners\' control.\nUntil your next turn, prevent all damage that would be dealt to you.\nExile Morningtide\'s Light.'},'hand');
+ auto(ml);E.cast(s,0,ml.id,[foe.id,null,null,null]);both(s);
+ assert.ok(!y.field.includes(foe));assert.ok(x.exile.includes(ml));
+ toEndStep(s);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.ok(y.field.includes(foe)&&foe.tapped);
+ const bolt=put(s,1,{name:'Bolt',type_line:'Instant',mana_cost:'{0}',oracle_text:'Bolt deals 3 damage to target player.'},'hand');
+ s.priority=1;E.cast(s,1,bolt.id,'player0');E.pass(s,1);E.pass(s,0);
+ assert.equal(x.life,20);
+}
+// Dies, returns tapped with a Wicked Role (Not Dead After All).
+{
+ const s=table(),x=s.players[0];
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const nd=put(s,0,{name:'Not Dead After All',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature you control gains "When this creature dies, return it to the battlefield tapped under its owner\'s control, then create a Wicked Role token attached to it." (Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)'},'hand');
+ auto(nd);E.cast(s,0,nd.id,b.id);both(s);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,b.id);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(b)&&b.tapped);assert.equal(E.pw(b),3);
+}
+// Everyone shuffles hand and graveyard in and draws seven (Step Between Worlds).
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,1,forest,'hand');put(s,1,forest,'graveyard');
+ const sw=put(s,0,{name:'Step Between Worlds',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each player may shuffle their hand and graveyard into their library. Each player who does draws seven cards. Exile Step Between Worlds.\nPlot {4}{U}{U} (You may pay {4}{U}{U} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)'},'hand');
+ auto(sw);E.cast(s,0,sw.id);both(s);
+ assert.equal(x.hand.length,7);assert.equal(y.hand.length,7);assert.equal(y.graveyard.length,0);assert.ok(x.exile.includes(sw));
+}
 // Standard batch 28 (2026-12-24).
 // At the beginning of combat, if you've cast two spells this turn, it becomes a 3/3 Monk with haste until end of turn (Reverberating Summons).
 {
