@@ -5032,4 +5032,16 @@ for(const glimmer of [true,false]){
  s.attackers=[az.id];h=x.hand.length;E.cast(s,0,ping2.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.hand.length,h-1+2);
 }
+// Silverquill, the Disputant: your instants and sorceries have casualty 1. (2026-12-23)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<2;i++)put(s,0,forest);
+ put(s,0,creature('Silverquill, the Disputant','{2}{W}{B}',4,4,'Flying, vigilance\nEach instant and sorcery spell you cast has casualty 1. (As you cast that spell, you may sacrifice a creature with power 1 or greater. When you do, copy the spell.)','Legendary Creature — Elder Dragon'));
+ const fodder=put(s,0,creature('Fodder Elf','{G}',1,1,''));
+ const ping=put(s,0,{name:'Quick Study',type_line:'Instant',mana_cost:'{G}',oracle_text:'Draw a card.'},'hand');
+ assert.equal(E.casualtyOf(s,0,ping),1);
+ assert.ok(E.casualtyChoices(s,0,ping).some(c=>c.id===fodder.id));
+ const h=x.hand.length;E.cast(s,0,ping.id,null,null,{casualty:fodder.id});for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.hand.length,h-1+2);assert.ok(!x.field.includes(fodder));
+ assert.equal(E.casualtyOf(s,0,creature('Plain Bear B','{1}{G}',2,2,'')),null);
+}
 console.log('deck-lab standard batch ok');

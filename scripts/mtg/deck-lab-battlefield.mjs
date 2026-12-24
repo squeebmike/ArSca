@@ -86,7 +86,7 @@ function chooseTarget(target){
   }
   target=intent.picks;
  }
- intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&intent.grave!=='harmonize'&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&Engine.support(c).casualty==null&&!Engine.replicateCost(state,0,c)&&!Engine.support(c).squad&&Engine.conspireChoices(state,0,c).length<2&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
+ intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&intent.grave!=='harmonize'&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&Engine.casualtyOf(state,0,c)==null&&!Engine.replicateCost(state,0,c)&&!Engine.support(c).squad&&Engine.conspireChoices(state,0,c).length<2&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false,opts={}){
  if(opts.fuse)c=Engine.fusedView(c);
@@ -101,7 +101,7 @@ function beginCast(c,target=null,picked=false,opts={}){
  const prof=Engine.support(c),striveCount=prof.strive?Math.min(1,Engine.striveTargets(state,0,c).length):null;
  intent={striveCount,id:c.id,name:c.name,fuse:opts.fuse,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,behold:opts.behold,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;if(prof.xTarget){intent.needsTarget=!!Engine.targetKind(view);intent.target=null;}intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&!prof.squad&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
+ if(Engine.casualtyOf(state,0,c)==null&&typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&!prof.squad&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
  render();
 }
 function confirmCast(){
@@ -221,7 +221,7 @@ function renderCasting(add){
    Engine.targetKind(c,intent.mode,intent.kicked)[intent.picks?.length||0]?.startsWith('?'))add('Skip this target',()=>chooseTarget(null));
  if(intent.extra)add('Change '+(intent.alt==='pitch'||intentExile()?'exile selection':intent.extra==='pay-life'||Engine.support(c).additionalPayment?'additional cost':intent.alt==='flexPay'?'selected cards':Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
  // X: start at the most you can pay, step it down or up.
- if(Engine.support(c).casualty!=null)for(const victim of Engine.casualtyChoices(state,0,c)){
+ if(Engine.casualtyOf(state,0,c)!=null)for(const victim of Engine.casualtyChoices(state,0,c)){
   const chosen=intent.casualty===victim.id;
   add((chosen?'✓ ':'')+'Casualty · sacrifice '+victim.name,()=>{
    intent.casualty=chosen?null:victim.id;
