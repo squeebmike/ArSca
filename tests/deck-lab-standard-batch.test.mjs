@@ -5100,4 +5100,14 @@ for(const glimmer of [true,false]){
  E.cast(s,0,pb.id,foe.id,null,{x:2});for(let i=0;i<10&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone(s,0,foe.id);else both(s);}
  assert.equal(foe.damage,3);
 }
+// Captain Mar-Vell: flash for your spells once an opponent has cast a spell this turn. (2026-12-23)
+{
+ const s=table();put(s,0,forest);
+ put(s,0,creature('Captain Mar-Vell, Space-Born','{4}{W}',4,4,'Flying, vigilance\nCosmic Awareness — As long as an opponent has cast a spell this turn, you may cast spells as though they had flash.','Legendary Creature — Kree Soldier Hero'));
+ const sorc=put(s,0,{name:'Slow Study',type_line:'Sorcery',mana_cost:'{G}',oracle_text:'Draw a card.'},'hand');
+ s.active=1;s.priority=0;
+ assert.ok(!E.canCastNow(s,0,sorc));
+ s.players[1].castHistory={turn:s.turn,cards:[{id:'opp-spell',type_line:'Instant'}]};
+ assert.ok(E.canCastNow(s,0,sorc));
+}
 console.log('deck-lab standard batch ok');
