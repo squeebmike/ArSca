@@ -722,7 +722,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^draw a card for each creature that died under your control this turn$/i.test(t))return {e:{t:'drawCount',what:'died'}};
   if(/^draw a card for each card type among spells you['’]ve cast this turn$/i.test(t))return {e:{t:'drawCount',what:'castTypes'}};
   if(/^draw cards equal to the greatest power among creatures you control$/i.test(t))return {e:{t:'drawCount',what:'power'}};
-  if(m=/^(?:then )?discover (\d+)$/i.exec(t))return {e:{t:'revealCast',kind:'discover',cap:Number(m[1])}};
+  if((m=/^(?:then )?discover (\d+)$/i.exec(t))&&Number(m[1])!==COUNT)return {e:{t:'revealCast',kind:'discover',cap:Number(m[1])}};
+  if(/^(?:then )?(?:you may )?discover (?:X|9998)$/i.test(t))return {e:{t:'revealCast',kind:'discover',n:COUNT,capFromN:true}};// discover X, where X is … (2026-12-24)
   if(m=/^its controller draws (a|one|two|three|\d+) cards?$/i.exec(t))return {e:{t:'ctlDo',e:{t:'draw',n:num(m[1])}}};
   if(m=/^target player gains (\d+) life$/i.exec(t))return {target:'player',e:{t:'targetDoes',effect:{t:'gain',n:Number(m[1])}}};
   if(m=/^(each player|target player|target opponent) draws ([a-z]+|\d+) cards?$/i.exec(t)){
@@ -2519,7 +2520,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {
   const size=/^(.+?), where X is (?:the number of )?(.+?)\.?$/i.exec(
    text.replace(/," (?=where X is )/i,'", '));
-  const scale=size&&(/^its power$/i.test(size[2])&&/CARDNAME/.test(size[1])&&!/\b(?:it|target|them|that)\b/i.test(size[1])?{measure:'source-stat',value:'power'}:countSpec(size[2]));
+  const scale=size&&(/^its (power|toughness)$/i.test(size[2])&&/CARDNAME|discover/i.test(size[1])&&!/\b(?:it|target|them|that)\b/i.test(size[1])?{measure:'source-stat',value:/power/i.test(size[2])?'power':'toughness'}:countSpec(size[2]));
   if(scale){
    const fx=effects(size[1].replace(/\bX\b/g,String(COUNT)));
    if(fx&&fx.effects.some(e=>countFields.some(k=>Math.abs(e[k])===COUNT)||Object.values(e.counters||{}).includes(COUNT)))
@@ -6441,6 +6442,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^Haunt$/.test(l)){extra.hauntKw=true;return false;}
    // EXERT as it attacks (2026-12-24): it won't untap next untap step; "when you do" is a reflexive trigger.
    if(/^You may exert CARDNAME as (?:it|he|she|they) attacks?\.$/.test(l)){extra.exertAttack={text:'Exert '+name,effects:[]};return false;}
+   if(mm=/^Whenever a creature you control connives, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)&&!/\bthat creature\b/.test(mm[1])){extra.conniveHook={...r,text:l.replace(/CARDNAME/g,name)};return false;}return true;}
    if(mm=/^Whenever the Ring tempts you, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)&&!/Ring-bearer|if you chose/i.test(mm[1])){extra.ringHook={...r,text:l.replace(/CARDNAME/g,name)};return false;}return true;}
    if(mm=/^Whenever you clash(?: and win)?, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)&&!/If you won/.test(mm[1])){extra.clashHook={...r,win:/and win/.test(l),text:l.replace(/CARDNAME/g,name)};return false;}return true;}
    if(mm=/^Whenever you exert a creature, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)){extra.exertHook={...r,text:l.replace(/CARDNAME/g,name)};return false;}return true;}
@@ -12626,7 +12628,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
-   if(e.t==='revealCast'){revealCast(s,p,source,e,list.slice(i+1),allTargets);return;}
+   if(e.t==='revealCast'){revealCast(s,p,source,e.capFromN?{...e,cap:Math.max(0,e.n)}:e,list.slice(i+1),allTargets);return;}
    if(e.t==='backup'){
     if(t&&isOn(s,t)){
      putCounters(t,{'+1/+1':e.n});
@@ -14127,6 +14129,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const seat=e.targeted?tctl:p,x=s.players[seat];
     // Leader, Super-Genius: "If a creature you control would connive, instead you draw a card, then that creature connives." (2026-12-23)
     if(me&&isCreature(me))for(const {f} of hooksOf(x,'conniveDraw')){draw(s,seat);log(s,f.name+': '+who(s,seat)+' draws a card first.');}
+    if(me&&isCreature(me))for(const f of x.field){const h=support(f).conniveHook;if(h)queueRulesTrigger(s,seat,f,h);}// connive watchers (2026-12-24)
     draw(s,seat);if(!x.hand.length)continue;
     const before=x.hand.slice();log(s,(me||source).name.replace(/ · ability$/,'')+' connives.');
     if(discardStep(s,p,[seat],1,source,list.slice(i+1),allTargets)){s.pending.connive=me?.id||null;return;}
