@@ -1846,6 +1846,10 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // CLASH (2026-12-24): each player reveals their top card; you win when yours has the greater mana value.
+  {const m=/^(?:you may )?clash with an opponent\. If you win, (.+?)\.?$/i.exec(text);if(m&&!/\b(?:repeat|otherwise)\b/i.test(m[1])){const r=effects(m[1].replace(/^(CARDNAME|it) (gets|gains|deals)\b/,'CARDNAME $2')+'.');if(r&&!Array.isArray(r.target))return {target:r.target,effects:[{t:'clash',win:r.effects}]};}}
+  {const m=/^(.+?\.) Clash with an opponent\. If you win, (.+?)\.?$/.exec(text);if(m&&!/\b(?:repeat|otherwise|that|those)\b/i.test(m[2])&&(!/CARDNAME/.test(m[2])||/^return CARDNAME to its owner['’]s hand$/.test(m[2]))){const a=effects(m[1]),b=effects(m[2]+'.');
+   if(a&&b&&!b.target&&!Array.isArray(a.target))return {target:a.target,effects:[...a.effects,{t:'clash',win:b.effects}]};}}
   // Lagoon Breach (Horned Loch-Whale) (2026-12-23): the owner picks top or bottom.
   if(/^The owner of target attacking creature you don['’]t control puts it on their choice of the top or bottom of their library\.?$/i.test(text)){
    const r=effects('Put target attacking creature you don\'t control on top of its owner\'s library.');if(r)return {target:r.target,effects:[{t:'libraryChoice'}]};}
@@ -5357,7 +5361,7 @@ export function createDeckLabServerEngine(){
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
    !(k==='Plot'&&(p.plot||p.plotHandSpells||p.etbT?.effects?.some(e=>e.t==='exileSpell'&&e.plot)||p.effects?.some(e=>e.t==='topSelection'&&e.to==='plot'||e.t==='exileSpell'&&e.plot))||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
     k==='Triple'&&extraEffects.some(e=>e.powerFactor===2)||
-    k==='Exert'&&(p.abilities||[]).some(a=>a.exert)||
+    k==='Exert'&&((p.abilities||[]).some(a=>a.exert)||!!p.exertAttack)||
     k==='Double'&&[...extraEffects,...(p.effects||[])].some(e=>e.t==='doubleLife')||
     k==='Double'&&(p.hooks?.some(h=>h.on==='opponentDamage'&&h.multiply===2)||extraEffects.some(e=>e.doubled||e.t==='counterThenDouble'||e.t==='doubleCreatureCounters')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
     k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
@@ -5382,7 +5386,7 @@ export function createDeckLabServerEngine(){
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
-    k==='Madness'&&p.madness||k==='Populate'&&JSON.stringify(p).includes('"t":"populate"')||k==='Multikicker'&&p.multikicker||k==='Haunt'&&p.hauntKw&&p.haunt||k==='Bloodthirst'&&p.bloodthirstX||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
+    k==='Madness'&&p.madness||k==='Populate'&&JSON.stringify(p).includes('"t":"populate"')||k==='Clash'&&(!!p.clashHook||JSON.stringify(p).includes('"t":"clash"'))||k==='Multikicker'&&p.multikicker||k==='Haunt'&&p.hauntKw&&p.haunt||k==='Bloodthirst'&&p.bloodthirstX||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
     k==='Retrace'&&p.retrace||(k==='Jump-start'||k==='Jump')&&p.jumpstart||k==='Escape'&&p.escape||
     k==='Foretell'&&p.foretell||k==='Fabricate'&&p.fabricate!=null||k==='Boast'&&p.abilities?.some(a=>a.boast)||
     k==='Backup'&&p.backup||k==='Modular'&&p.modular!=null||
@@ -6386,6 +6390,13 @@ export function createDeckLabServerEngine(){
    if(mm=new RegExp('^Multikicker '+COST+'$').exec(l)){extra.multikicker=mm[1];return false;}
    if(mm=/^HAUNTDIES: (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)){extra.haunt={...r,text:'When the creature '+name+' haunts dies, '+mm[1].replace(/CARDNAME/g,name)};return false;}return true;}
    if(/^Haunt$/.test(l)){extra.hauntKw=true;return false;}
+   // EXERT as it attacks (2026-12-24): it won't untap next untap step; "when you do" is a reflexive trigger.
+   if(/^You may exert CARDNAME as (?:it|he|she|they) attacks?\.$/.test(l)){extra.exertAttack={text:'Exert '+name,effects:[]};return false;}
+   if(mm=/^Whenever you clash(?: and win)?, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)&&!/If you won/.test(mm[1])){extra.clashHook={...r,win:/and win/.test(l),text:l.replace(/CARDNAME/g,name)};return false;}return true;}
+   if(mm=/^Whenever you exert a creature, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)){extra.exertHook={...r,text:l.replace(/CARDNAME/g,name)};return false;}return true;}
+   if(mm=/^You may exert CARDNAME as (?:it|he|she|they) attacks?\. When you do, (.+)$/.exec(l)){
+    const body=mm[1].replace(/^(?:it|he|she|they) (gets|gains|deals|can['’]t|has)\b/,'CARDNAME $1').replace(/ and (?:it|he|she) (gains|gets) /,' and gains ');
+    const r=effects(body);if(r&&!Array.isArray(r.target)){extra.exertAttack={...r,text:'When you exert '+name+', '+mm[1]};return false;}return true;}
    if(/^Epic$/.test(l)){extra.epic=true;return false;}// Endless Swarm (2026-12-24)
    if(/^Bargain$/.test(l)){extra.kicker='{0}';extra.optCost='bargain';return false;}
    if(extra.optCost==='bargain'&&(mm=/^CARDNAME costs \{(\d+)\} less to cast if it['’]s bargained\.$/.exec(l))){extra.bargainDiscount=Number(mm[1]);return false;}
@@ -11880,6 +11891,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='exertChoice'){const me=onField(s,L.choice.id);if(id==='exert'&&me&&me.entrySerial===L.choice.entry)exertNow(s,p,me);if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='recover'){const x=s.players[p],card=x.graveyard.find(c=>c.id===L.choice.id&&c.graveEntry===L.choice.graveEntry);
    if(card){const pay=id==='pay'&&payment(x,L.choice.cost);if(id==='pay'&&!pay)throw Error('Not enough mana for '+L.choice.cost+'.');
     removeFromGraveyard(s,x,[card]);
@@ -12849,6 +12861,23 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     log(s,(p?who(s,p)+' creates ':'You create ')+copies.length+' encore token'+(copies.length===1?'':'s')+'.');
     continue;
    }
+   if(e.t==='clash'){// Clash (2026-12-24)
+    const q=s.players.findIndex((y,j)=>j!==p&&!y.eliminated);if(q<0)continue;
+    const top=j=>s.players[j].library[0],mine=top(p),theirs=top(q),mv=c=>c?Number(c.cmc||0):-1;
+    log(s,'Clash: '+(mine?mine.name:'no card')+' ('+mv(mine)+') against '+(theirs?theirs.name:'no card')+' ('+mv(theirs)+').');
+    for(const j of [p,q]){const y=s.players[j],k=y.library[0];if(!k)continue;const lands=y.field.filter(isLand).length;
+     if(isLand(k)?lands>=5:Number(k.cmc||0)>lands+2){y.library.push(y.library.shift());log(s,(j?who(s,j)+' puts ':'You put ')+'the revealed card on the bottom.');}}
+    const won=mv(mine)>mv(theirs);
+    for(const f of s.players[p].field){const h=support(f).clashHook;if(h&&(!h.win||won))queueRulesTrigger(s,p,f,h);}
+    if(won){log(s,(p?who(s,p)+' wins':'You win')+' the clash.');
+     const win=e.win.map(f=>f.t==='bounceSelf'&&!onField(s,source.id)?{t:'spellReturnHand'}:f);// a resolving spell returns to hand instead of the graveyard
+     apply(s,p,source,[...win,...list.slice(i+1)],allTargets);return;}
+    continue;
+   }
+   if(e.t==='spellReturnHand'){source.returnToHandOnResolve=true;continue;}
+   if(e.t==='exertChoice'){const me=onField(s,source.id);if(!me||me.entrySerial!==e.entry)continue;
+    const choices=[{id:'exert',label:'Exert '+me.name},{id:'decline',label:'Don’t exert'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:me.name+' · Exert',ids:choices.map(c=>c.id),choices,choice:{t:'exertChoice',id:me.id,entry:e.entry},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
    if(e.t==='hauntExile'){// Haunt (2026-12-24)
     const owner=s.players.find(y=>y.graveyard.some(k=>k.id===e.card)),k=owner?.graveyard.find(k=>k.id===e.card);
     if(!k||e.graveEntry!=null&&k.graveEntry!==e.graveEntry||!t||!isOn(s,t))continue;
@@ -16002,8 +16031,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!omen){c.onAdventure=!item.countered;log(s,c.name+' goes on an adventure (cast the creature from exile later).');}
    }
    c.face=0;
-   if(!cipher&&resolved&&item.buyback&&!item.flashback&&!adv){
-    owner.hand.push(c);log(s,c.name+' returns to '+(p?'its owner’s':'your')+' hand (buyback).');
+   const backToHand=c.returnToHandOnResolve&&!item.copy;delete c.returnToHandOnResolve;
+   if(!cipher&&resolved&&(item.buyback||backToHand)&&!item.flashback&&!adv){
+    owner.hand.push(c);log(s,c.name+' returns to '+(p?'its owner’s':'your')+' hand'+(backToHand?'.':' (buyback).'));
    }else if(!cipher&&omen&&resolved){
     owner.library=shuffled(item.copy?owner.library:[...owner.library,c],()=>shuffleRandom(s));
     log(s,item.copy?'The Omen copy shuffles its owner’s library.':c.name+' is shuffled into its owner’s library.');
@@ -16549,6 +16579,8 @@ s.thatPlayer=dp;if(s.result)break;
   return [...x.graveyard.filter(matches),...x.field.filter(f=>f!==c&&matches(f))];
  }
  const activationAllowed=(c,mana=false)=>!has(c,'cant-activate')&&(mana||!has(c,'cant-activate-nonmana'));
+ function exertNow(s,p,c){c.frozen=true;c.exertedTurn=s.turn;log(s,(p?who(s,p)+' exerts ':'You exert ')+c.name+'.');const r=support(c).exertAttack;if(r?.effects.length)queueRulesTrigger(s,p,c,r);
+  for(const f of s.players[p].field){const h=support(f).exertHook;if(h)queueRulesTrigger(s,p,f,h);}}
  function canActivate(s,p,c,i){const a=support(c).abilities?.[i],x=s.players[p];if(a?.byHand&&strictRules(s))return false;if(!activationAllowed(c,isManaAbility(a))||activationLocked(s,p,c))return false;if(!isManaAbility(a)&&splitSecondOnStack(s))return false;if(!a||s.result||s.pending||s.priority!==p||['opening','attack','block','discard'].includes(s.phase)||!x[a.zone||'field'].includes(c)||a.cond&&!meetsCondition(s,p,c,a.cond))return false;if(a.timing){const phase=s.phase;
    if(a.timing.startsWith('during your turn')&&s.active!==p||a.timing.includes('before attackers')&&!['upkeep','draw','main1','begin-combat'].includes(phase)||
     a.timing.startsWith('during an opponent')&&s.active===p||a.timing==='your upkeep'&&(s.active!==p||phase!=='upkeep')||a.timing==='during combat'&&!['begin-combat','attack-priority','block-priority','first-strike-priority','end-combat'].includes(phase))return false;
@@ -16815,6 +16847,10 @@ s.thatPlayer=dp;if(s.result)break;
     const f=pick&&field.find(f=>f.id===pick);if(!f)continue;if(!idle(f))throw Error(f.name+' cannot be enlisted.');
     used.add(f.id);f.tapped=true;log(s,c.name+' enlists '+f.name+'.');
     queueRulesTrigger(s,p,c,{text:'Enlist',effects:[{t:'pumpOne',id,entry:c.entrySerial,p:pw(f),q:0,kw:[]}]});}}
+  for(const id of ids){const c=onField(s,id);if(!c||!support(c).exertAttack)continue;// Exert (2026-12-24)
+   const pick=at?.exert;
+   if(s.rulesOnly||s.mode==='bot'&&p===1||Array.isArray(pick)&&pick.includes(id))exertNow(s,p,c);
+   else if(!Array.isArray(pick))queueRulesTrigger(s,p,c,{text:'You may exert '+c.name+'.',effects:[{t:'exertChoice',entry:c.entrySerial}]});}
   for(const id of ids)temporaryEvent(s,p,'attacker',onField(s,id),{alone:ids.length===1,defender:assignments[id].defender});
   for(const [id,{defender,walker}] of Object.entries(assignments)){
    s.defOf[id]=defender;if(walker)s.attackAt[id]=walker;
