@@ -4835,4 +4835,14 @@ for(const glimmer of [true,false]){
  put(s,0,{name:'Think',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'Draw a card.'},'graveyard');
  E.check(s);assert.equal(E.pw(ogre),2);assert.equal(E.tg(ogre),4);
 }
+// Forgotten Monument: your other Caves tap for any color by paying 1 life. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const mon=put(s,0,{name:'Forgotten Monument',type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {C}.\nOther Caves you control have "{T}, Pay 1 life: Add one mana of any color."'});
+ const cave=put(s,0,{name:'Plain Cave',type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {C}.'});
+ E.check(s);assert.ok(E.manaColors(cave).includes('R'));assert.ok(!E.manaColors(mon).includes('R'));
+ const bolt=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,bolt.id,'player1');for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(s.players[1].life,18);assert.equal(x.life,19);assert.ok(cave.tapped);
+}
 console.log('deck-lab standard batch ok');
