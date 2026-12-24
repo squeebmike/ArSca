@@ -6384,6 +6384,8 @@ export function createDeckLabServerEngine(){
    if(/^CARDNAME enters with a number of \+1\/\+1 counters on (?:it|him|her) equal to the amount of mana spent to cast it\.$/.test(l)){
     extra.entryPaidCounters=true;return false;
    }
+   // Slumbering Trudge (2026-12-23).
+   if(/^CARDNAME enters with a number of stun counters on it equal to three minus (?:X|999999)\. If (?:X|999999) is 2 or less, it enters tapped\.$/.test(l)){extra.enterNamed={counters:{},stunMinusX:3};return false;}
    if(mm=/^CARDNAME enters(?: the battlefield)? with (?:X|999999) (\+1\/\+1|[a-z]+) counters on (?:it|him|her)(?:, where X is (?:the number of )?(.+))?\.$/.exec(l)){
     const count=mm[2]&&countSpec(mm[2]);
     if(count){extra.countedArrival={count,key:mm[1],mult:1};return false;}
@@ -14368,6 +14370,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function applyEntryCounters(s,c,cast){
   const entry=support(c).enterNamed;
+  if(entry?.stunMinusX!=null){const x=cast?c.xPaid||0:0,n=Math.max(0,entry.stunMinusX-x);if(x<=entry.stunMinusX-1)c.tapped=true;if(n)addCounters(s,c,{stun:n});return;}
   if(entry){if(entry.tapped)c.tapped=true;addCounters(s,c,Object.fromEntries(Object.entries(entry.counters).map(([key,n])=>[key,n===XMARK?(cast?c.xPaid||0:0):n])));}
  }
  function mustEnterTapped(s,p,c,event){

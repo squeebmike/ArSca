@@ -4643,4 +4643,13 @@ for(const delirium of [false,true]){
  if(s.priority!==1)E.pass(s,0);
  E.cast(s,1,zap2.id,other.id);assert.equal(y.life,17);
 }
+// Slumbering Trudge: enters with 3-X stun counters, tapped if X is 2 or less. (2026-12-23)
+{
+ const trudge={name:'Slumbering Trudge',type_line:'Creature — Plant Beast',mana_cost:'{X}{G}',power:'6',toughness:'6',oracle_text:'This creature enters with a number of stun counters on it equal to three minus X. If X is 2 or less, it enters tapped. (If a permanent with a stun counter would become untapped, remove one from it instead.)'};
+ for(const [x,stun,tapped] of [[1,2,true],[3,0,false]]){
+  const s=table();for(let i=0;i<4;i++)put(s,0,forest);
+  const c=put(s,0,trudge,'hand');E.cast(s,0,c.id,null,null,{x});for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+  assert.ok(s.players[0].field.includes(c));assert.equal(c.counters?.stun||0,stun);assert.equal(!!c.tapped,tapped);
+ }
+}
 console.log('deck-lab standard batch ok');
