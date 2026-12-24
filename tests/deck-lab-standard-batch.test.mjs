@@ -6033,4 +6033,13 @@ for(const mv of [2,5]){
  auto(mc);E.cast(s,0,mc.id);let pick=0;for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,[bear.id,foe.id][pick++]);else both(s);}
  assert.equal(E.pw(bear),4);assert.equal(E.tg(foe),1);
 }
+// Players can't draw or gain life; each draw step, that player loses 3 life and tutors a card (Mornsong Aria).
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ put(s,0,{name:'Mornsong Aria',type_line:'Legendary Enchantment',mana_cost:'{1}{B}{B}',cmc:3,oracle_text:'Players can\'t draw cards or gain life.\nAt the beginning of each player\'s draw step, that player loses 3 life, searches their library for a card, puts it into their hand, then shuffles.'});
+ const h0=x.hand.length;E.draw(s,0);assert.equal(x.hand.length,h0);
+ const life=o.life,oh=o.hand.length,turn=s.turn;
+ for(let i=0;i<160&&!(s.turn>turn&&s.phase==='main1');i++){if(s.pending?.kind==='look'||s.pending?.ids)E.lookDone(s,s.pending.controller??s.active,[]);else if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else both(s);}
+ assert.equal(o.life,life-3);assert.equal(o.hand.length,oh+1);
+}
 console.log('deck-lab standard batch ok');

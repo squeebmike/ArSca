@@ -4431,6 +4431,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^(Each player skips their draw step|Your opponents skip their draw steps)\.$/.exec(line))
    return hook({on:'skipDraw',opponents:m[1].startsWith('Your opponents')});
+  // Mornsong Aria (2026-12-24).
+  if(m=/^Players can['’]t draw cards( or gain life)?\.$/.exec(line)){hook({on:'noDraw'});if(m[1])hook({on:'lifeGainRestriction',scope:null});return true;}
+  if(m=/^At the beginning of each player['’]s draw step, that player loses (\d+) life, searches their library for a card, puts it into their hand, then shuffles\.$/.exec(line)){
+   const r=effects('You lose '+m[1]+' life. Search your library for a card, put it into your hand, then shuffle.');
+   if(r)return hook({on:'anyPhase',phase:'draw',activeControls:true,r:{...r,text:line}});
+  }
   if(m=/^(Players|Your opponents|You) can['’]t gain life\.$/.exec(line))
    return hook({on:'lifeGainRestriction',scope:m[1]==='You'?'own':m[1]==='Your opponents'?'opp':null});
   if(m=/^Unlock costs you pay cost \{(\d+)\} less\.$/.exec(line))return hook({on:'unlockLess',n:Number(m[1])});
@@ -8185,6 +8191,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   s.drawReplacing=true;try{for(let i=0;i<n&&!s.result;i++)drawOne(s,p);}finally{s.drawReplacing=false;}
  }
  function drawOne(s,p){const x=s.players[p];
+  if(s.phase!=='opening'&&s.players.some(y=>!y.eliminated&&hooksOf(y,'noDraw').length))return;
   if(s.phase!=='opening'){
    const drawn=x.drawT===s.turn?x.drawN||0:0;
    if(s.players.some((y,seat)=>!y.eliminated&&hooksOf(y,'drawLimit').some(({h})=>
@@ -16323,7 +16330,7 @@ s.thatPlayer=dp;if(s.result)break;
     queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:s.active});
   if(s.phase==='draw')for(const {f,h} of hooksOf(s.players[s.active],'extraDrawLowHand'))queueRulesTrigger(s,s.active,f,h.r);
   if(s.phase==='draw')for(const [p,x] of s.players.entries())if(!x.eliminated)for(const {f,h} of hooksOf(x,'anyPhase'))
-   if(h.phase==='draw'&&(!h.opponent||p!==s.active)&&(!h.own||p===s.active)&&(!h.r.cond||meetsCondition(s,p,f,h.r.cond)))queueRulesTrigger(s,p,f,{...h.r,thatPlayer:s.active});
+   if(h.phase==='draw'&&(!h.opponent||p!==s.active)&&(!h.own||p===s.active)&&(!h.r.cond||meetsCondition(s,p,f,h.r.cond)))queueRulesTrigger(s,h.activeControls?s.active:p,f,{...h.r,thatPlayer:s.active});
   if(s.phase==='begin-combat')for(const c of s.players[s.active].field)for(const r of support(c).forageEvents||[])
    if(r.phase==='begin-combat')queueRulesTrigger(s,s.active,c,r);
   if(s.phase==='begin-combat')for(const {f,h} of hooksOf(s.players[s.active],'evidenceActionCombat'))queueRulesTrigger(s,s.active,f,h.r);
