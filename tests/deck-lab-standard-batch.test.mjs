@@ -4818,4 +4818,12 @@ for(const glimmer of [true,false]){
  assert.throws(()=>E.activate(s,1,rod.id,0,sp.id));
  E.activate(s,1,rod.id,0,bear.id);
 }
+// Pit of Offerings: taps for any color among the cards it exiled. (2026-12-23)
+{
+ const s=table();
+ const pit=put(s,0,{name:'Pit of Offerings',type_line:'Land — Cave',mana_cost:'',oracle_text:"CARDNAME enters tapped.\nWhen CARDNAME enters, exile up to three target cards from graveyards.\n{T}: Add {C}.\n{T}: Add one mana of any of the exiled cards' colors."});
+ E.check(s);assert.ok(!E.manaColors(pit).includes('R'));
+ put(s,1,{name:'Bolt',type_line:'Instant',mana_cost:'{R}',colors:['R'],oracle_text:'Bolt deals 3 damage to any target.'},'exile',{exiledWithSource:{id:pit.id,entry:pit.entrySerial}});
+ E.check(s);const cols=E.manaColors(pit);assert.ok(cols.includes('R')&&cols.includes('C')&&!cols.includes('G'),String(cols));
+}
 console.log('deck-lab standard batch ok');

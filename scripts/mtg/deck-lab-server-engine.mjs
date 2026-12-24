@@ -6624,6 +6624,8 @@ export function createDeckLabServerEngine(){
     // Reflecting Pool, Plaza of Heroes, Lotus Field (2026-12-21).
     if(/^\{T\}: Add one mana of any type that a land you control could produce\.$/.test(line)){orchard='own';continue;}
     if(m=/^\{T\}: Add one mana of any color among legendary (permanents|creatures and planeswalkers) you control\.$/.exec(line)){orchard=m[1]==='permanents'?'legend':'legendCP';continue;}
+    // Pit of Offerings (2026-12-23).
+    if(/^\{T\}: Add one mana of any of the exiled cards['’] colors\.$/.test(line)){orchard='exiledWith';continue;}
     if(!units&&(m=/^\{T\}: Add (two|three) mana of any one color\.$/.exec(line))){units=Array.from({length:num(m[1])},()=>[...ANY_COLOR]);ANY_COLOR.forEach(k=>colors.add(k));oneLand=true;continue;}
     {const add=damagingManaLine(line);if(add){colors.add(add.color);extra.damageMana=add;continue;}}
     if(m=/^\{T\}, Pay (\d+) life: Add one mana of any color\.$/.exec(line)){ANY_COLOR.forEach(k=>colors.add(k));lifeTap=Number(m[1]);continue;}
@@ -6900,7 +6902,7 @@ export function createDeckLabServerEngine(){
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Role|Cartouche/.test(type))return manual('Card type not automated yet');
    const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null,pain=null,filt=null,orchard=false,oneColor=false;
-   for(const line of lines){const k=kwList(line);if(k){kw.push(...k);continue;}let pm;if(/^\{T\}: Add one mana of any color that a land an opponent controls could produce\.$/.test(line)){orchard=true;continue;}if(pm=/^\{T\}: Add one mana of any color among legendary (permanents|creatures and planeswalkers) you control\.$/.exec(line)){orchard=pm[1]==='permanents'?'legend':'legendCP';continue;}if(pm=/^\{T\}: Add (\{[WUBRG]\}) or (\{[WUBRG]\})\. CARDNAME deals 1 damage to you\.$/.exec(line)){mana.add(pm[1][1]);mana.add(pm[2][1]);pain=[pm[1][1],pm[2][1]];continue;}
+   for(const line of lines){const k=kwList(line);if(k){kw.push(...k);continue;}let pm;if(/^\{T\}: Add one mana of any color that a land an opponent controls could produce\.$/.test(line)){orchard=true;continue;}if(pm=/^\{T\}: Add one mana of any color among legendary (permanents|creatures and planeswalkers) you control\.$/.exec(line)){orchard=pm[1]==='permanents'?'legend':'legendCP';continue;}if(/^\{T\}: Add one mana of any of the exiled cards['’] colors\.$/.test(line)){orchard='exiledWith';continue;}if(pm=/^\{T\}: Add (\{[WUBRG]\}) or (\{[WUBRG]\})\. CARDNAME deals 1 damage to you\.$/.exec(line)){mana.add(pm[1][1]);mana.add(pm[2][1]);pain=[pm[1][1],pm[2][1]];continue;}
     if(!filt&&(pm=/^\{(\d)\}, \{T\}: Add ((?:\{[WUBRGC]\}){2,3})\.$/.exec(line))){const u=[...pm[2].matchAll(/\{([WUBRGC])\}/g)].map(x=>[x[1]]);if(u.length>Number(pm[1])){filt={n:'{'+pm[1]+'}',units:u};u.forEach(x=>mana.add(x[0]));continue;}}
     // Gilded Lotus: three mana, all of one color.
     if(!units&&(pm=/^\{T\}: Add (two|three) mana of any one color\.$/.exec(line))){units=Array.from({length:pm[1]==='two'?2:3},()=>[...ANY_COLOR]);ANY_COLOR.forEach(x=>mana.add(x));oneColor=true;continue;}
@@ -8516,7 +8518,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function statics(s){refreshVehicleTurns(s);for(let p=0;p<s.players.length;p++)for(const c of s.players[p].field){const rq=support(c).manaReq;if(rq)c.manaReqOk=!!meetsCondition(s,p,c,rq);}for(let p=0;p<s.players.length;p++)if(!s.players[p].eliminated){ascend(s,p);gainEnduringStory(s,p);}{const types=[...new Set(s.players.flatMap(y=>y.field.flatMap(f=>isLand(f)&&support(f).eachLand?[support(f).eachLand]:[])))];s.players.forEach(x=>{const lan=x.field.some(f=>support(f).lantern),n=x.field.filter(isLand).length;for(const l of x.field)if(isLand(l)){const e=[...types,...(lan?ANY_COLOR:[])];l.extraCols=e.length?e:undefined;l.lowLands=!!support(l).minLands&&n<support(l).minLands;}});}s.players.forEach((x,i)=>{if(!x.field.some(f=>support(f).orchard))return;const cols=[...new Set(s.players.flatMap((y,j)=>j===i||y.eliminated?[]:y.field.filter(isLand).flatMap(l=>support(l).orchard?[]:manaColors(l))))].filter(k=>k!=='C');
    const own=[...new Set(x.field.filter(isLand).flatMap(l=>support(l).orchard?[]:manaColors(l)))].filter(k=>k!=='*'&&k!=='*color'),legendOf=cp=>[...new Set(x.field.filter(f=>/\bLegendary\b/.test(f.type_line||'')&&(!cp||isCreature(f)||/\bPlaneswalker\b/.test(f.type_line||''))).flatMap(f=>f.colors||[]))];
-   for(const f of x.field){const o=support(f).orchard;if(o)f.oppCols=[...new Set([...(support(f).fixed||[]),...(o==='own'?own:o==='legend'?legendOf(false):o==='legendCP'?legendOf(true):cols)])];}});
+   for(const f of x.field){const o=support(f).orchard;if(o)f.oppCols=[...new Set([...(support(f).fixed||[]),...(o==='own'?own:o==='legend'?legendOf(false):o==='legendCP'?legendOf(true):o==='exiledWith'?s.players.flatMap(y=>y.exile.filter(e=>e.exiledWithSource?.id===f.id&&e.exiledWithSource.entry===f.entrySerial).flatMap(e=>e.colors||[])):cols)])];}});
   const field=s.players.flatMap(x=>x.field);
   // Mana Auras on lands: the land makes one more unit of mana (Wild Growth, Utopia Sprawl).
   for(const l of field)delete l.auraColor;
