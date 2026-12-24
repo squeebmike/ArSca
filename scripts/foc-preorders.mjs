@@ -2008,7 +2008,7 @@ async function pullListActivity(db,storeId,customer,subscriptions){
     result.upcoming=result.upcoming.sort((a,b)=>String(a.releaseDate||'9999').localeCompare(String(b.releaseDate||'9999'))).slice(0,60);
     const {data,response}=await db(`inventory_items?store_id=eq.${store}&data->pullHold->>customerId=eq.${encodeURIComponent(customer.id)}&data->>lifecycle=eq.hold&select=id,status,data&order=created_at.desc&limit=100`);
     if(response&&!response.ok)throw Error('unavailable');
-    result.holds=(data||[]).filter(row=>row.data?.pullHold?.customerId===customer.id&&row.data?.lifecycle==='hold'&&Number(row.data?.quantity??row.data?.qty??1)>0&&row.status==='in_stock').map(row=>({id:row.id,title:text(row.data.name,240),image:pullPhoto(row.data.thumbnail?.url||row.data.thumbnail||row.data.image),quantity:Number(row.data.quantity??row.data.qty??1),heldAt:row.data.pullHold.heldAt||null}));
+    result.holds=(data||[]).filter(row=>row.data?.pullHold?.customerId===customer.id&&row.data?.lifecycle==='hold'&&!row.data.monthlyBoxId&&Number(row.data?.quantity??row.data?.qty??1)>0&&row.status==='in_stock').map(row=>({id:row.id,title:text(row.data.name,240),image:pullPhoto(row.data.thumbnail?.url||row.data.thumbnail||row.data.image),quantity:Number(row.data.quantity??row.data.qty??1),heldAt:row.data.pullHold.heldAt||null}));
   }catch{result.activityAvailable=false;}
   return result;
 }
@@ -4556,7 +4556,7 @@ export function holdGroups(rows=[],orders=[],items=[]){
 export function pullHoldGroups(rows=[]){
   const bySub=new Map();
   for(const r of rows){
-    const h=r.data?.pullHold||{};if(!h.subscriptionId||r.data?.preorderHold?.orderId)continue;
+    if(r.data?.monthlyBoxId)continue;const h=r.data?.pullHold||{};if(!h.subscriptionId||r.data?.preorderHold?.orderId)continue;
     const g=bySub.get(h.subscriptionId)||{subscriptionId:h.subscriptionId,customerName:h.customerName||'Pull-list customer',heldAt:h.heldAt||r.created_at,books:[]};
     g.books.push({id:r.id,name:text(r.data?.name,200),qty:Number(r.data?.qty??r.data?.quantity??0),price:Number(r.data?.priceOverride||r.data?.salePrice||0)});
     if(String(h.heldAt||'')<String(g.heldAt||''))g.heldAt=h.heldAt;
@@ -4570,11 +4570,11 @@ export function pullHoldGroups(rows=[]){
 async function releasePullHolds(db,storeId,subscriptionId,how){
   const {data}=await db(`inventory_items?store_id=eq.${encodeURIComponent(storeId)}&data->>source=eq.foc_hold&status=eq.in_stock&data->pullHold->>subscriptionId=eq.${encodeURIComponent(subscriptionId)}&select=id,data&limit=200`);
   const at=new Date().toISOString();
-  for(const r of data||[]){
+  for(const r of (data||[]).filter(r=>!r.data?.monthlyBoxId)){
     const d=r.data||{};
     await db(`inventory_items?id=eq.${r.id}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({data:{...d,source:'foc_receive',lifecycle:'',pullHold:{...(d.pullHold||{}),releasedAt:at,releasedHow:how}}})});
   }
-  return (data||[]).length;
+  return (data||[]).filter(r=>!r.data?.monthlyBoxId).length;
 }
 
 // ── RESERVE, PAY AT PICKUP (store, 2026-12-20: "send Sean the books we got in.. he can reserve them somehow without

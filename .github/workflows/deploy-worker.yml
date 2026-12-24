@@ -72,6 +72,9 @@ on:
       - scripts/live-studio-mirror.mjs
       - scripts/live-now.mjs
       - scripts/article-extras.mjs
+      - scripts/monthly-pull-boxes.mjs
+      - scripts/monthly-box-page.mjs
+      - tests/monthly-pull-boxes.test.mjs
       - scripts/pull-list-page.mjs
       - scripts/reserve-page.mjs
       - scripts/comic-display-name.mjs

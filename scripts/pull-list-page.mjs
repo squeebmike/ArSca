@@ -13,8 +13,9 @@ const STYLE = `<style>
 export function pullListPageBody(storeId) {
   const cfg = JSON.stringify({ api: PULL_API, sb: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, store: storeId }).replace(/</g, '\\u003c');
   return STYLE + `<main class="mp-pull" id="mp-pull">
-<p class="mp-pull-kicker">Your regular reads, in one place</p><h1>Comic Pull List</h1><p><a href="/account">My Pocket</a> · <a href="/account-preorders">Preorders &amp; saved covers</a></p>
+<p class="mp-pull-kicker">Your regular reads, in one place</p><h1>Comic Pull List</h1><p><a href="/account">My Pocket</a> · <a href="/monthly-box">My Comic Box</a> · <a href="/account-preorders">Preorders &amp; saved covers</a></p>
 <p>Pick the series you want every new issue of. When an issue comes in, we set aside the regular cover (Cover A) under your name and let you know. You pay when you pick it up -- nothing is charged now, and you can drop a series any time.</p>
+<p>Want monthly shipping or shipments as books arrive? <a href="/monthly-box">Set up My Comic Box</a>. You review each invoice before paying.</p>
 <p>Want variant covers or extra copies? Preorder them on the <a href="/preorders">preorders page</a>.</p>
 <div class="mp-pull-msg" data-msg role="status"></div>
 <section class="mp-pull-box" data-mine-box><h2 style="margin-top:0">My pull list</h2><div data-mine><p>Sign in to see your pull list.</p></div><div class="mp-pull-bar" data-signin-bar><button class="mp-pull-btn" type="button" data-signin>Sign in</button></div></section>

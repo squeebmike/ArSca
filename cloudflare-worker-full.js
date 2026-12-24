@@ -82,6 +82,8 @@ import { handleDungeonSetups } from './scripts/dungeon-setups.mjs';
 import { mirrorLiveStudio } from './scripts/live-studio-mirror.mjs';
 import { noteLiveNow, pickLiveShow, publicLiveNow, liveNowKey, eventsWithLiveNow } from './scripts/live-now.mjs';
 import { pullListPageBody } from './scripts/pull-list-page.mjs';
+import { monthlyBoxPageBody } from './scripts/monthly-box-page.mjs';
+import { handleMonthlyBoxRequest, settleMonthlyBoxSale, resumeMonthlyBoxOrder, runMonthlyBoxClose } from './scripts/monthly-pull-boxes.mjs';
 import { reservePageBody } from './scripts/reserve-page.mjs';
 import { COVER_COMING_SOON_JPEG_BASE64 } from './scripts/cover-coming-soon.mjs';
 import { MANA_POCKET_LOGO_WEBP_BASE64 } from './scripts/mana-pocket-logo.mjs';
@@ -1870,10 +1872,14 @@ async function verifyStripeWebhook(body, signatureHeader, secret) {
   return signatures.some(sig=>constantTimeEqualHex(sig,expected));
 }
 
+function monthlyBoxDeps(){return {json,supabaseAdminFetch,requireStoreUser,requireAuthenticatedUser,readJsonWithLimit,enforceUsageLimit,stripeApi,stripeMode,stripeConfig,quoteShipping:computeRealShippingFeeCents,settlePayment:settleStripePaymentFromStripe};}
+
 // Marks a storefront order's inventory lines sold once its sale is paid.
 // Idempotent: no-ops if the sale is already completed, so a redelivered
 // Stripe webhook event can't double-decrement stock.
 async function fulfillStorefrontOrderInventory(env, saleId, storeId) {
+  const monthly=await settleMonthlyBoxSale(env,monthlyBoxDeps(),saleId,storeId);
+  if(monthly){await awardWebOrderLoyalty(env,supabaseAdminFetch,{storeId,saleId,customerId:monthly.customer_id,amountDollars:monthly.subtotal_cents/100});return;}
   const { data: sales } = await supabaseAdminFetch(env, `pos_sales?id=eq.${encodeURIComponent(saleId)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,status,subtotal,discount_total&limit=1`);
   const sale = sales?.[0];
   if (!sale || sale.status === 'completed') return;
@@ -8112,6 +8118,7 @@ async function routeRequest(request, env, ctx) {
       response.headers.set('X-Robots-Tag', 'noindex, follow');
       return response;
     }
+    if (url.pathname === '/public/monthly-box' || url.pathname === '/monthly-box/admin') return handleMonthlyBoxRequest(request,env,url,monthlyBoxDeps());
     if (url.pathname === '/public/preorders' || url.pathname.startsWith('/public/preorders/') || url.pathname === '/preorders/catalog' || url.pathname === '/public/comics/new-releases' || url.pathname === '/public/shipping/quotes' || url.pathname.startsWith('/foc/admin/') || url.pathname.startsWith('/preorder/') || url.pathname === '/sitemap-preorders.xml') {
       return await handleFocRequest(request, env, url, {
         CORS, json, supabaseAdminFetch, requireStoreUser, requireAuthenticatedUser,
@@ -8726,6 +8733,8 @@ async function routeRequest(request, env, ctx) {
         phoneMatches = !!linkedPhoneDigits && linkedPhoneDigits === normalizePhoneDigits(order.customer_phone);
       }
       if (!emailMatches && !phoneMatches) return json({ ok:false, error:'This order does not belong to your account' }, 403);
+      const monthlyResponse=await resumeMonthlyBoxOrder(request,env,monthlyBoxDeps(),order,auth.user);
+      if(monthlyResponse)return monthlyResponse;
       const { data:sales } = await db(`pos_sales?id=eq.${encodeURIComponent(order.sale_id)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,total,status&limit=1`);
       const sale = sales?.[0];
       if (!sale) return json({ ok:false, error:'Sale record not found' }, 404);
@@ -9690,6 +9699,7 @@ async function routeRequest(request, env, ctx) {
 
     // GET /preorders/pull-list -- customers pick their pull-list series
     // (scripts/pull-list-page.mjs; the API is /public/preorders/pull-list).
+    if (['/monthly-box','/monthly-box/','/account-boxes'].includes(url.pathname) && ['GET','HEAD'].includes(request.method)) {const response=mtgHtmlResponse(mtgPageShell({title:'My Comic Box | The Mana Pocket',description:'Review received pull-list comics, choose month-end or release-focused shipping, and pay for your box securely.',canonicalPath:'/monthly-box',bodyHtml:monthlyBoxPageBody(ITEM_DETAIL_STORE_ID)}));response.headers.set('X-Robots-Tag','noindex, follow');return response;}
     if ((url.pathname === '/preorders/pull-list' || url.pathname === '/preorders/pull-list/') && ['GET','HEAD'].includes(request.method)) {
       const response = mtgHtmlResponse(request.method === 'HEAD' ? '' : mtgPageShell({
         title: 'Comic Pull List | The Mana Pocket',
@@ -20759,7 +20769,7 @@ export default {
     // 6-hour trigger.
     // One after the other, not together: each reads a lot of inventory, and
     // running both at once doubles what the Worker holds in memory.
-    if (event?.cron === POKEMON_SYNC_CRON) { await Promise.allSettled([runScheduledPriceChartingServerSync(env)]); await Promise.allSettled([runScheduledPokemonServerSync(env)]); await Promise.allSettled([runScheduledMtgServerSync(env)]); await Promise.allSettled([runScheduledMorningHealth(env)]); await Promise.allSettled([runScheduledFocWeekEmail(env, new Date(event.scheduledTime || Date.now()))]); return; }
+    if (event?.cron === POKEMON_SYNC_CRON) { await Promise.allSettled([runMonthlyBoxClose(env,monthlyBoxDeps(),new Date(event.scheduledTime||Date.now()))]); await Promise.allSettled([runScheduledPriceChartingServerSync(env)]); await Promise.allSettled([runScheduledPokemonServerSync(env)]); await Promise.allSettled([runScheduledMtgServerSync(env)]); await Promise.allSettled([runScheduledMorningHealth(env)]); await Promise.allSettled([runScheduledFocWeekEmail(env, new Date(event.scheduledTime || Date.now()))]); return; }
     // Every 10 minutes: Whatnot, and new eBay sales (so a one-of-a-kind item
     // sold on eBay comes off everywhere else within minutes, not hours, even
     // with no dashboard open). Skipped at the 6-hour run's own minute, which
