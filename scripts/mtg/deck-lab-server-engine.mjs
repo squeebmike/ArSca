@@ -7014,7 +7014,7 @@ export function createDeckLabServerEngine(){
    }
    if(extra.optCost==='waterbend'){
     const instant=/\bInstant\b/.test(type);
-    if(/^Draw two cards\. If CARDNAME['’]s additional cost was paid, instead shuffle your graveyard into your library, draw seven cards, and you have no maximum hand size for the rest of the game\. Exile CARDNAME\.$/.test(all2))
+    if(/^Draw two cards\. If CARDNAME['’]s additional cost was paid, instead shuffle your graveyard into your library, draw (?:seven|7) cards, and you have no maximum hand size for the rest of the game\. Exile CARDNAME\.$/.test(all2))
      return {kind:'spell',instant,kw:kwU,target:null,effects:[{t:'draw',n:2,spellZone:'exile'}],
       kicked:[{t:'shuffleGraveyard',spellZone:'exile'},{t:'draw',n:7},{t:'noHandLimit'}]};
     if(/^All creatures get -2\/-2 until end of turn\. If CARDNAME['’]s additional cost was paid, whenever a creature dies this turn, you gain 1 life\.$/.test(all2)){

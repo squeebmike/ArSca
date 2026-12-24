@@ -4557,4 +4557,14 @@ for(const delirium of [false,true]){
  }
  assert.equal(s.players[1].life,19);assert.ok(E.has(ap,'lifelink'));
 }
+// Spirit Water Revival (current card text says "draw 7 cards"): waterbend {6} paid -> shuffle graveyard in, draw seven. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<9;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:'({T}: Add {U}.)'});
+ for(let i=0;i<10;i++)put(s,0,forest,'library');
+ const old=put(s,0,creature('Old Bear','{2}',2,2,''),'graveyard');
+ const sp=put(s,0,{name:'Spirit Water Revival',type_line:'Sorcery',mana_cost:'{1}{U}{U}',oracle_text:'As an additional cost to cast this spell, you may waterbend {6}. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)\nDraw two cards. If this spell\'s additional cost was paid, instead shuffle your graveyard into your library, draw 7 cards, and you have no maximum hand size for the rest of the game.\nExile Spirit Water Revival.'},'hand');
+ E.cast(s,0,sp.id,null,null,{kicked:true});for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.hand.length,7);assert.ok(!x.graveyard.includes(old));assert.ok(x.exile.includes(sp));
+}
 console.log('deck-lab standard batch ok');
