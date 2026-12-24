@@ -5685,6 +5685,18 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     .replace(/^((?:\{[^}]+\}, )*\{T\}): You may play the exiled card without paying its mana cost if ([^.]+)\.$/gm,'$1: Play the exiled card without paying its mana cost. Activate only if $2.');
    const r=readProfile({...c,hideRead:true,keywords:(c.keywords||[]).filter(k=>k!=='Hideaway'),oracle_text:text});
    return r.kind==='manual'?{...r,line:r.line&&/^When CARDNAME enters, look at the top \d+ cards of your library, exile one face down/.test(r.line)?'Hideaway':r.line}:{...r,hideaway:true};}
+  // RECONFIGURE (2026-12-24): a creature reading without its "Equipped creature" lines, and an Equipment reading made of them.
+  const reconfLine=typeof c.oracle_text==='string'&&!c.reconfRead&&/\bCreature\b/.test(c.type_line||'')&&/^Reconfigure ((?:\{[^}]+\})+)(?: \([^)]*\))?$/m.exec(c.oracle_text);
+  if(reconfLine){const me='(?:'+String(c.name).replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')+'|[Tt]his creature|[Tt]his Equipment|CARDNAME)',eq=l=>/^Equipped creature /.test(l);
+   const both=new RegExp('^Whenever '+me+' or equipped creature ');
+   const raw=c.oracle_text.split('\n').filter(l=>!/^Reconfigure /.test(l)),keywords=(c.keywords||[]).filter(k=>k!=='Reconfigure');
+   const others=raw.filter(l=>!eq(l)).map(l=>l.replace(both,'Whenever '+c.name+' ')),gear=raw.filter(l=>eq(l)||both.test(l)).map(l=>l.replace(both,'Whenever equipped creature '));
+   const A=readProfile({...c,reconfRead:true,keywords,oracle_text:others.join('\n')}),
+    B=gear.length?readProfile({...c,reconfRead:true,keywords:['Equip'],type_line:'Artifact — Equipment',power:undefined,toughness:undefined,oracle_text:[...gear,'Equip '+reconfLine[1]].join('\n')}):null;
+   if(A.kind!=='manual'&&B&&B.kind==='permanent'&&B.abilities?.length===1){const cost=reconfLine[1];
+    const gearProfile={...B,isReconfigured:true,abilities:[{...B.abilities[0],text:'Reconfigure '+cost},{cost,tap:false,sorcery:true,text:'Reconfigure '+cost+' · unattach',effects:[{t:'unreconfigure'}],target:null}]};
+    return {...A,reconfigure:{cost,profile:gearProfile},abilities:[...(A.abilities||[]),{cost,tap:false,sorcery:true,text:'Reconfigure '+cost,effects:[{t:'reconfigure'}],target:'creature-own'}]};}
+   return {kind:'manual',reason:'Rules text not automated yet',line:A.kind==='manual'?A.line||A.reason:B?.kind!=='permanent'?B?.line||B?.reason||'Reconfigure '+reconfLine[1]:'Reconfigure '+reconfLine[1]};}
   // BESTOW (2026-12-24): a creature reading without its "Enchanted creature" lines, and an Aura reading made of them.
   const bestowLine=typeof c.oracle_text==='string'&&!c.bestowRead&&/\bCreature\b/.test(c.type_line||'')&&/^Bestow ((?:\{[^}]+\})+)(?: \([^)]*\))?$/m.exec(c.oracle_text);
   if(bestowLine){const me='(?:'+String(c.name).replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')+'|[Tt]his creature|CARDNAME)',ench=l=>/^Enchanted creature /.test(l);
@@ -5754,7 +5766,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Solved'&&p.caseProfile||
     k==='Level Up'&&p.leveler||
     k==='Prototype'&&p.prototypeCost||k==='Craft'&&p.abilities?.some(a=>a.craft)||
-    k==='Rampage'&&p.rampage?.length||k==='Extort'&&p.extort||k==='Mentor'&&p.mentor||
+    k==='Rampage'&&p.rampage?.length||k==='Soulbond'&&p.soulbond||k==='Extort'&&p.extort||k==='Mentor'&&p.mentor||
     k==='Increment'&&p.increment||k==='Opus'&&p.hooks?.some(h=>h.on==='opus')||
     k==='Harmonize'&&p.harmonize||
     k==='Mayhem'&&p.mayhem!=null||
@@ -6799,6 +6811,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^HAUNTDIES: (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)){extra.haunt={...r,text:'When the creature '+name+' haunts dies, '+mm[1].replace(/CARDNAME/g,name)};return false;}return true;}
    if(/^Haunt$/.test(l)){extra.hauntKw=true;return false;}
    // EXERT as it attacks (2026-12-24): it won't untap next untap step; "when you do" is a reflexive trigger.
+   // SOULBOND (2026-12-24): pair on entering; the pair shares a printed bonus.
+   if(/^Soulbond$/.test(l)){extra.soulbond=true;return false;}
+   if(mm=/^As long as CARDNAME is paired with another creature, (?:both creatures have|each of those creatures has|each of those creatures gets|both creatures get) (.+)\.$/.exec(l)){
+    let rest=mm[1],p=0,q=0;const pt=/^([+-]\d+)\/([+-]\d+)(?: and (?:has|have) (.+))?$/.exec(rest);if(pt){p=Number(pt[1]);q=Number(pt[2]);rest=pt[3]||'';}
+    const kws=rest?kwList(rest):[];if(rest&&!kws)return true;extra.pairBonus={p,q,kw:kws||[]};return false;}
    if(/^You may exert CARDNAME as (?:it|he|she|they) attacks?\.$/.test(l)){extra.exertAttack={text:'Exert '+name,effects:[]};return false;}
    if(mm=/^Whenever a creature you control connives, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)&&!/\bthat creature\b/.test(mm[1])){extra.conniveHook={...r,text:l.replace(/CARDNAME/g,name)};return false;}return true;}
    if(mm=/^Whenever the Ring tempts you, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)&&!/Ring-bearer|if you chose/i.test(mm[1])){extra.ringHook={...r,text:l.replace(/CARDNAME/g,name)};return false;}return true;}
@@ -9672,6 +9689,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const bonus=a.attachedTo&&support(a).offTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
+  for(const x of s.players)for(const a of x.field){if(!a.pairedWith)continue;const m=x.field.find(f=>f.id===a.pairedWith.id&&(f.entrySerial??0)===a.pairedWith.entry);
+   if(!m||!isCreature(a)||!isCreature(m)||m.pairedWith?.id!==a.id){delete a.pairedWith;continue;}
+   const b=support(a).pairBonus;if(b)for(const f of [a,m]){f.sp+=b.p;f.sq+=b.q;f.skw.push(...b.kw);}}
   for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));if(b.proChosen&&a.chosenColor)h.skw.push('pro:'+a.chosenColor);if(b.landType&&isLand(h))h.basicAs=b.landType;if(b.condBonus)for(const cb of b.condBonus)if(meetsCondition(s,s.players.indexOf(x),a,cb.cond)){h.sp+=cb.p;h.sq+=cb.q;h.skw.push(...cb.kw);}}}
   if(s.players.some(y=>!y.eliminated&&hooksOf(y,'nonbasicMountains').some(({f,h})=>!h.counter||f.counters?.[h.counter]>0)))for(const l of field)if(isLand(l)&&!/\bBasic\b/.test(l.type_line||''))l.basicAs='Mountain';
   for(const l of field)if(l.tempBasic&&l.tempBasic.turn===s.turn&&isLand(l))l.basicAs=l.tempBasic.type;
@@ -10569,6 +10589,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const {mana_cost,power,toughness,cmc}=c;c.prototypeOriginal={mana_cost,power,toughness,cmc};
   Object.assign(c,{mana_cost:view.mana_cost,power:view.power,toughness:view.toughness,cmc:view.cmc});
  }
+ function printedReconfigure(c){if(c.bestowOriginal&&c.abilityProfile?.isReconfigured){const prof=c.abilityProfile,type=c.type_line;delete c.abilityProfile;c.type_line=c.bestowOriginal.type_line;const r=support(c).reconfigure;c.abilityProfile=prof;c.type_line=type;return r;}return support(c).reconfigure;}
  function bestowNow(c,bw){c.bestowOriginal={type_line:c.type_line};c.abilityProfile={...bw.profile,advCost:bw.cost};c.type_line='Enchantment — Aura';}
  function unbestow(c){if(!c.bestowOriginal)return false;c.type_line=c.bestowOriginal.type_line;delete c.bestowOriginal;delete c.abilityProfile;c.attachedTo=null;return true;}
  function resetPrototype(c){if(c.prototypeOriginal){Object.assign(c,c.prototypeOriginal);delete c.prototypeOriginal;}}
@@ -13789,6 +13810,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='expireToken'){const c=onField(s,source.id);if(c){if(e.zone==='graveyard')sacrificePermanent(s,c);else leaveField(s,c,e.zone);}continue;}
+   if(e.t==='reconfigure'||e.t==='unreconfigure'){const me=onField(s,source.id),rc=me&&printedReconfigure(me);if(!me||!rc)continue;
+    if(e.t==='unreconfigure'){if(unbestow(me))log(s,me.name+' is unattached; it is a creature again.');continue;}
+    const host=t&&isCreature(t)&&s.players[p].field.includes(t)&&t!==me?t:null;if(!host){log(s,me.name+': no creature to attach to.');continue;}
+    if(!me.bestowOriginal){me.bestowOriginal={type_line:me.type_line};me.abilityProfile={...rc.profile};me.type_line='Artifact — Equipment';}
+    me.attachedTo=host.id;if(s.attackers?.includes?.(me.id))s.attackers=s.attackers.filter(id=>id!==me.id);
+    log(s,me.name+' is attached to '+host.name+'.');continue;}
    if(e.t==='playHidden'||e.t==='hiddenToHand'){const src=onField(s,source.id)||source,x=s.players[p];
     for(const id of src.hidden||[]){const card=s.players.map(y=>y.exile.find(c=>c.id===id)).find(Boolean);if(!card)continue;
      if(e.t==='hiddenToHand'){const y=s.players.find(y=>y.exile.includes(card));y.exile.splice(y.exile.indexOf(card),1);delete card.hiddenAway;s.players[card.owner??p].hand.push(card);log(s,card.name+' is put into its owner’s hand.');}
@@ -16030,10 +16057,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const card of cards)entered(s,p,card,false,null,event,null,true);
   for(const card of cards)if(isOn(s,card))queueEntryComparisons(s,p,card);
  }
+ function soulbondPair(s,p,c){const x=s.players[p];if(!isCreature(c)||c.pairedWith||!x.field.includes(c))return;
+  const open=f=>f!==c&&isCreature(f)&&!(f.pairedWith&&x.field.some(g=>g.id===f.pairedWith.id));
+  const mate=support(c).soulbond?x.field.filter(open).sort((a,b)=>Number(!!support(b).pairBonus)-Number(!!support(a).pairBonus)||pw(b)-pw(a))[0]:x.field.find(f=>open(f)&&support(f).soulbond);
+  if(!mate)return;c.pairedWith={id:mate.id,entry:mate.entrySerial??0};mate.pairedWith={id:c.id,entry:c.entrySerial??0};log(s,c.name+' is paired with '+mate.name+'.');}
  function entered(s,p,c,...rest){
   if(c.flashTimed){if(support(c).flashSac)c.sacAtCleanup=s.turn;delete c.flashTimed;}
   if(isLand(c)&&c.tapped&&s.players[p].field.some(f=>support(f).landsUntapped))c.tapped=false;
   const r=withCause(s,{kind:'enter',p,card:c},()=>enteredBody(s,p,c,...rest));
+  if(isCreature(c)&&(support(c).soulbond||s.players[p].field.some(f=>f!==c&&support(f).soulbond)))soulbondPair(s,p,c);
   if(isLand(c)&&c.tapped&&s.players[p].field.some(f=>support(f).landsUntapped))c.tapped=false;
   return r;
  }
