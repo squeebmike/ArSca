@@ -20769,7 +20769,8 @@ export default {
     // 6-hour trigger.
     // One after the other, not together: each reads a lot of inventory, and
     // running both at once doubles what the Worker holds in memory.
-    if (event?.cron === POKEMON_SYNC_CRON) { await Promise.allSettled([runMonthlyBoxClose(env,monthlyBoxDeps(),new Date(event.scheduledTime||Date.now()))]); await Promise.allSettled([runScheduledPriceChartingServerSync(env)]); await Promise.allSettled([runScheduledPokemonServerSync(env)]); await Promise.allSettled([runScheduledMtgServerSync(env)]); await Promise.allSettled([runScheduledMorningHealth(env)]); await Promise.allSettled([runScheduledFocWeekEmail(env, new Date(event.scheduledTime || Date.now()))]); return; }
+    if (event?.cron === POKEMON_SYNC_CRON) await Promise.allSettled([runMonthlyBoxClose(env,monthlyBoxDeps(),new Date(event.scheduledTime||Date.now()))]);
+    if (event?.cron === POKEMON_SYNC_CRON) { await Promise.allSettled([runScheduledPriceChartingServerSync(env)]); await Promise.allSettled([runScheduledPokemonServerSync(env)]); await Promise.allSettled([runScheduledMtgServerSync(env)]); await Promise.allSettled([runScheduledMorningHealth(env)]); await Promise.allSettled([runScheduledFocWeekEmail(env, new Date(event.scheduledTime || Date.now()))]); return; }
     // Every 10 minutes: Whatnot, and new eBay sales (so a one-of-a-kind item
     // sold on eBay comes off everywhere else within minutes, not hours, even
     // with no dashboard open). Skipped at the 6-hour run's own minute, which
