@@ -5773,4 +5773,58 @@ for(const glimmer of [true,false]){
  E.cast(s,0,fs.id);while(s.stack.length)both(s);
  assert.ok(s.players[1].hand.includes(b));assert.equal(x.field.filter(c=>/^Faerie/.test(c.name)).length,2);
 }
+// Standard batch 14 (2026-12-24).
+// Indestructible and +1/+1 counters equal to damage dealt to it (Strength of Will).
+{
+ const s=table();for(let i=0;i<3;i++)put(s,0,forest);
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const sw=put(s,0,{name:'Strength of Will',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:'Until end of turn, target creature you control gains indestructible and "Whenever this creature is dealt damage, put that many +1/+1 counters on it."'},'hand');
+ E.cast(s,0,sw.id,b.id);while(s.stack.length)both(s);
+ const sh=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{G}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,sh.id,b.id);while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.ok(s.players[0].field.includes(b));assert.equal(b.counters?.['+1/+1'],2);
+}
+// Whenever an opponent searches their library: counter and draw (Wan Shi Tong).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);
+ const w=put(s,1,creature('Wan Shi Tong, Librarian','{X}{U}{U}',1,1,"Flash\nFlying, vigilance\nWhen Wan Shi Tong enters, put X +1/+1 counters on him. Then draw half X cards, rounded down.\nWhenever an opponent searches their library, put a +1/+1 counter on Wan Shi Tong and draw a card.",'Legendary Creature — Bird Spirit'));
+ const sr=put(s,0,{name:'Seek',type_line:'Sorcery',mana_cost:'{G}',oracle_text:'Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'},'hand');
+ const h=y.hand.length;E.cast(s,0,sr.id);for(let k=0;k<8&&(s.stack.length||s.pending||!w.counters);k++){if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+ assert.equal(w.counters?.['+1/+1'],1);assert.equal(y.hand.length,h+1);
+}
+// Standard batch 15 (2026-12-24).
+// Discard two; put up to one discarded land onto the battlefield under your control (Mind Roots).
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,forest);put(s,0,forest);
+ put(s,1,mountain,'hand');put(s,1,mountain,'hand');
+ const mr=put(s,0,{name:'Mind Roots',type_line:'Sorcery',mana_cost:'{G}{G}',oracle_text:'Target player discards two cards. Put up to one land card discarded this way onto the battlefield tapped under your control.'},'hand');
+ E.cast(s,0,mr.id,'player1');while(s.stack.length)both(s);
+ assert.equal(y.hand.length,0);assert.equal(x.field.filter(c=>c.name==='Mountain').length,1);assert.equal(y.graveyard.filter(c=>c.name==='Mountain').length,1);
+}
+// Opponent exiles their creature or planeswalker with the greatest mana value (End of the Hunt).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);
+ const small=put(s,1,creature('Elf','{G}',1,1)),big=put(s,1,creature('Wurm','{5}{G}',6,6));
+ const eh=put(s,0,{name:'End of the Hunt',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:'Target opponent exiles a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control.'},'hand');
+ E.cast(s,0,eh.id,'player1');while(s.stack.length)both(s);
+ assert.ok(y.exile.includes(big));assert.ok(y.field.includes(small));
+}
+// Standard batch 16 (2026-12-24).
+// Opponent's small creature blocks: 1 damage to its controller (Tetsuko Umezawa, Pursuer).
+{
+ const s=table(),y=s.players[1];const tk=put(s,0,creature('Tetsuko Umezawa, Pursuer','{3}{R}',1,3,"Double strike\nWhenever a creature an opponent controls with power or toughness 1 or less blocks, Tetsuko Umezawa deals 1 damage to that creature's controller.",'Legendary Creature — Human Mercenary'));
+ const w=put(s,1,creature('Wall','{1}',0,5));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[tk.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[tk.id]:[w.id]});for(let k=0;k<6&&y.life===20;k++)both(s);assert.equal(y.life,19);
+}
+// Mill two, destroy if mana value <= cards in your graveyard (Quag Feast).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);
+ const a=put(s,1,creature('Bear','{1}{G}',2,2));
+ const qf=put(s,0,{name:'Quag Feast',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:'Choose target creature, planeswalker, or Vehicle. Mill two cards, then destroy the chosen permanent if its mana value is less than or equal to the number of cards in your graveyard.'},'hand');
+ E.cast(s,0,qf.id,a.id);while(s.stack.length)both(s);assert.ok(!y.field.includes(a));
+ const s2=table();put(s2,0,forest);put(s2,0,forest);
+ const big=put(s2,1,{...creature('Wurm','{5}{G}',6,6),cmc:6});
+ const q2=put(s2,0,{...qf,id:undefined},'hand');E.cast(s2,0,q2.id,big.id);while(s2.stack.length)both(s2);assert.ok(s2.players[1].field.includes(big));
+}
 console.log('deck-lab standard batch ok');
