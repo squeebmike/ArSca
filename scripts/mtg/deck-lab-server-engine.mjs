@@ -5701,6 +5701,8 @@ export function createDeckLabServerEngine(){
     extra.minBlockers=num(mm[1]);return false;
    }
    if(/^Creature spells you cast have convoke\.$/.test(l)){extra.grantsCreatureConvoke=true;return false;}
+   // Ironheart, Clever Champion (2026-12-23).
+   if(/^Noncreature spells you cast have improvise\.$/.test(l)){extra.grantsNoncreatureImprovise=true;return false;}
    if(mm=/^Saddle (\d+)$/.exec(l)){extra.saddle=Number(mm[1]);return false;}
    if(mm=/^CARDNAME (saddles Mounts and crews Vehicles|crews Vehicles) as though its power were (\d+) greater\.$/.exec(l)){
     extra.crewPower=Number(mm[2]);if(mm[1].startsWith('saddles'))extra.saddlePower=Number(mm[2]);return false;
@@ -9167,7 +9169,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const cost=flexible?lessGeneric(amount.replace(/\{[WUBRGC](?:\/[WUBRG])?\}/g,'{1}'),0,true):amount;
   const delve=delved(s,p,c,cost);
   const markers=(c.exilePermission?.anyMana&&impulsePlayable(s,c,p)?'{any-type}':'')+(bend?'{waterbend:'+bend+'}':'')+
-   (hasConvoke(s,p,c)?'{convoke}':'')+(prof.improvise?'{improvise}':'')+
+   (hasConvoke(s,p,c)?'{convoke}':'')+(prof.improvise||!isCreature(c)&&!isLand(c)&&s.players[p].field.some(f=>support(f).grantsNoncreatureImprovise)?'{improvise}':'')+
    (prof.isAdventure||c.faceDown?s.players[p]?.field.some(f=>support(f).spendOnly==='powerstone')?'{for:!}':'':
     (prof.adamantColor||s.players[p]?.field.some(f=>support(f).spendOnly)||prof.room&&s.players[p].pool?.some(u=>u.restriction==='room')||s.players[p].pool?.some(u=>u.restriction&&u.restriction!=='room'))?'{for:'+c.id+'}':'');
   return {cost:delve.cost+markers,delve:delve.n};

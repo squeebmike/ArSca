@@ -4945,4 +4945,16 @@ for(const glimmer of [true,false]){
  E.activate(s,0,rr.id,idx);for(let i=0;i<4&&(s.stack.length||s.pending);i++){if(s.pending&&s.pending.ids)E.lookDone(s,0,[g.id]);else both(s);}
  assert.ok(rr.tapped);assert.ok(x.exile.some(c=>c.id===g.id));assert.equal(s.players[1].life,19);
 }
+// Ironheart, Clever Champion: noncreature spells you cast have improvise. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Ironheart, Clever Champion','{4}{U}',3,4,'Improvise\nFlying\nNoncreature spells you cast have improvise.','Legendary Artifact Creature — Human Hero'));
+ const rock=()=>({name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const a=put(s,0,rock()),b=put(s,0,rock());
+ const think=put(s,0,{name:'Think Twice',type_line:'Sorcery',mana_cost:'{2}',oracle_text:'Draw a card.'},'hand');
+ const lib=x.library.length;E.cast(s,0,think.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.library.length,lib-1);assert.ok(a.tapped&&b.tapped);
+ const bear=put(s,0,creature('Bear','{2}',2,2,''),'hand');put(s,0,rock());put(s,0,rock());
+ assert.throws(()=>E.cast(s,0,bear.id));
+}
 console.log('deck-lab standard batch ok');
