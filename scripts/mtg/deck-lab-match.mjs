@@ -411,6 +411,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const n=num(m[1]),discard=num(m[2]);if(n>=discard&&discard>0)return {e:{t:'drawThenDiscard',n,discard}};
   }
   // Avatar's Wrath (2026-12-23): "Choose up to one target creature, then airbend all other creatures."
+  // Goblin Maskmaker (2026-12-23).
+  if(/^face-down spells you cast this turn cost \{1\} less to cast$/i.test(t))return {e:{t:'faceDownDiscount',n:1}};
   if(/^until your next turn, your opponents can['’]t cast spells from anywhere other than their hands$/i.test(t))return {e:{t:'oppHandOnly'}};
   if(/^choose up to one target creature, then airbend all other creatures$/i.test(t))return {target:'creature',optional:true,e:{t:'airbendAll'}};
   if(m=/^airbend (up to one )?(other )?target (.+?)$/i.exec(t)){
@@ -9276,7 +9278,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const alt=opts?.alt==='prototype'?support(c).prototypeCost?.mana_cost:ALT_MANA.includes(opts?.alt)?support(c)[opts.alt]:null;
   const offerCost=opts?.offer&&(s.pending?.card===c.id?s.pending.costOverride:opts.offerCost);
   const blightFee=opts?.kicked?'':support(c).blightFee||'',zoneTax=exileGraveTax(s,p,c,opts)+(opts?.faceDown?0:spellTaxFor(s,p,c));
-  return (opts?.faceDown?'{3}':opts?.offer?offerCost||'':c.plottedTurn!=null?'':c.foretoldTurn!=null?support(c).foretell:opts?.grave==='flashback'?support(c).flashback:opts?.grave==='escape'?support(c).escape.cost:opts?.grave==='beam'?support(c).beam:opts?.grave==='mayhem'?support(c).mayhem:opts?.grave==='harmonize'?support(c).harmonize:opts?.warp?support(c).warp:opts?.sneak?support(c).sneak:opts?.alt==='airbend'?'{2}':opts?.alt==='pitch'||opts?.alt==='freeCast'?'':opts?.alt==='flexPay'?support(c).flexPay.cost||'':alt||costOf(c))+flashExtra+blightFee+(zoneTax?'{'+zoneTax+'}':'')+(wards?'{'+wards+'}':'');
+  return (opts?.faceDown?'{'+Math.max(0,3-(s.players[p]?.faceDownDiscount?.turn===s.turn?s.players[p].faceDownDiscount.n:0))+'}':opts?.offer?offerCost||'':c.plottedTurn!=null?'':c.foretoldTurn!=null?support(c).foretell:opts?.grave==='flashback'?support(c).flashback:opts?.grave==='escape'?support(c).escape.cost:opts?.grave==='beam'?support(c).beam:opts?.grave==='mayhem'?support(c).mayhem:opts?.grave==='harmonize'?support(c).harmonize:opts?.warp?support(c).warp:opts?.sneak?support(c).sneak:opts?.alt==='airbend'?'{2}':opts?.alt==='pitch'||opts?.alt==='freeCast'?'':opts?.alt==='flexPay'?support(c).flexPay.cost||'':alt||costOf(c))+flashExtra+blightFee+(zoneTax?'{'+zoneTax+'}':'')+(wards?'{'+wards+'}':'');
  }
  const sorceryTime=(s,p)=>s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;
  const ownsExiled=(s,p,c)=>s.players[p]?.exile.some(card=>card.id===c.id);
@@ -12379,6 +12381,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   if(e.t==='faceDownDiscount'){const x=s.players[p];if(x.faceDownDiscount?.turn!==s.turn)x.faceDownDiscount={turn:s.turn,n:0};x.faceDownDiscount.n+=e.n;continue;}
    if(e.t==='oppHandOnly'){for(const [i,y] of s.players.entries())if(i!==p)y.handOnlyLock={caster:p,turn:s.turn};log(s,'Until '+(p?'their':'your')+' next turn, opponents can cast spells only from their hands.');continue;}
    if(e.t==='airbendAll'){
     const keep=t?.id;

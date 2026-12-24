@@ -5202,4 +5202,13 @@ for(const glimmer of [true,false]){
  assert.ok(x.exile.includes(wrath));assert.ok(y.handOnlyLock);
  assert.equal(E.canCastNow(s,1,theirs,{alt:'airbend'}),false);
 }
+// Goblin Maskmaker: after it attacks, face-down spells cost {1} less this turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const gob=put(s,0,creature('Goblin Maskmaker','{2}{R}',2,1,'Whenever this creature attacks, face-down spells you cast this turn cost {1} less to cast.','Creature — Goblin'));
+ const hid=put(s,0,creature('Masked Thing','{4}{G}',3,3,'Disguise {2}{G}'),'hand');
+ assert.equal(E.costFor(s,0,hid,null,{faceDown:true}),'{3}');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[gob.id]);while(s.stack.length)both(s);
+ assert.equal(E.costFor(s,0,hid,null,{faceDown:true}),'{2}');
+}
 console.log('deck-lab standard batch ok');
