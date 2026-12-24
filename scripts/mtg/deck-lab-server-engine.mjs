@@ -3648,6 +3648,8 @@ export function createDeckLabServerEngine(){
   {const ut=/^([Cc]reatures you control .+?|[Pp]ut a \+1\/\+1 counter on each creature you control)\. Untap those creatures\.$/.exec(text);
    if(ut){const r=effects(ut[1]+'.');if(r&&!r.target)return {...r,effects:[...r.effects,{t:'untapCreatures'}]};}}
   if(/^Take an extra turn after this one\. At the beginning of that turn['’]s end step, you lose the game\.$/.test(text))return {target:null,effects:[{t:'extraTurn',n:1,doom:true}]};
+  // First Contact (2026-12-24).
+  {const fcm=/^(Mill four cards\. You may put a permanent card from among them into your hand\.) If (?:this spell|CARDNAME) is the first spell you['’]ve cast this game, you gain (\d+) life\.$/.exec(text);if(fcm){const r=effects(fcm[1]);if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'firstSpellGain',n:Number(fcm[2])}]};}}
   // Quag Feast (2026-12-24).
   if(/^Choose target creature, planeswalker, or Vehicle\. Mill two cards, then destroy the chosen permanent if its mana value is less than or equal to the number of cards in your graveyard\.$/.test(text)){const r=effect('destroy target creature, planeswalker, or Vehicle');if(r)return {target:r.target,effects:[{t:'quagFeast'}]};}
   // Mind Roots (2026-12-24).
@@ -10532,7 +10534,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!/\bArtifact\b/.test(types))x.nonartifactTurn=s.turn;
   if(!/\bCreature\b/.test(types)){x.ncTurn===s.turn?x.nc++:(x.ncTurn=s.turn,x.nc=1);}
   if(castMatches('instant-sorcery',c,kicked)){x.isCasts=x.isCastTurn===s.turn?(x.isCasts||0)+1:1;x.isCastTurn=s.turn;}
-  s.spellsThisTurn=(s.spellsThisTurn||0)+1;if(p===s.active)s.activeSpellsThisTurn=(s.activeSpellsThisTurn||0)+1;
+  s.spellsThisTurn=(s.spellsThisTurn||0)+1;if(s.players[p])s.players[p].spellsCastGame=(s.players[p].spellsCastGame||0)+1;if(p===s.active)s.activeSpellsThisTurn=(s.activeSpellsThisTurn||0)+1;
   {const cav=pay.map(id=>x.field.find(f=>f.id===id)).find(f=>f&&/cavern/.test(support(f).spendOnly||'')&&spendOk(f,c));if(cav){c.tempKw=[...(c.tempKw||[]),'uncounterable'];log(s,c.name+' can’t be countered ('+cav.name+').');}}
   if(fromTop){x.library.shift();if(fromTop.once)fromTop.source.topUses={...(fromTop.source.topUses||{}),[fromTop.i]:s.turn};}
   if(beheld)beholdDragon(s,p,beheld);
@@ -13863,6 +13865,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const c of all){if(e.exile){if(isOn(s,c))leaveField(s,c,'exile');}else boostCard(s,p,c,{t:'pump',p:e.p,q:e.q,kw:[]});}continue;}
    if(e.t==='drawOppTapped'){if(tp==null)continue;const n=s.players[tp].field.filter(c=>isCreature(c)&&c.tapped).length;for(let i=0;i<n&&!s.result;i++)draw(s,p);continue;}
    if(e.t==='cantBlockSource'){if(t&&isOn(s,t)){t.tempKw=[...(t.tempKw||[]),'cant-block-vs:'+source.id];}continue;}
+   if(e.t==='firstSpellGain'){if((s.players[p].spellsCastGame||0)===1)gainLife(s,p,e.n);continue;}
    if(e.t==='quagFeast'){mill(s,p,2);if(t&&isOn(s,t)&&Number(t.cmc||0)<=s.players[p].graveyard.length)destroyPermanent(s,t,false);continue;}
    if(e.t==='comeBackWrong'){if(!t||!isOn(s,t))continue;const owner=t.owner??s.players.findIndex(y=>y.field.includes(t));destroyPermanent(s,t,false);
     const g=inGy(s,t.id);if(g&&isCreature(g.c))reanimateCard(s,p,g,{departure:{zone:'graveyard'}});continue;}
