@@ -233,4 +233,57 @@ for(const pay of [true,false]){
  auto(ever);const s=table(),e=put(s,0,ever,'hand');assert.ok(!E.canCastNow(s,0,e));assert.throws(()=>E.cast(s,0,e.id));
 }
 
+// Ripple: a same-named card among the top four may be cast for free; the others go to the bottom.
+{
+ const flame={name:'Surging Flame',type_line:'Instant',mana_cost:'{0}',cmc:2,keywords:['Ripple'],oracle_text:'Surging Flame deals 2 damage to any target.\nRipple 4 (When you cast this spell, you may reveal the top four cards of your library. You may cast spells with the same name as this spell from among those cards without paying their mana costs. Put the rest on the bottom of your library.)'};
+ auto(flame);const s=table(),x=s.players[0],y=s.players[1];
+ const copy=put(s,0,flame,'library');x.library.splice(x.library.indexOf(copy),1);x.library.splice(2,0,copy);
+ const top=x.library.slice(0,4).filter(c=>c!==copy),spell=put(s,0,flame,'hand');
+ E.cast(s,0,spell.id,'player1');while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending?.mode,'castOffer');E.cast(s,0,copy.id,'player1',null,{offer:true});while(s.stack.length)both(s);
+ assert.equal(y.life,16);// the free copy ripples too, so its four cards also go under
+ assert.deepEqual(x.library.slice(-7,-4).map(c=>c.id),top.map(c=>c.id));
+}
+
+// Kicker variants: "instead" on entering, "it deals N to each creature instead", life, returning a creature.
+{
+ const angel={...creature('Desolation Angel','{0}',5,4,'Kicker {W}{W} (You may pay an additional {W}{W} as you cast this spell.)\nFlying\nWhen this creature enters, destroy all lands you control. If it was kicked, destroy all lands instead.','Creature — Angel'),keywords:['Kicker','Flying']};
+ const clasm={name:'Cinderclasm',type_line:'Instant',mana_cost:'{0}',keywords:['Kicker'],oracle_text:'Kicker {R} (You may pay an additional {R} as you cast this spell.)\nCinderclasm deals 1 damage to each creature. If it was kicked, it deals 2 damage to each creature instead.'};
+ const scuta={...creature('Phyrexian Scuta','{0}',3,3,'Kicker—Pay 3 life. (You may pay 3 life in addition to any other costs as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it.','Creature — Phyrexian Zombie'),keywords:['Kicker']};
+ const merfolk={...creature('Arctic Merfolk','{0}',1,1,"Kicker—Return a creature you control to its owner's hand. (You may return a creature you control to its owner's hand in addition to any other costs as you cast this spell.)\nIf this creature was kicked, it enters with a +1/+1 counter on it.",'Creature — Merfolk'),keywords:['Kicker']};
+ for(const c of [angel,clasm,scuta,merfolk])auto(c);
+ for(const kicked of [false,true]){
+  const s=table(),x=s.players[0],y=s.players[1],plains=land('Plains','Plains');put(s,0,plains);put(s,0,plains);const theirs=put(s,1,forest);
+  const a=put(s,0,angel,'hand');E.cast(s,0,a.id,null,null,{kicked});while(s.stack.length)both(s);
+  assert.equal(x.field.filter(E.isLand).length,0);assert.equal(y.field.includes(theirs),!kicked);
+ }
+ for(const kicked of [false,true]){
+  const s=table(),y=s.players[1];put(s,0,mountain);const two=put(s,1,creature('Two','{2}',2,2)),c=put(s,0,clasm,'hand');
+  E.cast(s,0,c.id,null,null,{kicked});both(s);assert.equal(y.field.includes(two),!kicked);
+ }
+ const s=table(),x=s.players[0];const sc=put(s,0,scuta,'hand');E.cast(s,0,sc.id,null,null,{kicked:true});while(s.stack.length)both(s);
+ assert.equal(x.life,17);assert.equal(E.pw(sc),5);
+ const pal=put(s,0,creature('Pal','{1}',1,1)),m=put(s,0,merfolk,'hand');E.cast(s,0,m.id,null,null,{kicked:true,kickSac:pal.id});while(s.stack.length)both(s);
+ assert.ok(x.hand.includes(pal));assert.equal(E.pw(m),2);
+}
+
+// Escalate—Discard a card: one discard per extra mode.
+{
+ const brutal={name:'Collective Brutality',type_line:'Sorcery',mana_cost:'{0}',keywords:['Escalate'],oracle_text:'Escalate—Discard a card. (Pay this cost for each mode chosen beyond the first.)\nChoose one or more —\n• Target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card.\n• Target creature gets -2/-2 until end of turn.\n• Target opponent loses 2 life and you gain 2 life.'};
+ auto(brutal);const s=table(),x=s.players[0],y=s.players[1],bear=put(s,1,creature('Bear','{2}',2,2)),c=put(s,0,brutal,'hand');
+ assert.throws(()=>E.cast(s,0,c.id,[bear.id,'player1'],null,{mode:[1,2]}),/Discard a card/);
+ const junk=put(s,0,forest,'hand');E.cast(s,0,c.id,[bear.id,'player1'],null,{mode:[1,2]});both(s);
+ assert.ok(x.graveyard.includes(junk));assert.ok(!y.field.includes(bear));assert.equal(y.life,18);assert.equal(x.life,22);
+}
+
+// Gravestorm: a copy for each permanent put into a graveyard from the battlefield this turn.
+{
+ const bodies={name:'Follow the Bodies',type_line:'Sorcery',mana_cost:'{0}',keywords:['Gravestorm','Investigate'],oracle_text:'Gravestorm (When you cast this spell, copy it for each permanent put into a graveyard from the battlefield this turn.)\nInvestigate.'};
+ auto(bodies);const s=table(),x=s.players[0];
+ const wrath=put(s,0,{name:'Wipe',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all creatures.'},'hand');
+ put(s,1,creature('A','{1}',1,1));put(s,0,creature('B','{1}',1,1));E.cast(s,0,wrath.id);both(s);
+ const c=put(s,0,bodies,'hand');E.cast(s,0,c.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(f=>f.name==='Clue').length,3);
+}
+
 console.log('deck-lab lane keywords ok');
