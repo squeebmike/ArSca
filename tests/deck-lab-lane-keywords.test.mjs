@@ -358,4 +358,56 @@ for(const pay of [true,false]){
  assert.ok(snakes()>=6,'upkeep copy makes more snakes: '+snakes());
 }
 
+// Two landcyclings on one line: either land type can be found.
+{
+ const zombies={...creature('Jhessian Zombies','{4}{U}{B}',2,4,'Fear\nIslandcycling {2}, swampcycling {2} ({2}, Discard this card: Search your library for an Island or Swamp card, reveal it, put it into your hand, then shuffle.)','Creature — Zombie'),keywords:['Fear','Islandcycling','Swampcycling']};
+ auto(zombies);
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);x.library=[land('Swamp','Swamp'),...x.library];
+ const c=put(s,0,zombies,'hand');E.cycle(s,0,c.id);while(s.stack.length)both(s);
+ if(s.pending)E.lookDone(s,0,s.pending.ids.filter(id=>x.library.find(k=>k.id===id)?.name==='Swamp').slice(0,1));
+ assert.ok(x.hand.some(k=>k.name==='Swamp'));assert.ok(x.graveyard.includes(c));
+}
+
+// Flashback—Tap three untapped white creatures you control.
+{
+ const screech={name:'Battle Screech',type_line:'Sorcery',mana_cost:'{2}{W}{W}',oracle_text:'Create two 1/1 white Bird creature tokens with flying.\nFlashback—Tap three untapped white creatures you control. (You may cast this card from your graveyard for its flashback cost. Then exile it.)'};
+ auto(screech);
+ const s=table(),x=s.players[0],w=()=>put(s,0,{...creature('Knight','{W}',2,2),colors:['W']});
+ const a=w(),b=w(),g=put(s,0,{...creature('Elf','{G}',1,1),colors:['G']}),c=put(s,0,screech,'graveyard');
+ assert.throws(()=>E.cast(s,0,c.id,null,null,{flashback:true,extra:[a.id,b.id,g.id]}),/untapped creatures/);
+ const d=w();E.cast(s,0,c.id,null,null,{flashback:true,extra:[a.id,b.id,d.id]});both(s);
+ assert.equal(x.field.filter(f=>/Bird/.test(f.name)).length,2);assert.ok(a.tapped&&b.tapped&&d.tapped&&!g.tapped);assert.ok(x.exile.includes(c));
+}
+
+// Cumulative upkeep—Sacrifice a land.
+{
+ const s=table(),x=s.players[0];
+ const kraken=put(s,0,{...creature('Polar Kraken','{8}{U}{U}{U}',11,11,'This creature enters tapped.\nCumulative upkeep—Sacrifice a land.','Creature — Kraken'),keywords:['Cumulative upkeep']});
+ auto(kraken);put(s,0,forest);put(s,0,forest);
+ const upkeep=()=>{s.phase='end';both(s);s.phase='end';both(s);both(s);};
+ upkeep();E.lookDone(s,0,['pay']);while(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));assert.equal(x.field.filter(E.isLand).length,1);
+ upkeep();assert.ok(x.graveyard.includes(kraken),'two lands needed, only one left');
+}
+
+// Ward—Pay life equal to its power.
+{
+ const s=table();put(s,0,mountain);
+ const fg=put(s,1,{...creature('Phyrexian Fleshgorger','{7}',7,5,"Prototype {1}{B}{B} — 3/3\nMenace, lifelink\nWard—Pay life equal to Phyrexian Fleshgorger's power.",'Artifact Creature — Phyrexian Wurm'),keywords:['Prototype','Menace','Lifelink','Ward']});
+ auto(fg);const b=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,b.id,fg.id);assert.equal(s.players[0].life,13);
+}
+
+// Multikicker: each kick is paid like X.
+{
+ const wolf={...creature('Wolfbriar Elemental','{2}{G}{G}',4,4,'Multikicker {G} (You may pay an additional {G} any number of times as you cast this spell.)\nWhen this creature enters, create a 2/2 green Wolf creature token for each time it was kicked.','Creature — Elemental'),keywords:['Multikicker']};
+ const quag={...creature('Quag Vampires','{0}',1,1,'Multikicker {1}{B} (You may pay an additional {1}{B} any number of times as you cast this spell.)\nSwampwalk\nThis creature enters with a +1/+1 counter on it for each time it was kicked.','Creature — Vampire Rogue'),keywords:['Multikicker','Swampwalk']};
+ auto(wolf);auto(quag);
+ const s=table(),x=s.players[0];
+ assert.equal(E.costFor(s,0,put(s,0,wolf,'library'),null,{x:2}),'{2}{G}{G}{G}{G}');
+ for(let i=0;i<6;i++)put(s,0,forest);const w=put(s,0,wolf,'hand');E.cast(s,0,w.id,null,null,{x:2});while(s.stack.length)both(s);
+ assert.equal(x.field.filter(f=>/Wolf/.test(f.name)&&f.token).length,2);
+ const s2=table();for(let i=0;i<4;i++)put(s2,0,land('Swamp','Swamp'));const q=put(s2,0,quag,'hand');E.cast(s2,0,q.id,null,null,{x:2});while(s2.stack.length)both(s2);
+ assert.equal(E.pw(q),3);
+}
+
 console.log('deck-lab lane keywords ok');
