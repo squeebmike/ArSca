@@ -6737,6 +6737,125 @@ for(const big of [false,true]){
  const turn=s.turn;for(let i=0;i<80&&s.turn===turn;i++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(E.pw(eh),3);assert.ok(x.field.includes(eh));
 }
+// Spells lane batch 5 (2026-12-24).
+// Milled creature cards enter with haste and return to hand at the end step (Random Encounter).
+{
+ const s=table(),x=s.players[0];x.library=[];const cs=[1,2,3,4].map(i=>put(s,0,creature('Mill '+i,'{1}',1,1),'library'));
+ const re=put(s,0,{name:'Random Encounter',type_line:'Sorcery',mana_cost:'{0}',keywords:['Flashback','Mill'],oracle_text:'Shuffle your library, then mill four cards. Put each creature card milled this way onto the battlefield. They gain haste. At the beginning of the next end step, return those creatures to their owner\'s hand.\nFlashback {6}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)'},'hand');
+ auto(re);E.cast(s,0,re.id);both(s);
+ assert.ok(cs.every(c=>x.field.includes(c)));assert.ok(E.has(cs[0],'haste'));
+ toEndStep(s);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.ok(cs.every(c=>x.hand.includes(c)));
+}
+// Empower Jace by the number of creatures exiled (Overwrite the Multiverse).
+{
+ const s=table(),x=s.players[0];put(s,0,creature('Mine','{1}',1,1));put(s,1,creature('Theirs','{1}',1,1));put(s,1,creature('Theirs 2','{1}',1,1));
+ const ow=put(s,0,{name:'Overwrite the Multiverse',type_line:'Sorcery',mana_cost:'{0}',keywords:['Surveil','Empower Jace'],oracle_text:'Exile all creatures. Empower Jace X, where X is the number of creatures exiled this way. (Put that many loyalty counters on a Jace token you control. If you don\'t control one, first create a blue Jace planeswalker token with "[−1]: Surveil 1" and "[−3]: Draw a card.")'},'hand');
+ auto(ow);E.cast(s,0,ow.id);both(s);
+ const jace=x.field.find(c=>c.name==='Jace');assert.equal(jace?.counters?.loyalty,3);
+}
+// Creatures swap with creature cards from hand (Worlds Within Worlds).
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('On Field','{1}',1,1)),b=put(s,0,creature('In Hand','{1}',2,2),'hand');
+ const ww=put(s,0,{name:'Worlds Within Worlds',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Exile all creatures. Each player may put any number of creature cards from their hand onto the battlefield. Then put all cards exiled this way into their owners\' hands. Exile Worlds Within Worlds.'},'hand');
+ auto(ww);E.cast(s,0,ww.id);both(s);
+ assert.ok(x.field.includes(b));assert.ok(x.hand.includes(a));assert.ok(x.exile.includes(ww));
+}
+// Exile a permanent and every card with its name; the player draws for the cards from hand (The End).
+{
+ const s=table(),y=s.players[1];const foe=put(s,1,creature('Foe','{2}',2,2));const h=put(s,1,creature('Foe','{2}',2,2),'hand'),g=put(s,1,creature('Foe','{2}',2,2),'graveyard'),l=put(s,1,creature('Foe','{2}',2,2),'library');
+ const te=put(s,0,{name:'The End',type_line:'Instant',mana_cost:'{0}',oracle_text:'This spell costs {2} less to cast if your life total is 5 or less.\nExile target creature or planeswalker. Search its controller\'s graveyard, hand, and library for any number of cards with the same name as that permanent and exile them. That player shuffles, then draws a card for each card exiled from their hand this way.'},'hand');
+ auto(te);const hand=y.hand.length;E.cast(s,0,te.id,foe.id);both(s);
+ assert.ok([foe,h,g,l].every(c=>y.exile.includes(c)));assert.equal(y.hand.length,hand);
+}
+// With evidence collected, also exile a name from an opponent's graveyard (Deadly Cover-Up).
+{
+ const s=table(),y=s.players[1];const ev=put(s,0,{...creature('Evidence','{6}',1,1),cmc:6},'graveyard');const foe=put(s,1,creature('Foe','{2}',2,2));
+ const j1=put(s,1,{name:'Junk',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard'),j2=put(s,1,{name:'Junk',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'hand');
+ const dc=put(s,0,{name:'Deadly Cover-Up',type_line:'Sorcery',mana_cost:'{0}',keywords:['Collect evidence'],oracle_text:'As an additional cost to cast this spell, you may collect evidence 6.\nDestroy all creatures. If evidence was collected, exile a card from an opponent\'s graveyard. Then search its owner\'s graveyard, hand, and library for any number of cards with that name and exile them. That player shuffles, then draws a card for each card exiled from their hand this way.'},'hand');
+ auto(dc);E.cast(s,0,dc.id,null,null,{kicked:true,evidence:[ev.id]});for(let k=0;k<3&&s.pending;k++)E.lookDone(s,0,s.pending.ids.slice(0,1));both(s);
+ assert.ok(!y.field.includes(foe));assert.ok(y.exile.includes(j1)&&y.exile.includes(j2));
+}
+// Each owner may play their exiled card until the end of their next turn (Suspend Aggression).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const foe=put(s,1,creature('Foe','{2}',2,2));const top=x.library[0];
+ const sa=put(s,0,{name:'Suspend Aggression',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target nonland permanent and the top card of your library. For each of those cards, its owner may play it until the end of their next turn.'},'hand');
+ auto(sa);E.cast(s,0,sa.id,foe.id);both(s);
+ assert.ok(y.exile.includes(foe));assert.equal(foe.exilePermission?.seat,1);assert.ok(x.exile.includes(top));assert.equal(top.exilePermission?.seat,0);
+}
+// A noncreature artifact card returns as a 3/3 flier (Brilliance Unleashed).
+{
+ const s=table(),x=s.players[0];const art=put(s,0,{name:'Gizmo',type_line:'Artifact',mana_cost:'{2}',oracle_text:''},'graveyard');
+ const bu=put(s,0,{name:'Brilliance Unleashed',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose one or both —\n• Brilliance Unleashed deals 5 damage to target creature.\n• Choose target artifact card in your graveyard. Return it to the battlefield if it\'s an artifact creature card. Otherwise, return it to the battlefield and it\'s a 3/3 Robot artifact creature with flying.'},'hand');
+ auto(bu);E.cast(s,0,bu.id,art.id,null,{mode:1});both(s);
+ assert.ok(x.field.includes(art));assert.ok(E.isCreature(art));assert.equal(E.pw(art),3);assert.ok(E.has(art,'flying'));
+}
+// Mounts and Vehicles return, then are sacrificed at the end step (Push the Limit).
+{
+ const s=table(),x=s.players[0];const v=put(s,0,{name:'Cart',type_line:'Artifact — Vehicle',mana_cost:'{2}',power:'3',toughness:'3',oracle_text:'Crew 1'},'graveyard'),m=put(s,0,creature('Steed','{2}',2,2,'','Creature — Horse Mount'),'graveyard');
+ const pl=put(s,0,{name:'Push the Limit',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return all Mount and Vehicle cards from your graveyard to the battlefield. Sacrifice them at the beginning of the next end step.\nVehicles you control become artifact creatures until end of turn. Creatures you control gain haste until end of turn.'},'hand');
+ auto(pl);E.cast(s,0,pl.id);both(s);
+ assert.ok(x.field.includes(v)&&x.field.includes(m));assert.ok(E.isCreature(v));assert.ok(E.has(m,'haste'));
+ toEndStep(s);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.ok(x.graveyard.includes(v)&&x.graveyard.includes(m));
+}
+// Reveal one card per differently named land; permanents enter tapped (Branching Timeline).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,mountain);put(s,0,forest);x.library=[];
+ const c1=put(s,0,creature('Revealed','{1}',1,1),'library'),sp=put(s,0,{name:'Sorc',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'library'),c3=put(s,0,creature('Unrevealed','{1}',1,1),'library');
+ const bt=put(s,0,{name:'Branching Timeline',type_line:'Sorcery',mana_cost:'{0}',keywords:['Strange new worlds'],oracle_text:'Strange new worlds — Reveal the top X cards of your library, where X is the number of differently named lands you control. Put all permanent cards revealed this way onto the battlefield tapped and the rest on the bottom of your library in a random order.'},'hand');
+ auto(bt);E.cast(s,0,bt.id);both(s);
+ assert.ok(x.field.includes(c1)&&c1.tapped);assert.deepEqual(x.library.map(c=>c.id),[c3.id,sp.id]);
+}
+// Permanent cards with mana value X or less enter; the rest go to the graveyard (Genesis Wave).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<2;i++)put(s,0,forest);x.library=[];
+ const small=put(s,0,creature('Small','{2}',2,2),'library'),big=put(s,0,{...creature('Big','{3}',3,3),cmc:3},'library'),sp=put(s,0,{name:'Sorc',type_line:'Sorcery',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'library');
+ const gw=put(s,0,{name:'Genesis Wave',type_line:'Sorcery',mana_cost:'{X}',cmc:0,oracle_text:'Reveal the top X cards of your library. You may put any number of permanent cards with mana value X or less from among them onto the battlefield. Then put all cards revealed this way that weren\'t put onto the battlefield into your graveyard.'},'hand');
+ auto(gw);E.cast(s,0,gw.id,null,null,{x:2});both(s);
+ assert.ok(x.field.includes(small));assert.ok(x.graveyard.includes(big));assert.ok(x.library.includes(sp));
+}
+// X damage and up to X lands from hand and graveyard (Worldsoul's Rage).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<2;i++)put(s,0,forest);
+ const lh=put(s,0,mountain,'hand'),lg=put(s,0,mountain,'graveyard');
+ const wr=put(s,0,{name:'Worldsoul\'s Rage',type_line:'Sorcery',mana_cost:'{X}',cmc:0,oracle_text:'Worldsoul\'s Rage deals X damage to any target. Put up to X land cards from your hand and/or graveyard onto the battlefield tapped.'},'hand');
+ auto(wr);const life=y.life;E.cast(s,0,wr.id,'player1',null,{x:2});both(s);
+ assert.equal(y.life,life-2);assert.ok(x.field.includes(lh)&&lh.tapped&&x.field.includes(lg));
+}
+// Keep creatures with total power 4 or less, sacrifice the rest (Destined Confrontation).
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Three','{3}',3,3)),b=put(s,0,creature('Two','{2}',2,2)),c=put(s,0,creature('One','{1}',1,1));
+ const dc=put(s,0,{name:'Destined Confrontation',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control.'},'hand');
+ auto(dc);E.cast(s,0,dc.id);both(s);
+ assert.ok(x.field.includes(a)&&x.field.includes(c));assert.ok(!x.field.includes(b));
+}
+// Five copies fetch a Sphinx (Sphinx's Approach).
+{
+ const s=table(),x=s.players[0];const text='Draw two cards. Then you may exile this spell and four cards named Sphinx\'s Approach from your graveyard. If you do, search your library for a Sphinx creature card, put it onto the battlefield, then shuffle.\nA deck can have any number of cards named Sphinx\'s Approach.';
+ const card={name:'Sphinx\'s Approach',type_line:'Instant',mana_cost:'{0}',oracle_text:text};for(let i=0;i<4;i++)put(s,0,card,'graveyard');
+ const sph=put(s,0,creature('Big Sphinx','{5}',5,5,'Flying','Creature — Sphinx'),'library');
+ const sa=put(s,0,card,'hand');auto(sa);E.cast(s,0,sa.id);both(s);for(let k=0;k<3&&s.pending;k++)E.lookDone(s,0,s.pending.ids.filter(id=>id===sph.id));
+ assert.ok(x.field.includes(sph));assert.ok(x.exile.includes(sa));assert.equal(x.exile.filter(c=>c.name==='Sphinx\'s Approach').length,5);
+}
+// X of 10 or more shuffles the graveyard back first (Finale of Revelation).
+{
+ const s=table(),x=s.players[0];const text='Draw X cards. If X is 10 or more, instead shuffle your graveyard into your library, draw X cards, untap up to five lands, and you have no maximum hand size for the rest of the game.\nExile Finale of Revelation.';
+ for(let i=0;i<10;i++)put(s,0,forest);const g=put(s,0,creature('Gone','{1}',1,1),'graveyard');
+ const fr=put(s,0,{name:'Finale of Revelation',type_line:'Sorcery',mana_cost:'{X}',cmc:0,oracle_text:text},'hand');
+ auto(fr);E.cast(s,0,fr.id,null,null,{x:10});both(s);for(let k=0;k<3&&s.pending;k++)E.lookDone(s,0,s.pending.ids.slice(0,5));
+ assert.equal(x.hand.length,10);assert.ok(!x.graveyard.includes(g));assert.ok(x.exile.includes(fr));
+ const s2=table(),x2=s2.players[0];put(s2,0,forest);const f2=put(s2,0,{name:'Finale of Revelation',type_line:'Sorcery',mana_cost:'{X}',cmc:0,oracle_text:text},'hand');
+ E.cast(s2,0,f2.id,null,null,{x:1});both(s2);assert.equal(x2.hand.length,1);
+}
+// Returns from the graveyard when your creatures deal combat damage (Killian's Confidence).
+{
+ const s=table(),x=s.players[0];const kc=put(s,0,{name:'Killian\'s Confidence',type_line:'Sorcery',mana_cost:'{W/B}',oracle_text:'Target creature gets +1/+1 until end of turn. Draw a card.\nWhenever one or more creatures you control deal combat damage to a player, you may pay {W/B}. If you do, return this card from your graveyard to your hand.'},'graveyard');
+ auto(kc);put(s,0,{...forest,name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});const att=put(s,0,creature('Attacker','{1}',2,2));
+ s.phase='attack';E.attack(s,0,[att.id]);
+ for(let k=0;k<8&&!x.hand.includes(kc);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ assert.ok(x.hand.includes(kc));
+}
 // Standard batch 31 (2026-12-24).
 // Each nonland permanent you control is all colors (Leyline of the Guildpact); legend rule exception for one creature type (Spider-Verse rule).
 {
