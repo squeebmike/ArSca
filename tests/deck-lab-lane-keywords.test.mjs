@@ -705,4 +705,62 @@ for(const pay of [true,false]){
  assert.ok(x.field.some(f=>f.token&&/Robot|Villain/.test(f.name+' '+f.type_line)));
 }
 
+// Snow/nonbasic/legendary landwalk, Escalate by tapping, artifact landcycling, Transfigure, Modular—Sunburst, buyback discount, Demonstrate.
+{
+ const dryad={...creature('Dryad Sophisticate','{1}{G}',2,1,'Nonbasic landwalk','Creature — Dryad'),keywords:['Nonbasic landwalk']};
+ auto(dryad);
+ const s=table();const d=put(s,0,dryad);const wall=put(s,1,creature('Wall','{1}',0,6));
+ put(s,1,{name:'Fancy Land',type_line:'Land',oracle_text:'{T}: Add {C}.'});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[d.id]);while(s.phase!=='block')both(s);
+ assert.throws(()=>E.block(s,1,{[d.id]:[wall.id]}));
+}
+{
+ const effort={name:'Collective Effort',type_line:'Sorcery',mana_cost:'{0}',keywords:['Escalate'],oracle_text:'Escalate—Tap an untapped creature you control. (Pay this cost for each mode chosen beyond the first.)\nChoose one or more —\n• Destroy target creature with power 4 or greater.\n• Destroy target enchantment.\n• Put a +1/+1 counter on each creature target player controls.'};
+ auto(effort);
+ const s=table(),x=s.players[0];const ench=put(s,1,{name:'Glow',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''});
+ const e=put(s,0,effort,'hand');assert.throws(()=>E.cast(s,0,e.id,[ench.id,'player0'],null,{mode:[1,2]}),/Tap an untapped creature/);
+ const a=put(s,0,creature('Helper','{1}',1,1));E.cast(s,0,e.id,[ench.id,'player0'],null,{mode:[1,2]});assert.ok(a.tapped);both(s);
+ assert.ok(!s.players[1].field.includes(ench));assert.equal(a.counters?.['+1/+1'],1);
+}
+{
+ const comp={...creature("Sojourner's Companion",'{7}',4,4,'Affinity for artifacts\nArtifact landcycling {2}','Artifact Creature — Salamander'),keywords:['Affinity','Artifact landcycling']};
+ auto(comp);
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);x.library.unshift({...E.clone(forest),id:'lc-forest'},{name:'Vault of Whispers',type_line:'Artifact Land',oracle_text:'{T}: Add {B}.',id:'lc-vault'});
+ const c=put(s,0,comp,'hand');E.cycle(s,0,c.id);let g=0;while((s.stack.length||s.pending)&&g++<10){if(s.pending)E.lookDone(s,0,s.pending.ids.filter(i=>i==='lc-vault'));else both(s);}
+ assert.ok(x.hand.some(h=>h.id==='lc-vault'));assert.ok(!x.hand.some(h=>h.id==='lc-forest'));
+}
+{
+ const flesh={...creature('Fleshwrither','{2}{B}{B}',3,3,'Transfigure {1}{B}{B} ({1}{B}{B}, Sacrifice this creature: Search your library for a creature card with the same mana value as this creature, put that card onto the battlefield, then shuffle. Transfigure only as a sorcery.)','Creature — Horror'),keywords:['Transfigure'],cmc:4};
+ auto(flesh);
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ x.library.unshift({...E.clone(creature('Four Drop','{4}',4,4)),cmc:4,id:'tf-4'},{...E.clone(creature('Three Drop','{3}',3,3)),cmc:3,id:'tf-3'});
+ const f=put(s,0,flesh);E.activate(s,0,f.id,0);let g=0;while((s.stack.length||s.pending)&&g++<10){if(s.pending)E.lookDone(s,0,s.pending.ids.filter(i=>i==='tf-4'));else both(s);}
+ assert.ok(!x.field.includes(f));assert.ok(x.field.some(c=>c.id==='tf-4'));assert.ok(!x.field.some(c=>c.id==='tf-3'));
+}
+{
+ const crystal={name:'Memory Crystal',type_line:'Artifact',mana_cost:'{3}',oracle_text:'Buyback costs cost {2} less.'};
+ const bolt={name:'Searing Touch',type_line:'Instant',mana_cost:'{R}',keywords:['Buyback'],oracle_text:'Buyback {4}\nSearing Touch deals 1 damage to any target.'};
+ auto(crystal);auto(bolt);
+ const s=table();const b=put(s,0,bolt,'hand');const before=E.costFor(s,0,b,'player1',{buyback:true});put(s,0,crystal);
+ assert.equal(before,'{R}{4}');assert.equal(E.costFor(s,0,b,'player1',{buyback:true}),'{R}{2}');
+}
+{
+ const rep={name:'Replication Technique',type_line:'Sorcery',mana_cost:'{0}',keywords:['Demonstrate'],oracle_text:'Demonstrate (When you cast this spell, you may copy it. If you do, choose an opponent to also copy it. Players may choose new targets for their copies.)\nCreate a token that\'s a copy of target permanent you control.'};
+ auto(rep);
+ const s=table(),x=s.players[0],y=s.players[1];const bear=put(s,0,creature('Bear','{2}',2,2)),ogre=put(s,1,creature('Ogre','{3}',3,3));
+ const r=put(s,0,rep,'hand');E.cast(s,0,r.id,bear.id);let g=0;
+ while((s.stack.length||s.pending)&&g++<20){if(s.pending){const P=s.pending;if(P.choice?.t==='demonstrate')E.lookDone(s,0,['copy']);else if(P.kind==='target')E.targetDone(s,P.controller??0,P.controller===1?ogre.id:bear.id);else E.lookDone(s,P.controller??0,P.ids.slice(0,1));}else both(s);}
+ assert.equal(x.field.filter(f=>f.name==='Bear').length,3,'original plus my copy');assert.equal(y.field.filter(f=>f.name==='Ogre').length,2,'the opponent\'s copy');
+}
+
+// Cumulative upkeep—Have an opponent create a 1/1 token; "Trample; rampage 1".
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const war=put(s,0,{...creature("Varchild's War-Riders",'{1}{R}',3,4,"Cumulative upkeep—Have an opponent create a 1/1 red Survivor creature token.\nTrample; rampage 1",'Creature — Human Warrior'),keywords:['Cumulative upkeep','Trample','Rampage']});
+ auto(war);assert.ok(E.has(war,'trample'));assert.deepEqual(E.support(war).rampage,[1]);
+ const upkeep=()=>{s.phase='end';both(s);s.phase='end';both(s);both(s);};
+ upkeep();E.lookDone(s,0,['pay']);upkeep();E.lookDone(s,0,['pay']);
+ assert.equal(y.field.filter(f=>/^Survivor/.test(f.name)).length,3);assert.ok(x.field.includes(war));
+}
+
 console.log('deck-lab lane keywords ok');
