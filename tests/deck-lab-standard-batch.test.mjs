@@ -5937,4 +5937,100 @@ for(const glimmer of [true,false]){
  E.cast(s,0,kill.id,v.id);while(s.stack.length)both(s);
  const back=x.field.find(c=>c.name==='Goon');assert.ok(back);assert.equal(back.counters.finality,1);assert.ok(back.permSubtypes.includes('Hero'));
 }
+// Creatures lane batch 1 (2026-12-24).
+// Deep-Cavern Bat: a nonland card is exiled from the opponent's hand until the Bat leaves, then returns to that hand.
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);
+ const bat=put(s,0,creature('Deep-Cavern Bat','{2}',1,1,'Flying, lifelink\nWhen this creature enters, look at target opponent\'s hand. You may exile a nonland card from it until this creature leaves the battlefield.','Creature — Bat'),'hand');
+ auto(bat);const bolt=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Shock deals 2 damage to any target.'},'hand');put(s,1,forest,'hand');
+ E.cast(s,0,bat.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending?.mode==='revealHand'){assert.deepEqual(s.pending.ids,[bolt.id]);E.lookDone(s,0,[bolt.id]);}else both(s);}
+ assert.ok(y.exile.includes(bolt));assert.ok(!y.hand.includes(bolt));
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,bat.id);while(s.stack.length)both(s);
+ assert.ok(y.hand.includes(bolt));assert.ok(!y.exile.includes(bolt));
+}
+// Glamer Gifter: up to one other creature has base 4/4 and every creature type until end of turn.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const gg=put(s,0,creature('Glamer Gifter','{2}',1,2,'Flash\nFlying\nWhen this creature enters, choose up to one other target creature. Until end of turn, that creature has base power and toughness 4/4 and gains all creature types.','Creature — Faerie Wizard'),'hand');
+ auto(gg);E.cast(s,0,gg.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else both(s);}
+ assert.equal(E.pw(bear),4);assert.equal(E.tg(bear),4);assert.ok(E.has(bear,'changeling'));
+}
+// Charging Hooligan: +1/+0 for each attacker, trample only when a Rat attacks.
+for(const rat of [false,true]){
+ const s=table();
+ const ch=put(s,0,creature('Charging Hooligan','{3}{R}',3,3,'Whenever this creature attacks, it gets +1/+0 until end of turn for each attacking creature. If a Rat is attacking, this creature gains trample until end of turn.','Creature — Human Peasant'));
+ auto(ch);const mate=put(s,0,creature(rat?'Rat':'Bear','{1}',1,1,'',rat?'Creature — Rat':'Creature — Bear'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[ch.id,mate.id]);while(s.stack.length)both(s);
+ assert.equal(E.pw(ch),5);assert.equal(E.has(ch,'trample'),rat);
+}
+// Faller's Faithful: destroy up to one other creature; its controller draws two only if it wasn't damaged this turn.
+for(const hurt of [false,true]){
+ const s=table(),y=s.players[1];for(let i=0;i<3;i++)put(s,0,forest);
+ const foe=put(s,1,creature('Ogre','{3}',3,3,'','Creature — Ogre'));if(hurt){foe.damage=1;foe.damagedTurn=s.turn;}
+ const ff=put(s,0,creature("Faller's Faithful",'{3}',3,1,'When this creature enters, destroy up to one other target creature. If that creature wasn\'t dealt damage this turn, its controller draws two cards.','Creature — Human Wizard'),'hand');
+ auto(ff);const hand=y.hand.length;E.cast(s,0,ff.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ assert.ok(!y.field.includes(foe));assert.equal(y.hand.length,hand+(hurt?0:2));
+}
+// Foggy Swamp Spirit Keeper: second draw makes a Spirit that can't block or be blocked by non-Spirits.
+{
+ const s=table(),x=s.players[0];
+ const keeper=put(s,0,creature('Foggy Swamp Spirit Keeper','{1}{U}{B}',2,4,'Lifelink\nWhenever you draw your second card each turn, create a 1/1 colorless Spirit creature token with "This token can\'t block or be blocked by non-Spirit creatures."','Creature — Human Druid Ally'));
+ auto(keeper);const spell=put(s,0,{name:'Divination',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw two cards.'},'hand');
+ E.cast(s,0,spell.id);while(s.stack.length)both(s);
+ const spirit=x.field.find(c=>c.token&&/Spirit/.test(c.type_line));assert.ok(spirit);
+ const bear=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear')),ghost=put(s,1,creature('Ghost','{1}{W}',1,1,'','Creature — Spirit'));
+ assert.equal(E.canBlock(bear,spirit),false);assert.equal(E.canBlock(ghost,spirit),true);
+ assert.equal(E.canBlock(spirit,bear),false);assert.equal(E.canBlock(spirit,ghost),true);
+}
+// Soul-Shackled Zombie: exile up to two cards from one graveyard; drain 2 only if a creature card was among them.
+for(const withCreature of [false,true]){
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++)put(s,0,forest);
+ const a=put(s,1,withCreature?creature('Dead Bear','{1}{G}',2,2):{name:'Old Spell',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ const b=put(s,1,{name:'Spent Spell',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ const z=put(s,0,creature('Soul-Shackled Zombie','{4}',4,2,'When this creature enters, exile up to two target cards from a single graveyard. If at least one creature card was exiled this way, each opponent loses 2 life and you gain 2 life.','Creature — Zombie'),'hand');
+ auto(z);E.cast(s,0,z.id);let pick=0;for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,[a.id,b.id][pick++]);else both(s);}
+ assert.ok(y.exile.includes(a));assert.equal(y.life,withCreature?18:20);assert.equal(x.life,withCreature?22:20);
+}
+// The Wandering Minstrel: the five-Town token is all five colors.
+{
+ const s=table(),x=s.players[0];
+ const wm=put(s,0,creature('The Wandering Minstrel','{G}{U}',1,3,"Lands you control enter untapped.\nThe Minstrel's Ballad — At the beginning of combat on your turn, if you control five or more Towns, create a 2/2 Elemental creature token that's all colors.",'Legendary Creature — Human Bard'));
+ auto(wm);for(let i=0;i<5;i++)put(s,0,{name:'Town',type_line:'Land — Town',mana_cost:'',oracle_text:'{T}: Add {C}.'});
+ while(s.phase!=='attack'&&!x.field.some(c=>c.token))both(s);while(s.stack.length)both(s);
+ const el=x.field.find(c=>c.token);assert.ok(el);assert.equal(E.pw(el),2);assert.equal(el.token_color,'white blue black red green');
+}
+// Converge enters triggers: Transcendent Archaic loots by colors spent; Sundering Archaic exiles by colors spent.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,mountain);put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:''});for(let i=0;i<4;i++)put(s,0,forest);
+ for(let i=0;i<3;i++)put(s,0,{name:'Card'+i,type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'hand');
+ const ta=put(s,0,{...creature('Transcendent Archaic','{7}',6,6,'Vigilance\nConverge — When this creature enters, you may draw X cards, where X is the number of colors of mana spent to cast this spell. If you draw one or more cards this way, discard two cards.','Creature — Avatar'),cmc:7},'hand');
+ auto(ta);E.cast(s,0,ta.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='discard')E.lookDone(s,0,s.pending.ids.slice(0,2));else both(s);}
+ assert.equal(ta.colorsSpent,3);assert.equal(x.hand.length,4);
+}
+for(const mv of [2,5]){
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,mountain);put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:''});for(let i=0;i<3;i++)put(s,0,forest);
+ const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{'+mv+'}',cmc:mv,oracle_text:''});
+ const sa=put(s,0,{...creature('Sundering Archaic','{6}',3,3,'Converge — When this creature enters, exile target nonland permanent an opponent controls with mana value less than or equal to the number of colors of mana spent to cast this creature.\n{2}: Put target card from a graveyard on the bottom of its owner\'s library.','Creature — Avatar'),cmc:6},'hand');
+ auto(sa);E.cast(s,0,sa.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,rock.id);else both(s);}
+ assert.equal(y.field.includes(rock),mv>3);
+}
+// Gloom Ripper: +X/+0 on yours and -0/-X on up to one of theirs; X counts Elves you control and Elf cards in your graveyard.
+{
+ const s=table(),y=s.players[1];for(let i=0;i<5;i++)put(s,0,forest);
+ const elf=put(s,0,creature('Elf','{G}',1,1,'','Creature — Elf'));put(s,0,creature('Dead Elf','{G}',1,1,'','Creature — Elf'),'graveyard');
+ const foe=put(s,1,creature('Ogre','{3}',3,3,'','Creature — Ogre'));
+ const gr=put(s,0,creature('Gloom Ripper','{5}',4,4,'When this creature enters, target creature you control gets +X/+0 until end of turn and up to one target creature an opponent controls gets -0/-X until end of turn, where X is the number of Elves you control plus the number of Elf cards in your graveyard.','Creature — Elf Assassin'),'hand');
+ auto(gr);E.cast(s,0,gr.id);let pick=0;for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,[elf.id,foe.id][pick++]);else both(s);}
+ assert.equal(E.pw(elf),4);assert.ok(!y.field.includes(foe));
+}
+// Monoist Circuit-Feeder: X is the number of artifacts you control.
+{
+ const s=table(),y=s.players[1];for(let i=0;i<6;i++)put(s,0,forest);put(s,0,{name:'Bauble',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));const foe=put(s,1,creature('Ogre','{3}',3,3,'','Creature — Ogre'));
+ const mc=put(s,0,creature('Monoist Circuit-Feeder','{6}',4,4,'Flying\nWhen this creature enters, until end of turn, target creature you control gets +X/+0 and target creature an opponent controls gets -0/-X, where X is the number of artifacts you control.','Artifact Creature — Nautilus'),'hand');
+ auto(mc);E.cast(s,0,mc.id);let pick=0;for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,[bear.id,foe.id][pick++]);else both(s);}
+ assert.equal(E.pw(bear),4);assert.equal(E.tg(foe),1);
+}
 console.log('deck-lab standard batch ok');
