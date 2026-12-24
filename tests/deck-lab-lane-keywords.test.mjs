@@ -66,4 +66,50 @@ for(const accept of [true,false]){
  else{E.lookDone(s,0,[]);assert.ok(x.hand.includes(wrath));assert.equal(y.life,20);}
 }
 
+// Escalate: each mode beyond the first adds the escalate cost; each mode keeps its own target.
+{
+ const savage={name:'Savage Alliance',type_line:'Instant',mana_cost:'{2}{R}',cmc:3,keywords:['Escalate'],oracle_text:'Escalate {1} (Pay this cost for each mode chosen beyond the first.)\nChoose one or more —\n• Creatures target player controls gain trample until end of turn.\n• Savage Alliance deals 2 damage to target creature.\n• Savage Alliance deals 1 damage to each creature target opponent controls.'};
+ auto(savage);assert.equal(E.support(savage).escalate,'{1}');
+ const s=table(),y=s.players[1];for(let i=0;i<3;i++)put(s,0,mountain);
+ const big=put(s,1,creature('Big','{3}',3,3)),small=put(s,1,creature('Small','{1}',1,1)),spell=put(s,0,savage,'hand');
+ assert.equal(E.costFor(s,0,spell,null,{mode:[1,2]}),'{2}{R}{1}');assert.equal(E.costFor(s,0,spell,null,{mode:[0,1,2]}),'{2}{R}{1}{1}');
+ assert.throws(()=>E.cast(s,0,spell.id,[big.id,'player1'],null,{mode:[1,2]}),/Not enough/);
+ put(s,0,mountain);E.cast(s,0,spell.id,[big.id,'player1'],null,{mode:[1,2]});both(s);
+ assert.ok(!y.field.includes(big));assert.ok(!y.field.includes(small));
+}
+
+// Emerge: sacrifice a creature, pay the emerge cost minus its mana value; the cast trigger still fires.
+{
+ const gryff={...creature('Wretched Gryff','{7}{U}',3,4,"Emerge {5}{U} (You may cast this spell by sacrificing a creature and paying the emerge cost reduced by that creature's mana value.)\nWhen you cast this spell, draw a card.\nFlying",'Creature — Eldrazi Hippogriff'),keywords:['Emerge','Flying']};
+ auto(gryff);
+ const s=table(),x=s.players[0],island=land('Island','Island');for(let i=0;i<3;i++)put(s,0,island);
+ const fodder=put(s,0,creature('Fodder','{2}{G}',2,2)),g=put(s,0,gryff,'hand');
+ assert.ok(E.canAlt(s,0,g,'flexPay'));assert.equal(E.costFor(s,0,g,null,{alt:'flexPay',extra:fodder.id}),'{2}{U}');
+ const hand=x.hand.length;E.cast(s,0,g.id,null,null,{alt:'flexPay',extra:fodder.id});while(s.stack.length)both(s);
+ assert.ok(!x.field.includes(fodder));assert.ok(x.field.includes(g));assert.equal(x.hand.length,hand);// gryff left, one card drawn
+}
+
+// Provoke: the target untaps and must block the provoker, even if its controller assigns no blocks.
+{
+ const s=table();
+ const bronto=put(s,0,{...creature('Brontotherium','{4}{G}{G}',5,3,'Trample\nProvoke (Whenever this creature attacks, you may have target creature defending player controls untap and block it if able.)','Creature — Beast'),keywords:['Provoke','Trample']});
+ auto(bronto);const victim=put(s,1,creature('Victim','{1}',2,2),'field',{tapped:true}),other=put(s,1,creature('Other','{4}',4,4));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bronto.id]);
+ assert.equal(s.pending?.kind,'target');E.targetDone(s,0,victim.id);while(s.stack.length)both(s);
+ assert.ok(!victim.tapped);
+ while(s.phase!=='block')both(s);E.block(s,1,{});
+ assert.deepEqual(s.blocks[bronto.id],[victim.id]);assert.ok(!Object.values(s.blocks).flat().includes(other.id));
+}
+
+// Cleave: the normal cost keeps the bracketed words; the cleave cost removes them.
+{
+ const fierce={name:'Fierce Retribution',type_line:'Instant',mana_cost:'{1}{W}',cmc:2,keywords:['Cleave'],oracle_text:'Cleave {5}{W} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDestroy target [attacking] creature.'};
+ auto(fierce);
+ const s=table(),y=s.players[1],plains=land('Plains','Plains');for(let i=0;i<6;i++)put(s,0,plains);
+ const bear=put(s,1,creature('Bear','{2}',2,2)),spell=put(s,0,fierce,'hand');
+ assert.ok(!E.targets(s,0,spell).includes(bear.id),'only attacking creatures normally');
+ E.cast(s,0,spell.id,bear.id,null,{cleave:true});both(s);
+ assert.ok(!y.field.includes(bear));assert.equal(s.players[0].field.filter(c=>c.tapped).length,6);assert.ok(!spell.abilityProfile);
+}
+
 console.log('deck-lab lane keywords ok');
