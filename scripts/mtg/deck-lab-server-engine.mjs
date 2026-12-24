@@ -4519,6 +4519,8 @@ export function createDeckLabServerEngine(){
   if(/^You may activate abilities of creatures you control as though those creatures had haste\.$/.test(line)){out.lords.push({other:false,p:0,q:0,kw:['haste-activate']});return true;}
   // Dwarven Mauler, Cloud (2026-12-23).
   if(m=/^Equip abilities you activate that target CARDNAME cost \{(\d+)\} less to activate\.$/.exec(line)){out.equipTargetLess=Number(m[1]);return true;}
+  // Boom Scholar (2026-12-23).
+  if(m=/^Exhaust abilities of other permanents you control cost \{(\d+)\} less to activate\.$/.exec(line)){out.abilityLess={kind:'exhaust-other',n:Number(m[1])};return true;}
   // Samut, Tyrant of Naktamun (2026-12-23).
   if(/^Instant and sorcery spells you control have split second\.$/.test(line)){out.spellsSplitSecond=true;return true;}
   // Doorkeeper Thrull (2026-12-23).
@@ -15609,7 +15611,7 @@ s.thatPlayer=dp;if(s.result)break;
    const d=target!=null?per(onField(s,target)):Math.max(0,...(s.players[p]?.field||[]).map(per));if(d)base=lessGeneric(base,d);}
   for(const f of s.players[p]?.field||[]){const d=support(f).abilityLess;if(!d)continue;
    const types=sourceTypes(c);
-   if(d.kind==='artifacts'&&/\bArtifact\b/.test(types)||d.kind==='artifact tokens'&&c.token&&/\bArtifact\b/.test(types)||d.kind==='creatures'&&isCreature(c)||d.kind==='lands'&&isLand(c)){
+   if(d.kind==='artifacts'&&/\bArtifact\b/.test(types)||d.kind==='artifact tokens'&&c.token&&/\bArtifact\b/.test(types)||d.kind==='creatures'&&isCreature(c)||d.kind==='lands'&&isLand(c)||d.kind==='exhaust-other'&&a.exhaust&&c!==f){
     n+=d.power?Math.max(0,pw(f)):d.n;floor||=d.floor;}}
   if(!n)return base;
   const symbols=[...String(base).matchAll(/\{(\d+|[WUBRGC]|[WUBRG]\/[WUBRGP2])\}/g)].map(m=>m[1]);

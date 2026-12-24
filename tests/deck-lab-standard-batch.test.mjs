@@ -4787,4 +4787,13 @@ for(const lurker of [true,false]){
  E.activate(s,0,w.id,0);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);E.check(s);
  assert.equal(x.life,21);assert.equal(x.field.includes(w),lurker);
 }
+// Boom Scholar: exhaust abilities of your other permanents cost {2} less. (2026-12-23)
+for(const scholar of [true,false]){
+ const s=table(),x=s.players[0];
+ put(s,0,forest);
+ if(scholar)put(s,0,creature('Boom Scholar','{1}{R}{G}',4,4,'Exhaust abilities of other permanents you control cost {2} less to activate.\nExhaust — {4}{R}{G}: Creatures and Vehicles you control gain trample until end of turn. Put two +1/+1 counters on CARDNAME.','Creature — Goblin Advisor'));
+ const eng=put(s,0,{name:'Engine',type_line:'Artifact',mana_cost:'{2}',oracle_text:'Exhaust — {3}: You gain 3 life. (Activate each exhaust ability only once.)'});
+ let ok=true;try{E.activate(s,0,eng.id,0);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);}catch{ok=false;}
+ assert.equal(ok,scholar);assert.equal(x.life,scholar?23:20);
+}
 console.log('deck-lab standard batch ok');
