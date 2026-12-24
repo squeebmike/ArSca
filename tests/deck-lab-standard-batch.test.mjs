@@ -6236,4 +6236,82 @@ for(const n of [0,2]){
  for(let i=0;i<160&&!(s.turn>turn&&s.phase==='main1');i++){if(s.pending?.kind==='look'||s.pending?.ids)E.lookDone(s,s.pending.controller??s.active,[]);else if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else both(s);}
  assert.equal(o.life,life-3);assert.equal(o.hand.length,oh+1);
 }
+// Creatures lane batch 3 (2026-12-24).
+// The Wondrous Wasp: the tapped creature has no abilities while the Wasp remains.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);
+ const flier=put(s,1,creature('Bird','{1}',1,1,'Flying','Creature — Bird'));
+ const w=put(s,0,creature('The Wondrous Wasp','{2}',2,1,"Flash\nFlying\nWasp's Sting — When The Wondrous Wasp enters, tap up to one target creature. It loses all abilities for as long as The Wondrous Wasp remains on the battlefield.",'Legendary Creature — Human Hero'),'hand');
+ auto(w);E.cast(s,0,w.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,flier.id);else both(s);}
+ E.check(s);assert.ok(flier.tapped);assert.equal(E.has(flier,'flying'),false);
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,w.id);while(s.stack.length)both(s);E.check(s);
+ assert.equal(E.has(flier,'flying'),true);
+}
+// Abigale, Eloquent First-Year: the target loses its abilities, then gets flying, first strike and lifelink counters.
+{
+ const s=table();for(let i=0;i<3;i++)put(s,0,forest);
+ const foe=put(s,1,creature('Wall','{1}',0,4,'Defender','Creature — Wall'));
+ const ab=put(s,0,creature('Abigale, Eloquent First-Year','{3}',1,1,'Flying, first strike, lifelink\nWhen Abigale enters, up to one other target creature loses all abilities. Put a flying counter, a first strike counter, and a lifelink counter on that creature.','Legendary Creature — Bird Bard'),'hand');
+ auto(ab);E.cast(s,0,ab.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ E.check(s);assert.equal(E.has(foe,'defender'),false);assert.ok(E.has(foe,'flying'));assert.ok(E.has(foe,'lifelink'));
+}
+// Lizard, Connors's Curse: up to one other creature becomes a 4/4 Lizard with no abilities.
+{
+ const s=table();for(let i=0;i<4;i++)put(s,0,forest);
+ const foe=put(s,1,creature('Dragon','{6}',6,6,'Flying','Creature — Dragon'));
+ const lz=put(s,0,creature("Lizard, Connors's Curse",'{4}',5,5,"Trample\nLizard Formula — When Lizard, Connors's Curse enters, up to one other target creature loses all abilities and becomes a green Lizard creature with base power and toughness 4/4.",'Legendary Creature — Lizard Villain'),'hand');
+ auto(lz);E.cast(s,0,lz.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ E.check(s);assert.equal(E.pw(foe),4);assert.equal(E.has(foe,'flying'),false);assert.ok(foe.permSubtypes.includes('Lizard'));
+}
+// Curious Colossus: each creature the target opponent controls becomes a 1/1 Coward with no abilities.
+{
+ const s=table();for(let i=0;i<7;i++)put(s,0,forest);
+ const a=put(s,1,creature('Dragon','{6}',6,6,'Flying','Creature — Dragon')),b=put(s,1,creature('Bear','{2}',2,2,'','Creature — Bear'));
+ const cc=put(s,0,{...creature('Curious Colossus','{7}',7,7,'When this creature enters, each creature target opponent controls loses all abilities, becomes a Coward in addition to its other types, and has base power and toughness 1/1.','Creature — Giant Warrior'),cmc:7},'hand');
+ auto(cc);E.cast(s,0,cc.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else both(s);}
+ E.check(s);assert.equal(E.pw(a),1);assert.equal(E.tg(b),1);assert.equal(E.has(a,'flying'),false);assert.ok(b.permSubtypes.includes('Coward'));
+}
+// Wiccan, Rising Magician: a noncreature spell exiles another nonland, nontoken permanent until the next end step.
+{
+ const s=table(),y=s.players[1];
+ const wc=put(s,0,creature('Wiccan, Rising Magician','{4}{U}',4,4,"Flying\nWhenever you cast a noncreature spell, exile another target nonland, nontoken permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.",'Legendary Creature — Mutant Warlock Hero'));
+ auto(wc);const foe=put(s,1,creature('Ogre','{3}',3,3,'','Creature — Ogre'));
+ const spell=put(s,0,{name:'Think',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,spell.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target'){assert.ok(!s.pending.ids.includes(wc.id));E.targetDone(s,0,foe.id);}else both(s);}
+ assert.ok(y.exile.includes(foe));
+}
+// Glint Weaver: three +1/+1 counters distributed, then life equal to the greatest toughness.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<7;i++)put(s,0,forest);
+ const gw=put(s,0,{...creature('Glint Weaver','{7}',3,3,'Reach\nWhen this creature enters, distribute three +1/+1 counters among one, two, or three target creatures, then you gain life equal to the greatest toughness among creatures you control.','Creature — Spider'),cmc:7},'hand');
+ auto(gw);E.cast(s,0,gw.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(gw.id)?gw.id:null);else both(s);}
+ assert.ok(x.life>=23);
+}
+// Mysterio, Master of Illusion: a 3/3 Illusion for each nontoken Villain; they are exiled when Mysterio leaves.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);put(s,0,creature('Goon','{1}',1,1,'','Creature — Human Villain'));
+ const my=put(s,0,creature('Mysterio, Master of Illusion','{4}',3,3,'When Mysterio enters, create a 3/3 blue Illusion Villain creature token for each nontoken Villain you control. Exile those tokens when Mysterio leaves the battlefield.','Legendary Creature — Human Villain'),'hand');
+ auto(my);E.cast(s,0,my.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.token&&/Illusion/.test(c.type_line)).length,2);
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,my.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.token&&/Illusion/.test(c.type_line)).length,0);
+}
+// Harvestrite Host: the second resolution in a turn also draws a card.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<2;i++)put(s,0,forest);
+ const hh=put(s,0,creature('Harvestrite Host','{2}{W}',3,3,'Whenever this creature or another Rabbit you control enters, target creature you control gets +1/+0 until end of turn. Then draw a card if this is the second time this ability has resolved this turn.','Creature — Rabbit Citizen'));
+ auto(hh);const hand=x.hand.length;
+ for(const n of [1,2]){const r=put(s,0,creature('Bunny'+n,'{1}',1,1,'','Creature — Rabbit'),'hand');E.cast(s,0,r.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,hh.id);else both(s);}}
+ assert.equal(E.pw(hh),5);assert.equal(x.hand.length,hand+1);
+}
+// Selfless Safewright: other permanents of the chosen (most common) type gain hexproof and indestructible.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const elf=put(s,0,creature('Elf Scout','{G}',1,1,'','Creature — Elf Scout')),bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const sw=put(s,0,creature('Selfless Safewright','{5}',4,2,'Flash\nConvoke\nWhen this creature enters, choose a creature type. Other permanents you control of that type gain hexproof and indestructible until end of turn.','Creature — Elf Warrior'),'hand');
+ auto(sw);E.cast(s,0,sw.id);while(s.stack.length)both(s);
+ assert.ok(E.has(elf,'indestructible'));assert.ok(E.has(elf,'hexproof'));assert.equal(E.has(bear,'indestructible'),false);
+}
 console.log('deck-lab standard batch ok');

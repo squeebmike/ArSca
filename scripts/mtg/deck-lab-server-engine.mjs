@@ -316,7 +316,10 @@ export function createDeckLabServerEngine(){
   if(sharedType)body=(sharedType[1]+sharedType[2]).split(/,? or |, /).map(color=>color+' '+sharedType[3]).join(' or ');
   // Terror, Shriekmaw: "nonartifact, nonblack creature" (2026-12-24).
   body=body.replace(/^non-?(artifact|white|blue|black|red|green), non-?(artifact|white|blue|black|red|green) creature$/,'non-$1 & non-$2 creature');
+  // Wiccan, Rising Magician (2026-12-24): "nonland, nontoken permanent".
+  body=body.replace(/^(?:nonland,? nontoken|nontoken,? nonland) permanent$/,'nonland & nontoken permanent');
   const parts=body.split(/,? or |, /).map(part=>{
+   if(part==='nonland & nontoken permanent')return {qualifier:'nonland',qualifier2:'nontoken',type:'permanent'};
    {const nn=/^(non-\w+) & (non-\w+) creature$/.exec(part);if(nn)return {qualifier:nn[1],qualifier2:nn[2],type:'creature'};}
    if(part==='non-saga nonland permanent')return {qualifier:'non-saga nonland',type:'permanent'};
    if(part==='land creature')return {qualifier:'land',type:'creature'};// Bumi Bash (2026-12-23)
@@ -1877,6 +1880,20 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Mysterio, Master of Illusion (2026-12-24): the tokens are exiled when the source leaves the battlefield.
+  {const m=/^(create [^"]+? tokens?(?: [^."]+)?)\. Exile (?:those tokens|them|it|that token) when CARDNAME leaves the battlefield\.?$/i.exec(text);
+   const a=m&&effects(m[1][0].toUpperCase()+m[1].slice(1)+'.');if(a&&!a.target&&a.effects.length===1&&a.effects[0].t==='tokens')return {target:null,effects:[{...a.effects[0],leash:true}]};}
+  // Losing all abilities (2026-12-24): The Wondrous Wasp (while it remains), Abigale, Eloquent First-Year, Lizard, Connors's Curse, Curious Colossus.
+  // Approximation: Lizard's color change to green is not tracked.
+  {const m=/^tap up to one target creature\. It loses all abilities for as long as CARDNAME remains on the battlefield\.?$/i.exec(text);
+   const a=m&&effects('Tap up to one target creature.');if(a&&Array.isArray(a.target))return {...a,effects:[...a.effects,{t:'loseAll',whileSource:true,slot:0}]};}
+  {const m=/^up to one other target creature loses all abilities\. (Put .+? counter on) that creature\.?$/i.exec(text);
+   const a=m&&effects(m[1]+' up to one other target creature.');if(a&&Array.isArray(a.target)&&a.target.length===1)return {...a,effects:[{t:'loseAll',slot:0},...a.effects]};}
+  {const m=/^up to one other target creature loses all abilities and becomes an? (?:(?:white|blue|black|red|green) )?([A-Z][a-z]+) creature with base power and toughness (\d+)\/(\d+)\.?$/i.exec(text);
+   const a=m&&effects('Up to one other target creature has base power and toughness '+m[2]+'/'+m[3]+' until end of turn.');
+   if(a&&Array.isArray(a.target))return {target:a.target,effects:[{t:'loseAll',sub:m[1],p:Number(m[2]),q:Number(m[3]),slot:0}]};}
+  {const m=/^each creature target opponent controls loses all abilities, becomes an? ([A-Z][a-z]+) in addition to its other types, and has base power and toughness (\d+)\/(\d+)\.?$/i.exec(text);
+   if(m)return {target:'opponent',effects:[{t:'loseAll',seat:true,sub:m[1],p:Number(m[2]),q:Number(m[3])}]};}
   // Journey On (Kellan, Daring Traveler) (2026-12-24).
   if(/^Create X Map tokens, where X is one plus the number of opponents who control an artifact\.?$/i.test(text))
    return {target:null,effects:[{t:'artifactTokens',n:COUNT,kind:'Map',countSpec:{measure:'opponents-controlling',type:'artifact',plus:1}}]};
@@ -1949,6 +1966,8 @@ export function createDeckLabServerEngine(){
   {const ag=/^Attach up to one target Equipment you control to target (creature you control|attacking creature)\.?$/i.exec(text);if(ag){
    const gear=permanentTarget('Equipment you control');
    if(gear)return {target:['?'+gear,/attacking/i.test(ag[1])?'creature-attacking':'creature-own'],effects:[{t:'attachGear',slot:0,to:1}]};}}
+  // Selfless Safewright (2026-12-24): the type is chosen the same way as for Treasure tribes.
+  if(/^choose a creature type\. Other permanents you control of that type gain hexproof and indestructible until end of turn\.?$/i.test(text))return {target:null,effects:[{t:'tribeProtect',kw:['hexproof','indestructible']}]};
   if(/^choose a creature type\. Create a Treasure token for each creature you control of that type\.?$/i.test(text))return {target:null,effects:[{t:'tribeTreasure'}]};
   // (lane mana) Embermouth Sentinel: the land goes on top, or onto the battlefield tapped if you control a TYPE.
   {const em=/^(You may search your library for a basic land card, reveal it, then shuffle and put that card on top)\. If you control an? ([A-Z][a-z]+), put that card onto the battlefield tapped instead\.?$/i.exec(text),r=em&&effects(em[1]+'.');
@@ -2163,6 +2182,10 @@ export function createDeckLabServerEngine(){
     if(i>=0&&r.effects.filter(e=>e.t==='tokens').length===1)return {...r,effects:r.effects.map((e,j)=>j===i?{...e,named:nm[2]}:e)};}}}
   // Same rules, other words (2026-12-15): each rewrite says exactly what the printed sentence says.
   const plain=text
+   // Harvestrite Host (2026-12-24): "Then draw a card if this is the second time this ability has resolved this turn."
+   .replace(/(^|\. )Then ([a-z][^.]*?) if this is the (second|third) time this ability has resolved this turn\./,(_,a,b,n)=>a+'If this is the '+n+' time this ability has resolved this turn, '+b+'.')
+   // Glint Weaver (2026-12-24).
+   .replace(/(target creatures), then you gain life equal to /,'$1. You gain life equal to ')
    // Charging Hooligan (2026-12-24): in an attack trigger, "is attacking" is the same as "attacked this combat".
    .replace(/(^|\. )If an? ([A-Z][a-z]+) is attacking, /g,'$1If a $2 attacked this combat, ')
    .replace(/(^|\. )(It|That creature) also (gets [+-]\d+\/[+-]\d+(?: and gains [a-z ]+?)? until end of turn|gains [a-z ]+? until end of turn) if (you control an? [A-Z][a-z]+)\./g,(_,a,b,c,d)=>a+'If '+d+', '+b.toLowerCase()+' '+c+'.')
@@ -2888,7 +2911,8 @@ export function createDeckLabServerEngine(){
   const alliedDamage=/^Choose target creature (?:you don['’]t control|an opponent controls)\. Each creature you control deals (\d+) damage to that creature\.?$/i.exec(text);
   if(alliedDamage)return {target:'creature-opp',effects:[{t:'alliesDealDamage',n:Number(alliedDamage[1])}]};
   if(/^reveal the top card of your library and put that card into your hand\. each opponent loses life equal to that card['’]s mana value$/i.test(text.trim().replace(/\.$/,'')))return {target:null,effects:[{t:'revealDrain'}]};
-  const delayedBlink=/^(You may )?Exile (up to one |up to two |two )?(other )?target (.+?)( if it attacked or blocked this turn)?\. Return (?:it|them|that card|those cards) to the battlefield (tapped )?under (?:its|their) owner['’]s? control(?: with (a|one|two|\d+) \+1\/\+1 counters? on (?:it|them))? at the beginning of the next end step\.(?: (.+))?$/i.exec(text);
+  // Wiccan, Rising Magician (2026-12-24): "another target".
+  const delayedBlink=/^(You may )?Exile (up to one |up to two |two )?((?:an)?other )?target (.+?)( if it attacked or blocked this turn)?\. Return (?:it|them|that card|those cards) to the battlefield (tapped )?under (?:its|their) owner['’]s? control(?: with (a|one|two|\d+) \+1\/\+1 counters? on (?:it|them))? at the beginning of the next end step\.(?: (.+))?$/i.exec(text);
   if(delayedBlink){
    const [,may,amount,other,noun,combat,tapped,grant,tail]=delayedBlink;
    const kind=permanentTarget((other||'')+noun.replace(/\b(creatures|permanents|artifacts|enchantments|lands|planeswalkers)\b/gi,w=>w.slice(0,-1)));
@@ -8621,7 +8645,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
-  delete c.unearthed;delete c.permBase;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
+  delete c.unearthed;delete c.permBase;delete c.silencedBy;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.grantedKw;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
@@ -9299,7 +9323,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const bonus=player.field.filter(c=>{const cond=support(c).conditionalLand;return cond&&meetsCondition(s,p,c,cond);}).length;
    if(bonus)player.conditionalLandBonus=bonus;else delete player.conditionalLandBonus;
   }
-  for(const c of field){delete c.basicAs;delete c.roleBase;delete c.fieldBase;delete c.opponentToughness;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;delete c.attachedAllTypes;delete c.walkerGrants;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;c.abilitiesLost=false;}
+  for(const c of field){delete c.basicAs;delete c.roleBase;delete c.fieldBase;delete c.opponentToughness;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;delete c.attachedAllTypes;delete c.walkerGrants;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;c.abilitiesLost=false;
+   if(c.silencedBy){const src=onField(s,c.silencedBy.id);if(src&&src.entrySerial===c.silencedBy.entry)c.abilitiesLost=true;else delete c.silencedBy;}}
   attachmentForms(s,field);
   for(const c of field)delete c.auraPrevent;
   for(const a of field){const ap=a.attachedTo&&support(a).auraPrevent;if(ap){const h=field.find(c=>c.id===a.attachedTo);if(h)(h.auraPrevent||=[]).push(ap);}}
@@ -12583,6 +12608,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
     if(Object.keys(counters).length){apply(s,p,source,[...e.effects.map(f=>({...f,counterMap:counters})),...list.slice(i+1)],allTargets);return;}continue;}
+   if(e.t==='loseAll'){
+    const me=e.whileSource?onField(s,source.id):null,cards=e.seat?(tp!=null?s.players[tp].field.filter(isCreature):[]):[t].filter(c=>c&&isOn(s,c));
+    for(const c of cards){
+     if(e.whileSource){if(!me)continue;c.silencedBy={id:me.id,entry:me.entrySerial};}else c.returnAbilityLoss=true;
+     // "becomes a green Lizard creature" on Lizard, Connors's Curse reads as CARDNAME: the type is the name's first word.
+     const sub=e.sub==='CARDNAME'?String(source.name).split(/[ ,]/)[0]:e.sub;
+     if(sub&&!(c.permSubtypes||[]).includes(sub))(c.permSubtypes||=[]).push(sub);
+     if(e.p!=null)c.permBase={p:e.p,q:e.q,stamp:s.continuousSerial=(s.continuousSerial||0)+1};
+     log(s,c.name+' loses all abilities'+(e.whileSource?' while '+source.name+' remains':'')+'.');
+    }
+    continue;
+   }
    if(e.t==='ifTargetCards'){const spec=cardSpec(e.spec),hit=(Array.isArray(allTargets)?allTargets:[allTargets]).some(id=>{const g=typeof id==='string'&&inGy(s,id);return g&&cardMatchesSpec(g.c,spec);});
     if(hit){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='ifExcess'){apply(s,p,source,[...((s.excessDmg||0)>0?e.effects:[]),...list.slice(i+1)],allTargets);return;}
@@ -14196,6 +14233,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    // (lane mana) Orcrist, Goblin-cleaver: the engine names the creature type you control the most of.
+   if(e.t==='tribeProtect'){const ty=bestTribe(s,p,true);if(!ty)continue;log(s,who(s,p)+' choose'+(p?'s ':' ')+ty+'.');
+    for(const c of s.players[p].field)if(c.id!==source.id&&subtype(c,ty))boostCard(s,p,c,{p:0,q:0,kw:e.kw});continue;}
    if(e.t==='tribeTreasure'){const ty=bestTribe(s,p,true),n=ty?s.players[p].field.filter(c=>isCreature(c)&&subtype(c,ty)).length:0;if(ty)log(s,who(s,p)+' choose'+(p?'s ':' ')+ty+'.');if(n)apply(s,p,source,[{t:'artifactTokens',n,kind:'Treasure'}],null);continue;}
    if(e.t==='artifactTokens'){const n=e.n*tokenMult(s.players[p].field,false);const tokens=Array.from({length:n},()=>({...makeArtifactToken(s,p,e.kind),tapped:!!e.tapped,...(e.sacNextOwnEnd?{sacOwnTurn:(s.players[p].turnsTaken||0)+1}:{})}));if(n){for(const {h} of hooksOf(s.players[p],'artifactTokenMap'))for(let k=0;k<h.n;k++)tokens.push(makeArtifactToken(s,p,'Map'));}s.players[p].field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+n+' '+e.kind+' token'+(n>1?'s':'')+(tokens.length>n?' and '+(tokens.length-n)+' Map token'+(tokens.length-n>1?'s':''):'')+'.');continue;}
    if(e.t==='incubate'){const n=e.n===XMARK?Number(source.xPaid??source.x??0):e.n;
@@ -15171,6 +15210,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.departure)(s.departures||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),id:tk.id,entry:tk.entrySerial,...e.departure});
    }log(s,(p?who(s,p)+' creates ':'You create ')+n+(e.tapped?' tapped ':' ')+(e.named?'token'+(n===1?'':'s')+' named '+e.named:e.name+' token'+(n===1?'':'s'))+'.');
     if(e.counterMap)for(const c of created)if(isOn(s,c))putCounters(c,e.counterMap);
+    if(e.leash){const me=onField(s,source.id);if(me)for(const c of created)if(isOn(s,c))c.leashedTo={id:me.id,entry:me.entrySerial};}
     if(e.afterCounters){
      const groups=e.counterGroups?Math.floor(countOf(s,s.players[p],e.counterGroups,source)/e.groupSize):1;
      if(groups>0)for(const c of created)if(isOn(s,c))putCounters(c,{'+1/+1':e.afterCounters*groups});
@@ -15267,6 +15307,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   log(s,c.name+' returns to the battlefield.');entered(s,p,c);
  }
  function releaseHeld(s,source){
+  for(const x of s.players)for(const tok of x.field.filter(c=>c.leashedTo?.id===source.id&&c.leashedTo.entry===source.entrySerial)){log(s,tok.name+' is exiled.');leaveField(s,tok,'exile');}
   for(const x of s.players)for(const card of x.exile.filter(card=>card.heldInHandBy===source.id)){
    delete card.heldInHandBy;x.exile.splice(x.exile.indexOf(card),1);(s.players[card.owner]||x).hand.push(card);log(s,card.name+' returns to its owner’s hand.');
   }
