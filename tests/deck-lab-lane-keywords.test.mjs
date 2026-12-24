@@ -286,4 +286,26 @@ for(const pay of [true,false]){
  assert.equal(x.field.filter(f=>f.name==='Clue').length,3);
 }
 
+// Protection from a creature type: "protection from Demons and from Dragons", "Protection from Goblins".
+{
+ const bane={...creature('Baneslayer Angel','{3}{W}{W}',5,5,'Flying, first strike, lifelink, protection from Demons and from Dragons','Creature — Angel'),keywords:['Flying','First strike','Lifelink','Protection']};
+ auto(bane);assert.ok(E.has(bane,'pro:tribe-Demon')&&E.has(bane,'pro:tribe-Dragon'));
+ const elf={...creature('Warren-Scourge Elf','{1}{G}',1,1,'Protection from Goblins','Creature — Elf Warrior'),keywords:['Protection']};
+ auto(elf);const s=table(),e=put(s,0,elf),gob=put(s,1,creature('Goblin','{1}',2,2,'','Creature — Goblin'));
+ assert.ok(!E.canBlock(gob,e),'a Goblin cannot block it');
+}
+
+// Kicker—Sacrifice two lands; "that player … instead".
+{
+ const bog={name:'Bog Down',type_line:'Sorcery',mana_cost:'{0}',keywords:['Kicker'],oracle_text:'Kicker—Sacrifice two lands. (You may sacrifice two lands in addition to any other costs as you cast this spell.)\nTarget player discards two cards. If this spell was kicked, that player discards three cards instead.'};
+ auto(bog);
+ for(const kicked of [false,true]){
+  const s=table(),x=s.players[0],y=s.players[1];put(s,0,forest);put(s,0,forest);put(s,0,forest);for(let i=0;i<4;i++)put(s,1,forest,'hand');
+  const b=put(s,0,bog,'hand');E.cast(s,0,b.id,'player1',null,{kicked});while(s.stack.length)both(s);
+  assert.equal(y.hand.length,kicked?1:2);assert.equal(x.field.filter(E.isLand).length,kicked?1:3);
+ }
+ const s=table();put(s,0,forest);const b=put(s,0,bog,'hand');
+ assert.throws(()=>E.cast(s,0,b.id,'player1',null,{kicked:true}),/two lands|2 lands/);
+}
+
 console.log('deck-lab lane keywords ok');
