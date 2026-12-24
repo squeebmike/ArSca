@@ -616,6 +616,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Energybending (2026-12-23): lands tap for every color this turn.
   if(/^lands you control gain all basic land types until end of turn$/i.test(t))return {e:{t:'landsAllBasic'}};
   // PuPu UFO (2026-12-23): "Until end of turn, CARDNAME's base power becomes equal to the number of Towns you control."
+  // Belligerent Yearling (2026-12-24): the optional copy is taken only when it raises the base power.
+  if(/^(?:you may have )?CARDNAME['’]s base power becomes? equal to that creature['’]s power until end of turn$/i.test(t))return {e:{t:'setBase',self:true,p:0,q:null,powerCount:{measure:'subject-power'},kw:[],...(/^you may/i.test(t)?{onlyHigher:true}:{})}};
   if(m=/^until end of turn, CARDNAME['’]s base power becomes equal to the number of (.+?)$/i.exec(t)){const spec=countSpec(m[1]);if(spec)return {e:{t:'setBase',self:true,p:0,q:null,powerCount:spec,kw:[]}};}
   // Turtle-Duck: "Until end of turn, CARDNAME has base power 4 and gains trample." Toughness stays printed. (2026-12-23)
   if(m=/^(?:until end of turn, )?CARDNAME has base power (\d+)(?: and gains (.+?))?(?: until end of turn)?$/i.exec(t)){
@@ -4274,6 +4276,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function bindEvent(rule,subject,value,thatPlayer){
   const effects=rule.effects.map(e=>({...e,...(e.eventSubject?{subjectId:subject?.id,subjectEntry:subject?.entrySerial}:{}),
    ...(e.countSpec?.measure==='subject-power'&&subject?{countSpec:{measure:'event',value:Math.max(0,pw(subject))}}:{}),
+   ...(e.powerCount?.measure==='subject-power'&&subject?{powerCount:{measure:'event',value:Math.max(0,pw(subject))}}:{}),
    ...(e.eventAmount?{countSpec:{measure:'event',value}}:{})}));
   return {...rule,effects,thatPlayer};
  }
@@ -13512,6 +13515,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const stats=e.copyStats?(same?{p:pw(live),q:tg(live)}:last&&{p:last.power,q:last.toughness}):
      e.powerCount?{p:countOf(s,s.players[p],e.powerCount,source),q:null}:e.lands&&s.players[p].field.filter(isLand).length>=e.lands.n?e.lands:e;
     if(!stats)continue;
+    if(e.onlyHigher&&e.self){const me=onField(s,source.id);if(!me||stats.p<=baseStat(me,'p','power'))continue;}
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t].filter(Boolean);
     const stamp=s.continuousSerial=(s.continuousSerial||0)+1;
     for(const card of cards){card.turnBase={p:stats.p,q:stats.q,stamp};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
