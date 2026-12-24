@@ -4476,4 +4476,14 @@ for(const delirium of [false,true]){
  E.cast(s,0,v.id,null,null,{grave:'native'});both(s);
  assert.ok(x.field.includes(v));assert.equal(v.counters?.finality,1);
 }
+// Group Project: "Flashback—Tap three untapped creatures you control." (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const cs=[1,2,3].map(i=>put(s,0,creature('Helper '+i,'{1}',1,1)));
+ const gp=put(s,0,{name:'Group Project',type_line:'Sorcery',mana_cost:'{1}{W}',oracle_text:'Create a 2/2 red and white Spirit creature token.\nFlashback—Tap three untapped creatures you control. (You may cast this card from your graveyard for its flashback cost. Then exile it.)'},'graveyard');
+ assert.throws(()=>E.cast(s,0,gp.id,null,null,{grave:'flashback',extra:[cs[0].id,cs[1].id]}));
+ E.cast(s,0,gp.id,null,null,{grave:'flashback',extra:cs.map(c=>c.id)});both(s);
+ assert.ok(cs.every(c=>c.tapped));assert.ok(x.exile.includes(gp));
+ assert.equal(x.field.filter(c=>c.token).length,1);
+}
 console.log('deck-lab standard batch ok');

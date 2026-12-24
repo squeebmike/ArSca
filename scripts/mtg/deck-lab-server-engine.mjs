@@ -5577,6 +5577,8 @@ export function createDeckLabServerEngine(){
     extra.flashback=mm[1];extra.flashbackDiscard=true;return false;
    }
    if(mm=new RegExp('^Flashback '+COST+'$').exec(l)){extra.flashback=mm[1];return false;}
+   // Group Project: "Flashback—Tap three untapped creatures you control." (2026-12-23)
+   if(mm=/^Flashback—Tap (two|three|four|five) untapped creatures you control\.?$/.exec(l)){extra.flashback='{0}';extra.flashbackTap=num(mm[1]);return false;}
    if(mm=new RegExp('^Beam me up '+COST+'$','i').exec(l)){extra.beam=mm[1];return false;}
    if(/^Cascade(?:, cascade)*$/.test(l)){extra.cascade=l.split(', ').length;return false;}
    if(l==='Rebound'){extra.rebound=true;return false;}
@@ -8654,6 +8656,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function evidenceTriggers(s,p){for(const {f,h} of hooksOf(s.players[p],'evidenceCollected'))queueRulesTrigger(s,p,f,h.r);}
  function exileCost(c,opts){return opts?.grave==='escape'?support(c).escape:support(c).extraExile;}
+ function flashbackTaps(c,opts){
+  return support(c).flashbackTap&&(opts?.flashback||opts?.grave==='flashback')?support(c).flashbackTap:0;
+ }
  function flashbackDiscards(c,opts){
   return !!(support(c).flashbackDiscard&&(opts?.flashback||opts?.grave==='flashback'));
  }
@@ -8661,6 +8666,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const prof=support(c);
   if(opts?.alt==='flexPay')return prof.flexPay?.n||1;
   if(opts?.alt==='pitch'||['retrace','jumpstart'].includes(opts?.grave)||flashbackDiscards(c,opts))return 1;
+  if(flashbackTaps(c,opts))return flashbackTaps(c,opts);
   const n=exileCost(c,opts)?.n??prof.additionalSelection?.n??prof.additionalPayment?.n??1;
   return n===XMARK?Number(opts?.x??0):n;
  }
@@ -8671,6 +8677,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(exile)return x.graveyard.filter(f=>f.id!==c.id&&(!exile.type||
    (exile.type==='permanent'?permanentCard(f):permIs(f,exile.type.split(' or '))))).map(f=>f.id);
   if(nativeGraveCost(c,opts)?.extra==='sacrifice')return x.field.filter(f=>isCreature(f)||permIs(f,['artifact'])).map(f=>f.id);
+  if(flashbackTaps(c,opts))return x.field.filter(f=>isCreature(f)&&!f.tapped).map(f=>f.id);
   if(grave==='beam')return x.field.filter(f=>isCreature(f)&&!support(f).cantBeam).map(f=>f.id);
   if(grave==='retrace'||grave==='jumpstart'||nativeGraveCost(c,opts)?.extra==='discard'||prof.extraCost==='discard'||flashbackDiscards(c,opts)){
    const options=x.hand.filter(h=>h.id!==c.id&&(grave!=='retrace'||isLand(h))&&
@@ -9732,8 +9739,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!Number.isInteger(X)||X<0||X>30)throw Error('Choose X.');
   // Additional cost: the card to discard or the creature to sacrifice is chosen with the spell.
   const flex=opts.alt==='flexPay'?prof.flexPay:null;
-  const ec=flex?'flexPay':opts.alt==='pitch'?'pitch':grave==='escape'?'exile':grave==='beam'?'beam':['retrace','jumpstart'].includes(grave)||flashbackDiscards(c,opts)?'discard':nativeGrave?.extra||prof.extraCost,pick=ec?opts.extra:null;
+  const ec=flex?'flexPay':opts.alt==='pitch'?'pitch':grave==='escape'?'exile':grave==='beam'?'beam':['retrace','jumpstart'].includes(grave)||flashbackDiscards(c,opts)?'discard':flashbackTaps(c,opts)?'flashTap':nativeGrave?.extra||prof.extraCost,pick=ec?opts.extra:null;
   const extraPicks=[].concat(pick??[]);
+  if(ec==='flashTap'){
+   const choices=extraChoices(s,p,c,opts)||[],n=extraPickCount(c,opts);
+   if(extraPicks.length!==n||new Set(extraPicks).size!==n||extraPicks.some(id=>!choices.includes(id)))throw Error('Choose '+n+' untapped creatures you control to tap.');
+  }
   if(ec==='discard'||ec==='sacrifice'){
    const choices=extraChoices(s,p,c,opts)||[],n=extraPickCount(c,{...opts,x:X});
    if(extraPicks.length!==n||new Set(extraPicks).size!==n||extraPicks.some(id=>!choices.includes(id))){
@@ -9877,6 +9888,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(ec==='exile'){
    const ids=new Set(pick);x.exile.push(...removeFromGraveyard(s,x,x.graveyard.filter(f=>ids.has(f.id))));
   }
+  if(ec==='flashTap')for(const id of extraPicks)tapPermanent(s,p,x.field.find(card=>card.id===id));
   let beheldExile=null;
   if(ec==='choosePayment'&&!['pay-mana','pay-life'].includes(pick)){
    const action=prof.additionalPayment.action;
@@ -10142,6 +10154,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const ids=[].concat(opts?.extra??[]);
    excluded.push(...x.field.filter(f=>ids.includes(f.id)&&sacForMana(f)));
   }
+  if(flashbackTaps(c,opts)&&opts?.extra){const ids=[].concat(opts.extra);excluded.push(...x.field.filter(f=>ids.includes(f.id)));}
   if(support(c).extraCost==='choosePayment'&&opts?.extra){
    const ids=[].concat(opts.extra),tap=support(c).additionalPayment.action==='tap';
    excluded.push(...x.field.filter(f=>ids.includes(f.id)&&(tap||sacForMana(f))));
