@@ -5719,4 +5719,23 @@ for(const glimmer of [true,false]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
  E.block(s,1,{[a.id]:[g.id]});while(s.stack.length||s.trigQueue?.length)both(s);assert.ok(!y.field.includes(g));
 }
+// Cross-format batch 12 (2026-12-24).
+// Extra turn, then lose at that turn's end step (Final Fortune).
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);put(s,0,mountain);
+ const ff=put(s,0,{name:'Final Fortune',type_line:'Instant',mana_cost:'{R}{R}',oracle_text:"Take an extra turn after this one. At the beginning of that turn's end step, you lose the game."},'hand');
+ E.cast(s,0,ff.id);while(s.stack.length)both(s);
+ const t0=s.turn;
+ for(let k=0;k<300&&!s.result;k++){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else if(s.phase==='discard')E.discard?.(s,s.active,x.hand.slice(0,x.hand.length-7).map(c=>c.id));else both(s);}
+ assert.equal(s.result?.winner,1);assert.equal(s.turn,t0+1);
+}
+// Target creature can't block this creature this turn (Spin Engine).
+{
+ const s=table();put(s,0,mountain);
+ const se=put(s,0,creature('Spin Engine','{3}',3,1,"{R}: Target creature can't block this creature this turn.",'Artifact Creature — Construct'));
+ const w=put(s,1,creature('Wall','{1}',0,4)),w2=put(s,1,creature('Wall 2','{1}',0,4));
+ while(s.phase!=='main1')both(s);
+ E.activate(s,0,se.id,0,w.id);while(s.stack.length)both(s);
+ assert.equal(E.canBlock(w,se),false);assert.equal(E.canBlock(w2,se),true);
+}
 console.log('deck-lab standard batch ok');

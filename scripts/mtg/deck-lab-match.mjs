@@ -1256,6 +1256,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^CARDNAME can['’]t be blocked this turn$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['unblockable'],self:true}};
   if(m=/^CARDNAME gets ([+-]\d+)\/([+-]\d+) until end of turn and can['’]t be blocked this turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:['unblockable'],self:true}};
   if(/^destroy target attacking or blocking creature$/i.test(t))return {e:{t:'destroy'},target:'creature-combat'};
+  // Spin Engine, Screeching Griffin (2026-12-24).
+  if(/^target creature can['’]t block CARDNAME this turn$/i.test(t))return {e:{t:'cantBlockSource'},target:'creature'};
   // Restrain, Warning; Sanctum Guardian-style (2026-12-24).
   if(m=/^prevent all combat damage that would be dealt by target (attacking |blocking |attacking or blocking )?creature this turn$/i.exec(t))
    return {e:{t:'pump',p:0,q:0,kw:['no-combat-damage']},target:!m[1]?'creature':/or/.test(m[1])?'creature-combat':m[1].trim()==='attacking'?'creature-attacking':'creature-blocking'};
@@ -3628,6 +3630,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // War Flare, Tenacity, Jeskai Ascendancy: "Creatures you control ... Untap those creatures." (2026-12-24)
   {const ut=/^([Cc]reatures you control .+?|[Pp]ut a \+1\/\+1 counter on each creature you control)\. Untap those creatures\.$/.exec(text);
    if(ut){const r=effects(ut[1]+'.');if(r&&!r.target)return {...r,effects:[...r.effects,{t:'untapCreatures'}]};}}
+  if(/^Take an extra turn after this one\. At the beginning of that turn['’]s end step, you lose the game\.$/.test(text))return {target:null,effects:[{t:'extraTurn',n:1,doom:true}]};
   // Memory Lapse, Lapse of Certainty (2026-12-24).
   {const cx=/^(Counter target .+?)\. If that spell is countered this way, put it on top of its owner['’]s library instead of into that player['’]s graveyard\.$/.exec(text);
    if(cx){const r=effects(cx[1]+'.');if(r&&r.effects.length===1&&r.effects[0].t==='counter')return {...r,effects:[{...r.effects[0],top:true}]};}}
@@ -7765,7 +7768,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return true;
   });
  }
- function canBlock(b,a){return isCreature(b)&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&kwN(b,'block-weak')&&pw(a)>=kwN(b,'block-weak'))&&!(a&&kwN(b,'block-strong')&&pw(a)<=kwN(b,'block-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&!(a&&has(a,'evade-flyreach')&&!has(b,'flying')&&!has(b,'reach'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
+ function canBlock(b,a){return isCreature(b)&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'cant-block-vs:'+a.id))&&!(a&&kwN(b,'block-weak')&&pw(a)>=kwN(b,'block-weak'))&&!(a&&kwN(b,'block-strong')&&pw(a)<=kwN(b,'block-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&!(a&&has(a,'evade-flyreach')&&!has(b,'flying')&&!has(b,'reach'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
  const sacForMana=c=>!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
  function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];let m=manaColorsRaw(c);if(c.addBasic&&isLand(c)&&!c.basicAs)m=[...new Set([...m,...c.addBasic.map(t=>({Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G'})[t])])];if((c.allBasicTypes||c.everyBasic)&&isLand(c))m=[...new Set([...m,'W','U','B','R','G'])];if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
@@ -13763,6 +13766,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='sameName'){if(!t||!isOn(s,t))continue;const all=s.players.flatMap(y=>y.field.filter(c=>isCreature(c)&&c.name===t.name));
     for(const c of all){if(e.exile){if(isOn(s,c))leaveField(s,c,'exile');}else boostCard(s,p,c,{t:'pump',p:e.p,q:e.q,kw:[]});}continue;}
    if(e.t==='drawOppTapped'){if(tp==null)continue;const n=s.players[tp].field.filter(c=>isCreature(c)&&c.tapped).length;for(let i=0;i<n&&!s.result;i++)draw(s,p);continue;}
+   if(e.t==='cantBlockSource'){if(t&&isOn(s,t)){t.tempKw=[...(t.tempKw||[]),'cant-block-vs:'+source.id];}continue;}
    if(e.t==='loseHalfLife'){const x=s.players[p];loseLife(s,x,Math.ceil(Math.max(0,x.life)/2));continue;}
    if(e.t==='boostId'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)boostCard(s,p,v,{t:'pump',p:e.p,q:e.q,kw:[]});continue;}
    if(e.t==='destroyIdNow'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)destroyPermanent(s,v,true);continue;}
@@ -14162,7 +14166,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const seat=tp??p;
     if(s.players[seat].eliminated)continue;
     const next=s.extraTurns||=[];
-    for(let k=0;k<e.n;k++)next.unshift({seat,skipUntap:!!e.skipUntap});
+    for(let k=0;k<e.n;k++)next.unshift({seat,skipUntap:!!e.skipUntap,...(e.doom?{doom:true}:{})});
     log(s,who(s,seat)+' gains '+(e.n===1?'an extra turn':e.n+' extra turns')+'.');continue;
    }
    if(e.t==='gainDraw'){
@@ -15986,6 +15990,9 @@ s.thatPlayer=dp;if(s.result)break;
    const zone=c.copyExpires.zone;delete c.copyExpires;
    queueRulesTrigger(s,p,c,{target:null,effects:[{t:'expireToken',zone}],text:'Remove the token at the beginning of the end step.'});
   }});
+  // Last Chance, Final Fortune: lose at the extra turn's end step (2026-12-24).
+  if(s.phase==='end'&&s.doomTurn?.turn===s.turn&&!s.result){const p=s.doomTurn.seat;delete s.doomTurn;
+   if(!s.players[p].eliminated){if(s.players.length>2)eliminate(s,p,'Extra turn ended',true);else s.result={winner:1-p,reason:'Lost at the end of the extra turn'};}}
   if(s.phase==='end')for(const [p,x] of s.players.entries())for(const c of x.field){
    // Pestilence, Pyrohemia (2026-12-24).
    if(support(c).lonelySac&&!s.players.some(y=>y.field.some(isCreature)))
@@ -16083,7 +16090,7 @@ s.thatPlayer=dp;if(s.result)break;
   const queue=s.extraTurns||[];
   while(queue.length&&s.players[queue[0].seat].eliminated)queue.shift();
   const extra=queue.shift(),regular=s.turnResumeFrom??s.active;
-  if(extra){s.turnResumeFrom=regular;s.active=extra.seat;}
+  if(extra){s.turnResumeFrom=regular;s.active=extra.seat;if(extra.doom)s.doomTurn={turn:s.turn+1,seat:extra.seat};}
   else{delete s.turnResumeFrom;s.active=nextPlayer(s,regular);}
   s.exileSnapshot=s.players.flatMap(x=>x.exile.map(c=>c.id));
   s.diedThisTurn=false;s.turn++;s.lastTurnSpells=s.spellsThisTurn||0;s.lastActiveSpells=s.activeSpellsThisTurn||0;
