@@ -4260,8 +4260,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever one or more creatures you control (with [a-z]+) deal combat damage to a player, (.+)$/.exec(line)){
    const spec=permanentTarget('creature you control '+m[1]);r=spec?.startsWith('perm-filter:')&&effects(m[2]);if(r)return hook({on:'groupHit',spec:JSON.parse(spec.slice(12)),r:{...r,text:line}});}
   // "Whenever one or more Allies you control deal combat damage to a player, …" (2026-12-15).
-  if(m=/^Whenever one or more ([A-Z][a-z]+) you control deal combat damage to a player, (.+)$/.exec(line)){
-   const one=m[1].replace(/ies$/,'y').replace(/(Elv|Dwarv|Wolv)es$/,(w,a)=>a.slice(0,-1)+'f').replace(/([^s])s$/,'$1'),spec=permanentTarget(one+' you control');
+  // The Thing, Ben Grimm (2026-12-23): "deal damage to a player" is read as the combat hit (noncombat damage not tracked).
+  if(m=/^Whenever one or more ([A-Z][a-z]+) you control deal (?:combat )?damage to a player, (.+)$/.exec(line)){
+   const one=m[1].replace(/ies$/,'y').replace(/(Her)oes$/,'$1o').replace(/(Elv|Dwarv|Wolv)es$/,(w,a)=>a.slice(0,-1)+'f').replace(/([^s])s$/,'$1'),spec=permanentTarget(one+' you control');
    r=spec?.startsWith('perm-filter:')&&effects(m[2]);if(r)return hook({on:'groupHit',spec:JSON.parse(spec.slice(12)),r:{...r,text:line}});
   }
   if(m=/^Whenever one or more creatures you control deal combat damage to a player, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'groupHit',r:{...r,text:line}});}

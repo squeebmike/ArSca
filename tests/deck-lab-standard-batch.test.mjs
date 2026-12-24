@@ -4736,4 +4736,15 @@ for(const delirium of [false,true]){
  put(s,1,forest,'exile',{exiledWithSource:tag});
  E.check(s);assert.equal(E.pw(vet),5);assert.ok(E.has(vet,'hexproof'));
 }
+// The Thing, Ben Grimm: when Heroes you control hit a player, it gets two +1/+1 counters. (2026-12-23)
+{
+ const s=table();
+ for(let i=0;i<10;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+ const thing=put(s,0,creature('The Thing, Ben Grimm','{5}{G}',6,6,'Trample\nWhenever one or more Heroes you control deal damage to a player, put two +1/+1 counters on CARDNAME.','Legendary Creature — Human Hero'));
+ const hero=put(s,0,creature('Sidekick','{1}{W}',2,2,'','Creature — Human Hero'));hero.sick=false;
+ for(let k=0;k<10&&s.phase!=='attack';k++)both(s);
+ E.attack(s,0,[hero.id]);
+ for(let k=0;k<20&&!(s.phase==='main2'&&!s.stack.length&&!s.pending);k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(s.players[1].life,18);assert.equal(thing.counters?.['+1/+1'],2);
+}
 console.log('deck-lab standard batch ok');
