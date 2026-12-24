@@ -4747,4 +4747,14 @@ for(const delirium of [false,true]){
  for(let k=0;k<20&&!(s.phase==='main2'&&!s.stack.length&&!s.pending);k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(s.players[1].life,18);assert.equal(thing.counters?.['+1/+1'],2);
 }
+// Professor Dellian Fel: -6 emblem makes life you gain drain the opponent. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const fel=put(s,0,{name:'Professor Dellian Fel',type_line:'Legendary Planeswalker — Dellian',mana_cost:'{2}{W}{B}',loyalty:'5',oracle_text:'+2: You gain 3 life.\n0: You draw a card and lose 1 life.\n−3: Destroy target creature.\n−6: You get an emblem with "Whenever you gain life, target opponent loses that much life."'},'field',{counters:{loyalty:6}});
+ E.activate(s,0,fel.id,3);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.emblems?.length,1);
+ const heal=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');
+ E.cast(s,0,heal.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.life,23);assert.equal(y.life,17);
+}
 console.log('deck-lab standard batch ok');
