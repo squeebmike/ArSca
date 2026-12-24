@@ -4340,6 +4340,9 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^you['’]ve cast (two|three|four) or more spells this turn$/i.exec(text))return {kind:'castCount',n:num(m[1])};
   if(/^you haven['’]t cast a spell from your hand this turn$/i.test(text))return {kind:'noHandSpell'};
+  // Emergent Haunting (2026-12-24).
+  if(/^CARDNAME isn['’]t a creature$/i.test(text))return {kind:'selfNotCreature'};
+  if(m=/^(you haven['’]t cast a spell from your hand this turn) and (CARDNAME isn['’]t a creature)$/i.exec(text)){const a=readCondition(m[1]),b=readCondition(m[2]);if(a&&b)return {kind:'allOf',conds:[a,b]};}
   if(/^you cast it$|^it was cast$/i.test(text))return {kind:'enteredCast'};
   if(/^a creature is attacking you$/i.test(text))return {kind:'attackedByCreature'};
   if(/^(?:CARDNAME|it) is tapped$/i.test(text))return {kind:'sourceTapped'};
@@ -15539,6 +15542,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'notAttacked': return !(s.raid===s.turn&&s.active===p);
    case 'attackedWith': return x.attackTurn===s.turn&&(x.attackers||[]).filter(c=>subtype(c,cond.sub)).length>=(cond.n||1);
    case 'noHandSpell': return x.handSpellTurn!==s.turn;
+   case 'selfNotCreature': {const me=onField(s,source?.id);return !!me&&!isCreature(me);}
+   case 'allOf': return cond.conds.every(c=>meetsCondition(s,p,source,c,cast,that));
    case 'castCount': return x.spellTurn===s.turn&&x.spellsCast>=cond.n;
    case 'attackersMin': return (s.attackers||[]).length>=cond.n;
    case 'left': return x.leftTurn===s.turn;
