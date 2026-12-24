@@ -5182,4 +5182,14 @@ for(const glimmer of [true,false]){
  assert.equal(x.library.length,6);assert.equal(y.library.length,6);assert.equal(x.library[5],bottom);
  assert.ok(x.exile.length>=4&&x.exile.every(c=>c.faceDownExile));
 }
+// Appa, Steadfast Guardian: airbend any number of your other nonland permanents. (2026-12-23)
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ const a=put(s,0,creature('Air Pal A','{G}',1,1,'')),b=put(s,0,creature('Air Pal B','{G}',1,1,'')),c=put(s,0,creature('Air Pal C','{G}',1,1,''));
+ const appa=put(s,0,creature('Appa, Steadfast Guardian','{G}',3,4,'Flash\nFlying\nWhen Appa enters, airbend any number of other target nonland permanents you control. (Exile them. While each one remains exiled, its owner may cast it for {2} rather than its mana cost.)','Legendary Creature — Bison Ally'),'hand');
+ E.cast(s,0,appa.id);both(s);
+ const picks=[a.id,b.id];for(let i=0;i<20&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone(s,0,picks.length?picks.shift():null);else both(s);}
+ assert.ok(x.field.includes(appa));assert.ok(!x.field.includes(a)&&!x.field.includes(b));assert.ok(x.field.includes(c));
+ assert.ok(x.exile.includes(a)&&a.airbent);
+}
 console.log('deck-lab standard batch ok');

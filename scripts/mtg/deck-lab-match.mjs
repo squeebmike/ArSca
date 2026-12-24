@@ -3538,6 +3538,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const landSet=/^Target creature has base power and toughness (\d+)\/(\d+) until end of turn\. If you control (\w+|\d+) or more lands, that creature has base power and toughness (\d+)\/(\d+) until end of turn instead\.$/i.exec(text);
   if(landSet&&num(landSet[3])>0)return {target:'creature',effects:[{t:'setBase',p:Number(landSet[1]),q:Number(landSet[2]),
    lands:{n:num(landSet[3]),p:Number(landSet[4]),q:Number(landSet[5])}}]};
+  // Appa, Steadfast Guardian (2026-12-23): "airbend any number of other target nonland permanents you control" (up to six targets).
+  const manyAir=/^Airbend (any number of|up to (two|three)) (other )?target (.+?)s( you control)?\.?$/i.exec(text);
+  if(manyAir){
+   const filter=permanentTarget((manyAir[3]||'')+manyAir[4]+(manyAir[5]||'')),n=manyAir[2]?num(manyAir[2]):6;
+   if(filter)return {target:Array(n).fill('?'+filter),effects:Array.from({length:n},(_,slot)=>({t:'airbend',slot}))};
+  }
   const multiStun=/^(?:(Target player draws \w+ cards?)\. )?Tap up to (two|three) target creatures(?:(?: and put|\. Put) (?:a stun counter on (each of them|one of them)))(?:\. (.+))?\.?$/i.exec(text);
   if(multiStun){
    const first=multiStun[1]&&effects(multiStun[1]),after=multiStun[4]&&effects(multiStun[4]);
