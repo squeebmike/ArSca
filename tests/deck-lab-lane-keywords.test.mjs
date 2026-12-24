@@ -492,4 +492,52 @@ for(const pay of [true,false]){
  x.energy=9;E.activate(s,0,c.id,i);both(s);assert.ok(x.field.includes(c));assert.equal(x.energy,1);
 }
 
+// Replicate paid with energy or by tapping a creature of a type.
+{
+ const bolt={name:'Reiterating Bolt',type_line:'Sorcery',mana_cost:'{0}',keywords:['Replicate'],oracle_text:'Replicate—Pay {E}{E}{E}. (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nReiterating Bolt deals 3 damage to target creature or planeswalker.'};
+ const ext={name:'Exterminate!',type_line:'Sorcery',mana_cost:'{0}',keywords:['Replicate'],oracle_text:'Replicate—Tap an untapped Dalek you control. (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nDestroy target creature. Its controller loses 3 life.'};
+ auto(bolt);auto(ext);
+ const s=table(),x=s.players[0];x.energy=5;const t=put(s,1,creature('Bear','{2}',2,2)),b=put(s,0,bolt,'hand');
+ assert.throws(()=>E.cast(s,0,b.id,t.id,null,{replicate:2}),/enough energy/);
+ E.cast(s,0,b.id,t.id,null,{replicate:1});assert.equal(x.energy,2);
+ let guard=0;while((s.stack.length||s.pending)&&guard++<20){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids[0]);else if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+ assert.ok(s.players[1].graveyard.includes(t));
+ const s2=table(),y=s2.players[1];const dalek=put(s2,0,creature('Dalek','{2}',2,2,'','Artifact Creature — Dalek'));const t1=put(s2,1,creature('A','{1}',1,1)),t2=put(s2,1,creature('B','{1}',1,1)),e=put(s2,0,ext,'hand');
+ assert.throws(()=>E.cast(s2,0,e.id,t1.id,null,{replicate:2}),/untapped Dalek/);
+ E.cast(s2,0,e.id,t1.id,null,{replicate:1});assert.ok(dalek.tapped);
+ guard=0;while((s2.stack.length||s2.pending)&&guard++<20){if(s2.pending?.kind==='target')E.targetDone(s2,0,s2.pending.ids.includes(t2.id)?t2.id:s2.pending.ids[0]);else if(s2.pending)E.lookDone(s2,0,[s2.pending.ids[0]]);else both(s2);}
+ assert.equal(y.life,14);
+}
+
+// Haunt: a creature that dies haunts a creature; when that creature dies, the trigger repeats. Spells haunt after resolving.
+{
+ const hunter={...creature('Blind Hunter','{2}{W}{B}',2,2,'Flying\nHaunt (When this creature dies, exile it haunting target creature.)\nWhen this creature enters or the creature it haunts dies, target player loses 2 life and you gain 2 life.','Creature — Bat'),keywords:['Flying','Haunt']};
+ const seize={name:'Seize the Soul',type_line:'Instant',mana_cost:'{0}',keywords:['Haunt'],oracle_text:'Destroy target nonwhite, nonblack creature. Create a 1/1 white Spirit creature token with flying.\nHaunt (When this spell card is put into a graveyard after resolving, exile it haunting target creature.)\nWhen the creature this card haunts dies, destroy target nonwhite, nonblack creature. Create a 1/1 white Spirit creature token with flying.'};
+ auto(hunter);auto(seize);
+ const run=(s,pick)=>{let g=0;while((s.stack.length||s.pending)&&g++<40){if(s.pending?.kind==='target')E.targetDone(s,s.pending.controller??0,pick(s.pending.ids));else if(s.pending)E.lookDone(s,s.pending.controller??0,[s.pending.ids[0]]);else both(s);}};
+ const s=table(),x=s.players[0],y=s.players[1];const h=put(s,0,hunter),bear=put(s,1,creature('Bear','{2}',2,2));
+ const kill=k=>{const d=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,d.id,k.id);};
+ kill(h);run(s,ids=>ids.includes(bear.id)?bear.id:ids.includes('player1')?'player1':ids[0]);
+ assert.ok(x.exile.includes(h));assert.ok(h.haunting);
+ kill(bear);run(s,ids=>ids.includes('player1')?'player1':ids[0]);
+ assert.equal(y.life,18);assert.equal(x.life,22);assert.ok(!h.haunting);
+ const s2=table(),x2=s2.players[0],y2=s2.players[1];const a=put(s2,1,{...creature('Red A','{R}',2,2),colors:['R']}),b=put(s2,1,{...creature('Red B','{R}',2,2),colors:['R']}),c=put(s2,0,seize,'hand');
+ E.cast(s2,0,c.id,a.id);run(s2,ids=>ids.includes(b.id)?b.id:ids[0]);
+ assert.ok(x2.exile.includes(c)&&c.haunting?.id===b.id);
+ const red=put(s2,1,{...creature('Red C','{R}',2,2),colors:['R']});
+ const d=put(s2,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s2,0,d.id,b.id);run(s2,ids=>ids.includes(red.id)?red.id:ids[0]);
+ assert.ok(!y2.field.includes(red));assert.equal(x2.field.filter(f=>/Spirit/.test(f.name)).length,2);
+}
+
+// Populate: copy your best creature token.
+{
+ const accord={name:"Coursers' Accord",type_line:'Sorcery',mana_cost:'{0}',keywords:['Populate'],oracle_text:"Create a 3/3 green Centaur creature token, then populate. (Create a token that's a copy of a creature token you control.)"};
+ const wake={name:'Wake the Reflections',type_line:'Sorcery',mana_cost:'{0}',keywords:['Populate'],oracle_text:"Populate. (Create a token that's a copy of a creature token you control.)"};
+ auto(accord);auto(wake);
+ const s=table(),x=s.players[0];const a=put(s,0,accord,'hand');E.cast(s,0,a.id);both(s);
+ assert.equal(x.field.filter(f=>f.token&&/Centaur/.test(f.name)).length,2);
+ const w=put(s,0,wake,'hand');E.cast(s,0,w.id);both(s);assert.equal(x.field.filter(f=>f.token&&/Centaur/.test(f.name)).length,3);
+ const s2=table(),w2=put(s2,0,wake,'hand');E.cast(s2,0,w2.id);both(s2);assert.equal(s2.players[0].field.length,0);
+}
+
 console.log('deck-lab lane keywords ok');
