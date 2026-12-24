@@ -3636,6 +3636,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const ut=/^([Cc]reatures you control .+?|[Pp]ut a \+1\/\+1 counter on each creature you control)\. Untap those creatures\.$/.exec(text);
    if(ut){const r=effects(ut[1]+'.');if(r&&!r.target)return {...r,effects:[...r.effects,{t:'untapCreatures'}]};}}
   if(/^Take an extra turn after this one\. At the beginning of that turn['’]s end step, you lose the game\.$/.test(text))return {target:null,effects:[{t:'extraTurn',n:1,doom:true}]};
+  // Come Back Wrong (2026-12-24).
+  if(/^Destroy target creature\. If a creature card is put into a graveyard this way, return it to the battlefield under your control\. Sacrifice it at the beginning of your next end step\.$/.test(text))return {target:'creature',effects:[{t:'comeBackWrong'}]};
+  // Settle the Wreckage (2026-12-24).
+  if(/^Exile all attacking creatures target player controls\. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle\.$/.test(text))return {target:'player',effects:[{t:'settleWreckage'}]};
+  // Faerie Slumber Party (2026-12-24).
+  if(/^Return all creatures to their owners['’] hands\. For each opponent who controlled a creature returned this way, you create two 1\/1 blue Faerie creature tokens with flying and "This token can block only creatures with flying\."$/.test(text))return {target:null,effects:[{t:'slumberParty'}]};
   // Memory Lapse, Lapse of Certainty (2026-12-24).
   {const cx=/^(Counter target .+?)\. If that spell is countered this way, put it on top of its owner['’]s library instead of into that player['’]s graveyard\.$/.exec(text);
    if(cx){const r=effects(cx[1]+'.');if(r&&r.effects.length===1&&r.effects[0].t==='counter')return {...r,effects:[{...r.effects[0],top:true}]};}}
@@ -6183,6 +6189,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // Labyrinth Guardian, Dream Strix; Petrahydrox, Mirozel (2026-12-24).
    if(/^When CARDNAME becomes the target of a spell, sacrifice it\.$/.test(l)){extra.fragileTarget='spell';return false;}
    if(/^Creatures without flying can['’]t attack\.$/.test(l)){extra.moat=true;return false;}
+   if(/^If a spell or ability an opponent controls causes you to discard (?:this card|CARDNAME), put it onto the battlefield instead of putting it into your graveyard\.$/.test(l)){extra.discardToField=true;return false;}
    if(/^At the beginning of the end step, if no creatures are on the battlefield, sacrifice CARDNAME\.$/.test(l)){extra.lonelySac=true;return false;}
    // Worldspine Wurm, Serra Avatar (2026-12-24): treated as shuffling in when it dies.
    if(/^When CARDNAME is put into a graveyard from anywhere, shuffle it into its owner['’]s library\.$/.test(l)){extra.deathReturn='shuffle';return false;}
@@ -10875,6 +10882,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const [c]=x.hand.splice(i,1),profile=support(c),cost=profile.madness;
    discardedCards.push(c);
    for(const h of profile.hooks||[])if(h.on==='selfDiscard')(s.tapTriggers||=[]).push({p:q,source:c,r:h.r});
+   // Wilt-Leaf Liege, Loxodon Smiter (2026-12-24).
+   if(profile.discardToField&&s.discardCauser!=null&&s.discardCauser!==q&&!/^(?:Instant|Sorcery)\b/.test(c.type_line||'')){
+    Object.assign(c,{tapped:false,sick:true,damage:0,boost:0});x.field.push(c);log(s,c.name+' is put onto the battlefield instead.');entered(s,q,c);continue;
+   }
    if(!cost){
     placeInGraveyard(s,x,[c]);
     if(x.graveyard.includes(c))c.discardTurn=s.turn;
@@ -10930,7 +10941,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(!m){if(rule.drawShort)draw(s,p);for(let i=0;i<(rule.drawExtra||0)&&!s.result;i++)draw(s,q);if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand){apply(s,p,source,[...discardFollowup(s,p,source,rule,[]),...rest],target);return true;}continue;}
    if(s.mode==='bot'&&q===1||!rule.optional&&m===hand.length&&!alternate.length){
     const picks=alternate.length?botDiscard({...x,hand:alternate},1):m===hand.length?hand.map(c=>c.id):botDiscard({...x,hand},m);
-    doDiscard(s,q,picks);
+    s.discardCauser=p;try{doDiscard(s,q,picks);}finally{delete s.discardCauser;}
     if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand){apply(s,p,source,[...discardFollowup(s,p,source,rule,hand.filter(c=>picks.includes(c.id))),...rest],target);return true;}
     if(rule.drawDiscarded)for(let i=0;i<picks.length+(rule.drawExtra||0)&&!s.result;i++)draw(s,q);
     continue;
@@ -11427,7 +11438,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(L.mode==='tax'){s.pending=null;const x=s.players[p],cost='{'+L.n+'}',f=onField(s,L.source);if(away.includes('pay')&&payment(x,cost)){spend(s,x,payment(x,cost),cost);log(s,(p?who(s,p)+' pays ':'You pay ')+cost+'.');}else if(f)apply(s,L.owner,f,(support(f).hooks||[]).find(h=>h.on===(L.hook||'oppCast')).effects,null);taxStep(s,p,L.more||[]);check(s);return;}
   if(L.mode==='putback'||L.mode==='arrange'){if(L.mode==='putback'?away.length!==L.n||new Set(away).size!==L.n:away.length&&away.length!==L.n||!away.length&&!L.shuffle)throw Error(L.mode==='putback'?'Choose '+L.n+' card'+(L.n>1?'s':'')+' to put back.':'Put all '+L.n+' cards in order'+(L.shuffle?', or none to shuffle.':'.'));s.pending=null;if(L.mode==='putback')finishPutBack(s,p,away,L.to);else finishArrange(s,p,L,away);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};apply(s,p,src,L.rest,L.target);check(s);return;}
-  if(L.mode==='discard'){if(new Set(away).size!==away.length||(L.optional?away.length>L.n:away.length!==L.n)&&!(away.length===1&&(L.alternateIds?.includes(away[0])||L.creatureAlternative&&s.players[p].hand.some(c=>c.id===away[0]&&isCreature(c)))))throw Error('Choose '+L.n+' card'+(L.n>1?'s':'')+' to discard.');s.pending=null;const cards=away.map(id=>s.players[p].hand.find(c=>c.id===id)).filter(Boolean);doDiscard(s,p,away);if(L.discardRule?.drawDiscarded)for(let i=0;i<cards.length+(L.discardRule.drawExtra||0)&&!s.result;i++)draw(s,p);if(L.connive)conniveDone(s,onField(s,L.connive),cards[0]);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};if(!discardStep(s,L.caster,L.who,L.count,src,L.rest,L.target,L.discardRule)){apply(s,L.caster,src,[...discardFollowup(s,L.caster,src,L.discardRule||{},cards),...L.rest],L.target);check(s);}return;}
+  if(L.mode==='discard'){if(new Set(away).size!==away.length||(L.optional?away.length>L.n:away.length!==L.n)&&!(away.length===1&&(L.alternateIds?.includes(away[0])||L.creatureAlternative&&s.players[p].hand.some(c=>c.id===away[0]&&isCreature(c)))))throw Error('Choose '+L.n+' card'+(L.n>1?'s':'')+' to discard.');s.pending=null;const cards=away.map(id=>s.players[p].hand.find(c=>c.id===id)).filter(Boolean);s.discardCauser=L.caster??p;try{doDiscard(s,p,away);}finally{delete s.discardCauser;}if(L.discardRule?.drawDiscarded)for(let i=0;i<cards.length+(L.discardRule.drawExtra||0)&&!s.result;i++)draw(s,p);if(L.connive)conniveDone(s,onField(s,L.connive),cards[0]);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};if(!discardStep(s,L.caster,L.who,L.count,src,L.rest,L.target,L.discardRule)){apply(s,L.caster,src,[...discardFollowup(s,L.caster,src,L.discardRule||{},cards),...L.rest],L.target);check(s);}return;}
   s.pending=null;finishLook(s,p,L.mode,away);const src=s.players.flatMap(x=>[...x.field,...x.graveyard,...x.exile,...x.hand]).find(c=>c.id===L.source)||{id:L.source,name:'Effect'};apply(s,p,src,L.rest,L.target);check(s);}
  const inGy=(s,id)=>{for(const x of s.players){const c=x.graveyard.find(g=>g.id===id);if(c)return {x,c};}return null;};
  function markSaddled(s,mount,riders=[]){
@@ -13792,6 +13803,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const c of all){if(e.exile){if(isOn(s,c))leaveField(s,c,'exile');}else boostCard(s,p,c,{t:'pump',p:e.p,q:e.q,kw:[]});}continue;}
    if(e.t==='drawOppTapped'){if(tp==null)continue;const n=s.players[tp].field.filter(c=>isCreature(c)&&c.tapped).length;for(let i=0;i<n&&!s.result;i++)draw(s,p);continue;}
    if(e.t==='cantBlockSource'){if(t&&isOn(s,t)){t.tempKw=[...(t.tempKw||[]),'cant-block-vs:'+source.id];}continue;}
+   if(e.t==='comeBackWrong'){if(!t||!isOn(s,t))continue;const owner=t.owner??s.players.findIndex(y=>y.field.includes(t));destroyPermanent(s,t,false);
+    const g=inGy(s,t.id);if(g&&isCreature(g.c))reanimateCard(s,p,g,{departure:{zone:'graveyard'}});continue;}
+   if(e.t==='settleWreckage'){if(tp==null)continue;const y=s.players[tp],gone=y.field.filter(c=>s.attackers.includes(c.id)&&isCreature(c));
+    for(const c of gone)if(isOn(s,c))leaveField(s,c,'exile');
+    const lands=y.library.filter(c=>/\bBasic\b/.test(c.type_line||'')&&isLand(c)).slice(0,gone.length);
+    for(const c of lands){y.library.splice(y.library.indexOf(c),1);Object.assign(c,{tapped:true,sick:false,damage:0,boost:0});y.field.push(c);entered(s,tp,c);}
+    if(lands.length)log(s,who(s,tp)+' puts '+lands.length+' basic land'+(lands.length>1?'s':'')+' onto the battlefield tapped.');
+    y.library=shuffled(y.library,()=>shuffleRandom(s));continue;}
+   if(e.t==='slumberParty'){const k=s.players.filter((y,j)=>j!==p&&!y.eliminated&&y.field.some(isCreature)).length;
+    const more=[{t:'mass',how:'bounce',ts:['creature']},...(k?[{t:'tokens',n:2*k,p:1,q:1,kw:[],name:'Faerie',color:'blue',oracle:'flying.\nthis creature can block only creatures with flying.'}]:[])];
+    apply(s,p,source,more,allTargets);continue;}
    if(e.t==='loseHalfLife'){const x=s.players[p];loseLife(s,x,Math.ceil(Math.max(0,x.life)/2));continue;}
    if(e.t==='boostId'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)boostCard(s,p,v,{t:'pump',p:e.p,q:e.q,kw:[]});continue;}
    if(e.t==='destroyIdNow'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)destroyPermanent(s,v,true);continue;}
