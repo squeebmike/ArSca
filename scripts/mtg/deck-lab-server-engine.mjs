@@ -3656,6 +3656,10 @@ export function createDeckLabServerEngine(){
   {const ut=/^([Cc]reatures you control .+?|[Pp]ut a \+1\/\+1 counter on each creature you control)\. Untap those creatures\.$/.exec(text);
    if(ut){const r=effects(ut[1]+'.');if(r&&!r.target)return {...r,effects:[...r.effects,{t:'untapCreatures'}]};}}
   if(/^Take an extra turn after this one\. At the beginning of that turn['’]s end step, you lose the game\.$/.test(text))return {target:null,effects:[{t:'extraTurn',n:1,doom:true}]};
+  // Outlaw Stitcher (2026-12-24).
+  if(/^[Cc]reate a 2\/2 blue and black Zombie Rogue creature token, then put two \+1\/\+1 counters on that token for each spell you['’]ve cast this turn other than the first\.$/.test(text))return {target:null,effects:[{t:'tokenThenCounters',token:{t:'tokens',n:1,p:2,q:2,kw:[],name:'Zombie Rogue',color:'blue black'},per:'spellsAfterFirst',k:2}]};
+  // Alien Invasion (2026-12-24).
+  if(/^[Cc]reate a 1\/1 red Alien creature token with haste and "This token attacks each combat if able\." Put a \+1\/\+1 counter on it for each invasion counter on (?:this enchantment|CARDNAME), then put an invasion counter on (?:this enchantment|CARDNAME)\.$/.test(text))return {target:null,effects:[{t:'tokenThenCounters',token:{t:'tokens',n:1,p:1,q:1,kw:[],name:'Alien',color:'red',oracle:'haste.\nthis creature attacks each combat if able.'},per:'sourceCounter',counter:'invasion',k:1,addSource:'invasion'}]};
   // First Contact (2026-12-24).
   {const fcm=/^(Mill four cards\. You may put a permanent card from among them into your hand\.) If (?:this spell|CARDNAME) is the first spell you['’]ve cast this game, you gain (\d+) life\.$/.exec(text);if(fcm){const r=effects(fcm[1]);if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'firstSpellGain',n:Number(fcm[2])}]};}}
   // Quag Feast (2026-12-24).
@@ -6056,6 +6060,7 @@ export function createDeckLabServerEngine(){
    }
    if(/^You control enchanted (?:creature|artifact|land|enchantment|permanent|Equipment|planeswalker)\.$/.test(l)&&/\bAura\b/.test(type)){extra.controlsAttached=true;return false;}
    if(l==='Phasing'){extra.phasing=true;return false;}
+   if(mm=/^Devour (artifact|Food) (\d+)$/.exec(l)){extra.arrivalChoices=[...(extra.arrivalChoices||[]),{kind:'devour',multiplier:Number(mm[2]),what:mm[1]}];return false;}// Caprichrome (2026-12-24)
    if(mm=/^(Riot|Unleash|Devour (\d+))$/i.exec(l)){
     const kind=mm[2]?'devour':mm[1].toLowerCase();
     extra.arrivalChoices=[...(extra.arrivalChoices||[]),{kind,multiplier:Number(mm[2]||0)}];
@@ -6254,6 +6259,7 @@ export function createDeckLabServerEngine(){
    if(mm=new RegExp('^Encore '+COST+'$').exec(l)){
     extra.abilities.push({cost:mm[1],zone:'graveyard',exileSelf:true,sorcery:true,target:null,text:l,effects:[{t:'encore'}]});return false;
    }
+   if(mm=/^Unearth[—-]Pay (\w+) \{E\}\.$/.exec(l)){extra.abilities.push({cost:'',energy:num(mm[1]),zone:'graveyard',sorcery:true,target:null,text:l,effects:[{t:'unearth'}]});return false;}// Salvation Colossus (2026-12-24)
    if(mm=new RegExp('^Unearth '+COST+'$').exec(l)){
     extra.abilities.push({cost:mm[1],zone:'graveyard',sorcery:true,target:null,text:l,effects:[{t:'unearth'}]});return false;
    }
@@ -6304,6 +6310,7 @@ export function createDeckLabServerEngine(){
     extra.behold=true;extra.beholdFlash=true;return false;
    }
    if(mm=new RegExp('^Entwine '+COST+'$').exec(l)){extra.entwine=mm[1];return false;}
+   if(mm=/^Entwine[—-]Sacrifice (two|three) lands\.$/.exec(l)){extra.entwine='{0}';extra.entwineLands=num(mm[1]);return false;}// Solar Tide (2026-12-24)
    if(mm=new RegExp('^Recover '+COST+'$').exec(l)){extra.recover=mm[1];return false;}
    if(mm=/^Ripple (\d+)$/.exec(l)){extra.ripple=Number(mm[1]);return false;}
    if(mm=new RegExp('^Splice onto (Arcane|instant or sorcery) '+COST+'$').exec(l)){extra.splice={onto:mm[1],cost:mm[2]};return false;}// 2026-12-24
@@ -10476,8 +10483,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const escalateDiscards=prof.escalateDiscard?Math.max(0,modeList(opts?.mode).length-1):0;
   const escalatePicks=escalateDiscards?(opts.escalatePick?x.hand.filter(h=>opts.escalatePick.includes(h.id)&&h!==c):x.hand.filter(h=>h!==c&&!buybackPicks.includes(h)).sort((a,b)=>Number(isLand(b))-Number(isLand(a))||(a.cmc||0)-(b.cmc||0))).slice(0,escalateDiscards):[];
   if(escalatePicks.length<escalateDiscards)throw Error('Discard a card for each mode beyond the first.');
-  const kickLands=opts?.kicked&&prof.kickLands?x.field.filter(isLand).sort((a,b)=>Number(b.tapped)-Number(a.tapped)).slice(0,prof.kickLands):[];
-  if(opts?.kicked&&prof.kickLands&&kickLands.length<prof.kickLands)throw Error('Kicker needs '+prof.kickLands+' lands to sacrifice.');
+  const landSacN=opts?.kicked&&prof.kickLands?prof.kickLands:prof.entwineLands&&entwineAll(prof,opts?.mode)?prof.entwineLands:0;
+  const kickLands=landSacN?x.field.filter(isLand).sort((a,b)=>Number(b.tapped)-Number(a.tapped)).slice(0,landSacN):[];
+  if(landSacN&&kickLands.length<landSacN)throw Error((prof.kickLands&&opts?.kicked?'Kicker':'Entwine')+' needs '+landSacN+' lands to sacrifice.');
   if(buybackCost&&(buybackCost.life?x.life<buybackCost.life:buybackPicks.length<(buybackCost.n||buybackCost.discard)))throw Error('You can’t pay the buyback cost.');
   const needsSac=opts?.kicked&&['bargain','sacrifice'].includes(prof.optCost);
   const choices=needsSac?kickerChoices(s,p,c):[],chosenId=opts?.kickSac||opts?.bargain;
@@ -10559,7 +10567,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!/\bArtifact\b/.test(types))x.nonartifactTurn=s.turn;
   if(!/\bCreature\b/.test(types)){x.ncTurn===s.turn?x.nc++:(x.ncTurn=s.turn,x.nc=1);}
   if(castMatches('instant-sorcery',c,kicked)){x.isCasts=x.isCastTurn===s.turn?(x.isCasts||0)+1:1;x.isCastTurn=s.turn;}
-  s.spellsThisTurn=(s.spellsThisTurn||0)+1;if(s.players[p])s.players[p].spellsCastGame=(s.players[p].spellsCastGame||0)+1;if(p===s.active)s.activeSpellsThisTurn=(s.activeSpellsThisTurn||0)+1;
+  s.spellsThisTurn=(s.spellsThisTurn||0)+1;if(s.players[p]){const cx=s.players[p];cx.spellsCastGame=(cx.spellsCastGame||0)+1;cx.spellsTurn=cx.spellsTurn?.turn===s.turn?{turn:s.turn,n:cx.spellsTurn.n+1}:{turn:s.turn,n:1};}if(p===s.active)s.activeSpellsThisTurn=(s.activeSpellsThisTurn||0)+1;
   // (lane mana) Carnelian Orb of Dragonkind: its mana spent on a Dragon creature spell gives that creature haste.
   {const orb=pay.map(id=>x.field.find(f=>f.id===id)).find(f=>f&&(support(f).hooks||[]).some(h=>h.on==='spentHaste'&&/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])&&subtype(c,h.type)));if(orb){c.spentHaste=true;log(s,c.name+' will gain haste ('+orb.name+').');}}
   {const cav=pay.map(id=>x.field.find(f=>f.id===id)).find(f=>f&&/cavern/.test(support(f).spendOnly||'')&&spendOk(f,c));if(cav){c.tempKw=[...(c.tempKw||[]),'uncounterable'];log(s,c.name+' can’t be countered ('+cav.name+').');}}
@@ -10573,7 +10581,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(evidence)exileEvidence(s,p,evidence);
   if(blightVictim)addCounters(s,blightVictim,{'-1/-1':prof.blightN});
   if(escalatePicks.length)doDiscard(s,p,escalatePicks.map(h=>h.id));
-  for(const f of kickLands){sacrificePermanent(s,f);log(s,f.name+' is sacrificed (kicker).');}
+  for(const f of kickLands){sacrificePermanent(s,f);log(s,f.name+' is sacrificed ('+(opts?.kicked&&prof.kickLands?'kicker':'entwine')+').');}
   if(buybackCost){if(buybackCost.life){loseLife(s,x,buybackCost.life);log(s,(p?who(s,p)+' pays ':'You pay ')+buybackCost.life+' life (buyback).');}
    else if(buybackCost.sac)for(const f of buybackPicks){sacrificePermanent(s,f);log(s,f.name+' is sacrificed (buyback).');}
    else doDiscard(s,p,buybackPicks.map(h=>h.id));}
@@ -13892,6 +13900,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const c of all){if(e.exile){if(isOn(s,c))leaveField(s,c,'exile');}else boostCard(s,p,c,{t:'pump',p:e.p,q:e.q,kw:[]});}continue;}
    if(e.t==='drawOppTapped'){if(tp==null)continue;const n=s.players[tp].field.filter(c=>isCreature(c)&&c.tapped).length;for(let i=0;i<n&&!s.result;i++)draw(s,p);continue;}
    if(e.t==='cantBlockSource'){if(t&&isOn(s,t)){t.tempKw=[...(t.tempKw||[]),'cant-block-vs:'+source.id];}continue;}
+   if(e.t==='tokenThenCounters'){const x=s.players[p],before=new Set(x.field.map(c=>c.id));apply(s,p,source,[e.token],allTargets);
+    const src=onField(s,source.id),made=x.field.filter(c=>!before.has(c.id)&&c.token!==false&&c.name.startsWith(e.token.name));
+    const n=e.per==='spellsAfterFirst'?Math.max(0,(x.spellsTurn?.turn===s.turn?x.spellsTurn.n:0)-1)*e.k:(src?.counters?.[e.counter]||0)*e.k;
+    if(n)for(const c of made)addCounters(s,c,{'+1/+1':n});
+    if(e.addSource&&src)addCounters(s,src,{[e.addSource]:1});continue;}
    if(e.t==='firstSpellGain'){if((s.players[p].spellsCastGame||0)===1)gainLife(s,p,e.n);continue;}
    if(e.t==='quagFeast'){mill(s,p,2);if(t&&isOn(s,t)&&Number(t.cmc||0)<=s.players[p].graveyard.length)destroyPermanent(s,t,false);continue;}
    if(e.t==='comeBackWrong'){if(!t||!isOn(s,t))continue;const owner=t.owner??s.players.findIndex(y=>y.field.includes(t));destroyPermanent(s,t,false);
@@ -15140,6 +15153,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function defaultArrivalDecision(s,p,c,option){
   const bot=s.mode==='bot'&&p===1,x=s.players[p];
+  if(option.kind==='devour'&&option.what)return [];
   if(option.kind==='devour')return bot?x.field.filter(f=>f!==c&&f.token&&isCreature(f)&&pw(f)<=1).slice(0,2).map(f=>f.id):[];
   if(option.kind==='riot')return bot&&s.active===p&&s.phase==='main1'&&!has(c,'haste')&&
    !s.players.some((y,i)=>i!==p&&y.field.some(f=>canBlock(f,c)))?'haste':'counter';
@@ -15151,7 +15165,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   while(item.entryDecisions.length<options.length){
    const option=options[item.entryDecisions.length],devour=option.kind==='devour';
    if(s.mode==='bot'&&p===1){item.entryDecisions.push(defaultArrivalDecision(s,p,c,option));continue;}
-   const choices=devour?x.field.filter(isCreature).map(f=>({id:f.id,label:f.name})):
+   const devourable=f=>option.what==='artifact'?permIs(f,['artifact']):option.what==='Food'?/\bFood\b/.test(sourceTypes(f)):isCreature(f);
+   const choices=devour?x.field.filter(f=>f!==c&&devourable(f)).map(f=>({id:f.id,label:f.name})):
     [{id:'counter',label:'Enter with a +1/+1 counter'},option.kind==='riot'?{id:'haste',label:'Enter with haste'}:{id:'none',label:'Enter without a counter'}];
    if(!choices.length){item.entryDecisions.push([]);continue;}
    s.pending={kind:'look',mode:devour?'devour':'entryChoice',controller:p,card:c.id,name:c.name+' · '+cap(option.kind),
@@ -15166,12 +15181,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(choice==='counter')addCounters(s,c,{'+1/+1':1});
    else if(choice==='haste')c.riotHaste=true;
    else if(option.kind==='devour'&&choice.length){
-    const sacrifice=x.field.filter(f=>f!==c&&choice.includes(f.id)&&isCreature(f)),position=x.field.indexOf(c);
+    const sacrifice=x.field.filter(f=>f!==c&&choice.includes(f.id)&&(option.what==='artifact'?permIs(f,['artifact']):option.what==='Food'?/\bFood\b/.test(sourceTypes(f)):isCreature(f))),position=x.field.indexOf(c);
     if(position>=0)x.field.splice(position,1);
     sacrificeGroup(s,p,sacrifice.map(f=>f.id));
     if(position>=0)x.field.splice(position,0,c);
     c.devoured=(c.devoured||0)+sacrifice.length;addCounters(s,c,{'+1/+1':sacrifice.length*option.multiplier});
-    log(s,c.name+' devours '+sacrifice.length+' creature'+(sacrifice.length===1?'':'s')+'.');
+    log(s,c.name+' devours '+sacrifice.length+' '+(option.what||'creature')+(sacrifice.length===1?'':'s')+'.');
    }
   }
  }
@@ -17163,7 +17178,7 @@ s.thatPlayer=dp;if(s.result)break;
    for(const late of [false,true])for(const c of order){const prof=support(c);
     // Modal: the first mode with a plan. Kicker: kicked when there's mana for it.
     const combos=!prof.modes?[null]:prof.modeCondition||prof.dualModes||prof.escalate&&!prof.escalateDiscard?distinctModeChoices(s,1,c):prof.teamworkModes||prof.blightModes?[0,1,[0,1]]:prof.repeat?repeatModes(s,1,c,prof):(prof.pick||[1,1])[0]===2?prof.modes.flatMap((a,i)=>prof.modes.map((b,j)=>j>i?[i,j]:null)).filter(x=>x&&modesOk(prof,x)):prof.modes.map((m,i)=>(prof.pick||[1,1])[0]===1&&(prof.pick||[1,1])[1]===1?i:[i]);
-    if(prof.entwine)combos.unshift(prof.modes.map((_,i)=>i));
+    if(prof.entwine&&!prof.entwineLands)combos.unshift(prof.modes.map((_,i)=>i));
     const helpers=c.__grave==='harmonize'?[null,...harmonizeChoices(s,1).map(f=>f.id)]:[null];
     const bx=prof.x?Math.max(...helpers.map(harmony=>maxX(s,1,c,null,{grave:c.__grave,harmony}))):0;if(prof.x&&bx<1&&c.plottedTurn==null)continue;
     const canKick=prof.kicker&&prof.optCost!=='sacLands'&&(prof.optCost==='bargain'?bargainChoices(s,1).some(f=>f.token||prof.bargainDiscount):prof.optCost==='teamwork'?!!teamworkPlan(s,1,c):prof.evidenceN?!!evidencePlan(s,1,c,prof.evidenceN):prof.blightN?kickerChoices(s,1,c).some(f=>tg(f)>prof.blightN||f.token||prof.blightFee):prof.optCost!=='sacrifice'||kickerChoices(s,1,c).some(f=>f.token));

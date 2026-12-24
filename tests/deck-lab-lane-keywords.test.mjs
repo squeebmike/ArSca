@@ -461,4 +461,35 @@ for(const pay of [true,false]){
  const bogus={...crew,name:'Bogus',keywords:['Repair'],oracle_text:'Repair'};assert.equal(E.support(bogus).kind,'manual');
 }
 
+// Entwine—Sacrifice two lands.
+{
+ const tide={name:'Solar Tide',type_line:'Sorcery',mana_cost:'{0}',keywords:['Entwine'],oracle_text:'Choose one —\n• Destroy all creatures with power 2 or less.\n• Destroy all creatures with power 3 or greater.\nEntwine—Sacrifice two lands. (Choose both if you pay the entwine cost.)'};
+ auto(tide);
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,forest);put(s,0,forest);put(s,0,forest);
+ const a=put(s,1,creature('Small','{1}',1,1)),b=put(s,1,creature('Big','{4}',5,5)),c=put(s,0,tide,'hand');
+ E.cast(s,0,c.id,null,null,{mode:[0,1]});both(s);
+ assert.ok(!y.field.includes(a)&&!y.field.includes(b));assert.equal(x.field.filter(E.isLand).length,1);
+ const s2=table();put(s2,0,forest);const c2=put(s2,0,tide,'hand');
+ assert.throws(()=>E.cast(s2,0,c2.id,null,null,{mode:[0,1]}),/Entwine needs 2 lands/);
+}
+
+// Devour artifact N.
+{
+ const capri={...creature('Caprichrome','{3}{W}',2,2,'Flash\nVigilance\nDevour artifact 1 (As this enters, you may sacrifice any number of artifacts. This creature enters with that many +1/+1 counters on it.)','Artifact Creature — Goat'),keywords:['Flash','Vigilance','Devour']};
+ auto(capri);
+ const s=table(),x=s.players[0];const art=()=>put(s,0,{name:'Clue',type_line:'Token Artifact — Clue',mana_cost:'',oracle_text:'{2}, Sacrifice this artifact: Draw a card.',token:true});
+ const a=art(),b=art(),bear=put(s,0,creature('Bear','{2}',2,2)),c=put(s,0,{...capri,mana_cost:'{0}'},'hand');
+ E.cast(s,0,c.id);both(s);assert.equal(s.pending?.mode,'devour');assert.ok(!s.pending.ids.includes(bear.id));
+ E.lookDone(s,0,[a.id,b.id]);while(s.stack.length)both(s);
+ assert.equal(E.pw(c),4);assert.ok(!x.field.includes(a)&&!x.field.includes(b)&&x.field.includes(bear));
+}
+
+// Unearth—Pay N {E}.
+{
+ const col={...creature('Salvation Colossus','{9}',9,9,'Unearth—Pay eight {E}.','Artifact Creature — Construct'),keywords:['Unearth']};
+ const s=table(),x=s.players[0];const c=put(s,0,col,'graveyard');const i=E.support(c).abilities.findIndex(a=>a.energy===8);
+ assert.ok(i>=0);x.energy=7;assert.throws(()=>E.activate(s,0,c.id,i));
+ x.energy=9;E.activate(s,0,c.id,i);both(s);assert.ok(x.field.includes(c));assert.equal(x.energy,1);
+}
+
 console.log('deck-lab lane keywords ok');

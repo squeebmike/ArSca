@@ -5836,4 +5836,21 @@ for(const glimmer of [true,false]){
  const a=put(s,0,fc,'hand');E.cast(s,0,a.id);run();assert.equal(x.life,22);
  const b=put(s,0,fc,'hand');E.cast(s,0,b.id);run();assert.equal(x.life,22);
 }
+// Standard batch 18 (2026-12-24).
+// Token, then two +1/+1 counters per spell cast this turn after the first (Outlaw Stitcher).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const g=put(s,0,{name:'Growth',type_line:'Instant',mana_cost:'{G}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,g.id);while(s.stack.length)both(s);
+ const os=put(s,0,creature('Outlaw Stitcher','{3}{G}',1,4,"When this creature enters, create a 2/2 blue and black Zombie Rogue creature token, then put two +1/+1 counters on that token for each spell you've cast this turn other than the first.",'Creature — Human Warlock'),'hand');
+ E.cast(s,0,os.id);for(let k=0;k<6&&(s.stack.length||!x.field.some(c=>/^Zombie Rogue/.test(c.name)));k++)both(s);while(s.stack.length)both(s);
+ const z=x.field.find(c=>/^Zombie Rogue/.test(c.name));assert.ok(z);assert.equal(z.counters?.['+1/+1'],2);
+}
+// Begin combat: Alien token with counters per invasion counter, then add one (Alien Invasion).
+{
+ const s=table(),x=s.players[0];const ai=put(s,0,{name:'Alien Invasion',type_line:'Enchantment',mana_cost:'{1}{R}{R}{G}',oracle_text:'At the beginning of combat on your turn, create a 1/1 red Alien creature token with haste and "This token attacks each combat if able." Put a +1/+1 counter on it for each invasion counter on this enchantment, then put an invasion counter on this enchantment.'});
+ ai.counters={invasion:2};
+ for(let k=0;k<20&&!x.field.some(c=>c!==ai&&/^Alien/.test(c.name));k++){if(s.phase==='attack')break;both(s);}
+ while(s.stack.length)both(s);
+ const a=x.field.find(c=>c!==ai&&/^Alien/.test(c.name));assert.ok(a);assert.equal(a.counters?.['+1/+1'],2);assert.equal(ai.counters.invasion,3);
+}
 console.log('deck-lab standard batch ok');
