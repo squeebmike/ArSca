@@ -4978,4 +4978,16 @@ for(const glimmer of [true,false]){
  E.activate(s,0,sp.id,0);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='discard'||s.pending?.ids)E.lookDone(s,0,[x.hand[0].id]);else both(s);}
  assert.equal(x.library.length,lib-2);assert.equal(x.hand.length,hand+1);
 }
+// Baron Strucker: the first other Villain entering each turn connives; Villain spells cost {1} less. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Baron Strucker, HYDRA Overlord','{2}{B}',2,2,'Villain spells you cast cost {1} less to cast.\nWhenever another Villain you control enters, you may have it connive. Do this only once each turn.','Legendary Creature — Human Villain'));
+ for(let i=0;i<4;i++)put(s,0,forest);
+ const v1=put(s,0,creature('Henchman','{2}{G}',2,2,'','Creature — Human Villain'),'hand'),v2=put(s,0,creature('Goon','{2}{G}',2,2,'','Creature — Human Villain'),'hand');
+ const lib=x.library.length;
+ const run=()=>{for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.ids)E.lookDone(s,0,[x.hand.find(c=>c.id!==v2.id).id]);else both(s);}};
+ E.cast(s,0,v1.id);run();assert.equal(x.library.length,lib-1);
+ E.cast(s,0,v2.id);run();assert.equal(x.library.length,lib-1);
+ assert.ok(x.field.includes(v2));
+}
 console.log('deck-lab standard batch ok');

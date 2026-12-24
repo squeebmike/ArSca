@@ -5435,6 +5435,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Same rules, plainer words (2026-12-23): only instants and sorceries deal damage as spells; attacking tokens are creatures;
   // losing creature types changes nothing the engine tracks.
   text=text.replace(/\bEach of your opponents (discards|loses|mills|sacrifices)\b/g,'Each opponent $1');
+  // Baron Strucker (2026-12-23): optional once-a-turn connive on an entering ally.
+  text=text.replace(/^(Whenever another [A-Z][a-z]+ you control enters), you may have it connive\. Do this only once each turn\.$/gm,'$1, it connives. This ability triggers only once each turn.');
   // Rubble Rouser (2026-12-23): the reflexive "When you do" damage rides on the same ability.
   text=text.replace(/^(\{T\}, Exile a card from your graveyard: Add \{[WUBRGC]\}\.) When you do, (CARDNAME deals \d+ damage to each opponent\.)$/gm,'$1 $2');
   text=text.replace(/^Instant and sorcery spells you control have lifelink\.$/gm,'Spells you control have lifelink.')
