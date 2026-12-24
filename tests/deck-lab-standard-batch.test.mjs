@@ -5284,4 +5284,14 @@ for(const glimmer of [true,false]){
  const q={name:'Quicksilver, Brash Blur',type_line:'Legendary Creature — Human Mutant Hero',mana_cost:'{4}{R}',power:'4',toughness:'3',oracle_text:'Double strike\nIf Quicksilver is in your opening hand, you may begin the game with him on the battlefield.'};
  assert.equal(E.support(q).openingPermanent,true);
 }
+// Spells that target this (or a creature you control) cost {N} more: Boreal Elemental, Kasmina. (2026-12-24)
+{
+ const s=table();
+ const boreal=put(s,1,creature('Boreal Elemental','{4}{U}',3,4,'Flying\nSpells your opponents cast that target this creature cost {2} more to cast.','Creature — Elemental'));
+ const bear=put(s,1,creature('Plain Bear','{1}{G}',2,2,''));
+ const shock={id:'tax-shock',name:'Tax Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Tax Shock deals 2 damage to any target.'};
+ assert.equal(E.costFor(s,0,shock,boreal.id),'{R}{2}');assert.equal(E.costFor(s,0,shock,bear.id),'{R}');
+ put(s,1,{name:'Kasmina, Enigmatic Mentor',type_line:'Legendary Planeswalker — Kasmina',mana_cost:'{3}{U}',loyalty:'5',oracle_text:'Spells your opponents cast that target a creature or planeswalker you control cost {2} more to cast.\n−2: Create a 2/2 blue Wizard creature token. Draw a card, then discard a card.'});
+ assert.equal(E.costFor(s,0,shock,bear.id),'{R}{2}');
+}
 console.log('deck-lab standard batch ok');
