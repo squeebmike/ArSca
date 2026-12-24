@@ -4508,4 +4508,17 @@ for(const delirium of [false,true]){
  assert.ok(x.field.includes(dead));assert.equal(dead.counters?.['+1/+1'],1);
  E.check(s);assert.ok(E.has(dead,'indestructible'));
 }
+// Summon: Primal Odin II (Zantetsuken): it gains "Whenever this creature deals combat damage to a player, that player loses the game." (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ for(let i=0;i<10;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+ const odin=put(s,0,{name:'Summon: Primal Odin',type_line:'Enchantment Creature — Saga Knight',mana_cost:'{4}{B}{B}',power:'5',toughness:'3',oracle_text:'(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Gungnir — Destroy target creature an opponent controls.\nII — Zantetsuken — This creature gains "Whenever this creature deals combat damage to a player, that player loses the game."\nIII — Hall of Sorrow — Draw two cards. Each player loses 2 life.'});
+ odin.counters={lore:1};odin.sick=false;
+ for(let k=0;k<200&&!(s.turn===3&&/main/.test(s.phase)&&!s.stack.length&&!s.pending);k++){if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);}
+ assert.equal(odin.counters.lore,2);
+ for(let k=0;k<10&&s.phase!=='attack';k++)both(s);
+ E.attack(s,0,[odin.id]);
+ for(let k=0;k<20&&!s.result;k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(s.result?.winner,0);assert.equal(y.life,15);
+}
 console.log('deck-lab standard batch ok');

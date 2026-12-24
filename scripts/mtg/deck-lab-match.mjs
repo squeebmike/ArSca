@@ -1100,6 +1100,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(destroy|exile) target (non(?:artifact|black|white|blue|red|green|land|legendary)) creature$/i.exec(t))return {e:{t:m[1].toLowerCase()},target:'creature-non:'+m[2].slice(3).toLowerCase()};
   if(m=/^its controller gains (\d+) life$/i.exec(t))return {e:{t:'ctlDo',e:{t:'gain',n:Number(m[1])}}};
   if(/^you lose life equal to that (?:card|permanent|creature)['’]s mana value$/i.test(t))return {e:{t:'loseMV'}};
+  // Summon: Primal Odin's Zantetsuken: "that player loses the game" (2026-12-23).
+  if(/^that player loses the game$/i.test(t))return {e:{t:'loseGame',who:'that'}};
   if(m=/^search your library for up to (two|three) creature cards, reveal them, put them into your hand, then shuffle$/i.exec(t))
    return {e:{t:'search',n:num(m[1]),kind:'creature',to:'hand'}};
   if(m=/^search your library for a land card, put (?:it|that card) onto the battlefield( tapped)?, then shuffle$/i.exec(t))
@@ -1731,9 +1733,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const a=effects('Destroy all creatures.'),b=effects('Each opponent mills half their library, rounded down.');
    if(a&&b)return {effects:[...a.effects,...b.effects]};}
   // Down in the Valley II: "CARDNAME gains "<triggered ability>"" with no duration (2026-12-23).
-  {const sg=/^CARDNAME gains ["“]((?:Landfall — )?Whenever [^"”]+)["”]\.?$/.exec(text);
+  {const sg=/^(?:[A-Z][\w'’ -]+ — )?CARDNAME gains ["“]((?:Landfall — )?Whenever [^"”]+)["”]\.?$/.exec(text);
    if(sg){const g=printedSupport({name:'x',type_line:'Enchantment',mana_cost:'',oracle_text:sg[1]});
-    if(g.kind!=='manual'&&g.hooks?.length)return {target:null,effects:[{t:'selfGrantText',text:sg[1]}]};}}
+    if(g.kind!=='manual'&&(g.hooks?.length||g.combatHit))return {target:null,effects:[{t:'selfGrantText',text:sg[1]}]};}}
   // Sandman, Shifting Scoundrel: "Return this card and target land card from your graveyard to the battlefield tapped." (2026-12-23)
   {const both=/^Return this card and (target [^.]+? card) from your graveyard to the battlefield( tapped)?\.$/i.exec(text);
    if(both){const other=effects('Return '+both[1]+' from your graveyard to the battlefield'+(both[2]||'')+'.');
@@ -7142,7 +7144,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(c.selfGrants?.length){
    // Down in the Valley: "This Saga gains "<ability>"" (2026-12-23).
    const extra=c.selfGrants.map(text=>{let g=SELF_GRANT_CACHE.get(text);if(!g){g=printedSupport({name:c.name,type_line:'Enchantment',mana_cost:'',oracle_text:text});SELF_GRANT_CACHE.set(text,g);}return g;});
-   const merged={...p,hooks:[...(p.hooks||[]),...extra.flatMap(g=>g.hooks||[])],abilities:[...(p.abilities||[]),...extra.flatMap(g=>g.abilities||[])]};
+   const hit=extra.find(g=>g.combatHit)?.combatHit;
+   const merged={...p,...(hit&&!p.combatHit?{combatHit:hit}:{}),hooks:[...(p.hooks||[]),...extra.flatMap(g=>g.hooks||[])],abilities:[...(p.abilities||[]),...extra.flatMap(g=>g.abilities||[])]};
    if(!grants.length&&!c.walkerGrants?.length)return merged;
    return {...merged,abilities:[...merged.abilities,...grants.flatMap(g=>g.abilities),...(c.walkerGrants||[])]};
   }
@@ -8112,7 +8115,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   processHeldAuras(s);
   flushTapTriggers(s);
-  const cmdOut=p=>Object.values(p.commanderDamage||{}).some(n=>n>=21),out=p=>!hooksOf(p,'cantLose').length&&(p.life<=0||(p.poison||0)>=10||cmdOut(p));
+  const cmdOut=p=>Object.values(p.commanderDamage||{}).some(n=>n>=21),out=p=>p.lostGame||!hooksOf(p,'cantLose').length&&(p.life<=0||(p.poison||0)>=10||cmdOut(p));
   if(s.players.length>2){for(let i=0;i<s.players.length&&!s.result;i++){const x=s.players[i];if(x.eliminated||!out(x))continue;const act=s.active===i;eliminate(s,i,x.life<=0?'Life reached zero':cmdOut(x)?'21 commander damage':'Ten poison counters');log(s,'Seat '+(i+1)+' loses the game.');if(s.blockQueue)s.blockQueue=s.blockQueue.filter(j=>j!==i);if(act&&!s.result&&s.phase!=='opening'){s.active=i;nextTurn(s);}}if(!s.result&&s.players[s.priority]?.eliminated){s.priority=nextPlayer(s,s.priority);s.passes=0;}return;}
   if(s.players.every(out))s.result={winner:null,reason:'Both players lost at once'};else for(let i=0;i<2;i++)if(out(s.players[i]))s.result={winner:1-i,reason:s.players[i].life<=0?'Life reached zero':cmdOut(s.players[i])?'21 commander damage':'Ten poison counters'};
  }
@@ -11797,6 +11800,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
+   if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
    if(e.t==='selfGrantText'){const me=onField(s,source.id);if(me)(me.selfGrants||=[]).push(e.text);continue;}
    if(e.t==='grantProgram'){
     if(t&&isOn(s,t))(t.backupGrants||=[]).push(e.grant);
