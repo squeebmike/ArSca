@@ -5481,4 +5481,54 @@ for(const glimmer of [true,false]){
  E.block(s,1,{[a.id]:[w.id]});for(let k=0;k<30&&s.phase!=='main2';k++)both(s);
  assert.ok(!y.field.includes(w));
 }
+// Cross-format batch 5 (2026-12-24).
+// Clockwork: remove a +1/+1 counter at end of combat after attacking.
+{
+ const s=table();const cb=put(s,0,creature('Clockwork Beetle','{1}',0,0,"This creature enters with two +1/+1 counters on it.\nWhenever this creature attacks or blocks, remove a +1/+1 counter from it at end of combat.",'Artifact Creature — Insect'));
+ cb.counters={...(cb.counters||{}),'+1/+1':2};
+ while(s.phase!=='attack')both(s);E.attack(s,0,[cb.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);if(s.phase==='block')E.block(s,1,{});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.equal(cb.counters['+1/+1'],1);
+}
+// Destroy target attacking or blocking creature with power N or less (Puncturing Light).
+{
+ const pl={name:'Puncturing Light',type_line:'Instant',mana_cost:'{1}{W}',oracle_text:'Destroy target attacking or blocking creature with power 3 or less.'};
+ assert.equal(E.support(pl).target,'creature-combat-pow<=3');
+}
+// Each creature deals damage to itself equal to its power (Wave of Reckoning).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<5;i++)put(s,0,forest);
+ const big=put(s,1,creature('Brute','{3}',3,3)),wall=put(s,0,creature('Wall','{1}',0,4));
+ const w=put(s,0,{name:'Wave of Reckoning',type_line:'Sorcery',mana_cost:'{4}{W}',oracle_text:'Each creature deals damage to itself equal to its power.'},'hand');
+ w.mana_cost='{4}{G}';E.cast(s,0,w.id);while(s.stack.length)both(s);
+ assert.ok(!y.field.includes(big));assert.ok(x.field.includes(wall));
+}
+// Basilisk: blocks or becomes blocked by a non-Wall creature, destroy it at end of combat.
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Cockatrice','{3}{G}{G}',2,4,'Flying\nWhenever this creature blocks or becomes blocked by a non-Wall creature, destroy that creature at end of combat.','Creature — Cockatrice'));
+ const b=put(s,1,creature('Bird','{1}',1,5,'Flying'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[b.id]});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.ok(!y.field.includes(b));
+}
+// Can't block creatures with power N or greater / or less (Ironclaw Orcs, Cyclops Tyrant).
+{
+ const orc=creature('Ironclaw Orcs','{1}{R}',2,2,"This creature can't block creatures with power 2 or greater.",'Creature — Orc');
+ const cyc=creature('Cyclops Tyrant','{5}{R}',3,4,"Intimidate\nThis creature can't block creatures with power 2 or less.",'Creature — Cyclops');
+ const s=table();const o=put(s,1,orc),c=put(s,1,cyc),small=put(s,0,creature('Elf','{G}',1,1)),bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ assert.equal(E.canBlock(o,small),true);assert.equal(E.canBlock(o,bear),false);
+ assert.equal(E.canBlock(c,bear),false);
+}
+// Deals combat damage to a creature, destroy it at end of combat (Ohran Viper).
+{
+ const s=table(),y=s.players[1];const v=put(s,0,creature('Ohran Viper','{1}{G}{G}',1,3,'Whenever this creature deals combat damage to a creature, destroy that creature at end of combat.\nWhenever this creature deals combat damage to a player, you may draw a card.','Creature — Snake'));
+ const b=put(s,1,creature('Wall','{1}',0,6));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[v.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[v.id]:[b.id]});for(let k=0;k<40&&s.phase!=='main2';k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(!y.field.includes(b));
+}
+// Counter, put it on top of its owner's library (Memory Lapse).
+{
+ const ml={name:'Memory Lapse',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:"Counter target spell. If that spell is countered this way, put it on top of its owner's library instead of into that player's graveyard."};
+ const fx=E.support(ml).effects;assert.equal(fx[0].t,'counter');assert.equal(fx[0].top,true);
+}
 console.log('deck-lab standard batch ok');
