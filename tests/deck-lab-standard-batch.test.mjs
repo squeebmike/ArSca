@@ -5631,4 +5631,30 @@ for(const glimmer of [true,false]){
  const b=put(s,0,creature('Bear','{1}{G}',2,2)),f=put(s,0,creature('Bird','{1}',1,1,'Flying'));
  while(s.phase!=='attack')both(s);assert.throws(()=>E.attack(s,0,[b.id]));E.attack(s,0,[f.id]);
 }
+// Cross-format batch 9 (2026-12-24).
+// Draw four, lose half your life rounded up (Infernal Contract).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);x.life=15;
+ const ic=put(s,0,{name:'Infernal Contract',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:'Draw four cards. You lose half your life, rounded up.'},'hand');
+ const h=x.hand.length;E.cast(s,0,ic.id);while(s.stack.length)both(s);
+ assert.equal(x.life,7);assert.equal(x.hand.length,h-1+4);
+}
+// Can't attack unless you've cast a creature spell this turn (Goblin Cohort).
+{
+ const s=table();for(let i=0;i<2;i++)put(s,0,forest);
+ const g=put(s,0,creature('Goblin Cohort','{R}',2,2,"This creature can't attack unless you've cast a creature spell this turn.",'Creature — Goblin Warrior'));
+ while(s.phase!=='main1')both(s);
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand');
+ const s2=JSON.parse(JSON.stringify(s));
+ while(s.phase!=='attack')both(s);assert.throws(()=>E.attack(s,0,[g.id]));
+ E.cast(s2,0,bear.id);while(s2.stack.length)both(s2);while(s2.phase!=='attack')both(s2);E.attack(s2,0,[g.id]);
+}
+// +1/+1 for each poison counter your opponents have (Vishgraz).
+{
+ const s=table();s.players[1].poison=3;
+ const v=put(s,0,creature('Vishgraz, the Doomhive','{2}{W}{B}',3,3,'Menace, toxic 1\nWhen Vishgraz enters, create three 1/1 colorless Phyrexian Mite artifact creature tokens with toxic 1 and "This token can\u2019t block."\nVishgraz gets +1/+1 for each poison counter your opponents have.','Legendary Creature — Phyrexian Insect'));
+ assert.notEqual(E.support(v).kind,'manual');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[v.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);E.block(s,1,{});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.equal(s.players[1].life,14);
+}
 console.log('deck-lab standard batch ok');
