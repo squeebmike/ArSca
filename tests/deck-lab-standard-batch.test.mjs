@@ -4877,4 +4877,14 @@ for(const glimmer of [true,false]){
   assert.equal(s.players[1].life,18);assert.equal(x.life-life,gain,type);
  }
 }
+// PuPu UFO: {3}: base power becomes the number of Towns you control until end of turn. (2026-12-23)
+{
+ const s=table();
+ for(let i=0;i<3;i++)put(s,0,{name:'Town '+i,type_line:'Land — Town',mana_cost:'',oracle_text:'{T}: Add {C}.'});
+ const ufo=put(s,0,creature('PuPu UFO','{2}',0,4,"Flying\n{T}: You may put a land card from your hand onto the battlefield.\n{3}: Until end of turn, this creature's base power becomes equal to the number of Towns you control.",'Artifact Creature — Construct Alien'));
+ E.check(s);assert.equal(E.pw(ufo),0);
+ const idx=E.support(ufo).abilities.findIndex(a=>/Towns/.test(a.text||''));
+ E.activate(s,0,ufo.id,idx);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(E.pw(ufo),3);assert.equal(E.tg(ufo),4);
+}
 console.log('deck-lab standard batch ok');

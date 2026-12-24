@@ -567,6 +567,8 @@ export function createDeckLabServerEngine(){
    const self=m[1]==='CARDNAME',target=self?null:permanentTarget(m[1].replace(/^target /i,'')),kw=m[4]?kwList(m[4]):[];
    if((self||target)&&kw&&/until end of turn/i.test(t))return {target,e:{t:'setBase',self,p:Number(m[2]),q:Number(m[3]),kw}};
   }
+  // PuPu UFO (2026-12-23): "Until end of turn, CARDNAME's base power becomes equal to the number of Towns you control."
+  if(m=/^until end of turn, CARDNAME['’]s base power becomes equal to the number of (.+?)$/i.exec(t)){const spec=countSpec(m[1]);if(spec)return {e:{t:'setBase',self:true,p:0,q:null,powerCount:spec,kw:[]}};}
   // Turtle-Duck: "Until end of turn, CARDNAME has base power 4 and gains trample." Toughness stays printed. (2026-12-23)
   if(m=/^(?:until end of turn, )?CARDNAME has base power (\d+)(?: and gains (.+?))?(?: until end of turn)?$/i.exec(t)){
    const kw=m[2]?kwList(m[2]):[];if(kw&&/until end of turn/i.test(t))return {e:{t:'setBase',self:true,p:Number(m[1]),q:null,kw}};
@@ -12715,7 +12717,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const same=live&&(!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(live.id,live.entrySerial));
     const last=e.copyStats&&s.lastFieldStats?.[source.sourceOccurrence];
     const stats=e.copyStats?(same?{p:pw(live),q:tg(live)}:last&&{p:last.power,q:last.toughness}):
-     e.lands&&s.players[p].field.filter(isLand).length>=e.lands.n?e.lands:e;
+     e.powerCount?{p:countOf(s,s.players[p],e.powerCount,source),q:null}:e.lands&&s.players[p].field.filter(isLand).length>=e.lands.n?e.lands:e;
     if(!stats)continue;
     const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t].filter(Boolean);
     const stamp=s.continuousSerial=(s.continuousSerial||0)+1;
