@@ -170,7 +170,7 @@ export function createDeckLabServerEngine(){
  const profiles=new Map();
  function kwList(text){const parts=String(text).toLowerCase().replace(/^"(.*?)\.?"\.?$/,'$1').replace(/\.$/,'').replace(/^ward—\{(\d+)\}, pay (\d+) life$/,'ward {$1}, ward—pay $2 life').replace(/^you have no maximum hand size$/,'no-max-hand').replace(/^you may play an additional land on each of your turns$/,'extra-land').replace(/^you may play two additional lands on each of your turns$/,'extra-land, extra-land').replace(/^you may cast spells as though they had flash$/,'flash-all').replace(/^spells can['’]t be countered$/,'uncounterable-all').replace(/^spells you control can['’]t be countered$/,'uncounterable-mine').replace(/^your opponents can['’]t cast spells during your turn$/,'silence-my-turn').replace(/^if you would gain life, you gain twice that much life instead$/,'double-gain').replace(/^if you would gain life, you gain that much life plus 1 instead$/,'gain-plus-one').replace(/^if a creature an opponent controls would die, exile it instead$/,'opp-die-exile').replace(/^you may play lands from your graveyard$/,'gy-lands').replace(/^cardname doesn['’]t untap during your untap step$/,'no-untap')
  .replace(/protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers) and (?:from )?(artifacts|creatures|enchantments|instants|sorceries|planeswalkers)/,'protection from $1, protection from $2').replace(/^you may choose not to untap cardname during your untap step$/,'optional-untap').replace(/^skip your draw step$/,'skip-draw').replace(/protection from (?:each color|all colors)/,'protection from white, protection from blue, protection from black, protection from red, protection from green').replace(/hexproof from (white|blue|black|red|green) and (?:from )?(white|blue|black|red|green)/,'hexproof from $1, hexproof from $2').replace(/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/,'protection from $1, protection from $2').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x=>x.trim()).filter(Boolean).map(k=>{const pc=/^protection from (white|blue|black|red|green)$/.exec(k),hex=/^hexproof from (white|blue|black|red|green)$/.exec(k);if(hex)return 'hexproof:'+COLOR_OF[hex[1]];if(k==='protection from coyotes')return 'pro:tribe-Coyote';if(k==='ward—discard a card')return 'ward-discard';if(k==='ward—sacrifice a creature')return 'ward-sac';if(k==='protection from everything')return 'pro:all';const type=/^protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers)$/.exec(k);
-  if(type)return 'pro:'+(type[1]==='sorceries'?'sorcery':type[1].slice(0,-1));if(pc)return 'pro:'+{white:'W',blue:'U',black:'B',red:'R',green:'G'}[pc[1]];const m=/^(ward) \{(\d+)\}$|^(toxic|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify) (\d+)$|^ward—pay (\d+) life$|^ward—get (\w+) poison counters?$/.exec(k);return m?m[6]?'wardpoison:'+num(m[6]):m[5]?'wardlife:'+m[5]:(m[1]||m[3])+':'+(m[2]||m[4]):k;});return parts.length&&parts.every(k=>KEYWORDS.includes(k)||/^(ward|toxic|wardlife|wardpoison|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify):\d+$/.test(k)||/^hexproof:[WUBRG]$/.test(k)||k==='pro:tribe-Coyote'||/^pro:(?:[WUBRG]|artifact|creature|enchantment|instant|sorcery|planeswalker|all)$/.test(k))?parts:null;}
+  if(k==='protection from multicolored')return 'pro:multicolor';if(type)return 'pro:'+(type[1]==='sorceries'?'sorcery':type[1].slice(0,-1));if(pc)return 'pro:'+{white:'W',blue:'U',black:'B',red:'R',green:'G'}[pc[1]];const m=/^(ward) \{(\d+)\}$|^(toxic|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify) (\d+)$|^ward—pay (\d+) life$|^ward—get (\w+) poison counters?$/.exec(k);return m?m[6]?'wardpoison:'+num(m[6]):m[5]?'wardlife:'+m[5]:(m[1]||m[3])+':'+(m[2]||m[4]):k;});return parts.length&&parts.every(k=>KEYWORDS.includes(k)||/^(ward|toxic|wardlife|wardpoison|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify):\d+$/.test(k)||/^hexproof:[WUBRG]$/.test(k)||k==='pro:tribe-Coyote'||/^pro:(?:[WUBRG]|artifact|creature|enchantment|instant|sorcery|planeswalker|all|multicolor)$/.test(k))?parts:null;}
  // "{T}: Add {G}.", "{T}: Add {R} or {G}.", "{T}: Add one mana of any color." -> the colors; null otherwise.
  function damagingManaLine(line){
   const m=/^\{T\}: Add \{([WUBRGC])\}\. CARDNAME deals (\d+) damage to you\.$/.exec(line);
@@ -222,7 +222,7 @@ export function createDeckLabServerEngine(){
    const m=/^(\w+) ([a-z -]+|\+1\/\+1|-1\/-1) counters?$/i.exec(part);
    if(!m||!(num(m[1])>0))return null;
    const kind=m[2].toLowerCase();
-   if(!COUNTER_KW.has(kind)&&!['+1/+1','-1/-1','stun','shield','finality','burden','charge','lore','unlock','spore','time','rally','age','ki','soul','level','quest','growth','storage','divinity','verse','gem','hour','bait','bore','conqueror','landmark','net','promotion','revival','wish','plan','page','flood','blight','loot','hone','stash','impostor','film','supply','invasion','fellowship','bloodstain','rev','point','incubation','dream','ingenuity','chorus','peace','skewer','nest','possession','fire','coin'].includes(kind))return null;
+   if(!COUNTER_KW.has(kind)&&!['+1/+1','-1/-1','stun','shield','finality','burden','charge','lore','unlock','spore','time','rally','age','ki','soul','level','quest','growth','storage','divinity','verse','gem','hour','bait','bore','conqueror','landmark','net','promotion','revival','wish','plan','page','flood','blight','loot','hone','stash','impostor','film','supply','invasion','fellowship','bloodstain','rev','point','incubation','dream','ingenuity','chorus','peace','skewer','nest','possession','fire','coin','oil'].includes(kind))return null;
    out[kind]=(out[kind]||0)+num(m[1]);
   }
   return out;
@@ -1387,6 +1387,10 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^(?:[Ii]t['’]s|[Ii]t is|[Ii]t becomes|[Tt]hat creature (?:is|becomes)) an? ([A-Z][a-z]+(?: [A-Z][a-z]+)?) in addition to its other types$/.exec(t))
    return {e:{t:'gainSubtype',types:m[1].split(' '),ref:true}};
+  // Karoo-style pay lands: Archway Commons, Rupture Spire, Transguild Promenade (2026-12-24).
+  if(m=/^sacrifice (?:it|CARDNAME) unless you pay ((?:\{(?:\d+|[WUBRGC])\})+)$/i.exec(t))return {e:{t:'payOffer',cost:m[1],life:0,label:'Pay '+m[1]+' (or sacrifice it)',reward:{effects:[]},decline:[{t:'sacSelf'}]}};
+  // Seismic Stomp, Falter, Magmatic Chasm (2026-12-24).
+  if(m=/^creatures( without flying)?( your opponents control)? can['’]t block this turn$/i.exec(t))return {e:{t:'pumpAll',who:m[2]?'opp':'all',p:0,q:0,kw:['cant-block'],...(m[1]?{noFly:true}:{})}};
   if(m=/^put (.+?) on (CARDNAME|it|that creature|each creature you control|(up to one )?(?:other |another )?target .+)$/i.exec(t)){
    const counters=readCounters(m[1]);if(counters){
     if(m[2]==='each creature you control')return {e:{t:'namedCounters',counters,all:true}};
@@ -4315,6 +4319,15 @@ export function createDeckLabServerEngine(){
   // Tattered Ratter: "Whenever a Rat you control becomes blocked, it gets +2/+0 until end of turn." (2026-12-23)
   if(m=/^Whenever an? ([A-Z][a-z]+|creature) you control becomes blocked, it gets \+(\d+)\/\+(\d+) until end of turn\.$/.exec(line))
    return hook({on:'allyBlocked',type:m[1]==='creature'?null:m[1],p:Number(m[2]),q:Number(m[3]),r:{text:line,effects:[]}});
+  // Pygmy Troll / Cave Tiger ("blocked by a creature") and Rabid Elephant / Gang of Elk ("for each creature blocking it") (2026-12-24).
+  if(m=/^Whenever CARDNAME becomes blocked(?: by a creature, CARDNAME gets \+(\d+)\/\+(\d+) until end of turn|, CARDNAME gets \+(\d+)\/\+(\d+) until end of turn for each creature blocking it)\.$/.exec(line))
+   return hook({on:'blockedPer',p:Number(m[1]??m[3]),q:Number(m[2]??m[4])});
+  // Jungle Wurm / Johtull Wurm: "-1/-1 … for each creature blocking it beyond the first."
+  if(m=/^Whenever CARDNAME becomes blocked, CARDNAME gets -(\d+)\/-(\d+) until end of turn for each creature blocking it beyond the first\.$/.exec(line))
+   return hook({on:'blockedPer',p:-Number(m[1]),q:-Number(m[2]),beyond:1});
+  // Berserk Murlodont, Spined Sliver, General Marhault Elsdragon.
+  if(m=/^Whenever an? ([A-Z][a-z]+|creature you control) becomes blocked, (?:it|that [A-Z][a-z]+) gets \+(\d+)\/\+(\d+) until end of turn for each creature blocking it\.$/.exec(line))
+   return hook({on:'allyBlocked',type:m[1]==='creature you control'?null:m[1],p:Number(m[2]),q:Number(m[3]),per:true,anyone:m[1]!=='creature you control',r:{text:line,effects:[]}});
   if(m=/^Whenever CARDNAME (blocks(?: or becomes blocked)?|becomes blocked), (.+)$/.exec(line)){
    r=effects(m[2]);if(r)return hook({on:'blockEvent',blocks:m[1].startsWith('blocks'),blocked:m[1].includes('becomes blocked'),r:{...r,text:line}});
   }
@@ -6153,6 +6166,8 @@ export function createDeckLabServerEngine(){
    if(/^You can['’]t cast CARDNAME during your first, second, or third turns of the game\.$/.test(l)){extra.castFromOwnTurn=4;return false;}
    // Proft, Sinister Mastermind (2026-12-23)
    if(mm=/^Threshold — You can['’]t cast CARDNAME unless there are seven or more cards in your graveyard\.$/.exec(l)){extra.castGraveMin=7;return false;}
+   // Illusory Angel, Hewed Stone Retainers, Skyshroud Condor (2026-12-24).
+   if(/^Cast CARDNAME only if you['’]ve cast another spell this turn\.$/.test(l)){extra.castAfterSpell=true;return false;}
    if(/^Cast CARDNAME only during the declare attackers step and only if you['’]ve been attacked this step\.$/.test(l)){
     extra.defenseTiming=true;return false;
    }
@@ -6577,7 +6592,7 @@ export function createDeckLabServerEngine(){
     const count=countSpec(mm[4]);
     if(count){extra.countedArrival={count,key:mm[2]||mm[3],mult:mm[1]?num(mm[1]):1};return false;}
    }
-   if(mm=/^CARDNAME enters(?: the battlefield)? with (a|an|one|two|three|four|\d+) \+1\/\+1 counters? on it\.$/.exec(l)){extra.enterCounters=num(mm[1]);return false;}
+   if(mm=/^CARDNAME enters(?: the battlefield)? with (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) \+1\/\+1 counters? on it\.$/.exec(l)){extra.enterCounters=num(mm[1]);return false;}
    // Kicked permanents: extra counters, or an "enters, if it was kicked" trigger.
    if(mm=/^If CARDNAME was kicked, it enters(?: the battlefield)? with (a|an|one|two|three|four|five|\d+) (?:additional )?\+1\/\+1 counters? on it(?: and with (.+?))?\.$/.exec(l)){
     const kw=mm[2]?kwList(mm[2]):[];
@@ -6875,6 +6890,8 @@ export function createDeckLabServerEngine(){
     if(/^CARDNAME can['’]t be the target of abilities from artifact sources your opponents control\.$/.test(line)){kw.push('hexproof-artifact-abilities');continue;}
     if(/^CARDNAME can be your commander\.$/.test(line)||/^A deck can have any number of cards named CARDNAME\.$/.test(line))continue;
     if(/^CARDNAME can block only creatures with flying\.$/.test(line)){kw.push('blocks-fliers');continue;}
+    // Signal Pest, Spire Tracer, Orchard Spirit (2026-12-24).
+    if(/^CARDNAME can['’]t be blocked except by creatures with flying or reach\.$/.test(line)){kw.push('evade-flyreach');continue;}
     if(/^Creatures with power less than CARDNAME['’]s power can['’]t block it\.$/.test(line)){kw.push('evade-smaller');continue;}
     if(/^CARDNAME can['’]t be blocked\.$/.test(line)){kw.push('unblockable');continue;}
     if(/^CARDNAME can['’]t be blocked by more than one creature\.$/.test(line)){kw.push('one-blocker');continue;}
@@ -7476,7 +7493,7 @@ export function createDeckLabServerEngine(){
   if(!t||!src)return false;
   const types=sourceTypes(src).split('—')[0].trim().toLowerCase().split(/\s+/);
   const tribal=[...(support(t).kw||[]),...(t.tempKw||[]),...(t.skw||[]),...(t.grantedKw||[])];
-  return has(t,'pro:all')||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color))||
+  return has(t,'pro:all')||has(t,'pro:multicolor')&&colorsOf(src).length>1||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color))||
    tribal.some(k=>k.startsWith('pro:tribe-')&&has(t,k)&&subtype(src,k.slice(10)));
  }
  function blocksGivenRestrictions(b,a){
@@ -7488,7 +7505,7 @@ export function createDeckLabServerEngine(){
    return true;
   });
  }
- function canBlock(b,a){return isCreature(b)&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
+ function canBlock(b,a){return isCreature(b)&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&!(a&&has(a,'evade-flyreach')&&!has(b,'flying')&&!has(b,'reach'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
  const sacForMana=c=>!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
  function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];let m=manaColorsRaw(c);if(c.allBasicTypes&&isLand(c))m=[...new Set([...m,'W','U','B','R','G'])];if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
@@ -9577,7 +9594,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return !!(prof.flashSurcharge&&!prof.flash&&!prof.instant&&!sorceryTime(s,p)&&!s.players[p].field.some(f=>has(f,'flash-all')));
  }
  function passesCombatTiming(s,p,c){
-  const {defenseTiming,combatTiming,castFromOwnTurn,castGraveMin}=support(c);
+  const {defenseTiming,combatTiming,castFromOwnTurn,castGraveMin,castAfterSpell}=support(c);
+  if(castAfterSpell&&!(s.players[p]?.spellTurn===s.turn&&s.players[p].spellsCast>0))return false;
   if(castFromOwnTurn&&(s.players[p]?.turnsTaken||0)<castFromOwnTurn)return false;
   if(castGraveMin&&(s.players[p]?.graveyard.length||0)<castGraveMin)return false;
   if(defenseTiming)return s.phase==='attack-priority'&&s.attackedPlayers?.includes(p);
@@ -14036,7 +14054,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
-   if(e.t==='pumpAll'){s.players.forEach((x,i)=>{if(e.who==='target'?i!==tp:e.who!=='all'&&(e.who==='mine')!==(i===p))return;for(const c of x.field)if(isCreature(c)&&(!e.attacking||s.attackers.includes(c.id))&&(!e.other||c.id!==source.id)&&!(e.pow&&pw(c)<e.pow)&&!(e.notType&&subtype(c,e.notType))){boostCard(s,p,c,e);}});continue;}
+   if(e.t==='pumpAll'){s.players.forEach((x,i)=>{if(e.who==='target'?i!==tp:e.who!=='all'&&(e.who==='mine')!==(i===p))return;for(const c of x.field)if(isCreature(c)&&(!e.attacking||s.attackers.includes(c.id))&&(!e.other||c.id!==source.id)&&!(e.pow&&pw(c)<e.pow)&&!(e.noFly&&has(c,'flying'))&&!(e.notType&&subtype(c,e.notType))){boostCard(s,p,c,e);}});continue;}
    if(e.t==='forceBlocked'){
     for(const c of e.all?s.attackers.map(id=>onField(s,id)).filter(Boolean):t?[t]:[])if(!s.blocks[c.id]){
      s.blocks[c.id]=[];
@@ -16258,8 +16276,9 @@ s.thatPlayer=dp;if(s.result)break;
     for(const {on,r} of support(at).modalHooks||[])if(on==='blocked')queueRulesTrigger(s,s.active,at,{...r,thatPlayer:defender});
     for(const n of support(at).rampage||[])queueRulesTrigger(s,s.active,at,{text:'Rampage '+n,effects:[{t:'rampage',n,entry:at.entrySerial}]});
     for(const h of support(at).hooks||[])if(h.on==='blockEvent'&&h.blocked)queueRulesTrigger(s,s.active,at,h.r);
-    if(bs.length)for(const f of s.players[s.active].field)for(const h of support(f).hooks||[])if(h.on==='allyBlocked'&&isCreature(at)&&(!h.type||subtype(at,h.type)))
-     queueRulesTrigger(s,s.active,f,{text:h.r.text,effects:[{t:'pumpCard',id:at.id,p:h.p,q:h.q}]});
+    for(const h of support(at).hooks||[])if(h.on==='blockedPer'&&bs.length>(h.beyond||0)){const k=bs.length-(h.beyond||0);queueRulesTrigger(s,s.active,at,{text:at.name+' becomes blocked by '+bs.length+' creature'+(bs.length>1?'s':''),effects:[{t:'pumpCard',id:at.id,p:h.p*k,q:h.q*k}]});}
+    if(bs.length)s.players.forEach((y,yi)=>{for(const f of y.field)for(const h of support(f).hooks||[])if(h.on==='allyBlocked'&&(yi===s.active||h.anyone)&&isCreature(at)&&(!h.type||subtype(at,h.type)))
+     queueRulesTrigger(s,yi,f,{text:h.r.text,effects:[{t:'pumpCard',id:at.id,p:h.p*(h.per?bs.length:1),q:h.q*(h.per?bs.length:1)}]});});
    }
    for(const id of bs){
     const bl=onField(s,id);if(!bl)continue;

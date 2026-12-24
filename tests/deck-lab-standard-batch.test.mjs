@@ -5302,4 +5302,51 @@ for(const glimmer of [true,false]){
  E.cast(s,0,brute.id);while(s.stack.length)both(s);
  assert.ok(x.field.includes(brute));assert.equal(brute.counters?.['+1/+1'],2);
 }
+// Big cross-format batch (2026-12-24): five counters, flying-or-reach evasion, protection from multicolored,
+// blocked-by pumps, mass can't-block, pay-or-sacrifice lands, cast-only-after-a-spell, oil counters.
+{
+ const pent={name:'Pentavus',type_line:'Artifact Creature — Construct',mana_cost:'{7}',power:'0',toughness:'0',oracle_text:'This creature enters with five +1/+1 counters on it.'};
+ assert.equal(E.support(pent).enterCounters,5);
+ const pest=creature('Signal Pest','{1}',0,1,"This creature can't be blocked except by creatures with flying or reach.",'Artifact Creature — Pest');
+ const bear=creature('Bear','{1}{G}',2,2),spider=creature('Spider','{1}{G}',1,3,'Reach'),bird=creature('Bird','{U}',1,1,'Flying');
+ assert.equal(E.canBlock(bear,pest),false);assert.equal(E.canBlock(spider,pest),true);assert.equal(E.canBlock(bird,pest),true);
+ const sentinel=creature('Spectrum Sentinel','{3}',1,3,'Protection from multicolored','Artifact Creature — Soldier');
+ const gold=creature('Gold Guy','{W}{U}',2,2),mono=creature('Mono Guy','{W}',2,2,'','Creature — Human');
+ assert.equal(E.canBlock(gold,sentinel),false);assert.equal(E.canBlock(mono,sentinel),true);
+}
+{
+ const s=table();
+ const elk=put(s,0,creature('Gang of Elk','{5}{G}',5,4,'Whenever this creature becomes blocked, it gets +2/+2 until end of turn for each creature blocking it.','Creature — Elk Beast'));
+ const b1=put(s,1,creature('Wall A','{1}',0,5)),b2=put(s,1,creature('Wall B','{1}',0,5));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[elk.id]);
+ for(let k=0;k<20&&s.phase!=='block';k++)both(s);E.block(s,1,{[elk.id]:[b1.id,b2.id]});while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.equal(E.pw(elk),9);assert.equal(E.tg(elk),8);
+}
+{
+ const s=table(),y=s.players[1];put(s,0,mountain);
+ const flyer=put(s,1,creature('Bird','{U}',1,1,'Flying')),ground=put(s,1,creature('Bear','{1}{G}',2,2));
+ const stomp=put(s,0,{name:'Seismic Stomp',type_line:'Sorcery',mana_cost:'{R}',oracle_text:"Creatures without flying can't block this turn."},'hand');
+ E.cast(s,0,stomp.id);while(s.stack.length)both(s);
+ assert.equal(E.canBlock(ground,null),false);assert.equal(E.canBlock(flyer,null),true);
+}
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ const spire=put(s,0,{name:'Rupture Spire',type_line:'Land',mana_cost:'',oracle_text:'This land enters tapped.\nWhen this land enters, sacrifice it unless you pay {1}.\n{T}: Add one mana of any color.'},'hand');
+ E.land(s,0,spire.id);for(let k=0;k<6&&(s.stack.length||s.trigQueue?.length)&&s.pending?.mode!=='payOffer';k++)both(s);
+ assert.equal(s.pending?.mode,'payOffer');E.lookDone(s,0,[]);while(s.stack.length)both(s);
+ assert.ok(!x.field.includes(spire));assert.ok(x.graveyard.some(c=>c.id===spire.id));
+}
+{
+ const s=table();for(let i=0;i<4;i++)put(s,0,forest);
+ const angel=put(s,0,creature('Illusory Angel','{2}',4,4,"Cast this spell only if you've cast another spell this turn.\nFlying",'Creature — Angel Illusion'),'hand');
+ assert.throws(()=>E.cast(s,0,angel.id));
+ const bolt=put(s,0,{name:'Chip',type_line:'Instant',mana_cost:'{G}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,bolt.id);while(s.stack.length)both(s);
+ E.cast(s,0,angel.id);while(s.stack.length)both(s);assert.ok(s.players[0].field.includes(angel));
+}
+{
+ const s=table();put(s,0,forest);
+ const drake=put(s,0,creature('Trawler Drake','{1}{U}{U}',1,1,'Flying\nThis creature enters with an oil counter on it.\nThis creature gets +1/+1 for each oil counter on it.\nWhenever you cast a noncreature spell, put an oil counter on this creature.','Creature — Phyrexian Drake'));
+ const chip=put(s,0,{name:'Chip',type_line:'Instant',mana_cost:'{G}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,chip.id);while(s.stack.length)both(s);
+ assert.equal(drake.counters?.oil,1);
+}
 console.log('deck-lab standard batch ok');
