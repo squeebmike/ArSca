@@ -3759,6 +3759,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const color=COLOR_OF[m[3]];return {p:0,q:0,kw:[],condBonus:[{cond:{kind:'attachedIs',color},p:Number(m[1]),q:Number(m[2]),kw:[]},{cond:{kind:'attachedIs',color,not:true},p:Number(m[4]),q:Number(m[5]),kw:[]}]};}
   // Air Bladder, Gauntlets of Light, Flickering Ward. (lane mana)
   if(/^Enchanted creature can block only creatures with flying\.$/.test(line))return {p:0,q:0,kw:['blocks-fliers']};
+  // Ensoul Artifact: "Enchanted artifact is a creature with base power and toughness 5/5 in addition to its other types." (lane mana)
+  if(m=/^Enchanted artifact is a creature with base power and toughness (\d+)\/(\d+) in addition to its other types\.$/.exec(line))return {p:0,q:0,kw:[],form:{p:Number(m[1]),q:Number(m[2]),add:true,types:['Creature']}};
   // Echo Circlet / Entangler. (lane mana)
   if(/^(?:Enchanted|Equipped) creature can block an additional creature each combat\.$/.test(line))return {p:0,q:0,kw:['extra-block']};
   if(/^(?:Enchanted|Equipped) creature can block any number of creatures\.$/.test(line))return {p:0,q:0,kw:['block-any']};
@@ -7079,6 +7081,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      if(aura&&/^When enchanted creature is dealt damage, sacrifice CARDNAME\.$/.test(line)){
       attachmentRules.sacOnDamage=line;continue;
      }
+     // Dragon Fangs: "When a creature with mana value 6 or greater enters, you may return this card from your graveyard to the battlefield attached to that creature." (lane mana)
+     {const df=aura&&/^When a creature with mana value (\d+) or greater enters(?: the battlefield)?, you may return this card from your graveyard to the battlefield attached to that creature\.$/.exec(line);if(df){(attachmentRules.hooks||=[]).push({on:'graveAttachMV',n:Number(df[1]),text:line});continue;}}
+     if(aura&&/^When enchanted creature becomes the target of a spell or ability, sacrifice CARDNAME\.$/.test(line)){attachmentRules.sacOnTargeted=line;continue;}
      // Blight: "When enchanted land becomes tapped, destroy it." (lane mana)
      if(aura&&/^When enchanted land becomes tapped, destroy it\.$/.test(line)){attachmentRules.destroyOnTap=line;continue;}
      if(aura&&/^When enchanted creature becomes tapped or is dealt damage, destroy it\.$/.test(line)){
@@ -7132,7 +7137,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
     if(unknown.length)return manual('Rules text not automated yet',unknown[0],{kw,unknown,bonus});
-    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(attachedMana?{attachedMana}:{}),...(auraDealt?{auraDealt}:{}),...(auraPrevent?{auraPrevent}:{}),...(landChosenColor?{landChosenColor}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,sacOnDamage:attachmentRules.sacOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage,...(attachmentRules.destroyOnTap?{destroyOnTap:attachmentRules.destroyOnTap}:{}),...(attachmentRules.blocks?{attachmentBlocks:attachmentRules.blocks}:{}),...(attachmentRules.flashSac?{flashSac:true}:{}),...(attachmentRules.blocked?{attachmentBlocked:attachmentRules.blocked}:{}),...(attachmentRules.at?{at:attachmentRules.at}:{})};
+    return {...(aura?{kind:'aura',kw,flash:kw.includes('flash'),target:enchant===permanentTarget('creature')?'creature':enchant,enchant,bonus,effects:[],etb:aetb,etbT:aetbT,damageLifeAura:damageLife,tapEnchanted,...(landBoost?{landBoost}:{}),...(attachedMana?{attachedMana}:{}),...(auraDealt?{auraDealt}:{}),...(auraPrevent?{auraPrevent}:{}),...(landChosenColor?{landChosenColor}:{}),...(auraChoose?{chooseColor:true}:{})}:{kind:'permanent',kw,flash:kw.includes('flash'),etb:aetb,etbT:aetbT,lords:[],mana:[],bonus,...(eqDies?{eqDies}:{}),...(eqHit?{eqHit}:{}),...(eqAttack?{eqAttack}:{})}),...(exi?{exileInstead:true}:{}),attachmentGrants,attachmentDeaths,attachmentHits,attachmentAttacks,attachmentUntaps,attachmentTaps,playerAura,hooks:attachmentRules.hooks,trigDouble:attachmentRules.trigDouble,destroyOnDamage:attachmentRules.destroyOnDamage,sacOnDamage:attachmentRules.sacOnDamage,destroyOnTapOrDamage:attachmentRules.destroyOnTapOrDamage,...(attachmentRules.destroyOnTap?{destroyOnTap:attachmentRules.destroyOnTap}:{}),...(attachmentRules.blocks?{attachmentBlocks:attachmentRules.blocks}:{}),...(attachmentRules.flashSac?{flashSac:true}:{}),...(attachmentRules.sacOnTargeted?{sacOnTargeted:attachmentRules.sacOnTargeted}:{}),...(attachmentRules.blocked?{attachmentBlocked:attachmentRules.blocked}:{}),...(attachmentRules.at?{at:attachmentRules.at}:{})};
    }
    if(/Aura|Equipment|Vehicle|Saga|Class|Room|Case|Role|Cartouche/.test(type))return manual('Card type not automated yet');
    const kw=[],mana=new Set(),unknown=[],out={etb:[],lords:[],etbT:null};let units=null,pain=null,filt=null,orchard=false,oneColor=false;
@@ -13295,6 +13300,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.mode==='bot'&&p===1){resolveEffectChoice(s,p,L,card.id);return;}
     s.pending=L;return;
    }
+   if(e.t==='graveAttach'){const g=inGy(s,source.id),host=onField(s,e.hostId);if(g&&host&&host.entrySerial===e.hostEntry&&(e.graveEntry==null||g.c.graveEntry===e.graveEntry)){reanimateCard(s,p,g,{},host.id);log(s,g.c.name+' returns attached to '+host.name+'.');}continue;}
    if(e.t==='returnSource'){
     const x=s.players[p],i=x.graveyard.findIndex(c=>c.id===source.id&&(!e.sameEntry||c.graveEntry===e.graveEntry));
     if(i>=0){const [card]=removeFromGraveyard(s,x,[x.graveyard[i]]);if(e.to==='hand')x.hand.push(card);
@@ -14903,6 +14909,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  addedCounters(s,c,c.counters);
  if(support(c).room&&c.roomDoors===undefined)c.roomDoors=0;
  if(/\bEnchantment\b/.test(sourceTypes(c)))queueEerie(s,p);
+ if(isCreature(c)){const mv=Number(c.cmc??manaValueOfCost(costOf(c)));for(const [q,y] of s.players.entries())if(!y.eliminated)for(const card of y.graveyard)for(const h of support(card).hooks||[])
+  if(h.on==='graveAttachMV'&&mv>=h.n)queueRulesTrigger(s,q,card,{text:h.text,effects:[{t:'graveAttach',hostId:c.id,hostEntry:c.entrySerial,graveEntry:card.graveEntry}]});}
  if(/\bGate\b/.test(c.type_line||''))for(const card of s.players[p].graveyard)for(const hook of support(card).hooks||[])if(hook.on==='gateGrave')
   queueRulesTrigger(s,p,card,{...hook.r,effects:[{t:'graveToTop',graveEntry:card.graveEntry}]});
  for(const h of support(c).hooks||[])if(h.on==='namedArrival'||h.on==='empowerArrival'||h.on==='blightArrival'||h.on==='evidenceActionArrival')queueRulesTrigger(s,p,c,h.r);
@@ -15054,6 +15062,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(support(c).fragileTarget)queueRulesTrigger(s,controller,c,{text:'Sacrifice this permanent when it is targeted.',
     effects:[{t:'depart',zone:'graveyard',entry:c.entrySerial}]});
+   // Sleeping Potion: the Aura is sacrificed when the enchanted creature becomes a target. (lane mana)
+   for(const [seat,y] of s.players.entries())for(const a of y.field)if(a.attachedTo===c.id&&support(a).sacOnTargeted)queueRulesTrigger(s,seat,a,{text:support(a).sacOnTargeted,effects:[{t:'sacSelf'}]});
   }
  }
  function abilityCard(s,p,src,r,text){return {id:'ab-'+(s.abilitySerial=(s.abilitySerial||0)+1),name:src.name+' · ability',type_line:'Ability',oracle_text:text||'',image_uris:src.image_uris,source:src.id,sourceOccurrence:fieldOccurrence(src.id,src.entrySerial),sourceType:sourceTypes(src),colors:colorsOf(src),owner:p,condition:r.cond,castSource:r.cast,thatPlayer:r.thatPlayer,dilemma:r.dilemma,abilityProfile:{kind:'spell',instant:true,target:r.target,effects:r.effects}};}

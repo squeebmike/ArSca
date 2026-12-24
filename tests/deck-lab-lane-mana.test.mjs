@@ -292,4 +292,26 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',oracle_text:''},'hand');E.cast(s,0,rock.id);while(s.stack.length)both(s);
  assert(x.field.some(c=>c.id===rock.id));
 }
+// --- Batch 8 ---
+// Ensoul Artifact: the artifact becomes a 5/5 creature.
+{
+ const s=table();const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ put(s,0,{name:'Ensoul Artifact',type_line:'Enchantment — Aura',mana_cost:'{1}{U}',oracle_text:'Enchant artifact\nEnchanted artifact is a creature with base power and toughness 5/5 in addition to its other types.'},'field',{attachedTo:rock.id});
+ E.check(s);assert(E.isCreature(rock));assert.deepEqual([E.pw(rock),E.tg(rock)],[5,5]);
+}
+// Sleeping Potion: sacrificed when the enchanted creature becomes a target.
+{
+ const s=table(),y=s.players[1];const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const pot=put(s,1,aura('Sleeping Potion',"When CARDNAME enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nWhen enchanted creature becomes the target of a spell or ability, sacrifice CARDNAME.",'{1}{U}'),'field',{attachedTo:bear.id});auto(pot);
+ const sp=put(s,0,{name:'Lift',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,sp.id,bear.id);while(s.stack.length)both(s);
+ assert(!y.field.includes(pot));assert(y.graveyard.some(c=>c.id===pot.id));
+}
+// Dragon Fangs returns from the graveyard attached to a big creature.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const fangs=put(s,0,aura('Dragon Fangs','Enchanted creature gets +1/+1 and has trample.\nWhen a creature with mana value 6 or greater enters, you may return this card from your graveyard to the battlefield attached to that creature.','{1}{G}'),'graveyard');auto(fangs);
+ const big=put(s,0,creature('Wurm','{6}',6,6,'','Creature — Wurm'),'hand',{cmc:6});E.cast(s,0,big.id);while(s.stack.length)both(s);
+ const live=x.field.find(c=>c.id===fangs.id);assert(live,'Fangs returns');assert.equal(live.attachedTo,big.id);E.check(s);assert.equal(E.pw(big),7);
+}
 console.log('deck-lab lane mana ok');
