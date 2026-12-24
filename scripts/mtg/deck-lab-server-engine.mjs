@@ -701,6 +701,8 @@ export function createDeckLabServerEngine(){
    const kw=m[3]?kwList(m[3]):[];
    if(kw)return {e:{t:'tokens',n:1,p:COUNT,q:COUNT,color:m[1].toLowerCase(),name:m[2],kw,countSpec:{measure:'unlocked-doors'}}};
   }
+  // Ghostly Keybearer (2026-12-23): unlock one of your locked doors (doors only, no graveyard option).
+  if(/^unlock a locked door of (?:up to one target|target|a) Room you control$/i.test(t))return {e:{t:'recoverOrUnlock',spec:null,doorsOnly:true}};
   if(m=/^return an? (.+? card) from your graveyard to your hand or unlock a locked door of a Room you control$/i.exec(t)){
    const spec=cardSpec(m[1]);if(spec)return {e:{t:'recoverOrUnlock',spec}};
   }
@@ -13300,7 +13302,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const x=s.players[p];
     const doors=x.field.flatMap(c=>(support(c).room?.doors||[]).flatMap((door,i)=>(c.roomDoors&(1<<i))?[]:
      [{id:JSON.stringify(['unlock',c.id,i]),label:'Unlock '+door.name}]));
-    const grave=x.graveyard.filter(c=>cardMatchesSpec(c,e.spec)).map(c=>({id:JSON.stringify(['recover',c.id]),label:'Return '+c.name}));
+    const grave=e.doorsOnly?[]:x.graveyard.filter(c=>cardMatchesSpec(c,e.spec)).map(c=>({id:JSON.stringify(['recover',c.id]),label:'Return '+c.name}));
     const choices=[...doors,...grave];if(!choices.length)continue;
     const L={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,
      choice:e,source,rest:list.slice(i+1),target:allTargets};

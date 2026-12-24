@@ -4683,4 +4683,16 @@ for(const delirium of [false,true]){
  room.roomDoors=1;E.check(s);assert.equal(E.pw(sr),1);
  room.roomDoors=3;E.check(s);assert.equal(E.pw(sr),4);
 }
+// Ghostly Keybearer: combat damage to a player unlocks one of your locked Room doors. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<10;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+ const kb=put(s,0,creature('Ghostly Keybearer','{3}{U}',3,3,'Flying\nWhenever CARDNAME deals combat damage to a player, unlock a locked door of up to one target Room you control.','Creature — Spirit'));kb.sick=false;
+ const room=put(s,0,{name:'Hall // Attic',layout:'split',type_line:'Enchantment — Room // Enchantment — Room',mana_cost:'{1} // {1}',oracle_text:'',card_faces:[{name:'Hall',type_line:'Enchantment — Room',mana_cost:'{1}',oracle_text:'When you unlock this door, you gain 1 life.'},{name:'Attic',type_line:'Enchantment — Room',mana_cost:'{1}',oracle_text:'When you unlock this door, you gain 2 life.'}]});
+ room.roomDoors=1;
+ for(let k=0;k<10&&s.phase!=='attack';k++)both(s);
+ E.attack(s,0,[kb.id]);
+ for(let k=0;k<20&&!(s.phase==='main2'&&!s.stack.length&&!s.pending);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending?.mode==='effectChoice')E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+ assert.equal(s.players[1].life,17);assert.equal(room.roomDoors,3);
+}
 console.log('deck-lab standard batch ok');
