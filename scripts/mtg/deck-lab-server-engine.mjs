@@ -634,6 +634,8 @@ export function createDeckLabServerEngine(){
   // Belligerent Yearling (2026-12-24): the optional copy is taken only when it raises the base power.
   if(/^(?:you may have )?CARDNAME['’]s base power becomes? equal to that creature['’]s power until end of turn$/i.test(t))return {e:{t:'setBase',self:true,p:0,q:null,powerCount:{measure:'subject-power'},kw:[],...(/^you may/i.test(t)?{onlyHigher:true}:{})}};
   if(m=/^until end of turn, CARDNAME['’]s base power becomes equal to the number of (.+?)$/i.exec(t)){const spec=countSpec(m[1]);if(spec)return {e:{t:'setBase',self:true,p:0,q:null,powerCount:spec,kw:[]}};}
+  // Moon Girl and Devil Dinosaur (2026-12-24).
+  if(m=/^until end of turn, CARDNAME['’]s base power and toughness become (\d+)\/(\d+) and (?:it gains|they gain) ([a-z, ]+)$/i.exec(t)){const kw=kwList(m[3]);if(kw)return {e:{t:'setBase',self:true,p:Number(m[1]),q:Number(m[2]),kw}};}
   // Turtle-Duck: "Until end of turn, CARDNAME has base power 4 and gains trample." Toughness stays printed. (2026-12-23)
   if(m=/^(?:until end of turn, )?CARDNAME has base power (\d+)(?: and gains (.+?))?(?: until end of turn)?$/i.exec(t)){
    const kw=m[2]?kwList(m[2]):[];if(kw&&/until end of turn/i.test(t))return {e:{t:'setBase',self:true,p:Number(m[1]),q:null,kw}};
@@ -1882,6 +1884,18 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Journey On (Kellan, Daring Traveler) (2026-12-24).
+  if(/^Create X Map tokens, where X is one plus the number of opponents who control an artifact\.?$/i.test(text))
+   return {target:null,effects:[{t:'artifactTokens',n:COUNT,kind:'Map',countSpec:{measure:'opponents-controlling',type:'artifact',plus:1}}]};
+  // Night Nurse (2026-12-24): a permanent card put into your graveyard this turn.
+  if(/^choose target permanent card in your graveyard that was put there from anywhere this turn\. Return it to your hand\.?$/i.test(text))
+   return {target:'gy-spec:'+JSON.stringify({spec:cardSpec('permanent card'),own:true,thisTurn:true}),effects:[{t:'regrow'}]};
+  // Twisted Sewer-Witch (2026-12-24): "Then for each Rat you control, create a Wicked Role token attached to that Rat."
+  {const m=/^(.+?\.["”]?) Then for each ([A-Z][a-z]+) you control, create an? ([A-Z][a-z]+) Role token attached to that \2\.?$/.exec(text);
+   if(m){const a=effects(m[1]);if(a&&!a.target)return {target:null,effects:[...a.effects,{t:'roleEach',sub:m[2],role:m[3]}]};}}
+  // Ambitious Augmenter (2026-12-24): the token gets the counters the creature had as it died.
+  {const m=/^if it had one or more counters on it, (create an? 0\/0 [^.]+? creature token), then put CARDNAME['’]s counters on that token\.?$/i.exec(text);
+   if(m){const a=effects(m[1][0].toUpperCase()+m[1].slice(1)+'.');if(a&&!a.target&&a.effects.length===1&&a.effects[0].t==='tokens')return {target:null,effects:[{t:'withSourceCounters',effects:a.effects}]};}}
   // Monoist Circuit-Feeder, Gloom Ripper (2026-12-24): +X/+N on your creature and -N/-X on (up to one) opposing creature.
   {const m=/^(?:until end of turn, )?target creature you control gets \+X\/\+(\d+)(?: until end of turn)? and (up to one )?target creature an opponent controls gets -(\d+)\/-X(?: until end of turn)?, where X is (.+?)\.?$/i.exec(text);
    if(m){const a=effects('Target creature you control gets +X/+'+m[1]+' until end of turn, where X is '+m[4]+'.'),b=effects('Target creature an opponent controls gets -'+m[3]+'/-X until end of turn, where X is '+m[4]+'.'),foe=permanentTarget('creature an opponent controls');
@@ -2658,6 +2672,10 @@ export function createDeckLabServerEngine(){
      return {target:null,effects:[{t:'topSelection',untilSpec:spec,spec,types:[],to,bottom,all:true,max:1,shown:true},...rest.effects]};
    }
   }
+  // Kellan, Daring Traveler (2026-12-24): "Otherwise, you may put it into your graveyard."
+  {const m=/^(Look at|Reveal) the top card of your library\. If (?:it['’]s|that card is) an? (.+?), put (?:it|that card) into your hand\. Otherwise, you may put (?:it|that card) (into your graveyard|on the bottom of your library)\.?$/i.exec(text);
+   const spec=m&&cardSpec(m[2]);
+   if(spec)return {target:null,effects:[{t:'topSelection',n:1,max:1,to:'hand',spec,types:[],optional:false,shown:/^reveal/i.test(m[1]),bottom:'top',keepOnDecline:true,onEmptyMove:/graveyard/i.test(m[3])?'gy':'bottom'}]};}
   const examine=/^(Look at|Reveal) the top card of your library\. If (?:it['’]s|that card is) an? (.+?), (you may )?put (?:it|that card) (into your hand|into your graveyard|onto the battlefield(?: tapped)?)(?:\. Otherwise, put (?:it|that card) (into your hand|into your graveyard|on the bottom of your library))?\.?$/i.exec(text);
   if(examine){
    const spec=cardSpec(examine[2]),place=examine[4].toLowerCase(),alternative=(examine[5]||'top').toLowerCase();
@@ -2938,11 +2956,12 @@ export function createDeckLabServerEngine(){
    const r=effects(lastingCast[1]);
    if(r)return {target:null,effects:[{t:'castUntil',r:{...r,text:lastingCast[1]}}]};
   }
-  const privateHand=/^Look at target player['’]s hand\. You may choose (?:a|an) ((?:.+? )?card) from it\. (?:If you do, )?That player discards that card(, then draws a card)?\.$/i.exec(text);
+  // Salt Vampire (2026-12-24): target opponent; "that player exiles that card, then draws a card".
+  const privateHand=/^Look at target (player|opponent)['’]s hand\. You may choose (?:a|an) ((?:.+? )?card) from it\. (?:If you do, )?That player (discards|exiles) that card(, then draws a card)?\.$/i.exec(text);
   if(privateHand){
-   const spec=cardSpec(privateHand[1]);
-   if(spec)return {target:'player',effects:[{t:'revealHand',spec,optional:true,private:true,
-    ...(privateHand[2]?{linkedEffects:[{t:'drawTarget',n:1}]}:{})}]};
+   const who=privateHand[1].toLowerCase(),exile=/^exiles$/i.test(privateHand[3]),spec=cardSpec(privateHand[2]);
+   if(spec)return {target:who,effects:[{t:'revealHand',spec,optional:true,private:true,...(exile?{exile:true}:{}),
+    ...(privateHand[4]?{linkedEffects:[{t:'drawTarget',n:1}]}:{})}]};
   }
   const damageHand=/^(CARDNAME deals \d+ damage to target opponent\.) That player reveals their hand\. (You choose .+?)$/i.exec(text);
   if(damageHand){
@@ -4396,6 +4415,10 @@ export function createDeckLabServerEngine(){
   return {...rule,effects,thatPlayer};
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+  // Danitha, Sword of Hope (2026-12-24): two cast triggers sharing one "only once each turn".
+  if(m=/^Whenever you cast an Equipment spell or a spell that targets a creature you control, (.+)$/.exec(line)){
+   const tmp={};if(permanentLine('Whenever you cast an Equipment spell, '+m[1],tmp)&&permanentLine('Whenever you cast a spell that targets a creature you control, '+m[1],tmp)&&Object.keys(tmp).join()==='hooks'&&tmp.hooks.length===2){out.hooks=[...(out.hooks||[]),...tmp.hooks];return true;}
+  }
    if(m=/^(?:Infusion — )?When CARDNAME enters, target creature an opponent controls gets ([+-]\d+)\/([+-]\d+) until end of turn if you gained life this turn\.$/.exec(line)){
     out.etbT={target:'creature-opp',effects:[{t:'if',test:{kind:'gainedLife',n:1},effects:[{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:[]}],otherwise:[]}]};
     return true;
@@ -5269,10 +5292,11 @@ export function createDeckLabServerEngine(){
    const r=eventEffects(m[3]);if(r)return hook({on:'counterAdded',key:m[2]?'+1/+1':'*',batch:m[1]==='one or more ',r:{...r,text:line}});
   }
   // "Whenever you put a +1/+1 counter on (another) <creature>": counters on your own creatures (2026-12-15).
-  if(m=/^Whenever (?:you put (one or more |a )(\+1\/\+1 )?counters? on (?:one or more )?|one or more (\+1\/\+1 )?counters are put on )((?:another |other )?.+?), (.+)$/.exec(line)){
+  if(m=/^Whenever (?:you put (one or more |a )(\+1\/\+1 )?counters? on (?:one or more )?|one or more (\+1\/\+1 )?counters are put on )((?:another |other )?(?:.+? you control|[^,]+?)), (.+)$/.exec(line)){
    const subj=m[4].replace(/^(?:a|an) /,'').replace(/ you control$/,'').replace(/^another /,'other ').replace(/\bHeroes\b/,'Hero')+' you control',target=permanentTarget(subj),r=eventEffects(m[5]);
    const spec=typeof target==='string'&&target.startsWith('perm-filter:')?JSON.parse(target.slice(12)):null;
-   if(spec&&r&&!r.target)return hook({on:'otherCounterAdded',spec,other:/^(?:another|other) /.test(m[4]),key:m[2]||m[3]?'+1/+1':'*',r:{...r,text:line}});
+   // The Great Goblin (2026-12-24): a reward with one target ("deals 2 damage to target opponent").
+   if(spec&&r&&(!r.target||typeof r.target==='string'))return hook({on:'otherCounterAdded',spec,other:/^(?:another|other) /.test(m[4]),key:m[2]||m[3]?'+1/+1':'*',r:{...r,text:line}});
   }
   if(m=/^Whenever (one or more )?(?:a )?([+\-\w/]+) counters? (?:are|is) put on CARDNAME, (.+)$/.exec(line)){
    const r=eventEffects(m[3]);
@@ -6302,6 +6326,10 @@ export function createDeckLabServerEngine(){
    }
    if(mm=/^When CARDNAME dies, you may exile (?:it|this card) and collect evidence (\d+)\. If you do, return (?:it|this card) to the battlefield( tapped)?\.$/i.exec(l)){
     extra.exileDeath={evidence:Number(mm[1]),tapped:!!mm[2],text:l};return false;
+   }
+   // Fiendish Panda (2026-12-24): the mana value limit is the creature's last power.
+   if(mm=/^When CARDNAME dies, return another target (non-[A-Z][a-z]+ )?creature card with mana value less than or equal to CARDNAME['’]s power from your graveyard to the battlefield\.$/.exec(l)){
+    const spec=cardSpec((mm[1]||'')+'creature card');if(spec){extra.diesBoundReturn={spec,text:l};return false;}
    }
    if(mm=/^When CARDNAME dies, you may exile (?:it|this card)\. (When|If) you do, (.+)$/i.exec(l)){
     const [,when,action]=mm,bound=/^return target creature card with mana value less than or equal to CARDNAME['’]s power from your graveyard to the battlefield\.$/i.test(action);
@@ -8652,7 +8680,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    .map(({f,h})=>({p,f,h})));
   const deathCopy=!c.token&&profile.deathCopy?copyValues(c):null;
   const inheritedDeath=backupTriggers(c,'dies'),blitzed=c.blitzed,deathTriggers=c.trackDeath||[];delete c.blitzed;delete c.trackDeath;
- const lastPower=profile.exileDeath?.bound||observers.some(({h})=>h.gainBy==='power')?pw(c):0;
+ const lastPower=profile.exileDeath?.bound||profile.diesBoundReturn||observers.some(({h})=>h.gainBy==='power')?pw(c):0;
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
@@ -8722,6 +8750,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   {const grant=c.deathReturnGrant;c.deathReturnGrant=null;
    if(zone==='graveyard'&&wasCre&&!c.token&&grant?.turn===s.turn&&grant.entry===c.entrySerial)
     queueRulesTrigger(s,ctl,c,{text:'Return '+c.name+' to the battlefield.',effects:[{t:'grantedReturn',id:c.id,owner:c.owner??ctl,tapped:grant.tapped,counter:grant.counter,suspect:grant.suspect}]});}
+  if(zone==='graveyard'&&wasCre&&profile.diesBoundReturn&&s.players.some(y=>y.graveyard.includes(c)))
+   queueRulesTrigger(s,ctl,c,{text:profile.diesBoundReturn.text,target:'gy-spec:'+JSON.stringify({spec:{...profile.diesBoundReturn.spec,limit:{n:lastPower,comparison:'or less'}},own:true,other:true}),effects:[{t:'reanimate'}]});
   if(zone==='graveyard'&&!c.token&&profile.exileDeath){
    const rule=profile.exileDeath,owner=c.owner??ctl;
    if(s.players[owner].graveyard.includes(c)){
@@ -9136,6 +9166,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  const fieldOccurrence=(id,entry)=>id+'@'+(entry??'');
  function countOf(s,x,sp,source){
+  if(sp.measure==='opponents-controlling')return (sp.plus||0)+s.players.filter(y=>y!==x&&!y.eliminated&&y.field.some(c=>new RegExp('\\b'+cap(sp.type)+'\\b').test(sourceTypes(c)))).length;
   if(sp.measure==='own-hand')return x.hand.length;
   if(sp.measure==='speed')return x.speed||0;
   if(sp.measure==='sacrificed-this-turn')return x.sacrificedTurn===s.turn?(x.sacrificedTypes||[]).length:0;
@@ -12616,6 +12647,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
+   if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
+   if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
+    if(Object.keys(counters).length){apply(s,p,source,[...e.effects.map(f=>({...f,counterMap:counters})),...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='ifTargetCards'){const spec=cardSpec(e.spec),hit=(Array.isArray(allTargets)?allTargets:[allTargets]).some(id=>{const g=typeof id==='string'&&inGy(s,id);return g&&cardMatchesSpec(g.c,spec);});
     if(hit){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='ifExcess'){apply(s,p,source,[...((s.excessDmg||0)>0?e.effects:[]),...list.slice(i+1)],allTargets);return;}
@@ -15215,6 +15249,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.hasteTurn&&isOn(s,tk))boostCard(s,p,tk,{p:0,q:0,kw:['haste']});
     if(e.departure)(s.departures||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),id:tk.id,entry:tk.entrySerial,...e.departure});
    }log(s,(p?who(s,p)+' creates ':'You create ')+n+(e.tapped?' tapped ':' ')+(e.named?'token'+(n===1?'':'s')+' named '+e.named:e.name+' token'+(n===1?'':'s'))+'.');
+    if(e.counterMap)for(const c of created)if(isOn(s,c))putCounters(c,e.counterMap);
     if(e.afterCounters){
      const groups=e.counterGroups?Math.floor(countOf(s,s.players[p],e.counterGroups,source)/e.groupSize):1;
      if(groups>0)for(const c of created)if(isOn(s,c))putCounters(c,{'+1/+1':e.afterCounters*groups});

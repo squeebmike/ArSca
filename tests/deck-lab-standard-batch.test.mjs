@@ -6250,6 +6250,94 @@ for(const mv of [2,5]){
  auto(mc);E.cast(s,0,mc.id);let pick=0;for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,[bear.id,foe.id][pick++]);else both(s);}
  assert.equal(E.pw(bear),4);assert.equal(E.tg(foe),1);
 }
+// Creatures lane batch 2 (2026-12-24).
+// Kellan, Daring Traveler: a small creature on top goes to hand; anything else may go to the graveyard. Journey On counts opponents with artifacts.
+for(const hit of [true,false]){
+ const s=table(),x=s.players[0];
+ const kellan=put(s,0,{name:'Kellan, Daring Traveler // Journey On',type_line:'Legendary Creature — Human Faerie Scout // Sorcery — Adventure',mana_cost:'{1}{W} // {G}',layout:'adventure',power:'2',toughness:'3',cmc:2,
+  card_faces:[{name:'Kellan, Daring Traveler',type_line:'Legendary Creature — Human Faerie Scout',mana_cost:'{1}{W}',power:'2',toughness:'3',oracle_text:"Whenever Kellan attacks, reveal the top card of your library. If it's a creature card with mana value 3 or less, put it into your hand. Otherwise, you may put it into your graveyard."},
+   {name:'Journey On',type_line:'Sorcery — Adventure',mana_cost:'{G}',oracle_text:'Create X Map tokens, where X is one plus the number of opponents who control an artifact. (Then exile this card. You may cast the creature later from exile.)'}]});
+ auto(kellan);const top=put(s,0,hit?creature('Small','{2}',2,2):{name:'Big Spell',type_line:'Sorcery',mana_cost:'{5}',cmc:5,oracle_text:'Draw a card.'},'library');x.library.unshift(x.library.pop());
+ while(s.phase!=='attack')both(s);E.attack(s,0,[kellan.id]);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending){E.lookDone(s,0,s.pending.ids.slice(0,1));}else both(s);}
+ if(hit)assert.ok(x.hand.includes(top));else assert.ok(x.graveyard.includes(top));
+}
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,1,{name:'Bauble',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ const spell=put(s,0,{name:'Journey On',type_line:'Sorcery',mana_cost:'{G}',cmc:1,oracle_text:'Create X Map tokens, where X is one plus the number of opponents who control an artifact.'},'hand');
+ auto(spell);E.cast(s,0,spell.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.name==='Map').length,2);
+}
+// Twisted Sewer-Witch: a Rat that can't block, then a Wicked Role on each Rat you control.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const old=put(s,0,creature('Old Rat','{B}',1,1,'','Creature — Rat'));
+ const w=put(s,0,creature('Twisted Sewer-Witch','{5}',3,4,'When this creature enters, create a 1/1 black Rat creature token with "This creature can\'t block." Then for each Rat you control, create a Wicked Role token attached to that Rat.','Creature — Human Warlock'),'hand');
+ auto(w);E.cast(s,0,w.id);while(s.stack.length)both(s);
+ const rat=x.field.find(c=>c.token&&c.name.startsWith('Rat'));assert.ok(rat);assert.ok(E.has(rat,'cant-block'));
+ assert.equal(x.field.filter(c=>c.role==='Wicked').length,2);assert.equal(E.pw(old),2);
+}
+// Ambitious Augmenter: dying with counters makes a Fractal with those counters; without counters, nothing.
+for(const n of [0,2]){
+ const s=table(),x=s.players[0];
+ const aa=put(s,0,creature('Ambitious Augmenter','{G}',1,1,"When this creature dies, if it had one or more counters on it, create a 0/0 green and blue Fractal creature token, then put this creature's counters on that token.",'Creature — Turtle Wizard'),'field',n?{counters:{'+1/+1':n}}:{});
+ auto(aa);const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,aa.id);while(s.stack.length)both(s);
+ const f=x.field.find(c=>c.token&&/Fractal/.test(c.type_line));
+ if(n){assert.ok(f);assert.equal(E.pw(f),2);}else assert.ok(!f);
+}
+// Moon Girl and Devil Dinosaur: the second draw makes it a 6/6 trampler until end of turn.
+{
+ const s=table();
+ const mg=put(s,0,creature('Moon Girl and Devil Dinosaur','{1}{G}{U}',2,2,"Whenever you draw your second card each turn, until end of turn, Moon Girl and Devil Dinosaur's base power and toughness become 6/6 and they gain trample.",'Legendary Creature — Human Dinosaur Hero'));
+ auto(mg);const spell=put(s,0,{name:'Divination',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw two cards.'},'hand');
+ E.cast(s,0,spell.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(mg),6);assert.ok(E.has(mg,'trample'));
+}
+// Danitha, Sword of Hope: an Equipment spell or a spell targeting your creature draws, once each turn.
+{
+ const s=table(),x=s.players[0];
+ const d=put(s,0,creature('Danitha, Sword of Hope','{2}{W}',2,2,'First strike\nWhenever you cast an Equipment spell or a spell that targets a creature you control, draw a card. This ability triggers only once each turn.','Legendary Creature — Human Knight'));
+ auto(d);const eq=put(s,0,{name:'Blade',type_line:'Artifact — Equipment',mana_cost:'{0}',oracle_text:'Equipped creature gets +1/+0.\nEquip {1}'},'hand');
+ const pump=put(s,0,{name:'Giant Growth',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +3/+3 until end of turn.'},'hand');
+ E.cast(s,0,eq.id);while(s.stack.length)both(s);assert.equal(x.hand.length,2);
+ E.cast(s,0,pump.id,d.id);while(s.stack.length)both(s);assert.equal(x.hand.length,1);
+}
+// Salt Vampire: the chosen nonland card is exiled and that player draws a card.
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);
+ const sv=put(s,0,creature('Salt Vampire','{2}',2,2,'Lifelink\nWhen this creature enters, look at target opponent\'s hand. You may choose a nonland card from it. If you do, that player exiles that card, then draws a card.','Creature — Vampire Shapeshifter'),'hand');
+ auto(sv);const bolt=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,sv.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending?.mode==='revealHand')E.lookDone(s,0,[bolt.id]);else both(s);}
+ assert.ok(y.exile.includes(bolt));assert.equal(y.hand.length,1);
+}
+// Night Nurse: return a permanent card put into your graveyard this turn.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));const oldCard=put(s,0,creature('Old Bear','{1}{G}',2,2,'','Creature — Bear'),'graveyard',{graveEntryTurn:s.turn-1});
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,bear.id);while(s.stack.length)both(s);
+ const nn=put(s,0,creature('Night Nurse, Healer of Heroes','{2}',2,1,'Flash\nLifelink\nWhen Night Nurse enters, choose target permanent card in your graveyard that was put there from anywhere this turn. Return it to your hand.','Legendary Creature — Human Doctor Hero'),'hand');
+ auto(nn);E.cast(s,0,nn.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target'){assert.ok(!s.pending.ids.includes(oldCard.id));E.targetDone(s,0,bear.id);}else both(s);}
+ assert.ok(x.hand.includes(bear));
+}
+// Fiendish Panda: return another non-Bear creature card with mana value at most its last power.
+{
+ const s=table(),x=s.players[0];
+ const panda=put(s,0,creature('Fiendish Panda','{2}{W}{B}',3,2,'Whenever you gain life, put a +1/+1 counter on this creature.\nWhen this creature dies, return another target non-Bear creature card with mana value less than or equal to this creature\'s power from your graveyard to the battlefield.','Creature — Bear Demon'),'field',{counters:{'+1/+1':1}});
+ auto(panda);const four=put(s,0,{...creature('Four Drop','{4}',4,4,'','Creature — Ogre'),cmc:4},'graveyard'),five=put(s,0,{...creature('Five Drop','{5}',5,5,'','Creature — Ogre'),cmc:5},'graveyard'),bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'graveyard');
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,panda.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target'){assert.deepEqual(s.pending.ids,[four.id]);E.targetDone(s,0,four.id);}else both(s);}
+ assert.ok(x.field.includes(four));
+}
+// The Great Goblin: a counter on a Goblin, Orc, or Army you control deals 2 damage to target opponent.
+{
+ const s=table(),y=s.players[1];
+ const gg=put(s,0,creature('The Great Goblin','{1}{B}{R}',3,2,'Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.\nWhenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.','Legendary Creature — Goblin Noble'));
+ auto(gg);const orc=put(s,0,creature('Orc','{1}',1,1,'','Creature — Orc'));
+ const spell=put(s,0,{name:'Pump',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put a +1/+1 counter on target creature.'},'hand');
+ E.cast(s,0,spell.id,orc.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else both(s);}
+ assert.equal(y.life,18);
+}
 // Players can't draw or gain life; each draw step, that player loses 3 life and tutors a card (Mornsong Aria).
 {
  const s=table(),x=s.players[0],o=s.players[1];
