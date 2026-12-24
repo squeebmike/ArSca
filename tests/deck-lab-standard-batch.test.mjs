@@ -4599,4 +4599,14 @@ for(const delirium of [false,true]){
  vet.counters={stun:1};E.check(s);
  assert.equal(E.pw(vet),6);
 }
+// Shang-Chi, Master of Kung Fu: activate creature abilities as though they had haste (not attack). (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const pinger=put(s,0,creature('Fresh Healer','{1}',1,1,'{T}: You gain 1 life.'),'field',{sick:true});
+ assert.throws(()=>E.activate(s,0,pinger.id,0));
+ put(s,0,creature('Shang-Chi, Master of Kung Fu','{1}{G}',2,2,'You may activate abilities of creatures you control as though those creatures had haste.\n{T}: Add two mana of any one color. Spend this mana only to activate abilities of creature sources.','Legendary Creature — Human Warrior Hero'),'field',{sick:true});
+ E.check(s);
+ E.activate(s,0,pinger.id,0);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.life,21);assert.ok(!E.has(pinger,'haste'));
+}
 console.log('deck-lab standard batch ok');
