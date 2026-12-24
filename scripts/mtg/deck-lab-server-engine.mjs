@@ -4484,6 +4484,8 @@ export function createDeckLabServerEngine(){
   if(m=/^If an? ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+) you control would deal damage to a permanent or player, it deals that much damage plus (\d+) instead\.$/.exec(line))
    return hook({on:'creatureDamagePlus',subs:m[1].split(/, (?:or )?/),n:Number(m[2])});
   // Kuja's Flare Star (2026-12-23).
+  // Collective Inferno (2026-12-23): creature sources of the chosen type.
+  if(/^Double all damage that sources you control of the chosen type would deal\.$/.test(line))return hook({on:'creatureDamageDouble',sub:'chosen'});
   if(m=/^(?:[A-Z][a-z]+ Star — )?If an? ([A-Z][a-z]+) you control would deal damage to a permanent or player, it deals double that damage instead\.$/.exec(line))return hook({on:'creatureDamageDouble',sub:m[1]});
   if(/^If a source you control would deal damage to an opponent or a permanent an opponent controls, it deals double that damage instead\.$/.test(line))
    return hook({on:'opponentDamage',multiply:2});
@@ -9650,7 +9652,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(n>0&&live&&isCreature(live)&&dealer>=0)n+=hooksOf(s.players[dealer],'creatureDamagePlus').filter(({h})=>h.subs.some(k=>subtype(live,k))).reduce((a,{h})=>a+h.n,0);
   if(live&&isCreature(live)&&live.enteredTurn===s.turn&&dealer>=0)
    n*=2**hooksOf(s.players[dealer],'newCreatureDamageDouble').length;
-  if(live&&isCreature(live)&&dealer>=0)n*=2**hooksOf(s.players[dealer],'creatureDamageDouble').filter(({h})=>!h.sub||subtype(live,h.sub)).length;
+  if(live&&isCreature(live)&&dealer>=0)n*=2**hooksOf(s.players[dealer],'creatureDamageDouble').filter(({f,h})=>h.sub==='chosen'?!!f.chosenType&&subtype(live,f.chosenType):!h.sub||subtype(live,h.sub)).length;
   if(defended>=0)n*=2**playerAuraRules(s,defended,'doubleDamage').length;
   const unpreventable=noPrevent(s)||combat&&s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable));
   if(unpreventable){noteDamage(s,to,n,source,controller,combat);return n;}

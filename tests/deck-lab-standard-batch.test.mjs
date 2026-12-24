@@ -5044,4 +5044,14 @@ for(const glimmer of [true,false]){
  assert.equal(x.hand.length,h-1+2);assert.ok(!x.field.includes(fodder));
  assert.equal(E.casualtyOf(s,0,creature('Plain Bear B','{1}{G}',2,2,'')),null);
 }
+// Collective Inferno: creatures of the chosen type deal double damage. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ const inf=put(s,0,{name:'Collective Inferno',type_line:'Enchantment',mana_cost:'{3}{R}{R}',oracle_text:'Convoke\nAs this enchantment enters, choose a creature type.\nDouble all damage that sources you control of the chosen type would deal.'});inf.chosenType='Goblin';
+ const g=put(s,0,creature('Raging Goblin X','{R}',2,1,'','Creature — Goblin'));g.sick=false;
+ const b=put(s,0,creature('Plain Bear X','{1}{G}',2,2,''));b.sick=false;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[g.id,b.id]);while(s.stack.length)both(s);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(y.life,20-4-2);
+}
 console.log('deck-lab standard batch ok');
