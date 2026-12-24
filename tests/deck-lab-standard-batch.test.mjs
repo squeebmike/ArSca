@@ -5002,4 +5002,14 @@ for(const glimmer of [true,false]){
  const b=put(t2,0,sage(),'hand');E.cast(t2,0,b.id);for(let i=0;i<8&&(t2.stack.length||t2.pending);i++)both(t2);
  const sages=y.field.filter(c=>/^Sage of the Skies/.test(c.name));assert.equal(sages.length,2);assert.equal(sages.filter(c=>c.token).length,1);
 }
+// Double Down: each outlaw spell you cast is copied; other spells are not. (2026-12-23)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ put(s,0,{name:'Double Down',type_line:'Enchantment',mana_cost:'{3}{R}',oracle_text:'Whenever you cast an outlaw spell, copy that spell. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)'});
+ const r=put(s,0,creature('Sneaky Rogue','{1}{G}',2,1,'','Creature — Human Rogue'),'hand'),b=put(s,0,creature('Plain Bear','{1}{G}',2,2,''),'hand');
+ E.cast(s,0,r.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++)both(s);
+ E.cast(s,0,b.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.field.filter(c=>/^Sneaky Rogue/.test(c.name)).length,2);
+ assert.equal(x.field.filter(c=>/^Plain Bear/.test(c.name)).length,1);
+}
 console.log('deck-lab standard batch ok');
