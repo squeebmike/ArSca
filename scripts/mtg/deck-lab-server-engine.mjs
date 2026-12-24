@@ -190,7 +190,7 @@ export function createDeckLabServerEngine(){
  .replace(/protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers) and (?:from )?(artifacts|creatures|enchantments|instants|sorceries|planeswalkers)/,'protection from $1, protection from $2').replace(/\bprotection from ([a-z]+s), from ([a-z]+s),? and from ([a-z]+s)$/,'protection from $1, protection from $2, protection from $3').replace(/\bprotection from ([a-z]+s) and from ([a-z]+s)$/,'protection from $1, protection from $2').replace(/^you may choose not to untap cardname during your untap step$/,'optional-untap').replace(/^skip your draw step$/,'skip-draw').replace(/protection from (?:each color|all colors)/,'protection from white, protection from blue, protection from black, protection from red, protection from green').replace(/hexproof from (white|blue|black|red|green) and (?:from )?(white|blue|black|red|green)/,'hexproof from $1, hexproof from $2').replace(/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/,'protection from $1, protection from $2').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x=>x.trim()).filter(Boolean).map(k=>{const pc=/^protection from (white|blue|black|red|green)$/.exec(k),hex=/^hexproof from (white|blue|black|red|green)$/.exec(k);if(hex)return 'hexproof:'+COLOR_OF[hex[1]];if(k==='protection from coyotes')return 'pro:tribe-Coyote';{const tr=/^protection from ([a-z]+?)(ves|s)$/.exec(k);// any creature type (2026-12-24): "protection from Goblins"
    if(tr&&!['artifact','creature','enchantment','instant','sorcerie','planeswalker','token','player','opponent','land','color','spell','permanent','source','ability','abilitie'].includes(tr[1]))
     {const w=tr[1]+(tr[2]==='ves'?'f':'');return 'pro:tribe-'+w[0].toUpperCase()+w.slice(1);}}if(k==='ward—discard a card')return 'ward-discard';{const wd=/^ward—discard a card or pay \{(\d+)\}$/.exec(k);if(wd)return 'warddiscardpay:'+wd[1];const we=/^ward—collect evidence (\d+)$/.exec(k);if(we)return 'wardevidence:'+we[1];const wb=/^ward—waterbend \{(\d+)\}$/.exec(k);if(wb)return 'wardbend:'+wb[1];}if(k==='ward—sacrifice a creature')return 'ward-sac';if(k==='protection from everything')return 'pro:all';const type=/^protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers)$/.exec(k);
-  if(k==='protection from multicolored')return 'pro:multicolor';if(type)return 'pro:'+(type[1]==='sorceries'?'sorcery':type[1].slice(0,-1));if(pc)return 'pro:'+{white:'W',blue:'U',black:'B',red:'R',green:'G'}[pc[1]];const m=/^(ward) \{(\d+)\}$|^(toxic|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify|dredge) (\d+)$|^ward—pay (\d+) life$|^ward—get (\w+) poison counters?$/.exec(k);return m?m[6]?'wardpoison:'+num(m[6]):m[5]?'wardlife:'+m[5]:(m[1]||m[3])+':'+(m[2]||m[4]):k;});return parts.length&&parts.every(k=>KEYWORDS.includes(k)||/^(ward|toxic|wardlife|wardpoison|warddiscardpay|wardevidence|wardbend|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify|dredge):\d+$/.test(k)||/^hexproof:[WUBRG]$/.test(k)||/^pro:tribe-[A-Z][a-z]+$/.test(k)||/^pro:(?:[WUBRG]|artifact|creature|enchantment|instant|sorcery|planeswalker|all|multicolor)$/.test(k))?parts:null;}
+  if(k==='protection from multicolored')return 'pro:multicolor';if(type)return 'pro:'+(type[1]==='sorceries'?'sorcery':type[1].slice(0,-1));if(pc)return 'pro:'+{white:'W',blue:'U',black:'B',red:'R',green:'G'}[pc[1]];const m=/^(ward) \{(\d+)\}$|^(toxic|renown|mobilize|firebending|bushido|afflict|bloodthirst|annihilator|amplify|dredge) (\d+)$|^ward—pay (\d+) life$|^ward—get (\w+) poison counters?$/.exec(k);return m?m[6]?'wardpoison:'+num(m[6]):m[5]?'wardlife:'+m[5]:(m[1]||m[3])+':'+(m[2]||m[4]):k;});return parts.length&&parts.every(k=>KEYWORDS.includes(k)||/^(afflict|ward|toxic|wardlife|wardpoison|warddiscardpay|wardevidence|wardbend|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify|dredge):\d+$/.test(k)||/^hexproof:[WUBRG]$/.test(k)||/^pro:tribe-[A-Z][a-z]+$/.test(k)||/^pro:(?:[WUBRG]|artifact|creature|enchantment|instant|sorcery|planeswalker|all|multicolor)$/.test(k))?parts:null;}
  // "{T}: Add {G}.", "{T}: Add {R} or {G}.", "{T}: Add one mana of any color." -> the colors; null otherwise.
  function damagingManaLine(line){
   const m=/^\{T\}: Add \{([WUBRGC])\}\. CARDNAME deals (\d+) damage to you\.$/.exec(line);
@@ -1265,7 +1265,7 @@ export function createDeckLabServerEngine(){
   if(/^exile target card from an opponent['’]s graveyard$/i.test(t))return {e:{t:'exileCard'},target:'gy-opp-any'};
   if(/^put target card from your graveyard on the bottom of your library$/i.test(t))return {e:{t:'bottomCard'},target:'gy-own-any'};
   if(m=/^adapt (\d+)$/i.exec(t))return {e:{t:'adapt',n:Number(m[1])}};
-  if(m=/^amass (Zombies|Orcs|Phyrexians|Goblins) (\d+)(, then attach CARDNAME to the amassed Army)?$/i.exec(t))return {e:{t:'amass',n:Number(m[2]),type:cap(m[1].toLowerCase().replace(/s$/,'')),...(m[3]?{attach:true}:{})}};
+  if(m=/^amass (Zombies|Orcs|Phyrexians|Goblins|Slivers) (\d+|X)(, then attach CARDNAME to the amassed Army)?$/i.exec(t))return {e:{t:'amass',n:m[2]==='X'?COUNT:Number(m[2]),type:cap(m[1].toLowerCase().replace(/s$/,'')),...(m[3]?{attach:true}:{})}};
   if(m=/^(?:you may )?mill (a|one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards?$/i.exec(t))return {e:{t:'millSelf',n:num(m[1])}};
   if(/^(?:it|CARDNAME) connives$/i.test(t))return {e:{t:'connive'}};
   if(m=/^you may draw (a|one|two|\d+) cards?$/i.exec(t))return {e:{t:'draw',n:num(m[1])}};
@@ -1439,6 +1439,8 @@ export function createDeckLabServerEngine(){
    const target=permanentTarget(m[2]);if(target)return {target,optional:!!m[1],e:{t:'connive',targeted:true}};
   }
   if(/^CARDNAME explores$/i.test(t))return {e:{t:'explore'}};
+  if(/^CARDNAME explores, then it explores again$/i.test(t))return {e:{t:'explore',twice:true}};// Jadelight Ranger (2026-12-24)
+  if(m=/^investigate (twice|(a|one|two|three|four|five|six|\d+|X) times)$/i.exec(t))return {e:{t:'artifactTokens',n:m[1]==='twice'?2:m[2]==='X'?COUNT:num(m[2]),kind:'Clue'}};
   if(m=/^counter target spell with mana value (one|two|three|\d+)( or less| or greater)?$/i.exec(t))return {e:{t:'counter'},target:(m[2]===' or less'?'spell-mv-max:':m[2]?'spell-mv-min:':'spell-mv:')+num(m[1])};
   if(/^look at target player['’]s hand$/i.test(t))return {e:{t:'viewHand'},target:'player'};
   if(m=/^counter target spell unless its controller pays \{(\d+)\} for each card in your graveyard$/i.exec(t))
@@ -4326,7 +4328,7 @@ export function createDeckLabServerEngine(){
   // Explore triggers (Merfolk Cave-Diver, Nicanzil): a creature you control explores, optionally a land or nonland card. (2026-12-23)
   if(m=/^Whenever a creature you control explores(?: an? (land|nonland) card)?, (.+\.)$/.exec(line)){
    const r=effects(m[2]);
-   if(r&&!r.target)return hook({on:'playerEvent',event:'explore',scope:'own',...(m[1]?{land:m[1]}:{}),r:{...r,text:line}});
+   if(r&&!Array.isArray(r.target))return hook({on:'playerEvent',event:'explore',scope:'own',...(m[1]?{land:m[1]}:{}),r:{...r,text:line}});
   }
   // Herald of Eternal Dawn, Platinum Angel style (2026-12-23).
   if(/^You can['’]t lose the game and your opponents can['’]t win the game\.$/.test(line))return hook({on:'cantLose'});
@@ -4619,6 +4621,9 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever (CARDNAME or )?another (creature or artifact|artifact or creature|[A-Z][a-z]+) you control dies, (.+)$/.exec(line)){
    const r=effects(m[3]);if(r)return hook({on:'typedDeath',self:!!m[1],types:m[2].toLowerCase().split(' or '),r:{...r,text:line}});
   }
+  // Valkyrie's Call, Thunderbolts Conspiracy (2026-12-24): a dying creature returns with a counter, a new type and maybe flying.
+  if(m=/^Whenever an? (nontoken, non-([A-Z][a-z]+) creature|([A-Z][a-z]+)) you control dies, return (?:that card|it) to the battlefield under its owner['’]s control with an? (\+1\/\+1|finality) counter on it\. (?:It has flying and is|That creature is) an? ([A-Z][a-z]+) in addition to its other types\.(?: \(.*\))?$/.exec(line))
+   return hook({on:'deathWitness',scope:'own',returnField:true,...(m[2]?{nontoken:true,notSubtype:m[2]}:{subtype:m[3]}),counters:{[m[4]]:1},addType:m[5],grantKw:/It has flying/.test(line)?['flying']:[],text:line});
   if(/^Whenever an attacking creature you control dies, return that card to its owner['’]s hand\.$/.test(line))
    return hook({on:'deathWitness',scope:'own',attacking:true,returnHand:true,text:line});
   if(m=/^Whenever another creature you control dies, draw a card if it was attacking\. Otherwise, CARDNAME deals (\d+) damage to each opponent\.$/.exec(line))
@@ -8485,7 +8490,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.receivedDamage;
   const witnesses=zone==='graveyard'&&wasCre&&controller>=0?(graveBatch?.witnesses||deathWitnesses(s))
    .filter(({p,f,h})=>!(h.scope==='own'&&p!==controller||h.scope==='opp'&&p===controller||
-    h.other&&f===c||h.attacking&&!wasAttacking||h.lowToughness&&tg(c)>=1)):[];
+    h.other&&f===c||h.attacking&&!wasAttacking||h.lowToughness&&tg(c)>=1||
+    h.nontoken&&c.token||h.subtype&&!subtype(c,h.subtype)||h.notSubtype&&subtype(c,h.notSubtype))):[];
   delete c.earthbends;
   if(zone==='graveyard'&&support(c).selfDieExile)zone='exile';
   if(zone==='graveyard'&&controller>=0){const rules=replacements||graveReplacements(s);
@@ -8507,7 +8513,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(c.unearthed)zone='exile';
   delete c.unearthed;delete c.permBase;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
-  const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
+  const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.grantedKw;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
   delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;
   delete c.escaped;
@@ -8591,8 +8597,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    queueRulesTrigger(s,ctl,c,{text:profile.damageDeathTokens.text,effects:[{...profile.damageDeathTokens,n:damageReceived}]});
   if(zone==='graveyard')for(const {p,f,h} of witnesses){
    const owner=c.owner??ctl;
-   if(h.returnHand&&!s.players[owner].graveyard.includes(c))continue;
-   const effects=h.returnHand?[{t:'returnFromDeath',id:c.id,owner,entry:c.graveEntry,hand:true}]:
+   if((h.returnHand||h.returnField)&&!s.players[owner].graveyard.includes(c))continue;
+   const effects=h.returnField?[{t:'returnFromDeath',id:c.id,owner,entry:c.graveEntry,counters:h.counters,subtype:h.addType,grantKw:h.grantKw}]:h.returnHand?[{t:'returnFromDeath',id:c.id,owner,entry:c.graveEntry,hand:true}]:
     wasAttacking&&h.attackingEffects?h.attackingEffects:h.effects;
    queueRulesTrigger(s,p,f,{text:h.text,effects});
   }
@@ -12303,6 +12309,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.creatureEntryCounters&&isCreature(c))addCounters(s,c,e.creatureEntryCounters);
   if(e.loseAbilities)c.returnAbilityLoss=true;
   if(e.subtype)c.permSubtypes=[...(c.permSubtypes||[]),e.subtype];
+  if(e.grantKw?.length)c.grantedKw=[...new Set([...(c.grantedKw||[]),...e.grantKw])];
   if(e.assimilate){c.assimilated=true;c.permSubtypes=[...(c.permSubtypes||[]),'Borg'];}
   if(e.face===1&&c.layout==='transform'&&c.card_faces?.[1])c.face=1;
   if(e.haste)c.reanimatedHaste=true;
@@ -13464,6 +13471,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     s.pending=L;return;
    }
+   if(e.t==='explore'&&e.twice){const one={...e};delete one.twice;apply(s,p,source,[one,one,...list.slice(i+1)],allTargets);return;}
    if(e.t==='explore'){
     const x=s.players[p],top=x.library[0],found=e.subject?onField(s,e.subject):e.targeted?t:onField(s,source.id);
     const me=e.entry==null||found?.entrySerial===e.entry?found:null,name=me?.name||source.name;
@@ -14805,7 +14813,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='forceBlocked'){
     for(const c of e.all?s.attackers.map(id=>onField(s,id)).filter(Boolean):t?[t]:[])if(!s.blocks[c.id]){
      s.blocks[c.id]=[];
-     const bushido=kwN(c,'bushido'),afflict=support(c).afflict;
+     const bushido=kwN(c,'bushido'),afflict=support(c).afflict||kwN(c,'afflict');
      if(bushido)c.boost=(c.boost||0)+bushido;
      if(afflict)loseLife(s,s.players[s.defOf?.[c.id]??nextPlayer(s,s.active)],afflict);
      for(const h of support(c).hooks||[])if(h.on==='blockEvent'&&h.blocked)queueRulesTrigger(s,s.active,c,h.r);
@@ -17104,7 +17112,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const id of s.attackers){const at=attacker(id);if(!at||!has(at,'must-be-blocked')||normalized[id]?.length)continue;
    const free=s.players[p].field.filter(b=>!counts.has(b.id)&&canBlock(b,at)&&!has(b,'cant-alone')).sort((x,y)=>tg(y)-tg(x))[0];
    if(free){normalized[id]=[free.id];counts.set(free.id,1);log(s,free.name+' must block '+at.name+'.');}}
-  s.blocks={...(s.blockQueue?s.blocks:{}),...normalized};for(const [a,bs] of Object.entries(normalized)){const at=attacker(a);if(at&&has(at,'flanking'))for(const b of bs){const bl=s.players[p].field.find(c=>c.id===b);if(bl&&!has(bl,'flanking')){bl.boost=(bl.boost||0)-1;log(s,bl.name+' gets -1/-1 (flanking).');}}}for(const a of Object.keys(normalized)){const at=attacker(a);if(at&&kwN(at,'bushido'))at.boost=(at.boost||0)+kwN(at,'bushido'),at.tboost=at.tboost||0;}for(const bl of s.players[p].field)if(counts.has(bl.id)&&kwN(bl,'bushido'))bl.boost=(bl.boost||0)+kwN(bl,'bushido');for(const a of Object.keys(normalized)){const at=attacker(a),n=at&&support(at).afflict;if(n){loseLife(s,s.players[p],n);log(s,at.name+' afflicts: '+(p?'opponent loses ':'you lose ')+n+' life.');}}log(s,ids.length+' block(s) declared'+(s.players.length>2?' by '+(p?'Seat '+(p+1):'you'):'')+'.');if(s.blockQueue?.length)s.blockQueue.shift();if(s.blockQueue?.length)return;s.phase='block-priority';s.priority=s.active;s.passes=0;
+  s.blocks={...(s.blockQueue?s.blocks:{}),...normalized};for(const [a,bs] of Object.entries(normalized)){const at=attacker(a);if(at&&has(at,'flanking'))for(const b of bs){const bl=s.players[p].field.find(c=>c.id===b);if(bl&&!has(bl,'flanking')){bl.boost=(bl.boost||0)-1;log(s,bl.name+' gets -1/-1 (flanking).');}}}for(const a of Object.keys(normalized)){const at=attacker(a);if(at&&kwN(at,'bushido'))at.boost=(at.boost||0)+kwN(at,'bushido'),at.tboost=at.tboost||0;}for(const bl of s.players[p].field)if(counts.has(bl.id)&&kwN(bl,'bushido'))bl.boost=(bl.boost||0)+kwN(bl,'bushido');for(const a of Object.keys(normalized)){const at=attacker(a),n=at&&(support(at).afflict||kwN(at,'afflict'));if(n){loseLife(s,s.players[p],n);log(s,at.name+' afflicts: '+(p?'opponent loses ':'you lose ')+n+' life.');}}log(s,ids.length+' block(s) declared'+(s.players.length>2?' by '+(p?'Seat '+(p+1):'you'):'')+'.');if(s.blockQueue?.length)s.blockQueue.shift();if(s.blockQueue?.length)return;s.phase='block-priority';s.priority=s.active;s.passes=0;
   for(const id of s.attackers)if(!s.blocks[id]?.length){
    const c=onField(s,id);if(c)for(const h of support(c).hooks||[])if(h.on==='unblocked')
     queueRulesTrigger(s,s.active,c,{...h.r,thatPlayer:s.defOf?.[id]??p});
