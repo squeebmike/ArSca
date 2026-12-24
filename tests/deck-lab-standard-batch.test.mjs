@@ -6435,4 +6435,118 @@ for(const n of [0,2]){
  for(let i=0;i<20&&s.phase!=='attack';i++){if(s.pending?.kind==='look')E.lookDone(s,0,[]);else both(s);}
  assert.equal(s.phase,'attack');assert.equal(E.pw(rs),3);E.attack(s,0,[rs.id]);assert.ok(s.attackers.includes(rs.id)||s.attackers.some?.(a=>a===rs.id||a.id===rs.id));
 }
+// Creatures lane batch 4 (2026-12-24).
+// Hoarding Dragon: an artifact card is exiled from the library; when the Dragon dies, it goes to its owner's hand.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const relic=put(s,0,{name:'Relic',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:''},'library');
+ const hd=put(s,0,creature('Hoarding Dragon','{5}',4,4,'Flying\nWhen this creature enters, you may search your library for an artifact card, exile it, then shuffle.\nWhen this creature dies, you may put the exiled card into its owner\'s hand.','Creature — Dragon'),'hand');
+ auto(hd);E.cast(s,0,hd.id);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice')E.lookDone(s,0,['accept']);else if(s.pending)E.lookDone(s,0,[relic.id]);else both(s);}
+ assert.ok(x.exile.includes(relic));
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,hd.id);while(s.stack.length)both(s);
+ assert.ok(x.hand.includes(relic));
+}
+// Raven Eagle: exiling a creature card from a graveyard makes a Clue.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const dead=put(s,1,creature('Dead Bear','{2}',2,2,'','Creature — Bear'),'graveyard');
+ const re=put(s,0,creature('Raven Eagle','{3}',2,3,"Flying\nWhenever this creature enters or attacks, exile up to one target card from a graveyard. If a creature card is exiled this way, create a Clue token.\nWhenever you draw your second card each turn, each opponent loses 1 life and you gain 1 life.",'Creature — Bird Assassin'),'hand');
+ auto(re);E.cast(s,0,re.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,dead.id);else both(s);}
+ assert.ok(s.players[1].exile.includes(dead));assert.equal(x.field.filter(c=>c.name==='Clue').length,1);
+}
+// Severance Priest: the exiled card's owner gets an X/X Spirit when the Priest leaves.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<5;i++)put(s,0,forest);
+ const big=put(s,1,{...creature('Big Thing','{4}',4,4,'','Creature — Beast'),cmc:4},'hand');
+ const sp=put(s,0,creature('Severance Priest','{3}',3,3,"Deathtouch\nWhen this creature enters, target opponent reveals their hand. You may choose a nonland card from it. If you do, exile that card.\nWhen this creature leaves the battlefield, the exiled card's owner creates an X/X white Spirit creature token, where X is the mana value of the exiled card.",'Creature — Human Cleric'),'hand');
+ auto(sp);E.cast(s,0,sp.id);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,1);else if(s.pending)E.lookDone(s,0,[big.id]);else both(s);}
+ assert.ok(y.exile.includes(big));
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,sp.id);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ const tok=y.field.find(c=>c.name.includes('Spirit'));assert.ok(tok);assert.equal(E.pw(tok),4);
+}
+// Queen's Bay Paladin: a Vampire card comes back with a finality counter and its mana value in life is lost.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const vamp=put(s,0,{...creature('Old Vampire','{3}',3,3,'','Creature — Vampire'),cmc:3},'graveyard');
+ const qp=put(s,0,creature('Queen\'s Bay Paladin','{5}',5,4,"Whenever this creature enters or attacks, return up to one target Vampire card from your graveyard to the battlefield with a finality counter on it. You lose life equal to its mana value. (If a creature with a finality counter on it would die, exile it instead.)",'Creature — Vampire Knight'),'hand');
+ auto(qp);const life=x.life;E.cast(s,0,qp.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,vamp.id);else both(s);}
+ assert.ok(x.field.includes(vamp));assert.equal(vamp.counters?.finality,1);assert.equal(x.life,life-3);
+}
+// Coalstoke Gearhulk: an opponent's small creature card comes back with menace, deathtouch and haste, then is exiled at end step.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<5;i++)put(s,0,forest);
+ const bear=put(s,1,{...creature('Their Bear','{2}',2,2,'','Creature — Bear'),cmc:2},'graveyard');
+ const cg=put(s,0,creature('Coalstoke Gearhulk','{5}',5,4,'Menace, deathtouch\nWhen this creature enters, put target creature card with mana value 4 or less from a graveyard onto the battlefield under your control with a finality counter on it. That creature gains menace, deathtouch, and haste. At the beginning of your next end step, exile that creature.','Artifact Creature — Construct'),'hand');
+ auto(cg);E.cast(s,0,cg.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else both(s);}
+ assert.ok(x.field.includes(bear));assert.equal(bear.counters?.finality,1);
+ assert.ok(E.has(bear,'deathtouch')&&E.has(bear,'menace')&&E.has(bear,'haste'));
+ s.phase='end';E.check?.(s);
+}
+// Servant of the Stinger: after a crime, combat damage lets it be sacrificed to tutor a card.
+for(const crime of [true,false]){
+ const s=table(),x=s.players[0];
+ const sv=put(s,0,creature('Servant of the Stinger','{2}',1,3,"Deathtouch\nWhenever this creature deals combat damage to a player, if you've committed a crime this turn, you may sacrifice this creature. If you do, search your library for a card, put it into your hand, then shuffle. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)",'Creature — Human Warlock'));
+ auto(sv);const gem=put(s,0,{name:'Gem',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''},'library');
+ if(crime)x.crimeTurn=s.turn;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[sv.id]);
+ for(let k=0;k<20&&!x.graveyard.includes(sv)&&s.phase!=='end'&&s.phase!=='main2';k++){
+  if(s.pending?.mode==='offer')E.lookDone(s,0,s.pending.ids);else if(s.pending?.mode==='effectChoice')E.lookDone(s,0,['accept']);else if(s.pending?.kind==='look')E.lookDone(s,0,[gem.id]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='look')E.lookDone(s,0,[gem.id]);else both(s);}
+ assert.equal(x.graveyard.includes(sv),crime);assert.equal(x.hand.includes(gem),crime);
+}
+// Wick, the Whorled Mind: a Snail first, then a counter on it; sacrificing it deals and draws by its power.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<6;i++)put(s,0,forest);
+ const wick=put(s,0,creature('Wick, the Whorled Mind','{2}',2,4,"Whenever Wick or another Rat you control enters, create a 1/1 black Snail creature token if you don't control a Snail. Otherwise, put a +1/+1 counter on a Snail you control.\n{3}, Sacrifice a Snail: Wick deals damage equal to the sacrificed creature's power to each opponent. Then draw cards equal to the sacrificed creature's power.",'Legendary Creature — Rat Warlock'),'hand');
+ auto(wick);E.cast(s,0,wick.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ const snail=x.field.find(c=>c.name.includes('Snail'));assert.ok(snail);
+ const rat=put(s,0,creature('Rat','{1}',1,1,'','Creature — Rat'),'hand');E.cast(s,0,rat.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[snail.id]);else both(s);}
+ assert.equal(x.field.filter(c=>c.name.includes('Snail')).length,1);assert.equal(E.pw(snail),2);
+ const life=y.life,hand=x.hand.length;E.activate(s,0,wick.id,0,null,null,[snail.id]);while(s.stack.length)both(s);
+ assert.equal(y.life,life-2);assert.equal(x.hand.length,hand+2);
+}
+// Hollow Marauder: draw unless the opponent discarded a card with mana value 4 or greater.
+for(const big of [false,true]){
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<7;i++)put(s,0,forest);
+ put(s,1,{...creature('Their Card','{1}',1,1,'','Creature — Bear'),cmc:big?5:1},'hand');
+ const hm=put(s,0,creature('Hollow Marauder','{7}',4,2,"This spell costs {1} less to cast for each creature card in your graveyard.\nFlying\nWhen this creature enters, any number of target opponents each discard a card. For each of those opponents who didn't discard a card with mana value 4 or greater, draw a card.",'Creature — Specter Rogue'),'hand');
+ auto(hm);E.cast(s,0,hm.id);const hand=x.hand.length;
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,1);else if(s.pending)E.lookDone(s,s.pending.controller,s.pending.ids.slice(0,1));else both(s);}
+ assert.equal(y.hand.length,0);assert.equal(x.hand.length,hand+(big?0:1));
+}
+// Kefka, Court Mage: each player discards; draw one per card type among the discarded cards.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,forest);
+ put(s,0,{name:'Land Card',type_line:'Land',mana_cost:'',oracle_text:''},'hand');
+ put(s,1,{name:'Art Beast',type_line:'Artifact Creature — Golem',mana_cost:'{2}',cmc:2,power:'2',toughness:'2',oracle_text:''},'hand');
+ const kf=put(s,0,creature('Kefka, Court Mage','{3}',4,5,"Whenever Kefka enters or attacks, each player discards a card. Then you draw a card for each card type among cards discarded this way.",'Legendary Creature — Human Wizard'),'hand');
+ auto(kf);E.cast(s,0,kf.id);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,s.pending.controller,s.pending.ids.slice(0,1));else both(s);}
+ assert.equal(y.hand.length,0);assert.equal(x.hand.length,3);// Land, Artifact, Creature
+}
+// Kefka, Ruler of Ruin: an opponent losing life during your turn draws that many.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Kefka, Ruler of Ruin','{5}',5,7,'Flying\nWhenever an opponent loses life during your turn, you draw that many cards.','Legendary Creature — Avatar Wizard'));
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target opponent loses 2 life.'},'hand');
+ const hand=x.hand.length;E.cast(s,0,zap.id,'player1');for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,1);else both(s);}
+ assert.equal(x.hand.length,hand-1+2);
+}
+// Daretti, Rocketeer Engineer: sacrifice an artifact to return the targeted artifact card.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const junk=put(s,0,{name:'Junk',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const relic=put(s,0,{name:'Big Relic',type_line:'Artifact',mana_cost:'{6}',cmc:6,oracle_text:''},'graveyard');
+ const dr=put(s,0,creature('Daretti, Rocketeer Engineer','{5}','*',5,"Daretti's power is equal to the greatest mana value among artifacts you control.\nWhenever Daretti enters or attacks, choose target artifact card in your graveyard. You may sacrifice an artifact. If you do, return the chosen card to the battlefield.",'Legendary Creature — Goblin Artificer'),'hand');
+ auto(dr);E.cast(s,0,dr.id);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,relic.id);else if(s.pending)E.lookDone(s,0,s.pending.ids.includes(junk.id)?[junk.id]:s.pending.ids.slice(0,1));else both(s);}
+ assert.ok(x.field.includes(relic));assert.ok(x.graveyard.includes(junk));assert.equal(E.pw(dr),6);
+}
 console.log('deck-lab standard batch ok');
