@@ -264,4 +264,32 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  const two=put(s,0,creature('Two','{G}{U}',2,2),'hand');E.cast(s,0,two.id);while(s.stack.length)both(s);
  assert.equal(x.life,17,'two Manabarbs hits and one Scald hit');
 }
+// --- Batch 7 ---
+// Spider Climb: castable with flash, but then sacrificed in the cleanup step.
+{
+ const climb={name:'Spider Climb',type_line:'Enchantment — Aura',mana_cost:'{G}',oracle_text:"You may cast CARDNAME as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant creature\nEnchanted creature gets +0/+3 and can block as though it had reach."};
+ const s=table(),x=s.players[0];put(s,0,forest);const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const sp=put(s,0,{...climb,oracle_text:climb.oracle_text.replace('can block as though it had reach','has reach')},'hand');auto(sp);
+ s.active=1;s.phase='main1';s.priority=0;s.passes=0;E.cast(s,0,sp.id,bear.id);while(s.stack.length)both(s);
+ assert(x.field.some(c=>c.id===sp.id),'resolves at instant speed');
+ for(let k=0;k<40&&s.active===1;k++){if(s.phase==='attack')E.attack(s,1,[]);else if(s.phase==='block')E.block(s,0,{});else both(s);}
+ assert(!x.field.some(c=>c.id===sp.id),'sacrificed in cleanup');assert(x.graveyard.some(c=>c.id===sp.id));
+ const t=table(),y=t.players[0];put(t,0,forest);const b2=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const sp2=put(t,0,{...climb,oracle_text:climb.oracle_text.replace('can block as though it had reach','has reach')},'hand');E.cast(t,0,sp2.id,b2.id);while(t.stack.length)both(t);
+ for(let k=0;k<40&&t.active===0;k++){if(t.phase==='attack')E.attack(t,0,[]);else if(t.phase==='block')E.block(t,1,{});else both(t);}assert(y.field.some(c=>c.id===sp2.id),'a sorcery-speed cast stays');
+}
+// Ring of Xathrid: "{2}: Regenerate equipped creature."
+{
+ const r=gear('Ring of Xathrid','{2}: Regenerate equipped creature.\nAt the beginning of your upkeep, put a +1/+1 counter on equipped creature if it\'s black.');auto(r);
+ assert(E.support(r).abilities.some(a=>a.effects.some(e=>e.t==='attachedEffect'&&e.regen)));
+}
+// Renowned Weaponsmith: "{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts."
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Renowned Weaponsmith','{1}{U}',1,3,'{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts.','Creature — Human Artificer'));
+ const golem=put(s,0,creature('Golem','{2}',2,2,'','Creature — Golem'),'hand');
+ assert.throws(()=>E.cast(s,0,golem.id),'a nonartifact spell cannot use it');
+ const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',oracle_text:''},'hand');E.cast(s,0,rock.id);while(s.stack.length)both(s);
+ assert(x.field.some(c=>c.id===rock.id));
+}
 console.log('deck-lab lane mana ok');
