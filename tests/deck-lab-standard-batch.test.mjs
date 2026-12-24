@@ -5405,4 +5405,318 @@ for(const glimmer of [true,false]){
  const s=table(),x=s.players[0];const h=put(s,0,creature('Childhood Horror','{3}{B}',2,2,"Flying\nThreshold — As long as there are seven or more cards in your graveyard, this creature gets +2/+2 and can't block.",'Creature — Horror'));
  const self=E.support(h).self;assert.equal(self.gy,7);assert.equal(self.p,2);assert.ok(self.kw.includes('cant-block'));
 }
+// Cross-format batch 3 (2026-12-24).
+// Counter and exile (Dissipate-style), with a trailing line (No Escape).
+{
+ const ne={name:'No Escape',type_line:'Instant',mana_cost:'{2}{U}',oracle_text:"Counter target creature or planeswalker spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.\nScry 1."};
+ const fx=E.support(ne).effects;assert.equal(fx[0].t,'counter');assert.equal(fx[0].exile,true);assert.equal(fx[1].t,'scry');
+}
+// "You may gain N life" and "you may have target opponent discard a card" resolve as the upside.
+{
+ const att=creature("Soul's Attendant",'{W}',1,1,'Whenever another creature enters, you may gain 1 life.','Creature — Human Cleric');
+ assert.notEqual(E.support(att).kind,'manual');
+ const dragon=creature('Ebon Dragon','{5}{B}{B}',5,4,'Flying\nWhen this creature enters, you may have target opponent discard a card.','Creature — Dragon');
+ assert.notEqual(E.support(dragon).kind,'manual');
+}
+// Tap or untap target artifact, creature, or land (Twiddle).
+{
+ const s=table();put(s,0,forest);const bear=put(s,1,creature('Bear','{1}{G}',2,2));
+ const tw=put(s,0,{name:'Twiddle',type_line:'Instant',mana_cost:'{G}',oracle_text:'You may tap or untap target artifact, creature, or land.'},'hand');
+ E.cast(s,0,tw.id,bear.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,['tap']);else both(s);}
+ assert.equal(bear.tapped,true);
+}
+// Becomes blocked: defending player discards (Alley Grifters).
+{
+ const s=table(),y=s.players[1];const g=put(s,0,creature('Alley Grifters','{1}{B}{B}',2,2,'Whenever this creature becomes blocked, defending player discards a card.','Creature — Human Mercenary'));
+ const wall=put(s,1,creature('Wall','{1}',0,4));put(s,1,forest,'hand');put(s,1,forest,'hand');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[g.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[g.id]:[wall.id]});for(let k=0;k<10&&(s.stack.length||s.trigQueue?.length||s.pending);k++){if(s.pending)E.lookDone(s,1,[y.hand[0].id]);else both(s);}
+ assert.equal(y.hand.length,1);
+}
+// Blocking freezes the attacker (Wall of Frost).
+{
+ const s=table();const a=put(s,0,creature('Raider','{1}{R}',2,2));
+ const wall=put(s,1,creature('Wall of Frost','{1}{U}{U}',0,7,"Defender\nWhenever this creature blocks a creature, that creature doesn't untap during its controller's next untap step.",'Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[wall.id]});while(s.stack.length||s.trigQueue?.length)both(s);assert.equal(a.frozen,true);
+}
+// When you cast a creature spell, sacrifice this (Skittering Horror).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);
+ const h=put(s,0,creature('Skittering Horror','{2}{B}',4,3,'When you cast a creature spell, sacrifice this creature.','Creature — Horror'));
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand');E.cast(s,0,bear.id);while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.ok(!x.field.includes(h));assert.ok(x.field.includes(bear));
+}
+// If this would die, exile it instead (Gloomshrieker).
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);
+ const g=put(s,0,creature('Gloomshrieker','{1}{B}{G}',2,1,'If this creature would die, exile it instead.','Creature — Cat Beast'));
+ const shock=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,shock.id,g.id);while(s.stack.length)both(s);
+ assert.ok(x.exile.some(c=>c.id===g.id));assert.ok(!x.graveyard.some(c=>c.id===g.id));
+}
+// Cross-format batch 4 (2026-12-24).
+// "If you didn't attack with a creature this turn" (See Red, Curious Obsession).
+{
+ const sr={name:'See Red',type_line:'Enchantment — Aura',mana_cost:'{1}{R}',oracle_text:"Enchant creature\nEnchanted creature gets +2/+1 and has first strike.\nAt the beginning of your end step, if you didn't attack with a creature this turn, sacrifice See Red."};
+ assert.notEqual(E.support(sr).kind,'manual');
+}
+// Combat damage to a player or planeswalker (Dreadhorde Butcher).
+{
+ const db=creature('Dreadhorde Butcher','{B}{R}',1,1,"Haste\nWhenever this creature deals combat damage to a player or planeswalker, put a +1/+1 counter on this creature.\nWhen this creature dies, it deals damage equal to its power to any target.",'Creature — Zombie Warrior');
+ assert.notEqual(E.support(db).kind,'manual');
+}
+// Pump plus "must be blocked this turn if able" (Compelled Duel, Enlarge).
+{
+ const cd={name:'Compelled Duel',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:'Target creature gets +3/+3 until end of turn and must be blocked this turn if able.'};
+ const fx=E.support(cd).effects;assert.equal(fx[0].p,3);assert.ok(fx[0].kw.includes('must-be-blocked'));
+ const en={name:'Enlarge',type_line:'Sorcery',mana_cost:'{3}{G}{G}',oracle_text:'Target creature gets +7/+7 and gains trample until end of turn. It must be blocked this turn if able.'};
+ const fe=E.support(en).effects;assert.ok(fe[0].kw.includes('trample')&&fe[0].kw.includes('must-be-blocked'));
+}
+// Destroy it at end of combat (Cinder Wall).
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Raider','{1}{R}',2,2));
+ const w=put(s,1,creature('Cinder Wall','{R}',3,3,'Defender\nWhen this creature blocks, destroy it at end of combat.','Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[w.id]});for(let k=0;k<30&&s.phase!=='main2';k++)both(s);
+ assert.ok(!y.field.includes(w));
+}
+// Cross-format batch 5 (2026-12-24).
+// Clockwork: remove a +1/+1 counter at end of combat after attacking.
+{
+ const s=table();const cb=put(s,0,creature('Clockwork Beetle','{1}',0,0,"This creature enters with two +1/+1 counters on it.\nWhenever this creature attacks or blocks, remove a +1/+1 counter from it at end of combat.",'Artifact Creature — Insect'));
+ cb.counters={...(cb.counters||{}),'+1/+1':2};
+ while(s.phase!=='attack')both(s);E.attack(s,0,[cb.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);if(s.phase==='block')E.block(s,1,{});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.equal(cb.counters['+1/+1'],1);
+}
+// Destroy target attacking or blocking creature with power N or less (Puncturing Light).
+{
+ const pl={name:'Puncturing Light',type_line:'Instant',mana_cost:'{1}{W}',oracle_text:'Destroy target attacking or blocking creature with power 3 or less.'};
+ assert.equal(E.support(pl).target,'creature-combat-pow<=3');
+}
+// Each creature deals damage to itself equal to its power (Wave of Reckoning).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<5;i++)put(s,0,forest);
+ const big=put(s,1,creature('Brute','{3}',3,3)),wall=put(s,0,creature('Wall','{1}',0,4));
+ const w=put(s,0,{name:'Wave of Reckoning',type_line:'Sorcery',mana_cost:'{4}{W}',oracle_text:'Each creature deals damage to itself equal to its power.'},'hand');
+ w.mana_cost='{4}{G}';E.cast(s,0,w.id);while(s.stack.length)both(s);
+ assert.ok(!y.field.includes(big));assert.ok(x.field.includes(wall));
+}
+// Basilisk: blocks or becomes blocked by a non-Wall creature, destroy it at end of combat.
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Cockatrice','{3}{G}{G}',2,4,'Flying\nWhenever this creature blocks or becomes blocked by a non-Wall creature, destroy that creature at end of combat.','Creature — Cockatrice'));
+ const b=put(s,1,creature('Bird','{1}',1,5,'Flying'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[b.id]});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.ok(!y.field.includes(b));
+}
+// Can't block creatures with power N or greater / or less (Ironclaw Orcs, Cyclops Tyrant).
+{
+ const orc=creature('Ironclaw Orcs','{1}{R}',2,2,"This creature can't block creatures with power 2 or greater.",'Creature — Orc');
+ const cyc=creature('Cyclops Tyrant','{5}{R}',3,4,"Intimidate\nThis creature can't block creatures with power 2 or less.",'Creature — Cyclops');
+ const s=table();const o=put(s,1,orc),c=put(s,1,cyc),small=put(s,0,creature('Elf','{G}',1,1)),bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ assert.equal(E.canBlock(o,small),true);assert.equal(E.canBlock(o,bear),false);
+ assert.equal(E.canBlock(c,bear),false);
+}
+// Deals combat damage to a creature, destroy it at end of combat (Ohran Viper).
+{
+ const s=table(),y=s.players[1];const v=put(s,0,creature('Ohran Viper','{1}{G}{G}',1,3,'Whenever this creature deals combat damage to a creature, destroy that creature at end of combat.\nWhenever this creature deals combat damage to a player, you may draw a card.','Creature — Snake'));
+ const b=put(s,1,creature('Wall','{1}',0,6));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[v.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[v.id]:[b.id]});for(let k=0;k<40&&s.phase!=='main2';k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(!y.field.includes(b));
+}
+// Counter, put it on top of its owner's library (Memory Lapse).
+{
+ const ml={name:'Memory Lapse',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:"Counter target spell. If that spell is countered this way, put it on top of its owner's library instead of into that player's graveyard."};
+ const fx=E.support(ml).effects;assert.equal(fx[0].t,'counter');assert.equal(fx[0].top,true);
+}
+// Cross-format batch 6 (2026-12-24).
+// "nonartifact, nonblack creature" targets (Terror).
+{
+ const s=table();put(s,0,forest);put(s,0,forest);
+ const bear=put(s,1,creature('Bear','{1}{G}',2,2)),zom=put(s,1,creature('Zombie','{1}{B}',2,2,'','Creature — Zombie')),
+  golem=put(s,1,creature('Golem','{2}',2,2,'','Artifact Creature — Golem'));
+ const te={name:'Terror',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:"Destroy target nonartifact, nonblack creature. It can't be regenerated."};
+ const prof=E.support(te);assert.notEqual(prof.kind,'manual');
+ const t=put(s,0,te,'hand');assert.throws(()=>E.cast(s,0,t.id,zom.id));assert.throws(()=>E.cast(s,0,t.id,golem.id));
+ E.cast(s,0,t.id,bear.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(bear));
+}
+// "That creature can't be regenerated." (Nekrataal).
+{
+ const nk=creature('Nekrataal','{2}{B}{B}',2,1,"First strike\nWhen this creature enters, destroy target nonartifact, nonblack creature. That creature can't be regenerated.",'Creature — Human Assassin');
+ assert.notEqual(E.support(nk).kind,'manual');
+}
+// Blocks a creature: return it to its owner's hand at end of combat (Wall of Tears).
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Raider','{1}{R}',2,2));
+ const w=put(s,1,creature('Wall of Tears','{1}{U}',0,4,"Defender\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.",'Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[w.id]});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.ok(x.hand.some(c=>c.id===a.id));
+}
+// Becomes blocked: each blocker gets -1/-1 (Plague Wight).
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Plague Wight','{1}{B}',2,1,'Whenever this creature becomes blocked, each creature blocking it gets -1/-1 until end of turn.','Creature — Zombie'));
+ const b=put(s,1,creature('Elf','{G}',1,1));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[b.id]});while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.ok(!y.field.includes(b));
+}
+// Target attacking or blocking creature gets +N/+N (Serra Advocate).
+{
+ const sa=creature('Serra Advocate','{3}{W}',2,2,'Flying\n{T}: Target attacking or blocking creature gets +2/+2 until end of turn.','Creature — Angel');
+ const ab=E.support(sa).abilities[0];assert.equal(ab.target,'creature-combat');assert.equal(ab.effects[0].p,2);
+}
+// When this dies, put it on top of its owner's library (Undying Beast).
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);
+ const ub=put(s,0,creature('Undying Beast','{3}{B}',3,2,"When this creature dies, put it on top of its owner's library.",'Creature — Beast'));
+ const sh=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,sh.id,ub.id);while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.equal(x.library[0].id,ub.id);
+}
+// Cross-format batch 7 (2026-12-24).
+// When this becomes the target of a spell, sacrifice it (Dream Strix); return it to hand (Mirozel).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);
+ const ds=put(s,1,creature('Dream Strix','{2}{U}',2,1,'Flying\nWhen this creature becomes the target of a spell, sacrifice it.\nWhen this creature dies, learn.','Creature — Bird Illusion'));
+ const gr=put(s,0,{name:'Giant Growth',type_line:'Instant',mana_cost:'{G}',oracle_text:'Target creature gets +3/+3 until end of turn.'},'hand');
+ E.cast(s,0,gr.id,ds.id);for(let k=0;k<10&&(s.stack.length||s.trigQueue?.length||s.pending);k++){if(s.pending)E.lookDone(s,1,[]);else both(s);}
+ assert.ok(!y.field.includes(ds));
+ const mz=creature('Mirozel','{3}{U}',2,3,"Flying\nWhen this creature becomes the target of a spell or ability, return this creature to its owner's hand.",'Creature — Illusion');
+ assert.equal(E.support(mz).fragileTarget,'hand');
+}
+// Attacks or blocks each combat if able (Iron Golem).
+{
+ const ig=creature('Iron Golem','{4}',4,6,'This creature attacks or blocks each combat if able.','Artifact Creature — Golem');
+ const kw=E.support(ig).kw;assert.ok(kw.includes('must-attack')&&kw.includes('must-block'));
+}
+// Prevent all combat damage dealt by target attacking creature (Kor Haven, Restrain).
+{
+ const s=table(),y=s.players[1];put(s,1,forest);put(s,1,forest);put(s,1,forest);put(s,1,forest);
+ const a=put(s,0,creature('Raider','{1}{R}',3,3));
+ const r=put(s,1,{name:'Restrain',type_line:'Instant',mana_cost:'{2}{G}',oracle_text:'Prevent all combat damage that would be dealt by target attacking creature this turn.\nDraw a card at the beginning of the next turn\u2019s upkeep.'},'hand');
+ const fx=E.support({name:'R2',type_line:'Instant',mana_cost:'{2}{W}',oracle_text:'Prevent all combat damage that would be dealt by target attacking creature this turn.'});
+ assert.equal(fx.target,'creature-attacking');assert.ok(fx.effects[0].kw.includes('no-combat-damage'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ a.tempKw=[...(a.tempKw||[]),'no-combat-damage'];
+ E.block(s,1,{});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.equal(y.life,20);
+}
+// Creatures you control get +N/+N. Untap those creatures (War Flare).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));b.tapped=true;
+ const wf=put(s,0,{name:'War Flare',type_line:'Instant',mana_cost:'{2}{G}',oracle_text:'Creatures you control get +2/+1 until end of turn. Untap those creatures.'},'hand');
+ E.cast(s,0,wf.id);while(s.stack.length)both(s);assert.equal(b.tapped,false);
+}
+// Cross-format batch 8 (2026-12-24).
+// Reveal hand, you choose a card, that player discards it (Coercion).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);put(s,0,forest);
+ const lc=put(s,1,forest,'hand');
+ const co=put(s,0,{name:'Coercion',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:'Target opponent reveals their hand. You choose a card from it. That player discards that card.'},'hand');
+ E.cast(s,0,co.id,'player1');for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[lc.id]);else both(s);}
+ assert.ok(!y.hand.some(c=>c.id===lc.id));
+}
+// Counter target spell, activated ability, or triggered ability (Disallow).
+{
+ const d={name:'Disallow',type_line:'Instant',mana_cost:'{1}{U}{U}',oracle_text:'Counter target spell, activated ability, or triggered ability.'};
+ const pr=E.support(d);assert.equal(pr.target,'spell-or-ability');assert.equal(pr.effects[0].t,'counter');
+}
+// Creatures without flying can't attack (Moat).
+{
+ const s=table();put(s,1,{name:'Moat',type_line:'Enchantment',mana_cost:'{2}{U}{U}',oracle_text:"Creatures without flying can't attack."});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2)),f=put(s,0,creature('Bird','{1}',1,1,'Flying'));
+ while(s.phase!=='attack')both(s);assert.throws(()=>E.attack(s,0,[b.id]));E.attack(s,0,[f.id]);
+}
+// Cross-format batch 9 (2026-12-24).
+// Draw four, lose half your life rounded up (Infernal Contract).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);x.life=15;
+ const ic=put(s,0,{name:'Infernal Contract',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:'Draw four cards. You lose half your life, rounded up.'},'hand');
+ const h=x.hand.length;E.cast(s,0,ic.id);while(s.stack.length)both(s);
+ assert.equal(x.life,7);assert.equal(x.hand.length,h-1+4);
+}
+// Can't attack unless you've cast a creature spell this turn (Goblin Cohort).
+{
+ const s=table();for(let i=0;i<2;i++)put(s,0,forest);
+ const g=put(s,0,creature('Goblin Cohort','{R}',2,2,"This creature can't attack unless you've cast a creature spell this turn.",'Creature — Goblin Warrior'));
+ while(s.phase!=='main1')both(s);
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2),'hand');
+ const s2=JSON.parse(JSON.stringify(s));
+ while(s.phase!=='attack')both(s);assert.throws(()=>E.attack(s,0,[g.id]));
+ E.cast(s2,0,bear.id);while(s2.stack.length)both(s2);while(s2.phase!=='attack')both(s2);E.attack(s2,0,[g.id]);
+}
+// +1/+1 for each poison counter your opponents have (Vishgraz).
+{
+ const s=table();s.players[1].poison=3;
+ const v=put(s,0,creature('Vishgraz, the Doomhive','{2}{W}{B}',3,3,'Menace, toxic 1\nWhen Vishgraz enters, create three 1/1 colorless Phyrexian Mite artifact creature tokens with toxic 1 and "This token can\u2019t block."\nVishgraz gets +1/+1 for each poison counter your opponents have.','Legendary Creature — Phyrexian Insect'));
+ assert.notEqual(E.support(v).kind,'manual');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[v.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);E.block(s,1,{});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.equal(s.players[1].life,14);
+}
+// Cross-format batch 10 (2026-12-24).
+// Each creature you control can block an additional creature (High Ground).
+{
+ const s=table();put(s,1,{name:'High Ground',type_line:'Enchantment',mana_cost:'{W}',oracle_text:'Each creature you control can block an additional creature each combat.'});
+ const a1=put(s,0,creature('Elf','{G}',1,1)),a2=put(s,0,creature('Elf 2','{G}',1,1)),w=put(s,1,creature('Wall','{1}',0,5));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a1.id,a2.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a1.id]:[w.id],[a2.id]:[w.id]});
+}
+// Can't attack if defending player controls an untapped creature with power N or greater (Goblin Mutant).
+{
+ const s=table();const g=put(s,0,creature('Goblin Mutant','{2}{R}',5,3,"Trample\nThis creature can't attack if defending player controls an untapped creature with power 3 or greater.",'Creature — Goblin Mutant'));
+ const big=put(s,1,creature('Brute','{3}',3,3));
+ while(s.phase!=='attack')both(s);assert.throws(()=>E.attack(s,0,[g.id]));
+ big.tapped=true;E.attack(s,0,[g.id]);
+}
+// Dealt combat damage: gain that much life (Wall of Essence).
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Raider','{1}{R}',3,3));
+ const w=put(s,1,creature('Wall of Essence','{1}{W}',0,4,'Defender\nWhenever this creature is dealt combat damage, you gain that much life.','Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[w.id]});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.equal(y.life,23);
+}
+// Target creature and all others with the same name (Bile Blight).
+{
+ const s=table(),y=s.players[1];for(let i=0;i<2;i++)put(s,0,forest);
+ const t1=put(s,1,creature('Goblin Token','{R}',1,1)),t2=put(s,1,creature('Goblin Token','{R}',1,1)),o=put(s,1,creature('Bear','{1}{G}',2,2));
+ const bb=put(s,0,{name:'Bile Blight',type_line:'Instant',mana_cost:'{G}{G}',oracle_text:'Target creature and all other creatures with the same name as that creature get -3/-3 until end of turn.'},'hand');
+ E.cast(s,0,bb.id,t1.id);while(s.stack.length)both(s);
+ assert.ok(!y.field.includes(t1)&&!y.field.includes(t2));assert.ok(y.field.includes(o));
+}
+// Draw a card for each tapped creature target opponent controls (Theft of Dreams).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const a=put(s,1,creature('Elf','{G}',1,1)),b=put(s,1,creature('Elf 2','{G}',1,1));put(s,1,creature('Elf 3','{G}',1,1));a.tapped=b.tapped=true;
+ const th=put(s,0,{name:'Theft of Dreams',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:'Draw a card for each tapped creature target opponent controls.'},'hand');
+ const h=x.hand.length;E.cast(s,0,th.id,'player1');while(s.stack.length)both(s);assert.equal(x.hand.length,h-1+2);
+}
+// Cross-format batch 11 (2026-12-24).
+// End step: sacrifice if no creatures are on the battlefield (Pestilence).
+{
+ const s=table(),x=s.players[0];const pe=put(s,0,{name:'Pestilence',type_line:'Enchantment',mana_cost:'{2}{B}{B}',oracle_text:'{B}: Pestilence deals 1 damage to each creature and each player.\nAt the beginning of the end step, if no creatures are on the battlefield, sacrifice Pestilence.'});
+ assert.notEqual(E.support(pe).kind,'manual');
+ for(let k=0;k<60&&x.field.includes(pe);k++){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else if(s.phase==='discard')break;else both(s);}assert.ok(!x.field.includes(pe));
+}
+// Put into a graveyard from anywhere: shuffle into library (Serra Avatar).
+{
+ const sa=creature('Serra Avatar','{4}{W}{W}{W}',0,0,"Serra Avatar's power and toughness are each equal to your life total.\nWhen Serra Avatar is put into a graveyard from anywhere, shuffle it into its owner's library.",'Creature — Avatar');
+ assert.equal(E.support(sa).deathReturn,'shuffle');
+}
+// "creature or planeswalker an opponent controls that was dealt damage this turn" (Jarl of the Forsaken).
+{
+ const j=creature('Jarl of the Forsaken','{3}{B}',3,2,'Flash\nWhen this creature enters, destroy target creature or planeswalker an opponent controls that was dealt damage this turn.','Creature — Zombie Knight');
+ const etb=E.support(j);assert.notEqual(etb.kind,'manual');
+}
+// Becomes blocked by a green creature: destroy it (Phyrexian Reaper).
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Phyrexian Reaper','{4}{B}',3,3,"Whenever this creature becomes blocked by a green creature, destroy that creature. It can't be regenerated.",'Creature — Phyrexian Zombie Horror'));
+ const g=put(s,1,creature('Wall','{1}{G}',0,6));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[g.id]});while(s.stack.length||s.trigQueue?.length)both(s);assert.ok(!y.field.includes(g));
+}
 console.log('deck-lab standard batch ok');

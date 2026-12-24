@@ -617,7 +617,7 @@ function cardActions(c,zone,button){
   const opts={alt:'airbend'};
   button('Cast airbent card {2}',()=>beginCast(c,null,true,opts),canPlay(c,0,zone,opts));
  }
- if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['awaken','Awaken'],['dash','Dash'],['blitz','Blitz'],['impending','Impending'],['evoke','Evoke'],['prowl','Prowl'],['freerunning','Freerunning'],['surge','Surge']]){
+ if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['awaken','Awaken'],['dash','Dash'],['blitz','Blitz'],['impending','Impending'],['evoke','Evoke'],['prowl','Prowl'],['freerunning','Freerunning'],['surge','Surge'],['spectacle','Spectacle']]){
   if(!prof[alt]||!myCast(c.id))continue;
   const opts={alt};button(label+' '+prof[alt],()=>beginCast(c,null,true,opts),canPlay(c,0,castZone(c),opts));
  }
@@ -633,8 +633,8 @@ function cardActions(c,zone,button){
  if(zone==='hand'&&prof.suspend&&prof.kind!=='manual')button('Suspend '+prof.suspend.n+' · '+prof.suspend.cost,()=>act(()=>Engine.suspend(state,0,c.id)),Engine.canSuspend(state,0,c));
  if(prof.conceal&&myCast(c.id)&&['hand','exile','library','commandZone'].includes(zone))
   button('Cast face down {3} · '+prof.conceal.kind,()=>beginCast(c,null,true,{faceDown:true}),Engine.canCastFaceDown(state,0,c));
- if(zone==='field'&&c.hiddenFace)for(const {kind,cost} of Engine.turnUpOptions(state,0,c))
-  button('Turn face up '+cost+' · '+(kind==='mana'?'mana cost':kind),()=>act(()=>Engine.turnFaceUp(state,0,c.id,kind)),!!Engine.turnUpCost(state,0,c,kind));
+ if(zone==='field'&&c.hiddenFace)for(const {kind,cost,upCost:up} of Engine.turnUpOptions(state,0,c))
+  button('Turn face up '+(up?up.life?'· pay '+up.life+' life':up.reveal?'· reveal a card':up.discard?'· discard a card':'· return '+up.n+' '+up.bounce+(up.n>1?'s':''):cost)+' · '+(kind==='mana'?'mana cost':kind),()=>act(()=>Engine.turnFaceUp(state,0,c.id,kind)),!!Engine.turnUpCost(state,0,c,kind));
  if(['hand','exile','library','commandZone'].includes(zone)&&myCast(c.id)){
   const opts={alt:'freeCast'},views=[{card:c,label:c.card_faces?.[0]?.name}];
   if(prof.modal&&(zone==='hand'||prof.room))views.push({card:{...c,face:1},label:c.card_faces[1].name});

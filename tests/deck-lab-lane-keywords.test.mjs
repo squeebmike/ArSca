@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import {deckLabEngineSource} from '../scripts/mtg/deck-lab-match.mjs';
+// Keyword-mechanics lane (2026-12-24): keyword abilities like Assist, Enlist, Dredge, Miracle.
+const E=new Function(deckLabEngineSource+'return Engine;')();
+const land=(name,type)=>({name,type_line:'Basic Land — '+type,mana_cost:'',oracle_text:''});
+const forest=land('Forest','Forest'),mountain=land('Mountain','Mountain');
+const creature=(name,cost,p,t,text='',type='Creature — Elf')=>({name,type_line:type,mana_cost:cost,power:String(p),toughness:String(t),cmc:(cost.match(/\{/g)||[]).length,oracle_text:text});
+function table(){
+ const deck=l=>Array.from({length:60},()=>l);const s=E.create([deck(forest),deck(mountain)],{mode:'bot',random:()=>.4});E.keep(s,0);
+ for(const x of s.players){x.hand=[];x.field=[];x.library=x.library.slice(0,20);}
+ s.phase='main1';s.active=0;s.priority=0;return s;
+}
+let serial=0;
+const put=(s,p,c,zone='field',extra={})=>{const card={...E.clone(c),id:'t'+(++serial),owner:p,tapped:false,sick:false,damage:0,boost:0,...extra};s.players[p][zone].push(card);return card;};
+const both=s=>{E.pass(s,s.priority);E.pass(s,s.priority);};
+const auto=c=>assert.notEqual(E.support(c).kind,'manual',c.name+' is automated');
+
+// Assist: nobody else pays here, so the spell is cast at its full cost.
+{
+ const s=table(),y=s.players[1];
+ const spell=put(s,0,{name:'Bring Down',type_line:'Instant',mana_cost:'{0}',keywords:['Assist'],oracle_text:"Assist (Another player can pay up to {3} of this spell's cost.)\nDestroy target creature with power 4 or greater."},'hand');
+ auto(spell);const big=put(s,1,creature('Big','{4}',4,4));
+ E.cast(s,0,spell.id,big.id);both(s);assert.ok(!y.field.includes(big));
+}
+
+// Enlist: tap a non-attacking creature, add its power until end of turn.
+{
+ const s=table();
+ const faith={...creature('Benalish Faithbonder','{2}{W}',3,2,'Enlist (As this creature attacks, you may tap a nonattacking creature you control without summoning sickness. When you do, add its power to this creature\'s until end of turn.)','Creature — Human Soldier'),keywords:['Enlist']},bonder=put(s,0,faith);
+ auto(bonder);const helper=put(s,0,creature('Helper','{2}',2,2)),fresh=put(s,0,creature('Fresh','{5}',5,5),'field',{sick:true});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bonder.id],{enlist:{[bonder.id]:helper.id}});while(s.stack.length)both(s);
+ assert.ok(helper.tapped);assert.equal(E.pw(bonder),5);
+ assert.throws(()=>{const t=table(),b=put(t,0,faith),f=put(t,0,creature('Fresh','{5}',5,5),'field',{sick:true});
+  while(t.phase!=='attack')both(t);E.attack(t,0,[b.id],{enlist:{[b.id]:f.id}});},/cannot be enlisted/);
+ assert.ok(!fresh.tapped);
+}
+
+// Dredge: a draw becomes "mill N, return this card to hand"; a player who opts out draws normally.
+{
+ const loam={name:'Life from the Loam',type_line:'Sorcery',mana_cost:'{1}{G}',cmc:2,keywords:['Dredge'],oracle_text:'Return up to three target land cards from your graveyard to your hand.\nDredge 3 (If you would draw a card, you may mill 3 cards instead. If you do, return this card from your graveyard to your hand.)'};
+ auto(loam);assert.equal(E.kwN(loam,'dredge'),3);
+ const s=table(),x=s.players[0];x.dredge=true;const card=put(s,0,loam,'graveyard'),lib=x.library.length;
+ E.draw(s,0);assert.ok(x.hand.includes(card));assert.equal(x.library.length,lib-3);assert.equal(x.graveyard.length,3);
+ const t=table(),z=t.players[0];z.dredge=false;put(t,0,loam,'graveyard');E.draw(t,0);assert.equal(z.graveyard.length,1);assert.equal(z.hand.length,1);
+}
+
+// Spectacle: the cheaper cost only after an opponent lost life this turn.
+{
+ const s=table(),y=s.players[1];
+ const skewer=put(s,0,{name:'Skewer the Critics',type_line:'Sorcery',mana_cost:'{2}{R}',cmc:3,keywords:['Spectacle'],oracle_text:'Spectacle {R} (You may cast this spell for its spectacle cost rather than its mana cost if an opponent lost life this turn.)\nSkewer the Critics deals 3 damage to any target.'},'hand');
+ auto(skewer);put(s,0,mountain);
+ assert.ok(!E.canAlt(s,0,skewer,'spectacle'));
+ y.life-=1;y.lifeLostTurn=s.turn;assert.ok(E.canAlt(s,0,skewer,'spectacle'));
+ E.cast(s,0,skewer.id,'player1',null,{alt:'spectacle'});both(s);assert.equal(y.life,16);
+}
+
+// Miracle: the first card drawn this turn can be cast for its miracle cost; declining keeps it in hand.
+for(const accept of [true,false]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ const wrath=put(s,0,{name:'Thunderous Wrath',type_line:'Instant',mana_cost:'{4}{R}{R}',cmc:6,keywords:['Miracle'],oracle_text:"Thunderous Wrath deals 5 damage to any target.\nMiracle {R} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)"},'library');
+ x.library.unshift(x.library.pop());auto(wrath);put(s,0,mountain);
+ const peek=put(s,0,{name:'Peek',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,peek.id);while(!s.pending&&s.stack.length)both(s);
+ assert.equal(s.pending?.mode,'castOffer');assert.equal(s.pending.card,wrath.id);
+ if(accept){E.cast(s,0,wrath.id,'player1',null,{offer:true});both(s);assert.equal(y.life,15);assert.ok(x.graveyard.includes(wrath));}
+ else{E.lookDone(s,0,[]);assert.ok(x.hand.includes(wrath));assert.equal(y.life,20);}
+}
+
+// Escalate: each mode beyond the first adds the escalate cost; each mode keeps its own target.
+{
+ const savage={name:'Savage Alliance',type_line:'Instant',mana_cost:'{2}{R}',cmc:3,keywords:['Escalate'],oracle_text:'Escalate {1} (Pay this cost for each mode chosen beyond the first.)\nChoose one or more —\n• Creatures target player controls gain trample until end of turn.\n• Savage Alliance deals 2 damage to target creature.\n• Savage Alliance deals 1 damage to each creature target opponent controls.'};
+ auto(savage);assert.equal(E.support(savage).escalate,'{1}');
+ const s=table(),y=s.players[1];for(let i=0;i<3;i++)put(s,0,mountain);
+ const big=put(s,1,creature('Big','{3}',3,3)),small=put(s,1,creature('Small','{1}',1,1)),spell=put(s,0,savage,'hand');
+ assert.equal(E.costFor(s,0,spell,null,{mode:[1,2]}),'{2}{R}{1}');assert.equal(E.costFor(s,0,spell,null,{mode:[0,1,2]}),'{2}{R}{1}{1}');
+ assert.throws(()=>E.cast(s,0,spell.id,[big.id,'player1'],null,{mode:[1,2]}),/Not enough/);
+ put(s,0,mountain);E.cast(s,0,spell.id,[big.id,'player1'],null,{mode:[1,2]});both(s);
+ assert.ok(!y.field.includes(big));assert.ok(!y.field.includes(small));
+}
+
+// Emerge: sacrifice a creature, pay the emerge cost minus its mana value; the cast trigger still fires.
+{
+ const gryff={...creature('Wretched Gryff','{7}{U}',3,4,"Emerge {5}{U} (You may cast this spell by sacrificing a creature and paying the emerge cost reduced by that creature's mana value.)\nWhen you cast this spell, draw a card.\nFlying",'Creature — Eldrazi Hippogriff'),keywords:['Emerge','Flying']};
+ auto(gryff);
+ const s=table(),x=s.players[0],island=land('Island','Island');for(let i=0;i<3;i++)put(s,0,island);
+ const fodder=put(s,0,creature('Fodder','{2}{G}',2,2)),g=put(s,0,gryff,'hand');
+ assert.ok(E.canAlt(s,0,g,'flexPay'));assert.equal(E.costFor(s,0,g,null,{alt:'flexPay',extra:fodder.id}),'{2}{U}');
+ const hand=x.hand.length;E.cast(s,0,g.id,null,null,{alt:'flexPay',extra:fodder.id});while(s.stack.length)both(s);
+ assert.ok(!x.field.includes(fodder));assert.ok(x.field.includes(g));assert.equal(x.hand.length,hand);// gryff left, one card drawn
+}
+
+// Provoke: the target untaps and must block the provoker, even if its controller assigns no blocks.
+{
+ const s=table();
+ const bronto=put(s,0,{...creature('Brontotherium','{4}{G}{G}',5,3,'Trample\nProvoke (Whenever this creature attacks, you may have target creature defending player controls untap and block it if able.)','Creature — Beast'),keywords:['Provoke','Trample']});
+ auto(bronto);const victim=put(s,1,creature('Victim','{1}',2,2),'field',{tapped:true}),other=put(s,1,creature('Other','{4}',4,4));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bronto.id]);
+ assert.equal(s.pending?.kind,'target');E.targetDone(s,0,victim.id);while(s.stack.length)both(s);
+ assert.ok(!victim.tapped);
+ while(s.phase!=='block')both(s);E.block(s,1,{});
+ assert.deepEqual(s.blocks[bronto.id],[victim.id]);assert.ok(!Object.values(s.blocks).flat().includes(other.id));
+}
+
+// Cleave: the normal cost keeps the bracketed words; the cleave cost removes them.
+{
+ const fierce={name:'Fierce Retribution',type_line:'Instant',mana_cost:'{1}{W}',cmc:2,keywords:['Cleave'],oracle_text:'Cleave {5}{W} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDestroy target [attacking] creature.'};
+ auto(fierce);
+ const s=table(),y=s.players[1],plains=land('Plains','Plains');for(let i=0;i<6;i++)put(s,0,plains);
+ const bear=put(s,1,creature('Bear','{2}',2,2)),spell=put(s,0,fierce,'hand');
+ assert.ok(!E.targets(s,0,spell).includes(bear.id),'only attacking creatures normally');
+ E.cast(s,0,spell.id,bear.id,null,{cleave:true});both(s);
+ assert.ok(!y.field.includes(bear));assert.equal(s.players[0].field.filter(c=>c.tapped).length,6);assert.ok(!spell.abilityProfile);
+}
+
+// Champion: exile another creature of the type until this leaves; with none, sacrifice it.
+{
+ const ash={...creature('Unstoppable Ash','{0}',5,5,'Trample\nChampion a Treefolk or Warrior (When this enters, sacrifice it unless you exile another Treefolk or Warrior you control. When this leaves the battlefield, that card returns to the battlefield.)','Creature — Treefolk Warrior'),keywords:['Champion','Trample']};
+ auto(ash);
+ const s=table(),x=s.players[0];const warrior=put(s,0,creature('Brave','{1}',1,1,'','Creature — Human Warrior')),elf=put(s,0,creature('Elf','{1}',1,1));
+ const a=put(s,0,ash,'hand');E.cast(s,0,a.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending?.mode,'effectChoice');assert.deepEqual(s.pending.ids,[warrior.id,'decline']);
+ E.lookDone(s,0,[warrior.id]);while(s.stack.length)both(s);
+ assert.ok(x.exile.includes(warrior));assert.ok(x.field.includes(a));assert.ok(x.field.includes(elf));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,a.id);both(s);assert.ok(x.field.some(c=>c.name==='Brave'),'the championed card returns');
+ const t=table(),z=t.players[0],b=put(t,0,ash,'hand');E.cast(t,0,b.id);while(t.stack.length)both(t);
+ assert.ok(z.graveyard.includes(b),'nothing to champion');
+}
+
+// Recover: when a creature dies, pay to return the recover card to hand, or it is exiled.
+for(const pay of [true,false]){
+ const bounty={name:"Sun's Bounty",type_line:'Instant',mana_cost:'{1}{W}',cmc:2,keywords:['Recover'],oracle_text:'You gain 4 life.\nRecover {1}{W} (When a creature is put into your graveyard from the battlefield, you may pay {1}{W}. If you do, return this card from your graveyard to your hand. Otherwise, exile this card.)'};
+ auto(bounty);
+ const s=table(),x=s.players[0],plains=land('Plains','Plains');put(s,0,plains);put(s,0,plains);
+ const card=put(s,0,bounty,'graveyard'),bear=put(s,0,creature('Bear','{2}',2,2));
+ const kill=put(s,1,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ s.priority=1;E.cast(s,1,kill.id,bear.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending?.choice?.t,'recover');E.lookDone(s,0,[pay?'pay':'decline']);
+ if(pay){assert.ok(x.hand.includes(card));assert.ok(x.field.filter(c=>c.tapped).length===2);}
+ else assert.ok(x.exile.includes(card));
+}
+
+// Support N on a spell: counters on up to N target creatures.
+{
+ const sts={name:'Shoulder to Shoulder',type_line:'Sorcery',mana_cost:'{0}',keywords:['Support'],oracle_text:'Support 2. (Put a +1/+1 counter on each of up to two target creatures.)\nDraw a card.'};
+ auto(sts);const s=table(),x=s.players[0],a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1)),spell=put(s,0,sts,'hand');
+ E.cast(s,0,spell.id,[a.id,b.id]);both(s);assert.equal(E.pw(a),2);assert.equal(E.pw(b),2);assert.equal(x.hand.length,1);
+}
+
+// Buyback paid with life or a land: the spell returns to hand.
+{
+ const slaughter={name:'Slaughter',type_line:'Instant',mana_cost:'{0}',keywords:['Buyback'],oracle_text:"Buyback—Pay 4 life. (You may pay 4 life in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nDestroy target nonblack creature. It can't be regenerated."};
+ const stampede={name:'Pegasus Stampede',type_line:'Sorcery',mana_cost:'{0}',keywords:['Buyback'],oracle_text:'Buyback—Sacrifice a land. (You may sacrifice a land in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nCreate a 1/1 white Pegasus creature token with flying.'};
+ auto(slaughter);auto(stampede);
+ const s=table(),x=s.players[0],y=s.players[1],bear=put(s,1,creature('Bear','{2}',2,2)),sl=put(s,0,slaughter,'hand');
+ E.cast(s,0,sl.id,bear.id,null,{buyback:true});both(s);
+ assert.ok(!y.field.includes(bear));assert.equal(x.life,16);assert.ok(x.hand.includes(sl));
+ const st=put(s,0,stampede,'hand');assert.throws(()=>E.cast(s,0,st.id,null,null,{buyback:true}),/buyback cost/);
+ const f=put(s,0,forest);E.cast(s,0,st.id,null,null,{buyback:true});both(s);
+ assert.ok(!x.field.includes(f));assert.ok(x.hand.includes(st));assert.ok(x.field.some(c=>/Pegasus/.test(c.name)));
+}
+
+// Flashback with a life payment.
+{
+ const acorn={name:'Acorn Harvest',type_line:'Sorcery',mana_cost:'{3}{G}',cmc:4,keywords:['Flashback'],oracle_text:'Create two 1/1 green Squirrel creature tokens.\nFlashback—{1}{G}, Pay 3 life. (You may cast this card from your graveyard for its flashback cost. Then exile it.)'};
+ auto(acorn);const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);const card=put(s,0,acorn,'graveyard');
+ E.cast(s,0,card.id,null,null,{grave:'flashback'});both(s);
+ assert.equal(x.life,17);assert.equal(x.field.filter(c=>/Squirrel/.test(c.name)).length,2);assert.ok(x.exile.includes(card));
+}
+
+// Banding: with a banding blocker, the defender puts all of a trampler's damage on the blocker that survives it.
+{
+ const s=table(),y=s.players[1];
+ const big=put(s,0,{...creature('Trampler','{4}',4,4,'Trample'),keywords:['Trample']});
+ const wall=put(s,1,{...creature('Kjeldoran Phalanx','{5}',2,5,'First strike; banding','Creature — Human Soldier'),keywords:['First strike','Banding']}),chump=put(s,1,creature('Chump','{1}',1,1));
+ auto(wall);assert.ok(E.has(wall,'banding'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[big.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[big.id]:[wall.id,chump.id]});while(s.phase!=='main2'&&!s.result)both(s);
+ assert.ok(y.field.includes(wall));assert.ok(y.field.includes(chump),'all damage went on the wall');assert.equal(y.life,20,'no trample damage');
+}
+
+// Morph paid with life, or by returning Islands.
+{
+ const cut={...creature('Zombie Cutthroat','{3}{B}{B}',3,4,'Morph—Pay 5 life. (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)','Creature — Zombie'),keywords:['Morph']};
+ const seer={...creature('Fathom Seer','{1}{U}',1,3,"Morph—Return two Islands you control to their owner's hand. (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)\nWhen this creature is turned face up, draw two cards.",'Creature — Illusion'),keywords:['Morph']};
+ auto(cut);auto(seer);
+ const s=table(),x=s.players[0],island=land('Island','Island');for(let i=0;i<3;i++)put(s,0,island);
+ const z=put(s,0,cut,'hand');E.cast(s,0,z.id,null,null,{faceDown:true});both(s);
+ E.turnFaceUp(s,0,z.id);assert.equal(x.life,15);assert.equal(E.pw(z),3);
+ const f=put(s,0,seer,'hand');for(const l of x.field)l.tapped=false;E.cast(s,0,f.id,null,null,{faceDown:true});both(s);
+ const hand=x.hand.length;E.turnFaceUp(s,0,f.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(c=>c.name==='Island').length,1);assert.equal(x.hand.length,hand+4);// two Islands and two draws
+}
+
+// Evoke by exiling a card of the color: it enters, its trigger happens, then it is sacrificed.
+{
+ const grief={...creature('Grief','{2}{B}{B}',3,2,"Menace\nWhen this creature enters, target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nEvoke—Exile a black card from your hand.",'Creature — Elemental Incarnation'),keywords:['Menace','Evoke']};
+ auto(grief);
+ const s=table(),x=s.players[0],g=put(s,0,grief,'hand'),fuel=put(s,0,{name:'Black Card',type_line:'Sorcery',mana_cost:'{B}',colors:['B'],oracle_text:'Draw a card.'},'hand');
+ assert.ok(E.canAlt(s,0,g,'pitch'));E.cast(s,0,g.id,null,null,{alt:'pitch',extra:fuel.id});
+ for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.exile.includes(fuel));assert.ok(x.graveyard.includes(g),'evoked creature is sacrificed');
+}
+
+// Echo—Discard a card: at your next upkeep, discard a card or the creature is sacrificed.
+for(const pay of [true,false]){
+ const headliner={...creature('Rakdos Headliner','{B}{R}',3,3,'Haste\nEcho—Discard a card. (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)','Creature — Devil'),keywords:['Haste','Echo']};
+ auto(headliner);
+ const s=table(),x=s.players[0],h=put(s,0,headliner,'field',{enteredTurn:s.turn}),spare=put(s,0,forest,'hand'),start=s.turn;
+ for(let i=0;i<200&&s.pending?.mode!=='offer'&&s.turn<start+3;i++){if(s.pending)E.lookDone(s,s.pending.controller,[]);else if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else if(s.phase==='discard')E.discard(s,s.active,s.players[s.active].hand.find(c=>c.id!==spare.id).id);else E.pass(s,s.priority);}
+ assert.equal(s.pending?.mode,'offer');E.lookDone(s,0,pay?[x.hand.find(c=>c.id===spare.id)?.id??x.hand[0].id]:[]);
+ assert.equal(x.field.includes(h),pay);
+}
+
+// Splice onto Arcane: pay the splice cost too; the spliced effect happens with its own target; the card stays in hand.
+{
+ const ray={name:'Glacial Ray',type_line:'Instant — Arcane',mana_cost:'{1}{R}',cmc:2,keywords:['Splice'],oracle_text:'Glacial Ray deals 2 damage to any target.\nSplice onto Arcane {1}{R} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card\'s effects to that spell.)'};
+ const arcane={name:'Lava Spike',type_line:'Sorcery — Arcane',mana_cost:'{R}',cmc:1,oracle_text:'Lava Spike deals 3 damage to target player or planeswalker.'};
+ auto(ray);
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,mountain);
+ const bear=put(s,1,creature('Bear','{2}',2,2)),r=put(s,0,ray,'hand'),spike=put(s,0,arcane,'hand');
+ assert.equal(E.costFor(s,0,spike,'player1',{splice:[r.id]}),'{R}{1}{R}');
+ assert.throws(()=>E.cast(s,0,spike.id,'player1',null,{splice:[r.id]}),/legal target/);
+ E.cast(s,0,spike.id,'player1',null,{splice:[r.id],spliceTargets:{[r.id]:bear.id}});both(s);
+ assert.equal(y.life,17);assert.ok(!y.field.includes(bear));assert.ok(x.hand.includes(r));
+ const plain=put(s,0,{name:'Plain Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Plain Shock deals 2 damage to any target.'},'hand');
+ assert.throws(()=>E.cast(s,0,plain.id,'player1',null,{splice:[r.id],spliceTargets:{[r.id]:'player1'}}),/can’t be spliced/);
+}
+
+// A card with no mana cost (Evermind) can't be cast; it can only be spliced.
+{
+ const ever={name:'Evermind',type_line:'Instant — Arcane',mana_cost:'',oracle_text:"(Nonexistent mana costs can't be paid.)\nDraw a card.\nSplice onto Arcane {1}{U} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card's effects to that spell.)"};
+ auto(ever);const s=table(),e=put(s,0,ever,'hand');assert.ok(!E.canCastNow(s,0,e));assert.throws(()=>E.cast(s,0,e.id));
+}
+
+// Ripple: a same-named card among the top four may be cast for free; the others go to the bottom.
+{
+ const flame={name:'Surging Flame',type_line:'Instant',mana_cost:'{0}',cmc:2,keywords:['Ripple'],oracle_text:'Surging Flame deals 2 damage to any target.\nRipple 4 (When you cast this spell, you may reveal the top four cards of your library. You may cast spells with the same name as this spell from among those cards without paying their mana costs. Put the rest on the bottom of your library.)'};
+ auto(flame);const s=table(),x=s.players[0],y=s.players[1];
+ const copy=put(s,0,flame,'library');x.library.splice(x.library.indexOf(copy),1);x.library.splice(2,0,copy);
+ const top=x.library.slice(0,4).filter(c=>c!==copy),spell=put(s,0,flame,'hand');
+ E.cast(s,0,spell.id,'player1');while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending?.mode,'castOffer');E.cast(s,0,copy.id,'player1',null,{offer:true});while(s.stack.length)both(s);
+ assert.equal(y.life,16);// the free copy ripples too, so its four cards also go under
+ assert.deepEqual(x.library.slice(-7,-4).map(c=>c.id),top.map(c=>c.id));
+}
+
+// Kicker variants: "instead" on entering, "it deals N to each creature instead", life, returning a creature.
+{
+ const angel={...creature('Desolation Angel','{0}',5,4,'Kicker {W}{W} (You may pay an additional {W}{W} as you cast this spell.)\nFlying\nWhen this creature enters, destroy all lands you control. If it was kicked, destroy all lands instead.','Creature — Angel'),keywords:['Kicker','Flying']};
+ const clasm={name:'Cinderclasm',type_line:'Instant',mana_cost:'{0}',keywords:['Kicker'],oracle_text:'Kicker {R} (You may pay an additional {R} as you cast this spell.)\nCinderclasm deals 1 damage to each creature. If it was kicked, it deals 2 damage to each creature instead.'};
+ const scuta={...creature('Phyrexian Scuta','{0}',3,3,'Kicker—Pay 3 life. (You may pay 3 life in addition to any other costs as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it.','Creature — Phyrexian Zombie'),keywords:['Kicker']};
+ const merfolk={...creature('Arctic Merfolk','{0}',1,1,"Kicker—Return a creature you control to its owner's hand. (You may return a creature you control to its owner's hand in addition to any other costs as you cast this spell.)\nIf this creature was kicked, it enters with a +1/+1 counter on it.",'Creature — Merfolk'),keywords:['Kicker']};
+ for(const c of [angel,clasm,scuta,merfolk])auto(c);
+ for(const kicked of [false,true]){
+  const s=table(),x=s.players[0],y=s.players[1],plains=land('Plains','Plains');put(s,0,plains);put(s,0,plains);const theirs=put(s,1,forest);
+  const a=put(s,0,angel,'hand');E.cast(s,0,a.id,null,null,{kicked});while(s.stack.length)both(s);
+  assert.equal(x.field.filter(E.isLand).length,0);assert.equal(y.field.includes(theirs),!kicked);
+ }
+ for(const kicked of [false,true]){
+  const s=table(),y=s.players[1];put(s,0,mountain);const two=put(s,1,creature('Two','{2}',2,2)),c=put(s,0,clasm,'hand');
+  E.cast(s,0,c.id,null,null,{kicked});both(s);assert.equal(y.field.includes(two),!kicked);
+ }
+ const s=table(),x=s.players[0];const sc=put(s,0,scuta,'hand');E.cast(s,0,sc.id,null,null,{kicked:true});while(s.stack.length)both(s);
+ assert.equal(x.life,17);assert.equal(E.pw(sc),5);
+ const pal=put(s,0,creature('Pal','{1}',1,1)),m=put(s,0,merfolk,'hand');E.cast(s,0,m.id,null,null,{kicked:true,kickSac:pal.id});while(s.stack.length)both(s);
+ assert.ok(x.hand.includes(pal));assert.equal(E.pw(m),2);
+}
+
+// Escalate—Discard a card: one discard per extra mode.
+{
+ const brutal={name:'Collective Brutality',type_line:'Sorcery',mana_cost:'{0}',keywords:['Escalate'],oracle_text:'Escalate—Discard a card. (Pay this cost for each mode chosen beyond the first.)\nChoose one or more —\n• Target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card.\n• Target creature gets -2/-2 until end of turn.\n• Target opponent loses 2 life and you gain 2 life.'};
+ auto(brutal);const s=table(),x=s.players[0],y=s.players[1],bear=put(s,1,creature('Bear','{2}',2,2)),c=put(s,0,brutal,'hand');
+ assert.throws(()=>E.cast(s,0,c.id,[bear.id,'player1'],null,{mode:[1,2]}),/Discard a card/);
+ const junk=put(s,0,forest,'hand');E.cast(s,0,c.id,[bear.id,'player1'],null,{mode:[1,2]});both(s);
+ assert.ok(x.graveyard.includes(junk));assert.ok(!y.field.includes(bear));assert.equal(y.life,18);assert.equal(x.life,22);
+}
+
+// Gravestorm: a copy for each permanent put into a graveyard from the battlefield this turn.
+{
+ const bodies={name:'Follow the Bodies',type_line:'Sorcery',mana_cost:'{0}',keywords:['Gravestorm','Investigate'],oracle_text:'Gravestorm (When you cast this spell, copy it for each permanent put into a graveyard from the battlefield this turn.)\nInvestigate.'};
+ auto(bodies);const s=table(),x=s.players[0];
+ const wrath=put(s,0,{name:'Wipe',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all creatures.'},'hand');
+ put(s,1,creature('A','{1}',1,1));put(s,0,creature('B','{1}',1,1));E.cast(s,0,wrath.id);both(s);
+ const c=put(s,0,bodies,'hand');E.cast(s,0,c.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(f=>f.name==='Clue').length,3);
+}
+
+// Protection from a creature type: "protection from Demons and from Dragons", "Protection from Goblins".
+{
+ const bane={...creature('Baneslayer Angel','{3}{W}{W}',5,5,'Flying, first strike, lifelink, protection from Demons and from Dragons','Creature — Angel'),keywords:['Flying','First strike','Lifelink','Protection']};
+ auto(bane);assert.ok(E.has(bane,'pro:tribe-Demon')&&E.has(bane,'pro:tribe-Dragon'));
+ const elf={...creature('Warren-Scourge Elf','{1}{G}',1,1,'Protection from Goblins','Creature — Elf Warrior'),keywords:['Protection']};
+ auto(elf);const s=table(),e=put(s,0,elf),gob=put(s,1,creature('Goblin','{1}',2,2,'','Creature — Goblin'));
+ assert.ok(!E.canBlock(gob,e),'a Goblin cannot block it');
+}
+
+// Kicker—Sacrifice two lands; "that player … instead".
+{
+ const bog={name:'Bog Down',type_line:'Sorcery',mana_cost:'{0}',keywords:['Kicker'],oracle_text:'Kicker—Sacrifice two lands. (You may sacrifice two lands in addition to any other costs as you cast this spell.)\nTarget player discards two cards. If this spell was kicked, that player discards three cards instead.'};
+ auto(bog);
+ for(const kicked of [false,true]){
+  const s=table(),x=s.players[0],y=s.players[1];put(s,0,forest);put(s,0,forest);put(s,0,forest);for(let i=0;i<4;i++)put(s,1,forest,'hand');
+  const b=put(s,0,bog,'hand');E.cast(s,0,b.id,'player1',null,{kicked});while(s.stack.length)both(s);
+  assert.equal(y.hand.length,kicked?1:2);assert.equal(x.field.filter(E.isLand).length,kicked?1:3);
+ }
+ const s=table();put(s,0,forest);const b=put(s,0,bog,'hand');
+ assert.throws(()=>E.cast(s,0,b.id,'player1',null,{kicked:true}),/two lands|2 lands/);
+}
+
+console.log('deck-lab lane keywords ok');
