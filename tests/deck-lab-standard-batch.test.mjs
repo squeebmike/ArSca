@@ -5163,4 +5163,13 @@ for(const glimmer of [true,false]){
  E.cast(s,0,shock.id,snake.id);
  assert.equal(x.poison,5);
 }
+// Molten Tide (Pyre Rhymer): Mountains tapped this turn add an additional {R}. (2026-12-23)
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);const m2=put(s,0,mountain);
+ const tide=put(s,0,{name:'Molten Tide Test',type_line:'Instant',mana_cost:'{R}',oracle_text:'Until end of turn, whenever you tap a Mountain for mana, add an additional {R}.'},'hand');
+ E.cast(s,0,tide.id);while(s.stack.length)both(s);
+ const big=put(s,0,{name:'Two Red Draw',type_line:'Sorcery',mana_cost:'{R}{R}',oracle_text:'Draw a card.'},'hand');
+ assert.ok(m2.dynamicUnits&&m2.dynamicUnits.length===2);
+ E.cast(s,0,big.id);assert.equal(m2.tapped,true);
+}
 console.log('deck-lab standard batch ok');
