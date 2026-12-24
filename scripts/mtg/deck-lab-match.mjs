@@ -4449,6 +4449,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return hook({on:'youGainFixed',r:{text:line,effects:[{t:'drain',n:Number(m[1]),who:'opponents'}]}});
   if(m=/^Whenever you gain life, (target|each) opponent loses that much life\.$/.exec(line))return hook({on:'youGain',who:m[1]});
   if(/^Whenever an opponent loses life, you gain that much life\.$/.test(line))return hook({on:'oppLose'});
+  if(/^If a creature you control would connive, instead you draw a card, then that creature connives\.$/.test(line))return hook({on:'conniveDraw'});
   if(m=/^Whenever an opponent gains control of a permanent from you, (.+)$/.exec(line)){r=effects(m[1].replace(/^you create /,'create '));if(r&&!r.target)return hook({on:'lostControl',r:{...r,text:line}});}
   if(/^Each creature that['’]s enchanted by an Aura you control can['’]t attack you or planeswalkers you control\.$/.test(line)){out.auraPacify=true;return true;}
   if(m=/^Creatures can['’]t attack you(?: or planeswalkers you control)? unless their controller pays \{(\d+)\} for each creature they control that['’]s attacking you\.$/.exec(line)){out.attackTax=Number(m[1]);return true;}
@@ -13258,6 +13259,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const me=e.targeted?t:onField(s,source.source||source.id);
     if(e.targeted&&!me)continue;
     const seat=e.targeted?tctl:p,x=s.players[seat];
+    // Leader, Super-Genius: "If a creature you control would connive, instead you draw a card, then that creature connives." (2026-12-23)
+    if(me&&isCreature(me))for(const {f} of hooksOf(x,'conniveDraw')){draw(s,seat);log(s,f.name+': '+who(s,seat)+' draws a card first.');}
     draw(s,seat);if(!x.hand.length)continue;
     const before=x.hand.slice();log(s,(me||source).name.replace(/ · ability$/,'')+' connives.');
     if(discardStep(s,p,[seat],1,source,list.slice(i+1),allTargets)){s.pending.connive=me?.id||null;return;}

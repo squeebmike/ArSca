@@ -4969,4 +4969,13 @@ for(const glimmer of [true,false]){
  assert.ok(s.players[1].field.includes(bear));
  assert.equal(x.field.filter(c=>/Treasure/.test(c.name)).length,1);
 }
+// Leader, Super-Genius: you draw a card before a creature you control connives. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Leader, Super-Genius','{2}{U}{U}',3,4,'If a creature you control would connive, instead you draw a card, then that creature connives.\nAt the beginning of combat on your turn, target creature you control connives.','Legendary Creature — Gamma Scientist Villain'));
+ const sp=put(s,0,creature('Sneak','{1}{U}',1,1,'{T}: CARDNAME connives.'));
+ const lib=x.library.length,hand=x.hand.length;
+ E.activate(s,0,sp.id,0);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='discard'||s.pending?.ids)E.lookDone(s,0,[x.hand[0].id]);else both(s);}
+ assert.equal(x.library.length,lib-2);assert.equal(x.hand.length,hand+1);
+}
 console.log('deck-lab standard batch ok');
