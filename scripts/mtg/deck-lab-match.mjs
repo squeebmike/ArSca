@@ -1450,7 +1450,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(/^untap all tokens you control$/i.test(t))return {e:{t:'mass',how:'untap',ts:['permanent'],spec:{owner:'own',parts:[{type:'token'}]}}};
   if(/^investigate$/i.test(t))return {e:{t:'artifactTokens',n:1,kind:'Clue'}};
-  if(/^the Ring tempts you$/i.test(t))return {e:{t:'ringTempt'}};// 2026-12-24
+  if(/^the Ring tempts you$/i.test(t))return {e:{t:'ringTempt'}};
+  if(m=/^look at the top (\w+) cards of your library, exile one face down, then put the rest on the bottom in a random order$/i.exec(t))return {e:{t:'topSelection',to:'hideaway',n:num(m[1]),max:1,types:[],bottom:'random'}};
+  if(/^(?:you may )?play the exiled card without paying its mana cost$/i.test(t))return {e:{t:'playHidden'}};
+  if(/^put the exiled card into its owner['’]s hand$/i.test(t))return {e:{t:'hiddenToHand'}};// 2026-12-24
   // INCUBATE N (2026-12-24): an Incubator artifact token with N +1/+1 counters; {2} transforms it into a 0/0 Phyrexian artifact creature.
   if(m=/^incubate (\d+|X)( twice)?$/i.exec(t))return {e:{t:'incubate',n:m[1]==='X'?XMARK:Number(m[1]),times:m[2]?2:1}};
   if(/^transform CARDNAME$/i.test(t))return {e:{t:'transform'}};
@@ -5588,6 +5591,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const A=readProfile({...c,cleaveRead:true,keywords,oracle_text:rest.replace(/[\[\]]/g,'')}),B=readProfile({...c,cleaveRead:true,keywords,oracle_text:rest.replace(/ ?\[[^\]]*\]/g,'')});
    if(A.kind==='spell'&&B.kind==='spell'&&!A.modes&&!B.modes&&!/\{X\}/.test(cleaveLine[1]))return {...A,cleave:{cost:cleaveLine[1],profile:{...B,cleave:null}}};
    return {kind:'manual',reason:'Rules text not automated yet',line:A.kind==='manual'?A.line||A.reason:B.kind==='manual'?B.line||B.reason:'Cleave '+cleaveLine[1]};}
+  // HIDEAWAY (2026-12-24): its enters trigger, and "you may play the exiled card … if" abilities as an activation condition.
+  if(typeof c.oracle_text==='string'&&!c.hideRead&&/^Hideaway \d+(?: \(|$)/m.test(c.oracle_text)){
+   const text=c.oracle_text.replace(/^Hideaway (\d+)(?: \([^)]*\))?$/gm,(m0,n)=>'When CARDNAME enters, look at the top '+n+' cards of your library, exile one face down, then put the rest on the bottom in a random order.')
+    .replace(/^((?:\{[^}]+\}, )*\{T\}): You may play the exiled card without paying its mana cost if ([^.]+)\.$/gm,'$1: Play the exiled card without paying its mana cost. Activate only if $2.');
+   const r=readProfile({...c,hideRead:true,keywords:(c.keywords||[]).filter(k=>k!=='Hideaway'),oracle_text:text});
+   return r.kind==='manual'?{...r,line:r.line&&/^When CARDNAME enters, look at the top \d+ cards of your library, exile one face down/.test(r.line)?'Hideaway':r.line}:{...r,hideaway:true};}
   // BESTOW (2026-12-24): a creature reading without its "Enchanted creature" lines, and an Aura reading made of them.
   const bestowLine=typeof c.oracle_text==='string'&&!c.bestowRead&&/\bCreature\b/.test(c.type_line||'')&&/^Bestow ((?:\{[^}]+\})+)(?: \([^)]*\))?$/m.exec(c.oracle_text);
   if(bestowLine){const me='(?:'+String(c.name).replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')+'|[Tt]his creature|CARDNAME)',ench=l=>/^Enchanted creature /.test(l);
@@ -5600,6 +5609,29 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      B=readProfile({...c,bestowRead:true,keywords:[],type_line:'Enchantment — Aura',power:undefined,toughness:undefined,oracle_text:['Enchant creature',...aura].join('\n')});
     if(A.kind!=='manual'&&B.kind==='aura'&&others.every(l=>kwList(l.replace(/ \([^)]*\)$/,''))||selfOnly.test(l)||raw.some(r=>both.test(r)&&r.replace(both,'Whenever '+c.name+' ')===l)))return {...A,bestow:{cost:bestowLine[1],profile:{...B,isBestow:true}}};
     return {kind:'manual',reason:'Rules text not automated yet',line:A.kind==='manual'?A.line||A.reason:B.kind!=='aura'?B.line||B.reason||aura[0]:others.find(l=>!kwList(l)&&!selfOnly.test(l))||'Bestow '+bestowLine[1]};}}
+  // KICKER A AND/OR B (2026-12-24): an unkicked reading plus one reading for each set of kickers paid.
+  const dk=typeof c.oracle_text==='string'&&!c.dkRead&&/^Kicker ((?:\{[^}]+\})+) and\/or ((?:\{[^}]+\})+)(?: \([^)]*\))?$/m.exec(c.oracle_text);
+  if(dk){const [A,B]=[dk[1],dk[2]],esc=x=>x.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&'),body=c.oracle_text.split('\n').filter(l=>!/^Kicker /.test(l));
+   const N={one:1,a:1,two:2,three:3,four:4};
+   const view=K=>{const out=[];for(const line of body){const kept=[];
+     for(let l of /kick/.test(line)?line.split(/(?<=\.)\s+(?=[A-Z])/).reduce((a,x)=>(/kick/.test(x)||!a.length?a.push(x):a[a.length-1]+=' '+x,a),[]):[line]){
+      const withA=new RegExp(' with its '+esc(A)+' kicker','g'),withB=new RegExp(' with its '+esc(B)+' kicker','g');
+      if(withA.test(l)&&!K.includes('A')||withB.test(l)&&!K.includes('B'))continue;
+      l=l.replace(withA,'').replace(withB,'');
+      if(/\bkicked twice\b/.test(l)){if(K.length<2)continue;l=l.replace(/, if it was kicked twice, /,', ').replace(/\bkicked twice\b/g,'kicked');}
+      if(/for each time (?:it|this spell|this creature) was kicked/.test(l)){if(!K.length)continue;
+       l=l.replace(/(a|one|two|three|four) (\+1\/\+1 counters?|cards?) (on it )?for each time (?:it|this spell|this creature) was kicked/,(m0,w,what,on)=>{const n=N[w]*K.length;return n+' '+what.replace(/s?$/,n===1?'':'s').replace(/counterss/,'counters')+(on?' '+on.trim():'');}).trim();}
+      if(/\bkicked\b/.test(l)&&!K.length)continue;
+      if(/^(?:Instant|Sorcery)\b/.test(c.type_line||''))l=l.replace(/^If (?:this spell|it|CARDNAME|\S+(?: \S+)?) was kicked, (\w)/,(m0,ch)=>ch.toUpperCase());
+      kept.push(l);}
+     if(kept.length)out.push(kept.join(' '));}
+    return out.join('\n');};
+   const keywords=(c.keywords||[]).filter(k=>k!=='Kicker'),base=readProfile({...c,dkRead:true,keywords,oracle_text:view([])});
+   const variants={};let bad=base.kind==='manual'?base.line||base.reason:null;
+   for(const K of [['A'],['B'],['A','B']]){if(bad)break;const vt=view(K),v=/\bkicked\b/.test(vt)?readProfile({...c,dkRead:true,keywords:[...keywords,'Kicker'],oracle_text:'Kicker {0}\n'+vt}):readProfile({...c,dkRead:true,keywords,oracle_text:vt});
+    if(v.kind==='manual'||v.kind!==base.kind){bad=(v.line&&v.line!=='Kicker {0}'?v.line:view(K).split('\n').find(l=>/kicked/.test(l)))||v.reason||'Kicker '+A+' and/or '+B;break;}variants[K.join('')]={...v,kicker:K.map(k=>k==='A'?A:B).join(''),isKickVariant:true};}
+   if(!bad)return {...base,doubleKicker:{costs:[A,B],variants}};
+   return {kind:'manual',reason:'Rules text not automated yet',line:bad};}
   let p=readText(c);
   if(p.kind==='manual'&&typeof c.oracle_text==='string'&&
    !['class','case','leveler'].includes(c.layout)&&!/\b(?:Room|Saga|Spacecraft|Planet)\b/.test(c.type_line||'')){
@@ -8798,7 +8830,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.grantedKw;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
-  delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;
+  delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;if(c.abilityProfile?.isKickVariant)delete c.abilityProfile;
   delete c.escaped;
   delete c.backupGrants;delete c.selfGrants;delete c.turnGrants;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.perTurnAb;delete c.triggeredOnce;delete c.arrivalGroup;
   for(const item of s.stack)for(const effect of item.card.abilityProfile?.effects||[])
@@ -10823,11 +10855,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(opts?.disturb){const g=x.graveyard.find(g=>g.id===id),d=g&&support({...g,face:0}).disturb;if(!d||g.layout!=='transform')throw Error('That card has no disturb.');g.face=1;g.disturbCost=d;
    try{castInner(s,p,id,target,selected,{...opts,flashback:true});}catch(e){g.face=0;delete g.disturbCost;throw e;}delete g.disturbCost;return;}
   if(opts?.cleave){const cv=c&&support(c).cleave;if(!c||!x.hand.includes(c)||!cv)throw Error('That card has no cleave.');c.abilityProfile={...cv.profile,advCost:cv.cost,isOverload:true};}
+  if(opts?.kicks){const dk=c&&!c.abilityProfile&&support(c).doubleKicker,v=dk?.variants[opts.kicks];if(!v)throw Error('Choose which kickers to pay.');c.abilityProfile=v;opts={...opts,kicked:true};}
   if(opts?.bestow){const bw=c&&support(c).bestow;if(!c||!x.hand.includes(c)||!bw)throw Error('That card has no bestow.');bestowNow(c,bw);}
   if(opts?.overload){const ov=c&&support(c).overload;if(!c||!x.hand.includes(c)||!ov)throw Error('That card has no overload.');c.abilityProfile={...support(c),target:null,effects:ov.effects,advCost:ov.cost,isOverload:true,overload:null};target=null;}
   if(c&&(x.hand.includes(c)||support(c).room)&&(c.layout==='modal_dfc'||c.layout==='split')){if(opts?.face){if(!support({...c,face:0}).modal)throw Error('That card has one face.');c.face=1;}else c.face=0;}
   if(opts?.alt==='prototype'&&c&&canAlt(s,p,c,'prototype'))becomePrototype(c);
-  try{castInner(s,p,id,target,selected,opts);}catch(e){if(c&&opts?.bestow)unbestow(c);if(c&&opts?.alt==='prototype')resetPrototype(c);if((opts?.adventure||opts?.overload||opts?.cleave)&&c)delete c.abilityProfile;if(opts?.face&&c)c.face=0;throw e;}
+  try{castInner(s,p,id,target,selected,opts);}catch(e){if(c&&opts?.kicks&&c.abilityProfile?.isKickVariant)delete c.abilityProfile;if(c&&opts?.bestow)unbestow(c);if(c&&opts?.alt==='prototype')resetPrototype(c);if((opts?.adventure||opts?.overload||opts?.cleave)&&c)delete c.abilityProfile;if(opts?.face&&c)c.face=0;throw e;}
  }
  function castInner(s,p,id,target,selected=null,opts={},offer=null){
   const x=s.players[p],c=(offer?.zone==='graveyard'?s.players[offer.owner].graveyard:
@@ -11696,6 +11729,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.to==='top')x.library.unshift(...picked);
   else if(e.to==='hand')x.hand.push(...picked);
   else if(e.to==='gy')placeInGraveyard(s,x,picked,true);
+  else if(e.to==='hideaway'){x.exile.push(...picked);const src=onField(s,L.source.id);
+   for(const card of picked){card.hiddenAway=true;if(src&&src.entrySerial===L.source.entry)(src.hidden||=[]).push(card.id);}
+   if(picked.length)log(s,(p?who(s,p)+' exiles ':'You exile ')+'a card face down.');}
   else if(e.to==='exile'||e.to==='plot'){
    x.exile.push(...picked);
    if(e.to==='plot')for(const card of picked)markPlotted(s,p,card);
@@ -13608,6 +13644,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='expireToken'){const c=onField(s,source.id);if(c){if(e.zone==='graveyard')sacrificePermanent(s,c);else leaveField(s,c,e.zone);}continue;}
+   if(e.t==='playHidden'||e.t==='hiddenToHand'){const src=onField(s,source.id)||source,x=s.players[p];
+    for(const id of src.hidden||[]){const card=s.players.map(y=>y.exile.find(c=>c.id===id)).find(Boolean);if(!card)continue;
+     if(e.t==='hiddenToHand'){const y=s.players.find(y=>y.exile.includes(card));y.exile.splice(y.exile.indexOf(card),1);delete card.hiddenAway;s.players[card.owner??p].hand.push(card);log(s,card.name+' is put into its owner’s hand.');}
+     else{grantExilePlay(s,p,card,{duration:'turn',freeMana:true},src);delete card.hiddenAway;log(s,(p?who(s,p)+' may':'You may')+' play '+card.name+' without paying its mana cost this turn.');}}
+    src.hidden=[];continue;}
    if(e.t==='topSelection'){if(startTopSelection(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='revealDraw'){
     const x=s.players[p],card=x.library.shift();if(card){x.hand.push(card);loseLife(s,x,Number(card.cmc||0));log(s,(p?who(s,p)+' reveals ':'You reveal ')+card.name+' and put it into hand.');}
@@ -16532,7 +16573,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     apply(s,p,c,cipher?[...fx,...spliceStep,{t:'encodeCipher',card:c.id}]:[...fx,...spliceStep],legal);log(s,c.name+' resolves.');
    }else log(s,'Target is no longer legal; '+c.name+' does not resolve.');
    c.xPaid=0;delete c.colorChanges;
-   if(prof.isOverload||prof.isAwaken||prof.fused||prof.strivePaid!=null)delete c.abilityProfile;
+   if(prof.isOverload||prof.isAwaken||prof.fused||prof.strivePaid!=null||prof.isKickVariant&&!isOn(s,c))delete c.abilityProfile;
    const adv=!!prof.isAdventure,omen=adv&&prof.isOmen;
    if(adv){
     delete c.abilityProfile;
@@ -17799,6 +17840,14 @@ s.thatPlayer=dp;if(s.result)break;
     const target=picks.length?[...picks,land]:land;
     if(land&&payment(p,costFor(s,1,c,target,opts))){cast(s,1,c.id,target,null,opts);return true;}
    }
+   // KICKER A AND/OR B: the most kickers there's mana for. BESTOW: on our biggest creature when there's mana for it (2026-12-24).
+   for(const c of castable){const dk=!c.abilityProfile&&p.hand.includes(c)&&support(c).doubleKicker;if(!dk)continue;
+    for(const K of ['AB','A','B']){const view={...c,abilityProfile:dk.variants[K]};const plan=botPlan(s,view,true);if(plan===false)continue;
+     const t=view.abilityProfile.kind==='spell'||view.abilityProfile.kind==='aura'?plan:null;if(view.abilityProfile.target&&t==null&&view.abilityProfile.kind==='spell')continue;
+     if(payment(p,costFor(s,1,view,t,{kicked:true}))){cast(s,1,c.id,t,null,{kicks:K});return true;}}}
+   for(const c of castable){const bw=!c.abilityProfile&&p.hand.includes(c)&&support(c).bestow;if(!bw)continue;
+    const host=p.field.filter(f=>isCreature(f)&&!f.attachedTo&&!support(f).bestow).sort((a,b)=>pw(b)-pw(a))[0];
+    if(host&&payment(p,costFor(s,1,c,host.id,{bestow:true}))){cast(s,1,c.id,host.id,null,{bestow:true});return true;}}
    const fuses=p.hand.map(fusedView).filter(c=>c&&canCastNow(s,1,c)&&payment(p,costFor(s,1,c,null))).map(c=>({...c,__fuse:true}));
    for(const source of p.field){
     for(const [i,a] of (support(source).abilities||[]).entries()){
