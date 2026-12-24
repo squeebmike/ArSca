@@ -16,6 +16,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20};
  // "{2}{G}, {T}: CARDNAME deals 1 damage to any target." -> an activated ability, or null.
  function abilityLine(line,onceMana=false,xParsed=false){
+  // Reverberating Summons (2026-12-24): "Discard your hand" as a cost before the draw reads as discarding first, then drawing.
+  {const dh=/^((?:\{[^}]+\})+), Discard your hand, Sacrifice CARDNAME: Draw (\w+) cards?\.$/.exec(line);if(dh)line=dh[1]+', Sacrifice CARDNAME: Discard your hand, then draw '+dh[2]+' cards.';}
   const text=line;
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
@@ -570,6 +572,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^until end of turn, target (artifact token|noncreature artifact|artifact) you control becomes an? (\d+)\/(\d+) (?:([A-Z][a-z]+) )?artifact creature(?: with ([a-z ,]+))?$/i.exec(t)){
    const kw=m[5]?kwList(m[5]):[],target=permanentTarget(m[1].toLowerCase()+' you control');
    if(target&&(!m[5]||kw?.length))return {e:{t:'animateLand',p:Number(m[2]),q:Number(m[3]),type:m[4]||'',colors:[],kw,targeted:true,artifact:true},target};}
+  // Reverberating Summons, Emergent Haunting (2026-12-24): "... becomes a 3/3 Monk creature with haste in addition to its other types [until end of turn]".
+  if(m=/^(?:CARDNAME|[Ii]t) becomes an? (\d+)\/(\d+) ([A-Z][a-z]+) creature with ([a-z ,]+?) in addition to its other types( until end of turn)?$/.exec(t)){
+   const kw=kwList(m[4]);if(kw?.length)return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),type:m[3],colors:[],kw,...(m[5]?{}:{persistent:true})}};}
   // Haunted Screen: "It becomes a 0/0 Spirit creature in addition to its other types." Lasting. (2026-12-23)
   if(m=/^(?:CARDNAME|[Ii]t) becomes an? (\d+)\/(\d+) ([A-Z][a-z]+) creature in addition to its other types$/.exec(t))
    return {e:{t:'animateLand',p:Number(m[1]),q:Number(m[2]),type:m[3],colors:[],kw:[],persistent:true}};

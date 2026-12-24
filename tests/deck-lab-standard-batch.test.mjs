@@ -6148,4 +6148,14 @@ for(const mv of [2,5]){
  for(let i=0;i<160&&!(s.turn>turn&&s.phase==='main1');i++){if(s.pending?.kind==='look'||s.pending?.ids)E.lookDone(s,s.pending.controller??s.active,[]);else if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else both(s);}
  assert.equal(o.life,life-3);assert.equal(o.hand.length,oh+1);
 }
+// Standard batch 28 (2026-12-24).
+// At the beginning of combat, if you've cast two spells this turn, it becomes a 3/3 Monk with haste until end of turn (Reverberating Summons).
+{
+ const s=table(),x=s.players[0];
+ const rs=put(s,0,{name:'Reverberating Summons',type_line:'Enchantment',mana_cost:'{1}{R}',cmc:2,oracle_text:'At the beginning of each combat, if you\'ve cast two or more spells this turn, this enchantment becomes a 3/3 Monk creature with haste in addition to its other types until end of turn.\n{1}{R}, Discard your hand, Sacrifice this enchantment: Draw two cards.'});
+ assert.notEqual(E.support(rs).kind,'manual');
+ for(const n of ['Ping','Pong']){const c=put(s,0,{name:n,type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,c.id);while(s.stack.length)both(s);}
+ for(let i=0;i<20&&s.phase!=='attack';i++){if(s.pending?.kind==='look')E.lookDone(s,0,[]);else both(s);}
+ assert.equal(s.phase,'attack');assert.equal(E.pw(rs),3);E.attack(s,0,[rs.id]);assert.ok(s.attackers.includes(rs.id)||s.attackers.some?.(a=>a===rs.id||a.id===rs.id));
+}
 console.log('deck-lab standard batch ok');
