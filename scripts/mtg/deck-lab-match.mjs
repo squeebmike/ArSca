@@ -5,7 +5,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // keywords and simple "enters" effects, instants and sorceries built from common effects). Anything else stays on the
  // freeform table -- nothing is guessed.
  const basics={Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G',Wastes:'C'};
- const KEYWORDS=['must-block','basilisk-hit','no-combat-damage','umbra armor','totem armor','lure','as-unblocked','freeze-hit','one-blocker','must-be-blocked','evade-defender','ignore-defender','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound','assist','enlist','provoke','banding'];
+ const KEYWORDS=['must-block','umbra armor','totem armor','lure','as-unblocked','freeze-hit','one-blocker','must-be-blocked','evade-defender','ignore-defender','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound','assist','enlist','provoke','banding','gravestorm','basilisk-hit','no-combat-damage'];
  const HANDLED_EXTRA=['dredge','champion'];
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
@@ -5287,7 +5287,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Mayhem'&&p.mayhem!=null||
     k==='Forage'&&(p.forageEvents?.length||p.additionalPayment?.action==='sacrifice'&&p.additionalPayment.noun==='Food'||p.hooks?.some(h=>h.on==='foraged')||p.abilities?.some(a=>a.forage))||
     k==='Assimilate'&&JSON.stringify([p.effects,p.hooks,p.atT,p.at,p.etb,p.abilities,extraEffects]).includes('"assimilate":true')||
-    k==='Behold'&&(p.behold||p.beheldArrival||p.additionalPayment?.action==='behold'||String(p.tapped?.unless||'').startsWith('behold:'))||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||k==='Spectacle'&&p.spectacle||k==='Miracle'&&p.miracle||k==='Splice'&&p.splice&&!p.modes&&!p.x&&!p.kicker&&!p.strive||k==='Recover'&&p.recover||k==='Emerge'&&p.flexPay?.emerge||k==='Escalate'&&p.escalate&&p.modes||
+    k==='Behold'&&(p.behold||p.beheldArrival||p.additionalPayment?.action==='behold'||String(p.tapped?.unless||'').startsWith('behold:'))||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||k==='Spectacle'&&p.spectacle||k==='Miracle'&&p.miracle||k==='Ripple'&&p.ripple||k==='Splice'&&p.splice&&!p.modes&&!p.x&&!p.kicker&&!p.strive||k==='Recover'&&p.recover||k==='Emerge'&&p.flexPay?.emerge||k==='Escalate'&&p.escalate&&p.modes||
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
@@ -5535,6 +5535,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/, you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do or if you control another \1, (you gain \d+ life)\./g,', $2 if you can reveal or control another $1.');
   // Wolverine: "When CARDNAME enters, he fights up to one other target creature." (2026-12-23)
   text=text.replace(/^(When CARDNAME enters), (?:he|she|they) fights? /m,'$1, CARDNAME fights ');
+  text=text.replace(/^(When CARDNAME enters), if (?:he|she|they) (?:was|were) kicked, /m,'$1, if it was kicked, ');// Josu Vess (2026-12-24)
   // Anti-Venom: "if he was cast" (2026-12-23)
   text=text.replace(/^(When CARDNAME enters), if (?:he|she|they) (?:was|were) cast, /m,'$1, if it was cast, ');
   // Obsessive Pursuit: "When CARDNAME enters and at the beginning of your upkeep, X" (2026-12-23)
@@ -6194,11 +6195,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    if(mm=new RegExp('^Entwine '+COST+'$').exec(l)){extra.entwine=mm[1];return false;}
    if(mm=new RegExp('^Recover '+COST+'$').exec(l)){extra.recover=mm[1];return false;}
+   if(mm=/^Ripple (\d+)$/.exec(l)){extra.ripple=Number(mm[1]);return false;}
    if(mm=new RegExp('^Splice onto (Arcane|instant or sorcery) '+COST+'$').exec(l)){extra.splice={onto:mm[1],cost:mm[2]};return false;}// 2026-12-24
-   if(mm=new RegExp('^Escalate '+COST+'$').exec(l)){extra.escalate=mm[1];return false;}// 2026-12-24: paid per mode beyond the first
+   if(mm=new RegExp('^Escalate '+COST+'$').exec(l)){extra.escalate=mm[1];return false;}
+   if(/^Escalate[—-]Discard a card\.$/.test(l)){extra.escalate='{0}';extra.escalateDiscard=true;return false;}// 2026-12-24: paid per mode beyond the first
    if(mm=new RegExp('^Kicker '+COST+'$').exec(l)){extra.kicker=mm[1];return false;}
    // Chocobo Kick (2026-12-23): kicker paid by returning a land you control to hand (sacrifice-kicker flow, bounced instead).
-   if(/^Kicker[—-]Return a land you control to its owner['’]s hand\.$/.test(l)){extra.kicker='{0}';extra.optCost='sacrifice';extra.kickSacTypes=['land'];extra.kickBounce=true;return false;}
+   if(mm=/^Kicker[—-]Return an? (land|creature) you control to its owner['’]s hand\.$/.exec(l)){extra.kicker='{0}';extra.optCost='sacrifice';extra.kickSacTypes=[mm[1]];extra.kickBounce=true;return false;}
+   if(mm=/^Kicker[—-]Pay (\d+) life\.$/.exec(l)){extra.kicker='{0}';extra.optCost='life';extra.kickLife=Number(mm[1]);return false;}// Phyrexian Scuta (2026-12-24)
    if(mm=/^Teamwork (\d+)$/.exec(l)){extra.kicker='{0}';extra.teamwork=Number(mm[1]);extra.optCost='teamwork';return false;}
    if(mm=/^Kicker[—-](?:(\{[^}]+\}(?:\{[^}]+\})*), )?Sacrifice an? (artifact|creature|land|enchantment|[A-Z][a-z]+)(?: or (artifact|creature|land|enchantment|[A-Z][a-z]+))?\.$/.exec(l)){
     if(!mm[1]||SIMPLE_COST.test(mm[1])){
@@ -6813,6 +6817,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      extra.kickArrival={base:before.effects,unless:after.effects};return false;
     }
    }
+   // Desolation Angel (2026-12-24): "When CARDNAME enters, A. If it was kicked, B instead."
+   if(extra.kicker&&(mm=/^When CARDNAME enters(?: the battlefield)?, (.+?)\. If (?:it|CARDNAME) was kicked, (.+?) instead\.$/i.exec(l))){
+    const before=effects(mm[1]),after=effects(mm[2]);
+    if(before&&after&&!before.target&&!after.target){extra.kickArrival={base:[],unless:before.effects,kicked:after.effects};return false;}
+   }
    // Daniels, Temporal Agent: "{2}, Put this card from your graveyard on the bottom of your library: X" (2026-12-23)
    if(mm=new RegExp('^'+COST+', Put this card from your graveyard on the bottom of your library: (.+)$').exec(l)){
     const r=effects(mm[2]);
@@ -7311,7 +7320,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return {kind:'spell',instant:/^(?:(?:Kindred|Tribal|Snow) )*Instant\b/.test(type),modes,pick,target:null,effects:[],kw:kwU,...(modeCondition?{modeCondition}:dualModes?{dualModes}:{})};}
    if(extra.entwine)return manual('Rules text not automated yet','Entwine '+extra.entwine);
    // KICKER: "If this spell was kicked, <more>." or "…, it deals N damage instead."
-   const all2=plain.join(' '),conditional=/^(.+?) (If CARDNAME was kicked|If the gift wasn['’]t promised), (.+)$/.exec(all2);
+   const all2=plain.join(' ').replace(/\. If it was kicked, (it|CARDNAME) deals /,'. If CARDNAME was kicked, $1 deals '),conditional=/^(.+?) (If CARDNAME was kicked|If the gift wasn['’]t promised), (.+)$/.exec(all2);
    const originBonus=/^(.+?\.) (?:Then )?If CARDNAME (was cast from a graveyard|was cast from anywhere other than your hand|wasn['’]t cast from your hand), (also |instead )?(.+?)( instead)?\.$/i.exec(all2);
    if(originBonus){
     const [,first,condition,prefix,body,suffix]=originBonus,base=effects(first),replace=prefix?.trim().toLowerCase()==='instead'||!!suffix;
@@ -7505,7 +7514,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     }
     else if(r&&/^destroy that creature instead\.?$/.test(more)&&r.target?.startsWith?.('creature'))kicked=[{t:'destroy'}];
     else if(r&&(dm=/^create (two|three|four|five|\d+) of those tokens instead\.?$/i.exec(more))&&r.effects.length===1&&r.effects[0].t==='copyPermanent')kicked=[{...r.effects[0],n:num(dm[1])}];
-    else if(r&&(dm=/^(?:it|CARDNAME) deals (\d+) damage(?: to that creature)? instead\.?$/.exec(more)))kicked=r.effects.map(e=>e.t==='damage'?{...e,n:Number(dm[1])}:e);
+    else if(r&&(dm=/^(?:it|CARDNAME) deals (\d+) damage(?: to that creature| to each creature)? instead\.?$/.exec(more)))kicked=r.effects.map(e=>e.t==='damage'?{...e,n:Number(dm[1])}:e);
     else if(r&&r.target&&(dm=/^that creature (?:also )?(gains|gets) (.+?)( instead)?\.?$/.exec(more))){const k=effects('target creature '+dm[1]+' '+dm[2]);if(k&&(k.target===r.target||String(r.target).startsWith(k.target)))kicked=dm[3]?[...r.effects.filter(e=>!k.effects.some(q=>q.t===e.t)),...k.effects]:[...r.effects,...k.effects];}
     else{
      const k=r&&effects(more.replace(/^(?:it|CARDNAME) also deals /i,'CARDNAME deals ').replace(/^([A-Za-z]+(?: you control)?) also /,'$1 ').replace(/\banother target\b/i,'target'));
@@ -8248,6 +8257,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if((effect.t==='attachedEffect'||effect.attachmentFight)&&item.card.source===c.id&&effect.entry===c.entrySerial)effect.last=attachment(s,c);
   if(controller>=0)releaseHeld(s,c);if(zone==='graveyard'){if(profile.shuffleInstead)zone='shuffle-library';else if(profile.exileInstead||exileIfDies||wasCre&&s.players.some((x,p)=>p!==controller&&!x.eliminated&&x.exileOpponentDeathsTurn===s.turn)||c.counters?.finality>0||s.players[c.owner??controller]?.graveExileTurn===s.turn)zone='exile';}if(isCreature(c)&&zone==='graveyard'){const x=s.players[controller];if(x)x.creaturesDied=x.creaturesDied?.turn===s.turn?{turn:s.turn,n:x.creaturesDied.n+1}:{turn:s.turn,n:1};s.diedThisTurn=true;s.diedCount=s.diedCount?.turn===s.turn?{turn:s.turn,n:s.diedCount.n+1}:{turn:s.turn,n:1};}const x=s.players.find(x=>x.field.includes(c));if(!x)return;delete c.warpPending;delete c.timedBoosts;delete c.attachedSubtypes;delete c.monstrous;delete c.animation;delete c.artifactAnimated;delete c.powerUps;delete c.exhaustUsed;delete c.vehicleTurnActive;delete c.classLevel;delete c.caseSolved;delete c.roomDoors;delete c.topUses;delete c.freeCastUsedTurn;delete c.graveGrantUsedTurn;delete c.attackedTurn;delete c.attacksInTurn;delete c.crimeTriggerTurn;delete c.discoverTriggerTurn;x.leftTurn=s.turn;if(!isLand(c))s.nonlandLeftTurn=s.turn;x.field.splice(x.field.indexOf(c),1);s.attackers=s.attackers.filter(id=>id!==c.id);const dies=zone==='graveyard'&&profile.dies,ctl=s.players.indexOf(x);const back=zone==='graveyard'&&!c.token&&isCreature(c)?(has(c,'undying')&&!(c.counters?.['+1/+1']>0)?'+1/+1':has(c,'persist')&&!(c.counters?.['-1/-1']>0)?'-1/-1':null):null;delete c.impendingCast;delete c.devotionInactive;delete c.abilitiesLost;delete c.returnAbilityLoss;resetPrototype(c);revealDeparture(s,c);if(!c.token){Object.assign(c,{damage:0,boost:0,tboost:0,tempKw:[],deathtouched:false,tapped:false,counters:{},sp:0,sq:0,skw:[],attachedTo:null,xPaid:0,face:0,crewed:false,renowned:false,chosenType:null,isChosen:false,chosenColor:null,notCreature:false,prepared:false});const toCmd=c.isCommander&&!keepExiled&&['graveyard','exile','library','shuffle-library'].includes(zone);const owner=s.players[c.owner??ctl];if(!toCmd&&zone==='shuffle-library')shuffleInstead(s,owner,c);else if(!toCmd&&zone==='graveyard')placeInGraveyard(s,owner,[c],false,graveBatch);else owner[toCmd?'commandZone':zone].push(c);if(toCmd)log(s,c.name+' returns to the command zone.');}if(back){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.counters={[back]:1};c.sick=true;o.field.push(c);log(s,c.name+' returns with a '+back+' counter ('+(back==='+1/+1'?'undying':'persist')+').');entered(s,s.players.indexOf(o),c);}}
   if(leave)queueRulesTrigger(s,ctl,c,withDepartingCounters(leave,lastCounters));
+  if(zone==='graveyard'){if(s.permGrave?.turn!==s.turn)s.permGrave={turn:s.turn,n:0};s.permGrave.n++;}// gravestorm count (2026-12-24)
   if(zone==='graveyard'&&wasCre){
    // RECOVER (2026-12-24): a creature put into your graveyard from the battlefield wakes recover cards there.
    {const owner=s.players[c.owner??ctl];if(owner&&owner.graveyard.includes(c))for(const g of owner.graveyard)if(g!==c&&support(g).recover)
@@ -9068,7 +9078,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(opts?.alt==='flexPay')return support(c).flexPay?.life||0;
   const prof=support(c);
   return (opts?.extra==='pay-life'?prof.discardOrLife||0:0)+(prof.extraLife===XMARK?Math.max(0,Number(opts?.x)||0):prof.extraLife||0)+
-   (GRAVE_CAST_GRANTS[opts?.grave]?.life||0)+(nativeGraveCost(c,opts)?.life||0)+(prof.flashbackLife&&(opts?.flashback||opts?.grave==='flashback')?prof.flashbackLife:0);
+   (GRAVE_CAST_GRANTS[opts?.grave]?.life||0)+(nativeGraveCost(c,opts)?.life||0)+(prof.flashbackLife&&(opts?.flashback||opts?.grave==='flashback')?prof.flashbackLife:0)+(opts?.kicked&&prof.kickLife||0);
  }
  function wardLife(s,p,target){
   return [...new Set([].concat(target||[]))].map(id=>onField(s,id)).filter(c=>c&&!s.players[p].field.includes(c))
@@ -10307,6 +10317,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const buybackCost=opts?.buyback&&prof.buybackCost&&!opts?.flashback&&!['flashback','granted-flashback'].includes(opts?.grave)?prof.buybackCost:null;
   const buybackPicks=!buybackCost?[]:buybackCost.life?[]:buybackCost.sac?x.field.filter(f=>isLand(f)&&(buybackCost.sac==='land'||subtype(f,buybackCost.sac))).sort((a,b)=>Number(b.tapped)-Number(a.tapped)).slice(0,buybackCost.n):
    (opts.buybackPick?x.hand.filter(h=>opts.buybackPick.includes(h.id)&&h!==c):x.hand.filter(h=>h!==c).sort((a,b)=>Number(isLand(b))-Number(isLand(a))||(a.cmc||0)-(b.cmc||0))).slice(0,buybackCost.discard);
+  const escalateDiscards=prof.escalateDiscard?Math.max(0,modeList(opts?.mode).length-1):0;
+  const escalatePicks=escalateDiscards?(opts.escalatePick?x.hand.filter(h=>opts.escalatePick.includes(h.id)&&h!==c):x.hand.filter(h=>h!==c&&!buybackPicks.includes(h)).sort((a,b)=>Number(isLand(b))-Number(isLand(a))||(a.cmc||0)-(b.cmc||0))).slice(0,escalateDiscards):[];
+  if(escalatePicks.length<escalateDiscards)throw Error('Discard a card for each mode beyond the first.');
   if(buybackCost&&(buybackCost.life?x.life<buybackCost.life:buybackPicks.length<(buybackCost.n||buybackCost.discard)))throw Error('You can’t pay the buyback cost.');
   const needsSac=opts?.kicked&&['bargain','sacrifice'].includes(prof.optCost);
   const choices=needsSac?kickerChoices(s,p,c):[],chosenId=opts?.kickSac||opts?.bargain;
@@ -10399,6 +10412,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(casualty){sacrificePermanent(s,casualty);log(s,casualty.name+' is sacrificed (Casualty).');}
   if(evidence)exileEvidence(s,p,evidence);
   if(blightVictim)addCounters(s,blightVictim,{'-1/-1':prof.blightN});
+  if(escalatePicks.length)doDiscard(s,p,escalatePicks.map(h=>h.id));
   if(buybackCost){if(buybackCost.life){loseLife(s,x,buybackCost.life);log(s,(p?who(s,p)+' pays ':'You pay ')+buybackCost.life+' life (buyback).');}
    else if(buybackCost.sac)for(const f of buybackPicks){sacrificePermanent(s,f);log(s,f.name+' is sacrificed (buyback).');}
    else doDiscard(s,p,buybackPicks.map(h=>h.id));}
@@ -10493,6 +10507,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(original&&prof.infusionCopy)queueRulesTrigger(s,p,c,{text:'Copy this spell if you gained life this turn.',cond:{kind:'gainedLife',n:1},effects:[{t:'copySpell',spell:clone(original)}]});
   const instantOrSorcery=castMatches('instant-sorcery',c,kicked);
   const stormInstances=(has(c,'storm')?1:0)+(instantOrSorcery?hooksOf(x,'grantStorm').length+(x.emblems||[]).filter(e=>e.storm).length:0);
+  // GRAVESTORM (2026-12-24): a copy for each permanent put into a graveyard from the battlefield this turn.
+  {const n=s.permGrave?.turn===s.turn?s.permGrave.n:0;if(n&&original&&has(c,'gravestorm'))queueRulesTrigger(s,p,c,{text:'Gravestorm',effects:[{t:'copySpell',spell:clone(original),count:n}]});}
   if(s.spellsThisTurn>1&&original)for(let i=0;i<stormInstances;i++)
    queueRulesTrigger(s,p,c,{text:'Storm',effects:[{t:'copySpell',spell:clone(original),count:s.spellsThisTurn-1}]});
   for(const f of x.field)for(let i=0;i<(support(f).extort||0);i++)
@@ -10547,6 +10563,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(castMatches('instant-sorcery',c,kicked))for(const {f,h} of hooksOf(x,'opus'))
    queueRulesTrigger(s,p,f,{...(manaSpent>=5?h.increased:h.normal),text:h.text});
   for(const r of prof.selfCast||[])if(!r.kicked||kicked)queueRulesTrigger(s,p,c,r);
+  // RIPPLE N (2026-12-24): reveal the top N; cast any with the same name for free; the rest go to the bottom.
+  if(prof.ripple)queueRulesTrigger(s,p,c,{text:'Ripple '+prof.ripple,effects:[{t:'ripple',n:prof.ripple,name:c.name}]});
   const cascadeInstances=(prof.cascade||0)+(instantOrSorcery&&fromHand?hooksOf(x,'grantHandCascade').length:0);
   if(cascadeInstances&&original){
    const cap=stackManaValue(original)-1;
@@ -11371,7 +11389,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function finishCastOffer(s,p,L,cast){
   const x=s.players[p],ids=new Set(L.skipped);
   if(!cast){
-   if(L.kindName==='cascade')ids.add(L.card);
+   if(L.kindName==='cascade'||L.kindName==='ripple')ids.add(L.card);
    if(['paradigm','cipher'].includes(L.kindName))x.exile=x.exile.filter(c=>c.id!==L.card);
    if(['discover','first-nonland','madness'].includes(L.kindName)){
     const i=x.exile.findIndex(c=>c.id===L.card);
@@ -14189,6 +14207,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const view={id:sp.id,name:sp.name,source:sp.id,abilityProfile:{kind:'spell',target:sp.tk,effects:sp.effects}},ok=!sp.tk||legalTarget(s,p,view,sp.tk,sp.target);
     log(s,sp.name+(ok?' (spliced) takes effect.':' (spliced) has no legal target.'));
     apply(s,p,source,[...(ok?sp.effects:[]),...next,...list.slice(i+1)],ok&&sp.tk?ok:sp.target);return;}
+   if(e.t==='ripple'){const x=s.players[p],top=x.library.splice(0,e.n),same=top.filter(c=>c.name===e.name),rest=top.filter(c=>c.name!==e.name);
+    log(s,(p?who(s,p)+' reveals ':'You reveal ')+(top.map(c=>c.name).join(', ')||'nothing')+' (ripple).');x.library.push(...rest);x.exile.push(...same);
+    apply(s,p,source,[...same.map(c=>({t:'revealCast',kind:'ripple',card:c.id,costOverride:''})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='champion'){const me=onField(s,source.id),x=s.players[p];if(!me||!x.field.includes(me))continue;
     const cands=x.field.filter(f=>f!==me&&(e.types.includes('creature')?isCreature(f):e.types.some(k=>subtype(f,k))));
     if(!cands.length){sacrificePermanent(s,me);log(s,me.name+' is sacrificed (nothing to champion).');continue;}
@@ -15089,7 +15110,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(lifecycle.kickCopyArrival)queueRulesTrigger(s,p,c,{text:lifecycle.kickCopyArrival.text,
   effects:[{t:'copyNextSpell',spellKind:'instant-sorcery',max:lifecycle.kickCopyArrival.max,n:c.wasKicked?2:1}]});
  if(lifecycle.kickArrival)queueRulesTrigger(s,p,c,{text:'Enters the battlefield.',
-  effects:[...lifecycle.kickArrival.base,...(c.wasKicked?[]:lifecycle.kickArrival.unless)]});
+  effects:[...lifecycle.kickArrival.base,...(c.wasKicked?lifecycle.kickArrival.kicked||[]:lifecycle.kickArrival.unless)]});
  if(support(c).station&&support(c).station.creatureAt!=null)c.sick=true;
  if(!isLand(c)){
   const x=s.players[p];x.nonlandEntries=x.nonlandEntryTurn===s.turn?(x.nonlandEntries||0)+1:1;x.nonlandEntryTurn=s.turn;
@@ -16906,7 +16927,7 @@ s.thatPlayer=dp;if(s.result)break;
    for(const g of p.field){const pr=support(g).prepare;if(!g.prepared||!pr)continue;const view={id:g.id+'-pv',name:pr.advName,type_line:g.card_faces?.[1]?.type_line||'',mana_cost:pr.advCost,abilityProfile:pr};if(!canCastNow(s,1,view))continue;const plan=botPlan(s,view,true);if(plan===false||!payment(p,costFor(s,1,view,plan)))continue;cast(s,1,g.id,plan,null,{prepared:true});return true;}
    for(const late of [false,true])for(const c of order){const prof=support(c);
     // Modal: the first mode with a plan. Kicker: kicked when there's mana for it.
-    const combos=!prof.modes?[null]:prof.modeCondition||prof.dualModes||prof.escalate?distinctModeChoices(s,1,c):prof.teamworkModes||prof.blightModes?[0,1,[0,1]]:prof.repeat?repeatModes(s,1,c,prof):(prof.pick||[1,1])[0]===2?prof.modes.flatMap((a,i)=>prof.modes.map((b,j)=>j>i?[i,j]:null)).filter(x=>x&&modesOk(prof,x)):prof.modes.map((m,i)=>(prof.pick||[1,1])[0]===1&&(prof.pick||[1,1])[1]===1?i:[i]);
+    const combos=!prof.modes?[null]:prof.modeCondition||prof.dualModes||prof.escalate&&!prof.escalateDiscard?distinctModeChoices(s,1,c):prof.teamworkModes||prof.blightModes?[0,1,[0,1]]:prof.repeat?repeatModes(s,1,c,prof):(prof.pick||[1,1])[0]===2?prof.modes.flatMap((a,i)=>prof.modes.map((b,j)=>j>i?[i,j]:null)).filter(x=>x&&modesOk(prof,x)):prof.modes.map((m,i)=>(prof.pick||[1,1])[0]===1&&(prof.pick||[1,1])[1]===1?i:[i]);
     if(prof.entwine)combos.unshift(prof.modes.map((_,i)=>i));
     const helpers=c.__grave==='harmonize'?[null,...harmonizeChoices(s,1).map(f=>f.id)]:[null];
     const bx=prof.x?Math.max(...helpers.map(harmony=>maxX(s,1,c,null,{grave:c.__grave,harmony}))):0;if(prof.x&&bx<1&&c.plottedTurn==null)continue;
