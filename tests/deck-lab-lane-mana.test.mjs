@@ -420,4 +420,43 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  const u=table(),w=u.players[1];const waste=put(u,1,{name:'Barren',type_line:'Land',mana_cost:'',oracle_text:''});put(u,0,er,'field',{attachedTo:waste.id});
  toUpkeep(u,1);assert(w.field.includes(waste));assert.equal(w.life,19);
 }
+// --- Batch 12 (Standard) ---
+const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let k=0;k<40&&s.phase!=='main2';k++){if(s.pending?.mode==='offer'||s.pending?.mode==='payOffer')break;if(s.phase==='block')E.block(s,1,{});else both(s);}};
+// Bark of Doran: toughness damage only while toughness is greater than power.
+{
+ const s=table();const w=put(s,0,creature('Wall Thing','{1}',1,3,'','Creature — Spirit'));
+ put(s,0,gear('Bark of Doran',"Equipped creature gets +0/+1.\nAs long as equipped creature's toughness is greater than its power, it assigns combat damage equal to its toughness rather than its power."),'field',{attachedTo:w.id});
+ fight(s,[w.id]);assert.equal(s.players[1].life,16);
+}
+// Saw: on attack, sacrifice another permanent (not the equipped creature) to draw.
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));const f=put(s,0,forest);
+ const saw=put(s,0,gear('Saw','Equipped creature gets +2/+0.\nWhenever equipped creature attacks, you may sacrifice a permanent other than that creature or CARDNAME. If you do, draw a card.'),'field',{attachedTo:a.id});
+ const hand=x.hand.length;fight(s,[a.id]);assert.equal(s.pending?.mode,'offer');assert.deepEqual(s.pending.ids,[f.id]);
+ E.lookDone(s,0,[f.id]);assert(!x.field.includes(f));assert.equal(x.hand.length,hand+1);assert(x.field.includes(saw));
+}
+// Magitek Scythe: the named entry trigger attaches it and grants first strike.
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));for(let i=0;i<4;i++)put(s,0,forest);
+ const sc=put(s,0,{name:'Magitek Scythe',type_line:'Artifact — Equipment',mana_cost:'{4}',oracle_text:'A Test of Your Reflexes! — When this Equipment enters, you may attach it to target creature you control. If you do, that creature gains first strike until end of turn and must be blocked this turn if able.\nEquipped creature gets +2/+1.\nEquip {2}'},'hand');
+ E.cast(s,0,sc.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,a.id);else both(s);}
+ assert.equal(sc.attachedTo,a.id);assert(E.has(a,'first strike'));assert.equal(E.pw(a),4);
+}
+// Lavaleaper doubles basic land mana only; Zhao turns nonbasic lands into Mountains once it has a conqueror counter.
+{
+ const s=table(),x=s.players[0];put(s,1,creature('Lavaleaper','{3}{R}',4,4,'All creatures have haste.\nWhenever a player taps a basic land for mana, that player adds one mana of any type that land produced.','Creature — Elemental'));
+ put(s,0,forest);E.check(s);assert(E.payment(x,'{G}{G}'));
+ const t=table(),z=t.players[0];put(t,0,{name:'Grove',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {G}.'});
+ const zh=put(t,1,creature('Zhao, the Moon Slayer','{1}{R}',2,2,'Menace\nNonbasic lands enter tapped.\n{7}: Put a conqueror counter on CARDNAME.\nAs long as CARDNAME has a conqueror counter on CARDNAME, nonbasic lands are Mountains.','Legendary Creature — Human Soldier'));
+ E.check(t);assert(E.payment(z,'{G}'));zh.counters={conqueror:1};E.check(t);assert(!E.payment(z,'{G}'));assert(E.payment(z,'{R}'));
+}
+// Glowcap Lantern: the equipped creature explores when it attacks. Infinite Coursework unprepares and taps.
+{
+ const s=table();const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));s.players[0].library.unshift(E.clone(forest));
+ put(s,0,gear('Glowcap Lantern','Equipped creature has "You may look at the top card of your library any time" and "Whenever this creature attacks, it explores."'),'field',{attachedTo:a.id});
+ const hand=s.players[0].hand.length;fight(s,[a.id]);assert.equal(s.players[0].hand.length,hand+1);
+ const t=table();const b=put(t,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'),'field',{prepared:true});put(t,0,island);put(t,0,island);put(t,0,island);
+ const ic=put(t,0,{name:'Infinite Coursework',type_line:'Enchantment — Aura',mana_cost:'{2}{U}',oracle_text:"Enchant creature\nWhen this Aura enters, tap enchanted creature. It becomes unprepared.\nEnchanted creature loses all abilities and doesn't untap during its controller's untap step."},'hand');
+ E.cast(t,0,ic.id,b.id);while(t.stack.length)both(t);assert(b.tapped);assert(!b.prepared);
+}
 console.log('deck-lab lane mana ok');
