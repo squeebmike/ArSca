@@ -4695,4 +4695,13 @@ for(const delirium of [false,true]){
  for(let k=0;k<20&&!(s.phase==='main2'&&!s.stack.length&&!s.pending);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending?.mode==='effectChoice')E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
  assert.equal(s.players[1].life,17);assert.equal(room.roomDoors,3);
 }
+// Vivien Reid: -8 emblem gives creatures +2/+2, vigilance, trample and indestructible. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const viv=put(s,0,{name:'Vivien Reid',type_line:'Legendary Planeswalker — Vivien',mana_cost:'{3}{G}{G}',loyalty:'5',oracle_text:'+1: Look at the top four cards of your library. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\n−3: Destroy target artifact, enchantment, or creature with flying.\n−8: You get an emblem with "Creatures you control get +2/+2 and have vigilance, trample, and indestructible."'},'field',{counters:{loyalty:8}});
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,''));
+ E.activate(s,0,viv.id,2);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ E.check(s);assert.equal(E.pw(bear),4);
+ for(const k of ['vigilance','trample','indestructible'])assert.ok(E.has(bear,k),k);
+}
 console.log('deck-lab standard batch ok');

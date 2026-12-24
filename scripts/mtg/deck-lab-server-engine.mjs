@@ -1254,8 +1254,11 @@ export function createDeckLabServerEngine(){
   if(/^whenever a creature attacks this turn, it gains lifelink until end of turn$/i.test(t))return {e:{t:'attackingLifelink'}};
   if(/^prevent all damage that would be dealt to you and creatures you control this turn by creatures$/i.test(t))
    return {e:{t:'preventCreatureDamage'}};
-  if(m=/^you get an emblem with "creatures you control get \+(\d+)\/\+(\d+)\.?"$/i.exec(t))
-   return {e:{t:'emblem',rule:{power:Number(m[1]),toughness:Number(m[2])}}};
+  if(m=/^you get an emblem with "creatures you control get \+(\d+)\/\+(\d+)(?: and have (.+?))?\.?"$/i.exec(t)){
+   // Vivien Reid (2026-12-23): "... and have vigilance, trample, and indestructible."
+   const kw=m[3]?kwList(m[3]):[];
+   if(kw)return {e:{t:'emblem',rule:{power:Number(m[1]),toughness:Number(m[2]),...(kw.length?{kw,text:t.replace(/^you get an emblem with "|\.?"$/gi,'')}:{})}}};
+  }
   if(/^you get an emblem with "instant and sorcery spells you cast have storm\.?"$/i.test(t))
    return {e:{t:'emblem',rule:{storm:true}}};
   if(/^prevent all combat damage that would be dealt this turn$/i.test(t))return {e:{t:'fog'}};
@@ -8520,7 +8523,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const globalLords=s.players.flatMap(x=>x.field.flatMap(c=>(support(c).lords||[]).filter(L=>L.all||L.opponents).map(L=>[c,L])));
   for(const x of s.players){condCheck(x.field,x.graveyard);{const rites=x.field.map(f=>support(f).rite).filter(Boolean),rite=rites.includes(true);for(const c of x.field)c.rite=(rite||rites.includes('tokens')&&!!c.token||rites.some(r=>r.tribe&&subtype(c,r.tribe)))&&isCreature(c);}{const gm=x.field.flatMap(f=>(support(f).grantMana||[]).map(g=>({...g,from:f.id})));for(const c of x.field){const hit=gm.filter(g=>g.other&&g.from===c.id?false:g.type==='Permanent'?true:g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)),cols=hit.map(g=>g.col),two=hit.find(g=>g.n>1);if(cols.length)c.grantCols=cols;else delete c.grantCols;if(two&&!manaColorsRaw(c).length)c.grantUnits=Array.from({length:two.n},()=>[two.col]);else delete c.grantUnits;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
    const emblemPower=(x.emblems||[]).reduce((sum,e)=>sum+(e.power||0),0),emblemToughness=(x.emblems||[]).reduce((sum,e)=>sum+(e.toughness||0),0);
-   for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[])];
+   for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[]),...(creature?(x.emblems||[]).flatMap(e=>e.kw||[]):[])];
    for(const boost of c.attachmentBoosts||[]){p+=boost.p;q+=boost.q;}
    if(c.timedBoosts){
     c.timedBoosts=c.timedBoosts.filter(b=>b.combat?!['main1','main2','end','upkeep','draw','cleanup-priority'].includes(s.phase):
@@ -13825,7 +13828,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='emblem'){
     (s.players[p].emblems||=[]).push(e.rule);
     const rule=e.rule.storm?'Instant and sorcery spells you cast have storm.':
-     'Creatures you control get +'+e.rule.power+'/+'+e.rule.toughness+'.';
+     e.rule.text?e.rule.text.replace(/^c/,'C')+'.':'Creatures you control get +'+e.rule.power+'/+'+e.rule.toughness+'.';
     log(s,(p?who(s,p)+' gets':'You get')+' an emblem. '+rule);continue;
    }
    if(e.t==='preventCreatureDamage'){s.players[p].preventCreatureDamage=s.turn;continue;}
