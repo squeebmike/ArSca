@@ -23,6 +23,9 @@ export function createDeckLabServerEngine(){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
    if(ability)return {...ability,once:true,text};
   }
+  // (lane mana) Hall of Oracles: "Activate only as a sorcery and only if COND."
+  {const sb=/\. Activate only as a sorcery and only if ([^.]+)\.$/.exec(line);
+   if(sb){const cond=readCondition(sb[1]),ability=cond&&cond.kind!=='manual'&&abilityLine(line.slice(0,sb.index+1)+' Activate only as a sorcery.',onceMana,xParsed);if(ability&&!ability.cond)return {...ability,cond,text};}}
   // (lane mana) Essence Anchor: "Activate only during your turn and only if COND."
   {const both=/\. Activate only during your turn and only if ([^.]+)\.$/.exec(line);
    if(both){const cond=readCondition(both[1]),ability=cond&&abilityLine(line.slice(0,both.index+1)+' Activate only during your turn.',onceMana,xParsed);if(ability&&!ability.cond)return {...ability,cond,text};}}
@@ -99,9 +102,10 @@ export function createDeckLabServerEngine(){
   {const st=/^((?:\{[0-9WUBRGC]\})+), Remove X storage counters from CARDNAME: Add X mana in any combination of \{([WUBRGC])\} and\/or \{([WUBRGC])\}\.$/.exec(line);
    if(st)return {cost:st[1],tap:false,x:true,sorcery,cond:requirement||null,text,removeCounters:{kind:'storage',n:0,variable:true},target:null,effects:[{t:'addMana',units:[[st[2],st[3]]],n:XMARK}]};}
   // Hickory Woodlot: "{T}, Remove a depletion counter from CARDNAME: Add {G}{G}. If there are no depletion counters on CARDNAME, sacrifice it." (lane mana)
-  {const dp=/^\{T\}, Remove a (depletion) counter from CARDNAME: Add ((?:\{[WUBRGC]\})+)\. If there are no depletion counters on CARDNAME, sacrifice it\.$/.exec(line);
+  // (lane mana) Gemstone Mine: mining counters and one mana of any color.
+  {const dp=/^\{T\}, Remove an? (depletion|mining) counter from CARDNAME: Add ((?:\{[WUBRGC]\})+|one mana of any color)\. If there are no \1 counters on CARDNAME, sacrifice it\.$/.exec(line);
    if(dp)return {cost:'',tap:true,sorcery,cond:requirement||null,text,removeCounters:{kind:dp[1],n:1},target:null,
-    effects:[...[...dp[2].matchAll(/\{(.)\}/g)].map(m=>({t:'addMana',units:[[m[1]]]})),{t:'sacSelf',noCounters:dp[1]}]};}
+    effects:[...(dp[2]==='one mana of any color'?[{t:'addMana',units:[[...ANY_COLOR]]}]:[...dp[2].matchAll(/\{(.)\}/g)].map(m=>({t:'addMana',units:[[m[1]]]}))),{t:'sacSelf',noCounters:dp[1]}]};}
   // Blue Mana Battery: "{T}, Remove any number of charge counters from CARDNAME: Add {U}, then add an additional {U} for each charge counter removed this way." (lane mana)
   {const bt=/^\{T\}, Remove any number of charge counters from CARDNAME: Add \{([WUBRGC])\}, then add an additional \{\1\} for each charge counter removed this way\.$/.exec(line);
    if(bt)return {cost:'',tap:true,x:true,sorcery,cond:requirement||null,text,removeCounters:{kind:'charge',n:0,variable:true},target:null,
@@ -235,7 +239,10 @@ export function createDeckLabServerEngine(){
   {const two=/^\{T\}: Add ((?:\{[WUBRGC]\}){2}|two mana in any combination of colors|two mana of any one color)\. Spend this mana only to cast (.+)\.$/.exec(line);
    if(two){const only=spendTwoKind(two[2]);if(only){const sym=[...two[1].matchAll(/\{([WUBRGC])\}/g)].map(x=>x[1]);
     const units=sym.length?sym.map(k=>[k]):[[...ANY_COLOR],[...ANY_COLOR]];return {cols:sym.length?[...new Set(sym)]:ANY_COLOR,only,units,oneColor:/any one color/.test(two[1])};}}}
-  const tribal=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast an? ([A-Z][\w'-]+) spell( or (?:to )?activate an ability of an? \2 source)?\.$/.exec(line);
+  const tribal=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast an? ([A-Z][\w'-]+) spell( or (?:to )?activate an ability of an? \2(?: source)?)?\.$/.exec(line);
+  // (lane mana) Base Camp: "… a Cleric, Rogue, Warrior, or Wizard spell or to activate an ability of a Cleric, Rogue, Warrior, or Wizard."
+  {const tl=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast an? ((?:[A-Z][\w'-]+, )+(?:or )?[A-Z][\w'-]+) spell or (?:to )?activate an ability of an? \2(?: source)?\.$/.exec(line);
+   if(tl)return {cols:tl[1]==='one mana of any color'?ANY_COLOR:[tl[1][1]],only:'typesrc:'+tl[2].replace(/,? or /,', ').split(', ').join('|')};}
   const anyCols=c=>c==='one mana of any color'?ANY_COLOR:[c[1]];
   // "… only to cast an artifact spell or (to) activate an ability." / "… an Equipment spell or activate an equip ability." (2026-12-16)
   const abil=/^\{T\}: Add (\{[WUBRGC]\}|one mana of any color)\. Spend this mana only to cast (an artifact spell or (?:to )?activate an ability|an Equipment spell or activate an equip ability)\.$/.exec(line);
@@ -258,7 +265,7 @@ export function createDeckLabServerEngine(){
    const m=/^(\w+) ([a-z -]+|\+1\/\+1|-1\/-1) counters?$/i.exec(part);
    if(!m||!(num(m[1])>0))return null;
    const kind=m[2].toLowerCase();
-   if(!COUNTER_KW.has(kind)&&!['+1/+1','-1/-1','stun','shield','finality','burden','charge','lore','unlock','spore','time','rally','age','ki','soul','level','quest','growth','storage','divinity','verse','gem','hour','bait','bore','conqueror','landmark','net','promotion','revival','wish','plan','page','flood','blight','loot','hone','stash','impostor','film','supply','invasion','fellowship','bloodstain','rev','point','incubation','dream','ingenuity','chorus','peace','skewer','nest','possession','fire','coin','oil'].includes(kind))return null;
+   if(!COUNTER_KW.has(kind)&&!['+1/+1','-1/-1','stun','shield','finality','burden','charge','brick','lore','unlock','spore','time','rally','age','ki','soul','level','quest','growth','storage','divinity','verse','gem','hour','bait','bore','conqueror','landmark','net','promotion','revival','wish','plan','page','flood','blight','loot','hone','stash','impostor','film','supply','invasion','fellowship','bloodstain','rev','point','incubation','dream','ingenuity','chorus','peace','skewer','nest','possession','fire','coin','oil'].includes(kind))return null;
    out[kind]=(out[kind]||0)+num(m[1]);
   }
   return out;
@@ -1415,6 +1422,9 @@ export function createDeckLabServerEngine(){
   // Tapping: "Tap target creature [an opponent controls]. [It doesn't untap during its controller's next untap step.]"
   if(m=/^tap target (creature|artifact or creature|permanent|nonland permanent)( an opponent controls| you don't control)?$/i.exec(t))return {e:{t:'tap'},target:m[2]?(m[1].toLowerCase()==='creature'?'creature-opp':'perm-opp:'+m[1].toLowerCase().replace(' permanent','').replace(' or ',',')):(m[1].toLowerCase()==='creature'?'creature':'perm:'+m[1].toLowerCase().replace(' permanent','').replace(' or ',','))};
   if(/^(?:it|that creature|that permanent) doesn['’]t untap during its controller['’]s next untap step$/i.test(t))return {e:{t:'freeze'}};
+  if(/^target creature doesn['’]t untap during its controller['’]s next untap step$/i.test(t))return {e:{t:'freeze'},target:'creature'};// (lane mana) Sleeper Dart
+  // (lane mana) Skyline Cascade, Kefnet's Monument: "target creature an opponent controls doesn't untap during its controller's next untap step".
+  if(/^target creature an opponent controls doesn['’]t untap during its controller['’]s next untap step$/i.test(t))return {e:{t:'freeze'},target:'creature-opp'};
   if(m=/^put (a|an|one|two|\d+) \+1\/\+1 counters? on each (?:other )?creature you control$/i.exec(t))return {e:{t:'countersAll',n:num(m[1]),other:/other/i.test(t)}};
   if(m=/^you draw (a|one|two|three|four|five|\d+) cards? and (?:you )?lose (\d+) life$/i.exec(t))return {e:{t:'drawLose',n:num(m[1]),life:Number(m[2])}};
   if(m=/^(target|each) (player|opponent) discards (a|one|two|three|four|\d+) cards?$/i.exec(t)){
@@ -6102,6 +6112,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/creature\. It['’]s still a land\. It can['’]t be blocked this turn\./g,"creature with unblockable. It's still a land.");
   // (lane mana) Tomb of the Spirit Dragon: "You gain 1 life for each colorless creature you control."
   text=text.replace(/: You gain 1 life for each colorless creature you control\./g,': You gain X life, where X is the number of colorless creatures you control.');
+  // (lane mana) Obelisk of Undoing, Despotic Scepter: the engine reads "you own" as "you control".
+  text=text.replace(/target permanent you both own and control to your hand\./g,"target permanent you control to its owner's hand.").replace(/^\{T\}: Destroy target permanent you own\./m,'{T}: Destroy target permanent you control.');
   // (lane mana) Geistcatcher's Rig: "you may have it deal N damage".
   text=text.replace(/^When CARDNAME enters, you may have it deal (\d+) damage to /m,'When CARDNAME enters, you may have CARDNAME deal $1 damage to ');
   // (lane mana) Shrines: "At the beginning of your upkeep and whenever you cast a COLOR spell, X" is two triggers.
@@ -7135,6 +7147,8 @@ export function createDeckLabServerEngine(){
    if(mm=/^Creature spells you cast with power (\d+) or greater cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'creature',pow:Number(mm[1]),n:Number(mm[2])};return false;}
    if(mm=/^Aura and Equipment spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'aura-equip',n:Number(mm[1])};return false;}
    if(mm=/^(?!(?:White|Blue|Black|Red|Green|Colorless|Multicolored|Instant|Sorcery|Creature|Noncreature|Artifact|Enchantment|Legendary|Historic) )([A-Z][a-z]+) spells(?: and ([A-Z][a-z]+) spells)? you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'any',words:[mm[1],mm[2]].filter(Boolean),n:Number(mm[3])};return false;}
+   // (lane mana) Eye of Ugin: "Colorless Eldrazi spells you cast cost {2} less to cast."
+   if(mm=/^Colorless ([A-Z][a-z]+) spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'any',subtypes:[mm[1]],colorless:true,n:Number(mm[2])};return false;}
    // (lane mana) Oketra's Monument and friends: colored creature spells.
    if(mm=/^(White|Blue|Black|Red|Green) creature spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'creature',color:{White:'W',Blue:'U',Black:'B',Red:'R',Green:'G'}[mm[1]],n:Number(mm[2])};return false;}
    if(mm=/^(White|Blue|Black|Red|Green) spells you cast cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={color:{White:'W',Blue:'U',Black:'B',Red:'R',Green:'G'}[mm[1]],n:Number(mm[2])};return false;}
@@ -10318,6 +10332,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.first&&(r.kind==='creature'?x.creatureCastTurn===s.turn:x.isCastTurn===s.turn&&x.isCasts>0)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
     r.when&&(s.active===seat)!==(r.when==='your turn'))continue;
    if(r.firstFlyer&&(s.active!==p||x.flyerCastTurn===s.turn||!(prof.kw||[]).includes('flying')||r.notSub&&subtype(c,r.notSub)))continue;
+   if(r.colorless&&cardColors(c).length)continue;
    if(r.subtypes&&(prof.isAdventure||prof.isPrep||c.faceDown||!r.subtypes.some(kind=>subtype(c,kind))))continue;
    if(r.words&&!r.words.some(w=>new RegExp('\\b'+w+'\\b').test(c.type_line||'')))continue;
    if(r.minMV!=null&&stackManaValue({card:c,x:paidX})<r.minMV)continue;
@@ -15973,7 +15988,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // Can this source's restricted mana pay for that card?
  function spendOk(src,card,casting=true){const k=String(src.__only??support(src).spendOnly??'').replace('-cavern',''),t=String(card?.type_line||'').split(' // ')[0];
   if(k==='exile')return casting&&!!card?.__fromExile;
-  if(/^(?:facedown|faceup|enchantment|door)(?:\|(?:facedown|faceup|enchantment|door))+$|^faceup$/.test(k))return k.split('|').some(w=>w==='facedown'?casting&&!!card?.faceDown:w==='faceup'?!!card?.__faceUp:w==='door'?!!card?.__door:casting&&!!card&&!card.faceDown&&/\bEnchantment\b/.test(t));if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(k.startsWith('abilities'))return !casting&&(k==='abilities'||!!card&&new RegExp('\\b'+k.slice(10)+'\\b').test(sourceTypes(card)));if(k==='artifact-ability')return !casting||/\bArtifact\b/.test(t);if(k==='multicolor')return casting&&!!card&&colorsOf(card).length>=2;if(k==='artifact-both')return casting?/\bArtifact\b/.test(t):!!card&&/\bArtifact\b/.test(sourceTypes(card));if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting)return String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).includes(k.slice(8));if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
+  if(/^(?:facedown|faceup|enchantment|door)(?:\|(?:facedown|faceup|enchantment|door))+$|^faceup$/.test(k))return k.split('|').some(w=>w==='facedown'?casting&&!!card?.faceDown:w==='faceup'?!!card?.__faceUp:w==='door'?!!card?.__door:casting&&!!card&&!card.faceDown&&/\bEnchantment\b/.test(t));if(k==='powerstone')return !casting||/\bArtifact\b/.test(t);if(k.startsWith('abilities'))return !casting&&(k==='abilities'||!!card&&new RegExp('\\b'+k.slice(10)+'\\b').test(sourceTypes(card)));if(k==='artifact-ability')return !casting||/\bArtifact\b/.test(t);if(k==='multicolor')return casting&&!!card&&colorsOf(card).length>=2;if(k==='artifact-both')return casting?/\bArtifact\b/.test(t):!!card&&/\bArtifact\b/.test(sourceTypes(card));if(!card)return false;if(k.startsWith('cardtype:'))return casting&&new RegExp('\\b(?:'+k.slice(9)+')\\b').test(t);if(k.startsWith('typesrc:')&&!casting){const words=String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/);return k.slice(8).split('|').some(w=>words.includes(w));}if(k.startsWith('type:')||k.startsWith('typesrc:'))return casting&&!support(card).isAdventure&&(has(card,'changeling')||String(sourceTypes(card).split('—')[1]||'').trim().split(/\s+/).some(w=>k.slice(k.indexOf(':')+1).split('|').includes(w)));if(k==='creature')return isCreature(card);if(k==='chosen')return !!src.chosenType&&/\bCreature\b/.test(t)&&subtype(card,src.chosenType);if(k==='artifact')return /\bArtifact\b/.test(t);if(k==='legendary')return /\bLegendary\b/.test(t);return false;}
  // Bloodline Bidding: the creature type with the most creature cards in your graveyard. (2026-12-23)
  function graveTribe(s,p){const n={};for(const c of s.players[p].graveyard)if(/\bCreature\b/.test(c.type_line||''))for(const t of (String(c.type_line).split(' // ')[0].split('—')[1]||'').trim().split(/\s+/).filter(Boolean))n[t]=(n[t]||0)+1;
   return Object.entries(n).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))[0]?.[0]||bestTribe(s,p,true);}
