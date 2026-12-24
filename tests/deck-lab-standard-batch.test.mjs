@@ -4652,4 +4652,15 @@ for(const delirium of [false,true]){
   assert.ok(s.players[0].field.includes(c));assert.equal(c.counters?.stun||0,stun);assert.equal(!!c.tapped,tapped);
  }
 }
+// Splinter, Radical Rat: a Ninja's triggered abilities trigger an additional time; others don't. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Splinter, Radical Rat','{1}{W}{B}',2,3,'If a triggered ability of a Ninja creature you control triggers, that ability triggers an additional time.\n{1}{U}: Target Ninja can\'t be blocked this turn.','Legendary Creature — Mutant Ninja Rat'));
+ const ninja=put(s,0,creature('Leaf Ninja','{0}',1,1,'When CARDNAME enters, you gain 1 life.','Creature — Human Ninja'),'hand');
+ E.cast(s,0,ninja.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.life,22);
+ const monk=put(s,0,creature('Plain Monk','{0}',1,1,'When CARDNAME enters, you gain 1 life.','Creature — Human Monk'),'hand');
+ E.cast(s,0,monk.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.life,23);
+}
 console.log('deck-lab standard batch ok');
