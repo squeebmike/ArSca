@@ -4676,6 +4676,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return hook({on:'anyPhase',phase:'upkeep',opponent:true,r:{target:null,text:line,effects:[{t:'handDamage',minus:m[1]!=null?Number(m[1]):null,from:m[2]!=null?Number(m[2]):null}]}});
   // (lane mana) Steel Golem, Grid Monitor.
   if(/^You can['’]t cast creature spells\.$/.test(line))return hook({on:'noCreatureCasts'});
+  // (lane mana) Dingus Egg: damage to the controller of the land that went to the graveyard.
+  if(m=/^Whenever a land is put into a graveyard from the battlefield, CARDNAME deals (\d+) damage to that land['’]s controller\.$/.exec(line))
+   return hook({on:'filteredDeparture',leave:false,noDie:false,batch:false,counter:false,thatController:true,spec:{parts:[{type:'land'}]},r:{effects:[{t:'damage',n:Number(m[1]),who:'that'}],target:null,text:line}});
   // (lane mana) Junk Golem: remove a +1/+1 counter, or sacrifice it.
   if(/^At the beginning of your upkeep, sacrifice CARDNAME unless you remove a \+1\/\+1 counter from it\.$/.test(line))return hook({on:'anyPhase',phase:'upkeep',own:true,r:{target:null,text:line,effects:[{t:'counterOrSac',counter:'+1/+1'}]}});
   // (lane mana) Narcolepsy: every upkeep, tap the enchanted creature if it's untapped.
@@ -5043,6 +5046,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // (lane mana) Zhao, the Moon Slayer.
   if(m=/^As long as CARDNAME has an? ([a-z]+) counter on (?:it|him|her|CARDNAME), nonbasic lands are Mountains\.$/.exec(line))return hook({on:'nonbasicMountains',counter:m[1]});
   if(/^Nonbasic lands don['’]t untap during their controllers['’] untap steps\.$/.test(line))return hook({on:'typeNoUntap',type:'*nonbasic'});
+  // (lane mana) Meekstone, Arena of the Ancients.
+  if(m=/^Creatures with power (\d+) or greater don['’]t untap during their controllers['’] untap steps\.$/.exec(line))return hook({on:'typeNoUntap',type:'*power',n:Number(m[1])});
+  if(/^Legendary creatures don['’]t untap during their controllers['’] untap steps\.$/.test(line))return hook({on:'typeNoUntap',type:'*legendCreature'});
   if(m=/^Whenever a land enters(?: the battlefield)?, CARDNAME deals (\d+) damage to that land['’]s controller\.$/.exec(line))return hook({on:'landEnterDamage',n:Number(m[1]),text:line});
   // Blanket of Night: "Each land is a Swamp in addition to its other land types." (lane mana)
   if(m=/^Each land is an? (Plains|Island|Swamp|Mountain|Forest) in addition to its other land types\.$/.exec(line))return hook({on:'allLandsAdd',type:m[1]});
@@ -5252,7 +5258,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Whenever CARDNAME becomes unattached from a permanent, sacrifice that permanent\.$/.test(line)){out.graftSac=true;return true;}
   if(/^CARDNAME is all colors\.$/.test(line)){out.allColorsSelf=true;return true;}
   // (lane mana) Stormrider Rig, Sai of the Shinobi: any creature you control.
-  if(/^Whenever a creature you control enters, you may attach (?:CARDNAME|this Equipment) to it\.$/.test(line))return hook({on:'compareArrival',test:'attachSelf',text:line});
+  if(/^Whenever a creature you control enters, (?:you may attach (?:CARDNAME|this Equipment) to it|attach (?:CARDNAME|this Equipment) to that creature)\.$/.test(line))return hook({on:'compareArrival',test:'attachSelf',text:line});
   // Quintessential Katana: "Whenever a Ninja you control enters, you may attach this Equipment to it."
   if(m=/^Whenever an? ([A-Z][a-z]+) you control enters, you may attach (?:CARDNAME|this Equipment) to it\.$/.exec(line))
    return hook({on:'compareArrival',test:'attachSelf',sub:m[1],text:line});
@@ -5410,6 +5416,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(m[1]);
    if(r&&!r.target)return hook({on:'oppSearch',r:{...r,text:line}});
   }
+  // (lane mana) The Endstone: "Whenever you play a land or cast a spell, X."
+  if(m=/^Whenever you play a land or cast a spell, (.+)$/.exec(line)){const r=effects(m[1]);if(r&&!r.target)return hook({on:'playedAny',r:{...r,text:line}});}
+  // (lane mana) The Endstone: "your life total becomes half your starting life total, rounded up."
+  if(m=/^At the beginning of your end step, your life total becomes half your starting life total, rounded up\.$/.exec(line))return hook({on:'anyPhase',phase:'end',own:true,r:{target:null,text:line,effects:[{t:'halfStartLife'}]}});
   if(m=/^Whenever you play a land or cast a spell from anywhere other than your hand, (.+)$/.exec(line)){
    const r=effects(m[1]);
    if(r)return hook({on:'playedOutsideHand',r:{...r,text:line}});
@@ -5999,6 +6009,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^(Equipped creature has )"You may look at the top card of your library any time" and "/gm,'$1"');
   // Mimic / Dire Mimic: "becomes a Shapeshifter artifact creature with base power and toughness 3/3". (lane mana)
   text=text.replace(/CARDNAME becomes an? ([A-Z][a-z]+) artifact creature with base power and toughness (\d+)\/(\d+) until end of turn\./g,'CARDNAME becomes a $2/$3 $1 artifact creature until end of turn.');
+  // (lane mana) Geistcatcher's Rig: "you may have it deal N damage".
+  text=text.replace(/^When CARDNAME enters, you may have it deal (\d+) damage to /m,'When CARDNAME enters, you may have CARDNAME deal $1 damage to ');
   // (lane mana) Shrines: "At the beginning of your upkeep and whenever you cast a COLOR spell, X" is two triggers.
   text=text.replace(/^At the beginning of your upkeep and whenever you cast an? (white|blue|black|red|green) spell, (put a charge counter on CARDNAME\.)$/m,'At the beginning of your upkeep, $2\nWhenever you cast a $1 spell, $2');
   // Cavernous Maw: "It's still a Cave land." (lane mana)
@@ -6816,6 +6828,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^Improvise$/.test(l)){extra.improvise=true;return false;}
    // (lane mana) Everflowing Chalice.
    if(/^\{T\}: Add \{C\} for each charge counter on CARDNAME\.$/.test(l)){extra.variableMana={kind:'chargeC'};return false;}
+   if(/^\{T\}: Choose a color\. Add one mana of that color for each charge counter on CARDNAME\.$/.test(l)){extra.variableMana={kind:'charge'};extra.oneColor=true;extra.abilities.push({cost:'',tap:true,text:l,target:null,effects:[{t:'addCount',sourceCharge:true}]});return false;}
    if(/^\{T\}: Add X mana of any one color, where X is the number of charge counters on CARDNAME\.$/.test(l)){
     extra.variableMana={kind:'charge'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,target:null,effects:[{t:'addCount',sourceCharge:true}]});return false;
@@ -7503,6 +7516,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(m=/^\{T\}: Add one mana of any color\. CARDNAME deals (\d+) damage to you\.$/.exec(line)){for(const k of ANY_COLOR)colors.add(k);pain=[...ANY_COLOR];painN=Number(m[1]);painAny=true;continue;}
     if(m=/^\{T\}: Add (\{[WUBRG]\}) or (\{[WUBRG]\})\. CARDNAME doesn['’]t untap during your next untap step\.$/.exec(line)){colors.add(m[1][1]);colors.add(m[2][1]);sticky=true;continue;}
     if(/^As CARDNAME enters(?: the battlefield)?, choose a creature type\.$/.test(line)){chooseT=true;continue;}
+    // (lane mana) Multiversal Passage: the chosen basic type, modelled as its color; pay 2 life or it enters tapped.
+    if(/^As CARDNAME enters, choose a basic land type\. Then you may pay 2 life\. If you don['’]t, it enters tapped\.$/.test(line)){chooseC=true;shock=true;colors.add('*color');out.chosenBasic=true;continue;}
+    if(out.chosenBasic&&/^CARDNAME is the chosen type\.$/.test(line))continue;
     if(m=/^(CARDNAME enters(?: the battlefield)? tapped\. )?As (?:CARDNAME|it) enters(?: the battlefield)?, choose a color\.$/.exec(line)){chooseC=true;if(m[1])tapped=true;continue;}
     if(!filt&&(m=/^\{(\d)\}, \{T\}: Add one mana of any color\.$/.exec(line))){filt={n:'{'+m[1]+'}',units:[[...ANY_COLOR]]};continue;}
     // Baxter Building: "{4}, {T}: Add four mana in any combination of colors." (2026-12-23)
@@ -7651,6 +7667,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(/^CARDNAME can['’]t attack or block\.$/.test(line)){kw.push('cant-attack','cant-block');continue;}
     if(/^CARDNAME can['’]t block and can['’]t be blocked\.$/.test(line)){kw.push('cant-block','unblockable');continue;}
     if(/^CARDNAME can['’]t block\.$/.test(line)){kw.push('cant-block');continue;}
+    if(/^CARDNAME blocks each combat if able\.$/.test(line)){kw.push('must-block');continue;}// (lane mana) Razorgrass Screen
     if(/^CARDNAME can['’]t have counters put on it\.$/.test(line)){kw.push('cant-put-counters');continue;}// (lane mana) Tatterkite
     // Foggy Swamp Spirit Keeper's tokens (2026-12-24): "can't block or be blocked by non-Spirit creatures".
     if((m=/^CARDNAME can['’]t block or be blocked by (.+?)\.$/.exec(line))&&blockingKeyword("can't be blocked by "+m[1])){const rule=blockingKeyword("can't be blocked by "+m[1]);kw.push(rule,'cant-block-filter:'+rule.slice(13));continue;}
@@ -7860,7 +7877,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      // Other triggered lines on Auras/Equipment: keep them only when they become plain hooks (2026-12-15).
      if(!granted&&/^(?:[A-Z][\w ]+ — )?(?:Whenever|At the beginning)/.test(line)){const probe={hooks:[...(attachmentRules.hooks||[])]};if(permanentLine(line,probe)&&Object.keys(probe).every(k=>k==='hooks')&&probe.hooks.length>(attachmentRules.hooks||[]).length){attachmentRules.hooks=probe.hooks;continue;}
       // Glistening Oil / Ring of Valkas: "At the beginning of your upkeep, put a counter on enchanted/equipped creature." (lane mana)
-      const atProbe={at:attachmentRules.at};if(/(?:enchanted|equipped) creature/.test(line)&&permanentLine(line,atProbe)&&Object.keys(atProbe).every(k=>k==='at')&&atProbe.at!==attachmentRules.at){attachmentRules.at=atProbe.at;continue;}}
+      const atProbe={at:attachmentRules.at};if((/(?:enchanted|equipped) creature/.test(line)||/^At the beginning of the end step, return CARDNAME to its owner['’]s hand\.$/.test(line))&&permanentLine(line,atProbe)&&Object.keys(atProbe).every(k=>k==='at')&&atProbe.at!==attachmentRules.at){attachmentRules.at=atProbe.at;continue;}}
      if(!granted&&/^If a triggered ability of equipped creature triggers, that ability triggers an additional time\.$/.test(line)){attachmentRules.trigDouble={src:'equipped'};continue;}
      // (lane mana) Goblin Caves: a lord on the Aura, checked against the enchanted land.
      if(!granted&&/^As long as enchanted land is a basic /.test(line)){const lo={lords:[]};if(permanentLine(line,lo)&&lo.lords.length){(attachmentRules.lords||=[]).push(...lo.lords);continue;}}
@@ -8995,7 +9012,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     !(h.batch&&s.stack.some(it=>it.ability&&it.card?.source===f.id&&it.card.oracle_text===h.r.text.replace(/CARDNAME/g,f.name)))){
    const counters=Object.values(lastCounters).reduce((sum,n)=>sum+n,0);
    const r=withDepartingCounters(h.counter?bindEvent(h.r,c,counters,null):h.r,lastCounters);
-   queueOnceTrigger(s,p,f,r);
+   queueOnceTrigger(s,p,f,h.thatController?{...r,thatPlayer:controller}:r);
   }
   if(zone==='graveyard')for(const {p,f,r} of deathWatch)queueRulesTrigger(s,p,f,r);
   if(zone==='graveyard'&&profile.modular!=null)(s.tapTriggers||=[]).push({p:ctl,source:{id:c.id,name:c.name},r:{text:'Modular',target:permanentTarget('artifact creature'),optional:true,effects:[{t:'counters',n:modular}]}});
@@ -9674,6 +9691,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));if(b.proChosen&&a.chosenColor)h.skw.push('pro:'+a.chosenColor);if(b.landType&&isLand(h))h.basicAs=b.landType;if(b.condBonus)for(const cb of b.condBonus)if(meetsCondition(s,s.players.indexOf(x),a,cb.cond)){h.sp+=cb.p;h.sq+=cb.q;h.skw.push(...cb.kw);}}}
   if(s.players.some(y=>!y.eliminated&&hooksOf(y,'nonbasicMountains').some(({f,h})=>!h.counter||f.counters?.[h.counter]>0)))for(const l of field)if(isLand(l)&&!/\bBasic\b/.test(l.type_line||''))l.basicAs='Mountain';
+  for(const l of field)if(l.chosenColor&&isLand(l)&&support(l).chosenBasic)l.basicAs={W:'Plains',U:'Island',B:'Swamp',R:'Mountain',G:'Forest'}[l.chosenColor];
   for(const l of field)if(l.tempBasic&&l.tempBasic.turn===s.turn&&isLand(l))l.basicAs=l.tempBasic.type;
   for(const x of s.players){
    const limits=x.field.flatMap(c=>support(c).singleBlockerGrants||[]);
@@ -11356,6 +11374,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     queueRulesTrigger(s,p,f,{text:'Plot this spell as it resolves.',effects:[{t:'markPlotOnResolve',spell:c.id}]});
   if(fromZone!=='hand')x.outsideHandTurn=s.turn;
   if(fromZone!=='hand')for(const {f,h} of hooksOf(x,'playedOutsideHand'))queueRulesTrigger(s,p,f,h.r);
+  for(const {f,h} of hooksOf(x,'playedAny'))queueRulesTrigger(s,p,f,h.r);
   if(fromZone==='exile')for(const {f,h} of hooksOf(x,'playedFromExile'))queueRulesTrigger(s,p,f,h.r);
   for(const f of x.field.slice())for(const r of support(f).castTriggers||[]){
    const nth=r.kind==='instant-sorcery'?x.isCasts:x.spellsCast;
@@ -15348,6 +15367,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      if(e.to==='bottom')owner.library.push(...moved);else if(e.to==='top')owner.library.unshift(...moved);else if(e.to==='shuffle')owner.library=shuffled([...owner.library,...moved],()=>shuffleRandom(s));else owner.hand.push(...moved);}
     continue;
    }
+   if(e.t==='halfStartLife'){const x=s.players[p],start=FORMATS[s.format]?.life||20,to=Math.ceil(start/2);if(x.life>to)loseLife(s,x,x.life-to);else if(x.life<to)gainLife(s,p,to-x.life);log(s,who(s,p)+'’s life total becomes '+to+'.');continue;}
    if(e.t==='counterOrSac'){const me=onField(s,source.id);if(me){if(me.counters?.[e.counter]>0){me.counters[e.counter]--;log(s,me.name+': a '+e.counter+' counter is removed.');}else{sacrificePermanent(s,me);log(s,me.name+' is sacrificed.');}}continue;}
    if(e.t==='handDamage'){const q=s.thatPlayer;if(q!=null&&s.players[q]&&!s.players[q].eliminated){const h=s.players[q].hand.length,n=e.minus!=null?h-e.minus:e.from-h;if(n>0){const d=damagePlayer(s,q,n,source,p);if(d)log(s,source.name+' deals '+d+' damage to '+who(s,q)+'.');}}continue;}
    if(e.t==='gearCounter'){const g=s.players[p].field.find(f=>f.attachedTo===source.id&&!f.tapped&&support(f).baitPole);if(g){tapPermanent(s,p,g,p);putCounters(g,{[e.counter]:1});log(s,g.name+' gets a '+e.counter+' counter.');}continue;}
@@ -15669,6 +15689,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(from===x.graveyard&&prof.graveEntry)queueRulesTrigger(s,p,c,prof.graveEntry);
   if(from!==x.hand)x.outsideHandTurn=s.turn;
   if(from!==x.hand)for(const {f,h} of hooksOf(x,'playedOutsideHand'))queueRulesTrigger(s,p,f,h.r);
+  for(const {f,h} of hooksOf(x,'playedAny'))queueRulesTrigger(s,p,f,h.r);
   if(from===exile)for(const {f,h} of hooksOf(x,'playedFromExile'))queueRulesTrigger(s,p,f,h.r);
   if(prof.kind==='manual'&&prof.pause)pause(s,c,p,'field');}
  // A permanent enters: its own "enters" effects, a targeted "enters" trigger, and other permanents' "whenever another
@@ -17058,7 +17079,7 @@ s.thatPlayer=dp;if(s.result)break;
    }
   return limits;
  }
- const typeNoUntap=(s,c)=>s.players.some(y=>!y.eliminated&&hooksOf(y,'typeNoUntap').some(({h})=>h.type==='*nonbasic'?isLand(c)&&!/\bBasic\b/.test(c.type_line||''):subtype(c,h.type)));
+ const typeNoUntap=(s,c)=>s.players.some(y=>!y.eliminated&&hooksOf(y,'typeNoUntap').some(({h})=>h.type==='*nonbasic'?isLand(c)&&!/\bBasic\b/.test(c.type_line||''):h.type==='*power'?isCreature(c)&&pw(c)>=h.n:h.type==='*legendCreature'?isCreature(c)&&/\bLegendary\b/.test(sourceTypes(c)):subtype(c,h.type)));
  const canUntapAtStep=(s,c)=>c.tapped&&!c.frozen&&!has(c,'no-untap')&&!typeNoUntap(s,c)&&!has(c,'cant-untap')&&!untapLocked(s,c,true);
  function validUntapSelection(s,player,limits,keep){
   const eligible=player.field.filter(c=>canUntapAtStep(s,c)),untapping=eligible.filter(c=>!keep.has(c.id)),
