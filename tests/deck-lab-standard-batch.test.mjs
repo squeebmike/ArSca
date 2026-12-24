@@ -5211,4 +5211,13 @@ for(const glimmer of [true,false]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[gob.id]);while(s.stack.length)both(s);
  assert.equal(E.costFor(s,0,hid,null,{faceDown:true}),'{2}');
 }
+// Boommobile: enters and adds four mana of one color, only for activated abilities. (2026-12-23)
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ const boom=put(s,0,{name:'Boommobile',type_line:'Artifact — Vehicle',mana_cost:'{G}',power:'2',toughness:'2',oracle_text:'When this Vehicle enters, add four mana of any one color. Spend this mana only to activate abilities.\nCrew 2'},'hand');
+ E.cast(s,0,boom.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,['R']);else both(s);}
+ assert.equal((x.pool||[]).filter(u=>u.restriction==='abilities'&&u.cols.includes('R')).length,4);
+ const bolt=put(s,0,{name:'Red Pool Test',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'Draw a card.'},'hand');
+ assert.throws(()=>E.cast(s,0,bolt.id));
+}
 console.log('deck-lab standard batch ok');

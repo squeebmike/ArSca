@@ -3543,6 +3543,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const landSet=/^Target creature has base power and toughness (\d+)\/(\d+) until end of turn\. If you control (\w+|\d+) or more lands, that creature has base power and toughness (\d+)\/(\d+) until end of turn instead\.$/i.exec(text);
   if(landSet&&num(landSet[3])>0)return {target:'creature',effects:[{t:'setBase',p:Number(landSet[1]),q:Number(landSet[2]),
    lands:{n:num(landSet[3]),p:Number(landSet[4]),q:Number(landSet[5])}}]};
+  // Boommobile (2026-12-23): "Add four mana of any one color. Spend this mana only to activate abilities."
+  const abilityMana=/^Add (two|three|four|five) mana of any one color\. Spend this mana only to activate abilities\.?$/i.exec(text);
+  if(abilityMana)return {target:null,effects:[{t:'addCount',chooseAmount:num(abilityMana[1]),restriction:'abilities'}]};
   // Appa, Steadfast Guardian (2026-12-23): "airbend any number of other target nonland permanents you control" (up to six targets).
   const manyAir=/^Airbend (any number of|up to (two|three)) (other )?target (.+?)s( you control)?\.?$/i.exec(text);
   if(manyAir){
@@ -11552,7 +11555,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else if(L.choice.t==='namedSearch'){
    if(id==='search'&&searchStep(s,p,L.choice.search,L.source,L.rest,L.target))return;
   }
-  else if(L.choice.t==='countedManaColor')addFixedMana(s,p,L.source,L.choice.n,id,L.choice.keep);
+  else if(L.choice.t==='countedManaColor')addFixedMana(s,p,L.source,L.choice.n,id,L.choice.keep,L.choice.restriction);
   else if(L.choice.t==='typeChoice')apply(s,p,L.source,[{t:'mass',how:'destroy',ts:[id]}],null);
   else if(L.choice.t==='counterOffer'){
    const c=onField(s,L.source.id);
@@ -12538,11 +12541,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      const permanent=(e.sourcePower||e.sourceCharge)&&onField(s,source.source||source.id);
      const n=e.chooseAmount??(e.countedChoice?e.n:e.sourcePower?(permanent?Math.max(0,pw(permanent)):0):e.sourceCharge?(permanent?.counters?.charge||0):distinctPowers(s.players[p]));
      if(!n)continue;
-     if(s.mode==='bot'&&p===1)addFixedMana(s,p,source,n,manaColorForBot(s,p,n),e.keep);
+     if(s.mode==='bot'&&p===1)addFixedMana(s,p,source,n,manaColorForBot(s,p,n),e.keep,e.restriction);
      else{
       const choices=Object.entries(COLOR_OF).map(([color,id])=>({id,label:cap(color)}));
       s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:[...ANY_COLOR],choices,
-       choice:{t:'countedManaColor',n,keep:e.keep},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
+       choice:{t:'countedManaColor',n,keep:e.keep,restriction:e.restriction},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
      }
      continue;
     }
@@ -15806,7 +15809,7 @@ s.thatPlayer=dp;if(s.result)break;
  }
  function distinctPowers(x){return new Set(x.field.filter(isCreature).map(pw)).size;}
  function manaPreview(n,color){return Array.from({length:n},(_,i)=>({id:'preview-mana-'+i,cols:[color]}));}
- function addFixedMana(s,p,source,n,color,keep=false){apply(s,p,source,[{t:'addMana',units:Array.from({length:n},()=>[color]),keep}],null);}
+ function addFixedMana(s,p,source,n,color,keep=false,restriction=null){apply(s,p,source,[{t:'addMana',units:Array.from({length:n},()=>[color]),keep,...(restriction?{restriction}:{})}],null);}
  function manaColorForBot(s,p,n){
   const x=s.players[p],fallback=bestColor(s,p);
   const colors=[fallback,...ANY_COLOR.filter(color=>color!==fallback)];
