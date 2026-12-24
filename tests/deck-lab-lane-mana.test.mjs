@@ -662,4 +662,33 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const before=x.field.filter(c=>E.isLand(c)).length;E.cast(s,0,em.id);for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
  assert.equal(x.field.filter(c=>E.isLand(c)).length,before+1);
 }
+// --- Batch 19 ---
+// Mishra's Factory: becomes a 2/2 Assembly-Worker artifact creature.
+{
+ const s=table();put(s,0,forest);const mf=put(s,0,{name:"Mishra's Factory",type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{1}: This land becomes a 2/2 Assembly-Worker artifact creature until end of turn. It\'s still a land.\n{T}: Target Assembly-Worker creature gets +1/+1 until end of turn.'});
+ E.activate(s,0,mf.id,ab(mf,/2\/2/));while(s.stack.length)both(s);assert(E.isCreature(mf));assert.equal(E.pw(mf),2);assert(mf.animation.artifact&&mf.animation.type==='Assembly-Worker');
+}
+// Null Rod: artifacts' activated abilities, mana abilities included, can't be activated.
+{
+ const s=table(),x=s.players[0];const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{T}: Add {C}.\n{1}, {T}: You gain 1 life.'});put(s,0,forest);
+ E.check(s);assert(E.payment(x,'{1}{1}'));put(s,1,{name:'Null Rod',type_line:'Artifact',mana_cost:'{2}',oracle_text:'Activated abilities of artifacts can\'t be activated.'});E.check(s);
+ assert(!E.payment(x,'{1}{1}'));assert(E.payment(x,'{1}'));assert.throws(()=>E.activate(s,0,rock.id,ab(rock,/life/)));
+}
+// Siege Modification: the enchanted Vehicle is a creature and gets +3/+0 and first strike.
+{
+ const s=table();const v=put(s,0,{name:'Cart',type_line:'Artifact — Vehicle',mana_cost:'{2}',power:'3',toughness:'3',oracle_text:'Crew 3'});
+ put(s,0,{name:'Siege Modification',type_line:'Enchantment — Aura',mana_cost:'{1}{R}{R}',oracle_text:"Enchant creature or Vehicle\nAs long as enchanted permanent is a Vehicle, it's a creature in addition to its other types.\nEnchanted creature gets +3/+0 and has first strike."},'field',{attachedTo:v.id});
+ E.check(s);assert(E.isCreature(v));assert.equal(E.pw(v),6);assert(E.has(v,'first strike'));
+}
+// Sunbond: life gained puts that many +1/+1 counters on the enchanted creature.
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));put(s,0,forest);
+ put(s,0,{name:'Sunbond',type_line:'Enchantment — Aura',mana_cost:'{3}{W}',oracle_text:'Enchant creature\nEnchanted creature has "Whenever you gain life, put that many +1/+1 counters on this creature."'},'field',{attachedTo:a.id});
+ const salve=put(s,0,{name:'Salve',type_line:'Instant',mana_cost:'{G}',oracle_text:'You gain 3 life.'},'hand');E.cast(s,0,salve.id);while(s.stack.length)both(s);assert.equal(a.counters?.['+1/+1'],3);
+}
+// Leyline of Abundance: a creature tapped for mana adds an extra {G}.
+{
+ const s=table(),x=s.players[0];put(s,0,creature('Llanowar','{G}',1,1,'{T}: Add {G}.','Creature — Elf Druid'));
+ E.check(s);assert(!E.payment(x,'{G}{G}'));put(s,0,{name:'Leyline of Abundance',type_line:'Enchantment',mana_cost:'{2}{G}{G}',oracle_text:'Whenever you tap a creature for mana, add an additional {G}.'});E.check(s);assert(E.payment(x,'{G}{G}'));
+}
 console.log('deck-lab lane mana ok');
