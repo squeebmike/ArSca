@@ -156,4 +156,90 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  const embrace={name:'Twisted Embrace',type_line:'Enchantment — Aura',mana_cost:'{B}',oracle_text:'Enchant permanent\nAs long as enchanted permanent is a creature, it gets +1/+1.'};auto(embrace);
  const st=gear('Runed Stalactite','Equipped creature gets +1/+1 and is every creature type.');auto(st);assert(E.support(st).bonus.allTypes);
 }
+// --- Batch 3 ---
+// Blight: "When enchanted land becomes tapped, destroy it."
+{
+ const s=table(),x=s.players[0];const f=put(s,0,forest);
+ put(s,1,{name:'Blight',type_line:'Enchantment — Aura',mana_cost:'{B}{B}',oracle_text:'Enchant land\nWhen enchanted land becomes tapped, destroy it.'},'field',{attachedTo:f.id});
+ const elf=put(s,0,creature('Elf','{G}',1,1),'hand');E.cast(s,0,elf.id);while(s.stack.length)both(s);
+ assert(!x.field.includes(f),'the tapped Forest is destroyed');assert(x.field.some(c=>c.id===elf.id));
+}
+// Crypt Ghast doubles Swamps only; Mirari's Wake doubles your own lands.
+{
+ const s=table(),x=s.players[0];const sw=put(s,0,land('Swamp','Swamp'));const f=put(s,0,forest);
+ put(s,0,creature('Crypt Ghast','{3}{B}',2,2,'Extort\nWhenever you tap a Swamp for mana, add an additional {B}.','Creature — Spirit'));
+ E.check(s);assert.deepEqual(E.payment(x,'{B}{B}'),[sw.id]);assert(!E.payment(x,'{G}{G}'));
+ const t=table(),y=t.players[0],z=t.players[1];const g=put(t,0,forest);const m=put(t,1,mountain);
+ put(t,0,{name:"Mirari's Wake",type_line:'Enchantment',mana_cost:'{3}{G}{W}',oracle_text:'Creatures you control get +1/+1 and have trample.\nWhenever you tap a land for mana, add one mana of any type that land produced.'});
+ E.check(t);assert.deepEqual(E.payment(y,'{G}{G}'),[g.id]);assert(!E.payment(z,'{R}{R}'),'opponents get nothing extra');
+}
+// Hall of Storm Giants: tapped only with two or more other lands.
+{
+ const hall={name:'Hall of Storm Giants',type_line:'Land',mana_cost:'',oracle_text:'If you control two or more other lands, CARDNAME enters tapped.\n{T}: Add {U}.'};auto(hall);
+ const s=table();put(s,0,forest);const h=put(s,0,hall,'hand');E.land(s,0,h.id);assert.equal(h.tapped,false);
+ const t=table();put(t,0,forest);put(t,0,mountain);const h2=put(t,0,hall,'hand');E.land(t,0,h2.id);assert.equal(h2.tapped,true);
+}
+// Air Bladder, Gauntlets of Light and Flickering Ward (protection from the opponents' main color).
+{
+ assert.deepEqual(E.support(aura('Air Bladder','Enchanted creature has flying.\nEnchanted creature can block only creatures with flying.')).bonus.kw.sort(),['blocks-fliers','flying']);
+ assert.deepEqual(E.support(aura('Gauntlets of Light','Enchanted creature gets +0/+2 and assigns combat damage equal to its toughness rather than its power.')).bonus.kw,['assign-toughness']);
+ const s=table();for(let i=0;i<3;i++)put(s,1,creature('Goblin','{R}',1,1,'','Creature — Goblin'),'field',{colors:['R']});
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const ward=put(s,0,aura('Flickering Ward',"As CARDNAME enters, choose a color.\nEnchanted creature has protection from the chosen color. This effect doesn't remove CARDNAME.\n{W}: Return CARDNAME to its owner's hand.",'{W}'),'hand');auto(ward);
+ for(let i=0;i<2;i++)put(s,0,land('Plains','Plains'));E.cast(s,0,ward.id,bear.id);while(s.stack.length)both(s);
+ assert.equal(ward.chosenColor,'R');E.check(s);assert(E.has(bear,'pro:R'),'Bear has protection from red');
+}
+// Goblin Clearcutter: "{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}."
+{
+ const s=table(),x=s.players[0];const f=put(s,0,forest);
+ const g=put(s,0,creature('Goblin Clearcutter','{3}{R}',3,3,'{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}.','Creature — Goblin'));auto(g);
+ E.activate(s,0,g.id,0);if(s.pending)E.lookDone(s,0,[f.id]);assert.deepEqual(pool(x),['RG','RG','RG']);assert(!x.field.includes(f));
+}
+// --- Batch 4 ---
+// Spreading Seas: "Enchanted land is an Island." It taps only for {U}, even a two-mana land.
+{
+ const s=table(),y=s.players[1];const f=put(s,1,forest);
+ const seas={name:'Spreading Seas',type_line:'Enchantment — Aura',mana_cost:'{1}{U}',oracle_text:'Enchant land\nWhen CARDNAME enters, draw a card.\nEnchanted land is an Island.'};auto(seas);
+ put(s,0,seas,'field',{attachedTo:f.id});
+ const k=put(s,1,{name:'Coral Atoll',type_line:'Land',mana_cost:'',oracle_text:"CARDNAME enters tapped.\nWhen CARDNAME enters, sacrifice it unless you return an untapped Island you control to its owner's hand.\n{T}: Add {C}{U}."});
+ put(s,0,{...seas,oracle_text:'Enchant land\nEnchanted land is a Swamp.'},'field',{attachedTo:k.id});
+ E.check(s);assert(!E.payment(y,'{G}'));assert(E.payment(y,'{U}{B}'));assert(!E.payment(y,'{U}{B}{1}'),'the Atoll makes one mana now');
+ assert.equal(E.manaColors(f).join(''),'U');
+}
+// Prismatic Omen: "Lands you control are every basic land type in addition to their other types."
+{
+ const s=table(),x=s.players[0],y=s.players[1];const f=put(s,0,forest);const m=put(s,1,mountain);
+ const omen=put(s,0,{name:'Prismatic Omen',type_line:'Enchantment',mana_cost:'{1}{G}',oracle_text:'Lands you control are every basic land type in addition to their other types.'});auto(omen);
+ E.check(s);assert.deepEqual(E.payment(x,'{U}'),[f.id]);assert(!E.payment(y,'{U}'),"opponents' lands are unchanged");
+ x.field=x.field.filter(c=>c!==omen);E.check(s);assert(!E.payment(x,'{U}'),'the effect ends with the Omen');
+}
+// Choke: "Islands don't untap during their controllers' untap steps."
+{
+ const s=table();const i=put(s,1,island,'field',{tapped:true});const f=put(s,1,forest,'field',{tapped:true});
+ const choke={name:'Choke',type_line:'Enchantment',mana_cost:'{2}{G}',oracle_text:"Islands don't untap during their controllers' untap steps."};auto(choke);put(s,0,choke);
+ toUpkeep(s,1);assert.equal(i.tapped,true);assert.equal(f.tapped,false);
+}
+// --- Batch 5: more attached bonuses and Serra's Sanctum ---
+{
+ const s=table();const pirate=put(s,0,creature('Corsair','{U}',1,1,'','Creature — Human Pirate'));const elf=put(s,0,creature('Elf','{G}',3,3));
+ const legs="Flash\nEnchant creature\nEnchanted creature gets +0/+2 as long as it's a Pirate. Otherwise, it gets -2/-0.";
+ put(s,0,{name:'Sea Legs',type_line:'Enchantment — Aura',mana_cost:'{U}',oracle_text:legs},'field',{attachedTo:pirate.id});
+ put(s,0,{name:'Sea Legs',type_line:'Enchantment — Aura',mana_cost:'{U}',oracle_text:legs},'field',{attachedTo:elf.id});
+ const angel=put(s,0,creature('Angel','{W}',2,2,'','Creature — Angel'));
+ put(s,0,gear('Bladed Bracers','Equipped creature gets +1/+1.\nAs long as equipped creature is a Human or an Angel, it has vigilance.'),'field',{attachedTo:angel.id});
+ const bird=put(s,0,creature('Bird','{U}',1,1,'Flying','Creature — Bird'));
+ put(s,1,aura('Sky Tether','Enchanted creature has defender and loses flying.','{W}'),'field',{attachedTo:bird.id});
+ E.check(s);assert.deepEqual([E.pw(pirate),E.tg(pirate)],[1,3]);assert.deepEqual([E.pw(elf),E.tg(elf)],[1,3]);
+ assert(E.has(angel,'vigilance'));assert(E.has(bird,'defender'));assert(!E.has(bird,'flying'));
+ const jukai={name:'Favor of Jukai',type_line:'Enchantment — Aura',mana_cost:'{1}{G}',oracle_text:'Enchant permanent\nAs long as enchanted permanent is a creature, it gets +3/+3 and has reach.'};
+ const big=put(s,0,creature('Kid','{G}',1,1));put(s,0,jukai,'field',{attachedTo:big.id});E.check(s);assert.equal(E.pw(big),4);assert(E.has(big,'reach'));
+ const arach=aura('Arachnoform','Enchanted creature gets +2/+2, has reach, and is every creature type.');auto(arach);assert(E.support(arach).bonus.allTypes);
+}
+// Serra's Sanctum: "{T}: Add {W} for each enchantment you control."
+{
+ const s=table(),x=s.players[0];
+ const sanctum=put(s,0,{name:"Serra's Sanctum",type_line:'Legendary Land',mana_cost:'',oracle_text:'{T}: Add {W} for each enchantment you control.'});auto(sanctum);
+ for(let i=0;i<3;i++)put(s,0,{name:'Glow',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''});
+ assert.deepEqual(E.support(sanctum).countMana,{color:'W',type:'enchantment'});E.check(s);assert(E.payment(x,'{W}{W}{W}'),'three enchantments make {W}{W}{W}');
+}
 console.log('deck-lab lane mana ok');
