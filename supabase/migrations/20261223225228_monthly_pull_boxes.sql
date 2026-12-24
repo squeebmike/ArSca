@@ -1,3 +1,5 @@
+-- grants: service_role only monthly_pull_preferences
+-- grants: service_role only monthly_pull_boxes
 -- Monthly pull boxes: server-only access; existing held copies, never speculative stock.
 create table public.monthly_pull_preferences (
  store_id uuid not null references public.stores(id), customer_id uuid not null references public.customers(id),
