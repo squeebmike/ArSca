@@ -19,7 +19,7 @@ assert.equal(isReferencePhoto('https://shop.example/actual-slab.jpg'),false);
 assert.equal(item.id,'copy-one');assert.equal(item.configuration,'Graded Single');
 assert.match(shippingSummaryHtml({dropship:true}),/supplier/);
 assert.match(shippingSummaryHtml({presaleShipsLater:true}),/after the book arrives/);
-assert.match(shippingAndReturnsBody(),/within 7 days of purchase/);
+assert.match(shippingAndReturnsBody(),/Returns are accepted for defective items only/);
 const art=artGalleryBody([{name:'Actual print',category:'Artwork',image:'https://img.test/art.jpg',price:20},{name:'Art of Batman',category:'Comics',price:5}],esc,()=>'/item/real-copy');
 assert.match(art,/Actual print/);assert.doesNotMatch(art,/Art of Batman/);assert.match(art,/\/item\/real-copy/);
 assert.match(artGalleryBody([],esc,()=>''),/No art is currently listed/);
