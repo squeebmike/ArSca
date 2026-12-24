@@ -91,4 +91,69 @@ const pool=x=>(x.pool||[]).map(u=>u.cols.join('')).sort();
  put(s,0,{name:'Mana Flare',type_line:'Enchantment',mana_cost:'{2}{R}',oracle_text:'Whenever a player taps a land for mana, that player adds one mana of any type that land produced.'});
  E.check(s);assert.deepEqual(E.payment(x,'{G}{G}'),[f.id]);assert.deepEqual(E.payment(y,'{R}{R}'),[m.id]);assert(!E.payment(x,'{G}{R}'));
 }
+// --- Batch 2: Aura and Equipment upkeep, damage, prevention and conditional bonuses ---
+const toUpkeep=(s,seat)=>{s.active=s.priority=1-seat;s.phase='end';s.passes=0;for(let k=0;k<40&&!(s.active===seat&&['draw','main1'].includes(s.phase));k++)both(s);while(s.stack.length)both(s);};
+const aura=(name,text,cost='{1}')=>({name,type_line:'Enchantment — Aura',mana_cost:cost,oracle_text:'Enchant creature\n'+text});
+const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:text+'\nEquip {1}'});
+
+// Wanderlust: "At the beginning of the upkeep of enchanted creature's controller, CARDNAME deals 1 damage to that player."
+{
+ const s=table(),y=s.players[1];const bear=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const w=put(s,0,aura('Wanderlust',"At the beginning of the upkeep of enchanted creature's controller, CARDNAME deals 1 damage to that player."),'field',{attachedTo:bear.id});auto(w);
+ const life=y.life;toUpkeep(s,1);assert.equal(y.life,life-1);
+}
+// Unstable Mutation: "... put a -1/-1 counter on that creature."; Glistening Oil and Ring of Valkas: your-upkeep counters on the attached creature.
+{
+ const s=table();const bear=put(s,0,creature('Bear','{1}{G}',3,3,'','Creature — Bear'),'field',{colors:['G']});const imp=put(s,0,creature('Imp','{R}',1,1,'','Creature — Imp'),'field',{colors:['R']});
+ const oil=put(s,1,aura('Glistening Oil','At the beginning of your upkeep, put a -1/-1 counter on enchanted creature.'),'field',{attachedTo:bear.id});auto(oil);
+ const mut=put(s,1,aura('Unstable Mutation',"Enchanted creature gets +3/+3.\nAt the beginning of the upkeep of enchanted creature's controller, put a -1/-1 counter on that creature."),'field',{attachedTo:bear.id});auto(mut);
+ const ring=put(s,0,gear('Ring of Valkas',"Equipped creature has haste.\nAt the beginning of your upkeep, put a +1/+1 counter on equipped creature if it's red."),'field',{attachedTo:imp.id});auto(ring);
+ toUpkeep(s,0);assert.equal(bear.counters?.['-1/-1'],1,'only Mutation fires on its controller-of-creature upkeep');assert.equal(imp.counters?.['+1/+1'],1);
+ toUpkeep(s,1);assert.equal(bear.counters?.['-1/-1'],2,'Oil fires on its own controller upkeep');
+ ring.attachedTo=bear.id;toUpkeep(s,0);assert.equal(bear.counters?.['+1/+1']||0,0,'a green creature gets no counter');
+}
+// Curiosity: "Whenever enchanted creature deals damage to an opponent, you may draw a card."
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));
+ put(s,0,aura('Curiosity','Whenever enchanted creature deals damage to an opponent, you may draw a card.','{U}'),'field',{attachedTo:a.id});
+ const hand=x.hand.length;while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
+ assert.equal(s.players[1].life,18);assert.equal(x.hand.length,hand+1);
+}
+// Defang: "Prevent all damage that would be dealt by enchanted creature."; Sandskin also prevents damage dealt to it in combat.
+{
+ const s=table();const a=put(s,0,creature('Brute','{R}',4,4,'','Creature — Ogre'));
+ put(s,1,aura('Defang','Prevent all damage that would be dealt by enchanted creature.'),'field',{attachedTo:a.id});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(s.players[1].life,20);
+ const sand=aura('Sandskin','Prevent all combat damage that would be dealt to and dealt by enchanted creature.');auto(sand);
+ assert.deepEqual(E.support(sand).auraPrevent,{combat:true,by:true,to:true});
+}
+// Grand Coliseum hurts on every use; Tarnished Citadel only when it makes colored mana.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Grand Coliseum',type_line:'Land',mana_cost:'',oracle_text:'CARDNAME enters tapped.\n{T}: Add one mana of any color. CARDNAME deals 1 damage to you.'});
+ const one=put(s,0,creature('One','{1}',1,1,'','Creature — Golem'),'hand');E.cast(s,0,one.id);while(s.stack.length)both(s);
+ assert.equal(x.life,19);
+ const t=table(),y=t.players[0];
+ put(t,0,{name:'Tarnished Citadel',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{T}: Add one mana of any color. CARDNAME deals 3 damage to you.'});
+ const c1=put(t,0,creature('One','{1}',1,1,'','Creature — Golem'),'hand');E.cast(t,0,c1.id);while(t.stack.length)both(t);
+ assert.equal(y.life,20,'colorless costs nothing');
+ for(const l of y.field)l.tapped=false;const g=put(t,0,creature('Elf','{G}',1,1),'hand');E.cast(t,0,g.id);while(t.stack.length)both(t);
+ assert.equal(y.life,17);
+}
+// True-Faith Censer, Serra's Boon, Twisted Embrace, Runed Stalactite.
+{
+ const s=table();const human=put(s,0,creature('Squire','{W}',1,1,'','Creature — Human Soldier'));const elf=put(s,0,creature('Elf','{G}',1,1));
+ put(s,0,gear('True-Faith Censer','Equipped creature gets +1/+1 and has vigilance.\nAs long as equipped creature is a Human, it gets an additional +1/+0.'),'field',{attachedTo:human.id});
+ put(s,0,gear('True-Faith Censer','Equipped creature gets +1/+1 and has vigilance.\nAs long as equipped creature is a Human, it gets an additional +1/+0.'),'field',{attachedTo:elf.id});
+ E.check(s);assert.equal(E.pw(human),3);assert.equal(E.pw(elf),2);
+ const t=table();const w=put(t,0,creature('Squire','{W}',1,1,'','Creature — Human'),'field',{colors:['W']});const g=put(t,0,creature('Elf','{G}',3,3),'field',{colors:['G']});
+ const boon="Enchanted creature gets +1/+2 as long as it's white. Otherwise, it gets -2/-1.";
+ put(t,1,aura("Serra's Boon",boon,'{2}{W}'),'field',{attachedTo:w.id});put(t,1,aura("Serra's Boon",boon,'{2}{W}'),'field',{attachedTo:g.id});
+ E.check(t);assert.deepEqual([E.pw(w),E.tg(w)],[2,3]);assert.deepEqual([E.pw(g),E.tg(g)],[1,2]);
+ const embrace={name:'Twisted Embrace',type_line:'Enchantment — Aura',mana_cost:'{B}',oracle_text:'Enchant permanent\nAs long as enchanted permanent is a creature, it gets +1/+1.'};auto(embrace);
+ const st=gear('Runed Stalactite','Equipped creature gets +1/+1 and is every creature type.');auto(st);assert(E.support(st).bonus.allTypes);
+}
 console.log('deck-lab lane mana ok');
