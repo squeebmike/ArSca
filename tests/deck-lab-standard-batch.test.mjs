@@ -4544,4 +4544,17 @@ for(const delirium of [false,true]){
  E.cast(s,0,sp.id,[bear.id,land.id],null,{mode:[1,3]});for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.ok(x.hand.includes(bear));assert.ok(x.hand.includes(land));
 }
+// Rattleback Apothecary: whenever you commit a crime, target creature you control gains menace or lifelink. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const ap=put(s,0,creature('Rattleback Apothecary','{2}{B}',3,2,'Deathtouch\nWhenever you commit a crime, target creature you control gains your choice of menace or lifelink until end of turn.','Creature — Gorgon Warlock'));
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 1 damage to target player.'},'hand');
+ E.cast(s,0,zap.id,'player1');
+ for(let i=0;i<8&&(s.stack.length||s.pending);i++){
+  if(s.pending?.kind==='target')E.targetDone(s,0,ap.id);
+  else if(s.pending?.kind==='look'){const ch=s.pending.choices?.find(c=>/lifelink/i.test(c.label||c.id));E.lookDone(s,0,[ch?.id??s.pending.ids[1]]);}
+  else both(s);
+ }
+ assert.equal(s.players[1].life,19);assert.ok(E.has(ap,'lifelink'));
+}
 console.log('deck-lab standard batch ok');

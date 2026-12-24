@@ -6381,7 +6381,8 @@ export function createDeckLabServerEngine(){
    }
    if(mm=/^Whenever you commit a crime( during your turn)?, (.+)$/.exec(l)){
     const r=effects(mm[2]),once=r?.effects[0]?.t==='once',grave=r?.effects.some(e=>e.t==='payOffer'&&e.reward.effects.some(f=>f.t==='returnSource'));
-    if(r&&(!r.target||once)){extra.onCrime={...r,text:l,own:!!mm[1],grave};return false;}
+    // Rattleback Apothecary: a targeted crime trigger goes through queueRulesTrigger's targeting (2026-12-23).
+    if(r&&(!r.target||once||!grave)){extra.onCrime={...r,text:l,own:!!mm[1],grave};return false;}
    }
    if(mm=/^CARDNAME can['’]t be blocked if you['’]ve committed a crime this turn\.$/.exec(l)){
     extra.conditionalStats=[...(extra.conditionalStats||[]),{cond:{kind:'crime'},p:0,q:0,kw:['unblockable']}];return false;
