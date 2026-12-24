@@ -813,6 +813,8 @@ export function createDeckLabServerEngine(){
   // Crystal Fragments // Summon: Alexander (2026-12-23).
   if(/^prevent all damage that would be dealt to creatures you control this turn$/i.test(t))return {e:{t:'shieldCreatures'}};
   if(/^players can['’]t cast spells this turn$/i.test(t))return {e:{t:'silenceOpps',all:true}};
+  // Doomsday Excruciator (2026-12-23): "each player exiles all but the bottom six cards of their library face down".
+  if(m=/^each player exiles all but the bottom (\w+) cards of their library face down$/i.exec(t))return {e:{t:'exileAllButBottom',n:num(m[1])}};
   if(m=/^each player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1]),who:'all'}};
   if(m=/^target player mills (a|one|two|three|four|five|\d+) cards?$/i.exec(t))return {e:{t:'mill',n:num(m[1])},target:'player'};
   // Grub's Command (2026-12-23).
@@ -13056,6 +13058,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='millTypeToHand'){const i=tp??p,y=s.players[i],cards=mill(s,i,e.n).filter(c=>subtype(c,e.sub)),back=removeFromGraveyard(s,y,cards);y.hand.push(...back);if(back.length)log(s,back.map(c=>c.name).join(', ')+' go'+(back.length===1?'es':'')+' to '+(i?who(s,i)+'’s':'your')+' hand.');continue;}
+   if(e.t==='exileAllButBottom'){for(const x of s.players){if(x.eliminated)continue;const cut=x.library.splice(0,Math.max(0,x.library.length-e.n));for(const c of cut)c.faceDownExile=true;x.exile.push(...cut);log(s,who(s,s.players.indexOf(x))+' exiles '+cut.length+' cards from the top of their library face down.');}continue;}
    if(e.t==='mill'){const who=e.who==='all'?s.players.map((x,i)=>i).filter(i=>!s.players[i].eliminated):e.who==='opponents'?s.players.map((x,i)=>i).filter(i=>i!==p):[tp??p];for(const i of who){const before=s.players[i].graveyard.length;mill(s,i,e.n);if(e.playTurn)for(const c of s.players[i].graveyard.slice(before)){if(isLand(c))c.gravePlayTurn=s.turn;else c.graveCastTurn=s.turn;}}continue;}
    if(e.t==='drawTarget'){if(tp!==null)for(let n=0;n<e.n&&!s.result&&!s.players[tp].eliminated;n++)draw(s,tp);continue;}
    if(e.t==='recruit'){

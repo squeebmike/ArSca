@@ -5172,4 +5172,14 @@ for(const glimmer of [true,false]){
  assert.ok(m2.dynamicUnits&&m2.dynamicUnits.length===2);
  E.cast(s,0,big.id);assert.equal(m2.tapped,true);
 }
+// Doomsday Excruciator: when cast, each player exiles all but the bottom six cards of their library. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,forest);
+ for(let i=0;i<10;i++){x.library.push(creature('Lib A'+i,'{G}',1,1,''));y.library.push(creature('Lib B'+i,'{G}',1,1,''));}
+ const bottom=x.library[x.library.length-1];
+ const ex=put(s,0,creature('Doomsday Excruciator','{G}',6,6,'Flying\nWhen this creature enters, if it was cast, each player exiles all but the bottom six cards of their library face down.\nAt the beginning of your upkeep, draw a card.','Creature — Demon'),'hand');
+ E.cast(s,0,ex.id);for(let i=0;i<6&&s.stack.length;i++)both(s);
+ assert.equal(x.library.length,6);assert.equal(y.library.length,6);assert.equal(x.library[5],bottom);
+ assert.ok(x.exile.length>=4&&x.exile.every(c=>c.faceDownExile));
+}
 console.log('deck-lab standard batch ok');
