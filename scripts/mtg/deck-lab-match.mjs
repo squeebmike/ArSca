@@ -1870,6 +1870,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const cm=/^Search your library for a card, put it into your hand, shuffle, then (discard a card at random)\.?$/i.exec(text);
    if(cm){const a=effects('Search your library for a card, put it into your hand, then shuffle.'),b=effects(cm[1][0].toUpperCase()+cm[1].slice(1)+'.');
     if(a&&b&&!a.target&&!b.target)return {target:null,effects:[...a.effects,...b.effects]};}}
+  // (lane mana) Swordsman: "attach up to one target Equipment you control to target creature you control"; Beatrix: all of them.
+  if(/^Attach up to one target Equipment you control to target creature you control\.?$/i.test(text)){
+   const gear=permanentTarget('Equipment you control');
+   if(gear)return {target:['?'+gear,'creature-own'],effects:[{t:'attachGear',slot:0,to:1}]};}
+  if(/^(?:You may )?attach any number of Equipment you control to target creature you control\.?$/i.test(text))return {target:'creature-own',effects:[{t:'attachAllGear'}]};
   // Iron Hills Stalwart (2026-12-23).
   if(/^Attach target Equipment you control to (?:up to one )?target creature you control\.?$/i.test(text)){
    const gear=permanentTarget('Equipment you control');
@@ -3049,6 +3054,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Day of Black Sun: "Each creature with mana value X or less loses all abilities until end of turn. Destroy those creatures." (2026-12-23)
   {const db=/^Each creature with mana value (\d+) or less loses all abilities until end of turn\. Destroy those creatures\.?$/.exec(text);
    if(db)return {target:null,effects:[{t:'mass',how:'destroy',spec:{parts:[{type:'creature'}]},ts:['permanent'],mvMax:Number(db[1]),stripAbilities:true}]};}
+  // (lane mana) Disturbed Slumber, Llanowar Loamspeaker: a land you control becomes a creature until end of turn.
+  {const al=/^(Until end of turn, )?target land you control becomes an? (\d+)\/(\d+) (?:(white|blue|black|red|green) )?([A-Z][a-z]+) creature(?: with ([a-z ,]+?))?( until end of turn)?\. It['’]s still a land\.( It must be blocked this turn if able\.)?$/.exec(text);
+   const kw=al&&(al[6]?kwList(al[6]):[]);
+   if(al&&(!!al[1]!==!!al[7])&&kw)return {target:'perm-own:land',effects:[{t:'animateLand',p:Number(al[2]),q:Number(al[3]),type:al[5],colors:al[4]?[COLOR_OF[al[4]]]:[],kw:[...kw,...(al[8]?['must-be-blocked']:[])],targeted:true}]};}
   // Crawling Barrens: "Put two +1/+1 counters on CARDNAME. Then you may have it become a 0/0 Elemental creature until end of turn. It's still a land." (2026-12-23)
   {const cb=/^(Put (?:a|an|one|two|three|\d+) \+1\/\+1 counters? on CARDNAME)\. Then you may have it become a 0\/0 ([A-Z][a-z]+) creature until end of turn\. It['’]s still a land\.?$/.exec(text),r=cb&&effects(cb[1]+'.');
    if(r&&!r.target&&r.effects.length===1)return {target:null,effects:[r.effects[0],{t:'animateLand',p:0,q:0,type:cb[2],colors:[],kw:[],choose:true,label:'Make it a 0/0 '+cb[2]+' creature'}]};}
@@ -14485,6 +14494,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      if(e.to==='bottom')owner.library.push(...moved);else if(e.to==='top')owner.library.unshift(...moved);else if(e.to==='shuffle')owner.library=shuffled([...owner.library,...moved],()=>shuffleRandom(s));else owner.hand.push(...moved);}
     continue;
    }
+   if(e.t==='attachAllGear'){if(t&&isCreature(t)&&s.players[p].field.includes(t))for(const g of s.players[p].field)if(subtype(g,'Equipment')&&!isCreature(g)&&g.attachedTo!==t.id){g.attachedTo=t.id;log(s,g.name+' is attached to '+t.name+'.');}continue;}
    if(e.t==='attachGear'){
     const ids=Array.isArray(allTargets)?allTargets:[],gear=onField(s,ids[e.slot]),host=onField(s,ids[e.to]);
     if(gear&&host&&subtype(gear,'Equipment')&&isCreature(host)&&!isCreature(gear)){gear.attachedTo=host.id;log(s,gear.name+' is attached to '+host.name+'.');}

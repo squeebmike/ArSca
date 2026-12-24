@@ -459,4 +459,27 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  const ic=put(t,0,{name:'Infinite Coursework',type_line:'Enchantment — Aura',mana_cost:'{2}{U}',oracle_text:"Enchant creature\nWhen this Aura enters, tap enchanted creature. It becomes unprepared.\nEnchanted creature loses all abilities and doesn't untap during its controller's untap step."},'hand');
  E.cast(t,0,ic.id,b.id);while(t.stack.length)both(t);assert(b.tapped);assert(!b.prepared);
 }
+// --- Batch 13 (Standard) ---
+// Disturbed Slumber: a land becomes a 4/4 Dinosaur with reach and haste until end of turn.
+{
+ const s=table();const f=put(s,0,forest),g=put(s,0,forest);
+ const ds=put(s,0,{name:'Disturbed Slumber',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:"Until end of turn, target land you control becomes a 4/4 Dinosaur creature with reach and haste. It's still a land. It must be blocked this turn if able."},'hand');
+ put(s,0,forest);put(s,0,forest);E.cast(s,0,ds.id,f.id);while(s.stack.length)both(s);
+ assert(E.isCreature(f));assert.equal(E.pw(f),4);assert(E.has(f,'reach')&&E.has(f,'haste'));
+ toUpkeep(s,1);assert(!E.isCreature(f));
+}
+// Swordsman: another Villain entering moves an Equipment; Beatrix moves all of them at the beginning of combat.
+{
+ const s=table();const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));const b=put(s,0,creature('Bear','{1}{G}',3,3,'','Creature — Bear'));
+ const g1=put(s,0,gear('Pick','Equipped creature gets +1/+0.'),'field',{attachedTo:a.id}),g2=put(s,0,gear('Shovel','Equipped creature gets +0/+1.'));
+ const bx=put(s,0,creature('Beatrix, Loyal General','{4}{W}{W}',4,4,'Vigilance\nAt the beginning of combat on your turn, you may attach any number of Equipment you control to target creature you control.','Legendary Creature — Human Soldier'));
+ for(let k=0;k<20&&s.phase!=='attack';k++){if(s.pending?.kind==='target')E.targetDone(s,0,b.id);else both(s);}
+ assert.equal(g1.attachedTo,b.id);assert.equal(g2.attachedTo,b.id);
+ const t=table();const c=put(t,0,creature('Scout','{G}',2,2,'','Creature — Elf'));const g3=put(t,0,gear('Pick','Equipped creature gets +1/+0.'));
+ put(t,0,creature('Swordsman, Sharp Scoundrel','{1}{B}',2,2,'Whenever another Villain you control enters, attach up to one target Equipment you control to target creature you control.','Legendary Creature — Human Hero Villain'));
+ put(t,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:''});
+ const v=put(t,0,creature('Goon','{B}',1,1,'','Creature — Human Villain'),'hand');E.cast(t,0,v.id);
+ for(let k=0;k<8&&(t.stack.length||t.pending);k++){if(t.pending?.kind==='target')E.targetDone(t,0,t.pending.ids.includes(g3.id)?g3.id:c.id);else both(t);}
+ assert.equal(g3.attachedTo,c.id);
+}
 console.log('deck-lab lane mana ok');
