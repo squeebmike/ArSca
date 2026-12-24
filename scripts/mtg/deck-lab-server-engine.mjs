@@ -275,6 +275,8 @@ export function createDeckLabServerEngine(){
    spec.value={stat,n:Number(n),max:cmp==='less'};return '';
   }).trim();
   body=body.replace(/ that entered(?: the battlefield)? this turn$/,()=>{spec.event='entered';return '';});
+  // Jarl of the Forsaken: "creature or planeswalker an opponent controls that was dealt damage this turn" (2026-12-24).
+  if(/ or /.test(body)&&/ that was dealt damage this turn$/.test(body)){spec.event='damaged';body=body.replace(/ that was dealt damage this turn$/,'');}
   if(!/ or |, /.test(body)){
    body=body.replace(/ with (mana value|power|toughness) (greater than|less than|equal to) (-?\d+)$/,(_,stat,op,n)=>{
     spec.value={stat,n:Number(n),op};return '';
@@ -4435,6 +4437,9 @@ export function createDeckLabServerEngine(){
   // Cockatrice, Deathgazer, Rock Basilisk (2026-12-24).
   if(m=/^Whenever CARDNAME (blocks|becomes blocked by|blocks or becomes blocked by) an? (?:non-?(white|blue|black|red|green|Wall) )?creature, destroy that creature at end of combat\.$/.exec(line))
    return hook({on:'combatPairDamage',blocks:m[1].startsWith('blocks'),blocked:m[1].includes('becomes blocked'),basilisk:m[2]?(COLOR_OF[m[2]]?{color:COLOR_OF[m[2]]}:{type:m[2]}):{},text:line});
+  // Phyrexian Reaper, Phyrexian Slayer (2026-12-24).
+  if(m=/^Whenever CARDNAME becomes blocked by an? (white|blue|black|red|green) creature, destroy that creature\. It can['’]t be regenerated\.$/.exec(line))
+   return hook({on:'combatPairDamage',blocks:false,blocked:true,basilisk:{only:COLOR_OF[m[1]]},now:true,text:line});
   // Plague Wight, Baneblade Scoundrel (2026-12-24).
   if(m=/^Whenever CARDNAME becomes blocked, each creature blocking it gets ([+-]\d+)\/([+-]\d+) until end of turn\.$/.exec(line))
    return hook({on:'combatPairDamage',blocks:false,blocked:true,boost:{p:Number(m[1]),q:Number(m[2])},text:line});
@@ -6157,6 +6162,9 @@ export function createDeckLabServerEngine(){
    // Labyrinth Guardian, Dream Strix; Petrahydrox, Mirozel (2026-12-24).
    if(/^When CARDNAME becomes the target of a spell, sacrifice it\.$/.test(l)){extra.fragileTarget='spell';return false;}
    if(/^Creatures without flying can['’]t attack\.$/.test(l)){extra.moat=true;return false;}
+   if(/^At the beginning of the end step, if no creatures are on the battlefield, sacrifice CARDNAME\.$/.test(l)){extra.lonelySac=true;return false;}
+   // Worldspine Wurm, Serra Avatar (2026-12-24): treated as shuffling in when it dies.
+   if(/^When CARDNAME is put into a graveyard from anywhere, shuffle it into its owner['’]s library\.$/.test(l)){extra.deathReturn='shuffle';return false;}
    if(/^Each creature you control can block an additional creature each combat\.$/.test(l)){extra.allyExtraBlock=true;return false;}
    // Mogg Jailer, Goblin Mutant, Orgg (2026-12-24).
    if(mm=/^CARDNAME can['’]t attack if defending player controls an untapped creature with power (\d+) or (greater|less)\.$/.exec(l)){extra.attackFear={n:Number(mm[1]),more:mm[2]==='greater'};return false;}
@@ -13745,6 +13753,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='drawOppTapped'){if(tp==null)continue;const n=s.players[tp].field.filter(c=>isCreature(c)&&c.tapped).length;for(let i=0;i<n&&!s.result;i++)draw(s,p);continue;}
    if(e.t==='loseHalfLife'){const x=s.players[p];loseLife(s,x,Math.ceil(Math.max(0,x.life)/2));continue;}
    if(e.t==='boostId'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)boostCard(s,p,v,{t:'pump',p:e.p,q:e.q,kw:[]});continue;}
+   if(e.t==='destroyIdNow'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)destroyPermanent(s,v,true);continue;}
    if(e.t==='destroyAtEndCombat'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)(s.departures||=[]).push({p,turn:s.turn,id:v.id,entry:v.entrySerial,zone:e.zone||'destroy',endCombat:true});continue;}
    if(e.t==='freezeId'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry){v.frozen=true;log(s,v.name+' doesn’t untap during its controller’s next untap step.');}continue;}
    if(e.t==='once'){const me=onField(s,source.source||source.id)||source,k='once'+e.k;if(e.ever?me[k]!=null&&me[k+'e']===me.entrySerial:me[k]===s.turn){log(s,source.name.replace(/ · ability$/,'')+' already triggered'+(e.ever?'.':' this turn.'));return;}me[k]=s.turn;me[k+'e']=me.entrySerial;continue;}
@@ -15964,6 +15973,9 @@ s.thatPlayer=dp;if(s.result)break;
    queueRulesTrigger(s,p,c,{target:null,effects:[{t:'expireToken',zone}],text:'Remove the token at the beginning of the end step.'});
   }});
   if(s.phase==='end')for(const [p,x] of s.players.entries())for(const c of x.field){
+   // Pestilence, Pyrohemia (2026-12-24).
+   if(support(c).lonelySac&&!s.players.some(y=>y.field.some(isCreature)))
+    queueRulesTrigger(s,p,c,{text:'Sacrifice this permanent: no creatures are on the battlefield.',effects:[{t:'depart',zone:'graveyard',entry:c.entrySerial}]});
    if(support(c).kickEnd&&!c.wasKicked)
     queueRulesTrigger(s,p,c,{text:'Sacrifice this permanent if it was not kicked.',effects:[{t:'depart',zone:'graveyard',entry:c.entrySerial}]});
    if(!c.endDeparture)continue;
@@ -16649,7 +16661,8 @@ s.thatPlayer=dp;if(s.result)break;
    const actor={...copyValues(source),id:source.id,entrySerial:source.entrySerial,
     sourceType:sourceTypes(source),colors:colorsOf(source),tempKw:[...(source.tempKw||[]),...(source.skw||[]),...(source.grantedKw||[])],lostKw:source.lostKw,counters:source.counters};
    if(h.boost){queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'boostId',id:victim.id,entry:victim.entrySerial,...h.boost}]});continue;}
-   if(h.basilisk){if(h.basilisk.color&&cardColors(victim).includes(h.basilisk.color)||h.basilisk.type&&subtype(victim,h.basilisk.type))continue;
+   if(h.basilisk){if(h.basilisk.color&&cardColors(victim).includes(h.basilisk.color)||h.basilisk.type&&subtype(victim,h.basilisk.type)||h.basilisk.only&&!cardColors(victim).includes(h.basilisk.only))continue;
+    if(h.now){queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'destroyIdNow',id:victim.id,entry:victim.entrySerial}]});continue;}
     queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'destroyAtEndCombat',id:victim.id,entry:victim.entrySerial,...(h.zone?{zone:h.zone}:{})}]});continue;}
    if(h.freeze){queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'freezeId',id:victim.id,entry:victim.entrySerial}]});continue;}
    queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'combatPairDamage',n:h.n,actor,victim:victim.id,victimEntry:victim.entrySerial}]});

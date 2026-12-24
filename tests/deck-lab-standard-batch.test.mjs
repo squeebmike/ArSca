@@ -5695,4 +5695,28 @@ for(const glimmer of [true,false]){
  const th=put(s,0,{name:'Theft of Dreams',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:'Draw a card for each tapped creature target opponent controls.'},'hand');
  const h=x.hand.length;E.cast(s,0,th.id,'player1');while(s.stack.length)both(s);assert.equal(x.hand.length,h-1+2);
 }
+// Cross-format batch 11 (2026-12-24).
+// End step: sacrifice if no creatures are on the battlefield (Pestilence).
+{
+ const s=table(),x=s.players[0];const pe=put(s,0,{name:'Pestilence',type_line:'Enchantment',mana_cost:'{2}{B}{B}',oracle_text:'{B}: Pestilence deals 1 damage to each creature and each player.\nAt the beginning of the end step, if no creatures are on the battlefield, sacrifice Pestilence.'});
+ assert.notEqual(E.support(pe).kind,'manual');
+ for(let k=0;k<60&&x.field.includes(pe);k++){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else if(s.phase==='discard')break;else both(s);}assert.ok(!x.field.includes(pe));
+}
+// Put into a graveyard from anywhere: shuffle into library (Serra Avatar).
+{
+ const sa=creature('Serra Avatar','{4}{W}{W}{W}',0,0,"Serra Avatar's power and toughness are each equal to your life total.\nWhen Serra Avatar is put into a graveyard from anywhere, shuffle it into its owner's library.",'Creature — Avatar');
+ assert.equal(E.support(sa).deathReturn,'shuffle');
+}
+// "creature or planeswalker an opponent controls that was dealt damage this turn" (Jarl of the Forsaken).
+{
+ const j=creature('Jarl of the Forsaken','{3}{B}',3,2,'Flash\nWhen this creature enters, destroy target creature or planeswalker an opponent controls that was dealt damage this turn.','Creature — Zombie Knight');
+ const etb=E.support(j);assert.notEqual(etb.kind,'manual');
+}
+// Becomes blocked by a green creature: destroy it (Phyrexian Reaper).
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Phyrexian Reaper','{4}{B}',3,3,"Whenever this creature becomes blocked by a green creature, destroy that creature. It can't be regenerated.",'Creature — Phyrexian Zombie Horror'));
+ const g=put(s,1,creature('Wall','{1}{G}',0,6));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[g.id]});while(s.stack.length||s.trigQueue?.length)both(s);assert.ok(!y.field.includes(g));
+}
 console.log('deck-lab standard batch ok');
