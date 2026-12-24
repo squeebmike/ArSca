@@ -5230,4 +5230,13 @@ for(const glimmer of [true,false]){
  E.cast(s,0,spell.id);both(s);E.lookDone(s,0,[first.id]);
  assert.ok(x.hand.includes(other));assert.ok(!x.graveyard.includes(other));assert.equal(first.faceDownMode,'manifest');
 }
+// Fugitive Codebreaker: disguise cost drops {1} per instant and sorcery card in your graveyard. (2026-12-23)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,mountain);
+ const fc=put(s,0,creature('Fugitive Codebreaker','{1}{R}',3,2,'Prowess, haste\nDisguise {5}{R}. This cost is reduced by {1} for each instant and sorcery card in your graveyard. (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)','Creature — Human Rogue'),'hand');
+ for(let i=0;i<3;i++)x.graveyard.push({id:'gy-spell-'+i,name:'Old Spell '+i,type_line:i?'Sorcery':'Instant',mana_cost:'{R}',oracle_text:'Draw a card.'});
+ E.cast(s,0,fc.id,null,null,{faceDown:true});both(s);
+ assert.equal(E.turnUpOptions(s,0,fc)[0].cost,'{2}{R}');
+ E.turnFaceUp(s,0,fc.id);assert.equal(fc.name,'Fugitive Codebreaker');
+}
 console.log('deck-lab standard batch ok');

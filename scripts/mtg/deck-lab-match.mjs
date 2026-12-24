@@ -5601,6 +5601,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^When this card becomes plotted, (.+)$/.exec(l)){const r=effects(mm[1].replace(/^it deals /,'CARDNAME deals '));if(r){extra.plotTrigger={...r,text:l};return false;}}
    if(mm=new RegExp('^Warp '+COST+'$').exec(l)){extra.warp=mm[1];return false;}
    if(mm=new RegExp('^Sneak '+COST+'$').exec(l)){extra.sneak=mm[1];return false;}
+   // Fugitive Codebreaker (2026-12-23): "Disguise {5}{R}. This cost is reduced by {1} for each instant and sorcery card in your graveyard."
+   if(mm=new RegExp('^(Morph|Megamorph|Disguise) '+COST+'\\. This cost is reduced by \\{1\\} for each instant and sorcery card in your graveyard\\.?$').exec(l)){
+    extra.conceal={kind:mm[1].toLowerCase(),cost:mm[2],lessPerSpellInGy:true};return false;
+   }
    if(mm=new RegExp('^(Morph|Megamorph|Disguise) '+COST+'$').exec(l)){
     extra.conceal={kind:mm[1].toLowerCase(),cost:mm[2]};return false;
    }
@@ -9452,7 +9456,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function turnUpOptions(s,p,c){
   if(!c?.hiddenFace||has(c,'cant-turn-up')||!s.players[p].field.includes(c)||s.priority!==p||s.pending||s.result||
    ['opening','attack','block','discard'].includes(s.phase)||p!==s.active&&s.players[s.active].field.some(f=>support(f).preventOpponentTurnUp))return [];
-  const original=c.hiddenFace,options=[support(original).conceal],mana=original.card_faces?.[0]?.mana_cost??original.mana_cost;
+  const original=c.hiddenFace,conceal=support(original).conceal,options=[conceal?.lessPerSpellInGy?{...conceal,cost:lessGeneric(conceal.cost,s.players[p].graveyard.filter(g=>/\b(?:Instant|Sorcery)\b/.test(g.type_line||'')).length)}:conceal],mana=original.card_faces?.[0]?.mana_cost??original.mana_cost;
   if(['manifest','cloak'].includes(c.faceDownMode)&&/\bCreature\b/.test(original.card_faces?.[0]?.type_line||original.type_line||'')&&mana)
    options.push({kind:'mana',cost:mana.replaceAll('{X}','{0}')});
   return options.filter(Boolean);
