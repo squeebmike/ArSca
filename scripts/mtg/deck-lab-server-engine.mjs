@@ -6218,6 +6218,9 @@ export function createDeckLabServerEngine(){
    if(mm=new RegExp('^Equip (legendary creature|commander) '+COST+'$').exec(l)){extra.abilities.push({cost:mm[2],tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:mm[1]==='commander'?'creature-own-commander':'creature-own-legendary'});return false;}
    if(mm=new RegExp('^Equip ([A-Z][a-z]+) '+COST+'$').exec(l)){const kind=permanentTarget(mm[1]+' you control');if(kind){extra.abilities.push({cost:mm[2],tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:kind});return false;}}
    // Equip paid with life or a sacrifice: "Equip—Pay 3 life. Activate only once each turn." / "Equip—Sacrifice a creature." (2026-12-23)
+   // Warrior's Blades: "Equip {3}. This ability costs {1} less to activate for each +1/+1 counter on the creature it targets." (2026-12-23)
+   if(mm=/^Equip ((?:\{[0-9WUBRGC]\})+)\. This ability costs \{(\d+)\} less to activate for each \+1\/\+1 counter on the creature it targets\.$/.exec(l)){
+    extra.abilities.push({cost:mm[1],tap:false,sorcery:true,text:'Equip '+mm[1],effects:[{t:'attach'}],target:'creature-own',counterLess:Number(mm[2])});return false;}
    // My Precious: "Equip—{2}, Pay 2 life." (2026-12-23)
    if(mm=/^Equip—((?:\{[0-9WUBRGC]\})+), Pay (\d+) life\.$/.exec(l)){extra.abilities.push({cost:mm[1],tap:false,sorcery:true,text:l,effects:[{t:'attach'}],target:'creature-own',life:Number(mm[2])});return false;}
    if(mm=/^(?:[^.]+ — )?Equip—(?:Pay (\d+) life|Sacrifice (a|another) (creature|artifact|nonland permanent))\.( Activate only once each turn\.)?$/.exec(l)){
@@ -15559,6 +15562,8 @@ s.thatPlayer=dp;if(s.result)break;
   // Dwarven Mauler / Cloud: "Equip abilities you activate that target CARDNAME cost {2} less" (2026-12-23).
   if(/^Equip\b/.test(a.text||'')&&a.effects?.some(e=>e.t==='attach')){const less=f=>f&&support(f).equipTargetLess||0;
    const d=target!=null?less(onField(s,target)):Math.max(0,...(s.players[p]?.field||[]).map(less));if(d)base=lessGeneric(base,d);}
+  if(a.counterLess){const per=f=>f&&isCreature(f)?a.counterLess*(f.counters?.['+1/+1']||0):0;
+   const d=target!=null?per(onField(s,target)):Math.max(0,...(s.players[p]?.field||[]).map(per));if(d)base=lessGeneric(base,d);}
   for(const f of s.players[p]?.field||[]){const d=support(f).abilityLess;if(!d)continue;
    const types=sourceTypes(c);
    if(d.kind==='artifacts'&&/\bArtifact\b/.test(types)||d.kind==='artifact tokens'&&c.token&&/\bArtifact\b/.test(types)||d.kind==='creatures'&&isCreature(c)||d.kind==='lands'&&isLand(c)){

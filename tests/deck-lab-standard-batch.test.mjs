@@ -4619,4 +4619,15 @@ for(const delirium of [false,true]){
  E.check(s);
  assert.equal(E.pw(beast),5);assert.equal(E.pw(human),1);assert.equal(E.pw(zoo),4);assert.equal(E.pw(foe),2);
 }
+// Warrior's Blades: equip {3}, {1} less for each +1/+1 counter on the target. (2026-12-23)
+{
+ const s=table();
+ put(s,0,forest);
+ const big=put(s,0,creature('Grown Bear','{2}',2,2,''));big.counters={'+1/+1':2};
+ const plain=put(s,0,creature('Plain Bear','{2}',2,2,''));
+ const blades=put(s,0,{name:"Warrior's Blades",type_line:'Artifact — Equipment',mana_cost:'{2}{R}{W}',oracle_text:'Equipped creature gets +2/+1.\nEquip {3}. This ability costs {1} less to activate for each +1/+1 counter on the creature it targets.'});
+ assert.throws(()=>E.activate(s,0,blades.id,0,plain.id));
+ E.activate(s,0,blades.id,0,big.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(blades.attachedTo,big.id);
+}
 console.log('deck-lab standard batch ok');
