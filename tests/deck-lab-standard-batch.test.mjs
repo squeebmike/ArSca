@@ -5022,4 +5022,14 @@ for(const glimmer of [true,false]){
  assert.equal(x.hand.length,hand-1+2);
  assert.ok(x.exile.some(c=>c.id===k.id&&c.onAdventure));
 }
+// Fire Lord Azula: a spell you cast while she is attacking is copied. (2026-12-23)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<2;i++)put(s,0,forest);
+ const az=put(s,0,creature('Fire Lord Azula','{1}{U}{B}{R}',4,4,'Firebending 2\nWhenever you cast a spell while Fire Lord Azula is attacking, copy that spell. You may choose new targets for the copy.','Legendary Creature — Human Noble'));
+ const ping=put(s,0,{name:'Peek',type_line:'Instant',mana_cost:'{G}',oracle_text:'Draw a card.'},'hand'),ping2=put(s,0,{name:'Peek Again',type_line:'Instant',mana_cost:'{G}',oracle_text:'Draw a card.'},'hand');
+ let h=x.hand.length;E.cast(s,0,ping.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.hand.length,h-1+1);
+ s.attackers=[az.id];h=x.hand.length;E.cast(s,0,ping2.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.hand.length,h-1+2);
+}
 console.log('deck-lab standard batch ok');
