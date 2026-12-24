@@ -682,4 +682,27 @@ for(const pay of [true,false]){
  assert.equal(y.life,18,'afflict 2 from the lord');
 }
 
+// Discover X where X is its toughness (Dinosaur Egg, measured as it died).
+{
+ const egg={...creature('Dinosaur Egg','{1}{G}',0,3,'Evolve\nWhen this creature dies, you may discover X, where X is its toughness.','Creature — Dinosaur Egg'),keywords:['Evolve','Discover']};
+ auto(egg);
+ const s=table(),x=s.players[0];const e=put(s,0,egg);
+ const bear={...E.clone(creature('Grizzly','{2}',2,2)),cmc:2,id:'disc-bear'},big={...E.clone(creature('Huge','{5}',5,5)),cmc:5,id:'disc-big'};
+ x.library.unshift(big,{...E.clone(forest),id:'disc-land'},bear);
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,e.id);let g=0;
+ while((s.stack.length||s.pending)&&g++<20){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(bear.id)?[bear.id]:(s.pending.ids||[]).slice(0,1));else both(s);}
+ assert.ok(x.field.some(f=>f.name==='Grizzly')||x.hand.some(f=>f.name==='Grizzly'),'discovered the 2-drop');assert.ok(x.library.some(f=>f.name==='Huge'));
+}
+// Connive watcher (Ultron, Unlimited): may pay {1} for a Robot Villain.
+{
+ const ultron={...creature('Ultron, Unlimited','{0}',4,4,'Flying\nWhenever a creature you control connives, you may pay {1}. If you do, create a 2/2 colorless Robot Villain artifact creature token.','Legendary Artifact Creature — Robot Villain')};
+ const rogue={...creature('Rogue','{0}',1,1,'When this creature enters, it connives.','Creature — Rogue')};
+ auto(ultron);auto(rogue);
+ const s=table(),x=s.players[0];s.rulesOnly=true;put(s,0,forest);put(s,0,ultron);x.library.unshift(E.clone(forest));x.hand.push(E.clone(forest));
+ const r=put(s,0,rogue,'hand');E.cast(s,0,r.id);let g=0;
+ while((s.stack.length||s.pending)&&g++<20){if(s.pending)E.lookDone(s,0,(s.pending.ids||[]).slice(0,1));else both(s);}
+ assert.ok(x.field.some(f=>f.token&&/Robot|Villain/.test(f.name+' '+f.type_line)));
+}
+
 console.log('deck-lab lane keywords ok');
