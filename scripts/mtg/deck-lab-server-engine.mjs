@@ -6453,6 +6453,10 @@ export function createDeckLabServerEngine(){
     const sorcery=/ Activate only as a sorcery\.$/.test(l),r=effects(mm[2].replace(/ Activate only as a sorcery\.$/,''));
     if(r&&!Array.isArray(r.target)){extra.abilities.push({zone:'graveyard',exileSelf:true,cost:mm[1],sorcery,text:l,...r});return false;}
    }
+   // Garland, Knight of Cornelia (2026-12-23).
+   if(mm=new RegExp('^'+COST+': Return this card from your graveyard to the battlefield transformed\\.( Activate only as a sorcery\\.)?$').exec(l)){
+    extra.abilities.push({zone:'graveyard',cost:mm[1],sorcery:!!mm[2],text:l,target:null,effects:[{t:'returnSource',to:'field',transformed:true}]});return false;
+   }
    // Sandman, Shifting Scoundrel (2026-12-23).
    if(mm=new RegExp('^'+COST+': (Return this card and target [^.]+? card from your graveyard to the battlefield(?: tapped)?\\.)$').exec(l)){
     const r=effects(mm[2]);if(r?.target){extra.abilities.push({zone:'graveyard',cost:mm[1],sorcery:false,text:l,...r});return false;}
@@ -12864,7 +12868,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='returnSource'){
     const x=s.players[p],i=x.graveyard.findIndex(c=>c.id===source.id&&(!e.sameEntry||c.graveEntry===e.graveEntry));
     if(i>=0){const [card]=removeFromGraveyard(s,x,[x.graveyard[i]]);if(e.to==='hand')x.hand.push(card);
-     else{card.sick=true;card.tapped=e.tapped;putCounters(card,e.counters);x.field.push(card);entered(s,p,card);}
+     else{card.sick=true;card.tapped=e.tapped;if(e.transformed&&card.card_faces?.[1])card.face=1;putCounters(card,e.counters);x.field.push(card);entered(s,p,card);}
      log(s,card.name+' returns '+(e.to==='hand'?'to hand.':'to the battlefield.'));}
     continue;
    }

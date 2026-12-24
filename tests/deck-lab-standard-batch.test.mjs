@@ -4458,4 +4458,15 @@ for(const delirium of [false,true]){
  E.activate(s,0,sand.id,0,land.id);both(s);
  assert.ok(x.field.includes(sand)&&sand.tapped);assert.ok(x.field.includes(land)&&land.tapped);
 }
+// Garland, Knight of Cornelia: from the graveyard it returns transformed (as Chaos). (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<4;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',mana_cost:'',oracle_text:'({T}: Add {B}.)'});
+ for(let i=0;i<3;i++)put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',mana_cost:'',oracle_text:'({T}: Add {R}.)'});
+ const g=put(s,0,{name:'Garland, Knight of Cornelia // Chaos, the Endless',layout:'transform',type_line:'Legendary Creature — Human Knight // Legendary Creature — Demon',mana_cost:'{B}{R}',power:'3',toughness:'2',card_faces:[
+  {name:'Garland, Knight of Cornelia',type_line:'Legendary Creature — Human Knight',mana_cost:'{B}{R}',power:'3',toughness:'2',oracle_text:'Whenever you cast a noncreature spell, surveil 1.\n{3}{B}{B}{R}{R}: Return this card from your graveyard to the battlefield transformed. Activate only as a sorcery.'},
+  {name:'Chaos, the Endless',type_line:'Legendary Creature — Demon',mana_cost:'',power:'5',toughness:'5',oracle_text:"Flying\nWhen Chaos dies, put it on the bottom of its owner's library."}]},'graveyard');
+ E.activate(s,0,g.id,0);both(s);
+ assert.ok(x.field.includes(g));assert.equal(g.face,1);
+}
 console.log('deck-lab standard batch ok');
