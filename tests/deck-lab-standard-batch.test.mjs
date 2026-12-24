@@ -5271,4 +5271,12 @@ for(const glimmer of [true,false]){
  assert.equal(x.field.filter(c=>c.token&&/Treasure/.test(c.name)).length,1);
  assert.equal(x.field.filter(c=>c.token&&/Map/.test(c.name)).length,1);
 }
+// Zefram Cochrane, Warp Pioneer: Spacecraft enter with two additional charge counters. (2026-12-23)
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ put(s,0,creature('Zefram Cochrane, Warp Pioneer','{2}{U}',2,3,'Spacecraft you control enter with two additional charge counters on them.','Legendary Creature — Human Scientist'));
+ const ship=put(s,0,{name:'Test Shuttle',type_line:'Artifact — Spacecraft',mana_cost:'{G}',oracle_text:''},'hand');
+ E.cast(s,0,ship.id);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(ship));assert.equal(ship.counters?.charge,2);
+}
 console.log('deck-lab standard batch ok');
