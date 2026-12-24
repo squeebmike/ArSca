@@ -961,6 +961,11 @@ export function createDeckLabServerEngine(){
   if(/^you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead$/i.test(t))
    return {e:{t:'graveCastTurn',spells:true,exile:true}};
   if(/^creature cards in your graveyard gain ["“]you may cast this card from your graveyard["”] until end of turn$/i.test(t))return {e:{t:'graveCastTurn'}};
+  // Zul Ashur, Lich Lord (2026-12-23): one target card may be cast from your graveyard this turn.
+  if(m=/^you may cast target ((?:[A-Z][a-z]+ )?(?:creature|instant|sorcery|artifact|enchantment|permanent) card) from your graveyard this turn$/i.exec(t)){
+   const r=effect('Return target '+m[1]+' from your graveyard to your hand');
+   if(r?.e?.t==='regrow'&&r.target)return {target:r.target,e:{t:'graveCastOne'}};
+  }
   if(/^discard your hand, then draw (?:that many cards|cards equal to the number of cards discarded this way)$/i.test(t))return {e:{t:'discardHand',drawSame:true}};
   if(m=/^you and target (opponent|player) each draw (a|one|two|three|four|\d+) cards?$/i.exec(t)){const n=num(m[2]);return {target:m[1].toLowerCase(),e:{t:'drawBoth',n}};}
   if(/^shuffle your graveyard into your library$/i.test(t))return {e:{t:'gyShuffle'}};
@@ -11974,6 +11979,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(card?.entrySerial===e.entry&&(!e.controllerOnly||s.players[p].field.includes(card))){if(e.zone==='graveyard')sacrificePermanent(s,card);else leaveField(s,card,e.zone);}
     continue;
    }
+   if(e.t==='graveCastOne'){const g=inGy(s,target);if(g){g.c.graveCastTurn=s.turn;log(s,g.c.name+' may be cast from the graveyard this turn.');}continue;}
    if(e.t==='graveCastTurn'){
     const x=s.players[p];
     for(const c of x.graveyard)if(e.spells?!isLand(c):isCreature(c))c.graveCastTurn=s.turn;

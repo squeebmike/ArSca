@@ -5110,4 +5110,16 @@ for(const glimmer of [true,false]){
  s.players[1].castHistory={turn:s.turn,cards:[{id:'opp-spell',type_line:'Instant'}]};
  assert.ok(E.canCastNow(s,0,sorc));
 }
+// Zul Ashur, Lich Lord: tap to let a Zombie creature card be cast from your graveyard this turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<2;i++)put(s,0,forest);
+ const zul=put(s,0,creature('Zul Ashur, Lich Lord','{1}{B}',2,2,'Ward—Pay 2 life.\n{T}: You may cast target Zombie creature card from your graveyard this turn.','Legendary Creature — Zombie Warlock'));zul.sick=false;
+ const z=put(s,0,creature('Shambler','{1}{G}',2,2,'','Creature — Zombie'),'graveyard');
+ const elf=put(s,0,creature('Not a Zombie','{G}',1,1,''),'graveyard');
+ assert.throws(()=>E.cast(s,0,z.id,null,null,{grave:'native'}));
+ E.activate(s,0,zul.id,0,z.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone(s,0,z.id);else both(s);}
+ assert.throws(()=>E.cast(s,0,elf.id,null,null,{grave:'native'}));
+ E.cast(s,0,z.id,null,null,{grave:'native'});for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(x.field.includes(z));
+}
 console.log('deck-lab standard batch ok');
