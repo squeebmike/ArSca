@@ -4589,4 +4589,14 @@ for(const delirium of [false,true]){
  E.activate(s,0,sword.id,0,mauler.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(sword.attachedTo,mauler.id);E.check(s);assert.equal(E.pw(mauler),3);
 }
+// Hundred-Battle Veteran: +2/+4 with three or more kinds of counters among your creatures. (2026-12-23)
+{
+ const s=table();
+ const vet=put(s,0,creature('Hundred-Battle Veteran','{3}{B}',4,2,'As long as there are three or more different kinds of counters among creatures you control, CARDNAME gets +2/+4.','Creature — Zombie Warrior'));
+ const a=put(s,0,creature('Pal A','{1}',1,1,'')),b=put(s,0,creature('Pal B','{1}',1,1,''));
+ a.counters={'+1/+1':1};b.counters={shield:1};E.check(s);
+ assert.equal(E.pw(vet),4);
+ vet.counters={stun:1};E.check(s);
+ assert.equal(E.pw(vet),6);
+}
 console.log('deck-lab standard batch ok');
