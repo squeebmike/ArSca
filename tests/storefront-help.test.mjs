@@ -19,3 +19,9 @@ try{
  const config=fs.readFileSync('wrangler.deploy.jsonc','utf8');for(const route of ['shipping-and-returns','shawnwarnerart','sitemap.xml','order-confirmation'])assert.ok(config.includes('www.themanapocket.com/'+route+'*'));
 }finally{globalThis.fetch=savedFetch;globalThis.caches=savedCaches;}
 console.log('Live-route handlers: real art, policy summary, utility indexing and route bindings passed');
+
+{
+ const {artGalleryBody}=await import('../scripts/storefront-help.mjs');
+ const html=artGalleryBody([],String,i=>'/item/'+i.id,[{id:'artist',name:'Artist cover',artFeatureKey:'black-caesar-2',price:0,quantity:0,artBook:{publisher:'Publisher',writer:'Writer',interior_artist:'Interior artist',description:'Exact issue synopsis',foc_date:'2027-01-11',on_sale_date:'2027-02-03',cover_image_url:'wrong-cover.jpg',customer_price_cents:999}}]);
+ assert.match(html,/Exact issue synopsis/);assert.match(html,/2027-01-11/);assert.match(html,/Publisher FOC date/);assert.match(html,/Price TBD/);assert.match(html,/Cover coming soon/);assert.doesNotMatch(html,/wrong-cover.jpg|9.99/);
+}

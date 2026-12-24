@@ -1057,6 +1057,7 @@ function shapeStorefrontItem(row) {
     subset: storefrontCleanText(d.subset || d.cardSubset || d.checklistSection || '', 120),
     configuration: storefrontCleanText(d.configuration || '', 60),
     artFeatureKey: storefrontCleanText(d.artFeatureKey || '',80),
+    artMetadataSkuId: storefrontCleanText(d.artMetadataSkuId || d.focSkuId || '',80),
     rarity: storefrontCleanText(d.rarity || '', 100), language: storefrontCleanText(d.language || '', 80),
     scryfallId: storefrontCleanText(d.scryfallId || d.scryfall_id || d.externalRefs?.scryfallId || d.raw?.scryfallId || '',80),
     tcgPlayerId: storefrontCleanText(d.tcgPlayerId || d.tcgplayerId || d.tcgplayerProductId || d.externalRefs?.tcgPlayerId || d.raw?.tcgPlayerId || '',80),
@@ -9596,7 +9597,10 @@ async function routeRequest(request, env, ctx) {
       if(url.pathname==='/shipping-and-returns')return mtgHtmlResponse(mtgPageShell({title:'Shipping, Pickup & Returns | The Mana Pocket',description:'U.S. shipping, local pickup, comic preorders, supplier deliveries and return information from The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:shippingAndReturnsBody()}));
       const inventory=await optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal));
       if(!Array.isArray(inventory))return itemTemporarilyUnavailablePage(url.pathname);
-      return mtgHtmlResponse(mtgPageShell({title:'Shawn Warner Art | Original Art & Prints',description:'Explore available art and prints from Shawn Warner at The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:artGalleryBody(inventory.filter(isStorefrontItemAvailable),mtgEscapeHtml,item=>item.linkUrl||'/item/'+encodeURIComponent(item.id)+'/'+itemDetailSlug(item),(await supabaseAdminFetch(env,`inventory_items?store_id=eq.${encodeURIComponent(ITEM_DETAIL_STORE_ID)}&or=(data->>artFeatureKey.not.is.null,data->>name.ilike.*blank*)&select=id,status,data&limit=200`)).data?.map(shapeStorefrontItem)||[])}));
+      const studio=(await supabaseAdminFetch(env,`inventory_items?store_id=eq.${encodeURIComponent(ITEM_DETAIL_STORE_ID)}&or=(data->>artFeatureKey.not.is.null,data->>name.ilike.*blank*)&select=id,status,data&limit=200`)).data||[];
+      const artRefs=[...new Set(studio.map(r=>r.data?.artMetadataSkuId||r.data?.focSkuId).filter(id=>/^[0-9a-f-]{36}$/i.test(id)))];
+      const artBooks=artRefs.length?(await supabaseAdminFetch(env,`comic_skus?store_id=eq.${encodeURIComponent(ITEM_DETAIL_STORE_ID)}&id=in.(${artRefs.join(',')})&select=id,publisher,writer,interior_artist,description,foc_date,on_sale_date&limit=200`)).data||[]:[];
+      return mtgHtmlResponse(mtgPageShell({title:'Shawn Warner Art | Original Art & Prints',description:'Explore available art and prints from Shawn Warner at The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:artGalleryBody(inventory.filter(isStorefrontItemAvailable),mtgEscapeHtml,item=>item.linkUrl||'/item/'+encodeURIComponent(item.id)+'/'+itemDetailSlug(item),studio.map(row=>{const item=shapeStorefrontItem(row);return {...item,artBook:artBooks.find(book=>book.id===item.artMetadataSkuId)||null};}))}));
     }
 
     const itemDetailMatch = url.pathname.match(/^\/item\/([^/]+)(?:\/([^/]+))?$/);
