@@ -5169,7 +5169,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
-    k==='Madness'&&p.madness||k==='Aftermath'&&p.aftermath||
+    k==='Madness'&&p.madness||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
     k==='Retrace'&&p.retrace||(k==='Jump-start'||k==='Jump')&&p.jumpstart||k==='Escape'&&p.escape||
     k==='Foretell'&&p.foretell||k==='Fabricate'&&p.fabricate!=null||k==='Boast'&&p.abilities?.some(a=>a.boast)||
     k==='Backup'&&p.backup||k==='Modular'&&p.modular!=null||
@@ -5736,6 +5736,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      effects:[{t:'search',n:1,to:'hand',any:true,sameMV:true}]});
     return false;
    }
+   // Forecast (2026-12-24): reveal it from your hand during your upkeep, once each turn.
+   if(mm=new RegExp('^Forecast [—-] '+COST+', Reveal (?:this card|CARDNAME) from your hand: (.+)$').exec(l)){
+    const r=effects(mm[2]);
+    if(r&&!Array.isArray(r.target)){extra.abilities.push({...r,cost:mm[1],zone:'hand',once:true,timing:'your upkeep',forecast:true,text:l});return false;}
+   }
    if(mm=new RegExp('^(Channel|Bloodrush) [—-] '+COST+', Discard (?:this card|CARDNAME): (.+)$').exec(l)){
     const discount=/\. This ability costs \{(\d+)\} less to activate for each legendary creature you control\.$/.exec(mm[3]);
     const text=discount?mm[3].slice(0,discount.index+1):mm[3];
@@ -5976,6 +5981,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Cumulative upkeep\s*—\s*Add \{([WUBRGC])\}\.$/.exec(l)){
     extra.cumulativeUpkeep={add:mm[1]};return false;
    }
+   if(mm=/^Cumulative upkeep\s*—\s*(Draw a card|Put a -1\/-1 counter on CARDNAME)\.$/.exec(l)){// Psychic Vortex, Aboroth (2026-12-24)
+    const r=effects(mm[1]+'.');if(r&&!r.target){extra.cumulativeUpkeep={each:r.effects,label:mm[1]};return false;}
+   }
    if(/^Cumulative upkeep\s*—\s*Discard a card\.$/.test(l)){
     extra.cumulativeUpkeep={discard:true};return false;
    }
@@ -6024,6 +6032,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    if(mm=new RegExp('^Unearth '+COST+'$').exec(l)){
     extra.abilities.push({cost:mm[1],zone:'graveyard',sorcery:true,target:null,text:l,effects:[{t:'unearth'}]});return false;
+   }
+   if(mm=new RegExp('^Reinforce (?:X|'+XMARK+')\\s*[—-]\\s*\\{(?:X|'+XMARK+')\\}'+COST+'$').exec(l)){// Swell of Courage (2026-12-24)
+    extra.abilities.push({cost:'{X}'+mm[1],x:true,zone:'hand',discardSelf:true,text:l,effects:[{t:'counters',n:XMARK}],target:'creature'});return false;
    }
    if(mm=new RegExp('^Reinforce (\\d+)\\s*[—-]\\s*'+COST+'$','i').exec(l)){
     extra.abilities.push({cost:mm[2],zone:'hand',discardSelf:true,text:l,
@@ -6113,6 +6124,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(!mm[1]&&!mm[3])return true;
     extra.kicker='{0}';extra.optCost='blight';extra.blightN=Number(mm[2]);extra.blightFee=mm[3]||'';return false;
    }
+   if(/^Epic$/.test(l)){extra.epic=true;return false;}// Endless Swarm (2026-12-24)
    if(/^Bargain$/.test(l)){extra.kicker='{0}';extra.optCost='bargain';return false;}
    if(extra.optCost==='bargain'&&(mm=/^CARDNAME costs \{(\d+)\} less to cast if it['’]s bargained\.$/.exec(l))){extra.bargainDiscount=Number(mm[1]);return false;}
    if(mm=/^Gift (a card|a tapped Fish|a Food|a Treasure|a Clue)$/.exec(l)){extra.kicker='{0}';extra.optCost='gift-'+mm[1].split(' ').pop().toLowerCase();return false;}
@@ -9712,7 +9724,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function spellTypes(c){const prof=support(c);return prof.fusedTypes||(prof.isAdventure?(prof.instant?'Instant':'Sorcery'):sourceTypes(c).split('—')[0]);}
  function castingLimited(s,p,c){
   const x=s.players[p],types=spellTypes(c);
-  if(x.silencedTurn===s.turn)return true;
+  if(x.silencedTurn===s.turn||x.epicLock)return true;
   if(x.handOnlyLock&&!(s.active===x.handOnlyLock.caster&&s.turn>x.handOnlyLock.turn)&&!x.hand.some(h=>h.id===c.id))return true;
   const reached={all:x.spellTurn===s.turn,noncreature:x.ncTurn===s.turn&&!/\bCreature\b/.test(types),
    nonartifact:x.nonartifactTurn===s.turn&&!/\bArtifact\b/.test(types)};
@@ -12515,8 +12527,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const n=c.counters.age,upkeep=e.upkeep,decline=[{t:'depart',entry:e.entry,zone:'graveyard',requireControl:true}];
     if(upkeep.discard&&s.players[p].hand.length<n){apply(s,p,source,decline,null);continue;}
     const cost=lessGeneric((upkeep.mana||'').repeat(n),0,true),life=(upkeep.life||0)*n;
-    const reward=upkeep.discard?[{t:'discard',who:'self',n}]:upkeep.add?[{t:'addMana',units:Array.from({length:n},()=>[upkeep.add])}]:[];
-    const label=upkeep.discard?'Discard '+n+' card'+(n===1?'':'s'):
+    const reward=upkeep.each?Array.from({length:n},()=>upkeep.each).flat():upkeep.discard?[{t:'discard',who:'self',n}]:upkeep.add?[{t:'addMana',units:Array.from({length:n},()=>[upkeep.add])}]:[];
+    const label=upkeep.each?upkeep.label.replace('CARDNAME',source.name)+(n===1?'':' × '+n):upkeep.discard?'Discard '+n+' card'+(n===1?'':'s'):
      upkeep.add?'Add '+'{'+upkeep.add+'}'+(n===1?'':' × '+n):life?'Pay '+life+' life':null;
     apply(s,p,source,[{t:'payOffer',cost,life,label,reward:{effects:reward},decline},...list.slice(i+1)],allTargets);return;
    }
@@ -15506,6 +15518,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(prof.paradigm&&!(s.players[p].paradigms||[]).some(card=>card.name===c.name))
      (s.players[p].paradigms||=[]).push(copyValues(c));
     if(has(c,'ascend'))ascend(s,p,true);
+    if(prof.epic&&!item.copy){const x=s.players[p];x.epicLock=true;(x.epic||=[]).push({id:c.id,name:c.name,oracle_text:c.oracle_text,type_line:c.type_line,image_uris:c.image_uris,effects:fx});log(s,(p?who(s,p)+' can':'You can')+'’t cast spells for the rest of the game (epic).');}// Epic (2026-12-24)
     if(gift){giveGift(s,item.giftTo,gift);playerEvent(s,'gift',p,1);}
     const spliceStep=item.spliced?.length?[{t:'spliceApply',spliced:item.spliced,k:0}]:[];
     apply(s,p,c,cipher?[...fx,...spliceStep,{t:'encodeCipher',card:c.id}]:[...fx,...spliceStep],legal);log(s,c.name+' resolves.');
@@ -15643,6 +15656,7 @@ s.thatPlayer=dp;if(s.result)break;
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(!x.eliminated)
    for(const {f,h} of hooksOf(x,'enchantedUpkeep'))if(f.attachedTo&&s.players[s.active].field.some(c=>c.id===f.attachedTo))
     queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:s.active});
+  if(s.phase==='upkeep')for(const e of s.players[s.active].epic||[])queueRulesTrigger(s,s.active,{...e,id:'epic-'+e.id},{text:'Epic: copy '+e.name+'.',effects:e.effects});
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(seat!==s.active&&!x.eliminated)
    for(const {f,h} of hooksOf(x,'opponentUpkeepHand'))if(s.players[s.active].hand.length<=h.n)
     queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:s.active});
@@ -16053,7 +16067,7 @@ s.thatPlayer=dp;if(s.result)break;
  const activationAllowed=(c,mana=false)=>!has(c,'cant-activate')&&(mana||!has(c,'cant-activate-nonmana'));
  function canActivate(s,p,c,i){const a=support(c).abilities?.[i],x=s.players[p];if(a?.byHand&&strictRules(s))return false;if(!activationAllowed(c,isManaAbility(a))||activationLocked(s,p,c))return false;if(!isManaAbility(a)&&splitSecondOnStack(s))return false;if(!a||s.result||s.pending||s.priority!==p||['opening','attack','block','discard'].includes(s.phase)||!x[a.zone||'field'].includes(c)||a.cond&&!meetsCondition(s,p,c,a.cond))return false;if(a.timing){const phase=s.phase;
    if(a.timing.startsWith('during your turn')&&s.active!==p||a.timing.includes('before attackers')&&!['upkeep','draw','main1','begin-combat'].includes(phase)||
-    a.timing.startsWith('during an opponent')&&s.active===p||a.timing==='during combat'&&!['begin-combat','attack-priority','block-priority','first-strike-priority','end-combat'].includes(phase))return false;
+    a.timing.startsWith('during an opponent')&&s.active===p||a.timing==='your upkeep'&&(s.active!==p||phase!=='upkeep')||a.timing==='during combat'&&!['begin-combat','attack-priority','block-priority','first-strike-priority','end-combat'].includes(phase))return false;
   }if(has(c,'cant-put-counters')&&(a.loyalty>0||a.putCounters&&Object.values(a.putCounters).some(n=>n>0)))return false;if('loyalty' in a&&(c.loyaltyTurn===s.turn||a.loyalty!==null&&(c.counters?.loyalty||0)+a.loyalty<0))return false;if(a.tap&&(c.tapped||isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')))return false;if(a.sorcery&&!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length))return false;if(a.boast&&c.attackedTurn!==s.turn||a.once&&c.onceAb?.[i]===s.turn||a.perTurn&&c.perTurnAb?.[i]?.turn===s.turn&&c.perTurnAb[i].n>=a.perTurn||a.exhaust&&c.exhaustUsed?.[a.text])return false;if(a.powerUp&&(c.powerUps?.[i]||0)>=1+x.field.filter(f=>support(f).powerUpExtra).length)return false;if((a.energy||0)>(x.energy||0)||a.life&&a.life!==XMARK&&x.life<a.life||a.discardCost&&!x.hand.length||a.removeCounters&&(c.counters?.[a.removeCounters.kind]||0)<a.removeCounters.n)return false;if(a.counterCost&&counterPaymentChoices(x,c,a.counterCost).length<a.counterCost.n)return false;
   if(a.target&&!hasTargets(s,p,{...c,source:c.id,abilityProfile:{target:a.target}}))return false;if(a.forage&&!forageFoods(s,p).length&&x.graveyard.length<3||a.selectionCost&&selectionCostCards(s,p,c,a).length<a.selectionCost.n||a.sacKind&&!sacCandidates(x,c,a).length||a.tapHelper&&!tapHelpers(x,c).length||a.evidenceN&&!evidencePlan(s,p,c,a.evidenceN)||a.craft&&craftMaterials(x,c,a.craft).length<a.craft.n)return false;return !!payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a,a.minX||0));}
  // "Sacrifice a creature:" costs (Ashnod's Altar, Viscera Seer, Goblin Bombardment...). The player picks which one;
@@ -16535,6 +16549,12 @@ s.thatPlayer=dp;if(s.result)break;
   }
   if(s.priority!==1||['attack','block','discard'].includes(s.phase))return false;
   if(s.active===1)for(const c of p.field){if(turnUpCost(s,1,c)){turnFaceUp(s,1,c.id);return true;}}
+  if(s.active===1&&s.phase==='upkeep')for(const c of p.hand)for(const [i,a] of (support(c).abilities||[]).entries()){// Forecast (2026-12-24)
+   if(!a.forecast||!canActivate(s,1,c,i))continue;
+   const target=a.target?botPlan(s,{...c,source:c.id,abilityProfile:{...a,kind:'spell'}},true):null;
+   if(target===false||a.target&&target==null)continue;
+   activate(s,1,c.id,i,target);return true;
+  }
   // Fetch lands: crack them on its own turn.
   if(s.active===1&&!s.stack.length)for(const l of p.field.filter(isLand)){const i=(support(l).abilities||[]).findIndex((a,k)=>a.effects?.[0]?.t==='search'&&!a.target&&canActivate(s,1,l,k));if(i>=0){activate(s,1,l.id,i);return true;}}
   const advs=p.hand.filter(c=>support(c).adventure).map(c=>({...c,abilityProfile:support(c).adventure,__adv:true})).filter(v=>canCastNow(s,1,v)&&payment(p,costFor(s,1,v,null)));

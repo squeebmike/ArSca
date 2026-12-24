@@ -308,4 +308,54 @@ for(const pay of [true,false]){
  assert.throws(()=>E.cast(s,0,b.id,'player1',null,{kicked:true}),/two lands|2 lands/);
 }
 
+// Forecast: a hand ability, only during your upkeep and once each turn.
+{
+ const plumes={name:'Plumes of Peace',type_line:'Enchantment — Aura',mana_cost:'{1}{W}{U}',oracle_text:"Enchant creature\nEnchanted creature doesn't untap during its controller's untap step.\nForecast — {W}{U}, Reveal this card from your hand: Tap target creature. (Activate only during your upkeep and only once each turn.)"};
+ const scribe={name:'Skyscribing',type_line:'Sorcery',mana_cost:'{X}{U}{U}',oracle_text:'Each player draws X cards.\nForecast — {2}{U}, Reveal this card from your hand: Each player draws a card. (Activate only during your upkeep and only once each turn.)'};
+ auto(plumes);auto(scribe);
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++)put(s,0,land('Island','Island'));
+ const c=put(s,0,scribe,'hand'),i=E.support(c).abilities.findIndex(a=>a.forecast);
+ assert.throws(()=>E.activate(s,0,c.id,i),/can’t be activated/);
+ s.phase='upkeep';const hx=x.hand.length,hy=y.hand.length;E.activate(s,0,c.id,i);both(s);
+ assert.equal(y.hand.length,hy+1);assert.equal(x.hand.length,hx+1);assert.ok(x.hand.includes(c));
+ assert.throws(()=>E.activate(s,0,c.id,i),/can’t be activated/);
+ s.turn++;for(const l of x.field)l.tapped=false;E.activate(s,0,c.id,i);both(s);assert.equal(y.hand.length,hy+2);
+ const s2=table();s2.phase='upkeep';put(s2,0,land('Plains','Plains'));put(s2,0,land('Island','Island'));const bear=put(s2,1,creature('Bear','{2}',2,2)),pl=put(s2,0,plumes,'hand');
+ E.activate(s2,0,pl.id,E.support(pl).abilities.findIndex(a=>a.forecast),bear.id);both(s2);assert.ok(bear.tapped);
+}
+
+// Cumulative upkeep—Put a -1/-1 counter on CARDNAME / Draw a card.
+{
+ const s=table(),x=s.players[0];
+ const ab=put(s,0,{...creature('Aboroth','{4}{G}{G}',9,9,'Cumulative upkeep—Put a -1/-1 counter on this creature.','Creature — Elemental'),keywords:['Cumulative upkeep']});
+ auto(ab);const upkeep=()=>{s.phase='end';both(s);s.phase='end';both(s);both(s);};
+ upkeep();assert.match(s.pending.payLabel,/-1\/-1 counter on Aboroth/);E.lookDone(s,0,['pay']);assert.equal(E.pw(ab),8);
+ upkeep();assert.match(s.pending.payLabel,/× 2/);E.lookDone(s,0,['pay']);assert.equal(E.pw(ab),6);
+ upkeep();E.lookDone(s,0,[]);assert.ok(x.graveyard.includes(ab));
+ const vortex={name:'Psychic Vortex',type_line:'Enchantment',mana_cost:'{2}{U}{U}',keywords:['Cumulative upkeep'],oracle_text:'Cumulative upkeep—Draw a card.\nAt the beginning of your end step, sacrifice a land and discard your hand.'};
+ auto(vortex);
+}
+
+// Reinforce X—{X}{W}{W}: discard it to put X +1/+1 counters on target creature.
+{
+ const swell={name:'Swell of Courage',type_line:'Instant',mana_cost:'{2}{W}{W}',oracle_text:'Creatures you control get +2/+2 until end of turn.\nReinforce X—{X}{W}{W} ({X}{W}{W}, Discard this card: Put X +1/+1 counters on target creature.)'};
+ auto(swell);
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,land('Plains','Plains'));const bear=put(s,0,creature('Bear','{2}',2,2)),c=put(s,0,swell,'hand');
+ const i=E.support(c).abilities.findIndex(a=>a.x);E.activate(s,0,c.id,i,bear.id);
+ assert.equal(s.pending?.mode,'activationX');E.lookDone(s,0,['3']);both(s);
+ assert.equal(E.pw(bear),5);assert.ok(x.graveyard.includes(c));
+}
+
+// Epic: no more spells, and a copy each upkeep.
+{
+ const swarm={name:'Endless Swarm',type_line:'Sorcery',mana_cost:'{0}',keywords:['Epic'],oracle_text:"Create a 1/1 green Snake creature token for each card in your hand.\nEpic (For the rest of the game, you can't cast spells. At the beginning of each of your upkeeps, copy this spell except for its epic ability.)"};
+ auto(swarm);
+ const s=table(),x=s.players[0];put(s,0,forest,'hand');put(s,0,forest,'hand');const bolt=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ const c=put(s,0,swarm,'hand');E.cast(s,0,c.id);both(s);
+ const snakes=()=>x.field.filter(f=>/Snake/.test(f.name)).length;
+ assert.equal(snakes(),3);assert.ok(!E.canCastNow(s,0,bolt));assert.throws(()=>E.cast(s,0,bolt.id,'player1'));
+ s.phase='end';both(s);s.phase='end';both(s);both(s);while(s.stack.length)both(s);
+ assert.ok(snakes()>=6,'upkeep copy makes more snakes: '+snakes());
+}
+
 console.log('deck-lab lane keywords ok');
