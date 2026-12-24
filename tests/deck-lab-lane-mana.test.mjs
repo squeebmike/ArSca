@@ -868,4 +868,33 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  {const z=put(s,0,{name:'Stone Rain',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy target land.'},'hand');E.cast(s,0,z.id,l.id);}
  while(s.stack.length||s.pending){if(s.pending?.kind==='target')E.targetDone(s,0,l.id);else both(s);}assert.equal(before-y.life,2);
 }
+// --- Batch 25 ---
+// Runechanter's Pike: first strike and +1/+0 per instant and sorcery card in your graveyard.
+{
+ const s=table(),x=s.players[0];const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,gear("Runechanter's Pike",'Equipped creature has first strike and gets +X/+0, where X is the number of instant and sorcery cards in your graveyard.'),'field',{attachedTo:b.id});
+ put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'graveyard');put(s,0,{name:'Ponder',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'Draw a card.'},'graveyard');
+ E.check(s);assert.equal(E.pw(b),4);assert(E.has(b,'first strike'));
+}
+// Abzan Runemark: vigilance only while you control a black or green permanent.
+{
+ const s=table();const b=put(s,0,creature('Soldier','{W}',1,1,'','Creature — Human'));const rm=aura('Abzan Runemark','Enchanted creature gets +2/+2.\nEnchanted creature has vigilance as long as you control a black or green permanent.','{2}{W}');put(s,0,rm,'field',{attachedTo:b.id});
+ E.check(s);assert.equal(E.pw(b),3);assert(!E.has(b,'vigilance'));put(s,0,{...creature('Elf','{G}',1,1,'','Creature — Elf'),colors:['G']});E.check(s);assert(E.has(b,'vigilance'));
+}
+// Reaper's Talisman: equipped creature gains deathtouch when it attacks. Extra Arms: 2 damage when it attacks.
+{
+ const s=table(),y=s.players[1];const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,gear("Reaper's Talisman",'Whenever equipped creature attacks, it gains deathtouch until end of turn.'),'field',{attachedTo:b.id});
+ put(s,0,aura('Extra Arms','Whenever enchanted creature attacks, it deals 2 damage to any target.','{4}{R}'),'field',{attachedTo:b.id});
+ s.phase='main1';s.active=s.priority=0;E.check(s);const before=y.life;while(s.phase!=='attack')both(s);E.attack(s,0,[b.id]);for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else both(s);}
+ assert(E.has(b,'deathtouch'));assert(before-y.life>=2);
+}
+// Latulla's Orders: combat damage to the defending player may destroy one of their artifacts.
+{
+ const s=table(),y=s.players[1];const b=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,aura("Latulla's Orders",'Whenever enchanted creature deals combat damage to defending player, you may destroy target artifact that player controls.','{1}{R}'),'field',{attachedTo:b.id});
+ const art=put(s,1,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});E.check(s);assert(E.support(s.players[0].field.find(c=>c.name==="Latulla's Orders")).kind!=='manual');
+}
+// Unwinding Clock: your artifacts untap during each other player's untap step.
+{
+ const s=table();put(s,0,{name:'Unwinding Clock',type_line:'Artifact',mana_cost:'{4}',oracle_text:"Untap all artifacts you control during each other player's untap step."});const a=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'field',{tapped:true});
+ toUpkeep(s,1);assert(!a.tapped);
+}
 console.log('deck-lab lane mana ok');

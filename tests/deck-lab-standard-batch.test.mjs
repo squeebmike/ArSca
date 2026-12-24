@@ -6856,6 +6856,102 @@ for(const big of [false,true]){
  for(let k=0;k<8&&!x.hand.includes(kc);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
  assert.ok(x.hand.includes(kc));
 }
+// Creatures lane batch 5 (2026-12-24).
+// Anticausal Vestige: when it leaves, draw, then put a permanent card with mana value up to your land count onto the battlefield.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const av=put(s,0,creature('Anticausal Vestige','{6}',7,5,'When this creature leaves the battlefield, draw a card, then you may put a permanent card with mana value less than or equal to the number of lands you control from your hand onto the battlefield tapped.\nWarp {4}','Creature — Eldrazi'));
+ auto(av);const ok=put(s,0,{...creature('Three Drop','{3}',3,3),cmc:3},'hand'),big=put(s,0,{...creature('Four Drop','{4}',4,4),cmc:4},'hand');
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,av.id);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending){assert.ok(!s.pending.ids.includes(big.id));E.lookDone(s,0,s.pending.ids.includes(ok.id)?[ok.id]:[]);}else both(s);}
+ assert.ok(x.field.includes(ok));assert.ok(ok.tapped);assert.ok(x.hand.includes(big));
+}
+// Red Hulk: being dealt damage adds a counter, then he deals damage equal to his counters to any other target.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const rh=put(s,0,creature('Red Hulk','{6}',6,7,'Reach, trample\nEnrage — Whenever Red Hulk is dealt damage, put a +1/+1 counter on him. When you do, he deals damage equal to the number of +1/+1 counters on him to any other target.','Legendary Creature — Gamma Berserker Villain'));
+ auto(rh);const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to target creature.'},'hand');
+ E.cast(s,0,zap.id,rh.id);const life=y.life;
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target'){assert.ok(!s.pending.ids?.includes?.(rh.id));E.targetDone(s,0,'player1');}else both(s);}
+ assert.equal(rh.counters['+1/+1'],1);assert.equal(y.life,life-1);
+}
+// Fecund Greenshell: only a creature with toughness greater than its power triggers the top-card look.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<2;i++)put(s,0,forest);
+ put(s,0,creature('Fecund Greenshell','{5}',4,6,'Reach\nAs long as you control ten or more lands, creatures you control get +2/+2.\nWhenever this creature or another creature you control with toughness greater than its power enters, look at the top card of your library. If it\'s a land card, you may put it onto the battlefield tapped. Otherwise, put it into your hand.','Creature — Elemental Turtle'));
+ const top=put(s,0,{name:'Top Spell',type_line:'Sorcery',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'library');x.library.unshift(x.library.pop());
+ const tall=put(s,0,creature('Wall','{1}',0,3,'','Creature — Wall'),'hand'),wide=put(s,0,creature('Brute','{1}',3,1,'','Creature — Ogre'),'hand');
+ E.cast(s,0,wide.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(!x.hand.includes(top));
+ E.cast(s,0,tall.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ assert.ok(x.hand.includes(top));
+}
+// Reptilian Recruiter: steals a small creature, or any creature if you control another Lizard.
+for(const [pow,lizard,stolen] of [[2,false,true],[5,false,false],[5,true,true]]){
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<5;i++)put(s,0,forest);
+ if(lizard)put(s,0,creature('Other Lizard','{1}',1,1,'','Creature — Lizard'));
+ const foe=put(s,1,creature('Foe','{2}',pow,4,'','Creature — Bear'));
+ const rr=put(s,0,creature('Reptilian Recruiter','{5}',4,2,"Trample\nWhen this creature enters, choose target creature. If that creature's power is 2 or less or if you control another Lizard, gain control of that creature until end of turn, untap it, and it gains haste until end of turn.",'Creature — Lizard Warrior'),'hand');
+ auto(rr);E.cast(s,0,rr.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ assert.equal(x.field.includes(foe),stolen);
+}
+// The Neutrinos: an attack blinks another creature you own back in tapped and attacking.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const nt=put(s,0,creature('The Neutrinos','{4}',2,4,'Flying\nAlliance — Whenever another creature you control enters, The Neutrinos get +1/+0 until end of turn.\nWhenever The Neutrinos attack, exile up to one target creature you own, then return it to the battlefield under your control tapped and attacking.','Legendary Creature — Elf Rebel'));
+ const pal=put(s,0,creature('Pal','{2}',3,3,'','Creature — Bear'));auto(nt);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[nt.id]);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,pal.id);else both(s);}
+ assert.ok(x.field.includes(pal));assert.ok(pal.tapped);assert.ok(s.attackers.includes(pal.id));
+ const life=y.life;for(let k=0;k<20&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(y.life,life-3-3);// Neutrinos 2+1 (Alliance) and Pal 3
+}
+// Winter Soldier, Icy Assassin: returns from the graveyard with a finality counter and picks up a free Equipment.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const gear=put(s,0,{name:'Knife',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equip {1}'});
+ const ws=put(s,0,creature('Winter Soldier, Icy Assassin','{2}',2,2,"Vigilance, menace\nWinter Soldier gets +2/+0 for each Equipment attached to him.\n{5}: Return this card from your graveyard to the battlefield with a finality counter on him. Then you may attach an Equipment you control to him. (If a creature with a finality counter on it would die, exile it instead.)",'Legendary Creature — Human Assassin Villain'),'graveyard');
+ auto(ws);const ab=E.support(ws).abilities.findIndex(a=>/graveyard/.test(a.text));E.activate(s,0,ws.id,ab);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(ws));assert.equal(ws.counters?.finality,1);assert.equal(gear.attachedTo,ws.id);assert.equal(E.pw(ws),4);
+}
+// Gallia, Tragic Host: exile another creature card from the graveyard to return her tapped with a +1/+1 counter.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const other=put(s,0,creature('Old Bones','{2}',2,2,'','Creature — Zombie'),'graveyard');
+ const ga=put(s,0,creature('Gallia, Tragic Host','{2}',2,1,'Menace (This creature can\'t be blocked except by two or more creatures.)\n{5}, Exile another creature card from your graveyard: Return this card from your graveyard to the battlefield tapped with a +1/+1 counter on her.','Legendary Creature — Zombie Satyr'),'graveyard');
+ auto(ga);E.activate(s,0,ga.id,0,null,null,[other.id]);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(ga));assert.ok(ga.tapped);assert.equal(ga.counters['+1/+1'],1);assert.ok(x.exile.includes(other));
+}
+// Madame Null, Power Broker: pay life equal to an entering creature's power to give it that many counters.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ put(s,0,creature('Madame Null, Power Broker','{3}',1,3,'Deathtouch\nWhenever another creature you control enters, you may pay life equal to its power. If you do, put that many +1/+1 counters on it.','Legendary Creature — Demon Advisor'));
+ const bear=put(s,0,creature('Bear','{3}',3,3,'','Creature — Bear'),'hand');const life=x.life;E.cast(s,0,bear.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ assert.equal(x.life,life-3);assert.equal(bear.counters?.['+1/+1'],3);
+}
+// Golbez, Crystal Collector: end step regrowth; with eight artifacts each opponent loses life equal to its power.
+for(const n of [4,8]){
+ const s=table(),x=s.players[0],y=s.players[1];
+ put(s,0,creature('Golbez, Crystal Collector','{2}',1,4,"Whenever an artifact you control enters, surveil 1.\nAt the beginning of your end step, if you control four or more artifacts, return target creature card from your graveyard to your hand. Then if you control eight or more artifacts, each opponent loses life equal to that card's power.",'Legendary Creature — Human Wizard'));
+ for(let i=0;i<n;i++)put(s,0,{name:'Bauble '+i,type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:''});
+ const dead=put(s,0,creature('Dead Ogre','{3}',3,3,'','Creature — Ogre'),'graveyard');const life=y.life,turn=s.turn;
+ for(let k=0;k<80&&s.turn===turn&&!x.hand.includes(dead);k++){if(s.pending?.kind==='target')E.targetDone(s,0,dead.id);else if(s.pending)E.lookDone(s,s.pending.controller,[]);else if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.hand.includes(dead));assert.equal(y.life,life-(n===8?3:0));
+}
+// Ardyn, the Usurper: at combat, exile a creature card from a graveyard and make a 5/5 black Demon copy of it.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Ardyn, the Usurper','{8}',4,4,'Demons you control have menace, lifelink, and haste.\nStarscourge — At the beginning of combat on your turn, exile up to one target creature card from a graveyard. If you exiled a card this way, create a token that\'s a copy of that card, except it\'s a 5/5 black Demon.','Legendary Creature — Elder Human Noble'));
+ const dead=put(s,1,creature('Their Elf','{1}',1,1,'Trample','Creature — Elf'),'graveyard');
+ for(let k=0;k<12&&!s.players[1].exile.includes(dead);k++){if(s.pending?.kind==='target')E.targetDone(s,0,dead.id);else both(s);}
+ for(let k=0;k<4&&s.stack.length;k++)both(s);
+ const tok=x.field.find(c=>c.token&&c.name==='Their Elf');assert.ok(tok);
+ assert.equal(E.pw(tok),5);assert.equal(E.tg(tok),5);assert.ok(/Demon/.test(tok.type_line)&&!/Elf/.test(tok.type_line));
+ assert.ok(E.has(tok,'lifelink')&&E.has(tok,'trample'));
+}
 // Standard batch 31 (2026-12-24).
 // Each nonland permanent you control is all colors (Leyline of the Guildpact); legend rule exception for one creature type (Spider-Verse rule).
 {
