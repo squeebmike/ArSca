@@ -242,4 +242,26 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  for(let i=0;i<3;i++)put(s,0,{name:'Glow',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''});
  assert.deepEqual(E.support(sanctum).countMana,{color:'W',type:'enchantment'});E.check(s);assert(E.payment(x,'{W}{W}{W}'),'three enchantments make {W}{W}{W}');
 }
+// --- Batch 6: block triggers and extra blocks on attached creatures ---
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const a=put(s,0,creature('Brute','{R}',2,2,'','Creature — Ogre'));const b=put(s,1,creature('Wall','{W}',0,4,'','Creature — Wall'));
+ put(s,1,aura('Favor of the Woods','Whenever enchanted creature blocks, you gain 3 life.','{2}{G}'),'field',{attachedTo:b.id});
+ put(s,1,aura('Contaminated Bond','Whenever enchanted creature attacks or blocks, its controller loses 3 life.','{1}{B}'),'field',{attachedTo:a.id});
+ put(s,0,aura('Ferocity','Whenever enchanted creature blocks or becomes blocked, you may put a +1/+1 counter on it.','{1}{G}'),'field',{attachedTo:a.id});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);while(s.stack.length)both(s);
+ assert.equal(x.life,17,'Contaminated Bond on attack');
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{[a.id]:[b.id]});else{if(s.pending)E.lookDone(s,s.pending.controller??0,s.pending.ids?.slice(0,1)||[]);both(s);}}
+ assert.equal(y.life,23,'Favor of the Woods on block');assert.equal(a.counters?.['+1/+1'],1,'Ferocity on becoming blocked');
+ const circ=gear('Echo Circlet','Equipped creature can block an additional creature each combat.');auto(circ);
+ const w=put(s,1,creature('Guard','{W}',1,1,'','Creature — Soldier'));put(s,1,circ,'field',{attachedTo:w.id});E.check(s);assert.equal(E.blockCapacity(w),2);
+}
+// Manabarbs hurts every land tap; Scald only Islands.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,island);
+ put(s,1,{name:'Manabarbs',type_line:'Enchantment',mana_cost:'{3}{R}',oracle_text:'Whenever a player taps a land for mana, CARDNAME deals 1 damage to that player.'});
+ put(s,1,{name:'Scald',type_line:'Enchantment',mana_cost:'{1}{R}',oracle_text:'Whenever a player taps an Island for mana, CARDNAME deals 1 damage to that player.'});
+ const two=put(s,0,creature('Two','{G}{U}',2,2),'hand');E.cast(s,0,two.id);while(s.stack.length)both(s);
+ assert.equal(x.life,17,'two Manabarbs hits and one Scald hit');
+}
 console.log('deck-lab lane mana ok');
