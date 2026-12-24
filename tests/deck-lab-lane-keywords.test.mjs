@@ -112,4 +112,71 @@ for(const accept of [true,false]){
  assert.ok(!y.field.includes(bear));assert.equal(s.players[0].field.filter(c=>c.tapped).length,6);assert.ok(!spell.abilityProfile);
 }
 
+// Champion: exile another creature of the type until this leaves; with none, sacrifice it.
+{
+ const ash={...creature('Unstoppable Ash','{0}',5,5,'Trample\nChampion a Treefolk or Warrior (When this enters, sacrifice it unless you exile another Treefolk or Warrior you control. When this leaves the battlefield, that card returns to the battlefield.)','Creature — Treefolk Warrior'),keywords:['Champion','Trample']};
+ auto(ash);
+ const s=table(),x=s.players[0];const warrior=put(s,0,creature('Brave','{1}',1,1,'','Creature — Human Warrior')),elf=put(s,0,creature('Elf','{1}',1,1));
+ const a=put(s,0,ash,'hand');E.cast(s,0,a.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending?.mode,'effectChoice');assert.deepEqual(s.pending.ids,[warrior.id,'decline']);
+ E.lookDone(s,0,[warrior.id]);while(s.stack.length)both(s);
+ assert.ok(x.exile.includes(warrior));assert.ok(x.field.includes(a));assert.ok(x.field.includes(elf));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,a.id);both(s);assert.ok(x.field.some(c=>c.name==='Brave'),'the championed card returns');
+ const t=table(),z=t.players[0],b=put(t,0,ash,'hand');E.cast(t,0,b.id);while(t.stack.length)both(t);
+ assert.ok(z.graveyard.includes(b),'nothing to champion');
+}
+
+// Recover: when a creature dies, pay to return the recover card to hand, or it is exiled.
+for(const pay of [true,false]){
+ const bounty={name:"Sun's Bounty",type_line:'Instant',mana_cost:'{1}{W}',cmc:2,keywords:['Recover'],oracle_text:'You gain 4 life.\nRecover {1}{W} (When a creature is put into your graveyard from the battlefield, you may pay {1}{W}. If you do, return this card from your graveyard to your hand. Otherwise, exile this card.)'};
+ auto(bounty);
+ const s=table(),x=s.players[0],plains=land('Plains','Plains');put(s,0,plains);put(s,0,plains);
+ const card=put(s,0,bounty,'graveyard'),bear=put(s,0,creature('Bear','{2}',2,2));
+ const kill=put(s,1,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ s.priority=1;E.cast(s,1,kill.id,bear.id);while(s.stack.length&&!s.pending)both(s);
+ assert.equal(s.pending?.choice?.t,'recover');E.lookDone(s,0,[pay?'pay':'decline']);
+ if(pay){assert.ok(x.hand.includes(card));assert.ok(x.field.filter(c=>c.tapped).length===2);}
+ else assert.ok(x.exile.includes(card));
+}
+
+// Support N on a spell: counters on up to N target creatures.
+{
+ const sts={name:'Shoulder to Shoulder',type_line:'Sorcery',mana_cost:'{0}',keywords:['Support'],oracle_text:'Support 2. (Put a +1/+1 counter on each of up to two target creatures.)\nDraw a card.'};
+ auto(sts);const s=table(),x=s.players[0],a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1)),spell=put(s,0,sts,'hand');
+ E.cast(s,0,spell.id,[a.id,b.id]);both(s);assert.equal(E.pw(a),2);assert.equal(E.pw(b),2);assert.equal(x.hand.length,1);
+}
+
+// Buyback paid with life or a land: the spell returns to hand.
+{
+ const slaughter={name:'Slaughter',type_line:'Instant',mana_cost:'{0}',keywords:['Buyback'],oracle_text:"Buyback—Pay 4 life. (You may pay 4 life in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nDestroy target nonblack creature. It can't be regenerated."};
+ const stampede={name:'Pegasus Stampede',type_line:'Sorcery',mana_cost:'{0}',keywords:['Buyback'],oracle_text:'Buyback—Sacrifice a land. (You may sacrifice a land in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nCreate a 1/1 white Pegasus creature token with flying.'};
+ auto(slaughter);auto(stampede);
+ const s=table(),x=s.players[0],y=s.players[1],bear=put(s,1,creature('Bear','{2}',2,2)),sl=put(s,0,slaughter,'hand');
+ E.cast(s,0,sl.id,bear.id,null,{buyback:true});both(s);
+ assert.ok(!y.field.includes(bear));assert.equal(x.life,16);assert.ok(x.hand.includes(sl));
+ const st=put(s,0,stampede,'hand');assert.throws(()=>E.cast(s,0,st.id,null,null,{buyback:true}),/buyback cost/);
+ const f=put(s,0,forest);E.cast(s,0,st.id,null,null,{buyback:true});both(s);
+ assert.ok(!x.field.includes(f));assert.ok(x.hand.includes(st));assert.ok(x.field.some(c=>/Pegasus/.test(c.name)));
+}
+
+// Flashback with a life payment.
+{
+ const acorn={name:'Acorn Harvest',type_line:'Sorcery',mana_cost:'{3}{G}',cmc:4,keywords:['Flashback'],oracle_text:'Create two 1/1 green Squirrel creature tokens.\nFlashback—{1}{G}, Pay 3 life. (You may cast this card from your graveyard for its flashback cost. Then exile it.)'};
+ auto(acorn);const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);const card=put(s,0,acorn,'graveyard');
+ E.cast(s,0,card.id,null,null,{grave:'flashback'});both(s);
+ assert.equal(x.life,17);assert.equal(x.field.filter(c=>/Squirrel/.test(c.name)).length,2);assert.ok(x.exile.includes(card));
+}
+
+// Banding: with a banding blocker, the defender puts all of a trampler's damage on the blocker that survives it.
+{
+ const s=table(),y=s.players[1];
+ const big=put(s,0,{...creature('Trampler','{4}',4,4,'Trample'),keywords:['Trample']});
+ const wall=put(s,1,{...creature('Kjeldoran Phalanx','{5}',2,5,'First strike; banding','Creature — Human Soldier'),keywords:['First strike','Banding']}),chump=put(s,1,creature('Chump','{1}',1,1));
+ auto(wall);assert.ok(E.has(wall,'banding'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[big.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[big.id]:[wall.id,chump.id]});while(s.phase!=='main2'&&!s.result)both(s);
+ assert.ok(y.field.includes(wall));assert.ok(y.field.includes(chump),'all damage went on the wall');assert.equal(y.life,20,'no trample damage');
+}
+
 console.log('deck-lab lane keywords ok');
