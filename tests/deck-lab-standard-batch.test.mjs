@@ -5192,4 +5192,14 @@ for(const glimmer of [true,false]){
  assert.ok(x.field.includes(appa));assert.ok(!x.field.includes(a)&&!x.field.includes(b));assert.ok(x.field.includes(c));
  assert.ok(x.exile.includes(a)&&a.airbent);
 }
+// Avatar's Wrath: keep up to one creature, airbend the rest; opponents cast only from hand until your next turn. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++)put(s,0,forest);
+ const mine=put(s,0,creature('Kept Bear','{G}',2,2,'')),other=put(s,0,creature('Gone Bear','{G}',2,2,'')),theirs=put(s,1,creature('Their Bear','{G}',2,2,''));
+ const wrath=put(s,0,{name:"Avatar's Wrath",type_line:'Sorcery',mana_cost:'{2}{G}{G}',oracle_text:"Choose up to one target creature, then airbend all other creatures. (Exile them. While each one is exiled, its owner may cast it for {2} rather than its mana cost.)\nUntil your next turn, your opponents can't cast spells from anywhere other than their hands.\nExile Avatar's Wrath."},'hand');
+ E.cast(s,0,wrath.id,[mine.id]);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(mine));assert.ok(x.exile.includes(other)&&other.airbent);assert.ok(y.exile.includes(theirs)&&theirs.airbent);
+ assert.ok(x.exile.includes(wrath));assert.ok(y.handOnlyLock);
+ assert.equal(E.canCastNow(s,1,theirs,{alt:'airbend'}),false);
+}
 console.log('deck-lab standard batch ok');

@@ -410,6 +410,9 @@ export function createDeckLabServerEngine(){
   if(m=/^(?:you )?draw (\w+) cards?, then discard (\w+) of them$/i.exec(t)){
    const n=num(m[1]),discard=num(m[2]);if(n>=discard&&discard>0)return {e:{t:'drawThenDiscard',n,discard}};
   }
+  // Avatar's Wrath (2026-12-23): "Choose up to one target creature, then airbend all other creatures."
+  if(/^until your next turn, your opponents can['’]t cast spells from anywhere other than their hands$/i.test(t))return {e:{t:'oppHandOnly'}};
+  if(/^choose up to one target creature, then airbend all other creatures$/i.test(t))return {target:'creature',optional:true,e:{t:'airbendAll'}};
   if(m=/^airbend (up to one )?(other )?target (.+?)$/i.exec(t)){
    const target=m[3].toLowerCase()==='spell'&&!m[2]?'spell':permanentTarget((m[2]||'')+m[3]);
    if(target)return {target,optional:!!m[1],e:{t:'airbend'}};
@@ -9563,6 +9566,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function castingLimited(s,p,c){
   const x=s.players[p],types=spellTypes(c);
   if(x.silencedTurn===s.turn)return true;
+  if(x.handOnlyLock&&!(s.active===x.handOnlyLock.caster&&s.turn>x.handOnlyLock.turn)&&!x.hand.some(h=>h.id===c.id))return true;
   const reached={all:x.spellTurn===s.turn,noncreature:x.ncTurn===s.turn&&!/\bCreature\b/.test(types),
    nonartifact:x.nonartifactTurn===s.turn&&!/\bArtifact\b/.test(types)};
   return s.players.some(y=>hooksOf(y,'castLimit').some(({h})=>reached[h.kind]));
@@ -12373,6 +12377,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      const power=worker&&worker.entrySerial===e.workerEntry?pw(worker):e.lki;
      if(power>0){putCounters(site,{charge:power});log(s,site.name+' gets '+power+' charge counter'+(power===1?'':'s')+'.');}
     }
+    continue;
+   }
+   if(e.t==='oppHandOnly'){for(const [i,y] of s.players.entries())if(i!==p)y.handOnlyLock={caster:p,turn:s.turn};log(s,'Until '+(p?'their':'your')+' next turn, opponents can cast spells only from their hands.');continue;}
+   if(e.t==='airbendAll'){
+    const keep=t?.id;
+    for(const [seat,y] of s.players.entries())for(const c of y.field.filter(c=>isCreature(c)&&c.id!==keep)){
+     const owner=s.players[c.owner??seat];leaveField(s,c,'exile');if(owner.exile.includes(c)&&!isLand(c))c.airbent=true;
+    }
+    log(s,'All other creatures are airbent.');
+    for(const {f,h} of hooksOf(s.players[p],'airbendEvent'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});
     continue;
    }
    if(e.t==='airbend'){
