@@ -363,4 +363,61 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  put(t,0,aura("Patriarch's Desire",'Enchanted creature gets +2/-2.\nThreshold — Enchanted creature gets an additional +2/-2 as long as there are seven or more cards in your graveyard.','{3}{B}'),'field',{attachedTo:b2.id,});
  b2.toughness='9';E.check(t);assert.equal(E.pw(b2),4);for(let i=0;i<7;i++)put(t,0,forest,'graveyard');E.check(t);assert.equal(E.pw(b2),6);
 }
+// --- Batch 11 ---
+// Tidal Warrior / Reef Shaman: a land becomes a basic land type until end of turn.
+{
+ const s=table(),y=s.players[1];const f=put(s,1,forest);
+ const tw=put(s,0,creature('Tidal Warrior','{U}',1,1,'{T}: Target land becomes an Island until end of turn.','Creature — Merfolk Warrior'));
+ E.activate(s,0,tw.id,ab(tw,/Island/),f.id);while(s.stack.length)both(s);
+ assert(E.payment(y,'{U}'));assert(!E.payment(y,'{G}'));
+ toUpkeep(s,1);f.tapped=false;assert(E.payment(y,'{G}'));
+ const t=table(),x=t.players[0];const m=put(t,0,mountain);put(t,0,{...creature('Blue Thing','{U}{U}',1,1),colors:['U']},'hand');
+ const rs=put(t,0,creature('Reef Shaman','{U}',0,2,'{T}: Target land becomes the basic land type of your choice until end of turn.','Creature — Merfolk Shaman'));
+ E.activate(t,0,rs.id,ab(rs,/basic land type/),m.id);while(t.stack.length)both(t);assert(E.payment(x,'{U}'));
+}
+// Quirion Explorer: a creature that taps for any color an opponent's land could produce.
+{
+ const s=table(),x=s.players[0];put(s,1,mountain);
+ const qe=put(s,0,creature('Quirion Explorer','{1}{G}',1,1,'{T}: Add one mana of any color that a land an opponent controls could produce.','Creature — Elf Druid Scout'));
+ E.check(s);assert.deepEqual(E.manaColors(qe),['R']);assert(E.payment(x,'{R}'));qe.sick=true;E.check(s);assert(!E.payment(x,'{R}'));
+}
+// Goblin Caves: Goblins get +0/+2 while the enchanted land is a basic Mountain.
+{
+ const s=table();const m=put(s,0,mountain),g=put(s,1,creature('Gob','{R}',1,1,'','Creature — Goblin'));
+ const gc=put(s,0,{name:'Goblin Caves',type_line:'Enchantment — Aura',mana_cost:'{1}{R}{R}',oracle_text:'Enchant land\nAs long as enchanted land is a basic Mountain, Goblin creatures get +0/+2.'},'field',{attachedTo:m.id});
+ E.check(s);assert.equal(E.tg(g),3);const f=put(s,0,forest);gc.attachedTo=f.id;E.check(s);assert.equal(E.tg(g),1);
+}
+// Slayer's Plate: a Spirit when the equipped Human dies, nothing for other creatures.
+{
+ const s=table(),x=s.players[0];const h=put(s,0,creature('Villager','{W}',1,1,'','Creature — Human Peasant'));
+ const plate=put(s,0,gear("Slayer's Plate",'Equipped creature gets +4/+2.\nWhenever equipped creature dies, if it was a Human, create a 1/1 white Spirit creature token with flying.'),'field',{attachedTo:h.id});
+ h.damage=9;E.check(s);while(s.stack.length)both(s);assert(x.field.some(c=>/Spirit/.test(c.type_line||'')));
+ const t=table(),z=t.players[0];const b=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ put(t,0,gear("Slayer's Plate",'Equipped creature gets +4/+2.\nWhenever equipped creature dies, if it was a Human, create a 1/1 white Spirit creature token with flying.'),'field',{attachedTo:b.id});
+ b.damage=9;E.check(t);while(t.stack.length)both(t);assert(!z.field.some(c=>/Spirit/.test(c.type_line||'')));
+}
+// Mole Worms: the land stays tapped only while the Worms stay tapped.
+{
+ const s=table();const f=put(s,1,forest);
+ const mw=put(s,0,creature('Mole Worms','{2}{B}',1,1,"You may choose not to untap CARDNAME during your untap step.\n{T}: Tap target land. It doesn't untap during its controller's untap step for as long as CARDNAME remains tapped.",'Creature — Worm'));
+ E.activate(s,0,mw.id,ab(mw,/Tap target land/),f.id);while(s.stack.length)both(s);assert(f.tapped&&mw.tapped);
+ toUpkeep(s,1);assert(f.tapped);mw.tapped=false;toUpkeep(s,1);assert(!f.tapped);
+}
+// Burden of Guilt: "{1}: Tap enchanted creature."
+{
+ const s=table();put(s,0,forest);const b=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const bg=put(s,0,aura('Burden of Guilt','{1}: Tap enchanted creature.','{W}'),'field',{attachedTo:b.id});
+ E.activate(s,0,bg.id,ab(bg,/Tap enchanted/));while(s.stack.length)both(s);assert(b.tapped);
+}
+// Slow Motion: the enchanted creature's controller pays {2} each upkeep or sacrifices it. Erosion: {1} or 1 life.
+{
+ const slow=aura('Slow Motion',"At the beginning of the upkeep of enchanted creature's controller, that player sacrifices that creature unless they pay {2}.",'{2}{U}');
+ const s=table(),y=s.players[1];const b=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,slow,'field',{attachedTo:b.id});
+ toUpkeep(s,1);assert(!y.field.includes(b));
+ const t=table(),z=t.players[1];const b2=put(t,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(t,1,forest);put(t,1,forest);put(t,0,slow,'field',{attachedTo:b2.id});
+ toUpkeep(t,1);assert(z.field.includes(b2));
+ const er={name:'Erosion',type_line:'Enchantment — Aura',mana_cost:'{U}{U}{U}',oracle_text:"Enchant land\nAt the beginning of the upkeep of enchanted land's controller, destroy that land unless that player pays {1} or 1 life."};
+ const u=table(),w=u.players[1];const waste=put(u,1,{name:'Barren',type_line:'Land',mana_cost:'',oracle_text:''});put(u,0,er,'field',{attachedTo:waste.id});
+ toUpkeep(u,1);assert(w.field.includes(waste));assert.equal(w.life,19);
+}
 console.log('deck-lab lane mana ok');
