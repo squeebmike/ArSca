@@ -5122,4 +5122,16 @@ for(const glimmer of [true,false]){
  E.cast(s,0,z.id,null,null,{grave:'native'});for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
  assert.ok(x.field.includes(z));
 }
+// Chocobo Kick: kicker returns a land to hand; kicked, the bite deals double. (2026-12-23)
+{
+ const kick=n=>({name:'Chocobo Kick '+n,type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:"Kicker—Return a land you control to its owner's hand.\nTarget creature you control deals damage equal to its power to target creature an opponent controls. If this spell was kicked, the creature you control deals twice that much damage instead."});
+ for(const kicked of [false,true]){
+  const s=table(),x=s.players[0];const lands=[put(s,0,forest),put(s,0,forest),put(s,0,forest)];
+  const mine=put(s,0,creature('Kicker Bird '+kicked,'{2}{G}',3,3,'')),foe=put(s,1,creature('Wall '+kicked,'{3}',0,10,''));
+  const k=put(s,0,kick(String(kicked)),'hand');
+  E.cast(s,0,k.id,[mine.id,foe.id],null,kicked?{kicked:true,kickSac:lands[2].id}:{});for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+  assert.equal(foe.damage,kicked?6:3);
+  assert.equal(x.hand.some(c=>c.id===lands[2].id),kicked);
+ }
+}
 console.log('deck-lab standard batch ok');

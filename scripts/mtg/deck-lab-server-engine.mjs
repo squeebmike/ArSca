@@ -5969,6 +5969,8 @@ export function createDeckLabServerEngine(){
    }
    if(mm=new RegExp('^Entwine '+COST+'$').exec(l)){extra.entwine=mm[1];return false;}
    if(mm=new RegExp('^Kicker '+COST+'$').exec(l)){extra.kicker=mm[1];return false;}
+   // Chocobo Kick (2026-12-23): kicker paid by returning a land you control to hand (sacrifice-kicker flow, bounced instead).
+   if(/^Kicker[—-]Return a land you control to its owner['’]s hand\.$/.test(l)){extra.kicker='{0}';extra.optCost='sacrifice';extra.kickSacTypes=['land'];extra.kickBounce=true;return false;}
    if(mm=/^Teamwork (\d+)$/.exec(l)){extra.kicker='{0}';extra.teamwork=Number(mm[1]);extra.optCost='teamwork';return false;}
    if(mm=/^Kicker[—-](?:(\{[^}]+\}(?:\{[^}]+\})*), )?Sacrifice an? (artifact|creature|land|enchantment|[A-Z][a-z]+)(?: or (artifact|creature|land|enchantment|[A-Z][a-z]+))?\.$/.exec(l)){
     if(!mm[1]||SIMPLE_COST.test(mm[1])){
@@ -7152,6 +7154,11 @@ export function createDeckLabServerEngine(){
    if(extra.evidenceN&&(mm=/^Until end of turn, target artifact or creature becomes an artifact creature with base power and toughness (\d+)\/(\d+)\. If evidence was collected, it has base power and toughness (\d+)\/(\d+) until end of turn instead\.$/.exec(all2))){
     const animate=(p,q)=>[{t:'maskArtifact',p:Number(p),q:Number(q)}];
     return {kind:'spell',instant:/\bInstant\b/.test(type),target:'perm:artifact,creature',kw:kwU,effects:animate(mm[1],mm[2]),kicked:animate(mm[3],mm[4])};
+   }
+   // Chocobo Kick (2026-12-23): kicked bite deals twice the damage.
+   if(extra.kicker&&(mm=/^(Target creature you control deals damage equal to its power to target creature an opponent controls)\. If CARDNAME was kicked, the creature you control deals twice that much damage instead\.$/.exec(all2))){
+    const base=effects(mm[1]);
+    if(base?.effects.length===1&&base.effects[0].t==='fight')return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,...base,kicked:[{...base.effects[0],times:2}]};
    }
    if(extra.optCost==='blight'){
     const instant=/\bInstant\b/.test(type),paid="(?:CARDNAME['’]s additional cost was paid|CARDNAME was kicked)";
@@ -10046,7 +10053,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(casualty){sacrificePermanent(s,casualty);log(s,casualty.name+' is sacrificed (Casualty).');}
   if(evidence)exileEvidence(s,p,evidence);
   if(blightVictim)addCounters(s,blightVictim,{'-1/-1':prof.blightN});
-  if(kickerVictim){sacrificePermanent(s,kickerVictim);log(s,kickerVictim.name+' is sacrificed ('+(prof.optCost==='bargain'?'bargain':'kicker')+').');}
+  if(kickerVictim&&prof.kickBounce){leaveField(s,kickerVictim,'hand');log(s,kickerVictim.name+' returns to its owner’s hand (kicker).');}
+  else if(kickerVictim){sacrificePermanent(s,kickerVictim);log(s,kickerVictim.name+' is sacrificed ('+(prof.optCost==='bargain'?'bargain':'kicker')+').');}
   if(flex?.action==='discard')doDiscard(s,p,flexPicks);
   else for(const id of flexPicks){
    const f=x.field.find(card=>card.id===id);
