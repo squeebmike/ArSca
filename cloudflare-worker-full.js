@@ -3265,7 +3265,7 @@ async function fetchAllListableStorefrontItems(env, options = {}, prev = null) {
 // (Cache API, not KV -- same tool every other route here already uses for
 // this) so many item/category page views within the TTL window share one
 // catalog fetch instead of each re-querying Supabase from scratch.
-const ALL_LISTABLE_ITEMS_CACHE_KEY = new Request('https://internal.themanapocket.com/__cache/all-listable-storefront-items-presentation-v3');
+const ALL_LISTABLE_ITEMS_CACHE_KEY = new Request('https://internal.themanapocket.com/__cache/all-listable-storefront-items-presentation-v4');
 // A few bytes that change whenever your store's inventory does: the row count
 // (an add or delete) and the newest updated_at (every edit -- the
 // trg_inventory_items_updated_at trigger stamps it). Lets the cached catalog
@@ -3282,7 +3282,7 @@ async function fetchAllListableStorefrontItemsCached(env, ctx, signal) {
   // Fresh for 5 minutes, refreshed in the background up to 15 (checkout
   // rechecks stock itself) -- a minute meant a full catalog load roughly
   // every 20 seconds across edge locations.
-  const items = await cachedPublicCatalog(env,ctx,'storefront-presentation-v3-'+ITEM_DETAIL_STORE_ID,(sharedSignal,saved)=>fetchAllListableStorefrontItems(env,{signal:sharedSignal},saved||{}),{freshMs:300000,maxAgeMs:900000,version:()=>storefrontInventoryVersion(env)});
+  const items = await cachedPublicCatalog(env,ctx,'storefront-presentation-v4-'+ITEM_DETAIL_STORE_ID,(sharedSignal,saved)=>fetchAllListableStorefrontItems(env,{signal:sharedSignal},saved||{}),{freshMs:300000,maxAgeMs:900000,version:()=>storefrontInventoryVersion(env)});
   const response = json(items, 200, { 'Cache-Control': 'public, max-age=180' });
   if (ctx?.waitUntil) ctx.waitUntil(caches.default.put(ALL_LISTABLE_ITEMS_CACHE_KEY, response.clone()));
   return items;
@@ -9828,7 +9828,7 @@ async function routeRequest(request, env, ctx) {
     // GOOGLE SHOPPING (scripts/google-shopping-feed.mjs): the product feed the
     // store registers once in Google Merchant Center for free Shopping listings.
     if (url.pathname === '/feeds/google-shopping.xml' && request.method === 'GET') {
-      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v1', { method:'GET' });
+      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v2', { method:'GET' });
       const cached = await caches.default.match(cacheKey);
       if (cached) return cached;
       if (!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY))) return new Response('Storefront service unavailable', { status: 503 });
