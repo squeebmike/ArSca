@@ -4630,4 +4630,17 @@ for(const delirium of [false,true]){
  E.activate(s,0,blades.id,0,big.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(blades.attachedTo,big.id);
 }
+// Terror of the Peaks: opponents' spells that target it cost an additional 3 life. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ const terror=put(s,0,creature('Terror of the Peaks','{3}{R}{R}',5,4,'Flying\nSpells your opponents cast that target CARDNAME cost an additional 3 life to cast.\nWhenever another creature you control enters, CARDNAME deals damage equal to that creature\'s power to any target.','Creature — Dragon'));
+ const other=put(s,0,creature('Bystander','{1}',1,1,''));
+ const zap=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 1 damage to target creature.'},'hand');
+ const zap2=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 1 damage to target creature.'},'hand');
+ E.pass(s,0);
+ E.cast(s,1,zap.id,terror.id);assert.equal(y.life,17);
+ for(let i=0;i<4&&s.stack.length;i++)both(s);
+ if(s.priority!==1)E.pass(s,0);
+ E.cast(s,1,zap2.id,other.id);assert.equal(y.life,17);
+}
 console.log('deck-lab standard batch ok');
