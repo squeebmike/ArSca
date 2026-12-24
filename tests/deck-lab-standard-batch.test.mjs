@@ -5792,4 +5792,21 @@ for(const glimmer of [true,false]){
  const h=y.hand.length;E.cast(s,0,sr.id);for(let k=0;k<8&&(s.stack.length||s.pending||!w.counters);k++){if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
  assert.equal(w.counters?.['+1/+1'],1);assert.equal(y.hand.length,h+1);
 }
+// Standard batch 15 (2026-12-24).
+// Discard two; put up to one discarded land onto the battlefield under your control (Mind Roots).
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,forest);put(s,0,forest);
+ put(s,1,mountain,'hand');put(s,1,mountain,'hand');
+ const mr=put(s,0,{name:'Mind Roots',type_line:'Sorcery',mana_cost:'{G}{G}',oracle_text:'Target player discards two cards. Put up to one land card discarded this way onto the battlefield tapped under your control.'},'hand');
+ E.cast(s,0,mr.id,'player1');while(s.stack.length)both(s);
+ assert.equal(y.hand.length,0);assert.equal(x.field.filter(c=>c.name==='Mountain').length,1);assert.equal(y.graveyard.filter(c=>c.name==='Mountain').length,1);
+}
+// Opponent exiles their creature or planeswalker with the greatest mana value (End of the Hunt).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);
+ const small=put(s,1,creature('Elf','{G}',1,1)),big=put(s,1,creature('Wurm','{5}{G}',6,6));
+ const eh=put(s,0,{name:'End of the Hunt',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:'Target opponent exiles a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control.'},'hand');
+ E.cast(s,0,eh.id,'player1');while(s.stack.length)both(s);
+ assert.ok(y.exile.includes(big));assert.ok(y.field.includes(small));
+}
 console.log('deck-lab standard batch ok');

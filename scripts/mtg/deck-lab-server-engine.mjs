@@ -1258,6 +1258,8 @@ export function createDeckLabServerEngine(){
   if(/^CARDNAME can['’]t be blocked this turn$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['unblockable'],self:true}};
   if(m=/^CARDNAME gets ([+-]\d+)\/([+-]\d+) until end of turn and can['’]t be blocked this turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:['unblockable'],self:true}};
   if(/^destroy target attacking or blocking creature$/i.test(t))return {e:{t:'destroy'},target:'creature-combat'};
+  // End of the Hunt (2026-12-24).
+  if(/^target opponent exiles a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control$/i.test(t))return {e:{t:'edict',greatest:'mv',who:'target',n:1,ts:['creature','planeswalker'],exile:true},target:'opponent'};
   // Spin Engine, Screeching Griffin (2026-12-24).
   if(/^until end of turn, target creature you control gains indestructible and "Whenever (?:this creature|CARDNAME) is dealt damage, put that many \+1\/\+1 counters on it\."$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['indestructible','damage-counters'],who:'mine'},target:'creature-own'};
   if(/^target creature can['’]t block CARDNAME this turn$/i.test(t))return {e:{t:'cantBlockSource'},target:'creature'};
@@ -3637,6 +3639,8 @@ export function createDeckLabServerEngine(){
   {const ut=/^([Cc]reatures you control .+?|[Pp]ut a \+1\/\+1 counter on each creature you control)\. Untap those creatures\.$/.exec(text);
    if(ut){const r=effects(ut[1]+'.');if(r&&!r.target)return {...r,effects:[...r.effects,{t:'untapCreatures'}]};}}
   if(/^Take an extra turn after this one\. At the beginning of that turn['’]s end step, you lose the game\.$/.test(text))return {target:null,effects:[{t:'extraTurn',n:1,doom:true}]};
+  // Mind Roots (2026-12-24).
+  if(/^Target player discards two cards\. Put up to one land card discarded this way onto the battlefield tapped under your control\.$/.test(text))return {target:'player',effects:[{t:'discard',n:2,returnDiscardedLand:true,oneLand:true}]};
   // Come Back Wrong (2026-12-24).
   if(/^Destroy target creature\. If a creature card is put into a graveyard this way, return it to the battlefield under your control\. Sacrifice it at the beginning of your next end step\.$/.test(text))return {target:'creature',effects:[{t:'comeBackWrong'}]};
   // Settle the Wreckage (2026-12-24).
@@ -10964,7 +10968,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    return [];
   }
-  if(rule.returnDiscardedLand)return cards.filter(isLand).map(c=>({t:'reanimate',discardedId:c.id,tapped:true}));
+  if(rule.returnDiscardedLand)return cards.filter(isLand).slice(0,rule.oneLand?1:99).map(c=>({t:'reanimate',discardedId:c.id,tapped:true}));
   const reward=rule.discardReward;
   if(!reward)return [];
   const n=cards.filter(c=>cardMatchesSpec(c,reward.spec)).length;
