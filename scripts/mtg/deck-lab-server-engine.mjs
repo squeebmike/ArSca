@@ -6643,7 +6643,7 @@ export function createDeckLabServerEngine(){
    if(/^You can spend mana of any type to cast creature spells\.$/.test(l)){extra.creatureManaAny=true;return false;}
    if(mm=/^(?:(Once each turn|Once during each of your turns), y|Y)ou may (play lands and cast|play|cast) (?:(?:an?|the) )?(.+?)(?: spells?(?: of the chosen type)?)? from the top of your library\.$/.exec(l)){
     const [,once,action,raw]=mm,kind=/of the chosen type/.test(l)?'creature spells of the chosen type':raw.toLowerCase().replace(/ spells?$/,'');
-    if(['any','cards','lands','spell','spells','creature','creature spells of the chosen type','artifact','artifact or colorless','instant or sorcery','creature and enchantment','ally','spider','mutant, ninja, or turtle','bird'].includes(kind)){
+    if(['any','cards','lands','spell','spells','creature','creature spells of the chosen type','artifact','artifact or colorless','instant or sorcery','creature and enchantment','ally','spider','mutant, ninja, or turtle','bird','spider spells and noncreature'].includes(kind)){
      extra.topPlay=[...(extra.topPlay||[]),{kind,land:action==='play lands and cast'||action==='play',spell:kind!=='lands',once:!!once,own:once==='Once during each of your turns'}];return false;
     }
    }
@@ -9214,6 +9214,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(kind==='creature and enchantment'&&!permIs(c,['creature','enchantment']))continue;
     if(kind==='instant or sorcery'&&!/\b(?:Instant|Sorcery)\b/.test(type))continue;
     if(kind==='artifact or colorless'&&!permIs(c,['artifact'])&&cardColors(c).length)continue;
+    // Madame Web, Clairvoyant (2026-12-23): "Spider spells and noncreature spells".
+    if(kind==='spider spells and noncreature'&&!(subtype(c,'Spider')||!/\bCreature\b/.test(type)))continue;
     if(kind==='mutant, ninja, or turtle'&&!['Mutant','Ninja','Turtle'].some(t=>subtype(c,t)))continue;
     if(['creature','artifact','ally','spider','bird'].includes(kind)&&!permIs(c,[kind]))continue;
    }

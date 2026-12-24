@@ -5251,4 +5251,15 @@ for(const glimmer of [true,false]){
  assert.ok(x.graveyard.includes(a));
  assert.throws(()=>E.cast(s,0,b.id,null,null,{alt:'freeCast'}));
 }
+// Madame Web, Clairvoyant: cast Spider spells and noncreature spells from the top of your library. (2026-12-23)
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ put(s,0,creature('Madame Web, Clairvoyant','{4}{U}',4,4,'You may look at the top card of your library any time.\nYou may cast Spider spells and noncreature spells from the top of your library.','Legendary Creature — Human Mutant Advisor'));
+ const bear=creature('Top Bear','{G}',2,2,'');x.library.unshift(bear);
+ assert.throws(()=>E.cast(s,0,bear.id));
+ x.library.shift();const study={id:'top-study',name:'Top Study',type_line:'Sorcery',mana_cost:'{G}',oracle_text:'Draw a card.'};x.library.unshift(study);
+ E.cast(s,0,study.id);while(s.stack.length)both(s);assert.ok(x.graveyard.includes(study));
+ const spider=creature('Top Spider','{G}',1,2,'Reach','Creature — Spider');x.library.unshift(spider);
+ E.cast(s,0,spider.id);while(s.stack.length)both(s);assert.ok(x.field.includes(spider));
+}
 console.log('deck-lab standard batch ok');
