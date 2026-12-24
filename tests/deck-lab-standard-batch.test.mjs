@@ -5155,4 +5155,12 @@ for(const glimmer of [true,false]){
  E.cycle(s,0,hole.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[hob.id]);else both(s);}
  assert.ok(x.hand.includes(hob));assert.ok(x.graveyard.includes(hole));
 }
+// The Serpent Society: targeting it gives the caster five poison counters (ward). (2026-12-23)
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);
+ const snake=put(s,1,creature('The Serpent Society','{2}{B}{B}',3,3,'Deathtouch\nWard—Get five poison counters. (A player with ten or more poison counters loses the game.)','Legendary Creature — Snake Human'));
+ const shock=put(s,0,{name:'Poison Test Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Poison Test Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,shock.id,snake.id);
+ assert.equal(x.poison,5);
+}
 console.log('deck-lab standard batch ok');
