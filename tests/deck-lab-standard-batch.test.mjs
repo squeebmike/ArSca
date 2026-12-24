@@ -5657,4 +5657,42 @@ for(const glimmer of [true,false]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[v.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);E.block(s,1,{});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
  assert.equal(s.players[1].life,14);
 }
+// Cross-format batch 10 (2026-12-24).
+// Each creature you control can block an additional creature (High Ground).
+{
+ const s=table();put(s,1,{name:'High Ground',type_line:'Enchantment',mana_cost:'{W}',oracle_text:'Each creature you control can block an additional creature each combat.'});
+ const a1=put(s,0,creature('Elf','{G}',1,1)),a2=put(s,0,creature('Elf 2','{G}',1,1)),w=put(s,1,creature('Wall','{1}',0,5));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a1.id,a2.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a1.id]:[w.id],[a2.id]:[w.id]});
+}
+// Can't attack if defending player controls an untapped creature with power N or greater (Goblin Mutant).
+{
+ const s=table();const g=put(s,0,creature('Goblin Mutant','{2}{R}',5,3,"Trample\nThis creature can't attack if defending player controls an untapped creature with power 3 or greater.",'Creature — Goblin Mutant'));
+ const big=put(s,1,creature('Brute','{3}',3,3));
+ while(s.phase!=='attack')both(s);assert.throws(()=>E.attack(s,0,[g.id]));
+ big.tapped=true;E.attack(s,0,[g.id]);
+}
+// Dealt combat damage: gain that much life (Wall of Essence).
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Raider','{1}{R}',3,3));
+ const w=put(s,1,creature('Wall of Essence','{1}{W}',0,4,'Defender\nWhenever this creature is dealt combat damage, you gain that much life.','Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[w.id]});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.equal(y.life,23);
+}
+// Target creature and all others with the same name (Bile Blight).
+{
+ const s=table(),y=s.players[1];for(let i=0;i<2;i++)put(s,0,forest);
+ const t1=put(s,1,creature('Goblin Token','{R}',1,1)),t2=put(s,1,creature('Goblin Token','{R}',1,1)),o=put(s,1,creature('Bear','{1}{G}',2,2));
+ const bb=put(s,0,{name:'Bile Blight',type_line:'Instant',mana_cost:'{G}{G}',oracle_text:'Target creature and all other creatures with the same name as that creature get -3/-3 until end of turn.'},'hand');
+ E.cast(s,0,bb.id,t1.id);while(s.stack.length)both(s);
+ assert.ok(!y.field.includes(t1)&&!y.field.includes(t2));assert.ok(y.field.includes(o));
+}
+// Draw a card for each tapped creature target opponent controls (Theft of Dreams).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const a=put(s,1,creature('Elf','{G}',1,1)),b=put(s,1,creature('Elf 2','{G}',1,1));put(s,1,creature('Elf 3','{G}',1,1));a.tapped=b.tapped=true;
+ const th=put(s,0,{name:'Theft of Dreams',type_line:'Sorcery',mana_cost:'{2}{G}',oracle_text:'Draw a card for each tapped creature target opponent controls.'},'hand');
+ const h=x.hand.length;E.cast(s,0,th.id,'player1');while(s.stack.length)both(s);assert.equal(x.hand.length,h-1+2);
+}
 console.log('deck-lab standard batch ok');
