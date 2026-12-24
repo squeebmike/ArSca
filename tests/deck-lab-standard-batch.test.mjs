@@ -6538,4 +6538,11 @@ for(const n of [0,2]){
  toEndStep(s);both(s);
  assert.equal(ship.counters?.charge||0,0);
 }
+// End step: if you cast no spell from hand and it isn't a creature, it becomes a 3/3 flying Spirit (Emergent Haunting).
+{
+ const s=table(),x=s.players[0];
+ const eh=put(s,0,{name:'Emergent Haunting',type_line:'Enchantment',mana_cost:'{1}{U}',cmc:2,oracle_text:'At the beginning of your end step, if you haven\'t cast a spell from your hand this turn and this enchantment isn\'t a creature, it becomes a 3/3 Spirit creature with flying in addition to its other types.\n{2}{U}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)'});
+ const turn=s.turn;for(let i=0;i<80&&s.turn===turn;i++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(E.pw(eh),3);assert.ok(x.field.includes(eh));
+}
 console.log('deck-lab standard batch ok');
