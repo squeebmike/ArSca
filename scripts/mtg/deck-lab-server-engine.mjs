@@ -3649,6 +3649,8 @@ export function createDeckLabServerEngine(){
   {const ut=/^([Cc]reatures you control .+?|[Pp]ut a \+1\/\+1 counter on each creature you control)\. Untap those creatures\.$/.exec(text);
    if(ut){const r=effects(ut[1]+'.');if(r&&!r.target)return {...r,effects:[...r.effects,{t:'untapCreatures'}]};}}
   if(/^Take an extra turn after this one\. At the beginning of that turn['’]s end step, you lose the game\.$/.test(text))return {target:null,effects:[{t:'extraTurn',n:1,doom:true}]};
+  // Quag Feast (2026-12-24).
+  if(/^Choose target creature, planeswalker, or Vehicle\. Mill two cards, then destroy the chosen permanent if its mana value is less than or equal to the number of cards in your graveyard\.$/.test(text)){const r=effect('destroy target creature, planeswalker, or Vehicle');if(r)return {target:r.target,effects:[{t:'quagFeast'}]};}
   // Mind Roots (2026-12-24).
   if(/^Target player discards two cards\. Put up to one land card discarded this way onto the battlefield tapped under your control\.$/.test(text))return {target:'player',effects:[{t:'discard',n:2,returnDiscardedLand:true,oneLand:true}]};
   // Come Back Wrong (2026-12-24).
@@ -6228,6 +6230,7 @@ export function createDeckLabServerEngine(){
    // Labyrinth Guardian, Dream Strix; Petrahydrox, Mirozel (2026-12-24).
    if(/^When CARDNAME becomes the target of a spell, sacrifice it\.$/.test(l)){extra.fragileTarget='spell';return false;}
    if(/^Creatures without flying can['’]t attack\.$/.test(l)){extra.moat=true;return false;}
+   if(mm=/^Whenever a creature an opponent controls with power or toughness (\d+) or less blocks, CARDNAME deals 1 damage to that creature['’]s controller\.$/.exec(l)){extra.weakBlockPing=Number(mm[1]);return false;}
    if(/^If a spell or ability an opponent controls causes you to discard (?:this card|CARDNAME), put it onto the battlefield instead of putting it into your graveyard\.$/.test(l)){extra.discardToField=true;return false;}
    if(/^At the beginning of the end step, if no creatures are on the battlefield, sacrifice CARDNAME\.$/.test(l)){extra.lonelySac=true;return false;}
    // Worldspine Wurm, Serra Avatar (2026-12-24): treated as shuffling in when it dies.
@@ -13861,6 +13864,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const c of all){if(e.exile){if(isOn(s,c))leaveField(s,c,'exile');}else boostCard(s,p,c,{t:'pump',p:e.p,q:e.q,kw:[]});}continue;}
    if(e.t==='drawOppTapped'){if(tp==null)continue;const n=s.players[tp].field.filter(c=>isCreature(c)&&c.tapped).length;for(let i=0;i<n&&!s.result;i++)draw(s,p);continue;}
    if(e.t==='cantBlockSource'){if(t&&isOn(s,t)){t.tempKw=[...(t.tempKw||[]),'cant-block-vs:'+source.id];}continue;}
+   if(e.t==='quagFeast'){mill(s,p,2);if(t&&isOn(s,t)&&Number(t.cmc||0)<=s.players[p].graveyard.length)destroyPermanent(s,t,false);continue;}
    if(e.t==='comeBackWrong'){if(!t||!isOn(s,t))continue;const owner=t.owner??s.players.findIndex(y=>y.field.includes(t));destroyPermanent(s,t,false);
     const g=inGy(s,t.id);if(g&&isCreature(g.c))reanimateCard(s,p,g,{departure:{zone:'graveyard'}});continue;}
    if(e.t==='settleWreckage'){if(tp==null)continue;const y=s.players[tp],gone=y.field.filter(c=>s.attackers.includes(c.id)&&isCreature(c));
@@ -16830,6 +16834,10 @@ s.thatPlayer=dp;if(s.result)break;
     queueRulesTrigger(s,s.active,c,{...h.r,thatPlayer:s.defOf?.[id]??p});
   }
   const declaredBlockers=new Set();
+  // Tetsuko Umezawa, Pursuer (2026-12-24).
+  for(const [seat,y] of s.players.entries())if(seat!==p&&!y.eliminated)for(const f of y.field){const wb=support(f).weakBlockPing;if(!wb)continue;
+   for(const id of new Set(Object.values(s.blocks).flat())){const b=onField(s,id);if(b&&s.players[p].field.includes(b)&&(pw(b)<=wb||tg(b)<=wb))
+    queueRulesTrigger(s,seat,f,{text:'Whenever a creature an opponent controls with power or toughness '+wb+' or less blocks, '+f.name+' deals 1 damage to that creature\'s controller.',effects:[{t:'damage',who:'that',n:1}],thatPlayer:p});}}
   for(const [a,bs] of Object.entries(s.blocks)){
    const at=onField(s,a),defender=s.defOf?.[a]??p;
    if(at){
