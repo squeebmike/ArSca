@@ -1,0 +1,423 @@
+import assert from 'node:assert/strict';
+import {deckLabEngineSource} from '../scripts/mtg/deck-lab-match.mjs';
+// Deck Lab lane: mana, lands, Auras and Equipment.
+const E=new Function(deckLabEngineSource+'return Engine;')();
+const land=(name,type)=>({name,type_line:'Basic Land — '+type,mana_cost:'',oracle_text:''});
+const forest=land('Forest','Forest'),mountain=land('Mountain','Mountain'),island=land('Island','Island');
+const creature=(name,cost,p,t,text='',type='Creature — Elf')=>({name,type_line:type,mana_cost:cost,power:String(p),toughness:String(t),cmc:(cost.match(/\{/g)||[]).length,oracle_text:text});
+function table(){
+ const deck=l=>Array.from({length:60},()=>l);const s=E.create([deck(forest),deck(mountain)],{mode:'bot',random:()=>.4});E.keep(s,0);
+ for(const x of s.players){x.hand=[];x.field=[];x.library=x.library.slice(0,20);}
+ s.phase='main1';s.active=0;s.priority=0;return s;
+}
+let serial=0;
+const put=(s,p,c,zone='field',extra={})=>{const card={...E.clone(c),id:'t'+(++serial),owner:p,tapped:false,sick:false,damage:0,boost:0,...extra};s.players[p][zone].push(card);return card;};
+const both=s=>{E.pass(s,s.priority);E.pass(s,s.priority);};
+const auto=c=>assert.notEqual(E.support(c).kind,'manual',c.name+' is automated');
+const ab=(c,re)=>E.support(c).abilities.findIndex(a=>re.test(a.text));
+const pool=x=>(x.pool||[]).map(u=>u.cols.join('')).sort();
+
+// Storage lands: "{1}, Remove X storage counters from CARDNAME: Add X mana in any combination of {G} and/or {W}."
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ const steppe=put(s,0,{name:'Saltcrusted Steppe',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{1}, {T}: Put a storage counter on CARDNAME.\n{1}, Remove X storage counters from CARDNAME: Add X mana in any combination of {G} and/or {W}.'},'field',{counters:{storage:3}});
+ auto(steppe);const i=ab(steppe,/Remove X storage/);assert(i>=0);
+ E.activate(s,0,steppe.id,i,null,null,null,3);
+ assert.equal(steppe.counters.storage,0);assert.deepEqual(pool(x),['GW','GW','GW']);
+}
+
+// Depletion lands: two mana per counter; the last counter sacrifices the land.
+{
+ const s=table(),x=s.players[0];
+ const lot=put(s,0,{name:'Hickory Woodlot',type_line:'Land',mana_cost:'',oracle_text:'CARDNAME enters tapped with two depletion counters on it.\n{T}, Remove a depletion counter from CARDNAME: Add {G}{G}. If there are no depletion counters on CARDNAME, sacrifice it.'},'field',{counters:{depletion:2}});
+ auto(lot);const i=ab(lot,/depletion/);
+ E.activate(s,0,lot.id,i);assert.deepEqual(pool(x),['G','G']);assert(x.field.includes(lot));assert.equal(lot.counters.depletion,1);
+ lot.tapped=false;x.pool=[];E.activate(s,0,lot.id,i);assert.deepEqual(pool(x),['G','G']);
+ assert(!x.field.includes(lot),'the empty Woodlot is sacrificed');assert(x.graveyard.some(c=>c.name==='Hickory Woodlot'));
+}
+
+// Mana batteries: one mana plus one more for each charge counter removed.
+{
+ const s=table(),x=s.players[0];
+ const bat=put(s,0,{name:'Blue Mana Battery',type_line:'Artifact',mana_cost:'{4}',oracle_text:'{2}, {T}: Put a charge counter on CARDNAME.\n{T}, Remove any number of charge counters from CARDNAME: Add {U}, then add an additional {U} for each charge counter removed this way.'},'field',{counters:{charge:2}});
+ auto(bat);E.activate(s,0,bat.id,ab(bat,/any number of charge/),null,null,null,2);
+ assert.deepEqual(pool(x),['U','U','U']);assert.equal(bat.counters.charge,0);
+}
+
+// Wards: "Enchanted creature has protection from green. This effect doesn't remove CARDNAME."
+{
+ const ward={name:'Green Ward',type_line:'Enchantment — Aura',mana_cost:'{W}',oracle_text:"Enchant creature\nEnchanted creature has protection from green. This effect doesn't remove CARDNAME."};
+ auto(ward);assert(E.support(ward).bonus.kw.includes('pro:G'));
+}
+
+// Lairs: return a non-Lair land, or sacrifice the Lair.
+{
+ const caldera={name:"Darigaaz's Caldera",type_line:'Land — Lair',mana_cost:'',oracle_text:"When CARDNAME enters, sacrifice it unless you return a non-Lair land you control to its owner's hand.\n{T}: Add {B}, {R}, or {G}."};
+ const s=table(),x=s.players[0];const f=put(s,0,forest);const c=put(s,0,caldera,'hand');auto(c);
+ E.land(s,0,c.id);while(s.stack.length)both(s);
+ assert(x.field.includes(c));assert(x.hand.some(h=>h.id===f.id),'the Forest returns');
+ const t=table(),y=t.players[0];put(t,0,{...caldera,name:'Old Lair'});const c2=put(t,0,caldera,'hand');
+ E.land(t,0,c2.id);while(t.stack.length)both(t);
+ assert(!y.field.some(h=>h.id===c2.id),'no non-Lair land: the Lair is sacrificed');
+}
+// Coral Atoll: only an untapped Island can be returned.
+{
+ const atoll={name:'Coral Atoll',type_line:'Land',mana_cost:'',oracle_text:"CARDNAME enters tapped.\nWhen CARDNAME enters, sacrifice it unless you return an untapped Island you control to its owner's hand.\n{T}: Add {C}{U}."};
+ const s=table(),x=s.players[0];put(s,0,forest);const isl=put(s,0,island,'field',{tapped:true});const c=put(s,0,atoll,'hand');auto(c);
+ E.land(s,0,c.id);while(s.stack.length)both(s);
+ assert(!x.field.some(h=>h.id===c.id),'tapped Island cannot be returned');assert(x.field.includes(isl));
+}
+
+// Abundant Growth / Multani's Harmony: the enchanted land or creature taps for any color.
+{
+ const s=table(),x=s.players[0];const m=put(s,0,mountain);
+ const g=put(s,0,{name:'Abundant Growth',type_line:'Enchantment — Aura',mana_cost:'{G}',oracle_text:'Enchant land\nWhen CARDNAME enters, draw a card.\nEnchanted land has "{T}: Add one mana of any color."'},'field',{attachedTo:m.id});auto(g);
+ E.check(s);assert.deepEqual(E.payment(x,'{U}'),[m.id]);
+ const elf=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const h=put(s,0,{name:"Multani's Harmony",type_line:'Enchantment — Aura',mana_cost:'{G}',oracle_text:'Enchant creature\nEnchanted creature has "{T}: Add one mana of any color."'},'field',{attachedTo:elf.id});auto(h);
+ E.check(s);assert(E.payment(x,'{U}{B}'),'Mountain and Bear pay {U}{B}');
+}
+
+// Market Festival: the enchanted land adds two more mana of any colors.
+{
+ const s=table(),x=s.players[0];const f=put(s,0,forest);
+ const mf=put(s,0,{name:'Market Festival',type_line:'Enchantment — Aura',mana_cost:'{3}{G}',oracle_text:'Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional two mana in any combination of colors.'},'field',{attachedTo:f.id});auto(mf);
+ E.check(s);assert.deepEqual(E.payment(x,'{G}{U}{B}'),[f.id]);
+}
+
+// Mana Flare: every player's lands make one more mana of a type they make.
+{
+ const s=table(),x=s.players[0],y=s.players[1];const f=put(s,0,forest);const m=put(s,1,mountain);
+ put(s,0,{name:'Mana Flare',type_line:'Enchantment',mana_cost:'{2}{R}',oracle_text:'Whenever a player taps a land for mana, that player adds one mana of any type that land produced.'});
+ E.check(s);assert.deepEqual(E.payment(x,'{G}{G}'),[f.id]);assert.deepEqual(E.payment(y,'{R}{R}'),[m.id]);assert(!E.payment(x,'{G}{R}'));
+}
+// --- Batch 2: Aura and Equipment upkeep, damage, prevention and conditional bonuses ---
+const toUpkeep=(s,seat)=>{s.active=s.priority=1-seat;s.phase='end';s.passes=0;for(let k=0;k<40&&!(s.active===seat&&['draw','main1'].includes(s.phase));k++)both(s);while(s.stack.length)both(s);};
+const aura=(name,text,cost='{1}')=>({name,type_line:'Enchantment — Aura',mana_cost:cost,oracle_text:'Enchant creature\n'+text});
+const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:text+'\nEquip {1}'});
+
+// Wanderlust: "At the beginning of the upkeep of enchanted creature's controller, CARDNAME deals 1 damage to that player."
+{
+ const s=table(),y=s.players[1];const bear=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const w=put(s,0,aura('Wanderlust',"At the beginning of the upkeep of enchanted creature's controller, CARDNAME deals 1 damage to that player."),'field',{attachedTo:bear.id});auto(w);
+ const life=y.life;toUpkeep(s,1);assert.equal(y.life,life-1);
+}
+// Unstable Mutation: "... put a -1/-1 counter on that creature."; Glistening Oil and Ring of Valkas: your-upkeep counters on the attached creature.
+{
+ const s=table();const bear=put(s,0,creature('Bear','{1}{G}',3,3,'','Creature — Bear'),'field',{colors:['G']});const imp=put(s,0,creature('Imp','{R}',1,1,'','Creature — Imp'),'field',{colors:['R']});
+ const oil=put(s,1,aura('Glistening Oil','At the beginning of your upkeep, put a -1/-1 counter on enchanted creature.'),'field',{attachedTo:bear.id});auto(oil);
+ const mut=put(s,1,aura('Unstable Mutation',"Enchanted creature gets +3/+3.\nAt the beginning of the upkeep of enchanted creature's controller, put a -1/-1 counter on that creature."),'field',{attachedTo:bear.id});auto(mut);
+ const ring=put(s,0,gear('Ring of Valkas',"Equipped creature has haste.\nAt the beginning of your upkeep, put a +1/+1 counter on equipped creature if it's red."),'field',{attachedTo:imp.id});auto(ring);
+ toUpkeep(s,0);assert.equal(bear.counters?.['-1/-1'],1,'only Mutation fires on its controller-of-creature upkeep');assert.equal(imp.counters?.['+1/+1'],1);
+ toUpkeep(s,1);assert.equal(bear.counters?.['-1/-1'],2,'Oil fires on its own controller upkeep');
+ ring.attachedTo=bear.id;toUpkeep(s,0);assert.equal(bear.counters?.['+1/+1']||0,0,'a green creature gets no counter');
+}
+// Curiosity: "Whenever enchanted creature deals damage to an opponent, you may draw a card."
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf'));
+ put(s,0,aura('Curiosity','Whenever enchanted creature deals damage to an opponent, you may draw a card.','{U}'),'field',{attachedTo:a.id});
+ const hand=x.hand.length;while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}while(s.stack.length)both(s);
+ assert.equal(s.players[1].life,18);assert.equal(x.hand.length,hand+1);
+}
+// Defang: "Prevent all damage that would be dealt by enchanted creature."; Sandskin also prevents damage dealt to it in combat.
+{
+ const s=table();const a=put(s,0,creature('Brute','{R}',4,4,'','Creature — Ogre'));
+ put(s,1,aura('Defang','Prevent all damage that would be dealt by enchanted creature.'),'field',{attachedTo:a.id});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(s.players[1].life,20);
+ const sand=aura('Sandskin','Prevent all combat damage that would be dealt to and dealt by enchanted creature.');auto(sand);
+ assert.deepEqual(E.support(sand).auraPrevent,{combat:true,by:true,to:true});
+}
+// Grand Coliseum hurts on every use; Tarnished Citadel only when it makes colored mana.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Grand Coliseum',type_line:'Land',mana_cost:'',oracle_text:'CARDNAME enters tapped.\n{T}: Add one mana of any color. CARDNAME deals 1 damage to you.'});
+ const one=put(s,0,creature('One','{1}',1,1,'','Creature — Golem'),'hand');E.cast(s,0,one.id);while(s.stack.length)both(s);
+ assert.equal(x.life,19);
+ const t=table(),y=t.players[0];
+ put(t,0,{name:'Tarnished Citadel',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.\n{T}: Add one mana of any color. CARDNAME deals 3 damage to you.'});
+ const c1=put(t,0,creature('One','{1}',1,1,'','Creature — Golem'),'hand');E.cast(t,0,c1.id);while(t.stack.length)both(t);
+ assert.equal(y.life,20,'colorless costs nothing');
+ for(const l of y.field)l.tapped=false;const g=put(t,0,creature('Elf','{G}',1,1),'hand');E.cast(t,0,g.id);while(t.stack.length)both(t);
+ assert.equal(y.life,17);
+}
+// True-Faith Censer, Serra's Boon, Twisted Embrace, Runed Stalactite.
+{
+ const s=table();const human=put(s,0,creature('Squire','{W}',1,1,'','Creature — Human Soldier'));const elf=put(s,0,creature('Elf','{G}',1,1));
+ put(s,0,gear('True-Faith Censer','Equipped creature gets +1/+1 and has vigilance.\nAs long as equipped creature is a Human, it gets an additional +1/+0.'),'field',{attachedTo:human.id});
+ put(s,0,gear('True-Faith Censer','Equipped creature gets +1/+1 and has vigilance.\nAs long as equipped creature is a Human, it gets an additional +1/+0.'),'field',{attachedTo:elf.id});
+ E.check(s);assert.equal(E.pw(human),3);assert.equal(E.pw(elf),2);
+ const t=table();const w=put(t,0,creature('Squire','{W}',1,1,'','Creature — Human'),'field',{colors:['W']});const g=put(t,0,creature('Elf','{G}',3,3),'field',{colors:['G']});
+ const boon="Enchanted creature gets +1/+2 as long as it's white. Otherwise, it gets -2/-1.";
+ put(t,1,aura("Serra's Boon",boon,'{2}{W}'),'field',{attachedTo:w.id});put(t,1,aura("Serra's Boon",boon,'{2}{W}'),'field',{attachedTo:g.id});
+ E.check(t);assert.deepEqual([E.pw(w),E.tg(w)],[2,3]);assert.deepEqual([E.pw(g),E.tg(g)],[1,2]);
+ const embrace={name:'Twisted Embrace',type_line:'Enchantment — Aura',mana_cost:'{B}',oracle_text:'Enchant permanent\nAs long as enchanted permanent is a creature, it gets +1/+1.'};auto(embrace);
+ const st=gear('Runed Stalactite','Equipped creature gets +1/+1 and is every creature type.');auto(st);assert(E.support(st).bonus.allTypes);
+}
+// --- Batch 3 ---
+// Blight: "When enchanted land becomes tapped, destroy it."
+{
+ const s=table(),x=s.players[0];const f=put(s,0,forest);
+ put(s,1,{name:'Blight',type_line:'Enchantment — Aura',mana_cost:'{B}{B}',oracle_text:'Enchant land\nWhen enchanted land becomes tapped, destroy it.'},'field',{attachedTo:f.id});
+ const elf=put(s,0,creature('Elf','{G}',1,1),'hand');E.cast(s,0,elf.id);while(s.stack.length)both(s);
+ assert(!x.field.includes(f),'the tapped Forest is destroyed');assert(x.field.some(c=>c.id===elf.id));
+}
+// Crypt Ghast doubles Swamps only; Mirari's Wake doubles your own lands.
+{
+ const s=table(),x=s.players[0];const sw=put(s,0,land('Swamp','Swamp'));const f=put(s,0,forest);
+ put(s,0,creature('Crypt Ghast','{3}{B}',2,2,'Extort\nWhenever you tap a Swamp for mana, add an additional {B}.','Creature — Spirit'));
+ E.check(s);assert.deepEqual(E.payment(x,'{B}{B}'),[sw.id]);assert(!E.payment(x,'{G}{G}'));
+ const t=table(),y=t.players[0],z=t.players[1];const g=put(t,0,forest);const m=put(t,1,mountain);
+ put(t,0,{name:"Mirari's Wake",type_line:'Enchantment',mana_cost:'{3}{G}{W}',oracle_text:'Creatures you control get +1/+1 and have trample.\nWhenever you tap a land for mana, add one mana of any type that land produced.'});
+ E.check(t);assert.deepEqual(E.payment(y,'{G}{G}'),[g.id]);assert(!E.payment(z,'{R}{R}'),'opponents get nothing extra');
+}
+// Hall of Storm Giants: tapped only with two or more other lands.
+{
+ const hall={name:'Hall of Storm Giants',type_line:'Land',mana_cost:'',oracle_text:'If you control two or more other lands, CARDNAME enters tapped.\n{T}: Add {U}.'};auto(hall);
+ const s=table();put(s,0,forest);const h=put(s,0,hall,'hand');E.land(s,0,h.id);assert.equal(h.tapped,false);
+ const t=table();put(t,0,forest);put(t,0,mountain);const h2=put(t,0,hall,'hand');E.land(t,0,h2.id);assert.equal(h2.tapped,true);
+}
+// Air Bladder, Gauntlets of Light and Flickering Ward (protection from the opponents' main color).
+{
+ assert.deepEqual(E.support(aura('Air Bladder','Enchanted creature has flying.\nEnchanted creature can block only creatures with flying.')).bonus.kw.sort(),['blocks-fliers','flying']);
+ assert.deepEqual(E.support(aura('Gauntlets of Light','Enchanted creature gets +0/+2 and assigns combat damage equal to its toughness rather than its power.')).bonus.kw,['assign-toughness']);
+ const s=table();for(let i=0;i<3;i++)put(s,1,creature('Goblin','{R}',1,1,'','Creature — Goblin'),'field',{colors:['R']});
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const ward=put(s,0,aura('Flickering Ward',"As CARDNAME enters, choose a color.\nEnchanted creature has protection from the chosen color. This effect doesn't remove CARDNAME.\n{W}: Return CARDNAME to its owner's hand.",'{W}'),'hand');auto(ward);
+ for(let i=0;i<2;i++)put(s,0,land('Plains','Plains'));E.cast(s,0,ward.id,bear.id);while(s.stack.length)both(s);
+ assert.equal(ward.chosenColor,'R');E.check(s);assert(E.has(bear,'pro:R'),'Bear has protection from red');
+}
+// Goblin Clearcutter: "{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}."
+{
+ const s=table(),x=s.players[0];const f=put(s,0,forest);
+ const g=put(s,0,creature('Goblin Clearcutter','{3}{R}',3,3,'{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}.','Creature — Goblin'));auto(g);
+ E.activate(s,0,g.id,0);if(s.pending)E.lookDone(s,0,[f.id]);assert.deepEqual(pool(x),['RG','RG','RG']);assert(!x.field.includes(f));
+}
+// --- Batch 4 ---
+// Spreading Seas: "Enchanted land is an Island." It taps only for {U}, even a two-mana land.
+{
+ const s=table(),y=s.players[1];const f=put(s,1,forest);
+ const seas={name:'Spreading Seas',type_line:'Enchantment — Aura',mana_cost:'{1}{U}',oracle_text:'Enchant land\nWhen CARDNAME enters, draw a card.\nEnchanted land is an Island.'};auto(seas);
+ put(s,0,seas,'field',{attachedTo:f.id});
+ const k=put(s,1,{name:'Coral Atoll',type_line:'Land',mana_cost:'',oracle_text:"CARDNAME enters tapped.\nWhen CARDNAME enters, sacrifice it unless you return an untapped Island you control to its owner's hand.\n{T}: Add {C}{U}."});
+ put(s,0,{...seas,oracle_text:'Enchant land\nEnchanted land is a Swamp.'},'field',{attachedTo:k.id});
+ E.check(s);assert(!E.payment(y,'{G}'));assert(E.payment(y,'{U}{B}'));assert(!E.payment(y,'{U}{B}{1}'),'the Atoll makes one mana now');
+ assert.equal(E.manaColors(f).join(''),'U');
+}
+// Prismatic Omen: "Lands you control are every basic land type in addition to their other types."
+{
+ const s=table(),x=s.players[0],y=s.players[1];const f=put(s,0,forest);const m=put(s,1,mountain);
+ const omen=put(s,0,{name:'Prismatic Omen',type_line:'Enchantment',mana_cost:'{1}{G}',oracle_text:'Lands you control are every basic land type in addition to their other types.'});auto(omen);
+ E.check(s);assert.deepEqual(E.payment(x,'{U}'),[f.id]);assert(!E.payment(y,'{U}'),"opponents' lands are unchanged");
+ x.field=x.field.filter(c=>c!==omen);E.check(s);assert(!E.payment(x,'{U}'),'the effect ends with the Omen');
+}
+// Choke: "Islands don't untap during their controllers' untap steps."
+{
+ const s=table();const i=put(s,1,island,'field',{tapped:true});const f=put(s,1,forest,'field',{tapped:true});
+ const choke={name:'Choke',type_line:'Enchantment',mana_cost:'{2}{G}',oracle_text:"Islands don't untap during their controllers' untap steps."};auto(choke);put(s,0,choke);
+ toUpkeep(s,1);assert.equal(i.tapped,true);assert.equal(f.tapped,false);
+}
+// --- Batch 5: more attached bonuses and Serra's Sanctum ---
+{
+ const s=table();const pirate=put(s,0,creature('Corsair','{U}',1,1,'','Creature — Human Pirate'));const elf=put(s,0,creature('Elf','{G}',3,3));
+ const legs="Flash\nEnchant creature\nEnchanted creature gets +0/+2 as long as it's a Pirate. Otherwise, it gets -2/-0.";
+ put(s,0,{name:'Sea Legs',type_line:'Enchantment — Aura',mana_cost:'{U}',oracle_text:legs},'field',{attachedTo:pirate.id});
+ put(s,0,{name:'Sea Legs',type_line:'Enchantment — Aura',mana_cost:'{U}',oracle_text:legs},'field',{attachedTo:elf.id});
+ const angel=put(s,0,creature('Angel','{W}',2,2,'','Creature — Angel'));
+ put(s,0,gear('Bladed Bracers','Equipped creature gets +1/+1.\nAs long as equipped creature is a Human or an Angel, it has vigilance.'),'field',{attachedTo:angel.id});
+ const bird=put(s,0,creature('Bird','{U}',1,1,'Flying','Creature — Bird'));
+ put(s,1,aura('Sky Tether','Enchanted creature has defender and loses flying.','{W}'),'field',{attachedTo:bird.id});
+ E.check(s);assert.deepEqual([E.pw(pirate),E.tg(pirate)],[1,3]);assert.deepEqual([E.pw(elf),E.tg(elf)],[1,3]);
+ assert(E.has(angel,'vigilance'));assert(E.has(bird,'defender'));assert(!E.has(bird,'flying'));
+ const jukai={name:'Favor of Jukai',type_line:'Enchantment — Aura',mana_cost:'{1}{G}',oracle_text:'Enchant permanent\nAs long as enchanted permanent is a creature, it gets +3/+3 and has reach.'};
+ const big=put(s,0,creature('Kid','{G}',1,1));put(s,0,jukai,'field',{attachedTo:big.id});E.check(s);assert.equal(E.pw(big),4);assert(E.has(big,'reach'));
+ const arach=aura('Arachnoform','Enchanted creature gets +2/+2, has reach, and is every creature type.');auto(arach);assert(E.support(arach).bonus.allTypes);
+}
+// Serra's Sanctum: "{T}: Add {W} for each enchantment you control."
+{
+ const s=table(),x=s.players[0];
+ const sanctum=put(s,0,{name:"Serra's Sanctum",type_line:'Legendary Land',mana_cost:'',oracle_text:'{T}: Add {W} for each enchantment you control.'});auto(sanctum);
+ for(let i=0;i<3;i++)put(s,0,{name:'Glow',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''});
+ assert.deepEqual(E.support(sanctum).countMana,{color:'W',type:'enchantment'});E.check(s);assert(E.payment(x,'{W}{W}{W}'),'three enchantments make {W}{W}{W}');
+}
+// --- Batch 6: block triggers and extra blocks on attached creatures ---
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const a=put(s,0,creature('Brute','{R}',2,2,'','Creature — Ogre'));const b=put(s,1,creature('Wall','{W}',0,4,'','Creature — Wall'));
+ put(s,1,aura('Favor of the Woods','Whenever enchanted creature blocks, you gain 3 life.','{2}{G}'),'field',{attachedTo:b.id});
+ put(s,1,aura('Contaminated Bond','Whenever enchanted creature attacks or blocks, its controller loses 3 life.','{1}{B}'),'field',{attachedTo:a.id});
+ put(s,0,aura('Ferocity','Whenever enchanted creature blocks or becomes blocked, you may put a +1/+1 counter on it.','{1}{G}'),'field',{attachedTo:a.id});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);while(s.stack.length)both(s);
+ assert.equal(x.life,17,'Contaminated Bond on attack');
+ for(let k=0;k<40&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{[a.id]:[b.id]});else{if(s.pending)E.lookDone(s,s.pending.controller??0,s.pending.ids?.slice(0,1)||[]);both(s);}}
+ assert.equal(y.life,23,'Favor of the Woods on block');assert.equal(a.counters?.['+1/+1'],1,'Ferocity on becoming blocked');
+ const circ=gear('Echo Circlet','Equipped creature can block an additional creature each combat.');auto(circ);
+ const w=put(s,1,creature('Guard','{W}',1,1,'','Creature — Soldier'));put(s,1,circ,'field',{attachedTo:w.id});E.check(s);assert.equal(E.blockCapacity(w),2);
+}
+// Manabarbs hurts every land tap; Scald only Islands.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,island);
+ put(s,1,{name:'Manabarbs',type_line:'Enchantment',mana_cost:'{3}{R}',oracle_text:'Whenever a player taps a land for mana, CARDNAME deals 1 damage to that player.'});
+ put(s,1,{name:'Scald',type_line:'Enchantment',mana_cost:'{1}{R}',oracle_text:'Whenever a player taps an Island for mana, CARDNAME deals 1 damage to that player.'});
+ const two=put(s,0,creature('Two','{G}{U}',2,2),'hand');E.cast(s,0,two.id);while(s.stack.length)both(s);
+ assert.equal(x.life,17,'two Manabarbs hits and one Scald hit');
+}
+// --- Batch 7 ---
+// Spider Climb: castable with flash, but then sacrificed in the cleanup step.
+{
+ const climb={name:'Spider Climb',type_line:'Enchantment — Aura',mana_cost:'{G}',oracle_text:"You may cast CARDNAME as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nEnchant creature\nEnchanted creature gets +0/+3 and can block as though it had reach."};
+ const s=table(),x=s.players[0];put(s,0,forest);const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const sp=put(s,0,{...climb,oracle_text:climb.oracle_text.replace('can block as though it had reach','has reach')},'hand');auto(sp);
+ s.active=1;s.phase='main1';s.priority=0;s.passes=0;E.cast(s,0,sp.id,bear.id);while(s.stack.length)both(s);
+ assert(x.field.some(c=>c.id===sp.id),'resolves at instant speed');
+ for(let k=0;k<40&&s.active===1;k++){if(s.phase==='attack')E.attack(s,1,[]);else if(s.phase==='block')E.block(s,0,{});else both(s);}
+ assert(!x.field.some(c=>c.id===sp.id),'sacrificed in cleanup');assert(x.graveyard.some(c=>c.id===sp.id));
+ const t=table(),y=t.players[0];put(t,0,forest);const b2=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const sp2=put(t,0,{...climb,oracle_text:climb.oracle_text.replace('can block as though it had reach','has reach')},'hand');E.cast(t,0,sp2.id,b2.id);while(t.stack.length)both(t);
+ for(let k=0;k<40&&t.active===0;k++){if(t.phase==='attack')E.attack(t,0,[]);else if(t.phase==='block')E.block(t,1,{});else both(t);}assert(y.field.some(c=>c.id===sp2.id),'a sorcery-speed cast stays');
+}
+// Ring of Xathrid: "{2}: Regenerate equipped creature."
+{
+ const r=gear('Ring of Xathrid','{2}: Regenerate equipped creature.\nAt the beginning of your upkeep, put a +1/+1 counter on equipped creature if it\'s black.');auto(r);
+ assert(E.support(r).abilities.some(a=>a.effects.some(e=>e.t==='attachedEffect'&&e.regen)));
+}
+// Renowned Weaponsmith: "{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts."
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Renowned Weaponsmith','{1}{U}',1,3,'{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts.','Creature — Human Artificer'));
+ const golem=put(s,0,creature('Golem','{2}',2,2,'','Creature — Golem'),'hand');
+ assert.throws(()=>E.cast(s,0,golem.id),'a nonartifact spell cannot use it');
+ const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',oracle_text:''},'hand');E.cast(s,0,rock.id);while(s.stack.length)both(s);
+ assert(x.field.some(c=>c.id===rock.id));
+}
+// --- Batch 8 ---
+// Ensoul Artifact: the artifact becomes a 5/5 creature.
+{
+ const s=table();const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ put(s,0,{name:'Ensoul Artifact',type_line:'Enchantment — Aura',mana_cost:'{1}{U}',oracle_text:'Enchant artifact\nEnchanted artifact is a creature with base power and toughness 5/5 in addition to its other types.'},'field',{attachedTo:rock.id});
+ E.check(s);assert(E.isCreature(rock));assert.deepEqual([E.pw(rock),E.tg(rock)],[5,5]);
+}
+// Sleeping Potion: sacrificed when the enchanted creature becomes a target.
+{
+ const s=table(),y=s.players[1];const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const pot=put(s,1,aura('Sleeping Potion',"When CARDNAME enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nWhen enchanted creature becomes the target of a spell or ability, sacrifice CARDNAME.",'{1}{U}'),'field',{attachedTo:bear.id});auto(pot);
+ const sp=put(s,0,{name:'Lift',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,sp.id,bear.id);while(s.stack.length)both(s);
+ assert(!y.field.includes(pot));assert(y.graveyard.some(c=>c.id===pot.id));
+}
+// Dragon Fangs returns from the graveyard attached to a big creature.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const fangs=put(s,0,aura('Dragon Fangs','Enchanted creature gets +1/+1 and has trample.\nWhen a creature with mana value 6 or greater enters, you may return this card from your graveyard to the battlefield attached to that creature.','{1}{G}'),'graveyard');auto(fangs);
+ const big=put(s,0,creature('Wurm','{6}',6,6,'','Creature — Wurm'),'hand',{cmc:6});E.cast(s,0,big.id);while(s.stack.length)both(s);
+ const live=x.field.find(c=>c.id===fangs.id);assert(live,'Fangs returns');assert.equal(live.attachedTo,big.id);E.check(s);assert.equal(E.pw(big),7);
+}
+// --- Batch 9 ---
+// Blood Moon: nonbasic lands are Mountains. Back to Basics: nonbasic lands don't untap.
+{
+ const s=table(),y=s.players[1];const atoll=put(s,1,{name:'Coral Atoll',type_line:'Land',mana_cost:'',oracle_text:"CARDNAME enters tapped.\nWhen CARDNAME enters, sacrifice it unless you return an untapped Island you control to its owner's hand.\n{T}: Add {C}{U}."});
+ put(s,0,{name:'Blood Moon',type_line:'Enchantment',mana_cost:'{2}{R}',oracle_text:'Nonbasic lands are Mountains.'});
+ E.check(s);assert(E.payment(y,'{R}'));assert(!E.payment(y,'{U}'));
+ const t=table();const dual=put(t,1,{name:'Old Dual',type_line:'Land — Forest Island',mana_cost:'',oracle_text:'({T}: Add {G} or {U}.)'},'field',{tapped:true});const f=put(t,1,forest,'field',{tapped:true});
+ put(t,0,{name:'Back to Basics',type_line:'Enchantment',mana_cost:'{2}{U}',oracle_text:"Nonbasic lands don't untap during their controllers' untap steps."});
+ toUpkeep(t,1);assert.equal(dual.tapped,true);assert.equal(f.tapped,false);
+}
+// Corrupted Roots: "Whenever enchanted land becomes tapped, its controller loses 2 life."
+{
+ const s=table(),y=s.players[1];const f=put(s,1,forest);
+ put(s,0,{name:'Corrupted Roots',type_line:'Enchantment — Aura',mana_cost:'{B}',oracle_text:'Enchant Forest or Plains\nWhenever enchanted land becomes tapped, its controller loses 2 life.'},'field',{attachedTo:f.id});
+ s.active=1;s.priority=1;const elf=put(s,1,creature('Elf','{G}',1,1),'hand');E.cast(s,1,elf.id);while(s.stack.length)both(s);
+ assert.equal(y.life,18);
+}
+// Pillar of the Paruns pays only for multicolored spells.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'Pillar of the Paruns',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add one mana of any color. Spend this mana only to cast a multicolored spell.'});
+ const mono=put(s,0,{...creature('Mono','{W}',1,1),colors:['W']},'hand');assert.throws(()=>E.cast(s,0,mono.id));
+ const gold=put(s,0,{...creature('Gold','{W/U}',1,1),colors:['W','U']},'hand');E.cast(s,0,gold.id);while(s.stack.length)both(s);assert(x.field.some(c=>c.id===gold.id));
+}
+// Zo-Zu: "Whenever a land enters, CARDNAME deals 2 damage to that land's controller." Strength of Unity counts basic land types.
+{
+ const s=table(),y=s.players[1];put(s,0,creature('Zo-Zu the Punisher','{1}{R}{R}',2,2,"Whenever a land enters, CARDNAME deals 2 damage to that land's controller.",'Legendary Creature — Goblin Warrior'));
+ s.active=1;s.priority=1;const l=put(s,1,mountain,'hand');E.land(s,1,l.id);while(s.stack.length)both(s);assert.equal(y.life,18);
+ const t=table();put(t,0,forest);put(t,0,island);put(t,0,mountain);const bear=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ put(t,0,aura('Strength of Unity','Domain — Enchanted creature gets +1/+1 for each basic land type among lands you control.','{3}{W}'),'field',{attachedTo:bear.id});
+ E.check(t);assert.equal(E.pw(bear),5);
+}
+// --- Batch 10 ---
+// Cursed Land hurts the enchanted land's controller each upkeep; Blanket of Night makes every land a Swamp too.
+{
+ const s=table(),y=s.players[1];const f=put(s,1,forest);
+ put(s,0,{name:'Cursed Land',type_line:'Enchantment — Aura',mana_cost:'{2}{B}{B}',oracle_text:"Enchant land\nAt the beginning of the upkeep of enchanted land's controller, CARDNAME deals 1 damage to that player."},'field',{attachedTo:f.id});
+ toUpkeep(s,1);assert.equal(y.life,19);
+ put(s,0,{name:'Blanket of Night',type_line:'Enchantment',mana_cost:'{1}{B}{B}',oracle_text:'Each land is a Swamp in addition to its other land types.'});
+ f.tapped=false;E.check(s);assert(E.payment(y,'{B}'));assert(E.payment(y,'{G}'));
+}
+// Consuming Fervor and Patriarch's Desire.
+{
+ const s=table(),x=s.players[0];const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ put(s,0,aura('Consuming Fervor','Enchanted creature gets +3/+3 and has "At the beginning of your upkeep, put a -1/-1 counter on CARDNAME."','{R}{R}'),'field',{attachedTo:bear.id});
+ E.check(s);assert.equal(E.pw(bear),5);toUpkeep(s,0);assert.equal(bear.counters?.['-1/-1'],1);
+ const t=table(),z=t.players[0];const b2=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ put(t,0,aura("Patriarch's Desire",'Enchanted creature gets +2/-2.\nThreshold — Enchanted creature gets an additional +2/-2 as long as there are seven or more cards in your graveyard.','{3}{B}'),'field',{attachedTo:b2.id,});
+ b2.toughness='9';E.check(t);assert.equal(E.pw(b2),4);for(let i=0;i<7;i++)put(t,0,forest,'graveyard');E.check(t);assert.equal(E.pw(b2),6);
+}
+// --- Batch 11 ---
+// Tidal Warrior / Reef Shaman: a land becomes a basic land type until end of turn.
+{
+ const s=table(),y=s.players[1];const f=put(s,1,forest);
+ const tw=put(s,0,creature('Tidal Warrior','{U}',1,1,'{T}: Target land becomes an Island until end of turn.','Creature — Merfolk Warrior'));
+ E.activate(s,0,tw.id,ab(tw,/Island/),f.id);while(s.stack.length)both(s);
+ assert(E.payment(y,'{U}'));assert(!E.payment(y,'{G}'));
+ toUpkeep(s,1);f.tapped=false;assert(E.payment(y,'{G}'));
+ const t=table(),x=t.players[0];const m=put(t,0,mountain);put(t,0,{...creature('Blue Thing','{U}{U}',1,1),colors:['U']},'hand');
+ const rs=put(t,0,creature('Reef Shaman','{U}',0,2,'{T}: Target land becomes the basic land type of your choice until end of turn.','Creature — Merfolk Shaman'));
+ E.activate(t,0,rs.id,ab(rs,/basic land type/),m.id);while(t.stack.length)both(t);assert(E.payment(x,'{U}'));
+}
+// Quirion Explorer: a creature that taps for any color an opponent's land could produce.
+{
+ const s=table(),x=s.players[0];put(s,1,mountain);
+ const qe=put(s,0,creature('Quirion Explorer','{1}{G}',1,1,'{T}: Add one mana of any color that a land an opponent controls could produce.','Creature — Elf Druid Scout'));
+ E.check(s);assert.deepEqual(E.manaColors(qe),['R']);assert(E.payment(x,'{R}'));qe.sick=true;E.check(s);assert(!E.payment(x,'{R}'));
+}
+// Goblin Caves: Goblins get +0/+2 while the enchanted land is a basic Mountain.
+{
+ const s=table();const m=put(s,0,mountain),g=put(s,1,creature('Gob','{R}',1,1,'','Creature — Goblin'));
+ const gc=put(s,0,{name:'Goblin Caves',type_line:'Enchantment — Aura',mana_cost:'{1}{R}{R}',oracle_text:'Enchant land\nAs long as enchanted land is a basic Mountain, Goblin creatures get +0/+2.'},'field',{attachedTo:m.id});
+ E.check(s);assert.equal(E.tg(g),3);const f=put(s,0,forest);gc.attachedTo=f.id;E.check(s);assert.equal(E.tg(g),1);
+}
+// Slayer's Plate: a Spirit when the equipped Human dies, nothing for other creatures.
+{
+ const s=table(),x=s.players[0];const h=put(s,0,creature('Villager','{W}',1,1,'','Creature — Human Peasant'));
+ const plate=put(s,0,gear("Slayer's Plate",'Equipped creature gets +4/+2.\nWhenever equipped creature dies, if it was a Human, create a 1/1 white Spirit creature token with flying.'),'field',{attachedTo:h.id});
+ h.damage=9;E.check(s);while(s.stack.length)both(s);assert(x.field.some(c=>/Spirit/.test(c.type_line||'')));
+ const t=table(),z=t.players[0];const b=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ put(t,0,gear("Slayer's Plate",'Equipped creature gets +4/+2.\nWhenever equipped creature dies, if it was a Human, create a 1/1 white Spirit creature token with flying.'),'field',{attachedTo:b.id});
+ b.damage=9;E.check(t);while(t.stack.length)both(t);assert(!z.field.some(c=>/Spirit/.test(c.type_line||'')));
+}
+// Mole Worms: the land stays tapped only while the Worms stay tapped.
+{
+ const s=table();const f=put(s,1,forest);
+ const mw=put(s,0,creature('Mole Worms','{2}{B}',1,1,"You may choose not to untap CARDNAME during your untap step.\n{T}: Tap target land. It doesn't untap during its controller's untap step for as long as CARDNAME remains tapped.",'Creature — Worm'));
+ E.activate(s,0,mw.id,ab(mw,/Tap target land/),f.id);while(s.stack.length)both(s);assert(f.tapped&&mw.tapped);
+ toUpkeep(s,1);assert(f.tapped);mw.tapped=false;toUpkeep(s,1);assert(!f.tapped);
+}
+// Burden of Guilt: "{1}: Tap enchanted creature."
+{
+ const s=table();put(s,0,forest);const b=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const bg=put(s,0,aura('Burden of Guilt','{1}: Tap enchanted creature.','{W}'),'field',{attachedTo:b.id});
+ E.activate(s,0,bg.id,ab(bg,/Tap enchanted/));while(s.stack.length)both(s);assert(b.tapped);
+}
+// Slow Motion: the enchanted creature's controller pays {2} each upkeep or sacrifices it. Erosion: {1} or 1 life.
+{
+ const slow=aura('Slow Motion',"At the beginning of the upkeep of enchanted creature's controller, that player sacrifices that creature unless they pay {2}.",'{2}{U}');
+ const s=table(),y=s.players[1];const b=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,slow,'field',{attachedTo:b.id});
+ toUpkeep(s,1);assert(!y.field.includes(b));
+ const t=table(),z=t.players[1];const b2=put(t,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(t,1,forest);put(t,1,forest);put(t,0,slow,'field',{attachedTo:b2.id});
+ toUpkeep(t,1);assert(z.field.includes(b2));
+ const er={name:'Erosion',type_line:'Enchantment — Aura',mana_cost:'{U}{U}{U}',oracle_text:"Enchant land\nAt the beginning of the upkeep of enchanted land's controller, destroy that land unless that player pays {1} or 1 life."};
+ const u=table(),w=u.players[1];const waste=put(u,1,{name:'Barren',type_line:'Land',mana_cost:'',oracle_text:''});put(u,0,er,'field',{attachedTo:waste.id});
+ toUpkeep(u,1);assert(w.field.includes(waste));assert.equal(w.life,19);
+}
+console.log('deck-lab lane mana ok');
