@@ -5827,4 +5827,13 @@ for(const glimmer of [true,false]){
  const big=put(s2,1,{...creature('Wurm','{5}{G}',6,6),cmc:6});
  const q2=put(s2,0,{...qf,id:undefined},'hand');E.cast(s2,0,q2.id,big.id);while(s2.stack.length)both(s2);assert.ok(s2.players[1].field.includes(big));
 }
+// Standard batch 17 (2026-12-24).
+// Gain life only if it's the first spell you've cast this game (First Contact).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const fc={name:'First Contact',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:"Mill four cards. You may put a permanent card from among them into your hand. If this spell is the first spell you've cast this game, you gain 2 life."};
+ const run=()=>{for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}};
+ const a=put(s,0,fc,'hand');E.cast(s,0,a.id);run();assert.equal(x.life,22);
+ const b=put(s,0,fc,'hand');E.cast(s,0,b.id);run();assert.equal(x.life,22);
+}
 console.log('deck-lab standard batch ok');
