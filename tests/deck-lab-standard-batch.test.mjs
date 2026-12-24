@@ -5773,4 +5773,23 @@ for(const glimmer of [true,false]){
  E.cast(s,0,fs.id);while(s.stack.length)both(s);
  assert.ok(s.players[1].hand.includes(b));assert.equal(x.field.filter(c=>/^Faerie/.test(c.name)).length,2);
 }
+// Standard batch 14 (2026-12-24).
+// Indestructible and +1/+1 counters equal to damage dealt to it (Strength of Will).
+{
+ const s=table();for(let i=0;i<3;i++)put(s,0,forest);
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const sw=put(s,0,{name:'Strength of Will',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:'Until end of turn, target creature you control gains indestructible and "Whenever this creature is dealt damage, put that many +1/+1 counters on it."'},'hand');
+ E.cast(s,0,sw.id,b.id);while(s.stack.length)both(s);
+ const sh=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{G}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,sh.id,b.id);while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.ok(s.players[0].field.includes(b));assert.equal(b.counters?.['+1/+1'],2);
+}
+// Whenever an opponent searches their library: counter and draw (Wan Shi Tong).
+{
+ const s=table(),y=s.players[1];put(s,0,forest);
+ const w=put(s,1,creature('Wan Shi Tong, Librarian','{X}{U}{U}',1,1,"Flash\nFlying, vigilance\nWhen Wan Shi Tong enters, put X +1/+1 counters on him. Then draw half X cards, rounded down.\nWhenever an opponent searches their library, put a +1/+1 counter on Wan Shi Tong and draw a card.",'Legendary Creature — Bird Spirit'));
+ const sr=put(s,0,{name:'Seek',type_line:'Sorcery',mana_cost:'{G}',oracle_text:'Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'},'hand');
+ const h=y.hand.length;E.cast(s,0,sr.id);for(let k=0;k<8&&(s.stack.length||s.pending||!w.counters);k++){if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+ assert.equal(w.counters?.['+1/+1'],1);assert.equal(y.hand.length,h+1);
+}
 console.log('deck-lab standard batch ok');
