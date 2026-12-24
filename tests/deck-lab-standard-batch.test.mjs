@@ -4469,4 +4469,11 @@ for(const delirium of [false,true]){
  E.activate(s,0,g.id,0);both(s);
  assert.ok(x.field.includes(g));assert.equal(g.face,1);
 }
+// Storied Veteran: cast from the graveyard; it enters with a finality counter. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const v=put(s,0,creature('Storied Veteran','{0}',2,2,'You may cast this card from your graveyard. If you do, it enters with a finality counter on it.','Creature — Human Soldier'),'graveyard');
+ E.cast(s,0,v.id,null,null,{grave:'native'});both(s);
+ assert.ok(x.field.includes(v));assert.equal(v.counters?.finality,1);
+}
 console.log('deck-lab standard batch ok');
