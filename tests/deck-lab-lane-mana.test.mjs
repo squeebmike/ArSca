@@ -345,4 +345,22 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  put(t,0,aura('Strength of Unity','Domain — Enchanted creature gets +1/+1 for each basic land type among lands you control.','{3}{W}'),'field',{attachedTo:bear.id});
  E.check(t);assert.equal(E.pw(bear),5);
 }
+// --- Batch 10 ---
+// Cursed Land hurts the enchanted land's controller each upkeep; Blanket of Night makes every land a Swamp too.
+{
+ const s=table(),y=s.players[1];const f=put(s,1,forest);
+ put(s,0,{name:'Cursed Land',type_line:'Enchantment — Aura',mana_cost:'{2}{B}{B}',oracle_text:"Enchant land\nAt the beginning of the upkeep of enchanted land's controller, CARDNAME deals 1 damage to that player."},'field',{attachedTo:f.id});
+ toUpkeep(s,1);assert.equal(y.life,19);
+ put(s,0,{name:'Blanket of Night',type_line:'Enchantment',mana_cost:'{1}{B}{B}',oracle_text:'Each land is a Swamp in addition to its other land types.'});
+ f.tapped=false;E.check(s);assert(E.payment(y,'{B}'));assert(E.payment(y,'{G}'));
+}
+// Consuming Fervor and Patriarch's Desire.
+{
+ const s=table(),x=s.players[0];const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ put(s,0,aura('Consuming Fervor','Enchanted creature gets +3/+3 and has "At the beginning of your upkeep, put a -1/-1 counter on CARDNAME."','{R}{R}'),'field',{attachedTo:bear.id});
+ E.check(s);assert.equal(E.pw(bear),5);toUpkeep(s,0);assert.equal(bear.counters?.['-1/-1'],1);
+ const t=table(),z=t.players[0];const b2=put(t,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ put(t,0,aura("Patriarch's Desire",'Enchanted creature gets +2/-2.\nThreshold — Enchanted creature gets an additional +2/-2 as long as there are seven or more cards in your graveyard.','{3}{B}'),'field',{attachedTo:b2.id,});
+ b2.toughness='9';E.check(t);assert.equal(E.pw(b2),4);for(let i=0;i<7;i++)put(t,0,forest,'graveyard');E.check(t);assert.equal(E.pw(b2),6);
+}
 console.log('deck-lab lane mana ok');
