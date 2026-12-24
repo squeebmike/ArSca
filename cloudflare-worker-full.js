@@ -1056,6 +1056,7 @@ function shapeStorefrontItem(row) {
     set: storefrontCleanText(d.set || d.series || '', 120), year: storefrontCleanText(d.year || '', 12), variant: storefrontCleanText(d.variant || d.finish || '', 120), condition: storefrontCleanText(d.condition || d.grade || '', 80),
     subset: storefrontCleanText(d.subset || d.cardSubset || d.checklistSection || '', 120),
     configuration: storefrontCleanText(d.configuration || '', 60),
+    artFeatureKey: storefrontCleanText(d.artFeatureKey || '',80),
     rarity: storefrontCleanText(d.rarity || '', 100), language: storefrontCleanText(d.language || '', 80),
     scryfallId: storefrontCleanText(d.scryfallId || d.scryfall_id || d.externalRefs?.scryfallId || d.raw?.scryfallId || '',80),
     tcgPlayerId: storefrontCleanText(d.tcgPlayerId || d.tcgplayerId || d.tcgplayerProductId || d.externalRefs?.tcgPlayerId || d.raw?.tcgPlayerId || '',80),
@@ -9595,7 +9596,7 @@ async function routeRequest(request, env, ctx) {
       if(url.pathname==='/shipping-and-returns')return mtgHtmlResponse(mtgPageShell({title:'Shipping, Pickup & Returns | The Mana Pocket',description:'U.S. shipping, local pickup, comic preorders, supplier deliveries and return information from The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:shippingAndReturnsBody()}));
       const inventory=await optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal));
       if(!Array.isArray(inventory))return itemTemporarilyUnavailablePage(url.pathname);
-      return mtgHtmlResponse(mtgPageShell({title:'Shawn Warner Art | Original Art & Prints',description:'Explore available art and prints from Shawn Warner at The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:artGalleryBody(inventory.filter(isStorefrontItemAvailable),mtgEscapeHtml,item=>item.linkUrl||'/item/'+encodeURIComponent(item.id)+'/'+itemDetailSlug(item))}));
+      return mtgHtmlResponse(mtgPageShell({title:'Shawn Warner Art | Original Art & Prints',description:'Explore available art and prints from Shawn Warner at The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:artGalleryBody(inventory.filter(isStorefrontItemAvailable),mtgEscapeHtml,item=>item.linkUrl||'/item/'+encodeURIComponent(item.id)+'/'+itemDetailSlug(item),(await supabaseAdminFetch(env,`inventory_items?store_id=eq.${encodeURIComponent(ITEM_DETAIL_STORE_ID)}&or=(data->>artFeatureKey.not.is.null,data->>name.ilike.*blank*)&select=id,status,data&limit=200`)).data?.map(shapeStorefrontItem)||[])}));
     }
 
     const itemDetailMatch = url.pathname.match(/^\/item\/([^/]+)(?:\/([^/]+))?$/);
