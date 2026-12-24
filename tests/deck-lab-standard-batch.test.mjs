@@ -4716,4 +4716,13 @@ for(const delirium of [false,true]){
  cap.counters.shield=0;E.check(s);
  t=E.targets(s,1,zap);assert.ok(t.includes('player0')&&t.includes(hero.id));
 }
+// Super Intelligence: the enchanted creature's controller draws an extra card at their upkeep. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ for(let i=0;i<10;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+ const bear=put(s,1,creature('Bear','{1}{G}',2,2,''));
+ put(s,0,{name:'Super Intelligence',type_line:'Enchantment — Aura',mana_cost:'{U}',oracle_text:"Enchant creature\nAt the beginning of the upkeep of enchanted creature's controller, that player draws a card."},'field',{attachedTo:bear.id});const lib=y.library.length;
+ for(let k=0;k<200&&!(s.turn===2&&/main/.test(s.phase)&&!s.stack.length&&!s.pending);k++){if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);}
+ assert.equal(s.active,1);assert.equal(y.library.length,lib-2);
+}
 console.log('deck-lab standard batch ok');

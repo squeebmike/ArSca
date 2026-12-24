@@ -4140,6 +4140,10 @@ export function createDeckLabServerEngine(){
    return hook({on:'skipDraw',opponents:m[1].startsWith('Your opponents')});
   if(m=/^(Players|Your opponents|You) can['’]t gain life\.$/.exec(line))
    return hook({on:'lifeGainRestriction',scope:m[1]==='You'?'own':m[1]==='Your opponents'?'opp':null});
+  // Super Intelligence (2026-12-23): upkeep trigger of the enchanted creature's controller.
+  if(m=/^At the beginning of the upkeep of enchanted creature['’]s controller, (that player .+)$/.exec(line)){
+   const r=eventEffects(m[1]);if(r&&!r.target)return hook({on:'enchantedUpkeep',r:{...r,text:line}});
+  }
   // Captain America, Super-Soldier (2026-12-23).
   if(m=/^As long as (.+?), you and other ([A-Z][a-z]+?)(?:es|s)? you control have (hexproof|shroud)\.$/.exec(line)){
    const cond=readCondition(m[1]);
@@ -15228,6 +15232,9 @@ s.thatPlayer=dp;if(s.result)break;
     queueRulesTrigger(s,d.p,d.source,{text:'Return the card from the graveyard.',effects:[d.rule]});
   }
   if(s.phase==='begin-combat')temporaryEvent(s,s.active,'combatBeginning');
+  if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(!x.eliminated)
+   for(const {f,h} of hooksOf(x,'enchantedUpkeep'))if(f.attachedTo&&s.players[s.active].field.some(c=>c.id===f.attachedTo))
+    queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:s.active});
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(seat!==s.active&&!x.eliminated)
    for(const {f,h} of hooksOf(x,'opponentUpkeepHand'))if(s.players[s.active].hand.length<=h.n)
     queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:s.active});
