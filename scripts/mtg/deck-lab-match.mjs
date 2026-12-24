@@ -291,7 +291,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(coloredKinds)body=coloredKinds.slice(1,3).flatMap(color=>coloredKinds.slice(3).map(kind=>color+' '+kind)).join(' or ');
   const sharedType=/^((?:(?:white|blue|black|red|green|colorless)(?:,? or |, ))+)(white|blue|black|red|green|colorless) (creature|artifact|enchantment|planeswalker|permanent|land)$/.exec(body);
   if(sharedType)body=(sharedType[1]+sharedType[2]).split(/,? or |, /).map(color=>color+' '+sharedType[3]).join(' or ');
+  // Terror, Shriekmaw: "nonartifact, nonblack creature" (2026-12-24).
+  body=body.replace(/^non-?(artifact|white|blue|black|red|green), non-?(artifact|white|blue|black|red|green) creature$/,'non-$1 & non-$2 creature');
   const parts=body.split(/,? or |, /).map(part=>{
+   {const nn=/^(non-\w+) & (non-\w+) creature$/.exec(part);if(nn)return {qualifier:nn[1],qualifier2:nn[2],type:'creature'};}
    if(part==='non-saga nonland permanent')return {qualifier:'non-saga nonland',type:'permanent'};
    if(part==='land creature')return {qualifier:'land',type:'creature'};// Bumi Bash (2026-12-23)
    // Virulent Silencer: "nontoken artifact creature" (2026-12-23).
@@ -1136,7 +1139,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^(?:CARDNAME|it) becomes prepared$/i.test(t)||/^if CARDNAME isn['’]t prepared, it becomes prepared$/i.test(t))return {e:{t:'prepare'}};
   if(m=/^if (two|three|four) or more creatures died this turn, (?:CARDNAME|it) becomes prepared$/i.exec(t))return {e:{t:'prepare',died:num(m[1])}};
   if(/^destroy all creatures that aren['’]t of the chosen type$/i.test(t))return {e:{t:'mass',how:'destroy',ts:['creature'],notTribe:true}};
-  if(/^(?:it|they|a creature destroyed this way) can['’]t be regenerated$/i.test(t))return {e:{t:'noRegen'}};
+  if(/^(?:it|they|that creature|a creature destroyed this way) can['’]t be regenerated$/i.test(t))return {e:{t:'noRegen'}};
   // COMMANDER STAPLES (2026-12-09 batch): tutors, more removal, draw by count, untapping lands, reanimation.
   if(m=/^(destroy|exile) target (non(?:artifact|black|white|blue|red|green|land|legendary)) creature$/i.exec(t))return {e:{t:m[1].toLowerCase()},target:'creature-non:'+m[2].slice(3).toLowerCase()};
   if(m=/^its controller gains (\d+) life$/i.exec(t))return {e:{t:'ctlDo',e:{t:'gain',n:Number(m[1])}}};
@@ -1242,6 +1245,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^CARDNAME can['’]t be blocked this turn$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['unblockable'],self:true}};
   if(m=/^CARDNAME gets ([+-]\d+)\/([+-]\d+) until end of turn and can['’]t be blocked this turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:['unblockable'],self:true}};
   if(/^destroy target attacking or blocking creature$/i.test(t))return {e:{t:'destroy'},target:'creature-combat'};
+  // Serra Advocate, Angelic Page (2026-12-24).
+  if(m=/^target attacking or blocking creature gets ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:[]},target:'creature-combat'};
   // Puncturing Light, Searing Light (2026-12-24).
   if(m=/^destroy target attacking or blocking creature with power (\d+) or less$/i.exec(t))return {e:{t:'destroy'},target:'creature-combat-pow<='+m[1]};
   // Wave of Reckoning, Solar Blaze (2026-12-24).
@@ -4399,6 +4404,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Cockatrice, Deathgazer, Rock Basilisk (2026-12-24).
   if(m=/^Whenever CARDNAME (blocks|becomes blocked by|blocks or becomes blocked by) an? (?:non-?(white|blue|black|red|green|Wall) )?creature, destroy that creature at end of combat\.$/.exec(line))
    return hook({on:'combatPairDamage',blocks:m[1].startsWith('blocks'),blocked:m[1].includes('becomes blocked'),basilisk:m[2]?(COLOR_OF[m[2]]?{color:COLOR_OF[m[2]]}:{type:m[2]}):{},text:line});
+  // Plague Wight, Baneblade Scoundrel (2026-12-24).
+  if(m=/^Whenever CARDNAME becomes blocked, each creature blocking it gets ([+-]\d+)\/([+-]\d+) until end of turn\.$/.exec(line))
+   return hook({on:'combatPairDamage',blocks:false,blocked:true,boost:{p:Number(m[1]),q:Number(m[2])},text:line});
+  if(/^Whenever CARDNAME blocks a creature, return that creature to its owner['’]s hand at end of combat\.$/.test(line))
+   return hook({on:'combatPairDamage',blocks:true,blocked:false,basilisk:{},zone:'hand',text:line});
   if(/^Whenever CARDNAME blocks a creature, that creature doesn['’]t untap during its controller['’]s next untap step\.$/.test(line))
    return hook({on:'combatPairDamage',blocks:true,blocked:false,freeze:true,text:line});
   if(m=/^Whenever CARDNAME (blocks|becomes blocked by|blocks or becomes blocked by) a creature, CARDNAME deals (\d+) damage to that creature\.$/.exec(line))
@@ -6009,8 +6019,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^When CARDNAME (?:dies|is put into a graveyard from the battlefield), return (?:it|CARDNAME) to its owner['’]s hand\.$/.test(l)){
     extra.deathReturn=true;return false;
    }
-   if(mm=/^When CARDNAME dies, (put (?:it|CARDNAME) on the bottom of|shuffle (?:it|CARDNAME) into) its owner['’]s library\.$/.exec(l)){
-    extra.deathReturn=/^put/.test(mm[1])?'bottom':'shuffle';return false;
+   if(mm=/^When CARDNAME dies, (put (?:it|CARDNAME) on the bottom of|put (?:it|CARDNAME) on top of|shuffle (?:it|CARDNAME) into) its owner['’]s library\.$/.exec(l)){
+    extra.deathReturn=/bottom/.test(mm[1])?'bottom':/top/.test(mm[1])?'top':'shuffle';return false;
    }
    if(mm=/^Fabricate (\d+)$/.exec(l)){extra.fabricate=Number(mm[1]);return false;}
    if(/^Backup \d+(?:, backup \d+)*$/.test(l)){
@@ -8229,7 +8239,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      effects:[{...rule,t:'exileDeath',id:c.id,owner,entry:c.graveEntry,reward}]});
    }
   }
-  if(zone==='graveyard'&&!c.token&&profile.deathReturn)queueRulesTrigger(s,ctl,c,{text:profile.deathReturn==='bottom'?'Put this card on the bottom of its owner’s library.':profile.deathReturn==='shuffle'?'Shuffle this card into its owner’s library.':'Return this card to its owner’s hand.',effects:[{t:'deathReturn',owner:c.owner??ctl,entry:c.entrySerial,to:profile.deathReturn===true?'hand':profile.deathReturn}]});
+  if(zone==='graveyard'&&!c.token&&profile.deathReturn)queueRulesTrigger(s,ctl,c,{text:profile.deathReturn==='bottom'?'Put this card on the bottom of its owner’s library.':profile.deathReturn==='top'?'Put this card on top of its owner’s library.':profile.deathReturn==='shuffle'?'Shuffle this card into its owner’s library.':'Return this card to its owner’s hand.',effects:[{t:'deathReturn',owner:c.owner??ctl,entry:c.entrySerial,to:profile.deathReturn===true?'hand':profile.deathReturn}]});
   if(zone==='graveyard'&&shouldReturn){
    const owner=c.owner??ctl;
    if(s.players[owner].graveyard.includes(c)){
@@ -13556,7 +13566,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='tap'&&t&&isOn(s,t)){tapPermanent(s,tctl,t,p,slottedTapBatch);log(s,t.name+' is tapped.');continue;}
    if(e.t==='freeze'&&t&&isOn(s,t)){t.frozen=true;continue;}
    if(e.t==='selfPowerDamageAll'){const all=s.players.flatMap((x,i)=>x.field.filter(isCreature).map(c=>[c,i,pw(c)]));for(const [c,i,n] of all)if(n>0&&onField(s,c.id))hit(s,c,c,n,i);continue;}
-   if(e.t==='destroyAtEndCombat'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)(s.departures||=[]).push({p,turn:s.turn,id:v.id,entry:v.entrySerial,zone:'destroy',endCombat:true});continue;}
+   if(e.t==='boostId'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)boostCard(s,p,v,{t:'pump',p:e.p,q:e.q,kw:[]});continue;}
+   if(e.t==='destroyAtEndCombat'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry)(s.departures||=[]).push({p,turn:s.turn,id:v.id,entry:v.entrySerial,zone:e.zone||'destroy',endCombat:true});continue;}
    if(e.t==='freezeId'){const v=onField(s,e.id);if(v&&v.entrySerial===e.entry){v.frozen=true;log(s,v.name+' doesn’t untap during its controller’s next untap step.');}continue;}
    if(e.t==='once'){const me=onField(s,source.source||source.id)||source,k='once'+e.k;if(e.ever?me[k]!=null&&me[k+'e']===me.entrySerial:me[k]===s.turn){log(s,source.name.replace(/ · ability$/,'')+' already triggered'+(e.ever?'.':' this turn.'));return;}me[k]=s.turn;me[k+'e']=me.entrySerial;continue;}
    if(e.t==='pumpSeat'){
@@ -14184,7 +14195,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='deathReturn'){
     const owner=s.players[e.owner],i=owner.graveyard.findIndex(c=>c.id===source.id&&c.entrySerial===e.entry);
     if(i>=0){const moved=removeFromGraveyard(s,owner,[owner.graveyard[i]]);
-     if(e.to==='bottom')owner.library.push(...moved);else if(e.to==='shuffle')owner.library=shuffled([...owner.library,...moved],()=>shuffleRandom(s));else owner.hand.push(...moved);}
+     if(e.to==='bottom')owner.library.push(...moved);else if(e.to==='top')owner.library.unshift(...moved);else if(e.to==='shuffle')owner.library=shuffled([...owner.library,...moved],()=>shuffleRandom(s));else owner.hand.push(...moved);}
     continue;
    }
    if(e.t==='attachGear'){
@@ -16427,8 +16438,9 @@ s.thatPlayer=dp;if(s.result)break;
   for(const h of support(source).hooks||[])if(h.on==='combatPairDamage'&&(blocking?h.blocks:h.blocked)){
    const actor={...copyValues(source),id:source.id,entrySerial:source.entrySerial,
     sourceType:sourceTypes(source),colors:colorsOf(source),tempKw:[...(source.tempKw||[]),...(source.skw||[]),...(source.grantedKw||[])],lostKw:source.lostKw,counters:source.counters};
+   if(h.boost){queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'boostId',id:victim.id,entry:victim.entrySerial,...h.boost}]});continue;}
    if(h.basilisk){if(h.basilisk.color&&cardColors(victim).includes(h.basilisk.color)||h.basilisk.type&&subtype(victim,h.basilisk.type))continue;
-    queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'destroyAtEndCombat',id:victim.id,entry:victim.entrySerial}]});continue;}
+    queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'destroyAtEndCombat',id:victim.id,entry:victim.entrySerial,...(h.zone?{zone:h.zone}:{})}]});continue;}
    if(h.freeze){queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'freezeId',id:victim.id,entry:victim.entrySerial}]});continue;}
    queueRulesTrigger(s,seat,source,{text:h.text,effects:[{t:'combatPairDamage',n:h.n,actor,victim:victim.id,victimEntry:victim.entrySerial}]});
   }

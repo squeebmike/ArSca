@@ -5531,4 +5531,49 @@ for(const glimmer of [true,false]){
  const ml={name:'Memory Lapse',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:"Counter target spell. If that spell is countered this way, put it on top of its owner's library instead of into that player's graveyard."};
  const fx=E.support(ml).effects;assert.equal(fx[0].t,'counter');assert.equal(fx[0].top,true);
 }
+// Cross-format batch 6 (2026-12-24).
+// "nonartifact, nonblack creature" targets (Terror).
+{
+ const s=table();put(s,0,forest);put(s,0,forest);
+ const bear=put(s,1,creature('Bear','{1}{G}',2,2)),zom=put(s,1,creature('Zombie','{1}{B}',2,2,'','Creature — Zombie')),
+  golem=put(s,1,creature('Golem','{2}',2,2,'','Artifact Creature — Golem'));
+ const te={name:'Terror',type_line:'Instant',mana_cost:'{1}{G}',oracle_text:"Destroy target nonartifact, nonblack creature. It can't be regenerated."};
+ const prof=E.support(te);assert.notEqual(prof.kind,'manual');
+ const t=put(s,0,te,'hand');assert.throws(()=>E.cast(s,0,t.id,zom.id));assert.throws(()=>E.cast(s,0,t.id,golem.id));
+ E.cast(s,0,t.id,bear.id);while(s.stack.length)both(s);assert.ok(!s.players[1].field.includes(bear));
+}
+// "That creature can't be regenerated." (Nekrataal).
+{
+ const nk=creature('Nekrataal','{2}{B}{B}',2,1,"First strike\nWhen this creature enters, destroy target nonartifact, nonblack creature. That creature can't be regenerated.",'Creature — Human Assassin');
+ assert.notEqual(E.support(nk).kind,'manual');
+}
+// Blocks a creature: return it to its owner's hand at end of combat (Wall of Tears).
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Raider','{1}{R}',2,2));
+ const w=put(s,1,creature('Wall of Tears','{1}{U}',0,4,"Defender\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.",'Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[w.id]});for(let k=0;k<40&&s.phase!=='main2';k++)both(s);
+ assert.ok(x.hand.some(c=>c.id===a.id));
+}
+// Becomes blocked: each blocker gets -1/-1 (Plague Wight).
+{
+ const s=table(),y=s.players[1];const a=put(s,0,creature('Plague Wight','{1}{B}',2,1,'Whenever this creature becomes blocked, each creature blocking it gets -1/-1 until end of turn.','Creature — Zombie'));
+ const b=put(s,1,creature('Elf','{G}',1,1));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[a.id]);for(let k=0;k<20&&s.phase!=='block';k++)both(s);
+ E.block(s,1,{[a.id]:[b.id]});while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.ok(!y.field.includes(b));
+}
+// Target attacking or blocking creature gets +N/+N (Serra Advocate).
+{
+ const sa=creature('Serra Advocate','{3}{W}',2,2,'Flying\n{T}: Target attacking or blocking creature gets +2/+2 until end of turn.','Creature — Angel');
+ const ab=E.support(sa).abilities[0];assert.equal(ab.target,'creature-combat');assert.equal(ab.effects[0].p,2);
+}
+// When this dies, put it on top of its owner's library (Undying Beast).
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);
+ const ub=put(s,0,creature('Undying Beast','{3}{B}',3,2,"When this creature dies, put it on top of its owner's library.",'Creature — Beast'));
+ const sh=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ E.cast(s,0,sh.id,ub.id);while(s.stack.length||s.trigQueue?.length)both(s);
+ assert.equal(x.library[0].id,ub.id);
+}
 console.log('deck-lab standard batch ok');
