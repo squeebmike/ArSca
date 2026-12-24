@@ -5905,4 +5905,15 @@ for(const glimmer of [true,false]){
  E.cast(s,0,small.id);while(s.stack.length)both(s);
  assert.equal(E.pw(by),6);
 }
+// Standard batch 24 (2026-12-24).
+// Descend 4 ETB: return up to one nonland permanent other than this creature (Council of Echoes).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,{...forest,name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ for(let i=0;i<4;i++)put(s,0,creature('Dead '+i,'{1}',1,1),'graveyard');
+ const foe=put(s,1,creature('Foe','{2}{B}',3,3));
+ const ce=put(s,0,{...creature('Council of Echoes','{4}{U}{U}',4,4,'Flying\nDescend 4 — When this creature enters, if there are four or more permanent cards in your graveyard, return up to one target nonland permanent other than this creature to its owner\'s hand.','Creature — Spirit Advisor'),cmc:6},'hand');
+ assert.match(JSON.stringify(E.support(ce)),/\\"other\\":true/);
+ E.cast(s,0,ce.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ assert.ok(s.players[1].hand.includes(foe));assert.ok(x.field.includes(ce));
+}
 console.log('deck-lab standard batch ok');
