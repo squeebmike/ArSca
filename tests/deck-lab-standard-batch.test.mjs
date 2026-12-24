@@ -4609,4 +4609,14 @@ for(const delirium of [false,true]){
  E.activate(s,0,pinger.id,0);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.life,21);assert.ok(!E.has(pinger,'haste'));
 }
+// Diligent Zookeeper: each non-Human creature you control gets +1/+1 per creature type. (2026-12-23)
+{
+ const s=table();
+ const zoo=put(s,0,creature('Diligent Zookeeper','{3}{G}',4,4,'Each non-Human creature you control gets +1/+1 for each of its creature types, to a maximum of 10.','Creature — Human Citizen Ally'));
+ const beast=put(s,0,creature('Owl Bear','{2}',2,2,'','Creature — Bird Bear Beast'));
+ const human=put(s,0,creature('Farmer','{1}',1,1,'','Creature — Human Peasant'));
+ const foe=put(s,1,creature('Their Wolf','{1}',2,2,'','Creature — Wolf'));
+ E.check(s);
+ assert.equal(E.pw(beast),5);assert.equal(E.pw(human),1);assert.equal(E.pw(zoo),4);assert.equal(E.pw(foe),2);
+}
 console.log('deck-lab standard batch ok');
