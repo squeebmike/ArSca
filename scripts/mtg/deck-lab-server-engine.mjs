@@ -5604,6 +5604,11 @@ export function createDeckLabServerEngine(){
    const target=permanentTarget(m[2]),r=target&&eventEffects(m[3],true);
    if(r)return hook({on:'filteredArrival',self:true,spec:{...JSON.parse(target.slice(12)),owner:'own'},r:{...r,text:line}});
   }
+  // The Sibsig Ceremony (2026-12-24): "Whenever a creature you control enters, if you cast it, destroy that creature, then create ...".
+  if(m=/^Whenever an? (.+?) enters(?: the battlefield)?, if you cast it, destroy that creature, then (create .+)$/.exec(line)){
+   const target=permanentTarget(m[1]),a=eventEffects('destroy that creature.',true),b=eventEffects(m[2],true);
+   if(target&&a&&b)return hook({on:'filteredArrival',castOnly:true,spec:JSON.parse(target.slice(12)),r:{text:line,target:null,effects:[...a.effects,...b.effects]}});
+  }
   if(m=/^Whenever (a|an|another) (.+?) enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){
    const own=/ under your control,/.test(line),target=permanentTarget((m[1]==='another'?'other ':'')+m[2]+(own?' you control':''));
    const r=target&&eventEffects(m[3].replace(/^(?:it|that creature) explores\.$/,'Entered creature explores.')
@@ -6036,6 +6041,9 @@ export function createDeckLabServerEngine(){
    .replace(/\b(CARDNAME|it) was cast using teamwork\b/g,'$1 was kicked')
    .replace(/\b(?:CARDNAME|it) endures (\d+|X)\b/g,'put $1 +1/+1 counters on CARDNAME');
   text=text.replace(/\. (If CARDNAME['’]s (?:prowl|mayhem) cost was paid, )/g,'.\n$1');
+  // Tinybones Joins Up (2026-12-24): "any number of target players each ..." plays as each opponent.
+  text=text.replace(/, any number of target players each discard a card\./g,', each opponent discards a card.')
+   .replace(/, any number of target players each mill a card and lose (\d+) life\./g,', each opponent mills a card. Each opponent loses $1 life.');
   text=text.replace(/^(Trample|Flying|Haste); rampage (\d+)$/gm,'$1\nRampage $2');// Varchild's War-Riders (2026-12-24)
   // Flavor words before static abilities: "Intangibility — CARDNAME can't be blocked." (2026-12-16)
   text=text.replace(/^(\p{Lu}[\p{L}'’!-]*(?: [\p{L}'’!-]+){0,3}) — (?=CARDNAME (?:can['’]t be blocked|has |gets |can['’]t block)|During your turn, |Prevent all |Other creatures you control )/gmu,'');
@@ -16030,6 +16038,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  if(isCreature(c))temporaryEvent(s,p,'entry',c);
  for(const [seat,x] of s.players.entries())if(!x.eliminated)for(const {f,h} of hooksOf(x,'filteredArrival')){
+  if(h.castOnly&&!(cast&&!origin?.spellCopy))continue;
   if(h.spec.owner==='own'&&seat!==p||h.spec.owner==='opp'&&seat===p||h.spec.other&&f===c||!(h.self&&f===c)&&!matchesPermanent(s,c,h.spec))continue;
   if(h.group){
    const seen=f.arrivalGroup?.event===event?f.arrivalGroup:(f.arrivalGroup={event,lines:[]});

@@ -6637,4 +6637,23 @@ for(const n of [0,2]){
  put(s2,0,mountain);put(s2,0,mountain);E.cast(s2,0,sp2.id);while(s2.stack.length)both(s2);
  assert.ok(s2.players[0].field.includes(sp1)&&s2.players[0].field.includes(sp2));
 }
+// Cast creatures are destroyed and replaced with a 2/2 Zombie Druid; tokens made other ways stay (The Sibsig Ceremony).
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'The Sibsig Ceremony',type_line:'Legendary Enchantment',mana_cost:'{B}{B}{B}',cmc:3,oracle_text:'Creature spells you cast cost {2} less to cast.\nWhenever a creature you control enters, if you cast it, destroy that creature, then create a 2/2 black Zombie Druid creature token.'});
+ put(s,0,forest);const b=put(s,0,creature('Bear','{2}{G}',2,2),'hand');
+ E.cast(s,0,b.id);for(let i=0;i<10&&s.stack.length;i++)both(s);
+ assert.ok(x.graveyard.includes(b));const z=x.field.find(c=>/Zombie Druid/.test(c.type_line||'')||c.name==='Zombie Druid');assert.ok(z);
+ const n=x.field.length;const g=put(s,0,creature('Free Bear','{1}{G}',2,2));assert.ok(x.field.includes(g));assert.equal(x.field.length,n+1);
+}
+// "any number of target players each discard a card / each mill a card and lose 1 life" plays as each opponent (Tinybones Joins Up).
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,1,forest,'hand');put(s,1,forest,'hand');
+ const tj=put(s,0,{name:'Tinybones Joins Up',type_line:'Legendary Enchantment',mana_cost:'{0}',cmc:0,oracle_text:'When Tinybones Joins Up enters, any number of target players each discard a card.\nWhenever a legendary creature you control enters, any number of target players each mill a card and lose 1 life.'},'hand');
+ const h=y.hand.length;E.cast(s,0,tj.id);for(let i=0;i<10&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(y.hand.length,h-1);
+ const life=y.life,lib=y.library.length;put(s,0,forest);put(s,0,forest);
+ const lg=put(s,0,creature('Legend','{2}',2,2,'','Legendary Creature — Human'),'hand');E.cast(s,0,lg.id);for(let i=0;i<10&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(y.life,life-1);assert.equal(y.library.length,lib-1);
+}
 console.log('deck-lab standard batch ok');
