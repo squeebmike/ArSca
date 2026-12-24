@@ -6616,12 +6616,20 @@ export function createDeckLabServerEngine(){
     const chapter=/^([IVX]+(?:, [IVX]+)*) — (.+)$/.exec(line);
     if(!chapter)continue;
     const label=/^([\p{L}\p{N} '!?’-]+) — (.+)$/u.exec(chapter[2]);
-    const r=effects(chapter[2])||label&&effects(label[2]);
+    // The Measure of a Man: a later chapter returns "the exiled card" from an earlier chapter's exile (2026-12-23).
+    const back=/^Return the exiled card to the battlefield under its owner['’]s control\.(?: (.+))?$/.exec(chapter[2]);
+    const tail=back?.[1]?effects(back[1]):null;
+    const r=back?(!back[1]||tail&&!tail.target?{target:null,effects:[{t:'linkedReturn'},...(tail?.effects||[])]}:null):effects(chapter[2])||label&&effects(label[2]);
     const numbers=chapter[1].split(', ').map(n=>['','I','II','III','IV','V','VI','VII','VIII','IX','X'].indexOf(n));
     if(!r||numbers.some(n=>n<1))continue;
     sagaLines.add(line);for(const n of numbers)chapters[n]=r;
     if(label)sagaLabels.push(label[1]);
    }
+  }
+  if(Object.values(chapters).some(r=>r.effects.some(e=>e.t==='linkedReturn'))){
+   const ex=Object.values(chapters).filter(r=>r.effects.length===1&&r.effects[0].t==='exile');
+   if(ex.length===1)ex[0].effects=[{t:'linkedExile',...(ex[0].effects[0].slot!=null?{slot:ex[0].effects[0].slot}:{})}];
+   else for(const n of Object.keys(chapters))if(chapters[n].effects.some(e=>e.t==='linkedReturn'))delete chapters[n];
   }
   const lastChapter=Math.max(0,...Object.keys(chapters).map(Number));
   const saga=lastChapter?{chapters,last:lastChapter,labels:sagaLabels}:null;
@@ -14007,7 +14015,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const loreCounters=replaceAddedCounters(s,s.players[p],c,{lore:1},arrival,arrival?c.incomingEvent:null).lore;
   c.counters={...(c.counters||{}),lore:previous+loreCounters};
   for(let n=previous+1;n<=Math.min(sg.last,c.counters.lore);n++){
-   const r=sg.chapters[n];if(!r)continue;
+   let r=sg.chapters[n];if(!r)continue;
+   if(r.effects.some(e=>e.t==='linkedExile'||e.t==='linkedReturn'))r={...r,effects:r.effects.map(e=>e.t==='linkedExile'||e.t==='linkedReturn'?{...e,entry:c.entrySerial}:e)};
    const R=['','I','II','III','IV','V','VI','VII'];log(s,c.name+' — chapter '+(R[n]||n)+'.');
    if(r.effects.some(e=>e.t==='returnTransformed'))queueRulesTrigger(s,p,c,{...r,text:r.text||'Chapter '+(R[n]||n),effects:r.effects.map(e=>e.t==='returnTransformed'?{...e,entry:c.entrySerial}:e)});
    else if(r.target)trigger(s,p,c,r);

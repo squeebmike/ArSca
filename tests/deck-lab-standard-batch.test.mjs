@@ -4436,4 +4436,17 @@ for(const delirium of [false,true]){
   return ennis.counters?.['+1/+1']||0;};
  assert.equal(run(false),0);assert.equal(run(true),1);
 }
+// The Measure of a Man: chapter I exiles, chapter III returns that card and you gain 2 life. (2026-12-23)
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ for(let i=0;i<10;i++){put(s,0,forest,'library');put(s,1,forest,'library');}
+ const foe=put(s,1,creature('Foe','{2}',2,2));
+ const saga=put(s,0,{name:'The Measure of a Man',type_line:'Enchantment — Saga',mana_cost:'{0}',oracle_text:"(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Exile up to one target nontoken artifact or creature.\nII — Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nIII — Return the exiled card to the battlefield under its owner's control. You gain 2 life."},'hand');
+ E.cast(s,0,saga.id);
+ for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ assert.ok(y.exile.includes(foe));
+ const life=x.life;
+ for(let k=0;k<300&&!(s.turn===5&&/main/.test(s.phase)&&!s.stack.length&&!s.pending);k++){if(s.phase==='attack')E.attack(s,s.active,[]);else both(s);}
+ assert.ok(y.field.includes(foe));assert.equal(x.life,life+2);
+}
 console.log('deck-lab standard batch ok');
