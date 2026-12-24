@@ -8,6 +8,6 @@ Parked until navigation work is complete:
 - Merchant Center verification and feed submission; storefront-versus-pickup answer is still needed.
 - Optional saved-card autopay only through explicit customer consent.
 
-Navigation activation blocker: Webflow connector returned 403 missing_scopes for backups:write. Reauthorize the connection before another attempt. Do not bypass through the browser or another tool. Prepared scripts include Twitch, four navigation groups, My Pocket menu and account improvements. Publishing old pins alone does not activate them.
+Navigation activation completed after Webflow reauthorization. Backup `6b2d37a29cc02fbea11f67c5` finished before changes. Published script release `3384d3e8b80da9656aa1603a8225032313e6fb79` activates Twitch, four navigation groups, My Pocket and account improvements. Desktop, phone accordion and theme-picker access were checked live. Compact desktop spacing is stored in the Webflow footer; a copy is in `outputs/navbar-compact-desktop.html`. Worker pages use matching pins and retain their normal ten-minute shell cache.
 
 Do not restart the stopped sports recovery automation. Preserve Whatnot integrations, secrets and concurrent work.
