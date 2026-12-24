@@ -130,6 +130,14 @@
       "zone_name": "themanapocket.com"
     },
     {
+      "pattern": "www.themanapocket.com/toploader-size-guide",
+      "zone_name": "themanapocket.com"
+    },
+    {
+      "pattern": "www.themanapocket.com/comic-bags-boards-size-guide",
+      "zone_name": "themanapocket.com"
+    },
+    {
       "pattern": "www.themanapocket.com/supplies*",
       "zone_name": "themanapocket.com"
     },

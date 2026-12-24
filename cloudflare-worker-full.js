@@ -1,4 +1,5 @@
 import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages } from './scripts/storefront-help.mjs';
+import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
 import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
 import { comicDisplayName } from './scripts/comic-display-name.mjs';
 import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
@@ -3175,7 +3176,7 @@ const ITEM_DETAIL_STORE_ID = '0f9dd4bc-42a7-487e-a972-2905d24513e9'; // The Mana
 const CATEGORY_LANDING_LABELS = {
   pokemon: 'Pokémon', mtg: 'Magic: The Gathering', 'one-piece': 'One Piece', yugioh: 'Yu-Gi-Oh!',
   lorcana: 'Lorcana', 'sports-cards': 'Sports Cards', comics: 'Comics', supplies: 'Supplies',
-  collectibles: 'Collectibles', other: 'Other Items',
+  collectibles: 'Collectibles', other: 'Other Items', 'peach-momoko-variant-covers':'Peach Momoko Comics & Variant Covers',
 };
 function categoryLandingLabel(slug) { return CATEGORY_LANDING_LABELS[slug] || 'Shop'; }
 function categoryLandingHref(slug) { return `/category/${encodeURIComponent(slug)}`; }
@@ -3463,6 +3464,7 @@ const CATEGORY_LANDING_COPY = {
   lorcana: 'Disney Lorcana singles and sealed product for collectors and players building their next deck.',
   'sports-cards': 'Baseball, basketball, football, hockey and more -- graded and raw sports cards, from modern rookies to vintage hits.',
   comics: 'Comic books old and new, including variant covers, key issues, and signed copies. Pair this with our FOC presale program for upcoming releases before they even hit shelves.',
+  'peach-momoko-variant-covers':'Shop currently available comics with Peach Momoko in their cover details, including listed variant covers. Check the exact issue, cover, condition and price on each listing. Upcoming covers are available separately through comic preorders.',
   supplies: 'Sleeves, top loaders, binders, storage boxes and more from BCW -- see the full Supplies catalog.',
   collectibles: 'Figures, plush, apparel and other collectibles alongside our cards and comics.',
 };
@@ -3483,7 +3485,7 @@ function renderCategoryLandingPage(slug, categoryItems, page = 1, selection = de
   }).join('');
   const description = `${label} for sale at The Mana Pocket -- ${items.length.toLocaleString()} item${items.length === 1 ? '' : 's'} currently listed. ${copy}`.slice(0, 300);
   return mtgPageShell({
-    title: `${label}${page > 1 ? ` — Page ${page}` : ''} | The Mana Pocket`,
+    title: `${slug==='comics'?'Comic Books & Variant Covers for Sale':label}${page > 1 ? ` — Page ${page}` : ''} | The Mana Pocket`,
     description: `${page > 1 ? `Page ${page} of ${pages}. ` : ''}${description}`,
     canonicalPath,
     robotsNoindex: selection.active || !items.length,
@@ -3496,6 +3498,9 @@ function renderCategoryLandingPage(slug, categoryItems, page = 1, selection = de
     ],
     bodyHtml: `<main class="mp-department"><div class="mp-crumb"><a href="/shop">← Shop</a></div><h1>${mtgEscapeHtml(label)}</h1><p class="mp-sub">${mtgEscapeHtml(copy)}</p>` +
       departmentFilterHtml(basePath,selection,mtgEscapeHtml,label) +
+      (slug==='comics'?'<p><a href="/category/peach-momoko-variant-covers">Peach Momoko comics &amp; variant covers</a> · <a href="/preorders/catalog">Preorder upcoming comic covers</a> · <a href="/comic-bags-boards-size-guide">Choose comic bags &amp; boards</a></p>':'') +
+      (slug==='peach-momoko-variant-covers'?'<p><a href="/preorders/catalog">Browse upcoming comic preorders</a> · <a href="/category/comics">Shop all comics in stock</a></p>':'') +
+      (slug==='supplies'?'<p><a href="/toploader-size-guide">Toploader thickness &amp; patch-card holder guide</a> · <a href="/comic-bags-boards-size-guide">Comic bags &amp; boards size guide</a> · <a href="/bcw">BCW supplies catalog</a></p>':'') +
       (slug==='mtg'?'<p><a href="/secret-lair">Secret Lair drop guides, card checklists and shopping links</a></p>':'') +
       (slug==='sports-cards'?'<p><a href="/baseball">Browse Topps baseball checklists and card details</a> · <a href="/football">Browse licensed Topps football checklists</a></p>':'') +
       (['mtg','pokemon'].includes(slug) ? `<p><a href="/${slug}">Browse all ${slug==='mtg'?'MTG':'Pokémon'} sets and card checklists</a> · <a href="/${slug}-new-releases">Open the interactive set viewer</a></p>` : '') +
@@ -9665,7 +9670,9 @@ async function routeRequest(request, env, ctx) {
       } else {
         const slug = decodeURIComponent(url.pathname.slice('/category/'.length));
         if (!CATEGORY_LANDING_LABELS[slug]) return mtgNotFoundPage('No such category.');
-        const items = allListable.filter(item => item.categorySlug === slug);
+        const items = slug==='peach-momoko-variant-covers'
+          ? allListable.filter(item=>matchesPeachMomoko(item)&&isStorefrontItemAvailable(item)&&Number(item.price)>0)
+          : allListable.filter(item => item.categorySlug === slug);
         const selection = departmentSelection(items,url.searchParams);
         const rawPage = url.searchParams.get('page') || '1';
         if (!/^[1-9]\d*$/.test(rawPage)) return mtgNotFoundPage('No such category page.');
