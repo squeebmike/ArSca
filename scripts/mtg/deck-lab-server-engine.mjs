@@ -1873,9 +1873,10 @@ export function createDeckLabServerEngine(){
    if(cm){const a=effects('Search your library for a card, put it into your hand, then shuffle.'),b=effects(cm[1][0].toUpperCase()+cm[1].slice(1)+'.');
     if(a&&b&&!a.target&&!b.target)return {target:null,effects:[...a.effects,...b.effects]};}}
   // (lane mana) Swordsman: "attach up to one target Equipment you control to target creature you control"; Beatrix: all of them.
-  if(/^Attach up to one target Equipment you control to target creature you control\.?$/i.test(text)){
+  // Raubahn, Bull of Ala Mhigo: "... to target attacking creature".
+  {const ag=/^Attach up to one target Equipment you control to target (creature you control|attacking creature)\.?$/i.exec(text);if(ag){
    const gear=permanentTarget('Equipment you control');
-   if(gear)return {target:['?'+gear,'creature-own'],effects:[{t:'attachGear',slot:0,to:1}]};}
+   if(gear)return {target:['?'+gear,/attacking/i.test(ag[1])?'creature-attacking':'creature-own'],effects:[{t:'attachGear',slot:0,to:1}]};}}
   if(/^(?:You may )?attach any number of Equipment you control to target creature you control\.?$/i.test(text))return {target:'creature-own',effects:[{t:'attachAllGear'}]};
   // Iron Hills Stalwart (2026-12-23).
   if(/^Attach target Equipment you control to (?:up to one )?target creature you control\.?$/i.test(text)){
@@ -7243,10 +7244,13 @@ export function createDeckLabServerEngine(){
     }if(/^If CARDNAME would be put into a graveyard from anywhere, exile it instead\.$/.test(line)){exi=true;continue;}
      // (lane mana) Magitek Scythe: a named entry trigger that may attach the Equipment and grant a keyword.
      {const mm=/^(?:[^—]+ — )?When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(line);
-      const txt=mm&&mm[1].replace(/^you may attach it to target creature you control\. If you do, that creature gains ([a-z ]+) until end of turn( and must be blocked this turn if able)?\.$/i,(_,k,mb)=>'Attach CARDNAME to target creature you control. It gains '+k+' until end of turn.'+(mb?' It must be blocked this turn if able.':''));
+      // (lane mana) Due Diligence: "target creature you control other than enchanted creature".
+      const notHost=mm&&/target creature you control other than enchanted creature/i.test(mm[1]);
+      const txt=mm&&mm[1].replace(/target creature you control other than enchanted creature/i,'target creature you control').replace(/^you may attach it to target creature you control\. If you do, that creature gains ([a-z ]+) until end of turn( and must be blocked this turn if able)?\.$/i,(_,k,mb)=>'Attach CARDNAME to target creature you control. It gains '+k+' until end of turn.'+(mb?' It must be blocked this turn if able.':''));
       const r=mm&&!/^tap enchanted creature\.?$/i.test(txt)&&effects(txt.replace(/^attach it to /i,'Attach CARDNAME to '));
       if(r&&!r.target){aetb.push(...r.effects);continue;}
-      if(r?.target&&!aetbT){aetbT={...r,text:line};continue;}
+      if(r?.target&&!aetbT&&notHost){const ft=permanentTarget('creature you control'),sp=ft?.startsWith('perm-filter:')&&JSON.parse(ft.slice(12));if(sp&&r.target==='creature-own'){aetbT={...r,target:'perm-filter:'+JSON.stringify({...sp,notHost:true}),text:line};continue;}}
+      if(r?.target&&!aetbT&&!notHost){aetbT={...r,text:line};continue;}
      }
      if(aura){
       const tap=/^When CARDNAME enters(?: the battlefield)?, tap enchanted (?:creature|permanent|artifact|land)(?: and (.+)|\. (It becomes unprepared))?\.$/.exec(line);
@@ -9450,7 +9454,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const spec=JSON.parse(kind.slice(12)),src=c.source?onField(s,c.source)||c:c;
    if(spec.value?.n===XMARK)spec.value.n=targetBound(s,p,c,XMARK);
    return s.players.flatMap((x,i)=>spec.owner==='own'&&i!==p||spec.owner==='opp'&&i===p?[]:x.field.filter(t=>
-    (!spec.other||t.id!==src.id)&&(i===p||!hexproofFrom(t,targetingSource))&&!has(t,'shroud')&&!proFrom(t,src)&&matchesPermanent(s,t,spec)).map(t=>t.id));
+    (!spec.other||t.id!==src.id)&&(!spec.notHost||t.id!==src.attachedTo)&&(i===p||!hexproofFrom(t,targetingSource))&&!has(t,'shroud')&&!proFrom(t,src)&&matchesPermanent(s,t,spec)).map(t=>t.id));
   }
   if(kind.startsWith('counter-kinds:')){
    const kinds=kind.slice(14).split(',');

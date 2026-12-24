@@ -482,4 +482,16 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  for(let k=0;k<8&&(t.stack.length||t.pending);k++){if(t.pending?.kind==='target')E.targetDone(t,0,t.pending.ids.includes(g3.id)?g3.id:c.id);else both(t);}
  assert.equal(g3.attachedTo,c.id);
 }
+// --- Batch 14 (Standard) ---
+// Due Diligence: the entry trigger can't target the enchanted creature. Raubahn: attaches an Equipment to an attacker.
+{
+ const s=table();const a=put(s,0,creature('Scout','{G}',2,2,'','Creature — Elf')),b=put(s,0,creature('Bear','{1}{G}',3,3,'','Creature — Bear'));for(let i=0;i<2;i++)put(s,0,forest);put(s,0,{name:'Plains',type_line:'Basic Land — Plains',mana_cost:'',oracle_text:''});
+ const dd=put(s,0,{name:'Due Diligence',type_line:'Enchantment — Aura',mana_cost:'{2}{W}',oracle_text:'Enchant creature\nWhen this Aura enters, target creature you control other than enchanted creature gets +2/+2 and gains vigilance until end of turn.\nEnchanted creature gets +2/+2 and has vigilance.'},'hand');
+ E.cast(s,0,dd.id,b.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target'){assert.deepEqual(s.pending.ids,[a.id]);E.targetDone(s,0,a.id);}else both(s);}
+ assert.equal(E.pw(a),4);assert.equal(E.pw(b),5);
+ const t=table();const r=put(t,0,creature('Raubahn, Bull of Ala Mhigo','{1}{R}',2,2,"Whenever CARDNAME attacks, attach up to one target Equipment you control to target attacking creature.",'Legendary Creature — Human Warrior'));
+ const g=put(t,0,gear('Pick','Equipped creature gets +1/+0.'));
+ while(t.phase!=='attack')both(t);E.attack(t,0,[r.id]);for(let k=0;k<8&&(t.stack.length||t.pending);k++){if(t.pending?.kind==='target')E.targetDone(t,0,t.pending.ids.includes(g.id)?g.id:r.id);else both(t);}
+ assert.equal(g.attachedTo,r.id);
+}
 console.log('deck-lab lane mana ok');
