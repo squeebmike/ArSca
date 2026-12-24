@@ -4757,4 +4757,14 @@ for(const delirium of [false,true]){
  E.cast(s,0,heal.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.life,23);assert.equal(y.life,17);
 }
+// Kaito, Cunning Infiltrator: -9 emblem makes a 2/1 Ninja whenever any player casts a spell. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ const kaito=put(s,0,{name:'Kaito, Cunning Infiltrator',type_line:'Legendary Planeswalker — Kaito',mana_cost:'{1}{U}{U}',loyalty:'3',oracle_text:'Whenever a creature you control deals combat damage to a player, put a loyalty counter on CARDNAME.\n+1: Up to one target creature you control can\'t be blocked this turn. Draw a card, then discard a card.\n−2: Create a 2/1 blue Ninja creature token.\n−9: You get an emblem with "Whenever a player casts a spell, you create a 2/1 blue Ninja creature token."'},'field',{counters:{loyalty:9}});
+ E.activate(s,0,kaito.id,2);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ const heal=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');
+ E.cast(s,0,heal.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ const ninjas=x.field.filter(c=>c.token&&/^Ninja/.test(c.name));
+ assert.equal(ninjas.length,1);assert.equal(E.pw(ninjas[0]),2);
+}
 console.log('deck-lab standard batch ok');

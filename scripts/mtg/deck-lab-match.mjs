@@ -1259,6 +1259,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const kw=m[3]?kwList(m[3]):[];
    if(kw)return {e:{t:'emblem',rule:{power:Number(m[1]),toughness:Number(m[2]),...(kw.length?{kw,text:t.replace(/^you get an emblem with "|\.?"$/gi,'')}:{})}}};
   }
+  // Kaito, Cunning Infiltrator (2026-12-23).
+  if(m=/^you get an emblem with "whenever a player casts a spell, (.+?)\.?"$/i.exec(t)){
+   const r=effects(m[1]+'.');if(r&&!r.target)return {e:{t:'emblem',rule:{castEffects:r.effects,text:'whenever a player casts a spell, '+m[1]}}};
+  }
   // Professor Dellian Fel (2026-12-23).
   if(m=/^you get an emblem with "whenever you gain life, (target|each) opponent loses that much life\.?"$/i.exec(t))
    return {e:{t:'emblem',rule:{gainDrain:m[1].toLowerCase(),text:'whenever you gain life, '+m[1].toLowerCase()+' opponent loses that much life'}}};
@@ -10085,7 +10089,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
 
   taxStep(s,p,s.players.flatMap((y,j)=>j===p||y.eliminated?[]:hooksOf(y,'oppCast').filter(({h})=>castMatches(h.kind,c,kicked)&&!(h.first&&x.nc!==1)).map(o=>({id:o.f.id,owner:j}))));
-  s.players.forEach((y,j)=>{if(y.eliminated)return;for(const {f,h} of hooksOf(y,'anyCast'))if(castMatches(h.kind,c,kicked)){log(s,f.name+' triggers.');apply(s,j,f,h.effects,null);}});
+  s.players.forEach((y,j)=>{if(y.eliminated)return;for(const {f,h} of hooksOf(y,'anyCast'))if(castMatches(h.kind,c,kicked)){log(s,f.name+' triggers.');apply(s,j,f,h.effects,null);}for(const e of y.emblems||[])if(e.castEffects){log(s,'Emblem triggers.');apply(s,j,{id:'emblem'+j,name:'Emblem',owner:j},e.castEffects,null);}});
   if(fromHand&&/(?:Instant|Sorcery)/.test(spellTypes(c))&&cardColors(c).length>1)
    for(const f of x.field)if(support(f).plotHandSpells)
     queueRulesTrigger(s,p,f,{text:'Plot this spell as it resolves.',effects:[{t:'markPlotOnResolve',spell:c.id}]});
@@ -13843,7 +13847,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='emblem'){
     (s.players[p].emblems||=[]).push(e.rule);
     const rule=e.rule.storm?'Instant and sorcery spells you cast have storm.':
-     e.rule.text?e.rule.text.replace(/^c/,'C')+'.':'Creatures you control get +'+e.rule.power+'/+'+e.rule.toughness+'.';
+     e.rule.text?e.rule.text[0].toUpperCase()+e.rule.text.slice(1)+'.':'Creatures you control get +'+e.rule.power+'/+'+e.rule.toughness+'.';
     log(s,(p?who(s,p)+' gets':'You get')+' an emblem. '+rule);continue;
    }
    if(e.t==='preventCreatureDamage'){s.players[p].preventCreatureDamage=s.turn;continue;}
