@@ -725,4 +725,36 @@ const fight=(s,ids)=>{while(s.phase!=='attack')both(s);E.attack(s,0,ids);for(let
  put(s,1,{name:'Imi Statue',type_line:'Artifact',mana_cost:'{3}',oracle_text:"Players can't untap more than one artifact during their untap steps."});const f=put(s,0,forest,'field',{tapped:true});
  toUpkeep(s,1);toUpkeep(s,0);assert(!a.tapped&&b.tapped&&!f.tapped);
 }
+// --- Batch 21 ---
+// Hall of the Bandit Lord: pay 3 life for {C}; a creature it pays for gains haste. Boseiju: its mana makes instants uncounterable.
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);put(s,0,{name:'Hall of the Bandit Lord',type_line:'Legendary Land',mana_cost:'',oracle_text:'Hall of the Bandit Lord enters tapped.\n{T}, Pay 3 life: Add {C}. If that mana is spent on a creature spell, it gains haste.'});
+ const b=put(s,0,creature('Raider','{1}{R}',2,2,'','Creature — Human'),'hand');E.cast(s,0,b.id);while(s.stack.length)both(s);assert(E.has(b,'haste'));assert.equal(x.life,17);
+ const t=table();put(t,0,island);put(t,0,{name:'Boseiju, Who Shelters All',type_line:'Legendary Land',mana_cost:'',oracle_text:'Boseiju enters tapped.\n{T}, Pay 2 life: Add {C}. If that mana is spent on an instant or sorcery spell, that spell can\'t be countered.'});
+ const q=put(t,0,{name:'Quick Look',type_line:'Instant',mana_cost:'{1}{U}',oracle_text:'Draw a card.'},'hand');E.cast(t,0,q.id);assert((q.tempKw||[]).includes('uncounterable')||t.stack.some(it=>(it.card.tempKw||[]).includes('uncounterable')));
+}
+// Everflowing Chalice: {C} for each charge counter. Pristine Talisman: tapping it for mana gains 1 life.
+{
+ const s=table(),x=s.players[0];put(s,0,{name:'Everflowing Chalice',type_line:'Artifact',mana_cost:'{0}',oracle_text:'Multikicker {2}\nThis artifact enters with a charge counter on it for each time it was kicked.\n{T}: Add {C} for each charge counter on this artifact.'},'field',{counters:{charge:2}});
+ E.check(s);assert(E.payment(x,'{2}'));assert(!E.payment(x,'{3}'));
+ const t=table(),z=t.players[0];put(t,0,{name:'Pristine Talisman',type_line:'Artifact',mana_cost:'{3}',oracle_text:'{T}: Add {C}. You gain 1 life.'});
+ const g=put(t,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''},'hand');E.cast(t,0,g.id);while(t.stack.length)both(t);assert.equal(z.life,21);
+}
+// Narcolepsy: each upkeep, the enchanted creature becomes tapped.
+{
+ const s=table();const b=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,aura('Narcolepsy','At the beginning of each upkeep, if enchanted creature is untapped, tap it.','{1}{U}'),'field',{attachedTo:b.id});
+ toUpkeep(s,1);while(s.stack.length)both(s);assert(b.tapped);
+}
+// Blessing of the Nephilim: +1/+1 per color. Mana Chains: the creature gets cumulative upkeep {1}.
+{
+ const s=table();const a=put(s,0,{...creature('Duo','{W}{U}',2,2,'','Creature — Human'),colors:['W','U']});put(s,0,aura('Blessing of the Nephilim','Enchanted creature gets +1/+1 for each of its colors.','{W}'),'field',{attachedTo:a.id});
+ E.check(s);assert.equal(E.pw(a),4);
+ const t=table(),z=t.players[1];const b=put(t,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(t,0,aura('Mana Chains','Enchanted creature has "Cumulative upkeep {1}."','{U}'),'field',{attachedTo:b.id});
+ toUpkeep(t,1);while(t.stack.length||t.pending){if(t.pending)E.lookDone(t,1,[]);else both(t);}assert(!z.field.includes(b)||b.counters?.age===1);
+}
+// Vow of Duty: the enchanted creature can't attack the Aura's controller.
+{
+ const s=table();const b=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));put(s,0,aura('Vow of Duty',"Enchanted creature gets +2/+2, has vigilance, and can't attack you or planeswalkers you control.",'{2}{W}'),'field',{attachedTo:b.id});
+ E.check(s);assert.equal(E.pw(b),4);assert(E.has(b,'vigilance'));assert(!E.canAttack(b,null,s));
+}
 console.log('deck-lab lane mana ok');
