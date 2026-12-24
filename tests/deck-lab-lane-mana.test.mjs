@@ -156,4 +156,43 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  const embrace={name:'Twisted Embrace',type_line:'Enchantment — Aura',mana_cost:'{B}',oracle_text:'Enchant permanent\nAs long as enchanted permanent is a creature, it gets +1/+1.'};auto(embrace);
  const st=gear('Runed Stalactite','Equipped creature gets +1/+1 and is every creature type.');auto(st);assert(E.support(st).bonus.allTypes);
 }
+// --- Batch 3 ---
+// Blight: "When enchanted land becomes tapped, destroy it."
+{
+ const s=table(),x=s.players[0];const f=put(s,0,forest);
+ put(s,1,{name:'Blight',type_line:'Enchantment — Aura',mana_cost:'{B}{B}',oracle_text:'Enchant land\nWhen enchanted land becomes tapped, destroy it.'},'field',{attachedTo:f.id});
+ const elf=put(s,0,creature('Elf','{G}',1,1),'hand');E.cast(s,0,elf.id);while(s.stack.length)both(s);
+ assert(!x.field.includes(f),'the tapped Forest is destroyed');assert(x.field.some(c=>c.id===elf.id));
+}
+// Crypt Ghast doubles Swamps only; Mirari's Wake doubles your own lands.
+{
+ const s=table(),x=s.players[0];const sw=put(s,0,land('Swamp','Swamp'));const f=put(s,0,forest);
+ put(s,0,creature('Crypt Ghast','{3}{B}',2,2,'Extort\nWhenever you tap a Swamp for mana, add an additional {B}.','Creature — Spirit'));
+ E.check(s);assert.deepEqual(E.payment(x,'{B}{B}'),[sw.id]);assert(!E.payment(x,'{G}{G}'));
+ const t=table(),y=t.players[0],z=t.players[1];const g=put(t,0,forest);const m=put(t,1,mountain);
+ put(t,0,{name:"Mirari's Wake",type_line:'Enchantment',mana_cost:'{3}{G}{W}',oracle_text:'Creatures you control get +1/+1 and have trample.\nWhenever you tap a land for mana, add one mana of any type that land produced.'});
+ E.check(t);assert.deepEqual(E.payment(y,'{G}{G}'),[g.id]);assert(!E.payment(z,'{R}{R}'),'opponents get nothing extra');
+}
+// Hall of Storm Giants: tapped only with two or more other lands.
+{
+ const hall={name:'Hall of Storm Giants',type_line:'Land',mana_cost:'',oracle_text:'If you control two or more other lands, CARDNAME enters tapped.\n{T}: Add {U}.'};auto(hall);
+ const s=table();put(s,0,forest);const h=put(s,0,hall,'hand');E.land(s,0,h.id);assert.equal(h.tapped,false);
+ const t=table();put(t,0,forest);put(t,0,mountain);const h2=put(t,0,hall,'hand');E.land(t,0,h2.id);assert.equal(h2.tapped,true);
+}
+// Air Bladder, Gauntlets of Light and Flickering Ward (protection from the opponents' main color).
+{
+ assert.deepEqual(E.support(aura('Air Bladder','Enchanted creature has flying.\nEnchanted creature can block only creatures with flying.')).bonus.kw.sort(),['blocks-fliers','flying']);
+ assert.deepEqual(E.support(aura('Gauntlets of Light','Enchanted creature gets +0/+2 and assigns combat damage equal to its toughness rather than its power.')).bonus.kw,['assign-toughness']);
+ const s=table();for(let i=0;i<3;i++)put(s,1,creature('Goblin','{R}',1,1,'','Creature — Goblin'),'field',{colors:['R']});
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const ward=put(s,0,aura('Flickering Ward',"As CARDNAME enters, choose a color.\nEnchanted creature has protection from the chosen color. This effect doesn't remove CARDNAME.\n{W}: Return CARDNAME to its owner's hand.",'{W}'),'hand');auto(ward);
+ for(let i=0;i<2;i++)put(s,0,land('Plains','Plains'));E.cast(s,0,ward.id,bear.id);while(s.stack.length)both(s);
+ assert.equal(ward.chosenColor,'R');E.check(s);assert(E.has(bear,'pro:R'),'Bear has protection from red');
+}
+// Goblin Clearcutter: "{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}."
+{
+ const s=table(),x=s.players[0];const f=put(s,0,forest);
+ const g=put(s,0,creature('Goblin Clearcutter','{3}{R}',3,3,'{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}.','Creature — Goblin'));auto(g);
+ E.activate(s,0,g.id,0);if(s.pending)E.lookDone(s,0,[f.id]);assert.deepEqual(pool(x),['RG','RG','RG']);assert(!x.field.includes(f));
+}
 console.log('deck-lab lane mana ok');
