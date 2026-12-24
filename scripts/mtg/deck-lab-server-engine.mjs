@@ -3834,6 +3834,8 @@ export function createDeckLabServerEngine(){
   // Spreading Seas: "Enchanted land is an Island." The land makes only that basic type's mana. (lane mana)
   if(m=/^Enchanted land is an? (Plains|Island|Swamp|Mountain|Forest)\.$/.exec(line))return {p:0,q:0,kw:[],landType:m[1]};
   if(m=/^(?:Enchanted|Equipped) creature gets ([+-]\d+)\/([+-]\d+) and assigns combat damage equal to its toughness rather than its power\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:['assign-toughness']};
+  // (lane mana) Bark of Doran.
+  if(/^As long as (?:enchanted|equipped) creature['’]s toughness is greater than its power, it assigns combat damage equal to its toughness rather than its power\.$/.test(line))return {p:0,q:0,kw:['assign-toughness-over']};
   if(/^Enchanted creature has protection from the chosen color\.$/.test(line))return {p:0,q:0,kw:[],proChosen:true};
   if(/^Equipped creature has base power and toughness X\/X, where X is your life total\.$/.test(line))
    return {p:0,q:0,kw:[],lifeBase:true};
@@ -4674,6 +4676,8 @@ export function createDeckLabServerEngine(){
    return hook({on:'landTapDamage',kind:m[1]==='nonbasic land'?'nonbasic':m[1],n:Number(m[2]),text:line});
   // Blood Moon / Back to Basics / Zo-Zu the Punisher. (lane mana)
   if(/^Nonbasic lands are Mountains\.$/.test(line))return hook({on:'nonbasicMountains'});
+  // (lane mana) Zhao, the Moon Slayer.
+  if(m=/^As long as CARDNAME has an? ([a-z]+) counter on (?:it|him|her|CARDNAME), nonbasic lands are Mountains\.$/.exec(line))return hook({on:'nonbasicMountains',counter:m[1]});
   if(/^Nonbasic lands don['’]t untap during their controllers['’] untap steps\.$/.test(line))return hook({on:'typeNoUntap',type:'*nonbasic'});
   if(m=/^Whenever a land enters(?: the battlefield)?, CARDNAME deals (\d+) damage to that land['’]s controller\.$/.exec(line))return hook({on:'landEnterDamage',n:Number(m[1]),text:line});
   // Blanket of Night: "Each land is a Swamp in addition to its other land types." (lane mana)
@@ -4682,6 +4686,8 @@ export function createDeckLabServerEngine(){
   if(m=/^(Plains|Islands|Swamps|Mountains|Forests) don['’]t untap during their controllers['’] untap steps\.$/.exec(line))return hook({on:'typeNoUntap',type:m[1]==='Plains'?'Plains':m[1].slice(0,-1)});
   // Mana Flare: every player's lands make one more mana of a type the land makes. (lane mana)
   if(/^Whenever a player taps a land for mana, that player adds one mana of any type that land produced\.$/.test(line))return hook({on:'landManaExtra',unit:'*same',all:true});
+  // (lane mana) Lavaleaper: basic lands only.
+  if(/^Whenever a player taps a basic land for mana, that player adds one mana of any type that land produced\.$/.test(line))return hook({on:'landManaExtra',unit:'*same',all:true,basic:true});
   if(/^Instant and sorcery spells you cast have storm\.$/.test(line))return hook({on:'grantStorm'});
   if(/^Instant and sorcery spells you cast from your hand have cascade\.$/.test(line))return hook({on:'grantHandCascade'});
   // Gratuitous Violence (2026-12-23).
@@ -5545,6 +5551,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
   // Green Ward: "Enchanted creature has protection from green. This effect doesn't remove CARDNAME." (lane mana)
   text=text.replace(/^(Enchanted creature has protection from [^.\n]+\.) This effect doesn['’]t remove CARDNAME\.$/gm,'$1');
+  // Glowcap Lantern: looking at your own top card is hidden information only, so the grant keeps just its trigger. (lane mana)
+  text=text.replace(/^(Equipped creature has )"You may look at the top card of your library any time" and "/gm,'$1"');
   // Support N on an instant or sorcery (2026-12-24): counters on up to N target creatures.
   if(/\b(?:Instant|Sorcery)\b/.test(type))text=text.replace(/^Support (two|three|\d+)\. *$/m,(_,n)=>'Put a +1/+1 counter on each of up to '+n+' target creatures.');
   text=text.replace(/^Champion (an? (?:creature|[A-Z][a-z]+(?: or [A-Z][a-z]+)?)) *$/m,'When CARDNAME enters, champion $1.');
@@ -7190,16 +7198,19 @@ export function createDeckLabServerEngine(){
      const noun=line.slice(8).toLowerCase(),kind=['player','opponent'].includes(noun)?noun:permanentTarget(line.slice(8));
      if(kind&&!enchant){enchant=kind;continue;}
     }if(/^If CARDNAME would be put into a graveyard from anywhere, exile it instead\.$/.test(line)){exi=true;continue;}
-     {const mm=/^When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(line);
-      const r=mm&&!/^tap enchanted creature\.?$/i.test(mm[1])&&effects(mm[1].replace(/^attach it to /i,'Attach CARDNAME to '));
+     // (lane mana) Magitek Scythe: a named entry trigger that may attach the Equipment and grant a keyword.
+     {const mm=/^(?:[^—]+ — )?When CARDNAME enters(?: the battlefield)?, (.+)$/.exec(line);
+      const txt=mm&&mm[1].replace(/^you may attach it to target creature you control\. If you do, that creature gains ([a-z ]+) until end of turn( and must be blocked this turn if able)?\.$/i,(_,k,mb)=>'Attach CARDNAME to target creature you control. It gains '+k+' until end of turn.'+(mb?' It must be blocked this turn if able.':''));
+      const r=mm&&!/^tap enchanted creature\.?$/i.test(txt)&&effects(txt.replace(/^attach it to /i,'Attach CARDNAME to '));
       if(r&&!r.target){aetb.push(...r.effects);continue;}
       if(r?.target&&!aetbT){aetbT={...r,text:line};continue;}
      }
      if(aura){
-      const tap=/^When CARDNAME enters(?: the battlefield)?, tap enchanted (?:creature|permanent|artifact|land)(?: and (.+))?\.$/.exec(line);
+      const tap=/^When CARDNAME enters(?: the battlefield)?, tap enchanted (?:creature|permanent|artifact|land)(?: and (.+)|\. (It becomes unprepared))?\.$/.exec(line);
       const rest=tap?.[1]&&effects(tap[1]);
       if(tap&&(!tap[1]||rest&&!rest.target)){
-       const follow=rest?.effects||[];
+       // (lane mana) Infinite Coursework: "It becomes unprepared."
+       const follow=tap[2]?[{t:'attachedEffect',unprepare:true,attached:true}]:rest?.effects||[];
        tapEnchanted={text:line,rest:follow.map(e=>e.t==='removeCounterEffect'&&e.ref?{...e,self:false,attached:true}:e)};continue;
       }
       // Wild Growth, Fertile Ground, Utopia Sprawl (2026-12-21).
@@ -7291,7 +7302,10 @@ export function createDeckLabServerEngine(){
      const granted=attachedProgram(line);
      // S.H.I.E.L.D. Spy Kit: "attacks alone"; "untap it" means the equipped creature (2026-12-23).
      const linked=/^Whenever (?:enchanted|equipped) creature (attacks(?: alone)?|deals combat damage to a player), (.+)$/.exec(line);
-     const copied=linked&&effects(linked[2].replace(/^that player /i,'That player '));
+     // (lane mana) Saw: "sacrifice a permanent other than that creature or CARDNAME" excludes the equipped creature too.
+     const sawText=linked&&/^you may sacrifice a permanent other than that creature or CARDNAME\. /i.test(linked[2]);
+     const copied0=linked&&effects((sawText?linked[2].replace(/^you may sacrifice a permanent other than that creature or CARDNAME\. /i,'you may sacrifice another permanent. '):linked[2]).replace(/^that player /i,'That player '));
+     const copied=sawText&&copied0?{...copied0,effects:copied0.effects.map(e=>e.t==='offer'?{...e,notAttached:true}:e)}:copied0;
      if(copied){
       const fixed={...copied,effects:copied.effects.map(e=>e.t==='untapTarget'&&e.self?{t:'untapAttached'}:e),...(linked[1]==='attacks alone'?{alone:true}:{})};
       (linked[1]!=='deals combat damage to a player'?attachmentAttacks:attachmentHits).push({...fixed,text:line});continue;
@@ -8971,7 +8985,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const x of s.players)for(const a of x.field)if(support(a).landChosenColor&&a.attachedTo&&a.chosenColor){const l=field.find(c=>c.id===a.attachedTo);if(l)l.auraColor=a.chosenColor;}
   {const boosts=new Map();for(const x of s.players)for(const a of x.field){const b=support(a).landBoost;if(b&&a.attachedTo)boosts.set(a.attachedTo,[...(boosts.get(a.attachedTo)||[]),...b.map(u=>u[0]==='*chosen'?(a.chosenColor?[a.chosenColor]:null):u).filter(Boolean)]);}
    for(const x of s.players)for(const b of x.turnLandBoosts||[])if(b.turn===s.turn)for(const l of x.field)if(isLand(l)&&new RegExp('\\b'+b.land+'\\b').test(l.type_line||''))boosts.set(l.id,[...(boosts.get(l.id)||[]),[b.unit]]);
-   {const global=s.players.flatMap(y=>hooksOf(y,'landManaExtra').filter(({h})=>h.all));for(const x of s.players){const extra=[...hooksOf(x,'landManaExtra').filter(({h})=>!h.all),...global];if(extra.length)for(const l of x.field)if(isLand(l))boosts.set(l.id,[...(boosts.get(l.id)||[]),...extra.filter(({h})=>!h.landType||subtype(l,h.landType)).map(({h})=>h.unit==='*same'?manaColors(l).filter(k=>/^[WUBRGC]$/.test(k)):[h.unit]).filter(u=>u.length)]);}}
+   {const global=s.players.flatMap(y=>hooksOf(y,'landManaExtra').filter(({h})=>h.all));for(const x of s.players){const extra=[...hooksOf(x,'landManaExtra').filter(({h})=>!h.all),...global];if(extra.length)for(const l of x.field)if(isLand(l))boosts.set(l.id,[...(boosts.get(l.id)||[]),...extra.filter(({h})=>(!h.landType||subtype(l,h.landType))&&(!h.basic||/\bBasic\b/.test(l.type_line||''))).map(({h})=>h.unit==='*same'?manaColors(l).filter(k=>/^[WUBRGC]$/.test(k)):[h.unit]).filter(u=>u.length)]);}}
    for(const l of field){if(!isLand(l))continue;const extra=boosts.get(l.id);if(extra?.length&&manaColors(l).length){delete l.dynamicUnits;const anyBase=extra.some(u=>u[0]==='*anybase');const base=anyBase?[[...ANY_COLOR]]:support(l).units||[manaColors(l)];l.dynamicUnits=[...base,...extra.filter(u=>u[0]!=='*anybase')];l.boostedUnits=true;}else if(l.boostedUnits){delete l.dynamicUnits;delete l.boostedUnits;}}}
   for(const [p,player] of s.players.entries()){
    updateDevotion(player.field);
@@ -9022,7 +9036,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
   for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));if(b.proChosen&&a.chosenColor)h.skw.push('pro:'+a.chosenColor);if(b.landType&&isLand(h))h.basicAs=b.landType;if(b.condBonus)for(const cb of b.condBonus)if(meetsCondition(s,s.players.indexOf(x),a,cb.cond)){h.sp+=cb.p;h.sq+=cb.q;h.skw.push(...cb.kw);}}}
-  if(s.players.some(y=>!y.eliminated&&hooksOf(y,'nonbasicMountains').length))for(const l of field)if(isLand(l)&&!/\bBasic\b/.test(l.type_line||''))l.basicAs='Mountain';
+  if(s.players.some(y=>!y.eliminated&&hooksOf(y,'nonbasicMountains').some(({f,h})=>!h.counter||f.counters?.[h.counter]>0)))for(const l of field)if(isLand(l)&&!/\bBasic\b/.test(l.type_line||''))l.basicAs='Mountain';
   for(const l of field)if(l.tempBasic&&l.tempBasic.turn===s.turn&&isLand(l))l.basicAs=l.tempBasic.type;
   for(const x of s.players){
    const limits=x.field.flatMap(c=>support(c).singleBlockerGrants||[]);
@@ -13173,7 +13187,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const candidates=x[zone].filter(c=>(!e.attachment||c.id===e.attachmentId&&c.entrySerial===e.attachmentEntry)&&(!e.self||c.id===source.id&&
      (source.entrySerial==null||source.entrySerial===c.entrySerial)&&
      (!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(c.id,c.entrySerial)))&&
-     (!e.other||c.id!==source.id)&&(e.spec?
+     (!e.other||c.id!==source.id)&&(!e.notAttached||c.id!==source.attachedTo&&c.id!==source.id)&&(e.spec?
      zone==='field'?matchesPermanent(s,c,e.spec):cardMatchesSpec(c,e.spec):e.self||e.attachment||e.discard||permIs(c,e.types)));
     if(!candidates.length){
      if(e.decline?.length){apply(s,p,source,[...e.decline,...list.slice(i+1)],allTargets);return;}
@@ -13230,6 +13244,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(c&&c.entrySerial===which.entry){
      if(e.tap){tapPermanent(s,s.players.findIndex(x=>x.field.includes(c)),c,p);if(e.stuns)putCounters(c,{stun:e.stuns});log(s,c.name+' is tapped.');}
      else if(e.untap){c.tapped=false;log(s,c.name+' untaps.');}
+     else if(e.unprepare){if(c.prepared){c.prepared=false;log(s,c.name+' becomes unprepared.');}}
      else if(e.regen)c.regen=s.turn;
      else if(e.exile)leaveField(s,c,'exile');
      else if(e.destroy)destroyPermanent(s,c);
@@ -15893,7 +15908,7 @@ s.thatPlayer=dp;if(s.result)break;
   queueRulesTrigger(s,o,c,{...r,effects:r.effects.map(e=>e.t==='discardDealt'?{t:'discard',n:kind.damage,victim:dp}:e)});continue;
  }
  log(s,c.name+' dealt combat damage: its ability triggers.');if(r.target)trigger(s,o,c,r);else apply(s,o,c,r.effects,null);}}
- const combatPower=c=>Math.max(0,has(c,'assign-toughness')?tg(c):pw(c));
+ const combatPower=c=>Math.max(0,has(c,'assign-toughness')||has(c,'assign-toughness-over')&&tg(c)>pw(c)?tg(c):pw(c));
  function combatDamageInner(s,first){
   const A=s.active,att=s.players[A],assignments=new Map();
   for(const id of s.attackers){
