@@ -5,7 +5,7 @@ export function createDeckLabServerEngine(){
  // keywords and simple "enters" effects, instants and sorceries built from common effects). Anything else stays on the
  // freeform table -- nothing is guessed.
  const basics={Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G',Wastes:'C'};
- const KEYWORDS=['must-block','essence-gain','umbra armor','totem armor','lure','as-unblocked','freeze-hit','one-blocker','must-be-blocked','evade-defender','ignore-defender','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound','assist','enlist','provoke','banding','gravestorm','basilisk-hit','no-combat-damage'];
+ const KEYWORDS=['must-block','damage-counters','essence-gain','umbra armor','totem armor','lure','as-unblocked','freeze-hit','one-blocker','must-be-blocked','evade-defender','ignore-defender','training','ascend','storm','ingest','ward-discard','ward-sac','gy-lands','no-untap','optional-untap','skip-draw','flash-all','uncounterable-all','uncounterable-mine','silence-my-turn','double-gain','gain-plus-one','opp-die-exile','no-max-hand','extra-land','fear','intimidate','shadow','flanking','melee','dethrone','myriad','shroud','wither','undying','persist','horsemanship','split second','infect','exalted','swampwalk','islandwalk','forestwalk','mountainwalk','plainswalk','evolve','skulk','flying','reach','trample','deathtouch','lifelink','haste','vigilance','first strike','double strike','menace','defender','flash','hexproof','indestructible','prowess','devoid','changeling','daybound','nightbound','assist','enlist','provoke','banding','gravestorm','basilisk-hit','no-combat-damage'];
  const HANDLED_EXTRA=['dredge','champion'];
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
@@ -1259,6 +1259,7 @@ export function createDeckLabServerEngine(){
   if(m=/^CARDNAME gets ([+-]\d+)\/([+-]\d+) until end of turn and can['’]t be blocked this turn$/i.exec(t))return {e:{t:'pump',p:Number(m[1]),q:Number(m[2]),kw:['unblockable'],self:true}};
   if(/^destroy target attacking or blocking creature$/i.test(t))return {e:{t:'destroy'},target:'creature-combat'};
   // Spin Engine, Screeching Griffin (2026-12-24).
+  if(/^until end of turn, target creature you control gains indestructible and "Whenever (?:this creature|CARDNAME) is dealt damage, put that many \+1\/\+1 counters on it\."$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['indestructible','damage-counters'],who:'mine'},target:'creature-own'};
   if(/^target creature can['’]t block CARDNAME this turn$/i.test(t))return {e:{t:'cantBlockSource'},target:'creature'};
   // Restrain, Warning; Sanctum Guardian-style (2026-12-24).
   if(m=/^prevent all combat damage that would be dealt by target (attacking |blocking |attacking or blocking )?creature this turn$/i.exec(t))
@@ -5018,6 +5019,10 @@ export function createDeckLabServerEngine(){
    const kind=m[1].toLowerCase().split(' ')[1]||'any';
    const r=effects('Put '+COUNT+' +1/+1 counters on '+m[2]+'.');
    if(r)return hook({on:'spellManaValue',kind,r:{...r,effects:r.effects.map(e=>({...e,eventAmount:true})),text:line}});
+  }
+  if(m=/^Whenever an opponent searches their library, (.+)$/.exec(line)){
+   const r=effects(m[1]);
+   if(r&&!r.target)return hook({on:'oppSearch',r:{...r,text:line}});
   }
   if(m=/^Whenever you play a land or cast a spell from anywhere other than your hand, (.+)$/.exec(line)){
    const r=effects(m[1]);
@@ -10034,6 +10039,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    target.damagedTurn=s.turn;
    const prior=target.receivedDamage?.turn===s.turn?target.receivedDamage.n:0;
    target.receivedDamage={turn:s.turn,n:prior+n};
+   // Strength of Will (2026-12-24).
+   if(has(target,'damage-counters')){const q=s.players.findIndex(y=>y.field.includes(target));if(q>=0)(s.tapTriggers||=[]).push({p:q,source:target,r:{text:'Whenever this creature is dealt damage, put that many +1/+1 counters on it.',effects:[{t:'counters',n,self:true}]}});}
   }
   {const seat=s.players.indexOf(target);if(seat>=0&&!combat)target.noncombatHurtTurn=s.turn;if(seat>=0)for(const {p:auraSeat,c:aura,rule} of playerAuraRules(s,seat,'damaged'))(s.tapTriggers||=[]).push({p:auraSeat,source:aura,r:{...rule.r,thatPlayer:seat}});const own=source?.id&&onField(s,source.id);if(own){own.dealtDamageEver=true;own.dealtDamageTurn=s.turn;if(combat)own.dealtCombatEver=true;}}
   const live=source&&onField(s,source.id),c=live&&(source.entrySerial==null||live.entrySerial===source.entrySerial)?live:null,p=c?s.players.findIndex(x=>x.field.includes(c)):controller;
@@ -10957,6 +10964,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function searchPool(player,e){return searchZones(e).flatMap(zone=>player[zone]);}
  function finishLibrarySearch(s,x,e){
   if(!searchZones(e).includes('library'))return;
+  // Wan Shi Tong, Librarian (2026-12-24).
+  {const q=s.players.indexOf(x);for(const [seat,y] of s.players.entries())if(seat!==q&&!y.eliminated)for(const {f,h} of hooksOf(y,'oppSearch'))(s.tapTriggers||=[]).push({p:seat,source:f,r:h.r});}
   if(e.deferShuffle)(s.deferredSearchShuffles||={})[e.deferShuffle]=true;
   else x.library=shuffled(x.library,()=>shuffleRandom(s));
  }
