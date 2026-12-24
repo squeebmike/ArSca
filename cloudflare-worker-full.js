@@ -28,7 +28,7 @@ import { handleBookAlertRequest, handleAccountBookAlerts, runBookAlerts } from '
 import { isBcwItem, isBcwPublished, catalogSelection, renderBcwCatalog, renderBcwProduct } from './scripts/bcw-storefront.mjs';
 import { importDropshipBatch } from './scripts/dropship-import.mjs';
 import { cachedCatalogSitemap } from './scripts/sitemap-cache.mjs';
-import { googleShoppingFeed } from './scripts/google-shopping-feed.mjs';
+import { googleShoppingFeed, merchantShippingWeight } from './scripts/google-shopping-feed.mjs';
 import { departmentSelection, departmentPagePath, departmentFilterHtml } from './scripts/department-filters.mjs';
 import { googleAnalyticsTag, measurementId, productViewAnalytics } from './scripts/store-analytics.mjs';
 import { productShoppingParts } from './scripts/product-shopping.mjs';
@@ -1074,6 +1074,7 @@ function shapeStorefrontItem(row) {
     photos: storefrontPhotos,
     vendor: storefrontCleanText(d.vendor || '',80),
     description: storefrontDescriptionText(d.description || '',10000),
+    shippingWeight: merchantShippingWeight(d),
     supplierSku: storefrontCleanText(d.supplierSku || d.sku || '',160),
     supplierAvailability: storefrontCleanText(d.supplierAvailability || '',40),
     supplierSellingUnit: storefrontCleanText(d.supplierSellingUnit || '',200),
@@ -3192,7 +3193,7 @@ function categoryLandingHref(slug) { return `/category/${encodeURIComponent(slug
 // visibly sat in the live shop grid as a clickable card that 404'd the
 // instant it was clicked. See the /item/{id} route handler below for the
 // other half of that fix.
-const STOREFRONT_DATA_KEYS=["archivedAt", "brand", "cardNumber", "cardSubset", "category", "checklistSection", "collectorNumber", "collector_number", "comicMetadata", "condition", "configuration", "customUrl", "description", "dropship", "ean", "finish", "focComicDetail", "focReceivedAt", "game", "grade", "grader", "grading_company", "gtin", "image", "imageUrl", "image_url", "images", "img", "isSealed", "is_relic", "is_sealed", "is_signed", "isbn", "itemType", "item_type", "language", "lifecycle", "linkUrl", "manufacturer", "manufacturerPartNumber", "manufacturer_part_number", "market", "marketPrice", "autoFloor", "minPrice", "mpn", "name", "number", "onlineListed", "photo", "photoDataUrl", "photos", "player", "priceOverride", "priceRule", "productType", "product_type", "qty", "quantity", "rarity", "rawMarketPrice", "reviews", "scryfallId", "scryfall_id", "series", "set", "setCode", "set_code", "showSoldOut", "signature_value", "signed_by", "sku", "soldAt", "sold_at", "source", "sport", "status", "subject", "subset", "supplierAvailability", "supplierCategoryPaths", "supplierSellingUnit", "supplierSku", "supplierSpecifications", "supplierUpc", "tcgPlayerId", "tcgplayerId", "tcgplayerProductId", "team", "thumbnail", "title", "treatment", "type", "upc", "variant", "vendor", "year", "focIncentive", "ebayListingId", "ebayWithdrawnAt", "onSaleDate"];
+const STOREFRONT_DATA_KEYS=["archivedAt", "brand", "cardNumber", "cardSubset", "category", "checklistSection", "collectorNumber", "collector_number", "comicMetadata", "condition", "configuration", "customUrl", "description", "dropship", "ean", "finish", "focComicDetail", "focReceivedAt", "game", "grade", "grader", "grading_company", "gtin", "image", "imageUrl", "image_url", "images", "img", "isSealed", "is_relic", "is_sealed", "is_signed", "isbn", "itemType", "item_type", "language", "lifecycle", "linkUrl", "manufacturer", "manufacturerPartNumber", "manufacturer_part_number", "market", "marketPrice", "autoFloor", "minPrice", "mpn", "name", "number", "onlineListed", "photo", "photoDataUrl", "photos", "player", "priceOverride", "priceRule", "productType", "product_type", "qty", "quantity", "rarity", "rawMarketPrice", "reviews", "scryfallId", "scryfall_id", "series", "set", "setCode", "set_code", "showSoldOut", "signature_value", "signed_by", "sku", "soldAt", "sold_at", "source", "sport", "status", "subject", "subset", "supplierAvailability", "supplierCategoryPaths", "supplierSellingUnit", "supplierSku", "supplierSpecifications", "supplierUpc", "tcgPlayerId", "tcgplayerId", "tcgplayerProductId", "team", "thumbnail", "title", "treatment", "type", "upc", "variant", "vendor", "year", "focIncentive", "ebayListingId", "ebayWithdrawnAt", "onSaleDate", "shipWeightOz", "weightValue", "weightUnit"];
 const STOREFRONT_SELECT='id,status,created_at,updated_at,'+STOREFRONT_DATA_KEYS.map(k=>'sf_'+k+':data->'+k).join(',')+',sf_raw_scryfallId:data->raw->scryfallId,sf_raw_tcgPlayerId:data->raw->tcgPlayerId,sf_raw_setCode:data->raw->setCode,sf_ref_scryfallId:data->externalRefs->scryfallId,sf_ref_tcgPlayerId:data->externalRefs->tcgPlayerId';
 function storefrontProjectedRow(row){if(row.data)return row;return {...row,data:{...Object.fromEntries(STOREFRONT_DATA_KEYS.map(k=>[k,row['sf_'+k]])),raw:{scryfallId:row.sf_raw_scryfallId,tcgPlayerId:row.sf_raw_tcgPlayerId,setCode:row.sf_raw_setCode},externalRefs:{scryfallId:row.sf_ref_scryfallId,tcgPlayerId:row.sf_ref_tcgPlayerId}}};}
 // The public catalog reads the storefront_inventory view
@@ -3264,7 +3265,7 @@ async function fetchAllListableStorefrontItems(env, options = {}, prev = null) {
 // (Cache API, not KV -- same tool every other route here already uses for
 // this) so many item/category page views within the TTL window share one
 // catalog fetch instead of each re-querying Supabase from scratch.
-const ALL_LISTABLE_ITEMS_CACHE_KEY = new Request('https://internal.themanapocket.com/__cache/all-listable-storefront-items-presentation-v2');
+const ALL_LISTABLE_ITEMS_CACHE_KEY = new Request('https://internal.themanapocket.com/__cache/all-listable-storefront-items-presentation-v3');
 // A few bytes that change whenever your store's inventory does: the row count
 // (an add or delete) and the newest updated_at (every edit -- the
 // trg_inventory_items_updated_at trigger stamps it). Lets the cached catalog
@@ -3281,7 +3282,7 @@ async function fetchAllListableStorefrontItemsCached(env, ctx, signal) {
   // Fresh for 5 minutes, refreshed in the background up to 15 (checkout
   // rechecks stock itself) -- a minute meant a full catalog load roughly
   // every 20 seconds across edge locations.
-  const items = await cachedPublicCatalog(env,ctx,'storefront-presentation-v2-'+ITEM_DETAIL_STORE_ID,(sharedSignal,saved)=>fetchAllListableStorefrontItems(env,{signal:sharedSignal},saved||{}),{freshMs:300000,maxAgeMs:900000,version:()=>storefrontInventoryVersion(env)});
+  const items = await cachedPublicCatalog(env,ctx,'storefront-presentation-v3-'+ITEM_DETAIL_STORE_ID,(sharedSignal,saved)=>fetchAllListableStorefrontItems(env,{signal:sharedSignal},saved||{}),{freshMs:300000,maxAgeMs:900000,version:()=>storefrontInventoryVersion(env)});
   const response = json(items, 200, { 'Cache-Control': 'public, max-age=180' });
   if (ctx?.waitUntil) ctx.waitUntil(caches.default.put(ALL_LISTABLE_ITEMS_CACHE_KEY, response.clone()));
   return items;
@@ -9827,7 +9828,7 @@ async function routeRequest(request, env, ctx) {
     // GOOGLE SHOPPING (scripts/google-shopping-feed.mjs): the product feed the
     // store registers once in Google Merchant Center for free Shopping listings.
     if (url.pathname === '/feeds/google-shopping.xml' && request.method === 'GET') {
-      const cacheKey = new Request(url.origin + url.pathname, { method:'GET' });
+      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v1', { method:'GET' });
       const cached = await caches.default.match(cacheKey);
       if (cached) return cached;
       if (!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY))) return new Response('Storefront service unavailable', { status: 503 });

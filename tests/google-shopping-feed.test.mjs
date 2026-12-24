@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { googleShoppingFeed, feedEntry, feedCondition } from '../scripts/google-shopping-feed.mjs';
+import { googleShoppingFeed, feedEntry, feedCondition, merchantShippingWeight } from '../scripts/google-shopping-feed.mjs';
 
 const slug = item => String(item.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const base = { id: '11111111-2222-3333-4444-555555555555', name: 'Spawn #1 <Cvr A> & "friends"', price: 12.5, image: 'https://cdn.test/a.jpg', photos: ['https://cdn.test/a.jpg', 'https://cdn.test/b.jpg', 'http://insecure.test/c.jpg'], category: 'Comics', condition: 'NM', cost: 3, customerEmail: 'private@test' };
@@ -46,3 +46,13 @@ console.log('Google Shopping feed: fields, escaping, identifiers, condition, pre
 assert.equal(feedEntry({...base,name:'Pikachu PSA 10',image:'https://tcgplayer-cdn.tcgplayer.com/product/1.jpg',photos:[]}),null,'raw reference photos do not represent the graded item');
 assert.match(feedEntry({...base,name:'Pikachu PSA 10',image:'https://tcgplayer-cdn.tcgplayer.com/product/1.jpg',photos:['https://shop.test/actual-slab.jpg']}),/<g:image_link>https:\/\/shop.test\/actual-slab.jpg/);
 assert.equal(feedCondition({name:'Pikachu PSA 10',condition:'New'}),'used','graded listing does not become a new raw card');
+
+// Carrier-calculated shipping receives saved weights, with explicit units only.
+assert.equal(merchantShippingWeight({shipWeightOz:8}), '8 oz');
+assert.equal(merchantShippingWeight({weightValue:1.25,weightUnit:'POUND'}), '1.25 lb');
+assert.equal(merchantShippingWeight({weightValue:250,weightUnit:'GRAM'}), '250 g');
+assert.equal(merchantShippingWeight({shipWeightOz:2,weightValue:1,weightUnit:'POUND'}), '2 oz');
+for (const item of [{}, {weightValue:5}, {weightValue:5,weightUnit:'stone'}, {shipWeightOz:-1}, {shipWeightOz:Infinity}, {shipWeightOz:32001}, {shippingWeight:'2 oz<script>'}]) assert.equal(merchantShippingWeight(item),'');
+assert.match(feedEntry({...base,shippingWeight:'8 oz'}), /<g:shipping_weight>8 oz<\/g:shipping_weight>/);
+assert.doesNotMatch(feedEntry(base), /<g:shipping_weight>/, 'missing data stays missing instead of publishing an invented weight');
+assert.match(worker,/shippingWeight: merchantShippingWeight\(d\)/, 'saved inventory shipping weights survive the storefront boundary');

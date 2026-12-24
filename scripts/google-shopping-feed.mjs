@@ -30,6 +30,18 @@ export function feedCondition(item = {}) {
   return '';
 }
 
+// Only saved shipping weights qualify. Never infer a weight from a card name,
+// price, or category: carrier-calculated Merchant rates need item-specific data.
+export function merchantShippingWeight(item = {}) {
+  const saved = String(item.shippingWeight || '').trim().match(/^(\d+(?:\.\d+)?) (oz|lb|g|kg)$/);
+  const units = { OUNCE:'oz', OUNCES:'oz', OZ:'oz', POUND:'lb', POUNDS:'lb', LB:'lb', GRAM:'g', GRAMS:'g', G:'g', KILOGRAM:'kg', KILOGRAMS:'kg', KG:'kg' };
+  const custom = Number(item.shipWeightOz);
+  const value = saved ? Number(saved[1]) : custom > 0 ? custom : Number(item.weightValue);
+  const unit = saved ? saved[2] : custom > 0 ? 'oz' : units[String(item.weightUnit || '').trim().toUpperCase()];
+  const max = { oz:32000, lb:2000, g:1000000, kg:1000 }[unit];
+  return Number.isFinite(value) && value > 0 && value <= max ? `${value} ${unit}` : '';
+}
+
 // One <item>, or null when Google can't take it (no price, no photo, or a
 // presale with no release date).
 export function feedEntry(item, { itemSlug, available = true } = {}) {
@@ -49,6 +61,7 @@ export function feedEntry(item, { itemSlug, available = true } = {}) {
   const gtin = Object.entries(identity).find(([k]) => k.startsWith('gtin'))?.[1] || '';
   const brand = identity.brand?.name || '';
   const condition = feedCondition(item);
+  const shippingWeight = merchantShippingWeight(item);
   const bits = [item.set, item.year, item.condition, item.variant].filter(Boolean).join(' · ');
   const description = clip([item.name + (bits ? ' — ' + bits + '.' : '.'), item.description || item.comic?.description || '', presale ? 'Presale: ships when it arrives.' : ''].filter(Boolean).join(' '), 5000);
   const tags = [
@@ -61,6 +74,7 @@ export function feedEntry(item, { itemSlug, available = true } = {}) {
     ['g:availability', presale ? 'preorder' : 'in_stock'],
     ...(presale ? [['g:availability_date', releaseDate + 'T00:00:00-08:00']] : []),
     ['g:price', price.toFixed(2) + ' USD'],
+    ...(shippingWeight ? [['g:shipping_weight', shippingWeight]] : []),
     ...(condition ? [['g:condition', condition]] : []),
     ...(brand ? [['g:brand', clip(brand, 70)]] : []),
     ...(gtin ? [['g:gtin', gtin]] : []),
