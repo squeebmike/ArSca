@@ -1333,6 +1333,7 @@ export function createDeckLabServerEngine(){
   if(m=/^if CARDNAME has (two|three|four|\d+) or more lore counters on it, exile it, then return it to the battlefield\s*(?:\(front face up\))?\s*$/i.exec(t))return {e:{t:'returnTransformed',front:true,minLore:num(m[1])}};
   if(/^return CARDNAME to its owner['’]s hand$/i.test(t))return {e:{t:'bounceSelf'}};
   if(/^proliferate$/i.test(t))return {e:{t:'proliferate'}};
+  if(/^populate$/i.test(t))return {e:{t:'populate'}};// Populate (2026-12-24): copy your best creature token.
   if(/^proliferate X times, where X is the number of planeswalker types among planeswalkers you control$/i.test(t))
    return {e:{t:'repeatProliferate',walkerTypes:true}};
   if(m=/^bolster (\d+)$/i.exec(t))return {e:{t:'bolster',n:Number(m[1])}};
@@ -3656,6 +3657,9 @@ export function createDeckLabServerEngine(){
   {const ut=/^([Cc]reatures you control .+?|[Pp]ut a \+1\/\+1 counter on each creature you control)\. Untap those creatures\.$/.exec(text);
    if(ut){const r=effects(ut[1]+'.');if(r&&!r.target)return {...r,effects:[...r.effects,{t:'untapCreatures'}]};}}
   if(/^Take an extra turn after this one\. At the beginning of that turn['’]s end step, you lose the game\.$/.test(text))return {target:null,effects:[{t:'extraTurn',n:1,doom:true}]};
+  // Lotuslight Dancers (2026-12-24).
+  {const ld=/^[Ss]earch your library for an? (white|blue|black|red|green) card, an? (white|blue|black|red|green) card, and an? (white|blue|black|red|green) card\. Put those cards into your graveyard, then shuffle\.$/.exec(text);
+   if(ld){const parts=ld.slice(1).map(col=>effects('Search your library for a '+col+' card, put it into your graveyard, then shuffle.'));if(parts.every(r=>r&&!r.target))return {target:null,effects:parts.flatMap(r=>r.effects)};}}
   // Outlaw Stitcher (2026-12-24).
   if(/^[Cc]reate a 2\/2 blue and black Zombie Rogue creature token, then put two \+1\/\+1 counters on that token for each spell you['’]ve cast this turn other than the first\.$/.test(text))return {target:null,effects:[{t:'tokenThenCounters',token:{t:'tokens',n:1,p:2,q:2,kw:[],name:'Zombie Rogue',color:'blue black'},per:'spellsAfterFirst',k:2}]};
   // Alien Invasion (2026-12-24).
@@ -5369,7 +5373,7 @@ export function createDeckLabServerEngine(){
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
-    k==='Madness'&&p.madness||k==='Multikicker'&&p.multikicker||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
+    k==='Madness'&&p.madness||k==='Populate'&&JSON.stringify(p).includes('"t":"populate"')||k==='Multikicker'&&p.multikicker||k==='Haunt'&&p.hauntKw&&p.haunt||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
     k==='Retrace'&&p.retrace||(k==='Jump-start'||k==='Jump')&&p.jumpstart||k==='Escape'&&p.escape||
     k==='Foretell'&&p.foretell||k==='Fabricate'&&p.fabricate!=null||k==='Boast'&&p.abilities?.some(a=>a.boast)||
     k==='Backup'&&p.backup||k==='Modular'&&p.modular!=null||
@@ -5627,6 +5631,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/, you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do or if you control another \1, (you gain \d+ life)\./g,', $2 if you can reveal or control another $1.');
   // Wolverine: "When CARDNAME enters, he fights up to one other target creature." (2026-12-23)
   text=text.replace(/^(When CARDNAME enters), (?:he|she|they) fights? /m,'$1, CARDNAME fights ');
+  // Haunt (2026-12-24): the enters trigger also fires when the haunted creature dies.
+  text=text.replace(/^When CARDNAME enters or the creature it haunts dies, (.+)$/m,'When CARDNAME enters, $1\nHAUNTDIES: $1').replace(/^When the creature (?:this card|CARDNAME|it) haunts dies, (.+)$/m,'HAUNTDIES: $1');
   text=text.replace(/^(When CARDNAME enters), if (?:he|she|they) (?:was|were) kicked, /m,'$1, if it was kicked, ');// Josu Vess (2026-12-24)
   // Anti-Venom: "if he was cast" (2026-12-23)
   text=text.replace(/^(When CARDNAME enters), if (?:he|she|they) (?:was|were) cast, /m,'$1, if it was cast, ');
@@ -6085,6 +6091,8 @@ export function createDeckLabServerEngine(){
    if(/^Each noncreature spell you cast has conspire\./.test(l)){extra.grantsNoncreatureConspire=true;return false;}
    if(mm=new RegExp('^Squad '+COST+'$').exec(l)){extra.squad=mm[1];return false;}
    if(mm=new RegExp('^Replicate '+COST+'$').exec(l)){extra.replicate=mm[1];return false;}
+   // Replicate paid without mana (2026-12-24): energy, or tapping an untapped creature of a type.
+   if(mm=/^Replicate[—-](?:Pay ((?:\{E\})+)|Tap an untapped ([A-Z][a-z]+) you control)\.$/.exec(l)){extra.replicate='{0}';extra.replicateBy=mm[1]?{energy:mm[1].length/3}:{tap:mm[2]};return false;}
    if(l==='Each Sliver spell you cast has replicate. The replicate cost is equal to its mana cost.'){extra.sliverReplicate=true;return false;}
    if(/^Whenever CARDNAME deals damage, you gain that much life\.$/.test(l)){extra.damageLife=true;return false;}
    if(/^Whenever CARDNAME is dealt damage, target opponent loses that much life\.$/.test(l)){extra.damageReceived=true;return false;}
@@ -6359,6 +6367,8 @@ export function createDeckLabServerEngine(){
     extra.kicker='{0}';extra.optCost='blight';extra.blightN=Number(mm[2]);extra.blightFee=mm[3]||'';return false;
    }
    if(mm=new RegExp('^Multikicker '+COST+'$').exec(l)){extra.multikicker=mm[1];return false;}
+   if(mm=/^HAUNTDIES: (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)){extra.haunt={...r,text:'When the creature '+name+' haunts dies, '+mm[1].replace(/CARDNAME/g,name)};return false;}return true;}
+   if(/^Haunt$/.test(l)){extra.hauntKw=true;return false;}
    if(/^Epic$/.test(l)){extra.epic=true;return false;}// Endless Swarm (2026-12-24)
    if(/^Bargain$/.test(l)){extra.kicker='{0}';extra.optCost='bargain';return false;}
    if(extra.optCost==='bargain'&&(mm=/^CARDNAME costs \{(\d+)\} less to cast if it['’]s bargained\.$/.exec(l))){extra.bargainDiscount=Number(mm[1]);return false;}
@@ -8411,6 +8421,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(leave)queueRulesTrigger(s,ctl,c,withDepartingCounters(leave,lastCounters));
   if(zone==='graveyard'){if(s.permGrave?.turn!==s.turn)s.permGrave={turn:s.turn,n:0};s.permGrave.n++;}// gravestorm count (2026-12-24)
   if(zone==='graveyard'&&wasCre){
+   // HAUNT (2026-12-24): a haunt creature that dies exiles itself haunting a creature; the haunted creature dying fires the payoff.
+   if(profile.hauntKw&&profile.haunt&&s.players[c.owner??ctl]?.graveyard.includes(c))queueRulesTrigger(s,c.owner??ctl,c,{text:'Haunt',target:'creature',effects:[{t:'hauntExile',card:c.id,graveEntry:c.graveEntry}]});
+   for(const [q,y] of s.players.entries())for(const k of y.exile)if(k.haunting&&k.haunting.id===c.id&&k.haunting.entry===c.entrySerial){delete k.haunting;queueRulesTrigger(s,q,k,support(k).haunt);}
    // RECOVER (2026-12-24): a creature put into your graveyard from the battlefield wakes recover cards there.
    {const owner=s.players[c.owner??ctl];if(owner&&owner.graveyard.includes(c))for(const g of owner.graveyard)if(g!==c&&support(g).recover)
     queueRulesTrigger(s,s.players.indexOf(owner),g,{text:'Recover '+support(g).recover,effects:[{t:'recover',cost:support(g).recover,graveEntry:g.graveEntry}]});}
@@ -9231,6 +9244,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   'grave-artifact-creature':{own:true,once:true,finality:true},'grave-small-creature':{own:true,finality:true}
  };
  const nativeGraveCost=(c,opts)=>opts?.grave==='native'?support(c).graveCast:null;
+ function replicateHelpers(s,p,c){const by=support(c).replicateBy;return by?.tap?s.players[p].field.filter(f=>!f.tapped&&isCreature(f)&&subtype(f,by.tap)):[];}
+ function replicateByOk(s,p,c,n){const by=support(c).replicateBy;if(!by||!n)return true;return by.energy?(s.players[p].energy||0)>=by.energy*n:replicateHelpers(s,p,c).length>=n;}
  function additionalLife(c,opts){
   if(opts?.alt==='flexPay')return support(c).flexPay?.life||0;
   const prof=support(c);
@@ -10497,6 +10512,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!Number.isInteger(squad)||squad<0||squad>30||squad&&!prof.squad)throw Error('Choose a valid number of Squad payments.');
   const replicates=opts.replicate??0;
   if(!Number.isInteger(replicates)||replicates<0||replicates>30||replicates&&!replicateCost(s,p,c))throw Error('Choose a valid number of Replicate payments.');
+  if(replicates&&!replicateByOk(s,p,c,replicates))throw Error(prof.replicateBy.energy?'You don’t have enough energy to replicate that many times.':'Tap an untapped '+prof.replicateBy.tap+' for each Replicate payment.');
   const conspirators=conspirePlan(s,p,c,opts.conspire);
   if(!conspirators||conspirators.some(f=>f===helper||f===returning||contributors.includes(f)))
    throw Error('Choose two different eligible creatures to tap for each Conspire payment.');
@@ -10581,6 +10597,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(evidence)exileEvidence(s,p,evidence);
   if(blightVictim)addCounters(s,blightVictim,{'-1/-1':prof.blightN});
   if(escalatePicks.length)doDiscard(s,p,escalatePicks.map(h=>h.id));
+  if(replicates&&prof.replicateBy){if(prof.replicateBy.energy){x.energy-=prof.replicateBy.energy*replicates;log(s,(p?who(s,p)+' pays ':'You pay ')+prof.replicateBy.energy*replicates+' energy (replicate).');}
+   else for(const f of replicateHelpers(s,p,c).slice(0,replicates))tapPermanent(s,p,f);}
   for(const f of kickLands){sacrificePermanent(s,f);log(s,f.name+' is sacrificed ('+(opts?.kicked&&prof.kickLands?'kicker':'entwine')+').');}
   if(buybackCost){if(buybackCost.life){loseLife(s,x,buybackCost.life);log(s,(p?who(s,p)+' pays ':'You pay ')+buybackCost.life+' life (buyback).');}
    else if(buybackCost.sac)for(const f of buybackPicks){sacrificePermanent(s,f);log(s,f.name+' is sacrificed (buyback).');}
@@ -12794,6 +12812,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     log(s,(p?who(s,p)+' creates ':'You create ')+copies.length+' encore token'+(copies.length===1?'':'s')+'.');
     continue;
    }
+   if(e.t==='hauntExile'){// Haunt (2026-12-24)
+    const owner=s.players.find(y=>y.graveyard.some(k=>k.id===e.card)),k=owner?.graveyard.find(k=>k.id===e.card);
+    if(!k||e.graveEntry!=null&&k.graveEntry!==e.graveEntry||!t||!isOn(s,t))continue;
+    owner.graveyard.splice(owner.graveyard.indexOf(k),1);owner.exile.push(k);k.haunting={id:t.id,entry:t.entrySerial};
+    log(s,k.name+' haunts '+t.name+'.');continue;
+   }
    if(e.t==='unearth'){
     const x=s.players[p],i=x.graveyard.findIndex(c=>c.id===source.id&&c.entrySerial===e.entry);
     if(i>=0){
@@ -14486,6 +14510,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'proliferate',controller:p,name:'Proliferate',choices,ids:choices.map(({id})=>id),source,rest:list.slice(i+1),target:allTargets};return;
    }
    if(e.t==='proliferate'){const good=['+1/+1','loyalty','lore','charge','oil','shield'];s.players.forEach((x,i)=>{for(const c of x.field){const ks=Object.keys(c.counters||{}).filter(k=>c.counters[k]>0&&(i===p?good.includes(k):k==='-1/-1'));if(ks.length)putCounters(c,Object.fromEntries(ks.map(k=>[k,1])));}});log(s,(p?who(s,p)+' proliferates.':'You proliferate.'));continue;}
+   if(e.t==='populate'){const x=s.players[p],best=x.field.filter(c=>c.token&&isCreature(c)).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a))[0];
+    if(best){const token=cloneToken(s,p,best,{});x.field.push(token);enterGroup(s,p,[token]);helmMaps(s,p,[token]);log(s,(p?who(s,p)+' populates: ':'You populate: ')+'a token copy of '+best.name+'.');}
+    continue;}
    if(e.t==='bolster'){const cs=s.players[p].field.filter(isCreature);if(cs.length){const lo=Math.min(...cs.map(tg)),c=cs.find(c=>tg(c)===lo);putCounters(c,{'+1/+1':e.n});log(s,c.name+' gets '+e.n+' +1/+1 counter'+(e.n>1?'s':'')+' (bolster).');}continue;}
    if(e.t==='tapSelf'){const me=onField(s,source.id);if(me&&!me.tapped){me.tapped=true;attachedTapOrDamage(s,me,false);log(s,me.name+' becomes tapped.');}continue;}
    if(e.t==='untapSelf'){const me=onField(s,source.id);if(me&&untapPermanent(s,me))log(s,me.name+' untaps.');continue;}
@@ -15945,7 +15972,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(item.flashback||adv&&!omen||rebound||item.graveyardExile||zone==='exile'||resolved&&prof.paradigm)owner.exile.push(c);
     else if(resolved&&!zone&&item.plotOnResolve){owner.exile.push(c);markPlotted(s,c.owner??p,c);}
     else if(zone==='library'){owner.library=shuffled([...owner.library,c],()=>shuffleRandom(s));log(s,c.name+' is shuffled into its owner’s library.');}
-    else placeInGraveyard(s,owner,[c]);
+    else{placeInGraveyard(s,owner,[c]);
+     if(resolved&&prof.hauntKw&&prof.haunt&&owner.graveyard.includes(c))queueRulesTrigger(s,c.owner??p,c,{text:'Haunt',target:'creature',effects:[{t:'hauntExile',card:c.id,graveEntry:c.graveEntry}]});}// Haunt (2026-12-24)
    }
   }
   if(item.fromGrave&&prof.graveCastArrival&&s.players[p].field.includes(c))queueRulesTrigger(s,p,c,prof.graveCastArrival);
@@ -17240,7 +17268,7 @@ s.thatPlayer=dp;if(s.result)break;
      }
      let replicate=0;
      if(replicateCost(s,1,c)&&!target&&fx.some(e=>e.t==='draw'||e.t==='tokens')){
-      while(replicate<3&&payment(payingPlayer(s,1,c,opts),costFor(s,1,c,null,{...opts,replicate:replicate+1})))replicate++;
+      while(replicate<3&&replicateByOk(s,1,c,replicate+1)&&payment(payingPlayer(s,1,c,opts),costFor(s,1,c,null,{...opts,replicate:replicate+1})))replicate++;
      }
      let squad=0;
      if(prof.squad)while(squad<3){

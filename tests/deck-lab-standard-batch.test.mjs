@@ -5853,4 +5853,15 @@ for(const glimmer of [true,false]){
  while(s.stack.length)both(s);
  const a=x.field.find(c=>c!==ai&&/^Alien/.test(c.name));assert.ok(a);assert.equal(a.counters?.['+1/+1'],2);assert.equal(ai.counters.invasion,3);
 }
+// Standard batch 19 (2026-12-24).
+// Search for a black, a green and a blue card; put them into your graveyard (Lotuslight Dancers).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ put(s,0,{name:'Night Card',type_line:'Sorcery',mana_cost:'{B}',oracle_text:'You gain 1 life.'},'library');
+ put(s,0,{name:'Sea Card',type_line:'Sorcery',mana_cost:'{U}',oracle_text:'You gain 1 life.'},'library');
+ put(s,0,{name:'Wood Card',type_line:'Sorcery',mana_cost:'{G}',oracle_text:'You gain 1 life.'},'library');
+ const ld=put(s,0,creature('Lotuslight Dancers','{3}{G}{G}',3,6,'Lifelink\nWhen this creature enters, search your library for a black card, a green card, and a blue card. Put those cards into your graveyard, then shuffle.','Creature — Zombie Bard'),'hand');
+ E.cast(s,0,ld.id);for(let k=0;k<12&&(s.stack.length||s.pending||x.graveyard.length<3);k++){if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+ assert.deepEqual(x.graveyard.map(c=>c.name).sort(),['Night Card','Sea Card','Wood Card']);
+}
 console.log('deck-lab standard batch ok');
