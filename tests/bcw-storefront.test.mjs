@@ -77,7 +77,7 @@ try{
  const redirect=await api.fetch(new Request('https://themanapocket.com/shop?cat=supplies'),env,edge);
  assert.equal(redirect.status,301);assert.equal(redirect.headers.get('Location'),'https://www.themanapocket.com/bcw');
  const detail=await api.fetch(new Request('https://themanapocket.com'+productPath(item)),env,edge);
- assert.equal(detail.status,200);assert.match(await detail.text(),/data-bcw-product/);
+ assert.equal(detail.status,200);assert.match(await detail.text(),/mp-product-cart-data/);
  globalThis.fetch=async input=>{
   const path=String(input);
   const data=path.includes('store_settings?')?[{receipt_settings:{storefrontEnabled:true}}]:path.includes('inventory_items?')?[incoming,{...incoming,id:'unpriced-placeholder',data:{...incoming.data,priceOverride:0,market:0,marketPrice:0,rawMarketPrice:0,minPrice:0}}]:[{id:'test',name:'Store'}];
@@ -91,3 +91,16 @@ try{
  assert.equal(failed.status,503,'database failures cannot look like an empty successful catalog');
 }finally{globalThis.fetch=originalFetch;globalThis.caches=originalCaches;}
 console.log('BCW dashboard round-trip, owned-stock totals, public privacy, catalog pagination, and product SEO tests passed');
+
+{
+ let shell;
+ const shared=options=>{shell=options;return 'shared-site-shell';};
+ assert.equal(renderBcwProduct(item,productPath(item),item.name,{pageShell:shared}),'shared-site-shell');
+ assert.equal(shell.canonicalPath,productPath(item));assert.equal(shell.jsonLd[0]['@type'],'Product');
+ assert.ok(shell.bodyHtml.includes('mp-product-cart-data'));assert.ok(shell.bodyHtml.includes('mp-product-buybar'));
+ assert.ok(!shell.bodyHtml.includes('data-mp-product-view'),'shared shell emits the product-view event once');
+ assert.ok(shell.bodyHtml.includes('.bcw-storefront .detail'));assert.ok(shell.bodyHtml.includes('var(--wo-button'));
+ assert.ok(!shell.bodyHtml.includes('<header>'),'shared pages use the real site navigation');
+ assert.equal(renderBcwCatalog(selection,{pageShell:shared}),'shared-site-shell');
+ assert.equal(shell.jsonLd[0]['@type'],'CollectionPage');assert.equal(shell.canonicalPath,'/bcw');
+}

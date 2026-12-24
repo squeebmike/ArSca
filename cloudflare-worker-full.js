@@ -3397,7 +3397,7 @@ function reviewSchemaAndHtml(item) {
 
 function renderItemDetailPage(item, canonicalSlug, allListable, articles = []) {
   const headingName = productHeading(item, allListable);
-  if(isBcwItem(item)) return renderBcwProduct(item, '/item/'+encodeURIComponent(item.id)+'/'+canonicalSlug, headingName);
+  if(isBcwItem(item)) return renderBcwProduct(item, '/item/'+encodeURIComponent(item.id)+'/'+canonicalSlug, headingName,{pageShell:mtgPageShell});
   const canonicalPath = `/item/${encodeURIComponent(item.id)}/${canonicalSlug}`;
   const priceStr = item.price ? `$${item.price.toFixed(2)}` : '';
   const metaBits = [item.set, item.year, item.condition, item.variant].filter(Boolean).join(' · ');
@@ -9593,7 +9593,7 @@ async function routeRequest(request, env, ctx) {
       });}catch{return new Response('Supplies are temporarily unavailable. Please try again shortly.',{status:503,headers:{'Retry-After':'60','Cache-Control':'no-store'}});}
       const selection=catalogSelection(bcwItems,url.searchParams);
       if(selection.page>selection.pages)return new Response('Catalog page not found',{status:404});
-      const response=url.pathname==='/public/bcw'?json(selection):mtgHtmlResponse(renderBcwCatalog(selection));
+      const response=url.pathname==='/public/bcw'?json(selection):mtgHtmlResponse(renderBcwCatalog(selection,{pageShell:mtgPageShell}));
       response.headers.set('Cache-Control','public, max-age=120');
       ctx.waitUntil(caches.default.put(key,response.clone()));
       return response;
