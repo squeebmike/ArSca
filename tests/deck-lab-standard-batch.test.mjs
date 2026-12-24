@@ -5884,4 +5884,25 @@ for(const glimmer of [true,false]){
  E.draw(s,0);both(s);
  assert.ok(!s.result);assert.equal(E.pw(lc),10);assert.ok(E.has?E.has(lc,'flying'):true);
 }
+// Standard batch 22 (2026-12-24).
+// +2/+2, flying, and becomes a Horror enchantment creature until end of turn (Jump Scare).
+{
+ const s=table(),x=s.players[0];put(s,0,{...forest,name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const js=put(s,0,{name:'Jump Scare',type_line:'Instant',mana_cost:'{W}',cmc:1,colors:['W'],oracle_text:'Until end of turn, target creature gets +2/+2, gains flying, and becomes a Horror enchantment creature in addition to its other types.'},'hand');
+ E.cast(s,0,js.id,b.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(b),4);assert.ok(b.tempSubtypes.includes('Horror'));assert.equal(b.tempEnchantment,true);assert.ok((b.tempKw||[]).includes('flying')||(b.pumpKw||[]).includes('flying')||JSON.stringify(b).includes('flying'));
+}
+// Standard batch 23 (2026-12-24).
+// Another Dinosaur enters: may set this creature's base power to its power until end of turn (Belligerent Yearling).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const by=put(s,0,creature('Belligerent Yearling','{1}{R}',3,2,'Trample\nWhenever another Dinosaur you control enters, you may have this creature\'s base power become equal to that creature\'s power until end of turn.','Creature — Dinosaur'));
+ const big=put(s,0,{...creature('Big Dino','{4}{G}',6,6,'','Creature — Dinosaur'),cmc:5},'hand');
+ E.cast(s,0,big.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(by),6);
+ const small=put(s,0,{...creature('Tiny Dino','{G}',1,1,'','Creature — Dinosaur'),cmc:1},'hand');
+ E.cast(s,0,small.id);while(s.stack.length)both(s);
+ assert.equal(E.pw(by),6);
+}
 console.log('deck-lab standard batch ok');
