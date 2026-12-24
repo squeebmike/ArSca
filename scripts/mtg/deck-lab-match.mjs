@@ -6539,6 +6539,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^When CARDNAME becomes the target of a spell, sacrifice it\.$/.test(l)){extra.fragileTarget='spell';return false;}
    if(/^Creatures without flying can['’]t attack\.$/.test(l)){extra.moat=true;return false;}
    if(/^If you would draw a card while your library has no cards in it, skip that draw instead\.$/.test(l)){extra.skipEmptyDraw=true;return false;}
+   if(/^Each nonland permanent you control is all colors\.$/.test(l)){extra.allColorsNonland=true;return false;}
    if(mm=/^As long as there are no cards in your library, (?:this creature|CARDNAME) has base power and toughness (\d+)\/(\d+) and has ([a-z]+) and ([a-z]+)\.$/.exec(l)){extra.emptyLibForm={p:Number(mm[1]),q:Number(mm[2]),kw:[mm[3],mm[4]]};return false;}
    if(mm=/^Whenever a creature an opponent controls with power or toughness (\d+) or less blocks, CARDNAME deals 1 damage to that creature['’]s controller\.$/.exec(l)){extra.weakBlockPing=Number(mm[1]);return false;}
    if(/^If a spell or ability an opponent controls causes you to discard (?:this card|CARDNAME), put it onto the battlefield instead of putting it into your graveyard\.$/.test(l)){extra.discardToField=true;return false;}
@@ -7092,6 +7093,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^The legend rule doesn['’]t apply to (permanents|tokens) you control\.$/.exec(l)){
     extra.legendException=mm[1];return false;
    }
+   // Spider-Verse (2026-12-24): the legend rule doesn't apply to one creature type.
+   if(mm=/^The ["“]legend rule["”] doesn['’]t apply to ([A-Z][a-z]+)s you control\.$/.exec(l)){extra.legendException='sub:'+mm[1];return false;}
    if(l==='Undaunted'){
     extra.less=[...(extra.less||[]),{n:1,each:'opponents'}];return false;
    }
@@ -8783,7 +8786,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(c.unearthed)zone='exile';
   delete c.unearthed;delete c.permBase;delete c.silencedBy;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
-  const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.grantedKw;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
+  const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.grantedKw;delete c.leylineAllColors;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
   delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;
   delete c.escaped;
@@ -9009,7 +9012,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(exceptions.includes('permanents'))continue;
    const byName=new Map();
    for(const c of x.field){
-    if(c.faceDown||!/\bLegendary\b/.test(sourceTypes(c).split('—')[0])||c.token&&exceptions.includes('tokens'))continue;
+    if(c.faceDown||!/\bLegendary\b/.test(sourceTypes(c).split('—')[0])||c.token&&exceptions.includes('tokens')||exceptions.some(e=>e?.startsWith?.('sub:')&&subtype(c,e.slice(4))))continue;
     const name=permanentName(c);
     if(!byName.has(name))byName.set(name,[]);
     byName.get(name).push(c.id);
@@ -9519,6 +9522,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(limits.length)for(const c of x.field)if(isCreature(c)&&limits.some(spec=>matchesPermanent(s,c,spec)))c.skw.push('one-blocker');
    // Delney: small creatures can't be blocked by big ones.
    for(const f of x.field){const e=support(f).smallEvade;if(e)for(const c of x.field)if(isCreature(c)&&pw(c)<=e.max)c.skw.push('evade-strong:'+e.min);}
+   // Leyline of the Guildpact (2026-12-24): each nonland permanent you control is all colors.
+   {const allC=x.field.some(c=>support(c).allColorsNonland);for(const c of x.field){if(allC&&!isLand(c))c.leylineAllColors=true;else delete c.leylineAllColors;}}
    // Living Conundrum (2026-12-24).
    for(const c of x.field){const ef=support(c).emptyLibForm;if(!ef)continue;c.libEmptyForm=!x.library.length;if(c.libEmptyForm)c.skw.push(...ef.kw);}
    // High Ground, Brave the Sands (2026-12-24).
@@ -10092,6 +10097,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function delveCards(s,p,c){const rank=g=>(/\bLand\b/.test(g.type_line||'')?0:support(g).flashback||g.layout==='transform'?3:/\bCreature\b/.test(g.type_line||'')?2:1);return s.players[p].graveyard.filter(g=>g.id!==c.id).slice().sort((a,b)=>rank(a)-rank(b));}
  function delved(s,p,c,cost){if(!support(c).delve)return {cost,n:0};let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});const n=Math.min(gen,delveCards(s,p,c).length);return {cost:(gen-n?'{'+(gen-n)+'}':'')+rest,n};}
  function cardColors(c){
+  if(c.leylineAllColors)return ['W','U','B','R','G'];
   if(c.auraColor)return [c.auraColor];
   const form=c.attachmentForm,formColors=form?.colors&&form.colorStamp>=(c.animation?.stamp||0);
   const printed=formColors?form.colors:c.abilityProfile?.fusedColors||printedOrAnimatedColors(c);
