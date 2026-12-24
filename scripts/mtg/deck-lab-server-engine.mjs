@@ -4149,6 +4149,7 @@ export function createDeckLabServerEngine(){
    return hook({on:'skipDraw',opponents:m[1].startsWith('Your opponents')});
   if(m=/^(Players|Your opponents|You) can['’]t gain life\.$/.exec(line))
    return hook({on:'lifeGainRestriction',scope:m[1]==='You'?'own':m[1]==='Your opponents'?'opp':null});
+  if(m=/^Unlock costs you pay cost \{(\d+)\} less\.$/.exec(line))return hook({on:'unlockLess',n:Number(m[1])});
   // Sanctum Lurker (2026-12-23).
   if(/^Planeswalkers you control aren['’]t put into their owners['’] graveyards for having 0 loyalty\.$/.test(line))return hook({on:'walkersSurviveZero'});
   // Super Intelligence (2026-12-23): upkeep trigger of the enchanted creature's controller.
@@ -9220,8 +9221,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function canUnlock(s,p,c,door){
   const x=s.players[p],room=c&&support(c).room,chosen=room?.doors[door];
   return !!(chosen&&Number.isInteger(door)&&!(c.roomDoors&(1<<door))&&x.field.includes(c)&&!s.result&&!s.pending&&
-   s.priority===p&&sorceryTime(s,p)&&payment(x,chosen.cost+'{for:room-unlock}'));
+   s.priority===p&&sorceryTime(s,p)&&payment(x,unlockCost(x,chosen.cost)));
  }
+ // Inquisitive Glimmer (2026-12-23): "Unlock costs you pay cost {1} less."
+ function unlockCost(x,cost){const n=hooksOf(x,'unlockLess').reduce((k,{h})=>k+h.n,0);return lessGeneric(cost,n)+'{for:room-unlock}';}
  function doorOpened(s,p,c,door){
   const prof=support(c),chosen=prof.room.doors[door];c.roomDoors=(c.roomDoors||0)|(1<<door);
   if(!prof.teamBase&&support(c).teamBase)c.baseEffectStamp=(s.continuousSerial=(s.continuousSerial||0)+1);
@@ -9232,7 +9235,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function unlock(s,p,id,door){
   const x=s.players[p],c=x.field.find(f=>f.id===id);
   if(!canUnlock(s,p,c,door))throw Error('You cannot unlock that door now.');
-  const cost=support(c).room.doors[door].cost+'{for:room-unlock}';spend(s,x,payment(x,cost),cost);doorOpened(s,p,c,door);check(s);
+  const cost=unlockCost(x,support(c).room.doors[door].cost);spend(s,x,payment(x,cost),cost);doorOpened(s,p,c,door);check(s);
  }
  function plot(s,p,id){
   const x=s.players[p],c=x.hand.find(f=>f.id===id);

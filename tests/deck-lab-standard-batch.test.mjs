@@ -4796,4 +4796,14 @@ for(const scholar of [true,false]){
  let ok=true;try{E.activate(s,0,eng.id,0);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);}catch{ok=false;}
  assert.equal(ok,scholar);assert.equal(x.life,scholar?23:20);
 }
+// Inquisitive Glimmer: unlock costs you pay cost {1} less. (2026-12-23)
+for(const glimmer of [true,false]){
+ const s=table();
+ put(s,0,forest);
+ if(glimmer)put(s,0,creature('Inquisitive Glimmer','{W}{U}',2,3,'Enchantment spells you cast cost {1} less to cast.\nUnlock costs you pay cost {1} less.','Enchantment Creature — Fox Glimmer'));
+ const room=put(s,0,{name:'Hall // Attic',layout:'split',type_line:'Enchantment — Room // Enchantment — Room',mana_cost:'{1} // {2}',oracle_text:'',card_faces:[{name:'Hall',type_line:'Enchantment — Room',mana_cost:'{1}',oracle_text:'When you unlock this door, you gain 1 life.'},{name:'Attic',type_line:'Enchantment — Room',mana_cost:'{2}',oracle_text:'When you unlock this door, you gain 1 life.'}]});
+ room.roomDoors=1;
+ if(glimmer){E.unlock(s,0,room.id,1);assert.equal(room.roomDoors,3);}
+ else assert.throws(()=>E.unlock(s,0,room.id,1),/cannot unlock/);
+}
 console.log('deck-lab standard batch ok');
