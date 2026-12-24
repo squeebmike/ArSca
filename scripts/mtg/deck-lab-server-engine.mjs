@@ -4744,6 +4744,10 @@ export function createDeckLabServerEngine(){
   if(m=/^(?:Magecraft — )?Whenever you cast (?:or copy )?(?:an? )?(instant or sorcery|noncreature|creature|artifact|enchantment|multicolored|Aura|historic|kicked|Aura, Equipment, or Vehicle)? ?spell, (.+)$/.exec(line)){r=effects(m[2]);const k=m[1]?m[1].toLowerCase():'any';if(r){out.onCast={kind:k==='instant or sorcery'?'instant-sorcery':k==='aura, equipment, or vehicle'?'aura-equip-vehicle':k,effects:r.effects,target:r.target||null,text:line};return true;}}
   if(m=/^CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))? as long as (you have (\d+) or more life|it['’]s your turn)\.$/.exec(line)||/^As long as (it['’]s your turn|you have (\d+) or more life), CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))?\.$/.exec(line)){
    const lead=/^As long/.test(line),p=Number(lead?m[3]:m[1]),q=Number(lead?m[4]:m[2]),k=lead?m[5]:m[3],cond=lead?m[1]:m[4],life=lead?m[2]:m[5],kw=k?kwList(k):[];if(kw){out.self={p,q,kw,life:life?Number(life):null,turn:/turn/.test(cond)};return true;}}
+  if(m=/^Whenever you cast a non-([A-Z][a-z]+) spell, (.+)$/.exec(line)){
+   const notSpec=cardSpec(m[1]+' card'),r=notSpec&&effects(m[2]);
+   if(r)return hook({on:'filteredCast',scope:'own',notSpec,limit:null,r:{...r,text:line}});
+  }
   if(m=/^Whenever you cast a spell of the chosen color, (.+)$/.exec(line)){
    const r=effects(m[1]);
    if(r)return hook({on:'colorCast',color:'chosen',scope:'own',r:{...r,text:line}});
@@ -5443,6 +5447,8 @@ export function createDeckLabServerEngine(){
   // Same rules, plainer words (2026-12-23): only instants and sorceries deal damage as spells; attacking tokens are creatures;
   // losing creature types changes nothing the engine tracks.
   text=text.replace(/\bEach of your opponents (discards|loses|mills|sacrifices)\b/g,'Each opponent $1');
+  // Toph, Hardheaded Teacher (2026-12-23): Lesson spells earthbend with one extra counter.
+  text=text.replace(/^Whenever you cast a spell, earthbend 1\. If that spell is a Lesson, put an additional \+1\/\+1 counter on that land\.$/gm,'Whenever you cast a non-Lesson spell, earthbend 1.\nWhenever you cast a Lesson spell, earthbend 2.');
   // Baron Strucker (2026-12-23): optional once-a-turn connive on an entering ally.
   text=text.replace(/^(Whenever another [A-Z][a-z]+ you control enters), you may have it connive\. Do this only once each turn\.$/gm,'$1, it connives. This ability triggers only once each turn.');
   // Rubble Rouser (2026-12-23): the reflexive "When you do" damage rides on the same ability.
@@ -10167,7 +10173,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const publicSpell={id:c.id,type_line:view.type_line,cmc:castMV,colors:spellColors,mana_cost:costOf(c)};
    history.push(publicSpell);x.castHistory={turn:s.turn,cards:history};
    for(const [seat,player] of s.players.entries())if(!player.eliminated)for(const {f,h} of hooksOf(player,'filteredCast')){
-    if(h.scope==='own'&&seat!==p||h.scope==='opp'&&seat===p||h.spec&&!cardMatchesSpec(view,h.spec))continue;
+    if(h.scope==='own'&&seat!==p||h.scope==='opp'&&seat===p||h.spec&&!cardMatchesSpec(view,h.spec)||h.notSpec&&cardMatchesSpec(view,h.notSpec))continue;
     if(h.limit!==null&&(h.order==='less'?castMV>h.limit:h.order==='greater'?castMV<h.limit:castMV!==h.limit))continue;
     if(h.nth&&(h.spec?history.filter(card=>cardMatchesSpec(card,h.spec)).length:history.length)!==h.nth)continue;
     const zones={'your hand':'hand','their hand':'hand','a graveyard':'graveyard','your graveyard':'graveyard',

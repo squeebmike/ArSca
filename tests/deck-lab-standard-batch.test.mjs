@@ -5134,4 +5134,17 @@ for(const glimmer of [true,false]){
   assert.equal(x.hand.some(c=>c.id===lands[2].id),kicked);
  }
 }
+// Toph, Hardheaded Teacher: each spell earthbends 1; a Lesson earthbends with an extra counter. (2026-12-23)
+{
+ const s=table(),x=s.players[0];const lands=[put(s,0,forest),put(s,0,forest),put(s,0,forest)];
+ put(s,0,creature('Toph, Hardheaded Teacher','{2}{R}{G}',3,4,"When Toph enters, you may discard a card. If you do, return target instant or sorcery card from your graveyard to your hand.\nWhenever you cast a spell, earthbend 1. If that spell is a Lesson, put an additional +1/+1 counter on that land. (Target land you control becomes a 0/0 creature with haste that's still a land. Put a +1/+1 counter on it. When it dies or is exiled, return it to the battlefield tapped.)",'Legendary Creature — Human Warrior Ally'));
+ const run=()=>{for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending)E.targetDone(s,0,lands[0].id);else both(s);}};
+ const plain=put(s,0,{name:'Plain Study',type_line:'Instant',mana_cost:'{G}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,plain.id);run();
+ const total=()=>x.field.filter(isLandish=>/Forest/.test(isLandish.name)).reduce((a,c)=>a+(c.counters?.['+1/+1']||0),0);
+ assert.equal(total(),1);
+ const lesson=put(s,0,{name:'Earth Lesson',type_line:'Sorcery — Lesson',mana_cost:'{G}',oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,lesson.id);run();
+ assert.equal(total(),3);
+}
 console.log('deck-lab standard batch ok');
