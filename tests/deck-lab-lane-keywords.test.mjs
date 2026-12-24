@@ -410,4 +410,55 @@ for(const pay of [true,false]){
  assert.equal(E.pw(q),3);
 }
 
+// Ward—Discard a card or pay {N}.
+{
+ const titania={...creature('Titania, Rugged Rumbler','{3}{G}{G}',6,5,'Ward—Discard a card or pay {2}.\nTrample','Legendary Creature — Elemental Druid'),keywords:['Ward','Trample']};
+ auto(titania);
+ const shock={name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'};
+ for(const pick of ['pay','discard','decline']){
+  const s=table(),x=s.players[0];put(s,0,mountain);put(s,0,mountain);put(s,0,mountain);const spare=put(s,0,forest,'hand');
+  const t=put(s,1,titania),b=put(s,0,shock,'hand');E.cast(s,0,b.id,t.id);
+  while(!s.pending&&s.stack.length>1)both(s);
+  assert.equal(s.pending?.mode,'effectChoice');assert.ok(s.pending.ids.includes('pay'));
+  E.lookDone(s,0,[pick==='discard'?spare.id:pick]);while(s.stack.length)both(s);
+  assert.equal(t.damage,pick==='decline'?0:2);
+  if(pick==='pay')assert.equal(x.field.filter(f=>E.isLand(f)&&f.tapped).length,3);
+  if(pick==='discard')assert.ok(x.graveyard.includes(spare));
+ }
+}
+
+// Ward—Collect evidence N.
+{
+ const ferox={...creature('Axebane Ferox','{2}{G}{G}',4,4,'Deathtouch, haste\nWard—Collect evidence 4.','Creature — Beast'),keywords:['Deathtouch','Haste','Ward']};
+ auto(ferox);
+ const shock={name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'};
+ for(const big of [true,false]){
+  const s=table(),x=s.players[0];put(s,0,mountain);const g=put(s,0,creature('Ogre','{4}',4,4),'graveyard');g.cmc=big?4:1;
+  const t=put(s,1,ferox),b=put(s,0,shock,'hand');E.cast(s,0,b.id,t.id);while(!s.pending&&s.stack.length>1)both(s);
+  if(big){assert.ok(s.pending.ids.includes('pay'));E.lookDone(s,0,['pay']);assert.ok(x.exile.includes(g));}
+  while(s.stack.length)both(s);assert.equal(t.damage,big?2:0);
+ }
+}
+
+// Ward—Waterbend {N}: the ward tax can be paid by tapping artifacts and creatures.
+{
+ const unagi={...creature('The Unagi of Kyoshi Island','{3}{U}{U}',5,5,'Flash\nWard—Waterbend {4}.','Legendary Creature — Serpent'),keywords:['Flash','Ward']};
+ auto(unagi);
+ const s=table(),x=s.players[0];put(s,0,mountain);const helpers=[1,2,3,4].map(i=>put(s,0,creature('Pal '+i,'{1}',1,1)));
+ const t=put(s,1,unagi),b=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ assert.match(E.costFor(s,0,b,t.id),/\{4\}/);
+ E.cast(s,0,b.id,t.id);while(s.stack.length)both(s);
+ assert.equal(t.damage,2);assert.ok(helpers.every(h=>h.tapped));
+}
+
+// A mode's name listed as a keyword (Puff Piece, Repair) is just a label.
+{
+ const crew={...creature('Damage Control Crew','{3}{G}',3,3,'When this creature enters, choose one —\n• Repair — Return target card with mana value 4 or greater from your graveyard to your hand.\n• Impound — Exile target artifact or enchantment.','Creature — Human Citizen'),keywords:['Repair','Impound']};
+ auto(crew);
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);const big=put(s,0,{...creature('Big','{4}',4,4),cmc:4},'graveyard');
+ const c=put(s,0,crew,'hand');E.cast(s,0,c.id,null,null,{});while(s.stack.length||s.pending){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(big.id)?big.id:s.pending.ids[0]);else if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+ assert.ok(x.hand.includes(big)||x.graveyard.includes(big));
+ const bogus={...crew,name:'Bogus',keywords:['Repair'],oracle_text:'Repair'};assert.equal(E.support(bogus).kind,'manual');
+}
+
 console.log('deck-lab lane keywords ok');

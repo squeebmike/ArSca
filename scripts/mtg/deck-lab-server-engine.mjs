@@ -186,8 +186,8 @@ export function createDeckLabServerEngine(){
  function kwList(text){const parts=String(text).toLowerCase().replace(/; (?=[a-z])/g,', ').replace(/^"(.*?)\.?"\.?$/,'$1').replace(/\.$/,'').replace(/^ward—\{(\d+)\}, pay (\d+) life$/,'ward {$1}, ward—pay $2 life').replace(/^you have no maximum hand size$/,'no-max-hand').replace(/^you may play an additional land on each of your turns$/,'extra-land').replace(/^you may play two additional lands on each of your turns$/,'extra-land, extra-land').replace(/^you may cast spells as though they had flash$/,'flash-all').replace(/^spells can['’]t be countered$/,'uncounterable-all').replace(/^spells you control can['’]t be countered$/,'uncounterable-mine').replace(/^your opponents can['’]t cast spells during your turn$/,'silence-my-turn').replace(/^if you would gain life, you gain twice that much life instead$/,'double-gain').replace(/^if you would gain life, you gain that much life plus 1 instead$/,'gain-plus-one').replace(/^if a creature an opponent controls would die, exile it instead$/,'opp-die-exile').replace(/^you may play lands from your graveyard$/,'gy-lands').replace(/^cardname doesn['’]t untap during your untap step$/,'no-untap')
  .replace(/protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers) and (?:from )?(artifacts|creatures|enchantments|instants|sorceries|planeswalkers)/,'protection from $1, protection from $2').replace(/\bprotection from ([a-z]+s), from ([a-z]+s),? and from ([a-z]+s)$/,'protection from $1, protection from $2, protection from $3').replace(/\bprotection from ([a-z]+s) and from ([a-z]+s)$/,'protection from $1, protection from $2').replace(/^you may choose not to untap cardname during your untap step$/,'optional-untap').replace(/^skip your draw step$/,'skip-draw').replace(/protection from (?:each color|all colors)/,'protection from white, protection from blue, protection from black, protection from red, protection from green').replace(/hexproof from (white|blue|black|red|green) and (?:from )?(white|blue|black|red|green)/,'hexproof from $1, hexproof from $2').replace(/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/,'protection from $1, protection from $2').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x=>x.trim()).filter(Boolean).map(k=>{const pc=/^protection from (white|blue|black|red|green)$/.exec(k),hex=/^hexproof from (white|blue|black|red|green)$/.exec(k);if(hex)return 'hexproof:'+COLOR_OF[hex[1]];if(k==='protection from coyotes')return 'pro:tribe-Coyote';{const tr=/^protection from ([a-z]+?)(ves|s)$/.exec(k);// any creature type (2026-12-24): "protection from Goblins"
    if(tr&&!['artifact','creature','enchantment','instant','sorcerie','planeswalker','token','player','opponent','land','color','spell','permanent','source','ability','abilitie'].includes(tr[1]))
-    {const w=tr[1]+(tr[2]==='ves'?'f':'');return 'pro:tribe-'+w[0].toUpperCase()+w.slice(1);}}if(k==='ward—discard a card')return 'ward-discard';if(k==='ward—sacrifice a creature')return 'ward-sac';if(k==='protection from everything')return 'pro:all';const type=/^protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers)$/.exec(k);
-  if(k==='protection from multicolored')return 'pro:multicolor';if(type)return 'pro:'+(type[1]==='sorceries'?'sorcery':type[1].slice(0,-1));if(pc)return 'pro:'+{white:'W',blue:'U',black:'B',red:'R',green:'G'}[pc[1]];const m=/^(ward) \{(\d+)\}$|^(toxic|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify|dredge) (\d+)$|^ward—pay (\d+) life$|^ward—get (\w+) poison counters?$/.exec(k);return m?m[6]?'wardpoison:'+num(m[6]):m[5]?'wardlife:'+m[5]:(m[1]||m[3])+':'+(m[2]||m[4]):k;});return parts.length&&parts.every(k=>KEYWORDS.includes(k)||/^(ward|toxic|wardlife|wardpoison|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify|dredge):\d+$/.test(k)||/^hexproof:[WUBRG]$/.test(k)||/^pro:tribe-[A-Z][a-z]+$/.test(k)||/^pro:(?:[WUBRG]|artifact|creature|enchantment|instant|sorcery|planeswalker|all|multicolor)$/.test(k))?parts:null;}
+    {const w=tr[1]+(tr[2]==='ves'?'f':'');return 'pro:tribe-'+w[0].toUpperCase()+w.slice(1);}}if(k==='ward—discard a card')return 'ward-discard';{const wd=/^ward—discard a card or pay \{(\d+)\}$/.exec(k);if(wd)return 'warddiscardpay:'+wd[1];const we=/^ward—collect evidence (\d+)$/.exec(k);if(we)return 'wardevidence:'+we[1];const wb=/^ward—waterbend \{(\d+)\}$/.exec(k);if(wb)return 'wardbend:'+wb[1];}if(k==='ward—sacrifice a creature')return 'ward-sac';if(k==='protection from everything')return 'pro:all';const type=/^protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers)$/.exec(k);
+  if(k==='protection from multicolored')return 'pro:multicolor';if(type)return 'pro:'+(type[1]==='sorceries'?'sorcery':type[1].slice(0,-1));if(pc)return 'pro:'+{white:'W',blue:'U',black:'B',red:'R',green:'G'}[pc[1]];const m=/^(ward) \{(\d+)\}$|^(toxic|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify|dredge) (\d+)$|^ward—pay (\d+) life$|^ward—get (\w+) poison counters?$/.exec(k);return m?m[6]?'wardpoison:'+num(m[6]):m[5]?'wardlife:'+m[5]:(m[1]||m[3])+':'+(m[2]||m[4]):k;});return parts.length&&parts.every(k=>KEYWORDS.includes(k)||/^(ward|toxic|wardlife|wardpoison|warddiscardpay|wardevidence|wardbend|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify|dredge):\d+$/.test(k)||/^hexproof:[WUBRG]$/.test(k)||/^pro:tribe-[A-Z][a-z]+$/.test(k)||/^pro:(?:[WUBRG]|artifact|creature|enchantment|instant|sorcery|planeswalker|all|multicolor)$/.test(k))?parts:null;}
  // "{T}: Add {G}.", "{T}: Add {R} or {G}.", "{T}: Add one mana of any color." -> the colors; null otherwise.
  function damagingManaLine(line){
   const m=/^\{T\}: Add \{([WUBRGC])\}\. CARDNAME deals (\d+) damage to you\.$/.exec(line);
@@ -5371,7 +5371,8 @@ export function createDeckLabServerEngine(){
     k==='Celebration'&&(p.conditional?.some(r=>r.cond.kind==='nonlandEntered')||p.conditionalStats?.some(r=>r.cond.kind==='nonlandEntered'))||
     k==='Ferocious'&&p.conditional?.some(r=>r.cond.kind==='power')||
     k==='Formidable'&&p.conditional?.some(r=>r.cond.kind==='teamStat')||
-    p.tiered&&(k==='Tiered'||p.modes.some(m=>m.label===k))));
+    p.tiered&&(k==='Tiered'||p.modes.some(m=>m.label===k))||
+    /^[A-Za-z' ]+$/.test(k)&&String(c.oracle_text||'').split('\n').some(l=>l.startsWith('• '+k+' — '))));// a mode's name (Puff Piece, Repair; 2026-12-24)
   const spellEffects=[...(p.effects||[]),...(p.kicked||[]),...(p.modes||[]).flatMap(m=>m.effects||[])];
   if(p.kind==='spell'&&spellEffects.some(e=>e.t==='spreadDamage'&&(e.n>2||e.divisionCount)))
    p={...p,kind:'manual',reason:'Dividing this spell damage is not automated yet'};
@@ -9627,7 +9628,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const replicate=replicateCost(s,p,c);
   const revealTax=prof.revealCost&&!beholdChoices(s,p,c).some(card=>card.id===opts?.behold)?'{'+prof.revealCost.mana+'}':'';
   const beholdTax=prof.beholdTax&&!beholdChoices(s,p,c).some(card=>card.id===opts?.behold)?'{'+prof.beholdTax+'}':'';
-  const bend=waterbendCost(c,opts);
+  const bend=waterbendCost(c,opts)+[...new Set([].concat(target||[]))].map(id=>onField(s,id)).filter(t=>t&&!s.players[p].field.includes(t)).reduce((n,t)=>n+kwN(t,'wardbend'),0);// Ward—Waterbend (2026-12-24)
   const squad=prof.squad?prof.squad.repeat(Math.min(30,Math.max(0,opts?.squad|0))):'';
   const paidExtra=opts?.extra==='pay-mana'?prof.additionalPayment?.mana||'':'';
   const tax=s.players[p].commandZone?.some(card=>card.id===c.id)?2*(c.commandCasts||0):0;
@@ -12019,6 +12020,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(L.choice.t==='wardDiscard'){
    if(id==='decline')apply(s,L.owner,L.source,[{t:'counter'}],L.choice.spell);
+   else if(id==='pay'&&L.choice.evidence){const ids=evidencePlan(s,p,null,L.choice.evidence);if(!ids)throw Error('Not enough cards in your graveyard.');exileEvidence(s,p,ids);evidenceTriggers(s,p);}
+   else if(id==='pay'){const pay=L.choice.pay&&payment(s.players[p],L.choice.pay);if(!pay)throw Error('You can’t pay '+L.choice.pay+'.');spend(s,s.players[p],pay);}
    else if(L.choice.sac)sacrificeGroup(s,p,[id]);else doDiscard(s,p,[id]);
    return;
   }
@@ -14076,7 +14079,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='bottomTop'){const library=s.players[p].library;if(library.length)library.push(library.shift());continue;}
    if(e.t==='wardDiscard'){
     if(!s.stack.some(it=>it.card.id===e.spell))continue;
-    const payer=s.players[e.payer],choices=e.sac?payer.field.filter(isCreature).map(c=>({id:c.id,label:'Sacrifice '+c.name})):payer.hand.map(c=>({id:c.id,label:'Discard '+c.name}));
+    const payer=s.players[e.payer],choices=e.noCards?[]:e.sac?payer.field.filter(isCreature).map(c=>({id:c.id,label:'Sacrifice '+c.name})):payer.hand.map(c=>({id:c.id,label:'Discard '+c.name}));
+    if(e.pay&&payment(payer,e.pay)){
+     if(s.mode==='bot'&&e.payer===1){if(payer.hand.length)doDiscard(s,1,botDiscard(payer,1));else spend(s,payer,payment(payer,e.pay));continue;}
+     choices.push({id:'pay',label:'Pay '+e.pay});
+    }
+    if(e.evidence&&evidencePlan(s,e.payer,null,e.evidence)){
+     if(s.mode==='bot'&&e.payer===1){const ids=evidencePlan(s,1,null,e.evidence);exileEvidence(s,1,ids);evidenceTriggers(s,1);continue;}
+     choices.push({id:'pay',label:'Collect evidence '+e.evidence});
+    }
     if(!choices.length){apply(s,p,source,[{t:'counter'}],e.spell);continue;}
     if(s.mode==='bot'&&e.payer===1){if(e.sac)sacrificeGroup(s,1,[payer.field.filter(isCreature).sort((a,b)=>pw(a)-pw(b))[0].id]);else doDiscard(s,1,botDiscard(payer,1));continue;}
     choices.push({id:'decline',label:'Decline and let Ward counter it'});
@@ -15437,6 +15448,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(cast&&controller===p&&prof.selfSpellTarget)queueRulesTrigger(s,p,c,prof.selfSpellTarget);
    if(controller!==p&&opponentTargets)queueRulesTrigger(s,controller,c,opponentTargets);
+   if(controller!==p&&kwN(c,'wardevidence')>0)queueRulesTrigger(s,controller,c,{text:'Ward — Collect evidence '+kwN(c,'wardevidence'),effects:[{t:'wardDiscard',spell:itemId,payer:p,evidence:kwN(c,'wardevidence'),noCards:true}]});// Axebane Ferox (2026-12-24)
+   if(controller!==p&&kwN(c,'warddiscardpay')>0)queueRulesTrigger(s,controller,c,{text:'Ward — Discard a card or pay {'+kwN(c,'warddiscardpay')+'}',effects:[{t:'wardDiscard',spell:itemId,payer:p,pay:'{'+kwN(c,'warddiscardpay')+'}'}]});// Titania (2026-12-24)
    if(controller!==p&&(has(c,'ward-discard')||has(c,'ward-sac'))){
     const keywords=[...(support(c).kw||[]),...(c.tempKw||[]),...(c.skw||[]),...(c.grantedKw||[])];
     for(const k of keywords)if(k==='ward-discard'||k==='ward-sac')queueRulesTrigger(s,controller,c,
