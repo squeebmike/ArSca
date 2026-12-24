@@ -4479,6 +4479,7 @@ export function createDeckLabServerEngine(){
   if(/^Instant and sorcery spells you cast have storm\.$/.test(line))return hook({on:'grantStorm'});
   if(/^Instant and sorcery spells you cast from your hand have cascade\.$/.test(line))return hook({on:'grantHandCascade'});
   // Gratuitous Violence (2026-12-23).
+  if(/^If a source you control would deal damage to an opponent, prevent that damage and each opponent mills that many cards\.$/.test(line))return hook({on:'damageToMill'});
   if(/^If a creature you control would deal damage to a permanent or player, it deals double that damage instead\.$/.test(line))return hook({on:'creatureDamageDouble'});
   // Valley Flamecaller: listed creature types you control deal that much damage plus 1 (2026-12-23).
   if(m=/^If an? ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+) you control would deal damage to a permanent or player, it deals that much damage plus (\d+) instead\.$/.exec(line))
@@ -9658,6 +9659,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(unpreventable){noteDamage(s,to,n,source,controller,combat);return n;}
   const player=s.players[recipient],creatureTarget=defended<0&&isCreature(to);
   if(defended>=0&&dealer>=0&&dealer!==defended&&hooksOf(player,'playerProtection').some(({h})=>h.fromOpponents))return 0;
+  // The Mindskinner (2026-12-23): prevent it; each opponent mills that many.
+  if(n>0&&defended>=0&&dealer>=0&&dealer!==defended&&hooksOf(s.players[dealer],'damageToMill').length){
+   s.players.forEach((x,q)=>{if(q!==dealer&&!x.eliminated)mill(s,q,n);});log(s,'The damage is prevented; opponents mill instead.');return 0;
+  }
   if(to.id&&support(to).hooks?.some(h=>h.on==='preventSelfCombat'&&h.all))return 0;
   if(combat&&(to.preventIncomingCombat===s.turn||to.id&&support(to).hooks?.some(h=>h.on==='preventSelfCombat')||
    live&&support(live).hooks?.some(h=>h.on==='preventSelfCombat'&&h.out)))return 0;

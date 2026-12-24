@@ -5054,4 +5054,13 @@ for(const glimmer of [true,false]){
  for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(y.life,20-4-2);
 }
+// The Mindskinner: damage to opponents is prevented and they mill that many instead. (2026-12-23)
+{
+ const s=table(),y=s.players[1];
+ const m=put(s,0,creature('The Mindskinner','{U}{U}{U}',10,1,"The Mindskinner can't be blocked.\nIf a source you control would deal damage to an opponent, prevent that damage and each opponent mills that many cards.",'Legendary Enchantment Creature — Nightmare'));m.sick=false;
+ const lib=y.library.length;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[m.id]);while(s.stack.length)both(s);
+ for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(y.life,20);assert.equal(y.library.length,Math.max(0,lib-10));
+}
 console.log('deck-lab standard batch ok');
