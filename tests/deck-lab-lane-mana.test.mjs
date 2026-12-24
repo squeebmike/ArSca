@@ -195,4 +195,28 @@ const gear=(name,text)=>({name,type_line:'Artifact — Equipment',mana_cost:'{1}
  const g=put(s,0,creature('Goblin Clearcutter','{3}{R}',3,3,'{T}, Sacrifice a Forest: Add three mana in any combination of {R} and/or {G}.','Creature — Goblin'));auto(g);
  E.activate(s,0,g.id,0);if(s.pending)E.lookDone(s,0,[f.id]);assert.deepEqual(pool(x),['RG','RG','RG']);assert(!x.field.includes(f));
 }
+// --- Batch 4 ---
+// Spreading Seas: "Enchanted land is an Island." It taps only for {U}, even a two-mana land.
+{
+ const s=table(),y=s.players[1];const f=put(s,1,forest);
+ const seas={name:'Spreading Seas',type_line:'Enchantment — Aura',mana_cost:'{1}{U}',oracle_text:'Enchant land\nWhen CARDNAME enters, draw a card.\nEnchanted land is an Island.'};auto(seas);
+ put(s,0,seas,'field',{attachedTo:f.id});
+ const k=put(s,1,{name:'Coral Atoll',type_line:'Land',mana_cost:'',oracle_text:"CARDNAME enters tapped.\nWhen CARDNAME enters, sacrifice it unless you return an untapped Island you control to its owner's hand.\n{T}: Add {C}{U}."});
+ put(s,0,{...seas,oracle_text:'Enchant land\nEnchanted land is a Swamp.'},'field',{attachedTo:k.id});
+ E.check(s);assert(!E.payment(y,'{G}'));assert(E.payment(y,'{U}{B}'));assert(!E.payment(y,'{U}{B}{1}'),'the Atoll makes one mana now');
+ assert.equal(E.manaColors(f).join(''),'U');
+}
+// Prismatic Omen: "Lands you control are every basic land type in addition to their other types."
+{
+ const s=table(),x=s.players[0],y=s.players[1];const f=put(s,0,forest);const m=put(s,1,mountain);
+ const omen=put(s,0,{name:'Prismatic Omen',type_line:'Enchantment',mana_cost:'{1}{G}',oracle_text:'Lands you control are every basic land type in addition to their other types.'});auto(omen);
+ E.check(s);assert.deepEqual(E.payment(x,'{U}'),[f.id]);assert(!E.payment(y,'{U}'),"opponents' lands are unchanged");
+ x.field=x.field.filter(c=>c!==omen);E.check(s);assert(!E.payment(x,'{U}'),'the effect ends with the Omen');
+}
+// Choke: "Islands don't untap during their controllers' untap steps."
+{
+ const s=table();const i=put(s,1,island,'field',{tapped:true});const f=put(s,1,forest,'field',{tapped:true});
+ const choke={name:'Choke',type_line:'Enchantment',mana_cost:'{2}{G}',oracle_text:"Islands don't untap during their controllers' untap steps."};auto(choke);put(s,0,choke);
+ toUpkeep(s,1);assert.equal(i.tapped,true);assert.equal(f.tapped,false);
+}
 console.log('deck-lab lane mana ok');

@@ -3752,6 +3752,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const color=COLOR_OF[m[3]];return {p:0,q:0,kw:[],condBonus:[{cond:{kind:'attachedIs',color},p:Number(m[1]),q:Number(m[2]),kw:[]},{cond:{kind:'attachedIs',color,not:true},p:Number(m[4]),q:Number(m[5]),kw:[]}]};}
   // Air Bladder, Gauntlets of Light, Flickering Ward. (lane mana)
   if(/^Enchanted creature can block only creatures with flying\.$/.test(line))return {p:0,q:0,kw:['blocks-fliers']};
+  // Spreading Seas: "Enchanted land is an Island." The land makes only that basic type's mana. (lane mana)
+  if(m=/^Enchanted land is an? (Plains|Island|Swamp|Mountain|Forest)\.$/.exec(line))return {p:0,q:0,kw:[],landType:m[1]};
   if(m=/^(?:Enchanted|Equipped) creature gets ([+-]\d+)\/([+-]\d+) and assigns combat damage equal to its toughness rather than its power\.$/.exec(line))return {p:Number(m[1]),q:Number(m[2]),kw:['assign-toughness']};
   if(/^Enchanted creature has protection from the chosen color\.$/.test(line))return {p:0,q:0,kw:[],proChosen:true};
   if(/^Equipped creature has base power and toughness X\/X, where X is your life total\.$/.test(line))
@@ -4560,6 +4562,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Crypt Ghast: "Whenever you tap a Swamp for mana, add an additional {B}."; Mirari's Wake: "... add one mana of any type that land produced." (lane mana)
   if(m=/^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional \{([WUBRGC])\}\.$/.exec(line))return hook({on:'landManaExtra',unit:m[2],landType:m[1]});
   if(/^Whenever you tap a land for mana, add one mana of any type that land produced\.$/.test(line))return hook({on:'landManaExtra',unit:'*same'});
+  // Prismatic Omen / Dryad of the Ilysian Grove. (lane mana)
+  if(/^Lands you control are every basic land type in addition to their other types\.$/.test(line))return hook({on:'landsEveryBasic'});
+  // Choke: "Islands don't untap during their controllers' untap steps." (lane mana)
+  if(m=/^(Plains|Islands|Swamps|Mountains|Forests) don['’]t untap during their controllers['’] untap steps\.$/.exec(line))return hook({on:'typeNoUntap',type:m[1]==='Plains'?'Plains':m[1].slice(0,-1)});
   // Mana Flare: every player's lands make one more mana of a type the land makes. (lane mana)
   if(/^Whenever a player taps a land for mana, that player adds one mana of any type that land produced\.$/.test(line))return hook({on:'landManaExtra',unit:'*same',all:true});
   if(/^Instant and sorcery spells you cast have storm\.$/.test(line))return hook({on:'grantStorm'});
@@ -7091,7 +7097,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
       (linked[1]!=='deals combat damage to a player'?attachmentAttacks:attachmentHits).push({...fixed,text:line});continue;
      }
      if(granted)attachmentGrants.push(...granted.grants);
-     const b=granted?.bonus||bonusLine(line,short);if(b){if(b.form)bonus.form=b.form;if(b.conditionalForm)bonus.conditionalForm=b.conditionalForm;if(b.lifeBase)bonus.lifeBase=true;bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;if(b.proChosen)bonus.proChosen=true;if(b.goad)bonus.goad=true;if(b.types?.length)(bonus.types||=[]).push(...b.types);if(b.allTypes)bonus.allTypes=true;if(b.loseAll)bonus.loseAll=true;if(b.base)bonus.base=b.base;if(b.condBonus)bonus.condBonus=[...(bonus.condBonus||[]),...b.condBonus];continue;}
+     const b=granted?.bonus||bonusLine(line,short);if(b){if(b.form)bonus.form=b.form;if(b.conditionalForm)bonus.conditionalForm=b.conditionalForm;if(b.lifeBase)bonus.lifeBase=true;bonus.p+=b.p;bonus.q+=b.q;bonus.kw.push(...b.kw);if(b.lose)bonus.lose=[...(bonus.lose||[]),...b.lose];if(b.per)bonus.per=b.per;if(b.legKw)bonus.legKw=b.legKw;if(b.proOut)bonus.proOut=true;if(b.proChosen)bonus.proChosen=true;if(b.landType)bonus.landType=b.landType;if(b.goad)bonus.goad=true;if(b.types?.length)(bonus.types||=[]).push(...b.types);if(b.allTypes)bonus.allTypes=true;if(b.loseAll)bonus.loseAll=true;if(b.base)bonus.base=b.base;if(b.condBonus)bonus.condBonus=[...(bonus.condBonus||[]),...b.condBonus];continue;}
      // Other triggered lines on Auras/Equipment: keep them only when they become plain hooks (2026-12-15).
      if(!granted&&/^(?:[A-Z][\w ]+ — )?(?:Whenever|At the beginning)/.test(line)){const probe={hooks:[...(attachmentRules.hooks||[])]};if(permanentLine(line,probe)&&Object.keys(probe).every(k=>k==='hooks')&&probe.hooks.length>(attachmentRules.hooks||[]).length){attachmentRules.hooks=probe.hooks;continue;}
       // Glistening Oil / Ring of Valkas: "At the beginning of your upkeep, put a counter on enchanted/equipped creature." (lane mana)
@@ -7581,8 +7587,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function canBlock(b,a){return isCreature(b)&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&!(a&&has(a,'evade-flyreach')&&!has(b,'flying')&&!has(b,'reach'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
  const sacForMana=c=>!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
- function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];let m=manaColorsRaw(c);if(c.allBasicTypes&&isLand(c))m=[...new Set([...m,'W','U','B','R','G'])];if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
- function manaColorsRaw(c){if(c.attachmentForm?.mana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:c.attachmentForm.mana;const p=support(c);if(p.variableMana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:[...new Set((c.dynamicUnits||[]).flat())];if(p.powerMana&&pw(c)<=0)return [];if(p.orchard)return c.oppCols||[];if(isLand(c)){if(c.lowLands||c.dynamicMana===0||isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate'))return [];const b=p.cond&&c.condOk?[...new Set([...(p.colors||[]),...p.cond.cols])]:p.colors||[];return c.extraCols&&!p.units?[...new Set([...b,...c.extraCols])]:b;}if((p.kind==='permanent'||p.kind==='manual'&&p.as==='permanent')&&p.mana?.length)return p.mana;if(isCreature(c)&&(p.mana?.length||c.rite)&&(!c.sick||has(c,'haste')))return c.rite?[...new Set([...(p.mana||[]),...ANY_COLOR])]:p.mana;return [];}
+ function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];let m=manaColorsRaw(c);if((c.allBasicTypes||c.everyBasic)&&isLand(c))m=[...new Set([...m,'W','U','B','R','G'])];if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
+ function manaColorsRaw(c){if(c.attachmentForm?.mana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:c.attachmentForm.mana;const p=support(c);if(p.variableMana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:[...new Set((c.dynamicUnits||[]).flat())];if(p.powerMana&&pw(c)<=0)return [];if(p.orchard)return c.oppCols||[];if(isLand(c)){if(c.lowLands||c.dynamicMana===0||isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate'))return [];if(c.basicAs)return [{Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G'}[c.basicAs]];const b=p.cond&&c.condOk?[...new Set([...(p.colors||[]),...p.cond.cols])]:p.colors||[];return c.extraCols&&!p.units?[...new Set([...b,...c.extraCols])]:b;}if((p.kind==='permanent'||p.kind==='manual'&&p.as==='permanent')&&p.mana?.length)return p.mana;if(isCreature(c)&&(p.mana?.length||c.rite)&&(!c.sick||has(c,'haste')))return c.rite?[...new Set([...(p.mana||[]),...ANY_COLOR])]:p.mana;return [];}
  function parse(text){
   if(String(text).length>60000)throw Error('Decklist is too large. Limit: 60,000 characters.');
   let section='main';const entries=[],errors=[];
@@ -7865,7 +7871,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   colored.sort((a,b)=>a.symbol.length-b.symbol.length);
   // Each source gives units of mana (most give one; Sol Ring gives {C}{C}, a bounce land {W}{U}).
-  const units=lands.flatMap(l=>{if(l.__pool)return [{id:l.id,cols:l.__pool,k:0,src:l}];const u=fbase(l)===null&&!only(l)&&manaColors(l).length&&(l.dynamicUnits||support(l).units||l.grantUnits);return u?u.map((c,k)=>({id:l.id,cols:c,k,src:l})):Array.from({length:l.dynamicMana??1},(_,k)=>({id:l.id,cols:cols.get(l.id),k,src:l}));});
+  const units=lands.flatMap(l=>{if(l.__pool)return [{id:l.id,cols:l.__pool,k:0,src:l}];const u=fbase(l)===null&&!only(l)&&manaColors(l).length&&!l.basicAs&&(l.dynamicUnits||support(l).units||l.grantUnits);return u?u.map((c,k)=>({id:l.id,cols:c,k,src:l})):Array.from({length:l.dynamicMana??1},(_,k)=>({id:l.id,cols:cols.get(l.id),k,src:l}));});
   if(colored.length+generic>units.length)return null;
   const waterOnly=u=>bend&&!u.src.__pool&&canWaterbend(u.src)&&!u.cols.length&&!(convoke&&isCreature(u.src)||art(u.src));
   // Colored symbols go to units that make them; with dual lands a choice can be undone when a later symbol runs out.
@@ -8398,7 +8404,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(s.players.length>2){for(let i=0;i<s.players.length&&!s.result;i++){const x=s.players[i];if(x.eliminated||!out(x))continue;const act=s.active===i;eliminate(s,i,x.life<=0?'Life reached zero':cmdOut(x)?'21 commander damage':'Ten poison counters');log(s,'Seat '+(i+1)+' loses the game.');if(s.blockQueue)s.blockQueue=s.blockQueue.filter(j=>j!==i);if(act&&!s.result&&s.phase!=='opening'){s.active=i;nextTurn(s);}}if(!s.result&&s.players[s.priority]?.eliminated){s.priority=nextPlayer(s,s.priority);s.passes=0;}return;}
   if(s.players.every(out))s.result={winner:null,reason:'Both players lost at once'};else for(let i=0;i<2;i++)if(out(s.players[i]))s.result={winner:1-i,reason:s.players[i].life<=0?'Life reached zero':cmdOut(s.players[i])?'21 commander damage':'Ten poison counters'};
  }
- const subtype=(c,t)=>c.attachedAllTypes||c.caseSolved&&support(c).caseCreature?.type===t||(c.tempSubtypes||[]).includes(t)||(c.permSubtypes||[]).includes(t)||(c.attachedSubtypes||[]).includes(t)||(c.animation?.replaceType?c.animation.type===t:c.animation?.all||c.animation?.type===t||(c.amassTypes||[]).includes(t)||has(c,'changeling')||c.isChosen&&c.chosenType===t||new RegExp('\\b'+t+'\\b').test((c.attachmentForm?.typeLine||String(c.type_line||'').split(' // ')[0]).split('—')[1]||''));
+ const subtype=(c,t)=>c.basicAs&&/^(?:Plains|Island|Swamp|Mountain|Forest)$/.test(t)?c.basicAs===t:subtypeRaw(c,t),subtypeRaw=(c,t)=>c.attachedAllTypes||c.everyBasic&&/^(?:Plains|Island|Swamp|Mountain|Forest)$/.test(t)||c.caseSolved&&support(c).caseCreature?.type===t||(c.tempSubtypes||[]).includes(t)||(c.permSubtypes||[]).includes(t)||(c.attachedSubtypes||[]).includes(t)||(c.animation?.replaceType?c.animation.type===t:c.animation?.all||c.animation?.type===t||(c.amassTypes||[]).includes(t)||has(c,'changeling')||c.isChosen&&c.chosenType===t||new RegExp('\\b'+t+'\\b').test((c.attachmentForm?.typeLine||String(c.type_line||'').split(' // ')[0]).split('—')[1]||''));
  // Lords and anthems, recomputed whenever the battlefield is checked: sp/sq/skw on each creature.
  function simpleCountSpec(t){let m;const types=w=>{const k=String(w).toLowerCase().replace(/\bcards?\b/,'').trim();if(!k)return {types:[],any:false};
    const any=/ and | or /.test(k);const parts=k.split(/ and | or |, | /).filter(Boolean).map(x=>x.replace(/ies$/,'y').replace(/(?<=[a-z]{3})s$/,''));
@@ -8735,6 +8741,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const own=[...new Set(x.field.filter(isLand).flatMap(l=>support(l).orchard?[]:manaColors(l)))].filter(k=>k!=='*'&&k!=='*color'),legendOf=cp=>[...new Set(x.field.filter(f=>/\bLegendary\b/.test(f.type_line||'')&&(!cp||isCreature(f)||/\bPlaneswalker\b/.test(f.type_line||''))).flatMap(f=>f.colors||[]))];
    for(const f of x.field){const o=support(f).orchard;if(o)f.oppCols=[...new Set([...(support(f).fixed||[]),...(o==='own'?own:o==='legend'?legendOf(false):o==='legendCP'?legendOf(true):o==='exiledWith'?s.players.flatMap(y=>y.exile.filter(e=>e.exiledWithSource?.id===f.id&&e.exiledWithSource.entry===f.entrySerial).flatMap(e=>e.colors||[])):cols)])];}});
   const field=s.players.flatMap(x=>x.field);
+  for(const x of s.players){const every=hooksOf(x,'landsEveryBasic').length>0;for(const l of x.field)if(every&&isLand(l))l.everyBasic=true;else delete l.everyBasic;}
   // Mana Auras on lands: the land makes one more unit of mana (Wild Growth, Utopia Sprawl).
   for(const l of field)delete l.auraColor;
   for(const x of s.players)for(const a of x.field)if(support(a).landChosenColor&&a.attachedTo&&a.chosenColor){const l=field.find(c=>c.id===a.attachedTo);if(l)l.auraColor=a.chosenColor;}
@@ -8747,7 +8754,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const bonus=player.field.filter(c=>{const cond=support(c).conditionalLand;return cond&&meetsCondition(s,p,c,cond);}).length;
    if(bonus)player.conditionalLandBonus=bonus;else delete player.conditionalLandBonus;
   }
-  for(const c of field){delete c.roleBase;delete c.fieldBase;delete c.opponentToughness;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;delete c.attachedAllTypes;delete c.walkerGrants;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;c.abilitiesLost=false;}
+  for(const c of field){delete c.basicAs;delete c.roleBase;delete c.fieldBase;delete c.opponentToughness;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;delete c.attachedAllTypes;delete c.walkerGrants;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;c.abilitiesLost=false;}
   attachmentForms(s,field);
   for(const c of field)delete c.auraPrevent;
   for(const a of field){const ap=a.attachedTo&&support(a).auraPrevent;if(ap){const h=field.find(c=>c.id===a.attachedTo);if(h)(h.auraPrevent||=[]).push(ap);}}
@@ -8790,7 +8797,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const bonus=a.attachedTo&&support(a).offTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
-  for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));if(b.proChosen&&a.chosenColor)h.skw.push('pro:'+a.chosenColor);if(b.condBonus)for(const cb of b.condBonus)if(meetsCondition(s,s.players.indexOf(x),a,cb.cond)){h.sp+=cb.p;h.sq+=cb.q;h.skw.push(...cb.kw);}}}
+  for(const x of s.players)for(const a of x.field){const b=a.attachedTo&&support(a).bonus,h=b&&onField(s,a.attachedTo);if(h){h.sp+=b.p;h.sq+=b.q;h.skw.push(...b.kw);if(b.types?.length)(h.attachedSubtypes||=[]).push(...b.types);if(b.allTypes)h.attachedAllTypes=true;if(b.per){const n=countOf(s,x,b.per.spec,a);h.sp+=b.per.n[0]*n;h.sq+=b.per.n[1]*n;}if(b.lose)h.lostKw=[...(h.lostKw||[]),...b.lose];if(b.loseAll)h.abilitiesLost=true;if(b.legKw&&/\bLegendary\b/.test(h.type_line||''))h.skw.push(...b.legKw);if(b.proOut)h.skw.push(...ANY_COLOR.filter(k=>!(a.cmdColors||[]).includes(k)).map(k=>'pro:'+k));if(b.proChosen&&a.chosenColor)h.skw.push('pro:'+a.chosenColor);if(b.landType&&isLand(h))h.basicAs=b.landType;if(b.condBonus)for(const cb of b.condBonus)if(meetsCondition(s,s.players.indexOf(x),a,cb.cond)){h.sp+=cb.p;h.sq+=cb.q;h.skw.push(...cb.kw);}}}
   for(const x of s.players){
    const limits=x.field.flatMap(c=>support(c).singleBlockerGrants||[]);
    if(limits.length)for(const c of x.field)if(isCreature(c)&&limits.some(spec=>matchesPermanent(s,c,spec)))c.skw.push('one-blocker');
@@ -15739,7 +15746,8 @@ s.thatPlayer=dp;if(s.result)break;
    }
   return limits;
  }
- const canUntapAtStep=(s,c)=>c.tapped&&!c.frozen&&!has(c,'no-untap')&&!has(c,'cant-untap')&&!untapLocked(s,c,true);
+ const typeNoUntap=(s,c)=>s.players.some(y=>!y.eliminated&&hooksOf(y,'typeNoUntap').some(({h})=>subtype(c,h.type)));
+ const canUntapAtStep=(s,c)=>c.tapped&&!c.frozen&&!has(c,'no-untap')&&!typeNoUntap(s,c)&&!has(c,'cant-untap')&&!untapLocked(s,c,true);
  function validUntapSelection(s,player,limits,keep){
   const eligible=player.field.filter(c=>canUntapAtStep(s,c)),untapping=eligible.filter(c=>!keep.has(c.id)),
    landCount=untapping.filter(isLand).length;
@@ -15791,7 +15799,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const c of s.players[seat].field){
    if(!skip){
     if(c.frozen)c.frozen=false;
-    else if(!keepTapped.has(c.id)&&!has(c,'no-untap'))untapPermanent(s,c,true);
+    else if(!keepTapped.has(c.id)&&!has(c,'no-untap')&&!typeNoUntap(s,c))untapPermanent(s,c,true);
    }
    c.sick=false;
   }
