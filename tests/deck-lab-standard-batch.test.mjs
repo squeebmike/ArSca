@@ -4535,4 +4535,13 @@ for(const delirium of [false,true]){
  const f=put(s,0,forest,'hand');E.land(s,0,f.id);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.life,21);
 }
+// Call Damage Control: choose up to two; return the targeted cards from your graveyard to your hand. (2026-12-23)
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<2;i++)put(s,0,forest);
+ const bear=put(s,0,creature('Old Bear','{2}',2,2,''),'graveyard'),land=put(s,0,forest,'graveyard');
+ const sp=put(s,0,{name:'Call Damage Control',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:'Choose up to two. Return those cards from your graveyard to your hand.\n• Target artifact card.\n• Target creature card.\n• Target enchantment card.\n• Target land card.'},'hand');
+ E.cast(s,0,sp.id,[bear.id,land.id],null,{mode:[1,3]});for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(x.hand.includes(bear));assert.ok(x.hand.includes(land));
+}
 console.log('deck-lab standard batch ok');
