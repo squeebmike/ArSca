@@ -3882,6 +3882,8 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^CARDNAME['’]s power is (\d+) or greater$/i.exec(text))return {kind:'sourcePower',n:Number(m[1])};
   if(/^you(?:['’]ve)? committed a crime this turn$/i.test(text))return {kind:'crime'};
+  // Rampaging Soulrager (2026-12-23).
+  {const ud=/^there are (two|three|four|\d+) or more unlocked doors among Rooms you control$/i.exec(text);if(ud)return {kind:'unlockedDoors',n:num(ud[1])};}
   // Hundred-Battle Veteran (2026-12-23).
   {const ck=/^there are (two|three|four|five|\d+) or more different kinds of counters among creatures you control$/i.exec(text);if(ck)return {kind:'counterKinds',n:num(ck[1])};}
   if(/^it['’]s your first, second, or third turn of the game$/i.test(text))return {kind:'firstTurns',n:3};
@@ -14315,6 +14317,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'attackCount': return x.attackTurn===s.turn&&x.attackCount>=cond.n;
    case 'typedControl': return x.field.filter(c=>(!cond.other||c!==source)&&cond.types.some(t=>t==='legendary creature'?isCreature(c)&&/\bLegendary\b/.test(c.type_line||''):t==='basic land'?isLand(c)&&/\bBasic\b/.test(c.type_line||''):permIs(c,[t]))).length>=cond.n;
    case 'crime': return x.crimeTurn===s.turn;
+   case 'unlockedDoors': return countOf(s,x,{measure:'unlocked-doors'},source)>=cond.n;
    case 'counterKinds': return new Set(x.field.filter(isCreature).flatMap(f=>Object.entries(f.counters||{}).filter(([,v])=>v>0).map(([k])=>k))).size>=cond.n;
    case 'scried': return x.scryTurn===s.turn;
    case 'gravePermanentTypes': return countOf(s,x,{measure:'grave-card-types',own:true,permanentOnly:true},source)>=cond.n;

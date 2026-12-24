@@ -4675,4 +4675,12 @@ for(const delirium of [false,true]){
  E.cast(s,0,d2.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.life,23);
 }
+// Rampaging Soulrager: +3/+0 with two or more unlocked doors among your Rooms. (2026-12-23)
+{
+ const s=table();
+ const sr=put(s,0,creature('Rampaging Soulrager','{2}{R}',1,4,'CARDNAME gets +3/+0 as long as there are two or more unlocked doors among Rooms you control.','Creature — Spirit'));
+ const room=put(s,0,{name:'Hall // Attic',layout:'split',type_line:'Enchantment — Room // Enchantment — Room',mana_cost:'{1} // {1}',oracle_text:'',card_faces:[{name:'Hall',type_line:'Enchantment — Room',mana_cost:'{1}',oracle_text:'When you unlock this door, you gain 1 life.'},{name:'Attic',type_line:'Enchantment — Room',mana_cost:'{1}',oracle_text:'When you unlock this door, you gain 1 life.'}]});
+ room.roomDoors=1;E.check(s);assert.equal(E.pw(sr),1);
+ room.roomDoors=3;E.check(s);assert.equal(E.pw(sr),4);
+}
 console.log('deck-lab standard batch ok');
