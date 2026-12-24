@@ -1417,6 +1417,9 @@ export function createDeckLabServerEngine(){
   }
   if(/^untap all tokens you control$/i.test(t))return {e:{t:'mass',how:'untap',ts:['permanent'],spec:{owner:'own',parts:[{type:'token'}]}}};
   if(/^investigate$/i.test(t))return {e:{t:'artifactTokens',n:1,kind:'Clue'}};
+  if(/^the Ring tempts you$/i.test(t))return {e:{t:'ringTempt'}};// 2026-12-24
+  // INCUBATE N (2026-12-24): an Incubator artifact token with N +1/+1 counters; {2} transforms it into a 0/0 Phyrexian artifact creature.
+  if(m=/^incubate (\d+|X)( twice)?$/i.exec(t))return {e:{t:'incubate',n:m[1]==='X'?XMARK:Number(m[1]),times:m[2]?2:1}};
   if(/^transform CARDNAME$/i.test(t))return {e:{t:'transform'}};
   if(m=/^remove (?:(up to )?(a|one|two|three|four|five|\d+)|(all|any number of)) (?:([+-]1\/[+-]1|[a-z][a-z -]*?) )?counters? from (CARDNAME|it|him|her|(?:up to one )?(?:another )?target .+)$/i.exec(t)){
    const recipient=m[5],self=recipient==='CARDNAME',ref=/^(?:it|him|her)$/i.test(recipient),optional=/^up to one /i.test(recipient);
@@ -1718,7 +1721,7 @@ export function createDeckLabServerEngine(){
  function sentenceRules(text){
   const direct=effect(text)||effect(text.replace(/^Then\s+/i,''));
   if(direct)return [direct];
-  const separator=/(, then |, and | and |, )(?=(?:get|gain|lose|discard|draw|create|put|scry|surveil|mill|return|exile|destroy|tap|untap|amass|investigate|proliferate|populate|goad|you|target|each|CARDNAME)\b)(?=(?:[^"]*"[^"]*")*[^"]*$)/gi;
+  const separator=/(, then |, and | and |, )(?=(?:get|gain|lose|discard|draw|create|put|scry|surveil|mill|return|exile|destroy|tap|untap|amass|investigate|incubate|proliferate|populate|goad|you|target|each|CARDNAME)\b)(?=(?:[^"]*"[^"]*")*[^"]*$)/gi;
   for(const match of text.matchAll(separator)){
    const before=effect(text.slice(0,match.index).replace(/^Then\s+/i,''));
    if(!before||before.e.choose)continue;
@@ -5402,7 +5405,7 @@ export function createDeckLabServerEngine(){
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
-    k==='Madness'&&p.madness||k==='Populate'&&JSON.stringify(p).includes('"t":"populate"')||k==='Clash'&&(!!p.clashHook||JSON.stringify(p).includes('"t":"clash"'))||k==='Multikicker'&&p.multikicker||k==='Haunt'&&p.hauntKw&&p.haunt||k==='Bloodthirst'&&p.bloodthirstX||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
+    k==='Madness'&&p.madness||k==='Populate'&&JSON.stringify(p).includes('"t":"populate"')||k==='Clash'&&(!!p.clashHook||JSON.stringify(p).includes('"t":"clash"'))||k==='Incubate'&&JSON.stringify(p).includes('"t":"incubate"')||k==='The Ring Tempts You'&&(!!p.ringHook||JSON.stringify(p).includes('"t":"ringTempt"'))||k==='Multikicker'&&p.multikicker||k==='Haunt'&&p.hauntKw&&p.haunt||k==='Bloodthirst'&&p.bloodthirstX||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
     k==='Retrace'&&p.retrace||(k==='Jump-start'||k==='Jump')&&p.jumpstart||k==='Escape'&&p.escape||
     k==='Foretell'&&p.foretell||k==='Fabricate'&&p.fabricate!=null||k==='Boast'&&p.abilities?.some(a=>a.boast)||
     k==='Backup'&&p.backup||k==='Modular'&&p.modular!=null||
@@ -5897,7 +5900,7 @@ export function createDeckLabServerEngine(){
     extra.flexPay={action:'mana',cost:mm[2],need:mm[1],label:'Pay '+mm[2]};return false;
    }
    if(/^If you control a commander, you may cast CARDNAME without paying its mana cost\.$/.test(l)){extra.freeCmd=true;return false;}
-   if(/^CARDNAME can be your commander\.$/.test(l)||/^A deck can have any number of cards named CARDNAME\.$/.test(l))return false;
+   if(/^CARDNAME can be your commander\.$/.test(l)||/^A deck can have (?:any number of|up to \w+) cards named CARDNAME\.$/.test(l))return false;
    if(mm=/^Partner with (.+)$/.exec(l)){
     extra.partnerSearches=[...(extra.partnerSearches||[]),mm[1]];
     return false;
@@ -6410,6 +6413,7 @@ export function createDeckLabServerEngine(){
    if(/^Haunt$/.test(l)){extra.hauntKw=true;return false;}
    // EXERT as it attacks (2026-12-24): it won't untap next untap step; "when you do" is a reflexive trigger.
    if(/^You may exert CARDNAME as (?:it|he|she|they) attacks?\.$/.test(l)){extra.exertAttack={text:'Exert '+name,effects:[]};return false;}
+   if(mm=/^Whenever the Ring tempts you, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)&&!/Ring-bearer|if you chose/i.test(mm[1])){extra.ringHook={...r,text:l.replace(/CARDNAME/g,name)};return false;}return true;}
    if(mm=/^Whenever you clash(?: and win)?, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)&&!/If you won/.test(mm[1])){extra.clashHook={...r,win:/and win/.test(l),text:l.replace(/CARDNAME/g,name)};return false;}return true;}
    if(mm=/^Whenever you exert a creature, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&!Array.isArray(r.target)){extra.exertHook={...r,text:l.replace(/CARDNAME/g,name)};return false;}return true;}
    if(mm=/^You may exert CARDNAME as (?:it|he|she|they) attacks?\. When you do, (.+)$/.exec(l)){
@@ -7264,7 +7268,7 @@ export function createDeckLabServerEngine(){
     if(m=/^CARDNAME can['’]t be blocked by (white|blue|black|red|green) creatures\.$/.exec(line)){kw.push('evade:'+COLOR_OF[m[1]]);continue;}
     // Species 8472 (2026-12-23).
     if(/^CARDNAME can['’]t be the target of abilities from artifact sources your opponents control\.$/.test(line)){kw.push('hexproof-artifact-abilities');continue;}
-    if(/^CARDNAME can be your commander\.$/.test(line)||/^A deck can have any number of cards named CARDNAME\.$/.test(line))continue;
+    if(/^CARDNAME can be your commander\.$/.test(line)||/^A deck can have (?:any number of|up to \w+) cards named CARDNAME\.$/.test(line))continue;
     if(/^CARDNAME can block only creatures with flying\.$/.test(line)){kw.push('blocks-fliers');continue;}
     // Signal Pest, Spire Tracer, Orchard Spirit (2026-12-24).
     if(/^CARDNAME can['’]t be blocked except by creatures with flying or reach\.$/.test(line)){kw.push('evade-flyreach');continue;}
@@ -7827,7 +7831,7 @@ export function createDeckLabServerEngine(){
    if(level)return {...level.profile,station:p.station,stationCreature:p.station.creatureAt!=null&&n>=p.station.creatureAt};
   }
   return p;}
- const has=(c,k)=>!(c.lostKw||[]).includes(k)&&(c.suspected&&(k==='menace'||k==='cant-block')||k==='haste'&&(c.unearthed||c.dashHaste||c.spentHaste||c.suspendHaste||c.riotHaste||c.reanimatedHaste)||support(c).kw?.includes(k)||(c.kickGranted||[]).includes(k)||(c.tempKw||[]).includes(k)||(c.skw||[]).includes(k)||(c.grantedKw||[]).includes(k)||c.animation?.kw.includes(k)||COUNTER_KW.has(k)&&(c.counters?.[k]||0)>0);
+ const has=(c,k)=>!(c.lostKw||[]).includes(k)&&(k==='skulk'&&c.ringBearer!=null&&c.ringBearer===(c.entrySerial??0)||c.suspected&&(k==='menace'||k==='cant-block')||k==='haste'&&(c.unearthed||c.dashHaste||c.spentHaste||c.suspendHaste||c.riotHaste||c.reanimatedHaste)||support(c).kw?.includes(k)||(c.kickGranted||[]).includes(k)||(c.tempKw||[]).includes(k)||(c.skw||[]).includes(k)||(c.grantedKw||[]).includes(k)||c.animation?.kw.includes(k)||COUNTER_KW.has(k)&&(c.counters?.[k]||0)>0);
  const kwN=(c,k)=>{const n=[...(support(c).kw||[]),...(c.tempKw||[]),...(c.skw||[])].filter(x=>x.startsWith(k+':')).map(x=>Number(x.split(':')[1])||0);return Math.max(0,...n);};
  const backupTriggers=(c,on)=>[...(c?.backupGrants||[]),...(c?.attachmentGrants||[])].flatMap(g=>g.triggers.filter(r=>r.on.startsWith(on)).map(r=>
   r.effects.some(e=>e.t==='offer'&&e.attachment)?{...r,effects:r.effects.map(e=>e.t==='offer'&&e.attachment?
@@ -11925,6 +11929,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='ringBearer'){setRingBearer(s,p,onField(s,id));if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='exertChoice'){const me=onField(s,L.choice.id);if(id==='exert'&&me&&me.entrySerial===L.choice.entry)exertNow(s,p,me);if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='recover'){const x=s.players[p],card=x.graveyard.find(c=>c.id===L.choice.id&&c.graveEntry===L.choice.graveEntry);
    if(card){const pay=id==='pay'&&payment(x,L.choice.cost);if(id==='pay'&&!pay)throw Error('Not enough mana for '+L.choice.cost+'.');
@@ -12908,6 +12913,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      apply(s,p,source,[...win,...list.slice(i+1)],allTargets);return;}
     continue;
    }
+   if(e.t==='ringTempt'){// THE RING TEMPTS YOU (2026-12-24): level up to 4, then choose a Ring-bearer.
+    const x=s.players[p];x.ring=Math.min(4,(x.ring||0)+1);log(s,'The Ring tempts '+(p?who(s,p):'you')+' (level '+x.ring+').');
+    const cands=x.field.filter(isCreature);
+    if(cands.length>1&&!s.rulesOnly&&!(s.mode==='bot'&&p===1)){
+     const choices=cands.map(c=>({id:c.id,label:c.name+' ('+pw(c)+'/'+tg(c)+')'}));
+     s.pending={kind:'look',mode:'effectChoice',controller:p,name:'Choose your Ring-bearer',ids:choices.map(c=>c.id),choices,choice:{t:'ringBearer'},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+    const cur=cands.find(c=>c.ringBearer!=null&&c.ringBearer===(c.entrySerial??0));
+    setRingBearer(s,p,cur||cands.sort((a,b)=>pw(b)-pw(a))[0]);continue;}
    if(e.t==='spellReturnHand'){source.returnToHandOnResolve=true;continue;}
    if(e.t==='exertChoice'){const me=onField(s,source.id);if(!me||me.entrySerial!==e.entry)continue;
     const choices=[{id:'exert',label:'Exert '+me.name},{id:'decline',label:'Don’t exert'}];
@@ -13990,6 +14003,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='artifactTokens'){const n=e.n*tokenMult(s.players[p].field,false);const tokens=Array.from({length:n},()=>({...makeArtifactToken(s,p,e.kind),tapped:!!e.tapped,...(e.sacNextOwnEnd?{sacOwnTurn:(s.players[p].turnsTaken||0)+1}:{})}));if(n){for(const {h} of hooksOf(s.players[p],'artifactTokenMap'))for(let k=0;k<h.n;k++)tokens.push(makeArtifactToken(s,p,'Map'));}s.players[p].field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+n+' '+e.kind+' token'+(n>1?'s':'')+(tokens.length>n?' and '+(tokens.length-n)+' Map token'+(tokens.length-n>1?'s':''):'')+'.');continue;}
+   if(e.t==='incubate'){const n=e.n===XMARK?Number(source.xPaid??source.x??0):e.n;
+    for(let k=0;k<e.times*tokenMult(s.players[p].field,false);k++){const tok={...makeArtifactToken(s,p,'Clue'),name:'Incubator',type_line:'Token Artifact — Incubator',oracle_text:'',layout:'transform',face:0,
+     card_faces:[{name:'Incubator',type_line:'Token Artifact — Incubator',oracle_text:'{2}: Transform this artifact.',mana_cost:''},{name:'Phyrexian Token',type_line:'Token Artifact Creature — Phyrexian',oracle_text:'',power:'0',toughness:'0',mana_cost:''}]};
+     putCounters(tok,{'+1/+1':n});s.players[p].field.push(tok);enterGroup(s,p,[tok]);}
+    log(s,(p?who(s,p)+' incubates ':'You incubate ')+n+(e.times>1?' twice':'')+'.');continue;}
    if(e.t==='transform'){const me=onField(s,source.id);if(me&&me.card_faces?.length===2)flip(s,me,me.face?0:1);continue;}
    if(e.t==='tapChosen'){
     const batch=new Set();
@@ -16114,6 +16132,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(combat&&n>0&&typeof dst!=='number'&&!isWalker(dst)&&has(src,'basilisk-hit'))(s.departures||=[]).push({p:owner,turn:s.turn,id:dst.id,entry:dst.entrySerial,zone:'destroy',endCombat:true});
  if(typeof dst!=='number'&&!isWalker(dst)&&has(src,'wither')&&!has(src,'infect')){dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(has(src,'infect')){if(typeof dst==='number'){s.players[dst].poison=(s.players[dst].poison||0)+n;}else if(isWalker(dst))dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};else dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(typeof dst==='number'&&kwN(src,'renown')&&!src.renowned){src.renowned=true;addCounters(s,src,{'+1/+1':kwN(src,'renown')});log(s,src.name+' becomes renowned.');}if(typeof dst==='number'){loseLife(s,s.players[dst],n);if(kwN(src,'toxic'))s.players[dst].poison=(s.players[dst].poison||0)+kwN(src,'toxic');}else if(isWalker(dst)){dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};}else{dst.damage+=n;if(has(src,'deathtouch'))dst.deathtouched=true;}if(has(src,'lifelink'))gainLife(s,owner,n);return n;}
  function combatDamage(s,first){if(s.fog===s.turn&&!noPrevent(s)&&!s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable)))return;s.damageEvent=(s.damageEvent||0)+1;s.combatHits=[];combatDamageInner(s,first);const hits=s.combatHits;s.combatHits=[];
+  for(const [o,id] of hits){const c=onField(s,id);if(ringLevel(s,o,c)>=4)queueRulesTrigger(s,o,c,{text:'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.',effects:[{t:'drain',n:3}]});}
   const monarch=s.players.findIndex(x=>x.monarch);
   if(monarch>=0)for(const [o,,dp] of hits)if(dp===monarch&&o!==monarch)queueRulesTrigger(s,monarch,{id:'monarch',name:'The monarch'},
    {text:who(s,o)+' becomes the monarch.',effects:[{t:'becomeMonarch',seat:o}]});
@@ -16348,7 +16367,9 @@ s.thatPlayer=dp;if(s.result)break;
    else{combatDamage(s,false);s.phase='end-combat';log(s,'Combat damage dealt.');}
   }else if(s.phase==='first-strike-priority'){
    combatDamage(s,false);s.phase='end-combat';log(s,'Combat damage dealt.');
-  }else if(s.phase==='end-combat'){delete s.firstStrikers;advancePhase(s,'main2');statics(s);}
+  }else if(s.phase==='end-combat'){delete s.firstStrikers;
+   for(const y of s.players)for(const f of y.field.filter(f=>f.ringDoom===s.turn)){delete f.ringDoom;sacrificePermanent(s,f);log(s,f.name+' is sacrificed (the Ring).');}
+   advancePhase(s,'main2');statics(s);}
   else if(s.phase==='main2')advancePhase(s,'end');
   else if(s.phase==='end'||s.phase==='cleanup-priority'){
    if(p.hand.length>maxHandSize(p)&&!p.noHandLimit&&p.noHandLimitTurn!==s.turn&&!p.field.some(c=>has(c,'no-max-hand'))){s.phase='discard';return;}
@@ -16618,6 +16639,10 @@ s.thatPlayer=dp;if(s.result)break;
   return [...x.graveyard.filter(matches),...x.field.filter(f=>f!==c&&matches(f))];
  }
  const activationAllowed=(c,mana=false)=>!has(c,'cant-activate')&&(mana||!has(c,'cant-activate-nonmana'));
+ function setRingBearer(s,p,c){const x=s.players[p];for(const f of x.field)if(f!==c)delete f.ringBearer;
+  if(c&&x.field.includes(c)){c.ringBearer=c.entrySerial??0;log(s,c.name+' is '+(p?who(s,p)+'’s':'your')+' Ring-bearer.');}
+  for(const f of x.field){const h=support(f).ringHook;if(h)queueRulesTrigger(s,p,f,h);}}
+ const ringLevel=(s,p,c)=>c&&c.ringBearer!=null&&c.ringBearer===(c.entrySerial??0)?s.players[p]?.ring||0:0;
  function exertNow(s,p,c){c.frozen=true;c.exertedTurn=s.turn;log(s,(p?who(s,p)+' exerts ':'You exert ')+c.name+'.');const r=support(c).exertAttack;if(r?.effects.length)queueRulesTrigger(s,p,c,r);
   for(const f of s.players[p].field){const h=support(f).exertHook;if(h)queueRulesTrigger(s,p,f,h);}}
  function canActivate(s,p,c,i){const a=support(c).abilities?.[i],x=s.players[p];if(a?.byHand&&strictRules(s))return false;if(!activationAllowed(c,isManaAbility(a))||activationLocked(s,p,c))return false;if(!isManaAbility(a)&&splitSecondOnStack(s))return false;if(!a||s.result||s.pending||s.priority!==p||['opening','attack','block','discard'].includes(s.phase)||!x[a.zone||'field'].includes(c)||a.cond&&!meetsCondition(s,p,c,a.cond))return false;if(a.timing){const phase=s.phase;
@@ -16886,6 +16911,7 @@ s.thatPlayer=dp;if(s.result)break;
     const f=pick&&field.find(f=>f.id===pick);if(!f)continue;if(!idle(f))throw Error(f.name+' cannot be enlisted.');
     used.add(f.id);f.tapped=true;log(s,c.name+' enlists '+f.name+'.');
     queueRulesTrigger(s,p,c,{text:'Enlist',effects:[{t:'pumpOne',id,entry:c.entrySerial,p:pw(f),q:0,kw:[]}]});}}
+  for(const id of ids){const c=onField(s,id);if(ringLevel(s,p,c)>=2)queueRulesTrigger(s,p,c,{text:'Whenever your Ring-bearer attacks, draw a card, then discard a card.',effects:[{t:'draw',n:1},{t:'discard',n:1,who:'self'}]});}
   for(const id of ids){const c=onField(s,id);if(!c||!support(c).exertAttack)continue;// Exert (2026-12-24)
    const pick=at?.exert;
    if(s.rulesOnly||s.mode==='bot'&&p===1||Array.isArray(pick)&&pick.includes(id))exertNow(s,p,c);
@@ -17045,6 +17071,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const [a,bs] of Object.entries(s.blocks)){
    const at=onField(s,a),defender=s.defOf?.[a]??p;
    if(at){
+    if(ringLevel(s,s.active,at)>=3)for(const id of bs){const b=onField(s,id);if(b){b.ringDoom=s.turn;log(s,b.name+' will be sacrificed at end of combat (the Ring).');}}
     for(const {on,r} of support(at).modalHooks||[])if(on==='blocked')queueRulesTrigger(s,s.active,at,{...r,thatPlayer:defender});
     for(const n of support(at).rampage||[])queueRulesTrigger(s,s.active,at,{text:'Rampage '+n,effects:[{t:'rampage',n,entry:at.entrySerial}]});
     for(const h of support(at).hooks||[])if(h.on==='blockEvent'&&h.blocked)queueRulesTrigger(s,s.active,at,h.r);
