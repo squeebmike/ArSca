@@ -4915,4 +4915,13 @@ for(const glimmer of [true,false]){
  for(let k=0;k<20&&!(s.phase==='main2'&&!s.stack.length&&!s.pending);k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
  assert.equal(s.players[1].life,17);assert.equal(x.life,life+2);assert.ok(!ninja.tapped);
 }
+// Eriette of the Charmed Apple: creatures enchanted by your Auras can't attack you; end step drain per Aura. (2026-12-23)
+{
+ const s=table();
+ put(s,0,creature('Eriette of the Charmed Apple','{1}{W}{B}',2,4,"Each creature that's enchanted by an Aura you control can't attack you or planeswalkers you control.\nAt the beginning of your end step, each opponent loses X life and you gain X life, where X is the number of Auras you control.",'Legendary Creature — Human Warlock'));
+ const ogre=put(s,1,creature('Ogre','{2}{R}',3,3,''));const bear=put(s,1,creature('Bear','{1}{G}',2,2,''));
+ put(s,0,{name:'Charm',type_line:'Enchantment — Aura',mana_cost:'{W}',oracle_text:'Enchant creature'},'field',{attachedTo:ogre.id});
+ E.check(s);s.active=1;s.priority=1;s.phase='attack';
+ assert.throws(()=>E.attack(s,1,[ogre.id]),/Invalid attacker/);E.attack(s,1,[bear.id]);
+}
 console.log('deck-lab standard batch ok');
