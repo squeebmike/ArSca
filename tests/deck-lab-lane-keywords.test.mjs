@@ -656,4 +656,30 @@ for(const pay of [true,false]){
 }
 }
 
+// Explore twice, explore watchers with a target, investigate N times.
+{
+ const jade={...creature('Jadelight Ranger','{0}',2,1,'When this creature enters, it explores, then it explores again.','Creature — Merfolk Scout'),keywords:['Explore']};
+ const chupa={...creature('Lurking Chupacabra','{3}{B}',2,3,'Whenever a creature you control explores, target creature an opponent controls gets -2/-2 until end of turn.','Creature — Beast Horror')};
+ const carn={...creature('Carnage Interpreter','{0}',5,5,'Menace\nWhen this creature enters, discard your hand, then investigate four times.','Creature — Human Detective'),keywords:['Menace','Investigate']};
+ auto(jade);auto(carn);auto(chupa);
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,chupa);const ogre=put(s,1,creature('Ogre','{3}',3,4));
+ x.library.unshift(E.clone(creature('Big','{5}',5,5)),E.clone(creature('Big2','{5}',5,5)));
+ const j=put(s,0,jade,'hand');E.cast(s,0,j.id);let g=0;
+ while((s.stack.length||s.pending)&&g++<20){if(s.pending){const P=s.pending;if(P.mode==='target'||P.kind==='target')E.targetDone(s,0,ogre.id);else E.lookDone(s,0,P.ids?.slice(0,0)||[]);}else both(s);}
+ assert.equal(j.counters?.['+1/+1'],2);assert.ok(!y.field.includes(ogre),'two -2/-2 triggers kill the 3/4');
+ const c=put(s,0,carn,'hand');x.hand.push(E.clone(forest));E.cast(s,0,c.id);while(s.stack.length)both(s);
+ assert.equal(x.field.filter(f=>f.name==='Clue').length,4);
+}
+
+// Granted afflict (Lazotep Sliver) and amass Slivers.
+{
+ const laz={...creature('Lazotep Sliver','{2}{B}',2,2,'Sliver creatures you control have afflict 2. (Whenever a Sliver you control becomes blocked, defending player loses 2 life.)\nWhenever a nontoken Sliver you control dies, amass Slivers 2.','Creature — Zombie Sliver')};
+ auto(laz);
+ const s=table(),x=s.players[0],y=s.players[1];const l=put(s,0,laz),o=put(s,0,creature('Other Sliver','{1}',1,1,'','Creature — Sliver'));
+ const wall=put(s,1,creature('Wall','{1}',0,6));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[o.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[o.id]:[wall.id]});while(s.phase!=='main2'&&!s.result)both(s);
+ assert.equal(y.life,18,'afflict 2 from the lord');
+}
+
 console.log('deck-lab lane keywords ok');
