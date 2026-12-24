@@ -6046,6 +6046,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    if(/^You control enchanted (?:creature|artifact|land|enchantment|permanent|Equipment|planeswalker)\.$/.test(l)&&/\bAura\b/.test(type)){extra.controlsAttached=true;return false;}
    if(l==='Phasing'){extra.phasing=true;return false;}
+   if(mm=/^Devour (artifact|Food) (\d+)$/.exec(l)){extra.arrivalChoices=[...(extra.arrivalChoices||[]),{kind:'devour',multiplier:Number(mm[2]),what:mm[1]}];return false;}// Caprichrome (2026-12-24)
    if(mm=/^(Riot|Unleash|Devour (\d+))$/i.exec(l)){
     const kind=mm[2]?'devour':mm[1].toLowerCase();
     extra.arrivalChoices=[...(extra.arrivalChoices||[]),{kind,multiplier:Number(mm[2]||0)}];
@@ -6244,6 +6245,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=new RegExp('^Encore '+COST+'$').exec(l)){
     extra.abilities.push({cost:mm[1],zone:'graveyard',exileSelf:true,sorcery:true,target:null,text:l,effects:[{t:'encore'}]});return false;
    }
+   if(mm=/^Unearth[—-]Pay (\w+) \{E\}\.$/.exec(l)){extra.abilities.push({cost:'',energy:num(mm[1]),zone:'graveyard',sorcery:true,target:null,text:l,effects:[{t:'unearth'}]});return false;}// Salvation Colossus (2026-12-24)
    if(mm=new RegExp('^Unearth '+COST+'$').exec(l)){
     extra.abilities.push({cost:mm[1],zone:'graveyard',sorcery:true,target:null,text:l,effects:[{t:'unearth'}]});return false;
    }
@@ -6294,6 +6296,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     extra.behold=true;extra.beholdFlash=true;return false;
    }
    if(mm=new RegExp('^Entwine '+COST+'$').exec(l)){extra.entwine=mm[1];return false;}
+   if(mm=/^Entwine[—-]Sacrifice (two|three) lands\.$/.exec(l)){extra.entwine='{0}';extra.entwineLands=num(mm[1]);return false;}// Solar Tide (2026-12-24)
    if(mm=new RegExp('^Recover '+COST+'$').exec(l)){extra.recover=mm[1];return false;}
    if(mm=/^Ripple (\d+)$/.exec(l)){extra.ripple=Number(mm[1]);return false;}
    if(mm=new RegExp('^Splice onto (Arcane|instant or sorcery) '+COST+'$').exec(l)){extra.splice={onto:mm[1],cost:mm[2]};return false;}// 2026-12-24
@@ -10451,8 +10454,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const escalateDiscards=prof.escalateDiscard?Math.max(0,modeList(opts?.mode).length-1):0;
   const escalatePicks=escalateDiscards?(opts.escalatePick?x.hand.filter(h=>opts.escalatePick.includes(h.id)&&h!==c):x.hand.filter(h=>h!==c&&!buybackPicks.includes(h)).sort((a,b)=>Number(isLand(b))-Number(isLand(a))||(a.cmc||0)-(b.cmc||0))).slice(0,escalateDiscards):[];
   if(escalatePicks.length<escalateDiscards)throw Error('Discard a card for each mode beyond the first.');
-  const kickLands=opts?.kicked&&prof.kickLands?x.field.filter(isLand).sort((a,b)=>Number(b.tapped)-Number(a.tapped)).slice(0,prof.kickLands):[];
-  if(opts?.kicked&&prof.kickLands&&kickLands.length<prof.kickLands)throw Error('Kicker needs '+prof.kickLands+' lands to sacrifice.');
+  const landSacN=opts?.kicked&&prof.kickLands?prof.kickLands:prof.entwineLands&&entwineAll(prof,opts?.mode)?prof.entwineLands:0;
+  const kickLands=landSacN?x.field.filter(isLand).sort((a,b)=>Number(b.tapped)-Number(a.tapped)).slice(0,landSacN):[];
+  if(landSacN&&kickLands.length<landSacN)throw Error((prof.kickLands&&opts?.kicked?'Kicker':'Entwine')+' needs '+landSacN+' lands to sacrifice.');
   if(buybackCost&&(buybackCost.life?x.life<buybackCost.life:buybackPicks.length<(buybackCost.n||buybackCost.discard)))throw Error('You can’t pay the buyback cost.');
   const needsSac=opts?.kicked&&['bargain','sacrifice'].includes(prof.optCost);
   const choices=needsSac?kickerChoices(s,p,c):[],chosenId=opts?.kickSac||opts?.bargain;
@@ -10546,7 +10550,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(evidence)exileEvidence(s,p,evidence);
   if(blightVictim)addCounters(s,blightVictim,{'-1/-1':prof.blightN});
   if(escalatePicks.length)doDiscard(s,p,escalatePicks.map(h=>h.id));
-  for(const f of kickLands){sacrificePermanent(s,f);log(s,f.name+' is sacrificed (kicker).');}
+  for(const f of kickLands){sacrificePermanent(s,f);log(s,f.name+' is sacrificed ('+(opts?.kicked&&prof.kickLands?'kicker':'entwine')+').');}
   if(buybackCost){if(buybackCost.life){loseLife(s,x,buybackCost.life);log(s,(p?who(s,p)+' pays ':'You pay ')+buybackCost.life+' life (buyback).');}
    else if(buybackCost.sac)for(const f of buybackPicks){sacrificePermanent(s,f);log(s,f.name+' is sacrificed (buyback).');}
    else doDiscard(s,p,buybackPicks.map(h=>h.id));}
@@ -15110,6 +15114,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function defaultArrivalDecision(s,p,c,option){
   const bot=s.mode==='bot'&&p===1,x=s.players[p];
+  if(option.kind==='devour'&&option.what)return [];
   if(option.kind==='devour')return bot?x.field.filter(f=>f!==c&&f.token&&isCreature(f)&&pw(f)<=1).slice(0,2).map(f=>f.id):[];
   if(option.kind==='riot')return bot&&s.active===p&&s.phase==='main1'&&!has(c,'haste')&&
    !s.players.some((y,i)=>i!==p&&y.field.some(f=>canBlock(f,c)))?'haste':'counter';
@@ -15121,7 +15126,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   while(item.entryDecisions.length<options.length){
    const option=options[item.entryDecisions.length],devour=option.kind==='devour';
    if(s.mode==='bot'&&p===1){item.entryDecisions.push(defaultArrivalDecision(s,p,c,option));continue;}
-   const choices=devour?x.field.filter(isCreature).map(f=>({id:f.id,label:f.name})):
+   const devourable=f=>option.what==='artifact'?permIs(f,['artifact']):option.what==='Food'?/\bFood\b/.test(sourceTypes(f)):isCreature(f);
+   const choices=devour?x.field.filter(f=>f!==c&&devourable(f)).map(f=>({id:f.id,label:f.name})):
     [{id:'counter',label:'Enter with a +1/+1 counter'},option.kind==='riot'?{id:'haste',label:'Enter with haste'}:{id:'none',label:'Enter without a counter'}];
    if(!choices.length){item.entryDecisions.push([]);continue;}
    s.pending={kind:'look',mode:devour?'devour':'entryChoice',controller:p,card:c.id,name:c.name+' · '+cap(option.kind),
@@ -15136,12 +15142,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(choice==='counter')addCounters(s,c,{'+1/+1':1});
    else if(choice==='haste')c.riotHaste=true;
    else if(option.kind==='devour'&&choice.length){
-    const sacrifice=x.field.filter(f=>f!==c&&choice.includes(f.id)&&isCreature(f)),position=x.field.indexOf(c);
+    const sacrifice=x.field.filter(f=>f!==c&&choice.includes(f.id)&&(option.what==='artifact'?permIs(f,['artifact']):option.what==='Food'?/\bFood\b/.test(sourceTypes(f)):isCreature(f))),position=x.field.indexOf(c);
     if(position>=0)x.field.splice(position,1);
     sacrificeGroup(s,p,sacrifice.map(f=>f.id));
     if(position>=0)x.field.splice(position,0,c);
     c.devoured=(c.devoured||0)+sacrifice.length;addCounters(s,c,{'+1/+1':sacrifice.length*option.multiplier});
-    log(s,c.name+' devours '+sacrifice.length+' creature'+(sacrifice.length===1?'':'s')+'.');
+    log(s,c.name+' devours '+sacrifice.length+' '+(option.what||'creature')+(sacrifice.length===1?'':'s')+'.');
    }
   }
  }
@@ -17130,7 +17136,7 @@ s.thatPlayer=dp;if(s.result)break;
    for(const late of [false,true])for(const c of order){const prof=support(c);
     // Modal: the first mode with a plan. Kicker: kicked when there's mana for it.
     const combos=!prof.modes?[null]:prof.modeCondition||prof.dualModes||prof.escalate&&!prof.escalateDiscard?distinctModeChoices(s,1,c):prof.teamworkModes||prof.blightModes?[0,1,[0,1]]:prof.repeat?repeatModes(s,1,c,prof):(prof.pick||[1,1])[0]===2?prof.modes.flatMap((a,i)=>prof.modes.map((b,j)=>j>i?[i,j]:null)).filter(x=>x&&modesOk(prof,x)):prof.modes.map((m,i)=>(prof.pick||[1,1])[0]===1&&(prof.pick||[1,1])[1]===1?i:[i]);
-    if(prof.entwine)combos.unshift(prof.modes.map((_,i)=>i));
+    if(prof.entwine&&!prof.entwineLands)combos.unshift(prof.modes.map((_,i)=>i));
     const helpers=c.__grave==='harmonize'?[null,...harmonizeChoices(s,1).map(f=>f.id)]:[null];
     const bx=prof.x?Math.max(...helpers.map(harmony=>maxX(s,1,c,null,{grave:c.__grave,harmony}))):0;if(prof.x&&bx<1&&c.plottedTurn==null)continue;
     const canKick=prof.kicker&&prof.optCost!=='sacLands'&&(prof.optCost==='bargain'?bargainChoices(s,1).some(f=>f.token||prof.bargainDiscount):prof.optCost==='teamwork'?!!teamworkPlan(s,1,c):prof.evidenceN?!!evidencePlan(s,1,c,prof.evidenceN):prof.blightN?kickerChoices(s,1,c).some(f=>tg(f)>prof.blightN||f.token||prof.blightFee):prof.optCost!=='sacrifice'||kickerChoices(s,1,c).some(f=>f.token));
