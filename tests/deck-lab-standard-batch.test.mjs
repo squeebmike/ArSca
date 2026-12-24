@@ -6742,4 +6742,18 @@ for(const n of [0,2]){
  for(let k=0;k<8&&!x.hand.includes(kc);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
  assert.ok(x.hand.includes(kc));
 }
+// Standard batch 31 (2026-12-24).
+// Each nonland permanent you control is all colors (Leyline of the Guildpact); legend rule exception for one creature type (Spider-Verse rule).
+{
+ const s=table(),x=s.players[0];const f=put(s,0,forest);
+ put(s,0,{name:'Leyline of the Guildpact',type_line:'Enchantment',mana_cost:'{G/W}{G/U}{B/G}{R/G}',cmc:4,oracle_text:'If this card is in your opening hand, you may begin the game with it on the battlefield.\nEach nonland permanent you control is all colors.\nLands you control are every basic land type in addition to their other types.'});
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));const o=put(s,1,creature('Foe','{1}{B}',2,2));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,o.id);while(s.stack.length)both(s);
+ assert.deepEqual(E.colorsOf?E.colorsOf(b):b.leylineAllColors&&['W','U','B','R','G'],['W','U','B','R','G']);assert.ok(!f.leylineAllColors);
+ const s2=table();const pv=put(s2,0,{name:'Webby',type_line:'Enchantment',mana_cost:'{R}',oracle_text:'The "legend rule" doesn\'t apply to Spiders you control.'});
+ assert.equal(E.support(pv).legendException,'sub:Spider');
+ const sp1=put(s2,0,creature('Spider Hero','{1}{R}',2,2,'','Legendary Creature — Spider Human Hero')),sp2=put(s2,0,creature('Spider Hero','{1}{R}',2,2,'','Legendary Creature — Spider Human Hero'),'hand');
+ put(s2,0,mountain);put(s2,0,mountain);E.cast(s2,0,sp2.id);while(s2.stack.length)both(s2);
+ assert.ok(s2.players[0].field.includes(sp1)&&s2.players[0].field.includes(sp2));
+}
 console.log('deck-lab standard batch ok');
