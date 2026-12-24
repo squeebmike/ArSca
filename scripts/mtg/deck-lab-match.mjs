@@ -4149,6 +4149,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return hook({on:'skipDraw',opponents:m[1].startsWith('Your opponents')});
   if(m=/^(Players|Your opponents|You) can['’]t gain life\.$/.exec(line))
    return hook({on:'lifeGainRestriction',scope:m[1]==='You'?'own':m[1]==='Your opponents'?'opp':null});
+  // Sanctum Lurker (2026-12-23).
+  if(/^Planeswalkers you control aren['’]t put into their owners['’] graveyards for having 0 loyalty\.$/.test(line))return hook({on:'walkersSurviveZero'});
   // Super Intelligence (2026-12-23): upkeep trigger of the enchanted creature's controller.
   if(m=/^At the beginning of the upkeep of enchanted creature['’]s controller, (that player .+)$/.exec(line)){
    const r=eventEffects(m[1]);if(r&&!r.target)return hook({on:'enchantedUpkeep',r:{...r,text:line}});
@@ -8140,7 +8142,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   for(let k=0;k<6;k++){for(const x of s.players)for(const a of x.field.slice()){const h=a.attachedTo&&attachmentHost(s,a.attachedTo);if((a.attachedTo||a.role)&&!(h&&canAttachAura(s,s.players.indexOf(x),a,h))){if(support(a).kind==='aura'||support(a).as==='permanent'&&/\bAura\b/.test(a.type_line||'')){const gone=support(a).exileInstead?' is exiled.':' goes to the graveyard.';leaveField(s,a,'graveyard');log(s,a.name+gone);}else a.attachedTo=null;}}
    for(const x of s.players)for(const c of x.field.slice()){const sg=support(c).saga;if(sg&&(c.counters?.lore||0)>=sg.last&&!s.stack.some(i=>i.card.source===c.id)&&s.pending?.ability?.source!==c.id){sacrificePermanent(s,c);log(s,c.name+' is sacrificed (final chapter).');}}
-   for(const x of s.players)for(const c of x.field.slice())if(isWalker(c)&&(c.counters?.loyalty||0)<=0&&!(s.pending?.choice?.t==='empowerJace'&&s.pending.ids.includes(c.id))){leaveField(s,c,'graveyard');log(s,c.name+' has no loyalty left and goes to the graveyard.');}
+   for(const x of s.players)for(const c of x.field.slice())if(isWalker(c)&&(c.counters?.loyalty||0)<=0&&!hooksOf(x,'walkersSurviveZero').length&&!(s.pending?.choice?.t==='empowerJace'&&s.pending.ids.includes(c.id))){leaveField(s,c,'graveyard');log(s,c.name+' has no loyalty left and goes to the graveyard.');}
    reconcileControl(s);removeOlderRoles(s);statics(s);let died=false;const replacements=graveReplacements(s),graveBatch=startGraveBatch(s);
    if(!s.pending){
     const legends=legendGroups(s);

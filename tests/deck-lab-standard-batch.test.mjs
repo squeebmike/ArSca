@@ -4779,4 +4779,12 @@ for(const delirium of [false,true]){
  });
  assert.ok(E.has(cur,'trample'));
 }
+// Sanctum Lurker: your planeswalkers stay on the battlefield at 0 loyalty. (2026-12-23)
+for(const lurker of [true,false]){
+ const s=table(),x=s.players[0];
+ if(lurker)put(s,0,creature('Sanctum Lurker','{2}{B}',3,2,'Planeswalkers you control aren\'t put into their owners\' graveyards for having 0 loyalty.','Creature — Horror'));
+ const w=put(s,0,{name:'Test Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{3}',loyalty:'1',oracle_text:'−1: You gain 1 life.'},'field',{counters:{loyalty:1}});
+ E.activate(s,0,w.id,0);for(let i=0;i<4&&(s.stack.length||s.pending);i++)both(s);E.check(s);
+ assert.equal(x.life,21);assert.equal(x.field.includes(w),lurker);
+}
 console.log('deck-lab standard batch ok');
