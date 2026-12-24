@@ -4413,4 +4413,16 @@ for(const delirium of [false,true]){
  assert.ok(y.library.includes(a)&&!y.graveyard.includes(a));assert.ok(x.library.includes(b)&&!x.graveyard.includes(b));
  assert.equal(y.library.length,libY+1);assert.equal(x.library.length,libX+1);
 }
+// Fearless Swashbuckler: "Whenever you attack, if a Pirate and a Vehicle attacked this combat, draw three, discard two." (2026-12-23)
+{
+ const run=withVehicle=>{const s=table(),x=s.players[0];
+  for(let i=0;i<8;i++)put(s,0,forest,'library');
+  const fish=put(s,0,creature('Fearless Swashbuckler','{1}{U}{R}',3,3,'Haste\nVehicles you control have haste.\nWhenever you attack, if a Pirate and a Vehicle attacked this combat, draw three cards, then discard two cards.','Creature — Fish Pirate'));
+  const v=put(s,0,creature('Crewed Ship','{2}',3,3,'','Artifact Creature — Vehicle'));
+  s.phase='attack';E.attack(s,0,withVehicle?[fish.id,v.id]:[fish.id]);
+  const hand0=x.hand.length;
+  for(let i=0;i<10&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='look'||s.pending?.mode)E.lookDone(s,0,s.pending.ids.slice(0,2));else both(s);}
+  return x.hand.length-hand0;};
+ assert.equal(run(false),0);assert.equal(run(true),1);
+}
 console.log('deck-lab standard batch ok');

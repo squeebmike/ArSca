@@ -3904,6 +3904,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^you have fewer than (two|three|four|five|six|seven) cards in hand$/i.exec(text))return {kind:'handLimit',n:num(m[1])-1,minimum:false};
   if(/^you sacrificed one or more permanents this turn$/i.test(text))return {kind:'sacrificedThisTurn',type:'permanent'};
   if(/^CARDNAME attacked this combat$/i.test(text))return {kind:'selfAttacked'};
+  // Fearless Swashbuckler (2026-12-23).
+  if(m=/^an? ([A-Z][a-z]+)(?: and an? ([A-Z][a-z]+))? attacked this combat$/.exec(text))return {kind:'attackersInclude',subs:[m[1],m[2]].filter(Boolean)};
   if(/^(?:CARDNAME|it|they) (?:(?:is|are|['’]re|['’]s) not|isn['’]t|aren['’]t) a token$/i.test(text))return {kind:'sourceNotToken'};
   if(/^a creature died under an opponent['’]s control this turn$/i.test(text))return {kind:'oppCreatureDied'};
   if(/^CARDNAME is suspected$/i.test(text))return {kind:'sourceSuspected'};
@@ -4256,6 +4258,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Whenever a creature you control with a \+1\/\+1 counter on it attacks, double the number of \+1\/\+1 counters on it\.$/.test(line))
    return hook({on:'attackWatch',spec:{owner:'own',parts:[{type:'creature'}],counter:{key:'+1/+1',present:true}},
     r:{text:line,effects:[{t:'doubleCreatureCounters',eventSubject:true}]}});
+  if(m=/^Whenever you attack, if (.+? attacked this combat), (.+)$/.exec(line)){
+   const cond=readCondition(m[1]),r=cond&&effects(m[2]);if(r)return hook({on:'attack',cond,r:{...r,text:line}});}
   if(m=/^Whenever you attack, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'attack',r:{...r,text:line}});}
   if(m=/^Whenever a creature you control attacks alone, it gets ([+-]\d+)\/([+-]\d+) and gains (.+?) until end of turn\.$/.exec(line)){
    const kw=kwList(m[3]);if(kw)return hook({on:'attackAlone',p:Number(m[1]),q:Number(m[2]),kw,text:line});
@@ -14181,6 +14185,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'yourMain': return s.active===p&&/^main/.test(s.phase);
    case 'permEnteredCount': return x.permArrivals?.turn===s.turn&&x.permArrivals.types.filter(t=>new RegExp('\\b'+cond.type+'\\b','i').test(t)).length>=cond.n;
    case 'selfAttacked': return source?.attackedTurn===s.turn;
+   case 'attackersInclude': {const att=(s.attackers||[]).map(id=>onField(s,id)).filter(Boolean);return cond.subs.every(t=>att.some(c=>subtype(c,t)));}
    case 'graveLeft': return x.graveLeftTurn===s.turn;
    case 'notEnteredThisTurn': return source?.enteredTurn!==s.turn;
    case 'diedCount': return s.diedCount?.turn===s.turn&&s.diedCount.n>=cond.n;
