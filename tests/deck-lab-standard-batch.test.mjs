@@ -5916,6 +5916,112 @@ for(const glimmer of [true,false]){
  E.cast(s,0,ce.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
  assert.ok(s.players[1].hand.includes(foe));assert.ok(x.field.includes(ce));
 }
+// Spells lane batch 1 (2026-12-24).
+const toEndStep=s=>{for(let k=0;k<40&&s.phase!=='end';k++){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else both(s);}};
+// A spell on the stack returns to its owner's hand (Jeskai Revelation).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const foe=put(s,1,{name:'Foe Spell',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');
+ const jr=put(s,0,{name:'Jeskai Revelation',type_line:'Instant',mana_cost:'{0}',oracle_text:'Return target spell or permanent to its owner\'s hand. Jeskai Revelation deals 4 damage to any target. Create two 1/1 white Monk creature tokens with prowess. Draw two cards. You gain 4 life.'},'hand');
+ auto(jr);
+ s.active=1;s.priority=1;E.cast(s,1,foe.id);E.pass(s,1);
+ E.cast(s,0,jr.id,[foe.id,'player1']);
+ E.pass(s,s.priority);E.pass(s,s.priority);
+ assert.ok(y.hand.includes(foe));assert.equal(y.life,16);assert.equal(x.life,24);assert.equal(x.field.filter(c=>/Monk/.test(c.name+c.type_line)).length,2,JSON.stringify(x.field.map(c=>c.name)));
+}
+// Return a creature card, then damage equal to its power (Lie in Wait).
+{
+ const s=table(),x=s.players[0];
+ const dead=put(s,0,creature('Big Dead','{3}',5,5),'graveyard'),foe=put(s,1,creature('Foe','{2}',4,4));
+ const lw=put(s,0,{name:'Lie in Wait',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return target creature card from your graveyard to your hand. Lie in Wait deals damage equal to that card\'s power to target creature.'},'hand');
+ auto(lw);E.cast(s,0,lw.id,[dead.id,foe.id]);both(s);
+ assert.ok(x.hand.includes(dead));assert.ok(!s.players[1].field.includes(foe));
+}
+// Team pump with a granted attack trigger until end of turn (Root Manipulation).
+{
+ const s=table(),x=s.players[0];
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const rm=put(s,0,{name:'Root Manipulation',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Until end of turn, creatures you control get +2/+2 and gain menace and "Whenever this creature attacks, you gain 1 life."'},'hand');
+ auto(rm);E.cast(s,0,rm.id);both(s);
+ assert.equal(E.pw(b),4);assert.ok(E.has(b,'menace'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[b.id]);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.equal(x.life,21);
+}
+// Up to four of your creatures each get +1/+0 and draw on death (Rabid Attack).
+{
+ const s=table(),x=s.players[0];
+ const a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1));
+ const ra=put(s,0,{name:'Rabid Attack',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, any number of target creatures you control each get +1/+0 and gain "When this creature dies, draw a card."'},'hand');
+ auto(ra);E.cast(s,0,ra.id,[a.id,b.id,null,null]);both(s);
+ assert.equal(E.pw(a),2);assert.equal(E.pw(b),2);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ const hand=x.hand.length;E.cast(s,0,kill.id,a.id);both(s);while(s.stack.length)both(s);
+ assert.equal(x.hand.length,hand);// Kill left, one card drawn
+}
+// Gain control of all opposing artifacts, untap them, haste (Broadcast Takeover).
+{
+ const s=table(),x=s.players[0];
+ const art=put(s,1,{name:'Gizmo',type_line:'Artifact Creature — Construct',mana_cost:'{2}',power:'2',toughness:'2',oracle_text:''},'field',{tapped:true});
+ const bt=put(s,0,{name:'Broadcast Takeover',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Gain control of all artifacts your opponents control until end of turn. Untap them. They gain haste until end of turn.'},'hand');
+ auto(bt);E.cast(s,0,bt.id);both(s);
+ assert.ok(x.field.includes(art));assert.ok(!art.tapped);assert.ok(E.has(art,'haste'));
+}
+// Exile; a cheap permanent returns under your control until the end step (Vindictive Triumph).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const small=put(s,1,creature('Small','{2}',2,2));
+ const vt=put(s,0,{name:'Vindictive Triumph',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target creature or planeswalker. If that permanent\'s mana value was 3 or less, return it to the battlefield tapped under your control. Exile it at the beginning of the next end step.'},'hand');
+ auto(vt);E.cast(s,0,vt.id,small.id);both(s);
+ assert.ok(x.field.includes(small));assert.ok(small.tapped);
+ toEndStep(s);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.ok(!x.field.includes(small));assert.ok(y.exile.includes(small));
+}
+// Return up to X instants and sorceries (Divergent Equation).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,{...forest,name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const a=put(s,0,{name:'Old A',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard'),b=put(s,0,{name:'Old B',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ const de=put(s,0,{name:'Divergent Equation',type_line:'Instant',mana_cost:'{X}{X}{U}',cmc:1,oracle_text:'Return up to X target instant and/or sorcery cards from your graveyard to your hand.\nExile Divergent Equation.'},'hand');
+ auto(de);E.cast(s,0,de.id,[a.id,b.id],null,{x:2});both(s);
+ assert.ok(x.hand.includes(a)&&x.hand.includes(b));assert.ok(x.exile.includes(de));
+}
+// Exile X targets until the next end step (Hide on the Ceiling).
+{
+ const s=table(),y=s.players[1];for(let i=0;i<4;i++)put(s,0,{...forest,name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const a=put(s,1,creature('A','{1}',1,1)),b=put(s,1,creature('B','{1}',1,1));
+ const hc=put(s,0,{name:'Hide on the Ceiling',type_line:'Instant',mana_cost:'{X}{U}',cmc:1,oracle_text:'Exile X target artifacts and/or creatures. Return the exiled cards to the battlefield under their owners\' control at the beginning of the next end step.'},'hand');
+ auto(hc);E.cast(s,0,hc.id,[a.id,b.id],null,{x:2});both(s);
+ assert.ok(!y.field.includes(a)&&!y.field.includes(b));
+ toEndStep(s);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.ok(y.field.includes(a)&&y.field.includes(b));
+}
+// Kicked: several creatures gain indestructible (Divine Resilience).
+{
+ const s=table();for(let i=0;i<4;i++)put(s,0,{...forest,name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});
+ const a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1));
+ const dr=put(s,0,{name:'Divine Resilience',type_line:'Instant',mana_cost:'{W}',oracle_text:'Kicker {2}{W} (You may pay an additional {2}{W} as you cast this spell.)\nTarget creature you control gains indestructible until end of turn. If this spell was kicked, instead any number of target creatures you control gain indestructible until end of turn.'},'hand');
+ auto(dr);E.cast(s,0,dr.id,[a.id,b.id,null,null],null,{kicked:true});both(s);
+ assert.ok(E.has(a,'indestructible')&&E.has(b,'indestructible'));
+}
+// Without the gift, the exiled creature returns at the end step with a counter (Parting Gust).
+{
+ const s=table(),y=s.players[1];
+ const foe=put(s,1,creature('Foe','{2}',2,2));
+ const pg=put(s,0,{name:'Parting Gust',type_line:'Instant',mana_cost:'{0}',keywords:['Gift'],oracle_text:'Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nExile target nontoken creature. If the gift wasn\'t promised, return that card to the battlefield under its owner\'s control with a +1/+1 counter on it at the beginning of the next end step.'},'hand');
+ auto(pg);E.cast(s,0,pg.id,foe.id);both(s);
+ assert.ok(!y.field.includes(foe));
+ toEndStep(s);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.ok(y.field.includes(foe));assert.equal(foe.counters?.['+1/+1'],1);
+}
+// Attacking creature gets +2/+2, trample, and a combat-damage trigger that destroys an artifact (Dreadmaw's Ire).
+{
+ const s=table(),y=s.players[1];
+ const b=put(s,0,creature('Bear','{1}{G}',2,2));const gizmo=put(s,1,{name:'Gizmo',type_line:'Artifact',mana_cost:'{2}',oracle_text:''});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[b.id]);
+ const di=put(s,0,{name:'Dreadmaw\'s Ire',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target attacking creature gets +2/+2 and gains trample and "Whenever this creature deals combat damage to a player, destroy target artifact that player controls."'},'hand');
+ auto(di);
+ for(let k=0;k<30&&!y.graveyard.includes(gizmo)&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending?.kind==='target')E.targetDone(s,0,gizmo.id);else if(s.priority===0&&s.stack.length===0&&s.players[0].hand.includes(di))E.cast(s,0,di.id,b.id);else both(s);}
+ assert.ok(y.graveyard.includes(gizmo));assert.equal(y.life,16);
+}
 // Standard batch 25 (2026-12-24).
 // A dying creature returns with a counter and a new type (Valkyrie's Call: +1/+1, flying, Angel; Thunderbolts Conspiracy: finality, Hero).
 {
@@ -5936,5 +6042,110 @@ for(const glimmer of [true,false]){
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{B}',cmc:1,colors:['B'],oracle_text:'Destroy target creature.'},'hand');
  E.cast(s,0,kill.id,v.id);while(s.stack.length)both(s);
  const back=x.field.find(c=>c.name==='Goon');assert.ok(back);assert.equal(back.counters.finality,1);assert.ok(back.permSubtypes.includes('Hero'));
+}
+// Creatures lane batch 1 (2026-12-24).
+// Deep-Cavern Bat: a nonland card is exiled from the opponent's hand until the Bat leaves, then returns to that hand.
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);
+ const bat=put(s,0,creature('Deep-Cavern Bat','{2}',1,1,'Flying, lifelink\nWhen this creature enters, look at target opponent\'s hand. You may exile a nonland card from it until this creature leaves the battlefield.','Creature — Bat'),'hand');
+ auto(bat);const bolt=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Shock deals 2 damage to any target.'},'hand');put(s,1,forest,'hand');
+ E.cast(s,0,bat.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending?.mode==='revealHand'){assert.deepEqual(s.pending.ids,[bolt.id]);E.lookDone(s,0,[bolt.id]);}else both(s);}
+ assert.ok(y.exile.includes(bolt));assert.ok(!y.hand.includes(bolt));
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,bat.id);while(s.stack.length)both(s);
+ assert.ok(y.hand.includes(bolt));assert.ok(!y.exile.includes(bolt));
+}
+// Glamer Gifter: up to one other creature has base 4/4 and every creature type until end of turn.
+{
+ const s=table();put(s,0,forest);put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
+ const gg=put(s,0,creature('Glamer Gifter','{2}',1,2,'Flash\nFlying\nWhen this creature enters, choose up to one other target creature. Until end of turn, that creature has base power and toughness 4/4 and gains all creature types.','Creature — Faerie Wizard'),'hand');
+ auto(gg);E.cast(s,0,gg.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else both(s);}
+ assert.equal(E.pw(bear),4);assert.equal(E.tg(bear),4);assert.ok(E.has(bear,'changeling'));
+}
+// Charging Hooligan: +1/+0 for each attacker, trample only when a Rat attacks.
+for(const rat of [false,true]){
+ const s=table();
+ const ch=put(s,0,creature('Charging Hooligan','{3}{R}',3,3,'Whenever this creature attacks, it gets +1/+0 until end of turn for each attacking creature. If a Rat is attacking, this creature gains trample until end of turn.','Creature — Human Peasant'));
+ auto(ch);const mate=put(s,0,creature(rat?'Rat':'Bear','{1}',1,1,'',rat?'Creature — Rat':'Creature — Bear'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[ch.id,mate.id]);while(s.stack.length)both(s);
+ assert.equal(E.pw(ch),5);assert.equal(E.has(ch,'trample'),rat);
+}
+// Faller's Faithful: destroy up to one other creature; its controller draws two only if it wasn't damaged this turn.
+for(const hurt of [false,true]){
+ const s=table(),y=s.players[1];for(let i=0;i<3;i++)put(s,0,forest);
+ const foe=put(s,1,creature('Ogre','{3}',3,3,'','Creature — Ogre'));if(hurt){foe.damage=1;foe.damagedTurn=s.turn;}
+ const ff=put(s,0,creature("Faller's Faithful",'{3}',3,1,'When this creature enters, destroy up to one other target creature. If that creature wasn\'t dealt damage this turn, its controller draws two cards.','Creature — Human Wizard'),'hand');
+ auto(ff);const hand=y.hand.length;E.cast(s,0,ff.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ assert.ok(!y.field.includes(foe));assert.equal(y.hand.length,hand+(hurt?0:2));
+}
+// Foggy Swamp Spirit Keeper: second draw makes a Spirit that can't block or be blocked by non-Spirits.
+{
+ const s=table(),x=s.players[0];
+ const keeper=put(s,0,creature('Foggy Swamp Spirit Keeper','{1}{U}{B}',2,4,'Lifelink\nWhenever you draw your second card each turn, create a 1/1 colorless Spirit creature token with "This token can\'t block or be blocked by non-Spirit creatures."','Creature — Human Druid Ally'));
+ auto(keeper);const spell=put(s,0,{name:'Divination',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw two cards.'},'hand');
+ E.cast(s,0,spell.id);while(s.stack.length)both(s);
+ const spirit=x.field.find(c=>c.token&&/Spirit/.test(c.type_line));assert.ok(spirit);
+ const bear=put(s,1,creature('Bear','{1}{G}',2,2,'','Creature — Bear')),ghost=put(s,1,creature('Ghost','{1}{W}',1,1,'','Creature — Spirit'));
+ assert.equal(E.canBlock(bear,spirit),false);assert.equal(E.canBlock(ghost,spirit),true);
+ assert.equal(E.canBlock(spirit,bear),false);assert.equal(E.canBlock(spirit,ghost),true);
+}
+// Soul-Shackled Zombie: exile up to two cards from one graveyard; drain 2 only if a creature card was among them.
+for(const withCreature of [false,true]){
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++)put(s,0,forest);
+ const a=put(s,1,withCreature?creature('Dead Bear','{1}{G}',2,2):{name:'Old Spell',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ const b=put(s,1,{name:'Spent Spell',type_line:'Instant',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ const z=put(s,0,creature('Soul-Shackled Zombie','{4}',4,2,'When this creature enters, exile up to two target cards from a single graveyard. If at least one creature card was exiled this way, each opponent loses 2 life and you gain 2 life.','Creature — Zombie'),'hand');
+ auto(z);E.cast(s,0,z.id);let pick=0;for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,[a.id,b.id][pick++]);else both(s);}
+ assert.ok(y.exile.includes(a));assert.equal(y.life,withCreature?18:20);assert.equal(x.life,withCreature?22:20);
+}
+// The Wandering Minstrel: the five-Town token is all five colors.
+{
+ const s=table(),x=s.players[0];
+ const wm=put(s,0,creature('The Wandering Minstrel','{G}{U}',1,3,"Lands you control enter untapped.\nThe Minstrel's Ballad — At the beginning of combat on your turn, if you control five or more Towns, create a 2/2 Elemental creature token that's all colors.",'Legendary Creature — Human Bard'));
+ auto(wm);for(let i=0;i<5;i++)put(s,0,{name:'Town',type_line:'Land — Town',mana_cost:'',oracle_text:'{T}: Add {C}.'});
+ while(s.phase!=='attack'&&!x.field.some(c=>c.token))both(s);while(s.stack.length)both(s);
+ const el=x.field.find(c=>c.token);assert.ok(el);assert.equal(E.pw(el),2);assert.equal(el.token_color,'white blue black red green');
+}
+// Converge enters triggers: Transcendent Archaic loots by colors spent; Sundering Archaic exiles by colors spent.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,mountain);put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:''});for(let i=0;i<4;i++)put(s,0,forest);
+ for(let i=0;i<3;i++)put(s,0,{name:'Card'+i,type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'hand');
+ const ta=put(s,0,{...creature('Transcendent Archaic','{7}',6,6,'Vigilance\nConverge — When this creature enters, you may draw X cards, where X is the number of colors of mana spent to cast this spell. If you draw one or more cards this way, discard two cards.','Creature — Avatar'),cmc:7},'hand');
+ auto(ta);E.cast(s,0,ta.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='discard')E.lookDone(s,0,s.pending.ids.slice(0,2));else both(s);}
+ assert.equal(ta.colorsSpent,3);assert.equal(x.hand.length,4);
+}
+for(const mv of [2,5]){
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,mountain);put(s,0,{name:'Island',type_line:'Basic Land — Island',mana_cost:'',oracle_text:''});for(let i=0;i<3;i++)put(s,0,forest);
+ const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{'+mv+'}',cmc:mv,oracle_text:''});
+ const sa=put(s,0,{...creature('Sundering Archaic','{6}',3,3,'Converge — When this creature enters, exile target nonland permanent an opponent controls with mana value less than or equal to the number of colors of mana spent to cast this creature.\n{2}: Put target card from a graveyard on the bottom of its owner\'s library.','Creature — Avatar'),cmc:6},'hand');
+ auto(sa);E.cast(s,0,sa.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,rock.id);else both(s);}
+ assert.equal(y.field.includes(rock),mv>3);
+}
+// Gloom Ripper: +X/+0 on yours and -0/-X on up to one of theirs; X counts Elves you control and Elf cards in your graveyard.
+{
+ const s=table(),y=s.players[1];for(let i=0;i<5;i++)put(s,0,forest);
+ const elf=put(s,0,creature('Elf','{G}',1,1,'','Creature — Elf'));put(s,0,creature('Dead Elf','{G}',1,1,'','Creature — Elf'),'graveyard');
+ const foe=put(s,1,creature('Ogre','{3}',3,3,'','Creature — Ogre'));
+ const gr=put(s,0,creature('Gloom Ripper','{5}',4,4,'When this creature enters, target creature you control gets +X/+0 until end of turn and up to one target creature an opponent controls gets -0/-X until end of turn, where X is the number of Elves you control plus the number of Elf cards in your graveyard.','Creature — Elf Assassin'),'hand');
+ auto(gr);E.cast(s,0,gr.id);let pick=0;for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,[elf.id,foe.id][pick++]);else both(s);}
+ assert.equal(E.pw(elf),4);assert.ok(!y.field.includes(foe));
+}
+// Monoist Circuit-Feeder: X is the number of artifacts you control.
+{
+ const s=table(),y=s.players[1];for(let i=0;i<6;i++)put(s,0,forest);put(s,0,{name:'Bauble',type_line:'Artifact',mana_cost:'{0}',oracle_text:''});
+ const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));const foe=put(s,1,creature('Ogre','{3}',3,3,'','Creature — Ogre'));
+ const mc=put(s,0,creature('Monoist Circuit-Feeder','{6}',4,4,'Flying\nWhen this creature enters, until end of turn, target creature you control gets +X/+0 and target creature an opponent controls gets -0/-X, where X is the number of artifacts you control.','Artifact Creature — Nautilus'),'hand');
+ auto(mc);E.cast(s,0,mc.id);let pick=0;for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,[bear.id,foe.id][pick++]);else both(s);}
+ assert.equal(E.pw(bear),4);assert.equal(E.tg(foe),1);
+}
+// Players can't draw or gain life; each draw step, that player loses 3 life and tutors a card (Mornsong Aria).
+{
+ const s=table(),x=s.players[0],o=s.players[1];
+ put(s,0,{name:'Mornsong Aria',type_line:'Legendary Enchantment',mana_cost:'{1}{B}{B}',cmc:3,oracle_text:'Players can\'t draw cards or gain life.\nAt the beginning of each player\'s draw step, that player loses 3 life, searches their library for a card, puts it into their hand, then shuffles.'});
+ const h0=x.hand.length;E.draw(s,0);assert.equal(x.hand.length,h0);
+ const life=o.life,oh=o.hand.length,turn=s.turn;
+ for(let i=0;i<160&&!(s.turn>turn&&s.phase==='main1');i++){if(s.pending?.kind==='look'||s.pending?.ids)E.lookDone(s,s.pending.controller??s.active,[]);else if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else both(s);}
+ assert.equal(o.life,life-3);assert.equal(o.hand.length,oh+1);
 }
 console.log('deck-lab standard batch ok');
