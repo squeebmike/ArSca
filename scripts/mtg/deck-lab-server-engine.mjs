@@ -2643,6 +2643,15 @@ export function createDeckLabServerEngine(){
   // Expensive Taste, Outrageous Robbery (2026-12-24): exiled face down from an opponent's library, playable while exiled.
   {const et=/^(?:Exile the top (two|three|999999) cards of target opponent['’]s library|Target opponent exiles the top (two|three|999999) cards of their library) face down\. You may look at and play those cards for as long as they remain exiled\.( If you cast a spell this way, you may spend mana as though it were mana of any type to cast it\.)?$/i.exec(text);
    if(et){const w=et[1]||et[2],n=w==='999999'?XMARK:num(w);return {target:'opponent',effects:[{t:'borrowTop',scope:'target opponent',n,duration:'indefinite',spellOnly:false,...(et[3]?{anyMana:true}:{})}]};}}
+  // Spells lane batch 12 (2026-12-25): Soul Immolation, Urgent Necropsy, Inside Information, Supper for Spiders.
+  if(/^CARDNAME deals (?:X|999999) damage to each opponent and each creature they control\.?$/i.test(text))
+   return {target:null,effects:[{t:'damage',n:XMARK,who:'opponents'},{t:'damage',n:XMARK,who:'their-creatures'}]};
+  if(/^Destroy up to one target artifact, up to one target creature, up to one target enchantment, and up to one target planeswalker\.?$/i.test(text))
+   return {target:['?perm:artifact','?creature','?perm:enchantment','?perm:planeswalker'],effects:[0,1,2,3].map(slot=>({t:'destroy',slot}))};
+  if(/^Exile the top (?:X|999999) cards of target opponent['’]s library\. You may play those cards this turn\. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost\.?$/i.test(text))
+   return {target:'opponent',effects:[{t:'insideInformation'}]};
+  if(/^Put onto the battlefield under your control all creature cards in your opponents['’] graveyards that were put there from the battlefield this turn\. They are Food artifacts with ["“]\{2\}, \{T\}, Sacrifice (?:this artifact|CARDNAME): You gain 3 life\.["”](?: \(They lose all other types and subtypes\.\))?\.?$/i.test(text))
+   return {target:null,effects:[{t:'supperForSpiders'}]};
   // Spells lane batch 11 (2026-12-24): multi-card choices. Portent of Calamity, Stolen Uniform, Grove's Bounty, Feral Encounter,
   // Ill-Timed Explosion, Graceful Takedown, Esper Origins (Beseech the Mirror is at spell level).
   // Approximation: Portent exiles one card of each card type (the highest mana value first) and offers the best spell.
@@ -7738,6 +7747,9 @@ export function createDeckLabServerEngine(){
     extra.kicker='{0}';extra.optCost='evidence';extra.evidenceN=Number(mm[1]);
     if(mm[2])extra.bargainDiscount=Number(mm[2]);return false;
    }
+   // Soul Immolation, Urgent Necropsy (2026-12-25): variable additional costs paid as the spell is cast.
+   if(/^As an additional cost to cast CARDNAME, blight X\. X can['’]t be greater than the greatest toughness among creatures you control\.$/.test(l)){extra.blightX=true;extra.x=true;return false;}
+   if(/^As an additional cost to cast CARDNAME, collect evidence X, where X is the total mana value of the permanents CARDNAME targets\.$/.test(l)){extra.evidenceTargets=true;return false;}
    if(mm=/^As an additional cost to cast CARDNAME, (you may )?blight (\d+)(?: or pay (\{\d+\}))?\.$/.exec(l)){
     if(!mm[1]&&!mm[3])return true;
     extra.kicker='{0}';extra.optCost='blight';extra.blightN=Number(mm[2]);extra.blightFee=mm[3]||'';return false;
@@ -10010,7 +10022,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return grave;
  }
  // (bot 13) A creature going to the graveyard is a "dies" cause for trigger doubling (The Masamune).
- function leaveField(s,c,zone,...rest){return zone==='graveyard'&&isCreature(c)?withCause(s,{kind:'dies',card:c},()=>b13LeaveFieldBody(s,c,zone,...rest)):b13LeaveFieldBody(s,c,zone,...rest);}
+ function leaveField(s,c,zone,...rest){const r=zone==='graveyard'&&isCreature(c)?withCause(s,{kind:'dies',card:c},()=>b13LeaveFieldBody(s,c,zone,...rest)):b13LeaveFieldBody(s,c,zone,...rest);
+  if(c.graveEntryTurn===s.turn&&s.players.some(x=>x.graveyard.includes(c)))c.fromFieldEntry=c.graveEntry;return r;}// Supper for Spiders (2026-12-25)
  function b13LeaveFieldBody(s,c,zone,keepExiled=false,replacements,graveBatch){
   if(zone==='exile'){s.exiledTurn=s.turn;s.fieldExiled=true;}// (bot 12) fieldExiled: Ketramose
   if(isOn(s,c))(s.lastFieldStats||={})[fieldOccurrence(c.id,c.entrySerial)]={power:pw(c),toughness:tg(c),lifelink:has(c,'lifelink'),counters:{...c.counters}};
@@ -10979,6 +10992,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function replicateByOk(s,p,c,n){const by=support(c).replicateBy;if(!by||!n)return true;return by.energy?(s.players[p].energy||0)>=by.energy*n:replicateHelpers(s,p,c).length>=n;}
  function additionalLife(c,opts){
   if(opts?.alt==='flexPay')return support(c).flexPay?.life||0;
+  if(opts?.alt==='freeCast'&&c.exilePermission?.lifeCost&&c.exilePermission?.freeMana)return evidenceManaValue(c);// Inside Information (2026-12-25)
   const prof=support(c);
   return (opts?.extra==='pay-life'?prof.discardOrLife||0:0)+(prof.extraLife===XMARK?Math.max(0,Number(opts?.x)||0):prof.extraLife||0)+
    (GRAVE_CAST_GRANTS[opts?.grave]?.life||0)+(nativeGraveCost(c,opts)?.life||0)+(prof.flashbackLife&&(opts?.flashback||opts?.grave==='flashback')?prof.flashbackLife:0)+(opts?.kicked&&prof.kickLife||0);
@@ -11510,7 +11524,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const endStep=e.duration==='nextEndStep',beforeOwnEnd=s.active===p&&!['end','discard','cleanup-priority'].includes(s.phase);
   card.exilePermission={seat:p,duration:e.duration||'turn',turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+(endStep&&beforeOwnEnd?0:1),
-   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),
+   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),
    ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{})};
  }
  function endControlledPermissions(s,source){
@@ -12271,6 +12285,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(warp&&(!prof.warp||!x.hand.includes(c)||prof.kind==='manual'||opts?.adventure||opts?.overload))throw Error('Warp can only be paid from your hand.');
   const evidence=opts?.kicked&&prof.evidenceN?(opts.evidence??(s.mode==='bot'&&p===1?evidencePlan(s,p,c,prof.evidenceN):null)):null;
   if(opts?.kicked&&prof.evidenceN&&!validEvidence(s,p,c,evidence,prof.evidenceN))throw Error('Select graveyard cards with total mana value '+prof.evidenceN+' or more.');
+  // Soul Immolation (2026-12-25): blight X; X can't exceed the greatest toughness among your creatures.
+  const blightXN=prof.blightX?Math.max(0,Number(opts?.x)||0):0;
+  const blightXVictim=blightXN?(onField(s,opts?.kickSac)||(s.mode==='bot'&&p===1?s.players[p].field.filter(isCreature).sort((a,b)=>tg(b)-tg(a))[0]:null)):null;
+  if(blightXN&&(!blightXVictim||!s.players[p].field.includes(blightXVictim)||!isCreature(blightXVictim)))throw Error('Choose a creature you control to blight.');
+  if(blightXN&&blightXN>Math.max(0,...s.players[p].field.filter(isCreature).map(tg)))throw Error('X can’t be greater than the greatest toughness among creatures you control.');
+  // Urgent Necropsy (2026-12-25): collect evidence equal to the total mana value of the targets. A bot drops its costliest targets instead.
+  let evidenceT=null;
+  if(prof.evidenceTargets&&Array.isArray(target)){const total=()=>target.filter(Boolean).reduce((v,id)=>v+evidenceManaValue(onField(s,id)||{cmc:0}),0);
+   if(s.mode==='bot'&&p===1&&!opts?.evidence)while(total()>0&&!evidencePlan(s,p,c,total())){const k=target.reduce((b,id,j)=>id&&(b<0||evidenceManaValue(onField(s,id)||{cmc:0})>evidenceManaValue(onField(s,target[b])||{cmc:0}))?j:b,-1);target[k]=null;}
+   const n=total();if(n>0){evidenceT=opts?.evidence??(s.mode==='bot'&&p===1?evidencePlan(s,p,c,n):null);if(!validEvidence(s,p,c,evidenceT,n))throw Error('Select graveyard cards with total mana value '+n+' or more.');}}
   const blightVictim=opts?.kicked&&prof.blightN?blightCreatures(s,p,prof.blightN).find(f=>f.id===opts.kickSac||opts.kickSac==null&&s.mode==='bot'&&p===1):null;
   if(opts?.kicked&&prof.blightN&&!blightVictim)throw Error('Choose a creature you control to blight.');
   const spliced=spliceCards(s,p,c,opts).map(h=>{const view=spliceView(h),tk=targetKind(view),t=opts.spliceTargets?.[h.id]??null;
@@ -12385,6 +12409,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(casualty){sacrificePermanent(s,casualty);log(s,casualty.name+' is sacrificed (Casualty).');}
   if(evidence)exileEvidence(s,p,evidence);
   if(blightVictim)addCounters(s,blightVictim,{'-1/-1':prof.blightN});
+  if(blightXVictim){addCounters(s,blightXVictim,{'-1/-1':blightXN});log(s,blightXVictim.name+' gets '+blightXN+' -1/-1 counter'+(blightXN>1?'s':'')+' (blight).');}
+  if(evidenceT)exileEvidence(s,p,evidenceT);
   if(escalatePicks.length)doDiscard(s,p,escalatePicks.map(h=>h.id));
   for(const f of escalateTappers)tapPermanent(s,p,f);
   if(replicates&&prof.replicateBy){if(prof.replicateBy.energy){x.energy-=prof.replicateBy.energy*replicates;log(s,(p?who(s,p)+' pays ':'You pay ')+prof.replicateBy.energy*replicates+' energy (replicate).');}
@@ -14562,6 +14588,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
+   // Spells lane batch 12 (2026-12-25).
+   if(e.t==='insideInformation'){if(tp===null)continue;const y=s.players[tp],n=Math.max(0,Number(source.xPaid||0)),cards=y.library.splice(0,n);if(!cards.length)continue;
+    y.exile.push(...cards);for(const c of cards)grantExilePlay(s,p,c,{duration:'turn',freeMana:true,lifeCost:true},source);
+    log(s,(p?who(s,p)+' exiles ':'You exile ')+cards.map(c=>c.name).join(', ')+' from the top of '+(tp?who(s,tp)+'’s':'your')+' library.');continue;}
+   if(e.t==='supperForSpiders'){const x=s.players[p],got=[];
+    for(const [j,y] of s.players.entries()){if(j===p)continue;const cs=y.graveyard.filter(c=>c.graveEntryTurn===s.turn&&c.fromFieldEntry===c.graveEntry&&/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0]));
+     if(!cs.length)continue;removeFromGraveyard(s,y,cs);got.push(...cs);}
+    const keys=['name','type_line','oracle_text','mana_cost','power','toughness','loyalty','layout','card_faces','keywords','image_uris','token_color','copiedColor','copiedAddedColors','copiedFixedStats','role','cmc'];
+    for(const c of got){c.cloneOriginal=Object.fromEntries(keys.map(k=>[k,c[k]===undefined?undefined:clone(c[k])]));const mv=evidenceManaValue(c);
+     for(const k of ['power','toughness','loyalty','layout','card_faces','keywords'])delete c[k];c.type_line='Artifact — Food';c.oracle_text='{2}, {T}, Sacrifice this artifact: You gain 3 life.';c.cmc=mv;
+     c.tapped=false;c.sick=false;c.damage=0;c.counters={};c.controlPermanent={player:p,stamp:(s.controlSerial=(s.controlSerial||0)+1)};x.field.push(c);}
+    if(got.length){log(s,got.map(c=>c.name).join(', ')+(got.length>1?' enter':' enters')+' the battlefield as Food under '+(p?who(s,p)+'’s':'your')+' control.');enterGroup(s,p,got);check(s);}
+    continue;}
    // Spells lane batch 11 (2026-12-24).
    if(e.t==='portent'){const x=s.players[p],n=Math.max(0,Number(source.xPaid||0)),cards=x.library.splice(0,n);if(!cards.length)continue;
     log(s,(p?who(s,p)+' reveals ':'You reveal ')+cards.map(c=>c.name).join(', ')+'.');

@@ -7719,4 +7719,38 @@ for(const bargain of [true,false]){
  for(let n=0;n<6&&(s.stack.length||s.pending);n++){if(s.pending?.choices){assert.ok(s.pending.ids.includes(small.id));assert.ok(!s.pending.ids.includes(big.id));E.lookDone(s,0,[small.id]);}else both(s);}
  assert.ok(x.exile.includes(small));assert.equal(small.plottedTurn,s.turn);assert.ok(x.hand.includes(big));
 }
+// Spells lane batch 12 (2026-12-25): variable additional costs, life payment, the Food override.
+// Blight X as the spell is cast, then X damage to each opponent and their creatures (Soul Immolation).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const big=put(s,0,creature('Wall','{3}',1,4)),mine=put(s,0,creature('Bear','{2}',2,2));const foe=put(s,1,creature('Foe','{2}',2,2)),tough=put(s,1,creature('Tough','{4}',4,4));
+ const si=put(s,0,{name:'Soul Immolation',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"As an additional cost to cast this spell, blight X. X can't be greater than the greatest toughness among creatures you control. (Put X -1/-1 counters on a creature you control.)\nSoul Immolation deals X damage to each opponent and each creature they control."},'hand');
+ auto(si);assert.throws(()=>E.cast(s,0,si.id,null,null,{x:5,kickSac:big.id}));
+ const life=y.life;E.cast(s,0,si.id,null,null,{x:2,kickSac:big.id});assert.equal(big.counters['-1/-1'],2);both(s);
+ assert.equal(y.life,life-2);assert.ok(!y.field.includes(foe));assert.ok(y.field.includes(tough));assert.ok(x.field.includes(mine)&&!mine.damage);
+}
+// Collect evidence equal to the total mana value of the targets (Urgent Necropsy).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const art=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''}),cr=put(s,1,{...creature('Foe','{3}',2,2),cmc:3});
+ const e1=put(s,0,{...creature('Old','{3}',1,1),cmc:3},'graveyard'),e2=put(s,0,{...creature('Older','{2}',1,1),cmc:2},'graveyard');
+ const un=put(s,0,{name:'Urgent Necropsy',type_line:'Instant',mana_cost:'{0}',oracle_text:'As an additional cost to cast this spell, collect evidence X, where X is the total mana value of the permanents this spell targets.\nDestroy up to one target artifact, up to one target creature, up to one target enchantment, and up to one target planeswalker.'},'hand');
+ auto(un);assert.throws(()=>E.cast(s,0,un.id,[art.id,cr.id,null,null],null,{evidence:[e1.id]}));
+ E.cast(s,0,un.id,[art.id,cr.id,null,null],null,{evidence:[e1.id,e2.id]});both(s);
+ assert.ok(!y.field.includes(art)&&!y.field.includes(cr));assert.ok(x.exile.includes(e1)&&x.exile.includes(e2));
+}
+// Exile the top X of an opponent's library; spells cast from among them cost life instead of mana (Inside Information).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<2;i++)put(s,0,{...forest,id:undefined});
+ y.library=[];const ogre=put(s,1,{...creature('Ogre','{3}{R}',4,4),cmc:4},'library');put(s,1,{...creature('Imp','{1}',1,1),cmc:1},'library');put(s,1,{...creature('Spare','{1}',1,1),cmc:1},'library');
+ const ii=put(s,0,{name:'Inside Information',type_line:'Sorcery',mana_cost:'{X}',oracle_text:"Exile the top X cards of target opponent's library. You may play those cards this turn. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost."},'hand');
+ auto(ii);E.cast(s,0,ii.id,'player1',null,{x:2});both(s);assert.ok(y.exile.includes(ogre));assert.equal(y.library.length,1);
+ const life=x.life;E.cast(s,0,ogre.id,null,null,{alt:'freeCast'});both(s);assert.ok(x.field.includes(ogre));assert.equal(x.life,life-4);
+}
+// Opponents' creature cards that died this turn return under your control as Food artifacts (Supper for Spiders).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const foe=put(s,1,creature('Foe','{3}',3,3)),kept=put(s,1,creature('Old Bones','{2}',2,2),'graveyard');
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');auto(kill);E.cast(s,0,kill.id,foe.id);both(s);assert.ok(y.graveyard.includes(foe));
+ const sp=put(s,0,{name:'Supper for Spiders',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put onto the battlefield under your control all creature cards in your opponents\' graveyards that were put there from the battlefield this turn. They are Food artifacts with "{2}, {T}, Sacrifice this artifact: You gain 3 life." (They lose all other types and subtypes.)'},'hand');
+ auto(sp);E.cast(s,0,sp.id);both(s);
+ assert.ok(x.field.includes(foe));assert.ok(!E.isCreature(foe));assert.equal(foe.type_line,'Artifact — Food');assert.ok(y.graveyard.includes(kept));
+}
 console.log('deck-lab standard batch ok');
