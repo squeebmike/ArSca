@@ -9828,7 +9828,7 @@ async function routeRequest(request, env, ctx) {
     // GOOGLE SHOPPING (scripts/google-shopping-feed.mjs): the product feed the
     // store registers once in Google Merchant Center for free Shopping listings.
     if (url.pathname === '/feeds/google-shopping.xml' && request.method === 'GET') {
-      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v3', { method:'GET' });
+      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v4', { method:'GET' });
       const cached = await caches.default.match(cacheKey);
       if (cached) return cached;
       if (!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY))) return new Response('Storefront service unavailable', { status: 503 });
