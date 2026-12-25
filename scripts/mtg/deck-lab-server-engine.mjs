@@ -1544,6 +1544,8 @@ export function createDeckLabServerEngine(){
   if(/^investigate$/i.test(t))return {e:{t:'artifactTokens',n:1,kind:'Clue'}};
   if(/^the Ring tempts you$/i.test(t))return {e:{t:'ringTempt'}};
   // IMPRINT (2026-12-24): a card exiled from your hand (or the top of your library) stays linked to this permanent.
+  // Kellan Joins Up (2026-12-25): the card exiled from your hand becomes plotted.
+  if(m=/^(?:you may )?exile an? ((?:.+? )?card(?: with mana value \d+ or less)?) from your hand and plot it$/i.exec(t)){const spec=cardSpec(m[1]);if(spec)return {e:{t:'imprintHand',spec,plot:true}};}
   if(m=/^(?:you may )?exile (?:an?) ((?:.+? )?card) from your hand( face down)?$/i.exec(t)){const spec=cardSpec(m[1]);if(spec)return {e:{t:'imprintHand',spec,faceDown:!!m[2]}};}
   if(m=/^look at the top (\w+) cards of your library, exile one face down, then put the rest on the bottom of your library in any order$/i.exec(t))return {e:{t:'topSelection',to:'hideaway',n:num(m[1]),max:1,types:[],bottom:'order'}};
   if(m=/^look at the top (\w+) cards of your library, exile one face down, then put the rest on the bottom in a random order$/i.exec(t))return {e:{t:'topSelection',to:'hideaway',n:num(m[1]),max:1,types:[],bottom:'random'}};
@@ -6510,7 +6512,7 @@ export function createDeckLabServerEngine(){
   for(const label of p.saga?.labels||[])flavorLabels.add(label.toLowerCase());
   const extraEffects=[...(p.modes||[]),...Object.values(p.saga?.chapters||{}),...(p.conditional||[]),...(p.saddledAttack||[]),p.attacksT].flatMap(rule=>rule?.effects||[]);
   const unknownKw=(c.keywords||[]).find(k=>!HANDLED.has(String(k).toLowerCase())&&!flavorLabels.has(String(k).toLowerCase())&&
-   !(k==='Plot'&&(p.plot||p.plotHandSpells||p.etbT?.effects?.some(e=>e.t==='exileSpell'&&e.plot)||p.effects?.some(e=>e.t==='topSelection'&&e.to==='plot'||e.t==='exileSpell'&&e.plot))||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
+   !(k==='Plot'&&(p.plot||p.plotHandSpells||p.etbT?.effects?.some(e=>e.t==='exileSpell'&&e.plot||e.t==='imprintHand'&&e.plot)||p.etb?.some?.(e=>e.t==='imprintHand'&&e.plot)||p.effects?.some(e=>e.t==='topSelection'&&e.to==='plot'||e.t==='exileSpell'&&e.plot))||k==='Warp'&&p.warp||k==='Sneak'&&p.sneak||
     k==='Triple'&&extraEffects.some(e=>e.powerFactor===2)||
     k==='Exert'&&((p.abilities||[]).some(a=>a.exert)||!!p.exertAttack)||
     k==='Double'&&[...extraEffects,...(p.effects||[])].some(e=>e.t==='doubleLife')||
@@ -6830,6 +6832,7 @@ export function createDeckLabServerEngine(){
   // (lane mana) Geistcatcher's Rig: "you may have it deal N damage".
   text=text.replace(/^When CARDNAME enters, you may have it deal (\d+) damage to /m,'When CARDNAME enters, you may have CARDNAME deal $1 damage to ');
   text=text.replace(/^When CARDNAME enters?, if you cast them\b/m,'When CARDNAME enters, if you cast it');// Ran and Shaw (2026-12-24)
+  text=text.replace(/(exile an? (?:.+? )?card(?: with mana value \d+ or less)? from your hand)\. If you do, it becomes plotted\./g,'$1 and plot it.');// Kellan Joins Up (2026-12-25)
   // (bot 13) The Emperor of Palamecia: "put a +1/+1 counter on CARDNAME. Then if it has three or more +1/+1 counters on it, transform it."
   text=text.replace(/(put an? ([a-z+\/1-]+) counter on CARDNAME\. Then if) it has (\w+) or more \2 counters on it, transform it\./g,'$1 there are $3 or more $2 counters on CARDNAME, transform CARDNAME.');
   // (bot 11) Grasping Shadows: "Then if there are three or more dread counters on it, transform it." means this enchantment.
@@ -13694,7 +13697,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.choice.t==='impulsePickOne'){const c=s.players[p].exile.find(c=>c.id===id);if(c){c.mayPlay=s.turn;log(s,(p?who(s,p)+' may ':'You may ')+'play '+c.name+' this turn.');}if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='ringBearer'){setRingBearer(s,p,onField(s,id));if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='imprintHand'){const x=s.players[p],me=onField(s,L.choice.me),card=id!=='decline'&&x.hand.find(c=>c.id===id);
-   if(me&&me.entrySerial===L.choice.entry&&card){x.hand.splice(x.hand.indexOf(card),1);x.exile.push(card);(me.hidden||=[]).push(card.id);if(L.choice.faceDown)card.hiddenAway=true;log(s,'You exile '+(L.choice.faceDown?'a card face down':card.name)+' with '+me.name+'.');}
+   if(me&&me.entrySerial===L.choice.entry&&card&&L.choice.plot){x.hand.splice(x.hand.indexOf(card),1);x.exile.push(card);markPlotted(s,p,card);}
+   else if(me&&me.entrySerial===L.choice.entry&&card){x.hand.splice(x.hand.indexOf(card),1);x.exile.push(card);(me.hidden||=[]).push(card.id);if(L.choice.faceDown)card.hiddenAway=true;log(s,'You exile '+(L.choice.faceDown?'a card face down':card.name)+' with '+me.name+'.');}
    if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='tribute'){const me=onField(s,L.choice.id);if(me&&me.entrySerial===L.choice.entry)tributeNow(s,L.choice.owner,me,id==='pay');if(L.rest?.length)apply(s,L.choice.owner,L.source,L.rest,L.target);return;}
   if(L.choice.t==='demonstrate'){if(id==='copy')demonstrateNow(s,p,L.choice.spell);if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
@@ -15420,10 +15424,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     me.attachedTo=host.id;if(s.attackers?.includes?.(me.id))s.attackers=s.attackers.filter(id=>id!==me.id);
     log(s,me.name+' is attached to '+host.name+'.');continue;}
    if(e.t==='imprintHand'){const me=onField(s,source.id),x=s.players[p];if(!me)continue;const options=x.hand.filter(c=>cardMatchesSpec(c,e.spec));if(!options.length)continue;
-    const exileIt=card=>{x.hand.splice(x.hand.indexOf(card),1);x.exile.push(card);(me.hidden||=[]).push(card.id);if(e.faceDown)card.hiddenAway=true;log(s,(p?who(s,p)+' exiles ':'You exile ')+(e.faceDown?'a card face down':card.name)+' with '+me.name+'.');};
+    const exileIt=card=>{x.hand.splice(x.hand.indexOf(card),1);x.exile.push(card);if(e.plot){markPlotted(s,p,card);return;}(me.hidden||=[]).push(card.id);if(e.faceDown)card.hiddenAway=true;log(s,(p?who(s,p)+' exiles ':'You exile ')+(e.faceDown?'a card face down':card.name)+' with '+me.name+'.');};
     if(s.rulesOnly||s.mode==='bot'&&p===1){exileIt(options.sort((a,b)=>Number(isCreature(b))-Number(isCreature(a))||Number(b.cmc||0)-Number(a.cmc||0))[0]);continue;}
     const choices=[...options.map(c=>({id:c.id,label:'Exile '+c.name})),{id:'decline',label:'Don’t exile a card'}];
-    s.pending={kind:'look',mode:'effectChoice',controller:p,name:me.name+' · Imprint',ids:choices.map(c=>c.id),choices,choice:{t:'imprintHand',me:me.id,entry:me.entrySerial,faceDown:e.faceDown},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:me.name+(e.plot?' · Plot a card':' · Imprint'),ids:choices.map(c=>c.id),choices,choice:{t:'imprintHand',me:me.id,entry:me.entrySerial,faceDown:e.faceDown,plot:e.plot},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
    if(e.t==='imprintDies'){const x=s.players[p];for(const id of source.hidden||[]){const card=s.players.map(y=>y.exile.find(c=>c.id===id)).find(Boolean);if(!card)continue;delete card.hiddenAway;
      log(s,card.name+' is turned face up.');if(!isCreature(card))continue;const y=s.players.find(y=>y.exile.includes(card));y.exile.splice(y.exile.indexOf(card),1);card.sick=true;card.tapped=false;x.field.push(card);entered(s,p,card);}
     source.hidden=[];continue;}
