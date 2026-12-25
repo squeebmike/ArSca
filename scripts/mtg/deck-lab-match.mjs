@@ -755,6 +755,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^(?:you )?draw (a|one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards?$/i.exec(t))return {e:{t:'draw',n:num(m[1])}};
   if(/^double the number of \+1\/\+1 counters on CARDNAME$/i.test(t))return {e:{t:'doubleCreatureCounters',self:true}};
   if(/^double the number of \+1\/\+1 counters on each creature you control$/i.test(t))return {e:{t:'doubleCreatureCounters',mine:true}};
+  // (bot 9) Ultimate Spider-Man: "double the number of each kind of counter on each Spider and legendary creature you control".
+  if(m=/^double the number of each kind of counter on each ([A-Z][a-z]+) and legendary creature you control$/i.exec(t))return {e:{t:'doubleCreatureCounters',mine:true,allKinds:true,subOrLegend:m[1]}};
   if(/^CARDNAME deals damage equal to the number of charge counters on it to any target$/i.test(t))
    return {e:{t:'chargeDamage'},target:'any'};
   if(/^draw a card for each age counter on CARDNAME$/i.test(t))return {e:{t:'draw',perAge:1}};
@@ -1372,6 +1374,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^any number of target players each mill (two|three|\d+) cards$/i.exec(t))return {e:{t:'mill',n:num(m[1]),who:'opponents'}};
   if(/^any number of target players each mill cards equal to the number of cards in their graveyard$/i.test(t))return {e:{t:'mill',n:0,nGrave:true,who:'opponents'}};
   if(/^that player loses life equal to the discarded card['’]s mana value$/i.test(t))return {e:{t:'lifeSeat',discardMV:true}};
+  if(/^target player mills cards equal to the discarded card['’]s mana value$/i.test(t))return {e:{t:'mill',n:0,discardMV:true},target:'player'};// (bot 9) The Ancient One
   if(/^destroy target land$/i.test(t))return {e:{t:'destroy'},target:'perm:land'};
   // (lane mana) Dream Thrush, Jinx, Tidal Warrior: a land's basic type changes until end of turn.
   if(m=/^target land( you control)? becomes (?:the basic land type of your choice|an? (Plains|Island|Swamp|Mountain|Forest)) until end of turn$/i.exec(t))return {e:{t:'landBecomes',type:m[2]||'*choice'},target:m[1]?'perm-own:land':'perm:land'};
@@ -3890,6 +3893,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Aegis Sculptor: "You may exile two cards from your graveyard. If you do, ..." (2026-12-23)
   const gyExile=/^You may exile (a card|two cards|three cards|four cards|five cards) from your graveyard\. If you do, (.+)$/i.exec(text);
   if(gyExile){const r=effects(gyExile[2]);if(r&&!r.target)return {target:null,effects:[{t:'gyExileOffer',n:{'a card':1,'two cards':2,'three cards':3,'four cards':4,'five cards':5}[gyExile[1].toLowerCase()],reward:r.effects}]};}
+  // (bot 9) Garnet, Princess of Alexandria: a lore counter comes off each Saga that has one (auto-picked: all of them).
+  if(/^You may remove a lore counter from each of any number of Sagas you control\. Put a \+1\/\+1 counter on CARDNAME for each lore counter removed this way\.?$/i.test(text))return {target:null,effects:[{t:'loreToCounters'}]};
+  // (bot 9) Desecration Demon: an opponent sacrifices only spare fodder (a token or a 1-drop with power 1 or less) while the Demon is untapped.
+  if(/^Any opponent may sacrifice a creature of their choice\. If a player does, tap CARDNAME and put a \+1\/\+1 counter on it\.?$/i.test(text))return {target:null,effects:[{t:'oppMaySacTap'}]};
+  // (bot 9) Specter of Mortality: X is auto-picked so the sweep kills the most opposing value for the least of yours.
+  if(/^You may exile one or more creature cards from your graveyard\. When you do, each other creature gets -X\/-X until end of turn, where X is the number of cards exiled this way\.?$/i.test(text))return {target:null,effects:[{t:'specterSweep'}]};
+  // (bot 9) Emeritus of Ideation: the same offer for six to ten cards.
+  {const big=/^You may exile (six|seven|eight|nine|ten|[6-9]|10) cards from your graveyard\. If you do, (.+)$/i.exec(text),r=big&&effects(big[2]);if(r&&!r.target)return {target:null,effects:[{t:'gyExileOffer',n:num(big[1]),reward:r.effects}]};}
   // (bot 1) Spider-Man, To the Rescue: "You may tap CARDNAME. When you do, ..." taps it as the price of the reflexive trigger.
   {const tapDo=/^You may tap CARDNAME\. When you do, (.+)$/i.exec(text),r=tapDo&&effects(tapDo[1][0].toUpperCase()+tapDo[1].slice(1));
    if(r&&r.effects.every(e=>!e.slot))return {target:null,effects:[{t:'payOffer',cost:'',life:0,reflexive:true,label:'Tap CARDNAME',untappedSelf:true,reward:{...r,effects:[{t:'tapSelf'},...r.effects],text:tapDo[1]}}]};}
@@ -4435,6 +4446,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // "loses all abilities and is a [color] Skeleton creature with base power and toughness 1/1" (2026-12-16).
   if(m=/^Enchanted creature (loses all abilities and )?(?:has|is an? (?:(?:white|blue|black|red|green|colorless)(?: and (?:white|blue|black|red|green))? )?[A-Z][a-z]+(?: creature)? with) base power and toughness (\d+)\/(\d+)(?:,? (?:and )?has ([a-z ]+?))?(?:,? and is an? ([A-Z][a-z]+) in addition to its other types)?(?: named [A-Z][\w' ]+)?\.$/.exec(line)){
    const kw=m[4]?kwList(m[4]):[];if(kw)return {p:0,q:0,kw,base:{p:Number(m[2]),q:Number(m[3])},...(m[1]?{loseAll:true}:{}),...(m[5]?{types:[m[5]]}:{})};}
+  // (bot 9) De-evolve: approximation — "is a Salamander" adds the type (the creature keeps its other creature types).
+  if(m=/^Enchanted creature is an? ([A-Z][a-z]+)\.$/.exec(line))return {p:0,q:0,kw:[],types:[m[1]]};
   const subtypeBonus=/^(Enchanted|Equipped) creature(?:(.*?) (?:and |, and )| )is an? ([A-Z][A-Za-z'-]+(?: [A-Z][A-Za-z'-]+)*) in addition to its other types\.$/.exec(line);
   if(subtypeBonus){
    const outer=subtypeBonus[1]+' creature',prefix=subtypeBonus[2]?.replace(/,$/,'').trim().replace(/, has /,' and has ');
@@ -5170,6 +5183,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // (bot 2) Kraven the Hunter: only the creature with the greatest power among its controller's creatures (ties count).
   if(m=/^Whenever a creature an opponent controls with the greatest power among creatures that player controls dies, (.+)$/.exec(line)){r=effects(m[1]);
    if(r)return hook({on:'filteredDeparture',leave:false,noDie:false,batch:false,counter:false,greatest:true,spec:{owner:'opp',parts:[{type:'creature'}]},r:{...r,text:line}});}
+  // (bot 9) Syr Vondam, Sunstar Exemplar: "dies or is put into exile" watches the graveyard and exile; the self trigger checks its last power.
+  if(m=/^Whenever another creature you control dies or is put into exile, (.+)$/.exec(line)){r=effects(m[1]);const target=permanentTarget('other creature you control');
+   if(r&&target)return hook({on:'filteredDeparture',leave:false,orExile:true,noDie:false,batch:false,counter:false,spec:JSON.parse(target.slice(12)),r:{...r,text:line}});}
+  if(m=/^When CARDNAME dies or is put into exile while its power is (\d+) or greater, (.+)$/.exec(line)){r=effects(m[2]);
+   if(r)return hook({on:'filteredDeparture',leave:false,orExile:true,noDie:false,batch:false,counter:false,selfOnly:true,minPower:Number(m[1]),spec:{owner:'own',parts:[{type:'creature'}]},r:{...r,text:line}});}
   // Three Tree Scribe: "CARDNAME or another creature you control leaves ... without dying" = any creature you control (2026-12-23).
   if(/^Whenever CARDNAME or another creature you control leaves the battlefield without dying, /.test(line))line=line.replace(/^Whenever CARDNAME or another creature you control/,'Whenever a creature you control');
   if(m=/^Whenever (another|an?|one or more(?: other)?) (.+?) (dies|die|leaves? the battlefield(?: without dying)?|is put into a graveyard from the battlefield), (?:if (?:it|they) had (?:a counter|one or more counters|counters) on (?:it|them), )?(.+)$/.exec(line)){
@@ -5520,6 +5538,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(m=/^Whenever (?:another creature (?:you control )?|a creature you control |a nontoken creature you control |another nontoken creature you control )(?:with power (\d+) or greater )?enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&!r.effects.some(e=>e.t==='tokens'||e.countSpec?.measure==='subject-power')){out.allyEnters=r.effects;if(m[1])out.allyEntersPow=Number(m[1]);if(/nontoken/.test(line))out.allyNontoken=true;return true;}}
   if(m=/^Landfall — Whenever a land (?:you control )?enters(?: the battlefield)?(?: under your control)?, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'landEntry',r:{...r,text:line}});}
+  // (bot 9) Torgal, A Fine Hound: the first Human creature spell each turn enters with a counter for each Dog and/or Wolf.
+  if(/^Whenever you cast your first Human creature spell each turn, that creature enters with an additional \+1\/\+1 counter on it for each Dog and\/or Wolf you control\.$/.test(line))return hook({on:'firstHumanCounters'});
+  // (bot 9) Last Light of Durin's Day: "Whenever a Mountain you control enters, ..." is landfall gated on the land's type.
+  if(m=/^Whenever an? (Plains|Island|Swamp|Mountain|Forest) you control enters, (.+)$/.exec(line)){r=effects(m[2][0].toUpperCase()+m[2].slice(1));if(r&&!r.target)return hook({on:'landEntry',r:{...r,effects:[{t:'ifEventLandSub',sub:m[1],effects:r.effects}],text:line}});}
   if(m=/^Afflict (\d+)$/.exec(line)){out.afflict=Number(m[1]);return true;}
   if(m=/^Heroic — Whenever you cast a spell that targets CARDNAME, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.heroic=r.effects;return true;}}
   if(m=/^Whenever an? ([A-Z][a-z'-]+) or ([A-Z][a-z'-]+) you control attacks alone, (.+)$/.exec(line)){
@@ -5680,6 +5702,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(m[2].replace(/damage equal to that spell['’]s mana value/i,COUNT+' damage'));
    if(r)return hook({on:'spellManaValue',kind,r:{...r,effects:r.effects.map(e=>({...e,eventAmount:true})),text:line}});
   }
+  // (bot 9) Teval, Arbiter of Virtue: "Whenever you cast a spell, you lose life equal to its mana value."
+  if(/^Whenever you cast a spell, you lose life equal to (?:its|that spell['’]s) mana value\.$/.test(line))return hook({on:'spellManaValue',kind:'any',r:{target:null,effects:[{t:'lose',n:COUNT,eventAmount:true}],text:line}});
   // (bot 6) Namor the Sub-Mariner: "create that many" counts the blue mana symbols in the spell's mana cost.
   if(m=/^Whenever you cast a noncreature spell with one or more blue mana symbols in its mana cost, (create) that many (.+? tokens?)\.$/.exec(line)){
    const r=effects('Create '+COUNT+' '+m[2]+'.');
@@ -6083,6 +6107,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     ['Manifest','Manifest dread','Cloak'].includes(k)&&(p.faceDownEffects||p.room?.doors.some(d=>d.unlock?.effects.some(e=>e.t==='faceDownTop')))||
     ['Morph','Megamorph','Disguise'].includes(k)&&p.conceal?.kind===k.toLowerCase()||
     k==='Solved'&&p.caseProfile||
+    k==='Descend'&&p.attackCondition?.kind==='graveCount'/* (bot 9) The Ancient One */||
     k==='Level Up'&&p.leveler||
     k==='Prototype'&&p.prototypeCost||k==='Craft'&&p.abilities?.some(a=>a.craft)||
     k==='Rampage'&&p.rampage?.length||k==='Soulbond'&&p.soulbond||k==='Extort'&&p.extort||k==='Mentor'&&p.mentor||
@@ -6383,6 +6408,20 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^At the beginning of your upkeep and whenever you cast an? (white|blue|black|red|green) spell, (put a charge counter on CARDNAME\.)$/m,'At the beginning of your upkeep, $2\nWhenever you cast a $1 spell, $2');
   // Cavernous Maw: "It's still a Cave land." (lane mana)
   text=text.replace(/It['’]s still a Cave land\./g,"It's still a land.");
+  // (bot 9) Sharae of Numbing Depths: tapping one or more opposing creatures is the single-tap trigger, once each turn.
+  text=text.replace(/^Whenever you tap one or more untapped creatures your opponents control, (.+?\.) This ability triggers only once each turn\.$/m,'Whenever you tap an untapped creature an opponent controls, $1 This ability triggers only once each turn.');
+  // (bot 9) Blood Spatter Analysis: "Then sacrifice it if it has N or more X counters on it." is the usual leading condition.
+  text=text.replace(/\. Then sacrifice it if it has (\w+) or more ([a-z-]+) counters on it\./g,'. If CARDNAME has $1 or more $2 counters on it, sacrifice CARDNAME.');
+  // (bot 9) The Ancient One: the Descend ability word on a combat restriction.
+  text=text.replace(/^Descend \d+ — (CARDNAME can['’]t attack or block unless )/m,'$1');
+  // (bot 9) The Ancient One: the loot's reflexive mill counts the discarded card.
+  text=text.replace(/(Draw a card, then discard a card)\. When you discard a card this way, target player mills cards equal to its mana value\./g,"$1. Target player mills cards equal to the discarded card's mana value.");
+  // (bot 9) De-evolve: "each upkeep" is each player's upkeep; Threshold is an ability word.
+  text=text.replace(/^Threshold — At the beginning of each upkeep, (if there are seven or more cards in your graveyard, exile enchanted creature\.)$/m,"At the beginning of each player's upkeep, $1");
+  // (bot 9) Miles Morales: approximation — "becomes colorless" is dropped (only the hexproof is kept).
+  text=text.replace(/^(Camouflage — \{2\}: Put a \+1\/\+1 counter on CARDNAME\.) (?:He|She|It) gains hexproof and becomes colorless until end of turn\.$/m,(_,a)=>a.replace(/^Camouflage — /,'')+' CARDNAME gains hexproof until end of turn.');
+  // (bot 9) Last Light of Durin's Day: approximation — the Dragon comes from the library only (not the hand).
+  text=text.replace(/(put a quest counter on CARDNAME\.) If it has (\w+) or more quest counters on it, sacrifice it\. If you do, search your hand and\/or library for (an? [A-Z][a-z]+ card) and put it onto the battlefield\. If you search your library this way, shuffle\./g,'$1 If CARDNAME has $2 or more quest counters on it, sacrifice CARDNAME. Search your library for $3, put it onto the battlefield, then shuffle.');
   // (bot 6) The Fire Nation Drill: "you may tap it. When you do, ..." is the self-tap reflexive offer.
   text=text.replace(/^(When CARDNAME enters), you may tap it\. When you do, /m,'$1, you may tap CARDNAME. When you do, ');
   // (bot 6) Bonecache Overseer: "Activate only if A this turn or if B this turn."
@@ -7442,6 +7481,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     }
    }
    if(/^Delve$/.test(l)){extra.delve=true;return false;}
+   if(/^Spells you cast have delve\.$/.test(l)){extra.teamDelve=true;return false;}// (bot 9) Teval
    if(mm=new RegExp('^Strive [—-] CARDNAME costs '+COST+' more to cast for each target beyond the first\.$').exec(l)){
     extra.strive=mm[1];return false;
    }
@@ -9404,6 +9444,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const inheritedDeath=backupTriggers(c,'dies'),blitzed=c.blitzed,deathTriggers=c.trackDeath||[];delete c.blitzed;delete c.trackDeath;
  const lastPower=profile.exileDeath?.bound||profile.diesBoundReturn||observers.some(({h})=>h.gainBy==='power')||deathTriggers.some(d=>d.reward?.effects?.some(e=>e.deathPower))?pw(c):0;// (bot 1) deathPower
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
+  const selfDeparturePower=departureWatch.some(({h})=>h.selfOnly)?pw(c):0;// (bot 9) Syr Vondam
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
   if(zone==='graveyard'&&/\bArtifact\b/.test(sourceTypes(c)))s.artifactsToGrave={turn:s.turn,n:(s.artifactsToGrave?.turn===s.turn?s.artifactsToGrave.n:0)+1};// Anzrag's Rampage (2026-12-24)
@@ -9459,7 +9500,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(zone==='graveyard'&&deathCopy)queueRulesTrigger(s,ctl,c,{...profile.deathCopy,effects:profile.deathCopy.effects.map(e=>({...e,copy:deathCopy}))});
   if(zone==='graveyard'&&profile.conditionalDeath&&meetsCondition(s,ctl,c,profile.conditionalDeath.cond))
    queueRulesTrigger(s,ctl,c,profile.conditionalDeath);
-  for(const {p,f,h} of departureWatch)if((h.leave||zone==='graveyard')&&!(h.noDie&&zone==='graveyard'&&wasCre)&&
+  for(const {p,f,h} of departureWatch)if((h.leave||zone==='graveyard'||h.orExile&&zone==='exile')&&(!h.selfOnly||f===c&&selfDeparturePower>=h.minPower)/* (bot 9) Syr Vondam */&&!(h.noDie&&zone==='graveyard'&&wasCre)&&
     !(h.batch&&s.stack.some(it=>it.ability&&it.card?.source===f.id&&it.card.oracle_text===h.r.text.replace(/CARDNAME/g,f.name)))){
    const counters=Object.values(lastCounters).reduce((sum,n)=>sum+n,0);
    let r=withDepartingCounters(h.counter?bindEvent(h.r,c,counters,null):h.r,lastCounters);
@@ -10744,7 +10785,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return {cost:delve.cost+markers,delve:delve.n};
  }
  function delveCards(s,p,c){const rank=g=>(/\bLand\b/.test(g.type_line||'')?0:support(g).flashback||g.layout==='transform'?3:/\bCreature\b/.test(g.type_line||'')?2:1);return s.players[p].graveyard.filter(g=>g.id!==c.id).slice().sort((a,b)=>rank(a)-rank(b));}
- function delved(s,p,c,cost){if(!support(c).delve)return {cost,n:0};let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});const n=Math.min(gen,delveCards(s,p,c).length);return {cost:(gen-n?'{'+(gen-n)+'}':'')+rest,n};}
+ // (bot 9) Teval, Arbiter of Virtue: "Spells you cast have delve."
+ function teamDelve(s,p){return !!s?.players?.[p]?.field?.some(f=>support(f).teamDelve);}
+ function delved(s,p,c,cost){if(!support(c).delve&&!teamDelve(s,p))return {cost,n:0};/* (bot 9) */let gen=0;const rest=String(cost).replace(/\{(\d+)\}/g,(a,d)=>{gen+=Number(d);return '';});const n=Math.min(gen,delveCards(s,p,c).length);return {cost:(gen-n?'{'+(gen-n)+'}':'')+rest,n};}
  function cardColors(c){
   if(c.leylineAllColors)return ['W','U','B','R','G'];
   if(c.auraColor)return [c.auraColor];
@@ -11647,7 +11690,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const poison=wt&&!x.field.includes(wt)?kwN(wt,'wardpoison'):0;
    if(poison){x.poison=(x.poison||0)+poison;log(s,'Ward: '+(p?'opponent gets ':'you get ')+poison+' poison.');}
   }
-  const dn=prof.delve&&!fb?manaPaymentPlan(s,p,c,tk?target:null,costOptions).delve:0;
+  const dn=(prof.delve||teamDelve(s,p)/* (bot 9) */)&&!fb?manaPaymentPlan(s,p,c,tk?target:null,costOptions).delve:0;
   const fromTop=!fb&&x.library[0]===c?topPermission(s,p,c):null;
   const fromHand=x.hand.includes(c);
   const fromZone=fromHand?'hand':fromGrave?'graveyard':fromTop?'library':x.commandZone?.includes(c)?'command':'exile';
@@ -14911,6 +14954,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    // (bot 6) Dathon, His Heart Open: one more of a kind already on it (lore, then +1/+1, then any but -1/-1).
    if(e.t==='dupCounter'){const kinds=Object.entries(t?.counters||{}).filter(([k,n])=>n>0&&k!=='-1/-1');
     const pick=kinds.find(([k])=>k==='lore')||kinds.find(([k])=>k==='+1/+1')||kinds[0];if(pick)putCounters(t,{[pick[0]]:1});continue;}
+   if(e.t==='doubleCreatureCounters'&&e.subOrLegend){// (bot 9) Ultimate Spider-Man
+    for(const c of s.players[p].field.filter(c=>isCreature(c)&&(subtype(c,e.subOrLegend)||/\bLegendary\b/.test(c.type_line||''))))if(c.counters){
+     const adds=Object.fromEntries(Object.entries(c.counters).filter(([,n])=>n>0));if(Object.keys(adds).length)putCounters(c,adds);}
+    continue;
+   }
    if(e.t==='doubleCreatureCounters'){
     if(e.cond&&!meetsCondition(s,p,source,e.cond))continue;
     const cards=e.mine?s.players[p].field.filter(isCreature):e.group?[].concat(target||[]).map(id=>onField(s,id)):
@@ -15084,6 +15132,33 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='millTypeToHand'){const i=tp??p,y=s.players[i],cards=mill(s,i,e.n).filter(c=>subtype(c,e.sub)),back=removeFromGraveyard(s,y,cards);y.hand.push(...back);if(back.length)log(s,back.map(c=>c.name).join(', ')+' go'+(back.length===1?'es':'')+' to '+(i?who(s,i)+'’s':'your')+' hand.');continue;}
    if(e.t==='exileAllButBottom'){for(const x of s.players){if(x.eliminated)continue;const cut=x.library.splice(0,Math.max(0,x.library.length-e.n));for(const c of cut)c.hiddenExile=true;x.exile.push(...cut);log(s,who(s,s.players.indexOf(x))+' exiles '+cut.length+' cards from the top of their library face down.');}continue;}
+   if(e.t==='specterSweep'){// (bot 9) Specter of Mortality
+    const x=s.players[p],me=source.source||source.id,pool=x.graveyard.filter(c=>isCreature(c)).sort((a,b)=>(a.cmc||0)-(b.cmc||0));
+    let best=0,bestScore=0;
+    for(let n=1;n<=pool.length;n++){let score=0;
+     for(const [q,y] of s.players.entries())for(const c of y.field)if(c.id!==me&&isCreature(c)&&tg(c)-(c.damage||0)<=n&&!has(c,'indestructible'))score+=(q===p?-1:1)*((c.cmc||0)+pw(c)+1);
+     if(score>bestScore){bestScore=score;best=n;}}
+    if(best){const gone=removeFromGraveyard(s,x,pool.slice(0,best));x.exile.push(...gone);log(s,source.name+': exiled '+gone.length+' creature card'+(gone.length>1?'s':'')+' from the graveyard.');
+     apply(s,p,source,[{t:'pumpGroup',spec:{other:true,parts:[{type:'creature'}]},p:-best,q:-best,kw:[]},...list.slice(i+1)],allTargets);return;}
+    continue;
+   }
+   if(e.t==='loreToCounters'){// (bot 9) Garnet
+    const me=onField(s,source.source||source.id);let n=0;
+    for(const c of s.players[p].field)if(support(c).saga&&(c.counters?.lore||0)>0){c.counters.lore--;n++;}
+    if(n){log(s,source.name+': removed '+n+' lore counter'+(n>1?'s':'')+'.');if(me)addCounters(s,me,{'+1/+1':n});}
+    continue;
+   }
+   if(e.t==='oppMaySacTap'){// (bot 9) Desecration Demon
+    const me=onField(s,source.source||source.id);
+    if(me&&!me.tapped)for(let q=0;q<s.players.length;q++){
+     if(q===p||s.players[q].eliminated)continue;
+     const fodder=s.players[q].field.filter(c=>isCreature(c)&&(c.token||(c.cmc||0)<=1)&&pw(c)<=1).sort((a,b)=>(b.token?1:0)-(a.token?1:0)||(a.cmc||0)-(b.cmc||0))[0];
+     if(!fodder)continue;
+     log(s,(q?who(s,q):'You')+' sacrifice'+(q?'s ':' ')+fodder.name+' to '+me.name+'.');sacrificePermanent(s,fodder);me.tapped=true;addCounters(s,me,{'+1/+1':1});break;
+    }
+    continue;
+   }
+   if(e.t==='mill'&&e.discardMV){const n=s.lastDiscardMV||0;if(n>0)mill(s,tp??p,n);continue;}// (bot 9) The Ancient One
    if(e.t==='mill'){const who=e.who==='all'?s.players.map((x,i)=>i).filter(i=>!s.players[i].eliminated):e.who==='opponents'?s.players.map((x,i)=>i).filter(i=>i!==p):[tp??p];for(const i of who){const before=s.players[i].graveyard.length;mill(s,i,e.nGrave?before:e.untilLand?(k=>k<0?s.players[i].library.length:k+1)(s.players[i].library.findIndex(isLand)):e.n);/* (bot 4) untilLand */if(e.playTurn)for(const c of s.players[i].graveyard.slice(before)){if(isLand(c))c.gravePlayTurn=s.turn;else c.graveCastTurn=s.turn;}}continue;}
    if(e.t==='drawTarget'){if(tp!==null)for(let n=0;n<e.n&&!s.result&&!s.players[tp].eliminated;n++)draw(s,tp);continue;}
    if(e.t==='recruit'){
@@ -16802,6 +16877,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(n>0)addCounters(s,c,{'+1/+1':n});
  }
  if(wasCast&&isCreature(c)&&c.colorsSpent>0)for(const {f} of hooksOf(controller,'castColorCounters'))if(f.incomingEvent!==event)addCounters(s,c,{'+1/+1':c.colorsSpent});// (bot 5) Wildgrowth Archaic
+ if(wasCast&&isCreature(c)&&subtype(c,'Human')&&controller.humanCastTurn!==s.turn){controller.humanCastTurn=s.turn;// (bot 9) Torgal, A Fine Hound
+  for(const {f} of hooksOf(controller,'firstHumanCounters'))if(f.incomingEvent!==event){const n=controller.field.filter(d=>d!==c&&(subtype(d,'Dog')||subtype(d,'Wolf'))).length;if(n>0)addCounters(s,c,{'+1/+1':n});}}
  if((lifecycle.selfBase||lifecycle.teamBase||lifecycle.opponentBaseToughness!=null)&&c.baseEffectStamp==null)c.baseEffectStamp=(s.continuousSerial=(s.continuousSerial||0)+1);
  const manaPaid=origin?.manaPaid||{};
  if(lifecycle.unpaidEntryCounters&&!Object.values(manaPaid).some(n=>n>0))addCounters(s,c,{'+1/+1':lifecycle.unpaidEntryCounters});
