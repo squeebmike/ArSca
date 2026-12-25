@@ -1904,6 +1904,15 @@ export function createDeckLabServerEngine(){
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Mister Negative (2026-12-24): "you may exchange life totals with target opponent. If you lost life this way, draw that many
+  // cards." Approximation for "you may": exchanged when it gains life, or when the cards cost at most 7 life and leave more than 5.
+  if(/^you may exchange life totals with target opponent\. If you lost life this way, draw that many cards\.$/i.test(text))return {target:'opponent',effects:[{t:'exchangeLifeDraw'}]};
+  // Grim Reaper, Lethal Legionnaire (2026-12-24): "you may pay {3}{B}. When you do, return target creature card from your graveyard
+  // to the battlefield tapped and attacking with a finality counter on it."
+  {const m=/^you may pay ((?:\{[^}]+\})+)\. When you do, return target creature card from your graveyard to the battlefield tapped and attacking with a finality counter on it\.$/i.exec(text);
+   const r=m&&effects('You may pay '+m[1]+'. When you do, return target creature card from your graveyard to the battlefield tapped.');
+   const po=r?.effects?.length===1&&r.effects[0].t==='payOffer'&&r.effects[0];const re=po&&po.reward?.effects?.length===1&&po.reward.effects[0].t==='reanimate'&&po.reward.effects[0];
+   if(re)return {...r,effects:[{...po,reward:{...po.reward,effects:[{...re,tapped:true,counters:{finality:1},attacking:true}]}}]};}
   // Fireglass Mentor (2026-12-24): "exile the top two cards of your library. Choose one of them. Until end of turn, you may play that card."
   if(/^exile the top two cards of your library\. Choose one of them\. Until end of turn, you may play that card\.$/i.test(text))return {target:null,effects:[{t:'impulsePickOne',n:2}]};
   // Mister Hyde, Monster Within (2026-12-24): "Remove a counter from a creature you control. If you do, draw a card." The counter is
@@ -4547,6 +4556,8 @@ export function createDeckLabServerEngine(){
   if(/^CARDNAME attacked this turn$/i.test(text))return {kind:'selfAttacked'};
   if(m=/^defending player controls no (.+)$/i.exec(text)){const r=readCondition('you control no '+m[1].replace(/^([A-Z]\w+) creatures$/,'$1s'));if(r?.kind==='countCondition')return {...r,defender:true};}
   if(/^a card left your graveyard this turn$/i.test(text))return {kind:'graveLeft'};
+  // Bonecache Overseer (2026-12-24).
+  if(m=/^(two|three|four|five|\d+) or more cards left your graveyard this turn$/i.exec(text)){const n=num(m[1]);if(Number.isFinite(n))return {kind:'graveLeft',n};}
   // (lane mana) Cavernous Maw.
   if(m=/^the number of other ([A-Z][a-z]+)s you control plus the number of \1 cards in your graveyard is (two|three|four|five|\d+) or greater$/i.exec(text))return {kind:'typeFieldGrave',type:m[1],n:num(m[2])};
   // (lane mana) Blitzball.
@@ -4624,7 +4635,7 @@ export function createDeckLabServerEngine(){
   }
   for(const op of ['or','and'])for(const match of text.matchAll(new RegExp(' '+op+' ','ig'))){
    const head=text.slice(0,match.index),tail=text.slice(match.index+match[0].length);
-   const left=readCondition(head),right=left&&(readCondition(tail)||/^you control /i.test(head)&&/^(?:an?|another) /i.test(tail)&&readCondition('you control '+tail));
+   const left=readCondition(head),right=left&&(readCondition(tail.replace(/^if /i,''))||/^you control /i.test(head)&&/^(?:an?|another) /i.test(tail)&&readCondition('you control '+tail));
    if(left&&right)return {kind:'logical',op,left,right};
   }
   return null;
@@ -8980,6 +8991,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function removeFromGraveyard(s,x,cards=x.graveyard){
   const selected=new Set(cards),removed=x.graveyard.filter(c=>selected.has(c));
   if(!removed.length)return removed;
+  x.graveLeftCount=(x.graveLeftTurn===s.turn?x.graveLeftCount||0:0)+removed.length;
   x.graveLeftTurn=s.turn;
   x.graveyard.splice(0,x.graveyard.length,...x.graveyard.filter(c=>!selected.has(c)));
   const p=s.players.indexOf(x);
@@ -12966,6 +12978,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.loseMV){const n=evidenceManaValue(c);if(n>0)loseLife(s,s.players[p],n);}
   if(e.animateVehicle&&/\bVehicle\b/.test(c.type_line||''))animateArtifact(s,c,{});
   if(e.departure)(s.departures||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),id:c.id,entry:c.entrySerial,...e.departure});
+  // Grim Reaper, Lethal Legionnaire (2026-12-24): returned tapped and attacking.
+  if(e.attacking&&isOn(s,c)&&isCreature(c)&&Array.isArray(s.attackers)&&/attack|block|strike|damage/.test(s.phase)&&!s.attackers.includes(c.id)){
+   const defender=Object.values(s.defOf||{})[0]??s.players.findIndex((y,j)=>j!==p&&!y.eliminated);s.attackers.push(c.id);s.defOf={...(s.defOf||{}),[c.id]:defender};}
  }
  function amassArmy(s,p,army,e,src){
   if(!subtype(army,e.type))(army.amassTypes||=[]).push(e.type);
@@ -13152,6 +13167,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const L={kind:'look',mode:'effectChoice',controller:p,ids:choices.map(c=>c.id),choices,choice:{t:'impulsePickOne'},source:{id:source.id,name:source.name},name:source.name+' · Choose a card to play this turn',rest:list.slice(i+1),target:allTargets};
     if(s.mode==='bot'&&p===1||cards.length===1){resolveEffectChoice(s,p,L,cards.slice().sort((a,b)=>Number(isLand(a))-Number(isLand(b))||(b.cmc||0)-(a.cmc||0))[0].id);return;}
     s.pending=L;return;}
+   // Mister Negative (2026-12-24).
+   if(e.t==='exchangeLifeDraw'){if(tp===null||tp===p)continue;const me=s.players[p],them=s.players[tp],a=me.life,b=them.life;
+    if(!(b>a||a-b<=7&&b>5)||a===b)continue;
+    if(a>b){loseLife(s,me,a-b);gainLife(s,tp,a-b);}else{gainLife(s,p,b-a);loseLife(s,them,b-a);}
+    log(s,(p?who(s,p)+' exchanges':'You exchange')+' life totals with '+(tp?who(s,tp):'you')+'.');
+    if(a>b&&me.life<a)for(let k=0;k<a-me.life;k++)draw(s,p);continue;}
    // Golbez, Crystal Collector (2026-12-24).
    if(e.t==='drainTargetCardPower'){const id=Array.isArray(allTargets)?allTargets[0]:allTargets,c=typeof id==='string'&&s.players.flatMap(y=>[...y.hand,...y.graveyard,...y.field,...y.exile]).find(c=>c.id===id);
     const n=c?Math.max(0,isOn(s,c)?pw(c):Number(c.power)||0):0;if(n>0)s.players.forEach((y,j)=>{if(j!==p&&!y.eliminated)loseLife(s,y,n);});continue;}
@@ -16150,7 +16171,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'selfAttacked': return source?.attackedTurn===s.turn;
    case 'exiledThisTurn': {if(s.exiledTurn===s.turn)return true;const before=new Set(s.exileSnapshot||[]);return s.players.some(y=>y.exile.some(c=>!before.has(c.id)));}
    case 'attackersInclude': {const att=(s.attackers||[]).map(id=>onField(s,id)).filter(Boolean);return cond.subs.every(t=>att.some(c=>subtype(c,t)));}
-   case 'graveLeft': return x.graveLeftTurn===s.turn;
+   case 'graveLeft': return x.graveLeftTurn===s.turn&&(!cond.n||(x.graveLeftCount||0)>=cond.n);
    case 'typeFieldGrave': return x.field.filter(c=>c!==source&&subtype(c,cond.type)).length+x.graveyard.filter(c=>subtype(c,cond.type)).length>=cond.n;
    case 'oppLegendHit': return s.players.some(y=>y!==x&&y.legendHitTurn===s.turn);
    case 'notEnteredThisTurn': return source?.enteredTurn!==s.turn;
