@@ -2572,6 +2572,30 @@ export function createDeckLabServerEngine(){
   // Expensive Taste, Outrageous Robbery (2026-12-24): exiled face down from an opponent's library, playable while exiled.
   {const et=/^(?:Exile the top (two|three|999999) cards of target opponent['’]s library|Target opponent exiles the top (two|three|999999) cards of their library) face down\. You may look at and play those cards for as long as they remain exiled\.( If you cast a spell this way, you may spend mana as though it were mana of any type to cast it\.)?$/i.exec(text);
    if(et){const w=et[1]||et[2],n=w==='999999'?XMARK:num(w);return {target:'opponent',effects:[{t:'borrowTop',scope:'target opponent',n,duration:'indefinite',spellOnly:false,...(et[3]?{anyMana:true}:{})}]};}}
+  // Spells lane batch 7 (2026-12-24): Jace's Machinations, Cosmium Confluence, Vulcan Mind-Meld, Jetsam,
+  // Celestial Reunion, Bustle, Evil's Thrall.
+  {const jm=/^Until end of turn, you may activate loyalty abilities of Jace planeswalkers you control on any player['’]s turn any time you could cast an instant\. (Empower Jace \d+)\.?$/i.exec(text);
+   const r=jm&&effect(jm[1]);
+   if(r?.e?.t==='empowerJace')return {target:null,effects:[{t:'jaceInstant'},r.e]};}
+  {const cc=/^Put (three|two|\w+) \+1\/\+1 counters on a Cave you control\. It becomes a 0\/0 Elemental creature with haste\. It['’]s still a land\.?$/i.exec(text);
+   const r=cc&&effect('Put '+cc[1]+' +1/+1 counters on target Cave you control');
+   if(r?.e&&typeof r.target==='string')return {target:r.target,effects:[r.e,{t:'animateLand',p:0,q:0,type:'Elemental',colors:[],kw:['haste'],persistent:true,targeted:true}]};}
+  if(/^Target opponent looks at the top card of your library, then exiles it face down\. You look at the top two cards of their library, then exile them face down\. For each card exiled this way, the player who exiled it may play it for as long as it remains exiled\. Mana of any type can be spent to cast spells this way\.?$/i.test(text))
+   return {target:'opponent',effects:[{t:'mindMeld'},{t:'borrowTop',scope:'target opponent',n:2,duration:'indefinite',spellOnly:false,anyMana:true}]};
+  // Jetsam. Approximation: the spell offered from each opponent's graveyard is the one with the greatest mana value.
+  {const js=/^Each opponent mills (three|\w+) cards, then you may cast a spell from each opponent['’]s graveyard without paying its mana cost\. If a spell cast this way would be put into a graveyard, exile it instead\.?$/i.exec(text);
+   if(js)return {target:null,effects:[{t:'mill',who:'opponents',n:num(js[1])},{t:'castEachOppGrave',done:[]}]};}
+  // Celestial Reunion. Approximation: the optional behold cost is never paid.
+  {const cr=/^(Search your library for a creature card with mana value (?:X|999999) or less, reveal it, put it into your hand, then shuffle)\. If (?:this spell|CARDNAME)['’]s additional cost was paid and the revealed card is the chosen type, put that card onto the battlefield instead of putting it into your hand\.?$/i.exec(text);
+   const r=cr&&effect(cr[1]);
+   if(r?.e?.t==='search')return {target:null,effects:[r.e]};}
+  // Bustle. Approximation: the face-down creature card with the greatest mana value is turned face up.
+  {const bu=/^(Creatures you control get \+\d+\/\+\d+ and gain [a-z ]+ until end of turn)\. You may turn a creature you control face up\.?$/.exec(text);
+   const r=bu&&effect(bu[1]);
+   if(r?.e&&!r.target)return {target:null,effects:[r.e,{t:'faceUpOne'}]};}
+  {const et=/^(Gain control of target creature until end of turn)\. If you control a Villain with greater mana value than that creature, gain control of that creature until the end of your next turn instead\. (Untap that creature\. It gains haste until end of turn\.?)$/.exec(text);
+   const r=et&&effects(et[1]+'. '+et[2]);
+   if(r&&typeof r.target==='string'&&r.effects[0]?.t==='controlUntilEnd')return {target:r.target,effects:[r.effects[0],{t:'villainExtend'},...r.effects.slice(1)]};}
   // Spells lane batch 6 (2026-12-24): Mutinous Massacre, Zimone's Experiment, Dream Harvest, Improvisation Capstone, Binding Negotiation,
   // Anzrag's Rampage, Elemental Teachings, Officious Interrogation, Another Round, Pox Plague.
   if(/^Choose odd or even\. Destroy each creature with mana value of the chosen quality\. Then gain control of all creatures until end of turn\. Untap them\. They gain haste until end of turn\.?$/i.test(text))
@@ -6325,7 +6349,7 @@ export function createDeckLabServerEngine(){
     k==='Mayhem'&&p.mayhem!=null||
     k==='Forage'&&(p.forageEvents?.length||p.additionalPayment?.action==='sacrifice'&&p.additionalPayment.noun==='Food'||p.hooks?.some(h=>h.on==='foraged')||p.abilities?.some(a=>a.forage))||
     k==='Assimilate'&&JSON.stringify([p.effects,p.hooks,p.atT,p.at,p.etb,p.abilities,extraEffects]).includes('"assimilate":true')||
-    k==='Behold'&&p.abilities?.some(a=>a.effects?.some(e=>e.test?.kind==='canBehold'))/* (bot 5) */||    k==='Behold'&&(p.behold||p.beheldArrival||p.additionalPayment?.action==='behold'||String(p.tapped?.unless||'').startsWith('behold:'))||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||k==='Spectacle'&&p.spectacle||k==='Miracle'&&p.miracle||k==='Ripple'&&p.ripple||k==='Splice'&&p.splice&&!p.modes&&!p.x&&!p.kicker&&!p.strive||k==='Recover'&&p.recover||k==='Emerge'&&p.flexPay?.emerge||k==='Escalate'&&p.escalate&&p.modes||
+    k==='Behold'&&p.abilities?.some(a=>a.effects?.some(e=>e.test?.kind==='canBehold'))/* (bot 5) */||    k==='Behold'&&(p.beholdUnpaid||p.behold||p.beheldArrival||p.additionalPayment?.action==='behold'||String(p.tapped?.unless||'').startsWith('behold:'))||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||k==='Spectacle'&&p.spectacle||k==='Miracle'&&p.miracle||k==='Ripple'&&p.ripple||k==='Splice'&&p.splice&&!p.modes&&!p.x&&!p.kicker&&!p.strive||k==='Recover'&&p.recover||k==='Emerge'&&p.flexPay?.emerge||k==='Escalate'&&p.escalate&&p.modes||
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
@@ -7887,6 +7911,11 @@ export function createDeckLabServerEngine(){
    if(mm=/^When you control no (Plains|Islands|Swamps|Mountains|Forests), sacrifice CARDNAME\.$/.exec(l)){
     extra.requiresLand=mm[1]==='Plains'?mm[1]:mm[1].slice(0,-1);return false;
    }
+   // Command the Stage (2026-12-24): returns from the graveyard at an upkeep.
+   if(/^At the beginning of each upkeep, if an opponent was dealt noncombat damage last turn, return this card from your graveyard to your hand\.$/.test(l)){
+    extra.upkeepGrave={text:l,effects:[{t:'returnSource',to:'hand'}]};return false;}
+   // Celestial Reunion (2026-12-24). Approximation: the optional behold cost is never paid.
+   if(/^As an additional cost to cast CARDNAME, you may choose a creature type and behold two creatures of that type\.$/.test(l)&&/the revealed card is the chosen type/.test(text)){extra.beholdUnpaid=true;return false;}
    // Officious Interrogation (2026-12-24): one target is chosen, so the extra cost never applies.
    if(/^CARDNAME costs \{W\}\{U\} more to cast for each target beyond the first\.$/.test(l)&&/Choose any number of target players\. Investigate X times/.test(text))return false;
    // Killian's Confidence (2026-12-24): a trigger that works from the graveyard.
@@ -8684,6 +8713,12 @@ export function createDeckLabServerEngine(){
     });
     if(modes.length<2||modes.some(m=>!m))return manual('Rules text not automated yet',plain[1+modes.findIndex(m=>!m)]||plain[0]);
     return {kind:'spell',instant:/\bInstant\b/.test(type),repeat:true,budget,pick:[repeat[1]?1:limit,limit],modes,target:null,effects:[],kw:kwU};
+   }
+   // Vincent's Limit Break (2026-12-24): a shared body, and each tier names a base power and toughness.
+   if(plain[0]==='Tiered'&&plain.length>2&&/^Until end of turn, target creature you control gains ["“]When (?:CARDNAME|this creature) dies, return it to the battlefield tapped under its owner['’]s control["”] and has the chosen base power and toughness\.$/.test(plain[1])){
+    const modes=plain.slice(2).map(l=>{const m=new RegExp('^• (.+?) — '+COST+' — (\\d+)/(\\d+)\\.?$').exec(l);return m?{label:m[1],text:m[1]+' · '+m[2]+' · base '+m[3]+'/'+m[4],cost:m[2],target:'creature-own',
+     effects:[{t:'grantDeathReturn',tapped:true,counter:false},{t:'setBase',p:Number(m[3]),q:Number(m[4]),kw:[]}]}:null;});
+    if(modes.length>=2&&modes.every(Boolean))return {kind:'spell',instant:/\bInstant\b/.test(type),modes,pick:[1,1],spree:true,tiered:true,effects:[],target:null,kw:kwU};
    }
    if(plain[0]==='Tiered'){
     const modes=plain.slice(1).map(l=>{const m=new RegExp('^• (.+?) — '+COST+' — (.+)$').exec(l),r=m&&effects(m[3]);return r?{label:m[1],text:m[1]+' · '+m[2]+' · '+m[3].replace(/CARDNAME/g,name),cost:m[2],effects:r.effects,target:r.target}:null;});
@@ -9949,7 +9984,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   for(const {p,c} of live){
    const effects=auraEffects.get(c.id)||[];
-   if(c.controlUntil?.turn===s.turn&&!s.players[c.controlUntil.player]?.eliminated)effects.push(c.controlUntil);
+   const thru=c.controlUntil?.through,thruN=thru&&(s.players[thru.seat].turnsTaken||0);// Evil's Thrall (2026-12-24)
+   if((c.controlUntil?.turn===s.turn||thru&&(thruN<thru.ownTurn||thruN===thru.ownTurn&&s.active===thru.seat))&&!s.players[c.controlUntil.player]?.eliminated)effects.push(c.controlUntil);
    if(c.controlPermanent&&!s.players[c.controlPermanent.player]?.eliminated)effects.push(c.controlPermanent);
    if(c.controlWhile){const w=c.controlWhile,src=s.players[w.player]?.field.find(f=>f.id===w.source);// (bot 1)
     if(src&&src.entrySerial===w.entry&&!s.players[w.player].eliminated)effects.push(w);else delete c.controlWhile;}
@@ -11349,11 +11385,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const o=turnUpOptions(s,p,c).map(x=>up&&x.cost?{...x,cost:x.cost+'{for:faceup}'}:x);
   return o.find(x=>(!kind||x.kind===kind)&&payment(s.players[p],x.cost)&&turnUpPicks(s,p,c,x.upCost))||null;
  }
- function turnFaceUp(s,p,id,kind){
-  const x=s.players[p],c=x.field.find(f=>f.id===id),choice=turnUpCost(s,p,c,kind);
+ function turnFaceUp(s,p,id,kind,free=false){// free: Bustle (2026-12-24)
+  const x=s.players[p],c=x.field.find(f=>f.id===id),choice=free?{cost:'',upCost:null,kind:null}:turnUpCost(s,p,c,kind);
   if(!choice)throw Error('This permanent cannot be turned face up now.');
-  const pay=payment(x,choice.cost);spend(s,x,pay,choice.cost);
-  {const up=choice.upCost,picks=turnUpPicks(s,p,c,up);
+  if(!free){const pay=payment(x,choice.cost);spend(s,x,pay,choice.cost);}
+  if(!free){const up=choice.upCost,picks=turnUpPicks(s,p,c,up);
    if(up?.life){loseLife(s,x,up.life);log(s,(p?who(s,p)+' pays ':'You pay ')+up.life+' life.');}
    else if(up?.reveal)log(s,(p?who(s,p)+' reveals ':'You reveal ')+picks[0].name+'.');
    else if(up?.discard)doDiscard(s,p,picks.map(h=>h.id));
@@ -14158,6 +14194,20 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
+   // Spells lane batch 7 (2026-12-24).
+   if(e.t==='jaceInstant'){s.players[p].jaceInstantTurn=s.turn;continue;}
+   // Vulcan Mind-Meld: the opponent exiles your top card and may play it.
+   if(e.t==='mindMeld'){const x=s.players[p],c=x.library.shift();if(c&&tp!=null){x.exile.push(c);c.faceDown=true;grantExilePlay(s,tp,c,{duration:'indefinite',spellOnly:false,anyMana:true},source);log(s,'The top card of '+(p?who(s,p)+'’s':'your')+' library is exiled face down.');}else if(c)x.library.unshift(c);continue;}
+   if(e.t==='castEachOppGrave'){const seat=s.players.map((y,j)=>j).find(j=>j!==p&&!s.players[j].eliminated&&!e.done.includes(j));
+    if(seat==null)continue;const next=[{...e,done:[...e.done,seat]},...list.slice(i+1)];
+    const pick=s.players[seat].graveyard.filter(c=>!isLand(c)&&support(c).kind!=='manual').sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];
+    if(!pick){apply(s,p,source,next,allTargets);return;}
+    revealCast(s,p,source,{kind:'jetsam',card:pick.id,zone:'graveyard',owner:seat,exileInstead:true},next,allTargets);return;}
+   if(e.t==='faceUpOne'){const c=s.players[p].field.filter(f=>f.faceDown&&f.hiddenFace&&/\bCreature\b/.test(f.hiddenFace.type_line||'')).sort((a,b)=>Number(b.hiddenFace.cmc||0)-Number(a.hiddenFace.cmc||0))[0];
+    if(c)turnFaceUp(s,p,c.id,null,true);continue;}
+   if(e.t==='villainExtend'){if(t&&isOn(s,t)&&t.controlUntil){const mv=c=>Number(c.cmc??manaValueOfCost(costOf(c)));
+     if(s.players[p].field.some(c=>c!==t&&subtype(c,'Villain')&&mv(c)>mv(t))){t.controlUntil={...t.controlUntil,through:{seat:p,ownTurn:(s.players[p].turnsTaken||0)+1}};reconcileControl(s);}}
+    continue;}
    // Spells lane batch 6 (2026-12-24).
    // Mutinous Massacre: the caster chooses odd or even.
    if(e.t==='parityChoice'){const opt=par=>[{t:'mass',how:'destroy',ts:['creature'],parity:par},...e.effects];
@@ -18205,6 +18255,9 @@ s.thatPlayer=dp;if(s.result)break;
     queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:s.active});
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(!x.eliminated)
    for(const {f,h} of hooksOf(x,'eachUpkeepHost'))if(f.attachedTo&&s.players.some(y=>y.field.some(c=>c.id===f.attachedTo&&!c.tapped)))queueRulesTrigger(s,seat,f,h.r);
+  // Command the Stage (2026-12-24).
+  if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(!x.eliminated&&s.players.some(o=>o!==x&&o.noncombatHurtTurn===s.turn-1))
+   for(const c of x.graveyard.slice()){const r=support(c).upkeepGrave;if(r)queueRulesTrigger(s,seat,c,r);}
   if(s.phase==='upkeep')for(const e of s.players[s.active].epic||[])queueRulesTrigger(s,s.active,{...e,id:'epic-'+e.id},{text:'Epic: copy '+e.name+'.',effects:e.effects});
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(seat!==s.active&&!x.eliminated)
    for(const {f,h} of hooksOf(x,'opponentUpkeepHand'))if(s.players[s.active].hand.length<=h.n)
@@ -18670,7 +18723,7 @@ s.thatPlayer=dp;if(s.result)break;
  function canActivate(s,p,c,i){const a=support(c).abilities?.[i],x=s.players[p];if(a?.byHand&&strictRules(s))return false;if(!activationAllowed(c,isManaAbility(a))||activationLocked(s,p,c))return false;if(!isManaAbility(a)&&(splitSecondOnStack(s)||combatSilenced(s)))return false;/* (bot 4) Yuriko */if(!a||s.result||s.pending||s.priority!==p||['opening','attack','block','discard'].includes(s.phase)||!x[a.zone||'field'].includes(c)||a.cond&&!meetsCondition(s,p,c,a.cond))return false;if(a.timing){const phase=s.phase;
    if(a.timing.startsWith('during your turn')&&s.active!==p||a.timing.includes('before attackers')&&!['upkeep','draw','main1','begin-combat'].includes(phase)||
     a.timing.startsWith('during an opponent')&&s.active===p||a.timing==='your upkeep'&&(s.active!==p||phase!=='upkeep')||a.timing==='during combat'&&!['begin-combat','attack-priority','block-priority','first-strike-priority','end-combat'].includes(phase))return false;
-  }if(has(c,'cant-put-counters')&&(a.loyalty>0||a.putCounters&&Object.values(a.putCounters).some(n=>n>0)))return false;if('loyalty' in a&&(c.loyaltyTurn===s.turn||a.loyalty!==null&&(c.counters?.loyalty||0)+a.loyalty<0))return false;if(a.tap&&(c.tapped||isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')))return false;if(a.sorcery&&!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length))return false;if(a.boast&&c.attackedTurn!==s.turn||a.once&&c.onceAb?.[i]===s.turn||a.perTurn&&c.perTurnAb?.[i]?.turn===s.turn&&c.perTurnAb[i].n>=a.perTurn||a.exhaust&&c.exhaustUsed?.[a.text])return false;if(a.powerUp&&(c.powerUps?.[i]||0)>=1+x.field.filter(f=>support(f).powerUpExtra).length)return false;if((a.energy||0)>(x.energy||0)||a.life&&a.life!==XMARK&&x.life<a.life||a.discardCost&&!x.hand.length||a.removeCounters&&(c.counters?.[a.removeCounters.kind]||0)<a.removeCounters.n)return false;if(a.counterCost&&counterPaymentChoices(x,c,a.counterCost).length<a.counterCost.n)return false;
+  }if(has(c,'cant-put-counters')&&(a.loyalty>0||a.putCounters&&Object.values(a.putCounters).some(n=>n>0)))return false;if('loyalty' in a&&(c.loyaltyTurn===s.turn||a.loyalty!==null&&(c.counters?.loyalty||0)+a.loyalty<0))return false;if(a.tap&&(c.tapped||isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')))return false;if(a.sorcery&&!('loyalty' in a&&s.players[p].jaceInstantTurn===s.turn&&/\bJace\b/.test(sourceTypes(c)))&&!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length))return false;if(a.boast&&c.attackedTurn!==s.turn||a.once&&c.onceAb?.[i]===s.turn||a.perTurn&&c.perTurnAb?.[i]?.turn===s.turn&&c.perTurnAb[i].n>=a.perTurn||a.exhaust&&c.exhaustUsed?.[a.text])return false;if(a.powerUp&&(c.powerUps?.[i]||0)>=1+x.field.filter(f=>support(f).powerUpExtra).length)return false;if((a.energy||0)>(x.energy||0)||a.life&&a.life!==XMARK&&x.life<a.life||a.discardCost&&!x.hand.length||a.removeCounters&&(c.counters?.[a.removeCounters.kind]||0)<a.removeCounters.n)return false;if(a.counterCost&&counterPaymentChoices(x,c,a.counterCost).length<a.counterCost.n)return false;
   if(a.target&&!hasTargets(s,p,{...c,source:c.id,abilityProfile:{target:a.target}}))return false;if(a.forage&&!forageFoods(s,p).length&&x.graveyard.length<3||a.selectionCost&&selectionCostCards(s,p,c,a).length<a.selectionCost.n||a.sacKind&&!sacCandidates(x,c,a).length||a.tapHelper&&!tapHelpers(x,c).length||a.evidenceN&&!evidencePlan(s,p,c,a.evidenceN)||a.craft&&craftMaterials(x,c,a.craft).length<a.craft.n)return false;return !!payment({field:x.field.filter(f=>!a.tap||f.id!==c.id),pool:x.pool},activationCost(s,p,c,a,a.minX||0));}
  // "Sacrifice a creature:" costs (Ashnod's Altar, Viscera Seer, Goblin Bombardment...). The player picks which one;
  // left to the engine it's the least valuable: tokens first, then the cheapest.
