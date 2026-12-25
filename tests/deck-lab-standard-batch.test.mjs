@@ -7295,4 +7295,14 @@ for(const n of [4,8]){
  for(let k=0;k<6&&!x.field.some(c=>/^Bird Soldier/.test(c.name));k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
  assert.equal(x.field.filter(c=>/^Bird Soldier/.test(c.name)).length,2);
 }
+// Opponents' creatures can be targeted despite hexproof, and their ward doesn't trigger (Nowhere to Run).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const hx=put(s,1,creature('Hexer','{2}',2,2,'Hexproof'));const wd=put(s,1,creature('Warder','{2}',2,2,'Ward {3}'));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');
+ assert.ok(!E.targets(s,0,kill).includes(hx.id));
+ put(s,0,{name:'Nowhere to Run',type_line:'Enchantment',mana_cost:'{1}{B}',oracle_text:'Flash\nWhen this enchantment enters, target creature an opponent controls gets -3/-3 until end of turn.\nCreatures your opponents control can be the targets of spells and abilities as though they didn\'t have hexproof. Ward abilities of those creatures don\'t trigger.'});
+ assert.ok(E.targets(s,0,kill).includes(hx.id));
+ E.cast(s,0,kill.id,wd.id);while(s.stack.length)both(s);assert.ok(!y.field.includes(wd));
+}
 console.log('deck-lab standard batch ok');
