@@ -3511,6 +3511,12 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
     <label style="margin-top:8px;display:block">Product Type</label>
     <input type="text" id="edit-configuration" placeholder="Single, Booster Pack, Secret Lair, Commander Deck...">
 
+    <section aria-label="Shipping package" style="margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surf)">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><strong>Shipping package</strong><button type="button" class="hbtn" onclick="fillEditShippingPreset()">USE PACKAGE PRESET</button></div>
+      <div class="form-grid" style="margin-top:8px"><div><label for="edit-ship-weight">Packed weight (oz)</label><input id="edit-ship-weight" type="number" min="0.01" max="32000" step="0.01" placeholder="Not saved" oninput="markEditShippingManual()"></div><div><label for="edit-ship-dims">Package size (inches)</label><input id="edit-ship-dims" placeholder="Length x width x height" oninput="markEditShippingManual()"></div></div>
+      <p id="edit-shipping-source" role="status" style="font:11px var(--font-mono);color:var(--dim);margin:8px 0 0">No saved shipping weight.</p>
+    </section>
+
     <label style="margin-top:8px;display:block">Storage Location</label>
     <input type="text" id="edit-location" placeholder="Bin A3, Showcase...">
 
@@ -4216,7 +4222,7 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
   <a class="lba-nav-btn active" href="dashboard.html"><span class="nav-ico">▦</span>DASHBOARD</a>
 </div>
 
-<script src="scripts/dashboard-app.js?v=2026.12.24-comic-box-filter"></script>
+<script src="scripts/dashboard-app.js?v=2026.12.24-shipping-weights"></script>
 <script src="scripts/mtg/research-batch-ui.js?v=2026.12.24-comic-box-filter" defer></script>
 <script src="scripts/reference-audit-dashboard.js?v=2026.12.24-comic-box-filter" defer></script>
 </body>

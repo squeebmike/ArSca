@@ -15512,7 +15512,9 @@ const BUILT_IN_ITEM_SIMPLE_FIELDS = [
   ['bundleMemberValueTotal',0,'num'], ['bundledIntoId',''], ['bundledIntoName',''],
   // A typed ship weight (oz) and box size ("L x W x H" in) -- a bundle's
   // one-parcel weight (bundleShippingFields) -- beat the shipping chart.
-  ['shipWeightOz',0,'num'], ['shipDims',''],
+  ['shipWeightOz',0,'num'], ['shipDims',''], ['shipContentsOz',0,'num'],
+  ['shipWeightSource',''], ['shipWeightProfile',''], ['shipWeightRecordedAt',''], ['shipWeightNeedsReview',false,'bool'],
+  ['supplierUnitWeightOz',0,'num'], ['supplierWeightSourceUrl',''], ['supplierWeightCheckedAt',''],
   // Booster-box-to-packs (breakBoosterBox) -- the mirror-image of bundles:
   // brokenFromBox* fields live on each pack row it was split out of,
   // brokenIntoPack* fields live on the archived source box row.
@@ -27607,6 +27609,26 @@ function closeFieldBarcodeScanner(){
 
 function renderInventoryComicInfo(item){const host=document.getElementById('edit-comic-info');if(host)host.innerHTML=inventoryComicInfoHtml(item);}
 
+function populateEditShipping(item={}){
+ const weight=document.getElementById('edit-ship-weight'),dims=document.getElementById('edit-ship-dims'),status=document.getElementById('edit-shipping-source');
+ if(!weight||!dims)return;
+ weight.value=Number(item.shipWeightOz)>0?String(item.shipWeightOz):'';dims.value=item.shipDims||'';
+ weight.dataset.source=item.shipWeightSource||'manual';weight.dataset.profile=item.shipWeightProfile||'';weight.dataset.contents=String(item.shipContentsOz||0);weight.dataset.review=item.shipWeightNeedsReview?'1':'';
+ if(status)status.textContent=Number(item.shipWeightOz)>0?(item.shipWeightSource==='package_profile'?'Package preset estimate — verify the packed weight.':item.shipWeightSource==='bcw_catalog'?'BCW published unit weight + 2 oz packing estimate — verify for larger parcels.':'Saved custom shipping weight.'):'No saved weight. Use a package preset or enter the packed weight.';
+}
+function markEditShippingManual(){const weight=document.getElementById('edit-ship-weight');if(weight){weight.dataset.source='manual';weight.dataset.profile='';weight.dataset.contents='0';weight.dataset.review='';}const status=document.getElementById('edit-shipping-source');if(status)status.textContent='Custom packed weight — saved when you save this item.';}
+async function fillEditShippingPreset(){
+ const item=all.find(i=>i.id===editingItemId)||(pendingInventoryAdd?selectedQuickLookupItem(pendingInventoryAdd.idx):null);if(!item)return;
+ try{const helper=await import(new URL('scripts/item-shipping-weights.mjs',document.baseURI).href);const proposal=helper.shippingWeightProposal({...item,shipWeightOz:0},Number(inventoryListPrice(item))||0);if(!proposal){toast_dash('No verified supplier weight or supported package preset is available for this item.');return;}populateEditShipping({...item,...proposal});}catch(error){toast_dash('Could not load package presets: '+error.message);}
+}
+function readEditShippingFields(){
+ const weight=document.getElementById('edit-ship-weight'),dims=document.getElementById('edit-ship-dims');if(!weight||!dims)return {};
+ const value=weight.value.trim(),ounces=value===''?0:Number(value);if(!Number.isFinite(ounces)||ounces<0||ounces>32000||(value!==''&&ounces===0))throw Error('Enter a packed weight above 0 and no more than 32,000 ounces, or leave it blank.');
+ const size=dims.value.trim();if(size&&!/^(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)$/i.test(size))throw Error('Enter package dimensions as length x width x height in inches.');
+ if(size&&size.split(/[x×]/i).some(n=>!(Number(n)>0&&Number(n)<=200)))throw Error('Each package dimension must be above 0 and no more than 200 inches.');
+ return {shipWeightOz:ounces,shipDims:size,shipWeightSource:ounces?(weight.dataset.source||'manual'):'',shipWeightProfile:ounces?weight.dataset.profile||'':'',shipContentsOz:ounces?Number(weight.dataset.contents)||0:0,shipWeightNeedsReview:!!ounces&&weight.dataset.review==='1',shipWeightRecordedAt:new Date().toISOString()};
+}
+
 function openEditModal(id) {
   const item = all.find(i => i.id === id);
   if(!item) return;
@@ -27643,6 +27665,7 @@ function openEditModal(id) {
   document.getElementById('edit-serial').value = item.serial_number || '';
   document.getElementById('edit-cardnum').value = item.card_number || '';
   setEditBarcodeAndLanguage(item);
+  populateEditShipping(item);
   document.getElementById('edit-grader').value = item.grader || '';
   document.getElementById('edit-grade').value = item.grade || item.comic_grade || '';
   document.getElementById('edit-cert').value = item.cert_number || '';
@@ -27747,6 +27770,7 @@ function openAddToInventoryModal(idx){
   document.getElementById('edit-serial').value = item.serial_number || (item.printRun ? '/' + item.printRun : '');
   document.getElementById('edit-cardnum').value = item.card_number || '';
   setEditBarcodeAndLanguage(item);
+  populateEditShipping(item);
   document.getElementById('edit-grader').value = item.grader || '';
   document.getElementById('edit-grade').value = item.grade || item.comic_grade || '';
   document.getElementById('edit-cert').value = item.cert_number || '';
@@ -27803,8 +27827,9 @@ async function confirmAddToInventoryFromModal(){
   const item = selectedQuickLookupItem(idx);
   if(!item) { closeEditModal(); return; }
 
-  let tcgReferencePatch, pcReferencePatch;
+  let tcgReferencePatch, pcReferencePatch, shippingPatch;
   try {
+    shippingPatch = readEditShippingFields();
     tcgReferencePatch = await inventoryTcgReferencePatch(item);
     pcReferencePatch = await inventoryPcReferencePatch(item);
   }
@@ -27859,6 +27884,7 @@ async function confirmAddToInventoryFromModal(){
     serial_number: document.getElementById('edit-serial').value.trim(),
     card_number: document.getElementById('edit-cardnum').value.trim(),
     ...readEditBarcodeAndLanguage(),
+    ...shippingPatch,
     ...readEditGradingFields(),
     ...readEbayExtraFieldUpdates(),
     is_rookie: document.getElementById('edit-rookie').checked,
@@ -28085,8 +28111,9 @@ async function confirmEditAndSync() {
   if(!editingItemId) return;
   const item = all.find(i => i.id === editingItemId);
   if(!item) return;
-  let tcgReferencePatch, pcReferencePatch;
+  let tcgReferencePatch, pcReferencePatch, shippingPatch;
   try {
+    shippingPatch = readEditShippingFields();
     tcgReferencePatch = await inventoryTcgReferencePatch(item);
     pcReferencePatch = await inventoryPcReferencePatch(item);
   }
@@ -28138,6 +28165,7 @@ async function confirmEditAndSync() {
     serial_number: document.getElementById('edit-serial').value.trim(),
     card_number: document.getElementById('edit-cardnum').value.trim(),
     ...readEditBarcodeAndLanguage(),
+    ...shippingPatch,
     ...readEditGradingFields(),
     ...readEbayExtraFieldUpdates(),
     is_rookie: document.getElementById('edit-rookie').checked,

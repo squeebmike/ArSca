@@ -208,6 +208,8 @@ on:
       - scripts/whatnot-show-prep.mjs
       - scripts/whatnot-show-events.mjs
       - scripts/shipping-package.mjs
+      - scripts/item-shipping-weights.mjs
+      - tests/item-shipping-weights.test.mjs
       - scripts/ebay-comic-aspects.mjs
       - scripts/new-arrivals-email.mjs
       - scripts/foc-week-email.mjs
@@ -280,6 +282,9 @@ jobs:
         # dashboard.html's app code is in scripts/dashboard-app.js; this
         # preload puts it back inline for tests that read dashboard.html.
         run: node --import=./tests/helpers/dashboard-source-hook.mjs --test tests/seo-discovery-regressions.test.mjs tests/foc-preorder-share-page.test.mjs tests/backlist-catalog.test.mjs tests/comic-new-releases.test.mjs tests/bcw-storefront.test.mjs tests/item-seo-pages.test.mjs tests/shopping-discovery.test.mjs tests/google-shopping-feed.test.mjs
+
+      - name: Verify shipping weight presets
+        run: node --import=./tests/helpers/dashboard-source-hook.mjs --test tests/item-shipping-weights.test.mjs tests/shipping-package.test.mjs tests/google-shopping-feed.test.mjs
 
       - name: Verify automatic book alerts
         run: node --import=./tests/helpers/cloudflare-modules-hook.mjs --test tests/article-marketplace.test.mjs tests/book-alerts.test.mjs tests/book-alert-management.test.mjs tests/comic-articles.test.mjs tests/pocket-guides.test.mjs tests/social-links-page.test.mjs tests/store-shopping-improvements.test.mjs tests/department-pages.test.mjs tests/product-shopping.test.mjs tests/storefront-presentation.test.mjs tests/storefront-help.test.mjs

@@ -1,3 +1,4 @@
+import {packageFor} from './shipping-package.mjs';
 // GOOGLE SHOPPING FEED (store, 2026-12-13: "Do the Google Shopping listings").
 //
 // /feeds/google-shopping.xml -- every shop item a customer can buy right now,
@@ -30,9 +31,10 @@ export function feedCondition(item = {}) {
   return '';
 }
 
-// Only saved shipping weights qualify. Never infer a weight from a card name,
-// price, or category: carrier-calculated Merchant rates need item-specific data.
-export function merchantShippingWeight(item = {}) {
+// Saved weights and explicitly assigned package profiles qualify. Missing weights
+// stay missing; the feed never assigns a new package profile on its own.
+export function merchantShippingWeight(item = {},price=Number(item.price)||0) {
+  if(item.shipWeightSource==='package_profile'&&Number(item.shipWeightOz)>0){const pkg=packageFor(item,price);return `${pkg.weightOz} oz`;}
   const saved = String(item.shippingWeight || '').trim().match(/^(\d+(?:\.\d+)?) (oz|lb|g|kg)$/);
   const units = { OUNCE:'oz', OUNCES:'oz', OZ:'oz', POUND:'lb', POUNDS:'lb', LB:'lb', GRAM:'g', GRAMS:'g', G:'g', KILOGRAM:'kg', KILOGRAMS:'kg', KG:'kg' };
   const custom = Number(item.shipWeightOz);

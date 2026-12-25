@@ -69,7 +69,7 @@ function sealedKind(name, category = '') {
 // d: the item's data; price: what it sells for (the website/Whatnot price).
 export function packageFor(d = {}, price = 0) {
   const name = String(d.name || d.title || '');
-  const custom = Number(d.shipWeightOz);
+  const custom = d.shipWeightSource==='package_profile'?0:Number(d.shipWeightOz);
   const dims = String(d.shipDims || '').match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i);
   const category = String(d.category || d.type || '').toLowerCase();
   const productType = String(d.productType || d.product_type || '').toLowerCase();
@@ -84,7 +84,7 @@ export function packageFor(d = {}, price = 0) {
   const base = PACKAGES[kind];
   if (custom > 0) {
     const [l, w, h] = dims ? dims.slice(1).map(Number) : [base.length, base.width, base.height];
-    return { kind: 'custom', name: 'Custom (' + custom + ' oz)', weightOz: custom, length: l, width: w, height: h, contentsOz: Math.max(0.3, custom - (base.weightOz - base.contentsOz)) };
+    return { kind: 'custom', name: 'Custom (' + custom + ' oz)', weightOz: custom, length: l, width: w, height: h, contentsOz: Number(d.shipContentsOz)>0 && Number(d.shipContentsOz)<=custom ? Number(d.shipContentsOz) : Math.max(0.3, custom - (base.weightOz - base.contentsOz)) };
   }
   return { kind, ...base };
 }

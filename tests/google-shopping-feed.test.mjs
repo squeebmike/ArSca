@@ -55,4 +55,4 @@ assert.equal(merchantShippingWeight({shipWeightOz:2,weightValue:1,weightUnit:'PO
 for (const item of [{}, {weightValue:5}, {weightValue:5,weightUnit:'stone'}, {shipWeightOz:-1}, {shipWeightOz:Infinity}, {shipWeightOz:32001}, {shippingWeight:'2 oz<script>'}]) assert.equal(merchantShippingWeight(item),'');
 assert.match(feedEntry({...base,shippingWeight:'8 oz'}), /<g:shipping_weight>8 oz<\/g:shipping_weight>/);
 assert.doesNotMatch(feedEntry(base), /<g:shipping_weight>/, 'missing data stays missing instead of publishing an invented weight');
-assert.match(worker,/shippingWeight: merchantShippingWeight\(d\)/, 'saved inventory shipping weights survive the storefront boundary');
+assert.match(worker,/shippingWeight: merchantShippingWeight\(d,/, 'saved inventory shipping weights survive the storefront boundary');
