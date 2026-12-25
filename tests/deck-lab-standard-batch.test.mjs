@@ -8068,4 +8068,111 @@ for(const bargain of [true,false]){
  const life=x.life,them=y.life,hand=x.hand.length;s.priority=1;E.cast(s,1,bolt.id,'player0');for(let k=0;k<8&&s.stack.length;k++)both(s);
  assert.equal(x.life,life);assert.equal(y.life,them-2);assert.equal(x.hand.length,hand+2);
 }
+// Nita, Forum Conciliator: steal an instant or sorcery from an opponent's graveyard; casting a spell you don't own grows your team.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++)put(s,0,forest);
+ const nita=put(s,0,creature('Nita, Forum Conciliator','{3}',2,3,"Whenever you cast a spell you don't own, put a +1/+1 counter on each creature you control.\n{2}, Sacrifice another creature: Exile target instant or sorcery card from an opponent's graveyard. You may cast it this turn, and mana of any type can be spent to cast that spell. If that spell would be put into a graveyard, exile it instead. Activate only as a sorcery.",'Legendary Creature — Human Advisor'));auto(nita);
+ const fodder=put(s,0,creature('Fodder','{1}',1,1));const theirs=put(s,1,{name:'Their Draw',type_line:'Sorcery',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'},'graveyard');
+ E.activate(s,0,nita.id,0,theirs.id);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[fodder.id]);else both(s);}
+ assert.ok(!x.field.includes(fodder));assert.ok(y.exile.includes(theirs));assert.equal(theirs.exilePermission?.seat,0);
+ const hand=x.hand.length;E.cast(s,0,theirs.id);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.equal(x.hand.length,hand+1);assert.equal(nita.counters?.['+1/+1'],1);assert.ok(y.exile.includes(theirs),'exiled instead of the graveyard');
+}
+// Gonti, Night Minister: spells you don't own make Treasure; creatures hitting your opponents borrow their top card.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const g=put(s,0,creature('Gonti, Night Minister','{4}',3,4,"Whenever a player casts a spell they don't own, that player creates a Treasure token.\nWhenever a creature deals combat damage to one of your opponents, its controller looks at the top card of that opponent's library and exiles it face down. They may play that card for as long as it remains exiled. Mana of any type can be spent to cast a spell this way.",'Legendary Creature — Aetherborn Rogue'));auto(g);
+ const bear=put(s,0,creature('Bear','{2}',2,2));const top=y.library[0];
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bear.id]);
+ for(let k=0;k<12&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(y.exile.includes(top));assert.equal(top.exilePermission?.seat,0);assert.ok(top.exilePermission?.anyMana);
+ if(!/\bLand\b/.test(top.type_line||'')){top.mana_cost='{0}';top.cmc=0;}
+ const stolen=put(s,0,{name:'Stolen',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Draw a card.'},'exile');stolen.owner=1;stolen.exilePermission={seat:0,duration:'indefinite',turn:s.turn};
+ x.exile=x.exile.filter(c=>c!==stolen);y.exile.push(stolen);
+ E.cast(s,0,stolen.id);for(let k=0;k<4&&s.stack.length;k++)both(s);assert.ok(x.field.some(c=>c.name==='Treasure'),'a Treasure for casting a spell you do not own');
+}
+// Lady Octopus: ingenuity counters for your first two draws each turn; {T}: cast an artifact with mana value up to that count free.
+{
+ const s=table(),x=s.players[0];
+ const lo=put(s,0,creature('Lady Octopus, Inspired Inventor','{U}',0,2,'Whenever you draw your first or second card each turn, put an ingenuity counter on Lady Octopus.\n{T}: You may cast an artifact spell from your hand with mana value less than or equal to the number of ingenuity counters on Lady Octopus without paying its mana cost.','Legendary Creature — Human Scientist Villain'));auto(lo);
+ const draw3=put(s,0,{name:'Draw Three',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Draw three cards.'},'hand');E.cast(s,0,draw3.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(lo.counters?.ingenuity,2);
+ const big=put(s,0,{name:'Big Relic',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:''},'hand'),small=put(s,0,{name:'Small Relic',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''},'hand');
+ lo.sick=false;E.activate(s,0,lo.id,0);both(s);assert.equal(s.pending?.mode,'effectChoice');assert.ok(s.pending.ids.includes(small.id)&&!s.pending.ids.includes(big.id));
+ E.lookDone(s,0,[small.id]);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer')E.cast(s,0,small.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,0,[]);else both(s);}assert.ok(x.field.includes(small));
+}
+// Zack Fair: sacrifice him to give a creature indestructible, his counters, and his Equipment.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ const zack=put(s,0,creature('Zack Fair','{W}',0,1,"Zack Fair enters with a +1/+1 counter on it.\n{1}, Sacrifice Zack Fair: Target creature you control gains indestructible until end of turn. Put Zack Fair's counters on that creature and attach an Equipment that was attached to Zack Fair to that creature.",'Legendary Creature — Human Soldier'));auto(zack);
+ zack.counters={'+1/+1':2};const sword=put(s,0,{name:'Sword',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +1/+0.\nEquip {1}'});sword.attachedTo=zack.id;
+ const bear=put(s,0,creature('Bear','{2}',2,2));
+ E.activate(s,0,zack.id,0,bear.id);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(!x.field.includes(zack));assert.ok(E.has(bear,'indestructible'));assert.equal(bear.counters?.['+1/+1'],2);assert.equal(sword.attachedTo,bear.id);
+}
+// Electro, Assaulting Battery: red mana stays between steps; instants and sorceries add {R}; leaving pays X for X damage.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const el=put(s,0,creature('Electro, Assaulting Battery','{1}{R}{R}',2,3,"Flying\nYou don't lose unspent red mana as steps and phases end.\nWhenever you cast an instant or sorcery spell, add {R}.\nWhen Electro leaves the battlefield, you may pay {X}. When you do, he deals X damage to target player.",'Legendary Creature — Human Villain'));auto(el);
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Draw a card.'},'hand');E.cast(s,0,zap.id);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ const red=()=>(x.pool||[]).filter(u=>u.cols.length===1&&u.cols[0]==='R').length;assert.equal(red(),1);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[]);for(let k=0;k<8&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(red(),1,'red mana survives the phase changes');
+ const kill=put(s,0,{name:'Snuff',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,el.id);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'&&s.pending.ids.includes('x1'))E.lookDone(s,0,[s.pending.ids[s.pending.ids.length-1]]);else if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(!x.field.includes(el));assert.equal(y.life,18,'paid {2} (two red) for 2 damage');
+}
+// Kitsune, Dragon's Daughter: on entering, exchange control of two other creatures controlled by different players.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<6;i++)put(s,0,forest);
+ const mine=put(s,0,creature('Squirrel','{1}',1,1)),theirs=put(s,1,creature('Dragon','{6}',6,6));
+ const k=put(s,0,creature("Kitsune, Dragon's Daughter",'{6}',6,6,"Vigilance\nWhenever Kitsune enters or deals combat damage to a player, you may exchange control of two other target creatures controlled by different players.",'Legendary Creature — Fox Warlock Avatar'),'hand');
+ auto(k);E.cast(s,0,k.id);let picks=[mine.id,theirs.id];
+ for(let k2=0;k2<8&&(s.stack.length||s.pending);k2++){if(s.pending?.kind==='target')E.targetDone(s,0,picks.shift()??null);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.field.includes(theirs));assert.ok(y.field.includes(mine));
+}
+// Iroh, Tea Master: give away a permanent at the beginning of combat for an Ally sized by what you own that they control.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const iroh=put(s,0,creature('Iroh, Tea Master','{3}',2,2,'When Iroh enters, create a Food token.\nAt the beginning of combat on your turn, you may have target opponent gain control of target permanent you control. When you do, create a 1/1 white Ally creature token. Put a +1/+1 counter on that token for each permanent you own that your opponents control.','Legendary Creature — Human Citizen Ally'));auto(iroh);
+ const food=put(s,0,{name:'Food',type_line:'Token Artifact — Food',mana_cost:'',oracle_text:'{2}, {T}, Sacrifice this artifact: You gain 3 life.',token:true});
+ for(let k=0;k<12&&s.phase!=='attack';k++){if(s.pending?.kind==='target')E.targetDone(s,0,food.id);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(y.field.includes(food));const ally=x.field.find(c=>c.name==='Ally'||/Ally token/.test(c.name));assert.ok(ally);assert.equal(ally.counters?.['+1/+1'],1);assert.equal(E.pw(ally),2);
+}
+// Case File Auditor: on entering and whenever you solve a Case, dig six for an enchantment; Case spells use any color.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<7;i++)put(s,0,forest);
+ const ench=put(s,0,{name:'Found Charm',type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''},'library');x.library=[ench,...x.library.filter(c=>c!==ench)];
+ const cfa=put(s,0,creature('Case File Auditor','{3}',1,4,'When this creature enters and whenever you solve a Case, look at the top six cards of your library. You may reveal an enchantment card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nYou may spend mana as though it were mana of any color to cast Case spells.','Creature — Human Detective'),'hand');
+ auto(cfa);E.cast(s,0,cfa.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(ench.id)?[ench.id]:[]);else both(s);}
+ assert.ok(x.hand.includes(ench));
+ const kase=put(s,0,{name:'Case of the Locked Hothouse',type_line:'Enchantment — Case',mana_cost:'{3}{W}',cmc:4,layout:'case',keywords:['Solved'],
+  oracle_text:'You may play an additional land on each of your turns.\nTo solve — You control seven or more lands.\nSolved — You may look at the top card of your library any time, and you may play lands and cast creature and enchantment spells from the top of your library.'},'hand');
+ assert.equal(E.costFor(s,0,kase),'{4}','white paid with any color');
+ for(const f of x.field)f.tapped=false;E.cast(s,0,kase.id);both(s);const ench2=put(s,0,{...ench,name:'Second Charm'},'library');x.library=[ench2,...x.library.filter(c=>c!==ench2)];
+ s.phase='main2';both(s);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(ench2.id)?[ench2.id]:[]);else both(s);}
+ assert.equal(kase.caseSolved,true);assert.ok(x.hand.includes(ench2),'solving a Case digs again');
+}
+// Azula, Cunning Usurper: the opponent exiles a nontoken creature and a nonland graveyard card; you cast them on your turns, with flash.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<5;i++)put(s,0,forest);
+ const big=put(s,1,creature('Big Guy','{2}{2}',4,4)),small=put(s,1,creature('Small Guy','{1}',1,1));
+ const gy=put(s,1,{name:'Old Spell',type_line:'Instant',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'graveyard');
+ const az=put(s,0,creature('Azula, Cunning Usurper','{5}',4,4,'Firebending 2\nWhen Azula enters, target opponent exiles a nontoken creature they control, then they exile a nonland card from their graveyard.\nDuring your turn, you may cast cards exiled with Azula and you may cast them as though they had flash. Mana of any type can be spent to cast those spells.','Legendary Creature — Human Noble Rogue'),'hand');
+ auto(az);E.cast(s,0,az.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(y.exile.includes(small)&&y.field.includes(big),'the bot gives up its cheapest creature');assert.ok(y.exile.includes(gy));
+ assert.equal(small.exilePermission?.seat,0);assert.ok(small.exilePermission?.flash&&small.exilePermission?.yourTurn);
+ x.field.filter(f=>f.name===forest.name).forEach(f=>f.tapped=true);x.field.filter(f=>f.name===forest.name)[0].tapped=false;
+ E.cast(s,0,gy.id);both(s);assert.ok(!y.exile.includes(gy),'cast from exile');
+}
+// Taster of Wares: the opponent reveals X cards (X = your Goblins); you pick one for them to exile; an instant or sorcery is yours to cast.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,forest);
+ put(s,0,creature('Goblin Pal','{1}',1,1,'','Creature — Goblin'));
+ y.hand=[];const a=put(s,1,{name:'Cheap Bolt',type_line:'Instant',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'hand'),b=put(s,1,{...forest,name:'Their Forest',cmc:0},'hand'),c=put(s,1,{name:'Pricey',type_line:'Sorcery',mana_cost:'{5}',cmc:5,oracle_text:'Draw a card.'},'hand');
+ const tw=put(s,0,creature('Taster of Wares','{3}',3,2,"When this creature enters, target opponent reveals X cards from their hand, where X is the number of Goblins you control. You choose one of those cards. That player exiles it. If an instant or sorcery card is exiled this way, you may cast it for as long as you control this creature, and mana of any type can be spent to cast that spell.",'Creature — Goblin Warlock'),'hand');
+ auto(tw);E.cast(s,0,tw.id);let offered=null;
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending?.mode==='effectChoice'){offered=s.pending.ids.slice();E.lookDone(s,0,[a.id]);}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.deepEqual(offered?.sort(),[a.id,b.id].sort(),'the bot reveals its two cheapest cards');assert.ok(y.exile.includes(a));assert.equal(a.exilePermission?.seat,0);assert.ok(y.hand.includes(c));
+}
 console.log('deck-lab standard batch ok');

@@ -2070,6 +2070,26 @@ export function createDeckLabServerEngine(){
   return null;
  }
  function effects(text){
+  // Taster of Wares (2026-12-24).
+  if(/^target opponent reveals X cards from their hand, where X is the number of Goblins you control\. You choose one of those cards\. That player exiles it\. If an instant or sorcery card is exiled this way, you may cast it for as long as you control CARDNAME, and mana of any type can be spent to cast that spell\.$/i.test(text))
+   return {target:'opponent',effects:[{t:'tasterReveal'}]};
+  // Azula, Cunning Usurper (2026-12-24): the opponent exiles a nontoken creature, then a nonland card from their graveyard; cast them on your turns with flash.
+  if(/^target opponent exiles a nontoken creature they control, then they exile a nonland card from their graveyard\.$/i.test(text))return {target:'opponent',effects:[{t:'azulaExile'}]};
+  // Iroh, Tea Master (2026-12-24). Approximation: the permanent goes to the next living opponent (as with other donations).
+  if(/^you may have target opponent gain control of target permanent you control\. When you do, create a 1\/1 white Ally creature token\. Put a \+1\/\+1 counter on that token for each permanent you own that your opponents control\.$/i.test(text))
+   {const k=permanentTarget('permanent you control');if(k)return {target:['?'+k],effects:[{t:'donateForAlly',slot:0}]};}
+  // Zack Fair (2026-12-24): after sacrificing CARDNAME as a cost, move its last counters and an Equipment that was on it.
+  if(/^Target creature you control gains indestructible until end of turn\. Put CARDNAME['’]s counters on that creature and attach an Equipment that was attached to CARDNAME to that creature\.$/i.test(text))
+   return {target:'creature-own',effects:[{t:'pump',p:0,q:0,kw:['indestructible']},{t:'inheritSacrificed'}]};
+  // Lady Octopus, Inspired Inventor (2026-12-24).
+  {const m=/^You may cast an? (artifact|creature|instant|sorcery|enchantment) spell from your hand with mana value less than or equal to the number of ([a-z]+) counters on CARDNAME without paying its mana cost\.$/i.exec(text),spec=m&&cardSpec(m[1]+' card');
+   if(spec)return {target:null,effects:[{t:'handFreeCast',n:0,capCounter:m[2].toLowerCase(),spec}]};}
+  // Nita, Forum Conciliator (2026-12-24).
+  if(/^Exile target instant or sorcery card from an opponent['’]s graveyard\. You may cast it this turn, and mana of any type can be spent to cast that spell\. If that spell would be put into a graveyard, exile it instead\.$/i.test(text)){
+   const r=effects("Exile target instant or sorcery card from an opponent's graveyard.");
+   if(r?.effects?.[0]?.t==='exileCard')return {target:r.target,effects:[...r.effects,{t:'grantPlayTarget',duration:'turn',spellOnly:true,anyMana:true,exileAfter:true}]};}
+  // Gonti, Night Minister (2026-12-24): "That player creates a Treasure token."
+  {const m=/^That player creates (an? [^.]+ tokens?)\.$/i.exec(text),r=m&&effects('Create '+m[1]+'.');if(r&&!r.target)return {target:null,effects:[{t:'asThatPlayer',effects:r.effects}]};}
   // Songcrafter Mage; Archmage's Newt (2026-12-24).
   if(/^target instant or sorcery card in your graveyard gains harmonize until end of turn\. Its harmonize cost is equal to its mana cost\.$/i.test(text))return {target:'gy-own-spell',effects:[{t:'grantFlashback',all:false,harmonize:true}]};
   if(/^target instant or sorcery card in your graveyard gains flashback until end of turn\. The flashback cost is equal to its mana cost\. That card gains flashback \{0\} until end of turn instead if CARDNAME is saddled\.$/i.test(text))return {target:'gy-own-spell',effects:[{t:'grantFlashback',all:false,freeIfSaddled:true}]};
@@ -2160,6 +2180,9 @@ export function createDeckLabServerEngine(){
    const base=gk&&effects(gk[1][0].toUpperCase()+gk[1].slice(1)+' gains '+gk[2]+' until end of turn.'),grant=gk&&grantedProgram('Whenever CARDNAME '+gk[3]+', sacrifice CARDNAME.');
    if(base&&grant&&typeof base.target==='string'&&base.effects.length===1)return {target:base.target,effects:[...base.effects,{t:'grantProgram',grant}]};}
   // (bot 11) Wildborn Preserver / Tester of the Tangential: "you may pay {X}. When you do, ..." — choose X, pay it, then the effect uses X.
+  // Electro, Assaulting Battery (2026-12-24): "you may pay {X}. When you do, CARDNAME deals X damage to target player."
+  {const pd=/^you may pay \{X\}\. When you do, (?:he|she|it|CARDNAME) deals X damage to target player\.?$/i.exec(text);
+   if(pd)return {target:null,effects:[{t:'b11PayX',capCounters:false,reward:{text:'CARDNAME deals X damage to target player.',target:'player',effects:[{t:'damage',n:'B11X'}]}}]};}
   {const px=/^you may pay \{X\}\. When you do, (put X \+1\/\+1 counters on CARDNAME|move X \+1\/\+1 counters from CARDNAME onto another target creature)\.?$/i.exec(text);
    if(px){const self=/^put/i.test(px[1]),target=self?null:permanentTarget('other creature');
     if(self||target)return {target:null,effects:[{t:'b11PayX',capCounters:!self,reward:{text:px[1][0].toUpperCase()+px[1].slice(1)+'.',target,
@@ -2413,6 +2436,8 @@ export function createDeckLabServerEngine(){
   // Shifting Grift (2026-12-23): any two of the type, whoever controls them.
   {const ex=/^Exchange control of two target (creatures|artifacts|enchantments)\.?$/i.exec(text);
    if(ex){const k=ex[1].toLowerCase()==='creatures'?'creature':'perm:'+ex[1].toLowerCase().slice(0,-1);return {target:[k,k],effects:[{t:'exchange'}]};}}
+  // Kitsune, Dragon's Daughter (2026-12-24): "you may exchange control of two other target creatures controlled by different players".
+  if(/^you may exchange control of two other target creatures controlled by different players\.?$/i.test(text)){const k=permanentTarget('other creature');if(k)return {target:['?'+k,'?'+k],effects:[{t:'exchange'}]};}
   // Burglar's Plot (Bilbo, Luckwearer) (2026-12-23).
   if(/^Exchange control of two target nonland permanents that share a card type\.?$/i.test(text)){const k=permanentTarget('nonland permanent');if(k)return {target:[k,k],effects:[{t:'exchange',shareType:true}]};}
   {const ex=/^Exchange control of target (.+?) you control and target (.+?) an opponent controls\.?$/i.exec(text);
@@ -5751,6 +5776,7 @@ export function createDeckLabServerEngine(){
   }
   if(m=/^Whenever you draw a card, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'youDraw',r:{...r,text:line}});}
   if(m=/^Whenever you draw your second card each turn, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'youDraw',nth:2,r:{...r,text:line}});}
+  if(m=/^Whenever you draw your first or second card each turn, (.+)$/.exec(line)){r=effects(m[1]);if(r)return hook({on:'youDraw',nthAny:[1,2],r:{...r,text:line}});}// Lady Octopus (2026-12-24)
   if(/^Whenever a Dragon you control enters(?: the battlefield)?, put a \+1\/\+1 counter on CARDNAME\. Until end of turn, CARDNAME becomes a Dragon in addition to (?:its|his|her) other types and gains flying\.$/.test(line))
    return hook({on:'enterWatch',types:['Dragon'],r:{text:line,effects:[{t:'dragonArrival'}]}});
   if(m=/^Whenever an? ([A-Z][a-z]+) you control enters(?: the battlefield)?, put a \+1\/\+1 counter on it for each other \1 that entered the battlefield under your control this turn\.$/.exec(line))
@@ -5958,6 +5984,7 @@ export function createDeckLabServerEngine(){
   if(m=/^If a triggered ability of (equipped creature|a creature you control with power (\d+) or less) triggers, that ability triggers an additional time\.$/.exec(line)){out.trigDouble=m[2]?{src:'smallCreature',n:Number(m[2])}:{src:'equipped'};return true;}
   if(m=/^Creatures you control with power (\d+) or less can['’]t be blocked by creatures with power (\d+) or greater\.$/.exec(line)){out.smallEvade={max:Number(m[1]),min:Number(m[2])};return true;}
   if(/^If you would lose unspent mana, that mana becomes colorless instead\.$/.test(line))return hook({on:'poolColorless'});
+  if(/^You don['’]t lose unspent red mana as steps and phases end\.$/.test(line))return hook({on:'keepRed'});// Electro, Assaulting Battery (2026-12-24)
   if(/^Players can['’]t untap more than one artifact during their untap steps\.$/.test(line))return hook({on:'oneArtifactUntap'});
   // (lane mana) Kataki, War's Wage; Energy Flux.
   if(m=/^All artifacts have "At the beginning of your upkeep, sacrifice CARDNAME unless you pay (\{\d+\})\."$/.exec(line))return hook({on:'artifactUpkeep',cost:m[1]});
@@ -6231,6 +6258,14 @@ export function createDeckLabServerEngine(){
   // Worldwalker Helm (2026-12-23).
   if(/^If you would create one or more artifact tokens, instead create those tokens plus an additional Map token\.$/.test(line))return hook({on:'artifactTokenMap',n:1});
   if(/^Whenever you manifest dread, put a card you put into your graveyard this way into your hand\.$/.test(line))return hook({on:'dreadToHand'});
+  // Gonti, Night Minister (2026-12-24): any creature's combat damage to one of your opponents; its controller borrows that player's top card.
+  if(/^Whenever a creature deals combat damage to one of your opponents, its controller looks at the top card of that opponent['’]s library and exiles it face down\. They may play that card for as long as it remains exiled\. Mana of any type can be spent to cast a spell this way\.$/.test(line))
+   return hook({on:'anyHitOpp',r:{text:line,effects:[{t:'borrowTopFor'}],target:null}});
+  // Nita, Vaan, Gonti (2026-12-24): "Whenever you cast / a player casts a spell you / they don't own, ...".
+  if(m=/^Whenever (you cast|a player casts) a spell (?:you|they) don['’]t own, (.+)$/.exec(line)){
+   const r=effects(m[2].replace(/^that player creates /i,'That player creates '));
+   if(r)return hook({on:'filteredCast',scope:m[1]==='you cast'?'own':null,notOwned:true,limit:null,r:{...r,text:line}});
+  }
   if(m=/^Whenever you cast a non-([A-Z][a-z]+) spell, (.+)$/.exec(line)){
    const notSpec=cardSpec(m[1]+' card'),r=notSpec&&effects(m[2]);
    if(r)return hook({on:'filteredCast',scope:'own',notSpec,limit:null,r:{...r,text:line}});
@@ -8688,6 +8723,11 @@ export function createDeckLabServerEngine(){
    if(/\bAura\b/.test(type)&&/^All damage that would be dealt to you is dealt to enchanted creature instead\.$/.test(l)){extra.b16Redirect=true;return false;}// (bot 16) With Great Power . . .
    if(/^If a creature you control would explore, instead you scry 1, then that creature explores\.$/.test(l)){extra.b16ExploreScry=true;return false;}// (bot 16) Twists and Turns
    if(/^You can spend mana of any type to cast creature spells\.$/.test(l)){extra.creatureManaAny=true;return false;}
+   // Case File Auditor (2026-12-24). Approximation: "as though it were mana of any color" lets colorless mana pay colored symbols too.
+   if(/^You may spend mana as though it were mana of any color to cast Case spells\.$/.test(l)){extra.caseManaAny=true;return false;}
+   if(/^During your turn, you may cast cards exiled with CARDNAME and you may cast them as though they had flash\. Mana of any type can be spent to cast those spells\.$/.test(l))return false;// Azula (2026-12-24): the permission is granted as each card is exiled (azulaExile)
+   {const cs=/^When CARDNAME enters and whenever you solve a Case, (.+)$/.exec(l),r=cs&&effects(cs[1][0].toUpperCase()+cs[1].slice(1));
+    if(r){const rr={...r,text:l};extra.modalHooks=[...(extra.modalHooks||[]),{on:'arrivalPlain',r:rr}];extra.hooks=[...(extra.hooks||[]),{on:'caseSolvedWatch',r:rr}];return false;}}
    if(/^Each other creature you control has hexproof from each of its colors\.$/.test(l)){extra.hexproofOwnColors=true;return false;}// Tam, Mindful First-Year (2026-12-24)
    if(mm=/^(?:(Once each turn|Once during each of your turns), y|Y)ou may (play lands and cast|play|cast) (?:(?:an?|the) )?(.+?)(?: spells?(?: of the chosen type)?)? from the top of your library\.$/.exec(l)){
     const [,once,action,raw]=mm,kind=/of the chosen type/.test(l)?'creature spells of the chosen type':raw.toLowerCase().replace(/ spells?$/,'');
@@ -9923,7 +9963,7 @@ export function createDeckLabServerEngine(){
    const miracle=x.drawN===1&&support(drawnCard).kind!=='manual'&&support(drawnCard).miracle;
    if(miracle){log(s,(p?who(s,p)+' reveals ':'You reveal ')+drawnCard.name+' (miracle).');(s.tapTriggers||=[]).push({p,source:{id:drawnCard.id,name:drawnCard.name},r:{text:'Miracle '+miracle,effects:[{t:'revealCast',kind:'miracle',card:drawnCard.id,zone:'hand',costOverride:miracle}]}});}
    if(x.drawN===3)for(const f of x.field)for(const r of backupTriggers(f,'draws third'))(s.tapTriggers||=[]).push({p,source:f,r});}
-  if(s.phase!=='opening')s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of y.field.slice())for(const h of support(f).hooks||[]){if(h.on==='youDraw'&&j===p&&(!h.nth||x.drawN===h.nth)){if(h.r.target)trigger(s,j,f,h.r);else apply(s,j,f,h.r.effects,null);}if(h.on==='oppDrawTax'&&j!==p)queueRulesTrigger(s,j,f,{text:f.name+': pay {'+h.n+'} or its controller gets the reward.',effects:[{t:'drawTax',payer:p}]});if(h.on==='oppDraw'&&j!==p){loseLife(s,x,h.n);log(s,f.name+': '+(p?who(s,p)+' loses ':'you lose ')+h.n+' life.');}}});}
+  if(s.phase!=='opening')s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of y.field.slice())for(const h of support(f).hooks||[]){if(h.on==='youDraw'&&j===p&&(!h.nth||x.drawN===h.nth)&&(!h.nthAny||h.nthAny.includes(x.drawN))){if(h.r.target)trigger(s,j,f,h.r);else apply(s,j,f,h.r.effects,null);}if(h.on==='oppDrawTax'&&j!==p)queueRulesTrigger(s,j,f,{text:f.name+': pay {'+h.n+'} or its controller gets the reward.',effects:[{t:'drawTax',payer:p}]});if(h.on==='oppDraw'&&j!==p){loseLife(s,x,h.n);log(s,f.name+': '+(p?who(s,p)+' loses ':'you lose ')+h.n+' life.');}}});}
  function hooksOf(x,on){return x.field.flatMap(f=>(support(f).hooks||[]).filter(h=>h.on===on).map(h=>({f,h})));}
  function mulligan(s,p,random){const x=s.players[p];if(s.phase!=='opening'||x.kept||x.mulligans>=7)throw Error('Cannot mulligan now.');x.library=shuffled([...x.hand,...x.library],random||(()=>shuffleRandom(s)));x.hand=[];x.mulliganCount=(x.mulliganCount||0)+1;x.mulligans=s.players.length>2?Math.max(0,x.mulliganCount-1):x.mulliganCount;for(let i=0;i<7;i++)draw(s,p);log(s,(p?who(s,p)+'':'You')+' mulligans to '+(7-x.mulligans)+'.');}
  function startFirstTurn(s){
@@ -10600,7 +10640,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     effects:[{t:'depart',zone:'graveyard',entry:c.entrySerial}]});
    c.timeSeen=!!(c.counters?.time>0);
   }
-  for(let k=0;k<6;k++){for(const x of s.players)for(const a of x.field.slice()){const h=a.attachedTo&&attachmentHost(s,a.attachedTo);if((a.attachedTo||a.role)&&!(h&&canAttachAura(s,s.players.indexOf(x),a,h))){if(a.bestowOriginal){unbestow(a);a.sick=a.enteredTurn===s.turn;log(s,a.name+' is no longer attached; it becomes a creature.');}else if(support(a).kind==='aura'||support(a).as==='permanent'&&/\bAura\b/.test(a.type_line||'')){const gone=support(a).exileInstead?' is exiled.':' goes to the graveyard.';leaveField(s,a,'graveyard');log(s,a.name+gone);}else a.attachedTo=null;}}
+  for(let k=0;k<6;k++){for(const x of s.players)for(const a of x.field.slice()){const h=a.attachedTo&&attachmentHost(s,a.attachedTo);if((a.attachedTo||a.role)&&!(h&&canAttachAura(s,s.players.indexOf(x),a,h))){if(a.bestowOriginal){unbestow(a);a.sick=a.enteredTurn===s.turn;log(s,a.name+' is no longer attached; it becomes a creature.');}else if(support(a).kind==='aura'||support(a).as==='permanent'&&/\bAura\b/.test(a.type_line||'')){const gone=support(a).exileInstead?' is exiled.':' goes to the graveyard.';leaveField(s,a,'graveyard');log(s,a.name+gone);}else{a.fellOff={id:a.attachedTo,turn:s.turn};a.attachedTo=null;}}}
    for(const x of s.players)for(const c of x.field.slice()){const sg=support(c).saga;if(sg&&(c.counters?.lore||0)>=sg.last&&!s.stack.some(i=>i.card.source===c.id)&&s.pending?.ability?.source!==c.id){sacrificePermanent(s,c);log(s,c.name+' is sacrificed (final chapter).');}}
    for(const x of s.players)for(const c of x.field.slice())if(isWalker(c)&&(c.counters?.loyalty||0)<=0&&!hooksOf(x,'walkersSurviveZero').length&&!(s.pending?.choice?.t==='empowerJace'&&s.pending.ids.includes(c.id))){leaveField(s,c,'graveyard');log(s,c.name+' has no loyalty left and goes to the graveyard.');}
    reconcileControl(s);removeOlderRoles(s);statics(s);let died=false;const replacements=graveReplacements(s),graveBatch=startGraveBatch(s);
@@ -11670,7 +11710,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const rule of prof.less||[])if(rule.color&&[].concat(target||[]).some(id=>matchesDiscountTarget(s,p,id,rule)))
    printed=printed.replace('{'+rule.color+'}','');
   const raw=lessGeneric(printed,reduction(s,p,c,target,opts?.kicked,opts?.x||0)+(helper?Math.max(0,pw(helper)):0),tax>0)+(opts?.kicked&&support(c).kicker?support(c).kicker:'')+(opts?.buyback&&support(c).buyback?lessGeneric(support(c).buyback,s.players[p].field.reduce((n,f)=>n+(support(f).buybackLess||0),0)):'')+(entwineAll(support(c),opts?.mode)?support(c).entwine:'')+(support(c).escalate?support(c).escalate.repeat(Math.max(0,modeList(opts?.mode).length-1)):'');const sp=support(c).spree?(opts?.mode!==null&&opts?.mode!==undefined?modeList(opts.mode).map(i=>support(c).modes[i]?.cost||'').join(''):support(c).modes.map(m=>m.cost).sort((a,b)=>a.length-b.length)[0]):'';const amount=sp?lessGeneric(raw+sp,0,true):raw;
-  const flexible=isCreature(c)&&s.players[p].field.some(f=>support(f).creatureManaAny);
+  const flexible=isCreature(c)&&s.players[p].field.some(f=>support(f).creatureManaAny)||subtype(c,'Case')&&s.players[p].field.some(f=>support(f).caseManaAny);
   const cost=flexible?lessGeneric(amount.replace(/\{[WUBRGC](?:\/[WUBRG])?\}/g,'{1}'),0,true):amount;
   const delve=delved(s,p,c,cost);
   const markers=(c.exilePermission?.anyMana&&impulsePlayable(s,c,p)?'{any-type}':'')+(bend?'{waterbend:'+bend+'}':'')+
@@ -11755,7 +11795,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const endStep=e.duration==='nextEndStep',beforeOwnEnd=s.active===p&&!['end','discard','cleanup-priority'].includes(s.phase);
   card.exilePermission={seat:p,duration:e.duration||'turn',turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+(endStep&&beforeOwnEnd?0:1),
-   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),
+   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.flash?{flash:true}:{}),
    ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{})};
  }
  function endControlledPermissions(s,source){
@@ -11766,7 +11806,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function impulsePlayable(s,c,p=null){
   const rule=c.exilePermission;
-  if(rule&&(p===null||rule.seat===p)&&!(rule.needSubtype&&!s.players[rule.seat].field.some(f=>subtype(f,rule.needSubtype)))){// Flameshape (2026-12-24): needSubtype
+  if(rule&&(p===null||rule.seat===p)&&!(rule.yourTurn&&s.active!==rule.seat)&&!(rule.needSubtype&&!s.players[rule.seat].field.some(f=>subtype(f,rule.needSubtype)))){// Flameshape (2026-12-24): needSubtype
    const turns=s.players[rule.seat].turnsTaken||0;
    if(rule.duration==='indefinite'||rule.duration==='turn'&&rule.turn===s.turn||
     rule.duration==='controlled'&&s.players[rule.seat].field.some(source=>source.id===rule.source&&source.entrySerial===rule.sourceEntry)||
@@ -12080,7 +12120,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(isCreature(c)&&hooksOf(s.players[p],'noCreatureCasts').length)return false;// (lane mana) Steel Golem
   if(!legendarySpellAllowed(s,p,c))return false;
   if(castingLimited(s,p,c)||!passesCombatTiming(s,p,c))return false;if(support(c).aftermath===true&&opts?.grave!=='aftermath')return false;if(support(c).suspend&&!costOf(c)&&!opts?.suspending&&opts?.alt!=='freeCast')return false;// No mana cost (Evermind, 2026-12-24): it can't be cast for its mana cost.
-  if(!support(c).suspend&&!isLand(c)&&!costOf(c)&&String(c.mana_cost??'')===''&&!c.card_faces&&!c.abilityProfile&&!c.token&&!c.hiddenFace&&!c.faceDownView&&!opts?.faceDown&&!opts?.alt&&!opts?.offer&&!opts?.grave&&!opts?.flashback&&c.plottedTurn==null&&c.foretoldTurn==null&&!allExile(s).includes(c))return false;if(c.plottedTurn!=null&&(c.plottedTurn>=s.turn||!sorceryTime(s,p)))return false;if(splitSecondOnStack(s))return false;if(s.active!==p&&s.players[s.active]?.field.some(f=>has(f,'silence-my-turn')||support(f).noActivate?.oppTurn))return false;if(opts?.sneak)return !!(support(c).sneak&&support(c).kind!=='manual'&&c.plottedTurn==null&&sneakAttackers(s,p).some(a=>a.id===opts.sneak));if(!isLand(c)&&support(c).kind!=='manual'&&s.players[p].field.some(f=>has(f,'flash-all')))return true;const prof=support(c);if(s.players[p].sorceryFlashTurn===s.turn&&(prof.isAdventure?!prof.instant:/\bSorcery\b/.test(sourceTypes(c))))return true;if(prof.beholdFlash&&beholdChoices(s,p,c).some(card=>card.id===opts?.behold))return true;if(prof.flashSurcharge&&prof.kind!=='manual')return true;if(prof.flashCondition&&meetsCondition(s,p,c,prof.flashCondition))return true;if(s.players[p].field.some(f=>support(f).flashSpells?.some(spec=>cardMatchesSpec({type_line:spellTypes(c)},spec))))return true;if(s.players[p].field.some(f=>support(f).opponentCastFlash)&&s.players.some((y,q)=>q!==p&&y.castHistory?.turn===s.turn&&y.castHistory.cards.length))return true;if(s.players[p].creatureCastTurn!==s.turn&&/\bCreature\b/.test(spellTypes(c))&&s.players[p].field.some(f=>support(f).firstCreatureFlash))return true;if(prof.kind==='manual'){if(prof.as==='land')return false;if(prof.as==='instant'||prof.flash)return true;return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;}if(['creature','permanent','aura','planeswalker'].includes(prof.kind)&&!prof.flash||prof.kind==='spell'&&!prof.instant)return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;return ['creature','permanent','aura','spell','planeswalker'].includes(prof.kind);}
+  if(!support(c).suspend&&!isLand(c)&&!costOf(c)&&String(c.mana_cost??'')===''&&!c.card_faces&&!c.abilityProfile&&!c.token&&!c.hiddenFace&&!c.faceDownView&&!opts?.faceDown&&!opts?.alt&&!opts?.offer&&!opts?.grave&&!opts?.flashback&&c.plottedTurn==null&&c.foretoldTurn==null&&!allExile(s).includes(c))return false;if(c.plottedTurn!=null&&(c.plottedTurn>=s.turn||!sorceryTime(s,p)))return false;if(splitSecondOnStack(s))return false;if(s.active!==p&&s.players[s.active]?.field.some(f=>has(f,'silence-my-turn')||support(f).noActivate?.oppTurn))return false;if(opts?.sneak)return !!(support(c).sneak&&support(c).kind!=='manual'&&c.plottedTurn==null&&sneakAttackers(s,p).some(a=>a.id===opts.sneak));if(!isLand(c)&&support(c).kind!=='manual'&&s.players[p].field.some(f=>has(f,'flash-all')))return true;const prof=support(c);if(s.players[p].sorceryFlashTurn===s.turn&&(prof.isAdventure?!prof.instant:/\bSorcery\b/.test(sourceTypes(c))))return true;if(prof.beholdFlash&&beholdChoices(s,p,c).some(card=>card.id===opts?.behold))return true;if(c.exilePermission?.flash&&allExile(s).includes(c)&&impulsePlayable(s,c,p))return true;/* Azula, Cunning Usurper (2026-12-24) */if(prof.flashSurcharge&&prof.kind!=='manual')return true;if(prof.flashCondition&&meetsCondition(s,p,c,prof.flashCondition))return true;if(s.players[p].field.some(f=>support(f).flashSpells?.some(spec=>cardMatchesSpec({type_line:spellTypes(c)},spec))))return true;if(s.players[p].field.some(f=>support(f).opponentCastFlash)&&s.players.some((y,q)=>q!==p&&y.castHistory?.turn===s.turn&&y.castHistory.cards.length))return true;if(s.players[p].creatureCastTurn!==s.turn&&/\bCreature\b/.test(spellTypes(c))&&s.players[p].field.some(f=>support(f).firstCreatureFlash))return true;if(prof.kind==='manual'){if(prof.as==='land')return false;if(prof.as==='instant'||prof.flash)return true;return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;}if(['creature','permanent','aura','planeswalker'].includes(prof.kind)&&!prof.flash||prof.kind==='spell'&&!prof.instant)return s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;return ['creature','permanent','aura','spell','planeswalker'].includes(prof.kind);}
  function painFrom(x,ids,cost){const used=ids.filter(id=>!ids.waterbendIds?.has(id)).map(id=>x.field.find(c=>c.id===id)).filter(Boolean),always=used.filter(f=>support(f).painAlways&&!f.grantPain),pains=used.filter(f=>(support(f).pain||f.grantPain)&&!always.includes(f)).sort((a,b)=>(a.grantPain?1:support(a).painN||1)-(b.grantPain?1:support(b).painN||1)),free=used.filter(f=>!pains.includes(f));
   let need=[...String(cost||'').matchAll(/\{([WUBRG](?:\/[WUBRG])?)\}/g)].map(m=>m[1]);const left=free.slice();
   need=need.filter(sym=>{const i=left.findIndex(f=>sym.split('/').some(k=>manaColors(f).includes(k)));if(i<0)return true;left.splice(i,1);return false;});
@@ -12718,7 +12758,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const giftTo=kicked&&prof.optCost?.startsWith('gift-')?nextPlayer(s,p):null;
   const fromCmd=!fb&&!!x.commandZone?.includes(c);
   const zone=fromGrave?graveyard():x.hand.includes(c)?x.hand:fromCmd?x.commandZone:fromTop?x.library:s.players.find(player=>player.exile.includes(c)).exile;
-  if(!fromGrave&&allExile(s).includes(c))consumeSharedExilePlay(s,p,c);
+  if(!fromGrave&&allExile(s).includes(c)){if(c.exilePermission?.exileAfter)c.exileOnResolve=true;consumeSharedExilePlay(s,p,c);}// Nita, Forum Conciliator (2026-12-24): exileAfter
   if(fromGrave)removeFromGraveyard(s,offer?.zone==='graveyard'?s.players[offer.owner]:x,[c]);
   else if(!fromTop)zone.splice(zone.indexOf(c),1);
   delete c.cipherHost;
@@ -12810,6 +12850,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(h.limit!==null&&(h.order==='less'?castMV>h.limit:h.order==='greater'?castMV<h.limit:castMV!==h.limit))continue;
     if(h.chosenNumber&&!(h.chosenNumber==='mv'?[castMV]:[castMV,Number(view.power),Number(view.toughness)]).includes(f.b10Number??-1))continue;// (bot 10) Talion
     if(h.parity&&(castMV%2===0?'even':'odd')!==f.chosenParity)continue;// Gollum (2026-12-24)
+    if(h.notOwned&&(c.owner??p)===p)continue;// Nita, Vaan, Gonti (2026-12-24)
     if(h.nth&&(h.spec?history.filter(card=>cardMatchesSpec(card,h.spec)).length:history.length)!==h.nth)continue;
     const zones={'your hand':'hand','their hand':'hand','a graveyard':'graveyard','your graveyard':'graveyard',
      'your library':'library','the top of your library':'library',exile:'exile','anywhere other than your hand':'not-hand'};
@@ -14814,8 +14855,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    // (bot 15) Buster Sword: pick a nonland card in hand with mana value up to the damage; it is offered free (castOffer from hand).
-   if(e.t==='handFreeCast'){const x=s.players[p],cap=e.n===COUNT?0:Math.max(0,e.n|0),mv=c=>Number(c.cmc??manaValueOfCost(costOf(c)));
-    const ok=x.hand.filter(c=>!isLand(c)&&mv(c)<=cap),rest=list.slice(i+1);if(!ok.length)continue;
+   // Lady Octopus (2026-12-24): capCounter (the cap is a counter on the source) and spec (artifact spells only).
+   if(e.t==='handFreeCast'){const x=s.players[p],cap=e.capCounter?((onField(s,source.id)||source).counters?.[e.capCounter]||0):e.n===COUNT?0:Math.max(0,e.n|0),mv=c=>Number(c.cmc??manaValueOfCost(costOf(c)));
+    const ok=x.hand.filter(c=>!isLand(c)&&mv(c)<=cap&&(!e.spec||cardMatchesSpec(c,e.spec))),rest=list.slice(i+1);if(!ok.length)continue;
     const offer=id=>[{t:'revealCast',kind:'free cast',zone:'hand',card:id,cap}];
     if(s.mode==='bot'&&p===1){apply(s,p,source,[...offer(ok.slice().sort((a,b)=>mv(b)-mv(a))[0].id),...rest],allTargets);return;}
     const choices=[...ok.map(c=>({id:c.id,label:'Cast '+c.name})),{id:'none',label:'Cast nothing'}];
@@ -15013,6 +15055,53 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='exileHandOwnerTake'){const y=s.players[e.seat],c=y?.hand.find(k=>k.id===e.id);if(!c)continue;
     y.hand=y.hand.filter(k=>k!==c);y.exile.push(c);grantExilePlay(s,e.seat,c,{duration:'indefinite',tax:e.tax,landTapped:e.landTapped},source);
     log(s,c.name+' is exiled from '+(e.seat?who(s,e.seat)+'’s':'your')+' hand.');continue;}
+   // Nita, Forum Conciliator; Gonti, Night Minister (2026-12-24).
+   if(e.t==='grantPlayTarget'){const c=s.players.flatMap(y=>y.exile).find(k=>k.id===target);if(c)grantExilePlay(s,p,c,e,source);continue;}
+   if(e.t==='asThatPlayer'){const q=s.thatPlayer;if(q!=null&&s.players[q]&&!s.players[q].eliminated)apply(s,q,source,e.effects,null);continue;}
+   if(e.t==='borrowTopFor'){const y=s.players[s.thatPlayer],q=e.seat;if(!y||y.eliminated||!y.library.length||!s.players[q])continue;const c=y.library.shift();y.exile.push(c);
+    grantExilePlay(s,q,c,{duration:'indefinite',anyMana:true},source);log(s,(q?who(s,q)+' exiles a card':'You exile '+c.name)+' face down from '+(s.thatPlayer?who(s,s.thatPlayer)+'’s':'your')+' library.');continue;}
+   // Zack Fair (2026-12-24).
+   if(e.t==='inheritSacrificed'){if(!t||!isOn(s,t))continue;const last=s.lastFieldStats?.[fieldOccurrence(source.id,source.entrySerial)]?.counters||{};
+    const moved=Object.fromEntries(Object.entries(last).filter(([,n])=>n>0));if(Object.keys(moved).length)addCounters(s,t,moved);
+    const eq=s.players[p].field.find(a=>/\bEquipment\b/.test(a.type_line||'')&&(a.attachedTo===source.id||a.fellOff?.id===source.id&&a.fellOff.turn===s.turn));
+    if(eq){eq.attachedTo=t.id;delete eq.fellOff;log(s,eq.name+' is attached to '+t.name+'.');}continue;}
+   // Iroh, Tea Master (2026-12-24): a bot only gives away a spare Food, Clue or Treasure token.
+   if(e.t==='donateForAlly'){const x=s.players[p];let gift=t&&isOn(s,t)&&x.field.includes(t)?t:null;
+    if(s.mode==='bot'&&p===1)gift=x.field.find(c=>c.token&&/\b(?:Food|Clue|Treasure)\b/.test(c.type_line||''))||null;
+    if(!gift)continue;apply(s,p,source,[{t:'donate'}],gift.id);if(x.field.includes(gift))continue;
+    const tok=makeToken(s,p,{name:'Ally',p:1,q:1,kw:[],color:'white'});tok.type_line='Token Creature — Ally';x.field.push(tok);entered(s,p,tok);
+    const n=s.players.reduce((k,y,j)=>j===p?k:k+y.field.filter(c=>(c.owner??j)===p).length,0);if(n)addCounters(s,tok,{'+1/+1':n});
+    log(s,(p?who(s,p)+' creates ':'You create ')+'an Ally token with '+n+' +1/+1 counter'+(n===1?'':'s')+'.');continue;}
+   // Azula, Cunning Usurper (2026-12-24): the victim chooses; a bot gives up its cheapest options.
+   if(e.t==='azulaExile'){const q=e.seat??tp,y=s.players[q];if(q==null||!y||y.eliminated)continue;const step=e.step||'creature';
+    const pool=step==='creature'?y.field.filter(c=>isCreature(c)&&!c.token):y.graveyard.filter(c=>!isLand(c));
+    const next=step==='creature'?[{t:'azulaExile',seat:q,step:'grave'}]:[];
+    if(!pool.length){apply(s,p,source,[...next,...list.slice(i+1)],allTargets);return;}
+    const take=c=>[{t:'azulaTake',seat:q,id:c.id,zone:step},...next];
+    if(q!==0||s.mode==='bot'&&q===1){const mv=c=>Number(c.cmc??manaValueOfCost(costOf(c))),c=pool.slice().sort((a,b)=>mv(a)-mv(b))[0];apply(s,p,source,[...take(c),...list.slice(i+1)],allTargets);return;}
+    const options=Object.fromEntries(pool.map(c=>[c.id,take(c)])),choices=pool.map(c=>({id:c.id,label:c.name}));
+    s.pending={kind:'look',mode:'effectChoice',controller:q,name:source.name+' · Exile '+(step==='creature'?'a nontoken creature you control':'a nonland card from your graveyard'),ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='azulaTake'){const y=s.players[e.seat];let c;
+    if(e.zone==='creature'){c=y.field.find(k=>k.id===e.id);if(!c)continue;leaveField(s,c,'exile');}else{c=y.graveyard.find(k=>k.id===e.id);if(!c)continue;y.exile.push(...removeFromGraveyard(s,y,[c]));}
+    const ex=s.players.flatMap(z=>z.exile).find(k=>k.id===e.id);if(ex){const me=onField(s,source.id)||source;grantExilePlay(s,p,ex,{duration:'controlled',spellOnly:true,anyMana:true,yourTurn:true,flash:true},me);}
+    log(s,(ex?.name||'A card')+' is exiled.');continue;}
+   // Taster of Wares (2026-12-24): the revealing player picks the X cards (a bot reveals its cheapest), then the caster picks one.
+   if(e.t==='tasterReveal'){const q=e.seat??tp,y=s.players[q];if(q==null||!y||y.eliminated)continue;
+    const n=e.n??s.players[p].field.filter(c=>isCreature(c)&&subtype(c,'Goblin')).length,shown=(e.shown||[]).filter(id=>y.hand.some(c=>c.id===id));
+    const mv=c=>Number(c.cmc??manaValueOfCost(costOf(c)));
+    const left=y.hand.filter(c=>!shown.includes(c.id));
+    if(shown.length<n&&left.length){
+     if(q!==0||s.mode==='bot'&&q===1||left.length<=n-shown.length){const add=left.slice().sort((a,b)=>mv(a)-mv(b)).slice(0,n-shown.length).map(c=>c.id);apply(s,p,source,[{...e,seat:q,n,shown:[...shown,...add]},...list.slice(i+1)],allTargets);return;}
+     const options=Object.fromEntries(left.map(c=>[c.id,[{...e,seat:q,n,shown:[...shown,c.id]}]])),choices=left.map(c=>({id:c.id,label:c.name}));
+     s.pending={kind:'look',mode:'effectChoice',controller:q,name:source.name+' · Reveal a card ('+(n-shown.length)+' left)',ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+    const cards=shown.map(id=>y.hand.find(c=>c.id===id)).filter(Boolean);if(!cards.length)continue;
+    log(s,(q?who(s,q)+' reveals ':'You reveal ')+cards.map(c=>c.name).join(', ')+'.');
+    const take=c=>[{t:'tasterTake',seat:q,id:c.id}];
+    if(s.mode==='bot'&&p===1||cards.length===1){const c=cards.slice().sort((a,b)=>Number(/\b(?:Instant|Sorcery)\b/.test(b.type_line||''))-Number(/\b(?:Instant|Sorcery)\b/.test(a.type_line||''))||mv(b)-mv(a))[0];apply(s,p,source,[...take(c),...list.slice(i+1)],allTargets);return;}
+    const options=Object.fromEntries(cards.map(c=>[c.id,take(c)])),choices=cards.map(c=>({id:c.id,label:c.name}));
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose a card for them to exile',ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='tasterTake'){const y=s.players[e.seat],c=y?.hand.find(k=>k.id===e.id);if(!c)continue;y.hand=y.hand.filter(k=>k!==c);y.exile.push(c);log(s,c.name+' is exiled.');
+    if(/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0])){const me=onField(s,source.id);if(me)grantExilePlay(s,p,c,{duration:'controlled',spellOnly:true,anyMana:true},me);}continue;}
    // Reno and Rude (2026-12-24).
    if(e.t==='exileTopThenSacPlay'){const seat=s.thatPlayer??nextPlayer(s,p),y=s.players[seat];if(!y||y.eliminated||!y.library.length)continue;
     const c=y.library.shift();y.exile.push(c);log(s,c.name+' is exiled from '+(seat===p?'your':who(s,seat)+"'s")+' library.');
@@ -15472,6 +15561,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const c=onField(s,source.id),r=c&&support(c).caseProfile;
     if(r&&c.entrySerial===e.entry&&!c.caseSolved&&meetsCondition(s,p,c,r.cond)){
      c.caseSolved=true;log(s,c.name+' is solved.');
+     for(const {f,h} of hooksOf(s.players[p],'caseSolvedWatch'))queueRulesTrigger(s,p,f,h.r);// Case File Auditor (2026-12-24)
     }
     continue;
    }
@@ -18548,6 +18638,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(entryProfile.exploit)queueRulesTrigger(s,p,c,{text:'Exploit',effects:[{t:'offer',types:['creature'],exploit:true,
   entry:c.entrySerial,reward:entryProfile.exploitReaction||{text:'Exploit',effects:[]},reflexive:true}]});
  for(const {on,r} of entryProfile.modalHooks||[])if(on==='arrival'||on==='arrivalUntapped'&&!c.tapped)trigger(s,p,c,r);
+ for(const {on,r} of entryProfile.modalHooks||[])if(on==='arrivalPlain')queueRulesTrigger(s,p,c,r);// Case File Auditor (2026-12-24)
  const linked=support(c).linkedArrival;
  if(linked)queueRulesTrigger(s,p,c,{...linked,effects:linked.effects.map(e=>({...e,entry:c.entrySerial}))});
  if(support(c).beheldArrival)queueRulesTrigger(s,p,c,support(c).beheldArrival);
@@ -19233,6 +19324,7 @@ s.thatPlayer=dp;if(s.result)break;
   queueRulesTrigger(s,o,f,{text:h.text,effects:[{t:'copyPermanent',n:1,copyOf:id,copy:kind.copy,entry:kind.entry,nonlegendary:h.nonlegendary}]});
  for(const {f,h} of [...hooksOf(s.players[o],'blinkHit'),...hooksOf(s.players[o],'amountHit')])
   queueRulesTrigger(s,o,f,bindEvent(h.r,{id,entrySerial:kind.entry},kind.damage,dp));
+ for(const [g,gy] of s.players.entries())if(g!==dp&&!gy.eliminated)for(const {f,h} of hooksOf(gy,'anyHitOpp'))queueRulesTrigger(s,g,f,{...h.r,effects:[{t:'borrowTopFor',seat:o}],thatPlayer:dp});// Gonti, Night Minister (2026-12-24)
  {const hitter=onField(s,id);if(hitter)for(const {f,h} of hooksOf(s.players[o],'filteredHit'))if(matchesPermanent(s,hitter,h.spec))queueRulesTrigger(s,o,f,{...h.r,thatPlayer:dp});}
  for(const {f,h} of hooksOf(s.players[o],'typedHit'))if(kind.all||kind.types.includes(h.type))queueRulesTrigger(s,o,f,h.r);
  for(const {f,h} of hooksOf(s.players[o],'allyHit')){log(s,f.name+' triggers.');apply(s,o,f,h.effects,null);}s.players.forEach((y,j)=>{for(const a of y.field.slice()){if(a.attachedTo!==id||s.result)continue;
@@ -19449,7 +19541,7 @@ s.thatPlayer=dp;if(s.result)break;
  function advance(s){
   const keepsCombatMana=['begin-combat','attack-priority','block-priority','first-strike-priority'].includes(s.phase);
   // (lane mana) Horizon Stone, Kruphix: mana that would empty becomes colorless instead.
-  for(const x of s.players)if(x.pool?.length){const keepC=hooksOf(x,'poolColorless').length>0;x.pool=x.pool.flatMap(u=>s.phase!=='end'&&(u.keepTurn===s.turn||
+  for(const x of s.players)if(x.pool?.length){const keepC=hooksOf(x,'poolColorless').length>0,keepR=hooksOf(x,'keepRed').length>0;x.pool=x.pool.flatMap(u=>keepR&&u.cols.length===1&&u.cols[0]==='R'&&!u.restriction&&!u.combat?[u]:s.phase!=='end'&&(u.keepTurn===s.turn||
    x.retainedMana?.turn===s.turn&&u.cols.length===1&&x.retainedMana.colors.includes(u.cols[0]))||keepsCombatMana&&u.combat?[u]:keepC?[{...u,cols:['C']}]:[]);}
   const p=s.players[s.active];
   if(s.phase==='main1')advancePhase(s,'begin-combat');
