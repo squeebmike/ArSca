@@ -8186,4 +8186,99 @@ for(const bargain of [true,false]){
  kill(theirs.id);assert.equal(y.life,17);assert.ok(y.graveyard.includes(theirs));
  y.life=5;kill(poor.id);assert.equal(y.life,5);assert.ok(x.field.includes(poor));assert.equal(poor.counters.finality,1);
 }
+// Creatures lane batch 13 (2026-12-25)
+// Figure of Fable: each step replaces its creature types and base stats, and needs the previous one.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<14;i++)put(s,0,forest);
+ const f=put(s,0,creature('Figure of Fable','{G}',1,1,'{G/W}: This creature becomes a Kithkin Scout with base power and toughness 2/3.\n{1}{G/W}{G/W}: If this creature is a Scout, it becomes a Kithkin Soldier with base power and toughness 4/5.\n{3}{G/W}{G/W}{G/W}: If this creature is a Soldier, it becomes a Kithkin Avatar with base power and toughness 7/8 and protection from each of your opponents.','Creature — Kithkin'));auto(f);
+ E.activate(s,0,f.id,1);both(s);assert.equal(E.pw(f),1,'not a Scout yet');
+ E.activate(s,0,f.id,0);both(s);assert.equal(E.pw(f),2);assert.equal(E.tg(f),3);
+ E.activate(s,0,f.id,1);both(s);assert.equal(E.pw(f),4);assert.equal(E.tg(f),5);assert.deepEqual(f.classTypes,['Kithkin','Soldier'],'the Scout type is replaced');
+ E.activate(s,0,f.id,2);both(s);assert.equal(E.pw(f),7);assert.ok(E.has(f,'pro:opponents'));
+ const bolt=put(s,1,{name:'Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Bolt deals 3 damage to target creature.'});assert.ok(!E.targets(s,1,bolt).includes(f.id));
+}
+// Kellan, Planar Trailblazer: Scout -> Detective with a combat-damage impulse -> 3/2 Rogue with double strike.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<6;i++)put(s,0,mountain);
+ const k=put(s,0,creature('Kellan, Planar Trailblazer','{R}',2,1,'{1}{R}: If Kellan is a Scout, it becomes a Human Faerie Detective and gains "Whenever Kellan deals combat damage to a player, exile the top card of your library. You may play that card this turn."\n{2}{R}: If Kellan is a Detective, it becomes a 3/2 Human Faerie Rogue and gains double strike.','Legendary Creature — Human Faerie Scout'));auto(k);
+ E.activate(s,0,k.id,1);both(s);assert.ok(!E.has(k,'double strike'));
+ E.activate(s,0,k.id,0);both(s);assert.deepEqual(k.classTypes,['Human','Faerie','Detective']);
+ const top=x.library[0];while(s.phase!=='attack')both(s);E.attack(s,0,[k.id]);
+ for(let n=0;n<12&&s.phase!=='main2';n++){if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.exile.includes(top),'the granted trigger exiles the top card');
+ for(const f of x.field)f.tapped=false;E.activate(s,0,k.id,1);both(s);assert.equal(E.pw(k),3);assert.ok(E.has(k,'double strike'));
+}
+// Nog, Ambitious Cadet: Rogue -> Scout (3/4, surveil when tapped) -> Officer (lands from the graveyard, an extra land each turn).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const nog=put(s,0,creature('Nog, Ambitious Cadet','{2}',2,2,'Menace\n{1}: If Nog is a Rogue, he becomes a Ferengi Scout with base power and toughness 3/4 and gains "Whenever Nog becomes tapped, surveil 2."\n{3}: If Nog is a Scout, he becomes a Ferengi Officer and gains "You may play lands from your graveyard" and "You may play an additional land on each of your turns."','Legendary Creature — Ferengi Rogue'));auto(nog);
+ E.activate(s,0,nog.id,0);both(s);assert.equal(E.pw(nog),3);assert.equal(E.tg(nog),4);
+ E.activate(s,0,nog.id,1);both(s);assert.deepEqual(nog.classTypes,['Ferengi','Officer']);assert.equal(E.pw(nog),3,'keeps the 3/4 base');
+ assert.equal(E.landPlaysRemaining(x),2);const g=put(s,0,{...forest,name:'Grave Forest'},'graveyard');E.land(s,0,g.id);assert.ok(x.field.includes(g),'played from the graveyard');
+}
+// Tenth District Hero: a 4/4 vigilant Detective, then legendary Mileva, the Stalwart (5/5) giving your other creatures indestructible.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,{...forest,name:'Plains',oracle_text:'{T}: Add {W}.'});
+ const h=put(s,0,creature('Tenth District Hero','{2}',2,3,'{1}{W}, Collect evidence 2: This creature becomes a Human Detective with base power and toughness 4/4 and gains vigilance.\n{2}{W}, Collect evidence 4: If this creature is a Detective, it becomes a legendary creature named Mileva, the Stalwart, it has base power and toughness 5/5, and it gains "Other creatures you control have indestructible."','Creature — Human'));auto(h);
+ const bear=put(s,0,creature('Bear','{2}',2,2));
+ const ev=[0,1,2].map(i=>put(s,0,creature('Old '+i,'{1}{1}',2,2),'graveyard'));
+ E.activate(s,0,h.id,0);E.lookDone(s,0,[ev[0].id]);both(s);assert.equal(E.pw(h),4);assert.ok(E.has(h,'vigilance'));
+ E.activate(s,0,h.id,1);E.lookDone(s,0,[ev[1].id,ev[2].id]);both(s);
+ assert.equal(h.name,'Mileva, the Stalwart');assert.equal(E.pw(h),5);E.check(s);assert.ok(E.has(bear,'indestructible'));assert.ok(!E.has(h,'indestructible'));
+}
+// Rakdos, the Muscle: sacrificing another creature exiles that many cards (its mana value) from a player's library to play.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const rk=put(s,0,creature('Rakdos, the Muscle','{5}',6,5,"Flying, trample\nWhenever you sacrifice another creature, exile cards equal to its mana value from the top of target player's library. Until your next end step, you may play those cards, and mana of any type can be spent to cast those spells.\nSacrifice another creature: Rakdos gains indestructible until end of turn. Tap it. Activate only once each turn.",'Legendary Creature — Demon Mercenary'));auto(rk);
+ const fod=put(s,0,{...creature('Fodder','{3}',3,3),cmc:3});const top3=y.library.slice(0,3);
+ E.activate(s,0,rk.id,0);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending)E.lookDone(s,0,[fod.id]);else both(s);}
+ assert.ok(!x.field.includes(fod));assert.ok(E.has(rk,'indestructible'));assert.ok(rk.tapped);
+ assert.ok(top3.every(c=>y.exile.includes(c)&&c.exilePermission?.seat===0&&c.exilePermission.anyMana));
+}
+// Loot, Exuberant Explorer: the creature it can put onto the battlefield is capped by your land count.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const lt=put(s,0,creature('Loot, Exuberant Explorer','{3}',1,4,'You may play an additional land on each of your turns.\n{4}{G}{G}, {T}: Look at the top six cards of your library. You may reveal a creature card with mana value less than or equal to the number of lands you control from among them and put it onto the battlefield. Put the rest on the bottom in a random order.','Legendary Creature — Beast Noble'));auto(lt);
+ const big=put(s,0,{...creature('Seven Drop','{7}',7,7),cmc:7},'library'),mid=put(s,0,{...creature('Six Drop','{6}',6,6),cmc:6},'library');
+ x.library=[big,mid,...x.library.filter(c=>c!==big&&c!==mid)];
+ E.activate(s,0,lt.id,0);both(s);assert.ok(s.pending);assert.ok(!s.pending.ids.includes(big.id)&&s.pending.ids.includes(mid.id),'six lands: mana value 6 or less');
+ E.lookDone(s,0,[mid.id]);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}assert.ok(x.field.includes(mid));
+}
+// Donatello, Mutant Mechanic: an artifact with counters going to the graveyard hands its counters to another artifact or creature.
+{
+ const s=table(),x=s.players[0];
+ const d=put(s,0,creature('Donatello, Mutant Mechanic','{3}',2,4,'Whenever an artifact you control is put into a graveyard from the battlefield, if it had counters on it, put those counters on up to one target artifact or creature you control.','Legendary Creature — Mutant Ninja Turtle'));auto(d);
+ const relic=put(s,0,{name:'Charged Relic',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''});relic.counters={charge:3};
+ const kill=put(s,0,{name:'Shatter',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact.'},'hand');E.cast(s,0,kill.id,relic.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,d.id);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(!x.field.includes(relic));assert.equal(d.counters?.charge,3);
+}
+// Iroh, Grand Lotus: during your turn, instants and sorceries in your graveyard have flashback; Lessons for {1}.
+{
+ const s=table(),x=s.players[0];
+ const ir=put(s,0,creature('Iroh, Grand Lotus','{5}',5,5,"Firebending 2\nDuring your turn, each non-Lesson instant and sorcery card in your graveyard has flashback. The flashback cost is equal to that card's mana cost.\nDuring your turn, each Lesson card in your graveyard has flashback {1}.",'Legendary Creature — Human Noble Ally'));auto(ir);
+ const plain=put(s,0,{name:'Big Draw',type_line:'Sorcery',mana_cost:'{3}',cmc:3,oracle_text:'Draw a card.'},'graveyard'),lesson=put(s,0,{name:'Big Lesson',type_line:'Sorcery — Lesson',mana_cost:'{4}',cmc:4,oracle_text:'Draw a card.'},'graveyard');
+ assert.equal(E.costFor(s,0,plain,null,{grave:'granted-flashback'}),'{3}');assert.equal(E.costFor(s,0,lesson,null,{grave:'granted-flashback'}),'{1}');
+ put(s,0,forest);const hand=x.hand.length;E.cast(s,0,lesson.id,null,null,{grave:'granted-flashback'});both(s);assert.equal(x.hand.length,hand+1);assert.ok(x.exile.includes(lesson));
+}
+// Laughing Jasper Flint: stolen creatures are Mercenaries; upkeep exiles one card per outlaw from an opponent's library.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const lj=put(s,0,creature('Laughing Jasper Flint','{3}',4,3,"Creatures you control but don't own are Mercenaries in addition to their other types.\nAt the beginning of your upkeep, exile the top X cards of target opponent's library, where X is the number of outlaws you control. Until end of turn, you may cast spells from among those cards, and mana of any type can be spent to cast those spells.",'Legendary Creature — Lizard Rogue'));auto(lj);
+ const stolen=put(s,0,creature('Borrowed Bear','{2}',2,2));stolen.owner=1;E.check(s);assert.ok(stolen.attachedSubtypes?.includes('Mercenary'));
+ const top2=y.library.slice(0,2),third=y.library[2];
+ s.active=s.priority=1;s.phase='end';s.passes=0;
+ for(let i=0;i<8&&!y.exile.includes(top2[0]);i++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else both(s);}
+ assert.ok(top2.every(c=>y.exile.includes(c)),'two outlaws: Jasper and the stolen Mercenary');assert.ok(!y.exile.includes(third));
+}
+// Miasma Demon: discard any number of cards on entry, then up to that many target creatures get -2/-2.
+{
+ const s=table(),x=s.players[0];
+ const a=put(s,1,creature('Foe A','{2}',2,2)),b=put(s,1,creature('Foe B','{2}',3,3));
+ const junk=[0,1].map(i=>put(s,0,creature('Junk '+i,'{1}',1,1),'hand'));
+ const dm=put(s,0,creature('Miasma Demon','{0}',5,4,'Flying\nWhen this creature enters, you may discard any number of cards. When you do, up to that many target creatures each get -2/-2 until end of turn.','Creature — Demon'),'hand');
+ E.cast(s,0,dm.id);for(let k=0;k<4&&!s.pending;k++)both(s);assert.equal(s.pending?.mode,'discard');E.lookDone(s,0,junk.map(c=>c.id));
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(a.id)?a.id:b.id);else both(s);}
+ assert.ok(junk.every(c=>x.graveyard.includes(c)));E.check(s);assert.ok(!s.players[1].field.includes(a),'2/2 dies');assert.equal(E.tg(b),1);
+}
 console.log('deck-lab standard batch ok');
