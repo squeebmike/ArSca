@@ -5878,7 +5878,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Solved'&&p.caseProfile||
     k==='Level Up'&&p.leveler||
     k==='Prototype'&&p.prototypeCost||k==='Craft'&&p.abilities?.some(a=>a.craft)||
-    k==='Rampage'&&p.rampage?.length||k==='Soulbond'&&p.soulbond||k==='Extort'&&p.extort||k==='Mentor'&&p.mentor||
+    k==='Rampage'&&p.rampage?.length||k==='Companion'&&p.kind!=='manual'||k==='Soulbond'&&p.soulbond||k==='Extort'&&p.extort||k==='Mentor'&&p.mentor||
     k==='Increment'&&p.increment||k==='Opus'&&p.hooks?.some(h=>h.on==='opus')||
     k==='Harmonize'&&p.harmonize||
     k==='Mayhem'&&p.mayhem!=null||
@@ -6405,6 +6405,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     extra.flexPay={action:'mana',cost:mm[2],need:mm[1],label:'Pay '+mm[2]};return false;
    }
    if(/^If you control a commander, you may cast CARDNAME without paying its mana cost\.$/.test(l)){extra.freeCmd=true;return false;}
+   if(/^Companion — /.test(l)&&!/\bwithout paying|\bcast\b/.test(l))return false;// the companion is a deck-building rule; Deck Lab has no companion zone (2026-12-24)
    if(/^CARDNAME can be your commander\.$/.test(l)||/^A deck can have (?:any number of|up to \w+) cards named CARDNAME\.$/.test(l))return false;
    if(mm=/^Partner with (.+)$/.exec(l)){
     extra.partnerSearches=[...(extra.partnerSearches||[]),mm[1]];
@@ -7827,6 +7828,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(m=/^CARDNAME can['’]t be blocked by (white|blue|black|red|green) creatures\.$/.exec(line)){kw.push('evade:'+COLOR_OF[m[1]]);continue;}
     // Species 8472 (2026-12-23).
     if(/^CARDNAME can['’]t be the target of abilities from artifact sources your opponents control\.$/.test(line)){kw.push('hexproof-artifact-abilities');continue;}
+    if(/^Companion — /.test(line)&&!/\bwithout paying|\bcast\b/.test(line))continue;
     if(/^CARDNAME can be your commander\.$/.test(line)||/^A deck can have (?:any number of|up to \w+) cards named CARDNAME\.$/.test(line))continue;
     if(/^CARDNAME can block only creatures with flying\.$/.test(line)){kw.push('blocks-fliers');continue;}
     // Signal Pest, Spire Tracer, Orchard Spirit (2026-12-24).
@@ -8327,7 +8329,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // Deadly Cover-Up (2026-12-24). Approximation: the card exiled from the opponent's graveyard is the name with the most copies.
    if(extra.kicker&&/^Destroy all creatures\. If evidence was collected, exile a card from an opponent['’]s graveyard\. Then search its owner['’]s graveyard, hand, and library for any number of cards with that name and exile them\. That player shuffles, then draws a card for each card exiled from their hand this way\.$/.test(all2))
     return {kind:'spell',instant:false,kw:kwU,target:null,effects:[{t:'mass',how:'destroy',ts:['creature']}],kicked:[{t:'mass',how:'destroy',ts:['creature']},{t:'exileNamed',fromOppGrave:true}]};
-   if(extra.kicker&&conditional){const r=effects(conditional[1]),more=conditional[3];let dm,kicked=null,kickedTarget=r?.target;
+   if(extra.kicker&&conditional){const r=effects(conditional[1]),subj=/^(Creatures (?:you control|target player controls))\b/.exec(conditional[1]),more=subj?conditional[3].replace(/^(?:those creatures|they)\b/,subj[1]):conditional[3];let dm,kicked=null,kickedTarget=r?.target;
     if(r&&conditional[2]!=='If CARDNAME was kicked'){const k=effects(more);if(extra.optCost?.startsWith('gift-')&&k&&!k.target)return {kind:'spell',instant:/\bInstant\b/.test(type),target:r.target,effects:[...r.effects,...k.effects],kicked:r.effects,kw:kwU};}
     else if(r&&r.effects.length===1&&r.effects[0].t==='regrow'&&(dm=/^instead (?:put|return) that card (?:on)?to the battlefield( tapped)?\.?$/.exec(more)))kicked=[{...r.effects[0],t:'reanimate',tapped:!!dm[1]}];
     else if(r&&more.startsWith('instead ')){
@@ -8337,11 +8339,20 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     }
     else if(r&&r.target&&(dm=/^that player (.+?) instead\.?$/.exec(more))&&/^Target player /.test(conditional[1])){const k=effects('Target player '+dm[1]);if(k&&k.target===r.target)kicked=k.effects;}// Bog Down (2026-12-24)
     else if(r&&/^destroy that creature instead\.?$/.test(more)&&r.target?.startsWith?.('creature'))kicked=[{t:'destroy'}];
-    else if(r&&(dm=/^create (two|three|four|five|\d+) of those tokens instead\.?$/i.exec(more))&&r.effects.length===1&&r.effects[0].t==='copyPermanent')kicked=[{...r.effects[0],n:num(dm[1])}];
+    else if(r&&(dm=/^create (two|three|four|five|six|eight|ten|twelve|\d+) of those tokens instead\.?$/i.exec(more))&&r.effects.length===1&&['copyPermanent','tokens'].includes(r.effects[0].t))kicked=[{...r.effects[0],n:num(dm[1])}];
     else if(r&&(dm=/^(?:it|CARDNAME) deals (\d+) damage(?: to that creature| to each creature)? instead\.?$/.exec(more)))kicked=r.effects.map(e=>e.t==='damage'?{...e,n:Number(dm[1])}:e);
     else if(r&&r.target&&(dm=/^that creature (?:also )?(gains|gets) (.+?)( instead)?\.?$/.exec(more))){const k=effects('target creature '+dm[1]+' '+dm[2]);if(k&&(k.target===r.target||String(r.target).startsWith(k.target)))kicked=dm[3]?[...r.effects.filter(e=>!k.effects.some(q=>q.t===e.t)),...k.effects]:[...r.effects,...k.effects];}
+    // "…, Y instead.": the kicked spell does Y in place of the first sentence; "that permanent" keeps the first target (2026-12-24).
+    else if(r&&/ instead\.?$/.test(more)&&(dm=more.replace(/ instead\.?$/,'').replace(/^instead /,''))&&(()=>{
+     const ref=/\bthat (permanent|creature|artifact|enchantment|player|land|spell)\b/.test(dm);
+     const k=effects(dm.replace(/ and the damage can['’]t be prevented$/,'').replace(/\bthat permanent or player\b/,'any target').replace(/\bthat (permanent|creature|artifact|enchantment|player|land|spell)\b/,'target $1').replace(/^(?:it|CARDNAME) deals /,'CARDNAME deals '));
+     if(!k)return false;const merged=r.effects.length===1?k.effects:[...r.effects.filter(e=>!k.effects.some(q=>q.t===e.t)),...k.effects];
+     if(!k.target&&!r.target){kicked=merged;return true;}
+     if(k.target&&ref&&r.target&&typeof r.target==='string'){kicked=merged;kickedTarget=r.target;return true;}
+     if(k.target&&!ref&&typeof k.target==='string'){kicked=k.effects;kickedTarget=k.target;return true;}
+     return false;})()){}
     else{
-     const k=r&&effects(more.replace(/^(?:it|CARDNAME) also deals /i,'CARDNAME deals ').replace(/^([A-Za-z]+(?: you control)?) also /,'$1 ').replace(/\banother target\b/i,'target'));
+     const k=r&&effects(more.replace(/\banother target\.?$/,'any target.').replace(/\b(get|gets) an additional /,'$1 ').replace(/^(?:it|CARDNAME) also deals /i,'CARDNAME deals ').replace(/^([A-Za-z]+(?: you control)?) also /,'$1 ').replace(/\banother target\b/i,'target'));
      if(k&&(!r.target||!k.target)){kicked=[...r.effects,...k.effects];kickedTarget=r.target||k.target;}
      else if(k&&typeof r.target==='string'&&typeof k.target==='string'){
       kickedTarget=[r.target,(/\b(?:another|other) target\b/i.test(more)?'':'=')+k.target];
