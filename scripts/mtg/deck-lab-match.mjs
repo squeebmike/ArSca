@@ -646,6 +646,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(kw)return {e:{t:'colorChange',color:COLOR_OF[picked],many:picked.includes('or colors'),add:!!m[3],temporary:!!m[8],
     p:Number(m[5]||0),q:Number(m[6]||0),kw},target:type==='spell or permanent'?'either:spell|perm:permanent':type==='creature'?'creature':'perm:permanent'};
   }
+  if(/^target creature you control becomes all colors until end of turn$/i.test(t))return {e:{t:'colorChange',allColors:true,add:false,temporary:true,p:0,q:0,kw:[]},target:'creature-own'};// Tam, Mindful First-Year (2026-12-24)
   if(m=/^switch (target creature|CARDNAME)['’]s power and toughness until end of turn$/i.exec(t))
    return {e:{t:'switchStats',self:/^CARDNAME$/i.test(m[1])},target:/^target/i.test(m[1])?'creature':null};
   if(m=/^CARDNAME can['’]t be blocked by creatures with power (\d+) or less this turn$/i.exec(t))
@@ -2020,6 +2021,26 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Songcrafter Mage; Archmage's Newt (2026-12-24).
+  if(/^target instant or sorcery card in your graveyard gains harmonize until end of turn\. Its harmonize cost is equal to its mana cost\.$/i.test(text))return {target:'gy-own-spell',effects:[{t:'grantFlashback',all:false,harmonize:true}]};
+  if(/^target instant or sorcery card in your graveyard gains flashback until end of turn\. The flashback cost is equal to its mana cost\. That card gains flashback \{0\} until end of turn instead if CARDNAME is saddled\.$/i.test(text))return {target:'gy-own-spell',effects:[{t:'grantFlashback',all:false,freeIfSaddled:true}]};
+  // Zero, Incorporeal Sensate; Lightstall Inquisitor (2026-12-24): a card exiled from an opponent's hand that its owner may still play, at a tax.
+  {const m=/^look at target opponent['’]s hand\. You may exile a nonland card from it\. For as long as that card remains exiled, its owner may play it\. A spell cast this way costs \{(\d+)\} more to cast\.$/i.exec(text);
+   if(m)return {target:'opponent',effects:[{t:'exileHandOwnerPlays',chooser:'you',tax:Number(m[1])}]};}
+  {const m=/^each opponent exiles a card from their hand and may play that card for as long as it remains exiled\. Each spell cast this way costs \{(\d+)\} more to cast\. Each land played this way enters tapped\.$/i.exec(text);
+   if(m)return {target:null,effects:[{t:'exileHandOwnerPlays',chooser:'them',tax:Number(m[1]),landTapped:true}]};}
+  // Long River Lurker (2026-12-24): unblockable this turn; its combat damage this turn (to a player, as it can't be blocked) offers a blink of it.
+  if(/^target creature you control can['’]t be blocked this turn\. Whenever that creature deals combat damage this turn, you may exile it\. If you do, return it to the battlefield under its owner['’]s control\.$/i.test(text))
+   return {target:'creature-own',effects:[{t:'pump',p:0,q:0,kw:['unblockable']},{t:'grantTempHit',reward:{text:'you may exile it. If you do, return it to the battlefield under its owner’s control',
+    effects:[{t:'payOffer',cost:'',life:0,label:'Exile it and return it',reward:{effects:[{t:'blinkSelfNow'}],target:null,text:''}}]}}]};
+  // Black Cat, Cunning Thief (2026-12-24): look at the top nine of target opponent's library, exile two face down to play while exiled (any mana).
+  if(/^look at the top nine cards of target opponent['’]s library, exile two of them face down, then put the rest on the bottom of their library in a random order\. You may play the exiled cards for as long as they remain exiled\. Mana of any type can be spent to cast spells this way\.$/i.test(text))
+   return {target:'opponent',effects:[{t:'stealLookPick',n:9,pick:2}]};
+  // Reno and Rude (2026-12-24): exile that player's top card; sacrificing another creature or artifact lets you play it this turn.
+  if(/^Exile the top card of that player['’]s library\. Then you may sacrifice another creature or artifact\. If you do, you may play the exiled card this turn, and mana of any type can be spent to cast it\.$/i.test(text))
+   return {target:null,effects:[{t:'exileTopThenSacPlay'}]};
+  // Combustion Man (2026-12-24): "destroy target permanent unless its controller has CARDNAME deal damage to them equal to CARDNAME's power."
+  if(/^Destroy target permanent unless its controller has CARDNAME deal damage to them equal to CARDNAME['’]s power\.$/i.test(text))return {target:'perm:permanent',effects:[{t:'destroyUnlessHurt'}]};
   // Vannifar, Evolved Enigma (2026-12-24): "Cloak a card from your hand."
   if(/^Cloak a card from your hand\.$/.test(text))return {target:null,effects:[{t:'cloakFromHand'}]};
   // Bumi, King of Three Trials (2026-12-24): "Target player scries N." The targeted player scries.
@@ -2945,7 +2966,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   const convergenceExcess=/^(?:Converge — )?CARDNAME deals X damage to target creature, where X is the number of colors of mana spent to cast CARDNAME\. Exile cards from the top of your library equal to the excess damage dealt to that creature this way\. You may play those cards until the end of your next turn\.$/i.test(text);
   if(convergenceExcess)return {target:'creature',effects:[{t:'damage',n:XMARK,converge:true},{t:'impulse',n:COUNT,countSpec:{measure:'excess'}}]};
-  {const excess=/^(CARDNAME deals (?:\d+|X) damage to target (?:creature|creature or planeswalker)\.) If excess damage was dealt (?:to that (?:creature|permanent) )?this way, ([^.]+)\.$/.exec(text);
+  // Bolg of the North (2026-12-24): also "damage equal to that creature's power to another target creature".
+  {const excess=/^(CARDNAME deals (?:\d+|X|damage equal to that creature['’]s power to) (?:damage to )?(?:another )?target (?:other )?(?:creature|creature or planeswalker)\.) If excess damage was dealt (?:to that (?:creature|permanent) )?this way, ([^.]+)\.$/.exec(text);
    if(excess){const first=effects(excess[1]),second=effects(excess[2][0].toUpperCase()+excess[2].slice(1)+'.');if(first&&typeof first.target==='string'&&second&&!second.target)return {...first,effects:[...first.effects,{t:'ifExcess',effects:second.effects}]};}}
   {const thenPow=/^(Target creature gets [^.]+ until end of turn\.) Then if (?:that creature|its)['’]s power is (\d+) or less, destroy (?:it|that creature)\.$/.exec(text);
    if(thenPow){const first=effects(thenPow[1]);if(first&&typeof first.target==='string')return {...first,effects:[...first.effects,{t:'ifTargetIs',powMax:Number(thenPow[2]),effects:[{t:'destroy'}]}]};}}
@@ -8474,6 +8496,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^(?:[A-Z][\w' -]+ — )?You may look at the top card of your library any time\.$/.test(l)){extra.libraryPeek=true;return false;}
    if(/^As CARDNAME enters(?: the battlefield)?, choose odd or even\.(?: \(Zero is even\.\))?$/.test(l)){extra.chooseParity=true;return false;}// Gollum (2026-12-24)// Daredevil (2026-12-24): a flavor-word prefix
    if(/^You can spend mana of any type to cast creature spells\.$/.test(l)){extra.creatureManaAny=true;return false;}
+   if(/^Each other creature you control has hexproof from each of its colors\.$/.test(l)){extra.hexproofOwnColors=true;return false;}// Tam, Mindful First-Year (2026-12-24)
    if(mm=/^(?:(Once each turn|Once during each of your turns), y|Y)ou may (play lands and cast|play|cast) (?:(?:an?|the) )?(.+?)(?: spells?(?: of the chosen type)?)? from the top of your library\.$/.exec(l)){
     const [,once,action,raw]=mm,kind=/of the chosen type/.test(l)?'creature spells of the chosen type':raw.toLowerCase().replace(/ spells?$/,'');
     if(['any','cards','lands','spell','spells','creature','creature spells of the chosen type','artifact','artifact or colorless','instant or sorcery','creature and enchantment','ally','spider','mutant, ninja, or turtle','bird','spider spells and noncreature'].includes(kind)){
@@ -9966,7 +9989,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const rules=graveReplacements(s),owner=s.players.indexOf(x);
   const grave=[];
   for(const c of cards){
-   delete c.cipherHost;delete c.copyExileOccurrence;delete c.linkedExile;delete c.blinkExile;delete c.craftMark;delete c.airbent;delete c.exilePermission;delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;delete c.colorChanges;
+   delete c.cipherHost;delete c.copyExileOccurrence;delete c.linkedExile;delete c.blinkExile;delete c.craftMark;delete c.airbent;delete c.exilePermission;delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;delete c.flashbackFreeTurn;delete c.harmonizeTurn;delete c.colorChanges;
    if(support(c).shuffleInstead)shuffleInstead(s,x,c);
    else if(x.graveExileTurn===s.turn||graveReplaced(rules,c,owner)){x.exile.push(c);log(s,c.name+' is exiled.');}
    else{
@@ -10544,6 +10567,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/^opponents? who (?:has|have) more cards in (?:hand|their hand) than you$/i.test(t))return {measure:'opp-more-hand'};
   if(/^(?:the )?greatest power among creature cards in your graveyard$/i.test(t))return {measure:'greatest-grave-power'};
   if(/^(?:the amount of |the )?excess damage dealt (?:to (?:that creature|that permanent|it) )?this way$/i.test(t))return {measure:'excess'};
+  if(/^that excess damage$/i.test(t))return {measure:'excess'};// Bolg of the North (2026-12-24)
   if(/^(?:the )?greatest mana value among cards in your graveyard$/i.test(t))return {measure:'greatest-grave-mv'};
   const greatest=/^(?:the )?greatest (power|toughness|mana value) among (other )?(creatures|permanents|artifacts|enchantments|lands) you control$/i.exec(t);
   if(greatest)return {measure:'greatest',value:greatest[1].toLowerCase(),type:greatest[3].toLowerCase().slice(0,-1),other:!!greatest[2]};
@@ -10836,6 +10860,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const bonus=a.attachedTo&&support(a).ownTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
+  // Tam, Mindful First-Year (2026-12-24): each other creature you control has hexproof from each of its colors.
+  for(const y of s.players){const tams=y.field.filter(f=>isCreature(f)&&support(f).hexproofOwnColors);if(tams.length)for(const c of y.field)if(isCreature(c)&&tams.some(f=>f!==c))c.skw.push(...colorsOf(c).map(color=>'hexproof:'+color));}
   for(const [seat,y] of s.players.entries())if(seat!==s.active)for(const a of y.field){
    const bonus=a.attachedTo&&support(a).offTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
@@ -11084,7 +11110,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const prof=support(physical);
   if(kind==='flashback')return prof.flashback?physical:null;
   if(kind==='granted-flashback')return spellCard(physical)&&(physical.flashbackTurn===s.turn||s.players[p].field.some(f=>support(f).graveFlashback==='all'||support(f).graveFlashback==='own'&&s.active===p))?physical:null;
-  if(kind==='harmonize')return prof.kind!=='manual'&&prof.harmonize?physical:null;
+  if(kind==='harmonize')return prof.kind!=='manual'&&(prof.harmonize||spellCard(physical)&&physical.harmonizeTurn===s.turn)?physical:null;// Songcrafter Mage (2026-12-24): granted harmonize
   if(kind==='mayhem')return prof.kind!=='manual'&&prof.mayhem!=null&&physical.discardTurn===s.turn?physical:null;
   if(kind==='granted-mayhem')return prof.kind!=='manual'&&!isLand(physical)&&!physical.token&&physical.discardTurn===s.turn&&
    costOf(physical)&&prof.mayhem!==costOf(physical)&&hooksOf(s.players[p],'grantGraveMayhem').length?physical:null;
@@ -11419,7 +11445,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const bend=waterbendCost(c,opts)+[...new Set([].concat(target||[]))].map(id=>onField(s,id)).filter(t=>t&&!s.players[p].field.includes(t)).reduce((n,t)=>n+kwN(t,'wardbend'),0);// Ward—Waterbend (2026-12-24)
   const squad=prof.squad?prof.squad.repeat(Math.min(30,Math.max(0,opts?.squad|0))):'';
   const paidExtra=opts?.extra==='pay-mana'?prof.additionalPayment?.mana||'':'';
-  const tax=s.players[p].commandZone?.some(card=>card.id===c.id)?2*(c.commandCasts||0):0;
+  const tax=(s.players[p].commandZone?.some(card=>card.id===c.id)?2*(c.commandCasts||0):0)+(c.exilePermission?.tax&&s.players.some(y=>y.exile.includes(c))&&impulsePlayable(s,c,p)?c.exilePermission.tax:0);// Zero, Lightstall Inquisitor (2026-12-24): exile-play tax
   let printed=(costForBase(s,p,c,target,opts)+(tax?'{'+tax+'}':'')+paidExtra+(bend?'{'+bend+'}':'')+squad+beholdTax+revealTax+(prof.strive?prof.strive.repeat(Math.max(0,count-1)):'')+
    (replicate?replicate.repeat(Math.min(30,Math.max(0,opts?.replicate|0))):'')+(prof.multikicker?prof.multikicker.repeat(Math.min(30,Math.max(0,opts?.x|0))):'')).replaceAll('{X}',prof.x?'{'+Math.max(0,opts?.x|0)+'}':'{X}');
   for(const rule of prof.less||[])if(rule.color&&[].concat(target||[]).some(id=>matchesDiscountTarget(s,p,id,rule)))
@@ -11499,7 +11525,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const alt=opts?.bestow&&!c.bestowOriginal&&support(c).bestow?support(c).bestow.cost:opts?.alt==='prototype'?support(c).prototypeCost?.mana_cost:ALT_MANA.includes(opts?.alt)?support(c)[opts.alt]:null;
   const offerCost=opts?.offer&&(s.pending?.card===c.id?s.pending.costOverride:opts.offerCost);
   const blightFee=opts?.kicked?'':support(c).blightFee||'',zoneTax=exileGraveTax(s,p,c,opts)+(opts?.faceDown?0:spellTaxFor(s,p,c));
-  return (opts?.faceDown?'{'+Math.max(0,3-(s.players[p]?.faceDownDiscount?.turn===s.turn?s.players[p].faceDownDiscount.n:0))+'}':opts?.offer?offerCost||'':c.plottedTurn!=null?'':c.foretoldTurn!=null?support(c).foretell:opts?.grave==='flashback'?support(c).flashback:opts?.grave==='escape'?support(c).escape.cost:opts?.grave==='beam'?support(c).beam:opts?.grave==='mayhem'?support(c).mayhem:opts?.grave==='harmonize'?support(c).harmonize:opts?.warp?support(c).warp:opts?.sneak?support(c).sneak:opts?.alt==='airbend'?'{2}':opts?.alt==='pitch'||opts?.alt==='freeCast'?'':opts?.alt==='flexPay'?support(c).flexPay.emerge?emergeCost(s,p,c,opts):support(c).flexPay.cost||'':alt||costOf(c))+flashExtra+blightFee+(zoneTax?'{'+zoneTax+'}':'')+(wards?'{'+wards+'}':'')+(opts?.splice?.length?spliceCost(s,p,c,opts):'');
+  return (opts?.faceDown?'{'+Math.max(0,3-(s.players[p]?.faceDownDiscount?.turn===s.turn?s.players[p].faceDownDiscount.n:0))+'}':opts?.offer?offerCost||'':c.plottedTurn!=null?'':c.foretoldTurn!=null?support(c).foretell:opts?.grave==='flashback'?support(c).flashback:opts?.grave==='escape'?support(c).escape.cost:opts?.grave==='beam'?support(c).beam:opts?.grave==='mayhem'?support(c).mayhem:opts?.grave==='harmonize'?support(c).harmonize||costOf(c):opts?.grave==='granted-flashback'&&c.flashbackFreeTurn===s.turn?'':opts?.warp?support(c).warp:opts?.sneak?support(c).sneak:opts?.alt==='airbend'?'{2}':opts?.alt==='pitch'||opts?.alt==='freeCast'?'':opts?.alt==='flexPay'?support(c).flexPay.emerge?emergeCost(s,p,c,opts):support(c).flexPay.cost||'':alt||costOf(c))+flashExtra+blightFee+(zoneTax?'{'+zoneTax+'}':'')+(wards?'{'+wards+'}':'')+(opts?.splice?.length?spliceCost(s,p,c,opts):'');
  }
  const sorceryTime=(s,p)=>s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length;
  const ownsExiled=(s,p,c)=>s.players[p]?.exile.some(card=>card.id===c.id);
@@ -11510,7 +11536,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const endStep=e.duration==='nextEndStep',beforeOwnEnd=s.active===p&&!['end','discard','cleanup-priority'].includes(s.phase);
   card.exilePermission={seat:p,duration:e.duration||'turn',turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+(endStep&&beforeOwnEnd?0:1),
-   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),
+   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),
    ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{})};
  }
  function endControlledPermissions(s,source){
@@ -12444,7 +12470,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(fromGrave)removeFromGraveyard(s,offer?.zone==='graveyard'?s.players[offer.owner]:x,[c]);
   else if(!fromTop)zone.splice(zone.indexOf(c),1);
   delete c.cipherHost;
-  delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;delete c.airbent;delete c.exilePermission;
+  delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;delete c.flashbackFreeTurn;delete c.harmonizeTurn;delete c.airbent;delete c.exilePermission;
   if(fromCmd){c.commandCasts=(c.commandCasts||0)+1;log(s,c.name+' is cast from the command zone.');}c.onAdventure=false;c.mayPlay=0;delete c.mayPlayThrough;delete c.warpExiledTurn;delete c.plottedTurn;delete c.foretoldTurn;
   delete c.copyExileOccurrence;delete c.linkedExile;delete c.craftMark;delete c.beholdExiled;
   if(beheldExile)c.beholdExiled=beheldExile;
@@ -14606,6 +14632,49 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='terminalVelocity'){const x=s.players[p],c=x.hand.filter(h=>/\b(?:Artifact|Creature)\b/.test(String(h.type_line||'').split(' // ')[0])&&support(h).kind!=='aura').sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];
     if(!c)continue;x.hand=x.hand.filter(h=>h!==c);c.tapped=false;c.sick=isCreature(c);(c.tempKw||=[]).push('haste');c.terminalVelocity=true;c.sacAtEnd=s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0);
     x.field.push(c);log(s,c.name+' is put onto the battlefield.');entered(s,p,c);continue;}
+   // Black Cat, Cunning Thief (2026-12-24): one card at a time; the rest go to the bottom in a seeded random order.
+   if(e.t==='stealLookPick'){const seat=e.seat??tp,y=s.players[seat];if(seat==null||!y||y.eliminated)continue;
+    const ids=e.ids||y.library.slice(0,e.n).map(c=>c.id),looked=ids.map(id=>y.library.find(c=>c.id===id)).filter(Boolean),left=e.left??e.pick;
+    const finish=()=>{const rest=looked.filter(c=>y.library.includes(c));y.library=y.library.filter(c=>!rest.includes(c));y.library.push(...shuffled(rest,()=>shuffleRandom(s)));};
+    if(!left||!looked.length){finish();continue;}
+    const take=c=>[{t:'stealLookTake',seat,id:c.id},{...e,seat,ids,left:left-1}];
+    if(s.mode==='bot'&&p===1||looked.length<=1){const c=looked.slice().sort((a,b)=>Number(/\bLand\b/.test(a.type_line||''))-Number(/\bLand\b/.test(b.type_line||''))||Number(b.cmc||0)-Number(a.cmc||0))[0];
+     apply(s,p,source,[...take(c),...list.slice(i+1)],allTargets);return;}
+    const options=Object.fromEntries(looked.map(c=>[c.id,take(c)])),choices=looked.map(c=>({id:c.id,label:c.name}));
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Exile a card ('+left+' left)',ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='stealLookTake'){const y=s.players[e.seat],c=y?.library.find(k=>k.id===e.id);if(!c)continue;
+    y.library=y.library.filter(k=>k!==c);y.exile.push(c);grantExilePlay(s,p,c,{duration:'indefinite',anyMana:true},source);
+    log(s,(p?who(s,p)+' exiles ':'You exile ')+(p?'a card':c.name)+' face down from '+(e.seat===p?'your':who(s,e.seat)+"'s")+' library.');continue;}
+   if(e.t==='blinkSelfNow'){if(onField(s,source.id)){apply(s,p,source,[{t:'blink',tapped:false},...list.slice(i+1)],source.id);return;}continue;}// Long River Lurker (2026-12-24)
+   // Zero, Incorporeal Sensate; Lightstall Inquisitor (2026-12-24).
+   if(e.t==='exileHandOwnerPlays'){
+    const seats=e.seat!=null?[e.seat]:e.chooser==='you'?[tp]:s.players.map((_,j)=>j).filter(j=>j!==p&&!s.players[j].eliminated);
+    if(seats.length>1){apply(s,p,source,[...seats.map(seat=>({...e,seat})),...list.slice(i+1)],allTargets);return;}
+    const seat=seats[0],y=s.players[seat];if(seat==null||!y||y.eliminated)continue;
+    const pool=y.hand.filter(c=>e.chooser==='them'||!isLand(c));if(!pool.length)continue;
+    const picker=e.chooser==='you'?p:seat,done=c=>[{t:'exileHandOwnerTake',seat,id:c.id,tax:e.tax,landTapped:!!e.landTapped}];
+    if(s.mode==='bot'&&picker===1){const c=pool.slice().sort(e.chooser==='you'?(a,b)=>Number(b.cmc||0)-Number(a.cmc||0):(a,b)=>Number(isLand(b))-Number(isLand(a))||Number(a.cmc||0)-Number(b.cmc||0))[0];
+     apply(s,p,source,[...done(c),...list.slice(i+1)],allTargets);return;}
+    const options={...Object.fromEntries(pool.map(c=>[c.id,done(c)])),...(e.chooser==='you'?{none:[]}:{})};
+    const choices=[...pool.map(c=>({id:c.id,label:c.name})),...(e.chooser==='you'?[{id:'none',label:'Exile nothing'}]:[])];
+    s.pending={kind:'look',mode:'effectChoice',controller:picker,name:source.name+' · '+(e.chooser==='you'?'Exile a card from '+who(s,seat)+'’s hand':'Exile a card from your hand'),ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='exileHandOwnerTake'){const y=s.players[e.seat],c=y?.hand.find(k=>k.id===e.id);if(!c)continue;
+    y.hand=y.hand.filter(k=>k!==c);y.exile.push(c);grantExilePlay(s,e.seat,c,{duration:'indefinite',tax:e.tax,landTapped:e.landTapped},source);
+    log(s,c.name+' is exiled from '+(e.seat?who(s,e.seat)+'’s':'your')+' hand.');continue;}
+   // Reno and Rude (2026-12-24).
+   if(e.t==='exileTopThenSacPlay'){const seat=s.thatPlayer??nextPlayer(s,p),y=s.players[seat];if(!y||y.eliminated||!y.library.length)continue;
+    const c=y.library.shift();y.exile.push(c);log(s,c.name+' is exiled from '+(seat===p?'your':who(s,seat)+"'s")+' library.');
+    const spec=JSON.parse(permanentTarget('artifact or creature').slice(12));
+    apply(s,p,source,[{t:'offer',verb:'sacrifice',zone:'field',other:true,spec,reward:{text:'You may play '+c.name+' this turn.',effects:[{t:'grantPlayId',id:c.id,owner:seat}]}},...list.slice(i+1)],allTargets);return;}
+   if(e.t==='grantPlayId'){const c=s.players[e.owner]?.exile.find(k=>k.id===e.id);if(c)grantExilePlay(s,p,c,{duration:'turn',anyMana:true},source);continue;}
+   // Combustion Man (2026-12-24): the permanent's controller picks; a bot takes the damage while it stays well above it.
+   if(e.t==='destroyUnlessHurt'){if(!t||!isOn(s,t))continue;const owner=s.players.findIndex(x=>x.field.includes(t)),me=onField(s,source.id)||source,n=Math.max(0,pw(me));
+    const options={destroy:[{t:'destroyUnlessHurtResolve',how:'destroy',caster:p,owner}],hurt:[{t:'destroyUnlessHurtResolve',how:'hurt',caster:p,owner,n}]};
+    if(owner<0)continue;
+    if(owner!==0||s.mode==='bot'&&owner===1){const pick=owner!==p&&!t.token&&s.players[owner].life-n>=8?'hurt':'destroy';apply(s,p,source,[...options[pick],...list.slice(i+1)],allTargets);return;}
+    const choices=[{id:'destroy',label:'Destroy '+t.name},{id:'hurt',label:'Take '+n+' damage'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:owner,name:source.name+' · '+t.name,ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='destroyUnlessHurtResolve'){if(e.how==='hurt'){if(e.n)hit(s,source,e.owner,e.n,e.caster);}else if(t&&isOn(s,t))apply(s,e.caster,source,[{t:'destroy'}],t.id);continue;}
    // Spells lane batch 8 (2026-12-24).
    if(e.t==='clashElements'){if(!t||!isOn(s,t))continue;const owner=t.owner??s.players.findIndex(x=>x.field.includes(t));
     const options={top:[{t:'clashElementsResolve',where:'top',caster:p,owner}],bottom:[{t:'clashElementsResolve',where:'bottom',caster:p,owner}]};
@@ -15800,7 +15869,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='colorChange'){
     if(!t&&!s.stack.some(item=>!item.ability&&item.card.id===target))continue;
-    if(e.color)changeColors(s,target,e,[e.color]);
+    if(e.allColors)changeColors(s,target,e,[...ANY_COLOR]);// Tam, Mindful First-Year (2026-12-24)
+    else if(e.color)changeColors(s,target,e,[e.color]);
     else if(s.mode==='bot'&&p===1)changeColors(s,target,e,[bestColor(s,p)]);
     else{
      const choices=Object.entries(COLOR_OF).map(([color,id])=>({id,label:cap(color)}));
@@ -16724,7 +16794,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='grantFlashback'){
     const g=inGy(s,target),cards=e.all?s.players[p].graveyard.filter(spellCard):g?[g.c]:[];
-    for(const card of cards){card.flashbackTurn=s.turn;log(s,card.name+' gains flashback until end of turn.');}
+    // Archmage's Newt (2026-12-24): flashback {0} instead while the source is saddled; Songcrafter Mage: harmonize.
+    const freeFb=e.freeIfSaddled&&(onField(s,source.id)||source).saddledTurn===s.turn;
+    for(const card of cards){if(e.harmonize){card.harmonizeTurn=s.turn;log(s,card.name+' gains harmonize until end of turn.');continue;}card.flashbackTurn=s.turn;if(freeFb)card.flashbackFreeTurn=s.turn;log(s,card.name+' gains flashback'+(freeFb?' {0}':'')+' until end of turn.');}
     continue;
    }
    if(e.t==='libraryChoice'){
@@ -17484,9 +17556,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    (x.field.some(f=>has(f,'gy-lands'))||c.gravePlayTurn===s.turn||graveCasting(s,p,c,'mayhem')));if(c&&c.layout==='modal_dfc'){c.face=opts?.face&&support({...c,face:0}).modal?.kind==='land'?1:0;if(!isLand(c))c.face=0;}if(s.result||s.priority!==p||s.active!==p||!['main1','main2'].includes(s.phase)||s.stack.length||landPlaysRemaining(x)<=0||!c||!isLand(c))throw Error('Land play is not legal now.');if(unplayable(s,c))throw Error(c.name+' isn’t playable in rules games yet.');busy(s);if(x.landPlays!=null)x.landPlays=x.landPlayed?Math.max(1,x.landPlays)+1:1;
   else if(x.landPlayed)x.extraLand--;
   c.fresh=true;const exile=s.players.find(player=>player.exile.includes(c))?.exile;
+  const exiledTapped=!!exile&&c.exilePermission?.landTapped;// Lightstall Inquisitor (2026-12-24)
   const from=x.hand.includes(c)?x.hand:exile|| (fromTop?x.library:x.graveyard);if(fromTop?.once)fromTop.source.topUses={...(fromTop.source.topUses||{}),[fromTop.i]:s.turn};if(from===exile)consumeSharedExilePlay(s,p,c);if(from===x.graveyard)removeFromGraveyard(s,x,[c]);else from.splice(from.indexOf(c),1);delete c.discardTurn;c.mayPlay=0;delete c.mayPlayThrough;delete c.exilePermission;c.sick=isCreature(c);x.field.push(c);const prof=support(c);x.landPlayed=true;if(from!==x.hand)log(s,(p?who(s,p)+' plays a land':'You play a land')+' from '+(from===exile?'exile':from===x.library?'the top of the library':'the graveyard')+'.');
   // "Pay 2 life or it enters tapped": pay while life is comfortable.
-  if(mustEnterTapped(s,p,c,(s.arrivalEvent||0)+1))c.tapped=true;
+  if(mustEnterTapped(s,p,c,(s.arrivalEvent||0)+1)||exiledTapped)c.tapped=true;
   if(prof.shock&&!c.tapped){const n=prof.shock===true?2:prof.shock;if(x.life>4+n)loseLife(s,x,n);else c.tapped=true;}if(prof.tapped===true||prof.tapped?.when&&!meetsCondition(s,p,c,prof.tapped.when))c.tapped=true;else if(prof.tapped?.unless){const u=prof.tapped.unless,others=x.field.filter(f=>f!==c&&isLand(f)).length;
    const ok=u.startsWith('opponentlands>=')?s.players.reduce((n,y,j)=>n+(p!==j&&!y.eliminated?y.field.filter(isLand).length:0),0)>=Number(u.slice('opponentlands>='.length)):u==='opponents>=2'?s.players.filter((y,j)=>j!==p&&!y.eliminated).length>=2:u==='basics>=2'?x.field.filter(f=>f!==c&&isLand(f)&&/\bBasic\b/.test(f.type_line||'')).length>=2:u==='lands>=2'?others>=2:u==='lands<=2'?others<=2:u==='lands<=1'?others<=1:u.startsWith('life<=')?s.players.some(y=>y.life<=Number(u.slice(6))):u.startsWith('behold:')?[...x.field.filter(f=>f!==c),...x.hand].some(h=>new RegExp('\\b'+u.slice(7)+'\\b').test(h.type_line||'')):u.startsWith('reveal:')?x.hand.some(h=>u.slice(7).split('|').some(t=>new RegExp('\\b'+t+'\\b').test(h.type_line||''))):u.startsWith('type:')?x.field.some(f=>f!==c&&isLand(f)&&u.slice(5).split('|').some(t=>new RegExp('\\b'+t+'\\b').test(f.type_line||''))):s.players.some(y=>y.field.some(f=>/\bPlaneswalker\b/.test(f.type_line||'')));if(!ok)c.tapped=true;}
   log(s,(p?who(s,p)+' plays ':'You play ')+c.name+(c.tapped?' (tapped).':'.'));
