@@ -58,6 +58,7 @@ export async function createRequest(env, deps, body) {
   const row = { store_id:storeId, kind:'request', item_id:item?.id || null, item_name:item?.name || null, item_image:item?.image || null,
     list_price_cents:item ? Math.round(Number(item.price || 0) * 100) : null, message, customer_name:name, customer_email:email || null, customer_phone:phone || null, status:'new' };
   const { data } = await deps.db('storefront_offers', { method:'POST', headers:{ Prefer:'return=representation' }, body:JSON.stringify(row) });
+  if(!data?.[0]?.id)return deps.json({ok:false,error:'Your request could not be saved. Please try again.'},502);
   await deps.notifyStore(storeId, 'Website request' + (item ? ': ' + item.name : ''), offerStoreEmail(row)).catch(() => {});
   return deps.json({ ok:true, id:data?.[0]?.id || null });
 }

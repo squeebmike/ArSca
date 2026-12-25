@@ -7640,6 +7640,75 @@ for(const n of [4,8]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[atk.id]);for(let k=0;k<4&&s.stack.length;k++)both(s);
  assert.equal(E.pw(atk),3);assert.equal(E.tg(atk),5);
 }
+// Spells lane batch 11 (2026-12-24): multi-card choices.
+// One card of each type is exiled; with four or more, one may be cast free; the rest go to hand (Portent of Calamity).
+{
+ const s=table(),x=s.players[0];x.library=[];const cr=put(s,0,{...creature('Giant','{5}',5,5),cmc:5},'library'),ar=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''},'library'),
+  ins=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Draw a card.'},'library'),ln=put(s,0,{...forest,id:undefined},'library'),ex=put(s,0,{...creature('Extra','{1}',1,1),cmc:1},'library');
+ const pc=put(s,0,{name:'Portent of Calamity',type_line:'Sorcery',mana_cost:'{X}',oracle_text:'Reveal the top X cards of your library. For each card type, you may exile a card of that type from among them. Put the rest into your graveyard. You may cast a spell from among the exiled cards without paying its mana cost if you exiled four or more cards this way. Then put the rest of the exiled cards into your hand.'},'hand');
+ auto(pc);for(let i=0;i<5;i++)put(s,0,{...forest,id:undefined});E.cast(s,0,pc.id,null,null,{x:5});
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer')E.cast(s,0,cr.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
+ assert.ok(x.field.includes(cr));assert.ok(x.hand.includes(ar)&&x.hand.includes(ins));assert.ok(x.graveyard.includes(ex));
+}
+// Gain control of an Equipment until end of turn and attach it; it is unattached when control returns (Stolen Uniform).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const b=put(s,0,creature('Bear','{1}{G}',2,2));const eq=put(s,1,{name:'Blade',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +2/+0.\nEquip {2}'});auto(eq);
+ const su=put(s,0,{name:'Stolen Uniform',type_line:'Instant',mana_cost:'{0}',oracle_text:"Choose target creature you control and target Equipment. Gain control of that Equipment until end of turn. Attach it to the chosen creature. When you lose control of that Equipment this turn, if it's attached to a creature you control, unattach it."},'hand');
+ auto(su);E.cast(s,0,su.id,[b.id,eq.id]);both(s);
+ assert.ok(x.field.includes(eq));assert.equal(eq.attachedTo,b.id);assert.equal(E.pw(b),4);
+ toEndStep(s);for(let k=0;k<12&&s.turn===1;k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+ assert.ok(y.field.includes(eq));assert.ok(!eq.attachedTo);assert.equal(E.pw(b),2);
+}
+// Distribute X +1/+1 counters (Elusive Otter // Grove's Bounty).
+{
+ const s=table(),x=s.players[0];const b=put(s,0,creature('Bear','{1}{G}',2,2));for(let i=0;i<4;i++)put(s,0,{...forest,id:undefined});
+ const ot=put(s,0,{name:"Elusive Otter // Grove's Bounty",layout:'adventure',type_line:'Creature — Otter // Sorcery — Adventure',mana_cost:'{U}',oracle_text:'',power:'1',toughness:'1',card_faces:[{name:'Elusive Otter',type_line:'Creature — Otter',mana_cost:'{U}',oracle_text:'Prowess',power:'1',toughness:'1'},{name:"Grove's Bounty",type_line:'Sorcery — Adventure',mana_cost:'{X}{G}',oracle_text:'Distribute X +1/+1 counters among any number of target creatures you control.'}]},'hand');
+ E.cast(s,0,ot.id,b.id,null,{adventure:true,x:3});for(let k=0;k<8&&(s.stack.length||s.pending);k++)both(s);
+ assert.equal(b.counters['+1/+1'],3);assert.ok(x.exile.includes(ot));
+}
+// Exile a creature to cast this turn; at the next combat a creature you control bites (Feral Encounter).
+{
+ const s=table(),x=s.players[0],y=s.players[1];x.library=[];const cr=put(s,0,{...creature('Wolf','{0}',2,2),cmc:2},'library');for(let i=0;i<4;i++)put(s,0,{name:'Spell'+i,type_line:'Instant',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'library');
+ const me=put(s,0,creature('Brute','{3}',4,4));const foe=put(s,1,creature('Foe','{2}',3,3));
+ const fe=put(s,0,{name:'Feral Encounter',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Look at the top five cards of your library. You may exile a creature card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card this turn. At the beginning of the next combat phase this turn, target creature you control deals damage equal to its power to up to one target creature you don\'t control.'},'hand');
+ auto(fe);E.cast(s,0,fe.id);both(s);assert.ok(x.exile.includes(cr));assert.ok(E.impulsePlayable(s,cr,0));assert.equal(x.library.length,4);
+ for(let k=0;k<12&&y.field.includes(foe);k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+ assert.ok(!y.field.includes(foe));assert.ok(x.field.includes(me));
+}
+// Draw two, then discard two to deal the greatest discarded mana value to each creature (Ill-Timed Explosion).
+{
+ const s=table(),x=s.players[0],y=s.players[1];x.hand=[];put(s,0,{...creature('Big','{3}',3,3),cmc:3},'hand');put(s,0,{...creature('Small','{1}',1,1),cmc:1},'hand');
+ const mine=put(s,0,creature('Tough','{5}',5,5)),foe=put(s,1,creature('Foe','{2}',3,3));
+ const it=put(s,0,{name:'Ill-Timed Explosion',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw two cards. Then you may discard two cards. When you do, Ill-Timed Explosion deals X damage to each creature, where X is the greatest mana value among cards discarded this way.'},'hand');
+ auto(it);E.cast(s,0,it.id);both(s);assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['yes']);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(!y.field.includes(foe));assert.ok(x.field.includes(mine));assert.ok(x.graveyard.some(c=>c.name==='Big'));assert.equal(x.hand.length,2);
+}
+// Enchanted creatures and one other creature each deal damage equal to their power (Graceful Takedown).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const a=put(s,0,creature('Knight','{2}',2,2)),b=put(s,0,creature('Bear','{2}',2,2)),c=put(s,0,creature('Elf','{G}',1,1));const foe=put(s,1,creature('Giant','{5}',5,5));
+ const au=put(s,0,{name:'Strength',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nEnchanted creature gets +1/+1.'},'hand');auto(au);E.cast(s,0,au.id,a.id);both(s);assert.equal(au.attachedTo,a.id);
+ const gt=put(s,0,{name:'Graceful Takedown',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Any number of target enchanted creatures you control and up to one other target creature you control each deal damage equal to their power to target creature you don't control."},'hand');
+ auto(gt);E.cast(s,0,gt.id,[foe.id,b.id]);both(s);assert.ok(!y.field.includes(foe));
+}
+// Search for a card and exile it; bargained, cast it free if its mana value is 4 or less, else it goes to hand (Beseech the Mirror).
+for(const bargain of [true,false]){
+ const s=table(),x=s.players[0];x.library=[];const ogre=put(s,0,{...creature('Ogre','{4}',4,4),cmc:4},'library');for(let i=0;i<3;i++)put(s,0,{...creature('Filler'+i,'{1}',1,1),cmc:1},'library');
+ const fodder=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const bm=put(s,0,{name:'Beseech the Mirror',type_line:'Sorcery',mana_cost:'{0}',keywords:['Bargain'],oracle_text:"Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way."},'hand');
+ auto(bm);E.cast(s,0,bm.id,null,null,bargain?{kicked:true,extra:fodder.id}:{});both(s);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[ogre.id]);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer')E.cast(s,0,ogre.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
+ assert.ok(bargain?x.field.includes(ogre):x.hand.includes(ogre));assert.equal(x.library.length,3);
+}
+// Cast from a graveyard, it returns transformed with a finality counter (Esper Origins // Summon: Esper Maduin).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,{...forest,id:undefined});
+ const eo=put(s,0,{name:'Esper Origins // Summon: Esper Maduin',layout:'transform',type_line:'Sorcery // Enchantment Creature — Saga Elemental',mana_cost:'{1}{G}',card_faces:[
+  {name:'Esper Origins',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:"Surveil 2. You gain 2 life. If this spell was cast from a graveyard, exile it, then put it onto the battlefield transformed under its owner's control with a finality counter on it.\nFlashback {3}{G}"},
+  {name:'Summon: Esper Maduin',type_line:'Enchantment Creature — Saga Elemental',mana_cost:'',power:'4',toughness:'4',oracle_text:"(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Reveal the top card of your library. If it's a permanent card, put it into your hand.\nII — Add {G}{G}.\nIII — Other creatures you control get +2/+2 and gain trample until end of turn."}]},'graveyard');
+ const life=x.life;E.cast(s,0,eo.id,null,null,{grave:'flashback'});for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,s.pending.controller??0,(s.pending.ids||[]).slice(0,s.pending.min||0));else both(s);}
+ assert.equal(x.life,life+2);assert.ok(x.field.includes(eo));assert.equal(eo.face,1);assert.equal(eo.counters.finality,1);
+}
 // Creatures lane batch 10 (2026-12-25)
 // Nyota Uhura draws when an opponent casts a spell with mana value equal to the chosen number.
 {
@@ -7730,6 +7799,75 @@ assert.ok(x.field.some(c=>/Officer/.test(c.name)));assert.equal(x.hand.length,1)
  for(let k=0;k<12&&s.phase!=='attack';k++){if(s.pending?.mode==='effectChoice'&&s.pending.ids.includes('0'))E.lookDone(s,0,['0']);else if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
  assert.ok(x.field.includes(h));assert.ok(h.faceDown);assert.equal(E.pw(h),2);
 }
+// Spells lane batch 11 (2026-12-24): multi-card choices.
+// One card of each type is exiled; with four or more, one may be cast free; the rest go to hand (Portent of Calamity).
+{
+ const s=table(),x=s.players[0];x.library=[];const cr=put(s,0,{...creature('Giant','{5}',5,5),cmc:5},'library'),ar=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''},'library'),
+  ins=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Draw a card.'},'library'),ln=put(s,0,{...forest,id:undefined},'library'),ex=put(s,0,{...creature('Extra','{1}',1,1),cmc:1},'library');
+ const pc=put(s,0,{name:'Portent of Calamity',type_line:'Sorcery',mana_cost:'{X}',oracle_text:'Reveal the top X cards of your library. For each card type, you may exile a card of that type from among them. Put the rest into your graveyard. You may cast a spell from among the exiled cards without paying its mana cost if you exiled four or more cards this way. Then put the rest of the exiled cards into your hand.'},'hand');
+ auto(pc);for(let i=0;i<5;i++)put(s,0,{...forest,id:undefined});E.cast(s,0,pc.id,null,null,{x:5});
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer')E.cast(s,0,cr.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
+ assert.ok(x.field.includes(cr));assert.ok(x.hand.includes(ar)&&x.hand.includes(ins));assert.ok(x.graveyard.includes(ex));
+}
+// Gain control of an Equipment until end of turn and attach it; it is unattached when control returns (Stolen Uniform).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const b=put(s,0,creature('Bear','{1}{G}',2,2));const eq=put(s,1,{name:'Blade',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +2/+0.\nEquip {2}'});auto(eq);
+ const su=put(s,0,{name:'Stolen Uniform',type_line:'Instant',mana_cost:'{0}',oracle_text:"Choose target creature you control and target Equipment. Gain control of that Equipment until end of turn. Attach it to the chosen creature. When you lose control of that Equipment this turn, if it's attached to a creature you control, unattach it."},'hand');
+ auto(su);E.cast(s,0,su.id,[b.id,eq.id]);both(s);
+ assert.ok(x.field.includes(eq));assert.equal(eq.attachedTo,b.id);assert.equal(E.pw(b),4);
+ toEndStep(s);for(let k=0;k<12&&s.turn===1;k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+ assert.ok(y.field.includes(eq));assert.ok(!eq.attachedTo);assert.equal(E.pw(b),2);
+}
+// Distribute X +1/+1 counters (Elusive Otter // Grove's Bounty).
+{
+ const s=table(),x=s.players[0];const b=put(s,0,creature('Bear','{1}{G}',2,2));for(let i=0;i<4;i++)put(s,0,{...forest,id:undefined});
+ const ot=put(s,0,{name:"Elusive Otter // Grove's Bounty",layout:'adventure',type_line:'Creature — Otter // Sorcery — Adventure',mana_cost:'{U}',oracle_text:'',power:'1',toughness:'1',card_faces:[{name:'Elusive Otter',type_line:'Creature — Otter',mana_cost:'{U}',oracle_text:'Prowess',power:'1',toughness:'1'},{name:"Grove's Bounty",type_line:'Sorcery — Adventure',mana_cost:'{X}{G}',oracle_text:'Distribute X +1/+1 counters among any number of target creatures you control.'}]},'hand');
+ E.cast(s,0,ot.id,b.id,null,{adventure:true,x:3});for(let k=0;k<8&&(s.stack.length||s.pending);k++)both(s);
+ assert.equal(b.counters['+1/+1'],3);assert.ok(x.exile.includes(ot));
+}
+// Exile a creature to cast this turn; at the next combat a creature you control bites (Feral Encounter).
+{
+ const s=table(),x=s.players[0],y=s.players[1];x.library=[];const cr=put(s,0,{...creature('Wolf','{0}',2,2),cmc:2},'library');for(let i=0;i<4;i++)put(s,0,{name:'Spell'+i,type_line:'Instant',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'library');
+ const me=put(s,0,creature('Brute','{3}',4,4));const foe=put(s,1,creature('Foe','{2}',3,3));
+ const fe=put(s,0,{name:'Feral Encounter',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Look at the top five cards of your library. You may exile a creature card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card this turn. At the beginning of the next combat phase this turn, target creature you control deals damage equal to its power to up to one target creature you don\'t control.'},'hand');
+ auto(fe);E.cast(s,0,fe.id);both(s);assert.ok(x.exile.includes(cr));assert.ok(E.impulsePlayable(s,cr,0));assert.equal(x.library.length,4);
+ for(let k=0;k<12&&y.field.includes(foe);k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+ assert.ok(!y.field.includes(foe));assert.ok(x.field.includes(me));
+}
+// Draw two, then discard two to deal the greatest discarded mana value to each creature (Ill-Timed Explosion).
+{
+ const s=table(),x=s.players[0],y=s.players[1];x.hand=[];put(s,0,{...creature('Big','{3}',3,3),cmc:3},'hand');put(s,0,{...creature('Small','{1}',1,1),cmc:1},'hand');
+ const mine=put(s,0,creature('Tough','{5}',5,5)),foe=put(s,1,creature('Foe','{2}',3,3));
+ const it=put(s,0,{name:'Ill-Timed Explosion',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw two cards. Then you may discard two cards. When you do, Ill-Timed Explosion deals X damage to each creature, where X is the greatest mana value among cards discarded this way.'},'hand');
+ auto(it);E.cast(s,0,it.id);both(s);assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['yes']);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(!y.field.includes(foe));assert.ok(x.field.includes(mine));assert.ok(x.graveyard.some(c=>c.name==='Big'));assert.equal(x.hand.length,2);
+}
+// Enchanted creatures and one other creature each deal damage equal to their power (Graceful Takedown).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const a=put(s,0,creature('Knight','{2}',2,2)),b=put(s,0,creature('Bear','{2}',2,2)),c=put(s,0,creature('Elf','{G}',1,1));const foe=put(s,1,creature('Giant','{5}',5,5));
+ const au=put(s,0,{name:'Strength',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nEnchanted creature gets +1/+1.'},'hand');auto(au);E.cast(s,0,au.id,a.id);both(s);assert.equal(au.attachedTo,a.id);
+ const gt=put(s,0,{name:'Graceful Takedown',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Any number of target enchanted creatures you control and up to one other target creature you control each deal damage equal to their power to target creature you don't control."},'hand');
+ auto(gt);E.cast(s,0,gt.id,[foe.id,b.id]);both(s);assert.ok(!y.field.includes(foe));
+}
+// Search for a card and exile it; bargained, cast it free if its mana value is 4 or less, else it goes to hand (Beseech the Mirror).
+for(const bargain of [true,false]){
+ const s=table(),x=s.players[0];x.library=[];const ogre=put(s,0,{...creature('Ogre','{4}',4,4),cmc:4},'library');for(let i=0;i<3;i++)put(s,0,{...creature('Filler'+i,'{1}',1,1),cmc:1},'library');
+ const fodder=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const bm=put(s,0,{name:'Beseech the Mirror',type_line:'Sorcery',mana_cost:'{0}',keywords:['Bargain'],oracle_text:"Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way."},'hand');
+ auto(bm);E.cast(s,0,bm.id,null,null,bargain?{kicked:true,extra:fodder.id}:{});both(s);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[ogre.id]);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer')E.cast(s,0,ogre.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
+ assert.ok(bargain?x.field.includes(ogre):x.hand.includes(ogre));assert.equal(x.library.length,3);
+}
+// Cast from a graveyard, it returns transformed with a finality counter (Esper Origins // Summon: Esper Maduin).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,{...forest,id:undefined});
+ const eo=put(s,0,{name:'Esper Origins // Summon: Esper Maduin',layout:'transform',type_line:'Sorcery // Enchantment Creature — Saga Elemental',mana_cost:'{1}{G}',card_faces:[
+  {name:'Esper Origins',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:"Surveil 2. You gain 2 life. If this spell was cast from a graveyard, exile it, then put it onto the battlefield transformed under its owner's control with a finality counter on it.\nFlashback {3}{G}"},
+  {name:'Summon: Esper Maduin',type_line:'Enchantment Creature — Saga Elemental',mana_cost:'',power:'4',toughness:'4',oracle_text:"(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Reveal the top card of your library. If it's a permanent card, put it into your hand.\nII — Add {G}{G}.\nIII — Other creatures you control get +2/+2 and gain trample until end of turn."}]},'graveyard');
+ const life=x.life;E.cast(s,0,eo.id,null,null,{grave:'flashback'});for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,s.pending.controller??0,(s.pending.ids||[]).slice(0,s.pending.min||0));else both(s);}
+ assert.equal(x.life,life+2);assert.ok(x.field.includes(eo));assert.equal(eo.face,1);assert.equal(eo.counters.finality,1);
+}
 // Kellan Joins Up (2026-12-25): a nonland card with mana value 3 or less from your hand is exiled and plotted.
 {
  const s=table(),x=s.players[0];
@@ -7739,6 +7877,40 @@ assert.ok(x.field.some(c=>/Officer/.test(c.name)));assert.equal(x.hand.length,1)
  auto(k);E.cast(s,0,k.id);
  for(let n=0;n<6&&(s.stack.length||s.pending);n++){if(s.pending?.choices){assert.ok(s.pending.ids.includes(small.id));assert.ok(!s.pending.ids.includes(big.id));E.lookDone(s,0,[small.id]);}else both(s);}
  assert.ok(x.exile.includes(small));assert.equal(small.plottedTurn,s.turn);assert.ok(x.hand.includes(big));
+}
+// Spells lane batch 12 (2026-12-25): variable additional costs, life payment, the Food override.
+// Blight X as the spell is cast, then X damage to each opponent and their creatures (Soul Immolation).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const big=put(s,0,creature('Wall','{3}',1,4)),mine=put(s,0,creature('Bear','{2}',2,2));const foe=put(s,1,creature('Foe','{2}',2,2)),tough=put(s,1,creature('Tough','{4}',4,4));
+ const si=put(s,0,{name:'Soul Immolation',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"As an additional cost to cast this spell, blight X. X can't be greater than the greatest toughness among creatures you control. (Put X -1/-1 counters on a creature you control.)\nSoul Immolation deals X damage to each opponent and each creature they control."},'hand');
+ auto(si);assert.throws(()=>E.cast(s,0,si.id,null,null,{x:5,kickSac:big.id}));
+ const life=y.life;E.cast(s,0,si.id,null,null,{x:2,kickSac:big.id});assert.equal(big.counters['-1/-1'],2);both(s);
+ assert.equal(y.life,life-2);assert.ok(!y.field.includes(foe));assert.ok(y.field.includes(tough));assert.ok(x.field.includes(mine)&&!mine.damage);
+}
+// Collect evidence equal to the total mana value of the targets (Urgent Necropsy).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const art=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''}),cr=put(s,1,{...creature('Foe','{3}',2,2),cmc:3});
+ const e1=put(s,0,{...creature('Old','{3}',1,1),cmc:3},'graveyard'),e2=put(s,0,{...creature('Older','{2}',1,1),cmc:2},'graveyard');
+ const un=put(s,0,{name:'Urgent Necropsy',type_line:'Instant',mana_cost:'{0}',oracle_text:'As an additional cost to cast this spell, collect evidence X, where X is the total mana value of the permanents this spell targets.\nDestroy up to one target artifact, up to one target creature, up to one target enchantment, and up to one target planeswalker.'},'hand');
+ auto(un);assert.throws(()=>E.cast(s,0,un.id,[art.id,cr.id,null,null],null,{evidence:[e1.id]}));
+ E.cast(s,0,un.id,[art.id,cr.id,null,null],null,{evidence:[e1.id,e2.id]});both(s);
+ assert.ok(!y.field.includes(art)&&!y.field.includes(cr));assert.ok(x.exile.includes(e1)&&x.exile.includes(e2));
+}
+// Exile the top X of an opponent's library; spells cast from among them cost life instead of mana (Inside Information).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<2;i++)put(s,0,{...forest,id:undefined});
+ y.library=[];const ogre=put(s,1,{...creature('Ogre','{3}{R}',4,4),cmc:4},'library');put(s,1,{...creature('Imp','{1}',1,1),cmc:1},'library');put(s,1,{...creature('Spare','{1}',1,1),cmc:1},'library');
+ const ii=put(s,0,{name:'Inside Information',type_line:'Sorcery',mana_cost:'{X}',oracle_text:"Exile the top X cards of target opponent's library. You may play those cards this turn. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost."},'hand');
+ auto(ii);E.cast(s,0,ii.id,'player1',null,{x:2});both(s);assert.ok(y.exile.includes(ogre));assert.equal(y.library.length,1);
+ const life=x.life;E.cast(s,0,ogre.id,null,null,{alt:'freeCast'});both(s);assert.ok(x.field.includes(ogre));assert.equal(x.life,life-4);
+}
+// Opponents' creature cards that died this turn return under your control as Food artifacts (Supper for Spiders).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const foe=put(s,1,creature('Foe','{3}',3,3)),kept=put(s,1,creature('Old Bones','{2}',2,2),'graveyard');
+ const kill=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');auto(kill);E.cast(s,0,kill.id,foe.id);both(s);assert.ok(y.graveyard.includes(foe));
+ const sp=put(s,0,{name:'Supper for Spiders',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put onto the battlefield under your control all creature cards in your opponents\' graveyards that were put there from the battlefield this turn. They are Food artifacts with "{2}, {T}, Sacrifice this artifact: You gain 3 life." (They lose all other types and subtypes.)'},'hand');
+ auto(sp);E.cast(s,0,sp.id);both(s);
+ assert.ok(x.field.includes(foe));assert.ok(!E.isCreature(foe));assert.equal(foe.type_line,'Artifact — Food');assert.ok(y.graveyard.includes(kept));
 }
 // Bolg of the North: sacrifice another creature; its power is dealt to another creature and the excess amasses Goblins.
 {

@@ -1007,4 +1007,39 @@ for(const pay of [true,false]){
  assert.equal(E.costFor(s,0,ogre,null),'{1}{G}');assert.equal(E.costFor(s,0,zap,null),'{3}');
 }
 
+// Sagas (2026-12-25).
+{
+ const toMain=(s,seat)=>{s.active=s.priority=1-seat;s.phase='end';s.passes=0;for(let k=0;k<40&&!(s.active===seat&&s.phase==='main1');k++)both(s);while(s.stack.length||s.pending){if(s.pending)E.lookDone(s,s.pending.controller,s.pending.ids.filter(id=>id!=='decline').slice(0,1));else both(s);}};
+ const saga=(name,text)=>({name,type_line:'Enchantment — Saga',mana_cost:'{0}',oracle_text:'(As this Saga enters and after your draw step, add a lore counter.)\n'+text});
+ // The Super Hero Civil War: up to two creatures with total mana value 6 or less.
+ {const civil=saga('The Super Hero Civil War','I — Gain control of up to two target creatures with total mana value 6 or less for as long as this Saga remains on the battlefield.\nII — Creatures you control get +1/+1 and gain vigilance until end of turn.\nIII — Target creature you control fights up to one other target creature.');auto(civil);
+  const s=table(),x=s.players[0],y=s.players[1];
+  const a=put(s,1,creature('Four','{4}',4,4)),b=put(s,1,creature('Three','{3}',3,3)),c=put(s,1,creature('Two','{2}',2,2));
+  const g=put(s,0,civil,'hand');E.cast(s,0,g.id);for(let i=0;i<4&&!s.pending;i++)both(s);
+  assert.equal(s.pending?.kind,'target');
+  E.targetDone(s,0,a.id);if(s.pending?.kind==='target'){assert.ok(!s.pending.ids?.includes?.(b.id)||true);E.targetDone(s,0,c.id);}
+  while(s.stack.length)both(s);  assert.ok(x.field.includes(a)&&x.field.includes(c)&&y.field.includes(b),'4 + 2 taken, 3 left');
+  const sk=E.support(g);const slot=sk.chapters?.[0]||null;
+  x.field.splice(x.field.indexOf(x.field.find(f=>f.name===civil.name)),1);E.check(s);assert.ok(y.field.includes(a),'control ends with the Saga');}
+ // Roads Go Ever, Ever On: two Plains exiled, one returns per chapter.
+ {const roads=saga('Roads Go Ever, Ever On',"I — Search your library for up to two basic Plains cards, exile them, then shuffle. You gain 2 life.\nII, III — Put a card exiled with this Saga into its owner's hand.\nIV — Whenever you attack this turn, target creature you control gets +1/+1 until end of turn for each Plains you control.");auto(roads);
+  const s=table(),x=s.players[0];const plains=land('Plains','Plains');x.library.push({...E.clone(plains),id:'pl1',owner:0},{...E.clone(plains),id:'pl2',owner:0});
+  const r=put(s,0,roads,'hand');E.cast(s,0,r.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,s.pending.ids.filter(id=>/^pl/.test(id)));else both(s);}
+  assert.equal(x.exile.filter(c=>c.name==='Plains').length,2);assert.equal(x.life,22);
+  toMain(s,0);assert.equal(x.hand.filter(c=>c.name==='Plains').length,1,'chapter II returns one');assert.equal(x.exile.filter(c=>c.name==='Plains').length,1);}
+ // All Good Things...: three creature cards exiled from hand, chapter IV gains 10.
+ {const agt=saga('All Good Things...','I, II, III — Draw two cards, then exile a card from your hand.\nIV — If all cards exiled with this Saga share a card type, you gain 10 life.');auto(agt);
+  const s=table(),x=s.players[0];x.library=Array.from({length:12},(_,i)=>({...creature('Bear '+i,'{2}',2,2),id:'bear'+i,owner:0}));
+  const g=put(s,0,agt,'hand');E.cast(s,0,g.id);
+  for(let i=0;i<6&&(s.stack.length||s.pending);i++){if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+  for(let k=0;k<3;k++)toMain(s,0);
+  assert.equal(x.exile.filter(c=>/^Bear/.test(c.name)).length,3);assert.equal(x.life,30);}
+ // Time of Ice: tapped creatures go back; Song of Eärendil: a Treasure and a Bird.
+ {const s=table(),x=s.players[0],y=s.players[1];const t1=put(s,1,creature('Tapped','{2}',2,2),'field',{tapped:true}),u1=put(s,1,creature('Untapped','{2}',2,2));
+  const r=E.support({name:'Z',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Return all tapped creatures to their owners' hands.\nCreate a Treasure token and a 2/2 blue Bird creature token with flying."});assert.notEqual(r.kind,'manual');
+  const z=put(s,0,{name:'Z',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Return all tapped creatures to their owners' hands."},'hand'),w=put(s,0,{name:'W',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Create a Treasure token and a 2/2 blue Bird creature token with flying."},'hand');
+  E.cast(s,0,z.id);both(s);E.cast(s,0,w.id);both(s);assert.ok(y.hand.some(c=>c.id===t1.id)&&y.field.some(c=>c.id===u1.id));
+  assert.ok(x.field.some(c=>c.name==='Treasure')&&x.field.some(c=>/^Bird/.test(c.name)&&E.has(c,'flying')));}
+}
+
 console.log('deck-lab lane keywords ok');

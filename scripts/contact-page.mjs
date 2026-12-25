@@ -15,6 +15,7 @@ function socialLinks() {
     const host = new URL(href).hostname;
     if (host.endsWith('facebook.com')) return { href, label: 'Facebook' };
     if (host.endsWith('instagram.com')) return { href, label: 'Instagram' };
+    if (host.endsWith('twitch.tv')) return { href, label: 'Twitch (live streams)' };
     if (host.endsWith('whatnot.com')) return { href, label: 'Whatnot (live shows)' };
     return null;
   }).filter(Boolean);
@@ -58,6 +59,6 @@ ${card(`mailto:${CONTACT.email}`, 'Email', CONTACT.email)}
 <h2>Find us online</h2>
 <div class="mp-contact-grid">${socials}</div>
 <h2>Quick links</h2>
-<p><a href="/faq">Ordering help (FAQ)</a> · <a href="/preorders">Comic preorders</a> · <a href="/preorders/pull-list">Pull list</a> · <a href="/terms-and-conditions">Shipping and return terms</a></p>
+<p><a href="/faq">Ordering help (FAQ)</a> · <a href="/preorders">Comic preorders</a> · <a href="/preorders/pull-list">Pull list</a> · <a href="/shipping-and-returns">Shipping and return terms</a></p>
 </div>`;
 }
