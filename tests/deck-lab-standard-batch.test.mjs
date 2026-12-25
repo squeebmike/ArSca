@@ -8175,4 +8175,15 @@ for(const bargain of [true,false]){
  for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending?.mode==='effectChoice'){offered=s.pending.ids.slice();E.lookDone(s,0,[a.id]);}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
  assert.deepEqual(offered?.sort(),[a.id,b.id].sort(),'the bot reveals its two cheapest cards');assert.ok(y.exile.includes(a));assert.equal(a.exilePermission?.seat,0);assert.ok(y.hand.includes(c));
 }
+// Meathook Massacre II (2026-12-25): your creature comes back if you pay 3 life; an opponent's comes to you unless they pay 3 life.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mm={name:'Meathook Massacre II',type_line:'Legendary Enchantment',mana_cost:'{X}{X}{B}{B}{B}{B}',oracle_text:'When Meathook Massacre II enters, each player sacrifices X creatures of their choice.\nWhenever a creature you control dies, you may pay 3 life. If you do, return that card under your control with a finality counter on it.\nWhenever a creature an opponent controls dies, they may pay 3 life. If they don\'t, return that card under your control with a finality counter on it.'};
+ auto(mm);put(s,0,mm);
+ const mine=put(s,0,creature('My Bear','{2}',2,2)),theirs=put(s,1,creature('Their Bear','{2}',2,2)),poor=put(s,1,creature('Poor Bear','{2}',2,2));
+ const kill=id=>{const k=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,id);for(let n=0;n<6&&(s.stack.length||s.pending);n++)both(s);};
+ kill(mine.id);assert.equal(x.life,17);assert.ok(x.field.includes(mine));assert.equal(mine.counters.finality,1);
+ kill(theirs.id);assert.equal(y.life,17);assert.ok(y.graveyard.includes(theirs));
+ y.life=5;kill(poor.id);assert.equal(y.life,5);assert.ok(x.field.includes(poor));assert.equal(poor.counters.finality,1);
+}
 console.log('deck-lab standard batch ok');

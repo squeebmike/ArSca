@@ -5866,6 +5866,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Valkyrie's Call, Thunderbolts Conspiracy (2026-12-24): a dying creature returns with a counter, a new type and maybe flying.
   if(m=/^Whenever an? (nontoken, non-([A-Z][a-z]+) creature|([A-Z][a-z]+)) you control dies, return (?:that card|it) to the battlefield under its owner['’]s control with an? (\+1\/\+1|finality) counter on it\. (?:It has flying and is|That creature is) an? ([A-Z][a-z]+) in addition to its other types\.(?: \(.*\))?$/.exec(line))
    return hook({on:'deathWitness',scope:'own',returnField:true,...(m[2]?{nontoken:true,notSubtype:m[2]}:{subtype:m[3]}),counters:{[m[4]]:1},addType:m[5],grantKw:/It has flying/.test(line)?['flying']:[],text:line});
+  // Meathook Massacre II (2026-12-25). Approximation: a player pays the 3 life only while above 6 life.
+  if(/^Whenever a creature you control dies, you may pay 3 life\. If you do, return that card under your control with a finality counter on it\.$/.test(line))
+   return hook({on:'deathWitness',scope:'own',meathook:'own',text:line});
+  if(/^Whenever a creature an opponent controls dies, they may pay 3 life\. If they don['’]t, return that card under your control with a finality counter on it\.$/.test(line))
+   return hook({on:'deathWitness',scope:'opp',meathook:'opp',text:line});
   if(/^Whenever an attacking creature you control dies, return that card to its owner['’]s hand\.$/.test(line))
    return hook({on:'deathWitness',scope:'own',attacking:true,returnHand:true,text:line});
   if(m=/^Whenever another creature you control dies, draw a card if it was attacking\. Otherwise, CARDNAME deals (\d+) damage to each opponent\.$/.exec(line))
@@ -10750,8 +10755,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(zone==='graveyard'&&wasCre&&controller>=0&&!s.players[controller].eliminated)for(const g of s.players[controller].graveyard.slice()){const r=g.id!==c.id&&support(g).b7DiesGrave;if(r)queueRulesTrigger(s,controller,g,r);}// (bot 7) Furious Forebear
   if(zone==='graveyard')for(const {p,f,h} of witnesses){
    const owner=c.owner??ctl;
-   if((h.returnHand||h.returnField)&&!s.players[owner].graveyard.includes(c))continue;
-   const effects=h.returnField?[{t:'returnFromDeath',id:c.id,owner,entry:c.graveEntry,counters:h.counters,subtype:h.addType,grantKw:h.grantKw}]:h.returnHand?[{t:'returnFromDeath',id:c.id,owner,entry:c.graveEntry,hand:true}]:
+   if((h.returnHand||h.returnField||h.meathook)&&!s.players[owner].graveyard.includes(c))continue;
+   const effects=h.meathook?[{t:'meathookReturn',id:c.id,owner,entry:c.graveEntry,payer:h.meathook==='own'?p:ctl,payToReturn:h.meathook==='own'}]:h.returnField?[{t:'returnFromDeath',id:c.id,owner,entry:c.graveEntry,counters:h.counters,subtype:h.addType,grantKw:h.grantKw}]:h.returnHand?[{t:'returnFromDeath',id:c.id,owner,entry:c.graveEntry,hand:true}]:
     wasAttacking&&h.attackingEffects?h.attackingEffects:h.effects;
    queueRulesTrigger(s,p,f,{text:h.text,effects});
   }
@@ -18092,6 +18097,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='defenderHalfLife'){
     const player=s.players[s.thatPlayer];
     if(player&&!player.eliminated)loseLife(s,player,roundHalf(player.life,e.round));
+    continue;
+   }
+   if(e.t==='meathookReturn'){
+    const owner=s.players[e.owner],c=owner.graveyard.find(card=>card.id===e.id&&card.graveEntry===e.entry),payer=s.players[e.payer];
+    if(!c||!payer||payer.eliminated)continue;
+    const pays=payer.life>6&&!lifeLocked(payer);
+    if(pays){loseLife(s,payer,3);log(s,(e.payer?who(s,e.payer)+' pays':'You pay')+' 3 life.');}
+    if(pays===e.payToReturn)reanimateCard(s,p,{x:owner,c},{counters:{finality:1}});
     continue;
    }
    if(e.t==='returnFromDeath'){
