@@ -69,7 +69,7 @@ function sealedKind(name, category = '') {
 // d: the item's data; price: what it sells for (the website/Whatnot price).
 export function packageFor(d = {}, price = 0) {
   const name = String(d.name || d.title || '');
-  const custom = Number(d.shipWeightOz);
+  const custom = d.shipWeightSource==='package_profile'?0:Number(d.shipWeightOz);
   const dims = String(d.shipDims || '').match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i);
   const category = String(d.category || d.type || '').toLowerCase();
   const productType = String(d.productType || d.product_type || '').toLowerCase();
@@ -84,7 +84,7 @@ export function packageFor(d = {}, price = 0) {
   const base = PACKAGES[kind];
   if (custom > 0) {
     const [l, w, h] = dims ? dims.slice(1).map(Number) : [base.length, base.width, base.height];
-    return { kind: 'custom', name: 'Custom (' + custom + ' oz)', weightOz: custom, length: l, width: w, height: h, contentsOz: Math.max(0.3, custom - (base.weightOz - base.contentsOz)) };
+    return { kind: 'custom', name: 'Custom (' + custom + ' oz)', weightOz: custom, length: l, width: w, height: h, contentsOz: Number(d.shipContentsOz)>0 && Number(d.shipContentsOz)<=custom ? Number(d.shipContentsOz) : Math.max(0.3, custom - (base.weightOz - base.contentsOz)) };
   }
   return { kind, ...base };
 }
@@ -114,4 +114,29 @@ export function bundlePackage(members = []) {
     length: box ? box.length : biggest.length, width: box ? box.width : biggest.width, height: box ? Math.max(height, box.height) : height,
     contentsOz: Math.round(contentsOz * 10) / 10,
   };
+}
+
+// Combine contents once and use one outer package. Dimensions must fit every
+// item; quantity alone cannot turn a comic or ETB into a 10 x 8 box.
+export function cartShippingPackage(lines = []) {
+  const packages = lines.flatMap(line => Array.from({length:Math.max(1,Math.min(200,Math.floor(Number(line.quantity)||1)))},()=>line.package || packageFor(line.data || {},line.price || 0)));
+  if (!packages.length) return null;
+  if (packages.some(p=>[p.weightOz,p.length,p.width,p.height,p.contentsOz].some(n=>!Number.isFinite(n)||n<0)||Math.min(p.length,p.width,p.height)<=0)) throw Error('Invalid package measurements');
+  const dimensions = packages.map(p=>[p.length,p.width,p.height].sort((a,b)=>b-a));
+  const baseIndex = dimensions.reduce((best,d,i)=>d[0]*d[1]*d[2]>dimensions[best][0]*dimensions[best][1]*dimensions[best][2]?i:best,0);
+  const multiple=packages.length>1;
+  const contentsOz=packages.reduce((n,p)=>n+(multiple?Math.max(p.contentsOz,BUNDLE_CONTENTS_OZ[p.kind]||0):p.contentsOz),0);
+  const packingOz=Math.max(...packages.map(p=>Math.max(0,p.weightOz-p.contentsOz)));
+  const height=dimensions[baseIndex][2]+packages.reduce((n,p,i)=>n+(i===baseIndex?0:(STACK_IN[p.kind]??dimensions[i][2])),0);
+  return {weightOz:Math.ceil((contentsOz+packingOz)*100-1e-8)/100,contentsOz, length:Math.max(...dimensions.map(d=>d[0])),width:Math.max(...dimensions.map(d=>d[1])),height:Math.ceil(height*4)/4};
+}
+export function shippingParcelFromPackage(pkg) {
+  return {length:String(pkg.length),width:String(pkg.width),height:String(pkg.height),distance_unit:'in',weight:(Math.ceil(pkg.weightOz/16*100)/100).toFixed(2),mass_unit:'lb'};
+}
+export function shippingTemplateFits(template,pkg) {
+  const d=template?.template||template||{},factor={in:1,cm:1/2.54,mm:1/25.4,ft:12}[String(d.distance_unit).toLowerCase()];
+  if(!factor)return false;
+  const outside=[d.length,d.width,d.height].map(n=>Number(n)*factor).sort((a,b)=>b-a);
+  const inside=[pkg.length,pkg.width,pkg.height].sort((a,b)=>b-a);
+  return outside.every((n,i)=>Number.isFinite(n)&&n>=inside[i]);
 }

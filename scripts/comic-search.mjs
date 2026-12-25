@@ -1,4 +1,5 @@
 import { comicSearchClient, COMIC_SEARCH_CSS } from './comic-search-client.mjs';
+import { shoppingDiscoveryPaths, shoppingDiscoveryHtml } from './shopping-discovery.mjs';
 
 export const SEARCH_KINDS = ['stock', 'preorder', 'backorder'];
 export function searchTerms(value) {
@@ -90,7 +91,8 @@ export function freshPreorderRequest(request){
 
 export function injectComicSearch(response, request) {
   const path = new URL(request.url).pathname.replace(/\/$/, '');
-  if (request.method !== 'GET' || !['/books', '/preorders', '/comic-new-releases-the-mana-pocket', '/category/comics', '/comics/search'].includes(path) || !response.headers.get('Content-Type')?.includes('text/html')) return response;
+  const comicPage=['/books', '/preorders', '/comic-new-releases-the-mana-pocket', '/category/comics', '/comics/search'].includes(path);
+  if (request.method !== 'GET' || (!comicPage&&!shoppingDiscoveryPaths.includes(path)) || !response.ok || !response.headers.get('Content-Type')?.includes('text/html')) return response;
   if(path === '/preorders'){
     response=new Response(response.body,response);
     response.headers.set('Cache-Control','public, max-age=0, must-revalidate');
@@ -99,9 +101,15 @@ export function injectComicSearch(response, request) {
     response.headers.delete('Last-Modified');
   }
   const rewriter=new HTMLRewriter();
+  if(shoppingDiscoveryPaths.includes(path)){
+    let inserted=false;
+    rewriter.on('.footer-section',{element(el){if(!inserted){inserted=true;el.before(shoppingDiscoveryHtml(path),{html:true});}}});
+  }
   if(path === '/preorders') rewriter.on('script[src]', { element(el) {
     const src=el.getAttribute('src') || '';
-    if(/^https:\/\/cdn\.jsdelivr\.net\/gh\/squeebmike\/wo-scripts@[^/]+\/(?:preorders(?:-loader)?|wo-ui)\.js(?:\?.*)?$/.test(src)) el.setAttribute('src',src.replace(/wo-scripts@[^/]+\//,'wo-scripts@76452f8/'));
+    if(/^https:\/\/cdn\.jsdelivr\.net\/gh\/squeebmike\/wo-scripts@[^/]+\/preorders(?:-loader)?\.js(?:\?.*)?$/.test(src)) el.setAttribute('src',src.replace(/wo-scripts@[^/]+\//,'wo-scripts@76452f8/'));
+    if(/^https:\/\/cdn\.jsdelivr\.net\/gh\/squeebmike\/wo-scripts@(?:old|9111f30|cce8b1d|0734020|b19809a|77a76cd|76452f8|96a1371|3384d3e8b80da9656aa1603a8225032313e6fb79)\/wo-ui\.js(?:\?.*)?$/.test(src)) el.setAttribute('src',src.replace(/wo-scripts@[^/]+\//,'wo-scripts@5000a8c6c806d6b2734fdb8dbd446b0b1d944bec/'));
   } });
-  return rewriter.on('body', { element(el) { el.append('<script defer src="/comics/search.js"></script>', { html: true }); } }).transform(response);
+  if(comicPage)rewriter.on('body', { element(el) { el.append('<script defer src="/comics/search.js"></script>', { html: true }); } });
+  return rewriter.transform(response);
 }

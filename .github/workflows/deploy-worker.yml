@@ -72,6 +72,9 @@ on:
       - scripts/live-studio-mirror.mjs
       - scripts/live-now.mjs
       - scripts/article-extras.mjs
+      - scripts/monthly-pull-boxes.mjs
+      - scripts/monthly-box-page.mjs
+      - tests/monthly-pull-boxes.test.mjs
       - scripts/pull-list-page.mjs
       - scripts/reserve-page.mjs
       - scripts/comic-display-name.mjs
@@ -90,11 +93,19 @@ on:
       - scripts/storefront-seo.mjs
       - scripts/department-filters.mjs
       - scripts/store-analytics.mjs
+      - scripts/storefront-presentation.mjs
+      - scripts/storefront-help.mjs
+      - tests/storefront-help.test.mjs
+      - tests/storefront-presentation.test.mjs
       - scripts/product-shopping.mjs
       - scripts/storefront-offers.mjs
       - scripts/google-shopping-feed.mjs
       - tests/preorder-mobile-rollout.test.mjs
       - scripts/comic-search.mjs
+      - scripts/shopping-discovery.mjs
+      - tests/shopping-discovery.test.mjs
+      - tests/google-shopping-feed.test.mjs
+      - tests/bcw-storefront.test.mjs
       - scripts/comic-search-client.mjs
       - scripts/public-pokemon-sets.mjs
       - scripts/ppt-usage.mjs
@@ -197,6 +208,8 @@ on:
       - scripts/whatnot-show-prep.mjs
       - scripts/whatnot-show-events.mjs
       - scripts/shipping-package.mjs
+      - scripts/item-shipping-weights.mjs
+      - tests/item-shipping-weights.test.mjs
       - scripts/ebay-comic-aspects.mjs
       - scripts/new-arrivals-email.mjs
       - scripts/foc-week-email.mjs
@@ -268,10 +281,13 @@ jobs:
       - name: Verify SEO discovery
         # dashboard.html's app code is in scripts/dashboard-app.js; this
         # preload puts it back inline for tests that read dashboard.html.
-        run: node --import=./tests/helpers/dashboard-source-hook.mjs --test tests/seo-discovery-regressions.test.mjs tests/foc-preorder-share-page.test.mjs tests/backlist-catalog.test.mjs tests/comic-new-releases.test.mjs tests/bcw-storefront.test.mjs tests/item-seo-pages.test.mjs
+        run: node --import=./tests/helpers/dashboard-source-hook.mjs --test tests/seo-discovery-regressions.test.mjs tests/foc-preorder-share-page.test.mjs tests/backlist-catalog.test.mjs tests/comic-new-releases.test.mjs tests/bcw-storefront.test.mjs tests/item-seo-pages.test.mjs tests/shopping-discovery.test.mjs tests/google-shopping-feed.test.mjs
+
+      - name: Verify shipping weight presets
+        run: node --import=./tests/helpers/dashboard-source-hook.mjs --test tests/item-shipping-weights.test.mjs tests/cart-shipping-package.test.mjs tests/storefront-real-shipping.test.mjs tests/shipping-package.test.mjs tests/google-shopping-feed.test.mjs
 
       - name: Verify automatic book alerts
-        run: node --import=./tests/helpers/cloudflare-modules-hook.mjs --test tests/article-marketplace.test.mjs tests/book-alerts.test.mjs tests/book-alert-management.test.mjs tests/comic-articles.test.mjs tests/pocket-guides.test.mjs tests/social-links-page.test.mjs tests/store-shopping-improvements.test.mjs tests/department-pages.test.mjs tests/product-shopping.test.mjs
+        run: node --import=./tests/helpers/cloudflare-modules-hook.mjs --test tests/article-marketplace.test.mjs tests/book-alerts.test.mjs tests/book-alert-management.test.mjs tests/comic-articles.test.mjs tests/pocket-guides.test.mjs tests/social-links-page.test.mjs tests/store-shopping-improvements.test.mjs tests/department-pages.test.mjs tests/product-shopping.test.mjs tests/storefront-presentation.test.mjs tests/storefront-help.test.mjs
 
       - name: Verify unified comic search
         run: node --import=./tests/helpers/cloudflare-modules-hook.mjs --test tests/comic-search.test.mjs tests/preorder-mobile-rollout.test.mjs

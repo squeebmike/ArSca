@@ -1,5 +1,10 @@
+import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
+import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages } from './scripts/storefront-help.mjs';
+import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
+import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
+import { comicDisplayName } from './scripts/comic-display-name.mjs';
 import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
-import { packageFor } from './scripts/shipping-package.mjs';
+import { packageFor, cartShippingPackage, shippingParcelFromPackage, shippingTemplateFits } from './scripts/shipping-package.mjs';
 import { extraComicAspects } from './scripts/ebay-comic-aspects.mjs';
 import { newArrivalsEmail } from './scripts/new-arrivals-email.mjs';
 import { focWeekEmail, focWeekPicks, upcomingFocCycles, isFocWeekEmailHour } from './scripts/foc-week-email.mjs';
@@ -24,7 +29,7 @@ import { handleBookAlertRequest, handleAccountBookAlerts, runBookAlerts } from '
 import { isBcwItem, isBcwPublished, catalogSelection, renderBcwCatalog, renderBcwProduct } from './scripts/bcw-storefront.mjs';
 import { importDropshipBatch } from './scripts/dropship-import.mjs';
 import { cachedCatalogSitemap } from './scripts/sitemap-cache.mjs';
-import { googleShoppingFeed } from './scripts/google-shopping-feed.mjs';
+import { googleShoppingFeed, merchantShippingWeight } from './scripts/google-shopping-feed.mjs';
 import { departmentSelection, departmentPagePath, departmentFilterHtml } from './scripts/department-filters.mjs';
 import { googleAnalyticsTag, measurementId, productViewAnalytics } from './scripts/store-analytics.mjs';
 import { productShoppingParts } from './scripts/product-shopping.mjs';
@@ -79,6 +84,8 @@ import { handleDungeonSetups } from './scripts/dungeon-setups.mjs';
 import { mirrorLiveStudio } from './scripts/live-studio-mirror.mjs';
 import { noteLiveNow, pickLiveShow, publicLiveNow, liveNowKey, eventsWithLiveNow } from './scripts/live-now.mjs';
 import { pullListPageBody } from './scripts/pull-list-page.mjs';
+import { monthlyBoxPageBody } from './scripts/monthly-box-page.mjs';
+import { handleMonthlyBoxRequest, settleMonthlyBoxSale, resumeMonthlyBoxOrder, runMonthlyBoxClose } from './scripts/monthly-pull-boxes.mjs';
 import { reservePageBody } from './scripts/reserve-page.mjs';
 import { COVER_COMING_SOON_JPEG_BASE64 } from './scripts/cover-coming-soon.mjs';
 import { MANA_POCKET_LOGO_WEBP_BASE64 } from './scripts/mana-pocket-logo.mjs';
@@ -652,10 +659,12 @@ async function insertSaleLines(env, saleLines) {
 }
 
 async function loadCartForShipping(env, storeId, requestedItemsRaw) {
+  if(Array.isArray(requestedItemsRaw)&&requestedItemsRaw.length>20)return {error:json({ok:false,error:'Please check out with up to 20 different items at a time.'},400)};
   const requestedItems = Array.isArray(requestedItemsRaw) ? requestedItemsRaw.slice(0, 20) : [];
   if (!requestedItems.length) return { error: json({ ok:false, error:'Your cart is empty' }, 400) };
   const cleanUrlLoose = v => { const s = String(v == null ? '' : v).trim().slice(0, 1000); return /^https?:\/\//i.test(s) || /^data:image\//i.test(s) ? s : ''; };
   const requestedIds = requestedItems.map(req => String(req.itemId || '').trim());
+  if(new Set(requestedIds).size!==requestedIds.length||requestedItems.some(req=>!Number.isInteger(Number(req.quantity??1))||Number(req.quantity??1)<1||Number(req.quantity??1)>10))return {error:json({ok:false,error:'Invalid item quantity in cart'},400)};
   if (requestedIds.some(id => !/^[0-9a-f-]{36}$/i.test(id))) return { error: json({ ok:false, error:'Invalid item in cart' }, 400) };
   const { data:fetchedRows } = await supabaseAdminFetch(env, `inventory_items?id=in.(${requestedIds.map(id => encodeURIComponent(id)).join(',')})&store_id=eq.${encodeURIComponent(storeId)}&select=id,data,status`);
   const rowById = new Map((fetchedRows || []).map(row => [row.id, row]));
@@ -667,6 +676,8 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
   // Each item's weight comes from its package (an ETB weighs what an ETB
   // weighs; a weight typed on the item wins).
   let totalWeightOz = 0;
+  const shippingLines = [];
+  let shippingError = "";
   for (const req of requestedItems) {
     const itemId = String(req.itemId || '').trim();
     const qty = Math.max(1, Math.min(10, Number(req.quantity || 1)));
@@ -693,22 +704,25 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
     if (unitPrice <= 0) return { error: json({ ok:false, error:`"${d.name || 'An item'}" doesn't have a price set yet` }, 409) };
     // What it ships in (scripts/shipping-package.mjs, the same chart Whatnot
     // uses): only raw singles can share an envelope.
+    if(!(Number(d.shipWeightOz)>0)&&!shippingWeightProposal(d,unitPrice))shippingError=`Shipping for "${d.name||'this item'}" needs a packed-weight check. Contact the shop for a shipping quote or choose pickup.`;
     const pkg = packageFor(d, unitPrice);
     if (!['pwe', 'bubble'].includes(pkg.kind)) allRawSingles = false;
     totalQuantity += qty;
     subtotalCents += Math.round(unitPrice * 100) * qty;
     totalWeightOz += pkg.contentsOz * qty;
+    shippingLines.push({package:pkg,quantity:qty});
     lineItems.push({ itemId, quantity: qty, unitPrice, costBasis:inventoryCostBasisFromData(d), title: d.name || d.title || 'Item', category: d.category || d.type || 'Other', condition: d.condition || d.grade || '', imageUrl: cleanUrlLoose(d.image || d.img || d.imageUrl || d.image_url || d.photo) });
   }
   if (subtotalCents < 50) return { error: json({ ok:false, error:'Order subtotal is too small to check out' }, 400) };
-  return { lineItems, subtotalCents, totalQuantity, allRawSingles, totalWeightOz };
+  return { lineItems, subtotalCents, totalQuantity, allRawSingles, totalWeightOz, shippingPackage:cartShippingPackage(shippingLines), shippingError };
 }
 
 // Picks a padded envelope for a small, all-raw-singles order and a small box
 // otherwise, sized up slightly as quantity grows -- mirrors the shape of the
 // old flat-rate rule, but the resulting parcel now feeds a real carrier
 // quote instead of choosing a flat $3/$7 fee directly.
-function buildShippingParcel(totalQuantity, allRawSingles, totalWeightOz) {
+function buildShippingParcel(totalQuantity, allRawSingles, totalWeightOz, packagePlan = null) {
+  if(packagePlan)return shippingParcelFromPackage(packagePlan);
   const weightOz = totalWeightOz + 2; // + packaging materials
   const useEnvelope = allRawSingles && totalQuantity <= 3 && weightOz <= 6;
   return useEnvelope
@@ -773,9 +787,10 @@ async function loadShippoSavedOrigin(token) {
   }
 }
 
-function shippoTemplateParcel(template, totalQuantity, totalWeightOz) {
+function shippoTemplateParcel(template, totalQuantity, totalWeightOz, packagePlan = null) {
+  if(packagePlan&&!shippingTemplateFits(template,packagePlan))return null;
   const dimensions = template?.template || template || {};
-  const weightOz = totalWeightOz + 2;
+  const weightOz = packagePlan?.weightOz ?? totalWeightOz + 2;
   if (!dimensions.length || !dimensions.width || !dimensions.height || !dimensions.distance_unit) return null;
   // A bubble mailer is only a safe automatic choice for a small/light order.
   // Larger orders retain the conservative generated box below.
@@ -785,12 +800,12 @@ function shippoTemplateParcel(template, totalQuantity, totalWeightOz) {
     width: String(dimensions.width),
     height: String(dimensions.height),
     distance_unit: String(dimensions.distance_unit),
-    weight: (weightOz / 16).toFixed(2),
+    weight: packagePlan ? shippingParcelFromPackage(packagePlan).weight : (weightOz / 16).toFixed(2),
     mass_unit: 'lb',
   };
 }
 
-async function loadShippoSavedParcel(token, totalQuantity, totalWeightOz) {
+async function loadShippoSavedParcel(token, totalQuantity, totalWeightOz, packagePlan = null) {
   try {
     const res = await fetch(SHIPPO_API_BASE + '/user-parcel-templates', {
       headers: { 'Authorization': `ShippoToken ${token}`, 'SHIPPO-API-VERSION': '2018-02-08' },
@@ -803,7 +818,7 @@ async function loadShippoSavedParcel(token, totalQuantity, totalWeightOz) {
       const bMailer = /bubble|mailer|envelope/i.test(String(b?.name || '')) ? 1 : 0;
       return bMailer - aMailer || String(b?.object_updated || '').localeCompare(String(a?.object_updated || ''));
     });
-    return shippoTemplateParcel(rows[0], totalQuantity, totalWeightOz);
+    return rows.map(row=>shippoTemplateParcel(row,totalQuantity,totalWeightOz,packagePlan)).find(Boolean)||null;
   } catch (e) {
     return null;
   }
@@ -813,15 +828,15 @@ async function loadShippoSavedParcel(token, totalQuantity, totalWeightOz) {
 // one. Shipping fails closed when Shippo or the ship-from address is not
 // configured: pickup remains available, but checkout must never invent or
 // silently substitute a legacy flat shipping charge.
-async function computeRealShippingFeeCents(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz) {
+async function computeRealShippingFeeCents(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz, packagePlan = null) {
   const token = env.SHIPPO_API_TOKEN;
   if (!token) return { error:'Shipping is not configured yet. Please choose pickup or contact the store.', status:503 };
   const { data: settingsRows } = await supabaseAdminFetch(env, `store_settings?store_id=eq.${encodeURIComponent(storeId)}&select=receipt_settings&limit=1`);
   const configuredOrigin = settingsRows?.[0]?.receipt_settings?.shippingOrigin;
   const origin = completeShippoOrigin(configuredOrigin) ? configuredOrigin : await loadShippoSavedOrigin(token);
   if (!completeShippoOrigin(origin)) return { error:'No ship-from address is available. Save one in the Mana Pocket dashboard or Shippo Address Book, then try again.', status:503 };
-  const parcel = await loadShippoSavedParcel(token, totalQuantity, totalWeightOz)
-    || buildShippingParcel(totalQuantity, allRawSingles, totalWeightOz);
+  const parcel = await loadShippoSavedParcel(token, totalQuantity, totalWeightOz, packagePlan)
+    || buildShippingParcel(totalQuantity, allRawSingles, totalWeightOz, packagePlan);
   try {
     const res = await fetch(SHIPPO_API_BASE + '/shipments/', {
       method: 'POST',
@@ -899,7 +914,7 @@ function storefrontCategoryMatches(item, category) {
   return !category || category === 'all' || item.category.toLowerCase() === category || item.categorySlug === category || (category === 'tcg' && ['pokemon','mtg','one-piece','yugioh','lorcana'].includes(item.categorySlug));
 }
 function storefrontTypeValue(item) {
-  return item.configuration || item.productType || 'Unspecified';
+  return customerProductType(item);
 }
 function storefrontFacetOptions(items, valueFor) {
   const values = new Map();
@@ -917,7 +932,7 @@ function filterStorefrontCatalog(allItems, params) {
   const query = storefrontCleanText(params.get('q'), 120).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   let items = allItems.filter(item => storefrontCategoryMatches(item, category));
   const filterOptions = { categories:storefrontFacetOptions(allItems, item => item.category), types:storefrontFacetOptions(items, storefrontTypeValue) };
-  if (productType && productType !== 'all') items = items.filter(item => storefrontTypeValue(item).toLowerCase() === productType || item.productTypeSlug === productType);
+  if (productType && productType !== 'all') items = items.filter(item => customerTypeMatches(item, productType));
   if (query) {
     const tokens = query.split(/\s+/).filter(Boolean);
     items = items.filter(item => {
@@ -1051,6 +1066,8 @@ function shapeStorefrontItem(row) {
     set: storefrontCleanText(d.set || d.series || '', 120), year: storefrontCleanText(d.year || '', 12), variant: storefrontCleanText(d.variant || d.finish || '', 120), condition: storefrontCleanText(d.condition || d.grade || '', 80),
     subset: storefrontCleanText(d.subset || d.cardSubset || d.checklistSection || '', 120),
     configuration: storefrontCleanText(d.configuration || '', 60),
+    artFeatureKey: storefrontCleanText(d.artFeatureKey || '',80),
+    artMetadataSkuId: storefrontCleanText(d.artMetadataSkuId || d.focSkuId || '',80),
     rarity: storefrontCleanText(d.rarity || '', 100), language: storefrontCleanText(d.language || '', 80),
     scryfallId: storefrontCleanText(d.scryfallId || d.scryfall_id || d.externalRefs?.scryfallId || d.raw?.scryfallId || '',80),
     tcgPlayerId: storefrontCleanText(d.tcgPlayerId || d.tcgplayerId || d.tcgplayerProductId || d.externalRefs?.tcgPlayerId || d.raw?.tcgPlayerId || '',80),
@@ -1066,6 +1083,7 @@ function shapeStorefrontItem(row) {
     photos: storefrontPhotos,
     vendor: storefrontCleanText(d.vendor || '',80),
     description: storefrontDescriptionText(d.description || '',10000),
+    shippingWeight: merchantShippingWeight(d,Math.max(rowBase,Number(d.minPrice||0)||0,Number(d.autoFloor||0)||0)+rowSignatureValue),
     supplierSku: storefrontCleanText(d.supplierSku || d.sku || '',160),
     supplierAvailability: storefrontCleanText(d.supplierAvailability || '',40),
     supplierSellingUnit: storefrontCleanText(d.supplierSellingUnit || '',200),
@@ -1076,7 +1094,7 @@ function shapeStorefrontItem(row) {
     mpn: storefrontCleanText(d.mpn || d.manufacturerPartNumber || d.manufacturer_part_number || '',160),
     supplierCategoryPaths: (Array.isArray(d.supplierCategoryPaths)?d.supplierCategoryPaths:[]).slice(0,50).map(v=>storefrontCleanText(v,300)),
     supplierSpecifications: Object.fromEntries(Object.entries(d.supplierSpecifications && typeof d.supplierSpecifications==='object' && !Array.isArray(d.supplierSpecifications)?d.supplierSpecifications:{}).slice(0,60).map(([k,v])=>[storefrontCleanText(k,80),storefrontCleanText(v,500)])),
-    isSealed: !!d.is_sealed || d.isSealed === true || (/secret\s*lair/i.test(String(d.productType || d.product_type || d.itemType || d.item_type || d.configuration || '')) && /^factory[\s-]+sealed$/i.test(String(d.variant || d.finish || '').trim())), gradingCompany: storefrontCleanText(d.grading_company || d.grader || '', 40),
+    isSealed: !!d.is_sealed || d.isSealed === true || (/secret\s*lair/i.test(String(d.productType || d.product_type || d.itemType || d.item_type || d.configuration || '')) && /^factory[\s-]+sealed$/i.test(String(d.variant || d.finish || '').trim())), gradingCompany: storefrontCleanText(d.grading_company || d.gradingCompany || d.grader || '', 40), certNumber: storefrontCleanText(d.cert_number || d.certNumber || '', 80),
     isSigned: !!d.is_signed, signedBy: storefrontCleanText(d.signed_by || '', 120), signatureValue: rowSignatureValue,
     // Drop-ship items (vendor-fulfilled, e.g. BCW supplies) are never
     // physically counted -- see createDropshipInventoryItem/the Supplies
@@ -1125,7 +1143,10 @@ function shapeStorefrontItem(row) {
       .map(r => ({ author: storefrontCleanText(r?.author || 'Verified buyer', 80), rating: Math.round(Number(r?.rating) || 0), text: storefrontCleanText(r?.text || '', 2000), date: storefrontCleanText(r?.date || '', 20) }))
       .filter(r => r.rating >= 1 && r.rating <= 5 && r.text),
   };
+  if(item.categorySlug==='comics')item.name=comicDisplayName(item.name);
   item.productTypeSlug = storefrontProductTypeSlug(item);
+  item.productTypeWasMissing = !String(item.configuration || item.productType || '').trim() || /^(unspecified|unknown)$/i.test(String(item.configuration || item.productType));
+  item.productType = customerProductType(item);
   // Make Offer: everything except a new book at cover price or below (scripts/storefront-offers.mjs).
   item.makeOffer = offerAllowed(item);
   return item;
@@ -1864,10 +1885,14 @@ async function verifyStripeWebhook(body, signatureHeader, secret) {
   return signatures.some(sig=>constantTimeEqualHex(sig,expected));
 }
 
+function monthlyBoxDeps(){return {json,supabaseAdminFetch,requireStoreUser,requireAuthenticatedUser,readJsonWithLimit,enforceUsageLimit,stripeApi,stripeMode,stripeConfig,quoteShipping:computeRealShippingFeeCents,settlePayment:settleStripePaymentFromStripe};}
+
 // Marks a storefront order's inventory lines sold once its sale is paid.
 // Idempotent: no-ops if the sale is already completed, so a redelivered
 // Stripe webhook event can't double-decrement stock.
 async function fulfillStorefrontOrderInventory(env, saleId, storeId) {
+  const monthly=await settleMonthlyBoxSale(env,monthlyBoxDeps(),saleId,storeId);
+  if(monthly){await awardWebOrderLoyalty(env,supabaseAdminFetch,{storeId,saleId,customerId:monthly.customer_id,amountDollars:monthly.subtotal_cents/100});return;}
   const { data: sales } = await supabaseAdminFetch(env, `pos_sales?id=eq.${encodeURIComponent(saleId)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,status,subtotal,discount_total&limit=1`);
   const sale = sales?.[0];
   if (!sale || sale.status === 'completed') return;
@@ -2855,7 +2880,7 @@ function mtgPriceLines(card) {
 // same [data-wo-theme] "My Pocket" button/localStorage key, so a visitor's
 // team/Pokemon/MTG theme choice carries over here exactly as it does on every
 // Webflow page, with zero separate theme logic to maintain in this Worker.
-const WO_UI_SCRIPT_URL = 'https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@76452f8/wo-ui.js';
+const WO_UI_SCRIPT_URL = 'https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@5000a8c6c806d6b2734fdb8dbd446b0b1d944bec/wo-ui.js';
 // Site logo -- the same asset wo-ui.js's own MANA_LOGO/BRAND_LOGO constants
 // and every JS-built fallback nav (account.js, preorders.js) already use
 // sitewide, served from Webflow's actual CDN host (not the raw S3 bucket
@@ -3023,7 +3048,7 @@ function mtgPageShell({ title, description, canonicalPath, ogImage, ogType, json
     (ogImage ? `<meta name="twitter:image" content="${mtgEscapeHtml(ogImage)}">` : '');
   const robotsTag = robotsNoindex ? `<meta name="robots" content="noindex,follow">` : '';
   const originalChrome = currentSiteChrome();
-  const chrome=originalChrome?{...originalChrome,head:originalChrome.head.replace(/wo-scripts@[^/]+\/site-polish\.css/g,'wo-scripts@3a32ee9/site-polish.css'),bodyEnd:originalChrome.bodyEnd.replace(/wo-scripts@[^/]+\/wo-ui\.js/g,'wo-scripts@76452f8/wo-ui.js')}:null;
+  const chrome=originalChrome?{...originalChrome,head:originalChrome.head.replace(/wo-scripts@3a32ee9\/site-polish\.css/g,'wo-scripts@3384d3e8b80da9656aa1603a8225032313e6fb79/site-polish.css')}:null;
   const product = jsonLdList.find(block=>block['@type']==='Product');
   const itemRoute = canonicalPath.match(/^\/(item|preorder|book)\/([^/]+)/);
   const productView = product && itemRoute ? productViewAnalytics({id:decodeURIComponent(itemRoute[2]),name:product.name,price:product.offers?.price,category:itemRoute[1]==='preorder'?'Comic preorder':itemRoute[1]==='book'?'Comic backorder':product.additionalProperty?.find(f=>f.name==='Category')?.value||''}) : '';
@@ -3040,7 +3065,7 @@ function mtgPageShell({ title, description, canonicalPath, ogImage, ogType, json
     // (not sticky) + the scrolled/is-hidden classes below replicate the real
     // site's own scroll-hide/blur nav behavior (see mtgSiteNavScript).
     (chrome ? '' : mtgFallbackChromeCss()) +
-    `.mp-wrap{max-width:1080px;margin:0 auto;padding:24px 16px 0}.mp-crumb{font-size:13px;opacity:.65;margin-bottom:16px}.mp-crumb a{color:#c8b8ff}h1{font-size:clamp(22px,4vw,32px);margin:0 0 8px}.mp-sub{opacity:.7;font-size:14px;margin-bottom:24px}.mp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}.mp-card{display:block;border:1px solid rgba(255,255,255,.12);border-radius:12px;overflow:hidden;background:rgba(255,255,255,.03);text-decoration:none;color:inherit}.mp-card img{width:100%;display:block;background:var(--wo-surface,#16101f)}.mp-card-body{padding:10px 12px}.mp-card>.mp-card-shopping{padding:0 12px 10px;font-size:13px;overflow-wrap:anywhere}.mp-card>a{color:inherit;text-decoration:none}.mp-card-name{font-size:13px;font-weight:700;line-height:1.3}.mp-card-price{font-size:12px;color:var(--wo-accent,#8bd450);font-weight:700;margin-top:4px}.mp-set-list{display:grid;gap:10px}.mp-set-row{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border:1px solid rgba(255,255,255,.1);border-radius:10px;text-decoration:none;color:inherit}.mp-set-row:hover{border-color:var(--wo-accent,#8bd450)}.mp-detail{display:grid;grid-template-columns:280px 1fr;gap:32px}@media(max-width:640px){.mp-detail{grid-template-columns:1fr}}.mp-detail img{width:100%;border-radius:14px}.mp-prices{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}.mp-price-pill{background:var(--wo-surface-alt,rgba(139,212,80,.15));color:var(--wo-accent,#8bd450);font-weight:800;padding:8px 14px;border-radius:999px;font-size:14px}.mp-oracle{white-space:pre-wrap;line-height:1.6;font-size:14px;opacity:.9;margin-top:16px}.mp-meta{font-size:13px;opacity:.65;margin-top:8px}</style>${collectorPage?collectorPageStyles:''}</head>` +
+    `.mp-wrap{max-width:1080px;margin:0 auto;padding:24px 16px 0}.mp-crumb{font-size:13px;opacity:.65;margin-bottom:16px}.mp-crumb a{color:var(--wo-accent,#c8b8ff)}h1{font-size:clamp(22px,4vw,32px);margin:0 0 8px}.mp-sub{opacity:.7;font-size:14px;margin-bottom:24px}.mp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}.mp-card{display:block;border:1px solid var(--wo-border);border-radius:12px;overflow:hidden;background:var(--wo-surface);text-decoration:none;color:inherit}.mp-card img{width:100%;display:block;background:var(--wo-surface,#16101f)}.mp-card-body{padding:10px 12px}.mp-card>.mp-card-shopping{padding:0 12px 10px;font-size:13px;overflow-wrap:anywhere}.mp-card>a{color:inherit;text-decoration:none}.mp-card-name{font-size:13px;font-weight:700;line-height:1.3}.mp-card-price{font-size:12px;color:var(--wo-accent,#8bd450);font-weight:700;margin-top:4px}.mp-set-list{display:grid;gap:10px}.mp-set-row{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border:1px solid var(--wo-border);border-radius:10px;text-decoration:none;color:inherit}.mp-set-row:hover{border-color:var(--wo-accent,#8bd450)}.mp-detail{display:grid;grid-template-columns:280px 1fr;gap:32px}@media(max-width:640px){.mp-detail{grid-template-columns:1fr}}.mp-detail img{width:100%;border-radius:14px}.mp-prices{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}.mp-price-pill{background:var(--wo-surface-alt,rgba(139,212,80,.15));color:var(--wo-accent,#8bd450);font-weight:800;padding:8px 14px;border-radius:999px;font-size:14px}.mp-oracle{white-space:pre-wrap;line-height:1.6;font-size:14px;opacity:.9;margin-top:16px}.mp-meta{font-size:13px;opacity:.65;margin-top:8px}</style>${collectorPage?collectorPageStyles:''}</head>` +
     (chrome
       ? `<body>${chrome.nav}<div class="mp-wrap${collectorPage?' mp-collector-page':''}">${bodyHtml}</div>${productView}${chrome.footer || mtgSiteFooter()}${chrome.bodyEnd}</body></html>`
       : `<body>${mtgSiteHeader()}<div class="mp-wrap${collectorPage?' mp-collector-page':''}">${bodyHtml}</div>${productView}${mtgSiteFooter()}` +
@@ -3161,7 +3186,7 @@ const ITEM_DETAIL_STORE_ID = '0f9dd4bc-42a7-487e-a972-2905d24513e9'; // The Mana
 const CATEGORY_LANDING_LABELS = {
   pokemon: 'Pokémon', mtg: 'Magic: The Gathering', 'one-piece': 'One Piece', yugioh: 'Yu-Gi-Oh!',
   lorcana: 'Lorcana', 'sports-cards': 'Sports Cards', comics: 'Comics', supplies: 'Supplies',
-  collectibles: 'Collectibles', other: 'Other Items',
+  collectibles: 'Collectibles', other: 'Other Items', 'peach-momoko-variant-covers':'Peach Momoko Comics & Variant Covers',
 };
 function categoryLandingLabel(slug) { return CATEGORY_LANDING_LABELS[slug] || 'Shop'; }
 function categoryLandingHref(slug) { return `/category/${encodeURIComponent(slug)}`; }
@@ -3177,7 +3202,7 @@ function categoryLandingHref(slug) { return `/category/${encodeURIComponent(slug
 // visibly sat in the live shop grid as a clickable card that 404'd the
 // instant it was clicked. See the /item/{id} route handler below for the
 // other half of that fix.
-const STOREFRONT_DATA_KEYS=["archivedAt", "brand", "cardNumber", "cardSubset", "category", "checklistSection", "collectorNumber", "collector_number", "comicMetadata", "condition", "configuration", "customUrl", "description", "dropship", "ean", "finish", "focComicDetail", "focReceivedAt", "game", "grade", "grader", "grading_company", "gtin", "image", "imageUrl", "image_url", "images", "img", "isSealed", "is_relic", "is_sealed", "is_signed", "isbn", "itemType", "item_type", "language", "lifecycle", "linkUrl", "manufacturer", "manufacturerPartNumber", "manufacturer_part_number", "market", "marketPrice", "autoFloor", "minPrice", "mpn", "name", "number", "onlineListed", "photo", "photoDataUrl", "photos", "player", "priceOverride", "priceRule", "productType", "product_type", "qty", "quantity", "rarity", "rawMarketPrice", "reviews", "scryfallId", "scryfall_id", "series", "set", "setCode", "set_code", "showSoldOut", "signature_value", "signed_by", "sku", "soldAt", "sold_at", "source", "sport", "status", "subject", "subset", "supplierAvailability", "supplierCategoryPaths", "supplierSellingUnit", "supplierSku", "supplierSpecifications", "supplierUpc", "tcgPlayerId", "tcgplayerId", "tcgplayerProductId", "team", "thumbnail", "title", "treatment", "type", "upc", "variant", "vendor", "year", "focIncentive", "ebayListingId", "ebayWithdrawnAt", "onSaleDate"];
+const STOREFRONT_DATA_KEYS=["archivedAt", "brand", "cardNumber", "cardSubset", "category", "checklistSection", "collectorNumber", "collector_number", "comicMetadata", "condition", "configuration", "customUrl", "description", "dropship", "ean", "finish", "focComicDetail", "focReceivedAt", "game", "grade", "grader", "grading_company", "gtin", "image", "imageUrl", "image_url", "images", "img", "isSealed", "is_relic", "is_sealed", "is_signed", "isbn", "itemType", "item_type", "language", "lifecycle", "linkUrl", "manufacturer", "manufacturerPartNumber", "manufacturer_part_number", "market", "marketPrice", "autoFloor", "minPrice", "mpn", "name", "number", "onlineListed", "photo", "photoDataUrl", "photos", "player", "priceOverride", "priceRule", "productType", "product_type", "qty", "quantity", "rarity", "rawMarketPrice", "reviews", "scryfallId", "scryfall_id", "series", "set", "setCode", "set_code", "showSoldOut", "signature_value", "signed_by", "sku", "soldAt", "sold_at", "source", "sport", "status", "subject", "subset", "supplierAvailability", "supplierCategoryPaths", "supplierSellingUnit", "supplierSku", "supplierSpecifications", "supplierUpc", "tcgPlayerId", "tcgplayerId", "tcgplayerProductId", "team", "thumbnail", "title", "treatment", "type", "upc", "variant", "vendor", "year", "focIncentive", "ebayListingId", "ebayWithdrawnAt", "onSaleDate", "shipWeightOz", "weightValue", "weightUnit", "shipWeightSource", "shipContentsOz"];
 const STOREFRONT_SELECT='id,status,created_at,updated_at,'+STOREFRONT_DATA_KEYS.map(k=>'sf_'+k+':data->'+k).join(',')+',sf_raw_scryfallId:data->raw->scryfallId,sf_raw_tcgPlayerId:data->raw->tcgPlayerId,sf_raw_setCode:data->raw->setCode,sf_ref_scryfallId:data->externalRefs->scryfallId,sf_ref_tcgPlayerId:data->externalRefs->tcgPlayerId';
 function storefrontProjectedRow(row){if(row.data)return row;return {...row,data:{...Object.fromEntries(STOREFRONT_DATA_KEYS.map(k=>[k,row['sf_'+k]])),raw:{scryfallId:row.sf_raw_scryfallId,tcgPlayerId:row.sf_raw_tcgPlayerId,setCode:row.sf_raw_setCode},externalRefs:{scryfallId:row.sf_ref_scryfallId,tcgPlayerId:row.sf_ref_tcgPlayerId}}};}
 // The public catalog reads the storefront_inventory view
@@ -3249,7 +3274,7 @@ async function fetchAllListableStorefrontItems(env, options = {}, prev = null) {
 // (Cache API, not KV -- same tool every other route here already uses for
 // this) so many item/category page views within the TTL window share one
 // catalog fetch instead of each re-querying Supabase from scratch.
-const ALL_LISTABLE_ITEMS_CACHE_KEY = new Request('https://internal.themanapocket.com/__cache/all-listable-storefront-items');
+const ALL_LISTABLE_ITEMS_CACHE_KEY = new Request('https://internal.themanapocket.com/__cache/all-listable-storefront-items-presentation-v5');
 // A few bytes that change whenever your store's inventory does: the row count
 // (an add or delete) and the newest updated_at (every edit -- the
 // trg_inventory_items_updated_at trigger stamps it). Lets the cached catalog
@@ -3266,7 +3291,7 @@ async function fetchAllListableStorefrontItemsCached(env, ctx, signal) {
   // Fresh for 5 minutes, refreshed in the background up to 15 (checkout
   // rechecks stock itself) -- a minute meant a full catalog load roughly
   // every 20 seconds across edge locations.
-  const items = await cachedPublicCatalog(env,ctx,'storefront-'+ITEM_DETAIL_STORE_ID,(sharedSignal,saved)=>fetchAllListableStorefrontItems(env,{signal:sharedSignal},saved||{}),{freshMs:300000,maxAgeMs:900000,version:()=>storefrontInventoryVersion(env)});
+  const items = await cachedPublicCatalog(env,ctx,'storefront-presentation-v5-'+ITEM_DETAIL_STORE_ID,(sharedSignal,saved)=>fetchAllListableStorefrontItems(env,{signal:sharedSignal},saved||{}),{freshMs:300000,maxAgeMs:900000,version:()=>storefrontInventoryVersion(env)});
   const response = json(items, 200, { 'Cache-Control': 'public, max-age=180' });
   if (ctx?.waitUntil) ctx.waitUntil(caches.default.put(ALL_LISTABLE_ITEMS_CACHE_KEY, response.clone()));
   return items;
@@ -3374,14 +3399,14 @@ function reviewSchemaAndHtml(item) {
     })),
   };
   const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
-  const rows = reviews.slice(0, 20).map(r => `<div style="padding:12px 0;border-top:1px solid rgba(255,255,255,.1)"><div style="color:#ffd166;letter-spacing:2px">${stars(r.rating)}</div><div style="font-size:13px;margin-top:4px">${mtgEscapeHtml(r.text)}</div><div class="mp-meta">${mtgEscapeHtml(r.author)}${r.date ? ` · ${mtgEscapeHtml(r.date)}` : ''}</div></div>`).join('');
+  const rows = reviews.slice(0, 20).map(r => `<div style="padding:12px 0;border-top:1px solid rgba(255,255,255,.1)"><div style="color:var(--wo-accent);letter-spacing:2px">${stars(r.rating)}</div><div style="font-size:13px;margin-top:4px">${mtgEscapeHtml(r.text)}</div><div class="mp-meta">${mtgEscapeHtml(r.author)}${r.date ? ` · ${mtgEscapeHtml(r.date)}` : ''}</div></div>`).join('');
   const html = `<div style="margin-top:32px"><h2 style="font-size:18px;margin-bottom:4px">Reviews</h2><div class="mp-meta">${stars(Math.round(avg))} ${avg.toFixed(1)} out of 5 (${reviews.length} review${reviews.length === 1 ? '' : 's'})</div>${rows}</div>`;
   return { jsonLdFields, html };
 }
 
 function renderItemDetailPage(item, canonicalSlug, allListable, articles = []) {
   const headingName = productHeading(item, allListable);
-  if(isBcwItem(item)) return renderBcwProduct(item, '/item/'+encodeURIComponent(item.id)+'/'+canonicalSlug, headingName);
+  if(isBcwItem(item)) return renderBcwProduct(item, '/item/'+encodeURIComponent(item.id)+'/'+canonicalSlug, headingName,{pageShell:mtgPageShell});
   const canonicalPath = `/item/${encodeURIComponent(item.id)}/${canonicalSlug}`;
   const priceStr = item.price ? `$${item.price.toFixed(2)}` : '';
   const metaBits = [item.set, item.year, item.condition, item.variant].filter(Boolean).join(' · ');
@@ -3418,10 +3443,11 @@ function renderItemDetailPage(item, canonicalSlug, allListable, articles = []) {
       ...reviewJsonLdFields,
     }, breadcrumbJsonLd],
     bodyHtml: shopping.styles + `<div class="mp-crumb"><a href="/shop">Shop</a> / <a href="${categoryHref}">${mtgEscapeHtml(categoryLabel)}</a> / ${mtgEscapeHtml(item.name)}</div><p><a href="#mp-buy" style="font:650 14px system-ui">Price &amp; availability ↓</a></p>` +
-      `<div class="mp-detail">${shopping.gallery}` +
-      `<div><h1>${mtgEscapeHtml(headingName)}</h1>${metaBits ? `<div class="mp-meta">${mtgEscapeHtml(metaBits)}</div>` : ''}` +
-      `<div class="mp-prices">${priceStr ? `<span class="mp-price-pill">${mtgEscapeHtml(priceStr)}</span>` : '<span class="mp-meta">Contact the shop for price</span>'}${!available ? `<span class="mp-price-pill" style="background:rgba(255,77,109,.15);color:#ff9db0">Sold</span>` : ''}</div>` +
+      `<div class="mp-detail mp-product-page">${shopping.gallery}` +
+      `<div class="mp-product-info"><h1>${mtgEscapeHtml(headingName)}</h1>${metaBits ? `<div class="mp-meta">${mtgEscapeHtml(metaBits)}</div>` : ''}` +
+      `<div class="mp-prices">${priceStr ? `<span class="mp-price-pill">${mtgEscapeHtml(priceStr)}</span>` : '<span class="mp-meta">Contact the shop for price</span>'}${!available ? `<span class="mp-price-pill" style="background:var(--wo-surface-alt);color:var(--wo-text-sub)">Sold</span>` : ''}</div>` +
       shopping.buy +
+      productTrustHtml(item,mtgEscapeHtml) + shippingSummaryHtml(item) +
       storePolicyHtml() +
       `<p class="mp-sub">${mtgEscapeHtml(detail || description)}</p>` +
       `${facts.length ? `<h2>Item details</h2><dl>${facts.map(f=>`<dt style="font-weight:700">${mtgEscapeHtml(f.name)}</dt><dd style="margin:0 0 10px">${mtgEscapeHtml(f.value)}</dd>`).join('')}</dl>` : ''}` +
@@ -3448,6 +3474,7 @@ const CATEGORY_LANDING_COPY = {
   lorcana: 'Disney Lorcana singles and sealed product for collectors and players building their next deck.',
   'sports-cards': 'Baseball, basketball, football, hockey and more -- graded and raw sports cards, from modern rookies to vintage hits.',
   comics: 'Comic books old and new, including variant covers, key issues, and signed copies. Pair this with our FOC presale program for upcoming releases before they even hit shelves.',
+  'peach-momoko-variant-covers':'Shop currently available comics with Peach Momoko in their cover details, including listed variant covers. Check the exact issue, cover, condition and price on each listing. Upcoming covers are available separately through comic preorders.',
   supplies: 'Sleeves, top loaders, binders, storage boxes and more from BCW -- see the full Supplies catalog.',
   collectibles: 'Figures, plush, apparel and other collectibles alongside our cards and comics.',
 };
@@ -3468,7 +3495,7 @@ function renderCategoryLandingPage(slug, categoryItems, page = 1, selection = de
   }).join('');
   const description = `${label} for sale at The Mana Pocket -- ${items.length.toLocaleString()} item${items.length === 1 ? '' : 's'} currently listed. ${copy}`.slice(0, 300);
   return mtgPageShell({
-    title: `${label}${page > 1 ? ` — Page ${page}` : ''} | The Mana Pocket`,
+    title: `${slug==='comics'?'Comic Books & Variant Covers for Sale':label}${page > 1 ? ` — Page ${page}` : ''} | The Mana Pocket`,
     description: `${page > 1 ? `Page ${page} of ${pages}. ` : ''}${description}`,
     canonicalPath,
     robotsNoindex: selection.active || !items.length,
@@ -3481,6 +3508,9 @@ function renderCategoryLandingPage(slug, categoryItems, page = 1, selection = de
     ],
     bodyHtml: `<main class="mp-department"><div class="mp-crumb"><a href="/shop">← Shop</a></div><h1>${mtgEscapeHtml(label)}</h1><p class="mp-sub">${mtgEscapeHtml(copy)}</p>` +
       departmentFilterHtml(basePath,selection,mtgEscapeHtml,label) +
+      (slug==='comics'?'<p><a href="/category/peach-momoko-variant-covers">Peach Momoko comics &amp; variant covers</a> · <a href="/preorders/catalog">Preorder upcoming comic covers</a> · <a href="/comic-bags-boards-size-guide">Choose comic bags &amp; boards</a></p>':'') +
+      (slug==='peach-momoko-variant-covers'?'<p><a href="/preorders/catalog">Browse upcoming comic preorders</a> · <a href="/category/comics">Shop all comics in stock</a></p>':'') +
+      (slug==='supplies'?'<p><a href="/toploader-size-guide">Toploader thickness &amp; patch-card holder guide</a> · <a href="/comic-bags-boards-size-guide">Comic bags &amp; boards size guide</a> · <a href="/bcw">BCW supplies catalog</a></p>':'') +
       (slug==='mtg'?'<p><a href="/secret-lair">Secret Lair drop guides, card checklists and shopping links</a></p>':'') +
       (slug==='sports-cards'?'<p><a href="/baseball">Browse Topps baseball checklists and card details</a> · <a href="/football">Browse licensed Topps football checklists</a></p>':'') +
       (['mtg','pokemon'].includes(slug) ? `<p><a href="/${slug}">Browse all ${slug==='mtg'?'MTG':'Pokémon'} sets and card checklists</a> · <a href="/${slug}-new-releases">Open the interactive set viewer</a></p>` : '') +
@@ -3517,7 +3547,7 @@ const FAQ_ITEMS = [
   ['What does a 1:25, 1:50, or 1:100 variant mean?', 'These are retailer ordering ratios. A 1:25 offer generally requires a qualifying order of 25 regular copies for a shop to be eligible for an incentive copy. Publisher rules vary. The ratio is not the print run and does not set the selling price.'],
   ['What is the difference between virgin and trade-dress covers?', 'A virgin cover generally presents the art without the usual title logo and cover text. A trade-dress cover includes those design elements. Check the specific cover letter, artist, finish, and price before ordering.'],
   ['Do you sell raw and graded trading cards?', 'Yes. Raw cards have not been encapsulated with a grading-company grade. Graded cards are sold with the company and grade stated on their listing. We carry Pokémon, Magic: The Gathering, sports cards, comics, and collectibles; current selection depends on available inventory.'],
-  ['What\'s your return policy?', 'If an item arrives damaged or not as described, message us through the shop or eBay and we\'ll make it right. Contact us before returning anything so we can help directly.'],
+  ['What\'s your return policy?', 'Returns are accepted for defective items only. We do not accept change-of-mind returns or exchanges. Contact us before sending anything back, with your order number and photos of the item and packaging. See our Shipping and Returns page for details.'],
   ['How do you grade card and comic condition?', 'Graded slabs are graded by the issuing company (PSA, BGS, CGC, or SGC) and sold exactly as labeled -- we don\'t re-grade them ourselves. Raw (ungraded) cards and comics are described as accurately as we can from photos and in-hand inspection; message us for more detail or additional photos on any specific listing before buying.'],
   ['What is FOC presale, and how does it work?', 'FOC ("Final Order Cutoff") presale lets you order upcoming comic issues before they\'re released -- your order ships once we receive stock from the distributor on or shortly after the book\'s official release date. Presale listings are always clearly marked, both on our site and on eBay.'],
   ['Is your eBay stock the same as your website stock?', 'Yes -- our eBay listings and our website draw from the same live inventory, so an item shown in stock here is the same item available on our eBay store.'],
@@ -3552,6 +3582,7 @@ function renderSocialLinksPage() {
     const host = new URL(href).hostname;
     if (host.endsWith('facebook.com')) return { href, label:'Facebook', detail:'News, finds and shop updates', mark:'f' };
     if (host.endsWith('instagram.com')) return { href, label:'Instagram', detail:'@shopthemanapocket', mark:'IG' };
+    if (host.endsWith('twitch.tv')) return { href, label:'Twitch', detail:'@shopthemanapocket', mark:'T' };
     if (host.endsWith('whatnot.com')) return { href, label:'Whatnot', detail:'The Mana Pocket on Whatnot', mark:'W' };
     return null;
   }).filter(Boolean);
@@ -3564,21 +3595,21 @@ function renderSocialLinksPage() {
   ];
   return mtgPageShell({
     title:'The Mana Pocket | Social Links, Shop & Comic Preorders',
-    description:'Find The Mana Pocket on Facebook, Instagram and Whatnot. Shop sports cards, Pokémon, MTG, comics and collectibles, or browse comic preorders and collector guides.',
+    description:'Find The Mana Pocket on Facebook, Instagram, Whatnot and Twitch. Shop sports cards, Pokémon, MTG, comics and collectibles, or browse comic preorders and collector guides.',
     canonicalPath:'/links', ogImage:SITE_LOGO_URL,
     jsonLd:{'@context':'https://schema.org','@type':'CollectionPage',name:'The Mana Pocket — Find us',url:'https://www.themanapocket.com/links',about:{'@id':storeOrganization['@id']},mainEntity:{'@type':'ItemList',itemListElement:profiles.map((p,i)=>({'@type':'ListItem',position:i+1,name:p.label,url:p.href}))}},
     bodyHtml:`<style>
-      .mp-links{--ink:#f8f4ff;--lime:#9be34c;max-width:720px;margin:0 auto;padding:12px 0 48px;color:var(--ink);font-family:Exo,system-ui,sans-serif}
-      .mp-links-hero{position:relative;text-align:center;padding:26px 20px 30px;background:radial-gradient(circle at 1px 1px,#9d73c32b 1px,transparent 0) 0 0/9px 9px,#29153b;border:2px solid #704a8e;border-radius:24px;overflow:hidden}
-      .mp-links-hero img{width:132px;height:132px;object-fit:contain;display:block;margin:0 auto 12px;filter:drop-shadow(3px 5px 0 #120b1b)}
+      .mp-links{--ink:var(--wo-text);--lime:var(--wo-accent);max-width:720px;margin:0 auto;padding:12px 0 48px;color:var(--ink);font-family:Exo,system-ui,sans-serif}
+      .mp-links-hero{position:relative;text-align:center;padding:26px 20px 30px;background:radial-gradient(circle at 1px 1px,var(--wo-border) 1px,transparent 0) 0 0/9px 9px,var(--wo-surface);border:2px solid var(--wo-border-strong);border-radius:24px;overflow:hidden}
+      .mp-links-hero img{width:132px;height:132px;object-fit:contain;display:block;margin:0 auto 12px;filter:drop-shadow(3px 5px 0 var(--wo-shadow))}
       .mp-links-kicker{font-size:11px;font-weight:850;letter-spacing:.16em;text-transform:uppercase;color:var(--lime);margin:0 0 12px}
       .mp-links h1{font:950 clamp(32px,7vw,52px)/1.03 Exo,system-ui,sans-serif;letter-spacing:-.035em;margin:0 0 12px;color:var(--ink)}
-      .mp-links-intro{font-size:16px;line-height:1.5;margin:0 auto;max-width:440px;color:#e0cfee}
+      .mp-links-intro{font-size:16px;line-height:1.5;margin:0 auto;max-width:440px;color:var(--wo-text-sub)}
       .mp-links h2{font:900 19px/1.2 Exo,system-ui,sans-serif;margin:30px 0 14px;color:var(--ink)}
-      .mp-links-list{display:grid;gap:12px}.mp-links-card{display:flex;align-items:center;gap:14px;min-height:82px;padding:16px 18px;color:var(--ink)!important;background:#281a37;border:2px solid #73518e;border-radius:16px;text-decoration:none!important;box-shadow:4px 4px 0 #0c0712;transition:border-color .15s,transform .15s}
+      .mp-links-list{display:grid;gap:12px}.mp-links-card{display:flex;align-items:center;gap:14px;min-height:82px;padding:16px 18px;color:var(--ink)!important;background:var(--wo-surface-alt);border:2px solid var(--wo-border);border-radius:16px;text-decoration:none!important;box-shadow:4px 4px 0 var(--wo-shadow);transition:border-color .15s,transform .15s}
       .mp-links-card:hover{border-color:var(--lime);transform:translateY(-2px)}.mp-links-card:focus-visible,.mp-links button:focus-visible,.mp-links-foot a:focus-visible{outline:3px solid var(--lime);outline-offset:4px}
-      .mp-links-card strong{display:block;font-size:19px;line-height:1.2}.mp-links-card small{display:block;color:#d8c8e5;font-size:13px;line-height:1.4;margin-top:4px}.mp-links-copy{flex:1;min-width:0}
-      .mp-links-mark{width:44px;height:44px;flex:0 0 44px;border-radius:12px;background:#9be34c;color:#1d1028;display:grid;place-items:center;font:950 21px/1 Exo,system-ui,sans-serif}.mp-links-arrow{font-size:23px;color:var(--lime)}
+      .mp-links-card strong{display:block;font-size:19px;line-height:1.2}.mp-links-card small{display:block;color:var(--wo-text-sub);font-size:13px;line-height:1.4;margin-top:4px}.mp-links-copy{flex:1;min-width:0}
+      .mp-links-mark{width:44px;height:44px;flex:0 0 44px;border-radius:12px;background:var(--wo-accent);color:#1d1028;display:grid;place-items:center;font:950 21px/1 Exo,system-ui,sans-serif}.mp-links-arrow{font-size:23px;color:var(--lime)}
       .mp-links-shop .mp-links-card:first-child{background:var(--lime);border-color:var(--lime);color:#1c1026!important}.mp-links-shop .mp-links-card:first-child small,.mp-links-shop .mp-links-card:first-child .mp-links-arrow{color:#30203e}
       .mp-links-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 20px;margin-top:30px;font-size:13px}.mp-links-foot a{color:#d6c2eb}.mp-links button{display:block;margin:26px auto 0;border:1px solid #9475ab;border-radius:999px;background:#291b39;color:var(--ink);font:750 14px/1.3 Exo,system-ui,sans-serif;min-height:44px;padding:12px 22px;cursor:pointer}.mp-links-status{min-height:22px;text-align:center;font-size:13px;margin:8px 0 0;color:var(--lime)}
       @media(max-width:480px){.mp-links-hero{padding:22px 16px}.mp-links-hero img{width:108px;height:108px}.mp-links-card{padding:14px;gap:12px}.mp-links-card strong{font-size:18px}}
@@ -3630,9 +3661,9 @@ function renderStoreReviewsPage(reviews) {
   const count = reviews.length;
   const avg = count ? reviews.reduce((sum, r) => sum + r.rating, 0) / count : 0;
   const summary = count
-    ? `<div class="mp-meta" style="margin-bottom:18px"><span style="color:#ffd166;letter-spacing:2px">${stars(Math.round(avg))}</span> ${avg.toFixed(1)} out of 5 from ${count} verified buyer${count === 1 ? '' : 's'}</div>`
+    ? `<div class="mp-meta" style="margin-bottom:18px"><span style="color:var(--wo-accent);letter-spacing:2px">${stars(Math.round(avg))}</span> ${avg.toFixed(1)} out of 5 from ${count} verified buyer${count === 1 ? '' : 's'}</div>`
     : '<p class="mp-sub">No reviews yet. After an online order is picked up or delivered, we email a link to leave one.</p>';
-  const rows = reviews.slice(0, 200).map(r => `<div style="padding:14px 0;border-top:1px solid rgba(255,255,255,.1)"><div style="color:#ffd166;letter-spacing:2px">${stars(r.rating)}</div><div style="font-size:14px;margin-top:6px;white-space:pre-line">${mtgEscapeHtml(r.text)}</div><div class="mp-meta" style="margin-top:6px">${mtgEscapeHtml(r.author)}${r.date ? ` \u00b7 ${mtgEscapeHtml(r.date)}` : ''}${r.itemName ? ` \u00b7 bought ${mtgEscapeHtml(r.itemName)}` : ''}</div></div>`).join('');
+  const rows = reviews.slice(0, 200).map(r => `<div style="padding:14px 0;border-top:1px solid rgba(255,255,255,.1)"><div style="color:var(--wo-accent);letter-spacing:2px">${stars(r.rating)}</div><div style="font-size:14px;margin-top:6px;white-space:pre-line">${mtgEscapeHtml(r.text)}</div><div class="mp-meta" style="margin-top:6px">${mtgEscapeHtml(r.author)}${r.date ? ` \u00b7 ${mtgEscapeHtml(r.date)}` : ''}${r.itemName ? ` \u00b7 bought ${mtgEscapeHtml(r.itemName)}` : ''}</div></div>`).join('');
   return mtgPageShell({
     title: 'Customer Reviews | The Mana Pocket',
     description: count ? `Reviews from ${count} verified buyer${count === 1 ? '' : 's'} of The Mana Pocket -- comics, cards, and collectibles.` : 'Customer reviews from verified buyers of The Mana Pocket.',
@@ -8104,6 +8135,7 @@ async function routeRequest(request, env, ctx) {
       response.headers.set('X-Robots-Tag', 'noindex, follow');
       return response;
     }
+    if (url.pathname === '/public/monthly-box' || url.pathname === '/monthly-box/admin') return handleMonthlyBoxRequest(request,env,url,monthlyBoxDeps());
     if (url.pathname === '/public/preorders' || url.pathname.startsWith('/public/preorders/') || url.pathname === '/preorders/catalog' || url.pathname === '/public/comics/new-releases' || url.pathname === '/public/shipping/quotes' || url.pathname.startsWith('/foc/admin/') || url.pathname.startsWith('/preorder/') || url.pathname === '/sitemap-preorders.xml') {
       return await handleFocRequest(request, env, url, {
         CORS, json, supabaseAdminFetch, requireStoreUser, requireAuthenticatedUser,
@@ -8593,8 +8625,9 @@ async function routeRequest(request, env, ctx) {
         subtotalCents = offerCents;
       }
 
+      if(method==='shipping'&&cart.shippingError)return json({ok:false,error:cart.shippingError},409);
       // Shipping is only charged when the carrier returns a current quote.
-      const shippingQuote = method !== 'shipping' ? { cents: 0, real: false } : await computeRealShippingFeeCents(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz);
+      const shippingQuote = method !== 'shipping' ? { cents: 0, real: false } : await computeRealShippingFeeCents(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz, cart.shippingPackage);
       if (shippingQuote.error) return json({ ok:false, error:shippingQuote.error }, shippingQuote.status || 503);
       const shippingFeeCents = shippingQuote.cents;
       const totalCents = subtotalCents + shippingFeeCents;
@@ -8718,6 +8751,8 @@ async function routeRequest(request, env, ctx) {
         phoneMatches = !!linkedPhoneDigits && linkedPhoneDigits === normalizePhoneDigits(order.customer_phone);
       }
       if (!emailMatches && !phoneMatches) return json({ ok:false, error:'This order does not belong to your account' }, 403);
+      const monthlyResponse=await resumeMonthlyBoxOrder(request,env,monthlyBoxDeps(),order,auth.user);
+      if(monthlyResponse)return monthlyResponse;
       const { data:sales } = await db(`pos_sales?id=eq.${encodeURIComponent(order.sale_id)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,total,status&limit=1`);
       const sale = sales?.[0];
       if (!sale) return json({ ok:false, error:'Sale record not found' }, 404);
@@ -8763,7 +8798,7 @@ async function routeRequest(request, env, ctx) {
         }
         await db('pos_payments', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ id:crypto.randomUUID(), sale_id:sale.id, store_id:storeId, method:'Stripe Card', amount:totalCents / 100, status:intent.status, provider:'stripe', stripe_mode:mode, stripe_payment_intent_id:intent.id, currency:intent.currency, amount_cents:totalCents, processing_fee_paid_by:'platform_account' }) });
       }
-      return json({ ok:true, orderId:order.id, confirmationNumber:order.confirmation_number, clientSecret:intent.client_secret, publishableKey:cfg.publishableKey, amountCents:totalCents, mode });
+      return json({ ok:true, orderId:order.id, confirmationNumber:order.confirmation_number, clientSecret:intent.client_secret, publishableKey:cfg.publishableKey, amountCents:totalCents, shippingFeeCents:Number(order.shipping_fee_cents||0), fulfillmentMethod:order.fulfillment_method, pointsRedeemed, mode });
     }
 
     // POST /public/storefront/paid -- the checkout page calls this right
@@ -8825,7 +8860,8 @@ async function routeRequest(request, env, ctx) {
 
       const cart = await loadCartForShipping(env, storeId, body.items);
       if (cart.error) return cart.error;
-      const quote = await computeRealShippingFeeCents(env, storeId, shippingAddress, cart.totalQuantity, cart.allRawSingles, cart.totalWeightOz);
+      if(cart.shippingError)return json({ok:false,error:cart.shippingError},409);
+      const quote = await computeRealShippingFeeCents(env, storeId, shippingAddress, cart.totalQuantity, cart.allRawSingles, cart.totalWeightOz, cart.shippingPackage);
       if (quote.error) return json({ ok:false, error:quote.error }, quote.status || 503);
       return json({ ok:true, shippingFeeCents:quote.cents, real:quote.real, carrier:quote.carrier || null, serviceName:quote.serviceName || null, estimatedDays:quote.estimatedDays ?? null });
     }
@@ -9568,10 +9604,20 @@ async function routeRequest(request, env, ctx) {
       });}catch{return new Response('Supplies are temporarily unavailable. Please try again shortly.',{status:503,headers:{'Retry-After':'60','Cache-Control':'no-store'}});}
       const selection=catalogSelection(bcwItems,url.searchParams);
       if(selection.page>selection.pages)return new Response('Catalog page not found',{status:404});
-      const response=url.pathname==='/public/bcw'?json(selection):mtgHtmlResponse(renderBcwCatalog(selection));
+      const response=url.pathname==='/public/bcw'?json(selection):mtgHtmlResponse(renderBcwCatalog(selection,{pageShell:mtgPageShell}));
       response.headers.set('Cache-Control','public, max-age=120');
       ctx.waitUntil(caches.default.put(key,response.clone()));
       return response;
+    }
+
+    if (request.method === 'GET' && ['/shipping-and-returns','/shawnwarnerart'].includes(url.pathname)) {
+      if(url.pathname==='/shipping-and-returns')return mtgHtmlResponse(mtgPageShell({title:'Shipping, Pickup & Returns | The Mana Pocket',description:'U.S. shipping, local pickup, comic preorders, supplier deliveries and return information from The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:shippingAndReturnsBody()}));
+      const inventory=await optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal));
+      if(!Array.isArray(inventory))return itemTemporarilyUnavailablePage(url.pathname);
+      const studio=(await supabaseAdminFetch(env,`inventory_items?store_id=eq.${encodeURIComponent(ITEM_DETAIL_STORE_ID)}&or=(data->>artFeatureKey.not.is.null,data->>name.ilike.*blank*)&select=id,status,data&limit=200`)).data||[];
+      const artRefs=[...new Set(studio.map(r=>r.data?.artMetadataSkuId||r.data?.focSkuId).filter(id=>/^[0-9a-f-]{36}$/i.test(id)))];
+      const artBooks=artRefs.length?(await supabaseAdminFetch(env,`comic_skus?store_id=eq.${encodeURIComponent(ITEM_DETAIL_STORE_ID)}&id=in.(${artRefs.join(',')})&select=id,publisher,writer,interior_artist,description,foc_date,on_sale_date&limit=200`)).data||[]:[];
+      return mtgHtmlResponse(mtgPageShell({title:'Shawn Warner Art | Original Art & Prints',description:'Explore available art and prints from Shawn Warner at The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:artGalleryBody(inventory.filter(isStorefrontItemAvailable),mtgEscapeHtml,item=>item.linkUrl||'/item/'+encodeURIComponent(item.id)+'/'+itemDetailSlug(item),studio.map(row=>{const item=shapeStorefrontItem(row);return {...item,artBook:artBooks.find(book=>book.id===item.artMetadataSkuId)||null};}))}));
     }
 
     const itemDetailMatch = url.pathname.match(/^\/item\/([^/]+)(?:\/([^/]+))?$/);
@@ -9636,7 +9682,9 @@ async function routeRequest(request, env, ctx) {
       } else {
         const slug = decodeURIComponent(url.pathname.slice('/category/'.length));
         if (!CATEGORY_LANDING_LABELS[slug]) return mtgNotFoundPage('No such category.');
-        const items = allListable.filter(item => item.categorySlug === slug);
+        const items = slug==='peach-momoko-variant-covers'
+          ? allListable.filter(item=>matchesPeachMomoko(item)&&isStorefrontItemAvailable(item)&&Number(item.price)>0)
+          : allListable.filter(item => item.categorySlug === slug);
         const selection = departmentSelection(items,url.searchParams);
         const rawPage = url.searchParams.get('page') || '1';
         if (!/^[1-9]\d*$/.test(rawPage)) return mtgNotFoundPage('No such category page.');
@@ -9675,6 +9723,7 @@ async function routeRequest(request, env, ctx) {
 
     // GET /preorders/pull-list -- customers pick their pull-list series
     // (scripts/pull-list-page.mjs; the API is /public/preorders/pull-list).
+    if (['/monthly-box','/monthly-box/','/account-boxes'].includes(url.pathname) && ['GET','HEAD'].includes(request.method)) {const response=mtgHtmlResponse(mtgPageShell({title:'My Comic Box | The Mana Pocket',description:'Review received pull-list comics, choose month-end or release-focused shipping, and pay for your box securely.',canonicalPath:'/monthly-box',bodyHtml:monthlyBoxPageBody(ITEM_DETAIL_STORE_ID)}));response.headers.set('X-Robots-Tag','noindex, follow');return response;}
     if ((url.pathname === '/preorders/pull-list' || url.pathname === '/preorders/pull-list/') && ['GET','HEAD'].includes(request.method)) {
       const response = mtgHtmlResponse(request.method === 'HEAD' ? '' : mtgPageShell({
         title: 'Comic Pull List | The Mana Pocket',
@@ -9790,7 +9839,7 @@ async function routeRequest(request, env, ctx) {
     // GOOGLE SHOPPING (scripts/google-shopping-feed.mjs): the product feed the
     // store registers once in Google Merchant Center for free Shopping listings.
     if (url.pathname === '/feeds/google-shopping.xml' && request.method === 'GET') {
-      const cacheKey = new Request(url.origin + url.pathname, { method:'GET' });
+      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v4', { method:'GET' });
       const cached = await caches.default.match(cacheKey);
       if (cached) return cached;
       if (!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY))) return new Response('Storefront service unavailable', { status: 503 });
@@ -9829,7 +9878,7 @@ async function routeRequest(request, env, ctx) {
       // 'other' is a low-value catch-all bucket -- both routes still work if
       // visited directly, just not worth asking Google to index separately.
       const skippedCategorySlugs = ['supplies', 'other'];
-      const staticUrls = [...pocketGuidePaths, '/faq', '/contact', '/links', '/news', '/dougvana-print', '/category', '/preorders/catalog', '/pokemon', '/mtg', '/mtg-rules', '/mtg-judge', '/deck-lab', '/pokemon/checklists/delta-reign', '/comic-new-releases-the-mana-pocket', ...(await articleSitemapPaths(env)), ...Object.keys(CATEGORY_LANDING_LABELS).filter(slug => !skippedCategorySlugs.includes(slug)).map(slug => categoryLandingHref(slug))]
+      const staticUrls = [...pocketGuidePaths, '/faq', '/contact', '/shipping-and-returns', '/shawnwarnerart', '/links', '/news', '/dougvana-print', '/category', '/preorders/catalog', '/pokemon', '/mtg', '/mtg-rules', '/mtg-judge', '/deck-lab', '/pokemon/checklists/delta-reign', '/comic-new-releases-the-mana-pocket', ...(await articleSitemapPaths(env)), ...Object.keys(CATEGORY_LANDING_LABELS).filter(slug => !skippedCategorySlugs.includes(slug)).map(slug => categoryLandingHref(slug))]
         .map(path => `<url><loc>https://www.themanapocket.com${path}</loc></url>`).join('');
       const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${staticUrls}</urlset>`;
       return new Response(xml, { headers: { 'Content-Type': 'application/xml;charset=UTF-8', 'Cache-Control': 'public, max-age=3600' } });
@@ -20693,6 +20742,15 @@ async function routeRequest(request, env, ctx) {
     // they also catch Webflow's own pages that share a prefix -- /preorders,
     // /books, /mtg-new-releases. Any page this Worker doesn't serve goes on to
     // Webflow rather than a JSON 404.
+    if(url.hostname==='www.themanapocket.com' && url.pathname==='/sitemap.xml' && request.method==='GET'){
+      const upstream=await fetch(request);if(!upstream.ok)return upstream;
+      const headers=new Headers(upstream.headers);headers.delete('Content-Length');headers.delete('Content-Encoding');
+      return new Response(excludeUtilityPages(await upstream.text()),{status:upstream.status,headers});
+    }
+    if(url.hostname==='www.themanapocket.com' && url.pathname==='/order-confirmation' && ['GET','HEAD'].includes(request.method)){
+      const upstream=await fetch(request),headers=new Headers(upstream.headers);headers.set('X-Robots-Tag','noindex, follow');
+      return new Response(upstream.body,{status:upstream.status,headers});
+    }
     if (url.hostname === 'www.themanapocket.com' && (request.method === 'GET' || request.method === 'HEAD')) return fetch(request);
     if (env.ASSETS && (request.method === 'GET' || request.method === 'HEAD')) return env.ASSETS.fetch(request);
     return json({ error: 'Not found' }, 404);
@@ -20735,6 +20793,7 @@ export default {
     // 6-hour trigger.
     // One after the other, not together: each reads a lot of inventory, and
     // running both at once doubles what the Worker holds in memory.
+    if (event?.cron === POKEMON_SYNC_CRON) await Promise.allSettled([runMonthlyBoxClose(env,monthlyBoxDeps(),new Date(event.scheduledTime||Date.now()))]);
     if (event?.cron === POKEMON_SYNC_CRON) { await Promise.allSettled([runScheduledPriceChartingServerSync(env)]); await Promise.allSettled([runScheduledPokemonServerSync(env)]); await Promise.allSettled([runScheduledMtgServerSync(env)]); await Promise.allSettled([runScheduledMorningHealth(env)]); await Promise.allSettled([runScheduledFocWeekEmail(env, new Date(event.scheduledTime || Date.now()))]); return; }
     // Every 10 minutes: Whatnot, and new eBay sales (so a one-of-a-kind item
     // sold on eBay comes off everywhere else within minutes, not hours, even

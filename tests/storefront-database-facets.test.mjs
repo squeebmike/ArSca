@@ -1,8 +1,9 @@
+import {customerProductType,customerTypeMatches} from '../scripts/storefront-presentation.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const source=fs.readFileSync(new URL('../cloudflare-worker-full.js',import.meta.url),'utf8');
 const helpers=source.slice(source.indexOf('function storefrontCleanText'),source.indexOf('// Same book-detail fields'));
-const {filterStorefrontCatalog}=new Function(helpers+';return {filterStorefrontCatalog};')();
+const {filterStorefrontCatalog}=new Function('customerProductType','customerTypeMatches',helpers+';return {filterStorefrontCatalog};')(customerProductType,customerTypeMatches);
 const catalog=[
   {id:'1',name:'Jackson Holliday',category:'Sports',categorySlug:'sports-cards',configuration:'Single',productTypeSlug:'singles',price:10,team:'Orioles',cardNumber:'88'},
   {id:'2',name:'Holliday box',category:'Sports',categorySlug:'sports-cards',configuration:'Mega Box',productTypeSlug:'sealed',price:30},
@@ -15,7 +16,7 @@ assert.equal(run('category=sports').items.length,3);
 assert.equal(run('category=sports-cards&type=singles').items[0].id,'1','legacy navigation still works');
 assert.equal(run('category=original+art&type=signed+print').items[0].id,'3','new database values require no code changes');
 assert.equal(run('category=sports&type=mega+box').items[0].id,'2');
-assert.deepEqual(run('category=sports&q=nothing').filterOptions.types.map(v=>v.label),['Mega Box','Single','Unspecified'],'empty searches retain category-scoped options');
+assert.deepEqual(run('category=sports&q=nothing').filterOptions.types.map(v=>v.label),['Mega Box','Other products','Single'],'empty searches retain category-scoped options');
 assert.equal(run('q=88+orioles+holliday').items[0].id,'1','search tokens can match separate fields in any order');
 assert.equal(run('q=pokemon').items[0].id,'4','accent-insensitive search');
 assert.deepEqual(run('sort=price-asc').items.map(v=>v.price),[5,10,12,20,30]);

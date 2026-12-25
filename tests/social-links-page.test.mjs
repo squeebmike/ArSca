@@ -20,7 +20,7 @@ try {
   for(const href of ['/shop','/preorders','/articles','/pokemon','/mtg'])assert.ok(html.includes('href="'+href+'"'));
   assert.match(html,/target="_blank" rel="noopener noreferrer"/);
   const schema=[...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1]));
-  assert.equal(schema.find(x=>x['@type']==='CollectionPage').mainEntity.itemListElement.length,3);
+  assert.equal(schema.find(x=>x['@type']==='CollectionPage').mainEntity.itemListElement.length,4);
   assert.equal(schema.filter(x=>x['@type']==='Organization').length,1);
   const redirect=await get('/links/?utm_source=instagram');
   assert.equal(redirect.status,301);
