@@ -119,6 +119,7 @@ export function createDeckLabServerEngine(){
   {const tv=/^((?:\{[0-9WUBRGC]\})+), \{T\}: For each color among monocolored permanents you control, add one mana of that color\.$/.exec(line);
    if(tv)return {cost:tv[1],tap:true,sorcery,cond:requirement||null,text,target:null,effects:[{t:'addCount',b11MonoColors:true}]};}
   {const b21=bot21AbilityLine(line,sorcery,requirement,text);if(b21)return b21;}// (bot 21) Sunbird Effigy
+  {const b24=b24AbilityLine(line,sorcery,requirement,text);if(b24)return b24;}// (bot 24)
   // Hickory Woodlot: "{T}, Remove a depletion counter from CARDNAME: Add {G}{G}. If there are no depletion counters on CARDNAME, sacrifice it." (lane mana)
   // (lane mana) Gemstone Mine: mining counters and one mana of any color.
   {const dp=/^\{T\}, Remove an? (depletion|mining) counter from CARDNAME: Add ((?:\{[WUBRGC]\})+|one mana of any color)\. If there are no \1 counters on CARDNAME, sacrifice it\.$/.exec(line);
@@ -2256,6 +2257,7 @@ export function createDeckLabServerEngine(){
   if(/^CARDNAME becomes a copy of another target creature you control\.$/.test(text))return {target:'creature-own-other',effects:[{t:'becomeCopyTarget'}]};
   {const b17=b17Effects(text);if(b17)return b17;}// (bot 17)
   {const b20=b20Effects(text);if(b20)return b20;}// (bot 20)
+  {const b24=b24Effects(text);if(b24)return b24;}// (bot 24)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   {const ww=/^(Put an? ([a-z]+) counter on CARDNAME\.) When you do, you may cast target (instant or sorcery card) with mana value equal to the number of \2 counters on CARDNAME from your graveyard without paying its mana cost\. If that spell would be put into your graveyard, exile it instead\.?$/i.exec(text);
@@ -4381,6 +4383,7 @@ export function createDeckLabServerEngine(){
   }
   const singleEffect=effect(text);
   if(['faceDownTop','returnTransformed','arrange','wheel','recoverCreature','sacThenScry'].includes(singleEffect?.e.t))return {target:null,effects:[singleEffect.e]};
+  if(b24OneSlot(singleEffect))return {target:singleEffect.target,effects:[{...singleEffect.e,slot:0}]};// (bot 24) "exile up to one target ... until"
   if(Array.isArray(singleEffect?.target))return {target:singleEffect.target,effects:[singleEffect.e]};
   let single=/^return target (creature|artifact|permanent) card with mana value (\d+) or less from your graveyard to (the battlefield(?: tapped)?|your hand)\.?$/i.exec(text);
   if(single)return {target:'gy-own-'+(single[1]==='permanent'?'perm':single[1])+':mv<='+single[2],effects:[{t:single[3]==='your hand'?'regrow':'reanimate',tapped:single[3].endsWith(' tapped')}]};
@@ -5446,6 +5449,7 @@ export function createDeckLabServerEngine(){
   if(b20Perm(line,hook))return true;// (bot 20)
   if(b19PermanentLine(line,out,hook))return true;// (bot 19)
   if(bot21PermLine(line,out))return true;// (bot 21)
+  if(b24PermLine(line,hook,out))return true;// (bot 24)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -7465,6 +7469,7 @@ export function createDeckLabServerEngine(){
   }).filter(l=>{
    if(b20Extra(l,extra))return false;// (bot 20)
    if(b19Extra(l,c,extra))return false;// (bot 19)
+   if(b24Extra(l,extra))return false;// (bot 24)
    if(/^Fathomless descent — \{T\}: Add X mana of any one color, where X is the number of permanent cards in your graveyard\.$/.test(l)){
     extra.variableMana={kind:'grave-permanents'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,effects:[{t:'addCount',n:COUNT,countedChoice:true,countSpec:countSpec('permanent cards in your graveyard')}],target:null});return false;
@@ -9286,6 +9291,7 @@ export function createDeckLabServerEngine(){
      if(!granted&&/^Double all damage equipped creature would deal\.$/.test(line)){(attachmentRules.hooks||=[]).push({on:'equippedDamageDouble'});continue;}// (bot 14) Mjölnir, Hammer of Thor
      // (lane mana) Goblin Caves: a lord on the Aura, checked against the enchanted land.
      if(!granted&&/^As long as enchanted land is a basic /.test(line)){const lo={lords:[]};if(permanentLine(line,lo)&&lo.lords.length){(attachmentRules.lords||=[]).push(...lo.lords);continue;}}
+     if(!granted&&b24AttachLine(line,attachmentRules))continue;// (bot 24)
      if(!granted)unknown.push(line);}
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
@@ -9841,6 +9847,148 @@ export function createDeckLabServerEngine(){
  function bot21CastLocked(s,p){
   const at=s.players[p]?.b21Attacked;if(!at||at.turn!==s.turn)return false;
   return at.seats.some(q=>!s.players[q].eliminated&&s.players[q].field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b21WanderLock')));
+ }
+ // ---- (bot 24) helpers: Hall of Echoes, Echoing Deeps, The Irencrag. Each is called from one short tagged line.
+ function b24Effects(text){
+  const t=String(text);
+  // (bot 24) Hall of Echoes: "CARDNAME becomes a copy of target creature you control until end of turn. The "legend rule" doesn't
+  // apply to permanents you control this turn."
+  if(/^CARDNAME becomes a copy of target creature you control until end of turn\. The ["“]legend rule["”] doesn['’]t apply to permanents you control this turn\.$/.test(t))
+   return {target:'creature-own',effects:[{t:'b24CopyEot'}]};
+  // (bot 24) Planetarium of Wan Shi Tong: "look at the top card of your library. You may cast that card without paying its mana
+  // cost. Do this only once each turn." A card that isn't cast stays on top.
+  if(/^look at the top card of your library\. You may cast that card without paying its mana cost\. Do this only once each turn\.(?: \(Look at the card after you scry or surveil\.\))?$/i.test(t))
+   return {target:null,effects:[{t:'b24TopCast'}]};
+  // (bot 24) The Grim Captain: "... Then you may put an exiled creature card used to craft CARDNAME onto the battlefield under your
+  // control tapped and attacking."
+  {const m=/^(.+\.) Then you may put an exiled creature card used to craft CARDNAME onto the battlefield under your control tapped and attacking\.$/.exec(t);
+   const r=m&&effects(m[1]);if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'b24GrimPut'}]};}
+  return null;
+ }
+ function b24Extra(l,extra){
+  // (bot 24) Echoing Deeps: "You may have CARDNAME enter tapped as a copy of any land card in a graveyard, except it's a Cave in
+  // addition to its other types." The copied land is chosen automatically (the one that makes the most colors of mana).
+  if(/^You may have CARDNAME enter tapped as a copy of any land card in a graveyard, except it['’]s a Cave in addition to its other types\.$/.test(l)){
+   extra.cloneEnter={b24Land:true,subtypes:['Cave']};return true;}
+  // (bot 24) Throne of the Grim Captain: "Craft with a Dinosaur, a Merfolk, a Pirate, and a Vampire {4}" (one card for each type).
+  {const m=/^Craft with ((?:an? [A-Z][a-z]+, )+and an? [A-Z][a-z]+) ((?:\{[0-9WUBRGC]\})+)$/.exec(l);
+   if(m){const types=m[1].split(/, (?:and )?/).map(w=>w.replace(/^an? /,''));
+    extra.abilities.push({cost:m[2],sorcery:true,craft:{kind:'any',types,n:types.length},text:l,effects:[{t:'craftReturn'}],target:null});return true;}}
+  return false;
+ }
+ function b24PermLine(line,hook,out){
+  // (bot 24) The Irencrag: a legendary creature you control enters; you may have it become Everflame, Heroes' Legacy.
+  if(/^Whenever a legendary creature you control enters, you may have CARDNAME become a legendary Equipment artifact named Everflame, Heroes['’] Legacy\. If you do, it gains equip \{3\} and "Equipped creature gets \+3\/\+3" and loses all other abilities\.$/.test(line))
+   return hook({on:'b24LegendEnters',r:{text:line,effects:[{t:'payOffer',cost:'',life:0,label:'Become Everflame, Heroes’ Legacy',reward:{effects:[{t:'b24Everflame'}],target:null,text:''}}]}});
+  return false;
+ }
+ function b24AbilityLine(line,sorcery,requirement,text){
+  // (bot 24) Fabrication Foundry: the artifacts are exiled as the ability resolves (the smallest set with enough total mana value).
+  const ff=/^((?:\{[^}]+\})+), \{T\}, Exile one or more other artifacts you control with total mana value X: Return target artifact card with mana value X or less from your graveyard to the battlefield\.(?: Activate only as a sorcery\.)?$/.exec(line);
+  if(ff)return {cost:ff[1],tap:true,sorcery,cond:requirement||null,text,target:'gy-own-b24foundry',effects:[{t:'b24Foundry'}]};
+  return null;
+ }
+ // (bot 24) Fabrication Foundry: other artifacts you control whose total mana value reaches n (fewest mana value, then fewest cards).
+ function b24FoundryFuel(x,src,n){
+  const pool=x.field.filter(f=>f!==src&&f.id!==src?.id&&/\bArtifact\b/.test(sourceTypes(f).split('—')[0])).slice(0,14);
+  let best=null;
+  for(let m=1;m<(1<<pool.length);m++){let tot=0,k=0;for(let j=0;j<pool.length;j++)if(m>>j&1){tot+=evidenceManaValue(pool[j]);k++;}
+   if(tot>=n&&(!best||tot<best.tot||tot===best.tot&&k<best.k))best={tot,k,m};}
+  return best?pool.filter((_,j)=>best.m>>j&1):null;
+ }
+ function b24FoundryTargets(s,p,c){
+  const x=s.players[p],src=onField(s,c.source||c.id),pool=x.field.filter(f=>f!==src&&/\bArtifact\b/.test(sourceTypes(f).split('—')[0]));
+  if(!pool.length)return [];const tot=pool.reduce((n,f)=>n+evidenceManaValue(f),0);
+  return x.graveyard.filter(g=>/\bArtifact\b/.test(String(g.type_line||'').split(' // ')[0])&&evidenceManaValue(g)<=tot).map(g=>g.id);
+ }
+ function b24AttachLine(line,rules){
+  // (bot 24) Assimilation Aegis: while attached, the creature is a copy of a creature card exiled with CARDNAME (see b24AegisPass).
+  if(/^Whenever CARDNAME becomes attached to a creature, for as long as CARDNAME remains attached to it, that creature becomes a copy of a creature card exiled with CARDNAME\.$/.test(line)){(rules.hooks||=[]).push({on:'b24Aegis'});return true;}
+  return false;
+ }
+ function b24LegendArrives(s,p,c){
+  if(!/\bLegendary\b/.test(sourceTypes(c).split('—')[0]))return;
+  for(const {f,h} of hooksOf(s.players[p],'b24LegendEnters'))queueRulesTrigger(s,p,f,h.r);
+ }
+ // (bot 24) Echoing Deeps enters tapped as a copy of the land card in a graveyard that makes the most colors.
+ function b24DeepsCopy(s,p,c,rule){
+  const pool=s.players.flatMap(x=>x.graveyard.filter(g=>g!==c&&/\bLand\b/.test(String(g.type_line||'').split(' // ')[0].split('—')[0])));
+  if(!pool.length)return;
+  const score=g=>new Set(support(g).colors||[]).size*2+(/\bBasic\b/.test(g.type_line||'')?0:1);
+  const pick=pool.slice().sort((a,b)=>score(b)-score(a))[0];
+  enterAsCopy(s,p,c,{pick,subtypes:rule.subtypes});c.tapped=true;
+ }
+ // (bot 24) Runtime effects; true when the resolution paused or continued the rest of the list itself.
+ function b24Apply(s,p,source,e,rest,target,t){
+  if(e.t==='b24CopyEot'){const me=onField(s,source.id);s.players[p].b24LegendTurn=s.turn;
+   if(me&&t&&isOn(s,t)&&t!==me){becomeCopyOf(s,me,t,true);check(s);}return false;}
+  if(e.t==='b24Foundry'){const x=s.players[p],g=inGy(s,target);if(!g||g.x!==x)return false;
+   const fuel=b24FoundryFuel(x,onField(s,source.id)||source,evidenceManaValue(g.c));if(!fuel)return false;
+   for(const f of fuel){leaveField(s,f,'exile');log(s,f.name+' is exiled.');}
+   reanimateCard(s,p,g,{});check(s);return false;}
+  if(e.t==='b24TopCast'){const x=s.players[p],me=onField(s,source.id)||source,c=x.library[0];if(!c)return false;
+   log(s,(p?who(s,p)+' looks':'You look')+' at the top card of '+(p?'their':'your')+' library.');
+   if(me.b24TopTurn===s.turn||isLand(c))return false;
+   x.library.shift();x.exile.push(c);c.b24Top=true;revealCast(s,p,source,{kind:'free cast',zone:'exile',card:c.id},rest,target);return true;}
+  if(e.t==='b24GrimPut'){const pool=b24GrimCards(s,source);if(!pool.length)return false;
+   if(s.mode==='bot'&&p===1){b24GrimEnter(s,p,source,pool.slice().sort((a,b)=>pw(b)-pw(a))[0].id);return false;}
+   const choices=[...pool.map(c=>({id:c.id,label:'Put '+c.name+' onto the battlefield attacking',card:c})),{id:'decline',label:'Put nothing'}];
+   s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · An exiled creature card used to craft it',ids:choices.map(c=>c.id),choices,
+    choice:{t:'b24GrimPick'},source:{id:source.id,name:source.name},rest,target};return true;}
+  if(e.t==='b24Everflame'){const me=onField(s,source.id);if(!me)return false;
+   const keys=['name','type_line','oracle_text','mana_cost','power','toughness','loyalty','layout','card_faces','keywords','image_uris','token_color','copiedColor','copiedAddedColors','copiedFixedStats','role','cmc'];
+   if(!me.cloneOriginal)me.cloneOriginal=Object.fromEntries(keys.map(k=>[k,me[k]===undefined?undefined:clone(me[k])]));
+   const old=me.name;Object.assign(me,{name:'Everflame, Heroes’ Legacy',type_line:'Legendary Artifact — Equipment',oracle_text:'Equipped creature gets +3/+3.\nEquip {3}',keywords:[]});
+   log(s,old+' becomes Everflame, Heroes’ Legacy.');check(s);return false;}
+  return false;
+ }
+ const b24NoLegend=(s,x)=>x.b24LegendTurn===s.turn;
+ // (bot 24) "Exile up to one target creature until CARDNAME leaves the battlefield": the one optional target is slot 0, so the
+ // resolution finds the chosen permanent (Assimilation Aegis and other "up to one" exile-until cards).
+ const b24OneSlot=r=>r?.e.t==='exileUntil'&&Array.isArray(r.target)&&r.target.length===1;
+ // (bot 24) Assimilation Aegis: the equipped creature is a copy of the creature card the Equipment holds in exile, and stops
+ // being one once the Equipment is no longer attached to it (read as a continuous effect, checked with state-based actions).
+ function b24AegisPass(s){
+  for(const x of s.players)for(const c of x.field){
+   if(c.b24AegisBy){const [gid,eid]=c.b24AegisBy.split('|'),g=onField(s,gid);
+    if(!g||g.attachedTo!==c.id||!s.players.some(y=>y.exile.some(e=>e.id===eid&&e.heldBy===gid))){delete c.b24AegisBy;if(c.cloneOriginal){const old=c.name;restoreClone(c);log(s,old+' is no longer a copy.');}}}
+   if(!c.attachedTo||!(support(c).hooks||[]).some(h=>h.on==='b24Aegis'))continue;
+   const host=onField(s,c.attachedTo),card=s.players.flatMap(y=>y.exile).find(e=>e.heldBy===c.id&&/\bCreature\b/.test(String(e.type_line||'').split(' // ')[0]));
+   if(!host||!card||!isCreature(host)||host.b24AegisBy===c.id+'|'+card.id)continue;
+   if(host.b24AegisBy)restoreClone(host);becomeCopyOf(s,host,card);host.b24AegisBy=c.id+'|'+card.id;
+  }
+ }
+ // (bot 24) Craft with one card of each named type: the cards that can be used, first a set that covers every type (or none).
+ function b24CraftPool(x,c,craft){
+  const fits=(f,t)=>isCreature(f)&&subtype(f,t),pool=[...x.graveyard,...x.field.filter(f=>f!==c)].filter(f=>craft.types.some(t=>fits(f,t)));
+  const pick=[],go=k=>{if(k===craft.types.length)return true;for(const f of pool)if(!pick.includes(f)&&fits(f,craft.types[k])){pick.push(f);if(go(k+1))return true;pick.pop();}return false;};
+  return go(0)?[...pick,...pool.filter(f=>!pick.includes(f))]:[];
+ }
+ function b24CraftCovers(craft,cards){
+  const used=[],go=k=>{if(k===craft.types.length)return true;for(const f of cards)if(!used.includes(f)&&isCreature(f)&&subtype(f,craft.types[k])){used.push(f);if(go(k+1))return true;used.pop();}return false;};
+  return go(0);
+ }
+ function b24CraftIds(stats,used){stats.ids=used.filter(f=>!f.token).map(f=>f.id);}
+ function b24GrimCards(s,source){const me=onField(s,source.id),ids=me?.craftStats?.ids||[];
+  return s.players.flatMap(y=>y.exile.filter(g=>ids.includes(g.id)&&isCreature(g)));}
+ function b24GrimEnter(s,p,source,id){
+  const card=b24GrimCards(s,source).find(g=>g.id===id);if(!card)return;
+  const y=s.players.find(z=>z.exile.includes(card));y.exile.splice(y.exile.indexOf(card),1);
+  Object.assign(card,{tapped:true,sick:true,damage:0,boost:0});s.players[p].field.push(card);
+  log(s,card.name+' enters the battlefield tapped and attacking.');entered(s,p,card);
+  if(isOn(s,card)&&Array.isArray(s.attackers)&&!s.attackers.includes(card.id)){
+   const defender=s.defOf?.[source.id]??s.players.findIndex((z,j)=>j!==p&&!z.eliminated);
+   s.attackers.push(card.id);s.defOf={...(s.defOf||{}),[card.id]:defender};}
+ }
+ function b24Choice(s,p,L,id){
+  if(L.choice.t==='b24GrimPick'){if(id!=='decline')b24GrimEnter(s,p,L.source,id);if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return true;}
+  return false;
+ }
+ // (bot 24) Planetarium of Wan Shi Tong: a card that isn't cast goes back on top; casting one uses up this turn's cast.
+ function b24TopBack(s,x,L,cast){
+  if(cast){const me=onField(s,L.source?.id);for(const it of s.stack||[])if(it.card?.id===L.card&&it.card.b24Top){delete it.card.b24Top;if(me)me.b24TopTurn=s.turn;}return;}
+  const i=x.exile.findIndex(c=>c.id===L.card&&c.b24Top);if(i<0)return;const c=x.exile[i];delete c.b24Top;
+  x.exile.splice(i,1);x.library.unshift(c);
  }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
@@ -10842,6 +10990,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(x.eliminated)continue;
    const exceptions=x.field.map(c=>support(c).legendException);
    if(exceptions.includes('permanents'))continue;
+   if(b24NoLegend(s,x))continue;// (bot 24) Hall of Echoes
    const byName=new Map();
    for(const c of x.field){
     if(c.faceDown||!/\bLegendary\b/.test(sourceTypes(c).split('—')[0])||c.token&&exceptions.includes('tokens')||exceptions.some(e=>e?.startsWith?.('sub:')&&subtype(c,e.slice(4))))continue;
@@ -10882,6 +11031,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function check(s){
   if(s.pending?.mode==='proliferate'||s.result?.reason==='Alternative win condition')return;
+  b24AegisPass(s);// (bot 24) Assimilation Aegis
   for(const [p,x] of s.players.entries())for(const c of x.field){const bc=support(c).blockCondition;if(bc)c.blockLocked=!meetsCondition(s,p,c,bc);else if(c.blockLocked)delete c.blockLocked;}
   for(const [p,x] of s.players.entries())if(!x.eliminated)for(const {f,h} of hooksOf(x,'counterThresholdExile')){
    if(!(f.counters?.[h.key]>=h.n)||s.stack.some(item=>item.card.sourceOccurrence===fieldOccurrence(f.id,f.entrySerial)&&
@@ -11855,6 +12005,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // (bot 16) Dawn-Blessed Pennant: graveyard cards of the source's chosen type (the source may already be sacrificed).
   if(kind==='gy-own-b16chosen'){const id=c.source||c.id,src=onField(s,id),t=src?.chosenType||s.b16TypeOf?.[id];if(src?.chosenType)(s.b16TypeOf||={})[id]=src.chosenType;return t?s.players[p].graveyard.filter(g=>subtype(g,t)).map(g=>g.id):[];}
   if(kind==='gy-own-spirit')return s.players[p].graveyard.filter(c=>subtype(c,'Spirit')).map(c=>c.id);
+  if(kind==='gy-own-b24foundry')return b24FoundryTargets(s,p,c);// (bot 24) Fabrication Foundry
   if(kind.startsWith('gy-')&&kind.includes(':mv<=')){
    const [base,mv]=kind.split(':mv<='),limit=mv==='pow'?pw(targetingSource):mv==='gain'?(s.players[p].lifeGained?.turn===s.turn?s.players[p].lifeGained.n:0)/* (bot 7) Moseo */:targetBound(s,p,c,Number(mv));
    return targetsOfKind(s,p,c,base).filter(id=>evidenceManaValue(inGy(s,id).c)<=limit);
@@ -14024,6 +14175,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function finishCastOffer(s,p,L,cast){
   const x=s.players[p],ids=new Set(L.skipped);
+  b24TopBack(s,x,L,cast);// (bot 24) Planetarium of Wan Shi Tong
   if(!cast){
    if(L.kindName==='cascade'||L.kindName==='ripple')ids.add(L.card);
    if(['paradigm','cipher'].includes(L.kindName))x.exile=x.exile.filter(c=>c.id!==L.card);
@@ -14299,6 +14451,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    sacrificeGroup(s,p,[id]);apply(s,p,L.source,[{t:'b19SacMoreMana',n:L.choice.n+1,per:L.choice.per},...L.rest],L.target);return;
   }
   if(String(L.choice.t||'').startsWith('b21')&&bot21Choice(s,p,L,id))return;// (bot 21)
+  if(String(L.choice.t||'').startsWith('b24')&&b24Choice(s,p,L,id))return;// (bot 24)
   if(L.choice.t==='applyChoice'){apply(s,p,L.source,[...(L.choice.options[id]||[]),...(L.rest||[])],L.target);return;}// Mutinous Massacre (2026-12-24)
   // Fireglass Mentor (2026-12-24).
   if(L.choice.t==='cloakFromHand'){const x=s.players[p],c=x.hand.find(c=>c.id===id);
@@ -14898,6 +15051,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
    if(e.b20){if(b20Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 20)
    {const b=e.t.startsWith('b19')&&b19Apply(s,p,source,e,list,i,allTargets,t);if(b==='return')return;if(b)continue;}// (bot 19)
+   if(e.t.startsWith('b24')){if(b24Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 24)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
@@ -18716,6 +18870,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function queueEntryComparisons(s,p,c){
   if(!isCreature(c))return;
+  b24LegendArrives(s,p,c);// (bot 24) The Irencrag
   // (lane mana) Prison Term: an "opp" watcher reacts to creatures entering under an opponent's control.
   const comparisons=[...hooksOf(s.players[p],'compareArrival').filter(({h})=>!h.opp).map(x=>({...x,q:p})),...s.players.flatMap((y,q)=>q===p||y.eliminated?[]:hooksOf(y,'compareArrival').filter(({h})=>h.opp).map(x=>({...x,q})))];
   if(!comparisons.length)return;
@@ -18743,6 +18898,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!mate)return;c.pairedWith={id:mate.id,entry:mate.entrySerial??0};mate.pairedWith={id:c.id,entry:c.entrySerial??0};log(s,c.name+' is paired with '+mate.name+'.');}
  // CLONES (2026-12-24): the clone takes the copiable values of the chosen permanent, plus its exceptions.
  function enterAsCopy(s,p,c,rule,origin=null){
+  if(rule.b24Land)return b24DeepsCopy(s,p,c,rule);// (bot 24) Echoing Deeps
   const spent=origin?.manaSpent||0;
   const pool=rule.fromGrave?s.players.flatMap(x=>x.graveyard.filter(isCreature)):s.players.flatMap((x,j)=>rule.own&&j!==p?[]:x.field.filter(o=>o!==c&&(isCreature(o)||rule.artifact&&/\bArtifact\b/.test(sourceTypes(o)))&&(!rule.spentMax||Number(o.cmc||0)<=spent)));
   const score=o=>(isCreature(o)?pw(o)+tg(o):0)+Number(o.cmc||0)+(s.players[p].field.includes(o)?0:0.5);
@@ -20153,6 +20309,7 @@ s.thatPlayer=dp;if(s.result)break;
   return !!(a&&!('loyalty' in a)&&!a.target&&a.effects.some(adds)&&a.effects.every(e=>adds(e)||e.t==='sacSelf'&&e.noCounters||a.evidenceN&&e.t==='namedCounters'&&e.self));
  }
  function craftMaterials(x,c,craft){
+  if(craft.types)return b24CraftPool(x,c,craft);// (bot 24) Throne of the Grim Captain
   const matches=card=>craft.kind==='any'?!isLand(card)||x.field.includes(card):craft.kind==='creature'?isCreature(card):craft.kind==='artifact'?/\bArtifact\b/.test(sourceTypes(card).split('—')[0]):
    new RegExp('\\b'+cap(craft.kind)+'\\b').test(sourceTypes(card).split('—')[1]||'');
   return [...x.graveyard.filter(matches),...x.field.filter(f=>f!==c&&matches(f))];
@@ -20285,6 +20442,7 @@ s.thatPlayer=dp;if(s.result)break;
   const craftIds=a.craft?(sacId??materials.slice(0,a.craft.n).map(card=>card.id)):null;
   if(a.craft&&(!Array.isArray(craftIds)||new Set(craftIds).size!==a.craft.n||craftIds.length!==a.craft.n||
    craftIds.some(id=>!materials.some(card=>card.id===id))))throw Error('Choose valid materials to craft.');
+  if(a.craft?.types&&!b24CraftCovers(a.craft,craftIds.map(id=>materials.find(card=>card.id===id))))throw Error('Choose one card of each type to craft.');// (bot 24)
   if(a.discardCost&&a.target&&sacId==null&&!(s.mode==='bot'&&p===1)){
    s.pending={kind:'look',mode:'activationDiscard',controller:p,name:c.name,n:1,optional:true,
     ids:x.hand.map(card=>card.id),activation:{id,i,target,selected,paidX}};return;
@@ -20366,6 +20524,7 @@ s.thatPlayer=dp;if(s.result)break;
    const used=craftIds.map(id=>materials.find(f=>f.id===id)).filter(Boolean);
    const craftStats={kw:[...new Set(used.flatMap(f=>['flying','first strike','double strike','deathtouch','haste','hexproof','indestructible','lifelink','menace','reach','trample','vigilance'].filter(k=>has(f,k))))],power:used.reduce((n,f)=>n+(isCreature(f)?Math.max(0,x.field.includes(f)?pw(f):Number(f.power)||0):0),0),colors:new Set(used.flatMap(f=>colorsOf(f))).size};
    bot21CraftColors(craftStats,used);// (bot 21) Sunbird Effigy
+   b24CraftIds(craftStats,used);// (bot 24) The Grim Captain
    ab.abilityProfile.effects=[{t:'craftReturn',owner,mark:ab.id,materialMV,craftStats}];
   }
   if(a.forage)payForage(s,p,foragePay);
