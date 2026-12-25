@@ -86,7 +86,7 @@ function chooseTarget(target){
   }
   target=intent.picks;
  }
- intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&intent.grave!=='harmonize'&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&Engine.support(c).casualty==null&&!Engine.replicateCost(state,0,c)&&!Engine.support(c).squad&&Engine.conspireChoices(state,0,c).length<2&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
+ intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&intent.grave!=='harmonize'&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&Engine.casualtyOf(state,0,c)==null&&!Engine.replicateCost(state,0,c)&&!Engine.support(c).squad&&Engine.conspireChoices(state,0,c).length<2&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false,opts={}){
  if(opts.fuse)c=Engine.fusedView(c);
@@ -101,7 +101,7 @@ function beginCast(c,target=null,picked=false,opts={}){
  const prof=Engine.support(c),striveCount=prof.strive?Math.min(1,Engine.striveTargets(state,0,c).length):null;
  intent={striveCount,id:c.id,name:c.name,fuse:opts.fuse,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,behold:opts.behold,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;if(prof.xTarget){intent.needsTarget=!!Engine.targetKind(view);intent.target=null;}intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
- if(typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&!prof.squad&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
+ if(Engine.casualtyOf(state,0,c)==null&&typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&!prof.squad&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
  render();
 }
 function confirmCast(){
@@ -221,7 +221,7 @@ function renderCasting(add){
    Engine.targetKind(c,intent.mode,intent.kicked)[intent.picks?.length||0]?.startsWith('?'))add('Skip this target',()=>chooseTarget(null));
  if(intent.extra)add('Change '+(intent.alt==='pitch'||intentExile()?'exile selection':intent.extra==='pay-life'||Engine.support(c).additionalPayment?'additional cost':intent.alt==='flexPay'?'selected cards':Engine.support(c).extraCost==='sacrifice'?'sacrifice':'discard'),()=>{intent.extra=null;render();});
  // X: start at the most you can pay, step it down or up.
- if(Engine.support(c).casualty!=null)for(const victim of Engine.casualtyChoices(state,0,c)){
+ if(Engine.casualtyOf(state,0,c)!=null)for(const victim of Engine.casualtyChoices(state,0,c)){
   const chosen=intent.casualty===victim.id;
   add((chosen?'✓ ':'')+'Casualty · sacrifice '+victim.name,()=>{
    intent.casualty=chosen?null:victim.id;
@@ -617,7 +617,7 @@ function cardActions(c,zone,button){
   const opts={alt:'airbend'};
   button('Cast airbent card {2}',()=>beginCast(c,null,true,opts),canPlay(c,0,zone,opts));
  }
- if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['awaken','Awaken'],['dash','Dash'],['blitz','Blitz'],['impending','Impending'],['evoke','Evoke'],['prowl','Prowl'],['freerunning','Freerunning'],['surge','Surge']]){
+ if(prof.kind!=='manual'&&(zone==='hand'||zone==='exile'||zone==='commandZone'))for(const [alt,label] of [['awaken','Awaken'],['dash','Dash'],['blitz','Blitz'],['impending','Impending'],['evoke','Evoke'],['prowl','Prowl'],['freerunning','Freerunning'],['surge','Surge'],['spectacle','Spectacle']]){
   if(!prof[alt]||!myCast(c.id))continue;
   const opts={alt};button(label+' '+prof[alt],()=>beginCast(c,null,true,opts),canPlay(c,0,castZone(c),opts));
  }
@@ -633,8 +633,8 @@ function cardActions(c,zone,button){
  if(zone==='hand'&&prof.suspend&&prof.kind!=='manual')button('Suspend '+prof.suspend.n+' · '+prof.suspend.cost,()=>act(()=>Engine.suspend(state,0,c.id)),Engine.canSuspend(state,0,c));
  if(prof.conceal&&myCast(c.id)&&['hand','exile','library','commandZone'].includes(zone))
   button('Cast face down {3} · '+prof.conceal.kind,()=>beginCast(c,null,true,{faceDown:true}),Engine.canCastFaceDown(state,0,c));
- if(zone==='field'&&c.hiddenFace)for(const {kind,cost} of Engine.turnUpOptions(state,0,c))
-  button('Turn face up '+cost+' · '+(kind==='mana'?'mana cost':kind),()=>act(()=>Engine.turnFaceUp(state,0,c.id,kind)),!!Engine.turnUpCost(state,0,c,kind));
+ if(zone==='field'&&c.hiddenFace)for(const {kind,cost,upCost:up} of Engine.turnUpOptions(state,0,c))
+  button('Turn face up '+(up?up.life?'· pay '+up.life+' life':up.reveal?'· reveal a card':up.discard?'· discard a card':'· return '+up.n+' '+up.bounce+(up.n>1?'s':''):cost)+' · '+(kind==='mana'?'mana cost':kind),()=>act(()=>Engine.turnFaceUp(state,0,c.id,kind)),!!Engine.turnUpCost(state,0,c,kind));
  if(['hand','exile','library','commandZone'].includes(zone)&&myCast(c.id)){
   const opts={alt:'freeCast'},views=[{card:c,label:c.card_faces?.[0]?.name}];
   if(prof.modal&&(zone==='hand'||prof.room))views.push({card:{...c,face:1},label:c.card_faces[1].name});
@@ -661,6 +661,13 @@ function cardActions(c,zone,button){
  if(c.onAdventure&&me.exile.includes(c)){const ok=advReady(c);
   button('Cast '+(c.card_faces?.[0]?.name||c.name)+' from exile '+Engine.costOf(c),()=>act(()=>Engine.cast(state,0,c.id,null)),ok);}
  const name=id=>id==='player0'?'You':id==='player1'?'Opponent':(locate(id)?.c.name||'target');
+ // KICKER A AND/OR B: one button for each set of kickers.
+ if(zone==='hand'&&prof.doubleKicker&&!c.abilityProfile&&me.hand.includes(c)&&!prof.x)for(const [K,pr] of Object.entries(prof.doubleKicker.variants)){const v={...c,abilityProfile:pr},ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase);
+  const ts=pr.kind==='spell'&&pr.target?Engine.targets(state,0,v,null,true):[null];
+  for(const t of ts)button('Kicked '+pr.kicker+(t?' → '+name(t):''),()=>act(()=>Engine.cast(state,0,c.id,t,null,{kicks:K})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,t,{kicked:true})));}
+ // BESTOW: cast it as an Aura on a creature for its bestow cost.
+ if(zone==='hand'&&prof.bestow&&prof.kind!=='manual'&&me.hand.includes(c)){const v={...c,type_line:'Enchantment — Aura',abilityProfile:{...prof.bestow.profile,advCost:prof.bestow.cost}},ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase);
+  for(const t of Engine.targets(state,0,v))button('Bestow '+prof.bestow.cost+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{bestow:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,t)));}
  if(zone==='hand'&&prof.overload&&me.hand.includes(c)){const v={...c,abilityProfile:{...prof,target:null,effects:prof.overload.effects,advCost:prof.overload.cost,isOverload:true,overload:null}};
   button('Overload '+prof.overload.cost+' · hits every one you don’t control',()=>act(()=>Engine.cast(state,0,c.id,null,null,{overload:true})),!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase)&&!!Engine.payment(me,Engine.costFor(state,0,v,null)));}
  // PREPARED: cast a copy of the creature's spell.
