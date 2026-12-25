@@ -964,4 +964,47 @@ for(const pay of [true,false]){
  assert.ok(x.field.includes(big),'the exiled creature enters');assert.ok(!big.hiddenAway);
 }
 
+// Imprint: Phyrexian Ingester grows by the exiled creature; Isochron Scepter casts a copy of its instant; Mirror Golem gets protection.
+{
+ const ing=creature('Phyrexian Ingester','{6}{U}',3,3,'Imprint — When Phyrexian Ingester enters, you may exile target nontoken creature.\nPhyrexian Ingester gets +X/+Y, where X is the exiled creature card\'s power and Y is its toughness.','Creature — Phyrexian Beast');
+ assert.notEqual(E.support(ing).kind,'manual');
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<7;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const ogre=put(s,1,creature('Ogre','{3}',4,5)),g=put(s,0,ing,'hand');E.cast(s,0,g.id);
+ for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,ogre.id);else if(s.pending)E.lookDone(s,0,s.pending.ids.filter(id=>id!=='decline').slice(0,1));else both(s);}
+ assert.ok(y.exile.some(c=>c.id===ogre.id));assert.equal(E.pw(g),7);assert.equal(E.tg(g),8);
+}
+{
+ const scepter={name:'Isochron Scepter',type_line:'Artifact',mana_cost:'{2}',oracle_text:'Imprint — When Isochron Scepter enters, you may exile an instant card with mana value 2 or less from your hand.\n{2}, {T}: You may copy the exiled card. If you do, you may cast the copy without paying its mana cost.'};
+ assert.notEqual(E.support(scepter).kind,'manual');
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<6;i++)put(s,0,forest);
+ const shock=put(s,0,{name:'Lava Spike',type_line:'Sorcery',mana_cost:'{R}',oracle_text:'Lava Spike deals 3 damage to target player.'},'hand');
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{R}',oracle_text:'Zap deals 2 damage to target player.'},'hand');
+ const sc=put(s,0,scepter,'hand');E.cast(s,0,sc.id);for(let i=0;i<6&&!s.pending;i++)both(s);
+ assert.deepEqual(s.pending.ids.filter(id=>id!=='decline'),[zap.id],'only the cheap instant can be imprinted');
+ E.lookDone(s,0,[zap.id]);both(s);
+ const i=E.support(sc).abilities.findIndex(a=>a.effects[0]?.t==='castHiddenCopy');E.activate(s,0,sc.id,i);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer')E.cast(s,0,s.pending.card,'player1',null,{offer:true});else if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else both(s);}
+ assert.equal(y.life,18);assert.ok(x.exile.some(c=>c.id===zap.id),'the imprinted card stays exiled');
+}
+{
+ const golem=creature('Mirror Golem','{6}',3,4,'Imprint — When Mirror Golem enters, you may exile target card from a graveyard.\nMirror Golem has protection from each of the exiled card\'s card types.','Artifact Creature — Golem');
+ assert.notEqual(E.support(golem).kind,'manual');
+ const s=table();for(let i=0;i<6;i++)put(s,0,forest);
+ const dead=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'graveyard');
+ const m=put(s,0,golem,'hand');E.cast(s,0,m.id);
+ for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,dead.id);else if(s.pending)E.lookDone(s,0,s.pending.ids.filter(id=>id!=='decline').slice(0,1));else both(s);}
+ const bolt=put(s,1,{name:'Bolt',type_line:'Instant',mana_cost:'{R}',oracle_text:'Bolt deals 3 damage to any target.'},'hand');
+ assert.ok(!E.targets(s,1,bolt).includes(m.id),'protection from instants');
+}
+
+// Semblance Anvil: spells sharing a card type with the imprinted card cost {2} less.
+{
+ const anvil={name:'Semblance Anvil',type_line:'Artifact',mana_cost:'{3}',oracle_text:'Imprint — When Semblance Anvil enters, you may exile a nonland card from your hand.\nSpells you cast that share a card type with the exiled card cost {2} less to cast.'};
+ const s=table();for(let i=0;i<3;i++)put(s,0,forest);
+ const wurm=put(s,0,creature('Wurm','{6}',6,6),'hand'),ogre=put(s,0,creature('Ogre','{3}{G}',3,3),'hand'),zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{3}',oracle_text:'Draw a card.'},'hand');
+ const a=put(s,0,anvil,'hand');E.cast(s,0,a.id);for(let i=0;i<6&&!s.pending;i++)both(s);
+ E.lookDone(s,0,[wurm.id]);both(s);
+ assert.equal(E.costFor(s,0,ogre,null),'{1}{G}');assert.equal(E.costFor(s,0,zap,null),'{3}');
+}
+
 console.log('deck-lab lane keywords ok');
