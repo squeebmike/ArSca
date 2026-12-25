@@ -2733,6 +2733,25 @@ export function createDeckLabServerEngine(){
   // Expensive Taste, Outrageous Robbery (2026-12-24): exiled face down from an opponent's library, playable while exiled.
   {const et=/^(?:Exile the top (two|three|999999) cards of target opponent['’]s library|Target opponent exiles the top (two|three|999999) cards of their library) face down\. You may look at and play those cards for as long as they remain exiled\.( If you cast a spell this way, you may spend mana as though it were mana of any type to cast it\.)?$/i.exec(text);
    if(et){const w=et[1]||et[2],n=w==='999999'?XMARK:num(w);return {target:'opponent',effects:[{t:'borrowTop',scope:'target opponent',n,duration:'indefinite',spellOnly:false,...(et[3]?{anyMana:true}:{})}]};}}
+  // Spells lane batch 11 (2026-12-24): multi-card choices. Portent of Calamity, Stolen Uniform, Grove's Bounty, Feral Encounter,
+  // Ill-Timed Explosion, Graceful Takedown, Esper Origins (Beseech the Mirror is at spell level).
+  // Approximation: Portent exiles one card of each card type (the highest mana value first) and offers the best spell.
+  if(/^Reveal the top (?:X|999999) cards of your library\. For each card type, you may exile a card of that type from among them\. Put the rest into your graveyard\. You may cast a spell from among the exiled cards without paying its mana cost if you exiled four or more cards this way\. Then put the rest of the exiled cards into your hand\.?$/i.test(text))
+   return {target:null,effects:[{t:'portent'}]};
+  if(/^Choose target creature you control and target Equipment\. Gain control of that Equipment until end of turn\. Attach it to the chosen creature\. When you lose control of that Equipment this turn, if it['’]s attached to a creature you control, unattach it\.?$/i.test(text))
+   return {target:['creature-own',effect('Destroy target Equipment.').target],effects:[{t:'stolenUniform'}]};
+  // Approximation: all X counters go on one target creature (a legal way to distribute them).
+  if(/^Distribute (?:X|999999) \+1\/\+1 counters among any number of target creatures you control\.?$/i.test(text))
+   return {target:'creature-own',effects:[{t:'counters',n:XMARK}]};
+  // Approximation: the creature card with the greatest mana value is exiled; the bite at the next combat picks its own creatures.
+  if(/^Look at the top five cards of your library\. You may exile a creature card from among them\. Put the rest on the bottom of your library in a random order\. You may cast the exiled card this turn\. At the beginning of the next combat phase this turn, target creature you control deals damage equal to its power to up to one target creature you don['’]t control\.?$/i.test(text))
+   return {target:null,effects:[{t:'feralEncounter'}]};
+  if(/^Draw two cards\. Then you may discard two cards\. When you do, CARDNAME deals X damage to each creature, where X is the greatest mana value among cards discarded this way\.?$/i.test(text))
+   return {target:null,effects:[{t:'draw',n:2},{t:'illTimed'}]};
+  if(/^Any number of target enchanted creatures you control and up to one other target creature you control each deal damage equal to their power to target creature you don['’]t control\.?$/i.test(text))
+   return {target:['creature-opp','?creature-own'],effects:[{t:'gracefulTakedown'}]};
+  if(/^exile (?:it|CARDNAME), then put it onto the battlefield transformed under its owner['’]s control with a finality counter on it\.?$/i.test(text))
+   return {target:null,effects:[{t:'esperReturn'}]};
   // Spells lane batch 10 (2026-12-24): copy effects. Mirrorform, Fleeting Reflection, Choreographed Sparks, Reenact the Crime, Infinite Diversity.
   if(/^Each nonland permanent you control becomes a copy of target non-Aura permanent\.?$/i.test(text))
    return {target:effect('Destroy target non-Aura permanent.').target,effects:[{t:'becomeCopyAll'}]};
@@ -9393,6 +9412,9 @@ export function createDeckLabServerEngine(){
    // The Eagles Are Coming! (2026-12-24). Approximation: kicked, up to five creatures can be chosen.
    if(extra.kicker&&/^Choose target creature you own\. If CARDNAME was kicked, instead choose any number of target creatures you own\. Return each chosen creature to your hand\. At the beginning of the next upkeep, create a 4\/4 white Bird Soldier creature token with flying for each creature returned to your hand this way\.$/.test(all2))
     return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,target:'creature-own',effects:[{t:'eagles'}],kicked:[{t:'eagles'}],kickedTarget:['creature-own',...Array(4).fill('?creature-own')]};
+   // Beseech the Mirror (2026-12-24): bargain is cast like kicker.
+   if(extra.kicker&&/^Search your library for a card, exile it face down, then shuffle\. If CARDNAME was kicked, you may cast the exiled card without paying its mana cost if that spell['’]s mana value is 4 or less\. Put the exiled card into your hand if it wasn['’]t cast this way\.$/.test(all2))
+    return {kind:'spell',instant:false,kw:kwU,target:null,effects:[{t:'beseech'}],kicked:[{t:'beseech',bargained:true}]};
    // Deadly Cover-Up (2026-12-24). Approximation: the card exiled from the opponent's graveyard is the name with the most copies.
    if(extra.kicker&&/^Destroy all creatures\. If evidence was collected, exile a card from an opponent['’]s graveyard\. Then search its owner['’]s graveyard, hand, and library for any number of cards with that name and exile them\. That player shuffles, then draws a card for each card exiled from their hand this way\.$/.test(all2))
     return {kind:'spell',instant:false,kw:kwU,target:null,effects:[{t:'mass',how:'destroy',ts:['creature']}],kicked:[{t:'mass',how:'destroy',ts:['creature']},{t:'exileNamed',fromOppGrave:true}]};
@@ -10444,6 +10466,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(next===p||s.players[next].eliminated)continue;
    const from=s.players[p].field;
    from.splice(from.indexOf(c),1);s.players[next].field.push(c);
+   if(c.unattachOnLoss===p){if(c.attachedTo&&from.some(f=>f.id===c.attachedTo))delete c.attachedTo;delete c.unattachOnLoss;}// Stolen Uniform (2026-12-24)
    // Zidane, Tantalus Thief: "Whenever an opponent gains control of a permanent from you, …" (2026-12-23)
    for(const {f,h} of hooksOf(s.players[p],'lostControl'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});
    endControlledPermissions(s,c);
@@ -14787,6 +14810,54 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
+   // Spells lane batch 11 (2026-12-24).
+   if(e.t==='portent'){const x=s.players[p],n=Math.max(0,Number(source.xPaid||0)),cards=x.library.splice(0,n);if(!cards.length)continue;
+    log(s,(p?who(s,p)+' reveals ':'You reveal ')+cards.map(c=>c.name).join(', ')+'.');
+    const chosen=[];for(const ty of ['Creature','Planeswalker','Battle','Artifact','Enchantment','Instant','Sorcery','Kindred','Land']){
+     const c=cards.filter(c=>!chosen.includes(c)&&new RegExp('\\b'+ty+'\\b').test(String(c.type_line||'').split(' // ')[0])).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];if(c)chosen.push(c);}
+    x.exile.push(...chosen);placeInGraveyard(s,x,cards.filter(c=>!chosen.includes(c)),true);
+    if(chosen.length)log(s,(p?who(s,p)+' exiles ':'You exile ')+chosen.map(c=>c.name).join(', ')+'.');
+    const rest=[{t:'exileToHand',ids:chosen.map(c=>c.id)},...list.slice(i+1)],spell=chosen.filter(c=>!isLand(c)).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];
+    if(chosen.length>=4&&spell){revealCast(s,p,source,{kind:'portent',card:spell.id},rest,allTargets);return;}
+    apply(s,p,source,rest,allTargets);return;}
+   if(e.t==='exileToHand'){const x=s.players[p],back=x.exile.filter(c=>e.ids.includes(c.id));if(!back.length)continue;x.exile=x.exile.filter(c=>!back.includes(c));x.hand.push(...back);
+    log(s,back.map(c=>c.name).join(', ')+(back.length>1?' are':' is')+' put into '+(p?'their':'your')+' hand.');continue;}
+   if(e.t==='stolenUniform'){const [a,b]=[].concat(allTargets||[]).map(id=>onField(s,id));if(!b)continue;
+    b.controlUntil={player:p,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};b.unattachOnLoss=p;reconcileControl(s);
+    if(a&&s.players[p].field.includes(a)&&s.players[p].field.includes(b)){b.attachedTo=a.id;log(s,b.name+' is attached to '+a.name+'.');}check(s);continue;}
+   if(e.t==='feralEncounter'){const x=s.players[p],cards=x.library.splice(0,5);if(!cards.length)continue;
+    const pick=cards.filter(c=>/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];
+    x.library.push(...shuffled(cards.filter(c=>c!==pick),()=>shuffleRandom(s)));
+    if(pick){x.exile.push(pick);grantExilePlay(s,p,pick,{duration:'turn',spellOnly:true},source);log(s,(p?who(s,p)+' exiles ':'You exile ')+pick.name+'.');}
+    (s.delayedCombat||=[]).push({p,turn:s.turn,source:{id:source.id,name:source.name},text:'A creature you control deals damage equal to its power to a creature you don’t control.',effects:[{t:'feralBite'}]});continue;}
+   if(e.t==='feralBite'){const own=s.players[p].field.filter(isCreature).sort((a,b)=>pw(b)-pw(a))[0];if(!own||pw(own)<=0)continue;
+    const foes=s.players.flatMap((y,j)=>j===p?[]:y.field.filter(c=>isCreature(c)&&!hexproofFrom(c,source)&&!has(c,'shroud')));
+    const kill=foes.filter(c=>tg(c)-(c.damage||0)<=pw(own)).sort((a,b)=>Number(b.cmc||0)+pw(b)-Number(a.cmc||0)-pw(a))[0]||foes.sort((a,b)=>pw(b)-pw(a))[0];
+    if(kill){hit(s,own,kill,pw(own),p);check(s);}continue;}
+   if(e.t==='illTimed'){const x=s.players[p];if(x.hand.length<2)continue;
+    const two=x.hand.slice().sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0)).slice(0,2),n=Math.max(...two.map(c=>Number(c.cmc||0)));
+    const options={yes:[{t:'illTimedDo',ids:two.map(c=>c.id),n}],no:[]};
+    if(s.mode==='bot'&&p===1||p!==0){const dies=j=>s.players[j].field.filter(c=>isCreature(c)&&tg(c)-(c.damage||0)<=n).reduce((v,c)=>v+1+Number(c.cmc||0),0);
+     const foe=s.players.reduce((v,y,j)=>j===p?v:v+dies(j),0);apply(s,p,source,[...(n>0&&foe>dies(p)?options.yes:[]),...list.slice(i+1)],allTargets);return;}
+    const choices=[{id:'yes',label:'Discard '+two.map(c=>c.name).join(' and ')+': '+n+' damage to each creature'},{id:'no',label:'Don’t discard'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='illTimedDo'){const x=s.players[p];if(e.ids.some(id=>!x.hand.some(c=>c.id===id)))continue;doDiscard(s,p,e.ids);
+    for(const y of s.players)for(const c of y.field.slice())if(isCreature(c))hit(s,source,c,e.n,p);check(s);continue;}
+   if(e.t==='gracefulTakedown'){const [foeId,otherId]=[].concat(allTargets||[]),foe=onField(s,foeId);if(!foe)continue;
+    const x=s.players[p],other=onField(s,otherId),enchanted=x.field.filter(c=>isCreature(c)&&s.players.some(y=>y.field.some(a=>a.attachedTo===c.id&&support(a).kind==='aura')));
+    for(const c of [...new Set([...enchanted,...(other&&x.field.includes(other)?[other]:[])])])if(isCreature(c)&&onField(s,foe.id))hit(s,c,foe,pw(c),p);check(s);continue;}
+   if(e.t==='esperReturn'){const ow=s.players[source.owner??p],c=ow.exile.find(z=>z.id===source.id);if(c)esperReturn(s,source.owner??p,c);else(s.esperReturns||=[]).push(source.id);continue;}
+   if(e.t==='beseech'){const x=s.players[p];if(!x.library.length)continue;
+    const val=c=>(isLand(c)?0:10)+Number(c.cmc||0)-(e.bargained&&Number(c.cmc||0)>4?20:0);
+    const options={};for(const c of x.library)if(!Object.values(options).some(o=>x.library.find(d=>d.id===o[0].id)?.name===c.name))options[c.id]=[{t:'beseechPick',id:c.id,bargained:!!e.bargained}];
+    if(s.mode==='bot'&&p===1||p!==0){const best=x.library.slice().sort((a,b)=>val(b)-val(a))[0];apply(s,p,source,[{t:'beseechPick',id:best.id,bargained:!!e.bargained},...list.slice(i+1)],allTargets);return;}
+    const choices=Object.keys(options).map(id=>({id,label:x.library.find(c=>c.id===id).name}));
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose a card',ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='beseechPick'){const x=s.players[p],c=x.library.find(d=>d.id===e.id);if(!c)continue;x.library=shuffled(x.library.filter(d=>d!==c),()=>shuffleRandom(s));x.exile.push(c);
+    log(s,(p?who(s,p)+' exiles a card face down.':'You exile '+c.name+' face down.'));
+    const rest=[{t:'exileToHand',ids:[c.id]},...list.slice(i+1)];
+    if(e.bargained&&!isLand(c)){revealCast(s,p,source,{kind:'beseech',card:c.id,cap:4},rest,allTargets);return;}
+    apply(s,p,source,rest,allTargets);return;}
    // Spells lane batch 10 (2026-12-24).
    if(e.t==='becomeCopyAll'){if(!t||!isOn(s,t))continue;for(const c of s.players[p].field.slice())if(c!==t&&!isLand(c))becomeCopyOf(s,c,t);check(s);continue;}
    if(e.t==='fleetingReflection'){const [a,b]=[].concat(allTargets||[]).map(id=>onField(s,id));if(!a)continue;(a.tempKw||=[]).push('hexproof');untapPermanent(s,a);
@@ -18182,6 +18253,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(untilEnd)c.copyUntilEnd=true;else delete c.copyUntilEnd;
   log(s,old+' becomes a copy of '+pick.name+(untilEnd?' until end of turn':'')+'.');
  }
+ // Esper Origins (2026-12-24): the exiled spell returns transformed with a finality counter.
+ function esperReturn(s,p,c){const ow=s.players[p],k=ow.exile.indexOf(c);if(k<0||!c.card_faces?.[1])return;
+  ow.exile.splice(k,1);c.face=1;c.sick=true;c.tapped=false;c.damage=0;c.counters={finality:1};ow.field.push(c);log(s,c.card_faces[1].name+' enters the battlefield transformed.');entered(s,p,c);}
  function restoreClone(c){if(!c.cloneOriginal)return;const o=c.cloneOriginal;delete c.cloneOriginal;for(const [k,v] of Object.entries(o)){if(v===undefined)delete c[k];else c[k]=v;}}
  function entered(s,p,c,...rest){
   if(isCreature(c)&&Array.isArray(s.attackers)&&!s.attackers.includes(c.id)&&/attack|block|strike|damage/.test(s.phase||'')&&s.players[p]?.field.some(f=>f!==c&&s.attackers.includes(f.id))&&hooksOf(s.players[p],'enterAttacking').length){// (bot 12) Kira Nerys
@@ -18958,6 +19032,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      if(resolved&&prof.hauntKw&&prof.haunt&&owner.graveyard.includes(c))queueRulesTrigger(s,c.owner??p,c,{text:'Haunt',target:'creature',effects:[{t:'hauntExile',card:c.id,graveEntry:c.graveEntry}]});}// Haunt (2026-12-24)
    }
   }
+  if(s.esperReturns?.includes(c.id)){s.esperReturns=s.esperReturns.filter(id=>id!==c.id);if(!s.esperReturns.length)delete s.esperReturns;esperReturn(s,c.owner??p,c);}// Esper Origins (2026-12-24)
   if(item.fromGrave&&prof.graveCastArrival&&s.players[p].field.includes(c))queueRulesTrigger(s,p,c,prof.graveCastArrival);
   check(s);if(s.endTurnPending){delete s.endTurnPending;s.phase='cleanup-priority';}s.priority=s.active;s.passes=0;
  }
@@ -19080,6 +19155,8 @@ s.thatPlayer=dp;if(s.result)break;
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(!x.eliminated)
    for(const {f,h} of hooksOf(x,'eachUpkeepHost'))if(f.attachedTo&&s.players.some(y=>y.field.some(c=>c.id===f.attachedTo&&!c.tapped)))queueRulesTrigger(s,seat,f,h.r);
   // The Eagles Are Coming! (2026-12-24): effects delayed to the next upkeep.
+  if(s.phase==='begin-combat'&&s.delayedCombat?.length){const due=s.delayedCombat.filter(d=>d.turn===s.turn&&d.p===s.active);s.delayedCombat=s.delayedCombat.filter(d=>d.turn>s.turn);// Feral Encounter (2026-12-24)
+   for(const d of due)if(!s.players[d.p].eliminated)queueRulesTrigger(s,d.p,d.source,{text:d.text,effects:d.effects});}
   if(s.phase==='upkeep'&&s.delayedUpkeep?.length){const due=s.delayedUpkeep.filter(d=>d.turn<s.turn);s.delayedUpkeep=s.delayedUpkeep.filter(d=>d.turn>=s.turn);
    for(const d of due)if(!s.players[d.p].eliminated)queueRulesTrigger(s,d.p,d.source,{text:d.text,effects:d.effects});}
   // Command the Stage (2026-12-24).
