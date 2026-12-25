@@ -2242,6 +2242,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const m=/^exile the top card of your library\. For as long as that card remains exiled, you may play it if you control an? ([A-Z][a-z]+)\.$/i.exec(text);
    if(m)return {target:null,effects:[{t:'exileTopPlayIf',n:1,subtype:m[1]}]};}
   {const b21=bot21Effects(text);if(b21)return b21;}// (bot 21)
+  {const b22=bot22Effects(text);if(b22)return b22;}// (bot 22)
   // Blade of the Swarm (2026-12-24): "Put target exiled card with warp on the bottom of its owner's library."
   if(/^Put target exiled card with warp on the bottom of its owner['’]s library\.$/.test(text))return {target:'exile-warp',effects:[{t:'exiledToBottom'}]};
   // Daredevil, Man Without Fear (2026-12-24): "you may exile the top card of your library. If that card is a Hero card, CARDNAME gets
@@ -5446,6 +5447,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(b20Perm(line,hook))return true;// (bot 20)
   if(b19PermanentLine(line,out,hook))return true;// (bot 19)
   if(bot21PermLine(line,out))return true;// (bot 21)
+  if(bot22PermLine(line,out))return true;// (bot 22)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -7465,6 +7467,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }).filter(l=>{
    if(b20Extra(l,extra))return false;// (bot 20)
    if(b19Extra(l,c,extra))return false;// (bot 19)
+   if(bot22Extra(l,extra))return false;// (bot 22)
    if(/^Fathomless descent — \{T\}: Add X mana of any one color, where X is the number of permanent cards in your graveyard\.$/.test(l)){
     extra.variableMana={kind:'grave-permanents'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,effects:[{t:'addCount',n:COUNT,countedChoice:true,countSpec:countSpec('permanent cards in your graveyard')}],target:null});return false;
@@ -9842,6 +9845,144 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const at=s.players[p]?.b21Attacked;if(!at||at.turn!==s.turn)return false;
   return at.seats.some(q=>!s.players[q].eliminated&&s.players[q].field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b21WanderLock')));
  }
+ // ---- (bot 22) helpers: Memory Vessel, Territory Forge, Borg Cube. Each is called from one short tagged line.
+ function bot22Effects(text){
+  const t=String(text);
+  // (bot 22) Memory Vessel: each player exiles the top seven cards, may play them until your next turn, and can't play from hand.
+  if(/^Each player exiles the top seven cards of their library\. Until your next turn, players may play cards they exiled this way, and they can['’]t play cards from their hand\.?$/i.test(t))
+   return {target:null,effects:[{t:'b22Vessel',n:7}]};
+  // (bot 22) Borg Cube: "assimilate a creature card exiled with it. If you can't, exile up to one target creature."
+  if(/^assimilate a creature card exiled with (?:it|CARDNAME)\. If you can['’]t, exile up to one target creature\.?$/i.test(t))
+   return {target:['?creature'],effects:[{t:'b22Assim',slot:0,assimilate:true}]};
+  // (bot 22) Agatha's Soul Cauldron: exile a card from a graveyard; a creature card makes a reflexive +1/+1 counter trigger.
+  if(/^Exile target card from a graveyard\. When a creature card is exiled this way, put a \+1\/\+1 counter on target creature you control\.?$/i.test(t))
+   return {target:'gy-any',effects:[{t:'exileCard',creatureReward:[{t:'b22Reflex',r:{target:'creature-own',effects:[{t:'counters',n:1}],text:'When a creature card is exiled this way, put a +1/+1 counter on target creature you control.'}}]}]};
+  // (bot 22) Coveted Falcon: take back a permanent you own; when it's turned face up, give away permanents and draw for each.
+  if(/^gain control of target permanent you own but don['’]t control\.?$/i.test(t))
+   return {target:'perm-filter:'+JSON.stringify({owned:true,owner:'opp',parts:[{type:'permanent'}]}),effects:[{t:'controlUntilEnd',permanent:true}]};
+  if(/^target opponent gains control of any number of target permanents you control\. Draw a card for each one they gained control of this way\.?$/i.test(t))
+   return {target:null,effects:[{t:'b22Donate',n:0}]};
+  return null;
+ }
+ function bot22PermLine(line,out){
+  // (bot 22) Agatha's Soul Cauldron.
+  if(/^You may spend mana as though it were mana of any color to activate abilities of creatures you control\.$/.test(line)){(out.hooks||=[]).push({on:'b22AnyColorAb'});return true;}
+  if(/^Creatures you control with \+1\/\+1 counters on them have all activated abilities of all creature cards exiled with CARDNAME\.$/.test(line)){(out.hooks||=[]).push({on:'b22Cauldron'});return true;}
+  // (bot 22) Territory Forge: it has the activated abilities (and mana abilities) of the card it exiled.
+  if(/^CARDNAME has all activated abilities of the exiled card\.$/.test(line)){(out.hooks||=[]).push({on:'b22Forge'});return true;}
+  return false;
+ }
+ // (bot 22) Memory Vessel: cards in hand can't be played until the lock's seat starts its next turn.
+ function bot22HandLocked(s,p,c){
+  const x=s.players[p],L=x?.b22NoHand;if(!L)return false;
+  if((s.players[L.seat]?.turnsTaken||0)>=L.n){delete x.b22NoHand;return false;}
+  return x.hand.some(h=>h.id===c.id);
+ }
+ function bot22LandCheck(s,c){
+  const p=s.players.findIndex(x=>x.hand.includes(c));
+  if(p>=0&&bot22HandLocked(s,p,c))throw Error('You can’t play cards from your hand until the Memory Vessel lock ends.');
+ }
+ // (bot 22) Territory Forge: refresh the borrowed abilities each check (the grants list was cleared above).
+ // (bot 22) Agatha's Soul Cauldron: the same borrowing for creatures with +1/+1 counters, from creature cards it exiled.
+ function bot22Forge(s,x){
+  for(const f of x.field)if(f.b22Cols){f.grantCols=(f.grantCols||[]).filter(k=>!f.b22Cols.includes(k));if(!f.grantCols.length)delete f.grantCols;delete f.b22Cols;}
+  const all=s.players.flatMap(y=>y.exile);
+  for(const f of x.field){
+   const L=f.b22Forged;if(!L)continue;
+   const card=L.entry===f.entrySerial&&bot22IsForge(f)&&all.find(c=>c.id===L.id);
+   if(!card){if(L.entry!==f.entrySerial)delete f.b22Forged;continue;}
+   bot22Borrow(f,card);
+  }
+  for(const f of x.field){if(!(support(f).hooks||[]).some(h=>h.on==='b22Cauldron'))continue;
+   const cards=all.filter(c=>c.exiledWithSource&&c.exiledWithSource.id===f.id&&c.exiledWithSource.entry===f.entrySerial&&/\bCreature\b/.test(String(c.card_faces?.[0]?.type_line||c.type_line||'')));
+   if(cards.length)for(const c of x.field)if(isCreature(c)&&c.counters?.['+1/+1']>0)for(const card of cards)bot22Borrow(c,card);
+  }
+ }
+ function bot22Borrow(f,card){
+  const prof=printedSupport(card),abs=prof.abilities||[];
+  if(abs.length)f.walkerGrants=[...(f.walkerGrants||[]),...abs];
+  // Approximation: a borrowed mana ability adds one mana of its colors (multi-mana units read as one).
+  const cols=[...new Set((isLand(card)?prof.colors:prof.mana)||[])].filter(k=>/^[WUBRGC]$/.test(k)&&!(f.grantCols||[]).includes(k));
+  if(cols.length){f.grantCols=[...(f.grantCols||[]),...cols];f.b22Cols=[...(f.b22Cols||[]),...cols];}
+ }
+ // (bot 22) Agatha's Soul Cauldron: colored mana symbols in a creature's activation cost can be paid with any mana.
+ function bot22AnyColor(s,p,c,base){
+  if(!isCreature(c)||!s.players[p]?.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b22AnyColorAb')))return base;
+  return lessGeneric(String(base).replace(/\{[WUBRG](?:\/[WUBRG])?\}/g,'{1}'),0,true);
+ }
+ const bot22IsForge=c=>(support(c).hooks||[]).some(h=>h.on==='b22Forge');
+ function bot22ForgeLink(s,host,t){
+  if(host&&bot22IsForge(host)&&s.players.some(y=>y.exile.some(c=>c.id===t.id)))host.b22Forged={id:t.id,entry:host.entrySerial};
+ }
+ // (bot 22) Memory Vessel: a locked bot plays an exiled land; with only hand lands it holds its land drop for this decision.
+ function bot22BotLand(s,x){
+  if(x.b22Hold){if(x.b22Hold.turn===s.turn)x.extraLand=(x.extraLand||0)+x.b22Hold.n;delete x.b22Hold;}
+  const L=x.b22NoHand;if(!L||(s.players[L.seat]?.turnsTaken||0)>=L.n||landPlaysRemaining(x)<=0)return false;
+  const ex=exileLands(s,1)[0];if(ex){land(s,1,ex.id);return true;}
+  if(x.hand.some(isLand)){const n=landPlaysRemaining(x);x.b22Hold={turn:s.turn,n};x.extraLand=(x.extraLand||0)-n;}
+  return false;
+ }
+ // (bot 22) Leyline of Mutation: an alternative cost for every spell you cast (it rides on the free-cast option).
+ function bot22Extra(l,extra){
+  let m;
+  if(m=/^You may pay ((?:\{[WUBRGC0-9]\})+) rather than pay the mana cost for spells you cast\.$/.exec(l)){extra.freeCastGrant={cost:m[1]};return true;}
+  return false;
+ }
+ function bot22AltCost(s,p,c,opts,printed){
+  if(opts?.alt!=='freeCast')return printed;
+  const src=freeCastSource(s,p,c),cost=src&&s.players[p].field.includes(src)&&support(src).freeCastGrant?.cost;
+  return cost?cost+printed:printed;
+ }
+ // (bot 22) Coveted Falcon: pick permanents one at a time (Done ends); the next opponent gains each, then you draw that many.
+ // Approximation: they are chosen as the trigger resolves, and "target opponent" is the next opponent in turn order.
+ function bot22Donate(s,p,source,rest,target,n,given){
+  const x=s.players[p];let q=p;for(let i=1;i<s.players.length;i++){const k=(p+i)%s.players.length;if(!s.players[k].eliminated){q=k;break;}}
+  const pool=q===p?[]:x.field.filter(c=>!given.includes(c.id));
+  if(pool.length&&!(s.mode==='bot'&&p===1)){
+   const choices=[...pool.map(c=>({id:c.id,label:'Give '+c.name,card:c})),{id:'decline',label:n?'Done':'Give nothing'}];
+   s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Give a permanent to '+who(s,q),ids:choices.map(c=>c.id),choices,
+    choice:{t:'b22DonatePick',n,given,seat:q},source:{id:source.id,name:source.name},rest,target};
+   return true;
+  }
+  if(n>0)apply(s,p,source,[{t:'draw',n}],null);
+  return false;
+ }
+ function bot22Choice(s,p,L,id){
+  if(L.choice.t!=='b22DonatePick')return false;
+  if(id==='decline'){if(L.choice.n>0)apply(s,p,L.source,[{t:'draw',n:L.choice.n}],null);if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return true;}
+  const c=s.players[p].field.find(f=>f.id===id);if(!c||!L.ids.includes(id))throw Error('Choose one option.');
+  c.controlPermanent={player:L.choice.seat,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};reconcileControl(s);log(s,who(s,L.choice.seat)+' gains control of '+c.name+'.');
+  if(bot22Donate(s,p,L.source,L.rest,L.target,L.choice.n+1,[...L.choice.given,id]))return true;
+  if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return true;
+ }
+ // (bot 22) Runtime effects; true when the resolution paused or continued the rest of the list itself.
+ function bot22Apply(s,p,source,e,rest,target){
+  if(e.t==='b22Reflex'){queueRulesTrigger(s,p,onField(s,source.source||source.id)||source,e.r);return false;}
+  if(e.t==='b22Donate')return bot22Donate(s,p,source,rest,target,e.n||0,[]);
+  if(e.t==='b22Vessel'){
+   const me=s.players[p],n=(me.turnsTaken||0)+1;
+   for(const [q,y] of s.players.entries()){if(y.eliminated)continue;
+    const cards=y.library.splice(0,e.n);
+    for(const c of cards){y.exile.push(c);grantExilePlay(s,q,c,{duration:q===p?'nextStart':'nextEnd',spellOnly:false},source);}
+    y.b22NoHand={seat:p,n};
+    log(s,(q===p?'You exile ':who(s,q)+' exiles ')+cards.length+' card'+(cards.length===1?'':'s')+' from the top of '+(q===p?'your':'their')+' library.');
+   }
+   return false;
+  }
+  if(e.t==='b22Assim'){
+   const me=onField(s,source.id),linked=me&&s.players.flatMap(y=>y.exile).find(c=>c.b22ExiledWith?.id===me.id&&c.b22ExiledWith.entry===me.entrySerial&&/\bCreature\b/.test(String(c.card_faces?.[0]?.type_line||c.type_line||'')));
+   if(linked){
+    const y=s.players.find(z=>z.exile.includes(linked));y.exile.splice(y.exile.indexOf(linked),1);delete linked.b22ExiledWith;
+    Object.assign(linked,{tapped:false,sick:true,damage:0,boost:0,assimilated:true,permSubtypes:[...(linked.permSubtypes||[]),'Borg']});
+    s.players[p].field.push(linked);addCounters(s,linked,{'+1/+1':1});log(s,source.name+' assimilates '+linked.name+'.');entered(s,p,linked);
+    return false;
+   }
+   const t=onField(s,[].concat(target||[])[e.slot||0]);
+   if(t&&isCreature(t)){leaveField(s,t,'exile');const ex=s.players.flatMap(y=>y.exile).find(c=>c.id===t.id);if(ex&&me)ex.b22ExiledWith={id:me.id,entry:me.entrySerial};log(s,t.name+' is exiled.');}
+   return false;
+  }
+  return false;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -11358,6 +11499,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const globalLords=s.players.flatMap(x=>x.field.flatMap(c=>(support(c).lords||[]).filter(L=>L.all||L.opponents).map(L=>[c,L])));
   for(const x of s.players){condCheck(x.field,x.graveyard);{const rites=x.field.map(f=>support(f).rite).filter(Boolean),rite=rites.includes(true);for(const c of x.field)c.rite=(rite||rites.includes('tokens')&&!!c.token||rites.some(r=>r.tribe&&subtype(c,r.tribe)))&&isCreature(c);}{const gm=x.field.flatMap(f=>[...(support(f).grantMana||[]),...(f.b13GrantMana&&f.b13GrantEntry===f.entrySerial?f.b13GrantMana:[])/* (bot 13) */].map(g=>({...g,from:f.id}))),am=s.players.flatMap(y=>y.field.filter(f=>f.attachedTo&&support(f).attachedMana));for(const c of x.field){const hit=gm.filter(g=>g.other&&g.from===c.id?false:g.type==='Permanent'?true:g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)),cols=[...new Set([...hit.map(g=>g.col),...am.filter(f=>f.attachedTo===c.id).flatMap(f=>support(f).attachedMana)])],two=hit.find(g=>g.n>1);if(cols.length)c.grantCols=cols;else delete c.grantCols;if(hit.some(g=>g.pain))c.grantPain=true;else delete c.grantPain;if(two&&!manaColorsRaw(c).length)c.grantUnits=Array.from({length:two.n},()=>[two.col]);else delete c.grantUnits;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
    b19GrantNotHand(x);// (bot 19) Mm'menon
+   bot22Forge(s,x);// (bot 22) Territory Forge
    if(s.b16Names)for(const c of x.field)if(isLand(c)&&b16NameSources(s,c,'b16NameManaC').length&&!(c.grantCols||[]).includes('C'))c.grantCols=[...(c.grantCols||[]),'C'];// (bot 16) Petrified Hamlet
    const emblemPower=(x.emblems||[]).reduce((sum,e)=>sum+(e.power||0),0),emblemToughness=(x.emblems||[]).reduce((sum,e)=>sum+(e.toughness||0),0);
    for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[]),...(creature?(x.emblems||[]).flatMap(e=>e.kw||[]):[])];
@@ -11977,6 +12119,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const tax=(s.players[p].commandZone?.some(card=>card.id===c.id)?2*(c.commandCasts||0):0)+(c.exilePermission?.tax&&s.players.some(y=>y.exile.includes(c))&&impulsePlayable(s,c,p)?c.exilePermission.tax:0);// Zero, Lightstall Inquisitor (2026-12-24): exile-play tax
   let printed=(costForBase(s,p,c,target,opts)+(tax?'{'+tax+'}':'')+paidExtra+(bend?'{'+bend+'}':'')+squad+beholdTax+revealTax+(prof.strive?prof.strive.repeat(Math.max(0,count-1)):'')+
    (replicate?replicate.repeat(Math.min(30,Math.max(0,opts?.replicate|0))):'')+(prof.multikicker?prof.multikicker.repeat(Math.min(30,Math.max(0,opts?.x|0))):'')).replaceAll('{X}',prof.x?'{'+Math.max(0,opts?.x|0)+'}':'{X}');
+  printed=bot22AltCost(s,p,c,opts,printed);// (bot 22) Leyline of Mutation
   for(const rule of prof.less||[])if(rule.color&&[].concat(target||[]).some(id=>matchesDiscountTarget(s,p,id,rule)))
    printed=printed.replace('{'+rule.color+'}','');
   const raw=lessGeneric(printed,reduction(s,p,c,target,opts?.kicked,opts?.x||0)+(helper?Math.max(0,pw(helper)):0),tax>0)+(opts?.kicked&&support(c).kicker?support(c).kicker:'')+(opts?.buyback&&support(c).buyback?lessGeneric(support(c).buyback,s.players[p].field.reduce((n,f)=>n+(support(f).buybackLess||0),0)):'')+(entwineAll(support(c),opts?.mode)?support(c).entwine:'')+(support(c).escalate?support(c).escalate.repeat(Math.max(0,modeList(opts?.mode).length-1)):'');const sp=support(c).spree?(opts?.mode!==null&&opts?.mode!==undefined?modeList(opts.mode).map(i=>support(c).modes[i]?.cost||'').join(''):support(c).modes.map(m=>m.cost).sort((a,b)=>a.length-b.length)[0]):'';const amount=sp?lessGeneric(raw+sp,0,true):raw;
@@ -12372,6 +12515,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const x=s.players[p],types=spellTypes(c);
   if(combatSilenced(s))return true;// (bot 4) Yuriko
   if(bot21CastLocked(s,p))return true;// (bot 21) Sandswirl Wanderglyph
+  if(bot22HandLocked(s,p,c))return true;// (bot 22) Memory Vessel
   if(x.silencedTurn===s.turn||x.epicLock)return true;
   if(x.handOnlyLock&&!(s.active===x.handOnlyLock.caster&&s.turn>x.handOnlyLock.turn)&&!x.hand.some(h=>h.id===c.id))return true;
   const reached={all:x.spellTurn===s.turn,noncreature:x.ncTurn===s.turn&&!/\bCreature\b/.test(types),
@@ -14299,6 +14443,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    sacrificeGroup(s,p,[id]);apply(s,p,L.source,[{t:'b19SacMoreMana',n:L.choice.n+1,per:L.choice.per},...L.rest],L.target);return;
   }
   if(String(L.choice.t||'').startsWith('b21')&&bot21Choice(s,p,L,id))return;// (bot 21)
+  if(String(L.choice.t||'').startsWith('b22')&&bot22Choice(s,p,L,id))return;// (bot 22)
   if(L.choice.t==='applyChoice'){apply(s,p,L.source,[...(L.choice.options[id]||[]),...(L.rest||[])],L.target);return;}// Mutinous Massacre (2026-12-24)
   // Fireglass Mentor (2026-12-24).
   if(L.choice.t==='cloakFromHand'){const x=s.players[p],c=x.hand.find(c=>c.id===id);
@@ -16200,6 +16345,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      else{grantExilePlay(s,p,card,{duration:'turn',freeMana:true},src);delete card.hiddenAway;log(s,(p?who(s,p)+' may':'You may')+' play '+card.name+' without paying its mana cost this turn.');}}
     src.hidden=[];continue;}
    if(e.t?.startsWith('b21')||e.b21AtkPower){if(bot21Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 21)
+   if(e.t?.startsWith('b22')){if(bot22Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 22)
    if(e.t==='topSelection'){if(startTopSelection(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='revealDraw'){
     const x=s.players[p],card=x.library.shift();if(card){x.hand.push(card);loseLife(s,x,Number(card.cmc||0));log(s,(p?who(s,p)+' reveals ':'You reveal ')+card.name+' and put it into hand.');}
@@ -18207,6 +18353,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='convergeExile'&&t&&isOn(s,t)){if((t.roomDoors!=null?manaValueOfCost(roomCosts(t)):Number(t.cmc??manaValueOfCost(costOf(t))))<=e.maxMV)leaveField(s,t,'exile');}
    else if(e.t==='exile'&&t&&isOn(s,t)){const host=onField(s,source.id),link=host&&support(host).onLeave?.effects?.some(f=>f.t==='linkedOwnerDread');// (bot 15) Unidentified Hovership links its exile
     leaveField(s,t,'exile');log(s,t.name+' is exiled.');
+    bot22ForgeLink(s,host,t);// (bot 22) Territory Forge
     if(host&&support(host).imprintStats&&s.players.some(y=>y.exile.some(c=>c.id===t.id))){(host.hidden||=[]).push(t.id);if(isCreature(t)||/\bCreature\b/.test(t.type_line||''))host.imprinted={p:Number(t.power)||0,q:Number(t.toughness)||0};}
     if(link){const ex=s.players.flatMap(x=>x.exile).find(c=>c.id===t.id);if(ex)ex.exiledWithSource={id:host.id,entry:host.entrySerial};}}
    else if(e.t==='linkedExile'&&t&&isOn(s,t)){
@@ -19427,7 +19574,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // Real games (bot games and online rules rooms) set rulesOnly: like Arena, a card the engine can't run is not playable
  // and nothing is ever applied by hand.
  function strictRules(s){return !!s.rulesOnly;}
- function unplayable(s,c){return strictRules(s)&&support(c).kind==='manual';}
+ function unplayable(s,c){bot22LandCheck(s,c);// (bot 22) Memory Vessel
+  return strictRules(s)&&support(c).kind==='manual';}
  function pause(s,c,p,zone){s.pending={id:c.id,name:c.name,controller:p,zone,text:String(c.oracle_text??(c.card_faces||[]).map(f=>f.oracle_text).join('\n')??'')};log(s,(p?who(s,p)+'’s ':'Your ')+c.name+': apply its text by hand, then tap Done.');}
  function divisionForResolution(effects,targets){
   const ids=Array.isArray(targets)?targets:[],count=ids.filter(Boolean).length;
@@ -20100,6 +20248,7 @@ s.thatPlayer=dp;if(s.result)break;
   return s.players[p]?.field.some(f=>/^(?:abilities:|typesrc:|artifact-both)/.test(support(f).spendOnly||'')||/^abilities:/.test(support(f).spendAlt?.only||''))?cost+'{abil:'+sourceTypes(c).replace(/[{}]/g,'')+'}':cost;}
  function activationCostRaw(s,p,c,a,paidX=0,target){
   let base=activationCostBase(s,p,c,a,paidX,target);let n=0,floor=false;
+  base=bot22AnyColor(s,p,c,base);// (bot 22) Agatha's Soul Cauldron
   if(s.b16Names&&!isManaAbility(a)){const tax=b16NameSources(s,c,'b16NameTax').reduce((k,f)=>k+support(f).b16NameTax,0);if(tax)base=lessGeneric(base,-tax);}// (bot 16) Skyseer's Chariot
   // Dwarven Mauler / Cloud: "Equip abilities you activate that target CARDNAME cost {2} less" (2026-12-23).
   if(/^Equip\b/.test(a.text||'')&&a.effects?.some(e=>e.t==='attach')){const less=f=>f&&support(f).equipTargetLess||0;
@@ -20867,6 +21016,7 @@ s.thatPlayer=dp;if(s.result)break;
    }
   }
   if(s.active===1&&['main1','main2'].includes(s.phase)&&!s.stack.length){
+   if(bot22BotLand(s,p))return true;// (bot 22) Memory Vessel
    const lands=[...p.hand.filter(isLand),...playableTop.filter(isLand),...exileLands(s,1),...p.graveyard.filter(c=>isLand(c)&&c.layout!=='modal_dfc'&&(p.field.some(f=>has(f,'gy-lands'))||c.gravePlayTurn===s.turn||graveCasting(s,1,c,'mayhem')))],l=lands.find(c=>!support(c).tapped)||lands[0];if(l&&landPlaysRemaining(p)>0){land(s,1,l.id);return true;}
    const mland=p.hand.find(c=>support(c).modal?.kind==='land');if(mland&&landPlaysRemaining(p)>0){land(s,1,mland.id,{face:1});return true;}
    const foretold=p.hand.find(c=>canForetell(s,1,c)&&!payment(p,costFor(s,1,c,null)));
