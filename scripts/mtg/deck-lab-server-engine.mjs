@@ -2572,6 +2572,22 @@ export function createDeckLabServerEngine(){
   // Expensive Taste, Outrageous Robbery (2026-12-24): exiled face down from an opponent's library, playable while exiled.
   {const et=/^(?:Exile the top (two|three|999999) cards of target opponent['’]s library|Target opponent exiles the top (two|three|999999) cards of their library) face down\. You may look at and play those cards for as long as they remain exiled\.( If you cast a spell this way, you may spend mana as though it were mana of any type to cast it\.)?$/i.exec(text);
    if(et){const w=et[1]||et[2],n=w==='999999'?XMARK:num(w);return {target:'opponent',effects:[{t:'borrowTop',scope:'target opponent',n,duration:'indefinite',spellOnly:false,...(et[3]?{anyMana:true}:{})}]};}}
+  // Spells lane batch 9 (2026-12-24): Riddles in the Dark, Intrude on the Mind, Memories Returning, Terminal Velocity, One Last Job.
+  // Piles. Approximation: the caster's split is automatic (as close to even value as possible); the opponent picks the pile you get.
+  if(/^Look at the top four cards of your library and separate them into a face-down pile and a face-up pile\. An opponent chooses one of the piles\. Put that pile into your hand and the other into your graveyard\.?$/i.test(text))
+   return {target:null,effects:[{t:'pileSplit',n:4}]};
+  {const im=/^Reveal the top five cards of your library and separate them into two piles\. An opponent chooses one of those piles\. Put that pile into your hand and the other into your graveyard\. (Create a 0\/0 colorless Thopter artifact creature token with flying), then put a \+1\/\+1 counter on it for each card put into your graveyard this way\.?$/i.exec(text);
+   const tk=im&&effects(im[1]+', then put three +1/+1 counters on it.');
+   if(tk?.effects?.length===2)return {target:null,effects:[{t:'pileSplit',n:5,after:tk.effects}]};}
+  // Memories Returning. Approximation: the opponent always puts the best remaining card on the bottom.
+  if(/^Reveal the top five cards of your library\. Put one of them into your hand\. Then choose an opponent\. They put one on the bottom of your library\. Then you put one into your hand\. Then they put one on the bottom of your library\. Put the other into your hand\.?$/i.test(text))
+   return {target:null,effects:[{t:'memories'}]};
+  // Terminal Velocity. Approximation: the artifact or creature card with the greatest mana value is put onto the battlefield.
+  if(/^You may put an artifact or creature card from your hand onto the battlefield\. That permanent gains haste, ["“]When (?:this permanent|CARDNAME) leaves the battlefield, (?:it|CARDNAME) deals damage equal to its mana value to each creature,["”] and ["“]At the beginning of your end step, sacrifice (?:this permanent|CARDNAME)\.["”]\.?$/i.test(text))
+   return {target:null,effects:[{t:'terminalVelocity'}]};
+  {const ol=/^Return target Aura or Equipment card from your graveyard to the battlefield attached to a creature you control\.?$/i.test(text);
+   const r=ol&&effect('Return target Aura or Equipment card from your graveyard to the battlefield');
+   if(r?.e?.t==='reanimate')return {target:r.target,effects:[{...r.e,attachOwnCreature:true}]};}
   // Spells lane batch 8 (2026-12-24): End-Blaze Epiphany, Close Encounter, Monstrous Emergence, Ancient Vendetta, Clash of Elements,
   // Trial of Agony, Flameshape, Winnowing, Brazen Bluff.
   {const eb=/^(CARDNAME deals (?:X|999999) damage to target creature)\. When that creature dies this turn, exile a number of cards from the top of your library equal to its power, then choose a card exiled this way\. Until the end of your next turn, you may play that card\.?$/.exec(text);
@@ -9793,6 +9809,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const wasGreatest=controller>=0&&isCreature(c)&&s.players[controller].field.filter(isCreature).every(o=>o===c||pw(o)<=pw(c));
   const modular=profile.modular!=null?c.counters?.['+1/+1']||0:0;
   if(c.unearthed)zone='exile';
+  if(c.terminalVelocity&&controller>=0){const n=Number(c.cmc??manaValueOfCost(costOf(c)));delete c.terminalVelocity;queueRulesTrigger(s,controller,{id:c.id,name:c.name},{text:c.name+' leaves the battlefield and deals '+n+' damage to each creature.',effects:[{t:'damage',n,who:'creatures'}]});}// Terminal Velocity (2026-12-24)
   if(zone==='graveyard'&&/\bArtifact\b/.test(sourceTypes(c)))s.artifactsToGrave={turn:s.turn,n:(s.artifactsToGrave?.turn===s.turn?s.artifactsToGrave.n:0)+1};// Anzrag's Rampage (2026-12-24)
   delete c.whileLinks;// (bot 12) Old Fat Spider Can't See Me
   delete c.unearthed;delete c.permBase;delete c.silencedBy;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
@@ -14222,6 +14239,28 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
+   // Spells lane batch 9 (2026-12-24).
+   if(e.t==='pileSplit'){const x=s.players[p],cards=x.library.splice(0,e.n);if(!cards.length)continue;
+    const val=c=>1+Number(c.cmc||0)+(isLand(c)?1:0);const a=[],b=[];let va=0,vb=0;
+    for(const c of cards.slice().sort((q,r)=>val(r)-val(q))){if(va<=vb){a.push(c);va+=val(c);}else{b.push(c);vb+=val(c);}}
+    x.exile.push(...cards);log(s,(p?who(s,p)+' separates ':'You separate ')+'the cards into piles: '+a.map(c=>c.name).join(', ')+' / '+b.map(c=>c.name).join(', ')+'.');
+    const opp=s.players.map((y,j)=>j).find(j=>j!==p&&!s.players[j].eliminated);
+    const options={a:[{t:'pileTake',hand:a.map(c=>c.id),grave:b.map(c=>c.id),after:e.after||null}],b:[{t:'pileTake',hand:b.map(c=>c.id),grave:a.map(c=>c.id),after:e.after||null}]};
+    if(opp==null||opp!==0||s.mode==='bot'&&opp===1){apply(s,p,source,[...options[va<=vb?'a':'b'],...list.slice(i+1)],allTargets);return;}
+    const choices=[{id:'a',label:'Give them: '+a.map(c=>c.name).join(', ')},{id:'b',label:'Give them: '+(b.map(c=>c.name).join(', ')||'nothing')}];
+    s.pending={kind:'look',mode:'effectChoice',controller:opp,caster:p,name:source.name+' · Choose the pile they put into their hand',ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='pileTake'){const x=s.players[p],take=ids=>ids.map(id=>x.exile.find(c=>c.id===id)).filter(Boolean);const h=take(e.hand),g=take(e.grave);
+    x.exile=x.exile.filter(c=>!h.includes(c)&&!g.includes(c));x.hand.push(...h);placeInGraveyard(s,x,g,true);
+    if(h.length)log(s,(p?who(s,p)+' puts ':'You put ')+h.map(c=>c.name).join(', ')+' into '+(p?'their':'your')+' hand.');
+    if(e.after){const [tok]=e.after,before=new Set(x.field.map(c=>c.id));apply(s,p,source,[tok],null);const made=x.field.filter(c=>!before.has(c.id)&&c.token);if(g.length)for(const c of made)addCounters(s,c,{'+1/+1':g.length});check(s);}
+    continue;}
+   if(e.t==='memories'){const x=s.players[p],cards=x.library.splice(0,5);if(!cards.length)continue;log(s,(p?who(s,p)+' reveals ':'You reveal ')+cards.map(c=>c.name).join(', ')+'.');
+    const ranked=cards.slice().sort((a,b)=>(Number(b.cmc||0)+(isLand(b)?1:0))-(Number(a.cmc||0)+(isLand(a)?1:0)));
+    const hand=ranked.filter((c,k)=>k%2===0),bottom=ranked.filter((c,k)=>k%2===1);x.hand.push(...hand);x.library.push(...bottom);
+    log(s,(p?who(s,p)+' puts ':'You put ')+hand.map(c=>c.name).join(', ')+' into '+(p?'their':'your')+' hand.');continue;}
+   if(e.t==='terminalVelocity'){const x=s.players[p],c=x.hand.filter(h=>/\b(?:Artifact|Creature)\b/.test(String(h.type_line||'').split(' // ')[0])&&support(h).kind!=='aura').sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];
+    if(!c)continue;x.hand=x.hand.filter(h=>h!==c);c.tapped=false;c.sick=isCreature(c);(c.tempKw||=[]).push('haste');c.terminalVelocity=true;c.sacAtEnd=s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0);
+    x.field.push(c);log(s,c.name+' is put onto the battlefield.');entered(s,p,c);continue;}
    // Spells lane batch 8 (2026-12-24).
    if(e.t==='clashElements'){if(!t||!isOn(s,t))continue;const owner=t.owner??s.players.findIndex(x=>x.field.includes(t));
     const options={top:[{t:'clashElementsResolve',where:'top',caster:p,owner}],bottom:[{t:'clashElementsResolve',where:'bottom',caster:p,owner}]};
@@ -15920,7 +15959,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
        source:{id:source.id,name:source.name},choice:{t:'reanimateAura',card:g.c.id,effect:e},rest:list.slice(i+1),target:allTargets};
       return;
      }
-    }else{const twins=e.sameName?g.x.graveyard.filter(o=>o!==g.c&&o.name===g.c.name):[];reanimateCard(s,controller,g,e);for(const o of twins)if(g.x.graveyard.includes(o))reanimateCard(s,controller,{x:g.x,c:o},e);/* (bot 5) Rat King */if(e.attachSelf){const live=onField(s,g.c.id),host=onField(s,source.id);if(live&&host&&isCreature(host)){live.attachedTo=host.id;log(s,live.name+' is attached to '+host.name+'.');}}}
+    }else{const twins=e.sameName?g.x.graveyard.filter(o=>o!==g.c&&o.name===g.c.name):[];reanimateCard(s,controller,g,e,e.attachOwnCreature&&/\bEquipment\b/.test(g.c.type_line||'')?s.players[controller].field.filter(isCreature).sort((a,b)=>pw(b)-pw(a))[0]?.id:undefined);/* One Last Job (2026-12-24) */for(const o of twins)if(g.x.graveyard.includes(o))reanimateCard(s,controller,{x:g.x,c:o},e);/* (bot 5) Rat King */if(e.attachSelf){const live=onField(s,g.c.id),host=onField(s,source.id);if(live&&host&&isCreature(host)){live.attachedTo=host.id;log(s,live.name+' is attached to '+host.name+'.');}}}
     continue;
    }
    if(e.t==='exileGy'){if(tp!==null){const x=s.players[tp];x.exile.push(...removeFromGraveyard(s,x));log(s,(tp?who(s,tp)+'’s':'Your')+' graveyard is exiled.');}continue;}

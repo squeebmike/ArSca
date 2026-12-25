@@ -7305,4 +7305,40 @@ for(const n of [4,8]){
  assert.ok(E.targets(s,0,kill).includes(hx.id));
  E.cast(s,0,kill.id,wd.id);while(s.stack.length)both(s);assert.ok(!y.field.includes(wd));
 }
+// Spells lane batch 9 (2026-12-24).
+// Two piles; the opponent picks the one you put into your hand (Riddles in the Dark).
+{
+ const s=table(),x=s.players[0];x.library=[];const cs=[4,1,1,1].map((n,i)=>put(s,0,{...creature('C'+i,'{'+n+'}',1,1),cmc:n},'library'));
+ const rd=put(s,0,{name:'Riddles in the Dark',type_line:'Instant',mana_cost:'{0}',oracle_text:'Look at the top four cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of the piles. Put that pile into your hand and the other into your graveyard.'},'hand');
+ auto(rd);E.cast(s,0,rd.id);both(s);
+ assert.equal(cs.filter(c=>x.hand.includes(c)).length+cs.filter(c=>x.graveyard.includes(c)).length,4);assert.ok(cs.filter(c=>x.hand.includes(c)).length>=1);
+}
+// The Thopter gets a counter per card put into the graveyard (Intrude on the Mind).
+{
+ const s=table(),x=s.players[0];x.library=[];for(let i=0;i<5;i++)put(s,0,{...creature('C'+i,'{1}',1,1),cmc:1},'library');
+ const im=put(s,0,{name:'Intrude on the Mind',type_line:'Instant',mana_cost:'{0}',oracle_text:'Reveal the top five cards of your library and separate them into two piles. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard. Create a 0/0 colorless Thopter artifact creature token with flying, then put a +1/+1 counter on it for each card put into your graveyard this way.'},'hand');
+ auto(im);E.cast(s,0,im.id);both(s);
+ const th=x.field.find(c=>/Thopter/.test(c.name));assert.ok(th);assert.equal(E.pw(th),x.graveyard.filter(c=>/^C\d/.test(c.name)).length);assert.ok(E.pw(th)>0);
+}
+// Three cards to hand, two to the bottom (Memories Returning).
+{
+ const s=table(),x=s.players[0];x.library=[];const cs=[1,2,3,4,5].map(n=>put(s,0,{...creature('M'+n,'{'+n+'}',1,1),cmc:n},'library'));
+ const mr=put(s,0,{name:'Memories Returning',type_line:'Sorcery',mana_cost:'{0}',keywords:['Flashback'],oracle_text:'Reveal the top five cards of your library. Put one of them into your hand. Then choose an opponent. They put one on the bottom of your library. Then you put one into your hand. Then they put one on the bottom of your library. Put the other into your hand.\nFlashback {7}{U}{U}'},'hand');
+ auto(mr);E.cast(s,0,mr.id);both(s);assert.equal(cs.filter(c=>x.hand.includes(c)).length,3);assert.equal(x.library.length,2);
+}
+// A hasty permanent that is sacrificed at the end step and damages each creature (Terminal Velocity).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const big=put(s,0,{...creature('Bomb','{3}',5,5),cmc:3},'hand');const foe=put(s,1,creature('Foe','{2}',2,2));
+ const tv=put(s,0,{name:'Terminal Velocity',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'You may put an artifact or creature card from your hand onto the battlefield. That permanent gains haste, "When this permanent leaves the battlefield, it deals damage equal to its mana value to each creature," and "At the beginning of your end step, sacrifice this permanent."'},'hand');
+ auto(tv);E.cast(s,0,tv.id);both(s);assert.ok(x.field.includes(big)&&E.has(big,'haste'));
+ toEndStep(s);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.graveyard.includes(big));assert.ok(!y.field.includes(foe));
+}
+// An Equipment card returns attached to a creature you control (One Last Job).
+{
+ const s=table(),x=s.players[0];const b=put(s,0,creature('Bear','{1}{G}',2,2));const eq=put(s,0,{name:'Blade',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +2/+0.\nEquip {2}'},'graveyard');
+ const ol=put(s,0,{name:'One Last Job',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Spree (Choose one or more additional costs.)\n+ {0} — Return target creature card from your graveyard to the battlefield.\n+ {0} — Return target Mount or Vehicle card from your graveyard to the battlefield.\n+ {0} — Return target Aura or Equipment card from your graveyard to the battlefield attached to a creature you control.'},'hand');
+ auto(ol);E.cast(s,0,ol.id,eq.id,null,{mode:[2]});both(s);
+ assert.ok(x.field.includes(eq));assert.equal(eq.attachedTo,b.id);assert.equal(E.pw(b),4);
+}
 console.log('deck-lab standard batch ok');
