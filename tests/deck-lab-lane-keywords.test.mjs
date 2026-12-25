@@ -868,4 +868,30 @@ for(const pay of [true,false]){
  assert.equal(E.pw(f),2,'the pair ends when the partner leaves');
 }
 
+// Kicker "… instead": the kicked spell does the new action in place of the first.
+{
+ const vortex={name:'Rona\'s Vortex',type_line:'Instant',mana_cost:'{U}',oracle_text:'Kicker {2}{B} (You may pay an additional {2}{B} as you cast this spell.)\nReturn target creature or planeswalker you don\'t control to its owner\'s hand. If this spell was kicked, put that permanent on the bottom of its owner\'s library instead.',keywords:['Kicker']};
+ const unity={name:'Dauntless Unity',type_line:'Instant',mana_cost:'{W}',oracle_text:'Kicker {1}{W}\nCreatures you control get +1/+1 until end of turn. If this spell was kicked, those creatures get +2/+1 until end of turn instead.',keywords:['Kicker']};
+ const migr={name:'Saproling Migration',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:'Kicker {4}\nCreate two 1/1 green Saproling creature tokens. If this spell was kicked, create four of those tokens instead.',keywords:['Kicker']};
+ for(const c of [vortex,unity,migr])auto(c);
+ const s=table(),x=s.players[0],y=s.players[1];s.phase='main1';s.active=0;s.priority=0;
+ for(let i=0;i<12;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ for(let i=0;i<4;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ for(let i=0;i<4;i++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});
+ for(let i=0;i<2;i++)put(s,0,forest);
+ const ogre=put(s,1,creature('Ogre','{3}',3,3));
+ E.cast(s,0,put(s,0,vortex,'hand').id,ogre.id,null,{kicked:true});both(s);
+ assert.equal(y.library[y.library.length-1]?.id,ogre.id,'kicked: bottom of the library');assert.ok(!y.hand.some(c=>c.id===ogre.id));
+ const bear=put(s,0,creature('Bear','{2}',2,2));
+ E.cast(s,0,put(s,0,unity,'hand').id,null,null,{kicked:true});both(s);assert.equal(E.pw(bear),4);assert.equal(E.tg(bear),3);
+ const before=x.field.filter(c=>c.name.includes('Saproling')).length;
+ E.cast(s,0,put(s,0,migr,'hand').id,null,null,{kicked:true});both(s);
+ assert.equal(x.field.filter(c=>c.name.includes('Saproling')).length-before,4);
+}
+// Companion: the deck-building line has no in-game rule, so the rest of the card plays.
+{
+ const lutri={...creature('Lutri, the Spellchaser','{1}{U/R}{U/R}',3,2,'Companion — Each nonland card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} any time you could cast a sorcery.)\nFlash\nWhen Lutri enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy.','Legendary Creature — Elemental Otter'),keywords:['Companion','Flash']};
+ assert.notEqual(E.support(lutri).kind,'manual');
+}
+
 console.log('deck-lab lane keywords ok');
