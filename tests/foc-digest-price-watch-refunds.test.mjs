@@ -7,7 +7,7 @@ import vm from 'node:vm';
 // the copy back); (4) a weekly check of our live eBay prices vs other
 // sellers -- flag only.
 const svcMod = await import('../scripts/foc-preorders.mjs');
-const { priceWatchFlag, focDigestEmail, pullListNeeds, coverMarketQuery, summarizeCoverMarket, isPullListCover, coverMarketListings } = svcMod;
+const { priceWatchFlag, priceWatchSuggest, focDigestEmail, pullListNeeds, coverMarketQuery, summarizeCoverMarket, isPullListCover, coverMarketListings } = svcMod;
 const worker = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
 const dash = fs.readFileSync('scripts/foc-dashboard.js', 'utf8');
 const app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
@@ -28,7 +28,7 @@ assert.equal(priceWatchFlag(0, { median:10, count:5 }).flag, '');
   ];
   env.LBA_KV.m.set('foc-price-watch:S', JSON.stringify({ items:{ gone:{ rowId:'gone', flag:'under', checkedAt:'2026-10-01' }, r2:{ rowId:'r2', checkedAt:'2026-10-20T00:00:00Z' } } }));
   const c = {
-    coverMarketQuery, summarizeCoverMarket, priceWatchFlag, isPullListCover, coverMarketListings, fetchEbayItemGroup:async () => ({ listings:[] }),
+    coverMarketQuery, summarizeCoverMarket, priceWatchFlag, priceWatchSuggest, isPullListCover, coverMarketListings, fetchEbayItemGroup:async () => ({ listings:[] }),
     supabaseAdminFetch:async (e, path) => {
       if (path.startsWith('comic_skus?')) return { data:[{ id:'11111111-1111-4111-8111-111111111111', title:'Robin Hood #1', variant_label:'Cvr B David Nakayama', cover_artist:'David Nakayama', family_id:'F1' }, { id:'22222222-2222-4222-8222-222222222222', title:'DNX #4', variant_label:'Cover A', family_id:'F2' }] };
       if (path.startsWith('comic_title_families?')) return { data:[{ id:'F1', title:'Robin Hood #1', series_name:'Robin Hood', issue_number:'1' }, { id:'F2', title:'DNX #4', series_name:'DNX', issue_number:'4' }] };
@@ -36,7 +36,7 @@ assert.equal(priceWatchFlag(0, { median:10, count:5 }).flag, '');
     },
     fetchEbayActiveListings:async (e, q) => { searched.push(q); return { listings:q.includes('Nakayama') ? [9.99, 10.5, 11].map((p, i) => ({ itemId:'v1|9' + i + '|0', title:'Robin Hood #1 Cover B Nakayama', price:p })).concat([{ itemId:'v1|111|0', title:'Robin Hood #1 Cover B Nakayama', price:4.99 }]) : [] }; },
   };
-  vm.runInNewContext(worker.match(/const FOC_PRICE_WATCH_KV = [^\n]+/)[0] + '\n' + worker.match(/const FOC_PRICE_WATCH_PER_RUN = \d+;/)[0] + '\n' + grab(worker, 'loadFocPriceWatch') + grab(worker, 'runFocPriceWatchForStore') + 'this.run=runFocPriceWatchForStore;', c);
+  vm.runInNewContext(worker.match(/const FOC_PRICE_WATCH_KV = [^\n]+/)[0] + '\n' + worker.match(/const FOC_PRICE_WATCH_PER_RUN = \d+;/)[0] + '\n' + worker.match(/const FOC_PRICE_WATCH_VERSION = \d+;/)[0] + '\n' + grab(worker, 'loadFocPriceWatch') + grab(worker, 'runFocPriceWatchForStore') + 'this.run=runFocPriceWatchForStore;', c);
   const out = await c.run(env, 'S', rows, { limit:1, now:'2026-10-21T12:00:00Z' });
   assert.deepEqual({ ...out }, { checked:1, live:2, flagged:1 });
   assert.deepEqual(searched, ['Robin Hood #1 Nakayama', 'Robin Hood #1'], 'a few per run, oldest-checked first (a variant also searched by issue, for multi-cover listings)');
@@ -66,7 +66,7 @@ assert.doesNotMatch(grab(worker, 'runFocPriceWatchForStore'), /ReviseFixedPriceI
     pullShort:[{ title:'DNX #5', coverLabel:'Cover A', subscribers:3, store:2, ebay:1, short:2 }], needPrice:['Robin Hood #2 · 1:25'], noArt:['Robin Hood #2 · Cvr C'],
     notOnEbay:7, queued:5, queue:{ waiting:5, next:'2026-10-30' }, activity:['Auto-listed on eBay: DNX #4'], priceFlags:[{ name:'Robin Hood #1 Cvr B', ours:4.99, median:10.5, count:3, flag:'under' }] });
   assert.equal(mail.subject, 'Lunar FOC 2026-10-26 (in 3 days): 2 things to do · 1 price flag');
-  for (const line of ['Lunar FOC 2026-10-26 -- in 3 days.', 'PULL LISTS SHORT (1) -- order more before FOC:', '- DNX #5 Cover A: 3 on pull list, ordering 2 (1 sold on eBay) -> 2 short', 'NEEDS YOUR PRICE (1):', '- Robin Hood #2 · 1:25', 'NO COVER ART YET (1)', 'eBay: 7 ordered covers not listed yet, 5 of them queued to list themselves.', 'Auto-list queue: 5 waiting, next on 2026-10-30.', 'SINCE THE LAST EMAIL:', '- Auto-listed on eBay: DNX #4', '- Robin Hood #1 Cvr B: ours $4.99, others ~$10.50 (3) -- under market'])
+  for (const line of ['Lunar FOC 2026-10-26 -- in 3 days.', 'PULL LISTS SHORT (1) -- order more before FOC:', '- DNX #5 Cover A: 3 on pull list, ordering 2 (1 sold on eBay) -> 2 short', 'NEEDS YOUR PRICE (1):', '- Robin Hood #2 · 1:25', 'NO COVER ART YET (1)', 'eBay: 7 ordered covers not listed yet, 5 of them queued to list themselves.', 'Auto-list queue: 5 waiting, next on 2026-10-30.', 'SINCE THE LAST EMAIL:', '- Auto-listed on eBay: DNX #4', '- Robin Hood #1 Cvr B', '    yours $4.99 | others typically $10.50 (3 listings)', '    -> RAISE to about $10.99', 'Nothing was changed. To change one: Dashboard -> Inventory -> SYNC PRICES -> PRESALE PRICE WATCH'])
     assert.ok(mail.body.includes(line), line);
   assert.match(focDigestEmail({ cycle:{ foc_date:'2026-10-26' }, today:'2026-10-26' }).subject, /^PRH FOC 2026-10-26 \(today\): ready$/);
 }
@@ -88,7 +88,7 @@ assert.doesNotMatch(grab(worker, 'runFocPriceWatchForStore'), /ReviseFixedPriceI
       return { data:[] };
     },
   };
-  vm.runInNewContext([worker.match(/const FOC_ACTIVITY_KV = [^\n]+/)[0], worker.match(/const FOC_PRICE_WATCH_KV = [^\n]+/)[0], 'async function loadFocAutoList(){return {email:"hintline@themanapocket.com",items:[{skuIds:["' + B + '"],eligibleDate:"2026-10-30"}]};}', grab(worker, 'loadFocPriceWatch'), grab(worker, 'buildFocDigest'), 'this.b=buildFocDigest;'].join('\n'), c);
+  vm.runInNewContext([worker.match(/const FOC_ACTIVITY_KV = [^\n]+/)[0], worker.match(/const FOC_PRICE_WATCH_KV = [^\n]+/)[0], worker.match(/const FOC_PRICE_WATCH_VERSION = \d+;/)[0], 'async function loadFocAutoList(){return {email:"hintline@themanapocket.com",items:[{skuIds:["' + B + '"],eligibleDate:"2026-10-30"}]};}', grab(worker, 'loadFocPriceWatch'), grab(worker, 'buildFocDigest'), 'this.b=buildFocDigest;'].join('\n'), c);
   const mail = await c.b(env, { id:'cy', store_id:'S', foc_date:'2026-10-26', distributor:'Lunar' }, '2026-10-23');
   assert.match(mail.body, /- DNX #5 Cover A: 2 on pull list, ordering 2 \(1 sold on eBay\) -> 1 short/);
   assert.match(mail.body, /NEEDS YOUR PRICE \(1\):\n- DNX #5 · 1:25 Ratio/);
@@ -159,6 +159,39 @@ assert.match(worker, /return \{ ok: true, checked: orders\.length, matched: matc
 assert.match(app, /const refunds = Array\.isArray\(data\.refunds\) \? data\.refunds : \[\];/);
 assert.match(app, /partly refunded \$' \+ refundedAmt\.toFixed\(2\)/);
 assert.match(app, /Refunded in full without the book coming back: taken out of sales, and its cost counts as a loss\./);
+// Store, 2026-12-25: the flags show up in SYNC PRICES with the suggested price and an APPLY TO EBAY button.
+{
+  const c = { esc:s => String(s ?? '').replace(/</g, '&lt;'), focEbaySearchUrl:q => 'https://ebay/s?' + q };
+  vm.runInNewContext(grab(dash, 'presalePriceWatchHtml') + 'this.h=presalePriceWatchHtml;', c);
+  const h = c.h({ live:40, checked:12, items:[{ rowId:'r1', skuId:'S1', name:'Robin Hood #1 Blind Bag', ours:22.22, median:4.98, low:3.99, high:9.99, count:15, flag:'over', suggest:4.99, listingId:'111', query:'ROBIN HOOD #1 blind bag' }, { rowId:'r2', skuId:'S2', name:'OK one', flag:'' }] });
+  assert.match(h, /PRESALE PRICE WATCH \(1\)/);
+  assert.match(h, /value="4\.99"/);
+  assert.match(h, /applyPresalePriceWatch\('S1','ppw-r1',this\)">APPLY TO EBAY/);
+  assert.match(h, /LOWER/);
+  assert.doesNotMatch(h, /OK one/);
+  assert.match(fs.readFileSync('dashboard.html', 'utf8'), /onclick="runPresalePriceWatchReview\(\)"/);
+  assert.match(dash, /api\('\/foc\/admin\/ebay-presale-edit'[^;]*price:price/);
+}
+// Store, 2026-12-25: is it comparing the correct cover? Blind bags, blank sketches and lettered covers
+// only match the same kind of cover; graded, signed and lot listings never count.
+{
+  const q = coverMarketQuery({ series:'ROBIN HOOD (2026)', issue:'1', label:'Blind Bag', variant:true });
+  assert.equal(q.q, 'ROBIN HOOD #1 blind bag');
+  const { coverTitleMatches } = svcMod;
+  assert.equal(coverTitleMatches('Robin Hood #1 2026 Cover A', q), false);
+  assert.equal(coverTitleMatches('Robin Hood #1 Mystery Blind Bag Variant', q), true);
+  assert.equal(coverTitleMatches('Robin Hood #1 Blind Bag CGC 9.8', q), false);
+  const sk = coverMarketQuery({ series:'Hellraiser: Hellbound Hearts', issue:'1', label:'D Blank Sketch Variant', variant:true });
+  assert.equal(coverTitleMatches('Hellraiser Hellbound Hearts #1 Blank Sketch Variant', sk), true);
+  assert.equal(coverTitleMatches('Hellraiser Hellbound Hearts #1 Blank Sketch with original art', sk), false);
+  const g = coverMarketQuery({ series:'ABSOLUTE BATMAN', issue:'26', label:'Cvr G DC Worlds Collide Card Stock', variant:true });
+  assert.equal(coverTitleMatches('Absolute Batman #26 Cover G Worlds Collide', g), true);
+  assert.equal(coverTitleMatches('Absolute Batman #26 Cover A Dragotta', g), false);
+  const plain = coverMarketQuery({ series:'DNX', issue:'4', label:'Cvr A Main', variant:false });
+  assert.equal(coverTitleMatches('DNX #4 Cover A', plain), true);
+  assert.equal(coverTitleMatches('DNX #4 Virgin Variant', plain), false, 'a plain cover is not a virgin');
+  assert.equal(priceWatchSuggest(4.98), 4.99);assert.equal(priceWatchSuggest(97.48), 96.99);
+}
 console.log('FOC email, price watch and eBay refund checks passed');
 
 // Store ask: "the comics I list individually default to 8 oz shipping."
