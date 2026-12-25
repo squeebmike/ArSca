@@ -7596,4 +7596,94 @@ for(const n of [4,8]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[atk.id]);for(let k=0;k<4&&s.stack.length;k++)both(s);
  assert.equal(E.pw(atk),3);assert.equal(E.tg(atk),5);
 }
+// Creatures lane batch 10 (2026-12-25)
+// Nyota Uhura draws when an opponent casts a spell with mana value equal to the chosen number.
+{
+ const s=table(),x=s.players[0];
+ put(s,1,{...creature('Shown Two','{2}',2,2),cmc:2});
+ const ny=put(s,0,creature('Nyota Uhura, Communications','{3}',2,4,'Hailing Frequencies — As Nyota Uhura enters, choose a number between 0 and 10.\nOpen a Channel — Whenever an opponent casts a spell with mana value equal to the chosen number, you draw a card.','Legendary Creature — Human Officer'),'hand');
+ for(let i=0;i<3;i++)put(s,0,forest);auto(ny);E.cast(s,0,ny.id);while(s.stack.length)both(s);assert.equal(ny.b10Number,2);
+ put(s,1,forest);put(s,1,forest);const sp=put(s,1,{name:'Two Drop',type_line:'Instant',mana_cost:'{2}',cmc:2,oracle_text:'You gain 1 life.'},'hand');
+ const hand=x.hand.length;s.priority=1;E.cast(s,1,sp.id);for(let k=0;k<6&&s.stack.length;k++)both(s);assert.equal(x.hand.length,hand+1);
+}
+// Superior Foes: each new card exiled with it replaces the previous one's permission.
+{
+ const s=table(),x=s.players[0];
+ const sf=put(s,0,creature('Superior Foes of Spider-Man','{3}',3,3,'Trample\nWhenever you cast a spell with mana value 4 or greater, you may exile the top card of your library. If you do, you may play that card until you exile another card with this creature.','Creature — Human Rogue Villain'));auto(sf);
+ for(let i=0;i<8;i++)put(s,0,forest);const cast4=()=>{const sp=put(s,0,{name:'Big Spell',type_line:'Sorcery',mana_cost:'{4}',cmc:4,oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id);
+  for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes('yes')?['yes']:[s.pending.ids?.[0]].filter(Boolean));else both(s);}};
+ cast4();const first=x.exile.at(-1);assert.ok(first.exilePermission);
+ cast4();const second=x.exile.at(-1);assert.notEqual(first,second);assert.ok(second.exilePermission);assert.ok(!first.exilePermission);
+}
+// Possibility Technician: the exiled card is playable only while you control a Kavu.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const pt=put(s,0,creature('Possibility Technician','{3}',3,3,'Whenever this creature or another Kavu you control enters, exile the top card of your library. For as long as that card remains exiled, you may play it if you control a Kavu.','Creature — Kavu Artificer'),'hand');
+ auto(pt);E.cast(s,0,pt.id);while(s.stack.length)both(s);const ex=x.exile.at(-1);assert.equal(ex.exilePermission?.needSubtype,'Kavu');
+}
+// Raphael: cards exiled by Alliance; on attack one of them may be played this turn.
+{
+ const s=table(),x=s.players[0];
+ const ra=put(s,0,creature('Raphael, Most Attitude','{4}',4,3,'Menace\nAlliance — Whenever another creature you control enters, you may exile the top card of your library.\nWhenever Raphael attacks, until end of turn, you may play a card exiled with Raphael.','Legendary Creature — Mutant Ninja Turtle'));auto(ra);
+ const pal=put(s,0,creature('Pal','{0}',1,1),'hand');E.cast(s,0,pal.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes('yes')?['yes']:[s.pending.ids?.[0]].filter(Boolean));else both(s);}
+ const ex=x.exile.at(-1);assert.ok(ex.exiledWithLink);assert.ok(!ex.exilePermission);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[ra.id]);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.equal(ex.exilePermission?.turn,s.turn);
+}
+// Arachne: the chosen type (from the opponent's hand) costs {1} more for everyone.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const sor=[0,1].map(i=>put(s,1,{name:'Sorc '+i,type_line:'Sorcery',mana_cost:'{1}',cmc:1,oracle_text:'You gain 1 life.'},'hand'));
+ const ar=put(s,0,creature('Arachne, Psionic Weaver','{3}',3,3,'As Arachne enters, look at an opponent\'s hand, then choose a card type other than creature.\nSpells of the chosen type cost {1} more to cast.','Legendary Creature — Spider Human Hero'),'hand');
+ auto(ar);E.cast(s,0,ar.id);while(s.stack.length)both(s);assert.equal(ar.chosenCardType,'sorcery');
+ const mine=put(s,0,{name:'My Sorc',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'You gain 1 life.'},'hand');
+ assert.throws(()=>E.cast(s,0,mine.id));
+ const ok=put(s,0,{name:'My Inst',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,ok.id);while(s.stack.length)both(s);assert.ok(x.graveyard.includes(ok));
+}
+// Captain Kirk: one mode normally; every mode when your hand is empty.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const kirk=put(s,0,creature('Captain James T. Kirk','{3}',2,2,'Whenever Captain Kirk enters or attacks, choose one. If you have no cards in hand, choose one or more instead.\n• Discard a card, then draw a card.\n• Create a 1/1 red Officer creature token.\n• Creatures you control get +1/+0 until end of turn.','Legendary Creature — Human Officer'),'hand');
+ auto(kirk);x.hand=x.hand.filter(c=>c===kirk);E.cast(s,0,kirk.id);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+assert.ok(x.field.some(c=>/Officer/.test(c.name)));assert.equal(x.hand.length,1);assert.equal(E.pw(kirk),3);
+ kirk.sick=false;while(s.phase!=='attack')both(s);E.attack(s,0,[kirk.id]);let asked=false;
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){asked=true;E.lookDone(s,0,['1']);}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(asked);assert.equal(x.field.filter(c=>/Officer/.test(c.name)).length,2);
+}
+// Hylda: tapping an opponent's creature lets you pay {1}, then choose a mode.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);
+ const hy=put(s,0,creature('Hylda of the Icy Crown','{4}',3,4,'Whenever you tap an untapped creature an opponent controls, you may pay {1}. When you do, choose one —\n• Create a 4/4 white and blue Elemental creature token.\n• Put a +1/+1 counter on each creature you control.\n• Scry 2, then draw a card.','Legendary Creature — Human Warlock'));auto(hy);
+ const foe=put(s,1,creature('Foe','{2}',2,2));
+ const tap=put(s,0,{name:'Freeze',type_line:'Instant',mana_cost:'{0}',oracle_text:'Tap target creature.'},'hand');E.cast(s,0,tap.id,foe.id);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'&&s.pending.choices?.some(c=>/Elemental/.test(c.label)))E.lookDone(s,0,['0']);else if(s.pending)E.lookDone(s,0,s.pending.ids?.includes('yes')?['yes']:[s.pending.ids?.[0]].filter(Boolean));else both(s);}
+ assert.ok(foe.tapped);assert.ok(x.field.some(c=>/Elemental/.test(c.name)));
+}
+// The Ruinous Wrecking Crew: choose up to X modes, one at a time, each once.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const wc=put(s,0,creature('The Ruinous Wrecking Crew','{X}{2}',2,2,'The Ruinous Wrecking Crew enters with X +1/+1 counters on it.\nWhen The Ruinous Wrecking Crew enters, choose up to X —\n• Discard a card, then draw a card.\n• Target opponent loses 2 life.\n• Destroy target token.\n• Each player sacrifices a creature of their choice.','Legendary Creature — Human Villain'),'hand');
+ auto(wc);E.cast(s,0,wc.id,null,null,{x:2});const seen=[];
+ for(let k=0;k<14&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){seen.push(s.pending.ids.slice());E.lookDone(s,0,[s.pending.ids.includes('1')?'1':'done']);}else if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(wc.counters?.['+1/+1'],2);assert.equal(s.players[1].life,18);assert.equal(seen.length,2);assert.ok(!seen[1].includes('1'));
+}
+// Bumi: X is the number of Lesson cards in your graveyard.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ put(s,0,{name:'Lesson One',type_line:'Sorcery — Lesson',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'graveyard');
+ const bumi=put(s,0,creature('Bumi, King of Three Trials','{6}',4,4,'When Bumi enters, choose up to X, where X is the number of Lesson cards in your graveyard —\n• Put three +1/+1 counters on Bumi.\n• Target player scries 3.\n• Earthbend 3.','Legendary Creature — Human Noble Ally'),'hand');
+ auto(bumi);E.cast(s,0,bumi.id);let asks=0;
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){asks++;E.lookDone(s,0,['0']);}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(asks,1);assert.equal(bumi.counters?.['+1/+1'],3);
+}
+// Vannifar: at the beginning of combat, cloak a card from your hand.
+{
+ const s=table(),x=s.players[0];
+ const v=put(s,0,creature('Vannifar, Evolved Enigma','{4}',3,4,'At the beginning of combat on your turn, choose one —\n• Cloak a card from your hand.\n• Put a +1/+1 counter on each colorless creature you control.','Legendary Creature — Elf Ooze Wizard'));auto(v);
+ x.hand=[];const h=put(s,0,creature('Hidden Beast','{5}',5,5),'hand');
+ for(let k=0;k<12&&s.phase!=='attack';k++){if(s.pending?.mode==='effectChoice'&&s.pending.ids.includes('0'))E.lookDone(s,0,['0']);else if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+ assert.ok(x.field.includes(h));assert.ok(h.faceDown);assert.equal(E.pw(h),2);
+}
 console.log('deck-lab standard batch ok');
