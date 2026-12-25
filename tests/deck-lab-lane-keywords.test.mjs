@@ -935,4 +935,33 @@ for(const pay of [true,false]){
  const raptor=x.field.find(c=>c.id===l.id);assert.ok(raptor&&raptor.face===1);assert.equal(E.pw(raptor),7);assert.equal(E.tg(raptor),4);
 }
 
+// Protection from monocolored / snow / several colors; Rulebreaker deck-building lines.
+{
+ const guard=creature('Guardian of the Guildpact','{3}{W}',2,3,'Protection from monocolored','Creature — Spirit');
+ const over=creature('Oversoul of Dusk','{G/W}{G/W}{G/W}{G/W}{G/W}',5,5,'Protection from blue, from black, and from red','Creature — Spirit Avatar');
+ const ronom=creature('Ronom Hulk','{4}{G}',5,6,'Cumulative upkeep {1}\nProtection from snow','Snow Creature — Beast');
+ for(const c of [guard,over,ronom])assert.notEqual(E.support(c).kind,'manual',c.name);
+ assert.ok(E.support(over).kw.includes('pro:U')&&E.support(over).kw.includes('pro:R'));
+ const s=table();const g=put(s,0,guard),bolt=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{R}',oracle_text:'Shock deals 2 damage to any target.'},'hand');
+ assert.ok(!E.targets(s,1,bolt).includes(g.id),'a monocolored spell can\'t target it');
+ const gold=put(s,1,{name:'Gold Bolt',type_line:'Instant',mana_cost:'{R}{W}',oracle_text:'Gold Bolt deals 2 damage to any target.'},'hand');
+ assert.ok(E.targets(s,1,gold).includes(g.id),'a multicolored spell can');
+ const seluma=creature('Seluma, Light of Aysen','{2}{W}{U}',3,3,'Rulebreaker — A deck with this commander can have Angel cards of any color identity and any basic land cards.\nFlying','Legendary Creature — Angel');
+ seluma.keywords=['Rulebreaker','Flying'];assert.notEqual(E.support(seluma).kind,'manual');
+}
+
+// Imprint: Summoner's Egg exiles a card face down; when it dies, a creature card comes back onto the battlefield.
+{
+ const egg={...creature("Summoner's Egg",'{4}',0,4,"Imprint — When Summoner's Egg enters, you may exile a card from your hand face down.\nWhen Summoner's Egg dies, turn the exiled card face up. If it's a creature card, put it onto the battlefield under your control.",'Artifact Creature — Construct')};
+ assert.notEqual(E.support(egg).kind,'manual');
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const big=put(s,0,creature('Big Wurm','{8}',8,8),'hand'),e=put(s,0,egg,'hand');
+ E.cast(s,0,e.id);for(let i=0;i<6&&!s.pending;i++)both(s);
+ assert.equal(s.pending?.choice?.t,'imprintHand');E.lookDone(s,0,[big.id]);
+ assert.ok(x.exile.includes(big)&&big.hiddenAway);
+ E.cast(s,0,put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand').id,e.id);
+ for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(x.field.includes(big),'the exiled creature enters');assert.ok(!big.hiddenAway);
+}
+
 console.log('deck-lab lane keywords ok');

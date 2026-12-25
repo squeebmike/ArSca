@@ -7545,4 +7545,99 @@ for(const n of [4,8]){
  for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer'){const c=x.exile.find(c=>/^paradigm-/.test(c.id));E.cast(s,0,c.id,null,null,{offer:true});}else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
  assert.equal(x.hand.length,hand-1+6);assert.ok(x.exile.includes(dv));assert.ok(x.exile.includes(id));
 }
+// Spell copiers: Mica sacrifices an artifact to copy an instant; Aziza taps three creatures; Fin Fang Foom copies artifact-targeting spells.
+{
+ const s=table(),x=s.players[0];
+ const mica=put(s,0,creature('Mica, Reader of Ruins','{4}',4,4,'Whenever you cast an instant or sorcery spell, you may sacrifice an artifact. If you do, copy that spell and you may choose new targets for the copy.','Legendary Creature — Human Artificer'));auto(mica);
+ const relic=put(s,0,{name:'Relic',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const heal=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');E.cast(s,0,heal.id);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[relic.id]);else both(s);}
+ assert.equal(x.life,26);assert.ok(x.graveyard.includes(relic));
+}
+{
+ const s=table(),x=s.players[0];
+ const az=put(s,0,creature('Aziza, Mage Tower Captain','{2}',2,2,'Whenever you cast an instant or sorcery spell, you may tap three untapped creatures you control. If you do, copy that spell. You may choose new targets for the copy.','Legendary Creature — Djinn Sorcerer'));auto(az);
+ const mates=[0,1,2].map(i=>{const b=put(s,0,creature('Mate '+i,'{1}',1,1));auto(b);return b;});
+ const heal=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');E.cast(s,0,heal.id);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,mates.map(m=>m.id));else both(s);}
+ assert.equal(x.life,26);assert.ok(mates.every(m=>m.tapped));
+}
+{
+ const s=table(),x=s.players[0];
+ const ff=put(s,0,creature('Fin Fang Foom','{4}',3,5,'Flying\nWhenever you cast an instant or sorcery spell that targets an artifact or land, copy that spell. You may choose new targets for the copy. Put two +1/+1 counters on Fin Fang Foom.','Legendary Creature — Alien Dragon Villain'));auto(ff);
+ const a1=put(s,1,{name:'Gizmo',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const heal=put(s,0,{name:'Heal',type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 3 life.'},'hand');E.cast(s,0,heal.id);while(s.stack.length)both(s);
+ assert.equal(ff.counters?.['+1/+1']||0,0);
+ const shat=put(s,0,{name:'Shatter',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target artifact.'},'hand');E.cast(s,0,shat.id,a1.id);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,a1.id);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(ff.counters?.['+1/+1'],2);assert.ok(s.players[1].graveyard.includes(a1));
+}
+// Silent Hallcreeper: its third different combat-damage mode makes it a copy of another creature you control.
+{
+ const s=table(),x=s.players[0];
+ const sh=put(s,0,creature('Silent Hallcreeper','{2}',1,1,"This creature can't be blocked.\nWhenever this creature deals combat damage to a player, choose one that hasn't been chosen —\n• Put two +1/+1 counters on this creature.\n• Draw a card.\n• This creature becomes a copy of another target creature you control.",'Enchantment Creature — Horror'));auto(sh);
+ const ogre=put(s,0,creature('Big Ogre','{5}',5,5,'','Creature — Ogre'));
+ const key=Object.keys(E.support(sh)).length&&"Whenever CARDNAME deals combat damage to a player, choose one that hasn't been chosen —";
+ sh.modesUsed={[key]:{turn:0,entry:sh.entrySerial,list:[0,1]}};
+ while(s.phase!=='attack')both(s);E.attack(s,0,[sh.id]);
+ for(let k=0;k<20&&s.phase!=='main2';k++){if(s.phase==='block'&&!s.pending)E.block(s,1,{});else if(s.pending?.kind==='target')E.targetDone(s,0,ogre.id);else if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+ assert.equal(sh.name,'Big Ogre');assert.equal(E.pw(sh),5);
+}
+// Biblioplex Tomekeeper: "choose up to one" offers a no-mode option; a creature can become unprepared.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const foe=put(s,1,creature('Prepared Foe','{2}',2,2));foe.prepared=true;
+ const bt=put(s,0,creature('Biblioplex Tomekeeper','{4}',3,4,'When this creature enters, choose up to one —\n• Target creature becomes prepared.\n• Target creature becomes unprepared.','Artifact Creature — Construct'),'hand');
+ auto(bt);E.cast(s,0,bt.id);let labels=null;
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){labels=s.pending.choices.map(c=>c.label);E.lookDone(s,0,['1']);}else if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ assert.ok(labels.includes('Choose nothing'));assert.equal(foe.prepared,false);
+}
+// Kastral: when Birds connect, put a Bird from the graveyard onto the battlefield with a finality counter.
+{
+ const s=table(),x=s.players[0];
+ const k=put(s,0,creature('Kastral, the Windcrested','{5}',4,5,"Flying\nWhenever one or more Birds you control deal combat damage to a player, choose one —\n• You may put a Bird creature card from your hand or graveyard onto the battlefield with a finality counter on it.\n• Put a +1/+1 counter on each Bird you control.\n• Draw a card.",'Legendary Creature — Bird Scout'));auto(k);
+ const dead=put(s,0,creature('Old Bird','{3}',3,3,'Flying','Creature — Bird'),'graveyard');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[k.id]);
+ for(let n=0;n<20&&s.phase!=='main2';n++){if(s.phase==='block'&&!s.pending)E.block(s,1,{});else if(s.pending?.mode==='effectChoice')E.lookDone(s,0,[s.pending.ids.includes(dead.id)?dead.id:'0']);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.field.includes(dead));assert.equal(dead.counters?.finality,1);
+}
+// Daredevil: exiling a Hero from the top gives +2/+1, and the card can be played this turn.
+{
+ const s=table(),x=s.players[0];
+ const dd=put(s,0,creature('Daredevil, Man Without Fear','{4}',3,4,"Vigilance, haste\nRadar Sense — You may look at the top card of your library any time.\nWhenever you attack, you may exile the top card of your library. If that card is a Hero card, Daredevil gets +2/+1 until end of turn. You may play that card this turn.",'Legendary Creature — Human Hero'));auto(dd);
+ const hero=put(s,0,creature('Sidekick','{1}',1,1,'','Creature — Human Hero'),'library');x.library.unshift(x.library.splice(x.library.indexOf(hero),1)[0]);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[dd.id]);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes('yes')?['yes']:[s.pending.ids?.[0]].filter(Boolean));else both(s);}
+ assert.ok(x.exile.includes(hero));assert.equal(hero.mayPlay,s.turn);assert.equal(E.pw(dd),5);
+}
+// Blade of the Swarm: the second mode puts an exiled warp card on the bottom of its owner's library.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const w=put(s,1,creature('Warper','{3}',3,3,'Warp {1}','Creature — Alien'),'exile');w.warpExiledTurn=0;
+ const bs=put(s,0,creature('Blade of the Swarm','{4}',3,1,'When this creature enters, choose one —\n• Put two +1/+1 counters on this creature.\n• Put target exiled card with warp on the bottom of its owner\'s library.','Creature — Insect Assassin'),'hand');
+ auto(bs);E.cast(s,0,bs.id);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice')E.lookDone(s,0,['1']);else if(s.pending?.kind==='target')E.targetDone(s,0,w.id);else both(s);}
+ assert.ok(!s.players[1].exile.includes(w));assert.equal(s.players[1].library.at(-1),w);
+}
+// Gollum: an opponent's spell of the chosen parity triggers a mode not chosen before.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);
+ const g=put(s,0,creature('Gollum, Riddle Master','{2}',3,1,"As Gollum enters, choose odd or even. (Zero is even.)\nWhenever an opponent casts a spell with mana value of the chosen quality, choose one that hasn't been chosen —\n• Put a +1/+1 counter on Gollum.\n• Each opponent loses 2 life and you gain 2 life.\n• Draw a card.",'Legendary Creature — Halfling Horror'),'hand');
+ auto(g);E.cast(s,0,g.id);while(s.stack.length)both(s);assert.equal(g.chosenParity,'odd');
+ const even=put(s,1,{name:'Even Spell',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'You gain 1 life.'},'hand');s.priority=1;E.cast(s,1,even.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
+ assert.equal(g.counters?.['+1/+1']||0,0);
+ put(s,1,forest);const odd=put(s,1,{name:'Odd Spell',type_line:'Instant',mana_cost:'{1}',cmc:1,oracle_text:'You gain 1 life.'},'hand');s.priority=1;E.cast(s,1,odd.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice')E.lookDone(s,0,['0']);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(g.counters?.['+1/+1'],1);
+}
+// Doran: creature spells with toughness over power cost {1} less; attackers and blockers get +X/+X for the power/toughness gap.
+{
+ const s=table(),x=s.players[0];
+ const dor=put(s,0,creature('Doran, Besieged by Time','{3}',0,5,'Each creature spell you cast with toughness greater than its power costs {1} less to cast.\nWhenever a creature you control attacks or blocks, it gets +X/+X until end of turn, where X is the difference between its power and toughness.','Legendary Creature — Treefolk Druid'));auto(dor);
+ put(s,0,forest);const wall=put(s,0,creature('Wall','{2}',1,4,'','Creature — Wall'),'hand');E.cast(s,0,wall.id);while(s.stack.length)both(s);assert.ok(x.field.includes(wall));
+ const atk=put(s,0,creature('Brute','{2}',1,3,'','Creature — Beast'));auto(atk);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[atk.id]);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.equal(E.pw(atk),3);assert.equal(E.tg(atk),5);
+}
 console.log('deck-lab standard batch ok');
