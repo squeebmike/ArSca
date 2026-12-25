@@ -181,3 +181,24 @@ console.log('avatar solve ok');
   assert.doesNotMatch(fs.readFileSync('assets/vendor/three-vrm-3.7.0.module.min.js', 'utf8'), /from\s*["']three["']/, 'three-vrm uses the bundled three.js');
   console.log('avatar studio files ok');
 }
+// The blank cartoon test avatar is a real VRM 1.0: every bone the tracker drives, eye bones, and the face shapes.
+{
+  const fs = await import('node:fs');
+  const { GLTFLoader } = await import('../assets/vendor/three-addons/GLTFLoader.js');
+  const VRM = await import('../assets/vendor/three-vrm-3.7.0.module.min.js');
+  const buf = fs.readFileSync('assets/avatars/mana-blank.vrm');
+  const loader = new GLTFLoader(); loader.register(p => new VRM.VRMLoaderPlugin(p));
+  const gltf = await loader.parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), '');
+  const vrm = gltf.userData.vrm;
+  assert.equal(vrm.meta.metaVersion, '1'); assert.equal(vrm.meta.name, 'Mana Pocket Blank');
+  for (const b of [...driveList(), 'hips', 'upperChest', 'leftEye', 'rightEye', 'leftUpperLeg', 'rightFoot']) assert.ok(vrm.humanoid.getNormalizedBoneNode(b), 'bone ' + b);
+  for (const e of ['blinkLeft', 'blinkRight', 'blink', 'aa', 'ih', 'ou', 'ee', 'oh', 'happy', 'angry', 'sad', 'surprised']) assert.ok(vrm.expressionManager.getExpression(e), 'face shape ' + e);
+  assert.equal(vrm.expressionManager.getExpression('happy').overrideBlink, 'none', 'smiling never stops a blink');
+  let skinned = 0; gltf.scene.traverse(o => { if (o.isSkinnedMesh) skinned++; });
+  assert.equal(skinned, 2, 'body and face are skinned meshes');
+  // Arms out along +X / -X in the rest pose, like the solver expects.
+  const n = b => vrm.humanoid.getNormalizedBoneNode(b).position;
+  assert.ok(n('leftLowerArm').x > 0.2 && Math.abs(n('leftLowerArm').y) < 1e-6, 'T-pose');
+  assert.ok(n('rightLowerArm').x < -0.2);
+  console.log('blank avatar ok');
+}

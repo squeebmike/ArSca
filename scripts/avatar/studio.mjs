@@ -35,9 +35,11 @@ function setAvatar(a) { if (avatar) scene.remove(avatar.root); avatar = a; scene
 function frame() {
   if (!avatar) return;
   avatar.root.updateMatrixWorld(true);
-  const h = avatar.headWorldPosition(new THREE.Vector3()), shot = $('shot')?.value || store.get('shot', 'waist');
-  const dist = shot === 'full' ? 3.6 : shot === 'waist' ? 2.1 : 1.45, y = shot === 'full' ? h.y * 0.55 : shot === 'waist' ? h.y - 0.3 : h.y - 0.15;
-  camera.position.set(0, y + 0.05, dist); camera.lookAt(0, y, 0);
+  // Fit the shot from the top of the head down: chest up ~0.6 m, waist up ~1 m, or the whole figure.
+  const box = new THREE.Box3().setFromObject(avatar.root), top = box.max.y + 0.04, shot = $('shot')?.value || store.get('shot', 'waist');
+  const span = shot === 'full' ? top - box.min.y + 0.08 : shot === 'waist' ? 1.0 : 0.62, y = top - span / 2;
+  const dist = (span / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  camera.position.set(0, y + 0.03, dist + 0.3); camera.lookAt(0, y, 0);
 }
 function resize() {
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -165,13 +167,19 @@ function bind() {
     try { setAvatar(await loadVrm(URL.createObjectURL(f))); status('Avatar: ' + f.name); } catch (err) { status('Could not load that avatar: ' + err.message, true); }
   };
   $('mannequin').onclick = () => { setAvatar(createMannequin()); status('Avatar: built-in test mannequin'); };
+  $('blank').onclick = () => loadBlank();
 }
 
 resize(); background(); bind();
+// The blank cartoon test avatar (assets/avatars/mana-blank.vrm, built by scripts/avatar/build-test-avatar.mjs) is the
+// default; the jointed mannequin shows until it loads, and stays if it cannot.
+const BLANK = new URL('../../assets/avatars/mana-blank.vrm', import.meta.url).href;
+function loadBlank() { return loadVrm(BLANK).then(a => { setAvatar(a); status('Avatar: blank cartoon test avatar (rigged VRM)'); }).catch(e => status('Could not load the blank avatar: ' + e.message, true)); }
 setAvatar(createMannequin());
 const vrmUrl = params.get('vrm');
 if (vrmUrl) loadVrm(vrmUrl).then(setAvatar).catch(e => status('Could not load ' + vrmUrl + ': ' + e.message, true));
+else loadBlank();
 requestAnimationFrame(render);
 cameras();
 if (obs || params.get('autostart') === '1') start();
-window.avatarStudio = { get stats() { return stats; }, get latest() { return latest; }, get avatar() { return avatar; }, start, calibrate };
+window.avatarStudio = { get stats() { return stats; }, get latest() { return latest; }, set latest(v) { latest = v; }, get avatar() { return avatar; }, start, calibrate };

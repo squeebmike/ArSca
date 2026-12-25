@@ -15,7 +15,16 @@ Everything runs on the streaming computer. The video never leaves it, and there 
 1. Open `avatar-studio.html` in Chrome on the streaming PC. Use `http://localhost`, the live site, or any https address; cameras don't work from a `file://` page.
 2. Pick the camera and press **START CAMERA**. Allow camera access when asked.
 3. Sit normally, look at the camera with a relaxed face and your mouth closed, and press **CALIBRATE**.
-4. The built-in test mannequin follows you. To use a real character, load a `.vrm` file (VRM 0.x or 1.0, for example a VRoid Studio export).
+4. The **blank cartoon test avatar** loads by default and follows you. To use another character, load a `.vrm` file (VRM 0.x or 1.0, for example a VRoid Studio export). **JOINTED MANNEQUIN** switches to the simpler built-in figure.
+
+## The blank test avatar
+
+`assets/avatars/mana-blank.vrm` is a cartoon character made entirely in code by `scripts/avatar/build-test-avatar.mjs`, so we own it outright. It is a real VRM 1.0 file:
+- a skinned mesh with the full humanoid skeleton: spine, neck, head, eyes, shoulders, arms, every finger joint and legs;
+- face shapes for both blinks, the five mouth vowels (aa, ih, ou, ee, oh), happy, angry, sad and surprised;
+- eye bones for looking around.
+
+It's for testing, not for the show. Shawn's and Champ's avatars will replace it. To change its colours or proportions, edit the script and run `node scripts/avatar/build-test-avatar.mjs`.
 
 The top-right readout shows:
 - **tracked fps** and **drawn fps**;
@@ -56,6 +65,7 @@ A webcam can usually be used by only one program at a time. Give the face cams t
 | `scripts/avatar/rig.mjs` | The test mannequin and the VRM loader, behind one interface |
 | `scripts/avatar/tracker.mjs` | MediaPipe setup; GPU first, CPU as fallback |
 | `scripts/avatar/studio.mjs` | The page |
+| `scripts/avatar/build-test-avatar.mjs` | Builds the blank test avatar |
 
 Tests: `node tests/avatar-solve.test.mjs`.
 
