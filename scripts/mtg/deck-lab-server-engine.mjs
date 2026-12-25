@@ -214,10 +214,10 @@ export function createDeckLabServerEngine(){
  const clone=x=>JSON.parse(JSON.stringify(x));
  const profiles=new Map();
  function kwList(text){const parts=String(text).toLowerCase().replace(/; (?=[a-z])/g,', ').replace(/^"(.*?)\.?"\.?$/,'$1').replace(/\.$/,'').replace(/^ward—\{(\d+)\}, pay (\d+) life$/,'ward {$1}, ward—pay $2 life').replace(/^you have no maximum hand size$/,'no-max-hand').replace(/^you may play an additional land on each of your turns$/,'extra-land').replace(/^you may play two additional lands on each of your turns$/,'extra-land, extra-land').replace(/^you may cast spells as though they had flash$/,'flash-all').replace(/^spells can['’]t be countered$/,'uncounterable-all').replace(/^spells you control can['’]t be countered$/,'uncounterable-mine').replace(/^your opponents can['’]t cast spells during your turn$/,'silence-my-turn').replace(/^if you would gain life, you gain twice that much life instead$/,'double-gain').replace(/^if you would gain life, you gain that much life plus 1 instead$/,'gain-plus-one').replace(/^if a creature an opponent controls would die, exile it instead$/,'opp-die-exile').replace(/^you may play lands from your graveyard$/,'gy-lands').replace(/^cardname doesn['’]t untap during your untap step$/,'no-untap')
- .replace(/protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers) and (?:from )?(artifacts|creatures|enchantments|instants|sorceries|planeswalkers)/,'protection from $1, protection from $2').replace(/\bprotection from ([a-z]+s), from ([a-z]+s),? and from ([a-z]+s)$/,'protection from $1, protection from $2, protection from $3').replace(/\bprotection from ([a-z]+s) and from ([a-z]+s)$/,'protection from $1, protection from $2').replace(/^you may choose not to untap cardname during your untap step$/,'optional-untap').replace(/^skip your draw step$/,'skip-draw').replace(/protection from (?:each color|all colors)/,'protection from white, protection from blue, protection from black, protection from red, protection from green').replace(/hexproof from (white|blue|black|red|green) and (?:from )?(white|blue|black|red|green)/,'hexproof from $1, hexproof from $2').replace(/\bhexproof from (mono|multi)colored\b/,'hexproof:$1')/* (bot 2) Dragonfire Blade, Niv-Mizzet */.replace(/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/,'protection from $1, protection from $2').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x=>x.trim()).filter(Boolean).map(k=>{const pc=/^protection from (white|blue|black|red|green)$/.exec(k),hex=/^hexproof from (white|blue|black|red|green)$/.exec(k);if(hex)return 'hexproof:'+COLOR_OF[hex[1]];if(k==='hexproof from instants')return 'hexproof-instants';/* (bot 1) Elenda, Saint of Dusk */if(k==='protection from coyotes')return 'pro:tribe-Coyote';{const tr=/^protection from ([a-z]+?)(ves|s)$/.exec(k);// any creature type (2026-12-24): "protection from Goblins"
+ .replace(/protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers) and (?:from )?(artifacts|creatures|enchantments|instants|sorceries|planeswalkers)/,'protection from $1, protection from $2').replace(/\bprotection from ([a-z]+s), from ([a-z]+s),? and from ([a-z]+s)$/,'protection from $1, protection from $2, protection from $3').replace(/\bprotection from ([a-z]+s) and from ([a-z]+s)$/,'protection from $1, protection from $2').replace(/\bprotection from (white|blue|black|red|green), from (white|blue|black|red|green),? and from (white|blue|black|red|green)$/,'protection from $1, protection from $2, protection from $3').replace(/\bprotection from spirits and from arcane$/,'protection from spirits, protection from arcane').replace(/^you may choose not to untap cardname during your untap step$/,'optional-untap').replace(/^skip your draw step$/,'skip-draw').replace(/protection from (?:each color|all colors)/,'protection from white, protection from blue, protection from black, protection from red, protection from green').replace(/hexproof from (white|blue|black|red|green) and (?:from )?(white|blue|black|red|green)/,'hexproof from $1, hexproof from $2').replace(/\bhexproof from (mono|multi)colored\b/,'hexproof:$1')/* (bot 2) Dragonfire Blade, Niv-Mizzet */.replace(/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/,'protection from $1, protection from $2').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x=>x.trim()).filter(Boolean).map(k=>{const pc=/^protection from (white|blue|black|red|green)$/.exec(k),hex=/^hexproof from (white|blue|black|red|green)$/.exec(k);if(hex)return 'hexproof:'+COLOR_OF[hex[1]];if(k==='hexproof from instants')return 'hexproof-instants';/* (bot 1) Elenda, Saint of Dusk */if(k==='protection from coyotes')return 'pro:tribe-Coyote';{const tr=/^protection from ([a-z]+?)(ves|s)$/.exec(k);// any creature type (2026-12-24): "protection from Goblins"
    if(tr&&!['artifact','creature','enchantment','instant','sorcerie','planeswalker','token','player','opponent','land','color','spell','permanent','source','ability','abilitie'].includes(tr[1]))
     {const w=tr[1]+(tr[2]==='ves'?'f':'');return 'pro:tribe-'+w[0].toUpperCase()+w.slice(1);}}if(k==='ward—discard a card')return 'ward-discard';{const wd=/^ward—discard a card or pay \{(\d+)\}$/.exec(k);if(wd)return 'warddiscardpay:'+wd[1];const we=/^ward—collect evidence (\d+)$/.exec(k);if(we)return 'wardevidence:'+we[1];const wb=/^ward—waterbend \{(\d+)\}$/.exec(k);if(wb)return 'wardbend:'+wb[1];}if(k==='ward—sacrifice a creature')return 'ward-sac';if(k==='protection from everything')return 'pro:all';const type=/^protection from (artifacts|creatures|enchantments|instants|sorceries|planeswalkers)$/.exec(k);
-  if(k==='protection from multicolored')return 'pro:multicolor';if(type)return 'pro:'+(type[1]==='sorceries'?'sorcery':type[1].slice(0,-1));if(pc)return 'pro:'+{white:'W',blue:'U',black:'B',red:'R',green:'G'}[pc[1]];const m=/^(ward) \{(\d+)\}$|^(toxic|renown|mobilize|firebending|bushido|afflict|bloodthirst|annihilator|amplify|dredge) (\d+)$|^ward—pay (\d+) life$|^ward—get (\w+) poison counters?$/.exec(k);return m?m[6]?'wardpoison:'+num(m[6]):m[5]?'wardlife:'+m[5]:(m[1]||m[3])+':'+(m[2]||m[4]):k;});return parts.length&&parts.every(k=>KEYWORDS.includes(k)||/^(afflict|ward|toxic|wardlife|wardpoison|warddiscardpay|wardevidence|wardbend|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify|dredge):\d+$/.test(k)||/^hexproof:(?:[WUBRG]|mono|multi)$/.test(k)||k==='hexproof-instants'||/^pro:tribe-[A-Z][a-z]+$/.test(k)||/^pro:(?:[WUBRG]|artifact|creature|enchantment|instant|sorcery|planeswalker|all|multicolor)$/.test(k))?parts:null;}
+  if(k==='protection from multicolored')return 'pro:multicolor';if(k==='protection from monocolored')return 'pro:monocolor';if(k==='protection from snow')return 'pro:snow';if(k==='protection from kavu')return 'pro:tribe-Kavu';if(k==='protection from arcane')return 'pro:tribe-Arcane';if(type)return 'pro:'+(type[1]==='sorceries'?'sorcery':type[1].slice(0,-1));if(pc)return 'pro:'+{white:'W',blue:'U',black:'B',red:'R',green:'G'}[pc[1]];const m=/^(ward) \{(\d+)\}$|^(toxic|renown|mobilize|firebending|bushido|afflict|bloodthirst|annihilator|amplify|dredge) (\d+)$|^ward—pay (\d+) life$|^ward—get (\w+) poison counters?$/.exec(k);return m?m[6]?'wardpoison:'+num(m[6]):m[5]?'wardlife:'+m[5]:(m[1]||m[3])+':'+(m[2]||m[4]):k;});return parts.length&&parts.every(k=>KEYWORDS.includes(k)||/^(afflict|ward|toxic|wardlife|wardpoison|warddiscardpay|wardevidence|wardbend|renown|mobilize|firebending|bushido|bloodthirst|annihilator|amplify|dredge):\d+$/.test(k)||/^hexproof:(?:[WUBRG]|mono|multi)$/.test(k)||k==='hexproof-instants'||/^pro:tribe-[A-Z][a-z]+$/.test(k)||/^pro:(?:[WUBRG]|artifact|creature|enchantment|instant|sorcery|planeswalker|all|multicolor|monocolor|snow)$/.test(k))?parts:null;}
  // "{T}: Add {G}.", "{T}: Add {R} or {G}.", "{T}: Add one mana of any color." -> the colors; null otherwise.
  function damagingManaLine(line){
   const m=/^\{T\}: Add \{([WUBRGC])\}\. CARDNAME deals (\d+) damage to you\.$/.exec(line);
@@ -1542,6 +1542,9 @@ export function createDeckLabServerEngine(){
   if(/^untap all tokens you control$/i.test(t))return {e:{t:'mass',how:'untap',ts:['permanent'],spec:{owner:'own',parts:[{type:'token'}]}}};
   if(/^investigate$/i.test(t))return {e:{t:'artifactTokens',n:1,kind:'Clue'}};
   if(/^the Ring tempts you$/i.test(t))return {e:{t:'ringTempt'}};
+  // IMPRINT (2026-12-24): a card exiled from your hand (or the top of your library) stays linked to this permanent.
+  if(m=/^(?:you may )?exile (?:an?) ((?:.+? )?card) from your hand( face down)?$/i.exec(t)){const spec=cardSpec(m[1]);if(spec)return {e:{t:'imprintHand',spec,faceDown:!!m[2]}};}
+  if(m=/^look at the top (\w+) cards of your library, exile one face down, then put the rest on the bottom of your library in any order$/i.exec(t))return {e:{t:'topSelection',to:'hideaway',n:num(m[1]),max:1,types:[],bottom:'order'}};
   if(m=/^look at the top (\w+) cards of your library, exile one face down, then put the rest on the bottom in a random order$/i.exec(t))return {e:{t:'topSelection',to:'hideaway',n:num(m[1]),max:1,types:[],bottom:'random'}};
   if(/^(?:you may )?play the exiled card without paying its mana cost$/i.test(t))return {e:{t:'playHidden'}};
   if(/^put the exiled card into its owner['’]s hand$/i.test(t))return {e:{t:'hiddenToHand'}};// 2026-12-24
@@ -3280,6 +3283,7 @@ export function createDeckLabServerEngine(){
   // mana of any type can be spent to cast that spell[. If that spell would be put into a graveyard, exile it instead.]"
   {const m=/^You may cast target (.+?) from (a graveyard|your graveyard|that player['’]s graveyard|an opponent['’]s graveyard), and mana of any type can be spent to cast that spell\.(?: If that spell would be put into a graveyard, exile it instead\.)?$/i.exec(text.trim()),spec=m&&cardSpec(m[1]);
    if(spec){const from=m[2].toLowerCase();return {target:'gy-spec:'+JSON.stringify({spec,own:from.startsWith('your'),opp:/that player|opponent/.test(from)}),effects:[{t:'offerGraveCast',anyMana:true,exileInstead:/exile it instead/i.test(text)}]};}}
+  if(/^Turn the exiled card face up\. If it['’]s a creature card, put it onto the battlefield under your control\.?$/i.test(text.trim()))return {target:null,effects:[{t:'imprintDies'}]};// IMPRINT (2026-12-24)
   const graveOffer=/^You may cast (up to one )?target (.+?) from (your graveyard|an opponent['’]s graveyard|a graveyard) without paying its mana cost\.(?: If (?:that spell|it) would be put into (?:a|your|its owner['’]s) graveyard(?: this turn)?, exile it instead\.)?$/i.exec(text.trim().endsWith('.')?text.trim():text.trim()+'.');
   if(graveOffer){
    const spec=cardSpec(graveOffer[2]),from=graveOffer[3].toLowerCase();
@@ -6481,7 +6485,7 @@ export function createDeckLabServerEngine(){
     k==='Descend'&&p.attackCondition?.kind==='graveCount'/* (bot 9) The Ancient One */||
     k==='Level Up'&&p.leveler||
     k==='Prototype'&&p.prototypeCost||k==='Craft'&&p.abilities?.some(a=>a.craft)||
-    k==='Rampage'&&p.rampage?.length||k==='Tribute'&&p.tribute&&p.tributeEtb||k==='Companion'&&p.kind!=='manual'||k==='Soulbond'&&p.soulbond||k==='Extort'&&p.extort||k==='Mentor'&&p.mentor||
+    k==='Rampage'&&p.rampage?.length||k==='Tribute'&&p.tribute&&p.tributeEtb||k==='Companion'&&p.kind!=='manual'||k==='Rulebreaker'&&p.kind!=='manual'||k==='Soulbond'&&p.soulbond||k==='Extort'&&p.extort||k==='Mentor'&&p.mentor||
     k==='Increment'&&p.increment||k==='Opus'&&p.hooks?.some(h=>h.on==='opus')||
     k==='Harmonize'&&p.harmonize||
     k==='Mayhem'&&p.mayhem!=null||
@@ -7132,7 +7136,7 @@ export function createDeckLabServerEngine(){
     extra.flexPay={action:'mana',cost:mm[2],need:mm[1],label:'Pay '+mm[2]};return false;
    }
    if(/^If you control a commander, you may cast CARDNAME without paying its mana cost\.$/.test(l)){extra.freeCmd=true;return false;}
-   if(/^Companion — /.test(l)&&!/\bwithout paying|\bcast\b/.test(l))return false;// the companion is a deck-building rule; Deck Lab has no companion zone (2026-12-24)
+   if(/^Companion — /.test(l)&&!/\bwithout paying|\bcast\b/.test(l)||/^Rulebreaker — .*\bdeck\b/.test(l)&&!/\bwhenever|\bwhen\b|\bat the beginning/i.test(l))return false;// the companion is a deck-building rule; Deck Lab has no companion zone (2026-12-24)
    if(/^CARDNAME can be your commander\.$/.test(l)||/^A deck can have (?:any number of|up to \w+) cards named CARDNAME\.$/.test(l))return false;
    if(mm=/^Partner with (.+)$/.exec(l)){
     extra.partnerSearches=[...(extra.partnerSearches||[]),mm[1]];
@@ -8657,7 +8661,7 @@ export function createDeckLabServerEngine(){
     if(m=/^CARDNAME can['’]t be blocked by (white|blue|black|red|green) creatures\.$/.exec(line)){kw.push('evade:'+COLOR_OF[m[1]]);continue;}
     // Species 8472 (2026-12-23).
     if(/^CARDNAME can['’]t be the target of abilities from artifact sources your opponents control\.$/.test(line)){kw.push('hexproof-artifact-abilities');continue;}
-    if(/^Companion — /.test(line)&&!/\bwithout paying|\bcast\b/.test(line))continue;
+    if(/^Companion — /.test(line)&&!/\bwithout paying|\bcast\b/.test(line)||/^Rulebreaker — .*\bdeck\b/.test(line)&&!/\bwhenever|\bwhen\b|\bat the beginning/i.test(line))continue;
     if(/^CARDNAME can be your commander\.$/.test(line)||/^A deck can have (?:any number of|up to \w+) cards named CARDNAME\.$/.test(line))continue;
     if(/^CARDNAME can block only creatures with flying\.$/.test(line)){kw.push('blocks-fliers');continue;}
     // Signal Pest, Spire Tracer, Orchard Spirit (2026-12-24).
@@ -9433,7 +9437,7 @@ export function createDeckLabServerEngine(){
   if(!t||!src)return false;
   const types=sourceTypes(src).split('—')[0].trim().toLowerCase().split(/\s+/);
   const tribal=[...(support(t).kw||[]),...(t.tempKw||[]),...(t.skw||[]),...(t.grantedKw||[])];
-  return has(t,'pro:all')||has(t,'pro:multicolor')&&colorsOf(src).length>1||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color))||
+  return has(t,'pro:all')||has(t,'pro:multicolor')&&colorsOf(src).length>1||has(t,'pro:monocolor')&&colorsOf(src).length===1||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color))||
    tribal.some(k=>k.startsWith('pro:tribe-')&&has(t,k)&&subtype(src,k.slice(10)));
  }
  function blocksGivenRestrictions(b,a){
@@ -13610,6 +13614,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // Fireglass Mentor (2026-12-24).
   if(L.choice.t==='impulsePickOne'){const c=s.players[p].exile.find(c=>c.id===id);if(c){c.mayPlay=s.turn;log(s,(p?who(s,p)+' may ':'You may ')+'play '+c.name+' this turn.');}if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='ringBearer'){setRingBearer(s,p,onField(s,id));if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
+  if(L.choice.t==='imprintHand'){const x=s.players[p],me=onField(s,L.choice.me),card=id!=='decline'&&x.hand.find(c=>c.id===id);
+   if(me&&me.entrySerial===L.choice.entry&&card){x.hand.splice(x.hand.indexOf(card),1);x.exile.push(card);(me.hidden||=[]).push(card.id);if(L.choice.faceDown)card.hiddenAway=true;log(s,'You exile '+(L.choice.faceDown?'a card face down':card.name)+' with '+me.name+'.');}
+   if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='tribute'){const me=onField(s,L.choice.id);if(me&&me.entrySerial===L.choice.entry)tributeNow(s,L.choice.owner,me,id==='pay');if(L.rest?.length)apply(s,L.choice.owner,L.source,L.rest,L.target);return;}
   if(L.choice.t==='demonstrate'){if(id==='copy')demonstrateNow(s,p,L.choice.spell);if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='exertChoice'){const me=onField(s,L.choice.id);if(id==='exert'&&me&&me.entrySerial===L.choice.entry)exertNow(s,p,me);if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;}
@@ -15260,6 +15267,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!me.bestowOriginal){me.bestowOriginal={type_line:me.type_line};me.abilityProfile={...rc.profile};me.type_line='Artifact — Equipment';}
     me.attachedTo=host.id;if(s.attackers?.includes?.(me.id))s.attackers=s.attackers.filter(id=>id!==me.id);
     log(s,me.name+' is attached to '+host.name+'.');continue;}
+   if(e.t==='imprintHand'){const me=onField(s,source.id),x=s.players[p];if(!me)continue;const options=x.hand.filter(c=>cardMatchesSpec(c,e.spec));if(!options.length)continue;
+    const exileIt=card=>{x.hand.splice(x.hand.indexOf(card),1);x.exile.push(card);(me.hidden||=[]).push(card.id);if(e.faceDown)card.hiddenAway=true;log(s,(p?who(s,p)+' exiles ':'You exile ')+(e.faceDown?'a card face down':card.name)+' with '+me.name+'.');};
+    if(s.rulesOnly||s.mode==='bot'&&p===1){exileIt(options.sort((a,b)=>Number(isCreature(b))-Number(isCreature(a))||Number(b.cmc||0)-Number(a.cmc||0))[0]);continue;}
+    const choices=[...options.map(c=>({id:c.id,label:'Exile '+c.name})),{id:'decline',label:'Don’t exile a card'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:me.name+' · Imprint',ids:choices.map(c=>c.id),choices,choice:{t:'imprintHand',me:me.id,entry:me.entrySerial,faceDown:e.faceDown},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='imprintDies'){const x=s.players[p];for(const id of source.hidden||[]){const card=s.players.map(y=>y.exile.find(c=>c.id===id)).find(Boolean);if(!card)continue;delete card.hiddenAway;
+     log(s,card.name+' is turned face up.');if(!isCreature(card))continue;const y=s.players.find(y=>y.exile.includes(card));y.exile.splice(y.exile.indexOf(card),1);card.sick=true;card.tapped=false;x.field.push(card);entered(s,p,card);}
+    source.hidden=[];continue;}
    if(e.t==='playHidden'||e.t==='hiddenToHand'){const src=onField(s,source.id)||source,x=s.players[p];
     for(const id of src.hidden||[]){const card=s.players.map(y=>y.exile.find(c=>c.id===id)).find(Boolean);if(!card)continue;
      if(e.t==='hiddenToHand'){const y=s.players.find(y=>y.exile.includes(card));y.exile.splice(y.exile.indexOf(card),1);delete card.hiddenAway;s.players[card.owner??p].hand.push(card);log(s,card.name+' is put into its owner’s hand.');}
