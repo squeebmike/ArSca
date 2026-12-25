@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.24-cart-shipping';
+const APP_VERSION = '2026.12.25-price-watch';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -12376,6 +12376,7 @@ function openPriceSyncModal(){
   const modal = document.getElementById('price-sync-modal');
   if(!modal) return;
   modal.classList.add('on');
+  if(typeof window.refreshPresaleWatchCount==='function') window.refreshPresaleWatchCount();
   const propEl  = document.getElementById('price-sync-proposal');
   const statusEl = document.getElementById('price-sync-status');
   const applyBtn = document.getElementById('price-sync-apply-btn');

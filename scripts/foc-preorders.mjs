@@ -2348,12 +2348,36 @@ export function coverMarketQuery(cover={}){
   const issue=text(cover.issue,12).replace(/^#/,'');
   const artistLast=text(cover.artist,80).split(/\s*(?:,|&|\/)\s*/)[0].split(/\s+/).filter(Boolean).pop()||'';
   const ratio=Number(cover.ratio||0)>0?'1:'+Number(cover.ratio):'';
-  const extra=[artistLast,ratio,cover.virgin?'virgin':'',cover.foil?'foil':''].filter(Boolean);
+  // Store, 2026-12-25 ("is it comparing the correct cover?"): the kind of
+  // cover -- blind bag, blank sketch, virgin, foil -- has to match too, or a
+  // $22 blind bag was compared with $5 Cover A copies.
+  const label=text(cover.label,240);
+  const kinds=coverKinds(label+(cover.virgin?' virgin':'')+(cover.foil?' foil':''));
+  const letter=(label.match(/\b(?:cvr|cover|var|variant)\s*([A-Z])\b/i)||[])[1]?.toUpperCase()||'';
+  const extra=[artistLast,ratio,...kinds.map(k=>COVER_KINDS[k].word)].filter(Boolean);
   // A lettered variant (Cover B, C...) only matches listings naming its
-  // artist -- otherwise every Cover A listing counted as the variant.
-  return {q:[series,issue?'#'+issue:'',...extra].filter(Boolean).join(' ').slice(0,160),series,issue,artistLast,ratio:Number(cover.ratio||0)||0,variant:!!cover.variant&&!!artistLast};
+  // artist -- otherwise every Cover A listing counted as the variant. With
+  // no artist on file, the cover letter has to be in the listing instead.
+  return {q:[series,issue?'#'+issue:'',...extra].filter((x,i,a)=>x&&a.indexOf(x)===i).join(' ').slice(0,160),series,issue,artistLast,ratio:Number(cover.ratio||0)||0,
+    variant:!!cover.variant&&!!artistLast,kinds:label||cover.virgin||cover.foil?kinds:undefined,letter:!!cover.variant&&!artistLast&&letter!=='A'?letter:''};
 }
+// Cover kinds a listing title must agree on: ours has it -> theirs must say
+// so; ours doesn't -> theirs mustn't.
+export const COVER_KINDS={
+  blindbag:{word:'blind bag',re:/\bBLIND\s*BAG|\bMYSTERY\b|\bBLIND\s*BOX/},
+  sketch:{word:'sketch',re:/\bBLANK\b|\bSKETCH\b/},
+  virgin:{word:'virgin',re:/\bVIRGIN\b/},
+  foil:{word:'foil',re:/\bFOIL\b/},
+};
+export function coverKinds(label){const t=' '+String(label||'').toUpperCase()+' ';return Object.keys(COVER_KINDS).filter(k=>COVER_KINDS[k].re.test(t));}
+// Never the same thing as a new presale copy: graded or signed copies,
+// remarks and sketched covers, lots and sets.
+const NOT_A_COPY=/\b(?:CGC|CBCS|PGX|GRADED|SLAB(?:BED)?|SIGNED|SIGNATURE SERIES|AUTOGRAPH(?:ED)?|REMARK(?:ED|QUE)?|SKETCHED|ORIGINAL ART|COMMISSION|LOT|SET OF|COMPLETE SET|VARIANT SET|BUNDLE)\b/;
 export function coverTitleMatches(title,query){
+  {const up=' '+String(title||'').toUpperCase()+' ';
+   if(NOT_A_COPY.test(up))return false;
+   if(query.kinds){for(const k of Object.keys(COVER_KINDS))if(query.kinds.includes(k)!==COVER_KINDS[k].re.test(up))return false;}
+   if(query.letter&&!new RegExp('\\b(?:CVR|COVER|VAR|VARIANT)\\.?\\s*'+query.letter+'\\b|\\('+query.letter+'\\)').test(up))return false;}
   const t=' '+String(title||'').toUpperCase().replace(/[^A-Z0-9:]+/g,' ')+' ';
   // Words without the colon kept for ratios ("TURTLES: HOLIDAY" is TURTLES).
   const w=' '+String(title||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ')+' ';
@@ -3583,6 +3607,20 @@ export function priceWatchFlag(ours,{median=0,count=0}={}){
   const ratio=Math.round(ours/median*100)/100;
   return {flag:ratio<0.7?'under':ratio>1.5?'over':'',ratio};
 }
+// A price to consider: the other sellers' typical ask, ending in .99.
+export function priceWatchSuggest(median){median=Number(median||0);return median>0?Math.max(0.99,Math.round(median)-0.01):null;}
+// Store, 2026-12-25 ("a little confusing on what I should change"): each
+// flag says yours, theirs (range and typical), what to change it to, which
+// way, and the search it was compared with -- biggest gaps first.
+export function priceWatchLines(flags=[],max=10){
+  const money=n=>'$'+Number(n||0).toFixed(2),far=x=>Math.abs(Math.log(Number(x.ratio)||1));
+  const sorted=flags.slice().sort((a,b)=>far(b)-far(a));
+  return sorted.slice(0,max).flatMap(x=>{const sug=x.suggest??priceWatchSuggest(x.median);
+    return [`- ${x.name}`,
+      `    yours ${money(x.ours)} | others ${x.low!=null&&x.high!=null&&x.low!==x.high?money(x.low)+'-'+money(x.high)+', ':''}typically ${money(x.median)} (${x.count} listing${x.count===1?'':'s'})`,
+      `    -> ${x.flag==='under'?'RAISE':'LOWER'} to about ${money(sug)}${x.query?'   (compared with eBay search "'+x.query+'")':''}`];})
+    .concat(sorted.length>max?['  ...and '+(sorted.length-max)+' more in the dashboard']:[]);
+}
 // Store ask: one email before each FOC cutoff with what needs doing.
 export function focDigestEmail({cycle={},today='',pullShort=[],needPrice=[],noArt=[],notOnEbay=0,queued=0,queue={},activity=[],priceFlags=[]}={}){
   const dist=cycle.distributor||'PRH',foc=String(cycle.foc_date||'').slice(0,10);
@@ -3598,7 +3636,8 @@ export function focDigestEmail({cycle={},today='',pullShort=[],needPrice=[],noAr
   if(queue.waiting)L.push(`Auto-list queue: ${queue.waiting} waiting${queue.next?', next on '+queue.next:''}.`);
   L.push('');
   if(activity.length)L.push('SINCE THE LAST EMAIL:',...list(activity,a=>'- '+a,20),'');
-  if(priceFlags.length)L.push(`PRICE WATCH (${priceFlags.length}) -- live listings far from what others ask:`,...list(priceFlags,x=>`- ${x.name}: ours $${Number(x.ours).toFixed(2)}, others ~$${Number(x.median).toFixed(2)} (${x.count}) -- ${x.flag==='under'?'under':'over'} market`,10),'');
+  if(priceFlags.length)L.push(`PRICE WATCH (${priceFlags.length}) -- your live eBay presales priced far from other sellers' copies of the same cover.`,
+    'Nothing was changed. To change one: Dashboard -> Inventory -> SYNC PRICES -> PRESALE PRICE WATCH, check the price, tap APPLY TO EBAY.',...priceWatchLines(priceFlags,10),'');
   L.push('Open the dashboard: FOC -> this week -> FINAL FOC REVIEW / LIST WEEK ON EBAY.');
   const n=pullShort.length+needPrice.length;
   return {subject:`${dist} FOC ${foc}${when?' ('+when+')':''}: ${n?n+' thing'+(n===1?'':'s')+' to do':'ready'}${priceFlags.length?' · '+priceFlags.length+' price flag'+(priceFlags.length===1?'':'s'):''}`,body:L.join('\n')};
@@ -3727,6 +3766,9 @@ async function adminEbayPresaleEdit(request,env,deps){
   catch(e){return deps.json({ok:false,error:e.message},502);}
   const patch=presaleEditPatch(d,row.status,{price,available});
   await db(`inventory_items?id=eq.${row.id}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({status:patch.status,data:patch.data})});
+  // The price watch shows the new price (and drops the flag when it's now close to market) without waiting for its next check.
+  if(price!=null&&env.LBA_KV)try{const key='foc-price-watch:'+storeId,rep=await env.LBA_KV.get(key,'json'),it=rep?.items?.[row.id];
+    if(it){const f=priceWatchFlag(price,{median:it.median,count:it.count});Object.assign(it,{ours:price,flag:f.flag,ratio:f.ratio,suggest:f.flag?priceWatchSuggest(it.median):null});await env.LBA_KV.put(key,JSON.stringify(rep),{expirationTtl:30*86400});}}catch(_){}
   return deps.json({ok:true,listingId:d.ebayListingId,price:patch.data.salePrice,available:Number(patch.data.qty),sold:patch.sold});
 }
 // ── eBay listings check ──
