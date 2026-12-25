@@ -7238,4 +7238,74 @@ for(const n of [4,8]){
  assert.ok(E.targets(s,0,kill).includes(hx.id));
  E.cast(s,0,kill.id,wd.id);while(s.stack.length)both(s);assert.ok(!y.field.includes(wd));
 }
+// Creatures lane batch 7 (2026-12-24).
+// Grim Reaper, Lethal Legionnaire: pay on attack to return a creature card tapped and attacking with a finality counter.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++)put(s,0,forest);
+ const gr=put(s,0,creature('Grim Reaper, Lethal Legionnaire','{4}',3,4,'Whenever Grim Reaper attacks, you may pay {4}. When you do, return target creature card from your graveyard to the battlefield tapped and attacking with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)','Legendary Creature — Human Villain'));
+ const dead=put(s,0,creature('Ghoul','{2}',2,2,'','Creature — Zombie'),'graveyard');auto(gr);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[gr.id]);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,dead.id);else if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ assert.ok(x.field.includes(dead));assert.ok(dead.tapped);assert.equal(dead.counters?.finality,1);assert.ok(s.attackers.includes(dead.id));
+}
+// Clones: Waxen Shapethief enters as a copy of your best creature (its enters ability triggers); leaving restores the card.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const seer=put(s,0,creature('Seer','{3}',3,3,'When this creature enters, draw a card.','Creature — Human Wizard'));
+ const ws=put(s,0,creature('Waxen Shapethief','{4}',0,0,'Flash\nYou may have this creature enter as a copy of an artifact or creature you control.','Creature — Shapeshifter'),'hand');
+ auto(ws);const hand=x.hand.length;E.cast(s,0,ws.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.field.includes(ws));assert.equal(ws.name,'Seer');assert.equal(E.pw(ws),3);assert.equal(x.hand.length,hand-1+1);
+ const bounce=put(s,0,{name:'Unsummon',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature to its owner's hand."},'hand');
+ E.cast(s,0,bounce.id,ws.id);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.hand.includes(ws));assert.equal(ws.name,'Waxen Shapethief');assert.equal(ws.power,'0');
+}
+// Clones: Omni-Changeling copies an opponent's creature and has changeling; Dominion Saboteur copies the counters too.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const ogre=put(s,1,creature('Big Ogre','{4}',5,5,'','Creature — Ogre'));ogre.counters={'+1/+1':2};
+ const oc=put(s,0,creature('Omni-Changeling','{2}',0,0,'Changeling\nConverge — You may have this creature enter as a copy of any creature on the battlefield, except it has changeling.','Creature — Shapeshifter'),'hand');
+ const omni={...oc,oracle_text:'You may have this creature enter as a copy of any creature on the battlefield, except it has changeling.'};Object.assign(oc,omni);
+ auto(oc);E.cast(s,0,oc.id);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.equal(oc.name,'Big Ogre');assert.ok(E.has(oc,'changeling'));assert.equal(E.pw(oc),5);
+ const ds=put(s,0,creature('Dominion Saboteur','{3}',0,0,"You may have this creature enter as a copy of any artifact or creature on the battlefield, except it isn't legendary. If you do, it enters with additional counters on it equal to the same number and kinds of counters the copied permanent has on it.",'Creature — Phyrexian Shapeshifter'),'hand');
+ auto(ds);E.cast(s,0,ds.id);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.equal(ds.name,'Big Ogre');assert.equal(ds.counters?.['+1/+1'],2);assert.equal(E.pw(ds),7);
+}
+// Mockingbird: copies only a creature with mana value up to the mana spent, and is a flying Bird.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const small=put(s,1,{...creature('Small Beast','{3}',4,4,'','Creature — Beast'),cmc:3}),big=put(s,1,{...creature('Big Beast','{6}',8,8,'','Creature — Beast'),cmc:6});
+ const mb=put(s,0,creature('Mockingbird','{3}',1,1,"Flying\nYou may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying.",'Creature — Bird Bat Shapeshifter'),'hand');
+ auto(mb);E.cast(s,0,mb.id);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.equal(mb.name,'Small Beast');assert.ok(E.has(mb,'flying'));assert.ok(/Bird/.test(mb.type_line));
+}
+// Chameleon keeps its name as a copy; Superior Spider-Man copies a graveyard creature card as a 4/4 and exiles it.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<8;i++)put(s,0,forest);
+ put(s,0,creature('Seer','{3}',3,3,'When Seer enters, draw a card.','Creature — Human Wizard'));
+ const ch=put(s,0,creature('Chameleon, Master of Disguise','{4}',2,3,'You may have Chameleon enter as a copy of a creature you control, except his name is Chameleon, Master of Disguise.','Legendary Creature — Human Shapeshifter Villain'),'hand');
+ auto(ch);const hand=x.hand.length;E.cast(s,0,ch.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(ch.name,'Chameleon, Master of Disguise');assert.equal(E.pw(ch),3);assert.equal(x.hand.length,hand);
+ const dead=put(s,1,creature('Lifelinker','{2}',1,1,'Lifelink','Creature — Cleric'),'graveyard');
+ const sm=put(s,0,creature('Superior Spider-Man','{4}',4,4,"Mind Swap — You may have Superior Spider-Man enter as a copy of any creature card in a graveyard, except his name is Superior Spider-Man and he's a 4/4 Spider Human Hero in addition to his other types. When you do, exile that card.",'Legendary Creature — Spider Human Hero'),'hand');
+ auto(sm);E.cast(s,0,sm.id);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.equal(sm.name,'Superior Spider-Man');assert.ok(E.has(sm,'lifelink'));assert.equal(E.pw(sm),4);assert.ok(s.players[1].exile.includes(dead));assert.ok(/Spider/.test(sm.type_line));
+}
+// Super-Adaptoid copies keywords from another target creature as counters.
+{
+ const s=table(),x=s.players[0];
+ const sa=put(s,0,creature('Super-Adaptoid','{2}',1,2,"Whenever Super-Adaptoid enters or attacks, choose another target creature. If that creature has haste and Super-Adaptoid doesn't, put a haste counter on Super-Adaptoid. Do the same for flying, first strike, double strike, deathtouch, indestructible, lifelink, menace, reach, trample, and vigilance.",'Legendary Artifact Creature — Robot Villain'),'hand');
+ const drake=put(s,1,creature('Drake','{2}',2,2,'Flying\nLifelink','Creature — Drake'));
+ for(let i=0;i<2;i++)put(s,0,forest);auto(sa);E.cast(s,0,sa.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,drake.id);else both(s);}
+ assert.equal(sa.counters?.flying,1);assert.equal(sa.counters?.lifelink,1);assert.ok(E.has(sa,'flying'));
+}
+// Gilgamesh puts Equipment from the top six onto the battlefield and attaches one to a Samurai.
+{
+ const s=table(),x=s.players[0];
+ const gil=put(s,0,creature('Gilgamesh, Master-at-Arms','{6}',6,6,'Whenever Gilgamesh enters or attacks, look at the top six cards of your library. You may put any number of Equipment cards from among them onto the battlefield. Put the rest on the bottom of your library in a random order. When you put one or more Equipment onto the battlefield this way, you may attach one of them to a Samurai you control.','Legendary Creature — Human Samurai'),'hand');
+ const sword=put(s,0,{name:'Blade',type_line:'Artifact — Equipment',mana_cost:'{2}',cmc:2,oracle_text:'Equipped creature gets +2/+0.\nEquip {2}'},'library');x.library.unshift(x.library.splice(x.library.indexOf(sword),1)[0]);
+ for(let i=0;i<6;i++)put(s,0,forest);auto(gil);E.cast(s,0,gil.id);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='selectTop')E.lookDone(s,0,[sword.id]);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.field.includes(sword));assert.equal(sword.attachedTo,gil.id);assert.equal(E.pw(gil),8);
+}
 console.log('deck-lab standard batch ok');
