@@ -2643,6 +2643,17 @@ export function createDeckLabServerEngine(){
   // Expensive Taste, Outrageous Robbery (2026-12-24): exiled face down from an opponent's library, playable while exiled.
   {const et=/^(?:Exile the top (two|three|999999) cards of target opponent['’]s library|Target opponent exiles the top (two|three|999999) cards of their library) face down\. You may look at and play those cards for as long as they remain exiled\.( If you cast a spell this way, you may spend mana as though it were mana of any type to cast it\.)?$/i.exec(text);
    if(et){const w=et[1]||et[2],n=w==='999999'?XMARK:num(w);return {target:'opponent',effects:[{t:'borrowTop',scope:'target opponent',n,duration:'indefinite',spellOnly:false,...(et[3]?{anyMana:true}:{})}]};}}
+  // Spells lane batch 10 (2026-12-24): copy effects. Mirrorform, Fleeting Reflection, Choreographed Sparks, Reenact the Crime, Infinite Diversity.
+  if(/^Each nonland permanent you control becomes a copy of target non-Aura permanent\.?$/i.test(text))
+   return {target:effect('Destroy target non-Aura permanent.').target,effects:[{t:'becomeCopyAll'}]};
+  if(/^Target creature you control gains hexproof until end of turn\. Untap that creature\. Until end of turn, it becomes a copy of up to one other target creature\.?$/i.test(text))
+   return {target:['creature-own','?creature'],effects:[{t:'fleetingReflection'}]};
+  if(/^Copy target creature spell you control\. The copy gains haste and ["“]At the beginning of the end step, sacrifice (?:this token|CARDNAME)\.["”]\.?$/i.test(text))
+   return {target:'spell-copy-filter:'+JSON.stringify({type:'creature',owner:'own'}),effects:[{t:'copyTargetSpell',keepTargets:true,hasteSac:true}]};
+  if(/^Exile target nonland card in a graveyard that was put there from anywhere this turn\. Copy it\. You may cast the copy without paying its mana cost\.?$/i.test(text))
+   return {target:'gy-spec:'+JSON.stringify({spec:cardSpec('nonland card'),thisTurn:true}),effects:[{t:'exileCastCopies'}]};
+  if(/^Exile target instant or sorcery card from your graveyard\. Copy that card X times, where X is the number of creature types among non-Borg creatures you control\. You may cast the copies without paying their mana costs\. Exile CARDNAME\.?$/i.test(text))
+   return {target:'gy-spec:'+JSON.stringify({spec:cardSpec('instant or sorcery card'),own:true}),effects:[{t:'exileCastCopies',federation:true,exileSelf:true}]};
   // Spells lane batch 9 (2026-12-24): Riddles in the Dark, Intrude on the Mind, Memories Returning, Terminal Velocity, One Last Job.
   // Piles. Approximation: the caster's split is automatic (as close to even value as possible); the opponent picks the pile you get.
   if(/^Look at the top four cards of your library and separate them into a face-down pile and a face-up pile\. An opponent chooses one of the piles\. Put that pile into your hand and the other into your graveyard\.?$/i.test(text))
@@ -14351,7 +14362,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='copyTargetSpell'){
     const spell=s.stack.find(item=>(e.ability||!item.ability)&&item.card.id===target);
     if(!spell)continue;
-    const copy={t:'copySpell',spell,count:e.count,color:e.color,keepTargets:e.keepTargets};
+    const copy={t:'copySpell',spell,count:e.count,color:e.color,keepTargets:e.keepTargets,hasteSac:e.hasteSac};
     const rest=e.bounce?[{t:'returnStackSpell',id:target},...list.slice(i+1)]:list.slice(i+1);
     apply(s,p,source,[copy,...rest],allTargets);return;
    }
@@ -14541,6 +14552,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
+   // Spells lane batch 10 (2026-12-24).
+   if(e.t==='becomeCopyAll'){if(!t||!isOn(s,t))continue;for(const c of s.players[p].field.slice())if(c!==t&&!isLand(c))becomeCopyOf(s,c,t);check(s);continue;}
+   if(e.t==='fleetingReflection'){const [a,b]=[].concat(allTargets||[]).map(id=>onField(s,id));if(!a)continue;(a.tempKw||=[]).push('hexproof');untapPermanent(s,a);
+    if(b&&b!==a)becomeCopyOf(s,a,b,true);check(s);continue;}
+   if(e.t==='exileCastCopies'){const g=inGy(s,target);if(!g)continue;removeFromGraveyard(s,g.x,[g.c]);g.x.exile.push(g.c);log(s,g.c.name+' is exiled.');
+    if(e.exileSelf)source.exileOnResolve=true;
+    const n=e.federation?countOf(s,s.players[p],{measure:'federation-types'},source):1;
+    apply(s,p,source,[...Array.from({length:n},()=>({t:'paradigmCopy',card:g.c})),...list.slice(i+1)],allTargets);return;}
    // Spells lane batch 9 (2026-12-24).
    if(e.t==='pileSplit'){const x=s.players[p],cards=x.library.splice(0,e.n);if(!cards.length)continue;
     const val=c=>1+Number(c.cmc||0)+(isLand(c)?1:0);const a=[],b=[];let va=0,vb=0;
@@ -17874,6 +17893,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(rule.copyCounters&&pick.counters)for(const [k,n] of Object.entries(pick.counters))if(n>0)c.counters={...(c.counters||{}),[k]:(c.counters?.[k]||0)+n};
   log(s,c.cloneOriginal.name+(rule.pick?' becomes':' enters as')+' a copy of '+pick.name+'.');
  }
+ // Spells lane batch 10 (2026-12-24): a permanent becomes a copy of another (Mirrorform; until end of turn for Fleeting Reflection).
+ function becomeCopyOf(s,c,pick,untilEnd=false){
+  const keys=['name','type_line','oracle_text','mana_cost','power','toughness','loyalty','layout','card_faces','keywords','image_uris','token_color','copiedColor','copiedAddedColors','copiedFixedStats','role','cmc'];
+  const old=c.name;if(!c.cloneOriginal)c.cloneOriginal=Object.fromEntries(keys.map(k=>[k,c[k]===undefined?undefined:clone(c[k])]));
+  const v=copyValues(pick);for(const k of keys)delete c[k];Object.assign(c,v);if(!c.mana_cost)c.mana_cost=pick.mana_cost||'';
+  if(untilEnd)c.copyUntilEnd=true;else delete c.copyUntilEnd;
+  log(s,old+' becomes a copy of '+pick.name+(untilEnd?' until end of turn':'')+'.');
+ }
  function restoreClone(c){if(!c.cloneOriginal)return;const o=c.cloneOriginal;delete c.cloneOriginal;for(const [k,v] of Object.entries(o)){if(v===undefined)delete c[k];else c[k]=v;}}
  function entered(s,p,c,...rest){
   if(isCreature(c)&&Array.isArray(s.attackers)&&!s.attackers.includes(c.id)&&/attack|block|strike|damage/.test(s.phase||'')&&s.players[p]?.field.some(f=>f!==c&&s.attackers.includes(f.id))&&hooksOf(s.players[p],'enterAttacking').length){// (bot 12) Kira Nerys
@@ -18339,6 +18366,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function beginSpellCopy(s,p,spell,rest,source,target,deferred,e){
   const copy=clone(spell);copy.copy=true;copy.spellCopy=true;copy.controller=p;delete copy.card.colorChanges;
   if(e.color)copy.card.copiedColor=e.color;
+  if(e.hasteSac)copy.card.hasteSacCopy=true;// Choreographed Sparks (2026-12-24)
   copy.card.id='spell-copy-'+(s.spellCopySerial=(s.spellCopySerial||0)+1);copy.card.owner=p;if(spell.x!==undefined)copy.card.targetX=spell.x;delete copy.card.isCommander;
   for(const flag of ['flashback','buyback','rebound','fromGrave','fromHand','colorsSpent','manaPaid','manaSpent','bonusEntryCounters','bonusEntryHaste','graveEntryCounters','protectedSpell','adamant','squad'])delete copy[flag];
   const kind=targetKind(copy.card,copy.mode,copy.kicked);
@@ -18536,6 +18564,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const gift=item.giftTo!==undefined?prof.optCost.slice(5):null;
   if(item.warp)c.warpPending=(s.warpSerial=(s.warpSerial||0)+1);
   if(item.alt==='dash'){c.dashHaste=true;c.endDeparture='hand';}
+  if(c.hasteSacCopy){delete c.hasteSacCopy;c.dashHaste=true;c.sacAtEnd=s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0);}// Choreographed Sparks (2026-12-24)
   if(item.alt==='blitz'){c.blitzed=true;c.dashHaste=true;}
   if(item.webMV&&prof.webArrival)addCounters(s,c,{'+1/+1':item.webMV});
   if(item.webMV!=null)c.webSlung=true;else delete c.webSlung;/* (bot 6) Spiders-Man, Heroic Horde */
@@ -18937,7 +18966,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const c of s.players[s.active].field.slice())if(support(c).saga&&!s.pending)lore(s,s.active,c);
   check(s);
  }
- function closeTurnEffects(s){delete s.lastFieldStats;for(const x of s.players)for(const c of x.field.slice())if(c.sacAtCleanup===s.turn){delete c.sacAtCleanup;sacrificePermanent(s,c);log(s,c.name+' is sacrificed in the cleanup step.');}for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){delete c.allBasicTypes;c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.tempLost;delete c.turnGrants;if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempBasic;delete c.spentHaste;delete c.backupGrants;delete c.trackDeath;delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
+ function closeTurnEffects(s){delete s.lastFieldStats;for(const x of s.players)for(const c of x.field.slice())if(c.sacAtCleanup===s.turn){delete c.sacAtCleanup;sacrificePermanent(s,c);log(s,c.name+' is sacrificed in the cleanup step.');}for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){delete c.allBasicTypes;c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.tempLost;delete c.turnGrants;if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempBasic;delete c.spentHaste;delete c.backupGrants;delete c.trackDeath;if(c.copyUntilEnd){delete c.copyUntilEnd;restoreClone(c);}/* Fleeting Reflection (2026-12-24) */delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
  function untapDuringOpponentTurn(s){
   for(const [seat,x] of s.players.entries()){
    if(seat===s.active||x.eliminated)continue;
