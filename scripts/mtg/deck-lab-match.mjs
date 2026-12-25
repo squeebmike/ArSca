@@ -19,6 +19,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function abilityLine(line,onceMana=false,xParsed=false){
   // Reverberating Summons (2026-12-24): "Discard your hand" as a cost before the draw reads as discarding first, then drawing.
   {const dh=/^((?:\{[^}]+\})+), Discard your hand, Sacrifice CARDNAME: Draw (\w+) cards?\.$/.exec(line);if(dh)line=dh[1]+', Sacrifice CARDNAME: Discard your hand, then draw '+dh[2]+' cards.';}
+  {const dt=/^((?:\{[^}]+\}, )*\{T\}), Discard your hand: (Transform CARDNAME\.)$/.exec(line);if(dt)line=dt[1]+': Discard your hand. '+dt[2];}// (bot 20) Tarrian's Journal
   const text=line;
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
@@ -2068,6 +2069,93 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(m[1]+'.');if(r&&r.target&&r.effects.length===1)return {...r,effects:[{t:'b17SlowLeader'},...r.effects]};}
   return null;
  }
+ // (bot 20) Mana lane helpers: Valor's Flagship, Tarrian's Journal, Esoteric Duplicator, Ultron, Summoner's Grimoire, Electro, Thanos, Yue.
+ function b20Effects(text){let m;
+  // (bot 20) Tarrian's Journal: "{2}, {T}, Discard your hand: Transform CARDNAME." (the discard is read as part of the effect).
+  if(/^Discard your hand\. Transform CARDNAME\.$/.test(text))return {target:null,effects:[{t:'discardHand'},{t:'transform'}]};
+  // (bot 20) The Tomb of Aclazotz: one creature spell from your graveyard this turn; it enters with a finality counter as a Vampire.
+  if(/^You may cast a creature spell from your graveyard this turn\. If you do, it enters with a finality counter on it and is a Vampire in addition to its other types\.$/i.test(text))
+   return {target:null,effects:[{t:'b20TombCast',b20:true}]};
+  // (bot 20) Summoner's Grimoire: an enchantment creature put onto the battlefield this way enters tapped and attacking.
+  if(m=/^(you may put a creature card from your hand onto the battlefield)\. If that card is an enchantment card, it enters tapped and attacking\.$/i.exec(text)){
+   const r=effects(m[1]+'.');if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='putHand')return {target:null,effects:[{t:'b20ClearPut',b20:true},...r.effects,{t:'b20EnchantAttack',b20:true}]};}
+  // (bot 20) Electro, Assaulting Battery: "you may pay {X}. When you do, CARDNAME deals X damage to target player." (bot 11's b11PayX).
+  if(/^you may pay \{X\}\. When you do, CARDNAME deals X damage to target player\.$/i.test(text))
+   return {target:null,effects:[{t:'b11PayX',reward:{text:'CARDNAME deals X damage to target player.',target:'player',effects:[{t:'damage',n:'B11X'}]}}]};
+  // (bot 20) Thanos, the Mad Titan: "... Choose odd or even. Destroy each other creature with mana value of the chosen quality."
+  if(m=/^(.+?\.) Choose odd or even\. Destroy each other creature with mana value of the chosen quality\.$/.exec(text)){
+   const r=effects(m[1]);if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'b20ParityOther',b20:true}]};}
+  // (bot 20) Yue, the Moon Spirit: "You may cast a noncreature spell from your hand without paying its mana cost."
+  if(/^You may cast a noncreature spell from your hand without paying its mana cost\.$/i.test(text))return {target:null,effects:[{t:'b20HandFreeNoncreature',b20:true}]};
+  return null;
+ }
+ function b20Perm(line,hook){let m;
+  // (bot 20) Electro: red mana stays in the pool as steps and phases end (see b20KeepsMana).
+  if(/^You don['’]t lose unspent red mana as steps and phases end\.$/.test(line))return hook({on:'b20KeepRed'});
+  // (bot 20) Esoteric Duplicator: pay {2}; at the next end step, a token copy of the sacrificed artifact (stamped by b20StampSac).
+  if(/^Whenever you sacrifice CARDNAME or another artifact, you may pay \{2\}\. If you do, at the beginning of the next end step, create a token that['’]s a copy of that artifact\.$/.test(line))
+   return hook({on:'sacrificed',self:false,spec:{parts:[{type:'artifact'}]},b20Copy:true,r:{target:null,text:line,effects:[{t:'payOffer',cost:'{2}',life:0,reward:{effects:[{t:'b20DelayCopy',b20:true}]}}]}});
+  // (bot 20) Ultron, Artificial Malevolence: pay {2} to copy the entering artifact; a noncreature copy is a 2/2 Robot Villain creature.
+  if(m=/^Whenever another nontoken artifact you control enters, you may pay \{(\d+)\}\. If you do, create a token that['’]s a copy of it\. If the token isn['’]t a creature, it becomes a (\d+)\/(\d+) ([A-Z][a-z]+(?: [A-Z][a-z]+)?) creature in addition to its other types\.$/.exec(line))
+   return hook({on:'filteredArrival',spec:{owner:'own',other:true,parts:[{qualifier:'nontoken',type:'artifact'}]},r:{target:null,text:line,
+    effects:[{t:'b20PayCopy',b20:true,eventSubject:true,cost:'{'+m[1]+'}',p:Number(m[2]),q:Number(m[3]),sub:m[4]}]}});
+  return false;
+ }
+ function b20Extra(l,extra){let m;
+  // (bot 20) Valor's Flagship: "Cycling {X}{2}{W}" is a hand ability with X; "When you cycle this card, ..." joins its effects.
+  if(m=/^Cycling \{X\}((?:\{(?:\d+|[WUBRGC])\})+)$/.exec(l)){
+   extra.abilities.push({cost:'{X}'+m[1],x:true,zone:'hand',discardSelf:true,b20Cycle:true,text:l,target:null,effects:[{t:'draw',n:1}]});return true;}
+  const cyc=extra.abilities.find(a=>a.b20Cycle);
+  if(cyc&&(m=/^When you cycle (?:CARDNAME|this card), (.+)$/.exec(l))){
+   const r=effects(m[1].replace(/\bX\b/g,String(XMARK)));if(r&&!r.target){cyc.effects.push(...r.effects);return true;}}
+  return false;
+ }
+ function b20Apply(s,p,source,e,rest,allTargets,t){
+  const x=s.players[p];
+  if(e.t==='b20TombCast'){x.b20TombTurn=s.turn;log(s,(p?who(s,p)+' may':'You may')+' cast a creature spell from the graveyard this turn.');return false;}
+  if(e.t==='b20ClearPut'){delete s.b20HandPut;return false;}
+  if(e.t==='b20EnchantAttack'){for(const id of s.b20HandPut||[]){const c=onField(s,id);
+    if(c&&/\bEnchantment\b/.test(sourceTypes(c))&&isCreature(c)&&x.field.includes(c)){c.tapped=true;b7JoinAttack(s,p,c,source.id);}}
+   delete s.b20HandPut;return false;}
+  if(e.t==='b20DelayCopy'){if(!e.card)return false;
+   (s.b20End||=[]).push({turn:s.turn+(['end','discard','cleanup-priority'].includes(s.phase)?1:0),p,source:{id:source.id,name:source.name},card:e.card});
+   log(s,'A token copy of '+e.card.name+' will be created at the beginning of the next end step.');return false;}
+  if(e.t==='b20PayCopy'){if(!t||!isOn(s,t))return false;
+   const copy={t:'copyPermanent',n:1,tapped:false,copy:{...t},copyOf:t.id,entry:t.entrySerial,...(isCreature(t)?{}:{addCreature:true,p:e.p,q:e.q,subtype:e.sub})};
+   apply(s,p,source,[{t:'payOffer',cost:e.cost,life:0,label:'Pay '+e.cost+': copy '+t.name,reward:{effects:[copy]}},...rest],allTargets);return true;}
+  if(e.t==='b20ParityOther'){const opt=par=>[{t:'mass',how:'destroy',ts:['creature'],parity:par,exceptSource:true}];
+   if(s.mode==='bot'&&p===1||s.rulesOnly){const score=par=>s.players.reduce((n,y,j)=>n+y.field.filter(c=>c.id!==source.id&&isCreature(c)&&(detainManaValue(c)%2===1)===(par==='odd')).reduce((k,c)=>k+(j===p?-1:1)*(1+Math.max(0,pw(c))),0),0);
+    apply(s,p,source,[...opt(score('odd')>score('even')?'odd':'even'),...rest],allTargets);return true;}
+   const choices=[{id:'odd',label:'Odd'},{id:'even',label:'Even (zero is even)'}];
+   s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose odd or even',ids:choices.map(c=>c.id),choices,
+    choice:{t:'applyChoice',options:{odd:opt('odd'),even:opt('even')}},source:{id:source.id,name:source.name},rest,target:allTargets};return true;}
+  if(e.t==='b20HandFreeNoncreature'){const ok=x.hand.filter(c=>!isLand(c)&&!/\bCreature\b/.test(spellTypes(c))&&support(c).kind!=='manual');if(!ok.length)return false;
+   const offer=id=>[{t:'revealCast',kind:'free cast',zone:'hand',card:id,cap:99}],mv=c=>Number(c.cmc??manaValueOfCost(costOf(c)));
+   if(s.mode==='bot'&&p===1||s.rulesOnly){apply(s,p,source,[...offer(ok.slice().sort((a,b)=>mv(b)-mv(a))[0].id),...rest],allTargets);return true;}
+   const choices=[...ok.map(c=>({id:c.id,label:'Cast '+c.name})),{id:'none',label:'Cast nothing'}];
+   s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Cast a noncreature spell free',ids:choices.map(c=>c.id),choices,
+    choice:{t:'applyChoice',options:{...Object.fromEntries(ok.map(c=>[c.id,offer(c.id)])),none:[]}},source:{id:source.id,name:source.name},rest,target:allTargets};return true;}
+  return false;
+ }
+ // (bot 20) Esoteric Duplicator: the queued trigger remembers the sacrificed artifact.
+ function b20StampSac(s,c){
+  const card={...c},stamp=list=>(list||[]).map(e=>e.t==='b20DelayCopy'?{...e,card}:e.reward?{...e,reward:{...e.reward,effects:stamp(e.reward.effects)}}:e);
+  for(const q of s.tapTriggers||[])if(q.r?.effects&&!q.b20Stamped&&JSON.stringify(q.r.effects).includes('b20DelayCopy')){q.r={...q.r,effects:stamp(q.r.effects)};q.b20Stamped=true;}
+ }
+ function b20EndStep(s){
+  if(!s.b20End?.length)return;
+  const due=s.b20End.filter(d=>d.turn<=s.turn);s.b20End=s.b20End.filter(d=>d.turn>s.turn);
+  for(const d of due)if(!s.players[d.p].eliminated)queueRulesTrigger(s,d.p,d.source,{target:null,text:'Create a token that’s a copy of '+d.card.name+'.',
+   effects:[{t:'copyPermanent',n:1,tapped:false,copy:d.card,copyOf:d.card.id}]});
+ }
+ // (bot 20) The Tomb of Aclazotz.
+ function b20TombOk(s,p,c){const x=s.players[p];return x.b20TombTurn===s.turn&&x.graveyard.includes(c)&&/\bCreature\b/.test(spellTypes(c))&&support(c).kind!=='manual';}
+ function b20TombMark(s,p,c,grave){if(c&&grave==='native'&&c.graveCastTurn!==s.turn&&!support(c).graveCast&&b20TombOk(s,p,c))c.b20Tomb=true;else if(c)delete c.b20Tomb;}
+ function b20KeepsMana(x,u){return u.cols?.length===1&&u.cols[0]==='R'&&hooksOf(x,'b20KeepRed').length>0;}
+ function b20CycleWatch(s,p,c){
+  for(const [seat,player] of s.players.entries())if(!player.eliminated)for(const {f,h} of hooksOf(player,'cycleEvent'))
+   if(!(h.scope==='own'&&seat!==p||h.scope==='opp'&&seat===p))queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:p});
+ }
  function effects(text){
   // Songcrafter Mage; Archmage's Newt (2026-12-24).
   if(/^target instant or sorcery card in your graveyard gains harmonize until end of turn\. Its harmonize cost is equal to its mana cost\.$/i.test(text))return {target:'gy-own-spell',effects:[{t:'grantFlashback',all:false,harmonize:true}]};
@@ -2116,6 +2204,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Silent Hallcreeper (2026-12-24): "CARDNAME becomes a copy of another target creature you control." (until it leaves)
   if(/^CARDNAME becomes a copy of another target creature you control\.$/.test(text))return {target:'creature-own-other',effects:[{t:'becomeCopyTarget'}]};
   {const b17=b17Effects(text);if(b17)return b17;}// (bot 17)
+  {const b20=b20Effects(text);if(b20)return b20;}// (bot 20)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   {const ww=/^(Put an? ([a-z]+) counter on CARDNAME\.) When you do, you may cast target (instant or sorcery card) with mana value equal to the number of \2 counters on CARDNAME from your graveyard without paying its mana cost\. If that spell would be put into your graveyard, exile it instead\.?$/i.exec(text);
@@ -5303,6 +5392,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return {...rule,effects,thatPlayer};
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+  if(b20Perm(line,hook))return true;// (bot 20)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -7317,6 +7407,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(rq&&(manaLine(mr[1])||unitsLine(mr[1]))){extra.manaReq=rq;return mr[1];}
    return l;
   }).filter(l=>{
+   if(b20Extra(l,extra))return false;// (bot 20)
    if(/^Fathomless descent — \{T\}: Add X mana of any one color, where X is the number of permanent cards in your graveyard\.$/.test(l)){
     extra.variableMana={kind:'grave-permanents'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,effects:[{t:'addCount',n:COUNT,countedChoice:true,countSpec:countSpec('permanent cards in your graveyard')}],target:null});return false;
@@ -11312,6 +11403,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='native'){
    const rule=prof.graveCast;if(prof.kind==='manual')return null;
    if(physical.graveCastTurn===s.turn)return physical;
+   if(b20TombOk(s,p,physical))return physical;// (bot 20) The Tomb of Aclazotz
    if(!rule||rule.nonZombieDeath&&s.nonZombieDeathTurn!==s.turn)return null;
    const field=s.players[p].field;
    return (!rule.colors||field.some(c=>colorsOf(c).some(k=>rule.colors.includes(k))))&&
@@ -12462,6 +12554,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    throw Error('That graveyard casting cost is unavailable.');
   const graveGrant=Object.hasOwn(GRAVE_CAST_GRANTS,grave)?graveGrantFor(s,p,c,grave):null;
   const nativeGrave=nativeGraveCost(c,opts);
+  b20TombMark(s,p,c,grave);// (bot 20)
   busy(s);const prof=support(c);if(isLand(c))throw Error('Play lands with a land drop.');
   const beheld=opts.behold==null?null:beholdChoices(s,p,c).find(card=>card.id===opts.behold);
   if(opts.behold!=null&&!beheld)throw Error(prof.revealCost?'Choose a '+prof.revealCost.label+' from your hand.':'Choose a Dragon you control or a Dragon card from your hand.');
@@ -12713,6 +12806,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(protectedSpell)delete x.protectNextSpell;
   if(graveGrant&&GRAVE_CAST_GRANTS[grave].once&&x.field.includes(graveGrant))graveGrant.graveGrantUsedTurn=s.turn;
   const graveEntryCounters=graveGrant&&GRAVE_CAST_GRANTS[grave].finality||nativeGrave?.finality?{finality:1}:nativeGrave?.counter?{'+1/+1':1}:null;
+  if(c.b20Tomb)s.players[p].b20TombTurn=null;// (bot 20) one creature spell only
   // "Instant and sorcery spells you control have lifelink." / Lo and Li's "Lesson spells you control have lifelink." (2026-12-23)
   if(/\b(?:Instant|Sorcery)\b/.test(c.type_line||'')){const sk=s.players[p].field.flatMap(f=>(support(f).lords||[]).filter(L=>L.type==='Spell'&&(!L.spellType||subtype(c,L.spellType))).flatMap(L=>L.kw||[]));
    if(sk.length)c.grantedKw=[...new Set([...(c.grantedKw||[]),...sk])];}
@@ -14271,6 +14365,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const x=s.players[p],cards=x.hand.filter(c=>ids.includes(c.id));
   x.hand=x.hand.filter(c=>!ids.includes(c.id));
   {const grave=x.graveyard.filter(c=>ids.includes(c.id)&&!cards.some(k=>k.id===c.id));if(grave.length){x.graveyard=x.graveyard.filter(c=>!grave.includes(c));cards.push(...grave);}}// (bot 12) Bonny Pall: a chosen card from the graveyard
+  s.b20HandPut=cards.map(c=>c.id);// (bot 20) Summoner's Grimoire
   for(const c of cards){
    const prof=support(c);c.tapped=!!(tapped||prof.tapped===true||prof.entersTapped);c.sick=isCreature(c);
    if(prof.kind==='planeswalker')addCounters(s,c,{loyalty:prof.loyalty});
@@ -14407,6 +14502,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const food=/\bFood\b/.test(sourceTypes(c).split('—')[1]||'')?hooksOf(s.players[p],'foodSacrifice'):[];
   leaveField(s,c,'graveyard',false,replacements,graveBatch);
   for(const {f,h,seat} of events)(s.tapTriggers||=[]).push({p:seat,source:f,r:h.anyPlayer||h.opponentOnly?{...h.r,thatPlayer:p}:h.r});
+  if(events.some(ev=>ev.h.b20Copy))b20StampSac(s,c);// (bot 20)
   for(const {f,h} of food)if(!foodBatch.has(f.id)){
    foodBatch.add(f.id);(s.tapTriggers||=[]).push({p,source:f,r:h.r});
   }
@@ -14497,6 +14593,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const {
     card:t,controller:tctl=-1,power:tpow=0
    }=subject?{card:subject,controller:s.players.findIndex(x=>x.field.includes(subject)),power:isCreature(subject)?pw(subject):0}:originalTargets.get(target)||{};
+   if(e.b20){if(b20Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 20)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
@@ -19060,6 +19157,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(item.suspendedCast&&isCreature(c))c.suspendHaste=true;
   if(item.bonusEntryCounters)addCounters(s,c,{'+1/+1':item.bonusEntryCounters});
   if(item.graveEntryCounters)addCounters(s,c,item.graveEntryCounters);
+  if(c.b20Tomb){delete c.b20Tomb;addCounters(s,c,{finality:1});c.permSubtypes=[...(c.permSubtypes||[]),'Vampire'];}// (bot 20) The Tomb of Aclazotz
   if(item.bonusEntryHaste)c.tempKw=[...(c.tempKw||[]),'haste'];
   const colors=item.colorsSpent||0;
   if(colors)c.colorsSpent=colors;else delete c.colorsSpent;
@@ -19318,6 +19416,7 @@ s.thatPlayer=dp;if(s.result)break;
      effects:[{t:'departInstance',id:d.id,entry:d.entry,zone:d.zone,controllerOnly:d.controllerOnly}]});
    }
   }
+  if(s.phase==='end')b20EndStep(s);// (bot 20) Esoteric Duplicator
   if(['end','upkeep'].includes(s.phase))for(const {p,c,rule} of playerAuraRules(s,s.active,s.phase))
    queueRulesTrigger(s,p,c,{...rule.r,thatPlayer:s.active});
   if(s.phase==='end'&&s.players[s.active].monarch)queueRulesTrigger(s,s.active,{id:'monarch',name:'The monarch'},
@@ -19418,7 +19517,7 @@ s.thatPlayer=dp;if(s.result)break;
  function advance(s){
   const keepsCombatMana=['begin-combat','attack-priority','block-priority','first-strike-priority'].includes(s.phase);
   // (lane mana) Horizon Stone, Kruphix: mana that would empty becomes colorless instead.
-  for(const x of s.players)if(x.pool?.length){const keepC=hooksOf(x,'poolColorless').length>0;x.pool=x.pool.flatMap(u=>s.phase!=='end'&&(u.keepTurn===s.turn||
+  for(const x of s.players)if(x.pool?.length){const keepC=hooksOf(x,'poolColorless').length>0;x.pool=x.pool.flatMap(u=>b20KeepsMana(x,u)/* (bot 20) Electro */||s.phase!=='end'&&(u.keepTurn===s.turn||
    x.retainedMana?.turn===s.turn&&u.cols.length===1&&x.retainedMana.colors.includes(u.cols[0]))||keepsCombatMana&&u.combat?[u]:keepC?[{...u,cols:['C']}]:[]);}
   const p=s.players[s.active];
   if(s.phase==='main1')advancePhase(s,'begin-combat');
@@ -19964,6 +20063,7 @@ s.thatPlayer=dp;if(s.result)break;
   if(a.forage)payForage(s,p,foragePay);
   if(isCreature(c))playerEvent(s,'activateCreature',p,1);
   if(isManaAbility(a)){log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');apply(s,p,c,a.effects,null);if(evidence)evidenceTriggers(s,p);if(a.exhaust)exhaustTriggers(s,p);flushTapTriggers(s);if(a.removeCounters||evidence)check(s);return;}// mana abilities don't use the stack
+  if(a.b20Cycle)b20CycleWatch(s,p,c);// (bot 20) Valor's Flagship
   pushTargetedAbility(s,p,ab,a.target?target:null,true);if(evidence)evidenceTriggers(s,p);if(a.exhaust)exhaustTriggers(s,p);if(a.discardSelf||discarded)doDiscard(s,p,[discarded?.id||c.id]);log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');flushTapTriggers(s);if(a.removeCounters||a.putCounters||a.craft||'loyalty' in a)check(s);}
  const busy=s=>{if(s.pending)throw Error('Finish '+s.pending.name+' by hand first, then tap Done.');};
  // Open the by-hand tools (a card's text the engine can't apply: a trigger, an activated ability…) or finish them.
