@@ -7,43 +7,25 @@ const SUPABASE_URL = 'https://vroknjrxubsqyexngwus.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wbpX2nL8l-4NbXtZNG_bjA_nabSYaJ5';
 
 const STYLE = `<style>
-.mp-pull{max-width:820px;margin:0 auto;padding:28px 16px 48px}
-.mp-pull h1{font-size:30px;margin:0 0 8px}
-.mp-pull h2{font-size:18px;margin:26px 0 8px}
-.mp-pull p{line-height:1.55;margin:0 0 10px;opacity:.85}
-.mp-pull a{color:var(--wo-accent,#8dff2a);text-decoration:underline}
-.mp-pull input{box-sizing:border-box;width:100%;padding:10px 12px;border-radius:8px;border:1px solid rgba(127,127,127,.45);background:transparent;color:inherit;font:inherit}
-.mp-pull-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(127,127,127,.25)}
-.mp-pull-row small{display:block;opacity:.65}
-.mp-pull-btn{cursor:pointer;border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:700;background:var(--wo-accent,#8dff2a);color:var(--wo-on-accent,#171717);white-space:nowrap}
-.mp-pull-btn.ghost{background:transparent;color:inherit;border:1px solid rgba(127,127,127,.5)}
-.mp-pull-btn[disabled]{opacity:.5;cursor:default}
-.mp-pull-on{color:#2fbf71;font-weight:700;white-space:nowrap}
-.mp-pull-box{border:1px solid rgba(127,127,127,.35);border-radius:12px;padding:14px 16px;margin:14px 0}
-.mp-pull-bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.mp-pull-bar input{flex:1 1 220px;width:auto}
-.mp-pull-msg{min-height:1.4em;margin:8px 0;font-weight:600}
-.mp-pull-msg.err{color:#ff4d6d}.mp-pull-msg.ok{color:#2fbf71}
-.mp-pull-auth input{margin-top:8px}
+.mp-pull{max-width:1060px;margin:0 auto;padding:28px 16px 48px;color:var(--wo-text);font:16px/1.5 system-ui}.mp-pull h1{font-size:clamp(30px,5vw,46px);margin:0 0 12px}.mp-pull h2{font-size:23px;margin:24px 0 12px}.mp-pull p{line-height:1.55;margin:0 0 12px}.mp-pull a{color:var(--wo-accent)}.mp-pull input,.mp-pull select{box-sizing:border-box;width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--wo-border-strong);border-radius:10px;background:var(--wo-surface);color:var(--wo-text);font:inherit}.mp-pull-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--wo-border)}.mp-pull-row small{display:block;color:var(--wo-text-sub)}.mp-pull-btn{cursor:pointer;min-height:44px;border:0;border-radius:9px;padding:10px 15px;font:700 14px system-ui;background:var(--wo-button);color:var(--wo-on-button)}.mp-pull-btn.ghost{background:transparent;color:var(--wo-text);border:1px solid var(--wo-border-strong)}.mp-pull-btn[disabled]{opacity:.6;cursor:default}.mp-pull-on{color:var(--wo-accent);font-weight:750}.mp-pull-box{border:1px solid var(--wo-border);border-radius:16px;background:var(--wo-surface);padding:18px;margin:18px 0}.mp-pull-bar{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.mp-pull-bar input{flex:1 1 240px;width:auto}.mp-pull-msg{min-height:1.5em;margin:12px 0;font-weight:700}.mp-pull-msg.err{border-left:4px solid var(--wo-accent);padding-left:12px}.mp-pull-msg.ok{color:var(--wo-accent)}.mp-pull-auth input{margin:10px 0}.mp-pull-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}.mp-pull-series{display:flex;gap:14px;padding:16px;border:1px solid var(--wo-border);border-radius:14px;background:var(--wo-surface);min-width:0}.mp-pull-series img,.mp-pull-cover-placeholder{flex:none;width:76px;height:114px;object-fit:contain;border-radius:7px;background:var(--wo-surface-alt)}.mp-pull-cover-placeholder{display:grid;place-items:center;color:var(--wo-text-sub);font-size:30px}.mp-pull-series h3{font-size:17px;margin:0 0 4px;overflow-wrap:anywhere}.mp-pull-series small{display:block;color:var(--wo-text-sub);font-size:13px;margin-bottom:10px}.mp-pull-series>div:last-child{min-width:0}.mp-pull-filters{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin:12px 0}.mp-pull-stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}.mp-pull-stats span{padding:8px 12px;border:1px solid var(--wo-border);background:var(--wo-surface-alt);border-radius:999px}.mp-pull-kicker{font:750 12px system-ui;text-transform:uppercase;letter-spacing:.08em;color:var(--wo-accent)}.mp-pull-muted{color:var(--wo-text-sub)}.mp-pull :focus-visible{outline:3px solid var(--wo-focus);outline-offset:3px}.mp-pull-pagination{margin:18px 0}.mp-pull-activity{display:grid;grid-template-columns:1fr 1fr;gap:18px}.mp-pull-activity .mp-pull-box{margin-top:0}@media(max-width:600px){.mp-pull-filters,.mp-pull-activity{grid-template-columns:1fr}.mp-pull-row{align-items:flex-start}.mp-pull-row>span{min-width:0}.mp-pull-row b{overflow-wrap:anywhere}.mp-pull-grid{grid-template-columns:1fr}}
 </style>`;
 
 export function pullListPageBody(storeId) {
   const cfg = JSON.stringify({ api: PULL_API, sb: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, store: storeId }).replace(/</g, '\\u003c');
   return STYLE + `<main class="mp-pull" id="mp-pull">
-<h1>Comic Pull List</h1>
+<p class="mp-pull-kicker">Your regular reads, in one place</p><h1>Comic Pull List</h1><p><a href="/account">My Pocket</a> · <a href="/monthly-box">My Comic Box</a> · <a href="/account-preorders">Preorders &amp; saved covers</a></p>
 <p>Pick the series you want every new issue of. When an issue comes in, we set aside the regular cover (Cover A) under your name and let you know. You pay when you pick it up -- nothing is charged now, and you can drop a series any time.</p>
+<p>Want monthly shipping or shipments as books arrive? <a href="/monthly-box">Set up My Comic Box</a>. You review each invoice before paying.</p>
 <p>Want variant covers or extra copies? Preorder them on the <a href="/preorders">preorders page</a>.</p>
 <div class="mp-pull-msg" data-msg role="status"></div>
 <section class="mp-pull-box" data-mine-box><h2 style="margin-top:0">My pull list</h2><div data-mine><p>Sign in to see your pull list.</p></div><div class="mp-pull-bar" data-signin-bar><button class="mp-pull-btn" type="button" data-signin>Sign in</button></div></section>
-<h2>Series you can add</h2>
-<input type="search" data-search placeholder="Search series or publisher" aria-label="Search series">
-<div data-list><p>Loading series…</p></div>
+<div class="mp-pull-stats" data-pull-stats></div><div class="mp-pull-activity"><section class="mp-pull-box"><h2>Set aside for you</h2><div data-holds><p>Sign in to see books held for you.</p></div></section><section class="mp-pull-box"><h2>Upcoming issues</h2><div data-upcoming><p>Sign in to see upcoming issues from your series.</p></div></section></div><h2>Find your next series</h2><div class="mp-pull-filters"><label>Search series<input type="search" data-search placeholder="Title or publisher" aria-label="Search series"></label><label>Publisher<select data-publisher aria-label="Publisher"><option value="">All publishers</option></select></label></div><p class="mp-pull-muted" data-series-count></p><div class="mp-pull-grid" data-list><p>Loading series…</p></div><button class="mp-pull-btn ghost mp-pull-pagination" type="button" data-more-series hidden>Show more series</button>
 <section class="mp-pull-box"><h2 style="margin-top:0">Don't see it?</h2><p>Ask for a series and the shop will look into adding it. It's on your list as soon as they do.</p>
 <div class="mp-pull-bar"><input data-ask maxlength="80" placeholder="Series name, e.g. Absolute Batman"><button class="mp-pull-btn ghost" type="button" data-ask-btn>Ask for it</button></div></section>
 <p style="margin-top:18px">Reading ShatterKid or Bone Grice? Add them above, and <a href="/fan-club">join the Fan Club</a> for early pages and first word on new issues.</p>
 <p style="margin-top:18px">Get a text when your books are in: add your phone number in <a href="/account">your account</a>. Otherwise we'll email you.</p>
 </main>
-<script>(function(){var C=${cfg},SK='mp-foc-session-v1',root=document.getElementById('mp-pull'),series=[],mine=[],signedIn=false,pending=null,needName=false;
+<script>(function(){var C=${cfg},SK='mp-foc-session-v1',root=document.getElementById('mp-pull'),series=[],mine=[],signedIn=false,pending=null,needName=false,activity={holds:[],upcoming:[]},visible=24,saving=false;
 function $(s){return root.querySelector(s);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function read(){try{return JSON.parse(localStorage.getItem(SK)||'null')}catch(e){return null}}
@@ -53,13 +35,25 @@ function session(){var s=read();if(!s||!s.access_token)return Promise.resolve(nu
 return auth('token?grant_type=refresh_token',{refresh_token:s.refresh_token}).then(function(n){if(!n.access_token)throw 0;write(n);return n;}).catch(function(){write(null);return null;});}
 function msg(t,k){var m=$('[data-msg]');m.className='mp-pull-msg'+(k?' '+k:'');m.textContent=t||'';}
 function call(method,path,body){return session().then(function(s){if(!s)throw new Error('SIGNIN');return fetch(C.api+path,{method:method,headers:Object.assign({Authorization:'Bearer '+s.access_token},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){if(r.status===401){write(null);throw new Error('SIGNIN');}if(!r.ok||d.ok===false){var e=new Error(d.error||'Something went wrong -- try again');e.needsName=!!d.needsName;throw e;}return d;});});});}
-function onList(id){return mine.some(function(m){return m.seriesId===id;});}
+function onList(id){return mine.some(function(m){return m.seriesId===id&&m.active!==false;});}
+function cover(row){return row.image?'<img src="'+esc(row.image)+'" alt="Cover for '+esc(row.title)+'" width="76" height="114" loading="lazy">':'<span class="mp-pull-cover-placeholder" aria-hidden="true">'+esc((row.title||'?').slice(0,1))+'</span>';}
 function drawMine(){var box=$('[data-mine]');$('[data-signin-bar]').style.display=signedIn?'none':'';
 if(!signedIn){box.innerHTML='<p>Sign in to see your pull list.</p>';return;}
-box.innerHTML=mine.length?mine.map(function(m){return '<div class="mp-pull-row"><span><b>'+esc(m.title)+'</b>'+(m.requested?'<small>Asked for -- waiting on the shop</small>':(m.publisher?'<small>'+esc(m.publisher)+'</small>':''))+'</span><button class="mp-pull-btn ghost" type="button" data-drop="'+esc(m.id)+'">Remove</button></div>';}).join(''):'<p>Nothing on your pull list yet -- add a series below.</p>';}
-function drawList(){var q=$('[data-search]').value.trim().toLowerCase(),rows=series.filter(function(s){return !q||(s.title+' '+s.publisher).toLowerCase().indexOf(q)>-1;});
-$('[data-list]').innerHTML=rows.length?rows.map(function(s){return '<div class="mp-pull-row"><span><b>'+esc(s.title)+'</b>'+(s.publisher?'<small>'+esc(s.publisher)+'</small>':'')+'</span>'+(onList(s.id)?'<span class="mp-pull-on">✓ On my list</span>':'<button class="mp-pull-btn" type="button" data-add="'+esc(s.id)+'">+ Add</button>')+'</div>';}).join(''):'<p>'+(series.length?'No series match that search -- ask for it below.':'No series on the pull list yet -- ask for one below.')+'</p>';}
-function draw(){drawMine();drawList();}
+var active=mine.filter(function(m){return m.active!==false;});
+box.innerHTML=mine.length?mine.map(function(m){return '<div class="mp-pull-row"><span><b>'+esc(m.title)+'</b><small>'+(m.active===false?'Stopped · no new issues requested':m.requested?'Requested · waiting on the shop':esc(m.publisher||'')+' · Cover A, one copy')+'</small></span><button class="mp-pull-btn ghost" type="button" '+(saving?'disabled ':'')+(m.active===false?'data-resume="':'data-drop="')+esc(m.id)+'">'+(m.active===false?'Add again':'Stop future pulls')+'</button></div>';}).join(''):'<p>Nothing on your pull list yet. Find a series below to get started.</p>';
+$('[data-pull-stats]').innerHTML='<span>'+active.filter(function(m){return !m.requested;}).length+' active series</span><span>'+active.filter(function(m){return m.requested;}).length+' requests</span><span>'+(activity.activityAvailable===false?'Hold status unavailable':(activity.holds||[]).length+' books set aside')+'</span>';
+}
+function drawActivity(){
+ if(!signedIn){$('[data-holds]').innerHTML='<p>Sign in to see books held for you.</p>';$('[data-upcoming]').innerHTML='<p>Sign in to see upcoming issues from your series.</p>';$('[data-pull-stats]').innerHTML='';return;}
+ $('[data-holds]').innerHTML=(activity.holds||[]).length?(activity.holds||[]).map(function(h){return '<div class="mp-pull-row"><span><b>'+esc(h.title)+'</b><small>'+Number(h.quantity||1)+' set aside · pay at pickup</small></span></div>';}).join(''):'<p>'+ (activity.activityAvailable===false?'We could not load held books. Refresh or contact the shop.':'No books are currently recorded as set aside for you.')+'</p>';
+ $('[data-upcoming]').innerHTML=(activity.upcoming||[]).length?(activity.upcoming||[]).slice(0,12).map(function(i){return '<div class="mp-pull-row"><span><b>'+esc(i.title)+(i.issue?' #'+esc(i.issue):'')+'</b><small>'+(i.releaseDate?'Scheduled release: '+esc(i.releaseDate):'Release date not yet recorded')+(i.cutoff?' · Order cutoff: '+esc(i.cutoff):'')+'</small></span></div>';}).join(''):'<p>'+(activity.activityAvailable===false?'Upcoming issue details are temporarily unavailable.':'No upcoming issue dates have been saved for your series yet.')+'</p>';
+}
+function drawList(){var q=$('[data-search]').value.trim().toLowerCase(),publisher=$('[data-publisher]').value,rows=series.filter(function(s){return (!q||(s.title+' '+s.publisher).toLowerCase().indexOf(q)>-1)&&(!publisher||s.publisher===publisher);});
+$('[data-series-count]').textContent=rows.length+' series'+(q||publisher?' match your filters':' available');
+$('[data-list]').innerHTML=rows.length?rows.slice(0,visible).map(function(s){return '<article class="mp-pull-series">'+cover(s)+'<div><h3>'+esc(s.title)+'</h3><small>'+esc(s.publisher||'Publisher not recorded')+(s.nextIssue?' · Next saved issue #'+esc(s.nextIssue):'')+'</small>'+(onList(s.id)?'<span class="mp-pull-on">✓ On my list</span>':'<button class="mp-pull-btn" type="button" '+(saving?'disabled ':'')+'data-add="'+esc(s.id)+'">Add series</button>')+'</div></article>';}).join(''):'<p>'+(series.length?'No series match. Try a different search or ask for it below.':'No series have been listed yet. Ask for one below.')+'</p>';
+$('[data-more-series]').hidden=rows.length<=visible;
+}
+function draw(){drawMine();drawActivity();drawList();}
 function signIn(){if(root.querySelector('.mp-pull-auth'))return;var f=document.createElement('form');f.className='mp-pull-box mp-pull-auth';
 f.innerHTML='<b>Sign in</b><p>Same account as the preorders page. New here? Create one in a second.</p><input name="email" type="email" autocomplete="email" placeholder="Email" required><input name="password" type="password" autocomplete="current-password" minlength="8" placeholder="Password · 8+ characters" required><div class="mp-pull-bar"><button class="mp-pull-btn" type="submit">Sign in</button><button class="mp-pull-btn ghost" type="button" data-signup>Create account</button></div>';
 $('[data-mine-box]').appendChild(f);f.querySelector('input').focus();
@@ -70,15 +64,17 @@ function askName(then){if(root.querySelector('.mp-pull-name'))return;var f=docum
 f.innerHTML='<b>Your name</b><p>So the shop knows whose books these are.</p><input name="name" autocomplete="name" maxlength="80" placeholder="First and last name" required><div class="mp-pull-bar"><button class="mp-pull-btn" type="submit">Save</button></div>';
 $('[data-mine-box]').appendChild(f);f.querySelector('input').focus();
 f.addEventListener('submit',function(e){e.preventDefault();var n=f.name.value.trim();if(n.length<2){msg('Enter your name.','err');return;}f.remove();then(n);});}
-function save(p){msg('Saving…');call('POST','/public/preorders/pull-list',Object.assign({storeId:C.store},p)).then(function(d){mine=d.subscriptions||[];needName=false;draw();msg(p.subscribe===false?'Removed from your pull list.':(p.request?'Asked for "'+p.request+'" -- it\\'s on your list.':'Added to your pull list.'),'ok');if(p.request)$('[data-ask]').value='';})
-.catch(function(e){if(e.message==='SIGNIN'){pending=p;signedIn=false;draw();msg('');signIn();return;}if(e.needsName){msg('');askName(function(n){save(Object.assign({},p,{name:n}));});return;}msg(e.message,'err');});}
-function load(){return call('GET','/public/preorders/pull-list?store_id='+encodeURIComponent(C.store)).then(function(d){signedIn=true;mine=d.subscriptions||[];needName=!d.hasCustomer;draw();}).catch(function(e){signedIn=false;draw();if(e.message!=='SIGNIN')msg(e.message,'err');});}
+function save(p){if(saving)return;saving=true;draw();msg('Saving…');call('POST','/public/preorders/pull-list',Object.assign({storeId:C.store},p)).then(function(d){mine=d.subscriptions||[];needName=false;load();msg(p.subscribe===false?'Removed from your pull list.':(p.request?'Asked for "'+p.request+'" -- it\\'s on your list.':'Added to your pull list.'),'ok');if(p.request)$('[data-ask]').value='';})
+.catch(function(e){if(e.message==='SIGNIN'){pending=p;signedIn=false;draw();msg('');signIn();return;}if(e.needsName){msg('');askName(function(n){save(Object.assign({},p,{name:n}));});return;}msg(e.message,'err');}).finally(function(){saving=false;draw();});}
+function load(){return call('GET','/public/preorders/pull-list?store_id='+encodeURIComponent(C.store)+'&include_stopped=1').then(function(d){signedIn=true;mine=d.subscriptions||[];activity=d;needName=!d.hasCustomer;draw();}).catch(function(e){if(e.message==='SIGNIN'){signedIn=false;mine=[];activity={holds:[],upcoming:[]};draw();}else msg(e.message,'err');});}
 root.addEventListener('click',function(e){var t=e.target.closest('button');if(!t||!root.contains(t))return;
 if(t.hasAttribute('data-signin')){signIn();return;}
 if(t.hasAttribute('data-add')){save({seriesId:t.getAttribute('data-add')});return;}
-if(t.hasAttribute('data-drop')){save({subscribe:false,subscriptionId:t.getAttribute('data-drop')});return;}
+if(t.hasAttribute('data-drop')){if(window.confirm('Stop requesting future issues? Books already ordered or held for you are unchanged.'))save({subscribe:false,subscriptionId:t.getAttribute('data-drop')});return;}
+if(t.hasAttribute('data-resume')){var old=mine.find(function(m){return m.id===t.getAttribute('data-resume');});if(old)save(old.requested?{request:old.title}:{seriesId:old.seriesId});return;}
+if(t.hasAttribute('data-more-series')){visible+=24;drawList();return;}
 if(t.hasAttribute('data-ask-btn')){var v=$('[data-ask]').value.trim();if(v.length<2){msg('Type the name of the series.','err');return;}save({request:v});}});
-$('[data-search]').addEventListener('input',drawList);
-fetch(C.api+'/public/preorders/pull-list/series?store_id='+encodeURIComponent(C.store)).then(function(r){return r.json();}).then(function(d){series=d.series||[];var want=new URLSearchParams(location.search).get('series');if(want){want=want.slice(0,80);$('[data-search]').value=want;if($('[data-ask]'))$('[data-ask]').value=want;}drawList();}).catch(function(){$('[data-list]').innerHTML='<p>Could not load the series list -- refresh to try again.</p>';});
+$('[data-search]').addEventListener('input',function(){visible=24;drawList();});$('[data-publisher]').addEventListener('change',function(){visible=24;drawList();});
+fetch(C.api+'/public/preorders/pull-list/series?store_id='+encodeURIComponent(C.store)).then(function(r){return r.json();}).then(function(d){series=d.series||[];$('[data-publisher]').innerHTML='<option value="">All publishers</option>'+Array.from(new Set(series.map(function(s){return s.publisher;}).filter(Boolean))).sort().map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+'</option>';}).join('');var want=new URLSearchParams(location.search).get('series');if(want){want=want.slice(0,80);$('[data-search]').value=want;if($('[data-ask]'))$('[data-ask]').value=want;}drawList();}).catch(function(){$('[data-list]').innerHTML='<p>Could not load the series list -- refresh to try again.</p>';});
 load();})();</script>`;
 }

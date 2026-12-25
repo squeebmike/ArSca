@@ -1965,16 +1965,60 @@ async function pullListCustomer(db,storeId,user){
   const {data}=await db(`customers?store_id=eq.${encodeURIComponent(storeId)}&linked_user_id=eq.${encodeURIComponent(user.id)}&select=id,name&order=created_at.asc&limit=1`);
   return data?.[0]||null;
 }
-async function pullListMine(db,storeId,customer){
+async function pullListMine(db,storeId,customer,includeStopped=false){
   if(!customer)return [];
-  const {data}=await db(`pull_list_subscriptions?store_id=eq.${encodeURIComponent(storeId)}&customer_id=eq.${encodeURIComponent(customer.id)}&active=eq.true&select=id,series_id,created_at,series:pull_list_series(title,publisher,active)&order=created_at.asc`);
-  return (data||[]).map(r=>({id:r.id,seriesId:r.series_id,title:text(r.series?.title,160),publisher:text(r.series?.publisher,80),requested:r.series?.active===false}));
+  const {data}=await db(`pull_list_subscriptions?store_id=eq.${encodeURIComponent(storeId)}&customer_id=eq.${encodeURIComponent(customer.id)}${includeStopped?'':'&active=eq.true'}&select=id,series_id,active,created_at,series:pull_list_series(title,publisher,active)&order=created_at.asc`);
+  return (data||[]).map(r=>({id:r.id,seriesId:r.series_id,title:text(r.series?.title,160),publisher:text(r.series?.publisher,80),requested:r.series?.active===false,active:r.active!==false}));
+}
+function pullPhoto(value){try{const u=new URL(String(value||''));return u.protocol==='https:'?u.href:'';}catch{return '';}}
+// Observed catalog vocabularies for the same publisher; never bridge a prose-book imprint.
+function pullPublisherKey(value){const key=String(value||'').trim().toLowerCase();return ({'marvel universe':'marvel','boom! studios':'boom entertainment'})[key]||key;}
+// Read existing public FOC records; never create issues or infer a different cover.
+async function pullCatalogUpcoming(db,storeId,series){
+  if(!series.length)return [];
+  const today=new Date().toISOString().slice(0,10),store=encodeURIComponent(storeId);
+  const {data:skus,response}=await db(`comic_skus?store_id=eq.${store}&customer_enabled=eq.true&on_sale_date=gte.${today}&is_incentive=eq.false&or=(variant_label.ilike.*cover%20a*,variant_label.ilike.*cvr%20a*,variant_label.is.null,variant_label.eq.,variant_label.in.(Cover,Regular,Main,Standard))&select=id,family_id,title,variant_label,is_incentive,cover_image_url,on_sale_date,customer_enabled&order=on_sale_date.asc,id.asc&limit=600`);
+  if(response&&!response.ok)throw Error('unavailable');
+  const covers=(skus||[]).filter(s=>s.customer_enabled===true&&String(s.on_sale_date||'').slice(0,10)>=today&&isPullListCover(s));
+  const ids=[...new Set(covers.map(s=>s.family_id).filter(Boolean))],families=[];
+  for(let start=0;start<ids.length;start+=100){
+    const {data,response}=await db(`comic_title_families?store_id=eq.${store}&id=${inFilter(ids.slice(start,start+100))}&select=id,series_name,title,issue_number,publisher`);
+    if(response&&!response.ok)throw Error('unavailable');families.push(...data||[]);
+  }
+  const result=[],seen=new Set();
+  for(const cover of covers){const family=families.find(f=>f.id===cover.family_id);if(!family||seen.has(family.id))continue;
+    const matches=series.filter(s=>comicSeriesKey({series:s.title})===pullListSeriesKey(family)&&(!s.publisher||!family.publisher||pullPublisherKey(s.publisher)===pullPublisherKey(family.publisher)));
+    if(matches.length!==1)continue;const sub=matches[0];seen.add(family.id);
+    result.push({id:cover.id,seriesId:sub.seriesId||sub.id,title:text(sub.title,160),issue:text(family.issue_number,40),variant:text(cover.variant_label,120)||'Cover A',image:pullPhoto(cover.cover_image_url),releaseDate:cover.on_sale_date,cutoff:null});
+  }
+  return result;
+}
+async function pullListActivity(db,storeId,customer,subscriptions){
+  const ids=subscriptions.filter(s=>s.active&&!s.requested).map(s=>s.seriesId),store=encodeURIComponent(storeId);
+  const result={upcoming:[],holds:[],activityAvailable:true};
+  if(!customer)return result;
+  try{
+    if(ids.length){
+      const {data,response}=await db(`pull_list_items?store_id=eq.${store}&series_id=${inFilter(ids)}&status=eq.upcoming&select=id,series_id,issue_number,variant_label,cover_image_url,foc_date,street_date,status&order=street_date.asc.nullslast&limit=60`);
+      if(response&&!response.ok)throw Error('unavailable');
+      result.upcoming=(data||[]).filter(row=>ids.includes(row.series_id)&&row.status==='upcoming').map(row=>({id:row.id,seriesId:row.series_id,title:subscriptions.find(s=>s.seriesId===row.series_id)?.title||'Comic',issue:text(row.issue_number,40),variant:text(row.variant_label,120),image:pullPhoto(row.cover_image_url),cutoff:row.foc_date||null,releaseDate:row.street_date||null}));
+    }
+    const missing=subscriptions.filter(s=>s.active&&!s.requested&&!result.upcoming.some(p=>p.seriesId===s.seriesId));
+    result.upcoming.push(...await pullCatalogUpcoming(db,storeId,missing));
+    result.upcoming=result.upcoming.sort((a,b)=>String(a.releaseDate||'9999').localeCompare(String(b.releaseDate||'9999'))).slice(0,60);
+    const {data,response}=await db(`inventory_items?store_id=eq.${store}&data->pullHold->>customerId=eq.${encodeURIComponent(customer.id)}&data->>lifecycle=eq.hold&select=id,status,data&order=created_at.desc&limit=100`);
+    if(response&&!response.ok)throw Error('unavailable');
+    result.holds=(data||[]).filter(row=>row.data?.pullHold?.customerId===customer.id&&row.data?.lifecycle==='hold'&&!row.data.monthlyBoxId&&Number(row.data?.quantity??row.data?.qty??1)>0&&row.status==='in_stock').map(row=>({id:row.id,title:text(row.data.name,240),image:pullPhoto(row.data.thumbnail?.url||row.data.thumbnail||row.data.image),quantity:Number(row.data.quantity??row.data.qty??1),heldAt:row.data.pullHold.heldAt||null}));
+  }catch{result.activityAvailable=false;}
+  return result;
 }
 async function publicPullListSeries(request,env,deps,url){
   const storeId=text(url.searchParams.get('store_id'),80);
   if(!UUID_RE.test(storeId))return deps.json({ok:false,error:'store_id required'},400);
   const {data}=await deps.supabaseAdminFetch(env,`pull_list_series?store_id=eq.${encodeURIComponent(storeId)}&active=eq.true&select=id,title,publisher&order=title.asc&limit=1000`);
-  const res=deps.json({ok:true,series:(data||[]).map(r=>({id:r.id,title:text(r.title,160),publisher:text(r.publisher,80)}))});
+  let previews=[];try{const rows=await deps.supabaseAdminFetch(env,`pull_list_items?store_id=eq.${encodeURIComponent(storeId)}&status=eq.upcoming&select=series_id,cover_image_url,issue_number,street_date,foc_date&order=street_date.asc.nullslast&limit=300`);previews=rows.data||[];}catch{}
+  let catalog=[];try{catalog=await pullCatalogUpcoming((path)=>deps.supabaseAdminFetch(env,path),storeId,(data||[]).filter(r=>!previews.some(p=>p.series_id===r.id)));}catch{}
+  const res=deps.json({ok:true,series:(data||[]).map(r=>{const saved=previews.find(p=>p.series_id===r.id),p=catalog.find(p=>p.seriesId===r.id);const next=saved||(p?{cover_image_url:p.image,issue_number:p.issue,street_date:p.releaseDate,foc_date:p.cutoff}:null);return{id:r.id,title:text(r.title,160),publisher:text(r.publisher,80),image:pullPhoto(next?.cover_image_url),nextIssue:text(next?.issue_number,40),releaseDate:next?.street_date||null,cutoff:next?.foc_date||null};})});
   try{res.headers?.set?.('Cache-Control','public, max-age=300');}catch(_){}
   return res;
 }
@@ -1984,7 +2028,8 @@ async function myPullList(request,env,deps,url){
   if(!UUID_RE.test(storeId))return deps.json({ok:false,error:'store_id required'},400);
   const db=(path,options)=>deps.supabaseAdminFetch(env,path,options);
   const customer=await pullListCustomer(db,storeId,auth.user);
-  return deps.json({ok:true,name:customer?.name||'',hasCustomer:!!customer,email:auth.user.email||'',subscriptions:await pullListMine(db,storeId,customer)});
+  const subscriptions=await pullListMine(db,storeId,customer,url.searchParams.get('include_stopped')==='1');
+  return deps.json({ok:true,name:customer?.name||'',hasCustomer:!!customer,email:auth.user.email||'',subscriptions,...await pullListActivity(db,storeId,customer,subscriptions)});
 }
 async function savePullList(request,env,deps){
   const auth=await deps.requireAuthenticatedUser(request,env);if(auth.error)return auth.error;
@@ -4511,7 +4556,7 @@ export function holdGroups(rows=[],orders=[],items=[]){
 export function pullHoldGroups(rows=[]){
   const bySub=new Map();
   for(const r of rows){
-    const h=r.data?.pullHold||{};if(!h.subscriptionId||r.data?.preorderHold?.orderId)continue;
+    if(r.data?.monthlyBoxId)continue;const h=r.data?.pullHold||{};if(!h.subscriptionId||r.data?.preorderHold?.orderId)continue;
     const g=bySub.get(h.subscriptionId)||{subscriptionId:h.subscriptionId,customerName:h.customerName||'Pull-list customer',heldAt:h.heldAt||r.created_at,books:[]};
     g.books.push({id:r.id,name:text(r.data?.name,200),qty:Number(r.data?.qty??r.data?.quantity??0),price:Number(r.data?.priceOverride||r.data?.salePrice||0)});
     if(String(h.heldAt||'')<String(g.heldAt||''))g.heldAt=h.heldAt;
@@ -4525,11 +4570,11 @@ export function pullHoldGroups(rows=[]){
 async function releasePullHolds(db,storeId,subscriptionId,how){
   const {data}=await db(`inventory_items?store_id=eq.${encodeURIComponent(storeId)}&data->>source=eq.foc_hold&status=eq.in_stock&data->pullHold->>subscriptionId=eq.${encodeURIComponent(subscriptionId)}&select=id,data&limit=200`);
   const at=new Date().toISOString();
-  for(const r of data||[]){
+  for(const r of (data||[]).filter(r=>!r.data?.monthlyBoxId)){
     const d=r.data||{};
     await db(`inventory_items?id=eq.${r.id}&store_id=eq.${encodeURIComponent(storeId)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({data:{...d,source:'foc_receive',lifecycle:'',pullHold:{...(d.pullHold||{}),releasedAt:at,releasedHow:how}}})});
   }
-  return (data||[]).length;
+  return (data||[]).filter(r=>!r.data?.monthlyBoxId).length;
 }
 
 // ── RESERVE, PAY AT PICKUP (store, 2026-12-20: "send Sean the books we got in.. he can reserve them somehow without

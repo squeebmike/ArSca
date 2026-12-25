@@ -41,3 +41,31 @@ console.log('Product gallery, exact cart payload, stock cap, live feedback, modi
   assert.equal(ev.defaultPrevented,true);assert.equal(opened.id,'exact-copy');
 }
 console.log('Make an offer and ask-the-shop parts passed');
+
+{
+  const page=parseHTML('<html><body>'+parts.gallery+parts.buy+'</body></html>');
+  let visibility,adds=0;page.window.WO={getCart:()=>[],addToCart:()=>{adds++;}};
+  vm.runInNewContext(parts.script.slice(8,-9),{window:page.window,document:page.document,IntersectionObserver:class{constructor(fn){visibility=fn;}observe(){}},MutationObserver:class{observe(){}}});
+  visibility([{isIntersecting:false}]);
+  assert.equal(page.document.getElementById('mp-product-buybar').hidden,false);
+  assert.ok(page.document.body.classList.contains('mp-product-buybar-visible'));
+  page.document.querySelector('#mp-product-buybar button').click();assert.equal(adds,1,'mobile control forwards to the existing exact-copy cart handler');
+  visibility([{isIntersecting:true}]);assert.equal(page.document.getElementById('mp-product-buybar').hidden,true);
+}
+
+{
+  const supplierParts=productShoppingParts({...item,id:'supplier-pack',name:'Exact BCW pack',category:'Supplies',quantity:999999,dropship:true},true,esc);
+  assert.match(supplierParts.buy,/Available · Ships directly from our supplier/);
+  assert.doesNotMatch(supplierParts.buy,/999999 available|In stock/,'supplier sentinel quantities are never advertised as physical stock');
+  const page=parseHTML('<html><body>'+supplierParts.gallery+supplierParts.buy+'</body></html>');
+  const view=page.document.getElementById('mp-product-view-cart');let lines=[],opens=0;
+  page.window.WO={getCart:()=>lines,addToCart:()=>{},openCart:()=>{opens++;}};
+  vm.runInNewContext(supplierParts.script.slice(8,-9),{window:page.window,document:page.document,MutationObserver:class{observe(){}}});
+  page.document.getElementById('mp-product-add').click();
+  assert.match(page.document.getElementById('mp-product-cart-status').textContent,/could not be added/);
+  assert.equal(view.hidden,true,'a rejected cart add never claims success');
+  page.window.WO.addToCart=data=>{lines=[{...data,qty:1}];};
+  page.document.getElementById('mp-product-add').click();
+  assert.equal(lines[0].id,'supplier-pack');assert.equal(lines[0].dropship,true);assert.equal(lines[0].price,20);
+  assert.equal(view.hidden,false);view.click();assert.equal(opens,1);
+}

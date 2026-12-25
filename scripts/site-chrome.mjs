@@ -16,8 +16,8 @@ export const SITE_CHROME_SOURCE = 'https://www.themanapocket.com/privacy-policy'
 export function currentChromeAssets(chrome) {
   if (!chrome) return chrome;
   return { ...chrome, bodyEnd: String(chrome.bodyEnd || '').replace(
-    /https:\/\/cdn\.jsdelivr\.net\/gh\/squeebmike\/wo-scripts@(?:9111f30|cce8b1d|0734020|b19809a|77a76cd)\/wo-ui\.js/g,
-    'https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@76452f8/wo-ui.js') };
+    /https:\/\/cdn\.jsdelivr\.net\/gh\/squeebmike\/wo-scripts@(?:a4277ed|9111f30|cce8b1d|0734020|b19809a|77a76cd|76452f8|96a1371|3384d3e8b80da9656aa1603a8225032313e6fb79)\/wo-ui\.js/g,
+    'https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@5000a8c6c806d6b2734fdb8dbd446b0b1d944bec/wo-ui.js') };
 }
 
 // The whole element starting at `start`: counts nested <div>s until the one

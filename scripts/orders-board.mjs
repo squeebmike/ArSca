@@ -151,12 +151,14 @@ export function buildOrdersBoard({
   const sfLinesBySale = new Map();
   for (const l of storefrontLines) { const list = sfLinesBySale.get(l.sale_id) || []; list.push(l); sfLinesBySale.set(l.sale_id, list); }
   for (const s of storefrontOrders) {
-    website.push(finish({
+    const shopOrder=finish({
       channel: 'website', kind: 'shop', id: s.id, number: s.confirmation_number || s.id.slice(0, 8), buyer: text(s.customer_name, 80),
       createdAt: s.created_at, total: sfOrderTotal(sfLinesBySale.get(s.sale_id) || [], s.shipping_fee_cents),
       method: s.fulfillment_method || '', pickup: /pickup/i.test(s.fulfillment_method || ''), items: (sfLinesBySale.get(s.sale_id) || []).map(itemFromLine),
-      shipped: s.fulfillment_status === 'fulfilled', shippedBy: s.fulfillment_method && /pickup/i.test(s.fulfillment_method) ? 'picked up' : 'fulfilled',
-    }));
+      shipped: ['fulfilled','shipped','picked_up','completed'].includes(s.fulfillment_status), shippedBy: s.fulfillment_method && /pickup/i.test(s.fulfillment_method) ? 'picked up' : 'fulfilled',
+    });
+    if(s.fulfillment_status==='awaiting_payment'){shopOrder.status='waiting';shopOrder.reason='monthly box awaiting payment';shopOrder.expectedDate='';}
+    website.push(shopOrder);
   }
   const focItemsByOrder = new Map();
   for (const it of focItems) { const list = focItemsByOrder.get(it.order_id) || []; list.push(it); focItemsByOrder.set(it.order_id, list); }
@@ -205,7 +207,7 @@ export function holdOrders(rows = []) {
   for (const r of rows) {
     const d = r?.data || {};
     if (r?.status && r.status !== 'in_stock') continue;
-    if (d.source !== 'foc_hold' || d.lifecycle !== 'hold' || d.preorderHold?.orderId) continue;
+    if (d.source !== 'foc_hold' || d.lifecycle !== 'hold' || d.preorderHold?.orderId || d.monthlyBoxId) continue;
     const pull = d.pullHold?.subscriptionId && !d.pullHold?.releasedAt ? d.pullHold : null, res = !pull && d.reserveHold?.customerId && !d.reserveHold?.releasedAt ? d.reserveHold : null;
     if (!pull && !res) continue;
     const kind = pull ? 'pull' : 'reserve', who = pull ? (pull.customerId || pull.subscriptionId) : res.customerId, key = kind + ':' + who;
