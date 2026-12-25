@@ -2013,7 +2013,27 @@ export function createDeckLabServerEngine(){
   const noun=match[1]||match[2];
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
+ // (bot 17) Text-level rules: Deep Space 9, Marina Vendrell's Grimoire, Entropic Battlecruiser, Wishclaw Talisman, Spikeshell Harrier.
+ // (bot 17) Chorale of the Void: "At the beginning of your upkeep/end step, sacrifice CARDNAME unless ..." on an Aura or Equipment.
+ function b17AttachmentAt(line,rules){
+  if(!/^At the beginning of your (?:upkeep|end step), sacrifice CARDNAME unless /.test(line))return false;
+  const probe={at:rules.at};
+  if(!permanentLine(line,probe)||!Object.keys(probe).every(k=>k==='at')||probe.at===rules.at)return false;
+  rules.at=probe.at;return true;
+ }
+ function b17Effects(text){let m;
+  if(m=/^Exile the top (two|three|four|five|six|\d+) cards of your library\. Put all permanent cards exiled this way onto the battlefield\.$/i.exec(text))
+   return {target:null,effects:[{t:'revealPutPerms',n:num(m[1]),tapped:false,rest:'exile'}]};
+  if(m=/^(.+?\.) Then if you have no cards in hand, you lose the game\.$/.exec(text)){const r=effects(m[1]);if(r&&!r.target)return {...r,effects:[...r.effects,{t:'b17EmptyHandLoses'}]};}
+  if(m=/^each opponent discards a card\. Each opponent who can['’]t loses (\d+) life\.$/i.exec(text))
+   return {target:null,effects:[{t:'b17EmptyHandLose',n:Number(m[1])},{t:'discard',n:1,who:'opponents'}]};
+  if(m=/^(Search your library for a card, put it into your hand, then shuffle\.) An opponent gains control of CARDNAME\.$/.exec(text)){const r=effects(m[1]);if(r&&!r.target)return {...r,effects:[...r.effects,{t:'b17DonateSelf'}]};}
+  if(m=/^(return target creature or Vehicle an opponent controls to its owner['’]s hand)\. If that opponent['’]s speed is greater than each other player['’]s speed, reduce that opponent['’]s speed by 1\. This effect can['’]t reduce their speed below 1\.$/i.exec(text)){
+   const r=effects(m[1]+'.');if(r&&r.target&&r.effects.length===1)return {...r,effects:[{t:'b17SlowLeader'},...r.effects]};}
+  return null;
+ }
  function effects(text){
+  {const b17=b17Effects(text);if(b17)return b17;}// (bot 17)
   // Zuko, Conflicted (2026-12-24): "Exile CARDNAME, then return CARDNAME to the battlefield under an opponent's control."
   if(/^Exile CARDNAME, then return (?:CARDNAME|it|him|her) to the battlefield under an opponent['’]s control\.$/.test(text))return {target:null,effects:[{t:'selfBlinkOpponent'}]};
   // Astelli Reclaimer (2026-12-24): "return target noncreature, nonland permanent card with mana value X or less from your graveyard to
@@ -4813,6 +4833,7 @@ export function createDeckLabServerEngine(){
  // Triggers and statics any permanent can have. Returns true when the line was understood (and stored on out).
  function readCondition(text){
   let m;
+  if(m=/^you control another creature with an? ([A-Z][a-z]+) attached to it$/.exec(text))return {kind:'b17OtherAttached',sub:m[1]};// (bot 17) Combadge
   text=text.trim().replace(/^there['’]s (?=an? )/i,'there is ').replace(/^(?:he|she|it)['’]s (?=(?:equipped|enchanted|modified|untapped|tapped)\b)/i,'CARDNAME is ').replace(/^(?:he|she|it) (is|has)\b/i,'CARDNAME $1');
   if(m=/^an opponent has cast an? ((?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))*) spell this turn$/i.exec(text))
    return {kind:'opponentCastColor',colors:m[1].toLowerCase().split(' or ').map(color=>COLOR_OF[color])};
@@ -5572,6 +5593,8 @@ export function createDeckLabServerEngine(){
    r=effects(m[3]);const scope=m[1]==='you cast'?'own':m[1]==='an opponent casts'?'opp':null;
    if(r)return hook({on:'colorCast',color:COLOR_OF[m[2]]||m[2],scope,r:{...r,text:line}});
   }
+  // (bot 17) Mendicant Core, Guidelight: "Whenever you cast an artifact spell, you may pay {1}. If you do, copy it."
+  if(m=/^Whenever you cast an? (artifact|creature|enchantment|noncreature) spell, you may pay \{(\d+)\}\. If you do, copy it\.$/.exec(line))return hook({on:'b17CastPayCopy',kind:m[1],cost:'{'+m[2]+'}'});
   if(m=/^Whenever a player casts a (white|blue|black|red|green) spell, you may pay \{(\d+)\}\. If you do, untap target permanent\.$/.exec(line))
    return hook({on:'colorCast',color:COLOR_OF[m[1]],r:{text:line,target:'perm:permanent',effects:[{t:'payOffer',cost:'{'+m[2]+'}',life:0,
     reward:{effects:[{t:'untapTarget'}]}}]}});
@@ -6125,6 +6148,10 @@ export function createDeckLabServerEngine(){
    const spec=typeof target==='string'&&target.startsWith('perm-filter:')?JSON.parse(target.slice(12)):null;
    // The Great Goblin (2026-12-24): a reward with one target ("deals 2 damage to target opponent").
    if(spec&&r&&(!r.target||typeof r.target==='string'))return hook({on:'otherCounterAdded',spec,other:/^(?:another|other) /.test(m[4]),key:m[2]||m[3]?'+1/+1':'*',r:{...r,text:line}});
+  }
+  // (bot 17) U.S.S. Enterprise-D: "Whenever one or more charge counters are put on CARDNAME for the first time each turn, ..."
+  if(m=/^Whenever one or more ([a-z]+) counters are put on CARDNAME for the first time each turn, (.+)$/.exec(line)){
+   const r=eventEffects(m[2]);if(r)return hook({on:'counterAdded',key:m[1],batch:true,firstTime:true,r:{...r,text:line}});
   }
   if(m=/^Whenever (one or more )?(?:a )?([+\-\w/]+) counters? (?:are|is) put on CARDNAME, (.+)$/.exec(line)){
    const r=eventEffects(m[3]);
@@ -6764,6 +6791,14 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^When CARDNAME enters, for each player, destroy up to one target creature that player controls\. If a creature you controlled was destroyed this way, put two \+1\/\+1 counters on CARDNAME\.$/m,'When CARDNAME enters, destroy up to one target creature an opponent controls.');
   // (bot 10) Hollowmurk Siege: "a counter is put on" is the "one or more counters are put on" trigger when it triggers once each turn.
   text=text.replace(/^Whenever a counter is put on (a creature you control), (.+?\.) This ability triggers only once each turn\.$/m,'Whenever one or more counters are put on $1, $2 This ability triggers only once each turn.');
+  // (bot 17) Chorale of the Void: the defending player is the opponent (approximation: any opponent's graveyard); the Void
+  // end-step sacrifice reads without its label.
+  text=text.replace(/^(Whenever enchanted creature attacks, put target creature card from) defending player['’]s graveyard( onto the battlefield under your control tapped and attacking\.)$/m,"$1 an opponent's graveyard$2");
+  text=text.replace(/^Void — (At the beginning of your end step, sacrifice CARDNAME unless a nonland permanent left the battlefield this turn or a spell was warped this turn\.)$/m,'$1');
+  // (bot 17) Combadge: "Whenever CARDNAME attacks while you control another creature with a Communicator attached to it, ..."
+  text=text.replace(/Whenever CARDNAME attacks while you control another creature with an? ([A-Z][a-z]+) attached to it, /g,'Whenever CARDNAME attacks, if you control another creature with a $1 attached to it, ');
+  // (bot 17) Marina Vendrell's Grimoire: two statics on one line.
+  text=text.replace(/^You have no maximum hand size and don['’]t lose the game for having 0 or less life\.$/m,"You have no maximum hand size.\nYou don't lose the game for having 0 or less life.");
   // (lane mana) Geistcatcher's Rig: "you may have it deal N damage".
   text=text.replace(/^When CARDNAME enters, you may have it deal (\d+) damage to /m,'When CARDNAME enters, you may have CARDNAME deal $1 damage to ');
   // (bot 13) The Emperor of Palamecia: "put a +1/+1 counter on CARDNAME. Then if it has three or more +1/+1 counters on it, transform it."
@@ -7801,6 +7836,7 @@ export function createDeckLabServerEngine(){
    if(mm=/^Each instant and sorcery spell you cast has casualty (\d+)\./.exec(l)){extra.grantSpellCasualty=Number(mm[1]);return false;}
    // Social Snub (2026-12-23): "you may" is treated as yes.
    if(/^When you cast CARDNAME while you control a creature, you may copy CARDNAME\.$/.test(l)){extra.creatureCopy=true;return false;}
+   if(/^When you cast CARDNAME, copy it\.$/.test(l)){extra.b17CastCopy=true;return false;}// (bot 17) Combadge
    // Photon Blast Barrage (2026-12-23): copies keep the original target.
    if(/^When you cast CARDNAME, copy it (?:X|999999) times\. You may choose new targets for the copies\.$/.test(l)){extra.copyXTimes=true;return false;}
    // Sage of the Skies (2026-12-23).
@@ -8837,6 +8873,7 @@ export function createDeckLabServerEngine(){
      if(!granted&&/^(?:[A-Z][\w ]+ — )?(?:Whenever|At the beginning)/.test(line)){const probe={hooks:[...(attachmentRules.hooks||[])]};if(permanentLine(line,probe)&&Object.keys(probe).every(k=>k==='hooks')&&probe.hooks.length>(attachmentRules.hooks||[]).length){attachmentRules.hooks=probe.hooks;continue;}
       // Glistening Oil / Ring of Valkas: "At the beginning of your upkeep, put a counter on enchanted/equipped creature." (lane mana)
       const atProbe={at:attachmentRules.at};if((/(?:enchanted|equipped) creature/.test(line)||/^At the beginning of the end step, return CARDNAME to its owner['’]s hand\.$/.test(line))&&permanentLine(line,atProbe)&&Object.keys(atProbe).every(k=>k==='at')&&atProbe.at!==attachmentRules.at){attachmentRules.at=atProbe.at;continue;}}
+     if(!granted&&b17AttachmentAt(line,attachmentRules))continue;// (bot 17) Chorale of the Void
      if(!granted&&/^If a triggered ability of equipped creature triggers, that ability triggers an additional time\.$/.test(line)){attachmentRules.trigDouble={src:'equipped'};continue;}
      // (bot 13) Lost Jitte: "Whenever equipped creature deals combat damage, put a charge counter on CARDNAME."
      {const jh=!granted&&/^Whenever equipped creature deals combat damage, (put an? [a-z]+ counter on CARDNAME\.)$/.exec(line),r=jh&&effects(jh[1]);if(r&&!r.target){attachmentRules.b13GearHit={...r,text:line};continue;}}
@@ -11749,9 +11786,17 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   need=need.filter(sym=>{const i=left.findIndex(f=>sym.split('/').some(k=>manaColors(f).includes(k)));if(i<0)return true;left.splice(i,1);return false;});
   // Grand Coliseum hurts on every use; Tarnished Citadel deals 3 when it makes colored mana. (lane mana)
   return pains.slice(0,Math.min(need.length,pains.length)).reduce((n,f)=>n+(f.grantPain?1:support(f).painN||1),0)+always.reduce((n,f)=>n+(support(f).painN||1),0);}
+ // (bot 17) Which counter kinds are put on this permanent for the first time this turn (and remember them).
+ function b17CounterKindsFirst(s,c,adds){
+  const seen=c.b17KindTurn?.turn===s.turn?c.b17KindTurn.kinds:[],first=new Set();
+  for(const [k,n] of Object.entries(adds||{}))if(n>0&&!seen.includes(k))first.add(k);
+  if(first.size)c.b17KindTurn={turn:s.turn,kinds:[...seen,...first]};
+  return first;
+ }
  function addedCounters(s,c,adds){
   if(c.addingEntryCounters)return;
   const firstCounters=c.counterPutTurn!==s.turn;// (bot 4) Stalwart Successor
+  const b17FirstKinds=b17CounterKindsFirst(s,c,adds);// (bot 17)
   if(Object.values(adds||{}).some(n=>n>0)){c.counterPutTurn=s.turn;const q=s.players.findIndex(x=>x.field.includes(c));if(q>=0&&isCreature(c))s.players[q].counterCreatureTurn=s.turn;}
   {const p=s.players.findIndex(x=>x.field.includes(c));if(p>=0)for(const {f,h} of hooksOf(s.players[p],'otherCounterAdded'))
    if((h.key==='*'?Object.values(adds||{}).some(n=>n>0):adds?.[h.key]>0)&&!(h.other&&f.id===c.id)&&(!h.firstTime||firstCounters)&&matchesPermanent(s,c,h.spec))(s.tapTriggers||=[]).push({p,source:f,r:h.firstTime?bindEvent(h.r,c,0):h.r});}
@@ -11761,6 +11806,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const p=s.players.findIndex(x=>x.field.includes(c));
   if(p<0)return;
   for(const h of hooks){
+   if(h.firstTime&&!b17FirstKinds.has(h.key))continue;// (bot 17) U.S.S. Enterprise-D
    const n=h.key==='*'?Object.values(adds).reduce((a,b)=>a+b,0):adds[h.key];
    for(let i=0;i<(h.batch?1:n);i++)(s.tapTriggers||=[]).push({p,source:c,r:bindEvent(h.r,null,h.batch?n:1,null)});
   }
@@ -12390,8 +12436,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(original&&prof.demonstrate)queueRulesTrigger(s,p,c,{text:'Demonstrate',effects:[{t:'demonstrate',spell:clone(original)}]});
   if(replicates&&original)queueRulesTrigger(s,p,c,{text:'Replicate',effects:[{t:'copySpell',spell:clone(original),count:replicates}]});
   if(original&&['Assassin','Mercenary','Pirate','Rogue','Warlock'].some(t=>subtype(c,t)))for(const f of x.field)if(support(f).copyOutlawSpells)queueRulesTrigger(s,p,f,{text:'Copy the outlaw spell.',effects:[{t:'copySpell',spell:clone(original)}]});
+  if(original)for(const {f,h} of hooksOf(x,'b17CastPayCopy'))if(castMatches(h.kind,c,kicked))// (bot 17) Mendicant Core
+   queueRulesTrigger(s,p,f,{text:'You may pay '+h.cost+' to copy the spell.',effects:[{t:'payOffer',cost:h.cost,life:0,reward:{effects:[{t:'copySpell',spell:clone(original)}]}}]});
   if(original&&prof.isAdventure&&!prof.isOmen)for(const f of x.field)if(support(f).copyAdventureSpells)queueRulesTrigger(s,p,f,{text:'Copy the Adventure spell.',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original)for(const f of x.field)if(support(f).copyWhileAttacking&&(s.attackers||[]).includes(f.id))queueRulesTrigger(s,p,f,{text:'Copy the spell (attacking).',effects:[{t:'copySpell',spell:clone(original)}]});
+  if(original&&prof.b17CastCopy)queueRulesTrigger(s,p,c,{text:'Copy this spell.',effects:[{t:'copySpell',spell:clone(original)}]});// (bot 17) Combadge
   if(original&&prof.creatureCopy&&x.field.some(isCreature))queueRulesTrigger(s,p,c,{text:'Copy this spell (you control a creature).',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original&&prof.copyXTimes&&original.x>0)queueRulesTrigger(s,p,c,{text:'Copy this spell X times.',effects:[{t:'copySpell',spell:clone(original),count:original.x}]});
   if(original&&prof.secondSpellCopy&&x.castHistory?.turn===s.turn&&x.castHistory.cards.some(k=>k.id!==c.id))queueRulesTrigger(s,p,c,{text:'Copy this spell (you cast another spell this turn).',effects:[{t:'copySpell',spell:clone(original)}]});
@@ -14578,7 +14627,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const perms=cards.filter(c=>/\b(?:Artifact|Battle|Creature|Enchantment|Land|Planeswalker)\b/.test(String(c.type_line||'').split(' // ')[0])&&support(c).kind!=='aura'&&(e.max==null||Number(c.cmc??manaValueOfCost(costOf(c)))<=e.max));
     const rest=cards.filter(c=>!perms.includes(c));
     for(const c of perms){c.tapped=!!e.tapped;c.sick=isCreature(c);x.field.push(c);log(s,c.name+' is put onto the battlefield'+(e.tapped?' tapped.':'.'));}
-    if(e.rest==='graveyard')placeInGraveyard(s,x,rest,true);else x.library.push(...shuffled(rest,()=>shuffleRandom(s)));
+    if(e.rest==='exile')x.exile.push(...rest);// (bot 17) Deep Space 9
+    else if(e.rest==='graveyard')placeInGraveyard(s,x,rest,true);else x.library.push(...shuffled(rest,()=>shuffleRandom(s)));
     if(perms.length)enterGroup(s,p,perms);
     continue;}
    // Worldsoul's Rage. Approximation: lands come from the hand first, then from the graveyard.
@@ -16833,6 +16883,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     championExile(s,me,cands.slice().sort((a,b)=>(a.token?1:0)-(b.token?1:0)||pw(a)+tg(a)-pw(b)-tg(b))[0]);continue;}
    if(e.t==='provoke'){if(t&&isOn(s,t)){untapPermanent(s,t);t.provoked={id:e.attacker,entry:e.entry,turn:s.turn};log(s,t.name+' untaps and must block '+(onField(s,e.attacker)?.name||'the attacker')+' if able.');}continue;}
    if(e.t==='untapTarget'){const untapping=e.self?onField(s,source.id):t;if(untapping&&isOn(s,untapping)&&untapPermanent(s,untapping))log(s,untapping.name+' untaps.');continue;}
+   // (bot 17) Entropic Battlecruiser, Marina Vendrell's Grimoire, Wishclaw Talisman, Spikeshell Harrier.
+   if(e.t==='b17EmptyHandLose'){each(y=>{if(!y.hand.length){loseLife(s,y,e.n);log(s,who(s,s.players.indexOf(y))+' has no card to discard and loses '+e.n+' life.');}});continue;}
+   if(e.t==='b17EmptyHandLoses'){const x=s.players[p];if(!x.hand.length){x.lostGame=true;log(s,(p===0?'You lose':who(s,p)+' loses')+' the game ('+source.name+').');}continue;}
+   if(e.t==='b17DonateSelf'){const me=onField(s,source.id);if(!me||!s.players[p].field.includes(me))continue;
+    let q=p;for(let i=1;i<s.players.length;i++){const k=(p+i)%s.players.length;if(!s.players[k].eliminated){q=k;break;}}
+    if(q!==p){me.controlPermanent={player:q,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};reconcileControl(s);log(s,who(s,q)+' gains control of '+me.name+'.');}
+    continue;}
+   if(e.t==='b17SlowLeader'){const q=t&&isOn(s,t)?s.players.findIndex(y=>y.field.includes(t)):-1,y=s.players[q];
+    if(y&&(y.speed||0)>1&&s.players.every((z,i)=>i===q||(z.speed||0)<y.speed)){y.speed--;syncSpeed(y);log(s,who(s,q)+'’s speed drops to '+y.speed+'.');}
+    continue;}
    if(e.t==='lose'){loseLife(s,s.players[p],e.n);continue;}
    if(e.t==='drawTax'){if(!s.players[e.payer]?.eliminated&&taxStep(s,e.payer,[{id:source.id,owner:p,hook:'oppDrawTax'}]))return;continue;}
    if(e.t==='everythingShield'){const x=s.players[p];x.shieldThrough=x.turnsTaken||0;if(e.lifeLock)x.lifeLockThrough=x.shieldThrough;log(s,(p?who(s,p)+' gains':'You gain')+' protection from everything until '+(p?'their':'your')+' next turn.');continue;}
@@ -17588,6 +17648,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'sourcePower': return !!source&&pw(source)>=cond.n;
    case 'power': return x.field.some(c=>isCreature(c)&&(!cond.other||source.id!==c.id)&&pw(c)>=cond.n);
    case 'descended': return x.descendedTurn===s.turn;
+   case 'b17OtherAttached':{const skip=[source?.id,source?.attachedTo];// (bot 17) Combadge
+    return x.field.some(f=>isCreature(f)&&!skip.includes(f.id)&&s.players.some(y=>y.field.some(a=>a.attachedTo===f.id&&subtype(a,cond.sub))));}
    case 'toughnessMax': return tg(source)<=cond.n;
    case 'notSuspected': return !source.suspected;
    case 'noSuspect': return !x.field.some(c=>c.suspected&&subtype(c,cond.type));
