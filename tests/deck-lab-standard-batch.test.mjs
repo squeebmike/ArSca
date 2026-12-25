@@ -6966,6 +6966,81 @@ for(const n of [4,8]){
  put(s2,0,mountain);put(s2,0,mountain);E.cast(s2,0,sp2.id);while(s2.stack.length)both(s2);
  assert.ok(s2.players[0].field.includes(sp1)&&s2.players[0].field.includes(sp2));
 }
+// Spells lane batch 6 (2026-12-24).
+// Destroy the chosen parity, then take every creature for the turn (Mutinous Massacre).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const odd=put(s,1,{...creature('Odd','{1}',1,1),cmc:1}),even=put(s,1,{...creature('Even','{2}',2,2),cmc:2},'field',{tapped:true}),mine=put(s,0,{...creature('Mine','{3}',3,3),cmc:3},'field',{tapped:true});
+ const mm=put(s,0,{name:'Mutinous Massacre',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose odd or even. Destroy each creature with mana value of the chosen quality. Then gain control of all creatures until end of turn. Untap them. They gain haste until end of turn. (Zero is even.)'},'hand');
+ auto(mm);E.cast(s,0,mm.id);both(s);assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['odd']);
+ assert.ok(!y.field.includes(odd)&&!x.field.includes(mine));assert.ok(x.field.includes(even));assert.ok(!even.tapped&&E.has(even,'haste'));
+}
+// Lands revealed go onto the battlefield tapped, creatures to hand (Zimone's Experiment).
+{
+ const s=table(),x=s.players[0];x.library=[];const l=put(s,0,forest,'library'),c=put(s,0,creature('Kid','{1}',1,1),'library');for(let i=0;i<3;i++)put(s,0,{name:'Sorc '+i,type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'library');
+ const ze=put(s,0,{name:'Zimone\'s Experiment',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Look at the top five cards of your library. You may reveal up to two creature and/or land cards from among them, then put the rest on the bottom of your library in a random order. Put all land cards revealed this way onto the battlefield tapped and put all creature cards revealed this way into your hand.'},'hand');
+ auto(ze);E.cast(s,0,ze.id);both(s);E.lookDone(s,0,[l.id,c.id]);
+ assert.ok(x.field.includes(l)&&l.tapped);assert.ok(x.hand.includes(c));assert.equal(x.library.length,3);
+}
+// Exile until total mana value 5; cast them free this turn (Dream Harvest).
+{
+ const s=table(),y=s.players[1];y.library=[];const a=put(s,1,{...creature('Two','{2}',2,2),cmc:2},'library'),b=put(s,1,{...creature('Three','{3}',3,3),cmc:3},'library'),c=put(s,1,forest,'library');
+ const dh=put(s,0,{name:'Dream Harvest',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each opponent exiles cards from the top of their library until they have exiled cards with total mana value 5 or greater this way. Until end of turn, you may cast cards exiled this way without paying their mana costs.'},'hand');
+ auto(dh);E.cast(s,0,dh.id);both(s);
+ assert.ok(y.exile.includes(a)&&y.exile.includes(b));assert.ok(y.library.includes(c));assert.ok(b.exilePermission?.freeMana&&b.exilePermission.seat===0);
+ E.cast(s,0,b.id,null,null,{alt:'freeCast'});both(s);assert.ok(s.players[0].field.includes(b));
+}
+// Exile until total mana value 4 and cast them free (Improvisation Capstone).
+{
+ const s=table(),x=s.players[0];x.library=[];const a=put(s,0,{...creature('Four','{4}',4,4),cmc:4},'library');
+ const ic=put(s,0,{name:'Improvisation Capstone',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Exile cards from the top of your library until you exile cards with total mana value 4 or greater. You may cast any number of spells from among them without paying their mana costs.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)'},'hand');
+ auto(ic);E.cast(s,0,ic.id);both(s);assert.ok(x.exile.includes(a)&&a.exilePermission?.freeMana);
+}
+// No nonland card in hand: a face-up exiled card goes to the graveyard (Binding Negotiation).
+{
+ const s=table(),y=s.players[1];put(s,1,forest,'hand');const ex=put(s,1,creature('Exiled','{2}',2,2),'exile',{onAdventure:true});
+ const bn=put(s,0,{name:'Binding Negotiation',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target opponent reveals their hand. You may choose a nonland card from it. If you do, they discard it. Otherwise, you may put a face-up exiled card they own into their graveyard.'},'hand');
+ auto(bn);E.cast(s,0,bn.id,'player1');both(s);for(let k=0;k<3&&s.pending;k++)E.lookDone(s,0,s.pending.ids.slice(0,1));
+ assert.ok(y.graveyard.includes(ex));
+ const s2=table(),y2=s2.players[1];const sp=put(s2,1,{name:'Their Spell',type_line:'Sorcery',mana_cost:'{2}',oracle_text:'Draw a card.'},'hand');
+ const bn2=put(s2,0,bn,'hand');E.cast(s2,0,bn2.id,'player1');both(s2);for(let k=0;k<3&&s2.pending;k++)E.lookDone(s2,0,s2.pending.ids.filter(id=>id===sp.id));
+ assert.ok(y2.graveyard.includes(sp));
+}
+// Destroy opposing artifacts, exile that many, and put a creature onto the battlefield (Anzrag's Rampage).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const a1=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:''}),a2=put(s,1,{name:'Rock 2',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ x.library=[];const big=put(s,0,{...creature('Big','{4}',4,4),cmc:4},'library');put(s,0,forest,'library');put(s,0,forest,'library');
+ const ar=put(s,0,{name:'Anzrag\'s Rampage',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Destroy all artifacts you don\'t control, then exile the top X cards of your library, where X is the number of artifacts that were put into graveyards from the battlefield this turn. You may put a creature card exiled this way onto the battlefield. It gains haste. Return it to your hand at the beginning of the next end step.'},'hand');
+ auto(ar);E.cast(s,0,ar.id);both(s);
+ assert.ok(y.graveyard.includes(a1)&&y.graveyard.includes(a2));assert.ok(x.field.includes(big)&&E.has(big,'haste'));assert.equal(x.exile.length,1);
+ toEndStep(s);for(let k=0;k<4&&s.stack.length;k++)both(s);assert.ok(x.hand.includes(big));
+}
+// Four differently named lands: two to the graveyard, two onto the battlefield tapped (Elemental Teachings).
+{
+ const s=table(),x=s.players[0];x.library=[];const ls=['Forest','Mountain','Island','Swamp'].map(n=>put(s,0,land(n,n),'library'));put(s,0,forest,'library');
+ const et=put(s,0,{name:'Elemental Teachings',type_line:'Instant — Lesson',mana_cost:'{0}',oracle_text:'Search your library for up to four land cards with different names and reveal them. An opponent chooses two of those cards. Put the chosen cards into your graveyard and the rest onto the battlefield tapped, then shuffle.'},'hand');
+ auto(et);E.cast(s,0,et.id);both(s);
+ assert.equal(ls.filter(c=>x.graveyard.includes(c)).length,2);assert.equal(ls.filter(c=>x.field.includes(c)&&c.tapped).length,2);assert.equal(x.library.length,1);
+}
+// Investigate once per creature the target player controls (Officious Interrogation).
+{
+ const s=table(),x=s.players[0];put(s,1,creature('A','{1}',1,1));put(s,1,creature('B','{1}',1,1));
+ const oi=put(s,0,{name:'Officious Interrogation',type_line:'Instant',mana_cost:'{0}',oracle_text:'This spell costs {W}{U} more to cast for each target beyond the first.\nChoose any number of target players. Investigate X times, where X is the total number of creatures those players control.'},'hand');
+ auto(oi);E.cast(s,0,oi.id,'player1');both(s);assert.equal(x.field.filter(c=>c.name==='Clue').length,2);
+}
+// Exile and return your creatures X+1 times (Another Round).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);const ent=put(s,0,creature('Entry','{1}',1,1,'When this creature enters, you gain 1 life.'));
+ const ar=put(s,0,{name:'Another Round',type_line:'Sorcery',mana_cost:'{X}{X}',cmc:0,oracle_text:'Exile any number of creatures you control, then return them to the battlefield under their owner\'s control. Then repeat this process X more times.'},'hand');
+ auto(ar);put(s,0,forest);const life=x.life;E.cast(s,0,ar.id,null,null,{x:1});both(s);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.field.includes(ent));assert.equal(x.life,life+2);
+}
+// Half life, half hand, half permanents (Pox Plague).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++){put(s,1,forest);put(s,1,{name:'Card '+i,type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'hand');}
+ const pp=put(s,0,{name:'Pox Plague',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each player loses half their life, then discards half the cards in their hand, then sacrifices half the permanents they control of their choice. Round down each time.'},'hand');
+ auto(pp);E.cast(s,0,pp.id);both(s);for(let k=0;k<4&&s.pending;k++)E.lookDone(s,s.pending.controller??0,s.pending.ids.slice(0,s.pending.n||0));
+ assert.equal(y.life,10);assert.equal(x.life,10);assert.equal(y.hand.length,2);assert.equal(y.field.length,2);
+}
 // Cast creatures are destroyed and replaced with a 2/2 Zombie Druid; tokens made other ways stay (The Sibsig Ceremony).
 {
  const s=table(),x=s.players[0];
@@ -6984,5 +7059,96 @@ for(const n of [4,8]){
  const life=y.life,lib=y.library.length;put(s,0,forest);put(s,0,forest);
  const lg=put(s,0,creature('Legend','{2}',2,2,'','Legendary Creature — Human'),'hand');E.cast(s,0,lg.id);for(let i=0;i<10&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(y.life,life-1);assert.equal(y.library.length,lib-1);
+}
+// Creatures lane batch 6 (2026-12-24).
+// Xu-Ifit, Osteoharmonist: the returned creature is also a Skeleton and has no abilities.
+{
+ const s=table(),x=s.players[0];
+ const xu=put(s,0,creature('Xu-Ifit, Osteoharmonist','{3}',2,3,"{T}: Return target creature card from your graveyard to the battlefield. It's a Skeleton in addition to its other types and has no abilities. Activate only as a sorcery.",'Legendary Creature — Human Wizard'));
+ const dead=put(s,0,creature('Flyer','{2}',2,2,'Flying','Creature — Bird'),'graveyard');
+ auto(xu);E.activate(s,0,xu.id,0,dead.id);while(s.stack.length)both(s);
+ assert.ok(x.field.includes(dead));assert.ok(!E.has(dead,'flying'));assert.ok(E.support(dead)&&(dead.permSubtypes||[]).includes('Skeleton'));
+}
+// Salvation Swan: a creature without flying is exiled and returns at the next end step with a flying counter.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{2}',2,2,'','Creature — Bear'));
+ const sw=put(s,0,creature('Salvation Swan','{4}',3,3,'Flash\nFlying\nWhenever this creature or another Bird you control enters, exile up to one target creature you control without flying. Return it to the battlefield under its owner\'s control with a flying counter on it at the beginning of the next end step.','Creature — Bird Cleric'),'hand');
+ auto(sw);E.cast(s,0,sw.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else both(s);}
+ assert.ok(x.exile.includes(bear));
+ const turn=s.turn;for(let i=0;i<80&&!x.field.includes(bear)&&s.turn===turn;i++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.ok(x.field.includes(bear));assert.ok(E.has(bear,'flying'));
+}
+// The Invincible Iron Man: at combat an artifact card from hand enters; an Equipment is attached to him.
+{
+ const s=table(),x=s.players[0];
+ const im=put(s,0,creature('The Invincible Iron Man','{6}',6,6,'Flying, haste\nAt the beginning of combat on your turn, you may put an artifact card from your hand onto the battlefield. If it\'s an Equipment, attach it to The Invincible Iron Man.','Legendary Artifact Creature — Human Hero'));
+ const gear=put(s,0,{name:'Repulsor',type_line:'Artifact — Equipment',mana_cost:'{3}',cmc:3,oracle_text:'Equipped creature gets +2/+0.\nEquip {2}'},'hand');auto(im);
+ for(let k=0;k<12&&!x.field.includes(gear);k++){if(s.pending)E.lookDone(s,0,[gear.id]);else both(s);}
+ assert.ok(x.field.includes(gear));assert.equal(gear.attachedTo,im.id);assert.equal(E.pw(im),8);
+}
+// Agency Outfitter: Magnifying Glass from the graveyard and Thinking Cap from the library both enter.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const glass=put(s,0,{name:'Magnifying Glass',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:'{T}: Add {C}.'},'graveyard');
+ const cap=put(s,0,{name:'Thinking Cap',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +1/+2.\nEquip {3}'},'library');
+ const ao=put(s,0,creature('Agency Outfitter','{6}',4,3,'Flying\nWhen this creature enters, you may search your graveyard, hand and/or library for a card named Magnifying Glass and/or a card named Thinking Cap and put them onto the battlefield. If you search your library this way, shuffle.','Creature — Sphinx Detective'),'hand');
+ auto(ao);E.cast(s,0,ao.id);
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.filter(id=>id===glass.id||id===cap.id).slice(0,1));else both(s);}
+ assert.ok(x.field.includes(glass));assert.ok(x.field.includes(cap));
+}
+// Norin, Swift Survivalist: a blocked creature that would die is exiled and may be played again this turn.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,creature('Norin, Swift Survivalist','{1}',2,1,"Norin can't block.\nWhenever a creature you control becomes blocked, you may exile it. You may play that card from exile this turn.",'Legendary Creature — Human Coward'));
+ const runner=put(s,0,creature('Runner','{2}',2,2,'','Creature — Human')),wall=put(s,1,creature('Wall','{2}',3,4,'','Creature — Wall'));
+ while(s.phase!=='attack')both(s);E.attack(s,0,[runner.id]);while(s.phase!=='block')both(s);
+ E.block(s,1,{[runner.id]:[wall.id]});for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.exile.includes(runner));assert.equal(runner.mayPlay,s.turn);assert.equal(wall.damage||0,0);
+}
+// Kraven the Hunter: only the opponent's biggest creature dying draws and grows him.
+{
+ const s=table(),x=s.players[0];
+ const kr=put(s,0,creature('Kraven the Hunter','{3}',4,3,'Trample\nWhenever a creature an opponent controls with the greatest power among creatures that player controls dies, draw a card and put a +1/+1 counter on Kraven the Hunter.','Legendary Creature — Human Warrior Villain'));
+ auto(kr);const big=put(s,1,creature('Big','{3}',3,3,'','Creature — Bear')),small=put(s,1,creature('Small','{1}',1,1,'','Creature — Bear'));
+ const kill=id=>{const k=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,id);for(let i=0;i<6&&s.stack.length;i++)both(s);};
+ let hand=x.hand.length;kill(small.id);assert.equal(x.hand.length,hand);assert.equal(kr.counters?.['+1/+1']||0,0);
+ kill(big.id);assert.equal(x.hand.length,hand+1);assert.equal(kr.counters['+1/+1'],1);
+}
+// Justice, Vance Astrovik: returning another nonland permanent of yours to hand adds a counter.
+{
+ const s=table(),x=s.players[0];
+ const ju=put(s,0,creature('Justice, Vance Astrovik','{3}',2,2,"Flying\nWhen Justice enters, return up to one target nonland, nontoken permanent to its owner's hand.\nWhenever another nonland permanent you control is returned to its owner's hand, put a +1/+1 counter on Justice.",'Legendary Creature — Mutant Hero'));
+ auto(ju);const pal=put(s,0,creature('Pal','{2}',2,2,'','Creature — Bear'));
+ const bounce=put(s,0,{name:'Unsummon',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature to its owner's hand."},'hand');
+ E.cast(s,0,bounce.id,pal.id);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.hand.includes(pal));assert.equal(ju.counters['+1/+1'],1);
+}
+// Rat King, Verminister: sacrificing three Rats returns a creature card and every card with its name.
+{
+ const s=table(),x=s.players[0];
+ const rk=put(s,0,creature('Rat King, Verminister','{2}',1,1,'Disappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, create a 1/1 black Rat creature token and put a +1/+1 counter on Rat King.\n{T}, Sacrifice three Rats: Return target creature card and all other cards with the same name as that card from your graveyard to the battlefield tapped.','Legendary Creature — Rat Avatar'));
+ auto(rk);const rats=[0,1,2].map(i=>put(s,0,creature('Rat '+i,'{1}',1,1,'','Creature — Rat')));
+ const a=put(s,0,creature('Twin','{3}',3,3,'','Creature — Ogre'),'graveyard'),b=put(s,0,creature('Twin','{3}',3,3,'','Creature — Ogre'),'graveyard');
+ E.activate(s,0,rk.id,0,a.id,null,rats.map(r=>r.id));for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.field.includes(a)&&x.field.includes(b));assert.ok(a.tapped&&b.tapped);assert.equal(rats.filter(r=>x.graveyard.includes(r)).length,3);
+}
+// Mister Hyde, Monster Within: the second mode removes a counter (a harmful one first) to draw.
+{
+ const s=table(),x=s.players[0];
+ auto(creature('Mister Hyde, Monster Within','{3}',2,2,'At the beginning of your upkeep, choose one —\n• Put a +1/+1 counter on Mister Hyde.\n• Remove a counter from a creature you control. If you do, draw a card.','Legendary Creature — Human Villain'));
+ const sick=put(s,0,creature('Sick','{2}',3,3,'','Creature — Bear'));sick.counters={'-1/-1':1,'+1/+1':2};
+ const sp=put(s,0,{name:'Hyde Mode',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Remove a counter from a creature you control. If you do, draw a card.'},'hand');
+ auto(sp);const hand=x.hand.length;E.cast(s,0,sp.id);both(s);
+ assert.equal(x.hand.length,hand);assert.deepEqual(sick.counters,{'+1/+1':2});
+}
+// Fireglass Mentor: exile the top two, choose one; only that one may be played this turn.
+{
+ const s=table(),x=s.players[0];
+ auto(creature('Fireglass Mentor','{2}',2,1,'At the beginning of your second main phase, if an opponent lost life this turn, exile the top two cards of your library. Choose one of them. Until end of turn, you may play that card.','Creature — Lizard Warlock'));
+ const sp=put(s,0,{name:'Mentor Pick',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Exile the top two cards of your library. Choose one of them. Until end of turn, you may play that card.'},'hand');
+ auto(sp);const [a,b]=x.library.slice(0,2);E.cast(s,0,sp.id);both(s);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[b.id]);
+ assert.ok(x.exile.includes(a)&&x.exile.includes(b));assert.equal(b.mayPlay,s.turn);assert.ok(!a.mayPlay);
 }
 console.log('deck-lab standard batch ok');
