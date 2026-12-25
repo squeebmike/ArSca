@@ -1291,6 +1291,7 @@ export function createDeckLabServerEngine(){
   if(/^target player shuffles their graveyard into their library$/i.test(t))return {e:{t:'shuffleGrave'},target:'player'};
   if(/^each player shuffles their graveyard into their library$/i.test(t))return {e:{t:'shuffleGrave'},target:null};
   if(/^each player shuffles their hand and graveyard into their library$/i.test(t))return {e:{t:'shuffleHandAndGrave'}};
+  if(/^shuffle your hand and graveyard into your library$/i.test(t))return {e:{t:'shuffleHandAndGrave',own:true}};// Weftwalking (2026-12-25)
   if(m=/^each player draws (a|one|two|three|four|five|six|seven|\d+) cards?$/i.exec(t))return {e:{t:'drawEach',n:num(m[1])}};
   if(m=/^until end of turn, lands you control become (\d+)\/(\d+) creatures that are still lands$/i.exec(t))
    return {e:{t:'animateLand',team:true,p:Number(m[1]),q:Number(m[2]),kw:[],colors:[]}};
@@ -8106,6 +8107,8 @@ export function createDeckLabServerEngine(){
     extra.freeCastGrant={zone:'hand',once:true,ownTurn:true,spellTypes:'Instant|Sorcery'};return false;
    }
    if(/^You may cast spells from your hand without paying their mana costs\.$/.test(l)){extra.freeCastGrant={zone:'hand'};return false;}
+   // Weftwalking (2026-12-25): every player's first spell on their own turn is free.
+   if(/^The first spell each player casts during each of their turns may be cast without paying its mana cost\.$/.test(l)){extra.firstSpellFreeAll=true;return false;}
    if(/^You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs\.$/.test(l)){
     extra.freeCastGrant={zone:'hand',creatureLimit:true};return false;
    }
@@ -12004,7 +12007,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(r.ownTurn&&s.active!==p||r.spellTypes&&!new RegExp('\\b(?:'+r.spellTypes+')\\b').test(type))return false;
    return !r.subtype||String(type.split('—')[1]||'').trim().split(/\s+/).includes(r.subtype)||
     !profile.isAdventure&&subtype(c,r.subtype);
-  })||null;
+  })||(s.active===p&&!(x.spellsTurn?.turn===s.turn&&x.spellsTurn.n>0)&&(hand||exile)&&s.players.flatMap(y=>y.eliminated?[]:y.field).find(source=>support(source).firstSpellFreeAll))||null;
  }
  function canAlt(s,p,c,kind){
   const prof=support(c),hit=s.players[p].combatCast;
@@ -17185,11 +17188,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='shuffleHandAndGrave'){
-    for(const x of s.players)if(!x.eliminated){
+    for(const x of e.own?[s.players[p]]:s.players)if(!x.eliminated){
      x.library=shuffled([...x.library,...x.hand,...removeFromGraveyard(s,x)],()=>shuffleRandom(s));
      x.hand=[];
     }
-    log(s,'Each player shuffles their hand and graveyard into their library.');continue;
+    log(s,e.own?(p?who(s,p)+' shuffles':'You shuffle')+' hand and graveyard into library.':'Each player shuffles their hand and graveyard into their library.');continue;
    }
    if(e.t==='drawEach'){
     let seat=s.active;

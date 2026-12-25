@@ -8024,4 +8024,20 @@ for(const bargain of [true,false]){
  assert.ok(legal(g).includes(tam.id),'Tam itself is not covered');
  tam.sick=false;E.activate(s,0,tam.id,0,elf.id);both(s);E.check(s);assert.ok(!legal(r).includes(elf.id),'all colors: hexproof from red too');
 }
+// Weftwalking (2026-12-25): cast, it shuffles your hand and graveyard away and draws seven; each player's first spell on their turn is free.
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<10;i++)put(s,0,{...forest,id:undefined},'library');
+ const old=put(s,0,forest,'hand'),gone=put(s,0,{name:'Old Spell',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ const w=put(s,0,{name:'Weftwalking',type_line:'Enchantment',mana_cost:'{0}',oracle_text:'When this enchantment enters, if you cast it, shuffle your hand and graveyard into your library, then draw seven cards.\nThe first spell each player casts during each of their turns may be cast without paying its mana cost.'},'hand');
+ auto(w);E.cast(s,0,w.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++)both(s);
+ assert.equal(x.hand.length,7);assert.ok(!x.graveyard.includes(gone));assert.ok(x.field.includes(w));
+ // Weftwalking was this turn's first spell, so the next one costs mana.
+ const a=put(s,0,{name:'Pricey',type_line:'Sorcery',mana_cost:'{5}',cmc:5,oracle_text:'Draw a card.'},'hand');
+ assert.throws(()=>E.cast(s,0,a.id,null,null,{alt:'freeCast'}));
+ x.spellsTurn={turn:s.turn,n:0};
+ E.cast(s,0,a.id,null,null,{alt:'freeCast'});while(s.stack.length)both(s);assert.ok(x.graveyard.includes(a));
+ const b=put(s,0,{name:'Pricey Two',type_line:'Sorcery',mana_cost:'{5}',cmc:5,oracle_text:'Draw a card.'},'hand');
+ assert.throws(()=>E.cast(s,0,b.id,null,null,{alt:'freeCast'}));
+}
 console.log('deck-lab standard batch ok');
