@@ -7375,4 +7375,94 @@ for(const n of [4,8]){
  for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='selectTop')E.lookDone(s,0,[sword.id]);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
  assert.ok(x.field.includes(sword));assert.equal(sword.attachedTo,gil.id);assert.equal(E.pw(gil),8);
 }
+// Astelli Reclaimer returns a noncreature, nonland permanent card with mana value up to the mana spent.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const big=put(s,0,{name:'Big Relic',type_line:'Artifact',mana_cost:'{6}',cmc:6,oracle_text:''},'graveyard');
+ const relic=put(s,0,{name:'Relic',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:''},'graveyard');
+ put(s,0,{...creature('Old Bear','{2}',2,2),cmc:2},'graveyard');
+ const ar=put(s,0,{...creature('Astelli Reclaimer','{5}',5,4,'Flying\nWhen this creature enters, return target noncreature, nonland permanent card with mana value X or less from your graveyard to the battlefield, where X is the amount of mana spent to cast this creature.','Creature — Angel Warrior'),cmc:5},'hand');
+ auto(ar);E.cast(s,0,ar.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target'){assert.ok(!JSON.stringify(s.pending).includes(big.id));E.targetDone(s,0,relic.id);}else both(s);}
+ assert.ok(x.field.includes(relic));assert.ok(x.graveyard.includes(big));
+}
+// Ran and Shaw: cast with three Dragon/Lesson cards in the graveyard makes a nonlegendary token copy.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ for(let i=0;i<3;i++)put(s,0,creature('Old Dragon '+i,'{4}',4,4,'','Creature — Dragon'),'graveyard');
+ const rs=put(s,0,creature('Ran and Shaw','{5}',4,4,"Flying\nWhen Ran and Shaw enter, if you cast them and there are three or more Dragon and/or Lesson cards in your graveyard, create a token that's a copy of Ran and Shaw, except it's not legendary.",'Legendary Creature — Dragon'),'hand');
+ auto(rs);E.cast(s,0,rs.id);for(let k=0;k<8&&s.stack.length;k++)both(s);
+ const tok=x.field.find(c=>c.token&&c.name==='Ran and Shaw');assert.ok(tok);assert.ok(!/Legendary/.test(tok.type_line));
+}
+// Kira Nerys: a creature entering while you control an attacker enters tapped and attacking.
+{
+ const s=table(),x=s.players[0];
+ const kn=put(s,0,creature('Kira Nerys, Firebrand','{3}',4,3,'Trample\nIf a creature you control would enter while you control an attacking creature, instead it enters tapped and attacking.','Legendary Creature — Bajoran Soldier'));auto(kn);
+ put(s,0,forest);const bear=put(s,0,creature('Flash Bear','{1}',2,2,'Flash','Creature — Bear'),'hand');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[kn.id]);while(s.stack.length)both(s);
+ E.cast(s,0,bear.id);for(let k=0;k<4&&s.stack.length;k++)both(s);
+ assert.ok(x.field.includes(bear));assert.ok(bear.tapped);assert.ok(s.attackers.includes(bear.id));
+}
+// Sygg: the targeted creature gains "Whenever this creature deals combat damage to a player or planeswalker, draw a card".
+{
+ const s=table(),x=s.players[0];
+ const bear=put(s,0,creature('Bear','{2}',2,2,'','Creature — Bear'));auto(bear);for(let i=0;i<2;i++)put(s,0,forest);
+ const sy=put(s,0,creature('Sygg, Wanderwine Wisdom','{2}',2,2,'Sygg can\'t be blocked.\nWhenever this creature enters or transforms into Sygg, Wanderwine Wisdom, target creature gains "Whenever this creature deals combat damage to a player or planeswalker, draw a card" until end of turn.','Legendary Creature — Merfolk Wizard'),'hand');
+ auto(sy);E.cast(s,0,sy.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else both(s);}
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bear.id]);const hand=x.hand.length;
+ for(let k=0;k<20&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending&&s.pending.kind!=='target')E.lookDone(s,0,[]);else both(s);}
+ assert.equal(s.players[1].life,18);assert.equal(x.hand.length,hand+1);
+}
+// Quistis Trepe casts an instant from an opponent's graveyard with mana of any type, then it is exiled.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const bolt=put(s,1,{name:'Blue Draw',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw two cards.'},'graveyard');
+ const qt=put(s,0,{...creature('Quistis Trepe','{2}{U}',2,2,'Blue Magic — When Quistis Trepe enters, you may cast target instant or sorcery card from a graveyard, and mana of any type can be spent to cast that spell. If that spell would be put into a graveyard, exile it instead.','Legendary Creature — Human Wizard'),cmc:3,mana_cost:'{3}'},'hand');
+ auto(qt);E.cast(s,0,qt.id);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,bolt.id);else if(s.pending?.mode==='castOffer')E.cast(s,0,bolt.id,null,null,{offer:true});else both(s);}
+ assert.ok(s.players[1].exile.includes(bolt));
+}
+// Tinybones casts a nonland permanent card from the damaged player's graveyard.
+{
+ const s=table(),x=s.players[0];
+ const tb=put(s,0,creature('Tinybones, the Pickpocket','{B}',1,1,"Deathtouch\nWhenever Tinybones deals combat damage to a player, you may cast target nonland permanent card from that player's graveyard, and mana of any type can be spent to cast that spell.",'Legendary Creature — Skeleton Rogue'));auto(tb);
+ for(let i=0;i<2;i++)put(s,0,forest);const gb=put(s,1,{...creature('Blue Bear','{U}{U}',2,2,'','Creature — Bear'),cmc:2},'graveyard');
+ while(s.phase!=='attack')both(s);E.attack(s,0,[tb.id]);
+ for(let k=0;k<20&&s.phase!=='main2';k++){if(s.phase==='block'&&!s.pending)E.block(s,1,{});else if(s.pending?.kind==='target')E.targetDone(s,0,gb.id);else if(s.pending?.mode==='castOffer')E.cast(s,0,gb.id,null,null,{offer:true});else both(s);}
+ while(s.stack.length)both(s);
+ assert.ok(x.field.includes(gb));
+}
+// "Choose one that hasn't been chosen this turn": The Vision can't pick the same mode twice in a turn.
+{
+ const s=table(),x=s.players[0];
+ const v=put(s,0,creature('The Vision','{4}',2,5,"Flying, vigilance\nWhenever you cast a noncreature spell, choose one that hasn't been chosen this turn —\n• Solar Beam — The Vision gains double strike until end of turn.\n• Density Control — The Vision gains indestructible until end of turn.\n• Technopathy — Draw a card.",'Legendary Artifact Creature — Robot Hero'));auto(v);
+ const seen=[];
+ for(let n=0;n<3;n++){const sp=put(s,0,{name:'Ping '+n,type_line:'Instant',mana_cost:'{0}',oracle_text:'You gain 1 life.'},'hand');E.cast(s,0,sp.id);
+  for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){seen.push(s.pending.ids.length);E.lookDone(s,0,[s.pending.ids[0]]);}else both(s);}}
+ assert.deepEqual(seen,[3,2]);assert.ok(E.has(v,'double strike'));assert.ok(E.has(v,'indestructible'));
+}
+// Lita picks a different mode for each ally that enters this turn.
+{
+ const s=table(),x=s.players[0];
+ const lita=put(s,0,creature('Lita, Little Orphan Amphibian','{2}',2,1,"Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn.\n• Put a +1/+1 counter on Lita.\n• Create a Food token.\n• Scry 1.",'Legendary Creature — Mutant Ninja Turtle'));auto(lita);
+ const ids=[];for(let n=0;n<2;n++){const b=put(s,0,creature('Pal '+n,'{0}',1,1),'hand');E.cast(s,0,b.id);
+  for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){ids.push([...s.pending.ids]);E.lookDone(s,0,[s.pending.ids[0]]);}else if(s.pending)E.lookDone(s,0,[]);else both(s);}}
+ assert.equal(ids[0].length,3);assert.ok(!ids[1].includes(ids[0][0]));assert.equal(lita.counters?.['+1/+1'],1);assert.ok(x.field.some(c=>c.name==='Food'));
+}
+// Zuko, Conflicted: each first main phase, a mode not chosen before, and you lose 2 life.
+{
+ const s=table(),x=s.players[0];
+ const z=put(s,0,creature('Zuko, Conflicted','{2}',2,3,"At the beginning of your first main phase, choose one that hasn't been chosen and you lose 2 life —\n• Draw a card.\n• Put a +1/+1 counter on Zuko.\n• Add {R}.\n• Exile Zuko, then return him to the battlefield under an opponent's control.",'Legendary Creature — Human Rogue'));auto(z);
+ z.modesUsed={["At the beginning of your first main phase, choose one that hasn't been chosen and you lose 2 life —"]:{turn:0,entry:z.entrySerial,list:[0,1,2]}};
+ s.phase='upkeep';for(let k=0;k<8&&s.phase!=='main1';k++)both(s);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[s.pending.ids?.[0]].filter(Boolean));else both(s);}
+ assert.equal(x.life,18);assert.ok(s.players[1].field.includes(z));assert.equal(z.owner??0,0);
+}
+// Breeches: each Pirate attack picks a mode not chosen this turn (Treasure first, then impulse).
+{
+ const s=table(),x=s.players[0];
+ const br=put(s,0,creature('Breeches, Eager Pillager','{3}',3,3,"First strike\nWhenever a Pirate you control attacks, choose one that hasn't been chosen this turn —\n• Create a Treasure token.\n• Target creature can't block this turn.\n• Exile the top card of your library. You may play it this turn.",'Legendary Creature — Goblin Pirate'));auto(br);
+ const mate=put(s,0,creature('Deckhand','{1}',1,1,'','Creature — Human Pirate'));auto(mate);
+ while(s.phase!=='attack')both(s);E.attack(s,0,[br.id,mate.id]);const picks=[];
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){picks.push([...s.pending.ids]);E.lookDone(s,0,[s.pending.ids.includes('0')?'0':s.pending.ids.at(-1)]);}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(picks.length,2);assert.ok(!picks[1].includes('0'));assert.ok(x.field.some(c=>c.name==='Treasure'));assert.equal(x.exile.length,1);assert.ok(x.exile[0].exilePermission||x.exile[0].mayPlay!=null);
+}
 console.log('deck-lab standard batch ok');
