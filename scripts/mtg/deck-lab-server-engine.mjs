@@ -1547,7 +1547,7 @@ export function createDeckLabServerEngine(){
   // IMPRINT (2026-12-24): a card exiled from your hand (or the top of your library) stays linked to this permanent.
   // Kellan Joins Up (2026-12-25): the card exiled from your hand becomes plotted.
   if(m=/^(?:you may )?exile an? ((?:.+? )?card(?: with mana value \d+ or less)?) from your hand and plot it$/i.exec(t)){const spec=cardSpec(m[1]);if(spec)return {e:{t:'imprintHand',spec,plot:true}};}
-  if(m=/^(?:you may )?exile (?:an?) ((?:.+? )?card) from your hand( face down)?$/i.exec(t)){const spec=cardSpec(m[1]);if(spec)return {e:{t:'imprintHand',spec,faceDown:!!m[2]}};}
+  if(m=/^(?:you may )?exile (?:an?) ((?:.+? )?card(?: with mana value \d+ or (?:less|greater))?) from your hand( face down)?$/i.exec(t)){const spec=cardSpec(m[1]);if(spec)return {e:{t:'imprintHand',spec,faceDown:!!m[2]}};}
   if(m=/^look at the top (\w+) cards of your library, exile one face down, then put the rest on the bottom of your library in any order$/i.exec(t))return {e:{t:'topSelection',to:'hideaway',n:num(m[1]),max:1,types:[],bottom:'order'}};
   if(m=/^look at the top (\w+) cards of your library, exile one face down, then put the rest on the bottom in a random order$/i.exec(t))return {e:{t:'topSelection',to:'hideaway',n:num(m[1]),max:1,types:[],bottom:'random'}};
   if(/^(?:you may )?play the exiled card without paying its mana cost$/i.test(t))return {e:{t:'playHidden'}};
@@ -2678,6 +2678,17 @@ export function createDeckLabServerEngine(){
   // Expensive Taste, Outrageous Robbery (2026-12-24): exiled face down from an opponent's library, playable while exiled.
   {const et=/^(?:Exile the top (two|three|999999) cards of target opponent['’]s library|Target opponent exiles the top (two|three|999999) cards of their library) face down\. You may look at and play those cards for as long as they remain exiled\.( If you cast a spell this way, you may spend mana as though it were mana of any type to cast it\.)?$/i.exec(text);
    if(et){const w=et[1]||et[2],n=w==='999999'?XMARK:num(w);return {target:'opponent',effects:[{t:'borrowTop',scope:'target opponent',n,duration:'indefinite',spellOnly:false,...(et[3]?{anyMana:true}:{})}]};}}
+  // Spells lane batch 10 (2026-12-24): copy effects. Mirrorform, Fleeting Reflection, Choreographed Sparks, Reenact the Crime, Infinite Diversity.
+  if(/^Each nonland permanent you control becomes a copy of target non-Aura permanent\.?$/i.test(text))
+   return {target:effect('Destroy target non-Aura permanent.').target,effects:[{t:'becomeCopyAll'}]};
+  if(/^Target creature you control gains hexproof until end of turn\. Untap that creature\. Until end of turn, it becomes a copy of up to one other target creature\.?$/i.test(text))
+   return {target:['creature-own','?creature'],effects:[{t:'fleetingReflection'}]};
+  if(/^Copy target creature spell you control\. The copy gains haste and ["“]At the beginning of the end step, sacrifice (?:this token|CARDNAME)\.["”]\.?$/i.test(text))
+   return {target:'spell-copy-filter:'+JSON.stringify({type:'creature',owner:'own'}),effects:[{t:'copyTargetSpell',keepTargets:true,hasteSac:true}]};
+  if(/^Exile target nonland card in a graveyard that was put there from anywhere this turn\. Copy it\. You may cast the copy without paying its mana cost\.?$/i.test(text))
+   return {target:'gy-spec:'+JSON.stringify({spec:cardSpec('nonland card'),thisTurn:true}),effects:[{t:'exileCastCopies'}]};
+  if(/^Exile target instant or sorcery card from your graveyard\. Copy that card X times, where X is the number of creature types among non-Borg creatures you control\. You may cast the copies without paying their mana costs\. Exile CARDNAME\.?$/i.test(text))
+   return {target:'gy-spec:'+JSON.stringify({spec:cardSpec('instant or sorcery card'),own:true}),effects:[{t:'exileCastCopies',federation:true,exileSelf:true}]};
   // Spells lane batch 9 (2026-12-24): Riddles in the Dark, Intrude on the Mind, Memories Returning, Terminal Velocity, One Last Job.
   // Piles. Approximation: the caster's split is automatic (as close to even value as possible); the opponent picks the pile you get.
   if(/^Look at the top four cards of your library and separate them into a face-down pile and a face-up pile\. An opponent chooses one of the piles\. Put that pile into your hand and the other into your graveyard\.?$/i.test(text))
@@ -3335,6 +3346,7 @@ export function createDeckLabServerEngine(){
   {const m=/^You may cast target (.+?) from (a graveyard|your graveyard|that player['’]s graveyard|an opponent['’]s graveyard), and mana of any type can be spent to cast that spell\.(?: If that spell would be put into a graveyard, exile it instead\.)?$/i.exec(text.trim()),spec=m&&cardSpec(m[1]);
    if(spec){const from=m[2].toLowerCase();return {target:'gy-spec:'+JSON.stringify({spec,own:from.startsWith('your'),opp:/that player|opponent/.test(from)}),effects:[{t:'offerGraveCast',anyMana:true,exileInstead:/exile it instead/i.test(text)}]};}}
   if(/^Turn the exiled card face up\. If it['’]s a creature card, put it onto the battlefield under your control\.?$/i.test(text.trim()))return {target:null,effects:[{t:'imprintDies'}]};// IMPRINT (2026-12-24)
+  if(/^You may copy the exiled card\. If you do, you may cast the copy without paying its mana cost\.?$/i.test(text.trim()))return {target:null,effects:[{t:'castHiddenCopy'}]};
   const graveOffer=/^You may cast (up to one )?target (.+?) from (your graveyard|an opponent['’]s graveyard|a graveyard) without paying its mana cost\.(?: If (?:that spell|it) would be put into (?:a|your|its owner['’]s) graveyard(?: this turn)?, exile it instead\.)?$/i.exec(text.trim().endsWith('.')?text.trim():text.trim()+'.');
   if(graveOffer){
    const spec=cardSpec(graveOffer[2]),from=graveOffer[3].toLowerCase();
@@ -7775,6 +7787,11 @@ export function createDeckLabServerEngine(){
    // Wretched Bonemass (2026-12-24): keywords of the cards exiled to craft it.
    if(/^CARDNAME has flying as long as an exiled card used to craft it has flying\. The same is true for first strike, double strike, deathtouch, haste, hexproof, indestructible, lifelink, menace, protection, reach, trample, and vigilance\.$/.test(l)){
     extra.craftKw=['flying','first strike','double strike','deathtouch','haste','hexproof','indestructible','lifelink','menace','reach','trample','vigilance'];return false;}
+   // IMPRINT (2026-12-24): stats of the creature card exiled with it.
+   if(mm=/^Spells you cast that share a card type with the exiled card cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'any',n:Number(mm[1]),count:null,imprintShare:true};return false;}
+   if(/^CARDNAME has protection from each of the exiled card['’]s card types\.$/.test(l)){extra.imprintPro=true;return false;}
+   if(/^CARDNAME gets \+X\/\+Y, where X is the exiled creature card['’]s power and Y is its toughness\.$/.test(l)){extra.imprintStats='plus';return false;}
+   if(/^As long as a card exiled with CARDNAME is a creature card, CARDNAME has the power, toughness, and creature types of the last creature card exiled with it\. It['’]s still a Shapeshifter\.$/.test(l)){extra.imprintStats='base';return false;}
    // TRIBUTE (2026-12-24): an opponent may put N +1/+1 counters on it; if they don't, its enters trigger happens.
    if(mm=/^Tribute (\d+)$/.exec(l)){extra.tribute=Number(mm[1]);return false;}
    if(mm=/^When CARDNAME enters, if tribute wasn['’]t paid, (.+)$/.exec(l)){const r=effects(mm[1]);if(!r)return true;extra.tributeEtb={...r,text:l};return false;}
@@ -9529,7 +9546,7 @@ export function createDeckLabServerEngine(){
   if(!t||!src)return false;
   const types=sourceTypes(src).split('—')[0].trim().toLowerCase().split(/\s+/);
   const tribal=[...(support(t).kw||[]),...(t.tempKw||[]),...(t.skw||[]),...(t.grantedKw||[])];
-  return has(t,'pro:all')||has(t,'pro:multicolor')&&colorsOf(src).length>1||has(t,'pro:monocolor')&&colorsOf(src).length===1||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color))||
+  return has(t,'pro:all')||t.imprintTypes&&types.some(type=>t.imprintTypes.includes(type))&&!!support(t).imprintPro||has(t,'pro:multicolor')&&colorsOf(src).length>1||has(t,'pro:monocolor')&&colorsOf(src).length===1||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color))||
    tribal.some(k=>k.startsWith('pro:tribe-')&&has(t,k)&&subtype(src,k.slice(10)));
  }
  function blocksGivenRestrictions(b,a){
@@ -10086,7 +10103,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.madeLegendary;delete c.controlWhile;delete c.grantedKw;delete c.leylineAllColors;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
-  delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;if(c.abilityProfile?.isKickVariant)delete c.abilityProfile;
+  delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;delete c.imprinted;delete c.imprintTypes;if(c.abilityProfile?.isKickVariant)delete c.abilityProfile;
   delete c.escaped;
   delete c.siegeMode;delete c.b10Number;// (bot 10)
   delete c.backupGrants;delete c.selfGrants;delete c.turnGrants;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.perTurnAb;delete c.triggeredOnce;delete c.arrivalGroup;
@@ -10866,6 +10883,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const bonus=a.attachedTo&&support(a).offTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
+  for(const x of s.players)for(const a of x.field){const st=a.imprinted&&support(a).imprintStats;if(!st)continue;
+   if(st==='plus'){a.sp+=a.imprinted.p;a.sq+=a.imprinted.q;}else{a.sp+=a.imprinted.p-baseStat(a,'p','power');a.sq+=a.imprinted.q-baseStat(a,'q','toughness');}}
   for(const x of s.players)for(const a of x.field){if(!a.pairedWith)continue;const m=x.field.find(f=>f.id===a.pairedWith.id&&(f.entrySerial??0)===a.pairedWith.entry);
    if(!m||!isCreature(a)||!isCreature(m)||m.pairedWith?.id!==a.id){delete a.pairedWith;continue;}
    const b=support(a).pairBonus;if(b)for(const f of [a,m]){f.sp+=b.p;f.sq+=b.q;f.skw.push(...b.kw);}}
@@ -11393,6 +11412,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.first&&(r.kind==='creature'?x.creatureCastTurn===s.turn:x.isCastTurn===s.turn&&x.isCasts>0)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
     r.when&&(s.active===seat)!==(r.when==='your turn'))continue;
    if(r.firstLegend&&x.legendCreatureCastTurn===s.turn)continue;// (bot 5) Serah Farron
+   if(r.imprintShare){const types=(f.hidden||[]).flatMap(id=>{const e=s.players.map(z=>z.exile.find(k=>k.id===id)).find(Boolean);return e?String(e.type_line||'').split(' // ')[0].split('—')[0].split(/\s+/).filter(w=>/^(Artifact|Creature|Enchantment|Instant|Sorcery|Planeswalker|Battle|Kindred|Tribal)$/.test(w)):[];});
+    const mine=String(c.type_line||'').split(' // ')[0].split('—')[0];if(!types.some(w=>new RegExp('\\b'+w+'\\b').test(mine)))continue;}// Semblance Anvil (2026-12-24)
    if(r.firstFlyer&&(s.active!==p||x.flyerCastTurn===s.turn||!(prof.kw||[]).includes('flying')||r.notSub&&subtype(c,r.notSub)))continue;
    if(r.colorless&&cardColors(c).length)continue;
    if(r.subtypes&&(prof.isAdventure||prof.isPrep||c.faceDown||!r.subtypes.some(kind=>subtype(c,kind))))continue;
@@ -14423,7 +14444,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='copyTargetSpell'){
     const spell=s.stack.find(item=>(e.ability||!item.ability)&&item.card.id===target);
     if(!spell)continue;
-    const copy={t:'copySpell',spell,count:e.count,color:e.color,keepTargets:e.keepTargets};
+    const copy={t:'copySpell',spell,count:e.count,color:e.color,keepTargets:e.keepTargets,hasteSac:e.hasteSac};
     const rest=e.bounce?[{t:'returnStackSpell',id:target},...list.slice(i+1)]:list.slice(i+1);
     apply(s,p,source,[copy,...rest],allTargets);return;
    }
@@ -14509,6 +14530,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'encodeCipher',controller:p,card:e.card,name:s.resolvingCipher[e.card].card.name,ids:field.map(c=>c.id)};
     return;
    }
+   if(e.t==='castHiddenCopy'){const card=(source.hidden||[]).map(id=>allExile(s).find(c=>c.id===id)).find(Boolean);if(!card)continue;
+    const copy={...copyValues(card),id:'cipher-'+(s.cipherSerial=(s.cipherSerial||0)+1),owner:p,isCipherCopy:true};delete copy.hiddenAway;
+    s.players[p].exile.push(copy);revealCast(s,p,source,{kind:'imprint',card:copy.id},list.slice(i+1),allTargets);return;}
    if(e.t==='cipherCopy'){
     const card=allExile(s).find(c=>c.id===e.cardId&&c.cipherHost?.id===e.host.id&&c.cipherHost?.entry===e.host.entry);
     if(!card)continue;
@@ -14610,6 +14634,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
+   // Spells lane batch 10 (2026-12-24).
+   if(e.t==='becomeCopyAll'){if(!t||!isOn(s,t))continue;for(const c of s.players[p].field.slice())if(c!==t&&!isLand(c))becomeCopyOf(s,c,t);check(s);continue;}
+   if(e.t==='fleetingReflection'){const [a,b]=[].concat(allTargets||[]).map(id=>onField(s,id));if(!a)continue;(a.tempKw||=[]).push('hexproof');untapPermanent(s,a);
+    if(b&&b!==a)becomeCopyOf(s,a,b,true);check(s);continue;}
+   if(e.t==='exileCastCopies'){const g=inGy(s,target);if(!g)continue;removeFromGraveyard(s,g.x,[g.c]);g.x.exile.push(g.c);log(s,g.c.name+' is exiled.');
+    if(e.exileSelf)source.exileOnResolve=true;
+    const n=e.federation?countOf(s,s.players[p],{measure:'federation-types'},source):1;
+    apply(s,p,source,[...Array.from({length:n},()=>({t:'paradigmCopy',card:g.c})),...list.slice(i+1)],allTargets);return;}
    // Spells lane batch 9 (2026-12-24).
    if(e.t==='pileSplit'){const x=s.players[p],cards=x.library.splice(0,e.n);if(!cards.length)continue;
     const val=c=>1+Number(c.cmc||0)+(isLand(c)?1:0);const a=[],b=[];let va=0,vb=0;
@@ -16380,7 +16412,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
       log(s,g.c.name+' goes to the '+e.to+' of its owner’s library.');}
      }
      else{
-      g.x.exile.push(g.c);if(source?.id)g.c.exiledWithSource={id:source.id,entry:source.entrySerial};log(s,g.c.name+' is exiled from the graveyard.');
+      g.x.exile.push(g.c);if(source?.id)g.c.exiledWithSource={id:source.id,entry:source.entrySerial};
+      {const me=source?.id&&onField(s,source.id);if(me&&support(me).imprintPro)me.imprintTypes=[...new Set([...(me.imprintTypes||[]),...String(g.c.type_line||'').split(' // ')[0].split('—')[0].toLowerCase().split(/\s+/).filter(w=>['artifact','creature','enchantment','instant','sorcery','land','planeswalker','battle','kindred','tribal'].includes(w))])];}log(s,g.c.name+' is exiled from the graveyard.');
       if(e.creatureReward&&cardMatchesSpec(g.c,cardSpec('creature card'))){
        apply(s,p,source,[...e.creatureReward,...list.slice(i+1)],allTargets);return;
       }
@@ -17444,7 +17477,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='destroyAttachedGear'&&t){const gear=s.players.flatMap(x=>x.field).find(a=>a.attachedTo===t.id&&subtype(a,'Equipment'));if(gear){if(e.exile)leaveField(s,gear,'exile');else destroyPermanent(s,gear);}}
    else if(e.t==='convergeExile'&&t&&isOn(s,t)){if((t.roomDoors!=null?manaValueOfCost(roomCosts(t)):Number(t.cmc??manaValueOfCost(costOf(t))))<=e.maxMV)leaveField(s,t,'exile');}
    else if(e.t==='exile'&&t&&isOn(s,t)){const host=onField(s,source.id),link=host&&support(host).onLeave?.effects?.some(f=>f.t==='linkedOwnerDread');// (bot 15) Unidentified Hovership links its exile
-    leaveField(s,t,'exile');log(s,t.name+' is exiled.');if(link){const ex=s.players.flatMap(x=>x.exile).find(c=>c.id===t.id);if(ex)ex.exiledWithSource={id:host.id,entry:host.entrySerial};}}
+    leaveField(s,t,'exile');log(s,t.name+' is exiled.');
+    if(host&&support(host).imprintStats&&s.players.some(y=>y.exile.some(c=>c.id===t.id))){(host.hidden||=[]).push(t.id);if(isCreature(t)||/\bCreature\b/.test(t.type_line||''))host.imprinted={p:Number(t.power)||0,q:Number(t.toughness)||0};}
+    if(link){const ex=s.players.flatMap(x=>x.exile).find(c=>c.id===t.id);if(ex)ex.exiledWithSource={id:host.id,entry:host.entrySerial};}}
    else if(e.t==='linkedExile'&&t&&isOn(s,t)){
     if(e.may&&!(s.mode==='bot'&&p===1)){
      const choices=[{id:t.id,label:'Exile '+t.name},{id:'decline',label:'Decline'}];
@@ -17987,6 +18022,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(rule.copyCounters&&pick.counters)for(const [k,n] of Object.entries(pick.counters))if(n>0)c.counters={...(c.counters||{}),[k]:(c.counters?.[k]||0)+n};
   log(s,c.cloneOriginal.name+(rule.pick?' becomes':' enters as')+' a copy of '+pick.name+'.');
  }
+ // Spells lane batch 10 (2026-12-24): a permanent becomes a copy of another (Mirrorform; until end of turn for Fleeting Reflection).
+ function becomeCopyOf(s,c,pick,untilEnd=false){
+  const keys=['name','type_line','oracle_text','mana_cost','power','toughness','loyalty','layout','card_faces','keywords','image_uris','token_color','copiedColor','copiedAddedColors','copiedFixedStats','role','cmc'];
+  const old=c.name;if(!c.cloneOriginal)c.cloneOriginal=Object.fromEntries(keys.map(k=>[k,c[k]===undefined?undefined:clone(c[k])]));
+  const v=copyValues(pick);for(const k of keys)delete c[k];Object.assign(c,v);if(!c.mana_cost)c.mana_cost=pick.mana_cost||'';
+  if(untilEnd)c.copyUntilEnd=true;else delete c.copyUntilEnd;
+  log(s,old+' becomes a copy of '+pick.name+(untilEnd?' until end of turn':'')+'.');
+ }
  function restoreClone(c){if(!c.cloneOriginal)return;const o=c.cloneOriginal;delete c.cloneOriginal;for(const [k,v] of Object.entries(o)){if(v===undefined)delete c[k];else c[k]=v;}}
  function entered(s,p,c,...rest){
   if(isCreature(c)&&Array.isArray(s.attackers)&&!s.attackers.includes(c.id)&&/attack|block|strike|damage/.test(s.phase||'')&&s.players[p]?.field.some(f=>f!==c&&s.attackers.includes(f.id))&&hooksOf(s.players[p],'enterAttacking').length){// (bot 12) Kira Nerys
@@ -18467,6 +18510,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function beginSpellCopy(s,p,spell,rest,source,target,deferred,e){
   const copy=clone(spell);copy.copy=true;copy.spellCopy=true;copy.controller=p;delete copy.card.colorChanges;
   if(e.color)copy.card.copiedColor=e.color;
+  if(e.hasteSac)copy.card.hasteSacCopy=true;// Choreographed Sparks (2026-12-24)
   copy.card.id='spell-copy-'+(s.spellCopySerial=(s.spellCopySerial||0)+1);copy.card.owner=p;if(spell.x!==undefined)copy.card.targetX=spell.x;delete copy.card.isCommander;
   for(const flag of ['flashback','buyback','rebound','fromGrave','fromHand','colorsSpent','manaPaid','manaSpent','bonusEntryCounters','bonusEntryHaste','graveEntryCounters','protectedSpell','adamant','squad'])delete copy[flag];
   const kind=targetKind(copy.card,copy.mode,copy.kicked);
@@ -18664,6 +18708,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const gift=item.giftTo!==undefined?prof.optCost.slice(5):null;
   if(item.warp)c.warpPending=(s.warpSerial=(s.warpSerial||0)+1);
   if(item.alt==='dash'){c.dashHaste=true;c.endDeparture='hand';}
+  if(c.hasteSacCopy){delete c.hasteSacCopy;c.dashHaste=true;c.sacAtEnd=s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0);}// Choreographed Sparks (2026-12-24)
   if(item.alt==='blitz'){c.blitzed=true;c.dashHaste=true;}
   if(item.webMV&&prof.webArrival)addCounters(s,c,{'+1/+1':item.webMV});
   if(item.webMV!=null)c.webSlung=true;else delete c.webSlung;/* (bot 6) Spiders-Man, Heroic Horde */
@@ -19065,7 +19110,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const c of s.players[s.active].field.slice())if(support(c).saga&&!s.pending)lore(s,s.active,c);
   check(s);
  }
- function closeTurnEffects(s){delete s.lastFieldStats;for(const x of s.players)for(const c of x.field.slice())if(c.sacAtCleanup===s.turn){delete c.sacAtCleanup;sacrificePermanent(s,c);log(s,c.name+' is sacrificed in the cleanup step.');}for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){delete c.allBasicTypes;c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.tempLost;delete c.turnGrants;if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempBasic;delete c.spentHaste;delete c.backupGrants;delete c.trackDeath;delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
+ function closeTurnEffects(s){delete s.lastFieldStats;for(const x of s.players)for(const c of x.field.slice())if(c.sacAtCleanup===s.turn){delete c.sacAtCleanup;sacrificePermanent(s,c);log(s,c.name+' is sacrificed in the cleanup step.');}for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){delete c.allBasicTypes;c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.tempLost;delete c.turnGrants;if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempBasic;delete c.spentHaste;delete c.backupGrants;delete c.trackDeath;if(c.copyUntilEnd){delete c.copyUntilEnd;restoreClone(c);}/* Fleeting Reflection (2026-12-24) */delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
  function untapDuringOpponentTurn(s){
   for(const [seat,x] of s.players.entries()){
    if(seat===s.active||x.eliminated)continue;
