@@ -1546,7 +1546,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // IMPRINT (2026-12-24): a card exiled from your hand (or the top of your library) stays linked to this permanent.
   // Kellan Joins Up (2026-12-25): the card exiled from your hand becomes plotted.
   if(m=/^(?:you may )?exile an? ((?:.+? )?card(?: with mana value \d+ or less)?) from your hand and plot it$/i.exec(t)){const spec=cardSpec(m[1]);if(spec)return {e:{t:'imprintHand',spec,plot:true}};}
-  if(m=/^(?:you may )?exile (?:an?) ((?:.+? )?card) from your hand( face down)?$/i.exec(t)){const spec=cardSpec(m[1]);if(spec)return {e:{t:'imprintHand',spec,faceDown:!!m[2]}};}
+  if(m=/^(?:you may )?exile (?:an?) ((?:.+? )?card(?: with mana value \d+ or (?:less|greater))?) from your hand( face down)?$/i.exec(t)){const spec=cardSpec(m[1]);if(spec)return {e:{t:'imprintHand',spec,faceDown:!!m[2]}};}
   if(m=/^look at the top (\w+) cards of your library, exile one face down, then put the rest on the bottom of your library in any order$/i.exec(t))return {e:{t:'topSelection',to:'hideaway',n:num(m[1]),max:1,types:[],bottom:'order'}};
   if(m=/^look at the top (\w+) cards of your library, exile one face down, then put the rest on the bottom in a random order$/i.exec(t))return {e:{t:'topSelection',to:'hideaway',n:num(m[1]),max:1,types:[],bottom:'random'}};
   if(/^(?:you may )?play the exiled card without paying its mana cost$/i.test(t))return {e:{t:'playHidden'}};
@@ -3299,6 +3299,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const m=/^You may cast target (.+?) from (a graveyard|your graveyard|that player['’]s graveyard|an opponent['’]s graveyard), and mana of any type can be spent to cast that spell\.(?: If that spell would be put into a graveyard, exile it instead\.)?$/i.exec(text.trim()),spec=m&&cardSpec(m[1]);
    if(spec){const from=m[2].toLowerCase();return {target:'gy-spec:'+JSON.stringify({spec,own:from.startsWith('your'),opp:/that player|opponent/.test(from)}),effects:[{t:'offerGraveCast',anyMana:true,exileInstead:/exile it instead/i.test(text)}]};}}
   if(/^Turn the exiled card face up\. If it['’]s a creature card, put it onto the battlefield under your control\.?$/i.test(text.trim()))return {target:null,effects:[{t:'imprintDies'}]};// IMPRINT (2026-12-24)
+  if(/^You may copy the exiled card\. If you do, you may cast the copy without paying its mana cost\.?$/i.test(text.trim()))return {target:null,effects:[{t:'castHiddenCopy'}]};
   const graveOffer=/^You may cast (up to one )?target (.+?) from (your graveyard|an opponent['’]s graveyard|a graveyard) without paying its mana cost\.(?: If (?:that spell|it) would be put into (?:a|your|its owner['’]s) graveyard(?: this turn)?, exile it instead\.)?$/i.exec(text.trim().endsWith('.')?text.trim():text.trim()+'.');
   if(graveOffer){
    const spec=cardSpec(graveOffer[2]),from=graveOffer[3].toLowerCase();
@@ -7719,6 +7720,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // Wretched Bonemass (2026-12-24): keywords of the cards exiled to craft it.
    if(/^CARDNAME has flying as long as an exiled card used to craft it has flying\. The same is true for first strike, double strike, deathtouch, haste, hexproof, indestructible, lifelink, menace, protection, reach, trample, and vigilance\.$/.test(l)){
     extra.craftKw=['flying','first strike','double strike','deathtouch','haste','hexproof','indestructible','lifelink','menace','reach','trample','vigilance'];return false;}
+   // IMPRINT (2026-12-24): stats of the creature card exiled with it.
+   if(mm=/^Spells you cast that share a card type with the exiled card cost \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'any',n:Number(mm[1]),count:null,imprintShare:true};return false;}
+   if(/^CARDNAME has protection from each of the exiled card['’]s card types\.$/.test(l)){extra.imprintPro=true;return false;}
+   if(/^CARDNAME gets \+X\/\+Y, where X is the exiled creature card['’]s power and Y is its toughness\.$/.test(l)){extra.imprintStats='plus';return false;}
+   if(/^As long as a card exiled with CARDNAME is a creature card, CARDNAME has the power, toughness, and creature types of the last creature card exiled with it\. It['’]s still a Shapeshifter\.$/.test(l)){extra.imprintStats='base';return false;}
    // TRIBUTE (2026-12-24): an opponent may put N +1/+1 counters on it; if they don't, its enters trigger happens.
    if(mm=/^Tribute (\d+)$/.exec(l)){extra.tribute=Number(mm[1]);return false;}
    if(mm=/^When CARDNAME enters, if tribute wasn['’]t paid, (.+)$/.exec(l)){const r=effects(mm[1]);if(!r)return true;extra.tributeEtb={...r,text:l};return false;}
@@ -9472,7 +9478,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(!t||!src)return false;
   const types=sourceTypes(src).split('—')[0].trim().toLowerCase().split(/\s+/);
   const tribal=[...(support(t).kw||[]),...(t.tempKw||[]),...(t.skw||[]),...(t.grantedKw||[])];
-  return has(t,'pro:all')||has(t,'pro:multicolor')&&colorsOf(src).length>1||has(t,'pro:monocolor')&&colorsOf(src).length===1||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color))||
+  return has(t,'pro:all')||t.imprintTypes&&types.some(type=>t.imprintTypes.includes(type))&&!!support(t).imprintPro||has(t,'pro:multicolor')&&colorsOf(src).length>1||has(t,'pro:monocolor')&&colorsOf(src).length===1||types.some(type=>has(t,'pro:'+type))||colorsOf(src).some(color=>has(t,'pro:'+color))||
    tribal.some(k=>k.startsWith('pro:tribe-')&&has(t,k)&&subtype(src,k.slice(10)));
  }
  function blocksGivenRestrictions(b,a){
@@ -10029,7 +10035,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.madeLegendary;delete c.controlWhile;delete c.grantedKw;delete c.leylineAllColors;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
-  delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;if(c.abilityProfile?.isKickVariant)delete c.abilityProfile;
+  delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;delete c.imprinted;delete c.imprintTypes;if(c.abilityProfile?.isKickVariant)delete c.abilityProfile;
   delete c.escaped;
   delete c.siegeMode;delete c.b10Number;// (bot 10)
   delete c.backupGrants;delete c.selfGrants;delete c.turnGrants;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.perTurnAb;delete c.triggeredOnce;delete c.arrivalGroup;
@@ -10806,6 +10812,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const bonus=a.attachedTo&&support(a).offTurnEquipBonus,host=bonus&&onField(s,a.attachedTo);
    if(host){host.sp+=bonus.p;host.sq+=bonus.q;host.skw.push(...bonus.kw);}
   }
+  for(const x of s.players)for(const a of x.field){const st=a.imprinted&&support(a).imprintStats;if(!st)continue;
+   if(st==='plus'){a.sp+=a.imprinted.p;a.sq+=a.imprinted.q;}else{a.sp+=a.imprinted.p-baseStat(a,'p','power');a.sq+=a.imprinted.q-baseStat(a,'q','toughness');}}
   for(const x of s.players)for(const a of x.field){if(!a.pairedWith)continue;const m=x.field.find(f=>f.id===a.pairedWith.id&&(f.entrySerial??0)===a.pairedWith.entry);
    if(!m||!isCreature(a)||!isCreature(m)||m.pairedWith?.id!==a.id){delete a.pairedWith;continue;}
    const b=support(a).pairBonus;if(b)for(const f of [a,m]){f.sp+=b.p;f.sq+=b.q;f.skw.push(...b.kw);}}
@@ -11333,6 +11341,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.first&&(r.kind==='creature'?x.creatureCastTurn===s.turn:x.isCastTurn===s.turn&&x.isCasts>0)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
     r.when&&(s.active===seat)!==(r.when==='your turn'))continue;
    if(r.firstLegend&&x.legendCreatureCastTurn===s.turn)continue;// (bot 5) Serah Farron
+   if(r.imprintShare){const types=(f.hidden||[]).flatMap(id=>{const e=s.players.map(z=>z.exile.find(k=>k.id===id)).find(Boolean);return e?String(e.type_line||'').split(' // ')[0].split('—')[0].split(/\s+/).filter(w=>/^(Artifact|Creature|Enchantment|Instant|Sorcery|Planeswalker|Battle|Kindred|Tribal)$/.test(w)):[];});
+    const mine=String(c.type_line||'').split(' // ')[0].split('—')[0];if(!types.some(w=>new RegExp('\\b'+w+'\\b').test(mine)))continue;}// Semblance Anvil (2026-12-24)
    if(r.firstFlyer&&(s.active!==p||x.flyerCastTurn===s.turn||!(prof.kw||[]).includes('flying')||r.notSub&&subtype(c,r.notSub)))continue;
    if(r.colorless&&cardColors(c).length)continue;
    if(r.subtypes&&(prof.isAdventure||prof.isPrep||c.faceDown||!r.subtypes.some(kind=>subtype(c,kind))))continue;
@@ -14427,6 +14437,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'encodeCipher',controller:p,card:e.card,name:s.resolvingCipher[e.card].card.name,ids:field.map(c=>c.id)};
     return;
    }
+   if(e.t==='castHiddenCopy'){const card=(source.hidden||[]).map(id=>allExile(s).find(c=>c.id===id)).find(Boolean);if(!card)continue;
+    const copy={...copyValues(card),id:'cipher-'+(s.cipherSerial=(s.cipherSerial||0)+1),owner:p,isCipherCopy:true};delete copy.hiddenAway;
+    s.players[p].exile.push(copy);revealCast(s,p,source,{kind:'imprint',card:copy.id},list.slice(i+1),allTargets);return;}
    if(e.t==='cipherCopy'){
     const card=allExile(s).find(c=>c.id===e.cardId&&c.cipherHost?.id===e.host.id&&c.cipherHost?.entry===e.host.entry);
     if(!card)continue;
@@ -16254,7 +16267,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
       log(s,g.c.name+' goes to the '+e.to+' of its owner’s library.');}
      }
      else{
-      g.x.exile.push(g.c);if(source?.id)g.c.exiledWithSource={id:source.id,entry:source.entrySerial};log(s,g.c.name+' is exiled from the graveyard.');
+      g.x.exile.push(g.c);if(source?.id)g.c.exiledWithSource={id:source.id,entry:source.entrySerial};
+      {const me=source?.id&&onField(s,source.id);if(me&&support(me).imprintPro)me.imprintTypes=[...new Set([...(me.imprintTypes||[]),...String(g.c.type_line||'').split(' // ')[0].split('—')[0].toLowerCase().split(/\s+/).filter(w=>['artifact','creature','enchantment','instant','sorcery','land','planeswalker','battle','kindred','tribal'].includes(w))])];}log(s,g.c.name+' is exiled from the graveyard.');
       if(e.creatureReward&&cardMatchesSpec(g.c,cardSpec('creature card'))){
        apply(s,p,source,[...e.creatureReward,...list.slice(i+1)],allTargets);return;
       }
@@ -17316,7 +17330,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='destroyAttachedGear'&&t){const gear=s.players.flatMap(x=>x.field).find(a=>a.attachedTo===t.id&&subtype(a,'Equipment'));if(gear){if(e.exile)leaveField(s,gear,'exile');else destroyPermanent(s,gear);}}
    else if(e.t==='convergeExile'&&t&&isOn(s,t)){if((t.roomDoors!=null?manaValueOfCost(roomCosts(t)):Number(t.cmc??manaValueOfCost(costOf(t))))<=e.maxMV)leaveField(s,t,'exile');}
    else if(e.t==='exile'&&t&&isOn(s,t)){const host=onField(s,source.id),link=host&&support(host).onLeave?.effects?.some(f=>f.t==='linkedOwnerDread');// (bot 15) Unidentified Hovership links its exile
-    leaveField(s,t,'exile');log(s,t.name+' is exiled.');if(link){const ex=s.players.flatMap(x=>x.exile).find(c=>c.id===t.id);if(ex)ex.exiledWithSource={id:host.id,entry:host.entrySerial};}}
+    leaveField(s,t,'exile');log(s,t.name+' is exiled.');
+    if(host&&support(host).imprintStats&&s.players.some(y=>y.exile.some(c=>c.id===t.id))){(host.hidden||=[]).push(t.id);if(isCreature(t)||/\bCreature\b/.test(t.type_line||''))host.imprinted={p:Number(t.power)||0,q:Number(t.toughness)||0};}
+    if(link){const ex=s.players.flatMap(x=>x.exile).find(c=>c.id===t.id);if(ex)ex.exiledWithSource={id:host.id,entry:host.entrySerial};}}
    else if(e.t==='linkedExile'&&t&&isOn(s,t)){
     if(e.may&&!(s.mode==='bot'&&p===1)){
      const choices=[{id:t.id,label:'Exile '+t.name},{id:'decline',label:'Decline'}];
