@@ -7228,4 +7228,71 @@ for(const n of [4,8]){
  assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[b.id]);
  assert.ok(x.exile.includes(a)&&x.exile.includes(b));assert.equal(b.mayPlay,s.turn);assert.ok(!a.mayPlay);
 }
+// Spells lane batch 8 (2026-12-24).
+// X damage; if the creature dies, exile cards equal to its power and choose one to play (End-Blaze Epiphany).
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,forest);const foe=put(s,1,creature('Foe','{2}',3,3));
+ const eb=put(s,0,{name:'End-Blaze Epiphany',type_line:'Instant',mana_cost:'{X}',cmc:0,oracle_text:'End-Blaze Epiphany deals X damage to target creature. When that creature dies this turn, exile a number of cards from the top of your library equal to its power, then choose a card exiled this way. Until the end of your next turn, you may play that card.'},'hand');
+ auto(eb);const lib=x.library.length;E.cast(s,0,eb.id,foe.id,null,{x:3});both(s);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids.slice(0,1));else both(s);}
+ assert.ok(!y.field.includes(foe));assert.equal(x.library.length,lib-3);assert.equal(x.exile.filter(c=>c.exilePermission?.seat===0).length,1);
+}
+// Damage equal to the power of a creature you choose (Monstrous Emergence).
+{
+ const s=table(),y=s.players[1];const big=put(s,0,creature('Big','{4}',4,4)),foe=put(s,1,creature('Foe','{3}',3,3));
+ const me=put(s,0,{name:'Monstrous Emergence',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'As an additional cost to cast this spell, choose a creature you control or reveal a creature card from your hand.\nMonstrous Emergence deals damage equal to the power of the creature you chose or the card you revealed to target creature.'},'hand');
+ auto(me);E.cast(s,0,me.id,[big.id,foe.id]);both(s);assert.ok(!y.field.includes(foe));
+}
+// Exile up to four cards with the chosen name (Ancient Vendetta).
+{
+ const s=table(),y=s.players[1];const cs=[put(s,1,creature('Twin','{2}',2,2),'hand'),put(s,1,creature('Twin','{2}',2,2),'library'),put(s,1,creature('Twin','{2}',2,2),'graveyard')];
+ const av=put(s,0,{name:'Ancient Vendetta',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose a card name. Search target opponent\'s graveyard, hand, and library for up to four cards with that name and exile them. Then that player shuffles.'},'hand');
+ auto(av);E.cast(s,0,av.id,'player1');both(s);assert.ok(cs.every(c=>y.exile.includes(c)));
+}
+// The owner chooses top (and 2 damage) or bottom (Clash of Elements).
+{
+ const s=table(),y=s.players[1];const foe=put(s,1,creature('Foe','{2}',2,2));
+ const ce=put(s,0,{name:'Clash of Elements',type_line:'Instant',mana_cost:'{0}',oracle_text:'Choose target nonland permanent. Its owner may put it on top of their library. If they do, Clash of Elements deals 2 damage to them. If they didn\'t put the card on top of their library, they put it on the bottom.'},'hand');
+ auto(ce);E.cast(s,0,ce.id,foe.id);both(s);assert.equal(y.library[0],foe);assert.equal(y.life,18);
+ const s2=table(),x2=s2.players[0];const mine=put(s2,0,creature('Mine','{2}',2,2));const ce2=put(s2,0,ce,'hand');E.cast(s2,0,ce2.id,mine.id);both(s2);
+ assert.equal(s2.pending?.mode,'effectChoice');E.lookDone(s2,0,['bottom']);assert.equal(x2.library[x2.library.length-1],mine);assert.equal(x2.life,20);
+}
+// The opponent picks which creature takes 5 damage; the other can't block (Trial of Agony).
+{
+ const s=table(),y=s.players[1];const small=put(s,1,creature('Small','{1}',1,1)),tough=put(s,1,creature('Tough','{4}',2,7));
+ const ta=put(s,0,{name:'Trial of Agony',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose two target creatures controlled by the same opponent. That player chooses one of those creatures. Trial of Agony deals 5 damage to that creature, and the other can\'t block this turn.'},'hand');
+ auto(ta);E.cast(s,0,ta.id,[small.id,tough.id]);both(s);
+ assert.ok(y.field.includes(tough)&&tough.damage===5);assert.ok(E.has(small,'cant-block'));
+}
+// Exiled face down; playable only while you control a Wizard (Flameshape).
+{
+ const s=table(),x=s.players[0];const top=x.library.slice(0,2);
+ const fl=put(s,0,{name:'Flameshape Test',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Look at the top two cards of your library and exile them face down. For as long as they remain exiled, you may play them if you control a Wizard.'},'hand');
+ auto(fl);E.cast(s,0,fl.id);both(s);assert.ok(top.every(c=>x.exile.includes(c)));
+ assert.ok(!E.impulsePlayable(s,top[0],0));put(s,0,creature('Wiz','{1}',1,1,'','Creature — Human Wizard'));assert.ok(E.impulsePlayable(s,top[0],0));
+}
+// Keep only creatures sharing a type with the chosen one (Winnowing).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const e1=put(s,0,creature('Elf A','{1}',1,1)),e2=put(s,0,creature('Elf B','{1}',1,1)),g=put(s,0,creature('Goblin','{1}',1,1,'','Creature — Goblin'));
+ const o1=put(s,1,creature('Elf C','{1}',1,1)),o2=put(s,1,creature('Orc','{1}',1,1,'','Creature — Orc'));
+ const wn=put(s,0,{name:'Winnowing',type_line:'Sorcery',mana_cost:'{0}',keywords:['Convoke'],oracle_text:'Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature\'s color.)\nFor each player, you choose a creature that player controls. Then each player sacrifices all other creatures they control that don\'t share a creature type with the chosen creature they control.'},'hand');
+ auto(wn);E.cast(s,0,wn.id);both(s);
+ assert.ok(x.field.includes(e1)&&x.field.includes(e2)&&!x.field.includes(g));assert.equal(y.field.filter(c=>[o1,o2].includes(c)).length,1);
+}
+// The opponent keeps the spell, so you cast a noncreature spell free (Brazen Bluff).
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,1,mountain);const theirs=put(s,1,{name:'Their Ritual',type_line:'Sorcery',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'hand');
+ const mine=put(s,0,{name:'My Draw',type_line:'Sorcery',mana_cost:'{1}',cmc:1,oracle_text:'Draw two cards.'},'hand');
+ const bb=put(s,0,{name:'Brazen Bluff',type_line:'Instant',mana_cost:'{0}',oracle_text:'Choose target noncreature spell an opponent controls. That player may exile it. If they don\'t, you may cast a noncreature spell from your hand without paying its mana cost.'},'hand');
+ auto(bb);s.active=1;s.priority=1;E.cast(s,1,theirs.id);E.pass(s,1);E.cast(s,0,bb.id,theirs.id);E.pass(s,0);E.pass(s,1);
+ assert.equal(s.pending?.mode,'castOffer');const hand=x.hand.length;E.cast(s,0,mine.id,null,null,{offer:true});for(let k=0;k<8&&s.stack.some(it=>it.card?.id===mine.id);k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}assert.equal(x.hand.length,hand-1+2);assert.ok(!y.exile.includes(theirs));
+}
+// Return creatures; Bird Soldiers arrive at the next upkeep (The Eagles Are Coming!).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,{...forest,name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});const a=put(s,0,creature('A','{1}',1,1)),b=put(s,0,creature('B','{1}',1,1));
+ const ea=put(s,0,{name:'The Eagles Are Coming!',type_line:'Instant',mana_cost:'{0}',oracle_text:'Kicker {2}{W}{W} (You may pay an additional {2}{W}{W} as you cast this spell.)\nChoose target creature you own. If this spell was kicked, instead choose any number of target creatures you own. Return each chosen creature to your hand. At the beginning of the next upkeep, create a 4/4 white Bird Soldier creature token with flying for each creature returned to your hand this way.'},'hand');
+ auto(ea);E.cast(s,0,ea.id,[a.id,b.id,null,null,null],null,{kicked:true});both(s);assert.ok(x.hand.includes(a)&&x.hand.includes(b));
+ for(let k=0;k<60&&s.turn<2;k++){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else if(s.phase==='discard')E.discard(s,s.active,s.players[s.active].hand.slice(7).map(c=>c.id));else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+ for(let k=0;k<6&&!x.field.some(c=>/^Bird Soldier/.test(c.name));k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+ assert.equal(x.field.filter(c=>/^Bird Soldier/.test(c.name)).length,2);
+}
 console.log('deck-lab standard batch ok');
