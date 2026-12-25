@@ -7596,4 +7596,14 @@ for(const n of [4,8]){
  while(s.phase!=='attack')both(s);E.attack(s,0,[atk.id]);for(let k=0;k<4&&s.stack.length;k++)both(s);
  assert.equal(E.pw(atk),3);assert.equal(E.tg(atk),5);
 }
+// Kellan Joins Up (2026-12-25): a nonland card with mana value 3 or less from your hand is exiled and plotted.
+{
+ const s=table(),x=s.players[0];
+ const big=put(s,0,{name:'Big Spell',type_line:'Sorcery',mana_cost:'{4}',cmc:4,oracle_text:'Draw a card.'},'hand');
+ const small=put(s,0,{name:'Small Spell',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Draw a card.'},'hand');
+ const k=put(s,0,{name:'Kellan Joins Up',type_line:'Legendary Enchantment',mana_cost:'{0}',oracle_text:'When Kellan Joins Up enters, you may exile a nonland card with mana value 3 or less from your hand. If you do, it becomes plotted. (You may cast it as a sorcery on a later turn without paying its mana cost.)\nWhenever a legendary creature you control enters, put a +1/+1 counter on each creature you control.'},'hand');
+ auto(k);E.cast(s,0,k.id);
+ for(let n=0;n<6&&(s.stack.length||s.pending);n++){if(s.pending?.choices){assert.ok(s.pending.ids.includes(small.id));assert.ok(!s.pending.ids.includes(big.id));E.lookDone(s,0,[small.id]);}else both(s);}
+ assert.ok(x.exile.includes(small));assert.equal(small.plottedTurn,s.turn);assert.ok(x.hand.includes(big));
+}
 console.log('deck-lab standard batch ok');
