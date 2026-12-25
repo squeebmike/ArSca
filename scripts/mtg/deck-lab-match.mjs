@@ -3885,6 +3885,44 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return {target:null,effects:[{t:'offer',payer:'that',verb:'sacrifice',zone:'field',spec:JSON.parse(filter.slice(12)),
      reward:{text:'Sacrifice a permanent.',effects:[]},decline:r.effects}]};
   }
+  // (bot 3) Xu-Ifit: "Return target creature card ... It's a Skeleton in addition to its other types and has no abilities."
+  {const husk=/^(Return target creature card from your graveyard to the battlefield\.) It['’]s an? ([A-Z][a-z]+) in addition to its other types and has no abilities\.?$/.exec(text);
+   if(husk){const r=effects(husk[1]);if(r?.effects.length===1&&r.effects[0].t==='reanimate')return {...r,effects:[{...r.effects[0],loseAbilities:true,subtype:husk[2]}]};}}
+  // (bot 3) Rent Is Due, Caparocti Sunborn: "You may tap two untapped creatures and/or Treasures you control. If you do, X. Otherwise, Y."
+  {const tapN=/^You may tap (two|three|four) untapped (.+?) you control\. If you do, ([^.]+\.)(?: Otherwise, (.+))?$/i.exec(text);
+   if(tapN){
+    const noun=tapN[2].replace(/s and\/or /gi,' or ').replace(/s$/,''),filter=permanentTarget('untapped '+noun+' you control');
+    const r=filter&&effects(tapN[3]),no=tapN[4]?effects(tapN[4]):{effects:[]};
+    if(r&&!r.target&&no&&!no.target)return {target:null,effects:[{t:'offer',verb:'tap',zone:'field',spec:JSON.parse(filter.slice(12)),n:num(tapN[1]),
+     reflexive:false,other:false,reward:{...r,text:tapN[3]},decline:no.effects}]};
+   }}
+  // (bot 3) Mistbreath Elder: "Return another creature you control to its owner's hand. If you do, X. Otherwise, Y." (the return is required)
+  {const bounce=/^Return another (creature|artifact|permanent) you control to its owner['’]s hand\. If you do, ([^.]+\.) Otherwise, (.+)$/i.exec(text);
+   if(bounce){
+    const filter=permanentTarget('other '+bounce[1]+' you control'),r=filter&&effects(bounce[2]),no=r&&effects(bounce[3]);
+    if(r&&!r.target&&no&&!no.target)return {target:null,effects:[{t:'offer',verb:'return',zone:'field',spec:JSON.parse(filter.slice(12)),forced:true,
+     reflexive:false,other:true,reward:{...r,text:bounce[2]},decline:no.effects}]};
+   }}
+  // (bot 3) Sylvia Tilly: "You may pay {1} and exile a card from your graveyard. When you do, ..." — an offer that also costs mana.
+  {const paid=/^You may pay ((?:\{[^}]+\})+) and ((?:sacrifice|tap|discard|exile|return) .+)$/i.exec(text);
+   if(paid){const r=effects('You may '+paid[2]);if(r?.effects.length===1&&r.effects[0].t==='offer')return {...r,effects:[{...r.effects[0],cost:paid[1]}]};}}
+  // (bot 3) Koya, Death from Above: "Exile up to one other target creature. At the beginning of the next end step, you may pay {3}{B}. If you don't, return that card ..."
+  {const kept=/^(Exile (?:up to one )?(?:other )?target [^.]+\.) At the beginning of the next end step, you may pay ((?:\{[^}]+\})+)\. If you don['’]t, return that card to the battlefield under its owner['’]s control\.?$/i.exec(text);
+   if(kept){const r=effects(kept[1]+' Return that card to the battlefield under its owner\u2019s control at the beginning of the next end step.');
+    if(r?.effects.some(e=>e.t==='blink'))return {...r,effects:r.effects.map(e=>e.t==='blink'?{...e,keepCost:kept[2]}:e)};}}
+  // (bot 3) Roll-Roll-Roll-Roll: "Exile up to one target X. If you do, return it to the battlefield ... at the beginning of the next end step."
+  {const flicker=/^(Exile up to one target [^.]+\.) If you do, return it (to the battlefield under its owner['’]s control at the beginning of the next end step\.)$/i.exec(text);
+   if(flicker){const r=effects(flicker[1]+' Return it '+flicker[2]);if(r?.effects.some(e=>e.t==='blink'))return r;}}
+  // (bot 3) Rakdos, Patron of Chaos: "Target opponent may sacrifice two nonland, nontoken permanents of their choice. If they don't, you draw two cards."
+  {const rk=/^Target opponent may sacrifice (two|three) nonland, nontoken permanents of their choice\. If they don['’]t, (you [^.]+\.)$/i.exec(text);
+   if(rk){const no=effects(rk[2][0].toUpperCase()+rk[2].slice(1));
+    if(no&&!no.target)return {target:'opponent',effects:[{t:'offer',payer:'target',verb:'sacrifice',zone:'field',spec:{parts:[{qualifier:'nonland',type:'permanent'}]},
+     nontoken:true,n:num(rk[1]),reflexive:false,other:false,reward:{text:'Sacrifice permanents.',effects:[]},decline:no.effects}]};}}
+  // (bot 3) Tell Me What You See: "Target opponent may have you draw a card. If they don't, they lose 4 life and you surveil 1."
+  {const tm=/^Target opponent may have you (draw (?:a card|two cards))\. If they don['’]t, they lose (\d+) life(?: and (you [^.]+))?\.$/i.exec(text);
+   if(tm){const yes=effects('You '+tm[1]+'.'),also=tm[3]?effects(tm[3][0].toUpperCase()+tm[3].slice(1)+'.'):{effects:[]};
+    if(yes&&!yes.target&&also&&!also.target)return {target:'opponent',effects:[{t:'opponentMay',loss:Number(tm[2]),yes:yes.effects,
+     no:[{t:'drain',n:Number(tm[2]),who:'target'},...also.effects],yesLabel:'Let them '+tm[1],noLabel:'Lose '+tm[2]+' life'+(tm[3]?' ('+tm[3]+')':'')}]};}}
   const selection=/^You may (sacrifice|tap|discard|exile|return) (an?|another) (.+?)\.(?: (When|If) you do, (.+)| If you don['’]t, (.+))$/i.exec(text);
   const unless=/^(.+?) unless you (sacrifice|tap|discard|exile|return) (an?|another) (.+?)\.?$/i.exec(text);
   if(selection||unless){
@@ -4706,6 +4744,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(m[1]);
    if(r)return hook({on:'playerEvent',event:'gain',scope:'own',onceEachTurn:true,r:{...r,text:line}});
   }
+  // (bot 3) Heroic Feast: one +1/+1 counter on each of up to that many creatures you control (the biggest ones).
+  if(/^Whenever you gain life, choose up to that many target creatures you control\. Put a \+1\/\+1 counter on each of them\.$/.test(line))
+   return hook({on:'playerEvent',event:'gain',scope:'own',r:{text:line,effects:[{t:'countersOnUpTo',n:COUNT,eventAmount:true}]}});
   if(m=/^Whenever you gain life, (?!.*\bthat much\b)(.+)$/.exec(line)){const r=effects(m[1]);if(r&&!r.target)return hook({on:'youGainFixed',r:{...r,text:line}});}
   if(/^If an opponent would lose life during your turn, they lose twice that much life instead\.$/.test(line))
    return hook({on:'opponentLifeDouble'});
@@ -5512,6 +5553,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever you (earthbend|airbend), (.+)$/.exec(line)){
    const r=effects(m[2]);if(r)return hook({on:m[1]+'Event',r:{...r,text:line}});
   }
+  // (bot 3) Uncover the Moon-Letters: may draw X (mana spent), then discard two.
+  if(/^Whenever you cast a noncreature spell, you may draw X cards, where X is the amount of mana spent to cast that spell\. If you do, discard two cards\.$/.test(line))
+   return hook({on:'spellManaSpent',kind:'noncreature',r:{target:null,effects:[{t:'mayDrawDiscard',n:COUNT,discard:2,eventAmount:true}],text:line}});
   // "+X/+0 … where X is the amount of mana spent to cast that spell" (2026-12-16).
   if(m=/^Whenever you cast (a|a noncreature|an instant or sorcery|an artifact|a creature) spell, CARDNAME gets \+X\/\+0 until end of turn, where X is the amount of mana spent to cast that spell\.( If X is (\d+) or more, draw a card\.)?$/i.exec(line)){
    const kind={'a':'any','a noncreature':'noncreature','an instant or sorcery':'instant-sorcery','an artifact':'artifact','a creature':'creature'}[m[1].toLowerCase()];
@@ -6206,6 +6250,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^Spells and abilities can['’]t be countered\.$/m,"Spells can't be countered.");
   // Wall Crawl: "... and can't be blocked by creatures with defender." (2026-12-23)
   text=text.replace(/^([A-Z][a-z]+s you control get [+-]\d+\/[+-]\d+) and can['’]t be blocked by creatures with defender\.$/m,'$1 and have evade-defender.');
+  // (bot 3) Venat's Hydaelyn: "Until your next turn, it gains indestructible." reads as the usual trailing duration.
+  text=text.replace(/\. Until your next turn, it gains ([a-z]+)\./g,'. It gains $1 until your next turn.');
   // Gruff Triplets: "create two tokens that are copies of it" (2026-12-23)
   text=text.replace(/, create two tokens that are copies of (?:it|CARDNAME)\./g,", create a token that's a copy of CARDNAME, then create a token that's a copy of CARDNAME.");
   // Cantankerous Captain: "Then that creature gains menace until end of turn if creatures you control have total power 8 or greater." (2026-12-23)
@@ -12136,15 +12182,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else apply(s,caster,L.source,[...e.reward.effects,...L.rest],L.target);
  }
  function finishOffer(s,p,L,id){
-  const {offer,source,rest,target,thatPlayer}=L,caster=L.caster??p,x=s.players[p],card=x[offer.zone||(offer.discard?'hand':'field')].find(c=>c.id===id);
-  if(!card){apply(s,caster,source,[...(offer.decline||[]),...rest],target,thatPlayer);return;}
+  const {offer,source,rest,target,thatPlayer}=L,caster=L.caster??p,x=s.players[p],pool=x[offer.zone||(offer.discard?'hand':'field')];
+  // (bot 3) counted offers pass several ids; an offer with a cost pays it as the choice is made.
+  const cards=[].concat(id??[]).map(k=>pool.find(c=>c.id===k)).filter(Boolean),card=cards[0],mana=card&&offer.cost?payment(x,offer.cost):null;
+  if(Array.isArray(id))id=id[0];
+  if(!card||cards.length<(offer.n||1)||offer.cost&&!mana){apply(s,caster,source,[...(offer.decline||[]),...rest],target,thatPlayer);return;}
+  if(offer.cost)spend(s,x,mana,offer.cost);
   const live=offer.exploit&&onField(s,source.id),earned=!offer.exploit||live?.entrySerial===offer.entry;
   const amount=offer.measuredPower?Math.max(0,pw(card)):null;
   if(offer.discard||offer.verb==='discard')doDiscard(s,p,[id]);
   else if(offer.verb==='exile'){x.exile.push(...removeFromGraveyard(s,x,[card]));log(s,card.name+' is exiled.');}
-  else if(offer.verb==='tap'){tapPermanent(s,p,card);log(s,card.name+' is tapped.');}
+  else if(offer.verb==='tap'){for(const c of cards){tapPermanent(s,p,c);log(s,c.name+' is tapped.');}}
   else if(offer.verb==='return'){leaveField(s,card,'hand');log(s,card.name+' returns to its owner’s hand.');}
-  else sacrificeGroup(s,p,[id]);
+  else sacrificeGroup(s,p,cards.map(c=>c.id));
   if(!earned){apply(s,caster,source,rest,target,thatPlayer);return;}
   let reward=offer.exploit?offer.reward:{...offer.reward,text:'When you do, '+offer.reward.text};
   if(amount!==null)reward={...reward,effects:reward.effects.map(effect=>!effect.countSpec&&
@@ -12323,7 +12373,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    apply(s,p,L.source,L.rest,L.target);check(s);return;
   }
   if(L.mode==='payOffer'){s.pending=null;finishPayOffer(s,p,L,away.includes('pay'));check(s);return;}
-  if(L.mode==='offer'){if(away.length>1)throw Error('Choose at most one card.');s.pending=null;finishOffer(s,p,L,away[0]);check(s);return;}
+  if(L.mode==='offer'){// (bot 3) counted and required offers
+   const need=L.offer.n||1;
+   if(away.length&&away.length!==need||new Set(away).size!==away.length)throw Error(need>1?'Choose exactly '+need+' cards, or none.':'Choose at most one card.');
+   if(L.offer.forced&&!away.length&&L.ids.length)throw Error('Choose a card.');
+   s.pending=null;finishOffer(s,p,L,need>1?away:away[0]);check(s);return;}
   if(L.mode==='search'||L.mode==='recruitAura'){
    if(L.required&&!away.length&&L.ids.length)throw Error('Choose an eligible card.');
    const aura=L.mode==='recruitAura';
@@ -12725,6 +12779,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    finishHiddenBorrow(s,p,L.choice.seat,L.choice,id);
    apply(s,p,L.source,L.rest,L.target,L.choice.seat);return;
   }
+  if(L.choice.t==='opponentMay'){if(!['yes','no'].includes(id))throw Error('Choose one option.');apply(s,L.caster,L.source,[...(id==='yes'?L.choice.yes:L.choice.no),...L.rest],L.target);return;}// (bot 3)
   if(L.choice.t==='discardSacrificePenalty'){
    const [next,...remaining]=L.rest;
    apply(s,L.caster,L.source,[{...next,picked:[...next.picked,{seat:p,id}]},...remaining],L.target);
@@ -13419,7 +13474,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
       t.blinkExile=mark;
       const returnEffect={t:'blinkReturn',id:t.id,mark,owner:q,controller:e.ifControlled?p:q,tapped:e.tapped,counters:e.counters,...(e.attacking?{attacking:true,attackSource:source.id}:{})};
       if(e.delayed){
-       (s.blinks||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),source:{id:source.id,name:source.name},effect:returnEffect});
+       // (bot 3) Koya: its controller may pay to keep someone else's card exiled.
+       const kept=e.keepCost&&q!==p?{t:'payOffer',cost:e.keepCost,life:0,label:'Pay '+e.keepCost+' to keep '+t.name+' exiled',reward:{effects:[]},decline:[returnEffect]}:returnEffect;
+       (s.blinks||=[]).push({p,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),source:{id:source.id,name:source.name},effect:kept});
        log(s,t.name+' is exiled until the next end step.');
       }else if(blinkReturn(s,p,source,returnEffect,list.slice(i+1),allTargets))return;
      }
@@ -14260,6 +14317,26 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='gyExileOffer'){const x=s.players[p];if(x.graveyard.length>=e.n){
     const pick=x.graveyard.slice().sort((a,b)=>(isLand(b)-isLand(a))||((a.cmc||0)-(b.cmc||0))).slice(0,e.n),gone=removeFromGraveyard(s,x,pick);x.exile.push(...gone);
     log(s,source.name+': exiled '+gone.map(c=>c.name).join(', ')+' from the graveyard.');apply(s,p,source,[...e.reward,...list.slice(i+1)],allTargets);return;}continue;}
+   if(e.t==='mayDrawDiscard'){// (bot 3) Uncover the Moon-Letters
+    const n=Math.max(0,e.n),offer=[{t:'draw',n},{t:'discard',n:e.discard,who:'self'}];
+    if(!n)continue;
+    if(s.mode==='bot'&&p===1){if(n>=e.discard){apply(s,p,source,[...offer,...list.slice(i+1)],allTargets);return;}continue;}
+    apply(s,p,source,[{t:'payOffer',cost:'',life:0,label:'Draw '+n+', then discard '+e.discard,reward:{effects:offer}},...list.slice(i+1)],allTargets);return;
+   }
+   if(e.t==='countersOnUpTo'){// (bot 3) Heroic Feast
+    const chosen=s.players[p].field.filter(isCreature).sort((a,b)=>pw(b)-pw(a)).slice(0,Math.max(0,e.n));
+    for(const c of chosen)putCounters(c,{'+1/+1':1});
+    if(chosen.length)log(s,source.name+': '+chosen.map(c=>c.name).join(', ')+(chosen.length>1?' each get':' gets')+' a +1/+1 counter.');
+    continue;
+   }
+   if(e.t==='opponentMay'){// (bot 3) Tell Me What You See: the targeted opponent picks a branch.
+    if(tp===null||s.players[tp].eliminated)continue;
+    const rest=list.slice(i+1);
+    if(s.mode==='bot'&&tp===1){apply(s,p,source,[...(s.players[tp].life>e.loss*3?e.no:e.yes),...rest],allTargets);return;}
+    const choices=[{id:'yes',label:e.yesLabel},{id:'no',label:e.noLabel}];
+    s.pending={kind:'look',mode:'effectChoice',controller:tp,caster:p,name:source.name,ids:choices.map(c=>c.id),choices,choice:e,
+     source:{id:source.id,name:source.name,oracle_text:source.oracle_text,image_uris:source.image_uris},rest,target:allTargets};return;
+   }
    if(e.t==='payOffer'){
     // Madame Null, Power Broker (2026-12-24): pay life equal to the entering creature's power for that many counters.
     if(e.powerLife){const c=onField(s,e.subject),n=c&&c.entrySerial===e.entry?Math.max(0,pw(c)):0;if(!n)continue;
@@ -14358,25 +14435,28 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     apply(s,p,source,[...e.reward.effects,...list.slice(i+1)],allTargets);return;
    }
    if(e.t==='offer'){
-    const payer=e.payer==='that'?s.thatPlayer:p,x=s.players[payer],zone=e.zone||(e.discard?'hand':'field');
+    const payer=e.payer==='that'?s.thatPlayer:e.payer==='target'?tp:p,x=s.players[payer],zone=e.zone||(e.discard?'hand':'field');// (bot 3) payer 'target'
     if(!x||x.eliminated)continue;
     const candidates=x[zone].filter(c=>(!e.attachment||c.id===e.attachmentId&&c.entrySerial===e.attachmentEntry)&&(!e.self||c.id===source.id&&
      (source.entrySerial==null||source.entrySerial===c.entrySerial)&&
      (!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(c.id,c.entrySerial)))&&
-     (!e.other||c.id!==source.id)&&(!e.notAttached||c.id!==source.attachedTo&&c.id!==source.id)&&(e.spec?
+     (!e.other||c.id!==source.id)&&(!e.notAttached||c.id!==source.attachedTo&&c.id!==source.id)&&(!e.nontoken||!c.token)&&(e.verb!=='tap'||!e.n||!c.tapped)&&(e.spec?
      zone==='field'?matchesPermanent(s,c,e.spec):cardMatchesSpec(c,e.spec):e.self||e.attachment||e.discard||permIs(c,e.types)));
-    if(!candidates.length){
+    if(candidates.length<(e.n||1)||e.cost&&!payment(x,e.cost)){// (bot 3) counted offers and offers with a mana cost
      if(e.decline?.length){apply(s,p,source,[...e.decline,...list.slice(i+1)],allTargets);return;}
      continue;
     }
-    const L={kind:'look',mode:'offer',controller:payer,caster:p,thatPlayer:s.thatPlayer,ids:candidates.map(c=>c.id),name:source.name,offer:e,zone,payLabel:e.verb?cap(e.verb):null,discardOffer:e.discard,source:{id:source.id,name:source.name,entrySerial:source.entrySerial,sourceOccurrence:source.sourceOccurrence,
+    const L={kind:'look',mode:'offer',...(e.n>1?{n:e.n}:{}),...(e.forced?{required:true}:{}),controller:payer,caster:p,thatPlayer:s.thatPlayer,ids:candidates.map(c=>c.id),name:source.name,offer:e,zone,payLabel:e.verb?cap(e.verb):null,discardOffer:e.discard,source:{id:source.id,name:source.name,entrySerial:source.entrySerial,sourceOccurrence:source.sourceOccurrence,
      sourceType:sourceTypes(source),colors:colorsOf(source),oracle_text:source.oracle_text,image_uris:source.image_uris},rest:list.slice(i+1),target:allTargets};
     if(s.mode==='bot'&&payer===1){
      const r=e.reward,view={source:source.id,abilityProfile:{kind:'spell',...r}},legal=r.target?targets(s,p,view):[];
      const harm=r.effects.some(f=>['damage','destroy','exile','bounce','chaosWarp'].includes(f.t));
      const canBenefit=!r.target||legal.some(id=>!harm||id!=='player'+p&&!x.field.some(f=>f.id===id));
-     const selected=zone==='hand'?botDiscard({...x,hand:candidates},1)[0]:candidates.slice().sort((a,b)=>Number(!a.token)-Number(!b.token)||Number(a.cmc||0)-Number(b.cmc||0))[0].id;
-     finishOffer(s,payer,L,canBenefit&&(!e.exploit||r.effects.length)?selected:null);return;
+     const need=e.n||1,ranked=zone==='hand'?botDiscard({...x,hand:candidates},need):candidates.slice().sort((a,b)=>
+      (e.verb==='return'?Number(!!a.token)-Number(!!b.token):Number(!a.token)-Number(!b.token))||Number(a.cmc||0)-Number(b.cmc||0)).slice(0,need).map(c=>c.id);
+     // (bot 3) a forced offer always picks; a bot opponent never gives up several permanents just to deny a reward.
+     const take=e.forced||canBenefit&&(!e.exploit||r.effects.length)&&!(e.payer&&need>1&&!r.effects.length);
+     finishOffer(s,payer,L,take?(need>1?ranked:ranked[0]):null);return;
     }
     s.pending=L;return;
    }
