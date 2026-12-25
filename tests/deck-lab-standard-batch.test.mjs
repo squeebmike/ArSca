@@ -7060,6 +7060,83 @@ for(const n of [4,8]){
  const lg=put(s,0,creature('Legend','{2}',2,2,'','Legendary Creature — Human'),'hand');E.cast(s,0,lg.id);for(let i=0;i<10&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(y.life,life-1);assert.equal(y.library.length,lib-1);
 }
+// Spells lane batch 7 (2026-12-24).
+// A tier sets base power and toughness; the creature returns when it dies (Vincent's Limit Break).
+{
+ const s=table(),x=s.players[0];put(s,0,forest);const b=put(s,0,creature('Bear','{1}{G}',2,2));
+ const vl=put(s,0,{name:'Vincent\'s Limit Break',type_line:'Instant',mana_cost:'{0}',oracle_text:'Tiered (Choose one additional cost.)\nUntil end of turn, target creature you control gains "When this creature dies, return it to the battlefield tapped under its owner\'s control" and has the chosen base power and toughness.\n• Galian Beast — {0} — 3/2.\n• Death Gigas — {1} — 5/2.\n• Hellmasker — {3} — 7/2.'},'hand');
+ auto(vl);E.cast(s,0,vl.id,b.id,null,{mode:[1]});both(s);
+ assert.equal(E.pw(b),5);assert.ok(b.deathReturnGrant);
+}
+// The creature's power becomes counters when it dies (Galuf's Final Act).
+{
+ const s=table(),x=s.players[0];const b=put(s,0,creature('Bear','{1}{G}',2,2)),other=put(s,0,creature('Other','{1}',1,1));
+ const gf=put(s,0,{name:'Galuf\'s Final Act',type_line:'Instant',mana_cost:'{0}',oracle_text:'Until end of turn, target creature gets +1/+0 and gains "When this creature dies, put a number of +1/+1 counters equal to its power on up to one target creature."'},'hand');
+ auto(gf);E.cast(s,0,gf.id,b.id);both(s);assert.equal(E.pw(b),3);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,b.id);both(s);
+ for(let k=0;k<3&&(s.pending||s.stack.length);k++){if(s.pending?.kind==='target')E.targetDone(s,0,other.id);else if(s.pending)E.lookDone(s,0,[other.id]);else both(s);}
+ assert.equal(other.counters?.['+1/+1'],3);
+}
+// Empower Jace 8 and activate Jace loyalty abilities at instant speed (Jace's Machinations).
+{
+ const s=table(),x=s.players[0];
+ const jm=put(s,0,{name:'Jace\'s Machinations',type_line:'Instant',mana_cost:'{0}',keywords:['Empower Jace'],oracle_text:'Until end of turn, you may activate loyalty abilities of Jace planeswalkers you control on any player\'s turn any time you could cast an instant.\nEmpower Jace 8. (Put eight loyalty counters on a Jace token you control. If you don\'t control one, first create a blue Jace planeswalker token with "[−1]: Surveil 1" and "[−3]: Draw a card.")'},'hand');
+ auto(jm);s.active=1;s.priority=0;E.cast(s,0,jm.id);E.pass(s,0);E.pass(s,1);
+ const jace=x.field.find(c=>c.name==='Jace');assert.equal(jace?.counters?.loyalty,8);
+ const hand=x.hand.length;s.priority=0;E.activate(s,0,jace.id,1);for(let k=0;k<3&&s.stack.length;k++){E.pass(s,s.priority);}
+ assert.equal(x.hand.length,hand+1);
+}
+// Counters on a Cave that becomes a hasty Elemental (Cosmium Confluence).
+{
+ const s=table(),x=s.players[0];const cave=put(s,0,{name:'Test Cave',type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {C}.'});const ench=put(s,1,{name:'Ench',type_line:'Enchantment',mana_cost:'{1}',oracle_text:''});
+ const cc=put(s,0,{name:'Cosmium Confluence',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Choose three. You may choose the same mode more than once.\n• Search your library for a Cave card, put it onto the battlefield tapped, then shuffle.\n• Put three +1/+1 counters on a Cave you control. It becomes a 0/0 Elemental creature with haste. It\'s still a land.\n• Destroy target enchantment.'},'hand');
+ auto(cc);E.cast(s,0,cc.id,[cave.id,cave.id,ench.id],null,{mode:[1,1,2]});both(s);
+ assert.ok(E.isCreature(cave)&&E.isLand(cave));assert.equal(E.pw(cave),6);assert.ok(E.has(cave,'haste'));assert.ok(!s.players[1].field.includes(ench));
+}
+// Each player may play the cards they exiled (Vulcan Mind-Meld).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const mine=x.library[0],theirs=y.library.slice(0,2);
+ const vm=put(s,0,{name:'Vulcan Mind-Meld',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Target opponent looks at the top card of your library, then exiles it face down. You look at the top two cards of their library, then exile them face down. For each card exiled this way, the player who exiled it may play it for as long as it remains exiled. Mana of any type can be spent to cast spells this way.'},'hand');
+ auto(vm);E.cast(s,0,vm.id,'player1');both(s);
+ assert.ok(x.exile.includes(mine));assert.equal(mine.exilePermission?.seat,1);assert.ok(theirs.every(c=>y.exile.includes(c)&&c.exilePermission?.seat===0));
+}
+// Opponents mill three; cast a spell from their graveyard free, exiled after (Jetsam).
+{
+ const s=table(),x=s.players[0],y=s.players[1];y.library=[];put(s,1,forest,'library');put(s,1,forest,'library');const sp=put(s,1,{name:'Their Draw',type_line:'Sorcery',mana_cost:'{3}',cmc:3,oracle_text:'Draw two cards.'},'library');
+ const fj=put(s,0,{name:'Flotsam // Jetsam',layout:'split',type_line:'Instant // Sorcery',mana_cost:'{1}{G/U} // {0}',oracle_text:'',card_faces:[{name:'Flotsam',type_line:'Instant',mana_cost:'{1}{G/U}',oracle_text:'Mill three cards. Investigate. (Create a Clue token. It\'s an artifact with "{2}, Sacrifice this token: Draw a card.")'},{name:'Jetsam',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Each opponent mills three cards, then you may cast a spell from each opponent\'s graveyard without paying its mana cost. If a spell cast this way would be put into a graveyard, exile it instead.'}]},'hand');
+ auto(fj);E.cast(s,0,fj.id,null,null,{face:1});both(s);assert.equal(s.pending?.mode,'castOffer');
+ const hand=x.hand.length;E.cast(s,0,sp.id,null,null,{offer:true});both(s);assert.equal(x.hand.length,hand+2);assert.ok(y.exile.includes(sp));
+}
+// Returns to hand at an upkeep after an opponent took noncombat damage last turn (Command the Stage).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const cs=put(s,0,{name:'Command the Stage',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Create a 2/2 colorless Wizard Soldier creature token named Cadet, then put a +1/+1 counter on each other Wizard token you control.\nAt the beginning of each upkeep, if an opponent was dealt noncombat damage last turn, return this card from your graveyard to your hand.'},'hand');
+ auto(cs);E.cast(s,0,cs.id);both(s);assert.ok(x.field.some(c=>c.name==='Cadet'));assert.ok(x.graveyard.includes(cs));
+ const sh=put(s,0,{name:'Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Shock deals 2 damage to any target.'},'hand');E.cast(s,0,sh.id,'player1');both(s);
+ for(let k=0;k<60&&!x.hand.includes(cs)&&s.turn<4;k++){if(s.pending)E.lookDone(s,s.pending.controller??0,s.pending.ids?.slice(0,0)||[]);else if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else if(s.phase==='discard')E.discard(s,s.active,s.players[s.active].hand.slice(0,s.players[s.active].hand.length-7).map(c=>c.id));else E.pass(s,s.priority);}
+ assert.ok(x.hand.includes(cs));
+}
+// Search for a creature card with mana value X or less (Celestial Reunion).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<2;i++)put(s,0,forest);const two=put(s,0,{...creature('Two','{2}',2,2),cmc:2},'library'),four=put(s,0,{...creature('Four','{4}',4,4),cmc:4},'library');
+ const cr=put(s,0,{name:'Celestial Reunion',type_line:'Sorcery',mana_cost:'{X}',cmc:0,keywords:['Behold'],oracle_text:'As an additional cost to cast this spell, you may choose a creature type and behold two creatures of that type.\nSearch your library for a creature card with mana value X or less, reveal it, put it into your hand, then shuffle. If this spell\'s additional cost was paid and the revealed card is the chosen type, put that card onto the battlefield instead of putting it into your hand.'},'hand');
+ auto(cr);E.cast(s,0,cr.id,null,null,{x:2});both(s);assert.ok(s.pending);assert.ok(!s.pending.ids.includes(four.id));E.lookDone(s,0,[two.id]);
+ assert.ok(x.hand.includes(two));
+}
+// Team pump, and a face-down creature card turns face up (Bustle).
+{
+ const s=table(),x=s.players[0];const fd=put(s,0,creature('Hidden','{3}',4,4));fd.hiddenFace={type_line:'Creature — Elf',cmc:3,name:'Hidden'};
+ const hb=put(s,0,{name:'Hustle // Bustle',layout:'split',type_line:'Instant // Sorcery',mana_cost:'{U/R} // {0}',oracle_text:'',card_faces:[{name:'Hustle',type_line:'Instant',mana_cost:'{U/R}',oracle_text:'Target creature attacks or blocks this turn if able.'},{name:'Bustle',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Creatures you control get +2/+2 and gain trample until end of turn. You may turn a creature you control face up.'}]},'hand');
+ auto(hb);const b=put(s,0,creature('Bear','{1}{G}',2,2));E.cast(s,0,hb.id,null,null,{face:1});both(s);
+ assert.equal(E.pw(b),4);assert.ok(E.has(b,'trample'));
+}
+// With a bigger Villain, control lasts through your next turn (Evil's Thrall).
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,{...creature('Big Bad','{5}',5,5,'','Creature — Human Villain'),cmc:5});const foe=put(s,1,{...creature('Foe','{2}',2,2),cmc:2},'field',{tapped:true});
+ const et=put(s,0,{name:'Evil\'s Thrall',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Gain control of target creature until end of turn. If you control a Villain with greater mana value than that creature, gain control of that creature until the end of your next turn instead. Untap that creature. It gains haste until end of turn.'},'hand');
+ auto(et);E.cast(s,0,et.id,foe.id);both(s);
+ assert.ok(x.field.includes(foe)&&!foe.tapped);assert.ok(foe.controlUntil?.through);
+}
 // Creatures lane batch 6 (2026-12-24).
 // Xu-Ifit, Osteoharmonist: the returned creature is also a Skeleton and has no abilities.
 {
@@ -7150,6 +7227,16 @@ for(const n of [4,8]){
  auto(sp);const [a,b]=x.library.slice(0,2);E.cast(s,0,sp.id);both(s);
  assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[b.id]);
  assert.ok(x.exile.includes(a)&&x.exile.includes(b));assert.equal(b.mayPlay,s.turn);assert.ok(!a.mayPlay);
+}
+// Opponents' creatures can be targeted despite hexproof, and their ward doesn't trigger (Nowhere to Run).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const hx=put(s,1,creature('Hexer','{2}',2,2,'Hexproof'));const wd=put(s,1,creature('Warder','{2}',2,2,'Ward {3}'));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');
+ assert.ok(!E.targets(s,0,kill).includes(hx.id));
+ put(s,0,{name:'Nowhere to Run',type_line:'Enchantment',mana_cost:'{1}{B}',oracle_text:'Flash\nWhen this enchantment enters, target creature an opponent controls gets -3/-3 until end of turn.\nCreatures your opponents control can be the targets of spells and abilities as though they didn\'t have hexproof. Ward abilities of those creatures don\'t trigger.'});
+ assert.ok(E.targets(s,0,kill).includes(hx.id));
+ E.cast(s,0,kill.id,wd.id);while(s.stack.length)both(s);assert.ok(!y.field.includes(wd));
 }
 // Creatures lane batch 7 (2026-12-24).
 // Grim Reaper, Lethal Legionnaire: pay on attack to return a creature card tapped and attacking with a finality counter.
