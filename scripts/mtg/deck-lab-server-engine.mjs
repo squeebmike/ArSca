@@ -111,6 +111,9 @@ export function createDeckLabServerEngine(){
   // Saltcrusted Steppe: "{1}, Remove X storage counters from CARDNAME: Add X mana in any combination of {G} and/or {W}." (lane mana)
   {const st=/^((?:\{[0-9WUBRGC]\})+), Remove X storage counters from CARDNAME: Add X mana in any combination of \{([WUBRGC])\} and\/or \{([WUBRGC])\}\.$/.exec(line);
    if(st)return {cost:st[1],tap:false,x:true,sorcery,cond:requirement||null,text,removeCounters:{kind:'storage',n:0,variable:true},target:null,effects:[{t:'addMana',units:[[st[2],st[3]]],n:XMARK}]};}
+  // (bot 11) Tarnation Vista: "{1}, {T}: For each color among monocolored permanents you control, add one mana of that color."
+  {const tv=/^((?:\{[0-9WUBRGC]\})+), \{T\}: For each color among monocolored permanents you control, add one mana of that color\.$/.exec(line);
+   if(tv)return {cost:tv[1],tap:true,sorcery,cond:requirement||null,text,target:null,effects:[{t:'addCount',b11MonoColors:true}]};}
   // Hickory Woodlot: "{T}, Remove a depletion counter from CARDNAME: Add {G}{G}. If there are no depletion counters on CARDNAME, sacrifice it." (lane mana)
   // (lane mana) Gemstone Mine: mining counters and one mana of any color.
   {const dp=/^\{T\}, Remove an? (depletion|mining) counter from CARDNAME: Add ((?:\{[WUBRGC]\})+|one mana of any color)\. If there are no \1 counters on CARDNAME, sacrifice it\.$/.exec(line);
@@ -278,6 +281,7 @@ export function createDeckLabServerEngine(){
    const m=/^(\w+) ([a-z -]+|\+1\/\+1|-1\/-1) counters?$/i.exec(part);
    if(!m||!(num(m[1])>0))return null;
    const kind=m[2].toLowerCase();
+   if(kind==='dread'){out[kind]=(out[kind]||0)+num(m[1]);continue;}// (bot 11) Grasping Shadows
    if(!COUNTER_KW.has(kind)&&!['+1/+1','-1/-1','stun','shield','finality','burden','charge','brick','lore','unlock','spore','time','rally','age','ki','soul','level','quest','growth','storage','divinity','verse','gem','hour','bait','bore','conqueror','landmark','net','promotion','revival','wish','plan','page','flood','blight','loot','hone','stash','impostor','film','supply','invasion','fellowship','bloodstain','rev','point','incubation','dream','ingenuity','chorus','peace','skewer','nest','possession','fire','coin','oil'].includes(kind))return null;
    out[kind]=(out[kind]||0)+num(m[1]);
   }
@@ -1497,6 +1501,8 @@ export function createDeckLabServerEngine(){
    const target=permanentTarget((m[2]?'other ':'')+m[3]);
    if(target)return {e:{t:'exileUntil'},target:m[1]?['?'+target]:target,optional:!!m[1]};
   }
+  // (bot 11) Steel Hellkite: "destroy each nonland permanent with mana value X whose controller was dealt combat damage by CARDNAME this turn"
+  if(m=/^destroy each nonland permanent with mana value (X|999999) whose controller was dealt combat damage by CARDNAME this turn$/i.exec(t))return {e:{t:'b11HitDestroy',n:XMARK}};
   if(/^learn$/i.test(t))return {e:{t:'learn'}};
   if(m=/^put (.+?) on (?:each|all) (.+)$/i.exec(t)){
    const counts=readCounters(m[1]),noun=m[2].replace(/\b(creatures|lands|artifacts|enchantments|permanents|tokens|planeswalkers)\b/gi,w=>w.slice(0,-1));
@@ -1982,6 +1988,20 @@ export function createDeckLabServerEngine(){
   {const gk=/^Until end of turn, ((?:another )?target [^"]+?) gains ([a-z ]+?) and "When(?:ever)? CARDNAME (deals combat damage(?: to a player)?), sacrifice (?:it|CARDNAME)\."\.?$/.exec(text);
    const base=gk&&effects(gk[1][0].toUpperCase()+gk[1].slice(1)+' gains '+gk[2]+' until end of turn.'),grant=gk&&grantedProgram('Whenever CARDNAME '+gk[3]+', sacrifice CARDNAME.');
    if(base&&grant&&typeof base.target==='string'&&base.effects.length===1)return {target:base.target,effects:[...base.effects,{t:'grantProgram',grant}]};}
+  // (bot 11) Wildborn Preserver / Tester of the Tangential: "you may pay {X}. When you do, ..." — choose X, pay it, then the effect uses X.
+  {const px=/^you may pay \{X\}\. When you do, (put X \+1\/\+1 counters on CARDNAME|move X \+1\/\+1 counters from CARDNAME onto another target creature)\.?$/i.exec(text);
+   if(px){const self=/^put/i.test(px[1]),target=self?null:permanentTarget('other creature');
+    if(self||target)return {target:null,effects:[{t:'b11PayX',capCounters:!self,reward:{text:px[1][0].toUpperCase()+px[1].slice(1)+'.',target,
+     effects:[self?{t:'namedCounters',counters:{'+1/+1':'B11X'},self:true}:{t:'moveSourceCounters',counters:{'+1/+1':'B11X'}}]}}]};}}
+  // (bot 11) Dyadrine, Synthesis Amalgam: "you may remove a +1/+1 counter from each of two creatures you control. If you do, ..."
+  {const rt=/^you may remove a \+1\/\+1 counter from each of two creatures you control\. If you do, (.+)$/i.exec(text),r=rt&&effects(rt[1]);
+   if(r&&!r.target&&!r.modes)return {target:null,effects:[{t:'b11RemoveTwo',reward:r.effects}]};}
+  // (bot 11) Pizza Face, Donatello: "Put three +1/+1 counters on target artifact. If it isn't a creature, it becomes a 0/0 Robot creature in addition to its other types."
+  {const nc=/^(put .+? counters? on (?:up to one )?(?:other )?target [^.]+)\. If it isn['’]t a creature, it becomes an? (\d+)\/(\d+) ([A-Z][a-z]+) creature in addition to its other types\.?$/i.exec(text),r=nc&&effects(nc[1]+'.');
+   if(r?.target&&!r.modes&&r.effects.length===1)return {...r,effects:[...r.effects,{t:'animateLand',p:Number(nc[2]),q:Number(nc[3]),type:nc[4],colors:[],kw:[],targeted:true,persistent:true,b11Noncreature:true}]};}
+  // (bot 11) Rambling Possum: "... Then you may return any number of creatures that saddled it this turn to their owner's hand."
+  {const rr=/^(.+?\.) Then you may return any number of creatures that saddled it this turn to their owner['’]s hand\.?$/i.exec(text),r=rr&&effects(rr[1]);
+   if(r&&!r.target&&!r.modes)return {target:null,effects:[...r.effects,{t:'b11ReturnRiders'}]};}
   // (bot 6) Prismabasher: "up to X target creatures you control get +X/+X until end of turn, where X is the number of ..."
   // (the X biggest creatures you control get it).
   {const ux=/^up to X target creatures you control get \+X\/\+X until end of turn, where X is the number of (.+?)\.?$/i.exec(text),spec=ux&&countSpec(ux[1]);
@@ -4985,6 +5005,9 @@ export function createDeckLabServerEngine(){
    const count=m[3]?countSpec(m[3].replace('already control','control')):null;
    if(spec&&(!m[3]||count))return hook({on:'entryCounters',other:!!m[1],spec:JSON.parse(spec.slice(12)),count});
   }
+  // (bot 11) Thunderous Velocipede: one counter at mana value 4 or less, three otherwise.
+  if(/^Each other Vehicle and creature you control enters with an additional \+1\/\+1 counter on it if its mana value is 4 or less\. Otherwise, it enters with three additional \+1\/\+1 counters on it\.$/.test(line)){
+   const spec=permanentTarget('Vehicle or creature');if(spec)return hook({on:'entryCounters',other:true,spec:JSON.parse(spec.slice(12)),count:null,b11Big:{mv:4,n:3}});}
   // (bot 5) Wildgrowth Archaic: a creature you cast enters with a +1/+1 counter for each color of mana spent on it.
   if(/^Whenever you cast a creature spell, that creature enters with X additional \+1\/\+1 counters on it, where X is the number of colors of mana spent to cast it\.$/.test(line))return hook({on:'castColorCounters'});
   if(m=/^(Spells|Creature spells|Artifact spells|Noncreature spells|Instant and sorcery spells) you cast have affinity for (.+)\.$/.exec(line)){
@@ -5471,6 +5494,8 @@ export function createDeckLabServerEngine(){
    if(m[2]!=='X'||m[3]){out.abilityLess={kind:m[1],n:m[2]==='X'?0:Number(m[2]),power:m[2]==='X',floor:!!m[4]};return true;}
   }
   if(m=/^Your maximum hand size is (eight|nine|ten|\d+)\.$/.exec(line)){out.maxHand=num(m[1]);return true;}
+  // (bot 11) Winter, Misanthropic Guide: opponents' maximum hand size is seven minus your graveyard's card types (with delirium).
+  if(/^Delirium — As long as there are four or more card types among cards in your graveyard, each opponent['’]s maximum hand size is equal to seven minus the number of those card types\.$/.test(line))return hook({on:'b11OppMaxHand',label:'Delirium'});
   if(/^Lands you control enter(?: the battlefield)? untapped\.$/.test(line)){out.landsUntapped=true;return true;}
   if(m=/^If a triggered ability of (equipped creature|a creature you control with power (\d+) or less) triggers, that ability triggers an additional time\.$/.exec(line)){out.trigDouble=m[2]?{src:'smallCreature',n:Number(m[2])}:{src:'equipped'};return true;}
   if(m=/^Creatures you control with power (\d+) or less can['’]t be blocked by creatures with power (\d+) or greater\.$/.exec(line)){out.smallEvade={max:Number(m[1]),min:Number(m[2])};return true;}
@@ -5964,6 +5989,10 @@ export function createDeckLabServerEngine(){
    const r=eventEffects(m[2].replace(/\b(it)\b(?= deals | gets | gains |\.$)/gi,'CARDNAME')),min=m[1]?num(m[1]):0;
    if(r&&(!m[1]||min>0))return hook({on:'receivedDamage',...(min?{min}:{}),r:{...r,text:line}});
   }
+  // (bot 11) The Sensational She-Hulk: "Whenever a creature you control is dealt damage, ... Do this only once each turn." (the first such damage each turn)
+  if(m=/^Whenever a creature you control is dealt damage, (.+?\.) Do this only once each turn\.$/.exec(line)){
+   const r=eventEffects(m[1]);if(r)return hook({on:'b11AllyDamaged',r:{...r,effects:r.effects.map(e=>e.label?{...e,label:'Deal that much damage'}:e),text:line}});
+  }
   // Noncombat damage to an opponent: "Whenever an opponent is dealt noncombat damage, …" (each opponent),
   // "Whenever one or more opponents are dealt noncombat damage, …" (once per damage event),
   // "Whenever a source you control deals noncombat damage to an opponent, you draw that many cards." (2026-12-18)
@@ -5996,6 +6025,11 @@ export function createDeckLabServerEngine(){
   if(m=/^Whenever CARDNAME and at least one other creature attack, (.+)$/.exec(line)){
    const target=permanentTarget('creature you control'),r=effects(m[1]);
    if(r)return hook({on:'attackWatch',self:true,minDeclared:2,spec:JSON.parse(target.slice(12)),r:{...r,text:line}});
+  }
+  // (bot 11) Grasping Shadows: "it gains ... until end of turn. <more effects>" — the subject's effect, then the rest.
+  if(m=/^Whenever a creature you control attacks alone, (it [^.]+\.) (.+)$/.exec(line)){
+   const first=eventEffects(m[1],true),rest=first&&effects(m[2]);
+   if(first&&rest&&!first.target&&!rest.target&&!rest.modes)return hook({on:'attackWatch',alone:true,self:false,spec:{owner:'own',parts:[{type:'creature'}]},r:{target:null,effects:[...first.effects,...rest.effects],text:line}});
   }
   if(m=/^(?:Unbreakable Skin — )?Whenever (CARDNAME|(?:a|an|another) .+?) attacks alone, (.+)$/.exec(line)){
    const self=m[1]==='CARDNAME',raw=m[1].replace(/^(?:a|an) /,'').replace(/^another /,'other ');
@@ -6490,6 +6524,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^When CARDNAME enters, for each player, destroy up to one target creature that player controls\. If a creature you controlled was destroyed this way, put two \+1\/\+1 counters on CARDNAME\.$/m,'When CARDNAME enters, destroy up to one target creature an opponent controls.');
   // (lane mana) Geistcatcher's Rig: "you may have it deal N damage".
   text=text.replace(/^When CARDNAME enters, you may have it deal (\d+) damage to /m,'When CARDNAME enters, you may have CARDNAME deal $1 damage to ');
+  // (bot 11) Grasping Shadows: "Then if there are three or more dread counters on it, transform it." means this enchantment.
+  text=text.replace(/^(Whenever a creature you control attacks alone, .+? Put an? ([a-z]+) counter on CARDNAME\. Then if there are (\w+) or more \2 counters on) it, transform it\.$/m,'$1 CARDNAME, transform CARDNAME.');
   // (lane mana) Shrines: "At the beginning of your upkeep and whenever you cast a COLOR spell, X" is two triggers.
   text=text.replace(/^At the beginning of your upkeep and whenever you cast an? (white|blue|black|red|green) spell, (put a charge counter on CARDNAME\.)$/m,'At the beginning of your upkeep, $2\nWhenever you cast a $1 spell, $2');
   // Cavernous Maw: "It's still a Cave land." (lane mana)
@@ -7003,6 +7039,10 @@ export function createDeckLabServerEngine(){
     const target=permanentTarget(mm[1]+' you control'),mount=mm[2]==='saddled';
     (extra.hooks||=[]).push({on:'filteredArrival',spec:JSON.parse(target.slice(12)),r:{text:l,effects:[
      {t:'mountVehicle',eventSubject:true,mount,vehicle:!mount}]} });return false;
+   }
+   // (bot 11) Canyon Vaulter, Reckless Velocitaur: a rider trigger aimed at the Mount or Vehicle it saddles or crews.
+   if(mm=/^Whenever CARDNAME saddles a Mount or crews a Vehicle during your main phase, that Mount or Vehicle (.+)$/.exec(l)){
+    const r=effects('Target creature '+mm[1]);if(r?.target&&!r.modes){extra.b11Rider={text:l,effects:r.effects};return false;}
    }
    if(mm=/^Whenever CARDNAME attacks while saddled, put a \+1\/\+1 counter on target creature that saddled it this turn\.$/.exec(l)){
     (extra.saddledAttack||=[]).push({text:l,target:'saddle-rider',effects:[{t:'counters',n:1}]});return false;
@@ -11406,6 +11446,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const seat=s.players.findIndex(x=>x.field.includes(target));
    if(seat>=0)for(const [i,h] of (support(target).hooks||[]).entries())
     if(h.on==='receivedDamage'&&!(h.min&&n<h.min))damageTrigger(s,seat,target,'received-'+i,n,h.r);
+   if(seat>=0&&isCreature(target))for(const {f,h} of hooksOf(s.players[seat],'b11AllyDamaged'))if(f.b11AllyTurn!==s.turn){f.b11AllyTurn=s.turn;damageTrigger(s,seat,f,'b11ally',n,h.r,target);}// (bot 11) She-Hulk
   }
   if(target.id&&support(target).damageReceived){
    const p=s.players.findIndex(x=>x.field.includes(target));
@@ -14551,6 +14592,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
+   // (bot 11) Pizza Face: "If it isn't a creature, it becomes a 0/0 Mutant creature" — the slotted target, only if noncreature.
+   if(e.t==='animateLand'&&e.b11Noncreature){const c=t||(Array.isArray(target)?onField(s,target[0]):typeof target==='string'?onField(s,target):null);
+    if(c&&!isCreature(c))apply(s,p,source,[{...e,b11Noncreature:false}],c.id);continue;}
    if(e.t==='animateLand'){
     const lands=e.team?s.players[p].field.filter(isLand):[e.targeted?t:onField(s,source.id)].filter(Boolean);
     for(const c of lands){
@@ -14670,6 +14714,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      }
      continue;
     }
+    if(e.b11MonoColors){const cols=[...new Set(s.players[p].field.filter(c=>colorsOf(c).length===1).flatMap(colorsOf))];// (bot 11) Tarnation Vista
+     if(cols.length)apply(s,p,source,[{t:'addMana',units:cols.map(k=>[k])}],null);continue;}
     const x=s.players[p],counts=new Map(ANY_COLOR.map(k=>[k,x.field.reduce((n,c)=>
      n+((c.roomDoors!=null?roomCosts(c):costOf(c)).match(new RegExp('\\{[^}]*'+k+'[^}]*\\}','g'))||[]).length,0)]));
     const color=e.devotion?[...counts].sort((a,b)=>b[1]-a[1])[0][0]:e.color,n=e.devotion?counts.get(color):x.field.filter(c=>matchesLandSource(c,e.type)).length;
@@ -14793,6 +14839,43 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.mode==='bot'&&payer===1){finishPayOffer(s,payer,L,x.life>o.life&&(o.botIf!=='oppAhead'||s.players.some((y,j)=>j!==payer&&!y.eliminated&&y.life>x.life)));return;}
     s.pending=L;return;
    }
+   // (bot 11) "You may pay {X}. When you do, ..." (Wildborn Preserver): the player picks X from what they can pay.
+   if(e.t==='b11PayX'){const x=s.players[p],me=onField(s,source.id),cap=e.capCounters?(me?.counters?.['+1/+1']||0):20;
+    let max=0;while(max<cap&&payment(x,'{'+(max+1)+'}'))max++;
+    if(!max)continue;
+    const opt=n=>[{t:'b11PaidX',n,reward:e.reward}];
+    if(s.mode==='bot'&&p===1||s.rulesOnly){apply(s,p,source,[...opt(max),...list.slice(i+1)],allTargets);return;}
+    const choices=[{id:'x0',label:'Don’t pay'},...Array.from({length:max},(_,k)=>({id:'x'+(k+1),label:'Pay {'+(k+1)+'}'}))];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Pay {X}',ids:choices.map(c=>c.id),choices,source:{id:source.id,name:source.name},
+     choice:{t:'applyChoice',options:Object.fromEntries(choices.map((c,k)=>[c.id,k?opt(k):[]]))},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='b11PaidX'){const x=s.players[p],cost='{'+e.n+'}',mana=payment(x,cost);if(!mana)continue;// (bot 11)
+    spend(s,x,mana,cost);log(s,(p?who(s,p)+' pays ':'You pay ')+cost+'.');
+    const r=JSON.parse(JSON.stringify(e.reward).replaceAll('"B11X"',String(e.n))),src=onField(s,source.id)||source;
+    if(r.target)queueRulesTrigger(s,p,src,r);else apply(s,p,src,r.effects,null);continue;}
+   // (bot 11) Dyadrine: choose two creatures you control with +1/+1 counters (or decline); remove one from each, then the reward.
+   if(e.t==='b11RemoveTwo'){const have=s.players[p].field.filter(c=>isCreature(c)&&(c.counters?.['+1/+1']||0)>0);
+    if(have.length<2)continue;
+    const opt=ids=>[{t:'b11RemovePair',ids,reward:e.reward}];
+    if(s.mode==='bot'&&p===1||s.rulesOnly){const two=have.slice().sort((a,b)=>b.counters['+1/+1']-a.counters['+1/+1']).slice(0,2);apply(s,p,source,[...opt(two.map(c=>c.id)),...list.slice(i+1)],allTargets);return;}
+    const pairs=[];for(let a=0;a<have.length;a++)for(let b=a+1;b<have.length;b++)pairs.push([have[a],have[b]]);
+    const choices=[{id:'none',label:'Don’t remove counters'},...pairs.map(([a,b])=>({id:a.id+'|'+b.id,label:'Remove from '+a.name+' and '+b.name}))];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Remove two +1/+1 counters',ids:choices.map(c=>c.id),choices,source:{id:source.id,name:source.name},
+     choice:{t:'applyChoice',options:Object.fromEntries([['none',[]],...pairs.map(([a,b])=>[a.id+'|'+b.id,opt([a.id,b.id])])])},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='b11RemovePair'){const cards=e.ids.map(id=>onField(s,id)).filter(c=>c&&(c.counters?.['+1/+1']||0)>0);if(cards.length<2)continue;// (bot 11)
+    for(const c of cards)c.counters['+1/+1']-=1;log(s,'A +1/+1 counter is removed from '+cards.map(c=>c.name).join(' and ')+'.');
+    apply(s,p,onField(s,source.id)||source,e.reward,null);continue;}
+   // (bot 11) Rambling Possum: the controller picks which of this turn's riders return to hand (the bot keeps them).
+   if(e.t==='b11ReturnRiders'){const me=onField(s,source.id),riders=me?.saddleRiders?.turn===s.turn?me.saddleRiders.cards:[];
+    const cards=riders.map(r=>s.players[p].field.find(c=>c.id===r.id&&c.entrySerial===r.entry)).filter(Boolean).slice(0,4);
+    if(!cards.length||s.mode==='bot'&&p===1||s.rulesOnly)continue;
+    const subsets=[];for(let k=1;k<1<<cards.length;k++)subsets.push(cards.filter((_,j)=>k>>j&1));
+    const choices=[{id:'none',label:'Return none'},...subsets.map(g=>({id:g.map(c=>c.id).join('|'),label:'Return '+g.map(c=>c.name).join(' and ')}))];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Return riders',ids:choices.map(c=>c.id),choices,source:{id:source.id,name:source.name},
+     choice:{t:'applyChoice',options:Object.fromEntries([['none',[]],...subsets.map(g=>[g.map(c=>c.id).join('|'),[{t:'b11BounceIds',ids:g.map(c=>({id:c.id,entry:c.entrySerial}))}]])])},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='b11BounceIds'){for(const r of e.ids){const c=s.players[p].field.find(f=>f.id===r.id&&f.entrySerial===r.entry);if(c){leaveField(s,c,'hand');log(s,c.name+' returns to its owner’s hand.');}}continue;}// (bot 11)
+   // (bot 11) Steel Hellkite: destroy nonland permanents with mana value X of each player this creature hit this turn.
+   if(e.t==='b11HitDestroy'){const me=onField(s,source.id),seats=me?.b11Hit?.turn===s.turn?me.b11Hit.seats:[];
+    for(const seat of seats)for(const c of (s.players[seat]?.field||[]).slice())if(!isLand(c)&&detainManaValue(c)===e.n&&isOn(s,c))destroyPermanent(s,c);continue;}
    // (bot 2) Exchange life totals: each player gains or loses the difference.
    if(e.t==='exchangeLife'){if(tp===null||tp===p||!s.players[tp])continue;const x=s.players[p],y=s.players[tp],a=x.life,b=y.life;
     if(b>a){gainLife(s,p,b-a);loseLife(s,y,b-a);}else if(a>b){loseLife(s,x,a-b);gainLife(s,tp,a-b);}
@@ -17053,7 +17136,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(lifecycle.entryPaidCounters&&wasCast&&origin?.manaSpent>0)addCounters(s,c,{'+1/+1':origin.manaSpent});
  const controller=s.players[p],before={...controller,field:controller.field.filter(f=>f.incomingEvent!==event)};
  for(const {f,h} of hooksOf(controller,'entryCounters'))if(f.incomingEvent!==event&&(!h.other||f!==c)&&matchesPermanent(s,c,h.spec)){
-  const n=h.count?countOf(s,before,h.count,f):1;
+  const n=h.b11Big?(detainManaValue(c)<=h.b11Big.mv?1:h.b11Big.n):h.count?countOf(s,before,h.count,f):1;// (bot 11) Thunderous Velocipede
   if(n>0)addCounters(s,c,{'+1/+1':n});
  }
  if(wasCast&&isCreature(c)&&c.colorsSpent>0)for(const {f} of hooksOf(controller,'castColorCounters'))if(f.incomingEvent!==event)addCounters(s,c,{'+1/+1':c.colorsSpent});// (bot 5) Wildgrowth Archaic
@@ -17764,6 +17847,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(combat&&n>0&&typeof dst!=='number'&&!isWalker(dst)&&has(src,'basilisk-hit'))(s.departures||=[]).push({p:owner,turn:s.turn,id:dst.id,entry:dst.entrySerial,zone:'destroy',endCombat:true});
  if(typeof dst!=='number'&&!isWalker(dst)&&has(src,'wither')&&!has(src,'infect')){dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(has(src,'infect')){if(typeof dst==='number'){s.players[dst].poison=(s.players[dst].poison||0)+n;}else if(isWalker(dst))dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};else dst.counters={...(dst.counters||{}),'-1/-1':(dst.counters?.['-1/-1']||0)+n};if(has(src,'lifelink'))gainLife(s,owner,n);return n;}if(typeof dst==='number'&&kwN(src,'renown')&&!src.renowned){src.renowned=true;addCounters(s,src,{'+1/+1':kwN(src,'renown')});log(s,src.name+' becomes renowned.');}if(typeof dst==='number'){loseLife(s,s.players[dst],n);if(kwN(src,'toxic'))s.players[dst].poison=(s.players[dst].poison||0)+kwN(src,'toxic');}else if(isWalker(dst)){dst.counters={...(dst.counters||{}),loyalty:(dst.counters?.loyalty||0)-n};}else{dst.damage+=n;if(has(src,'deathtouch'))dst.deathtouched=true;}if(has(src,'lifelink'))gainLife(s,owner,n);return n;}
  function combatDamage(s,first){if(s.fog===s.turn&&!noPrevent(s)&&!s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable)))return;s.damageEvent=(s.damageEvent||0)+1;s.combatHits=[];combatDamageInner(s,first);const hits=s.combatHits;s.combatHits=[];
+  for(const [,id,dp] of hits){const c=onField(s,id);if(c&&dp!=null){if(c.b11Hit?.turn!==s.turn)c.b11Hit={turn:s.turn,seats:[]};if(!c.b11Hit.seats.includes(dp))c.b11Hit.seats.push(dp);}}// (bot 11) Steel Hellkite
   for(const [o,id] of hits){const c=onField(s,id);if(ringLevel(s,o,c)>=4)queueRulesTrigger(s,o,c,{text:'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.',effects:[{t:'drain',n:3}]});}
   const monarch=s.players.findIndex(x=>x.monarch);
   if(monarch>=0)for(const [o,,dp] of hits)if(dp===monarch&&o!==monarch)queueRulesTrigger(s,monarch,{id:'monarch',name:'The monarch'},
@@ -18013,7 +18097,7 @@ s.thatPlayer=dp;if(s.result)break;
    advancePhase(s,'main2');statics(s);}
   else if(s.phase==='main2')advancePhase(s,'end');
   else if(s.phase==='end'||s.phase==='cleanup-priority'){
-   if(p.hand.length>maxHandSize(p)&&!p.noHandLimit&&p.noHandLimitTurn!==s.turn&&!p.field.some(c=>has(c,'no-max-hand'))){s.phase='discard';return;}
+   if(p.hand.length>maxHandSize(p,s)&&!p.noHandLimit&&p.noHandLimitTurn!==s.turn&&!p.field.some(c=>has(c,'no-max-hand'))){s.phase='discard';return;}
    nextTurn(s);return;
   }else if(s.phase==='upkeep'){
    const skip=p.field.some(c=>has(c,'skip-draw'))||s.players.some((x,seat)=>!x.eliminated&&
@@ -18203,6 +18287,14 @@ s.thatPlayer=dp;if(s.result)break;
   if(v.attachedTo)v.attachedTo=null;
   flushTapTriggers(s);check(s);
   log(s,(p?who(s,p)+' crews ':'You crew ')+v.name+' with '+cards.map(c=>c.name).join(', ')+'.');
+  b11RiderTriggers(s,p,cards,v);// (bot 11)
+ }
+ // (bot 11) Canyon Vaulter: "Whenever CARDNAME saddles a Mount or crews a Vehicle during your main phase, that Mount or Vehicle ..."
+ function b11RiderTriggers(s,p,cards,v){
+  if(s.active!==p||!['main1','main2'].includes(s.phase))return;
+  for(const c of cards){const r=support(c).b11Rider;if(!r)continue;
+   const card=abilityCard(s,p,c,{target:null,effects:r.effects},r.text.replace(/CARDNAME/g,c.name));
+   s.stack.push({card,controller:p,target:v.id,ability:true});s.passes=0;log(s,c.name+' triggers.');}
  }
  function saddle(s,p,id,ids=null){
   busy(s);const mount=s.players[p].field.find(c=>c.id===id);
@@ -18212,13 +18304,17 @@ s.thatPlayer=dp;if(s.result)break;
   const ab=abilityCard(s,p,mount,{effects:[{t:'saddle',entry:mount.entrySerial,riders:cards.map(c=>({id:c.id,entry:c.entrySerial}))}]},'Saddle '+support(mount).saddle);
   pushTargetedAbility(s,p,ab,null);flushTapTriggers(s);
   log(s,(p?who(s,p)+' saddles ':'You saddle ')+mount.name+' with '+cards.map(c=>c.name).join(', ')+'.');
+  b11RiderTriggers(s,p,cards,mount);// (bot 11)
  }
  // Spelunking: gain life if a Cave was put onto the battlefield.
  // (bot 1) Oviya: each artifact put onto the battlefield this way gets N +1/+1 counters.
  function artifactCounters(s,ids,n){if(n)for(const id of ids){const c=onField(s,id);if(c&&/\bArtifact\b/.test(sourceTypes(c))){addCounters(s,c,{'+1/+1':n});log(s,c.name+' enters with '+n+' +1/+1 counters.');}}}
  function caveLife(s,p,ids,n){if(n&&ids.some(id=>{const c=onField(s,id);return c&&subtype(c,'Cave');}))gainLife(s,p,n);}
  // Maximum hand size: seven, or the biggest "Your maximum hand size is N" you control.
- function maxHandSize(x){return Math.max(7,...x.field.map(f=>support(f).maxHand||0));}
+ function maxHandSize(x,s){const base=Math.max(7,...x.field.map(f=>support(f).maxHand||0));if(!s)return base;
+  // (bot 11) Winter, Misanthropic Guide
+  let size=base;for(const y of s.players)if(y!==x&&!y.eliminated)for(const {f} of hooksOf(y,'b11OppMaxHand')){const n=countOf(s,y,{measure:'grave-card-types',own:true},f);if(n>=4)size=Math.min(size,Math.max(0,7-n));}
+  return size;}
  // Activation locks (2026-12-18): Clarion Conqueror (artifacts, creatures, planeswalkers can't activate) and Grand
  // Abolisher (opponents, during its controller's turn: artifacts, creatures, enchantments).
  function activationLocked(s,p,c){
@@ -18765,7 +18861,7 @@ s.thatPlayer=dp;if(s.result)break;
    }
   }
  }
- function discard(s,p,id){busy(s);if(s.result||s.active!==p||s.phase!=='discard')throw Error('Not a cleanup discard.');const x=s.players[p],i=x.hand.findIndex(c=>c.id===id);if(i<0)throw Error('Card not in hand.');doDiscard(s,p,[id]);if(x.hand.length>maxHandSize(x))return;flushTapTriggers(s);if(s.stack.length){closeTurnEffects(s);s.phase='cleanup-priority';s.priority=p;s.passes=0;}else nextTurn(s);}
+ function discard(s,p,id){busy(s);if(s.result||s.active!==p||s.phase!=='discard')throw Error('Not a cleanup discard.');const x=s.players[p],i=x.hand.findIndex(c=>c.id===id);if(i<0)throw Error('Card not in hand.');doDiscard(s,p,[id]);if(x.hand.length>maxHandSize(x,s))return;flushTapTriggers(s);if(s.stack.length){closeTurnEffects(s);s.phase='cleanup-priority';s.priority=p;s.passes=0;}else nextTurn(s);}
  // PRACTICE OPPONENT. It sees only public information: the battlefield, the stack and its own hand.
  function threatens(item,v){if(!item||!v)return false;return fxOf(item).some(e=>e.t==='damage'&&!e.who&&!has(v,'indestructible')&&v.damage+e.n>=tg(v)||e.t==='destroy'&&!has(v,'indestructible')||e.t==='exile'||e.t==='bounce'||e.t==='phaseOut'||e.t==='pump'&&tg(v)+e.q-e.p<=0);}
  function saves(item,v,c){const fx=support(c).effects||[],kw=fx.flatMap(e=>e.kw||[]);if(kw.includes('hexproof'))return true;return fxOf(item).every(e=>e.t==='damage'?kw.includes('indestructible')||v.damage+e.n<tg(v)+fx.reduce((n,f)=>n+(f.q||0),0):e.t==='destroy'?kw.includes('indestructible'):e.t==='pump'?tg(v)+e.q-e.p+fx.reduce((n,f)=>n+(f.q||0),0)>0:!['exile','bounce','phaseOut'].includes(e.t));}
