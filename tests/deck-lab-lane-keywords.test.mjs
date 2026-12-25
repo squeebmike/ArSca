@@ -834,4 +834,64 @@ for(const pay of [true,false]){
  E.cast(s,0,'h3',null,null,{alt:'freeCast'});both(s);assert.ok(x.field.some(c=>c.id==='h3'));
 }
 
+// Reconfigure: attach to a creature you control (it isn't a creature while attached), unattach, or fall off as a creature.
+{
+ const boar={...creature('Bronzeplate Boar','{2}{R}',3,2,'Trample\nEquipped creature gets +3/+2 and has trample.\nReconfigure {5} ({5}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn\'t a creature.)','Artifact Creature — Equipment Boar'),keywords:['Trample','Reconfigure']};
+ auto(boar);assert.ok(E.support(boar).reconfigure);
+ const s=table(),x=s.players[0];s.phase='main1';s.active=0;s.priority=0;for(let i=0;i<15;i++)put(s,0,forest);
+ const b=put(s,0,boar),bear=put(s,0,creature('Bear','{2}',2,2));
+ const ri=E.support(b).abilities.findIndex(a=>a.effects[0]?.t==='reconfigure');
+ E.activate(s,0,b.id,ri,bear.id);both(s);
+ assert.equal(b.attachedTo,bear.id);assert.ok(!E.isCreature(b));assert.equal(E.pw(bear),5);assert.ok(E.has(bear,'trample'));
+ const ui=E.support(b).abilities.findIndex(a=>a.effects[0]?.t==='unreconfigure');
+ E.activate(s,0,b.id,ui);both(s);
+ assert.ok(!b.attachedTo);assert.ok(E.isCreature(b));assert.equal(E.pw(bear),2);assert.equal(E.pw(b),3);
+ E.activate(s,0,b.id,ri,bear.id);both(s);assert.equal(b.attachedTo,bear.id);
+ E.cast(s,0,put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand').id,bear.id);both(s);
+ assert.ok(x.field.includes(b));assert.ok(E.isCreature(b));assert.ok(!b.attachedTo);
+}
+
+// Soulbond: pairs when it or another creature enters; both get the bonus while paired.
+{
+ const force={...creature('Trusted Forcemage','{2}{G}',2,2,'Soulbond (You may pair this creature with another unpaired creature when either enters. They remain paired for as long as you control both of them.)\nAs long as Trusted Forcemage is paired with another creature, each of those creatures gets +1/+1.','Creature — Human Shaman'),keywords:['Soulbond']};
+ const wing={...creature('Wingcrafter','{2}{U}',1,1,'Soulbond\nAs long as Wingcrafter is paired with another creature, both creatures have flying.','Creature — Human Wizard'),keywords:['Soulbond']};
+ auto(force);auto(wing);assert.ok(E.support(force).soulbond&&E.support(force).pairBonus);
+ const s=table(),x=s.players[0];s.phase='main1';s.active=0;s.priority=0;for(let i=0;i<8;i++)put(s,0,forest);for(let i=0;i<3;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const bear=put(s,0,creature('Bear','{2}',2,2)),f=put(s,0,force,'hand');
+ E.cast(s,0,f.id);both(s);
+ assert.equal(E.pw(bear),3);assert.equal(E.tg(f),3);
+ const w=put(s,0,wing,'hand');E.cast(s,0,w.id);both(s);
+ assert.ok(!E.has(w,'flying'),'nobody unpaired to pair with');
+ const ogre=put(s,0,creature('Ogre','{3}',3,3),'hand');E.cast(s,0,ogre.id);both(s);
+ const o=x.field.find(c=>c.name==='Ogre');assert.ok(E.has(o,'flying')&&E.has(w,'flying'),'a creature entering pairs with the unpaired soulbond creature');
+ E.cast(s,0,put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand').id,bear.id);both(s);
+ assert.equal(E.pw(f),2,'the pair ends when the partner leaves');
+}
+
+// Kicker "… instead": the kicked spell does the new action in place of the first.
+{
+ const vortex={name:'Rona\'s Vortex',type_line:'Instant',mana_cost:'{U}',oracle_text:'Kicker {2}{B} (You may pay an additional {2}{B} as you cast this spell.)\nReturn target creature or planeswalker you don\'t control to its owner\'s hand. If this spell was kicked, put that permanent on the bottom of its owner\'s library instead.',keywords:['Kicker']};
+ const unity={name:'Dauntless Unity',type_line:'Instant',mana_cost:'{W}',oracle_text:'Kicker {1}{W}\nCreatures you control get +1/+1 until end of turn. If this spell was kicked, those creatures get +2/+1 until end of turn instead.',keywords:['Kicker']};
+ const migr={name:'Saproling Migration',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:'Kicker {4}\nCreate two 1/1 green Saproling creature tokens. If this spell was kicked, create four of those tokens instead.',keywords:['Kicker']};
+ for(const c of [vortex,unity,migr])auto(c);
+ const s=table(),x=s.players[0],y=s.players[1];s.phase='main1';s.active=0;s.priority=0;
+ for(let i=0;i<12;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ for(let i=0;i<4;i++)put(s,0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ for(let i=0;i<4;i++)put(s,0,{name:'Plains',type_line:'Basic Land — Plains',oracle_text:'({T}: Add {W}.)'});
+ for(let i=0;i<2;i++)put(s,0,forest);
+ const ogre=put(s,1,creature('Ogre','{3}',3,3));
+ E.cast(s,0,put(s,0,vortex,'hand').id,ogre.id,null,{kicked:true});both(s);
+ assert.equal(y.library[y.library.length-1]?.id,ogre.id,'kicked: bottom of the library');assert.ok(!y.hand.some(c=>c.id===ogre.id));
+ const bear=put(s,0,creature('Bear','{2}',2,2));
+ E.cast(s,0,put(s,0,unity,'hand').id,null,null,{kicked:true});both(s);assert.equal(E.pw(bear),4);assert.equal(E.tg(bear),3);
+ const before=x.field.filter(c=>c.name.includes('Saproling')).length;
+ E.cast(s,0,put(s,0,migr,'hand').id,null,null,{kicked:true});both(s);
+ assert.equal(x.field.filter(c=>c.name.includes('Saproling')).length-before,4);
+}
+// Companion: the deck-building line has no in-game rule, so the rest of the card plays.
+{
+ const lutri={...creature('Lutri, the Spellchaser','{1}{U/R}{U/R}',3,2,'Companion — Each nonland card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} any time you could cast a sorcery.)\nFlash\nWhen Lutri enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy.','Legendary Creature — Elemental Otter'),keywords:['Companion','Flash']};
+ assert.notEqual(E.support(lutri).kind,'manual');
+}
+
 console.log('deck-lab lane keywords ok');
