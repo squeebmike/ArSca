@@ -1976,6 +1976,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return /sacrific(?:e|es) another /i.test(text)?'other '+noun:noun;
  }
  function effects(text){
+  // Super-Adaptoid (2026-12-24): "choose another target creature. If that creature has haste and CARDNAME doesn't, put a haste counter
+  // on CARDNAME. Do the same for flying, first strike, ..."
+  {const m=/^choose another target creature\. If that creature has ([a-z ]+) and CARDNAME doesn['’]t, put an? \1 counter on CARDNAME\. Do the same for ([a-z ,]+)\.$/i.exec(text);
+   const kws=m&&[m[1],...m[2].split(/, and |, /)].map(k=>k.trim().toLowerCase());
+   if(kws&&kws.every(k=>COUNTER_KW.has(k)))return {target:'creature-other',effects:[{t:'copyKwCounters',kws}]};}
+  // Gilgamesh, Master-at-Arms (2026-12-24): Equipment from the top six; one of them is attached to a Samurai you control (CARDNAME if
+  // it is still there, else another Samurai).
+  {const m=/^(look at the top \w+ cards of your library\. You may put any number of Equipment cards from among them onto the battlefield\. Put the rest on the bottom of your library in a random order\.) When you put one or more Equipment onto the battlefield this way, you may attach one of them to an? ([A-Z][a-z]+) you control\.$/i.exec(text);
+   const r=m&&effects(m[1][0].toUpperCase()+m[1].slice(1));const ts=r?.effects?.length===1&&r.effects[0].t==='topSelection'&&r.effects[0];
+   if(ts&&!r.target)return {target:null,effects:[{...ts,attachTo:m[2]}]};}
   // (bot 4) Mister Hyde: handled by the creatures-lane rule below (removeOwnCounterDraw).
   // (bot 6) Dropkick Bomber: 'Until end of turn, another target Goblin you control gains flying and "When CARDNAME deals combat damage, sacrifice it."'
   {const gk=/^Until end of turn, ((?:another )?target [^"]+?) gains ([a-z ]+?) and "When(?:ever)? CARDNAME (deals combat damage(?: to a player)?), sacrifice (?:it|CARDNAME)\."\.?$/.exec(text);
@@ -4812,8 +4822,6 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^CARDNAME attacked this turn$/i.test(text))return {kind:'selfAttacked'};
   if(m=/^defending player controls no (.+)$/i.exec(text)){const r=readCondition('you control no '+m[1].replace(/^([A-Z]\w+) creatures$/,'$1s'));if(r?.kind==='countCondition')return {...r,defender:true};}
   if(/^a card left your graveyard this turn$/i.test(text))return {kind:'graveLeft'};
-  // Bonecache Overseer (2026-12-24).
-  if(m=/^(two|three|four|five|\d+) or more cards left your graveyard this turn$/i.exec(text)){const n=num(m[1]);if(Number.isFinite(n))return {kind:'graveLeft',n};}
   // (lane mana) Cavernous Maw.
   if(m=/^the number of other ([A-Z][a-z]+)s you control plus the number of \1 cards in your graveyard is (two|three|four|five|\d+) or greater$/i.exec(text))return {kind:'typeFieldGrave',type:m[1],n:num(m[2])};
   // (lane mana) Blitzball.
@@ -7098,6 +7106,21 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    }
    // (bot 2) Galian Beast: "When CARDNAME dies, return it to the battlefield tapped (front face up)."
    if(/^When CARDNAME dies, return it to the battlefield tapped\s*(?:\(front face up\))?\s*\.$/.test(l)){extra.selfDeathReturn={tapped:true,face:0,text:l};return false;}
+   // CLONES (2026-12-24): Naga Fleshcrafter, Omni-Changeling, Waxen Shapethief, Visage Bandit, Dominion Saboteur. "You may have
+   // CARDNAME enter as a copy of ..." The copied permanent is chosen automatically (the best one by power, toughness and mana value);
+   // with nothing to copy it enters as itself. Leaving the battlefield restores the printed card.
+   // Chameleon, Master of Disguise (2026-12-24): "..., except his name is CARDNAME."
+   if(/^You may have CARDNAME enter as a copy of a creature you control, except (?:his|her|its|their) name is CARDNAME\.$/.test(l)){extra.cloneEnter={own:true,artifact:false,keepName:true};return false;}
+   // Superior Spider-Man (2026-12-24): "Mind Swap — ... a copy of any creature card in a graveyard, except his name is CARDNAME and he's
+   // a 4/4 Spider Human Hero in addition to his other types. When you do, exile that card."
+   if(mm=/^(?:[A-Z][\w' -]+ — )?You may have CARDNAME enter as a copy of any creature card in a graveyard, except (?:his|her|its) name is CARDNAME and (?:he|she|it)['’]s a (\d+)\/(\d+) ((?:[A-Z][a-z]+ ?)+) in addition to (?:his|her|its) other types\. When you do, exile that card\.$/.exec(l)){
+    extra.cloneEnter={fromGrave:true,keepName:true,p:Number(mm[1]),q:Number(mm[2]),subtypes:mm[3].trim().split(' ')};return false;}
+   // Mockingbird (2026-12-24): "... with mana value less than or equal to the amount of mana spent to cast CARDNAME, except it's a Bird
+   // in addition to its other types and it has flying."
+   if(/^You may have CARDNAME enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast CARDNAME, except it['’]s a Bird in addition to its other types and it has flying\.$/.test(l)){
+    extra.cloneEnter={own:false,artifact:false,spentMax:true,subtypes:['Bird'],kw:'Flying'};return false;}
+   if(mm=/^You may have CARDNAME enter as a copy of (a creature you control|an artifact or creature you control|any creature on the battlefield|any artifact or creature on the battlefield)(?:, except (it has changeling|it isn['’]t legendary|it['’]s a ([A-Z][a-z]+) ([A-Z][a-z]+) in addition to its other types))?\.( If you do, it enters with additional counters on it equal to the same number and kinds of counters the copied permanent has on it\.)?$/.exec(l)){
+    extra.cloneEnter={copyCounters:!!mm[5],own:/you control/.test(mm[1]),artifact:/artifact/.test(mm[1]),changeling:mm[2]==='it has changeling',nonlegendary:/legendary/.test(mm[2]||''),subtypes:mm[3]?[mm[3],mm[4]]:null};return false;}
    if(/^When CARDNAME dies, return it to the battlefield tapped and transformed under its owner['’]s control\.$/.test(l)){
     extra.selfDeathReturn={tapped:true,face:1,text:l};return false;
    }
@@ -9487,7 +9510,6 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function removeFromGraveyard(s,x,cards=x.graveyard){
   const selected=new Set(cards),removed=x.graveyard.filter(c=>selected.has(c));
   if(!removed.length)return removed;
-  x.graveLeftCount=(x.graveLeftTurn===s.turn?x.graveLeftCount||0:0)+removed.length;
   x.graveLeftTurn=s.turn;
   if(x.graveLeftCount?.turn!==s.turn)x.graveLeftCount={turn:s.turn,n:0};x.graveLeftCount.n+=removed.length;/* (bot 6) Bonecache Overseer */
   x.graveyard.splice(0,x.graveyard.length,...x.graveyard.filter(c=>!selected.has(c)));
@@ -9618,7 +9640,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(effect.t==='stationCounters'&&effect.worker===c.id&&effect.workerEntry===c.entrySerial||
     effect.t==='mentor'&&item.card.source===c.id&&effect.entry===c.entrySerial)effect.lki=pw(c);
    else if((effect.t==='attachedEffect'||effect.attachmentFight)&&item.card.source===c.id&&effect.entry===c.entrySerial)effect.last=attachment(s,c);
-  if(controller>=0)releaseHeld(s,c);if(zone==='graveyard'){if(profile.shuffleInstead)zone='shuffle-library';else if(profile.exileInstead||exileIfDies||wasCre&&s.players.some((x,p)=>p!==controller&&!x.eliminated&&x.exileOpponentDeathsTurn===s.turn)||c.counters?.finality>0||s.players[c.owner??controller]?.graveExileTurn===s.turn)zone='exile';}if(isCreature(c)&&zone==='graveyard'){const x=s.players[controller];if(x)x.creaturesDied=x.creaturesDied?.turn===s.turn?{turn:s.turn,n:x.creaturesDied.n+1}:{turn:s.turn,n:1};s.diedThisTurn=true;s.diedCount=s.diedCount?.turn===s.turn?{turn:s.turn,n:s.diedCount.n+1}:{turn:s.turn,n:1};}const x=s.players.find(x=>x.field.includes(c));if(!x)return;delete c.warpPending;delete c.colorsSpent;delete c.timedBoosts;delete c.attachedSubtypes;delete c.monstrous;delete c.animation;delete c.artifactAnimated;delete c.powerUps;delete c.exhaustUsed;delete c.vehicleTurnActive;delete c.classLevel;delete c.caseSolved;delete c.roomDoors;delete c.topUses;delete c.freeCastUsedTurn;delete c.graveGrantUsedTurn;delete c.attackedTurn;delete c.attacksInTurn;delete c.crimeTriggerTurn;delete c.discoverTriggerTurn;x.leftTurn=s.turn;if(wasCre){if(x.leftCreatureTurn!==s.turn){x.leftCreatureTurn=s.turn;x.leftCreatureN=0;}x.leftCreatureN++;}/* (bot 4) Kutzil's Flanker */if(!isLand(c))s.nonlandLeftTurn=s.turn;x.field.splice(x.field.indexOf(c),1);s.attackers=s.attackers.filter(id=>id!==c.id);const dies=zone==='graveyard'&&profile.dies,ctl=s.players.indexOf(x);const back=zone==='graveyard'&&!c.token&&isCreature(c)?(has(c,'undying')&&!(c.counters?.['+1/+1']>0)?'+1/+1':has(c,'persist')&&!(c.counters?.['-1/-1']>0)?'-1/-1':null):null;delete c.impendingCast;delete c.devotionInactive;delete c.abilitiesLost;delete c.returnAbilityLoss;resetPrototype(c);revealDeparture(s,c);if(!c.token){Object.assign(c,{damage:0,boost:0,tboost:0,tempKw:[],deathtouched:false,tapped:false,counters:{},sp:0,sq:0,skw:[],attachedTo:null,xPaid:0,face:0,crewed:false,renowned:false,chosenType:null,isChosen:false,chosenColor:null,notCreature:false,prepared:false});const toCmd=c.isCommander&&!keepExiled&&['graveyard','exile','library','shuffle-library'].includes(zone);const owner=s.players[c.owner??ctl];if(!toCmd&&zone==='shuffle-library')shuffleInstead(s,owner,c);else if(!toCmd&&zone==='graveyard')placeInGraveyard(s,owner,[c],false,graveBatch);else owner[toCmd?'commandZone':zone].push(c);if(toCmd)log(s,c.name+' returns to the command zone.');}if(back){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.counters={[back]:1};c.sick=true;o.field.push(c);log(s,c.name+' returns with a '+back+' counter ('+(back==='+1/+1'?'undying':'persist')+').');entered(s,s.players.indexOf(o),c);}}
+  if(controller>=0)releaseHeld(s,c);if(zone==='graveyard'){if(profile.shuffleInstead)zone='shuffle-library';else if(profile.exileInstead||exileIfDies||wasCre&&s.players.some((x,p)=>p!==controller&&!x.eliminated&&x.exileOpponentDeathsTurn===s.turn)||c.counters?.finality>0||s.players[c.owner??controller]?.graveExileTurn===s.turn)zone='exile';}if(isCreature(c)&&zone==='graveyard'){const x=s.players[controller];if(x)x.creaturesDied=x.creaturesDied?.turn===s.turn?{turn:s.turn,n:x.creaturesDied.n+1}:{turn:s.turn,n:1};s.diedThisTurn=true;s.diedCount=s.diedCount?.turn===s.turn?{turn:s.turn,n:s.diedCount.n+1}:{turn:s.turn,n:1};}const x=s.players.find(x=>x.field.includes(c));if(!x)return;restoreClone(c);delete c.warpPending;delete c.colorsSpent;delete c.timedBoosts;delete c.attachedSubtypes;delete c.monstrous;delete c.animation;delete c.artifactAnimated;delete c.powerUps;delete c.exhaustUsed;delete c.vehicleTurnActive;delete c.classLevel;delete c.caseSolved;delete c.roomDoors;delete c.topUses;delete c.freeCastUsedTurn;delete c.graveGrantUsedTurn;delete c.attackedTurn;delete c.attacksInTurn;delete c.crimeTriggerTurn;delete c.discoverTriggerTurn;x.leftTurn=s.turn;if(wasCre){if(x.leftCreatureTurn!==s.turn){x.leftCreatureTurn=s.turn;x.leftCreatureN=0;}x.leftCreatureN++;}/* (bot 4) Kutzil's Flanker */if(!isLand(c))s.nonlandLeftTurn=s.turn;x.field.splice(x.field.indexOf(c),1);s.attackers=s.attackers.filter(id=>id!==c.id);const dies=zone==='graveyard'&&profile.dies,ctl=s.players.indexOf(x);const back=zone==='graveyard'&&!c.token&&isCreature(c)?(has(c,'undying')&&!(c.counters?.['+1/+1']>0)?'+1/+1':has(c,'persist')&&!(c.counters?.['-1/-1']>0)?'-1/-1':null):null;delete c.impendingCast;delete c.devotionInactive;delete c.abilitiesLost;delete c.returnAbilityLoss;resetPrototype(c);revealDeparture(s,c);if(!c.token){Object.assign(c,{damage:0,boost:0,tboost:0,tempKw:[],deathtouched:false,tapped:false,counters:{},sp:0,sq:0,skw:[],attachedTo:null,xPaid:0,face:0,crewed:false,renowned:false,chosenType:null,isChosen:false,chosenColor:null,notCreature:false,prepared:false});const toCmd=c.isCommander&&!keepExiled&&['graveyard','exile','library','shuffle-library'].includes(zone);const owner=s.players[c.owner??ctl];if(!toCmd&&zone==='shuffle-library')shuffleInstead(s,owner,c);else if(!toCmd&&zone==='graveyard')placeInGraveyard(s,owner,[c],false,graveBatch);else owner[toCmd?'commandZone':zone].push(c);if(toCmd)log(s,c.name+' returns to the command zone.');}if(back){const o=s.players[c.owner??ctl],i=o.graveyard.indexOf(c);if(i>=0){removeFromGraveyard(s,o,[c]);c.counters={[back]:1};c.sick=true;o.field.push(c);log(s,c.name+' returns with a '+back+' counter ('+(back==='+1/+1'?'undying':'persist')+').');entered(s,s.players.indexOf(o),c);}}
   // Justice, Vance Astrovik (2026-12-24): "Whenever another nonland permanent you control is returned to its owner's hand, ..."
   if(zone==='hand'&&controller>=0&&!isLand(c))for(const {f,h} of hooksOf(s.players[controller],'allyBounced'))if(f!==c)queueRulesTrigger(s,controller,f,h.r);
   // Severance Priest (2026-12-24): a leave trigger that reads "the exiled card" keeps the entry it left from.
@@ -12601,6 +12623,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    enterGroup(s,p,picked);
    if(e.b7Attacking)for(const card of picked)b7JoinAttack(s,p,card,L.source?.id??L.source);// (bot 7) Raph & Mikey
+   // Gilgamesh, Master-at-Arms (2026-12-24): attach one of the Equipment to a Samurai you control (the source first).
+   if(e.attachTo){const gear=picked.filter(c=>isOn(s,c)&&subtype(c,'Equipment')).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];
+    const me=onField(s,L.source?.id??L.source),host=me&&subtype(me,e.attachTo)?me:x.field.filter(c=>isCreature(c)&&subtype(c,e.attachTo)).sort((a,b)=>pw(b)-pw(a))[0];
+    if(gear&&host){gear.attachedTo=host.id;log(s,gear.name+' is attached to '+host.name+'.');}}
   }
   if(e.sequence){
    const done=[...(e.sequence.done||[]),...picked.map(c=>({id:c.id,entry:c.entrySerial}))];
@@ -13741,6 +13767,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const L={kind:'look',mode:'effectChoice',controller:p,ids:choices.map(c=>c.id),choices,choice:{t:'impulsePickOne'},source:{id:source.id,name:source.name},name:source.name+' · Choose a card to play this turn',rest:list.slice(i+1),target:allTargets};
     if(s.mode==='bot'&&p===1||cards.length===1){resolveEffectChoice(s,p,L,cards.slice().sort((a,b)=>Number(isLand(a))-Number(isLand(b))||(b.cmc||0)-(a.cmc||0))[0].id);return;}
     s.pending=L;return;}
+   // Super-Adaptoid (2026-12-24).
+   if(e.t==='copyKwCounters'){const me=onField(s,source.id);if(!t||!isOn(s,t)||!me)continue;const add={};for(const k of e.kws)if(has(t,k)&&!has(me,k))add[k]=1;
+    if(Object.keys(add).length)addCounters(s,me,add);continue;}
    // Golbez, Crystal Collector (2026-12-24).
    if(e.t==='drainTargetCardPower'){const id=Array.isArray(allTargets)?allTargets[0]:allTargets,c=typeof id==='string'&&s.players.flatMap(y=>[...y.hand,...y.graveyard,...y.field,...y.exile]).find(c=>c.id===id);
     const n=c?Math.max(0,isOn(s,c)?pw(c):Number(c.power)||0):0;if(n>0)s.players.forEach((y,j)=>{if(j!==p&&!y.eliminated)loseLife(s,y,n);});continue;}
@@ -16932,7 +16961,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'selfAttacked': return source?.attackedTurn===s.turn;
    case 'exiledThisTurn': {if(s.exiledTurn===s.turn)return true;const before=new Set(s.exileSnapshot||[]);return s.players.some(y=>y.exile.some(c=>!before.has(c.id)));}
    case 'attackersInclude': {const att=(s.attackers||[]).map(id=>onField(s,id)).filter(Boolean);return cond.subs.every(t=>att.some(c=>subtype(c,t)));}
-   case 'graveLeft': return x.graveLeftTurn===s.turn&&(!cond.n||(x.graveLeftCount||0)>=cond.n);
+   case 'graveLeft': return x.graveLeftTurn===s.turn;
    case 'typeFieldGrave': return x.field.filter(c=>c!==source&&subtype(c,cond.type)).length+x.graveyard.filter(c=>subtype(c,cond.type)).length>=cond.n;
    case 'oppLegendHit': return s.players.some(y=>y!==x&&y.legendHitTurn===s.turn);
    case 'notEnteredThisTurn': return source?.enteredTurn!==s.turn;
@@ -17091,6 +17120,26 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const open=f=>f!==c&&isCreature(f)&&!(f.pairedWith&&x.field.some(g=>g.id===f.pairedWith.id));
   const mate=support(c).soulbond?x.field.filter(open).sort((a,b)=>Number(!!support(b).pairBonus)-Number(!!support(a).pairBonus)||pw(b)-pw(a))[0]:x.field.find(f=>open(f)&&support(f).soulbond);
   if(!mate)return;c.pairedWith={id:mate.id,entry:mate.entrySerial??0};mate.pairedWith={id:c.id,entry:c.entrySerial??0};log(s,c.name+' is paired with '+mate.name+'.');}
+ // CLONES (2026-12-24): the clone takes the copiable values of the chosen permanent, plus its exceptions.
+ function enterAsCopy(s,p,c,rule,origin=null){
+  const spent=origin?.manaSpent||0;
+  const pool=rule.fromGrave?s.players.flatMap(x=>x.graveyard.filter(isCreature)):s.players.flatMap((x,j)=>rule.own&&j!==p?[]:x.field.filter(o=>o!==c&&(isCreature(o)||rule.artifact&&/\bArtifact\b/.test(sourceTypes(o)))&&(!rule.spentMax||Number(o.cmc||0)<=spent)));
+  const score=o=>(isCreature(o)?pw(o)+tg(o):0)+Number(o.cmc||0)+(s.players[p].field.includes(o)?0:0.5);
+  const pick=pool.sort((a,b)=>score(b)-score(a))[0];if(!pick)return;
+  const keys=['name','type_line','oracle_text','mana_cost','power','toughness','loyalty','layout','card_faces','keywords','image_uris','token_color','copiedColor','copiedAddedColors','copiedFixedStats','role','cmc'];
+  c.cloneOriginal=Object.fromEntries(keys.map(k=>[k,c[k]===undefined?undefined:clone(c[k])]));
+  const v=copyValues(pick);for(const k of keys)delete c[k];Object.assign(c,v);if(pick.token&&!c.mana_cost)c.mana_cost=pick.mana_cost||'';
+  if(rule.keepName){const own=c.cloneOriginal.name;c.oracle_text=String(c.oracle_text||'').split(pick.name).join(own);c.name=own;}
+  if(rule.p!=null){c.power=String(rule.p);c.toughness=String(rule.q);c.copiedFixedStats=true;}
+  if(rule.fromGrave){const g=inGy(s,pick.id);if(g){removeFromGraveyard(s,g.x,[g.c]);g.x.exile.push(g.c);}}
+  if(rule.nonlegendary)c.type_line=c.type_line.replace(/\bLegendary /,'');
+  if(rule.changeling)c.oracle_text=['Changeling',c.oracle_text||''].filter(Boolean).join('\n');
+  if(rule.kw)c.oracle_text=[rule.kw,c.oracle_text||''].filter(Boolean).join('\n');
+  if(rule.subtypes)for(const t of rule.subtypes)if(!subtype(c,t))c.type_line+=(c.type_line.includes('—')?' ':' — ')+t;
+  if(rule.copyCounters&&pick.counters)for(const [k,n] of Object.entries(pick.counters))if(n>0)c.counters={...(c.counters||{}),[k]:(c.counters?.[k]||0)+n};
+  log(s,c.cloneOriginal.name+' enters as a copy of '+pick.name+'.');
+ }
+ function restoreClone(c){if(!c.cloneOriginal)return;const o=c.cloneOriginal;delete c.cloneOriginal;for(const [k,v] of Object.entries(o)){if(v===undefined)delete c[k];else c[k]=v;}}
  function entered(s,p,c,...rest){
   if(c.flashTimed){if(support(c).flashSac)c.sacAtCleanup=s.turn;delete c.flashTimed;}
   if(isLand(c)&&c.tapped&&s.players[p].field.some(f=>support(f).landsUntapped))c.tapped=false;
@@ -17100,6 +17149,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return r;
  }
  function enteredBody(s,p,c,cast=false,decisions=null,event=s.arrivalEvent=(s.arrivalEvent||0)+1,origin=null,deferComparisons=false){
+ if(!c.cloneOriginal&&support(c).cloneEnter)enterAsCopy(s,p,c,support(c).cloneEnter,origin);
  c.addingEntryCounters=true;c.incomingEvent=event;
  if(c.counters&&Object.values(c.counters).some(n=>n>0))
   c.counters=replaceAddedCounters(s,s.players[p],c,c.counters);
