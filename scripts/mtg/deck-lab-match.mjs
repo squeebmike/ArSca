@@ -2242,6 +2242,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const m=/^exile the top card of your library\. For as long as that card remains exiled, you may play it if you control an? ([A-Z][a-z]+)\.$/i.exec(text);
    if(m)return {target:null,effects:[{t:'exileTopPlayIf',n:1,subtype:m[1]}]};}
   {const b21=bot21Effects(text);if(b21)return b21;}// (bot 21)
+  {const b23=bot23Effects(text);if(b23)return b23;}// (bot 23)
   // Blade of the Swarm (2026-12-24): "Put target exiled card with warp on the bottom of its owner's library."
   if(/^Put target exiled card with warp on the bottom of its owner['’]s library\.$/.test(text))return {target:'exile-warp',effects:[{t:'exiledToBottom'}]};
   // Daredevil, Man Without Fear (2026-12-24): "you may exile the top card of your library. If that card is a Hero card, CARDNAME gets
@@ -5446,6 +5447,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(b20Perm(line,hook))return true;// (bot 20)
   if(b19PermanentLine(line,out,hook))return true;// (bot 19)
   if(bot21PermLine(line,out))return true;// (bot 21)
+  if(bot23PermLine(line,out))return true;// (bot 23)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -7150,6 +7152,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=b16Norm(text);// (bot 16)
   text=b19Norm(text);// (bot 19)
   text=b21Norm(text);// (bot 21)
+  text=b23Norm(text);// (bot 23)
   text=text.replace(/(exile an? (?:.+? )?card(?: with mana value \d+ or less)? from your hand)\. If you do, it becomes plotted\./g,'$1 and plot it.');// Kellan Joins Up (2026-12-25)
   // (bot 13) The Emperor of Palamecia: "put a +1/+1 counter on CARDNAME. Then if it has three or more +1/+1 counters on it, transform it."
   text=text.replace(/(put an? ([a-z+\/1-]+) counter on CARDNAME\. Then if) it has (\w+) or more \2 counters on it, transform it\./g,'$1 there are $3 or more $2 counters on CARDNAME, transform CARDNAME.');
@@ -9842,6 +9845,131 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const at=s.players[p]?.b21Attacked;if(!at||at.turn!==s.turn)return false;
   return at.seats.some(q=>!s.players[q].eliminated&&s.players[q].field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b21WanderLock')));
  }
+ // (bot 23) Text normalizations for the bot 23 mana-lane cards.
+ function b23Norm(text){
+  // (bot 23) Ashling, Rimebound: "Whenever CARDNAME transforms into CARDNAME and at the beginning of your first main phase, X." is two triggers.
+  if(text.includes(' and at the beginning of your first main phase, '))text=text.replace(/^Whenever CARDNAME transforms into CARDNAME and at the beginning of your first main phase, (.+)$/m,'When CARDNAME transforms into CARDNAME, $1\nAt the beginning of your first main phase, $1');
+  // (bot 23) Kylox's Voltstrider: the evidence its ability collects stays linked to it ("cards exiled with it").
+  if(text.includes('from among cards exiled with it'))text=text.replace(/^(Collect evidence \d+: CARDNAME becomes an artifact creature until end of turn)\.$/m,'$1 and keeps the evidence.');
+  return text;
+ }
+ function bot23Effects(text){
+  const t=String(text);
+  // (bot 23) Ashling, Rimebound: "add two mana of any one color. Spend this mana only to cast spells with mana value 4 or greater."
+  // (Spells with {X} in their cost count as big enough, as for Troyan's mana.)
+  {const m=/^add (two|three|four) mana of any one color\. Spend this mana only to cast spells with mana value (\d+) or greater\.?$/i.exec(t);
+   if(m)return {target:null,effects:[{t:'addCount',chooseAmount:num(m[1]),restriction:'bigspell:'+m[2]}]};}
+  // (bot 23) Bat Colony: "create a 1/1 ... token ... for each mana from a Cave spent to cast it."
+  {const m=/^(create an? .+? tokens?(?: with [^.]+?)?) for each mana from an? ([A-Z][a-z]+) spent to cast (?:it|CARDNAME)\.?$/i.exec(t),r=m&&effects(m[1][0].toUpperCase()+m[1].slice(1)+'.');
+   if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens')return {target:null,effects:[{t:'b23SpentEach',sub:m[2],effects:r.effects}]};}
+  // (bot 23) Secret Invasion: "exile up to one target creature other than enchanted creature until CARDNAME leaves the battlefield.
+  // Enchanted creature becomes a copy of that creature until CARDNAME leaves the battlefield."
+  if(/^exile up to one target creature other than enchanted creature until CARDNAME leaves the battlefield\. Enchanted creature becomes a copy of that creature until CARDNAME leaves the battlefield\.?$/i.test(t)){
+   const r=effects('Exile up to one target creature until CARDNAME leaves the battlefield.');
+   if(r?.target)return {target:r.target,effects:[{t:'b23HostCopy'}]};}
+  // (bot 23) Codie, Ravenous Codex: "Each creature you control becomes prepared." (Only creatures with prepare spells can.)
+  if(/^each creature you control becomes prepared\.?$/i.test(t))return {target:null,effects:[{t:'b23PrepareAll'}]};
+  // (bot 23) Roving Actuator: "exile up to one target instant or sorcery card with mana value 2 or less from your graveyard. Copy it.
+  // You may cast the copy without paying its mana cost."
+  {const m=/^exile up to one target (instant or sorcery card(?: with mana value \d+ or less)?) from your graveyard\. Copy it\. You may cast the copy without paying its mana cost\.?$/i.exec(t),spec=m&&cardSpec(m[1]);
+   if(spec)return {target:['?gy-spec:'+JSON.stringify({spec,own:true})],effects:[{t:'b23GraveCopy',slot:0}]};}
+  // (bot 23) Kylox's Voltstrider.
+  if(/^CARDNAME becomes an artifact creature until end of turn and keeps the evidence\.$/.test(t)){const r=effects('CARDNAME becomes an artifact creature until end of turn.');if(r&&!r.target)return {target:null,effects:[{t:'b23LinkEvidence'},...r.effects]};}
+  if(/^you may cast an instant or sorcery spell from among cards exiled with (?:it|CARDNAME)\. If that spell would be put into a graveyard, put it on the bottom of its owner['’]s library instead\.$/i.test(t))
+   return {target:null,effects:[{t:'b23CastLinked'}]};
+  return null;
+ }
+ function bot23PermLine(line,out){let m;
+  // (bot 23) Ashling, Rimebound: its first-main-phase mana is its own trigger, beside its "pay {R}: transform" one.
+  if(!out.atT?.main1&&(m=/^At the beginning of your first main phase, (add (?:two|three|four) mana of any one color\. Spend this mana only to cast spells with mana value \d+ or greater\.)$/.exec(line))){
+   const r=bot23Effects(m[1]);if(r){out.atT={...(out.atT||{}),main1:{text:line,effects:r.effects}};return true;}}
+  // (bot 23) The Myriad Pools: "Whenever you cast a permanent spell using mana produced by CARDNAME, up to one other target permanent
+  // you control becomes a copy of that spell until end of turn."
+  if(line==='Whenever you cast a permanent spell using mana produced by CARDNAME, up to one other target permanent you control becomes a copy of that spell until end of turn.'){
+   const r=effects('Tap up to one other target permanent you control.');
+   if(r?.target){(out.hooks||=[]).push({on:'b23SpentCopy',r:{...r,effects:[{t:'b23CopySpell',slot:0}],text:line}});return true;}}
+  // (bot 23) Codie, Ravenous Codex: "Whenever you cast a prepared spell, copy it. You may choose new targets for the copy."
+  if(line==='Whenever you cast a prepared spell, copy it. You may choose new targets for the copy.'){(out.hooks||=[]).push({on:'b23PreparedCopy'});return true;}
+  return false;
+ }
+ // (bot 23) Bat Colony: how much of a spell's mana came from permanents of each subtype (one mana per source tapped).
+ function bot23OnCast(s,p,x,c,pay){
+  const counts={};
+  for(const id of new Set(pay||[])){const f=x.field.find(g=>g.id===id);if(!f)continue;
+   for(const w of String(sourceTypes(f).split('—')[1]||'').trim().split(/\s+/))if(w)counts[w]=(counts[w]||0)+1;}
+  c.b23Spent=counts;
+  // (bot 23) The Myriad Pools: a permanent spell cast with its mana.
+  if(/\b(?:Artifact|Creature|Enchantment|Planeswalker|Battle|Land)\b/.test(String(c.type_line||'').split(' // ')[0]))for(const id of new Set(pay||[])){
+   const f=x.field.find(g=>g.id===id);if(!f)continue;
+   for(const h of support(f).hooks||[])if(h.on==='b23SpentCopy')queueRulesTrigger(s,p,f,{...h.r,effects:h.r.effects.map(e=>({...e,view:copyValues(c)}))});
+  }
+ }
+ function bot23Apply(s,p,source,e,rest,target){
+  if(e.t==='b23SpentEach'){
+   const me=onField(s,source.id)||source,n=me.castManaSpent?me.b23Spent?.[e.sub]||0:0;
+   log(s,source.name+': '+n+' mana from a '+e.sub+' was spent to cast it.');
+   apply(s,p,source,[...(n?e.effects.map(x=>({...x,n:(x.n||1)*n})):[]),...rest],target);return true;
+  }
+  if(e.t==='b23HostCopy'){
+   // (bot 23) Secret Invasion: exile the target (not the enchanted creature) until this leaves; the enchanted creature copies it meanwhile.
+   const me=onField(s,source.id),host=me&&me.attachedTo&&onField(s,me.attachedTo),t=onField(s,[].concat(target)[0]);
+   if(me&&t&&t!==host&&isOn(s,t)){
+    leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,t.name+' is exiled until '+me.name+' leaves the battlefield.');
+    if(host&&isOn(s,host)){becomeCopyOf(s,host,t);host.b23CopyOf={id:me.id,entry:me.entrySerial};}
+   }
+   apply(s,p,source,rest,target);return true;
+  }
+  if(e.t==='b23PrepareAll'){
+   for(const c of s.players[p].field)if(isCreature(c)&&support(c).prepare&&!c.prepared){c.prepared=true;log(s,c.name+' becomes prepared.');}
+   apply(s,p,source,rest,target);return true;
+  }
+  if(e.t==='b23GraveCopy'){const id=[].concat(target)[e.slot||0];apply(s,p,source,[...(id?[{t:'exileCastCopies'}]:[]),...rest],id||null);return true;}
+  if(e.t==='b23LinkEvidence'){
+   const x=s.players[p],me=onField(s,source.id);
+   if(me)for(const id of x.b23LastEvidence||[]){const c=x.exile.find(k=>k.id===id);if(c)c.exiledWithLink=me.id+'@'+me.entrySerial;}
+   delete x.b23LastEvidence;return false;
+  }
+  if(e.t==='b23CastLinked')return bot23CastLinked(s,p,source,rest,target);
+  if(e.t==='b23CopySpell'){
+   const t=onField(s,[].concat(target)[e.slot||0]);
+   if(t&&isOn(s,t)&&e.view)becomeCopyOf(s,t,e.view,true);
+   apply(s,p,source,rest,target);return true;
+  }
+  return false;
+ }
+ // (bot 23) Codie, Ravenous Codex: a prepared spell (the copy cast from a prepared creature) is copied.
+ function bot23CastCopy(s,p,x,c,original){
+  if(!c.isPrepCopy)return;
+  for(const {f} of hooksOf(x,'b23PreparedCopy'))queueRulesTrigger(s,p,f,{text:'Copy the prepared spell.',effects:[{t:'copySpell',spell:clone(original)}]});
+ }
+ // (bot 23) Kylox's Voltstrider: cast (paying its cost) an instant or sorcery card exiled with it; it goes to the library bottom, not the graveyard.
+ function bot23CastLinked(s,p,source,rest,target){
+  const x=s.players[p],me=onField(s,source.id);if(!me)return false;
+  const link=me.id+'@'+me.entrySerial,pool=x.exile.filter(c=>c.exiledWithLink===link&&/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0]));
+  if(!pool.length)return false;
+  if(s.mode==='bot'&&p===1){const best=pool.slice().sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];bot23OfferLinked(s,p,source,best,rest,target);return true;}
+  const choices=[...pool.map(c=>({id:c.id,label:'Cast '+c.name,card:c})),{id:'decline',label:'Cast nothing'}];
+  s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Cast an instant or sorcery card exiled with it',ids:choices.map(c=>c.id),choices,
+   choice:{t:'b23LinkedPick'},source:{id:source.id,name:source.name},rest,target};
+  return true;
+ }
+ function bot23OfferLinked(s,p,source,card,rest,target){
+  card.b23BottomInstead=true;
+  revealCast(s,p,source,{kind:'exiled spell',card:card.id,zone:'exile',costOverride:costOf(card)||'{0}'},rest,target);
+ }
+ function bot23Choice(s,p,L,id){
+  if(L.choice.t==='b23LinkedPick'){
+   if(!L.ids.includes(id))throw Error('Choose one option.');
+   const card=id!=='decline'&&s.players[p].exile.find(c=>c.id===id);
+   if(card){bot23OfferLinked(s,p,L.source,card,L.rest||[],L.target);return true;}
+   if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return true;
+  }
+  return false;
+ }
+ // (bot 23) Secret Invasion: when the Aura leaves, the creature it made a copy stops being one.
+ function bot23ReleaseCopy(s,source){
+  for(const x of s.players)for(const c of x.field)if(c.b23CopyOf?.id===source.id&&c.b23CopyOf.entry===source.entrySerial){delete c.b23CopyOf;const was=c.name;restoreClone(c);log(s,was+' is '+c.name+' again.');}
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -10499,6 +10627,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const grave=[];
   for(const c of cards){
    delete c.cipherHost;delete c.copyExileOccurrence;delete c.linkedExile;delete c.blinkExile;delete c.craftMark;delete c.airbent;delete c.exilePermission;delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;delete c.flashbackFreeTurn;delete c.harmonizeTurn;delete c.colorChanges;
+   if(c.b23BottomInstead){delete c.b23BottomInstead;x.library.push(c);log(s,c.name+' is put on the bottom of its owner’s library.');continue;}// (bot 23) Kylox's Voltstrider
    if(support(c).shuffleInstead)shuffleInstead(s,x,c);
    else if(x.graveExileTurn===s.turn||graveReplaced(rules,c,owner)){x.exile.push(c);log(s,c.name+' is exiled.');}
    else{
@@ -11562,6 +11691,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return Array.isArray(ids)&&new Set(ids).size===ids.length&&ids.every(id=>evidenceCards(s,p,c).some(card=>card.id===id))&&evidenceValue(s,p,ids)>=n;
  }
  function exileEvidence(s,p,ids){
+  s.players[p].b23LastEvidence=ids.slice();// (bot 23) Kylox's Voltstrider
   const x=s.players[p],selected=new Set(ids);
   x.exile.push(...removeFromGraveyard(s,x,x.graveyard.filter(c=>selected.has(c.id))));
   log(s,(p?who(s,p)+' collects ':'You collect ')+'evidence by exiling '+ids.length+' card'+(ids.length===1?'.':'s.'));
@@ -12967,6 +13097,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   {const cav=pay.map(id=>x.field.find(f=>f.id===id)).find(f=>f&&/cavern/.test(support(f).spendOnly||'')&&spendOk(f,c));if(cav){c.tempKw=[...(c.tempKw||[]),'uncounterable'];log(s,c.name+' can’t be countered ('+cav.name+').');}}
   bot21OnCast(s,p,x,c,pay,types);// (bot 21) Barracks of the Thousand, Tecutlan
   bot21WanderCast(s,p);// (bot 21) Sandswirl Wanderglyph
+  bot23OnCast(s,p,x,c,pay);// (bot 23) Bat Colony
   if(fromTop){x.library.shift();if(fromTop.once)fromTop.source.topUses={...(fromTop.source.topUses||{}),[fromTop.i]:s.turn};}
   if(beheld)beholdDragon(s,p,beheld);
   if(freeSource&&x.field.includes(freeSource)&&support(freeSource).freeCastGrant?.once)freeSource.freeCastUsedTurn=s.turn;
@@ -13087,6 +13218,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(original&&prof.isAdventure&&!prof.isOmen)for(const f of x.field)if(support(f).copyAdventureSpells)queueRulesTrigger(s,p,f,{text:'Copy the Adventure spell.',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original)for(const f of x.field)if(support(f).copyWhileAttacking&&(s.attackers||[]).includes(f.id))queueRulesTrigger(s,p,f,{text:'Copy the spell (attacking).',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original&&prof.b17CastCopy)queueRulesTrigger(s,p,c,{text:'Copy this spell.',effects:[{t:'copySpell',spell:clone(original)}]});// (bot 17) Combadge
+  if(original)bot23CastCopy(s,p,x,c,original);// (bot 23) Codie, Ravenous Codex
   if(original&&prof.creatureCopy&&x.field.some(isCreature))queueRulesTrigger(s,p,c,{text:'Copy this spell (you control a creature).',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original&&prof.copyXTimes&&original.x>0)queueRulesTrigger(s,p,c,{text:'Copy this spell X times.',effects:[{t:'copySpell',spell:clone(original),count:original.x}]});
   if(original&&prof.secondSpellCopy&&x.castHistory?.turn===s.turn&&x.castHistory.cards.some(k=>k.id!==c.id))queueRulesTrigger(s,p,c,{text:'Copy this spell (you cast another spell this turn).',effects:[{t:'copySpell',spell:clone(original)}]});
@@ -14299,6 +14431,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    sacrificeGroup(s,p,[id]);apply(s,p,L.source,[{t:'b19SacMoreMana',n:L.choice.n+1,per:L.choice.per},...L.rest],L.target);return;
   }
   if(String(L.choice.t||'').startsWith('b21')&&bot21Choice(s,p,L,id))return;// (bot 21)
+  if(String(L.choice.t||'').startsWith('b23')&&bot23Choice(s,p,L,id))return;// (bot 23)
   if(L.choice.t==='applyChoice'){apply(s,p,L.source,[...(L.choice.options[id]||[]),...(L.rest||[])],L.target);return;}// Mutinous Massacre (2026-12-24)
   // Fireglass Mentor (2026-12-24).
   if(L.choice.t==='cloakFromHand'){const x=s.players[p],c=x.hand.find(c=>c.id===id);
@@ -16200,6 +16333,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      else{grantExilePlay(s,p,card,{duration:'turn',freeMana:true},src);delete card.hiddenAway;log(s,(p?who(s,p)+' may':'You may')+' play '+card.name+' without paying its mana cost this turn.');}}
     src.hidden=[];continue;}
    if(e.t?.startsWith('b21')||e.b21AtkPower){if(bot21Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 21)
+   if(e.t?.startsWith('b23')){if(bot23Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 23)
    if(e.t==='topSelection'){if(startTopSelection(s,p,e,source,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='revealDraw'){
     const x=s.players[p],card=x.library.shift();if(card){x.hand.push(card);loseLife(s,x,Number(card.cmc||0));log(s,(p?who(s,p)+' reveals ':'You reveal ')+card.name+' and put it into hand.');}
@@ -18377,6 +18511,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   log(s,c.name+' returns to the battlefield.');entered(s,p,c);
  }
  function releaseHeld(s,source){
+  bot23ReleaseCopy(s,source);// (bot 23) Secret Invasion
   for(const x of s.players)for(const tok of x.field.filter(c=>c.leashedTo?.id===source.id&&c.leashedTo.entry===source.entrySerial)){log(s,tok.name+' is exiled.');leaveField(s,tok,'exile');}
   for(const x of s.players)for(const card of x.exile.filter(card=>card.heldInHandBy===source.id)){
    delete card.heldInHandBy;x.exile.splice(x.exile.indexOf(card),1);(s.players[card.owner]||x).hand.push(card);log(s,card.name+' returns to its owner’s hand.');
