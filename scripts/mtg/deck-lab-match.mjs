@@ -2755,6 +2755,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Expensive Taste, Outrageous Robbery (2026-12-24): exiled face down from an opponent's library, playable while exiled.
   {const et=/^(?:Exile the top (two|three|999999) cards of target opponent['’]s library|Target opponent exiles the top (two|three|999999) cards of their library) face down\. You may look at and play those cards for as long as they remain exiled\.( If you cast a spell this way, you may spend mana as though it were mana of any type to cast it\.)?$/i.exec(text);
    if(et){const w=et[1]||et[2],n=w==='999999'?XMARK:num(w);return {target:'opponent',effects:[{t:'borrowTop',scope:'target opponent',n,duration:'indefinite',spellOnly:false,...(et[3]?{anyMana:true}:{})}]};}}
+  // Spells lane batch 13 (2026-12-25): Expose the Culprit, Deadly Complication, New Way Forward.
+  if(/^Turn target face-down creature face up\.?$/i.test(text))return {target:'creature-facedown',effects:[{t:'exposeFaceUp'}]};
+  // Approximation: every face-up creature you control with disguise is exiled and cloaked.
+  if(/^Exile any number of face-up creatures you control with disguise in a face-down pile, shuffle that pile, then cloak them\.?$/i.test(text))
+   return {target:null,effects:[{t:'recloakDisguise'}]};
+  if(/^Put a \+1\/\+1 counter on target suspected creature you control\. You may have it become no longer suspected\.?$/i.test(text))
+   return {target:'creature-own-suspected',effects:[{t:'counters',n:1},{t:'maybeUnsuspect'}]};
+  // Approximation: the chosen source is the first source an opponent controls that would deal damage to you this turn.
+  if(/^The next time a source of your choice would deal damage to you this turn, prevent that damage\. When damage is prevented this way, CARDNAME deals that much damage to that source['’]s controller and you draw that many cards\.?$/i.test(text))
+   return {target:null,effects:[{t:'newWayShield'}]};
   // Spells lane batch 12 (2026-12-25): Soul Immolation, Urgent Necropsy, Inside Information, Supper for Spiders.
   if(/^CARDNAME deals (?:X|999999) damage to each opponent and each creature they control\.?$/i.test(text))
    return {target:null,effects:[{t:'damage',n:XMARK,who:'opponents'},{t:'damage',n:XMARK,who:'their-creatures'}]};
@@ -6683,6 +6693,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Double'&&(p.hooks?.some(h=>h.on==='opponentDamage'&&h.multiply===2)||extraEffects.some(e=>e.doubled||e.t==='counterThenDouble'||e.t==='doubleCreatureCounters')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
     k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
     k==='Power-up'&&p.abilities?.some(a=>a.powerUp)||
+    k==='Cloak'&&p.modes?.some(m=>m.effects?.some(e=>e.t==='recloakDisguise'))||// Expose the Culprit (2026-12-25)
     k==='Station'&&p.station||k==='Renew'&&p.abilities?.some(a=>a.exileSelf)||k==='Start your engines!'&&p.startEngines||k==='Max speed'&&p.speedProfile||
     k==='Face a dilemma'&&(p.dilemmaGrave||p.hooks?.some(h=>h.on==='dilemma')||p.conditional?.some(r=>r.cond.kind==='dilemma'))||k==='Hexproof from'&&p.kw?.some(kw=>kw.startsWith('hexproof:')||kw==='hexproof-instants')||k==='Exhaust'&&p.abilities?.some(a=>a.exhaust)||
     k==='Awaken'&&p.awaken||k==='Fuse'&&p.fuse||k==='Paradigm'&&p.paradigm||k==='Cipher'&&p.cipher||k==='Storied'&&p.storied||k==='Beam me up'&&p.beam||k==='Web-slinging'&&p.flexPay?.web||k==='Sensational Save'&&p.webArrival||k==='Impending'&&p.impending||
@@ -11432,6 +11443,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='exile-warp')return s.players.flatMap(x=>x.exile.filter(card=>!card.faceDown&&support(card).warp).map(card=>card.id));
   // Red Hulk (2026-12-24): "any other target" is any target but the source.
   if(kind==='any-other')return targetsOfKind(s,p,c,'any').filter(id=>id!==(c.source||c.id));
+  if(kind==='creature-facedown')return targetsOfKind(s,p,c,'creature').filter(id=>onField(s,id)?.faceDown);// Expose the Culprit (2026-12-25)
+  if(kind==='creature-own-suspected')return targetsOfKind(s,p,c,'creature-own').filter(id=>onField(s,id)?.suspected);// Deadly Complication (2026-12-25)
   if(kind.startsWith('creature-own-except:'))return targetsOfKind(s,p,c,'creature-own').filter(id=>id!==kind.slice(20));
   if(kind==='own-attacking-alone')return s.attackers.length===1?targetsOfKind(s,p,c,'creature-own').filter(id=>s.attackers.includes(id)):[];
   if(kind==='saddle-rider'){
@@ -12228,6 +12241,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(defended>=0)n*=2**playerAuraRules(s,defended,'doubleDamage').length;
   const unpreventable=noPrevent(s)||combat&&s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable));
   if(unpreventable){noteDamage(s,to,n,source,controller,combat);return n;}
+  if(defended>=0&&to.newWayShield?.turn===s.turn&&dealer>=0&&dealer!==defended){const w=to.newWayShield;delete to.newWayShield;// New Way Forward (2026-12-25)
+   log(s,'The damage is prevented ('+w.source.name+').');queueRulesTrigger(s,defended,w.source,{text:w.source.name+' deals '+n+' damage to '+who(s,dealer)+' and '+(defended?who(s,defended)+' draws ':'you draw ')+n+' card'+(n>1?'s':'')+'.',effects:[{t:'newWayPunish',seat:dealer,n}]});return 0;}
   const player=s.players[recipient],creatureTarget=defended<0&&isCreature(to);
   if(defended>=0&&dealer>=0&&dealer!==defended&&hooksOf(player,'playerProtection').some(({h})=>h.fromOpponents))return 0;
   // The Mindskinner (2026-12-23): prevent it; each opponent mills that many.
@@ -14865,6 +14880,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
+   // Spells lane batch 13 (2026-12-25).
+   if(e.t==='exposeFaceUp'){if(!t||!isOn(s,t)||!t.faceDown)continue;turnFaceUp(s,tctl,t.id,null,true);check(s);continue;}
+   if(e.t==='recloakDisguise'){const x=s.players[p],cs=x.field.filter(c=>isCreature(c)&&!c.faceDown&&(support(c).conceal?.kind==='disguise'||has(c,'disguise')));if(!cs.length)continue;
+    for(const c of cs){leaveField(s,c,'exile');const z=s.players[c.owner??p].exile,k=z.indexOf(c);if(k<0)continue;z.splice(k,1);makeFaceDown(c,'cloak');c.sick=true;c.tapped=false;x.field.push(c);}
+    log(s,(p?who(s,p)+' cloaks ':'You cloak ')+cs.length+' card'+(cs.length>1?'s':'')+'.');enterGroup(s,p,x.field.filter(c=>cs.includes(c)));check(s);continue;}
+   if(e.t==='maybeUnsuspect'){if(!t||!isOn(s,t)||!t.suspected)continue;
+    const options={unsuspect:[{t:'unsuspectId',id:t.id}],keep:[]};
+    if(s.mode==='bot'&&p===1||p!==0){if(!isCreature(t)||tg(t)>1)continue;apply(s,p,source,[...options.unsuspect,...list.slice(i+1)],allTargets);return;}
+    const choices=[{id:'unsuspect',label:t.name+' is no longer suspected'},{id:'keep',label:'Keep it suspected'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='unsuspectId'){const c=onField(s,e.id);if(c?.suspected){c.suspected=false;log(s,c.name+' is no longer suspected.');}continue;}
+   if(e.t==='newWayShield'){s.players[p].newWayShield={turn:s.turn,source:{id:source.id,name:source.name}};log(s,(p?who(s,p)+' is':'You are')+' shielded from the next damage from a source this turn.');continue;}
+   if(e.t==='newWayPunish'){if(s.players[e.seat]&&!s.players[e.seat].eliminated)damagePlayer(s,e.seat,e.n,source,p);for(let k=0;k<e.n;k++)draw(s,p);continue;}
    // Spells lane batch 12 (2026-12-25).
    if(e.t==='insideInformation'){if(tp===null)continue;const y=s.players[tp],n=Math.max(0,Number(source.xPaid||0)),cards=y.library.splice(0,n);if(!cards.length)continue;
     y.exile.push(...cards);for(const c of cards)grantExilePlay(s,p,c,{duration:'turn',freeMana:true,lifeCost:true},source);
