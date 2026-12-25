@@ -64,7 +64,7 @@ import { storeOrganization, productFacts, productCondition, productHeading, rend
 // the Worker -- reused here instead of duplicating checklist-parsing logic.
 import { buildChecklistIndex, parseChecklistText, sha1Hex, slugify } from './scripts/topps-checklist-parser.js';
 import { planBundleStockLinks } from './scripts/foc-bundle-stock.mjs';
-import { handleFocRequest, syncFocStripeEvent, shippingSettings, runScheduledStockHealth, withRatioWord, parseMyEbaySellingActive, ebayItemFromGetItem, uniqueCoverLabels, coverLabelFromTitle, pullListNeeds, coverMarketQuery, summarizeCoverMarket, coverMarketListings, priceWatchFlag, focDigestEmail, isPullListCover, ebayQtyOffDashboard } from './scripts/foc-preorders.mjs';
+import { handleFocRequest, syncFocStripeEvent, shippingSettings, priceWatchSuggest, runScheduledStockHealth, withRatioWord, parseMyEbaySellingActive, ebayItemFromGetItem, uniqueCoverLabels, coverLabelFromTitle, pullListNeeds, coverMarketQuery, summarizeCoverMarket, coverMarketListings, priceWatchFlag, focDigestEmail, isPullListCover, ebayQtyOffDashboard } from './scripts/foc-preorders.mjs';
 import { handleOrdersBoard, handleOrderMarkShipped } from './scripts/orders-board.mjs';
 import { handleWhatnotWebhook, handleWhatnotStatus, whatnotStoreId } from './scripts/whatnot-api.mjs';
 import { syncWhatnotShowEvents } from './scripts/whatnot-show-events.mjs';
@@ -21231,9 +21231,13 @@ async function focLogActivity(env, storeId, lines) {
 // whole set is re-checked every few days without a burst of searches.
 const FOC_PRICE_WATCH_KV = storeId => 'foc-price-watch:' + storeId;
 const FOC_PRICE_WATCH_PER_RUN = 12;
+const FOC_PRICE_WATCH_VERSION = 2;
 async function loadFocPriceWatch(env, storeId) {
-  try { const v = await env.LBA_KV?.get(FOC_PRICE_WATCH_KV(storeId), 'json'); if (v && v.items) return v; } catch (_) {}
-  return { at: '', live: 0, items: {} };
+  // v2 (2026-12-25): covers now match on their kind (blind bag, blank sketch,
+  // virgin, foil) and letter; flags from the older matching are dropped and
+  // re-checked rather than shown.
+  try { const v = await env.LBA_KV?.get(FOC_PRICE_WATCH_KV(storeId), 'json'); if (v && v.items) return v.v === FOC_PRICE_WATCH_VERSION ? v : { at: v.at || '', live: v.live || 0, v: FOC_PRICE_WATCH_VERSION, items: {} }; } catch (_) {}
+  return { at: '', live: 0, v: FOC_PRICE_WATCH_VERSION, items: {} };
 }
 async function runFocPriceWatchForStore(env, storeId, rows, { limit = FOC_PRICE_WATCH_PER_RUN, now = new Date().toISOString() } = {}) {
   const report = await loadFocPriceWatch(env, storeId);
@@ -21256,13 +21260,14 @@ async function runFocPriceWatchForStore(env, storeId, rows, { limit = FOC_PRICE_
     if (!sku || !fam) continue;
     const label = String(sku.variant_label || '');
     const query = coverMarketQuery({ series: fam.series_name || String(fam.title || '').replace(/#.*$/, '').trim(), issue: fam.issue_number || (String(fam.title || '').match(/#\s*(\d+)/) || [])[1] || '',
-      artist: sku.cover_artist || '', ratio: sku.is_incentive ? Number(sku.ratio_threshold || 0) : 0, virgin: /virgin/i.test(label), foil: false, variant: !sku.is_incentive && !isPullListCover(sku) });
+      artist: sku.cover_artist || '', ratio: sku.is_incentive ? Number(sku.ratio_threshold || 0) : 0, virgin: /virgin/i.test(label), foil: false, variant: !sku.is_incentive && !isPullListCover(sku),
+      label: label + ' ' + String(d.name || '') });
     const res = await fetchEbayActiveListings(env, query.q, { limit: 50 }).catch(e => ({ listings: [], warning: e.message }));
     if (res.warning && !(res.listings || []).length) continue;
     const listings = await coverMarketListings(query, res.listings || [], { ebayActiveListings: fetchEbayActiveListings, ebayItemGroup: fetchEbayItemGroup }, env, groupCaches);
     const sum = summarizeCoverMarket(query, listings, [], ownIds);
     const ours = Number(d.salePrice || d.market || 0), f = priceWatchFlag(ours, { median: sum.active.median, count: sum.active.count });
-    report.items[row.id] = { rowId: row.id, skuId: d.focSkuId, name: String(d.name || '').replace(/\s*-\s*PRESALE\s*$/i, '').slice(0, 160), ours, median: sum.active.median, low: sum.active.low, count: sum.active.count,
+    report.items[row.id] = { rowId: row.id, skuId: d.focSkuId, name: String(d.name || '').replace(/\s*-\s*PRESALE\s*$/i, '').slice(0, 160), ours, high: sum.active.high, suggest: f.flag ? priceWatchSuggest(sum.active.median) : null, median: sum.active.median, low: sum.active.low, count: sum.active.count,
       flag: f.flag, ratio: f.ratio, listingId: String(d.ebayListingId || ''), query: query.q, checkedAt: now };
     checked++;
   }
