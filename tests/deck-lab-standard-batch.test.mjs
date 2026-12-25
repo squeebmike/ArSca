@@ -7843,4 +7843,32 @@ assert.ok(x.field.some(c=>/Officer/.test(c.name)));assert.equal(x.hand.length,1)
  auto(sp);E.cast(s,0,sp.id);both(s);
  assert.ok(x.field.includes(foe));assert.ok(!E.isCreature(foe));assert.equal(foe.type_line,'Artifact — Food');assert.ok(y.graveyard.includes(kept));
 }
+// Spells lane batch 13 (2026-12-25): face-down and suspected targets, source prevention.
+// Turn a face-down creature face up; cloak face-up disguise creatures (Expose the Culprit).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,{...forest,id:undefined});
+ const spy=put(s,0,{...creature('Spy','{4}{U}',4,4,'Disguise {2}{U}','Creature — Human Rogue'),keywords:['Disguise']},'hand');E.cast(s,0,spy.id,null,null,{faceDown:true});both(s);assert.ok(spy.faceDown);
+ const text="Choose one or both —\n• Turn target face-down creature face up.\n• Exile any number of face-up creatures you control with disguise in a face-down pile, shuffle that pile, then cloak them. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)";
+ const ex=put(s,0,{name:'Expose the Culprit',type_line:'Instant',mana_cost:'{0}',keywords:['Cloak'],oracle_text:text},'hand');
+ auto(ex);E.cast(s,0,ex.id,spy.id,null,{mode:[0]});both(s);assert.ok(!spy.faceDown);assert.equal(spy.name,'Spy');
+ const ex2=put(s,0,{name:'Expose the Culprit',type_line:'Instant',mana_cost:'{0}',keywords:['Cloak'],oracle_text:text},'hand');
+ E.cast(s,0,ex2.id,null,null,{mode:[1]});both(s);assert.ok(x.field.includes(spy));assert.ok(spy.faceDown);assert.equal(E.pw(spy),2);
+}
+// Destroy a creature and grow a suspected creature you control, which may stop being suspected (Deadly Complication).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const sus=put(s,0,creature('Suspect','{2}',2,2),'field',{suspected:true});const foe=put(s,1,creature('Foe','{2}',2,2));
+ const dc=put(s,0,{name:'Deadly Complication',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Choose one or both —\n• Destroy target creature.\n• Put a +1/+1 counter on target suspected creature you control. You may have it become no longer suspected."},'hand');
+ auto(dc);const plain=put(s,0,creature('Plain','{2}',2,2));assert.throws(()=>E.cast(s,0,dc.id,[foe.id,plain.id],null,{mode:[0,1]}));
+ E.cast(s,0,dc.id,[foe.id,sus.id],null,{mode:[0,1]});both(s);
+ assert.ok(!y.field.includes(foe));assert.equal(sus.counters['+1/+1'],1);assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['unsuspect']);assert.ok(!sus.suspected);
+}
+// Prevent the next damage from a source; its controller takes that much and you draw that many (New Way Forward).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const nw=put(s,0,{name:'New Way Forward',type_line:'Instant',mana_cost:'{0}',oracle_text:"The next time a source of your choice would deal damage to you this turn, prevent that damage. When damage is prevented this way, New Way Forward deals that much damage to that source's controller and you draw that many cards."},'hand');
+ auto(nw);E.cast(s,0,nw.id);both(s);
+ const bolt=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Shock deals 2 damage to any target.'},'hand');auto(bolt);
+ const life=x.life,them=y.life,hand=x.hand.length;s.priority=1;E.cast(s,1,bolt.id,'player0');for(let k=0;k<8&&s.stack.length;k++)both(s);
+ assert.equal(x.life,life);assert.equal(y.life,them-2);assert.equal(x.hand.length,hand+2);
+}
 console.log('deck-lab standard batch ok');
