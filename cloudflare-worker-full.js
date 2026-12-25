@@ -1,9 +1,10 @@
+import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
 import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages } from './scripts/storefront-help.mjs';
 import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
 import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
 import { comicDisplayName } from './scripts/comic-display-name.mjs';
 import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
-import { packageFor } from './scripts/shipping-package.mjs';
+import { packageFor, cartShippingPackage, shippingParcelFromPackage, shippingTemplateFits } from './scripts/shipping-package.mjs';
 import { extraComicAspects } from './scripts/ebay-comic-aspects.mjs';
 import { newArrivalsEmail } from './scripts/new-arrivals-email.mjs';
 import { focWeekEmail, focWeekPicks, upcomingFocCycles, isFocWeekEmailHour } from './scripts/foc-week-email.mjs';
@@ -658,10 +659,12 @@ async function insertSaleLines(env, saleLines) {
 }
 
 async function loadCartForShipping(env, storeId, requestedItemsRaw) {
+  if(Array.isArray(requestedItemsRaw)&&requestedItemsRaw.length>20)return {error:json({ok:false,error:'Please check out with up to 20 different items at a time.'},400)};
   const requestedItems = Array.isArray(requestedItemsRaw) ? requestedItemsRaw.slice(0, 20) : [];
   if (!requestedItems.length) return { error: json({ ok:false, error:'Your cart is empty' }, 400) };
   const cleanUrlLoose = v => { const s = String(v == null ? '' : v).trim().slice(0, 1000); return /^https?:\/\//i.test(s) || /^data:image\//i.test(s) ? s : ''; };
   const requestedIds = requestedItems.map(req => String(req.itemId || '').trim());
+  if(new Set(requestedIds).size!==requestedIds.length||requestedItems.some(req=>!Number.isInteger(Number(req.quantity??1))||Number(req.quantity??1)<1||Number(req.quantity??1)>10))return {error:json({ok:false,error:'Invalid item quantity in cart'},400)};
   if (requestedIds.some(id => !/^[0-9a-f-]{36}$/i.test(id))) return { error: json({ ok:false, error:'Invalid item in cart' }, 400) };
   const { data:fetchedRows } = await supabaseAdminFetch(env, `inventory_items?id=in.(${requestedIds.map(id => encodeURIComponent(id)).join(',')})&store_id=eq.${encodeURIComponent(storeId)}&select=id,data,status`);
   const rowById = new Map((fetchedRows || []).map(row => [row.id, row]));
@@ -673,6 +676,8 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
   // Each item's weight comes from its package (an ETB weighs what an ETB
   // weighs; a weight typed on the item wins).
   let totalWeightOz = 0;
+  const shippingLines = [];
+  let shippingError = "";
   for (const req of requestedItems) {
     const itemId = String(req.itemId || '').trim();
     const qty = Math.max(1, Math.min(10, Number(req.quantity || 1)));
@@ -699,22 +704,25 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
     if (unitPrice <= 0) return { error: json({ ok:false, error:`"${d.name || 'An item'}" doesn't have a price set yet` }, 409) };
     // What it ships in (scripts/shipping-package.mjs, the same chart Whatnot
     // uses): only raw singles can share an envelope.
+    if(!(Number(d.shipWeightOz)>0)&&!shippingWeightProposal(d,unitPrice))shippingError=`Shipping for "${d.name||'this item'}" needs a packed-weight check. Contact the shop for a shipping quote or choose pickup.`;
     const pkg = packageFor(d, unitPrice);
     if (!['pwe', 'bubble'].includes(pkg.kind)) allRawSingles = false;
     totalQuantity += qty;
     subtotalCents += Math.round(unitPrice * 100) * qty;
     totalWeightOz += pkg.contentsOz * qty;
+    shippingLines.push({package:pkg,quantity:qty});
     lineItems.push({ itemId, quantity: qty, unitPrice, costBasis:inventoryCostBasisFromData(d), title: d.name || d.title || 'Item', category: d.category || d.type || 'Other', condition: d.condition || d.grade || '', imageUrl: cleanUrlLoose(d.image || d.img || d.imageUrl || d.image_url || d.photo) });
   }
   if (subtotalCents < 50) return { error: json({ ok:false, error:'Order subtotal is too small to check out' }, 400) };
-  return { lineItems, subtotalCents, totalQuantity, allRawSingles, totalWeightOz };
+  return { lineItems, subtotalCents, totalQuantity, allRawSingles, totalWeightOz, shippingPackage:cartShippingPackage(shippingLines), shippingError };
 }
 
 // Picks a padded envelope for a small, all-raw-singles order and a small box
 // otherwise, sized up slightly as quantity grows -- mirrors the shape of the
 // old flat-rate rule, but the resulting parcel now feeds a real carrier
 // quote instead of choosing a flat $3/$7 fee directly.
-function buildShippingParcel(totalQuantity, allRawSingles, totalWeightOz) {
+function buildShippingParcel(totalQuantity, allRawSingles, totalWeightOz, packagePlan = null) {
+  if(packagePlan)return shippingParcelFromPackage(packagePlan);
   const weightOz = totalWeightOz + 2; // + packaging materials
   const useEnvelope = allRawSingles && totalQuantity <= 3 && weightOz <= 6;
   return useEnvelope
@@ -779,9 +787,10 @@ async function loadShippoSavedOrigin(token) {
   }
 }
 
-function shippoTemplateParcel(template, totalQuantity, totalWeightOz) {
+function shippoTemplateParcel(template, totalQuantity, totalWeightOz, packagePlan = null) {
+  if(packagePlan&&!shippingTemplateFits(template,packagePlan))return null;
   const dimensions = template?.template || template || {};
-  const weightOz = totalWeightOz + 2;
+  const weightOz = packagePlan?.weightOz ?? totalWeightOz + 2;
   if (!dimensions.length || !dimensions.width || !dimensions.height || !dimensions.distance_unit) return null;
   // A bubble mailer is only a safe automatic choice for a small/light order.
   // Larger orders retain the conservative generated box below.
@@ -791,12 +800,12 @@ function shippoTemplateParcel(template, totalQuantity, totalWeightOz) {
     width: String(dimensions.width),
     height: String(dimensions.height),
     distance_unit: String(dimensions.distance_unit),
-    weight: (weightOz / 16).toFixed(2),
+    weight: packagePlan ? shippingParcelFromPackage(packagePlan).weight : (weightOz / 16).toFixed(2),
     mass_unit: 'lb',
   };
 }
 
-async function loadShippoSavedParcel(token, totalQuantity, totalWeightOz) {
+async function loadShippoSavedParcel(token, totalQuantity, totalWeightOz, packagePlan = null) {
   try {
     const res = await fetch(SHIPPO_API_BASE + '/user-parcel-templates', {
       headers: { 'Authorization': `ShippoToken ${token}`, 'SHIPPO-API-VERSION': '2018-02-08' },
@@ -809,7 +818,7 @@ async function loadShippoSavedParcel(token, totalQuantity, totalWeightOz) {
       const bMailer = /bubble|mailer|envelope/i.test(String(b?.name || '')) ? 1 : 0;
       return bMailer - aMailer || String(b?.object_updated || '').localeCompare(String(a?.object_updated || ''));
     });
-    return shippoTemplateParcel(rows[0], totalQuantity, totalWeightOz);
+    return rows.map(row=>shippoTemplateParcel(row,totalQuantity,totalWeightOz,packagePlan)).find(Boolean)||null;
   } catch (e) {
     return null;
   }
@@ -819,15 +828,15 @@ async function loadShippoSavedParcel(token, totalQuantity, totalWeightOz) {
 // one. Shipping fails closed when Shippo or the ship-from address is not
 // configured: pickup remains available, but checkout must never invent or
 // silently substitute a legacy flat shipping charge.
-async function computeRealShippingFeeCents(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz) {
+async function computeRealShippingFeeCents(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz, packagePlan = null) {
   const token = env.SHIPPO_API_TOKEN;
   if (!token) return { error:'Shipping is not configured yet. Please choose pickup or contact the store.', status:503 };
   const { data: settingsRows } = await supabaseAdminFetch(env, `store_settings?store_id=eq.${encodeURIComponent(storeId)}&select=receipt_settings&limit=1`);
   const configuredOrigin = settingsRows?.[0]?.receipt_settings?.shippingOrigin;
   const origin = completeShippoOrigin(configuredOrigin) ? configuredOrigin : await loadShippoSavedOrigin(token);
   if (!completeShippoOrigin(origin)) return { error:'No ship-from address is available. Save one in the Mana Pocket dashboard or Shippo Address Book, then try again.', status:503 };
-  const parcel = await loadShippoSavedParcel(token, totalQuantity, totalWeightOz)
-    || buildShippingParcel(totalQuantity, allRawSingles, totalWeightOz);
+  const parcel = await loadShippoSavedParcel(token, totalQuantity, totalWeightOz, packagePlan)
+    || buildShippingParcel(totalQuantity, allRawSingles, totalWeightOz, packagePlan);
   try {
     const res = await fetch(SHIPPO_API_BASE + '/shipments/', {
       method: 'POST',
@@ -8616,8 +8625,9 @@ async function routeRequest(request, env, ctx) {
         subtotalCents = offerCents;
       }
 
+      if(method==='shipping'&&cart.shippingError)return json({ok:false,error:cart.shippingError},409);
       // Shipping is only charged when the carrier returns a current quote.
-      const shippingQuote = method !== 'shipping' ? { cents: 0, real: false } : await computeRealShippingFeeCents(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz);
+      const shippingQuote = method !== 'shipping' ? { cents: 0, real: false } : await computeRealShippingFeeCents(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz, cart.shippingPackage);
       if (shippingQuote.error) return json({ ok:false, error:shippingQuote.error }, shippingQuote.status || 503);
       const shippingFeeCents = shippingQuote.cents;
       const totalCents = subtotalCents + shippingFeeCents;
@@ -8850,7 +8860,8 @@ async function routeRequest(request, env, ctx) {
 
       const cart = await loadCartForShipping(env, storeId, body.items);
       if (cart.error) return cart.error;
-      const quote = await computeRealShippingFeeCents(env, storeId, shippingAddress, cart.totalQuantity, cart.allRawSingles, cart.totalWeightOz);
+      if(cart.shippingError)return json({ok:false,error:cart.shippingError},409);
+      const quote = await computeRealShippingFeeCents(env, storeId, shippingAddress, cart.totalQuantity, cart.allRawSingles, cart.totalWeightOz, cart.shippingPackage);
       if (quote.error) return json({ ok:false, error:quote.error }, quote.status || 503);
       return json({ ok:true, shippingFeeCents:quote.cents, real:quote.real, carrier:quote.carrier || null, serviceName:quote.serviceName || null, estimatedDays:quote.estimatedDays ?? null });
     }

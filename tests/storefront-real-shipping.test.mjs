@@ -26,7 +26,7 @@ assert.doesNotMatch(feeFnSrc, /300|700|fallback/, 'the real-rate function must n
 assert.match(feeFnSrc, /if \(!token\) return \{ error:'Shipping is not configured yet\./, 'missing SHIPPO_API_TOKEN must make shipping unavailable');
 assert.match(feeFnSrc, /completeShippoOrigin\(configuredOrigin\) \? configuredOrigin : await loadShippoSavedOrigin\(token\)/, 'an incomplete local origin must fall back to the merchant address saved in Shippo');
 assert.match(feeFnSrc, /if \(!completeShippoOrigin\(origin\)\) return \{ error:'No ship-from address is available\./, 'shipping must remain unavailable when neither the dashboard nor Shippo has a complete origin');
-assert.match(feeFnSrc, /await loadShippoSavedParcel\(token, totalQuantity, totalWeightOz\)\s*\|\| buildShippingParcel/, 'a saved Shippo parcel template must be preferred, with the conservative generated parcel as fallback');
+assert.match(feeFnSrc, /await loadShippoSavedParcel\(token, totalQuantity, totalWeightOz, packagePlan\)\s*\|\| buildShippingParcel/, 'a saved Shippo parcel template must be preferred, with the conservative generated parcel as fallback');
 assert.match(feeFnSrc, /} catch \(e\) \{\s*return \{ error:'A live shipping rate could not be retrieved\./, 'Shippo network failures must be caught and returned as a safe unavailable state');
 assert.match(feeFnSrc, /Authorization': `ShippoToken \$\{token\}`/, 'Shippo auth must use the ShippoToken scheme, not Bearer');
 assert.match(feeFnSrc, /rates\.sort\(\(a, b\) => a\.cost - b\.cost\);/, 'rates must be sorted so the cheapest one is charged');
@@ -46,12 +46,12 @@ console.log('Shippo saved-settings fallback contract checks passed');
 // ── Contract: checkout charges the real fee, and the
 // same fee computation is reused for the customer-facing quote route ──
 const checkoutRouteSrc = worker.slice(worker.indexOf("url.pathname === '/public/storefront/checkout'"), worker.indexOf("url.pathname === '/public/storefront/shipping-quote'"));
-assert.match(checkoutRouteSrc, /const shippingQuote = method !== 'shipping' \? \{ cents: 0, real: false \} : await computeRealShippingFeeCents\(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz\);/, 'checkout must call computeRealShippingFeeCents for shipping orders and skip it entirely for pickup');
+assert.match(checkoutRouteSrc, /const shippingQuote = method !== 'shipping' \? \{ cents: 0, real: false \} : await computeRealShippingFeeCents\(env, storeId, shippingAddress, totalQuantity, allRawSingles, totalWeightOz, cart.shippingPackage\);/, 'checkout must call computeRealShippingFeeCents for shipping orders and skip it entirely for pickup');
 assert.match(checkoutRouteSrc, /if \(shippingQuote\.error\) return json\(\{ ok:false, error:shippingQuote\.error \}, shippingQuote\.status \|\| 503\);/, 'checkout must stop before payment when no verified live rate is available');
 
 const quoteRouteSrc = worker.slice(worker.indexOf("url.pathname === '/public/storefront/shipping-quote'"), worker.indexOf("url.pathname === '/public/storefront/record-order'"));
 assert.match(quoteRouteSrc, /request\.method === 'POST'/, 'the quote route must be POST');
-assert.match(quoteRouteSrc, /const quote = await computeRealShippingFeeCents\(env, storeId, shippingAddress, cart\.totalQuantity, cart\.allRawSingles, cart\.totalWeightOz\);/, 'the quote route must call the exact same fee function checkout uses');
+assert.match(quoteRouteSrc, /const quote = await computeRealShippingFeeCents\(env, storeId, shippingAddress, cart\.totalQuantity, cart\.allRawSingles, cart\.totalWeightOz, cart\.shippingPackage\);/, 'the quote route must call the exact same fee function checkout uses');
 assert.match(quoteRouteSrc, /enforceUsageLimit\(env, `storefront-shipquote:\$\{storeId\}:\$\{ip\}`, 30, 3600\)/, 'the public quote route must be rate-limited like other public storefront routes');
 
 console.log('Checkout + quote route wiring contract checks passed');

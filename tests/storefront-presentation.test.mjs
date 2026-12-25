@@ -26,3 +26,8 @@ assert.match(artGalleryBody([],esc,()=>''),/No art is currently listed/);
 const sitemap='<urlset><url><loc>https://www.themanapocket.com/order-confirmation</loc></url><url><loc>https://www.themanapocket.com/shop</loc></url></urlset>';
 assert.doesNotMatch(excludeUtilityPages(sitemap),/order-confirmation/);assert.match(excludeUtilityPages(sitemap),/\/shop/);
 console.log('Presentation aliases, grading honesty, photo identity, policy, real art and utility indexing passed');
+
+assert.match(shippingSummaryHtml({quantity:1}),/We ship tomorrow/);
+assert.doesNotMatch(shippingSummaryHtml({quantity:0}),/We ship tomorrow/);
+assert.doesNotMatch(shippingSummaryHtml({quantity:999,dropship:true}),/We ship tomorrow/);
+assert.doesNotMatch(shippingSummaryHtml({quantity:1,presaleShipsLater:true}),/We ship tomorrow/);

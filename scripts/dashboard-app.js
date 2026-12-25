@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.24-shipping-weights';
+const APP_VERSION = '2026.12.24-cart-shipping';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -18385,6 +18385,8 @@ function inventoryMatchesFlag(i, flag){
   if(flag === 'needs_cover') return qplCategoryKey(i.category)==='comic' && (!inventoryImageUrl(i) || (!i.coverConfirmed && i.coverConfidence!=='confirmed'));
   if(i.status !== 'in_stock') return false; // every other flag was always in-stock-only, same as before
   if(flag === 'no_photo') return !inventoryImageUrl(i);
+  if(flag === 'no_shipping_weight') return !(Number(i.shipWeightOz)>0);
+  if(flag === 'shipping_estimate') return i.shipWeightNeedsReview===true;
   if(flag === 'needs_sticker') return inventoryNeedsSticker(i);
   // Locked price (LOCK on the edit screen, a markdown, or a supplies
   // import): kept exactly, price syncs only move Market. 0 = follows market.
@@ -27614,7 +27616,7 @@ function populateEditShipping(item={}){
  if(!weight||!dims)return;
  weight.value=Number(item.shipWeightOz)>0?String(item.shipWeightOz):'';dims.value=item.shipDims||'';
  weight.dataset.source=item.shipWeightSource||'manual';weight.dataset.profile=item.shipWeightProfile||'';weight.dataset.contents=String(item.shipContentsOz||0);weight.dataset.review=item.shipWeightNeedsReview?'1':'';
- if(status)status.textContent=Number(item.shipWeightOz)>0?(item.shipWeightSource==='package_profile'?'Package preset estimate — verify the packed weight.':item.shipWeightSource==='bcw_catalog'?'BCW published unit weight + 2 oz packing estimate — verify for larger parcels.':'Saved custom shipping weight.'):'No saved weight. Use a package preset or enter the packed weight.';
+ if(status)status.textContent=Number(item.shipWeightOz)>0?(['package_profile','bundle_profile'].includes(item.shipWeightSource)?'Package preset estimate — verify the packed weight.':item.shipWeightSource==='bcw_catalog'?'BCW published unit weight + 2 oz packing estimate — verify for larger parcels.':'Saved custom shipping weight.'):'No saved weight. Use a package preset or enter the packed weight.';
 }
 function markEditShippingManual(){const weight=document.getElementById('edit-ship-weight');if(weight){weight.dataset.source='manual';weight.dataset.profile='';weight.dataset.contents='0';weight.dataset.review='';}const status=document.getElementById('edit-shipping-source');if(status)status.textContent='Custom packed weight — saved when you save this item.';}
 async function fillEditShippingPreset(){

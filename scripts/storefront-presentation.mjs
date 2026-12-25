@@ -42,8 +42,8 @@ export function productTrustHtml(item, esc) {
 }
 
 export function shippingSummaryHtml(item = {}) {
-  const timing = item.presaleShipsLater ? 'Preorder: ships after the book arrives from the distributor.' : item.supplierSku || item.dropship ? 'Ships from our supplier and may arrive separately.' : 'Ships from shop inventory.';
-  return `<div class="mp-product-delivery"><p>${timing}</p><p>U.S. shipping · carrier cost calculated at checkout.</p><a href="/shipping-and-returns">Shipping, pickup & returns →</a></div>`;
+  const timing = item.presaleShipsLater ? 'Preorder: ships after the book arrives from the distributor.' : item.supplierSku || item.dropship ? 'Ships from our supplier and may arrive separately. Supplier dispatch times apply.' : Number(item.quantity)>0 ? 'We ship tomorrow. Applies to paid, in-stock shop items.' : 'Not currently available to ship. Ask us about restocks.';
+  return `<div class="mp-product-delivery"><p>${timing}</p><p>U.S. shipping · review the shipping cost and total before paying. Pickup is arranged with the shop.</p><a href="/shipping-and-returns">Shipping, pickup & returns →</a></div>`;
 }
 
 export const productPresentationStyles = `<style>
