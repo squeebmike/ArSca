@@ -27,6 +27,7 @@ export async function prepareDropship(raw, options) {
     supplierCategoryPaths:list(raw?.category_paths).map(v=>clean(v,300)),
     supplierPriceTiers:list(raw?.price_tiers).filter(t=>Number.isInteger(Number(t?.quantity)) && Number(t.quantity)>0 && amount(t.price)>0).map(t=>({quantity:Number(t.quantity),price:amount(t.price)})),
     supplierSpecifications:specs, supplierPriceBasis:clean(raw?.price_basis,80),
+    ...(Number(raw?.unit_weight_oz)>0&&Number(raw.unit_weight_oz)<=32000?{supplierUnitWeightOz:Number(raw.unit_weight_oz),supplierWeightSourceUrl:url(raw?.product_url),supplierWeightCheckedAt:nowIso}:{}),
     supplierReviewNotes:clean(raw?.review_notes), supplierPackQuantity:amount(raw?.pack_quantity),
     supplierSellingUnit:clean(raw?.selling_unit,200), supplierUpc:clean(raw?.upc,80),
     supplierSyncedAt:nowIso,

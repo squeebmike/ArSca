@@ -7799,6 +7799,75 @@ assert.ok(x.field.some(c=>/Officer/.test(c.name)));assert.equal(x.hand.length,1)
  for(let k=0;k<12&&s.phase!=='attack';k++){if(s.pending?.mode==='effectChoice'&&s.pending.ids.includes('0'))E.lookDone(s,0,['0']);else if(s.pending)E.lookDone(s,0,[s.pending.ids[0]]);else both(s);}
  assert.ok(x.field.includes(h));assert.ok(h.faceDown);assert.equal(E.pw(h),2);
 }
+// Spells lane batch 11 (2026-12-24): multi-card choices.
+// One card of each type is exiled; with four or more, one may be cast free; the rest go to hand (Portent of Calamity).
+{
+ const s=table(),x=s.players[0];x.library=[];const cr=put(s,0,{...creature('Giant','{5}',5,5),cmc:5},'library'),ar=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''},'library'),
+  ins=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Draw a card.'},'library'),ln=put(s,0,{...forest,id:undefined},'library'),ex=put(s,0,{...creature('Extra','{1}',1,1),cmc:1},'library');
+ const pc=put(s,0,{name:'Portent of Calamity',type_line:'Sorcery',mana_cost:'{X}',oracle_text:'Reveal the top X cards of your library. For each card type, you may exile a card of that type from among them. Put the rest into your graveyard. You may cast a spell from among the exiled cards without paying its mana cost if you exiled four or more cards this way. Then put the rest of the exiled cards into your hand.'},'hand');
+ auto(pc);for(let i=0;i<5;i++)put(s,0,{...forest,id:undefined});E.cast(s,0,pc.id,null,null,{x:5});
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer')E.cast(s,0,cr.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
+ assert.ok(x.field.includes(cr));assert.ok(x.hand.includes(ar)&&x.hand.includes(ins));assert.ok(x.graveyard.includes(ex));
+}
+// Gain control of an Equipment until end of turn and attach it; it is unattached when control returns (Stolen Uniform).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const b=put(s,0,creature('Bear','{1}{G}',2,2));const eq=put(s,1,{name:'Blade',type_line:'Artifact — Equipment',mana_cost:'{1}',oracle_text:'Equipped creature gets +2/+0.\nEquip {2}'});auto(eq);
+ const su=put(s,0,{name:'Stolen Uniform',type_line:'Instant',mana_cost:'{0}',oracle_text:"Choose target creature you control and target Equipment. Gain control of that Equipment until end of turn. Attach it to the chosen creature. When you lose control of that Equipment this turn, if it's attached to a creature you control, unattach it."},'hand');
+ auto(su);E.cast(s,0,su.id,[b.id,eq.id]);both(s);
+ assert.ok(x.field.includes(eq));assert.equal(eq.attachedTo,b.id);assert.equal(E.pw(b),4);
+ toEndStep(s);for(let k=0;k<12&&s.turn===1;k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+ assert.ok(y.field.includes(eq));assert.ok(!eq.attachedTo);assert.equal(E.pw(b),2);
+}
+// Distribute X +1/+1 counters (Elusive Otter // Grove's Bounty).
+{
+ const s=table(),x=s.players[0];const b=put(s,0,creature('Bear','{1}{G}',2,2));for(let i=0;i<4;i++)put(s,0,{...forest,id:undefined});
+ const ot=put(s,0,{name:"Elusive Otter // Grove's Bounty",layout:'adventure',type_line:'Creature — Otter // Sorcery — Adventure',mana_cost:'{U}',oracle_text:'',power:'1',toughness:'1',card_faces:[{name:'Elusive Otter',type_line:'Creature — Otter',mana_cost:'{U}',oracle_text:'Prowess',power:'1',toughness:'1'},{name:"Grove's Bounty",type_line:'Sorcery — Adventure',mana_cost:'{X}{G}',oracle_text:'Distribute X +1/+1 counters among any number of target creatures you control.'}]},'hand');
+ E.cast(s,0,ot.id,b.id,null,{adventure:true,x:3});for(let k=0;k<8&&(s.stack.length||s.pending);k++)both(s);
+ assert.equal(b.counters['+1/+1'],3);assert.ok(x.exile.includes(ot));
+}
+// Exile a creature to cast this turn; at the next combat a creature you control bites (Feral Encounter).
+{
+ const s=table(),x=s.players[0],y=s.players[1];x.library=[];const cr=put(s,0,{...creature('Wolf','{0}',2,2),cmc:2},'library');for(let i=0;i<4;i++)put(s,0,{name:'Spell'+i,type_line:'Instant',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'library');
+ const me=put(s,0,creature('Brute','{3}',4,4));const foe=put(s,1,creature('Foe','{2}',3,3));
+ const fe=put(s,0,{name:'Feral Encounter',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Look at the top five cards of your library. You may exile a creature card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card this turn. At the beginning of the next combat phase this turn, target creature you control deals damage equal to its power to up to one target creature you don\'t control.'},'hand');
+ auto(fe);E.cast(s,0,fe.id);both(s);assert.ok(x.exile.includes(cr));assert.ok(E.impulsePlayable(s,cr,0));assert.equal(x.library.length,4);
+ for(let k=0;k<12&&y.field.includes(foe);k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+ assert.ok(!y.field.includes(foe));assert.ok(x.field.includes(me));
+}
+// Draw two, then discard two to deal the greatest discarded mana value to each creature (Ill-Timed Explosion).
+{
+ const s=table(),x=s.players[0],y=s.players[1];x.hand=[];put(s,0,{...creature('Big','{3}',3,3),cmc:3},'hand');put(s,0,{...creature('Small','{1}',1,1),cmc:1},'hand');
+ const mine=put(s,0,creature('Tough','{5}',5,5)),foe=put(s,1,creature('Foe','{2}',3,3));
+ const it=put(s,0,{name:'Ill-Timed Explosion',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Draw two cards. Then you may discard two cards. When you do, Ill-Timed Explosion deals X damage to each creature, where X is the greatest mana value among cards discarded this way.'},'hand');
+ auto(it);E.cast(s,0,it.id);both(s);assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['yes']);for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(!y.field.includes(foe));assert.ok(x.field.includes(mine));assert.ok(x.graveyard.some(c=>c.name==='Big'));assert.equal(x.hand.length,2);
+}
+// Enchanted creatures and one other creature each deal damage equal to their power (Graceful Takedown).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const a=put(s,0,creature('Knight','{2}',2,2)),b=put(s,0,creature('Bear','{2}',2,2)),c=put(s,0,creature('Elf','{G}',1,1));const foe=put(s,1,creature('Giant','{5}',5,5));
+ const au=put(s,0,{name:'Strength',type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:'Enchant creature\nEnchanted creature gets +1/+1.'},'hand');auto(au);E.cast(s,0,au.id,a.id);both(s);assert.equal(au.attachedTo,a.id);
+ const gt=put(s,0,{name:'Graceful Takedown',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Any number of target enchanted creatures you control and up to one other target creature you control each deal damage equal to their power to target creature you don't control."},'hand');
+ auto(gt);E.cast(s,0,gt.id,[foe.id,b.id]);both(s);assert.ok(!y.field.includes(foe));
+}
+// Search for a card and exile it; bargained, cast it free if its mana value is 4 or less, else it goes to hand (Beseech the Mirror).
+for(const bargain of [true,false]){
+ const s=table(),x=s.players[0];x.library=[];const ogre=put(s,0,{...creature('Ogre','{4}',4,4),cmc:4},'library');for(let i=0;i<3;i++)put(s,0,{...creature('Filler'+i,'{1}',1,1),cmc:1},'library');
+ const fodder=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',oracle_text:''});
+ const bm=put(s,0,{name:'Beseech the Mirror',type_line:'Sorcery',mana_cost:'{0}',keywords:['Bargain'],oracle_text:"Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way."},'hand');
+ auto(bm);E.cast(s,0,bm.id,null,null,bargain?{kicked:true,extra:fodder.id}:{});both(s);
+ assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,[ogre.id]);
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer')E.cast(s,0,ogre.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
+ assert.ok(bargain?x.field.includes(ogre):x.hand.includes(ogre));assert.equal(x.library.length,3);
+}
+// Cast from a graveyard, it returns transformed with a finality counter (Esper Origins // Summon: Esper Maduin).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,{...forest,id:undefined});
+ const eo=put(s,0,{name:'Esper Origins // Summon: Esper Maduin',layout:'transform',type_line:'Sorcery // Enchantment Creature — Saga Elemental',mana_cost:'{1}{G}',card_faces:[
+  {name:'Esper Origins',type_line:'Sorcery',mana_cost:'{1}{G}',oracle_text:"Surveil 2. You gain 2 life. If this spell was cast from a graveyard, exile it, then put it onto the battlefield transformed under its owner's control with a finality counter on it.\nFlashback {3}{G}"},
+  {name:'Summon: Esper Maduin',type_line:'Enchantment Creature — Saga Elemental',mana_cost:'',power:'4',toughness:'4',oracle_text:"(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Reveal the top card of your library. If it's a permanent card, put it into your hand.\nII — Add {G}{G}.\nIII — Other creatures you control get +2/+2 and gain trample until end of turn."}]},'graveyard');
+ const life=x.life;E.cast(s,0,eo.id,null,null,{grave:'flashback'});for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,s.pending.controller??0,(s.pending.ids||[]).slice(0,s.pending.min||0));else both(s);}
+ assert.equal(x.life,life+2);assert.ok(x.field.includes(eo));assert.equal(eo.face,1);assert.equal(eo.counters.finality,1);
+}
 // Kellan Joins Up (2026-12-25): a nonland card with mana value 3 or less from your hand is exiled and plotted.
 {
  const s=table(),x=s.players[0];
@@ -7842,6 +7911,118 @@ assert.ok(x.field.some(c=>/Officer/.test(c.name)));assert.equal(x.hand.length,1)
  const sp=put(s,0,{name:'Supper for Spiders',type_line:'Instant',mana_cost:'{0}',oracle_text:'Put onto the battlefield under your control all creature cards in your opponents\' graveyards that were put there from the battlefield this turn. They are Food artifacts with "{2}, {T}, Sacrifice this artifact: You gain 3 life." (They lose all other types and subtypes.)'},'hand');
  auto(sp);E.cast(s,0,sp.id);both(s);
  assert.ok(x.field.includes(foe));assert.ok(!E.isCreature(foe));assert.equal(foe.type_line,'Artifact — Food');assert.ok(y.graveyard.includes(kept));
+}
+// Bolg of the North: sacrifice another creature; its power is dealt to another creature and the excess amasses Goblins.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,forest);
+ const fodder=put(s,0,creature('Big Fodder','{5}',5,5));const foe=put(s,1,creature('Small Foe','{1}',2,2));
+ const bolg=put(s,0,creature('Bolg of the North','{5}',4,4,"When Bolg of the North enters, you may sacrifice another creature. When you do, Bolg of the North deals damage equal to that creature's power to another target creature. If excess damage was dealt this way, amass Goblins X, where X is that excess damage.",'Legendary Creature — Orc Warrior'),'hand');
+ auto(bolg);E.cast(s,0,bolg.id);
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='offer')E.lookDone(s,0,[fodder.id]);else if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(!x.field.includes(fodder));assert.ok(!s.players[1].field.includes(foe));
+ const army=x.field.find(c=>/Army/.test(c.type_line||''));assert.ok(army);assert.equal(army.counters?.['+1/+1'],3);
+}
+// Combustion Man: destroy target permanent unless its controller takes damage equal to his power.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const cm=put(s,0,creature('Combustion Man','{5}',4,6,"Whenever Combustion Man attacks, destroy target permanent unless its controller has Combustion Man deal damage to them equal to Combustion Man's power.",'Legendary Creature — Human Assassin'));auto(cm);
+ const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:''});
+ while(s.phase!=='attack')both(s);E.attack(s,0,[cm.id]);
+ for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,rock.id);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ const life=y.life;assert.ok(y.field.includes(rock)&&life===16||!y.field.includes(rock)&&life===20,'one of the two happened');
+ assert.ok(y.field.includes(rock),'a healthy bot takes the damage');
+ // Targeting your own permanent, you choose.
+ const s2=table(),me=s2.players[0];const mine=put(s2,0,{name:'My Rock',type_line:'Artifact',mana_cost:'{3}',cmc:3,oracle_text:''});
+ const src=put(s2,0,creature('Combustion Man','{5}',4,6,"Whenever Combustion Man attacks, destroy target permanent unless its controller has Combustion Man deal damage to them equal to Combustion Man's power."));
+ while(s2.phase!=='attack')both(s2);E.attack(s2,0,[src.id]);let asked=false;
+ for(let k=0;k<4&&(s2.stack.length||s2.pending);k++){if(s2.pending?.kind==='target')E.targetDone(s2,0,mine.id);else if(s2.pending?.mode==='effectChoice'){asked=true;E.lookDone(s2,0,['destroy']);}else if(s2.pending)E.lookDone(s2,0,[]);else both(s2);}
+ assert.ok(asked);assert.ok(!me.field.includes(mine));assert.equal(me.life,20);
+}
+// Reno and Rude: exile that player's top card; sacrifice another creature or artifact to play it this turn.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const rr=put(s,0,creature('Reno and Rude','{3}',3,2,"Menace\nWhenever Reno and Rude deals combat damage to a player, exile the top card of that player's library. Then you may sacrifice another creature or artifact. If you do, you may play the exiled card this turn, and mana of any type can be spent to cast it.",'Legendary Creature — Human Assassin'));auto(rr);
+ const fodder=put(s,0,{name:'Clue',type_line:'Token Artifact — Clue',mana_cost:'',oracle_text:'',token:true});
+ const top=y.library[0];
+ while(s.phase!=='attack')both(s);E.attack(s,0,[rr.id]);
+ for(let k=0;k<12&&s.phase!=='main2';k++){if(s.pending?.mode==='offer')E.lookDone(s,0,[fodder.id]);else if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(y.exile.includes(top));assert.ok(!x.field.includes(fodder));assert.equal(top.exilePermission?.seat,0);assert.ok(top.exilePermission?.anyMana);
+}
+// Black Cat: look at the top nine of the opponent's library, exile two to play while exiled, the rest to the bottom.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<5;i++)put(s,0,forest);
+ const bc=put(s,0,creature('Black Cat, Cunning Thief','{5}',2,3,"When Black Cat enters, look at the top nine cards of target opponent's library, exile two of them face down, then put the rest on the bottom of their library in a random order. You may play the exiled cards for as long as they remain exiled. Mana of any type can be spent to cast spells this way.",'Legendary Creature — Human Rogue Villain'),'hand');
+ auto(bc);const size=y.library.length,top9=y.library.slice(0,9);E.cast(s,0,bc.id);const picked=[];
+ for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){picked.push(s.pending.ids[0]);E.lookDone(s,0,[s.pending.ids[0]]);}else if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(picked.length,2);assert.equal(y.library.length,size-2);
+ for(const id of picked){const c=y.exile.find(k=>k.id===id);assert.ok(c);assert.equal(c.exilePermission?.seat,0);}
+ assert.ok(top9.filter(c=>!picked.includes(c.id)).every(c=>y.library.indexOf(c)>=size-9),'the rest go to the bottom');
+}
+// Long River Lurker: a creature can't be blocked; when it deals combat damage this turn you may blink it.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,forest);
+ const bear=put(s,0,creature('Bear','{2}',2,2));const wall=put(s,1,creature('Wall','{2}',0,6));
+ const lr=put(s,0,creature('Long River Lurker','{3}',2,3,"Ward {1}\nOther Frogs you control have ward {1}.\nWhen this creature enters, target creature you control can't be blocked this turn. Whenever that creature deals combat damage this turn, you may exile it. If you do, return it to the battlefield under its owner's control.",'Creature — Frog Scout'),'hand');
+ auto(lr);E.cast(s,0,lr.id);
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(E.has(bear,'unblockable'));const entry=bear.entrySerial;
+ while(s.phase!=='attack')both(s);E.attack(s,0,[bear.id]);
+ for(let k=0;k<12&&s.phase!=='main2';k++){if(s.pending?.mode==='payOffer')E.lookDone(s,0,['pay']);else if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(y.life,18);const back=x.field.find(c=>c.name==='Bear');assert.ok(back);assert.notEqual(back.entrySerial,entry);
+}
+// Zero, Incorporeal Sensate: exile a nonland card from the opponent's hand; its owner may still play it for {2} more.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,forest);
+ y.hand=[];const theirs=put(s,1,{name:'Their Spell',type_line:'Sorcery',mana_cost:'{3}',cmc:3,oracle_text:'Draw a card.'},'hand');put(s,1,forest,'hand');
+ const z=put(s,0,creature('Zero, Incorporeal Sensate','{3}',2,2,"Lifelink\nWhen Zero enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast.",'Legendary Artifact Creature — Medusan Scientist'),'hand');
+ auto(z);E.cast(s,0,z.id);let ids=null;
+ for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){ids=s.pending.ids;E.lookDone(s,0,[theirs.id]);}else if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.deepEqual(ids,[theirs.id,'none']);assert.ok(y.exile.includes(theirs));assert.equal(theirs.exilePermission?.seat,1);assert.equal(theirs.exilePermission?.tax,2);
+ // The tax: a {1} spell exiled this way needs three mana.
+ const mine=put(s,0,{name:'Mine',type_line:'Sorcery',mana_cost:'{1}',cmc:1,oracle_text:'Draw a card.'},'exile');mine.exilePermission={seat:0,duration:'indefinite',turn:s.turn,tax:2};
+ for(const f of x.field)f.tapped=false;x.field.filter(f=>f.name===forest.name)[0].tapped=true;
+ assert.throws(()=>E.cast(s,0,mine.id));for(const f of x.field)f.tapped=false;E.cast(s,0,mine.id);assert.ok(!x.exile.includes(mine));
+}
+// Lightstall Inquisitor: each opponent exiles a card from their hand; they may play it, spells cost {1} more, lands enter tapped.
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,forest);
+ y.hand=[];const theirLand=put(s,1,{...forest,name:'Their Forest'},'hand');put(s,1,{name:'Their Spell',type_line:'Sorcery',mana_cost:'{3}',cmc:3,oracle_text:'Draw a card.'},'hand');
+ const li=put(s,0,creature('Lightstall Inquisitor','{1}',2,1,'Vigilance\nWhen this creature enters, each opponent exiles a card from their hand and may play that card for as long as it remains exiled. Each spell cast this way costs {1} more to cast. Each land played this way enters tapped.','Creature — Angel Wizard'),'hand');
+ auto(li);E.cast(s,0,li.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(y.exile.includes(theirLand),'the bot gives up a land first');assert.ok(theirLand.exilePermission?.landTapped);assert.equal(theirLand.exilePermission?.tax,1);
+ const myLand=put(s,0,{...forest,name:'Exiled Forest'},'exile');myLand.exilePermission={seat:0,duration:'indefinite',turn:s.turn,landTapped:true};x.extraLand=3;
+ E.land(s,0,myLand.id);assert.ok(x.field.includes(myLand)&&myLand.tapped,'enters tapped');
+}
+// Songcrafter Mage: an instant or sorcery in your graveyard gains harmonize (its mana cost) this turn.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const spell=put(s,0,{name:'Old Draw',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Draw a card.'},'graveyard');
+ const sm=put(s,0,creature('Songcrafter Mage','{3}',3,2,'Flash\nWhen this creature enters, target instant or sorcery card in your graveyard gains harmonize until end of turn. Its harmonize cost is equal to its mana cost.','Creature — Human Bard'),'hand');
+ auto(sm);E.cast(s,0,sm.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,spell.id);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(spell.harmonizeTurn,s.turn);for(const f of x.field)f.tapped=false;const hand=x.hand.length;
+ E.cast(s,0,spell.id,null,null,{grave:'harmonize'});both(s);assert.equal(x.hand.length,hand+1);assert.ok(x.exile.includes(spell),'harmonized spells are exiled');
+}
+// Archmage's Newt: combat damage grants flashback; {0} instead while saddled.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const spell=put(s,0,{name:'Old Draw',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Draw a card.'},'graveyard');
+ const nw=put(s,0,creature("Archmage's Newt",'{2}',2,2,"Whenever this creature deals combat damage to a player, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. That card gains flashback {0} until end of turn instead if this creature is saddled.\nSaddle 3",'Creature — Salamander Mount'));auto(nw);
+ nw.saddledTurn=s.turn;while(s.phase!=='attack')both(s);E.attack(s,0,[nw.id]);
+ for(let k=0;k<12&&s.phase!=='main2';k++){if(s.pending?.kind==='target')E.targetDone(s,0,spell.id);else if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(spell.flashbackTurn,s.turn);assert.equal(E.costFor(s,0,spell,null,{grave:'granted-flashback'}),'');
+}
+// Tam, Mindful First-Year: other creatures you control have hexproof from each of their colors; {T}: a creature becomes all colors.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const tam=put(s,0,{...creature('Tam, Mindful First-Year','{1}{G}{U}',2,2,'Each other creature you control has hexproof from each of its colors.\n{T}: Target creature you control becomes all colors until end of turn.','Legendary Creature — Gnome Wizard'),colors:['G','U']});auto(tam);
+ const elf=put(s,0,{...creature('Green Elf','{G}',1,1),mana_cost:'{G}',colors:['G']});
+ const g=put(s,1,{name:'Green Shot',type_line:'Instant',mana_cost:'{G}',colors:['G'],oracle_text:'Green Shot deals 2 damage to target creature.'});
+ const r=put(s,1,{name:'Red Shot',type_line:'Instant',mana_cost:'{R}',colors:['R'],oracle_text:'Red Shot deals 2 damage to target creature.'});
+ E.check(s);
+ const legal=src=>E.targets(s,1,src);
+ assert.ok(!legal(g).includes(elf.id),'green spells cannot target the green elf');assert.ok(legal(r).includes(elf.id));
+ assert.ok(legal(g).includes(tam.id),'Tam itself is not covered');
+ tam.sick=false;E.activate(s,0,tam.id,0,elf.id);both(s);E.check(s);assert.ok(!legal(r).includes(elf.id),'all colors: hexproof from red too');
 }
 // Spells lane batch 13 (2026-12-25): face-down and suspected targets, source prevention.
 // Turn a face-down creature face up; cloak face-up disguise creatures (Expose the Culprit).
