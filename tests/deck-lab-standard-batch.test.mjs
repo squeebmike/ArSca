@@ -7501,6 +7501,50 @@ for(const n of [4,8]){
  for(let k=0;k<10&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice'){picks.push([...s.pending.ids]);E.lookDone(s,0,[s.pending.ids.includes('0')?'0':s.pending.ids.at(-1)]);}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
  assert.equal(picks.length,2);assert.ok(!picks[1].includes('0'));assert.ok(x.field.some(c=>c.name==='Treasure'));assert.equal(x.exile.length,1);assert.ok(x.exile[0].exilePermission||x.exile[0].mayPlay!=null);
 }
+// Spells lane batch 10 (2026-12-24): copy effects.
+// Each nonland permanent you control becomes a copy of the target (Mirrorform).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const a=put(s,0,creature('Bear','{1}{G}',2,2)),b=put(s,0,creature('Elf','{G}',1,1)),l=put(s,0,forest);const big=put(s,1,creature('Dragon','{5}',6,6));
+ const mf=put(s,0,{name:'Mirrorform',type_line:'Instant',mana_cost:'{0}',oracle_text:'Each nonland permanent you control becomes a copy of target non-Aura permanent.'},'hand');
+ auto(mf);E.cast(s,0,mf.id,big.id);both(s);
+ assert.equal(a.name,'Dragon');assert.equal(b.name,'Dragon');assert.equal(E.pw(b),6);assert.notEqual(l.name,'Dragon');
+}
+// Hexproof, untap, and a copy until end of turn (Fleeting Reflection).
+{
+ const s=table(),x=s.players[0];const a=put(s,0,creature('Bear','{1}{G}',2,2));a.tapped=true;const big=put(s,1,creature('Dragon','{5}',6,6));
+ const fr=put(s,0,{name:'Fleeting Reflection',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature you control gains hexproof until end of turn. Untap that creature. Until end of turn, it becomes a copy of up to one other target creature.'},'hand');
+ auto(fr);E.cast(s,0,fr.id,[a.id,big.id]);both(s);
+ assert.ok(!a.tapped);assert.ok(E.has(a,'hexproof'));assert.equal(a.name,'Dragon');assert.equal(E.pw(a),6);
+ toEndStep(s);for(let k=0;k<12&&s.turn===1;k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+ assert.equal(a.name,'Bear');assert.equal(E.pw(a),2);
+}
+// Copy a creature spell you control; the token has haste and is sacrificed at the end step (Choreographed Sparks).
+{
+ const s=table(),x=s.players[0];const cr=put(s,0,creature('Ogre','{0}',3,3),'hand');
+ const cs=put(s,0,{name:'Choreographed Sparks',type_line:'Instant',mana_cost:'{0}',oracle_text:"This spell can't be copied.\nChoose one or both —\n• Copy target instant or sorcery spell you control. You may choose new targets for the copy.\n• Copy target creature spell you control. The copy gains haste and \"At the beginning of the end step, sacrifice this token.\""},'hand');
+ auto(cr);auto(cs);E.cast(s,0,cr.id);E.cast(s,0,cs.id,cr.id,null,{mode:[1]});for(let k=0;k<8&&s.stack.length;k++)both(s);
+ const tok=x.field.find(c=>c.name==='Ogre'&&c.token);assert.ok(tok);assert.ok(x.field.includes(cr));assert.ok(E.has(tok,'haste'));
+ toEndStep(s);for(let k=0;k<6&&s.stack.length;k++)both(s);assert.ok(!x.field.includes(tok));assert.ok(x.field.includes(cr));
+}
+// Copy and cast a card put into a graveyard this turn (Reenact the Crime).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const foe=put(s,1,creature('Foe','{2}',2,2));
+ const kill=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Shock deals 2 damage to any target.'},'hand');auto(kill);
+ s.priority=1;E.cast(s,1,kill.id,foe.id);for(let k=0;k<6&&s.stack.length;k++)both(s);assert.ok(y.graveyard.includes(kill));
+ s.priority=0;const rc=put(s,0,{name:'Reenact the Crime',type_line:'Instant',mana_cost:'{0}',oracle_text:'Exile target nonland card in a graveyard that was put there from anywhere this turn. Copy it. You may cast the copy without paying its mana cost.'},'hand');
+ auto(rc);const life=y.life;E.cast(s,0,rc.id,kill.id);
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer'){const id=x.exile.find(c=>/^paradigm-/.test(c.id))?.id;E.cast(s,0,id,'player1',null,{offer:true});}else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
+ assert.ok(y.exile.includes(kill));assert.equal(y.life,life-2);
+}
+// Copy an instant or sorcery once per creature type among your creatures (Infinite Diversity).
+{
+ const s=table(),x=s.players[0];put(s,0,creature('Elf','{G}',1,1,'','Creature — Elf'));put(s,0,creature('Bear','{G}',1,1,'','Creature — Bear Warrior'));
+ const dv=put(s,0,{name:'Divination',type_line:'Sorcery',mana_cost:'{2}{U}',oracle_text:'Draw two cards.'},'graveyard');auto(dv);
+ const id=put(s,0,{name:'Infinite Diversity',type_line:'Sorcery',mana_cost:'{0}',keywords:['Federation'],oracle_text:'Federation — Exile target instant or sorcery card from your graveyard. Copy that card X times, where X is the number of creature types among non-Borg creatures you control. You may cast the copies without paying their mana costs. Exile Infinite Diversity.'},'hand');
+ auto(id);const hand=x.hand.length;E.cast(s,0,id.id,dv.id);
+ for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='castOffer'){const c=x.exile.find(c=>/^paradigm-/.test(c.id));E.cast(s,0,c.id,null,null,{offer:true});}else if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
+ assert.equal(x.hand.length,hand-1+6);assert.ok(x.exile.includes(dv));assert.ok(x.exile.includes(id));
+}
 // Spell copiers: Mica sacrifices an artifact to copy an instant; Aziza taps three creatures; Fin Fang Foom copies artifact-targeting spells.
 {
  const s=table(),x=s.players[0];
@@ -7595,5 +7639,15 @@ for(const n of [4,8]){
  const atk=put(s,0,creature('Brute','{2}',1,3,'','Creature — Beast'));auto(atk);
  while(s.phase!=='attack')both(s);E.attack(s,0,[atk.id]);for(let k=0;k<4&&s.stack.length;k++)both(s);
  assert.equal(E.pw(atk),3);assert.equal(E.tg(atk),5);
+}
+// Kellan Joins Up (2026-12-25): a nonland card with mana value 3 or less from your hand is exiled and plotted.
+{
+ const s=table(),x=s.players[0];
+ const big=put(s,0,{name:'Big Spell',type_line:'Sorcery',mana_cost:'{4}',cmc:4,oracle_text:'Draw a card.'},'hand');
+ const small=put(s,0,{name:'Small Spell',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Draw a card.'},'hand');
+ const k=put(s,0,{name:'Kellan Joins Up',type_line:'Legendary Enchantment',mana_cost:'{0}',oracle_text:'When Kellan Joins Up enters, you may exile a nonland card with mana value 3 or less from your hand. If you do, it becomes plotted. (You may cast it as a sorcery on a later turn without paying its mana cost.)\nWhenever a legendary creature you control enters, put a +1/+1 counter on each creature you control.'},'hand');
+ auto(k);E.cast(s,0,k.id);
+ for(let n=0;n<6&&(s.stack.length||s.pending);n++){if(s.pending?.choices){assert.ok(s.pending.ids.includes(small.id));assert.ok(!s.pending.ids.includes(big.id));E.lookDone(s,0,[small.id]);}else both(s);}
+ assert.ok(x.exile.includes(small));assert.equal(small.plottedTurn,s.turn);assert.ok(x.hand.includes(big));
 }
 console.log('deck-lab standard batch ok');
