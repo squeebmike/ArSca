@@ -8047,6 +8047,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^Creatures without flying can['’]t attack\.$/.test(l)){extra.moat=true;return false;}
    if(/^If you would draw a card while your library has no cards in it, skip that draw instead\.$/.test(l)){extra.skipEmptyDraw=true;return false;}
    if(/^Each nonland permanent you control is all colors\.$/.test(l)){extra.allColorsNonland=true;return false;}
+   // Peace in Our Time (2026-12-25). Approximation: the active player draws only when none of their creatures could attack.
+   if(/^At the beginning of combat on each player['’]s turn, that player may draw a card\. If they do, they can['’]t attack this turn and you put a peace counter on CARDNAME\.$/.test(l)){extra.peaceTreaty=true;return false;}
+   if(mm=/^At the beginning of your upkeep, if CARDNAME has (\w+) or more peace counters on it, you win the game\.$/.exec(l)){extra.peaceWin=num(mm[1]);return false;}
    if(/^Creatures your opponents control can be the targets of spells and abilities as though they didn['’]t have hexproof\. Ward abilities of those creatures don['’]t trigger\.$/.test(l)){extra.ignoreOppHexproof=true;return false;}
    if(mm=/^As long as there are no cards in your library, (?:this creature|CARDNAME) has base power and toughness (\d+)\/(\d+) and has ([a-z]+) and ([a-z]+)\.$/.exec(l)){extra.emptyLibForm={p:Number(mm[1]),q:Number(mm[2]),kw:[mm[3],mm[4]]};return false;}
    if(mm=/^Whenever a creature an opponent controls with power or toughness (\d+) or less blocks, CARDNAME deals 1 damage to that creature['’]s controller\.$/.exec(l)){extra.weakBlockPing=Number(mm[1]);return false;}
@@ -10060,6 +10063,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  function canAttack(c,defender,s){
   if(!evenCombatCounters(c))return false;
+  if(s&&s.players[s.active]?.peaceTurn===s.turn)return false;// Peace in Our Time
   if(c.controlWhile?.noCombat)return false;// (bot 1) Possession Engine
   const {attackLand,artifactAttack,attackCondition}=support(c);
   if(attackCondition&&s&&!meetsCondition(s,s.players.findIndex(x=>x.field.some(f=>f.id===c.id)),c,attackCondition))return false;
@@ -19856,6 +19860,9 @@ s.thatPlayer=dp;if(s.result)break;
     queueRulesTrigger(s,d.p,d.source,{text:'Return the card from the graveyard.',effects:[d.rule]});
   }
   if(s.phase==='begin-combat')temporaryEvent(s,s.active,'combatBeginning');
+  if(s.phase==='begin-combat'&&s.players[s.active]?.peaceTurn!==s.turn){const a=s.players[s.active],treaties=s.players.flatMap((y,i)=>y.eliminated?[]:y.field.filter(f=>support(f).peaceTreaty));
+   if(treaties.length&&a.library.length&&!a.field.some(c=>isCreature(c)&&!c.tapped&&(!c.sick||has(c,'haste')))){draw(s,s.active);a.peaceTurn=s.turn;log(s,(s.active?who(s,s.active)+' draws':'You draw')+' and can\u2019t attack this turn.');for(const f of treaties)addCounters(s,f,{peace:1});}}
+  if(s.phase==='upkeep')for(const f of s.players[s.active]?.field||[]){const n=support(f).peaceWin;if(n&&(f.counters?.peace||0)>=n&&!s.result&&!s.players.some((y,i)=>i!==s.active&&!y.eliminated&&hooksOf(y,'cantLose').length)){s.result={winner:s.active,reason:f.name};log(s,f.name+': '+(s.active?who(s,s.active)+' wins':'you win')+' the game.');}}
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(!x.eliminated)
    for(const {f,h} of hooksOf(x,'enchantedUpkeep'))if(f.attachedTo&&s.players[s.active].field.some(c=>c.id===f.attachedTo))
     queueRulesTrigger(s,seat,f,{...h.r,thatPlayer:s.active});

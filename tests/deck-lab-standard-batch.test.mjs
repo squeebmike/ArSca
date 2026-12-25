@@ -8281,4 +8281,16 @@ for(const bargain of [true,false]){
  for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(a.id)?a.id:b.id);else both(s);}
  assert.ok(junk.every(c=>x.graveyard.includes(c)));E.check(s);assert.ok(!s.players[1].field.includes(a),'2/2 dies');assert.equal(E.tg(b),1);
 }
+// Peace in Our Time (2026-12-25): a player with no attackers draws at combat, can't attack, and the enchantment gets a peace counter; twelve wins.
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<5;i++)put(s,0,{...forest,id:undefined},'library');
+ const pt=put(s,0,{name:'Peace in Our Time',type_line:'Enchantment',mana_cost:'{3}{W}',oracle_text:"At the beginning of combat on each player's turn, that player may draw a card. If they do, they can't attack this turn and you put a peace counter on this enchantment.\nAt the beginning of your upkeep, if this enchantment has twelve or more peace counters on it, you win the game."});
+ auto(pt);const hand=x.hand.length;
+ while(s.phase!=='begin-combat')both(s);
+ assert.equal(x.hand.length,hand+1);assert.equal(pt.counters.peace,1);assert.equal(x.peaceTurn,s.turn);
+ const late=put(s,0,creature('Late Bear','{2}',2,2));assert.ok(!E.canAttack(late,1,s));
+ pt.counters.peace=12;let guard=0;while(!(s.active===0&&s.phase==='upkeep'&&s.turn>2)&&guard++<300&&!s.result){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,s.priority,{});else if(s.phase==='discard')E.discard?.(s,s.active,[]);else both(s);}
+ assert.equal(s.result?.winner,0);
+}
 console.log('deck-lab standard batch ok');
