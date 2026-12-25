@@ -894,4 +894,45 @@ for(const pay of [true,false]){
  assert.notEqual(E.support(lutri).kind,'manual');
 }
 
+// Tribute: the opponent chooses counters or the enters trigger.
+{
+ const giant={...creature('Pharagax Giant','{4}{R}',3,3,'Tribute 2 (As this creature enters, an opponent of your choice may put two +1/+1 counters on it.)\nWhen Pharagax Giant enters, if tribute wasn\'t paid, Pharagax Giant deals 5 damage to each opponent.','Creature — Giant'),keywords:['Tribute']};
+ const snake={...creature('Snake of the Golden Grove','{4}{G}',4,4,'Tribute 3\nWhen Snake of the Golden Grove enters, if tribute wasn\'t paid, you gain 4 life.','Creature — Snake'),keywords:['Tribute']};
+ auto(giant);auto(snake);assert.ok(E.support(giant).tributeEtb);
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<5;i++)put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',oracle_text:'({T}: Add {R}.)'});
+ const g=put(s,0,giant,'hand');E.cast(s,0,g.id);for(let i=0;i<6&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(E.pw(g),5,'the bot opponent pays a small tribute');assert.equal(y.life,20);
+ // The bot casts Snake; the human opponent declines tribute, so the bot gains 4 life.
+ s.active=1;s.priority=1;for(let i=0;i<5;i++)put(s,1,forest);
+ const sn=put(s,1,snake,'hand');E.cast(s,1,sn.id);
+ for(let i=0;i<8&&!s.pending;i++)both(s);
+ assert.equal(s.pending?.choice?.t,'tribute');assert.equal(s.pending.controller,0);
+ E.lookDone(s,0,['decline']);for(let i=0;i<6&&s.stack.length;i++)both(s);
+ assert.equal(y.life,24);assert.equal(E.pw(sn),4);
+}
+
+// Kicked: extra time counters (Ravaging Riftwurm); "As it enters, if it was kicked" (Monstrous War-Leech).
+{
+ const wurm={...creature('Ravaging Riftwurm','{1}{G}{G}',6,6,'Kicker {4}\nVanishing 2 (This creature enters with two time counters on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.)\nIf this creature was kicked, it enters with three additional time counters on it.','Creature — Wurm'),keywords:['Kicker','Vanishing']};
+ auto(wurm);assert.equal(E.support(wurm).kickCounterKey,'time');
+ const s=table();for(let i=0;i<7;i++)put(s,0,forest);
+ const w=put(s,0,wurm,'hand');E.cast(s,0,w.id,null,null,{kicked:true});both(s);
+ assert.equal(w.counters?.time,5);
+ const leech={...creature('Monstrous War-Leech','{2}{U}',0,0,'Kicker {U}\nAs this creature enters, if it was kicked, mill four cards.\nMonstrous War-Leech\'s power and toughness are each equal to the greatest mana value among cards in your graveyard.','Creature — Zombie Leech'),keywords:['Kicker']};
+ assert.notEqual(E.support(leech).kind,'manual');
+}
+
+// Craft with one or more Dinosaurs: the back face's power is the exiled cards' total power.
+{
+ const lattice={name:"Saheeli's Lattice // Mastercraft Raptor",layout:'transform',type_line:'Artifact // Artifact Creature — Dinosaur',mana_cost:'{1}{R}',card_faces:[
+  {name:"Saheeli's Lattice",type_line:'Artifact',mana_cost:'{1}{R}',oracle_text:"When this artifact enters, you may discard a card. If you do, draw two cards.\nCraft with one or more Dinosaurs {4}{R} ({4}{R}, Exile this artifact, Exile one or more Dinosaurs you control and/or Dinosaur cards from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)"},
+  {name:'Mastercraft Raptor',type_line:'Artifact Creature — Dinosaur',mana_cost:'',oracle_text:"Mastercraft Raptor's power is equal to the total power of the exiled cards used to craft it.",power:'*',toughness:'4'}]};
+ assert.notEqual(E.support(lattice).kind,'manual');
+ const s=table(),x=s.players[0];for(let i=0;i<5;i++)put(s,0,{name:'Mountain',type_line:'Basic Land — Mountain',oracle_text:'({T}: Add {R}.)'});
+ const l=put(s,0,lattice),dino=put(s,0,creature('Big Dino','{6}',7,7,'','Creature — Dinosaur'),'graveyard');
+ const i=E.support(l).abilities.findIndex(a=>a.craft);E.activate(s,0,l.id,i);
+ if(s.pending)E.lookDone(s,0,[dino.id]);both(s);
+ const raptor=x.field.find(c=>c.id===l.id);assert.ok(raptor&&raptor.face===1);assert.equal(E.pw(raptor),7);assert.equal(E.tg(raptor),4);
+}
+
 console.log('deck-lab lane keywords ok');
