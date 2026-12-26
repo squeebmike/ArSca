@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.26-scan-sold-out';
+const APP_VERSION = '2026.12.26-camera-scan-backup';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -27582,10 +27582,30 @@ async function rememberInventoryBarcodeLink(item = {}){
 }
 // Small camera scanner that fills one input (Edit modal barcode field).
 let _fieldScan = null;
+// Chrome and Edge on Windows have no built-in barcode scanner. Load the
+// backup scanner (see vendorReady in dashboard.html) the first time one is
+// needed; true when camera scanning can run.
+async function ensureBarcodeDetector(){
+  if(!navigator.mediaDevices?.getUserMedia) return false;
+  if('BarcodeDetector' in window) return true;
+  try { await window.vendorReady?.('BarcodeDetector'); } catch(e){ console.warn('Backup barcode scanner did not load', e); }
+  // The backup reads a UPC-A as a 13-digit EAN starting with 0; report it
+  // as the 12-digit UPC the way Chrome's own scanner does, so lookups match.
+  const BD = window.BarcodeDetector;
+  if(BD && !BD.prototype._woUpcFix){
+    const detect = BD.prototype.detect;
+    BD.prototype.detect = async function(source){
+      const codes = await detect.call(this, source);
+      return (codes || []).map(c => c && c.format === 'ean_13' && /^0\d{12}$/.test(c.rawValue || '') ? { ...c, format:'upc_a', rawValue:c.rawValue.slice(1) } : c);
+    };
+    BD.prototype._woUpcFix = true;
+  }
+  return !!BD;
+}
 async function scanBarcodeIntoField(inputId){
   const input = document.getElementById(inputId);
   if(!input) return;
-  if(!navigator.mediaDevices?.getUserMedia || !('BarcodeDetector' in window)){
+  if(!(await ensureBarcodeDetector())){
     toast_dash('Camera barcode scanning isn\'t available in this browser -- type the barcode or use a scanner gun.');
     input.focus(); return;
   }
@@ -30177,14 +30197,14 @@ async function openBarcodeScanner(opts={}){
   const modal=document.getElementById('barcode-scanner-modal');if(!modal)return;modal.classList.add('on');document.body.style.overflow='hidden';resetBarcodeLookup(false);const active=qplCategoryKey(document.getElementById('qpl-cat')?.value||''),hint=document.getElementById('barcode-category-hint');if(hint&&active==='comic')hint.value='comics';
   setTimeout(()=>document.getElementById('barcode-manual-input')?.focus(),80);
   if(opts&&opts.camera===false)return;
-  if(navigator.mediaDevices?.getUserMedia&&'BarcodeDetector' in window)await startBarcodeCamera();
+  if(await ensureBarcodeDetector())await startBarcodeCamera();
   else setBarcodeStatus('Barcode scanner unavailable in this browser. Use manual barcode entry or a USB scanner.','var(--gold)');
 }
 function closeBarcodeScanner(){stopBarcodeCamera();document.getElementById('barcode-scanner-modal')?.classList.remove('on');document.body.style.overflow='';}
 async function toggleBarcodeCamera(){if(barcodeStream)stopBarcodeCamera();else await startBarcodeCamera();}
 async function startBarcodeCamera(){
   if(!navigator.mediaDevices?.getUserMedia){setBarcodeStatus('Camera not available. Use manual barcode entry.','var(--gold)');return;}
-  if(!('BarcodeDetector' in window)){setBarcodeStatus('Barcode scanner unavailable in this browser. Use manual barcode entry.','var(--gold)');return;}
+  if(!(await ensureBarcodeDetector())){setBarcodeStatus('Barcode scanner unavailable in this browser. Use manual barcode entry.','var(--gold)');return;}
   try{
     stopBarcodeCamera();
     barcodeStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},focusMode:{ideal:'continuous'}},audio:false});
@@ -30239,16 +30259,19 @@ function openCartScanModal(mode){
   // keyboard and need the field focused to type into) -- anywhere the
   // browser's own camera scanner is available, that's the primary input
   // and the field can still be tapped manually if needed.
-  const canUseCamera = navigator.mediaDevices?.getUserMedia && 'BarcodeDetector' in window;
-  if(canUseCamera) startCartScanCamera();
-  else setTimeout(()=>document.getElementById('cart-scan-manual-input')?.focus(),80);
+  ensureBarcodeDetector().then(canUseCamera=>{
+    if(canUseCamera) startCartScanCamera();
+    // A desktop register still needs the field focused for a USB scanner gun,
+    // now that the camera can start there too.
+    if(!canUseCamera || !window.matchMedia?.('(pointer: coarse)').matches) setTimeout(()=>document.getElementById('cart-scan-manual-input')?.focus(),80);
+  });
 }
 function openInventoryFindScanner(){ openCartScanModal('find'); }
 function closeCartScanModal(){stopCartScanCamera();document.getElementById('cart-scan-modal')?.classList.remove('on');document.body.style.overflow='';}
 async function toggleCartScanCamera(){if(cartScanStream)stopCartScanCamera();else await startCartScanCamera();}
 async function startCartScanCamera(){
   if(!navigator.mediaDevices?.getUserMedia){setCartScanStatus('Camera not available. Type the barcode instead.','var(--gold)');return;}
-  if(!('BarcodeDetector' in window)){setCartScanStatus('Barcode scanner unavailable in this browser. Type the barcode instead.','var(--gold)');return;}
+  if(!(await ensureBarcodeDetector())){setCartScanStatus('Barcode scanner unavailable in this browser. Type the barcode instead.','var(--gold)');return;}
   try{
     stopCartScanCamera();
     cartScanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},focusMode:{ideal:'continuous'}},audio:false});
@@ -31081,14 +31104,14 @@ function whatnotFeeSettings(){
 function whatnotOlderToolsToggled(open){
   if(!open){ stopWhatnotScanCamera(); return; }
   if(activeTab !== 'whatnot') return;
-  if(navigator.mediaDevices?.getUserMedia&&'BarcodeDetector' in window) startWhatnotScanCamera();
+  ensureBarcodeDetector().then(ok=>{ if(ok && activeTab === 'whatnot') startWhatnotScanCamera(); });
   setTimeout(()=>document.getElementById('whatnot-scan-manual-input')?.focus(),80);
 }
 window.whatnotOlderToolsToggled = whatnotOlderToolsToggled;
 function toggleWhatnotScanCamera(){ if(whatnotScanStream) stopWhatnotScanCamera(); else startWhatnotScanCamera(); }
 async function startWhatnotScanCamera(){
   if(!navigator.mediaDevices?.getUserMedia){setWhatnotScanStatus('Camera not available. Type the barcode instead.','var(--gold)');return;}
-  if(!('BarcodeDetector' in window)){setWhatnotScanStatus('Barcode scanner unavailable in this browser. Type the barcode instead.','var(--gold)');return;}
+  if(!(await ensureBarcodeDetector())){setWhatnotScanStatus('Barcode scanner unavailable in this browser. Type the barcode instead.','var(--gold)');return;}
   try{
     stopWhatnotScanCamera();
     whatnotScanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},focusMode:{ideal:'continuous'}},audio:false});
@@ -32320,7 +32343,7 @@ function stopCardSightCamera(){
 // anything when the button is actually pressed, same as the card-identify
 // path it gates.
 async function detectCardsightBarcode(){
-  if(!('BarcodeDetector' in window)) return null;
+  if(!(await ensureBarcodeDetector())) return null;
   const video = document.getElementById('cardsight-video');
   if(!video || video.readyState < 2) return null;
   try {
