@@ -227,6 +227,9 @@ on:
       - scripts/byterider.mjs
       - scripts/live-studio-api.mjs
       - scripts/live-studio-room.mjs
+      - scripts/avatar/avatar-room.mjs
+      - scripts/avatar/characters.mjs
+      - scripts/ebay-combined-shipping.mjs
       - scripts/beasts.mjs
       - scripts/vending.mjs
       - scripts/flipbook.mjs
