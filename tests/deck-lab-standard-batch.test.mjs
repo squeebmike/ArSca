@@ -8393,6 +8393,35 @@ for(const bargain of [true,false]){
  assert.equal(s.pending?.ids.length,3);E.lookDone(s,0,[top[0].id,top[2].id]);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
  assert.ok(x.hand.includes(top[0])&&x.hand.includes(top[2]));assert.equal(x.library[x.library.length-1],top[1]);assert.equal(x.hand.length,hand-1+2);
 }
+// Creatures lane batch 15 (2026-12-25)
+// Shiko, Paragon of the Way: exile a mana value 3 or less nonland card from your graveyard and cast a copy free.
+{
+ const s=table(),x=s.players[0];
+ const big=put(s,0,{name:'Big Draw',type_line:'Sorcery',mana_cost:'{2}{2}{2}{2}',cmc:4,oracle_text:'Draw two cards.'},'graveyard'),small=put(s,0,{name:'Small Draw',type_line:'Sorcery',mana_cost:'{1}{1}',cmc:2,oracle_text:'Draw a card.'},'graveyard');
+ const sh=put(s,0,creature('Shiko, Paragon of the Way','{0}',4,5,'Flying, vigilance\nWhen Shiko enters, exile target nonland card with mana value 3 or less from your graveyard. Copy it, then you may cast the copy without paying its mana cost.','Legendary Creature — Spirit Dragon'),'hand');
+ assert.ok(!E.targets(s,0,{...sh,oracle_text:sh.oracle_text}).includes?.(big.id));
+ const hand=x.hand.length;E.cast(s,0,sh.id);
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,small.id);else if(s.pending?.mode==='castOffer'){const id=x.exile.find(c=>/^paradigm-/.test(c.id))?.id;E.cast(s,0,id,null,null,{offer:true});}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.exile.includes(small));assert.ok(x.graveyard.includes(big));assert.equal(x.hand.length,hand-1+1,'the copy drew a card');
+}
+// Kaervek, the Punisher: committing a crime copies a black card from your graveyard to cast (paying its cost); you lose 2 life.
+{
+ const s=table(),x=s.players[0];put(s,0,{...forest,name:'Swamp',oracle_text:'{T}: Add {B}.'});
+ const kv=put(s,0,creature('Kaervek, the Punisher','{3}',3,3,'Whenever you commit a crime, exile up to one target black card from your graveyard and copy it. You may cast the copy. If you do, you lose 2 life.','Legendary Creature — Human Warlock'));auto(kv);
+ const dark=put(s,0,{name:'Dark Draw',type_line:'Sorcery',mana_cost:'{B}',cmc:1,colors:['B'],oracle_text:'Draw a card.'},'graveyard');
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 1 damage to target player.'},'hand');
+ const life=x.life,hand=x.hand.length;E.cast(s,0,zap.id,'player1');
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,dark.id);else if(s.pending?.mode==='castOffer'){const id=x.exile.find(c=>/^paradigm-/.test(c.id))?.id;E.cast(s,0,id,null,null,{offer:true});}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.exile.includes(dark));assert.equal(x.life,life-2);assert.equal(x.hand.length,hand-1+1);assert.ok(x.field.find(c=>c.name==='Swamp').tapped,'paid {B}');
+}
+// Intrepid Paleontologist: Dinosaurs you own exiled with it can be cast and enter with a finality counter.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const ip=put(s,0,creature('Intrepid Paleontologist','{2}',2,2,'{T}: Add one mana of any color.\n{2}: Exile target card from a graveyard.\nYou may cast Dinosaur creature spells from among cards you own exiled with this creature. If you cast a spell this way, that creature enters with a finality counter on it.','Creature — Human Druid'));auto(ip);
+ const dino=put(s,0,creature('Old Dino','{1}{1}',3,3,'','Creature — Dinosaur'),'graveyard'),bear=put(s,0,creature('Old Bear','{1}',2,2),'graveyard');
+ E.activate(s,0,ip.id,0,dino.id);both(s);E.activate(s,0,ip.id,0,bear.id);both(s);assert.ok(x.exile.includes(dino)&&x.exile.includes(bear));
+ assert.throws(()=>E.cast(s,0,bear.id));E.cast(s,0,dino.id);both(s);assert.ok(x.field.includes(dino));assert.equal(dino.counters?.finality,1);
+}
 // Meltstrider's Resolve (2026-12-26): the bot's Aura fight trigger has one target slot; it picks a creature instead of crashing.
 {
  const s=table(),y=s.players[1];s.active=1;s.priority=1;
@@ -8425,6 +8454,70 @@ for(const bargain of [true,false]){
  const si=put(s,0,{name:'Soul Immolation',type_line:'Sorcery',mana_cost:'{3}{R}{R}',oracle_text:"As an additional cost to cast this spell, blight X. X can't be greater than the greatest toughness among creatures you control. (Put X -1/-1 counters on a creature you control.)\nSoul Immolation deals X damage to each opponent and each creature they control."},'hand');
  put(s,0,creature('Small','{1}',1,3));for(let i=0;i<8;i++)put(s,0,{...mountain,id:undefined});
  assert.equal(E.maxX(s,0,si),3,'X is capped at toughness 3');
+}
+// Hoshi Sato, Exolinguist: looks at one card per creature type among non-Borg creatures you control.
+{
+ const s=table(),x=s.players[0];put(s,0,creature('Elf Pal','{1}',1,1,'','Creature — Elf Druid'));put(s,0,creature('Borg Drone','{1}',1,1,'','Creature — Borg Soldier'));
+ const hs=put(s,0,creature('Hoshi Sato, Exolinguist','{0}',3,3,'Federation — When Hoshi Sato enters, look at the top X cards of your library, where X is the number of creature types among non-Borg creatures you control. Put one of them into your hand and the rest on the bottom of your library in a random order.','Legendary Creature — Human Scientist'),'hand');
+ const top=x.library.slice(0,4);E.cast(s,0,hs.id);for(let k=0;k<6&&!s.pending;k++)both(s);
+ assert.equal(s.pending?.ids.length,4,'Elf, Druid, Human, Scientist');E.lookDone(s,0,[top[3].id]);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.hand.includes(top[3]));
+}
+// Bonehoard Dracosaur: upkeep impulse two; a land among them makes a 3/1 Dinosaur, a nonland card a Treasure.
+{
+ const s=table(),x=s.players[0];
+ const bd=put(s,0,creature('Bonehoard Dracosaur','{5}',5,5,'Flying, first strike\nAt the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token.','Creature — Dinosaur Dragon'));auto(bd);
+ const l=put(s,0,{...forest,name:'Top Forest'},'library'),b=put(s,0,creature('Top Bear','{1}',2,2),'library');x.library=[l,b,...x.library.filter(c=>c!==l&&c!==b)];
+ s.active=s.priority=1;s.phase='end';s.passes=0;for(let k=0;k<12&&!x.exile.includes(l);k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else both(s);}
+ for(let k=0;k<6&&s.stack.length;k++)both(s);
+ assert.ok(x.exile.includes(l)&&x.exile.includes(b));assert.ok(x.field.some(c=>c.token&&/Dinosaur/.test(c.name)&&E.pw(c)===3));assert.ok(x.field.some(c=>c.token&&/Treasure/.test(c.name)));
+}
+// Oblivious Bookworm: optional end-step draw; discard unless something entered face down or was turned face up this turn.
+{
+ const run=faceDown=>{const s=table(),x=s.players[0];
+  const bw=put(s,0,creature('Oblivious Bookworm','{2}',2,3,'At the beginning of your end step, you may draw a card. If you do, discard a card unless a permanent entered the battlefield face down under your control this turn or you turned a permanent face up this turn.','Creature — Human Wizard'));auto(bw);
+  if(faceDown)x.faceDownEnteredTurn=s.turn;const hand=x.hand.length,lib=x.library.length;s.phase='main2';s.passes=0;
+  for(let k=0;k<10&&s.phase!=='cleanup'&&s.turn===1;k++){if(s.pending?.mode==='effectChoice'){E.lookDone(s,0,['draw']);}else if(s.pending)E.lookDone(s,0,[x.hand[0].id]);else both(s);if(x.hand.length!==hand&&!s.pending&&!s.stack.length)break;if(!s.pending&&!s.stack.length&&x.hand.length===hand&&s.phase==='end'&&x.library.length)continue;}
+  assert.equal(lib-x.library.length,1,'drew');return x.hand.length-hand;};
+ assert.equal(run(true),1,'no discard after a face-down entry');assert.equal(run(false),0,'draw then discard');
+}
+// Enlightened Confidant: after gaining life, surveil 1; a surveilled card with mana value up to the life gained goes to hand.
+{
+ const s=table(),x=s.players[0];
+ const ec=put(s,0,creature('Enlightened Confidant','{2}',2,1,'Lifelink\nAt the beginning of your end step, if you gained life this turn, surveil 1. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand.','Creature — Kor Cleric'));auto(ec);
+ const top=put(s,0,{...creature('Two Drop','{1}{1}',2,2),cmc:2},'library');x.library=[top,...x.library.filter(c=>c!==top)];
+ x.lifeGained={turn:s.turn,n:3};s.phase='main2';s.passes=0;
+ for(let k=0;k<10&&!x.hand.includes(top);k++){if(s.pending?.mode==='surveil')E.lookDone(s,0,[top.id]);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.hand.includes(top),'surveilled into the graveyard, then to hand');
+}
+// Captain Howler, Sea Scourge: discarding two cards gives +4/+0, and that creature draws a card when it hits a player.
+{
+ const s=table(),x=s.players[0];
+ const ch=put(s,0,creature('Captain Howler, Sea Scourge','{4}',5,4,'Ward—{2}, Pay 2 life.\nWhenever you discard one or more cards, target creature gets +2/+0 until end of turn for each card discarded this way. Whenever that creature deals combat damage to a player this turn, you draw a card.','Legendary Creature — Shark Pirate'));auto(ch);
+ const bear=put(s,0,creature('Bear','{2}',2,2));const junk=[0,1].map(i=>put(s,0,creature('Junk '+i,'{1}',1,1),'hand'));
+ const rum=put(s,0,{name:'Rummage',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Discard two cards.'},'hand');
+ E.cast(s,0,rum.id);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);else if(s.pending)E.lookDone(s,0,junk.map(c=>c.id));else both(s);}
+ assert.equal(E.pw(bear),6);const hand=x.hand.length;
+ s.phase='attack';E.attack(s,0,[bear.id]);for(let k=0;k<20&&x.hand.length===hand&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.equal(x.hand.length,hand+1);
+}
+// Skyserpent Seeker: exhaust reveals until two lands, puts both onto the battlefield tapped, and grows.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<4;i++)put(s,0,forest);
+ const sk=put(s,0,creature('Skyserpent Seeker','{2}',1,1,'Flying, deathtouch\nExhaust — {4}: Reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order. Put a +1/+1 counter on this creature. (Activate each exhaust ability only once.)','Creature — Snake'));auto(sk);
+ const a=put(s,0,creature('Spell A','{1}',1,1),'library'),l1=put(s,0,{...forest,name:'Land One'},'library'),b=put(s,0,creature('Spell B','{1}',1,1),'library'),l2=put(s,0,{...forest,name:'Land Two'},'library');
+ x.library=[a,l1,b,l2,...x.library.filter(c=>![a,l1,b,l2].includes(c))];
+ E.activate(s,0,sk.id,0);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,s.pending.ids||[]);else both(s);}
+ assert.ok(x.field.includes(l1)&&x.field.includes(l2)&&l1.tapped&&l2.tapped);assert.ok(x.library.slice(-2).every(c=>c===a||c===b));assert.equal(sk.counters?.['+1/+1'],1);
+}
+// Malcolm, Alluring Scoundrel: combat damage adds a chorus counter and loots; at four chorus counters the discarded card is cast free.
+{
+ const s=table(),x=s.players[0];
+ const mc=put(s,0,creature('Malcolm, Alluring Scoundrel','{2}',2,1,'Flash\nFlying\nWhenever Malcolm deals combat damage to a player, put a chorus counter on it. Draw a card, then discard a card. If there are four or more chorus counters on Malcolm, you may cast the discarded card without paying its mana cost.','Legendary Creature — Siren Pirate'));auto(mc);
+ mc.counters={chorus:3};const big=put(s,0,{...creature('Big Thing','{5}',6,6),cmc:6},'hand');
+ s.phase='attack';E.attack(s,0,[mc.id]);
+ for(let k=0;k<20&&!x.field.includes(big);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending?.mode==='discard')E.lookDone(s,0,[big.id]);else if(s.pending?.mode==='castOffer')E.cast(s,0,big.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,0,[]);else both(s);if(s.phase==='end')break;}
+ assert.equal(mc.counters.chorus,4);assert.ok(x.field.includes(big),'cast free from the graveyard');
 }
 // Exploratory Mission (2026-12-26): each land adds a quest counter and exiles down to a nonland card you may cast this turn; at five counters it adds {R}{R}.
 {
