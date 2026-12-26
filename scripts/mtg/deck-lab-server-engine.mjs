@@ -7318,6 +7318,9 @@ export function createDeckLabServerEngine(){
   // (bot 9) Miles Morales: approximation — "becomes colorless" is dropped (only the hexproof is kept).
   text=text.replace(/^(Camouflage — \{2\}: Put a \+1\/\+1 counter on CARDNAME\.) (?:He|She|It) gains hexproof and becomes colorless until end of turn\.$/m,(_,a)=>a.replace(/^Camouflage — /,'')+' CARDNAME gains hexproof until end of turn.');
   // (bot 9) Last Light of Durin's Day: approximation — the Dragon comes from the library only (not the hand).
+  // Exploratory Mission (2026-12-26): split into two landfall triggers (counter + mana, then the exile). Approximation: the mana comes before the exile.
+  text=text.replace(/^(Landfall — Whenever a land you control enters), (put a quest counter on CARDNAME\.) Then (exile cards from the top of your library until you exile a nonland card)\. You may play that card this turn\. (If CARDNAME has \w+ or more quest counters on it, add (?:\{[WUBRGC]\})+\.)$/m,
+   (_,lead,counter,exile,mana)=>lead+', '+counter+' '+mana+'\n'+lead+', '+exile+'. You may cast that card this turn.');
   text=text.replace(/(put a quest counter on CARDNAME\.) If it has (\w+) or more quest counters on it, sacrifice it\. If you do, search your hand and\/or library for (an? [A-Z][a-z]+ card) and put it onto the battlefield\. If you search your library this way, shuffle\./g,'$1 If CARDNAME has $2 or more quest counters on it, sacrifice CARDNAME. Search your library for $3, put it onto the battlefield, then shuffle.');
   // (bot 6) The Fire Nation Drill: "you may tap it. When you do, ..." is the self-tap reflexive offer.
   text=text.replace(/^(When CARDNAME enters), you may tap it\. When you do, /m,'$1, you may tap CARDNAME. When you do, ');

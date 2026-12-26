@@ -8519,4 +8519,15 @@ for(const bargain of [true,false]){
  for(let k=0;k<20&&!x.field.includes(big);k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending?.mode==='discard')E.lookDone(s,0,[big.id]);else if(s.pending?.mode==='castOffer')E.cast(s,0,big.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,0,[]);else both(s);if(s.phase==='end')break;}
  assert.equal(mc.counters.chorus,4);assert.ok(x.field.includes(big),'cast free from the graveyard');
 }
+// Exploratory Mission (2026-12-26): each land adds a quest counter and exiles down to a nonland card you may cast this turn; at five counters it adds {R}{R}.
+{
+ const s=table(),x=s.players[0];
+ const em={name:'Exploratory Mission',type_line:'Enchantment',mana_cost:'{2}{R}{R}',oracle_text:'Landfall — Whenever a land you control enters, put a quest counter on this enchantment. Then exile cards from the top of your library until you exile a nonland card. You may play that card this turn. If this enchantment has five or more quest counters on it, add {R}{R}.'};
+ auto(em);const m=put(s,0,em);x.library=[];put(s,0,{...forest,id:undefined},'library');const bear=put(s,0,creature('Top Bear','{2}',2,2),'library');
+ const l1=put(s,0,{...mountain,id:undefined},'hand');E.land(s,0,l1.id);for(let n=0;n<8&&(s.stack.length||s.pending);n++)both(s);
+ assert.equal(m.counters.quest,1);assert.ok(x.exile.includes(bear));assert.ok(bear.exilePermission,'the bear may be cast this turn');assert.ok(!x.pool?.length);
+ m.counters.quest=4;x.extraLand=(x.extraLand||0)+1;put(s,0,creature('Next','{1}',1,1),'library');
+ const l2=put(s,0,{...mountain,id:undefined},'hand');E.land(s,0,l2.id);for(let n=0;n<8&&(s.stack.length||s.pending);n++)both(s);
+ assert.equal(m.counters.quest,5);assert.equal(x.pool?.length,2,'{R}{R} at five counters');
+}
 console.log('deck-lab standard batch ok');
