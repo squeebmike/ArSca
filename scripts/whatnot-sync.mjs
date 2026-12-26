@@ -352,8 +352,43 @@ export function whatnotFee(amount, settings = {}, { first = true } = {}) {
   return Math.round(((Number(amount) || 0) * pct / 100 + (first ? flat : 0)) * 100) / 100;
 }
 
+// Store, 2026-12-26: a PSA slab listed straight on Whatnot sold there on
+// Nov 11, but the order carried none of our ids, so it was recorded unlinked,
+// the slab stayed in stock, and it sold again on Dec 25. An order line with
+// no id of ours is now matched by its title to an in-stock item the store
+// set to sell on Whatnot -- only when it is clear-cut, since taking the wrong
+// copy out of stock is worse than missing one:
+// - every word of the item's name is in the Whatnot title (names carry the
+//   card or issue number, so #SHA-FC never matches #SHA-JJ), and the name
+//   has a number to go by;
+// - the title adds nothing that means another version: no cover, variant,
+//   parallel or colour words, no lot or bundle words, no serial (/75) and
+//   no other number but a year;
+// - the most specific such item wins, and a tie between two items is no match.
+const ORDER_VERSION_WORDS = new Set(['cover', 'cvr', 'var', 'variant', 'virgin', 'foil', 'refractor', 'parallel', 'printing', 'print', 'ptg', 'sketch', 'ratio', 'incentive', 'inc', 'gold', 'silver', 'red', 'blue', 'green', 'yellow', 'orange', 'purple', 'black', 'pink', 'white', 'wave', 'mojo', 'shimmer', 'prizm', 'holo', 'reverse', 'error',
+  // A lot or bundle is several books, not this one copy.
+  'lot', 'lots', 'bundle', 'bundles', 'set', 'sets', 'issue', 'issues', 'pack', 'packs', 'bulk', 'mystery', 'run', 'combo']);
+export function whatnotOrderTitleMatch(title, candidates = []) {
+  const T = new Set(linkTokens(title));
+  if (!T.size) return null;
+  let best = null, bestSize = 0, tie = false;
+  for (const c of candidates) {
+    const qty = c?.qty == null || c.qty === '' ? 1 : Number(c.qty);
+    if (!c || !isUuid(c.id) || !(qty > 0)) continue;
+    const I = new Set(linkTokens(c.name));
+    if (I.size < 2 || ![...I].some(t => hasDigit(t) || t.startsWith('#'))) continue;
+    if (![...I].every(t => T.has(t))) continue;
+    const extra = [...T].filter(t => !I.has(t));
+    if (extra.some(t => ORDER_VERSION_WORDS.has(t) || t.includes('/') || (hasDigit(t) && !/^(19|20)\d\d$/.test(t)))) continue;
+    if (I.size > bestSize) { best = c; bestSize = I.size; tie = false; }
+    else if (I.size === bestSize && best && best.id !== c.id) tie = true;
+  }
+  return best && !tie ? best : null;
+}
+
 // deps: api, recordSale(body) -> {ok, status, data}, voidOrder(orderId) ->
-// voided count, feeSettings, kvGet, kvPut, storeId.
+// voided count, feeSettings, kvGet, kvPut, storeId; whatnotItems() -> in-stock
+// items set to sell on Whatnot [{id, name, qty}] (optional).
 export async function processWhatnotOrder(order, deps) {
   const orderId = String(order?.id || '');
   if (!orderId) return { skipped: 'no order id' };
@@ -379,12 +414,21 @@ export async function processWhatnotOrder(order, deps) {
   }
   const recorded = [];
   let first = true;
+  let candidates = null;
+  const byTitle = async title => {
+    if (!deps.whatnotItems) return '';
+    if (!candidates) { try { candidates = (await deps.whatnotItems()) || []; } catch (_) { candidates = []; } }
+    const hit = whatnotOrderTitleMatch(title, candidates);
+    if (hit) hit.qty = (hit.qty == null || hit.qty === '' ? 1 : Number(hit.qty)) - 1; // two lines of one order can't both take the last copy
+    return hit ? hit.id : '';
+  };
   const giveawayOrder = order.transaction_type === 'giveaway';
   for (const it of items) {
     const quantity = Math.max(1, Number(it.quantity) || 1);
     const salePrice = Math.round((Number(it.unit_price?.amount) || 0) * quantity * 100) / 100;
-    const ours = [it.variant_external_id, it.product_external_id].find(isUuid) || '';
     const title = String(it.purchased_item?.title || 'Whatnot sale').slice(0, 200);
+    const tagged = [it.variant_external_id, it.product_external_id].find(isUuid) || '';
+    const ours = tagged || await byTitle(title);
     // A giveaway still uses up the item: recorded at $0 so its cost counts.
     const giveaway = giveawayOrder || !(salePrice > 0);
     // A listing made straight on Whatnot has no inventory item: its cost
@@ -401,7 +445,7 @@ export async function processWhatnotOrder(order, deps) {
     if (!r.ok && ours && !giveaway && (r.status === 404 || r.status === 409)) r = await deps.recordSale({ ...body, itemId: '' });
     if (!r.ok && giveaway && (r.status === 404 || r.status === 409)) { recorded.push({ itemId: ours, title, giveaway: true, skipped: 'already gone' }); continue; }
     if (!r.ok) throw new Error('Could not record Whatnot sale ' + orderId + ': ' + (r.data?.error || r.status));
-    recorded.push({ itemId: ours, title, salePrice: body.salePrice, quantity, giveaway, duplicate: !!r.data?.duplicate, unlinked: !!r.data?.unlinked });
+    recorded.push({ itemId: ours, title, salePrice: body.salePrice, quantity, giveaway, duplicate: !!r.data?.duplicate, unlinked: !!r.data?.unlinked, ...(ours && !tagged ? { matchedByTitle: true } : {}) });
   }
   await deps.kvPut(doneKey, 'recorded');
   return { orderId, status, recorded };
