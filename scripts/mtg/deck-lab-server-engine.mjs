@@ -2307,6 +2307,7 @@ export function createDeckLabServerEngine(){
   {const b17=b17Effects(text);if(b17)return b17;}// (bot 17)
   {const b20=b20Effects(text);if(b20)return b20;}// (bot 20)
   {const b24=b24Effects(text);if(b24)return b24;}// (bot 24)
+  {const b25=b25Effects(text);if(b25)return b25;}// (bot 25)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   {const ww=/^(Put an? ([a-z]+) counter on CARDNAME\.) When you do, you may cast target (instant or sorcery card) with mana value equal to the number of \2 counters on CARDNAME from your graveyard without paying its mana cost\. If that spell would be put into your graveyard, exile it instead\.?$/i.exec(text);
@@ -5523,6 +5524,7 @@ export function createDeckLabServerEngine(){
   if(b24PermLine(line,hook,out))return true;// (bot 24)
   if(bot23PermLine(line,out))return true;// (bot 23)
   if(bot22PermLine(line,out))return true;// (bot 22)
+  if(b25PermLine(line,hook,out))return true;// (bot 25)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -7244,6 +7246,7 @@ export function createDeckLabServerEngine(){
   text=b19Norm(text);// (bot 19)
   text=b21Norm(text);// (bot 21)
   text=b23Norm(text);// (bot 23)
+  text=b25Norm(text);// (bot 25)
   text=text.replace(/(exile an? (?:.+? )?card(?: with mana value \d+ or less)? from your hand)\. If you do, it becomes plotted\./g,'$1 and plot it.');// Kellan Joins Up (2026-12-25)
   // (bot 13) The Emperor of Palamecia: "put a +1/+1 counter on CARDNAME. Then if it has three or more +1/+1 counters on it, transform it."
   text=text.replace(/(put an? ([a-z+\/1-]+) counter on CARDNAME\. Then if) it has (\w+) or more \2 counters on it, transform it\./g,'$1 there are $3 or more $2 counters on CARDNAME, transform CARDNAME.');
@@ -10355,6 +10358,68 @@ export function createDeckLabServerEngine(){
   }
   return false;
  }
+ // (bot 25) Text normalizations: Hydro-Man's pronoun.
+ function b25Norm(text){
+  return text.replace(/^(Whenever you cast an? [a-z]+ spell, if CARDNAME is a creature,) (?:he|she|it) gets /m,'$1 CARDNAME gets ');
+ }
+ // (bot 25) Kitesail Larcenist. Approximation: only an opponent's permanent is chosen (never one of your own).
+ function b25Effects(text){
+  if(/^For each player, choose up to one other target artifact or creature that player controls\. For as long as CARDNAME remains on the battlefield, the chosen permanents become Treasure artifacts with "\{T\}, Sacrifice (?:CARDNAME|this artifact): Add one mana of any color" and lose all other abilities\.$/i.test(text))
+   return {target:['?perm-filter:'+JSON.stringify({owner:'opp',other:true,parts:[{type:'artifact'},{type:'creature'}]})],effects:[{t:'b25Treasurify',slot:0}]};
+  return null;
+ }
+ // (bot 25) Permanent lines: Hydro-Man, Marvin, Smaug, Vraska.
+ function b25PermLine(line,hook,out){let m;
+  if(m=/^At the beginning of your end step, untap CARDNAME\. Until your next turn, (?:he|she|it|CARDNAME) becomes a land and gains "\{T\}: Add \{([WUBRGC])\}\."$/.exec(line)){
+   out.at={...(out.at||{}),end:[...(out.at?.end||[]),{t:'untapSelf'},{t:'b25LandForm',col:m[1]}]};return true;}
+  if(/^CARDNAME has all activated abilities of creatures you control that don['’]t have the same name as CARDNAME\.$/.test(line))return hook({on:'b25Mimic'});
+  if(m=/^Whenever you cast a spell, if mana from an? ([A-Z][a-z]+) was spent to cast it, (.+)$/.exec(line)){
+   const r=effects(m[2]);if(r&&!r.target)return hook({on:'b25SpentCast',sub:m[1],r:{...r,text:line}});}
+  if(m=/^Whenever a nontoken creature an opponent controls dies, you may pay ((?:\{[0-9WUBRGC]\})+)\. If you do, return that card to the battlefield tapped under your control\. It['’]s a Treasure artifact with "\{T\}, Sacrifice (?:CARDNAME|this artifact): Add one mana of any color," and it loses all other card types\.$/.exec(line))
+   return hook({on:'b25Death',cost:m[1],text:line});
+  return false;
+ }
+ const B25_ANY=['W','U','B','R','G'];
+ // (bot 25) Continuous forms, re-applied each check after the Aura forms: Hydro-Man's land turn and the Treasure conversions.
+ function b25Forms(s){
+  for(const [q,x] of s.players.entries())for(const c of x.field){
+   const L=c.b25Land;
+   if(L){if(L.entry!==c.entrySerial||(s.players[L.seat]?.turnsTaken||0)>=L.through)delete c.b25Land;
+    else{const [types]=sourceTypes(c).split(' — '),keep=types.split(/\s+/).filter(w=>/^(?:Legendary|Basic|Snow)$/.test(w));
+     c.attachmentForm={...(c.attachmentForm||{}),typeLine:[...keep,'Land'].join(' '),mana:[L.col]};}}
+   const T=c.b25Treasure;
+   if(T){const by=T.by&&onField(s,T.by);
+    if(T.entry!==c.entrySerial||T.by&&(!by||by.entrySerial!==T.byEntry)){delete c.b25Treasure;continue;}
+    c.attachmentForm={...(c.attachmentForm||{}),typeLine:'Artifact — Treasure',mana:B25_ANY,b25Sac:true};
+    if(T.lose)c.abilitiesLost=true;}
+  }
+ }
+ // (bot 25) Marvin, Murderous Mimic: borrow the printed activated abilities of other-named creatures you control.
+ function b25Mimic(s,x){
+  for(const f of x.field){if(!(support(f).hooks||[]).some(h=>h.on==='b25Mimic'))continue;
+   for(const c of x.field)if(c!==f&&isCreature(c)&&permanentName(c)!==permanentName(f))bot22Borrow(f,c);}
+ }
+ // (bot 25) Smaug, Wicked Worm: mana from a Treasure (tapped while paying) was spent on the spell.
+ function b25OnCast(s,p,x,c){
+  for(const {f,h} of hooksOf(x,'b25SpentCast'))if((c.b23Spent?.[h.sub]||0)>0)queueRulesTrigger(s,p,f,h.r);
+ }
+ // (bot 25) Vraska, the Silencer: a nontoken creature an opponent controlled died (seen from the battlefield after it left).
+ function b25Died(s,c,controller,zone,wasCre){
+  if(zone!=='graveyard'||!wasCre||c.token||controller<0)return;
+  const owner=c.owner??controller;if(!s.players[owner]?.graveyard.includes(c))return;
+  s.players.forEach((y,q)=>{if(y.eliminated||q===controller)return;
+   for(const {f,h} of hooksOf(y,'b25Death'))queueRulesTrigger(s,q,f,{text:h.text,effects:[{t:'payOffer',cost:h.cost,life:0,label:'Pay '+h.cost+': return '+c.name+' as a Treasure',
+    reward:{effects:[{t:'b25TreasureReturn',id:c.id,owner,entry:c.graveEntry}],target:null,text:''}}]});});
+ }
+ function b25Apply(s,p,source,e,rest,target){
+  if(e.t==='b25LandForm'){const me=onField(s,source.id);if(!me)return false;
+   me.b25Land={seat:p,through:(s.players[p].turnsTaken||0)+1,entry:me.entrySerial,col:e.col};log(s,me.name+' becomes a land until '+(p?who(s,p)+'’s':'your')+' next turn.');return false;}
+  if(e.t==='b25Treasurify'){const me=onField(s,source.id),t=onField(s,[].concat(target||[])[e.slot||0]);
+   if(me&&t&&t!==me){t.b25Treasure={by:me.id,byEntry:me.entrySerial,entry:t.entrySerial,lose:true};log(s,t.name+' becomes a Treasure artifact.');}return false;}
+  if(e.t==='b25TreasureReturn'){const owner=s.players[e.owner],c=owner?.graveyard.find(g=>g.id===e.id&&g.graveEntry===e.entry);if(!c)return false;
+   reanimateCard(s,p,{x:owner,c},{tapped:true});if(onField(s,c.id)===c){c.b25Treasure={entry:c.entrySerial};b25Forms(s);log(s,c.name+' is a Treasure artifact.');}return false;}
+  return false;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -10561,7 +10626,7 @@ export function createDeckLabServerEngine(){
  }
  function canBlock(b,a){return isCreature(b)&&!b.controlWhile?.noCombat&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'cant-block-vs:'+a.id))&&!(a&&kwN(b,'block-weak')&&pw(a)>=kwN(b,'block-weak'))&&!(a&&kwN(b,'block-strong')&&pw(a)<=kwN(b,'block-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&!(a&&has(a,'evade-flyreach')&&!has(b,'flying')&&!has(b,'reach'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
- const sacForMana=c=>!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
+ const sacForMana=c=>c.attachmentForm?.b25Sac/* (bot 25) */||!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
  function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];let m=manaColorsRaw(c);if(c.addBasic&&isLand(c)&&!c.basicAs)m=[...new Set([...m,...c.addBasic.map(t=>({Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G'})[t])])];if((c.allBasicTypes||c.everyBasic)&&isLand(c))m=[...new Set([...m,'W','U','B','R','G'])];if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
  function manaColorsRaw(c){if(c.manaLocked)return [];if(c.attachmentForm?.mana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:c.attachmentForm.mana;const p=support(c);if(p.variableMana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:[...new Set((c.dynamicUnits||[]).flat())];if(p.powerMana&&pw(c)<=0)return [];if(p.orchard)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:c.oppCols||[];if(isLand(c)){if(c.lowLands||c.dynamicMana===0||isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate'))return [];if(c.basicAs)return [{Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G'}[c.basicAs]];const b=p.cond&&c.condOk?[...new Set([...(p.colors||[]),...p.cond.cols])]:p.colors||[];return c.extraCols&&!p.units?[...new Set([...b,...c.extraCols])]:b;}if((p.kind==='permanent'||p.kind==='manual'&&p.as==='permanent')&&p.mana?.length)return p.mana;if(isCreature(c)&&(p.mana?.length||c.rite)&&(!c.sick||has(c,'haste')))return c.rite?[...new Set([...(p.mana||[]),...ANY_COLOR])]:p.mana;return [];}
  function parse(text){
@@ -11217,6 +11282,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     wasAttacking&&h.attackingEffects?h.attackingEffects:h.effects;
    queueRulesTrigger(s,p,f,{text:h.text,effects});
   }
+  b25Died(s,c,controller,zone,wasCre);// (bot 25) Vraska
   if(zone==='graveyard'&&profile.arriveAndDie)queueRulesTrigger(s,ctl,c,profile.arriveAndDie);
   const soulshift=zone==='graveyard'&&wasCre?profile.soulshift:null;
   if(soulshift!=null)queueRulesTrigger(s,ctl,c,{text:'Soulshift '+soulshift,target:'gy-own-spirit:mv<='+soulshift,optional:true,effects:[{t:'regrow'}]});
@@ -11851,6 +11917,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const c of field){delete c.basicAs;delete c.roleBase;delete c.fieldBase;delete c.opponentToughness;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;delete c.attachedAllTypes;delete c.walkerGrants;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;c.abilitiesLost=false;
    if(c.silencedBy){const src=onField(s,c.silencedBy.id);if(src&&src.entrySerial===c.silencedBy.entry)c.abilitiesLost=true;else delete c.silencedBy;}}
   attachmentForms(s,field);
+  b25Forms(s);// (bot 25) Hydro-Man, Treasure forms
   // Laughing Jasper Flint (2026-12-24): creatures you control but don't own are Mercenaries.
   s.players.forEach((x,p)=>{if(x.field.some(f=>support(f).stolenMercenaries))for(const c of x.field)if(isCreature(c)&&(c.owner??p)!==p)(c.attachedSubtypes||=[]).push('Mercenary');});
   for(const x of s.players)for(const {f} of hooksOf(x,'vehicleChosen'))if(f.chosenType)for(const v of x.field)if(isCreature(v)&&/\bVehicle\b/.test(v.type_line||''))(v.attachedSubtypes||=[]).push(f.chosenType);// (bot 14) Lifecraft Engine
@@ -11879,6 +11946,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const x of s.players){condCheck(x.field,x.graveyard);{const rites=x.field.map(f=>support(f).rite).filter(Boolean),rite=rites.includes(true);for(const c of x.field)c.rite=(rite||rites.includes('tokens')&&!!c.token||rites.some(r=>r.tribe&&subtype(c,r.tribe)))&&isCreature(c);}{const gm=x.field.flatMap(f=>[...(support(f).grantMana||[]),...(f.b13GrantMana&&f.b13GrantEntry===f.entrySerial?f.b13GrantMana:[])/* (bot 13) */].map(g=>({...g,from:f.id}))),am=s.players.flatMap(y=>y.field.filter(f=>f.attachedTo&&support(f).attachedMana));for(const c of x.field){const hit=gm.filter(g=>g.other&&g.from===c.id?false:g.type==='Permanent'?true:g.type==='Creature'?isCreature(c):g.type==='Artifact'?/\bArtifact\b/.test(c.type_line||''):subtype(c,g.type)),cols=[...new Set([...hit.map(g=>g.col),...am.filter(f=>f.attachedTo===c.id).flatMap(f=>support(f).attachedMana)])],two=hit.find(g=>g.n>1);if(cols.length)c.grantCols=cols;else delete c.grantCols;if(hit.some(g=>g.pain))c.grantPain=true;else delete c.grantPain;if(two&&!manaColorsRaw(c).length)c.grantUnits=Array.from({length:two.n},()=>[two.col]);else delete c.grantUnits;}}const lords=[...globalLords,...x.field.flatMap(c=>(support(c).lords||[]).concat(c.grantedLords||[]).filter(L=>!L.all&&!L.opponents).map(L=>[c,L]))],protect=x.field.filter(c=>support(c).allyHexproof);
    b19GrantNotHand(x);// (bot 19) Mm'menon
    bot22Forge(s,x);// (bot 22) Territory Forge
+   b25Mimic(s,x);// (bot 25) Marvin
    if(s.b16Names)for(const c of x.field)if(isLand(c)&&b16NameSources(s,c,'b16NameManaC').length&&!(c.grantCols||[]).includes('C'))c.grantCols=[...(c.grantCols||[]),'C'];// (bot 16) Petrified Hamlet
    const emblemPower=(x.emblems||[]).reduce((sum,e)=>sum+(e.power||0),0),emblemToughness=(x.emblems||[]).reduce((sum,e)=>sum+(e.toughness||0),0);
    for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[]),...(creature?(x.emblems||[]).flatMap(e=>e.kw||[]):[])];
@@ -13497,6 +13565,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   bot21OnCast(s,p,x,c,pay,types);// (bot 21) Barracks of the Thousand, Tecutlan
   bot21WanderCast(s,p);// (bot 21) Sandswirl Wanderglyph
   bot23OnCast(s,p,x,c,pay);// (bot 23) Bat Colony
+  b25OnCast(s,p,x,c);// (bot 25) Smaug
   if(fromTop){x.library.shift();if(fromTop.once)fromTop.source.topUses={...(fromTop.source.topUses||{}),[fromTop.i]:s.turn};}
   if(beheld)beholdDragon(s,p,beheld);
   if(freeSource&&x.field.includes(freeSource)&&support(freeSource).freeCastGrant?.once)freeSource.freeCastUsedTurn=s.turn;
@@ -15439,6 +15508,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.b20){if(b20Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 20)
    {const b=e.t.startsWith('b19')&&b19Apply(s,p,source,e,list,i,allTargets,t);if(b==='return')return;if(b)continue;}// (bot 19)
    if(e.t.startsWith('b24')){if(b24Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 24)
+   if(e.t.startsWith('b25')){if(b25Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 25)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
