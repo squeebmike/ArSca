@@ -21571,6 +21571,9 @@ function whatnotDeps(env, ctx, storeId) {
     shape: row => shapeStorefrontItem(row),
     recordSale: async body => { const { res, data } = await focInternalPost(env, ctx, storeId, '/inventory/record-external-sale', body); return { ok: res.ok && data?.ok !== false, status: res.status, data }; },
     voidOrder: orderId => voidWhatnotOrder(env, storeId, orderId),
+    // In-stock items set to sell on Whatnot: an order line from a listing
+    // made straight on Whatnot is matched to one of these by its title.
+    whatnotItems: async () => ((await supabaseAdminFetch(env, `inventory_items?store_id=eq.${encodeURIComponent(storeId)}&status=eq.in_stock&data->>sellOnWhatnot=eq.true&select=id,name:data->>name,qty:data->>qty&limit=5000`)).data || []),
     costsForOrders: orderIds => whatnotOrderCosts(env, storeId, orderIds),
     // Buyer, show and status of each order seen, for the orders board.
     noteOrders: async orders => {
