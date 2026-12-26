@@ -22447,11 +22447,11 @@ s.thatPlayer=dp;if(s.result)break;
        }else extra=ordered.find(affordable);
        if(!extra)continue;
       }
-      else if(alt==='pitch'||['retrace','jumpstart'].includes(c.__grave)||prof.extraCost==='discard'||flashbackDiscards(c,opts)){
+      else if(alt==='pitch'||['retrace','jumpstart'].includes(c.__grave)||prof.extraCost==='discard'||flashbackDiscards(c,opts)||ex.length&&ex.every(id=>id==='pay-life'||p.hand.some(h=>h.id===id))/* 2026-12-26: any discard-from-hand extra cost (Alien Symbiosis) */){
        const picks=botDiscard({hand:p.hand.filter(h=>ex.includes(h.id)),field:p.field},n);
        extra=n>1?picks:picks[0]||(ex.includes('pay-life')?'pay-life':null);
       }
-      else {const picks=ex.map(id=>onField(s,id)).sort((a,b)=>pw(a)+tg(a)-pw(b)-tg(b)).slice(0,n).map(f=>f.id);extra=n>1?picks:picks[0];}
+      else {const picks=ex.map(id=>onField(s,id)).filter(Boolean)/* 2026-12-26: extra choices that aren't permanents */.sort((a,b)=>pw(a)+tg(a)-pw(b)-tg(b)).slice(0,n).map(f=>f.id);extra=n>1?picks:picks[0];}
      }
      if(alt==='flexPay'&&prof.flexPay.web&&extra&&!onField(s,extra)?.tapped&&
       !payment(payingPlayer(s,1,c,{...opts,alt,extra}),costFor(s,1,c,plan,{...opts,alt}))?.includes(extra))continue;

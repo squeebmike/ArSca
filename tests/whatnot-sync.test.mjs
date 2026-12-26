@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   whatnotCategoryId, whatnotDesired, syncWhatnotItem, runWhatnotListingSync,
-  processWhatnotOrder, reconcileWhatnotOrders, whatnotFee, whatnotClient, WHATNOT_PROFILES,
+  processWhatnotOrder, reconcileWhatnotOrders, whatnotFee, whatnotOrderTitleMatch, whatnotClient, WHATNOT_PROFILES,
   summarizeWhatnotShow, refreshWhatnotShow, whatnotShowOrders, refreshRecentWhatnotShows, whatnotAttributes,
 } from '../scripts/whatnot-sync.mjs';
 
@@ -457,4 +457,59 @@ console.log('whatnot sync checks passed');
   const src = (await import('node:fs')).readFileSync(new URL('../scripts/whatnot-sync.mjs', import.meta.url), 'utf8');
   assert.match(src, /if \(start != null\) start = Math\.max\(start, breakEvenStart\(row\.data, deps\.whatnotFee\)\);/);
   console.log('whatnot-sync: break-even floor on auction starts passed');
+}
+
+// Store, 2026-12-26: a slab listed straight on Whatnot sold there (Nov 11) with
+// none of our ids on the order, so it stayed in stock and sold again (Dec 25).
+// A line with no id of ours now finds the in-stock item by its title -- only
+// when it's clear-cut.
+{
+  const slab = { id: '7d86e4f1-312a-4cc1-9108-d7ce926ec319', name: 'Felnin Celesten #SHA-FC', qty: '1' };
+  const yellow = { id: '218d07b4-2990-47db-9956-0f99d835ad65', name: 'Felnin Celesten [Yellow] #BDC-178 /75', qty: '1' };
+  const nov = "Felnin Celesten #SHA-FC - Baseball Cards 2023 Bowman's Best Shellacked Autographs - #SHA-FC - Shellacked Autograph";
+  assert.equal(whatnotOrderTitleMatch(nov, [yellow, slab])?.id, slab.id, 'the real November order finds the slab');
+  assert.equal(whatnotOrderTitleMatch('Felnin Celesten #BDC-178 Yellow Refractor /75', [yellow, slab]), null, 'not the slab, and the yellow name has words the title lacks');
+  assert.equal(whatnotOrderTitleMatch(nov, [{ ...slab, qty: '0' }]), null, 'out of stock: no match');
+  assert.equal(whatnotOrderTitleMatch('Felnin Celesten #SHA-JJ Shellacked Autograph', [slab]), null, 'another card number');
+  // Comics: the issue number has to agree, and a title for another cover is not this copy.
+  const bat1 = { id: '11111111-1111-4111-8111-111111111111', name: 'Absolute Batman #1', qty: 2 };
+  const bat1b = { id: '22222222-2222-4222-8222-222222222222', name: 'Absolute Batman #1 Cover B', qty: 1 };
+  assert.equal(whatnotOrderTitleMatch('Absolute Batman #1 DC Comics 2024', [bat1, bat1b])?.id, bat1.id);
+  assert.equal(whatnotOrderTitleMatch('Absolute Batman #1 Cover B', [bat1, bat1b])?.id, bat1b.id, 'the most specific item wins');
+  assert.equal(whatnotOrderTitleMatch('Absolute Batman #1 Cover C Virgin', [bat1, bat1b]), null, 'another cover: no match, not the plain copy');
+  assert.equal(whatnotOrderTitleMatch('Absolute Batman #12', [bat1]), null, '#1 is not #12');
+  assert.equal(whatnotOrderTitleMatch('Absolute Batman #1 2nd printing', [bat1]), null);
+  assert.equal(whatnotOrderTitleMatch('Absolute Batman #1', [bat1, { ...bat1, id: '33333333-3333-4333-8333-333333333333' }]), null, 'two items alike: no guess');
+  assert.equal(whatnotOrderTitleMatch('Charizard Pokemon', [{ id: bat1.id, name: 'Charizard', qty: 1 }]), null, 'a name with no number is too loose');
+  assert.equal(whatnotOrderTitleMatch('Mystery pack', [slab, bat1]), null);
+  // Seen in the store's own past orders: a 3-book connecting set is not one copy of #1.
+  const crain = { id: bat1.id, name: 'MIDNIGHT X-MEN #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT', qty: 1 };
+  assert.equal(whatnotOrderTitleMatch('MIDNIGHT X-MEN #1,  SPIDER-MAN #1, FANTASTIC FOUR #1 COVER F CLAYTON CRAIN 3-PART CONNECTING VARIANT (3-issue set)', [crain]), null);
+  assert.equal(whatnotOrderTitleMatch('Absolute Batman #1 lot', [bat1]), null);
+
+  // Through the order: the matched line takes the item out of stock (its own cost); others stay as before.
+  const sales = [];
+  const deps = {
+    storeId: 'S', feeSettings: {}, kvGet: async () => null, kvPut: async () => {},
+    api: async () => ({ ok: true, status: 200, data: { data: [
+      { id: 'oi1', quantity: 1, unit_price: { amount: '44.00' }, product_external_id: null, purchased_item: { title: nov } },
+      { id: 'oi2', quantity: 1, unit_price: { amount: '44.00' }, product_external_id: null, purchased_item: { title: nov } },
+      { id: 'oi3', quantity: 1, unit_price: { amount: '5.00' }, product_external_id: null, purchased_item: { title: 'Mystery pack' } },
+    ], next_cursor: null } }),
+    whatnotItems: async () => [yellow, { ...slab }],
+    recordSale: async body => { sales.push(body); return { ok: true, status: 200, data: { ok: true } }; },
+    voidOrder: async () => 0,
+  };
+  const res = await processWhatnotOrder({ id: '1534282132', status: 'completed', created_at: '2026-11-11T21:24:55Z' }, deps);
+  assert.equal(sales[0].itemId, slab.id); assert.equal(sales[0].cost, undefined, "the item's own cost counts");
+  assert.equal(res.recorded[0].matchedByTitle, true);
+  assert.equal(sales[1].itemId, '', 'one copy: a second line of the same order is not matched to it too');
+  assert.equal(sales[2].itemId, '');
+  // Without the lookup (or if it fails) orders record exactly as before.
+  sales.length = 0; deps.whatnotItems = async () => { throw new Error('db down'); };
+  await processWhatnotOrder({ id: 'x2', status: 'completed' }, deps);
+  assert.deepEqual(sales.map(s => s.itemId), ['', '', '']);
+  const worker = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
+  assert.match(worker, /whatnotItems: async \(\) => .*status=eq\.in_stock&data->>sellOnWhatnot=eq\.true/, 'only in-stock items set to sell on Whatnot');
+  console.log('whatnot-sync: orders from Whatnot-made listings find the item by title passed');
 }
