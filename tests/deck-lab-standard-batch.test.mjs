@@ -8586,4 +8586,15 @@ for(const bargain of [true,false]){
  E.cast(s,0,spell.id,e1.id,null,{grave:'flashback'});for(let i=0;i<8&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.field.filter(c=>c.name==='Spark'&&c.token).length,1,'copied');assert.ok(x.exile.includes(spell));
 }
+// Maximum Carnage (2026-12-26): chapter I goads every creature (yours too) until your next turn.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mc={name:'Maximum Carnage',type_line:'Enchantment — Saga',mana_cost:'{0}',oracle_text:"(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Until your next turn, each creature attacks each combat if able and attacks a player other than you if able.\nII — Add {R}{R}{R}.\nIII — This Saga deals 5 damage to each opponent."};
+ auto(mc);const mine=put(s,0,creature('Mine','{2}',2,2)),theirs=put(s,1,creature('Theirs','{2}',3,3));
+ const saga=put(s,0,mc,'hand');E.cast(s,0,saga.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(mine.goaded&&theirs.goaded,'both goaded');
+ let g=0;while(s.phase!=='attack'&&g++<20)both(s);
+ assert.throws(()=>E.attack(s,0,[]),'your creature must attack');
+ E.attack(s,0,[mine.id]);
+}
 console.log('deck-lab standard batch ok');

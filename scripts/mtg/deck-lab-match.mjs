@@ -3059,6 +3059,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(wf)return {target:null,effects:[{t:'wwhFreeNext',colors:[COLOR_OF[wf[1].toLowerCase()],COLOR_OF[wf[2].toLowerCase()]]}]};}
   if(/^Choose target creature you control\. Until end of turn, double its power and toughness and it gains trample\.$/i.test(text))
    return effects('Double the power and toughness of target creature you control until end of turn. It gains trample until end of turn.');
+  // Maximum Carnage (2026-12-26): chapter I is goad on every creature. Approximation: creatures that arrive later are not affected.
+  if(/^Until your next turn, each creature attacks each combat if able and attacks a player other than you if able\.$/i.test(text))return {target:null,effects:[{t:'carnageGoad'}]};
+  if(/^This Saga deals (\d+) damage to each opponent\.$/i.test(text))return effects(text.replace(/^This Saga/i,'CARDNAME'));
   // Meek Attack (2026-12-26).
   {const ma=/^You may put a creature card with total power and toughness (\d+) or less from your hand onto the battlefield\. That creature gains haste\. At the beginning of the next end step, sacrifice that creature\.$/i.exec(text);
    if(ma)return {target:null,effects:[{t:'putHand',kind:'creature',n:1,maxPT:Number(ma[1])},{t:'hasteSacHandPut'}]};}
@@ -18677,6 +18680,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'handland',n:e.n,tapped:e.tapped,caveGain:e.caveGain,...(e.bounceLandAtEnd?{bounceLandAtEnd:true}:{}),...(e.orGrave?{orGrave:true,choices:cards.map(c=>({id:c.id,label:c.name+(s.players[p].graveyard.includes(c)?' (graveyard)':' (hand)')}))}:{}),artifactCounters:e.artifactCounters,attachSource:!!e.attachSource,...(e.orElse?{orElse:e.orElse}:{}),name:source.name+' · Put '+(e.kind?e.kind+' ':'')+'cards onto the battlefield',
      controller:p,ids:cards.map(c=>c.id),source:source.id,rest:list.slice(i+1),target:allTargets};return;
    }
+   if(e.t==='carnageGoad'){for(const y of s.players)if(!y.eliminated)for(const c of y.field)if(isCreature(c))markGoad(s,p,c);continue;}// Maximum Carnage
    if(e.t==='wwhFreeNext'){s.players[p].wwhFree={turn:s.turn,colors:e.colors};continue;}// World War Hulk
    if(e.t==='hasteSacHandPut'){// Meek Attack (2026-12-26): what putHand just put gains haste and is sacrificed at the next end step
     for(const id of s.b20HandPut||[]){const c=onField(s,id);if(c&&isCreature(c)){(c.tempKw||=[]).push('haste');c.endDeparture='graveyard';}}
