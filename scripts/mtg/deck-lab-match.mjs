@@ -2323,6 +2323,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const b25=b25Effects(text);if(b25)return b25;}// (bot 25)
   {const b29=b29Effects(text);if(b29)return b29;}// (bot 29)
   {const b30=b30Effects(text);if(b30)return b30;}// (bot 30)
+  {const b28=b28Effects(text);if(b28)return b28;}// (bot 28)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   {const ww=/^(Put an? ([a-z]+) counter on CARDNAME\.) When you do, you may cast target (instant or sorcery card) with mana value equal to the number of \2 counters on CARDNAME from your graveyard without paying its mana cost\. If that spell would be put into your graveyard, exile it instead\.?$/i.exec(text);
@@ -5557,6 +5558,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(b27PermLine(line,hook,out))return true;// (bot 27)
   if(b25PermLine(line,hook,out))return true;// (bot 25)
   if(b30PermLine(line,hook,out))return true;// (bot 30)
+  if(b28PermLine(line,hook,out))return true;// (bot 28)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -10633,6 +10635,63 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    apply(s,p,source,[{t:'payOffer',cost:'',life:0,label:'Exile the top '+n+' card'+(n>1?'s':'')+' (play them until the end of your next turn)',reward:{effects:[{t:'impulse',n,now:false}]}},...rest],allTargets);return true;}
   return false;
  }
+ // (bot 28) Text-level effects: Beorn's Hospitality, Call the Spirit Dragons, Scavenger's Talent (level 3).
+ function b28Effects(text){let m;
+  // (bot 28) Beorn's Hospitality: a lasting Bear creature whose power and toughness count your lands (refreshed in b28Forms).
+  if(m=/^CARDNAME becomes an? ([A-Z][a-z]+) creature in addition to its other types and gains ["“]CARDNAME['’]s power and toughness are each equal to the number of lands you control\.["”]$/.exec(text))
+   return {target:null,effects:[{t:'animateLand',p:0,q:0,type:m[1],colors:[],kw:[],persistent:true,b28Lands:true}]};
+  // (bot 28) Call the Spirit Dragons.
+  if(/^for each color, put a \+1\/\+1 counter on a Dragon you control of that color\. If you put \+1\/\+1 counters on five Dragons this way, you win the game\.$/i.test(text))
+   return {target:null,effects:[{t:'b28SpiritDragons'}]};
+  // (bot 28) Scavenger's Talent: "you may sacrifice three other nonland permanents. If you do, return a creature card from your graveyard ..."
+  // Approximation: the returned card is chosen as a target once the sacrifice is done (graveyard cards rarely care about targeting).
+  if(m=/^you may sacrifice (two|three|four|five) other (nonland permanents|creatures|artifacts|permanents)\. If you do, return an? ([a-z]+) card from your graveyard to the battlefield( with an? finality counter on it)?\.$/i.exec(text)){
+   const spec=permanentTarget('other '+m[2].slice(0,-1)),r=effects('Return target '+m[3]+' card from your graveyard to the battlefield'+(m[4]||'')+'.');
+   if(spec&&r)return {target:null,effects:[{t:'offer',verb:'sacrifice',zone:'field',spec:JSON.parse(spec.slice(12)),n:num(m[1]),other:true,reflexive:true,
+    reward:{...r,text:'return a '+m[3]+' card from your graveyard to the battlefield'+(m[4]||'')+'.'},decline:[]}]};}
+  return null;
+ }
+ // (bot 28) Permanent lines: Innkeeper's Talent (level 3), Food Fight.
+ function b28PermLine(line,hook,out){
+  // (bot 28) Approximation: counters you put on a player, or on an opponent's permanent, are not doubled.
+  if(/^If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead\.$/.test(line))
+   return hook({on:'modifyCounters',types:['permanent'],ownPlacement:true,double:true});
+  if(/^Artifacts you control have ["“]\{2\}, Sacrifice CARDNAME: It deals damage to any target equal to 1 plus the number of permanents named CARDNAME you control\.["”]$/.test(line))
+   return hook({on:'b28FoodFight'});
+  return false;
+ }
+ // (bot 28) Continuous parts, re-applied each check: Food Fight's granted ability and Beorn's land-counting size.
+ function b28Forms(s){
+  for(const x of s.players){
+   const names=[...new Set(hooksOf(x,'b28FoodFight').map(({f})=>permanentName(f)))];
+   for(const name of names){
+    const ab={cond:null,sorcery:false,cost:'{2}',tap:false,sac:true,target:'any',text:'{2}, Sacrifice CARDNAME: It deals damage to any target equal to 1 plus the number of permanents named '+name+' you control.',effects:[{t:'b28FoodFight',name}]};
+    for(const c of x.field)if(permIs(c,['artifact']))(c.attachmentGrants||=[]).push({abilities:[ab],triggers:[]});
+   }
+   let lands=null;
+   for(const c of x.field){const a=c.animation?.b28Lands?c.animation:c.animation?.revert?.b28Lands?c.animation.revert:null;
+    if(a){lands??=x.field.filter(isLand).length;a.p=lands;a.q=lands;}}
+  }
+ }
+ // (bot 28) Call the Spirit Dragons: one counter per color; the Dragons are spread out so that as many different ones as possible get one.
+ // Approximation: the Dragon for each color is picked automatically (a largest matching of colors to Dragons).
+ function b28SpiritDragons(s,p){
+  const x=s.players[p],dragons=x.field.filter(c=>subtype(c,'Dragon')),colors=['W','U','B','R','G'],of=k=>dragons.filter(d=>colorsOf(d).includes(k));
+  const owner=new Map(),pick={};
+  const tryColor=(k,seen)=>{for(const d of of(k)){if(seen.has(d.id))continue;seen.add(d.id);const prev=owner.get(d.id);if(prev==null||tryColor(prev,seen)){owner.set(d.id,k);pick[k]=d;return true;}}return false;};
+  for(const k of colors)tryColor(k,new Set());
+  const got=new Set();
+  for(const k of colors){const d=pick[k]&&owner.get(pick[k].id)===k?pick[k]:of(k)[0];if(!d)continue;
+   const before=d.counters?.['+1/+1']||0;addCounters(s,d,{'+1/+1':1},true,x);if((d.counters?.['+1/+1']||0)>before)got.add(d.id);}
+  if(got.size)log(s,'Call the Spirit Dragons puts +1/+1 counters on '+got.size+' Dragon'+(got.size===1?'':'s')+'.');
+  if(got.size>=5&&!s.result&&!s.players.some((y,i)=>i!==p&&!y.eliminated&&hooksOf(y,'cantLose').length))s.result={winner:p,reason:'Alternative win condition'};
+ }
+ function b28Apply(s,p,source,e,rest,target){
+  if(e.t==='b28SpiritDragons'){b28SpiritDragons(s,p);return false;}
+  if(e.t==='b28FoodFight'){const n=1+s.players[p].field.filter(f=>permanentName(f)===e.name).length;
+   apply(s,p,source,[{t:'damage',n},...rest],target);return true;}
+  return false;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -12133,6 +12192,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(c.silencedBy){const src=onField(s,c.silencedBy.id);if(src&&src.entrySerial===c.silencedBy.entry)c.abilitiesLost=true;else delete c.silencedBy;}}
   attachmentForms(s,field);
   b25Forms(s);// (bot 25) Hydro-Man, Treasure forms
+  b28Forms(s);// (bot 28) Food Fight, Beorn's Hospitality
   // Laughing Jasper Flint (2026-12-24): creatures you control but don't own are Mercenaries.
   s.players.forEach((x,p)=>{if(x.field.some(f=>support(f).stolenMercenaries))for(const c of x.field)if(isCreature(c)&&(c.owner??p)!==p)(c.attachedSubtypes||=[]).push('Mercenary');});
   for(const x of s.players)for(const {f} of hooksOf(x,'vehicleChosen'))if(f.chosenType)for(const v of x.field)if(isCreature(v)&&/\bVehicle\b/.test(v.type_line||''))(v.attachedSubtypes||=[]).push(f.chosenType);// (bot 14) Lifecraft Engine
@@ -15745,6 +15805,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t.startsWith('b25')){if(b25Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 25)
    if(e.t.startsWith('b29')){if(b29Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 29)
    if(e.t.startsWith('b30')){if(b30Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 30)
+   if(e.t.startsWith('b28')){if(b28Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 28)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
