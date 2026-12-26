@@ -18260,7 +18260,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='addTemporarySubtype'){
     if(e.self){const me=onField(s,source.id);if(me){(me.tempSubtypes||=[]).push(...e.types);statics(s);}continue;}// (bot 4) Reptil
-    if(t){(t.tempSubtypes||=[]).push(e.type);(t.tempKw||=[]).push(...e.kw);if(e.enchantment)t.tempEnchantment=true;statics(s);}
+    if(t){(t.tempSubtypes||=[]).push(e.type);(t.tempKw||=[]).push(...(e.kw||[]))/* Worf: no keywords */;if(e.enchantment)t.tempEnchantment=true;statics(s);}
     continue;
    }
    if(e.t==='animArtifact'){
