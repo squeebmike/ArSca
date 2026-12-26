@@ -8586,6 +8586,57 @@ for(const bargain of [true,false]){
  E.cast(s,0,spell.id,e1.id,null,{grave:'flashback'});for(let i=0;i<8&&(s.stack.length||s.pending);i++)both(s);
  assert.equal(x.field.filter(c=>c.name==='Spark'&&c.token).length,1,'copied');assert.ok(x.exile.includes(spell));
 }
+// Creatures lane batch 16 (2026-12-26)
+// Sarek, Federation Ambassador: a card per five creature types at beginning of combat; three or more cards also adds counters.
+{
+ const run=types=>{const s=table(),x=s.players[0];
+  const sk=put(s,0,creature('Sarek, Federation Ambassador','{4}',0,5,'Federation — At the beginning of combat on your turn, draw a card for every five creature types among non-Borg creatures you control. If you draw three or more cards this way, put two +1/+1 counters on each creature you control.','Legendary Creature — Vulcan Advisor'));auto(sk);
+  for(let i=0;i<types.length;i+=2)put(s,0,creature('Crew '+i,'{1}',1,1,'','Creature — '+types.slice(i,i+2).join(' ')));
+  const hand=x.hand.length;s.phase='main1';s.passes=0;for(let k=0;k<6&&s.phase!=='attack';k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+  return {drawn:x.hand.length-hand,counters:sk.counters?.['+1/+1']||0};};
+ const many=['Elf','Goblin','Dwarf','Orc','Merfolk','Zombie','Vampire','Wizard','Rogue','Cleric','Warrior','Knight','Bird','Cat','Dog','Bear'];
+ assert.deepEqual(run(many.slice(0,8)),{drawn:2,counters:0},'Vulcan, Advisor and eight more: ten types');
+ assert.deepEqual(run(many.slice(0,13)),{drawn:3,counters:2});
+}
+// Unlucky Cabbage Merchant: sacrificing a Food may fetch a tapped basic land, shuffling the Merchant into the library.
+{
+ const s=table(),x=s.players[0];put(s,0,forest);put(s,0,forest);
+ const um=put(s,0,creature('Unlucky Cabbage Merchant','{2}',2,2,"When this creature enters, create a Food token.\nWhenever you sacrifice a Food, you may search your library for a basic land card and put it onto the battlefield tapped. If you search your library this way, put this creature on the bottom of its owner's library, then shuffle.",'Creature — Human Citizen'));auto(um);
+ const food=put(s,0,{name:'Food',type_line:'Token Artifact — Food',token:true,mana_cost:'',oracle_text:'{2}, {T}, Sacrifice this artifact: You gain 3 life.'});
+ const basic=put(s,0,{...forest,name:'Forest',type_line:'Basic Land — Forest'},'library');
+ const lands=x.field.filter(c=>/Land/.test(c.type_line||'')).length;E.activate(s,0,food.id,0);for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.mode==='effectChoice')E.lookDone(s,0,['search']);else if(s.pending)E.lookDone(s,0,s.pending.ids?.slice(0,1)||[]);else both(s);}
+ assert.equal(x.field.filter(c=>/Land/.test(c.type_line||'')).length,lands+1);assert.ok(x.field.filter(c=>/Land/.test(c.type_line||'')).some(c=>c.tapped&&c.id!==basic.id||c===basic));assert.ok(!x.field.includes(um)&&x.library.includes(um));
+}
+// Kotis, the Fangkeeper: combat damage exiles that many cards from the player's library; spells with mana value up to that are cast free.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const kt=put(s,0,creature('Kotis, the Fangkeeper','{4}',2,1,'Indestructible\nWhenever Kotis deals combat damage to a player, exile the top X cards of their library, where X is the amount of damage dealt. You may cast any number of spells with mana value X or less from among them without paying their mana costs.','Legendary Creature — Zombie Warrior'));auto(kt);
+ const cheap=put(s,1,{...creature('Cheap Bear','{1}{1}',2,2),cmc:2},'library'),dear=put(s,1,{...creature('Dear Bear','{1}{1}{1}',3,3),cmc:3},'library');
+ y.library=[cheap,dear,...y.library.filter(c=>c!==cheap&&c!==dear)];
+ s.phase='attack';E.attack(s,0,[kt.id]);
+ for(let k=0;k<20&&!x.field.includes(cheap)&&s.phase!=='end';k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending?.mode==='castOffer')E.cast(s,0,s.pending.card,null,null,{offer:true});else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(y.exile.includes(dear),'too expensive stays exiled');assert.ok(x.field.includes(cheap),'cast free');
+}
+// Zimone, All-Questioning: with a land entered this turn and a prime number of lands, the end step makes Primo with that many counters.
+{
+ const run=(lands,played)=>{const s=table(),x=s.players[0];for(let i=0;i<lands;i++)put(s,0,forest);
+  const z=put(s,0,creature('Zimone, All-Questioning','{3}',1,1,'At the beginning of your end step, if a land entered the battlefield under your control this turn and you control a prime number of lands, create Primo, the Indivisible, a legendary 0/0 green and blue Fractal creature token, then put that many +1/+1 counters on it. (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, and 31 are prime numbers.)','Legendary Creature — Human Wizard'));auto(z);
+  if(played){const l=put(s,0,{...forest,name:'New Forest'},'hand');E.land(s,0,l.id);}
+  s.phase='main2';s.passes=0;for(let k=0;k<10&&s.phase!=='cleanup'&&s.turn===1;k++){if(s.pending)E.lookDone(s,0,[]);else both(s);if(s.phase==='end'&&!s.stack.length)break;}
+  return x.field.find(f=>/Primo/.test(f.name));};
+ const primo=run(4,true);assert.ok(primo);assert.equal(E.pw(primo),5);
+ assert.ok(!run(5,true),'six lands is not prime');assert.ok(!run(5,false),'no land entered');
+}
+// Black Widow, Super Spy: combat damage exiles until a nonland card; take a +1/+1 counter or cast that card this turn with any mana.
+{
+ const run=pick=>{const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<3;i++)put(s,0,forest);
+  const bw=put(s,0,creature('Black Widow, Super Spy','{2}',2,1,"Menace\nWhenever Black Widow deals combat damage to a player, that player exiles cards from the top of their library until they exile a nonland card. You may put a +1/+1 counter on Black Widow. If you don't, you may cast the exiled nonland card until end of turn and mana of any type can be spent to cast that spell.",'Legendary Creature — Human Spy Hero'));auto(bw);
+  const loot=put(s,1,{...creature('Blue Thing','{U}{U}',2,2),cmc:2},'library'),land=put(s,1,{...forest,name:'Their Land'},'library');y.library=[land,loot,...y.library.filter(c=>c!==land&&c!==loot)];
+  s.phase='attack';E.attack(s,0,[bw.id]);for(let k=0;k<20&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,1,{});else if(s.pending?.mode==='effectChoice')E.lookDone(s,0,[pick]);else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+  return {s,x,y,bw,loot,land};};
+ {const {y,bw,loot,land}=run('counter');assert.equal(bw.counters?.['+1/+1'],1);assert.ok(y.exile.includes(loot)&&y.exile.includes(land));}
+ {const {s,x,bw,loot}=run('cast');assert.ok(!bw.counters?.['+1/+1']);s.passes=0;E.cast(s,0,loot.id);for(let k=0;k<4&&s.stack.length;k++)both(s);assert.ok(x.field.includes(loot),'cast with green mana');}
+}
 // Maximum Carnage (2026-12-26): chapter I goads every creature (yours too) until your next turn.
 {
  const s=table(),x=s.players[0],y=s.players[1];
