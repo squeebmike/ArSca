@@ -640,7 +640,7 @@ function cardActions(c,zone,button){
   if(prof.modal&&(zone==='hand'||prof.room))views.push({card:{...c,face:1},label:c.card_faces[1].name});
   if(prof.adventure&&zone==='hand')views.push({card:advView(c),label:prof.adventure.advName});
   for(const {card,label} of views)if(Engine.canAlt(state,0,card,'freeCast'))
-   button('Cast '+(label?label+' ':'')+'without paying mana cost',()=>beginCast(card,null,true,opts),canPlay(card,0,zone,opts));
+   button('Cast '+(label?label+' ':'')+(Engine.freeCastExtraCost?.(state,0,card)?'for '+Engine.freeCastExtraCost(state,0,card)+' instead of its mana cost':'without paying mana cost'),()=>beginCast(card,null,true,opts),canPlay(card,0,zone,opts));
  }
  if(prof.flexPay&&['hand','exile','library','commandZone'].includes(zone)&&myCast(c.id)){
   const opts={alt:'flexPay'};button('Cast · '+prof.flexPay.label,()=>beginCast(c,null,true,opts),canPlay(c,0,zone,opts));
