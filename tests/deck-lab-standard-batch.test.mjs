@@ -8426,4 +8426,25 @@ for(const bargain of [true,false]){
  put(s,0,creature('Small','{1}',1,3));for(let i=0;i<8;i++)put(s,0,{...mountain,id:undefined});
  assert.equal(E.maxX(s,0,si),3,'X is capped at toughness 3');
 }
+// Exploratory Mission (2026-12-26): each land adds a quest counter and exiles down to a nonland card you may cast this turn; at five counters it adds {R}{R}.
+{
+ const s=table(),x=s.players[0];
+ const em={name:'Exploratory Mission',type_line:'Enchantment',mana_cost:'{2}{R}{R}',oracle_text:'Landfall — Whenever a land you control enters, put a quest counter on this enchantment. Then exile cards from the top of your library until you exile a nonland card. You may play that card this turn. If this enchantment has five or more quest counters on it, add {R}{R}.'};
+ auto(em);const m=put(s,0,em);x.library=[];put(s,0,{...forest,id:undefined},'library');const bear=put(s,0,creature('Top Bear','{2}',2,2),'library');
+ const l1=put(s,0,{...mountain,id:undefined},'hand');E.land(s,0,l1.id);for(let n=0;n<8&&(s.stack.length||s.pending);n++)both(s);
+ assert.equal(m.counters.quest,1);assert.ok(x.exile.includes(bear));assert.ok(bear.exilePermission,'the bear may be cast this turn');assert.ok(!x.pool?.length);
+ m.counters.quest=4;x.extraLand=(x.extraLand||0)+1;put(s,0,creature('Next','{1}',1,1),'library');
+ const l2=put(s,0,{...mountain,id:undefined},'hand');E.land(s,0,l2.id);for(let n=0;n<8&&(s.stack.length||s.pending);n++)both(s);
+ assert.equal(m.counters.quest,5);assert.equal(x.pool?.length,2,'{R}{R} at five counters');
+}
+// Identity Echo (2026-12-26): exile your creature, then reveal until a creature or planeswalker card and put it onto the battlefield.
+{
+ const s=table(),x=s.players[0];
+ const ie={name:'Identity Echo',type_line:'Enchantment',mana_cost:'{2}{R}',oracle_text:'{3}{R}: Exile target creature or planeswalker you control. Reveal cards from the top of your library until you reveal a creature or planeswalker card. Put that card onto the battlefield and the rest on the bottom of your library in a random order. Activate only as a sorcery.'};
+ auto(ie);const echo=put(s,0,ie);for(let i=0;i<4;i++)put(s,0,{...mountain,id:undefined});
+ const bear=put(s,0,creature('My Bear','{2}',2,2));x.library=[];put(s,0,{...forest,id:undefined},'library');
+ const pw=put(s,0,{name:'Test Walker',type_line:'Legendary Planeswalker — Test',mana_cost:'{3}',loyalty:'4',oracle_text:'+1: You gain 1 life.'},'library');
+ E.activate(s,0,echo.id,0,bear.id);for(let n=0;n<8&&(s.stack.length||s.pending);n++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(pw.id)?[pw.id]:['accept']);else both(s);}
+ assert.ok(x.exile.includes(bear),'the bear is exiled');assert.ok(x.field.includes(pw),'the walker enters');assert.ok(pw.counters?.loyalty>0);assert.equal(pw.counters.loyalty,E.support(pw).loyalty,'it enters with its loyalty');assert.equal(x.library.at(-1)?.name,'Forest');
+}
 console.log('deck-lab standard batch ok');

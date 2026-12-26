@@ -3614,13 +3614,17 @@ export function createDeckLabServerEngine(){
    const rest=measuredAction[3]?effects(measuredAction[3]):{effects:[]};
    if(r&&r.e.n===COUNT&&rest&&!rest.target)return {target:r.target,effects:[{...r.e,countSpec:spec},...rest.effects]};
   }
+  // Identity Echo (2026-12-26): "Exile target creature or planeswalker you control. Reveal cards ... until you reveal a creature or planeswalker card. Put that card onto the battlefield ..."
+  {const ie=/^(Exile target [^.]+ you control)\. (Reveal cards from the top of your library until you reveal [^.]+\. Put that card onto the battlefield and the rest on the bottom of your library in a random order)\.$/i.exec(text);
+   const a=ie&&effects(ie[1]),b=ie&&effects(ie[2]+'.');
+   if(a?.target&&a.effects?.length&&b&&!b.target&&b.effects?.length)return {...a,effects:[...a.effects,...b.effects]};}
   const until=/^Reveal cards from the top of your library until you reveal (?:an? )?(.+?)\. (?:Put (?:that|the revealed) card (into your hand|onto the battlefield(?: tapped)?|into your graveyard)|Exile that card)(?:\.(?: Then)? Put| and) (?:the rest|the other cards) (into your graveyard|on the bottom of your library(?: in (?:a random|any) order)?)\.(?: (.+))?$/i.exec(text);
   if(until){
    const spec=cardSpec(until[1]),place=until[2]?.toLowerCase(),rest=until[4]?effects(until[4]):{effects:[]};
    if(spec&&rest&&!rest.target){
     const to=!place?'exile':/hand/.test(place)?'hand':/graveyard/.test(place)?'gy':/tapped/.test(place)?'tapped':'field';
     const order=until[3].toLowerCase(),bottom=/graveyard/.test(order)?'gy':/random/.test(order)?'random':/any order/.test(order)?'order':'bottom';
-    if(!['field','tapped'].includes(to)||spec.alternatives?.every(a=>['creature','land'].includes(a.type)))
+    if(!['field','tapped'].includes(to)||spec.alternatives?.every(a=>['creature','land','planeswalker'].includes(a.type)))
      return {target:null,effects:[{t:'topSelection',untilSpec:spec,spec,types:[],to,bottom,all:true,max:1,shown:true},...rest.effects]};
    }
   }
@@ -3632,7 +3636,7 @@ export function createDeckLabServerEngine(){
   if(examine){
    const spec=cardSpec(examine[2]),place=examine[4].toLowerCase(),alternative=(examine[5]||'top').toLowerCase();
    const to=/hand/.test(place)?'hand':/graveyard/.test(place)?'gy':/tapped/.test(place)?'tapped':'field';
-   if(spec&&(!['field','tapped'].includes(to)||spec.alternatives?.every(a=>['land','creature'].includes(a.type))))
+   if(spec&&(!['field','tapped'].includes(to)||spec.alternatives?.every(a=>['land','creature','planeswalker'].includes(a.type))))
     return {target:null,effects:[{t:'topSelection',n:1,max:1,to,spec,types:[],optional:!!examine[3],
      shown:/^reveal/i.test(examine[1]),bottom:/hand/.test(alternative)?'hand':/graveyard/.test(alternative)?'gy':alternative==='top'?'top':'bottom',
      keepOnDecline:true}]};
@@ -7298,6 +7302,9 @@ export function createDeckLabServerEngine(){
   // (bot 9) Miles Morales: approximation — "becomes colorless" is dropped (only the hexproof is kept).
   text=text.replace(/^(Camouflage — \{2\}: Put a \+1\/\+1 counter on CARDNAME\.) (?:He|She|It) gains hexproof and becomes colorless until end of turn\.$/m,(_,a)=>a.replace(/^Camouflage — /,'')+' CARDNAME gains hexproof until end of turn.');
   // (bot 9) Last Light of Durin's Day: approximation — the Dragon comes from the library only (not the hand).
+  // Exploratory Mission (2026-12-26): split into two landfall triggers (counter + mana, then the exile). Approximation: the mana comes before the exile.
+  text=text.replace(/^(Landfall — Whenever a land you control enters), (put a quest counter on CARDNAME\.) Then (exile cards from the top of your library until you exile a nonland card)\. You may play that card this turn\. (If CARDNAME has \w+ or more quest counters on it, add (?:\{[WUBRGC]\})+\.)$/m,
+   (_,lead,counter,exile,mana)=>lead+', '+counter+' '+mana+'\n'+lead+', '+exile+'. You may cast that card this turn.');
   text=text.replace(/(put a quest counter on CARDNAME\.) If it has (\w+) or more quest counters on it, sacrifice it\. If you do, search your hand and\/or library for (an? [A-Z][a-z]+ card) and put it onto the battlefield\. If you search your library this way, shuffle\./g,'$1 If CARDNAME has $2 or more quest counters on it, sacrifice CARDNAME. Search your library for $3, put it onto the battlefield, then shuffle.');
   // (bot 6) The Fire Nation Drill: "you may tap it. When you do, ..." is the self-tap reflexive offer.
   text=text.replace(/^(When CARDNAME enters), you may tap it\. When you do, /m,'$1, you may tap CARDNAME. When you do, ');
@@ -14415,6 +14422,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    for(const card of picked){card.sick=!isLand(card);card.tapped=e.to==='tapped';
     if(e.giveHaste)(card.tempKw||=[]).push('haste');
     x.field.push(card);
+    if(support(card).kind==='planeswalker'&&!card.counters?.loyalty)addCounters(s,card,{loyalty:support(card).loyalty});// Identity Echo (2026-12-26): a walker enters with its loyalty
    }
    enterGroup(s,p,picked);
    if(e.b7Attacking)for(const card of picked)b7JoinAttack(s,p,card,L.source?.id??L.source);// (bot 7) Raph & Mikey
