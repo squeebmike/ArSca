@@ -9432,6 +9432,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      // (lane mana) Goblin Caves: a lord on the Aura, checked against the enchanted land.
      if(!granted&&/^As long as enchanted land is a basic /.test(line)){const lo={lords:[]};if(permanentLine(line,lo)&&lo.lords.length){(attachmentRules.lords||=[]).push(...lo.lords);continue;}}
      if(!granted&&b24AttachLine(line,attachmentRules))continue;// (bot 24)
+     if(!granted&&b26AttachLine(line,attachmentRules))continue;// (bot 26)
      if(!granted)unknown.push(line);}
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
@@ -10394,6 +10395,25 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return false;
   }
   return false;
+ }
+ // (bot 26) Mirrormind Crown: the static line on the Equipment (runtime in b26CrownTokens).
+ function b26AttachLine(line,rules){
+  if(/^As long as CARDNAME is attached to a creature, the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of equipped creature\.$/.test(line)){(rules.hooks||=[]).push({on:'b26Crown'});return true;}
+  return false;
+ }
+ // (bot 26) Mirrormind Crown: the first token event of a player's turn-cycle ("tokens"/"artifactTokens" effects) may become copies of
+ // the equipped creature. The controller takes the copies when the equipped creature is bigger than the tokens it replaces.
+ function b26CrownTokens(s,p,e){
+  const x=s.players[p];if(!x||x.b26TokenTurn===s.turn)return false;
+  x.b26TokenTurn=s.turn;
+  const host=hooksOf(x,'b26Crown').map(({f})=>f.attachedTo&&onField(s,f.attachedTo)).find(c=>c&&isCreature(c));
+  if(!host||!(Number(e.n)>0))return false;
+  const copyScore=pw(host)+tg(host),tk=e.t==='tokens'?tokenCard(e):null,origScore=tk&&isCreature(tk)?(Number(e.p)||0)+(Number(e.q)||0):2;
+  if(copyScore<=origScore)return false;
+  const n=Number(e.n)*tokenMult(x.field,true),tokens=Array.from({length:n},()=>cloneToken(s,p,host,{tapped:!!e.tapped}));
+  x.field.push(...tokens);enterGroup(s,p,tokens);helmMaps(s,p,tokens);
+  log(s,'Mirrormind Crown: '+(p?who(s,p)+' creates ':'you create ')+n+' token cop'+(n===1?'y':'ies')+' of '+host.name+' instead.');
+  return true;
  }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
@@ -17915,6 +17935,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    // (bot 6) Overlord of the Hauntwoods.
    if(e.t==='everywhereToken'){const n=tokenMult(s.players[p].field,false),tokens=Array.from({length:n},()=>({...makeArtifactToken(s,p,'Everywhere'),type_line:'Token Land — Plains Island Swamp Mountain Forest',oracle_text:'',tapped:true}));
     s.players[p].field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+n+' Everywhere token'+(n>1?'s':'')+'.');continue;}
+   if((e.t==='artifactTokens'||e.t==='tokens')&&b26CrownTokens(s,p,e))continue;// (bot 26) Mirrormind Crown
    if(e.t==='artifactTokens'){const n=e.n*tokenMult(s.players[p].field,false);const tokens=Array.from({length:n},()=>({...makeArtifactToken(s,p,e.kind),tapped:!!e.tapped,...(e.sacNextOwnEnd?{sacOwnTurn:(s.players[p].turnsTaken||0)+1}:{})}));if(n){for(const {h} of hooksOf(s.players[p],'artifactTokenMap'))for(let k=0;k<h.n;k++)tokens.push(makeArtifactToken(s,p,'Map'));}s.players[p].field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+n+' '+e.kind+' token'+(n>1?'s':'')+(tokens.length>n?' and '+(tokens.length-n)+' Map token'+(tokens.length-n>1?'s':''):'')+'.');continue;}
    if(e.t==='incubate'){const n=e.n===XMARK?Number(source.xPaid??source.x??0):e.n;
     for(let k=0;k<e.times*tokenMult(s.players[p].field,false);k++){const tok={...makeArtifactToken(s,p,'Clue'),name:'Incubator',type_line:'Token Artifact — Incubator',oracle_text:'',layout:'transform',face:0,
