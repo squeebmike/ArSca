@@ -64,7 +64,7 @@ import { storeOrganization, productFacts, productCondition, productHeading, rend
 // the Worker -- reused here instead of duplicating checklist-parsing logic.
 import { buildChecklistIndex, parseChecklistText, sha1Hex, slugify } from './scripts/topps-checklist-parser.js';
 import { planBundleStockLinks } from './scripts/foc-bundle-stock.mjs';
-import { handleFocRequest, syncFocStripeEvent, shippingSettings, runScheduledStockHealth, withRatioWord, parseMyEbaySellingActive, ebayItemFromGetItem, uniqueCoverLabels, coverLabelFromTitle, pullListNeeds, coverMarketQuery, summarizeCoverMarket, coverMarketListings, priceWatchFlag, focDigestEmail, isPullListCover, ebayQtyOffDashboard } from './scripts/foc-preorders.mjs';
+import { handleFocRequest, syncFocStripeEvent, shippingSettings, priceWatchSuggest, runScheduledStockHealth, withRatioWord, parseMyEbaySellingActive, ebayItemFromGetItem, uniqueCoverLabels, coverLabelFromTitle, pullListNeeds, coverMarketQuery, summarizeCoverMarket, coverMarketListings, priceWatchFlag, focDigestEmail, isPullListCover, ebayQtyOffDashboard } from './scripts/foc-preorders.mjs';
 import { handleOrdersBoard, handleOrderMarkShipped } from './scripts/orders-board.mjs';
 import { handleWhatnotWebhook, handleWhatnotStatus, whatnotStoreId } from './scripts/whatnot-api.mjs';
 import { syncWhatnotShowEvents } from './scripts/whatnot-show-events.mjs';
@@ -82,6 +82,7 @@ import { handleArticleStudio, runSubstackArticlesSync } from './scripts/substack
 import { settleSoldBundleMembers } from './scripts/bundle-settle.mjs';
 import { handleDungeonSetups } from './scripts/dungeon-setups.mjs';
 import { mirrorLiveStudio } from './scripts/live-studio-mirror.mjs';
+import { combinedShippingSummary, shippingFingerprint } from './scripts/ebay-combined-shipping.mjs';
 import { noteLiveNow, pickLiveShow, publicLiveNow, liveNowKey, eventsWithLiveNow } from './scripts/live-now.mjs';
 import { pullListPageBody } from './scripts/pull-list-page.mjs';
 import { monthlyBoxPageBody } from './scripts/monthly-box-page.mjs';
@@ -5740,13 +5741,19 @@ async function getFocPresaleFulfillmentPolicyId(env, ebayToken, handlingDaysNeed
   const kvKey = `ebay_foc_fulfillment_policy:${baseId}:${bucket}`;
   let cloneName = '';
   try {
+    // A copy made before: kept as { id, fp } (fp = the base policy's shipping when the copy was last synced). An older
+    // entry is the bare id. (2026-12-26: a 4-book order was charged full shipping on each book -- copies were reused
+    // for 180 days, so shipping set on the base policy afterwards, like a combined-shipping rule, never reached them.)
+    let cachedId = '', cachedFp = '';
     if (env.LBA_KV) {
-      const cached = await env.LBA_KV.get(kvKey);
-      if (cached) return { id: cached, usedFallback: false, reason: '' };
+      const raw = await env.LBA_KV.get(kvKey);
+      if (raw) { try { const c = JSON.parse(raw); cachedId = String(c?.id || ''); cachedFp = String(c?.fp || ''); } catch (_) { cachedId = raw; } }
     }
     const baseRes = await fetch(`https://api.ebay.com/sell/account/v1/fulfillment_policy/${encodeURIComponent(baseId)}`, {
       headers: { 'Authorization': 'Bearer ' + ebayToken, 'Accept': 'application/json' },
     });
+    // Can't read the base right now: a copy we already have is still the right policy.
+    if (!baseRes.ok && cachedId) return { id: cachedId, usedFallback: false, reason: '' };
     if (!baseRes.ok) {
       console.error('getFocPresaleFulfillmentPolicyId: base policy lookup failed', baseId, baseRes.status, (await baseRes.text().catch(() => '')).substring(0, 300));
       return { id: fallback, usedFallback: true, reason: `could not look up the picked shipping policy to clone its handling time from (HTTP ${baseRes.status})` };
@@ -5766,6 +5773,20 @@ async function getFocPresaleFulfillmentPolicyId(env, ebayToken, handlingDaysNeed
       localPickup: base.localPickup,
     };
     Object.keys(createBody).forEach(k => { if (createBody[k] === undefined) delete createBody[k]; });
+    const fp = shippingFingerprint(base);
+    if (cachedId) {
+      if (cachedFp === fp) return { id: cachedId, usedFallback: false, reason: '' };
+      // The base policy's shipping changed since the copy was synced: update the copy in place, so every presale
+      // listing already using it gets the new shipping too.
+      const putRes = await fetch(`https://api.ebay.com/sell/account/v1/fulfillment_policy/${encodeURIComponent(cachedId)}`, {
+        method: 'PUT',
+        headers: { 'Authorization': 'Bearer ' + ebayToken, 'Content-Type': 'application/json', 'Content-Language': 'en-US' },
+        body: JSON.stringify(createBody),
+      });
+      if (putRes.ok) { if (env.LBA_KV) await env.LBA_KV.put(kvKey, JSON.stringify({ id: cachedId, fp }), { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {}); }
+      else console.error('getFocPresaleFulfillmentPolicyId: sync copy failed', cachedId, putRes.status, (await putRes.text().catch(() => '')).substring(0, 300));
+      return { id: cachedId, usedFallback: false, reason: '' };
+    }
     const createRes = await fetch('https://api.ebay.com/sell/account/v1/fulfillment_policy', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + ebayToken, 'Content-Type': 'application/json', 'Content-Language': 'en-US' },
@@ -5779,7 +5800,13 @@ async function getFocPresaleFulfillmentPolicyId(env, ebayToken, handlingDaysNeed
       // shipping setup for this listing.
       const existingId = await findEbayFulfillmentPolicyIdByName(env, ebayToken, cloneName);
       if (existingId) {
-        if (env.LBA_KV) await env.LBA_KV.put(kvKey, existingId, { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {});
+        // Found by name: an older copy, possibly with older shipping -- bring it up to date with the base.
+        const putRes = await fetch(`https://api.ebay.com/sell/account/v1/fulfillment_policy/${encodeURIComponent(existingId)}`, {
+          method: 'PUT',
+          headers: { 'Authorization': 'Bearer ' + ebayToken, 'Content-Type': 'application/json', 'Content-Language': 'en-US' },
+          body: JSON.stringify(createBody),
+        }).catch(() => null);
+        if (env.LBA_KV) await env.LBA_KV.put(kvKey, putRes?.ok ? JSON.stringify({ id: existingId, fp }) : existingId, { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {});
         return { id: existingId, usedFallback: false, reason: '' };
       }
       // Store report: the warning shown for this failure got truncated
@@ -5806,7 +5833,7 @@ async function getFocPresaleFulfillmentPolicyId(env, ebayToken, handlingDaysNeed
       console.error('getFocPresaleFulfillmentPolicyId: create response had no fulfillmentPolicyId', cloneName, JSON.stringify(created).substring(0, 300));
       return { id: fallback, usedFallback: true, reason: `eBay accepted the "${cloneName}" handling-time policy but did not return its id` };
     }
-    if (env.LBA_KV) await env.LBA_KV.put(kvKey, newId, { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {});
+    if (env.LBA_KV) await env.LBA_KV.put(kvKey, JSON.stringify({ id: newId, fp }), { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {});
     return { id: newId, usedFallback: false, reason: '' };
   } catch (e) {
     console.error('getFocPresaleFulfillmentPolicyId: threw', cloneName, e.message);
@@ -11858,7 +11885,7 @@ async function routeRequest(request, env, ctx) {
         fetchPolicies('payment_policy'),
         fetchPolicies('return_policy'),
       ]);
-      const summarize = (r, idKey) => r.error ? { error: r.error, policies: [] } : { policies: (r.list || []).map(p => ({ id: p[idKey], name: p.name })) };
+      const summarize = (r, idKey) => r.error ? { error: r.error, policies: [] } : { policies: (r.list || []).map(p => ({ id: p[idKey], name: p.name, ...(idKey === 'fulfillmentPolicyId' ? { shipping: combinedShippingSummary(p) } : {}) })) };
       return json({
         ok: true,
         fulfillment: summarize(fulfillment, 'fulfillmentPolicyId'),
@@ -21231,9 +21258,13 @@ async function focLogActivity(env, storeId, lines) {
 // whole set is re-checked every few days without a burst of searches.
 const FOC_PRICE_WATCH_KV = storeId => 'foc-price-watch:' + storeId;
 const FOC_PRICE_WATCH_PER_RUN = 12;
+const FOC_PRICE_WATCH_VERSION = 2;
 async function loadFocPriceWatch(env, storeId) {
-  try { const v = await env.LBA_KV?.get(FOC_PRICE_WATCH_KV(storeId), 'json'); if (v && v.items) return v; } catch (_) {}
-  return { at: '', live: 0, items: {} };
+  // v2 (2026-12-25): covers now match on their kind (blind bag, blank sketch,
+  // virgin, foil) and letter; flags from the older matching are dropped and
+  // re-checked rather than shown.
+  try { const v = await env.LBA_KV?.get(FOC_PRICE_WATCH_KV(storeId), 'json'); if (v && v.items) return v.v === FOC_PRICE_WATCH_VERSION ? v : { at: v.at || '', live: v.live || 0, v: FOC_PRICE_WATCH_VERSION, items: {} }; } catch (_) {}
+  return { at: '', live: 0, v: FOC_PRICE_WATCH_VERSION, items: {} };
 }
 async function runFocPriceWatchForStore(env, storeId, rows, { limit = FOC_PRICE_WATCH_PER_RUN, now = new Date().toISOString() } = {}) {
   const report = await loadFocPriceWatch(env, storeId);
@@ -21256,13 +21287,14 @@ async function runFocPriceWatchForStore(env, storeId, rows, { limit = FOC_PRICE_
     if (!sku || !fam) continue;
     const label = String(sku.variant_label || '');
     const query = coverMarketQuery({ series: fam.series_name || String(fam.title || '').replace(/#.*$/, '').trim(), issue: fam.issue_number || (String(fam.title || '').match(/#\s*(\d+)/) || [])[1] || '',
-      artist: sku.cover_artist || '', ratio: sku.is_incentive ? Number(sku.ratio_threshold || 0) : 0, virgin: /virgin/i.test(label), foil: false, variant: !sku.is_incentive && !isPullListCover(sku) });
+      artist: sku.cover_artist || '', ratio: sku.is_incentive ? Number(sku.ratio_threshold || 0) : 0, virgin: /virgin/i.test(label), foil: false, variant: !sku.is_incentive && !isPullListCover(sku),
+      label: label + ' ' + String(d.name || '') });
     const res = await fetchEbayActiveListings(env, query.q, { limit: 50 }).catch(e => ({ listings: [], warning: e.message }));
     if (res.warning && !(res.listings || []).length) continue;
     const listings = await coverMarketListings(query, res.listings || [], { ebayActiveListings: fetchEbayActiveListings, ebayItemGroup: fetchEbayItemGroup }, env, groupCaches);
     const sum = summarizeCoverMarket(query, listings, [], ownIds);
     const ours = Number(d.salePrice || d.market || 0), f = priceWatchFlag(ours, { median: sum.active.median, count: sum.active.count });
-    report.items[row.id] = { rowId: row.id, skuId: d.focSkuId, name: String(d.name || '').replace(/\s*-\s*PRESALE\s*$/i, '').slice(0, 160), ours, median: sum.active.median, low: sum.active.low, count: sum.active.count,
+    report.items[row.id] = { rowId: row.id, skuId: d.focSkuId, name: String(d.name || '').replace(/\s*-\s*PRESALE\s*$/i, '').slice(0, 160), ours, high: sum.active.high, suggest: f.flag ? priceWatchSuggest(sum.active.median) : null, median: sum.active.median, low: sum.active.low, count: sum.active.count,
       flag: f.flag, ratio: f.ratio, listingId: String(d.ebayListingId || ''), query: query.q, checkedAt: now };
     checked++;
   }

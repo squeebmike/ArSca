@@ -37,6 +37,9 @@ export async function handleLiveStudio(request,env,deps,url) {
     if (url.pathname==='/live-studio/effect') return deps.json({ok:true,...await room.trigger(body.kind, body.kind==='mascot'?{mascotState:String(body.state||''),say:String(body.text||'').slice(0,200)}:body.kind==='spotlight'?{spotlight:true}:{})});
     if (url.pathname==='/live-studio/overlay-link') return deps.json({ok:true,...await room.rotateOverlay()});
     if (url.pathname==='/live-studio/revoke') return deps.json(await room.revokeOverlay());
+    // 3D avatars: the seat/stage link, and the stage controls (scripts/avatar/avatar-room.mjs).
+    if (url.pathname==='/live-studio/avatar-link') return deps.json({ok:true,...await (body.revoke===true?room.revokeAvatarLink():room.rotateAvatarLink())});
+    if (url.pathname==='/live-studio/avatar') return deps.json({ok:true,...await room.avatarControl(body)});
     if (url.pathname==='/live-studio/stage') return deps.json({ok:true,...await room.setStage(body.stage)});
     if (url.pathname==='/live-studio/pics') return deps.json({ok:true,...await room.setPics(body.pics)});
     if (url.pathname==='/live-studio/fister-face') return deps.json({ok:true,...await room.setFisterFace(body.face)});
@@ -69,7 +72,7 @@ export async function handleLiveStudio(request,env,deps,url) {
   } catch (e) {
     // A setting the store can fix (a word Whatnot wouldn't allow, a sign off the screen) says what's wrong.
     const why=String(e?.message||'');
-    return deps.json({ok:false,error:/^(Invalid|Unknown|Sign must|Use a three|A Whatnot show|"|Stage|Settings|Vote|Flipbook|No books)/.test(why)?why:'Invalid control values or service unavailable'},400);
+    return deps.json({ok:false,error:/^(Invalid|Unknown|Sign must|Use a three|A Whatnot show|"|Stage|Settings|Vote|Flipbook|No books|Avatar)/.test(why)?why:'Invalid control values or service unavailable'},400);
   }
   return deps.json({ok:false,error:'Not found'},404);
 }

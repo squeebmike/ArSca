@@ -2991,6 +2991,48 @@ async function openFocPriceWatch(){
   catch(e){box.innerHTML='<div style="color:var(--red)">Could not load the price watch: '+esc(e.message)+'</div><button class="hbtn" style="margin-top:10px" onclick="document.getElementById(\'foc-price-watch-modal\').remove()">CLOSE</button>';}
 }
 window.openFocPriceWatch=openFocPriceWatch;
+// Store, 2026-12-25 ("why aren't these popping up in my dashboard on the sync
+// prices and updating?"): the price watch flags in SYNC PRICES, each with the
+// suggested price ready to change; APPLY TO EBAY changes that one live
+// presale's eBay price (and the dashboard's) -- nothing changes on its own.
+function presalePriceWatchHtml(d){
+  var items=((d&&d.items)||[]).filter(function(i){return i.flag&&i.skuId;});
+  if(!items.length)return '<div style="font:10px var(--font-mono);color:var(--g);padding:10px 0">💲 Presale price watch: nothing flagged right now'+(d&&d.live?' ('+Number(d.checked||0)+' of '+Number(d.live)+' live presales checked).':'.')+'</div>';
+  var money=function(n){return '$'+Number(n||0).toFixed(2);};
+  return '<div style="font:900 12px \'Orbitron\',monospace;color:var(--gold);margin:4px 0 6px">💲 PRESALE PRICE WATCH ('+items.length+')</div>'+
+    '<div style="font:9px/1.6 var(--font-mono);color:var(--dim);margin-bottom:6px">Your live eBay presales priced far from other sellers\' copies of the same cover. Check the price, then APPLY TO EBAY to change that listing. Tap "others" to see what it was compared with.</div>'+
+    items.map(function(i){
+      var sug=i.suggest||Math.max(0.99,Math.round(Number(i.median||0))-0.01),id='ppw-'+esc(i.rowId);
+      return '<div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--border);font:10px/1.5 var(--font-mono)">'+
+        '<div><b style="color:var(--text)">'+esc(i.name)+'</b><br><span style="color:var(--dim)">yours '+money(i.ours)+' · others '+(i.low!=null&&i.high!=null&&i.low!==i.high?money(i.low)+'–'+money(i.high)+', ':'')+'typically '+money(i.median)+' ('+Number(i.count||0)+')</span> · '+
+        '<b style="color:'+(i.flag==='under'?'var(--red)':'var(--gold)')+'">'+(i.flag==='under'?'RAISE':'LOWER')+'</b> · '+
+        (i.listingId?'<a href="https://www.ebay.com/itm/'+encodeURIComponent(i.listingId)+'" target="_blank" rel="noopener" style="color:var(--g)">yours ↗</a> · ':'')+
+        '<a href="'+esc(focEbaySearchUrl(i.query||i.name))+'" target="_blank" rel="noopener" style="color:var(--blue)">others ↗</a></div>'+
+        '<div style="white-space:nowrap">$<input id="'+id+'" class="tsi" type="number" min="0.01" step="0.01" value="'+sug.toFixed(2)+'" style="width:78px;margin:0 4px"><button class="hbtn" style="color:var(--g)" onclick="applyPresalePriceWatch(\''+esc(i.skuId)+'\',\''+id+'\',this)">APPLY TO EBAY</button></div></div>';
+    }).join('');
+}
+async function runPresalePriceWatchReview(){
+  var propEl=document.getElementById('price-sync-proposal'),statusEl=document.getElementById('price-sync-status'),applyBtn=document.getElementById('price-sync-apply-btn');
+  if(!propEl)return;
+  if(applyBtn)applyBtn.style.display='none';
+  if(statusEl)statusEl.textContent='Loading the presale price watch…';
+  try{var d=await api('/foc/ebay/price-watch?store_id='+encodeURIComponent(getActiveStoreId()));propEl.innerHTML=presalePriceWatchHtml(d);if(statusEl)statusEl.textContent='';}
+  catch(e){if(statusEl)statusEl.textContent='Could not load the presale price watch: '+e.message;}
+}
+async function applyPresalePriceWatch(skuId,inputId,btn){
+  var price=Number((document.getElementById(inputId)||{}).value);
+  if(!(price>0)){toast_dash('Enter a price above $0');return;}
+  if(!confirm('Change this live eBay presale to $'+price.toFixed(2)+'?'))return;
+  if(btn){btn.disabled=true;btn.textContent='UPDATING…';}
+  try{await api('/foc/admin/ebay-presale-edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:getActiveStoreId(),skuId:skuId,price:price})});
+    toast_dash('eBay listing updated to $'+price.toFixed(2));if(btn){btn.textContent='✓ UPDATED';btn.style.color='var(--dim)';}}
+  catch(e){toast_dash('Could not update eBay: '+e.message);if(btn){btn.disabled=false;btn.textContent='APPLY TO EBAY';}}
+}
+async function refreshPresaleWatchCount(){
+  var b=document.getElementById('price-sync-presale-watch-btn');if(!b)return;
+  try{var d=await api('/foc/ebay/price-watch?store_id='+encodeURIComponent(getActiveStoreId()));var n=((d&&d.items)||[]).filter(function(i){return i.flag;}).length;b.textContent='💲 PRESALE PRICE WATCH'+(n?' ('+n+')':'');}catch(_){}
+}
+window.refreshPresaleWatchCount=refreshPresaleWatchCount;window.runPresalePriceWatchReview=runPresalePriceWatchReview;window.applyPresalePriceWatch=applyPresalePriceWatch;
 async function focCheckMarket(familyIds){
   var fams=state.families.filter(function(f){return familyIds.indexOf(f.id)>-1;});if(!fams.length)return;
   toast_dash('Checking eBay for '+fams.length+' title'+(fams.length===1?'':'s')+'…');

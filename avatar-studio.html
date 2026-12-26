@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Avatar Studio · Mana Pocket Live</title>
+<style>
+  :root{--bg:#120a1e;--panel:rgba(20,10,34,.92);--line:#3b2a5c;--text:#f2ecff;--dim:#a596c4;--g:#18ffb4;--gold:#ffcc00;--red:#ff4d6d;--purple:#8b5cf6}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.45 system-ui,sans-serif;overflow:hidden}
+  body.obs{background:transparent}
+  #stage{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #panel{position:fixed;top:12px;left:12px;width:300px;max-height:calc(100% - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+  body.obs #panel,body.obs #hud,body.obs #preview{display:none}
+  h1{margin:0 0 2px;font:900 15px/1.2 system-ui;letter-spacing:.06em;color:var(--g)}
+  .seat{font-size:11px;color:var(--dim);margin-bottom:10px}
+  label{display:block;font-size:11px;color:var(--dim);margin:8px 0 3px}
+  select,button,input[type=file]{width:100%;font:inherit;color:var(--text);background:#1d1230;border:1px solid var(--line);border-radius:8px;padding:7px 8px}
+  button{cursor:pointer;font-weight:700;letter-spacing:.03em}
+  button.go{background:rgba(24,255,180,.14);border-color:rgba(24,255,180,.5);color:var(--g)}
+  .row{display:flex;gap:6px}.row>*{flex:1}
+  .check{display:flex;gap:6px;align-items:center;color:var(--text);font-size:12px}
+  .check input{width:auto}
+  #status{margin-top:10px;font-size:11px;color:var(--g);min-height:16px}
+  #status.bad{color:var(--red)}
+  #hud{position:fixed;right:12px;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:11px/1.6 ui-monospace,monospace}
+  #hud .on{color:var(--g)} #hud .off{color:#5c4d7a} #hud .warn{color:var(--gold)}
+  #preview{position:fixed;right:12px;bottom:12px;width:320px;border-radius:10px;border:1px solid var(--line);background:#000}
+  .help{font-size:11px;color:var(--dim);margin-top:10px}
+  video{display:none}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="panel">
+  <h1>AVATAR STUDIO</h1>
+  <div class="seat">Seat: <b id="seat-name"></b> · tracking test</div>
+  <label for="camera">Camera</label>
+  <select id="camera"><option value="">Default camera</option></select>
+  <div class="row">
+    <div><label for="fps">Camera fps</label><select id="fps"><option>30</option><option>60</option></select></div>
+    <div><label for="delegate">Processing</label><select id="delegate"><option value="GPU">GPU</option><option value="CPU">CPU</option></select></div>
+  </div>
+  <div class="row" style="margin-top:10px"><button id="start" class="go">START CAMERA</button><button id="calibrate">CALIBRATE</button></div>
+  <label>Avatar</label>
+  <div class="row"><button id="blank" class="go">BLANK CARTOON (VRM)</button><button id="mannequin">JOINTED MANNEQUIN</button></div>
+  <label for="vrm-file">or load a VRM character (.vrm)</label>
+  <input id="vrm-file" type="file" accept=".vrm,.glb">
+  <div class="row">
+    <div><label for="shot">Shot</label><select id="shot"><option value="waist">Waist up</option><option value="chest">Chest up</option><option value="full">Full body</option></select></div>
+    <div><label for="bg">Background</label><select id="bg"><option value="dark">Dark</option><option value="green">Green screen</option><option value="transparent">Transparent</option></select></div>
+  </div>
+  <label class="check" style="margin-top:10px"><input id="preview-on" type="checkbox" checked> Show camera preview with tracked points</label>
+  <label class="check"><input id="swap-eyes" type="checkbox"> Swap eyes (if a wink shows on the wrong eye)</label>
+  <div id="status">Pick a camera and press START CAMERA.</div>
+  <div class="help">Everything runs on this computer; video never leaves it. For OBS, add a Browser Source with this page plus <code>?seat=NAME&amp;obs=1</code> (transparent, no controls). One page per person, each with its own camera.</div>
+</div>
+<div id="hud">waiting for the camera…</div>
+<canvas id="preview"></canvas>
+<video id="video" playsinline muted></video>
+<script type="module" src="scripts/avatar/studio.mjs"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.24-cart-shipping';
+const APP_VERSION = '2026.12.26-scan-sold-out';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -3619,7 +3619,7 @@ function renderVendorProfilePanel(){
     <div data-settings-block="ebay" style="margin-top:0;margin-bottom:14px;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surf2)">
       <div style="font-family:'Orbitron',monospace;font-size:11px;color:var(--gold);margin-bottom:7px">SHIPPING POLICY FOR IN-STOCK LISTINGS</div>
       <div style="font-family:var(--font-mono);font-size:10px;color:var(--dim);line-height:1.6;margin-bottom:10px">A FOC presale listing publishes under a long "FOC 40D Handling" policy so eBay's delivery estimate doesn't promise the book before it's released. Once the shipment arrives and the listing converts to in-stock, it should switch to your normal fast-handling policy instead -- pick which one here.</div>
-      <label style="font-family:var(--font-mono);font-size:9px;color:var(--dim);display:block">SHIPPING POLICY<select id="vp-ebay-normal-policy" class="tsi" style="margin-top:4px"><option value="">Loading your eBay shipping policies…</option></select></label>
+      <label style="font-family:var(--font-mono);font-size:9px;color:var(--dim);display:block">SHIPPING POLICY<select id="vp-ebay-normal-policy" class="tsi" style="margin-top:4px"><option value="">Loading your eBay shipping policies…</option></select></label><div id="vp-ebay-combined" style="margin-top:8px"></div>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="hbtn" onclick="saveEbayNormalPolicySettings()">SAVE SHIPPING POLICY</button></div>
     </div>
     <div data-settings-block="ebay" style="margin-top:0;margin-bottom:14px;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surf2)">
@@ -3658,9 +3658,25 @@ async function loadEbayNormalPolicyOptions(savedId){
     const FOC_HANDLING_CLONE_NAME_RE = /-\s*FOC\s+\d+D\s+Handling\s*$/i;
     const policies = (d.fulfillment?.policies || []).filter(p => !FOC_HANDLING_CLONE_NAME_RE.test(p.name || ''));
     if(!policies.length) { sel.innerHTML = '<option value="">No eBay shipping policies found</option>'; return; }
+    paintEbayCombinedShipping(d.fulfillment?.policies || []);
     sel.innerHTML = '<option value="">Not set (falls back to the account default, if any)</option>' +
       policies.map(p => `<option value="${escHtml(p.id)}" ${String(p.id)===String(savedId)?'selected':''}>${escHtml(p.name)}</option>`).join('');
   } catch(e) { sel.innerHTML = '<option value="">Could not load your eBay shipping policies</option>'; }
+}
+
+// Combined shipping (2026-12-26: a 4-book eBay order was charged $27.40 -- full shipping on every book). eBay combines
+// shipping across separate listings only when the shipping policy has a combined-shipping rule attached; this says
+// which policies (and their FOC presale copies) don't, and how to fix it on eBay.
+function paintEbayCombinedShipping(policies){
+  const el = document.getElementById('vp-ebay-combined');
+  if(!el) return;
+  const off = policies.filter(p => p.shipping && !p.shipping.combines);
+  const money = n => n == null ? '' : '$' + Number(n).toFixed(2);
+  if(!off.length){ el.innerHTML = policies.some(p => p.shipping) ? '<div style="font-family:var(--font-mono);font-size:10px;color:var(--g)">✓ Combined shipping is on for every eBay shipping policy.</div>' : ''; return; }
+  el.innerHTML = `<div style="border:1px solid var(--gold);border-radius:8px;padding:10px;font-family:var(--font-mono);font-size:10px;line-height:1.6">
+    <b style="color:var(--gold)">⚠ COMBINED SHIPPING IS OFF</b>: a buyer ordering several books pays full shipping on each one.
+    <ul style="margin:6px 0 6px 16px;padding:0">${off.map(p => `<li>${escHtml(p.name)}${p.shipping.firstItem != null ? ' · ' + money(p.shipping.firstItem) + ' each' : ''}${p.shipping.eachAdditional != null ? ' (each additional of the same listing ' + money(p.shipping.eachAdditional) + ')' : ''}</li>`).join('')}</ul>
+    To fix it on eBay: 1) <b>Shipping preferences → Shipping discounts</b>: make a combined-shipping rule (flat-rate policies need a flat rule, e.g. each additional book +$1.00; calculated policies need a calculated rule). 2) <b>Business policies</b> → open each shipping policy above → pick the rule under <b>Combined shipping rule</b> → Save. Every listing on that policy gets it. The FOC presale copies update themselves the next time a presale is listed (and the listings already using them with it). Then reload here to check.</div>`;
 }
 
 function saveEbayNormalPolicySettings(){
@@ -12376,6 +12392,7 @@ function openPriceSyncModal(){
   const modal = document.getElementById('price-sync-modal');
   if(!modal) return;
   modal.classList.add('on');
+  if(typeof window.refreshPresaleWatchCount==='function') window.refreshPresaleWatchCount();
   const propEl  = document.getElementById('price-sync-proposal');
   const statusEl = document.getElementById('price-sync-status');
   const applyBtn = document.getElementById('price-sync-apply-btn');
@@ -30105,7 +30122,7 @@ async function barcodeLinkDeleteShared(id){
 function barcodeDigitsOf(i){
   return [i.upc,i.barcode,i.barcodePrimary,i.raw?.upc,i.raw?.barcode].map(v=>String(v||'').replace(/\D/g,'')).filter(Boolean);
 }
-function inventoryItemsForBarcode(n){
+function inventoryItemsForBarcode(n,opts){
   const codes=new Set((n?.candidates||[n?.primary]).filter(Boolean).map(String));
   if(!codes.size)return [];
   const digitsOf=i=>[i.upc,i.barcode,i.barcodePrimary,i.raw?.upc,i.raw?.barcode].map(v=>String(v||'').replace(/\D/g,'')).filter(Boolean);
@@ -30127,10 +30144,11 @@ function inventoryItemsForBarcode(n){
   const code=i=>digitsOf(i).find(d=>base&&d.startsWith(base))||digitsOf(i)[0]||'';
   return (all||[]).filter(i=>{
     const status=String(i.lifecycle||i.status||'in_stock').toLowerCase();
-    return !['sold','archived','returned','deleted'].includes(status);
+    // opts.gone: sold-out covers too (the scan picker shows them faded).
+    return !(opts&&opts.gone?['deleted']:['sold','archived','returned','deleted']).includes(status);
   }).map(i=>({i,r:rank(i)})).filter(x=>x.r>0)
     .sort((a,b)=>b.r-a.r||code(a.i).localeCompare(code(b.i))||String(a.i.name||'').localeCompare(String(b.i.name||'')))
-    .slice(0,60).map(x=>x.i);
+    .slice(0,opts&&opts.gone?200:60).map(x=>x.i);
 }
 function barcodeInventoryHitRow(i){
   const id=escHtml(JSON.stringify(String(i.id||'')));
@@ -30339,22 +30357,39 @@ function cartScanUseItem(item){
 function cartScanComicCovers(value){
   const n=window.ArsCaBarcode?.normalizeBarcode?.(value);
   if(!n||!n.upcA)return [];
-  const sellable=i=>cartScanMode==='show'?inventoryItemIsSellable(i):i.status==='in_stock';
   const comic=i=>[i.upc,i.barcode,i.raw?.upc].some(v=>{const d=String(v||'').replace(/\D/g,'');return d.length===17&&d.startsWith(n.upcA);});
-  return inventoryItemsForBarcode(n).filter(i=>sellable(i)&&comic(i));
+  // Store ask: a scanned cover that sold out still shows, faded and marked
+  // OUT OF STOCK, after the covers in stock (the exact scanned cover first).
+  const full=String(value||'').replace(/\D/g,'');
+  const exact=i=>full.length===17&&String(i.upc||'').replace(/\D/g,'')===full;
+  const list=inventoryItemsForBarcode(n,{gone:true}).filter(comic);
+  const out=list.filter(i=>!cartScanCoverInStock(i));
+  return [...list.filter(exact),...list.filter(i=>!exact(i)&&!out.includes(i)),...out.filter(i=>!exact(i))].slice(0,60);
+}
+// In stock for this scan mode: a show sells anything still sellable; the
+// cart and Find need a copy on hand.
+function cartScanCoverInStock(i){
+  const ok=cartScanMode==='show'?inventoryItemIsSellable(i):i.status==='in_stock';
+  return !!ok&&Number(inventoryAvailableQuantity(i)||0)>0;
 }
 // Inline onclick runs with document in scope, where `all` is document.all,
 // so the picked id is looked up here instead.
-function cartScanPickCover(id){const item=(all||[]).find(x=>String(x.id)===String(id));if(item)cartScanUseItem(item);}
+function cartScanPickCover(id){
+  const item=(all||[]).find(x=>String(x.id)===String(id));if(!item)return;
+  // Find still jumps to a sold-out cover (its row, sales and all); a cart or show can't take one.
+  if(cartScanMode!=='find'&&!cartScanCoverInStock(item)){ setCartScanStatus('That cover is out of stock.','var(--red)'); return; }
+  cartScanUseItem(item);
+}
 function clearCartScanCoverPicker(){const el=document.getElementById('cart-scan-picker');if(el)el.innerHTML='';}
 function renderCartScanCoverPicker(items,scanned){
   const host=document.getElementById('cart-scan-picker');if(!host)return;
   const digits=String(scanned||'').replace(/\D/g,'');
   const verb=cartScanMode==='find'?'find it':cartScanMode==='show'?'add it to the show':'add it to the cart';
-  host.innerHTML=`<div style="font:700 10px var(--font-mono);color:var(--gold);letter-spacing:.5px;margin:8px 0 6px">CHECK THE COVER · tap the one in your hand to ${verb}${digits.length<17?' <span style="color:var(--dim)">(only the main barcode was read, so every issue in stock is shown)</span>':''}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">`+items.map(i=>{
+  host.innerHTML=`<div style="font:700 10px var(--font-mono);color:var(--gold);letter-spacing:.5px;margin:8px 0 6px">CHECK THE COVER · tap the one in your hand to ${verb}${digits.length<17?' <span style="color:var(--dim)">(only the main barcode was read, so every issue is shown)</span>':''}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">`+items.map(i=>{
     const exact=digits.length===17&&String(i.upc||'').replace(/\D/g,'')===digits;
     const img=inventoryImageUrl(i);
-    return `<button type="button" class="hbtn" style="display:grid;gap:4px;padding:6px;text-align:left;min-height:44px;${exact?'border-color:var(--g);box-shadow:0 0 0 2px var(--g) inset':''}" onclick="cartScanPickCover(${escHtml(JSON.stringify(String(i.id)))})">${img?`<img src="${escHtml(img)}" alt="" loading="lazy" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px">`:'<div style="aspect-ratio:2/3;display:grid;place-items:center;color:var(--dim);font-size:9px">NO PICTURE</div>'}<span style="font-size:9px;line-height:1.3;color:var(--text);white-space:normal">${exact?'<b style="color:var(--g)">SCANNED · </b>':''}${escHtml(i.name||'Comic')}</span><span style="font-size:9px;color:var(--dim)">${Number(inventoryAvailableQuantity(i)||0)} in stock</span></button>`;
+    const gone=!cartScanCoverInStock(i);
+    return `<button type="button" class="hbtn" style="display:grid;gap:4px;padding:6px;text-align:left;min-height:44px;${gone?'opacity:.42;filter:grayscale(.85);':''}${exact?'border-color:var(--g);box-shadow:0 0 0 2px var(--g) inset':''}" onclick="cartScanPickCover(${escHtml(JSON.stringify(String(i.id)))})">${img?`<img src="${escHtml(img)}" alt="" loading="lazy" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px">`:'<div style="aspect-ratio:2/3;display:grid;place-items:center;color:var(--dim);font-size:9px">NO PICTURE</div>'}<span style="font-size:9px;line-height:1.3;color:var(--text);white-space:normal">${exact?'<b style="color:var(--g)">SCANNED · </b>':''}${escHtml(i.name||'Comic')}</span>${gone?'<span style="font:900 9px var(--font-mono);color:var(--red);letter-spacing:.5px">OUT OF STOCK</span>':`<span style="font-size:9px;color:var(--dim)">${Number(inventoryAvailableQuantity(i)||0)} in stock</span>`}<span style="font:900 11px var(--font-mono);color:var(--gold)">${fd$(inventoryListPrice(i))}</span></button>`;
   }).join('')+'</div>';
   setCartScanStatus(items.length===1?'Is this the cover? Tap it to confirm.':items.length+' covers match that barcode. Tap the one in your hand.','var(--gold)');
 }
