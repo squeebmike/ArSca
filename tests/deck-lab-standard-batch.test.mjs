@@ -8552,4 +8552,13 @@ for(const bargain of [true,false]){
  for(let k=0;k<6&&x.field.includes(small);k++)both(s);
  assert.ok(x.graveyard.includes(small),'sacrificed at the end step');
 }
+// The Wrath of Khan (2026-12-26): chapter I deals 4 damage to an opponent's creature, then you take it, untapped with haste, until end of turn.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const wk={name:'The Wrath of Khan',type_line:'Enchantment — Saga',mana_cost:'{0}',oracle_text:"(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga deals 4 damage to target creature an opponent controls. At the beginning of the next combat this turn, gain control of that creature until end of turn. Untap it. It gains haste until end of turn.\nII — You may exile a card from your hand. If you do, draw a card.\nIII — Each opponent sacrifices a nontoken permanent of their choice."};
+ auto(wk);const big=put(s,1,creature('Big Foe','{5}',6,6));big.tapped=true;
+ const saga=put(s,0,wk,'hand');E.cast(s,0,saga.id);
+ for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,big.id);else both(s);}
+ assert.equal(big.damage,4);assert.ok(x.field.includes(big),'you control it');assert.ok(!big.tapped);assert.ok(E.has(big,'haste'));
+}
 console.log('deck-lab standard batch ok');

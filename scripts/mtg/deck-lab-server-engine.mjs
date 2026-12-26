@@ -3046,6 +3046,10 @@ export function createDeckLabServerEngine(){
   // Terminal Velocity. Approximation: the artifact or creature card with the greatest mana value is put onto the battlefield.
   if(/^You may put an artifact or creature card from your hand onto the battlefield\. That permanent gains haste, ["“]When (?:this permanent|CARDNAME) leaves the battlefield, (?:it|CARDNAME) deals damage equal to its mana value to each creature,["”] and ["“]At the beginning of your end step, sacrifice (?:this permanent|CARDNAME)\.["”]\.?$/i.test(text))
    return {target:null,effects:[{t:'terminalVelocity'}]};
+  // The Wrath of Khan (2026-12-26). Approximation: control changes as the chapter resolves (precombat main, same turn) rather than at combat.
+  {const wk=/^((?:CARDNAME|This Saga) deals \d+ damage to target creature an opponent controls)\. At the beginning of the next combat this turn, gain control of that creature until end of turn\. Untap it\. It gains haste until end of turn\.$/i.exec(text);
+   const a=wk&&effects(wk[1].replace(/^This Saga/i,'CARDNAME')+'.'),b=wk&&effects('Gain control of target creature an opponent controls until end of turn. Untap that creature. It gains haste until end of turn.');
+   if(a?.target&&b?.target&&a.effects.length&&b.effects.length)return {target:a.target,effects:[...a.effects,...b.effects]};}
   // Meek Attack (2026-12-26).
   {const ma=/^You may put a creature card with total power and toughness (\d+) or less from your hand onto the battlefield\. That creature gains haste\. At the beginning of the next end step, sacrifice that creature\.$/i.exec(text);
    if(ma)return {target:null,effects:[{t:'putHand',kind:'creature',n:1,maxPT:Number(ma[1])},{t:'hasteSacHandPut'}]};}
