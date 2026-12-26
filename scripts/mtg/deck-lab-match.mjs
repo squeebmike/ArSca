@@ -3050,6 +3050,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const wk=/^((?:CARDNAME|This Saga) deals \d+ damage to target creature an opponent controls)\. At the beginning of the next combat this turn, gain control of that creature until end of turn\. Untap it\. It gains haste until end of turn\.$/i.exec(text);
    const a=wk&&effects(wk[1].replace(/^This Saga/i,'CARDNAME')+'.'),b=wk&&effects('Gain control of target creature an opponent controls until end of turn. Untap that creature. It gains haste until end of turn.');
    if(a?.target&&b?.target&&a.effects.length&&b.effects.length)return {target:a.target,effects:[...a.effects,...b.effects]};}
+  // World War Hulk (2026-12-26): chapter I and chapter III.
+  {const wf=/^The next (white|blue|black|red|green) or (white|blue|black|red|green) creature spell you cast this turn can be cast without paying its mana cost\.$/i.exec(text);
+   if(wf)return {target:null,effects:[{t:'wwhFreeNext',colors:[COLOR_OF[wf[1].toLowerCase()],COLOR_OF[wf[2].toLowerCase()]]}]};}
+  if(/^Choose target creature you control\. Until end of turn, double its power and toughness and it gains trample\.$/i.test(text))
+   return effects('Double the power and toughness of target creature you control until end of turn. It gains trample until end of turn.');
   // Meek Attack (2026-12-26).
   {const ma=/^You may put a creature card with total power and toughness (\d+) or less from your hand onto the battlefield\. That creature gains haste\. At the beginning of the next end step, sacrifice that creature\.$/i.exec(text);
    if(ma)return {target:null,effects:[{t:'putHand',kind:'creature',n:1,maxPT:Number(ma[1])},{t:'hasteSacHandPut'}]};}
@@ -13067,7 +13072,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(r.ownTurn&&s.active!==p||r.spellTypes&&!new RegExp('\\b(?:'+r.spellTypes+')\\b').test(type))return false;
    return !r.subtype||String(type.split('—')[1]||'').trim().split(/\s+/).includes(r.subtype)||
     !profile.isAdventure&&subtype(c,r.subtype);
-  })||(s.active===p&&!(x.spellsTurn?.turn===s.turn&&x.spellsTurn.n>0)&&(hand||exile)&&s.players.flatMap(y=>y.eliminated?[]:y.field).find(source=>support(source).firstSpellFreeAll))||null;
+  })||(s.active===p&&!(x.spellsTurn?.turn===s.turn&&x.spellsTurn.n>0)&&(hand||exile)&&s.players.flatMap(y=>y.eliminated?[]:y.field).find(source=>support(source).firstSpellFreeAll))||
+   (x.wwhFree?.turn===s.turn&&(hand||exile)&&/\bCreature\b/.test(type)&&cardColors(c).some(k=>x.wwhFree.colors.includes(k))?{id:'wwh-free',name:'World War Hulk'}:null)||null;// World War Hulk
  }
  function canAlt(s,p,c,kind){
   const prof=support(c),hit=s.players[p].combatCast;
@@ -13713,6 +13719,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(fromTop){x.library.shift();if(fromTop.once)fromTop.source.topUses={...(fromTop.source.topUses||{}),[fromTop.i]:s.turn};}
   if(beheld)beholdDragon(s,p,beheld);
   if(freeSource&&x.field.includes(freeSource)&&support(freeSource).freeCastGrant?.once)freeSource.freeCastUsedTurn=s.turn;
+  if(x.wwhFree&&/\bCreature\b/.test(spellTypes(c))&&cardColors(c).some(k=>x.wwhFree.colors.includes(k)))delete x.wwhFree;// World War Hulk: only the next one
   expend(s,p,pay.manaSpent);spend(s,x,pay,cost);
   if(conspirators.length)tapGroup(s,p,conspirators);
   if(dn){const ex=delveCards(s,p,c).slice(0,dn);x.exile.push(...removeFromGraveyard(s,x,ex));log(s,(p?who(s,p)+' exiles ':'You exile ')+dn+' card'+(dn>1?'s':'')+' from the graveyard (delve).');}if(ec==='discard'&&pick!=='pay-life'){c.costDiscardNonland=extraPicks.some(id=>{const h=x.hand.find(card=>card.id===id);return h&&!isLand(h);});doDiscard(s,p,extraPicks);}if(extraLife){loseLife(s,x,extraLife);log(s,(p?who(s,p)+' pays ':'You pay ')+extraLife+' life.');}if(ec==='sacrifice'&&prof.costExileOwn){for(const id of extraPicks){const f=x.field.find(k=>k.id===id);if(!f)continue;leaveField(s,f,'exile');const ex=s.players.flatMap(y=>y.exile).find(k=>k.id===id);if(ex)ex.heldInHandBy=c.id;log(s,f.name+' is exiled to cast '+c.name+'.');}}else if(ec==='sacrifice'){c.costSacTypes=extraPicks.map(id=>x.field.find(f=>f.id===id)?.type_line||'');sacrificeGroup(s,p,extraPicks);}
@@ -18498,6 +18505,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'handland',n:e.n,tapped:e.tapped,caveGain:e.caveGain,...(e.bounceLandAtEnd?{bounceLandAtEnd:true}:{}),...(e.orGrave?{orGrave:true,choices:cards.map(c=>({id:c.id,label:c.name+(s.players[p].graveyard.includes(c)?' (graveyard)':' (hand)')}))}:{}),artifactCounters:e.artifactCounters,attachSource:!!e.attachSource,...(e.orElse?{orElse:e.orElse}:{}),name:source.name+' · Put '+(e.kind?e.kind+' ':'')+'cards onto the battlefield',
      controller:p,ids:cards.map(c=>c.id),source:source.id,rest:list.slice(i+1),target:allTargets};return;
    }
+   if(e.t==='wwhFreeNext'){s.players[p].wwhFree={turn:s.turn,colors:e.colors};continue;}// World War Hulk
    if(e.t==='hasteSacHandPut'){// Meek Attack (2026-12-26): what putHand just put gains haste and is sacrificed at the next end step
     for(const id of s.b20HandPut||[]){const c=onField(s,id);if(c&&isCreature(c)){(c.tempKw||=[]).push('haste');c.endDeparture='graveyard';}}
     continue;
