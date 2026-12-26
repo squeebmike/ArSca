@@ -20,6 +20,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Reverberating Summons (2026-12-24): "Discard your hand" as a cost before the draw reads as discarding first, then drawing.
   {const dh=/^((?:\{[^}]+\})+), Discard your hand, Sacrifice CARDNAME: Draw (\w+) cards?\.$/.exec(line);if(dh)line=dh[1]+', Sacrifice CARDNAME: Discard your hand, then draw '+dh[2]+' cards.';}
   {const dt=/^((?:\{[^}]+\}, )*\{T\}), Discard your hand: (Transform CARDNAME\.)$/.exec(line);if(dt)line=dt[1]+': Discard your hand. '+dt[2];}// (bot 20) Tarrian's Journal
+  line=b29AbilityNorm(line);// (bot 29)
   const text=line;
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
@@ -2320,6 +2321,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const b20=b20Effects(text);if(b20)return b20;}// (bot 20)
   {const b24=b24Effects(text);if(b24)return b24;}// (bot 24)
   {const b25=b25Effects(text);if(b25)return b25;}// (bot 25)
+  {const b29=b29Effects(text);if(b29)return b29;}// (bot 29)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   {const ww=/^(Put an? ([a-z]+) counter on CARDNAME\.) When you do, you may cast target (instant or sorcery card) with mana value equal to the number of \2 counters on CARDNAME from your graveyard without paying its mana cost\. If that spell would be put into your graveyard, exile it instead\.?$/i.exec(text);
@@ -10530,6 +10532,36 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    reanimateCard(s,p,{x:owner,c},{tapped:true});if(onField(s,c.id)===c){c.b25Treasure={entry:c.entrySerial};b25Forms(s);log(s,c.name+' is a Treasure artifact.');}return false;}
   return false;
  }
+ // (bot 29) Connecting the Dots: "COST, Discard your hand, Sacrifice CARDNAME: Put all cards exiled with CARDNAME ..." — the hand
+ // is discarded as the ability resolves (approximation: the discard is a cost in the printed text).
+ function b29AbilityNorm(line){
+  const m=/^((?:\{[^}]+\})+), Discard your hand, Sacrifice CARDNAME: (Put all cards exiled with CARDNAME into their owners['’] hands\.)$/.exec(line);
+  return m?m[1]+', Sacrifice CARDNAME: Discard your hand. '+m[2]:line;
+ }
+ // (bot 29) Demonic Pact / Kobayashi Maru Scenario: "You lose the game." as a mode; Connecting the Dots; Triple Triad.
+ function b29Effects(text){
+  if(/^You lose the game\.$/.test(text))return {target:null,effects:[{t:'b29LoseGame'}]};
+  if(/^exile the top card of your library face down\.?$/i.test(text))return {target:null,effects:[{t:'b29ExileTopLinked'}]};
+  {const m=/^(Discard your hand\. )?Put all cards exiled with CARDNAME into their owners['’] hands\.?$/.exec(text);
+   if(m)return {target:null,effects:[...(m[1]?[{t:'discardHand'}]:[]),{t:'b29LinkedHands'}]};}
+  if(/^each player exiles the top card of their library\. Until end of turn, you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs\.?$/i.test(text))
+   return {target:null,effects:[{t:'b29Triad'}]};
+  return null;
+ }
+ function b29Apply(s,p,source,e,rest,target){
+  if(e.t==='b29LoseGame'){const x=s.players[p];if(x&&!hooksOf(x,'cantLose').length){x.lostGame=true;log(s,(p===0?'You lose':who(s,p)+' loses')+' the game ('+source.name+').');}return false;}
+  if(e.t==='b29ExileTopLinked'){const x=s.players[p],me=onField(s,source.id)||source,c=x.library.shift();if(!c)return false;
+   c.hiddenExile=true;c.exiledWithSource={id:me.id,entry:me.entrySerial};x.exile.push(c);log(s,(p?who(s,p)+' exiles ':'You exile ')+'the top card of '+(p?'their':'your')+' library face down.');return false;}
+  if(e.t==='b29LinkedHands'){for(const x of s.players)for(const c of x.exile.filter(c=>c.exiledWithSource?.id===source.id&&c.exiledWithSource.entry===source.entrySerial)){
+    x.exile.splice(x.exile.indexOf(c),1);delete c.exiledWithSource;delete c.hiddenExile;(s.players[c.owner??s.players.indexOf(x)]||x).hand.push(c);log(s,c.name+' goes to its owner’s hand.');}return false;}
+  if(e.t==='b29Triad'){let mine=null;const others=[];
+   for(const [q,y] of s.players.entries()){if(y.eliminated)continue;const c=y.library.shift();if(!c)continue;y.exile.push(c);
+    log(s,(q?who(s,q)+' exiles ':'You exile ')+c.name+' from the top of '+(q?'their':'your')+' library.');if(q===p)mine=c;else others.push(c);}
+   if(mine){const mv=Number(mine.cmc||0);
+    for(const c of [mine,...others.filter(c=>Number(c.cmc||0)<mv)])grantExilePlay(s,p,c,{duration:'turn',spellOnly:false,freeMana:true},source);}
+   return false;}
+  return false;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -15636,6 +15668,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t.startsWith('b24')){if(b24Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 24)
    if(b27Moon(s,p,source,e,list,i,allTargets))return;// (bot 27)
    if(e.t.startsWith('b25')){if(b25Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 25)
+   if(e.t.startsWith('b29')){if(b29Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 29)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
