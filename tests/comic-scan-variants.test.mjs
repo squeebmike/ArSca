@@ -94,6 +94,7 @@ console.log('comic scan variants: ok');
   assert.deepEqual(covers('759606216680').map(i => i.id), ['x1a2', 'x1b', 'x1c', 'x2a', 'x1sold'], 'main barcode only: every issue');
   assert.match(grab('renderCartScanCoverPicker'), /OUT OF STOCK/);
   assert.match(grab('renderCartScanCoverPicker'), /opacity:\.42/);
+  assert.match(grab('renderCartScanCoverPicker'), /fd\$\(inventoryListPrice\(i\)\)/, 'every cover shows its price');
   assert.match(grab('cartScanPickCover'), /cartScanMode!=='find'&&!cartScanCoverInStock\(item\)/, 'a cart or show cannot take a sold-out cover; Find still jumps to it');
   assert.deepEqual(covers('6942600405783'), [], 'not a comic: no picker');
   assert.deepEqual(covers('WO-SKU-123'), []);
