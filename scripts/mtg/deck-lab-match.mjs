@@ -5254,6 +5254,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  function readCondition(text){
   let m;
   if(m=/^you control another creature with an? ([A-Z][a-z]+) attached to it$/.exec(text))return {kind:'b17OtherAttached',sub:m[1]};// (bot 17) Combadge
+  {const b27=b27Condition(text);if(b27)return b27;}// (bot 27)
   text=text.trim().replace(/^there['’]s (?=an? )/i,'there is ').replace(/^(?:he|she|it)['’]s (?=(?:equipped|enchanted|modified|untapped|tapped)\b)/i,'CARDNAME is ').replace(/^(?:he|she|it) (is|has)\b/i,'CARDNAME $1');
   if(m=/^an opponent has cast an? ((?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))*) spell this turn$/i.exec(text))
    return {kind:'opponentCastColor',colors:m[1].toLowerCase().split(' or ').map(color=>COLOR_OF[color])};
@@ -5542,6 +5543,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(b24PermLine(line,hook,out))return true;// (bot 24)
   if(bot23PermLine(line,out))return true;// (bot 23)
   if(bot22PermLine(line,out))return true;// (bot 22)
+  if(b27PermLine(line,hook,out))return true;// (bot 27)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -9433,6 +9435,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      if(!granted&&/^As long as enchanted land is a basic /.test(line)){const lo={lords:[]};if(permanentLine(line,lo)&&lo.lords.length){(attachmentRules.lords||=[]).push(...lo.lords);continue;}}
      if(!granted&&b24AttachLine(line,attachmentRules))continue;// (bot 24)
      if(!granted&&b26AttachLine(line,attachmentRules))continue;// (bot 26)
+     if(!granted&&b27AttachLine(line,attachmentRules))continue;// (bot 27)
      if(!granted)unknown.push(line);}
     if(aura&&!enchant)unknown.unshift(lines.find(l=>/^Enchant /.test(l))||'Enchant');
     if(!payable(c.mana_cost||''))return manual('Variable cost not automated yet',unknown[0],{kw,unknown});
@@ -10413,6 +10416,43 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const n=Number(e.n)*tokenMult(x.field,true),tokens=Array.from({length:n},()=>cloneToken(s,p,host,{tapped:!!e.tapped}));
   x.field.push(...tokens);enterGroup(s,p,tokens);helmMaps(s,p,tokens);
   log(s,'Mirrormind Crown: '+(p?who(s,p)+' creates ':'you create ')+n+' token cop'+(n===1?'y':'ies')+' of '+host.name+' instead.');
+  return true;
+ }
+ // (bot 27) Ozai, the Phoenix King: "If you would lose unspent mana, that mana becomes red instead."
+ function b27PermLine(line,hook,out){
+  if(/^If you would lose unspent mana, that mana becomes red instead\.$/.test(line))return hook({on:'b27PoolRed'});
+  return false;
+ }
+ // (bot 27) Moonlit Meditation: the Aura's replacement for its controller's first token creation each turn.
+ function b27AttachLine(line,rules){
+  if(/^The first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent\.$/.test(line)){(rules.hooks||=[]).push({on:'b27MoonCopy'});return true;}
+  return false;
+ }
+ // (bot 27) Ozai: "you have six or more unspent mana" counts the mana in your pool.
+ function b27Condition(text){
+  const m=/^you have (\w+) or more unspent mana$/.exec(text);
+  return m&&Number.isInteger(num(m[1]))?{kind:'b27Unspent',n:num(m[1])}:null;
+ }
+ // (bot 27) Ozai: the pool as it was before mana empties, for players whose lost mana becomes red.
+ function b27PoolHold(s){return s.players.map(x=>x.pool?.length&&hooksOf(x,'b27PoolRed').length?x.pool.slice():null);}
+ function b27PoolRestore(s,held){
+  s.players.forEach((x,i)=>{const before=held[i];if(!before)return;const kept=new Set(x.pool);
+   x.pool=before.map(u=>kept.has(u)?u:{...u,cols:['R'],combat:false,keepTurn:undefined});});
+ }
+ // (bot 27) Moonlit Meditation: the first numeric token creation each turn may instead copy the enchanted permanent.
+ // Approximation: only the plain "create N tokens" / predefined artifact-token effects are replaced (and count as the first time).
+ function b27Moon(s,p,source,e,list,i,allTargets){
+  if(e.t!=='tokens'&&e.t!=='artifactTokens'||!Number.isInteger(e.n)||e.n<1)return false;
+  if(e.t==='tokens'&&(e.attachToSource||e.attachSelf||e.attachEntry!=null||e.handSize))return false;
+  const x=s.players[p];if(!x||x.b27MoonTurn===s.turn)return false;
+  const aura=hooksOf(x,'b27MoonCopy').map(({f})=>f).find(f=>f.attachedTo&&onField(s,f.attachedTo));if(!aura)return false;
+  x.b27MoonTurn=s.turn;
+  const host=onField(s,aura.attachedTo),rest=list.slice(i+1);
+  const copy=[{t:'copyPermanent',n:e.n,tapped:!!e.tapped,copy:{...host},copyOf:host.id,entry:host.entrySerial}],normal=[{...e}];
+  if(s.mode==='bot'&&p===1||s.rulesOnly){apply(s,p,source,[...copy,...rest],allTargets);return true;}
+  const choices=[{id:'copy',label:'Create '+e.n+' token cop'+(e.n===1?'y':'ies')+' of '+host.name},{id:'normal',label:'Create the tokens as normal'}];
+  s.pending={kind:'look',mode:'effectChoice',controller:p,name:aura.name+' · Replace the tokens?',ids:choices.map(c=>c.id),choices,
+   choice:{t:'applyChoice',options:{copy,normal}},source:{id:source.id,name:source.name},rest,target:allTargets};
   return true;
  }
  function support(c){
@@ -15514,6 +15554,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.b20){if(b20Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 20)
    {const b=e.t.startsWith('b19')&&b19Apply(s,p,source,e,list,i,allTargets,t);if(b==='return')return;if(b)continue;}// (bot 19)
    if(e.t.startsWith('b24')){if(b24Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 24)
+   if(b27Moon(s,p,source,e,list,i,allTargets))return;// (bot 27)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
@@ -19171,6 +19212,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const x=s.players[p];
   switch(cond.kind){
    case 'b13HostAttacking':return !!source?.attachedTo&&s.attackers.includes(source.attachedTo);// (bot 13) The Masamune
+   case 'b27Unspent':return (x.pool||[]).length>=cond.n;// (bot 27) Ozai
    case 'untappedGear':return x.field.some(g=>g.attachedTo===source?.id&&!g.tapped&&support(g).baitPole);
    case 'attachedIs':{const h=source?.attachedTo&&onField(s,source.attachedTo);const ok=!!h&&(cond.subs?cond.subs.some(t=>subtype(h,t)):cond.sub?subtype(h,cond.sub):cond.color?colorsOf(h).includes(cond.color):isCreature(h))&&(!cond.basic||/\bBasic\b/.test(h.type_line||''));return cond.not?!!h&&!ok:ok;}
    case 'logical': return cond.op==='and'?meetsCondition(s,p,source,cond.left,cast)&&meetsCondition(s,p,source,cond.right,cast):
@@ -20551,8 +20593,10 @@ s.thatPlayer=dp;if(s.result)break;
  function advance(s){
   const keepsCombatMana=['begin-combat','attack-priority','block-priority','first-strike-priority'].includes(s.phase);
   // (lane mana) Horizon Stone, Kruphix: mana that would empty becomes colorless instead.
+  const b27Held=b27PoolHold(s);// (bot 27) Ozai
   for(const x of s.players)if(x.pool?.length){const keepC=hooksOf(x,'poolColorless').length>0;x.pool=x.pool.flatMap(u=>b20KeepsMana(x,u)/* (bot 20) Electro */||s.phase!=='end'&&(u.keepTurn===s.turn||
    x.retainedMana?.turn===s.turn&&u.cols.length===1&&x.retainedMana.colors.includes(u.cols[0]))||keepsCombatMana&&u.combat?[u]:keepC?[{...u,cols:['C']}]:[]);}
+  b27PoolRestore(s,b27Held);// (bot 27) Ozai
   const p=s.players[s.active];
   if(s.phase==='main1')advancePhase(s,'begin-combat');
   else if(s.phase==='begin-combat'){s.phase='attack';s.attackers=[];s.blocks={};s.combatNo={turn:s.turn,n:(s.combatNo?.turn===s.turn?s.combatNo.n:0)+1};}
