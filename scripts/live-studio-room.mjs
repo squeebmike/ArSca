@@ -10,6 +10,12 @@ const openFrom = (items, i, dir) => { const n = items.length; for (let k = 1; k 
 import { weekKey, ensureWeek, addMana, addTap, adjustDungeon, bossOf, shedFor, crawlSetFor, showUnlocksCrossed, publicDungeon, WEAPONS, roomById, chestsOpened, chestsToOpen, tapMana, openChest, nextChestLoad, useChestLoad, isGiveawayChest, boxesToOpen, openBox, secretOf, secretToOpen, openVault, merchantPicks, FORKS, DIG_SPOTS, TRIVIA } from './live-studio-dungeon.mjs';
 import { chanceWordIn } from './live-studio-model.mjs';
 import { bossById } from './live-studio-bosses.mjs';
+import { AVATAR_DEFAULTS, AVATAR_MOVES, validateAvatar, selectOpen, selectMove, selectLock, selectLive, gestureMove, seatIndex, publicAvatar, cleanSeat } from './avatar/avatar-room.mjs';
+// 3D AVATARS (store, 2026-12-26: "Build 1 2 and 3"): each host's tracking page (a "seat") streams its motion here and
+// the room passes it on to the avatar stage in OBS -- motion only (about 2 KB a frame), never video. Seats and the stage
+// sign in with the AVATAR link, kept apart from the overlay link because a seat can move the avatars on the show.
+const AVATAR_ONLY = new Set(['pose', 'avatar', 'avatar-move']);
+const AVATAR_ROLES = new Set(['seat', 'stage']);
 
 // The dungeon's events become the effect to play: a boss beaten beats a
 // boss appearing, which beats a show unlock, which beats the sale itself.
@@ -65,6 +71,7 @@ export class ManaLiveStudio extends DurableObject {
     s.dungeon = ensureWeek(s.dungeon);
     // LONG BOX BEASTS keeps its own track (2026-11-13: "they should be totally separate games").
     s.beasts = ensureBeasts(s.beasts, weekKey(), s.settings?.beastsSeason !== false);
+    s.avatar = { ...AVATAR_DEFAULTS, ...(s.avatar || {}) };
     return s;
   }
   write(state) { this.sql.exec('INSERT OR REPLACE INTO studio VALUES (1, ?)', JSON.stringify(state)); }
@@ -72,7 +79,60 @@ export class ManaLiveStudio extends DurableObject {
     return { ...publicStats(state.stats, state.settings), dungeon: publicDungeon(state.dungeon, state.settings, state.stats?.showId === state.settings.showId ? state.stats.gross : 0), beasts: publicBeasts(state.beasts, state.settings, state.beastStarter || ''), vote: state.vote ? { kind: state.vote.kind, question: state.vote.question || '', options: state.vote.options } : null, beastMove: state.beastMove || 0, beastStarter: state.beastStarter || '' };
   }
   publicState(state = this.read()) {
-    return { settings:state.settings, revision:state.revision, effect:state.effect, stats:this.publicStats(state), stage:state.stage, pics:state.pics || [], fisterFace:state.fisterFace || '', machine:this.pubMachine(state), flip:state.flip || null, serverNow:Date.now() };
+    return { settings:state.settings, revision:state.revision, effect:state.effect, stats:this.publicStats(state), stage:state.stage, pics:state.pics || [], fisterFace:state.fisterFace || '', machine:this.pubMachine(state), flip:state.flip || null, avatar:this.pubAvatar(state), serverNow:Date.now() };
+  }
+  pubAvatar(s) { return publicAvatar(s.avatar, selectLive(s.avatarSelect, Date.now()), s.avatarTokenHash && s.avatarTokenExpires > Date.now()); }
+  // ── 3D avatars ──
+  async rotateAvatarLink() {
+    const token = crypto.randomUUID() + crypto.randomUUID(), s = this.read();
+    s.avatarTokenHash = await digestToken(token); s.avatarTokenExpires = Date.now() + OVERLAY_LINK_DAYS * 24 * 60 * 60 * 1000;
+    this.write(s); this.closeAvatarSockets('Avatar link replaced');
+    return { token, expiresAt: s.avatarTokenExpires, avatar: this.pubAvatar(s) };
+  }
+  revokeAvatarLink() { const s = this.read(); s.avatarTokenHash = ''; s.avatarTokenExpires = 0; this.write(s); this.closeAvatarSockets('Avatar link revoked'); return { ok: true, avatar: this.pubAvatar(s) }; }
+  closeAvatarSockets(why) { for (const ws of this.ctx.getWebSockets()) if (AVATAR_ROLES.has(ws.deserializeAttachment()?.role)) ws.close(1008, why); }
+  // The dashboard's avatar controls: { action: 'settings'|'move'|'select-open'|'select-move'|'select-lock'|'select-close', ... }.
+  avatarControl(body = {}) {
+    const s = this.read(), now = Date.now();
+    s.avatarSelect = selectLive(s.avatarSelect, now);
+    const a = body.action;
+    if (a === 'move') {
+      const slot = seatIndex(s.avatar, body.seat), move = String(body.move || '');
+      if (!AVATAR_MOVES.includes(move)) throw new Error('Avatar move not found');
+      this.broadcast({ type: 'avatar-move', slot, seat: s.avatar.seats[slot].seat, move, at: now, serverNow: now });
+      return { move, slot };
+    }
+    if (a === 'settings') s.avatar = validateAvatar(body.avatar, s.avatar);
+    else if (a === 'select-open') s.avatarSelect = selectOpen(s.avatar, now);
+    else if (a === 'select-move') s.avatarSelect = selectMove(s.avatarSelect, Number(body.player), Number(body.dir));
+    else if (a === 'select-lock') { const r = selectLock(s.avatarSelect, Number(body.player), s.avatar, now); s.avatarSelect = r.sel; s.avatar = r.avatar; }
+    else if (a === 'select-close') s.avatarSelect = null;
+    else throw new Error('Avatar control not found');
+    this.write(s);
+    const avatar = this.pubAvatar(s);
+    this.broadcast({ type: 'avatar', avatar, serverNow: now });
+    return { avatar };
+  }
+  // A signed-in seat's frame: motion goes on to the stage pages (at most ~35 a second per seat); a gesture plays its
+  // move only while the dashboard has gestures switched on, and not again within the cooldown.
+  avatarSeatMessage(ws, a, message) {
+    if (typeof message !== 'string' || message.length > 8000) return;
+    let m = null; try { m = JSON.parse(message); } catch { return; }
+    const now = Date.now();
+    if (m?.type === 'pose' && m.d && typeof m.d === 'object') {
+      this.poseAt ||= {}; if (now - (this.poseAt[a.seat] || 0) < 28) return; this.poseAt[a.seat] = now;
+      const out = JSON.stringify({ type: 'pose', seat: a.seat, d: m.d });
+      for (const w of this.ctx.getWebSockets()) { const b = w.deserializeAttachment(); if (b?.authenticated && b.role === 'stage' && b.expires > now) try { w.send(out); } catch { w.close(1011, 'Reconnect'); } }
+      return;
+    }
+    if (m?.type === 'gesture') {
+      const s = this.read(); this.gestureAt ||= {};
+      const move = gestureMove(s.avatar, String(m.name || ''), this.gestureAt[a.seat], now);
+      const slot = s.avatar.seats.findIndex(x => x.seat === a.seat);
+      if (!move || slot < 0) return;
+      this.gestureAt[a.seat] = now;
+      this.broadcast({ type: 'avatar-move', slot, seat: a.seat, move, at: now, by: 'gesture', serverNow: now });
+    }
   }
   // Which game is on.
   beastsOn(s) { return s.settings.gameMode === 'beasts'; }
@@ -617,6 +677,8 @@ export class ManaLiveStudio extends DurableObject {
   }
   async webSocketMessage(ws,message) {
     const a=ws.deserializeAttachment();
+    if (a?.authenticated && a.role === 'seat') return this.avatarSeatMessage(ws, a, message);
+    if (a?.authenticated && a.role === 'stage') return;
     if (a?.authenticated) {
       // The one thing an overlay may send: its half of a screen-share handshake.
       let m = null; if (typeof message === 'string' && message.length <= 20000) { try { m = JSON.parse(message); } catch {} }
@@ -624,9 +686,17 @@ export class ManaLiveStudio extends DurableObject {
       if (m && m.type === 'screen-answer') return;
       ws.close(1008,'Read-only overlay'); return; }
     if (typeof message !== 'string' || message.length > 200 || a.expires < Date.now()) {ws.close(1008,'Invalid authentication');return;}
-    let token; try { token=JSON.parse(message).token; } catch { ws.close(1008,'Invalid authentication');return; }
+    let token, hello; try { hello=JSON.parse(message); token=hello.token; } catch { ws.close(1008,'Invalid authentication');return; }
     if (typeof token !== 'string' || token.length !== 72) {ws.close(1008,'Invalid authentication');return;}
     const hash=await digestToken(token), s=this.read();
+    // An avatar seat ({ token, avatar: true, seat }) or the avatar stage ({ token, avatar: true }), on the avatar link.
+    if (hello.avatar === true) {
+      if (!s.avatarTokenHash || hash !== s.avatarTokenHash || s.avatarTokenExpires <= Date.now()) {ws.close(1008,'Expired or revoked avatar link');return;}
+      const seat = cleanSeat(hello.seat), role = seat ? 'seat' : 'stage';
+      ws.serializeAttachment({authenticated:true,role,seat,expires:s.avatarTokenExpires});
+      ws.send(JSON.stringify({type:'avatar',avatar:this.pubAvatar(s),serverNow:Date.now()}));
+      return;
+    }
     if (!s.tokenHash || hash !== s.tokenHash || s.tokenExpires <= Date.now()) {ws.close(1008,'Expired or revoked link');return;}
     ws.serializeAttachment({authenticated:true,expires:s.tokenExpires});
     ws.send(JSON.stringify({type:'snapshot',...this.publicState(s)}));
@@ -635,6 +705,8 @@ export class ManaLiveStudio extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       const a=ws.deserializeAttachment();
       if (!a?.authenticated || a.expires<=Date.now()) continue;
+      // Avatar pages get only avatar news; the overlays get everything but that.
+      if (AVATAR_ROLES.has(a.role) !== AVATAR_ONLY.has(message.type)) continue;
       try { ws.send(JSON.stringify(message)); } catch { ws.close(1011,'Reconnect'); }
     }
   }
