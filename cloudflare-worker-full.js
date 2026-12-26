@@ -82,6 +82,7 @@ import { handleArticleStudio, runSubstackArticlesSync } from './scripts/substack
 import { settleSoldBundleMembers } from './scripts/bundle-settle.mjs';
 import { handleDungeonSetups } from './scripts/dungeon-setups.mjs';
 import { mirrorLiveStudio } from './scripts/live-studio-mirror.mjs';
+import { combinedShippingSummary, shippingFingerprint } from './scripts/ebay-combined-shipping.mjs';
 import { noteLiveNow, pickLiveShow, publicLiveNow, liveNowKey, eventsWithLiveNow } from './scripts/live-now.mjs';
 import { pullListPageBody } from './scripts/pull-list-page.mjs';
 import { monthlyBoxPageBody } from './scripts/monthly-box-page.mjs';
@@ -5740,13 +5741,19 @@ async function getFocPresaleFulfillmentPolicyId(env, ebayToken, handlingDaysNeed
   const kvKey = `ebay_foc_fulfillment_policy:${baseId}:${bucket}`;
   let cloneName = '';
   try {
+    // A copy made before: kept as { id, fp } (fp = the base policy's shipping when the copy was last synced). An older
+    // entry is the bare id. (2026-12-26: a 4-book order was charged full shipping on each book -- copies were reused
+    // for 180 days, so shipping set on the base policy afterwards, like a combined-shipping rule, never reached them.)
+    let cachedId = '', cachedFp = '';
     if (env.LBA_KV) {
-      const cached = await env.LBA_KV.get(kvKey);
-      if (cached) return { id: cached, usedFallback: false, reason: '' };
+      const raw = await env.LBA_KV.get(kvKey);
+      if (raw) { try { const c = JSON.parse(raw); cachedId = String(c?.id || ''); cachedFp = String(c?.fp || ''); } catch (_) { cachedId = raw; } }
     }
     const baseRes = await fetch(`https://api.ebay.com/sell/account/v1/fulfillment_policy/${encodeURIComponent(baseId)}`, {
       headers: { 'Authorization': 'Bearer ' + ebayToken, 'Accept': 'application/json' },
     });
+    // Can't read the base right now: a copy we already have is still the right policy.
+    if (!baseRes.ok && cachedId) return { id: cachedId, usedFallback: false, reason: '' };
     if (!baseRes.ok) {
       console.error('getFocPresaleFulfillmentPolicyId: base policy lookup failed', baseId, baseRes.status, (await baseRes.text().catch(() => '')).substring(0, 300));
       return { id: fallback, usedFallback: true, reason: `could not look up the picked shipping policy to clone its handling time from (HTTP ${baseRes.status})` };
@@ -5766,6 +5773,20 @@ async function getFocPresaleFulfillmentPolicyId(env, ebayToken, handlingDaysNeed
       localPickup: base.localPickup,
     };
     Object.keys(createBody).forEach(k => { if (createBody[k] === undefined) delete createBody[k]; });
+    const fp = shippingFingerprint(base);
+    if (cachedId) {
+      if (cachedFp === fp) return { id: cachedId, usedFallback: false, reason: '' };
+      // The base policy's shipping changed since the copy was synced: update the copy in place, so every presale
+      // listing already using it gets the new shipping too.
+      const putRes = await fetch(`https://api.ebay.com/sell/account/v1/fulfillment_policy/${encodeURIComponent(cachedId)}`, {
+        method: 'PUT',
+        headers: { 'Authorization': 'Bearer ' + ebayToken, 'Content-Type': 'application/json', 'Content-Language': 'en-US' },
+        body: JSON.stringify(createBody),
+      });
+      if (putRes.ok) { if (env.LBA_KV) await env.LBA_KV.put(kvKey, JSON.stringify({ id: cachedId, fp }), { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {}); }
+      else console.error('getFocPresaleFulfillmentPolicyId: sync copy failed', cachedId, putRes.status, (await putRes.text().catch(() => '')).substring(0, 300));
+      return { id: cachedId, usedFallback: false, reason: '' };
+    }
     const createRes = await fetch('https://api.ebay.com/sell/account/v1/fulfillment_policy', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + ebayToken, 'Content-Type': 'application/json', 'Content-Language': 'en-US' },
@@ -5779,7 +5800,13 @@ async function getFocPresaleFulfillmentPolicyId(env, ebayToken, handlingDaysNeed
       // shipping setup for this listing.
       const existingId = await findEbayFulfillmentPolicyIdByName(env, ebayToken, cloneName);
       if (existingId) {
-        if (env.LBA_KV) await env.LBA_KV.put(kvKey, existingId, { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {});
+        // Found by name: an older copy, possibly with older shipping -- bring it up to date with the base.
+        const putRes = await fetch(`https://api.ebay.com/sell/account/v1/fulfillment_policy/${encodeURIComponent(existingId)}`, {
+          method: 'PUT',
+          headers: { 'Authorization': 'Bearer ' + ebayToken, 'Content-Type': 'application/json', 'Content-Language': 'en-US' },
+          body: JSON.stringify(createBody),
+        }).catch(() => null);
+        if (env.LBA_KV) await env.LBA_KV.put(kvKey, putRes?.ok ? JSON.stringify({ id: existingId, fp }) : existingId, { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {});
         return { id: existingId, usedFallback: false, reason: '' };
       }
       // Store report: the warning shown for this failure got truncated
@@ -5806,7 +5833,7 @@ async function getFocPresaleFulfillmentPolicyId(env, ebayToken, handlingDaysNeed
       console.error('getFocPresaleFulfillmentPolicyId: create response had no fulfillmentPolicyId', cloneName, JSON.stringify(created).substring(0, 300));
       return { id: fallback, usedFallback: true, reason: `eBay accepted the "${cloneName}" handling-time policy but did not return its id` };
     }
-    if (env.LBA_KV) await env.LBA_KV.put(kvKey, newId, { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {});
+    if (env.LBA_KV) await env.LBA_KV.put(kvKey, JSON.stringify({ id: newId, fp }), { expirationTtl: 60 * 60 * 24 * 180 }).catch(() => {});
     return { id: newId, usedFallback: false, reason: '' };
   } catch (e) {
     console.error('getFocPresaleFulfillmentPolicyId: threw', cloneName, e.message);
@@ -11858,7 +11885,7 @@ async function routeRequest(request, env, ctx) {
         fetchPolicies('payment_policy'),
         fetchPolicies('return_policy'),
       ]);
-      const summarize = (r, idKey) => r.error ? { error: r.error, policies: [] } : { policies: (r.list || []).map(p => ({ id: p[idKey], name: p.name })) };
+      const summarize = (r, idKey) => r.error ? { error: r.error, policies: [] } : { policies: (r.list || []).map(p => ({ id: p[idKey], name: p.name, ...(idKey === 'fulfillmentPolicyId' ? { shipping: combinedShippingSummary(p) } : {}) })) };
       return json({
         ok: true,
         fulfillment: summarize(fulfillment, 'fulfillmentPolicyId'),

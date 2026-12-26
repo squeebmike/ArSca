@@ -31,7 +31,7 @@ const fnBody = worker.slice(fnStart, fnEnd);
 // to tell "got the real FOC-bucket policy" from "silently substituted the
 // generic default".
 assert.match(fnBody, /return \{ id: '', usedFallback: true, reason: 'no FOC\/presale-specific shipping policy is configured/, 'the "no base and no fallback at all" path must report usedFallback');
-assert.match(fnBody, /return \{ id: cached, usedFallback: false, reason: '' \};/, 'a KV cache hit is always a real previously-created clone, never a fallback substitution');
+assert.match(fnBody, /return \{ id: cachedId, usedFallback: false, reason: '' \};/, 'a KV cache hit is always a real previously-created clone, never a fallback substitution');
 assert.match(fnBody, /return \{ id: fallback, usedFallback: true, reason: `could not look up the picked shipping policy to clone its handling time from/, 'a failed base-policy lookup must report usedFallback with a real reason, not just a bare fallback id');
 assert.match(fnBody, /return \{ id: existingId, usedFallback: false, reason: '' \};/, 'recovering an already-existing clone by name (duplicate-name rejection path) is still the real policy, not a fallback');
 assert.match(fnBody, /return \{ id: fallback, usedFallback: true, reason: `eBay rejected creating the "\$\{cloneName\}" handling-time policy/, 'a rejected clone-creation call (and no existing clone found to recover) must report usedFallback');

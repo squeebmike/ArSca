@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="version" content="2026.12.25-price-watch">
+<meta name="version" content="2026.12.26-camera-scan-backup">
 <meta name="theme-color" content="#07080a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1814,6 +1814,11 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
     JSZip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
     html2canvas:'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js',
     JsBarcode:'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js',
+    // Camera barcode scanning for browsers without a built-in scanner
+    // (Chrome and Edge on Windows, Firefox): barcode-detector (MIT) adds
+    // window.BarcodeDetector using the ZXing reader. Loaded only when a
+    // scanner opens in such a browser.
+    BarcodeDetector:'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/polyfill.js',
     Twilio:'https://sdk.twilio.com/js/voice/releases/2.11.1/twilio.min.js'
   };
   var pending = {};
@@ -1863,27 +1868,27 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
      updating in two places. Defines window.WOTeamPalette; no DOM/CSS side effects. -->
 <script src="https://cdn.jsdelivr.net/gh/squeebmike/wo-scripts@6ad215d6d37a5dfdb03e5828882752c8fd5d0097/team-palette-data.js" defer></script>
 <script src="app-config.js"></script>
-<script src="scripts/store-demand.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/buy-signal.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/query-routing.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/barcode-lookup.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/comic-issue-hub.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/comic-demand.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/foc-dashboard.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/backlist-dashboard.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/database-viewer.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/card-intake-dashboard.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/mana-pocket-task-library.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/daily-tasks-dashboard.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/expenses.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/whatnot-bridge.js?v=2026.12.25-price-watch" defer></script>
+<script src="scripts/store-demand.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/buy-signal.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/query-routing.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/barcode-lookup.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/comic-issue-hub.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/comic-demand.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/foc-dashboard.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/backlist-dashboard.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/database-viewer.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/card-intake-dashboard.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/mana-pocket-task-library.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/daily-tasks-dashboard.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/expenses.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/whatnot-bridge.js?v=2026.12.26-camera-scan-backup" defer></script>
 <script src="scripts/research-loupe.js?v=b90e780e52" defer></script>
-<script src="scripts/card-compare.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/mtg/mtg-offline-browser.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/mtg/mtg-offline-images-browser.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/pricecharting/offline-browser.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/topps/offline-browser.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/mtg/research-batch.js?v=2026.12.25-price-watch" defer></script>
+<script src="scripts/card-compare.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/mtg/mtg-offline-browser.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/mtg/mtg-offline-images-browser.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/pricecharting/offline-browser.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/topps/offline-browser.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/mtg/research-batch.js?v=2026.12.26-camera-scan-backup" defer></script>
 </head>
 <body>
 
@@ -1935,7 +1940,7 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
 <div class="dsb-chip" id="dsb-intake" title="Pending intake items — click to jump to Buy tab" style="cursor:pointer" onclick="switchTab('intake')">📥 <span>INTAKE:</span> <b id="dsb-intake-val">0</b></div>
 <div class="dsb-chip" id="dsb-tasks" title="Today's Roles &amp; Tasks — click to jump to Tasks tab" style="cursor:pointer;display:none" onclick="switchTab('tasks')">✅ <span>TASKS:</span> <b id="dsb-tasks-val">—</b></div>
     <div class="dsb-chip" id="dsb-net" title="Network connection status">🌐 <b id="dsb-net-val">…</b></div>
-<div class="dsb-chip" style="margin-left:auto;color:var(--dim);font-size:9px" id="dsb-version">v2026.12.25-price-watch</div>
+<div class="dsb-chip" style="margin-left:auto;color:var(--dim);font-size:9px" id="dsb-version">v2026.12.26-camera-scan-backup</div>
   </div>
   <div class="tabs">
     <div class="tab on" onclick="switchTab('overview',this)">OVERVIEW</div>
@@ -3047,9 +3052,10 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
 </div>
 
 <!-- WHATNOT MODE TAB -->
-<link rel="stylesheet" href="assets/live-studio.css?v=2026.12.25-price-watch">
-<link rel="stylesheet" href="assets/byterider.css?v=2026.12.25-price-watch">
-<script src="scripts/live-studio-controls.js?v=2026.12.25-price-watch" defer></script>
+<link rel="stylesheet" href="assets/live-studio.css?v=2026.12.26-camera-scan-backup">
+<link rel="stylesheet" href="assets/byterider.css?v=2026.12.26-camera-scan-backup">
+<script src="scripts/live-studio-controls.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/avatar-controls.js?v=2026.12.26-camera-scan-backup" defer></script>
 <div id="tab-whatnot" class="tab-panel">
   <div class="sec">WHATNOT MODE</div>
   <div style="max-width:640px;margin:0 auto;padding:0 20px 40px">
@@ -3059,6 +3065,7 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
     <button class="hbtn" style="width:100%;margin-bottom:10px;padding:12px;color:var(--g)" onclick="endedAuctionsToBin()" title="Every book still in stock from Whatnot shows that are over goes back in your Whatnot shop as Buy It Now, at its dashboard price">↩ UNSOLD FROM ENDED SHOWS → BUY IT NOW</button>
     <button class="hbtn" style="width:100%;margin-bottom:10px;color:var(--purple)" onclick="openWhatnotLinkListings()" title="Tie listings you put on Whatnot by CSV to their inventory items, so they sync 1:1">🔗 LINK OLD WHATNOT LISTINGS</button>
     <div id="mana-live-studio"></div>
+    <div id="mana-avatars"></div>
     <details id="whatnot-older-tools" class="panel" style="margin-top:14px" ontoggle="whatnotOlderToolsToggled(this.open)">
       <summary style="cursor:pointer;font-family:'Orbitron',monospace;color:var(--dim);font-size:11px">🗄 OLDER TOOLS: MANUAL &amp; CSV (not needed with 1:1 sync)</summary>
       <div style="font-family:var(--font-mono);font-size:10px;color:var(--dim);margin:8px 0 12px;line-height:1.6">From before the Whatnot API sync. Use only for items listed on Whatnot outside the sync (old CSV uploads) or if the sync is down.</div>
@@ -4225,9 +4232,9 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
   <a class="lba-nav-btn active" href="dashboard.html"><span class="nav-ico">▦</span>DASHBOARD</a>
 </div>
 
-<script src="scripts/dashboard-app.js?v=2026.12.25-price-watch"></script>
-<script src="scripts/mtg/research-batch-ui.js?v=2026.12.25-price-watch" defer></script>
-<script src="scripts/reference-audit-dashboard.js?v=2026.12.25-price-watch" defer></script>
+<script src="scripts/dashboard-app.js?v=2026.12.26-camera-scan-backup"></script>
+<script src="scripts/mtg/research-batch-ui.js?v=2026.12.26-camera-scan-backup" defer></script>
+<script src="scripts/reference-audit-dashboard.js?v=2026.12.26-camera-scan-backup" defer></script>
 </body>
 </html>
 

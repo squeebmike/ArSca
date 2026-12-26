@@ -85,11 +85,17 @@ console.log('comic scan variants: ok');
   assert.ok(!/onclick="[^"]*\ball\.find/.test(grab('renderCartScanCoverPicker')));
   assert.match(fs.readFileSync('dashboard.html', 'utf8'), /<div id="cart-scan-picker"><\/div>/);
 
-  const make = mode => new Function('all', 'window', 'inventoryItemIsSellable', 'cartScanMode',
-    grab('inventoryItemsForBarcode') + grab('cartScanComicCovers') + '\nreturn cartScanComicCovers;')(all, { ArsCaBarcode: { normalizeBarcode } }, i => i.status !== 'sold', mode);
+  const make = mode => new Function('all', 'window', 'inventoryItemIsSellable', 'cartScanMode', 'inventoryAvailableQuantity',
+    grab('inventoryItemsForBarcode') + grab('cartScanComicCovers') + grab('cartScanCoverInStock') + '\nreturn cartScanComicCovers;')(all, { ArsCaBarcode: { normalizeBarcode } }, i => i.status !== 'sold', mode, i => (i.status === 'sold' ? 0 : 1));
   const covers = make('cart');
-  assert.deepEqual(covers('75960621668000131').map(i => i.id), ['x1c', 'x1a2', 'x1b'], 'scanned cover first');
-  assert.deepEqual(covers('759606216680').map(i => i.id), ['x1a2', 'x1b', 'x1c', 'x2a'], 'main barcode only: every issue');
+  // Store ask: a sold-out cover still comes up -- after the ones in stock, faded, OUT OF STOCK.
+  assert.deepEqual(covers('75960621668000131').map(i => i.id), ['x1c', 'x1a2', 'x1b', 'x1sold'], 'scanned cover first, sold-out last');
+  assert.deepEqual(covers('75960621668000141').map(i => i.id), ['x1sold', 'x1a2', 'x1b', 'x1c'], 'the scanned cover first even when sold out');
+  assert.deepEqual(covers('759606216680').map(i => i.id), ['x1a2', 'x1b', 'x1c', 'x2a', 'x1sold'], 'main barcode only: every issue');
+  assert.match(grab('renderCartScanCoverPicker'), /OUT OF STOCK/);
+  assert.match(grab('renderCartScanCoverPicker'), /opacity:\.42/);
+  assert.match(grab('renderCartScanCoverPicker'), /fd\$\(inventoryListPrice\(i\)\)/, 'every cover shows its price');
+  assert.match(grab('cartScanPickCover'), /cartScanMode!=='find'&&!cartScanCoverInStock\(item\)/, 'a cart or show cannot take a sold-out cover; Find still jumps to it');
   assert.deepEqual(covers('6942600405783'), [], 'not a comic: no picker');
   assert.deepEqual(covers('WO-SKU-123'), []);
 }

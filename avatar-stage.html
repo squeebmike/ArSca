@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Avatar Stage · Mana Pocket Live</title>
+<style>
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:"Arial Black",Impact,system-ui,sans-serif;color:#fff}
+  #stage{position:fixed;inset:0;width:100%;height:100%}
+  .tag{position:fixed;bottom:5%;transform:translateX(-50%) skewX(-8deg);padding:.25em .9em;font-size:clamp(18px,3.4vw,46px);letter-spacing:.06em;background:linear-gradient(180deg,var(--c,#7c3aed),#120a1e);border:3px solid #fff;border-radius:6px;box-shadow:0 6px 0 rgba(0,0,0,.45),0 0 24px var(--c,#7c3aed);text-shadow:0 3px 0 #000;white-space:nowrap}
+  #select{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;pointer-events:none;background:radial-gradient(ellipse at 50% 30%,rgba(124,58,237,.55),rgba(18,10,30,.85) 70%)}
+  #select h1{margin:4vh 0 2vh;font-size:clamp(26px,6vw,80px);letter-spacing:.08em;color:#ffcc00;text-shadow:0 5px 0 #b3002d,0 0 30px rgba(255,204,0,.6);transform:skewX(-8deg)}
+  #grid{display:flex;gap:1.4vw;flex-wrap:wrap;justify-content:center;max-width:92vw}
+  .tile{position:relative;width:clamp(90px,15vw,210px);aspect-ratio:3/4;border-radius:10px;border:3px solid #3b2a5c;background:linear-gradient(160deg,var(--c),#120a1e 75%);display:flex;flex-direction:column;justify-content:flex-end;padding:10px;box-sizing:border-box;transition:transform .12s}
+  .tile b{font-size:clamp(14px,2.4vw,32px);text-shadow:0 3px 0 #000}.tile small{font-family:system-ui,sans-serif;font-weight:700;font-size:clamp(9px,1.1vw,14px);opacity:.8}
+  .tile.p1{border-color:#18ffb4;box-shadow:0 0 0 4px #18ffb4,0 0 30px #18ffb4;transform:scale(1.06)}
+  .tile.p2{border-color:#ff4fd8;box-shadow:0 0 0 4px #ff4fd8,0 0 30px #ff4fd8;transform:scale(1.06)}
+  .tile.p1.p2{box-shadow:0 0 0 4px #18ffb4,0 0 0 8px #ff4fd8,0 0 30px #fff}
+  .mark{position:absolute;top:-14px;font-style:normal;font-size:clamp(11px,1.4vw,18px);padding:2px 8px;border-radius:5px;color:#120a1e}
+  .mark.p1{left:-8px;background:#18ffb4}.mark.p2{right:-8px;background:#ff4fd8}
+  .ready{position:fixed;bottom:6%;font-size:clamp(18px,3.6vw,50px);letter-spacing:.06em;text-shadow:0 4px 0 #000;transform:skewX(-8deg)}
+  #ready0{left:6%;color:#18ffb4}#ready1{right:6%;color:#ff4fd8}.ready.on{animation:pulse .5s ease-in-out infinite alternate}
+  #versus{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:4vw;pointer-events:none}
+  #versus .side{display:flex;flex-direction:column;align-items:center;transform:skewX(-8deg)}
+  #versus .side b{font-size:clamp(28px,7vw,100px);text-shadow:0 6px 0 #000}#versus .side small{font-size:clamp(14px,2.4vw,34px);opacity:.9}
+  #versus .s0{color:#18ffb4;animation:in-left .45s cubic-bezier(.2,1.4,.4,1) both}#versus .s1{color:#ff4fd8;animation:in-right .45s cubic-bezier(.2,1.4,.4,1) both}
+  #versus .vs{font-size:clamp(50px,14vw,200px);color:#ffcc00;text-shadow:0 8px 0 #b3002d,0 0 40px #ffcc00;animation:slam .5s .3s cubic-bezier(.2,1.6,.4,1) both}
+  #versus::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,rgba(24,255,180,.35),rgba(18,10,30,.75) 45%,rgba(18,10,30,.75) 55%,rgba(255,79,216,.35));z-index:-1}
+  #note{position:fixed;left:10px;top:10px;font:700 14px system-ui;background:rgba(179,0,45,.85);padding:6px 10px;border-radius:6px}
+  @keyframes pulse{to{transform:skewX(-8deg) scale(1.08)}}
+  @keyframes in-left{from{transform:translateX(-60vw) skewX(-8deg)}}@keyframes in-right{from{transform:translateX(60vw) skewX(-8deg)}}
+  @keyframes slam{from{transform:scale(4);opacity:0}}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="tag0" class="tag" hidden></div><div id="tag1" class="tag" hidden></div>
+<section id="select" hidden><h1>SELECT YOUR HOSTS</h1><div id="grid"></div><div id="ready0" class="ready"></div><div id="ready1" class="ready"></div></section>
+<section id="versus" hidden><div class="side s0"><b id="vs-name0"></b><small id="vs-char0"></small></div><div class="vs">VS</div><div class="side s1"><b id="vs-name1"></b><small id="vs-char1"></small></div></section>
+<div id="note" hidden></div>
+<script type="module" src="scripts/avatar/stage.mjs"></script>
+</body>
+</html>

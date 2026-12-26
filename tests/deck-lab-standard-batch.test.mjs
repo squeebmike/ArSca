@@ -8024,6 +8024,50 @@ for(const bargain of [true,false]){
  assert.ok(legal(g).includes(tam.id),'Tam itself is not covered');
  tam.sick=false;E.activate(s,0,tam.id,0,elf.id);both(s);E.check(s);assert.ok(!legal(r).includes(elf.id),'all colors: hexproof from red too');
 }
+// Weftwalking (2026-12-25): cast, it shuffles your hand and graveyard away and draws seven; each player's first spell on their turn is free.
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<10;i++)put(s,0,{...forest,id:undefined},'library');
+ const old=put(s,0,forest,'hand'),gone=put(s,0,{name:'Old Spell',type_line:'Sorcery',mana_cost:'{1}',oracle_text:'Draw a card.'},'graveyard');
+ const w=put(s,0,{name:'Weftwalking',type_line:'Enchantment',mana_cost:'{0}',oracle_text:'When this enchantment enters, if you cast it, shuffle your hand and graveyard into your library, then draw seven cards.\nThe first spell each player casts during each of their turns may be cast without paying its mana cost.'},'hand');
+ auto(w);E.cast(s,0,w.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++)both(s);
+ assert.equal(x.hand.length,7);assert.ok(!x.graveyard.includes(gone));assert.ok(x.field.includes(w));
+ // Weftwalking was this turn's first spell, so the next one costs mana.
+ const a=put(s,0,{name:'Pricey',type_line:'Sorcery',mana_cost:'{5}',cmc:5,oracle_text:'Draw a card.'},'hand');
+ assert.throws(()=>E.cast(s,0,a.id,null,null,{alt:'freeCast'}));
+ x.spellsTurn={turn:s.turn,n:0};
+ E.cast(s,0,a.id,null,null,{alt:'freeCast'});while(s.stack.length)both(s);assert.ok(x.graveyard.includes(a));
+ const b=put(s,0,{name:'Pricey Two',type_line:'Sorcery',mana_cost:'{5}',cmc:5,oracle_text:'Draw a card.'},'hand');
+ assert.throws(()=>E.cast(s,0,b.id,null,null,{alt:'freeCast'}));
+}
+// Spells lane batch 13 (2026-12-25): face-down and suspected targets, source prevention.
+// Turn a face-down creature face up; cloak face-up disguise creatures (Expose the Culprit).
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,{...forest,id:undefined});
+ const spy=put(s,0,{...creature('Spy','{4}{U}',4,4,'Disguise {2}{U}','Creature — Human Rogue'),keywords:['Disguise']},'hand');E.cast(s,0,spy.id,null,null,{faceDown:true});both(s);assert.ok(spy.faceDown);
+ const text="Choose one or both —\n• Turn target face-down creature face up.\n• Exile any number of face-up creatures you control with disguise in a face-down pile, shuffle that pile, then cloak them. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)";
+ const ex=put(s,0,{name:'Expose the Culprit',type_line:'Instant',mana_cost:'{0}',keywords:['Cloak'],oracle_text:text},'hand');
+ auto(ex);E.cast(s,0,ex.id,spy.id,null,{mode:[0]});both(s);assert.ok(!spy.faceDown);assert.equal(spy.name,'Spy');
+ const ex2=put(s,0,{name:'Expose the Culprit',type_line:'Instant',mana_cost:'{0}',keywords:['Cloak'],oracle_text:text},'hand');
+ E.cast(s,0,ex2.id,null,null,{mode:[1]});both(s);assert.ok(x.field.includes(spy));assert.ok(spy.faceDown);assert.equal(E.pw(spy),2);
+}
+// Destroy a creature and grow a suspected creature you control, which may stop being suspected (Deadly Complication).
+{
+ const s=table(),x=s.players[0],y=s.players[1];const sus=put(s,0,creature('Suspect','{2}',2,2),'field',{suspected:true});const foe=put(s,1,creature('Foe','{2}',2,2));
+ const dc=put(s,0,{name:'Deadly Complication',type_line:'Sorcery',mana_cost:'{0}',oracle_text:"Choose one or both —\n• Destroy target creature.\n• Put a +1/+1 counter on target suspected creature you control. You may have it become no longer suspected."},'hand');
+ auto(dc);const plain=put(s,0,creature('Plain','{2}',2,2));assert.throws(()=>E.cast(s,0,dc.id,[foe.id,plain.id],null,{mode:[0,1]}));
+ E.cast(s,0,dc.id,[foe.id,sus.id],null,{mode:[0,1]});both(s);
+ assert.ok(!y.field.includes(foe));assert.equal(sus.counters['+1/+1'],1);assert.equal(s.pending?.mode,'effectChoice');E.lookDone(s,0,['unsuspect']);assert.ok(!sus.suspected);
+}
+// Prevent the next damage from a source; its controller takes that much and you draw that many (New Way Forward).
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const nw=put(s,0,{name:'New Way Forward',type_line:'Instant',mana_cost:'{0}',oracle_text:"The next time a source of your choice would deal damage to you this turn, prevent that damage. When damage is prevented this way, New Way Forward deals that much damage to that source's controller and you draw that many cards."},'hand');
+ auto(nw);E.cast(s,0,nw.id);both(s);
+ const bolt=put(s,1,{name:'Shock',type_line:'Instant',mana_cost:'{0}',oracle_text:'Shock deals 2 damage to any target.'},'hand');auto(bolt);
+ const life=x.life,them=y.life,hand=x.hand.length;s.priority=1;E.cast(s,1,bolt.id,'player0');for(let k=0;k<8&&s.stack.length;k++)both(s);
+ assert.equal(x.life,life);assert.equal(y.life,them-2);assert.equal(x.hand.length,hand+2);
+}
 // Nita, Forum Conciliator: steal an instant or sorcery from an opponent's graveyard; casting a spell you don't own grows your team.
 {
  const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++)put(s,0,forest);
@@ -8131,6 +8175,17 @@ for(const bargain of [true,false]){
  for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,'player1');else if(s.pending?.mode==='effectChoice'){offered=s.pending.ids.slice();E.lookDone(s,0,[a.id]);}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
  assert.deepEqual(offered?.sort(),[a.id,b.id].sort(),'the bot reveals its two cheapest cards');assert.ok(y.exile.includes(a));assert.equal(a.exilePermission?.seat,0);assert.ok(y.hand.includes(c));
 }
+// Meathook Massacre II (2026-12-25): your creature comes back if you pay 3 life; an opponent's comes to you unless they pay 3 life.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mm={name:'Meathook Massacre II',type_line:'Legendary Enchantment',mana_cost:'{X}{X}{B}{B}{B}{B}',oracle_text:'When Meathook Massacre II enters, each player sacrifices X creatures of their choice.\nWhenever a creature you control dies, you may pay 3 life. If you do, return that card under your control with a finality counter on it.\nWhenever a creature an opponent controls dies, they may pay 3 life. If they don\'t, return that card under your control with a finality counter on it.'};
+ auto(mm);put(s,0,mm);
+ const mine=put(s,0,creature('My Bear','{2}',2,2)),theirs=put(s,1,creature('Their Bear','{2}',2,2)),poor=put(s,1,creature('Poor Bear','{2}',2,2));
+ const kill=id=>{const k=put(s,0,{name:'Murder',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,k.id,id);for(let n=0;n<6&&(s.stack.length||s.pending);n++)both(s);};
+ kill(mine.id);assert.equal(x.life,17);assert.ok(x.field.includes(mine));assert.equal(mine.counters.finality,1);
+ kill(theirs.id);assert.equal(y.life,17);assert.ok(y.graveyard.includes(theirs));
+ y.life=5;kill(poor.id);assert.equal(y.life,5);assert.ok(x.field.includes(poor));assert.equal(poor.counters.finality,1);
+}
 // Creatures lane batch 13 (2026-12-25)
 // Figure of Fable: each step replaces its creature types and base stats, and needs the previous one.
 {
@@ -8225,6 +8280,18 @@ for(const bargain of [true,false]){
  E.cast(s,0,dm.id);for(let k=0;k<4&&!s.pending;k++)both(s);assert.equal(s.pending?.mode,'discard');E.lookDone(s,0,junk.map(c=>c.id));
  for(let k=0;k<8&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,s.pending.ids.includes(a.id)?a.id:b.id);else both(s);}
  assert.ok(junk.every(c=>x.graveyard.includes(c)));E.check(s);assert.ok(!s.players[1].field.includes(a),'2/2 dies');assert.equal(E.tg(b),1);
+}
+// Peace in Our Time (2026-12-25): a player with no attackers draws at combat, can't attack, and the enchantment gets a peace counter; twelve wins.
+{
+ const s=table(),x=s.players[0];
+ for(let i=0;i<5;i++)put(s,0,{...forest,id:undefined},'library');
+ const pt=put(s,0,{name:'Peace in Our Time',type_line:'Enchantment',mana_cost:'{3}{W}',oracle_text:"At the beginning of combat on each player's turn, that player may draw a card. If they do, they can't attack this turn and you put a peace counter on this enchantment.\nAt the beginning of your upkeep, if this enchantment has twelve or more peace counters on it, you win the game."});
+ auto(pt);const hand=x.hand.length;
+ while(s.phase!=='begin-combat')both(s);
+ assert.equal(x.hand.length,hand+1);assert.equal(pt.counters.peace,1);assert.equal(x.peaceTurn,s.turn);
+ const late=put(s,0,creature('Late Bear','{2}',2,2));assert.ok(!E.canAttack(late,1,s));
+ pt.counters.peace=12;let guard=0;while(!(s.active===0&&s.phase==='upkeep'&&s.turn>2)&&guard++<300&&!s.result){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,s.priority,{});else if(s.phase==='discard')E.discard?.(s,s.active,[]);else both(s);}
+ assert.equal(s.result?.winner,0);
 }
 // Creatures lane batch 14 (2026-12-25)
 // Mikey & Don, Party Planners: Turtles cast from the top of the library enter with an extra +1/+1 counter.
@@ -8354,5 +8421,38 @@ for(const bargain of [true,false]){
  const dino=put(s,0,creature('Old Dino','{1}{1}',3,3,'','Creature — Dinosaur'),'graveyard'),bear=put(s,0,creature('Old Bear','{1}',2,2),'graveyard');
  E.activate(s,0,ip.id,0,dino.id);both(s);E.activate(s,0,ip.id,0,bear.id);both(s);assert.ok(x.exile.includes(dino)&&x.exile.includes(bear));
  assert.throws(()=>E.cast(s,0,bear.id));E.cast(s,0,dino.id);both(s);assert.ok(x.field.includes(dino));assert.equal(dino.counters?.finality,1);
+}
+// Meltstrider's Resolve (2026-12-26): the bot's Aura fight trigger has one target slot; it picks a creature instead of crashing.
+{
+ const s=table(),y=s.players[1];s.active=1;s.priority=1;
+ const mr={name:"Meltstrider's Resolve",type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:"Enchant creature you control\nWhen this Aura enters, enchanted creature fights up to one target creature an opponent controls. (Each deals damage equal to its power to the other.)\nEnchanted creature gets +0/+2 and can't be blocked by more than one creature."};
+ auto(mr);const big=put(s,1,creature('Bot Giant','{0}',5,5)),bear=put(s,0,creature('My Bear','{2}',2,2));
+ const aura=put(s,1,mr,'hand');E.cast(s,1,aura.id,big.id);
+ for(let n=0;n<8&&(s.stack.length||s.pending);n++)both(s);
+ assert.ok(s.players[0].graveyard.includes(bear),'the bot fights the bear');assert.ok(y.field.includes(big));
+}
+// Thousand-Year Storm (2026-12-26): the second instant this turn is copied once, the third twice.
+{
+ const s=table(),y=s.players[1];
+ const ts={name:'Thousand-Year Storm',type_line:'Enchantment',mana_cost:'{4}{U}{R}',oracle_text:"Whenever you cast an instant or sorcery spell, copy it for each other instant and sorcery spell you've cast before it this turn. You may choose new targets for the copies."};
+ auto(ts);put(s,0,ts);
+ const zap=()=>{const k=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to any target.'},'hand');E.cast(s,0,k.id,'player1');for(let n=0;n<20&&(s.stack.length||s.pending);n++){if(s.pending?.mode==='spellCopy')E.targetDone(s,0,'player1');else both(s);}};
+ zap();assert.equal(y.life,19);zap();assert.equal(y.life,17,'second Zap + one copy');zap();assert.equal(y.life,14,'third Zap + two copies');
+}
+// Leyline of Resonance (2026-12-26): a spell that targets only one of your creatures is copied.
+{
+ const s=table(),x=s.players[0];
+ const lr={name:'Leyline of Resonance',type_line:'Enchantment',mana_cost:'{2}{R}{R}',oracle_text:'If this card is in your opening hand, you may begin the game with it on the battlefield.\nWhenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell. You may choose new targets for the copy.'};
+ auto(lr);put(s,0,lr);const bear=put(s,0,creature('My Bear','{2}',2,2));
+ const k=put(s,0,{name:'Pump',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +2/+2 until end of turn.'},'hand');E.cast(s,0,k.id,bear.id);
+ let copied=false;for(let n=0;n<20&&(s.stack.length||s.pending);n++){if(s.pending?.mode==='spellCopy'){copied=true;E.targetDone(s,0,bear.id);}else both(s);}
+ assert.ok(copied,'the copy asks for new targets');assert.equal(bear.boost,4,'+2/+2 twice');
+}
+// Blight X (2026-12-26): X can't go past your greatest toughness, so the bot never picks an illegal X.
+{
+ const s=table();
+ const si=put(s,0,{name:'Soul Immolation',type_line:'Sorcery',mana_cost:'{3}{R}{R}',oracle_text:"As an additional cost to cast this spell, blight X. X can't be greater than the greatest toughness among creatures you control. (Put X -1/-1 counters on a creature you control.)\nSoul Immolation deals X damage to each opponent and each creature they control."},'hand');
+ put(s,0,creature('Small','{1}',1,3));for(let i=0;i<8;i++)put(s,0,{...mountain,id:undefined});
+ assert.equal(E.maxX(s,0,si),3,'X is capped at toughness 3');
 }
 console.log('deck-lab standard batch ok');
