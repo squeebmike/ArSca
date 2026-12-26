@@ -2336,6 +2336,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const b29=b29Effects(text);if(b29)return b29;}// (bot 29)
   {const b30=b30Effects(text);if(b30)return b30;}// (bot 30)
   {const b28=b28Effects(text);if(b28)return b28;}// (bot 28)
+  {const b32=b32Effects(text);if(b32)return b32;}// (bot 32)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   {const ww=/^(Put an? ([a-z]+) counter on CARDNAME\.) When you do, you may cast target (instant or sorcery card) with mana value equal to the number of \2 counters on CARDNAME from your graveyard without paying its mana cost\. If that spell would be put into your graveyard, exile it instead\.?$/i.exec(text);
@@ -5586,6 +5587,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(b25PermLine(line,hook,out))return true;// (bot 25)
   if(b30PermLine(line,hook,out))return true;// (bot 30)
   if(b28PermLine(line,hook,out))return true;// (bot 28)
+  if(b32PermLine(line,hook,out))return true;// (bot 32)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -10727,6 +10729,76 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    apply(s,p,source,[{t:'damage',n},...rest],target);return true;}
   return false;
  }
+ // ---- (bot 32) helpers: Momentum Breaker, Outpace Oblivion, Way of the Warlord, Ninja Teen (level 3), Firebender Ascension.
+ function b32Effects(text){let m;
+  // (bot 32) Momentum Breaker: "each opponent sacrifices a creature or Vehicle of their choice. Each opponent who can't discards a card."
+  if(m=/^each opponent sacrifices an? (creature|artifact|enchantment|planeswalker) or (Vehicle|planeswalker|artifact) of their choice\. Each opponent who can['’]t discards a card\.?$/i.exec(text))
+   return {target:null,effects:[{t:'b32EdictOrDiscard',ts:[m[1].toLowerCase(),m[2]==='Vehicle'?'Vehicle':m[2].toLowerCase()]}]};
+  // (bot 32) Outpace Oblivion: "It deals 2 damage to each player who doesn't have max speed."
+  if(m=/^(?:it|CARDNAME) deals (\d+) damage to each player who doesn['’]t have max speed\.?$/i.exec(text))
+   return {target:null,effects:[{t:'b32SlowDamage',n:Number(m[1])}]};
+  // (bot 32) Way of the Warlord: "... deals N damage to up to one target creature or planeswalker and M damage to target player."
+  if(m=/^(CARDNAME deals \d+ damage to) up to one (target [^.]+? and \d+ damage to target (?:player|opponent))\.?$/i.exec(text)){
+   const r=effects(m[1]+' '+m[2]+'.');
+   if(Array.isArray(r?.target)&&r.target.length===2&&!r.target[0].startsWith('?'))return {...r,target:['?'+r.target[0],r.target[1]]};}
+  return null;
+ }
+ function b32PermLine(line,hook,out){let m;
+  // (bot 32) Ninja Teen (level 3): creature cards in your graveyard can be cast for this sneak cost (b32SneakCard).
+  if(m=new RegExp('^Creature cards in your graveyard have sneak ('+COST+')\\.$').exec(line))return hook({on:'b32GraveSneak',cost:m[1]});
+  if(/^You may cast creature spells from your graveyard using their sneak abilities\.$/.test(line))return true;
+  // (bot 32) Firebender Ascension (runtime in b32AttackTrig).
+  if(m=/^Whenever a creature you control attacking causes a triggered ability of that creature to trigger, put a quest counter on CARDNAME\. Then if it has (four|five|three|\d+) or more quest counters on it, you may copy that ability\. You may choose new targets for the copy\.$/.exec(line))
+   return hook({on:'b32AttackTrig',n:num(m[1]),text:line});
+  return false;
+ }
+ // (bot 32) Graveyard sneak: casting a creature card from the graveyard by returning an unblocked attacker. opts.sneak picks the
+ // attacker; opts.grave 'native' (the graveyard "Cast from graveyard" button) returns your weakest unblocked attacker.
+ function b32SneakCard(s,p,c,opts){
+  if(!opts?.sneak&&opts?.grave!=='native')return null;
+  const x=s.players[p],card=x?.graveyard.find(g=>g.id===c?.id);
+  if(!card||!/\bCreature\b/.test(spellTypes(card))||isLand(card)||opts.grave==='native'&&support(card).graveCast||support(card).kind==='manual')return null;
+  const cost=hooksOf(x,'b32GraveSneak')[0]?.h.cost;if(!cost)return null;
+  const atk=sneakAttackers(s,p),attacker=opts.sneak?atk.find(a=>a.id===opts.sneak):atk.sort((a,b)=>pw(a)-pw(b)||Number(a.cmc||0)-Number(b.cmc||0))[0];
+  return attacker?{card,attacker,cost}:null;
+ }
+ function b32SneakCast(s,p,b,target,selected,opts){
+  const o={...opts,sneak:b.attacker.id};delete o.grave;
+  return castResolved(s,p,b.card.id,target,selected,o,{zone:'graveyard',owner:p,card:b.card.id,costOverride:b.cost});
+ }
+ // (bot 32) The bot sneaks a graveyard creature in when it is bigger than its weakest unblocked attacker.
+ function b32BotSneak(s){
+  const x=s.players[1];if(s.active!==1||s.phase!=='block-priority'||!hooksOf(x,'b32GraveSneak').length)return false;
+  for(const c of x.graveyard.filter(g=>/\bCreature\b/.test(spellTypes(g))).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))){
+   const b=b32SneakCard(s,1,c,{grave:'native'});if(!b||pw(c)<=pw(b.attacker)&&!support(c).etb?.length&&!support(c).etbT)continue;
+   const plan=botPlan(s,c,true);if(plan===false||!payment(x,costFor(s,1,c,plan,{sneak:b.attacker.id})))continue;
+   cast(s,1,c.id,plan,null,{sneak:b.attacker.id});return true;}
+  return false;
+ }
+ // (bot 32) Firebender Ascension: while attackers are declared, a triggered ability of an attacking creature makes the Ascension trigger.
+ function b32Attack(s,p,ids,at){
+  s.b32Atk={p,ids:[...ids]};
+  try{return attack(s,p,ids,at);}
+  finally{const done=s.b32Atk;delete s.b32Atk;
+   for(const id of done.ids){const c=onField(s,id),a=c&&support(c).attacks;if(a?.length)b32AttackTrig(s,p,c,{text:c.name+' attack trigger',effects:a,thatPlayer:s.defOf?.[id]},true);}}
+ }
+ function b32AttackTrig(s,p,src,r,force){
+  const A=s.b32Atk;if(!force&&(!A||A.p!==p||!src||!A.ids.includes(src.id)))return;
+  if(!r?.effects?.length&&!r?.modes||/^(?:Enlist|You may exert|Whenever your Ring-bearer|Attacking creature gains lifelink)/.test(r.text||''))return;
+  for(const {f,h} of hooksOf(s.players[p],'b32AttackTrig'))queueRulesTriggerOnce(s,p,f,{text:h.text,effects:[{t:'namedCounters',counters:{quest:1},self:true,ref:false},
+   {t:'if',test:{kind:'sourceCounter',n:h.n,maximum:false,exact:false,counter:'quest'},effects:[{t:'b32CopyTrig',src,r}],otherwise:[]}]});
+ }
+ function b32Apply(s,p,source,e,rest,allTargets,target){
+  if(e.t==='b32EdictOrDiscard'){
+   const none=s.players.map((y,j)=>j).filter(j=>j!==p&&!s.players[j].eliminated&&!s.players[j].field.some(c=>permIs(c,e.ts)));
+   apply(s,p,source,[{t:'edict',who:'opponents',n:1,ts:e.ts},...none.map(j=>({t:'discard',n:1,who:'victim',victim:j})),...rest],allTargets);return true;}
+  if(e.t==='b32SlowDamage'){s.players.forEach((y,j)=>{if(!y.eliminated&&(y.speed||0)<4&&e.n>0)damagePlayer(s,j,e.n,source,p);});return false;}
+  if(e.t==='b32CopyTrig'){const copy={...e.r,text:'Copy · '+String(e.r.text||'ability')};
+   if(s.mode==='bot'&&p===1||s.rulesOnly){queueRulesTriggerOnce(s,p,e.src,copy);return false;}
+   apply(s,p,source,[{t:'payOffer',cost:'',life:0,label:'Copy the ability of '+e.src.name,reward:{effects:[{t:'b32QueueCopy',src:e.src,r:copy}]}},...rest],allTargets);return true;}
+  if(e.t==='b32QueueCopy'){queueRulesTriggerOnce(s,p,e.src,e.r);return false;}
+  return false;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -12526,6 +12598,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function graveCasting(s,p,c,kind){
   const physical=s.players[p].graveyard.find(f=>f.id===c.id);
   if(!physical)return null;
+  if(kind==='native'&&b32SneakCard(s,p,physical,{grave:kind}))return physical;// (bot 32) Ninja Teen
   if(Object.hasOwn(GRAVE_CAST_GRANTS,kind))return graveGrantFor(s,p,physical,kind)?physical:null;
   if(kind==='aftermath')return typeof support({...physical,face:0}).aftermath==='object'?{...physical,face:1}:null;
   const prof=support(physical);
@@ -12954,6 +13027,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(payment(payingPlayer(s,1,c,trial),costFor(s,1,c,target,trial)))picks.push(h.id);}
   return picks;}
  function costForBase(s,p,c,target,opts){
+  {const b32=b32SneakCard(s,p,c,opts);if(b32)return b32.cost;}// (bot 32) Ninja Teen
   const noWard=s.players[p].field.some(f=>support(f).ignoreOppHexproof);// Nowhere to Run (2026-12-24): ward doesn't trigger.
   const wards=[...new Set([].concat(target||[]))].map(id=>onField(s,id)).filter(t=>t&&!s.players[p].field.includes(t)).reduce((n,t)=>{const y=s.players.find(z=>z.field.includes(t));return n+(noWard&&isCreature(t)?0:kwN(t,'ward'))+(support(t).spellTargetTax||0)+
    (y?hooksOf(y,'targetTax').reduce((k,{h})=>k+(matchesPermanent(s,t,h.spec)?h.n:0),0):0);},0);
@@ -13297,6 +13371,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    /^(?:(?:Kindred|Tribal|Snow|Legendary) )*(?:Instant|Sorcery)\b/.test(String(it.card.type_line||''))&&s.players[it.controller]?.field.some(f=>support(f).spellsSplitSecond)));
  }
  function canCastNow(s,p,c,opts){
+  if(b32SneakCard(s,p,c,opts))return !unplayable(s,c);// (bot 32) Ninja Teen
   if(unplayable(s,c))return false;
   if(isCreature(c)&&hooksOf(s.players[p],'noCreatureCasts').length)return false;// (lane mana) Steel Golem
   if(!legendarySpellAllowed(s,p,c))return false;
@@ -13646,6 +13721,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   finishCastOffer(s,p,L,true);
  }
  function cast(s,p,id,target,selected=null,opts={}){
+  {const b32=b32SneakCard(s,p,{id},opts);if(b32)return b32SneakCast(s,p,b32,target,selected,opts);}// (bot 32) Ninja Teen
   {const fc=s.players[p]?.hand.find(c=>c.id===id);if(fc&&support(fc).flashSac)fc.flashTimed=!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length);}
   if(opts.fuse){
    if(opts.alt||opts.warp||opts.sneak||opts.grave||opts.flashback||opts.offer||opts.disturb||opts.adventure||opts.overload||opts.prepared||opts.faceDown||opts.face)
@@ -15845,6 +15921,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t.startsWith('b29')){if(b29Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 29)
    if(e.t.startsWith('b30')){if(b30Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 30)
    if(e.t.startsWith('b28')){if(b28Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 28)
+   if(e.t.startsWith('b32')){if(b32Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 32)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
@@ -20147,6 +20224,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // Starfield Vocalist, Traveling Chocobo, Dr. Beverly Crusher). The wrappers queue a trigger once plus once per
  // doubler that applies; the inner ...Once versions never double, so a replay or mode choice doesn't double twice.
  function extraTriggers(s,p,src,r){
+  if(s.b32Atk)b32AttackTrig(s,p,src,r);// (bot 32) Firebender Ascension
   const x=s.players[p];if(!x||!src||r?.noDouble)return 0;
   const me=x.field.find(f=>f.id===src.id);if(!me)return 0;
   const cause=s.trigCause;let n=0;
@@ -21507,6 +21585,7 @@ s.thatPlayer=dp;if(s.result)break;
  }
  const cannotAttackAlone=c=>has(c,'cant-alone')||!!support(c).noAttackAlone;
  function attack(s,p,ids,at={}){
+  if(!s.b32Atk&&hooksOf(s.players[p]||{field:[]},'b32AttackTrig').length)return b32Attack(s,p,ids,at);// (bot 32) Firebender Ascension
   busy(s);if(s.result||s.active!==p||s.phase!=='attack')throw Error('Not your attack step.');
   const field=s.players[p].field,assignments=Object.fromEntries(ids.map(id=>[id,attackDefense(s,p,at?.[id])]));
   if(new Set(ids).size!==ids.length||ids.some(id=>!field.some(c=>c.id===id&&canAttack(c,s.players[assignments[id].defender],s))))throw Error('Invalid attacker.');
@@ -21912,6 +21991,7 @@ s.thatPlayer=dp;if(s.result)break;
     }
    }
   }
+  if(!top&&b32BotSneak(s))return true;// (bot 32) Ninja Teen
   if(!top&&s.active!==1&&s.phase==='attack-priority')for(const c of castable){
    if(!support(c).defenseTiming)continue;
    const target=botPlan(s,c,true);
