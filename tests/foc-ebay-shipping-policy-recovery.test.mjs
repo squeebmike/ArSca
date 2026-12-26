@@ -40,7 +40,8 @@ assert.match(worker, /async function getFocPresaleFulfillmentPolicyId\(env, ebay
   assert.match(fn, /console\.error\('getFocPresaleFulfillmentPolicyId: create clone failed'/, 'a failed clone-create call must be logged, including eBay\'s own error response');
   assert.match(fn, /const existingId = await findEbayFulfillmentPolicyIdByName\(env, ebayToken, cloneName\);/,
     'a failed create must attempt to find the already-existing policy of that exact name instead of immediately giving up -- eBay rejects duplicate policy names, so "create failed" very often means "it already exists"');
-  assert.match(fn, /if \(existingId\) \{\s*\n\s*if \(env\.LBA_KV\) await env\.LBA_KV\.put\(kvKey, existingId,/,
+  // (2026-12-26: it is also brought up to date with the base policy's shipping first, then cached with that fingerprint.)
+  assert.match(fn, /if \(existingId\) \{[\s\S]{0,900}?if \(env\.LBA_KV\) await env\.LBA_KV\.put\(kvKey, putRes\?\.ok \? JSON\.stringify\(\{ id: existingId, fp \}\) : existingId,/,
     'a recovered existing-policy id must be cached the same way a freshly-created one would be, so this recovery path only has to run once per bucket');
   assert.match(fn, /console\.error\('getFocPresaleFulfillmentPolicyId: create response had no fulfillmentPolicyId'/, 'a malformed create response must be logged');
   assert.match(fn, /console\.error\('getFocPresaleFulfillmentPolicyId: threw'/, 'a thrown exception must be logged');
