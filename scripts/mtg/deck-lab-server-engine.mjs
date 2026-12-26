@@ -5600,6 +5600,7 @@ export function createDeckLabServerEngine(){
   if(b33PermLine(line,hook,out))return true;// (bot 33)
   if(b31PermLine(line,hook,out))return true;// (bot 31)
   if(b34PermLine(line,hook,out))return true;// (bot 34)
+  if(b35PermLine(line,hook,out))return true;// (bot 35)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -11062,6 +11063,19 @@ export function createDeckLabServerEngine(){
    return false;}
   return false;
  }
+ // ---- (bot 35) helpers: Ragost, Deft Gastronaut.
+ function b35PermLine(line,hook,out){
+  // (bot 35) Ragost, Deft Gastronaut (refreshed in b35Forms).
+  if(/^Artifacts you control are Foods in addition to their other types and have "\{2\}, \{T\}, Sacrifice (?:CARDNAME|this artifact): You gain 3 life\."$/.test(line))return hook({on:'b35ArtFood'});
+  return false;
+ }
+ // (bot 35) Ragost: each artifact you control is a Food with the Food ability.
+ function b35Forms(s){
+  for(const x of s.players){if(!hooksOf(x,'b35ArtFood').length)continue;
+   const ab={cond:null,sorcery:false,cost:'{2}',tap:true,sac:true,target:null,text:'{2}, {T}, Sacrifice this artifact: You gain 3 life.',effects:[{t:'gain',n:3}]};
+   for(const c of x.field)if(permIs(c,['artifact'])){(c.attachedSubtypes||=[]).push('Food');if(!/\bFood\b/.test(c.type_line||''))(c.attachmentGrants||=[]).push({abilities:[ab],triggers:[]});}}
+  return;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -12570,6 +12584,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   b25Forms(s);// (bot 25) Hydro-Man, Treasure forms
   b28Forms(s);// (bot 28) Food Fight, Beorn's Hospitality
   b33Forms(s);// (bot 33) Leyline of Transformation
+  b35Forms(s);// (bot 35) Ragost, Deft Gastronaut
   // Laughing Jasper Flint (2026-12-24): creatures you control but don't own are Mercenaries.
   s.players.forEach((x,p)=>{if(x.field.some(f=>support(f).stolenMercenaries))for(const c of x.field)if(isCreature(c)&&(c.owner??p)!==p)(c.attachedSubtypes||=[]).push('Mercenary');});
   for(const x of s.players)for(const {f} of hooksOf(x,'vehicleChosen'))if(f.chosenType)for(const v of x.field)if(isCreature(v)&&/\bVehicle\b/.test(v.type_line||''))(v.attachedSubtypes||=[]).push(f.chosenType);// (bot 14) Lifecraft Engine
@@ -21622,6 +21637,7 @@ s.thatPlayer=dp;if(s.result)break;
  // "Sacrifice a creature:" costs (Ashnod's Altar, Viscera Seer, Goblin Bombardment...). The player picks which one;
  // left to the engine it's the least valuable: tokens first, then the cheapest.
  const SAC_KIND={'suspected creature':c=>isCreature(c)&&!!c.suspected,nonland:c=>!isLand(c),creature:isCreature,artifact:c=>permIs(c,['artifact']),enchantment:c=>permIs(c,['enchantment']),permanent:()=>true,land:c=>isLand(c),token:c=>!!c.token,food:c=>/\bFood\b/.test(String(c.type_line||c.name||''))};
+ SAC_KIND.food=c=>/\bFood\b/.test(String(c.type_line||c.name||''))||!!c.attachedSubtypes?.includes('Food');// (bot 35) Ragost: artifacts that are Foods
  function counterPaymentChoices(x,source,cost){
   const cards=cost.team?x.field.filter(card=>permIs(card,[cost.team])):[source];
   if(!cost.same)return counterChoices(cards,cost.kind,cost.n);
