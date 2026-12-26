@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.26-scan-sold-out';
+const APP_VERSION = '2026.12.26-add-comics';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -29411,8 +29411,12 @@ function findMatchingComicInventoryItem(item, updates){
   const merged = { ...item, ...updates };
   if(!isRawComicInventoryItem(merged)) return null;
   const key = comicItemIdentityKey(merged);
+  // Two books tied to different PriceCharting products are different books
+  // (another volume or cover), whatever their names say (2026-12-26).
+  const pcId = comicInventoryPricechartingId(merged);
   return (all || []).find(existing =>
     existing.id !== merged.id &&
+    !(pcId && comicInventoryPricechartingId(existing) && comicInventoryPricechartingId(existing) !== pcId) &&
     inventoryItemIsSellable(existing) &&
     isRawComicInventoryItem(existing) &&
     comicItemIdentityKey(existing) === key
