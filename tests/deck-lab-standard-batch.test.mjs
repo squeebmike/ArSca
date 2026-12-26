@@ -8561,4 +8561,17 @@ for(const bargain of [true,false]){
  for(let i=0;i<8&&(s.stack.length||s.pending);i++){if(s.pending?.kind==='target')E.targetDone(s,0,big.id);else both(s);}
  assert.equal(big.damage,4);assert.ok(x.field.includes(big),'you control it');assert.ok(!big.tapped);assert.ok(E.has(big,'haste'));
 }
+// World War Hulk (2026-12-26): chapter I makes the next red or green creature spell free this turn, only the next one; chapter III doubles and gives trample.
+{
+ const s=table(),x=s.players[0];
+ const wwh={name:'World War Hulk',type_line:'Enchantment — Saga',mana_cost:'{0}',oracle_text:"(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — The next red or green creature spell you cast this turn can be cast without paying its mana cost.\nII — Put three +1/+1 counters on target creature you control.\nIII — Choose target creature you control. Until end of turn, double its power and toughness and it gains trample."};
+ auto(wwh);const saga=put(s,0,wwh,'hand');
+ const blue=put(s,0,creature('Blue One','{3}{U}',2,2),'hand'),g1=put(s,0,creature('Green One','{4}{G}',5,5),'hand'),g2=put(s,0,creature('Green Two','{4}{G}',5,5),'hand');
+ E.cast(s,0,saga.id);for(let i=0;i<8&&(s.stack.length||s.pending);i++)both(s);
+ assert.throws(()=>E.cast(s,0,blue.id,null,null,{alt:'freeCast'}),'blue is not covered');
+ E.cast(s,0,g1.id,null,null,{alt:'freeCast'});for(let i=0;i<8&&(s.stack.length||s.pending);i++)both(s);
+ assert.ok(x.field.includes(g1),'cast for free');
+ assert.throws(()=>E.cast(s,0,g2.id,null,null,{alt:'freeCast'}),'only the next one');
+ const p3=E.support(wwh);assert.equal(p3.kind,'permanent');
+}
 console.log('deck-lab standard batch ok');
