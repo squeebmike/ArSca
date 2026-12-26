@@ -8447,4 +8447,16 @@ for(const bargain of [true,false]){
  E.activate(s,0,echo.id,0,bear.id);for(let n=0;n<8&&(s.stack.length||s.pending);n++){if(s.pending)E.lookDone(s,0,s.pending.ids?.includes(pw.id)?[pw.id]:['accept']);else both(s);}
  assert.ok(x.exile.includes(bear),'the bear is exiled');assert.ok(x.field.includes(pw),'the walker enters');assert.ok(pw.counters?.loyalty>0);assert.equal(pw.counters.loyalty,E.support(pw).loyalty,'it enters with its loyalty');assert.equal(x.library.at(-1)?.name,'Forest');
 }
+// Meek Attack (2026-12-26): a small creature from hand enters with haste and is sacrificed at the next end step; a big one can't.
+{
+ const s=table(),x=s.players[0];
+ const ma={name:'Meek Attack',type_line:'Enchantment',mana_cost:'{2}{R}',oracle_text:'{1}{R}: You may put a creature card with total power and toughness 5 or less from your hand onto the battlefield. That creature gains haste. At the beginning of the next end step, sacrifice that creature.'};
+ auto(ma);const meek=put(s,0,ma);for(let i=0;i<2;i++)put(s,0,{...mountain,id:undefined});
+ const big=put(s,0,creature('Big','{4}',4,4),'hand'),small=put(s,0,creature('Small','{2}',3,2),'hand');
+ E.activate(s,0,meek.id,0);for(let n=0;n<8&&(s.stack.length||s.pending);n++){if(s.pending){assert.ok(!s.pending.ids.includes(big.id),'4/4 is too big');E.lookDone(s,0,[small.id]);}else both(s);}
+ assert.ok(x.field.includes(small));assert.ok(E.has(small,'haste'));assert.ok(x.hand.includes(big));
+ let g=0;while(s.phase!=='cleanup'&&s.phase!=='end'&&g++<40){if(s.phase==='attack')E.attack(s,0,[]);else both(s);}
+ for(let k=0;k<6&&x.field.includes(small);k++)both(s);
+ assert.ok(x.graveyard.includes(small),'sacrificed at the end step');
+}
 console.log('deck-lab standard batch ok');

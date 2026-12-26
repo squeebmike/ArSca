@@ -3028,6 +3028,9 @@ export function createDeckLabServerEngine(){
   // Terminal Velocity. Approximation: the artifact or creature card with the greatest mana value is put onto the battlefield.
   if(/^You may put an artifact or creature card from your hand onto the battlefield\. That permanent gains haste, ["“]When (?:this permanent|CARDNAME) leaves the battlefield, (?:it|CARDNAME) deals damage equal to its mana value to each creature,["”] and ["“]At the beginning of your end step, sacrifice (?:this permanent|CARDNAME)\.["”]\.?$/i.test(text))
    return {target:null,effects:[{t:'terminalVelocity'}]};
+  // Meek Attack (2026-12-26).
+  {const ma=/^You may put a creature card with total power and toughness (\d+) or less from your hand onto the battlefield\. That creature gains haste\. At the beginning of the next end step, sacrifice that creature\.$/i.exec(text);
+   if(ma)return {target:null,effects:[{t:'putHand',kind:'creature',n:1,maxPT:Number(ma[1])},{t:'hasteSacHandPut'}]};}
   {const ol=/^Return target Aura or Equipment card from your graveyard to the battlefield attached to a creature you control\.?$/i.test(text);
    const r=ol&&effect('Return target Aura or Equipment card from your graveyard to the battlefield');
    if(r?.e?.t==='reanimate')return {target:r.target,effects:[{...r.e,attachOwnCreature:true}]};}
@@ -18446,12 +18449,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='putHand'){
     // Mind into Matter (2026-12-24): "mana value X or less" reads X as paid.
     const cards=[...s.players[p].hand,...(e.orGrave?s.players[p].graveyard:[])/* (bot 12) Bonny Pall */].filter(c=>e.spec?cardMatchesSpec(c,e.spec,e.spec.limit?.n===XMARK?(e.limitLands?s.players[p].field.filter(isLand).length:e.limitAttackers?(s.attackers||[]).filter(id=>s.players[p].field.some(f=>f.id===id)).length/* (bot 7) Kinscaer Sentry */:source.xPaid||0):undefined)&&support(c).kind!=='aura':permIs(c,[e.kind]));
+    if(e.maxPT!=null)for(let k=cards.length-1;k>=0;k--)if((Number(cards[k].power)||0)+(Number(cards[k].toughness)||0)>e.maxPT)cards.splice(k,1);// Meek Attack
+    s.b20HandPut=[];
     if(!cards.length){if(e.orElse){apply(s,p,source,[...e.orElse,...list.slice(i+1)],allTargets);return;}continue;}// (bot 2) "If you don't, ..."
     if(s.mode==='bot'&&p===1){
      const ids=cards.sort((a,b)=>(b.cmc||0)-(a.cmc||0)).slice(0,e.n).map(c=>c.id);putHandOntoField(s,p,ids,e.tapped);caveLife(s,p,ids,e.caveGain);if(e.bounceLandAtEnd&&ids.length)landBounceAtEnd(s,p);artifactCounters(s,ids,e.artifactCounters);if(e.attachSource)attachPutGear(s,p,ids,source.id);continue;
     }
     s.pending={kind:'look',mode:'handland',n:e.n,tapped:e.tapped,caveGain:e.caveGain,...(e.bounceLandAtEnd?{bounceLandAtEnd:true}:{}),...(e.orGrave?{orGrave:true,choices:cards.map(c=>({id:c.id,label:c.name+(s.players[p].graveyard.includes(c)?' (graveyard)':' (hand)')}))}:{}),artifactCounters:e.artifactCounters,attachSource:!!e.attachSource,...(e.orElse?{orElse:e.orElse}:{}),name:source.name+' · Put '+(e.kind?e.kind+' ':'')+'cards onto the battlefield',
      controller:p,ids:cards.map(c=>c.id),source:source.id,rest:list.slice(i+1),target:allTargets};return;
+   }
+   if(e.t==='hasteSacHandPut'){// Meek Attack (2026-12-26): what putHand just put gains haste and is sacrificed at the next end step
+    for(const id of s.b20HandPut||[]){const c=onField(s,id);if(c&&isCreature(c)){(c.tempKw||=[]).push('haste');c.endDeparture='graveyard';}}
+    continue;
    }
    if(e.t==='discardSacrificePenalty'){
     const seats=e.seats||(e.single?(tp===null?[]:[tp]):s.players.map((_,i)=>(s.active+i)%s.players.length)
