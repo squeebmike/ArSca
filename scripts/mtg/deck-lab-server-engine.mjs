@@ -21,6 +21,7 @@ export function createDeckLabServerEngine(){
   {const dh=/^((?:\{[^}]+\})+), Discard your hand, Sacrifice CARDNAME: Draw (\w+) cards?\.$/.exec(line);if(dh)line=dh[1]+', Sacrifice CARDNAME: Discard your hand, then draw '+dh[2]+' cards.';}
   {const dt=/^((?:\{[^}]+\}, )*\{T\}), Discard your hand: (Transform CARDNAME\.)$/.exec(line);if(dt)line=dt[1]+': Discard your hand. '+dt[2];}// (bot 20) Tarrian's Journal
   line=b29AbilityNorm(line);// (bot 29)
+  line=b34AbilityNorm(line);// (bot 34)
   const text=line;
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
@@ -2340,6 +2341,7 @@ export function createDeckLabServerEngine(){
   {const b32=b32Effects(text);if(b32)return b32;}// (bot 32)
   {const b33=b33Effects(text);if(b33)return b33;}// (bot 33)
   {const b31=b31Effects(text);if(b31)return b31;}// (bot 31)
+  {const b34=b34Effects(text);if(b34)return b34;}// (bot 34)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   {const ww=/^(Put an? ([a-z]+) counter on CARDNAME\.) When you do, you may cast target (instant or sorcery card) with mana value equal to the number of \2 counters on CARDNAME from your graveyard without paying its mana cost\. If that spell would be put into your graveyard, exile it instead\.?$/i.exec(text);
@@ -5597,6 +5599,7 @@ export function createDeckLabServerEngine(){
   if(b32PermLine(line,hook,out))return true;// (bot 32)
   if(b33PermLine(line,hook,out))return true;// (bot 33)
   if(b31PermLine(line,hook,out))return true;// (bot 31)
+  if(b34PermLine(line,hook,out))return true;// (bot 34)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -11026,6 +11029,39 @@ export function createDeckLabServerEngine(){
    return false;}
   return false;
  }
+ // (bot 34) Parker Luck. Approximation: "two target players" are both players of a two-player game (you and the next living opponent).
+ function b34PermLine(line,hook,out){
+  if(/^At the beginning of your end step, two target players each reveal the top card of their library\. They each lose life equal to the mana value of the card revealed by the other player\. Then they each put the card they revealed into their hand\.$/.test(line))
+   return hook({on:'anyPhase',phase:'end',own:true,r:{target:null,text:line,effects:[{t:'b34Parker'}]}});
+  return false;
+ }
+ // (bot 34) A Killer Among Us. Approximation: the "secret" type is kept on the enchantment (the log names it), and the reveal is a free cost.
+ function b34AbilityNorm(line){return line.replace(/^Sacrifice CARDNAME, Reveal the creature type you chose: /,'Sacrifice CARDNAME: ');}
+ function b34Effects(text){let m;
+  if(m=/^([Cc]reate a 1\/1 white Human creature token, a 1\/1 blue Merfolk creature token, and a 1\/1 red Goblin creature token\.) Then secretly choose ((?:[A-Z][a-z]+, )+or [A-Z][a-z]+)\.$/.exec(text)){
+   const r=effects(m[1].replace(/, (?:and )?a 1\/1 /g,'. Create a 1/1 '));if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'b34Secret',list:m[2].replace(', or ',', ').split(', ')}]};}
+  if(/^If target attacking creature token is the chosen type, put three \+1\/\+1 counters on it and it gains deathtouch until end of turn\.$/.test(text))
+   return {target:'creature-attacking',effects:[{t:'b34Killer'}]};
+  return null;
+ }
+ function b34Apply(s,p,source,e,rest,allTargets,target){// (bot 34)
+  if(e.t==='b34Secret'){const options={},choices=[];for(const k of e.list){options[k]=[{t:'b34SetType',type:k}];choices.push({id:k,label:'Secretly choose '+k});}
+   if(p!==0){apply(s,p,source,[...options[e.list[0]],...rest],allTargets);return true;}
+   s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Secretly choose a creature type',ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest,target:allTargets};
+   return true;}
+  if(e.t==='b34SetType'){const me=onField(s,source.id);if(me)me.b34Type=e.type;(s.b34TypeOf||={})[source.id]=e.type;log(s,source.name+': '+(p?who(s,p)+' chooses':'you choose')+' a creature type.');return false;}
+  if(e.t==='b34Killer'){const t=onField(s,[].concat(target||[])[0]),k=source.b34Type||s.b34TypeOf?.[source.id];
+   log(s,source.name+': the chosen type was '+(k||'none')+'.');
+   if(!t||!t.token||!k||!subtype(t,k))return false;
+   apply(s,p,source,[{t:'counters',n:3},{t:'pump',p:0,q:0,kw:['deathtouch']},...rest],allTargets);return true;}
+  if(e.t==='b34Parker'){const q=s.players.findIndex((y,i)=>i!==p&&!y.eliminated);if(q<0)return false;
+   const seats=[p,q],tops=seats.map(i=>s.players[i].library[0]||null);
+   log(s,source.name+': '+seats.map((i,k)=>(i?who(s,i):'you')+' reveal'+(i?'s ':' ')+(tops[k]?tops[k].name:'nothing')).join(', ')+'.');
+   seats.forEach((i,k)=>{const n=Number(tops[1-k]?.cmc||0);if(n>0)loseLife(s,s.players[i],n);});
+   seats.forEach((i,k)=>{const y=s.players[i];if(tops[k]&&y.library[0]===tops[k])y.hand.push(y.library.shift());});
+   return false;}
+  return false;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -16164,6 +16200,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t.startsWith('b32')){if(b32Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 32)
    if(e.t.startsWith('b33')){if(b33Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 33)
    if(e.t.startsWith('b31')){if(b31Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 31)
+   if(e.t.startsWith('b34')){if(b34Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 34)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
