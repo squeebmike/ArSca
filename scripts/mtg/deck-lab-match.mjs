@@ -10335,6 +10335,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^You may pay ((?:\{[WUBRGC0-9]\})+) rather than pay the mana cost for spells you cast\.$/.exec(l)){extra.freeCastGrant={cost:m[1]};return true;}
   return false;
  }
+ // The extra cost a free-cast option asks for ('' when it is truly free): the button label uses it.
+ function freeCastExtraCost(s,p,c){const src=freeCastSource(s,p,c);return src&&s.players[p].field.includes(src)&&support(src).freeCastGrant?.cost||'';}
  function bot22AltCost(s,p,c,opts,printed){
   if(opts?.alt!=='freeCast')return printed;
   const src=freeCastSource(s,p,c),cost=src&&s.players[p].field.includes(src)&&support(src).freeCastGrant?.cost;
@@ -20067,7 +20069,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // Harmful effects aim at the other side (a creature it can kill, else the biggest; else the player); helpful ones at your own biggest creature.
  function pickPair(s,p,c,kind,mandatory){
   const strike=support(c).effects.find(e=>e.t==='fight');
-  if(!strike||strike.sourceFight||strike.groupSlots){
+  // One target slot (an Aura's "enchanted creature fights up to one target", Meltstrider's Resolve): pick it like any single target.
+  if(!strike||strike.sourceFight||strike.groupSlots||kind.length<2){
    const picks=[];
    for(let i=0;i<kind.length;i++){
     const effects=support(c).effects.filter(e=>e.slot===i),view={...c,abilityProfile:{kind:'spell',effects}};
@@ -21827,5 +21830,5 @@ s.thatPlayer=dp;if(s.result)break;
   if(kind==='flip'){const c=p[from][i];if(!c.card_faces?.length)throw Error('No other face.');c.face=((c.face||0)+1)%c.card_faces.length;return;}
   if(!['hand','field','graveyard','exile','library','commandZone','sideboard'].includes(to))throw Error('Invalid destination zone.');if(to==='commandZone'&&!p[from][i].isCommander)throw Error('Only a designated commander can enter the command zone.');const moved=p[from].splice(i,1)[0];if(from!==to)delete moved.cipherHost;if(!moved.token||to==='field')p[to].push(moved);if(to!=='field'){moved.counters={};moved.damage=0;moved.boost=0;moved.tapped=false;}
  }
- return {casualtyOf,draw,FORMATS,isCommanderFormat,KEYWORDS,support,has,kwN,manaColors,hasConvoke,costFor,replicateCost,isLand,simpleCost,costOf,byHandOpen,byHandDone,unplayable,strictRules,isManaAbility,lookDone,targetDone,modesNow,modesOk,modeLimit,hasTargets,targetKind,fusedView,awakenView,striveView,striveTargets,bargainChoices,casualtyChoices,beholdChoices,conspireCount,conspireChoices,kickerChoices,evidenceCards,evidenceValue,evidencePlan,teamworkChoices,teamworkPlan,harmonizeChoices,harmonizePlan,payingPlayer,additionalLife,revealedTop,visibleTop,topPermission,exileCastable,impulsePlayable,offerFaces,canSuspend,suspend,canForetell,foretell,canPlot,plot,canUnlock,unlock,sneakAttackers,ninjutsu,ninjutsuChoices,maxX,faceCard,waterbendCost,canWaterbend,isWalker,crew,canCrew,crewPick,saddle,canSaddle,saddlePick,station,stationChoices,check,exileCost,extraPickCount,extraChoices,cycle,activationCost,canActivate,activate,sacCandidates,tapHelpers,pw,tg,isCreature,canAttack,canBlock,blockCapacity,blockProblem,targets,canCastNow,canAlt,prototypeView,faceDownView,canCastFaceDown,turnUpOptions,turnUpCost,turnFaceUp,graveCasting,parse,shuffled,validateDeck,create,mulligan,keep,payment,land,landPlaysRemaining,cast,pass,attack,block,discard,bot,manual,eliminate,nextPlayer,clone};
+ return {freeCastExtraCost,casualtyOf,draw,FORMATS,isCommanderFormat,KEYWORDS,support,has,kwN,manaColors,hasConvoke,costFor,replicateCost,isLand,simpleCost,costOf,byHandOpen,byHandDone,unplayable,strictRules,isManaAbility,lookDone,targetDone,modesNow,modesOk,modeLimit,hasTargets,targetKind,fusedView,awakenView,striveView,striveTargets,bargainChoices,casualtyChoices,beholdChoices,conspireCount,conspireChoices,kickerChoices,evidenceCards,evidenceValue,evidencePlan,teamworkChoices,teamworkPlan,harmonizeChoices,harmonizePlan,payingPlayer,additionalLife,revealedTop,visibleTop,topPermission,exileCastable,impulsePlayable,offerFaces,canSuspend,suspend,canForetell,foretell,canPlot,plot,canUnlock,unlock,sneakAttackers,ninjutsu,ninjutsuChoices,maxX,faceCard,waterbendCost,canWaterbend,isWalker,crew,canCrew,crewPick,saddle,canSaddle,saddlePick,station,stationChoices,check,exileCost,extraPickCount,extraChoices,cycle,activationCost,canActivate,activate,sacCandidates,tapHelpers,pw,tg,isCreature,canAttack,canBlock,blockCapacity,blockProblem,targets,canCastNow,canAlt,prototypeView,faceDownView,canCastFaceDown,turnUpOptions,turnUpCost,turnFaceUp,graveCasting,parse,shuffled,validateDeck,create,mulligan,keep,payment,land,landPlaysRemaining,cast,pass,attack,block,discard,bot,manual,eliminate,nextPlayer,clone};
 })();`;

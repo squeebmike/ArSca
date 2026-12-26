@@ -8393,4 +8393,13 @@ for(const bargain of [true,false]){
  assert.equal(s.pending?.ids.length,3);E.lookDone(s,0,[top[0].id,top[2].id]);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
  assert.ok(x.hand.includes(top[0])&&x.hand.includes(top[2]));assert.equal(x.library[x.library.length-1],top[1]);assert.equal(x.hand.length,hand-1+2);
 }
+// Meltstrider's Resolve (2026-12-26): the bot's Aura fight trigger has one target slot; it picks a creature instead of crashing.
+{
+ const s=table(),y=s.players[1];s.active=1;s.priority=1;
+ const mr={name:"Meltstrider's Resolve",type_line:'Enchantment — Aura',mana_cost:'{0}',oracle_text:"Enchant creature you control\nWhen this Aura enters, enchanted creature fights up to one target creature an opponent controls. (Each deals damage equal to its power to the other.)\nEnchanted creature gets +0/+2 and can't be blocked by more than one creature."};
+ auto(mr);const big=put(s,1,creature('Bot Giant','{0}',5,5)),bear=put(s,0,creature('My Bear','{2}',2,2));
+ const aura=put(s,1,mr,'hand');E.cast(s,1,aura.id,big.id);
+ for(let n=0;n<8&&(s.stack.length||s.pending);n++)both(s);
+ assert.ok(s.players[0].graveyard.includes(bear),'the bot fights the bear');assert.ok(y.field.includes(big));
+}
 console.log('deck-lab standard batch ok');

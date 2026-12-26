@@ -128,7 +128,7 @@ const cube={name:'Borg Cube',type_line:'Artifact — Spacecraft',mana_cost:'{5}{
  const s=table(),x=s.players[0];auto(leyline);
  put(s,0,leyline);for(const l of [plains,island,swamp,mountain,forest])put(s,0,l);
  const big=put(s,0,creature('Titan','{7}{G}{G}',9,9,'','Creature — Giant'),'hand');
- assert(E.canAlt(s,0,big,'freeCast'));assert.equal(E.costFor(s,0,big,null,{alt:'freeCast'}),'{W}{U}{B}{R}{G}');
+ assert(E.canAlt(s,0,big,'freeCast'));assert.equal(E.costFor(s,0,big,null,{alt:'freeCast'}),'{W}{U}{B}{R}{G}');assert.equal(E.freeCastExtraCost(s,0,big),'{W}{U}{B}{R}{G}','the cast button names the WUBRG cost');
  E.cast(s,0,big.id,null,null,{alt:'freeCast'});while(s.stack.length)both(s);
  assert(x.field.some(c=>c.id===big.id),'the Titan is cast for WUBRG');assert(x.field.filter(E.isLand).every(c=>c.tapped));
  const t=table();put(t,0,{...leyline,name:'Other'});put(t,0,forest);const bear=put(t,0,creature('Bear','{1}{G}',2,2),'hand');
