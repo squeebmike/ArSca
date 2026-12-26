@@ -339,6 +339,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // "each Pest, Bat, Insect, Snake, and Spider you control" reads as any of those types (2026-12-16).
   text=String(text).replace(/^((?:[A-Z][\w'’-]+, ){2,})and ([A-Z][\w'’-]+ )/,'$1or $2');
   {const b31=b31PermTarget(text);if(b31)return b31;}// (bot 31)
+  {const b36=b36PermTarget(text);if(b36)return b36;}// (bot 36)
   text=text.replace(/^([a-z ]+?) that['’]s ((?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))?)$/,'$2 $1');
   // Outlaws are Assassins, Mercenaries, Pirates, Rogues and Warlocks (2026-12-15).
   if(/^(?:other )?outlaws? (?:creatures? )?(?:you control|you don['’]t control|an opponent controls)?$|^(?:other )?outlaws?(?: creatures?)?$/i.test(text.trim()))
@@ -7652,6 +7653,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(b19Extra(l,c,extra))return false;// (bot 19)
    if(b24Extra(l,extra))return false;// (bot 24)
    if(bot22Extra(l,extra))return false;// (bot 22)
+   if(b36Extra(l,extra))return false;// (bot 36)
    if(/^Fathomless descent — \{T\}: Add X mana of any one color, where X is the number of permanent cards in your graveyard\.$/.test(l)){
     extra.variableMana={kind:'grave-permanents'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,effects:[{t:'addCount',n:COUNT,countedChoice:true,countSpec:countSpec('permanent cards in your graveyard')}],target:null});return false;
@@ -11076,6 +11078,27 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    for(const c of x.field)if(permIs(c,['artifact'])){(c.attachedSubtypes||=[]).push('Food');if(!/\bFood\b/.test(c.type_line||''))(c.attachmentGrants||=[]).push({abilities:[ab],triggers:[]});}}
   return;
  }
+ // ---- (bot 36) helpers: Webstrike Elite.
+ // (bot 36) "target artifact or enchantment with mana value N" (an exact mana value on a filter target).
+ function b36PermTarget(text){
+  const m=/^(.+?) with mana value (\d+)$/.exec(String(text));if(!m)return null;
+  const base=permanentTarget(m[1]);if(!base||!base.startsWith('perm-filter:'))return null;
+  const spec=JSON.parse(base.slice(12));if(spec.value)return null;
+  spec.value={stat:'mana value',n:Number(m[2]),op:'equal to'};
+  return 'perm-filter:'+JSON.stringify(spec);
+ }
+ // (bot 36) Webstrike Elite: "Cycling {X}{G}{G}" (bot 20) plus a targeted "When you cycle this card, ..." with X.
+ function b36Extra(l,extra){
+  const cyc=extra.abilities.find(a=>a.b20Cycle),m=cyc&&!cyc.target&&/^When you cycle (?:CARDNAME|this card), (.+)$/.exec(l);if(!m)return false;
+  const r=effects(m[1].replace(/\bX\b/g,String(XMARK)));if(!r||!r.target)return false;
+  cyc.target=r.target;cyc.effects.push({t:'b36X',n:XMARK},...r.effects);return true;
+ }
+ // (bot 36) The X paid for an activated ability (kept on its no-op b36X effect) bounds "with mana value X" on its targets.
+ function b36TargetX(c){const e=c?.abilityProfile?.effects?.find(e=>e.t==='b36X');return e&&e.n!==XMARK?e.n:null;}
+ function b36Apply(s,p,source,e,rest,allTargets,target){
+  if(e.t==='b36X')return false;
+  return false;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -13008,6 +13031,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function spellCard(c){return /\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0]);}
  function targetBound(s,p,c,n){
+  if(n===XMARK){const b36=b36TargetX(c);if(b36!=null)return b36;}// (bot 36) Webstrike Elite
   if(n==='b18coin'){const src=onField(s,c.source||c.id);return src?.counters?.coin||0;}// (bot 18) Wishing Well
   if(n==='spent'){const src=onField(s,c.source||c.id)||c;return src.castManaSpent||0;}// Astelli Reclaimer (2026-12-24)
   return n===XMARK?(c.targetX??s.stack.find(item=>item.card===c)?.x??maxX(s,p,c)):n;
@@ -16216,6 +16240,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t.startsWith('b33')){if(b33Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 33)
    if(e.t.startsWith('b31')){if(b31Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 31)
    if(e.t.startsWith('b34')){if(b34Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 34)
+   if(e.t.startsWith('b36')){if(b36Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 36)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
