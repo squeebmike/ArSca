@@ -2212,6 +2212,18 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function effects(text){
+  // Bonehoard Dracosaur (2026-12-26): impulse two, then a reward for a land and/or a nonland card among them.
+  {const m=/^(Exile the top two cards of your library\. You may play them this turn)\. If you exiled a land card this way, (create .+?)\. If you exiled a nonland card this way, (create .+?)\.$/i.exec(text),base=m&&effects(m[1]+'.'),land=m&&effects(m[2][0].toUpperCase()+m[2].slice(1)+'.'),non=m&&effects(m[3][0].toUpperCase()+m[3].slice(1)+'.');
+   if(base?.effects?.length===1&&base.effects[0].t==='impulse'&&land&&!land.target&&non&&!non.target)return {target:null,effects:[{...base.effects[0],landNonland:{land:land.effects,nonland:non.effects}}]};}
+  // Skyserpent Seeker (2026-12-26): reveal until two land cards.
+  {const m=/^Reveal cards from the top of your library until you reveal two land cards\. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order\.(?: (Put a \+1\/\+1 counter on CARDNAME\.))?$/i.exec(text),base=m&&effects('Reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order.'),tail=m?.[1]&&effects(m[1]);
+   if(base?.effects?.length===1&&base.effects[0].untilSpec&&(!m[1]||tail&&!tail.target))return {target:null,effects:[{...base.effects[0],untilCount:2,max:2},...(tail?tail.effects:[])]};}
+  // Malcolm, Alluring Scoundrel (2026-12-26).
+  if(/^put a chorus counter on it\. Draw a card, then discard a card\. If there are four or more chorus counters on CARDNAME, you may cast the discarded card without paying its mana cost\.$/i.test(text))
+   return {target:null,effects:[{t:'namedCounters',self:true,counters:{chorus:1}},{t:'draw',n:1},{t:'discard',n:1,who:'self',chorusCast:true}]};
+  // Hoshi Sato, Exolinguist (2026-12-26).
+  if(/^look at the top X cards of your library, where X is the number of creature types among non-Borg creatures you control\. Put one of them into your hand and the rest on the bottom of your library in a random order\.$/i.test(text))
+   return {target:null,effects:[{t:'topSelection',n:0,fedCount:true,dynamic:null,times:1,shown:false,reveal:false,optional:false,to:'hand',bottom:'random',max:1,types:[]}]};
   // Sinuous Benthisaur (2026-12-24).
   if(/^look at the top X cards of your library, where X is the number of Caves you control plus the number of Cave cards in your graveyard\. Put two of those cards into your hand and the rest on the bottom of your library in a random order\.$/i.test(text))
    return {target:null,effects:[{t:'topSelection',n:0,caveCount:true,dynamic:null,times:1,shown:false,reveal:false,optional:false,to:'hand',bottom:'random',max:2,types:[]}]};
@@ -6054,6 +6066,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^Whenever one or more other creatures die, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target&&r.effects[0]?.t==='once')return hook({on:'dies',who:'any',self:false,other:true,nontoken:false,r:{...r,text:line}});}
   // Great Fierce Bee, Chainsaw: one trigger for each group of creatures that die at the same time. (2026-12-23)
   if(m=/^Whenever one or more (other )?creatures die, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target)return hook({on:'dies',who:'any',self:!m[1],other:!!m[1],nontoken:false,batch:true,r:{...r,text:line}});}
+  // Captain Howler, Sea Scourge (2026-12-26): +2/+0 per card discarded, and a card whenever that creature deals combat damage to a player this turn.
+  if(m=/^Whenever you discard one or more cards, target creature gets \+(\d+)\/\+0 until end of turn for each card discarded this way\. Whenever that creature deals combat damage to a player this turn, you draw a card\.$/.exec(line))
+   return hook({on:'playerEvent',event:'discard',scope:'own',second:false,batch:true,r:{target:'creature',text:line,effects:[{t:'pump',p:Number(m[1])*COUNT,q:0,kw:[],eventAmount:true},{t:'grantTempHit',reward:{effects:[{t:'draw',n:1}],text:'you draw a card'}}]}});
   if(/^Whenever you discard one or more cards, put that many \+1\/\+1 counters on CARDNAME\.$/.test(line))
    return hook({on:'discardCounters',text:line});
   if(m=/^Whenever an opponent draws a card, they lose (\d+) life\.$/.exec(line))return hook({on:'oppDraw',n:Number(m[1])});
@@ -6439,6 +6454,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effect('Add '+m[1]);
    if(r?.e.t==='addMana'){out.atT={...(out.atT||{}),main1:{text:line,effects:[{...r.e,restriction:'room'}]}};return true;}
   }
+  // Enlightened Confidant (2026-12-26).
+  if(/^At the beginning of your end step, if you gained life this turn, surveil 1\. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand\.$/.test(line)){out.at={...(out.at||{}),end:[...(out.at?.end||[]),{t:'confidant'}]};return true;}
+  // Oblivious Bookworm (2026-12-26).
+  if(/^At the beginning of your end step, you may draw a card\. If you do, discard a card unless a permanent entered the battlefield face down under your control this turn or you turned a permanent face up this turn\.$/.test(line)){out.at={...(out.at||{}),end:[...(out.at?.end||[]),{t:'bookworm'}]};return true;}
   if(m=/^(?:Infusion — )?At the beginning of your end step, (.+) unless you gained life this turn\.$/.exec(line)){
    const r=effects(m[1])||effects('You '+m[1]);
    if(r&&!r.target){out.at={...(out.at||{}),end:[...(out.at?.end||[]),{t:'if',test:{kind:'gainedLife',n:1},effects:[],otherwise:r.effects}]};return true;}
@@ -12826,7 +12845,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(up?.reveal)log(s,(p?who(s,p)+' reveals ':'You reveal ')+picks[0].name+'.');
    else if(up?.discard)doDiscard(s,p,picks.map(h=>h.id));
    else if(up?.bounce)for(const f of picks){leaveField(s,f,'hand');log(s,f.name+' returns to its owner’s hand.');}}
-  revealFace(c);
+  revealFace(c);s.players[p].turnedFaceUpTurn=s.turn;// Oblivious Bookworm (2026-12-26)
   if(choice.kind==='megamorph')addCounters(s,c,{'+1/+1':1});
   log(s,c.name+' turns face up.');
   const rule=support(c);
@@ -13986,7 +14005,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const {f,h} of hooksOf(s.players[p],'libraryLook'))if(!h.mode||h.mode===mode)
    (s.tapTriggers||=[]).push({p,source:f,r:h.r});
  }
- function finishLook(s,p,mode,away){libraryLookEvent(s,p,mode);const x=s.players[p];const moved=x.library.filter(c=>away.includes(c.id));x.lookKept=Math.max(0,(x.lookN||0)-moved.length);/* (bot 6) */x.library=x.library.filter(c=>!away.includes(c.id));if(mode==='scry')x.library.push(...moved);else placeInGraveyard(s,x,moved,true);log(s,(p?who(s,p)+' ':'You ')+(mode==='scry'?'scried ':mode==='explore'?'put ':'surveilled ')+moved.length+' card'+(moved.length===1?'':'s')+(mode==='scry'?' to the bottom.':' into the graveyard.'));}
+ function finishLook(s,p,mode,away){libraryLookEvent(s,p,mode);const x=s.players[p];const moved=x.library.filter(c=>away.includes(c.id));if(mode==='surveil')s.lastSurveilled=moved.map(c=>c.id);/* Enlightened Confidant (2026-12-26) */x.lookKept=Math.max(0,(x.lookN||0)-moved.length);/* (bot 6) */x.library=x.library.filter(c=>!away.includes(c.id));if(mode==='scry')x.library.push(...moved);else placeInGraveyard(s,x,moved,true);log(s,(p?who(s,p)+' ':'You ')+(mode==='scry'?'scried ':mode==='explore'?'put ':'surveilled ')+moved.length+' card'+(moved.length===1?'':'s')+(mode==='scry'?' to the bottom.':' into the graveyard.'));}
  // DISCARD: the practice opponent throws away its most expensive cards; you pick yours on a pick screen, then the
  // rest of the effect finishes. Returns true when it is waiting for you.
  function botDiscard(x,n){const lands=x.field.filter(isLand).length;return x.hand.slice().sort((a,b)=>(isLand(a)?(lands>=5?99:-1):Number(b.cmc||0))-(isLand(b)?(lands>=5?99:-1):Number(a.cmc||0))).slice(0,n).map(c=>c.id).reverse();}
@@ -14050,6 +14069,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    return [];
   }
+  if(rule.chorusCast){const me=onField(s,source.id),c=cards[0];return me&&me.counters?.chorus>=4&&c&&!isLand(c)&&s.players[p].graveyard.includes(c)?[{t:'revealCast',kind:'discarded spell',card:c.id,zone:'graveyard',owner:p}]:[];}// Malcolm, Alluring Scoundrel (2026-12-26)
   if(rule.returnDiscardedLand)return cards.filter(isLand).slice(0,rule.oneLand?1:99).map(c=>({t:'reanimate',discardedId:c.id,tapped:true}));
   const reward=rule.discardReward;
   if(!reward)return [];
@@ -14061,11 +14081,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const [k,q] of who.entries()){
    const x=s.players[q],hand=x.hand.filter(c=>(!rule.spec||cardMatchesSpec(c,rule.spec))&&(!rule.ids||rule.ids.includes(c.id)));
    const m=rule.half?roundHalf(hand.length,rule.half):Math.min(n??hand.length,hand.length),alternate=rule.alternative&&m>1?hand.filter(c=>cardMatchesSpec(c,rule.alternative)):[];
-   if(!m){if(rule.drawShort)draw(s,p);for(let i=0;i<(rule.drawExtra||0)&&!s.result;i++)draw(s,q);if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand){apply(s,p,source,[...discardFollowup(s,p,source,rule,[]),...rest],target);return true;}continue;}
+   if(!m){if(rule.drawShort)draw(s,p);for(let i=0;i<(rule.drawExtra||0)&&!s.result;i++)draw(s,q);if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand||rule.chorusCast){apply(s,p,source,[...discardFollowup(s,p,source,rule,[]),...rest],target);return true;}continue;}
    if(s.mode==='bot'&&q===1||!rule.optional&&m===hand.length&&!alternate.length){
     const picks=alternate.length?botDiscard({...x,hand:alternate},1):m===hand.length?hand.map(c=>c.id):botDiscard({...x,hand},m);
     s.discardCauser=p;try{doDiscard(s,q,picks);}finally{delete s.discardCauser;}
-    if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand){apply(s,p,source,[...discardFollowup(s,p,source,rule,hand.filter(c=>picks.includes(c.id))),...rest],target);return true;}
+    if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand||rule.chorusCast){apply(s,p,source,[...discardFollowup(s,p,source,rule,hand.filter(c=>picks.includes(c.id))),...rest],target);return true;}
     if(rule.drawDiscarded)for(let i=0;i<picks.length+(rule.drawExtra||0)&&!s.result;i++)draw(s,q);
     continue;
    }
@@ -14314,8 +14334,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   apply(s,p,L.source,[...after,...fallback,...L.rest],L.target);check(s);
  }
  function startTopSelection(s,p,e,source,rest,target){
-  const x=s.players[p],stop=e.untilSpec?x.library.findIndex(c=>cardMatchesSpec(c,e.untilSpec)):-1;
-  const n=e.caveCount?x.field.filter(c=>subtype(c,'Cave')).length+x.graveyard.filter(c=>/\bCave\b/.test(String(c.type_line||'').split('—')[1]||'')).length/* Sinuous Benthisaur (2026-12-24) */:e.selfPower?Math.max(0,pw(onField(s,source?.id)||source||{})||0)/* (bot 12) Famished Worldsire */:e.untilSpec?(stop<0?x.library.length:stop+1):e.dynamic?x.field.filter(c=>permIs(c,[e.dynamic])).length*e.times:e.n;
+  const x=s.players[p],stop=e.untilSpec?(e.untilCount>1?(()=>{let k=0;return x.library.findIndex(c=>cardMatchesSpec(c,e.untilSpec)&&++k===e.untilCount);})():x.library.findIndex(c=>cardMatchesSpec(c,e.untilSpec))):-1;// untilCount: Skyserpent Seeker (2026-12-26)
+  const n=e.fedCount?countOf(s,x,{measure:'federation-types'},source)/* Hoshi Sato (2026-12-26) */:e.caveCount?x.field.filter(c=>subtype(c,'Cave')).length+x.graveyard.filter(c=>/\bCave\b/.test(String(c.type_line||'').split('—')[1]||'')).length/* Sinuous Benthisaur (2026-12-24) */:e.selfPower?Math.max(0,pw(onField(s,source?.id)||source||{})||0)/* (bot 12) Famished Worldsire */:e.untilSpec?(stop<0?x.library.length:stop+1):e.dynamic?x.field.filter(c=>permIs(c,[e.dynamic])).length*e.times:e.n;
   const top=x.library.slice(0,n);
   if(!top.length&&!e.onEmpty&&!e.proliferateShortfall)return false;
   if(e.afterLife&&x.lifeGained?.turn===s.turn)e=e.afterLife;
@@ -16065,6 +16085,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.mode==='bot'&&p===1||p!==0){const best=cards.slice().sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];apply(s,p,source,[...cast(best),...list.slice(i+1)],allTargets);return;}
     const options={skip:[]};for(const c of cards)options[c.id]=cast(c);const choices=[...cards.map(c=>({id:c.id,label:'Cast '+c.name})),{id:'skip',label:'Cast nothing'}];
     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose a dream card',ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='confidant'){const x=s.players[p];if(x.lifeGained?.turn!==s.turn)continue;s.lastSurveilled=[];apply(s,p,source,[{t:'surveil',n:1},{t:'confidantReturn',gained:x.lifeGained.n},...list.slice(i+1)],allTargets);return;}// Enlightened Confidant (2026-12-26)
+   if(e.t==='confidantReturn'){const x=s.players[p];for(const id of s.lastSurveilled||[]){const c=x.graveyard.find(k=>k.id===id);if(c&&Number(c.cmc??manaValueOfCost(costOf(c))??0)<=e.gained){removeFromGraveyard(s,x,[c]);x.hand.push(c);log(s,c.name+' returns to '+(p?'their':'your')+' hand.');}}s.lastSurveilled=[];continue;}
+   if(e.t==='bookworm'){const x=s.players[p],free=x.faceDownEnteredTurn===s.turn||x.turnedFaceUpTurn===s.turn,yes=[{t:'draw',n:1},...(free?[]:[{t:'discard',n:1,who:'self'}])];// Oblivious Bookworm (2026-12-26)
+    if(s.mode==='bot'&&p===1||p!==0){apply(s,p,source,[...yes,...list.slice(i+1)],allTargets);return;}
+    const choices=[{id:'draw',label:free?'Draw a card':'Draw a card, then discard a card'},{id:'skip',label:"Don't draw"}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options:{draw:yes,skip:[]}},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
    // Reno and Rude (2026-12-24).
    if(e.t==='exileTopThenSacPlay'){const seat=s.thatPlayer??nextPlayer(s,p),y=s.players[seat];if(!y||y.eliminated||!y.library.length)continue;
     const c=y.library.shift();y.exile.push(c);log(s,c.name+' is exiled from '+(seat===p?'your':who(s,seat)+"'s")+' library.');
@@ -17609,6 +17635,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='impulse'){
     const x=s.players[p];
+    if(e.landNonland){const top=x.library.slice(0,e.n),extra=[];if(top.some(isLand))extra.push(...e.landNonland.land);if(top.some(c=>!isLand(c)))extra.push(...e.landNonland.nonland);// Bonehoard Dracosaur (2026-12-26)
+     apply(s,p,source,[{...e,landNonland:null},...extra,...list.slice(i+1)],allTargets);return;}
     for(const c of x.library.splice(0,e.n)){
      if(e.now)c.mayPlay=s.turn;
      else c.mayPlayThrough={seat:p,ownTurn:(x.turnsTaken||0)+1};
