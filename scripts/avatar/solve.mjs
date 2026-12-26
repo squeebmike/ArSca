@@ -147,7 +147,8 @@ export function solve({ face = null, pose = null, hands = [] } = {}, rest, cal =
     bones[side + 'UpperArm'] = up.local; bones[side + 'LowerArm'] = lo.local; lowerW[side] = lo.world;
   }
   // Hands and fingers.
-  const assigned = assignHands(hands, pose?.image || null);
+  // A list straight from the tracker is sorted here; { left, right } (from the stage's wire format) is sorted already.
+  const assigned = Array.isArray(hands) ? assignHands(hands, pose?.image || null) : { left: hands?.left || null, right: hands?.right || null };
   for (const side of SIDES) {
     const h = assigned[side];
     if (!h?.world || !lowerW[side]) continue;

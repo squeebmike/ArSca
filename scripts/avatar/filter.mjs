@@ -3,6 +3,7 @@
 // the same speed-dependent amount. Tracking loss: a part not seen for `holdMs` eases back to its rest pose.
 import * as THREE from '../../assets/vendor/three-0.160.0.module.min.js';
 
+const IDENTITY = new THREE.Quaternion();
 const alpha = (cutoff, dt) => { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); };
 
 export class OneEuro {
@@ -33,8 +34,11 @@ export class LandmarkFilter {
 }
 
 // Rotations per bone: follow the solve with a speed-dependent slerp; ease to rest once a part has been lost.
+// `rest` ({ bone: Quaternion }, e.g. the idle pose from moves.mjs) is where untracked bones sit and lost ones go back
+// to -- arms relaxed at the sides rather than a T-pose. Without it they go back to the model's own rest pose.
 export class PoseSmoother {
-  constructor({ minCutoff = 2.5, beta = 0.6, holdMs = 250, fadeMs = 600 } = {}) { Object.assign(this, { minCutoff, beta, holdMs, fadeMs }); this.q = {}; this.seen = {}; this.speed = {}; this.t = null; }
+  constructor({ minCutoff = 2.5, beta = 0.6, holdMs = 250, fadeMs = 600, rest = {} } = {}) { Object.assign(this, { minCutoff, beta, holdMs, fadeMs }); this.q = {}; this.seen = {}; this.speed = {}; this.t = null; this.setRest(rest); }
+  setRest(rest = {}) { this.rest = rest; for (const [n, q] of Object.entries(rest)) if (!this.q[n]) this.q[n] = q.clone(); }
   // target: { bone: Quaternion }, t ms. Returns the smoothed { bone: Quaternion } for every bone ever seen.
   update(target, t) {
     const dt = this.t == null ? 1 / 60 : Math.max(1e-3, (t - this.t) / 1000); this.t = t;
@@ -48,7 +52,7 @@ export class PoseSmoother {
     for (const name of Object.keys(this.q)) {
       if (name in target) continue;
       const lost = t - (this.seen[name] || 0);
-      if (lost > this.holdMs) this.q[name].slerp(new THREE.Quaternion(), Math.min(1, dt * 1000 / this.fadeMs * 3));
+      if (lost > this.holdMs) this.q[name].slerp(this.rest[name] || IDENTITY, Math.min(1, dt * 1000 / this.fadeMs * 3));
     }
     return this.q;
   }

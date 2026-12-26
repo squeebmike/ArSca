@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.25-price-watch';
+const APP_VERSION = '2026.12.26-avatars';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -3619,7 +3619,7 @@ function renderVendorProfilePanel(){
     <div data-settings-block="ebay" style="margin-top:0;margin-bottom:14px;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surf2)">
       <div style="font-family:'Orbitron',monospace;font-size:11px;color:var(--gold);margin-bottom:7px">SHIPPING POLICY FOR IN-STOCK LISTINGS</div>
       <div style="font-family:var(--font-mono);font-size:10px;color:var(--dim);line-height:1.6;margin-bottom:10px">A FOC presale listing publishes under a long "FOC 40D Handling" policy so eBay's delivery estimate doesn't promise the book before it's released. Once the shipment arrives and the listing converts to in-stock, it should switch to your normal fast-handling policy instead -- pick which one here.</div>
-      <label style="font-family:var(--font-mono);font-size:9px;color:var(--dim);display:block">SHIPPING POLICY<select id="vp-ebay-normal-policy" class="tsi" style="margin-top:4px"><option value="">Loading your eBay shipping policies…</option></select></label>
+      <label style="font-family:var(--font-mono);font-size:9px;color:var(--dim);display:block">SHIPPING POLICY<select id="vp-ebay-normal-policy" class="tsi" style="margin-top:4px"><option value="">Loading your eBay shipping policies…</option></select></label><div id="vp-ebay-combined" style="margin-top:8px"></div>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="hbtn" onclick="saveEbayNormalPolicySettings()">SAVE SHIPPING POLICY</button></div>
     </div>
     <div data-settings-block="ebay" style="margin-top:0;margin-bottom:14px;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surf2)">
@@ -3658,9 +3658,25 @@ async function loadEbayNormalPolicyOptions(savedId){
     const FOC_HANDLING_CLONE_NAME_RE = /-\s*FOC\s+\d+D\s+Handling\s*$/i;
     const policies = (d.fulfillment?.policies || []).filter(p => !FOC_HANDLING_CLONE_NAME_RE.test(p.name || ''));
     if(!policies.length) { sel.innerHTML = '<option value="">No eBay shipping policies found</option>'; return; }
+    paintEbayCombinedShipping(d.fulfillment?.policies || []);
     sel.innerHTML = '<option value="">Not set (falls back to the account default, if any)</option>' +
       policies.map(p => `<option value="${escHtml(p.id)}" ${String(p.id)===String(savedId)?'selected':''}>${escHtml(p.name)}</option>`).join('');
   } catch(e) { sel.innerHTML = '<option value="">Could not load your eBay shipping policies</option>'; }
+}
+
+// Combined shipping (2026-12-26: a 4-book eBay order was charged $27.40 -- full shipping on every book). eBay combines
+// shipping across separate listings only when the shipping policy has a combined-shipping rule attached; this says
+// which policies (and their FOC presale copies) don't, and how to fix it on eBay.
+function paintEbayCombinedShipping(policies){
+  const el = document.getElementById('vp-ebay-combined');
+  if(!el) return;
+  const off = policies.filter(p => p.shipping && !p.shipping.combines);
+  const money = n => n == null ? '' : '$' + Number(n).toFixed(2);
+  if(!off.length){ el.innerHTML = policies.some(p => p.shipping) ? '<div style="font-family:var(--font-mono);font-size:10px;color:var(--g)">✓ Combined shipping is on for every eBay shipping policy.</div>' : ''; return; }
+  el.innerHTML = `<div style="border:1px solid var(--gold);border-radius:8px;padding:10px;font-family:var(--font-mono);font-size:10px;line-height:1.6">
+    <b style="color:var(--gold)">⚠ COMBINED SHIPPING IS OFF</b>: a buyer ordering several books pays full shipping on each one.
+    <ul style="margin:6px 0 6px 16px;padding:0">${off.map(p => `<li>${escHtml(p.name)}${p.shipping.firstItem != null ? ' · ' + money(p.shipping.firstItem) + ' each' : ''}${p.shipping.eachAdditional != null ? ' (each additional of the same listing ' + money(p.shipping.eachAdditional) + ')' : ''}</li>`).join('')}</ul>
+    To fix it on eBay: 1) <b>Shipping preferences → Shipping discounts</b>: make a combined-shipping rule (flat-rate policies need a flat rule, e.g. each additional book +$1.00; calculated policies need a calculated rule). 2) <b>Business policies</b> → open each shipping policy above → pick the rule under <b>Combined shipping rule</b> → Save. Every listing on that policy gets it. The FOC presale copies update themselves the next time a presale is listed (and the listings already using them with it). Then reload here to check.</div>`;
 }
 
 function saveEbayNormalPolicySettings(){
