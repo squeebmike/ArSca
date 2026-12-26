@@ -21,6 +21,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const dh=/^((?:\{[^}]+\})+), Discard your hand, Sacrifice CARDNAME: Draw (\w+) cards?\.$/.exec(line);if(dh)line=dh[1]+', Sacrifice CARDNAME: Discard your hand, then draw '+dh[2]+' cards.';}
   {const dt=/^((?:\{[^}]+\}, )*\{T\}), Discard your hand: (Transform CARDNAME\.)$/.exec(line);if(dt)line=dt[1]+': Discard your hand. '+dt[2];}// (bot 20) Tarrian's Journal
   line=b29AbilityNorm(line);// (bot 29)
+  line=b34AbilityNorm(line);// (bot 34)
   const text=line;
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
@@ -338,6 +339,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // "each Pest, Bat, Insect, Snake, and Spider you control" reads as any of those types (2026-12-16).
   text=String(text).replace(/^((?:[A-Z][\w'’-]+, ){2,})and ([A-Z][\w'’-]+ )/,'$1or $2');
   {const b31=b31PermTarget(text);if(b31)return b31;}// (bot 31)
+  {const b36=b36PermTarget(text);if(b36)return b36;}// (bot 36)
   text=text.replace(/^([a-z ]+?) that['’]s ((?:white|blue|black|red|green)(?: or (?:white|blue|black|red|green))?)$/,'$2 $1');
   // Outlaws are Assassins, Mercenaries, Pirates, Rogues and Warlocks (2026-12-15).
   if(/^(?:other )?outlaws? (?:creatures? )?(?:you control|you don['’]t control|an opponent controls)?$|^(?:other )?outlaws?(?: creatures?)?$/i.test(text.trim()))
@@ -2346,6 +2348,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const b32=b32Effects(text);if(b32)return b32;}// (bot 32)
   {const b33=b33Effects(text);if(b33)return b33;}// (bot 33)
   {const b31=b31Effects(text);if(b31)return b31;}// (bot 31)
+  {const b34=b34Effects(text);if(b34)return b34;}// (bot 34)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   {const ww=/^(Put an? ([a-z]+) counter on CARDNAME\.) When you do, you may cast target (instant or sorcery card) with mana value equal to the number of \2 counters on CARDNAME from your graveyard without paying its mana cost\. If that spell would be put into your graveyard, exile it instead\.?$/i.exec(text);
@@ -5603,6 +5606,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(b32PermLine(line,hook,out))return true;// (bot 32)
   if(b33PermLine(line,hook,out))return true;// (bot 33)
   if(b31PermLine(line,hook,out))return true;// (bot 31)
+  if(b34PermLine(line,hook,out))return true;// (bot 34)
+  if(b35PermLine(line,hook,out))return true;// (bot 35)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -7658,6 +7663,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(b19Extra(l,c,extra))return false;// (bot 19)
    if(b24Extra(l,extra))return false;// (bot 24)
    if(bot22Extra(l,extra))return false;// (bot 22)
+   if(b36Extra(l,extra))return false;// (bot 36)
    if(/^Fathomless descent — \{T\}: Add X mana of any one color, where X is the number of permanent cards in your graveyard\.$/.test(l)){
     extra.variableMana={kind:'grave-permanents'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,effects:[{t:'addCount',n:COUNT,countedChoice:true,countSpec:countSpec('permanent cards in your graveyard')}],target:null});return false;
@@ -11038,6 +11044,73 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return false;}
   return false;
  }
+ // (bot 34) Parker Luck. Approximation: "two target players" are both players of a two-player game (you and the next living opponent).
+ function b34PermLine(line,hook,out){
+  if(/^At the beginning of your end step, two target players each reveal the top card of their library\. They each lose life equal to the mana value of the card revealed by the other player\. Then they each put the card they revealed into their hand\.$/.test(line))
+   return hook({on:'anyPhase',phase:'end',own:true,r:{target:null,text:line,effects:[{t:'b34Parker'}]}});
+  return false;
+ }
+ // (bot 34) A Killer Among Us. Approximation: the "secret" type is kept on the enchantment (the log names it), and the reveal is a free cost.
+ function b34AbilityNorm(line){return line.replace(/^Sacrifice CARDNAME, Reveal the creature type you chose: /,'Sacrifice CARDNAME: ');}
+ function b34Effects(text){let m;
+  if(m=/^([Cc]reate a 1\/1 white Human creature token, a 1\/1 blue Merfolk creature token, and a 1\/1 red Goblin creature token\.) Then secretly choose ((?:[A-Z][a-z]+, )+or [A-Z][a-z]+)\.$/.exec(text)){
+   const r=effects(m[1].replace(/, (?:and )?a 1\/1 /g,'. Create a 1/1 '));if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'b34Secret',list:m[2].replace(', or ',', ').split(', ')}]};}
+  if(/^If target attacking creature token is the chosen type, put three \+1\/\+1 counters on it and it gains deathtouch until end of turn\.$/.test(text))
+   return {target:'creature-attacking',effects:[{t:'b34Killer'}]};
+  return null;
+ }
+ function b34Apply(s,p,source,e,rest,allTargets,target){// (bot 34)
+  if(e.t==='b34Secret'){const options={},choices=[];for(const k of e.list){options[k]=[{t:'b34SetType',type:k}];choices.push({id:k,label:'Secretly choose '+k});}
+   if(p!==0){apply(s,p,source,[...options[e.list[0]],...rest],allTargets);return true;}
+   s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Secretly choose a creature type',ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest,target:allTargets};
+   return true;}
+  if(e.t==='b34SetType'){const me=onField(s,source.id);if(me)me.b34Type=e.type;(s.b34TypeOf||={})[source.id]=e.type;log(s,source.name+': '+(p?who(s,p)+' chooses':'you choose')+' a creature type.');return false;}
+  if(e.t==='b34Killer'){const t=onField(s,[].concat(target||[])[0]),k=source.b34Type||s.b34TypeOf?.[source.id];
+   log(s,source.name+': the chosen type was '+(k||'none')+'.');
+   if(!t||!t.token||!k||!subtype(t,k))return false;
+   apply(s,p,source,[{t:'counters',n:3},{t:'pump',p:0,q:0,kw:['deathtouch']},...rest],allTargets);return true;}
+  if(e.t==='b34Parker'){const q=s.players.findIndex((y,i)=>i!==p&&!y.eliminated);if(q<0)return false;
+   const seats=[p,q],tops=seats.map(i=>s.players[i].library[0]||null);
+   log(s,source.name+': '+seats.map((i,k)=>(i?who(s,i):'you')+' reveal'+(i?'s ':' ')+(tops[k]?tops[k].name:'nothing')).join(', ')+'.');
+   seats.forEach((i,k)=>{const n=Number(tops[1-k]?.cmc||0);if(n>0)loseLife(s,s.players[i],n);});
+   seats.forEach((i,k)=>{const y=s.players[i];if(tops[k]&&y.library[0]===tops[k])y.hand.push(y.library.shift());});
+   return false;}
+  return false;
+ }
+ // ---- (bot 35) helpers: Ragost, Deft Gastronaut.
+ function b35PermLine(line,hook,out){
+  // (bot 35) Ragost, Deft Gastronaut (refreshed in b35Forms).
+  if(/^Artifacts you control are Foods in addition to their other types and have "\{2\}, \{T\}, Sacrifice (?:CARDNAME|this artifact): You gain 3 life\."$/.test(line))return hook({on:'b35ArtFood'});
+  return false;
+ }
+ // (bot 35) Ragost: each artifact you control is a Food with the Food ability.
+ function b35Forms(s){
+  for(const x of s.players){if(!hooksOf(x,'b35ArtFood').length)continue;
+   const ab={cond:null,sorcery:false,cost:'{2}',tap:true,sac:true,target:null,text:'{2}, {T}, Sacrifice this artifact: You gain 3 life.',effects:[{t:'gain',n:3}]};
+   for(const c of x.field)if(permIs(c,['artifact'])){(c.attachedSubtypes||=[]).push('Food');if(!/\bFood\b/.test(c.type_line||''))(c.attachmentGrants||=[]).push({abilities:[ab],triggers:[]});}}
+  return;
+ }
+ // ---- (bot 36) helpers: Webstrike Elite.
+ // (bot 36) "target artifact or enchantment with mana value N" (an exact mana value on a filter target).
+ function b36PermTarget(text){
+  const m=/^(.+?) with mana value (\d+)$/.exec(String(text));if(!m)return null;
+  const base=permanentTarget(m[1]);if(!base||!base.startsWith('perm-filter:'))return null;
+  const spec=JSON.parse(base.slice(12));if(spec.value)return null;
+  spec.value={stat:'mana value',n:Number(m[2]),op:'equal to'};
+  return 'perm-filter:'+JSON.stringify(spec);
+ }
+ // (bot 36) Webstrike Elite: "Cycling {X}{G}{G}" (bot 20) plus a targeted "When you cycle this card, ..." with X.
+ function b36Extra(l,extra){
+  const cyc=extra.abilities.find(a=>a.b20Cycle),m=cyc&&!cyc.target&&/^When you cycle (?:CARDNAME|this card), (.+)$/.exec(l);if(!m)return false;
+  const r=effects(m[1].replace(/\bX\b/g,String(XMARK)));if(!r||!r.target)return false;
+  cyc.target=r.target;cyc.effects.push({t:'b36X',n:XMARK},...r.effects);return true;
+ }
+ // (bot 36) The X paid for an activated ability (kept on its no-op b36X effect) bounds "with mana value X" on its targets.
+ function b36TargetX(c){const e=c?.abilityProfile?.effects?.find(e=>e.t==='b36X');return e&&e.n!==XMARK?e.n:null;}
+ function b36Apply(s,p,source,e,rest,allTargets,target){
+  if(e.t==='b36X')return false;
+  return false;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -12546,6 +12619,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   b25Forms(s);// (bot 25) Hydro-Man, Treasure forms
   b28Forms(s);// (bot 28) Food Fight, Beorn's Hospitality
   b33Forms(s);// (bot 33) Leyline of Transformation
+  b35Forms(s);// (bot 35) Ragost, Deft Gastronaut
   // Laughing Jasper Flint (2026-12-24): creatures you control but don't own are Mercenaries.
   s.players.forEach((x,p)=>{if(x.field.some(f=>support(f).stolenMercenaries))for(const c of x.field)if(isCreature(c)&&(c.owner??p)!==p)(c.attachedSubtypes||=[]).push('Mercenary');});
   for(const x of s.players)for(const {f} of hooksOf(x,'vehicleChosen'))if(f.chosenType)for(const v of x.field)if(isCreature(v)&&/\bVehicle\b/.test(v.type_line||''))(v.attachedSubtypes||=[]).push(f.chosenType);// (bot 14) Lifecraft Engine
@@ -12969,6 +13043,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function spellCard(c){return /\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0]);}
  function targetBound(s,p,c,n){
+  if(n===XMARK){const b36=b36TargetX(c);if(b36!=null)return b36;}// (bot 36) Webstrike Elite
   if(n==='b18coin'){const src=onField(s,c.source||c.id);return src?.counters?.coin||0;}// (bot 18) Wishing Well
   if(n==='spent'){const src=onField(s,c.source||c.id)||c;return src.castManaSpent||0;}// Astelli Reclaimer (2026-12-24)
   return n===XMARK?(c.targetX??s.stack.find(item=>item.card===c)?.x??maxX(s,p,c)):n;
@@ -16176,6 +16251,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t.startsWith('b32')){if(b32Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 32)
    if(e.t.startsWith('b33')){if(b33Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 33)
    if(e.t.startsWith('b31')){if(b31Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 31)
+   if(e.t.startsWith('b34')){if(b34Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 34)
+   if(e.t.startsWith('b36')){if(b36Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 36)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
@@ -21624,6 +21701,7 @@ s.thatPlayer=dp;if(s.result)break;
  // "Sacrifice a creature:" costs (Ashnod's Altar, Viscera Seer, Goblin Bombardment...). The player picks which one;
  // left to the engine it's the least valuable: tokens first, then the cheapest.
  const SAC_KIND={'suspected creature':c=>isCreature(c)&&!!c.suspected,nonland:c=>!isLand(c),creature:isCreature,artifact:c=>permIs(c,['artifact']),enchantment:c=>permIs(c,['enchantment']),permanent:()=>true,land:c=>isLand(c),token:c=>!!c.token,food:c=>/\bFood\b/.test(String(c.type_line||c.name||''))};
+ SAC_KIND.food=c=>/\bFood\b/.test(String(c.type_line||c.name||''))||!!c.attachedSubtypes?.includes('Food');// (bot 35) Ragost: artifacts that are Foods
  function counterPaymentChoices(x,source,cost){
   const cards=cost.team?x.field.filter(card=>permIs(card,[cost.team])):[source];
   if(!cost.same)return counterChoices(cards,cost.kind,cost.n);
