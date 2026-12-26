@@ -8419,4 +8419,11 @@ for(const bargain of [true,false]){
  let copied=false;for(let n=0;n<20&&(s.stack.length||s.pending);n++){if(s.pending?.mode==='spellCopy'){copied=true;E.targetDone(s,0,bear.id);}else both(s);}
  assert.ok(copied,'the copy asks for new targets');assert.equal(bear.boost,4,'+2/+2 twice');
 }
+// Blight X (2026-12-26): X can't go past your greatest toughness, so the bot never picks an illegal X.
+{
+ const s=table();
+ const si=put(s,0,{name:'Soul Immolation',type_line:'Sorcery',mana_cost:'{3}{R}{R}',oracle_text:"As an additional cost to cast this spell, blight X. X can't be greater than the greatest toughness among creatures you control. (Put X -1/-1 counters on a creature you control.)\nSoul Immolation deals X damage to each opponent and each creature they control."},'hand');
+ put(s,0,creature('Small','{1}',1,3));for(let i=0;i<8;i++)put(s,0,{...mountain,id:undefined});
+ assert.equal(E.maxX(s,0,si),3,'X is capped at toughness 3');
+}
 console.log('deck-lab standard batch ok');

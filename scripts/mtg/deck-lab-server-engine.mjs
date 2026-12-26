@@ -12102,6 +12102,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const xTarget=support(c).xTarget;
   let limit=s.mode==='bot'&&p===1&&support(c).extraLife===XMARK?Math.min(30,s.players[p].life-1):30;
   if(xTarget&&!xTarget.optional)limit=Math.min(limit,targetsOfKind(s,p,c,xTarget.kind).length);
+  if(support(c).blightX)limit=Math.min(limit,Math.max(0,...s.players[p].field.filter(isCreature).map(tg)));// blight X: no more than your greatest toughness
   if(exileCost(c,opts)?.n===XMARK||support(c).additionalSelection?.n===XMARK)limit=Math.min(limit,extraChoices(s,p,c,opts)?.length||0);
   let x=0;
   while(x<limit){
