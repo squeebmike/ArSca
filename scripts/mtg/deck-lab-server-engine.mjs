@@ -20,6 +20,7 @@ export function createDeckLabServerEngine(){
   // Reverberating Summons (2026-12-24): "Discard your hand" as a cost before the draw reads as discarding first, then drawing.
   {const dh=/^((?:\{[^}]+\})+), Discard your hand, Sacrifice CARDNAME: Draw (\w+) cards?\.$/.exec(line);if(dh)line=dh[1]+', Sacrifice CARDNAME: Discard your hand, then draw '+dh[2]+' cards.';}
   {const dt=/^((?:\{[^}]+\}, )*\{T\}), Discard your hand: (Transform CARDNAME\.)$/.exec(line);if(dt)line=dt[1]+': Discard your hand. '+dt[2];}// (bot 20) Tarrian's Journal
+  line=b29AbilityNorm(line);// (bot 29)
   const text=line;
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
@@ -2332,6 +2333,9 @@ export function createDeckLabServerEngine(){
   {const b20=b20Effects(text);if(b20)return b20;}// (bot 20)
   {const b24=b24Effects(text);if(b24)return b24;}// (bot 24)
   {const b25=b25Effects(text);if(b25)return b25;}// (bot 25)
+  {const b29=b29Effects(text);if(b29)return b29;}// (bot 29)
+  {const b30=b30Effects(text);if(b30)return b30;}// (bot 30)
+  {const b28=b28Effects(text);if(b28)return b28;}// (bot 28)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
   {const ww=/^(Put an? ([a-z]+) counter on CARDNAME\.) When you do, you may cast target (instant or sorcery card) with mana value equal to the number of \2 counters on CARDNAME from your graveyard without paying its mana cost\. If that spell would be put into your graveyard, exile it instead\.?$/i.exec(text);
@@ -5580,6 +5584,8 @@ export function createDeckLabServerEngine(){
   if(bot22PermLine(line,out))return true;// (bot 22)
   if(b27PermLine(line,hook,out))return true;// (bot 27)
   if(b25PermLine(line,hook,out))return true;// (bot 25)
+  if(b30PermLine(line,hook,out))return true;// (bot 30)
+  if(b28PermLine(line,hook,out))return true;// (bot 28)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
   if(/^During combat, players can['’]t cast spells or activate abilities that aren['’]t mana abilities\.$/.test(line))return hook({on:'combatSilence'});
   // (bot 4) The Water Crystal: an opponent mills four more (mill() adds them).
@@ -10565,6 +10571,162 @@ export function createDeckLabServerEngine(){
    reanimateCard(s,p,{x:owner,c},{tapped:true});if(onField(s,c.id)===c){c.b25Treasure={entry:c.entrySerial};b25Forms(s);log(s,c.name+' is a Treasure artifact.');}return false;}
   return false;
  }
+ // (bot 29) Connecting the Dots: "COST, Discard your hand, Sacrifice CARDNAME: Put all cards exiled with CARDNAME ..." — the hand
+ // is discarded as the ability resolves (approximation: the discard is a cost in the printed text).
+ function b29AbilityNorm(line){
+  const m=/^((?:\{[^}]+\})+), Discard your hand, Sacrifice CARDNAME: (Put all cards exiled with CARDNAME into their owners['’] hands\.)$/.exec(line);
+  return m?m[1]+', Sacrifice CARDNAME: Discard your hand. '+m[2]:line;
+ }
+ // (bot 29) Demonic Pact / Kobayashi Maru Scenario: "You lose the game." as a mode; Connecting the Dots; Triple Triad.
+ function b29Effects(text){
+  if(/^You lose the game\.$/.test(text))return {target:null,effects:[{t:'b29LoseGame'}]};
+  if(/^exile the top card of your library face down\.?$/i.test(text))return {target:null,effects:[{t:'b29ExileTopLinked'}]};
+  {const m=/^(Discard your hand\. )?Put all cards exiled with CARDNAME into their owners['’] hands\.?$/.exec(text);
+   if(m)return {target:null,effects:[...(m[1]?[{t:'discardHand'}]:[]),{t:'b29LinkedHands'}]};}
+  if(/^each player exiles the top card of their library\. Until end of turn, you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs\.?$/i.test(text))
+   return {target:null,effects:[{t:'b29Triad'}]};
+  return null;
+ }
+ function b29Apply(s,p,source,e,rest,target){
+  if(e.t==='b29LoseGame'){const x=s.players[p];if(x&&!hooksOf(x,'cantLose').length){x.lostGame=true;log(s,(p===0?'You lose':who(s,p)+' loses')+' the game ('+source.name+').');}return false;}
+  if(e.t==='b29ExileTopLinked'){const x=s.players[p],me=onField(s,source.id)||source,c=x.library.shift();if(!c)return false;
+   c.hiddenExile=true;c.exiledWithSource={id:me.id,entry:me.entrySerial};x.exile.push(c);log(s,(p?who(s,p)+' exiles ':'You exile ')+'the top card of '+(p?'their':'your')+' library face down.');return false;}
+  if(e.t==='b29LinkedHands'){for(const x of s.players)for(const c of x.exile.filter(c=>c.exiledWithSource?.id===source.id&&c.exiledWithSource.entry===source.entrySerial)){
+    x.exile.splice(x.exile.indexOf(c),1);delete c.exiledWithSource;delete c.hiddenExile;(s.players[c.owner??s.players.indexOf(x)]||x).hand.push(c);log(s,c.name+' goes to its owner’s hand.');}return false;}
+  if(e.t==='b29Triad'){let mine=null;const others=[];
+   for(const [q,y] of s.players.entries()){if(y.eliminated)continue;const c=y.library.shift();if(!c)continue;y.exile.push(c);
+    log(s,(q?who(s,q)+' exiles ':'You exile ')+c.name+' from the top of '+(q?'their':'your')+' library.');if(q===p)mine=c;else others.push(c);}
+   if(mine){const mv=Number(mine.cmc||0);
+    for(const c of [mine,...others.filter(c=>Number(c.cmc||0)<mv)])grantExilePlay(s,p,c,{duration:'turn',spellOnly:false,freeMana:true},source);}
+   return false;}
+  return false;
+ }
+ // ---- (bot 30) helpers: Part in Friendship, Illicit Masquerade, Doom Reigns Supreme, Case of the Pilfered Proof, Expedited Inheritance.
+ function b30Effects(text){let m;
+  // (bot 30) Part in Friendship: reveal until a creature card; it enters if its mana value is at most your land count, else it goes to hand.
+  if(/^Reveal cards from the top of your library until you reveal a creature card\. If its mana value is less than or equal to the number of lands you control, put it onto the battlefield\. Otherwise, put it into your hand\. Put the rest on the bottom of your library in a random order\.?$/i.test(text))
+   return {target:null,effects:[{t:'b30RevealLands'}]};
+  // (bot 30) Doom Reigns Supreme. Approximation: the up-to-two free casts are allowed until end of turn (not only while resolving).
+  if(m=/^Target opponent exiles the top (two|three|four|five|six|seven|\d+) cards of their library\. You may cast up to (one|two|three|\d+) spells from among the exiled cards without paying their mana costs\.?$/i.exec(text))
+   return {target:'opponent',effects:[{t:'b30ExileCast',n:num(m[1]),max:num(m[2])}]};
+  return null;
+ }
+ function b30PermLine(line,hook,out){let m;
+  // (bot 30) Case of the Pilfered Proof: "Whenever a Detective you control enters or is turned face up, put a +1/+1 counter on it."
+  if(m=/^Whenever an? ([A-Z][a-z'-]+) you control enters or is turned face up, put a \+1\/\+1 counter on it\.$/.exec(line)){
+   hook({on:'enterWatch',types:[m[1]],nontoken:false,other:false,self:false,r:{effects:[{t:'counters',n:1,entered:true}],target:null,text:line}});
+   return hook({on:'turnFaceUp',type:m[1],text:line});}
+  if(/^If one or more tokens would be created under your control, those tokens plus a Clue token are created instead\.$/.test(line))return hook({on:'b30TokenClue'});
+  // (bot 30) Illicit Masquerade (runtime in b30Died).
+  if(m=/^Whenever a creature you control with an? ([a-z-]+) counter on it dies, exile it\. Return up to one other target creature card from your graveyard to the battlefield\.$/.exec(line))
+   return hook({on:'b30CounterDies',key:m[1],text:line});
+  // (bot 30) Expedited Inheritance (runtime in b30Damaged). Approximation: the trigger is put on the stack by the damaged creature's controller.
+  if(/^Whenever a creature is dealt damage, its controller may exile that many cards from the top of their library\. They may play those cards until the end of their next turn\.$/.test(line))
+   return hook({on:'b30AnyDamaged',r:{target:null,effects:[{t:'b30Inherit',n:COUNT,eventAmount:true}],text:line}});
+  return false;
+ }
+ // (bot 30) Illicit Masquerade: a creature with the named counter died under the watcher's control.
+ function b30Died(s,c,controller,zone,wasCre,lastCounters){
+  if(zone!=='graveyard'||!wasCre||controller<0||s.players[controller]?.eliminated)return;
+  const owner=c.owner??controller;
+  for(const {f,h} of hooksOf(s.players[controller],'b30CounterDies'))if((lastCounters?.[h.key]||0)>0)
+   queueRulesTrigger(s,controller,f,{text:h.text,target:['?gy-own-b30masq'],effects:[{t:'b30ExileDead',id:c.id,owner,entry:c.graveEntry},{t:'reanimate',tapped:false,slot:0}]});
+ }
+ // (bot 30) "up to one other target creature card from your graveyard": not the creature that died.
+ function b30MasqTargets(s,p,c){const dead=c.abilityProfile?.effects?.find(e=>e.t==='b30ExileDead')?.id;return s.players[p].graveyard.filter(g=>isCreature(g)&&g.id!==dead).map(g=>g.id);}
+ // (bot 30) Expedited Inheritance: each creature dealt damage makes a trigger for its controller.
+ function b30Damaged(s,seat,target,n){
+  for(const y of s.players)if(!y.eliminated)for(const {f,h} of hooksOf(y,'b30AnyDamaged'))damageTrigger(s,seat,f,'b30inherit',n,h.r,target);
+ }
+ // (bot 30) Case of the Pilfered Proof: one extra Clue per token-creation event (as Quina's Frog).
+ function b30Clue(s,p,c){
+  const x=s.players[p];if(!x||!x.field.includes(c)||c.b30Clue)return;
+  const n=hooksOf(x,'b30TokenClue').length;if(!n||x.b30ClueEvent===c.incomingEvent)return;
+  x.b30ClueEvent=c.incomingEvent;
+  const clues=Array.from({length:n},()=>({...makeArtifactToken(s,p,'Clue'),b30Clue:true,quinaFrog:true}));
+  x.field.push(...clues);enterGroup(s,p,clues);log(s,(p?who(s,p)+' also creates ':'You also create ')+n+' Clue token'+(n>1?'s':'')+'.');
+ }
+ // (bot 30) Doom Reigns Supreme: a shared group allows this many casts before it is used up.
+ function b30GroupLeft(s,group){const L=s.b30Groups?.[group];if(!L)return false;L.left--;if(L.left>0)return true;delete s.b30Groups[group];return false;}
+ function b30Apply(s,p,source,e,rest,allTargets,target){
+  const x=s.players[p];
+  if(e.t==='b30RevealLands'){const shown=[],skipped=[];let found=null;
+   while(x.library.length&&!found){const card=x.library.shift();shown.push(card.name);if(permanentCard(card)&&isCreature(card))found=card;else skipped.push(card);}
+   if(shown.length)log(s,(p?who(s,p)+' reveals ':'You reveal ')+shown.join(', ')+'.');
+   if(skipped.length)x.library.push(...shuffled(skipped,()=>shuffleRandom(s)));
+   if(found){const lands=x.field.filter(isLand).length;
+    if(Number(found.cmc??manaValueOfCost(costOf(found)))<=lands){x.field.push(found);enterGroup(s,p,[found]);}
+    else{x.hand.push(found);log(s,found.name+' is put into '+(p?who(s,p)+'’s':'your')+' hand.');}}
+   return false;}
+  if(e.t==='b30ExileDead'){const o=s.players[e.owner],c=o?.graveyard.find(g=>g.id===e.id&&g.graveEntry===e.entry);
+   if(c){o.exile.push(...removeFromGraveyard(s,o,[c]));log(s,c.name+' is exiled.');}return false;}
+  if(e.t==='b30ExileCast'){const tp=typeof target==='string'&&target.startsWith('player')?Number(target.slice(6)):null,y=tp!=null&&s.players[tp];if(!y)return false;
+   const got=y.library.splice(0,e.n);y.exile.push(...got);
+   if(got.length)log(s,got.map(c=>c.name).join(', ')+(got.length===1?' is':' are')+' exiled.');
+   const group='b30-'+source.id+'-'+s.turn+'-'+(s.b30Serial=(s.b30Serial||0)+1);(s.b30Groups||={})[group]={left:e.max};
+   for(const c of got)if(!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true,group},source);
+   return false;}
+  if(e.t==='b30Inherit'){const n=Math.max(0,e.n|0);if(!n||!x.library.length)return false;
+   apply(s,p,source,[{t:'payOffer',cost:'',life:0,label:'Exile the top '+n+' card'+(n>1?'s':'')+' (play them until the end of your next turn)',reward:{effects:[{t:'impulse',n,now:false}]}},...rest],allTargets);return true;}
+  return false;
+ }
+ // (bot 28) Text-level effects: Beorn's Hospitality, Call the Spirit Dragons, Scavenger's Talent (level 3).
+ function b28Effects(text){let m;
+  // (bot 28) Beorn's Hospitality: a lasting Bear creature whose power and toughness count your lands (refreshed in b28Forms).
+  if(m=/^CARDNAME becomes an? ([A-Z][a-z]+) creature in addition to its other types and gains ["“]CARDNAME['’]s power and toughness are each equal to the number of lands you control\.["”]$/.exec(text))
+   return {target:null,effects:[{t:'animateLand',p:0,q:0,type:m[1],colors:[],kw:[],persistent:true,b28Lands:true}]};
+  // (bot 28) Call the Spirit Dragons.
+  if(/^for each color, put a \+1\/\+1 counter on a Dragon you control of that color\. If you put \+1\/\+1 counters on five Dragons this way, you win the game\.$/i.test(text))
+   return {target:null,effects:[{t:'b28SpiritDragons'}]};
+  // (bot 28) Scavenger's Talent: "you may sacrifice three other nonland permanents. If you do, return a creature card from your graveyard ..."
+  // Approximation: the returned card is chosen as a target once the sacrifice is done (graveyard cards rarely care about targeting).
+  if(m=/^you may sacrifice (two|three|four|five) other (nonland permanents|creatures|artifacts|permanents)\. If you do, return an? ([a-z]+) card from your graveyard to the battlefield( with an? finality counter on it)?\.$/i.exec(text)){
+   const spec=permanentTarget('other '+m[2].slice(0,-1)),r=effects('Return target '+m[3]+' card from your graveyard to the battlefield'+(m[4]||'')+'.');
+   if(spec&&r)return {target:null,effects:[{t:'offer',verb:'sacrifice',zone:'field',spec:JSON.parse(spec.slice(12)),n:num(m[1]),other:true,reflexive:true,
+    reward:{...r,text:'return a '+m[3]+' card from your graveyard to the battlefield'+(m[4]||'')+'.'},decline:[]}]};}
+  return null;
+ }
+ // (bot 28) Permanent lines: Innkeeper's Talent (level 3), Food Fight.
+ function b28PermLine(line,hook,out){
+  // (bot 28) Approximation: counters you put on a player, or on an opponent's permanent, are not doubled.
+  if(/^If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead\.$/.test(line))
+   return hook({on:'modifyCounters',types:['permanent'],ownPlacement:true,double:true});
+  if(/^Artifacts you control have ["“]\{2\}, Sacrifice CARDNAME: It deals damage to any target equal to 1 plus the number of permanents named CARDNAME you control\.["”]$/.test(line))
+   return hook({on:'b28FoodFight'});
+  return false;
+ }
+ // (bot 28) Continuous parts, re-applied each check: Food Fight's granted ability and Beorn's land-counting size.
+ function b28Forms(s){
+  for(const x of s.players){
+   const names=[...new Set(hooksOf(x,'b28FoodFight').map(({f})=>permanentName(f)))];
+   for(const name of names){
+    const ab={cond:null,sorcery:false,cost:'{2}',tap:false,sac:true,target:'any',text:'{2}, Sacrifice CARDNAME: It deals damage to any target equal to 1 plus the number of permanents named '+name+' you control.',effects:[{t:'b28FoodFight',name}]};
+    for(const c of x.field)if(permIs(c,['artifact']))(c.attachmentGrants||=[]).push({abilities:[ab],triggers:[]});
+   }
+   let lands=null;
+   for(const c of x.field){const a=c.animation?.b28Lands?c.animation:c.animation?.revert?.b28Lands?c.animation.revert:null;
+    if(a){lands??=x.field.filter(isLand).length;a.p=lands;a.q=lands;}}
+  }
+ }
+ // (bot 28) Call the Spirit Dragons: one counter per color; the Dragons are spread out so that as many different ones as possible get one.
+ // Approximation: the Dragon for each color is picked automatically (a largest matching of colors to Dragons).
+ function b28SpiritDragons(s,p){
+  const x=s.players[p],dragons=x.field.filter(c=>subtype(c,'Dragon')),colors=['W','U','B','R','G'],of=k=>dragons.filter(d=>colorsOf(d).includes(k));
+  const owner=new Map(),pick={};
+  const tryColor=(k,seen)=>{for(const d of of(k)){if(seen.has(d.id))continue;seen.add(d.id);const prev=owner.get(d.id);if(prev==null||tryColor(prev,seen)){owner.set(d.id,k);pick[k]=d;return true;}}return false;};
+  for(const k of colors)tryColor(k,new Set());
+  const got=new Set();
+  for(const k of colors){const d=pick[k]&&owner.get(pick[k].id)===k?pick[k]:of(k)[0];if(!d)continue;
+   const before=d.counters?.['+1/+1']||0;addCounters(s,d,{'+1/+1':1},true,x);if((d.counters?.['+1/+1']||0)>before)got.add(d.id);}
+  if(got.size)log(s,'Call the Spirit Dragons puts +1/+1 counters on '+got.size+' Dragon'+(got.size===1?'':'s')+'.');
+  if(got.size>=5&&!s.result&&!s.players.some((y,i)=>i!==p&&!y.eliminated&&hooksOf(y,'cantLose').length))s.result={winner:p,reason:'Alternative win condition'};
+ }
+ function b28Apply(s,p,source,e,rest,target){
+  if(e.t==='b28SpiritDragons'){b28SpiritDragons(s,p);return false;}
+  if(e.t==='b28FoodFight'){const n=1+s.players[p].field.filter(f=>permanentName(f)===e.name).length;
+   apply(s,p,source,[{t:'damage',n},...rest],target);return true;}
+  return false;
+ }
  function support(c){
   if(c.abilitiesLost||c.returnAbilityLoss){
    const base=printedSupport(c),form=c.attachmentForm;
@@ -11429,6 +11591,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    queueRulesTrigger(s,p,f,{text:h.text,effects});
   }
   b25Died(s,c,controller,zone,wasCre);// (bot 25) Vraska
+  b30Died(s,c,controller,zone,wasCre,lastCounters);// (bot 30) Illicit Masquerade
   if(zone==='graveyard'&&profile.arriveAndDie)queueRulesTrigger(s,ctl,c,profile.arriveAndDie);
   const soulshift=zone==='graveyard'&&wasCre?profile.soulshift:null;
   if(soulshift!=null)queueRulesTrigger(s,ctl,c,{text:'Soulshift '+soulshift,target:'gy-own-spirit:mv<='+soulshift,optional:true,effects:[{t:'regrow'}]});
@@ -12064,6 +12227,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(c.silencedBy){const src=onField(s,c.silencedBy.id);if(src&&src.entrySerial===c.silencedBy.entry)c.abilitiesLost=true;else delete c.silencedBy;}}
   attachmentForms(s,field);
   b25Forms(s);// (bot 25) Hydro-Man, Treasure forms
+  b28Forms(s);// (bot 28) Food Fight, Beorn's Hospitality
   // Laughing Jasper Flint (2026-12-24): creatures you control but don't own are Mercenaries.
   s.players.forEach((x,p)=>{if(x.field.some(f=>support(f).stolenMercenaries))for(const c of x.field)if(isCreature(c)&&(c.owner??p)!==p)(c.attachedSubtypes||=[]).push('Mercenary');});
   for(const x of s.players)for(const {f} of hooksOf(x,'vehicleChosen'))if(f.chosenType)for(const v of x.field)if(isCreature(v)&&/\bVehicle\b/.test(v.type_line||''))(v.attachedSubtypes||=[]).push(f.chosenType);// (bot 14) Lifecraft Engine
@@ -12595,6 +12759,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='gy-own-b16chosen'){const id=c.source||c.id,src=onField(s,id),t=src?.chosenType||s.b16TypeOf?.[id];if(src?.chosenType)(s.b16TypeOf||={})[id]=src.chosenType;return t?s.players[p].graveyard.filter(g=>subtype(g,t)).map(g=>g.id):[];}
   if(kind==='gy-own-spirit')return s.players[p].graveyard.filter(c=>subtype(c,'Spirit')).map(c=>c.id);
   if(kind==='gy-own-b24foundry')return b24FoundryTargets(s,p,c);// (bot 24) Fabrication Foundry
+  if(kind==='gy-own-b30masq')return b30MasqTargets(s,p,c);// (bot 30) Illicit Masquerade
   if(kind.startsWith('gy-')&&kind.includes(':mv<=')){
    const [base,mv]=kind.split(':mv<='),limit=mv==='pow'?pw(targetingSource):mv==='gain'?(s.players[p].lifeGained?.turn===s.turn?s.players[p].lifeGained.n:0)/* (bot 7) Moseo */:targetBound(s,p,c,Number(mv));
    return targetsOfKind(s,p,c,base).filter(id=>evidenceManaValue(inGy(s,id).c)<=limit);
@@ -12842,6 +13007,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function consumeSharedExilePlay(s,p,c){
   const group=c.exilePermission?.group;
   if(!group||!impulsePlayable(s,c,p))return;
+  if(b30GroupLeft(s,group))return;// (bot 30) Doom Reigns Supreme
   for(const other of allExile(s))if(other.exilePermission?.group===group)delete other.exilePermission;
  }
  const exileLands=(s,p,face=0)=>allExile(s).filter(c=>(face?support({...c,face:0}).modal?.kind==='land':isLand(c))&&
@@ -13261,6 +13427,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(seat>=0)for(const [i,h] of (support(target).hooks||[]).entries())
     if(h.on==='receivedDamage'&&!(h.min&&n<h.min))damageTrigger(s,seat,target,'received-'+i,n,h.r);
    if(seat>=0&&isCreature(target))for(const {f,h} of hooksOf(s.players[seat],'b11AllyDamaged'))if(f.b11AllyTurn!==s.turn){f.b11AllyTurn=s.turn;damageTrigger(s,seat,f,'b11ally',n,h.r,target);}// (bot 11) She-Hulk
+   if(seat>=0&&isCreature(target))b30Damaged(s,seat,target,n);// (bot 30) Expedited Inheritance
   }
   if(target.id&&support(target).damageReceived){
    const p=s.players.findIndex(x=>x.field.includes(target));
@@ -15675,6 +15842,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t.startsWith('b24')){if(b24Apply(s,p,source,e,list.slice(i+1),allTargets,t))return;continue;}// (bot 24)
    if(b27Moon(s,p,source,e,list,i,allTargets))return;// (bot 27)
    if(e.t.startsWith('b25')){if(b25Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 25)
+   if(e.t.startsWith('b29')){if(b29Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 29)
+   if(e.t.startsWith('b30')){if(b30Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 30)
+   if(e.t.startsWith('b28')){if(b28Apply(s,p,source,e,list.slice(i+1),allTargets))return;continue;}// (bot 28)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
@@ -19674,6 +19844,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(isCreature(c)&&(support(c).soulbond||s.players[p].field.some(f=>f!==c&&support(f).soulbond)))soulbondPair(s,p,c);
   if(isLand(c)&&c.tapped&&s.players[p].field.some(f=>support(f).landsUntapped))c.tapped=false;
   if(c.token&&!c.quinaFrog)quinaFrogs(s,p,c);// (bot 12) Quina
+  if(c.token)b30Clue(s,p,c);// (bot 30) Case of the Pilfered Proof
   return r;
  }
  // (bot 12) Quina, Qu Gourmet: one extra 1/1 Frog per token-creation event (an event is the arrival serial the tokens share).
