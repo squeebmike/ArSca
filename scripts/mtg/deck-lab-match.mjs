@@ -2855,6 +2855,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {target:['creature-own','?creature'],effects:[{t:'fleetingReflection'}]};
   if(/^Copy target creature spell you control\. The copy gains haste and ["“]At the beginning of the end step, sacrifice (?:this token|CARDNAME)\.["”]\.?$/i.test(text))
    return {target:'spell-copy-filter:'+JSON.stringify({type:'creature',owner:'own'}),effects:[{t:'copyTargetSpell',keepTargets:true,hasteSac:true}]};
+  // Kaervek, the Punisher (2026-12-25): copy a black card from your graveyard and cast the copy, paying its cost; then lose 2 life.
+  {const m=/^exile up to one target black card from your graveyard and copy it\. You may cast the copy\. If you do, you lose (\d+) life\.$/i.exec(text),spec=m&&cardSpec('black card');
+   if(spec)return {target:['?gy-spec:'+JSON.stringify({spec,own:true})],effects:[{t:'exileCastCopies',slot:0,payCost:true,lifeLoss:Number(m[1])}]};}
+  // Shiko, Paragon of the Way (2026-12-25).
+  {const m=/^exile target nonland card with mana value (\d+) or less from your graveyard\. Copy it, then you may cast the copy without paying its mana cost\.$/i.exec(text),spec=m&&cardSpec('nonland card with mana value '+m[1]+' or less');
+   if(spec)return {target:'gy-spec:'+JSON.stringify({spec,own:true}),effects:[{t:'exileCastCopies'}]};}
   if(/^Exile target nonland card in a graveyard that was put there from anywhere this turn\. Copy it\. You may cast the copy without paying its mana cost\.?$/i.test(text))
    return {target:'gy-spec:'+JSON.stringify({spec:cardSpec('nonland card'),thisTurn:true}),effects:[{t:'exileCastCopies'}]};
   if(/^Exile target instant or sorcery card from your graveyard\. Copy that card X times, where X is the number of creature types among non-Borg creatures you control\. You may cast the copies without paying their mana costs\. Exile CARDNAME\.?$/i.test(text))
@@ -8766,6 +8772,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^Activated abilities of sources with the chosen name can['’]t be activated unless they['’]re mana abilities\.$/.test(l)){extra.b16NameLock=true;return false;}
    if(/^Whenever you cast an instant spell from your hand, it gains rebound\.$/.test(l)){extra.instantRebound=true;return false;}// Ojer Pakpatiq, Deepest Epoch (2026-12-24)
    if(/^Whenever you cast an instant or sorcery spell from your hand, exile that card with a dream counter on it instead of putting it into your graveyard as it resolves\.$/.test(l)){extra.dreamExile=true;return false;}// Goliath Daydreamer (2026-12-24)
+   if(/^You may cast Dinosaur creature spells from among cards you own exiled with CARDNAME\. If you cast a spell this way, that creature enters with a finality counter on it\.$/.test(l)){extra.paleoDinos=true;return false;}// Intrepid Paleontologist (2026-12-25)
    if(mm=/^Spells you cast from anywhere other than your hand cost \{(\d+)\} less to cast\.$/.exec(l)){extra.nonHandDiscount=(extra.nonHandDiscount||0)+Number(mm[1]);return false;}// Bilbo (2026-12-24)
    if(/^During your turn, you may play cards you don['’]t own with stash counters on them from exile, and mana of any type can be spent to cast those spells\.$/.test(l)){extra.stashPlay=true;return false;}// Tinybones (2026-12-24)
    if(mm=/^Whenever an opponent casts a spell with the chosen name or activates an ability of a source with the chosen name, that player loses (\d+) life\.$/.exec(l)){extra.b16NameLoss=Number(mm[1]);return false;}// Kai Winn (2026-12-24)
@@ -11853,7 +11860,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const endStep=e.duration==='nextEndStep',beforeOwnEnd=s.active===p&&!['end','discard','cleanup-priority'].includes(s.phase);
   card.exilePermission={seat:p,duration:e.duration||'turn',turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+(endStep&&beforeOwnEnd?0:1),
-   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.flash?{flash:true}:{}),
+   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.finality?{finality:true}:{}),...(e.flash?{flash:true}:{}),
    ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{})};
  }
  function endControlledPermissions(s,source){
@@ -12815,7 +12822,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const giftTo=kicked&&prof.optCost?.startsWith('gift-')?nextPlayer(s,p):null;
   const fromCmd=!fb&&!!x.commandZone?.includes(c);
   const zone=fromGrave?graveyard():x.hand.includes(c)?x.hand:fromCmd?x.commandZone:fromTop?x.library:s.players.find(player=>player.exile.includes(c)).exile;
-  if(!fromGrave&&allExile(s).includes(c)){if(c.exilePermission?.exileAfter)c.exileOnResolve=true;consumeSharedExilePlay(s,p,c);}// Nita, Forum Conciliator (2026-12-24): exileAfter
+  if(!fromGrave&&allExile(s).includes(c)){if(c.exilePermission?.finality)c.entryFinality=true;if(c.exilePermission?.exileAfter)c.exileOnResolve=true;consumeSharedExilePlay(s,p,c);}// Nita, Forum Conciliator (2026-12-24): exileAfter
   if(fromGrave)removeFromGraveyard(s,offer?.zone==='graveyard'?s.players[offer.owner]:x,[c]);
   else if(!fromTop)zone.splice(zone.indexOf(c),1);
   delete c.cipherHost;
@@ -12827,13 +12834,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const protectedSpell=x.protectNextSpell===s.turn;
   if(protectedSpell)delete x.protectNextSpell;
   if(graveGrant&&GRAVE_CAST_GRANTS[grave].once&&x.field.includes(graveGrant))graveGrant.graveGrantUsedTurn=s.turn;
-  const graveEntryCounters=graveGrant&&GRAVE_CAST_GRANTS[grave].finality||nativeGrave?.finality?{finality:1}:nativeGrave?.counter?{'+1/+1':1}:fromTop?.rule?.counter&&isCreature(c)?{'+1/+1':1}:null;// fromTop counter: Mikey & Don (2026-12-24)
+  const graveEntryCounters=graveGrant&&GRAVE_CAST_GRANTS[grave].finality||nativeGrave?.finality?{finality:1}:nativeGrave?.counter?{'+1/+1':1}:fromTop?.rule?.counter&&isCreature(c)?{'+1/+1':1}:c.entryFinality?{finality:1}:null;delete c.entryFinality;// fromTop counter: Mikey & Don (2026-12-24)
   // "Instant and sorcery spells you control have lifelink." / Lo and Li's "Lesson spells you control have lifelink." (2026-12-23)
   if(/\b(?:Instant|Sorcery)\b/.test(c.type_line||'')){const sk=s.players[p].field.flatMap(f=>(support(f).lords||[]).filter(L=>L.type==='Spell'&&(!L.spellType||subtype(c,L.spellType))).flatMap(L=>L.kw||[]));
    if(sk.length)c.grantedKw=[...new Set([...(c.grantedKw||[]),...sk])];}
   s.stack.push({card:c,controller:p,...(spliced.length?{spliced}:{}),...(graveEntryCounters?{graveEntryCounters}:{}),...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromHand?{fromHand:true}:{}),manaSpent:pay.manaSpent||0,...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...((prof.paidManaArrival||prof.unpaidEntryCounters)?{manaPaid:pay.manaPaid}:{}),...(['mayhem','granted-mayhem'].includes(grave)?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(castSubtypePaid?{castSubtypePaid:true}:{}),...(counterAmounts?{counterAmounts}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...((prof.rebound||/\bInstant\b/.test(spellTypes(c))&&x.field.some(f=>support(f).instantRebound))&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
   kaiWinnTax(s,p,c);
   if(c.counters?.dream)delete c.counters.dream;
+  if(c.castLifeLoss){loseLife(s,x,c.castLifeLoss);log(s,(p?who(s,p)+' loses ':'You lose ')+c.castLifeLoss+' life.');delete c.castLifeLoss;}// Kaervek (2026-12-25)
   if(fromHand&&/\b(?:Instant|Sorcery)\b/.test(spellTypes(c))&&x.field.some(f=>support(f).dreamExile)){const it=s.stack.find(z=>z.card===c);if(it)it.dreamExile=true;}// Goliath Daydreamer (2026-12-24)
   if(prof.modes&&modeList(mode).length)faceDilemma(s,p);
   if(casualty){
@@ -14891,9 +14899,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     revealCast(s,p,source,{kind:'cipher',card:copy.id},list.slice(i+1),allTargets);return;
    }
    if(e.t==='paradigmCopy'){
-    const x=s.players[p],copy={...clone(e.card),id:'paradigm-'+(s.paradigmSerial=(s.paradigmSerial||0)+1),owner:p,isParadigmCopy:true};
+    const x=s.players[p],copy={...clone(e.card),id:'paradigm-'+(s.paradigmSerial=(s.paradigmSerial||0)+1),owner:p,isParadigmCopy:true,...(e.lifeLoss?{castLifeLoss:e.lifeLoss}:{})};
     x.exile.push(copy);
-    revealCast(s,p,source,{kind:'paradigm',card:copy.id},list.slice(i+1),allTargets);return;
+    revealCast(s,p,source,{kind:'paradigm',card:copy.id,...(e.payCost?{costOverride:costOf(e.card)||'{0}'}:{})},list.slice(i+1),allTargets);return;
    }
    if(e.t==='shuffleDiscover'){
     if(!t||!isOn(s,t))continue;
@@ -15054,7 +15062,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='exileCastCopies'){const g=inGy(s,target);if(!g)continue;removeFromGraveyard(s,g.x,[g.c]);g.x.exile.push(g.c);log(s,g.c.name+' is exiled.');
     if(e.exileSelf)source.exileOnResolve=true;
     const n=e.federation?countOf(s,s.players[p],{measure:'federation-types'},source):1;
-    apply(s,p,source,[...Array.from({length:n},()=>({t:'paradigmCopy',card:g.c})),...list.slice(i+1)],allTargets);return;}
+    apply(s,p,source,[...Array.from({length:n},()=>({t:'paradigmCopy',card:g.c,...(e.payCost?{payCost:true}:{}),...(e.lifeLoss?{lifeLoss:e.lifeLoss}:{})})),...list.slice(i+1)],allTargets);return;}
    // Spells lane batch 9 (2026-12-24).
    if(e.t==='pileSplit'){const x=s.players[p],cards=x.library.splice(0,e.n);if(!cards.length)continue;
     const val=c=>1+Number(c.cmc||0)+(isLand(c)?1:0);const a=[],b=[];let va=0,vb=0;
@@ -16903,7 +16911,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
       log(s,g.c.name+' goes to the '+e.to+' of its owner’s library.');}
      }
      else{
-      g.x.exile.push(g.c);if(source?.id)g.c.exiledWithSource={id:source.id,entry:source.entrySerial};
+      g.x.exile.push(g.c);if(source?.id)g.c.exiledWithSource={id:source.id,entry:source.entrySerial};{const host=source?.id&&onField(s,source.id);if(host&&support(host).paleoDinos&&(g.c.owner??p)===p&&/\bCreature\b/.test(g.c.type_line||'')&&/\bDinosaur\b/.test(String(g.c.type_line||'').split('—')[1]||''))grantExilePlay(s,p,g.c,{duration:'controlled',spellOnly:true,finality:true},host);}// Intrepid Paleontologist (2026-12-25)
       {const me=source?.id&&onField(s,source.id);if(me&&support(me).imprintPro)me.imprintTypes=[...new Set([...(me.imprintTypes||[]),...String(g.c.type_line||'').split(' // ')[0].split('—')[0].toLowerCase().split(/\s+/).filter(w=>['artifact','creature','enchantment','instant','sorcery','land','planeswalker','battle','kindred','tribal'].includes(w))])];}log(s,g.c.name+' is exiled from the graveyard.');
       if(e.creatureReward&&cardMatchesSpec(g.c,cardSpec('creature card'))){
        apply(s,p,source,[...e.creatureReward,...list.slice(i+1)],allTargets);return;

@@ -8326,4 +8326,33 @@ for(const bargain of [true,false]){
  assert.equal(s.pending?.ids.length,3);E.lookDone(s,0,[top[0].id,top[2].id]);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
  assert.ok(x.hand.includes(top[0])&&x.hand.includes(top[2]));assert.equal(x.library[x.library.length-1],top[1]);assert.equal(x.hand.length,hand-1+2);
 }
+// Creatures lane batch 15 (2026-12-25)
+// Shiko, Paragon of the Way: exile a mana value 3 or less nonland card from your graveyard and cast a copy free.
+{
+ const s=table(),x=s.players[0];
+ const big=put(s,0,{name:'Big Draw',type_line:'Sorcery',mana_cost:'{2}{2}{2}{2}',cmc:4,oracle_text:'Draw two cards.'},'graveyard'),small=put(s,0,{name:'Small Draw',type_line:'Sorcery',mana_cost:'{1}{1}',cmc:2,oracle_text:'Draw a card.'},'graveyard');
+ const sh=put(s,0,creature('Shiko, Paragon of the Way','{0}',4,5,'Flying, vigilance\nWhen Shiko enters, exile target nonland card with mana value 3 or less from your graveyard. Copy it, then you may cast the copy without paying its mana cost.','Legendary Creature — Spirit Dragon'),'hand');
+ assert.ok(!E.targets(s,0,{...sh,oracle_text:sh.oracle_text}).includes?.(big.id));
+ const hand=x.hand.length;E.cast(s,0,sh.id);
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,small.id);else if(s.pending?.mode==='castOffer'){const id=x.exile.find(c=>/^paradigm-/.test(c.id))?.id;E.cast(s,0,id,null,null,{offer:true});}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.exile.includes(small));assert.ok(x.graveyard.includes(big));assert.equal(x.hand.length,hand-1+1,'the copy drew a card');
+}
+// Kaervek, the Punisher: committing a crime copies a black card from your graveyard to cast (paying its cost); you lose 2 life.
+{
+ const s=table(),x=s.players[0];put(s,0,{...forest,name:'Swamp',oracle_text:'{T}: Add {B}.'});
+ const kv=put(s,0,creature('Kaervek, the Punisher','{3}',3,3,'Whenever you commit a crime, exile up to one target black card from your graveyard and copy it. You may cast the copy. If you do, you lose 2 life.','Legendary Creature — Human Warlock'));auto(kv);
+ const dark=put(s,0,{name:'Dark Draw',type_line:'Sorcery',mana_cost:'{B}',cmc:1,colors:['B'],oracle_text:'Draw a card.'},'graveyard');
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'CARDNAME deals 1 damage to target player.'},'hand');
+ const life=x.life,hand=x.hand.length;E.cast(s,0,zap.id,'player1');
+ for(let k=0;k<12&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,dark.id);else if(s.pending?.mode==='castOffer'){const id=x.exile.find(c=>/^paradigm-/.test(c.id))?.id;E.cast(s,0,id,null,null,{offer:true});}else if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.exile.includes(dark));assert.equal(x.life,life-2);assert.equal(x.hand.length,hand-1+1);assert.ok(x.field.find(c=>c.name==='Swamp').tapped,'paid {B}');
+}
+// Intrepid Paleontologist: Dinosaurs you own exiled with it can be cast and enter with a finality counter.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<6;i++)put(s,0,forest);
+ const ip=put(s,0,creature('Intrepid Paleontologist','{2}',2,2,'{T}: Add one mana of any color.\n{2}: Exile target card from a graveyard.\nYou may cast Dinosaur creature spells from among cards you own exiled with this creature. If you cast a spell this way, that creature enters with a finality counter on it.','Creature — Human Druid'));auto(ip);
+ const dino=put(s,0,creature('Old Dino','{1}{1}',3,3,'','Creature — Dinosaur'),'graveyard'),bear=put(s,0,creature('Old Bear','{1}',2,2),'graveyard');
+ E.activate(s,0,ip.id,0,dino.id);both(s);E.activate(s,0,ip.id,0,bear.id);both(s);assert.ok(x.exile.includes(dino)&&x.exile.includes(bear));
+ assert.throws(()=>E.cast(s,0,bear.id));E.cast(s,0,dino.id);both(s);assert.ok(x.field.includes(dino));assert.equal(dino.counters?.finality,1);
+}
 console.log('deck-lab standard batch ok');
