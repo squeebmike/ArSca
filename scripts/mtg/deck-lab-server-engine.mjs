@@ -2222,6 +2222,12 @@ export function createDeckLabServerEngine(){
   // Malcolm, Alluring Scoundrel (2026-12-26).
   if(/^put a chorus counter on it\. Draw a card, then discard a card\. If there are four or more chorus counters on CARDNAME, you may cast the discarded card without paying its mana cost\.$/i.test(text))
    return {target:null,effects:[{t:'namedCounters',self:true,counters:{chorus:1}},{t:'draw',n:1},{t:'discard',n:1,who:'self',chorusCast:true}]};
+  // Black Widow, Super Spy (2026-12-26).
+  if(/^that player exiles cards from the top of their library until they exile a nonland card\. You may put a \+1\/\+1 counter on CARDNAME\. If you don't, you may cast the exiled nonland card until end of turn and mana of any type can be spent to cast that spell\.$/i.test(text))
+   return {target:null,effects:[{t:'widowExile'}]};
+  // Kotis, the Fangkeeper (2026-12-26).
+  if(/^exile the top X cards of their library, where X is the amount of damage dealt\. You may cast any number of spells with mana value X or less from among them without paying their mana costs\.$/i.test(text))
+   return {target:null,effects:[{t:'kotisExile',n:COUNT,eventAmount:true}]};
   // Hoshi Sato, Exolinguist (2026-12-26).
   if(/^look at the top X cards of your library, where X is the number of creature types among non-Borg creatures you control\. Put one of them into your hand and the rest on the bottom of your library in a random order\.$/i.test(text))
    return {target:null,effects:[{t:'topSelection',n:0,fedCount:true,dynamic:null,times:1,shown:false,reveal:false,optional:false,to:'hand',bottom:'random',max:1,types:[]}]};
@@ -6480,6 +6486,10 @@ export function createDeckLabServerEngine(){
    const r=effect('Add '+m[1]);
    if(r?.e.t==='addMana'){out.atT={...(out.atT||{}),main1:{text:line,effects:[{...r.e,restriction:'room'}]}};return true;}
   }
+  // Zimone, All-Questioning (2026-12-26).
+  if(/^At the beginning of your end step, if a land entered the battlefield under your control this turn and you control a prime number of lands, create Primo, the Indivisible, a legendary 0\/0 green and blue Fractal creature token, then put that many \+1\/\+1 counters on it\.(?: \(.*\))?$/.test(line)){out.at={...(out.at||{}),end:[...(out.at?.end||[]),{t:'zimonePrimo'}]};return true;}
+  // Sarek, Federation Ambassador (2026-12-26).
+  if(/^(?:Federation — )?At the beginning of combat on your turn, draw a card for every five creature types among non-Borg creatures you control\. If you draw three or more cards this way, put two \+1\/\+1 counters on each creature you control\.$/.test(line)){out.at={...(out.at||{}),'begin-combat':[...(out.at?.['begin-combat']||[]),{t:'sarekDraw'}]};return true;}
   // Enlightened Confidant (2026-12-26).
   if(/^At the beginning of your end step, if you gained life this turn, surveil 1\. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand\.$/.test(line)){out.at={...(out.at||{}),end:[...(out.at?.end||[]),{t:'confidant'}]};return true;}
   // Oblivious Bookworm (2026-12-26).
@@ -8768,6 +8778,8 @@ export function createDeckLabServerEngine(){
     const r=effects(mm[2]);
     if(r){extra.abilities.push({...r,cost:mm[1]==='{T}'?'':mm[1],tap:mm[1]==='{T}',text:l,forage:true});return false;}
    }
+   // Unlucky Cabbage Merchant (2026-12-26): approximation: Foods sacrificed together trigger it once.
+   if(/^Whenever you sacrifice a Food, you may search your library for a basic land card and put it onto the battlefield tapped\. If you search your library this way, put CARDNAME on the bottom of its owner['’]s library, then shuffle\.$/.test(l)){(extra.hooks||=[]).push({on:'foodSacrifice',r:{target:null,text:l,effects:[{t:'cabbage'}]}});return false;}
    if(mm=/^Whenever you sacrifice one or more Foods, (.+)$/.exec(l)){
     const r=effects(mm[1]);
     if(r){(extra.hooks||=[]).push({on:'foodSacrifice',r:{...r,text:l}});return false;}
@@ -13634,7 +13646,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function castOffered(s,p,id,target,selected,opts){
   const x=s.players[p],L=s.pending;
-  const c=(L?.zone==='graveyard'?s.players[L.owner]?.graveyard:L?.zone==='hand'?x.hand:x.exile)?.find(g=>g.id===id);
+  const c=(L?.zone==='graveyard'?s.players[L.owner]?.graveyard:L?.zone==='hand'?x.hand:L?.zone==='anyExile'?allExile(s):x.exile)?.find(g=>g.id===id);// anyExile: Kotis (2026-12-26)
   const face=c&&offerFaces(s,p,c).find(f=>f.face===(opts.face||0)&&!!f.adventure===!!opts.adventure&&f.alt===opts.alt);
   if(!face||opts.faceDown||opts.flashback||opts.warp||opts.sneak||opts.overload||opts.prepared||opts.disturb)
    throw Error('This card cannot be cast for this effect.');
@@ -13703,7 +13715,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function castResolved(s,p,id,target,selected=null,opts={},offer=null){
   const fb=!!opts?.flashback,grave=opts?.grave,fromGrave=fb||!!grave||offer?.zone==='graveyard',x=s.players[p];
   const graveyard=()=>offer?.zone==='graveyard'?s.players[offer.owner].graveyard:x.graveyard;
-  const c=(fromGrave?graveyard():[...x.hand,...allExile(s).filter(e=>e.id===offer?.card&&ownsExiled(s,p,e)||(exileCastable(s,e,p)||opts?.alt==='airbend'&&e.airbent&&ownsExiled(s,p,e))&&!opts?.adventure),...(x.commandZone||[]),...(topPermission(s,p,x.library[0])?[x.library[0]]:[])]).find(c=>c.id===id);if(fb&&c&&!support(c).flashback&&!c.disturbCost)throw Error('That card has no flashback.');if(!c||!offer&&s.priority!==p||['opening','attack','block','discard'].includes(s.phase)||s.result)throw Error('You do not have priority.');
+  const c=(fromGrave?graveyard():[...x.hand,...allExile(s).filter(e=>e.id===offer?.card&&(ownsExiled(s,p,e)||offer?.zone==='anyExile')/* Kotis (2026-12-26) */||(exileCastable(s,e,p)||opts?.alt==='airbend'&&e.airbent&&ownsExiled(s,p,e))&&!opts?.adventure),...(x.commandZone||[]),...(topPermission(s,p,x.library[0])?[x.library[0]]:[])]).find(c=>c.id===id);if(fb&&c&&!support(c).flashback&&!c.disturbCost)throw Error('That card has no flashback.');if(!c||!offer&&s.priority!==p||['opening','attack','block','discard'].includes(s.phase)||s.result)throw Error('You do not have priority.');
   if(grave&&(!graveCasting(s,p,c,grave)||fb||opts?.warp||opts?.alt&&!(opts.alt==='freeCast'&&['native','retrace','jumpstart','aftermath'].includes(grave))||opts?.sneak||opts?.overload||opts?.adventure||offer))
    throw Error('That graveyard casting cost is unavailable.');
   const graveGrant=Object.hasOwn(GRAVE_CAST_GRANTS,grave)?graveGrantFor(s,p,c,grave):null;
@@ -14997,7 +15009,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    f.discoverTriggerTurn=s.turn;
    discoverTriggers.push({p,source:f,r:{text:h.text,effects:[{t:'revealCast',kind:'discover',cap:limit}]}});
   }
-  const zone=e.zone==='graveyard'?s.players[e.owner].graveyard:e.zone==='hand'?x.hand:x.exile;
+  const zone=e.zone==='graveyard'?s.players[e.owner].graveyard:e.zone==='hand'?x.hand:e.zone==='anyExile'?(s.players.find(y=>y.exile.some(c=>c.id===e.card))?.exile||x.exile):x.exile;// anyExile: Kotis (2026-12-26)
   let card=e.card?zone.find(c=>c.id===e.card):null;
   if(!e.card)while(x.library.length){
    const c=x.library.shift();x.exile.push(c);
@@ -16410,6 +16422,32 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.mode==='bot'&&p===1||p!==0){const best=cards.slice().sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];apply(s,p,source,[...cast(best),...list.slice(i+1)],allTargets);return;}
     const options={skip:[]};for(const c of cards)options[c.id]=cast(c);const choices=[...cards.map(c=>({id:c.id,label:'Cast '+c.name})),{id:'skip',label:'Cast nothing'}];
     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose a dream card',ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='cabbage'){const me=onField(s,source.id),search=effects('Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.')?.effects||[];// Unlucky Cabbage Merchant (2026-12-26)
+    const yes=[...search,{t:'cabbageAway'}];
+    if(s.mode==='bot'&&p===1||p!==0){apply(s,p,source,[...(s.players[p].library.some(c=>isLand(c)&&/\bBasic\b/.test(c.type_line||''))?yes:[]),...list.slice(i+1)],allTargets);return;}
+    const choices=[{id:'search',label:'Search for a basic land'+(me?' (shuffles '+me.name+' away)':'')},{id:'skip',label:"Don't search"}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options:{search:yes,skip:[]}},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='cabbageAway'){const me=onField(s,source.id);if(me){leaveField(s,me,'shuffle-library');log(s,me.name+' is shuffled into its owner’s library.');}continue;}
+   if(e.t==='kotisExile'){const seat=s.thatPlayer,y=s.players[seat];if(!y||seat===p)continue;const n=e.countSpec?.measure==='event'?Number(e.countSpec.value)||0:e.n===COUNT?0:e.n,cards=y.library.splice(0,Math.max(0,n|0));y.exile.push(...cards);// Kotis (2026-12-26)
+    if(cards.length)log(s,cards.map(c=>c.name).join(', ')+(cards.length>1?' are':' is')+' exiled.');
+    const mv=c=>Number(c.cmc??manaValueOfCost(costOf(c))??0),ok=cards.filter(c=>!isLand(c)&&mv(c)<=n);
+    apply(s,p,source,[...ok.map(c=>({t:'revealCast',kind:'Kotis',card:c.id,zone:'anyExile',costOverride:''})),...list.slice(i+1)],allTargets);return;}
+   if(e.t==='zimonePrimo'){const x=s.players[p],n=x.field.filter(isLand).length,prime=n>1&&Array.from({length:Math.max(0,Math.floor(Math.sqrt(n))-1)},(_,k)=>k+2).every(d=>n%d);// Zimone (2026-12-26)
+    if(x.landEntryTurn===s.turn&&prime){const before=new Set(x.field.map(f=>f.id));
+     apply(s,p,source,[{t:'tokens',n:1,p:0,q:0,kw:[],name:'Fractal',legendary:true,color:'green blue',named:'Primo, the Indivisible',afterCounters:n}],allTargets);
+     const primo=x.field.find(f=>!before.has(f.id)&&/Primo/.test(f.name));if(primo&&!primo.counters?.['+1/+1'])addCounters(s,primo,{'+1/+1':n},true,x);}
+    continue;}
+   if(e.t==='widowExile'){const seat=s.thatPlayer,y=s.players[seat];if(!y||seat===p)continue;const k=y.library.findIndex(c=>!isLand(c)),cards=y.library.splice(0,k<0?y.library.length:k+1);y.exile.push(...cards);// Black Widow (2026-12-26)
+    if(cards.length)log(s,cards.map(c=>c.name).join(', ')+(cards.length>1?' are':' is')+' exiled.');
+    const hit=k<0?null:cards[cards.length-1],grow=[{t:'counters',self:true,n:1}];
+    if(!hit){apply(s,p,source,[...grow,...list.slice(i+1)],allTargets);return;}
+    const play=[{t:'widowPlay',card:hit.id}];
+    if(s.mode==='bot'&&p===1||p!==0){apply(s,p,source,[...(evidenceManaValue(hit)>=3?play:grow),...list.slice(i+1)],allTargets);return;}
+    const choices=[{id:'counter',label:'Put a +1/+1 counter on '+source.name},{id:'cast',label:'You may cast '+hit.name+' this turn'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name,ids:choices.map(c=>c.id),choices,choice:{t:'applyChoice',options:{counter:grow,cast:play}},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;}
+   if(e.t==='widowPlay'){const c=allExile(s).find(g=>g.id===e.card);if(c)grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,anyMana:true},source);continue;}
+   if(e.t==='sarekDraw'){const x=s.players[p],n=Math.floor(countOf(s,x,{measure:'federation-types'},source)/5);// Sarek (2026-12-26)
+    apply(s,p,source,[...(n?[{t:'draw',n}]:[]),...(n>=3?[{t:'countersAll',n:2,other:false}]:[]),...list.slice(i+1)],allTargets);return;}
    if(e.t==='confidant'){const x=s.players[p];if(x.lifeGained?.turn!==s.turn)continue;s.lastSurveilled=[];apply(s,p,source,[{t:'surveil',n:1},{t:'confidantReturn',gained:x.lifeGained.n},...list.slice(i+1)],allTargets);return;}// Enlightened Confidant (2026-12-26)
    if(e.t==='confidantReturn'){const x=s.players[p];for(const id of s.lastSurveilled||[]){const c=x.graveyard.find(k=>k.id===id);if(c&&Number(c.cmc??manaValueOfCost(costOf(c))??0)<=e.gained){removeFromGraveyard(s,x,[c]);x.hand.push(c);log(s,c.name+' returns to '+(p?'their':'your')+' hand.');}}s.lastSurveilled=[];continue;}
    if(e.t==='bookworm'){const x=s.players[p],free=x.faceDownEnteredTurn===s.turn||x.turnedFaceUpTurn===s.turn,yes=[{t:'draw',n:1},...(free?[]:[{t:'discard',n:1,who:'self'}])];// Oblivious Bookworm (2026-12-26)
@@ -19955,6 +19993,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(lifecycle.kickArrival)queueRulesTrigger(s,p,c,{text:'Enters the battlefield.',
   effects:[...lifecycle.kickArrival.base,...(c.wasKicked?lifecycle.kickArrival.kicked||[]:lifecycle.kickArrival.unless)]});
  if(support(c).station&&support(c).station.creatureAt!=null)c.sick=true;
+ if(isLand(c))s.players[p].landEntryTurn=s.turn;// Zimone (2026-12-26)
  if(!isLand(c)){
   const x=s.players[p];x.nonlandEntries=x.nonlandEntryTurn===s.turn?(x.nonlandEntries||0)+1:1;x.nonlandEntryTurn=s.turn;
  }
@@ -20688,7 +20727,7 @@ s.thatPlayer=dp;if(s.result)break;
  if(r.effects.some(e=>e.t==='discardDealt')){
   queueRulesTrigger(s,o,c,{...r,effects:r.effects.map(e=>e.t==='discardDealt'?{t:'discard',n:kind.damage,victim:dp}:e)});continue;
  }
- log(s,c.name+' dealt combat damage: its ability triggers.');if(r.target)trigger(s,o,c,r);else apply(s,o,c,r.effects,null);}}
+ log(s,c.name+' dealt combat damage: its ability triggers.');if(r.target)trigger(s,o,c,r);else apply(s,o,c,r.effects.some(e=>e.eventAmount)?bindEvent(r,null,kind.damage,dp).effects/* Kotis (2026-12-26) */:r.effects,null);}}
  const combatPower=c=>Math.max(0,has(c,'assign-toughness')||has(c,'assign-toughness-over')&&tg(c)>pw(c)?tg(c):pw(c));
  function combatDamageInner(s,first){
   const A=s.active,att=s.players[A],assignments=new Map();
