@@ -7006,7 +7006,7 @@ export function createDeckLabServerEngine(){
     k==='Mayhem'&&p.mayhem!=null||
     k==='Forage'&&(p.forageEvents?.length||p.additionalPayment?.action==='sacrifice'&&p.additionalPayment.noun==='Food'||p.hooks?.some(h=>h.on==='foraged')||p.abilities?.some(a=>a.forage))||
     k==='Assimilate'&&JSON.stringify([p.effects,p.hooks,p.atT,p.at,p.etb,p.abilities,extraEffects]).includes('"assimilate":true')||
-    k==='Behold'&&p.abilities?.some(a=>a.effects?.some(e=>e.test?.kind==='canBehold'))/* (bot 5) */||    k==='Behold'&&(p.beholdUnpaid||p.behold||p.beheldArrival||p.additionalPayment?.action==='behold'||String(p.tapped?.unless||'').startsWith('behold:'))||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||k==='Spectacle'&&p.spectacle||k==='Miracle'&&p.miracle||k==='Ripple'&&p.ripple||k==='Splice'&&p.splice&&!p.modes&&!p.x&&!p.kicker&&!p.strive||k==='Recover'&&p.recover||k==='Emerge'&&p.flexPay?.emerge||k==='Escalate'&&p.escalate&&p.modes||
+    k==='Behold'&&p.abilities?.some(a=>a.effects?.some(e=>e.test?.kind==='canBehold'))/* (bot 5) */||    k==='Behold'&&(p.flashbackBehold/* Kindle the Inner Flame */||p.beholdUnpaid||p.behold||p.beheldArrival||p.additionalPayment?.action==='behold'||String(p.tapped?.unless||'').startsWith('behold:'))||k==='Prowl'&&p.prowl||k==='Freerunning'&&p.freerunning||k==='Surge'&&p.surge||k==='Spectacle'&&p.spectacle||k==='Miracle'&&p.miracle||k==='Ripple'&&p.ripple||k==='Splice'&&p.splice&&!p.modes&&!p.x&&!p.kicker&&!p.strive||k==='Recover'&&p.recover||k==='Emerge'&&p.flexPay?.emerge||k==='Escalate'&&p.escalate&&p.modes||
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
@@ -7824,6 +7824,8 @@ export function createDeckLabServerEngine(){
     extra.flashback=mm[1];extra.flashbackDiscard=true;return false;
    }
    if(mm=new RegExp('^Flashback '+COST+'$').exec(l)){extra.flashback=mm[1];return false;}
+   // Kindle the Inner Flame (2026-12-26): "Flashback—{1}{R}, Behold three Elementals." Beholding only shows cards, so it is a check.
+   if(mm=new RegExp('^Flashback[—-]'+COST+', Behold (two|three|four|five) ([A-Z][a-z]+)s\\.?$').exec(l)){extra.flashback=mm[1];extra.flashbackBehold={n:num(mm[2]),type:mm[3]};return false;}
    if(mm=new RegExp('^Flashback[—-]'+COST+', Pay (\\d+) life\\.?$').exec(l)){extra.flashback=mm[1];extra.flashbackLife=Number(mm[2]);return false;}// 2026-12-24
    // Group Project: "Flashback—Tap three untapped creatures you control." (2026-12-23)
    if(mm=/^Flashback—Tap (two|three|four|five) untapped (?:(white|blue|black|red|green) )?creatures you control\.?$/.exec(l)){extra.flashback='{0}';extra.flashbackTap=num(mm[1]);if(mm[2])extra.flashbackTapColor={white:'W',blue:'U',black:'B',red:'R',green:'G'}[mm[2]];return false;}
@@ -12529,7 +12531,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(Object.hasOwn(GRAVE_CAST_GRANTS,kind))return graveGrantFor(s,p,physical,kind)?physical:null;
   if(kind==='aftermath')return typeof support({...physical,face:0}).aftermath==='object'?{...physical,face:1}:null;
   const prof=support(physical);
-  if(kind==='flashback')return prof.flashback?physical:null;
+  if(kind==='flashback'){const bh=prof.flashbackBehold;if(bh&&[...s.players[p].field,...s.players[p].hand].filter(f=>f.id!==c.id&&subtype(f,bh.type)).length<bh.n)return null;return prof.flashback?physical:null;}
   if(kind==='granted-flashback')return spellCard(physical)&&(physical.flashbackTurn===s.turn||s.players[p].field.some(f=>support(f).graveFlashback==='all'||support(f).graveFlashback==='own'&&s.active===p))?physical:null;
   if(kind==='harmonize')return prof.kind!=='manual'&&(prof.harmonize||spellCard(physical)&&physical.harmonizeTurn===s.turn)?physical:null;// Songcrafter Mage (2026-12-24): granted harmonize
   if(kind==='mayhem')return prof.kind!=='manual'&&prof.mayhem!=null&&physical.discardTurn===s.turn?physical:null;
@@ -21744,7 +21746,8 @@ s.thatPlayer=dp;if(s.result)break;
     const picks=ids.filter(id=>opp.field.some(card=>card.id===id&&!card.tapped)).slice(0,prof.target.length);
     return picks.length||opp.field.some(card=>isCreature(card)&&card.tapped)?picks:false;
    }
-   return ids.length>=prof.target.length?ids.slice().sort((a,b)=>evidenceManaValue(inGy(s,b).c)-evidenceManaValue(inGy(s,a).c)).slice(0,prof.target.length):false;
+   const gy=ids.filter(id=>inGy(s,id));// 2026-12-26: only graveyard cards have a mana value to sort by here
+   return gy.length>=prof.target.length?gy.sort((a,b)=>evidenceManaValue(inGy(s,b).c)-evidenceManaValue(inGy(s,a).c)).slice(0,prof.target.length):false;
   }
   if(Array.isArray(prof.target))return pickPair(s,1,c,prof.target,false)||false;
   if(fx.some(e=>e.t==='namedCounters'&&e.counters?.['+1/+1']>0)&&prof.target){
