@@ -8574,4 +8574,16 @@ for(const bargain of [true,false]){
  assert.throws(()=>E.cast(s,0,g2.id,null,null,{alt:'freeCast'}),'only the next one');
  const p3=E.support(wwh);assert.equal(p3.kind,'permanent');
 }
+// Kindle the Inner Flame (2026-12-26): flashback needs three Elementals to behold (on the battlefield or in hand), not counting itself.
+{
+ const s=table(),x=s.players[0];
+ const kf={name:'Kindle the Inner Flame',type_line:'Kindred Sorcery — Elemental',mana_cost:'{3}{R}',oracle_text:'Create a token that\'s a copy of target creature you control, except it has haste and "At the beginning of the end step, sacrifice this token."\nFlashback—{1}{R}, Behold three Elementals. (You may cast this card from your graveyard for its flashback cost. Then exile it. To behold an Elemental, choose an Elemental you control or reveal an Elemental card from your hand.)'};
+ auto(kf);const spell=put(s,0,kf,'graveyard');for(let i=0;i<2;i++)put(s,0,{...mountain,id:undefined});
+ const el=()=>({...creature('Spark','{1}{R}',2,1),type_line:'Creature — Elemental'});
+ const e1=put(s,0,el()),e2=put(s,0,el());
+ assert.throws(()=>E.cast(s,0,spell.id,e1.id,null,{grave:'flashback'}),'only two Elementals');
+ put(s,0,el(),'hand');
+ E.cast(s,0,spell.id,e1.id,null,{grave:'flashback'});for(let i=0;i<8&&(s.stack.length||s.pending);i++)both(s);
+ assert.equal(x.field.filter(c=>c.name==='Spark'&&c.token).length,1,'copied');assert.ok(x.exile.includes(spell));
+}
 console.log('deck-lab standard batch ok');
