@@ -8402,4 +8402,21 @@ for(const bargain of [true,false]){
  for(let n=0;n<8&&(s.stack.length||s.pending);n++)both(s);
  assert.ok(s.players[0].graveyard.includes(bear),'the bot fights the bear');assert.ok(y.field.includes(big));
 }
+// Thousand-Year Storm (2026-12-26): the second instant this turn is copied once, the third twice.
+{
+ const s=table(),y=s.players[1];
+ const ts={name:'Thousand-Year Storm',type_line:'Enchantment',mana_cost:'{4}{U}{R}',oracle_text:"Whenever you cast an instant or sorcery spell, copy it for each other instant and sorcery spell you've cast before it this turn. You may choose new targets for the copies."};
+ auto(ts);put(s,0,ts);
+ const zap=()=>{const k=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',oracle_text:'Zap deals 1 damage to any target.'},'hand');E.cast(s,0,k.id,'player1');for(let n=0;n<20&&(s.stack.length||s.pending);n++){if(s.pending?.mode==='spellCopy')E.targetDone(s,0,'player1');else both(s);}};
+ zap();assert.equal(y.life,19);zap();assert.equal(y.life,17,'second Zap + one copy');zap();assert.equal(y.life,14,'third Zap + two copies');
+}
+// Leyline of Resonance (2026-12-26): a spell that targets only one of your creatures is copied.
+{
+ const s=table(),x=s.players[0];
+ const lr={name:'Leyline of Resonance',type_line:'Enchantment',mana_cost:'{2}{R}{R}',oracle_text:'If this card is in your opening hand, you may begin the game with it on the battlefield.\nWhenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell. You may choose new targets for the copy.'};
+ auto(lr);put(s,0,lr);const bear=put(s,0,creature('My Bear','{2}',2,2));
+ const k=put(s,0,{name:'Pump',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +2/+2 until end of turn.'},'hand');E.cast(s,0,k.id,bear.id);
+ let copied=false;for(let n=0;n<20&&(s.stack.length||s.pending);n++){if(s.pending?.mode==='spellCopy'){copied=true;E.targetDone(s,0,bear.id);}else both(s);}
+ assert.ok(copied,'the copy asks for new targets');assert.equal(bear.boost,4,'+2/+2 twice');
+}
 console.log('deck-lab standard batch ok');

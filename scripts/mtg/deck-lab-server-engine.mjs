@@ -8327,6 +8327,9 @@ export function createDeckLabServerEngine(){
    }
    // Double Down (2026-12-23): "Whenever you cast an outlaw spell, copy that spell."
    if(/^Whenever you cast an outlaw spell, copy that spell\.$/.test(l)){extra.copyOutlawSpells=true;return false;}
+   // Thousand-Year Storm, Leyline of Resonance (2026-12-26).
+   if(/^Whenever you cast an instant or sorcery spell, copy it for each other instant and sorcery spell you['’]ve cast before it this turn\. You may choose new targets for the copies\.$/.test(l)){extra.stormCopies=true;return false;}
+   if(/^Whenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell\. You may choose new targets for the copy\.$/.test(l)){extra.resonanceCopy=true;return false;}
    if(/^Creatures you control but don['’]t own are Mercenaries in addition to their other types\.$/.test(l)){extra.stolenMercenaries=true;return false;}// Laughing Jasper Flint (2026-12-24)
    // SPELL COPIERS (2026-12-24): Aziza, Mica, Fin Fang Foom. "Whenever you cast an instant or sorcery spell[ that targets an artifact or
    // land], [you may <cost>. If you do, ]copy that spell[. You may choose new targets for the copy][. Put two +1/+1 counters on CARDNAME]."
@@ -13649,6 +13652,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(original&&prof.demonstrate)queueRulesTrigger(s,p,c,{text:'Demonstrate',effects:[{t:'demonstrate',spell:clone(original)}]});
   if(replicates&&original)queueRulesTrigger(s,p,c,{text:'Replicate',effects:[{t:'copySpell',spell:clone(original),count:replicates}]});
   // SPELL COPIERS (2026-12-24).
+  if(/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0])){// Thousand-Year Storm, Leyline of Resonance (2026-12-26)
+   const before=x.isCastTurn===s.turn?Math.max(0,(x.isCasts||1)-1):0;// isCasts already counts this spell (set when it was cast)
+   if(original){
+    if(before>0)for(const f of x.field)if(support(f).stormCopies)queueRulesTrigger(s,p,f,{text:'Copy the spell '+before+' time'+(before>1?'s':'')+'.',effects:[{t:'copySpell',spell:clone(original),count:before}]});
+    const ts=[].concat(original.target||[]).filter(t=>t!=null),only=ts.length===1&&typeof ts[0]==='string'&&onField(s,ts[0]);
+    if(only&&isCreature(only)&&x.field.includes(only))for(const f of x.field)if(support(f).resonanceCopy)queueRulesTrigger(s,p,f,{text:'Copy the spell.',effects:[{t:'copySpell',spell:clone(original)}]});
+   }
+  }
   if(original&&/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0]))for(const f of x.field.slice())for(const rule of support(f).spellCopyRules||[]){
    if(rule.targetsArtifactOrLand&&![].concat(original.target||[]).some(id=>{const t=typeof id==='string'&&onField(s,id);return t&&(isLand(t)||/\bArtifact\b/.test(sourceTypes(t)));}))continue;
    const fill=list=>list.map(e=>e.t==='copySpell'&&e.spell==='@'?{...e,spell:clone(original)}:e.reward?{...e,reward:{...e.reward,effects:fill(e.reward.effects)}}:e);
