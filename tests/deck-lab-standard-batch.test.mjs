@@ -8293,4 +8293,104 @@ for(const bargain of [true,false]){
  pt.counters.peace=12;let guard=0;while(!(s.active===0&&s.phase==='upkeep'&&s.turn>2)&&guard++<300&&!s.result){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,s.priority,{});else if(s.phase==='discard')E.discard?.(s,s.active,[]);else both(s);}
  assert.equal(s.result?.winner,0);
 }
+// Creatures lane batch 14 (2026-12-25)
+// Mikey & Don, Party Planners: Turtles cast from the top of the library enter with an extra +1/+1 counter.
+{
+ const s=table(),x=s.players[0];for(let i=0;i<3;i++)put(s,0,forest);
+ const md=put(s,0,creature('Mikey & Don, Party Planners','{4}',3,3,'Ward {2}\nYou may look at the top card of your library any time.\nYou may play lands and cast Mutant, Ninja, or Turtle spells from the top of your library. If you cast a creature spell this way, that creature enters with an additional +1/+1 counter on it.','Legendary Creature — Mutant Ninja Turtle'));auto(md);
+ const tt=put(s,0,creature('Young Turtle','{1}{1}',2,2,'','Creature — Turtle'),'library');x.library=[tt,...x.library.filter(c=>c!==tt)];
+ E.cast(s,0,tt.id);both(s);assert.ok(x.field.includes(tt));assert.equal(tt.counters?.['+1/+1'],1);
+ const bear=put(s,0,creature('Plain Bear','{1}',2,2),'library');x.library=[bear,...x.library.filter(c=>c!==bear)];assert.throws(()=>E.cast(s,0,bear.id));
+}
+// Kai Winn, Faithless Leader: an opponent activating an ability of the chosen name, or casting a spell with it, loses 3 life.
+{
+ const s=table(),y=s.players[1];put(s,0,forest);put(s,0,forest);put(s,1,forest);put(s,1,forest);
+ const rock=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',oracle_text:'{1}: You gain 1 life.'});
+ const kw=put(s,0,creature('Kai Winn, Faithless Leader','{2}',3,1,'As Kai Winn enters, choose a nonland card name.\nWhenever an opponent casts a spell with the chosen name or activates an ability of a source with the chosen name, that player loses 3 life.','Legendary Creature — Bajoran Cleric'),'hand');
+ E.cast(s,0,kw.id);while(s.stack.length)both(s);assert.equal(kw.b16Name,'Rock');
+ const life=y.life;s.priority=1;E.activate(s,1,rock.id,0);for(let k=0;k<4&&s.stack.length;k++)both(s);assert.equal(y.life,life-3+1);
+ const copy=put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{0}',oracle_text:''},'hand');s.priority=1;s.active=1;s.phase='main1';E.cast(s,1,copy.id);for(let k=0;k<4&&s.stack.length;k++)both(s);assert.equal(y.life,life-5);
+}
+// Erica Ortegas, Plucky Pilot: becoming tapped puts a land from hand onto the battlefield; a land returns at the next end step.
+{
+ const s=table(),x=s.players[0];
+ const er=put(s,0,creature('Erica Ortegas, Plucky Pilot','{4}',3,3,"Haste\nWhenever Erica Ortegas becomes tapped, you may put a land card from your hand onto the battlefield. If you do, return a land you control to its owner's hand at the beginning of the next end step.",'Legendary Creature — Human Pilot'));auto(er);
+ const l=put(s,0,{...forest,name:'Spare Forest'},'hand');
+ s.phase='attack';E.attack(s,0,[er.id]);for(let k=0;k<6&&!x.field.includes(l);k++){if(s.pending)E.lookDone(s,0,[l.id]);else both(s);}
+ assert.ok(x.field.includes(l));assert.equal(x.landBounceAtEnd?.n,1);
+ for(let k=0;k<40&&x.landBounceAtEnd;k++){if(s.pending)E.lookDone(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.ok(!x.landBounceAtEnd);assert.equal(x.field.filter(c=>c.type_line?.includes('Land')).length,0);assert.ok(x.hand.includes(l));
+}
+// Tinybones, Bauble Burglar: an opponent's discarded card is exiled with a stash counter and playable during your turn with any mana.
+{
+ const s=table(),x=s.players[0],y=s.players[1];for(let i=0;i<4;i++)put(s,0,{...forest,name:'Swamp',oracle_text:'{T}: Add {B}.'});
+ const tb=put(s,0,creature('Tinybones, Bauble Burglar','{2}',1,3,"Whenever an opponent discards a card, exile it from their graveyard with a stash counter on it.\nDuring your turn, you may play cards you don't own with stash counters on them from exile, and mana of any type can be spent to cast those spells.\n{3}{B}, {T}: Each opponent discards a card. Activate only as a sorcery.",'Legendary Creature — Skeleton Rogue'));auto(tb);
+ y.hand=[];const loot=put(s,1,creature('Red Bear','{R}{R}',2,2),'hand');
+ E.activate(s,0,tb.id,0);for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,1,[loot.id]);else both(s);}
+ assert.ok(y.exile.includes(loot));assert.equal(loot.counters?.stash,1);
+ for(const l of x.field)l.tapped=false;E.cast(s,0,loot.id);both(s);assert.ok(x.field.includes(loot),'cast with black mana');
+}
+// Bilbo, Thief in the Night: spells from outside your hand cost {1} less; attacking offers a graveyard artifact/instant/sorcery cast (exiled after).
+{
+ const s=table(),x=s.players[0];put(s,0,{...forest,name:'Island',oracle_text:'{T}: Add {U}.'});
+ const bb=put(s,0,creature('Bilbo, Thief in the Night','{2}',2,2,'Spells you cast from anywhere other than your hand cost {1} less to cast.\nWhenever Bilbo attacks, you may cast an artifact, instant, or sorcery spell from your graveyard. If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead.','Legendary Creature — Halfling Rogue'));auto(bb);
+ const sp=put(s,0,{name:'Old Insight',type_line:'Sorcery',mana_cost:'{1}{U}',cmc:2,oracle_text:'Draw a card.'},'graveyard');
+ assert.equal(E.costFor(s,0,sp,null,{grave:'granted-flashback'}).replace(/\s/g,''),'{U}');
+ const hand=x.hand.length;s.phase='attack';E.attack(s,0,[bb.id]);
+ for(let k=0;k<10&&!x.exile.includes(sp);k++){if(s.pending?.kind==='target')E.targetDone(s,0,sp.id);else if(s.pending?.kind==='castOffer'||s.pending?.mode==='castOffer')E.cast(s,0,sp.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,0,[sp.id]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.ok(x.exile.includes(sp),'exiled instead');assert.equal(x.hand.length,hand+1);
+}
+// Goliath Daydreamer: instants and sorceries cast from hand are exiled with a dream counter; attacking casts one free.
+{
+ const s=table(),x=s.players[0];put(s,0,mountain);
+ const gd=put(s,0,creature('Goliath Daydreamer','{4}',4,4,'Whenever you cast an instant or sorcery spell from your hand, exile that card with a dream counter on it instead of putting it into your graveyard as it resolves.\nWhenever this creature attacks, you may cast a spell from among cards you own in exile with dream counters on them without paying its mana cost.','Creature — Giant Wizard'));auto(gd);
+ const sp=put(s,0,{name:'Dream Draw',type_line:'Sorcery',mana_cost:'{R}',cmc:1,oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,sp.id);for(let k=0;k<4&&s.stack.length;k++)both(s);assert.ok(x.exile.includes(sp));assert.equal(sp.counters?.dream,1);
+ const hand=x.hand.length;s.phase='attack';E.attack(s,0,[gd.id]);
+ for(let k=0;k<12&&x.hand.length===hand;k++){if(s.pending?.mode==='effectChoice')E.lookDone(s,0,[sp.id]);else if(s.pending?.kind==='castOffer'||s.pending?.mode==='castOffer')E.cast(s,0,sp.id,null,null,{offer:true});else if(s.pending)E.lookDone(s,0,[sp.id]);else if(s.phase==='block')E.block(s,1,{});else both(s);}
+ assert.equal(x.hand.length,hand+1,'cast free from exile');assert.ok(!sp.counters?.dream);
+}
+// Ojer Pakpatiq, Deepest Epoch: instants cast from hand gain rebound; it dies into Temple of Cyclical Time with three time counters.
+{
+ const s=table(),x=s.players[0];put(s,0,{...forest,name:'Island',oracle_text:'{T}: Add {U}.'});
+ const oj=put(s,0,{name:'Ojer Pakpatiq, Deepest Epoch',layout:'transform',type_line:'Legendary Creature — God // Land',mana_cost:'{4}',cmc:4,
+  card_faces:[{name:'Ojer Pakpatiq, Deepest Epoch',type_line:'Legendary Creature — God',mana_cost:'{4}{U}{U}',power:'4',toughness:'3',oracle_text:"Flying\nWhenever you cast an instant spell from your hand, it gains rebound. (Exile it as it resolves. At the beginning of your next upkeep, you may cast it from exile without paying its mana cost.)\nWhen Ojer Pakpatiq dies, return it to the battlefield tapped and transformed under its owner's control with three time counters on it."},
+   {name:'Temple of Cyclical Time',type_line:'Land',mana_cost:'',oracle_text:'(Transforms from Ojer Pakpatiq, Deepest Epoch.)\n{T}: Add {U}. Remove a time counter from this land.\n{2}{U}, {T}: Transform this land. Activate only if it has no time counters on it and only as a sorcery.'}],power:'4',toughness:'3',oracle_text:''});
+ auto(oj);
+ const ins=put(s,0,{name:'Quick Draw',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'},'hand');
+ E.cast(s,0,ins.id);both(s);assert.ok(x.exile.includes(ins),'rebound exiles it');assert.ok(ins.reboundAt>0);
+ const kill=put(s,0,{name:'Doom',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,oj.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++)both(s);
+ assert.ok(x.field.includes(oj));assert.equal(oj.face,1);assert.ok(oj.tapped);assert.equal(oj.counters?.time,3);
+ for(const l of x.field)l.tapped=l!==oj;const sp2=put(s,0,{name:'Tiny Draw',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'},'hand');E.cast(s,0,sp2.id);both(s);
+ assert.equal(oj.counters?.time,2,'tapping for mana removes a time counter');assert.ok(!E.canActivate(s,0,oj,0)&&!E.canActivate(s,0,oj,1));
+}
+// Dragonhawk, Fate's Tempest: exiles one card per power-4 creature to play; 2 damage per card still exiled at your next end step.
+{
+ const s=table(),x=s.players[0],y=s.players[1];put(s,0,creature('Big One','{2}',4,4));
+ const dh=put(s,0,creature("Dragonhawk, Fate's Tempest",'{0}',5,5,"Flying\nWhenever Dragonhawk enters or attacks, exile the top X cards of your library, where X is the number of creatures you control with power 4 or greater. You may play those cards until your next end step. At the beginning of your next end step, Dragonhawk deals 2 damage to each opponent for each of those cards that are still exiled.",'Legendary Creature — Bird Dragon'),'hand');
+ const top=x.library.slice(0,2);E.cast(s,0,dh.id);for(let k=0;k<6&&(s.stack.length||s.pending);k++)both(s);
+ assert.ok(top.every(c=>x.exile.includes(c)),'two power-4 creatures');const life=y.life;
+ for(let k=0;k<40&&y.life===life;k++){if(s.pending)E.lookDone(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else if(s.phase==='attack')E.attack(s,0,[]);else both(s);}
+ assert.equal(y.life,life-4);assert.ok(!x.hawkEnd?.length);
+}
+// Fear of Abduction: exile a creature you control to cast it, exile an opponent's creature; both return to hand when it leaves.
+{
+ const s=table(),x=s.players[0],y=s.players[1];
+ const mine=put(s,0,creature('My Bear','{2}',2,2)),foe=put(s,1,creature('Foe Bear','{2}',2,2));
+ const fa=put(s,0,{...creature('Fear of Abduction','{0}',5,5,"As an additional cost to cast this spell, exile a creature you control.\nFlying\nWhen this creature enters, exile target creature an opponent controls.\nWhen this creature leaves the battlefield, put each card exiled with it into its owner's hand.",'Enchantment Creature — Nightmare'),keywords:['Flying']},'hand');
+ E.cast(s,0,fa.id,null,null,{extra:mine.id});assert.ok(x.exile.includes(mine));
+ for(let k=0;k<6&&(s.stack.length||s.pending);k++){if(s.pending?.kind==='target')E.targetDone(s,0,foe.id);else both(s);}
+ assert.ok(y.exile.includes(foe));
+ const bounce=put(s,0,{name:'Unsummon',type_line:'Instant',mana_cost:'{0}',oracle_text:"Return target creature to its owner's hand."},'hand');E.cast(s,0,bounce.id,fa.id);for(let k=0;k<4&&(s.stack.length||s.pending);k++)both(s);
+ assert.ok(x.hand.includes(mine)&&y.hand.includes(foe)&&x.hand.includes(fa));
+}
+// Sinuous Benthisaur: looks at one card per Cave you control and Cave card in your graveyard, keeps two.
+{
+ const s=table(),x=s.players[0];
+ put(s,0,{name:'Echo Cave',type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {U}.'});put(s,0,{name:'Old Cave',type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {U}.'},'graveyard');put(s,0,{name:'Deep Cave',type_line:'Land — Cave',mana_cost:'',oracle_text:'{T}: Add {U}.'},'graveyard');
+ const sb=put(s,0,creature('Sinuous Benthisaur','{0}',4,4,'When this creature enters, look at the top X cards of your library, where X is the number of Caves you control plus the number of Cave cards in your graveyard. Put two of those cards into your hand and the rest on the bottom of your library in a random order.','Creature — Dinosaur'),'hand');
+ const top=x.library.slice(0,3),hand=x.hand.length;E.cast(s,0,sb.id);for(let k=0;k<6&&!s.pending;k++)both(s);
+ assert.equal(s.pending?.ids.length,3);E.lookDone(s,0,[top[0].id,top[2].id]);for(let k=0;k<4&&(s.stack.length||s.pending);k++){if(s.pending)E.lookDone(s,0,[]);else both(s);}
+ assert.ok(x.hand.includes(top[0])&&x.hand.includes(top[2]));assert.equal(x.library[x.library.length-1],top[1]);assert.equal(x.hand.length,hand-1+2);
+}
 console.log('deck-lab standard batch ok');
