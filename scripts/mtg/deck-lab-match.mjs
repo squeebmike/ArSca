@@ -11231,6 +11231,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Ultima, Origin of Oblivion: a blighted land only taps for {C} and loses its land types (other abilities stay: approximation).
   if(/^[Pp]ut a blight counter on target land\. For as long as that land has a blight counter on it, it loses all land types and abilities and has "\{T\}: Add \{C\}\."$/.test(text))
    return {target:'perm-filter:'+JSON.stringify({parts:[{type:'land'}]}),effects:[{t:'b37Blight'}]};
+  // Ancient Adamantoise: "When CARDNAME dies, exile it and create ...".
+  {const m=/^[Ee]xile it and (create .+)$/.exec(text),r=m&&effects(m[1][0].toUpperCase()+m[1].slice(1));if(r&&!r.target)return {target:null,effects:[{t:'b37ExileSelfGrave'},...r.effects]};}
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11247,6 +11249,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Ancient Adamantoise.
+  if(/^Damage isn't removed from CARDNAME during cleanup steps\.$/.test(line))return hook({on:'b37KeepDamage'});
+  if(/^All damage that would be dealt to you and other permanents you control is dealt to CARDNAME instead\.$/.test(line))return hook({on:'b37Redirect'});
+  // Quark, Humble Proprietor.
+  if(/^You can't sacrifice Treasure tokens\.$/.test(line))return hook({on:'b37NoTreasureSac'});
   // Storm, Windrider.
   if(/^Creatures with flying can't attack you or block creatures you control\.$/.test(line))return hook({on:'b37NoFly'});
   if(/^Whenever you cast a spell that targets one or more creatures, those creatures gain flying until end of turn\.$/.test(line))return hook({on:'b37TargetFly'});
@@ -11389,6 +11396,7 @@ function b37PermLine(line,hook,out){let m;
    if(lands.length)enterGroup(s,p,lands);return false;}
   if(e.t==='b37Blight'){const t=typeof target==='string'&&onField(s,target);if(t){addCounters(s,t,{blight:1});t.b37Blight=true;log(s,t.name+' gets a blight counter.');}return false;}
   if(e.t==='b37GiveFly'){for(const id of e.ids){const c=onField(s,id);if(c&&isCreature(c)){(c.tempKw||=[]).push('flying');log(s,c.name+' gains flying until end of turn.');}}return false;}
+  if(e.t==='b37ExileSelfGrave'){for(const y of s.players){const c=y.graveyard.find(k=>k.id===source.id);if(c){removeFromGraveyard(s,y,[c]);y.exile.push(c);log(s,c.name+' is exiled.');break;}}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -11634,7 +11642,7 @@ function b37PermLine(line,hook,out){let m;
  function canBlock(b,a){return !(a?.b37NoFlyBlock&&has(b,'flying'))&&isCreature(b)&&!b.controlWhile?.noCombat&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'cant-block-vs:'+a.id))&&!(a&&kwN(b,'block-weak')&&pw(a)>=kwN(b,'block-weak'))&&!(a&&kwN(b,'block-strong')&&pw(a)<=kwN(b,'block-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&!(a&&has(a,'evade-flyreach')&&!has(b,'flying')&&!has(b,'reach'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
  const sacForMana=c=>c.attachmentForm?.b25Sac/* (bot 25) */||!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
- function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];if(c.b37Blight&&c.counters?.blight>0&&isLand(c))return ['C'];let m=manaColorsRaw(c);if(c.addBasic&&isLand(c)&&!c.basicAs)m=[...new Set([...m,...c.addBasic.map(t=>({Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G'})[t])])];if((c.allBasicTypes||c.everyBasic)&&isLand(c))m=[...new Set([...m,'W','U','B','R','G'])];if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
+ function manaColors(c){if(has(c,'cant-activate')||c.b37NoSac||support(c).manaReq&&!c.manaReqOk)return [];if(c.b37Blight&&c.counters?.blight>0&&isLand(c))return ['C'];let m=manaColorsRaw(c);if(c.addBasic&&isLand(c)&&!c.basicAs)m=[...new Set([...m,...c.addBasic.map(t=>({Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G'})[t])])];if((c.allBasicTypes||c.everyBasic)&&isLand(c))m=[...new Set([...m,'W','U','B','R','G'])];if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
  function manaColorsRaw(c){if(c.manaLocked)return [];if(c.attachmentForm?.mana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:c.attachmentForm.mana;const p=support(c);if(p.variableMana)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:[...new Set((c.dynamicUnits||[]).flat())];if(p.powerMana&&pw(c)<=0)return [];if(p.orchard)return isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate')?[]:c.oppCols||[];if(isLand(c)){if(c.lowLands||c.dynamicMana===0||isCreature(c)&&c.sick&&!has(c,'haste')&&!has(c,'haste-activate'))return [];if(c.basicAs)return [{Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G'}[c.basicAs]];const b=p.cond&&c.condOk?[...new Set([...(p.colors||[]),...p.cond.cols])]:p.colors||[];return c.extraCols&&!p.units?[...new Set([...b,...c.extraCols])]:b;}if((p.kind==='permanent'||p.kind==='manual'&&p.as==='permanent')&&p.mana?.length)return p.mana;if(isCreature(c)&&(p.mana?.length||c.rite)&&(!c.sick||has(c,'haste')))return c.rite?[...new Set([...(p.mana||[]),...ANY_COLOR])]:p.mana;return [];}
  function parse(text){
   if(String(text).length>60000)throw Error('Decklist is too large. Limit: 60,000 characters.');
@@ -12918,6 +12926,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // (lane mana) Activation locks also stop mana abilities.
   {const locks=s.players.some(y=>!y.eliminated&&y.field.some(f=>support(f).noActivate));for(const x of s.players)for(const c of x.field){const l=locks&&activationLocked(s,s.players.indexOf(x),c);if(l)c.manaLocked=true;else if(c.manaLocked)delete c.manaLocked;}}
   for(const x of s.players){const alt=hooksOf(x,'landsGrantAlt')[0]?.h.alt;for(const l of x.field)if(alt&&isLand(l))l.grantAlt=alt;else if(l.grantAlt)delete l.grantAlt;}
+  for(const x of s.players){const q=hooksOf(x,'b37NoTreasureSac').length>0;for(const c of x.field)if(q&&c.token&&subtype(c,'Treasure'))c.b37NoSac=true;else delete c.b37NoSac;}// (bot 37) Quark
   for(const x of s.players){const nf=hooksOf(x,'b37NoFly').length>0;for(const c of x.field)if(nf&&isCreature(c))c.b37NoFlyBlock=true;else delete c.b37NoFlyBlock;}// (bot 37) Storm, Windrider
   for(const x of s.players){const every=hooksOf(x,'landsEveryBasic').length>0;for(const l of x.field)if(every&&isLand(l))l.everyBasic=true;else delete l.everyBasic;}
   // Mana Auras on lands: the land makes one more unit of mana (Wild Growth, Utopia Sprawl).
@@ -14175,6 +14184,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function remainingDamage(s,to,n,source,controller,combat=false){
   if(n<=0||!to)return 0;
+  // (bot 37) Ancient Adamantoise: damage to you and your other permanents is dealt to it instead.
+  {const q=s.players.includes(to)?s.players.indexOf(to):s.players.findIndex(x=>x.field.includes(to)),ad=q>=0&&s.players[q].field.find(f=>f!==to&&isCreature(f)&&(support(f).hooks||[]).some(h=>h.on==='b37Redirect'));
+   if(ad){log(s,n+' damage is dealt to '+ad.name+' instead.');if(source&&typeof source==='object')hit(s,source,ad,n,controller,combat);else ad.damage=(ad.damage||0)+n;return 0;}}
   if(to.field&&s.players.includes(to)&&b16Redirect(s,to,n,source,controller,combat))return 0;// (bot 16) With Great Power . . .
   if(s.players.includes(to)&&shielded(to)){log(s,'Damage is prevented (protection from everything).');return 0;}
   const live=source&&onField(s,source.id),dealer=live?s.players.findIndex(x=>x.field.includes(live)):controller;
@@ -16431,6 +16443,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function sacrificePermanent(s,c,watchers,foodBatch=new Set(),replacements,graveBatch){
   const p=s.players.findIndex(x=>x.field.includes(c));
   if(p<0)return;
+  if(c.b37NoSac){log(s,c.name+" can't be sacrificed.");return;}// (bot 37) Quark, Humble Proprietor
   if(c.token&&s.phase==='end'&&p===s.active&&subtype(c,'Warrior')&&hooksOf(s.players[p],'endWarriorNoSac').length){log(s,c.name+" can't be sacrificed.");return;}// (bot 4) Zurgo
   {const x=s.players[p];if(x.sacrificedTurn!==s.turn){x.sacrificedTurn=s.turn;x.sacrificedTypes=[];}x.sacrificedTypes.push(sourceTypes(c));}
   const observers=watchers||sacrificeObservers(s,p);
@@ -21724,7 +21737,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const c of s.players[s.active].field.slice())if(support(c).saga&&!s.pending)lore(s,s.active,c);
   check(s);
  }
- function closeTurnEffects(s){delete s.lastFieldStats;for(const x of s.players)for(const c of x.field.slice())if(c.sacAtCleanup===s.turn){delete c.sacAtCleanup;sacrificePermanent(s,c);log(s,c.name+' is sacrificed in the cleanup step.');}for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){delete c.allBasicTypes;c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.tempLost;delete c.turnGrants;if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempBasic;delete c.spentHaste;delete c.backupGrants;delete c.trackDeath;if(c.copyUntilEnd){delete c.copyUntilEnd;restoreClone(c);}/* Fleeting Reflection (2026-12-24) */delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
+ function closeTurnEffects(s){delete s.lastFieldStats;for(const x of s.players)for(const c of x.field.slice())if(c.sacAtCleanup===s.turn){delete c.sacAtCleanup;sacrificePermanent(s,c);log(s,c.name+' is sacrificed in the cleanup step.');}for(const p of s.players)delete p.temporaryEvents;for(const p of s.players)for(const c of [...p.field,...(p.phased||[])]){delete c.allBasicTypes;c.crewed=false;if(c.animation?.revert)c.animation=c.animation.revert;else if(c.animation?.untilEnd||!c.animation?.persistent)delete c.animation;c.fresh=false;if(!(support(c).hooks||[]).some(h=>h.on==='b37KeepDamage'))c.damage=0;c.boost=0;c.tboost=0;c.tempKw=[];delete c.tempLost;delete c.turnGrants;if(c.colorChanges)c.colorChanges=c.colorChanges.filter(change=>!change.temporary);delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempBasic;delete c.spentHaste;delete c.backupGrants;delete c.trackDeath;if(c.copyUntilEnd){delete c.copyUntilEnd;restoreClone(c);}/* Fleeting Reflection (2026-12-24) */delete c.controlUntil;c.deathtouched=false;c.exileIfDies=false;}reconcileControl(s);}
  function untapDuringOpponentTurn(s){
   for(const [seat,x] of s.players.entries()){
    if(seat===s.active||x.eliminated)continue;

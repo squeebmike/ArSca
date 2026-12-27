@@ -523,4 +523,27 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
   E.check(s);toAttack(s);E.attack(s,0,[bear.id]);for(let i=0;i<4&&s.phase!=='block';i++)E.pass(s,s.priority);
   assert.throws(()=>E.block(s,1,{[bear.id]:[bird.id]}));}
 }
+// Quark, Humble Proprietor: your Treasures can't be sacrificed (so they make no mana).
+{
+ const qk=creature('Quark, Humble Proprietor','{1}{R}',1,2,"You can't sacrifice Treasure tokens.\nAt the beginning of each upkeep, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",'Legendary Creature — Ferengi Rogue');
+ allAuto(qk);
+ for(const withQuark of [false,true]){const s=table();if(withQuark)put(s,0,qk);
+  const sp=put(s,0,{name:'Treasures',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Create a Treasure token.'},'hand');E.cast(s,0,sp.id);run(s);E.check(s);
+  const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''},'hand');
+  if(withQuark){assert.throws(()=>E.cast(s,0,rock.id));assert(s.players[0].field.some(c=>/^Treasure/.test(c.name)));}
+  else{E.cast(s,0,rock.id);run(s);assert(s.players[0].field.some(c=>c.id===rock.id));}}
+}
+// Ancient Adamantoise: takes your damage, keeps it through cleanup, and leaves ten Treasures.
+{
+ const aa=creature('Ancient Adamantoise','{0}',8,20,"Vigilance, ward {3}\nDamage isn't removed from this creature during cleanup steps.\nAll damage that would be dealt to you and other permanents you control is dealt to this creature instead.\nWhen this creature dies, exile it and create ten tapped Treasure tokens.",'Creature — Turtle');
+ allAuto(aa);
+ const s=table();const a=put(s,0,aa);const bear=put(s,0,creature('Bear','{1}',2,2));
+ const zap=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 3 damage to any target.'},'hand');
+ s.priority=1;E.cast(s,1,zap.id,'player0');run(s);
+ assert.equal(s.players[0].life,20);assert.equal(a.damage,3);
+ const z2=put(s,1,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 3 damage to any target.'},'hand');s.priority=1;E.cast(s,1,z2.id,bear.id);run(s);
+ assert(s.players[0].field.includes(bear),'Bear is fine');assert.equal(a.damage,6);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');s.priority=0;E.cast(s,0,kill.id,a.id);run(s);
+ assert(s.players[0].exile.some(c=>c.id===a.id),'exiled');assert.equal(s.players[0].field.filter(c=>/^Treasure/.test(c.name)&&c.tapped).length,10);
+}
 console.log('deck lab bot 37 ok');
