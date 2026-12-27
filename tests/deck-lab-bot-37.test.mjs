@@ -793,4 +793,23 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const u=put(s,0,ud,'hand');E.cast(s,0,u.id);run(s);
  assert(x.field.some(c=>c.token&&/^Ogre/.test(c.name)));const tome=x.exile.find(c=>c.name==='Tome');assert(tome?.exilePermission?.freeMana);
 }
+// Vaan, Etali, Virtue of Courage.
+{
+ const va=creature('Vaan, Street Thief','{0}',2,2,"Whenever one or more Scouts, Pirates, and/or Rogues you control deal combat damage to a player, exile the top card of that player's library. You may cast it. If you don't, create a Treasure token.\nWhenever you cast a spell you don't own, put a +1/+1 counter on each Scout, Pirate, and Rogue you control.",'Legendary Creature — Human Scout');
+ allAuto(va);
+ const s=table();const v=put(s,0,va);const y=s.players[1];put(s,0,forest);
+ y.library.unshift({...E.clone({name:'Growth',type_line:'Instant',mana_cost:'{G}',cmc:1,oracle_text:'You gain 3 life.'}),id:'va0',owner:1});
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[v.id]);
+ for(let i=0;i<30&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}run(s);
+ const g=y.exile.find(c=>c.id==='va0');assert.equal(g?.exilePermission?.seat,0);E.cast(s,0,g.id);run(s);assert.equal(v.counters['+1/+1'],1);
+ const et=creature('Etali, Primal Storm','{0}',6,6,'Whenever Etali attacks, exile the top card of each player\'s library, then you may cast any number of spells from among those cards without paying their mana costs.','Legendary Creature — Elder Dinosaur');
+ allAuto(et);
+ const s2=table();const e2=put(s2,0,et);s2.players[1].library.unshift({...E.clone(creature('Ox','{3}',3,3)),id:'et1',owner:1});
+ for(let i=0;i<12&&s2.phase!=='attack';i++)E.pass(s2,s2.priority);E.attack(s2,0,[e2.id]);run(s2);
+ assert(s2.players[1].exile.find(c=>c.id==='et1')?.exilePermission?.freeMana);
+ const vc={name:'Virtue of Courage // Embereth Blaze',layout:'adventure',type_line:'Enchantment // Instant — Adventure',mana_cost:'{3}{R}{R} // {1}{R}',cmc:5,card_faces:[{name:'Virtue of Courage',type_line:'Enchantment',mana_cost:'{3}{R}{R}',oracle_text:'Whenever a source you control deals noncombat damage to an opponent, you may exile that many cards from the top of your library. You may play those cards this turn.'},{name:'Embereth Blaze',type_line:'Instant — Adventure',mana_cost:'{1}{R}',oracle_text:'Embereth Blaze deals 2 damage to any target.'}]};
+ const s3=table();put(s3,0,vc);const w=s3.players[0];const top=w.library.slice(0,2).map(c=>c.id);
+ const zap=put(s3,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'hand');E.cast(s3,0,zap.id,'player1');run(s3);
+ assert(top.every(id=>w.exile.some(c=>c.id===id)));
+}
 console.log('deck lab bot 37 ok');

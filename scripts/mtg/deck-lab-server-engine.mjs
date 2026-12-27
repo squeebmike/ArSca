@@ -7467,6 +7467,8 @@ export function createDeckLabServerEngine(){
    (m0,a,b,c)=>'When CARDNAME enters, '+a[0].toLowerCase()+a.slice(1)+'\nWhen CARDNAME enters, '+b[0].toLowerCase()+b.slice(1)+'\nWhen CARDNAME enters, '+c[0].toLowerCase()+c.slice(1));
   // (bot 37) "if you cast him/her/them" reads as "if you cast it" (Uldaros Theorix).
   text=text.replace(/^(When CARDNAME enters, if you cast) (?:him|her|them),/m,'$1 it,');
+  // (bot 37) Virtue of Courage: the optional exile reads as the engine's "exile the top that many cards" form.
+  text=text.replace(/^(Whenever a source you control deals noncombat damage to an opponent, )you may exile that many cards from the top of your library\. (You may play those cards this turn\.)$/m,'$1exile the top that many cards of your library. $2');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11314,6 +11316,12 @@ export function createDeckLabServerEngine(){
   // token copies, instants and sorceries are exiled and may be cast free this turn.
   if(/^[Ee]xile up to one target nonland card of each card type from your graveyard\. Copy those cards\. You may cast any number of spells with total mana value 6 or less from among the copies without paying their mana costs\.(?: \(Permanent spells cast this way become tokens\.\))?$/.test(text))
    return {target:null,effects:[{t:'b37Uldaros'}]};
+  // Etali, Primal Storm. Approximation: the free casts last this turn.
+  if(/^[Ee]xile the top card of each player['’]s library, then you may cast any number of spells from among those cards without paying their mana costs\.$/.test(text))
+   return {target:null,effects:[{t:'b37Etali'}]};
+  // Vaan, Street Thief. Approximation: the card may be cast this turn (with mana); the Treasure comes when it isn't a spell.
+  if(/^[Ee]xile the top card of that player['’]s library\. You may cast it\. If you don['’]t, create a Treasure token\.$/.test(text))
+   return {target:null,effects:[{t:'b37Vaan'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11330,6 +11338,10 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Vaan, Street Thief: "Scouts, Pirates, and/or Rogues".
+  if(m=/^Whenever one or more Scouts, Pirates, and\/or Rogues you control deal combat damage to a player, (.+)$/.exec(line)){const r=effects(m[1]);
+   if(r)return hook({on:'groupHit',spec:{owner:'own',parts:['Scout','Pirate','Rogue'].map(t=>({type:'creature',subtype:t}))},r:{...r,text:line}});}
+  if(/^Whenever you cast a spell you don['’]t own, put a \+1\/\+1 counter on each Scout, Pirate, and Rogue you control\.$/.test(line))return hook({on:'b37NotOwnCast',text:line});
   // Kellan, the Kid. Approximation: the permanent card is put onto the battlefield rather than cast.
   if(/^Whenever you cast a spell from anywhere other than your hand, you may cast a permanent spell with equal or lesser mana value from your hand without paying its mana cost\. If you don['’]t, you may put a land card from your hand onto the battlefield\.$/.test(line))return hook({on:'b37Kellan',text:line});
   // Maralen, Fae Ascendant: the free cast from among its exiled cards (granted when they are exiled).
@@ -11585,6 +11597,13 @@ function b37PermLine(line,hook,out){let m;
    let left=6;const tokens=[];for(const c of [...picked].sort((a,b)=>(Number(b.cmc)||0)-(Number(a.cmc)||0))){const mv=Number(c.cmc)||0;if(mv>left)continue;left-=mv;
     if(/\b(?:Instant|Sorcery)\b/.test(mainType(c)))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true},source);else tokens.push(cloneToken(s,p,c,{}));}
    if(tokens.length){x.field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+'token copies of '+tokens.map(c=>c.name).join(', ')+'.');}return false;}
+  if(e.t==='b37Etali'){for(const [i,y] of s.players.entries()){if(y.eliminated||!y.library.length)continue;const c=y.library.shift();y.exile.push(c);log(s,who(s,i)+' exiles '+c.name+'.');
+    if(!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true},source);}return false;}
+  if(e.t==='b37Vaan'){const q=Number.isInteger(s.thatPlayer)&&s.thatPlayer!==p?s.thatPlayer:s.players.findIndex((y,i)=>i!==p&&!y.eliminated),y=s.players[q];if(!y?.library.length)return false;
+   const c=y.library.shift();y.exile.push(c);log(s,who(s,q)+' exiles '+c.name+'.');
+   if(isLand(c))return apply(s,p,source,[{t:'artifactTokens',kind:'Treasure',n:1},...rest],target),true;
+   grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,anyMana:true},source);return false;}
+  if(e.t==='b37VaanGrow'){for(const c of s.players[p].field)if(isCreature(c)&&['Scout','Pirate','Rogue'].some(t=>subtype(c,t)))addCounters(s,c,{'+1/+1':1});return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -15041,6 +15060,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // (bot 37) Storm, Windrider: creatures a spell of yours targets gain flying.
   if(original&&[].concat(original.target||[]).some(id=>typeof id==='string'&&x.field.some(c=>c.id===id&&isCreature(c)))){x.b37TargetOwnTurn=s.turn;
    for(const {f,h} of hooksOf(x,'b37TargetOwnFx'))queueRulesTrigger(s,p,f,h.r);}// (bot 37) Iron Fist, Ms. Marvel
+  if(original&&c&&(c.owner??p)!==p)for(const {f,h} of hooksOf(x,'b37NotOwnCast'))queueRulesTrigger(s,p,f,{text:h.text,target:null,effects:[{t:'b37VaanGrow'}]});// (bot 37) Vaan
   if(original)for(const {f} of hooksOf(x,'b37TargetFly')){const ids=[...new Set([].concat(original.target||[]))].filter(id=>typeof id==='string'&&onField(s,id)&&isCreature(onField(s,id)));if(ids.length)queueRulesTrigger(s,p,f,{text:f.name+': those creatures gain flying.',target:null,effects:[{t:'b37GiveFly',ids}]});}
   if(fromHand&&/(?:Instant|Sorcery)/.test(spellTypes(c))&&cardColors(c).length>1)
    for(const f of x.field)if(support(f).plotHandSpells)
