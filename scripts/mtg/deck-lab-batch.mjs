@@ -11,7 +11,7 @@ const Batch=(()=>{
   return {low:Math.max(0,(c-m)/d),high:Math.min(1,(c+m)/d)};
  }
  // One game. mine is seated at 'seat' (0 or 1). Returns {outcome:'win'|'loss'|'draw'|'error', turns}.
- function game(myCards,theirCards,{seat=0,seed=1,format='casual',turnLimit=30,stepLimit=20000}={}){
+ function game(myCards,theirCards,{seat=0,seed=1,format='casual',turnLimit=30,stepLimit=20000,inspect=null}={}){
   const fresh=list=>list.map(c=>({...structuredClone(c)}));
   const decks=seat===0?[fresh(myCards),fresh(theirCards)]:[fresh(theirCards),fresh(myCards)];
   let s;
@@ -20,7 +20,10 @@ const Batch=(()=>{
   try{for(let i=0;i<stepLimit&&!s.result&&s.turn<=turnLimit;i++)if(!Brain.advance(s))break;}
   catch(e){return {outcome:'error',turns:s.turn,error:String(e.message||e)};}
   if(!s.result||s.result.winner==null)return {outcome:'draw',turns:s.turn};
-  return {outcome:s.result.winner===seat?'win':'loss',turns:s.turn};
+  const won=s.result.winner===seat;
+  // inspect(state, seat): the gauntlet's look at the board after a lost game (why it was lost).
+  let why;if(!won&&typeof inspect==='function'){try{why=inspect(s,seat);}catch(_){}}
+  return {outcome:won?'win':'loss',turns:s.turn,...(why?{why}:{})};
  }
  // Runs games one at a time; onGame(summary) after each so the page can update and stay responsive.
  function summary(results){
