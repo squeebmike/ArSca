@@ -7031,7 +7031,7 @@ export function createDeckLabServerEngine(){
     k==='Power-up'&&p.abilities?.some(a=>a.powerUp)||
     k==='Cloak'&&p.modes?.some(m=>m.effects?.some(e=>e.t==='recloakDisguise'))||// Expose the Culprit (2026-12-25)
     k==='Station'&&p.station||k==='Renew'&&p.abilities?.some(a=>a.exileSelf)||k==='Start your engines!'&&p.startEngines||k==='Max speed'&&p.speedProfile||
-    k==='Face a dilemma'&&(p.dilemmaGrave||p.hooks?.some(h=>h.on==='dilemma')||p.conditional?.some(r=>r.cond.kind==='dilemma'))||k==='Hexproof from'&&p.kw?.some(kw=>kw.startsWith('hexproof:')||kw==='hexproof-instants')||k==='Exhaust'&&p.abilities?.some(a=>a.exhaust)||
+    k==='Face a dilemma'&&(p.dilemmaGrave||p.hooks?.some(h=>h.on==='dilemma'||h.r?.cond?.kind==='dilemma')||Object.values(p.at||{}).flat().some(e=>e?.countSpec?.measure==='dilemmas')||p.conditional?.some(r=>r.cond.kind==='dilemma'))||k==='Hexproof from'&&p.kw?.some(kw=>kw.startsWith('hexproof:')||kw==='hexproof-instants')||k==='Exhaust'&&p.abilities?.some(a=>a.exhaust)||
     k==='Awaken'&&p.awaken||k==='Fuse'&&p.fuse||k==='Paradigm'&&p.paradigm||k==='Cipher'&&p.cipher||k==='Storied'&&p.storied||k==='Beam me up'&&p.beam||k==='Web-slinging'&&p.flexPay?.web||k==='Sensational Save'&&p.webArrival||k==='Impending'&&p.impending||
     k==='Encore'&&p.abilities?.some(a=>a.effects.some(e=>e.t==='encore'))||k==='Unearth'&&p.abilities?.some(a=>a.effects.some(e=>e.t==='unearth'))||k==='Dash'&&p.dash||k==='Evoke'&&(p.evoke||p.pitch?.evoke)||
     (k==='Ninjutsu'||k==='Commander ninjutsu')&&p.ninjutsu||
@@ -11292,6 +11292,15 @@ export function createDeckLabServerEngine(){
   if(/^[Pp]ut target card you don['’]t own in exile that has an Adventure on the bottom of its owner['’]s library\.$/.test(text))return {target:null,effects:[{t:'b37Sentinel',own:false}]};
   // Maralen, Fae Ascendant: the exile half (the free cast is granted with it).
   if(/^[Ee]xile the top two cards of target opponent['’]s library\.$/.test(text))return {target:'opponent',effects:[{t:'b37Maralen'}]};
+  // Captain Benjamin Sisko. Approximation: the free casts last this turn.
+  if(/^[Ee]xile the top five cards of your library\. You may cast any number of spells with mana value less than or equal to the number of Officers you control from among those cards without paying their mana costs\.$/.test(text))
+   return {target:null,effects:[{t:'b37Sisko'}]};
+  // The Caretaker. Approximation: the free cast lasts this turn.
+  if(/^[Tt]arget opponent exiles cards from the top of their library until they exile a nonland card\. You may cast that card without paying its mana cost\.$/.test(text))
+   return {target:'opponent',effects:[{t:'b37Caretaker'}]};
+  // Curator of Destinies. The two highest-value cards go face up; the opponent hands over the pile that looks worse.
+  if(/^[Ll]ook at the top five cards of your library and separate them into a face-down pile and a face-up pile\. An opponent chooses one of those piles\. Put that pile into your hand and the other into your graveyard\.$/.test(text))
+   return {target:null,effects:[{t:'b37Curator'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11531,7 +11540,18 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37Maralen'){const q=typeof target==='string'&&target.startsWith('player')?Number(target.slice(6)):-1,y=s.players[q];if(!y||q===p)return false;
    const top=y.library.splice(0,2);y.exile.push(...top);if(top.length)log(s,who(s,q)+' exiles '+top.map(c=>c.name).join(', ')+'.');
    const free=(support(source).hooks||[]).some(h=>h.on==='b37MaralenCast');
-   if(free)for(const c of top)if(!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true,group:'maralen-'+source.id+'-'+s.turn,b37Elf:true},source);return false;}
+   if(free)for(const c of top)if(!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true,group:'maralen-'+source.id+'-'+s.turn,b37Subs:['Elf','Faerie']},source);return false;}
+  if(e.t==='b37Sisko'){const x=s.players[p],top=x.library.splice(0,5);x.exile.push(...top);if(top.length)log(s,'Exiles '+top.map(c=>c.name).join(', ')+'.');
+   for(const c of top)if(!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true,b37Subs:['Officer']},source);return false;}
+  if(e.t==='b37Caretaker'){const q=typeof target==='string'&&target.startsWith('player')?Number(target.slice(6)):-1,y=s.players[q];if(!y||q===p)return false;
+   const i=y.library.findIndex(c=>!isLand(c)),got=y.library.splice(0,i<0?y.library.length:i+1);y.exile.push(...got);if(got.length)log(s,who(s,q)+' exiles '+got.map(c=>c.name).join(', ')+'.');
+   const c=got.at(-1);if(c&&!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true},source);return false;}
+  if(e.t==='b37Curator'){const x=s.players[p],top=x.library.splice(0,5),val=c=>isLand(c)?1:1+(Number(c.cmc)||0);
+   const up=[...top].sort((a,b)=>val(b)-val(a)).slice(0,2),down=top.filter(c=>!up.includes(c));
+   const upV=up.reduce((a,c)=>a+val(c),0),downV=down.length*2.5,give=upV<=downV?up:down;
+   log(s,'Face-up pile: '+(up.map(c=>c.name).join(', ')||'none')+'; face-down pile: '+down.length+' card'+(down.length===1?'':'s')+'.');
+   log(s,who(s,1-p)+' chooses the '+(give===up?'face-up':'face-down')+' pile.');
+   x.hand.push(...give);for(const c of top.filter(c=>!give.includes(c)))x.graveyard.push(c);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -13841,7 +13861,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const endStep=e.duration==='nextEndStep',beforeOwnEnd=s.active===p&&!['end','discard','cleanup-priority'].includes(s.phase);
   card.exilePermission={seat:p,duration:e.duration||'turn',turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+(endStep&&beforeOwnEnd?0:1),
-   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.b37Elf?{b37Elf:true}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.finality?{finality:true}:{}),...(e.flash?{flash:true}:{}),
+   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.b37Subs?{b37Subs:e.b37Subs}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.finality?{finality:true}:{}),...(e.flash?{flash:true}:{}),
    ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{})};
  }
  function endControlledPermissions(s,source){
@@ -13852,7 +13872,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function impulsePlayable(s,c,p=null){
   const rule=c.exilePermission;
-  if(rule&&(p===null||rule.seat===p)&&!(rule.yourTurn&&s.active!==rule.seat)&&!(rule.b37Elf&&Number(c.cmc||0)>s.players[rule.seat].field.filter(f=>subtype(f,'Elf')||subtype(f,'Faerie')).length)&&// (bot 37) Maralen
+  if(rule&&(p===null||rule.seat===p)&&!(rule.yourTurn&&s.active!==rule.seat)&&!(rule.b37Subs&&Number(c.cmc||0)>s.players[rule.seat].field.filter(f=>rule.b37Subs.some(t=>subtype(f,t))).length)&&// (bot 37) Maralen, Sisko
    !(rule.needSubtype&&!s.players[rule.seat].field.some(f=>subtype(f,rule.needSubtype)))){// Flameshape (2026-12-24): needSubtype
    const turns=s.players[rule.seat].turnsTaken||0;
    if(rule.duration==='indefinite'||rule.duration==='turn'&&rule.turn===s.turn||

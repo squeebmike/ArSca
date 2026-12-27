@@ -742,4 +742,21 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.throws(()=>E.cast(s,0,tome.id,null,null,{alt:'freeCast'}),'Tome is MV 2 with one Elf');
  E.cast(s,0,opt.id,null,null,{alt:'freeCast'});run(s);assert(!tome.exilePermission,'once each turn');
 }
+// Sisko, The Caretaker, Curator of Destinies.
+{
+ const sk=creature('Captain Benjamin Sisko','{0}',4,4,"At the beginning of your end step, create a 1/1 red Officer creature token for each dilemma you've faced this turn.\n{0}, {T}: Exile the top five cards of your library. You may cast any number of spells with mana value less than or equal to the number of Officers you control from among those cards without paying their mana costs.",'Legendary Creature — Human Officer');
+ allAuto(sk);
+ const s=table();const k=put(s,0,sk);k.sick=false;const x=s.players[0];
+ x.library.unshift(...[{name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'},{name:'Tome',type_line:'Sorcery',mana_cost:'{1}{U}',cmc:2,oracle_text:'Draw two cards.'}].map((c,i)=>({...E.clone(c),id:'sk'+i,owner:0})));
+ E.activate(s,0,k.id,E.support(k).abilities.findIndex(a=>/Exile the top five/.test(a.text)));run(s);
+ const opt=x.exile.find(c=>c.name==='Opt'),tome=x.exile.find(c=>c.name==='Tome');
+ assert.throws(()=>E.cast(s,0,tome.id,null,null,{alt:'freeCast'}));E.cast(s,0,opt.id,null,null,{alt:'freeCast'});run(s);
+ const ct=creature('The Caretaker','{0}',4,4,"Vigilance, ward {2}\nAt the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)",'Legendary Creature — Elemental');
+ assert.notEqual(E.support(ct).kind,'manual');
+ const cu=creature('Curator of Destinies','{0}',5,5,"This spell can't be countered.\nFlying\nWhen this creature enters, look at the top five cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard.",'Creature — Sphinx');
+ allAuto(cu);
+ const s2=table();const y=s2.players[0];y.library.unshift(...[1,2,3,4,5].map(i=>({...E.clone(creature('C'+i,'{'+i+'}',i,i)),id:'cu'+i,owner:0})));
+ const h=y.hand.length,g=y.graveyard.length;const c=put(s2,0,cu,'hand');E.cast(s2,0,c.id);run(s2);
+ assert.equal(y.hand.length+y.graveyard.length-h-g,5);assert(y.hand.length>h);
+}
 console.log('deck lab bot 37 ok');
