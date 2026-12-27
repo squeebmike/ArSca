@@ -7437,6 +7437,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Spider-Punk: "Spells and abilities can't be countered." (abilities are rarely countered here) (2026-12-23)
   // (bot 37) Alpharael: "defending player" is the one opponent in a two-player game.
   text=text.replace(/^((?:Void — )?Whenever CARDNAME attacks, .*?)defending player loses half their life, rounded up\.$/m,'$1each opponent loses half their life, rounded up.');
+  // (bot 37) Bullseye: "COST, Sacrifice an artifact or discard a nonland card: X" is two abilities, one per cost.
+  text=text.replace(/^(.*?)Sacrifice an artifact or discard a nonland card: (.+)$/m,'$1Sacrifice an artifact: $2\n$1Discard a nonland card: $2');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
   text=text.replace(/^Decayed(?: \([^)]*\))?$/m,"CARDNAME can't block.\nWhenever CARDNAME attacks, sacrifice it at end of combat.");
   // (bot 37) The Theorist, Jace Beleren −2. Approximation: with more than one opponent, it returns one permanent.
@@ -9232,12 +9234,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // can't read is applied by hand (the game pauses with its text), so the planeswalker still plays.
   if(/\bPlaneswalker\b/.test(type)&&!/Creature|Land|Battle|Instant|Sorcery/.test(type)){
    const abilities=[],kw=[],unknown=[],out={etb:[],lords:[]};
-   for(const line of lines){let m=/^([+−-]?)(\d+|X): (.+)$/.exec(line);
+   for(const line of lines){let m=/^([+−-]?)(\d+|X): (.+)$/.exec(line),lcond=null;
+    // (bot 37) Jace, Reality Sculptor: "N: X. Activate only if (condition)."
+    if(m){const only=/^(.*)\. Activate only if (.+?)\.$/.exec(m[3]),rc=only&&readCondition(only[2]);if(rc){lcond=rc;m=[m[0],m[1],m[2],only[1]+'.'];}}
     if(m){
      const sign=m[1]==='+'?1:m[1]?-1:0,n=m[2]==='X'?null:Number(m[2]);
      const r=n===null?(sign===-1?effects(m[3].replace(/\bX\b/g,String(XMARK))):null):effects(m[3]);
      const loyaltyX=n===null&&!!r&&!JSON.stringify(r.target).includes(String(XMARK));
-     abilities.push({cost:'',loyalty:n===null?null:sign*n,sorcery:true,text:line,
+     abilities.push({cost:'',loyalty:n===null?null:sign*n,sorcery:true,text:line,...(lcond?{cond:lcond}:{}),
       ...(loyaltyX?{x:true,loyaltyX:true}:{}),effects:r?r.effects:[],target:r?.target||null,byHand:!r||n===null&&!loyaltyX});continue;
     }
     if(/^Compleated$/.test(line)){extra.compleated=true;continue;}const k=kwList(line);if(k){kw.push(...k);continue;}if(permanentLine(line,out))continue;unknown.push(line);}
@@ -10529,6 +10533,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  // (bot 27) Ozai: "you have six or more unspent mana" counts the mana in your pool.
  function b27Condition(text){
+  {const j=/^there are ([\w-]+) or more loyalty counters among ([A-Z][a-z]+|CARDNAME)s you control$/.exec(text),jn=j&&(j[1]==='twenty-five'?25:num(j[1]));// (bot 37) Jace, Reality Sculptor
+   if(j&&Number.isInteger(jn))return {kind:'b37Loyalty',n:jn,sub:j[2]==='CARDNAME'?null:j[2]};}
   const m=/^you have (\w+) or more unspent mana$/.exec(text);
   return m&&Number.isInteger(num(m[1]))?{kind:'b27Unspent',n:num(m[1])}:null;
  }
@@ -11133,6 +11139,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Any number of target players each discard a card\.$/.test(text))return {target:null,effects:[{t:'discard',n:1,who:'opponents'}]};
   // Oko, Lorwyn Liege +2: all creature types, for as long as it stays on the battlefield.
   if(/^Up to one target creature gains all creature types\.$/.test(text))return {target:'?creature',effects:[{t:'b37AllTypes'}]};
+  // Bullseye, Death Dealer: "you may sacrifice an artifact or discard a nonland card. When you do, X" offers the
+  // sacrifice first; declining it (or having no artifact) offers the discard.
+  {const m=/^[Yy]ou may sacrifice an artifact or discard a nonland card\. When you do, (.+)$/.exec(text);
+   if(m){const A=effects('You may sacrifice an artifact. When you do, '+m[1]),B=effects('You may discard a nonland card. When you do, '+m[1]);
+    if(A?.effects?.length===1&&A.effects[0].t==='offer'&&B?.effects?.length===1&&!A.target&&!B.target)return {target:null,effects:[{...A.effects[0],decline:[...(A.effects[0].decline||[]),...B.effects]}]};}}
+  // Jace, Reality Sculptor −3.
+  if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
+   return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
+  // Jace, Reality Sculptor 0.
+  if(/^Exile all but the bottom card of each opponent['’]s library\.$/.test(text))return {target:null,effects:[{t:'b37ExileAllButBottom'}]};
   // Garruk, Curse Breaker −4.
   if(/^Until your next turn, whenever one or more creatures attack one of your opponents, those creatures get \+2\/\+2 and gain trample until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk'}]};
@@ -11159,6 +11175,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // and trample. Approximation: the bonus applies as attackers are declared (no separate trigger on the stack).
  function b37OnAttack(s,p,ids){
   for(const g of s.b37Garruk||[]){if(!(s.turn===g.turn||s.active!==g.p))continue;
+   if(g.shrink){const hit=ids.filter(id=>(s.defOf?.[id]??(1-p))===g.p).map(id=>onField(s,id)).filter(c=>c&&isCreature(c));
+    if(hit.length){log(s,'Jace: attacking creatures get -5/-0.');for(const c of hit)boostCard(s,g.p,c,{p:-5,q:0,kw:[]});}continue;}
    const list=ids.filter(id=>(s.defOf?.[id]??(1-p))!==g.p).map(id=>onField(s,id)).filter(c=>c&&isCreature(c));
    if(list.length){log(s,'Garruk: attacking creatures get +2/+2 and trample.');for(const c of list)boostCard(s,g.p,c,{p:2,q:2,kw:['trample']});}}
   if(s.b37Garruk)s.b37Garruk=s.b37Garruk.filter(g=>s.turn===g.turn||s.active!==g.p);
@@ -11183,6 +11201,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(e.t==='b37IfArtCre'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&permIs(c,['artifact'])&&isCreature(c)){apply(s,p,source,[{t:'counters',n:1},...rest],allTargets);return true;}return false;}
   if(e.t==='b37AllTypes'){const c=onField(s,[].concat(target||allTargets||[])[0]);if(c&&isCreature(c)){(c.grantedKw||=[]).push('changeling');log(s,c.name+' gains all creature types.');}return false;}
+  if(e.t==='b37ExileAllButBottom'){for(const [q,y] of s.players.entries()){if(q===p)continue;const keep=y.library.slice(-1),gone=y.library.slice(0,-1);
+    y.library=keep;for(const c of gone){y.exile=y.exile||[];y.exile.push(c);}log(s,who(s,q)+' exiles all but the bottom card of their library ('+gone.length+').');}return false;}
+  if(e.t==='b37Garruk'&&e.shrink){(s.b37Garruk||=[]).push({p,turn:s.turn,shrink:true});log(s,'Until '+(p?who(s,p)+'’s':'your')+' next turn, creatures attacking '+(p?'them':'you')+' or '+(p?'their':'your')+' planeswalkers get -5/-0.');return false;}
   if(e.t==='b37Garruk'){(s.b37Garruk||=[]).push({p,turn:s.turn});log(s,'Until '+(p?who(s,p)+'’s':'your')+' next turn, creatures attacking '+(p?'their':'your')+' opponents get +2/+2 and trample.');return false;}
   if(e.t==='b37Niv'){const n=b37ColorPairs(s.players[p]);log(s,source.name+': X is '+n+' (color pairs).');
    apply(s,p,source,[{t:'damage',n,slot:0},{t:'targetDoes',effect:{t:'draw',n},slot:1},{t:'gain',n},...rest],allTargets);return true;}
@@ -20050,7 +20071,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const x=s.players[p];
   switch(cond.kind){
    case 'b13HostAttacking':return !!source?.attachedTo&&s.attackers.includes(source.attachedTo);// (bot 13) The Masamune
-   case 'b27Unspent':return (x.pool||[]).length>=cond.n;// (bot 27) Ozai
+   case 'b27Unspent':return (x.pool||[]).length>=cond.n;
+   case 'b37Loyalty':{const sub=cond.sub||String(source?.type_line||'').split('—')[1]?.trim().split(' ')[0];return !!sub&&x.field.filter(c=>subtype(c,sub)).reduce((n,c)=>n+(c.counters?.loyalty||0),0)>=cond.n;}// (bot 37)// (bot 27) Ozai
    case 'untappedGear':return x.field.some(g=>g.attachedTo===source?.id&&!g.tapped&&support(g).baitPole);
    case 'attachedIs':{const h=source?.attachedTo&&onField(s,source.attachedTo);const ok=!!h&&(cond.subs?cond.subs.some(t=>subtype(h,t)):cond.sub?subtype(h,cond.sub):cond.color?colorsOf(h).includes(cond.color):isCreature(h))&&(!cond.basic||/\bBasic\b/.test(h.type_line||''));return cond.not?!!h&&!ok:ok;}
    case 'logical': return cond.op==='and'?meetsCondition(s,p,source,cond.left,cast)&&meetsCondition(s,p,source,cond.right,cast):

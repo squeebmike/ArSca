@@ -138,4 +138,28 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.cast(s2,0,sp2.id,t2.id);
  assert(tok.every(c=>!s2.players[0].field.includes(c)),'three permanents sacrificed');
 }
+// Jace, Reality Sculptor: −3 shrinks creatures attacking you; 0 needs 25 loyalty among your Jaces.
+{
+ const jace=walker('Jace, Reality Sculptor','{3}{U}{U}','Jace',5,"+1: Empower Jace X, where X is the number of Islands you control.\n−3: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5/-0 until end of turn.\n0: Exile all but the bottom card of each opponent's library. Activate only if there are twenty-five or more loyalty counters among Jaces you control.");
+ allAuto(jace);
+ const s=table();const j=put(s,0,jace,'field',{counters:{loyalty:5}});
+ assert.throws(()=>E.activate(s,0,j.id,ab(j,/^0:/)));
+ E.activate(s,0,j.id,ab(j,/^−3/));run(s);
+ const ogre=put(s,1,creature('Ogre','{2}',6,6));
+ s.active=1;s.phase='attack';s.priority=1;
+ E.attack(s,1,[ogre.id]);
+ assert.equal(E.pw(ogre),1);
+ const s2=table();const j2=put(s2,0,jace,'field',{counters:{loyalty:25}});const n=s2.players[1].library.length;
+ E.activate(s2,0,j2.id,ab(j2,/^0:/));run(s2);
+ assert.equal(s2.players[1].library.length,1);assert(n>1);
+}
+// Bullseye, Death Dealer: sacrifice an artifact or (declining that) discard a nonland card; the cost splits into two abilities.
+{
+ const bull=creature('Bullseye, Death Dealer','{2}{B/R}',2,2,"When Bullseye enters, you may sacrifice an artifact or discard a nonland card. When you do, Bullseye deals 2 damage to any target.\n{3}, {T}, Sacrifice an artifact or discard a nonland card: Bullseye deals 2 damage to any target.",'Legendary Creature — Human Assassin Villain');
+ allAuto(bull);
+ const abs=E.support(bull).abilities.map(a=>a.text);
+ assert(abs.some(t=>/Sacrifice an artifact: /.test(t))&&abs.some(t=>/Discard a nonland card: /.test(t)));
+ const etb=E.support(bull).etb[0];
+ assert.equal(etb.t,'offer');assert.equal(etb.verb,'sacrifice');assert.equal(etb.decline[0].verb,'discard');
+}
 console.log('deck lab bot 37 ok');
