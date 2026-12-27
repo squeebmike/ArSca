@@ -7447,6 +7447,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^((?:Void — )?Whenever CARDNAME attacks, .*?)defending player loses half their life, rounded up\.$/m,'$1each opponent loses half their life, rounded up.');
   // (bot 37) Bullseye: "COST, Sacrifice an artifact or discard a nonland card: X" is two abilities, one per cost.
   text=text.replace(/^(.*?)Sacrifice an artifact or discard a nonland card: (.+)$/m,'$1Sacrifice an artifact: $2\n$1Discard a nonland card: $2');
+  // (bot 37) Fire Lord Zuko: two triggers in one sentence.
+  text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
   text=text.replace(/^Decayed(?: \([^)]*\))?$/m,"CARDNAME can't block.\nWhenever CARDNAME attacks, sacrifice it at end of combat.");
   // (bot 37) The Theorist, Jace Beleren −2. Approximation: with more than one opponent, it returns one permanent.
@@ -11191,6 +11193,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Oko, Lorwyn Liege −6. The type is chosen automatically: the most common creature type among your creatures (battlefield, then hand).
   {const m=/^Choose a creature type\. You get an emblem with "Creatures you control of the chosen type get \+(\d+)\/\+(\d+) and have ([a-z]+) and ([a-z]+)\."$/.exec(text);
    if(m&&kwList(m[3])&&kwList(m[4]))return {target:null,effects:[{t:'b37TribeEmblem',p:Number(m[1]),q:Number(m[2]),kw:[m[3],m[4]]}]};}
+  // Quintorius Kand −6. Approximation: "any number" is every card in your graveyard.
+  if(/^Exile any number of target cards from your graveyard\. Add \{R\} for each card exiled this way\. You may play those cards this turn\.$/.test(text))
+   return {target:null,effects:[{t:'b37Quint'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11205,6 +11210,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function b37PermLine(line,hook,out){let m;
+  // Holo-Engineer.
+  if(/^If one or more tokens would be created under your control, that many 3\/3 colorless Illusion artifact creature tokens are created instead\.$/.test(line))return hook({on:'b37Illusion'});
+  // Fire Lord Zuko: a permanent you control returns from exile (it had left the battlefield for exile).
+  if(m=/^Whenever a permanent you control enters from exile, (.+)$/.exec(line)){const r=effects(m[1][0].toUpperCase()+m[1].slice(1));if(r&&!r.target)return hook({on:'b37ExileEnter',r:{...r,text:line}});}
   // Samut, the Driving Force.
   if(/^Other creatures you control get \+X\/\+0, where X is your speed\.$/.test(line))return hook({on:'b37SpeedLord'});
   if(/^Noncreature spells you cast cost \{X\} less to cast, where X is your speed\.$/.test(line)){out.reduce={kind:'noncreature',n:1,count:{measure:'b37Speed'}};return true;}
@@ -11275,6 +11284,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const type=Object.entries(count).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0]?.[0];if(!type)return false;
    (x.emblems||=[]).push({b31Tribe:type,b31P:e.p,b31Q:e.q,b37TribeKw:e.kw,text:type+'s you control get +'+e.p+'/+'+e.q+' and have '+e.kw.join(' and ')});
    log(s,(p?who(s,p)+' chooses ':'You choose ')+type+' and get'+(p?'s':'')+' an emblem.');return false;}
+  if(e.t==='b37Quint'){const x=s.players[p],cards=removeFromGraveyard(s,x,[...x.graveyard]);
+   for(const c of cards){c.mayPlay=s.turn;x.exile.push(c);}log(s,(p?who(s,p)+' exiles ':'You exile ')+cards.length+' cards; '+(p?'they':'you')+' may play them this turn.');
+   if(cards.length){apply(s,p,source,[{t:'addMana',units:cards.map(()=>['R'])},...rest],allTargets);return true;}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){let heads=0;for(let k=0;k<e.n;k++)if(shuffleRandom(s)<.5)heads++;
@@ -14758,7 +14770,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   Powerstone:'{T}: Add {C}. This mana can’t be spent to cast a nonartifact spell.',
   Gold:'Sacrifice this artifact: Add one mana of any color.',
   Heartwood:'{T}: Add {R} or {G}.',Mutagen:'{1}, {T}, Sacrifice this artifact: Put a +1/+1 counter on target creature. Activate only as a sorcery.'};
- function makeArtifactToken(s,p,kind){if(s.players?.[p]&&hooksOf(s.players[p],'artifactTokenDragon').length)return visitorDragon(s,p);return {id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,token:true,name:kind,type_line:'Token Artifact — '+kind,mana_cost:'',oracle_text:ARTIFACT_TOKENS[kind],...(kind==='Heartwood'?{token_color:'red green'}:{}),tapped:false,sick:false,damage:0,boost:0};}
+ function makeArtifactToken(s,p,kind){if(s.players?.[p]&&hooksOf(s.players[p],'artifactTokenDragon').length)return visitorDragon(s,p);if(s.players?.[p]&&hooksOf(s.players[p],'b37Illusion').length)return makeToken(s,p,{name:'Illusion',p:3,q:3,kw:[],color:'colorless',extraType:'artifact'});// (bot 37) Holo-Engineer
+ return {id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,token:true,name:kind,type_line:'Token Artifact — '+kind,mana_cost:'',oracle_text:ARTIFACT_TOKENS[kind],...(kind==='Heartwood'?{token_color:'red green'}:{}),tapped:false,sick:false,damage:0,boost:0};}
  // Bargain: sacrifice an artifact, enchantment or token (tokens first, then the cheapest).
  function bargainChoices(s,p){return s.players[p].field.filter(f=>f.token||/\b(Artifact|Enchantment)\b/.test(String(f.type_line||'').split(' // ')[0])).sort((a,b)=>(b.token?1:0)-(a.token?1:0)||(a.cmc||0)-(b.cmc||0));}
  function casualtyOf(s,p,c){
@@ -14914,7 +14927,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function tokenMult(field,creature){let n=1;for(const f of field){const d=support(f).tokenDouble;if(d===true)n*=2;else if(d==='creature3'&&creature)n*=3;}return n;}
  // (bot 12) Draconic Visitor: an artifact token is created as a 5/5 red Dragon with flying instead.
  function visitorDragon(s,p){return {...tokenCard({name:'Dragon',p:5,q:5,kw:['flying'],color:'red'}),id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,tapped:false,sick:true,damage:0,boost:0};}
- function makeToken(s,p,e){if(/\bArtifact\b/.test(e.baseType||'')&&s.players?.[p]&&hooksOf(s.players[p],'artifactTokenDragon').length)return visitorDragon(s,p);return {...tokenCard(e),id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,tapped:!!e.tapped,sick:!e.baseType,damage:0,boost:0};}
+ function makeToken(s,p,e){if(s.players?.[p]&&hooksOf(s.players[p],'b37Illusion').length)e={name:'Illusion',p:3,q:3,kw:[],color:'colorless',extraType:'artifact',...(e.tapped?{tapped:true}:{}),...(e.attacking?{attacking:true}:{})};// (bot 37) Holo-Engineer
+  if(/\bArtifact\b/.test(e.baseType||'')&&s.players?.[p]&&hooksOf(s.players[p],'artifactTokenDragon').length)return visitorDragon(s,p);return {...tokenCard(e),id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,tapped:!!e.tapped,sick:!e.baseType,damage:0,boost:0};}
  // What a resolving spell or "enters" ability does.
  const shielded=x=>x.shieldThrough!=null&&(x.turnsTaken||0)<=x.shieldThrough,lifeLocked=x=>x.lifeLockThrough!=null&&(x.turnsTaken||0)<=x.lifeLockThrough;
  function gainLife(s,p,n){return withCause(s,{kind:'gain',p},()=>gainLifeBody(s,p,n));}
@@ -20495,6 +20509,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(isLand(c)&&c.tapped&&s.players[p].field.some(f=>support(f).landsUntapped))c.tapped=false;
   if(c.token&&!c.quinaFrog)quinaFrogs(s,p,c);// (bot 12) Quina
   if(c.token)b30Clue(s,p,c);// (bot 30) Case of the Pilfered Proof
+  if(c.b33Exiled)for(const {f,h} of hooksOf(s.players[p],'b37ExileEnter'))queueRulesTrigger(s,p,f,h.r);// (bot 37) Fire Lord Zuko
   b33Entered(s,p,c);// (bot 33) Extraordinary Journey
   return r;
  }

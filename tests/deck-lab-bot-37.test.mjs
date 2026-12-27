@@ -308,4 +308,29 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.activate(s,0,o.id,0);run(s);E.check(s);
  assert.equal(E.pw(e1),5);assert(E.has(e2,'hexproof'));assert(E.has(e1,'vigilance'));assert.equal(E.pw(hu),1);
 }
+// Holo-Engineer: tokens you create are 3/3 colorless Illusion artifact creatures instead.
+{
+ const he=creature('Holo-Engineer','{3}{U}',2,3,'When this creature enters, create a 3/3 colorless Illusion artifact creature token.\nIf one or more tokens would be created under your control, that many 3/3 colorless Illusion artifact creature tokens are created instead.','Creature — Human Artificer');
+ allAuto(he);
+ const s=table();put(s,0,he);const sp=put(s,0,{name:'Treasures',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Create two Treasure tokens.'},'hand');
+ E.cast(s,0,sp.id);run(s);
+ const ill=s.players[0].field.filter(c=>/^Illusion/.test(c.name));assert.equal(ill.length,2);assert(ill.every(c=>E.isCreature(c)&&E.pw(c)===3));
+}
+// Fire Lord Zuko: a creature that returns from exile puts a +1/+1 counter on each creature you control.
+{
+ const zk=creature('Fire Lord Zuko','{R}{W}{B}',2,4,"Firebending X, where X is Fire Lord Zuko's power.\nWhenever you cast a spell from exile and whenever a permanent you control enters from exile, put a +1/+1 counter on each creature you control.",'Legendary Creature — Human Noble Ally');
+ allAuto(zk);
+ const s=table();const z=put(s,0,zk);const bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ const blink=put(s,0,{name:'Blink',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Exile target creature you control, then return that card to the battlefield under its owner\'s control.'},'hand');
+ E.cast(s,0,blink.id,bear.id);run(s);
+ assert.equal(z.counters?.['+1/+1'],1);
+}
+// Quintorius Kand −6: graveyard cards are exiled, add {R} each, playable this turn.
+{
+ const qk=walker('Quintorius Kand','{3}{R}{W}','Quintorius',6,"Whenever you cast a spell from exile, Quintorius Kand deals 2 damage to each opponent and you gain 2 life.\n+1: Create a 3/2 red and white Spirit creature token.\n−3: Discover 4.\n−6: Exile any number of target cards from your graveyard. Add {R} for each card exiled this way. You may play those cards this turn.");
+ allAuto(qk);
+ const s=table();const q=put(s,0,qk,'field',{counters:{loyalty:7}});put(s,0,creature('G1','{1}',1,1),'graveyard');put(s,0,creature('G2','{1}',1,1),'graveyard');
+ E.activate(s,0,q.id,ab(q,/^−6/));run(s);
+ assert.equal(s.players[0].graveyard.length,0);assert.equal(s.players[0].pool.length,2);assert(s.players[0].exile.filter(c=>c.mayPlay===s.turn).length===2);
+}
 console.log('deck lab bot 37 ok');
