@@ -9,7 +9,7 @@ export function createDeckLabServerEngine(){
  const HANDLED_EXTRA=['dredge','champion'];
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
- const HANDLED=new Set([...KEYWORDS,...HANDLED_EXTRA,'decayed','double','flare star','job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','amplify','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','halflingcycling','wizardcycling','slivercycling','elfcycling','goblincycling','dragoncycling','zombiecycling','vampirecycling','dinosaurcycling','spiritcycling','landcycling','typecycling','afterlife','skulk']);
+ const HANDLED=new Set([...KEYWORDS,...HANDLED_EXTRA,'decayed','two-headed coin','double','flare star','job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','amplify','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','halflingcycling','wizardcycling','slivercycling','elfcycling','goblincycling','dragoncycling','zombiecycling','vampirecycling','dinosaurcycling','spiritcycling','landcycling','typecycling','afterlife','skulk']);
  for(const k of ['super nova'])HANDLED.add(k);// (bot 8) ability words
  const COST='((?:\\{(?:\\d+|[WUBRGC]|[WUBRG]/[WUBRG])\\})+)';
  const ANY_COLOR=['W','U','B','R','G'],COLOR_OF={white:'W',blue:'U',black:'B',red:'R',green:'G'};
@@ -7447,6 +7447,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^((?:Void — )?Whenever CARDNAME attacks, .*?)defending player loses half their life, rounded up\.$/m,'$1each opponent loses half their life, rounded up.');
   // (bot 37) Bullseye: "COST, Sacrifice an artifact or discard a nonland card: X" is two abilities, one per cost.
   text=text.replace(/^(.*?)Sacrifice an artifact or discard a nonland card: (.+)$/m,'$1Sacrifice an artifact: $2\n$1Discard a nonland card: $2');
+  // (bot 37) Kang the Conqueror: each power-up ability is already once only, so the extra-turn limit is left out.
+  text=text.replace(/ Take an extra turn after this one\. During that turn, power-up abilities can't be activated\./,' Take an extra turn after this one.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11209,14 +11211,19 @@ export function createDeckLabServerEngine(){
    return {target:null,effects:[{t:'b37KeepEach'}]};
   return null;
  }
- function b37PermLine(line,hook,out){let m;
+ // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
+function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
+function b37PermLine(line,hook,out){let m;
+  // Bringer of the Last Gift.
+  if(/^When CARDNAME enters, if you cast it, each player sacrifices all other creatures they control\. Then each player returns all creature cards from their graveyard that weren't put there this way to the battlefield\.$/.test(line))return hook({on:'b37CastEtb',r:{text:line,target:null,effects:[{t:'b37LastGift'}]}});
+  if(/^Two-Headed Coin — The first time you flip one or more coins each turn, those coins come up heads and you win those flips\.$/.test(line))return hook({on:'b37TwoHeaded'});
   // Holo-Engineer.
   if(/^If one or more tokens would be created under your control, that many 3\/3 colorless Illusion artifact creature tokens are created instead\.$/.test(line))return hook({on:'b37Illusion'});
   // Fire Lord Zuko: a permanent you control returns from exile (it had left the battlefield for exile).
   if(m=/^Whenever a permanent you control enters from exile, (.+)$/.exec(line)){const r=effects(m[1][0].toUpperCase()+m[1].slice(1));if(r&&!r.target)return hook({on:'b37ExileEnter',r:{...r,text:line}});}
   // Samut, the Driving Force.
   if(/^Other creatures you control get \+X\/\+0, where X is your speed\.$/.test(line))return hook({on:'b37SpeedLord'});
-  if(/^Noncreature spells you cast cost \{X\} less to cast, where X is your speed\.$/.test(line)){out.reduce={kind:'noncreature',n:1,count:{measure:'b37Speed'}};return true;}
+  if(/^Noncreature spells you cast cost \{X\} less to cast, where X is your speed\.$/.test(line))return hook({on:'b37Reduce',reduce:{kind:'noncreature',n:1,count:{measure:'b37Speed'}}});
   // Anim Pakal, Thousandth Moon.
   if(m=/^Whenever you attack with one or more non-([A-Z][a-z]+) creatures, put a \+1\/\+1 counter on CARDNAME, then create X 1\/1 colorless \1 artifact creature tokens that are tapped and attacking, where X is the number of \+1\/\+1 counters on CARDNAME\.$/.exec(line))
    return hook({on:'attack',b37NonSub:m[1],r:{target:null,text:line,effects:[{t:'counters',n:1,self:true},{t:'tokens',n:COUNT,countSpec:{measure:'source-counter',key:'+1/+1'},p:1,q:1,kw:[],name:m[1],extraType:'artifact',color:'colorless',tapped:true,attacking:true}]}});
@@ -11287,9 +11294,14 @@ export function createDeckLabServerEngine(){
   if(e.t==='b37Quint'){const x=s.players[p],cards=removeFromGraveyard(s,x,[...x.graveyard]);
    for(const c of cards){c.mayPlay=s.turn;x.exile.push(c);}log(s,(p?who(s,p)+' exiles ':'You exile ')+cards.length+' cards; '+(p?'they':'you')+' may play them this turn.');
    if(cards.length){apply(s,p,source,[{t:'addMana',units:cards.map(()=>['R'])},...rest],allTargets);return true;}return false;}
+  if(e.t==='b37LastGift'){const gone=new Set();
+   s.players.forEach((y,j)=>{if(y.eliminated)return;const ids=y.field.filter(c=>c!==source&&isCreature(c)).map(c=>c.id);ids.forEach(id=>gone.add(id));if(ids.length)sacrificeGroup(s,j,ids);});
+   s.players.forEach((y,j)=>{if(y.eliminated)return;const cards=removeFromGraveyard(s,y,y.graveyard.filter(c=>/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])&&!gone.has(c.id)));
+    for(const c of cards){if(c.owner==null)c.owner=j;c.tapped=false;c.sick=true;y.field.push(c);log(s,c.name+' returns to the battlefield.');}if(cards.length)enterGroup(s,j,cards);});
+   return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
-  if(e.t==='b37SkipFlips'){let heads=0;for(let k=0;k<e.n;k++)if(shuffleRandom(s)<.5)heads++;
+  if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
    log(s,'Five coins: '+heads+' heads.');if(heads){apply(s,p,source,[{t:'extraTurn',n:heads},...rest],allTargets);return true;}return false;}
   if(e.t==='b37Bind'){const c=onField(s,[].concat(target||allTargets||[])[0]);if(!c)return false;
    const base=isCreature(c);c.b37LoseUntil={p,turn:s.turn,base,...(base&&c.permBase?{prev:c.permBase}:{})};c.abilitiesLost=true;
@@ -11305,7 +11317,7 @@ export function createDeckLabServerEngine(){
   if(e.t==='b37Garruk'){(s.b37Garruk||=[]).push({p,turn:s.turn});log(s,'Until '+(p?who(s,p)+'’s':'your')+' next turn, creatures attacking '+(p?'their':'your')+' opponents get +2/+2 and trample.');return false;}
   if(e.t==='b37Niv'){const n=b37ColorPairs(s.players[p]);log(s,source.name+': X is '+n+' (color pairs).');
    apply(s,p,source,[{t:'damage',n,slot:0},{t:'targetDoes',effect:{t:'draw',n},slot:1},{t:'gain',n},...rest],allTargets);return true;}
-  if(e.t==='b37Flip'){const won=shuffleRandom(s)<.5;log(s,source.name+': '+(p?who(s,p)+' flips':'you flip')+' a coin and '+(won?'win':'lose')+'s the flip.'.replace('wins','win').replace('loses','lose'));
+  if(e.t==='b37Flip'){const won=b37TwoHeaded(s,p)||shuffleRandom(s)<.5;log(s,source.name+': '+(p?who(s,p)+' flips':'you flip')+' a coin and '+(won?'win':'lose')+'s the flip.'.replace('wins','win').replace('loses','lose'));
    if(won){apply(s,p,source,[...e.win,...rest],allTargets);return true;}return false;}
   if(e.t==='b37KeepEach'){
    // Each opponent keeps its best permanent (highest mana value) of each type; one permanent can cover several types.
@@ -13437,7 +13449,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    n+=rule.affinity?countOf(s,x,rule.affinity,c):rule.n;
   for(const {f,h} of hooksOf(x,'affinityGrant'))if(castMatches(h.kind,c,kicked))n+=countOf(s,x,h.count,f);
   for(const [seat,y] of s.players.entries())for(const f of y.field){
-   const r=support(f).reduce;
+   const r=support(f).reduce||(support(f).hooks||[]).find(h=>h.on==='b37Reduce')?.reduce;// b37Reduce: Samut
    if(!r||y!==x&&!r.all||r.otherOwner&&(c.ownerSeat??c.owner??p)===p||
     r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.first&&(r.kind==='creature'?x.creatureCastTurn===s.turn:x.isCastTurn===s.turn&&x.isCasts>0)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
     r.when&&(s.active===seat)!==(r.when==='your turn'))continue;
@@ -20553,6 +20565,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    ...(c.isChosen?[c.chosenType]:[])]});
  startEngines(s,p,c);
  const lifecycle=support(c),wasCast=cast&&!origin?.spellCopy,entryRule=lifecycle.entryCounterRule;
+ if(wasCast)for(const {f,h} of hooksOf(s.players[p],'b37CastEtb'))if(f===c)queueRulesTrigger(s,p,c,h.r);// (bot 37) Bringer of the Last Gift
  if(entryRule&&(entryRule.hand?wasCast&&origin?.fromHand:entryRule.castOnly?wasCast:meetsCondition(s,p,c,entryRule.cond,cast)))
   addCounters(s,c,entryRule.counters);
  if(lifecycle.entryPaidCounters&&wasCast&&origin?.manaSpent>0)addCounters(s,c,{'+1/+1':origin.manaSpent});

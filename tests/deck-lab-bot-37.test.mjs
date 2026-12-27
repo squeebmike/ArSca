@@ -282,6 +282,8 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  allAuto(sm);
  const s=table();const me=put(s,0,sm);const bear=put(s,0,creature('Bear','{1}{G}',2,2));s.players[0].speed=3;E.check(s);
  assert.equal(E.pw(bear),5);assert.equal(E.pw(me),4);
+ const zap=put(s,0,{name:'Zap',type_line:'Sorcery',mana_cost:'{3}{R}',cmc:4,oracle_text:'Zap deals 1 damage to any target.'},'hand');put(s,0,mountain);
+ E.cast(s,0,zap.id,'player1');run(s);assert.equal(s.players[1].life,19,'speed 3 cuts {3}');
 }
 // Howlsquad Heavy: the Goblin token made at the beginning of combat attacks this combat if able.
 {
@@ -332,5 +334,31 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const s=table();const q=put(s,0,qk,'field',{counters:{loyalty:7}});put(s,0,creature('G1','{1}',1,1),'graveyard');put(s,0,creature('G2','{1}',1,1),'graveyard');
  E.activate(s,0,q.id,ab(q,/^−6/));run(s);
  assert.equal(s.players[0].graveyard.length,0);assert.equal(s.players[0].pool.length,2);assert(s.players[0].exile.filter(c=>c.mayPlay===s.turn).length===2);
+}
+// Edgar, King of Figaro: the first coin flip each turn comes up heads.
+{
+ const ed=creature('Edgar, King of Figaro','{4}{U}{R}',4,6,'When Edgar enters, draw a card for each artifact you control.\nTwo-Headed Coin — The first time you flip one or more coins each turn, those coins come up heads and you win those flips.','Legendary Creature — Human Artificer Noble');
+ allAuto(ed);
+ const gold={name:'The Gold Saucer',type_line:'Legendary Land — Town',mana_cost:'',oracle_text:'{T}: Add {C}.\n{2}, {T}: Flip a coin. If you win the flip, create a Treasure token.'};
+ for(let k=0;k<6;k++){const s=table();s.shuffleSeed=k*977+1;put(s,0,forest);put(s,0,forest);put(s,0,ed);const g=put(s,0,gold);
+  E.activate(s,0,g.id,ab(g,/Flip a coin/));run(s);assert.equal(s.players[0].field.filter(c=>/Treasure/.test(c.name)).length,1,'heads on seed '+k);}
+}
+// Kang the Conqueror: power-up gives a +1/+1 counter and an extra turn.
+{
+ const kg=creature('Kang the Conqueror','{1}{U}{U}{U}',4,4,"Flying\nPower-up — {5}{U}{U}{U}: Put a +1/+1 counter on Kang. Take an extra turn after this one. During that turn, power-up abilities can't be activated. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",'Legendary Creature — Human Villain');
+ allAuto(kg);
+ const s=table();const isl=land('Island','Island');for(let j=0;j<8;j++)put(s,0,isl);const k=put(s,0,kg);
+ E.activate(s,0,k.id,ab(k,/Power-up/));run(s);
+ assert.equal(k.counters?.['+1/+1'],1);assert((s.players[0].extraTurns||0)>=1||s.extraTurns?.length>=1,'extra turn queued');
+}
+// Bringer of the Last Gift: everything else dies, then the old graveyard creatures come back.
+{
+ const br=creature('Bringer of the Last Gift','{0}',6,6,"Flying\nWhen this creature enters, if you cast it, each player sacrifices all other creatures they control. Then each player returns all creature cards from their graveyard that weren't put there this way to the battlefield.",'Creature — Vampire Demon');
+ allAuto(br);
+ const s=table();const a=put(s,0,creature('Mine','{1}',1,1));const b=put(s,1,creature('Theirs','{1}',1,1));put(s,0,creature('Old Mine','{3}',3,3),'graveyard');put(s,1,creature('Old Theirs','{3}',3,3),'graveyard');
+ const c=put(s,0,br,'hand');E.cast(s,0,c.id);run(s);
+ assert.deepEqual(s.players[0].field.map(x=>x.name).sort(),['Bringer of the Last Gift','Old Mine']);
+ assert.deepEqual(s.players[1].field.map(x=>x.name),['Old Theirs']);
+ assert(s.players[0].graveyard.some(x=>x.id===a.id)&&s.players[1].graveyard.some(x=>x.id===b.id));
 }
 console.log('deck lab bot 37 ok');
