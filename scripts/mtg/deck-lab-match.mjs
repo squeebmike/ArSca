@@ -11290,6 +11290,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Sentinel of Lost Lore. Approximation: the exiled Adventure card is picked (highest mana value), not targeted.
   if(/^[Rr]eturn target card you own in exile that has an Adventure to your hand\.$/.test(text))return {target:null,effects:[{t:'b37Sentinel',own:true}]};
   if(/^[Pp]ut target card you don['’]t own in exile that has an Adventure on the bottom of its owner['’]s library\.$/.test(text))return {target:null,effects:[{t:'b37Sentinel',own:false}]};
+  // Maralen, Fae Ascendant: the exile half (the free cast is granted with it).
+  if(/^[Ee]xile the top two cards of target opponent['’]s library\.$/.test(text))return {target:'opponent',effects:[{t:'b37Maralen'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11306,6 +11308,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Maralen, Fae Ascendant: the free cast from among its exiled cards (granted when they are exiled).
+  if(/^Once each turn, you may cast a spell with mana value less than or equal to the number of Elves and Faeries you control from among cards exiled with CARDNAME this turn without paying its mana cost\.$/.test(line))return hook({on:'b37MaralenCast'});
   // Ms. Marvel, Kamala Khan.
   if(/^Embiggen Fist — Whenever you cast a spell that targets a creature you control, draw a card\. Until end of turn, CARDNAME gains "CARDNAME['’]s base power is equal to the number of cards in your hand\."$/.test(line))
    return hook({on:'b37TargetOwnFx',r:{text:line,target:null,effects:[{t:'draw',n:1},{t:'b37HandBase'}]}});
@@ -11524,6 +11528,10 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37Sentinel'){let best=null,zone=null;for(const [i,y] of s.players.entries())for(const c of y.exile){const owner=c.owner??i;if((owner===p)!==e.own||c.layout!=='adventure')continue;if(!best||(Number(c.cmc)||0)>(Number(best.cmc)||0)){best=c;zone=y;}}
    if(!best)return false;zone.exile.splice(zone.exile.indexOf(best),1);delete best.exilePermission;const owner=s.players[best.owner??p];
    if(e.own){owner.hand.push(best);log(s,best.name+' returns to hand.');}else{owner.library.push(best);log(s,best.name+' goes to the bottom of its owner’s library.');}return false;}
+  if(e.t==='b37Maralen'){const q=typeof target==='string'&&target.startsWith('player')?Number(target.slice(6)):-1,y=s.players[q];if(!y||q===p)return false;
+   const top=y.library.splice(0,2);y.exile.push(...top);if(top.length)log(s,who(s,q)+' exiles '+top.map(c=>c.name).join(', ')+'.');
+   const free=(support(source).hooks||[]).some(h=>h.on==='b37MaralenCast');
+   if(free)for(const c of top)if(!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true,group:'maralen-'+source.id+'-'+s.turn,b37Elf:true},source);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -13833,7 +13841,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const endStep=e.duration==='nextEndStep',beforeOwnEnd=s.active===p&&!['end','discard','cleanup-priority'].includes(s.phase);
   card.exilePermission={seat:p,duration:e.duration||'turn',turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+(endStep&&beforeOwnEnd?0:1),
-   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.finality?{finality:true}:{}),...(e.flash?{flash:true}:{}),
+   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.b37Elf?{b37Elf:true}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.finality?{finality:true}:{}),...(e.flash?{flash:true}:{}),
    ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{})};
  }
  function endControlledPermissions(s,source){
@@ -13844,7 +13852,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function impulsePlayable(s,c,p=null){
   const rule=c.exilePermission;
-  if(rule&&(p===null||rule.seat===p)&&!(rule.yourTurn&&s.active!==rule.seat)&&!(rule.needSubtype&&!s.players[rule.seat].field.some(f=>subtype(f,rule.needSubtype)))){// Flameshape (2026-12-24): needSubtype
+  if(rule&&(p===null||rule.seat===p)&&!(rule.yourTurn&&s.active!==rule.seat)&&!(rule.b37Elf&&Number(c.cmc||0)>s.players[rule.seat].field.filter(f=>subtype(f,'Elf')||subtype(f,'Faerie')).length)&&// (bot 37) Maralen
+   !(rule.needSubtype&&!s.players[rule.seat].field.some(f=>subtype(f,rule.needSubtype)))){// Flameshape (2026-12-24): needSubtype
    const turns=s.players[rule.seat].turnsTaken||0;
    if(rule.duration==='indefinite'||rule.duration==='turn'&&rule.turn===s.turn||
     rule.duration==='controlled'&&s.players[rule.seat].field.some(source=>source.id===rule.source&&source.entrySerial===rule.sourceEntry)||

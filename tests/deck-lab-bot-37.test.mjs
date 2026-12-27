@@ -731,4 +731,15 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const c=put(s,0,sl,'hand');E.cast(s,0,c.id);run(s);if(s.pending?.kind==='target')E.targetDone(s,0,'player1');run(s);
  assert(s.players[0].hand.some(k=>k.id==='a0'));assert.equal(s.players[1].library.at(-1).id,'a1');assert.equal(s.players[1].graveyard.length,0);
 }
+// Maralen, Fae Ascendant: Elf/Faerie arrivals exile two; one spell with MV <= Elves+Faeries may be cast free each turn.
+{
+ const ml=creature('Maralen, Fae Ascendant','{0}',4,3,"Flying\nWhenever Maralen or another Elf or Faerie you control enters, exile the top two cards of target opponent's library.\nOnce each turn, you may cast a spell with mana value less than or equal to the number of Elves and Faeries you control from among cards exiled with Maralen this turn without paying its mana cost.",'Legendary Creature — Elf Faerie Noble');
+ allAuto(ml);
+ const s=table();const y=s.players[1];
+ y.library.unshift(...[{name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'},{name:'Tome',type_line:'Sorcery',mana_cost:'{1}{U}',cmc:2,oracle_text:'Draw two cards.'},creature('Giant','{5}',5,5),{name:'Sip',type_line:'Instant',mana_cost:'{B}',cmc:1,oracle_text:'You gain 1 life.'}].map((c,i)=>({...E.clone(c),id:'ml'+i,owner:1})));
+ const m=put(s,0,ml,'hand');E.cast(s,0,m.id);run(s);if(s.pending?.kind==='target')E.targetDone(s,0,'player1');run(s);
+ const tome=y.exile.find(c=>c.name==='Tome'),opt=y.exile.find(c=>c.name==='Opt');
+ assert.throws(()=>E.cast(s,0,tome.id,null,null,{alt:'freeCast'}),'Tome is MV 2 with one Elf');
+ E.cast(s,0,opt.id,null,null,{alt:'freeCast'});run(s);assert(!tome.exilePermission,'once each turn');
+}
 console.log('deck lab bot 37 ok');
