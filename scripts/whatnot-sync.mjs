@@ -386,6 +386,28 @@ export function whatnotOrderTitleMatch(title, candidates = []) {
   return best && !tie ? best : null;
 }
 
+// GIVEAWAY QUEUE (store, 2026-12-26: "I might not type the whole thing in!"): books picked on the dashboard before a
+// show. A giveaway order's line is matched against only these few, so a short title works -- one shared word or
+// number picks the book; with one book queued, that's it. Two books tied -> no match (the dashboard asks which).
+const GIVEAWAY_FILLER = new Set(['giveaway', 'giveaways', 'givy', 'givey', 'givie', 'give', 'away', 'free', 'freebie', 'comic', 'comics', 'book', 'books', 'card', 'cards', 'gift', 'prize', 'win', 'winner', 'for', 'you']);
+export function giveawayQueueMatch(title, queue = []) {
+  const q = (queue || []).filter(x => x && isUuid(x.id));
+  if (!q.length) return null;
+  if (q.length === 1) return q[0];
+  const T = new Set(linkTokens(title).filter(t => !GIVEAWAY_FILLER.has(t)));
+  let best = null, bestScore = 0, tie = false;
+  for (const c of q) {
+    const I = new Set(linkTokens(c.name).filter(t => !GIVEAWAY_FILLER.has(t)));
+    const plain = t => t.replace(/^#/, '');
+    const Ip = new Set([...I].map(plain));
+    let score = 0;
+    for (const t of T) if (I.has(t) || Ip.has(plain(t))) score += hasDigit(t) ? 2 : 1;
+    if (score > bestScore) { best = c; bestScore = score; tie = false; }
+    else if (score === bestScore && score > 0) tie = true;
+  }
+  return best && !tie ? best : null;
+}
+
 // deps: api, recordSale(body) -> {ok, status, data}, voidOrder(orderId) ->
 // voided count, feeSettings, kvGet, kvPut, storeId; whatnotItems() -> in-stock
 // items set to sell on Whatnot [{id, name, qty}] (optional).
@@ -428,9 +450,21 @@ export async function processWhatnotOrder(order, deps) {
     const salePrice = Math.round((Number(it.unit_price?.amount) || 0) * quantity * 100) / 100;
     const title = String(it.purchased_item?.title || 'Whatnot sale').slice(0, 200);
     const tagged = [it.variant_external_id, it.product_external_id].find(isUuid) || '';
-    const ours = tagged || await byTitle(title);
     // A giveaway still uses up the item: recorded at $0 so its cost counts.
     const giveaway = giveawayOrder || !(salePrice > 0);
+    // A giveaway of a book from the giveaway queue: matched by a short title, then taken off the queue.
+    let queued = null, queue = [];
+    if (giveaway && !tagged && deps.giveawayQueue) {
+      try { queue = (await deps.giveawayQueue()) || []; } catch (_) { queue = []; }
+      queued = giveawayQueueMatch(title, queue);
+    }
+    const ours = tagged || queued?.id || await byTitle(title);
+    // Queued books but none fit (or two did): kept for the dashboard's "Which one?" list, not recorded yet.
+    if (giveaway && !ours && queue.length && deps.noteUnmatchedGiveaway) {
+      await deps.noteUnmatchedGiveaway({ orderId, lineId: String(it.id || ''), title, quantity, soldAt: order.created_at || new Date().toISOString() });
+      recorded.push({ itemId: '', title, giveaway: true, skipped: 'which one?' });
+      continue;
+    }
     // A listing made straight on Whatnot has no inventory item: its cost
     // comes from Settings -> Whatnot (whatnotListingCost).
     const unitCost = ours ? null : whatnotListingCost(title, deps.listingSettings);
@@ -443,6 +477,7 @@ export async function processWhatnotOrder(order, deps) {
     let r = await deps.recordSale(body);
     // Already sold here, or not one of ours any more: the money still counts.
     if (!r.ok && ours && !giveaway && (r.status === 404 || r.status === 409)) r = await deps.recordSale({ ...body, itemId: '' });
+    if (queued && deps.takeFromGiveawayQueue) { try { await deps.takeFromGiveawayQueue(queued.id); } catch (_) {} }
     if (!r.ok && giveaway && (r.status === 404 || r.status === 409)) { recorded.push({ itemId: ours, title, giveaway: true, skipped: 'already gone' }); continue; }
     if (!r.ok) throw new Error('Could not record Whatnot sale ' + orderId + ': ' + (r.data?.error || r.status));
     recorded.push({ itemId: ours, title, salePrice: body.salePrice, quantity, giveaway, duplicate: !!r.data?.duplicate, unlinked: !!r.data?.unlinked, ...(ours && !tagged ? { matchedByTitle: true } : {}) });

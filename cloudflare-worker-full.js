@@ -68,7 +68,7 @@ import { handleFocRequest, syncFocStripeEvent, shippingSettings, priceWatchSugge
 import { handleOrdersBoard, handleOrderMarkShipped } from './scripts/orders-board.mjs';
 import { handleWhatnotWebhook, handleWhatnotStatus, whatnotStoreId } from './scripts/whatnot-api.mjs';
 import { syncWhatnotShowEvents } from './scripts/whatnot-show-events.mjs';
-import { whatnotClient, runWhatnotListingSync, processWhatnotOrder, reconcileWhatnotOrders, refreshWhatnotShow, refreshRecentWhatnotShows, applyWhatnotListingCosts, nextWhatnotShow, currentWhatnotShow, whatnotShowOrders, returnUnsoldToShop, showWrapUp, addItemsToWhatnotShow, listSpotsInShow, orderBoardNotes, syncWhatnotShipments, backToBuyItNow, removeItemsFromWhatnotShows, pullWhatnotEdits, removeDuplicateWhatnotListings, whatnotAllProducts, matchWhatnotListings, linkWhatnotListings, parseCsv, summarizeFinancialReport, whatnotInsights, whatnotErrorText , upcomingWhatnotShows, pickerWhatnotShows, SHOW_ONLY_START, auctionRuleFrom } from './scripts/whatnot-sync.mjs';
+import { whatnotClient, runWhatnotListingSync, processWhatnotOrder, reconcileWhatnotOrders, refreshWhatnotShow, refreshRecentWhatnotShows, applyWhatnotListingCosts, nextWhatnotShow, currentWhatnotShow, whatnotShowOrders, returnUnsoldToShop, showWrapUp, addItemsToWhatnotShow, listSpotsInShow, orderBoardNotes, syncWhatnotShipments, backToBuyItNow, removeItemsFromWhatnotShows, pullWhatnotEdits, removeDuplicateWhatnotListings, whatnotAllProducts, matchWhatnotListings, linkWhatnotListings, parseCsv, summarizeFinancialReport, whatnotInsights, whatnotErrorText , whatnotOrderRef, upcomingWhatnotShows, pickerWhatnotShows, SHOW_ONLY_START, auctionRuleFrom } from './scripts/whatnot-sync.mjs';
 import { handleLiveStudio } from './scripts/live-studio-api.mjs';
 import { ManaLiveStudio } from './scripts/live-studio-room.mjs';
 import { chanceWordIn } from './scripts/live-studio-model.mjs';
@@ -14364,6 +14364,48 @@ async function routeRequest(request, env, ctx) {
         chestGiveaway: (storeId, g) => recordChestGiveaway(env, ctx, storeId, g),
       }, url);
     }
+    // GIVEAWAY QUEUE (scripts/whatnot-sync.mjs giveawayQueueMatch): books picked for tonight's giveaways, and the
+    // giveaways that couldn't be placed ("Which one?"). POST { add: id } | { remove: id } | { resolve: { orderId,
+    // lineId, itemId } } | { dismiss: { orderId, lineId } }.
+    if (url.pathname === '/whatnot/giveaway-queue') {
+      const auth = await requireStoreUser(request, env, storeId, ['owner','admin','manager','employee']);
+      if (auth.error) return auth.error;
+      const qKey = 'whatnot-giveaway-queue:' + storeId, uKey = 'whatnot-giveaway-unmatched:' + storeId;
+      const read = async k => (await env.LBA_KV.get(k, 'json').catch(() => null)) || [];
+      const isId = v => /^[0-9a-f-]{36}$/i.test(String(v || ''));
+      const sameLine = (a, b) => a.orderId === b.orderId && a.lineId === b.lineId;
+      const fresh = q => q.filter(x => Date.now() - Date.parse(x.addedAt || 0) < 86400000);
+      if (request.method === 'GET') return json({ ok: true, queue: fresh(await read(qKey)), unmatched: await read(uKey) });
+      if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405);
+      const body = await request.json().catch(() => ({}));
+      let queue = fresh(await read(qKey)), unmatched = await read(uKey);
+      if (body.add) {
+        if (!isId(body.add)) return json({ ok: false, error: 'No inventory item' }, 400);
+        const { data } = await supabaseAdminFetch(env, `inventory_items?store_id=eq.${encodeURIComponent(storeId)}&id=eq.${encodeURIComponent(body.add)}&select=id,status,data`);
+        const row = (data || [])[0];
+        if (!row) return json({ ok: false, error: 'Item not found' }, 404);
+        if (row.status !== 'in_stock') return json({ ok: false, error: 'That item is not in stock' }, 409);
+        const d = row.data || {}, it = shapeStorefrontItem(row);
+        if (!queue.some(x => x.id === row.id)) queue = [...queue, { id: row.id, name: String(d.name || d.title || it.name || 'Item').slice(0, 200), image: it.image || '', addedAt: new Date().toISOString() }].slice(-40);
+        await env.LBA_KV.put(qKey, JSON.stringify(queue));
+      } else if (body.remove) {
+        queue = queue.filter(x => x.id !== body.remove);
+        await env.LBA_KV.put(qKey, JSON.stringify(queue));
+      } else if (body.resolve) {
+        const g = unmatched.find(x => sameLine(x, body.resolve));
+        if (!g) return json({ ok: false, error: 'That giveaway is already sorted' }, 404);
+        if (!isId(body.resolve.itemId)) return json({ ok: false, error: 'Pick a book' }, 400);
+        const deps = whatnotDeps(env, ctx, storeId);
+        const r = await deps.recordSale({ itemId: body.resolve.itemId, title: g.title, channel: 'Whatnot', salePrice: 0, quantitySold: g.quantity || 1, soldAt: g.soldAt, feeAmount: 0, externalRef: whatnotOrderRef(g.orderId, g.lineId), giveaway: true });
+        if (!r.ok && r.status !== 409) return json({ ok: false, error: r.data?.error || ('Could not record it (HTTP ' + r.status + ')') }, 400);
+        queue = queue.filter(x => x.id !== body.resolve.itemId); unmatched = unmatched.filter(x => !sameLine(x, g));
+        await env.LBA_KV.put(qKey, JSON.stringify(queue)); await env.LBA_KV.put(uKey, JSON.stringify(unmatched));
+      } else if (body.dismiss) {
+        unmatched = unmatched.filter(x => !sameLine(x, body.dismiss));
+        await env.LBA_KV.put(uKey, JSON.stringify(unmatched));
+      } else return json({ ok: false, error: 'Nothing to do' }, 400);
+      return json({ ok: true, queue, unmatched });
+    }
     if (url.pathname === '/whatnot/status' && request.method === 'GET') {
       return await handleWhatnotStatus(request, env, { requireStoreUser, json }, url);
     }
@@ -21575,6 +21617,19 @@ function whatnotDeps(env, ctx, storeId) {
     // made straight on Whatnot is matched to one of these by its title.
     whatnotItems: async () => ((await supabaseAdminFetch(env, `inventory_items?store_id=eq.${encodeURIComponent(storeId)}&status=eq.in_stock&data->>sellOnWhatnot=eq.true&select=id,name:data->>name,qty:data->>qty&limit=5000`)).data || []),
     costsForOrders: orderIds => whatnotOrderCosts(env, storeId, orderIds),
+    // The giveaway queue (books picked on the dashboard before a show) and the giveaways it couldn't place.
+    // A book not given away stays in stock; it drops off the queue a day after it was added, so a later giveaway
+    // can't take it by mistake.
+    giveawayQueue: async () => ((await env.LBA_KV.get('whatnot-giveaway-queue:' + storeId, 'json').catch(() => null)) || []).filter(x => Date.now() - Date.parse(x.addedAt || 0) < 86400000),
+    takeFromGiveawayQueue: async id => {
+      const key = 'whatnot-giveaway-queue:' + storeId, q = (await env.LBA_KV.get(key, 'json').catch(() => null)) || [];
+      await env.LBA_KV.put(key, JSON.stringify(q.filter(x => x.id !== id)));
+    },
+    noteUnmatchedGiveaway: async g => {
+      const key = 'whatnot-giveaway-unmatched:' + storeId, list = (await env.LBA_KV.get(key, 'json').catch(() => null)) || [];
+      if (list.some(x => x.orderId === g.orderId && x.lineId === g.lineId)) return;
+      await env.LBA_KV.put(key, JSON.stringify([...list, g].slice(-50)));
+    },
     // Buyer, show and status of each order seen, for the orders board.
     noteOrders: async orders => {
       const key = 'whatnot-board-orders:' + storeId;
