@@ -162,4 +162,32 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const etb=E.support(bull).etb[0];
  assert.equal(etb.t,'offer');assert.equal(etb.verb,'sacrifice');assert.equal(etb.decline[0].verb,'discard');
 }
+// Chandra, Torch of Defiance: +1 exiles the top card and (land) deals 2 to each opponent; −7 emblem on cast.
+{
+ const torch=walker('Chandra, Torch of Defiance','{2}{R}{R}','Chandra',4,"+1: Exile the top card of your library. You may cast that card. If you don't, Chandra deals 2 damage to each opponent.\n+1: Add {R}{R}.\n−3: Chandra deals 4 damage to target creature.\n−7: You get an emblem with \"Whenever you cast a spell, this emblem deals 5 damage to any target.\"");
+ allAuto(torch);
+ const s=table();const c=put(s,0,torch,'field',{counters:{loyalty:4}});
+ s.players[0].library.unshift(E.clone(mountain));const life=s.players[1].life;
+ E.activate(s,0,c.id,ab(c,/^\+1: Exile/));run(s);
+ assert.equal(s.players[1].life,life-2);
+ const s2=table();const c2=put(s2,0,torch,'field',{counters:{loyalty:9}});
+ E.activate(s2,0,c2.id,ab(c2,/^−7/));run(s2);
+ assert(s2.players[0].emblems.some(e=>e.b37YouCast));
+ const pop=put(s2,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'You gain 1 life.'},'hand');
+ const l2=s2.players[1].life;E.cast(s2,0,pop.id);for(let i=0;i<6&&s2.pending;i++){if(s2.pending.kind==='target'||s2.pending.targets)E.targetDone?.(s2,0,'player1');else break;}
+ for(let i=0;i<8&&(s2.stack.length||s2.pending);i++){try{if(s2.pending)E.targetDone(s2,0,'player1');else both(s2);}catch(_){both(s2);}}
+ assert(s2.log.some(l=>/Emblem/.test(l.text||l)),'the emblem triggers on cast');
+}
+// Chandra, Chill of Compliance: +1 surveil returns a noncreature, nonland card to hand; +1 noncreature-only mana.
+{
+ const chill=walker('Chandra, Chill of Compliance','{1}{U}{U}','Chandra',4,"+1: Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.\n+1: Add {U}. Spend this mana only to cast a noncreature spell.\n−X: Tap target artifact or creature. Put X stun counters on it.\n−6: You get an emblem with \"Whenever you cast a spell, draw a card.\"");
+ allAuto(chill);
+ const s=table();const c=put(s,0,chill,'field',{counters:{loyalty:4}});
+ s.players[0].library.unshift(E.clone({name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Scry 1. Draw a card.'}));
+ E.activate(s,0,c.id,ab(c,/^\+1: Surveil/));run(s);
+ assert(s.players[0].hand.some(h=>h.name==='Opt'));
+ const s2=table();const c2=put(s2,0,chill,'field',{counters:{loyalty:4}});
+ E.activate(s2,0,c2.id,ab(c2,/^\+1: Add/));run(s2);
+ assert(s2.players[0].pool.some(u=>u.restriction==='b13noncreature'));
+}
 console.log('deck lab bot 37 ok');

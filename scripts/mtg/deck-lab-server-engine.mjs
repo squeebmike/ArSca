@@ -1537,6 +1537,11 @@ export function createDeckLabServerEngine(){
   // (bot 37) Chandra, Spark Hunter −7: the emblem deals damage whenever an artifact you control enters.
   if(m=/^you get an emblem with "whenever an artifact you control enters, this emblem deals (\d+) damage to any target\.?"$/i.exec(t))
    return {e:{t:'emblem',rule:{b37ArtifactDmg:Number(m[1]),text:'whenever an artifact you control enters, this emblem deals '+m[1]+' damage to any target'}}};
+  // (bot 37) Chandra, Torch of Defiance / Chill of Compliance: "whenever you cast a spell, X".
+  if(m=/^you get an emblem with "whenever you cast a spell, (.+?)\.?"$/i.exec(t)){
+   const r=effects(m[1].replace(/^this emblem\b/i,'CARDNAME')+'.');
+   if(r&&(!r.target||typeof r.target==='string'))return {e:{t:'emblem',rule:{b37YouCast:{effects:r.effects,target:r.target||null},text:'whenever you cast a spell, '+m[1]}}};
+  }
   if(/^you get an emblem with "instant and sorcery spells you cast have storm\.?"$/i.test(t))
    return {e:{t:'emblem',rule:{storm:true}}};
   if(/^prevent all combat damage that would be dealt this turn$/i.test(t))return {e:{t:'fog'}};
@@ -11144,6 +11149,16 @@ export function createDeckLabServerEngine(){
   {const m=/^[Yy]ou may sacrifice an artifact or discard a nonland card\. When you do, (.+)$/.exec(text);
    if(m){const A=effects('You may sacrifice an artifact. When you do, '+m[1]),B=effects('You may discard a nonland card. When you do, '+m[1]);
     if(A?.effects?.length===1&&A.effects[0].t==='offer'&&B?.effects?.length===1&&!A.target&&!B.target)return {target:null,effects:[{...A.effects[0],decline:[...(A.effects[0].decline||[]),...B.effects]}]};}}
+  // Chandra, Torch of Defiance +1. Approximation: a nonland card its controller can pay for stays castable this
+  // turn (no damage); otherwise it's exiled and Chandra deals 2 damage to each opponent.
+  {const m=/^Exile the top card of your library\. You may cast that card\. If you don['’]t, CARDNAME deals (\d+) damage to each opponent\.$/.exec(text);
+   if(m)return {target:null,effects:[{t:'b37Torch',n:Number(m[1])}]};}
+  // Chandra, Chill of Compliance +1: restricted mana.
+  {const m=/^Add \{([WUBRGC])\}\. Spend this mana only to cast a noncreature spell\.$/.exec(text);
+   if(m)return {target:null,effects:[{t:'addMana',units:[[m[1]]],restriction:'b13noncreature'}]};}
+  // Chandra, Chill of Compliance +1: surveil, then a noncreature, nonland card put into the graveyard returns to hand.
+  if(/^Surveil 1\. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand\.$/.test(text))
+   return {target:null,effects:[{t:'b37SurveilBack'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11201,6 +11216,14 @@ export function createDeckLabServerEngine(){
   if(e.t==='b37IfArtCre'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&permIs(c,['artifact'])&&isCreature(c)){apply(s,p,source,[{t:'counters',n:1},...rest],allTargets);return true;}return false;}
   if(e.t==='b37AllTypes'){const c=onField(s,[].concat(target||allTargets||[])[0]);if(c&&isCreature(c)){(c.grantedKw||=[]).push('changeling');log(s,c.name+' gains all creature types.');}return false;}
+  if(e.t==='b37SurveilBack'){const x=s.players[p],top=x.library[0];if(!top)return false;
+   // Approximation of the surveil choice: a noncreature, nonland card goes to the graveyard (and so to hand); others stay on top.
+   if(!isLand(top)&&!/\bCreature\b/.test(String(top.type_line||''))){x.library.shift();x.hand.push(top);log(s,(p?who(s,p)+' surveils ':'You surveil ')+top.name+' into the graveyard and put it into '+(p?'their':'your')+' hand.');}
+   else log(s,(p?who(s,p)+' surveils 1 and keeps the card on top.':'You surveil 1 and keep the card on top.'));return false;}
+  if(e.t==='b37Torch'){const x=s.players[p],top=x.library[0];if(!top)return false;
+   if(!isLand(top)&&payment(x,costOf(top))){apply(s,p,source,[{t:'borrowTop',scope:'your',n:1,duration:'turn',spellOnly:true},...rest],allTargets);return true;}
+   x.library.shift();(x.exile||=[]).push(top);log(s,source.name+' exiles '+top.name+'.');
+   apply(s,p,source,[{t:'damage',n:e.n,who:'opponents'},...rest],allTargets);return true;}
   if(e.t==='b37ExileAllButBottom'){for(const [q,y] of s.players.entries()){if(q===p)continue;const keep=y.library.slice(-1),gone=y.library.slice(0,-1);
     y.library=keep;for(const c of gone){y.exile=y.exile||[];y.exile.push(c);}log(s,who(s,q)+' exiles all but the bottom card of their library ('+gone.length+').');}return false;}
   if(e.t==='b37Garruk'&&e.shrink){(s.b37Garruk||=[]).push({p,turn:s.turn,shrink:true});log(s,'Until '+(p?who(s,p)+'’s':'your')+' next turn, creatures attacking '+(p?'them':'you')+' or '+(p?'their':'your')+' planeswalkers get -5/-0.');return false;}
@@ -14613,7 +14636,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
 
   taxStep(s,p,s.players.flatMap((y,j)=>j===p||y.eliminated?[]:hooksOf(y,'oppCast').filter(({h})=>castMatches(h.kind,c,kicked)&&!(h.first&&x.nc!==1)).map(o=>({id:o.f.id,owner:j}))));
-  s.players.forEach((y,j)=>{if(y.eliminated)return;for(const {f,h} of hooksOf(y,'anyCast'))if(castMatches(h.kind,c,kicked)){log(s,f.name+' triggers.');apply(s,j,f,h.effects,null);}for(const e of y.emblems||[])if(e.castEffects){log(s,'Emblem triggers.');apply(s,j,{id:'emblem'+j,name:'Emblem',owner:j},e.castEffects,null);}});
+  s.players.forEach((y,j)=>{if(y.eliminated)return;for(const {f,h} of hooksOf(y,'anyCast'))if(castMatches(h.kind,c,kicked)){log(s,f.name+' triggers.');apply(s,j,f,h.effects,null);}for(const e of y.emblems||[])if(e.castEffects){log(s,'Emblem triggers.');apply(s,j,{id:'emblem'+j,name:'Emblem',owner:j},e.castEffects,null);}
+   if(j===p)for(const e of y.emblems||[])if(e.b37YouCast)queueRulesTrigger(s,j,{id:'emblem'+j,name:'Emblem',owner:j},{text:'Emblem: '+e.text+'.',target:e.b37YouCast.target,effects:e.b37YouCast.effects});});// (bot 37)
   if(fromHand&&/(?:Instant|Sorcery)/.test(spellTypes(c))&&cardColors(c).length>1)
    for(const f of x.field)if(support(f).plotHandSpells)
     queueRulesTrigger(s,p,f,{text:'Plot this spell as it resolves.',effects:[{t:'markPlotOnResolve',spell:c.id}]});
