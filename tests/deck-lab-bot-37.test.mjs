@@ -361,4 +361,34 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.deepEqual(s.players[1].field.map(x=>x.name),['Old Theirs']);
  assert(s.players[0].graveyard.some(x=>x.id===a.id)&&s.players[1].graveyard.some(x=>x.id===b.id));
 }
+// Imodane, the Pyrohammer: a one-target spell's damage to a creature also hits each opponent.
+{
+ const im=creature('Imodane, the Pyrohammer','{2}{R}{R}',3,3,'Whenever an instant or sorcery spell you control that targets only a single creature deals damage to that creature, Imodane deals that much damage to each opponent.','Legendary Creature — Human Knight');
+ allAuto(im);
+ const s=table();put(s,0,im);const bear=put(s,1,creature('Bear','{1}{G}',2,2));
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 3 damage to target creature.'},'hand');
+ E.cast(s,0,zap.id,bear.id);run(s);assert.equal(s.players[1].life,17);
+}
+// Taii Wakeen, Perfect Shot: +X noncombat damage this turn, and exact-toughness damage draws a card.
+{
+ const tw=creature('Taii Wakeen, Perfect Shot','{R}{W}',2,3,"Whenever a source you control deals noncombat damage to a creature equal to that creature's toughness, draw a card.\n{X}, {T}: If a source you control would deal noncombat damage to a permanent or player this turn, it deals that much damage plus X instead.",'Legendary Creature — Human Mercenary');
+ allAuto(tw);
+ const s=table();for(let j=0;j<2;j++)put(s,0,mountain);const t=put(s,0,tw);const ox=put(s,1,creature('Ox','{3}',3,4));
+ E.activate(s,0,t.id,ab(t,/plus X/));assert.equal(s.pending?.mode,'activationX');E.lookDone(s,0,['2']);run(s);
+ const hand=s.players[0].hand.length;
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to target creature.'},'hand');
+ E.cast(s,0,zap.id,ox.id);run(s);
+ assert(!s.players[1].field.includes(ox),'4 damage kills the 3/4');assert.equal(s.players[0].hand.length,hand+1,'drew a card');
+}
+// Omenpath Journey: up to five differently named lands are exiled; each end step one comes back tapped.
+{
+ const oj={name:'Omenpath Journey',type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:'When this enchantment enters, search your library for up to five land cards that have different names, exile them, then shuffle.\nAt the beginning of your end step, choose a card at random exiled with this enchantment and put it onto the battlefield tapped.'};
+ allAuto(oj);
+ const s=table();const x=s.players[0];x.library=[...['Gate A','Gate B','Gate C','Gate D'].map(n=>({...E.clone({name:n,type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.'}),id:'L'+n,owner:0})),...x.library];
+ const c=put(s,0,oj,'hand');E.cast(s,0,c.id);run(s);
+ const ex=x.exile.filter(k=>k.b37ExiledBy===c.id);assert.equal(ex.length,5);assert.equal(new Set(ex.map(k=>k.name)).size,5);
+ const back=()=>x.field.filter(k=>ex.some(e=>e.id===k.id));
+ for(let i=0;i<30&&!back().length;i++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ assert.equal(back().length,1,'one land came back');assert(back()[0].tapped);assert.equal(s.turn,1,'at the first end step');
+}
 console.log('deck lab bot 37 ok');

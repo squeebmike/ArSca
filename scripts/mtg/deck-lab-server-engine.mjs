@@ -11198,6 +11198,11 @@ export function createDeckLabServerEngine(){
   // Quintorius Kand −6. Approximation: "any number" is every card in your graveyard.
   if(/^Exile any number of target cards from your graveyard\. Add \{R\} for each card exiled this way\. You may play those cards this turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Quint'}]};
+  // Taii Wakeen, Perfect Shot: noncombat damage from your sources gets +X this turn.
+  if(/^If a source you control would deal noncombat damage to a permanent or player this turn, it deals that much damage plus (?:X|999999) instead\.$/.test(text))return {target:null,effects:[{t:'b37Taii',n:XMARK}]};
+  // Omenpath Journey.
+  if(/^[Ss]earch your library for up to five land cards that have different names, exile them, then shuffle\.$/.test(text))return {target:null,effects:[{t:'b37OmenSearch'}]};
+  if(/^[Cc]hoose a card at random exiled with CARDNAME and put it onto the battlefield tapped\.$/.test(text))return {target:null,effects:[{t:'b37OmenPut'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11214,6 +11219,9 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Taii Wakeen and Imodane: noncombat damage watchers (checked in noteDamage).
+  if(/^Whenever a source you control deals noncombat damage to a creature equal to that creature's toughness, draw a card\.$/.test(line))return hook({on:'b37ToughDraw'});
+  if(/^Whenever an instant or sorcery spell you control that targets only a single creature deals damage to that creature, CARDNAME deals that much damage to each opponent\.$/.test(line))return hook({on:'b37Imodane'});
   // Bringer of the Last Gift.
   if(/^When CARDNAME enters, if you cast it, each player sacrifices all other creatures they control\. Then each player returns all creature cards from their graveyard that weren't put there this way to the battlefield\.$/.test(line))return hook({on:'b37CastEtb',r:{text:line,target:null,effects:[{t:'b37LastGift'}]}});
   if(/^Two-Headed Coin — The first time you flip one or more coins each turn, those coins come up heads and you win those flips\.$/.test(line))return hook({on:'b37TwoHeaded'});
@@ -11299,6 +11307,14 @@ function b37PermLine(line,hook,out){let m;
    s.players.forEach((y,j)=>{if(y.eliminated)return;const cards=removeFromGraveyard(s,y,y.graveyard.filter(c=>/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])&&!gone.has(c.id)));
     for(const c of cards){if(c.owner==null)c.owner=j;c.tapped=false;c.sick=true;y.field.push(c);log(s,c.name+' returns to the battlefield.');}if(cards.length)enterGroup(s,j,cards);});
    return false;}
+  if(e.t==='b37Taii'){const x=s.players[p];if(x.b37Taii?.turn!==s.turn)x.b37Taii={turn:s.turn,n:0};x.b37Taii.n+=Number(e.n)||0;log(s,'Noncombat damage from '+(p?who(s,p)+"'s":'your')+' sources gets +'+(Number(e.n)||0)+' this turn.');return false;}
+  if(e.t==='b37OmenSearch'){const x=s.players[p],names=new Set(),picks=[];
+   // Nonbasic lands first, then basics; one card of each name.
+   for(const c of [...x.library].sort((a,b)=>Number(/\bBasic\b/.test(a.type_line||''))-Number(/\bBasic\b/.test(b.type_line||''))))if(isLand(c)&&!names.has(c.name)&&picks.length<5){names.add(c.name);picks.push(c);}
+   x.library=x.library.filter(c=>!picks.includes(c));for(const c of picks){c.b37ExiledBy=source.id;x.exile.push(c);}
+   x.library=shuffled(x.library,()=>shuffleRandom(s));log(s,(p?who(s,p)+' exiles ':'You exile ')+picks.length+' land'+(picks.length===1?'':'s')+' with '+source.name+' and shuffles.');return false;}
+  if(e.t==='b37OmenPut'){const x=s.players[p],pool=x.exile.filter(c=>c.b37ExiledBy===source.id);if(!pool.length)return false;
+   const c=pool[Math.floor(shuffleRandom(s)*pool.length)];x.exile=x.exile.filter(k=>k!==c);delete c.b37ExiledBy;c.tapped=true;x.field.push(c);log(s,c.name+' enters the battlefield tapped ('+source.name+').');enterGroup(s,p,[c]);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -14007,6 +14023,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // (bot 8) Magmatic Galleon: excess noncombat damage to a creature (damage is noted before it is marked).
   if(!combat&&target.id&&isCreature(target)&&n>damageThreshold(target,source||{})){const ts=s.players.findIndex(x=>x.field.includes(target));
    if(ts>=0)for(const [q,y] of s.players.entries())if(q!==ts&&!y.eliminated)for(const {f,h} of hooksOf(y,'oppExcessNoncombat'))damageTrigger(s,q,f,'excess-noncombat',n,h.r);}
+  // (bot 37) Taii Wakeen: noncombat damage equal to a creature's toughness draws a card. Imodane: a one-target instant or sorcery's damage to a creature is copied to each opponent.
+  if(!combat&&target.id&&isCreature(target)&&source){const live=source.id&&onField(s,source.id),q=live?s.players.findIndex(x=>x.field.includes(live)):controller,y=s.players[q];
+   if(y&&!y.eliminated){if(n===tg(target))for(const {f} of hooksOf(y,'b37ToughDraw'))queueRulesTrigger(s,q,f,{text:f.name+': draw a card.',target:null,effects:[{t:'draw',n:1}]});
+    if(!live&&/\b(?:Instant|Sorcery)\b/.test(source.type_line||'')&&typeof support(source).target==='string')for(const {f} of hooksOf(y,'b37Imodane'))queueRulesTrigger(s,q,f,{text:f.name+' deals '+n+' damage to each opponent.',target:null,effects:[{t:'damage',n,who:'opponents'}]});}}
   if(target.id){
    target.damagedTurn=s.turn;
    const prior=target.receivedDamage?.turn===s.turn?target.receivedDamage.n:0;
@@ -14082,6 +14102,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(s.players.includes(to)&&shielded(to)){log(s,'Damage is prevented (protection from everything).');return 0;}
   const live=source&&onField(s,source.id),dealer=live?s.players.findIndex(x=>x.field.includes(live)):controller;
   const defended=s.players.indexOf(to),recipient=defended>=0?defended:s.players.findIndex(x=>x.field.includes(to));
+  if(!combat&&n>0&&dealer>=0&&s.players[dealer].b37Taii?.turn===s.turn)n+=s.players[dealer].b37Taii.n;// (bot 37) Taii Wakeen
   if(dealer>=0&&recipient>=0&&recipient!==dealer){
    const rules=hooksOf(s.players[dealer],'opponentDamage').filter(({h})=>!combat||!h.noncombat);
    n+=rules.reduce((sum,{f,h})=>sum+(h.counter?f.counters?.[h.counter]||0:h.power?Math.max(0,pw(f)):h.add||0),0);// (bot 12) power: Hawkeye
