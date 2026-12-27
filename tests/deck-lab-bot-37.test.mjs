@@ -232,4 +232,38 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
   E.activate(s,0,r.id,ab(r,/^−7/),'player1');run(s);return s.log.map(l=>l.text||l).find(t=>/Five coins/.test(t));};
  const a=runOnce(),b=runOnce();assert(a&&a===b,'seeded flips repeat');
 }
+// Anim Pakal: attacking with a non-Gnome adds a counter, then that many tapped and attacking Gnomes.
+{
+ const ap=creature('Anim Pakal, Thousandth Moon','{1}{R}{W}',1,2,'Whenever you attack with one or more non-Gnome creatures, put a +1/+1 counter on Anim Pakal, then create X 1/1 colorless Gnome artifact creature tokens that are tapped and attacking, where X is the number of +1/+1 counters on Anim Pakal.','Legendary Creature — Human Soldier');
+ allAuto(ap);
+ const s=table();const a=put(s,0,ap,'field',{counters:{'+1/+1':1}});const bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[bear.id]);run(s);
+ assert.equal(a.counters['+1/+1'],2);
+ assert.equal(s.players[0].field.filter(c=>/^Gnome/.test(c.name)).length,2);
+ assert.equal(s.attackers.length,3);
+}
+// Azure Beastbinder: the target loses its abilities and is 2/2 until your next turn.
+{
+ const az=creature('Azure Beastbinder','{1}{U}',1,3,"Vigilance\nThis creature can't be blocked by creatures with power 2 or greater.\nWhenever this creature attacks, up to one target artifact, creature, or planeswalker an opponent controls loses all abilities until your next turn. If it's a creature, it also has base power and toughness 2/2 until your next turn.",'Creature — Rat Rogue');
+ allAuto(az);
+ const s=table();const a=put(s,0,az);const wurm=put(s,1,creature('Wurm','{6}',6,6,'Trample'));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[a.id]);for(let i=0;i<4&&s.pending;i++)E.targetDone(s,0,wurm.id);run(s);
+ assert.equal(E.pw(wurm),2);assert(!E.has(wurm,'trample'));
+ s.turn+=1;s.active=1;E.check(s);assert.equal(E.pw(wurm),2,'still 2/2 on the opponent turn');
+ s.turn+=1;s.active=0;E.check(s);assert.equal(E.pw(wurm),6);assert(E.has(wurm,'trample'));
+}
+// Vren, the Relentless: opposing creatures that die are exiled; each end step makes that many Rats.
+{
+ const vren=creature('Vren, the Relentless','{2}{U}{B}',3,4,'Ward {2}\nIf a creature an opponent controls would die, exile it instead.\nAt the beginning of each end step, create X 1/1 black Rat creature tokens with "This token gets +1/+1 for each other Rat you control," where X is the number of creatures that were exiled under your opponents\' control this turn.','Legendary Creature — Rat Rogue');
+ allAuto(vren);
+ const s=table();put(s,0,vren);const e1=put(s,1,creature('Elk','{1}',2,2)),e2=put(s,1,creature('Elk','{1}',2,2));
+ const bolt=put(s,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 3 damage to target creature.'},'hand');
+ const bolt2=put(s,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 3 damage to target creature.'},'hand');
+ E.cast(s,0,bolt.id,e1.id);run(s);E.cast(s,0,bolt2.id,e2.id);run(s);
+ assert.equal(s.players[1].exile.filter(c=>c.name==='Elk').length,2);
+ for(let i=0;i<30&&s.phase!=='end';i++){if(s.pending)break;if(s.phase==='attack')E.attack(s,0,[]);else E.pass(s,s.priority);}run(s);
+ assert.equal(s.players[0].field.filter(c=>/^Rat/.test(c.name)).length,2);
+}
 console.log('deck lab bot 37 ok');

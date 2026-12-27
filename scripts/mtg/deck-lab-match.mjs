@@ -11173,6 +11173,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Ral Zarek, Guest Lecturer −7: seeded coin flips; in a two-player game the opponent skipping X turns is X extra turns.
   if(/^Flip five coins\. Target opponent skips their next X turns, where X is the number of coins that came up heads\.$/.test(text))
    return {target:'opponent',effects:[{t:'b37SkipFlips',n:5}]};
+  // Azure Beastbinder.
+  if(/^[Uu]p to one target artifact, creature, or planeswalker an opponent controls loses all abilities until your next turn\. If it['’]s a creature, it also has base power and toughness 2\/2 until your next turn\.$/.test(text))
+   return {target:'?perm-filter:{"owner":"opp","parts":[{"type":"artifact"},{"type":"creature"},{"type":"planeswalker"}]}',effects:[{t:'b37Bind',p:2,q:2}]};
+  // Vren, the Relentless.
+  {const m=/^[Cc]reate X (1\/1 black Rat creature tokens with "This token gets \+1\/\+1 for each other Rat you control,") where X is the number of creatures that were exiled under your opponents['’] control this turn\.$/.exec(text),
+    r=m&&effects('Create a '+m[1].replace(' tokens with',' token with').replace(/,"$/,'."'));
+   if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens')return {target:null,effects:[{...r.effects[0],n:COUNT,countSpec:{measure:'b37OppExiled'}}]};}
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11187,6 +11194,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function b37PermLine(line,hook,out){let m;
+  // Anim Pakal, Thousandth Moon.
+  if(m=/^Whenever you attack with one or more non-([A-Z][a-z]+) creatures, put a \+1\/\+1 counter on CARDNAME, then create X 1\/1 colorless \1 artifact creature tokens that are tapped and attacking, where X is the number of \+1\/\+1 counters on CARDNAME\.$/.exec(line))
+   return hook({on:'attack',b37NonSub:m[1],r:{target:null,text:line,effects:[{t:'counters',n:1,self:true},{t:'tokens',n:COUNT,countSpec:{measure:'source-counter',key:'+1/+1'},p:1,q:1,kw:[],name:m[1],extraType:'artifact',color:'colorless',tapped:true,attacking:true}]}});
   // Ward—Sacrifice N (kind) / Ward—Discard a card at random (Ygra, Emrakul, Valgavoth, Alpharael).
   if(m=/^Ward[—-]Sacrifice (a|an|two|three) (Food|permanents?|nonland permanents?)\.$/.exec(line))
    return hook({on:'b37Ward',sac:{a:1,an:1,two:2,three:3}[m[1]],kind:/^Food/.test(m[2])?'food':/^nonland/.test(m[2])?'nonland':'any'});
@@ -11243,6 +11253,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){let heads=0;for(let k=0;k<e.n;k++)if(shuffleRandom(s)<.5)heads++;
    log(s,'Five coins: '+heads+' heads.');if(heads){apply(s,p,source,[{t:'extraTurn',n:heads},...rest],allTargets);return true;}return false;}
+  if(e.t==='b37Bind'){const c=onField(s,[].concat(target||allTargets||[])[0]);if(!c)return false;
+   const base=isCreature(c);c.b37LoseUntil={p,turn:s.turn,base,...(base&&c.permBase?{prev:c.permBase}:{})};c.abilitiesLost=true;
+   if(base)c.permBase={p:e.p,q:e.q,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};
+   log(s,c.name+' loses all abilities'+(base?' and is 2/2':'')+' until '+(p?who(s,p)+'’s':'your')+' next turn.');return false;}
   if(e.t==='b37Torch'){const x=s.players[p],top=x.library[0];if(!top)return false;
    if(!isLand(top)&&payment(x,costOf(top))){apply(s,p,source,[{t:'borrowTop',scope:'your',n:1,duration:'turn',spellOnly:true},...rest],allTargets);return true;}
    x.library.shift();(x.exile||=[]).push(top);log(s,source.name+' exiles '+top.name+'.');
@@ -11978,8 +11992,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return grave;
  }
  // (bot 13) A creature going to the graveyard is a "dies" cause for trigger doubling (The Masamune).
- function leaveField(s,c,zone,...rest){const r=zone==='graveyard'&&isCreature(c)?withCause(s,{kind:'dies',card:c},()=>b13LeaveFieldBody(s,c,zone,...rest)):b13LeaveFieldBody(s,c,zone,...rest);
-  if(c.graveEntryTurn===s.turn&&s.players.some(x=>x.graveyard.includes(c)))c.fromFieldEntry=c.graveEntry;return r;}// Supper for Spiders (2026-12-25)
+ function leaveField(s,c,zone,...rest){const b37Ctl=s.players.findIndex(x=>x.field.includes(c)),b37Cre=isCreature(c);const r=zone==='graveyard'&&isCreature(c)?withCause(s,{kind:'dies',card:c},()=>b13LeaveFieldBody(s,c,zone,...rest)):b13LeaveFieldBody(s,c,zone,...rest);
+  if(c.graveEntryTurn===s.turn&&s.players.some(x=>x.graveyard.includes(c)))c.fromFieldEntry=c.graveEntry;
+  if(b37Ctl>=0&&b37Cre&&s.players.some(x=>x.exile.includes(c))){if(s.b37Exiled?.turn!==s.turn)s.b37Exiled={turn:s.turn,by:{}};s.b37Exiled.by[b37Ctl]=(s.b37Exiled.by[b37Ctl]||0)+1;}// (bot 37) Vren
+  return r;}// Supper for Spiders (2026-12-25)
  function b13LeaveFieldBody(s,c,zone,keepExiled=false,replacements,graveBatch){
   if(zone==='exile'){s.exiledTurn=s.turn;s.fieldExiled=true;}// (bot 12) fieldExiled: Ketramose
   if(isOn(s,c))(s.lastFieldStats||={})[fieldOccurrence(c.id,c.entrySerial)]={power:pw(c),toughness:tg(c),lifelink:has(c,'lifelink'),counters:{...c.counters}};
@@ -12603,6 +12619,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    return x.graveyard.filter(c=>String(c.name).toLowerCase()===name).length;
   }
   if(sp.measure==='dilemmas')return x.dilemmas?.turn===s.turn?x.dilemmas.n:0;
+  if(sp.measure==='b37OppExiled'){const me=s.players.indexOf(x);return s.b37Exiled?.turn===s.turn?Object.entries(s.b37Exiled.by).reduce((n,[k,v])=>n+(Number(k)!==me?v:0),0):0;}// (bot 37) Vren
   if(sp.measure==='turn-discards')return x.discardedTurn===s.turn?x.discardCount||0:0;
   if(sp.measure==='turn-deaths')return s.diedCount?.turn===s.turn?s.diedCount.n:0;
   if(sp.measure==='turn-own-deaths')return x.creaturesDied?.turn===s.turn?x.creaturesDied.n:0;
@@ -12789,6 +12806,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const host=onField(s,a.attachedTo);if(host)host.abilitiesLost=true;
   }
   for(const c of field)if(c.loseAllTurn===s.turn)c.abilitiesLost=true;// Flourishing Grapple (2026-12-24)
+  for(const c of field)if(c.b37LoseUntil){const u=c.b37LoseUntil;// (bot 37) Azure Beastbinder: until its controller's next turn
+   if(s.turn===u.turn||s.active!==u.p)c.abilitiesLost=true;else{if(u.base){if(u.prev)c.permBase=u.prev;else delete c.permBase;}delete c.b37LoseUntil;}}
   fieldBaseEffects(s);
   for(const a of field)if(a.attachedTo){
    const h=onField(s,a.attachedTo),grants=printedSupport(a).attachmentGrants;
@@ -22183,7 +22202,7 @@ s.thatPlayer=dp;if(s.result)break;
   if(ids.length)for(const f of s.players[p].field)for(const {on,r} of support(f).modalHooks||[])if(on==='declare')trigger(s,p,f,r);
   if(ids.length&&s.players[p].graveyard.length>=7)for(const g of s.players[p].graveyard.slice()){const r=support(g).b7AttackGrave;if(r&&ids.some(id=>(c=>c&&subtype(c,r.subtype))(onField(s,id))))queueRulesTrigger(s,p,g,r);}// (bot 7) Persistent Marshstalker
   if(ids.length)for(const {f,h} of hooksOf(s.players[p],'attack'))
-   if(!h.cond||meetsCondition(s,p,f,h.cond))queueRulesTrigger(s,p,f,h.r);
+   if((!h.cond||meetsCondition(s,p,f,h.cond))&&!(h.b37NonSub&&!ids.some(id=>{const c=onField(s,id);return c&&!subtype(c,h.b37NonSub);})))queueRulesTrigger(s,p,f,h.r);// (bot 37) Anim Pakal: non-Gnome attackers
   for(const [seat,x] of s.players.entries())if(!x.eliminated&&s.attackedPlayers.some(target=>target!==seat))
    for(const {f,h} of hooksOf(x,'opponentsAttacked'))queueRulesTrigger(s,seat,f,h.r);
   if(ids.some(id=>onField(s,id)?.suspected))for(const {f,h} of hooksOf(s.players[p],'suspectAttack'))queueRulesTrigger(s,p,f,h.r);
