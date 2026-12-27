@@ -670,4 +670,13 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert(!x.field.some(c=>c.name==='Thopter'));const dv=x.exile.find(c=>c.name==='Divination');assert(dv&&dv.exilePermission?.freeMana);
  const h=x.hand.length;E.cast(s,0,dv.id,null,null,{alt:'freeCast'});run(s);assert.equal(x.hand.length,h+2);
 }
+// Cloudspire Coordinator: X Pilots for Mounts/Vehicles that entered this turn; Pilots crew as 3.
+{
+ const cc=creature('Cloudspire Coordinator','{1}{R}{W}',3,1,'When this creature enters, scry 2.\n{T}: Create X 1/1 colorless Pilot creature tokens, where X is the number of Mounts and/or Vehicles that entered the battlefield under your control this turn. The tokens have "This token saddles Mounts and crews Vehicles as though its power were 2 greater."','Creature — Human Pilot');
+ allAuto(cc);
+ const s=table();const c=put(s,0,cc);c.sick=false;const x=s.players[0];
+ const cart=put(s,0,{name:'Cart',type_line:'Artifact — Vehicle',mana_cost:'{0}',cmc:0,power:'3',toughness:'3',oracle_text:'Crew 3'},'hand');E.cast(s,0,cart.id);run(s);
+ E.activate(s,0,c.id,E.support(c).abilities.findIndex(a=>/Pilot/.test(a.text)));run(s);
+ const pilots=x.field.filter(k=>/^Pilot/.test(k.name));assert.equal(pilots.length,1);assert.equal(E.support(pilots[0]).crewPower,2);
+}
 console.log('deck lab bot 37 ok');

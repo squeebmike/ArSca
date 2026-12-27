@@ -11266,6 +11266,9 @@ export function createDeckLabServerEngine(){
   // Kylox, Visionary Inventor. Approximation: the sacrificed creatures are your other creature tokens; the free casts last this turn.
   if(/^[Ss]acrifice any number of other creatures, then exile the top X cards of your library, where X is their total power\. You may cast any number of instant and\/or sorcery spells from among the exiled cards without paying their mana costs\.$/.test(text))
    return {target:null,effects:[{t:'b37Kylox'}]};
+  // Cloudspire Coordinator.
+  if(/^[Cc]reate X 1\/1 colorless Pilot creature tokens, where X is the number of Mounts and\/or Vehicles that entered the battlefield under your control this turn\. The tokens have "This token saddles Mounts and crews Vehicles as though its power were 2 greater\."$/.test(text))
+   return {target:null,effects:[{t:'b37Cloudspire'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11475,6 +11478,9 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37Kylox'){const x=s.players[p],fodder=x.field.filter(c=>c.id!==source.id&&c.token&&isCreature(c)&&pw(c)>0),n=fodder.reduce((a,c)=>a+pw(c),0);
    if(fodder.length)sacrificeGroup(s,p,fodder.map(c=>c.id));const top=x.library.splice(0,n);x.exile.push(...top);if(top.length)log(s,'Exiles '+top.map(c=>c.name).join(', ')+'.');
    for(const c of top)if(/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0]))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true},source);return false;}
+  if(e.t==='b37Cloudspire'){const x=s.players[p],n=x.permArrivals?.turn===s.turn?x.permArrivals.types.filter(t=>/\b(?:Mount|Vehicle)\b/.test(t)).length:0;
+   for(let i=0;i<n;i++){const tok=makeToken(s,p,{name:'Pilot',p:1,q:1,kw:[],color:'colorless'});tok.type_line='Token Creature — Pilot';tok.oracle_text=tok.name+' saddles Mounts and crews Vehicles as though its power were 2 greater.';x.field.push(tok);entered(s,p,tok);}
+   if(n)log(s,'Creates '+n+' Pilot token'+(n>1?'s':'')+'.');return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
