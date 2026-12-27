@@ -29,8 +29,10 @@ const physicalCast=id=>state.players[0].hand.find(c=>c.id===id)||(state.players[
  (state.pending?.mode==='castOffer'&&state.pending.zone==='graveyard'&&state.pending.card===id?state.players.flatMap(p=>p.graveyard).find(c=>c.id===id):null)||
  (intent?.grave?Engine.graveCasting(state,0,{id},intent.grave):null)||
  (state.players[0].library[0]?.id===id&&Engine.topPermission(state,0,state.players[0].library[0])?state.players[0].library[0]:null);
+const preparedView=c=>{const pr=Engine.support(c).prepare;return pr?{...c,name:pr.advName,type_line:c.card_faces?.[1]?.type_line||'',mana_cost:pr.advCost,abilityProfile:pr}:null;};
 const myCast=id=>{
- const c=physicalCast(id);
+ const c=intent?.prepared?state.players[0].field.find(c=>c.id===id&&c.prepared):physicalCast(id);
+ if(intent?.prepared)return c&&preparedView(c);
  if(!c)return c;
  if(intent?.alt==='freeCast'&&intent.adventure)return advView(c);
  if(intent?.alt==='freeCast'&&intent.face)return {...c,face:intent.face};
@@ -41,7 +43,7 @@ const myCast=id=>{
  if(intent&&Engine.support(c).xTarget)return {...c,targetX:intent.x};
  return intent?.striveCount!=null?Engine.striveView(c,intent.striveCount):c;
 };
-const castZone=c=>state.players[0].library[0]?.id===c.id?'library':state.players.some(p=>p.exile.some(g=>g.id===c.id))?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
+const castZone=c=>state.players[0].field.some(f=>f.id===c.id)?'field':state.players[0].library[0]?.id===c.id?'library':state.players.some(p=>p.exile.some(g=>g.id===c.id))?'exile':state.players[0].graveyard.some(g=>g.id===c.id)?'graveyard':'hand';
 // A permanent of yours with a non-mana ability you can use right now glows like a playable card (tap it to choose).
 function canUseAbility(c){if(!state||!rulesTable()||state.priority!==0||state.pending||state.result)return false;return (Engine.support(c).abilities||[]).some((a,i)=>(a.zone||'field')==='field'&&!Engine.isManaAbility(a)&&Engine.canActivate(state,0,c,i));}
 function canPlay(c,p=0,zone='hand',opts){
@@ -54,7 +56,7 @@ function canPlay(c,p=0,zone='hand',opts){
  if(zone==='hand'&&p===0&&!c.abilityProfile&&!opts?.alt&&Engine.support(c).adventure&&rulesTable()&&state.priority===0&&!state.result&&!state.pending&&!['opening','attack','block','discard'].includes(state.phase)&&sideOk(advView(c)))return true;
  const extra=Engine.extraChoices(state,p,c,opts);
  if(extra&&extra.length<Engine.extraPickCount(c,opts))return false;
- const permitted=zone==='hand'||zone==='commandZone'&&c.isCommander||zone==='exile'&&(Engine.exileCastable(state,c,p)||opts?.alt==='airbend'&&c.airbent)&&!Engine.isLand(c)||zone==='library'&&Engine.topPermission(state,p,state.players[p].library[0])||
+ const permitted=zone==='field'&&opts?.prepared&&state.players[p].field.some(f=>f.id===c.id&&f.prepared&&Engine.support(f).prepare)||zone==='hand'||zone==='commandZone'&&c.isCommander||zone==='exile'&&(Engine.exileCastable(state,c,p)||opts?.alt==='airbend'&&c.airbent)&&!Engine.isLand(c)||zone==='library'&&Engine.topPermission(state,p,state.players[p].library[0])||
   zone==='graveyard'&&Engine.graveCasting(state,p,c,opts?.grave);
  if(!rulesTable()||p!==0||!permitted||state.priority!==0||state.result||state.pending||['opening','attack','block','discard'].includes(state.phase))return false;
  if(Engine.isLand(c))return state.active===0&&['main1','main2'].includes(state.phase)&&!state.stack.length&&Engine.landPlaysRemaining(state.players[0])>0;
@@ -89,6 +91,7 @@ function chooseTarget(target){
  intent.target=target;if(typeof autoPayOn==='function'&&autoPayOn()&&intent.grave!=='harmonize'&&!Engine.support(c).kicker&&!Engine.support(c).buyback&&Engine.casualtyOf(state,0,c)==null&&!Engine.replicateCost(state,0,c)&&!Engine.support(c).squad&&Engine.conspireChoices(state,0,c).length<2&&!Engine.support(c).x&&Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent))){intent.payment=Engine.payment(Engine.payingPlayer(state,0,c,intent),Engine.costFor(state,0,c,target,intent));confirmCast();return;}render();
 }
 function beginCast(c,target=null,picked=false,opts={}){
+ if(opts.prepared)c=preparedView(c);
  if(opts.fuse)c=Engine.fusedView(c);
  if(opts.faceDown)c=Engine.faceDownView(c);
  if(opts.alt==='prototype')c=Engine.prototypeView(c);
@@ -99,7 +102,7 @@ function beginCast(c,target=null,picked=false,opts={}){
  if(zone==='hand'&&Engine.support(c).adventure&&!c.abilityProfile&&opts.alt!=='freeCast'){const both=sideOk(c);intent={id:c.id,name:c.name,needsSide:true,creatureOk:both,payment:[],target:null};render();return;}
  if(opts.grave==='harmonize')opts={...opts,harmony:Engine.harmonizePlan(state,0,c,target,opts)};
  const prof=Engine.support(c),striveCount=prof.strive?Math.min(1,Engine.striveTargets(state,0,c).length):null;
- intent={striveCount,id:c.id,name:c.name,fuse:opts.fuse,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,behold:opts.behold,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;if(prof.xTarget){intent.needsTarget=!!Engine.targetKind(view);intent.target=null;}intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
+ intent={striveCount,id:c.id,name:c.name,prepared:!!opts.prepared,fuse:opts.fuse,adventure:!!c.abilityProfile?.isAdventure,face:c.face||0,kind:prof.kind,needsMode:!!prof.modes,mode:null,kicked:false,sneak:opts.sneak,alt:opts.alt,behold:opts.behold,faceDown:opts.faceDown,offer:opts.offer,grave:opts.grave,harmony:opts.harmony,needsExtra:!!Engine.extraChoices(state,0,c,opts),extra:null,x:prof.x?Engine.maxX(state,0,c,target,opts):undefined,needsTarget:!!prof.target&&striveCount!==0,byHand:!opts.offer&&!opts.grave&&!opts.sneak&&!opts.alt&&!Engine.simpleCost(c),target,payment:[]};const view=myCast(intent.id)||c;if(prof.xTarget){intent.needsTarget=!!Engine.targetKind(view);intent.target=null;}intent.payment=!intent.byHand&&Engine.payment(Engine.payingPlayer(state,0,view,intent),Engine.costFor(state,0,view,null,intent))||[];
  // AUTO-TAP MANA: a spell with nothing to choose casts on the spot, lands tapped for it.
  if(Engine.casualtyOf(state,0,c)==null&&typeof autoPayOn==='function'&&autoPayOn()&&!intent.byHand&&!intent.needsMode&&!prof.kicker&&!prof.buyback&&!intent.needsExtra&&!prof.strive&&prof.casualty==null&&!Engine.replicateCost(state,0,c)&&!prof.squad&&Engine.conspireChoices(state,0,c).length<2&&!prof.x&&(!intent.needsTarget||target)&&intent.grave!=='harmonize'){confirmCast();return;}
  render();
@@ -111,7 +114,7 @@ function confirmCast(){
  if(intent.needsTarget&&!intent.target){$('dl-feedback').textContent='Choose a highlighted target first.';return;}
  const cost=Engine.costFor(state,0,c,intent.target,intent);
  if(!intent.byHand&&!Engine.payment(Engine.payingPlayer(state,0,c,intent),cost,intent.payment)){$('dl-feedback').textContent='Select untapped lands that pay '+(cost.replace(/\{for:[^}]*\}/,'').replace('{any-type}','')||'{0}')+'.';return;}
- act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,alt:intent.alt,behold:intent.behold,faceDown:!!intent.faceDown,kickSac:intent.kickSac,evidence:intent.evidence,casualty:intent.casualty,replicate:intent.replicate,squad:intent.squad,conspire:intent.conspire,team:intent.team,offer:!!intent.offer,grave:intent.grave,harmony:intent.harmony,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,fuse:!!intent.fuse,adventure:!!intent.adventure,face:intent.face||0}));
+ act(()=>Engine.cast(state,0,c.id,intent.target,intent.payment,{prepared:!!intent.prepared,mode:intent.mode,kicked:intent.kicked,sneak:intent.sneak,alt:intent.alt,behold:intent.behold,faceDown:!!intent.faceDown,kickSac:intent.kickSac,evidence:intent.evidence,casualty:intent.casualty,replicate:intent.replicate,squad:intent.squad,conspire:intent.conspire,team:intent.team,offer:!!intent.offer,grave:intent.grave,harmony:intent.harmony,buyback:!!intent.buyback,extra:intent.extra,x:intent.x,fuse:!!intent.fuse,adventure:!!intent.adventure,face:intent.face||0}));
 }
 // CHOOSE ONE: a button per mode that can be chosen now; then target and payment as usual.
 function chooseMode(c,i){const prof=Engine.support(c);intent.mode=i;intent.needsMode=false;intent.needsTarget=[].concat(i).some(k=>prof.modes[k].target);intent.target=null;
@@ -672,7 +675,8 @@ function cardActions(c,zone,button){
   button('Overload '+prof.overload.cost+' · hits every one you don’t control',()=>act(()=>Engine.cast(state,0,c.id,null,null,{overload:true})),!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase)&&!!Engine.payment(me,Engine.costFor(state,0,v,null)));}
  // PREPARED: cast a copy of the creature's spell.
  if(zone==='field'&&c.prepared&&prof.prepare&&me.field.includes(c)){const pr=prof.prepare,v={id:'prep-view',name:pr.advName,type_line:c.card_faces?.[1]?.type_line||'',mana_cost:pr.advCost,abilityProfile:pr},ok=!state.pending&&state.priority===0&&Engine.canCastNow(state,0,v)&&!['attack','block','discard','opening'].includes(state.phase);
-  if(!pr.target)button('Cast prepared copy · '+v.name+' '+v.mana_cost,()=>act(()=>Engine.cast(state,0,c.id,null,null,{prepared:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,null)));
+  if(pr.x)button('Choose X · Cast prepared '+v.name+' '+v.mana_cost,()=>beginCast(c,null,true,{prepared:true}),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,null,{x:0})));
+  else if(!pr.target)button('Cast prepared copy · '+v.name+' '+v.mana_cost,()=>act(()=>Engine.cast(state,0,c.id,null,null,{prepared:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,null)));
   else for(const t of Engine.targets(state,0,v))button('Cast prepared '+v.name+' '+v.mana_cost+' → '+name(t),()=>act(()=>Engine.cast(state,0,c.id,t,null,{prepared:true})),ok&&!!Engine.payment(me,Engine.costFor(state,0,v,t)));}
  if(zone==='hand'&&prof.cycling)button('Cycle '+prof.cycling+' · discard it, draw a card',()=>act(()=>Engine.cycle(state,0,c.id)),!state.pending&&state.priority===0&&!!Engine.payment(me,prof.cycling));
  if(zone==='field'&&prof.vehicle?.crew!=null&&me.field.includes(c)){const ids=Engine.crewPick(state,0,c)||[],names=ids.map(id=>locate(id)?.c.name).filter(Boolean);

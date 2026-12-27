@@ -59,3 +59,32 @@ const outsider={name:'Outsider',type_line:'Creature — Human',power:'1',toughne
 assert.equal(E.canBlock(spirit,outsider),false);assert.equal(E.canBlock(outsider,spirit),false);assert(E.canBlock(spirit,kin));assert(E.canBlock(kin,spirit));
 console.log('Kuruk: independently validated faces, unknown-rule rejection, waterbend payment, extra turn and lifetime exhaust passed');
 }
+
+{
+const fixtures=[{"name":"Infirmary Healer // Stream of Life","type_line":"Creature — Cat Cleric // Sorcery","mana_cost":"{1}{G} // {X}{G}","cmc":2,"power":"2","toughness":"3","layout":"prepare","color_identity":["G"],"keywords":["Prepared"],"card_faces":[{"name":"Infirmary Healer","mana_cost":"{1}{G}","type_line":"Creature — Cat Cleric","oracle_text":"This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)","power":"2","toughness":"3"},{"name":"Stream of Life","mana_cost":"{X}{G}","type_line":"Sorcery","oracle_text":"Target player gains X life."}],"legalities":{"standard":"legal","commander":"legal"}},{"name":"Jadzi, Steward of Fate // Oracle's Gift","type_line":"Legendary Creature — Human Wizard // Sorcery","mana_cost":"{2}{U} // {X}{X}{U}","cmc":3,"power":"2","toughness":"4","layout":"prepare","color_identity":["U"],"keywords":["Prepared"],"card_faces":[{"name":"Jadzi, Steward of Fate","mana_cost":"{2}{U}","type_line":"Legendary Creature — Human Wizard","oracle_text":"Jadzi enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nWhen Jadzi enters, draw two cards, then discard two cards.","power":"2","toughness":"4"},{"name":"Oracle's Gift","mana_cost":"{X}{X}{U}","type_line":"Sorcery","oracle_text":"Create X 0/0 green and blue Fractal creature tokens, then put X +1/+1 counters on each Fractal you control."}],"legalities":{"standard":"legal","commander":"legal"}}];
+for(const [i,fixture] of fixtures.entries()){
+ const basic=i?{name:'Island',type_line:'Basic Land — Island',oracle_text:''}:land;
+ const state=E.create([Array(60).fill(basic),Array(60).fill(basic)],{mode:'bot',random:()=>.4});E.keep(state,0);
+ for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=0;state.priority=0;
+ const x=state.players[0],source={...E.clone(fixture),id:'prepared-source',owner:0,prepared:true};x.field.push(source);
+ assert.notEqual(E.support(source).kind,'manual');
+ assert.throws(()=>E.cast(state,0,source.id,i?null:'player0',null,{prepared:true,x:2}),/mana|lands|pay/i);assert(source.prepared,'failed payment keeps preparation');assert.equal(x.hand.length,0,'failed copied cast leaves no phantom card');
+ const n=i?5:3;for(let j=0;j<n;j++)x.field.push({...basic,id:'prep-mana'+j,owner:0,tapped:false});
+ const before=x.life;const old={name:'Old Fractal',type_line:'Creature — Fractal',power:'1',toughness:'1',oracle_text:'',id:'old-fractal',owner:0,counters:{}};if(i)x.field.push(old);
+ state.active=1;assert.throws(()=>E.cast(state,0,source.id,i?null:'player0',null,{prepared:true,x:2}),/timing|sorcery|turn|cast/i);assert(source.prepared);state.active=0;
+ E.cast(state,0,source.id,i?null:'player0',null,{prepared:true,x:2});assert.equal(source.prepared,false);assert.equal(state.stack.at(-1).x,2);assert.equal(x.field.filter(c=>c.tapped).length,n,'each printed X is paid');
+ assert.throws(()=>E.cast(state,0,source.id,null,null,{prepared:true,x:0}),/not prepared/);
+ E.pass(state,state.priority);E.pass(state,state.priority);
+ if(i){const fractals=x.field.filter(c=>c.token&&/Fractal/.test(c.type_line));assert.equal(fractals.length,2);assert(fractals.every(c=>E.pw(c)===2&&E.tg(c)===2));assert.equal(E.pw(old),3,'existing Fractals also get X counters');}
+ else assert.equal(x.life,before+2);
+ assert(x.field.includes(source),'prepared creature remains on battlefield');assert(!x.graveyard.some(c=>c.isPrepCopy),'spell copy disappears after resolving');
+}
+console.log('Prepared X: exact single/double-X costs, timing, failed-payment rollback, once-per-preparation, life and Fractal resolution passed');
+}
+
+{
+const fixture={"name":"Jadzi, Steward of Fate // Oracle's Gift","type_line":"Legendary Creature — Human Wizard // Sorcery","mana_cost":"{2}{U} // {X}{X}{U}","cmc":3,"power":"2","toughness":"4","layout":"prepare","color_identity":["U"],"keywords":["Prepared"],"card_faces":[{"name":"Jadzi, Steward of Fate","mana_cost":"{2}{U}","type_line":"Legendary Creature — Human Wizard","oracle_text":"Jadzi enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nWhen Jadzi enters, draw two cards, then discard two cards.","power":"2","toughness":"4"},{"name":"Oracle's Gift","mana_cost":"{X}{X}{U}","type_line":"Sorcery","oracle_text":"Create X 0/0 green and blue Fractal creature tokens, then put X +1/+1 counters on each Fractal you control."}],"legalities":{"standard":"legal","commander":"legal"}},island={name:'Island',type_line:'Basic Land — Island',oracle_text:''};
+const state=E.create([Array(60).fill(island),Array(60).fill(island)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main2';state.active=1;state.priority=1;
+state.players[1].field=[{...E.clone(fixture),id:'bot-jadzi',owner:1,prepared:true},...Array.from({length:5},(_,i)=>({...island,id:'bot-island'+i,owner:1,tapped:false}))];
+E.bot(state);assert.equal(state.stack.at(-1)?.x,2,'opponent chooses affordable X accounting for both X symbols');assert.equal(state.players[1].field[0].prepared,false);assert.equal(state.players[1].field.filter(c=>c.tapped).length,5);
+}
