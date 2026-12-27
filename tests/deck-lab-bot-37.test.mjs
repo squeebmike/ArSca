@@ -700,4 +700,35 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const t=put(s3,0,tm,'hand');E.cast(s3,0,t.id);run(s3);
  assert.deepEqual(w.graveyard.map(c=>c.id),['tm0','tm1','tm3','tm4']);assert.equal(w.hand.length,h+1);
 }
+// Hama, the Bloodbender: the opponent mills 3; you may cast a noncreature, nonland card from among them.
+{
+ const hm=creature('Hama, the Bloodbender','{0}',3,3,'When Hama enters, target opponent mills three cards. Exile up to one noncreature, nonland card from that player\'s graveyard. For as long as you control Hama, you may cast the exiled card during your turn by waterbending {X} rather than paying its mana cost, where X is its mana value. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)','Legendary Creature — Human Warlock');
+ allAuto(hm);
+ const s=table();const y=s.players[1];put(s,0,forest);put(s,0,forest);
+ y.library.unshift(...[creature('Bear','{1}',2,2),{name:'Divination',type_line:'Sorcery',mana_cost:'{1}{U}',cmc:2,oracle_text:'Draw two cards.'},{name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:''}].map((c,i)=>({...E.clone(c),id:'hm'+i,owner:1})));
+ const h=put(s,0,hm,'hand');E.cast(s,0,h.id,'player1');run(s);
+ const dv=y.exile.find(c=>c.name==='Divination');assert(dv&&dv.exilePermission?.seat===0);
+ const n=s.players[0].hand.length;E.cast(s,0,dv.id);run(s);assert.equal(s.players[0].hand.length,n+2);
+}
+// Dr. McCoy: mode 2 returns the chosen creature at the next end step if it dies this turn.
+{
+ const mc=creature('Dr. Leonard "Bones" McCoy','{0}',1,3,"Flash\nWhen Dr. McCoy enters, choose one —\n• Return target non-Doctor permanent card from your graveyard to your hand.\n• Choose up to one other target creature. When it dies this turn, return that card to the battlefield under its owner's control with a +1/+1 counter on it at the beginning of the next end step.",'Legendary Creature — Human Doctor');
+ allAuto(mc);
+ const s=table();const bear=put(s,0,creature('Bear','{1}',2,2));const m=put(s,0,mc,'hand');E.cast(s,0,m.id);run(s);
+ if(s.pending?.kind==='mode'||/mode/i.test(s.pending?.kind||''))E.lookDone(s,0,['1']);
+ if(s.pending?.kind==='target')E.targetDone(s,0,bear.id);run(s);
+ assert.equal(bear.b37McCoy,s.turn);
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,bear.id);run(s);
+ for(let i=0;i<40&&!s.players[0].field.some(c=>c.id===bear.id);i++){if(s.phase==='attack')E.attack(s,s.active,[]);else if(s.phase==='block')E.block(s,1-s.active,{});else E.pass(s,s.priority);}
+ const b=s.players[0].field.find(c=>c.id===bear.id);assert(b,'Bear is back');assert.equal(b.counters['+1/+1'],1);
+}
+// Sentinel of Lost Lore: own Adventure card back to hand, theirs to the bottom, a graveyard exiled.
+{
+ const sl=creature('Sentinel of Lost Lore','{0}',3,3,"When this creature enters, choose one or more —\n• Return target card you own in exile that has an Adventure to your hand.\n• Put target card you don't own in exile that has an Adventure on the bottom of its owner's library.\n• Exile target player's graveyard.",'Creature — Elf Knight');
+ allAuto(sl);
+ const s=table();const adv=(id,o)=>({...E.clone({name:'Adv '+id,layout:'adventure',type_line:'Creature — Elf',mana_cost:'{2}',cmc:2,oracle_text:'',card_faces:[{name:'Adv '+id,type_line:'Creature — Elf',mana_cost:'{2}',oracle_text:''},{name:'Trip '+id,type_line:'Sorcery — Adventure',mana_cost:'{1}',oracle_text:'Draw a card.'}]}),id,owner:o});
+ s.players[0].exile.push(adv('a0',0));s.players[1].exile.push(adv('a1',1));put(s,1,creature('Old','{1}',1,1),'graveyard');
+ const c=put(s,0,sl,'hand');E.cast(s,0,c.id);run(s);if(s.pending?.kind==='target')E.targetDone(s,0,'player1');run(s);
+ assert(s.players[0].hand.some(k=>k.id==='a0'));assert.equal(s.players[1].library.at(-1).id,'a1');assert.equal(s.players[1].graveyard.length,0);
+}
 console.log('deck lab bot 37 ok');

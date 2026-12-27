@@ -7462,6 +7462,9 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^Whenever you cast a spell that targets a creature you control, CARDNAME gains "\{T\}: CARDNAME deals damage equal to (?:CARDNAME['’]s|his|her|its) power to any other target" until end of turn\.$/m,"{T}: CARDNAME deals damage equal to its power to any target. Activate only if you've cast a spell that targeted a creature you control this turn.");
   // (bot 37) Nick Fury: the optional transform of a double-faced card is left out.
   text=text.replace(/ from among them onto the battlefield\. If it['’]s a double-faced card, you may transform it\. /,' from among them onto the battlefield. ');
+  // (bot 37) Sentinel of Lost Lore: "choose one or more" is played as all three modes.
+  text=text.replace(/^When CARDNAME enters, choose one or more —\n• (Return target card you own in exile that has an Adventure to your hand\.)\n• (Put target card you don['’]t own in exile that has an Adventure on the bottom of its owner['’]s library\.)\n• (Exile target player['’]s graveyard\.)$/m,
+   (m0,a,b,c)=>'When CARDNAME enters, '+a[0].toLowerCase()+a.slice(1)+'\nWhen CARDNAME enters, '+b[0].toLowerCase()+b.slice(1)+'\nWhen CARDNAME enters, '+c[0].toLowerCase()+c.slice(1));
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11278,6 +11281,15 @@ export function createDeckLabServerEngine(){
   if(/^[Ee]xile any number of target instant, sorcery, and\/or Tamiyo planeswalker cards from your graveyard\. Copy them\. You may cast any number of the copies\.$/.test(text))return {target:null,effects:[{t:'b37TamiyoIV'}]};
   // Klaw, Sonic Subjugator. Approximation: the player reveals their cheapest cards (lands first); you take the best of those.
   if(/^[Tt]arget player reveals a number of cards from their hand equal to one plus the number of creature cards in your graveyard\. You choose one of them\. That player discards that card\.$/.test(text))return {target:null,effects:[{t:'b37Klaw'}]};
+  // Hama, the Bloodbender. Approximation: waterbending {X} is paid as mana of any type (artifacts and creatures don't help).
+  if(/^[Tt]arget opponent mills three cards\. Exile up to one noncreature, nonland card from that player['’]s graveyard\. For as long as you control CARDNAME, you may cast the exiled card during your turn by waterbending \{X\} rather than paying its mana cost, where X is its mana value\.$/.test(text))
+   return {target:'opponent',effects:[{t:'b37Hama'}]};
+  // Dr. Leonard "Bones" McCoy, second mode.
+  if(/^[Cc]hoose up to one other target creature\. When it dies this turn, return that card to the battlefield under its owner['’]s control with a \+1\/\+1 counter on it at the beginning of the next end step\.$/.test(text))
+   return {target:'creature',effects:[{t:'b37McCoy'}]};
+  // Sentinel of Lost Lore. Approximation: the exiled Adventure card is picked (highest mana value), not targeted.
+  if(/^[Rr]eturn target card you own in exile that has an Adventure to your hand\.$/.test(text))return {target:null,effects:[{t:'b37Sentinel',own:true}]};
+  if(/^[Pp]ut target card you don['’]t own in exile that has an Adventure on the bottom of its owner['’]s library\.$/.test(text))return {target:null,effects:[{t:'b37Sentinel',own:false}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11504,6 +11516,14 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37Klaw'){const q=s.players.findIndex((y,i)=>i!==p&&!y.eliminated),y=s.players[q];if(!y?.hand.length)return false;
    const k=1+s.players[p].graveyard.filter(isCreature).length,shown=[...y.hand].sort((a,b)=>(isLand(b)-isLand(a))||(Number(a.cmc)||0)-(Number(b.cmc)||0)).slice(0,k);
    log(s,who(s,q)+' reveals '+shown.map(c=>c.name).join(', ')+'.');const c=[...shown].sort((a,b)=>(isLand(a)-isLand(b))||(Number(b.cmc)||0)-(Number(a.cmc)||0))[0];doDiscard(s,q,[c.id]);return false;}
+  if(e.t==='b37Hama'){const q=typeof target==='string'&&target.startsWith('player')?Number(target.slice(6)):s.players.findIndex((y,i)=>i!==p),y=s.players[q];if(!y)return false;mill(s,q,3);
+   const c=y.graveyard.filter(k=>!isCreature(k)&&!isLand(k)).sort((a,b)=>(Number(b.cmc)||0)-(Number(a.cmc)||0))[0];
+   if(c){removeFromGraveyard(s,y,[c]);y.exile.push(c);grantExilePlay(s,p,c,{duration:'controlled',yourTurn:true,anyMana:true,spellOnly:true},source);log(s,c.name+' is exiled; '+(p?who(s,p):'you')+' may cast it.');}return false;}
+  if(e.t==='b37McCoy'){const c=typeof target==='string'&&onField(s,target);if(c&&c.id!==source.id){c.b37McCoy=s.turn;log(s,c.name+' will return if it dies this turn.');}return false;}
+  if(e.t==='b37McCoyReturn'){const y=s.players[e.owner],c=y?.graveyard.find(k=>k.id===e.id);if(!c)return false;removeFromGraveyard(s,y,[c]);c.sick=true;c.counters={'+1/+1':1};y.field.push(c);log(s,c.name+' returns to the battlefield with a +1/+1 counter.');enterGroup(s,e.owner,[c]);return false;}
+  if(e.t==='b37Sentinel'){let best=null,zone=null;for(const [i,y] of s.players.entries())for(const c of y.exile){const owner=c.owner??i;if((owner===p)!==e.own||c.layout!=='adventure')continue;if(!best||(Number(c.cmc)||0)>(Number(best.cmc)||0)){best=c;zone=y;}}
+   if(!best)return false;zone.exile.splice(zone.exile.indexOf(best),1);delete best.exilePermission;const owner=s.players[best.owner??p];
+   if(e.own){owner.hand.push(best);log(s,best.name+' returns to hand.');}else{owner.library.push(best);log(s,best.name+' goes to the bottom of its owner’s library.');}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -12391,6 +12411,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      effects:[{...rule,t:'exileDeath',id:c.id,owner,entry:c.graveEntry,reward}]});
    }
   }
+  if(zone==='graveyard'&&!c.token&&c.b37McCoy===s.turn){const owner=c.owner??ctl;(s.blinks||=[]).push({p:owner,turn:s.turn+(['end','cleanup-priority'].includes(s.phase)?1:0),source:{id:c.id,name:c.name},effect:{t:'b37McCoyReturn',id:c.id,owner}});}// (bot 37) Dr. McCoy
   if(zone==='graveyard'&&!c.token&&profile.deathReturn)queueRulesTrigger(s,ctl,c,{text:profile.deathReturn==='bottom'?'Put this card on the bottom of its owner’s library.':profile.deathReturn==='top'?'Put this card on top of its owner’s library.':profile.deathReturn==='shuffle'?'Shuffle this card into its owner’s library.':'Return this card to its owner’s hand.',effects:[{t:'deathReturn',owner:c.owner??ctl,entry:c.entrySerial,to:profile.deathReturn===true?'hand':profile.deathReturn}]});
   if(zone==='graveyard'&&shouldReturn){
    const owner=c.owner??ctl;
