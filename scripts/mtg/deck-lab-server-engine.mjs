@@ -4947,6 +4947,8 @@ export function createDeckLabServerEngine(){
    const target=permanentTarget((unblockSmall[1]||'')+'creature'+(unblockSmall[2]||''));
    return {target:['?'+target],effects:[{t:'setBase',p:Number(unblockSmall[3]),q:Number(unblockSmall[4]),kw:['unblockable'],slot:0}]};
   }
+  const sita=/^Put (\d+) \+1\/\+1 counters on CARDNAME\. Then you may have the base power and toughness of each other creature you control become equal to CARDNAME['’]s power until end of turn\.$/.exec(text);
+  if(sita)return {target:null,effects:[{t:'sitaVarma',n:Number(sita[1])}]};
   const copyStats=/^Choose up to one other target creature you control\. Its base power and toughness become equal to CARDNAME['’]s power and toughness until end of turn\.$/i.exec(text);
   if(copyStats)return {target:['?'+permanentTarget('other creature you control')],effects:[{t:'setBase',copyStats:true,slot:0}]};
   const boostDifference=/^Choose exactly two creatures you control\. You draw X cards and the chosen creatures get \+X\/\+X and gain (.+?) until end of turn, where X is the difference between the chosen creatures['’] powers\.$/i.exec(text);
@@ -18690,6 +18692,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='landsAllBasic'){for(const l of s.players[p].field.filter(isLand))l.allBasicTypes=true;log(s,'Lands '+who(s,p)+' controls gain all basic land types until end of turn.');continue;}
+   if(e.t==='sitaVarma'){
+    const occurrence=source.sourceOccurrence||fieldOccurrence(source.source||source.id,source.entrySerial),candidate=onField(s,source.source||source.id),live=candidate&&fieldOccurrence(candidate.id,candidate.entrySerial)===occurrence?candidate:null;
+    if(live&&e.n>0)putCounters(live,{'+1/+1':e.n});statics(s);
+    const power=live?pw(live):s.lastFieldStats?.[occurrence]?.power;if(power==null)continue;
+    const reward={t:'setBase',all:true,p:power,q:power,excludeOccurrence:occurrence};
+    if(s.mode==='bot'&&p===1){const cards=s.players[p].field.filter(c=>isCreature(c)&&fieldOccurrence(c.id,c.entrySerial)!==occurrence);if(cards.reduce((n,c)=>n+2*power-baseStat(c,'p','power')-baseStat(c,'q','toughness'),0)>0)apply(s,p,source,[reward],null);continue;}
+    apply(s,p,source,[{t:'payOffer',cost:'',life:0,label:'Set other creatures’ base power and toughness to '+power+'/'+power,reward:{effects:[reward]}},...list.slice(i+1)],allTargets);return;
+   }
    if(e.t==='setBase'){
     const live=e.copyStats&&onField(s,source.id);
     const same=live&&(!source.sourceOccurrence||source.sourceOccurrence===fieldOccurrence(live.id,live.entrySerial));
@@ -18698,7 +18708,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      e.powerCount?{p:countOf(s,s.players[p],e.powerCount,source),q:null}:e.lands&&s.players[p].field.filter(isLand).length>=e.lands.n?e.lands:e;
     if(!stats)continue;
     if(e.onlyHigher&&e.self){const me=onField(s,source.id);if(!me||stats.p<=baseStat(me,'p','power'))continue;}
-    const cards=e.all?s.players[p].field.filter(isCreature):[e.self?onField(s,source.id):t].filter(Boolean);
+    const cards=e.all?s.players[p].field.filter(c=>isCreature(c)&&(!e.excludeOccurrence||fieldOccurrence(c.id,c.entrySerial)!==e.excludeOccurrence)):[e.self?onField(s,source.id):t].filter(Boolean);
     const stamp=s.continuousSerial=(s.continuousSerial||0)+1;
     for(const card of cards){if(e.perm){card.permBase={p:stats.p,q:stats.q,stamp};continue;}card.turnBase={p:stats.p,q:stats.q,stamp};if(e.kw?.length)(card.tempKw||=[]).push(...e.kw);}
     continue;
@@ -23144,7 +23154,7 @@ s.thatPlayer=dp;if(s.result)break;
     const vehicleCounter=support(source).vehicleCounter;
     const animate=animation&&(!animation.temporary||s.phase==='main1'&&!isCreature(source));
     const awaken=vehicleCounter&&!isCreature(source)&&a.effects.some(e=>e.counters?.[vehicleCounter.key]>0);
-    const exhaust=a.exhaust&&!a.x&&!isManaAbility(a);
+    const exhaust=a.exhaust&&(!a.x||t==='sitaVarma')&&!isManaAbility(a);
     const revealTarget=t==='revealOptionalFaceUp'&&p.field.find(c=>c.faceDown&&/\bCreature\b/.test(c.hiddenFace?.card_faces?.[0]?.type_line||c.hiddenFace?.type_line||'')&&!has(c,'cant-turn-up'));
     const roomTarget=t==='toggleRoomDoor'&&p.field.find(c=>support(c).room&&(c.roomDoors||0)!==3&&!has(c,'shroud'));
     if(!(revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;

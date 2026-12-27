@@ -114,3 +114,30 @@ const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',ran
 const source={...{"name":"Hauntwoods Shrieker","type_line":"Creature — Beast Mutant","mana_cost":"{1}{G}{G}","cmc":3,"power":"3","toughness":"3","oracle_text":"Whenever this creature attacks, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\n{1}{G}: Reveal target face-down permanent. If it's a creature card, you may turn it face up.","layout":"normal","color_identity":["G"],"keywords":["Manifest","Manifest dread"],"legalities":{"standard":"legal","commander":"legal"}},id:'bot-shrieker',owner:1},hidden={...E.faceDownView({name:'Bot Giant',type_line:'Creature — Giant',mana_cost:'{9}',power:'6',toughness:'6',oracle_text:''},'manifest'),id:'bot-hidden',owner:1};state.players[1].field=[source,hidden,...Array.from({length:2},(_,i)=>({...land,id:'bot-reveal-mana'+i,owner:1,tapped:false}))];
 E.bot(state);assert.equal(state.stack.at(-1)?.target,hidden.id,'opponent selects its own eligible face-down creature');E.pass(state,state.priority);E.pass(state,state.priority);assert.equal(hidden.name,'Bot Giant');assert(!hidden.faceDown);assert(!state.pending);
 }
+
+{
+const sita={"name":"Sita Varma, Masked Racer","type_line":"Legendary Creature — Human Rogue","mana_cost":"{G}{U}","cmc":2,"power":"2","toughness":"3","oracle_text":"Exhaust — {X}{G}{G}{U}: Put X +1/+1 counters on Sita Varma. Then you may have the base power and toughness of each other creature you control become equal to Sita Varma's power until end of turn. (Activate each exhaust ability only once.)","layout":"normal","color_identity":["G","U"],"keywords":["Exhaust"],"legalities":{"standard":"legal","commander":"legal"}},island={name:'Island',type_line:'Basic Land — Island',oracle_text:''};
+for(const scenario of ['accept','decline','source-removed','zero']){
+ const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=state.priority=0;
+ const x=state.players[0],source={...E.clone(sita),id:'sita',owner:0,entrySerial:101,counters:{}},other={name:'Companion',type_line:'Creature — Bear',power:'1',toughness:'1',oracle_text:'',id:'companion',owner:0,entrySerial:102,counters:{'+1/+1':1}};x.field.push(source,other);
+ const idx=E.support(source).abilities.findIndex(a=>a.exhaust);assert(idx>=0);assert.equal(E.canActivate(state,0,source,idx),false);
+ for(let i=0;i<5;i++)x.field.push({...land,id:'sita-forest'+i,owner:0,tapped:false});x.field.push({...island,id:'sita-island',owner:0,tapped:false});
+ E.activate(state,0,source.id,idx);assert.equal(state.pending.mode,'activationX');E.lookDone(state,0,[scenario==='zero'?'0':'2']);assert.equal(x.field.filter(c=>c.tapped).length,scenario==='zero'?3:5);assert.equal(E.canActivate(state,0,source,idx),false,'exhaust is consumed on activation');
+ if(scenario==='source-removed'){E.pass(state,state.priority);const removal={name:'Removal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.',id:'sita-removal',owner:1};state.players[1].hand.push(removal);E.cast(state,1,removal.id,source.id);E.pass(state,state.priority);E.pass(state,state.priority);assert(!x.field.includes(source));}
+ E.pass(state,state.priority);E.pass(state,state.priority);assert.equal(state.pending.mode,'payOffer');
+ const expected=scenario==='source-removed'||scenario==='zero'?2:4;
+ assert(state.pending.payLabel.includes(expected+'/'+expected));
+ E.lookDone(state,0,scenario==='decline'?[]:['pay']);
+ assert.equal(E.pw(other),scenario==='decline'?2:expected+1,'base-setting keeps the recipient’s own counters');assert.equal(E.tg(other),scenario==='decline'?2:expected+1);
+ if(scenario!=='source-removed'){assert.equal(E.pw(source),expected,'source excluded from team base effect');assert.equal(source.counters['+1/+1']||0,scenario==='zero'?0:2);}
+ state.phase='main2';const turn=state.turn;for(let i=0;i<30&&state.turn===turn&&!state.result;i++)E.pass(state,state.priority);assert.notEqual(state.turn,turn);assert.equal(E.pw(other),2,'team base setting expires at cleanup');
+ if(x.field.includes(source)){for(const c of x.field)c.tapped=false;state.priority=0;assert.equal(E.canActivate(state,0,source,idx),false,'new turn does not reset exhaust');}
+}
+console.log('Sita Varma: X selection, colored payment, optional base setting, counters, last-known source power, cleanup and lifetime exhaust passed');
+}
+
+{
+const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main2';state.active=state.priority=1;
+const source={...{"name":"Sita Varma, Masked Racer","type_line":"Legendary Creature — Human Rogue","mana_cost":"{G}{U}","cmc":2,"power":"2","toughness":"3","oracle_text":"Exhaust — {X}{G}{G}{U}: Put X +1/+1 counters on Sita Varma. Then you may have the base power and toughness of each other creature you control become equal to Sita Varma's power until end of turn. (Activate each exhaust ability only once.)","layout":"normal","color_identity":["G","U"],"keywords":["Exhaust"],"legalities":{"standard":"legal","commander":"legal"}},id:'bot-sita',owner:1,entrySerial:111,counters:{}},other={name:'Ally',type_line:'Creature — Bear',power:'1',toughness:'1',oracle_text:'',id:'bot-sita-other',owner:1};state.players[1].field=[source,other,...Array.from({length:5},(_,i)=>({...land,id:'bot-sita-forest'+i,owner:1,tapped:false})),{name:'Island',type_line:'Basic Land — Island',oracle_text:'',id:'bot-sita-island',owner:1,tapped:false}];
+E.bot(state);assert.equal(state.stack.at(-1)?.card.source,source.id);E.pass(state,state.priority);E.pass(state,state.priority);assert.equal(source.counters['+1/+1'],3);assert.equal(E.pw(other),5);assert(!state.pending);
+}
