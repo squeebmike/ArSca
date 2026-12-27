@@ -114,4 +114,28 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const s=table();const z=put(s,0,creature('Zombie','{1}{B}',2,2,'Decayed','Creature — Zombie'));
  assert(!E.canBlock(z,z));
 }
+// Alpharael, Stonechosen: Ward—Discard a card at random (seeded); Void attack trigger.
+{
+ const al=creature('Alpharael, Stonechosen','{3}{B}{B}',3,3,'Ward—Discard a card at random.\nVoid — Whenever Alpharael attacks, if a nonland permanent left the battlefield this turn or a spell was warped this turn, defending player loses half their life, rounded up.','Legendary Creature — Human Cleric');
+ allAuto(al);
+ const pop={name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 1 damage to any target.'};
+ const s=table();const t=put(s,1,al);const sp=put(s,0,pop,'hand');put(s,0,pop,'hand');put(s,0,pop,'hand');
+ E.cast(s,0,sp.id,t.id);
+ assert.equal(s.players[0].hand.length,1,'the spell left the hand and one card was discarded at random');
+ assert.equal(s.players[0].graveyard.length,1);
+ // No other card in hand: can't pay the ward.
+ const s2=table();const t2=put(s2,1,al);const only=put(s2,0,pop,'hand');
+ assert.throws(()=>E.cast(s2,0,only.id,t2.id),/Ward/);
+}
+// Valgavoth-style Ward—Sacrifice three nonland permanents: not enough to sacrifice means no target.
+{
+ const big=creature('Big','{1}',9,9,'Ward—Sacrifice three nonland permanents.','Creature — Demon');
+ const s=table();const t=put(s,1,big);put(s,0,creature('One','{1}',1,1));
+ const spell=put(s,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 1 damage to any target.'},'hand');
+ assert.throws(()=>E.cast(s,0,spell.id,t.id),/Ward/);
+ const s2=table();const t2=put(s2,1,big);const tok=[1,2,3].map(i=>put(s2,0,creature('T'+i,'{1}',1,1)));
+ const sp2=put(s2,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 1 damage to any target.'},'hand');
+ E.cast(s2,0,sp2.id,t2.id);
+ assert(tok.every(c=>!s2.players[0].field.includes(c)),'three permanents sacrificed');
+}
 console.log('deck lab bot 37 ok');

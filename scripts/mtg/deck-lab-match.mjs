@@ -7435,6 +7435,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Obsessive Pursuit: "If X is three or more, that creature gains lifelink until end of turn." (2026-12-23)
   text=text.replace(/(where X is the number of permanents you['’]ve sacrificed this turn)\. If X is (two|three|four) or more, that creature gains ([a-z]+) until end of turn\./g,'$1. If you\'ve sacrificed $2 or more permanents this turn, it gains $3 until end of turn.');
   // Spider-Punk: "Spells and abilities can't be countered." (abilities are rarely countered here) (2026-12-23)
+  // (bot 37) Alpharael: "defending player" is the one opponent in a two-player game.
+  text=text.replace(/^((?:Void — )?Whenever CARDNAME attacks, .*?)defending player loses half their life, rounded up\.$/m,'$1each opponent loses half their life, rounded up.');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
   text=text.replace(/^Decayed(?: \([^)]*\))?$/m,"CARDNAME can't block.\nWhenever CARDNAME attacks, sacrifice it at end of combat.");
   // (bot 37) The Theorist, Jace Beleren −2. Approximation: with more than one opponent, it returns one permanent.
@@ -11140,6 +11142,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function b37PermLine(line,hook,out){let m;
+  // Ward—Sacrifice N (kind) / Ward—Discard a card at random (Ygra, Emrakul, Valgavoth, Alpharael).
+  if(m=/^Ward[—-]Sacrifice (a|an|two|three) (Food|permanents?|nonland permanents?)\.$/.exec(line))
+   return hook({on:'b37Ward',sac:{a:1,an:1,two:2,three:3}[m[1]],kind:/^Food/.test(m[2])?'food':/^nonland/.test(m[2])?'nonland':'any'});
+  if(/^Ward[—-]Discard a card at random\.$/.test(line))return hook({on:'b37Ward',discard:1});
   // Tomik, Orzhov Lawmage.
   if(/^Planeswalkers you control have ["“]No more than one creature can attack CARDNAME each combat\.["”]$/.test(line))return hook({on:'b37OneAttacker'});
   // Speedball, New Warrior. "You may choose new targets for that spell" is a may; the bot keeps the targets.
@@ -11156,6 +11162,22 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const list=ids.filter(id=>(s.defOf?.[id]??(1-p))!==g.p).map(id=>onField(s,id)).filter(c=>c&&isCreature(c));
    if(list.length){log(s,'Garruk: attacking creatures get +2/+2 and trample.');for(const c of list)boostCard(s,g.p,c,{p:2,q:2,kw:['trample']});}}
   if(s.b37Garruk)s.b37Garruk=s.b37Garruk.filter(g=>s.turn===g.turn||s.active!==g.p);
+ }
+ // Ward costs other than mana or life: the caster pays them as the spell is cast. A caster who can't pay can't choose
+ // that target (approximation of "counter it unless that player pays").
+ function b37WardRules(c){return (support(c).hooks||[]).filter(h=>h.on==='b37Ward');}
+ function b37WardFits(c,kind){return kind==='food'?subtype(c,'Food'):kind==='nonland'?!isLand(c):true;}
+ function b37WardCheck(s,p,x,ids,spell){let sac={food:0,nonland:0,any:0},dis=0;
+  for(const id of ids){const wt=onField(s,id);if(!wt||x.field.includes(wt))continue;for(const h of b37WardRules(wt)){if(h.sac)sac[h.kind]+=h.sac;if(h.discard)dis+=h.discard;}}
+  for(const k of ['food','nonland','any'])if(sac[k]&&x.field.filter(c=>b37WardFits(c,k)).length<sac[k])throw Error('Ward: you can’t sacrifice enough permanents.');
+  if(dis&&x.hand.filter(h=>h!==spell).length<dis)throw Error('Ward: you have no card to discard.');}
+ function b37WardPay(s,p,x,wt,spell){
+  for(const h of b37WardRules(wt)){
+   if(h.sac){const pick=x.field.filter(c=>b37WardFits(c,h.kind)).sort((a,b)=>(b.token?1:0)-(a.token?1:0)||(isLand(a)?1:0)-(isLand(b)?1:0)||(a.cmc||0)-(b.cmc||0)).slice(0,h.sac);
+    log(s,'Ward: '+(p?'opponent sacrifices ':'you sacrifice ')+pick.map(c=>c.name).join(', ')+'.');sacrificeGroup(s,p,pick.map(c=>c.id));}
+   const hand=x.hand.filter(h=>h!==spell);if(h.discard&&hand.length){const card=hand[Math.floor(shuffleRandom(s)*hand.length)];
+    log(s,'Ward: '+(p?'opponent discards ':'you discard ')+card.name+' at random.');s.discardCauser=1-p;try{doDiscard(s,p,[card.id]);}finally{delete s.discardCauser;}}
+  }
  }
  function b37Apply(s,p,source,e,rest,allTargets,target){
   if(e.t==='b37IfArtCre'){const c=onField(s,[].concat(target||allTargets||[])[0]);
@@ -14320,12 +14342,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    counterAmounts=distributionByTarget(target,requested||partitions[0]);
   }
+  b37WardCheck(s,p,x,tk?[...new Set([].concat(target))]:[],c);// (bot 37) Ward—Sacrifice / Discard
   for(const id of tk?new Set([].concat(target)):[]){
    const wt=onField(s,id),life=wt&&!x.field.includes(wt)?wardLifeOf(wt):0;
    if(life){b31PayLife(s,x,life);log(s,'Ward: '+(p?'opponent pays ':'you pay ')+life+' life.');}
    // The Serpent Society (2026-12-23): "Ward—Get five poison counters."
    const poison=wt&&!x.field.includes(wt)?kwN(wt,'wardpoison'):0;
    if(poison){x.poison=(x.poison||0)+poison;log(s,'Ward: '+(p?'opponent gets ':'you get ')+poison+' poison.');}
+   if(wt&&!x.field.includes(wt))b37WardPay(s,p,x,wt,c);
   }
   const dn=(prof.delve||teamDelve(s,p)/* (bot 9) */)&&!fb?manaPaymentPlan(s,p,c,tk?target:null,costOptions).delve:0;
   const fromTop=!fb&&x.library[0]===c?topPermission(s,p,c):null;
