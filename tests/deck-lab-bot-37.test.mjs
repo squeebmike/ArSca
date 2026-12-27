@@ -463,4 +463,14 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  for(let i=0;i<12&&s.players[1].life===20;i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
  assert.equal(s.players[1].life,18);
 }
+// Eluge, the Shoreless Sea: a flood counter makes a land an Island; the first instant or sorcery costs {1} less per flood land.
+{
+ const el={name:'Eluge, the Shoreless Sea',type_line:'Legendary Creature — Elemental Fish',mana_cost:'{0}',cmc:0,power:'*',toughness:'*',oracle_text:"Eluge's power and toughness are each equal to the number of Islands you control.\nWhenever Eluge enters or attacks, put a flood counter on target land. It's an Island in addition to its other types for as long as it has a flood counter on it.\nThe first instant or sorcery spell you cast each turn costs {U} (or {1}) less to cast for each land you control with a flood counter on it."};
+ allAuto(el);
+ const s=table();put(s,0,land('Island','Island'));const f=put(s,0,forest);const c=put(s,0,el,'hand');E.cast(s,0,c.id);run(s);
+  if(s.pending?.kind==='target')E.targetDone(s,0,f.id);run(s);E.check(s);
+ assert.equal(f.counters?.flood,1);const me=s.players[0].field.find(k=>k.id===c.id);assert.equal(E.pw(me),2,'two Islands');
+ const zap=put(s,0,{name:'Zap',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Zap deals 1 damage to any target.'},'hand');
+ for(const l of s.players[0].field.filter(k=>k.name==='Island'))l.tapped=true;E.cast(s,0,zap.id,'player1');run(s);assert.equal(s.players[1].life,19,'{2} - 1 paid by the flooded Forest');
+}
 console.log('deck lab bot 37 ok');

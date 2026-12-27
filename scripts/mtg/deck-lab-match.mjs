@@ -11222,6 +11222,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Nashi, Searcher in the Dark (all legendary and enchantment cards milled go to hand).
   if(/^[Yy]ou mill that many cards\. You may put any number of legendary and\/or enchantment cards from among them into your hand\. If you put no cards into your hand this way, put a \+1\/\+1 counter on CARDNAME\.$/.test(text))
    return {target:null,effects:[{t:'b37Nashi',n:COUNT,eventAmount:true}]};
+  // Eluge, the Shoreless Sea: a flood counter makes the land an Island too (see the statics' addBasic).
+  if(/^[Pp]ut a flood counter on target land\. It's an Island in addition to its other types for as long as it has a flood counter on it\.$/.test(text))
+   return {target:'perm-filter:'+JSON.stringify({parts:[{type:'land'}]}),effects:[{t:'namedCounters',counters:{flood:1}}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11238,6 +11241,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Eluge: approximation, the cut is generic ({1} per flood land) rather than {U}.
+  if(/^The first instant or sorcery spell you cast each turn costs \{U\}(?: \(or \{1\}\))? less to cast for each land you control with a flood counter on it\.$/.test(line))
+   return hook({on:'b37Reduce',reduce:{kind:'instant-sorcery',first:true,n:1,count:{measure:'b37Flood'}}});
   // Loot, the Anomaly.
   if(/^If CARDNAME's power is negative, he assigns combat damage as though CARDNAME's power were positive\.$/.test(line))return hook({on:'b37AbsPower'});
   // Archangel of Tithes.
@@ -12733,6 +12739,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(sp.measure==='dilemmas')return x.dilemmas?.turn===s.turn?x.dilemmas.n:0;
   if(sp.measure==='b37Speed')return x.speed||0;// (bot 37) Samut
+  if(sp.measure==='b37Flood')return x.field.filter(c=>isLand(c)&&c.counters?.flood>0).length;// (bot 37) Eluge
   if(sp.measure==='b37OppExiled'){const me=s.players.indexOf(x);return s.b37Exiled?.turn===s.turn?Object.entries(s.b37Exiled.by).reduce((n,[k,v])=>n+(Number(k)!==me?v:0),0):0;}// (bot 37) Vren
   if(sp.measure==='turn-discards')return x.discardedTurn===s.turn?x.discardCount||0:0;
   if(sp.measure==='turn-deaths')return s.diedCount?.turn===s.turn?s.diedCount.n:0;
@@ -12813,7 +12820,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
 
   if(sp.measure==='age')return 1+2*(source.counters?.age||0);
   if(sp.measure==='maxCreatureMV')return Math.max(0,...x.field.filter(isCreature).map(c=>Number(c.cmc??manaValueOfCost(costOf(c)))));
-  const is=c=>{if(sp.nonland&&isLand(c)||sp.other&&c===source||sp.color&&!colorsOf(c).includes(sp.color)||sp.colorless&&colorsOf(c).length)return false;if(!sp.types.length)return true;const tl=sp.zone==='field'&&c.card_faces?.[c.face||0]?.type_line||String(c.type_line||'').split(' // ').slice(0,c.layout==='split'?2:1).join(' ');const hit=k=>k==='creature'&&x.field.includes(c)?isCreature(c):new RegExp('\\b'+k+'\\b','i').test(tl);return sp.adventure&&(c.layout==='adventure'||(c.card_faces||[]).some(face=>/\bAdventure\b/.test(face.type_line||'')))||(sp.any?sp.types.some(hit):sp.types.every(hit));};
+  const is=c=>{if(sp.nonland&&isLand(c)||sp.other&&c===source||sp.color&&!colorsOf(c).includes(sp.color)||sp.colorless&&colorsOf(c).length)return false;if(!sp.types.length)return true;const tl=sp.zone==='field'&&c.card_faces?.[c.face||0]?.type_line||String(c.type_line||'').split(' // ').slice(0,c.layout==='split'?2:1).join(' ');const hit=k=>k==='creature'&&x.field.includes(c)?isCreature(c):new RegExp('\\b'+k+'\\b','i').test(tl)||sp.zone==='field'&&!!c.addBasic?.some(t=>t.toLowerCase()===k);return sp.adventure&&(c.layout==='adventure'||(c.card_faces||[]).some(face=>/\bAdventure\b/.test(face.type_line||'')))||(sp.any?sp.types.some(hit):sp.types.every(hit));};
   const pool=sp.zone==='field'?x.field:sp.zone==='graveyard'?x.graveyard:sp.zone==='hand'?x.hand:sp.zone==='exile'?(x.exile||[]):s.players.filter(o=>o!==x).flatMap(o=>o.graveyard);return pool.filter(is).length;}
  const detainManaValue=c=>c.roomDoors!=null?manaValueOfCost(roomCosts(c)):Number(c.face&&c.layout==='modal_dfc'?manaValueOfCost(costOf(c)):c.cmc??manaValueOfCost(costOf(c)));
  function attachmentForms(s,field){
@@ -12879,7 +12886,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const own=[...new Set(x.field.filter(isLand).flatMap(l=>support(l).orchard?[]:manaColors(l)))].filter(k=>k!=='*'&&k!=='*color'),legendOf=cp=>[...new Set(x.field.filter(f=>/\bLegendary\b/.test(f.type_line||'')&&(!cp||isCreature(f)||/\bPlaneswalker\b/.test(f.type_line||''))).flatMap(f=>f.colors||[]))];
    for(const f of x.field){const o=support(f).orchard;if(o)f.oppCols=[...new Set([...(support(f).fixed||[]),...(o==='own'?own:o==='legend'?legendOf(false):o==='legendCP'?legendOf(true):o==='exiledWith'?s.players.flatMap(y=>y.exile.filter(e=>e.exiledWithSource?.id===f.id&&e.exiledWithSource.entry===f.entrySerial).flatMap(e=>e.colors||[])):cols)])];}});
   const field=s.players.flatMap(x=>x.field);
-  {const adds=s.players.flatMap(y=>y.eliminated?[]:hooksOf(y,'allLandsAdd').map(({h})=>h.type));for(const l of field)if(isLand(l)&&adds.length)l.addBasic=adds;else delete l.addBasic;}
+  {const adds=s.players.flatMap(y=>y.eliminated?[]:hooksOf(y,'allLandsAdd').map(({h})=>h.type));for(const l of field){const all=[...new Set([...adds,...(l.counters?.flood>0?['Island']:[])])];if(isLand(l)&&all.length)l.addBasic=all;else delete l.addBasic;}}// flood: Eluge (bot 37)
   // (lane mana) Nature's Revolt / Living Plane: every land is a creature while the hook stays.
   {const h=s.players.flatMap(x=>hooksOf(x,'allLandsCreatures'))[0]?.h;for(const x of s.players)for(const c of x.field){if(!isLand(c))continue;
    if(h){const a=c.animation?.staticLand?c.animation:c.animation?.revert?.staticLand?c.animation.revert:null;if(!a&&!c.animation)c.animation={t:'animateLand',p:h.p,q:h.q,colors:[],kw:[],persistent:true,staticLand:true,stamp:0};else if(a){a.p=h.p;a.q=h.q;}}
@@ -12993,7 +13000,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(x.field.some(f=>support(f).allyExtraBlock))for(const c of x.field)if(isCreature(c))c.skw.push('extra-block');
   }
  }
- const permIs=(c,ts)=>ts.some(k=>k==='snow-or-colorless-land'?isLand(c)&&(/\bSnow\b/.test(sourceTypes(c))||support(c).colors?.includes('C')||manaColors(c).includes('C')):k==='permanent'||k==='non-aura'&&!/\bAura\b/.test(sourceTypes(c).split('—')[1]||'')||k==='token'&&c.token||k==='flier'&&isCreature(c)&&has(c,'flying')||(k==='nonland'?!isLand(c):k==='creature'?isCreature(c):k==='artifact'?/\bArtifact\b/.test(sourceTypes(c).split('—')[0]):new RegExp('\\b'+k+'\\b','i').test(sourceTypes(c))));
+ const permIs=(c,ts)=>ts.some(k=>k==='snow-or-colorless-land'?isLand(c)&&(/\bSnow\b/.test(sourceTypes(c))||support(c).colors?.includes('C')||manaColors(c).includes('C')):k==='permanent'||k==='non-aura'&&!/\bAura\b/.test(sourceTypes(c).split('—')[1]||'')||k==='token'&&c.token||k==='flier'&&isCreature(c)&&has(c,'flying')||(k==='nonland'?!isLand(c):k==='creature'?isCreature(c):k==='artifact'?/\bArtifact\b/.test(sourceTypes(c).split('—')[0]):new RegExp('\\b'+k+'\\b','i').test(sourceTypes(c))||!!c.addBasic?.some(t=>t.toLowerCase()===String(k).toLowerCase())));// addBasic: Eluge's flood lands (bot 37)
  // Every legal target for a card's one target (hexproof: not by opponents).
  // A modal spell's target depends on the chosen mode.
  const entwineAll=(prof,mode)=>!!prof.entwine&&modeList(mode).length===prof.modes?.length;
