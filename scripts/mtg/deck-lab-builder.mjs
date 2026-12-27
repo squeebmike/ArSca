@@ -229,7 +229,60 @@ export async function handleDeckLabApi(request, env, deps) {
       return response?.ok ? jsonResponse({ ok: true }) : jsonResponse({ ok: false, error: 'Could not delete the deck.' }, 502);
     }
   }
+  // GHOST DECKS (2026-12-27: "byild decks people can upload to play against"): a deck shared under a league name.
+  // Anyone can list them (cached a minute; the list is small); a logged-in player shares up to MAX_GHOSTS and can
+  // take their own down.
+  if (route === 'ghosts') {
+    if (request.method === 'GET' && !url.searchParams.get('mine')) {
+      const family = url.searchParams.get('family') === 'commander' ? 'commander' : 'standard';
+      const cacheKey = new Request('https://deck-lab.cache/ghosts/' + family);
+      const cache = typeof caches !== 'undefined' ? caches.default : null;
+      const hit = cache && await cache.match(cacheKey).catch(() => null);
+      if (hit) return jsonResponse(await hit.json());
+      const stop = await limited('ghosts', 60, 60); if (stop) return stop;
+      const { data } = await deps.db(`deck_lab_ghosts?family=eq.${family}&select=id,owner,name,family,format,list,card_count,updated_at&order=updated_at.desc&limit=${MAX_GHOST_LIST}`);
+      const out = { ok: true, ghosts: data || [] };
+      if (cache) deps.ctx?.waitUntil?.(cache.put(cacheKey, new Response(JSON.stringify(out), { headers: { 'Cache-Control': 'max-age=60' } })));
+      return jsonResponse(out);
+    }
+    const stop = await limited('ghosts-mine', 30, 60); if (stop) return stop;
+    const auth = await deps.auth(request, env);
+    if (auth.error) return jsonResponse({ ok: false, error: 'Log in to share a ghost deck.' }, 401);
+    const uid = encodeURIComponent(auth.user.id);
+    if (request.method === 'GET') {
+      const { data } = await deps.db(`deck_lab_ghosts?user_id=eq.${uid}&select=id,owner,name,family,format,card_count,updated_at&order=updated_at.desc&limit=${MAX_GHOSTS}`);
+      return jsonResponse({ ok: true, ghosts: data || [] });
+    }
+    if (request.method === 'POST') {
+      const body = await readBody(request, 40000); if (body.error) return body.error;
+      const owner = cleanGhostText(body.data?.owner, 24), name = cleanGhostText(body.data?.name, 60);
+      const format = FORMATS.includes(body.data?.format) ? body.data.format : 'standard';
+      const family = DECK_FORMATS[format]?.cmd ? 'commander' : 'standard';
+      const rows = parseDeckText(String(body.data?.list || '').slice(0, 20000));
+      if (!owner) return jsonResponse({ ok: false, error: 'Pick a league name (letters and numbers).' }, 400);
+      if (!name) return jsonResponse({ ok: false, error: 'Give the deck a name.' }, 400);
+      const main = rows.filter(r => r.section !== 'sideboard').reduce((t, r) => t + r.qty, 0);
+      const need = family === 'commander' ? DECK_FORMATS[format].size || 100 : 60;
+      if (family === 'commander' ? main !== need || !rows.some(r => r.section === 'commander') : main < need) return jsonResponse({ ok: false, error: family === 'commander' ? 'A Commander ghost needs exactly ' + need + ' cards with a commander.' : 'A ghost deck needs at least 60 main-deck cards.' }, 400);
+      const { data: mine } = await deps.db(`deck_lab_ghosts?user_id=eq.${uid}&select=name&limit=${MAX_GHOSTS + 1}`);
+      if ((mine || []).length >= MAX_GHOSTS && !(mine || []).some(d => d.name === name)) return jsonResponse({ ok: false, error: 'You have ' + MAX_GHOSTS + ' ghost decks. Take one down first.' }, 400);
+      const record = { user_id: auth.user.id, owner, name, family, format, list: deckRowsToText(rows), card_count: main, updated_at: new Date().toISOString() };
+      const { response, data } = await deps.db('deck_lab_ghosts?on_conflict=user_id,name&select=id,owner,name,family,format,card_count,updated_at', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: JSON.stringify(record) });
+      if (!response?.ok) return jsonResponse({ ok: false, error: 'Could not share the deck. Try again.' }, 502);
+      return jsonResponse({ ok: true, ghost: data?.[0] || null });
+    }
+    const id = String(url.searchParams.get('id') || '');
+    if (request.method === 'DELETE' && /^[0-9a-f-]{36}$/i.test(id)) {
+      const { response } = await deps.db(`deck_lab_ghosts?user_id=eq.${uid}&id=eq.${id}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      return response?.ok ? jsonResponse({ ok: true }) : jsonResponse({ ok: false, error: 'Could not take the deck down.' }, 502);
+    }
+  }
   return jsonResponse({ ok: false, error: 'Not found' }, 404);
+}
+const MAX_GHOSTS = 5, MAX_GHOST_LIST = 60;
+// League and deck names: letters, numbers, spaces and a little punctuation; nothing that could look like a link.
+export function cleanGhostText(v, max) {
+  return String(v || '').normalize('NFKC').replace(/[^\p{L}\p{N} '!?&_-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max).trim();
 }
 
 // ── Page: styles, markup, browser script ──
