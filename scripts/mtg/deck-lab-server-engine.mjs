@@ -5475,6 +5475,7 @@ export function createDeckLabServerEngine(){
   if(/^a creature died under an opponent['’]s control this turn$/i.test(text))return {kind:'oppCreatureDied'};
   if(/^CARDNAME is suspected$/i.test(text))return {kind:'sourceSuspected'};
   if(/^an opponent (?:was|has been) dealt noncombat damage this turn$/i.test(text))return {kind:'oppNoncombatHurt'};
+  if(/^you['’]ve cast a spell that targeted a creature you control this turn$/i.test(text))return {kind:'b37TargetedOwn'};// (bot 37) Iron Fist
   if(m=/^(?:it|CARDNAME|they) (?:hasn['’]t|haven['’]t) dealt (combat )?damage yet$/i.exec(text))return {kind:'neverDealt',combat:!!m[1]};
   if(/^you['’]ve put one or more \+1\/\+1 counters on CARDNAME this turn$/i.test(text))return {kind:'counterPut',self:true};
   if(m=/^CARDNAME['’]s power is (\d+) or less$/i.exec(text))return {kind:'selfPowerAtMost',n:Number(m[1])};
@@ -7457,6 +7458,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^As an additional cost to cast CARDNAME, you may sacrifice any number of nonland permanents\. CARDNAME costs \{1\} less to cast for each permanent sacrificed this way\.\n?/m,'');
   // (bot 37) Loot, the Anomaly: the Threshold label on an ability whose own text already says "seven or more cards in your graveyard".
   text=text.replace(/^Threshold — (.+: .+ Activate only if there are seven or more cards in your graveyard\.)$/m,'$1');
+  // (bot 37) Iron Fist, Living Weapon: the granted ability, usable on a turn the trigger happened.
+  text=text.replace(/^Whenever you cast a spell that targets a creature you control, CARDNAME gains "\{T\}: CARDNAME deals damage equal to (?:CARDNAME['’]s|his|her|its) power to any other target" until end of turn\.$/m,"{T}: CARDNAME deals damage equal to its power to any target. Activate only if you've cast a spell that targeted a creature you control this turn.");
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11262,6 +11265,9 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Ms. Marvel, Kamala Khan.
+  if(/^Embiggen Fist — Whenever you cast a spell that targets a creature you control, draw a card\. Until end of turn, CARDNAME gains "CARDNAME['’]s base power is equal to the number of cards in your hand\."$/.test(line))
+   return hook({on:'b37TargetOwnFx',r:{text:line,target:null,effects:[{t:'draw',n:1},{t:'b37HandBase'}]}});
   // Fear of Burning Alive. Approximation: the damaged creature is that player's strongest one.
   if(/^Delirium — Whenever a source you control deals noncombat damage to an opponent, if there are four or more card types among cards in your graveyard, CARDNAME deals that amount of damage to target creature that player controls\.$/.test(line))
    return hook({on:'oppNoncombat',own:true,r:{target:null,effects:[{t:'b37FearBurn',n:COUNT,eventAmount:true}],text:line}});
@@ -11433,6 +11439,7 @@ function b37PermLine(line,hook,out){let m;
     const land=top.filter(c=>/\bLand\b/.test(String(c.type_line||'').split(' // ')[0])).sort((a,b)=>/\bBasic\b/.test(a.type_line)-/\bBasic\b/.test(b.type_line))[0];
     if(land){grantExilePlay(s,p,land,{duration:'indefinite',spellOnly:false},source);log(s,land.name+' may be played while it stays exiled.');}}
    return false;}
+  if(e.t==='b37HandBase'){const c=onField(s,source.id);if(c){c.b37HandBase=s.turn;c.b37HandPow=s.players[p].hand.length;}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -11553,6 +11560,7 @@ function b37PermLine(line,hook,out){let m;
  // Printed power/toughness ("*" counts as 0 here), plus until-end-of-turn changes and +1/+1 / -1/-1 counters.
  const base=v=>/^-?\d+$/.test(String(v))?Number(v):0,ctr=c=>(c.counters?.['+1/+1']||0)-(c.counters?.['-1/-1']||0);
  function baseStat(c,key,stat){
+  if(key==='p'&&c.b37HandPow!=null)return c.b37HandPow;// (bot 37) Ms. Marvel
   let baseEffect=c.turnBase&&c.turnBase.stamp>=(c.animation?.stamp||0)?c.turnBase:c.animation;
   if(c.fieldBase&&c.fieldBase.stamp>=(baseEffect?.stamp||0))baseEffect=c.fieldBase;
   if(c.permBase&&c.permBase.stamp>=(baseEffect?.stamp||0))baseEffect=c.permBase;
@@ -12962,6 +12970,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // (lane mana) Activation locks also stop mana abilities.
   {const locks=s.players.some(y=>!y.eliminated&&y.field.some(f=>support(f).noActivate));for(const x of s.players)for(const c of x.field){const l=locks&&activationLocked(s,s.players.indexOf(x),c);if(l)c.manaLocked=true;else if(c.manaLocked)delete c.manaLocked;}}
   for(const x of s.players){const alt=hooksOf(x,'landsGrantAlt')[0]?.h.alt;for(const l of x.field)if(alt&&isLand(l))l.grantAlt=alt;else if(l.grantAlt)delete l.grantAlt;}
+  for(const x of s.players)for(const c of x.field)if(c.b37HandBase!=null){if(c.b37HandBase===s.turn)c.b37HandPow=x.hand.length;else{delete c.b37HandBase;delete c.b37HandPow;}}// (bot 37) Ms. Marvel
   for(const x of s.players){const q=hooksOf(x,'b37NoTreasureSac').length>0;for(const c of x.field)if(q&&c.token&&subtype(c,'Treasure'))c.b37NoSac=true;else delete c.b37NoSac;}// (bot 37) Quark
   for(const x of s.players){const nf=hooksOf(x,'b37NoFly').length>0;for(const c of x.field)if(nf&&isCreature(c))c.b37NoFlyBlock=true;else delete c.b37NoFlyBlock;}// (bot 37) Storm, Windrider
   for(const x of s.players){const every=hooksOf(x,'landsEveryBasic').length>0;for(const l of x.field)if(every&&isLand(l))l.everyBasic=true;else delete l.everyBasic;}
@@ -14882,6 +14891,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   s.players.forEach((y,j)=>{if(y.eliminated)return;for(const {f,h} of hooksOf(y,'anyCast'))if(castMatches(h.kind,c,kicked)){log(s,f.name+' triggers.');apply(s,j,f,h.effects,null);}for(const e of y.emblems||[])if(e.castEffects){log(s,'Emblem triggers.');apply(s,j,{id:'emblem'+j,name:'Emblem',owner:j},e.castEffects,null);}
    if(j===p)for(const e of y.emblems||[])if(e.b37YouCast)queueRulesTrigger(s,j,{id:'emblem'+j,name:'Emblem',owner:j},{text:'Emblem: '+e.text+'.',target:e.b37YouCast.target,effects:e.b37YouCast.effects});});// (bot 37)
   // (bot 37) Storm, Windrider: creatures a spell of yours targets gain flying.
+  if(original&&[].concat(original.target||[]).some(id=>typeof id==='string'&&x.field.some(c=>c.id===id&&isCreature(c)))){x.b37TargetOwnTurn=s.turn;
+   for(const {f,h} of hooksOf(x,'b37TargetOwnFx'))queueRulesTrigger(s,p,f,h.r);}// (bot 37) Iron Fist, Ms. Marvel
   if(original)for(const {f} of hooksOf(x,'b37TargetFly')){const ids=[...new Set([].concat(original.target||[]))].filter(id=>typeof id==='string'&&onField(s,id)&&isCreature(onField(s,id)));if(ids.length)queueRulesTrigger(s,p,f,{text:f.name+': those creatures gain flying.',target:null,effects:[{t:'b37GiveFly',ids}]});}
   if(fromHand&&/(?:Instant|Sorcery)/.test(spellTypes(c))&&cardColors(c).length>1)
    for(const f of x.field)if(support(f).plotHandSpells)
@@ -20343,6 +20354,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function meetsCondition(s,p,source,cond,cast,that=s.thatPlayer){
   const x=s.players[p];
   switch(cond.kind){
+   case 'b37TargetedOwn':return x.b37TargetOwnTurn===s.turn;
    case 'b13HostAttacking':return !!source?.attachedTo&&s.attackers.includes(source.attachedTo);// (bot 13) The Masamune
    case 'b27Unspent':return (x.pool||[]).length>=cond.n;
    case 'b37Loyalty':{const sub=cond.sub||String(source?.type_line||'').split('—')[1]?.trim().split(' ')[0];return !!sub&&x.field.filter(c=>subtype(c,sub)).reduce((n,c)=>n+(c.counters?.loyalty||0),0)>=cond.n;}// (bot 37)// (bot 27) Ozai

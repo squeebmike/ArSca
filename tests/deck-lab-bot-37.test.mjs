@@ -598,4 +598,17 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.deepEqual(y.exile.map(c=>c.name),['Bear','Swamp']);const sw=y.exile.find(c=>c.name==='Swamp');assert.equal(sw.exilePermission?.seat,0);
  E.land(s,0,sw.id);run(s);assert(s.players[0].field.some(c=>c.id===sw.id),'Swamp played from exile');
 }
+// Ms. Marvel and Iron Fist: a spell of yours targeting your creature.
+{
+ const mm=creature('Ms. Marvel, Kamala Khan','{2}{G}',1,4,'Reach, vigilance\nYou have no maximum hand size.\nEmbiggen Fist — Whenever you cast a spell that targets a creature you control, draw a card. Until end of turn, Ms. Marvel gains "Ms. Marvel\'s base power is equal to the number of cards in your hand."','Legendary Creature — Mutant Inhuman Hero');
+ const iff=creature('Iron Fist, Living Weapon','{1}{G}',2,3,'Whenever you cast a spell that targets a creature you control, Iron Fist gains "{T}: Iron Fist deals damage equal to his power to any other target" until end of turn.','Legendary Creature — Human Warrior Hero');
+ allAuto(mm);allAuto(iff);
+ const s=table();const m=put(s,0,mm);const f=put(s,0,iff);const x=s.players[0];
+ const ab0=E.support(f).abilities.findIndex(a=>/deals damage/.test(a.text));assert.throws(()=>E.activate(s,0,f.id,ab0,'player1'));
+ const hand0=x.hand.length;
+ const pump=put(s,0,{name:'Pump',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,pump.id,f.id);run(s);E.check(s);
+ assert.equal(x.hand.length,hand0+1);assert.equal(E.pw(m),x.hand.length);
+ const life=s.players[1].life;E.activate(s,0,f.id,ab0,'player1');run(s);assert.equal(s.players[1].life,life-3);
+}
 console.log('deck lab bot 37 ok');
