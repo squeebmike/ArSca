@@ -1537,6 +1537,9 @@ export function createDeckLabServerEngine(){
   // (bot 37) Chandra, Spark Hunter −7: the emblem deals damage whenever an artifact you control enters.
   if(m=/^you get an emblem with "whenever an artifact you control enters, this emblem deals (\d+) damage to any target\.?"$/i.exec(t))
    return {e:{t:'emblem',rule:{b37ArtifactDmg:Number(m[1]),text:'whenever an artifact you control enters, this emblem deals '+m[1]+' damage to any target'}}};
+  // (bot 37) Tezzeret, Cruel Captain −7.
+  if(/^you get an emblem with "at the beginning of combat on your turn, put three \+1\/\+1 counters on target artifact you control\. If it['’]s not a creature, it becomes a 0\/0 Robot artifact creature\.?"$/i.test(t))
+   return {e:{t:'emblem',rule:{b37Combat:{target:'perm-filter:{"owner":"own","parts":[{"type":"artifact"}]}',effects:[{t:'counters',n:3},{t:'b37Robot'}]},text:'at the beginning of combat on your turn, put three +1/+1 counters on target artifact you control; a noncreature one becomes a 0/0 Robot artifact creature'}}};
   // (bot 37) Chandra, Torch of Defiance / Chill of Compliance: "whenever you cast a spell, X".
   if(m=/^you get an emblem with "whenever you cast a spell, (.+?)\.?"$/i.exec(t)){
    const r=effects(m[1].replace(/^this emblem\b/i,'CARDNAME')+'.');
@@ -11167,6 +11170,9 @@ export function createDeckLabServerEngine(){
    return {target:null,effects:[{t:'discard',n:2,who:'opponents',b37ShortDraw:2}]};
   // Tersa Lightshatter: a seeded random card from your graveyard, playable this turn.
   if(/^[Ee]xile a card at random from your graveyard\. You may play that card this turn\.$/.test(text))return {target:null,effects:[{t:'b37RandomGrave'}]};
+  // Ral Zarek, Guest Lecturer −7: seeded coin flips; in a two-player game the opponent skipping X turns is X extra turns.
+  if(/^Flip five coins\. Target opponent skips their next X turns, where X is the number of coins that came up heads\.$/.test(text))
+   return {target:'opponent',effects:[{t:'b37SkipFlips',n:5}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11233,6 +11239,10 @@ export function createDeckLabServerEngine(){
   if(e.t==='b37RandomGrave'){const x=s.players[p];if(!x.graveyard.length)return false;
    const c=x.graveyard[Math.floor(shuffleRandom(s)*x.graveyard.length)];removeFromGraveyard(s,x,[c]);c.mayPlay=s.turn;x.exile.push(c);
    log(s,(p?who(s,p)+' exiles ':'You exile ')+c.name+' at random; '+(p?'they':'you')+' may play it this turn.');return false;}
+  if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
+   if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
+  if(e.t==='b37SkipFlips'){let heads=0;for(let k=0;k<e.n;k++)if(shuffleRandom(s)<.5)heads++;
+   log(s,'Five coins: '+heads+' heads.');if(heads){apply(s,p,source,[{t:'extraTurn',n:heads},...rest],allTargets);return true;}return false;}
   if(e.t==='b37Torch'){const x=s.players[p],top=x.library[0];if(!top)return false;
    if(!isLand(top)&&payment(x,costOf(top))){apply(s,p,source,[{t:'borrowTop',scope:'your',n:1,duration:'turn',spellOnly:true},...rest],allTargets);return true;}
    x.library.shift();(x.exile||=[]).push(top);log(s,source.name+' exiles '+top.name+'.');
@@ -21332,6 +21342,7 @@ s.thatPlayer=dp;if(s.result)break;
     queueRulesTrigger(s,d.p,d.source,{text:'Return the card from the graveyard.',effects:[d.rule]});
   }
   if(s.phase==='begin-combat')temporaryEvent(s,s.active,'combatBeginning');
+  if(s.phase==='begin-combat')for(const e of s.players[s.active]?.emblems||[])if(e.b37Combat)queueRulesTrigger(s,s.active,{id:'emblem'+s.active,name:'Emblem',owner:s.active},{text:'Emblem: '+e.text+'.',target:e.b37Combat.target,effects:e.b37Combat.effects});// (bot 37) Tezzeret
   if(s.phase==='begin-combat'&&s.players[s.active]?.peaceTurn!==s.turn){const a=s.players[s.active],treaties=s.players.flatMap((y,i)=>y.eliminated?[]:y.field.filter(f=>support(f).peaceTreaty));
    if(treaties.length&&a.library.length&&!a.field.some(c=>isCreature(c)&&!c.tapped&&(!c.sick||has(c,'haste')))){draw(s,s.active);a.peaceTurn=s.turn;log(s,(s.active?who(s,s.active)+' draws':'You draw')+' and can\u2019t attack this turn.');for(const f of treaties)addCounters(s,f,{peace:1});}}
   if(s.phase==='upkeep')for(const f of s.players[s.active]?.field||[]){const n=support(f).peaceWin;if(n&&(f.counters?.peace||0)>=n&&!s.result&&!s.players.some((y,i)=>i!==s.active&&!y.eliminated&&hooksOf(y,'cantLose').length)){s.result={winner:s.active,reason:f.name};log(s,f.name+': '+(s.active?who(s,s.active)+' wins':'you win')+' the game.');}}

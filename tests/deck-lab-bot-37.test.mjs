@@ -215,4 +215,21 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.equal(s.players[0].graveyard.length,6);
  const ex=s.players[0].exile.find(c=>/^G\d$/.test(c.name));assert(ex&&ex.mayPlay===s.turn);
 }
+// Tezzeret, Cruel Captain −7: at the beginning of combat, three counters on an artifact; a noncreature one becomes a 0/0 Robot.
+{
+ const tz=walker('Tezzeret, Cruel Captain','{3}','Tezzeret',4,"Whenever an artifact you control enters, put a loyalty counter on Tezzeret.\n0: Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on it.\n−3: Search your library for an artifact card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\n−7: You get an emblem with \"At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature.\"");
+ allAuto(tz);
+ const s=table();const t=put(s,0,tz,'field',{counters:{loyalty:8}});const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ E.activate(s,0,t.id,ab(t,/^−7/));run(s);
+ for(let i=0;i<12&&s.phase!=='attack';i++){if(s.pending)E.targetDone(s,0,rock.id);else E.pass(s,s.priority);}
+ assert(E.isCreature(rock),'the artifact is a creature');assert.equal(E.pw(rock),3);assert.equal(E.tg(rock),3);
+}
+// Ral Zarek, Guest Lecturer −7: seeded flips; heads become extra turns (the opponent's skipped turns).
+{
+ const ral=walker('Ral Zarek, Guest Lecturer','{1}{B}{B}','Ral',3,"+1: Surveil 2.\n−1: Any number of target players each discard a card.\n−2: Return target creature card with mana value 3 or less from your graveyard to the battlefield.\n−7: Flip five coins. Target opponent skips their next X turns, where X is the number of coins that came up heads.");
+ allAuto(ral);
+ const runOnce=()=>{const s=table();s.shuffleSeed=7;const r=put(s,0,ral,'field',{counters:{loyalty:8}});
+  E.activate(s,0,r.id,ab(r,/^−7/),'player1');run(s);return s.log.map(l=>l.text||l).find(t=>/Five coins/.test(t));};
+ const a=runOnce(),b=runOnce();assert(a&&a===b,'seeded flips repeat');
+}
 console.log('deck lab bot 37 ok');
