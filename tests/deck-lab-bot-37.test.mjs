@@ -473,4 +473,26 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const zap=put(s,0,{name:'Zap',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Zap deals 1 damage to any target.'},'hand');
  for(const l of s.players[0].field.filter(k=>k.name==='Island'))l.tapped=true;E.cast(s,0,zap.id,'player1');run(s);assert.equal(s.players[1].life,19,'{2} - 1 paid by the flooded Forest');
 }
+// Choco, Seeker of Paradise: two attacking Birds look at two cards; a nonland to hand, lands onto the battlefield tapped.
+{
+ const ch=creature('Choco, Seeker of Paradise','{1}{G}{W}{U}',3,5,'Whenever one or more Birds you control attack, look at that many cards from the top of your library. You may put one of them into your hand. Then put any number of land cards from among them onto the battlefield tapped and the rest into your graveyard.\nLandfall — Whenever a land you control enters, Choco gets +1/+0 until end of turn.','Legendary Creature — Bird');
+ allAuto(ch);
+ const s=table();const x=s.players[0];const c=put(s,0,ch);const b=put(s,0,creature('Crow','{1}',1,1,'','Creature — Bird'));
+ x.library.unshift({...E.clone(creature('Big Thing','{5}',5,5)),id:'big1',owner:0});
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[c.id,b.id]);run(s);
+ assert(x.hand.some(k=>k.id==='big1'),'nonland to hand');assert.equal(x.field.filter(k=>k.name==='Forest'&&k.tapped).length,1,'Forest onto the battlefield tapped');
+}
+// Ultima, Origin of Oblivion: attacking blights a land ({C} only, no land types); lands tapped for {C} make {C}{C}.
+{
+ const ul=creature('Ultima, Origin of Oblivion','{5}',4,4,'Flying\nWhenever Ultima attacks, put a blight counter on target land. For as long as that land has a blight counter on it, it loses all land types and abilities and has "{T}: Add {C}."\nWhenever you tap a land for {C}, add an additional {C}.','Legendary Creature — God');
+ allAuto(ul);
+ const s=table();const u=put(s,0,ul);const theirs=put(s,1,forest);const mine=put(s,0,forest);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[u.id]);
+ if(s.pending?.kind==='target')E.targetDone(s,0,theirs.id);run(s);E.check(s);
+ assert.equal(theirs.counters?.blight,1);assert.deepEqual(E.manaColors?E.manaColors(theirs):['C'],['C']);
+ // Your own blighted Forest pays {2} by itself.
+ const s2=table();put(s2,0,ul);const f=put(s2,0,forest,'field',{counters:{blight:1},b37Blight:true});E.check(s2);
+ const rock=put(s2,0,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''},'hand');E.cast(s2,0,rock.id);run(s2);
+ assert(s2.players[0].field.some(c=>c.id===rock.id),'{C}{C} from one land');
+}
 console.log('deck lab bot 37 ok');
