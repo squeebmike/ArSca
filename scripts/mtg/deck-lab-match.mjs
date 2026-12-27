@@ -189,7 +189,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const b16ExileOwn=action==='exile'&&/ you control$/.test(noun);// (bot 16) The Soul Stone: "Exile a creature you control"
    const zone=action==='discard'?'hand':action==='exile'&&!b16ExileOwn?'graveyard':'field';
    const exile=zone!=='graveyard'||/ from your graveyard$/i.test(noun);
-   const normalized=noun.replace(/ from your graveyard$/i,'').replace(/\b(creatures|artifacts|enchantments|lands|permanents|tokens|Treasures|Foods|Clues)\b/g,w=>w.slice(0,-1));
+   const normalized=noun.replace(/\bOfficers\b/g,'Officer').replace(/ from your graveyard$/i,'').replace(/\b(creatures|artifacts|enchantments|lands|permanents|tokens|Treasures|Foods|Clues)\b/g,w=>w.slice(0,-1));
    // Tapping already needs untapped permanents, so "untapped" can drop away when it stacks with another word.
    const tapNoun=action==='tap'&&/^(?:other )?untapped \S+ \S+/i.test(normalized)?normalized.replace(/^((?:other )?)untapped /i,'$1'):normalized;
    const raw=zone==='field'?permanentTarget((other?'other ':'')+tapNoun)||permanentTarget((other?'other ':'')+normalized):cardSpec(normalized);
@@ -1335,6 +1335,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^that player loses the game$/i.test(t))return {e:{t:'loseGame',who:'that'}};
   if(m=/^search your library for up to (two|three) creature cards, reveal them, put them into your hand, then shuffle$/i.exec(t))
    return {e:{t:'search',n:num(m[1]),kind:'creature',to:'hand'}};
+  if(/^search your library for a Spacecraft card, put it onto the battlefield with seven charge counters on it, then shuffle$/i.test(t))return {e:{t:'search',n:1,to:'field',tribe:'Spacecraft',entryCounters:{charge:7}}};
   if(m=/^search your library for a land card, put (?:it|that card) onto the battlefield( tapped)?, then shuffle$/i.exec(t))
    return {e:{t:'search',n:1,kind:'land',to:'field',tapped:!!m[1]}};
   if(m=/^search your library for an? (creature|artifact|enchantment|instant or sorcery|artifact or enchantment|land) card, (?:reveal it, )?(?:then )?(put (?:it|that card) into your hand, then shuffle|(?:then )?shuffle and put (?:that|the) card on top)$/i.exec(t))return {e:{t:'search',n:1,kind:m[1].toLowerCase().replace(/ or /g,'|'),to:/top/.test(m[2])?'top':'hand'}};
@@ -6718,6 +6719,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(/^Goblin Formula — Each nonland card in your graveyard has mayhem\. The mayhem cost is equal to its mana cost\.$/.test(line))
    return hook({on:'grantGraveMayhem'});
+  if(/^During your turn, you may play cards from your graveyard\.$/.test(line))return hook({on:'graveCastGrant',kind:'native-all'});
   if(/^You may cast artifact spells from your graveyard by paying 3 life in addition to paying their other costs\. If you cast a spell this way, that artifact enters with a finality counter on it\.$/.test(line))
    return hook({on:'graveCastGrant',kind:'grave-artifact-life'});
   if(/^During your turn, you may cast instant and sorcery spells from your graveyard by paying 1 life in addition to their other costs\.$/.test(line))
@@ -13476,6 +13478,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='native'){
    const rule=prof.graveCast;if(prof.kind==='manual')return null;
    if(physical.graveCastTurn===s.turn)return physical;
+   if(s.active===p&&hooksOf(s.players[p],'graveCastGrant').some(({h})=>h.kind==='native-all'))return physical;
    if(b20TombOk(s,p,physical))return physical;// (bot 20) The Tomb of Aclazotz
    if(!rule||rule.nonZombieDeath&&s.nonZombieDeathTurn!==s.turn)return null;
    const field=s.players[p].field;
@@ -15493,6 +15496,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     c.tapped=e.to==='split'||!!e.tapped;c.sick=isCreature(c);
     if(attachedTo)c.attachedTo=attachedTo;
     if(e.entryWithX&&e.maxMV>0)c.searchEntryCounters=e.maxMV;
+    if(e.entryCounters)c.counters={...(c.counters||{}),...e.entryCounters};
     if(e.stun)c.counters={...(c.counters||{}),stun:1};
     if(e.hasteThreshold!=null&&e.maxMV>=e.hasteThreshold)(c.tempKw||=[]).push('haste');
     x.field.push(c);arrivals.push(c);s.lastFetched=c.id;
@@ -20376,8 +20380,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const bonus=player.field.reduce((n,c)=>n+(support(c).kw||[]).filter(k=>k==='extra-land').length+(c.grantedKw||[]).filter(k=>k==='extra-land').length,0);// Nog (2026-12-24): granted
   return 1+bonus+(player.extraLand||0)+(player.conditionalLandBonus||0)-(player.landPlayed?Math.max(1,player.landPlays):0);
  }
- function land(s,p,id,opts={}){const x=s.players[p],top=x.library[0],fromTop=top?.id===id&&isLand(top)?topPermission(s,p,top):null,c=x.hand.find(c=>c.id===id)||exileLands(s,p,opts.face).find(c=>c.id===id)||(fromTop?top:null)||x.graveyard.find(c=>c.id===id&&isLand(c)&&c.layout!=='modal_dfc'&&
-   (x.field.some(f=>has(f,'gy-lands'))||c.gravePlayTurn===s.turn||graveCasting(s,p,c,'mayhem')));if(c&&c.layout==='modal_dfc'){c.face=opts?.face&&support({...c,face:0}).modal?.kind==='land'?1:0;if(!isLand(c))c.face=0;}if(s.result||s.priority!==p||s.active!==p||!['main1','main2'].includes(s.phase)||s.stack.length||landPlaysRemaining(x)<=0||!c||!isLand(c))throw Error('Land play is not legal now.');if(unplayable(s,c))throw Error(c.name+' isn’t playable in rules games yet.');busy(s);if(x.landPlays!=null)x.landPlays=x.landPlayed?Math.max(1,x.landPlays)+1:1;
+ function land(s,p,id,opts={}){const x=s.players[p],top=x.library[0],fromTop=top?.id===id&&isLand(top)?topPermission(s,p,top):null,c=x.hand.find(c=>c.id===id)||exileLands(s,p,opts.face).find(c=>c.id===id)||(fromTop?top:null)||x.graveyard.find(c=>c.id===id&&(isLand(c)||opts.face&&c.layout==='modal_dfc'&&support({...c,face:0}).modal?.kind==='land')&&
+   (x.field.some(f=>has(f,'gy-lands'))||c.gravePlayTurn===s.turn||graveCasting(s,p,c,'mayhem')||graveCasting(s,p,c,'native')));if(c&&c.layout==='modal_dfc'){c.face=opts?.face&&support({...c,face:0}).modal?.kind==='land'?1:0;if(!isLand(c))c.face=0;}if(s.result||s.priority!==p||s.active!==p||!['main1','main2'].includes(s.phase)||s.stack.length||landPlaysRemaining(x)<=0||!c||!isLand(c))throw Error('Land play is not legal now.');if(unplayable(s,c))throw Error(c.name+' isn’t playable in rules games yet.');busy(s);if(x.landPlays!=null)x.landPlays=x.landPlayed?Math.max(1,x.landPlays)+1:1;
   else if(x.landPlayed)x.extraLand--;
   c.fresh=true;const exile=s.players.find(player=>player.exile.includes(c))?.exile;
   const exiledTapped=!!exile&&c.exilePermission?.landTapped;// Lightstall Inquisitor (2026-12-24)
@@ -22990,7 +22994,7 @@ s.thatPlayer=dp;if(s.result)break;
   }
   if(s.active===1&&['main1','main2'].includes(s.phase)&&!s.stack.length){
    if(bot22BotLand(s,p))return true;// (bot 22) Memory Vessel
-   const lands=[...p.hand.filter(isLand),...playableTop.filter(isLand),...exileLands(s,1),...p.graveyard.filter(c=>isLand(c)&&c.layout!=='modal_dfc'&&(p.field.some(f=>has(f,'gy-lands'))||c.gravePlayTurn===s.turn||graveCasting(s,1,c,'mayhem')))],l=lands.find(c=>!support(c).tapped)||lands[0];if(l&&landPlaysRemaining(p)>0){land(s,1,l.id);return true;}
+   const lands=[...p.hand.filter(isLand),...playableTop.filter(isLand),...exileLands(s,1),...p.graveyard.filter(c=>isLand(c)&&c.layout!=='modal_dfc'&&(p.field.some(f=>has(f,'gy-lands'))||c.gravePlayTurn===s.turn||graveCasting(s,1,c,'mayhem')||graveCasting(s,1,c,'native')))],l=lands.find(c=>!support(c).tapped)||lands[0];if(l&&landPlaysRemaining(p)>0){land(s,1,l.id);return true;}
    const mland=p.hand.find(c=>support(c).modal?.kind==='land');if(mland&&landPlaysRemaining(p)>0){land(s,1,mland.id,{face:1});return true;}
    const foretold=p.hand.find(c=>canForetell(s,1,c)&&!payment(p,costFor(s,1,c,null)));
    if(foretold){foretell(s,1,foretold.id);return true;}
