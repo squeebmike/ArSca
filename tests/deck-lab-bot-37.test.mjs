@@ -425,4 +425,42 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  for(const lands of [0,1]){const s=table();const a=put(s,0,at);const wall=put(s,1,creature('Wall','{1}',0,6,'Reach'));for(let j=0;j<lands;j++)put(s,1,forest);toAttack(s);
   E.attack(s,0,[a.id]);for(let i=0;i<4&&s.phase!=='block';i++)E.pass(s,s.priority);E.block(s,1,{[a.id]:[wall.id]});assert.equal((s.blocks[a.id]||[]).length,lands,'blocks only when paid ('+lands+' lands)');}
 }
+// Rottenmouth Viper: a blight counter, then per counter each opponent pays a permanent, a card or 4 life.
+{
+ const rv=creature('Rottenmouth Viper','{0}',6,6,'As an additional cost to cast this spell, you may sacrifice any number of nonland permanents. This spell costs {1} less to cast for each permanent sacrificed this way.\nWhenever this creature enters or attacks, put a blight counter on it. Then for each blight counter on it, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card.','Creature — Elemental Snake');
+ allAuto(rv);
+ const s=table();const c=put(s,0,rv,'hand');E.cast(s,0,c.id);run(s);
+ assert.equal(c.counters?.blight,1);assert.equal(s.players[1].life,16,'no permanent or card: 4 life');
+}
+// Sothera, the Supervoid: your creature dies, each opponent exiles one; at your end step with an empty board, Sothera brings one back.
+{
+ const so={name:'Sothera, the Supervoid',type_line:'Legendary Enchantment',mana_cost:'{2}{B}{B}',cmc:4,oracle_text:'Whenever a creature you control dies, each opponent chooses a creature they control and exiles it.\nAt the beginning of your end step, if a player controls no creatures, sacrifice Sothera, then put a creature card exiled with it onto the battlefield under your control with two additional +1/+1 counters on it.'};
+ allAuto(so);
+ const s=table();put(s,0,so);const mine=put(s,0,creature('Mine','{1}',1,1));const ogre=put(s,1,creature('Ogre','{4}',4,4));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');
+ E.cast(s,0,kill.id,mine.id);run(s);
+ assert(s.players[1].exile.some(c=>c.id===ogre.id),'Ogre exiled');
+ for(let i=0;i<30&&!s.players[0].field.some(c=>c.id===ogre.id);i++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ const back=s.players[0].field.find(c=>c.id===ogre.id);assert(back,'Ogre returns under your control');assert.equal(back.counters['+1/+1'],2);assert(!s.players[0].field.some(c=>c.name==='Sothera, the Supervoid'));
+}
+// Nashi, Searcher in the Dark: combat damage mills that many; legendary/enchantment cards go to hand, else a counter.
+{
+ const na=creature('Nashi, Searcher in the Dark','{U}{B}',2,2,'Menace\nWhenever Nashi deals combat damage to a player, you mill that many cards. You may put any number of legendary and/or enchantment cards from among them into your hand. If you put no cards into your hand this way, put a +1/+1 counter on Nashi.','Legendary Creature — Rat Ninja Wizard');
+ allAuto(na);
+ for(const withEnch of [true,false]){const s=table();const x=s.players[0];const n=put(s,0,na);
+  if(withEnch)x.library.splice(1,0,{...E.clone({name:'Aura Thing',type_line:'Enchantment',mana_cost:'{1}',cmc:1,oracle_text:''}),id:'ench1',owner:0});
+  for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[n.id]);
+  for(let i=0;i<12&&s.players[1].life===20;i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}run(s);
+  if(withEnch){assert(x.hand.some(c=>c.id==='ench1'),'enchantment to hand');assert(!n.counters?.['+1/+1']);}
+  else{assert.equal(x.graveyard.length,2);assert.equal(n.counters?.['+1/+1'],1);}}
+}
+// Loot, the Anomaly: a -2/4 that deals 2 combat damage.
+{
+ const lt=creature('Loot, the Anomaly','{2}{B}',-2,4,"If Loot's power is negative, he assigns combat damage as though his power were positive.\nThreshold — Sacrifice another creature or planeswalker: Loot gets -2/-0 until end of turn. Activate only if there are seven or more cards in your graveyard.",'Legendary Creature — Beast Horror');
+ allAuto(lt);
+ const s=table();const l=put(s,0,lt);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[l.id]);
+ for(let i=0;i<12&&s.players[1].life===20;i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ assert.equal(s.players[1].life,18);
+}
 console.log('deck lab bot 37 ok');

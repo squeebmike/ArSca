@@ -7453,6 +7453,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Approximations: +1/+1 stands in for base 4/4, and it keeps its other creature types.
   text=text.replace(/^Celebration — As long as two or more nonland permanents entered the battlefield under your control this turn, CARDNAME is a Dragon with base power and toughness 4\/4, flying, and "\{R\}: Dragons you control get \+1\/\+0 until end of turn\."(?: \([^)]*\))?$/m,
    'As long as two or more nonland permanents entered the battlefield under your control this turn, CARDNAME gets +1/+1 and has flying, and is a Dragon in addition to its other types.\n{R}: Dragons you control get +1/+0 until end of turn. Activate only if two or more nonland permanents entered the battlefield under your control this turn.');
+  // (bot 37) Rottenmouth Viper: the optional sacrifice for a cheaper cast is left out (you pay the full cost).
+  text=text.replace(/^As an additional cost to cast CARDNAME, you may sacrifice any number of nonland permanents\. CARDNAME costs \{1\} less to cast for each permanent sacrificed this way\.\n?/m,'');
+  // (bot 37) Loot, the Anomaly: the Threshold label on an ability whose own text already says "seven or more cards in your graveyard".
+  text=text.replace(/^Threshold — (.+: .+ Activate only if there are seven or more cards in your graveyard\.)$/m,'$1');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -9371,7 +9375,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(m=/^Landfall — Whenever a land (?:you control )?enters(?: the battlefield)?(?: under your control)?, CARDNAME gets \+(\d+)\/\+(\d+) until end of turn\.$/.exec(line)){landfall={p:Number(m[1]),q:Number(m[2])};continue;}
     if(permanentLine(line,out))continue;unknown.push(line);}
    const known={kw,mana:[...mana],landfall,lords:out.lords,self:out.self};
-   const statOk=(v,ok,plus)=>/^\d+$/.test(String(v))||ok&&(String(v)==='*'||plus&&/^(?:1\+\*|\*\+1)$/.test(String(v)));
+   const statOk=(v,ok,plus)=>/^-?\d+$/.test(String(v))||ok&&(String(v)==='*'||plus&&/^(?:1\+\*|\*\+1)$/.test(String(v)));
    if(!payable(c.mana_cost||'')||!statOk(c.power,!!out.cda,out.cda?.measure==='age')||!statOk(c.toughness,!!out.cda?.q,out.cda?.measure==='age'||out.cda?.qAdd===1))return manual('Variable cost or stats not automated yet',unknown[0],{...known,unknown});
    if(unknown.length)return manual('Rules text not automated yet',unknown[0],{...known,unknown});
    if(filter&&(units||out.spendOnly&&out.spendOnly!=='cardtype:Instant|Sorcery'))return manual('Rules text not automated yet','Combined mana filter and alternative mana production',{...known,unknown});
@@ -11209,6 +11213,15 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^[Cc]hoose a card at random exiled with CARDNAME and put it onto the battlefield tapped\.$/.test(text))return {target:null,effects:[{t:'b37OmenPut'}]};
   // The Infamous Cruelclaw: the exiled card can be cast by discarding a card instead of paying its mana cost.
   if(/^[Ee]xile cards from the top of your library until you exile a nonland card\. You may cast that card by discarding a card rather than paying its mana cost\.$/.test(text))return {target:null,effects:[{t:'b37Cruel'}]};
+  // Rottenmouth Viper. Each opponent picks for itself: sacrifice its least valuable nonland permanent, else discard, else lose 4.
+  if(/^[Pp]ut a blight counter on (?:it|CARDNAME)\. Then for each blight counter on it, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card\.$/.test(text))
+   return {target:null,effects:[{t:'namedCounters',counters:{blight:1},self:true,ref:false},{t:'b37Viper'}]};
+  // Sothera, the Supervoid. Each opponent exiles its least valuable creature.
+  if(/^[Ee]ach opponent chooses a creature they control and exiles it\.$/.test(text))return {target:null,effects:[{t:'b37SothExile'}]};
+  if(/^[Ii]f a player controls no creatures, sacrifice CARDNAME, then put a creature card exiled with it onto the battlefield under your control with two additional \+1\/\+1 counters on it\.$/.test(text))return {target:null,effects:[{t:'b37SothReturn'}]};
+  // Nashi, Searcher in the Dark (all legendary and enchantment cards milled go to hand).
+  if(/^[Yy]ou mill that many cards\. You may put any number of legendary and\/or enchantment cards from among them into your hand\. If you put no cards into your hand this way, put a \+1\/\+1 counter on CARDNAME\.$/.test(text))
+   return {target:null,effects:[{t:'b37Nashi',n:COUNT,eventAmount:true}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11225,6 +11238,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Loot, the Anomaly.
+  if(/^If CARDNAME's power is negative, he assigns combat damage as though CARDNAME's power were positive\.$/.test(line))return hook({on:'b37AbsPower'});
   // Archangel of Tithes.
   if(/^As long as CARDNAME is untapped, creatures can't attack you or planeswalkers you control unless their controller pays \{1\} for each of those creatures\.$/.test(line))return hook({on:'b37TitheAttack'});
   if(/^As long as CARDNAME is attacking, creatures can't block unless their controller pays \{1\} for each of those creatures\.$/.test(line))return hook({on:'b37TitheBlock'});
@@ -11327,6 +11342,25 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37Cruel'){const x=s.players[p],index=x.library.findIndex(c=>!isLand(c)),exiled=x.library.splice(0,index<0?x.library.length:index+1);
    x.exile.push(...exiled);for(const c of exiled)log(s,c.name+' is exiled.');
    if(index>=0)grantExilePlay(s,p,exiled.at(-1),{duration:'indefinite',spellOnly:true,freeMana:true},source),exiled.at(-1).exilePermission.b37Discard=true;
+   return false;}
+  if(e.t==='b37Viper'){const n=onField(s,source.id)?.counters?.blight||source.counters?.blight||0;
+   s.players.forEach((y,j)=>{if(j===p||y.eliminated)return;for(let k=0;k<n;k++){
+    const perm=y.field.filter(c=>!isLand(c)).sort((a,b)=>(b.token?1:0)-(a.token?1:0)||(a.cmc||0)-(b.cmc||0))[0],card=[...y.hand].sort((a,b)=>(isLand(b)?1:0)-(isLand(a)?1:0)||(a.cmc||0)-(b.cmc||0))[0];
+    if(y.life<=4||y.life<=8&&(perm||card)){if(card&&(!perm||!perm.token)){log(s,who(s,j)+' discards '+card.name+'.');doDiscard(s,j,[card.id]);continue;}if(perm){log(s,who(s,j)+' sacrifices '+perm.name+'.');sacrificeGroup(s,j,[perm.id]);continue;}}
+    if(perm?.token){log(s,who(s,j)+' sacrifices '+perm.name+'.');sacrificeGroup(s,j,[perm.id]);continue;}
+    loseLife(s,y,4);log(s,who(s,j)+' loses 4 life.');}});
+   return false;}
+  if(e.t==='b37SothExile'){s.players.forEach((y,j)=>{if(j===p||y.eliminated)return;const c=y.field.filter(isCreature).sort((a,b)=>(b.token?1:0)-(a.token?1:0)||(pw(a)+tg(a))-(pw(b)+tg(b)))[0];if(!c)return;
+    leaveField(s,c,'exile');if(y.exile.includes(c))c.b37SothBy=source.id;log(s,who(s,j)+' exiles '+c.name+'.');});return false;}
+  if(e.t==='b37SothReturn'){const x=s.players[p],me=onField(s,source.id);if(!me||!s.players.some(y=>!y.eliminated&&!y.field.some(isCreature)))return false;
+   sacrificeGroup(s,p,[me.id]);const pool=s.players.flatMap(y=>y.exile.filter(c=>c.b37SothBy===source.id&&!c.token&&/\bCreature\b/.test(c.type_line||'')).map(c=>({c,y})));
+   const best=pool.sort((a,b)=>(Number(b.c.cmc)||0)-(Number(a.c.cmc)||0))[0];if(!best)return false;
+   best.y.exile=best.y.exile.filter(k=>k!==best.c);delete best.c.b37SothBy;best.c.counters={...(best.c.counters||{}),'+1/+1':(best.c.counters?.['+1/+1']||0)+2};best.c.tapped=false;best.c.sick=true;x.field.push(best.c);
+   log(s,best.c.name+' enters the battlefield under '+(p?who(s,p)+"'s":'your')+' control.');enterGroup(s,p,[best.c]);return false;}
+  if(e.t==='b37Nashi'){const x=s.players[p],n=e.n===COUNT?Number(e.countSpec?.value)||0:Number(e.n)||0,before=x.graveyard.length;mill(s,p,n);
+   const milled=x.graveyard.slice(before),keep=milled.filter(c=>/\b(?:Legendary|Enchantment)\b/.test(c.type_line||''));
+   if(keep.length){removeFromGraveyard(s,x,keep);x.hand.push(...keep);log(s,(p?who(s,p)+' puts ':'You put ')+keep.map(c=>c.name).join(', ')+' into '+(p?'their':'your')+' hand.');}
+   else{const me=onField(s,source.id);if(me)addCounters(s,me,{'+1/+1':1});}
    return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
@@ -21409,7 +21443,7 @@ s.thatPlayer=dp;if(s.result)break;
   queueRulesTrigger(s,o,c,{...r,effects:r.effects.map(e=>e.t==='discardDealt'?{t:'discard',n:kind.damage,victim:dp}:e)});continue;
  }
  log(s,c.name+' dealt combat damage: its ability triggers.');if(r.target)trigger(s,o,c,r);else apply(s,o,c,r.effects.some(e=>e.eventAmount)?bindEvent(r,null,kind.damage,dp).effects/* Kotis (2026-12-26) */:r.effects,null);}}
- const combatPower=c=>Math.max(0,has(c,'assign-toughness')||has(c,'assign-toughness-over')&&tg(c)>pw(c)?tg(c):pw(c));
+ const combatPower=c=>Math.max(0,has(c,'assign-toughness')||has(c,'assign-toughness-over')&&tg(c)>pw(c)?tg(c):(support(c).hooks||[]).some(h=>h.on==='b37AbsPower')?Math.abs(pw(c)):pw(c));// b37AbsPower: Loot, the Anomaly
  function combatDamageInner(s,first){
   const A=s.active,att=s.players[A],assignments=new Map();
   for(const id of s.attackers){
