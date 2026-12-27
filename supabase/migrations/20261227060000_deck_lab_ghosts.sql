@@ -16,3 +16,6 @@ create table if not exists public.deck_lab_ghosts (
 );
 create index if not exists deck_lab_ghosts_family_idx on public.deck_lab_ghosts (family, updated_at desc);
 alter table public.deck_lab_ghosts enable row level security;
+-- grants: service_role only deck_lab_ghosts
+grant select, insert, update, delete on public.deck_lab_ghosts to service_role;
+revoke all on public.deck_lab_ghosts from anon, authenticated;
