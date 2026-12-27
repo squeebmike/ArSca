@@ -36,3 +36,26 @@ x.graveyard.push(modal);x.landPlayed=false;x.landPlays=0;E.land(state,0,modal.id
 x.field=x.field.filter(c=>c!==source);assert.equal(E.graveCasting(state,0,another,'native'),null,'permission ends when source leaves');
 console.log('Hades: own-turn grave casting, exile replacement, land limits and source removal passed');
 }
+
+{
+const kuruk={"name":"The Legend of Kuruk // Avatar Kuruk","type_line":"Enchantment — Saga // Legendary Creature — Avatar","cmc":4,"layout":"transform","color_identity":["U"],"keywords":["Transform","Exhaust","Waterbend","Scry"],"card_faces":[{"name":"The Legend of Kuruk","mana_cost":"{2}{U}{U}","type_line":"Enchantment — Saga","oracle_text":"(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Scry 2, then draw a card.\nIII — Exile this Saga, then return it to the battlefield transformed under your control."},{"name":"Avatar Kuruk","mana_cost":"","type_line":"Legendary Creature — Avatar","oracle_text":"Whenever you cast a spell, create a 1/1 colorless Spirit creature token with \"This token can't block or be blocked by non-Spirit creatures.\"\nExhaust — Waterbend {20}: Take an extra turn after this one. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}. Activate each exhaust ability only once.)","power":"4","toughness":"3"}],"legalities":{"standard":"legal","commander":"legal"}};
+const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);
+for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=0;state.priority=0;
+const x=state.players[0],source={...E.clone(kuruk),id:'kuruk',face:1,owner:0,tapped:false,sick:true};x.field.push(source);
+assert.notEqual(E.support(kuruk).kind,'manual','Saga recognizes its independently validated back-face keyword');
+const bad=structuredClone(kuruk);bad.card_faces[1].oracle_text+='\nUnsupported made up ability.';assert.equal(E.support(bad).kind,'manual','unknown back-face rules still rejected');
+const idx=E.support(source).abilities.findIndex(a=>a.exhaust);assert(idx>=0);
+assert.equal(E.canActivate(state,0,source,idx),false,'waterbend cannot be activated without payment');
+for(let i=0;i<19;i++)x.field.push({name:'Helper',type_line:'Artifact Creature — Construct',power:'1',toughness:'1',oracle_text:'',id:'water'+i,owner:0,tapped:false,sick:true});
+assert(E.canActivate(state,0,source,idx),'twenty artifacts/creatures including the source can pay waterbend');
+E.activate(state,0,source.id,idx);assert.equal(x.field.filter(c=>c.tapped).length,20,'waterbend taps twenty exact helpers, including summoning-sick creatures');
+assert.equal(E.canActivate(state,0,source,idx),false,'exhaust unavailable while its first activation is on stack');
+E.pass(state,state.priority);E.pass(state,state.priority);assert.equal(state.extraTurns.length,1);assert.equal(state.extraTurns[0].seat,0);
+for(const c of x.field)c.tapped=false;assert.equal(E.canActivate(state,0,source,idx),false,'untapping does not reset exhaust');
+const spell={name:'Spark',type_line:'Instant',oracle_text:'Draw a card.',mana_cost:'{0}',id:'kuruk-spell',owner:0};x.hand.push(spell);
+E.cast(state,0,spell.id);for(let i=0;i<4;i++)E.pass(state,state.priority);
+const spirit=x.field.find(c=>c.token&&c.name==='Spirit token');assert(spirit,'casting a spell creates the printed Spirit token');
+const outsider={name:'Outsider',type_line:'Creature — Human',power:'1',toughness:'1',oracle_text:''},kin={...outsider,name:'Kin',type_line:'Creature — Spirit'};
+assert.equal(E.canBlock(spirit,outsider),false);assert.equal(E.canBlock(outsider,spirit),false);assert(E.canBlock(spirit,kin));assert(E.canBlock(kin,spirit));
+console.log('Kuruk: independently validated faces, unknown-rule rejection, waterbend payment, extra turn and lifetime exhaust passed');
+}
