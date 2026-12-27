@@ -568,4 +568,34 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  if(s.pending?.mode==='activationX')E.lookDone(s,0,['1']);run(s);
  assert.equal(big.counters?.decayed,1);assert(!small.counters?.decayed);assert(s.players[0].exile.some(c=>c.id===r.id));
 }
+// Fear of Burning Alive: with delirium, noncombat damage to an opponent is also dealt to their creature.
+{
+ const fb=creature('Fear of Burning Alive','{4}{R}{R}',4,4,"When this creature enters, it deals 4 damage to each opponent.\nDelirium — Whenever a source you control deals noncombat damage to an opponent, if there are four or more card types among cards in your graveyard, this creature deals that amount of damage to target creature that player controls.",'Enchantment Creature — Nightmare');
+ allAuto(fb);
+ for(const delirium of [false,true]){const s=table();put(s,0,fb);const ogre=put(s,1,creature('Ogre','{3}',3,3));
+  if(delirium)for(const tl of ['Instant','Sorcery','Artifact','Land'])put(s,0,{name:'G '+tl,type_line:tl,oracle_text:''},'graveyard');
+  const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 3 damage to any target.'},'hand');E.cast(s,0,zap.id,'player1');run(s);E.check(s);
+  assert.equal(s.players[1].field.includes(ogre),!delirium);}
+}
+// Rip, Spawn Hunter: tapped at second main, reveal 4; creatures with different powers go to hand.
+{
+ const rp=creature('Rip, Spawn Hunter','{2}{G}{W}',4,4,'Survival — At the beginning of your second main phase, if Rip is tapped, reveal the top X cards of your library, where X is its power. Put any number of creature and/or Vehicle cards with different powers from among them into your hand. Put the rest on the bottom of your library in a random order.','Legendary Creature — Human Survivor');
+ allAuto(rp);
+ const s=table();const r=put(s,0,rp);const x=s.players[0];
+ const lib=[creature('A2','{2}',2,2),creature('B2','{2}',2,1),{name:'Forest',type_line:'Basic Land — Forest',oracle_text:''},creature('C5','{5}',5,5)].map((c,i)=>({...E.clone(c),id:'rip'+i,owner:0}));
+ x.library.unshift(...lib);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[r.id]);
+ for(let i=0;i<30&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}run(s);
+ const names=x.hand.map(c=>c.name);assert(names.includes('C5')&&names.filter(n=>/^[AB]2$/.test(n)).length===1&&!names.includes('Forest'),names.join());
+}
+// Ensign Pavel Chekov: the opponent exiles X (differently named lands); you may play a land among them.
+{
+ const ck=creature('Ensign Pavel Chekov','{1}{U}',1,5,'Strange new worlds — When Ensign Chekov enters, each opponent exiles the top X cards of their library, where X is the number of differently named lands you control. For each opponent, choose a land card that player owns exiled this way. You may play the chosen cards for as long as they remain exiled.','Legendary Creature — Human Pilot');
+ allAuto(ck);
+ const s=table();put(s,0,forest);put(s,0,forest);put(s,0,land('Island','Island'));
+ const y=s.players[1];y.library.unshift(...[creature('Bear','{1}',2,2),{name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'},creature('Elk','{1}',2,2)].map((c,i)=>({...E.clone(c),id:'ck'+i,owner:1})));
+ const c=put(s,0,ck,'hand');E.cast(s,0,c.id);run(s);
+ assert.deepEqual(y.exile.map(c=>c.name),['Bear','Swamp']);const sw=y.exile.find(c=>c.name==='Swamp');assert.equal(sw.exilePermission?.seat,0);
+ E.land(s,0,sw.id);run(s);assert(s.players[0].field.some(c=>c.id===sw.id),'Swamp played from exile');
+}
 console.log('deck lab bot 37 ok');

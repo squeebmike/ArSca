@@ -11240,6 +11240,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   {const m=/^[Ee]xile it and (create .+)$/.exec(text),r=m&&effects(m[1][0].toUpperCase()+m[1].slice(1));if(r&&!r.target)return {target:null,effects:[{t:'b37ExileSelfGrave'},...r.effects]};}
   // Rot-Curse Rakshasa's Renew. Approximation: the X creatures are the opponents' strongest.
   if(/^Put a decayed counter on each of (?:X|999999) target creatures\.$/.test(text))return {target:null,effects:[{t:'b37DecayX',n:XMARK}]};
+  // Rip, Spawn Hunter: reveal X (its power); creatures and Vehicles with different powers to hand (biggest first).
+  if(/^[Rr]eveal the top X cards of your library, where X is (?:its|CARDNAME['’]s) power\. Put any number of creature and\/or Vehicle cards with different powers from among them into your hand\. Put the rest on the bottom of your library in a random order\.$/.test(text))
+   return {target:null,effects:[{t:'b37Rip'}]};
+  // Ensign Pavel Chekov.
+  if(/^[Ee]ach opponent exiles the top X cards of their library, where X is the number of differently named lands you control\. For each opponent, choose a land card that player owns exiled this way\. You may play the chosen cards for as long as they remain exiled\.$/.test(text))
+   return {target:null,effects:[{t:'b37Chekov'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11256,6 +11262,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Fear of Burning Alive. Approximation: the damaged creature is that player's strongest one.
+  if(/^Delirium — Whenever a source you control deals noncombat damage to an opponent, if there are four or more card types among cards in your graveyard, CARDNAME deals that amount of damage to target creature that player controls\.$/.test(line))
+   return hook({on:'oppNoncombat',own:true,r:{target:null,effects:[{t:'b37FearBurn',n:COUNT,eventAmount:true}],text:line}});
   // Decayed as a keyword line (when the card's other lines skip the text rewrite).
   if(/^Decayed(?: \([^)]*\))?$/.test(line))return hook({on:'b37Decayed'});
   // Kíli the Resourceful.
@@ -11410,6 +11419,20 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37ExileSelfGrave'){for(const y of s.players){const c=y.graveyard.find(k=>k.id===source.id);if(c){removeFromGraveyard(s,y,[c]);y.exile.push(c);log(s,c.name+' is exiled.');break;}}return false;}
   if(e.t==='b37DecayX'){const n=Math.max(0,Number(e.n)||0);const opp=s.players.filter((y,i)=>i!==p).flatMap(y=>y.field.filter(c=>isCreature(c)&&!has(c,'hexproof')&&!has(c,'shroud')));
    opp.sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0));for(const c of opp.slice(0,n)){addCounters(s,c,{decayed:1});log(s,c.name+' gets a decayed counter.');}return false;}
+  if(e.t==='b37FearBurn'){const x=s.players[p],n=e.n===COUNT?Number(e.countSpec?.value)||0:Number(e.n)||0;
+   if(n>0&&countOf(s,x,{measure:'grave-card-types',own:true},source)>=4){const me=onField(s,source.id)||source;
+    const vs=s.players.filter((y,i)=>i!==p).flatMap(y=>y.field.filter(c=>isCreature(c)&&!has(c,'hexproof')&&!has(c,'shroud')));
+    vs.sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0));if(vs[0])hit(s,me,vs[0],n,p,false);}return false;}
+  if(e.t==='b37Rip'){const x=s.players[p],me=onField(s,source.id),n=Math.max(0,me?pw(me):Number(source.power)||0),top=x.library.splice(0,n);
+   if(top.length)log(s,'Reveals '+top.map(c=>c.name).join(', ')+'.');const seen=new Set(),keep=[];
+   for(const c of [...top].sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0)))if(/\b(?:Creature|Vehicle)\b/.test(c.type_line||'')&&!seen.has(String(c.power))){seen.add(String(c.power));keep.push(c);}
+   for(const c of keep){x.hand.push(c);log(s,c.name+' goes to hand.');}x.library.push(...shuffled(top.filter(c=>!keep.includes(c)),()=>shuffleRandom(s)));return false;}
+  if(e.t==='b37Chekov'){const n=new Set(s.players[p].field.filter(isLand).map(c=>c.name)).size;
+   for(const [i,y] of s.players.entries()){if(i===p||y.eliminated)continue;const top=y.library.splice(0,n);y.exile.push(...top);
+    if(top.length)log(s,who(s,i)+' exiles '+top.map(c=>c.name).join(', ')+'.');
+    const land=top.filter(c=>/\bLand\b/.test(String(c.type_line||'').split(' // ')[0])).sort((a,b)=>/\bBasic\b/.test(a.type_line)-/\bBasic\b/.test(b.type_line))[0];
+    if(land){grantExilePlay(s,p,land,{duration:'indefinite',spellOnly:false},source);log(s,land.name+' may be played while it stays exiled.');}}
+   return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
