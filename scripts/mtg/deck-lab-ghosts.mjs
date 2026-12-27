@@ -29,6 +29,56 @@ export function ladderPairs(n) {
   return out;
 }
 
+// ── WEEKLY LEADERBOARD (2026-12-27: "Make the ladder save a weekly leaderboard.") ──
+// Weeks start Monday, store time (Pacific). Returns 'YYYY-MM-DD' of that Monday.
+export function ladderWeek(date = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(date).map(p => [p.type, p.value]));
+  const day = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[parts.weekday];
+  const local = new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day - day));
+  return local.toISOString().slice(0, 10);
+}
+// A submitted run, checked against the decks that exist. decks: {id -> {name, owner, kind}} for this format (every
+// house deck plus the current ghosts). The run must cover every house deck, only known ghosts, and add up: each deck
+// played every other deck n times, wins equal losses. Names come from the server, never from the run.
+export function checkLadderRun(run, decks, houseIds) {
+  const n = Number(run?.n), rows = Array.isArray(run?.standings) ? run.standings : [];
+  if (!Number.isInteger(n) || n < 1 || n > 20) return { error: 'Bad games per pairing.' };
+  if (rows.length < 2 || rows.length > 200) return { error: 'Bad standings.' };
+  const ids = rows.map(r => String(r?.id || ''));
+  if (new Set(ids).size !== ids.length) return { error: 'A deck is listed twice.' };
+  if (ids.some(id => !decks[id])) return { error: 'The ladder had a deck that is no longer shared. Run it again.' };
+  if (houseIds.some(id => !ids.includes(id))) return { error: 'Run the full ladder (every house deck).' };
+  const k = rows.length, num = x => Number.isInteger(x) && x >= 0 && x <= 5000;
+  let wins = 0, losses = 0, draws = 0;
+  for (const r of rows) {
+    if (![r.wins, r.losses, r.draws].every(num)) return { error: 'Bad standings.' };
+    if (r.wins + r.losses + r.draws !== (k - 1) * n) return { error: 'The ladder did not finish. Run it to the end.' };
+    wins += r.wins; losses += r.losses; draws += r.draws;
+  }
+  if (wins !== losses || draws % 2) return { error: 'The results do not add up.' };
+  const played = (k - 1) * n;
+  const standings = rows.map(r => ({ id: String(r.id), name: decks[r.id].name, owner: decks[r.id].owner || '', kind: decks[r.id].kind, wins: r.wins, losses: r.losses, draws: r.draws, rate: Math.round(10000 * (r.wins + r.draws / 2) / played) / 10000 }))
+    .sort((x, y) => y.rate - x.rate || y.wins - x.wins || x.name.localeCompare(y.name) || x.id.localeCompare(y.id))
+    .map((r, i) => ({ rank: i + 1, ...r }));
+  return { n, standings, deckset: [...ids].sort().join(','), result: standings.map(r => r.id + ':' + r.wins + '-' + r.losses + '-' + r.draws).join(',') };
+}
+// The board for a week: among runs of the biggest deck set, the result the most players got (then more games per
+// pairing, then the earliest). rows: [{id, deckset_hash, result_hash, games_per_pair, deck_count, created_at}].
+export function pickLadderBoard(rows) {
+  const groups = new Map();
+  for (const r of rows || []) {
+    const key = r.deckset_hash + '|' + r.games_per_pair + '|' + r.result_hash;
+    const g = groups.get(key) || { key, ids: [], deckset: r.deckset_hash, n: r.games_per_pair, decks: r.deck_count, first: r.created_at, players: 0 };
+    g.ids.push(r.id); g.players++; if (r.created_at < g.first) g.first = r.created_at;
+    groups.set(key, g);
+  }
+  const all = [...groups.values()].sort((a, b) => b.decks - a.decks || b.players - a.players || b.n - a.n || String(a.first).localeCompare(String(b.first)));
+  const top = all[0];
+  if (!top) return null;
+  const disputed = all.some(g => g !== top && g.deckset === top.deckset && g.n === top.n);
+  return { id: top.ids[0], confirmations: top.players, n: top.n, decks: top.decks, at: top.first, disputed };
+}
+
 export const ghostStyles = String.raw`
 .dl-ghosts{margin-top:16px}.dl-ghost-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:10px 0}
 .dl-gdeck{position:relative;padding:12px;border-radius:14px;background:linear-gradient(160deg,#16222d,#101a22);border:1px solid #33454f;overflow:hidden}
@@ -41,12 +91,16 @@ export const ghostStyles = String.raw`
 .dl-ladder{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
 .dl-ladder th,.dl-ladder td{padding:7px 6px;border-bottom:1px solid #23343e;text-align:left}.dl-ladder td.n{text-align:right;font-variant-numeric:tabular-nums}
 .dl-ladder tr.top td{color:#f3d79f;font-weight:700}.dl-ladder tr.mine td{background:rgba(111,195,186,.08)}
+.dl-week{margin:12px 0;padding:12px;border-radius:14px;background:linear-gradient(160deg,#1d2a1f,#111c16);border:1px solid #3d5a43}
+.dl-week h3{margin:0 0 4px;font-size:17px}.dl-week ol{margin:8px 0 0;padding-left:22px}.dl-week li{padding:3px 0}.dl-week li:first-child{color:#f3d79f;font-weight:700}
+.dl-week .dl-past{margin-top:10px;font-size:13px;color:#9fb0b8}
 @media(max-width:640px){.dl-ghost-share{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.dl-gdeck::before{animation:none}}
 `;
 
 export const ghostHtml = `<section id="dl-ghosts" class="dl-panel dl-ghosts" aria-labelledby="dl-ghosts-title"><h2 id="dl-ghosts-title">Ghost decks &amp; the ladder</h2><p class="dl-note">Decks other players shared, like a league team you can challenge. Play one live, meet them in the gauntlet, or run the ladder: every deck plays every other with the same seeds, so the best deck wins on win percent.</p>
 <div id="dl-ghost-list" class="dl-ghost-list" aria-live="polite"><p class="dl-note">Loading ghost decks…</p></div>
+<div id="dl-week" class="dl-week" aria-live="polite"></div>
 <div class="dl-actions"><button id="dl-ladder-run" class="primary">Run the ladder</button><label style="margin:0">Games per pairing <select id="dl-ladder-n"><option value="2" selected>2 · quick</option><option value="6">6</option><option value="10">10</option></select></label><label style="margin:0"><input type="checkbox" id="dl-ladder-me" checked> Include deck 1</label><button id="dl-ladder-stop" hidden>Stop</button></div><div id="dl-ladder-out" aria-live="polite"></div>
 <details class="dl-ghost-share-box"><summary>Share deck 1 as a ghost</summary><p class="dl-note">Others can play your deck and see it on the ladder under your league name. Log in first; you can share up to 5 and take them down any time.</p><div class="dl-ghost-share"><div><label for="dl-ghost-owner">League name</label><input id="dl-ghost-owner" maxlength="24" placeholder="e.g. Gym Leader Mike"></div><div><label for="dl-ghost-name">Deck name</label><input id="dl-ghost-name" maxlength="60"></div><button id="dl-ghost-share">Share</button></div><div id="dl-ghost-mine"></div></details></section>`;
 
@@ -63,6 +117,17 @@ export const ghostClient = [ladderTable, ladderPairs].map(f => f.toString()).joi
   const fam=famOf();
   list.innerHTML=ghosts.length?ghosts.map((g,i)=>'<div class="dl-gdeck'+(champ===g.id?' champ':'')+'"><h3>'+esc(g.name)+'</h3><p>'+esc(g.owner)+' · '+esc(g.format)+' · '+g.card_count+' cards</p><div class="dl-actions"><button data-ghost-play="'+i+'">Play live</button></div></div>').join(''):'<p class="dl-note">No '+(fam==='commander'?'Commander':'60-card')+' ghost decks yet. Share yours below and be the first on the ladder.</p>';
  }
+ async function loadWeek(){const box=$('dl-week');if(!box)return;const fam=famOf();
+  try{const r=await fetch('/deck-lab/api/ladder?family='+fam);const d=await r.json();if(!d.ok)throw 0;
+   const wk=new Date(d.week+'T12:00:00Z').toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'}),b=d.board;
+   box.innerHTML='<h3>🏆 Leaderboard · week of '+wk+'</h3>'+(b&&b.standings.length?'<p class="dl-note">'+b.decks+' decks · '+b.n+' game'+(b.n===1?'':'s')+' per pairing · confirmed by '+b.confirmations+' player'+(b.confirmations===1?'':'s')+(b.disputed?' · other players got a different result':'')+'</p><ol>'+b.standings.slice(0,10).map(x=>'<li>'+(x.rank===1?'👑 ':'')+esc(x.name)+(x.owner?' <span class="dl-note">'+esc(x.owner)+'</span>':'')+(x.kind==='ghost'?' <span class="dl-gaunt-tag">ghost</span>':'')+' · '+Math.round(100*x.rate)+'% ('+x.wins+'–'+x.losses+(x.draws?'–'+x.draws:'')+')</li>').join('')+'</ol>':'<p class="dl-note">No ladder posted this week yet. Log in, untick “Include deck 1” and run the ladder to post the first one.</p>')+
+    (d.past.length?'<div class="dl-past">Past champs: '+d.past.slice(0,6).map(p=>esc(p.champ)+(p.owner?' ('+esc(p.owner)+')':'')+' · '+new Date(p.week+'T12:00:00Z').toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'})).join(' · ')+'</div>':'');
+   if(b?.standings?.[0]?.kind==='ghost'){champ=b.standings[0].id.replace('ghost:','');render();}
+  }catch(_){box.innerHTML='';}}
+ async function postWeek(fam,n,table){const t=await token(),note=$('dl-ladder-post');if(!t){note.innerHTML='<a href="/login?next=/deck-lab">Log in</a> to post this ladder to the weekly leaderboard.';return;}
+  note.textContent='Posting to this week’s leaderboard…';
+  try{const r=await fetch('/deck-lab/api/ladder',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({family:fam,n,standings:table.map(x=>({id:x.id,wins:x.wins,losses:x.losses,draws:x.draws}))})});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Could not post.');
+   note.textContent='Posted to this week’s leaderboard. It updates within a minute.';setTimeout(loadWeek,61000);}catch(e){note.textContent=e.message;}}
  async function refresh(){
   const fam=famOf();if(fam===family&&ghosts.length)return render();family=fam;
   try{const r=await fetch('/deck-lab/api/ghosts?family='+fam);const d=await r.json();ghosts=(d.ok?d.ghosts:[]).map(g=>({...g,family:g.family||fam}));}catch(_){ghosts=[];}
@@ -113,8 +178,10 @@ export const ghostClient = [ladderTable, ladderPairs].map(f => f.toString()).joi
     for(const g of Batch.plan(n)){await new Promise(x=>setTimeout(x,0));const res=Batch.game(ready[i].cards,ready[j].cards,{seat:g.seat,seed:g.seed,format});if(res.outcome==='win')r.winsA++;else if(res.outcome==='loss')r.winsB++;else if(res.outcome==='draw')r.draws++;}
     results.push(r);show(false);}}
   finally{show(true);run.disabled=false;stop.hidden=true;}
+  out.insertAdjacentHTML('beforeend','<p id="dl-ladder-post" class="dl-note"></p>');
+  if(results.length===pairs.length&&pairs.length){if(ready.some(x=>x.kind==='me'))$('dl-ladder-post').textContent='Untick “Include deck 1” to post a ladder to the weekly leaderboard.';else postWeek(fam,n,ladderTable(ready,results));}
  };
- $('dl-format')?.addEventListener('change',()=>{champ=null;refresh();});
- refresh();
+ $('dl-format')?.addEventListener('change',()=>{champ=null;refresh();loadWeek();});
+ refresh();loadWeek();
 })();
 `;

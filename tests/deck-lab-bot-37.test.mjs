@@ -1,0 +1,336 @@
+import assert from 'node:assert/strict';
+import {deckLabEngineSource} from '../scripts/mtg/deck-lab-match.mjs';
+// Deck Lab bot 37 (2026-12-27 "finish standard cards"): the last Standard cards, one rule at a time.
+const E=new Function(deckLabEngineSource+'return Engine;')();
+const land=(name,type)=>({name,type_line:'Basic Land — '+type,mana_cost:'',oracle_text:''});
+const forest=land('Forest','Forest'),mountain=land('Mountain','Mountain');
+const creature=(name,cost,p,t,text='',type='Creature — Elf')=>({name,type_line:type,mana_cost:cost,power:String(p),toughness:String(t),cmc:(cost.match(/\{([^}]+)\}/g)||[]).reduce((n,x)=>n+(/^\{\d+\}$/.test(x)?Number(x.slice(1,-1)):1),0),oracle_text:text});
+function table(){
+ const deck=l=>Array.from({length:60},()=>l);const s=E.create([deck(forest),deck(mountain)],{mode:'bot',random:()=>.4});E.keep(s,0);
+ for(const x of s.players){x.hand=[];x.field=[];x.library=x.library.slice(0,20);}
+ s.phase='main1';s.active=0;s.priority=0;return s;
+}
+let serial=0;
+const put=(s,p,c,zone='field',extra={})=>{const card={...E.clone(c),id:'t'+(++serial),owner:p,tapped:false,sick:false,damage:0,boost:0,...extra};s.players[p][zone].push(card);return card;};
+const both=s=>{E.pass(s,s.priority);E.pass(s,s.priority);};
+const ab=(c,re)=>E.support(c).abilities.findIndex(a=>re.test(a.text));
+const walker=(name,cost,type,loyalty,oracle_text)=>({name,type_line:'Legendary Planeswalker — '+type,mana_cost:cost,loyalty:String(loyalty),cmc:(cost.match(/\{/g)||[]).length,oracle_text});
+const allAuto=c=>{assert.notEqual(E.support(c).kind,'manual',c.name+' is automated');assert(E.support(c).abilities.every(a=>!a.byHand),c.name+': every ability is automated');};
+const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)return;both(s);}};
+
+// Chandra, Spark Hunter −7: the emblem deals 3 damage to any target whenever an artifact you control enters.
+{
+ const chandra=walker('Chandra, Spark Hunter','{3}{R}','Chandra',4,"At the beginning of combat on your turn, choose up to one target Vehicle you control. Until end of turn, it becomes an artifact creature and gains haste.\n+2: Discard up to one target card. If you do, draw a card.\n+1: Create a 1/1 colorless Thopter artifact creature token with flying.\n−2: Chandra deals 3 damage to target creature or planeswalker.\n−7: You get an emblem with \"Whenever an artifact you control enters, this emblem deals 3 damage to any target.\"");
+ const s=table(),x=s.players[0],y=s.players[1];
+ const me=put(s,0,chandra,'field',{counters:{loyalty:8}});
+ E.activate(s,0,me.id,ab(me,/^−7/));run(s);
+ assert.equal(x.emblems?.length,1,'emblem');
+ const life=y.life;const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{0}',oracle_text:''},'hand');
+ E.cast(s,0,rock.id);run(s);
+ if(s.pending?.kind==='target'){E.targetDone(s,0,'player1');run(s);}
+ assert.equal(y.life,life-3,'the emblem hit the opponent');
+}
+// The Gold Saucer: {2}, {T}: flip a coin (fixed seed); a win makes a Treasure.
+{
+ const gold={name:'The Gold Saucer',type_line:'Legendary Land — Town',mana_cost:'',oracle_text:'{T}: Add {C}.\n{2}, {T}: Flip a coin. If you win the flip, create a Treasure token.\n{3}, {T}, Sacrifice two artifacts you control: Draw a card.'};
+ const auto=E.support(gold);assert.notEqual(auto.kind,'manual');
+ const i=ab(gold,/Flip a coin/);assert(i>=0&&!E.support(gold).abilities[i].byHand,'the flip is automated');
+ let wins=0;for(let k=0;k<6;k++){const s=table(),x=s.players[0];s.shuffleSeed=k*977+1;for(let j=0;j<2;j++)put(s,0,forest);const me=put(s,0,gold);
+  E.activate(s,0,me.id,i);run(s);wins+=x.field.filter(c=>/Treasure/.test(c.name)).length;
+  const t=table();t.shuffleSeed=k*977+1;for(let j=0;j<2;j++)put(t,0,forest);const me2=put(t,0,gold);E.activate(t,0,me2.id,i);run(t);
+  assert.equal(t.players[0].field.filter(c=>/Treasure/.test(c.name)).length,x.field.filter(c=>/Treasure/.test(c.name)).length,'same seed, same flip');}
+ assert(wins>0&&wins<6,'some flips win and some lose: '+wins);
+}
+// The Theorist, Jace Beleren −2: returns an artifact or creature an opponent controls.
+{
+ const jace=walker('The Theorist, Jace Beleren','{1}{U}{U}','Jace',4,"+1: Draw a card, then discard a card.\n−2: For each opponent, return up to one target artifact or creature that player controls to its owner's hand.\n−6: You get an emblem with \"Whenever you draw a card, scry 1.\"");
+ const s=table(),y=s.players[1];const me=put(s,0,jace,'field',{counters:{loyalty:4}});const bear=put(s,1,creature('Bear','{1}{G}',2,2));
+ const k=ab(me,/^−2/);assert(k>=0&&!E.support(me).abilities[k].byHand);
+ E.activate(s,0,me.id,k,[bear.id]);run(s);
+ assert(!y.field.includes(bear)&&y.hand.some(c=>c.name==='Bear'),'bounced to hand');
+}
+// Liliana, Dreadhorde General −9: the opponent keeps one permanent of each type (its best) and sacrifices the rest.
+{
+ const lili=walker('Liliana, Dreadhorde General','{4}{B}{B}','Liliana',6,"Whenever a creature you control dies, draw a card.\n+1: Create a 2/2 black Zombie creature token.\n−4: Each player sacrifices two creatures.\n−9: Each opponent chooses a permanent they control of each permanent type and sacrifices the rest.");
+ const s=table(),y=s.players[1];const me=put(s,0,lili,'field',{counters:{loyalty:9}});
+ for(let j=0;j<3;j++)put(s,1,mountain);const small=put(s,1,creature('Small','{1}',1,1)),big=put(s,1,creature('Big','{5}',5,5));
+ put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ E.activate(s,0,me.id,ab(me,/^−9/));run(s);
+ assert.deepEqual(y.field.map(c=>c.name).sort(),['Big','Mountain','Rock'],'one of each type stays');
+ assert(y.graveyard.some(c=>c.name==='Small'));
+}
+// Speedball, New Warrior: a spell that targets him gives him +2/+2 until end of turn.
+{
+ const speed=creature('Speedball, New Warrior','{2}{U/R}',2,2,'Whenever a player casts a spell that targets Speedball, he gets +2/+2 until end of turn. You may choose new targets for that spell.','Legendary Creature — Human Hero');
+ assert.notEqual(E.support(speed).kind,'manual');
+ const s=table();for(let j=0;j<2;j++)put(s,0,forest);const me=put(s,0,speed);
+ const grow=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{G}',cmc:1,oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,grow.id,me.id);run(s);
+ assert.equal(E.pw(me),5,'2 + 2 (trigger) + 1 (spell)');
+}
+// Niv-Mizzet, Guildpact: X = different two-color pairs among your permanents.
+{
+ const niv=creature('Niv-Mizzet, Guildpact','{W}{U}{B}{R}{G}',6,6,'Flying, hexproof from multicolored\nWhenever Niv-Mizzet deals combat damage to a player, it deals X damage to any target, target player draws X cards, and you gain X life, where X is the number of different color pairs among permanents you control that are exactly two colors.','Legendary Creature — Dragon Avatar');
+ assert.notEqual(E.support(niv).kind,'manual');
+ const s=table(),x=s.players[0],y=s.players[1];const me=put(s,0,niv);
+ put(s,0,creature('Izzet One','{U}{R}',1,1));put(s,0,creature('Izzet Two','{U}{R}',1,1));put(s,0,creature('Golgari','{B}{G}',1,1));
+ const life=x.life,hand=x.hand.length,their=y.life;
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[me.id]);
+ for(let i=0;i<30&&!(s.phase==='main2'&&!s.stack.length);i++){if(s.pending?.kind==='target'){E.targetDone(s,0,s.pending.ids.includes('player1')?'player1':s.pending.ids[0]);continue;}if(s.phase==='block'){E.block(s,1,{});continue;}E.pass(s,s.priority);}
+ assert.equal(x.life,life+2,'X = 2 pairs (UR, BG)');
+ assert.equal(y.life,their-6-2,'combat 6 + 2 from the trigger');
+}
+// Garruk, Curse Breaker −4: until your next turn, creatures attacking your opponents get +2/+2 and trample.
+{
+ const garruk=walker('Garruk, Curse Breaker','{3}{G}{G}','Garruk',5,"Whenever a creature you control with power 4 or greater enters, draw a card.\n+2: Untap up to two target lands.\n−3: Create a 4/4 green Beast creature token with trample.\n−4: Until your next turn, whenever one or more creatures attack one of your opponents, those creatures get +2/+2 and gain trample until end of turn.");
+ allAuto(garruk);
+ const s=table(),y=s.players[1];const me=put(s,0,garruk,'field',{counters:{loyalty:5}});const bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ E.activate(s,0,me.id,ab(me,/^−4/));run(s);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[bear.id]);
+ assert.equal(E.pw(bear),4);assert(E.has(bear,'trample'));
+}
+// Tomik, Orzhov Lawmage: only one creature can attack each of its controller's planeswalkers.
+{
+ const tomik=creature('Tomik, Orzhov Lawmage','{1}{W}',2,1,'Flying\nPlaneswalkers you control have "No more than one creature can attack this planeswalker each combat."\n{T}: Target creature with a +1/+1 counter on it gains flying until end of turn.','Legendary Creature — Human Advisor');
+ allAuto(tomik);
+ const s=table();put(s,1,tomik);const pw=put(s,1,walker('Some Walker','{3}','Test',5,'+1: You gain 1 life.'),'field',{counters:{loyalty:5}});
+ const a=put(s,0,creature('A','{1}',2,2)),b=put(s,0,creature('B','{1}',2,2));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ assert.throws(()=>E.attack(s,0,[a.id,b.id],{[a.id]:pw.id,[b.id]:pw.id}),/No more than one creature/);
+ E.attack(s,0,[a.id,b.id],{[a.id]:pw.id});
+ assert.deepEqual(s.attackers,[a.id,b.id]);
+}
+// Tezzeret, Cruel Captain 0: untap target artifact or creature; an artifact creature also gets a +1/+1 counter.
+{
+ const s=table();const tz=put(s,0,walker('Tezzeret, Cruel Captain','{3}','Tezzeret',4,"0: Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on it."),'field',{counters:{loyalty:4}});
+ const bot=put(s,0,creature('Bot','{2}',2,2,'','Artifact Creature — Robot'));bot.tapped=true;
+ E.activate(s,0,tz.id,0,bot.id);run(s);
+ assert.equal(bot.tapped,false);assert.equal(E.pw(bot),3);
+}
+// Decayed: can't block, sacrificed at end of combat after it attacks.
+{
+ const s=table();const z=put(s,0,creature('Zombie','{1}{B}',2,2,'Decayed','Creature — Zombie'));
+ assert(!E.canBlock(z,z));
+}
+// Alpharael, Stonechosen: Ward—Discard a card at random (seeded); Void attack trigger.
+{
+ const al=creature('Alpharael, Stonechosen','{3}{B}{B}',3,3,'Ward—Discard a card at random.\nVoid — Whenever Alpharael attacks, if a nonland permanent left the battlefield this turn or a spell was warped this turn, defending player loses half their life, rounded up.','Legendary Creature — Human Cleric');
+ allAuto(al);
+ const pop={name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 1 damage to any target.'};
+ const s=table();const t=put(s,1,al);const sp=put(s,0,pop,'hand');put(s,0,pop,'hand');put(s,0,pop,'hand');
+ E.cast(s,0,sp.id,t.id);
+ assert.equal(s.players[0].hand.length,1,'the spell left the hand and one card was discarded at random');
+ assert.equal(s.players[0].graveyard.length,1);
+ // No other card in hand: can't pay the ward.
+ const s2=table();const t2=put(s2,1,al);const only=put(s2,0,pop,'hand');
+ assert.throws(()=>E.cast(s2,0,only.id,t2.id),/Ward/);
+}
+// Valgavoth-style Ward—Sacrifice three nonland permanents: not enough to sacrifice means no target.
+{
+ const big=creature('Big','{1}',9,9,'Ward—Sacrifice three nonland permanents.','Creature — Demon');
+ const s=table();const t=put(s,1,big);put(s,0,creature('One','{1}',1,1));
+ const spell=put(s,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 1 damage to any target.'},'hand');
+ assert.throws(()=>E.cast(s,0,spell.id,t.id),/Ward/);
+ const s2=table();const t2=put(s2,1,big);const tok=[1,2,3].map(i=>put(s2,0,creature('T'+i,'{1}',1,1)));
+ const sp2=put(s2,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 1 damage to any target.'},'hand');
+ E.cast(s2,0,sp2.id,t2.id);
+ assert(tok.every(c=>!s2.players[0].field.includes(c)),'three permanents sacrificed');
+}
+// Jace, Reality Sculptor: −3 shrinks creatures attacking you; 0 needs 25 loyalty among your Jaces.
+{
+ const jace=walker('Jace, Reality Sculptor','{3}{U}{U}','Jace',5,"+1: Empower Jace X, where X is the number of Islands you control.\n−3: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5/-0 until end of turn.\n0: Exile all but the bottom card of each opponent's library. Activate only if there are twenty-five or more loyalty counters among Jaces you control.");
+ allAuto(jace);
+ const s=table();const j=put(s,0,jace,'field',{counters:{loyalty:5}});
+ assert.throws(()=>E.activate(s,0,j.id,ab(j,/^0:/)));
+ E.activate(s,0,j.id,ab(j,/^−3/));run(s);
+ const ogre=put(s,1,creature('Ogre','{2}',6,6));
+ s.active=1;s.phase='attack';s.priority=1;
+ E.attack(s,1,[ogre.id]);
+ assert.equal(E.pw(ogre),1);
+ const s2=table();const j2=put(s2,0,jace,'field',{counters:{loyalty:25}});const n=s2.players[1].library.length;
+ E.activate(s2,0,j2.id,ab(j2,/^0:/));run(s2);
+ assert.equal(s2.players[1].library.length,1);assert(n>1);
+}
+// Bullseye, Death Dealer: sacrifice an artifact or (declining that) discard a nonland card; the cost splits into two abilities.
+{
+ const bull=creature('Bullseye, Death Dealer','{2}{B/R}',2,2,"When Bullseye enters, you may sacrifice an artifact or discard a nonland card. When you do, Bullseye deals 2 damage to any target.\n{3}, {T}, Sacrifice an artifact or discard a nonland card: Bullseye deals 2 damage to any target.",'Legendary Creature — Human Assassin Villain');
+ allAuto(bull);
+ const abs=E.support(bull).abilities.map(a=>a.text);
+ assert(abs.some(t=>/Sacrifice an artifact: /.test(t))&&abs.some(t=>/Discard a nonland card: /.test(t)));
+ const etb=E.support(bull).etb[0];
+ assert.equal(etb.t,'offer');assert.equal(etb.verb,'sacrifice');assert.equal(etb.decline[0].verb,'discard');
+}
+// Chandra, Torch of Defiance: +1 exiles the top card and (land) deals 2 to each opponent; −7 emblem on cast.
+{
+ const torch=walker('Chandra, Torch of Defiance','{2}{R}{R}','Chandra',4,"+1: Exile the top card of your library. You may cast that card. If you don't, Chandra deals 2 damage to each opponent.\n+1: Add {R}{R}.\n−3: Chandra deals 4 damage to target creature.\n−7: You get an emblem with \"Whenever you cast a spell, this emblem deals 5 damage to any target.\"");
+ allAuto(torch);
+ const s=table();const c=put(s,0,torch,'field',{counters:{loyalty:4}});
+ s.players[0].library.unshift(E.clone(mountain));const life=s.players[1].life;
+ E.activate(s,0,c.id,ab(c,/^\+1: Exile/));run(s);
+ assert.equal(s.players[1].life,life-2);
+ const s2=table();const c2=put(s2,0,torch,'field',{counters:{loyalty:9}});
+ E.activate(s2,0,c2.id,ab(c2,/^−7/));run(s2);
+ assert(s2.players[0].emblems.some(e=>e.b37YouCast));
+ const pop=put(s2,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'You gain 1 life.'},'hand');
+ const l2=s2.players[1].life;E.cast(s2,0,pop.id);for(let i=0;i<6&&s2.pending;i++){if(s2.pending.kind==='target'||s2.pending.targets)E.targetDone?.(s2,0,'player1');else break;}
+ for(let i=0;i<8&&(s2.stack.length||s2.pending);i++){try{if(s2.pending)E.targetDone(s2,0,'player1');else both(s2);}catch(_){both(s2);}}
+ assert(s2.log.some(l=>/Emblem/.test(l.text||l)),'the emblem triggers on cast');
+}
+// Chandra, Chill of Compliance: +1 surveil returns a noncreature, nonland card to hand; +1 noncreature-only mana.
+{
+ const chill=walker('Chandra, Chill of Compliance','{1}{U}{U}','Chandra',4,"+1: Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.\n+1: Add {U}. Spend this mana only to cast a noncreature spell.\n−X: Tap target artifact or creature. Put X stun counters on it.\n−6: You get an emblem with \"Whenever you cast a spell, draw a card.\"");
+ allAuto(chill);
+ const s=table();const c=put(s,0,chill,'field',{counters:{loyalty:4}});
+ s.players[0].library.unshift(E.clone({name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Scry 1. Draw a card.'}));
+ E.activate(s,0,c.id,ab(c,/^\+1: Surveil/));run(s);
+ assert(s.players[0].hand.some(h=>h.name==='Opt'));
+ const s2=table();const c2=put(s2,0,chill,'field',{counters:{loyalty:4}});
+ E.activate(s2,0,c2.id,ab(c2,/^\+1: Add/));run(s2);
+ assert(s2.players[0].pool.some(u=>u.restriction==='b13noncreature'));
+}
+// Garruk, Veiled Butcher: −2 Beast only if you sacrificed; −3 draws when the opponent didn't discard two nonland cards.
+{
+ const gv=walker('Garruk, Veiled Butcher','{2}{B}{G}','Garruk',6,"If a creature an opponent controls would die, exile it instead.\n+2: Up to one target creature gets -4/-1 until your next turn.\n−2: Each player sacrifices a creature of their choice. If you sacrificed a creature this way, create a 4/4 green Beast creature token with trample.\n−3: Each opponent discards two cards. For each opponent who didn't discard two nonland cards this way, you draw a card.");
+ allAuto(gv);
+ const s=table();const g=put(s,0,gv,'field',{counters:{loyalty:6}});put(s,1,creature('Elk','{1}',2,2));
+ E.activate(s,0,g.id,ab(g,/^−2/));run(s);
+ assert(!s.players[0].field.some(c=>/^Beast/.test(c.name)),'no Beast without a creature to sacrifice');
+ assert(!s.players[1].field.some(c=>c.name==='Elk'));
+ const s2=table();const g2=put(s2,0,gv,'field',{counters:{loyalty:6}});put(s2,0,creature('Rat','{1}',1,1));
+ E.activate(s2,0,g2.id,ab(g2,/^−2/));run(s2);
+ assert(s2.players[0].field.some(c=>/^Beast/.test(c.name)));
+ const s3=table();const g3=put(s3,0,gv,'field',{counters:{loyalty:6}});put(s3,1,E.clone(forest),'hand');put(s3,1,creature('Elk','{1}',2,2),'hand');
+ const h=s3.players[0].hand.length;E.activate(s3,0,g3.id,ab(g3,/^−3/));run(s3);
+ assert.equal(s3.players[1].hand.length,0);assert.equal(s3.players[0].hand.length,h+1);
+}
+// Tersa Lightshatter: seven or more cards in the graveyard → a seeded random one is exiled and playable this turn.
+{
+ const tersa=creature('Tersa Lightshatter','{2}{R}',3,3,'Haste\nWhen Tersa Lightshatter enters, discard up to two cards, then draw that many cards.\nWhenever Tersa Lightshatter attacks, if there are seven or more cards in your graveyard, exile a card at random from your graveyard. You may play that card this turn.','Legendary Creature — Human Wizard');
+ allAuto(tersa);
+ const s=table();const t=put(s,0,tersa);for(let i=0;i<7;i++)put(s,0,creature('G'+i,'{1}',1,1),'graveyard');
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[t.id]);run(s);
+ assert.equal(s.players[0].graveyard.length,6);
+ const ex=s.players[0].exile.find(c=>/^G\d$/.test(c.name));assert(ex&&ex.mayPlay===s.turn);
+}
+// Tezzeret, Cruel Captain −7: at the beginning of combat, three counters on an artifact; a noncreature one becomes a 0/0 Robot.
+{
+ const tz=walker('Tezzeret, Cruel Captain','{3}','Tezzeret',4,"Whenever an artifact you control enters, put a loyalty counter on Tezzeret.\n0: Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on it.\n−3: Search your library for an artifact card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\n−7: You get an emblem with \"At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature.\"");
+ allAuto(tz);
+ const s=table();const t=put(s,0,tz,'field',{counters:{loyalty:8}});const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ E.activate(s,0,t.id,ab(t,/^−7/));run(s);
+ for(let i=0;i<12&&s.phase!=='attack';i++){if(s.pending)E.targetDone(s,0,rock.id);else E.pass(s,s.priority);}
+ assert(E.isCreature(rock),'the artifact is a creature');assert.equal(E.pw(rock),3);assert.equal(E.tg(rock),3);
+}
+// Ral Zarek, Guest Lecturer −7: seeded flips; heads become extra turns (the opponent's skipped turns).
+{
+ const ral=walker('Ral Zarek, Guest Lecturer','{1}{B}{B}','Ral',3,"+1: Surveil 2.\n−1: Any number of target players each discard a card.\n−2: Return target creature card with mana value 3 or less from your graveyard to the battlefield.\n−7: Flip five coins. Target opponent skips their next X turns, where X is the number of coins that came up heads.");
+ allAuto(ral);
+ const runOnce=()=>{const s=table();s.shuffleSeed=7;const r=put(s,0,ral,'field',{counters:{loyalty:8}});
+  E.activate(s,0,r.id,ab(r,/^−7/),'player1');run(s);return s.log.map(l=>l.text||l).find(t=>/Five coins/.test(t));};
+ const a=runOnce(),b=runOnce();assert(a&&a===b,'seeded flips repeat');
+}
+// Anim Pakal: attacking with a non-Gnome adds a counter, then that many tapped and attacking Gnomes.
+{
+ const ap=creature('Anim Pakal, Thousandth Moon','{1}{R}{W}',1,2,'Whenever you attack with one or more non-Gnome creatures, put a +1/+1 counter on Anim Pakal, then create X 1/1 colorless Gnome artifact creature tokens that are tapped and attacking, where X is the number of +1/+1 counters on Anim Pakal.','Legendary Creature — Human Soldier');
+ allAuto(ap);
+ const s=table();const a=put(s,0,ap,'field',{counters:{'+1/+1':1}});const bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[bear.id]);run(s);
+ assert.equal(a.counters['+1/+1'],2);
+ assert.equal(s.players[0].field.filter(c=>/^Gnome/.test(c.name)).length,2);
+ assert.equal(s.attackers.length,3);
+}
+// Azure Beastbinder: the target loses its abilities and is 2/2 until your next turn.
+{
+ const az=creature('Azure Beastbinder','{1}{U}',1,3,"Vigilance\nThis creature can't be blocked by creatures with power 2 or greater.\nWhenever this creature attacks, up to one target artifact, creature, or planeswalker an opponent controls loses all abilities until your next turn. If it's a creature, it also has base power and toughness 2/2 until your next turn.",'Creature — Rat Rogue');
+ allAuto(az);
+ const s=table();const a=put(s,0,az);const wurm=put(s,1,creature('Wurm','{6}',6,6,'Trample'));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[a.id]);for(let i=0;i<4&&s.pending;i++){assert.deepEqual(s.pending.ids,[wurm.id]);E.targetDone(s,0,wurm.id);}run(s);
+ assert.equal(E.pw(wurm),2);assert(!E.has(wurm,'trample'));
+ s.turn+=1;s.active=1;E.check(s);assert.equal(E.pw(wurm),2,'still 2/2 on the opponent turn');
+ s.turn+=1;s.active=0;E.check(s);assert.equal(E.pw(wurm),6);assert(E.has(wurm,'trample'));
+}
+// Vren, the Relentless: opposing creatures that die are exiled; each end step makes that many Rats.
+{
+ const vren=creature('Vren, the Relentless','{2}{U}{B}',3,4,'Ward {2}\nIf a creature an opponent controls would die, exile it instead.\nAt the beginning of each end step, create X 1/1 black Rat creature tokens with "This token gets +1/+1 for each other Rat you control," where X is the number of creatures that were exiled under your opponents\' control this turn.','Legendary Creature — Rat Rogue');
+ allAuto(vren);
+ const s=table();put(s,0,vren);const e1=put(s,1,creature('Elk','{1}',2,2)),e2=put(s,1,creature('Elk','{1}',2,2));
+ const bolt=put(s,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 3 damage to target creature.'},'hand');
+ const bolt2=put(s,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 3 damage to target creature.'},'hand');
+ E.cast(s,0,bolt.id,e1.id);run(s);E.cast(s,0,bolt2.id,e2.id);run(s);
+ assert.equal(s.players[1].exile.filter(c=>c.name==='Elk').length,2);
+ for(let i=0;i<30&&s.phase!=='end';i++){if(s.pending)break;if(s.phase==='attack')E.attack(s,0,[]);else E.pass(s,s.priority);}run(s);
+ assert.equal(s.players[0].field.filter(c=>/^Rat/.test(c.name)).length,2);
+}
+// Rootwise Survivor: tapped at your second main phase → a land gets three counters and becomes a 0/0 Elemental with haste.
+{
+ const rs=creature('Rootwise Survivor','{3}{G}{G}',3,4,'Haste\nSurvival — At the beginning of your second main phase, if this creature is tapped, put three +1/+1 counters on up to one target land you control. That land becomes a 0/0 Elemental creature in addition to its other types. It gains haste until your next turn.','Creature — Human Survivor');
+ allAuto(rs);
+ const s=table();const r=put(s,0,rs);const land=put(s,0,E.clone(forest));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[r.id]);
+ for(let i=0;i<30&&!(s.phase==='main2'&&!s.stack.length&&!s.pending);i++){if(s.pending){E.targetDone(s,0,land.id);continue;}if(s.phase==='block'){E.block(s,1,{});continue;}E.pass(s,s.priority);}
+ assert(E.isCreature(land));assert.equal(E.pw(land),3);assert(E.has(land,'haste'));
+}
+// Samut, the Driving Force: other creatures get +X/+0 and noncreature spells cost X less (X = speed).
+{
+ const sm=creature('Samut, the Driving Force','{3}{R}{G}{W}',4,5,"First strike, vigilance, haste\nStart your engines!\nOther creatures you control get +X/+0, where X is your speed.\nNoncreature spells you cast cost {X} less to cast, where X is your speed.",'Legendary Creature — Human Warrior');
+ allAuto(sm);
+ const s=table();const me=put(s,0,sm);const bear=put(s,0,creature('Bear','{1}{G}',2,2));s.players[0].speed=3;E.check(s);
+ assert.equal(E.pw(bear),5);assert.equal(E.pw(me),4);
+}
+// Howlsquad Heavy: the Goblin token made at the beginning of combat attacks this combat if able.
+{
+ const hh=creature('Howlsquad Heavy','{2}{R}',3,3,"Start your engines!\nOther Goblins you control have haste.\nAt the beginning of combat on your turn, create a 1/1 red Goblin creature token. That token attacks this combat if able.\nMax speed — {T}: Add {R} for each Goblin you control.",'Creature — Goblin Mercenary');
+ allAuto(hh);
+ const s=table();put(s,0,hh);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ const gob=s.players[0].field.find(c=>/^Goblin/.test(c.name));assert(gob,'Goblin token made');
+ assert.throws(()=>E.attack(s,0,[]),/attacks each combat/);
+ E.attack(s,0,[gob.id]);
+}
+// Judith, Carnage Connoisseur: the cast trigger's first mode gives the spell deathtouch and lifelink.
+{
+ const ju=creature('Judith, Carnage Connoisseur','{3}{B}{R}',3,4,"Whenever you cast an instant or sorcery spell, choose one —\n• That spell gains deathtouch and lifelink.\n• Create a 2/2 red Imp creature token with \"When this token dies, it deals 2 damage to each opponent.\"",'Legendary Creature — Human Shaman');
+ allAuto(ju);
+ const s=table();put(s,0,ju);const pop=put(s,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 3 damage to any target.'},'hand');
+ E.cast(s,0,pop.id,'player1');assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['0']);run(s);
+ assert.equal(s.players[0].life,23);assert.equal(s.players[1].life,17);
+}
+// Oko, Shadowmoor Scion −6: the most common creature type gets +3/+3, vigilance and hexproof.
+{
+ const ok=walker('Oko, Shadowmoor Scion','{2}{G}{U}','Oko',7,"−6: Choose a creature type. You get an emblem with \"Creatures you control of the chosen type get +3/+3 and have vigilance and hexproof.\"");
+ const s=table();const o=put(s,0,ok,'field',{counters:{loyalty:7}});const e1=put(s,0,creature('Elk A','{1}',2,2,'','Creature — Elk')),e2=put(s,0,creature('Elk B','{1}',2,2,'','Creature — Elk')),hu=put(s,0,creature('Guy','{1}',1,1,'','Creature — Human'));
+ E.activate(s,0,o.id,0);run(s);E.check(s);
+ assert.equal(E.pw(e1),5);assert(E.has(e2,'hexproof'));assert(E.has(e1,'vigilance'));assert.equal(E.pw(hu),1);
+}
+// Holo-Engineer: tokens you create are 3/3 colorless Illusion artifact creatures instead.
+{
+ const he=creature('Holo-Engineer','{3}{U}',2,3,'When this creature enters, create a 3/3 colorless Illusion artifact creature token.\nIf one or more tokens would be created under your control, that many 3/3 colorless Illusion artifact creature tokens are created instead.','Creature — Human Artificer');
+ allAuto(he);
+ const s=table();put(s,0,he);const sp=put(s,0,{name:'Treasures',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Create two Treasure tokens.'},'hand');
+ E.cast(s,0,sp.id);run(s);
+ const ill=s.players[0].field.filter(c=>/^Illusion/.test(c.name));assert.equal(ill.length,2);assert(ill.every(c=>E.isCreature(c)&&E.pw(c)===3));
+}
+// Fire Lord Zuko: a creature that returns from exile puts a +1/+1 counter on each creature you control.
+{
+ const zk=creature('Fire Lord Zuko','{R}{W}{B}',2,4,"Firebending X, where X is Fire Lord Zuko's power.\nWhenever you cast a spell from exile and whenever a permanent you control enters from exile, put a +1/+1 counter on each creature you control.",'Legendary Creature — Human Noble Ally');
+ allAuto(zk);
+ const s=table();const z=put(s,0,zk);const bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ const blink=put(s,0,{name:'Blink',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Exile target creature you control, then return that card to the battlefield under its owner\'s control.'},'hand');
+ E.cast(s,0,blink.id,bear.id);run(s);
+ assert.equal(z.counters?.['+1/+1'],1);
+}
+// Quintorius Kand −6: graveyard cards are exiled, add {R} each, playable this turn.
+{
+ const qk=walker('Quintorius Kand','{3}{R}{W}','Quintorius',6,"Whenever you cast a spell from exile, Quintorius Kand deals 2 damage to each opponent and you gain 2 life.\n+1: Create a 3/2 red and white Spirit creature token.\n−3: Discover 4.\n−6: Exile any number of target cards from your graveyard. Add {R} for each card exiled this way. You may play those cards this turn.");
+ allAuto(qk);
+ const s=table();const q=put(s,0,qk,'field',{counters:{loyalty:7}});put(s,0,creature('G1','{1}',1,1),'graveyard');put(s,0,creature('G2','{1}',1,1),'graveyard');
+ E.activate(s,0,q.id,ab(q,/^−6/));run(s);
+ assert.equal(s.players[0].graveyard.length,0);assert.equal(s.players[0].pool.length,2);assert(s.players[0].exile.filter(c=>c.mayPlay===s.turn).length===2);
+}
+console.log('deck lab bot 37 ok');

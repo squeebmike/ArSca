@@ -1,4 +1,6 @@
 import { cardRoles, needsStyles, needsThemeHtml, needsPanelHtml, needsClient } from './deck-lab-needs.mjs';
+import { ladderWeek, checkLadderRun, pickLadderBoard } from './deck-lab-ghosts.mjs';
+import { houseDecks } from './deck-lab-house-decks.mjs';
 // DECK BUILDER (2026-12-04: "Do items 1 2 3 4"): the public Deck Lab gets
 //  1. a card-search deck builder (Scryfall search, tap to add, mana curve and counts as you go),
 //  2. "buy this deck from us": which cards the store has in stock, one tap puts them all in the cart,
@@ -277,7 +279,59 @@ export async function handleDeckLabApi(request, env, deps) {
       return response?.ok ? jsonResponse({ ok: true }) : jsonResponse({ ok: false, error: 'Could not take the deck down.' }, 502);
     }
   }
+  // WEEKLY LEADERBOARD (2026-12-27: "Make the ladder save a weekly leaderboard."): a logged-in player's finished
+  // ladder run is saved for the week; the board is the result the most players got (seeded, so honest runs match).
+  if (route === 'ladder') {
+    const family = (request.method === 'GET' ? url.searchParams.get('family') : null) === 'commander' ? 'commander' : 'standard';
+    if (request.method === 'GET') {
+      const cacheKey = new Request('https://deck-lab.cache/ladder/' + family);
+      const cache = typeof caches !== 'undefined' ? caches.default : null;
+      const hit = cache && await cache.match(cacheKey).catch(() => null);
+      if (hit) return jsonResponse(await hit.json());
+      const stop = await limited('ladder', 60, 60); if (stop) return stop;
+      const out = await ladderBoard(deps, family);
+      if (cache) deps.ctx?.waitUntil?.(cache.put(cacheKey, new Response(JSON.stringify(out), { headers: { 'Cache-Control': 'max-age=60' } })));
+      return jsonResponse(out);
+    }
+    if (request.method === 'POST') {
+      const stop = await limited('ladder-save', 10, 600); if (stop) return stop;
+      const auth = await deps.auth(request, env);
+      if (auth.error) return jsonResponse({ ok: false, error: 'Log in to post to the weekly leaderboard.' }, 401);
+      const body = await readBody(request, 60000); if (body.error) return body.error;
+      const fam = body.data?.family === 'commander' ? 'commander' : 'standard';
+      const house = houseDecks.filter(d => d.format === fam);
+      const { data: ghostRows } = await deps.db(`deck_lab_ghosts?family=eq.${fam}&select=id,name,owner&limit=500`);
+      const decks = Object.fromEntries([...house.map(d => ['house:' + d.id, { name: d.name, kind: 'house' }]), ...(ghostRows || []).map(g => ['ghost:' + g.id, { name: g.name, owner: g.owner, kind: 'ghost' }])]);
+      const run = checkLadderRun(body.data, decks, house.map(d => 'house:' + d.id));
+      if (run.error) return jsonResponse({ ok: false, error: run.error }, 400);
+      const week = ladderWeek(), champ = run.standings[0];
+      const record = { user_id: auth.user.id, week, family: fam, games_per_pair: run.n, deckset_hash: await sha256Hex(run.deckset), result_hash: await sha256Hex(run.result), deck_count: run.standings.length, standings: run.standings, champ_name: champ.name, champ_owner: champ.owner || '' };
+      const { response } = await deps.db('deck_lab_ladder_runs?on_conflict=user_id,week,family,deckset_hash,games_per_pair', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(record) });
+      if (!response?.ok) return jsonResponse({ ok: false, error: 'Could not save the ladder. Try again.' }, 502);
+      return jsonResponse({ ok: true, week, champ: champ.name });
+    }
+  }
   return jsonResponse({ ok: false, error: 'Not found' }, 404);
+}
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+// This week's board (one standings row read) and the champs of the last eight weeks.
+async function ladderBoard(deps, family) {
+  const week = ladderWeek(), since = new Date(Date.parse(week + 'T12:00:00Z') - 8 * 7 * 86400000).toISOString().slice(0, 10);
+  const { data } = await deps.db(`deck_lab_ladder_runs?family=eq.${family}&week=gte.${since}&select=id,week,deckset_hash,result_hash,games_per_pair,deck_count,created_at,champ_name,champ_owner&order=week.desc&limit=1000`);
+  const byWeek = new Map();
+  for (const r of data || []) { if (!byWeek.has(r.week)) byWeek.set(r.week, []); byWeek.get(r.week).push(r); }
+  const pick = rows => { const b = pickLadderBoard(rows); return b ? { ...b, row: rows.find(r => r.id === b.id) } : null; };
+  const now = pick(byWeek.get(week) || []);
+  let board = null;
+  if (now) {
+    const { data: one } = await deps.db(`deck_lab_ladder_runs?id=eq.${now.id}&select=standings&limit=1`);
+    board = { standings: one?.[0]?.standings || [], confirmations: now.confirmations, n: now.n, decks: now.decks, at: now.at, disputed: now.disputed };
+  }
+  const past = [...byWeek.keys()].filter(w => w !== week).sort().reverse().map(w => { const b = pick(byWeek.get(w)); return b && { week: w, champ: b.row.champ_name, owner: b.row.champ_owner, confirmations: b.confirmations }; }).filter(Boolean);
+  return { ok: true, week, family, board, past };
 }
 const MAX_GHOSTS = 5, MAX_GHOST_LIST = 60;
 // League and deck names: letters, numbers, spaces and a little punctuation; nothing that could look like a link.
