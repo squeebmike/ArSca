@@ -10909,6 +10909,7 @@ export function createDeckLabServerEngine(){
  function b33OnCast(s,p,x,c,original,fromZone){
   if(fromZone==='exile')c.b33CastExile=true;else delete c.b33CastExile;delete c.b33Exiled;
   // (bot 33) Spider-Verse: a cast from anywhere other than the hand offers one copy each turn.
+  if(original&&fromZone!=='hand')for(const {f,h} of hooksOf(x,'b37Kellan'))queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'b37Kellan',mv:stackManaValue(original)}]});// (bot 37) Kellan, the Kid
   if(original&&fromZone!=='hand')for(const {f,h} of hooksOf(x,'b33NotHandCopy'))queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'b33MayCopy',spell:clone(original)}]});
   return;
  }
@@ -11301,6 +11302,9 @@ export function createDeckLabServerEngine(){
   // Curator of Destinies. The two highest-value cards go face up; the opponent hands over the pile that looks worse.
   if(/^[Ll]ook at the top five cards of your library and separate them into a face-down pile and a face-up pile\. An opponent chooses one of those piles\. Put that pile into your hand and the other into your graveyard\.$/.test(text))
    return {target:null,effects:[{t:'b37Curator'}]};
+  // Venom, Lethal Protector. Approximation: the sacrificed creature is your weakest other creature with mana value 1 or more.
+  if(/^[Yy]ou may sacrifice another creature\. If you do, draw X cards, then you may put a permanent card with mana value X or less from your hand onto the battlefield, where X is the sacrificed creature['’]s mana value\.$/.test(text))
+   return {target:null,effects:[{t:'b37Venom'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11317,6 +11321,8 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Kellan, the Kid. Approximation: the permanent card is put onto the battlefield rather than cast.
+  if(/^Whenever you cast a spell from anywhere other than your hand, you may cast a permanent spell with equal or lesser mana value from your hand without paying its mana cost\. If you don['’]t, you may put a land card from your hand onto the battlefield\.$/.test(line))return hook({on:'b37Kellan',text:line});
   // Maralen, Fae Ascendant: the free cast from among its exiled cards (granted when they are exiled).
   if(/^Once each turn, you may cast a spell with mana value less than or equal to the number of Elves and Faeries you control from among cards exiled with CARDNAME this turn without paying its mana cost\.$/.test(line))return hook({on:'b37MaralenCast'});
   // Ms. Marvel, Kamala Khan.
@@ -11552,6 +11558,12 @@ function b37PermLine(line,hook,out){let m;
    log(s,'Face-up pile: '+(up.map(c=>c.name).join(', ')||'none')+'; face-down pile: '+down.length+' card'+(down.length===1?'':'s')+'.');
    log(s,who(s,1-p)+' chooses the '+(give===up?'face-up':'face-down')+' pile.');
    x.hand.push(...give);for(const c of top.filter(c=>!give.includes(c)))x.graveyard.push(c);return false;}
+  if(e.t==='b37Kellan'||e.t==='b37Venom'){const x=s.players[p];let mv=e.mv;
+   if(e.t==='b37Venom'){const fodder=x.field.filter(c=>c.id!==source.id&&isCreature(c)&&(Number(c.cmc)||0)>=1).sort((a,b)=>pw(a)-pw(b))[0];if(!fodder)return false;
+    mv=Number(fodder.cmc)||0;sacrificeGroup(s,p,[fodder.id]);for(let i=0;i<mv;i++)draw(s,p);}
+   const perm=c=>!isLand(c)&&/\b(?:Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(String(c.type_line||'').split(' // ')[0])&&(Number(c.cmc)||0)<=mv;
+   const pick=x.hand.filter(perm).sort((a,b)=>(Number(b.cmc)||0)-(Number(a.cmc)||0))[0]||(e.t==='b37Kellan'?x.hand.find(isLand):null);
+   if(pick){x.hand.splice(x.hand.indexOf(pick),1);pick.sick=true;x.field.push(pick);log(s,pick.name+' enters the battlefield ('+source.name+').');enterGroup(s,p,[pick]);}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;

@@ -759,4 +759,20 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const h=y.hand.length,g=y.graveyard.length;const c=put(s2,0,cu,'hand');E.cast(s2,0,c.id);run(s2);
  assert.equal(y.hand.length+y.graveyard.length-h-g,5);assert(y.hand.length>h);
 }
+// Kellan, the Kid and Venom, Lethal Protector.
+{
+ const kl=creature('Kellan, the Kid','{0}',3,3,"Flying, lifelink\nWhenever you cast a spell from anywhere other than your hand, you may cast a permanent spell with equal or lesser mana value from your hand without paying its mana cost. If you don't, you may put a land card from your hand onto the battlefield.",'Legendary Creature — Human Faerie Rogue');
+ allAuto(kl);
+ const s=table();const x=s.players[0];put(s,0,kl);x.hand=[];put(s,0,creature('Elk','{2}',2,2),'hand');put(s,0,creature('Wurm','{6}',6,6),'hand');
+ const tome=put(s,0,{name:'Tome',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Draw two cards.'},'exile');
+ tome.exilePermission={seat:0,duration:'turn',turn:s.turn,spellOnly:true,freeMana:true};
+ E.cast(s,0,tome.id,null,null,{alt:'freeCast'});run(s);
+ assert(x.field.some(c=>c.name==='Elk')&&!x.field.some(c=>c.name==='Wurm'));
+ const vn={name:'Eddie Brock // Venom, Lethal Protector',layout:'transform',type_line:'Legendary Creature — Human Hero Villain // Legendary Creature — Symbiote Hero Villain',mana_cost:'{1}{B}',cmc:2,
+  card_faces:[{name:'Eddie Brock',type_line:'Legendary Creature — Human Hero Villain',mana_cost:'{1}{B}',power:'2',toughness:'2',oracle_text:'When Eddie Brock enters, return target creature card with mana value 1 or less from your graveyard to the battlefield.\n{3}{B}{R}{G}: Transform Eddie Brock. Activate only as a sorcery.'},
+   {name:'Venom, Lethal Protector',type_line:'Legendary Creature — Symbiote Hero Villain',power:'5',toughness:'5',oracle_text:"Menace, trample, haste\nWhenever Venom attacks, you may sacrifice another creature. If you do, draw X cards, then you may put a permanent card with mana value X or less from your hand onto the battlefield, where X is the sacrificed creature's mana value."}]};
+ const s2=table();const y=s2.players[0];const v=put(s2,0,vn,'field',{face:1});put(s2,0,creature('Bear','{2}',2,2));y.hand=[];put(s2,0,creature('Ox','{2}',2,3),'hand');
+ for(let i=0;i<12&&s2.phase!=='attack';i++)E.pass(s2,s2.priority);E.attack(s2,0,[v.id]);run(s2);
+ assert(!y.field.some(c=>c.name==='Bear'));assert(y.field.some(c=>c.name==='Ox'));
+}
 console.log('deck lab bot 37 ok');
