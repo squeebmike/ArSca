@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import {deckLabEngineSource} from '../scripts/mtg/deck-lab-match.mjs';
+// Deck Lab bot 37 (2026-12-27 "finish standard cards"): the last Standard cards, one rule at a time.
+const E=new Function(deckLabEngineSource+'return Engine;')();
+const land=(name,type)=>({name,type_line:'Basic Land — '+type,mana_cost:'',oracle_text:''});
+const forest=land('Forest','Forest'),mountain=land('Mountain','Mountain');
+const creature=(name,cost,p,t,text='',type='Creature — Elf')=>({name,type_line:type,mana_cost:cost,power:String(p),toughness:String(t),cmc:(cost.match(/\{([^}]+)\}/g)||[]).reduce((n,x)=>n+(/^\{\d+\}$/.test(x)?Number(x.slice(1,-1)):1),0),oracle_text:text});
+function table(){
+ const deck=l=>Array.from({length:60},()=>l);const s=E.create([deck(forest),deck(mountain)],{mode:'bot',random:()=>.4});E.keep(s,0);
+ for(const x of s.players){x.hand=[];x.field=[];x.library=x.library.slice(0,20);}
+ s.phase='main1';s.active=0;s.priority=0;return s;
+}
+let serial=0;
+const put=(s,p,c,zone='field',extra={})=>{const card={...E.clone(c),id:'t'+(++serial),owner:p,tapped:false,sick:false,damage:0,boost:0,...extra};s.players[p][zone].push(card);return card;};
+const both=s=>{E.pass(s,s.priority);E.pass(s,s.priority);};
+const ab=(c,re)=>E.support(c).abilities.findIndex(a=>re.test(a.text));
+const walker=(name,cost,type,loyalty,oracle_text)=>({name,type_line:'Legendary Planeswalker — '+type,mana_cost:cost,loyalty:String(loyalty),cmc:(cost.match(/\{/g)||[]).length,oracle_text});
+const allAuto=c=>{assert.notEqual(E.support(c).kind,'manual',c.name+' is automated');assert(E.support(c).abilities.every(a=>!a.byHand),c.name+': every ability is automated');};
+const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)return;both(s);}};
+
+// Chandra, Spark Hunter −7: the emblem deals 3 damage to any target whenever an artifact you control enters.
+{
+ const chandra=walker('Chandra, Spark Hunter','{3}{R}','Chandra',4,"At the beginning of combat on your turn, choose up to one target Vehicle you control. Until end of turn, it becomes an artifact creature and gains haste.\n+2: Discard up to one target card. If you do, draw a card.\n+1: Create a 1/1 colorless Thopter artifact creature token with flying.\n−2: Chandra deals 3 damage to target creature or planeswalker.\n−7: You get an emblem with \"Whenever an artifact you control enters, this emblem deals 3 damage to any target.\"");
+ const s=table(),x=s.players[0],y=s.players[1];
+ const me=put(s,0,chandra,'field',{counters:{loyalty:8}});
+ E.activate(s,0,me.id,ab(me,/^−7/));run(s);
+ assert.equal(x.emblems?.length,1,'emblem');
+ const life=y.life;const rock=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{0}',oracle_text:''},'hand');
+ E.cast(s,0,rock.id);run(s);
+ if(s.pending?.kind==='target'){E.targetDone(s,0,'player1');run(s);}
+ assert.equal(y.life,life-3,'the emblem hit the opponent');
+}
+// The Gold Saucer: {2}, {T}: flip a coin (fixed seed); a win makes a Treasure.
+{
+ const gold={name:'The Gold Saucer',type_line:'Legendary Land — Town',mana_cost:'',oracle_text:'{T}: Add {C}.\n{2}, {T}: Flip a coin. If you win the flip, create a Treasure token.\n{3}, {T}, Sacrifice two artifacts you control: Draw a card.'};
+ const auto=E.support(gold);assert.notEqual(auto.kind,'manual');
+ const i=ab(gold,/Flip a coin/);assert(i>=0&&!E.support(gold).abilities[i].byHand,'the flip is automated');
+ let wins=0;for(let k=0;k<6;k++){const s=table(),x=s.players[0];s.shuffleSeed=k*977+1;for(let j=0;j<2;j++)put(s,0,forest);const me=put(s,0,gold);
+  E.activate(s,0,me.id,i);run(s);wins+=x.field.filter(c=>/Treasure/.test(c.name)).length;
+  const t=table();t.shuffleSeed=k*977+1;for(let j=0;j<2;j++)put(t,0,forest);const me2=put(t,0,gold);E.activate(t,0,me2.id,i);run(t);
+  assert.equal(t.players[0].field.filter(c=>/Treasure/.test(c.name)).length,x.field.filter(c=>/Treasure/.test(c.name)).length,'same seed, same flip');}
+ assert(wins>0&&wins<6,'some flips win and some lose: '+wins);
+}
+// The Theorist, Jace Beleren −2: returns an artifact or creature an opponent controls.
+{
+ const jace=walker('The Theorist, Jace Beleren','{1}{U}{U}','Jace',4,"+1: Draw a card, then discard a card.\n−2: For each opponent, return up to one target artifact or creature that player controls to its owner's hand.\n−6: You get an emblem with \"Whenever you draw a card, scry 1.\"");
+ const s=table(),y=s.players[1];const me=put(s,0,jace,'field',{counters:{loyalty:4}});const bear=put(s,1,creature('Bear','{1}{G}',2,2));
+ const k=ab(me,/^−2/);assert(k>=0&&!E.support(me).abilities[k].byHand);
+ E.activate(s,0,me.id,k,[bear.id]);run(s);
+ assert(!y.field.includes(bear)&&y.hand.some(c=>c.name==='Bear'),'bounced to hand');
+}
+// Liliana, Dreadhorde General −9: the opponent keeps one permanent of each type (its best) and sacrifices the rest.
+{
+ const lili=walker('Liliana, Dreadhorde General','{4}{B}{B}','Liliana',6,"Whenever a creature you control dies, draw a card.\n+1: Create a 2/2 black Zombie creature token.\n−4: Each player sacrifices two creatures.\n−9: Each opponent chooses a permanent they control of each permanent type and sacrifices the rest.");
+ const s=table(),y=s.players[1];const me=put(s,0,lili,'field',{counters:{loyalty:9}});
+ for(let j=0;j<3;j++)put(s,1,mountain);const small=put(s,1,creature('Small','{1}',1,1)),big=put(s,1,creature('Big','{5}',5,5));
+ put(s,1,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ E.activate(s,0,me.id,ab(me,/^−9/));run(s);
+ assert.deepEqual(y.field.map(c=>c.name).sort(),['Big','Mountain','Rock'],'one of each type stays');
+ assert(y.graveyard.some(c=>c.name==='Small'));
+}
+// Speedball, New Warrior: a spell that targets him gives him +2/+2 until end of turn.
+{
+ const speed=creature('Speedball, New Warrior','{2}{U/R}',2,2,'Whenever a player casts a spell that targets Speedball, he gets +2/+2 until end of turn. You may choose new targets for that spell.','Legendary Creature — Human Hero');
+ assert.notEqual(E.support(speed).kind,'manual');
+ const s=table();for(let j=0;j<2;j++)put(s,0,forest);const me=put(s,0,speed);
+ const grow=put(s,0,{name:'Grow',type_line:'Instant',mana_cost:'{G}',cmc:1,oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+ E.cast(s,0,grow.id,me.id);run(s);
+ assert.equal(E.pw(me),5,'2 + 2 (trigger) + 1 (spell)');
+}
+// Niv-Mizzet, Guildpact: X = different two-color pairs among your permanents.
+{
+ const niv=creature('Niv-Mizzet, Guildpact','{W}{U}{B}{R}{G}',6,6,'Flying, hexproof from multicolored\nWhenever Niv-Mizzet deals combat damage to a player, it deals X damage to any target, target player draws X cards, and you gain X life, where X is the number of different color pairs among permanents you control that are exactly two colors.','Legendary Creature — Dragon Avatar');
+ assert.notEqual(E.support(niv).kind,'manual');
+ const s=table(),x=s.players[0],y=s.players[1];const me=put(s,0,niv);
+ put(s,0,creature('Izzet One','{U}{R}',1,1));put(s,0,creature('Izzet Two','{U}{R}',1,1));put(s,0,creature('Golgari','{B}{G}',1,1));
+ const life=x.life,hand=x.hand.length,their=y.life;
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[me.id]);
+ for(let i=0;i<30&&!(s.phase==='main2'&&!s.stack.length);i++){if(s.pending?.kind==='target'){E.targetDone(s,0,s.pending.ids.includes('player1')?'player1':s.pending.ids[0]);continue;}if(s.phase==='block'){E.block(s,1,{});continue;}E.pass(s,s.priority);}
+ assert.equal(x.life,life+2,'X = 2 pairs (UR, BG)');
+ assert.equal(y.life,their-6-2,'combat 6 + 2 from the trigger');
+}
+console.log('deck lab bot 37 ok');

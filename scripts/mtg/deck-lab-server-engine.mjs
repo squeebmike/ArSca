@@ -1534,6 +1534,9 @@ export function createDeckLabServerEngine(){
   // Professor Dellian Fel (2026-12-23).
   if(m=/^you get an emblem with "whenever you gain life, (target|each) opponent loses that much life\.?"$/i.exec(t))
    return {e:{t:'emblem',rule:{gainDrain:m[1].toLowerCase(),text:'whenever you gain life, '+m[1].toLowerCase()+' opponent loses that much life'}}};
+  // (bot 37) Chandra, Spark Hunter −7: the emblem deals damage whenever an artifact you control enters.
+  if(m=/^you get an emblem with "whenever an artifact you control enters, this emblem deals (\d+) damage to any target\.?"$/i.exec(t))
+   return {e:{t:'emblem',rule:{b37ArtifactDmg:Number(m[1]),text:'whenever an artifact you control enters, this emblem deals '+m[1]+' damage to any target'}}};
   if(/^you get an emblem with "instant and sorcery spells you cast have storm\.?"$/i.test(t))
    return {e:{t:'emblem',rule:{storm:true}}};
   if(/^prevent all combat damage that would be dealt this turn$/i.test(t))return {e:{t:'fog'}};
@@ -2348,6 +2351,7 @@ export function createDeckLabServerEngine(){
   {const b32=b32Effects(text);if(b32)return b32;}// (bot 32)
   {const b33=b33Effects(text);if(b33)return b33;}// (bot 33)
   {const b31=b31Effects(text);if(b31)return b31;}// (bot 31)
+  {const b37=b37Effects(text);if(b37)return b37;}// (bot 37)
   {const b34=b34Effects(text);if(b34)return b34;}// (bot 34)
   // (bot 18) Wishing Well: "Put a coin counter on CARDNAME. When you do, you may cast target instant or sorcery card with mana value equal to the
   // number of coin counters on CARDNAME from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
@@ -5606,6 +5610,7 @@ export function createDeckLabServerEngine(){
   if(b32PermLine(line,hook,out))return true;// (bot 32)
   if(b33PermLine(line,hook,out))return true;// (bot 33)
   if(b31PermLine(line,hook,out))return true;// (bot 31)
+  if(b37PermLine(line,hook,out))return true;// (bot 37)
   if(b34PermLine(line,hook,out))return true;// (bot 34)
   if(b35PermLine(line,hook,out))return true;// (bot 35)
   // (bot 4) Yuriko, Blade of the Mighty: no spells and no non-mana abilities during combat (castingLimited / canActivate).
@@ -7430,6 +7435,8 @@ export function createDeckLabServerEngine(){
   // Obsessive Pursuit: "If X is three or more, that creature gains lifelink until end of turn." (2026-12-23)
   text=text.replace(/(where X is the number of permanents you['’]ve sacrificed this turn)\. If X is (two|three|four) or more, that creature gains ([a-z]+) until end of turn\./g,'$1. If you\'ve sacrificed $2 or more permanents this turn, it gains $3 until end of turn.');
   // Spider-Punk: "Spells and abilities can't be countered." (abilities are rarely countered here) (2026-12-23)
+  // (bot 37) The Theorist, Jace Beleren −2. Approximation: with more than one opponent, it returns one permanent.
+  text=text.replace(/For each opponent, return up to one target artifact or creature that player controls to its owner['’]s hand\./,"Return up to one target artifact or creature an opponent controls to its owner's hand.");
   text=text.replace(/^Spells and abilities can['’]t be countered\.$/m,"Spells can't be countered.");
   // Wall Crawl: "... and can't be blocked by creatures with defender." (2026-12-23)
   text=text.replace(/^([A-Z][a-z]+s you control get [+-]\d+\/[+-]\d+) and can['’]t be blocked by creatures with defender\.$/m,'$1 and have evade-defender.');
@@ -11107,6 +11114,44 @@ export function createDeckLabServerEngine(){
  }
  // (bot 36) The X paid for an activated ability (kept on its no-op b36X effect) bounds "with mana value X" on its targets.
  function b36TargetX(c){const e=c?.abilityProfile?.effects?.find(e=>e.t==='b36X');return e&&e.n!==XMARK?e.n:null;}
+ // ── bot 37 (2026-12-27 "finish standard cards") ──
+ function b37Effects(text){
+  // The Gold Saucer: a coin flip, on the game's fixed seed.
+  {const m=/^Flip a coin\. If you win the flip, (.+)$/.exec(text),r=m&&effects(m[1]);
+   if(r&&!r.target)return {target:null,effects:[{t:'b37Flip',win:r.effects}]};}
+  // Niv-Mizzet, Guildpact.
+  if(/^CARDNAME deals X damage to any target, target player draws X cards, and you gain X life, where X is the number of different color pairs among permanents you control that are exactly two colors\.$/.test(text))
+   return {target:['any','=player'],effects:[{t:'b37Niv'}]};
+  // Liliana, Dreadhorde General −9.
+  if(/^Each opponent chooses a permanent they control of each permanent type and sacrifices the rest\.$/.test(text))
+   return {target:null,effects:[{t:'b37KeepEach'}]};
+  return null;
+ }
+ function b37PermLine(line,hook,out){let m;
+  // Speedball, New Warrior. "You may choose new targets for that spell" is a may; the bot keeps the targets.
+  if(m=/^Whenever a player casts a spell that targets CARDNAME, (.+?)(?: You may choose new targets for that spell\.)?$/.exec(line)){
+   const r=effects(m[1]);if(r&&!r.target)return hook({on:'targeted',spells:true,abilities:false,r:{...r,text:line}});}
+  return false;
+ }
+ // Niv-Mizzet, Guildpact: X is the number of different color pairs among your permanents that are exactly two colors.
+ function b37ColorPairs(x){return new Set(x.field.map(c=>colorsOf(c)).filter(k=>new Set(k).size===2).map(k=>[...new Set(k)].sort().join(''))).size;}
+ function b37Apply(s,p,source,e,rest,allTargets,target){
+  if(e.t==='b37Niv'){const n=b37ColorPairs(s.players[p]);log(s,source.name+': X is '+n+' (color pairs).');
+   apply(s,p,source,[{t:'damage',n,slot:0},{t:'targetDoes',effect:{t:'draw',n},slot:1},{t:'gain',n},...rest],allTargets);return true;}
+  if(e.t==='b37Flip'){const won=shuffleRandom(s)<.5;log(s,source.name+': '+(p?who(s,p)+' flips':'you flip')+' a coin and '+(won?'win':'lose')+'s the flip.'.replace('wins','win').replace('loses','lose'));
+   if(won){apply(s,p,source,[...e.win,...rest],allTargets);return true;}return false;}
+  if(e.t==='b37KeepEach'){
+   // Each opponent keeps its best permanent (highest mana value) of each type; one permanent can cover several types.
+   s.players.forEach((y,j)=>{if(j===p||y.eliminated)return;const keep=new Set();
+    for(const type of ['artifact','creature','enchantment','land','planeswalker','battle']){
+     if(y.field.some(c=>keep.has(c.id)&&permIs(c,[type])))continue;
+     const best=y.field.filter(c=>permIs(c,[type])&&!c.attachedTo).sort((a,b)=>((b.cmc||0)-(a.cmc||0))||String(a.id).localeCompare(String(b.id)))[0]||y.field.find(c=>permIs(c,[type]));
+     if(best)keep.add(best.id);}
+    const gone=y.field.filter(c=>!keep.has(c.id)).map(c=>c.id);
+    if(gone.length){log(s,who(s,j)+' keeps '+y.field.filter(c=>keep.has(c.id)).map(c=>c.name).join(', ')+' and sacrifices the rest.');sacrificeGroup(s,j,gone);}});
+   check(s);return false;}
+  return false;
+ }
  function b36Apply(s,p,source,e,rest,allTargets,target){
   if(e.t==='b36X')return false;
   return false;
@@ -16253,6 +16298,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t.startsWith('b31')){if(b31Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 31)
    if(e.t.startsWith('b34')){if(b34Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 34)
    if(e.t.startsWith('b36')){if(b36Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 36)
+   if(e.t.startsWith('b37')){if(b37Apply(s,p,source,e,list.slice(i+1),allTargets,target))return;continue;}// (bot 37)
    if(e.t==='convergeLoot'){const n=Math.max(0,e.n|0);if(n>=2){log(s,source.name+': draw '+n+', then discard '+e.discard+'.');apply(s,p,source,[{t:'draw',n},{t:'discard',who:'self',n:e.discard},...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEach'){const hosts=s.players[p].field.filter(c=>isCreature(c)&&subtype(c,e.sub));apply(s,p,source,[...hosts.map(h=>({t:'role',role:e.role,hostId:h.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='withSourceCounters'){const counters=Object.fromEntries(Object.entries(source?.counters||{}).filter(([,n])=>n>0));
@@ -20458,6 +20504,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     {countSpec:{...e.countSpec,exclude:c.entrySerial}}:{})}:e);
   queueRulesTrigger(s,p,f,bindEvent({...r,effects:fx},c,1,null));
  }
+ for(const e of s.players[p].emblems||[])if(e.b37ArtifactDmg&&permIs(c,['artifact']))
+  queueRulesTrigger(s,p,{id:'emblem'+p,name:'Emblem',owner:p},{text:'Emblem: deals '+e.b37ArtifactDmg+' damage to any target.',target:'any',effects:[{t:'damage',n:e.b37ArtifactDmg}]});
  for(const r of support(c).conditional||[])if(r.phase==='arrival'&&meetsCondition(s,p,c,r.cond,wasCast))queueRulesTrigger(s,p,c,{...r,cast:wasCast});if(support(c).enterPrepared&&support(c).prepare&&!c.prepared){c.prepared=true;log(s,c.name+' enters prepared.');}if(support(c).b13TypeList&&!c.chosenType)c.chosenType=b13BestOf(s,p,support(c).b13TypeList);/* (bot 13) a type from a printed list */if(support(c).chooseType&&!c.chosenType){c.chosenType=bestTribe(s,p);if(support(c).chosenSelf)c.isChosen=true;log(s,c.name+': '+(p?who(s,p)+' chooses ':'you choose ')+c.chosenType+'.');}
  // Arachne, Psionic Weaver (2026-12-24): the most common noncreature, nonland card type in the looked-at hand (instant on none).
  if(support(c).chooseNoncreatureType&&!c.chosenCardType){const y=s.players.find((z,j)=>j!==p&&!z.eliminated),tally={};
