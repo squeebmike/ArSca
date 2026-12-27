@@ -495,4 +495,32 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const rock=put(s2,0,{name:'Rock',type_line:'Artifact',mana_cost:'{2}',cmc:2,oracle_text:''},'hand');E.cast(s2,0,rock.id);run(s2);
  assert(s2.players[0].field.some(c=>c.id===rock.id),'{C}{C} from one land');
 }
+// Lorehold, the Historian: the first card drawn, an instant or sorcery, can be cast for its miracle {2}.
+{
+ const lh=creature('Lorehold, the Historian','{3}{R}{W}',5,5,"Flying, haste\nEach instant and sorcery card in your hand has miracle {2}. (You may cast a card for its miracle cost when you draw it if it's the first card you drew this turn.)\nAt the beginning of each opponent's upkeep, you may discard a card. If you do, draw a card.",'Legendary Creature — Elder Dragon');
+ allAuto(lh);
+ const s=table();const x=s.players[0];put(s,0,lh);put(s,0,mountain);put(s,0,mountain);
+ const bolt={...E.clone({name:'Big Bolt',type_line:'Sorcery',mana_cost:'{6}{R}',cmc:7,oracle_text:'Big Bolt deals 5 damage to any target.'}),id:'bb1',owner:0};
+ let seen=false;
+ for(let i=0;i<200&&!seen&&s.turn<4;i++){
+  if(s.turn===2&&s.active===1&&!x.library.some(c=>c.id==='bb1'))x.library.unshift(bolt);
+  if(s.pending){if(/miracle/i.test(JSON.stringify(s.pending))||s.log.some(l=>/Big Bolt \(miracle\)/.test(l.text||l)))seen=true;else if(s.pending.kind==='look')E.lookDone(s,s.pending.controller,[]);else break;continue;}
+  if(s.log.some(l=>/Big Bolt \(miracle\)/.test(l.text||l))){seen=true;break;}
+  if(s.phase==='attack'){E.attack(s,s.active,[]);continue;}if(s.phase==='block'){E.block(s,1-s.active,{});continue;}
+  if(s.phase==='discard'){E.discard?.(s,s.active,s.players[s.active].hand.slice(0,s.players[s.active].hand.length-7).map(c=>c.id));continue;}
+  E.pass(s,s.priority);}
+ assert(seen,'Big Bolt is revealed for miracle');
+}
+// Storm, Windrider: fliers can't attack you or block your creatures; your targeting spells give flying.
+{
+ const st=creature('Storm, Windrider','{2}{W}{U}',4,4,"Flying\nCreatures with flying can't attack you or block creatures you control.\nWhenever you cast a spell that targets one or more creatures, those creatures gain flying until end of turn.",'Legendary Creature — Mutant Hero');
+ allAuto(st);
+ const toAttack=s=>{for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);};
+ {const s=table();put(s,1,st);const bird=put(s,0,creature('Bird','{1}',2,2,'Flying','Creature — Bird'));toAttack(s);assert.throws(()=>E.attack(s,0,[bird.id]));}
+ {const s=table();put(s,0,st);const bear=put(s,0,creature('Bear','{1}',2,2));const bird=put(s,1,creature('Bird','{1}',2,2,'Flying','Creature — Bird'));
+  const pump=put(s,0,{name:'Pump',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Target creature gets +1/+1 until end of turn.'},'hand');
+  E.cast(s,0,pump.id,bear.id);run(s);assert(E.has(bear,'flying'),'Bear gains flying');
+  E.check(s);toAttack(s);E.attack(s,0,[bear.id]);for(let i=0;i<4&&s.phase!=='block';i++)E.pass(s,s.priority);
+  assert.throws(()=>E.block(s,1,{[bear.id]:[bird.id]}));}
+}
 console.log('deck lab bot 37 ok');

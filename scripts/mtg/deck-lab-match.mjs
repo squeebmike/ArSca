@@ -11247,6 +11247,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Storm, Windrider.
+  if(/^Creatures with flying can't attack you or block creatures you control\.$/.test(line))return hook({on:'b37NoFly'});
+  if(/^Whenever you cast a spell that targets one or more creatures, those creatures gain flying until end of turn\.$/.test(line))return hook({on:'b37TargetFly'});
+  // Lorehold, the Historian.
+  if(m=/^Each instant and sorcery card in your hand has miracle (\{[^.]+\})\.$/.exec(line))return hook({on:'b37Miracle',cost:m[1]});
   // Ultima: lands tapped for {C} (approximation: any land that can make {C}).
   if(/^Whenever you tap a land for \{C\}, add an additional \{C\}\.$/.test(line))return hook({on:'landManaExtra',unit:'C',colorless:true});
   // Eluge: approximation, the cut is generic ({1} per flood land) rather than {U}.
@@ -11383,6 +11388,7 @@ function b37PermLine(line,hook,out){let m;
    const rest=cards.filter(c=>c!==pick&&!lands.includes(c));x.graveyard.push(...rest);
    if(lands.length)enterGroup(s,p,lands);return false;}
   if(e.t==='b37Blight'){const t=typeof target==='string'&&onField(s,target);if(t){addCounters(s,t,{blight:1});t.b37Blight=true;log(s,t.name+' gets a blight counter.');}return false;}
+  if(e.t==='b37GiveFly'){for(const id of e.ids){const c=onField(s,id);if(c&&isCreature(c)){(c.tempKw||=[]).push('flying');log(s,c.name+' gains flying until end of turn.');}}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -11540,6 +11546,7 @@ function b37PermLine(line,hook,out){let m;
   return !support(c).evenCountersForCombat||Object.values(c.counters||{}).reduce((n,v)=>n+Math.max(0,v),0)%2===0;
  }
  function canAttack(c,defender,s){
+  if(defender&&has(c,'flying')&&hooksOf(defender,'b37NoFly').length)return false;// (bot 37) Storm, Windrider
   if(!evenCombatCounters(c))return false;
   if(s&&s.players[s.active]?.peaceTurn===s.turn)return false;// Peace in Our Time
   if(c.controlWhile?.noCombat)return false;// (bot 1) Possession Engine
@@ -11624,7 +11631,7 @@ function b37PermLine(line,hook,out){let m;
    return true;
   })&&[...(support(b).kw||[]),...(b.tempKw||[]),...(b.skw||[]),...(b.grantedKw||[])].every(k=>!k.startsWith('cant-block-filter:')||!matchesPermanent(null,a,JSON.parse(k.slice(18))));
  }
- function canBlock(b,a){return isCreature(b)&&!b.controlWhile?.noCombat&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'cant-block-vs:'+a.id))&&!(a&&kwN(b,'block-weak')&&pw(a)>=kwN(b,'block-weak'))&&!(a&&kwN(b,'block-strong')&&pw(a)<=kwN(b,'block-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&!(a&&has(a,'evade-flyreach')&&!has(b,'flying')&&!has(b,'reach'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
+ function canBlock(b,a){return !(a?.b37NoFlyBlock&&has(b,'flying'))&&isCreature(b)&&!b.controlWhile?.noCombat&&evenCombatCounters(b)&&!b.tapped&&!b.blockLocked&&!(a&&b.attachmentBlockTypes?.some(type=>subtype(a,type)))&&(!a||blocksGivenRestrictions(b,a))&&!(a&&!!has(a,'shadow')!==!!has(b,'shadow'))&&!(a&&has(a,'intimidate')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(a).some(k=>cardColors(b).includes(k)))&&!(a&&ANY_COLOR.some(k=>has(a,'evade:'+k)&&cardColors(b).includes(k)))&&!(a&&has(a,'fear')&&!/\bArtifact\b/.test(b.type_line||'')&&!cardColors(b).includes('B'))&&!(a&&ANY_COLOR.some(k=>has(a,'block-only:'+k)&&!cardColors(b).includes(k)))&&!(a&&proFrom(a,b))&&!(a&&has(a,'horsemanship')&&!has(b,'horsemanship'))&&!has(b,'cant-block')&&!Object.values(b.cantBlockUntil||{}).some(Boolean)&&!(support(b).unleash&&b.counters?.['+1/+1']>0)&&!(a&&has(a,'skulk')&&pw(b)>pw(a))&&!(a&&has(a,'evade-defender')&&has(b,'defender'))&&!(a&&has(a,'evade-smaller')&&pw(b)<pw(a))&&!(a&&kwN(a,'evade-strong')&&pw(b)>=kwN(a,'evade-strong'))&&!(a&&has(b,'cant-block-vs:'+a.id))&&!(a&&kwN(b,'block-weak')&&pw(a)>=kwN(b,'block-weak'))&&!(a&&kwN(b,'block-strong')&&pw(a)<=kwN(b,'block-strong'))&&!(a&&has(b,'blocks-fliers')&&!has(a,'flying'))&&!(a&&has(a,'evade-flyreach')&&!has(b,'flying')&&!has(b,'reach'))&&(!a||(!has(a,'flying')||has(b,'flying')||has(b,'reach'))&&!has(a,'unblockable')&&!(kwN(a,'evade')&&pw(b)<=kwN(a,'evade')));}
  // Mana a permanent can make right now: lands, and creatures with a {T} mana ability once they can tap.
  const sacForMana=c=>c.attachmentForm?.b25Sac/* (bot 25) */||!c.abilitiesLost&&/^(?:\{T\}, )?Sacrifice (?:this artifact|this token|[^:]+): Add one mana of any color\.$/m.test(String(c.oracle_text||''));
  function manaColors(c){if(has(c,'cant-activate')||support(c).manaReq&&!c.manaReqOk)return [];if(c.b37Blight&&c.counters?.blight>0&&isLand(c))return ['C'];let m=manaColorsRaw(c);if(c.addBasic&&isLand(c)&&!c.basicAs)m=[...new Set([...m,...c.addBasic.map(t=>({Plains:'W',Island:'U',Swamp:'B',Mountain:'R',Forest:'G'})[t])])];if((c.allBasicTypes||c.everyBasic)&&isLand(c))m=[...new Set([...m,'W','U','B','R','G'])];if(c.grantCols&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...c.grantCols])];if(support(c).chargeMana&&c.counters?.charge>0&&(!isCreature(c)||!c.sick||has(c,'haste')))m=[...new Set([...m,...ANY_COLOR])];if(m.includes('*color'))m=[...m.filter(x=>x!=='*color'),...(c.chosenColor?[c.chosenColor]:[])];return m.includes('*')?[...new Set([...m.filter(x=>x!=='*'),...(c.cmdColors||[])])]:m;}
@@ -11807,7 +11814,7 @@ function b37PermLine(line,hook,out){let m;
    if(d){mill(s,p,d.n);const i=x.graveyard.indexOf(d.c);if(i>=0){x.graveyard.splice(i,1);x.hand.push(d.c);log(s,(p?who(s,p)+' dredges ':'You dredge ')+d.c.name+'.');}return;}}
   if(!x.library.length){if(hooksOf(x,'cantLose').length)return;if(x.field.some(f=>support(f).skipEmptyDraw))return;if(s.players.length>2)eliminate(s,p,'Last player remaining');else s.result={winner:1-p,reason:'Tried to draw from an empty library'};return;}const drawnCard=x.library.shift();x.hand.push(drawnCard);if(s.phase!=='opening'){if(x.drawT!==s.turn){x.drawT=s.turn;x.drawN=0;}x.drawN++;playerEvent(s,'draw',p,1,{nth:x.drawN});
    // MIRACLE (2026-12-24): the first card drawn this turn may be cast right away for its miracle cost.
-   const miracle=x.drawN===1&&support(drawnCard).kind!=='manual'&&support(drawnCard).miracle;
+   const miracle=x.drawN===1&&support(drawnCard).kind!=='manual'&&(support(drawnCard).miracle||/\b(?:Instant|Sorcery)\b/.test(String(drawnCard.type_line||'').split(' // ')[0])&&hooksOf(x,'b37Miracle')[0]?.h.cost);// b37Miracle: Lorehold, the Historian
    if(miracle){log(s,(p?who(s,p)+' reveals ':'You reveal ')+drawnCard.name+' (miracle).');(s.tapTriggers||=[]).push({p,source:{id:drawnCard.id,name:drawnCard.name},r:{text:'Miracle '+miracle,effects:[{t:'revealCast',kind:'miracle',card:drawnCard.id,zone:'hand',costOverride:miracle}]}});}
    if(x.drawN===3)for(const f of x.field)for(const r of backupTriggers(f,'draws third'))(s.tapTriggers||=[]).push({p,source:f,r});}
   if(s.phase!=='opening')s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of y.field.slice())for(const h of support(f).hooks||[]){if(h.on==='youDraw'&&j===p&&(!h.nth||x.drawN===h.nth)&&(!h.nthAny||h.nthAny.includes(x.drawN))){if(h.r.target)trigger(s,j,f,h.r);else apply(s,j,f,h.r.effects,null);}if(h.on==='oppDrawTax'&&j!==p)queueRulesTrigger(s,j,f,{text:f.name+': pay {'+h.n+'} or its controller gets the reward.',effects:[{t:'drawTax',payer:p}]});if(h.on==='oppDraw'&&j!==p){loseLife(s,x,h.n);log(s,f.name+': '+(p?who(s,p)+' loses ':'you lose ')+h.n+' life.');}}});}
@@ -12911,6 +12918,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // (lane mana) Activation locks also stop mana abilities.
   {const locks=s.players.some(y=>!y.eliminated&&y.field.some(f=>support(f).noActivate));for(const x of s.players)for(const c of x.field){const l=locks&&activationLocked(s,s.players.indexOf(x),c);if(l)c.manaLocked=true;else if(c.manaLocked)delete c.manaLocked;}}
   for(const x of s.players){const alt=hooksOf(x,'landsGrantAlt')[0]?.h.alt;for(const l of x.field)if(alt&&isLand(l))l.grantAlt=alt;else if(l.grantAlt)delete l.grantAlt;}
+  for(const x of s.players){const nf=hooksOf(x,'b37NoFly').length>0;for(const c of x.field)if(nf&&isCreature(c))c.b37NoFlyBlock=true;else delete c.b37NoFlyBlock;}// (bot 37) Storm, Windrider
   for(const x of s.players){const every=hooksOf(x,'landsEveryBasic').length>0;for(const l of x.field)if(every&&isLand(l))l.everyBasic=true;else delete l.everyBasic;}
   // Mana Auras on lands: the land makes one more unit of mana (Wild Growth, Utopia Sprawl).
   for(const l of field)delete l.auraColor;
@@ -14825,6 +14833,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   taxStep(s,p,s.players.flatMap((y,j)=>j===p||y.eliminated?[]:hooksOf(y,'oppCast').filter(({h})=>castMatches(h.kind,c,kicked)&&!(h.first&&x.nc!==1)).map(o=>({id:o.f.id,owner:j}))));
   s.players.forEach((y,j)=>{if(y.eliminated)return;for(const {f,h} of hooksOf(y,'anyCast'))if(castMatches(h.kind,c,kicked)){log(s,f.name+' triggers.');apply(s,j,f,h.effects,null);}for(const e of y.emblems||[])if(e.castEffects){log(s,'Emblem triggers.');apply(s,j,{id:'emblem'+j,name:'Emblem',owner:j},e.castEffects,null);}
    if(j===p)for(const e of y.emblems||[])if(e.b37YouCast)queueRulesTrigger(s,j,{id:'emblem'+j,name:'Emblem',owner:j},{text:'Emblem: '+e.text+'.',target:e.b37YouCast.target,effects:e.b37YouCast.effects});});// (bot 37)
+  // (bot 37) Storm, Windrider: creatures a spell of yours targets gain flying.
+  if(original)for(const {f} of hooksOf(x,'b37TargetFly')){const ids=[...new Set([].concat(original.target||[]))].filter(id=>typeof id==='string'&&onField(s,id)&&isCreature(onField(s,id)));if(ids.length)queueRulesTrigger(s,p,f,{text:f.name+': those creatures gain flying.',target:null,effects:[{t:'b37GiveFly',ids}]});}
   if(fromHand&&/(?:Instant|Sorcery)/.test(spellTypes(c))&&cardColors(c).length>1)
    for(const f of x.field)if(support(f).plotHandSpells)
     queueRulesTrigger(s,p,f,{text:'Plot this spell as it resolves.',effects:[{t:'markPlotOnResolve',spell:c.id}]});
