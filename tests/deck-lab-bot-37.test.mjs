@@ -81,4 +81,25 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.equal(x.life,life+2,'X = 2 pairs (UR, BG)');
  assert.equal(y.life,their-6-2,'combat 6 + 2 from the trigger');
 }
+// Garruk, Curse Breaker −4: until your next turn, creatures attacking your opponents get +2/+2 and trample.
+{
+ const garruk=walker('Garruk, Curse Breaker','{3}{G}{G}','Garruk',5,"Whenever a creature you control with power 4 or greater enters, draw a card.\n+2: Untap up to two target lands.\n−3: Create a 4/4 green Beast creature token with trample.\n−4: Until your next turn, whenever one or more creatures attack one of your opponents, those creatures get +2/+2 and gain trample until end of turn.");
+ allAuto(garruk);
+ const s=table(),y=s.players[1];const me=put(s,0,garruk,'field',{counters:{loyalty:5}});const bear=put(s,0,creature('Bear','{1}{G}',2,2));
+ E.activate(s,0,me.id,ab(me,/^−4/));run(s);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[bear.id]);
+ assert.equal(E.pw(bear),4);assert(E.has(bear,'trample'));
+}
+// Tomik, Orzhov Lawmage: only one creature can attack each of its controller's planeswalkers.
+{
+ const tomik=creature('Tomik, Orzhov Lawmage','{1}{W}',2,1,'Flying\nPlaneswalkers you control have "No more than one creature can attack this planeswalker each combat."\n{T}: Target creature with a +1/+1 counter on it gains flying until end of turn.','Legendary Creature — Human Advisor');
+ allAuto(tomik);
+ const s=table();put(s,1,tomik);const pw=put(s,1,walker('Some Walker','{3}','Test',5,'+1: You gain 1 life.'),'field',{counters:{loyalty:5}});
+ const a=put(s,0,creature('A','{1}',2,2)),b=put(s,0,creature('B','{1}',2,2));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ assert.throws(()=>E.attack(s,0,[a.id,b.id],{[a.id]:pw.id,[b.id]:pw.id}),/No more than one creature/);
+ E.attack(s,0,[a.id,b.id],{[a.id]:pw.id});
+ assert.deepEqual(s.attackers,[a.id,b.id]);
+}
 console.log('deck lab bot 37 ok');

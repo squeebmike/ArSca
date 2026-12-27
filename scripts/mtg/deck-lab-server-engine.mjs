@@ -10857,7 +10857,7 @@ export function createDeckLabServerEngine(){
  }
  // (bot 33) Windcrag Siege: declaring attackers is the "creature attacking" cause for trigger doubling.
  // The untargeted "Whenever CARDNAME attacks" effects resolve at once in b33AttackBody, so they are repeated here.
- function attack(s,p,ids,at){const r=withCause(s,{kind:'attack',p},()=>b33AttackBody(s,p,ids,at));
+ function attack(s,p,ids,at){const r=withCause(s,{kind:'attack',p},()=>b33AttackBody(s,p,ids,at));b37OnAttack(s,p,ids);
   const n=s.players[p].field.filter(f=>support(f).trigDouble?.cause==='b33attack').length;
   if(n)withCause(s,{kind:'attack',p},()=>{for(const id of ids){const c=onField(s,id),a=c&&support(c).attacks;if(a)for(let k=0;k<n;k++){log(s,c.name+' attack trigger (again).');apply(s,p,c,a,null,s.defOf[id]);}}});
   return r;}
@@ -11122,12 +11122,17 @@ export function createDeckLabServerEngine(){
   // Niv-Mizzet, Guildpact.
   if(/^CARDNAME deals X damage to any target, target player draws X cards, and you gain X life, where X is the number of different color pairs among permanents you control that are exactly two colors\.$/.test(text))
    return {target:['any','=player'],effects:[{t:'b37Niv'}]};
+  // Garruk, Curse Breaker −4.
+  if(/^Until your next turn, whenever one or more creatures attack one of your opponents, those creatures get \+2\/\+2 and gain trample until end of turn\.$/.test(text))
+   return {target:null,effects:[{t:'b37Garruk'}]};
   // Liliana, Dreadhorde General −9.
   if(/^Each opponent chooses a permanent they control of each permanent type and sacrifices the rest\.$/.test(text))
    return {target:null,effects:[{t:'b37KeepEach'}]};
   return null;
  }
  function b37PermLine(line,hook,out){let m;
+  // Tomik, Orzhov Lawmage.
+  if(/^Planeswalkers you control have ["“]No more than one creature can attack CARDNAME each combat\.["”]$/.test(line))return hook({on:'b37OneAttacker'});
   // Speedball, New Warrior. "You may choose new targets for that spell" is a may; the bot keeps the targets.
   if(m=/^Whenever a player casts a spell that targets CARDNAME, (.+?)(?: You may choose new targets for that spell\.)?$/.exec(line)){
    const r=effects(m[1]);if(r&&!r.target)return hook({on:'targeted',spells:true,abilities:false,r:{...r,text:line}});}
@@ -11135,7 +11140,16 @@ export function createDeckLabServerEngine(){
  }
  // Niv-Mizzet, Guildpact: X is the number of different color pairs among your permanents that are exactly two colors.
  function b37ColorPairs(x){return new Set(x.field.map(c=>colorsOf(c)).filter(k=>new Set(k).size===2).map(k=>[...new Set(k)].sort().join(''))).size;}
+ // Garruk, Curse Breaker −4: until its controller's next turn, creatures attacking that player's opponents get +2/+2
+ // and trample. Approximation: the bonus applies as attackers are declared (no separate trigger on the stack).
+ function b37OnAttack(s,p,ids){
+  for(const g of s.b37Garruk||[]){if(!(s.turn===g.turn||s.active!==g.p))continue;
+   const list=ids.filter(id=>(s.defOf?.[id]??(1-p))!==g.p).map(id=>onField(s,id)).filter(c=>c&&isCreature(c));
+   if(list.length){log(s,'Garruk: attacking creatures get +2/+2 and trample.');for(const c of list)boostCard(s,g.p,c,{p:2,q:2,kw:['trample']});}}
+  if(s.b37Garruk)s.b37Garruk=s.b37Garruk.filter(g=>s.turn===g.turn||s.active!==g.p);
+ }
  function b37Apply(s,p,source,e,rest,allTargets,target){
+  if(e.t==='b37Garruk'){(s.b37Garruk||=[]).push({p,turn:s.turn});log(s,'Until '+(p?who(s,p)+'’s':'your')+' next turn, creatures attacking '+(p?'their':'your')+' opponents get +2/+2 and trample.');return false;}
   if(e.t==='b37Niv'){const n=b37ColorPairs(s.players[p]);log(s,source.name+': X is '+n+' (color pairs).');
    apply(s,p,source,[{t:'damage',n,slot:0},{t:'targetDoes',effect:{t:'draw',n},slot:1},{t:'gain',n},...rest],allTargets);return true;}
   if(e.t==='b37Flip'){const won=shuffleRandom(s)<.5;log(s,source.name+': '+(p?who(s,p)+' flips':'you flip')+' a coin and '+(won?'win':'lose')+'s the flip.'.replace('wins','win').replace('loses','lose'));
@@ -22006,6 +22020,10 @@ s.thatPlayer=dp;if(s.result)break;
   if(new Set(ids).size!==ids.length||ids.some(id=>!field.some(c=>c.id===id&&canAttack(c,s.players[assignments[id].defender],s))))throw Error('Invalid attacker.');
   const lone=ids.length===1&&field.find(c=>c.id===ids[0]&&cannotAttackAlone(c));
   if(lone)throw Error(lone.name+' cannot attack alone.');
+  // (bot 37) Tomik, Orzhov Lawmage: no more than one creature can attack each of its controller's planeswalkers.
+  {const count={};for(const id of ids){const w=assignments[id].walker;if(w)count[w]=(count[w]||0)+1;}
+   for(const [w,n] of Object.entries(count))if(n>1){const owner=s.players.find(y=>y.field.some(c=>c.id===w));
+    if(owner&&hooksOf(owner,'b37OneAttacker').length)throw Error('No more than one creature can attack '+(onField(s,w)?.name||'that planeswalker')+' each combat.');}}
   for(const c of field){
    const need=attackRequirements(s,p,c);
    if(!need?.required)continue;
