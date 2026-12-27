@@ -11175,11 +11175,17 @@ export function createDeckLabServerEngine(){
    return {target:'opponent',effects:[{t:'b37SkipFlips',n:5}]};
   // Azure Beastbinder.
   if(/^[Uu]p to one target artifact, creature, or planeswalker an opponent controls loses all abilities until your next turn\. If it['’]s a creature, it also has base power and toughness 2\/2 until your next turn\.$/.test(text))
-   return {target:'?perm-filter:{"owner":"opp","parts":[{"type":"artifact"},{"type":"creature"},{"type":"planeswalker"}]}',effects:[{t:'b37Bind',p:2,q:2}]};
+   return {target:['?perm-filter:{"owner":"opp","parts":[{"type":"artifact"},{"type":"creature"},{"type":"planeswalker"}]}'],effects:[{t:'b37Bind',p:2,q:2,slot:0}]};
   // Vren, the Relentless.
   {const m=/^[Cc]reate X (1\/1 black Rat creature tokens with "This token gets \+1\/\+1 for each other Rat you control,") where X is the number of creatures that were exiled under your opponents['’] control this turn\.$/.exec(text),
     r=m&&effects('Create a '+m[1].replace(' tokens with',' token with').replace(/,"$/,'."'));
    if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens')return {target:null,effects:[{...r.effects[0],n:COUNT,countSpec:{measure:'b37OppExiled'}}]};}
+  // Rootwise Survivor. Haste "until your next turn" only matters this turn.
+  if(/^[Pp]ut three \+1\/\+1 counters on up to one target land you control\. That land becomes a 0\/0 Elemental creature in addition to its other types\. It gains haste until your next turn\.$/.test(text))
+   return {target:['?perm-filter:{"owner":"own","parts":[{"type":"land"}]}'],effects:[{t:'namedCounters',counters:{'+1/+1':3},slot:0},{t:'b37Elemental',slot:0}]};
+  // Howlsquad Heavy: "create TOKEN. That token attacks this combat if able."
+  {const m=/^([Cc]reate an? .+? creature token)\. That token attacks this combat if able\.$/.exec(text),r=m&&effects(m[1][0].toUpperCase()+m[1].slice(1)+'.');
+   if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens')return {target:null,effects:[{t:'b37AttackToken',make:r.effects}]};}
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11194,6 +11200,9 @@ export function createDeckLabServerEngine(){
   return null;
  }
  function b37PermLine(line,hook,out){let m;
+  // Samut, the Driving Force.
+  if(/^Other creatures you control get \+X\/\+0, where X is your speed\.$/.test(line))return hook({on:'b37SpeedLord'});
+  if(/^Noncreature spells you cast cost \{X\} less to cast, where X is your speed\.$/.test(line)){out.reduce={kind:'noncreature',n:1,count:{measure:'b37Speed'}};return true;}
   // Anim Pakal, Thousandth Moon.
   if(m=/^Whenever you attack with one or more non-([A-Z][a-z]+) creatures, put a \+1\/\+1 counter on CARDNAME, then create X 1\/1 colorless \1 artifact creature tokens that are tapped and attacking, where X is the number of \+1\/\+1 counters on CARDNAME\.$/.exec(line))
    return hook({on:'attack',b37NonSub:m[1],r:{target:null,text:line,effects:[{t:'counters',n:1,self:true},{t:'tokens',n:COUNT,countSpec:{measure:'source-counter',key:'+1/+1'},p:1,q:1,kw:[],name:m[1],extraType:'artifact',color:'colorless',tapped:true,attacking:true}]}});
@@ -11249,6 +11258,11 @@ export function createDeckLabServerEngine(){
   if(e.t==='b37RandomGrave'){const x=s.players[p];if(!x.graveyard.length)return false;
    const c=x.graveyard[Math.floor(shuffleRandom(s)*x.graveyard.length)];removeFromGraveyard(s,x,[c]);c.mayPlay=s.turn;x.exile.push(c);
    log(s,(p?who(s,p)+' exiles ':'You exile ')+c.name+' at random; '+(p?'they':'you')+' may play it this turn.');return false;}
+  if(e.t==='b37Elemental'){const c=onField(s,[].concat(target||allTargets||[])[0]);
+   if(c){c.animation={t:'animateLand',p:0,q:0,type:'Elemental',colors:[],kw:[],targeted:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};
+    (c.tempKw||=[]).push('haste');log(s,c.name+' becomes a 0/0 Elemental creature with haste.');}return false;}
+  if(e.t==='b37AttackToken'){const x=s.players[p],had=new Set(x.field.map(c=>c.id));
+   apply(s,p,source,e.make,allTargets);for(const c of x.field)if(!had.has(c.id)&&c.token)c.b37AttackTurn=s.turn;return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){let heads=0;for(let k=0;k<e.n;k++)if(shuffleRandom(s)<.5)heads++;
@@ -12619,6 +12633,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    return x.graveyard.filter(c=>String(c.name).toLowerCase()===name).length;
   }
   if(sp.measure==='dilemmas')return x.dilemmas?.turn===s.turn?x.dilemmas.n:0;
+  if(sp.measure==='b37Speed')return x.speed||0;// (bot 37) Samut
   if(sp.measure==='b37OppExiled'){const me=s.players.indexOf(x);return s.b37Exiled?.turn===s.turn?Object.entries(s.b37Exiled.by).reduce((n,[k,v])=>n+(Number(k)!==me?v:0),0):0;}// (bot 37) Vren
   if(sp.measure==='turn-discards')return x.discardedTurn===s.turn?x.discardCount||0:0;
   if(sp.measure==='turn-deaths')return s.diedCount?.turn===s.turn?s.diedCount.n:0;
@@ -12834,6 +12849,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[]),...(creature?(x.emblems||[]).flatMap(e=>e.kw||[]):[])];
    for(const boost of c.attachmentBoosts||[]){p+=boost.p;q+=boost.q;}
    if(creature&&x.emblems){const b31=b31EmblemBoost(x,c);p+=b31[0];q+=b31[1];}// (bot 31) Kaito's Ninja emblem
+   if(creature)for(const {f} of hooksOf(x,'b37SpeedLord'))if(f!==c)p+=x.speed||0;// (bot 37) Samut, the Driving Force
    if(c.timedBoosts){
     c.timedBoosts=c.timedBoosts.filter(b=>b.combat?!['main1','main2','end','upkeep','draw','cleanup-priority'].includes(s.phase):
      !s.players[b.seat].eliminated&&(s.players[b.seat].turnsTaken||0)<b.through);
@@ -22129,7 +22145,7 @@ s.thatPlayer=dp;if(s.result)break;
  }
  function attackRequirements(s,p,card){
   const encore=card.encoreAttack?.turn===s.turn?card.encoreAttack.defender:null,goad=goadingSeats(s,card);
-  const base=Number(!!goad.size)+Number(has(card,'must-attack'));
+  const base=Number(!!goad.size)+Number(has(card,'must-attack')||card.b37AttackTurn===s.turn);// (bot 37) Howlsquad Heavy
   const score=(defender,walker)=>base+(walker?0:Number(defender===encore)+goad.size-Number(goad.has(defender)));
   if(!base&&encore===null)return null;
   const defenders=s.players.flatMap((_,seat)=>freeAttack(s,p,card,seat)?[seat]:[]);

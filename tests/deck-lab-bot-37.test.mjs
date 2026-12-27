@@ -249,7 +249,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  allAuto(az);
  const s=table();const a=put(s,0,az);const wurm=put(s,1,creature('Wurm','{6}',6,6,'Trample'));
  for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
- E.attack(s,0,[a.id]);for(let i=0;i<4&&s.pending;i++)E.targetDone(s,0,wurm.id);run(s);
+ E.attack(s,0,[a.id]);for(let i=0;i<4&&s.pending;i++){assert.deepEqual(s.pending.ids,[wurm.id]);E.targetDone(s,0,wurm.id);}run(s);
  assert.equal(E.pw(wurm),2);assert(!E.has(wurm,'trample'));
  s.turn+=1;s.active=1;E.check(s);assert.equal(E.pw(wurm),2,'still 2/2 on the opponent turn');
  s.turn+=1;s.active=0;E.check(s);assert.equal(E.pw(wurm),6);assert(E.has(wurm,'trample'));
@@ -265,5 +265,32 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.equal(s.players[1].exile.filter(c=>c.name==='Elk').length,2);
  for(let i=0;i<30&&s.phase!=='end';i++){if(s.pending)break;if(s.phase==='attack')E.attack(s,0,[]);else E.pass(s,s.priority);}run(s);
  assert.equal(s.players[0].field.filter(c=>/^Rat/.test(c.name)).length,2);
+}
+// Rootwise Survivor: tapped at your second main phase → a land gets three counters and becomes a 0/0 Elemental with haste.
+{
+ const rs=creature('Rootwise Survivor','{3}{G}{G}',3,4,'Haste\nSurvival — At the beginning of your second main phase, if this creature is tapped, put three +1/+1 counters on up to one target land you control. That land becomes a 0/0 Elemental creature in addition to its other types. It gains haste until your next turn.','Creature — Human Survivor');
+ allAuto(rs);
+ const s=table();const r=put(s,0,rs);const land=put(s,0,E.clone(forest));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[r.id]);
+ for(let i=0;i<30&&!(s.phase==='main2'&&!s.stack.length&&!s.pending);i++){if(s.pending){E.targetDone(s,0,land.id);continue;}if(s.phase==='block'){E.block(s,1,{});continue;}E.pass(s,s.priority);}
+ assert(E.isCreature(land));assert.equal(E.pw(land),3);assert(E.has(land,'haste'));
+}
+// Samut, the Driving Force: other creatures get +X/+0 and noncreature spells cost X less (X = speed).
+{
+ const sm=creature('Samut, the Driving Force','{3}{R}{G}{W}',4,5,"First strike, vigilance, haste\nStart your engines!\nOther creatures you control get +X/+0, where X is your speed.\nNoncreature spells you cast cost {X} less to cast, where X is your speed.",'Legendary Creature — Human Warrior');
+ allAuto(sm);
+ const s=table();const me=put(s,0,sm);const bear=put(s,0,creature('Bear','{1}{G}',2,2));s.players[0].speed=3;E.check(s);
+ assert.equal(E.pw(bear),5);assert.equal(E.pw(me),4);
+}
+// Howlsquad Heavy: the Goblin token made at the beginning of combat attacks this combat if able.
+{
+ const hh=creature('Howlsquad Heavy','{2}{R}',3,3,"Start your engines!\nOther Goblins you control have haste.\nAt the beginning of combat on your turn, create a 1/1 red Goblin creature token. That token attacks this combat if able.\nMax speed — {T}: Add {R} for each Goblin you control.",'Creature — Goblin Mercenary');
+ allAuto(hh);
+ const s=table();put(s,0,hh);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ const gob=s.players[0].field.find(c=>/^Goblin/.test(c.name));assert(gob,'Goblin token made');
+ assert.throws(()=>E.attack(s,0,[]),/attacks each combat/);
+ E.attack(s,0,[gob.id]);
 }
 console.log('deck lab bot 37 ok');
