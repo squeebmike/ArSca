@@ -546,4 +546,26 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');s.priority=0;E.cast(s,0,kill.id,a.id);run(s);
  assert(s.players[0].exile.some(c=>c.id===a.id),'exiled');assert.equal(s.players[0].field.filter(c=>/^Treasure/.test(c.name)&&c.tapped).length,10);
 }
+// Kíli the Resourceful: with an enduring story, the first equip each turn costs {0}.
+{
+ const kl=creature('Kíli the Resourceful','{1}{R}{G}',1,2,'Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, you may pay {0} rather than pay the equip cost of the first equip ability you activate each turn.\nWhenever another Dwarf or Equipment you control enters, draw a card. This ability triggers only once each turn.','Legendary Creature — Dwarf Scout');
+ allAuto(kl);
+ const s=table();s.players[0].enduringStory=true;const k=put(s,0,kl);const sw=put(s,0,{name:'Sword',type_line:'Artifact — Equipment',mana_cost:'{1}',cmc:1,oracle_text:'Equipped creature gets +2/+0.\nEquip {3}'});
+ const eq=ab(sw,/^Equip/);E.activate(s,0,sw.id,eq,k.id);run(s);assert.equal(sw.attachedTo,k.id);
+ assert.throws(()=>E.activate(s,0,sw.id,eq,k.id),'second equip costs {3}');
+}
+// Rot-Curse Rakshasa: Decayed, and Renew puts decayed counters on X creatures.
+{
+ const rk=creature('Rot-Curse Rakshasa','{1}{B}',5,5,"Trample\nDecayed (This creature can't block. When it attacks, sacrifice it at end of combat.)\nRenew — {X}{B}{B}, Exile this card from your graveyard: Put a decayed counter on each of X target creatures. Activate only as a sorcery.",'Creature — Demon');
+ allAuto(rk);
+ const s=table();const r=put(s,0,rk);const big=put(s,1,creature('Big','{4}',6,6));const small=put(s,1,creature('Small','{1}',1,1));
+ assert(!E.canBlock(r,big),'decayed creature cannot block');
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[r.id]);
+ for(let i=0;i<20&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ assert(s.players[0].graveyard.some(c=>c.id===r.id),'sacrificed after combat');
+ for(let i=0;i<4;i++)put(s,0,{name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:'({T}: Add {B}.)'});
+ const ren=E.support(r).abilities.findIndex(a=>/^Renew/.test(a.text));E.activate(s,0,r.id,ren);
+ if(s.pending?.mode==='activationX')E.lookDone(s,0,['1']);run(s);
+ assert.equal(big.counters?.decayed,1);assert(!small.counters?.decayed);assert(s.players[0].exile.some(c=>c.id===r.id));
+}
 console.log('deck lab bot 37 ok');
