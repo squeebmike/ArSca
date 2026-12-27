@@ -648,4 +648,26 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  if(s.pending)E.lookDone(s,0,['nf0']);run(s);
  assert.equal(n.counters['+1/+1'],2);assert(x.field.some(c=>c.name==='Blade'));
 }
+// Lightning, Army of One: after combat damage, damage to that player is doubled until your next turn.
+{
+ const lt=creature('Lightning, Army of One','{1}{R}{W}',3,2,'First strike, trample, lifelink\nStagger — Whenever Lightning deals combat damage to a player, until your next turn, if a source would deal damage to that player or a permanent that player controls, it deals double that damage instead.','Legendary Creature — Human Soldier');
+ allAuto(lt);
+ const s=table();const l=put(s,0,lt);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[l.id]);
+ for(let i=0;i<30&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}run(s);
+ assert.equal(s.players[1].life,17);
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'hand');E.cast(s,0,zap.id,'player1');run(s);
+ assert.equal(s.players[1].life,13);
+}
+// Kylox, Visionary Inventor: sacrifice tokens, exile that many, cast instants/sorceries free.
+{
+ const ky=creature('Kylox, Visionary Inventor','{5}{U}{R}',6,6,'Menace, ward {2}, haste\nWhenever Kylox attacks, sacrifice any number of other creatures, then exile the top X cards of your library, where X is their total power. You may cast any number of instant and/or sorcery spells from among the exiled cards without paying their mana costs.','Legendary Creature — Lizard Artificer');
+ allAuto(ky);
+ const s=table();const k=put(s,0,ky);const x=s.players[0];put(s,0,{...creature('Thopter','{0}',2,2),token:true});
+ x.library.unshift(...[{name:'Divination',type_line:'Sorcery',mana_cost:'{2}{U}',cmc:3,oracle_text:'Draw two cards.'},creature('Bear','{1}',2,2)].map((c,i)=>({...E.clone(c),id:'ky'+i,owner:0})));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[k.id]);
+ for(let i=0;i<30&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}run(s);
+ assert(!x.field.some(c=>c.name==='Thopter'));const dv=x.exile.find(c=>c.name==='Divination');assert(dv&&dv.exilePermission?.freeMana);
+ const h=x.hand.length;E.cast(s,0,dv.id,null,null,{alt:'freeCast'});run(s);assert.equal(x.hand.length,h+2);
+}
 console.log('deck lab bot 37 ok');

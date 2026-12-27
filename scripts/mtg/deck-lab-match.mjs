@@ -11260,6 +11260,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Incinerator of the Guilty. X is the smallest number that finishes that player's board (or as much evidence as there is).
   if(/^[Yy]ou may collect evidence X\. When you do, CARDNAME deals X damage to each creature and planeswalker that player controls\.$/.test(text))
    return {target:null,effects:[{t:'b37Incin'}]};
+  // Lightning, Army of One (Stagger).
+  if(/^[Uu]ntil your next turn, if a source would deal damage to that player or a permanent that player controls, it deals double that damage instead\.$/.test(text))
+   return {target:null,effects:[{t:'b37Stagger'}]};
+  // Kylox, Visionary Inventor. Approximation: the sacrificed creatures are your other creature tokens; the free casts last this turn.
+  if(/^[Ss]acrifice any number of other creatures, then exile the top X cards of your library, where X is their total power\. You may cast any number of instant and\/or sorcery spells from among the exiled cards without paying their mana costs\.$/.test(text))
+   return {target:null,effects:[{t:'b37Kylox'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11465,6 +11471,10 @@ function b37PermLine(line,hook,out){let m;
    const need=Math.max(...vs.map(c=>isCreature(c)?Math.max(0,tg(c)-(c.damage||0)):Number(c.loyalty)||0)),total=evidenceCards(s,p,source).reduce((n,c)=>n+evidenceManaValue(c),0),X=Math.min(need,total);
    const ids=X>0&&evidencePlan(s,p,source,X);if(!ids)return false;exileEvidence(s,p,ids);log(s,'Collects evidence '+X+'.');
    const me=onField(s,source.id)||source;for(const c of vs)if(onField(s,c.id))hit(s,me,c,X,p,false);return false;}
+  if(e.t==='b37Stagger'){const q=s.thatPlayer;if(Number.isInteger(q)&&s.players[q]){s.players[q].b37Stagger={p,taken:s.players[p].turnsTaken||0};log(s,'Damage to '+who(s,q)+' and their permanents is doubled until '+who(s,p)+'’s next turn.');}return false;}
+  if(e.t==='b37Kylox'){const x=s.players[p],fodder=x.field.filter(c=>c.id!==source.id&&c.token&&isCreature(c)&&pw(c)>0),n=fodder.reduce((a,c)=>a+pw(c),0);
+   if(fodder.length)sacrificeGroup(s,p,fodder.map(c=>c.id));const top=x.library.splice(0,n);x.exile.push(...top);if(top.length)log(s,'Exiles '+top.map(c=>c.name).join(', ')+'.');
+   for(const c of top)if(/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0]))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true},source);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -14274,6 +14284,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(live&&isCreature(live)&&dealer>=0)n*=2**hooksOf(s.players[dealer],'creatureDamageDouble').filter(({f,h})=>h.sub==='chosen'?!!f.chosenType&&subtype(live,f.chosenType):!h.sub||subtype(live,h.sub)).length;
   if(live&&isCreature(live))n*=2**s.players.reduce((k,y)=>k+hooksOf(y,'equippedDamageDouble').filter(({f})=>f.attachedTo===live.id).length,0);// (bot 14) Mjölnir, Hammer of Thor
   if(defended>=0)n*=2**playerAuraRules(s,defended,'doubleDamage').length;
+  if(recipient>=0){const st=s.players[recipient].b37Stagger;if(st&&(s.players[st.p]?.turnsTaken||0)===st.taken)n*=2;}// (bot 37) Lightning, Army of One
   const unpreventable=noPrevent(s)||combat&&s.players.some(x=>x.field.some(f=>support(f).combatUnpreventable));
   if(unpreventable){noteDamage(s,to,n,source,controller,combat);return n;}
   if(defended>=0&&to.newWayShield?.turn===s.turn&&dealer>=0&&dealer!==defended){const w=to.newWayShield;delete to.newWayShield;// New Way Forward (2026-12-25)
