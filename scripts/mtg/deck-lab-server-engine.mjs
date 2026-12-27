@@ -7465,6 +7465,8 @@ export function createDeckLabServerEngine(){
   // (bot 37) Sentinel of Lost Lore: "choose one or more" is played as all three modes.
   text=text.replace(/^When CARDNAME enters, choose one or more —\n• (Return target card you own in exile that has an Adventure to your hand\.)\n• (Put target card you don['’]t own in exile that has an Adventure on the bottom of its owner['’]s library\.)\n• (Exile target player['’]s graveyard\.)$/m,
    (m0,a,b,c)=>'When CARDNAME enters, '+a[0].toLowerCase()+a.slice(1)+'\nWhen CARDNAME enters, '+b[0].toLowerCase()+b.slice(1)+'\nWhen CARDNAME enters, '+c[0].toLowerCase()+c.slice(1));
+  // (bot 37) "if you cast him/her/them" reads as "if you cast it" (Uldaros Theorix).
+  text=text.replace(/^(When CARDNAME enters, if you cast) (?:him|her|them),/m,'$1 it,');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11305,6 +11307,13 @@ export function createDeckLabServerEngine(){
   // Venom, Lethal Protector. Approximation: the sacrificed creature is your weakest other creature with mana value 1 or more.
   if(/^[Yy]ou may sacrifice another creature\. If you do, draw X cards, then you may put a permanent card with mana value X or less from your hand onto the battlefield, where X is the sacrificed creature['’]s mana value\.$/.test(text))
    return {target:null,effects:[{t:'b37Venom'}]};
+  // Cloak and Dagger, Entwined. Approximation: the opponent and creature aren't targeted; the more valuable of their best nonland hand card and best creature is exiled.
+  if(/^[Cc]hoose target opponent and up to one target creature they control\. They reveal their hand\. You may exile a nonland card from their hand or the chosen creature until CARDNAME leaves? the battlefield\.$/.test(text))
+   return {target:null,effects:[{t:'b37CloakDagger'}]};
+  // Uldaros Theorix. Approximation: one card per type is picked (highest mana value first) within the total of 6; permanents become
+  // token copies, instants and sorceries are exiled and may be cast free this turn.
+  if(/^[Ee]xile up to one target nonland card of each card type from your graveyard\. Copy those cards\. You may cast any number of spells with total mana value 6 or less from among the copies without paying their mana costs\.(?: \(Permanent spells cast this way become tokens\.\))?$/.test(text))
+   return {target:null,effects:[{t:'b37Uldaros'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11564,6 +11573,18 @@ function b37PermLine(line,hook,out){let m;
    const perm=c=>!isLand(c)&&/\b(?:Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(String(c.type_line||'').split(' // ')[0])&&(Number(c.cmc)||0)<=mv;
    const pick=x.hand.filter(perm).sort((a,b)=>(Number(b.cmc)||0)-(Number(a.cmc)||0))[0]||(e.t==='b37Kellan'?x.hand.find(isLand):null);
    if(pick){x.hand.splice(x.hand.indexOf(pick),1);pick.sick=true;x.field.push(pick);log(s,pick.name+' enters the battlefield ('+source.name+').');enterGroup(s,p,[pick]);}return false;}
+  if(e.t==='b37CloakDagger'){const me=onField(s,source.id);if(!me)return false;const q=s.players.findIndex((y,i)=>i!==p&&!y.eliminated),y=s.players[q];if(!y)return false;
+   if(y.hand.length)log(s,who(s,q)+' reveals '+y.hand.map(c=>c.name).join(', ')+'.');
+   const card=y.hand.filter(c=>!isLand(c)).sort((a,b)=>(Number(b.cmc)||0)-(Number(a.cmc)||0))[0],crit=y.field.filter(c=>isCreature(c)&&!has(c,'hexproof')&&!has(c,'shroud')).sort((a,b)=>(Number(b.cmc)||0)-(Number(a.cmc)||0))[0];
+   if(crit&&(!card||(Number(crit.cmc)||0)>=(Number(card.cmc)||0))){leaveField(s,crit,'exile');if(s.players.some(z=>z.exile.includes(crit)))crit.heldBy=me.id;log(s,crit.name+' is exiled until '+me.name+' leaves the battlefield.');}
+   else if(card){y.hand.splice(y.hand.indexOf(card),1);y.exile.push(card);card.heldInHandBy=me.id;log(s,card.name+' is exiled until '+me.name+' leaves the battlefield.');}return false;}
+  if(e.t==='b37Uldaros'){const x=s.players[p],types=['Artifact','Battle','Creature','Enchantment','Instant','Kindred','Planeswalker','Sorcery'],picked=[];
+   const mainType=c=>String(c.type_line||'').split(' // ')[0];
+   for(const t of types){const c=x.graveyard.filter(k=>!isLand(k)&&!picked.includes(k)&&new RegExp('\\b'+t+'\\b').test(mainType(k))).sort((a,b)=>(Number(b.cmc)||0)-(Number(a.cmc)||0))[0];if(c)picked.push(c);}
+   if(!picked.length)return false;removeFromGraveyard(s,x,picked);x.exile.push(...picked);log(s,'Exiles '+picked.map(c=>c.name).join(', ')+'.');
+   let left=6;const tokens=[];for(const c of [...picked].sort((a,b)=>(Number(b.cmc)||0)-(Number(a.cmc)||0))){const mv=Number(c.cmc)||0;if(mv>left)continue;left-=mv;
+    if(/\b(?:Instant|Sorcery)\b/.test(mainType(c)))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true},source);else tokens.push(cloneToken(s,p,c,{}));}
+   if(tokens.length){x.field.push(...tokens);enterGroup(s,p,tokens);log(s,(p?who(s,p)+' creates ':'You create ')+'token copies of '+tokens.map(c=>c.name).join(', ')+'.');}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;

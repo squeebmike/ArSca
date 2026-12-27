@@ -775,4 +775,22 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  for(let i=0;i<12&&s2.phase!=='attack';i++)E.pass(s2,s2.priority);E.attack(s2,0,[v.id]);run(s2);
  assert(!y.field.some(c=>c.name==='Bear'));assert(y.field.some(c=>c.name==='Ox'));
 }
+// Cloak and Dagger, Entwined: exile a hand card until it leaves; it comes back to hand.
+{
+ const cd=creature('Cloak and Dagger, Entwined','{0}',2,3,'Deathtouch, lifelink\nWhen Cloak and Dagger enter, choose target opponent and up to one target creature they control. They reveal their hand. You may exile a nonland card from their hand or the chosen creature until Cloak and Dagger leave the battlefield.','Legendary Creature — Human Hero');
+ allAuto(cd);
+ const s=table();const y=s.players[1];y.hand=[];const titan=put(s,1,creature('Titan','{6}',6,6),'hand');put(s,1,creature('Elf','{1}',1,1));
+ const c=put(s,0,cd,'hand');E.cast(s,0,c.id);run(s);if(s.pending?.kind==='target')E.targetDone(s,0,'player1');run(s);
+ assert(y.exile.some(k=>k.id===titan.id));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,c.id);run(s);
+ assert(y.hand.some(k=>k.id===titan.id),'back to hand');
+}
+// Uldaros Theorix: one card of each type from the graveyard, total MV 6: permanents as tokens, spells cast free.
+{
+ const ud=creature('Uldaros Theorix','{0}',6,6,'Flying\nWhen Uldaros Theorix enters, if you cast him, exile up to one target nonland card of each card type from your graveyard. Copy those cards. You may cast any number of spells with total mana value 6 or less from among the copies without paying their mana costs. (Permanent spells cast this way become tokens.)','Legendary Creature — Elder Sphinx');
+ allAuto(ud);
+ const s=table();const x=s.players[0];put(s,0,creature('Ogre','{4}',4,4),'graveyard');put(s,0,{name:'Tome',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Draw two cards.'},'graveyard');
+ const u=put(s,0,ud,'hand');E.cast(s,0,u.id);run(s);
+ assert(x.field.some(c=>c.token&&/^Ogre/.test(c.name)));const tome=x.exile.find(c=>c.name==='Tome');assert(tome?.exilePermission?.freeMana);
+}
 console.log('deck lab bot 37 ok');
