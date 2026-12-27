@@ -88,3 +88,29 @@ const state=E.create([Array(60).fill(island),Array(60).fill(island)],{mode:'bot'
 state.players[1].field=[{...E.clone(fixture),id:'bot-jadzi',owner:1,prepared:true},...Array.from({length:5},(_,i)=>({...island,id:'bot-island'+i,owner:1,tapped:false}))];
 E.bot(state);assert.equal(state.stack.at(-1)?.x,2,'opponent chooses affordable X accounting for both X symbols');assert.equal(state.players[1].field[0].prepared,false);assert.equal(state.players[1].field.filter(c=>c.tapped).length,5);
 }
+
+{
+const shrieker={"name":"Hauntwoods Shrieker","type_line":"Creature — Beast Mutant","mana_cost":"{1}{G}{G}","cmc":3,"power":"3","toughness":"3","oracle_text":"Whenever this creature attacks, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\n{1}{G}: Reveal target face-down permanent. If it's a creature card, you may turn it face up.","layout":"normal","color_identity":["G"],"keywords":["Manifest","Manifest dread"],"legalities":{"standard":"legal","commander":"legal"}};
+for(const scenario of ['own-creature','opponent-creature','decline','land','spell']){
+ const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=0;state.priority=0;
+ const source={...E.clone(shrieker),id:'shrieker',owner:0};state.players[0].field.push(source,...Array.from({length:2},(_,i)=>({...land,id:'reveal-mana'+i,tapped:false,owner:0})));
+ assert.notEqual(E.support(source).kind,'manual');const idx=E.support(source).abilities.findIndex(a=>a.effects?.some(e=>e.t==='revealOptionalFaceUp'));assert(idx>=0);
+ const seat=scenario==='opponent-creature'?1:0,printed=scenario==='land'?land:scenario==='spell'?{name:'Hidden Spell',type_line:'Sorcery',mana_cost:'{9}',oracle_text:'Draw a card.'}:{name:'Hidden Giant',type_line:'Creature — Giant',mana_cost:'{9}{G}',power:'7',toughness:'7',oracle_text:'When this creature is turned face up, draw a card.'};
+ const target={...E.faceDownView(printed,'manifest'),id:'revealed-target',owner:seat,tapped:true,sick:true,counters:{'+1/+1':1},entrySerial:77};state.players[seat].field.push(target);
+ assert(!E.targets(state,0,{source:source.id,abilityProfile:{kind:'spell',target:'permanent-facedown',effects:[]}}).includes(source.id),'cannot target face-up permanents');
+ E.activate(state,0,source.id,idx,target.id);assert.equal(state.players[0].field.filter(c=>c.tapped).length,seat===0?3:2);
+ E.pass(state,state.priority);E.pass(state,state.priority);
+ if(scenario==='land'||scenario==='spell'){assert(!state.pending,'noncreatures offer no turn-up choice');assert(target.faceDown);assert(state.log.some(l=>l.includes(printed.name)),'revealed identity is public in game log');continue;}
+ assert.equal(state.pending.controller,0,'ability controller chooses even for an opponent permanent');assert(state.pending.choices.some(c=>c.label.includes('Hidden Giant')));
+ const before=state.players[seat].hand.length;E.lookDone(state,0,[scenario==='decline'?'decline':'turn-up']);if(state.stack.length){E.pass(state,state.priority);E.pass(state,state.priority);}
+ if(scenario==='decline'){assert(target.faceDown);assert.equal(state.players[seat].hand.length,before);}
+ else {assert(!target.faceDown);assert.equal(target.name,'Hidden Giant');assert.equal(E.pw(target),8);assert(target.tapped&&target.sick,'turning face up preserves tapped state and summoning sickness');assert.equal(target.counters['+1/+1'],1);assert.equal(state.players[seat].hand.length,before+1,'face-up trigger resolves without an enter trigger');assert.equal(state.players[0].field.filter(c=>c.tapped&&/Land/.test(c.type_line)).length,2,'only activation mana is paid');}
+}
+console.log('Hauntwoods Shrieker: reveal, caster choice, own/opponent targets, decline, noncreature rejection and free turn-up triggers passed');
+}
+
+{
+const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main2';state.active=state.priority=1;
+const source={...{"name":"Hauntwoods Shrieker","type_line":"Creature — Beast Mutant","mana_cost":"{1}{G}{G}","cmc":3,"power":"3","toughness":"3","oracle_text":"Whenever this creature attacks, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\n{1}{G}: Reveal target face-down permanent. If it's a creature card, you may turn it face up.","layout":"normal","color_identity":["G"],"keywords":["Manifest","Manifest dread"],"legalities":{"standard":"legal","commander":"legal"}},id:'bot-shrieker',owner:1},hidden={...E.faceDownView({name:'Bot Giant',type_line:'Creature — Giant',mana_cost:'{9}',power:'6',toughness:'6',oracle_text:''},'manifest'),id:'bot-hidden',owner:1};state.players[1].field=[source,hidden,...Array.from({length:2},(_,i)=>({...land,id:'bot-reveal-mana'+i,owner:1,tapped:false}))];
+E.bot(state);assert.equal(state.stack.at(-1)?.target,hidden.id,'opponent selects its own eligible face-down creature');E.pass(state,state.priority);E.pass(state,state.priority);assert.equal(hidden.name,'Bot Giant');assert(!hidden.faceDown);assert(!state.pending);
+}

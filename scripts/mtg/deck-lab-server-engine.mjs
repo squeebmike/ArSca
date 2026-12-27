@@ -3009,6 +3009,7 @@ export function createDeckLabServerEngine(){
   {const et=/^(?:Exile the top (two|three|999999) cards of target opponent['’]s library|Target opponent exiles the top (two|three|999999) cards of their library) face down\. You may look at and play those cards for as long as they remain exiled\.( If you cast a spell this way, you may spend mana as though it were mana of any type to cast it\.)?$/i.exec(text);
    if(et){const w=et[1]||et[2],n=w==='999999'?XMARK:num(w);return {target:'opponent',effects:[{t:'borrowTop',scope:'target opponent',n,duration:'indefinite',spellOnly:false,...(et[3]?{anyMana:true}:{})}]};}}
   // Spells lane batch 13 (2026-12-25): Expose the Culprit, Deadly Complication, New Way Forward.
+  if(/^Reveal target face-down permanent\. If it['’]s a creature card, you may turn it face up\.$/.test(text))return {target:'permanent-facedown',effects:[{t:'revealOptionalFaceUp'}]};
   if(/^Turn target face-down creature face up\.?$/i.test(text))return {target:'creature-facedown',effects:[{t:'exposeFaceUp'}]};
   // Approximation: every face-up creature you control with disguise is exiled and cloaked.
   if(/^Exile any number of face-up creatures you control with disguise in a face-down pile, shuffle that pile, then cloak them\.?$/i.test(text))
@@ -13599,6 +13600,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='exile-warp')return s.players.flatMap(x=>x.exile.filter(card=>!card.faceDown&&support(card).warp).map(card=>card.id));
   // Red Hulk (2026-12-24): "any other target" is any target but the source.
   if(kind==='any-other')return targetsOfKind(s,p,c,'any').filter(id=>id!==(c.source||c.id));
+  if(kind==='permanent-facedown')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>onField(s,id)?.faceDown);
   if(kind==='creature-facedown')return targetsOfKind(s,p,c,'creature').filter(id=>onField(s,id)?.faceDown);// Expose the Culprit (2026-12-25)
   if(kind==='creature-own-suspected')return targetsOfKind(s,p,c,'creature-own').filter(id=>onField(s,id)?.suspected);// Deadly Complication (2026-12-25)
   if(kind.startsWith('creature-own-except:'))return targetsOfKind(s,p,c,'creature-own').filter(id=>id!==kind.slice(20));
@@ -16197,6 +16199,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='revealOptionalFaceUp'){
+   if(!L.ids.includes(id))throw Error('Choose whether to turn the revealed card face up.');
+   const c=onField(s,L.choice.id),seat=c&&s.players.findIndex(x=>x.field.includes(c));
+   if(id==='turn-up'&&c?.faceDown&&c.entrySerial===L.choice.entry&&!has(c,'cant-turn-up')&&/\bCreature\b/.test(c.hiddenFace?.card_faces?.[0]?.type_line||c.hiddenFace?.type_line||''))turnFaceUp(s,seat,c.id,null,true);
+   if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;
+  }
   if(L.choice.t==='b19RequiemPing'){// (bot 19) Requiem Monolith: the creature's controller chose
    const c=onField(s,L.choice.id);if(id==='ping'&&c)apply(s,L.choice.seat,L.source,[{t:'damage',n:1}],c.id);
    if(L.rest?.length)apply(s,L.choice.caster,L.source,L.rest,L.target);return;
@@ -17193,6 +17201,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
    // Spells lane batch 13 (2026-12-25).
+   if(e.t==='revealOptionalFaceUp'){
+    if(!t?.faceDown||!t.hiddenFace||!isOn(s,t))continue;
+    const printed=t.hiddenFace;log(s,'Face-down permanent revealed: '+printed.name+'.');
+    if(!/\bCreature\b/.test(printed.card_faces?.[0]?.type_line||printed.type_line||'')||has(t,'cant-turn-up'))continue;
+    if(s.mode==='bot'&&p===1){if(tctl===p)turnFaceUp(s,tctl,t.id,null,true);continue;}
+    const choices=[{id:'turn-up',label:'Turn '+printed.name+' face up (no mana cost)'},{id:'decline',label:'Leave '+printed.name+' face down'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Revealed '+printed.name,ids:choices.map(c=>c.id),choices,choice:{t:'revealOptionalFaceUp',id:t.id,entry:t.entrySerial},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
+   }
    if(e.t==='exposeFaceUp'){if(!t||!isOn(s,t)||!t.faceDown)continue;turnFaceUp(s,tctl,t.id,null,true);check(s);continue;}
    if(e.t==='recloakDisguise'){const x=s.players[p],cs=x.field.filter(c=>isCreature(c)&&!c.faceDown&&(support(c).conceal?.kind==='disguise'||has(c,'disguise')));if(!cs.length)continue;
     for(const c of cs){leaveField(s,c,'exile');const z=s.players[c.owner??p].exile,k=z.indexOf(c);if(k<0)continue;z.splice(k,1);makeFaceDown(c,'cloak');c.sick=true;c.tapped=false;x.field.push(c);}
@@ -23129,11 +23145,12 @@ s.thatPlayer=dp;if(s.result)break;
     const animate=animation&&(!animation.temporary||s.phase==='main1'&&!isCreature(source));
     const awaken=vehicleCounter&&!isCreature(source)&&a.effects.some(e=>e.counters?.[vehicleCounter.key]>0);
     const exhaust=a.exhaust&&!a.x&&!isManaAbility(a);
+    const revealTarget=t==='revealOptionalFaceUp'&&p.field.find(c=>c.faceDown&&/\bCreature\b/.test(c.hiddenFace?.card_faces?.[0]?.type_line||c.hiddenFace?.type_line||'')&&!has(c,'cant-turn-up'));
     const roomTarget=t==='toggleRoomDoor'&&p.field.find(c=>support(c).room&&(c.roomDoors||0)!==3&&!has(c,'shroud'));
-    if(!(roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
+    if(!(revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
     const view={source:source.id,abilityProfile:{kind:'spell',...a}};
     const legal=a.target?targets(s,1,view):[];
-    const target=roomTarget&&legal.includes(roomTarget.id)?roomTarget.id:a.target?pickTarget(s,1,view,legal):null;
+    const target=revealTarget&&legal.includes(revealTarget.id)?revealTarget.id:roomTarget&&legal.includes(roomTarget.id)?roomTarget.id:a.target?pickTarget(s,1,view,legal):null;
     if(a.target&&!target)continue;
     activate(s,1,source.id,i,target,null,loot?p.hand.find(isLand).id:null);return true;
    }
