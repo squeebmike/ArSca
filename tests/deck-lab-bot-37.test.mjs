@@ -190,4 +190,29 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.activate(s2,0,c2.id,ab(c2,/^\+1: Add/));run(s2);
  assert(s2.players[0].pool.some(u=>u.restriction==='b13noncreature'));
 }
+// Garruk, Veiled Butcher: −2 Beast only if you sacrificed; −3 draws when the opponent didn't discard two nonland cards.
+{
+ const gv=walker('Garruk, Veiled Butcher','{2}{B}{G}','Garruk',6,"If a creature an opponent controls would die, exile it instead.\n+2: Up to one target creature gets -4/-1 until your next turn.\n−2: Each player sacrifices a creature of their choice. If you sacrificed a creature this way, create a 4/4 green Beast creature token with trample.\n−3: Each opponent discards two cards. For each opponent who didn't discard two nonland cards this way, you draw a card.");
+ allAuto(gv);
+ const s=table();const g=put(s,0,gv,'field',{counters:{loyalty:6}});put(s,1,creature('Elk','{1}',2,2));
+ E.activate(s,0,g.id,ab(g,/^−2/));run(s);
+ assert(!s.players[0].field.some(c=>/^Beast/.test(c.name)),'no Beast without a creature to sacrifice');
+ assert(!s.players[1].field.some(c=>c.name==='Elk'));
+ const s2=table();const g2=put(s2,0,gv,'field',{counters:{loyalty:6}});put(s2,0,creature('Rat','{1}',1,1));
+ E.activate(s2,0,g2.id,ab(g2,/^−2/));run(s2);
+ assert(s2.players[0].field.some(c=>/^Beast/.test(c.name)));
+ const s3=table();const g3=put(s3,0,gv,'field',{counters:{loyalty:6}});put(s3,1,E.clone(forest),'hand');put(s3,1,creature('Elk','{1}',2,2),'hand');
+ const h=s3.players[0].hand.length;E.activate(s3,0,g3.id,ab(g3,/^−3/));run(s3);
+ assert.equal(s3.players[1].hand.length,0);assert.equal(s3.players[0].hand.length,h+1);
+}
+// Tersa Lightshatter: seven or more cards in the graveyard → a seeded random one is exiled and playable this turn.
+{
+ const tersa=creature('Tersa Lightshatter','{2}{R}',3,3,'Haste\nWhen Tersa Lightshatter enters, discard up to two cards, then draw that many cards.\nWhenever Tersa Lightshatter attacks, if there are seven or more cards in your graveyard, exile a card at random from your graveyard. You may play that card this turn.','Legendary Creature — Human Wizard');
+ allAuto(tersa);
+ const s=table();const t=put(s,0,tersa);for(let i=0;i<7;i++)put(s,0,creature('G'+i,'{1}',1,1),'graveyard');
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[t.id]);run(s);
+ assert.equal(s.players[0].graveyard.length,6);
+ const ex=s.players[0].exile.find(c=>/^G\d$/.test(c.name));assert(ex&&ex.mayPlay===s.turn);
+}
 console.log('deck lab bot 37 ok');

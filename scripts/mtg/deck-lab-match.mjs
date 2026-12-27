@@ -11159,6 +11159,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Chandra, Chill of Compliance +1: surveil, then a noncreature, nonland card put into the graveyard returns to hand.
   if(/^Surveil 1\. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand\.$/.test(text))
    return {target:null,effects:[{t:'b37SurveilBack'}]};
+  // Garruk, Veiled Butcher −2: the Beast comes only if you had a creature to sacrifice.
+  {const m=/^Each player sacrifices a creature of their choice\. If you sacrificed a creature this way, (create .+)$/.exec(text),r=m&&effects(m[1][0].toUpperCase()+m[1].slice(1));
+   if(r&&!r.target)return {target:null,effects:[{t:'b37EdictThen',then:r.effects}]};}
+  // Garruk, Veiled Butcher −3.
+  if(/^Each opponent discards two cards\. For each opponent who didn['’]t discard two nonland cards this way, you draw a card\.$/.test(text))
+   return {target:null,effects:[{t:'discard',n:2,who:'opponents',b37ShortDraw:2}]};
+  // Tersa Lightshatter: a seeded random card from your graveyard, playable this turn.
+  if(/^[Ee]xile a card at random from your graveyard\. You may play that card this turn\.$/.test(text))return {target:null,effects:[{t:'b37RandomGrave'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11220,6 +11228,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // Approximation of the surveil choice: a noncreature, nonland card goes to the graveyard (and so to hand); others stay on top.
    if(!isLand(top)&&!/\bCreature\b/.test(String(top.type_line||''))){x.library.shift();x.hand.push(top);log(s,(p?who(s,p)+' surveils ':'You surveil ')+top.name+' into the graveyard and put it into '+(p?'their':'your')+' hand.');}
    else log(s,(p?who(s,p)+' surveils 1 and keeps the card on top.':'You surveil 1 and keep the card on top.'));return false;}
+  if(e.t==='b37EdictThen'){const had=s.players[p].field.some(c=>isCreature(c));
+   apply(s,p,source,[{t:'edict',who:'all',n:1,ts:['creature']},...(had?e.then:[]),...rest],allTargets);return true;}
+  if(e.t==='b37RandomGrave'){const x=s.players[p];if(!x.graveyard.length)return false;
+   const c=x.graveyard[Math.floor(shuffleRandom(s)*x.graveyard.length)];removeFromGraveyard(s,x,[c]);c.mayPlay=s.turn;x.exile.push(c);
+   log(s,(p?who(s,p)+' exiles ':'You exile ')+c.name+' at random; '+(p?'they':'you')+' may play it this turn.');return false;}
   if(e.t==='b37Torch'){const x=s.players[p],top=x.library[0];if(!top)return false;
    if(!isLand(top)&&payment(x,costOf(top))){apply(s,p,source,[{t:'borrowTop',scope:'your',n:1,duration:'turn',spellOnly:true},...rest],allTargets);return true;}
    x.library.shift();(x.exile||=[]).push(top);log(s,source.name+' exiles '+top.name+'.');
@@ -14929,6 +14942,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    return [];
   }
   if(rule.chorusCast){const me=onField(s,source.id),c=cards[0];return me&&me.counters?.chorus>=4&&c&&!isLand(c)&&s.players[p].graveyard.includes(c)?[{t:'revealCast',kind:'discarded spell',card:c.id,zone:'graveyard',owner:p}]:[];}// Malcolm, Alluring Scoundrel (2026-12-26)
+  if(rule.b37ShortDraw)return cards.filter(c=>!isLand(c)).length<rule.b37ShortDraw?[{t:'draw',n:1}]:[];// (bot 37) Garruk, Veiled Butcher
   if(rule.returnDiscardedLand)return cards.filter(isLand).slice(0,rule.oneLand?1:99).map(c=>({t:'reanimate',discardedId:c.id,tapped:true}));
   const reward=rule.discardReward;
   if(!reward)return [];
@@ -14940,11 +14954,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const [k,q] of who.entries()){
    const x=s.players[q],hand=x.hand.filter(c=>(!rule.spec||cardMatchesSpec(c,rule.spec))&&(!rule.ids||rule.ids.includes(c.id)));
    const m=rule.half?roundHalf(hand.length,rule.half):Math.min(n??hand.length,hand.length),alternate=rule.alternative&&m>1?hand.filter(c=>cardMatchesSpec(c,rule.alternative)):[];
-   if(!m){if(rule.drawShort)draw(s,p);for(let i=0;i<(rule.drawExtra||0)&&!s.result;i++)draw(s,q);if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand||rule.chorusCast){apply(s,p,source,[...discardFollowup(s,p,source,rule,[]),...rest],target);return true;}continue;}
+   if(!m){if(rule.drawShort)draw(s,p);for(let i=0;i<(rule.drawExtra||0)&&!s.result;i++)draw(s,q);if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand||rule.chorusCast||rule.b37ShortDraw){apply(s,p,source,[...discardFollowup(s,p,source,rule,[]),...rest],target);return true;}continue;}
    if(s.mode==='bot'&&q===1||!rule.optional&&m===hand.length&&!alternate.length){
     const picks=alternate.length?botDiscard({...x,hand:alternate},1):m===hand.length?hand.map(c=>c.id):botDiscard({...x,hand},m);
     s.discardCauser=p;try{doDiscard(s,q,picks);}finally{delete s.discardCauser;}
-    if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand||rule.chorusCast){apply(s,p,source,[...discardFollowup(s,p,source,rule,hand.filter(c=>picks.includes(c.id))),...rest],target);return true;}
+    if(rule.recruit||rule.discardReward||rule.discardTrigger||rule.returnDiscardedLand||rule.chorusCast||rule.b37ShortDraw){apply(s,p,source,[...discardFollowup(s,p,source,rule,hand.filter(c=>picks.includes(c.id))),...rest],target);return true;}
     if(rule.drawDiscarded)for(let i=0;i<picks.length+(rule.drawExtra||0)&&!s.result;i++)draw(s,q);
     continue;
    }
