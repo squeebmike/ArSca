@@ -415,4 +415,14 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.cast(s,0,'ogre1',null,null,{alt:'freeCast'});run(s);
  assert(x.field.some(c=>c.id==='ogre1'),'Ogre cast');assert(x.graveyard.some(c=>c.id===junk.id),'Junk discarded');
 }
+// Archangel of Tithes: {1} per attacker while untapped, {1} per blocker while attacking.
+{
+ const at=creature('Archangel of Tithes','{1}{W}{W}{W}',3,5,"Flying\nAs long as this creature is untapped, creatures can't attack you or planeswalkers you control unless their controller pays {1} for each of those creatures.\nAs long as this creature is attacking, creatures can't block unless their controller pays {1} for each of those creatures.",'Creature — Angel');
+ allAuto(at);
+ const toAttack=s=>{for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);};
+ {const s=table();put(s,1,at);const bear=put(s,0,creature('Bear','{1}{G}',2,2));toAttack(s);
+  assert.throws(()=>E.attack(s,0,[bear.id]),/costs \{1\}/);put(s,0,forest);E.attack(s,0,[bear.id]);assert.deepEqual(s.attackers,[bear.id]);}
+ for(const lands of [0,1]){const s=table();const a=put(s,0,at);const wall=put(s,1,creature('Wall','{1}',0,6,'Reach'));for(let j=0;j<lands;j++)put(s,1,forest);toAttack(s);
+  E.attack(s,0,[a.id]);for(let i=0;i<4&&s.phase!=='block';i++)E.pass(s,s.priority);E.block(s,1,{[a.id]:[wall.id]});assert.equal((s.blocks[a.id]||[]).length,lands,'blocks only when paid ('+lands+' lands)');}
+}
 console.log('deck lab bot 37 ok');

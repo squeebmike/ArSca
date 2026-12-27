@@ -11225,6 +11225,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Archangel of Tithes.
+  if(/^As long as CARDNAME is untapped, creatures can't attack you or planeswalkers you control unless their controller pays \{1\} for each of those creatures\.$/.test(line))return hook({on:'b37TitheAttack'});
+  if(/^As long as CARDNAME is attacking, creatures can't block unless their controller pays \{1\} for each of those creatures\.$/.test(line))return hook({on:'b37TitheBlock'});
   // Taii Wakeen and Imodane: noncombat damage watchers (checked in noteDamage).
   if(/^Whenever a source you control deals noncombat damage to a creature equal to that creature's toughness, draw a card\.$/.test(line))return hook({on:'b37ToughDraw'});
   if(/^Whenever an instant or sorcery spell you control that targets only a single creature deals damage to that creature, CARDNAME deals that much damage to each opponent\.$/.test(line))return hook({on:'b37Imodane'});
@@ -22201,7 +22204,7 @@ s.thatPlayer=dp;if(s.result)break;
  function defenderAttackTax(s,defender,walker){
   return s.players[defender].field.reduce((n,f)=>{
    const prof=support(f),extra=prof.conditionalTax;
-   return n+(prof.attackTax||0)+(!walker&&extra&&meetsCondition(s,defender,f,extra.cond)?extra.n:0);
+   return n+(prof.attackTax||0)+(!f.tapped&&(prof.hooks||[]).some(h=>h.on==='b37TitheAttack')?1:0)+(!walker&&extra&&meetsCondition(s,defender,f,extra.cond)?extra.n:0);// b37TitheAttack: Archangel of Tithes
   },0);
  }
  function attackTax(s,p,ids,at){
@@ -22422,6 +22425,11 @@ s.thatPlayer=dp;if(s.result)break;
   for(const id of s.attackers){const at=attacker(id);if(!at||!has(at,'must-be-blocked')||normalized[id]?.length)continue;
    const free=s.players[p].field.filter(b=>!counts.has(b.id)&&canBlock(b,at)&&!has(b,'cant-alone')).sort((x,y)=>tg(y)-tg(x))[0];
    if(free){normalized[id]=[free.id];counts.set(free.id,1);log(s,free.name+' must block '+at.name+'.');}}
+  // (bot 37) Archangel of Tithes attacking: {1} for each blocking creature. A bot that can't pay doesn't block.
+  {const tithe=s.attackers.reduce((k,a)=>k+(support(attacker(a)||{}).hooks||[]).filter(h=>h.on==='b37TitheBlock').length,0),blockers=new Set(Object.values(normalized).flat());
+   if(tithe&&blockers.size){const n=blockers.size*tithe,pay=payment({field:s.players[p].field.filter(c=>!blockers.has(c.id))},'{'+n+'}');
+    if(!pay){if(s.mode==='bot'&&p===1){for(const a of Object.keys(normalized))delete normalized[a];}else throw Error('Blocking costs {'+n+'} (Archangel of Tithes).');}
+    else{spend(s,s.players[p],pay);log(s,(p?who(s,p)+' pays ':'You pay ')+'{'+n+'} to block.');}}}
   s.blocks={...(s.blockQueue?s.blocks:{}),...normalized};for(const [a,bs] of Object.entries(normalized)){const at=attacker(a);if(at&&has(at,'flanking'))for(const b of bs){const bl=s.players[p].field.find(c=>c.id===b);if(bl&&!has(bl,'flanking')){bl.boost=(bl.boost||0)-1;log(s,bl.name+' gets -1/-1 (flanking).');}}}for(const a of Object.keys(normalized)){const at=attacker(a);if(at&&kwN(at,'bushido'))at.boost=(at.boost||0)+kwN(at,'bushido'),at.tboost=at.tboost||0;}for(const bl of s.players[p].field)if(counts.has(bl.id)&&kwN(bl,'bushido'))bl.boost=(bl.boost||0)+kwN(bl,'bushido');for(const a of Object.keys(normalized)){const at=attacker(a),n=at&&(support(at).afflict||kwN(at,'afflict'));if(n){loseLife(s,s.players[p],n);log(s,at.name+' afflicts: '+(p?'opponent loses ':'you lose ')+n+' life.');}}log(s,ids.length+' block(s) declared'+(s.players.length>2?' by '+(p?'Seat '+(p+1):'you'):'')+'.');if(s.blockQueue?.length)s.blockQueue.shift();if(s.blockQueue?.length)return;s.phase='block-priority';s.priority=s.active;s.passes=0;
   for(const id of s.attackers)if(!s.blocks[id]?.length){
    const c=onField(s,id);if(c)for(const h of support(c).hooks||[])if(h.on==='unblocked')
