@@ -293,4 +293,19 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.throws(()=>E.attack(s,0,[]),/attacks each combat/);
  E.attack(s,0,[gob.id]);
 }
+// Judith, Carnage Connoisseur: the cast trigger's first mode gives the spell deathtouch and lifelink.
+{
+ const ju=creature('Judith, Carnage Connoisseur','{3}{B}{R}',3,4,"Whenever you cast an instant or sorcery spell, choose one —\n• That spell gains deathtouch and lifelink.\n• Create a 2/2 red Imp creature token with \"When this token dies, it deals 2 damage to each opponent.\"",'Legendary Creature — Human Shaman');
+ allAuto(ju);
+ const s=table();put(s,0,ju);const pop=put(s,0,{name:'Pop',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Pop deals 3 damage to any target.'},'hand');
+ E.cast(s,0,pop.id,'player1');assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,['0']);run(s);
+ assert.equal(s.players[0].life,23);assert.equal(s.players[1].life,17);
+}
+// Oko, Shadowmoor Scion −6: the most common creature type gets +3/+3, vigilance and hexproof.
+{
+ const ok=walker('Oko, Shadowmoor Scion','{2}{G}{U}','Oko',7,"−6: Choose a creature type. You get an emblem with \"Creatures you control of the chosen type get +3/+3 and have vigilance and hexproof.\"");
+ const s=table();const o=put(s,0,ok,'field',{counters:{loyalty:7}});const e1=put(s,0,creature('Elk A','{1}',2,2,'','Creature — Elk')),e2=put(s,0,creature('Elk B','{1}',2,2,'','Creature — Elk')),hu=put(s,0,creature('Guy','{1}',1,1,'','Creature — Human'));
+ E.activate(s,0,o.id,0);run(s);E.check(s);
+ assert.equal(E.pw(e1),5);assert(E.has(e2,'hexproof'));assert(E.has(e1,'vigilance'));assert.equal(E.pw(hu),1);
+}
 console.log('deck lab bot 37 ok');

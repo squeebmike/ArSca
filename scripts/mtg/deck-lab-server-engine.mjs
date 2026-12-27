@@ -11186,6 +11186,11 @@ export function createDeckLabServerEngine(){
   // Howlsquad Heavy: "create TOKEN. That token attacks this combat if able."
   {const m=/^([Cc]reate an? .+? creature token)\. That token attacks this combat if able\.$/.exec(text),r=m&&effects(m[1][0].toUpperCase()+m[1].slice(1)+'.');
    if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='tokens')return {target:null,effects:[{t:'b37AttackToken',make:r.effects}]};}
+  // Judith, Carnage Connoisseur: "That spell gains deathtouch and lifelink." (the spell that caused the cast trigger)
+  {const m=/^That spell gains ([a-z]+) and ([a-z]+)\.$/.exec(text);if(m&&kwList(m[1])&&kwList(m[2]))return {target:null,effects:[{t:'b37SpellGains',kw:[m[1],m[2]]}]};}
+  // Oko, Lorwyn Liege −6. The type is chosen automatically: the most common creature type among your creatures (battlefield, then hand).
+  {const m=/^Choose a creature type\. You get an emblem with "Creatures you control of the chosen type get \+(\d+)\/\+(\d+) and have ([a-z]+) and ([a-z]+)\."$/.exec(text);
+   if(m&&kwList(m[3])&&kwList(m[4]))return {target:null,effects:[{t:'b37TribeEmblem',p:Number(m[1]),q:Number(m[2]),kw:[m[3],m[4]]}]};}
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11263,6 +11268,13 @@ export function createDeckLabServerEngine(){
     (c.tempKw||=[]).push('haste');log(s,c.name+' becomes a 0/0 Elemental creature with haste.');}return false;}
   if(e.t==='b37AttackToken'){const x=s.players[p],had=new Set(x.field.map(c=>c.id));
    apply(s,p,source,e.make,allTargets);for(const c of x.field)if(!had.has(c.id)&&c.token)c.b37AttackTurn=s.turn;return false;}
+  if(e.t==='b37SpellGains'){const item=[...s.stack].reverse().find(it=>it.card&&it.controller===p&&/\b(?:Instant|Sorcery)\b/.test(it.card.type_line||''));
+   if(item){item.card.grantedKw=[...new Set([...(item.card.grantedKw||[]),...e.kw])];log(s,item.card.name+' gains '+e.kw.join(' and ')+'.');}return false;}
+  if(e.t==='b37TribeEmblem'){const x=s.players[p],count={};
+   for(const [w,list] of [[3,x.field.filter(isCreature)],[1,x.hand.filter(c=>/\bCreature\b/.test(c.type_line||''))]])for(const c of list)for(const t of String(c.type_line||'').split('—')[1]?.trim().split(/\s+/)||[])if(t)count[t]=(count[t]||0)+w;
+   const type=Object.entries(count).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0]?.[0];if(!type)return false;
+   (x.emblems||=[]).push({b31Tribe:type,b31P:e.p,b31Q:e.q,b37TribeKw:e.kw,text:type+'s you control get +'+e.p+'/+'+e.q+' and have '+e.kw.join(' and ')});
+   log(s,(p?who(s,p)+' chooses ':'You choose ')+type+' and get'+(p?'s':'')+' an emblem.');return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){let heads=0;for(let k=0;k<e.n;k++)if(shuffleRandom(s)<.5)heads++;
@@ -12846,7 +12858,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(s.b16Names)for(const c of x.field)if(isLand(c)&&b16NameSources(s,c,'b16NameManaC').length&&!(c.grantCols||[]).includes('C'))c.grantCols=[...(c.grantCols||[]),'C'];// (bot 16) Petrified Hamlet
    b31Kaito(s,x);// (bot 31) Kaito, Bane of Nightmares
    const emblemPower=(x.emblems||[]).reduce((sum,e)=>sum+(e.power||0),0),emblemToughness=(x.emblems||[]).reduce((sum,e)=>sum+(e.toughness||0),0);
-   for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[]),...(creature?(x.emblems||[]).flatMap(e=>e.kw||[]):[])];
+   for(const c of x.field){const creature=isCreature(c);let p=creature?emblemPower:0,q=creature?emblemToughness:0;const kw=[...(protect.some(f=>f!==c)?['hexproof']:[]),...(c.fieldBaseKw||[]),...(creature?(x.emblems||[]).flatMap(e=>e.kw||[]):[]),...(creature?(x.emblems||[]).flatMap(e=>e.b37TribeKw&&subtype(c,e.b31Tribe)?e.b37TribeKw:[]):[])];
    for(const boost of c.attachmentBoosts||[]){p+=boost.p;q+=boost.q;}
    if(creature&&x.emblems){const b31=b31EmblemBoost(x,c);p+=b31[0];q+=b31[1];}// (bot 31) Kaito's Ninja emblem
    if(creature)for(const {f} of hooksOf(x,'b37SpeedLord'))if(f!==c)p+=x.speed||0;// (bot 37) Samut, the Driving Force
