@@ -102,4 +102,16 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.attack(s,0,[a.id,b.id],{[a.id]:pw.id});
  assert.deepEqual(s.attackers,[a.id,b.id]);
 }
+// Tezzeret, Cruel Captain 0: untap target artifact or creature; an artifact creature also gets a +1/+1 counter.
+{
+ const s=table();const tz=put(s,0,walker('Tezzeret, Cruel Captain','{3}','Tezzeret',4,"0: Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on it."),'field',{counters:{loyalty:4}});
+ const bot=put(s,0,creature('Bot','{2}',2,2,'','Artifact Creature — Robot'));bot.tapped=true;
+ E.activate(s,0,tz.id,0,bot.id);run(s);
+ assert.equal(bot.tapped,false);assert.equal(E.pw(bot),3);
+}
+// Decayed: can't block, sacrificed at end of combat after it attacks.
+{
+ const s=table();const z=put(s,0,creature('Zombie','{1}{B}',2,2,'Decayed','Creature — Zombie'));
+ assert(!E.canBlock(z,z));
+}
 console.log('deck lab bot 37 ok');

@@ -9,7 +9,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  const HANDLED_EXTRA=['dredge','champion'];
  // Keywords with a number ("Ward {2}", "Toxic 1") are stored as 'ward:2'. Scryfall's keyword list is a second check:
  // a card naming any keyword outside HANDLED is never automated, even if its text happened to parse.
- const HANDLED=new Set([...KEYWORDS,...HANDLED_EXTRA,'double','flare star','job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','amplify','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','halflingcycling','wizardcycling','slivercycling','elfcycling','goblincycling','dragoncycling','zombiecycling','vampirecycling','dinosaurcycling','spiritcycling','landcycling','typecycling','afterlife','skulk']);
+ const HANDLED=new Set([...KEYWORDS,...HANDLED_EXTRA,'decayed','double','flare star','job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','amplify','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','halflingcycling','wizardcycling','slivercycling','elfcycling','goblincycling','dragoncycling','zombiecycling','vampirecycling','dinosaurcycling','spiritcycling','landcycling','typecycling','afterlife','skulk']);
  for(const k of ['super nova'])HANDLED.add(k);// (bot 8) ability words
  const COST='((?:\\{(?:\\d+|[WUBRGC]|[WUBRG]/[WUBRG])\\})+)';
  const ANY_COLOR=['W','U','B','R','G'],COLOR_OF={white:'W',blue:'U',black:'B',red:'R',green:'G'};
@@ -7435,6 +7435,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Obsessive Pursuit: "If X is three or more, that creature gains lifelink until end of turn." (2026-12-23)
   text=text.replace(/(where X is the number of permanents you['’]ve sacrificed this turn)\. If X is (two|three|four) or more, that creature gains ([a-z]+) until end of turn\./g,'$1. If you\'ve sacrificed $2 or more permanents this turn, it gains $3 until end of turn.');
   // Spider-Punk: "Spells and abilities can't be countered." (abilities are rarely countered here) (2026-12-23)
+  // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
+  text=text.replace(/^Decayed(?: \([^)]*\))?$/m,"CARDNAME can't block.\nWhenever CARDNAME attacks, sacrifice it at end of combat.");
   // (bot 37) The Theorist, Jace Beleren −2. Approximation: with more than one opponent, it returns one permanent.
   text=text.replace(/For each opponent, return up to one target artifact or creature that player controls to its owner['’]s hand\./,"Return up to one target artifact or creature an opponent controls to its owner's hand.");
   text=text.replace(/^Spells and abilities can['’]t be countered\.$/m,"Spells can't be countered.");
@@ -11122,6 +11124,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Niv-Mizzet, Guildpact.
   if(/^CARDNAME deals X damage to any target, target player draws X cards, and you gain X life, where X is the number of different color pairs among permanents you control that are exactly two colors\.$/.test(text))
    return {target:['any','=player'],effects:[{t:'b37Niv'}]};
+  // Tezzeret, Cruel Captain 0.
+  if(/^Untap target artifact or creature\. If it['’]s an artifact creature, put a \+1\/\+1 counter on it\.$/.test(text))
+   return {target:'perm-filter:{"parts":[{"type":"artifact"},{"type":"creature"}]}',effects:[{t:'untapTarget'},{t:'b37IfArtCre'}]};
+  // Ral Zarek, Guest Lecturer −1. Approximation: the bot's choice of "any number of target players" is each opponent.
+  if(/^Any number of target players each discard a card\.$/.test(text))return {target:null,effects:[{t:'discard',n:1,who:'opponents'}]};
+  // Oko, Lorwyn Liege +2: all creature types, for as long as it stays on the battlefield.
+  if(/^Up to one target creature gains all creature types\.$/.test(text))return {target:'?creature',effects:[{t:'b37AllTypes'}]};
   // Garruk, Curse Breaker −4.
   if(/^Until your next turn, whenever one or more creatures attack one of your opponents, those creatures get \+2\/\+2 and gain trample until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk'}]};
@@ -11149,6 +11158,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(s.b37Garruk)s.b37Garruk=s.b37Garruk.filter(g=>s.turn===g.turn||s.active!==g.p);
  }
  function b37Apply(s,p,source,e,rest,allTargets,target){
+  if(e.t==='b37IfArtCre'){const c=onField(s,[].concat(target||allTargets||[])[0]);
+   if(c&&permIs(c,['artifact'])&&isCreature(c)){apply(s,p,source,[{t:'counters',n:1},...rest],allTargets);return true;}return false;}
+  if(e.t==='b37AllTypes'){const c=onField(s,[].concat(target||allTargets||[])[0]);if(c&&isCreature(c)){(c.grantedKw||=[]).push('changeling');log(s,c.name+' gains all creature types.');}return false;}
   if(e.t==='b37Garruk'){(s.b37Garruk||=[]).push({p,turn:s.turn});log(s,'Until '+(p?who(s,p)+'’s':'your')+' next turn, creatures attacking '+(p?'their':'your')+' opponents get +2/+2 and trample.');return false;}
   if(e.t==='b37Niv'){const n=b37ColorPairs(s.players[p]);log(s,source.name+': X is '+n+' (color pairs).');
    apply(s,p,source,[{t:'damage',n,slot:0},{t:'targetDoes',effect:{t:'draw',n},slot:1},{t:'gain',n},...rest],allTargets);return true;}
