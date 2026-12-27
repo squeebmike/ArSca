@@ -7449,6 +7449,10 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^(.*?)Sacrifice an artifact or discard a nonland card: (.+)$/m,'$1Sacrifice an artifact: $2\n$1Discard a nonland card: $2');
   // (bot 37) Kang the Conqueror: each power-up ability is already once only, so the extra-turn limit is left out.
   text=text.replace(/ Take an extra turn after this one\. During that turn, power-up abilities can't be activated\./,' Take an extra turn after this one.');
+  // (bot 37) Goddric, Cloaked Reveler (a 3/3): while celebrating it is a 4/4 flying Dragon with the {R} pump.
+  // Approximations: +1/+1 stands in for base 4/4, and it keeps its other creature types.
+  text=text.replace(/^Celebration — As long as two or more nonland permanents entered the battlefield under your control this turn, CARDNAME is a Dragon with base power and toughness 4\/4, flying, and "\{R\}: Dragons you control get \+1\/\+0 until end of turn\."(?: \([^)]*\))?$/m,
+   'As long as two or more nonland permanents entered the battlefield under your control this turn, CARDNAME gets +1/+1 and has flying, and is a Dragon in addition to its other types.\n{R}: Dragons you control get +1/+0 until end of turn. Activate only if two or more nonland permanents entered the battlefield under your control this turn.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11203,6 +11207,8 @@ export function createDeckLabServerEngine(){
   // Omenpath Journey.
   if(/^[Ss]earch your library for up to five land cards that have different names, exile them, then shuffle\.$/.test(text))return {target:null,effects:[{t:'b37OmenSearch'}]};
   if(/^[Cc]hoose a card at random exiled with CARDNAME and put it onto the battlefield tapped\.$/.test(text))return {target:null,effects:[{t:'b37OmenPut'}]};
+  // The Infamous Cruelclaw: the exiled card can be cast by discarding a card instead of paying its mana cost.
+  if(/^[Ee]xile cards from the top of your library until you exile a nonland card\. You may cast that card by discarding a card rather than paying its mana cost\.$/.test(text))return {target:null,effects:[{t:'b37Cruel'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11315,6 +11321,10 @@ function b37PermLine(line,hook,out){let m;
    x.library=shuffled(x.library,()=>shuffleRandom(s));log(s,(p?who(s,p)+' exiles ':'You exile ')+picks.length+' land'+(picks.length===1?'':'s')+' with '+source.name+' and shuffles.');return false;}
   if(e.t==='b37OmenPut'){const x=s.players[p],pool=x.exile.filter(c=>c.b37ExiledBy===source.id);if(!pool.length)return false;
    const c=pool[Math.floor(shuffleRandom(s)*pool.length)];x.exile=x.exile.filter(k=>k!==c);delete c.b37ExiledBy;c.tapped=true;x.field.push(c);log(s,c.name+' enters the battlefield tapped ('+source.name+').');enterGroup(s,p,[c]);return false;}
+  if(e.t==='b37Cruel'){const x=s.players[p],index=x.library.findIndex(c=>!isLand(c)),exiled=x.library.splice(0,index<0?x.library.length:index+1);
+   x.exile.push(...exiled);for(const c of exiled)log(s,c.name+' is exiled.');
+   if(index>=0)grantExilePlay(s,p,exiled.at(-1),{duration:'indefinite',spellOnly:true,freeMana:true},source),exiled.at(-1).exilePermission.b37Discard=true;
+   return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -14502,6 +14512,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    counterAmounts=distributionByTarget(target,requested||partitions[0]);
   }
   b37WardCheck(s,p,x,tk?[...new Set([].concat(target))]:[],c);// (bot 37) Ward—Sacrifice / Discard
+  // (bot 37) The Infamous Cruelclaw: discard a card (the least valuable one) rather than paying the mana cost.
+  if(opts?.alt==='freeCast'&&c.exilePermission?.b37Discard&&x.exile.some(k=>k.id===c.id)){const pick=[...x.hand].sort((a,b)=>(isLand(b)?1:0)-(isLand(a)?1:0)||(a.cmc||0)-(b.cmc||0))[0];
+   if(!pick)throw Error('Discard a card to cast '+c.name+'.');log(s,(p?who(s,p)+' discards ':'You discard ')+pick.name+' to cast '+c.name+'.');doDiscard(s,p,[pick.id]);}
   for(const id of tk?new Set([].concat(target)):[]){
    const wt=onField(s,id),life=wt&&!x.field.includes(wt)?wardLifeOf(wt):0;
    if(life){b31PayLife(s,x,life);log(s,'Ward: '+(p?'opponent pays ':'you pay ')+life+' life.');}

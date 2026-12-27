@@ -391,4 +391,28 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  for(let i=0;i<30&&!back().length;i++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
  assert.equal(back().length,1,'one land came back');assert(back()[0].tapped);assert.equal(s.turn,1,'at the first end step');
 }
+// Goddric, Cloaked Reveler: after two nonland permanents enter, a 4/4 flying Dragon with the {R} pump.
+{
+ const gd=creature('Goddric, Cloaked Reveler','{1}{R}{R}',3,3,'Haste\nCelebration — As long as two or more nonland permanents entered the battlefield under your control this turn, Goddric is a Dragon with base power and toughness 4/4, flying, and "{R}: Dragons you control get +1/+0 until end of turn." (He loses all other creature types.)','Legendary Creature — Human Noble');
+ allAuto(gd);
+ const s=table();put(s,0,mountain);const g=put(s,0,gd);E.check(s);
+ assert.equal(E.pw(g),3);assert(!E.has(g,'flying'));assert.throws(()=>E.activate(s,0,g.id,ab(g,/Dragons you control/)));
+ for(const n of ['Rock','Stone']){const r=put(s,0,{name:n,type_line:'Artifact',mana_cost:'{0}',cmc:0,oracle_text:''},'hand');E.cast(s,0,r.id);run(s);}
+ E.check(s);assert.equal(E.pw(g),4);assert.equal(E.tg(g),4);assert(E.has(g,'flying'));
+ E.activate(s,0,g.id,ab(g,/Dragons you control/));run(s);assert.equal(E.pw(g),5);
+}
+// The Infamous Cruelclaw: combat damage exiles to a nonland card, cast free by discarding a card.
+{
+ const cc=creature('The Infamous Cruelclaw','{1}{B}{R}',3,3,'Menace\nWhenever The Infamous Cruelclaw deals combat damage to a player, exile cards from the top of your library until you exile a nonland card. You may cast that card by discarding a card rather than paying its mana cost.','Legendary Creature — Weasel Mercenary');
+ allAuto(cc);
+ const s=table();const x=s.players[0];const w=put(s,0,cc);
+ const ogre={...E.clone(creature('Ogre','{5}{R}',5,5)),id:'ogre1',owner:0};x.library.unshift(ogre);
+ const junk=put(s,0,creature('Junk','{1}',1,1),'hand');
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);
+ E.attack(s,0,[w.id]);for(let i=0;i<12&&!x.exile.some(c=>c.id==='ogre1');i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ assert(x.exile.some(c=>c.id==='ogre1'),'Ogre exiled');
+ for(let i=0;i<10&&s.phase!=='main2';i++)E.pass(s,s.priority);
+ E.cast(s,0,'ogre1',null,null,{alt:'freeCast'});run(s);
+ assert(x.field.some(c=>c.id==='ogre1'),'Ogre cast');assert(x.graveyard.some(c=>c.id===junk.id),'Junk discarded');
+}
 console.log('deck lab bot 37 ok');
