@@ -2228,6 +2228,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function effects(text){
+  if(/^CARDNAME explores\. Then you may have it become a copy of another creature you control until end of turn\.$/.test(text))return {target:null,effects:[{t:'echoExploreCopy'}]};
   // Bonehoard Dracosaur (2026-12-26): impulse two, then a reward for a land and/or a nonland card among them.
   {const m=/^(Exile the top two cards of your library\. You may play them this turn)\. If you exiled a land card this way, (create .+?)\. If you exiled a nonland card this way, (create .+?)\.$/i.exec(text),base=m&&effects(m[1]+'.'),land=m&&effects(m[2][0].toUpperCase()+m[2].slice(1)+'.'),non=m&&effects(m[3][0].toUpperCase()+m[3].slice(1)+'.');
    if(base?.effects?.length===1&&base.effects[0].t==='impulse'&&land&&!land.target&&non&&!non.target)return {target:null,effects:[{...base.effects[0],landNonland:{land:land.effects,nonland:non.effects}}]};}
@@ -5610,6 +5611,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return {...rule,effects,thatPlayer};
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+  if(/^At the beginning of combat on your turn, CARDNAME explores\. Then you may have it become a copy of another creature you control until end of turn\.$/.test(line)){out.atT={...(out.atT||{}),'begin-combat':{text:line,target:null,effects:[{t:'echoExploreCopy'}]}};return true;}
   if(b20Perm(line,hook))return true;// (bot 20)
   if(b19PermanentLine(line,out,hook))return true;// (bot 19)
   if(bot21PermLine(line,out))return true;// (bot 21)
@@ -16201,6 +16203,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='echoCopyChoice'){
+   if(!L.ids.includes(id))throw Error('Choose another creature or decline copying.');
+   const me=onField(s,L.choice.subject),pick=onField(s,id),ref=L.choice.options?.find(c=>c.id===id);
+   if(id!=='decline'&&me&&me.entrySerial===L.choice.entry&&pick&&pick.entrySerial===ref?.entry&&pick!==me&&s.players[p].field.includes(pick)&&isCreature(pick))becomeCopyOf(s,me,pick,true);
+   if(L.rest?.length)apply(s,p,L.source,L.rest,L.target);return;
+  }
   if(L.choice.t==='revealOptionalFaceUp'){
    if(!L.ids.includes(id))throw Error('Choose whether to turn the revealed card face up.');
    const c=onField(s,L.choice.id),seat=c&&s.players.findIndex(x=>x.field.includes(c));
@@ -18583,6 +18591,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending=L;return;
    }
    // (bot 16) Twists and Turns: scry 1 first, then the creature explores.
+   if(e.t==='echoExploreCopy'){
+    const id=source.source||source.id,me=onField(s,id),occurrence=source.sourceOccurrence||fieldOccurrence(id,source.entrySerial),same=me&&fieldOccurrence(me.id,me.entrySerial)===occurrence;
+    const entry=same?me.entrySerial:source.entrySerial??-1;
+    apply(s,p,source,[{t:'explore',subject:id,entry},{t:'echoCopyChoice',subject:id,entry},...list.slice(i+1)],allTargets);return;
+   }
+   if(e.t==='echoCopyChoice'){
+    const me=onField(s,e.subject);if(!me||me.entrySerial!==e.entry)continue;
+    const options=s.players[p].field.filter(c=>c!==me&&isCreature(c));if(!options.length)continue;
+    if(s.mode==='bot'&&p===1){const best=options.slice().sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a))[0];if(pw(best)+tg(best)>pw(me)+tg(me))becomeCopyOf(s,me,best,true);continue;}
+    const choices=[...options.map(c=>({id:c.id,label:'Become a copy of '+c.name+' until end of turn'})),{id:'decline',label:'Do not copy a creature'}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:me.name+' · Copy a creature',ids:choices.map(c=>c.id),choices,choice:{t:'echoCopyChoice',subject:me.id,entry:me.entrySerial,options:options.map(c=>({id:c.id,entry:c.entrySerial}))},source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};return;
+   }
    if(e.t==='explore'&&!e.b16Scried&&s.players[p].field.some(f=>support(f).b16ExploreScry)){look(s,p,{t:'scry',n:1},source,[{...e,b16Scried:true},...list.slice(i+1)],allTargets);return;}
    if(e.t==='explore'&&e.twice){const one={...e};delete one.twice;apply(s,p,source,[one,one,...list.slice(i+1)],allTargets);return;}
    if(e.t==='explore'){
