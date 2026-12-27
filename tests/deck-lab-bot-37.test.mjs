@@ -611,4 +611,21 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.equal(x.hand.length,hand0+1);assert.equal(E.pw(m),x.hand.length);
  const life=s.players[1].life;E.activate(s,0,f.id,ab0,'player1');run(s);assert.equal(s.players[1].life,life-3);
 }
+// Aurora Awakener and Sanar (Vivid): X = colors among your permanents.
+{
+ const aw=creature('Aurora Awakener','{G}',7,7,'Trample\nVivid — When this creature enters, reveal cards from the top of your library until you reveal X permanent cards, where X is the number of colors among permanents you control. Put any number of those permanent cards onto the battlefield, then put the rest of the revealed cards on the bottom of your library in a random order.','Creature — Giant Druid');
+ allAuto(aw);
+ const s=table();const x=s.players[0];put(s,0,creature('Red Guy','{R}',1,1));put(s,0,forest);
+ x.library.unshift(...[{name:'Shock',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Shock deals 2 damage to any target.'},creature('Bear','{1}{G}',2,2),creature('Elk','{2}{G}',3,3),creature('Far','{1}',1,1)].map((c,i)=>({...E.clone(c),id:'aw'+i,owner:0})));
+ const a=put(s,0,aw,'hand');E.cast(s,0,a.id);run(s);
+ assert(x.field.some(c=>c.name==='Bear')&&x.field.some(c=>c.name==='Elk')&&!x.field.some(c=>c.name==='Far'),x.field.map(c=>c.name).join());
+ assert.equal(x.library.at(-1).name,'Shock');
+ const sn=creature('Sanar, Innovative First-Year','{2}{U}{R}',2,4,'Vivid — At the beginning of your first main phase, reveal cards from the top of your library until you reveal X nonland cards, where X is the number of colors among permanents you control. For each of those colors, you may exile a card of that color from among the revealed cards. Then shuffle. You may cast the exiled cards this turn.','Legendary Creature — Goblin Sorcerer');
+ allAuto(sn);
+ const s2=table();const y=s2.players[0];put(s2,0,sn);
+ y.library.unshift(...[{name:'Island',type_line:'Basic Land — Island',oracle_text:''},{name:'Shock',type_line:'Instant',mana_cost:'{R}',cmc:1,oracle_text:'Shock deals 2 damage to any target.'},{name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Scry 1. Draw a card.'}].map((c,i)=>({...E.clone(c),id:'sn'+i,owner:0})));
+ s2.phase='end';s2.active=1;s2.priority=1;
+ for(let i=0;i<30&&!(s2.active===0&&s2.phase==='main1'&&!s2.stack.length&&y.exile.length);i++){if(s2.pending?.kind==='look')E.lookDone(s2,s2.pending.controller,[]);else E.pass(s2,s2.priority);}
+ assert.deepEqual(y.exile.map(c=>c.name).sort(),['Opt','Shock']);assert(y.exile.every(c=>c.exilePermission?.seat===0));
+}
 console.log('deck lab bot 37 ok');

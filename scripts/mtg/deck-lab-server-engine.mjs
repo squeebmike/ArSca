@@ -11249,6 +11249,12 @@ export function createDeckLabServerEngine(){
   // Ensign Pavel Chekov.
   if(/^[Ee]ach opponent exiles the top X cards of their library, where X is the number of differently named lands you control\. For each opponent, choose a land card that player owns exiled this way\. You may play the chosen cards for as long as they remain exiled\.$/.test(text))
    return {target:null,effects:[{t:'b37Chekov'}]};
+  // Aurora Awakener (Vivid). Approximation for "any number": every revealed permanent card enters.
+  if(/^[Rr]eveal cards from the top of your library until you reveal X permanent cards, where X is the number of colors among permanents you control\. Put any number of those permanent cards onto the battlefield, then put the rest of the revealed cards on the bottom of your library in a random order\.$/.test(text))
+   return {target:null,effects:[{t:'b37Aurora'}]};
+  // Sanar, Innovative First-Year (Vivid).
+  if(/^[Rr]eveal cards from the top of your library until you reveal X nonland cards, where X is the number of colors among permanents you control\. For each of those colors, you may exile a card of that color from among the revealed cards\. Then shuffle\. You may cast the exiled cards this turn\.$/.test(text))
+   return {target:null,effects:[{t:'b37Sanar'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11440,6 +11446,15 @@ function b37PermLine(line,hook,out){let m;
     if(land){grantExilePlay(s,p,land,{duration:'indefinite',spellOnly:false},source);log(s,land.name+' may be played while it stays exiled.');}}
    return false;}
   if(e.t==='b37HandBase'){const c=onField(s,source.id);if(c){c.b37HandBase=s.turn;c.b37HandPow=s.players[p].hand.length;}return false;}
+  if(e.t==='b37Aurora'||e.t==='b37Sanar'){const x=s.players[p],n=countOf(s,x,{measure:'permanentColors'},source),perm=c=>e.t==='b37Aurora'?/\b(?:Creature|Artifact|Enchantment|Land|Planeswalker|Battle)\b/.test(String(c.type_line||'').split(' // ')[0]):!isLand(c);
+   const shown=[];let hits=0;while(hits<n&&x.library.length){const c=x.library.shift();shown.push(c);if(perm(c))hits++;}
+   if(shown.length)log(s,'Reveals '+shown.map(c=>c.name).join(', ')+'.');
+   if(e.t==='b37Aurora'){const put=shown.filter(perm);x.library.push(...shuffled(shown.filter(c=>!put.includes(c)),()=>shuffleRandom(s)));if(put.length){for(const c of put){c.sick=true;x.field.push(c);log(s,c.name+' enters the battlefield.');}enterGroup(s,p,put);}return false;}
+   const colors=new Set(x.field.filter(c=>!isLand(c)||colorsOf(c).length).flatMap(c=>colorsOf(c))),take=[];
+   for(const col of colors){const c=shown.filter(k=>!take.includes(k)&&cardColors(k).includes(col)).sort((a,b)=>(Number(b.cmc)||0)-(Number(a.cmc)||0))[0];if(c)take.push(c);}
+   x.library.push(...shown.filter(c=>!take.includes(c)));x.library=shuffled(x.library,()=>shuffleRandom(s));
+   for(const c of take){x.exile.push(c);grantExilePlay(s,p,c,{duration:'turn',spellOnly:true},source);log(s,c.name+' is exiled; it may be cast this turn.');}
+   return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
