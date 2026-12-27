@@ -628,4 +628,24 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  for(let i=0;i<30&&!(s2.active===0&&s2.phase==='main1'&&!s2.stack.length&&y.exile.length);i++){if(s2.pending?.kind==='look')E.lookDone(s2,s2.pending.controller,[]);else E.pass(s2,s2.priority);}
  assert.deepEqual(y.exile.map(c=>c.name).sort(),['Opt','Shock']);assert(y.exile.every(c=>c.exilePermission?.seat===0));
 }
+// Incinerator of the Guilty: collect evidence X on combat damage; X damage to each of that player's creatures.
+{
+ const ig=creature('Incinerator of the Guilty','{4}{R}{R}',6,6,"Flying, trample\nWhenever this creature deals combat damage to a player, you may collect evidence X. When you do, this creature deals X damage to each creature and planeswalker that player controls. (To collect evidence X, exile cards with total mana value X or greater from your graveyard.)",'Creature — Dragon');
+ allAuto(ig);
+ const s=table();const g=put(s,0,ig);const ox=put(s,1,creature('Ox','{3}',2,3));const x=s.players[0];
+ for(const n of [2,2])put(s,0,creature('Dead '+n,'{'+n+'}',1,1),'graveyard');
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[g.id]);
+ for(let i=0;i<30&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}run(s);E.check(s);
+ assert(!s.players[1].field.includes(ox),'Ox dies');assert.equal(x.graveyard.filter(c=>/^Dead/.test(c.name)).length,0);
+}
+// Nick Fury: power-up puts two counters, then a Hero/Equipment/Vehicle from the top seven onto the battlefield.
+{
+ const nf=creature('Nick Fury, Agent of S.H.I.E.L.D.','{0}',2,1,"Power-up — {W}{U}{B}{R}{G}: Put two +1/+1 counters on Nick Fury, then look at the top seven cards of your library. You may put a Hero, Equipment, or Vehicle card from among them onto the battlefield. If it's a double-faced card, you may transform it. Put the rest on the bottom of your library in a random order. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",'Legendary Creature — Human Spy Hero');
+ allAuto(nf);
+ const s=table();const n=put(s,0,nf);const x=s.players[0];for(const [nm,t] of [['Plains','Plains'],['Island','Island'],['Swamp','Swamp'],['Mountain','Mountain'],['Forest','Forest']])put(s,0,land(nm,t));
+ x.library.unshift({...E.clone({name:'Blade',type_line:'Artifact — Equipment',mana_cost:'{2}',cmc:2,oracle_text:'Equipped creature gets +1/+1.\nEquip {1}'}),id:'nf0',owner:0});
+ E.activate(s,0,n.id,E.support(n).abilities.findIndex(a=>/Power-up/.test(a.text)));run(s);
+ if(s.pending)E.lookDone(s,0,['nf0']);run(s);
+ assert.equal(n.counters['+1/+1'],2);assert(x.field.some(c=>c.name==='Blade'));
+}
 console.log('deck lab bot 37 ok');

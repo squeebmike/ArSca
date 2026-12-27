@@ -7460,6 +7460,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   text=text.replace(/^Threshold — (.+: .+ Activate only if there are seven or more cards in your graveyard\.)$/m,'$1');
   // (bot 37) Iron Fist, Living Weapon: the granted ability, usable on a turn the trigger happened.
   text=text.replace(/^Whenever you cast a spell that targets a creature you control, CARDNAME gains "\{T\}: CARDNAME deals damage equal to (?:CARDNAME['’]s|his|her|its) power to any other target" until end of turn\.$/m,"{T}: CARDNAME deals damage equal to its power to any target. Activate only if you've cast a spell that targeted a creature you control this turn.");
+  // (bot 37) Nick Fury: the optional transform of a double-faced card is left out.
+  text=text.replace(/ from among them onto the battlefield\. If it['’]s a double-faced card, you may transform it\. /,' from among them onto the battlefield. ');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11255,6 +11257,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Sanar, Innovative First-Year (Vivid).
   if(/^[Rr]eveal cards from the top of your library until you reveal X nonland cards, where X is the number of colors among permanents you control\. For each of those colors, you may exile a card of that color from among the revealed cards\. Then shuffle\. You may cast the exiled cards this turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Sanar'}]};
+  // Incinerator of the Guilty. X is the smallest number that finishes that player's board (or as much evidence as there is).
+  if(/^[Yy]ou may collect evidence X\. When you do, CARDNAME deals X damage to each creature and planeswalker that player controls\.$/.test(text))
+   return {target:null,effects:[{t:'b37Incin'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11455,6 +11460,11 @@ function b37PermLine(line,hook,out){let m;
    x.library.push(...shown.filter(c=>!take.includes(c)));x.library=shuffled(x.library,()=>shuffleRandom(s));
    for(const c of take){x.exile.push(c);grantExilePlay(s,p,c,{duration:'turn',spellOnly:true},source);log(s,c.name+' is exiled; it may be cast this turn.');}
    return false;}
+  if(e.t==='b37Incin'){const q=Number.isInteger(s.thatPlayer)&&s.thatPlayer!==p?s.thatPlayer:s.players.findIndex((y,i)=>i!==p&&!y.eliminated),y=s.players[q];if(!y)return false;
+   const vs=y.field.filter(c=>isCreature(c)||/\bPlaneswalker\b/.test(c.type_line||''));if(!vs.length)return false;
+   const need=Math.max(...vs.map(c=>isCreature(c)?Math.max(0,tg(c)-(c.damage||0)):Number(c.loyalty)||0)),total=evidenceCards(s,p,source).reduce((n,c)=>n+evidenceManaValue(c),0),X=Math.min(need,total);
+   const ids=X>0&&evidencePlan(s,p,source,X);if(!ids)return false;exileEvidence(s,p,ids);log(s,'Collects evidence '+X+'.');
+   const me=onField(s,source.id)||source;for(const c of vs)if(onField(s,c.id))hit(s,me,c,X,p,false);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
