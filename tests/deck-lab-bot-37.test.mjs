@@ -679,4 +679,25 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.activate(s,0,c.id,E.support(c).abilities.findIndex(a=>/Pilot/.test(a.text)));run(s);
  const pilots=x.field.filter(k=>/^Pilot/.test(k.name));assert.equal(pilots.length,1);assert.equal(E.support(pilots[0]).crewPower,2);
 }
+// Klaw, Victor and The Tale of Tamiyo.
+{
+ const kw=creature('Klaw, Sonic Subjugator','{0}',3,3,'Sonic Attack — When Klaw enters, target player reveals a number of cards from their hand equal to one plus the number of creature cards in your graveyard. You choose one of them. That player discards that card.','Legendary Creature — Human Rogue Villain');
+ allAuto(kw);
+ const s=table();const y=s.players[1];y.hand=[];put(s,0,creature('Dead','{1}',1,1),'graveyard');
+ for(const c of [{name:'Island',type_line:'Basic Land — Island',oracle_text:''},{name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'},creature('Titan','{6}',6,6)])put(s,1,c,'hand');
+ const k=put(s,0,kw,'hand');E.cast(s,0,k.id);run(s);
+ assert.deepEqual(y.graveyard.map(c=>c.name),['Opt']);
+ const vc=creature('Victor, Valgavoth\'s Seneschal','{1}{W}{B}',3,3,"Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, surveil 2 if this is the first time this ability has resolved this turn. If it's the second time, each opponent discards a card. If it's the third time, put a creature card from a graveyard onto the battlefield under your control.",'Legendary Creature — Human Warlock');
+ allAuto(vc);
+ const s2=table();put(s2,0,vc);const z=s2.players[1];z.hand=[];put(s2,1,creature('Hand Guy','{2}',2,2),'hand');put(s2,1,creature('Big Dead','{5}',5,5),'graveyard');
+ for(let i=0;i<3;i++){const en=put(s2,0,{name:'Charm '+i,type_line:'Enchantment',mana_cost:'{0}',cmc:0,oracle_text:''},'hand');E.cast(s2,0,en.id);run(s2);if(s2.pending?.kind==='look')E.lookDone(s2,0,[]);run(s2);}
+ assert.equal(z.hand.length,0);assert(s2.players[0].field.some(c=>c.name==='Big Dead'));
+ const tm={name:'The Tale of Tamiyo',type_line:'Legendary Enchantment — Saga',mana_cost:'{2}{U}',cmc:3,oracle_text:'(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III — Mill two cards. If two cards that share a card type were milled this way, draw a card and repeat this process.\nIV — Exile any number of target instant, sorcery, and/or Tamiyo planeswalker cards from your graveyard. Copy them. You may cast any number of the copies.'};
+ assert.equal(E.support(tm).kind!=='manual',true);
+ const s3=table();const w=s3.players[0];w.library.unshift(...[creature('A','{1}',1,1),creature('B','{1}',1,1),{name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'},{name:'Island',type_line:'Basic Land — Island',oracle_text:''},creature('C','{1}',1,1)].map((c,i)=>({...E.clone(c),id:'tm'+i,owner:0})));
+ for(const id of ['tm0','tm1','tm2','tm3','tm4'])assert(w.library.some(c=>c.id===id));
+ const h=w.hand.length;put(s3,0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});put(s3,0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});put(s3,0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'({T}: Add {U}.)'});
+ const t=put(s3,0,tm,'hand');E.cast(s3,0,t.id);run(s3);
+ assert.deepEqual(w.graveyard.map(c=>c.id),['tm0','tm1','tm3','tm4']);assert.equal(w.hand.length,h+1);
+}
 console.log('deck lab bot 37 ok');

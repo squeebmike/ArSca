@@ -11269,6 +11269,15 @@ export function createDeckLabServerEngine(){
   // Cloudspire Coordinator.
   if(/^[Cc]reate X 1\/1 colorless Pilot creature tokens, where X is the number of Mounts and\/or Vehicles that entered the battlefield under your control this turn\. The tokens have "This token saddles Mounts and crews Vehicles as though its power were 2 greater\."$/.test(text))
    return {target:null,effects:[{t:'b37Cloudspire'}]};
+  // Victor, Valgavoth's Seneschal: counts its resolutions this turn.
+  if(/^[Ss]urveil 2 if this is the first time this ability has resolved this turn\. If it['’]s the second time, each opponent discards a card\. If it['’]s the third time, put a creature card from a graveyard onto the battlefield under your control\.$/.test(text))
+   return {target:null,effects:[{t:'b37Victor'}]};
+  // The Tale of Tamiyo, chapters I–III.
+  if(/^[Mm]ill two cards\. If two cards that share a card type were milled this way, draw a card and repeat this process\.$/.test(text))return {target:null,effects:[{t:'b37Tamiyo'}]};
+  // The Tale of Tamiyo, chapter IV. Approximation: the cards themselves may be cast free this turn instead of copies.
+  if(/^[Ee]xile any number of target instant, sorcery, and\/or Tamiyo planeswalker cards from your graveyard\. Copy them\. You may cast any number of the copies\.$/.test(text))return {target:null,effects:[{t:'b37TamiyoIV'}]};
+  // Klaw, Sonic Subjugator. Approximation: the player reveals their cheapest cards (lands first); you take the best of those.
+  if(/^[Tt]arget player reveals a number of cards from their hand equal to one plus the number of creature cards in your graveyard\. You choose one of them\. That player discards that card\.$/.test(text))return {target:null,effects:[{t:'b37Klaw'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11481,6 +11490,20 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37Cloudspire'){const x=s.players[p],n=x.permArrivals?.turn===s.turn?x.permArrivals.types.filter(t=>/\b(?:Mount|Vehicle)\b/.test(t)).length:0;
    for(let i=0;i<n;i++){const tok=makeToken(s,p,{name:'Pilot',p:1,q:1,kw:[],color:'colorless'});tok.type_line='Token Creature — Pilot';tok.oracle_text=tok.name+' saddles Mounts and crews Vehicles as though its power were 2 greater.';x.field.push(tok);entered(s,p,tok);}
    if(n)log(s,'Creates '+n+' Pilot token'+(n>1?'s':'')+'.');return false;}
+  if(e.t==='b37Victor'){const me=onField(s,source.id)||source;if(me.b37VictorTurn!==s.turn){me.b37VictorTurn=s.turn;me.b37VictorN=0;}const k=++me.b37VictorN;
+   if(k===1)return apply(s,p,source,[{t:'surveil',n:2},...rest],target),true;
+   if(k===2){for(const [i,y] of s.players.entries())if(i!==p&&!y.eliminated&&y.hand.length){const c=[...y.hand].sort((a,b)=>(isLand(b)-isLand(a))||(Number(a.cmc)||0)-(Number(b.cmc)||0))[0];doDiscard(s,i,[c.id]);}return false;}
+   if(k===3){let best=null,owner=null;for(const y of s.players)for(const c of y.graveyard)if(isCreature(c)&&(!best||(Number(c.cmc)||0)>(Number(best.cmc)||0))){best=c;owner=y;}
+    if(best){removeFromGraveyard(s,owner,[best]);best.sick=true;s.players[p].field.push(best);log(s,best.name+' enters the battlefield under '+(p?who(s,p)+'’s':'your')+' control.');enterGroup(s,p,[best]);}}
+   return false;}
+  if(e.t==='b37Tamiyo'){const x=s.players[p];for(let i=0;i<20;i++){const before=x.graveyard.length;mill(s,p,2);const got=x.graveyard.slice(before);if(got.length<2)break;
+    const types=c=>new Set((String(c.type_line||'').split(' — ')[0].match(/\b(?:Artifact|Battle|Creature|Enchantment|Instant|Kindred|Land|Planeswalker|Sorcery)\b/g)||[]));
+    const [a,b]=got.map(types);if(![...a].some(t=>b.has(t)))break;draw(s,p);}return false;}
+  if(e.t==='b37TamiyoIV'){const x=s.players[p],pick=x.graveyard.filter(c=>/\b(?:Instant|Sorcery)\b/.test(c.type_line||'')||/\bPlaneswalker\b.*\bTamiyo\b/.test(c.type_line||''));
+   if(pick.length){removeFromGraveyard(s,x,pick);x.exile.push(...pick);for(const c of pick)grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,freeMana:true},source);log(s,'Exiles '+pick.map(c=>c.name).join(', ')+'; they may be cast free this turn.');}return false;}
+  if(e.t==='b37Klaw'){const q=s.players.findIndex((y,i)=>i!==p&&!y.eliminated),y=s.players[q];if(!y?.hand.length)return false;
+   const k=1+s.players[p].graveyard.filter(isCreature).length,shown=[...y.hand].sort((a,b)=>(isLand(b)-isLand(a))||(Number(a.cmc)||0)-(Number(b.cmc)||0)).slice(0,k);
+   log(s,who(s,q)+' reveals '+shown.map(c=>c.name).join(', ')+'.');const c=[...shown].sort((a,b)=>(isLand(a)-isLand(b))||(Number(b.cmc)||0)-(Number(a.cmc)||0))[0];doDiscard(s,q,[c.id]);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
