@@ -16,6 +16,8 @@ on:
       - scripts/mtg/deck-lab-house-decks.mjs
       - scripts/mtg/deck-lab-brain.mjs
       - scripts/mtg/deck-lab-batch.mjs
+      - scripts/mtg/deck-lab-needs.mjs
+      - scripts/mtg/deck-lab-gauntlet.mjs
       - scripts/mtg/deck-lab-bracket.mjs
       - scripts/mtg/deck-lab-insights.mjs
       - scripts/mtg/deck-lab-demo.mjs
