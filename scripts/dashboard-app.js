@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.26-comics-scan-backup';
+const APP_VERSION = '2026.12.26-giveaway-queue';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -9203,6 +9203,7 @@ function showInvRowMenu(e, id, isInStock){
     isInStock?`<button class="hbtn" style="${btnStyle};color:var(--purple)" onclick="markSoldOnWhatnot('${id}');closeInvRowMenu()">📦 Sold on Whatnot</button>`:'',
     isInStock?`<button class="hbtn" style="${btnStyle};color:var(--gold)" onclick="openExternalSaleModal('${id}');closeInvRowMenu()">💰 Record External Sale (other)</button>`:'',
     (isInStock && whatnotActiveShow)?`<button class="hbtn" style="${btnStyle};color:var(--g)" onclick="addItemToActiveShow('${id}');closeInvRowMenu()" title="Drop this item into tonight's live show queue">🎬 Add to Tonight's Show</button>`:'',
+    isInStock?`<button class="hbtn" style="${btnStyle};color:var(--gold)" onclick="toggleGiveawayQueue('${id}');closeInvRowMenu()" title="Tonight's giveaway: a short title on Whatnot is enough to match it">🎁 ${giveawayQueueIds.has(id)?'Remove from':'Add to'} Giveaways</button>`:'',
     inventoryItemBundleEligible(item)?`<button class="hbtn" style="${btnStyle};color:var(--gold)" onclick="toggleBundleDraft('${id}');closeInvRowMenu()">🎁 ${bundleDraftIds.has(id)?'Remove from':'Add to'} Bundle Draft</button>`:'',
     (item?.isBundle && item.status==='in_stock')?`<button class="hbtn" style="${btnStyle};color:var(--blue)" onclick="refreshBundleInfo('${id}');closeInvRowMenu()" title="Re-pulls photos and comic info from this bundle's current member items, without dissolving it">🔄 Refresh Bundle Photos/Info</button>`:'',
     (item?.isBundle && item.status==='in_stock')?`<button class="hbtn" style="${btnStyle};color:var(--red)" onclick="dissolveBundle('${id}');closeInvRowMenu()">🎁 Dissolve Bundle</button>`:'',
@@ -30956,6 +30957,66 @@ async function renderExperimentComparison(){
     </div>`;
 }
 
+// GIVEAWAY QUEUE (Worker: /whatnot/giveaway-queue). Books picked for tonight's giveaways: when a Whatnot giveaway
+// comes in, its title is matched against only these, so "Ivy foil" is enough. One that can't be placed waits under
+// "Which one?" for a tap. A book that isn't given away stays in stock and drops off the queue after a day.
+let giveawayQueue = [], giveawayUnmatched = [], giveawayQueueIds = new Set();
+function setGiveawayQueue(d){
+  giveawayQueue = d.queue || []; giveawayUnmatched = d.unmatched || [];
+  giveawayQueueIds = new Set(giveawayQueue.map(x => x.id));
+  renderGiveawayQueuePanel();
+}
+async function giveawayQueueCall(body){
+  const res = await storeWorkerFetch(WORKER + '/whatnot/giveaway-queue?store_id=' + encodeURIComponent(getActiveStoreId()), body ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) } : { cache:'no-store' });
+  const d = await res.json().catch(() => ({}));
+  if(!res.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + res.status));
+  setGiveawayQueue(d);
+  return d;
+}
+// Re-read at most every 20 seconds (the show panel redraws often).
+let giveawayQueueReadAt = 0;
+async function loadGiveawayQueue(force){
+  if(!force && Date.now() - giveawayQueueReadAt < 20000) return;
+  giveawayQueueReadAt = Date.now();
+  try { await giveawayQueueCall(); } catch(_) {}
+}
+async function toggleGiveawayQueue(id){
+  const had = giveawayQueueIds.has(id);
+  try { await giveawayQueueCall(had ? { remove:id } : { add:id }); toast_dash(had ? 'Removed from giveaways' : '🎁 Added to giveaways'); }
+  catch(e){ toast_dash(e.message || 'Could not update giveaways'); }
+}
+async function resolveGiveaway(i){
+  const g = giveawayUnmatched[i], sel = document.getElementById('givy-pick-' + i);
+  if(!g || !sel?.value){ toast_dash('Pick the book first'); return; }
+  try { await giveawayQueueCall({ resolve:{ orderId:g.orderId, lineId:g.lineId, itemId:sel.value } }); toast_dash('🎁 Giveaway recorded, out of stock'); loadInventory().catch(() => {}); }
+  catch(e){ toast_dash(e.message || 'Could not record it'); }
+}
+async function dismissGiveaway(i){
+  const g = giveawayUnmatched[i]; if(!g) return;
+  if(!confirm('Not one of our books? It stays off inventory.')) return;
+  try { await giveawayQueueCall({ dismiss:{ orderId:g.orderId, lineId:g.lineId } }); } catch(e){ toast_dash(e.message || 'Could not update'); }
+}
+function renderGiveawayQueuePanel(){
+  const el = document.getElementById('giveaway-queue-panel');
+  if(!el) return;
+  const rows = giveawayQueue.map(x => `<div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--border,#333)">
+      ${x.image ? `<img src="${escHtml(x.image)}" alt="" style="width:26px;height:38px;object-fit:cover;border-radius:3px">` : ''}
+      <span style="flex:1;font-size:11px">${escHtml(x.name)}</span>
+      <button class="hbtn" style="font-size:9px;min-height:24px;padding:2px 8px" onclick="toggleGiveawayQueue('${escHtml(x.id)}')">✕</button></div>`).join('');
+  const options = giveawayQueue.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join('');
+  const which = giveawayUnmatched.map((g, i) => `<div style="padding:6px 0;border-top:1px solid var(--border,#333)">
+      <div style="font-size:11px;margin-bottom:4px">Whatnot giveaway: <b>${escHtml(g.title)}</b></div>
+      <div style="display:flex;gap:6px"><select id="givy-pick-${i}" style="flex:1;font-size:11px"><option value="">Which book?</option>${options}</select>
+      <button class="hbtn" style="font-size:9px;color:var(--g)" onclick="resolveGiveaway(${i})">✓</button>
+      <button class="hbtn" style="font-size:9px" onclick="dismissGiveaway(${i})" title="Not one of our books">Not ours</button></div></div>`).join('');
+  el.innerHTML = `<div style="background:var(--surf);border:1px solid var(--gold);border-radius:10px;padding:10px;margin-top:8px">
+    <div style="font:900 11px 'Orbitron',monospace;color:var(--gold);letter-spacing:1px">🎁 TONIGHT'S GIVEAWAYS (${giveawayQueue.length})</div>
+    <div style="font-family:monospace;font-size:9px;color:var(--dim);margin:4px 0">Add books from an item's ⋯ menu. On Whatnot a short title is enough${giveawayQueue.length === 1 ? ' -- with one book queued, any giveaway is that one' : ''}.</div>
+    ${rows || '<div style="font-size:11px;color:var(--dim)">No books queued.</div>'}
+    ${giveawayUnmatched.length ? `<div style="font:900 11px 'Orbitron',monospace;color:var(--red);margin-top:8px">WHICH ONE? (${giveawayUnmatched.length})</div>${which}` : ''}
+  </div>`;
+}
+
 const WHATNOT_SHOW_ROLE_LABEL = { opener:'OPENER', engagement:'FILLER', anchor:'ANCHOR', giveaway:'GIVEAWAY', closer:'CLOSER' };
 function renderWhatnotShowPanel(){
   const el = document.getElementById('whatnot-show-panel');
@@ -30963,7 +31024,9 @@ function renderWhatnotShowPanel(){
   if(!whatnotActiveShow){
     el.innerHTML = `<button class="hbtn" style="width:100%;padding:14px;color:var(--gold)" onclick="openShowBuilderModal()">🎬 START A SHOW</button>
       <button class="hbtn" style="width:100%;padding:10px;margin-top:6px" onclick="openWhaleDashboard()">🐋 Repeat Buyer / Whale Dashboard</button>
-      <button class="hbtn" style="width:100%;padding:10px;margin-top:6px" onclick="openExperimentComparison()">📊 Compare Experiments</button>`;
+      <button class="hbtn" style="width:100%;padding:10px;margin-top:6px" onclick="openExperimentComparison()">📊 Compare Experiments</button>
+      <div id="giveaway-queue-panel"></div>`;
+    renderGiveawayQueuePanel(); loadGiveawayQueue();
     return;
   }
   const { ordered: benchOrder, momentum } = pickBenchOrder();
@@ -30993,7 +31056,8 @@ function renderWhatnotShowPanel(){
       <button class="hbtn" style="flex:1;font-size:9px;padding:6px" onclick="openWhaleDashboard()">🐋 Whale Dashboard</button>
       <button class="hbtn" style="flex:1;font-size:9px;padding:6px" onclick="openExperimentComparison()">📊 Compare Experiments</button>
     </div>
-  </div>`;
+  </div><div id="giveaway-queue-panel"></div>`;
+  renderGiveawayQueuePanel(); loadGiveawayQueue();
 }
 // Store idea (Loss-Leader Tracking): a sold item priced under its cost is
 // only a "bad loss" if the buyer didn't also spend enough elsewhere in
