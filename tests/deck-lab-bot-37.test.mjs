@@ -1165,4 +1165,30 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const a=z();E.cast(s,0,a.id,'player1');run(s);const b=z();E.cast(s,0,b.id,'player1');run(s);for(let i=0;i<4&&s.pending;i++){E.targetDone(s,0,'player1');run(s);}
  assert(!x.field.includes(art));assert(s.log.some(l=>/flips a coin|flip a coin/.test(l)));
 }
+// Eriette: an Aura on a cheaper opposing creature steals it.
+{
+ const er=creature('Eriette, the Beguiler','{0}',4,4,"Lifelink\nWhenever an Aura you control becomes attached to a nonland permanent an opponent controls with mana value less than or equal to that Aura's mana value, gain control of that permanent for as long as that Aura is attached to it.",'Legendary Creature — Human Warlock');
+ allAuto(er);
+ const s=table();const x=s.players[0];put(s,0,er);const og=put(s,1,creature('Ogre','{2}',3,3));for(let i=0;i<3;i++)put(s,0,forest);
+ const au=put(s,0,{name:'Hex',type_line:'Enchantment — Aura',mana_cost:'{3}',cmc:3,oracle_text:'Enchant creature\nEnchanted creature gets -1/-0.'},'hand');E.cast(s,0,au.id,og.id);run(s);E.check(s);
+ assert(x.field.includes(og),'stolen');
+}
+// Firion: a nontoken Equipment entering makes a token copy.
+{
+ const fi=creature('Firion, Wild Rose Warrior','{0}',3,3,"Equipped creatures you control have haste.\nWhenever a nontoken Equipment you control enters, create a token that's a copy of it, except it has \"This Equipment's equip abilities cost {2} less to activate.\" Sacrifice that token at the beginning of the next upkeep.",'Legendary Creature — Human Rebel Warrior');
+ allAuto(fi);
+ const s=table();const x=s.players[0];put(s,0,fi);
+ const eq=put(s,0,{name:'Blade',type_line:'Artifact — Equipment',mana_cost:'{0}',cmc:0,oracle_text:'Equipped creature gets +1/+0.\nEquip {1}'},'hand');E.cast(s,0,eq.id);run(s);
+ assert.equal(x.field.filter(k=>k.name==='Blade').length,2);
+}
+// Alania: the first instant each turn is copied; the second is not.
+{
+ const al=creature('Alania, Divergent Storm','{0}',3,5,"Whenever you cast a spell, if it's the first instant spell, the first sorcery spell, or the first Otter spell other than Alania you've cast this turn, you may have target opponent draw a card. If you do, copy that spell. You may choose new targets for the copy.",'Legendary Creature — Otter Wizard');
+ allAuto(al);
+ const s=table();const o=s.players[1];put(s,0,al);const l=o.life,h=o.hand.length;
+ const z=()=>put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'hand');
+ const a=z();E.cast(s,0,a.id,'player1');run(s);for(let i=0;i<4&&s.pending;i++){E.targetDone(s,0,'player1');run(s);}
+ assert.equal(o.life,l-4);assert.equal(o.hand.length,h+1);
+ const b=z();E.cast(s,0,b.id,'player1');run(s);assert.equal(o.life,l-6);
+}
 console.log('deck lab bot 37 ok');

@@ -11462,6 +11462,10 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  if(/^Whenever you cast a spell, if it['’]s the first instant spell, the first sorcery spell, or the first Otter spell other than CARDNAME you['’]ve cast this turn, you may have target opponent draw a card\. If you do, copy that spell\. You may choose new targets for the copy\.$/.test(line))return hook({on:'b37Alania'});
+  // Firion, Wild Rose Warrior. Approximation: the token's equip discount is not applied.
+  if(/^Whenever a nontoken Equipment you control enters, create a token that['’]s a copy of it, except it has "(?:This Equipment|CARDNAME)['’]s equip abilities cost \{2\} less to activate\." Sacrifice that token at the beginning of the next upkeep\.$/.test(line))return hook({on:'filteredArrival',group:false,once:false,spec:{owner:'own',parts:[{type:'permanent',subtype:'Equipment'}]},r:{text:line,target:null,effects:[{t:'b37Firion',entered:true}]}});
+  if(/^Whenever an Aura you control becomes attached to a nonland permanent an opponent controls with mana value less than or equal to that Aura['’]s mana value, gain control of that permanent for as long as that Aura is attached to it\.$/.test(line))return hook({on:'b37Eriette'});
   // Breeches, the Blastmaker. Approximation: sacrifices its cheapest artifact when it has one; the flip uses the game's fixed seed.
   if(/^Whenever you cast your second spell each turn, you may sacrifice an artifact\. If you do, flip a coin\. When you win the flip, copy that spell\. You may choose new targets for the copy\. When you lose the flip, CARDNAME deals damage equal to that spell['’]s mana value to any target\.$/.test(line))return hook({on:'b37Breeches'});
   if(/^b37 Mimeoplasm enters\.$/.test(line))return hook({on:'b37Mimeo'});
@@ -11854,6 +11858,8 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    sacrificeGroup(s,p,[art.id]);const won=b37TwoHeaded(s,p)||shuffleRandom(s)<.5;log(s,source.name+': '+(p?who(s,p)+' flips':'you flip')+' a coin and '+(won?'wins':'loses')+' the flip.');
    if(won){apply(s,p,source,[{t:'copySpell',spell:e.spell},...rest],allTargets);return true;}
    const q=s.players.findIndex((y,j)=>j!==p&&!y.eliminated);if(q>=0&&e.mv>0)damagePlayer(s,q,e.mv,source,p);return false;}
+  if(e.t==='b37Firion'){const c=onField(s,e.subject);if(!c||c.token)return false;const t=cloneToken(s,p,c,{});t.b37UpkeepSac=s.turn;s.players[p].field.push(t);log(s,(p?who(s,p)+' creates ':'You create ')+'a token copy of '+c.name+'.');entered(s,p,t);return false;}
+  if(e.t==='b37OppDraw'){const q=s.players.findIndex((y,j)=>j!==p&&!y.eliminated);if(q>=0)draw(s,q);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -12873,7 +12879,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function reconcileControl(s){
   const live=s.players.flatMap((x,p)=>x.field.map(c=>({p,c}))),auraEffects=new Map();
   for(const {p,c} of live){
-   if(s.players[p].eliminated||!c.attachedTo||!support(c).controlsAttached)continue;
+   if(s.players[p].eliminated||!c.attachedTo)continue;
+   if(!support(c).controlsAttached){// (bot 37) Eriette, the Beguiler. Approximation: lasts while Eriette is also on the battlefield.
+    if(!subtype(c,'Aura')||!s.players[p].field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Eriette')))continue;
+    const host=live.find(l=>l.c.id===c.attachedTo)?.c;if(!host||isLand(host)||evidenceManaValue(host)>evidenceManaValue(c))continue;}
    if(c.controlHost!==c.attachedTo){c.controlHost=c.attachedTo;c.controlStamp=(s.controlSerial=(s.controlSerial||0)+1);}
    const effects=auraEffects.get(c.attachedTo)||[];
    effects.push({player:p,stamp:c.controlStamp});auraEffects.set(c.attachedTo,effects);
@@ -15246,6 +15255,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    queueRulesTrigger(s,p,c,{text:'Conspire',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original&&!original.copy&&x.spellsTurn?.turn===s.turn&&x.spellsTurn.n===2)for(const f of x.field)if((support(f).hooks||[]).some(h=>h.on==='b37Taigam'))queueRulesTrigger(s,p,f,{text:'Flurry — copy it, then suspend it.',effects:[{t:'copySpell',spell:clone(original)},{t:'b37Suspend',id:c.id}]});// (bot 37) Taigam
   if(original&&!original.copy&&x.spellsTurn?.turn===s.turn&&x.spellsTurn.n===2)for(const f of x.field)if((support(f).hooks||[]).some(h=>h.on==='b37Breeches'))queueRulesTrigger(s,p,f,{text:'Breeches — sacrifice an artifact and flip a coin.',effects:[{t:'b37Breeches',spell:clone(original),mv:evidenceManaValue(c)}]});// (bot 37) Breeches
+  if(original&&!original.copy){const ty=String(c.type_line||'').split(' // ')[0],kinds=[/\bInstant\b/.test(ty)&&'instant',/\bSorcery\b/.test(ty)&&'sorcery',subtype(c,'Otter')&&!(support(c).hooks||[]).some(h=>h.on==='b37Alania')&&'otter'].filter(Boolean);// (bot 37) Alania
+   if(x.b37Kinds?.turn!==s.turn)x.b37Kinds={turn:s.turn,seen:[]};const fresh=kinds.filter(k=>!x.b37Kinds.seen.includes(k));x.b37Kinds.seen.push(...fresh);
+   if(fresh.length)for(const f of x.field)if((support(f).hooks||[]).some(h=>h.on==='b37Alania'))queueRulesTrigger(s,p,f,{text:'Alania — an opponent draws a card; copy the spell.',effects:[{t:'b37OppDraw'},{t:'copySpell',spell:clone(original)}]});}
   if(original&&x.nextSpellCopies?.length){
    const manaValue=manaValueOfCost(costOf(c))+(original.x||0)*(costOf(c).match(/\{X\}/g)||[]).length;
    x.nextSpellCopies=x.nextSpellCopies.filter(rule=>{
@@ -22312,6 +22324,7 @@ s.thatPlayer=dp;if(s.result)break;
    if(r&&!c.caseSolved&&meetsCondition(s,s.active,c,r.cond))
     queueRulesTrigger(s,s.active,c,{text:'To solve — '+r.condition,effects:[{t:'solveCase',entry:c.entrySerial}]});
   }
+  if(s.phase==='upkeep')for(const [i,y] of s.players.entries()){const due=y.field.filter(c=>c.b37UpkeepSac!=null&&c.b37UpkeepSac<s.turn).map(c=>c.id);if(due.length){log(s,'The Firion token copies are sacrificed.');sacrificeGroup(s,i,due);}}// (bot 37) Firion
   if(s.phase==='upkeep')for(const c of s.players[s.active].exile){
    if(c.suspended&&c.counters?.time>0)
     queueRulesTrigger(s,s.active,c,{text:'Suspend — remove a time counter.',effects:[{t:'suspendTick'}]});
