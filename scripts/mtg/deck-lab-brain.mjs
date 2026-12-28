@@ -143,6 +143,7 @@ const Brain=(()=>{
   if(s.phase==='opening'){for(const p of [0,1])if(!s.players[p].kept)E.keep(s,p);return true;}
   if(s.mode==='bot'&&E.bot(s))return true;
   if(policyStep(s,0))return true;
+  if(E.decider(s,1)===0&&s.phase==='attack'&&s.active===1&&!s.attackDeclared){E.attack(s,1,[]);return true;}// seat 0 controls this turn: no attacks
   if(s.priority===1){E.pass(s,1);return true;}
   if(s.phase==='attack'&&s.active===1){legalAttack(s,1,sensibleAttack(s,1));return true;}
   if(s.phase==='block'&&s.active===0){try{E.block(s,1,sensibleBlocks(s,1));}catch{E.block(s,1,{});}return true;}

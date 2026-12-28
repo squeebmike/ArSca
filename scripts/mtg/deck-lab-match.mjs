@@ -13881,7 +13881,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(!physical)return null;
   if(kind==='native'&&b32SneakCard(s,p,physical,{grave:kind}))return physical;// (bot 32) Ninja Teen
   if(Object.hasOwn(GRAVE_CAST_GRANTS,kind))return graveGrantFor(s,p,physical,kind)?physical:null;
-  if(kind==='b37Adventure'){const g=physical.b37AdvGrave,x=s.players[p],t=x.turnsTaken||0;return g&&g.seat===p&&(t<g.until||t===g.until&&s.active===p)&&support({...physical,abilityProfile:undefined}).adventure?physical:null;}// (bot 37) Mosswood Dreadknight
+  if(kind==='b37Adventure'){const g=physical.b37AdvGrave,x=s.players[p],t=x.turnsTaken||0;return g&&g.seat===p&&(t<g.until||t===g.until&&s.active===p)&&support({...physical,abilityProfile:undefined}).adventure?{...physical,abilityProfile:support({...physical,abilityProfile:undefined}).adventure}:null;}// (bot 37) Mosswood Dreadknight: the view carries the Adventure's cost
   if(kind==='aftermath')return typeof support({...physical,face:0}).aftermath==='object'?{...physical,face:1}:null;
   const prof=support(physical);
   if(kind==='warp')return prof.kind!=='manual'&&prof.warp&&prof.warpGrave?physical:null;
@@ -22701,7 +22701,7 @@ s.thatPlayer=dp;if(s.result)break;
   const phased=extra?.skipUntap?{arrivals:[],departures:[]}:phaseAtUntap(s),seat=s.active,x=s.players[seat];
   x.turnsTaken=(x.turnsTaken||0)+1;
   for(const c of x.field)if(c.b37CopyNext){delete c.b37CopyNext;restoreClone(c);log(s,c.name+' returns to normal.');}// (bot 37) Absorbing Man, Taskmaster
-  delete s.controlling;{const i=(s.turnControl||[]).findIndex(t=>t.victim===seat);if(i>=0){const t=s.turnControl.splice(i,1)[0];s.controlling={...t,turn:s.turn};log(s,who(s,t.controller)+(t.controller?' controls ':' control ')+(seat?who(s,seat):'you')+(t.scope==='turn'?' this turn.':' this combat.'));}}// (bot 37) controlling a player's turn
+  delete s.controlling;{const i=(s.turnControl||[]).findIndex(t=>t.victim===seat);if(i>=0){const t=s.turnControl.splice(i,1)[0];s.controlling={...t,turn:s.turn};log(s,(t.controller?who(s,t.controller)+' controls ':'You control ')+(seat?who(s,seat):'you')+(t.scope==='turn'?' this turn.':' this combat.'));}}// (bot 37) controlling a player's turn
   b18ClearGraveGrants(s);// (bot 18) Cursecloth Wrappings
   if(extra)x.begunExtraTurn=true;// (bot 18) H.M.S. Bounty: "haven't begun an extra turn this game"
   const expired=[seat];
