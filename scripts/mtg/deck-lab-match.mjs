@@ -7804,6 +7804,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^When this card becomes plotted, (.+)$/.exec(l)){const r=effects(mm[1].replace(/^it deals /,'CARDNAME deals '));if(r){extra.plotTrigger={...r,text:l};return false;}}
    if(/^You may cast this card from your graveyard using its warp ability\.$/.test(l)){extra.warpGrave=true;return false;}
    if(mm=new RegExp('^Warp—'+COST+', Pay (\\d+) life\\.$').exec(l)){extra.warp=mm[1];extra.warpLife=Number(mm[2]);return false;}
+   if(/^Whenever one or more other creatures you control enter, if CARDNAME is suspected, you may suspect one of the other creatures\. If you do, CARDNAME is no longer suspected\.$/.test(l)){extra.transferSuspect=true;return false;}
    if(/^(?:Protect — )?Whenever CARDNAME attacks, other attacking creatures gain indestructible until end of turn\.$/.test(l)){const r=effects('Other attacking creatures gain indestructible until end of turn.');if(r){extra.protectTeamAttack={...r,text:l};return false;}}
    if(/^Whenever CARDNAME attacks?, put a \+1\/\+1 counter on each tapped creature you control\.$/.test(l)){const r=effects('Put a +1/+1 counter on each tapped creature you control.');if(r){extra.tappedTeamAttack={...r,text:l};return false;}}
    if(/^When CARDNAME enters, if you cast it, you may put a card you own from outside the game into your hand\.$/.test(l)){extra.castOutsideSingle=true;return false;}
@@ -16282,6 +16283,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='transferSuspect'){if(id!=='decline')finishScapegoat(s,p,L.source,L.choice,id);if(L.rest.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='outsideSingle'){if(id==='decline'){if(L.rest.length)apply(s,p,L.source,L.rest,L.target);}else outsideSingleTake(s,p,L.source,L.rest,L.target,id);return;}
   if(L.choice.t==='yennaAura'){const {tokens,index}=L.choice,token=tokens[index];if(!L.ids.includes(id)||!auraHosts(s,p,token).some(c=>c.id===id))throw Error('Choose a legal host for the Aura.');token.attachedTo=id;finishYennaCopy(s,p,L.source,tokens,index+1,L.rest,L.target);return;}
   if(L.choice.t==='outsidePairPick'){if(id==='decline'){if(L.rest.length)apply(s,p,L.source,L.rest,L.target);return;}if(!outsidePairCards(s,p).some(c=>c.id===id))throw Error('Choose a card you own outside the game.');if(L.choice.first)outsidePairReveal(s,p,L.source,L.rest,L.target,[L.choice.first,id]);else outsidePairPrompt(s,p,L.source,L.rest,L.target,id);return;}
@@ -18092,6 +18094,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='clearSuspected'){for(const x of s.players)for(const c of x.field)delete c.suspected;continue;}
    if(e.t==='suspectOrExile'){if(t?.suspected)leaveField(s,t,'exile');else if(t&&canSuspect(s,t))t.suspected=true;continue;}
+   if(e.t==='transferSuspect'){const options=scapegoatChoices(s,p,source,e);if(!options.length)continue;const rest=list.slice(i+1),actor={id:source.id,name:source.name,sourceOccurrence:source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial)};if(s.mode==='bot'&&p===1){finishScapegoat(s,p,actor,e,options.slice().sort((a,b)=>pw(b)-pw(a))[0].id);if(rest.length)apply(s,p,source,rest,allTargets);}else{const choices=[...options.map(c=>({id:c.id,label:'Suspect '+c.name})),{id:'decline',label:'Keep suspicion on '+source.name}];s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Move suspicion',ids:choices.map(c=>c.id),choices,revealed:options.map(clone),choice:e,source:actor,rest,target:allTargets};}return;}
    if(e.t==='suspect'){
     const card=e.self?onField(s,source.id):e.attached?onField(s,onField(s,source.id)?.attachedTo):t;
     if(!card||card.suspected)continue;
@@ -20953,11 +20956,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    queueRulesTrigger(s,q,f,{text:h.text,effects:[{...h,t:'compareArrival',entrant,watcher}]});
   }
  }
+ function scapegoatChoices(s,p,source,e){const me=onField(s,source.id),ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(!me||!me.suspected||fieldOccurrence(me.id,me.entrySerial)!==ref)return [];return s.players.flatMap(x=>x.field).filter(c=>c!==me&&isCreature(c)&&e.cards.some(r=>r.id===c.id&&r.entry===c.entrySerial));}
+ function finishScapegoat(s,p,source,e,id){const chosen=scapegoatChoices(s,p,source,e).find(c=>c.id===id),me=onField(s,source.id);if(chosen&&me){chosen.suspected=true;me.suspected=false;log(s,chosen.name+' is suspected; '+me.name+' is no longer suspected.');}}
+ function queueScapegoatArrival(s,p,cards){const creatures=cards.filter(isCreature);if(!creatures.length)return;withCause(s,{kind:'enter',p,card:creatures[0]},()=>{for(const source of s.players[p].field.slice()){if(!source.suspected||!support(source).transferSuspect)continue;const others=creatures.filter(c=>c!==source),event=creatures[0].incomingEvent,ref=fieldOccurrence(source.id,source.entrySerial);if(!others.length)continue;const existing=s.stack.filter(it=>it.ability&&it.controller===p&&it.card.sourceOccurrence===ref).flatMap(it=>(it.card.abilityProfile?.effects||[]).filter(e=>e.t==='transferSuspect'&&e.event===event));if(existing.length){for(const e of existing)for(const c of others)if(!e.cards.some(r=>r.id===c.id&&r.entry===c.entrySerial))e.cards.push({id:c.id,entry:c.entrySerial});continue;}queueRulesTrigger(s,p,source,{text:'When other creatures enter, you may suspect one instead.',effects:[{t:'transferSuspect',event,cards:others.map(c=>({id:c.id,entry:c.entrySerial}))}]});}});}
  function enterGroup(s,p,cards){
   const event=s.arrivalEvent=(s.arrivalEvent||0)+1;
   for(const card of cards)card.incomingEvent=event;
   for(const card of cards)entered(s,p,card,false,null,event,null,true);
   for(const card of cards)if(isOn(s,card))queueEntryComparisons(s,p,card);
+  queueScapegoatArrival(s,p,cards);
  }
  function tributeNow(s,p,me,paid){const n=support(me).tribute;
   if(paid){addCounters(s,me,{'+1/+1':n});log(s,'Tribute is paid: '+me.name+' gets '+n+' +1/+1 counters.');}
@@ -21013,6 +21020,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(c.token)b30Clue(s,p,c);// (bot 30) Case of the Pilfered Proof
   if(c.b33Exiled)for(const {f,h} of hooksOf(s.players[p],'b37ExileEnter'))queueRulesTrigger(s,p,f,h.r);// (bot 37) Fire Lord Zuko
   b33Entered(s,p,c);// (bot 33) Extraordinary Journey
+  if(!rest[4])queueScapegoatArrival(s,p,[c]);
   return r;
  }
  // (bot 12) Quina, Qu Gourmet: one extra 1/1 Frog per token-creation event (an event is the arrival serial the tokens share).
