@@ -915,3 +915,41 @@ for(const response of ['source','target','counter']){
 }
 console.log('Sidisi: sorcery/tap/summoning-sickness gates, explicit target and matching other-creature sacrifice choice, exact MV+1, cost-before-resolution/no refund, real reanimation/entry, source/target/counter responses, token0 and bot pairing passed');
 }
+
+{
+const riku={name:'Riku of Many Paths',type_line:'Legendary Creature — Human Wizard',mana_cost:'{G}{U}{R}',cmc:3,power:'3',toughness:'3',oracle_text:'Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying.'},modal={name:'Modal Choices',type_line:'Instant',mana_cost:'{0}',oracle_text:'Choose one or more —\n• You gain 1 life.\n• Draw a card.\n• Scry 1.'};let seq=0;const setup=(p=0)=>{const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',rulesOnly:true,random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=state.priority=p;const put=(c,z='field',q=p)=>{const f={...E.clone(c),id:'riku-'+(++seq),entrySerial:++seq,owner:q,sick:false,tapped:false,damage:0,boost:0,counters:{}};state.players[q][z].push(f);return f;};const me=put(riku),spell=put(modal,'hand');return {state,put,me,spell,x:state.players[p]};};const resolve=state=>{E.pass(state,state.priority);E.pass(state,state.priority);};const cast=(ctx,modes=[0,1],p=0)=>E.cast(ctx.state,p,ctx.spell.id,null,null,{mode:modes});const nextMain=(state,p)=>{const turn=state.turn;for(let i=0;i<300&&!(state.turn>turn&&state.phase==='main1'&&state.active===p);i++){if(state.phase==='attack')E.attack(state,state.active,[]);else E.pass(state,state.priority);}assert.equal(state.active,p);};
+{
+ const ctx=setup(),{state,me,spell,x}=ctx;assert.notEqual(E.support(me).kind,'manual');cast(ctx);assert.equal(state.pending.mode,'rikuModes');assert.equal(state.pending.n,2);assert.equal(state.stack.length,1,'modes are chosen before trigger goes on stack');assert.throws(()=>E.lookDone(state,0,['0','1','2']),/up to 2/);assert.throws(()=>E.lookDone(state,0,['1','1']),/different/);E.lookDone(state,0,['2','1']);assert.equal(state.stack.length,2,'chosen modes form one ability');assert(state.stack.at(-1).ability);assert.equal(me.counters['+1/+1']||0,0);resolve(state);assert.equal(me.counters['+1/+1'],1);assert(E.has(me,'trample'));const bird=x.field.find(c=>c.name==='Bird token');assert(bird&&bird.token&&E.has(bird,'flying'));assert.equal(E.pw(bird),1);assert.equal(x.life,20,'original modal spell still waits');resolve(state);assert.equal(x.life,21);assert.equal(x.hand.length,1);nextMain(state,1);assert(!E.has(me,'trample'));assert.equal(me.counters['+1/+1'],1,'counter persists through cleanup');
+}
+{
+ const ctx=setup(),{state,me,x}=ctx;cast(ctx,[0]);assert.equal(state.pending.n,1);E.lookDone(state,0,[]);assert.equal(state.stack.length,2);resolve(state);assert.equal(me.counters['+1/+1']||0,0);assert(!x.field.some(c=>c.name==='Bird token'));resolve(state);
+}
+{
+ const ctx=setup(),{state,me,x}=ctx;cast(ctx,[0]);E.lookDone(state,0,['0']);resolve(state);const exiled=x.exile[0];assert(exiled);assert(E.exileCastable(state,exiled,0));assert.throws(()=>E.land(state,0,exiled.id),/legal/,'normal land timing still applies with original spell on stack');resolve(state);nextMain(state,1);assert(E.exileCastable(state,exiled,0));nextMain(state,0);assert(E.exileCastable(state,exiled,0),'permission lasts through your next turn');nextMain(state,1);assert(!E.exileCastable(state,exiled,0));
+}
+for(const response of ['source','reenter','counter']){
+ const ctx=setup(),{state,put,me,x}=ctx;cast(ctx,[0,1,2]);E.lookDone(state,0,['0','1','2']);const answer=put({name:'Riku Response',type_line:'Instant',mana_cost:'{0}',oracle_text:response==='counter'?'Counter target triggered ability.':'Destroy target creature.'},'hand');E.cast(state,0,answer.id,response==='counter'?state.stack.at(-1).card.id:me.id);resolve(state);if(response==='reenter'){const revive=put({name:'Reenter Riku',type_line:'Instant',mana_cost:'{0}',oracle_text:'Return target creature card from your graveyard to the battlefield.'},'hand');E.cast(state,0,revive.id,me.id);resolve(state);}if(response!=='counter')resolve(state);assert.equal(me.counters['+1/+1']||0,0);assert.equal(x.field.filter(c=>c.name==='Bird token').length,response==='counter'?0:1);assert.equal(x.exile.length,response==='counter'?0:1,'independent modes survive source departure, counter stops all modes');
+}
+{
+ const ctx=setup(),{state,put,me,spell,x}=ctx;spell.oracle_text='Choose two. You may choose the same mode more than once.\n• You gain 1 life.\n• Draw a card.';cast(ctx,[0,0]);assert.equal(state.pending.n,2,'counts selected modes including repetition');E.lookDone(state,0,['1','2']);resolve(state);assert.equal(me.counters['+1/+1'],1);assert.equal(x.field.filter(c=>c.name==='Bird token').length,1);resolve(state);assert.equal(x.life,22);
+}
+{
+ const ctx=setup(),{state,put,me,spell,x}=ctx;cast(ctx,[0,1]);E.lookDone(state,0,['1','2']);const copy=put({name:'Copy Riku Trigger',type_line:'Instant',mana_cost:'{0}',oracle_text:'Copy target activated or triggered ability. You may choose new targets for the copy.'},'hand');E.cast(state,0,copy.id,state.stack.at(-1).card.id);resolve(state);assert(!state.pending,'copy retains selected trigger modes');resolve(state);resolve(state);assert.equal(me.counters['+1/+1'],2);assert.equal(x.field.filter(c=>c.name==='Bird token').length,2);
+}
+{
+ const ctx=setup(),{state,put,me,spell,x}=ctx;cast(ctx,[0]);E.lookDone(state,0,['1']);const copy=put({name:'Copy Modal Spell',type_line:'Instant',mana_cost:'{0}',oracle_text:'Copy target instant or sorcery spell. You may choose new targets for the copy.'},'hand');E.cast(state,0,copy.id,spell.id);resolve(state);assert(!state.pending,'copying a modal spell is not casting one');resolve(state);resolve(state);resolve(state);assert.equal(me.counters['+1/+1'],1);
+}
+{
+ const ctx=setup(1),{state,me,x}=ctx;cast(ctx,[0,1],1);assert(!state.pending);assert.equal(state.stack.length,2);resolve(state);assert.equal(me.counters['+1/+1'],1);assert.equal(x.exile.length,1);assert.equal(x.field.filter(c=>c.name==='Bird token').length,0,'bot chooses only allowed number of distinct modes');
+}
+{
+ const ctx=setup(),{state,put,me,x}=ctx;put({name:'Legendary Trigger Doubler',type_line:'Enchantment',oracle_text:'If a triggered ability of a legendary creature you control triggers, that ability triggers an additional time.'});cast(ctx,[0,1]);E.lookDone(state,0,['1']);assert.equal(state.pending?.mode,'rikuModes','each additional trigger chooses modes independently');E.lookDone(state,0,['2']);assert.equal(state.stack.length,3,'trigger doubling creates two abilities, not four');resolve(state);resolve(state);assert.equal(me.counters['+1/+1'],1);assert.equal(x.field.filter(c=>c.name==='Bird token').length,1);
+}
+{
+ const ctx=setup(),{state,spell,x}=ctx;spell.oracle_text='Choose four. You may choose the same mode more than once.\n• You gain 1 life.\n• Draw a card.';cast(ctx,[0,0,0,0]);assert.equal(state.pending.n,3,'there are only three distinct Riku modes');E.lookDone(state,0,['2','1','0']);resolve(state);assert.equal(x.exile.length,1);assert(x.field.some(c=>c.name==='Bird token'));resolve(state);assert.equal(x.life,24);
+}
+{
+ const ctx=setup(),{state,put,me}=ctx;const plain=put({name:'Not Modal',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'hand');E.cast(state,0,plain.id);assert(!state.pending);assert.equal(state.stack.length,1,'ordinary nonmodal spell never triggers Riku');resolve(state);state.active=state.priority=1;const enemy=put(modal,'hand',1);E.cast(state,1,enemy.id,null,null,{mode:[0]});assert(!state.pending);assert.equal(state.stack.length,1,'opponent modal spells never trigger your Riku');resolve(state);assert.equal(me.counters['+1/+1']||0,0);
+}
+console.log('Riku: actual modal-cast counts/repetition, distinct optional modes chosen before one triggered ability, source-independent impulse/Bird, exact-instance growth and trample expiry, copy/counter behavior, normal timing/permission expiry and bot choices passed');
+}

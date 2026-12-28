@@ -442,6 +442,11 @@ function renderLook(add){
   add('Confirm proliferate choices',()=>{const ids=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));});
   return;
  }
+ if(L.mode==='rikuModes'){
+  $('dl-prompt').textContent=L.name+' · '+lookAway.length+' selected';$('dl-feedback').textContent='Choose each mode at most once. You may choose none.';
+  for(const choice of L.choices){const picked=lookAway.includes(choice.id);add((picked?'✓ ':'')+choice.label,()=>{lookAway=picked?lookAway.filter(id=>id!==choice.id):[...lookAway,choice.id];render();});$('dl-controls').lastElementChild.disabled=!picked&&lookAway.length>=L.n;}
+  add('Confirm modes',()=>{const ids=lookAway;lookAway=[];act(()=>Engine.lookDone(state,L.controller,ids));});return;
+ }
  if(L.mode==='chooseColors'){
   $('dl-prompt').textContent=L.name+' · '+(L.n===1?'Choose a color':'Choose one or more colors');
   $('dl-feedback').textContent='';

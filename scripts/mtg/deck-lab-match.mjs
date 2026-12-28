@@ -7644,6 +7644,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/\b(?:manifest (?:dread|the top card)|cloak (?:the top card|a card from your hand|(?:one|two|three|\d+) of them))\b/i.test(text))extra.faceDownEffects=true;
   const modalLines=new Set();
   for(const [i,line] of all.entries()){
+   if(/^Whenever you cast a modal spell, choose up to (?:X|999999), where (?:X|999999) is the number of times you chose a mode for that spell —$/.test(line)&&all[i+1]==='• Exile the top card of your library. Until the end of your next turn, you may play it.'&&all[i+2]==='• Put a +1/+1 counter on CARDNAME. It gains trample until end of turn.'&&all[i+3]==='• Create a 1/1 blue Bird creature token with flying.'){extra.rikuModal=true;for(let j=i;j<=i+3;j++)modalLines.add(j);continue;}
    // UNUSED MODES (2026-12-24): "choose one that hasn't been chosen[ this turn] —" (Lita, The Vision, Breeches, Zuko ...); "and you lose N life" pays with the mode.
    const um=/^(.+), choose one that hasn['’]t been chosen( this turn)?( and you lose (\d+) life)? ?(?:[—-]|\.)$/.exec(line);
    // Captain James T. Kirk (2026-12-24): "choose one. If you have no cards in hand, choose one or more instead."
@@ -15043,6 +15044,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    queueRulesTrigger(s,p,f,{text:rule.text,effects:fill(rule.effects)});
   }
   if(original&&['Assassin','Mercenary','Pirate','Rogue','Warlock'].some(t=>subtype(c,t)))for(const f of x.field)if(support(f).copyOutlawSpells)queueRulesTrigger(s,p,f,{text:'Copy the outlaw spell.',effects:[{t:'copySpell',spell:clone(original)}]});
+  if(original&&prof.modes&&original.mode!==undefined)for(const f of x.field)if(support(f).rikuModal)queueRulesTrigger(s,p,f,{text:'Whenever you cast a modal spell, choose up to '+modeList(original.mode).length+' modes.',effects:[],multiModeMax:Math.min(3,modeList(original.mode).length),modes:[{text:'Exile the top card; play it until end of your next turn.',effects:[{t:'borrowTop',n:1,scope:'your',duration:'nextEnd',spellOnly:false}]},{text:'Put a +1/+1 counter on Riku; it gains trample this turn.',effects:[{t:'rikuGrowth'}]},{text:'Create a 1/1 blue Bird with flying.',effects:[{t:'tokens',n:1,p:1,q:1,name:'Bird',color:'blue',kw:['flying']}]}]});
   if(original&&castMatches('creature',c,kicked))for(const {f,h} of hooksOf(x,'powerMatchedCreatureCopy'))if(stackManaValue(original)===pw(f))queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'copySpell',spell:clone(original),liveOrLastKnown:true,nonlegendary:true,keepTargets:true},{t:'counters',self:true,entry:f.entrySerial,n:1}]});
   if(original)for(const {f,h} of hooksOf(x,'b17CastPayCopy'))if(castMatches(h.kind,c,kicked))// (bot 17) Mendicant Core
    queueRulesTrigger(s,p,f,{text:'You may pay '+h.cost+' to copy the spell.',effects:[{t:'payOffer',cost:h.cost,life:0,reward:{effects:[{t:'copySpell',spell:clone(original)}]}}]});
@@ -15891,6 +15893,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const item=s.stack.at(-1);if(item?.card.id!==L.card)throw Error('That permanent is no longer resolving.');
    item.entryDecisions.push(L.mode==='devour'?away:away[0]);s.pending=null;resolve(s);return;
   }
+  if(L.mode==='rikuModes'){if(away.length>L.n||new Set(away).size!==away.length)throw Error('Choose up to '+L.n+' different modes.');s.pending=null;const chosen=new Set(away);queueRulesTriggerOnce(s,p,L.source,{text:L.rule.text,target:null,effects:L.rule.modes.filter((_,i)=>chosen.has(String(i))).flatMap(m=>m.effects)});flushTriggers(s);check(s);return;}
   if(L.mode==='effectChoice'){
    if(away.length!==1)throw Error('Choose one option.');
    s.pending=null;
@@ -18733,6 +18736,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending=L;return;
    }
    // (bot 16) Twists and Turns: scry 1 first, then the creature explores.
+   if(e.t==='rikuGrowth'){const me=onField(s,source.id),ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(me&&fieldOccurrence(me.id,me.entrySerial)===ref){putCounters(me,{'+1/+1':1});(me.tempKw||=[]).push('trample');}continue;}
    if(e.t==='lazavCrime'){const me=onField(s,source.id),ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(me&&fieldOccurrence(me.id,me.entrySerial)===ref)putCounters(me,{'+1/+1':1});const cards=s.players.flatMap(x=>x.graveyard);if(!cards.length)continue;const L={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Exile a graveyard card?',ids:[...cards.map(c=>c.id),'decline'],choices:[...cards.map(c=>({id:c.id,label:'Exile '+c.name})),{id:'decline',label:'Do not exile a card'}],choice:{t:'lazavExile'},source:{id:source.id,name:source.name,entrySerial:source.entrySerial,sourceOccurrence:ref},rest:list.slice(i+1),target:allTargets};if(s.mode==='bot'&&p===1){const best=cards.slice().sort((a,b)=>(isCreature(b)&&support(b).kind!=='manual'?100+pw(b)+tg(b):Number(b.cmc||0))-(isCreature(a)&&support(a).kind!=='manual'?100+pw(a)+tg(a):Number(a.cmc||0)))[0];finishLazavCrime(s,p,L,best.id);}else s.pending=L;return;}
    if(e.t==='echoExploreCopy'){
     const id=source.source||source.id,me=onField(s,id),occurrence=source.sourceOccurrence||fieldOccurrence(id,source.entrySerial),same=me&&fieldOccurrence(me.id,me.entrySerial)===occurrence;
@@ -21425,6 +21429,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    r={...r,effects:r.effects.map(e=>e.t==='exileUntil'?{...e,entry:src.entrySerial}:e)};
   if(s.pending&&!(s.mode==='bot'&&p===1)){s.trigQueue=[...(s.trigQueue||[]),{p,src:{id:src.id,entrySerial:src.entrySerial,name:src.name,oracle_text:src.oracle_text,image_uris:src.image_uris,sourceType:sourceTypes(src),colors:colorsOf(src)},r}];return;}
   if(r.modes){
+   if(r.multiModeMax!=null){const n=Math.min(r.modes.length,r.multiModeMax);if(s.mode==='bot'&&p===1||n===0){queueRulesTriggerOnce(s,p,src,{text:r.text,target:null,effects:r.modes.slice(0,n).flatMap(m=>m.effects)});return;}s.pending={kind:'look',mode:'rikuModes',controller:p,name:src.name+' · Choose up to '+n+' modes',n,optional:true,ids:r.modes.map((_,i)=>String(i)),choices:r.modes.map((m,i)=>({id:String(i),label:m.text})),source:{id:src.id,name:src.name,entrySerial:src.entrySerial,sourceType:sourceTypes(src),colors:colorsOf(src)},rule:r};return;}
    // UNUSED MODES (2026-12-24): skip modes this object (or this turn) already chose.
    const usedKey=r.unused&&r.text,live=usedKey&&(onField(s,src.id)||src),
     used=usedKey?((m=>m&&(r.unused==='turn'?m.turn===s.turn:m.entry===live.entrySerial)?m.list:[])(live.modesUsed?.[usedKey])):[];
