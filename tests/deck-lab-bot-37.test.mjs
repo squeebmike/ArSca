@@ -1220,4 +1220,15 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,big.id);run(s);E.check(s);run(s);
  assert.equal(x.field.find(k=>k.id===z.id)?.face,1);
 }
+// Vanille + Fang meld into Ragnarok; Ragnarok's death trigger destroys and returns.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const va=cards.find(c=>c.name==="Vanille, Cheerful l'Cie"),fa=cards.find(c=>c.name==="Fang, Fearless l'Cie");
+ const s=table();const x=s.players[0];const v=put(s,0,va);const f=put(s,0,fa);for(const t of ['Swamp','Forest','Swamp','Forest','Swamp'])put(s,0,land(t,t));
+ const og=put(s,1,creature('Ogre','{3}',3,3));const imp=put(s,0,creature('Imp','{1}',1,1),'graveyard');
+ E.check(s);for(let i=0;i<40&&!(s.phase==='main1'&&s.active===0&&s.turn>1);i++){if(s.phase==='attack'){E.attack(s,s.active,[]);continue;}if(s.phase==='block'){E.block(s,s.priority,{});continue;}if(s.pending){E.lookDone(s,s.pending.controller,[]);continue;}E.pass(s,s.priority);}
+ run(s);const rg=x.field.find(k=>k.name==='Ragnarok, Divine Deliverance');assert(rg,'melded');assert(x.exile.includes(f));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,rg.id);run(s);
+ assert(!s.players[1].field.includes(og));assert(x.field.includes(imp));
+}
 console.log('deck lab bot 37 ok');

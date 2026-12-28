@@ -7088,6 +7088,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Cumulative upkeep'&&p.cumulativeUpkeep||k==='Echo'&&p.echo||k==='Soulshift'&&p.soulshift!=null||k==='Fading'&&p.fading!=null||k==='Vanishing'&&p.vanishing!=null||
     k==='Cascade'&&p.cascade||k==='Rebound'&&p.rebound||k==='Discover'||
     k==='Suspend'&&p.suspend||
+    k==='Meld'&&JSON.stringify(p).includes('b37Meld')||// (bot 37) Vanille
     k==='Madness'&&p.madness||k==='Populate'&&JSON.stringify(p).includes('"t":"populate"')||k==='Clash'&&(!!p.clashHook||JSON.stringify(p).includes('"t":"clash"'))||k==='Demonstrate'&&p.demonstrate&&p.kind==='spell'||k==='Artifact landcycling'&&p.landcycling==='Artifact'||k==='Transfigure'&&(p.abilities||[]).some(a=>/^Transfigure /.test(a.text||''))||k==='Incubate'&&JSON.stringify(p).includes('"t":"incubate"')||k==='The Ring Tempts You'&&(!!p.ringHook||JSON.stringify(p).includes('"t":"ringTempt"'))||k==='Multikicker'&&p.multikicker||k==='Haunt'&&p.hauntKw&&p.haunt||k==='Bloodthirst'&&p.bloodthirstX||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
     k==='Retrace'&&p.retrace||(k==='Jump-start'||k==='Jump')&&p.jumpstart||k==='Escape'&&p.escape||
     k==='Foretell'&&p.foretell||k==='Fabricate'&&p.fabricate!=null||k==='Boast'&&p.abilities?.some(a=>a.boast)||
@@ -7290,7 +7291,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(B.kind==='manual')return {...manual('Rules text not automated yet',B.line||B.reason),__faces:true};
    if(B.aftermath)return {...A,__faces:true,aftermath:{name:c.card_faces[1].name,cost:c.card_faces[1].mana_cost||''}};
    return {...A,__faces:true,fuse,modal:{name:c.card_faces[1].name,cost:c.card_faces[1].mana_cost||'',kind:B.kind}};}
-  if(c.card_faces?.length||(c.layout&&!['normal','saga','prototype'].includes(c.layout)))return manual('Multi-face or special layout not automated yet');
+  if(c.card_faces?.length||(c.layout&&!['normal','saga','prototype','meld'].includes(c.layout)))return manual('Multi-face or special layout not automated yet');// meld: (bot 37) Fang, Vanille, Ragnarok
   const type=String(c.type_line||''),name=String(c.name||'');
   const short=/^[^,]{3,}, /.test(name)?name.split(',')[0]:/^[A-Z][a-z]{3,} (?:of|the) /.test(name)&&!String(c.oracle_text||'').includes(name)?name.split(' ')[0]:null;
   let printed=String(c.oracle_text||'').replace(/\([^)]*\)/g,'');
@@ -7533,6 +7534,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/^\{(\d+)\}: CARDNAME becomes a copy of target creature card exiled with it, except it['’]s 0\/0 and has this ability\.[ \t]*$/m,'{$1}: b37 Mimeoplasm copy.');
   // (bot 37) Hawkeye, Master Marksman. Approximation: pays {1} as often as it can (up to three) and picks Explosive, Net, then Boomerang.
   text=text.replace(/^Trick Arrows — Whenever CARDNAME becomes tapped, you may pay \{1\} up to three times\. When you do, choose up to that many —\n• Net — Target creature can['’]t block this turn\.\n• Explosive — CARDNAME deals 2 damage to target player\.\n• Boomerang — Discard a card, then draw a card\.[ \t]*$/m,'Whenever CARDNAME becomes tapped, b37 Hawkeye.');
+  // (bot 37) Vanille and Ragnarok (meld).
+  text=text.replace(/^At the beginning of your first main phase, if you both own and control CARDNAME and a creature named Fang, Fearless l['’]Cie, you may pay \{3\}\{B\}\{G\}\. If you do, exile them, then meld them into Ragnarok, Divine Deliverance\.[ \t]*$/m,'At the beginning of your first main phase, b37 Vanille melds.')
+   .replace(/^When CARDNAME dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield\.[ \t]*$/m,'When CARDNAME dies, b37 Ragnarok.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11456,6 +11460,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^you may pay \{X\}\. When you do, put any number of target creature cards with total mana value X or less from that player['’]s graveyard onto the battlefield under your control\.$/i.test(text))return {target:null,effects:[{t:'b37Sozin'}]};
   // Zenos yae Galvus. Approximation: the biggest opposing creature is chosen.
   if(/^choose a creature an opponent controls\. Until end of turn, creatures other than CARDNAME and the chosen creature get -2\/-2\.$/i.test(text))return {target:null,effects:[{t:'b37Zenos'}]};
+  if(/^b37 Vanille melds\.$/.test(text))return {target:null,effects:[{t:'b37Meld'}]};
+  // Ragnarok. Approximation: the best opposing permanent and the best nonlegendary permanent card are chosen.
+  if(/^b37 Ragnarok\.$/.test(text))return {target:null,effects:[{t:'b37Ragnarok'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11890,6 +11897,15 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
   if(e.t==='b37Zenos'){const me=onField(s,source.id);const opp=s.players.flatMap((y,i)=>i===p?[]:y.field.filter(isCreature));const ch=opp.sort((a,b)=>base(b.toughness)-base(a.toughness))[0];
    if(me&&ch){me.b37ZenosWatch=ch.id;log(s,me.name+' chooses '+ch.name+'.');}
    for(const c of s.players.flatMap(y=>y.field).filter(c=>isCreature(c)&&c!==me&&c!==ch))apply(s,p,source,[{t:'pump',p:-2,q:-2,kw:[]}],c.id);return false;}
+  if(e.t==='b37Meld'){const x=s.players[p],me=onField(s,source.id),fang=x.field.find(c=>c.name==="Fang, Fearless l'Cie"&&!c.token&&(c.owner??p)===p);
+   if(!me||me.token||(me.owner??p)!==p||!fang||!payment(x,'{3}{B}{G}'))return false;spend(s,x,payment(x,'{3}{B}{G}'),'{3}{B}{G}');
+   leaveField(s,fang,'exile');fang.b37MeldedInto=me.id;leaveField(s,me,'exile');const i=x.exile.indexOf(me);if(i>=0)x.exile.splice(i,1);
+   Object.assign(me,{name:'Ragnarok, Divine Deliverance',type_line:'Legendary Creature — Beast Avatar',mana_cost:'',cmc:7,power:'7',toughness:'6',colors:['B','G'],layout:'meld',
+    oracle_text:'Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.',tapped:false,sick:true,damage:0,boost:0,counters:{}});
+   delete me.image_uris;x.field.push(me);log(s,'Vanille and Fang meld into Ragnarok, Divine Deliverance.');entered(s,p,me);return false;}
+  if(e.t==='b37Ragnarok'){const x=s.players[p];const opp=s.players.flatMap((y,i)=>i===p?[]:y.field);const t=opp.length?opp.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a):null;
+   if(t){log(s,t.name+' is destroyed.');destroyPermanent(s,t);}
+   const g=x.graveyard.filter(c=>c.id!==source.id&&b37MuldTypes(c).length&&!/\bLegendary\b/.test(c.type_line||'')).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))[0];if(g)reanimateCard(s,p,{x,c:g},{});return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
