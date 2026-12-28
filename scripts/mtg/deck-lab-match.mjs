@@ -10493,6 +10493,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(!card){if(L.entry!==f.entrySerial)delete f.b22Forged;continue;}
    bot22Borrow(f,card);
   }
+  for(const f of x.field)if((support(f).hooks||[]).some(h=>h.on==='b37Thranduil'))for(const card of x.graveyard.filter(c=>subtype(c,'Elf')))bot22Borrow(f,card);// (bot 37) Thranduil
   for(const f of x.field){if(!(support(f).hooks||[]).some(h=>h.on==='b22Cauldron'))continue;
    const cards=all.filter(c=>c.exiledWithSource&&c.exiledWithSource.id===f.id&&c.exiledWithSource.entry===f.entrySerial&&/\bCreature\b/.test(String(c.card_faces?.[0]?.type_line||c.type_line||'')));
    if(cards.length)for(const c of x.field)if(isCreature(c)&&c.counters?.['+1/+1']>0)for(const card of cards)bot22Borrow(c,card);
@@ -11374,6 +11375,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Vaan, Street Thief. Approximation: the card may be cast this turn (with mana); the Treasure comes when it isn't a spell.
   if(/^[Ee]xile the top card of that player['’]s library\. You may cast it\. If you don['’]t, create a Treasure token\.$/.test(text))
    return {target:null,effects:[{t:'b37Vaan'}]};
+  // Niko, Light of Hope: Shard tokens, and Shards copying an exiled creature until the end step.
+  {const sm=/^[Cc]reate (two|a) Shard tokens?\.$/.exec(text);if(sm)return {target:null,effects:[{t:'b37Shard',n:sm[1]==='two'?2:1}]};}
+  if(/^[Ee]xile target nonlegendary creature you control\. Shards you control become copies of it until the next end step\. Return it to the battlefield under its owner['’]s control at the beginning of the next end step\.$/.test(text))
+   return {target:permanentTarget('nonlegendary creature you control'),effects:[{t:'b37NikoCopy'},{t:'blink',delayed:true,tapped:false,combat:false,counters:0}]};
+  if(/^[Cc]hoose a creature card exiled with CARDNAME\.$/.test(text))return {target:null,effects:[{t:'b37KohChoose'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11390,6 +11396,13 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  if(/^Artifact cards and red creature cards in your hand have warp \{2\}\{R\}\.$/.test(line))return hook({on:'b37Tannuk'});
+  if(/^CARDNAME has all activated abilities of all Elf cards in your graveyard\.$/.test(line))return hook({on:'b37Thranduil'});
+  // Koh, the Face Stealer. Approximation: Koh borrows only the activated abilities of the chosen card.
+  if(/^Whenever another nontoken creature dies, you may exile it\.$/.test(line))return hook({on:'filteredDeparture',b37Bind:true,leave:false,noDie:false,batch:false,counter:false,spec:{other:true,parts:[{qualifier:'nontoken',type:'creature'}]},r:{text:line,target:null,effects:[{t:'b37KohExile'}]}});
+  if(/^CARDNAME has all activated and triggered abilities of the last chosen card\.$/.test(line))return hook({on:'b22Forge'});
+  // Fractured Realm: every triggered ability of your permanents triggers twice.
+  if(/^If a triggered ability of a permanent you control triggers, that ability triggers an additional time\.$/.test(line)){out.trigDouble={src:'b37AnyPerm'};return true;}
   // Vaan, Street Thief: "Scouts, Pirates, and/or Rogues".
   if(m=/^Whenever one or more Scouts, Pirates, and\/or Rogues you control deal combat damage to a player, (.+)$/.exec(line)){const r=effects(m[1]);
    if(r)return hook({on:'groupHit',spec:{owner:'own',parts:['Scout','Pirate','Rogue'].map(t=>({type:'creature',subtype:t}))},r:{...r,text:line}});}
@@ -11656,6 +11669,14 @@ function b37PermLine(line,hook,out){let m;
    if(isLand(c))return apply(s,p,source,[{t:'artifactTokens',kind:'Treasure',n:1},...rest],target),true;
    grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,anyMana:true},source);return false;}
   if(e.t==='b37VaanGrow'){for(const c of s.players[p].field)if(isCreature(c)&&['Scout','Pirate','Rogue'].some(t=>subtype(c,t)))addCounters(s,c,{'+1/+1':1});return false;}
+  if(e.t==='b37Shard'){const x=s.players[p],toks=Array.from({length:e.n||1},()=>({id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,token:true,name:'Shard',type_line:'Token Enchantment — Shard',mana_cost:'',oracle_text:'{2}, Sacrifice CARDNAME: Scry 1, then draw a card.',tapped:false,sick:false,damage:0,boost:0,counters:{}}));
+   x.field.push(...toks);enterGroup(s,p,toks);log(s,(p?who(s,p)+' creates ':'You create ')+toks.length+' Shard token'+(toks.length>1?'s':'')+'.');return false;}
+  if(e.t==='b37NikoCopy'){const t=onField(s,[].concat(target||allTargets||[])[0]);if(t)for(const sh of s.players[p].field.filter(c=>c.token&&/\bShard\b/.test(c.type_line||'')&&c!==t))becomeCopyOf(s,sh,t,true);check(s);return false;}
+  if(e.t==='b37KohExile'){const me=onField(s,source.id);for(const y of s.players){const c=y.graveyard.find(k=>k.id===e.cardId);if(!c)continue;
+    removeFromGraveyard(s,y,[c]);y.exile.push(c);if(me)c.b37KohBy={id:me.id,entry:me.entrySerial};log(s,c.name+' is exiled with '+source.name+'.');}return false;}
+  if(e.t==='b37KohChoose'){const me=onField(s,source.id);if(!me)return false;const pool=s.players.flatMap(y=>y.exile).filter(c=>c.b37KohBy?.id===me.id&&c.b37KohBy.entry===me.entrySerial&&/\bCreature\b/.test(String(c.type_line||'')));
+   const pick=pool.sort((a,b)=>(printedSupport(b).abilities||[]).length-(printedSupport(a).abilities||[]).length||(Number(b.cmc)||0)-(Number(a.cmc)||0))[0];
+   if(pick){me.b22Forged={id:pick.id,entry:me.entrySerial};log(s,source.name+' chooses '+pick.name+'.');}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -11698,7 +11719,7 @@ function b37PermLine(line,hook,out){let m;
    const abilities=form?.food?[{cost:'{2}',tap:true,sac:true,text:'{2}, {T}, Sacrifice this artifact: You gain 3 life.',effects:[{t:'gain',n:3}]}]:[];
    return {kind:base.kind,as:base.as,kw:[],mana:[],lords:[],hooks:[],abilities,effects:[],etb:[],bonus:{p:0,q:0,kw:[]},lostAll:true};
   }
-  const p=printedSupport(c),grants=[...(c.backupGrants||[]),...(c.attachmentGrants||[])];
+  const p0=printedSupport(c),p=c.b37Warp&&!p0.warp?{...p0,warp:c.b37Warp}:p0,grants=[...(c.backupGrants||[]),...(c.attachmentGrants||[])];// (bot 37) Tannuk: granted warp
   if(c.selfGrants?.length||c.turnGrants?.length){
    // Down in the Valley: "This Saga gains "<ability>"" (2026-12-23).
    const extra=[...(c.selfGrants||[]),...(c.turnGrants||[])].map(text=>{let g=SELF_GRANT_CACHE.get(text);if(!g){g=printedSupport({name:c.name,type_line:'Enchantment',mana_cost:'',oracle_text:text});SELF_GRANT_CACHE.set(text,g);}return g;});
@@ -12514,7 +12535,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const {p,f,h} of departureWatch)if((h.leave||zone==='graveyard'||h.orExile&&zone==='exile')&&(!h.selfOnly||f===c&&selfDeparturePower>=h.minPower)/* (bot 9) Syr Vondam */&&!(h.noDie&&zone==='graveyard'&&wasCre)&&
     !(h.batch&&s.stack.some(it=>it.ability&&it.card?.source===f.id&&it.card.oracle_text===h.r.text.replace(/CARDNAME/g,f.name)))){
    const counters=Object.values(lastCounters).reduce((sum,n)=>sum+n,0);
-   let r=withDepartingCounters(h.counter?bindEvent(h.r,c,counters,null):h.r,lastCounters);
+   let r=withDepartingCounters(h.counter?bindEvent(h.r,c,counters,null):h.b37Bind?{...h.r,effects:h.r.effects.map(e=>({...e,cardId:c.id}))}:h.r,lastCounters);
    // (bot 2) Vincent Valentine: "that creature's power" is its last power on the battlefield.
    if(!h.counter&&r.effects.some(e=>e.countSpec?.measure==='subject-power')){const lp=Math.max(0,s.lastFieldStats?.[fieldOccurrence(c.id,c.entrySerial)]?.power??0);
     r={...r,effects:r.effects.map(e=>e.countSpec?.measure==='subject-power'?{...e,countSpec:{measure:'event',value:lp}}:e)};}
@@ -13187,6 +13208,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // (lane mana) Activation locks also stop mana abilities.
   {const locks=s.players.some(y=>!y.eliminated&&y.field.some(f=>support(f).noActivate));for(const x of s.players)for(const c of x.field){const l=locks&&activationLocked(s,s.players.indexOf(x),c);if(l)c.manaLocked=true;else if(c.manaLocked)delete c.manaLocked;}}
   for(const x of s.players){const alt=hooksOf(x,'landsGrantAlt')[0]?.h.alt;for(const l of x.field)if(alt&&isLand(l))l.grantAlt=alt;else if(l.grantAlt)delete l.grantAlt;}
+  for(const x of s.players){const tw=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Tannuk'));for(const c of x.hand){const ok=tw&&(/\bArtifact\b/.test(String(c.type_line||'').split(' // ')[0])||isCreature(c)&&cardColors(c).includes('R'));if(ok)c.b37Warp='{2}{R}';else delete c.b37Warp;}}// (bot 37) Tannuk
   for(const x of s.players)for(const c of x.field)if(c.b37HandBase!=null){if(c.b37HandBase===s.turn)c.b37HandPow=x.hand.length;else{delete c.b37HandBase;delete c.b37HandPow;}}// (bot 37) Ms. Marvel
   for(const x of s.players){const q=hooksOf(x,'b37NoTreasureSac').length>0;for(const c of x.field)if(q&&c.token&&subtype(c,'Treasure'))c.b37NoSac=true;else delete c.b37NoSac;}// (bot 37) Quark
   for(const x of s.players){const nf=hooksOf(x,'b37NoFly').length>0;for(const c of x.field)if(nf&&isCreature(c))c.b37NoFlyBlock=true;else delete c.b37NoFlyBlock;}// (bot 37) Storm, Windrider
@@ -21408,6 +21430,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     n+=gear.length&&(me===f||gear.includes(me))?1:0;
    }
    else if(d.src==='typedCreature')n+=isCreature(me)&&(!d.other||me!==f)&&subtype(me,d.type)&&(!d.cond||meetsCondition(s,p,f,d.cond))?1:0;
+   else if(d.src==='b37AnyPerm')n+=1;// (bot 37) Fractured Realm
    else if(d.src==='smallCreature')n+=isCreature(me)&&pw(me)<=d.n?1:0;
    else if(d.src==='equipped')n+=f.attachedTo===me.id&&isCreature(me)?1:0;
    else if(d.src==='b13EquippedDies')n+=cause?.kind==='dies'&&f.attachedTo===me.id&&isCreature(me)?1:0;// (bot 13) The Masamune

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {deckLabEngineSource} from '../scripts/mtg/deck-lab-match.mjs';
 // Deck Lab bot 37 (2026-12-27 "finish standard cards"): the last Standard cards, one rule at a time.
@@ -811,5 +812,38 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const s3=table();put(s3,0,vc);const w=s3.players[0];const top=w.library.slice(0,2).map(c=>c.id);
  const zap=put(s3,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'hand');E.cast(s3,0,zap.id,'player1');run(s3);
  assert(top.every(id=>w.exile.some(c=>c.id===id)));
+}
+// Fractured Realm, Niko, Koh.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const room=cards.find(c=>c.name==='Mirror Room // Fractured Realm');assert.notEqual(E.support(room).kind,'manual');
+ const s=table();const x=s.players[0];put(s,0,room,'field',{roomDoors:2});const l0=x.life;
+ const gl=put(s,0,creature('Gainer','{0}',1,1,'When Gainer enters, you gain 1 life.'),'hand');E.cast(s,0,gl.id);run(s);
+ assert.equal(x.life,l0+2,'trigger doubled');
+ const nk=creature('Niko, Light of Hope','{0}',3,4,'When Niko enters, create two Shard tokens. (They\'re enchantments with "{2}, Sacrifice this token: Scry 1, then draw a card.")\n{2}, {T}: Exile target nonlegendary creature you control. Shards you control become copies of it until the next end step. Return it to the battlefield under its owner\'s control at the beginning of the next end step.','Legendary Creature — Human Wizard');
+ allAuto(nk);
+ const s2=table();const w=s2.players[0];for(let i=0;i<2;i++)put(s2,0,forest);const n=put(s2,0,nk,'hand');E.cast(s2,0,n.id);run(s2);
+ assert.equal(w.field.filter(c=>c.name==='Shard').length,2);const ox=put(s2,0,creature('Ox','{3}',3,3));n.sick=false;
+ E.activate(s2,0,n.id,ab(n,/Exile target/),ox.id);run(s2);
+ assert.equal(w.field.filter(c=>c.name==='Ox').length,2,'shards copy ox');assert(w.exile.some(c=>c.id===ox.id));
+ const kh=creature('Koh, the Face Stealer','{0}',6,6,'When Koh enters, exile up to one other target creature.\nWhenever another nontoken creature dies, you may exile it.\nPay 1 life: Choose a creature card exiled with Koh.\nKoh has all activated and triggered abilities of the last chosen card.','Legendary Creature — Shapeshifter Spirit');
+ allAuto(kh);
+ const s3=table();const z=s3.players[0];const k=put(s3,0,kh);const pinger=put(s3,1,creature('Pinger','{1}',1,1,'{T}: Pinger deals 1 damage to any target.'));
+ const kill=put(s3,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s3,0,kill.id,pinger.id);run(s3);
+ assert(s3.players[1].exile.some(c=>c.id===pinger.id),'koh exiles');
+ E.activate(s3,0,k.id,ab(k,/^Pay 1 life/));run(s3);E.check(s3);
+ assert(E.support(k).abilities.some(a=>/deals 1 damage/.test(a.text))||(k.walkerGrants||[]).length,'koh borrows');
+}
+// Tannuk (granted warp), Thranduil (Elf abilities from the graveyard).
+{
+ const tn=creature('Tannuk, Steadfast Second','{0}',3,5,'Other creatures you control have haste.\nArtifact cards and red creature cards in your hand have warp {2}{R}. (You may cast a card from your hand for its warp cost. Exile that permanent at the beginning of the next end step, then you may cast it from exile on a later turn.)','Legendary Creature — Kavu Pilot');
+ allAuto(tn);
+ const s=table();const x=s.players[0];put(s,0,tn);for(let i=0;i<3;i++)put(s,0,mountain);
+ const big=put(s,0,creature('Brute','{5}{R}{R}',7,7,'','Creature — Giant'),'hand');E.check(s);
+ E.cast(s,0,big.id,null,null,{warp:true});run(s);assert(x.field.some(c=>c.id===big.id),'warped in for 3');
+ const th=creature('Thranduil, the Elvenking','{0}',5,6,'Thranduil has all activated abilities of all Elf cards in your graveyard.\nWhenever another legendary Elf you control enters, draw two cards, then discard a card.','Legendary Creature — Elf Noble');
+ allAuto(th);
+ const s2=table();const t2=put(s2,0,th);put(s2,0,creature('Elf Healer','{1}',1,1,'{T}: You gain 2 life.'),'graveyard');E.check(s2);
+ assert(E.support(t2).abilities.some(a=>/gain 2 life/.test(a.text)),'thranduil borrows');
 }
 console.log('deck lab bot 37 ok');
