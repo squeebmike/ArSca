@@ -1308,4 +1308,21 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.activate(s,0,z.id,idx);run(s);for(let i=0;i<10&&s.pending?.mode==='castOffer';i++){E.cast(s,0,s.pending.card,'player1',null,{offer:true});run(s);}
  assert.equal(x.graveyard.filter(c=>/^Hex/.test(c.name)).length,0);assert(o.life<=l-6,'three copies hit: '+(l-o.life));
 }
+// Esper Terra: token copy of a nonlegendary enchantment with haste, gone at end step.
+{
+ const s=table();const x=s.players[0];const en=put(s,0,{name:'Glow',type_line:'Enchantment',mana_cost:'{2}',cmc:2,oracle_text:'Creatures you control get +1/+0.'});
+ const sp=put(s,0,{name:'T1',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:"Create a token that's a copy of target nonlegendary enchantment you control. It gains haste. If it's a Saga, put up to three lore counters on it. Sacrifice it at the beginning of your next end step."},'hand');
+ E.cast(s,0,sp.id);run(s);const tk=x.field.find(k=>k.token&&k.name==='Glow');assert(tk);assert.equal(tk.endDeparture,'graveyard');
+}
+// Avatar Aang: draws on each bend, transforms after all four; Master of Elements discounts WUBRG.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const ac=cards.find(c=>c.name==='Avatar Aang // Aang, Master of Elements');
+ const s=table();const x=s.players[0];const a=put(s,0,ac);E.check(s);const f=put(s,0,land('Forest','Forest'));const h=x.hand.length;
+ const sp=put(s,0,{name:'Bend',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Earthbend 1.'},'hand');E.cast(s,0,sp.id,f.id);run(s);
+ assert.equal(x.hand.length,h+1);assert.equal(a.face||0,0);
+ x.b37Bends={turn:s.turn,kinds:['water','fire','air']};const sp2=put(s,0,{name:'Bend2',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Earthbend 1.'},'hand');E.cast(s,0,sp2.id,f.id);run(s);
+ assert.equal(a.face,1);
+ const big=put(s,0,creature('Big','{3}{G}{G}',5,5),'hand');assert.equal(E.costFor(s,0,big),'{G}');
+}
 console.log('deck lab bot 37 ok');

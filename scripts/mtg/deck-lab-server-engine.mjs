@@ -7539,6 +7539,10 @@ export function createDeckLabServerEngine(){
    .replace(/^When CARDNAME dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield\.[ \t]*$/m,'When CARDNAME dies, b37 Ragnarok.');
   // (bot 37) Aang, at the Crossroads: delayed transform.
   text=text.replace(/^When another creature you control leaves the battlefield, transform CARDNAME at the beginning of the next upkeep\.[ \t]*$/m,'Whenever another creature you control leaves the battlefield, b37 Aang marks.');
+  // (bot 37) Esper Terra IV.
+  text=text.replace(/^IV — Add \{W\}\{W\}, \{U\}\{U\}, \{B\}\{B\}, \{R\}\{R\}, and \{G\}\{G\}\. Exile CARDNAME, then return it to the battlefield(?: \(front face up\))? ?\.[ \t]*$/m,'IV — Add {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}. Exile CARDNAME, then return it to the battlefield.');
+  // (bot 37) Aang, Master of Elements: always transforms back.
+  text=text.replace(/^At the beginning of each upkeep, you may transform CARDNAME\. If you do, you gain 4 life, draw four cards, put four \+1\/\+1 counters on (?:him|CARDNAME), and he deals 4 damage to each opponent\.[ \t]*$/m,'At the beginning of each upkeep, b37 Aang returns.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11487,6 +11491,9 @@ export function createDeckLabServerEngine(){
   if(/^shuffle your library, then exile cards from the top of your library until you exile a nonland card\. That nonland card gains "Exile a card from your hand: Create a copy of this card\. You may cast the copy\. Activate only during your turn and only if this card is exiled\."$/i.test(text))return {target:null,effects:[{t:'b37Q'}]};
   // Turtles Forever. Approximation: no outside-the-game zone; the opponent picks the two cheapest.
   if(/^Search your library and\/or outside the game for exactly four legendary creature cards you own with different names, then reveal those cards\. An opponent chooses two of them\. Put the chosen cards into your hand and shuffle the rest into your library\.$/.test(text))return {target:null,effects:[{t:'b37Turtles'}]};
+  // Esper Terra I–III. Approximation: the biggest nonlegendary enchantment is copied; no extra lore counters are added (a legal "up to three").
+  if(/^Create a token that['’]s a copy of target nonlegendary enchantment you control\. It gains haste\. If it['’]s a Saga, put up to three lore counters on it\. Sacrifice it at the beginning of your next end step\.$/.test(text))return {target:null,effects:[{t:'b37Terra'}]};
+  if(/^b37 Aang returns\.$/.test(text))return {target:null,effects:[{t:'b37AangBack'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11503,6 +11510,8 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  if(/^Spells you cast cost \{W\}\{U\}\{B\}\{R\}\{G\} less to cast\.$/.test(line))return hook({on:'b37Wubrg'});// (bot 37) Aang, Master of Elements
+  if(/^Whenever you waterbend, earthbend, firebend, or airbend, draw a card\. Then if you['’]ve done all four this turn, transform CARDNAME\.$/.test(line))return hook({on:'b37AvatarAang'});// (bot 37) Avatar Aang
   // The Holodeck. Approximation: there is no outside-the-game zone, so only the graveyard is used.
   if(/^Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard\.$/.test(line))return hook({on:'b37Holodeck'});
   // Scotty, Miracle Worker. Approximation: Scotty himself may be returned for the beam cost.
@@ -11953,6 +11962,11 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    removeFromGraveyard(s,x,picks);x.exile.push(...picks);log(s,(p?who(s,p)+' exiles ':'You exile ')+picks.map(c=>c.name).join(', ')+'.');
    const copies=picks.filter(c=>!isLand(c)).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a)).slice(0,3).map(c=>{const k={...copyValues(c),id:'zemo-'+(s.cipherSerial=(s.cipherSerial||0)+1),owner:p,isCipherCopy:true};x.exile.push(k);return k;});
    apply(s,p,source,[...copies.map(k=>({t:'revealCast',kind:'free cast',zone:'anyExile',card:k.id,cap:99})),...rest],allTargets);return true;}
+  if(e.t==='b37Terra'){const x=s.players[p],pool=x.field.filter(c=>/\bEnchantment\b/.test(c.type_line||'')&&!/\bLegendary\b/.test(c.type_line||''));if(!pool.length)return false;
+   const c=pool.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a),t=cloneToken(s,p,c,{});t.endDeparture='graveyard';x.field.push(t);log(s,(p?who(s,p)+' creates ':'You create ')+'a token copy of '+c.name+'.');entered(s,p,t);apply(s,p,source,[{t:'pump',p:0,q:0,kw:['haste']}],t.id);return false;}
+  if(e.t==='b37AangAll'){const x=s.players[p],me=onField(s,source.id);if(me&&!me.face&&me.card_faces?.length===2&&x.b37Bends?.turn===s.turn&&x.b37Bends.kinds.length>=4){flip(s,me,1);log(s,me.name+' transforms.');}return false;}
+  if(e.t==='b37AangBack'){const me=onField(s,source.id);if(!me||me.face!==1)return false;flip(s,me,0);log(s,me.name+' transforms.');gainLife(s,p,4);for(let i=0;i<4;i++)draw(s,p);addCounters(s,me,{'+1/+1':4});
+   for(const [i,y] of s.players.entries())if(i!==p&&!y.eliminated)damagePlayer(s,i,4,me,p);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -14168,7 +14182,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return n;
  }
  function hasConvoke(s,p,c){return support(c).convoke||isCreature(c)&&s.players[p].field.some(f=>support(f).grantsCreatureConvoke);}
- function costFor(s,p,c,target,opts){if(!opts?.alt&&!['flashback','granted-flashback'].includes(opts?.grave)&&support(c).freeCmd&&s.players[p]?.field.some(f=>f.isCommander))return '';return manaPaymentPlan(s,p,c,target,opts).cost;}
+ function costFor(s,p,c,target,opts){if(!opts?.alt&&!['flashback','granted-flashback'].includes(opts?.grave)&&support(c).freeCmd&&s.players[p]?.field.some(f=>f.isCommander))return '';const cost=manaPaymentPlan(s,p,c,target,opts).cost;return typeof cost==='string'&&s.players[p]&&hooksOf(s.players[p],'b37Wubrg').length?b37WubrgLess(cost,hooksOf(s.players[p],'b37Wubrg').length):cost;}
+ // (bot 37) Aang, Master of Elements: each of {W}{U}{B}{R}{G} removes a matching pip, or one generic.
+ function b37WubrgLess(cost,times){let out=cost;for(let t=0;t<times;t++)for(const k of 'WUBRG'){if(out.includes('{'+k+'}')){out=out.replace('{'+k+'}','');continue;}
+   const m=/\{(\d+)\}/.exec(out);if(m){const n=Number(m[1])-1;out=out.replace(m[0],n>0?'{'+n+'}':'');}}return out;}
  function topPermission(s,p,c){
   const x=s.players[p];if(!c||x.library[0]?.id!==c.id)return null;
   const land=isLand(c),available=[];
@@ -14928,6 +14945,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function spend(s,x,ids,cost){
   const p=s.players.indexOf(x),tapBatch=ids.tapPaymentIds?new Set():null;
+  if(ids.waterbendIds?.size)b37Bent(s,p,'water');// (bot 37) Avatar Aang
   if(ids.lifePaid){b31PayLife(s,x,ids.lifePaid);log(s,(p?who(s,p)+' pays ':'You pay ')+ids.lifePaid+' life for Phyrexian mana.');}
   cost=ids.manaCost??cost;if(typeof cost==='string')cost=cost.replace(/\{abil:[^}]*\}/,'');
   if(cost!==undefined){const n=painFrom(x,ids,cost);if(n){
@@ -14993,6 +15011,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   finishCastOffer(s,p,L,true);
  }
  const B37_PERM_TYPES=['Artifact','Battle','Creature','Enchantment','Land','Planeswalker'];
+ function b37Bent(s,p,kind){const x=s.players[p];if(!x)return;if(x.b37Bends?.turn!==s.turn)x.b37Bends={turn:s.turn,kinds:[]};if(!x.b37Bends.kinds.includes(kind))x.b37Bends.kinds.push(kind);// (bot 37) Avatar Aang
+  for(const {f} of hooksOf(x,'b37AvatarAang'))(s.tapTriggers||=[]).push({p,source:f,r:{text:'Avatar Aang',target:null,effects:[{t:'draw',n:1},{t:'b37AangAll'}]}});}
  function b37MuldTypes(c){const t=String(c.type_line||'').split(' // ')[0];return B37_PERM_TYPES.filter(k=>new RegExp('\\b'+k+'\\b').test(t));}
  function b37MuldGrants(s,p,x){
   const on=s.active===p&&x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Muldrotha')),used=x.b37Muld?.turn===s.turn?x.b37Muld.used:[];
@@ -18375,7 +18395,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='speedUp'){const x=s.players[p];x.speed=Math.min(4,x.speed+1);syncSpeed(x);log(s,who(s,p)+' reaches speed '+x.speed+'.');continue;}
    if(e.t==='firebendingTeam'){for(const c of s.players[p].field.filter(isCreature))c.tempKw=[...(c.tempKw||[]),'firebending:'+e.n];continue;}
-   if(e.t==='firebendingMana'){
+   if(e.t==='firebendingMana'){b37Bent(s,p,'fire');
     const c=onField(s,source.id),x=s.players[p];
     const n=e.amount==='creatures'?x.field.filter(isCreature).length:e.amount==='power'?(c?pw(c):e.lastPower):e.n;
     if(n>0){
@@ -18615,7 +18635,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      const owner=s.players[c.owner??seat];leaveField(s,c,'exile');if(owner.exile.includes(c)&&!isLand(c))c.airbent=true;
     }
     log(s,'All other creatures are airbent.');
-    for(const {f,h} of hooksOf(s.players[p],'airbendEvent'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});
+    for(const {f,h} of hooksOf(s.players[p],'airbendEvent'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});b37Bent(s,p,'air');
     continue;
    }
    if(e.t==='airbend'){
@@ -18630,7 +18650,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      }
      if(owner.exile.includes(card)&&!isLand(card))card.airbent=true;
      log(s,card.name+' is airbent.');
-     for(const {f,h} of hooksOf(s.players[p],'airbendEvent'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});
+     for(const {f,h} of hooksOf(s.players[p],'airbendEvent'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});b37Bent(s,p,'air');
     }
     continue;
    }
@@ -18642,7 +18662,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
       stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};
      (t.earthbends||=[]).push({p,source:{id:source.id,name:source.name}});
      putCounters(t,{'+1/+1':e.b37Hand?s.players[p].hand.length:e.n});
-     for(const {f,h} of hooksOf(s.players[p],'earthbendEvent'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});
+     for(const {f,h} of hooksOf(s.players[p],'earthbendEvent'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});b37Bent(s,p,'earth');
      if(e.whenDone)queueRulesTrigger(s,p,source,e.whenDone);
     }
     continue;
