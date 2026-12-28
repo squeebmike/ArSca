@@ -4582,6 +4582,8 @@ export function createDeckLabServerEngine(){
    const r=effects(graveCopy[1]+'. You may choose new targets for the copy.');
    if(r)return {...r,effects:r.effects.map(e=>({...e,twiceFromGrave:true}))};
   }
+  const filteredAbility=/^Copy target (triggered ability|activated or triggered ability) you control( from a creature source)?\. You may choose new targets for the copy\.?$/i.exec(text);
+  if(filteredAbility&&(filteredAbility[1]==='triggered ability'||filteredAbility[2]))return {target:'copy-ability-filter:'+JSON.stringify({triggered:filteredAbility[1]==='triggered ability',creature:!!filteredAbility[2]}),effects:[{t:'copyTargetSpell',ability:true}]};
   const copyAbility=/^Copy target (instant spell, sorcery spell, activated ability, or triggered ability|activated or triggered ability)( you control)?\. You may choose new targets for the copy\.?$/i.exec(text);
   if(copyAbility)return {target:'copy-stack-ability:'+(copyAbility[2]?'own':'any')+(copyAbility[1].startsWith('instant')?':spell':''),effects:[{t:'copyTargetSpell',ability:true}]};
   const redirect=/^Change the target of target (spell or ability|spell|activated ability) with a single target\.(?: You lose life equal to that spell['’]s mana value\.)?$/i.exec(text);
@@ -5613,6 +5615,7 @@ export function createDeckLabServerEngine(){
   return {...rule,effects,thatPlayer};
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+  if(/^Whenever you activate an ability that targets a creature or player, copy that ability\. You may choose new targets for the copy\.$/.test(line))return hook({on:'activatedCreaturePlayerCopy',text:line});
   if(/^Nontoken creatures you control have ["“]\{T\}: Create a token that['’]s a copy of target token you control that entered this turn\.["”]$/.test(line))return hook({on:'ghiredCopyGrant'});
   if(/^At the beginning of combat on your turn, CARDNAME explores\. Then you may have it become a copy of another creature you control until end of turn\.$/.test(line)){out.atT={...(out.atT||{}),'begin-combat':{text:line,target:null,effects:[{t:'echoExploreCopy'}]}};return true;}
   if(b20Perm(line,hook))return true;// (bot 20)
@@ -13669,6 +13672,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const [limit,value]=kind.split(':'),n=limit==='spell-mv-min'?Number(value):targetBound(s,p,c,Number(value));
    return s.stack.filter(t=>!t.ability&&t.card.id!==c.id&&(limit==='spell-mv-max'?stackManaValue(t)<=n:limit==='spell-mv-min'?stackManaValue(t)>=n:stackManaValue(t)===n)).map(t=>t.card.id);
   }
+  if(kind.startsWith('copy-ability-filter:')){
+   const filter=JSON.parse(kind.slice('copy-ability-filter:'.length));
+   return s.stack.filter(it=>{if(!it.ability||it.controller!==p||it.card.id===c.id||filter.triggered&&it.activated)return false;
+    if(!filter.creature)return true;const live=onField(s,it.card.source),same=live&&(!it.card.sourceOccurrence||fieldOccurrence(live.id,live.entrySerial)===it.card.sourceOccurrence);return /\bCreature\b/.test(same?sourceTypes(live):it.card.sourceType||'');
+   }).map(it=>it.card.id);
+  }
   if(kind.startsWith('copy-stack-ability:')){
    const [,owner,spells]=kind.split(':');
    return s.stack.filter(it=>it.card.id!==c.id&&(owner!=='own'||it.controller===p)&&
@@ -21193,6 +21202,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    assignTargetDistribution(card,target,partitions[0]);
   }
   s.stack.push({card,controller:p,target,ability:true,...(activated?{activated:true}:{})});s.passes=0;
+  if(activated&&[].concat(target||[]).some(id=>seatOfTarget(id)!==null||isCreature(onField(s,id)||{}))){
+   const original=clone(s.stack.at(-1));for(const {f,h} of hooksOf(s.players[p],'activatedCreaturePlayerCopy'))queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'copySpell',spell:original}]});
+  }
   onTargets(s,p,target,card.id);
   if(card.dilemma)faceDilemma(s,p);
  }
@@ -22922,7 +22934,7 @@ s.thatPlayer=dp;if(s.result)break;
     (k.bargainDiscount&&(k.evidenceN?evidencePlan(s,1,c,k.evidenceN):bargainChoices(s,1).length)||k.blightFee&&kickerChoices(s,1,c).length)&&payment(p,costFor(s,1,c,null,{kicked:true})));});
   // Responses: counter a removal spell or a big spell; Practiced also saves its creature with a pump.
   const top=s.stack.at(-1);
-  if(top&&!top.ability&&top.controller===1&&!support(top.card).noSpellCopy){
+  if(top&&top.controller===1&&!support(top.card).noSpellCopy){
    const original=fxOf(top);
    if(original.some(e=>['draw','damage','tokens','artifactTokens','regrow','reanimate','destroy','exile'].includes(e.t))){
     for(const c of castable){
