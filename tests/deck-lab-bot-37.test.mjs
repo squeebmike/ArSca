@@ -471,6 +471,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const s=table();put(s,0,land('Island','Island'));const f=put(s,0,forest);const c=put(s,0,el,'hand');E.cast(s,0,c.id);run(s);
   if(s.pending?.kind==='target')E.targetDone(s,0,f.id);run(s);E.check(s);
  assert.equal(f.counters?.flood,1);const me=s.players[0].field.find(k=>k.id===c.id);assert.equal(E.pw(me),2,'two Islands');
+ assert.equal(E.costFor(s,0,{name:'Opt',type_line:'Instant',mana_cost:'{1}{U}',cmc:2,oracle_text:'Draw a card.'},null),'{1}','{U} comes off first');
  const zap=put(s,0,{name:'Zap',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Zap deals 1 damage to any target.'},'hand');
  for(const l of s.players[0].field.filter(k=>k.name==='Island'))l.tapped=true;E.cast(s,0,zap.id,'player1');run(s);assert.equal(s.players[1].life,19,'{2} - 1 paid by the flooded Forest');
 }
@@ -667,9 +668,16 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const s=table();const k=put(s,0,ky);const x=s.players[0];put(s,0,{...creature('Thopter','{0}',2,2),token:true});
  x.library.unshift(...[{name:'Divination',type_line:'Sorcery',mana_cost:'{2}{U}',cmc:3,oracle_text:'Draw two cards.'},creature('Bear','{1}',2,2)].map((c,i)=>({...E.clone(c),id:'ky'+i,owner:0})));
  for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[k.id]);
- for(let i=0;i<30&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}run(s);
- assert(!x.field.some(c=>c.name==='Thopter'));const dv=x.exile.find(c=>c.name==='Divination');assert(dv&&dv.exilePermission?.freeMana);
- const h=x.hand.length;E.cast(s,0,dv.id,null,null,{alt:'freeCast'});run(s);assert.equal(x.hand.length,h+2);
+ for(let i=0;i<30&&s.phase!=='main2';i++){if(s.pending?.mode==='castOffer')E.lookDone(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}run(s);
+ assert(!x.field.some(c=>c.name==='Thopter'));const dv=x.exile.find(c=>c.name==='Divination');assert(dv&&!dv.exilePermission,'no lasting permission');
+}
+{// Kylox cast during resolution
+ const s=table();const x=s.players[0];const k=put(s,0,creature('Kylox, Visionary Inventor','{5}{U}{R}',6,6,'Menace, ward {2}, haste\nWhenever Kylox attacks, sacrifice any number of other creatures, then exile the top X cards of your library, where X is their total power. You may cast any number of instant and/or sorcery spells from among the exiled cards without paying their mana costs.'));put(s,0,{...creature('Thopter','{0}',2,2),token:true});
+ x.library.unshift(...[{name:'Divination',type_line:'Sorcery',mana_cost:'{2}{U}',cmc:3,oracle_text:'Draw two cards.'},creature('Bear','{1}',2,2)].map((c,i)=>({...E.clone(c),id:'kz'+i,owner:0})));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[k.id]);run(s);
+ for(let i=0;i<10&&s.pending?.mode!=='castOffer';i++){if(s.stack.length)E.pass(s,s.priority);run(s);}
+ assert.equal(s.pending?.mode,'castOffer');assert.equal(s.pending.card,'kz0');const h=x.hand.length;E.cast(s,0,'kz0',null,null,{offer:true});run(s);
+ for(let i=0;i<6&&s.stack.length;i++){E.pass(s,s.priority);run(s);}assert.equal(x.hand.length,h+2);
 }
 // Cloudspire Coordinator: X Pilots for Mounts/Vehicles that entered this turn; Pilots crew as 3.
 {
@@ -709,7 +717,9 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  y.library.unshift(...[creature('Bear','{1}',2,2),{name:'Divination',type_line:'Sorcery',mana_cost:'{1}{U}',cmc:2,oracle_text:'Draw two cards.'},{name:'Swamp',type_line:'Basic Land — Swamp',oracle_text:''}].map((c,i)=>({...E.clone(c),id:'hm'+i,owner:1})));
  const h=put(s,0,hm,'hand');E.cast(s,0,h.id,'player1');run(s);
  const dv=y.exile.find(c=>c.name==='Divination');assert(dv&&dv.exilePermission?.seat===0);
- const n=s.players[0].hand.length;E.cast(s,0,dv.id);run(s);assert.equal(s.players[0].hand.length,n+2);
+ assert(/waterbend:2/.test(E.costFor(s,0,dv,null,{alt:'freeCast'})));for(const f of s.players[0].field.filter(c=>c.name==='Forest'))f.tapped=true;
+ const art=put(s,0,{name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});const sq=put(s,0,creature('Squire','{1}',1,1));
+ const n=s.players[0].hand.length;E.cast(s,0,dv.id,null,null,{alt:'freeCast'});run(s);assert.equal(s.players[0].hand.length,n+2);assert.equal(s.players[0].field.filter(c=>c.name!=='Forest'&&c.tapped).length,2,'artifacts and creatures paid the waterbend');
 }
 // Dr. McCoy: mode 2 returns the chosen creature at the next end step if it dies this turn.
 {
@@ -750,8 +760,9 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const s=table();const k=put(s,0,sk);k.sick=false;const x=s.players[0];
  x.library.unshift(...[{name:'Opt',type_line:'Instant',mana_cost:'{U}',cmc:1,oracle_text:'Draw a card.'},{name:'Tome',type_line:'Sorcery',mana_cost:'{1}{U}',cmc:2,oracle_text:'Draw two cards.'}].map((c,i)=>({...E.clone(c),id:'sk'+i,owner:0})));
  E.activate(s,0,k.id,E.support(k).abilities.findIndex(a=>/Exile the top five/.test(a.text)));run(s);
- const opt=x.exile.find(c=>c.name==='Opt'),tome=x.exile.find(c=>c.name==='Tome');
- assert.throws(()=>E.cast(s,0,tome.id,null,null,{alt:'freeCast'}));E.cast(s,0,opt.id,null,null,{alt:'freeCast'});run(s);
+ const officers=x.field.filter(c=>/Officer/.test(c.type_line)).length;
+ if(officers>=1){assert.equal(s.pending?.mode,'castOffer');assert.equal(s.pending.card,'sk0');E.cast(s,0,'sk0',null,null,{offer:true});run(s);}
+ assert(!s.pending||s.pending.card!=='sk1','Tome (mana value 2) is not offered');
  const ct=creature('The Caretaker','{0}',4,4,"Vigilance, ward {2}\nAt the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)",'Legendary Creature — Elemental');
  assert.notEqual(E.support(ct).kind,'manual');
  const cu=creature('Curator of Destinies','{0}',5,5,"This spell can't be countered.\nFlying\nWhen this creature enters, look at the top five cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard.",'Creature — Sphinx');
@@ -809,7 +820,8 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  allAuto(et);
  const s2=table();const e2=put(s2,0,et);s2.players[1].library.unshift({...E.clone(creature('Ox','{3}',3,3)),id:'et1',owner:1});
  for(let i=0;i<12&&s2.phase!=='attack';i++)E.pass(s2,s2.priority);E.attack(s2,0,[e2.id]);run(s2);
- assert(s2.players[1].exile.find(c=>c.id==='et1')?.exilePermission?.freeMana);
+ assert.equal(s2.pending?.mode,'castOffer');assert.equal(s2.pending.card,'et1');E.cast(s2,0,'et1',null,null,{offer:true});run(s2);for(let i=0;i<6&&s2.stack.length;i++){E.pass(s2,s2.priority);run(s2);}
+ assert(s2.players[0].field.some(c=>c.id==='et1'),'Ox cast for Etali’s controller');
  const vc={name:'Virtue of Courage // Embereth Blaze',layout:'adventure',type_line:'Enchantment // Instant — Adventure',mana_cost:'{3}{R}{R} // {1}{R}',cmc:5,card_faces:[{name:'Virtue of Courage',type_line:'Enchantment',mana_cost:'{3}{R}{R}',oracle_text:'Whenever a source you control deals noncombat damage to an opponent, you may exile that many cards from the top of your library. You may play those cards this turn.'},{name:'Embereth Blaze',type_line:'Instant — Adventure',mana_cost:'{1}{R}',oracle_text:'Embereth Blaze deals 2 damage to any target.'}]};
  const s3=table();put(s3,0,vc);const w=s3.players[0];const top=w.library.slice(0,2).map(c=>c.id);
  const zap=put(s3,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'hand');E.cast(s3,0,zap.id,'player1');run(s3);
