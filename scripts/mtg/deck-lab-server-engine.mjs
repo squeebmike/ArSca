@@ -8989,6 +8989,7 @@ export function createDeckLabServerEngine(){
     const counters=readCounters(mm[2])||(form?{[form[2].toLowerCase()]:num(form[1])}:null);
     if(counters&&(mm[1]||Object.keys(counters).some(k=>k!=='+1/+1'))){extra.enterNamed={counters,tapped:!!mm[1]};return false;}
    }
+   if(/^Whenever you commit a crime, put a \+1\/\+1 counter on CARDNAME\. Then you may exile a card from a graveyard\. If a creature card was exiled this way, you may have CARDNAME become a copy of that card until end of turn\. This ability triggers only once each turn\.$/.test(l)){extra.onCrime={text:l,target:null,effects:[{t:'once'},{t:'lazavCrime'}]};return false;}
    if(mm=/^Whenever you commit a crime( during your turn)?, (.+)$/.exec(l)){
     const r=effects(mm[2]),once=r?.effects[0]?.t==='once',grave=r?.effects.some(e=>e.t==='payOffer'&&e.reward.effects.some(f=>f.t==='returnSource'));
     // Rattleback Apothecary: a targeted crime trigger goes through queueRulesTrigger's targeting (2026-12-23).
@@ -16302,7 +16303,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   else if(!s.pending)apply(s,p,source,remaining,target,thatPlayer);
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
+ function finishLazavCrime(s,p,L,id){
+  const g=id==='decline'?null:inGy(s,id),me=onField(s,L.source.id),ref=L.source.sourceOccurrence||fieldOccurrence(L.source.id,L.source.entrySerial);
+  if(g){const card=copyValues(g.c);g.x.exile.push(...removeFromGraveyard(s,g.x,[g.c]));log(s,g.c.name+' is exiled from the graveyard.');
+   if(isCreature(card)&&me&&fieldOccurrence(me.id,me.entrySerial)===ref){
+    if(s.mode==='bot'&&p===1){if(support(card).kind!=='manual'&&pw(card)+tg(card)>pw(me)+tg(me))becomeCopyOf(s,me,card,true);}
+    else{s.pending={...L,name:me.name+' · Become a copy?',ids:['copy','decline'],choices:[{id:'copy',label:'Become a copy of '+card.name+' until end of turn'},{id:'decline',label:'Do not copy'}],choice:{t:'lazavCopy',card,ref}};return;}
+   }
+  }
+  if(L.rest.length)apply(s,p,L.source,L.rest,L.target);
+ }
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='lazavExile'){finishLazavCrime(s,p,L,id);return;}
+  if(L.choice.t==='lazavCopy'){const me=onField(s,L.source.id);if(id==='copy'&&me&&fieldOccurrence(me.id,me.entrySerial)===L.choice.ref)becomeCopyOf(s,me,L.choice.card,true);if(L.rest.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='transferSuspect'){if(id!=='decline')finishScapegoat(s,p,L.source,L.choice,id);if(L.rest.length)apply(s,p,L.source,L.rest,L.target);return;}
   if(L.choice.t==='outsideSingle'){if(id==='decline'){if(L.rest.length)apply(s,p,L.source,L.rest,L.target);}else outsideSingleTake(s,p,L.source,L.rest,L.target,id);return;}
   if(L.choice.t==='yennaAura'){const {tokens,index}=L.choice,token=tokens[index];if(!L.ids.includes(id)||!auraHosts(s,p,token).some(c=>c.id===id))throw Error('Choose a legal host for the Aura.');token.attachedTo=id;finishYennaCopy(s,p,L.source,tokens,index+1,L.rest,L.target);return;}
@@ -18718,6 +18731,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending=L;return;
    }
    // (bot 16) Twists and Turns: scry 1 first, then the creature explores.
+   if(e.t==='lazavCrime'){const me=onField(s,source.id),ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(me&&fieldOccurrence(me.id,me.entrySerial)===ref)putCounters(me,{'+1/+1':1});const cards=s.players.flatMap(x=>x.graveyard);if(!cards.length)continue;const L={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Exile a graveyard card?',ids:[...cards.map(c=>c.id),'decline'],choices:[...cards.map(c=>({id:c.id,label:'Exile '+c.name})),{id:'decline',label:'Do not exile a card'}],choice:{t:'lazavExile'},source:{id:source.id,name:source.name,entrySerial:source.entrySerial,sourceOccurrence:ref},rest:list.slice(i+1),target:allTargets};if(s.mode==='bot'&&p===1){const best=cards.slice().sort((a,b)=>(isCreature(b)&&support(b).kind!=='manual'?100+pw(b)+tg(b):Number(b.cmc||0))-(isCreature(a)&&support(a).kind!=='manual'?100+pw(a)+tg(a):Number(a.cmc||0)))[0];finishLazavCrime(s,p,L,best.id);}else s.pending=L;return;}
    if(e.t==='echoExploreCopy'){
     const id=source.source||source.id,me=onField(s,id),occurrence=source.sourceOccurrence||fieldOccurrence(id,source.entrySerial),same=me&&fieldOccurrence(me.id,me.entrySerial)===occurrence;
     const entry=same?me.entrySerial:source.entrySerial??-1;
@@ -21276,8 +21290,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const [cards,grave] of [[x.field.slice(),false],[x.graveyard.slice(),true]])for(const f of cards){
    const r=support(f).onCrime;if(!r||r.own&&s.active!==p||!!r.grave!==grave)continue;
    const once=r.effects[0]?.t==='once';
-   if(once&&f.crimeTriggerTurn===s.turn)continue;
-   if(once)f.crimeTriggerTurn=s.turn;
+   if(once&&f.crimeTriggerTurn===s.turn&&f.crimeTriggerEntry===f.entrySerial)continue;
+   if(once){f.crimeTriggerTurn=s.turn;f.crimeTriggerEntry=f.entrySerial;}
    queueRulesTrigger(s,p,f,once?{...r,effects:r.effects.slice(1)}:r);
   }
  }
