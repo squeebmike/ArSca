@@ -4700,7 +4700,9 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
   const closePicker = () => { m.remove(); if(typeof onClose === 'function') onClose(); };
   m.querySelector('#wn-show-skip').onclick = closePicker;
   const go = m.querySelector('#wn-show-go');
-  if(go) go.onclick = async () => {
+  let failedIds = new Set();
+  const runAdd = async () => {
+    failedIds = new Set();
     // MORE THAN ONE SHOW (store, 2026-11-13: "I should be able to select more than 1 show"): the same books go
     // into each show picked, one show after another (one listing, one stock count -- Whatnot keeps it from selling twice).
     const showIds = [...m.querySelectorAll('#wn-show-pick input:checked')].map(x => x.value), status = m.querySelector('#wn-show-status');
@@ -4716,8 +4718,8 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
           const r = await storeWorkerFetch(WORKER + '/whatnot/show-only?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:ids.slice(i, i + 25), showId, ...(bin ? { bin:true } : full ? { full:true } : {}) }) });
           const d = await r.json().catch(() => ({}));
           if(!r.ok || !d.ok) throw new Error(d.error || 'Could not add to the show');
-          added += Number(d.added || 0); reverted += Number(d.reverted || 0); (d.results || []).forEach(x => { if(x.error) problems.push(showName(showId) + ' -- ' + (x.name || x.id) + ': ' + x.error); });
-        } catch(e) { problems.push(showName(showId) + ': ' + (e.message || String(e))); }
+          added += Number(d.added || 0); reverted += Number(d.reverted || 0); (d.results || []).forEach(x => { if(x.error){ problems.push(showName(showId) + ' -- ' + (x.name || x.id) + ': ' + x.error); if(x.id) failedIds.add(String(x.id)); } });
+        } catch(e) { problems.push(showName(showId) + ': ' + (e.message || String(e))); ids.slice(i, i + 25).forEach(id => failedIds.add(String(id))); }
       }
       perShow.push(added + ' in ' + showName(showId));
     }
@@ -4727,7 +4729,29 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
     if((added || reverted) && typeof loadInventory === 'function'){ try { await loadInventory(); } catch(e) {} }
     if(typeof refreshWhatnotAuctionStatus === 'function') refreshWhatnotAuctionStatus(true);
     go.textContent = 'DONE'; go.onclick = closePicker; go.disabled = false;
+    // (store, 2026-12-28: "It also sucks not being able to take off and retry the books that failed") The books that
+    // didn't go in can be tried again, or taken back out of the shows picked (in case some got part way).
+    if(failedIds.size){
+      const n = failedIds.size, bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+      bar.innerHTML = '<button class="hbtn" style="color:var(--purple)" id="wn-show-retry-failed">RETRY ' + n + ' FAILED</button><button class="hbtn" style="color:var(--red)" id="wn-show-off-failed">TAKE ' + n + ' FAILED OFF THE SHOW</button>';
+      status.appendChild(bar);
+      bar.querySelector('#wn-show-retry-failed').onclick = () => { ids = [...failedIds]; go.textContent = 'ADD TO THE SHOW'; go.onclick = runAdd; runAdd(); };
+      bar.querySelector('#wn-show-off-failed').onclick = async () => {
+        const off = [...failedIds]; bar.querySelectorAll('button').forEach(b => b.disabled = true);
+        let out = 0; const errs = [];
+        for(const showId of showIds) for(let k = 0; k < off.length; k += 50){
+          try {
+            const r = await storeWorkerFetch(WORKER + '/whatnot/remove-from-show?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:off.slice(k, k + 50), showId }) });
+            const d = await r.json().catch(() => ({}));
+            if(!r.ok || !d.ok) throw new Error(d.error || 'Could not update Whatnot');
+            out += d.removed || 0;
+          } catch(e) { errs.push(showName(showId) + ': ' + (e.message || String(e))); }
+        }
+        bar.innerHTML = '<span style="color:var(--g)">' + (out ? out + ' taken off' : 'None of them were in the show') + '.</span>' + (errs.length ? ' <span style="color:var(--red)">' + escHtml(errs.join(' / ')) + '</span>' : '');
+      };
+    }
   };
+  if(go) go.onclick = runAdd;
 }
 window.openWhatnotShowPicker = openWhatnotShowPicker;
 // NEW ARRIVALS EMAIL (store, 2026-11-06: "email blast new releases when I

@@ -27,4 +27,6 @@ assert.ok(app.includes(`(sh.live ? '<b style="color:#ff4d6d">🔴 LIVE NOW</b>' 
   assert.equal(order.length, 2, 'live and scheduled shows are asked for at the same time'); release(); await p;
   assert.ok(fs.readFileSync(new URL('../scripts/whatnot-sync.mjs', import.meta.url), 'utf8').includes('signal: AbortSignal.timeout(20000)'), 'a hung Whatnot call ends');
 }
+// "not being able to take off and retry the books that failed": both, right in the picker.
+assert.ok(app.includes("RETRY ' + n + ' FAILED") && app.includes("FAILED OFF THE SHOW") && app.includes("failedIds.add(String(x.id))") && app.includes("ids.slice(i, i + 25).forEach(id => failedIds.add(String(id)))"));
 console.log('The live Whatnot show is in the add-to-show picker: passed');
