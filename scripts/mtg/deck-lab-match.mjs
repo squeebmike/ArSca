@@ -6578,6 +6578,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const rule=readTopSelection('Look at the top one card of your library. '+m[1]);
    if(rule&&!rule.tail)return hook({on:'castXLook',r:{text:line,effects:[rule.e]}});
   }
+  if(/^Delirium — If a source you control would deal noncombat damage to a permanent or player while there are four or more card types among cards in your graveyard, it deals double that damage instead\.$/.test(line))return hook({on:'deliriumNoncombatDouble'});
   if(/^Whenever a player or permanent becomes the target of an ability you control, draw a card\. This ability triggers only once each turn\.$/.test(line))return hook({on:'ownAbilityTargets',text:line});
   if(/^Whenever you cast a creature spell with mana value equal to CARDNAME['’]s power, copy that spell, except the copy isn['’]t legendary\. Then put a \+1\/\+1 counter on CARDNAME\.$/.test(line))return hook({on:'powerMatchedCreatureCopy',text:line});
   if(m=/^(?:Magecraft — )?(?:Whenever|When) you cast (?:or copy )?(?:an? )?(instant or sorcery|noncreature|creature|artifact|enchantment|multicolored|Aura|historic|kicked|Aura, Equipment, or Vehicle)? ?spell, (.+)$/.exec(line)){r=effects(m[2]);const k=m[1]?m[1].toLowerCase():'any';if(r){out.onCast={kind:k==='instant or sorcery'?'instant-sorcery':k==='aura, equipment, or vehicle'?'aura-equip-vehicle':k,effects:r.effects,target:r.target||null,text:line};return true;}}
@@ -7059,7 +7060,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Triple'&&extraEffects.some(e=>e.powerFactor===2)||
     k==='Exert'&&((p.abilities||[]).some(a=>a.exert)||!!p.exertAttack)||
     k==='Double'&&[...extraEffects,...(p.effects||[])].some(e=>e.t==='doubleLife')||
-    k==='Double'&&(p.hooks?.some(h=>h.on==='opponentDamage'&&h.multiply===2)||extraEffects.some(e=>e.doubled||e.t==='counterThenDouble'||e.t==='doubleCreatureCounters')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
+    k==='Double'&&(p.hooks?.some(h=>h.on==='opponentDamage'&&h.multiply===2||h.on==='deliriumNoncombatDouble')||extraEffects.some(e=>e.doubled||e.t==='counterThenDouble'||e.t==='doubleCreatureCounters')||p.effects?.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)||e.doubled)||p.abilities?.some(a=>a.effects.some(e=>['counterThenDouble','doubleCreatureCounters'].includes(e.t)))||p.hooks?.some(h=>h.r?.effects?.some(e=>e.t==='doubleCreatureCounters'||e.doubled)))||k==='Fight'||k==='Disappear'&&(p.entryCounterRule?.cond?.kind==='left'||p.conditional?.some(r=>r.cond.kind==='left'))||
     k==='Void'&&(p.effects?.some(e=>e.test?.kind==='void')||p.conditional?.some(r=>r.cond.kind==='void')||p.less?.some(r=>r.cond?.kind==='void'))||
     k==='Power-up'&&p.abilities?.some(a=>a.powerUp)||
     k==='Cloak'&&p.modes?.some(m=>m.effects?.some(e=>e.t==='recloakDisguise'))||// Expose the Culprit (2026-12-25)
@@ -7093,7 +7094,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     k==='Plot'&&p.abilities?.some(a=>a.effects?.some(e=>e.t==='imprintHand'&&e.plot))/* (bot 31) Jace Reawakened */||
     p.teamworkModes&&p.modes.some(m=>m.label===k)||
     k==='Heal'&&(/\bRegenerate\b/i.test(c.oracle_text||'')||p.healOnDamage||p.hooks?.some(h=>h.on==='saveCounteredCreature'))||
-    k==='Delirium'&&(p.effects?.some(e=>e.test?.kind==='delirium')||p.less?.some(r=>r.cond?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.blockCondition?.kind==='delirium'||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
+    k==='Delirium'&&(p.hooks?.some(h=>h.on==='deliriumNoncombatDouble')||p.effects?.some(e=>e.test?.kind==='delirium')||p.less?.some(r=>r.cond?.kind==='delirium')||p.modeCondition?.kind==='delirium'||p.abilities?.some(a=>a.cond?.kind==='delirium')||p.conditionalStats?.some(a=>a.cond.kind==='delirium')||p.blockCondition?.kind==='delirium'||p.conditional?.some(r=>r.cond.kind==='delirium'||r.cond.right?.kind==='delirium'||r.cond.left?.kind==='delirium'))||
     k==='Infusion'&&(p.at?.end?.some(e=>e.test?.kind==='gainedLife')||p.conditionalStats?.length||p.conditional?.length||p.conditionalEntryCounters||p.infusionCopy||p.lords?.some(l=>l.cond?.kind==='gainedLife')||p.etbT?.effects?.some(e=>e.test?.kind==='gainedLife')||p.effects?.some(e=>e.test?.kind==='gainedLife'||e.t==='topSelection'&&e.afterLife))||
     k==='Undaunted'&&p.less?.some(r=>r.each==='opponents')||
     k==='Vivid'&&(p.vividEntry||p.less?.some(r=>r.each==='permanent-colors'))||
@@ -7737,6 +7738,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(rq&&(manaLine(mr[1])||unitsLine(mr[1]))){extra.manaReq=rq;return mr[1];}
    return l;
   }).filter(l=>{
+   if(/^When CARDNAME enters, (?:CARDNAME|it) deals (?:X|999999) damage to each of up to (?:X|999999) target creatures\.$/.test(l)){extra.rollerDamageX=true;return false;}
    if(b20Extra(l,extra))return false;// (bot 20)
    if(b19Extra(l,c,extra))return false;// (bot 19)
    if(b24Extra(l,extra))return false;// (bot 24)
@@ -13580,11 +13582,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function legalTarget(s,p,c,kind,target){
   if(!kind)return target;
-  if(!Array.isArray(kind))return targetsOfKind(s,p,c,kind).includes(target)?target:null;
+  if(!Array.isArray(kind))return targetsOfKind(s,p,c,kind).includes(target)&&(!c.targetEntries||!(target in c.targetEntries)||onField(s,target)?.entrySerial===c.targetEntries[target])?target:null;
   if(!Array.isArray(target)||target.length!==kind.length)return null;
   const chosen=target.filter(Boolean);
   if(target.some((id,i)=>id&&!repeatTargetOk(kind,target.slice(0,i),id)))return null;
-  const legal=target.map((id,i)=>slotOptions(s,p,c,kind[i],target.slice(0,i)).includes(id)?id:null);
+  const legal=target.map((id,i)=>slotOptions(s,p,c,kind[i],target.slice(0,i)).includes(id)&&(!c.targetEntries||!(id in c.targetEntries)||onField(s,id)?.entrySerial===c.targetEntries[id])?id:null);
   return legal.some(Boolean)||!chosen.length&&kind.every(k=>k.startsWith('?'))?legal:null;
  }
  function matchesPermanent(s,c,{parts,value,keyword,counter,event,toughOverPower,dealtThisTurn}){
@@ -14467,8 +14469,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(ad){log(s,n+' damage is dealt to '+ad.name+' instead.');if(source&&typeof source==='object')hit(s,source,ad,n,controller,combat);else ad.damage=(ad.damage||0)+n;return 0;}}
   if(to.field&&s.players.includes(to)&&b16Redirect(s,to,n,source,controller,combat))return 0;// (bot 16) With Great Power . . .
   if(s.players.includes(to)&&shielded(to)){log(s,'Damage is prevented (protection from everything).');return 0;}
-  const live=source&&onField(s,source.id),dealer=live?s.players.findIndex(x=>x.field.includes(live)):controller;
+  const found=source&&onField(s,source.id),live=found&&(!source.sourceOccurrence||fieldOccurrence(found.id,found.entrySerial)===source.sourceOccurrence)?found:null,dealer=live?s.players.findIndex(x=>x.field.includes(live)):controller;
   const defended=s.players.indexOf(to),recipient=defended>=0?defended:s.players.findIndex(x=>x.field.includes(to));
+  if(!combat&&dealer>=0&&meetsCondition(s,dealer,source,{kind:'delirium'}))n*=2**hooksOf(s.players[dealer],'deliriumNoncombatDouble').length;
   if(!combat&&n>0&&dealer>=0&&s.players[dealer].b37Taii?.turn===s.turn)n+=s.players[dealer].b37Taii.n;// (bot 37) Taii Wakeen
   if(dealer>=0&&recipient>=0&&recipient!==dealer){
    const rules=hooksOf(s.players[dealer],'opponentDamage').filter(({h})=>!combat||!h.noncombat);
@@ -17766,6 +17769,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      if(best){reanimateCard(s,p,best,{});log(s,best.c.name+' returns to the battlefield under '+(p?who(s,p)+'’s':'your')+' control.');}}
     continue;}
    // (2026-12-24) Divergent Equation, Hide on the Ceiling: the same effects for each chosen target.
+   if(e.t==='rollerDamage'){for(const id of [].concat(allTargets||[]).filter(Boolean)){const victim=onField(s,id);if(victim&&isCreature(victim))hit(s,source,victim,e.n,p,false);}continue;}
    if(e.t==='forEachTarget'){for(const id of [].concat(allTargets||[]).filter(Boolean)){apply(s,p,source,e.effects,id);if(s.pending)break;}continue;}
    // Root Manipulation, Dreadmaw's Ire: a triggered ability until end of turn.
    if(e.t==='grantTurnText'){for(const c of e.all?s.players[p].field.filter(isCreature):t&&isOn(s,t)?[t]:[])(c.turnGrants||=[]).push(e.text);continue;}
@@ -21253,7 +21257,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if(support(c).fellowship&&c.chosenType&&!(c.counters?.fellowship>0)){const n=s.players[p].field.filter(f=>f!==c&&isCreature(f)&&subtype(f,c.chosenType)).length;if(n){addCounters(s,c,{fellowship:n});const placed=c.counters.fellowship;log(s,c.name+' enters with '+placed+' fellowship counter'+(placed>1?'s':'')+'.');}}
  if(isCreature(c))for(const f of s.players[p].field.slice())if(f!==c&&support(f).kindredDraw&&f.chosenType&&subtype(c,f.chosenType)){log(s,f.name+' triggers ('+c.name+').');apply(s,p,f,support(f).kindredDraw,null);}
  {const k=hooksOf(s.players[p],'spacecraftCharge').reduce((n,{f,h})=>n+(f!==c&&subtype(c,'Spacecraft')?h.n:0),0);if(k){addCounters(s,c,{charge:k});log(s,c.name+' enters with '+k+' additional charge counters.');}}
- if(isCreature(c)){const k=s.players[p].field.filter(f=>f!==c&&support(f).mimic&&f.chosenType&&subtype(c,f.chosenType)).length;if(k){addCounters(s,c,{'+1/+1':k});log(s,c.name+' enters with '+k+' extra +1/+1 counter'+(k>1?'s':'')+'.');}}if(s.offspringOf===c.id){s.offspringOf=null;const t={...clone(c),id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,token:true,power:'1',toughness:'1',counters:{},tapped:false,sick:true,damage:0,boost:0};s.players[p].field.push(t);log(s,c.name+': offspring makes a 1/1 copy.');entered(s,p,t);}if(s.kickedArrival===c.id){s.kickedArrival=null;const r=support(c).kickEtb;if(r){log(s,c.name+' was kicked: its ability triggers.');if(r.target)trigger(s,p,c,r);else apply(s,p,c,r.effects,null);}}if(support(c).saga)lore(s,p,c,true);if(has(c,'daybound')||has(c,'nightbound')){if(!s.day)s.day='day';if(s.day==='night')flip(s,c,1,false);}const prof=support(c);if(prof.specialArrival)queueRulesTrigger(s,p,c,prof.specialArrival);if(prof.etb?.length)queueRulesTrigger(s,p,c,{text:'When this permanent enters',effects:prof.etb});if(prof.etbT)queueRulesTrigger(s,p,c,prof.etbT);
+ if(isCreature(c)){const k=s.players[p].field.filter(f=>f!==c&&support(f).mimic&&f.chosenType&&subtype(c,f.chosenType)).length;if(k){addCounters(s,c,{'+1/+1':k});log(s,c.name+' enters with '+k+' extra +1/+1 counter'+(k>1?'s':'')+'.');}}if(s.offspringOf===c.id){s.offspringOf=null;const t={...clone(c),id:'token-'+p+'-'+(s.tokenSerial=(s.tokenSerial||0)+1),owner:p,token:true,power:'1',toughness:'1',counters:{},tapped:false,sick:true,damage:0,boost:0};s.players[p].field.push(t);log(s,c.name+': offspring makes a 1/1 copy.');entered(s,p,t);}if(s.kickedArrival===c.id){s.kickedArrival=null;const r=support(c).kickEtb;if(r){log(s,c.name+' was kicked: its ability triggers.');if(r.target)trigger(s,p,c,r);else apply(s,p,c,r.effects,null);}}if(support(c).saga)lore(s,p,c,true);if(has(c,'daybound')||has(c,'nightbound')){if(!s.day)s.day='day';if(s.day==='night')flip(s,c,1,false);}const prof=support(c);if(prof.rollerDamageX){const n=cast?c.xPaid||0:0;queueRulesTrigger(s,p,c,{text:'When this permanent enters, it deals '+n+' damage to each of up to '+n+' target creatures.',target:n?Array(n).fill('?creature'):null,effects:[{t:'rollerDamage',n}]});}if(prof.specialArrival)queueRulesTrigger(s,p,c,prof.specialArrival);if(prof.etb?.length)queueRulesTrigger(s,p,c,{text:'When this permanent enters',effects:prof.etb});if(prof.etbT)queueRulesTrigger(s,p,c,prof.etbT);
   if(isCreature(c))for(const f of s.players[p].field)if(f!==c&&has(f,'evolve')&&isCreature(f)&&(pw(c)>pw(f)||tg(c)>tg(f))){addCounters(s,f,{'+1/+1':1});log(s,f.name+' evolves.');}
   for(const {f,h} of hooksOf(s.players[p],'chosenTypeEnters'))if(f.chosenType&&subtype(c,f.chosenType))queueRulesTrigger(s,p,f,{text:h.r.text,effects:h.r.effects});// (bot 14) Rimefire Torque
   if(isCreature(c))for(const {f,h} of hooksOf(s.players[p],'alliancePump'))if(f!==c)
@@ -21305,9 +21309,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   s.pending={kind:'look',mode:'effectChoice',controller:p,ids:choices.map(c=>c.id),choices,
    name:'Assign damage to '+name+' · '+remaining+' remaining',choice:{t:'damageDistribution',card,target,activated,n,counts}};
  }
- function bindEndBlinkTarget(s,card,target,force=false){if(support(card).effects?.some(e=>e.t==='extraEndIfFirst')&&(force||!card.endBlinkTarget||card.endBlinkTarget.id!==target)){const f=onField(s,target);card.endBlinkTarget={id:target,entry:f?.entrySerial};}}
+ function bindTargetOccurrences(s,card,target,force=false){if(support(card).effects?.some(e=>e.t==='rollerDamage')){card.targetEntries||={};for(const id of [].concat(target||[]).filter(Boolean))if(force||!(id in card.targetEntries))card.targetEntries[id]=onField(s,id)?.entrySerial;}if(support(card).effects?.some(e=>e.t==='extraEndIfFirst')&&(force||!card.endBlinkTarget||card.endBlinkTarget.id!==target)){const f=onField(s,target);card.endBlinkTarget={id:target,entry:f?.entrySerial};}}
  function pushTargetedAbility(s,p,card,target,activated=false){
-  bindEndBlinkTarget(s,card,target,true);
+  bindTargetOccurrences(s,card,target,true);
   const damage=card.abilityProfile?.effects?.find(e=>e.t==='spreadDamage');
   if(damage&&!damage.amounts&&Array.isArray(target)){
    chooseDamageDistribution(s,p,card,target,activated,damage.n);return;
@@ -21519,7 +21523,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   s.stack.push({card,controller:p,target:null,ability:true});
  }
  function putSpellCopy(s,p,copy,target,deferred){
-  bindEndBlinkTarget(s,copy.card,target);
+  bindTargetOccurrences(s,copy.card,target);
   copy.target=target;s.stack.push(copy);s.passes=0;
   deferred.push(copy);log(s,'A copy of '+copy.card.name+' is put on the stack.');
  }
@@ -21556,7 +21560,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const ids=slotOptions(s,p,copy.card,slot,picks).filter(id=>repeatTargetOk(T.kindList,picks,id));
     picks.push(ids.includes(original[i])?original[i]:ids.length?pickTarget(s,p,copy.card,ids):original[i]);
    }
-   bindEndBlinkTarget(s,copy.card,single?picks[0]:picks,true);
+   bindTargetOccurrences(s,copy.card,single?picks[0]:picks,true);
    putSpellCopy(s,p,copy,single?picks[0]:picks,deferred);return false;
   }
   return advanceCopyChoice(s,p,T);
@@ -21574,7 +21578,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function changeStackTargets(s,item,next){
   const before=[].concat(item.target),after=[].concat(next);
   if(before.every((id,i)=>id===after[i]))return;
-  item.target=next;bindEndBlinkTarget(s,item.card,next,true);
+  item.target=next;bindTargetOccurrences(s,item.card,next,true);
   const changed=[...new Set(after.filter(id=>id&&!before.includes(id)))];
   onTargets(s,item.controller,changed,item.card.id,!item.ability);
   for(const id of changed)wardForNewTarget(s,item,id);
@@ -21653,7 +21657,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(T.rest.length)apply(s,p,T.source,T.rest,T.target);
    }else{
     if(target==='keep-this-target'&&T.canKeep)T.picks.push(T.original[T.picks.length]);
-    else if(T.ids.includes(target)){bindEndBlinkTarget(s,T.copy.card,target,true);T.picks.push(target);}
+    else if(T.ids.includes(target)){bindTargetOccurrences(s,T.copy.card,target,true);T.picks.push(target);}
     else throw Error('Choose a highlighted target or keep the original target.');
     if(advanceCopyChoice(s,p,T))return;
    }

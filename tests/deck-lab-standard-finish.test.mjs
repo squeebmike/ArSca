@@ -834,3 +834,41 @@ for(const accept of [false,true]){
 }
 console.log('Balthier and Fran: real crew identity/costs, Vehicle stat/keyword buffs, queued optional first-combat payment, source-instance/removal handling, multiple Vehicles and extra combats, vigilance without free untaps, decline and bot payment passed');
 }
+
+{
+const ride={name:'The Rollercrusher Ride',type_line:'Legendary Enchantment',mana_cost:'{X}{2}{R}',cmc:3,keywords:['Delirium','Double'],oracle_text:'Delirium — If a source you control would deal noncombat damage to a permanent or player while there are four or more card types among cards in your graveyard, it deals double that damage instead.\nWhen The Rollercrusher Ride enters, it deals X damage to each of up to X target creatures.'};let seq=0;const setup=(p=0)=>{const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',rulesOnly:true,random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=state.priority=p;const put=(c,z='field',q=p)=>{const f={...E.clone(c),id:'roller-'+(++seq),entrySerial:++seq,owner:q,sick:false,tapped:false,damage:0,boost:0,counters:{}};state.players[q][z].push(f);return f;};const me=put(ride,'hand'),a=put({name:'Damage Target A',type_line:'Creature — Giant',power:'1',toughness:'9',oracle_text:''},'field',1-p),b=put({name:'Damage Target B',type_line:'Creature — Giant',power:'1',toughness:'9',oracle_text:''},'field',1-p);for(let i=0;i<7;i++)put({name:'Mountain',type_line:'Basic Land — Mountain',oracle_text:''});return {state,put,me,a,b,x:state.players[p]};};const resolve=state=>{E.pass(state,state.priority);E.pass(state,state.priority);};const grave=ctx=>{ctx.put({name:'Grave Artifact Creature',type_line:'Artifact Creature — Golem',power:'1',toughness:'1',oracle_text:''},'graveyard');const fourth=ctx.put(land,'graveyard');ctx.put({name:'Grave Instant',type_line:'Instant',mana_cost:'{0}',oracle_text:'Draw a card.'},'graveyard');return fourth;};const enter=(ctx,targets,X=2,p=0)=>{const {state,me,x}=ctx;assert.notEqual(E.support(me).kind,'manual');E.cast(state,p,me.id,null,null,{x:X});resolve(state);if(p===0)for(let i=0;i<X;i++)E.targetDone(state,p,targets[i]?.id??null);assert(x.field.includes(me));assert(state.stack.at(-1)?.ability,'entry damage waits on stack');};
+for(const delirium of [false,true]){
+ const ctx=setup(),{state,me,a,b,x}=ctx;if(delirium)grave(ctx);enter(ctx,[a,b]);assert.equal(a.damage,0);assert.equal(x.field.filter(E.isLand).filter(c=>c.tapped).length,5,'printed X2R cost actually paid');assert.throws(()=>E.targetDone(state,0,a.id),/target|Nothing/);resolve(state);assert.equal(a.damage,delirium?4:2);assert.equal(b.damage,delirium?4:2,'each target takes full X, not divided damage');
+}
+{
+ const ctx=setup(),{state,put,me,a,b}=ctx;grave(ctx);E.cast(state,0,me.id,null,null,{x:2});resolve(state);E.targetDone(state,0,a.id);assert(!state.pending.ids.includes(a.id),'target slots cannot repeat same creature');E.targetDone(state,0,null);resolve(state);assert.equal(a.damage,4);assert.equal(b.damage,0,'up to X permits fewer targets');
+}
+{
+ const ctx=setup(),{state,a,b}=ctx;grave(ctx);enter(ctx,[]);resolve(state);assert.equal(a.damage+b.damage,0,'zero chosen targets is legal');
+}
+for(const response of ['source','target','delirium']){
+ const ctx=setup(),{state,put,me,a,b}=ctx;const fourth=grave(ctx);enter(ctx,[a,b]);const answer=put({name:'Ride Response',type_line:'Instant',mana_cost:'{0}',oracle_text:response==='delirium'?'Exile target card from a graveyard.':response==='source'?'Destroy target enchantment.':'Destroy target creature.'},'hand');E.cast(state,0,answer.id,response==='source'?me.id:response==='target'?a.id:fourth.id);resolve(state);resolve(state);assert.equal(b.damage,response==='target'?4:2,'current delirium and current doubler presence checked at damage time');if(response==='target')assert.equal(a.damage,0,'removed target takes no damage');
+}
+{
+ const ctx=setup(),{state,put,me,a,x}=ctx;grave(ctx);enter(ctx,[a],0);resolve(state);assert.equal(a.damage,0);const burn=put({name:'Own Noncombat',type_line:'Instant',mana_cost:'{0}',oracle_text:'Own Noncombat deals 1 damage to target player.'},'hand');E.cast(state,0,burn.id,'player0');resolve(state);assert.equal(x.life,18,'doubling applies to your own player too');const enemy=put({name:'Opponent Noncombat',type_line:'Instant',mana_cost:'{0}',oracle_text:'Opponent Noncombat deals 1 damage to target player.'},'hand',1);E.pass(state,0);E.cast(state,1,enemy.id,'player0');resolve(state);assert.equal(x.life,17,'opponent sources are not doubled');
+}
+{
+ const ctx=setup(),{state,put,me,a}=ctx;grave(ctx);enter(ctx,[],0);resolve(state);put({...ride,type_line:'Enchantment'});E.check(state);const burn=put({name:'Multiple Replacement Damage',type_line:'Instant',mana_cost:'{0}',oracle_text:'Multiple Replacement Damage deals 1 damage to target creature.'},'hand');E.cast(state,0,burn.id,a.id);resolve(state);assert.equal(a.damage,4,'separate doubler effects each apply once');
+}
+{
+ const ctx=setup(),{state,put,me,a,b}=ctx;grave(ctx);enter(ctx,[],0);resolve(state);const kill=put({name:'Ride To Grave',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target enchantment.'},'hand');E.cast(state,0,kill.id,me.id);resolve(state);const revive=put({name:'Return Ride',type_line:'Sorcery',mana_cost:'{0}',oracle_text:'Return target enchantment card from your graveyard to the battlefield.'},'hand');E.cast(state,0,revive.id,me.id);resolve(state);assert(!state.pending,'uncast entry has X0');resolve(state);assert.equal(a.damage+b.damage,0);
+}
+{
+ const ctx=setup(1),{state,me,a,b}=ctx;grave(ctx);enter(ctx,[],2,1);assert(!state.pending);resolve(state);assert.equal(a.damage,4);assert.equal(b.damage,4,'bot chooses two opponent creatures and applies full damage');
+}
+{
+ const ctx=setup(),{state,put}=ctx;grave(ctx);enter(ctx,[],0);resolve(state);const attacker=put({name:'Combat Is Not Doubled',type_line:'Creature — Bear',power:'2',toughness:'2',oracle_text:''});while(state.phase!=='attack')E.pass(state,state.priority);E.attack(state,0,[attacker.id]);for(let i=0;i<50&&state.phase!=='main2';i++){if(state.phase==='block')E.block(state,1,{});else E.pass(state,state.priority);}assert.equal(state.players[1].life,18,'delirium replacement excludes combat damage');
+}
+{
+ const ctx=setup(),{state,put,me,a,b}=ctx;grave(ctx);enter(ctx,[a,b]);const kill=put({name:'Remove Old Ride',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target enchantment.'},'hand');E.cast(state,0,kill.id,me.id);resolve(state);for(const c of [{name:'Enemy Grave Artifact',type_line:'Artifact',oracle_text:''},{name:'Enemy Grave Creature',type_line:'Creature — Bear',power:'1',toughness:'1',oracle_text:''},land,{name:'Enemy Grave Instant',type_line:'Instant',oracle_text:'Draw a card.'}])put(c,'graveyard',1);const revive=put({name:'Enemy Revive Ride',type_line:'Instant',mana_cost:'{0}',oracle_text:'Return target enchantment card from a graveyard to the battlefield under your control.'},'hand',1);assert.notEqual(E.support(revive).kind,'manual');E.pass(state,0);E.cast(state,1,revive.id,me.id);resolve(state);assert(state.players[1].field.includes(me));resolve(state);resolve(state);assert.equal(a.damage,2);assert.equal(b.damage,2,'departed source uses original controller, not a new same-id instance controlled by opponent');
+}
+{
+ const ctx=setup(),{state,put,me,a,b}=ctx;grave(ctx);enter(ctx,[a,b]);const kill=put({name:'Remove Damage Target',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.'},'hand');E.cast(state,0,kill.id,a.id);resolve(state);const revive=put({name:'Revive Damage Target',type_line:'Instant',mana_cost:'{0}',oracle_text:'Return target creature card from a graveyard to the battlefield under your control.'},'hand');E.cast(state,0,revive.id,a.id);resolve(state);resolve(state);assert.equal(a.damage,0,'new occurrence of a removed target is not damaged');assert.equal(b.damage,4,'remaining legal target still takes damage');
+}
+console.log('Rollercrusher Ride: exact X mana payment, queued optional distinct multi-creature targets, full simultaneous damage, dynamic delirium/replacement stacking, own-player/opponent-source scope, source/target responses, zero-X/reanimation and bot play passed');
+}
