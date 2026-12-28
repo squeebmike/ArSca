@@ -4191,6 +4191,7 @@ export function createDeckLabServerEngine(){
   if(/^Distribute two \+1\/\+1 counters among one or two other target Vehicles and\/or creatures you control\.?$/i.test(text)){const k=permanentTarget('other creature or Vehicle you control');if(k)return {target:[k,'?'+k],effects:[{t:'distributeTwo'}]};}
   if(/^Distribute two \+1\/\+1 counters among one or two target creatures you control\.?$/i.test(text))
    return {target:['creature-own','?creature-own'],effects:[{t:'distributeTwo'}]};
+  if(/^When you next cast an instant or sorcery spell with mana value less than or equal to CARDNAME['’]s power this turn, copy that spell\. You may choose new targets for the copy\.?$/i.test(text))return {target:null,effects:[{t:'copyNextSpell',spellKind:'instant-sorcery',sourcePower:true,n:1}]};
   const nextCopy=/^(?:(.+?)\. )?When you (?:next cast an instant or sorcery spell|cast your next instant or sorcery spell)(?: with mana value (\d+) or less)? this turn, copy (?:that spell|it)(?: (twice|\d+ times))?\. You may choose new targets for the cop(?:y|ies)\.?$/i.exec(text);
   if(nextCopy){
    const before=nextCopy[1]?effects(nextCopy[1]):{effects:[]};
@@ -14993,7 +14994,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const manaValue=manaValueOfCost(costOf(c))+(original.x||0)*(costOf(c).match(/\{X\}/g)||[]).length;
    x.nextSpellCopies=x.nextSpellCopies.filter(rule=>{
     if(rule.turn!==s.turn)return false;
-    if(!castMatches(rule.spellKind,c,kicked)||rule.max!=null&&manaValue>rule.max)return true;
+    const live=rule.sourcePower&&onField(s,rule.source.id),same=live&&fieldOccurrence(live.id,live.entrySerial)===rule.source.sourceOccurrence,maximum=rule.sourcePower?(same?pw(live):s.lastFieldStats?.[rule.source.sourceOccurrence]?.power??rule.powerAtArm):rule.max;
+    if(!castMatches(rule.spellKind,c,kicked)||maximum!=null&&manaValue>maximum)return true;
     queueRulesTrigger(s,p,rule.source,{text:'Copy the spell.',effects:[{t:'copySpell',spell:clone(original),count:rule.n}]});
     return false;
    });
@@ -17781,7 +17783,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='sorceryFlash'){s.players[p].sorceryFlashTurn=s.turn;continue;}
    if(e.t==='copyNextSpell'){
-    if(e.n>0)(s.players[p].nextSpellCopies||=[]).push({...e,turn:s.turn,source:{id:source.id,name:source.name}});
+    if(e.n>0)(s.players[p].nextSpellCopies||=[]).push({...e,turn:s.turn,powerAtArm:e.sourcePower?countOf(s,s.players[p],{measure:'source-stat',value:'power'},source):undefined,source:{id:source.id,name:source.name,entrySerial:source.entrySerial,sourceOccurrence:source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial),type_line:sourceTypes(source)}});
     continue;
    }
    if(e.t==='castUntil'){
@@ -23091,6 +23093,7 @@ s.thatPlayer=dp;if(s.result)break;
     if(attacker&&(c.isCommander||pw(c)>=pw(attacker)||support(c).combatHit)){ninjutsu(s,1,c.id,attacker.id);return true;}
    }
   }
+  if(!top&&s.active===1&&['main1','main2'].includes(s.phase))for(const source of p.field)for(const [i,a] of (support(source).abilities||[]).entries()){if(a.tap&&a.effects[0]?.t==='copyNextSpell'&&a.effects[0].sourcePower&&canActivate(s,1,source,i)&&castable.some(card=>/\b(?:Instant|Sorcery)\b/.test(spellTypes(card))&&evidenceManaValue(card)<=pw(source))){activate(s,1,source.id,i);return true;}}
   if(!top&&s.active===1&&s.phase==='block-priority'){
    const attackers=sneakAttackers(s,1).sort((a,b)=>pw(a)-pw(b)||Number(a.cmc||0)-Number(b.cmc||0));
    for(const c of p.hand){
