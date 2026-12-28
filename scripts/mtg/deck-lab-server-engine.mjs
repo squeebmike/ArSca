@@ -7795,6 +7795,8 @@ export function createDeckLabServerEngine(){
     extra.buyback='{0}';extra.buybackCost=mm[2]?{sac:mm[2]==='land'?'land':mm[2],n:num(mm[1])}:mm[3]?{discard:num(mm[3])}:{life:Number(mm[4])};return false;}
    if(mm=new RegExp('^Plot '+COST+'$').exec(l)){extra.plot=mm[1];return false;}
    if(mm=/^When this card becomes plotted, (.+)$/.exec(l)){const r=effects(mm[1].replace(/^it deals /,'CARDNAME deals '));if(r){extra.plotTrigger={...r,text:l};return false;}}
+   if(/^You may cast this card from your graveyard using its warp ability\.$/.test(l)){extra.warpGrave=true;return false;}
+   if(mm=new RegExp('^Warp—'+COST+', Pay (\\d+) life\\.$').exec(l)){extra.warp=mm[1];extra.warpLife=Number(mm[2]);return false;}
    if(mm=new RegExp('^Warp '+COST+'$').exec(l)){extra.warp=mm[1];return false;}
    if(mm=new RegExp('^Sneak '+COST+'$').exec(l)){extra.sneak=mm[1];return false;}
    // Fugitive Codebreaker (2026-12-23): "Disguise {5}{R}. This cost is reduced by {1} for each instant and sorcery card in your graveyard."
@@ -13387,7 +13389,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(opts?.alt==='freeCast'&&c.exilePermission?.lifeCost&&c.exilePermission?.freeMana)return evidenceManaValue(c);// Inside Information (2026-12-25)
   const prof=support(c);
   return (opts?.extra==='pay-life'?prof.discardOrLife||0:0)+(prof.extraLife===XMARK?Math.max(0,Number(opts?.x)||0):prof.extraLife||0)+
-   (GRAVE_CAST_GRANTS[opts?.grave]?.life||0)+(nativeGraveCost(c,opts)?.life||0)+(prof.flashbackLife&&(opts?.flashback||opts?.grave==='flashback')?prof.flashbackLife:0)+(opts?.kicked&&prof.kickLife||0);
+   (opts?.warp?prof.warpLife||0:0)+(GRAVE_CAST_GRANTS[opts?.grave]?.life||0)+(nativeGraveCost(c,opts)?.life||0)+(prof.flashbackLife&&(opts?.flashback||opts?.grave==='flashback')?prof.flashbackLife:0)+(opts?.kicked&&prof.kickLife||0);
  }
  function wardLife(s,p,target){
   return [...new Set([].concat(target||[]))].map(id=>onField(s,id)).filter(c=>c&&!s.players[p].field.includes(c))
@@ -13491,6 +13493,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(Object.hasOwn(GRAVE_CAST_GRANTS,kind))return graveGrantFor(s,p,physical,kind)?physical:null;
   if(kind==='aftermath')return typeof support({...physical,face:0}).aftermath==='object'?{...physical,face:1}:null;
   const prof=support(physical);
+  if(kind==='warp')return prof.kind!=='manual'&&prof.warp&&prof.warpGrave?physical:null;
   if(kind==='flashback'){const bh=prof.flashbackBehold;if(bh&&[...s.players[p].field,...s.players[p].hand].filter(f=>f.id!==c.id&&subtype(f,bh.type)).length<bh.n)return null;return prof.flashback?physical:null;}
   if(kind==='granted-flashback')return spellCard(physical)&&(physical.flashbackTurn===s.turn||s.players[p].field.some(f=>support(f).graveFlashback==='all'||support(f).graveFlashback==='own'&&s.active===p))?physical:null;
   if(kind==='harmonize')return prof.kind!=='manual'&&(prof.harmonize||spellCard(physical)&&physical.harmonizeTurn===s.turn)?physical:null;// Songcrafter Mage (2026-12-24): granted harmonize
@@ -14688,7 +14691,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const fb=!!opts?.flashback,grave=opts?.grave,fromGrave=fb||!!grave||offer?.zone==='graveyard',x=s.players[p];
   const graveyard=()=>offer?.zone==='graveyard'?s.players[offer.owner].graveyard:x.graveyard;
   const c=(fromGrave?graveyard():[...x.hand,...allExile(s).filter(e=>e.id===offer?.card&&(ownsExiled(s,p,e)||offer?.zone==='anyExile')/* Kotis (2026-12-26) */||(exileCastable(s,e,p)||opts?.alt==='airbend'&&e.airbent&&ownsExiled(s,p,e))&&!opts?.adventure),...(x.commandZone||[]),...(topPermission(s,p,x.library[0])?[x.library[0]]:[])]).find(c=>c.id===id);if(fb&&c&&!support(c).flashback&&!c.disturbCost)throw Error('That card has no flashback.');if(!c||!offer&&s.priority!==p||['opening','attack','block','discard'].includes(s.phase)||s.result)throw Error('You do not have priority.');
-  if(grave&&(!graveCasting(s,p,c,grave)||fb||opts?.warp||opts?.alt&&!(opts.alt==='freeCast'&&['native','retrace','jumpstart','aftermath'].includes(grave))||opts?.sneak||opts?.overload||opts?.adventure||offer))
+  if(grave&&(!graveCasting(s,p,c,grave)||fb||opts?.warp&&grave!=='warp'||grave==='warp'&&!opts?.warp||opts?.alt&&!(opts.alt==='freeCast'&&['native','retrace','jumpstart','aftermath'].includes(grave))||opts?.sneak||opts?.overload||opts?.adventure||offer))
    throw Error('That graveyard casting cost is unavailable.');
   const graveGrant=Object.hasOwn(GRAVE_CAST_GRANTS,grave)?graveGrantFor(s,p,c,grave):null;
   const nativeGrave=nativeGraveCost(c,opts);
@@ -14747,7 +14750,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sneak&&(warp||fb||opts?.overload||opts?.adventure))throw Error('Sneak is an alternative casting cost.');
   const returning=sneak?sneakAttackers(s,p).find(a=>a.id===sneak):null;
   const sneakCombat=returning?{defender:s.defOf?.[sneak]??nextPlayer(s,p),attackAt:s.attackAt?.[sneak]}:null;
-  if(warp&&(!prof.warp||!x.hand.includes(c)||prof.kind==='manual'||opts?.adventure||opts?.overload))throw Error('Warp can only be paid from your hand.');
+  if(warp&&(!prof.warp||!(x.hand.includes(c)||grave==='warp'&&prof.warpGrave&&x.graveyard.includes(c))||prof.kind==='manual'||opts?.adventure||opts?.overload))throw Error('Warp requires your hand or a permitted graveyard ability.');
   const evidence=opts?.kicked&&prof.evidenceN?(opts.evidence??(s.mode==='bot'&&p===1?evidencePlan(s,p,c,prof.evidenceN):null)):null;
   if(opts?.kicked&&prof.evidenceN&&!validEvidence(s,p,c,evidence,prof.evidenceN))throw Error('Select graveyard cards with total mana value '+prof.evidenceN+' or more.');
   // Soul Immolation (2026-12-25): blight X; X can't exceed the greatest toughness among your creatures.
@@ -22957,8 +22960,8 @@ s.thatPlayer=dp;if(s.result)break;
   const ovs=p.hand.filter(c=>support(c).overload).map(c=>({...c,abilityProfile:{...support(c),target:null,effects:support(c).overload.effects,advCost:support(c).overload.cost,isOverload:true,overload:null},__ov:1})).filter(v=>canCastNow(s,1,v)&&payment(p,costFor(s,1,v,null))&&opp.field.filter(c=>!isLand(c)).length>=2);advs.push(...ovs);
   advs.push(...p.hand.filter(c=>support(c).cleave).map(c=>({...c,abilityProfile:{...support(c).cleave.profile,advCost:support(c).cleave.cost,isOverload:true},__cleave:1})).filter(v=>canCastNow(s,1,v)&&payment(p,costFor(s,1,v,null))));
   const dists=p.graveyard.filter(c=>c.layout==='transform'&&support(c).disturb).map(c=>({...c,face:1,__dist:1})).filter(v=>canCastNow(s,1,v)&&payment(p,support({...v,face:0}).disturb));advs.push(...dists);
-  for(const c of p.graveyard)for(const grave of ['escape','retrace','jumpstart','aftermath','mayhem','granted-mayhem','harmonize','beam','flashback','granted-flashback','native',...Object.keys(GRAVE_CAST_GRANTS)]){
-   const view=graveCasting(s,1,c,grave),opts={grave};
+  for(const c of p.graveyard)for(const grave of ['warp','escape','retrace','jumpstart','aftermath','mayhem','granted-mayhem','harmonize','beam','flashback','granted-flashback','native',...Object.keys(GRAVE_CAST_GRANTS)]){
+   const view=graveCasting(s,1,c,grave),opts={grave,...(grave==='warp'?{warp:true}:{})};
    if(!view||isLand(view)||!canCastNow(s,1,view,opts)||additionalLife(view,opts)>=p.life)continue;
    const extra=extraChoices(s,1,view,opts),minimum=grave==='escape'?support(view).escape.n:1;
    if(!extra||extra.length>=minimum)advs.push({...view,__grave:grave});
@@ -23162,15 +23165,16 @@ s.thatPlayer=dp;if(s.result)break;
      const fx=fxOf({card:c,mode,kicked,beheld:!!behold}),target=targetKind({...c,targetX:bx},mode,kicked);
      const view={...c,...(prof.x?{targetX:bx}:{}),abilityProfile:{...prof,modes:null,target,effects:prof.x?xify(fx,bx):fx}};
      const plan=botPlan(s,view,late);if(plan===false)continue;
-     const opts={x:bx,mode,kicked,behold,grave:c.__grave};
+     const opts={x:bx,mode,kicked,behold,grave:c.__grave,...(c.__grave==='warp'?{warp:true}:{})};
      if(c.__grave==='harmonize')opts.harmony=harmonizePlan(s,1,c,plan,opts);
-     let alt,warp=false;
+     let alt,warp=c.__grave==='warp';
      if(c.airbent&&!exileCastable(s,c,1)||!payment(payingPlayer(s,1,c,opts),costFor(s,1,c,plan,opts))){
       if(c.__grave)continue;
       alt=ALT_MANA.find(k=>k!=='awaken'&&canAlt(s,1,c,k)&&payment(p,costFor(s,1,c,plan,{...opts,alt:k})));
       warp=!alt&&!!prof.warp&&p.hand.includes(c)&&!!payment(p,costFor(s,1,c,plan,{...opts,warp:true}));
       if(!alt&&!warp)continue;
      }
+     if(warp&&additionalLife(c,{...opts,warp:true})>=p.life)continue;
      const ex=extraChoices(s,1,c,{...opts,alt});let extra=null;
      if(ex){
       const exile=exileCost(c,opts),n=extraPickCount(c,{...opts,alt});

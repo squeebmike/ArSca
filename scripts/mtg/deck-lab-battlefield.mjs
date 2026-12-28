@@ -657,10 +657,11 @@ function cardActions(c,zone,button){
    ()=>beginCast(c,null,true,opts),canPlay(Engine.prototypeView(c),0,zone,opts));
  }
  if(zone==='hand'&&prof.foretell&&prof.kind!=='manual')button('Foretell {2} · cast later for '+prof.foretell,()=>act(()=>Engine.foretell(state,0,c.id)),Engine.canForetell(state,0,c));
- if(zone==='hand'&&prof.warp&&prof.kind!=='manual'&&me.hand.includes(c)){
+ if(prof.warp&&prof.kind!=='manual'&&(zone==='hand'&&me.hand.includes(c)||zone==='graveyard'&&Engine.graveCasting(state,0,c,'warp'))){
+  const opts={warp:true,...(zone==='graveyard'?{grave:'warp'}:{})},life=Engine.additionalLife(c,opts);
   const ready=!state.pending&&state.priority===0&&!state.result&&Engine.canCastNow(state,0,c)&&!['attack','block','discard','opening'].includes(state.phase);
   const targets=prof.target?Engine.targets(state,0,c):[null];
-  for(const target of targets)button('Warp '+prof.warp+(target?' → '+targetLabel(target):''),()=>act(()=>Engine.cast(state,0,c.id,target,null,{warp:true})),ready&&!!Engine.payment(me,Engine.costFor(state,0,c,target,{warp:true})));
+  for(const target of targets)button('Warp '+prof.warp+(life?' · pay '+life+' life':'')+(zone==='graveyard'?' from graveyard':'')+(target?' → '+targetLabel(target):''),()=>act(()=>Engine.cast(state,0,c.id,target,null,opts)),ready&&me.life>=life&&!!Engine.payment(me,Engine.costFor(state,0,c,target,opts)));
  }
  if(c.onAdventure&&me.exile.includes(c)){const ok=advReady(c);
   button('Cast '+(c.card_faces?.[0]?.name||c.name)+' from exile '+Engine.costOf(c),()=>act(()=>Engine.cast(state,0,c.id,null)),ok);}
