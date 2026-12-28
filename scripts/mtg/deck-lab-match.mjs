@@ -11446,6 +11446,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^put (?:him|her|it) on the bottom of (?:his|her|its) owner['’]s library\. If you do, return the exiled cards to their owners['’] hands\.$/i.test(text))return {target:null,effects:[{t:'b37SpotDie'}]};
   if(/^b37 Mimeoplasm copy\.$/.test(text))return {target:null,effects:[{t:'b37MimeoCopy'}]};
   if(/^b37 Hawkeye\.$/.test(text))return {target:null,effects:[{t:'b37Hawkeye'}]};
+  // Lwaxana Troi, Charming Guest.
+  if(/^Choose another target creature you control\. For as long as CARDNAME remains tapped, if a triggered ability of that creature triggers, that ability triggers an additional time\.$/.test(text))return {target:'creature-own-other',effects:[{t:'b37Lwax'}]};
+  // Trystan, Penitent Culler.
+  {const m=/^mill three cards, then you may exile an Elf card from your graveyard\. If you do, each opponent loses 2 life\.$/i.exec(text),r=m&&effects('Mill three cards.');if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'b37ElfDrain'}]};}
+  // Grub, Notorious Auntie. Approximation: blights its own best nonlegendary creature (or itself).
+  if(/^you may blight 1\. If you do, create a tapped and attacking token that['’]s a copy of the blighted creature, except it has "At the beginning of the end step, sacrifice this token\."$/i.test(text))return {target:null,effects:[{t:'b37Grub'}]};
+  // Fire Lord Sozin. Approximation: pays the largest X it can and takes the biggest cards that fit.
+  if(/^you may pay \{X\}\. When you do, put any number of target creature cards with total mana value X or less from that player['’]s graveyard onto the battlefield under your control\.$/i.test(text))return {target:null,effects:[{t:'b37Sozin'}]};
+  // Zenos yae Galvus. Approximation: the biggest opposing creature is chosen.
+  if(/^choose a creature an opponent controls\. Until end of turn, creatures other than CARDNAME and the chosen creature get -2\/-2\.$/i.test(text))return {target:null,effects:[{t:'b37Zenos'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11462,6 +11472,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  if(/^When the chosen creature leaves the battlefield, transform CARDNAME\.$/.test(line))return hook({on:'b37Note'});// (bot 37) Zenos: watched in the statics pass
+  if(/^As (?:this creature|CARDNAME) transforms into CARDNAME, choose an opponent\.$/.test(line)||/^Burning Chains — When the chosen player loses the game, you win the game\.$/.test(line))return hook({on:'b37Note'});// (bot 37) Shinryu: two-player games end anyway
+  // Etrata, Deadly Fugitive. Approximation: the granted turn-face-up ability is not added.
+  if(/^Face-down creatures you control have "\{2\}\{U\}\{B\}: Turn CARDNAME face up\. If you can['’]t, exile it, then you may cast the exiled card without paying its mana cost\."$/.test(line))return hook({on:'b37Note'});
+  if(/^Whenever an Assassin you control deals combat damage to an opponent, cloak the top card of that player['’]s library\.$/.test(line))return hook({on:'typedHit',type:'Assassin',r:{text:line,target:null,effects:[{t:'b37CloakTop'}]}});
   if(/^Whenever you cast a spell, if it['’]s the first instant spell, the first sorcery spell, or the first Otter spell other than CARDNAME you['’]ve cast this turn, you may have target opponent draw a card\. If you do, copy that spell\. You may choose new targets for the copy\.$/.test(line))return hook({on:'b37Alania'});
   // Firion, Wild Rose Warrior. Approximation: the token's equip discount is not applied.
   if(/^Whenever a nontoken Equipment you control enters, create a token that['’]s a copy of it, except it has "(?:This Equipment|CARDNAME)['’]s equip abilities cost \{2\} less to activate\." Sacrifice that token at the beginning of the next upkeep\.$/.test(line))return hook({on:'filteredArrival',group:false,once:false,spec:{owner:'own',parts:[{type:'permanent',subtype:'Equipment'}]},r:{text:line,target:null,effects:[{t:'b37Firion',entered:true}]}});
@@ -11860,6 +11875,21 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    const q=s.players.findIndex((y,j)=>j!==p&&!y.eliminated);if(q>=0&&e.mv>0)damagePlayer(s,q,e.mv,source,p);return false;}
   if(e.t==='b37Firion'){const c=onField(s,e.subject);if(!c||c.token)return false;const t=cloneToken(s,p,c,{});t.b37UpkeepSac=s.turn;s.players[p].field.push(t);log(s,(p?who(s,p)+' creates ':'You create ')+'a token copy of '+c.name+'.');entered(s,p,t);return false;}
   if(e.t==='b37OppDraw'){const q=s.players.findIndex((y,j)=>j!==p&&!y.eliminated);if(q>=0)draw(s,q);return false;}
+  if(e.t==='b37Lwax'){const c=b37TargetCard(s,target,allTargets);if(c){c.b37LwaxBy=source.id;log(s,c.name+'’s triggered abilities trigger an additional time while '+source.name+' stays tapped.');}return false;}
+  if(e.t==='b37CloakTop'){const q=s.thatPlayer!=null&&s.thatPlayer!==p?s.thatPlayer:s.players.findIndex((y,j)=>j!==p&&!y.eliminated);const y=s.players[q];if(!y?.library.length)return false;
+   const c=y.library.shift();if(c.owner==null)c.owner=q;makeFaceDown(c,'cloak');c.sick=true;c.tapped=false;s.players[p].field.push(c);log(s,(p?who(s,p)+' cloaks ':'You cloak ')+'the top card of '+who(s,q)+'’s library.');entered(s,p,c);return false;}
+  if(e.t==='b37ElfDrain'){const x=s.players[p],elf=x.graveyard.find(c=>subtype(c,'Elf'));if(!elf)return false;removeFromGraveyard(s,x,[elf]);x.exile.push(elf);log(s,elf.name+' is exiled.');
+   for(const [i,y] of s.players.entries())if(i!==p&&!y.eliminated)loseLife(s,y,2);return false;}
+  if(e.t==='b37Grub'){const x=s.players[p],me=onField(s,source.id);const pick=x.field.filter(c=>isCreature(c)&&!/\bLegendary\b/.test(c.type_line||'')&&base(c.toughness)+((c.counters||{})['+1/+1']||0)-((c.counters||{})['-1/-1']||0)>1).sort((a,b)=>base(b.power)-base(a.power))[0];if(!pick)return false;
+   addCounters(s,pick,{'-1/-1':1});log(s,pick.name+' is blighted.');const t=cloneToken(s,p,pick,{tapped:true});t.tapped=true;t.endDeparture='graveyard';x.field.push(t);entered(s,p,t);
+   b7JoinAttack(s,p,t,null,s.defOf?.[me?.id]??s.players.findIndex((y,j)=>j!==p&&!y.eliminated));return false;}
+  if(e.t==='b37Sozin'){const x=s.players[p],q=s.thatPlayer!=null&&s.thatPlayer!==p?s.thatPlayer:s.players.findIndex((y,j)=>j!==p&&!y.eliminated),y=s.players[q];if(!y)return false;
+   let cap=0;while(payment(x,'{'+(cap+1)+'}'))cap++;const picks=[];let left=cap;
+   for(const c of y.graveyard.filter(c=>/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))){const mv=evidenceManaValue(c);if(mv<=left){picks.push(c);left-=mv;}}
+   const n=cap-left;if(!picks.length)return false;if(n>0)spend(s,x,payment(x,'{'+n+'}'),'{'+n+'}');for(const c of picks)reanimateCard(s,p,{x:y,c},{});return false;}
+  if(e.t==='b37Zenos'){const me=onField(s,source.id);const opp=s.players.flatMap((y,i)=>i===p?[]:y.field.filter(isCreature));const ch=opp.sort((a,b)=>base(b.toughness)-base(a.toughness))[0];
+   if(me&&ch){me.b37ZenosWatch=ch.id;log(s,me.name+' chooses '+ch.name+'.');}
+   for(const c of s.players.flatMap(y=>y.field).filter(c=>isCreature(c)&&c!==me&&c!==ch))apply(s,p,source,[{t:'pump',p:-2,q:-2,kw:[]}],c.id);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -13399,6 +13429,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const x of s.players){const tw=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Tannuk'));for(const c of x.hand){const ok=tw&&(/\bArtifact\b/.test(String(c.type_line||'').split(' // ')[0])||isCreature(c)&&cardColors(c).includes('R'));if(ok)c.b37Warp='{2}{R}';else delete c.b37Warp;}
    const web=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37WebGrant'));for(const c of x.hand){if(web&&/\bLegendary\b/.test(String(c.type_line||'').split(' // ')[0])&&!isLand(c)&&cardColors(c).length)c.b37Web='{G}{W}{U}';else delete c.b37Web;}}// (bot 37) Tannuk, Amazing Spider-Man
   for(const [i,x] of s.players.entries())b37MuldGrants(s,i,x);// (bot 37) Muldrotha
+  for(const [i,x] of s.players.entries())for(const c of x.field)if(c.b37ZenosWatch&&!onField(s,c.b37ZenosWatch)){delete c.b37ZenosWatch;queueRulesTrigger(s,i,c,{text:'The chosen creature left: transform.',effects:[{t:'transform'}]});}// (bot 37) Zenos
   for(const [i,x] of s.players.entries())for(const f of x.field)if((support(f).hooks||[]).some(h=>h.on==='b37Dawnhand'))for(const c of s.players.flatMap(y=>y.exile))if((c.owner??-1)===i&&!c.exilePermission&&/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])&&!c.suspended&&!c.heldBy&&!c.heldInHandBy&&!c.onAdventure&&c.plottedTurn==null&&c.foretoldTurn==null)grantExilePlay(s,i,c,{duration:'controlled',yourTurn:true,spellOnly:true,b37Counters:3},f);// (bot 37) Dawnhand Dissident
   for(const x of s.players)for(const c of x.field)if(c.animation?.b37WhileTapped){const src=onField(s,c.animation.b37WhileTapped);if(!src||!src.tapped){const r=c.animation.revert;if(r)c.animation=r;else delete c.animation;}}// (bot 37) Hedge Whisperer
   for(const x of s.players)for(const c of x.field)if(c.b37HandBase!=null){if(c.b37HandBase===s.turn)c.b37HandPow=x.hand.length;else{delete c.b37HandBase;delete c.b37HandPow;}}// (bot 37) Ms. Marvel
@@ -21649,6 +21680,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const x=s.players[p];if(!x||!src||r?.noDouble)return 0;
   const me=x.field.find(f=>f.id===src.id);if(!me)return 0;
   const cause=s.trigCause;let n=0;
+  if(me.b37LwaxBy){const lw=x.field.find(f=>f.id===me.b37LwaxBy);if(lw?.tapped)n+=1;else if(!lw||!lw.tapped)delete me.b37LwaxBy;}// (bot 37) Lwaxana Troi
   if(cause?.kind==='enter'&&s.players.some(y=>!y.eliminated&&y.field.some(f=>{const d=support(f).trigDouble;return d?.cause==='noCreatureEnter'&&(isCreature(cause.card)||d.artifacts&&/\bArtifact\b/.test(sourceTypes(cause.card).split('—')[0]));})))return -1;
   for(const f of x.field){
    const d=support(f).trigDouble;if(!d)continue;
@@ -23187,7 +23219,7 @@ s.thatPlayer=dp;if(s.result)break;
   for(const id of ids){const c=onField(s,id),an=c&&kwN(c,'annihilator');if(an){const d=s.defOf?.[id]??nextPlayer(s,p);log(s,c.name+': annihilator '+an+'.');apply(s,p,c,[{t:'edict',who:'that',n:an,ts:['permanent']}],null,d);}}
   for(const id of ids){const c=onField(s,id);if(c)for(const f of s.players[p].field.slice())if(support(f).kindredDraw&&f.chosenType&&subtype(c,f.chosenType)){log(s,f.name+' triggers ('+c.name+' attacks).');apply(s,p,f,support(f).kindredDraw,null);}}
   for(const id of ids){const c=onField(s,id);if(c)for(const r of support(c).conditional||[])if(r.phase==='attack'&&meetsCondition(s,p,c,r.cond,undefined,s.defOf?.[id]??s.thatPlayer))queueRulesTrigger(s,p,c,{...r,thatPlayer:s.defOf?.[id]??r.thatPlayer});}
-  for(const id of ids){const c=onField(s,id),a=c&&support(c).attacks;if(a){log(s,c.name+' attack trigger.');apply(s,p,c,a,null,s.defOf[id]);}const aT=c&&support(c).attacksT;if(aT)trigger(s,p,c,{...aT,thatPlayer:s.defOf[id]});for(const r of backupTriggers(c,'attacks'))queueRulesTrigger(s,p,c,r);const mob=c&&(kwN(c,'mobilize')+(support(c).mobilizeGrave?s.players[p].graveyard.filter(isCreature).length:0));if(mob){for(let k=0;k<mob;k++){const tk=makeToken(s,p,{name:'Warrior',p:1,q:1,kw:[],color:'red'});tk.tapped=true;tk.sacAtEnd=s.turn;s.players[p].field.push(tk);s.attackers.push(tk.id);}log(s,c.name+' mobilizes '+mob+' attacking Warrior'+(mob>1?'s':'')+'.');}}check(s);}
+  for(const id of ids){const c=onField(s,id),a=c&&support(c).attacks;if(a){const k=1+(c.b37LwaxBy?extraTriggers(s,p,c,{}):0);for(let j=0;j<k;j++){log(s,c.name+' attack trigger.');apply(s,p,c,a,null,s.defOf[id]);}}/* (bot 37) Lwaxana: doubled direct attack triggers */const aT=c&&support(c).attacksT;if(aT)trigger(s,p,c,{...aT,thatPlayer:s.defOf[id]});for(const r of backupTriggers(c,'attacks'))queueRulesTrigger(s,p,c,r);const mob=c&&(kwN(c,'mobilize')+(support(c).mobilizeGrave?s.players[p].graveyard.filter(isCreature).length:0));if(mob){for(let k=0;k<mob;k++){const tk=makeToken(s,p,{name:'Warrior',p:1,q:1,kw:[],color:'red'});tk.tapped=true;tk.sacAtEnd=s.turn;s.players[p].field.push(tk);s.attackers.push(tk.id);}log(s,c.name+' mobilizes '+mob+' attacking Warrior'+(mob>1?'s':'')+'.');}}check(s);}
  // Why a block is illegal, or '' when it is fine.
  function minimumBlockers(c){return Math.max(has(c,'menace')?2:1,support(c).minBlockers||1);}
  // Manabarbs / Scald / Burning Earth: "Whenever a player taps a land for mana, CARDNAME deals N damage to that player." (lane mana)

@@ -1191,4 +1191,33 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.equal(o.life,l-4);assert.equal(o.hand.length,h+1);
  const b=z();E.cast(s,0,b.id,'player1');run(s);assert.equal(o.life,l-6);
 }
+// Lwaxana Troi: the chosen creature's triggers happen twice while she stays tapped.
+{
+ const lw=creature('Lwaxana Troi, Charming Guest','{0}',2,2,'You may choose not to untap Lwaxana Troi during your untap step.\n{0}, {T}: Choose another target creature you control. For as long as Lwaxana Troi remains tapped, if a triggered ability of that creature triggers, that ability triggers an additional time.','Legendary Creature — Betazoid Advisor');
+ allAuto(lw);
+ const s=table();const x=s.players[0];const l=put(s,0,lw);l.sick=false;const a=put(s,0,creature('Scout','{1}',1,1,'Whenever this creature attacks, draw a card.'));a.sick=false;
+ E.activate(s,0,l.id,0,a.id);run(s);const h=x.hand.length;
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[a.id]);run(s);
+ assert.equal(x.hand.length,h+2);
+}
+// Etrata: an Assassin hit cloaks the opponent's top card.
+{
+ const et=creature('Etrata, Deadly Fugitive','{0}',1,4,'Deathtouch\nFace-down creatures you control have "{2}{U}{B}: Turn this creature face up. If you can\'t, exile it, then you may cast the exiled card without paying its mana cost."\nWhenever an Assassin you control deals combat damage to an opponent, cloak the top card of that player\'s library.','Legendary Creature — Vampire Assassin');
+ allAuto(et);
+ const s=table();const x=s.players[0];const e=put(s,0,et);e.sick=false;
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[e.id]);
+ for(let i=0;i<20&&!x.field.some(k=>k.faceDown);i++){if(s.phase==='block'){E.block(s,1,{});continue;}if(s.phase==='attack')break;E.pass(s,s.priority);}
+ assert(x.field.some(k=>k.faceDown));
+}
+// Zenos: shrinks the others, transforms when the chosen creature leaves. Trystan, Grub and Sozin are automated.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ for(const n of ['Trystan, Callous Cultivator // Trystan, Penitent Culler','Grub, Storied Matriarch // Grub, Notorious Auntie','The Rise of Sozin // Fire Lord Sozin'])assert.notEqual(E.support(cards.find(c=>c.name===n)).kind,'manual',n);
+ const zc=cards.find(c=>c.name==='Zenos yae Galvus // Shinryu, Transcendent Rival');
+ const s=table();const x=s.players[0];for(let i=0;i<5;i++)put(s,0,land('Swamp','Swamp'));const big=put(s,1,creature('Giant','{5}',5,5));const imp=put(s,1,creature('Imp','{1}',2,2));
+ const z=put(s,0,zc,'hand');E.cast(s,0,z.id);run(s);E.check(s);
+ assert(!s.players[1].field.includes(imp),'imp shrinks and dies');assert(s.players[1].field.includes(big));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,big.id);run(s);E.check(s);run(s);
+ assert.equal(x.field.find(k=>k.id===z.id)?.face,1);
+}
 console.log('deck lab bot 37 ok');
