@@ -4835,10 +4835,9 @@ async function removeSelectedFromWhatnotShow(){
     }
   } catch(e) { toast_dash(e.message || String(e)); if(!removed) return; }
   // The dashboard setting follows, so the sync doesn't set them up as auctions again.
-  for(const item of items){
-    if(!done.has(item.supabaseRowId || item.id)) continue;
-    try { await updateBuiltInInventoryItem(item, toShop ? whatnotModePatch('bin') : whatnotModePatch('off')); } catch(e) {}
-  }
+  // All at once, so the list updates right away.
+  await Promise.all(items.filter(item => done.has(item.supabaseRowId || item.id)).map(item =>
+    updateBuiltInInventoryItem(item, toShop ? whatnotModePatch('bin') : whatnotModePatch('off')).catch(() => {})));
   _whatnotItemsCache = null;
   toast_dash(removed + ' of ' + items.length + ' out of the show' + (toShop ? ' and in your shop' : ' and off Whatnot') + (problems.length ? ' · ' + problems.slice(0, 2).join(' / ') : ''));
   if(typeof renderAll === 'function') renderAll();

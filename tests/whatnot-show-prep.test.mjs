@@ -177,10 +177,14 @@ console.log('Whatnot show prep, starting bids, running order, per-item auctions,
   const api = async (m, path, body) => { calls.push([m, path, body]); return path === '/merchandising/products/pb' && body.shows ? { ok: false, status: 409, data: { title: 'Auction is running' } } : { ok: true, status: 200, data: {} }; };
   const deps = { api, storeId: 'S', kvGet: async k => kv.get(k) ?? null, kvPut: async (k, v) => { kv.set(k, v); } };
   const res = await removeItemsFromWhatnotShows(['a', 'b', 'c'], deps, { toShop: true });
-  assert.deepEqual(calls[0], ['POST', '/merchandising/products/pa', { shows: { strategy: 'REPLACE', show_ids: [] } }], 'out of every show');
+  // Items go out several at a time, so check item a's own calls in order.
+  const callsA = calls.filter(c => /\/pa(\/|$)|va/.test(c[1]));
+  assert.deepEqual(callsA[0], ['POST', '/merchandising/products/pa', { shows: { strategy: 'REPLACE', show_ids: [] } }], 'out of every show');
   assert.equal(res[0].removed, true); assert.equal(res[0].inShop, true);
-  assert.deepEqual(calls[1][2], { transaction_type: 'buy_it_now', reserve_for_live: false }, 'back in the shop');
-  assert.deepEqual(calls[2][2].variants[0].price.amount, '20.00', 'at its own price, not the half-price start');
+  assert.deepEqual(callsA[1][2], { transaction_type: 'buy_it_now', reserve_for_live: false }, 'back in the shop');
+  assert.deepEqual(callsA[2][2].variants[0].price.amount, '20.00', 'at its own price, not the half-price start');
+  // All items start before any one finishes: the first call of each comes before a's Buy It Now call.
+  assert(calls.findIndex(c => c[1] === '/merchandising/products/pb') < calls.indexOf(callsA[1]), 'items are removed at the same time, not one by one');
   assert.equal(kv.get('whatnot-link:S:a').auction, undefined);
   assert.deepEqual(kv.get('whatnot-link:S:a').shows, []);
   assert.equal(res[1].error, 'Auction is running', 'a refusal is reported');

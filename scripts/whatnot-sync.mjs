@@ -1117,15 +1117,18 @@ export async function backToBuyItNow(itemIds, deps) {
 // either back to the Buy It Now shop at its own price (toShop) or left off
 // Whatnot's shop (the dashboard turns its Whatnot setting off).
 export async function removeItemsFromWhatnotShows(itemIds, deps, { showId = '', toShop = false } = {}) {
-  const out = [];
+  const out = new Array(itemIds.length);
   const removed = new Map(); // show id -> item ids taken out of it
-  for (const id of itemIds) {
+  // Several items at once (store 2026-12-28: "Should be instant"): a batch takes about as long as one item.
+  let cursor = 0;
+  const worker = async () => { while (cursor < itemIds.length) { const k = cursor++; out[k] = await removeOne(itemIds[k]); } };
+  async function removeOne(id) {
     const linkKey = `whatnot-link:${deps.storeId}:${id}`;
     const link = await deps.kvGet(linkKey);
-    if (!link?.productId) { out.push({ id, error: 'Not on Whatnot' }); continue; }
+    if (!link?.productId) { return { id, error: 'Not on Whatnot' }; }
     const shows = showId ? { strategy: 'REMOVE', show_ids: [showId] } : { strategy: 'REPLACE', show_ids: [] };
     const m = await deps.api('POST', `/merchandising/products/${encodeURIComponent(link.productId)}`, { shows });
-    if (!m.ok) { out.push({ id, name: link.name, error: whatnotErrorText(m) }); continue; }
+    if (!m.ok) { return { id, name: link.name, error: whatnotErrorText(m) }; }
     const left = showId ? (link.shows || []).filter(s => s !== showId) : [];
     const next = { ...link, shows: left };
     // (toShop: Buy It Now below puts its shop price back, then drops the auction.)
@@ -1134,10 +1137,11 @@ export async function removeItemsFromWhatnotShows(itemIds, deps, { showId = '', 
     for (const s of showId ? [showId] : [...new Set([...(link.shows || []), ...(link.auction?.showId ? [link.auction.showId] : [])])]) removed.set(s, [...(removed.get(s) || []), id]);
     if (toShop) {
       const [back] = await backToBuyItNow([id], deps);
-      if (back?.error) { out.push({ id, name: link.name, removed: true, error: 'Out of the show, but not back in the shop: ' + back.error }); continue; }
+      if (back?.error) { return { id, name: link.name, removed: true, error: 'Out of the show, but not back in the shop: ' + back.error }; }
     }
-    out.push({ id, name: link.name, removed: true, ...(toShop ? { inShop: true } : {}) });
+    return { id, name: link.name, removed: true, ...(toShop ? { inShop: true } : {}) };
   }
+  await Promise.all(Array.from({ length: Math.min(6, itemIds.length) }, worker));
   // The show's own list (its wrap-up and unsold-to-shop) forgets them too.
   for (const [show, ids] of removed) {
     const key = `whatnot-show-items:${deps.storeId}:${show}`;
