@@ -23,6 +23,7 @@ export function createDeckLabServerEngine(){
   line=b29AbilityNorm(line);// (bot 29)
   line=b34AbilityNorm(line);// (bot 34)
   const text=line;
+  if(/^(?:Summon — )?\{X\}, \{T\}: Return target Saga card with mana value X from your graveyard to the battlefield with a finality counter on it\. It gains haste until end of turn\. Activate only as a sorcery\.$/.test(line))return {cost:'{X}',tap:true,x:true,exactGraveX:'gy-own-saga',summonSaga:true,sorcery:true,target:'gy-own-saga',effects:[{t:'reanimate',entryCounters:{finality:1},tempHaste:true}],text};
   if(/^\{X\}: CARDNAME becomes a copy of target creature card in your graveyard with mana value X, except it has flying and this ability\.(?: Activate only as a sorcery\.)?$/.test(line))return {cost:'{X}',x:true,exactGraveX:true,sorcery:true,target:'gy-own-creature',effects:[{t:'looterCopy'}],text};
   if(/^\{X\}\{X\}, \{T\}: Copy target activated or triggered ability you control X times\. You may choose new targets for the copies\. This ability can['’]t be copied and X can['’]t be 0\.$/.test(line))return {cost:'{X}{X}',tap:true,x:true,minX:1,noCopy:true,target:'copy-stack-ability:own',effects:[{t:'copyTargetSpell',ability:true,n:XMARK}],text};
   if(line==="{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap CARDNAME, then scry 2.")return {cost:'{2}',tap:true,sorcery:true,target:'own-unique-enchantment',effects:[{t:'yennaCopy'}],text};
@@ -7081,7 +7082,7 @@ export function createDeckLabServerEngine(){
     k==='Madness'&&p.madness||k==='Populate'&&JSON.stringify(p).includes('"t":"populate"')||k==='Clash'&&(!!p.clashHook||JSON.stringify(p).includes('"t":"clash"'))||k==='Demonstrate'&&p.demonstrate&&p.kind==='spell'||k==='Artifact landcycling'&&p.landcycling==='Artifact'||k==='Transfigure'&&(p.abilities||[]).some(a=>/^Transfigure /.test(a.text||''))||k==='Incubate'&&JSON.stringify(p).includes('"t":"incubate"')||k==='The Ring Tempts You'&&(!!p.ringHook||JSON.stringify(p).includes('"t":"ringTempt"'))||k==='Multikicker'&&p.multikicker||k==='Haunt'&&p.hauntKw&&p.haunt||k==='Bloodthirst'&&p.bloodthirstX||k==='Epic'&&p.epic&&p.kind==='spell'&&!p.target||k==='Aftermath'&&p.aftermath||
     k==='Retrace'&&p.retrace||(k==='Jump-start'||k==='Jump')&&p.jumpstart||k==='Escape'&&p.escape||
     k==='Foretell'&&p.foretell||k==='Fabricate'&&p.fabricate!=null||k==='Boast'&&p.abilities?.some(a=>a.boast)||
-    k==='Backup'&&p.backup||k==='Modular'&&p.modular!=null||
+    k==='Summon'&&p.abilities?.some(a=>a.summonSaga)||k==='Backup'&&p.backup||k==='Modular'&&p.modular!=null||
     k==='Living weapon'&&p.armToken==='germ'||k==='For Mirrodin!'&&p.armToken==='rebel'||
     k==='Teamwork'&&p.teamwork!=null||
     k==='Plot'&&p.abilities?.some(a=>a.effects?.some(e=>e.t==='imprintHand'&&e.plot))/* (bot 31) Jace Reawakened */||
@@ -9158,6 +9159,7 @@ export function createDeckLabServerEngine(){
    if(/^As long as CARDNAME attacked this turn, you may play the top card of your library\.$/.test(l)){
     extra.topPlay=[...(extra.topPlay||[]),{kind:'any',land:true,spell:true,attacked:true}];return false;
    }
+   if(l.startsWith('Summon — ')){const ab=abilityLine(l);if(ab?.summonSaga){extra.abilities.push(ab);return false;}}
    if(l.startsWith('Power-up — ')&&/^(?:\{(?:\d+|[WUBRGC])\})+$/.test(c.mana_cost||'')){
     const ab=abilityLine(l.slice('Power-up — '.length));
     if(ab){extra.abilities.push({...ab,powerUp:true,text:l});return false;}
@@ -13752,6 +13754,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='gy-own-other-creature')return targetsOfKind(s,p,c,'gy-own-creature').filter(id=>id!==(c.source||c.id));
   // (bot 16) Dawn-Blessed Pennant: graveyard cards of the source's chosen type (the source may already be sacrificed).
   if(kind==='gy-own-b16chosen'){const id=c.source||c.id,src=onField(s,id),t=src?.chosenType||s.b16TypeOf?.[id];if(src?.chosenType)(s.b16TypeOf||={})[id]=src.chosenType;return t?s.players[p].graveyard.filter(g=>subtype(g,t)).map(g=>g.id):[];}
+  if(kind==='gy-own-saga')return s.players[p].graveyard.filter(card=>subtype(card,'Saga')).map(card=>card.id);
   if(kind==='gy-own-spirit')return s.players[p].graveyard.filter(c=>subtype(c,'Spirit')).map(c=>c.id);
   if(kind==='gy-own-b24foundry')return b24FoundryTargets(s,p,c);// (bot 24) Fabrication Foundry
   if(kind==='gy-own-b30masq')return b30MasqTargets(s,p,c);// (bot 30) Illicit Masquerade
@@ -16718,6 +16721,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.face===1&&c.layout==='transform'&&c.card_faces?.[1])c.face=1;
   if(e.face===0&&c.face)c.face=0;// (bot 2) Galian Beast returns front face up
   if(e.haste)c.reanimatedHaste=true;
+  if(e.tempHaste)(c.tempKw||=[]).push('haste');
+  if(e.entryCounters)c.effectEntryCounters={...e.entryCounters};
   s.players[p].field.push(c);log(s,c.name+' returns to the battlefield.');entered(s,p,c);
   if(e.attacking)b7JoinAttack(s,p,c,null,e.b7Defender??(s.thatPlayer!=null&&s.thatPlayer!==p?s.thatPlayer:undefined));// (bot 7) Grim Reaper, Shark Shredder
   // Queen's Bay Paladin (2026-12-24): "You lose life equal to its mana value."
@@ -20934,6 +20939,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
  }
  function applyEntryCounters(s,c,cast){
+  if(c.effectEntryCounters){const adds=c.effectEntryCounters;delete c.effectEntryCounters;addCounters(s,c,adds);}
   const entry=support(c).enterNamed;
   if(entry?.stunMinusX!=null){const x=cast?c.xPaid||0:0,n=Math.max(0,entry.stunMinusX-x);if(x<=entry.stunMinusX-1)c.tapped=true;if(n)addCounters(s,c,{stun:n});return;}
   if(entry){if(entry.tapped)c.tapped=true;addCounters(s,c,Object.fromEntries(Object.entries(entry.counters).map(([key,n])=>[key,n===XMARK?(cast?c.xPaid||0:0):n])));}
@@ -22538,7 +22544,7 @@ s.thatPlayer=dp;if(s.result)break;
    a={...a,effects:xify(a.effects,paidX),...(a.loyaltyX?{loyalty:-paidX}:{}),...(a.life===XMARK?{life:paidX}:{}),
     ...(a.removeCounters?.variable?{removeCounters:{...a.removeCounters,n:paidX}}:{}),...(a.selectionCost?.variable?{selectionCost:{...a.selectionCost,n:paidX}}:{})/* (bot 5) */};
   }
-  if(a.exactGraveX)a={...a,target:'gy-own-creature:mv='+paidX};
+  if(a.exactGraveX)a={...a,target:(typeof a.exactGraveX==='string'?a.exactGraveX:'gy-own-creature')+':mv='+paidX};
   const helper=a.tapHelper?tapHelpers(x,c).find(f=>f.id===sacId):null;
   if(a.tapHelper&&!helper)throw Error('Choose an untapped creature to help pay for that ability.');
   const ab={id:'ab-'+(s.abilitySerial=(s.abilitySerial||0)+1),name:c.name+' · ability',type_line:'Ability',oracle_text:a.text.replace(/CARDNAME/g,c.name),image_uris:c.image_uris,source:c.id,sourceOccurrence:fieldOccurrence(c.id,c.entrySerial),sourceType:sourceTypes(c),colors:colorsOf(c),owner:p,abilityProfile:{kind:'spell',instant:true,noSpellCopy:!!a.noCopy,target:a.target,effects:a.effects.map(e=>e.t==='chargeDamage'?{t:'damage',n:c.counters?.charge||0}:e.t==='copyPermanent'&&e.self?{...e,copy:copyValues(c),entry:c.entrySerial}:e.t==='shuffleSelfDraw'?{...e,owner:c.owner??p}:e.t==='scavengeCounters'?{t:'counters',n:Math.max(0,support(c).cda?countOf(s,x,support(c).cda,c):base(c.power))}:['reviveToken','encore'].includes(e.t)?{...e,copy:copyValues(c)}:e.sameMV?{...e,exactMV:Number(c.cmc??manaValueOfCost(costOf(c)))}:(e.t==='attachedEffect'||e.t==='phaseOut'&&e.attached)?{...e,entry:c.entrySerial,last:attachment(s,c)}:['classLevel','levelUp','unearth','returnTransformed','outlastCounter','sacThenScry','moveSourceCounters'].includes(e.t)?{...e,entry:c.entrySerial}:e)}};
@@ -23314,6 +23320,7 @@ s.thatPlayer=dp;if(s.result)break;
       cast(s,1,c.id,targetsForCast,null,o);}return true;}}
    for(const source of [...p.field,...p.graveyard])for(const [i,a] of (support(source).abilities||[]).entries()){
     const t=a.effects[0]?.t,up=t==='levelUp'&&(source.counters?.level||0)<support(source).leveler.bands.at(-1).min;
+    if(a.summonSaga){if(!canActivate(s,1,source,i))continue;const candidates=p.graveyard.filter(c=>subtype(c,'Saga')&&support(c).kind!=='manual'&&payment(p,activationCost(s,1,source,a,evidenceManaValue(c)))).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a));if(candidates.length){const card=candidates[0];activate(s,1,source.id,i,card.id,null,null,evidenceManaValue(card));return true;}continue;}
     if(t==='looterCopy'){if(!canActivate(s,1,source,i))continue;const candidates=p.graveyard.filter(c=>isCreature(c)&&support(c).kind!=='manual'&&pw(c)+tg(c)>pw(source)+tg(source)&&payment(p,activationCost(s,1,source,a,evidenceManaValue(c)))).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a));if(candidates.length){const card=candidates[0];activate(s,1,source.id,i,card.id,null,null,evidenceManaValue(card));return true;}continue;}
     const gravePermission=t==='graveCastTurn'&&p.graveyard.some(c=>isCreature(c)&&support(c).kind!=='manual'&&payment(p,costFor(s,1,c,null)));
     const loot=a.discardCost&&t==='draw'&&s.phase==='main2'&&p.hand.filter(isLand).length>=2;
