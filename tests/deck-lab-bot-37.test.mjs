@@ -1274,4 +1274,38 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert(a.b37AangUp);for(let i=0;i<60&&a.b37AangUp;i++){if(s.phase==='attack'){E.attack(s,s.active,[]);continue;}if(s.phase==='block'){E.block(s,s.priority,{});continue;}if(s.pending){E.lookDone(s,s.pending.controller,[]);continue;}E.pass(s,s.priority);}
  assert.equal(a.face,1);
 }
+// The Legend of Yangchen I and II.
+{
+ const s=table();const x=s.players[0],o=s.players[1];const big=put(s,1,creature('Giant','{5}',5,5));const small=put(s,1,creature('Imp','{1}',1,1));
+ const a=put(s,0,{name:'Y1',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Starting with you, each player chooses up to one permanent with mana value 3 or greater from among permanents your opponents control. Exile those permanents.'},'hand');
+ E.cast(s,0,a.id);run(s);assert(o.exile.includes(big));assert(o.field.includes(small));
+ const h=x.hand.length,oh=o.hand.length;const b=put(s,0,{name:'Y2',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'You may have target opponent draw three cards. If you do, draw three cards.'},'hand');
+ E.cast(s,0,b.id);run(s);assert.equal(x.hand.length,h+3);assert.equal(o.hand.length,oh+3);
+}
+// Q, Stacking the Deck: exile the first nonland; cast copies by exiling a card from hand.
+{
+ const q=creature('Q, Stacking the Deck','{0}',4,4,'When Q enters, shuffle your library, then exile cards from the top of your library until you exile a nonland card. That nonland card gains "Exile a card from your hand: Create a copy of this card. You may cast the copy. Activate only during your turn and only if this card is exiled."','Legendary Creature — Q');
+ allAuto(q);
+ const s=table();const x=s.players[0],o=s.players[1];x.library=[];for(let i=0;i<3;i++)put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'library');
+ const junk=put(s,0,creature('Junk','{9}',1,1),'hand');const qc=put(s,0,q,'hand');E.cast(s,0,qc.id);run(s);E.check(s);
+ const orig=x.exile.find(k=>k.b37QBy===0);assert(orig);const cp=x.exile.find(k=>k.b37QOf===orig.id);assert(cp?.exilePermission);
+ const l=o.life;E.cast(s,0,cp.id,'player1');run(s);assert.equal(o.life,l-2);assert(x.exile.includes(junk));assert(x.exile.includes(orig));
+}
+// Turtles Forever: four different legends, the two cheapest go to hand.
+{
+ const s=table();const x=s.players[0];x.library=[];for(let i=1;i<=5;i++)put(s,0,creature('Leg'+i,'{'+i+'}',1,1,'','Legendary Creature — Turtle'),'library');
+ const t=put(s,0,{name:'Turtles Forever',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Search your library and/or outside the game for exactly four legendary creature cards you own with different names, then reveal those cards. An opponent chooses two of them. Put the chosen cards into your hand and shuffle the rest into your library.'},'hand');
+ E.cast(s,0,t.id);run(s);assert.deepEqual(x.hand.map(c=>c.name).sort(),['Leg2','Leg3']);
+}
+// Baron Helmut Zemo: boast exiles 15 black pips, casts up to three copies free.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const zc=cards.find(c=>c.name==='Baron Helmut Zemo');
+ const s=table();const x=s.players[0],o=s.players[1];const z=put(s,0,zc);z.sick=false;
+ for(let i=0;i<5;i++)put(s,0,{name:'Hex'+i,type_line:'Instant',mana_cost:'{B}{B}{B}',cmc:3,colors:['B'],oracle_text:'Hex'+i+' deals 2 damage to any target.'},'graveyard');
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[z.id]);
+ const idx=E.support(z).abilities.findIndex(a=>a.boast);assert(idx>=0);const l=o.life;
+ E.activate(s,0,z.id,idx);run(s);for(let i=0;i<10&&s.pending?.mode==='castOffer';i++){E.cast(s,0,s.pending.card,'player1',null,{offer:true});run(s);}
+ assert.equal(x.graveyard.filter(c=>/^Hex/.test(c.name)).length,0);assert(o.life<=l-6,'three copies hit: '+(l-o.life));
+}
 console.log('deck lab bot 37 ok');

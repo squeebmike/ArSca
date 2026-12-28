@@ -9248,6 +9248,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const ab=abilityLine(l.slice('Exhaust — '.length),true);
     if(ab){extra.abilities.push({...ab,exhaust:true,text:l});return false;}
    }
+   // (bot 37) Baron Helmut Zemo. The pip total is checked on resolution; the biggest black cards are exiled first.
+   if(/^Boast — Exile any number of black cards from your graveyard with fifteen or more black mana symbols among their mana costs: Copy those exiled cards\. You may cast up to three of the copies without paying their mana costs\.$/.test(l)){
+    extra.abilities.push({cost:'',boast:true,once:true,text:l,target:null,effects:[{t:'b37Zemo'}]});return false;}
    if(l.startsWith('Boast — ')){
     const ab=abilityLine(l.slice('Boast — '.length));
     if(ab){extra.abilities.push({...ab,boast:true,once:true,text:l});return false;}
@@ -11476,6 +11479,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // The Legend of Kyoshi II. Approximation: the land does not also become an Island.
   if(/^Earthbend X, where X is the number of cards in your hand\. That land becomes an Island in addition to its other types\.$/.test(text)){const r=effects('Earthbend 1.');if(r&&r.effects?.[0]?.t==='earthbend')return {...r,effects:[{...r.effects[0],b37Hand:true}]};}
   if(/^b37 Aang marks\.$/.test(text))return {target:null,effects:[{t:'b37AangMark'}]};
+  // The Legend of Yangchen I. Opponents choose none of their own; you take the biggest.
+  if(/^Starting with you, each player chooses up to one permanent with mana value 3 or greater from among permanents your opponents control\. Exile those permanents\.$/.test(text))return {target:null,effects:[{t:'b37Yangchen'}]};
+  // The Legend of Yangchen II.
+  if(/^You may have target opponent draw three cards\. If you do, draw three cards\.$/.test(text))return {target:null,effects:[{t:'b37BothDraw'}]};
+  // Q, Stacking the Deck. The copy is offered from exile on each of your turns; casting it exiles a card from your hand.
+  if(/^shuffle your library, then exile cards from the top of your library until you exile a nonland card\. That nonland card gains "Exile a card from your hand: Create a copy of this card\. You may cast the copy\. Activate only during your turn and only if this card is exiled\."$/i.test(text))return {target:null,effects:[{t:'b37Q'}]};
+  // Turtles Forever. Approximation: no outside-the-game zone; the opponent picks the two cheapest.
+  if(/^Search your library and\/or outside the game for exactly four legendary creature cards you own with different names, then reveal those cards\. An opponent chooses two of them\. Put the chosen cards into your hand and shuffle the rest into your library\.$/.test(text))return {target:null,effects:[{t:'b37Turtles'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11926,6 +11937,22 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
   if(e.t==='b37Emrakul'){const x=s.players[p],me=x.exile.find(c=>c.id===source.id),l=b37TargetCard(s,target,allTargets);if(l&&me)l.b37Emrak=me.id;
    if(me)grantExilePlay(s,p,me,{duration:'indefinite',spellOnly:true},source);return false;}
   if(e.t==='b37AangMark'){const me=onField(s,source.id);if(me&&!me.face)me.b37AangUp=true;return false;}
+  if(e.t==='b37Yangchen'){const pool=s.players.flatMap((y,i)=>i===p||y.eliminated?[]:y.field.filter(c=>evidenceManaValue(c)>=3));if(!pool.length)return false;
+   const t=pool.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a);log(s,t.name+' is exiled.');leaveField(s,t,'exile');return false;}
+  if(e.t==='b37BothDraw'){const q=s.players.findIndex((y,i)=>i!==p&&!y.eliminated);if(q<0)return false;for(let i=0;i<3;i++)draw(s,q);for(let i=0;i<3;i++)draw(s,p);return false;}
+  if(e.t==='b37Q'){const x=s.players[p];x.library=shuffled(x.library,()=>shuffleRandom(s));
+   while(x.library.length){const c=x.library.shift();x.exile.push(c);log(s,(p?who(s,p)+' exiles ':'You exile ')+c.name+'.');if(!isLand(c)){c.b37QBy=p;break;}}return false;}
+  if(e.t==='b37Turtles'){const x=s.players[p],names=new Set(),found=[];
+   for(const c of x.library.filter(c=>/\bLegendary\b/.test(c.type_line||'')&&/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a)))if(!names.has(c.name)&&found.length<4){names.add(c.name);found.push(c);}
+   if(found.length===4){const pick=found.slice().sort((a,b)=>evidenceManaValue(a)-evidenceManaValue(b)).slice(0,2);for(const c of pick){x.library.splice(x.library.indexOf(c),1);x.hand.push(c);}
+    log(s,'Turtles Forever reveals '+found.map(c=>c.name).join(', ')+'; '+pick.map(c=>c.name).join(' and ')+' go to hand.');}
+   x.library=shuffled(x.library,()=>shuffleRandom(s));return false;}
+  if(e.t==='b37Zemo'){const x=s.players[p],pips=c=>(String(c.mana_cost||'').match(/\{B\}/g)||[]).length;
+   const pool=x.graveyard.filter(c=>cardColors(c).includes('B')&&pips(c)>0).sort((a,b)=>pips(b)-pips(a));if(pool.reduce((n,c)=>n+pips(c),0)<15)return false;
+   const picks=[];let n=0;for(const c of pool){if(n>=15)break;picks.push(c);n+=pips(c);}
+   removeFromGraveyard(s,x,picks);x.exile.push(...picks);log(s,(p?who(s,p)+' exiles ':'You exile ')+picks.map(c=>c.name).join(', ')+'.');
+   const copies=picks.filter(c=>!isLand(c)).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a)).slice(0,3).map(c=>{const k={...copyValues(c),id:'zemo-'+(s.cipherSerial=(s.cipherSerial||0)+1),owner:p,isCipherCopy:true};x.exile.push(k);return k;});
+   apply(s,p,source,[...copies.map(k=>({t:'revealCast',kind:'free cast',zone:'anyExile',card:k.id,cap:99})),...rest],allTargets);return true;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -13467,6 +13494,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const web=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37WebGrant'));for(const c of x.hand){if(web&&/\bLegendary\b/.test(String(c.type_line||'').split(' // ')[0])&&!isLand(c)&&cardColors(c).length)c.b37Web='{G}{W}{U}';else delete c.b37Web;}}// (bot 37) Tannuk, Amazing Spider-Man
   for(const [i,x] of s.players.entries()){const on=s.active===i&&['main1','main2'].includes(s.phase)&&x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Scotty'));for(const c of x.graveyard){if(on&&/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0])&&c.mana_cost)c.b37Beam=c.mana_cost;else delete c.b37Beam;}}// (bot 37) Scotty
   for(const x of s.players)for(const l of x.field)if(l.b37Emrak&&!s.players.some(y=>y.exile.some(c=>c.id===l.b37Emrak)))delete l.b37Emrak;// (bot 37) Emrakul
+  for(const [i,x] of s.players.entries())for(const c of x.exile.slice())if(c.b37QBy!=null&&!c.b37QOf){const y=s.players[c.b37QBy];if(!y||s.active!==c.b37QBy){for(const k of y?.exile||[])if(k.b37QOf===c.id)delete k.exilePermission;continue;}// (bot 37) Q, Stacking the Deck
+   let cp=y.exile.find(k=>k.b37QOf===c.id);if(!cp){cp={...copyValues(c),id:'qcopy-'+(s.cipherSerial=(s.cipherSerial||0)+1),owner:c.b37QBy,isCipherCopy:true,b37QOf:c.id};delete cp.b37QBy;delete cp.exilePermission;y.exile.push(cp);}
+   if(!cp.exilePermission){grantExilePlay(s,c.b37QBy,cp,{duration:'turn',spellOnly:true},c);cp.exilePermission.b37QHand=true;}}
+  for(const [i,x] of s.players.entries())for(const k of x.exile.slice())if(k.b37QOf&&!s.players.some(y=>y.exile.some(c=>c.id===k.b37QOf)))x.exile.splice(x.exile.indexOf(k),1);
   for(const [i,x] of s.players.entries())b37MuldGrants(s,i,x);// (bot 37) Muldrotha
   for(const [i,x] of s.players.entries())for(const c of x.field)if(c.b37ZenosWatch&&!onField(s,c.b37ZenosWatch)){delete c.b37ZenosWatch;queueRulesTrigger(s,i,c,{text:'The chosen creature left: transform.',effects:[{t:'transform'}]});}// (bot 37) Zenos
   for(const [i,x] of s.players.entries())for(const f of x.field)if((support(f).hooks||[]).some(h=>h.on==='b37Dawnhand'))for(const c of s.players.flatMap(y=>y.exile))if((c.owner??-1)===i&&!c.exilePermission&&/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])&&!c.suspended&&!c.heldBy&&!c.heldInHandBy&&!c.onAdventure&&c.plottedTurn==null&&c.foretoldTurn==null)grantExilePlay(s,i,c,{duration:'controlled',yourTurn:true,spellOnly:true,b37Counters:3},f);// (bot 37) Dawnhand Dissident
@@ -15180,6 +15211,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   b37WardCheck(s,p,x,tk?[...new Set([].concat(target))]:[],c);// (bot 37) Ward—Sacrifice / Discard
   // (bot 37) The Infamous Cruelclaw: discard a card (the least valuable one) rather than paying the mana cost.
+  if(c.exilePermission?.b37QHand&&x.exile.some(k=>k.id===c.id)){const pick=[...x.hand].sort((a,b)=>(isLand(b)?1:0)-(isLand(a)?1:0)||(a.cmc||0)-(b.cmc||0))[0];// (bot 37) Q
+   if(!pick)throw Error('Exile a card from your hand to cast '+c.name+'.');x.hand.splice(x.hand.indexOf(pick),1);x.exile.push(pick);log(s,(p?who(s,p)+' exiles ':'You exile ')+pick.name+' from hand.');}
   if(opts?.alt==='freeCast'&&c.exilePermission?.b37Discard&&x.exile.some(k=>k.id===c.id)){const pick=[...x.hand].sort((a,b)=>(isLand(b)?1:0)-(isLand(a)?1:0)||(a.cmc||0)-(b.cmc||0))[0];
    if(!pick)throw Error('Discard a card to cast '+c.name+'.');log(s,(p?who(s,p)+' discards ':'You discard ')+pick.name+' to cast '+c.name+'.');doDiscard(s,p,[pick.id]);}
   for(const id of tk?new Set([].concat(target)):[]){
