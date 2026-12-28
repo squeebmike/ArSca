@@ -5612,6 +5612,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return {...rule,effects,thatPlayer};
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+  if(/^Nontoken creatures you control have ["“]\{T\}: Create a token that['’]s a copy of target token you control that entered this turn\.["”]$/.test(line))return hook({on:'ghiredCopyGrant'});
   if(/^At the beginning of combat on your turn, CARDNAME explores\. Then you may have it become a copy of another creature you control until end of turn\.$/.test(line)){out.atT={...(out.atT||{}),'begin-combat':{text:line,target:null,effects:[{t:'echoExploreCopy'}]}};return true;}
   if(b20Perm(line,hook))return true;// (bot 20)
   if(b19PermanentLine(line,out,hook))return true;// (bot 19)
@@ -10792,6 +10793,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return false;
  }
  // (bot 28) Continuous parts, re-applied each check: Food Fight's granted ability and Beorn's land-counting size.
+ function ghiredGrants(s){
+  for(const x of s.players){const sources=hooksOf(x,'ghiredCopyGrant');if(!sources.length)continue;
+   const ability={cost:'',tap:true,ghiredCopy:true,target:'own-token-entered-turn',text:"{T}: Create a token that's a copy of target token you control that entered this turn.",effects:[{t:'copyPermanent',n:1}]};
+   for(const c of x.field)if(!c.token&&isCreature(c))for(const _ of sources)(c.attachmentGrants||=[]).push({abilities:[ability],triggers:[]});
+  }
+ }
  function b28Forms(s){
   for(const x of s.players){
    const names=[...new Set(hooksOf(x,'b28FoodFight').map(({f})=>permanentName(f)))];
@@ -13166,6 +13173,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   attachmentForms(s,field);
   b25Forms(s);// (bot 25) Hydro-Man, Treasure forms
   b28Forms(s);// (bot 28) Food Fight, Beorn's Hospitality
+  ghiredGrants(s);
   b33Forms(s);// (bot 33) Leyline of Transformation
   b35Forms(s);// (bot 35) Ragost, Deft Gastronaut
   // Laughing Jasper Flint (2026-12-24): creatures you control but don't own are Mercenaries.
@@ -13605,6 +13613,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='exile-warp')return s.players.flatMap(x=>x.exile.filter(card=>!card.faceDown&&support(card).warp).map(card=>card.id));
   // Red Hulk (2026-12-24): "any other target" is any target but the source.
   if(kind==='any-other')return targetsOfKind(s,p,c,'any').filter(id=>id!==(c.source||c.id));
+  if(kind==='own-token-entered-turn')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>s.players[p].field.some(f=>f.id===id&&f.token&&f.enteredTurn===s.turn));
   if(kind==='permanent-facedown')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>onField(s,id)?.faceDown);
   if(kind==='creature-facedown')return targetsOfKind(s,p,c,'creature').filter(id=>onField(s,id)?.faceDown);// Expose the Culprit (2026-12-25)
   if(kind==='creature-own-suspected')return targetsOfKind(s,p,c,'creature-own').filter(id=>onField(s,id)?.suspected);// Deadly Complication (2026-12-25)
@@ -23179,7 +23188,7 @@ s.thatPlayer=dp;if(s.result)break;
     const exhaust=a.exhaust&&(!a.x||t==='sitaVarma')&&!isManaAbility(a);
     const revealTarget=t==='revealOptionalFaceUp'&&p.field.find(c=>c.faceDown&&/\bCreature\b/.test(c.hiddenFace?.card_faces?.[0]?.type_line||c.hiddenFace?.type_line||'')&&!has(c,'cant-turn-up'));
     const roomTarget=t==='toggleRoomDoor'&&p.field.find(c=>support(c).room&&(c.roomDoors||0)!==3&&!has(c,'shroud'));
-    if(!(revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
+    if(!(a.ghiredCopy||revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
     const view={source:source.id,abilityProfile:{kind:'spell',...a}};
     const legal=a.target?targets(s,1,view):[];
     const target=revealTarget&&legal.includes(revealTarget.id)?revealTarget.id:roomTarget&&legal.includes(roomTarget.id)?roomTarget.id:a.target?pickTarget(s,1,view,legal):null;
