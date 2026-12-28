@@ -6827,6 +6827,7 @@ export function createDeckLabServerEngine(){
    const r=eventEffects(m[2]||m[3]);
    if(r&&!r.target)return hook({on:'oppNoncombat',own:!!m[3],batch:/one or more/.test(m[1]||''),r:{...r,text:line}});
   }
+  if(/^(?:Darkness — )?Whenever CARDNAME deals damage, you lose that much life\. Then if your life total is less than or equal to half your starting life total, untap CARDNAME and transform it\.$/.test(line))return hook({on:'dealtDamage',kind:'any',batch:true,r:{target:null,text:line,effects:[{t:'cecilDarkness',n:COUNT,eventAmount:true}]}});
   // Spider-Slayer: "Whenever CARDNAME deals damage to a Spider, destroy that creature." (2026-12-23)
   if(m=/^Whenever CARDNAME deals (combat )?damage to an? ((?!Player\b|Opponent\b)[A-Z][a-z]+), destroy that creature\.$/.exec(line))
    return hook({on:'dealtDamage',combat:!!m[1],kind:'a creature',sub:m[2],r:{target:null,effects:[{t:'destroy',eventSubject:true,eventAmount:false}],text:line}});
@@ -7803,6 +7804,7 @@ export function createDeckLabServerEngine(){
    if(mm=/^When this card becomes plotted, (.+)$/.exec(l)){const r=effects(mm[1].replace(/^it deals /,'CARDNAME deals '));if(r){extra.plotTrigger={...r,text:l};return false;}}
    if(/^You may cast this card from your graveyard using its warp ability\.$/.test(l)){extra.warpGrave=true;return false;}
    if(mm=new RegExp('^Warp—'+COST+', Pay (\\d+) life\\.$').exec(l)){extra.warp=mm[1];extra.warpLife=Number(mm[2]);return false;}
+   if(/^(?:Protect — )?Whenever CARDNAME attacks, other attacking creatures gain indestructible until end of turn\.$/.test(l)){const r=effects('Other attacking creatures gain indestructible until end of turn.');if(r){extra.protectTeamAttack={...r,text:l};return false;}}
    if(/^Whenever CARDNAME attacks?, put a \+1\/\+1 counter on each tapped creature you control\.$/.test(l)){const r=effects('Put a +1/+1 counter on each tapped creature you control.');if(r){extra.tappedTeamAttack={...r,text:l};return false;}}
    if(/^When CARDNAME enters, if you cast it, you may put a card you own from outside the game into your hand\.$/.test(l)){extra.castOutsideSingle=true;return false;}
    if(/^During your turn, as long as you haven['’]t activated an exhaust ability this turn, you may activate exhaust abilities as though they haven['’]t been activated\.$/.test(l)){extra.refreshExhaust=true;return false;}
@@ -14404,7 +14406,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     (s.tapTriggers||=[]).push({p,source:c,r:{...h.r,thatPlayer:seat}});
    for(const [i,h] of (prof.hooks||[]).entries())if(h.on==='dealtDamage'&&(!h.combat||combat)&&
     (h.kind==='any'?true:h.kind==='a creature'?target.id&&isCreature(target)&&(!h.sub||subtype(target,h.sub)):seat>=0&&(h.kind!=='an opponent'||p!==seat)))
-     damageTrigger(s,p,c,'dealt-'+i,n,h.r,h.kind==='a creature'?target:null,seat<0?null:seat);
+     damageTrigger(s,p,c,'dealt-'+i,n,h.r,h.kind==='a creature'?target:null,h.batch||seat<0?null:seat);
    if(prof.damageLife||has(c,'damage-gain'))damageTrigger(s,p,c,'gain',n);
    for(const [i,h] of (prof.hooks||[]).entries())if(h.on==='dealtTotal')damageTrigger(s,p,c,'total-'+i,n,h.r);// (bot 8) Spinneret and Spiderling
    for(const [seat,x] of s.players.entries())for(const aura of x.field)
@@ -19429,6 +19431,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      card_faces:[{name:'Incubator',type_line:'Token Artifact — Incubator',oracle_text:'{2}: Transform this artifact.',mana_cost:''},{name:'Phyrexian Token',type_line:'Token Artifact Creature — Phyrexian',oracle_text:'',power:'0',toughness:'0',mana_cost:''}]};
      putCounters(tok,{'+1/+1':n});s.players[p].field.push(tok);enterGroup(s,p,[tok]);}
     log(s,(p?who(s,p)+' incubates ':'You incubate ')+n+(e.times>1?' twice':'')+'.');continue;}
+   if(e.t==='cecilDarkness'){const x=s.players[p];loseLife(s,x,e.n);const me=onField(s,source.id),ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial),start=FORMATS[s.format]?.life||20;if(me&&fieldOccurrence(me.id,me.entrySerial)===ref&&x.life<=start/2){untapPermanent(s,me);if(!me.face)flip(s,me,1);}continue;}
    if(e.t==='transform'){const me=onField(s,source.id);if(me&&me.card_faces?.length===2)flip(s,me,me.face?0:1);continue;}
    if(e.t==='tapChosen'){
     const batch=new Set();
@@ -22797,6 +22800,7 @@ s.thatPlayer=dp;if(s.result)break;
    for(const h of support(c).hooks||[])if(h.on==='blockEvent'&&h.attacks&&(!h.r.cond||meetsCondition(s,p,c,h.r.cond))||h.on==='empowerAttack'||h.on==='blightAttack'||h.on==='evidenceActionAttack')queueRulesTrigger(s,p,c,h.r);
    for(const h of support(c).hooks||[])if(h.on==='mostLifeAttack'&&
     (h.defender?!s.attackAt[id]&&s.players[s.defOf[id]].life===mostLife:s.players[p].life===mostLife))queueRulesTrigger(s,p,c,h.r);
+   if(support(c).protectTeamAttack)queueRulesTrigger(s,p,c,support(c).protectTeamAttack);
    if(support(c).tappedTeamAttack)queueRulesTrigger(s,p,c,support(c).tappedTeamAttack);
    for(const {on,r} of support(c).modalHooks||[])if(on==='attack')trigger(s,p,c,r);
    if(has(c,'menace'))for(const {f,h} of menaceAttack)queueRulesTrigger(s,p,f,h.r);
