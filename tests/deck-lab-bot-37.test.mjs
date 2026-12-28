@@ -815,7 +815,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // Fractured Realm, Niko, Koh.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  const room=cards.find(c=>c.name==='Mirror Room // Fractured Realm');assert.notEqual(E.support(room).kind,'manual');
  const s=table();const x=s.players[0];put(s,0,room,'field',{roomDoors:2});const l0=x.life;
  const gl=put(s,0,creature('Gainer','{0}',1,1,'When Gainer enters, you gain 1 life.'),'hand');E.cast(s,0,gl.id);run(s);
@@ -880,7 +880,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // Secret of Bloodbending: the opponent can't attack in their next turn.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  const sb=cards.find(c=>c.name==='Secret of Bloodbending');allAuto(sb);
  const s=table();const isl=land('Island','Island');for(let i=0;i<4;i++)put(s,0,isl);const ogre=put(s,1,creature('Ogre','{4}',4,4));
  const c=put(s,0,sb,'hand');E.cast(s,0,c.id,'player1');run(s);
@@ -890,7 +890,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // The Clone Saga chapters II and III.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  allAuto(cards.find(c=>c.name==='The Clone Saga'));
  const s=table();const x=s.players[0];
  const ii=put(s,0,{name:'Two',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"When you next cast a creature spell this turn, copy it, except the copy isn't legendary."},'hand');E.cast(s,0,ii.id);run(s);
@@ -919,7 +919,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // Mosswood Dreadknight: dies, casts the Adventure from the graveyard.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  const md=cards.find(c=>c.name==='Mosswood Dreadknight // Dread Whispers');assert.notEqual(E.support(md).kind,'manual');
  const s=table();const x=s.players[0];const sw=land('Swamp','Swamp');put(s,0,sw);put(s,0,sw);const m=put(s,0,md);const h=x.hand.length,l=x.life;
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,m.id);run(s);
@@ -1211,7 +1211,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // Zenos: shrinks the others, transforms when the chosen creature leaves. Trystan, Grub and Sozin are automated.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  for(const n of ['Trystan, Callous Cultivator // Trystan, Penitent Culler','Grub, Storied Matriarch // Grub, Notorious Auntie','The Rise of Sozin // Fire Lord Sozin'])assert.notEqual(E.support(cards.find(c=>c.name===n)).kind,'manual',n);
  const zc=cards.find(c=>c.name==='Zenos yae Galvus // Shinryu, Transcendent Rival');
  const s=table();const x=s.players[0];for(let i=0;i<5;i++)put(s,0,land('Swamp','Swamp'));const big=put(s,1,creature('Giant','{5}',5,5));const imp=put(s,1,creature('Imp','{1}',2,2));
@@ -1222,7 +1222,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // Vanille + Fang meld into Ragnarok; Ragnarok's death trigger destroys and returns.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  const va=cards.find(c=>c.name==="Vanille, Cheerful l'Cie"),fa=cards.find(c=>c.name==="Fang, Fearless l'Cie");
  const s=table();const x=s.players[0];const v=put(s,0,va);const f=put(s,0,fa);for(const t of ['Swamp','Forest','Swamp','Forest','Swamp'])put(s,0,land(t,t));
  const og=put(s,1,creature('Ogre','{3}',3,3));const imp=put(s,0,creature('Imp','{1}',1,1),'graveyard');
@@ -1242,7 +1242,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // Emrakul: exile from hand, the land taps for {C}{C}, cast later from exile.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  const em=cards.find(c=>c.name==='Emrakul, the Exigent Doom');
  const s=table();const x=s.players[0];const lands=[];for(let i=0;i<3;i++)lands.push(put(s,0,land('Wastes','Wastes')));const tgt=put(s,0,land('Wastes','Wastes'));
  const c=put(s,0,em,'hand');const idx=E.support(c).abilities.findIndex(a=>a.b37ExileHand);assert(idx>=0);
@@ -1267,7 +1267,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // Aang, at the Crossroads: another creature leaves, transform at the next upkeep.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  const ac=cards.find(c=>c.name==='Aang, at the Crossroads // Aang, Destined Savior');
  const s=table();const x=s.players[0];const a=put(s,0,ac);const b=put(s,0,creature('Bear','{1}',2,2));
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,b.id);run(s);
@@ -1299,7 +1299,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // Baron Helmut Zemo: boast exiles 15 black pips, casts up to three copies free.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  const zc=cards.find(c=>c.name==='Baron Helmut Zemo');
  const s=table();const x=s.players[0],o=s.players[1];const z=put(s,0,zc);z.sick=false;
  for(let i=0;i<5;i++)put(s,0,{name:'Hex'+i,type_line:'Instant',mana_cost:'{B}{B}{B}',cmc:3,colors:['B'],oracle_text:'Hex'+i+' deals 2 damage to any target.'},'graveyard');
@@ -1316,7 +1316,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // Avatar Aang: draws on each bend, transforms after all four; Master of Elements discounts WUBRG.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  const ac=cards.find(c=>c.name==='Avatar Aang // Aang, Master of Elements');
  const s=table();const x=s.players[0];const a=put(s,0,ac);E.check(s);const f=put(s,0,land('Forest','Forest'));const h=x.hand.length;
  const sp=put(s,0,{name:'Bend',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Earthbend 1.'},'hand');E.cast(s,0,sp.id,f.id);run(s);
@@ -1338,7 +1338,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
 }
 // The Enigma Jewel: craft with four nonlands with activated abilities; Locus borrows and copies them.
 {
- const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
  const ej=cards.find(c=>c.name==='The Enigma Jewel // Locus of Enlightenment');
  const s=table();const x=s.players[0],o=s.players[1];for(let i=0;i<9;i++)put(s,0,land('Island','Island'));
  const j=put(s,0,ej);j.tapped=false;
