@@ -143,6 +143,7 @@ const Brain=(()=>{
   if(s.phase==='opening'){for(const p of [0,1])if(!s.players[p].kept)E.keep(s,p);return true;}
   if(s.mode==='bot'&&E.bot(s))return true;
   if(policyStep(s,0))return true;
+  if(E.decider(s,1)===0&&s.phase==='attack'&&s.active===1&&!s.attackDeclared){E.attack(s,1,[]);return true;}// seat 0 controls this turn: no attacks
   if(s.priority===1){E.pass(s,1);return true;}
   if(s.phase==='attack'&&s.active===1){legalAttack(s,1,sensibleAttack(s,1));return true;}
   if(s.phase==='block'&&s.active===0){try{E.block(s,1,sensibleBlocks(s,1));}catch{E.block(s,1,{});}return true;}
@@ -222,7 +223,7 @@ const Brain=(()=>{
   if(s.result||s.pending||s.mode!=='bot'||s.phase==='opening')return false;
   if(s.phase==='attack'&&s.active===1&&!s.stack.length&&s.priority===1)return attackersFor(s,1).length>0;
   if(s.phase==='block'&&s.active===0&&(!s.blockQueue?.length||s.blockQueue[0]===1))return (s.attackers||[]).length>0&&s.players[1].field.some(c=>E.isCreature(c)&&!c.tapped);
-  return isMain(s)&&s.active===1&&s.priority===1&&!s.stack.length&&(castable(s,1).length+playableLands(s,1).length)>0;
+  return isMain(s)&&s.active===1&&s.priority===1&&!s.stack.length&&E.decider(s,1)===1&&E.decider(s,0)===0&&(castable(s,1).length+playableLands(s,1).length)>0;
  }
  // One bot action at the chosen level. "elite" searches; the other levels are the engine bot.
  function botStep(s,level){

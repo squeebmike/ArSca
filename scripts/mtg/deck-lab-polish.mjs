@@ -31,24 +31,24 @@ let autoTimer=0,autoHold=false,lastActiveSeen=null,polishVersion=0;
 // AUTO-PASS: the one move that's forced, or null when the player has a real choice.
 function autoStep(){
  const s=state;if(!s||!['bot','remote-rules'].includes(s.mode)||s.result||s.pending||intent||autoHold||!autoPassOn()||$('dl-inspect').open||$('dl-match').hidden)return null;
- const mine=s.players[0];
- if(s.phase==='attack'&&s.active===0)return mine.field.some(c=>s.players.some((y,j)=>j!==0&&!y.eliminated&&Engine.canAttack(c,y,s)))?null:()=>Engine.attack(s,0,[]);
- if(s.phase==='block'&&s.active===1&&s.players.length===2)return mine.field.some(c=>Engine.isCreature(c)&&!c.tapped&&state.attackers.some(id=>{const a=state.players[1].field.find(x=>x.id===id);return a&&Engine.canBlock(c,a);}))?null:()=>Engine.block(s,0,{});
- if(s.priority!==0||['opening','discard','attack','block'].includes(s.phase))return null;
+ const mine=s.players[ME];
+ if(s.phase==='attack'&&s.active===ME)return mine.field.some(c=>s.players.some((y,j)=>j!==ME&&!y.eliminated&&Engine.canAttack(c,y,s)))?null:()=>Engine.attack(s,ME,[]);
+ if(s.phase==='block'&&s.active!==ME&&s.players.length===2)return mine.field.some(c=>Engine.isCreature(c)&&!c.tapped&&state.attackers.some(id=>{const a=state.players[s.active].field.find(x=>x.id===id);return a&&Engine.canBlock(c,a);}))?null:()=>Engine.block(s,ME,{});
+ if(s.priority!==ME||['opening','discard','attack','block'].includes(s.phase))return null;
  // Holding only instants doesn't stop every step: stop when a spell is on the stack, in combat, or in your main phase.
- if([...mine.hand,...mine.commandZone].some(c=>Engine.support(c).ninjutsu&&Engine.ninjutsuChoices(s,0,c).length))return null;
- if([...mine.hand,...mine.commandZone,...mine.exile].some(c=>Engine.support(c).conceal&&Engine.canCastFaceDown(s,0,c))||
-   mine.field.some(c=>c.faceDown&&Engine.turnUpCost(s,0,c)))return null;
+ if([...mine.hand,...mine.commandZone].some(c=>Engine.support(c).ninjutsu&&Engine.ninjutsuChoices(s,ME,c).length))return null;
+ if([...mine.hand,...mine.commandZone,...mine.exile].some(c=>Engine.support(c).conceal&&Engine.canCastFaceDown(s,ME,c))||
+   mine.field.some(c=>c.faceDown&&Engine.turnUpCost(s,ME,c)))return null;
  if(mine.graveyard.some(c=>graveCastLabels.some(([grave])=>{
-  const view=Engine.graveCasting(s,0,c,grave);return view&&canPlay(view,0,'graveyard',{grave});
+  const view=Engine.graveCasting(s,ME,c,grave);return view&&canPlay(view,ME,'graveyard',{grave});
  })))return null;
- const playable=mine.hand.filter(c=>canPlay(c,0,'hand')||Engine.support(c).pitch&&canPlay(c,0,'hand',{alt:'pitch'}));
- if(playable.length&&(s.stack.length||['attack-priority','block-priority','first-strike-priority'].includes(s.phase)||s.active===0&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
+ const playable=mine.hand.filter(c=>canPlay(c,ME,'hand')||Engine.support(c).pitch&&canPlay(c,ME,'hand',{alt:'pitch'}));
+ if(playable.length&&(s.stack.length||['attack-priority','block-priority','first-strike-priority'].includes(s.phase)||s.active===ME&&['main1','main2'].includes(s.phase)||playable.some(c=>{const x=Engine.support(c);return x.kind==='land'||!x.instant&&!x.flash;})))return null;
  // Your main phase also stops for a usable ability (a planeswalker's loyalty ability, say) or a card on an adventure.
- if(s.active===0&&['main1','main2'].includes(s.phase)&&!s.stack.length&&(mine.field.some(c=>(Engine.support(c).abilities||[]).some((a,i)=>Engine.canActivate(s,0,c,i))||s.phase==='main1'&&Engine.support(c).vehicle&&Engine.canCrew(s,0,c))||mine.exile.some(c=>c.onAdventure&&canPlay(c,0,'exile'))))return null;
+ if(s.active===ME&&['main1','main2'].includes(s.phase)&&!s.stack.length&&(mine.field.some(c=>(Engine.support(c).abilities||[]).some((a,i)=>Engine.canActivate(s,ME,c,i))||s.phase==='main1'&&Engine.support(c).vehicle&&Engine.canCrew(s,ME,c))||mine.exile.some(c=>c.onAdventure&&canPlay(c,ME,'exile'))))return null;
  // Like Arena's end-of-turn stop: on the opponent's end step, stop if you hold an instant or an ability you can use.
- if(stopEndOn()&&s.active!==0&&s.phase==='end'&&!s.stack.length&&(playable.length||mine.field.some(c=>canUseAbility(c))))return null;
- return ()=>Engine.pass(s,0);
+ if(stopEndOn()&&s.active!==ME&&s.phase==='end'&&!s.stack.length&&(playable.length||mine.field.some(c=>canUseAbility(c))))return null;
+ return ()=>Engine.pass(s,ME);
 }
 function afterRender(){
  clearTimeout(autoTimer);const step=autoStep();$('deck-lab').classList.toggle('dl-autopassing',!!step);
