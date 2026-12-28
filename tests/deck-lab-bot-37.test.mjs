@@ -1112,4 +1112,31 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  for(let i=0;i<30&&s.phase!=='main2';i++){if(s.phase==='block'){E.block(s,1,{});continue;}if(s.pending){E.lookDone(s,0,[]);continue;}E.pass(s,s.priority);}
  assert(!m.tapped&&!r.tapped,'blinked untapped');assert(m.sick);
 }
+// Taigam: the second spell is copied and the original is suspended.
+{
+ const tg=creature('Taigam, Master Opportunist','{0}',2,2,"Flurry — Whenever you cast your second spell each turn, copy it, then exile the spell you cast with four time counters on it. If it doesn't have suspend, it gains suspend.",'Legendary Creature — Human Monk');
+ allAuto(tg);
+ const s=table();const x=s.players[0];put(s,0,tg);const o=s.players[1],l=o.life;
+ const z=()=>put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'hand');
+ const a=z();E.cast(s,0,a.id,'player1');run(s);const b=z();E.cast(s,0,b.id,'player1');run(s);for(let i=0;i<4&&s.pending;i++){E.targetDone(s,0,'player1');run(s);}
+ assert.equal(o.life,l-4);const ex=x.exile.find(k=>k.id===b.id);assert(ex&&ex.suspended&&ex.counters.time===4);
+}
+// The Spot: exiles on entry, gives the cards back when he dies.
+{
+ const sp=creature('The Spot, Living Portal','{0}',4,4,"When The Spot enters, exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard.\nWhen The Spot dies, put him on the bottom of his owner's library. If you do, return the exiled cards to their owners' hands.",'Legendary Creature — Human Scientist Villain');
+ allAuto(sp);
+ const s=table();const x=s.players[0],o=s.players[1];const og=put(s,1,creature('Ogre','{3}',3,3));const gc=put(s,1,creature('Imp','{1}',1,1),'graveyard');
+ const c=put(s,0,sp,'hand');E.cast(s,0,c.id);run(s);assert(o.exile.includes(og)&&o.exile.includes(gc));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,c.id);run(s);
+ assert(o.hand.includes(og)&&o.hand.includes(gc));assert.equal(x.library.at(-1).id,c.id);
+}
+// Dawnhand Dissident: cast an exiled creature by removing three counters.
+{
+ const dd=creature('Dawnhand Dissident','{0}',1,2,'{T}, Blight 1: Surveil 1.\n{T}, Blight 2: Exile target card from a graveyard.\nDuring your turn, you may cast creature spells from among cards you own exiled with this creature by removing three counters from among creatures you control in addition to paying their other costs.','Creature — Elf Warlock');
+ allAuto(dd);
+ const s=table();const x=s.players[0];put(s,0,dd);const og=put(s,0,creature('Ogre','{0}',3,3),'exile');og.owner=0;const big=put(s,0,creature('Pumped','{1}',1,1),'field',{counters:{'+1/+1':2}});E.check(s);
+ assert.throws(()=>E.cast(s,0,og.id));big.counters['+1/+1']=3;E.check(s);E.cast(s,0,og.id);run(s);
+ assert(x.field.some(k=>k.id===og.id));assert(!big.counters['+1/+1']);
+ allAuto(creature('Lazav, Wearer of Faces','{0}',2,3,'Whenever Lazav attacks, exile target card from a graveyard, then investigate.\nWhenever you sacrifice a Clue, you may have Lazav become a copy of a creature card exiled with it until end of turn.','Legendary Creature — Shapeshifter Detective'));
+}
 console.log('deck lab bot 37 ok');
