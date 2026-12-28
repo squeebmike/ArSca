@@ -1034,4 +1034,41 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.activate(s,0,h.id,0,ls[4].id);run(s);for(let i=0;i<3&&s.pending;i++){E.lookDone(s,0,s.pending.ids?.slice(0,1)||[]);run(s);}
  assert(E.isCreature(ls[4]),'animated');h.tapped=false;E.check(s);assert(!E.isCreature(ls[4]),'ends');
 }
+// Gwenom: after attacking, cast the top card for life.
+{
+ const gw=creature('Gwenom, Remorseless','{0}',4,4,'Deathtouch, lifelink\nWhenever Gwenom attacks, until end of turn, you may look at the top card of your library any time and you may play cards from the top of your library. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.','Legendary Creature — Symbiote Spider Hero');
+ allAuto(gw);
+ const s=table();const x=s.players[0];const g=put(s,0,gw);g.sick=false;x.library.unshift({...creature('Ogre','{3}',3,3),id:'og9'});
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[g.id]);run(s);
+ for(let i=0;i<30&&!(s.phase==='main2'&&!s.stack.length);i++){if(s.phase==='block'){E.block(s,1,{});continue;}E.pass(s,s.priority);}
+ const l=x.life;E.cast(s,0,'og9',null,null,{alt:'freeCast'});run(s);
+ assert(x.field.some(k=>k.id==='og9'));assert.equal(x.life,l-3);
+}
+// Taskmaster: copies the best creature until its next turn.
+{
+ const tm=creature('Taskmaster, Mercenary Mimic','{0}',3,5,'Photographic Reflexes — At the beginning of your first main phase, until your next turn, Taskmaster becomes a copy of up to one target creature on the battlefield or creature card in a graveyard, except his name is Taskmaster, Mercenary Mimic and he\'s a legendary Human Mercenary Villain creature.','Legendary Creature — Human Mercenary Villain');
+ allAuto(tm);
+ const s=table();const me=put(s,0,tm);put(s,1,creature('Wurm','{6}',6,6,'Trample'),'graveyard');
+ E.check(s);for(let i=0;i<40&&!(s.phase==='main1'&&s.active===0&&s.turn>1);i++){if(s.phase==='attack'){E.attack(s,s.active,[]);continue;}if(s.phase==='block'){E.block(s,s.priority,{});continue;}if(s.pending){E.lookDone(s,s.pending.controller,[]);continue;}E.pass(s,s.priority);}
+ run(s);
+ assert.equal(me.name,'Taskmaster, Mercenary Mimic');assert.equal(String(me.power),'6');assert(/Legendary/.test(me.type_line));
+}
+// Ygra grows when another creature dies; Absorbing Man is automated.
+{
+ const yg=creature('Ygra, Eater of All','{0}',6,6,'Ward—Sacrifice a Food.\nOther creatures are Food artifacts in addition to their other types and have "{2}, {T}, Sacrifice this permanent: You gain 3 life."\nWhenever a Food is put into a graveyard from the battlefield, put two +1/+1 counters on Ygra.','Legendary Creature — Elemental Cat');
+ allAuto(yg);
+ const s=table();const y=put(s,0,yg);const ogre=put(s,1,creature('Ogre','{3}',3,3));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,ogre.id);run(s);
+ assert.equal(y.counters['+1/+1'],2);
+ allAuto(creature('Absorbing Man','{0}',4,4,"Vigilance\nAt the beginning of your first main phase, until your next turn, Absorbing Man becomes a copy of up to one target artifact, non-Aura enchantment, or land, except his name is Absorbing Man, he's a legendary 4/4 Human Villain creature in addition to his other types, and he has vigilance.",'Legendary Creature — Human Villain'));
+}
+// The Incredible Hulk: blocked and damaged, he grows and untaps.
+{
+ const hk=creature('The Incredible Hulk','{0}',8,8,"Reach, trample\nEnrage — Whenever The Incredible Hulk is dealt damage, put a +1/+1 counter on him. If he's attacking, untap him and there is an additional combat phase after this phase.",'Legendary Creature — Gamma Berserker Hero');
+ allAuto(hk);
+ const s=table();const h=put(s,0,hk);h.sick=false;const b=put(s,1,creature('Bear','{2}',2,2));
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[h.id]);
+ for(let i=0;i<20&&!h.counters?.['+1/+1'];i++){if(s.phase==='block'){E.block(s,1,{[h.id]:[b.id]});continue;}if(s.phase==='attack')break;E.pass(s,s.priority);}
+ run(s);assert.equal(h.counters['+1/+1'],1);assert(!h.tapped);
+}
 console.log('deck lab bot 37 ok');

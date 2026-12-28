@@ -7520,6 +7520,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // (bot 37) Krang & Shredder.
   text=text.replace(/^Whenever CARDNAME enters? or attacks?, each opponent exiles cards from the top of their library until they exile a nonland card\.[ \t]*$/m,'Whenever CARDNAME enters or attacks, b37 Krang exiles.')
    .replace(/^Disappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, you may cast a card exiled with CARDNAME without paying its mana cost\.[ \t]*$/m,'At the beginning of your end step, if a permanent left the battlefield under your control this turn, b37 Krang casts.');
+  // (bot 37) Absorbing Man, Taskmaster.
+  text=text.replace(/^At the beginning of your first main phase, until your next turn, CARDNAME becomes a copy of up to one target artifact, non-Aura enchantment, or land, except his name is CARDNAME, he['’]s a legendary 4\/4 Human Villain creature in addition to his other types, and he has vigilance\.[ \t]*$/m,'At the beginning of your first main phase, b37 Absorbing copy.')
+   .replace(/^Photographic Reflexes — At the beginning of your first main phase, until your next turn, CARDNAME becomes a copy of up to one target creature on the battlefield or creature card in a graveyard, except his name is CARDNAME and he['’]s a legendary Human Mercenary Villain creature\.[ \t]*$/m,'At the beginning of your first main phase, b37 Taskmaster copy.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -9185,6 +9188,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^Once each turn, you may cast a creature spell with power (\d+) or less from the top of your library\.$/.exec(l)){
     extra.topPlay=[...(extra.topPlay||[]),{kind:'creature',once:true,spell:true,pmax:Number(mm[1])}];return false;
    }
+   if(/^Whenever CARDNAME attacks, until end of turn, you may look at the top card of your library any time and you may play cards from the top of your library\. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost\.$/.test(l)){
+    extra.topPlay=[...(extra.topPlay||[]),{kind:'any',land:true,spell:true,attacked:true,b37Life:true}];return false;}// (bot 37) Gwenom
    if(/^As long as CARDNAME attacked this turn, you may play the top card of your library\.$/.test(l)){
     extra.topPlay=[...(extra.topPlay||[]),{kind:'any',land:true,spell:true,attacked:true}];return false;
    }
@@ -11419,6 +11424,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Until end of turn, you may cast creature spells from your graveyard by foraging in addition to paying their other costs\. If you cast a spell this way, that creature enters with a finality counter on it\.$/.test(text))return {target:null,effects:[{t:'b37Osteo'}]};
   // Hedge Whisperer.
   if(/^Target land you control becomes a 5\/5 green Plant Boar creature with haste for as long as CARDNAME remains tapped\. It['’]s still a land\.$/.test(text))return {target:'perm-own:land',effects:[{t:'animateLand',p:5,q:5,type:'Plant Boar',colors:['G'],kw:['haste'],targeted:true,persistent:true,b37WhileTapped:true}]};
+  // Absorbing Man / Taskmaster. Approximation: the best legal card is chosen automatically.
+  if(/^b37 (Absorbing|Taskmaster) copy\.$/.test(text))return {target:null,effects:[{t:'b37CopyNext',kind:/Absorbing/.test(text)?'absorb':'task'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11435,6 +11442,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // The Incredible Hulk (Bruce Banner's back face).
+  if(/^Enrage — Whenever CARDNAME is dealt damage, put a \+1\/\+1 counter on CARDNAME\. If he['’]s attacking, untap CARDNAME and there is an additional combat phase after this phase\.$/.test(line))return hook({on:'receivedDamage',r:{text:line,target:null,effects:[{t:'counters',n:1,self:true},{t:'b37IfSelfAttacking'},{t:'untapSelf'},{t:'extraCombat',n:1}]}});
+  // Ygra, Eater of All. Approximation: other creatures dying count as Foods for its counters; the granted life ability is not added.
+  if(/^Other creatures are Food artifacts in addition to their other types and have "\{2\}, \{T\}, Sacrifice CARDNAME: You gain 3 life\."$/.test(line))return hook({on:'dies',who:'any',self:false,other:true,nontoken:false,r:{text:'Whenever another creature dies, put two +1/+1 counters on CARDNAME.',target:null,effects:[{t:'counters',n:2,self:true}]}});
   // Clement, the Worrywort. Approximation: only a cheaper nontoken creature with an enters ability is returned.
   if(/^Whenever CARDNAME or another creature you control enters, return up to one target creature you control with lesser mana value to its owner['’]s hand\.$/.test(line))return hook({on:'enterWatch',types:['creature'],nontoken:false,other:false,self:true,r:{text:line,target:null,effects:[{t:'b37Clement',entered:true}]}});
   // Tolsimir, Midnight's Light. Approximation: the target must block this turn (any attacker).
@@ -11766,6 +11777,14 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37KrangCast'){const pool=s.players.flatMap(y=>y.exile.filter(c=>c.b37KrangBy===source.id&&!isLand(c)));if(!pool.length)return false;
    const c=pool.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a);delete c.b37KrangBy;revealCast(s,p,source,{kind:'free cast',zone:'anyExile',card:c.id,cap:99},rest,allTargets);return true;}
   if(e.t==='b37Osteo'){const me=onField(s,source.id);if(me)me.b37OsteoTurn=s.turn;return false;}
+  if(e.t==='b37CopyNext'){const me=onField(s,source.id);if(!me||me.cloneOriginal)return false;const name=me.name;
+   const pool=e.kind==='absorb'?s.players.flatMap(y=>y.field).filter(c=>c!==me&&(permIs(c,['artifact'])||permIs(c,['enchantment'])&&!subtype(c,'Aura'))&&!isCreature(c))
+    :[...s.players.flatMap(y=>y.field).filter(c=>c!==me&&isCreature(c)),...s.players.flatMap(y=>y.graveyard).filter(c=>/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0]))];
+   if(!pool.length)return false;const pick=pool.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a);
+   becomeCopyOf(s,me,pick,false);me.b37CopyNext=true;me.name=name;
+   if(e.kind==='absorb'){const [t,sub]=String(me.type_line||'').split(' — ');me.type_line='Legendary '+t.replace(/^Legendary /,'')+' Creature — '+[sub,'Human Villain'].filter(Boolean).join(' ');me.power='4';me.toughness='4';me.oracle_text=['Vigilance',me.oracle_text].filter(Boolean).join('\n');}
+   else me.type_line='Legendary Creature — Human Mercenary Villain';
+   delete me.card_faces;return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -14364,6 +14383,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const hand=x.hand.some(card=>card.id===c.id),exile=allExile(s).some(card=>card.id===c.id&&exileCastable(s,card,p));
   const permitted=allExile(s).find(card=>card.id===c.id&&card.exilePermission?.freeMana&&exileCastable(s,card,p));
   if(permitted)return permitted;
+  if(x.library[0]?.id===c.id&&topPermission(s,p,c)?.rule?.b37Life)return x.library[0];// (bot 37) Gwenom
   const type=profile.isAdventure?c.card_faces?.[1]?.type_line||spellTypes(c):sourceTypes(c);
   return x.field.find(source=>{
    const r=support(source).freeCastGrant||((support(source).hooks||[]).some(h=>h.on==='b37Unraveler')?{b37Evidence:10}:null);
@@ -15022,6 +15042,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const dn=(prof.delve||teamDelve(s,p)/* (bot 9) */)&&!fb?manaPaymentPlan(s,p,c,tk?target:null,costOptions).delve:0;
   const fromTop=!fb&&x.library[0]===c?topPermission(s,p,c):null;
+  if(fromTop?.rule?.b37Life&&opts?.alt==='freeCast')loseLife(s,x,evidenceManaValue(c));// (bot 37) Gwenom
   const fromHand=x.hand.includes(c);
   const fromZone=fromHand?'hand':fromGrave?'graveyard':fromTop?'library':x.commandZone?.includes(c)?'command':'exile';
   if(fromHand)x.handSpellTurn=s.turn;
@@ -22378,6 +22399,7 @@ s.thatPlayer=dp;if(s.result)break;
   s.spellsThisTurn=0;s.activeSpellsThisTurn=0;s.priority=s.active;s.passes=0;refreshVehicleTurns(s);
   const phased=extra?.skipUntap?{arrivals:[],departures:[]}:phaseAtUntap(s),seat=s.active,x=s.players[seat];
   x.turnsTaken=(x.turnsTaken||0)+1;
+  for(const c of x.field)if(c.b37CopyNext){delete c.b37CopyNext;restoreClone(c);log(s,c.name+' returns to normal.');}// (bot 37) Absorbing Man, Taskmaster
   if(x.b37Bloodbend){x.peaceTurn=s.turn;if(x.b37Bloodbend==='turn')x.b37NoSpells=s.turn;delete x.b37Bloodbend;}// (bot 37) Secret of Bloodbending
   b18ClearGraveGrants(s);// (bot 18) Cursecloth Wrappings
   if(extra)x.begunExtraTurn=true;// (bot 18) H.M.S. Bounty: "haven't begun an extra turn this game"
