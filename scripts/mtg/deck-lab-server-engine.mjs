@@ -7523,6 +7523,11 @@ export function createDeckLabServerEngine(){
   // (bot 37) Absorbing Man, Taskmaster.
   text=text.replace(/^At the beginning of your first main phase, until your next turn, CARDNAME becomes a copy of up to one target artifact, non-Aura enchantment, or land, except his name is CARDNAME, he['’]s a legendary 4\/4 Human Villain creature in addition to his other types, and he has vigilance\.[ \t]*$/m,'At the beginning of your first main phase, b37 Absorbing copy.')
    .replace(/^Photographic Reflexes — At the beginning of your first main phase, until your next turn, CARDNAME becomes a copy of up to one target creature on the battlefield or creature card in a graveyard, except his name is CARDNAME and he['’]s a legendary Human Mercenary Villain creature\.[ \t]*$/m,'At the beginning of your first main phase, b37 Taskmaster copy.');
+  // (bot 37) Fortune, Calamity, The Gitrog, Mardu Siegebreaker.
+  text=text.replace(/^Whenever CARDNAME attacks while saddled, at end of combat, exile it and up to one creature that saddled it this turn, then return those cards to the battlefield under their owner['’]s control\.[ \t]*$/m,'Whenever CARDNAME attacks while saddled, b37 Fortune.')
+   .replace(/^Whenever CARDNAME attacks while saddled, choose a nonlegendary creature that saddled it this turn and create a tapped and attacking token that['’]s a copy of it\. Sacrifice that token at the beginning of the next end step\. Repeat this process once\.[ \t]*$/m,'Whenever CARDNAME attacks while saddled, b37 Calamity.')
+   .replace(/^Whenever CARDNAME deals combat damage to a player, you may sacrifice a creature that saddled it this turn\. If you do, draw X cards, then put up to X land cards from your hand onto the battlefield tapped, where X is the sacrificed creature['’]s power\.[ \t]*$/m,'Whenever CARDNAME deals combat damage to a player, b37 Gitrog.')
+   .replace(/^Whenever CARDNAME attacks, for each opponent, create a tapped token that['’]s a copy of the exiled card attacking that opponent\. At the beginning of your next end step, sacrifice those tokens\.[ \t]*$/m,'Whenever CARDNAME attacks, b37 Siegebreaker.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11426,6 +11431,11 @@ export function createDeckLabServerEngine(){
   if(/^Target land you control becomes a 5\/5 green Plant Boar creature with haste for as long as CARDNAME remains tapped\. It['’]s still a land\.$/.test(text))return {target:'perm-own:land',effects:[{t:'animateLand',p:5,q:5,type:'Plant Boar',colors:['G'],kw:['haste'],targeted:true,persistent:true,b37WhileTapped:true}]};
   // Absorbing Man / Taskmaster. Approximation: the best legal card is chosen automatically.
   if(/^b37 (Absorbing|Taskmaster) copy\.$/.test(text))return {target:null,effects:[{t:'b37CopyNext',kind:/Absorbing/.test(text)?'absorb':'task'}]};
+  // Symbiote Spider-Man, Naga Fleshcrafter (graveyard abilities).
+  {const m=/^Put a \+1\/\+1 counter on target (nonlegendary )?creature you control\. (It gains this card['’]s other abilities|Each other creature you control becomes a copy of that creature until end of turn)\. Activate only as a sorcery\.$/.exec(text)||/^Put a \+1\/\+1 counter on target (nonlegendary )?creature you control\. (It gains this card['’]s other abilities|Each other creature you control becomes a copy of that creature until end of turn)\.$/.exec(text);
+   const r=m&&effects('Put a +1/+1 counter on target creature you control.');
+   if(r&&r.target)return {...r,effects:[...r.effects,{t:/gains/.test(m[2])?'b37GainOther':'b37NagaCopy'}]};}
+  {const m=/^b37 (Fortune|Calamity|Gitrog|Siegebreaker)\.$/.exec(text);if(m)return {target:null,effects:[{t:'b37Mount',kind:m[1]}]};}
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11566,7 +11576,8 @@ function b37PermLine(line,hook,out){let m;
     log(s,'Ward: '+(p?'opponent discards ':'you discard ')+card.name+' at random.');s.discardCauser=1-p;try{doDiscard(s,p,[card.id]);}finally{delete s.discardCauser;}}
   }
  }
- function b37Apply(s,p,source,e,rest,allTargets,target){
+ function b37TargetCard(s,target,allTargets){for(const v of [target,...[].concat(allTargets??[])]){if(!v)continue;const c=typeof v==='string'?onField(s,v):v.id?onField(s,v.id):null;if(c)return c;}return null;}
+function b37Apply(s,p,source,e,rest,allTargets,target){
   if(e.t==='b37IfArtCre'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&permIs(c,['artifact'])&&isCreature(c)){apply(s,p,source,[{t:'counters',n:1},...rest],allTargets);return true;}return false;}
   if(e.t==='b37AllTypes'){const c=onField(s,[].concat(target||allTargets||[])[0]);if(c&&isCreature(c)){(c.grantedKw||=[]).push('changeling');log(s,c.name+' gains all creature types.');}return false;}
@@ -11785,6 +11796,24 @@ function b37PermLine(line,hook,out){let m;
    if(e.kind==='absorb'){const [t,sub]=String(me.type_line||'').split(' — ');me.type_line='Legendary '+t.replace(/^Legendary /,'')+' Creature — '+[sub,'Human Villain'].filter(Boolean).join(' ');me.power='4';me.toughness='4';me.oracle_text=['Vigilance',me.oracle_text].filter(Boolean).join('\n');}
    else me.type_line='Legendary Creature — Human Mercenary Villain';
    delete me.card_faces;return false;}
+  if(e.t==='b37GainOther'){const c=b37TargetCard(s,target,allTargets);if(!c)return false;
+   const card=s.players.flatMap(y=>[...y.exile,...y.graveyard,...y.field]).find(k=>k.id===source.id&&k.oracle_text)||source;
+   const lines=String(card.oracle_text||'').split('\n').filter(l=>l&&!/Exile this card from your graveyard/.test(l)).map(l=>l.split(card.name).join('CARDNAME').replace(/\bthis creature\b/g,'CARDNAME'));
+   (c.selfGrants||=[]).push(...lines);log(s,c.name+' gains '+source.name+'’s abilities.');return false;}
+  if(e.t==='b37NagaCopy'){const c=b37TargetCard(s,target,allTargets);if(!c)return false;
+   for(const f of s.players[p].field.filter(f=>f!==c&&isCreature(f)))becomeCopyOf(s,f,c,true);return false;}
+  if(e.t==='b37Mount'){const x=s.players[p],me=onField(s,source.id);if(!me)return false;
+   const riders=(me.saddleRiders?.turn===s.turn?me.saddleRiders.cards:[]).map(r=>onField(s,r.id)).filter(c=>c&&isCreature(c)).sort((a,b)=>base(b.power)-base(a.power));
+   const def=s.defOf?.[me.id]??s.players.findIndex((y,j)=>j!==p&&!y.eliminated);
+   const attackCopy=(c,q)=>{const t=cloneToken(s,p,c,{tapped:true});t.tapped=true;t.endDeparture='graveyard';x.field.push(t);log(s,(p?who(s,p)+' creates ':'You create ')+'a token copy of '+c.name+'.');entered(s,p,t);b7JoinAttack(s,p,t,null,q);};
+   if(e.kind==='Fortune')(s.b37EndCombat||=[]).push({p,ids:[me.id,...riders.slice(0,1).map(c=>c.id)]});
+   if(e.kind==='Calamity'){const c=riders.find(c=>!/\bLegendary\b/.test(c.type_line||''));if(c){attackCopy(c,def);attackCopy(c,def);}}
+   if(e.kind==='Siegebreaker'){const c=s.players.flatMap(y=>y.exile).find(k=>k.heldBy===me.id);if(c)for(const [q,y] of s.players.entries())if(q!==p&&!y.eliminated)attackCopy(c,q);}
+   if(e.kind==='Gitrog'){const c=riders.find(c=>base(c.power)>0);if(c){const n=base(c.power);sacrificeGroup(s,p,[c.id]);for(let i=0;i<n;i++)draw(s,p);
+    const lands=x.hand.filter(isLand).slice(0,n).map(k=>k.id);if(lands.length)putHandOntoField(s,p,lands,true);}}
+   return false;}
+  if(e.t==='b37BlinkIds'){for(const id of e.ids){const t=onField(s,id);if(!t)continue;const q=t.owner??s.players.findIndex(y=>y.field.includes(t)),y=s.players[q];leaveField(s,t,'exile');const i=y.exile.indexOf(t);
+    if(i>=0){const mark=s.blinkSerial=(s.blinkSerial||0)+1;t.blinkExile=mark;blinkReturn(s,p,source,{t:'blinkReturn',id:t.id,mark,owner:q,controller:q},[],null);}}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -22186,6 +22215,7 @@ s.thatPlayer=dp;if(s.result)break;
    for(const d of due){const card=onField(s,d.id);if(card?.entrySerial===d.entry&&!s.players[d.p].eliminated)queueRulesTrigger(s,d.p,card,{text:'The token leaves at end of combat.',
     effects:[{t:'departInstance',id:d.id,entry:d.entry,zone:d.zone,controllerOnly:d.controllerOnly}]});}
   }
+  if(!s.result&&s.phase==='end-combat'&&s.b37EndCombat?.length){for(const d of s.b37EndCombat){const src=onField(s,d.ids[0]);if(src)queueRulesTrigger(s,d.p,src,{text:'Exile and return at end of combat.',effects:[{t:'b37BlinkIds',ids:d.ids}]});}s.b37EndCombat=[];}// (bot 37) Fortune
   if(!s.result&&s.phase==='end-combat')b19EndCombat(s);// (bot 19)
   if(!s.result&&s.phase==='end-combat'&&s.myriadGroups?.length){
    for(const group of s.myriadGroups)if(!s.players[group.p].eliminated)

@@ -1071,4 +1071,45 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  for(let i=0;i<20&&!h.counters?.['+1/+1'];i++){if(s.phase==='block'){E.block(s,1,{[h.id]:[b.id]});continue;}if(s.phase==='attack')break;E.pass(s,s.priority);}
  run(s);assert.equal(h.counters['+1/+1'],1);assert(!h.tapped);
 }
+// Symbiote Spider-Man: from the graveyard, a creature gains its combat trigger.
+{
+ const sy=creature('Symbiote Spider-Man','{0}',2,4,'Whenever this creature deals combat damage to a player, look at that many cards from the top of your library. Put one of them into your hand and the rest into your graveyard.\nFind New Host — {0}, Exile this card from your graveyard: Put a +1/+1 counter on target creature you control. It gains this card\'s other abilities. Activate only as a sorcery.','Legendary Creature — Symbiote Spider Hero');
+ allAuto(sy);
+ const s=table();const x=s.players[0];const g=put(s,0,sy,'graveyard');const a=put(s,0,creature('Ant','{1}',1,1));
+ E.activate(s,0,g.id,0,a.id);run(s);
+ assert.equal(a.counters['+1/+1'],1);assert(/combat damage/.test(a.selfGrants?.[0]||''));assert(x.exile.some(k=>k.id===g.id));
+ const nf=creature('Naga Fleshcrafter','{0}',0,0,'You may have this creature enter as a copy of any creature on the battlefield.\nRenew — {0}, Exile this card from your graveyard: Put a +1/+1 counter on target nonlegendary creature you control. Each other creature you control becomes a copy of that creature until end of turn. Activate only as a sorcery.','Creature — Snake Shapeshifter');
+ allAuto(nf);const n=put(s,0,nf,'graveyard');const ogre=put(s,0,creature('Ogre','{3}',3,3));E.activate(s,0,n.id,0,ogre.id);run(s);
+ assert.equal(a.name,'Ogre');
+}
+// Calamity: a saddler is copied twice, tapped and attacking.
+{
+ const ca=creature('Calamity, Galloping Inferno','{0}',4,6,'Haste\nWhenever Calamity attacks while saddled, choose a nonlegendary creature that saddled it this turn and create a tapped and attacking token that\'s a copy of it. Sacrifice that token at the beginning of the next end step. Repeat this process once.\nSaddle 1','Legendary Creature — Horse Mount');
+ allAuto(ca);
+ const s=table();const x=s.players[0];const m=put(s,0,ca);m.sick=false;const r=put(s,0,creature('Rider','{1}',2,2));r.sick=false;
+ E.saddle(s,0,m.id,[r.id]);run(s);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[m.id]);run(s);
+ const tk=x.field.filter(k=>k.token&&k.name==='Rider');assert.equal(tk.length,2);assert(tk.every(k=>s.attackers.includes(k.id)));
+}
+// The Gitrog: hits, sacrifices the saddler, draws its power.
+{
+ const gi=creature('The Gitrog, Ravenous Ride','{0}',6,5,'Trample, haste\nWhenever The Gitrog deals combat damage to a player, you may sacrifice a creature that saddled it this turn. If you do, draw X cards, then put up to X land cards from your hand onto the battlefield tapped, where X is the sacrificed creature\'s power.\nSaddle 1','Legendary Creature — Frog Horror Mount');
+ allAuto(gi);
+ const s=table();const x=s.players[0];const m=put(s,0,gi);m.sick=false;const r=put(s,0,creature('Rider','{1}',2,2));r.sick=false;
+ E.saddle(s,0,m.id,[r.id]);run(s);const h=x.hand.length;
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[m.id]);
+ for(let i=0;i<20&&x.field.includes(r);i++){if(s.phase==='block'){E.block(s,1,{});continue;}if(s.phase==='attack')break;E.pass(s,s.priority);}
+ assert(!x.field.includes(r));assert(x.field.filter(k=>k.name==='Forest'&&k.tapped).length>=1);
+}
+// Fortune: blinks itself and a saddler at end of combat.
+{
+ const fo=creature('Fortune, Loyal Steed','{0}',2,4,"When Fortune enters, scry 2.\nWhenever Fortune attacks while saddled, at end of combat, exile it and up to one creature that saddled it this turn, then return those cards to the battlefield under their owner's control.\nSaddle 1",'Legendary Creature — Beast Mount');
+ allAuto(fo);
+ allAuto(creature('Mardu Siegebreaker','{0}',4,4,'Deathtouch, haste\nWhen this creature enters, exile up to one other target creature you control until this creature leaves the battlefield.\nWhenever this creature attacks, for each opponent, create a tapped token that\'s a copy of the exiled card attacking that opponent. At the beginning of your next end step, sacrifice those tokens.','Creature — Human Warrior'));
+ const s=table();const x=s.players[0];const m=put(s,0,fo);m.sick=false;const r=put(s,0,creature('Rider','{1}',2,2));r.sick=false;
+ E.saddle(s,0,m.id,[r.id]);run(s);
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[m.id]);
+ for(let i=0;i<30&&s.phase!=='main2';i++){if(s.phase==='block'){E.block(s,1,{});continue;}if(s.pending){E.lookDone(s,0,[]);continue;}E.pass(s,s.priority);}
+ assert(!m.tapped&&!r.tapped,'blinked untapped');assert(m.sick);
+}
 console.log('deck lab bot 37 ok');
