@@ -556,7 +556,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^until your next turn, your opponents can['’]t cast spells from anywhere other than their hands$/i.test(t))return {e:{t:'oppHandOnly'}};
   if(/^choose up to one target creature, then airbend all other creatures$/i.test(t))return {target:'creature',optional:true,e:{t:'airbendAll'}};
   if(m=/^airbend (up to one )?(other )?target (.+?)$/i.exec(t)){
-   const target=m[3].toLowerCase()==='spell'&&!m[2]?'spell':permanentTarget((m[2]||'')+m[3]);
+   const target=m[3].toLowerCase()==='creature or spell'?(m[2]?'other-':'')+'creature-or-spell':m[3].toLowerCase()==='spell'&&!m[2]?'spell':permanentTarget((m[2]||'')+m[3]);
    if(target)return {target,optional:!!m[1],e:{t:'airbend'}};
   }
   if(m=/^earthbend (\d+)$/i.exec(t))return {target:permanentTarget('land you control'),e:{t:'earthbend',n:Number(m[1])}};
@@ -7801,6 +7801,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^When this card becomes plotted, (.+)$/.exec(l)){const r=effects(mm[1].replace(/^it deals /,'CARDNAME deals '));if(r){extra.plotTrigger={...r,text:l};return false;}}
    if(/^You may cast this card from your graveyard using its warp ability\.$/.test(l)){extra.warpGrave=true;return false;}
    if(mm=new RegExp('^Warp—'+COST+', Pay (\\d+) life\\.$').exec(l)){extra.warp=mm[1];extra.warpLife=Number(mm[2]);return false;}
+   if(/^Whenever CARDNAME attacks?, put a \+1\/\+1 counter on each tapped creature you control\.$/.test(l)){const r=effects('Put a +1/+1 counter on each tapped creature you control.');if(r){extra.tappedTeamAttack={...r,text:l};return false;}}
    if(/^When CARDNAME enters, if you cast it, you may put a card you own from outside the game into your hand\.$/.test(l)){extra.castOutsideSingle=true;return false;}
    if(/^During your turn, as long as you haven['’]t activated an exhaust ability this turn, you may activate exhaust abilities as though they haven['’]t been activated\.$/.test(l)){extra.refreshExhaust=true;return false;}
    if(mm=new RegExp('^Warp '+COST+'$').exec(l)){extra.warp=mm[1];return false;}
@@ -13631,6 +13632,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // Red Hulk (2026-12-24): "any other target" is any target but the source.
   if(kind==='any-other')return targetsOfKind(s,p,c,'any').filter(id=>id!==(c.source||c.id));
   if(kind==='own-unique-enchantment')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>{const f=onField(s,id);return s.players[p].field.includes(f)&&/\bEnchantment\b/.test(sourceTypes(f))&&!s.players[p].field.some(other=>other!==f&&other.name===f.name);});
+  if(kind==='creature-or-spell'||kind==='other-creature-or-spell'){const exclude=kind.startsWith('other-')?c.source||c.id:null;return [...targetsOfKind(s,p,c,'creature').filter(id=>id!==exclude),...s.stack.filter(it=>!it.ability&&it.card.id!==c.id&&it.card.id!==exclude).map(it=>it.card.id)];}
   if(kind==='own-token-entered-turn')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>s.players[p].field.some(f=>f.id===id&&f.token&&f.enteredTurn===s.turn));
   if(kind==='permanent-facedown')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>onField(s,id)?.faceDown);
   if(kind==='creature-facedown')return targetsOfKind(s,p,c,'creature').filter(id=>onField(s,id)?.faceDown);// Expose the Culprit (2026-12-25)
@@ -22789,6 +22791,7 @@ s.thatPlayer=dp;if(s.result)break;
    for(const h of support(c).hooks||[])if(h.on==='blockEvent'&&h.attacks&&(!h.r.cond||meetsCondition(s,p,c,h.r.cond))||h.on==='empowerAttack'||h.on==='blightAttack'||h.on==='evidenceActionAttack')queueRulesTrigger(s,p,c,h.r);
    for(const h of support(c).hooks||[])if(h.on==='mostLifeAttack'&&
     (h.defender?!s.attackAt[id]&&s.players[s.defOf[id]].life===mostLife:s.players[p].life===mostLife))queueRulesTrigger(s,p,c,h.r);
+   if(support(c).tappedTeamAttack)queueRulesTrigger(s,p,c,support(c).tappedTeamAttack);
    for(const {on,r} of support(c).modalHooks||[])if(on==='attack')trigger(s,p,c,r);
    if(has(c,'menace'))for(const {f,h} of menaceAttack)queueRulesTrigger(s,p,f,h.r);
    if(s.attackingLifelink?.turn===s.turn)for(let i=0;i<s.attackingLifelink.count;i++)
@@ -23274,7 +23277,7 @@ s.thatPlayer=dp;if(s.result)break;
     const t=a.effects[0]?.t,up=t==='levelUp'&&(source.counters?.level||0)<support(source).leveler.bands.at(-1).min;
     const gravePermission=t==='graveCastTurn'&&p.graveyard.some(c=>isCreature(c)&&support(c).kind!=='manual'&&payment(p,costFor(s,1,c,null)));
     const loot=a.discardCost&&t==='draw'&&s.phase==='main2'&&p.hand.filter(isLand).length>=2;
-    const bend=a.waterbend&&s.phase==='main2'&&!a.target&&['draw','counters','topSelection'].includes(t);
+    const bend=a.waterbend&&s.phase==='main2'&&!a.target&&['draw','counters','topSelection','transform'].includes(t);
     const animation=a.effects.find(e=>e.t==='animArtifact'&&e.self);
     const vehicleCounter=support(source).vehicleCounter;
     const animate=animation&&(!animation.temporary||s.phase==='main1'&&!isCreature(source));
