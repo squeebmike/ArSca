@@ -7511,6 +7511,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^The top card of your library has plot\. The plot cost is equal to its mana cost\.\nYou may plot nonland cards from the top of your library\.$/m,'At the beginning of your end step, b37 Fblthp plots.');
   // (bot 37) Secret of Bloodbending. Approximation: you'd make no attacks with their creatures, so that player can't attack in their
   // next turn; with waterbend {10} paid they also can't cast spells that turn.
+  // (bot 37) Quilled Greatwurm. Approximation: only combat damage to a player counts.
+  text=text.replace(/^Whenever a creature you control deals combat damage during your turn, put that many \+1\/\+1 counters on it\.[ \t]*$/m,'Whenever a creature you control deals combat damage to a player, put that many +1/+1 counters on it.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -8702,6 +8704,7 @@ export function createDeckLabServerEngine(){
     }
    }
    if(mm=/^CARDNAME costs \{(\d+)\} less to cast for each creature on the battlefield\.$/.exec(l)){extra.less=[...(extra.less||[]),{n:Number(mm[1]),each:'creature-all'}];return false;}
+   if(/^You may cast (?:CARDNAME|this card) from your graveyard by removing six counters from among creatures you control in addition to paying its other costs\.$/.test(l)){extra.graveCast={b37Counters:6};return false;}// (bot 37) Quilled Greatwurm
    if(/^You may cast (?:CARDNAME|this card) from your graveyard by discarding a card in addition to paying its other costs\.$/.test(l)){
     extra.graveCast={extra:'discard'};return false;
    }
@@ -11394,6 +11397,10 @@ export function createDeckLabServerEngine(){
   // The Clone Saga. Approximation for III: the chosen name is your strongest creature's, and creatures with it now get the trigger.
   if(/^When you next cast a creature spell this turn, copy it, except the copy isn['’]t legendary\.$/.test(text))return {target:null,effects:[{t:'copyNextSpell',spellKind:'creature',n:1,b37NonLegendary:true}]};
   if(/^Choose a card name\. Whenever a creature with the chosen name deals combat damage to a player this turn, draw a card\.$/.test(text))return {target:null,effects:[{t:'b37CloneName'}]};
+  // Mosswood Dreadknight. Approximation: the Adventure is cast right away if you can pay {1}{B}.
+  if(/^[Yy]ou may cast it from your graveyard as an Adventure until the end of your next turn\.$/.test(text))return {target:null,effects:[{t:'b37Mosswood'}]};
+  // Boiling Rock Rioter. Approximation: any Ally card you own in exile counts as exiled with it.
+  if(/^[Yy]ou may cast an Ally spell from among cards you own exiled with CARDNAME\.$/.test(text))return {target:null,effects:[{t:'b37Rioter'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11410,6 +11417,9 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Valgavoth, Terror Eater. Approximation: every card an opponent owns is exiled instead (not only ones you didn't control).
+  if(/^If a card you didn['’]t control would be put into an opponent['’]s graveyard from anywhere, exile it instead\.$/.test(line))return hook({on:'b37Valgavoth'});
+  if(/^During your turn, you may play cards exiled with CARDNAME\. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost\.$/.test(line))return hook({on:'b37Note'});
   // Yarus, Roar of the Old Gods. Approximation: the dead face-down creature returns face up (its enter triggers apply).
   if(/^Whenever one or more face-down creatures you control deal combat damage to a player, draw a card\.$/.test(line))return hook({on:'groupHit',spec:{owner:'own',parts:[{type:'creature',qualifier:'b37FaceDown'}]},r:{text:line,target:null,effects:[{t:'draw',n:1}]}});
   if(/^Whenever a face-down creature you control dies, return it to the battlefield face down under its owner['’]s control if it['’]s a permanent card, then turn it face up\.$/.test(line))return hook({on:'filteredDeparture',b37Bind:true,leave:false,noDie:false,batch:false,counter:false,spec:{owner:'own',parts:[{type:'creature',qualifier:'b37FaceDown'}]},r:{text:line,target:null,effects:[{t:'b37Yarus'}]}});
@@ -11710,6 +11720,9 @@ function b37PermLine(line,hook,out){let m;
    for(const c of x.field)if(isCreature(c)&&c.name===best.name)(c.turnGrants||=[]).push('Whenever CARDNAME deals combat damage to a player, draw a card.');return false;}
   if(e.t==='b37Yarus'){for(const [i,y] of s.players.entries()){const c=y.graveyard.find(k=>k.id===e.cardId);if(!c)continue;delete c.faceDown;
     if(/\b(?:Artifact|Battle|Creature|Enchantment|Land|Planeswalker)\b/.test(String(c.type_line||'').split(' // ')[0]))reanimateCard(s,i,{x:y,c},{});}return false;}
+  if(e.t==='b37Mosswood'){const x=s.players[p],c=x.graveyard.find(k=>k.id===source.id);if(!c)return false;const pay=payment(x,'{1}{B}');if(!pay)return false;
+   spend(s,x,pay,'{1}{B}');log(s,'Casts Dread Whispers from the graveyard.');draw(s,p);loseLife(s,x,1);removeFromGraveyard(s,x,[c]);x.exile.push(c);c.onAdventure=true;log(s,c.name+' goes on an adventure.');return false;}
+  if(e.t==='b37Rioter'){const group='rioter-'+source.id+'-'+s.turn;for(const y of s.players)for(const c of y.exile)if((c.owner??s.players.indexOf(y))===p&&subtype(c,'Ally')&&!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,group},source);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -12411,7 +12424,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const c of cards){
    delete c.cipherHost;delete c.copyExileOccurrence;delete c.linkedExile;delete c.blinkExile;delete c.craftMark;delete c.airbent;delete c.exilePermission;delete c.graveCastTurn;delete c.discardTurn;delete c.flashbackTurn;delete c.flashbackFreeTurn;delete c.harmonizeTurn;delete c.colorChanges;
    if(c.b23BottomInstead){delete c.b23BottomInstead;x.library.push(c);log(s,c.name+' is put on the bottom of its owner’s library.');continue;}// (bot 23) Kylox's Voltstrider
+   const valg=!c.token&&s.players.flatMap((y,q)=>q===owner||y.eliminated?[]:y.field.filter(f=>(support(f).hooks||[]).some(h=>h.on==='b37Valgavoth')).map(f=>({q,f})))[0];// (bot 37) Valgavoth
    if(support(c).shuffleInstead)shuffleInstead(s,x,c);
+   else if(valg){x.exile.push(c);log(s,c.name+' is exiled by '+valg.f.name+'.');grantExilePlay(s,valg.q,c,{duration:'controlled',yourTurn:true,freeMana:true,lifeCost:true},{id:valg.f.id,entrySerial:valg.f.entrySerial,name:valg.f.name});}
    else if(x.graveExileTurn===s.turn||graveReplaced(rules,c,owner)){x.exile.push(c);log(s,c.name+' is exiled.');}
    else{
     c.graveEntry=(s.graveEntry=(s.graveEntry||0)+1);c.graveEntryTurn=s.turn;
@@ -13590,6 +13605,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(s.active===p&&hooksOf(s.players[p],'graveCastGrant').some(({h})=>h.kind==='native-all'))return physical;
    if(b20TombOk(s,p,physical))return physical;// (bot 20) The Tomb of Aclazotz
    if(!rule||rule.nonZombieDeath&&s.nonZombieDeathTurn!==s.turn)return null;
+   if(rule.b37Counters&&s.players[p].field.filter(isCreature).reduce((n,f)=>n+Object.values(f.counters||{}).reduce((a,v)=>a+Math.max(0,v),0),0)<rule.b37Counters)return null;// (bot 37) Quilled Greatwurm
    const field=s.players[p].field;
    return (!rule.colors||field.some(c=>colorsOf(c).some(k=>rule.colors.includes(k))))&&
     (!rule.subtype||field.some(c=>permIs(c,[rule.subtype.toLowerCase()])))?physical:null;
@@ -14977,6 +14993,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(fromTop){x.library.shift();if(fromTop.once)fromTop.source.topUses={...(fromTop.source.topUses||{}),[fromTop.i]:s.turn};}
   if(beheld)beholdDragon(s,p,beheld);
   if(freeSource&&x.field.includes(freeSource)&&support(freeSource).freeCastGrant?.once)freeSource.freeCastUsedTurn=s.turn;
+  if(grave==='native'&&support(c).graveCast?.b37Counters){let left=support(c).graveCast.b37Counters;for(const f of x.field.filter(isCreature))for(const k of Object.keys(f.counters||{})){while(left>0&&f.counters[k]>0){f.counters[k]--;left--;}if(!f.counters[k])delete f.counters[k];}log(s,'Removes '+support(c).graveCast.b37Counters+' counters.');}// (bot 37) Quilled Greatwurm
   if(freeSource&&x.field.includes(freeSource)&&(support(freeSource).hooks||[]).some(h=>h.on==='b37Unraveler')){const ids=evidencePlan(s,p,c,10);if(ids){exileEvidence(s,p,ids);evidenceTriggers(s,p);}}// (bot 37) Conspiracy Unraveler
   if(x.wwhFree&&/\bCreature\b/.test(spellTypes(c))&&cardColors(c).some(k=>x.wwhFree.colors.includes(k)))delete x.wwhFree;// World War Hulk: only the next one
   expend(s,p,pay.manaSpent);spend(s,x,pay,cost);

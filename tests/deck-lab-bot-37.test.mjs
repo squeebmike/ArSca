@@ -909,4 +909,37 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,fd.id);run(s);
  const back=x.field.find(c=>c.name==='Morpher');assert(back&&!back.faceDown,'returns face up');
 }
+// Quilled Greatwurm: cast from the graveyard by removing six counters.
+{
+ const qg=creature('Quilled Greatwurm','{0}',7,7,'Trample\nWhenever a creature you control deals combat damage during your turn, put that many +1/+1 counters on it. (It must survive to get the counters.)\nYou may cast this card from your graveyard by removing six counters from among creatures you control in addition to paying its other costs.','Creature — Wurm');
+ allAuto(qg);
+ const s=table();const x=s.players[0];const big=put(s,0,creature('Pumped','{1}',1,1),'field',{counters:{'+1/+1':6}});
+ const w=put(s,0,qg,'graveyard');E.cast(s,0,w.id,null,null,{grave:'native'});run(s);
+ assert(x.field.some(c=>c.id===w.id));assert(!big.counters['+1/+1']);
+}
+// Mosswood Dreadknight: dies, casts the Adventure from the graveyard.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const md=cards.find(c=>c.name==='Mosswood Dreadknight // Dread Whispers');assert.notEqual(E.support(md).kind,'manual');
+ const s=table();const x=s.players[0];const sw=land('Swamp','Swamp');put(s,0,sw);put(s,0,sw);const m=put(s,0,md);const h=x.hand.length,l=x.life;
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,m.id);run(s);
+ assert(x.exile.find(c=>c.id===m.id)?.onAdventure);assert.equal(x.life,l-1);assert.equal(x.hand.length,h+1);
+}
+// Valgavoth: opponents' cards are exiled instead; you cast them for life.
+{
+ const vg=creature('Valgavoth, Terror Eater','{0}',9,9,"Flying, lifelink\nWard—Sacrifice three nonland permanents.\nIf a card you didn't control would be put into an opponent's graveyard from anywhere, exile it instead.\nDuring your turn, you may play cards exiled with Valgavoth. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.",'Legendary Creature — Elder Demon');
+ allAuto(vg);
+ const s=table();const x=s.players[0];put(s,0,vg);const ogre=put(s,1,creature('Ogre','{3}',3,3));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,ogre.id);run(s);
+ assert(s.players[1].exile.some(c=>c.id===ogre.id));const l=x.life;E.cast(s,0,ogre.id,null,null,{alt:'freeCast'});run(s);
+ assert(x.field.some(c=>c.id===ogre.id));assert.equal(x.life,l-3);
+}
+// Boiling Rock Rioter: attack, then cast an exiled Ally.
+{
+ const br=creature('Boiling Rock Rioter','{0}',3,3,'Firebending 1 (Whenever this creature attacks, add {R}. This mana lasts until end of combat.)\nTap an untapped Ally you control: Exile target card from a graveyard.\nWhenever this creature attacks, you may cast an Ally spell from among cards you own exiled with this creature.','Creature — Human Rogue Ally');
+ allAuto(br);
+ const s=table();const x=s.players[0];const r=put(s,0,br);const al=put(s,0,creature('Pal','{1}',1,1,'','Creature — Human Ally'),'exile');
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[r.id]);run(s);
+ assert.equal(al.exilePermission?.seat,0);
+}
 console.log('deck lab bot 37 ok');
