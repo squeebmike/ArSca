@@ -7930,6 +7930,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // TRANSFIGURE (2026-12-24): sacrifice it, search for a creature card with the same mana value onto the battlefield, as a sorcery.
    if(mm=new RegExp('^Transfigure '+COST+'$').exec(l)){
     extra.abilities.push({cost:mm[1],sac:true,sorcery:true,text:l,effects:[{t:'search',n:1,to:'field',kind:'Creature',sameMV:true}]});return false;}
+   // (bot 37) Emrakul, the Exigent Doom.
+   if(mm=new RegExp('^'+COST+', Exile (?:this card|CARDNAME) from your hand: Target land gains "\\{T\\}: Add \\{C\\}\\{C\\}" until (?:this card|CARDNAME) is cast from exile\\. You may cast (?:this card|CARDNAME) for as long as it remains exiled\\.$').exec(l)){
+    extra.abilities.push({cost:mm[1],zone:'hand',b37ExileHand:true,text:l,target:'perm-own:land',effects:[{t:'b37Emrakul'}]});return false;}
    if(mm=new RegExp('^Transmute '+COST+'$').exec(l)){
     extra.abilities.push({cost:mm[1],zone:'hand',discardSelf:true,sorcery:true,text:l,
      effects:[{t:'search',n:1,to:'hand',any:true,sameMV:true}]});
@@ -11479,6 +11482,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Scotty, Miracle Worker. Approximation: Scotty himself may be returned for the beam cost.
+  if(/^During your main phase, each card in your graveyard has beam me up\. The beam me up cost is equal to that spell['’]s mana cost\. CARDNAME can['’]t be beamed up to cast a spell this way\.$/.test(line))return hook({on:'b37Scotty'});
   if(/^When the chosen creature leaves the battlefield, transform CARDNAME\.$/.test(line))return hook({on:'b37Note'});// (bot 37) Zenos: watched in the statics pass
   if(/^As (?:this creature|CARDNAME) transforms into CARDNAME, choose an opponent\.$/.test(line)||/^Burning Chains — When the chosen player loses the game, you win the game\.$/.test(line))return hook({on:'b37Note'});// (bot 37) Shinryu: two-player games end anyway
   // Etrata, Deadly Fugitive. Approximation: the granted turn-face-up ability is not added.
@@ -11906,6 +11911,8 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
   if(e.t==='b37Ragnarok'){const x=s.players[p];const opp=s.players.flatMap((y,i)=>i===p?[]:y.field);const t=opp.length?opp.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a):null;
    if(t){log(s,t.name+' is destroyed.');destroyPermanent(s,t);}
    const g=x.graveyard.filter(c=>c.id!==source.id&&b37MuldTypes(c).length&&!/\bLegendary\b/.test(c.type_line||'')).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))[0];if(g)reanimateCard(s,p,{x,c:g},{});return false;}
+  if(e.t==='b37Emrakul'){const x=s.players[p],me=x.exile.find(c=>c.id===source.id),l=b37TargetCard(s,target,allTargets);if(l&&me)l.b37Emrak=me.id;
+   if(me)grantExilePlay(s,p,me,{duration:'indefinite',spellOnly:true},source);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -11948,7 +11955,7 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    const abilities=form?.food?[{cost:'{2}',tap:true,sac:true,text:'{2}, {T}, Sacrifice this artifact: You gain 3 life.',effects:[{t:'gain',n:3}]}]:[];
    return {kind:base.kind,as:base.as,kw:[],mana:[],lords:[],hooks:[],abilities,effects:[],etb:[],bonus:{p:0,q:0,kw:[]},lostAll:true};
   }
-  const p0=printedSupport(c),p=c.b37Warp&&!p0.warp?{...p0,warp:c.b37Warp}:c.b37Web&&!p0.flexPay?{...p0,flexPay:{web:true,action:'return',cost:c.b37Web,label:'Web-slinging '+c.b37Web+' · return a tapped creature'}}:p0,grants=[...(c.backupGrants||[]),...(c.attachmentGrants||[])];// (bot 37) Tannuk: granted warp
+  const p0=c.b37Emrak&&/\bLand\b/.test(c.type_line||'')?{...printedSupport(c),colors:['C'],color:'C',units:[['C'],['C']]}/* (bot 37) Emrakul: uses the granted {C}{C} ability */:printedSupport(c),p=c.b37Beam&&!p0.beam&&p0.kind!=='manual'?{...p0,beam:c.b37Beam}:c.b37Warp&&!p0.warp?{...p0,warp:c.b37Warp}:c.b37Web&&!p0.flexPay?{...p0,flexPay:{web:true,action:'return',cost:c.b37Web,label:'Web-slinging '+c.b37Web+' · return a tapped creature'}}:p0,grants=[...(c.backupGrants||[]),...(c.attachmentGrants||[])];// (bot 37) Tannuk: granted warp
   if(c.selfGrants?.length||c.turnGrants?.length){
    // Down in the Valley: "This Saga gains "<ability>"" (2026-12-23).
    const extra=[...(c.selfGrants||[]),...(c.turnGrants||[])].map(text=>{let g=SELF_GRANT_CACHE.get(text);if(!g){g=printedSupport({name:c.name,type_line:'Enchantment',mana_cost:'',oracle_text:text});SELF_GRANT_CACHE.set(text,g);}return g;});
@@ -13444,6 +13451,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const x of s.players){const alt=hooksOf(x,'landsGrantAlt')[0]?.h.alt;for(const l of x.field)if(alt&&isLand(l))l.grantAlt=alt;else if(l.grantAlt)delete l.grantAlt;}
   for(const x of s.players){const tw=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Tannuk'));for(const c of x.hand){const ok=tw&&(/\bArtifact\b/.test(String(c.type_line||'').split(' // ')[0])||isCreature(c)&&cardColors(c).includes('R'));if(ok)c.b37Warp='{2}{R}';else delete c.b37Warp;}
    const web=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37WebGrant'));for(const c of x.hand){if(web&&/\bLegendary\b/.test(String(c.type_line||'').split(' // ')[0])&&!isLand(c)&&cardColors(c).length)c.b37Web='{G}{W}{U}';else delete c.b37Web;}}// (bot 37) Tannuk, Amazing Spider-Man
+  for(const [i,x] of s.players.entries()){const on=s.active===i&&['main1','main2'].includes(s.phase)&&x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Scotty'));for(const c of x.graveyard){if(on&&/\b(?:Instant|Sorcery)\b/.test(String(c.type_line||'').split(' // ')[0])&&c.mana_cost)c.b37Beam=c.mana_cost;else delete c.b37Beam;}}// (bot 37) Scotty
+  for(const x of s.players)for(const l of x.field)if(l.b37Emrak&&!s.players.some(y=>y.exile.some(c=>c.id===l.b37Emrak)))delete l.b37Emrak;// (bot 37) Emrakul
   for(const [i,x] of s.players.entries())b37MuldGrants(s,i,x);// (bot 37) Muldrotha
   for(const [i,x] of s.players.entries())for(const c of x.field)if(c.b37ZenosWatch&&!onField(s,c.b37ZenosWatch)){delete c.b37ZenosWatch;queueRulesTrigger(s,i,c,{text:'The chosen creature left: transform.',effects:[{t:'transform'}]});}// (bot 37) Zenos
   for(const [i,x] of s.players.entries())for(const f of x.field)if((support(f).hooks||[]).some(h=>h.on==='b37Dawnhand'))for(const c of s.players.flatMap(y=>y.exile))if((c.owner??-1)===i&&!c.exilePermission&&/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])&&!c.suspended&&!c.heldBy&&!c.heldInHandBy&&!c.onAdventure&&c.plottedTurn==null&&c.foretoldTurn==null)grantExilePlay(s,i,c,{duration:'controlled',yourTurn:true,spellOnly:true,b37Counters:3},f);// (bot 37) Dawnhand Dissident
@@ -23038,7 +23047,7 @@ s.thatPlayer=dp;if(s.result)break;
   if(isCreature(c))playerEvent(s,'activateCreature',p,1);
   if(isManaAbility(a)){log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');apply(s,p,c,a.effects,null);if(evidence)evidenceTriggers(s,p);if(a.exhaust)exhaustTriggers(s,p);flushTapTriggers(s);if(a.removeCounters||evidence)check(s);return;}// mana abilities don't use the stack
   if(a.b20Cycle)b20CycleWatch(s,p,c);// (bot 20) Valor's Flagship
-  pushTargetedAbility(s,p,ab,a.target?target:null,true);if(evidence)evidenceTriggers(s,p);if(a.exhaust){exhaustTriggers(s,p);b19PitCopy(s,p,ab);}if(a.discardSelf||discarded)doDiscard(s,p,[discarded?.id||c.id]);log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');flushTapTriggers(s);if(a.removeCounters||a.putCounters||a.craft||'loyalty' in a)check(s);}
+  pushTargetedAbility(s,p,ab,a.target?target:null,true);if(evidence)evidenceTriggers(s,p);if(a.exhaust){exhaustTriggers(s,p);b19PitCopy(s,p,ab);}if(a.b37ExileHand){const i=s.players[p].hand.indexOf(c);if(i>=0){s.players[p].hand.splice(i,1);s.players[p].exile.push(c);}}if(a.discardSelf||discarded)doDiscard(s,p,[discarded?.id||c.id]);log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');flushTapTriggers(s);if(a.removeCounters||a.putCounters||a.craft||'loyalty' in a)check(s);}
  const busy=s=>{if(s.pending)throw Error('Finish '+s.pending.name+' by hand first, then tap Done.');};
  // Open the by-hand tools (a card's text the engine can't apply: a trigger, an activated ability…) or finish them.
  function byHandOpen(s,p){if(strictRules(s))throw Error('Rules games apply every effect automatically. Nothing can be done by hand.');busy(s);if(s.result||s.mode!=='bot'||s.priority!==p||s.phase==='opening')throw Error('You can apply effects by hand when you have priority.');s.pending={id:null,name:'Effect by hand',controller:p,zone:null,text:''};}

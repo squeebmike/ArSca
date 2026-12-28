@@ -1231,4 +1231,22 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,rg.id);run(s);
  assert(!s.players[1].field.includes(og));assert(x.field.includes(imp));
 }
+// Scotty: instants in the graveyard have beam me up during your main phase.
+{
+ const sc=creature('Scotty, Miracle Worker','{0}',2,3,"During your main phase, each card in your graveyard has beam me up. The beam me up cost is equal to that spell's mana cost. Scotty can't be beamed up to cast a spell this way. (Only instant and sorcery spells can be cast this way. You may cast a card from your graveyard for its beam me up cost if you also return another creature you control to its owner's hand. Then exile that spell.)",'Legendary Creature — Human Artificer');
+ allAuto(sc);
+ const s=table();const x=s.players[0],o=s.players[1];put(s,0,sc);const ant=put(s,0,creature('Ant','{1}',1,1));const l=o.life;
+ const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'graveyard');E.check(s);
+ E.cast(s,0,zap.id,'player1',null,{grave:'beam',extra:ant.id});run(s);
+ assert.equal(o.life,l-2);assert(x.hand.includes(ant));assert(x.exile.includes(zap));
+}
+// Emrakul: exile from hand, the land taps for {C}{C}, cast later from exile.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const em=cards.find(c=>c.name==='Emrakul, the Exigent Doom');
+ const s=table();const x=s.players[0];const lands=[];for(let i=0;i<3;i++)lands.push(put(s,0,land('Wastes','Wastes')));const tgt=put(s,0,land('Wastes','Wastes'));
+ const c=put(s,0,em,'hand');const idx=E.support(c).abilities.findIndex(a=>a.b37ExileHand);assert(idx>=0);
+ E.activate(s,0,c.id,idx,tgt.id);run(s);assert(x.exile.some(k=>k.id===c.id));assert(tgt.b37Emrak);
+ assert.deepEqual(E.support(tgt).units,[['C'],['C']]);
+}
 console.log('deck lab bot 37 ok');
