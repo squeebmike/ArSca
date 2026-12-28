@@ -420,3 +420,23 @@ for(const departed of [false,true]){
 }
 console.log('Scientist Supreme: artifact-only own stack abilities, triggered/activated classification, life payment, own-turn instant timing, once-per-turn, departed-source type, new targets and opponent play passed');
 }
+
+
+{
+const refueler={name:'Elvish Refueler',type_line:'Creature — Elf Druid',mana_cost:'{2}{G}',cmc:3,power:'2',toughness:'3',oracle_text:"During your turn, as long as you haven't activated an exhaust ability this turn, you may activate exhaust abilities as though they haven't been activated.\nExhaust — {1}{G}: Put a +1/+1 counter on this creature.",keywords:['Exhaust']},other={name:'Exhaust Helper',type_line:'Creature — Bear',power:'2',toughness:'2',oracle_text:'Exhaust — {0}: Put a +1/+1 counter on this creature.'};
+let seq=0;const setup=(p=0)=>{const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=state.priority=p;const put=(c)=>{const f={...E.clone(c),id:'refueler-'+(++seq),owner:p,sick:false,tapped:false,counters:{}};state.players[p].field.push(f);return f;};return {state,put,x:state.players[p]};};const resolve=state=>{E.pass(state,state.priority);E.pass(state,state.priority);};
+{
+ const {state,put,x}=setup(),me=put(refueler),helper=put(other);put(land);put(land);assert.notEqual(E.support(me).kind,'manual');const index=E.support(me).abilities.findIndex(a=>a.exhaust);E.activate(state,0,me.id,index);assert.equal(x.exhaustTurn,state.turn);resolve(state);assert.equal(me.counters['+1/+1'],1);assert(!E.canActivate(state,0,me,index));E.activate(state,0,helper.id,0);resolve(state);assert.equal(helper.counters['+1/+1'],1,'a different previously unused exhaust ability remains legal');
+ const first=state.turn;for(let i=0;i<140&&!(state.turn>first&&state.active===0&&state.phase==='main1');i++){if(state.phase==='attack')E.attack(state,state.active,[]);else if(state.phase==='block')E.block(state,state.blockQueue?.[0]??1-state.active,{});else E.pass(state,state.priority);}assert(state.turn>first);assert(E.canActivate(state,0,me,index),'previously used exhaust can be activated on a later own turn');E.activate(state,0,me.id,index);resolve(state);assert.equal(me.counters['+1/+1'],2);assert(!E.canActivate(state,0,helper,0),'using any exhaust consumes the global refresh permission');
+}
+{
+ const {state,put,x}=setup(),helper=put(other);E.activate(state,0,helper.id,0);resolve(state);const me=put(refueler);assert(!E.canActivate(state,0,helper,0),'exhaust before Refueler enters still counts');state.turn++;state.active=1;state.priority=0;assert(!E.canActivate(state,0,helper,0),'refresh permission is unavailable on opponent turn');state.active=0;assert(E.canActivate(state,0,helper,0));x.field.splice(x.field.indexOf(me),1);assert(!E.canActivate(state,0,helper,0),'permission ends when source leaves');const one=put(refueler),two=put(refueler);E.activate(state,0,helper.id,0);resolve(state);assert.equal(helper.counters['+1/+1'],2);assert(!E.canActivate(state,0,helper,0),'multiple Refuelers do not grant multiple refreshes');assert(x.field.includes(one)&&x.field.includes(two));
+}
+{
+ const {state,put,x}=setup(),me=put(refueler);assert.throws(()=>E.activate(state,0,me.id,0));assert.equal(x.exhaustTurn,undefined);assert(!me.exhaustUsed);put(land);put(land);E.activate(state,0,me.id,0);resolve(state);assert.equal(me.counters['+1/+1'],1,'failed mana payment does not consume an exhaust');
+}
+{
+ const {state,put,x}=setup(1),me=put(refueler);put(land);put(land);const ab=E.support(me).abilities[0];me.exhaustUsed={[ab.text]:true};E.bot(state);assert.equal(x.exhaustTurn,state.turn);resolve(state);assert.equal(me.counters['+1/+1'],1);assert(!E.canActivate(state,1,me,0));
+}
+console.log('Elvish Refueler: exact exhaust costs, global turn history, own-turn refresh, unused abilities, source removal, multiple sources, rollback and opponent play passed');
+}
