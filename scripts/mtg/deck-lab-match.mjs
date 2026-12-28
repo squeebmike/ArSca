@@ -2228,6 +2228,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function effects(text){
+  {const kingpin=/^you may pay (\d+) life\. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power\.$/i.exec(text);if(kingpin)return {target:null,effects:[{t:'payOffer',cost:'',life:Number(kingpin[1]),label:'Pay '+kingpin[1]+' life for toughness combat damage',reward:{effects:[{t:'kingpinCombat'}]}}]};}
   if(/^CARDNAME explores\. Then you may have it become a copy of another creature you control until end of turn\.$/.test(text))return {target:null,effects:[{t:'echoExploreCopy'}]};
   // Bonehoard Dracosaur (2026-12-26): impulse two, then a reward for a land and/or a nonland card among them.
   {const m=/^(Exile the top two cards of your library\. You may play them this turn)\. If you exiled a land card this way, (create .+?)\. If you exiled a nonland card this way, (create .+?)\.$/i.exec(text),base=m&&effects(m[1]+'.'),land=m&&effects(m[2][0].toUpperCase()+m[2].slice(1)+'.'),non=m&&effects(m[3][0].toUpperCase()+m[3].slice(1)+'.');
@@ -17209,6 +17210,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='blinkReturn'){if(blinkReturn(s,p,source,e,list.slice(i+1),allTargets))return;continue;}
+   if(e.t==='kingpinCombat'){s.players[p].kingpinCombatTurn=s.turn;continue;}
    if(e.t==='loseGame'){if(s.thatPlayer!=null&&s.players[s.thatPlayer]){s.players[s.thatPlayer].lostGame=true;log(s,(s.thatPlayer===0?'You lose':who(s,s.thatPlayer)+' loses')+' the game ('+source.name+').');}continue;}
    // Spells lane batch 13 (2026-12-25).
    if(e.t==='revealOptionalFaceUp'){
@@ -21754,7 +21756,7 @@ s.thatPlayer=dp;if(s.result)break;
   queueRulesTrigger(s,o,c,{...r,effects:r.effects.map(e=>e.t==='discardDealt'?{t:'discard',n:kind.damage,victim:dp}:e)});continue;
  }
  log(s,c.name+' dealt combat damage: its ability triggers.');if(r.target)trigger(s,o,c,r);else apply(s,o,c,r.effects.some(e=>e.eventAmount)?bindEvent(r,null,kind.damage,dp).effects/* Kotis (2026-12-26) */:r.effects,null);}}
- const combatPower=c=>Math.max(0,has(c,'assign-toughness')||has(c,'assign-toughness-over')&&tg(c)>pw(c)?tg(c):(support(c).hooks||[]).some(h=>h.on==='b37AbsPower')?Math.abs(pw(c)):pw(c));// b37AbsPower: Loot, the Anomaly
+ const combatPower=(s,c)=>Math.max(0,has(c,'assign-toughness')||(has(c,'assign-toughness-over')||s.players.find(x=>x.field.includes(c))?.kingpinCombatTurn===s.turn)&&tg(c)>pw(c)?tg(c):(support(c).hooks||[]).some(h=>h.on==='b37AbsPower')?Math.abs(pw(c)):pw(c));// b37AbsPower: Loot, the Anomaly
  function combatDamageInner(s,first){
   const A=s.active,att=s.players[A],assignments=new Map();
   for(const id of s.attackers){
@@ -21769,7 +21771,7 @@ s.thatPlayer=dp;if(s.result)break;
   const divided=[];
   for(const [id,attackers] of assignments){
    const b=onField(s,id);if(!b||attackers.length<2||!strikes(s,b,first))continue;
-   let remaining=combatPower(b);
+   let remaining=combatPower(s,b);
    for(const [i,a] of attackers.entries()){
     const lethal=Math.max(0,tg(a)-a.damage),needed=has(b,'deathtouch')?Math.min(1,lethal):lethal;
     const damage=i===attackers.length-1?remaining:Math.min(remaining,needed);
@@ -21777,7 +21779,7 @@ s.thatPlayer=dp;if(s.result)break;
    }
   }
   for(const id of s.attackers){const D=s.defOf?.[id]??nextPlayer(s,A),def=s.players[D];if(def.eliminated)continue;const a=att.field.find(c=>c.id===id);if(!a)continue;const ids=s.blocks[id]||[],blockers=ids.filter(b=>!s.removedBlockers?.includes(b)).map(b=>def.field.find(c=>c.id===b)).filter(Boolean);
-   if(strikes(s,a,first)){let n=combatPower(a);
+   if(strikes(s,a,first)){let n=combatPower(s,a);
     if(!s.blocks[id]||has(a,'as-unblocked')){const w=s.attackAt?.[id]&&def.field.find(c=>c.id===s.attackAt[id]);hit(s,a,w||D,n,A,true);}
     // BANDING (2026-12-24): with a banding blocker among several, the defending player assigns this attacker's damage,
     // all of it to blockers (trample doesn't reach the player): it goes on the blocker that best survives it. Attack bands aren't formed.
@@ -21786,7 +21788,7 @@ s.thatPlayer=dp;if(s.result)break;
     else if(blockers.length){for(const b of blockers){const need=Math.max(0,tg(b)-b.damage),lethal=has(a,'deathtouch')?Math.min(1,need):need,dealt=Math.min(n,lethal);hit(s,a,b,dealt,A,true);n-=dealt;}if(n>0){if(has(a,'trample'))hit(s,a,D,n,A,true);else hit(s,a,blockers.at(-1),n,A,true);}}
     else if(has(a,'trample'))hit(s,a,D,n,A,true);
    }
-   for(const b of blockers)if(assignments.get(b.id).length===1&&strikes(s,b,first))hit(s,b,a,combatPower(b),D,true);
+   for(const b of blockers)if(assignments.get(b.id).length===1&&strikes(s,b,first))hit(s,b,a,combatPower(s,b),D,true);
   }
   for(const [b,a,damage] of divided)hit(s,b,a,damage,s.defOf?.[a.id]??nextPlayer(s,A),true);
   check(s);

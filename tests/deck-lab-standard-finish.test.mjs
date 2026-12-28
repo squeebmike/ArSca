@@ -161,3 +161,20 @@ for(const scenario of ['land','nonland','decline','source-removed']){
 }
 console.log('Deepfathom Echo: responding to trigger, explore ordering, optional non-target copying, retained counters, source removal and cleanup passed');
 }
+
+{
+const kingpin={"name":"The Kingpin of Crime","type_line":"Legendary Creature — Human Villain","mana_cost":"{1}{W}{B}","cmc":3,"power":"1","toughness":"5","oracle_text":"Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\nWhenever you attack, you may pay 2 life. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power.","layout":"normal","color_identity":["B","W"],"keywords":["Extort"],"legalities":{"standard":"legal","commander":"legal"}};
+for(const scenario of ['pay','decline','power-change','source-removed','low-life']){
+ const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='attack';state.active=state.priority=0;
+ const x=state.players[0],source={...E.clone(kingpin),id:'kingpin',owner:0,sick:false},wall={name:'Attacking Wall',type_line:'Creature — Soldier',power:'1',toughness:'5',oracle_text:'',id:'kingpin-wall',owner:0,sick:false},brute={...wall,name:'Brute',id:'kingpin-brute',power:'6',toughness:'2'};x.field=[source,wall,brute];if(scenario==='low-life')x.life=1;
+ E.attack(state,0,[wall.id,brute.id]);while(state.stack.length&&!state.pending){E.pass(state,state.priority);E.pass(state,state.priority);}
+ if(scenario==='low-life'){assert(!state.pending,'cannot offer an unaffordable life payment');assert.equal(x.life,1);}
+ else {assert.equal(state.pending.mode,'payOffer');assert.equal(state.pending.life,2);E.lookDone(state,0,scenario==='decline'?[]:['pay']);assert.equal(x.life,scenario==='decline'?20:18);}
+ if(scenario==='power-change'){const pump={name:'Power Change',type_line:'Instant',mana_cost:'{0}',oracle_text:'Target creature gets +5/+0 until end of turn.',id:'kingpin-pump',owner:0};x.hand.push(pump);E.cast(state,0,pump.id,wall.id);E.pass(state,state.priority);E.pass(state,state.priority);}
+ if(scenario==='source-removed'){const removal={name:'Remove Kingpin',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target creature.',id:'kingpin-remove',owner:0};x.hand.push(removal);E.cast(state,0,removal.id,source.id);if(state.pending?.mode==='payOffer')E.lookDone(state,0,[]);while(state.stack.length){E.pass(state,state.priority);E.pass(state,state.priority);}assert(!x.field.includes(source));}
+ for(let i=0;i<40&&state.phase!=='end'&&!state.result;i++){if(state.phase==='block')E.block(state,1,{});else {E.pass(state,state.priority);E.pass(state,state.priority);}}
+ const damage=scenario==='decline'||scenario==='low-life'?7:scenario==='power-change'?12:11;assert.equal(state.players[1].life,20-damage,'combat uses current toughness only while it exceeds power, and survives source removal');
+ const turn=state.turn;for(let i=0;i<12&&state.turn===turn&&!state.result;i++)E.pass(state,state.priority);assert.notEqual(state.turn,turn,'turn ends normally');assert.notEqual(x.kingpinCombatTurn,state.turn,'effect does not persist into later turns');
+}
+console.log('Kingpin: optional life payment, low-life rejection, current-stat combat damage, source independence and expiry passed');
+}
