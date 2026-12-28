@@ -1000,4 +1000,38 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.throws(()=>E.cast(s,0,og.id));
  for(let i=0;i<7;i++)put(s,0,forest,'graveyard');E.cast(s,0,og.id);run(s);assert(x.field.some(k=>k.id===og.id));
 }
+// Clement: a bigger creature entering returns a cheaper enters creature.
+{
+ const cl=creature('Clement, the Worrywort','{0}',3,3,'Vigilance\nWhenever Clement or another creature you control enters, return up to one target creature you control with lesser mana value to its owner\'s hand.\nFrogs you control have "{T}: Add {G} or {U}. Spend this mana only to cast a creature spell."','Legendary Creature — Frog Druid');
+ allAuto(cl);
+ const s=table();const x=s.players[0];put(s,0,cl);const elf=put(s,0,creature('Elf','{1}',1,1,'When this creature enters, draw a card.'));const ape=put(s,0,creature('Ape','{1}',2,2));
+ const big=put(s,0,creature('Big','{0}',4,4),'hand');big.mana_cost='{3}';big.cmc=3;for(let i=0;i<3;i++)put(s,0,forest);E.cast(s,0,big.id);run(s);
+ assert(x.hand.some(k=>k.id===elf.id));assert(x.field.some(k=>k.id===ape.id));
+}
+// Krang & Shredder: exiles an opponent's nonland card on entry.
+{
+ const kr=creature('Krang & Shredder','{0}',6,7,'Whenever Krang & Shredder enter or attack, each opponent exiles cards from the top of their library until they exile a nonland card.\nDisappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, you may cast a card exiled with Krang & Shredder without paying its mana cost.','Legendary Creature — Utrom Human Ninja');
+ allAuto(kr);
+ const s=table();const o=s.players[1];o.library.unshift({...forest,id:'lf1'},{...creature('Ogre','{3}',3,3),id:'og1'});
+ const c=put(s,0,kr,'hand');E.cast(s,0,c.id);run(s);
+ assert(o.exile.some(k=>k.id==='og1')&&o.exile.some(k=>k.id==='lf1'));
+}
+// Osteomancer Adept: tap, then cast a creature from the graveyard by foraging.
+{
+ const os=creature('Osteomancer Adept','{0}',2,2,'Deathtouch\n{T}: Until end of turn, you may cast creature spells from your graveyard by foraging in addition to paying their other costs. If you cast a spell this way, that creature enters with a finality counter on it. (To forage, exile three cards from your graveyard or sacrifice a Food. If a creature with a finality counter on it would die, exile it instead.)','Creature — Squirrel Warlock');
+ allAuto(os);
+ const s=table();const x=s.players[0];const o=put(s,0,os);o.sick=false;const og=put(s,0,creature('Ogre','{0}',3,3),'graveyard');for(let i=0;i<3;i++)put(s,0,forest,'graveyard');
+ assert.throws(()=>E.cast(s,0,og.id,null,null,{grave:'grave-forage-creature'}));
+ E.activate(s,0,o.id,0);run(s);
+ E.cast(s,0,og.id,null,null,{grave:'grave-forage-creature'});run(s);
+ const f=x.field.find(k=>k.id===og.id);assert(f&&f.counters.finality===1);assert.equal(x.graveyard.length,0);
+}
+// Hedge Whisperer: the land stays a 5/5 while the Whisperer stays tapped.
+{
+ const hw=creature('Hedge Whisperer','{0}',0,3,'You may choose not to untap this creature during your untap step.\n{3}{G}, {T}, Collect evidence 4: Target land you control becomes a 5/5 green Plant Boar creature with haste for as long as this creature remains tapped. It\'s still a land. Activate only as a sorcery. (To collect evidence 4, exile cards with total mana value 4 or greater from your graveyard.)','Creature — Elf Druid Detective');
+ allAuto(hw);
+ const s=table();const h=put(s,0,hw);h.sick=false;const ls=[0,1,2,3,4].map(()=>put(s,0,forest));put(s,0,creature('Ogre','{4}',4,4),'graveyard');
+ E.activate(s,0,h.id,0,ls[4].id);run(s);for(let i=0;i<3&&s.pending;i++){E.lookDone(s,0,s.pending.ids?.slice(0,1)||[]);run(s);}
+ assert(E.isCreature(ls[4]),'animated');h.tapped=false;E.check(s);assert(!E.isCreature(ls[4]),'ends');
+}
 console.log('deck lab bot 37 ok');

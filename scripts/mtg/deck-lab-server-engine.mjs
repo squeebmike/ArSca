@@ -6130,6 +6130,8 @@ export function createDeckLabServerEngine(){
   if(/^Other permanents you control have "\{T\}: Add one mana of any color\."$/.test(line)){(out.grantMana||=[]).push(...['W','U','B','R','G'].map(col=>({type:'Permanent',other:true,col})));return true;}
   // Rok-Tahk: Creatures you control have "{T}: Add {G}{G}." Each such creature taps for two mana of that color.
   if(m=/^(Creatures|Artifacts) you control have "\{T\}: Add \{([WUBRGC])\}\{\2\}\."$/.exec(line)){(out.grantMana||=[]).push({type:m[1].slice(0,-1),col:m[2],n:2});return true;}
+  // (bot 37) Clement: Frogs tap for {G} or {U} (the creature-spell restriction is not tracked).
+  if(/^Frogs you control have "\{T\}: Add \{G\} or \{U\}\. Spend this mana only to cast a creature spell\."$/.test(line)){(out.grantMana||=[]).push({type:'Frog',col:'G'},{type:'Frog',col:'U'});return true;}
   // Tyvar Kell / Sachi: "Elves you control have "{T}: Add {B}."", "Shamans you control have "{T}: Add {G}{G}."" (lane mana)
   if(m=/^([A-Z][a-z]+(?:ves|s)) you control have "\{T\}: Add \{([WUBRGC])\}(\{\2\})?\."$/.exec(line)){const type=m[1].endsWith('ves')?m[1].slice(0,-3)+'f':m[1].slice(0,-1);if(!['Creature','Food','Artifact','Treasure','Clue'].includes(type)){(out.grantMana||=[]).push({type,col:m[2],...(m[3]?{n:2}:{})});return true;}}
   if(m=/^Whenever one or more other creatures you control with power (\d+) or less enter(?: the battlefield)?, (.+)$/.exec(line)){r=effects(m[2]);if(r&&!r.target&&r.effects[0]?.t==='once'){out.allyEnters=r.effects;out.allyEntersMax=Number(m[1]);return true;}}
@@ -7515,6 +7517,9 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^Whenever a creature you control deals combat damage during your turn, put that many \+1\/\+1 counters on it\.[ \t]*$/m,'Whenever a creature you control deals combat damage to a player, put that many +1/+1 counters on it.');
   // (bot 37) Null Summoner: threshold casting of the exiled card.
   text=text.replace(/^(When CARDNAME enters, if you cast it, )target opponent reveals their hand\. You choose a nonland card from it\. Exile that card\.\nThreshold — As long as there are seven or more cards in your graveyard, you may cast the exiled card, and mana of any type can be spent to cast that spell\.[ \t]*$/m,'$1b37 Null Summoner.');
+  // (bot 37) Krang & Shredder.
+  text=text.replace(/^Whenever CARDNAME enters? or attacks?, each opponent exiles cards from the top of their library until they exile a nonland card\.[ \t]*$/m,'Whenever CARDNAME enters or attacks, b37 Krang exiles.')
+   .replace(/^Disappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, you may cast a card exiled with CARDNAME without paying its mana cost\.[ \t]*$/m,'At the beginning of your end step, if a permanent left the battlefield under your control this turn, b37 Krang casts.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11409,6 +11414,11 @@ export function createDeckLabServerEngine(){
   if(/^exile a permanent card from your graveyard at random, then create a tapped token that['’]s a copy of that card\. If the exiled card is a land card, repeat this process\.$/.test(text))return {target:null,effects:[{t:'b37Sin'}]};
   if(/^b37 Null Summoner\.$/.test(text)){const r=effects('Target opponent reveals their hand. You choose a nonland card from it. Exile that card.');
    if(r?.effects.length===1&&r.effects[0].t==='revealHand')return {...r,effects:[{...r.effects[0],grantPlay:{b37Threshold:true}}]};}
+  if(/^b37 Krang exiles\.$/.test(text))return {target:null,effects:[{t:'b37KrangExile'}]};
+  if(/^b37 Krang casts\.$/.test(text))return {target:null,effects:[{t:'b37KrangCast'}]};
+  if(/^Until end of turn, you may cast creature spells from your graveyard by foraging in addition to paying their other costs\. If you cast a spell this way, that creature enters with a finality counter on it\.$/.test(text))return {target:null,effects:[{t:'b37Osteo'}]};
+  // Hedge Whisperer.
+  if(/^Target land you control becomes a 5\/5 green Plant Boar creature with haste for as long as CARDNAME remains tapped\. It['’]s still a land\.$/.test(text))return {target:'perm-own:land',effects:[{t:'animateLand',p:5,q:5,type:'Plant Boar',colors:['G'],kw:['haste'],targeted:true,persistent:true,b37WhileTapped:true}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11425,6 +11435,8 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Clement, the Worrywort. Approximation: only a cheaper nontoken creature with an enters ability is returned.
+  if(/^Whenever CARDNAME or another creature you control enters, return up to one target creature you control with lesser mana value to its owner['’]s hand\.$/.test(line))return hook({on:'enterWatch',types:['creature'],nontoken:false,other:false,self:true,r:{text:line,target:null,effects:[{t:'b37Clement',entered:true}]}});
   // Tolsimir, Midnight's Light. Approximation: the target must block this turn (any attacker).
   if(/^Whenever a Wolf you control attacks, if CARDNAME attacked this combat, target creature an opponent controls blocks that Wolf this combat if able\.$/.test(line))return hook({on:'attackWatch',spec:{owner:'own',parts:[{type:'permanent',subtype:'Wolf'}]},group:false,opposes:false,r:{text:line,target:'creature-opp',effects:[{t:'b37IfSelfAttacking'},{t:'pump',p:0,q:0,kw:['must-block']}]}});
   // Twilight Diviner.
@@ -11747,6 +11759,13 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37Sin'){const x=s.players[p];for(let i=0;i<20;i++){const pool=x.graveyard.filter(c=>b37MuldTypes(c).length);if(!pool.length)break;
     const c=pool.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a);removeFromGraveyard(s,x,[c]);x.exile.push(c);log(s,c.name+' is exiled.');
     const t=cloneToken(s,p,c,{tapped:true});t.tapped=true;x.field.push(t);entered(s,p,t);if(!isLand(c))break;}return false;}
+  if(e.t==='b37Clement'){const c=onField(s,e.subject);if(!c)return false;const mv=evidenceManaValue(c);
+   const pick=s.players[p].field.filter(f=>f!==c&&isCreature(f)&&!f.token&&evidenceManaValue(f)<mv&&/\bWhen (?:CARDNAME|this creature|[A-Z][^,]*) enters\b/.test(String(f.oracle_text||'').replace(f.name,'CARDNAME'))).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))[0];
+   if(pick){log(s,pick.name+' returns to its owner’s hand.');leaveField(s,pick,'hand');}return false;}
+  if(e.t==='b37KrangExile'){for(const [i,y] of s.players.entries()){if(i===p||y.eliminated)continue;while(y.library.length){const c=y.library.shift();y.exile.push(c);c.b37KrangBy=source.id;log(s,who(s,i)+' exiles '+c.name+'.');if(!isLand(c))break;}}return false;}
+  if(e.t==='b37KrangCast'){const pool=s.players.flatMap(y=>y.exile.filter(c=>c.b37KrangBy===source.id&&!isLand(c)));if(!pool.length)return false;
+   const c=pool.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a);delete c.b37KrangBy;revealCast(s,p,source,{kind:'free cast',zone:'anyExile',card:c.id,cap:99},rest,allTargets);return true;}
+  if(e.t==='b37Osteo'){const me=onField(s,source.id);if(me)me.b37OsteoTurn=s.turn;return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -13283,6 +13302,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const x of s.players){const tw=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Tannuk'));for(const c of x.hand){const ok=tw&&(/\bArtifact\b/.test(String(c.type_line||'').split(' // ')[0])||isCreature(c)&&cardColors(c).includes('R'));if(ok)c.b37Warp='{2}{R}';else delete c.b37Warp;}
    const web=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37WebGrant'));for(const c of x.hand){if(web&&/\bLegendary\b/.test(String(c.type_line||'').split(' // ')[0])&&!isLand(c)&&cardColors(c).length)c.b37Web='{G}{W}{U}';else delete c.b37Web;}}// (bot 37) Tannuk, Amazing Spider-Man
   for(const [i,x] of s.players.entries())b37MuldGrants(s,i,x);// (bot 37) Muldrotha
+  for(const x of s.players)for(const c of x.field)if(c.animation?.b37WhileTapped){const src=onField(s,c.animation.b37WhileTapped);if(!src||!src.tapped){const r=c.animation.revert;if(r)c.animation=r;else delete c.animation;}}// (bot 37) Hedge Whisperer
   for(const x of s.players)for(const c of x.field)if(c.b37HandBase!=null){if(c.b37HandBase===s.turn)c.b37HandPow=x.hand.length;else{delete c.b37HandBase;delete c.b37HandPow;}}// (bot 37) Ms. Marvel
   for(const x of s.players){const q=hooksOf(x,'b37NoTreasureSac').length>0;for(const c of x.field)if(q&&c.token&&subtype(c,'Treasure'))c.b37NoSac=true;else delete c.b37NoSac;}// (bot 37) Quark
   for(const x of s.players){const nf=hooksOf(x,'b37NoFly').length>0;for(const c of x.field)if(nf&&isCreature(c))c.b37NoFlyBlock=true;else delete c.b37NoFlyBlock;}// (bot 37) Storm, Windrider
@@ -13503,7 +13523,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // Modes that can be chosen now (a mode with a target needs one). Non-modal cards: [null] when castable.
  const GRAVE_CAST_GRANTS={
   'grave-artifact-life':{life:3,finality:true},'grave-instant-sorcery':{life:1,own:true},
-  'grave-artifact-creature':{own:true,once:true,finality:true},'grave-small-creature':{own:true,finality:true}
+  'grave-artifact-creature':{own:true,once:true,finality:true},'grave-small-creature':{own:true,finality:true},
+  'grave-forage-creature':{finality:true,forage:true}// (bot 37) Osteomancer Adept
  };
  const nativeGraveCost=(c,opts)=>opts?.grave==='native'?support(c).graveCast:null;
  function replicateHelpers(s,p,c){const by=support(c).replicateBy;return by?.tap?s.players[p].field.filter(f=>!f.tapped&&isCreature(f)&&subtype(f,by.tap)):[];}
@@ -13607,6 +13628,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const count=cda?countOf(s,x,cda,c):0;
   const power=base(c.power??c.card_faces?.[0]?.power)+count;
   const toughness=base(c.toughness??c.card_faces?.[0]?.toughness)+(cda?.q?count+(cda.qAdd||0):0);
+  if(kind==='grave-forage-creature')return creature&&b37ForagePay(s,p,c)!=null&&x.field.find(f=>f.b37OsteoTurn===s.turn)||null;// (bot 37) Osteomancer Adept
   return hooksOf(x,'graveCastGrant').find(({f,h})=>h.kind===kind&&
    (!rule.once||f.graveGrantUsedTurn!==s.turn)&&(h.max==null||Math.min(power,toughness)<=h.max))?.f||null;
  }
@@ -14842,6 +14864,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    throw Error('That graveyard casting cost is unavailable.');
   const graveGrant=Object.hasOwn(GRAVE_CAST_GRANTS,grave)?graveGrantFor(s,p,c,grave):null;
   const nativeGrave=nativeGraveCost(c,opts);
+  if(graveGrant&&GRAVE_CAST_GRANTS[grave].forage)payForage(s,p,b37ForagePay(s,p,c));// (bot 37) Osteomancer Adept
   b20TombMark(s,p,c,grave);// (bot 20)
   busy(s);const prof=support(c);if(isLand(c))throw Error('Play lands with a land drop.');
   const beheld=opts.behold==null?null:beholdChoices(s,p,c).find(card=>card.id===opts.behold);
@@ -16397,6 +16420,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   log(s,p?who(s,p)+' forages.':'You forage.');
   for(const {f,h} of hooksOf(x,'foraged'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});
  }
+ function b37ForagePay(s,p,except){const x=s.players[p],food=forageFoods(s,p)[0];if(food)return food.id;
+  const pool=x.graveyard.filter(c=>c!==except).sort((a,b)=>evidenceManaValue(a)-evidenceManaValue(b));return pool.length>=3?pool.slice(0,3).map(c=>c.id):null;}
  function forageOptions(s,p){
   const choices=forageFoods(s,p).map(c=>({id:c.id,label:'Sacrifice '+c.name}));
   if(s.players[p].graveyard.length>=3)choices.push({id:'graveyard',label:'Exile three graveyard cards'});
@@ -18434,7 +18459,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const lands=e.team?s.players[p].field.filter(isLand):[e.targeted?t:onField(s,source.id)].filter(Boolean);
     for(const c of lands){
      const revert=c.animation?.persistent?c.animation:c.animation?.revert;
-     c.animation={...e,...(!e.persistent&&revert?{revert}:{}),stamp:(s.continuousSerial=(s.continuousSerial||0)+1),kw:e.onlyOwn&&s.active!==p?[]:e.kw};
+     c.animation={...e,...(e.b37WhileTapped===true?{b37WhileTapped:source.id}:{}),...(!e.persistent&&revert?{revert}:{}),stamp:(s.continuousSerial=(s.continuousSerial||0)+1),kw:e.onlyOwn&&s.active!==p?[]:e.kw};
      if(c.enteredTurn===s.turn)c.sick=true;
     }
     continue;
