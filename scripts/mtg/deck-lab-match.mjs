@@ -3458,6 +3458,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     return {target:null,effects:[{t:'nextSpellDiscount',scope,subtype:scope==='subtype'?cap(kind):null,affinity,measured,n:Number(nextSpell[3])||0}]};
    }
   }
+  if(/^Exile the top card of your library\. During any turn you put a lore counter on (?:this Saga|CARDNAME), you may play that card\.?$/i.test(text))return {target:null,effects:[{t:'borrowTop',n:1,scope:'your',duration:'loreTurns',spellOnly:false}]};
   const nextCreature=/^When you next cast a creature spell this turn, (?:that creature enters with an additional \+1\/\+1 counter on it|it gains haste until end of turn)\.?$/i.exec(text);
   if(nextCreature)return {target:null,effects:[{t:'temporaryEvent',phase:'cast',kind:'creature',once:true,r:{text,
    effects:[{t:'markSpellArrival',counter:/counter/i.test(text),haste:/haste/i.test(text)}]}}]};
@@ -13969,7 +13970,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const endStep=e.duration==='nextEndStep',beforeOwnEnd=s.active===p&&!['end','discard','cleanup-priority'].includes(s.phase);
   card.exilePermission={seat:p,duration:e.duration||'turn',turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+(endStep&&beforeOwnEnd?0:1),
    spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.b37Subs?{b37Subs:e.b37Subs}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.finality?{finality:true}:{}),...(e.flash?{flash:true}:{}),
-   ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{})};
+   ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{}),
+   ...(e.duration==='loreTurns'?{loreSource:source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial)}:{})};
  }
  function endControlledPermissions(s,source){
   for(const x of s.players){
@@ -13983,6 +13985,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    !(rule.needSubtype&&!s.players[rule.seat].field.some(f=>subtype(f,rule.needSubtype)))){// Flameshape (2026-12-24): needSubtype
    const turns=s.players[rule.seat].turnsTaken||0;
    if(rule.duration==='indefinite'||rule.duration==='turn'&&rule.turn===s.turn||
+    rule.duration==='loreTurns'&&s.lorePlacements?.turn===s.turn&&s.lorePlacements.entries?.[rule.loreSource]?.includes(rule.seat)||
     rule.duration==='controlled'&&s.players[rule.seat].field.some(source=>source.id===rule.source&&source.entrySerial===rule.sourceEntry)||
     rule.duration==='nextStart'&&turns<rule.ownTurn||
     rule.duration==='nextEndStep'&&(turns<rule.ownTurn||turns===rule.ownTurn&&s.active===rule.seat&&!['end','discard','cleanup-priority'].includes(s.phase))||
@@ -14312,8 +14315,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(first.size)c.b17KindTurn={turn:s.turn,kinds:[...seen,...first]};
   return first;
  }
- function addedCounters(s,c,adds){
+ function addedCounters(s,c,adds,placer){
   if(c.addingEntryCounters)return;
+  if(adds?.lore>0&&support(c).saga){const p=s.players.findIndex(x=>x.field.includes(c));if(p>=0){noteLorePlacement(s,c,placer??s.players[p]);sagaChapters(s,p,c,c.counters.lore-adds.lore,adds.lore,true);}}
   const firstCounters=c.counterPutTurn!==s.turn;// (bot 4) Stalwart Successor
   const b17FirstKinds=b17CounterKindsFirst(s,c,adds);// (bot 17)
   if(Object.values(adds||{}).some(n=>n>0)){c.counterPutTurn=s.turn;const q=s.players.findIndex(x=>x.field.includes(c));if(q>=0&&isCreature(c))s.players[q].counterCreatureTurn=s.turn;}
@@ -14358,7 +14362,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(controller)adds=replaceAddedCounters(s,controller,c,adds,asEffect,undefined,placer??controller);
   c.counters||={};
   for(const [kind,n] of Object.entries(adds||{}))c.counters[kind]=(c.counters[kind]||0)+n;
-  addedCounters(s,c,adds);
+  addedCounters(s,c,adds,placer??controller);
  }
  function spendShield(c){if(!(c.counters?.shield>0))return false;c.counters.shield--;return true;}
  function damageTrigger(s,p,c,kind,n,rule=null,subject=null,seat=null){
@@ -15791,7 +15795,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     for(const key of playerCounterKinds)if(x[key]>0)x[key]++;
    }else{
     const c=onField(s,id);
-    if(c)addCounters(s,c,Object.fromEntries(countersOn(c).map(key=>[key,1])));
+    if(c)addCounters(s,c,Object.fromEntries(countersOn(c).map(key=>[key,1])),true,s.players[p]);
    }
   }
   log(s,p?who(s,p)+' proliferates.':'You proliferate.');
@@ -18612,7 +18616,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='markSpellArrival'){
     const spell=s.stack.find(item=>!item.ability&&item.card.id===e.spell);
-    if(spell){if(e.counter)spell.bonusEntryCounters=(spell.bonusEntryCounters||0)+1;if(e.haste)spell.bonusEntryHaste=true;}
+    if(spell){if(e.counter)spell.bonusEntryCounters=(spell.bonusEntryCounters||0)+1;if(e.haste)spell.bonusEntryHaste=s.turn;}
     continue;
    }
    if(e.t==='temporaryEvent'){
@@ -20566,18 +20570,28 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  // A permanent enters: its own "enters" effects, a targeted "enters" trigger, and other permanents' "whenever another
  // creature you control enters" triggers.
  // Add a lore counter and trigger that chapter.
+ function noteLorePlacement(s,c,placer){
+  const p=s.players.indexOf(placer);if(p<0)return;
+  if(s.lorePlacements?.turn!==s.turn)s.lorePlacements={turn:s.turn,entries:{}};
+  const key=fieldOccurrence(c.id,c.entrySerial),seats=s.lorePlacements.entries[key]||=[];if(!seats.includes(p))seats.push(p);
+ }
  function lore(s,p,c,arrival=false){
   const sg=support(c).saga;if(!sg)return;
   const previous=c.counters?.lore||0;
   const loreCounters=replaceAddedCounters(s,s.players[p],c,{lore:1},arrival,arrival?c.incomingEvent:null).lore;
   c.counters={...(c.counters||{}),lore:previous+loreCounters};
+  if(loreCounters>0)noteLorePlacement(s,c,s.players[p]);
+  sagaChapters(s,p,c,previous,loreCounters);
+ }
+ function sagaChapters(s,p,c,previous,loreCounters,forceQueue=false){
+  const sg=support(c).saga;if(!sg)return;
   for(let n=previous+1;n<=Math.min(sg.last,c.counters.lore);n++){
    let r=sg.chapters[n];if(!r)continue;
    if(r.effects.some(e=>e.t==='linkedExile'||e.t==='linkedReturn'))r={...r,effects:r.effects.map(e=>e.t==='linkedExile'||e.t==='linkedReturn'?{...e,entry:c.entrySerial}:e)};
    const R=['','I','II','III','IV','V','VI','VII'];log(s,c.name+' — chapter '+(R[n]||n)+'.');
    if(r.effects.some(e=>e.t==='returnTransformed'))queueRulesTrigger(s,p,c,{...r,text:r.text||'Chapter '+(R[n]||n),effects:r.effects.map(e=>e.t==='returnTransformed'?{...e,entry:c.entrySerial}:e)});
    else if(r.target)trigger(s,p,c,r);
-   else if(loreCounters>1||support(c).kind==='creature'||r.effects.some(e=>e.linkedCopy||e.whenDone||e.queuedChapter||e.t==='millThenTrigger'))queueRulesTrigger(s,p,c,{...r,text:'Chapter '+n});
+   else if(forceQueue||loreCounters>1||support(c).kind==='creature'||r.effects.some(e=>e.linkedCopy||e.whenDone||e.queuedChapter||e.t==='millThenTrigger'))queueRulesTrigger(s,p,c,{...r,text:'Chapter '+n});
    else apply(s,p,c,r.effects,null);
   }
  }
@@ -21721,7 +21735,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(item.bonusEntryCounters)addCounters(s,c,{'+1/+1':item.bonusEntryCounters});
   if(item.graveEntryCounters)addCounters(s,c,item.graveEntryCounters);
   if(c.b20Tomb){delete c.b20Tomb;addCounters(s,c,{finality:1});c.permSubtypes=[...(c.permSubtypes||[]),'Vampire'];}// (bot 20) The Tomb of Aclazotz
-  if(item.bonusEntryHaste)c.tempKw=[...(c.tempKw||[]),'haste'];
+  if(item.bonusEntryHaste===s.turn)c.tempKw=[...(c.tempKw||[]),'haste'];
   const colors=item.colorsSpent||0;
   if(colors)c.colorsSpent=colors;else delete c.colorsSpent;
   if(item.adamant&&prof.adamantCounters)addCounters(s,c,{'+1/+1':prof.adamantCounters});
