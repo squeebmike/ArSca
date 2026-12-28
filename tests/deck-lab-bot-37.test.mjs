@@ -768,7 +768,9 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const tome=put(s,0,{name:'Tome',type_line:'Sorcery',mana_cost:'{2}',cmc:2,oracle_text:'Draw two cards.'},'exile');
  tome.exilePermission={seat:0,duration:'turn',turn:s.turn,spellOnly:true,freeMana:true};
  E.cast(s,0,tome.id,null,null,{alt:'freeCast'});run(s);
- assert(x.field.some(c=>c.name==='Elk')&&!x.field.some(c=>c.name==='Wurm'));
+ const elk=x.hand.find(c=>c.name==='Elk');assert.equal(s.pending?.choice?.t,'b37Ask');assert(s.pending.ids.includes(elk.id)&&!s.pending.ids.includes(x.hand.find(c=>c.name==='Wurm').id));
+ E.lookDone(s,0,[elk.id]);run(s);if(s.pending?.mode==='castOffer'){E.cast(s,0,s.pending.card,null,null,{offer:true});run(s);}
+ assert(x.field.some(c=>c.name==='Elk')&&!x.field.some(c=>c.name==='Wurm'));assert(s.log.some(l=>/cast.*Elk|Elk.*cast/i.test(l)),'Elk was cast');
  const vn={name:'Eddie Brock // Venom, Lethal Protector',layout:'transform',type_line:'Legendary Creature — Human Hero Villain // Legendary Creature — Symbiote Hero Villain',mana_cost:'{1}{B}',cmc:2,
   card_faces:[{name:'Eddie Brock',type_line:'Legendary Creature — Human Hero Villain',mana_cost:'{1}{B}',power:'2',toughness:'2',oracle_text:'When Eddie Brock enters, return target creature card with mana value 1 or less from your graveyard to the battlefield.\n{3}{B}{R}{G}: Transform Eddie Brock. Activate only as a sorcery.'},
    {name:'Venom, Lethal Protector',type_line:'Legendary Creature — Symbiote Hero Villain',power:'5',toughness:'5',oracle_text:"Menace, trample, haste\nWhenever Venom attacks, you may sacrifice another creature. If you do, draw X cards, then you may put a permanent card with mana value X or less from your hand onto the battlefield, where X is the sacrificed creature's mana value."}]};
@@ -923,7 +925,11 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const md=cards.find(c=>c.name==='Mosswood Dreadknight // Dread Whispers');assert.notEqual(E.support(md).kind,'manual');
  const s=table();const x=s.players[0];const sw=land('Swamp','Swamp');put(s,0,sw);put(s,0,sw);const m=put(s,0,md);const h=x.hand.length,l=x.life;
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,m.id);run(s);
- assert(x.exile.find(c=>c.id===m.id)?.onAdventure);assert.equal(x.life,l-1);assert.equal(x.hand.length,h+1);
+ assert(x.graveyard.some(c=>c.id===m.id));assert(E.graveCasting(s,0,m,'b37Adventure'),'Adventure castable from graveyard');
+ E.cast(s,0,m.id,null,null,{grave:'b37Adventure'});run(s);
+ assert(x.exile.find(c=>c.id===m.id)?.onAdventure,'on an adventure');assert.equal(x.life,l-1);assert.equal(x.hand.length,h+1);
+ const s2=table();const y=s2.players[0];put(s2,0,sw);put(s2,0,sw);const m2=put(s2,0,md);const k2=put(s2,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s2,0,k2.id,m2.id);run(s2);
+ y.turnsTaken=(y.turnsTaken||0)+2;assert(!E.graveCasting(s2,0,m2,'b37Adventure'),'expired after your next turn');
 }
 // Valgavoth: opponents' cards are exiled instead; you cast them for life.
 {
@@ -1014,7 +1020,8 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  allAuto(cl);
  const s=table();const x=s.players[0];put(s,0,cl);const elf=put(s,0,creature('Elf','{1}',1,1,'When this creature enters, draw a card.'));const ape=put(s,0,creature('Ape','{1}',2,2));
  const big=put(s,0,creature('Big','{0}',4,4),'hand');big.mana_cost='{3}';big.cmc=3;for(let i=0;i<3;i++)put(s,0,forest);E.cast(s,0,big.id);run(s);
- assert(x.hand.some(k=>k.id===elf.id));assert(x.field.some(k=>k.id===ape.id));
+ assert.equal(s.pending?.choice?.t,'b37Ask');assert(s.pending.ids.includes(ape.id)&&s.pending.ids.includes(elf.id)&&!s.pending.ids.includes(big.id));E.lookDone(s,0,[ape.id]);run(s);
+ assert(x.hand.some(k=>k.id===ape.id));assert(x.field.some(k=>k.id===elf.id));
 }
 // Krang & Shredder: exiles an opponent's nonland card on entry.
 {
@@ -1376,3 +1383,14 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  j.tapped=false;assert.throws(()=>E.activate(s,0,j.id,ai,'player1'),'once each turn');
 }
 console.log('deck lab bot 37 ok');
+// Toph: nontoken artifacts you control are lands; tokens and other seats are not.
+{
+ const to=creature('Toph, the First Metalbender','{0}',3,3,'Nontoken artifacts you control are lands in addition to their other types. (They don\'t gain the ability to {T} for mana.)\nAt the beginning of your end step, earthbend 2.');
+ allAuto(to);
+ const s=table();put(s,0,to);const rock={name:'Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''};
+ const mine=put(s,0,{...rock}),tok=put(s,0,{...rock,name:'Clue'});tok.token=true;const theirs=put(s,1,{...rock});E.check(s);
+ assert(mine.b37TophLand&&!tok.b37TophLand&&!theirs.b37TophLand);
+ assert.equal(E.sourceTypes?E.sourceTypes(mine).includes('Land'):true,true);
+ s.players[0].field=s.players[0].field.filter(c=>c.name!=='Toph, the First Metalbender');E.check(s);assert(!mine.b37TophLand);
+}
+console.log('deck lab bot 37 toph ok');
