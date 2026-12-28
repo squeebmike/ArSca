@@ -5627,6 +5627,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
   if(/^When CARDNAME enters, counter up to one target activated or triggered ability\. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as CARDNAME remains on the battlefield\.$/.test(line)){out.etbT={text:line,target:['?ability-filter:all'],effects:[{t:'counter',silenceWhileSource:true,slot:0}]};return true;}
+  if(/^Whenever a Vehicle crewed by CARDNAME this turn attacks, if it['’]s the first combat phase of the turn, you may pay \{1\}\{R\}\{G\}\. If you do, after this phase, there is an additional combat phase\.$/.test(line))return hook({on:'crewedAttackCombat',r:{text:line,cond:{kind:'firstCombat'},target:null,effects:[{t:'payOffer',cost:'{1}{R}{G}',life:0,reward:{effects:[{t:'extraCombat',n:1}]}}]}});
   if(/^At the beginning of your end step, exile target creature you control, then return it to the battlefield under its owner['’]s control\. Then if it['’]s the first end step of the turn, there is an additional end step after this step\.$/.test(line)){out.atT={...(out.atT||{}),end:{text:line,target:'creature-own',effects:[{t:'blink'},{t:'extraEndIfFirst'}]}};return true;}
   if(/^Whenever CARDNAME deals combat damage to a player, that player gains control of CARDNAME\. If they do, you draw that many cards, create that many tapped Treasure tokens, then lose that much life\.$/.test(line)){out.combatHit={queued:true,target:null,text:line,effects:[{t:'kainTransfer',n:COUNT,eventAmount:true}]};return true;}
   if(/^Whenever CARDNAME deals combat damage to a player, you may exile it, then return it to the battlefield transformed under its owner['’]s control\.$/.test(line)){out.combatHit={queued:true,target:null,text:line,effects:[{t:'jechtOffer'}]};return true;}
@@ -22353,6 +22354,7 @@ s.thatPlayer=dp;if(s.result)break;
   const cards=contributors(s,p,v,ids||crewPick(s,p,v),support(v).vehicle.crew,false);
   tapGroup(s,p,cards);v.crewed=true;v.crewers={turn:s.turn,n:(v.crewers?.turn===s.turn?v.crewers.n:0)+cards.length};// (bot 4) Luxurious Locomotive
   v.crewerIds={turn:s.turn,ids:[...(v.crewerIds?.turn===s.turn?v.crewerIds.ids:[]),...cards.map(f=>f.id??f)]};// (bot 8) Subterranean Schooner
+  v.crewedBy={turn:s.turn,entry:v.entrySerial,occurrences:[...(v.crewedBy?.turn===s.turn&&v.crewedBy.entry===v.entrySerial?v.crewedBy.occurrences:[]),...cards.map(f=>fieldOccurrence(f.id,f.entrySerial))]};
   if(v.attachedTo)v.attachedTo=null;
   flushTapTriggers(s);check(s);
   log(s,(p?who(s,p)+' crews ':'You crew ')+v.name+' with '+cards.map(c=>c.name).join(', ')+'.');
@@ -22810,6 +22812,7 @@ s.thatPlayer=dp;if(s.result)break;
    queueRulesTrigger(s,seat,c,{...rule.r,thatPlayer:defender});
   if(ids.length)for(const f of s.players[p].field)for(const {on,r} of support(f).modalHooks||[])if(on==='declare')trigger(s,p,f,r);
   if(ids.length&&s.players[p].graveyard.length>=7)for(const g of s.players[p].graveyard.slice()){const r=support(g).b7AttackGrave;if(r&&ids.some(id=>(c=>c&&subtype(c,r.subtype))(onField(s,id))))queueRulesTrigger(s,p,g,r);}// (bot 7) Persistent Marshstalker
+  if(ids.length&&meetsCondition(s,p,{}, {kind:'firstCombat'}))for(const [seat,player] of s.players.entries())if(!player.eliminated)for(const {f,h} of hooksOf(player,'crewedAttackCombat'))for(const id of ids){const v=onField(s,id),crewed=v?.crewedBy;if(v&&subtype(v,'Vehicle')&&crewed?.turn===s.turn&&crewed.entry===v.entrySerial&&crewed.occurrences.includes(fieldOccurrence(f.id,f.entrySerial)))queueRulesTrigger(s,seat,f,h.r);}
   if(ids.length)for(const {f,h} of hooksOf(s.players[p],'attack'))
    if((!h.cond||meetsCondition(s,p,f,h.cond))&&!(h.b37NonSub&&!ids.some(id=>{const c=onField(s,id);return c&&!subtype(c,h.b37NonSub);})))queueRulesTrigger(s,p,f,h.r);// (bot 37) Anim Pakal: non-Gnome attackers
   for(const [seat,x] of s.players.entries())if(!x.eliminated&&s.attackedPlayers.some(target=>target!==seat))
