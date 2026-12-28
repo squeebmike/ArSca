@@ -846,4 +846,36 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const s2=table();const t2=put(s2,0,th);put(s2,0,creature('Elf Healer','{1}',1,1,'{T}: You gain 2 life.'),'graveyard');E.check(s2);
  assert(E.support(t2).abilities.some(a=>/gain 2 life/.test(a.text)),'thranduil borrows');
 }
+// Aurelia's Vindicator, Conspiracy Unraveler.
+{
+ const av=creature("Aurelia's Vindicator",'{2}{W}{W}',4,2,"Flying, lifelink, ward {2}\nDisguise {X}{3}{W}\nWhen this creature is turned face up, exile up to X other target creatures from the battlefield and/or creature cards from graveyards.\nWhen this creature leaves the battlefield, return the exiled cards to their owners' hands.",'Creature — Angel');
+ allAuto(av);
+ const s=table();const plains=land('Plains','Plains');for(let i=0;i<8;i++)put(s,0,plains);const ogre=put(s,1,creature('Ogre','{4}',4,4));
+ const a=put(s,0,av,'hand');E.cast(s,0,a.id,null,null,{faceDown:true});run(s);E.turnFaceUp(s,0,a.id);run(s);
+ assert(s.players[1].exile.some(c=>c.id===ogre.id),'aurelia exiles');
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,a.id);run(s);
+ assert(s.players[1].hand.some(c=>c.id===ogre.id),'back to hand');
+ const cu=creature('Conspiracy Unraveler','{5}{U}{U}',6,6,'Flying\nYou may collect evidence 10 rather than pay the mana cost for spells you cast. (To collect evidence 10, exile cards with total mana value 10 or greater from your graveyard.)','Creature — Sphinx Detective');
+ allAuto(cu);
+ const s2=table();const x=s2.players[0];put(s2,0,cu);put(s2,0,creature('Wurm','{10}',10,10),'graveyard');
+ const dr=put(s2,0,creature('Drake','{3}{U}{U}',4,4),'hand');E.cast(s2,0,dr.id,null,null,{alt:'freeCast'});run(s2);
+ assert(x.field.some(c=>c.id===dr.id));assert(x.exile.some(c=>c.name==='Wurm'),'evidence collected');
+}
+// Fblthp, Lost on the Range: plots the top card at end step.
+{
+ const fb=creature('Fblthp, Lost on the Range','{0}',1,1,'Ward {2}\nYou may look at the top card of your library any time.\nThe top card of your library has plot. The plot cost is equal to its mana cost.\nYou may plot nonland cards from the top of your library.','Legendary Creature — Homunculus');
+ allAuto(fb);
+ const s=table();const x=s.players[0];put(s,0,fb);put(s,0,forest);put(s,0,forest);
+ x.library.unshift({...E.clone(creature('Bear','{1}{G}',2,2)),id:'fb1',owner:0});const turn=s.turn;
+ for(let i=0;i<40&&s.turn===turn&&!x.exile.some(c=>c.id==='fb1');i++){if(s.phase==='attack'&&s.active===0)E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ const b=x.exile.find(c=>c.id==='fb1');assert(b&&b.plottedTurn!=null,'plotted');
+}
+// Amazing Spider-Man: legendary colored spells have web-slinging {G}{W}{U}.
+{
+ const s=table();const x=s.players[0];put(s,0,creature('Spidey','{0}',3,3,'Each legendary spell you cast that\'s one or more colors has web-slinging {G}{W}{U}.'));
+ put(s,0,forest);put(s,0,land('Plains','Plains'));put(s,0,land('Island','Island'));const tired=put(s,0,creature('Tired','{1}',1,1),'field',{tapped:true});
+ const lg=put(s,0,creature('Big Hero','{5}{G}',6,6,'','Legendary Creature — Human Hero'),'hand');E.check(s);
+ E.cast(s,0,lg.id,null,null,{alt:'flexPay',extra:tired.id});run(s);
+ assert(x.field.some(c=>c.id===lg.id));assert(x.hand.some(c=>c.id===tired.id));
+}
 console.log('deck lab bot 37 ok');
