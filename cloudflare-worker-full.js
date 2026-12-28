@@ -20830,7 +20830,7 @@ async function routeRequest(request, env, ctx) {
 }
 
 // 2026-12-28: bot crawls of the card pages ran the Worker out of memory and reset Live Studio mid-show.
-referenceLookups.paused = true;
+if (typeof referenceLookups !== 'undefined') referenceLookups.paused = true;
 export default {
   async fetch(request, env, ctx) {
     request=freshPreorderRequest(request);
