@@ -4587,6 +4587,8 @@ export function createDeckLabServerEngine(){
    const r=effects(graveCopy[1]+'. You may choose new targets for the copy.');
    if(r)return {...r,effects:r.effects.map(e=>({...e,twiceFromGrave:true}))};
   }
+  if(/^Choose target nontoken creature you control that doesn['’]t have the same name as a token you control\. Create a token that['’]s a copy of it, except it isn['’]t legendary, is a Reflection in addition to its other types, and has haste\.$/.test(text))return {target:'own-nontoken-no-token-name',effects:[{t:'copyPermanent',n:1,nonlegendary:true,subtype:'Reflection',kw:'haste'}]};
+  if(/^Sacrifice all Reflections you control\.$/.test(text))return {target:null,effects:[{t:'sacrificeReflections',queuedChapter:true}]};
   if(/^Target artifact you control becomes a copy of a second target artifact you control until end of turn, except it isn['’]t legendary\.$/.test(text)){const target=permanentTarget('artifact you control');return {target:[target,target],effects:[{t:'shuriCopy'}]};}
   if(/^Each Equipment token you control becomes a copy of target Equipment you control until end of turn\.$/.test(text))return {target:permanentTarget('Equipment you control'),effects:[{t:'copyEquipmentTokens'}]};
   const filteredAbility=/^Copy target (triggered ability|activated or triggered ability) you control(?: from (a creature|an artifact) source)?\. You may choose new targets for the copy\.?$/i.exec(text);
@@ -13639,6 +13641,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='any-other')return targetsOfKind(s,p,c,'any').filter(id=>id!==(c.source||c.id));
   if(kind==='own-unique-enchantment')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>{const f=onField(s,id);return s.players[p].field.includes(f)&&/\bEnchantment\b/.test(sourceTypes(f))&&!s.players[p].field.some(other=>other!==f&&other.name===f.name);});
   if(kind==='creature-or-spell'||kind==='other-creature-or-spell'){const exclude=kind.startsWith('other-')?c.source||c.id:null;return [...targetsOfKind(s,p,c,'creature').filter(id=>id!==exclude),...s.stack.filter(it=>!it.ability&&it.card.id!==c.id&&it.card.id!==exclude).map(it=>it.card.id)];}
+  if(kind==='own-nontoken-no-token-name')return targetsOfKind(s,p,c,'creature-own').filter(id=>{const card=onField(s,id);return !card.token&&!s.players[p].field.some(token=>token.token&&token.name===card.name);});
   if(kind==='own-token-entered-turn')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>s.players[p].field.some(f=>f.id===id&&f.token&&f.enteredTurn===s.turn));
   if(kind==='permanent-facedown')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>onField(s,id)?.faceDown);
   if(kind==='creature-facedown')return targetsOfKind(s,p,c,'creature').filter(id=>onField(s,id)?.faceDown);// Expose the Culprit (2026-12-25)
@@ -18310,6 +18313,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(!t)continue;const tokens=Array.from({length:tokenMult(s.players[p].field,isCreature(t))},()=>cloneToken(s,p,t,{nonlegendary:true}));
     finishYennaCopy(s,p,source,tokens,0,list.slice(i+1),allTargets);return;
    }
+   if(e.t==='sacrificeReflections'){sacrificeGroup(s,p,s.players[p].field.filter(c=>subtype(c,'Reflection')).map(c=>c.id));continue;}
    if(e.t==='copyPermanent'){
     const recipient=e.recipientSlot==null?p:seatOfTarget(allTargets?.[e.recipientSlot]);
     if(recipient==null||s.players[recipient].eliminated)continue;
@@ -20573,7 +20577,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const R=['','I','II','III','IV','V','VI','VII'];log(s,c.name+' — chapter '+(R[n]||n)+'.');
    if(r.effects.some(e=>e.t==='returnTransformed'))queueRulesTrigger(s,p,c,{...r,text:r.text||'Chapter '+(R[n]||n),effects:r.effects.map(e=>e.t==='returnTransformed'?{...e,entry:c.entrySerial}:e)});
    else if(r.target)trigger(s,p,c,r);
-   else if(loreCounters>1||support(c).kind==='creature'||r.effects.some(e=>e.linkedCopy||e.whenDone||e.t==='millThenTrigger'))queueRulesTrigger(s,p,c,{...r,text:'Chapter '+n});
+   else if(loreCounters>1||support(c).kind==='creature'||r.effects.some(e=>e.linkedCopy||e.whenDone||e.queuedChapter||e.t==='millThenTrigger'))queueRulesTrigger(s,p,c,{...r,text:'Chapter '+n});
    else apply(s,p,c,r.effects,null);
   }
  }
