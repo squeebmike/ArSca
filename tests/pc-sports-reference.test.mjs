@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { pickPcProduct, pcSportsReference } from '../scripts/pc-sports-reference.mjs';
 import { sportsReferenceImage } from '../scripts/sports-reference-images.mjs';
 import { sportsReferenceRows, normalizeSportsCardNumber } from '../scripts/sports-card-finder.mjs';
+import {referenceLookups} from '../scripts/sports-reference-images.mjs';
+referenceLookups.paused=false; // the live pause (2026-12-28) is tested separately
 // Store, 2026-11-09: the BLA-JR (2024 Topps Big League Autographs) page had
 // no photo and no price; SportsCardsPro has both, in its separate
 // "... Autograph" list. PriceCharting's API search finds it.

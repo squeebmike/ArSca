@@ -27,7 +27,12 @@ export function parseReferenceFamily(html,consoleId){
  return rows;
 }
 export function savedReferenceImage(set,card){return matchReferenceImage(referenceImageSeeds[set.id]||[],set,card);}
+// Paused in the live Worker (cloudflare-worker-full.js turns it on); off by default so tests run the lookups.
+export const referenceLookups={paused:false};
 export async function sportsReferenceImage(env,ctx,set,card,deps={}){
+ // PAUSED (2026-12-28): bots crawling the card pages made these reference lookups run the Worker out of memory
+ // about ten times a minute, and each reset took the live show's Live Studio down with it. Off until it is fixed.
+ if(referenceLookups.paused)return null;
  const consoles=referenceConsoles(set,card);let archived=false,unavailable=false;
  for(const id of consoles){
   const family=await cloudReferenceFamily(env,id,String(card.cardNumber),true),cloud=family.cards||[];archived ||= family.archived;

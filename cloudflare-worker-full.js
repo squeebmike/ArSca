@@ -1,3 +1,4 @@
+import { referenceLookups } from './scripts/sports-reference-images.mjs';
 import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
 import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages } from './scripts/storefront-help.mjs';
 import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
@@ -20828,6 +20829,8 @@ async function routeRequest(request, env, ctx) {
     }
 }
 
+// 2026-12-28: bot crawls of the card pages ran the Worker out of memory and reset Live Studio mid-show.
+if (typeof referenceLookups !== 'undefined') referenceLookups.paused = true;
 export default {
   async fetch(request, env, ctx) {
     request=freshPreorderRequest(request);

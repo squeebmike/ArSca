@@ -4,6 +4,8 @@ import {sportsReferenceImage} from '../scripts/sports-reference-images.mjs';
 import {handleBaseballCatalog} from '../scripts/baseball-catalog-pages.mjs';
 import {referenceImageKey} from '../scripts/reference-validation.mjs';
 import {IMAGE_REFRESH_COORDINATOR,parseImageRefreshFamily,queueViewedReferenceImage,sameImageReference} from '../scripts/reference-image-refresh.mjs';
+import {referenceLookups} from '../scripts/sports-reference-images.mjs';
+referenceLookups.paused=false; // the live pause (2026-12-28) is tested separately
 const originalNow=Date.now;let now=1800000000000;Date.now=()=>now;
 function storage(){let values=new Map(),tail=Promise.resolve(),alarm=null;const list=(map,{prefix,limit=1000})=>new Map([...map].filter(([k])=>k.startsWith(prefix)).sort(([a],[b])=>a.localeCompare(b)).slice(0,limit));return {get:async k=>structuredClone(values.get(k)),put:async(k,v)=>values.set(k,structuredClone(v)),delete:async k=>values.delete(k),list:async opts=>list(values,opts),getAlarm:async()=>alarm,setAlarm:async t=>alarm=t,transaction(fn){const result=tail.then(async()=>{const copy=new Map(values),value=await fn({get:async k=>structuredClone(copy.get(k)),put:async(k,v)=>copy.set(k,structuredClone(v)),delete:async k=>copy.delete(k),list:async opts=>list(copy,opts)});values=copy;return value;});tail=result.catch(()=>{});return result;}};}
 const consoleId='baseball-cards-2026-topps',photo='https://storage.googleapis.com/images.pricecharting.com/newphoto/240.jpg';
