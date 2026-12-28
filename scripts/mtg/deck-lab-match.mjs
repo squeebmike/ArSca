@@ -11464,7 +11464,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=m&&effects('Put a +1/+1 counter on target creature you control.');
    if(r&&r.target)return {...r,effects:[...r.effects,{t:/gains/.test(m[2])?'b37GainOther':'b37NagaCopy'}]};}
   {const m=/^b37 (Fortune|Calamity|Gitrog|Siegebreaker)\.$/.exec(text);if(m)return {target:null,effects:[{t:'b37Mount',kind:m[1]}]};}
-  // The Spot, Living Portal. Approximation: the targets are chosen automatically (best opposing ones).
+  // The Spot, Living Portal: you choose both (the bot picks the best opposing ones).
   if(/^exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard\.$/i.test(text))return {target:null,effects:[{t:'b37Spot'}]};
   if(/^put (?:him|her|it) on the bottom of (?:his|her|its) owner['’]s library\. If you do, return the exiled cards to their owners['’] hands\.$/i.test(text))return {target:null,effects:[{t:'b37SpotDie'}]};
   if(/^b37 Mimeoplasm copy\.$/.test(text))return {target:null,effects:[{t:'b37MimeoCopy'}]};
@@ -11473,14 +11473,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^Choose another target creature you control\. For as long as CARDNAME remains tapped, if a triggered ability of that creature triggers, that ability triggers an additional time\.$/.test(text))return {target:'creature-own-other',effects:[{t:'b37Lwax'}]};
   // Trystan, Penitent Culler.
   {const m=/^mill three cards, then you may exile an Elf card from your graveyard\. If you do, each opponent loses 2 life\.$/i.exec(text),r=m&&effects('Mill three cards.');if(r&&!r.target)return {target:null,effects:[...r.effects,{t:'b37ElfDrain'}]};}
-  // Grub, Notorious Auntie. Approximation: blights its own best nonlegendary creature (or itself).
+  // Grub, Notorious Auntie: you choose the creature to blight (the bot picks its best nonlegendary one).
   if(/^you may blight 1\. If you do, create a tapped and attacking token that['’]s a copy of the blighted creature, except it has "At the beginning of the end step, sacrifice this token\."$/i.test(text))return {target:null,effects:[{t:'b37Grub'}]};
   // Fire Lord Sozin. Approximation: pays the largest X it can and takes the biggest cards that fit.
   if(/^you may pay \{X\}\. When you do, put any number of target creature cards with total mana value X or less from that player['’]s graveyard onto the battlefield under your control\.$/i.test(text))return {target:null,effects:[{t:'b37Sozin'}]};
-  // Zenos yae Galvus. Approximation: the biggest opposing creature is chosen.
+  // Zenos yae Galvus: you choose the creature (the bot picks the toughest).
   if(/^choose a creature an opponent controls\. Until end of turn, creatures other than CARDNAME and the chosen creature get -2\/-2\.$/i.test(text))return {target:null,effects:[{t:'b37Zenos'}]};
   if(/^b37 Vanille melds\.$/.test(text))return {target:null,effects:[{t:'b37Meld'}]};
-  // Ragnarok. Approximation: the best opposing permanent and the best nonlegendary permanent card are chosen.
+  // Ragnarok: you choose both (the bot picks the best opposing permanent and best card).
   if(/^b37 Ragnarok\.$/.test(text))return {target:null,effects:[{t:'b37Ragnarok'}]};
   // The Legend of Kyoshi II.
   if(/^Earthbend X, where X is the number of cards in your hand\. That land becomes an Island in addition to its other types\.$/.test(text)){const r=effects('Earthbend 1.');if(r&&r.effects?.[0]?.t==='earthbend')return {...r,effects:[{...r.effects[0],b37Hand:true},{t:'gainSubtype',types:['Island'],ref:true}]};}
@@ -11585,7 +11585,7 @@ function b37PermLine(line,hook,out){let m;
   // Ms. Marvel, Kamala Khan.
   if(/^Embiggen Fist — Whenever you cast a spell that targets a creature you control, draw a card\. Until end of turn, CARDNAME gains "CARDNAME['’]s base power is equal to the number of cards in your hand\."$/.test(line))
    return hook({on:'b37TargetOwnFx',r:{text:line,target:null,effects:[{t:'draw',n:1},{t:'b37HandBase'}]}});
-  // Fear of Burning Alive. Approximation: the damaged creature is that player's strongest one.
+  // Fear of Burning Alive: you choose a creature that player controls (the bot picks the strongest).
   if(/^Delirium — Whenever a source you control deals noncombat damage to an opponent, if there are four or more card types among cards in your graveyard, CARDNAME deals that amount of damage to target creature that player controls\.$/.test(line))
    return hook({on:'oppNoncombat',own:true,r:{target:null,effects:[{t:'b37FearBurn',n:COUNT,eventAmount:true}],text:line}});
   // Decayed as a keyword line (when the card's other lines skip the text rewrite).
@@ -11745,8 +11745,10 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    opp.sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0));for(const c of opp.slice(0,n)){addCounters(s,c,{decayed:1});log(s,c.name+' gets a decayed counter.');}return false;}
   if(e.t==='b37FearBurn'){const x=s.players[p],n=e.n===COUNT?Number(e.countSpec?.value)||0:Number(e.n)||0;
    if(n>0&&countOf(s,x,{measure:'grave-card-types',own:true},source)>=4){const me=onField(s,source.id)||source;
-    const vs=s.players.filter((y,i)=>i!==p).flatMap(y=>y.field.filter(c=>isCreature(c)&&!has(c,'hexproof')&&!has(c,'shroud')));
-    vs.sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0));if(vs[0])hit(s,me,vs[0],n,p,false);}return false;}
+    const q=Number.isInteger(s.thatPlayer)&&s.thatPlayer!==p?s.thatPlayer:null;
+    const vs=s.players.filter((y,i)=>i!==p&&(q==null||i===q)).flatMap(y=>y.field.filter(c=>isCreature(c)&&!has(c,'hexproof')&&!has(c,'shroud')));if(!vs.length)return false;
+    if(b37Human(s,p))return b37Ask(s,p,source,rest,allTargets,{name:'Deal '+n+' damage to a creature',options:vs.map(c=>({id:c.id,label:c.name+' ('+pw(c)+'/'+tg(c)+')',card:c})),key:'fearBurn',data:{n}});
+    vs.sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0));hit(s,me,vs[0],n,p,false);}return false;}
   if(e.t==='b37Rip'){const x=s.players[p],me=onField(s,source.id),n=Math.max(0,me?pw(me):Number(source.power)||0),top=x.library.splice(0,n);
    if(top.length)log(s,'Reveals '+top.map(c=>c.name).join(', ')+'.');const seen=new Set(),keep=[];
    for(const c of [...top].sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0)))if(/\b(?:Creature|Vehicle)\b/.test(c.type_line||'')&&!seen.has(String(c.power))){seen.add(String(c.power));keep.push(c);}
@@ -11913,8 +11915,9 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
   if(e.t==='b37Suspend'){const i=s.stack.findIndex(it=>it.card?.id===e.id&&!it.copy&&!it.ability);if(i<0)return false;const [item]=s.stack.splice(i,1),c=item.card,o=s.players[c.owner??item.controller];
    delete c.abilityProfile;c.face=0;o.exile.push(c);c.suspended=true;c.counters={...(c.counters||{}),time:4};if(/\bCreature\b/.test(String(c.type_line||'')))c.suspendHaste=true;log(s,c.name+' is exiled with four time counters.');return false;}
   if(e.t==='b37Spot'){const best=a=>a.length?a.reduce((m,c)=>evidenceManaValue(c)>evidenceManaValue(m)?c:m):null;
-   const perm=best(s.players.flatMap((y,i)=>i===p?[]:y.field.filter(c=>!isLand(c))));if(perm){perm.b37SpotBy=source.id;log(s,perm.name+' is exiled.');leaveField(s,perm,'exile');}
-   const gy=best(s.players.flatMap((y,i)=>i===p?[]:y.graveyard.filter(c=>b37MuldTypes(c).length&&!isLand(c))));if(gy){const y=s.players.find(y=>y.graveyard.includes(gy));removeFromGraveyard(s,y,[gy]);y.exile.push(gy);gy.b37SpotBy=source.id;log(s,gy.name+' is exiled.');}
+   if(b37Human(s,p))return b37SpotAsk(s,p,source,rest,allTargets,1);
+   b37SpotPerm(s,source,best(s.players.flatMap((y,i)=>i===p?[]:y.field.filter(c=>!isLand(c)&&b37Targetable(s,p,c)))));
+   b37SpotCard(s,source,best(s.players.flatMap((y,i)=>i===p?[]:y.graveyard.filter(c=>b37MuldTypes(c).length&&!isLand(c)))));
    return false;}
   if(e.t==='b37SpotDie'){const y=s.players.find(y=>y.graveyard.some(c=>c.id===source.id));if(!y)return false;const c=y.graveyard.find(k=>k.id===source.id);removeFromGraveyard(s,y,[c]);y.library.push(c);log(s,c.name+' goes to the bottom of the library.');
    for(const [i,z] of s.players.entries())for(const k of z.exile.filter(k=>k.b37SpotBy===source.id)){z.exile.splice(z.exile.indexOf(k),1);delete k.b37SpotBy;s.players[k.owner??i].hand.push(k);log(s,k.name+' returns to its owner’s hand.');}return false;}
@@ -11939,16 +11942,13 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    const c=y.library.shift();if(c.owner==null)c.owner=q;makeFaceDown(c,'cloak');c.sick=true;c.tapped=false;s.players[p].field.push(c);log(s,(p?who(s,p)+' cloaks ':'You cloak ')+'the top card of '+who(s,q)+'’s library.');entered(s,p,c);return false;}
   if(e.t==='b37ElfDrain'){const x=s.players[p],elf=x.graveyard.find(c=>subtype(c,'Elf'));if(!elf)return false;removeFromGraveyard(s,x,[elf]);x.exile.push(elf);log(s,elf.name+' is exiled.');
    for(const [i,y] of s.players.entries())if(i!==p&&!y.eliminated)loseLife(s,y,2);return false;}
-  if(e.t==='b37Grub'){const x=s.players[p],me=onField(s,source.id);const pick=x.field.filter(c=>isCreature(c)&&!/\bLegendary\b/.test(c.type_line||'')&&base(c.toughness)+((c.counters||{})['+1/+1']||0)-((c.counters||{})['-1/-1']||0)>1).sort((a,b)=>base(b.power)-base(a.power))[0];if(!pick)return false;
-   addCounters(s,pick,{'-1/-1':1});log(s,pick.name+' is blighted.');const t=cloneToken(s,p,pick,{tapped:true});t.tapped=true;t.endDeparture='graveyard';x.field.push(t);entered(s,p,t);
-   b7JoinAttack(s,p,t,null,s.defOf?.[me?.id]??s.players.findIndex((y,j)=>j!==p&&!y.eliminated));return false;}
+  if(e.t==='b37Grub'){const x=s.players[p],me=onField(s,source.id);if(b37Human(s,p)){const own=x.field.filter(isCreature);if(!own.length)return false;return b37Ask(s,p,source,rest,allTargets,{name:'Blight 1? Choose a creature',options:own.map(c=>({id:c.id,label:'Blight '+c.name,card:c})),decline:'Don’t blight',key:'grub'});}const pick=x.field.filter(c=>isCreature(c)&&!/\bLegendary\b/.test(c.type_line||'')&&base(c.toughness)+((c.counters||{})['+1/+1']||0)-((c.counters||{})['-1/-1']||0)>1).sort((a,b)=>base(b.power)-base(a.power))[0];if(!pick)return false;
+   b37GrubDo(s,p,source,pick);return false;}
   if(e.t==='b37Sozin'){const x=s.players[p],q=s.thatPlayer!=null&&s.thatPlayer!==p?s.thatPlayer:s.players.findIndex((y,j)=>j!==p&&!y.eliminated),y=s.players[q];if(!y)return false;
    let cap=0;while(payment(x,'{'+(cap+1)+'}'))cap++;const picks=[];let left=cap;
    for(const c of y.graveyard.filter(c=>/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))){const mv=evidenceManaValue(c);if(mv<=left){picks.push(c);left-=mv;}}
    const n=cap-left;if(!picks.length)return false;if(n>0)spend(s,x,payment(x,'{'+n+'}'),'{'+n+'}');for(const c of picks)reanimateCard(s,p,{x:y,c},{});return false;}
-  if(e.t==='b37Zenos'){const me=onField(s,source.id);const opp=s.players.flatMap((y,i)=>i===p?[]:y.field.filter(isCreature));const ch=opp.sort((a,b)=>base(b.toughness)-base(a.toughness))[0];
-   if(me&&ch){me.b37ZenosWatch=ch.id;log(s,me.name+' chooses '+ch.name+'.');}
-   for(const c of s.players.flatMap(y=>y.field).filter(c=>isCreature(c)&&c!==me&&c!==ch))apply(s,p,source,[{t:'pump',p:-2,q:-2,kw:[]}],c.id);return false;}
+  if(e.t==='b37Zenos'){const opp=s.players.flatMap((y,i)=>i===p?[]:y.field.filter(isCreature));if(b37Human(s,p)&&opp.length)return b37Ask(s,p,source,rest,allTargets,{name:'Choose a creature an opponent controls',options:opp.map(c=>({id:c.id,label:c.name,card:c})),key:'zenos'});b37ZenosDo(s,p,source,opp.sort((a,b)=>base(b.toughness)-base(a.toughness))[0]);return false;}
   if(e.t==='b37Meld'){const x=s.players[p],me=onField(s,source.id),fang=x.field.find(c=>c.name==="Fang, Fearless l'Cie"&&!c.token&&(c.owner??p)===p);
    if(!me||me.token||(me.owner??p)!==p||!fang||!payment(x,'{3}{B}{G}'))return false;spend(s,x,payment(x,'{3}{B}{G}'),'{3}{B}{G}');
    leaveField(s,fang,'exile');fang.b37MeldedInto=me.id;leaveField(s,me,'exile');const i=x.exile.indexOf(me);if(i>=0)x.exile.splice(i,1);
@@ -11956,6 +11956,7 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
     oracle_text:'Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.',tapped:false,sick:true,damage:0,boost:0,counters:{}});
    delete me.image_uris;x.field.push(me);log(s,'Vanille and Fang meld into Ragnarok, Divine Deliverance.');entered(s,p,me);return false;}
   if(e.t==='b37Ragnarok'){const x=s.players[p];const opp=s.players.flatMap((y,i)=>i===p?[]:y.field);const t=opp.length?opp.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a):null;
+   if(b37Human(s,p))return b37RagAsk(s,p,source,rest,allTargets,1);
    if(t){log(s,t.name+' is destroyed.');destroyPermanent(s,t);}
    const g=x.graveyard.filter(c=>c.id!==source.id&&b37MuldTypes(c).length&&!/\bLegendary\b/.test(c.type_line||'')).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))[0];if(g)reanimateCard(s,p,{x,c:g},{});return false;}
   if(e.t==='b37Emrakul'){const x=s.players[p],me=x.exile.find(c=>c.id===source.id),l=b37TargetCard(s,target,allTargets);if(l&&me)l.b37Emrak=me.id;
@@ -15052,10 +15053,33 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    choice:{t:'b37Ask',key,data},source:{id:source.id,name:source.name,entrySerial:source.entrySerial},rest,target};return true;}
  function b37Answer(s,p,L,id){const k=L.choice.key,d=L.choice.data||{};
   if(k==='kellan'){const x=s.players[p],c=x.hand.find(k=>k.id===id);if(!c)return false;if(isLand(c)){b37KellanLand(s,p,L.source,c);return false;}revealCast(s,p,L.source,{kind:'free cast',zone:'hand',card:c.id,cap:99},L.rest||[],L.target);return true;}
+  if(k==='zenos'){const c=onField(s,id);if(c)b37ZenosDo(s,p,L.source,c);return false;}
+  if(k==='grub'){const c=id!=='decline'&&onField(s,id);if(c)b37GrubDo(s,p,L.source,c);return false;}
+  if(k==='fearBurn'){const c=onField(s,id),me=onField(s,L.source.id)||L.source;if(c)hit(s,me,c,d.n,p,false);return false;}
+  if(k==='spot1'){if(id!=='decline')b37SpotPerm(s,L.source,onField(s,id));return b37SpotAsk(s,p,L.source,L.rest,L.target,2);}
+  if(k==='spot2'){if(id!=='decline')b37SpotCard(s,L.source,s.players.flatMap(y=>y.graveyard).find(c=>c.id===id));return false;}
+  if(k==='rag1'){const t=onField(s,id);if(t){log(s,t.name+' is destroyed.');destroyPermanent(s,t);}return b37RagAsk(s,p,L.source,L.rest,L.target,2);}
+  if(k==='rag2'){const x=s.players[p],g=x.graveyard.find(c=>c.id===id);if(g)reanimateCard(s,p,{x,c:g},{});return false;}
   if(k==='clement'){const c=id!=='decline'&&onField(s,id);if(c&&s.players[p].field.includes(c)){log(s,c.name+' returns to its owner’s hand.');leaveField(s,c,'hand');}return false;}
   return false;}
  function b37KellanLand(s,p,source,c){const x=s.players[p];if(!c||!x.hand.includes(c))return;x.hand.splice(x.hand.indexOf(c),1);x.field.push(c);log(s,c.name+' enters the battlefield ('+source.name+').');enterGroup(s,p,[c]);}
  let B37_BLIGHT;function b37BlightProfile(){return B37_BLIGHT||=printedSupport({name:'Blighted land',type_line:'Land',mana_cost:'',oracle_text:'{T}: Add {C}.'});}
+ function b37GrubDo(s,p,source,pick){const x=s.players[p],me=onField(s,source.id);if(!pick||!x.field.includes(pick))return;
+  addCounters(s,pick,{'-1/-1':1});log(s,pick.name+' is blighted.');const t=cloneToken(s,p,pick,{tapped:true});t.tapped=true;t.endDeparture='graveyard';x.field.push(t);entered(s,p,t);
+  b7JoinAttack(s,p,t,null,s.defOf?.[me?.id]??s.players.findIndex((y,j)=>j!==p&&!y.eliminated));}
+ function b37ZenosDo(s,p,source,ch){const me=onField(s,source.id);if(me&&ch){me.b37ZenosWatch=ch.id;log(s,me.name+' chooses '+ch.name+'.');}
+  for(const c of s.players.flatMap(y=>y.field).filter(c=>isCreature(c)&&c!==me&&c!==ch))apply(s,p,source,[{t:'pump',p:-2,q:-2,kw:[]}],c.id);}
+ function b37Targetable(s,p,c){const mine=s.players[p].field.includes(c);return mine||!has(c,'hexproof')&&!has(c,'shroud');}
+ function b37SpotPerm(s,source,perm){if(!perm||!onField(s,perm.id))return;perm.b37SpotBy=source.id;log(s,perm.name+' is exiled.');leaveField(s,perm,'exile');}
+ function b37SpotCard(s,source,gy){const y=gy&&s.players.find(y=>y.graveyard.includes(gy));if(!y)return;removeFromGraveyard(s,y,[gy]);y.exile.push(gy);gy.b37SpotBy=source.id;log(s,gy.name+' is exiled.');}
+ function b37SpotAsk(s,p,source,rest,target,step){
+  if(step===1){const opts=s.players.flatMap(y=>y.field.filter(c=>!isLand(c)&&c.id!==source.id&&b37Targetable(s,p,c)));if(opts.length)return b37Ask(s,p,source,rest,target,{name:'Exile up to one nonland permanent',options:opts.map(c=>({id:c.id,label:'Exile '+c.name,card:c})),decline:'Choose none',key:'spot1'});}
+  const cards=s.players.flatMap(y=>y.graveyard.filter(c=>b37MuldTypes(c).length&&!isLand(c)));if(!cards.length){if(rest?.length)apply(s,p,source,rest,target);return true;}
+  return b37Ask(s,p,source,rest,target,{name:'Exile up to one nonland permanent card from a graveyard',options:cards.map(c=>({id:c.id,label:'Exile '+c.name,card:c})),decline:'Choose none',key:'spot2'});}
+ function b37RagAsk(s,p,source,rest,target,step){const x=s.players[p];
+  if(step===1){const opts=s.players.flatMap(y=>y.field.filter(c=>b37Targetable(s,p,c)));if(opts.length)return b37Ask(s,p,source,rest,target,{name:'Destroy target permanent',options:opts.map(c=>({id:c.id,label:'Destroy '+c.name,card:c})),key:'rag1'});}
+  const cards=x.graveyard.filter(c=>c.id!==source.id&&b37MuldTypes(c).length&&!/\bLegendary\b/.test(c.type_line||''));if(!cards.length){if(rest?.length)apply(s,p,source,rest,target);return true;}
+  return b37Ask(s,p,source,rest,target,{name:'Return a nonlegendary permanent card',options:cards.map(c=>({id:c.id,label:'Return '+c.name,card:c})),key:'rag2'});}
  let B37_FOOD;function b37FoodGrant(){return B37_FOOD||=printedSupport({name:'CARDNAME',type_line:'Artifact — Food',mana_cost:'',oracle_text:'{2}, {T}, Sacrifice CARDNAME: You gain 3 life.'});}// (bot 37) Ygra
  function b37With(c,f){const w=c?.exiledWithSource;return !!(w&&f&&w.id===f.id&&(w.entry==null||f.entrySerial==null||w.entry===f.entrySerial));}// (bot 37) exiled with this permanent
  function b37Bent(s,p,kind){const x=s.players[p];if(!x)return;if(x.b37Bends?.turn!==s.turn)x.b37Bends={turn:s.turn,kinds:[]};if(!x.b37Bends.kinds.includes(kind))x.b37Bends.kinds.push(kind);// (bot 37) Avatar Aang

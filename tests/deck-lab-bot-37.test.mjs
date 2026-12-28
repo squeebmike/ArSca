@@ -576,7 +576,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  allAuto(fb);
  for(const delirium of [false,true]){const s=table();put(s,0,fb);const ogre=put(s,1,creature('Ogre','{3}',3,3));
   if(delirium)for(const tl of ['Instant','Sorcery','Artifact','Land'])put(s,0,{name:'G '+tl,type_line:tl,oracle_text:''},'graveyard');
-  const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 3 damage to any target.'},'hand');E.cast(s,0,zap.id,'player1');run(s);E.check(s);
+  const zap=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 3 damage to any target.'},'hand');E.cast(s,0,zap.id,'player1');run(s);if(delirium){assert.equal(s.pending?.choice?.key,'fearBurn');E.lookDone(s,0,[ogre.id]);run(s);}E.check(s);
   assert.equal(s.players[1].field.includes(ogre),!delirium);}
 }
 // Rip, Spawn Hunter: tapped at second main, reveal 4; creatures with different powers go to hand.
@@ -1156,7 +1156,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const sp=creature('The Spot, Living Portal','{0}',4,4,"When The Spot enters, exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard.\nWhen The Spot dies, put him on the bottom of his owner's library. If you do, return the exiled cards to their owners' hands.",'Legendary Creature — Human Scientist Villain');
  allAuto(sp);
  const s=table();const x=s.players[0],o=s.players[1];const og=put(s,1,creature('Ogre','{3}',3,3));const gc=put(s,1,creature('Imp','{1}',1,1),'graveyard');
- const c=put(s,0,sp,'hand');E.cast(s,0,c.id);run(s);assert(o.exile.includes(og)&&o.exile.includes(gc));
+ const c=put(s,0,sp,'hand');E.cast(s,0,c.id);run(s);assert.equal(s.pending?.choice?.key,'spot1');E.lookDone(s,0,[og.id]);run(s);assert.equal(s.pending?.choice?.key,'spot2');E.lookDone(s,0,[gc.id]);run(s);assert(o.exile.includes(og)&&o.exile.includes(gc));
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,c.id);run(s);
  assert(o.hand.includes(og)&&o.hand.includes(gc));assert.equal(x.library.at(-1).id,c.id);
 }
@@ -1258,7 +1258,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  for(const n of ['Trystan, Callous Cultivator // Trystan, Penitent Culler','Grub, Storied Matriarch // Grub, Notorious Auntie','The Rise of Sozin // Fire Lord Sozin'])assert.notEqual(E.support(cards.find(c=>c.name===n)).kind,'manual',n);
  const zc=cards.find(c=>c.name==='Zenos yae Galvus // Shinryu, Transcendent Rival');
  const s=table();const x=s.players[0];for(let i=0;i<5;i++)put(s,0,land('Swamp','Swamp'));const big=put(s,1,creature('Giant','{5}',5,5));const imp=put(s,1,creature('Imp','{1}',2,2));
- const z=put(s,0,zc,'hand');E.cast(s,0,z.id);run(s);E.check(s);
+ const z=put(s,0,zc,'hand');E.cast(s,0,z.id);run(s);assert.equal(s.pending?.choice?.key,'zenos');E.lookDone(s,0,[big.id]);run(s);E.check(s);
  assert(!s.players[1].field.includes(imp),'imp shrinks and dies');assert(s.players[1].field.includes(big));
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,big.id);run(s);E.check(s);run(s);
  assert.equal(x.field.find(k=>k.id===z.id)?.face,1);
@@ -1272,6 +1272,7 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.check(s);for(let i=0;i<40&&!(s.phase==='main1'&&s.active===0&&s.turn>1);i++){if(s.phase==='attack'){E.attack(s,s.active,[]);continue;}if(s.phase==='block'){E.block(s,s.priority,{});continue;}if(s.pending){E.lookDone(s,s.pending.controller,[]);continue;}E.pass(s,s.priority);}
  run(s);const rg=x.field.find(k=>k.name==='Ragnarok, Divine Deliverance');assert(rg,'melded');assert(x.exile.includes(f));
  const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,rg.id);run(s);
+ assert.equal(s.pending?.choice?.key,'rag1');E.lookDone(s,0,[og.id]);run(s);assert.equal(s.pending?.choice?.key,'rag2');E.lookDone(s,0,[imp.id]);run(s);
  assert(!s.players[1].field.includes(og));assert(x.field.includes(imp));
 }
 // Scotty: instants in the graveyard have beam me up during your main phase.
