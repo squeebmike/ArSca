@@ -23,6 +23,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   line=b29AbilityNorm(line);// (bot 29)
   line=b34AbilityNorm(line);// (bot 34)
   const text=line;
+  if(line==="{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap CARDNAME, then scry 2.")return {cost:'{2}',tap:true,sorcery:true,target:'own-unique-enchantment',effects:[{t:'yennaCopy'}],text};
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
    if(ability)return {...ability,once:true,text};
@@ -13624,6 +13625,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='exile-warp')return s.players.flatMap(x=>x.exile.filter(card=>!card.faceDown&&support(card).warp).map(card=>card.id));
   // Red Hulk (2026-12-24): "any other target" is any target but the source.
   if(kind==='any-other')return targetsOfKind(s,p,c,'any').filter(id=>id!==(c.source||c.id));
+  if(kind==='own-unique-enchantment')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>{const f=onField(s,id);return s.players[p].field.includes(f)&&/\bEnchantment\b/.test(sourceTypes(f))&&!s.players[p].field.some(other=>other!==f&&other.name===f.name);});
   if(kind==='own-token-entered-turn')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>s.players[p].field.some(f=>f.id===id&&f.token&&f.enteredTurn===s.turn));
   if(kind==='permanent-facedown')return targetsOfKind(s,p,c,'perm:permanent').filter(id=>onField(s,id)?.faceDown);
   if(kind==='creature-facedown')return targetsOfKind(s,p,c,'creature').filter(id=>onField(s,id)?.faceDown);// Expose the Culprit (2026-12-25)
@@ -15485,6 +15487,18 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const rules=support(aura),b=rules.bonus,hostile=rules.controlsAttached||b.p+b.q<0||b.kw.some(k=>k.startsWith('cant-'));
   return hosts.find(c=>s.players[p].field.includes(c)!==!!hostile)||hosts[0];
  }
+ function finishYennaCopy(s,p,source,tokens,index,rest,target){
+  for(let i=index;i<tokens.length;i++){
+   const token=tokens[i];if(support(token).kind!=='aura')continue;
+   const hosts=auraHosts(s,p,token);if(!hosts.length){tokens.splice(i--,1);continue;}
+   if(s.rulesOnly||s.mode==='bot'&&p===1){token.attachedTo=preferredAuraHost(s,p,token,hosts).id;continue;}
+   const choices=hosts.map(c=>({id:c.id,label:'Enchant '+c.name}));
+   s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose what the Aura enchants',ids:choices.map(c=>c.id),choices,source,rest,target,choice:{t:'yennaAura',tokens,index:i}};return;
+  }
+  const aura=tokens.some(c=>support(c).kind==='aura');s.players[p].field.push(...tokens);enterGroup(s,p,tokens);helmMaps(s,p,tokens);
+  for(const token of tokens)log(s,'Created a nonlegendary token copy of '+token.name+'.');
+  if(aura){const live=onField(s,source.id),ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(live&&fieldOccurrence(live.id,live.entrySerial)===ref)live.tapped=false;apply(s,p,source,[{t:'scry',n:2},...rest],target);}else if(rest.length)apply(s,p,source,rest,target);
+ }
  function searchDestination(e,c,first){
   if(e.to==='split')return first?'field':'hand';
   if(e.to==='handOrGraveyard')return 'hand';
@@ -16254,6 +16268,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='yennaAura'){const {tokens,index}=L.choice,token=tokens[index];if(!L.ids.includes(id)||!auraHosts(s,p,token).some(c=>c.id===id))throw Error('Choose a legal host for the Aura.');token.attachedTo=id;finishYennaCopy(s,p,L.source,tokens,index+1,L.rest,L.target);return;}
   if(L.choice.t==='outsidePairPick'){if(id==='decline'){if(L.rest.length)apply(s,p,L.source,L.rest,L.target);return;}if(!outsidePairCards(s,p).some(c=>c.id===id))throw Error('Choose a card you own outside the game.');if(L.choice.first)outsidePairReveal(s,p,L.source,L.rest,L.target,[L.choice.first,id]);else outsidePairPrompt(s,p,L.source,L.rest,L.target,id);return;}
   if(L.choice.t==='outsidePairOpponent'){const q=seatOfTarget(id);if(q==null||q===p||s.players[q]?.eliminated)throw Error('Choose an opponent.');outsidePairDecision(s,p,q,L.source,L.rest,L.target,L.choice.cards);return;}
   if(L.choice.t==='outsidePairDecision'){if(!L.ids.includes(id))throw Error('Choose one of the two revealed cards.');outsidePairTake(s,L.choice.caster,L.source,L.rest,L.target,id);return;}
@@ -18268,6 +18283,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
       tokens:tokens.map(c=>({id:c.id,entry:c.entrySerial}))});
     }
     continue;
+   }
+   if(e.t==='yennaCopy'){
+    if(!t)continue;const tokens=Array.from({length:tokenMult(s.players[p].field,isCreature(t))},()=>cloneToken(s,p,t,{nonlegendary:true}));
+    finishYennaCopy(s,p,source,tokens,0,list.slice(i+1),allTargets);return;
    }
    if(e.t==='copyPermanent'){
     const recipient=e.recipientSlot==null?p:seatOfTarget(allTargets?.[e.recipientSlot]);
@@ -22910,7 +22929,7 @@ s.thatPlayer=dp;if(s.result)break;
    const mine=targets(s,1,c).filter(id=>s.players[1].field.some(f=>f.id===id&&isCreature(f)));
    if(mine.length)return pickTarget(s,1,c,mine);
   }
-  if(fx.some(e=>e.t==='copyPermanent')&&prof.target){const legal=targets(s,1,c);return legal.length?pickTarget(s,1,c,legal):false;}
+  if(fx.some(e=>e.t==='copyPermanent'||e.t==='yennaCopy')&&prof.target){const legal=targets(s,1,c);return legal.length?pickTarget(s,1,c,legal):false;}
   if(fx.some(e=>['regrow','reanimate'].includes(e.t))){const best=targets(s,1,c).map(id=>inGy(s,id)?.c).filter(Boolean).sort((a,b)=>Number(b.cmc||0)-Number(a.cmc||0))[0];return best?best.id:false;}
   if(fx.some(e=>e.t==='counter'||e.t==='graveCounterTax'||e.t==='pump'||e.t==='pumpAll'&&e.who==='mine'))return false;
   if(fx.some(e=>e.t==='damage'&&e.who==='creatures')){const n=fx.find(e=>e.who==='creatures').n,dead=x=>x.field.filter(c=>isCreature(c)&&!has(c,'indestructible')&&tg(c)-c.damage<=n).length;return dead(opp)>dead(s.players[1])?(prof.target?pickTarget(s,1,c,targets(s,1,c))||false:null):false;}
@@ -23252,7 +23271,7 @@ s.thatPlayer=dp;if(s.result)break;
     const exhaust=a.exhaust&&(!a.x||t==='sitaVarma')&&!isManaAbility(a);
     const revealTarget=t==='revealOptionalFaceUp'&&p.field.find(c=>c.faceDown&&/\bCreature\b/.test(c.hiddenFace?.card_faces?.[0]?.type_line||c.hiddenFace?.type_line||'')&&!has(c,'cant-turn-up'));
     const roomTarget=t==='toggleRoomDoor'&&p.field.find(c=>support(c).room&&(c.roomDoors||0)!==3&&!has(c,'shroud'));
-    if(!(a.ghiredCopy||revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
+    if(!(a.ghiredCopy||t==='yennaCopy'||revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
     const view={source:source.id,abilityProfile:{kind:'spell',...a}};
     const legal=a.target?targets(s,1,view):[];
     const target=revealTarget&&legal.includes(revealTarget.id)?revealTarget.id:roomTarget&&legal.includes(roomTarget.id)?roomTarget.id:a.target?pickTarget(s,1,view,legal):null;

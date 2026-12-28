@@ -364,3 +364,32 @@ for(const life of [1,20]){
 }
 console.log('Timeline Culler: hand/grave warp costs, life rollback, haste, delayed exile, later normal recast, counter/retry and opponent safety passed');
 }
+
+
+{
+const yenna={name:'Yenna, Redtooth Regent',mana_cost:'{2}{G}{W}',cmc:4,type_line:'Legendary Creature — Elf Noble',power:'4',toughness:'4',oracle_text:"{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap Yenna, then scry 2. Activate only as a sorcery."};
+const charm={name:'Unique Charm',type_line:'Legendary Enchantment',mana_cost:'{1}',oracle_text:''},aura={name:'Forest Mantle',type_line:'Enchantment — Aura',mana_cost:'{G}',oracle_text:'Enchant creature\nEnchanted creature gets +1/+1.'},bear={name:'Hidden Bear',type_line:'Creature — Bear',power:'2',toughness:'2',oracle_text:'Shroud'};
+let seq=0;const setup=(p=0)=>{const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=state.priority=p;const put=(c,q=p)=>{const f={...E.clone(c),id:'yenna-'+(++seq),owner:q,sick:false,tapped:false,damage:0,boost:0,counters:{}};state.players[q].field.push(f);return f;};const me=put(yenna);put(land);put(land);return {state,put,me,x:state.players[p]};};
+const resolve=state=>{E.pass(state,state.priority);E.pass(state,state.priority);};
+{
+ const {state,put,me,x}=setup(),target=put(charm),opp=put(charm,1);assert.notEqual(E.support(me).kind,'manual');assert(E.support(me).abilities[0].sorcery);state.phase='begin-combat';assert.throws(()=>E.activate(state,0,me.id,0,target.id),/activated now/i);assert(!me.tapped);state.phase='main1';me.sick=true;assert.throws(()=>E.activate(state,0,me.id,0,target.id),/activated now/i);me.sick=false;
+ assert.throws(()=>E.activate(state,0,me.id,0,opp.id),/target|activated now/i);const duplicate=put(charm);assert.throws(()=>E.activate(state,0,me.id,0,target.id),/target|activated now/i);assert(!me.tapped);x.field.splice(x.field.indexOf(duplicate),1);
+ E.activate(state,0,me.id,0,target.id);assert(me.tapped);assert.equal(x.field.filter(c=>c.type_line==='Basic Land — Forest'&&c.tapped).length,2);resolve(state);const token=x.field.find(c=>c.token&&c.name===charm.name);assert(token);assert(!/Legendary/.test(token.type_line));assert(me.tapped,'non-Aura copy does not untap Yenna');assert(!state.pending);assert(x.field.includes(target));me.tapped=false;x.field.filter(c=>c.type_line==='Basic Land — Forest').forEach(c=>c.tapped=false);assert.throws(()=>E.activate(state,0,me.id,0,target.id),/target|activated now/i,'token now shares the original name');
+}
+{
+ const {state,put,me,x}=setup(),target=put(charm);E.activate(state,0,me.id,0,target.id);put(charm);resolve(state);assert(!x.field.some(c=>c.token),'name uniqueness is checked again on resolution');assert(me.tapped);
+}
+for(const removeSource of [false,true]){
+ const {state,put,me,x}=setup(),host=put(bear),original=put(aura);original.attachedTo=host.id;const before=x.library.length;E.activate(state,0,me.id,0,original.id);if(removeSource)x.field.splice(x.field.indexOf(me),1);resolve(state);assert.equal(state.pending?.choice?.t,'yennaAura');assert(state.pending.ids.includes(host.id),'Aura entry does not target: shroud host allowed');assert.throws(()=>E.lookDone(state,1,[host.id]),/Nothing to look at/i);E.lookDone(state,0,[host.id]);const token=x.field.find(c=>c.token&&c.name===aura.name);assert(token);assert.equal(token.attachedTo,host.id);assert.equal(state.pending?.mode,'scry');assert.equal(state.pending.n,2);if(!removeSource)assert(!me.tapped);E.lookDone(state,0,[]);assert.equal(x.library.length,before);assert(!state.pending);
+}
+{
+ const {state,put,me,x}=setup(1),host=put(bear),original=put(aura);original.attachedTo=host.id;E.bot(state);assert(me.tapped);assert(state.stack.some(it=>it.ability));resolve(state);assert(x.field.some(c=>c.token&&c.name===aura.name));assert(!me.tapped);if(state.pending)E.bot(state);assert(!state.pending,'opponent handles Aura host and scry choices');
+}
+{
+ const {state,put,me,x}=setup(),host=put(bear),original=put(aura);original.attachedTo=host.id;put({name:'Anointed Procession',type_line:'Enchantment',oracle_text:'If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.'});E.activate(state,0,me.id,0,original.id);resolve(state);E.lookDone(state,0,[host.id]);assert.equal(state.pending?.choice?.t,'yennaAura','each doubled Aura gets its own attachment choice');E.lookDone(state,0,[me.id]);const copies=x.field.filter(c=>c.token&&c.name===aura.name);assert.equal(copies.length,2);assert.deepEqual(copies.map(c=>c.attachedTo),[host.id,me.id]);assert(!me.tapped);assert.equal(state.pending?.mode,'scry');E.lookDone(state,0,[]);
+}
+{
+ const {state,put,me,x}=setup(),target=put(charm);x.field=x.field.filter(c=>c.type_line!=='Basic Land — Forest');assert.throws(()=>E.activate(state,0,me.id,0,target.id));assert(!me.tapped);assert(!state.stack.length,'failed mana payment creates no activation');
+}
+console.log('Yenna: exact timing/payment, unique own names, resolution recheck, nonlegendary copy, legal non-target Aura host, conditional untap/scry and opponent play passed');
+}
