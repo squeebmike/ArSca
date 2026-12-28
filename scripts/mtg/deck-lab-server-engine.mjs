@@ -5627,6 +5627,7 @@ export function createDeckLabServerEngine(){
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
   if(/^When CARDNAME enters, counter up to one target activated or triggered ability\. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as CARDNAME remains on the battlefield\.$/.test(line)){out.etbT={text:line,target:['?ability-filter:all'],effects:[{t:'counter',silenceWhileSource:true,slot:0}]};return true;}
+  if(/^At the beginning of your end step, exile target creature you control, then return it to the battlefield under its owner['’]s control\. Then if it['’]s the first end step of the turn, there is an additional end step after this step\.$/.test(line)){out.atT={...(out.atT||{}),end:{text:line,target:'creature-own',effects:[{t:'blink'},{t:'extraEndIfFirst'}]}};return true;}
   if(/^Whenever CARDNAME deals combat damage to a player, that player gains control of CARDNAME\. If they do, you draw that many cards, create that many tapped Treasure tokens, then lose that much life\.$/.test(line)){out.combatHit={queued:true,target:null,text:line,effects:[{t:'kainTransfer',n:COUNT,eventAmount:true}]};return true;}
   if(/^Whenever CARDNAME deals combat damage to a player, you may exile it, then return it to the battlefield transformed under its owner['’]s control\.$/.test(line)){out.combatHit={queued:true,target:null,text:line,effects:[{t:'jechtOffer'}]};return true;}
   if(/^Whenever CARDNAME deals combat damage to a player, you get that many additional upkeep steps after this phase\.$/.test(line)){out.combatHit={queued:true,target:null,effects:[{t:'extraUpkeep',n:COUNT,eventAmount:true}],text:line};return true;}
@@ -17959,6 +17960,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='unsuspectAll'){for(const [i,x] of s.players.entries())if(e.who!=='theirs'||i!==p)for(const c of x.field)if(c.suspected)c.suspected=false;continue;}
    if(e.t==='loseKwTeam'){for(const [i,x] of s.players.entries())if(i!==p)for(const c of x.field.filter(f=>e.permanents||isCreature(f)))/* (bot 6) permanents */c.tempLost=[...(c.tempLost||[]),...e.lose];log(s,'Opposing creatures lose '+e.lose.join(', ')+' until end of turn.');continue;}
    if(e.t==='loseKwSelf'){const me=onField(s,source.id);if(me){me.tempLost=[...(me.tempLost||[]),...e.lose];me.tempKw=[...(me.tempKw||[]),...e.gain];log(s,me.name+' loses '+e.lose.join(', ')+(e.gain.length?' and gains '+e.gain.join(', '):'')+' until end of turn.');}continue;}
+   if(e.t==='extraEndIfFirst'){if(s.phase==='end'&&s.endSteps?.turn===s.turn&&s.endSteps.n===1){(s.nextPhases||=[]).unshift({phase:'end'});log(s,'An additional end step is scheduled after this step.');}continue;}
    if(e.t==='extraUpkeep'){const n=Math.max(0,Math.floor(e.n));if(n){(s.nextPhases||=[]).unshift(...Array.from({length:n},()=>({phase:'upkeep'})));log(s,n+' additional upkeep step'+(n===1?' is':'s are')+' scheduled after this phase.');}continue;}
    if(e.t==='extraCombat'){
     const steps=Array.from({length:e.n||1},()=>({phase:'begin-combat',landsOnly:!!e.landsOnly}));
@@ -21302,7 +21304,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   s.pending={kind:'look',mode:'effectChoice',controller:p,ids:choices.map(c=>c.id),choices,
    name:'Assign damage to '+name+' · '+remaining+' remaining',choice:{t:'damageDistribution',card,target,activated,n,counts}};
  }
+ function bindEndBlinkTarget(s,card,target,force=false){if(support(card).effects?.some(e=>e.t==='extraEndIfFirst')&&(force||!card.endBlinkTarget||card.endBlinkTarget.id!==target)){const f=onField(s,target);card.endBlinkTarget={id:target,entry:f?.entrySerial};}}
  function pushTargetedAbility(s,p,card,target,activated=false){
+  bindEndBlinkTarget(s,card,target,true);
   const damage=card.abilityProfile?.effects?.find(e=>e.t==='spreadDamage');
   if(damage&&!damage.amounts&&Array.isArray(target)){
    chooseDamageDistribution(s,p,card,target,activated,damage.n);return;
@@ -21514,6 +21518,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   s.stack.push({card,controller:p,target:null,ability:true});
  }
  function putSpellCopy(s,p,copy,target,deferred){
+  bindEndBlinkTarget(s,copy.card,target);
   copy.target=target;s.stack.push(copy);s.passes=0;
   deferred.push(copy);log(s,'A copy of '+copy.card.name+' is put on the stack.');
  }
@@ -21550,6 +21555,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     const ids=slotOptions(s,p,copy.card,slot,picks).filter(id=>repeatTargetOk(T.kindList,picks,id));
     picks.push(ids.includes(original[i])?original[i]:ids.length?pickTarget(s,p,copy.card,ids):original[i]);
    }
+   bindEndBlinkTarget(s,copy.card,single?picks[0]:picks,true);
    putSpellCopy(s,p,copy,single?picks[0]:picks,deferred);return false;
   }
   return advanceCopyChoice(s,p,T);
@@ -21567,7 +21573,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function changeStackTargets(s,item,next){
   const before=[].concat(item.target),after=[].concat(next);
   if(before.every((id,i)=>id===after[i]))return;
-  item.target=next;
+  item.target=next;bindEndBlinkTarget(s,item.card,next,true);
   const changed=[...new Set(after.filter(id=>id&&!before.includes(id)))];
   onTargets(s,item.controller,changed,item.card.id,!item.ability);
   for(const id of changed)wardForNewTarget(s,item,id);
@@ -21646,7 +21652,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(T.rest.length)apply(s,p,T.source,T.rest,T.target);
    }else{
     if(target==='keep-this-target'&&T.canKeep)T.picks.push(T.original[T.picks.length]);
-    else if(T.ids.includes(target))T.picks.push(target);
+    else if(T.ids.includes(target)){bindEndBlinkTarget(s,T.copy.card,target,true);T.picks.push(target);}
     else throw Error('Choose a highlighted target or keep the original target.');
     if(advanceCopyChoice(s,p,T))return;
    }
@@ -21701,6 +21707,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return best;
  }
  function pickTarget(s,p,c,ts){const fx=support(c).effects||[];
+  if(fx.some(e=>e.t==='extraEndIfFirst')){const score=id=>{const f=onField(s,id);if(!f)return -1e6;const pr=support(f);return (f.token?-1000:0)+((f.owner??p)!==p?-1000:0)+(pr.etb?.length||0)*20+(pr.etbT?20:0)+(f.tapped?2:0)+(f.damage||0)-2*(f.counters?.['+1/+1']||0);};return ts.slice().sort((a,b)=>score(b)-score(a))[0];}
   const provoke=fx.find(e=>e.t==='provoke'),provoker=provoke&&onField(s,provoke.attacker);
   if(provoker){const rank=id=>{const b=onField(s,id);if(!b||!canBlock({...b,tapped:false},provoker))return -99;const dies=tg(b)-b.damage<=pw(provoker)||has(provoker,'deathtouch'),kills=pw(b)>=tg(provoker)-provoker.damage||has(b,'deathtouch');return (dies?10:0)-(kills?20:0)+pw(b)+tg(b)/10;};
    return ts.slice().sort((a,b)=>rank(b)-rank(a))[0];}if(fx.some(e=>e.t==='partnerSearch')&&ts.includes('player'+p))return 'player'+p;const mine=id=>s.players[p].field.some(x=>x.id===id),foe=s.players.length>2?nextPlayer(s,p):p?0:1,size=id=>{const x=onField(s,id);return x?pw(x)+tg(x):0;};
@@ -21731,7 +21738,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   s.stack.pop();
   if(item.ability){const live=onField(s,c.source),same=live&&(!c.sourceOccurrence||fieldOccurrence(live.id,live.entrySerial)===c.sourceOccurrence);
-  const src=same?live:{id:c.source,name:c.name.replace(/ · ability$/,''),sourceType:c.sourceType,colors:c.colors,sourceOccurrence:c.sourceOccurrence};if(c.condition&&!meetsCondition(s,p,src,c.condition,c.castSource,c.thatPlayer))log(s,c.name+' no longer meets its condition.');else if(prof.target&&!legalTarget(s,p,c,prof.target,target))log(s,'Target is no longer legal; the ability does nothing.');else{apply(s,p,src,divisionForResolution(prof.effects,target),legalTarget(s,p,c,prof.target,target),c.thatPlayer);log(s,c.name+' resolves.');}check(s);s.priority=s.active;s.passes=0;return;}
+  const src=same?live:{id:c.source,name:c.name.replace(/ · ability$/,''),sourceType:c.sourceType,colors:c.colors,sourceOccurrence:c.sourceOccurrence};if(c.condition&&!meetsCondition(s,p,src,c.condition,c.castSource,c.thatPlayer))log(s,c.name+' no longer meets its condition.');else if(prof.target&&(!legalTarget(s,p,c,prof.target,target)||c.endBlinkTarget&&onField(s,c.endBlinkTarget.id)?.entrySerial!==c.endBlinkTarget.entry))log(s,'Target is no longer legal; the ability does nothing.');else{apply(s,p,src,divisionForResolution(prof.effects,target),legalTarget(s,p,c,prof.target,target),c.thatPlayer);log(s,c.name+' resolves.');}check(s);s.priority=s.active;s.passes=0;return;}
   if(item.copy&&(['aura','permanent','creature','planeswalker'].includes(prof.kind)||prof.kind==='manual'&&!['instant','sorcery','land'].includes(prof.as)))c.token=true;
   const gift=item.giftTo!==undefined?prof.optCost.slice(5):null;
   if(item.warp)c.warpPending=(s.warpSerial=(s.warpSerial||0)+1);
@@ -21949,6 +21956,7 @@ s.thatPlayer=dp;if(s.result)break;
   check(s);
  }
  function phaseTriggers(s){
+  if(s.phase==='end')s.endSteps={turn:s.turn,n:(s.endSteps?.turn===s.turn?s.endSteps.n:0)+1};
   if(s.phase==='end'&&s.deathReturns?.length){
    const due=s.deathReturns.filter(d=>d.turn<=s.turn);
    s.deathReturns=s.deathReturns.filter(d=>d.turn>s.turn);
@@ -22119,7 +22127,7 @@ s.thatPlayer=dp;if(s.result)break;
   delete s.nextPhases;
   s.phase=next.phase;s.combatLandsOnly=!!next.landsOnly;
   if(next.normal){delete s.insertedPhase;delete s.phaseQueue;}
-  else{s.insertedPhase=true;s.phaseQueue=rest;log(s,next.phase==='upkeep'?'Additional upkeep step.':next.phase==='main2'?'Additional main phase.':'Additional combat phase.');}
+  else{s.insertedPhase=true;s.phaseQueue=rest;log(s,next.phase==='upkeep'?'Additional upkeep step.':next.phase==='main2'?'Additional main phase.':next.phase==='end'?'Additional end step.':'Additional combat phase.');}
  }
  function advance(s){
   const keepsCombatMana=['begin-combat','attack-priority','block-priority','first-strike-priority'].includes(s.phase);
@@ -22143,6 +22151,7 @@ s.thatPlayer=dp;if(s.result)break;
    for(const y of s.players)for(const f of y.field.filter(f=>f.ringDoom===s.turn)){delete f.ringDoom;sacrificePermanent(s,f);log(s,f.name+' is sacrificed (the Ring).');}
    advancePhase(s,'main2');statics(s);}
   else if(s.phase==='main2')advancePhase(s,'end');
+  else if(s.phase==='end'&&(s.nextPhases?.length||s.insertedPhase))advancePhase(s,'cleanup-priority');
   else if(s.phase==='end'||s.phase==='cleanup-priority'){
    if(p.hand.length>maxHandSize(p,s)&&!p.noHandLimit&&p.noHandLimitTurn!==s.turn&&!p.field.some(c=>has(c,'no-max-hand'))){s.phase='discard';return;}
    nextTurn(s);return;
