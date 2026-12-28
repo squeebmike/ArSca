@@ -4646,14 +4646,36 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
   ids = [...new Set((ids || []).map(String).filter(Boolean))];
   if(!ids.length){ toast_dash('Select inventory items first'); return; }
   let shows = [], rule = null;
+  // (store, 2026-12-28: "Add to show button is taking forever to show up ... its not showing up now") The box opens
+  // at once while Whatnot answers; the shows and the auction rule load together, with a time limit and a Retry.
+  document.getElementById('wn-show-picker')?.remove();
+  const wait = document.createElement('div'); wait.id = 'wn-show-picker';
+  wait.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+  wait.innerHTML = '<div style="width:100%;max-width:460px;background:var(--surf);border:1px solid var(--border);border-radius:10px;padding:16px"><div style="font-family:Orbitron,monospace;color:var(--purple);font-size:13px;letter-spacing:2px;margin-bottom:8px">ADD TO WHATNOT SHOWS</div><div id="wn-show-wait" style="font:11px var(--font-mono);color:var(--text);line-height:1.6;margin-bottom:10px">Getting your Whatnot shows...</div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="hbtn" id="wn-show-retry" hidden>RETRY</button><button class="hbtn" id="wn-show-cancel">CANCEL</button></div></div>';
+  document.body.appendChild(wait);
+  let cancelled = false;
+  wait.querySelector('#wn-show-cancel').onclick = () => { cancelled = true; wait.remove(); if(typeof onClose === 'function') onClose(); };
+  const timed = (url, ms) => { const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms); return storeWorkerFetch(url, { cache:'no-store', signal:ctl.signal }).finally(() => clearTimeout(timer)); };
   try {
-    const r = await storeWorkerFetch(WORKER + '/whatnot/shows/upcoming?store_id=' + encodeURIComponent(getActiveStoreId()), { cache:'no-store' });
+    const store = encodeURIComponent(getActiveStoreId());
+    const [r, s] = await Promise.all([
+      timed(WORKER + '/whatnot/shows/upcoming?store_id=' + store, 25000),
+      timed(WORKER + '/store/whatnot-settings?store_id=' + store, 15000).catch(() => null),
+    ]);
     const d = await r.json().catch(() => ({}));
     if(!r.ok || !d.ok) throw new Error(d.error || 'Could not reach Whatnot');
     shows = d.shows || [];
-    const s = await storeWorkerFetch(WORKER + '/store/whatnot-settings?store_id=' + encodeURIComponent(getActiveStoreId()), { cache:'no-store' });
-    rule = ((await s.json().catch(() => ({}))).settings || {}).auctionStart || null;
-  } catch(e) { toast_dash(e.message || String(e)); if(typeof onClose === 'function') onClose(); return; }
+    rule = s ? ((await s.json().catch(() => ({}))).settings || {}).auctionStart || null : null;
+  } catch(e) {
+    if(cancelled) return;
+    const msg = e?.name === 'AbortError' ? 'Whatnot is taking too long to answer. Try again in a moment.' : (e.message || String(e));
+    wait.querySelector('#wn-show-wait').textContent = msg;
+    const retry = wait.querySelector('#wn-show-retry'); retry.hidden = false;
+    retry.onclick = () => { wait.remove(); openWhatnotShowPicker(ids, intro, onClose, kind); };
+    wait.querySelector('#wn-show-cancel').textContent = 'CLOSE';
+    return;
+  }
+  if(cancelled) return;
   const pct = Number(rule?.percent) > 0 ? Number(rule.percent) : 50, min = Number(rule?.min) >= 1 ? Number(rule.min) : 4;
   document.getElementById('wn-show-picker')?.remove();
   const m = document.createElement('div'); m.id = 'wn-show-picker';
