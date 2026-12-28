@@ -5623,6 +5623,7 @@ export function createDeckLabServerEngine(){
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
   if(/^When CARDNAME enters, counter up to one target activated or triggered ability\. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as CARDNAME remains on the battlefield\.$/.test(line)){out.etbT={text:line,target:['?ability-filter:all'],effects:[{t:'counter',silenceWhileSource:true,slot:0}]};return true;}
+  if(/^Whenever CARDNAME deals combat damage to a player, you may exile it, then return it to the battlefield transformed under its owner['’]s control\.$/.test(line)){out.combatHit={queued:true,target:null,text:line,effects:[{t:'jechtOffer'}]};return true;}
   if(/^Whenever CARDNAME deals combat damage to a player, you get that many additional upkeep steps after this phase\.$/.test(line)){out.combatHit={queued:true,target:null,effects:[{t:'extraUpkeep',n:COUNT,eventAmount:true}],text:line};return true;}
   if(/^Whenever you activate an ability that targets a creature or player, copy that ability\. You may choose new targets for the copy\.$/.test(line))return hook({on:'activatedCreaturePlayerCopy',text:line});
   if(/^Nontoken creatures you control have ["“]\{T\}: Create a token that['’]s a copy of target token you control that entered this turn\.["”]$/.test(line))return hook({on:'ghiredCopyGrant'});
@@ -20064,6 +20065,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     log(s,card.card_faces[1].name+' enters transformed.');entered(s,e.owner,card,false,null,undefined,{craftMaterialMV:e.materialMV});
     continue;
    }
+   if(e.t==='jechtOffer'){const me=onField(s,source.id),ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(!me||fieldOccurrence(me.id,me.entrySerial)!==ref)continue;apply(s,p,source,[{t:'payOffer',cost:'',life:0,label:'Exile and return transformed',reward:{effects:[{t:'returnTransformed',entry:me.entrySerial,owner:true}]}},...list.slice(i+1)],allTargets);return;}
    if(e.t==='returnTransformed'){
     const c=onField(s,source.id);
     if(!c||e.entry!=null&&c.entrySerial!==e.entry)continue;
