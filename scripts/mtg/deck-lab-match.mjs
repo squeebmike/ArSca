@@ -7801,6 +7801,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(mm=/^When this card becomes plotted, (.+)$/.exec(l)){const r=effects(mm[1].replace(/^it deals /,'CARDNAME deals '));if(r){extra.plotTrigger={...r,text:l};return false;}}
    if(/^You may cast this card from your graveyard using its warp ability\.$/.test(l)){extra.warpGrave=true;return false;}
    if(mm=new RegExp('^Warp—'+COST+', Pay (\\d+) life\\.$').exec(l)){extra.warp=mm[1];extra.warpLife=Number(mm[2]);return false;}
+   if(/^When CARDNAME enters, if you cast it, you may put a card you own from outside the game into your hand\.$/.test(l)){extra.castOutsideSingle=true;return false;}
    if(/^During your turn, as long as you haven['’]t activated an exhaust ability this turn, you may activate exhaust abilities as though they haven['’]t been activated\.$/.test(l)){extra.refreshExhaust=true;return false;}
    if(mm=new RegExp('^Warp '+COST+'$').exec(l)){extra.warp=mm[1];return false;}
    if(mm=new RegExp('^Sneak '+COST+'$').exec(l)){extra.sneak=mm[1];return false;}
@@ -16109,6 +16110,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(row!=null){owner.library.splice(at,1);owner.library.splice(row,0,card);}
   log(s,card.name+(row>0?' goes ':' goes on the ')+position+' of its owner’s library.');
  }
+ function outsideSingleTake(s,p,source,rest,target,id){const x=s.players[p],card=outsidePairCards(s,p).find(c=>c.id===id);if(!card)throw Error('Choose a card you own from your sideboard.');x.sideboard.splice(x.sideboard.indexOf(card),1);x.hand.push(card);log(s,source.name+': a card from the sideboard is put into hand.');if(rest.length)apply(s,p,source,rest,target);}
  function outsidePairCards(s,p){return (s.players[p].sideboard||[]).filter(c=>(c.owner??p)===p);}
  function outsidePairTake(s,p,source,rest,target,id){const x=s.players[p],card=outsidePairCards(s,p).find(c=>c.id===id);if(!card)return;
   x.sideboard.splice(x.sideboard.indexOf(card),1);x.hand.push(card);log(s,source.name+': '+card.name+' is chosen and put into hand.');if(rest.length)apply(s,p,source,rest,target);
@@ -16272,6 +16274,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='outsideSingle'){if(id==='decline'){if(L.rest.length)apply(s,p,L.source,L.rest,L.target);}else outsideSingleTake(s,p,L.source,L.rest,L.target,id);return;}
   if(L.choice.t==='yennaAura'){const {tokens,index}=L.choice,token=tokens[index];if(!L.ids.includes(id)||!auraHosts(s,p,token).some(c=>c.id===id))throw Error('Choose a legal host for the Aura.');token.attachedTo=id;finishYennaCopy(s,p,L.source,tokens,index+1,L.rest,L.target);return;}
   if(L.choice.t==='outsidePairPick'){if(id==='decline'){if(L.rest.length)apply(s,p,L.source,L.rest,L.target);return;}if(!outsidePairCards(s,p).some(c=>c.id===id))throw Error('Choose a card you own outside the game.');if(L.choice.first)outsidePairReveal(s,p,L.source,L.rest,L.target,[L.choice.first,id]);else outsidePairPrompt(s,p,L.source,L.rest,L.target,id);return;}
   if(L.choice.t==='outsidePairOpponent'){const q=seatOfTarget(id);if(q==null||q===p||s.players[q]?.eliminated)throw Error('Choose an opponent.');outsidePairDecision(s,p,q,L.source,L.rest,L.target,L.choice.cards);return;}
@@ -19695,6 +19698,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      ids:choices.map(c=>c.id),choices,choice:e,source:{id:source.id,name:source.name}};
     return;
    }
+   if(e.t==='outsideSingle'){const cards=outsidePairCards(s,p);if(isCommanderFormat(s.format)||!cards.length)continue;const actor={id:source.id,name:source.name},rest=list.slice(i+1);if(s.mode==='bot'&&p===1){outsideSingleTake(s,p,actor,rest,allTargets,cards.slice().sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))[0].id);}else{const choices=[...cards.map(c=>({id:c.id,label:'Put '+c.name+' into your hand'})),{id:'decline',label:'Decline'}];s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose a card from your sideboard',ids:choices.map(c=>c.id),choices,revealed:cards.map(clone),choice:{t:'outsideSingle'},source:actor,rest,target:allTargets};}return;}
    if(e.t==='outsidePair'){
     const cards=outsidePairCards(s,p);if(isCommanderFormat(s.format)||new Set(cards.map(c=>c.name)).size<2)continue;
     const actor={id:source.id,name:source.name},rest=list.slice(i+1);if(s.mode==='bot'&&p===1){const ranked=cards.slice().sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a)),first=ranked[0],second=ranked.find(c=>c.name!==first.name);outsidePairReveal(s,p,actor,rest,allTargets,[first.id,second.id]);}
@@ -21041,6 +21045,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    ...(c.isChosen?[c.chosenType]:[])]});
  startEngines(s,p,c);
  const lifecycle=support(c),wasCast=cast&&!origin?.spellCopy,entryRule=lifecycle.entryCounterRule;
+ if(wasCast&&lifecycle.castOutsideSingle)queueRulesTrigger(s,p,c,{text:'When this creature enters, if you cast it, you may put a card you own from outside the game into your hand.',effects:[{t:'outsideSingle'}]});
  if(wasCast)for(const {f,h} of hooksOf(s.players[p],'b37CastEtb'))if(f===c)queueRulesTrigger(s,p,c,h.r);// (bot 37) Bringer of the Last Gift
  if(entryRule&&(entryRule.hand?wasCast&&origin?.fromHand:entryRule.castOnly?wasCast:meetsCondition(s,p,c,entryRule.cond,cast)))
   addCounters(s,c,entryRule.counters);
