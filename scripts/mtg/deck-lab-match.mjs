@@ -2228,6 +2228,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function effects(text){
+  if(/^You may reveal exactly two cards you own with different names from outside the game\. An opponent chooses one of them\. You put that card into your hand\.$/.test(text))return {target:null,effects:[{t:'outsidePair'}]};
   {const ajani=/^Look at the top X cards of your library, where X is your life total\. You may put any number of nonland permanent cards with mana value (\d+) or less from among them onto the battlefield\. Then shuffle\.$/.exec(text);if(ajani)return {target:null,effects:[{t:'topSelection',n:0,lifeTotal:true,optional:true,to:'field',bottom:'shuffle',max:null,all:false,types:['nonland permanent'],stat:{field:'mana value',n:Number(ajani[1])}}]};}
   {const kingpin=/^you may pay (\d+) life\. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power\.$/i.exec(text);if(kingpin)return {target:null,effects:[{t:'payOffer',cost:'',life:Number(kingpin[1]),label:'Pay '+kingpin[1]+' life for toughness combat damage',reward:{effects:[{t:'kingpinCombat'}]}}]};}
   if(/^CARDNAME explores\. Then you may have it become a copy of another creature you control until end of turn\.$/.test(text))return {target:null,effects:[{t:'echoExploreCopy'}]};
@@ -16087,6 +16088,23 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(row!=null){owner.library.splice(at,1);owner.library.splice(row,0,card);}
   log(s,card.name+(row>0?' goes ':' goes on the ')+position+' of its owner’s library.');
  }
+ function outsidePairCards(s,p){return (s.players[p].sideboard||[]).filter(c=>(c.owner??p)===p);}
+ function outsidePairTake(s,p,source,rest,target,id){const x=s.players[p],card=outsidePairCards(s,p).find(c=>c.id===id);if(!card)return;
+  x.sideboard.splice(x.sideboard.indexOf(card),1);x.hand.push(card);log(s,source.name+': '+card.name+' is chosen and put into hand.');if(rest.length)apply(s,p,source,rest,target);
+ }
+ function outsidePairDecision(s,p,q,source,rest,target,ids){const cards=outsidePairCards(s,p).filter(c=>ids.includes(c.id));if(cards.length!==2)return;
+  if(s.mode==='bot'&&q===1){const card=cards.slice().sort((a,b)=>evidenceManaValue(a)-evidenceManaValue(b))[0];outsidePairTake(s,p,source,rest,target,card.id);return;}
+  const choices=cards.map(c=>({id:c.id,label:'Choose '+c.name+' for the caster'}));s.pending={kind:'look',mode:'effectChoice',controller:q,name:source.name+' · Choose one revealed card',ids:choices.map(c=>c.id),choices,revealed:cards.map(clone),source,choice:{t:'outsidePairDecision',caster:p},rest,target};
+ }
+ function outsidePairReveal(s,p,source,rest,target,ids){const cards=outsidePairCards(s,p).filter(c=>ids.includes(c.id));if(cards.length!==2||cards[0].name===cards[1].name)throw Error('Reveal exactly two owned cards with different names.');
+  log(s,who(s,p)+' reveals '+cards.map(c=>c.name).join(' and ')+' from outside the game.');const opponents=s.players.map((x,i)=>i!==p&&!x.eliminated?i:null).filter(i=>i!==null);
+  if(!opponents.length){if(rest.length)apply(s,p,source,rest,target);return;}
+  if(opponents.length===1||s.mode==='bot'&&p===1){outsidePairDecision(s,p,opponents[0],source,rest,target,ids);return;}
+  const choices=opponents.map(i=>({id:'player'+i,label:'Let '+who(s,i)+' choose'}));s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose an opponent',ids:choices.map(c=>c.id),choices,revealed:cards.map(clone),source,choice:{t:'outsidePairOpponent',cards:ids},rest,target};
+ }
+ function outsidePairPrompt(s,p,source,rest,target,first){const cards=outsidePairCards(s,p),chosen=cards.find(c=>c.id===first),eligible=chosen?cards.filter(c=>c.name!==chosen.name):cards;
+  const choices=[...eligible.map(c=>({id:c.id,label:(chosen?'Reveal with '+chosen.name+': ':'Choose first card: ')+c.name})),{id:'decline',label:'Decline revealing cards'}];s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · '+(chosen?'Choose a differently named second card':'Choose two cards from your sideboard'),ids:choices.map(c=>c.id),choices,revealed:eligible.map(clone),source,choice:{t:'outsidePairPick',first},rest,target};
+ }
  function learnDone(s,p,L,id){
   const x=s.players[p],selected=x.sideboard?.find(c=>c.id===id),rest=L.rest;
   if(selected){
@@ -16233,6 +16251,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='outsidePairPick'){if(id==='decline'){if(L.rest.length)apply(s,p,L.source,L.rest,L.target);return;}if(!outsidePairCards(s,p).some(c=>c.id===id))throw Error('Choose a card you own outside the game.');if(L.choice.first)outsidePairReveal(s,p,L.source,L.rest,L.target,[L.choice.first,id]);else outsidePairPrompt(s,p,L.source,L.rest,L.target,id);return;}
+  if(L.choice.t==='outsidePairOpponent'){const q=seatOfTarget(id);if(q==null||q===p||s.players[q]?.eliminated)throw Error('Choose an opponent.');outsidePairDecision(s,p,q,L.source,L.rest,L.target,L.choice.cards);return;}
+  if(L.choice.t==='outsidePairDecision'){if(!L.ids.includes(id))throw Error('Choose one of the two revealed cards.');outsidePairTake(s,L.choice.caster,L.source,L.rest,L.target,id);return;}
   if(L.choice.t==='topAuraAttach'){
    const choice=L.choice,aura=s.players[p].library.find(c=>c.id===choice.card);if(!L.ids.includes(id)||!aura||!auraHosts(s,p,aura).some(c=>c.id===id))throw Error('Choose a legal permanent or player for the Aura to enchant.');
    finishTopSelection(s,p,{...choice.look,entryAuraHosts:{...(choice.look.entryAuraHosts||{}),[choice.card]:id}},choice.chosen,choice.order);return;
@@ -19645,6 +19666,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'effectChoice',controller:e.payer,owner:p,name:source.name+' · Ward',
      ids:choices.map(c=>c.id),choices,choice:e,source:{id:source.id,name:source.name}};
     return;
+   }
+   if(e.t==='outsidePair'){
+    const cards=outsidePairCards(s,p);if(isCommanderFormat(s.format)||new Set(cards.map(c=>c.name)).size<2)continue;
+    const actor={id:source.id,name:source.name},rest=list.slice(i+1);if(s.mode==='bot'&&p===1){const ranked=cards.slice().sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a)),first=ranked[0],second=ranked.find(c=>c.name!==first.name);outsidePairReveal(s,p,actor,rest,allTargets,[first.id,second.id]);}
+    else outsidePairPrompt(s,p,actor,rest,allTargets,null);return;
    }
    if(e.t==='learn'){
     const x=s.players[p],lessons=(x.sideboard||[]).filter(c=>/\bLesson\b/.test(String(c.type_line||'').split(' // ')[0]));

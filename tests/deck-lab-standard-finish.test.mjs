@@ -1,3 +1,5 @@
+import {battlefieldHelpers} from '../scripts/mtg/deck-lab-battlefield.mjs';
+import {roomView} from '../scripts/mtg/deck-lab-room-model.mjs';
 import assert from 'node:assert/strict';
 import {deckLabEngineSource} from '../scripts/mtg/deck-lab-match.mjs';
 const E=new Function(deckLabEngineSource+'return Engine;')();
@@ -316,5 +318,31 @@ for(const removedEarly of [false,true]){
  castTide(tides[0],first.card.id);if(removedEarly)remove(tides[0]);E.pass(state,state.priority);E.pass(state,state.priority);
  if(removedEarly){assert(!state.stack.includes(first),'counter still works when Tidebinder left');assert.equal(E.support(gun).abilities.length,1,'duration cannot begin after its source already left');}
  else {assert.equal(E.support(gun).abilities.length,0);castTide(tides[1],second.card.id);E.pass(state,state.priority);E.pass(state,state.priority);assert.equal(gun.silencedByLinks.length,2);remove(tides[0]);assert.equal(E.support(gun).abilities.length,0,'second independent Tidebinder keeps source silenced');remove(tides[1]);assert.equal(E.support(gun).abilities.length,1,'abilities return when both durations end');}
+}
+}
+
+{
+const extrapolate={"name":"Extrapolate the Impossible","type_line":"Sorcery","mana_cost":"{1}{B}","cmc":2,"oracle_text":"You may reveal exactly two cards you own with different names from outside the game. An opponent chooses one of them. You put that card into your hand.","layout":"normal","color_identity":["B"],"keywords":[],"legalities":{"standard":"legal","commander":"legal"}};
+for(const scenario of ['choose','decline-first','decline-second','same-name-only','commander']){
+ const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.mode='remote-rules';state.phase='main1';state.active=state.priority=0;if(scenario==='commander')state.format='commander';const x=state.players[0],spell={...E.clone(extrapolate),id:'extrapolate',owner:0},a={name:'Outside Secret A',type_line:'Sorcery',mana_cost:'{5}',cmc:5,oracle_text:'Draw a card.',id:'outside-a',owner:0},same={...a,id:'outside-a2'},b={...a,name:'Outside Secret B',mana_cost:'{6}',cmc:6,id:'outside-b'},c={...a,name:'Unrevealed Secret C',id:'outside-c'};x.sideboard=scenario==='same-name-only'?[a,same]:[a,same,b,c];x.field=[{name:'Swamp',type_line:'Basic Land — Swamp',id:'outside-swamp'}, {...land,id:'outside-forest'}];x.hand=[spell];const count=x.sideboard.length;E.cast(state,0,spell.id);E.pass(state,state.priority);E.pass(state,state.priority);assert(x.graveyard.includes(spell));
+ if(['same-name-only','commander'].includes(scenario)){assert(!state.pending);assert.equal(x.sideboard.length,count);assert.equal(x.hand.length,0);continue;}
+ const room={mode:'rules',players:[{name:'Caster'},{name:'Chooser'}],state};assert(!JSON.stringify(roomView(room,1)).includes(a.name),'opponent cannot see sideboard before reveal');
+ if(scenario==='decline-first'){E.lookDone(state,0,['decline']);assert.equal(x.sideboard.length,count);assert.equal(x.hand.length,0);continue;}
+ E.lookDone(state,0,[a.id]);assert(!state.pending.ids.includes(same.id),'second card must have a different name');assert.throws(()=>E.lookDone(state,0,[same.id]),/looking|choose/i);assert.equal(x.sideboard.length,count,'selection does not move a card yet');
+ if(scenario==='decline-second'){E.lookDone(state,0,['decline']);assert.equal(x.sideboard.length,count);assert.equal(x.hand.length,0);assert(!state.log.some(line=>line.includes(a.name)),'declining before the second card reveals neither card');continue;}
+ E.lookDone(state,0,[b.id]);assert.equal(state.pending.controller,1,'opponent makes the actual final choice');assert.equal(state.pending.revealed.length,2);const chooser=roomView(room,1);assert.equal(chooser.state.pending.revealed.length,2);assert(!JSON.stringify(chooser).includes(c.name),'only the selected pair is revealed');assert.throws(()=>E.lookDone(state,0,[b.id]),/Nothing to look at/);E.lookDone(state,1,[b.id]);assert(x.hand.includes(b));assert(!x.sideboard.includes(b));assert(x.sideboard.includes(a)&&x.sideboard.includes(same)&&x.sideboard.includes(c));assert.equal(x.sideboard.length,count-1);assert(!state.pending);
+}
+console.log('Extrapolate: ordinary mana cost, optional reveal, exact different names, opponent control, private sideboard projection and physical card movement passed');
+}
+
+{
+const extrapolate={"name":"Extrapolate the Impossible","type_line":"Sorcery","mana_cost":"{1}{B}","cmc":2,"oracle_text":"You may reveal exactly two cards you own with different names from outside the game. An opponent chooses one of them. You put that card into your hand.","layout":"normal","color_identity":["B"],"keywords":[],"legalities":{"standard":"legal","commander":"legal"}};
+for(const caster of [0,1]){
+ const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=state.priority=caster;const x=state.players[caster],spell={...E.clone(extrapolate),id:'bot-outside-spell',owner:caster};x.field=[{name:'Swamp',type_line:'Basic Land — Swamp',id:'bot-outside-swamp'}, {...land,id:'bot-outside-forest'}];x.hand=[spell];const a={name:'Outside High',type_line:'Sorcery',mana_cost:'{8}',cmc:8,oracle_text:'Draw a card.',id:'bot-outside-high',owner:caster},b={...a,name:'Outside Mid',mana_cost:'{6}',cmc:6,id:'bot-outside-mid'},c={...a,name:'Outside Low',mana_cost:'{1}',cmc:1,id:'bot-outside-low'};x.sideboard=[a,b,c];E.cast(state,caster,spell.id);E.pass(state,state.priority);E.pass(state,state.priority);
+ if(caster===0){E.lookDone(state,0,[a.id]);E.lookDone(state,0,[b.id]);assert(!state.pending);assert(x.hand.includes(b),'automated opponent chooses from the actual revealed pair');}
+ else {assert.equal(state.pending.controller,0);assert.deepEqual(new Set(state.pending.revealed.map(c=>c.id)),new Set([a.id,b.id]),'automated caster chooses its own pair without revealing unrelated sideboard cards');
+ const elements=new Map(),document={addEventListener(){},getElementById(id){if(!elements.has(id))elements.set(id,{textContent:'',prepend(g){this.gallery=g;}});return elements.get(id);},createElement(){return {className:'',innerHTML:''};}};
+ const ui=new Function('Engine','document','initial',"let state=initial;const window={addEventListener(){}};const $=id=>document.getElementById(id);function act(fn){fn();}function render(){}function cardHtml(c){return '<article>'+c.name+'</article>';}"+battlefieldHelpers+";return {renderLook};")(E,document,state);const buttons=new Map();ui.renderLook((label,fn)=>buttons.set(label,fn));const gallery=elements.get('dl-controls').gallery;assert(gallery.innerHTML.includes(a.name)&&gallery.innerHTML.includes(b.name));assert(!gallery.innerHTML.includes(c.name));buttons.get('Choose '+b.name+' for the caster')();assert(x.hand.includes(b),'rendered opponent-choice button resolves the real card movement');
+ }
 }
 }

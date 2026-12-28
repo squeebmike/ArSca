@@ -456,6 +456,7 @@ function renderLook(add){
   $('dl-prompt').textContent=L.name+' · choose one';
   $('dl-feedback').textContent='';
   for(const c of L.choices)add(c.label||c.text,()=>act(()=>Engine.lookDone(state,L.controller,[c.id])));
+  if(L.revealed?.length){const gallery=document.createElement('div');gallery.className='dl-gallery dl-look';gallery.innerHTML=L.revealed.map(c=>cardHtml(c)).join('');$('dl-controls').prepend(gallery);}
   return;
  }
  if(L.mode==='viewHand'){
