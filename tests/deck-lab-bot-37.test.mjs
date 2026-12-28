@@ -1139,4 +1139,30 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert(x.field.some(k=>k.id===og.id));assert(!big.counters['+1/+1']);
  allAuto(creature('Lazav, Wearer of Faces','{0}',2,3,'Whenever Lazav attacks, exile target card from a graveyard, then investigate.\nWhenever you sacrifice a Clue, you may have Lazav become a copy of a creature card exiled with it until end of turn.','Legendary Creature — Shapeshifter Detective'));
 }
+// Mimeoplasm: exiles X creature cards, gets counters, then copies one.
+{
+ const mm=creature('Mimeoplasm, Revered One','{X}',0,0,"As Mimeoplasm enters, exile up to X creature cards from your graveyard. It enters with three +1/+1 counters on it for each creature card exiled this way.\n{0}: Mimeoplasm becomes a copy of target creature card exiled with it, except it's 0/0 and has this ability.",'Legendary Creature — Ooze');
+ allAuto(mm);
+ const s=table();const x=s.players[0];put(s,0,creature('Wurm','{6}',6,6,'Trample'),'graveyard');put(s,0,creature('Ant','{1}',1,1),'graveyard');put(s,0,forest);put(s,0,forest);
+ const c=put(s,0,mm,'hand');E.cast(s,0,c.id,null,null,{x:2});run(s);
+ const me=x.field.find(k=>k.id===c.id);assert(me,'alive');assert.equal(me.counters['+1/+1'],6);
+ E.activate(s,0,me.id,0);run(s);assert.equal(me.name,'Wurm');assert.equal(E.pw(me),6);
+}
+// Hawkeye: tapping (attacking) pays {1} twice: 2 damage and a creature can't block.
+{
+ const hk=creature('Hawkeye, Master Marksman','{0}',2,2,'Reach, first strike\nTrick Arrows — Whenever Hawkeye becomes tapped, you may pay {1} up to three times. When you do, choose up to that many —\n• Net — Target creature can\'t block this turn.\n• Explosive — Hawkeye deals 2 damage to target player.\n• Boomerang — Discard a card, then draw a card.','Legendary Creature — Human Archer Hero');
+ allAuto(hk);
+ const s=table();const o=s.players[1];const h=put(s,0,hk);h.sick=false;put(s,0,forest);put(s,0,forest);const bl=put(s,1,creature('Bear','{2}',2,2));const l=o.life;
+ for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[h.id]);run(s);
+ assert(o.life<=l-2);assert((bl.tempKw||[]).includes('cant-block'));
+}
+// Breeches: the second spell sacrifices an artifact and flips (fixed seed).
+{
+ const br=creature('Breeches, the Blastmaker','{0}',3,3,"Menace\nWhenever you cast your second spell each turn, you may sacrifice an artifact. If you do, flip a coin. When you win the flip, copy that spell. You may choose new targets for the copy. When you lose the flip, Breeches deals damage equal to that spell's mana value to any target.",'Legendary Creature — Goblin Pirate');
+ allAuto(br);
+ const s=table();const x=s.players[0];put(s,0,br);const art=put(s,0,{name:'Trinket',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:''});
+ const z=()=>put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'hand');
+ const a=z();E.cast(s,0,a.id,'player1');run(s);const b=z();E.cast(s,0,b.id,'player1');run(s);for(let i=0;i<4&&s.pending;i++){E.targetDone(s,0,'player1');run(s);}
+ assert(!x.field.includes(art));assert(s.log.some(l=>/flips a coin|flip a coin/.test(l)));
+}
 console.log('deck lab bot 37 ok');

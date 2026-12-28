@@ -7528,6 +7528,11 @@ export function createDeckLabServerEngine(){
    .replace(/^Whenever CARDNAME attacks while saddled, choose a nonlegendary creature that saddled it this turn and create a tapped and attacking token that['’]s a copy of it\. Sacrifice that token at the beginning of the next end step\. Repeat this process once\.[ \t]*$/m,'Whenever CARDNAME attacks while saddled, b37 Calamity.')
    .replace(/^Whenever CARDNAME deals combat damage to a player, you may sacrifice a creature that saddled it this turn\. If you do, draw X cards, then put up to X land cards from your hand onto the battlefield tapped, where X is the sacrificed creature['’]s power\.[ \t]*$/m,'Whenever CARDNAME deals combat damage to a player, b37 Gitrog.')
    .replace(/^Whenever CARDNAME attacks, for each opponent, create a tapped token that['’]s a copy of the exiled card attacking that opponent\. At the beginning of your next end step, sacrifice those tokens\.[ \t]*$/m,'Whenever CARDNAME attacks, b37 Siegebreaker.');
+  // (bot 37) Mimeoplasm, Revered One.
+  text=text.replace(/^As CARDNAME enters, exile up to X creature cards from your graveyard\. It enters with three \+1\/\+1 counters on it for each creature card exiled this way\.[ \t]*$/m,'b37 Mimeoplasm enters.')
+   .replace(/^\{(\d+)\}: CARDNAME becomes a copy of target creature card exiled with it, except it['’]s 0\/0 and has this ability\.[ \t]*$/m,'{$1}: b37 Mimeoplasm copy.');
+  // (bot 37) Hawkeye, Master Marksman. Approximation: pays {1} as often as it can (up to three) and picks Explosive, Net, then Boomerang.
+  text=text.replace(/^Trick Arrows — Whenever CARDNAME becomes tapped, you may pay \{1\} up to three times\. When you do, choose up to that many —\n• Net — Target creature can['’]t block this turn\.\n• Explosive — CARDNAME deals 2 damage to target player\.\n• Boomerang — Discard a card, then draw a card\.[ \t]*$/m,'Whenever CARDNAME becomes tapped, b37 Hawkeye.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11439,6 +11444,8 @@ export function createDeckLabServerEngine(){
   // The Spot, Living Portal. Approximation: the targets are chosen automatically (best opposing ones).
   if(/^exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard\.$/i.test(text))return {target:null,effects:[{t:'b37Spot'}]};
   if(/^put (?:him|her|it) on the bottom of (?:his|her|its) owner['’]s library\. If you do, return the exiled cards to their owners['’] hands\.$/i.test(text))return {target:null,effects:[{t:'b37SpotDie'}]};
+  if(/^b37 Mimeoplasm copy\.$/.test(text))return {target:null,effects:[{t:'b37MimeoCopy'}]};
+  if(/^b37 Hawkeye\.$/.test(text))return {target:null,effects:[{t:'b37Hawkeye'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11455,6 +11462,9 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Breeches, the Blastmaker. Approximation: sacrifices its cheapest artifact when it has one; the flip uses the game's fixed seed.
+  if(/^Whenever you cast your second spell each turn, you may sacrifice an artifact\. If you do, flip a coin\. When you win the flip, copy that spell\. You may choose new targets for the copy\. When you lose the flip, CARDNAME deals damage equal to that spell['’]s mana value to any target\.$/.test(line))return hook({on:'b37Breeches'});
+  if(/^b37 Mimeoplasm enters\.$/.test(line))return hook({on:'b37Mimeo'});
   // Dawnhand Dissident. Approximation: any creature card you own in exile counts as exiled with it.
   if(/^During your turn, you may cast creature spells from among cards you own exiled with CARDNAME by removing three counters from among creatures you control in addition to paying their other costs\.$/.test(line))return hook({on:'b37Dawnhand'});
   // Lazav, Wearer of Faces. Approximation: any plain creature card in exile counts as exiled with him.
@@ -11832,6 +11842,18 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    for(const [i,z] of s.players.entries())for(const k of z.exile.filter(k=>k.b37SpotBy===source.id)){z.exile.splice(z.exile.indexOf(k),1);delete k.b37SpotBy;s.players[k.owner??i].hand.push(k);log(s,k.name+' returns to its owner’s hand.');}return false;}
   if(e.t==='b37Lazav'){const me=onField(s,source.id);if(!me)return false;const pool=s.players.flatMap(y=>y.exile).filter(c=>/\bCreature\b/.test(String(c.type_line||'').split(' // ')[0])&&!c.suspended&&!c.heldBy&&!c.heldInHandBy&&!c.exilePermission&&!c.onAdventure&&c.plottedTurn==null&&c.foretoldTurn==null);
    if(!pool.length)return false;const pick=pool.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a);if(me.cloneOriginal&&!me.copyUntilEnd)return false;becomeCopyOf(s,me,pick,true);return false;}
+  if(e.t==='b37MimeoCopy'){const me=onField(s,source.id);if(!me)return false;const pool=s.players.flatMap(y=>y.exile).filter(c=>c.b37MimeoBy===me.id);if(!pool.length)return false;
+   const pick=pool.reduce((a,b)=>base(b.power)>base(a.power)?b:a);becomeCopyOf(s,me,pick,false);me.power='0';me.toughness='0';me.copiedFixedStats=true;delete me.card_faces;
+   me.oracle_text=[me.oracle_text,(e.cost||'{2}')+': This creature becomes a copy of target creature card exiled with it, except it\'s 0/0 and has this ability.'].filter(Boolean).join('\n');return false;}
+  if(e.t==='b37Hawkeye'){const x=s.players[p];let n=0;while(n<3){const pay=payment(x,'{1}');if(!pay)break;spend(s,x,pay,'{1}');n++;}if(!n)return false;
+   const q=s.players.findIndex((y,j)=>j!==p&&!y.eliminated);if(q>=0){damagePlayer(s,q,2,source,p);}
+   if(n>=2&&q>=0){const b=s.players[q].field.filter(c=>isCreature(c)&&!c.tapped).sort((a,b)=>base(b.power)-base(a.power))[0];if(b){(b.tempKw||=[]).push('cant-block');log(s,b.name+' can’t block this turn.');}}
+   if(n>=3&&x.hand.length){const w=x.hand.slice().sort((a,b)=>(isLand(b)?1:0)-(isLand(a)?1:0)||evidenceManaValue(a)-evidenceManaValue(b))[0];doDiscard(s,p,[w.id]);draw(s,p);}
+   return false;}
+  if(e.t==='b37Breeches'){const x=s.players[p],art=x.field.filter(f=>permIs(f,['artifact'])&&f.id!==source.id).sort((a,b)=>(isCreature(a)?1:0)-(isCreature(b)?1:0)||evidenceManaValue(a)-evidenceManaValue(b))[0];if(!art)return false;
+   sacrificeGroup(s,p,[art.id]);const won=b37TwoHeaded(s,p)||shuffleRandom(s)<.5;log(s,source.name+': '+(p?who(s,p)+' flips':'you flip')+' a coin and '+(won?'wins':'loses')+' the flip.');
+   if(won){apply(s,p,source,[{t:'copySpell',spell:e.spell},...rest],allTargets);return true;}
+   const q=s.players.findIndex((y,j)=>j!==p&&!y.eliminated);if(q>=0&&e.mv>0)damagePlayer(s,q,e.mv,source,p);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -12640,7 +12662,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;delete c.imprinted;delete c.imprintTypes;if(c.abilityProfile?.isKickVariant)delete c.abilityProfile;
   delete c.escaped;
   delete c.siegeMode;delete c.b10Number;// (bot 10)
-  delete c.backupGrants;delete c.selfGrants;delete c.turnGrants;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.perTurnAb;delete c.triggeredOnce;delete c.arrivalGroup;
+  delete c.backupGrants;delete c.selfGrants;delete c.turnGrants;delete c.b37MimeoDone;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.perTurnAb;delete c.triggeredOnce;delete c.arrivalGroup;
   for(const item of s.stack)for(const effect of item.card.abilityProfile?.effects||[])
    if(effect.t==='stationCounters'&&effect.worker===c.id&&effect.workerEntry===c.entrySerial||
     effect.t==='mentor'&&item.card.source===c.id&&effect.entry===c.entrySerial)effect.lki=pw(c);
@@ -15223,6 +15245,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(let i=0;original&&i<conspirators.length/2;i++)
    queueRulesTrigger(s,p,c,{text:'Conspire',effects:[{t:'copySpell',spell:clone(original)}]});
   if(original&&!original.copy&&x.spellsTurn?.turn===s.turn&&x.spellsTurn.n===2)for(const f of x.field)if((support(f).hooks||[]).some(h=>h.on==='b37Taigam'))queueRulesTrigger(s,p,f,{text:'Flurry — copy it, then suspend it.',effects:[{t:'copySpell',spell:clone(original)},{t:'b37Suspend',id:c.id}]});// (bot 37) Taigam
+  if(original&&!original.copy&&x.spellsTurn?.turn===s.turn&&x.spellsTurn.n===2)for(const f of x.field)if((support(f).hooks||[]).some(h=>h.on==='b37Breeches'))queueRulesTrigger(s,p,f,{text:'Breeches — sacrifice an artifact and flip a coin.',effects:[{t:'b37Breeches',spell:clone(original),mv:evidenceManaValue(c)}]});// (bot 37) Breeches
   if(original&&x.nextSpellCopies?.length){
    const manaValue=manaValueOfCost(costOf(c))+(original.x||0)*(costOf(c).match(/\{X\}/g)||[]).length;
    x.nextSpellCopies=x.nextSpellCopies.filter(rule=>{
@@ -21279,6 +21302,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   ow.exile.splice(k,1);c.face=1;c.sick=true;c.tapped=false;c.damage=0;c.counters={finality:1};ow.field.push(c);log(s,c.card_faces[1].name+' enters the battlefield transformed.');entered(s,p,c);}
  function restoreClone(c){if(!c.cloneOriginal)return;const o=c.cloneOriginal;delete c.cloneOriginal;for(const [k,v] of Object.entries(o)){if(v===undefined)delete c[k];else c[k]=v;}}
  function entered(s,p,c,...rest){
+  if((support(c).hooks||[]).some(h=>h.on==='b37Mimeo')&&!c.b37MimeoDone){c.b37MimeoDone=true;const x=s.players[p],n=Math.max(0,c.xPaid|0),pool=x.graveyard.filter(k=>/\bCreature\b/.test(String(k.type_line||'').split(' // ')[0])).sort((a,b)=>base(b.power)-base(a.power)).slice(0,n);
+   if(pool.length){removeFromGraveyard(s,x,pool);for(const k of pool){x.exile.push(k);k.b37MimeoBy=c.id;}addCounters(s,c,{'+1/+1':3*pool.length});log(s,c.name+' exiles '+pool.length+' creature card'+(pool.length===1?'':'s')+'.');}}// (bot 37) Mimeoplasm
   if(isCreature(c)&&Array.isArray(s.attackers)&&!s.attackers.includes(c.id)&&/attack|block|strike|damage/.test(s.phase||'')&&s.players[p]?.field.some(f=>f!==c&&s.attackers.includes(f.id))&&hooksOf(s.players[p],'enterAttacking').length){// (bot 12) Kira Nerys
    const mate=s.players[p].field.find(f=>f!==c&&s.attackers.includes(f.id)),defender=s.defOf?.[mate.id]??s.players.findIndex((y,j)=>j!==p&&!y.eliminated);
    c.tapped=true;s.attackers.push(c.id);s.defOf={...(s.defOf||{}),[c.id]:defender};log(s,c.name+' enters tapped and attacking.');
