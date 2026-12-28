@@ -7537,6 +7537,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // (bot 37) Vanille and Ragnarok (meld).
   text=text.replace(/^At the beginning of your first main phase, if you both own and control CARDNAME and a creature named Fang, Fearless l['’]Cie, you may pay \{3\}\{B\}\{G\}\. If you do, exile them, then meld them into Ragnarok, Divine Deliverance\.[ \t]*$/m,'At the beginning of your first main phase, b37 Vanille melds.')
    .replace(/^When CARDNAME dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield\.[ \t]*$/m,'When CARDNAME dies, b37 Ragnarok.');
+  // (bot 37) Aang, at the Crossroads: delayed transform.
+  text=text.replace(/^When another creature you control leaves the battlefield, transform CARDNAME at the beginning of the next upkeep\.[ \t]*$/m,'Whenever another creature you control leaves the battlefield, b37 Aang marks.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -8450,6 +8452,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    // (lane mana) Everflowing Chalice.
    if(/^\{T\}: Add \{C\} for each charge counter on CARDNAME\.$/.test(l)){extra.variableMana={kind:'chargeC'};return false;}
    if(/^\{T\}: Choose a color\. Add one mana of that color for each charge counter on CARDNAME\.$/.test(l)){extra.variableMana={kind:'charge'};extra.oneColor=true;extra.abilities.push({cost:'',tap:true,text:l,target:null,effects:[{t:'addCount',sourceCharge:true}]});return false;}
+   // (bot 37) Avatar Kyoshi.
+   if(/^\{T\}: Add X mana of any one color, where X is the greatest power among creatures you control\.$/.test(l)){
+    extra.variableMana={kind:'b37Greatest'};extra.oneColor=true;
+    extra.abilities.push({cost:'',tap:true,text:l,target:null,effects:[{t:'addCount',sourcePower:true,b37Greatest:true}]});return false;
+   }
    if(/^\{T\}: Add X mana of any one color, where X is the number of charge counters on CARDNAME\.$/.test(l)){
     extra.variableMana={kind:'charge'};extra.oneColor=true;
     extra.abilities.push({cost:'',tap:true,text:l,target:null,effects:[{t:'addCount',sourceCharge:true}]});return false;
@@ -11466,6 +11473,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^b37 Vanille melds\.$/.test(text))return {target:null,effects:[{t:'b37Meld'}]};
   // Ragnarok. Approximation: the best opposing permanent and the best nonlegendary permanent card are chosen.
   if(/^b37 Ragnarok\.$/.test(text))return {target:null,effects:[{t:'b37Ragnarok'}]};
+  // The Legend of Kyoshi II. Approximation: the land does not also become an Island.
+  if(/^Earthbend X, where X is the number of cards in your hand\. That land becomes an Island in addition to its other types\.$/.test(text)){const r=effects('Earthbend 1.');if(r&&r.effects?.[0]?.t==='earthbend')return {...r,effects:[{...r.effects[0],b37Hand:true}]};}
+  if(/^b37 Aang marks\.$/.test(text))return {target:null,effects:[{t:'b37AangMark'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11482,6 +11492,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // The Holodeck. Approximation: there is no outside-the-game zone, so only the graveyard is used.
+  if(/^Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard\.$/.test(line))return hook({on:'b37Holodeck'});
   // Scotty, Miracle Worker. Approximation: Scotty himself may be returned for the beam cost.
   if(/^During your main phase, each card in your graveyard has beam me up\. The beam me up cost is equal to that spell['’]s mana cost\. CARDNAME can['’]t be beamed up to cast a spell this way\.$/.test(line))return hook({on:'b37Scotty'});
   if(/^When the chosen creature leaves the battlefield, transform CARDNAME\.$/.test(line))return hook({on:'b37Note'});// (bot 37) Zenos: watched in the statics pass
@@ -11913,6 +11925,7 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    const g=x.graveyard.filter(c=>c.id!==source.id&&b37MuldTypes(c).length&&!/\bLegendary\b/.test(c.type_line||'')).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))[0];if(g)reanimateCard(s,p,{x,c:g},{});return false;}
   if(e.t==='b37Emrakul'){const x=s.players[p],me=x.exile.find(c=>c.id===source.id),l=b37TargetCard(s,target,allTargets);if(l&&me)l.b37Emrak=me.id;
    if(me)grantExilePlay(s,p,me,{duration:'indefinite',spellOnly:true},source);return false;}
+  if(e.t==='b37AangMark'){const me=onField(s,source.id);if(me&&!me.face)me.b37AangUp=true;return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -12375,6 +12388,7 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    const prof=support(c),rule=prof.countMana,variable=prof.variableMana;
    if(variable)c.dynamicUnits=variable.kind==='colors'?[...new Set(field.flatMap(colorsOf))].map(color=>[color]):
     variable.kind==='power'?Array.from({length:Math.max(0,pw(c))},()=>ANY_COLOR):
+    variable.kind==='b37Greatest'?Array.from({length:Math.max(0,...field.filter(isCreature).map(pw))},()=>ANY_COLOR):// (bot 37) Avatar Kyoshi
     variable.kind==='charge'?Array.from({length:Math.max(0,c.counters?.charge||0)},()=>ANY_COLOR):
     variable.kind==='chargeC'?Array.from({length:Math.max(0,c.counters?.charge||0)},()=>['C']):
     variable.kind==='grave-permanents'?(graveyard||[]).filter(permanentCard).map(()=>ANY_COLOR):
@@ -14951,11 +14965,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function b37MuldTypes(c){const t=String(c.type_line||'').split(' // ')[0];return B37_PERM_TYPES.filter(k=>new RegExp('\\b'+k+'\\b').test(t));}
  function b37MuldGrants(s,p,x){
   const on=s.active===p&&x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Muldrotha')),used=x.b37Muld?.turn===s.turn?x.b37Muld.used:[];
-  for(const c of x.graveyard){const free=on&&b37MuldTypes(c).some(k=>!used.includes(k));
+  const holo=s.active===p&&x.b37Holo!==s.turn&&x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Holodeck'));// (bot 37) The Holodeck
+  for(const c of x.graveyard){const free=on&&b37MuldTypes(c).some(k=>!used.includes(k))||holo&&(c.owner??p)===p&&b37MuldTypes(c).length>0;
    if(free&&!c.b37Muld){c.b37Muld=true;if(isLand(c))c.gravePlayTurn=s.turn;else c.graveCastTurn=s.turn;}
    else if(!free&&c.b37Muld){delete c.b37Muld;if(c.gravePlayTurn===s.turn)delete c.gravePlayTurn;if(c.graveCastTurn===s.turn)delete c.graveCastTurn;}}
  }
- function b37MuldUse(s,p,c){const x=s.players[p];if(x.b37Muld?.turn!==s.turn)x.b37Muld={turn:s.turn,used:[]};const k=b37MuldTypes(c).find(k=>!x.b37Muld.used.includes(k));if(k)x.b37Muld.used.push(k);delete c.b37Muld;}
+ function b37MuldUse(s,p,c){const x=s.players[p];if(x.b37Muld?.turn!==s.turn)x.b37Muld={turn:s.turn,used:[]};const on=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Muldrotha'));const k=on&&b37MuldTypes(c).find(k=>!x.b37Muld.used.includes(k));if(k)x.b37Muld.used.push(k);else x.b37Holo=s.turn;delete c.b37Muld;}
  function cast(s,p,id,target,selected=null,opts={}){
   if(s.players[p]?.b37NoSpells===s.turn)throw Error('That player is under another player’s control this turn.');// (bot 37) Secret of Bloodbending
   {const b32=b32SneakCard(s,p,{id},opts);if(b32)return b32SneakCast(s,p,b32,target,selected,opts);}// (bot 32) Ninja Teen
@@ -17589,7 +17604,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='revealCast'){revealCast(s,p,source,e.capFromN?{...e,cap:Math.max(0,e.n)}:e,list.slice(i+1),allTargets);return;}
    if(e.t==='backup'){
     if(t&&isOn(s,t)){
-     putCounters(t,{'+1/+1':e.n});
+     putCounters(t,{'+1/+1':e.b37Hand?s.players[p].hand.length:e.n});
      if(t.id!==source.id){
       (t.tempKw||=[]).push(...e.grants.kw);
       (t.backupGrants||=[]).push(e.grants);
@@ -18593,7 +18608,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
       ...(previous?.persistent&&previous.type?{type:previous.type}:{}),persistent:true,
       stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};
      (t.earthbends||=[]).push({p,source:{id:source.id,name:source.name}});
-     putCounters(t,{'+1/+1':e.n});
+     putCounters(t,{'+1/+1':e.b37Hand?s.players[p].hand.length:e.n});
      for(const {f,h} of hooksOf(s.players[p],'earthbendEvent'))(s.tapTriggers||=[]).push({p,source:f,r:h.r});
      if(e.whenDone)queueRulesTrigger(s,p,source,e.whenDone);
     }
@@ -18610,7 +18625,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='awakenLand'){
     if(t&&isLand(t)){
-     putCounters(t,{'+1/+1':e.n});
+     putCounters(t,{'+1/+1':e.b37Hand?s.players[p].hand.length:e.n});
      t.animation={p:0,q:0,colors:[],type:'Elemental',kw:['haste'],persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};
      if(t.enteredTurn===s.turn)t.sick=true;
     }
@@ -18749,7 +18764,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='addCount'){
     if(e.distinctPower||e.sourcePower||e.sourceCharge||e.chooseAmount||e.countedChoice){
      const permanent=(e.sourcePower||e.sourceCharge)&&onField(s,source.source||source.id);
-     const n=e.chooseAmount??(e.countedChoice?e.n:e.sourcePower?(permanent?Math.max(0,pw(permanent)):0):e.sourceCharge?(permanent?.counters?.charge||0):distinctPowers(s.players[p]));
+     const n=e.chooseAmount??(e.countedChoice?e.n:e.b37Greatest?Math.max(0,...s.players[p].field.filter(isCreature).map(pw)):e.sourcePower?(permanent?Math.max(0,pw(permanent)):0):e.sourceCharge?(permanent?.counters?.charge||0):distinctPowers(s.players[p]));
      if(!n)continue;
      if(s.mode==='bot'&&p===1)addFixedMana(s,p,source,n,manaColorForBot(s,p,n),e.keep,e.restriction);
      else{
@@ -22381,6 +22396,7 @@ s.thatPlayer=dp;if(s.result)break;
    if(r&&!c.caseSolved&&meetsCondition(s,s.active,c,r.cond))
     queueRulesTrigger(s,s.active,c,{text:'To solve — '+r.condition,effects:[{t:'solveCase',entry:c.entrySerial}]});
   }
+  if(s.phase==='upkeep')for(const y of s.players)for(const c of y.field)if(c.b37AangUp){delete c.b37AangUp;if(c.card_faces?.length===2&&!c.face){flip(s,c,1);log(s,c.name+' transforms.');}}// (bot 37) Aang
   if(s.phase==='upkeep')for(const [i,y] of s.players.entries()){const due=y.field.filter(c=>c.b37UpkeepSac!=null&&c.b37UpkeepSac<s.turn).map(c=>c.id);if(due.length){log(s,'The Firion token copies are sacrificed.');sacrificeGroup(s,i,due);}}// (bot 37) Firion
   if(s.phase==='upkeep')for(const c of s.players[s.active].exile){
    if(c.suspended&&c.counters?.time>0)

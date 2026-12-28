@@ -1249,4 +1249,29 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.activate(s,0,c.id,idx,tgt.id);run(s);assert(x.exile.some(k=>k.id===c.id));assert(tgt.b37Emrak);
  assert.deepEqual(E.support(tgt).units,[['C'],['C']]);
 }
+// The Holodeck: one permanent card from the graveyard each turn.
+{
+ const hd={name:'The Holodeck',type_line:'Legendary Artifact',mana_cost:'{7}',cmc:7,oracle_text:'Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard.'};
+ const s=table();const x=s.players[0];put(s,0,hd);put(s,0,land('Forest','Forest'));put(s,0,land('Forest','Forest'));
+ const a=put(s,0,creature('Bear','{0}',2,2),'graveyard');const b=put(s,0,creature('Bat','{0}',1,1),'graveyard');E.check(s);
+ E.cast(s,0,a.id,null,null,{grave:'native'});run(s);assert(x.field.includes(a));E.check(s);
+ assert.throws(()=>E.cast(s,0,b.id,null,null,{grave:'native'}));
+}
+// The Legend of Kyoshi: earthbend X (cards in hand); Avatar Kyoshi taps for the greatest power.
+{
+ const s=table();const x=s.players[0];const f=put(s,0,land('Forest','Forest'));for(let i=0;i<3;i++)put(s,0,creature('Card'+i,'{9}',1,1),'hand');
+ const sp=put(s,0,{name:'Bend',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Earthbend X, where X is the number of cards in your hand. That land becomes an Island in addition to its other types.'},'hand');
+ E.cast(s,0,sp.id,f.id);run(s);assert.equal(f.counters['+1/+1'],3);
+ const ky={name:'Avatar Kyoshi',type_line:'Legendary Creature — Avatar',mana_cost:'{0}',cmc:0,power:'5',toughness:'5',oracle_text:'Lands you control have trample and hexproof.\n{T}: Add X mana of any one color, where X is the greatest power among creatures you control.'};
+ const k=put(s,0,ky);k.sick=false;E.check(s);assert(E.support(k).variableMana);
+}
+// Aang, at the Crossroads: another creature leaves, transform at the next upkeep.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const ac=cards.find(c=>c.name==='Aang, at the Crossroads // Aang, Destined Savior');
+ const s=table();const x=s.players[0];const a=put(s,0,ac);const b=put(s,0,creature('Bear','{1}',2,2));
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,b.id);run(s);
+ assert(a.b37AangUp);for(let i=0;i<60&&a.b37AangUp;i++){if(s.phase==='attack'){E.attack(s,s.active,[]);continue;}if(s.phase==='block'){E.block(s,s.priority,{});continue;}if(s.pending){E.lookDone(s,s.pending.controller,[]);continue;}E.pass(s,s.priority);}
+ assert.equal(a.face,1);
+}
 console.log('deck lab bot 37 ok');
