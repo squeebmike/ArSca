@@ -1937,7 +1937,7 @@ for(const ours of [true,false]){
   lands(s,0,forest,2);
   const hunter=creature('Itzquinth, Firstborn of Gishath','{0}',2,2,'Haste\nWhen Itzquinth enters, you may pay {2}. When you do, target Dinosaur you control deals damage equal to its power to another target creature.','Creature — Dinosaur');
   assert.notEqual(kind(hunter),'manual');
-  play(s,p,hunter);both(s);
+  play(s,p,hunter);both(s);assert(s.stack.at(-1)?.ability);both(s);
   assert.equal(s.pending.mode,'payOffer');E.lookDone(s,0,['pay']);
   E.targetDone(s,0,dino.id);E.targetDone(s,0,foe.id);resolveStack(s);
   assert.ok(s.players[1].graveyard.includes(foe));assert.equal(dino.damage,0);
@@ -2752,7 +2752,7 @@ for(const choose of [false,true]){
  const ace=put(s,0,creature('Pulsar Squadron Ace','{2}{W}',2,2,"When this creature enters, look at the top five cards of your library. You may reveal a Spacecraft card from among them and put it into your hand. Put the rest on the bottom of your library in a random order. If you didn't put a card into your hand this way, put a +1/+1 counter on this creature."),'hand');
  const ship=put(s,0,{name:'Test Spacecraft',type_line:'Artifact — Spacecraft',mana_cost:'{2}',oracle_text:''},'library');
  x.library.unshift(x.library.pop());
- E.cast(s,0,ace.id);both(s);assert.deepEqual(s.pending.ids,[ship.id]);E.lookDone(s,0,choose?[ship.id]:[]);
+ E.cast(s,0,ace.id);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.deepEqual(s.pending.ids,[ship.id]);E.lookDone(s,0,choose?[ship.id]:[]);
  assert.equal(x.hand.includes(ship),choose);assert.equal(ace.counters?.['+1/+1']||0,choose?0:1);
 }
 
@@ -2773,7 +2773,7 @@ for(const choose of [false,true]){
  put(s,0,{...eligible,name:'Big Artifact',mana_cost:'{3}',cmc:3},'graveyard');
  const moogle=put(s,0,creature('Delivery Moogle','{3}{W}',2,3,"Flying\nWhen this creature enters, search your library and/or graveyard for an artifact card with mana value 2 or less, reveal it, and put it into your hand. If you search your library this way, shuffle."),'hand');
  const order=x.library.map(c=>c.id);
- E.cast(s,0,moogle.id);both(s);assert.equal(s.pending?.mode,'effectChoice');
+ E.cast(s,0,moogle.id);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.equal(s.pending?.mode,'effectChoice');
  E.lookDone(s,0,['graveyard']);assert.deepEqual(s.pending.ids,[buried.id]);
  E.lookDone(s,0,[buried.id]);assert.ok(x.hand.includes(buried));assert.ok(x.library.includes(libraryCopy));
  assert.deepEqual(x.library.map(c=>c.id),order);
@@ -2800,7 +2800,7 @@ for(const search of [false,true]){
  const s=table(),x=s.players[0];lands(s,0,plains,2);
  const courier=put(s,0,creature('Courier of Comestibles','{1}{W}',2,2,"When this creature enters, you may search your library for a Food card, reveal it, put it into your hand, then shuffle. If you don't put a card into your hand this way, create a Food token."),'hand');
  const food=put(s,0,{name:'Food Card',type_line:'Artifact — Food',mana_cost:'{1}',oracle_text:''},'library');
- E.cast(s,0,courier.id);both(s);E.lookDone(s,0,[search?'accept':'decline']);
+ E.cast(s,0,courier.id);both(s);assert(s.stack.at(-1)?.ability);both(s);E.lookDone(s,0,[search?'accept':'decline']);
  if(search)E.lookDone(s,0,[food.id]);
  assert.equal(x.hand.includes(food),search);
  assert.equal(x.field.some(c=>c.token&&/Food/.test(c.type_line)),!search);
@@ -2821,7 +2821,7 @@ for(const flashback of [false,true]){
  put(s,0,creature('Flying Elf','{G}',1,1,'Flying'),'graveyard');
  const inBook=put(s,0,{...elf('No Abilities')},'library');
  const summoner=put(s,0,creature('Fang-Druid Summoner','{3}{G}',3,3,'Reach\nWhen this creature enters, you may search your library and/or graveyard for a creature card with no abilities, reveal it, and put it into your hand. If you search your library this way, shuffle.'),'hand');
- E.cast(s,0,summoner.id);both(s);E.lookDone(s,0,['both']);
+ E.cast(s,0,summoner.id);both(s);assert(s.stack.at(-1)?.ability);both(s);E.lookDone(s,0,['both']);
  assert.deepEqual(s.pending?.ids,[inBook.id,blank.id]);E.lookDone(s,0,[blank.id]);assert.ok(x.hand.includes(blank));
 }
 
@@ -3374,7 +3374,7 @@ for(const landMilled of [true,false]){
   'When Lluwen enters, mill four cards, then you may put a creature or land card from among the milled cards on top of your library.',
   'Legendary Creature — Elf Druid'),'hand');
  const c=put(s,0,elf('Milled creature'),'library');x.library.unshift(x.library.pop());
- assert.equal(kind(source),'creature');E.cast(s,0,source.id);both(s);
+ assert.equal(kind(source),'creature');E.cast(s,0,source.id);both(s);assert(s.stack.at(-1)?.ability);both(s);
  assert.equal(s.pending?.destination,'top');E.lookDone(s,0,[c.id]);
  assert.equal(x.library[0],c);assert.ok(!x.hand.includes(c));
 }
@@ -3774,7 +3774,7 @@ for(const accept of [false,true]){
  const clue=put(s,0,{name:'Clue',type_line:'Token Artifact — Clue'},'field',{token:true});
  const foe=put(s,1,elf('Guard',3,3));
  const crook=put(s,0,creature('Cornered Crook','{4}{R}',5,4,'When this creature enters, you may sacrifice an artifact. When you do, this creature deals 3 damage to any target.'),'hand');
- E.cast(s,0,crook.id);both(s);assert.equal(s.pending?.mode,'offer');assert.ok(s.players[0].field.includes(clue));
+ E.cast(s,0,crook.id);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.equal(s.pending?.mode,'offer');assert.ok(s.players[0].field.includes(clue));
  E.lookDone(s,0,accept?[clue.id]:[]);assert.equal(s.players[0].field.includes(clue),!accept);
  if(accept){assert.equal(s.pending?.kind,'target');E.targetDone(s,0,foe.id);both(s);assert.ok(s.players[1].graveyard.includes(foe));}
  else assert.equal(s.stack.length,0);
@@ -3925,7 +3925,7 @@ const wurm=()=>({...creature('Germinating Wurm','{4}{G}',4,4,'When this creature
 {
  const s=table();s.active=s.priority=1;lands(s,1,forest,2);
  const w=put(s,1,wurm(),'hand');E.bot(s);assert.equal(s.stack.at(-1)?.warp,true);
- both(s);assert.ok(s.players[1].field.includes(w));assert.equal(s.players[1].life,22);
+ both(s);assert.ok(s.players[1].field.includes(w));assert(s.stack.at(-1)?.ability);both(s);assert.equal(s.players[1].life,22);
  s.phase='main2';both(s);assert.equal(s.phase,'end');assert.ok(s.players[1].field.includes(w));
  both(s);assert.ok(s.players[1].exile.includes(w));assert.equal(E.exileCastable(s,w),false);
  s.turn++;s.phase='main1';assert.equal(E.exileCastable(s,w),true);
@@ -3985,7 +3985,7 @@ for(const tokenName of ['Map','Lander']){
  assert.equal(kind(g),'creature');assert.equal(E.payment(s.players[1],E.costFor(s,1,g,null)),null);
  assert.ok(E.payment(s.players[1],E.costFor(s,1,g,null,{kicked:true})));
  E.bot(s);assert.equal(s.stack.at(-1)?.card.id,g.id);assert.equal(s.stack.at(-1).kicked,true);
- assert.ok(!s.players[1].field.includes(food));both(s);assert.ok(s.players[1].field.includes(g));
+ assert.ok(!s.players[1].field.includes(food));both(s);assert.ok(s.players[1].field.includes(g));assert(s.stack.at(-1)?.ability);both(s);
  assert.equal(s.players[1].life,23);
 }
 
@@ -4183,7 +4183,7 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
 // Dragonstorm: returns to hand when a Dragon enters.
 {const s=table();const st=put(s,0,N.storm);lands(s,0,mountain,2);const dragon=put(s,0,creature('Drake','{1}{R}',2,2,'Flying','Creature — Dragon'),'hand');E.cast(s,0,dragon.id);both(s);assert.ok(s.players[0].hand.some(c=>c.id===st.id),'back to hand');}
 // Shroudstomper: drains on entering and on attacking.
-{const s=table();lands(s,0,plains,7);s.players[0].field.slice(0,7).forEach(l=>{l.name='Mox';l.type_line='Land';l.oracle_text='{T}: Add {W} or {B}.';});const st=put(s,0,N.shroud,'hand');E.cast(s,0,st.id);both(s);assert.equal(s.players[1].life,18);
+{const s=table();lands(s,0,plains,7);s.players[0].field.slice(0,7).forEach(l=>{l.name='Mox';l.type_line='Land';l.oracle_text='{T}: Add {W} or {B}.';});const st=put(s,0,N.shroud,'hand');E.cast(s,0,st.id);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.equal(s.players[1].life,18);
  const on=s.players[0].field.find(c=>c.id===st.id);on.sick=false;toCombat(s);E.attack(s,0,[on.id]);assert.equal(s.players[1].life,16);}
 
 // PREPARE: enters prepared; casting the copy unprepares it and the copy goes nowhere.
@@ -4314,8 +4314,8 @@ assert.ok(E.support(N.informant).etb.length&&E.support(N.informant).dies,'enters
  s.phase='main2';both(s);assert.ok(s.players[0].field.includes(c));both(s);assert.ok(s.players[0].hand.includes(c));}
 {const s=table();lands(s,0,island,3);
  const c=put(s,0,{...creature('Mulldrifter','{4}{U}',2,2,'Flying\nWhen this creature enters, draw two cards.\nEvoke {2}{U}'),keywords:['Flying','Evoke']},'hand');
- E.cast(s,0,c.id,null,null,{alt:'evoke'});both(s);assert.equal(s.players[0].hand.length,2);
- assert.ok(s.players[0].field.includes(c));both(s);assert.ok(s.players[0].graveyard.includes(c));}
+ E.cast(s,0,c.id,null,null,{alt:'evoke'});both(s);assert.equal(s.stack.length,2,'draw and evoke sacrifice are separate triggers');assert.equal(s.players[0].hand.length,0,'entry draw has not resolved');
+ assert.ok(s.players[0].field.includes(c));both(s);assert.ok(s.players[0].graveyard.includes(c));both(s);assert.equal(s.players[0].hand.length,2,'draw trigger survives source sacrifice');}
 
 // Echo checks at the controller's next upkeep and can be declined even with mana available.
 {const s=table();lands(s,0,mountain,1);
@@ -4620,7 +4620,7 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
  const burn=put(s,0,{name:'Prototype test burn',type_line:'Instant',mana_cost:'{R}',oracle_text:'Prototype test burn deals 3 damage to target creature.'},'hand');
  assert.equal(E.costFor(s,0,proto,null,{alt:'prototype'}),'{3}{G}');
  E.cast(s,0,proto.id,null,null,{alt:'prototype'});assert.equal(s.stack[0].card.cmc,4);both(s);
- assert.equal(E.pw(proto),3);assert.equal(s.players[0].life,23);
+ assert.equal(E.pw(proto),3);assert(s.stack.at(-1)?.ability);both(s);assert.equal(s.players[0].life,23);
  E.cast(s,0,burn.id,proto.id);both(s);
  assert.ok(s.players[0].graveyard.includes(proto));assert.equal(proto.cmc,7);assert.equal(E.costOf(proto),'{7}');assert.equal(proto.power,'6');
 }
@@ -4678,7 +4678,7 @@ for(const n of [7,8]){const s=table();lands(s,1,island,n);
 {const s=table();lands(s,0,island,3);
  const coat=put(s,0,{name:'Cryptic Coat',type_line:'Artifact — Equipment',mana_cost:'{2}{U}',keywords:['Cloak'],oracle_text:"When this Equipment enters, cloak the top card of your library, then attach this Equipment to it.\nEquipped creature gets +1/+0 and can't be blocked.\n{1}{U}: Return this Equipment to its owner's hand."},'hand');
  const blank=put(s,0,island,'library');s.players[0].library=[blank];
- E.cast(s,0,coat.id);both(s);assert.equal(coat.attachedTo,blank.id);assert.equal(E.kwN(blank,'ward'),2);
+ E.cast(s,0,coat.id);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.equal(coat.attachedTo,blank.id);assert.equal(E.kwN(blank,'ward'),2);
  assert.equal(E.pw(blank),3);assert.ok(E.has(blank,'unblockable'));assert.deepEqual(E.turnUpOptions(s,0,blank),[]);
 }
 
@@ -5023,7 +5023,7 @@ for(const useAura of [false,true]){
   E.lookDone(s,0,[protectedTarget.id]);assert.equal(aura.attachedTo,protectedTarget.id);
   assert.ok(s.players[0].field.includes(aura));assert.ok(E.has(protectedTarget,'cant-attack'));
  }else{
-  assert.ok(s.players[0].field.includes(recruit));assert.equal(recruit.sick,true);assert.equal(s.players[0].life,22);
+  assert.ok(s.players[0].field.includes(recruit));assert.equal(recruit.sick,true);assert(s.stack.at(-1)?.ability);both(s);assert.equal(s.players[0].life,22);
  }
 }
 
@@ -5229,7 +5229,7 @@ for(const expires of [true,false]){
 {const s=table();lands(s,0,mountain,3);
  const source=put(s,0,creature('Prickly Pair','{2}{R}',2,2,
   'When this creature enters, create a 1/1 red Mercenary creature token with "{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery."'),'hand');
- E.cast(s,0,source.id);both(s);
+ E.cast(s,0,source.id);both(s);assert(s.stack.at(-1)?.ability);both(s);
  const token=s.players[0].field.find(c=>c.token);assert.ok(token);assert.equal(E.support(token).abilities[0].sorcery,true);
  const protectedTarget=put(s,1,creature('Has red protection','{W}',2,2,'Protection from red'));
  assert.equal(E.canBlock(token,protectedTarget),false);
@@ -5286,7 +5286,7 @@ for(const option of ['lesson','discard','decline']){
  const lesson=put(s,0,{name:'Lesson card',type_line:'Sorcery — Lesson',mana_cost:'{1}',oracle_text:'Draw a card.'},'sideboard');
  const discard=put(s,0,elf('Discard choice'),'hand');
  const unrelated=put(s,0,elf('Sideboard non-Lesson'),'sideboard');
- E.cast(s,0,professor.id);both(s);
+ E.cast(s,0,professor.id);both(s);assert(s.stack.at(-1)?.ability);both(s);
  assert.deepEqual(s.pending.ids,[lesson.id,discard.id,'decline']);
  assert.throws(()=>E.lookDone(s,0,[unrelated.id]),/Choose from/);
  E.lookDone(s,0,[option==='lesson'?lesson.id:option==='discard'?discard.id:'decline']);
@@ -5365,7 +5365,7 @@ for(const option of ['haste','counter']){
  const creatureCard=put(s,0,creature('Person of Interest','{2}{R}',2,2,
   'When this creature enters, suspect it. Create a 2/2 white and blue Detective creature token.'),'hand');
  const bounce=put(s,1,{name:'Suspect bounce',type_line:'Instant',mana_cost:'{U}',oracle_text:"Return target creature to its owner's hand."},'hand');
- E.cast(s,0,creatureCard.id);both(s);
+ E.cast(s,0,creatureCard.id);both(s);assert(s.stack.at(-1)?.ability);both(s);
  assert.ok(E.has(creatureCard,'menace'));assert.equal(E.canBlock(creatureCard),false);
  assert.equal(s.players[0].field.filter(c=>c.token).length,1);
  E.pass(s,0);E.cast(s,1,bounce.id,creatureCard.id);both(s);
@@ -5873,7 +5873,7 @@ for(const takeLand of [false,true]){
  const s=table(),old=put(s,0,forest,'graveyard');
  const land=put(s,0,mountain,'library');s.players[0].library=[land,...s.players[0].library.slice(0,2)];
  const wayfarer=put(s,0,creature('Ainok Wayfarer','{0}',1,1,"When Ainok Wayfarer enters, mill three cards. You may put a land card from among them into your hand. If you don't, put a +1/+1 counter on Ainok Wayfarer."),'hand');
- E.cast(s,0,wayfarer.id);both(s);assert.ok(!s.pending.ids.includes(old.id));
+ E.cast(s,0,wayfarer.id);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.ok(!s.pending.ids.includes(old.id));
  E.lookDone(s,0,[takeLand?land.id:'decline']);
  assert.equal(s.players[0].hand.includes(land),takeLand);assert.equal(E.pw(wayfarer),takeLand?1:2);
 }
@@ -6935,13 +6935,13 @@ for(const red of [2,3]){
  assert.throws(()=>E.cast(s,0,card.id,null,null,{squad:3}),/Not enough untapped lands/);
  E.cast(s,0,card.id,null,null,{squad:2});
  assert.equal(s.stack.length,1);both(s);
- assert.equal(s.stack.length,1);assert.equal(s.players[0].hand.length,1);
+ assert.equal(s.stack.length,2,'squad and original draw are separate triggers');assert.equal(s.players[0].hand.length,0);
  E.pass(s,0);E.cast(s,1,removal.id,card.id);both(s);
  assert.ok(s.players[0].graveyard.includes(card));both(s);
  const copies=s.players[0].field.filter(c=>c.name===card.name);
  assert.equal(copies.length,2);const [copy]=copies;
  assert.ok(copy?.token);assert.equal(E.pw(copy),1);assert.equal(E.tg(copy),2);
- assert.equal(s.players[0].hand.length,3);assert.equal(s.stack.length,0);
+ assert.equal(s.stack.length,3,'original and two token draw triggers remain');while(s.stack.length)both(s);assert.equal(s.players[0].hand.length,3);assert.equal(s.stack.length,0);
 }
 
 // Craft pays from two different zones, then returns the source as a new permanent.
@@ -7076,7 +7076,7 @@ for(const leaveFirst of [false,true]){
  E.cast(s,0,spirit.id);
  assert.ok(helpers.every(c=>c.tapped));
  assert.ok(s.players[0].field.includes(treasure)&&treasure.tapped);
- both(s);assert.ok(s.players[0].field.includes(spirit));
+ both(s);assert.ok(s.players[0].field.includes(spirit));assert(s.stack.at(-1)?.ability);both(s);
  assert.equal(s.pending.mode,'scry');
 }
 
@@ -7255,7 +7255,7 @@ for(const leaveFirst of [false,true]){
  lands(s,0,island,7);const opposing=put(s,1,mountain,'field',{tapped:true});
  const card=put(s,0,creature('Palinchron','{5}{U}{U}',4,5,
   "Flying\nWhen this creature enters, untap up to seven lands.\n{2}{U}{U}: Return this creature to its owner's hand.",'Creature — Illusion'),'hand');
- assert.equal(kind(card),'creature');E.cast(s,0,card.id);both(s);
+ assert.equal(kind(card),'creature');E.cast(s,0,card.id);both(s);assert(s.stack.at(-1)?.ability);both(s);
  assert.equal(s.pending.mode,'untapGroup');assert.ok(s.pending.ids.includes(opposing.id));
  const own=s.players[0].field.filter(E.isLand);
  E.lookDone(s,0,[...own.slice(0,6).map(c=>c.id),opposing.id]);
@@ -7281,7 +7281,7 @@ for(const leaveFirst of [false,true]){
  const sentinels=put(s,0,creature('Palace Sentinels','{3}{W}',2,4,'When this creature enters, you become the monarch.',
   'Creature — Human Soldier'),'hand');
  const attacker=put(s,1,goblin('Raider'));
- E.cast(s,0,sentinels.id);both(s);assert.equal(s.players[0].monarch,true);
+ E.cast(s,0,sentinels.id);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.equal(s.players[0].monarch,true);
  s.phase='main2';both(s);assert.equal(s.stack.at(-1).card.name,'The monarch · ability');
  both(s);assert.equal(s.players[0].hand.length,1);
  s.active=s.priority=1;s.phase='attack';
@@ -7882,12 +7882,12 @@ for(const take of [false,true]){
   'When this creature enters, discard two cards, then draw two cards. For each nonland card discarded this way, create a 1/1 red Elemental creature token.'),'hand');
  const nonland=put(s,0,elf('Discarded elf'),'hand'),discardedLand=put(s,0,forest,'hand');
  const kept=put(s,0,island,'hand');
- E.cast(s,0,card.id);both(s);
+ E.cast(s,0,card.id);both(s);assert(s.stack.at(-1)?.ability);both(s);
  assert.equal(s.pending?.mode,'discard');
  E.lookDone(s,0,[nonland.id,discardedLand.id]);
  assert.equal(x.hand.length,3);assert.ok(x.hand.includes(kept));assert.ok(x.graveyard.includes(nonland));
  assert.equal(x.field.filter(c=>c.token).length,1);
- const t=table();const alone=put(t,0,{...card},'hand');E.cast(t,0,alone.id);both(t);
+ const t=table();const alone=put(t,0,{...card},'hand');E.cast(t,0,alone.id);both(t);assert(t.stack.at(-1)?.ability);both(t);
  assert.equal(t.players[0].hand.length,2);assert.equal(t.players[0].field.filter(c=>c.token).length,0);
 }
 
@@ -8506,7 +8506,7 @@ for(const payMana of [false,true]){
   'As an additional cost to cast this spell, behold a Merfolk or pay {2}.\nWhen this creature enters, create a 1/1 white and blue Merfolk creature token.','Creature — Merfolk'),keywords:['Behold']},'hand');
  assert.deepEqual(E.extraChoices(s,0,mentor),[merfolk.id,'pay-mana']);
  assert.throws(()=>E.cast(s,0,mentor.id,null,null,{extra:elfCard.id}),/permitted additional cost/);
- E.cast(s,0,mentor.id,null,null,{extra:merfolk.id});both(s);
+ E.cast(s,0,mentor.id,null,null,{extra:merfolk.id});both(s);assert(s.stack.at(-1)?.ability);both(s);
  assert.ok(x.hand.includes(merfolk)&&x.field.includes(mentor));
  assert.equal(x.field.filter(c=>c.name==='Merfolk token').length,1);
 }
@@ -8749,7 +8749,7 @@ for(const accept of [false,true]){
  const six=put(s,0,artifact('Six',6),'library');
  const mage=put(s,0,creature('Transit Mage','{0}',2,2,
   'When this creature enters, you may search your library for an artifact card with mana value 4 or 5, reveal it, put it into your hand, then shuffle.'),'hand');
- E.cast(s,0,mage.id);both(s);
+ E.cast(s,0,mage.id);both(s);assert(s.stack.at(-1)?.ability);both(s);
  assert.deepEqual(s.pending.ids,['accept','decline']);
  E.lookDone(s,0,[accept?'accept':'decline']);
  if(accept){
@@ -8817,7 +8817,7 @@ for(const searchForLand of [false,true]){
  const a=put(s,0,elf('Milled Elf'),'library'),b=put(s,0,elf('Another milled Elf'),'library'),land=put(s,0,forest,'library');
  const keepers=put(s,0,creature('Cantankerous Keepers','{0}',3,3,
   'Affinity for Elves\nWhen this creature enters, mill four cards, then put all Elf cards from among them into your hand.'),'hand');
- E.cast(s,0,keepers.id);both(s);
+ E.cast(s,0,keepers.id);both(s);assert(s.stack.at(-1)?.ability);both(s);
  assert.ok(x.hand.includes(a)&&x.hand.includes(b)&&x.graveyard.includes(land));
 }
 
@@ -8897,7 +8897,7 @@ for(const searchForLand of [false,true]){
  const s=table(),x=s.players[0],card=x.library[0];
  const creatureCard=creature('Exile link','{0}',2,2,
   'When this creature enters, exile the top card of your library. You may play that card for as long as you control this creature.');
- const source=put(s,0,creatureCard,'hand');E.cast(s,0,source.id);both(s);
+ const source=put(s,0,creatureCard,'hand');E.cast(s,0,source.id);both(s);assert(s.stack.at(-1)?.ability);both(s);
  assert.ok(x.exile.includes(card)&&E.impulsePlayable(s,card,0));
  const theft=put(s,1,{name:'Temporary theft',type_line:'Instant',mana_cost:'{0}',oracle_text:
   'Gain control of target creature until end of turn.'},'hand');

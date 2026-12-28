@@ -154,7 +154,7 @@ assert.deepEqual(E.support({name:'City',type_line:'Land',mana_cost:'',oracle_tex
  assert.deepEqual(E.targets(s,0,g),[b.id]);E.cast(s,0,g.id,b.id);both(s);assert.equal(E.pw(b),4);assert(E.has(b,'first strike'));}
 {const s=table();lands(s,0,forest,4);put(s,0,forest,'library');put(s,0,forest,'library');const r=creature('Raider','{1}{G}',2,2,'Raid — When Raider enters, if you attacked this turn, draw a card.');const a=put(s,0,creature('Bear','{1}{G}',2,2));
  const r1=put(s,0,r,'hand');E.cast(s,0,r1.id,null);both(s);assert.equal(s.players[0].hand.length,0,'no attack yet: no card');
- toCombat(s);E.attack(s,0,[a.id]);while(s.phase!=='main2'){if(s.phase==='block')E.block(s,1,{});else both(s);}const r2=put(s,0,r,'hand');E.cast(s,0,r2.id,null);both(s);assert.equal(s.players[0].hand.length,1,'raid');}
+ toCombat(s);E.attack(s,0,[a.id]);while(s.phase!=='main2'){if(s.phase==='block')E.block(s,1,{});else both(s);}const r2=put(s,0,r,'hand');E.cast(s,0,r2.id,null);both(s);assert(s.stack.at(-1)?.ability,'raid draw is respondable');both(s);assert.equal(s.players[0].hand.length,1,'raid');}
 {const s=table();lands(s,0,plains,2);const cat=put(s,0,creature('Healer','{1}{W}',2,2,'Whenever another creature you control enters, you gain 1 life.'));const t=put(s,0,spell('Call','{1}{W}','Create two 1/1 white Soldier creature tokens.','Sorcery'),'hand');
  assert.equal(kind(cat),'creature');E.cast(s,0,t.id,null);both(s);assert.equal(s.players[0].life,22);}
 {const s=table();const a=put(s,0,creature('Alesha','{2}{R}',3,2,'Whenever Alesha attacks, put a +1/+1 counter on it.'));toCombat(s);E.attack(s,0,[a.id]);assert.equal(E.pw(a),4);}
@@ -235,7 +235,7 @@ const aura=(name,cost,text)=>({name,type_line:'Enchantment — Aura',mana_cost:c
 {const two=spell('Two','{1}{U}','Choose two —\n• Draw a card.\n• You gain 2 life.\n• Scry 1.');const s=table();lands(s,0,island,2);put(s,0,forest,'library');const c=put(s,0,two,'hand');assert.throws(()=>E.cast(s,0,c.id,null,null,{mode:[0]}),/two modes/);
  E.cast(s,0,c.id,null,null,{mode:[0,1]});both(s);assert.equal(s.players[0].life,22);assert.equal(s.players[0].hand.length,1);}
 {const s=table();s.players[0].library=[];put(s,0,creature('Ogre','{2}{R}',3,3),'library');lands(s,0,forest,2);const ex=put(s,0,creature('Scout','{1}{G}',1,1,'When Scout enters, it explores.'),'hand');assert.equal(kind(ex),'creature');
- E.cast(s,0,ex.id,null);both(s);assert.equal(E.pw(ex),2,'nonland: +1/+1 counter');assert.equal(s.pending.mode,'explore');E.lookDone(s,0,[s.pending.ids[0]]);assert.equal(s.players[0].graveyard.length,1);}
+ E.cast(s,0,ex.id,null);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.equal(E.pw(ex),2,'nonland: +1/+1 counter');assert.equal(s.pending.mode,'explore');E.lookDone(s,0,[s.pending.ids[0]]);assert.equal(s.players[0].graveyard.length,1);}
 {const s=table();lands(s,0,island,2);lands(s,1,mountain,1);s.active=1;s.priority=1;const bolt=put(s,1,spell('Bolt','{R}','Bolt deals 3 damage to any target.'),'hand');E.cast(s,1,bolt.id,'player0');s.priority=0;
  const ml=put(s,0,spell('Leak','{1}{U}','Counter target spell unless its controller pays {3}.'),'hand');E.cast(s,0,ml.id,bolt.id);E.pass(s,0);E.pass(s,1);assert(s.players[1].graveyard.some(c=>c.id===bolt.id),'can\'t pay: countered');}
 {const s=table();lands(s,0,forest,3);const t=put(s,0,creature('Slow','{2}{G}',3,3,'Slow enters tapped.'),'hand');E.cast(s,0,t.id,null);both(s);assert(t.tapped);
@@ -360,7 +360,7 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  const wall=creature('Net Wall','{1}{G}',0,4,'Reach\nThis creature can block only creatures with flying.');const w=put(s,1,wall),bird=put(s,0,creature('Bird','{W}',1,1,'Flying')),bear=put(s,0,creature('Bear','{1}{G}',2,2));
  assert(E.canBlock(w,bird));assert(!E.canBlock(w,bear));}
 {const gift={name:'Bright Gift',type_line:'Enchantment — Aura',mana_cost:'{1}{W}',keywords:[],oracle_text:'Enchant creature\nWhen this Aura enters, draw a card.\nEnchanted creature gets +1/+1.'};assert.equal(kind(gift),'aura');
- const s=table();lands(s,0,plains,2);const g=put(s,0,gift,'hand'),bear=put(s,0,creature('Bear','{1}{G}',2,2));const h=s.players[0].hand.length;E.cast(s,0,g.id,bear.id);both(s);assert.equal(s.players[0].hand.length,h,'cast one, drew one');
+ const s=table();lands(s,0,plains,2);const g=put(s,0,gift,'hand'),bear=put(s,0,creature('Bear','{1}{G}',2,2));const h=s.players[0].hand.length;E.cast(s,0,g.id,bear.id);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.equal(s.players[0].hand.length,h,'cast one, drew one');
  const blade={name:'Quick Blade',type_line:'Artifact — Equipment',mana_cost:'{1}',keywords:[],oracle_text:'When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+0.\nEquip {3}'};assert.equal(kind(blade),'permanent');
  lands(s,0,plains,1);const q=put(s,0,blade,'hand');E.cast(s,0,q.id,null);both(s);if(s.pending)E.targetDone(s,0,bear.id);both(s);assert.equal(q.attachedTo,bear.id);}
 // TRIGGERS: cast triggers by spell type (and targeted), combat damage to a player, targeted dies and attack triggers,
@@ -430,7 +430,7 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
 {const s=table();const m=put(s,0,creature('Horde Chief','{1}{R}',2,1,'Mobilize 2'));s.phase='attack';E.attack(s,0,[m.id]);assert.equal(s.attackers.length,3);
  let g=0;while(s.phase!=='main2'&&g++<10){if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}assert.equal(s.players[1].life,16);g=0;while(s.active===0&&g++<10)E.pass(s,s.priority);assert(!s.players[0].field.some(c=>c.name==='Warrior'),'sacrificed at the end step');}
 {const s=table();lands(s,0,island,2);const sp=put(s,0,creature('Schemer','{1}{U}',1,1,'When this creature enters, it connives.'),'hand');const keep=put(s,0,creature('Elf','{G}',1,1),'hand');
- E.cast(s,0,sp.id,null);both(s);assert.equal(s.pending?.mode,'discard');E.lookDone(s,0,[keep.id]);assert.equal(E.pw(sp),2,'nonland discard: counter');}
+ E.cast(s,0,sp.id,null);both(s);assert(s.stack.at(-1)?.ability);both(s);assert.equal(s.pending?.mode,'discard');E.lookDone(s,0,[keep.id]);assert.equal(E.pw(sp),2,'nonland discard: counter');}
 // BATCH 7: cost reductions, regrow any card, adapt, amass, mill yourself, flying lords, one blocker only, heroic.
 {const s=table();for(let i=0;i<3;i++)put(s,0,{name:'Cog',type_line:'Artifact',mana_cost:'{1}',keywords:[],oracle_text:''});const g=creature('Cog Golem','{5}{U}',4,4,'Affinity for artifacts');assert.equal(kind(g),'creature');const gc=put(s,0,g,'hand');assert.equal(E.costFor(s,0,gc,null),'{2}{U}');
  const ogre=put(s,1,creature('Ogre','{2}{R}',3,3),'field',{tapped:true});const sh=put(s,0,spell('Cheap Shot','{3}{R}','This spell costs {2} less to cast if it targets a tapped creature.\nCheap Shot deals 4 damage to target creature.'),'hand');
@@ -502,7 +502,7 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
  s=table();put(s,0,signet);assert.equal(E.payment(s.players[0],'{W}'),null,'a Signet alone makes nothing');
  s=table();const t=put(s,0,talis);E.cast(s,0,put(s,0,creature('Hawk','{W}',1,1),'hand').id,null,[t.id]);assert.equal(s.players[0].life,19,'Talisman colored mana hurts');
  const bounce={name:'Azorius Chancery',type_line:'Land',mana_cost:'',oracle_text:"Azorius Chancery enters tapped.\nWhen Azorius Chancery enters, return a land you control to its owner's hand.\n{T}: Add {W}{U}."};
- assert.equal(kind(bounce),'land');s=table();const pl=put(s,0,plains,'field',{tapped:true});const ch=put(s,0,bounce,'hand');E.land(s,0,ch.id);assert(s.players[0].hand.some(c=>c.id===pl.id),'the tapped Plains returns to hand');assert(s.players[0].field.some(c=>c.id===ch.id));
+ assert.equal(kind(bounce),'land');s=table();const pl=put(s,0,plains,'field',{tapped:true});const ch=put(s,0,bounce,'hand');E.land(s,0,ch.id);assert(s.stack.at(-1)?.ability);both(s);assert(s.players[0].hand.some(c=>c.id===pl.id),'the tapped Plains returns to hand');assert(s.players[0].field.some(c=>c.id===ch.id));
  const swords=spell('Swords to Plowshares','{W}','Exile target creature. Its controller gains life equal to its power.');assert.equal(kind(swords),'spell');
  s=table();lands(s,0,plains,1);const ogre=put(s,1,creature('Ogre','{3}',3,3));E.cast(s,0,put(s,0,swords,'hand').id,ogre.id);while(s.stack.length)E.pass(s,s.priority);assert.equal(s.players[1].life,23);assert(s.players[1].exile.some(c=>c.id===ogre.id));
  const path=spell('Path to Exile','{W}','Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.');

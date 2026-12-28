@@ -84,7 +84,7 @@ const settle=s=>{for(let k=0;k<20&&(s.stack.length||s.pending);k++){if(s.pending
  const s=table(),x=s.players[0];
  const bear=put(s,0,creature('Bear','{1}{G}',2,2,'','Creature — Bear'));
  const sm=put(s,0,creature('Spider-Man, To the Rescue','{0}',3,3,'Flash\nReach, vigilance\nNo One Dies! — When Spider-Man enters, you may tap him. When you do, another target nonattacking creature you control gains indestructible until end of turn.','Legendary Creature — Spider Human Hero'),'hand');auto(sm);
- E.cast(s,0,sm.id);both(s);
+ E.cast(s,0,sm.id);both(s);assert(s.stack.at(-1)?.ability,'entry offer waits on its trigger');both(s);
  assert.equal(s.pending?.mode,'payOffer');E.lookDone(s,0,['pay']);settle(s);
  assert.ok(sm.tapped,'Spider-Man taps');assert.ok(E.has(bear,'indestructible'),'the Bear is indestructible');
 }

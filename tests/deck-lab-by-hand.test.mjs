@@ -52,7 +52,7 @@ for(const skill of ['learner','regular','practiced']){
  let seed=11;const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
  const blue=[...Array(22).fill(island),...Array(2).fill(fetch),...Array(16).fill(seer),...Array(10).fill(opt),...Array(10).fill(creature('Drake','{2}{U}',2,2,'Flying'))];
  const red=[...Array(24).fill(mountain),...Array(16).fill(creature('Raider','{1}{R}',2,1,'Haste\nWhen Raider enters, you may discard a card. If you do, draw a card.')),...Array(10).fill(fireball),...Array(10).fill(creature('Piker','{1}{R}',2,1))];
- const m=E.create([blue,red],{mode:'bot',skill,random});E.keep(m,0);let steps=0;const cards=()=>m.players.flatMap(p=>['hand','library','field','graveyard','exile'].flatMap(z=>p[z])).concat(m.stack.map(t=>t.card)).filter(c=>!c.token);
+ const m=E.create([blue,red],{mode:'bot',skill,random});E.keep(m,0);let steps=0;const cards=()=>m.players.flatMap(p=>['hand','library','field','graveyard','exile'].flatMap(z=>p[z])).concat(m.stack.filter(t=>!t.ability&&!t.copy).map(t=>t.card)).filter(c=>!c.token);
  while(!m.result&&steps++<4000){
   if(m.pending){E.byHandDone(m,0);continue;}
   if(E.bot(m))continue;const me=m.players[0];
