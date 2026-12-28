@@ -41,7 +41,7 @@ function coachReset(){coachMoments=[];coachNotes=[];coachReviewRun++;}
 // Elite thinks for about a second per big decision; yield to the page first so "thinking…" shows.
 function driveBots(){
  let steps=0;
- while(state.mode==='bot'&&!state.result&&steps++<60){
+ while(state.mode==='bot'&&!state.result&&steps++<(state.controlling?240:60)){
   if(botLevel()==='elite'&&Brain.eliteMoment(state)){
    if(!coachThinking){coachThinking=true;setTimeout(eliteThink,30);}
    return;

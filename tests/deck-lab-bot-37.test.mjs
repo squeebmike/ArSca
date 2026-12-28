@@ -898,9 +898,42 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  const sb=cards.find(c=>c.name==='Secret of Bloodbending');allAuto(sb);
  const s=table();const isl=land('Island','Island');for(let i=0;i<4;i++)put(s,0,isl);const ogre=put(s,1,creature('Ogre','{4}',4,4));
  const c=put(s,0,sb,'hand');E.cast(s,0,c.id,'player1');run(s);
- assert.equal(s.players[1].b37Bloodbend,'combat');
- const t0=s.turn;for(let i=0;i<60&&!(s.active===1&&s.phase==='attack');i++){if(s.phase==='attack'&&s.active===0)E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
- assert.equal(s.active,1);assert.equal(s.players[1].peaceTurn,s.turn,'no attacks this turn');
+ assert.deepEqual(s.turnControl,[{controller:0,victim:1,scope:'combat'}]);
+ for(let i=0;i<60&&!(s.active===1&&s.phase==='attack');i++){if(s.phase==='attack'&&s.active===0)E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ assert.equal(s.active,1);assert.equal(E.decider(s,1),0,'you decide their attacks');assert.equal(E.bot(s),false,'the bot waits for you');
+ E.attack(s,1,[]);assert.equal(s.players[0].life,20);
+ for(let i=0;i<20&&s.phase!=='main2';i++){if(s.phase==='block')E.block(s,0,{});else E.pass(s,s.priority);}
+ assert.equal(s.phase,'main2');assert.equal(E.decider(s,1),1,'only the combat phase');
+}
+// Construct a Cosmic Cube: the seventh plan counter sacrifices it; you control the opponent's next turn, then it ends.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
+ const cc=cards.find(c=>c.name==='Construct a Cosmic Cube');allAuto(cc);
+ const s=table();const x=s.players[0],o=s.players[1];const cube=put(s,0,cc,'field',{counters:{plan:6}});o.hand=[];const ox=put(s,1,{name:'Ox',type_line:'Creature — Ox',mana_cost:'{0}',cmc:0,power:'2',toughness:'2',oracle_text:''},'hand');
+ x.library.unshift(...[0,1].map(i=>({...E.clone(forest),id:'cd'+i,owner:0})));E.draw(s,0);E.draw(s,0);run(s);E.check(s);run(s);
+ if(s.pending?.kind==='target')E.targetDone(s,0,'player1');run(s);
+ assert(!x.field.includes(cube),'sacrificed');assert.equal(s.turnControl?.[0]?.victim,1);
+ for(let i=0;i<40&&s.active!==1;i++){if(s.phase==='attack')E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else if(s.phase==='discard')E.discard(s,0,x.hand[0].id);else E.pass(s,s.priority);}
+ assert.equal(s.active,1);assert.equal(E.decider(s,1),0);assert.equal(E.bot(s),false);
+ for(let i=0;i<10&&s.phase!=='main1';i++)E.pass(s,s.priority);
+ E.cast(s,1,ox.id);run(s);assert(o.field.some(c=>c.id===ox.id),'you cast their creature for them');
+ for(let i=0;i<40&&s.active===1;i++){if(s.phase==='attack')E.attack(s,1,[]);else if(s.phase==='block')E.block(s,0,{});else if(s.phase==='discard')E.discard(s,1,o.hand[0].id);else E.pass(s,s.priority);}
+ assert.equal(s.active,0);assert.equal(E.decider(s,1),1,'control ends with that turn');
+}
+// The Dominion Bracelet: {15} less the creature's power; exiles the Bracelet; the bot controlling your turn plays nothing.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('./fixtures/mtg/bot37-cards.json',import.meta.url),'utf8'));
+ const db=cards.find(c=>c.name==='The Dominion Bracelet');allAuto(db);
+ const s=table();const x=s.players[0];const big=put(s,0,creature('Big','{0}',5,5));const br=put(s,0,db,'field',{attachedTo:big.id});E.check(s);
+ const i=E.support(big).abilities.findIndex(a=>/b37 Dominion/.test(a.text||''));assert(i>=0,'granted ability');
+ assert.equal(E.activationCost(s,0,big,E.support(big).abilities[i]),'{9}','{15} less 6 power');
+ for(let k=0;k<9;k++)put(s,0,forest);E.activate(s,0,big.id,i,'player1');run(s);if(s.pending?.kind==='target')E.targetDone(s,0,'player1');run(s);
+ assert(x.exile.some(c=>c.id===br.id),'Bracelet exiled');assert.equal(s.turnControl?.[0]?.victim,1);
+ // The bot controls your next turn: you attack with nothing and cast nothing.
+ const s2=table();const y=s2.players[0];const bear=put(s2,0,creature('Bear','{0}',3,3));y.hand=[];const elk=put(s2,0,creature('Elk','{0}',2,2),'hand');
+ s2.turnControl=[{controller:1,victim:0,scope:'turn'}];s2.active=1;s2.phase='end';s2.priority=1;
+ for(let k=0;k<80&&!(s2.active===1&&s2.turn>2);k++){if(!E.bot(s2)){if(s2.phase==='block')E.block(s2,1,{});else E.pass(s2,s2.priority);}}
+ assert.equal(s2.players[1].life,20,'no attacks');assert(y.hand.some(c=>c.id===elk.id),'nothing cast');assert.equal(E.decider(s2,0),0);
 }
 // The Clone Saga chapters II and III.
 {
