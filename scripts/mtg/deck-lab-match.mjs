@@ -2228,6 +2228,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function effects(text){
+  {const ajani=/^Look at the top X cards of your library, where X is your life total\. You may put any number of nonland permanent cards with mana value (\d+) or less from among them onto the battlefield\. Then shuffle\.$/.exec(text);if(ajani)return {target:null,effects:[{t:'topSelection',n:0,lifeTotal:true,optional:true,to:'field',bottom:'shuffle',max:null,all:false,types:['nonland permanent'],stat:{field:'mana value',n:Number(ajani[1])}}]};}
   {const kingpin=/^you may pay (\d+) life\. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power\.$/i.exec(text);if(kingpin)return {target:null,effects:[{t:'payOffer',cost:'',life:Number(kingpin[1]),label:'Pay '+kingpin[1]+' life for toughness combat damage',reward:{effects:[{t:'kingpinCombat'}]}}]};}
   if(/^CARDNAME explores\. Then you may have it become a copy of another creature you control until end of turn\.$/.test(text))return {target:null,effects:[{t:'echoExploreCopy'}]};
   // Bonehoard Dracosaur (2026-12-26): impulse two, then a reward for a land and/or a nonland card among them.
@@ -15556,6 +15557,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function finishTopSelection(s,p,L,chosen,order){
   const x=s.players[p],e=L.selection,seen=L.shown.map(id=>x.library.find(c=>c.id===id)).filter(Boolean);
+  if(e.lifeTotal)for(const id of chosen.slice()){
+   const aura=seen.find(c=>c.id===id);if(!aura||support(aura).kind!=='aura'||L.entryAuraHosts?.[id])continue;
+   const hosts=auraHosts(s,p,aura);if(!hosts.length){chosen=chosen.filter(c=>c!==id);continue;}
+   if(s.mode==='bot'&&p===1){L={...L,entryAuraHosts:{...(L.entryAuraHosts||{}),[id]:preferredAuraHost(s,p,aura,hosts).id}};continue;}
+   const choices=hosts.map(c=>({id:c.id,label:'Enchant '+c.name}));s.pending={kind:'look',mode:'effectChoice',controller:p,name:aura.name+' · Choose what it enchants',ids:choices.map(c=>c.id),choices,source:L.source,choice:{t:'topAuraAttach',look:L,chosen,order,card:id},rest:[],target:L.target};return;
+  }
   const picked=chosen.map(id=>seen.find(c=>c.id===id)).filter(Boolean),rest=seen.filter(c=>!chosen.includes(c.id));
   if(picked.length===1&&e.fieldChoice){
    const [card]=picked,rule=e.fieldChoice;
@@ -15619,6 +15626,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   else{
    for(const card of picked){card.sick=!isLand(card);card.tapped=e.to==='tapped';
+    if(L.entryAuraHosts?.[card.id])card.attachedTo=L.entryAuraHosts[card.id];
     if(e.giveHaste)(card.tempKw||=[]).push('haste');
     x.field.push(card);
     if(support(card).kind==='planeswalker'&&!card.counters?.loyalty)addCounters(s,card,{loyalty:support(card).loyalty});// Identity Echo (2026-12-26): a walker enters with its loyalty
@@ -15643,9 +15651,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function startTopSelection(s,p,e,source,rest,target){
   const x=s.players[p],stop=e.untilSpec?(e.untilCount>1?(()=>{let k=0;return x.library.findIndex(c=>cardMatchesSpec(c,e.untilSpec)&&++k===e.untilCount);})():x.library.findIndex(c=>cardMatchesSpec(c,e.untilSpec))):-1;// untilCount: Skyserpent Seeker (2026-12-26)
-  const n=e.fedCount?countOf(s,x,{measure:'federation-types'},source)/* Hoshi Sato (2026-12-26) */:e.caveCount?x.field.filter(c=>subtype(c,'Cave')).length+x.graveyard.filter(c=>/\bCave\b/.test(String(c.type_line||'').split('—')[1]||'')).length/* Sinuous Benthisaur (2026-12-24) */:e.selfPower?Math.max(0,pw(onField(s,source?.id)||source||{})||0)/* (bot 12) Famished Worldsire */:e.untilSpec?(stop<0?x.library.length:stop+1):e.dynamic?x.field.filter(c=>permIs(c,[e.dynamic])).length*e.times:e.n;
+  const n=e.lifeTotal?Math.max(0,Math.floor(x.life)):e.fedCount?countOf(s,x,{measure:'federation-types'},source)/* Hoshi Sato (2026-12-26) */:e.caveCount?x.field.filter(c=>subtype(c,'Cave')).length+x.graveyard.filter(c=>/\bCave\b/.test(String(c.type_line||'').split('—')[1]||'')).length/* Sinuous Benthisaur (2026-12-24) */:e.selfPower?Math.max(0,pw(onField(s,source?.id)||source||{})||0)/* (bot 12) Famished Worldsire */:e.untilSpec?(stop<0?x.library.length:stop+1):e.dynamic?x.field.filter(c=>permIs(c,[e.dynamic])).length*e.times:e.n;
   const top=x.library.slice(0,n);
-  if(!top.length&&!e.onEmpty&&!e.proliferateShortfall)return false;
+  if(!top.length&&!e.onEmpty&&!e.proliferateShortfall&&!e.lifeTotal)return false;
   if(e.afterLife&&x.lifeGained?.turn===s.turn)e=e.afterLife;
   const eligible=top.filter(c=>topEligible(c,e)),max=Math.min(e.max??Infinity,eligible.length),min=e.optional?0:max;
   const L={kind:'look',mode:'selectTop',controller:p,ids:eligible.map(c=>c.id),shown:top.map(c=>c.id),min,max,budget:e.total,selection:e,destination:e.to,
@@ -16213,6 +16221,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function championExile(s,me,t){leaveField(s,t,'exile');if(s.players.some(y=>y.exile.includes(t)))t.heldBy=me.id;log(s,me.name+' champions '+t.name+'.');}
  function resolveEffectChoice(s,p,L,id){
+  if(L.choice.t==='topAuraAttach'){
+   const choice=L.choice,aura=s.players[p].library.find(c=>c.id===choice.card);if(!L.ids.includes(id)||!aura||!auraHosts(s,p,aura).some(c=>c.id===id))throw Error('Choose a legal permanent or player for the Aura to enchant.');
+   finishTopSelection(s,p,{...choice.look,entryAuraHosts:{...(choice.look.entryAuraHosts||{}),[choice.card]:id}},choice.chosen,choice.order);return;
+  }
   if(L.choice.t==='echoCopyChoice'){
    if(!L.ids.includes(id))throw Error('Choose another creature or decline copying.');
    const me=onField(s,L.choice.subject),pick=onField(s,id),ref=L.choice.options?.find(c=>c.id===id);
@@ -23085,7 +23097,7 @@ s.thatPlayer=dp;if(s.result)break;
     }
    }
    const order=[...castable,...advs,...fuses].sort((a,b)=>{const ca=support(a).kind==='creature',cb=support(b).kind==='creature';if(ca!==cb)return ca?1:-1;return skill==='learner'?Number(a.cmc)-Number(b.cmc):Number(b.cmc)-Number(a.cmc);});
-   for(const w of p.field.filter(isWalker)){const abs=(support(w).abilities||[]).map((a,i)=>({a,i})).filter(({a,i})=>!a.byHand&&canActivate(s,1,w,i)).sort((x,y)=>Number(y.a.effects.some(e=>e.t==='emblem'))-Number(x.a.effects.some(e=>e.t==='emblem'))||y.a.loyalty-x.a.loyalty);
+   for(const w of p.field.filter(isWalker)){const abs=(support(w).abilities||[]).map((a,i)=>({a,i})).filter(({a,i})=>!a.byHand&&canActivate(s,1,w,i)).sort((x,y)=>Number(y.a.effects.some(e=>e.t==='emblem'))-Number(x.a.effects.some(e=>e.t==='emblem'))||Number(p.life>=3&&p.library.length>=3&&y.a.effects.some(e=>e.t==='topSelection'&&e.lifeTotal))-Number(p.life>=3&&p.library.length>=3&&x.a.effects.some(e=>e.t==='topSelection'&&e.lifeTotal))||y.a.loyalty-x.a.loyalty);
     for(const {a,i} of abs){const view={abilityProfile:{kind:'spell',target:a.target,effects:a.effects}};if(!a.target){activate(s,1,w.id,i);return true;}const ts=targets(s,1,view),t=ts.length&&pickTarget(s,1,view,ts);if(t){activate(s,1,w.id,i,t);return true;}}}
    for(const g of p.field){const i=(support(g).abilities||[]).findIndex(a=>a.effects[0]?.t==='attach'),ab=i>=0?support(g).abilities[i]:null,ok=ab?.target?targets(s,1,{id:'view',source:g.id,abilityProfile:{kind:'spell',target:ab.target,effects:ab.effects}}):null,best=p.field.filter(x=>isCreature(x)&&(!ok||ok.includes(x.id))).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a))[0];if(i>=0&&!g.attachedTo&&best&&canActivate(s,1,g,i)){activate(s,1,g.id,i,best.id);return true;}}
    for(const g of p.field){const pr=support(g).prepare;if(!g.prepared||!pr)continue;const view={id:g.id+'-pv',name:pr.advName,type_line:g.card_faces?.[1]?.type_line||'',mana_cost:pr.advCost,abilityProfile:pr};if(!canCastNow(s,1,view))continue;const plan=botPlan(s,view,true);const opts={prepared:true,...(pr.x?{x:maxX(s,1,view,plan)}:{})};if(plan===false||!payment(p,costFor(s,1,view,plan,opts)))continue;cast(s,1,g.id,plan,null,opts);return true;}
