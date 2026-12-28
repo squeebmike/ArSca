@@ -478,3 +478,28 @@ for(const sourceRemoved of [false,true]){
 }
 console.log('Gwyndala: actual Heirloom creation/attachment, exact payment, own Equipment targets, token-only copies, retained counters/attachments, no entry triggers, source independence, target removal, cleanup reversion and opponent play passed');
 }
+
+
+{
+const shuri={name:'Shuri, Wakandan Inventor',type_line:'Legendary Creature — Human Artificer Hero',mana_cost:'{1}{U}',cmc:2,power:'2',toughness:'1',oracle_text:"Artifact spells you cast cost {1} less to cast.\n{1}, {T}: Target artifact you control becomes a copy of a second target artifact you control until end of turn, except it isn't legendary. Activate only as a sorcery."},small={name:'Small Rock',type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:'{T}: Add {C}.'},big={name:'Legendary Giant',type_line:'Legendary Artifact Creature — Golem',mana_cost:'{6}',cmc:6,power:'5',toughness:'5',oracle_text:'Trample\nWhen Legendary Giant enters, draw a card.'};
+let seq=0;const setup=(p=0)=>{const state=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(state,0);for(const x of state.players){x.hand=[];x.field=[];}state.phase='main1';state.active=state.priority=p;const put=(c,q=p)=>{const f={...E.clone(c),id:'shuri-'+(++seq),owner:q,sick:false,tapped:false,counters:{}};state.players[q].field.push(f);return f;};const me=put(shuri),a=put(small),b=put(big);put(land);return {state,put,me,a,b,x:state.players[p]};};const resolve=state=>{E.pass(state,state.priority);E.pass(state,state.priority);};
+for(const departed of [null,'source','first','second']){
+ const {state,put,me,a,b,x}=setup(),enemy=put(small,1);assert.notEqual(E.support(me).kind,'manual');a.counters={charge:2};a.tapped=true;assert.throws(()=>E.activate(state,0,me.id,0,[a.id,a.id]),/legal|target/i);assert.throws(()=>E.activate(state,0,me.id,0,[a.id,enemy.id]),/legal|target/i);assert(!me.tapped);state.phase='begin-combat';assert.throws(()=>E.activate(state,0,me.id,0,[a.id,b.id]),/activated/i);state.phase='main1';me.sick=true;assert.throws(()=>E.activate(state,0,me.id,0,[a.id,b.id]),/activated/i);me.sick=false;const before=x.hand.length;E.activate(state,0,me.id,0,[a.id,b.id]);assert(me.tapped);assert(x.field.find(c=>E.isLand(c)).tapped);
+ if(departed){const target=departed==='source'?me:departed==='first'?a:b;const kill={name:'Shuri Response',type_line:'Instant',mana_cost:'{0}',oracle_text:'Destroy target permanent.',id:'shuri-response-'+departed,owner:0};x.hand.push(kill);E.cast(state,0,kill.id,target.id);resolve(state);assert(x.graveyard.includes(target));}resolve(state);
+ if(departed==='first'||departed==='second'){assert.equal(a.name,small.name,'both targets must remain legal for copying');continue;}
+ assert.equal(a.name,big.name);assert(!/Legendary/.test(a.type_line));assert(x.field.includes(b),'nonlegendary exception keeps original and copy on field');assert.equal(E.pw(a),5);assert(E.has(a,'trample'));assert(a.tapped);assert.equal(a.counters.charge,2);assert.equal(x.hand.length,before,'copying does not cause an enters trigger');const turn=state.turn;state.phase='main2';for(let i=0;i<100&&state.turn===turn;i++){if(state.phase==='attack')E.attack(state,state.active,[]);else if(state.phase==='block')E.block(state,state.blockQueue?.[0]??1,{});else E.pass(state,state.priority);}assert(state.turn>turn);assert.equal(a.name,small.name);assert.equal(a.type_line,'Artifact');assert.equal(a.counters.charge,2);
+}
+{
+ const {state,me,a,b,x}=setup();E.activate(state,0,me.id,0);assert.equal(state.pending?.mode,'activate');assert(!me.tapped);E.targetDone(state,0,a.id);assert(!state.pending.ids.includes(a.id),'second target is distinct');assert(!me.tapped);E.targetDone(state,0,b.id);assert(me.tapped);resolve(state);assert.equal(a.name,b.name);
+}
+{
+ const {state,put,me,a,b,x}=setup();const spell={...small,id:'discounted-artifact',mana_cost:'{2}',cmc:2,owner:0};x.hand=[spell];assert.equal(E.costFor(state,0,spell,null),'{1}','printed artifact discount retained');
+}
+{
+ const {state,me,a,b}=setup(1);E.bot(state);assert(me.tapped);assert.deepEqual(state.stack.at(-1).target,[a.id,b.id]);resolve(state);assert.equal(a.name,b.name);assert(!/Legendary/.test(a.type_line));
+}
+{
+ const {state,put,me,a,b}=setup(1);put({...big,name:'Untargetable Giant',cmc:20,oracle_text:'Shroud',power:'20',toughness:'20'});E.bot(state);assert(me.tapped);assert.deepEqual(state.stack.at(-1).target,[a.id,b.id],'opponent ignores higher-value artifacts it cannot target');resolve(state);assert.equal(a.name,b.name);
+}
+console.log('Shuri: retained artifact discount, exact mana/tap/sorcery costs, distinct own targets, pending target choices, partial target loss, source independence, nonlegendary copying, retained counters, cleanup and opponent play passed');
+}

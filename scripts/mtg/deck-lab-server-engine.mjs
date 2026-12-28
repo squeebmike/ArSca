@@ -4585,6 +4585,7 @@ export function createDeckLabServerEngine(){
    const r=effects(graveCopy[1]+'. You may choose new targets for the copy.');
    if(r)return {...r,effects:r.effects.map(e=>({...e,twiceFromGrave:true}))};
   }
+  if(/^Target artifact you control becomes a copy of a second target artifact you control until end of turn, except it isn['’]t legendary\.$/.test(text)){const target=permanentTarget('artifact you control');return {target:[target,target],effects:[{t:'shuriCopy'}]};}
   if(/^Each Equipment token you control becomes a copy of target Equipment you control until end of turn\.$/.test(text))return {target:permanentTarget('Equipment you control'),effects:[{t:'copyEquipmentTokens'}]};
   const filteredAbility=/^Copy target (triggered ability|activated or triggered ability) you control(?: from (a creature|an artifact) source)?\. You may choose new targets for the copy\.?$/i.exec(text);
   if(filteredAbility&&(filteredAbility[1]==='triggered ability'||filteredAbility[2]))return {target:'copy-ability-filter:'+JSON.stringify({triggered:filteredAbility[1]==='triggered ability',creature:filteredAbility[2]==='a creature',artifact:filteredAbility[2]==='an artifact'}),effects:[{t:'copyTargetSpell',ability:true}]};
@@ -17370,6 +17371,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.bargained&&!isLand(c)){revealCast(s,p,source,{kind:'beseech',card:c.id,cap:4},rest,allTargets);return;}
     apply(s,p,source,rest,allTargets);return;}
    // Spells lane batch 10 (2026-12-24).
+   if(e.t==='shuriCopy'){const [recipient,original]=[].concat(allTargets||[]).map(id=>onField(s,id));if(recipient&&original){becomeCopyOf(s,recipient,original,true);recipient.type_line=recipient.type_line.replace(/\bLegendary /,'');check(s);}continue;}
    if(e.t==='copyEquipmentTokens'){if(!t||!isOn(s,t))continue;const snapshot=copyValues(t),tokens=s.players[p].field.filter(c=>c.token&&subtype(c,'Equipment'));for(const card of tokens)becomeCopyOf(s,card,snapshot,true);check(s);continue;}
    if(e.t==='becomeCopyAll'){if(!t||!isOn(s,t))continue;for(const c of s.players[p].field.slice())if(c!==t&&!isLand(c))becomeCopyOf(s,c,t);check(s);continue;}
    if(e.t==='fleetingReflection'){const [a,b]=[].concat(allTargets||[]).map(id=>onField(s,id));if(!a)continue;(a.tempKw||=[]).push('hexproof');untapPermanent(s,a);
@@ -23274,13 +23276,17 @@ s.thatPlayer=dp;if(s.result)break;
     const awaken=vehicleCounter&&!isCreature(source)&&a.effects.some(e=>e.counters?.[vehicleCounter.key]>0);
     const exhaust=a.exhaust&&(!a.x||t==='sitaVarma')&&!isManaAbility(a);
     const revealTarget=t==='revealOptionalFaceUp'&&p.field.find(c=>c.faceDown&&/\bCreature\b/.test(c.hiddenFace?.card_faces?.[0]?.type_line||c.hiddenFace?.type_line||'')&&!has(c,'cant-turn-up'));
+    const view={source:source.id,abilityProfile:{kind:'spell',...a}};
+    const artifactCopyLegal=t==='shuriCopy'?targets(s,1,view):[];
+    const artifactScore=c=>Number(c.cmc||0)+(isCreature(c)?pw(c)+tg(c):0);
+    const artifactCopyCards=t==='shuriCopy'?p.field.filter(c=>artifactCopyLegal.includes(c.id)).sort((a,b)=>artifactScore(a)-artifactScore(b)):[];
+    const artifactCopyPair=artifactCopyCards.length>1&&artifactScore(artifactCopyCards.at(-1))>artifactScore(artifactCopyCards[0])?[artifactCopyCards[0].id,artifactCopyCards.at(-1).id]:null;
     const gearScore=c=>{const b=support(c).bonus;return Number(c.cmc||0)+(b?.p||0)+(b?.q||0)+(b?.kw?.length||0);};
     const equipmentTarget=t==='copyEquipmentTokens'&&p.field.filter(c=>subtype(c,'Equipment')).sort((a,b)=>gearScore(b)-gearScore(a)).find(c=>p.field.some(token=>token.token&&subtype(token,'Equipment')&&gearScore(token)<gearScore(c)));
     const roomTarget=t==='toggleRoomDoor'&&p.field.find(c=>support(c).room&&(c.roomDoors||0)!==3&&!has(c,'shroud'));
-    if(!(a.ghiredCopy||t==='yennaCopy'||equipmentTarget||revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
-    const view={source:source.id,abilityProfile:{kind:'spell',...a}};
+    if(!(a.ghiredCopy||artifactCopyPair||t==='yennaCopy'||equipmentTarget||revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
     const legal=a.target?targets(s,1,view):[];
-    const target=equipmentTarget&&legal.includes(equipmentTarget.id)?equipmentTarget.id:revealTarget&&legal.includes(revealTarget.id)?revealTarget.id:roomTarget&&legal.includes(roomTarget.id)?roomTarget.id:a.target?pickTarget(s,1,view,legal):null;
+    const target=artifactCopyPair?artifactCopyPair:equipmentTarget&&legal.includes(equipmentTarget.id)?equipmentTarget.id:revealTarget&&legal.includes(revealTarget.id)?revealTarget.id:roomTarget&&legal.includes(roomTarget.id)?roomTarget.id:a.target?pickTarget(s,1,view,legal):null;
     if(a.target&&!target)continue;
     activate(s,1,source.id,i,target,null,loot?p.hand.find(isLand).id:null);return true;
    }
