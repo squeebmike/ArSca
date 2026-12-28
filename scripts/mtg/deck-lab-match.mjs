@@ -5615,6 +5615,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return {...rule,effects,thatPlayer};
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+  if(/^Whenever CARDNAME deals combat damage to a player, you get that many additional upkeep steps after this phase\.$/.test(line)){out.combatHit={queued:true,target:null,effects:[{t:'extraUpkeep',n:COUNT,eventAmount:true}],text:line};return true;}
   if(/^Whenever you activate an ability that targets a creature or player, copy that ability\. You may choose new targets for the copy\.$/.test(line))return hook({on:'activatedCreaturePlayerCopy',text:line});
   if(/^Nontoken creatures you control have ["“]\{T\}: Create a token that['’]s a copy of target token you control that entered this turn\.["”]$/.test(line))return hook({on:'ghiredCopyGrant'});
   if(/^At the beginning of combat on your turn, CARDNAME explores\. Then you may have it become a copy of another creature you control until end of turn\.$/.test(line)){out.atT={...(out.atT||{}),'begin-combat':{text:line,target:null,effects:[{t:'echoExploreCopy'}]}};return true;}
@@ -16777,7 +16778,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const {f,h} of hooksOf(s.players[p],'b19EndCombat'))if(s.players.some(y=>y.b19CombatHurt?.turn===s.turn&&y.b19CombatHurt.n>=h.n))queueRulesTrigger(s,p,f,h.r);}
  // (bot 19) Pit Automaton: an exhaust ability was just put on the stack; copy it if a Pit Automaton is waiting this turn.
  function b19PitCopy(s,p,ab){const x=s.players[p],w=x.b19Pit;if(!w||w.turn!==s.turn||!(w.n>0))return;
-  const top=s.stack.at(-1);if(!top?.ability||top.card?.id!==ab.id)return;
+  const top=s.stack.find(item=>item.ability&&item.card?.id===ab.id);if(!top)return;
   // Each waiting activation is its own delayed trigger, and all of them see this same ability.
   for(let k=w.n;k>0;k--)queueRulesTrigger(s,p,w.source,{text:'When you next activate an exhaust ability that isn’t a mana ability this turn, copy it.',effects:[{t:'b19CopyAbility',id:ab.id}]});
   w.n=0;}
@@ -17879,6 +17880,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='unsuspectAll'){for(const [i,x] of s.players.entries())if(e.who!=='theirs'||i!==p)for(const c of x.field)if(c.suspected)c.suspected=false;continue;}
    if(e.t==='loseKwTeam'){for(const [i,x] of s.players.entries())if(i!==p)for(const c of x.field.filter(f=>e.permanents||isCreature(f)))/* (bot 6) permanents */c.tempLost=[...(c.tempLost||[]),...e.lose];log(s,'Opposing creatures lose '+e.lose.join(', ')+' until end of turn.');continue;}
    if(e.t==='loseKwSelf'){const me=onField(s,source.id);if(me){me.tempLost=[...(me.tempLost||[]),...e.lose];me.tempKw=[...(me.tempKw||[]),...e.gain];log(s,me.name+' loses '+e.lose.join(', ')+(e.gain.length?' and gains '+e.gain.join(', '):'')+' until end of turn.');}continue;}
+   if(e.t==='extraUpkeep'){const n=Math.max(0,Math.floor(e.n));if(n){(s.nextPhases||=[]).unshift(...Array.from({length:n},()=>({phase:'upkeep'})));log(s,n+' additional upkeep step'+(n===1?' is':'s are')+' scheduled after this phase.');}continue;}
    if(e.t==='extraCombat'){
     const steps=Array.from({length:e.n||1},()=>({phase:'begin-combat',landsOnly:!!e.landsOnly}));
     if(e.main)steps.push({phase:'main2'});
@@ -21738,8 +21740,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const aboveBase=pw(src)>baseStat(src,'p','power');
   const hasCounters=(src.counters?.['+1/+1']||0)>0;
   const copy=!src.token&&hooksOf(x,'copyAllyHit').length?copyValues(src):null;
+  const queuedHit=support(src).combatHit?.queued?{rule:clone(support(src).combatHit),source:{...copyValues(src),id:src.id,entrySerial:src.entrySerial}}:null;
   if(/\bLegendary\b/.test(String(src.type_line||'').split(' // ')[0])&&s.players[dst])s.players[dst].legendHitTurn=s.turn;
-  s.combatHits.push([owner,src.id,dst,{types,all,enchanted,damage:n,ingest,cipher,entry:src.entrySerial,sourceName:src.name,aboveBase,hasCounters,copy}]);
+  s.combatHits.push([owner,src.id,dst,{types,all,enchanted,damage:n,ingest,cipher,entry:src.entrySerial,sourceName:src.name,aboveBase,hasCounters,copy,queuedHit}]);
   if(src.isCommander){const taken=s.players[dst].commanderDamage||={};taken[src.id]=(taken[src.id]||0)+n;}
  }if(combat&&n>0&&typeof dst!=='number'&&!isWalker(dst)&&has(src,'freeze-hit')){dst.tapped=true;dst.frozen=true;}
  if(combat&&n>0&&typeof dst!=='number'&&!isWalker(dst)&&has(dst,'essence-gain')){const q=s.players.findIndex(y=>y.field.includes(dst));if(q>=0)gainLife(s,q,n);}
@@ -21784,7 +21787,7 @@ s.thatPlayer=dp;if(s.result)break;
  for(const hook of c?support(c).modalHooks||[]:[])if(hook.on==='combatHit')queueRulesTrigger(s,o,c,{...hook.r,thatPlayer:dp});
  if(c?.tempHit?.turn===s.turn&&c.tempHit.entry===c.entrySerial)for(const g of c.tempHit.list)queueRulesTrigger(s,o,c,{text:'Whenever '+c.name+' deals combat damage to a player, '+g.text+'.',effects:g.effects,thatPlayer:dp});
  if(c&&c.hitSacEntry!=null&&c.hitSacEntry===c.entrySerial)queueRulesTrigger(s,o,c,{text:'When '+c.name+' deals combat damage to a player, sacrifice it.',effects:[{t:'sacSelf'}]});// (bot 10) Carnage
- for(const trigger of backupTriggers(c,'deals combat damage'))queueRulesTrigger(s,o,c,trigger);if(!r||s.result)continue;
+ for(const trigger of backupTriggers(c,'deals combat damage'))queueRulesTrigger(s,o,c,trigger);if(kind.queuedHit&&!s.result){queueRulesTrigger(s,o,kind.queuedHit.source,bindEvent(kind.queuedHit.rule,null,kind.damage,dp));continue;}if(!r||s.result)continue;
  if(r.effects.some(e=>e.t==='discardDealt')){
   queueRulesTrigger(s,o,c,{...r,effects:r.effects.map(e=>e.t==='discardDealt'?{t:'discard',n:kind.damage,victim:dp}:e)});continue;
  }
@@ -21997,7 +22000,7 @@ s.thatPlayer=dp;if(s.result)break;
   delete s.nextPhases;
   s.phase=next.phase;s.combatLandsOnly=!!next.landsOnly;
   if(next.normal){delete s.insertedPhase;delete s.phaseQueue;}
-  else{s.insertedPhase=true;s.phaseQueue=rest;log(s,next.phase==='main2'?'Additional main phase.':'Additional combat phase.');}
+  else{s.insertedPhase=true;s.phaseQueue=rest;log(s,next.phase==='upkeep'?'Additional upkeep step.':next.phase==='main2'?'Additional main phase.':'Additional combat phase.');}
  }
  function advance(s){
   const keepsCombatMana=['begin-combat','attack-priority','block-priority','first-strike-priority'].includes(s.phase);
@@ -22024,7 +22027,8 @@ s.thatPlayer=dp;if(s.result)break;
   else if(s.phase==='end'||s.phase==='cleanup-priority'){
    if(p.hand.length>maxHandSize(p,s)&&!p.noHandLimit&&p.noHandLimitTurn!==s.turn&&!p.field.some(c=>has(c,'no-max-hand'))){s.phase='discard';return;}
    nextTurn(s);return;
-  }else if(s.phase==='upkeep'){
+  }else if(s.phase==='upkeep'&&s.insertedPhase){advancePhase(s,'main2');}
+  else if(s.phase==='upkeep'){
    const skip=p.field.some(c=>has(c,'skip-draw'))||s.players.some((x,seat)=>!x.eliminated&&
     hooksOf(x,'skipDraw').some(({h})=>!h.opponents||seat!==s.active));
    if(skip){log(s,who(s,s.active)+' skips the draw step.');beginFirstMain(s);}
