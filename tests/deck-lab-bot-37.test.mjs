@@ -878,4 +878,35 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  E.cast(s,0,lg.id,null,null,{alt:'flexPay',extra:tired.id});run(s);
  assert(x.field.some(c=>c.id===lg.id));assert(x.hand.some(c=>c.id===tired.id));
 }
+// Secret of Bloodbending: the opponent can't attack in their next turn.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const sb=cards.find(c=>c.name==='Secret of Bloodbending');allAuto(sb);
+ const s=table();const isl=land('Island','Island');for(let i=0;i<4;i++)put(s,0,isl);const ogre=put(s,1,creature('Ogre','{4}',4,4));
+ const c=put(s,0,sb,'hand');E.cast(s,0,c.id,'player1');run(s);
+ assert.equal(s.players[1].b37Bloodbend,'combat');
+ const t0=s.turn;for(let i=0;i<60&&!(s.active===1&&s.phase==='attack');i++){if(s.phase==='attack'&&s.active===0)E.attack(s,0,[]);else if(s.phase==='block')E.block(s,1,{});else E.pass(s,s.priority);}
+ assert.equal(s.active,1);assert.equal(s.players[1].peaceTurn,s.turn,'no attacks this turn');
+}
+// The Clone Saga chapters II and III.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ allAuto(cards.find(c=>c.name==='The Clone Saga'));
+ const s=table();const x=s.players[0];
+ const ii=put(s,0,{name:'Two',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:"When you next cast a creature spell this turn, copy it, except the copy isn't legendary."},'hand');E.cast(s,0,ii.id);run(s);
+ const hero=put(s,0,creature('Hero','{0}',2,2,'','Legendary Creature — Human'),'hand');E.cast(s,0,hero.id);run(s);
+ const heroes=x.field.filter(c=>c.name==='Hero');assert.equal(heroes.length,2);assert(heroes.some(c=>c.token&&!/Legendary/.test(c.type_line)));
+ const iii=put(s,0,{name:'Three',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Choose a card name. Whenever a creature with the chosen name deals combat damage to a player this turn, draw a card.'},'hand');E.cast(s,0,iii.id);run(s);
+ assert(heroes.every(c=>(c.turnGrants||[]).length===1));
+}
+// Yarus: a face-down creature that dies comes back face up.
+{
+ const ya=creature('Yarus, Roar of the Old Gods','{0}',4,4,"Other creatures you control have haste.\nWhenever one or more face-down creatures you control deal combat damage to a player, draw a card.\nWhenever a face-down creature you control dies, return it to the battlefield face down under its owner's control if it's a permanent card, then turn it face up.",'Legendary Creature — Centaur Druid');
+ allAuto(ya);
+ const s=table();const x=s.players[0];put(s,0,ya);for(let i=0;i<3;i++)put(s,0,forest);
+ const mo=put(s,0,creature('Morpher','{4}{G}',5,5,'Morph {4}{G}','Creature — Beast'),'hand');E.cast(s,0,mo.id,null,null,{faceDown:true});run(s);
+ const fd=x.field.find(c=>c.faceDown);assert(fd,'face down');
+ const kill=put(s,0,{name:'Kill',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Destroy target creature.'},'hand');E.cast(s,0,kill.id,fd.id);run(s);
+ const back=x.field.find(c=>c.name==='Morpher');assert(back&&!back.faceDown,'returns face up');
+}
 console.log('deck lab bot 37 ok');

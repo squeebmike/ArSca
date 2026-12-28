@@ -7303,6 +7303,7 @@ export function createDeckLabServerEngine(){
     .replace(new RegExp('Draw a card for each time '+S+' was kicked','g'),'Draw X cards')
     .replace(new RegExp(', where X is the number of times '+S+' was kicked','g'),'')
     .replace(new RegExp('deals damage to (.+?) equal to twice the number of times '+S+' was kicked','g'),'deals twice X damage to $1');}
+  printed=printed.replace(/^You control target opponent during their next combat phase\. If [^\n]+?['’]s additional cost was paid, you control that player during their next turn instead\.(?: \([^)]*\))? ?$/m,'b37 Bloodbending.\nIf this spell was kicked, b37 Bloodbending fully.');// (bot 37) Secret of Bloodbending
   const hasX=multi||/\{X\}/.test(c.mana_cost||'')||/^As an additional cost to cast [^\n]+, (?:pay X life|waterbend \{X\}|(?:exile|discard|sacrifice) X [^\n]+)\.[ \t]*$/m.test(printed);
   if(/\bEquipment\b/.test(type))printed=printed.replace(/"([^"]+)"/g,(whole,grant)=>
    '"'+grant.replace('you may sacrifice '+name+'. When you do, this creature deals ','you may sacrifice ATTACHMENTNAME. When you do, this creature deals ')+'"');
@@ -7508,6 +7509,8 @@ export function createDeckLabServerEngine(){
   text=text.replace(/^Disguise \{X\}\{3\}\{W\}$/m,'Disguise {4}{W}').replace(/^When (?:this creature|CARDNAME) is turned face up, exile up to X other target creatures from the battlefield and\/or creature cards from graveyards\.$/m,'When CARDNAME is turned face up, b37 Aurelia exiles.');
   // (bot 37) Fblthp, Lost on the Range. Approximation: at your end step you plot the top card if you can pay its mana cost.
   text=text.replace(/^The top card of your library has plot\. The plot cost is equal to its mana cost\.\nYou may plot nonland cards from the top of your library\.$/m,'At the beginning of your end step, b37 Fblthp plots.');
+  // (bot 37) Secret of Bloodbending. Approximation: you'd make no attacks with their creatures, so that player can't attack in their
+  // next turn; with waterbend {10} paid they also can't cast spells that turn.
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -11386,6 +11389,11 @@ export function createDeckLabServerEngine(){
   if(/^[Cc]hoose a creature card exiled with CARDNAME\.$/.test(text))return {target:null,effects:[{t:'b37KohChoose'}]};
   if(text==='b37 Aurelia exiles.')return {target:null,effects:[{t:'b37Aurelia'}]};
   if(text==='b37 Fblthp plots.')return {target:null,effects:[{t:'b37Fblthp'}]};
+  if(text==='b37 Bloodbending.')return {target:'opponent',effects:[{t:'b37Bloodbend',full:false}]};
+  if(text==='b37 Bloodbending fully.')return {target:'opponent',effects:[{t:'b37Bloodbend',full:true}]};
+  // The Clone Saga. Approximation for III: the chosen name is your strongest creature's, and creatures with it now get the trigger.
+  if(/^When you next cast a creature spell this turn, copy it, except the copy isn['’]t legendary\.$/.test(text))return {target:null,effects:[{t:'copyNextSpell',spellKind:'creature',n:1,b37NonLegendary:true}]};
+  if(/^Choose a card name\. Whenever a creature with the chosen name deals combat damage to a player this turn, draw a card\.$/.test(text))return {target:null,effects:[{t:'b37CloneName'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11402,6 +11410,9 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Yarus, Roar of the Old Gods. Approximation: the dead face-down creature returns face up (its enter triggers apply).
+  if(/^Whenever one or more face-down creatures you control deal combat damage to a player, draw a card\.$/.test(line))return hook({on:'groupHit',spec:{owner:'own',parts:[{type:'creature',qualifier:'b37FaceDown'}]},r:{text:line,target:null,effects:[{t:'draw',n:1}]}});
+  if(/^Whenever a face-down creature you control dies, return it to the battlefield face down under its owner['’]s control if it['’]s a permanent card, then turn it face up\.$/.test(line))return hook({on:'filteredDeparture',b37Bind:true,leave:false,noDie:false,batch:false,counter:false,spec:{owner:'own',parts:[{type:'creature',qualifier:'b37FaceDown'}]},r:{text:line,target:null,effects:[{t:'b37Yarus'}]}});
   if(/^Each legendary spell you cast that['’]s one or more colors has web-slinging \{G\}\{W\}\{U\}\.$/.test(line))return hook({on:'b37WebGrant'});
   // Toph, the First Metalbender. Approximation: artifacts don't gain the land type (only the earthbend trigger is played).
   if(/^Nontoken artifacts you control are lands in addition to their other types\.$/.test(line))return hook({on:'b37Note'});
@@ -11693,6 +11704,12 @@ function b37PermLine(line,hook,out){let m;
    if(t){leaveField(s,t,'exile');const y=s.players.find(z=>z.exile.includes(t));if(y)t.heldInHandBy=me.id;log(s,t.name+' is exiled until '+me.name+' leaves the battlefield.');}return false;}
   if(e.t==='b37Fblthp'){const x=s.players[p],c=x.library[0];if(!c||isLand(c)||support(c).kind==='manual')return false;const cost=c.mana_cost||'';
    const pay=payment(x,cost);if(!pay)return false;spend(s,x,pay,cost);x.library.shift();x.exile.push(c);markPlotted(s,p,c);return false;}
+  if(e.t==='b37Bloodbend'){const q=typeof target==='string'&&target.startsWith('player')?Number(target.slice(6)):s.players.findIndex((y,i)=>i!==p&&!y.eliminated),y=s.players[q];if(!y)return false;
+   y.b37Bloodbend=e.full?'turn':(y.b37Bloodbend||'combat');log(s,who(s,q)+(e.full?' is under your control next turn.':' is under your control next combat.'));return false;}
+  if(e.t==='b37CloneName'){const x=s.players[p],best=x.field.filter(isCreature).sort((a,b)=>pw(b)-pw(a))[0];if(!best)return false;log(s,'Chooses '+best.name+'.');
+   for(const c of x.field)if(isCreature(c)&&c.name===best.name)(c.turnGrants||=[]).push('Whenever CARDNAME deals combat damage to a player, draw a card.');return false;}
+  if(e.t==='b37Yarus'){for(const [i,y] of s.players.entries()){const c=y.graveyard.find(k=>k.id===e.cardId);if(!c)continue;delete c.faceDown;
+    if(/\b(?:Artifact|Battle|Creature|Enchantment|Land|Planeswalker)\b/.test(String(c.type_line||'').split(' // ')[0]))reanimateCard(s,i,{x:y,c},{});}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -13651,6 +13668,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(!permIs(c,[type]))return false;
    if(!q)return true;
    if(q==='attacking')return s.attackers.includes(c.id);
+   if(q==='b37FaceDown')return !!c.faceDown;// (bot 37) Yarus
    if(q==='nonattacking')return !s.attackers.includes(c.id);// (bot 1) Spider-Man, To the Rescue
    if(q==='blocking')return Object.values(s.blocks||{}).some(ids=>ids.includes(c.id));
    if(q==='tapped'||q==='untapped')return !!c.tapped===(q==='tapped');
@@ -14712,6 +14730,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   finishCastOffer(s,p,L,true);
  }
  function cast(s,p,id,target,selected=null,opts={}){
+  if(s.players[p]?.b37NoSpells===s.turn)throw Error('That player is under another player’s control this turn.');// (bot 37) Secret of Bloodbending
   {const b32=b32SneakCard(s,p,{id},opts);if(b32)return b32SneakCast(s,p,b32,target,selected,opts);}// (bot 32) Ninja Teen
   {const fc=s.players[p]?.hand.find(c=>c.id===id);if(fc&&support(fc).flashSac)fc.flashTimed=!(s.active===p&&['main1','main2'].includes(s.phase)&&!s.stack.length);}
   if(opts.fuse){
@@ -15063,7 +15082,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(rule.turn!==s.turn)return false;
     const live=rule.sourcePower&&onField(s,rule.source.id),same=live&&fieldOccurrence(live.id,live.entrySerial)===rule.source.sourceOccurrence,maximum=rule.sourcePower?(same?pw(live):s.lastFieldStats?.[rule.source.sourceOccurrence]?.power??rule.powerAtArm):rule.max;
     if(!castMatches(rule.spellKind,c,kicked)||maximum!=null&&manaValue>maximum)return true;
-    queueRulesTrigger(s,p,rule.source,{text:'Copy the spell.',effects:[{t:'copySpell',spell:clone(original),count:rule.n}]});
+    queueRulesTrigger(s,p,rule.source,{text:'Copy the spell.',effects:[{t:'copySpell',spell:rule.b37NonLegendary?{...clone(original),card:{...clone(original.card),type_line:String(original.card.type_line||'').replace(/\bLegendary /,'')}}:clone(original),count:rule.n}]});// (bot 37) The Clone Saga: nonlegendary copy
     return false;
    });
   }
@@ -22278,6 +22297,7 @@ s.thatPlayer=dp;if(s.result)break;
   s.spellsThisTurn=0;s.activeSpellsThisTurn=0;s.priority=s.active;s.passes=0;refreshVehicleTurns(s);
   const phased=extra?.skipUntap?{arrivals:[],departures:[]}:phaseAtUntap(s),seat=s.active,x=s.players[seat];
   x.turnsTaken=(x.turnsTaken||0)+1;
+  if(x.b37Bloodbend){x.peaceTurn=s.turn;if(x.b37Bloodbend==='turn')x.b37NoSpells=s.turn;delete x.b37Bloodbend;}// (bot 37) Secret of Bloodbending
   b18ClearGraveGrants(s);// (bot 18) Cursecloth Wrappings
   if(extra)x.begunExtraTurn=true;// (bot 18) H.M.S. Bounty: "haven't begun an extra turn this game"
   const expired=[seat];
