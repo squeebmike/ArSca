@@ -5627,6 +5627,7 @@ export function createDeckLabServerEngine(){
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
   if(/^When CARDNAME enters, counter up to one target activated or triggered ability\. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as CARDNAME remains on the battlefield\.$/.test(line)){out.etbT={text:line,target:['?ability-filter:all'],effects:[{t:'counter',silenceWhileSource:true,slot:0}]};return true;}
+  if(/^Whenever CARDNAME deals combat damage to a player, that player gains control of CARDNAME\. If they do, you draw that many cards, create that many tapped Treasure tokens, then lose that much life\.$/.test(line)){out.combatHit={queued:true,target:null,text:line,effects:[{t:'kainTransfer',n:COUNT,eventAmount:true}]};return true;}
   if(/^Whenever CARDNAME deals combat damage to a player, you may exile it, then return it to the battlefield transformed under its owner['’]s control\.$/.test(line)){out.combatHit={queued:true,target:null,text:line,effects:[{t:'jechtOffer'}]};return true;}
   if(/^Whenever CARDNAME deals combat damage to a player, you get that many additional upkeep steps after this phase\.$/.test(line)){out.combatHit={queued:true,target:null,effects:[{t:'extraUpkeep',n:COUNT,eventAmount:true}],text:line};return true;}
   if(/^Whenever you activate an ability that targets a creature or player, copy that ability\. You may choose new targets for the copy\.$/.test(line))return hook({on:'activatedCreaturePlayerCopy',text:line});
@@ -18537,6 +18538,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     s.pending={kind:'look',mode:'effectChoice',controller:tp,caster:p,name:source.name,ids:choices.map(c=>c.id),choices,choice:e,
      source:{id:source.id,name:source.name,oracle_text:source.oracle_text,image_uris:source.image_uris},rest,target:allTargets};return;
    }
+   if(e.t==='kainTransfer'){const me=onField(s,source.id),q=s.thatPlayer,ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(me&&fieldOccurrence(me.id,me.entrySerial)===ref&&s.players[q]&&!s.players[q].eliminated){me.controlPermanent={player:q,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};reconcileControl(s);if(s.players[q].field.includes(me)){apply(s,p,source,[{t:'draw',n:e.n},{t:'artifactTokens',n:e.n,kind:'Treasure',tapped:true},{t:'lose',n:e.n},...list.slice(i+1)],allTargets);return;}}continue;}
    if(e.t==='giveSelfToThat'){const me=onField(s,source.id),q=s.thatPlayer,now=s.players.findIndex(x=>x.field.includes(me));// (bot 15) Contested Game Ball
     if(me&&q!=null&&s.players[q]&&!s.players[q].eliminated&&now>=0){if(q!==now){me.controlPermanent={player:q,turn:s.turn,stamp:(s.controlSerial=(s.controlSerial||0)+1)};reconcileControl(s);log(s,(q?who(s,q)+' gains':'You gain')+' control of '+me.name+'.');}if(e.untap)untapPermanent(s,me);}continue;}
    if(e.t==='putSelfFromHand'){const id=source.source??source.id;if(s.players[p].hand.some(c=>c.id===id))putHandOntoField(s,p,[id],false);continue;}// (bot 15) Urban Retreat
