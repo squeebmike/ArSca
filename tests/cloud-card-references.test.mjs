@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {CardReferenceArchive,normalizeCloudReference,handleCloudReferenceRequest} from '../scripts/cloud-card-references.mjs';
 import {sportsReferenceImage} from '../scripts/sports-reference-images.mjs';
 import {dashboardCloudRequest,cloudRequest,uploadReferences,isDashboard} from '../extensions/pricecharting-collector/cloud.mjs';
+import {referenceLookups} from '../scripts/sports-reference-images.mjs';
+referenceLookups.paused=false; // the live pause (2026-12-28) is tested separately
 const consoleId='baseball-cards-2026-topps',image='https://storage.googleapis.com/images.pricecharting.com/card123/240.jpg';
 const card={consoleId,title:'Aaron Judge #1',cardNumber:'1',image,url:'https://www.sportscardspro.com/game/'+consoleId+'/aaron-judge-1',setName:'2026 Topps',player:'Aaron Judge'};
 assert.ok(normalizeCloudReference(card));
