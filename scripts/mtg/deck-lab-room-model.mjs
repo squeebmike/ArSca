@@ -41,9 +41,10 @@ export function roomView(room,seat){
   state.librarySearch=!!room.players[seat].searching;
   state.log=state.log.map(t=>t.replace(/\bSeat (\d)\b/g,(m,n)=>count>2?seatName(Number(n)-1):m).replace(/^You /,count>2?seatName(0)+' ':'Host ').replace(/^(Turn \d+: )you /,count>2?'$1'+seatName(0)+' ':'$1you ').replace(/^Opponent /,'Guest ').replace(/^(Turn \d+: )you /,'$1host ').replace(/^(Turn \d+: )opponent /,'$1guest '));
  }
- return {revision:room.revision,expiresAt:room.expiresAt,seat,mode:room.mode,format:room.format||'casual',capacity:room.players.length,names:Array.from({length:room.players.length},(_,i)=>room.players[(seat+i)%room.players.length]?.name||'Waiting for player'),ready:room.players.map(p=>!!p?.cards),joined:room.players.filter(Boolean).length===room.players.length,joinedCount:room.players.filter(Boolean).length,state};
+ return {revision:room.revision,expiresAt:room.expiresAt,ended:!!room.ended,host:seat===0,seat,mode:room.mode,format:room.format||'casual',capacity:room.players.length,names:Array.from({length:room.players.length},(_,i)=>room.players[(seat+i)%room.players.length]?.name||'Waiting for player'),ready:room.players.map(p=>!!p?.cards),joined:room.players.filter(Boolean).length===room.players.length,joinedCount:room.players.filter(Boolean).length,state};
 }
 export function putRoomDeck(room,seat,cards,name,expected,random=secureRandom){
+ if(room.ended)throw Error('This room was ended by the player who made it.');
  if(room.revision!==expected)throw Error('The room changed. Sync and try again.');
  if(room.state)throw Error('A match is already in progress.');
  const report=roomEngine.validateDeck(cards,room.format||'casual');if(report.errors.length)throw Error(report.errors.join(' '));
@@ -60,6 +61,15 @@ export function putRoomDeck(room,seat,cards,name,expected,random=secureRandom){
 }
 export function applyRoomAction(room,seat,action,expected){
  if(room.revision!==expected)throw Error('The room changed. Sync and try again.');
+ // The host (seat 0) can end the room for everyone, before or during a game. The room then closes in two minutes,
+ // long enough for every player's screen to show why.
+ if(action?.type==='end'){
+  if(seat!==0)throw Error('Only the player who made the room can end it for everyone.');
+  if(room.ended)return room;
+  const next=structuredClone(room);next.ended=true;next.expiresAt=Math.min(next.expiresAt,Date.now()+120000);
+  if(next.state&&!next.state.result){next.state.result={winner:null,reason:next.players[0].name+' ended the game',ended:true};next.state.log.push(next.players[0].name+' ended the game for everyone.');}
+  next.revision++;return next;
+ }
  if(!room.state)throw Error('Waiting for all players to load a deck.');
  const next=structuredClone(room),s=next.state;
  // Rules rooms: cards the engine can't run are not playable and nothing is applied by hand (older rooms included).

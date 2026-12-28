@@ -138,5 +138,15 @@ const lost=applyRoomAction(r,0,{type:'concede'},r.revision);assert.equal(roomVie
 }
 let calls=0;const verified=await verifiedRoomDeck([{id:forest.id,quantity:24},{id:bear.id,quantity:36}],async(url,init)=>{calls++;assert.equal(url,'https://api.scryfall.com/cards/collection');assert.deepEqual(JSON.parse(init.body).identifiers,[{id:forest.id},{id:bear.id}]);return Response.json({data:[{...forest,set:'lea',collector_number:'295',image_uris:{normal:'https://evil.test/forest.jpg'}},{...bear,set:'lea',collector_number:'199'}]});});assert.equal(calls,1);assert.equal(verified.length,60);assert.equal(verified[0].image_uris.normal,'');
 await assert.rejects(()=>verifiedRoomDeck([{id:'bad',quantity:60}]),/identifier/);await assert.rejects(()=>boundedJson(new Response('x'.repeat(300)),100),/large/);
+// Ending a room: only the host, for everyone; the room closes within two minutes and takes no more decks or moves.
+{let e={revision:0,mode:'rules',expiresAt:Date.now()+3600000,players:[{keyHash:'host'},null],state:null,inviteHash:'invite'};
+e=putRoomDeck(e,0,cards,'Host',0,()=>.5);e.players[1]={keyHash:'guest'};e=putRoomDeck(e,1,cards,'Guest',e.revision,()=>.5);
+assert.throws(()=>applyRoomAction(e,1,{type:'end',args:[]},e.revision),/Only the player who made the room/);
+const ended=applyRoomAction(e,0,{type:'end',args:[]},e.revision);assert.equal(ended.ended,true);assert(ended.expiresAt<=Date.now()+120000);
+assert.equal(ended.state.result.ended,true);assert.equal(ended.state.result.winner,null);assert(/ended the game/.test(ended.state.result.reason));
+assert.equal(roomView(ended,1).ended,true);assert.equal(roomView(ended,1).state.result.reason,'Host ended the game');
+assert.throws(()=>applyRoomAction(ended,1,{type:'concede',args:[]},ended.revision),/ended/);
+let lobby={revision:0,mode:'rules',expiresAt:Date.now()+3600000,players:[{keyHash:'host'},null],state:null,inviteHash:'invite'};
+lobby=applyRoomAction(lobby,0,{type:'end',args:[]},0);assert.equal(lobby.ended,true);assert.throws(()=>putRoomDeck(lobby,0,cards,'Host',lobby.revision,()=>.5),/ended by the player who made it/);}
 new Function(deckLabClient);assert(deckLabBody().includes('Create private room'));assert(fs.readFileSync('wrangler.deploy.jsonc','utf8').includes('deck-lab-room-v1'));
 console.log('Online rooms: shared rules, private projection, own-seat authorization, stale revisions, turn legality, public card moves, concession and trusted card verification passed');

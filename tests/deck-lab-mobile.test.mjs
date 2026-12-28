@@ -23,7 +23,7 @@ assert.match(mobileClient,/scrubbedAt=Date\.now\(\)/,'sliding to another card ne
 // 2. 44px to a thumb: buttons on coarse pointers, and a larger hit area around small controls.
 assert.match(mobileStyles,/@media\(pointer:coarse\)\{[^]*min-height:44px!important/);
 assert.match(mobileStyles,/\.dl-match \.dl-peek::after\{content:'';position:absolute;inset:-11px\}/);
-assert.match(mobileClient,/moreIds=\['dl-edit','dl-focus','dl-view-log','dl-rematch','dl-export'\]/);
+assert.match(mobileClient,/moreIds=\['dl-end','dl-edit','dl-focus','dl-view-log','dl-rematch','dl-export'\]/);
 // 3. Landscape phone: opponent top, you in the middle, hand along the bottom edge, actions in a right column.
 assert.match(mobileStyles,/grid-template-areas:'opponent controls' 'human controls'!important/);
 assert.match(mobileStyles,/#dl-human>\.dl-hand-zone\{position:fixed;left:max\(6px,env\(safe-area-inset-left\)\)/);

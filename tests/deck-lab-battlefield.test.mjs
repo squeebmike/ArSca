@@ -66,7 +66,7 @@ const opening=ui.Engine.create([Array(60).fill(forest),Array(60).fill(forest)],{
  ui.confirm();assert.ok(state.stack.at(-1)?.card.faceDown);
 }
 assert.equal(ui.statValue('*'),'*');assert.equal(ui.statValue('1+*'),'1+*');assert.equal(ui.statValue('2',3),5);
-new Function(deckLabClient);const html=deckLabBody();assert(html.includes('id="dl-phases"'));assert(html.includes('id="dl-lines"'));assert(html.includes('id="dl-view-log"'));assert(deckLabClient.includes("add('Leave game',leaveGame)"),'match controls offer Leave game');assert(/function leaveGame\(\)\{[^\n]*dl-leave-room'\)\.click\(\)/.test(deckLabClient),'online leave disconnects the room');
+new Function(deckLabClient);const html=deckLabBody();assert(html.includes('id="dl-phases"'));assert(html.includes('id="dl-lines"'));assert(html.includes('id="dl-view-log"'));assert(deckLabClient.includes("add('End game',leaveGame)"),'match controls offer End game');assert(html.includes('id="dl-end"')&&html.includes('id="dl-end-sheet"'),'End game sits in the match bar with its sheet');assert(/function leaveRoomHere\(text\)\{[^\n]*dl-leave-room'\)\.click\(\)/.test(deckLabClient),'online leave disconnects the room');assert(deckLabClient.includes("choice('End game for everyone'")&&deckLabClient.includes("choice('Concede and leave'")&&deckLabClient.includes("choice('Leave, keep my seat'"),'online players can concede, step away, or (host) end it for everyone');
 console.log('Battlefield interactions: land play, non-mutating cast preview, payment confirmation, exact targets, attack/block choices and browser parse passed');
 
 {
