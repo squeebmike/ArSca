@@ -5615,6 +5615,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return {...rule,effects,thatPlayer};
  }
  function permanentLine(line,out){let m,r;const hook=h=>{out.hooks=[...(out.hooks||[]),h];return true;};
+  if(/^When CARDNAME enters, counter up to one target activated or triggered ability\. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as CARDNAME remains on the battlefield\.$/.test(line)){out.etbT={text:line,target:['?ability-filter:all'],effects:[{t:'counter',silenceWhileSource:true,slot:0}]};return true;}
   if(/^Whenever CARDNAME deals combat damage to a player, you get that many additional upkeep steps after this phase\.$/.test(line)){out.combatHit={queued:true,target:null,effects:[{t:'extraUpkeep',n:COUNT,eventAmount:true}],text:line};return true;}
   if(/^Whenever you activate an ability that targets a creature or player, copy that ability\. You may choose new targets for the copy\.$/.test(line))return hook({on:'activatedCreaturePlayerCopy',text:line});
   if(/^Nontoken creatures you control have ["“]\{T\}: Create a token that['’]s a copy of target token you control that entered this turn\.["”]$/.test(line))return hook({on:'ghiredCopyGrant'});
@@ -12423,7 +12424,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(c.terminalVelocity&&controller>=0){const n=Number(c.cmc??manaValueOfCost(costOf(c)));delete c.terminalVelocity;queueRulesTrigger(s,controller,{id:c.id,name:c.name},{text:c.name+' leaves the battlefield and deals '+n+' damage to each creature.',effects:[{t:'damage',n,who:'creatures'}]});}// Terminal Velocity (2026-12-24)
   if(zone==='graveyard'&&/\bArtifact\b/.test(sourceTypes(c)))s.artifactsToGrave={turn:s.turn,n:(s.artifactsToGrave?.turn===s.turn?s.artifactsToGrave.n:0)+1};// Anzrag's Rampage (2026-12-24)
   delete c.whileLinks;// (bot 12) Old Fat Spider Can't See Me
-  delete c.unearthed;delete c.permBase;delete c.silencedBy;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
+  delete c.unearthed;delete c.permBase;delete c.silencedBy;delete c.silencedByLinks;delete c.goaded;delete c.cantBlockUntil;delete c.encoreAttack;delete c.blinkExile;delete c.reanimatedHaste;delete c.blockedTurn;delete c.riotHaste;delete c.devoured;delete c.suspected;delete c.roleBase;delete c.fieldBase;delete c.fieldBaseKw;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;delete c.formHost;delete c.formEntry;delete c.formStamp;delete c.baseEffectStamp;delete c.cdaBase;delete c.saddledTurn;delete c.saddleRiders;delete c.endDeparture;
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.classTypes;delete c.grantedLords;if(c.renamed){c.name=c.renamed.from;delete c.renamed;}delete c.madeLegendary;delete c.controlWhile;delete c.grantedKw;delete c.leylineAllColors;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
@@ -13174,7 +13175,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(bonus)player.conditionalLandBonus=bonus;else delete player.conditionalLandBonus;
   }
   for(const c of field){delete c.basicAs;delete c.roleBase;delete c.fieldBase;delete c.opponentToughness;delete c.fieldBaseKw;delete c.attachmentGrants;delete c.attachedSubtypes;delete c.attachedAllTypes;delete c.walkerGrants;delete c.attachmentForm;delete c.attachmentBoosts;delete c.attachmentBlockTypes;c.abilitiesLost=false;
-   if(c.silencedBy){const src=onField(s,c.silencedBy.id);if(src&&src.entrySerial===c.silencedBy.entry)c.abilitiesLost=true;else delete c.silencedBy;}}
+   if(c.silencedBy){const src=onField(s,c.silencedBy.id);if(src&&src.entrySerial===c.silencedBy.entry)c.abilitiesLost=true;else delete c.silencedBy;}
+   if(c.silencedByLinks){c.silencedByLinks=c.silencedByLinks.filter(ref=>{const src=onField(s,ref.id);return !!src&&src.entrySerial===ref.entry;});if(c.silencedByLinks.length)c.abilitiesLost=true;else delete c.silencedByLinks;}}
   attachmentForms(s,field);
   b25Forms(s);// (bot 25) Hydro-Man, Treasure forms
   b28Forms(s);// (bot 28) Food Fight, Beorn's Hospitality
@@ -20442,8 +20444,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      const player=s.players[item.controller],cost='{'+e.unless*(e.perCreature?s.players[p].field.filter(isCreature).length:1)+'}',pay=payment(player,cost);
      if(pay){spend(s,player,pay,cost);log(s,(item.controller?who(s,item.controller)+' pays ':'You pay ')+cost+'.');continue;}
     }
-    const mv=stackManaValue(item),mana=item.manaSpent||0;
-    counterStackItem(s,p,item,e,source);
+    const mv=stackManaValue(item),mana=item.manaSpent||0,abilitySource=item.ability&&onField(s,item.card.source),abilityOccurrence=item.card.sourceOccurrence;
+    const countered=counterStackItem(s,p,item,e,source);
+    if(countered&&e.silenceWhileSource&&abilitySource&&(!abilityOccurrence||fieldOccurrence(abilitySource.id,abilitySource.entrySerial)===abilityOccurrence)&&/\b(?:Artifact|Creature|Planeswalker)\b/.test(sourceTypes(abilitySource).split('—')[0])){
+     const me=onField(s,source.id),same=me&&(!source.sourceOccurrence||fieldOccurrence(me.id,me.entrySerial)===source.sourceOccurrence);
+     if(same){const ref={id:me.id,entry:me.entrySerial};if(!abilitySource.silencedByLinks?.some(r=>r.id===ref.id&&r.entry===ref.entry))(abilitySource.silencedByLinks||=[]).push(ref);log(s,abilitySource.name+' loses all abilities while '+me.name+' remains.');}
+    }
     if(e.drawIfUnderpaid&&mana<mv)draw(s,p);
     if(e.manaByValue&&mv>0)(s.players[p].nextMainMana||=[]).push({color:e.manaNextMain,n:mv,source:{id:source.id,name:source.name}});
     else if(e.manaNextMain&&mana&&s.players[p].field.some(card=>subtype(card,e.manaIfSubtype)))
