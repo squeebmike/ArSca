@@ -4646,14 +4646,36 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
   ids = [...new Set((ids || []).map(String).filter(Boolean))];
   if(!ids.length){ toast_dash('Select inventory items first'); return; }
   let shows = [], rule = null;
+  // (store, 2026-12-28: "Add to show button is taking forever to show up ... its not showing up now") The box opens
+  // at once while Whatnot answers; the shows and the auction rule load together, with a time limit and a Retry.
+  document.getElementById('wn-show-picker')?.remove();
+  const wait = document.createElement('div'); wait.id = 'wn-show-picker';
+  wait.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+  wait.innerHTML = '<div style="width:100%;max-width:460px;background:var(--surf);border:1px solid var(--border);border-radius:10px;padding:16px"><div style="font-family:Orbitron,monospace;color:var(--purple);font-size:13px;letter-spacing:2px;margin-bottom:8px">ADD TO WHATNOT SHOWS</div><div id="wn-show-wait" style="font:11px var(--font-mono);color:var(--text);line-height:1.6;margin-bottom:10px">Getting your Whatnot shows...</div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="hbtn" id="wn-show-retry" hidden>RETRY</button><button class="hbtn" id="wn-show-cancel">CANCEL</button></div></div>';
+  document.body.appendChild(wait);
+  let cancelled = false;
+  wait.querySelector('#wn-show-cancel').onclick = () => { cancelled = true; wait.remove(); if(typeof onClose === 'function') onClose(); };
+  const timed = (url, ms) => { const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms); return storeWorkerFetch(url, { cache:'no-store', signal:ctl.signal }).finally(() => clearTimeout(timer)); };
   try {
-    const r = await storeWorkerFetch(WORKER + '/whatnot/shows/upcoming?store_id=' + encodeURIComponent(getActiveStoreId()), { cache:'no-store' });
+    const store = encodeURIComponent(getActiveStoreId());
+    const [r, s] = await Promise.all([
+      timed(WORKER + '/whatnot/shows/upcoming?store_id=' + store, 25000),
+      timed(WORKER + '/store/whatnot-settings?store_id=' + store, 15000).catch(() => null),
+    ]);
     const d = await r.json().catch(() => ({}));
     if(!r.ok || !d.ok) throw new Error(d.error || 'Could not reach Whatnot');
     shows = d.shows || [];
-    const s = await storeWorkerFetch(WORKER + '/store/whatnot-settings?store_id=' + encodeURIComponent(getActiveStoreId()), { cache:'no-store' });
-    rule = ((await s.json().catch(() => ({}))).settings || {}).auctionStart || null;
-  } catch(e) { toast_dash(e.message || String(e)); if(typeof onClose === 'function') onClose(); return; }
+    rule = s ? ((await s.json().catch(() => ({}))).settings || {}).auctionStart || null : null;
+  } catch(e) {
+    if(cancelled) return;
+    const msg = e?.name === 'AbortError' ? 'Whatnot is taking too long to answer. Try again in a moment.' : (e.message || String(e));
+    wait.querySelector('#wn-show-wait').textContent = msg;
+    const retry = wait.querySelector('#wn-show-retry'); retry.hidden = false;
+    retry.onclick = () => { wait.remove(); openWhatnotShowPicker(ids, intro, onClose, kind); };
+    wait.querySelector('#wn-show-cancel').textContent = 'CLOSE';
+    return;
+  }
+  if(cancelled) return;
   const pct = Number(rule?.percent) > 0 ? Number(rule.percent) : 50, min = Number(rule?.min) >= 1 ? Number(rule.min) : 4;
   document.getElementById('wn-show-picker')?.remove();
   const m = document.createElement('div'); m.id = 'wn-show-picker';
@@ -4678,7 +4700,9 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
   const closePicker = () => { m.remove(); if(typeof onClose === 'function') onClose(); };
   m.querySelector('#wn-show-skip').onclick = closePicker;
   const go = m.querySelector('#wn-show-go');
-  if(go) go.onclick = async () => {
+  let failedIds = new Set();
+  const runAdd = async () => {
+    failedIds = new Set();
     // MORE THAN ONE SHOW (store, 2026-11-13: "I should be able to select more than 1 show"): the same books go
     // into each show picked, one show after another (one listing, one stock count -- Whatnot keeps it from selling twice).
     const showIds = [...m.querySelectorAll('#wn-show-pick input:checked')].map(x => x.value), status = m.querySelector('#wn-show-status');
@@ -4694,8 +4718,8 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
           const r = await storeWorkerFetch(WORKER + '/whatnot/show-only?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:ids.slice(i, i + 25), showId, ...(bin ? { bin:true } : full ? { full:true } : {}) }) });
           const d = await r.json().catch(() => ({}));
           if(!r.ok || !d.ok) throw new Error(d.error || 'Could not add to the show');
-          added += Number(d.added || 0); reverted += Number(d.reverted || 0); (d.results || []).forEach(x => { if(x.error) problems.push(showName(showId) + ' -- ' + (x.name || x.id) + ': ' + x.error); });
-        } catch(e) { problems.push(showName(showId) + ': ' + (e.message || String(e))); }
+          added += Number(d.added || 0); reverted += Number(d.reverted || 0); (d.results || []).forEach(x => { if(x.error){ problems.push(showName(showId) + ' -- ' + (x.name || x.id) + ': ' + x.error); if(x.id) failedIds.add(String(x.id)); } });
+        } catch(e) { problems.push(showName(showId) + ': ' + (e.message || String(e))); ids.slice(i, i + 25).forEach(id => failedIds.add(String(id))); }
       }
       perShow.push(added + ' in ' + showName(showId));
     }
@@ -4705,7 +4729,29 @@ async function openWhatnotShowPicker(ids, intro, onClose, kind){
     if((added || reverted) && typeof loadInventory === 'function'){ try { await loadInventory(); } catch(e) {} }
     if(typeof refreshWhatnotAuctionStatus === 'function') refreshWhatnotAuctionStatus(true);
     go.textContent = 'DONE'; go.onclick = closePicker; go.disabled = false;
+    // (store, 2026-12-28: "It also sucks not being able to take off and retry the books that failed") The books that
+    // didn't go in can be tried again, or taken back out of the shows picked (in case some got part way).
+    if(failedIds.size){
+      const n = failedIds.size, bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+      bar.innerHTML = '<button class="hbtn" style="color:var(--purple)" id="wn-show-retry-failed">RETRY ' + n + ' FAILED</button><button class="hbtn" style="color:var(--red)" id="wn-show-off-failed">TAKE ' + n + ' FAILED OFF THE SHOW</button>';
+      status.appendChild(bar);
+      bar.querySelector('#wn-show-retry-failed').onclick = () => { ids = [...failedIds]; go.textContent = 'ADD TO THE SHOW'; go.onclick = runAdd; runAdd(); };
+      bar.querySelector('#wn-show-off-failed').onclick = async () => {
+        const off = [...failedIds]; bar.querySelectorAll('button').forEach(b => b.disabled = true);
+        let out = 0; const errs = [];
+        for(const showId of showIds) for(let k = 0; k < off.length; k += 50){
+          try {
+            const r = await storeWorkerFetch(WORKER + '/whatnot/remove-from-show?store_id=' + encodeURIComponent(getActiveStoreId()), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ itemIds:off.slice(k, k + 50), showId }) });
+            const d = await r.json().catch(() => ({}));
+            if(!r.ok || !d.ok) throw new Error(d.error || 'Could not update Whatnot');
+            out += d.removed || 0;
+          } catch(e) { errs.push(showName(showId) + ': ' + (e.message || String(e))); }
+        }
+        bar.innerHTML = '<span style="color:var(--g)">' + (out ? out + ' taken off' : 'None of them were in the show') + '.</span>' + (errs.length ? ' <span style="color:var(--red)">' + escHtml(errs.join(' / ')) + '</span>' : '');
+      };
+    }
   };
+  if(go) go.onclick = runAdd;
 }
 window.openWhatnotShowPicker = openWhatnotShowPicker;
 // NEW ARRIVALS EMAIL (store, 2026-11-06: "email blast new releases when I
@@ -4835,10 +4881,9 @@ async function removeSelectedFromWhatnotShow(){
     }
   } catch(e) { toast_dash(e.message || String(e)); if(!removed) return; }
   // The dashboard setting follows, so the sync doesn't set them up as auctions again.
-  for(const item of items){
-    if(!done.has(item.supabaseRowId || item.id)) continue;
-    try { await updateBuiltInInventoryItem(item, toShop ? whatnotModePatch('bin') : whatnotModePatch('off')); } catch(e) {}
-  }
+  // All at once, so the list updates right away.
+  await Promise.all(items.filter(item => done.has(item.supabaseRowId || item.id)).map(item =>
+    updateBuiltInInventoryItem(item, toShop ? whatnotModePatch('bin') : whatnotModePatch('off')).catch(() => {})));
   _whatnotItemsCache = null;
   toast_dash(removed + ' of ' + items.length + ' out of the show' + (toShop ? ' and in your shop' : ' and off Whatnot') + (problems.length ? ' · ' + problems.slice(0, 2).join(' / ') : ''));
   if(typeof renderAll === 'function') renderAll();

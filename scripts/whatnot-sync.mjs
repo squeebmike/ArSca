@@ -33,6 +33,8 @@ export function whatnotClient(env, { fetchImpl = fetch, wait = sleep } = {}) {
         method,
         headers: { Authorization: 'Bearer ' + key, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
+        // A Whatnot call that hangs ends after 20 seconds instead of holding the dashboard up.
+        signal: AbortSignal.timeout(20000),
       });
       if ((res.status === 429 || res.status >= 500) && attempt < 3) {
         await wait(Math.min(8, Number(res.headers.get('retry-after')) || 1) * 1000 * (attempt + 1));
@@ -669,10 +671,11 @@ export async function currentWhatnotShow(api, now = Date.now()) {
 // The show picker (2026-12-01: "Why can't I add to a show that's live now?"): the show that's live now first -- Whatnot
 // takes items into a live show's lineup (Live Studio's USE LIVE already does) -- then every scheduled one, soonest first.
 export async function pickerWhatnotShows(api, now = Date.now()) {
-  const r = await api('GET', '/shows?status=live&limit=5');
+  // Both lists at once, so the picker waits for one Whatnot call, not two in a row.
+  const [r, upcoming] = await Promise.all([api('GET', '/shows?status=live&limit=5'), upcomingWhatnotShows(api, now)]);
   const live = (r.ok ? r.data?.data || [] : []).map(sh => ({ ...sh, live: true }));
   const ids = new Set(live.map(sh => String(sh.id)));
-  return [...live, ...(await upcomingWhatnotShows(api, now)).filter(sh => !ids.has(String(sh.id)))];
+  return [...live, ...upcoming.filter(sh => !ids.has(String(sh.id)))];
 }
 // Every scheduled show still to come, soonest first.
 export async function upcomingWhatnotShows(api, now = Date.now()) {
@@ -1117,15 +1120,18 @@ export async function backToBuyItNow(itemIds, deps) {
 // either back to the Buy It Now shop at its own price (toShop) or left off
 // Whatnot's shop (the dashboard turns its Whatnot setting off).
 export async function removeItemsFromWhatnotShows(itemIds, deps, { showId = '', toShop = false } = {}) {
-  const out = [];
+  const out = new Array(itemIds.length);
   const removed = new Map(); // show id -> item ids taken out of it
-  for (const id of itemIds) {
+  // Several items at once (store 2026-12-28: "Should be instant"): a batch takes about as long as one item.
+  let cursor = 0;
+  const worker = async () => { while (cursor < itemIds.length) { const k = cursor++; out[k] = await removeOne(itemIds[k]); } };
+  async function removeOne(id) {
     const linkKey = `whatnot-link:${deps.storeId}:${id}`;
     const link = await deps.kvGet(linkKey);
-    if (!link?.productId) { out.push({ id, error: 'Not on Whatnot' }); continue; }
+    if (!link?.productId) { return { id, error: 'Not on Whatnot' }; }
     const shows = showId ? { strategy: 'REMOVE', show_ids: [showId] } : { strategy: 'REPLACE', show_ids: [] };
     const m = await deps.api('POST', `/merchandising/products/${encodeURIComponent(link.productId)}`, { shows });
-    if (!m.ok) { out.push({ id, name: link.name, error: whatnotErrorText(m) }); continue; }
+    if (!m.ok) { return { id, name: link.name, error: whatnotErrorText(m) }; }
     const left = showId ? (link.shows || []).filter(s => s !== showId) : [];
     const next = { ...link, shows: left };
     // (toShop: Buy It Now below puts its shop price back, then drops the auction.)
@@ -1134,10 +1140,11 @@ export async function removeItemsFromWhatnotShows(itemIds, deps, { showId = '', 
     for (const s of showId ? [showId] : [...new Set([...(link.shows || []), ...(link.auction?.showId ? [link.auction.showId] : [])])]) removed.set(s, [...(removed.get(s) || []), id]);
     if (toShop) {
       const [back] = await backToBuyItNow([id], deps);
-      if (back?.error) { out.push({ id, name: link.name, removed: true, error: 'Out of the show, but not back in the shop: ' + back.error }); continue; }
+      if (back?.error) { return { id, name: link.name, removed: true, error: 'Out of the show, but not back in the shop: ' + back.error }; }
     }
-    out.push({ id, name: link.name, removed: true, ...(toShop ? { inShop: true } : {}) });
+    return { id, name: link.name, removed: true, ...(toShop ? { inShop: true } : {}) };
   }
+  await Promise.all(Array.from({ length: Math.min(6, itemIds.length) }, worker));
   // The show's own list (its wrap-up and unsold-to-shop) forgets them too.
   for (const [show, ids] of removed) {
     const key = `whatnot-show-items:${deps.storeId}:${show}`;

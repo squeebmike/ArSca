@@ -15,6 +15,12 @@
 export const mobileStyles = String.raw`
 .dl-more{position:relative;display:none}.dl-more>summary{list-style:none;cursor:pointer;min-height:44px;min-width:44px;display:flex;align-items:center;gap:6px;padding:0 12px;border:1px solid #627681;border-radius:10px;background:#20323e;color:#fff;font-size:14px;font-weight:650}.dl-more>summary::-webkit-details-marker{display:none}
 .dl-more[open]>summary{background:#2c4655}.dl-more-list{position:absolute;left:0;top:calc(100% + 6px);z-index:40;display:grid;gap:6px;min-width:230px;padding:10px;background:#142a35;border:1px solid #66858c;border-radius:12px;box-shadow:0 14px 30px #000a}.dl-more-list button{width:100%;text-align:left;min-height:44px!important;font-size:14px!important;padding:8px 12px!important}.dl-more-list .dl-toggles{flex-direction:column;align-items:flex-start;gap:4px;padding-top:4px;border-top:1px solid #36505c}.dl-more-list .dl-toggles label{min-height:44px}
+#deck-lab #dl-end{border-color:#c96b5c;color:#ffd9d2}.dl-more-list #dl-end{font-weight:700}
+#deck-lab .dl-end-sheet{max-width:min(92vw,420px);padding:20px;border:1px solid #66858c;border-radius:16px;background:#142a35;color:#eef4f5;box-shadow:0 20px 50px #000c}
+#deck-lab .dl-end-sheet::backdrop{background:#000a}
+#deck-lab .dl-end-sheet h2{margin:0 0 6px;font-size:20px}#deck-lab .dl-end-sheet p{margin:0 0 14px;color:#c9d6dc;line-height:1.4}
+#deck-lab .dl-end-choices{display:grid;gap:8px}#deck-lab .dl-end-choices button{min-height:48px;font-size:16px;width:100%}
+#deck-lab .dl-end-choices .dl-danger{background:#8f3b2f;border-color:#c96b5c;color:#fff;font-weight:700}
 .dl-phone .dl-more{display:block}
 .dl-seatpick{position:relative;z-index:30;min-width:0;max-width:100%}.dl-pod-seat .dl-side-header>div:first-child{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.dl-seatpick-btn{width:100%;display:flex!important;align-items:center;gap:10px;min-height:44px!important;padding:4px 12px 4px 6px!important;text-align:left;background:#14252e!important;border-color:#5d7a86!important;border-radius:10px!important}
 .dl-seatpick-btn .dl-sp-label{color:#9eafb9;font-size:12px;white-space:nowrap}.dl-seatpick-btn .dl-sp-name{font-weight:750;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}.dl-seatpick-btn .dl-sp-chev{font-size:18px;line-height:1;transition:transform .15s}.dl-seatpick[data-open="true"] .dl-sp-chev{transform:rotate(180deg)}
@@ -130,7 +136,7 @@ export const mobileClient = String.raw`
 // PHONE TABLE: menu, fitted hand with lift-and-scrub, opponent picker for pods.
 const phoneQuery=matchMedia('(max-width:900px),(orientation:landscape) and (max-height:600px)');
 const moreMenu=document.createElement('details');moreMenu.className='dl-more';moreMenu.id='dl-more';moreMenu.innerHTML='<summary aria-label="Match menu">☰ Menu</summary><div class="dl-more-list"></div>';
-const moreIds=['dl-edit','dl-focus','dl-view-log','dl-rematch','dl-export'],moreHome=new Map();
+const moreIds=['dl-end','dl-edit','dl-focus','dl-view-log','dl-rematch','dl-export'],moreHome=new Map();
 function placeMatchMenu(){
  const bar=document.querySelector('#dl-match .dl-matchbar'),list=moreMenu.querySelector('.dl-more-list');if(!bar)return;
  const phone=phoneQuery.matches;$('deck-lab').classList.toggle('dl-phone',phone);
