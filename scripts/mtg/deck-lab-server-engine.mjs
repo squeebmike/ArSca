@@ -7844,6 +7844,8 @@ export function createDeckLabServerEngine(){
     return false;
    }
    if(/^(?:Partner(?:[—-](?:Friends forever|Character select|Survivors|Father & son))?|Choose a Background|Friends forever|Doctor['’]s companion)$/i.test(l))return false;
+   if(mm=new RegExp('^Craft with four or more nonlands with activated abilities '+COST+'$').exec(l)){// (bot 37) The Enigma Jewel
+    extra.abilities.push({cost:mm[1],sorcery:true,craft:{kind:'b37Act',n:4},text:l,effects:[{t:'craftReturn'}],target:null});return false;}
    if(mm=new RegExp('^Craft with (artifact|creature|two creatures|Cave|Island|one or more creatures|one or more Dinosaurs|one or more) '+COST+'$').exec(l)){
     const kind=({'two creatures':'creature','one or more creatures':'creature','one or more Dinosaurs':'dinosaur','one or more':'any'})[mm[1]]||mm[1].toLowerCase();
     extra.abilities.push({cost:mm[2],sorcery:true,craft:{kind,n:mm[1]==='two creatures'?2:1},text:l,effects:[{t:'craftReturn'}],target:null});
@@ -11494,6 +11496,10 @@ export function createDeckLabServerEngine(){
   // Esper Terra I–III. Approximation: the biggest nonlegendary enchantment is copied; no extra lore counters are added (a legal "up to three").
   if(/^Create a token that['’]s a copy of target nonlegendary enchantment you control\. It gains haste\. If it['’]s a Saga, put up to three lore counters on it\. Sacrifice it at the beginning of your next end step\.$/.test(text))return {target:null,effects:[{t:'b37Terra'}]};
   if(/^b37 Aang returns\.$/.test(text))return {target:null,effects:[{t:'b37AangBack'}]};
+  // The City on the Edge of Forever I and III.
+  if(/^All artifacts and creatures phase out\. Create a 0\/1 white Human creature token with "Permanents can['’]t phase in\."$/.test(text)){const a=effects('All artifacts and creatures phase out.'),b=effects('Create a 0/1 white Human creature token.');
+   if(a&&b&&!a.target&&!b.target)return {target:null,effects:[...a.effects,...b.effects.map(e=>({...e,oracle:"Permanents can't phase in."}))]};}
+  if(/^Sacrifice a creature token\. If you do, you gain 5 life\.$/.test(text))return {target:null,effects:[{t:'b37SacTokenLife'}]};
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11510,6 +11516,10 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // (bot 37) Locus of Enlightenment. Approximation: the borrowed abilities are not limited to once each turn.
+  if(/^CARDNAME has each activated ability of the exiled cards used to craft it\. You may activate each of those abilities only once each turn\.$/.test(line))return hook({on:'b37Locus'});
+  if(/^Whenever you activate an ability that isn['’]t a mana ability, copy it\. You may choose new targets for the copy\.$/.test(line))return hook({on:'b37LocusCopy'});
+  if(/^Permanents can['’]t phase in\.$/.test(line))return hook({on:'b37NoPhaseIn'});// (bot 37) The City on the Edge of Forever
   if(/^Spells you cast cost \{W\}\{U\}\{B\}\{R\}\{G\} less to cast\.$/.test(line))return hook({on:'b37Wubrg'});// (bot 37) Aang, Master of Elements
   if(/^Whenever you waterbend, earthbend, firebend, or airbend, draw a card\. Then if you['’]ve done all four this turn, transform CARDNAME\.$/.test(line))return hook({on:'b37AvatarAang'});// (bot 37) Avatar Aang
   // The Holodeck. Approximation: there is no outside-the-game zone, so only the graveyard is used.
@@ -11967,6 +11977,7 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
   if(e.t==='b37AangAll'){const x=s.players[p],me=onField(s,source.id);if(me&&!me.face&&me.card_faces?.length===2&&x.b37Bends?.turn===s.turn&&x.b37Bends.kinds.length>=4){flip(s,me,1);log(s,me.name+' transforms.');}return false;}
   if(e.t==='b37AangBack'){const me=onField(s,source.id);if(!me||me.face!==1)return false;flip(s,me,0);log(s,me.name+' transforms.');gainLife(s,p,4);for(let i=0;i<4;i++)draw(s,p);addCounters(s,me,{'+1/+1':4});
    for(const [i,y] of s.players.entries())if(i!==p&&!y.eliminated)damagePlayer(s,i,4,me,p);return false;}
+  if(e.t==='b37SacTokenLife'){const x=s.players[p],tk=x.field.filter(c=>c.token&&isCreature(c)).sort((a,b)=>pw(a)-pw(b))[0];if(!tk)return false;sacrificeGroup(s,p,[tk.id]);gainLife(s,p,5);return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -12973,7 +12984,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   return events;
  }
  function phaseAtUntap(s){
-  const arrivals=s.players.flatMap((x,p)=>(x.phased||[]).filter(c=>c.phaseReturnSeat===s.active).map(c=>({c,p})));
+  const lock=s.players.some(x=>hooksOf(x,'b37NoPhaseIn').length);// (bot 37) The City on the Edge of Forever
+  const arrivals=lock?[]:s.players.flatMap((x,p)=>(x.phased||[]).filter(c=>c.phaseReturnSeat===s.active).map(c=>({c,p})));
   const departures=s.players[s.active].field.filter(c=>support(c).phasing);
   if(!departures.length&&!arrivals.length)return {arrivals,departures:[]};
   const outgoing=phaseOutCards(s,departures,true);
@@ -20480,6 +20492,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(i<0)continue;
     const [card]=owner.exile.splice(i,1);delete card.craftMark;if(e.craftStats)card.craftStats=e.craftStats;
     card.face=1;card.sick=isCreature(card);owner.field.push(card);
+    if((support(card).hooks||[]).some(h=>h.on==='b37Locus')){const lines=(card.craftStats?.ids||[]).map(id=>allExile(s).find(k=>k.id===id)).filter(Boolean).flatMap(k=>String(k.oracle_text||'').split('\n').map(l=>l.split(k.name).join('CARDNAME')).filter(l=>{const g=printedSupport({name:'CARDNAME',type_line:'Artifact',mana_cost:'',oracle_text:l});return (g.abilities||[]).some(a=>!isManaAbility(a));}));if(lines.length)card.selfGrants=[...(card.selfGrants||[]),...lines];}// (bot 37) Locus of Enlightenment
     log(s,card.card_faces[1].name+' enters transformed.');entered(s,e.owner,card,false,null,undefined,{craftMaterialMV:e.materialMV});
     continue;
    }
@@ -22882,7 +22895,7 @@ s.thatPlayer=dp;if(s.result)break;
  }
  function craftMaterials(x,c,craft){
   if(craft.types)return b24CraftPool(x,c,craft);// (bot 24) Throne of the Grim Captain
-  const matches=card=>craft.kind==='any'?!isLand(card)||x.field.includes(card):craft.kind==='creature'?isCreature(card):craft.kind==='artifact'?/\bArtifact\b/.test(sourceTypes(card).split('—')[0]):
+  const matches=card=>craft.kind==='b37Act'?!isLand(card)&&(support(card).abilities||[]).length>0/* (bot 37) The Enigma Jewel */:craft.kind==='any'?!isLand(card)||x.field.includes(card):craft.kind==='creature'?isCreature(card):craft.kind==='artifact'?/\bArtifact\b/.test(sourceTypes(card).split('—')[0]):
    new RegExp('\\b'+cap(craft.kind)+'\\b').test(sourceTypes(card).split('—')[1]||'');
   return [...x.graveyard.filter(matches),...x.field.filter(f=>f!==c&&matches(f))];
  }
@@ -23116,7 +23129,7 @@ s.thatPlayer=dp;if(s.result)break;
   if(isCreature(c))playerEvent(s,'activateCreature',p,1);
   if(isManaAbility(a)){log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');apply(s,p,c,a.effects,null);if(evidence)evidenceTriggers(s,p);if(a.exhaust)exhaustTriggers(s,p);flushTapTriggers(s);if(a.removeCounters||evidence)check(s);return;}// mana abilities don't use the stack
   if(a.b20Cycle)b20CycleWatch(s,p,c);// (bot 20) Valor's Flagship
-  pushTargetedAbility(s,p,ab,a.target?target:null,true);if(evidence)evidenceTriggers(s,p);if(a.exhaust){exhaustTriggers(s,p);b19PitCopy(s,p,ab);}if(a.b37ExileHand){const i=s.players[p].hand.indexOf(c);if(i>=0){s.players[p].hand.splice(i,1);s.players[p].exile.push(c);}}if(a.discardSelf||discarded)doDiscard(s,p,[discarded?.id||c.id]);log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');flushTapTriggers(s);if(a.removeCounters||a.putCounters||a.craft||'loyalty' in a)check(s);}
+  pushTargetedAbility(s,p,ab,a.target?target:null,true);if(evidence)evidenceTriggers(s,p);if(a.exhaust){exhaustTriggers(s,p);b19PitCopy(s,p,ab);}for(const {f} of hooksOf(s.players[p],'b37LocusCopy'))queueRulesTrigger(s,p,f,{text:'Locus of Enlightenment copies the ability.',effects:[{t:'b19CopyAbility',id:ab.id}]});if(a.b37ExileHand){const i=s.players[p].hand.indexOf(c);if(i>=0){s.players[p].hand.splice(i,1);s.players[p].exile.push(c);}}if(a.discardSelf||discarded)doDiscard(s,p,[discarded?.id||c.id]);log(s,(p?who(s,p)+' activates ':'You activate ')+c.name+'.');flushTapTriggers(s);if(a.removeCounters||a.putCounters||a.craft||'loyalty' in a)check(s);}
  const busy=s=>{if(s.pending)throw Error('Finish '+s.pending.name+' by hand first, then tap Done.');};
  // Open the by-hand tools (a card's text the engine can't apply: a trigger, an activated ability…) or finish them.
  function byHandOpen(s,p){if(strictRules(s))throw Error('Rules games apply every effect automatically. Nothing can be done by hand.');busy(s);if(s.result||s.mode!=='bot'||s.priority!==p||s.phase==='opening')throw Error('You can apply effects by hand when you have priority.');s.pending={id:null,name:'Effect by hand',controller:p,zone:null,text:''};}

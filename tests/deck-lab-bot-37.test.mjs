@@ -1325,4 +1325,29 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  assert.equal(a.face,1);
  const big=put(s,0,creature('Big','{3}{G}{G}',5,5),'hand');assert.equal(E.costFor(s,0,big),'{G}');
 }
+// The City on the Edge of Forever: everything phases out and stays out while the Human token is around.
+{
+ const s=table();const x=s.players[0],o=s.players[1];const g=put(s,1,creature('Giant','{5}',5,5));
+ const a=put(s,0,{name:'C1',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'All artifacts and creatures phase out. Create a 0/1 white Human creature token with "Permanents can\'t phase in."'},'hand');
+ E.cast(s,0,a.id);run(s);assert(!o.field.includes(g));const hu=x.field.find(k=>k.token&&/Human/.test(k.type_line));assert(hu);
+ for(let i=0;i<40&&!(s.active===1&&s.phase==='main1');i++){if(s.phase==='attack'){E.attack(s,s.active,[]);continue;}if(s.phase==='block'){E.block(s,s.priority,{});continue;}if(s.pending){E.lookDone(s,s.pending.controller,[]);continue;}E.pass(s,s.priority);}
+ assert(!o.field.includes(g),'still phased out');for(let i=0;i<40&&!(s.active===0&&s.phase==='main1');i++){if(s.phase==='attack'){E.attack(s,s.active,[]);continue;}if(s.phase==='block'){E.block(s,s.priority,{});continue;}if(s.pending){E.lookDone(s,s.pending.controller,[]);continue;}E.pass(s,s.priority);}
+ assert(!o.field.includes(g));const l=x.life;
+ const b=put(s,0,{name:'C3',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Sacrifice a creature token. If you do, you gain 5 life.'},'hand');E.cast(s,0,b.id);run(s);
+ assert(!x.field.includes(hu));assert.equal(x.life,l+5);
+}
+// The Enigma Jewel: craft with four nonlands with activated abilities; Locus borrows and copies them.
+{
+ const cards=JSON.parse(fs.readFileSync(new URL('../.deck-lab-cards/standard.json',import.meta.url),'utf8'));
+ const ej=cards.find(c=>c.name==='The Enigma Jewel // Locus of Enlightenment');
+ const s=table();const x=s.players[0],o=s.players[1];for(let i=0;i<9;i++)put(s,0,land('Island','Island'));
+ const j=put(s,0,ej);j.tapped=false;
+ for(let i=0;i<4;i++)put(s,0,{name:'Pinger'+i,type_line:'Artifact',mana_cost:'{1}',cmc:1,oracle_text:'{T}: Pinger'+i+' deals 1 damage to target player.'},'graveyard');
+ E.check(s);const idx=E.support(j).abilities.findIndex(a=>a.craft);assert(idx>=0);
+ E.activate(s,0,j.id,idx);for(let i=0;i<6&&s.pending;i++){if(s.pending.mode==='craft'||s.pending.choice?.t==='craft'||/craft/i.test(s.pending.name||''))E.lookDone(s,0,s.pending.ids.slice(0,4));else break;}run(s);
+ assert.equal(j.face,1,'crafted');assert(j.selfGrants?.length>=1);
+ E.check(s);j.tapped=false;j.sick=false;const ai=E.support(j).abilities.findIndex(a=>/deals 1 damage/.test(a.text||''));assert(ai>=0);
+ const l=o.life;E.activate(s,0,j.id,ai,'player1');run(s);for(let i=0;i<4&&s.pending;i++){E.targetDone(s,0,'player1');run(s);}
+ assert.equal(o.life,l-2,'copied');
+}
 console.log('deck lab bot 37 ok');
