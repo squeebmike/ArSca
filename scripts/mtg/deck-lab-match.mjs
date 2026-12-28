@@ -23,6 +23,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   line=b29AbilityNorm(line);// (bot 29)
   line=b34AbilityNorm(line);// (bot 34)
   const text=line;
+  if(/^\{T\}, Sacrifice a creature you control with mana value (?:X|999999) other than CARDNAME: Return target creature card with mana value (?:X|999999) plus 1 from your graveyard to the battlefield\.(?: Activate only as a sorcery\.)?$/.test(line))return {cost:'',tap:true,sorcery:/Activate only as a sorcery/.test(line),sidisi:true,target:'gy-sidisi',selectionCost:{action:'sacrifice',zone:'field',n:1,spec:{other:true,parts:[{type:'creature'}]}},effects:[{t:'reanimate'}],text};
   if(/^(?:Summon — )?\{X\}, \{T\}: Return target Saga card with mana value X from your graveyard to the battlefield with a finality counter on it\. It gains haste until end of turn\. Activate only as a sorcery\.$/.test(line))return {cost:'{X}',tap:true,x:true,exactGraveX:'gy-own-saga',summonSaga:true,sorcery:true,target:'gy-own-saga',effects:[{t:'reanimate',entryCounters:{finality:1},tempHaste:true}],text};
   if(/^\{X\}: CARDNAME becomes a copy of target creature card in your graveyard with mana value X, except it has flying and this ability\.(?: Activate only as a sorcery\.)?$/.test(line))return {cost:'{X}',x:true,exactGraveX:true,sorcery:true,target:'gy-own-creature',effects:[{t:'looterCopy'}],text};
   if(/^\{X\}\{X\}, \{T\}: Copy target activated or triggered ability you control X times\. You may choose new targets for the copies\. This ability can['’]t be copied and X can['’]t be 0\.$/.test(line))return {cost:'{X}{X}',tap:true,x:true,minX:1,noCopy:true,target:'copy-stack-ability:own',effects:[{t:'copyTargetSpell',ability:true,n:XMARK}],text};
@@ -13762,6 +13763,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='gy-own-other-creature')return targetsOfKind(s,p,c,'gy-own-creature').filter(id=>id!==(c.source||c.id));
   // (bot 16) Dawn-Blessed Pennant: graveyard cards of the source's chosen type (the source may already be sacrificed).
   if(kind==='gy-own-b16chosen'){const id=c.source||c.id,src=onField(s,id),t=src?.chosenType||s.b16TypeOf?.[id];if(src?.chosenType)(s.b16TypeOf||={})[id]=src.chosenType;return t?s.players[p].graveyard.filter(g=>subtype(g,t)).map(g=>g.id):[];}
+  if(kind==='gy-sidisi'){const source=c.source||c.id,values=s.players[p].field.filter(f=>f.id!==source&&isCreature(f)&&!f.b37NoSac).map(f=>evidenceManaValue(f)+1);return s.players[p].graveyard.filter(g=>isCreature(g)&&values.includes(evidenceManaValue(g))).map(g=>g.id);}
   if(kind==='gy-own-saga')return s.players[p].graveyard.filter(card=>subtype(card,'Saga')).map(card=>card.id);
   if(kind==='gy-own-spirit')return s.players[p].graveyard.filter(c=>subtype(c,'Spirit')).map(c=>c.id);
   if(kind==='gy-own-b24foundry')return b24FoundryTargets(s,p,c);// (bot 24) Fabrication Foundry
@@ -22546,6 +22548,7 @@ s.thatPlayer=dp;if(s.result)break;
  function selectionCostCards(s,p,c,a){
   const {zone,spec,action}=a.selectionCost;
   return s.players[p][zone].filter(card=>{
+   if(action==='sacrifice'&&card.b37NoSac)return false;
    if(zone==='field')return (!spec.other||card.id!==c.id)&&(!spec.attachedSelf||card.attachedTo===c.id)/* (bot 5) */&&
     !(action==='tap'&&(card.tapped||a.tap&&card.id===c.id))&&matchesPermanent(s,card,spec);
    return card.id!==c.id&&cardMatchesSpec(card,spec)&&(!a.selectionCost.sameLegendName||s.players[p].field.some(f=>f.name===card.name&&/\bLegendary\b/.test(f.type_line||'')));// (bot 10)
@@ -22571,6 +22574,13 @@ s.thatPlayer=dp;if(s.result)break;
   busy(s);const x=s.players[p],c=x.field.find(f=>f.id===id)||x.graveyard.find(f=>f.id===id)||x.hand.find(f=>f.id===id);
   let a=c&&Number.isInteger(i)&&i>=0&&support(c).abilities?.[i];
   if(!a||!canActivate(s,p,c,i))throw Error('That ability can’t be activated now.');
+  if(a.sidisi){
+   if(target===null){const ids=targetsOfKind(s,p,{...c,source:c.id},a.target);if(!ids.length)throw Error('No legal creature card can be returned.');s.pending={kind:'target',mode:'activate',controller:p,name:c.name+' · Choose a creature card',ids,ability:{...c,abilityProfile:{kind:'spell',target:a.target,effects:a.effects}},activation:{id,i,selected,sacId,paidX}};return;}
+   const card=x.graveyard.find(g=>g.id===target&&isCreature(g)),options=selectionCostCards(s,p,c,a).filter(f=>card&&evidenceManaValue(f)+1===evidenceManaValue(card));
+   if(sacId===null&&!(s.mode==='bot'&&p===1)){if(!options.length)throw Error('Choose a legal target with mana value one greater than the sacrifice.');s.pending={kind:'look',mode:'activationSelection',controller:p,name:c.name+' · Sacrifice a creature',payLabel:'Sacrifice',n:1,ids:options.map(f=>f.id),choices:options.map(f=>({id:f.id,label:f.name})),activation:{id,i,target,selected,paidX}};return;}
+   if(!Array.isArray(sacId)||sacId.length!==1||!options.some(f=>f.id===sacId[0]))throw Error('Choose one other creature whose mana value is one less than the target.');
+   a={...a,target:'gy-own-creature:mv='+evidenceManaValue(card)};
+  }
   if(a.x){
    const max=a.life===XMARK?Math.min(maximumActivationX(s,p,c,a),Math.max(0,s.players[p].life-1)):maximumActivationX(s,p,c,a),min=a.minX||0;
    if(paidX===null&&!(s.mode==='bot'&&p===1)){
@@ -23360,6 +23370,7 @@ s.thatPlayer=dp;if(s.result)break;
       cast(s,1,c.id,targetsForCast,null,o);}return true;}}
    for(const source of [...p.field,...p.graveyard])for(const [i,a] of (support(source).abilities||[]).entries()){
     const t=a.effects[0]?.t,up=t==='levelUp'&&(source.counters?.level||0)<support(source).leveler.bands.at(-1).min;
+    if(a.sidisi){if(!canActivate(s,1,source,i))continue;const cards=targetsOfKind(s,1,{...source,source:source.id},a.target).map(id=>inGy(s,id).c).filter(c=>support(c).kind!=='manual').sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a));if(cards.length){const card=cards[0],cost=selectionCostCards(s,1,source,a).filter(f=>evidenceManaValue(f)+1===evidenceManaValue(card)).sort((a,b)=>pw(a)+tg(a)-pw(b)-tg(b))[0];activate(s,1,source.id,i,card.id,null,[cost.id]);return true;}continue;}
     if(a.summonSaga){if(!canActivate(s,1,source,i))continue;const candidates=p.graveyard.filter(c=>subtype(c,'Saga')&&support(c).kind!=='manual'&&payment(p,activationCost(s,1,source,a,evidenceManaValue(c)))).sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a));if(candidates.length){const card=candidates[0];activate(s,1,source.id,i,card.id,null,null,evidenceManaValue(card));return true;}continue;}
     if(t==='looterCopy'){if(!canActivate(s,1,source,i))continue;const candidates=p.graveyard.filter(c=>isCreature(c)&&support(c).kind!=='manual'&&pw(c)+tg(c)>pw(source)+tg(source)&&payment(p,activationCost(s,1,source,a,evidenceManaValue(c)))).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a));if(candidates.length){const card=candidates[0];activate(s,1,source.id,i,card.id,null,null,evidenceManaValue(card));return true;}continue;}
     const gravePermission=t==='graveCastTurn'&&p.graveyard.some(c=>isCreature(c)&&support(c).kind!=='manual'&&payment(p,costFor(s,1,c,null)));
