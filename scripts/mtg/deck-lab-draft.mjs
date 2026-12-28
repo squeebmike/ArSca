@@ -1,11 +1,18 @@
-// DRAFT HELPER (2026-12-28: "Can we make a draft deck helper for different sets?" / "Build it"): pick a set, draft
-// three packs against seven bot drafters, and see a grade and a short reason on every card in the pack, with our
-// pick marked. When the draft ends it builds a 40-card deck from your picks (two colors, 17 lands) and loads it into
-// Deck Lab against the best bot deck, so you can play it right away.
+// SET HELPER (2026-12-28). First a draft against bots ("Can we make a draft deck helper for different sets?"), then
+// reworked the same day: "Draft doesn't work that way anymore. You get one box ... and then there's so many packs in
+// that box" -- the store picked sealed: open a set number of packs yourself and build from what you open. Plus: "help
+// you build decks from the full playlist of cards from that set ... the best decks, the best cards to replace, the
+// best things to look out for" and "give it your draft box list, and it'll actually give you the decks you can build".
+//
+// So, for any recent set:
+//   Open packs   -- open N packs (seeded: Box #7 always opens the same packs), see every card graded, and get the
+//                   best decks you can build from them, ready to play in Deck Lab.
+//   Set guide    -- the set's strongest color pairs, best commons per color, bombs, and instant-speed cards to
+//                   play around.
+//   Paste cards  -- paste the cards you opened and get the best decks you can build, with swaps and notes.
 //
 // Grades come from the card itself: what job it does (removal, card draw, a big threat), how big it is for its cost,
-// its keywords, and its rarity. They are our own estimate, not win rates from other sites. Packs and bot picks come
-// from a seeded generator: Draft #7 of a set always deals the same packs, with no random calls anywhere.
+// its keywords, and its rarity. They are our own estimate, not win rates from other sites.
 import { cardRoles } from './deck-lab-needs.mjs';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G'];
@@ -73,25 +80,6 @@ export function draftGrade(score) {
   return score >= 4.0 ? 'A' : score >= 3.6 ? 'A-' : score >= 3.2 ? 'B+' : score >= 2.8 ? 'B' : score >= 2.4 ? 'C+' : score >= 1.9 ? 'C' : score >= 1.4 ? 'D' : 'F';
 }
 
-// Your two main colors so far, weighted by how good the cards are. commit: 0 (open) to 1 (settled).
-export function draftColors(pool) {
-  const w = Object.fromEntries(COLORS.map(x => [x, 0]));
-  for (const c of pool) { if (isLand(c)) continue; const cs = colorsOf(c), r = draftRating(c).score; for (const x of cs) w[x] += Math.max(0, r - 1.5) / cs.length; }
-  const top = COLORS.slice().sort((a, b) => w[b] - w[a] || COLORS.indexOf(a) - COLORS.indexOf(b));
-  return { weights: w, top: top.slice(0, 2), commit: Math.min(1, pool.filter(c => !isLand(c)).length / 12) };
-}
-// How much a drafter with this pool wants a card: its grade, plus or minus how well it fits their colors.
-export function draftPickScore(c, pool) {
-  const r = draftRating(c), { top, commit } = draftColors(pool), cs = colorsOf(c);
-  let fit = 0, note = '';
-  if (isLand(c)) { const lc = landColors(c); fit = lc.length >= 2 && lc.filter(x => top.includes(x)).length >= 2 ? 0.4 * commit : -0.3 * commit; if (fit > 0) note = 'Fixes your colors'; }
-  else if (!cs.length) { fit = 0.15 * commit; note = commit > 0.3 ? 'Colorless: fits any deck' : ''; }
-  else if (cs.every(x => top.includes(x))) { fit = 0.55 * commit; if (commit > 0.3) note = 'In your colors'; }
-  else if (cs.some(x => top.includes(x))) { fit = -0.1 * commit; if (commit > 0.3) note = 'Half in your colors'; }
-  else { fit = -0.9 * commit; if (commit > 0.3) note = 'Off your colors'; }
-  return { score: Math.round((r.score + fit) * 100) / 100, grade: draftGrade(r.score), rating: r.score, why: r.why, fit: note };
-}
-
 // A set's booster cards, split by rarity. cards: Scryfall card objects from "set:xxx is:booster".
 export function draftSheets(cards) {
   const ok = cards.filter(c => !/^(token|emblem|art_series|double_faced_token)$/.test(c.layout || '') && c.booster !== false);
@@ -120,77 +108,121 @@ export function draftPack(sheets, rng) {
   return pack.map((c, i) => ({ ...c, draftId: c.id + ':' + i + ':' + Math.floor(rng() * 1e9) }));
 }
 
-// A whole draft table: 8 seats, 3 packs, passing left, right, left. Seat 0 is you; the rest are bots.
-export function draftNew(cards, seed, seats = 8) {
-  const sheets = draftSheets(cards);
-  if (!sheets.common.length || !sheets.uncommon.length) throw Error('This set has no booster cards to draft.');
-  return { seed: Number(seed) || 1, seats, sheets, round: 0, pick: 0, pools: Array.from({ length: seats }, () => []), packs: null, log: [] };
-}
-export function draftOpenRound(d) {
-  const rng = draftRng(d.seed * 1009 + d.round * 97 + 7);
-  d.packs = Array.from({ length: d.seats }, () => draftPack(d.sheets, rng));
-  d.pick = 0;
-  return d;
-}
-// The bots' picks: the best pick score, ties broken by the seeded generator.
-function botChoose(pack, pool, rng) {
-  let best = null, bestScore = -1e9;
-  for (const c of pack) { const sc = draftPickScore(c, pool).score + rng() * 0.05; if (sc > bestScore) { bestScore = sc; best = c; } }
-  return best;
-}
-// You take a card (by draftId); every bot takes one; packs pass. Returns false when the draft is over.
-export function draftTake(d, draftId) {
-  if (!d.packs) draftOpenRound(d);
-  const mine = d.packs[0].find(c => c.draftId === draftId);
-  if (!mine) throw Error('That card is not in your pack.');
-  const rng = draftRng(d.seed * 7919 + d.round * 131 + d.pick * 17 + 3);
-  const taken = [mine];
-  for (let s = 1; s < d.seats; s++) taken.push(botChoose(d.packs[s], d.pools[s], rng));
-  taken.forEach((c, s) => { d.pools[s].push(c); d.packs[s] = d.packs[s].filter(x => x.draftId !== c.draftId); });
-  d.log.push(mine.name);
-  const dir = d.round === 1 ? -1 : 1;
-  d.packs = d.packs.map((_, s) => d.packs[(s - dir + d.seats) % d.seats]);
-  d.pick++;
-  if (!d.packs[0].length) { d.round++; if (d.round >= 3) { d.packs = null; return false; } draftOpenRound(d); }
-  return true;
-}
-export function draftDone(d) { return d.round >= 3; }
+const NAME = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+const colorName = cols => cols.length ? cols.map(x => NAME[x]).join('-') : 'Colorless';
 
-// Build a 40-card deck from a pool: the best two colors, 23 spells (at least 13 creatures when the pool has them),
-// 17 lands with basics split by the color symbols in the spells.
-export function draftBuild(pool, { playable = () => true } = {}) {
+// Open packs yourself (sealed): N packs from the set, seeded by box number.
+export function sealedOpen(cards, seed, count = 6) {
+  const sheets = draftSheets(cards);
+  if (!sheets.common.length || !sheets.uncommon.length) throw Error('This set has no booster cards to open.');
+  const rng = draftRng((Number(seed) || 1) * 1009 + 7), packs = [];
+  for (let i = 0; i < Math.max(1, Math.min(24, Number(count) || 6)); i++) packs.push(draftPack(sheets, rng));
+  return { packs, pool: packs.flat() };
+}
+
+// A 40-card deck in the given colors: 23 spells (at least 13 creatures when the colors have them, at most 3 at
+// 6+ mana), 17 lands with basics split by the color symbols in the spells.
+export function buildForColors(pool, cols, { playable = () => true } = {}) {
   const spells = pool.filter(c => !isLand(c) && playable(c));
-  const pairs = [];
-  for (let i = 0; i < 5; i++) for (let j = i; j < 5; j++) pairs.push([...new Set([COLORS[i], COLORS[j]])]);
-  const fits = (c, cols) => colorsOf(c).every(x => cols.includes(x));
   const rated = c => draftRating(c).score;
-  let best = null;
-  for (const cols of pairs) {
-    const ok = spells.filter(c => fits(c, cols)).sort((a, b) => rated(b) - rated(a));
-    const score = ok.slice(0, 23).reduce((n, c) => n + rated(c), 0) - (ok.length < 23 ? (23 - ok.length) * 1.5 : 0) - (cols.length === 1 ? 2 : 0);
-    if (!best || score > best.score) best = { cols, ok, score };
-  }
-  const ok = best.ok;
+  const ok = spells.filter(c => colorsOf(c).every(x => cols.includes(x))).sort((a, b) => rated(b) - rated(a));
   let main = ok.slice(0, 23);
-  // Very expensive cards: at most 3 at 6 or more.
   const heavy = main.filter(c => cmcOf(c) >= 6).sort((a, b) => rated(a) - rated(b));
   const spare = ok.filter(c => cmcOf(c) < 6 && !main.includes(c));
   while (heavy.length > 3 && spare.length) { const out = heavy.shift(), k = spare.findIndex(c => isCreature(c) === isCreature(out)); main[main.indexOf(out)] = spare.splice(k >= 0 ? k : 0, 1)[0]; }
-  // Enough creatures: swap the weakest noncreatures for the best creatures left, up to 13.
   const bench = ok.filter(c => isCreature(c) && !main.includes(c));
   while (main.filter(isCreature).length < 13 && bench.length) {
     const weak = main.filter(c => !isCreature(c)).sort((a, b) => rated(a) - rated(b))[0]; if (!weak) break;
     main[main.indexOf(weak)] = bench.shift();
   }
-  if (main.length < 23) main = main.concat(spells.filter(c => !main.includes(c)).sort((a, b) => rated(b) - rated(a)).slice(0, 23 - main.length));
-  const fixers = pool.filter(c => isLand(c) && !isBasic(c) && landColors(c).length >= 2 && landColors(c).every(x => best.cols.includes(x))).slice(0, 3);
-  const pips = Object.fromEntries(best.cols.map(x => [x, 0]));
-  for (const c of main) for (const m of String(c.mana_cost || front(c).mana_cost || '').match(/\{[^}]+\}/g) || []) for (const x of best.cols) if (m.includes(x)) pips[x]++;
+  const short = Math.max(0, 23 - main.length);
+  if (short) main = main.concat(spells.filter(c => !main.includes(c)).sort((a, b) => rated(b) - rated(a)).slice(0, short));
+  const fixers = pool.filter(c => isLand(c) && !isBasic(c) && landColors(c).length >= 2 && landColors(c).every(x => cols.includes(x))).slice(0, 3);
+  const pips = Object.fromEntries(cols.map(x => [x, 0]));
+  for (const c of main) for (const m of String(c.mana_cost || front(c).mana_cost || '').match(/\{[^}]+\}/g) || []) for (const x of cols) if (m.includes(x)) pips[x]++;
   const basicsNeeded = 17 - fixers.length, total = Object.values(pips).reduce((a, b) => a + b, 0) || 1;
   const basics = {}; let left = basicsNeeded;
-  best.cols.forEach((x, i) => { const n = i === best.cols.length - 1 ? left : Math.round(basicsNeeded * pips[x] / total); basics[x] = Math.max(0, n); left -= basics[x]; });
-  return { colors: best.cols, spells: main, lands: fixers, basics: Object.fromEntries(Object.entries(basics).map(([x, n]) => [BASIC[x], n])), sideboard: pool.filter(c => !main.includes(c) && !fixers.includes(c)) };
+  cols.forEach((x, i) => { const n = i === cols.length - 1 ? left : Math.round(basicsNeeded * pips[x] / total); basics[x] = Math.max(0, n); left -= basics[x]; });
+  const creatures = main.filter(isCreature).length;
+  const score = main.reduce((n, c) => n + rated(c), 0) - short * 1.5 - Math.max(0, 13 - creatures) * 0.4 - (cols.length === 1 ? 2 : 0);
+  return { colors: cols, score: Math.round(score * 10) / 10, spells: main, lands: fixers, short,
+    basics: Object.fromEntries(Object.entries(basics).map(([x, n]) => [BASIC[x], n])),
+    sideboard: pool.filter(c => !main.includes(c) && !fixers.includes(c)), bench: ok.filter(c => !main.includes(c)) };
 }
+
+// What to know about a deck: the curve, creature count, removal, and the next-best cards to swap in.
+export function deckNotes(deck) {
+  const rated = c => draftRating(c).score, notes = [];
+  const creatures = deck.spells.filter(isCreature), early = deck.spells.filter(c => cmcOf(c) <= 2).length;
+  const removal = deck.spells.filter(c => cardRoles(c).some(r => r === 'removal' || r === 'wipe'));
+  const fliers = creatures.filter(c => kwOf(c).has('flying')).length;
+  if (deck.short) notes.push('Only ' + (23 - deck.short) + ' playable cards in these colors: ' + deck.short + ' off-color or weak fillers.');
+  if (creatures.length < 13) notes.push('Only ' + creatures.length + ' creatures: block carefully and use removal on their best attacker.');
+  if (early < 4) notes.push('Few cards at 2 mana or less (' + early + '): you may fall behind early, so trade off early attackers.');
+  notes.push(removal.length ? removal.length + ' removal spell' + (removal.length === 1 ? '' : 's') + ': save ' + (removal.length === 1 ? 'it' : 'them') + ' for fliers and bombs.' : 'No removal: race them and keep blockers back for their fliers.');
+  if (fliers >= 4) notes.push(fliers + ' fliers: attack in the air and hold ground creatures back to block.');
+  const curve = [0, 0, 0, 0, 0, 0]; for (const c of deck.spells) curve[Math.min(5, Math.max(0, Math.round(cmcOf(c)) - 1))]++;
+  const weakest = deck.spells.slice().sort((a, b) => rated(a) - rated(b)), used = new Set(), swaps = [];
+  for (const c of deck.bench.slice(0, 4)) {
+    const out = weakest.find(w => !used.has(w) && isCreature(w) === isCreature(c)) || weakest.find(w => !used.has(w)); if (!out) break; used.add(out);
+    const role = cardRoles(c).includes('removal') ? 'more removal' : isCreature(c) ? 'another creature' : 'a different spell';
+    swaps.push({ in: c, out, note: cmcOf(c) >= 6 ? 'Strong but costs ' + cmcOf(c) + ': swap in if you have few expensive cards' : rated(c) >= rated(out) ? 'Better: swap it in' : 'If you want ' + role });
+  }
+  return { notes, curve, swaps, grade: draftGrade(deck.spells.reduce((n, c) => n + rated(c), 0) / (deck.spells.length || 1)) };
+}
+
+// The best decks a pool can make: every one- and two-color build, best first.
+export function deckOptions(pool, { playable = () => true, count = 3 } = {}) {
+  const builds = [];
+  for (let i = 0; i < 5; i++) for (let j = i; j < 5; j++) builds.push(buildForColors(pool, [...new Set([COLORS[i], COLORS[j]])], { playable }));
+  return builds.sort((a, b) => b.score - a.score).slice(0, count).map(d => ({ ...d, ...deckNotes(d), name: colorName(d.colors) }));
+}
+export function draftBuild(pool, opts = {}) { return deckOptions(pool, { ...opts, count: 1 })[0]; }
+
+// The whole set at a glance. How often you see a card in packs matters: a strong common shows up far more than a rare.
+export function setGuide(cards) {
+  const sheets = draftSheets(cards), rated = c => draftRating(c).score;
+  const freq = c => ({ common: 8 / (sheets.common.length || 1), uncommon: 3.3 / (sheets.uncommon.length || 1), rare: (6 / 7) / (sheets.rare.length || 1), mythic: (1 / 7) / (sheets.mythic.length || 1) })[c.rarity] || 0;
+  const spells = [...sheets.common, ...sheets.uncommon, ...sheets.rare, ...sheets.mythic].filter(c => !isLand(c));
+  const pairs = [];
+  for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
+    const cols = [COLORS[i], COLORS[j]], fit = spells.filter(c => colorsOf(c).length && colorsOf(c).every(x => cols.includes(x)));
+    const gold = fit.filter(c => colorsOf(c).length === 2);
+    const score = fit.reduce((n, c) => n + freq(c) * Math.max(0, rated(c) - 1.8), 0) + gold.reduce((n, c) => n + 0.3 * freq(c) * rated(c), 0);
+    const kws = {}; for (const c of fit.filter(isCreature)) for (const k of kwOf(c)) kws[k] = (kws[k] || 0) + freq(c);
+    const theme = Object.entries(kws).filter(([k]) => !/^(ward|vigilance|reach|haste)$/.test(k)).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+    // Key cards: the pair's own two-color cards first, then the best two of each color.
+    const cu = fit.filter(c => c.rarity === 'common' || c.rarity === 'uncommon').sort((a, b) => rated(b) - rated(a));
+    const key = [...cu.filter(c => colorsOf(c).length === 2).slice(0, 2), ...cols.flatMap(x => cu.filter(c => colorsOf(c).length === 1 && colorsOf(c)[0] === x).slice(0, 2))].slice(0, 6);
+    pairs.push({ colors: cols, name: colorName(cols), theme, score: Math.round(score * 100) / 100, key, signpost: gold.filter(c => c.rarity === 'uncommon').sort((a, b) => rated(b) - rated(a))[0] || null });
+  }
+  pairs.sort((a, b) => b.score - a.score);
+  const commons = Object.fromEntries(COLORS.map(x => [x, sheets.common.filter(c => !isLand(c) && colorsOf(c).length === 1 && colorsOf(c)[0] === x).sort((a, b) => rated(b) - rated(a)).slice(0, 5)]));
+  const bombs = [...sheets.rare, ...sheets.mythic].filter(c => !isLand(c)).sort((a, b) => rated(b) - rated(a)).slice(0, 10);
+  const instant = c => /\bInstant\b/.test(typeOf(c)) || kwOf(c).has('flash');
+  const kind = c => cardRoles(c).includes('counter') ? 'Counterspell' : cardRoles(c).includes('removal') ? 'Instant removal' : /\+\d+\/\+\d+ until end of turn/.test(textOf(c)) ? 'Combat trick' : kwOf(c).has('flash') && isCreature(c) ? 'Flash creature' : '';
+  const watch = [...sheets.common, ...sheets.uncommon].filter(c => instant(c) && kind(c)).sort((a, b) => freq(b) * rated(b) - freq(a) * rated(a)).slice(0, 12).map(c => ({ card: c, kind: kind(c) }));
+  return { pairs, commons, bombs, watch };
+}
+
+// Your cards, pasted: "3 Name", "Name x3", "1 Name (SET) 123" or just "Name", one per line.
+export function parsePool(text, cards) {
+  const byName = new Map();
+  for (const c of cards) { byName.set(c.name.toLowerCase(), c); byName.set(front(c).name?.toLowerCase(), c); }
+  const pool = [], missing = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    let line = raw.replace(/\s+/g, ' ').trim(); if (!line || /^(deck|sideboard|commander|maybeboard)$/i.test(line) || /^\/\//.test(line)) continue;
+    let n = 1, m = /^(\d+)\s*x?\s+(.+)$/i.exec(line);
+    if (m) { n = Number(m[1]); line = m[2]; } else if ((m = /^(.+?)\s+x\s*(\d+)$/i.exec(line))) { n = Number(m[2]); line = m[1]; }
+    const name = line.replace(/\s+\([A-Za-z0-9]{2,6}\)\s*[\w★-]*\s*$/, '').replace(/\s+\*[FE]\*$/, '').trim();
+    const c = byName.get(name.toLowerCase()) || byName.get(name.split(' // ')[0].toLowerCase());
+    if (!c) { missing.push({ name, n: Math.min(n, 60) }); continue; }
+    for (let i = 0; i < Math.min(n, 60); i++) pool.push({ ...c, draftId: c.id + ':p' + pool.length });
+  }
+  return { pool, missing };
+}
+
+// Decklist text with exact printings, for the Deck Lab loader.
 // Decklist text with exact printings, for the Deck Lab loader.
 export function draftDeckText(deck) {
   const line = c => '1 ' + (c.layout === 'split' ? c.name : c.name.split(' // ')[0]) + (c.set && c.collector_number ? ' (' + String(c.set).toUpperCase() + ') ' + c.collector_number : '');
@@ -223,66 +255,96 @@ export const draftStyles = String.raw`
 @media (max-width:560px){.dl-draft-look{grid-template-columns:1fr}.dl-draft-look img{max-width:300px;justify-self:center}}
 .dl-draft-deck{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 16px;margin-top:10px;font-size:14px}
 .dl-draft-deck h4{grid-column:1/-1;margin:10px 0 2px;font-size:14px;color:#9fb0b8}
+.dl-draft-option{margin:12px 0;padding:12px;border-radius:14px;background:#101d26;border:1px solid #2c3f4a}.dl-draft-option.best{border-color:#efc379}
+.dl-draft-option h3{display:flex;gap:8px;align-items:center;margin:0 0 4px;font-size:18px}.dl-draft-option h3 .dl-draft-grade{position:static}
+.dl-draft-notes{margin:6px 0 8px 18px;padding:0;color:#c9d6dc;font-size:14px;line-height:1.4}.dl-draft-option h4{margin:8px 0 2px;font-size:14px;color:#9fb0b8}
+.dl-draft-sub{margin:16px 0 4px;font-size:17px}.dl-draft-row{cursor:pointer}.dl-draft-row:hover{color:#bff0ea}
+.dl-draft-pairs{margin:0;padding-left:20px}.dl-draft-pairs li{margin:6px 0}
+.dl-draft-cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 16px;font-size:14px}.dl-draft-cols h4{margin:6px 0 2px;color:#9fb0b8}
+.dl-draft-pastebox{margin:10px 0}.dl-draft-pastebox textarea{display:block;width:100%;margin:6px 0;font:inherit}
 `;
 
-export const draftHtml = `<section id="dl-draft" class="dl-panel dl-draft" aria-labelledby="dl-draft-title"><h2 id="dl-draft-title">Draft helper</h2><p class="dl-note">Pick a set and draft three packs against seven bots. Every card shows a grade and why; the gold card is our pick. When you finish, we build a 40-card deck from your picks and load it here to play against the best bot deck. Grades are our own estimate from each card’s job, size and keywords. Draft numbers are seeded: the same number deals the same packs.</p><div class="dl-draft-bar"><label>Set<select id="dl-draft-set"><option value="">Loading sets…</option></select></label><label>Draft #<input id="dl-draft-seed" type="number" min="1" max="99999" value="1" style="width:90px"></label><button type="button" id="dl-draft-go">Start draft</button><button type="button" id="dl-draft-auto" hidden>Take our pick</button></div><div id="dl-draft-out" aria-live="polite"></div></section>`;
+export const draftHtml = `<section id="dl-draft" class="dl-panel dl-draft" aria-labelledby="dl-draft-title"><h2 id="dl-draft-title">Set helper</h2><p class="dl-note">Pick a set. Open packs to build a sealed deck, read the set guide (best color pairs, best commons, bombs, tricks to watch for), or paste the cards you opened to get the best decks you can build. Grades are our own estimate from each card’s job, size and keywords. Box numbers are seeded: the same number opens the same packs.</p><div class="dl-draft-bar"><label>Set<select id="dl-draft-set"><option value="">Loading sets…</option></select></label><label>Packs<select id="dl-draft-count"><option>3</option><option>4</option><option selected>6</option><option>8</option><option>12</option></select></label><label>Box #<input id="dl-draft-seed" type="number" min="1" max="99999" value="1" style="width:90px"></label><button type="button" id="dl-draft-go">Open packs</button><button type="button" id="dl-draft-guide">Set guide</button></div><details class="dl-draft-pastebox"><summary>Paste the cards you opened</summary><textarea id="dl-draft-paste" rows="8" placeholder="2 Mongoose Lizard&#10;1 Firebending Lesson&#10;Sokka's Haiku"></textarea><button type="button" id="dl-draft-find">Find my best decks</button></details><div id="dl-draft-out" aria-live="polite"></div></section>`;
 
 // Runs in the page script: uses Engine, esc, message, load, cache, cacheSave, $.
-export const draftClient = '(()=>{\n' + [draftRng, draftRating, draftGrade, draftColors, draftPickScore, draftSheets, takeDistinct, draftPack, draftNew, draftOpenRound, botChoose, draftTake, draftDone, draftBuild, draftDeckText, cardRoles].map(f => f.toString()).join('\n') + `
-const COLORS=${JSON.stringify(COLORS)},BASIC=${JSON.stringify(BASIC)};
-` + [front, typeOf, isLand, isBasic, isCreature, colorsOf, cmcOf, textOf, kwOf, landColors].map((f, i) => 'const ' + ['front', 'typeOf', 'isLand', 'isBasic', 'isCreature', 'colorsOf', 'cmcOf', 'textOf', 'kwOf', 'landColors'][i] + '=' + f.toString() + ';').join('\n') + String.raw`
+export const draftClient = '(()=>{\n' + [draftRng, draftRating, draftGrade, draftSheets, takeDistinct, draftPack, sealedOpen, buildForColors, deckNotes, deckOptions, setGuide, parsePool, draftDeckText, cardRoles].map(f => f.toString()).join('\n') + `
+const COLORS=${JSON.stringify(COLORS)},BASIC=${JSON.stringify(BASIC)},NAME=${JSON.stringify(NAME)};
+` + [front, typeOf, isLand, isBasic, isCreature, colorsOf, cmcOf, textOf, kwOf, landColors, colorName].map((f, i) => 'const ' + ['front', 'typeOf', 'isLand', 'isBasic', 'isCreature', 'colorsOf', 'cmcOf', 'textOf', 'kwOf', 'landColors', 'colorName'][i] + '=' + f.toString() + ';').join('\n') + String.raw`
 (()=>{
- const sel=$('dl-draft-set'),go=$('dl-draft-go'),auto=$('dl-draft-auto'),out=$('dl-draft-out'),seedIn=$('dl-draft-seed');if(!sel||!go)return;
- let D=null,setName='';
+ const sel=$('dl-draft-set'),out=$('dl-draft-out'),seedIn=$('dl-draft-seed'),countIn=$('dl-draft-count'),paste=$('dl-draft-paste');if(!sel||!out)return;
+ const sets=new Map();let shown=[],looking=null;
  const img=c=>{const u=c.card_faces?.[0]?.image_uris?.normal||c.image_uris?.normal||'';return /^https:\/\/cards\.scryfall\.io\//.test(u)?u:'';};
  const playable=c=>{try{return Engine.support(c).kind!=='manual';}catch{return true;}};
- // Draftable sets: expansions and core sets that are out, newest first.
+ const short=c=>c.name.split(' // ')[0];
+ // Sets you can open: expansions and core sets that are out, newest first.
  (async()=>{try{const r=await fetch('https://api.scryfall.com/sets',{headers:{Accept:'application/json'}});const j=await r.json();const today=new Date().toISOString().slice(0,10);
-  const sets=(j.data||[]).filter(s=>['expansion','core','draft_innovation'].includes(s.set_type)&&s.released_at<=today&&!s.digital&&s.card_count>=100).slice(0,40);
-  sel.innerHTML=sets.map(s=>'<option value="'+esc(s.code)+'">'+esc(s.name)+' ('+esc(s.code.toUpperCase())+')</option>').join('');}
+  const list=(j.data||[]).filter(s=>['expansion','core','draft_innovation'].includes(s.set_type)&&s.released_at<=today&&!s.digital&&s.card_count>=100).slice(0,40);
+  sel.innerHTML=list.map(s=>'<option value="'+esc(s.code)+'">'+esc(s.name)+' ('+esc(s.code.toUpperCase())+')</option>').join('');}
   catch(e){sel.innerHTML='<option value="">Sets unavailable</option>';}})();
  async function setCards(code){
+  if(sets.has(code))return sets.get(code);
   const all=[];let url='https://api.scryfall.com/cards/search?order=set&unique=prints&q='+encodeURIComponent('set:'+code+' is:booster');
   for(let i=0;url&&i<12;i++){if(i)await new Promise(r=>setTimeout(r,120));const r=await fetch(url,{headers:{Accept:'application/json'}});if(!r.ok)throw Error('Card provider returned '+r.status);const j=await r.json();all.push(...(j.data||[]));url=j.has_more?j.next_page:null;}
-  const seen=new Set();return all.filter(c=>{if(seen.has(c.oracle_id||c.name))return false;seen.add(c.oracle_id||c.name);return true;});
+  const seen=new Set(),cards=all.filter(c=>{if(seen.has(c.oracle_id||c.name))return false;seen.add(c.oracle_id||c.name);return true;});sets.set(code,cards);return cards;
  }
- function colorPips(pool){const {weights,top}=draftColors(pool);return '<div class="dl-draft-pips">'+COLORS.map(x=>'<i class="'+(top.includes(x)&&weights[x]>0?'on':'')+'">'+({W:'White',U:'Blue',B:'Black',R:'Red',G:'Green'})[x]+' '+weights[x].toFixed(1)+'</i>').join('')+'</div>';}
- function showPack(){
-  const pack=D.packs[0],pool=D.pools[0],scored=pack.map(c=>({c,s:draftPickScore(c,pool)})),best=scored.reduce((a,b)=>b.s.score>a.s.score?b:a,scored[0]);
-  const pickedC=chosen&&scored.find(x=>x.c.draftId===chosen);
-  const look=pickedC?'<div id="dl-draft-look" class="dl-draft-look">'+(img(pickedC.c)?'<img src="'+esc(img(pickedC.c))+'" alt="'+esc(pickedC.c.name)+'">':'')+'<div><h3>'+esc(pickedC.c.name)+' · '+pickedC.s.grade+'</h3><p>'+esc(pickedC.s.why.join(' · ')||'Filler')+'</p>'+(pickedC.s.fit?'<p>'+esc(pickedC.s.fit)+'</p>':'')+'<p class="dl-note">'+esc(pickedC.c.mana_cost||'')+' '+esc(pickedC.c.type_line||'')+'</p><p style="white-space:pre-line">'+esc(pickedC.c.oracle_text||pickedC.c.card_faces?.map(f=>f.name+': '+(f.oracle_text||'')).join('\n\n')||'')+'</p><button type="button" data-draft-take="'+esc(pickedC.c.draftId)+'">Take '+esc(pickedC.c.name.split(' // ')[0])+'</button></div></div>':'';
-  out.innerHTML='<p class="dl-draft-status">'+esc(setName)+' · <b>Pack '+(D.round+1)+', pick '+(D.pick+1)+'</b> · passing '+(D.round===1?'right':'left')+' · you have '+pool.length+' cards</p>'+colorPips(pool)+look+
-   '<p class="dl-note">Tap a card to read it; tap it again (or Take) to pick it.</p><div class="dl-draft-pack">'+scored.map(({c,s})=>'<button type="button" class="dl-draft-card'+(c===best.c?' best':'')+(c.draftId===chosen?' sel':'')+'" data-draft-pick="'+esc(c.draftId)+'" data-draft-peek="'+esc(c.draftId)+'" aria-label="'+esc(c.name)+', grade '+s.grade+'">'+(img(c)?'<img loading="lazy" src="'+esc(img(c))+'" alt="">':'<span class="dl-draft-noimg">'+esc(c.name)+'</span>')+'<span class="dl-draft-grade g-'+s.grade[0]+'">'+s.grade+'</span><span class="dl-draft-why">'+esc(s.why.join(' · ')||'Filler')+(s.fit?'<br><em class="'+(/Off|Half/.test(s.fit)?'off':'')+'">'+esc(s.fit)+'</em>':'')+(playable(c)?'':'<br><em class="off">Plays by hand in Deck Lab</em>')+'</span></button>').join('')+'</div>'+
-   (pool.length?'<div class="dl-draft-pool">'+pool.map(c=>'<span>'+esc(c.name.split(' // ')[0])+'</span>').join('')+'</div>':'');
-  auto.hidden=false;auto.onclick=()=>take(best.c.draftId);
+ // Cards not in the chosen set (a pasted list can mix sets): look them up by name.
+ async function byNames(names){const found=[];for(let i=0;i<names.length;i+=75){const r=await fetch('https://api.scryfall.com/cards/collection',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({identifiers:names.slice(i,i+75).map(name=>({name}))})});if(!r.ok)break;const j=await r.json();found.push(...(j.data||[]));}return found;}
+ const setLabel=()=>sel.selectedOptions[0]?.textContent||sel.value.toUpperCase();
+ async function withSet(fn){const code=sel.value;if(!code){message('Pick a set first.');return;}out.textContent='Getting the set’s cards from Scryfall…';try{await fn(await setCards(code));}catch(e){out.textContent='Could not do that: '+e.message;}}
+ const gradeOf=c=>draftGrade(draftRating(c).score);
+ const tile=c=>{const r=draftRating(c),g=draftGrade(r.score);return '<button type="button" class="dl-draft-card'+(looking===c.draftId?' sel':'')+'" data-draft-peek="'+esc(c.draftId||c.id)+'" aria-label="'+esc(c.name)+', grade '+g+'">'+(img(c)?'<img loading="lazy" src="'+esc(img(c))+'" alt="">':'<span class="dl-draft-noimg">'+esc(c.name)+'</span>')+'<span class="dl-draft-grade g-'+g[0]+'">'+g+'</span><span class="dl-draft-why">'+esc(r.why.join(' · ')||'Filler')+(playable(c)?'':'<br><em class="off">Plays by hand in Deck Lab</em>')+'</span></button>';};
+ const look=c=>{const r=draftRating(c);return '<div id="dl-draft-look" class="dl-draft-look">'+(img(c)?'<img src="'+esc(img(c))+'" alt="'+esc(c.name)+'">':'')+'<div><h3>'+esc(c.name)+' · '+draftGrade(r.score)+'</h3><p>'+esc(r.why.join(' · ')||'Filler')+'</p><p class="dl-note">'+esc(c.mana_cost||c.card_faces?.[0]?.mana_cost||'')+' '+esc(c.type_line||'')+'</p><p style="white-space:pre-line">'+esc(c.oracle_text||c.card_faces?.map(f=>f.name+': '+(f.oracle_text||'')).join('\n\n')||'')+'</p><button type="button" data-draft-close>Close</button></div></div>';};
+ const row=c=>'<div data-draft-peek="'+esc(c.draftId||c.id)+'" class="dl-draft-row">'+esc(short(c))+' <small class="dl-note">'+gradeOf(c)+'</small></div>';
+ function deckHtml(d,i){
+  const byCurve=d.spells.slice().sort((a,b)=>cmcOf(a)-cmcOf(b)||a.name.localeCompare(b.name));
+  return '<article class="dl-draft-option'+(i===0?' best':'')+'"><h3>'+(i===0?'Best deck: ':'Option '+(i+1)+': ')+esc(d.name)+' <span class="dl-draft-grade g-'+d.grade[0]+'">'+d.grade+'</span></h3>'+
+   '<p class="dl-note">'+d.spells.filter(isCreature).length+' creatures · '+(23-d.spells.filter(isCreature).length)+' other spells · 17 lands · curve '+d.curve.map((n,k)=>(k===5?'6+':k+1)+':'+n).join(' ')+'</p>'+
+   '<ul class="dl-draft-notes">'+d.notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>'+
+   (d.swaps.length?'<h4>Cards to swap</h4><ul class="dl-draft-notes">'+d.swaps.map(s=>'<li><b>'+esc(short(s.in))+'</b> ('+gradeOf(s.in)+') for '+esc(short(s.out))+' ('+gradeOf(s.out)+') · '+esc(s.note)+'</li>').join('')+'</ul>':'')+
+   '<div class="dl-draft-bar"><button type="button" data-draft-play="'+i+'">Play it</button><button type="button" data-draft-copy="'+i+'">Copy list</button></div>'+
+   '<details><summary>Deck list</summary><div class="dl-draft-deck"><h4>Spells (23)</h4>'+byCurve.map(row).join('')+'<h4>Lands (17)</h4>'+d.lands.map(row).join('')+Object.entries(d.basics).filter(([,n])=>n).map(([n,k])=>'<div>'+k+' '+esc(n)+'</div>').join('')+'</div></details></article>';
  }
- function take(id){chosen=null;try{const more=draftTake(D,id);if(more)showPack();else finish();}catch(e){message(e.message);}}
- function finish(){
-  auto.hidden=true;
-  const mine=draftBuild(D.pools[0],{playable});
-  const bots=D.pools.slice(1).map((p,i)=>{const d=draftBuild(p,{playable});return {seat:i+1,d,score:d.spells.reduce((n,c)=>n+draftRating(c).score,0)};}).sort((a,b)=>b.score-a.score);
-  const rival=bots[0];
-  const row=c=>'<div>'+esc(c.name.split(' // ')[0])+' <small class="dl-note">'+draftGrade(draftRating(c).score)+'</small></div>';
-  const byCurve=mine.spells.slice().sort((a,b)=>cmcOf(a)-cmcOf(b)||a.name.localeCompare(b.name));
-  out.innerHTML='<p class="dl-draft-status">Draft done · your deck: <b>'+mine.colors.map(x=>({W:'White',U:'Blue',B:'Black',R:'Red',G:'Green'})[x]).join('-')+'</b> · '+mine.spells.filter(isCreature).length+' creatures · '+(17)+' lands</p>'+
-   '<div class="dl-draft-bar"><button type="button" id="dl-draft-play">Play it vs the best bot deck</button><button type="button" id="dl-draft-copy">Copy list</button></div>'+
-   '<div class="dl-draft-deck"><h4>Spells (23)</h4>'+byCurve.map(row).join('')+'<h4>Lands (17)</h4>'+mine.lands.map(row).join('')+Object.entries(mine.basics).filter(([,n])=>n).map(([n,k])=>'<div>'+k+' '+esc(n)+'</div>').join('')+'<h4>Sideboard ('+mine.sideboard.length+')</h4>'+mine.sideboard.map(row).join('')+'</div>';
-  const prime=deck=>{for(const c of [...deck.spells,...deck.lands])if(c.set&&c.collector_number)cache[c.set+'/'+c.collector_number]={at:Date.now(),card:c};cacheSave();};
-  $('dl-draft-play').onclick=async()=>{const adv=$('dl-advanced');if(adv)adv.open=true;prime(mine);prime(rival.d);$('dl-format').value='casual';$('dl-format').dispatchEvent(new Event('change'));
-   $('dl-list-0').value=draftDeckText(mine);$('dl-list-1').value=draftDeckText(rival.d);const nm=(k,v)=>{const el=$('dl-name-'+k);if(el){el.value=v;el.dispatchEvent(new Event('input'));}};nm(0,'Your draft deck');nm(1,'Bot draft deck');
-   await load(0);await load(1);message('Your draft deck is deck 1; the best bot deck ('+rival.d.colors.join('')+') is deck 2. Press Start to play.');($('dl-start')||$('dl-list-0')).scrollIntoView({behavior:'smooth',block:'center'});};
-  $('dl-draft-copy').onclick=()=>{navigator.clipboard?.writeText(draftDeckText(mine));message('Deck list copied.');};
+ let decks=[],rivalFor=null;
+ function showPool(title,pool,rival){
+  shown=pool;decks=deckOptions(pool,{playable,count:3});rivalFor=rival;
+  const sorted=pool.slice().sort((a,b)=>draftRating(b).score-draftRating(a).score);
+  out.innerHTML='<p class="dl-draft-status">'+title+'</p>'+decks.map(deckHtml).join('')+
+   '<h3 class="dl-draft-sub">Your '+pool.length+' cards, best first</h3><p class="dl-note">Tap a card to read it.</p><div id="dl-draft-lookbox"></div><div class="dl-draft-pack">'+sorted.map(tile).join('')+'</div>';
  }
- // First tap shows the card big with a Take button; a second tap on the same card (or Take) picks it.
- let chosen=null;
- out.addEventListener('click',e=>{const t2=e.target.closest('[data-draft-take]');if(t2&&D&&D.packs){take(t2.dataset.draftTake);return;}const b=e.target.closest('[data-draft-pick]');if(!b||!D||!D.packs)return;if(chosen===b.dataset.draftPick){take(chosen);return;}chosen=b.dataset.draftPick;showPack();const look=$('dl-draft-look');if(look)look.scrollIntoView({behavior:'smooth',block:'nearest'});});
- go.onclick=async()=>{
-  const code=sel.value;if(!code){message('Pick a set first.');return;}
-  go.disabled=true;out.textContent='Getting the set’s cards from Scryfall…';
-  try{const cards=await setCards(code);setName=sel.selectedOptions[0]?.textContent||code.toUpperCase();D=draftNew(cards,Number(seedIn.value)||1);draftOpenRound(D);showPack();}
-  catch(e){out.textContent='Could not start the draft: '+e.message;}
-  finally{go.disabled=false;}
- };
+ const prime=deck=>{for(const c of [...deck.spells,...deck.lands])if(c.set&&c.collector_number)cache[c.set+'/'+c.collector_number]={at:Date.now(),card:c};cacheSave();};
+ async function play(i){
+  const mine=decks[i];if(!mine)return;const rival=rivalFor?rivalFor():null;if(!rival){message('Could not build an opponent deck.');return;}
+  const adv=$('dl-advanced');if(adv)adv.open=true;prime(mine);prime(rival);$('dl-format').value='casual';$('dl-format').dispatchEvent(new Event('change'));
+  $('dl-list-0').value=draftDeckText(mine);$('dl-list-1').value=draftDeckText(rival);const nm=(k,v)=>{const el=$('dl-name-'+k);if(el){el.value=v;el.dispatchEvent(new Event('input'));}};nm(0,'Your sealed deck');nm(1,'Bot sealed deck');
+  await load(0);await load(1);message('Your deck is deck 1; a bot’s best deck from its own packs ('+colorName(rival.colors)+') is deck 2. Press Start to play.');($('dl-start')||$('dl-list-0')).scrollIntoView({behavior:'smooth',block:'center'});
+ }
+ out.addEventListener('click',e=>{
+  const p=e.target.closest('[data-draft-play]');if(p){play(Number(p.dataset.draftPlay));return;}
+  const cp=e.target.closest('[data-draft-copy]');if(cp){navigator.clipboard?.writeText(draftDeckText(decks[Number(cp.dataset.draftCopy)]));message('Deck list copied.');return;}
+  if(e.target.closest('[data-draft-close]')){looking=null;const lb=$('dl-draft-lookbox');if(lb)lb.innerHTML='';return;}
+  const pk=e.target.closest('[data-draft-peek]');if(!pk)return;const id=pk.dataset.draftPeek;const c=shown.find(x=>(x.draftId||x.id)===id);if(!c)return;
+  looking=id;let lb=$('dl-draft-lookbox');if(!lb){lb=document.createElement('div');lb.id='dl-draft-lookbox';out.prepend(lb);}lb.innerHTML=look(c);lb.scrollIntoView({behavior:'smooth',block:'nearest'});
+ });
+ $('dl-draft-go').onclick=()=>withSet(cards=>{
+  const seed=Number(seedIn.value)||1,count=Number(countIn.value)||6,{pool}=sealedOpen(cards,seed,count);
+  showPool(esc(setLabel())+' · <b>Box #'+seed+'</b> · '+count+' packs opened',pool,()=>deckOptions(sealedOpen(cards,seed+7919,count).pool,{playable,count:1})[0]);
+ });
+ $('dl-draft-guide').onclick=()=>withSet(cards=>{
+  const g=setGuide(cards);shown=cards.map(c=>({...c,draftId:c.id}));
+  const list=cs=>cs.map(c=>row({...c,draftId:c.id})).join('');
+  out.innerHTML='<p class="dl-draft-status">'+esc(setLabel())+' · <b>Set guide</b> · '+cards.length+' cards</p><div id="dl-draft-lookbox"></div>'+
+   '<h3 class="dl-draft-sub">Best color pairs</h3><ol class="dl-draft-pairs">'+g.pairs.slice(0,5).map(p=>'<li><b>'+esc(p.name)+'</b>'+(p.theme?' · '+esc(p.theme):'')+(p.signpost?' · signpost: '+esc(short(p.signpost)):'')+'<div class="dl-draft-deck">'+list(p.key)+'</div></li>').join('')+'</ol>'+
+   '<h3 class="dl-draft-sub">Best commons by color</h3><div class="dl-draft-cols">'+COLORS.map(x=>'<div><h4>'+NAME[x]+'</h4>'+list(g.commons[x])+'</div>').join('')+'</div>'+
+   '<h3 class="dl-draft-sub">Bombs: take and play these</h3><div class="dl-draft-deck">'+list(g.bombs)+'</div>'+
+   '<h3 class="dl-draft-sub">Watch out for</h3><p class="dl-note">Common instant-speed cards. When they leave this color’s mana open, expect one of these.</p><div class="dl-draft-deck">'+g.watch.map(w=>'<div data-draft-peek="'+esc(w.card.id)+'" class="dl-draft-row">'+esc(short(w.card))+' <small class="dl-note">'+esc(w.kind)+' · '+esc(colorName(colorsOf(w.card)))+'</small></div>').join('')+'</div>';
+ });
+ $('dl-draft-find').onclick=()=>withSet(async cards=>{
+  const r=parsePool(paste.value,cards);let pool=r.pool,missing=r.missing;
+  if(missing.length){const extra=await byNames(missing.map(m=>m.name));const more=parsePool(missing.map(m=>m.n+' '+m.name).join('\n'),extra);pool=pool.concat(more.pool.map((c,k)=>({...c,draftId:c.id+':x'+k})));missing=more.missing;}
+  if(pool.length<20){out.innerHTML='<p class="dl-draft-status">Paste at least 20 cards, one per line (like “2 Mongoose Lizard”).'+(missing.length?' Not found: '+esc(missing.map(m=>m.name).join(', ')):'')+'</p>';return;}
+  const seed=Number(seedIn.value)||1;
+  showPool('Your pasted cards · <b>'+pool.length+' cards</b>'+(missing.length?' · not found: '+esc(missing.map(m=>m.name).join(', ')):''),pool,()=>deckOptions(sealedOpen(cards,seed+7919,6).pool,{playable,count:1})[0]);
+ });
 })();
 })();
 `;
