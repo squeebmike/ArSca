@@ -20,6 +20,7 @@ on:
       - scripts/mtg/deck-lab-gauntlet.mjs
       - scripts/mtg/deck-lab-ghosts.mjs
       - scripts/mtg/deck-lab-draft.mjs
+      - scripts/mtg/deck-lab-tabs.mjs
       - scripts/mtg/deck-lab-fx.mjs
       - scripts/mtg/deck-lab-bracket.mjs
       - scripts/mtg/deck-lab-insights.mjs
