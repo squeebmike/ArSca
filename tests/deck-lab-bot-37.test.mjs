@@ -942,4 +942,62 @@ const run=(s,lim=20)=>{let n=0;while(s.stack.length&&n++<lim){if(s.pending)retur
  for(let i=0;i<12&&s.phase!=='attack';i++)E.pass(s,s.priority);E.attack(s,0,[r.id]);run(s);
  assert.equal(al.exilePermission?.seat,0);
 }
+// Muldrotha: one permanent of each type from the graveyard each turn.
+{
+ const mu=creature('Muldrotha, the Gravetide','{0}',6,6,'During each of your turns, you may play a land and cast a permanent spell of each permanent type from your graveyard. (If a card has multiple permanent types, choose one as you play it.)','Legendary Creature — Elemental Avatar');
+ allAuto(mu);
+ const s=table();const x=s.players[0];put(s,0,mu);put(s,0,forest);put(s,0,forest);
+ const a=put(s,0,creature('Ant','{1}',1,1),'graveyard'),b=put(s,0,creature('Bee','{1}',1,1),'graveyard'),l=put(s,0,forest,'graveyard');E.check(s);
+ E.cast(s,0,a.id,null,null,{grave:'native'});run(s);assert(x.field.some(c=>c.id===a.id));E.check(s);
+ assert.throws(()=>E.cast(s,0,b.id,null,null,{grave:'native'}));
+ E.land(s,0,l.id);assert(x.field.some(c=>c.id===l.id));
+}
+// Spinerock Tyrant + Kambal + Muldrotha's neighbours.
+{
+ const sp=creature('Spinerock Tyrant','{0}',6,6,'Flying\nWither (This deals damage to creatures in the form of -1/-1 counters.)\nWhenever you cast an instant or sorcery spell with a single target, you may copy it. If you do, those spells gain wither. You may choose new targets for the copy.','Creature — Dragon');
+ allAuto(sp);
+ const s=table();put(s,0,sp);const o=s.players[1];const l=o.life;
+ const bolt=put(s,0,{name:'Zap',type_line:'Instant',mana_cost:'{0}',cmc:0,oracle_text:'Zap deals 2 damage to any target.'},'hand');E.cast(s,0,bolt.id,'player1');run(s);
+ for(let i=0;i<4&&s.pending;i++){E.targetDone(s,0,'player1');run(s);}
+ assert.equal(o.life,l-4);
+}
+{
+ const ka=creature('Kambal, Profiteering Mayor','{0}',2,4,"Whenever one or more tokens your opponents control enter, for each of them, create a tapped token that's a copy of it. This ability triggers only once each turn.\nWhenever one or more tokens you control enter, each opponent loses 1 life and you gain 1 life.",'Legendary Creature — Human Advisor');
+ allAuto(ka);
+ const s=table();const x=s.players[0];put(s,0,ka);const l=s.players[1].life;
+ const mk=put(s,1,{name:'Make',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Create two 1/1 white Soldier creature tokens.'},'hand');s.active=1;s.priority=1;E.cast(s,1,mk.id);run(s);
+ const mine=x.field.filter(c=>c.token);assert.equal(mine.length,2);assert(mine.every(c=>c.tapped));assert.equal(s.players[1].life,l-1);
+}
+// Sin: exile the biggest permanent card, make a tapped copy; lands repeat.
+{
+ const sn=creature('Sin, Spira\'s Punishment','{0}',7,7,'Flying\nWhenever Sin enters or attacks, exile a permanent card from your graveyard at random, then create a tapped token that\'s a copy of that card. If the exiled card is a land card, repeat this process.','Legendary Creature — Leviathan Avatar');
+ allAuto(sn);
+ const s=table();const x=s.players[0];put(s,0,forest,'graveyard');put(s,0,creature('Ogre','{3}',3,3),'graveyard');put(s,0,creature('Ant','{1}',1,1),'graveyard');
+ const c=put(s,0,sn,'hand');E.cast(s,0,c.id);run(s);
+ const tk=x.field.filter(k=>k.token);assert.deepEqual(tk.map(k=>k.name),['Ogre']);assert(tk[0].tapped);
+}
+// Twilight Diviner: a creature returned from the graveyard is copied, once each turn.
+{
+ const td=creature('Twilight Diviner','{0}',3,3,"When this creature enters, surveil 2.\nWhenever one or more other creatures you control enter, if they entered or were cast from a graveyard, create a token that's a copy of one of them. This ability triggers only once each turn.",'Creature — Elf Cleric');
+ allAuto(td);
+ const s=table();const x=s.players[0];put(s,0,td);const a=put(s,0,creature('Ant','{1}',1,1),'graveyard');const b=put(s,0,creature('Bee','{0}',1,1),'hand');
+ E.cast(s,0,b.id);run(s);assert.equal(x.field.filter(k=>k.token).length,0);
+ const rz=put(s,0,{name:'Raise',type_line:'Sorcery',mana_cost:'{0}',cmc:0,oracle_text:'Return target creature card from your graveyard to the battlefield.'},'hand');E.cast(s,0,rz.id,a.id);run(s);
+ assert.deepEqual(x.field.filter(k=>k.token).map(k=>k.name),['Ant']);
+}
+// Tolsimir: an attacking Wolf forces a block when Tolsimir attacks too.
+{
+ const to=creature('Tolsimir, Midnight\'s Light','{0}',3,2,'Lifelink\nWhen Tolsimir enters, create Voja Fenstalker, a legendary 5/5 green and white Wolf creature token with trample.\nWhenever a Wolf you control attacks, if Tolsimir attacked this combat, target creature an opponent controls blocks that Wolf this combat if able.','Legendary Creature — Elf Scout');
+ allAuto(to);
+}
+// Null Summoner: the exiled card is castable only with threshold.
+{
+ const ns=creature('Null Summoner','{0}',4,2,'When this creature enters, if you cast it, target opponent reveals their hand. You choose a nonland card from it. Exile that card.\nThreshold — As long as there are seven or more cards in your graveyard, you may cast the exiled card, and mana of any type can be spent to cast that spell.','Creature — Human Warlock');
+ allAuto(ns);
+ const s=table();const x=s.players[0];const og=put(s,1,creature('Ogre','{0}',3,3),'hand');const c=put(s,0,ns,'hand');E.cast(s,0,c.id,'player1');run(s);
+ if(s.pending?.mode==='revealHand'){E.lookDone(s,0,[og.id]);run(s);}
+ assert(s.players[1].exile.some(k=>k.id===og.id),'exiled');
+ assert.throws(()=>E.cast(s,0,og.id));
+ for(let i=0;i<7;i++)put(s,0,forest,'graveyard');E.cast(s,0,og.id);run(s);assert(x.field.some(k=>k.id===og.id));
+}
 console.log('deck lab bot 37 ok');

@@ -7513,6 +7513,8 @@ export function createDeckLabServerEngine(){
   // next turn; with waterbend {10} paid they also can't cast spells that turn.
   // (bot 37) Quilled Greatwurm. Approximation: only combat damage to a player counts.
   text=text.replace(/^Whenever a creature you control deals combat damage during your turn, put that many \+1\/\+1 counters on it\.[ \t]*$/m,'Whenever a creature you control deals combat damage to a player, put that many +1/+1 counters on it.');
+  // (bot 37) Null Summoner: threshold casting of the exiled card.
+  text=text.replace(/^(When CARDNAME enters, if you cast it, )target opponent reveals their hand\. You choose a nonland card from it\. Exile that card\.\nThreshold — As long as there are seven or more cards in your graveyard, you may cast the exiled card, and mana of any type can be spent to cast that spell\.[ \t]*$/m,'$1b37 Null Summoner.');
   // (bot 37) Fire Lord Zuko: two triggers in one sentence.
   text=text.replace(/^Whenever you cast a spell from exile and whenever a permanent you control enters from exile, (.+)$/m,'Whenever you cast a spell from exile, $1\nWhenever a permanent you control enters from exile, $1');
   // (bot 37) Decayed on a card (Rot-Curse Rakshasa): the keyword's two rules.
@@ -8514,6 +8516,8 @@ export function createDeckLabServerEngine(){
    // Thousand-Year Storm, Leyline of Resonance (2026-12-26).
    if(/^Whenever you cast an instant or sorcery spell, copy it for each other instant and sorcery spell you['’]ve cast before it this turn\. You may choose new targets for the copies\.$/.test(l)){extra.stormCopies=true;return false;}
    if(/^Whenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell\. You may choose new targets for the copy\.$/.test(l)){extra.resonanceCopy=true;return false;}
+   // (bot 37) Spinerock Tyrant. Approximation: the spells don't gain wither.
+   if(/^Whenever you cast an instant or sorcery spell with a single target, you may copy it\. If you do, those spells gain wither\. You may choose new targets for the copy\.$/.test(l)){extra.b37SingleCopy=true;return false;}
    if(/^Creatures you control but don['’]t own are Mercenaries in addition to their other types\.$/.test(l)){extra.stolenMercenaries=true;return false;}// Laughing Jasper Flint (2026-12-24)
    // SPELL COPIERS (2026-12-24): Aziza, Mica, Fin Fang Foom. "Whenever you cast an instant or sorcery spell[ that targets an artifact or
    // land], [you may <cost>. If you do, ]copy that spell[. You may choose new targets for the copy][. Put two +1/+1 counters on CARDNAME]."
@@ -11401,6 +11405,10 @@ export function createDeckLabServerEngine(){
   if(/^[Yy]ou may cast it from your graveyard as an Adventure until the end of your next turn\.$/.test(text))return {target:null,effects:[{t:'b37Mosswood'}]};
   // Boiling Rock Rioter. Approximation: any Ally card you own in exile counts as exiled with it.
   if(/^[Yy]ou may cast an Ally spell from among cards you own exiled with CARDNAME\.$/.test(text))return {target:null,effects:[{t:'b37Rioter'}]};
+  // Sin, Spira's Punishment. Approximation: no randomness; the highest mana value permanent card is chosen.
+  if(/^exile a permanent card from your graveyard at random, then create a tapped token that['’]s a copy of that card\. If the exiled card is a land card, repeat this process\.$/.test(text))return {target:null,effects:[{t:'b37Sin'}]};
+  if(/^b37 Null Summoner\.$/.test(text)){const r=effects('Target opponent reveals their hand. You choose a nonland card from it. Exile that card.');
+   if(r?.effects.length===1&&r.effects[0].t==='revealHand')return {...r,effects:[{...r.effects[0],grantPlay:{b37Threshold:true}}]};}
   // Jace, Reality Sculptor −3.
   if(/^Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5\/-0 until end of turn\.$/.test(text))
    return {target:null,effects:[{t:'b37Garruk',shrink:true}]};
@@ -11417,6 +11425,13 @@ export function createDeckLabServerEngine(){
  // (bot 37) Edgar, King of Figaro: the first time you flip coins each turn they come up heads. Every flip counts as the turn's flip.
 function b37TwoHeaded(s,p){const x=s.players[p];if(x.b37FlipTurn===s.turn)return false;x.b37FlipTurn=s.turn;return hooksOf(x,'b37TwoHeaded').length>0;}
 function b37PermLine(line,hook,out){let m;
+  // Tolsimir, Midnight's Light. Approximation: the target must block this turn (any attacker).
+  if(/^Whenever a Wolf you control attacks, if CARDNAME attacked this combat, target creature an opponent controls blocks that Wolf this combat if able\.$/.test(line))return hook({on:'attackWatch',spec:{owner:'own',parts:[{type:'permanent',subtype:'Wolf'}]},group:false,opposes:false,r:{text:line,target:'creature-opp',effects:[{t:'b37IfSelfAttacking'},{t:'pump',p:0,q:0,kw:['must-block']}]}});
+  // Twilight Diviner.
+  if(/^Whenever one or more other creatures you control enter, if they entered or were cast from a graveyard, create a token that['’]s a copy of one of them\. This ability triggers only once each turn\.$/.test(line))return hook({on:'filteredArrival',group:false,once:false,spec:{owner:'own',other:true,parts:[{type:'creature'}]},r:{text:line,target:null,effects:[{t:'b37Diviner',entered:true}]}});
+  // Kambal, Profiteering Mayor: copies the opposing tokens that entered this turn, once each turn.
+  if(/^Whenever one or more tokens your opponents control enter, for each of them, create a tapped token that['’]s a copy of it\. This ability triggers only once each turn\.$/.test(line))return hook({on:'filteredArrival',group:true,once:false,spec:{owner:'opp',parts:[{type:'token'}]},r:{text:line,target:null,effects:[{t:'b37Kambal'}]}});
+  if(/^During each of your turns, you may play a land and cast a permanent spell of each permanent type from your graveyard\.$/.test(line))return hook({on:'b37Muldrotha'});
   // Valgavoth, Terror Eater. Approximation: every card an opponent owns is exiled instead (not only ones you didn't control).
   if(/^If a card you didn['’]t control would be put into an opponent['’]s graveyard from anywhere, exile it instead\.$/.test(line))return hook({on:'b37Valgavoth'});
   if(/^During your turn, you may play cards exiled with CARDNAME\. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost\.$/.test(line))return hook({on:'b37Note'});
@@ -11723,6 +11738,15 @@ function b37PermLine(line,hook,out){let m;
   if(e.t==='b37Mosswood'){const x=s.players[p],c=x.graveyard.find(k=>k.id===source.id);if(!c)return false;const pay=payment(x,'{1}{B}');if(!pay)return false;
    spend(s,x,pay,'{1}{B}');log(s,'Casts Dread Whispers from the graveyard.');draw(s,p);loseLife(s,x,1);removeFromGraveyard(s,x,[c]);x.exile.push(c);c.onAdventure=true;log(s,c.name+' goes on an adventure.');return false;}
   if(e.t==='b37Rioter'){const group='rioter-'+source.id+'-'+s.turn;for(const y of s.players)for(const c of y.exile)if((c.owner??s.players.indexOf(y))===p&&subtype(c,'Ally')&&!isLand(c))grantExilePlay(s,p,c,{duration:'turn',spellOnly:true,group},source);return false;}
+  if(e.t==='b37Kambal'){const me=onField(s,source.id);if(!me||me.b37KambalTurn===s.turn)return false;me.b37KambalTurn=s.turn;const x=s.players[p];
+   const toks=s.players.flatMap((y,i)=>i===p?[]:y.field.filter(c=>c.token&&c.enteredTurn===s.turn)).map(c=>{const t=cloneToken(s,p,c,{tapped:true});t.tapped=true;return t;});
+   if(toks.length){x.field.push(...toks);enterGroup(s,p,toks);log(s,(p?who(s,p)+' creates ':'You create ')+toks.length+' token cop'+(toks.length===1?'y':'ies')+'.');}return false;}
+  if(e.t==='b37IfSelfAttacking')return !s.attackers?.includes(source.id);
+  if(e.t==='b37Diviner'){const me=onField(s,source.id),c=onField(s,e.subject);if(!me||!c||me.b37DivTurn===s.turn||c.b37GyTurn!==s.turn)return false;me.b37DivTurn=s.turn;
+   const t=cloneToken(s,p,c,{});s.players[p].field.push(t);log(s,(p?who(s,p)+' creates ':'You create ')+'a token copy of '+c.name+'.');entered(s,p,t);return false;}
+  if(e.t==='b37Sin'){const x=s.players[p];for(let i=0;i<20;i++){const pool=x.graveyard.filter(c=>b37MuldTypes(c).length);if(!pool.length)break;
+    const c=pool.reduce((a,b)=>evidenceManaValue(b)>evidenceManaValue(a)?b:a);removeFromGraveyard(s,x,[c]);x.exile.push(c);log(s,c.name+' is exiled.');
+    const t=cloneToken(s,p,c,{tapped:true});t.tapped=true;x.field.push(t);entered(s,p,t);if(!isLand(c))break;}return false;}
   if(e.t==='b37Robot'){const c=onField(s,[].concat(target||allTargets||[])[0]);
    if(c&&!isCreature(c)){c.animation={t:'animateLand',p:0,q:0,type:'Robot',colors:[],kw:[],targeted:true,artifact:true,persistent:true,stamp:(s.continuousSerial=(s.continuousSerial||0)+1)};log(s,c.name+' becomes a 0/0 Robot artifact creature.');}return false;}
   if(e.t==='b37SkipFlips'){const two=b37TwoHeaded(s,p);let heads=0;for(let k=0;k<e.n;k++)if(two||shuffleRandom(s)<.5)heads++;
@@ -13258,6 +13282,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   for(const x of s.players){const alt=hooksOf(x,'landsGrantAlt')[0]?.h.alt;for(const l of x.field)if(alt&&isLand(l))l.grantAlt=alt;else if(l.grantAlt)delete l.grantAlt;}
   for(const x of s.players){const tw=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Tannuk'));for(const c of x.hand){const ok=tw&&(/\bArtifact\b/.test(String(c.type_line||'').split(' // ')[0])||isCreature(c)&&cardColors(c).includes('R'));if(ok)c.b37Warp='{2}{R}';else delete c.b37Warp;}
    const web=x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37WebGrant'));for(const c of x.hand){if(web&&/\bLegendary\b/.test(String(c.type_line||'').split(' // ')[0])&&!isLand(c)&&cardColors(c).length)c.b37Web='{G}{W}{U}';else delete c.b37Web;}}// (bot 37) Tannuk, Amazing Spider-Man
+  for(const [i,x] of s.players.entries())b37MuldGrants(s,i,x);// (bot 37) Muldrotha
   for(const x of s.players)for(const c of x.field)if(c.b37HandBase!=null){if(c.b37HandBase===s.turn)c.b37HandPow=x.hand.length;else{delete c.b37HandBase;delete c.b37HandPow;}}// (bot 37) Ms. Marvel
   for(const x of s.players){const q=hooksOf(x,'b37NoTreasureSac').length>0;for(const c of x.field)if(q&&c.token&&subtype(c,'Treasure'))c.b37NoSac=true;else delete c.b37NoSac;}// (bot 37) Quark
   for(const x of s.players){const nf=hooksOf(x,'b37NoFly').length>0;for(const c of x.field)if(nf&&isCreature(c))c.b37NoFlyBlock=true;else delete c.b37NoFlyBlock;}// (bot 37) Storm, Windrider
@@ -14056,7 +14081,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const endStep=e.duration==='nextEndStep',beforeOwnEnd=s.active===p&&!['end','discard','cleanup-priority'].includes(s.phase);
   card.exilePermission={seat:p,duration:e.duration||'turn',turn:s.turn,ownTurn:(s.players[p].turnsTaken||0)+(endStep&&beforeOwnEnd?0:1),
-   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.b37Subs?{b37Subs:e.b37Subs}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.finality?{finality:true}:{}),...(e.flash?{flash:true}:{}),
+   spellOnly:e.spellOnly,...(e.freeMana?{freeMana:true}:{}),...(e.lifeCost?{lifeCost:true}:{}),...(e.anyMana?{anyMana:true}:{}),...(e.group?{group:e.group}:{}),...(e.b37Subs?{b37Subs:e.b37Subs}:{}),...(e.b37Threshold?{b37Threshold:true}:{}),...(e.tax?{tax:e.tax}:{}),...(e.landTapped?{landTapped:true}:{}),...(e.exileAfter?{exileAfter:true}:{}),...(e.yourTurn?{yourTurn:true}:{}),...(e.finality?{finality:true}:{}),...(e.flash?{flash:true}:{}),
    ...(e.duration==='controlled'?{source:source.id,sourceEntry:source.entrySerial}:{}),
    ...(e.duration==='loreTurns'?{loreSource:source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial)}:{})};
  }
@@ -14068,7 +14093,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function impulsePlayable(s,c,p=null){
   const rule=c.exilePermission;
-  if(rule&&(p===null||rule.seat===p)&&!(rule.yourTurn&&s.active!==rule.seat)&&!(rule.b37Subs&&Number(c.cmc||0)>s.players[rule.seat].field.filter(f=>rule.b37Subs.some(t=>subtype(f,t))).length)&&// (bot 37) Maralen, Sisko
+  if(rule&&(p===null||rule.seat===p)&&!(rule.yourTurn&&s.active!==rule.seat)&&!(rule.b37Threshold&&s.players[rule.seat].graveyard.length<7)&&!(rule.b37Subs&&Number(c.cmc||0)>s.players[rule.seat].field.filter(f=>rule.b37Subs.some(t=>subtype(f,t))).length)&&// (bot 37) Maralen, Sisko
    !(rule.needSubtype&&!s.players[rule.seat].field.some(f=>subtype(f,rule.needSubtype)))){// Flameshape (2026-12-24): needSubtype
    const turns=s.players[rule.seat].turnsTaken||0;
    if(rule.duration==='indefinite'||rule.duration==='turn'&&rule.turn===s.turn||
@@ -14745,6 +14770,15 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(s.pending?.choice?.t==='castCounterDistribution'){c.face=oldFace;c.abilityProfile=oldProfile;resetPrototype(c);return;}
   finishCastOffer(s,p,L,true);
  }
+ const B37_PERM_TYPES=['Artifact','Battle','Creature','Enchantment','Land','Planeswalker'];
+ function b37MuldTypes(c){const t=String(c.type_line||'').split(' // ')[0];return B37_PERM_TYPES.filter(k=>new RegExp('\\b'+k+'\\b').test(t));}
+ function b37MuldGrants(s,p,x){
+  const on=s.active===p&&x.field.some(f=>(support(f).hooks||[]).some(h=>h.on==='b37Muldrotha')),used=x.b37Muld?.turn===s.turn?x.b37Muld.used:[];
+  for(const c of x.graveyard){const free=on&&b37MuldTypes(c).some(k=>!used.includes(k));
+   if(free&&!c.b37Muld){c.b37Muld=true;if(isLand(c))c.gravePlayTurn=s.turn;else c.graveCastTurn=s.turn;}
+   else if(!free&&c.b37Muld){delete c.b37Muld;if(c.gravePlayTurn===s.turn)delete c.gravePlayTurn;if(c.graveCastTurn===s.turn)delete c.graveCastTurn;}}
+ }
+ function b37MuldUse(s,p,c){const x=s.players[p];if(x.b37Muld?.turn!==s.turn)x.b37Muld={turn:s.turn,used:[]};const k=b37MuldTypes(c).find(k=>!x.b37Muld.used.includes(k));if(k)x.b37Muld.used.push(k);delete c.b37Muld;}
  function cast(s,p,id,target,selected=null,opts={}){
   if(s.players[p]?.b37NoSpells===s.turn)throw Error('That player is under another player’s control this turn.');// (bot 37) Secret of Bloodbending
   {const b32=b32SneakCard(s,p,{id},opts);if(b32)return b32SneakCast(s,p,b32,target,selected,opts);}// (bot 32) Ninja Teen
@@ -14993,6 +15027,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(fromTop){x.library.shift();if(fromTop.once)fromTop.source.topUses={...(fromTop.source.topUses||{}),[fromTop.i]:s.turn};}
   if(beheld)beholdDragon(s,p,beheld);
   if(freeSource&&x.field.includes(freeSource)&&support(freeSource).freeCastGrant?.once)freeSource.freeCastUsedTurn=s.turn;
+  if(grave==='native'&&c.b37Muld)b37MuldUse(s,p,c);// (bot 37) Muldrotha
+  if(fromGrave)c.b37GyTurn=s.turn;// (bot 37) Twilight Diviner
   if(grave==='native'&&support(c).graveCast?.b37Counters){let left=support(c).graveCast.b37Counters;for(const f of x.field.filter(isCreature))for(const k of Object.keys(f.counters||{})){while(left>0&&f.counters[k]>0){f.counters[k]--;left--;}if(!f.counters[k])delete f.counters[k];}log(s,'Removes '+support(c).graveCast.b37Counters+' counters.');}// (bot 37) Quilled Greatwurm
   if(freeSource&&x.field.includes(freeSource)&&(support(freeSource).hooks||[]).some(h=>h.on==='b37Unraveler')){const ids=evidencePlan(s,p,c,10);if(ids){exileEvidence(s,p,ids);evidenceTriggers(s,p);}}// (bot 37) Conspiracy Unraveler
   if(x.wwhFree&&/\bCreature\b/.test(spellTypes(c))&&cardColors(c).some(k=>x.wwhFree.colors.includes(k)))delete x.wwhFree;// World War Hulk: only the next one
@@ -15112,6 +15148,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(original){
     if(before>0)for(const f of x.field)if(support(f).stormCopies)queueRulesTrigger(s,p,f,{text:'Copy the spell '+before+' time'+(before>1?'s':'')+'.',effects:[{t:'copySpell',spell:clone(original),count:before}]});
     const ts=[].concat(original.target||[]).filter(t=>t!=null),only=ts.length===1&&typeof ts[0]==='string'&&onField(s,ts[0]);
+    if(ts.length===1)for(const f of x.field)if(support(f).b37SingleCopy)queueRulesTrigger(s,p,f,{text:'Copy the spell.',effects:[{t:'copySpell',spell:clone(original)}]});// (bot 37) Spinerock Tyrant
     if(only&&isCreature(only)&&x.field.includes(only))for(const f of x.field)if(support(f).resonanceCopy)queueRulesTrigger(s,p,f,{text:'Copy the spell.',effects:[{t:'copySpell',spell:clone(original)}]});
    }
   }
@@ -15961,7 +15998,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(away.length>1||!L.optional&&!away.length)throw Error('Choose one revealed card.');
    s.pending=null;
    const chosen=away.length&&revealHandChoice(s,L.victim,away[0],L.exile,L.hold?L.source:null,L.source);
-   if(chosen&&L.grantPlay&&L.exile)grantExilePlay(s,p,chosen,{duration:'indefinite',spellOnly:true,anyMana:true},L.source);
+   if(chosen&&L.grantPlay&&L.exile)grantExilePlay(s,p,chosen,{duration:'indefinite',spellOnly:true,anyMana:true,...(typeof L.grantPlay==='object'?L.grantPlay:{})},L.source);
    const linked=chosen&&L.linkedEffects&&(L.linkedMax==null||evidenceManaValue(chosen)<=L.linkedMax)?L.linkedEffects:[];
    apply(s,p,L.source,[...linked,...L.rest],L.target);check(s);return;
   }
@@ -16827,6 +16864,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(e.haste)c.reanimatedHaste=true;
   if(e.tempHaste)(c.tempKw||=[]).push('haste');
   if(e.entryCounters)c.effectEntryCounters={...e.entryCounters};
+  c.b37GyTurn=s.turn;// (bot 37) Twilight Diviner
   s.players[p].field.push(c);log(s,c.name+' returns to the battlefield.');entered(s,p,c);
   if(e.attacking)b7JoinAttack(s,p,c,null,e.b7Defender??(s.thatPlayer!=null&&s.thatPlayer!==p?s.thatPlayer:undefined));// (bot 7) Grim Reaper, Shark Shredder
   // Queen's Bay Paladin (2026-12-24): "You lose life equal to its mana value."
@@ -18315,12 +18353,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(s.mode==='bot'&&p===1){
      const best=eligible.slice().sort((a,b)=>evidenceManaValue(b)-evidenceManaValue(a))[0];
      const chosen=revealHandChoice(s,tp,best.id,e.exile,e.hold?source:null,source);
-     if(chosen&&e.grantPlay&&e.exile)grantExilePlay(s,p,chosen,{duration:'indefinite',spellOnly:true,anyMana:true},source);// Cruelclaw's Heist (2026-12-24)
+     if(chosen&&e.grantPlay&&e.exile)grantExilePlay(s,p,chosen,{duration:'indefinite',spellOnly:true,anyMana:true,...(typeof e.grantPlay==='object'?e.grantPlay:{})},source);// Cruelclaw's Heist (2026-12-24)
      if(chosen&&e.linkedEffects&&(e.linkedMax==null||evidenceManaValue(chosen)<=e.linkedMax)){apply(s,p,source,[...e.linkedEffects,...list.slice(i+1)],allTargets);return;}
      continue;
     }
     s.pending={kind:'look',mode:'revealHand',controller:p,ids:eligible.map(c=>c.id),revealed:hand.slice(),victim:tp,
-     exile:e.exile,hold:!!e.hold,optional:e.optional,grantPlay:!!e.grantPlay,linkedMax:e.linkedMax,linkedEffects:e.linkedEffects,
+     exile:e.exile,hold:!!e.hold,optional:e.optional,grantPlay:typeof e.grantPlay==='object'?e.grantPlay:!!e.grantPlay,linkedMax:e.linkedMax,linkedEffects:e.linkedEffects,
      name:source.name,source:{id:source.id,name:source.name},rest:list.slice(i+1),target:allTargets};
     return;
    }
@@ -20662,7 +20700,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const bonus=player.field.reduce((n,c)=>n+(support(c).kw||[]).filter(k=>k==='extra-land').length+(c.grantedKw||[]).filter(k=>k==='extra-land').length,0);// Nog (2026-12-24): granted
   return 1+bonus+(player.extraLand||0)+(player.conditionalLandBonus||0)-(player.landPlayed?Math.max(1,player.landPlays):0);
  }
- function land(s,p,id,opts={}){const x=s.players[p],top=x.library[0],fromTop=top?.id===id&&isLand(top)?topPermission(s,p,top):null,c=x.hand.find(c=>c.id===id)||exileLands(s,p,opts.face).find(c=>c.id===id)||(fromTop?top:null)||x.graveyard.find(c=>c.id===id&&(isLand(c)||opts.face&&c.layout==='modal_dfc'&&support({...c,face:0}).modal?.kind==='land')&&
+ function land(s,p,id,opts={}){{const g=s.players[p].graveyard.find(c=>c.id===id&&c.b37Muld);if(g)b37MuldUse(s,p,g);}// (bot 37) Muldrotha
+  const x=s.players[p],top=x.library[0],fromTop=top?.id===id&&isLand(top)?topPermission(s,p,top):null,c=x.hand.find(c=>c.id===id)||exileLands(s,p,opts.face).find(c=>c.id===id)||(fromTop?top:null)||x.graveyard.find(c=>c.id===id&&(isLand(c)||opts.face&&c.layout==='modal_dfc'&&support({...c,face:0}).modal?.kind==='land')&&
    (x.field.some(f=>has(f,'gy-lands'))||c.gravePlayTurn===s.turn||graveCasting(s,p,c,'mayhem')||graveCasting(s,p,c,'native')));if(c&&c.layout==='modal_dfc'){c.face=opts?.face&&support({...c,face:0}).modal?.kind==='land'?1:0;if(!isLand(c))c.face=0;}if(s.result||s.priority!==p||s.active!==p||!['main1','main2'].includes(s.phase)||s.stack.length||landPlaysRemaining(x)<=0||!c||!isLand(c))throw Error('Land play is not legal now.');if(unplayable(s,c))throw Error(c.name+' isn’t playable in rules games yet.');busy(s);if(x.landPlays!=null)x.landPlays=x.landPlayed?Math.max(1,x.landPlays)+1:1;
   else if(x.landPlayed)x.extraLand--;
   c.fresh=true;const exile=s.players.find(player=>player.exile.includes(c))?.exile;
