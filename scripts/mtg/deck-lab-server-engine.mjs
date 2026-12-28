@@ -6575,6 +6575,8 @@ export function createDeckLabServerEngine(){
    const rule=readTopSelection('Look at the top one card of your library. '+m[1]);
    if(rule&&!rule.tail)return hook({on:'castXLook',r:{text:line,effects:[rule.e]}});
   }
+  if(/^Whenever a player or permanent becomes the target of an ability you control, draw a card\. This ability triggers only once each turn\.$/.test(line))return hook({on:'ownAbilityTargets',text:line});
+  if(/^Whenever you cast a creature spell with mana value equal to CARDNAME['’]s power, copy that spell, except the copy isn['’]t legendary\. Then put a \+1\/\+1 counter on CARDNAME\.$/.test(line))return hook({on:'powerMatchedCreatureCopy',text:line});
   if(m=/^(?:Magecraft — )?(?:Whenever|When) you cast (?:or copy )?(?:an? )?(instant or sorcery|noncreature|creature|artifact|enchantment|multicolored|Aura|historic|kicked|Aura, Equipment, or Vehicle)? ?spell, (.+)$/.exec(line)){r=effects(m[2]);const k=m[1]?m[1].toLowerCase():'any';if(r){out.onCast={kind:k==='instant or sorcery'?'instant-sorcery':k==='aura, equipment, or vehicle'?'aura-equip-vehicle':k,effects:r.effects,target:r.target||null,text:line};return true;}}
   if(m=/^CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))? as long as (you have (\d+) or more life|it['’]s your turn)\.$/.exec(line)||/^As long as (it['’]s your turn|you have (\d+) or more life), CARDNAME gets \+(\d+)\/\+(\d+)(?: and has (.+?))?\.$/.exec(line)){
    const lead=/^As long/.test(line),p=Number(lead?m[3]:m[1]),q=Number(lead?m[4]:m[2]),k=lead?m[5]:m[3],cond=lead?m[1]:m[4],life=lead?m[2]:m[5],kw=k?kwList(k):[];if(kw){out.self={p,q,kw,life:life?Number(life):null,turn:/turn/.test(cond)};return true;}}
@@ -15032,6 +15034,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    queueRulesTrigger(s,p,f,{text:rule.text,effects:fill(rule.effects)});
   }
   if(original&&['Assassin','Mercenary','Pirate','Rogue','Warlock'].some(t=>subtype(c,t)))for(const f of x.field)if(support(f).copyOutlawSpells)queueRulesTrigger(s,p,f,{text:'Copy the outlaw spell.',effects:[{t:'copySpell',spell:clone(original)}]});
+  if(original&&castMatches('creature',c,kicked))for(const {f,h} of hooksOf(x,'powerMatchedCreatureCopy'))if(stackManaValue(original)===pw(f))queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'copySpell',spell:clone(original),liveOrLastKnown:true,nonlegendary:true,keepTargets:true},{t:'counters',self:true,entry:f.entrySerial,n:1}]});
   if(original)for(const {f,h} of hooksOf(x,'b17CastPayCopy'))if(castMatches(h.kind,c,kicked))// (bot 17) Mendicant Core
    queueRulesTrigger(s,p,f,{text:'You may pay '+h.cost+' to copy the spell.',effects:[{t:'payOffer',cost:h.cost,life:0,reward:{effects:[{t:'copySpell',spell:clone(original)}]}}]});
   if(original&&prof.isAdventure&&!prof.isOmen)for(const f of x.field)if(support(f).copyAdventureSpells)queueRulesTrigger(s,p,f,{text:'Copy the Adventure spell.',effects:[{t:'copySpell',spell:clone(original)}]});
@@ -17137,6 +17140,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     log(s,card.name+' leaves the stack.');continue;
    }
    if(e.t==='copySpell'){
+    if(e.liveOrLastKnown){apply(s,p,source,[{...e,spell:s.stack.find(item=>!item.ability&&item.card.id===e.spell.card.id)||e.spell,liveOrLastKnown:false},...list.slice(i+1)],allTargets);return;}
     if(support(e.spell.card).noSpellCopy){log(s,e.spell.card.name+' can’t be copied.');continue;}
     const deferred=e.deferred||[];
     for(let left=e.count||1;left>0;left--){
@@ -21320,6 +21324,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(card.dilemma)faceDilemma(s,p);
  }
  function onTargets(s,p,target,itemId,cast=false){
+  const targeting=s.stack.find(item=>item.card.id===itemId);
+  if(targeting?.ability&&targeting.controller===p&&[].concat(target||[]).some(id=>seatOfTarget(id)!==null||onField(s,id)))for(const {f,h} of hooksOf(s.players[p],'ownAbilityTargets'))if(f.ownAbilityTargetUse?.turn!==s.turn||f.ownAbilityTargetUse?.entry!==f.entrySerial){f.ownAbilityTargetUse={turn:s.turn,entry:f.entrySerial};queueRulesTrigger(s,p,f,{text:h.text,effects:[{t:'draw',n:1}]});}
   recordCrime(s,p,target);
   for(const id of new Set([].concat(target||[]))){
    const c=onField(s,id),item=c?null:s.stack.find(it=>!it.ability&&it.card.id===id&&castMatches('creature',it.card,false));
@@ -21526,6 +21532,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  function beginSpellCopy(s,p,spell,rest,source,target,deferred,e){
   const copy=clone(spell);copy.copy=true;copy.spellCopy=true;copy.controller=p;delete copy.card.colorChanges;
   if(e.color)copy.card.copiedColor=e.color;
+  if(e.nonlegendary){copy.card.type_line=copy.card.type_line?.replace(/\bLegendary\s+/g,'');if(copy.card.card_faces)copy.card.card_faces=copy.card.card_faces.map(face=>({...face,type_line:face.type_line?.replace(/\bLegendary\s+/g,'')}));}
+
   if(e.hasteSac)copy.card.hasteSacCopy=true;// Choreographed Sparks (2026-12-24)
   copy.card.id='spell-copy-'+(s.spellCopySerial=(s.spellCopySerial||0)+1);copy.card.owner=p;if(spell.x!==undefined)copy.card.targetX=spell.x;delete copy.card.isCommander;
   for(const flag of ['flashback','buyback','rebound','fromGrave','fromHand','colorsSpent','manaPaid','manaSpent','bonusEntryCounters','bonusEntryHaste','graveEntryCounters','protectedSpell','adamant','squad'])delete copy[flag];
