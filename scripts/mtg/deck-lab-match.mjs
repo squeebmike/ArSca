@@ -23,6 +23,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   line=b29AbilityNorm(line);// (bot 29)
   line=b34AbilityNorm(line);// (bot 34)
   const text=line;
+  if(/^\{X\}\{X\}, \{T\}: Copy target activated or triggered ability you control X times\. You may choose new targets for the copies\. This ability can['’]t be copied and X can['’]t be 0\.$/.test(line))return {cost:'{X}{X}',tap:true,x:true,minX:1,noCopy:true,target:'copy-stack-ability:own',effects:[{t:'copyTargetSpell',ability:true,n:XMARK}],text};
   if(line==="{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap CARDNAME, then scry 2.")return {cost:'{2}',tap:true,sorcery:true,target:'own-unique-enchantment',effects:[{t:'yennaCopy'}],text};
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
    const ability=abilityLine(line.replace(' and only once each turn',''),onceMana,xParsed);
@@ -4584,6 +4585,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    const r=effects(graveCopy[1]+'. You may choose new targets for the copy.');
    if(r)return {...r,effects:r.effects.map(e=>({...e,twiceFromGrave:true}))};
   }
+  if(/^Each Equipment token you control becomes a copy of target Equipment you control until end of turn\.$/.test(text))return {target:permanentTarget('Equipment you control'),effects:[{t:'copyEquipmentTokens'}]};
   const filteredAbility=/^Copy target (triggered ability|activated or triggered ability) you control(?: from (a creature|an artifact) source)?\. You may choose new targets for the copy\.?$/i.exec(text);
   if(filteredAbility&&(filteredAbility[1]==='triggered ability'||filteredAbility[2]))return {target:'copy-ability-filter:'+JSON.stringify({triggered:filteredAbility[1]==='triggered ability',creature:filteredAbility[2]==='a creature',artifact:filteredAbility[2]==='an artifact'}),effects:[{t:'copyTargetSpell',ability:true}]};
   const copyAbility=/^Copy target (instant spell, sorcery spell, activated ability, or triggered ability|activated or triggered ability)( you control)?\. You may choose new targets for the copy\.?$/i.exec(text);
@@ -17092,7 +17094,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='copyTargetSpell'){
     const spell=s.stack.find(item=>(e.ability||!item.ability)&&item.card.id===target);
     if(!spell)continue;
-    const copy={t:'copySpell',spell,count:e.count,color:e.color,keepTargets:e.keepTargets,hasteSac:e.hasteSac};
+    const copy={t:'copySpell',spell,count:e.count??e.n,color:e.color,keepTargets:e.keepTargets,hasteSac:e.hasteSac};
     const rest=e.bounce?[{t:'returnStackSpell',id:target},...list.slice(i+1)]:list.slice(i+1);
     apply(s,p,source,[copy,...rest],allTargets);return;
    }
@@ -17368,6 +17370,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.bargained&&!isLand(c)){revealCast(s,p,source,{kind:'beseech',card:c.id,cap:4},rest,allTargets);return;}
     apply(s,p,source,rest,allTargets);return;}
    // Spells lane batch 10 (2026-12-24).
+   if(e.t==='copyEquipmentTokens'){if(!t||!isOn(s,t))continue;const snapshot=copyValues(t),tokens=s.players[p].field.filter(c=>c.token&&subtype(c,'Equipment'));for(const card of tokens)becomeCopyOf(s,card,snapshot,true);check(s);continue;}
    if(e.t==='becomeCopyAll'){if(!t||!isOn(s,t))continue;for(const c of s.players[p].field.slice())if(c!==t&&!isLand(c))becomeCopyOf(s,c,t);check(s);continue;}
    if(e.t==='fleetingReflection'){const [a,b]=[].concat(allTargets||[]).map(id=>onField(s,id));if(!a)continue;(a.tempKw||=[]).push('hexproof');untapPermanent(s,a);
     if(b&&b!==a)becomeCopyOf(s,a,b,true);check(s);continue;}
@@ -22492,7 +22495,7 @@ s.thatPlayer=dp;if(s.result)break;
   }
   const helper=a.tapHelper?tapHelpers(x,c).find(f=>f.id===sacId):null;
   if(a.tapHelper&&!helper)throw Error('Choose an untapped creature to help pay for that ability.');
-  const ab={id:'ab-'+(s.abilitySerial=(s.abilitySerial||0)+1),name:c.name+' · ability',type_line:'Ability',oracle_text:a.text.replace(/CARDNAME/g,c.name),image_uris:c.image_uris,source:c.id,sourceOccurrence:fieldOccurrence(c.id,c.entrySerial),sourceType:sourceTypes(c),colors:colorsOf(c),owner:p,abilityProfile:{kind:'spell',instant:true,target:a.target,effects:a.effects.map(e=>e.t==='chargeDamage'?{t:'damage',n:c.counters?.charge||0}:e.t==='copyPermanent'&&e.self?{...e,copy:copyValues(c),entry:c.entrySerial}:e.t==='shuffleSelfDraw'?{...e,owner:c.owner??p}:e.t==='scavengeCounters'?{t:'counters',n:Math.max(0,support(c).cda?countOf(s,x,support(c).cda,c):base(c.power))}:['reviveToken','encore'].includes(e.t)?{...e,copy:copyValues(c)}:e.sameMV?{...e,exactMV:Number(c.cmc??manaValueOfCost(costOf(c)))}:(e.t==='attachedEffect'||e.t==='phaseOut'&&e.attached)?{...e,entry:c.entrySerial,last:attachment(s,c)}:['classLevel','levelUp','unearth','returnTransformed','outlastCounter','sacThenScry','moveSourceCounters'].includes(e.t)?{...e,entry:c.entrySerial}:e)}};
+  const ab={id:'ab-'+(s.abilitySerial=(s.abilitySerial||0)+1),name:c.name+' · ability',type_line:'Ability',oracle_text:a.text.replace(/CARDNAME/g,c.name),image_uris:c.image_uris,source:c.id,sourceOccurrence:fieldOccurrence(c.id,c.entrySerial),sourceType:sourceTypes(c),colors:colorsOf(c),owner:p,abilityProfile:{kind:'spell',instant:true,noSpellCopy:!!a.noCopy,target:a.target,effects:a.effects.map(e=>e.t==='chargeDamage'?{t:'damage',n:c.counters?.charge||0}:e.t==='copyPermanent'&&e.self?{...e,copy:copyValues(c),entry:c.entrySerial}:e.t==='shuffleSelfDraw'?{...e,owner:c.owner??p}:e.t==='scavengeCounters'?{t:'counters',n:Math.max(0,support(c).cda?countOf(s,x,support(c).cda,c):base(c.power))}:['reviveToken','encore'].includes(e.t)?{...e,copy:copyValues(c)}:e.sameMV?{...e,exactMV:Number(c.cmc??manaValueOfCost(costOf(c)))}:(e.t==='attachedEffect'||e.t==='phaseOut'&&e.attached)?{...e,entry:c.entrySerial,last:attachment(s,c)}:['classLevel','levelUp','unearth','returnTransformed','outlastCounter','sacThenScry','moveSourceCounters'].includes(e.t)?{...e,entry:c.entrySerial}:e)}};
   if(Array.isArray(a.target)){
    const choices=targets(s,p,ab);
    if(target==null||s.mode==='bot'&&p===1&&!Array.isArray(target)){
@@ -23271,11 +23274,13 @@ s.thatPlayer=dp;if(s.result)break;
     const awaken=vehicleCounter&&!isCreature(source)&&a.effects.some(e=>e.counters?.[vehicleCounter.key]>0);
     const exhaust=a.exhaust&&(!a.x||t==='sitaVarma')&&!isManaAbility(a);
     const revealTarget=t==='revealOptionalFaceUp'&&p.field.find(c=>c.faceDown&&/\bCreature\b/.test(c.hiddenFace?.card_faces?.[0]?.type_line||c.hiddenFace?.type_line||'')&&!has(c,'cant-turn-up'));
+    const gearScore=c=>{const b=support(c).bonus;return Number(c.cmc||0)+(b?.p||0)+(b?.q||0)+(b?.kw?.length||0);};
+    const equipmentTarget=t==='copyEquipmentTokens'&&p.field.filter(c=>subtype(c,'Equipment')).sort((a,b)=>gearScore(b)-gearScore(a)).find(c=>p.field.some(token=>token.token&&subtype(token,'Equipment')&&gearScore(token)<gearScore(c)));
     const roomTarget=t==='toggleRoomDoor'&&p.field.find(c=>support(c).room&&(c.roomDoors||0)!==3&&!has(c,'shroud'));
-    if(!(a.ghiredCopy||t==='yennaCopy'||revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
+    if(!(a.ghiredCopy||t==='yennaCopy'||equipmentTarget||revealTarget||roomTarget||a.powerUp||a.boast||a.outlast||a.craft||bend||a.zone==='graveyard'||t==='classLevel'||up||gravePermission||loot||animate||awaken||exhaust)||!canActivate(s,1,source,i))continue;
     const view={source:source.id,abilityProfile:{kind:'spell',...a}};
     const legal=a.target?targets(s,1,view):[];
-    const target=revealTarget&&legal.includes(revealTarget.id)?revealTarget.id:roomTarget&&legal.includes(roomTarget.id)?roomTarget.id:a.target?pickTarget(s,1,view,legal):null;
+    const target=equipmentTarget&&legal.includes(equipmentTarget.id)?equipmentTarget.id:revealTarget&&legal.includes(revealTarget.id)?revealTarget.id:roomTarget&&legal.includes(roomTarget.id)?roomTarget.id:a.target?pickTarget(s,1,view,legal):null;
     if(a.target&&!target)continue;
     activate(s,1,source.id,i,target,null,loot?p.hand.find(isLand).id:null);return true;
    }
