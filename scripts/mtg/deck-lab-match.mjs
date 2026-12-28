@@ -23,6 +23,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   line=b29AbilityNorm(line);// (bot 29)
   line=b34AbilityNorm(line);// (bot 34)
   const text=line;
+  if(/^\{X\}: CARDNAME becomes a copy of target creature card in your graveyard with mana value X, except it has flying and this ability\.(?: Activate only as a sorcery\.)?$/.test(line))return {cost:'{X}',x:true,exactGraveX:true,sorcery:true,target:'gy-own-creature',effects:[{t:'looterCopy'}],text};
   if(/^\{X\}\{X\}, \{T\}: Copy target activated or triggered ability you control X times\. You may choose new targets for the copies\. This ability can['’]t be copied and X can['’]t be 0\.$/.test(line))return {cost:'{X}{X}',tap:true,x:true,minX:1,noCopy:true,target:'copy-stack-ability:own',effects:[{t:'copyTargetSpell',ability:true,n:XMARK}],text};
   if(line==="{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap CARDNAME, then scry 2.")return {cost:'{2}',tap:true,sorcery:true,target:'own-unique-enchantment',effects:[{t:'yennaCopy'}],text};
   if(/\. Activate only during (?:your turn|an opponent['’]s turn|combat) and only once each turn\.$/.test(line)){
@@ -13745,6 +13746,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(kind==='gy-own-spirit')return s.players[p].graveyard.filter(c=>subtype(c,'Spirit')).map(c=>c.id);
   if(kind==='gy-own-b24foundry')return b24FoundryTargets(s,p,c);// (bot 24) Fabrication Foundry
   if(kind==='gy-own-b30masq')return b30MasqTargets(s,p,c);// (bot 30) Illicit Masquerade
+  if(kind.startsWith('gy-')&&kind.includes(':mv=')){const [base,mv]=kind.split(':mv=');return targetsOfKind(s,p,c,base).filter(id=>{const card=inGy(s,id)?.c;return card&&evidenceManaValue(card)===Number(mv);});}
   if(kind.startsWith('gy-')&&kind.includes(':mv<=')){
    const [base,mv]=kind.split(':mv<='),limit=mv==='pow'?pw(targetingSource):mv==='gain'?(s.players[p].lifeGained?.turn===s.turn?s.players[p].lifeGained.n:0)/* (bot 7) Moseo */:targetBound(s,p,c,Number(mv));
    return targetsOfKind(s,p,c,base).filter(id=>evidenceManaValue(inGy(s,id).c)<=limit);
@@ -17376,6 +17378,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.bargained&&!isLand(c)){revealCast(s,p,source,{kind:'beseech',card:c.id,cap:4},rest,allTargets);return;}
     apply(s,p,source,rest,allTargets);return;}
    // Spells lane batch 10 (2026-12-24).
+   if(e.t==='looterCopy'){const me=onField(s,source.id),card=inGy(s,target)?.c,ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(me&&card&&fieldOccurrence(me.id,me.entrySerial)===ref){becomeCopyOf(s,me,card);me.oracle_text=(me.oracle_text||'')+'\nFlying\n{X}: This creature becomes a copy of target creature card in your graveyard with mana value X, except it has flying and this ability. Activate only as a sorcery.';check(s);}continue;}
    if(e.t==='shuriCopy'){const [recipient,original]=[].concat(allTargets||[]).map(id=>onField(s,id));if(recipient&&original){becomeCopyOf(s,recipient,original,true);recipient.type_line=recipient.type_line.replace(/\bLegendary /,'');check(s);}continue;}
    if(e.t==='copyEquipmentTokens'){if(!t||!isOn(s,t))continue;const snapshot=copyValues(t),tokens=s.players[p].field.filter(c=>c.token&&subtype(c,'Equipment'));for(const card of tokens)becomeCopyOf(s,card,snapshot,true);check(s);continue;}
    if(e.t==='becomeCopyAll'){if(!t||!isOn(s,t))continue;for(const c of s.players[p].field.slice())if(c!==t&&!isLand(c))becomeCopyOf(s,c,t);check(s);continue;}
@@ -22502,6 +22505,7 @@ s.thatPlayer=dp;if(s.result)break;
    a={...a,effects:xify(a.effects,paidX),...(a.loyaltyX?{loyalty:-paidX}:{}),...(a.life===XMARK?{life:paidX}:{}),
     ...(a.removeCounters?.variable?{removeCounters:{...a.removeCounters,n:paidX}}:{}),...(a.selectionCost?.variable?{selectionCost:{...a.selectionCost,n:paidX}}:{})/* (bot 5) */};
   }
+  if(a.exactGraveX)a={...a,target:'gy-own-creature:mv='+paidX};
   const helper=a.tapHelper?tapHelpers(x,c).find(f=>f.id===sacId):null;
   if(a.tapHelper&&!helper)throw Error('Choose an untapped creature to help pay for that ability.');
   const ab={id:'ab-'+(s.abilitySerial=(s.abilitySerial||0)+1),name:c.name+' · ability',type_line:'Ability',oracle_text:a.text.replace(/CARDNAME/g,c.name),image_uris:c.image_uris,source:c.id,sourceOccurrence:fieldOccurrence(c.id,c.entrySerial),sourceType:sourceTypes(c),colors:colorsOf(c),owner:p,abilityProfile:{kind:'spell',instant:true,noSpellCopy:!!a.noCopy,target:a.target,effects:a.effects.map(e=>e.t==='chargeDamage'?{t:'damage',n:c.counters?.charge||0}:e.t==='copyPermanent'&&e.self?{...e,copy:copyValues(c),entry:c.entrySerial}:e.t==='shuffleSelfDraw'?{...e,owner:c.owner??p}:e.t==='scavengeCounters'?{t:'counters',n:Math.max(0,support(c).cda?countOf(s,x,support(c).cda,c):base(c.power))}:['reviveToken','encore'].includes(e.t)?{...e,copy:copyValues(c)}:e.sameMV?{...e,exactMV:Number(c.cmc??manaValueOfCost(costOf(c)))}:(e.t==='attachedEffect'||e.t==='phaseOut'&&e.attached)?{...e,entry:c.entrySerial,last:attachment(s,c)}:['classLevel','levelUp','unearth','returnTransformed','outlastCounter','sacThenScry','moveSourceCounters'].includes(e.t)?{...e,entry:c.entrySerial}:e)}};
@@ -23275,6 +23279,7 @@ s.thatPlayer=dp;if(s.result)break;
       cast(s,1,c.id,targetsForCast,null,o);}return true;}}
    for(const source of [...p.field,...p.graveyard])for(const [i,a] of (support(source).abilities||[]).entries()){
     const t=a.effects[0]?.t,up=t==='levelUp'&&(source.counters?.level||0)<support(source).leveler.bands.at(-1).min;
+    if(t==='looterCopy'){if(!canActivate(s,1,source,i))continue;const candidates=p.graveyard.filter(c=>isCreature(c)&&support(c).kind!=='manual'&&pw(c)+tg(c)>pw(source)+tg(source)&&payment(p,activationCost(s,1,source,a,evidenceManaValue(c)))).sort((a,b)=>pw(b)+tg(b)-pw(a)-tg(a));if(candidates.length){const card=candidates[0];activate(s,1,source.id,i,card.id,null,null,evidenceManaValue(card));return true;}continue;}
     const gravePermission=t==='graveCastTurn'&&p.graveyard.some(c=>isCreature(c)&&support(c).kind!=='manual'&&payment(p,costFor(s,1,c,null)));
     const loot=a.discardCost&&t==='draw'&&s.phase==='main2'&&p.hand.filter(isLand).length>=2;
     const bend=a.waterbend&&s.phase==='main2'&&!a.target&&['draw','counters','topSelection','transform'].includes(t);
