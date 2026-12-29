@@ -455,7 +455,7 @@ console.log('whatnot sync checks passed');
   assert.equal(breakEvenStart({}), 0, 'no cost known: the rule stands');
   assert.equal(Math.max(auctionStartPrice({ amount: 1 }), breakEvenStart({ costBasis: 10 })), 12);
   const src = (await import('node:fs')).readFileSync(new URL('../scripts/whatnot-sync.mjs', import.meta.url), 'utf8');
-  assert.match(src, /if \(start != null\) start = Math\.max\(start, breakEvenStart\(row\.data, deps\.whatnotFee\)\);/);
+  assert.match(src, /if \(start != null && !\(rule === auction && auction\?\.exact === true\)\) start = Math\.max\(start, breakEvenStart\(row\.data, deps\.whatnotFee\)\);/, 'never a losing start, unless a bid was typed for the batch (AUCTION AT $X)');
   console.log('whatnot-sync: break-even floor on auction starts passed');
 }
 
