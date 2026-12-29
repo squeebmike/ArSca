@@ -6,7 +6,7 @@ import {bigLeague2019Sections} from './topps/big-league-2019-sections.mjs';
 import {bigLeague2020Sections} from './topps/big-league-2020-sections.mjs';
 import {historicalBaseballSections} from './topps/historical-baseball.mjs';
 import {draftFinest2024Sections} from './topps/draft-finest-2024.mjs';
-import {archiveNonbaseSections} from './topps/archive-nonbase-sections.mjs';
+import {archiveNonbaseSetIds,archiveNonbaseSource} from './topps/archive-nonbase-sections.mjs';
 import {bowmanProspectSections} from './topps/bowman-prospect-sections.mjs';
 import {cardParallelProgram,selectedParallelCard,cardParallelOptionsHtml,parallelFamilyStyle,printRunLabel,cardNumberingLabel,matchesParallelPrinting,parallelPreviewTile,inlineParallelStock} from './sports-parallels.mjs';
 import {holidayBaseballSections} from './topps/holiday-baseball-sections.mjs';
@@ -40,15 +40,61 @@ function correctPublishedGroup(setId,group){
  });
  return changed?{...group,cards}:group;
 }
-const sectionsBySet=new Map();
-for(const source of [...baseballSections,...holidayBaseballSections,...footballSections,...archiveNonbaseSections,...bowmanProspectSections,...draftFinest2024Sections,...historicalBaseballSections,...bigLeague2020Sections,...bigLeague2019Sections,...bigLeague2021Sections,...bigLeague2023Sections,...bigLeague2024Sections,...fiveStar2026Sections]){
- const groups=sectionsBySet.get(source.setId)||[];
- for(const group of source.sections)if(!groups.some(g=>g.id===group.id))groups.push(correctPublishedGroup(source.setId,group));
- sectionsBySet.set(source.setId,groups);
-}
+// Sets are assembled on first use. 2026-12-29: building every checklist when
+// the Worker loaded used most of the isolate's 128 MB, so Live Studio and the
+// dashboard (same isolate, never showing checklists) kept running out of
+// memory. The older Topps archive sets stay JSON text until a page needs one;
+// at most ARCHIVE_SETS_KEPT of them stay unpacked.
+const eagerSources=[...baseballSections,...holidayBaseballSections,...footballSections,...bowmanProspectSections,...draftFinest2024Sections,...historicalBaseballSections,...bigLeague2020Sections,...bigLeague2019Sections,...bigLeague2021Sections,...bigLeague2023Sections,...bigLeague2024Sections,...fiveStar2026Sections];
+const sourcesBySet=new Map();
+for(const source of eagerSources){if(!sourcesBySet.has(source.setId))sourcesBySet.set(source.setId,[]);sourcesBySet.get(source.setId).push(source);}
+// Group order matches the original list: archive sections come right after
+// baseball, holiday and football sections (first copy of a group id wins).
+const beforeArchive=new Set([...baseballSections,...holidayBaseballSections,...footballSections]);
+const archiveIds=new Set(archiveNonbaseSetIds),ARCHIVE_SETS_KEPT=6;
+const sectionsBySet=new Map(),archiveBuilt=[];
 // Older imports split prospect blocks by PDF column or used alternate headings.
 // Reconcile only fully duplicated paper/Chrome prospect groups; keep the first
 // established routes and redirect aliases. Different printings remain separate.
+const prospectFamily=g=>/^(?:(?:bowman-)?chrome|paper)-prospects(?:-i{1,2})?$/.test(g.id)?(g.id.startsWith('paper-')?'paper':'chrome'):null;
+const prospectIdentity=c=>String(c.cardNumber)+'|'+(c.subjects?.length?c.subjects.map(s=>s.name):[c.player]).map(n=>String(n).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')).sort().join('|');
+const prospectCorrections={};
+function buildSet(setId){
+ const eager=sourcesBySet.get(setId)||[],archive=archiveIds.has(setId)?archiveNonbaseSource(setId):null;
+ const ordered=[...eager.filter(s=>beforeArchive.has(s)),...(archive?[archive]:[]),...eager.filter(s=>!beforeArchive.has(s))];
+ const groups=[];
+ for(const source of ordered)for(const group of source.sections)if(!groups.some(g=>g.id===group.id))groups.push(correctPublishedGroup(setId,group));
+ const seen=new Map(),kept=[],root='/baseball/checklists/'+setId;
+ for(const group of groups){
+  const family=prospectFamily(group);
+  const matches=family?group.cards.map(c=>seen.get(family+'|'+prospectIdentity(c))):[];
+  if(matches.length&&matches.every(Boolean)&&new Set(matches.map(m=>m.group.id)).size===1){
+   prospectCorrections[root+'/sections/'+group.id]=root+'/sections/'+matches[0].group.id;
+   group.cards.forEach((c,i)=>{if(c.id!==matches[i].card.id)prospectCorrections[root+'/cards/'+c.id]=root+'/cards/'+matches[i].card.id;});
+  }else{
+   kept.push(group);
+   if(family)for(const card of group.cards)seen.set(family+'|'+prospectIdentity(card),{group,card});
+  }
+ }
+ return kept;
+}
+function setSections(setId){
+ if(sectionsBySet.has(setId))return sectionsBySet.get(setId);
+ if(!sourcesBySet.has(setId)&&!archiveIds.has(setId))return null;
+ const groups=buildSet(setId);sectionsBySet.set(setId,groups);
+ if(archiveIds.has(setId)){archiveBuilt.push(setId);while(archiveBuilt.length>ARCHIVE_SETS_KEPT)sectionsBySet.delete(archiveBuilt.shift());}
+ return groups;
+}
+// Old prospect URLs redirect to the kept copy. Building the set from the URL
+// fills its corrections in.
+export function prospectUrlCorrection(pathname){
+ const setId=String(pathname).match(/^\/baseball\/checklists\/([^/]+)\//)?.[1];
+ if(setId)setSections(setId);
+ return Object.hasOwn(prospectCorrections,pathname)?prospectCorrections[pathname]:null;
+}
+// Every correction (builds every set; tests and audits only).
+export function allProspectUrlCorrections(){for(const id of new Set([...sourcesBySet.keys(),...archiveIds]))setSections(id);return {...prospectCorrections};}
+export const sectionsForSet=set=>setSections(set.id)||(Array.isArray(set.sections)?set.sections:[]);
 // Shoppers' card controls may refresh prices; a visitor sending more than 20
 // lookups a minute (a scraper running scripts) gets saved prices only.
 // Counted per isolate, so it is approximate and costs no storage writes.
@@ -60,25 +106,6 @@ export function overRefreshLimit(request,now=Date.now()){
  return ++hit.n>20;
 }
 
-export const prospectUrlCorrections={};
-const prospectFamily=g=>/^(?:(?:bowman-)?chrome|paper)-prospects(?:-i{1,2})?$/.test(g.id)?(g.id.startsWith('paper-')?'paper':'chrome'):null;
-const prospectIdentity=c=>String(c.cardNumber)+'|'+(c.subjects?.length?c.subjects.map(s=>s.name):[c.player]).map(n=>String(n).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')).sort().join('|');
-for(const [setId,groups] of sectionsBySet){
- const seen=new Map(),kept=[],root='/baseball/checklists/'+setId;
- for(const group of groups){
-  const family=prospectFamily(group);
-  const matches=family?group.cards.map(c=>seen.get(family+'|'+prospectIdentity(c))):[];
-  if(matches.length&&matches.every(Boolean)&&new Set(matches.map(m=>m.group.id)).size===1){
-   prospectUrlCorrections[root+'/sections/'+group.id]=root+'/sections/'+matches[0].group.id;
-   group.cards.forEach((c,i)=>{if(c.id!==matches[i].card.id)prospectUrlCorrections[root+'/cards/'+c.id]=root+'/cards/'+matches[i].card.id;});
-  }else{
-   kept.push(group);
-   if(family)for(const card of group.cards)seen.set(family+'|'+prospectIdentity(card),{group,card});
-  }
- }
- sectionsBySet.set(setId,kept);
-}
-export const sectionsForSet=set=>sectionsBySet.get(set.id)||(Array.isArray(set.sections)?set.sections:[]);
 export function checklistCardNavigation(set,cards,card,esc){
  const index=cards.findIndex(c=>c.id===card.id);if(index<0)return '';
  const links=[['Previous',cards[index-1]],['Next',cards[index+1]]].filter(([,c])=>c);
@@ -113,7 +140,7 @@ export function baseballShoppingHtml(items,card,set,env,deps,group,listings=[]){
  return '<div class="mp-card-shopping">'+own+(external?'<div data-sports-result aria-live="polite">'+sportsListingHtml(listing,esc)+'</div>'+(!listing?'<button type="button" data-sports-lookup="'+esc(cardPath(set,card)+'?market=1'+(card.parallelRule?'&parallel='+card.parallelRule.id:''))+'" style="min-height:44px;padding:10px;margin:10px 0;border:0;border-radius:8px;background:var(--wo-button,#8bd450);color:var(--wo-on-button,#111);font:700 15px system-ui;cursor:pointer">Find an eBay listing</button>':'')+'<p><a href="'+esc(external)+'" target="_blank" rel="noopener sponsored">Search eBay for this card</a></p>':'')+'</div>';
 }
 export async function handleBaseballSections(request,env,url,deps,sets,html,missing){
- if(prospectUrlCorrections[url.pathname])return new Response(null,{status:301,headers:{Location:prospectUrlCorrections[url.pathname]+url.search,'Cache-Control':'public,max-age=86400'}});
+ const prospectTarget=prospectUrlCorrection(url.pathname);if(prospectTarget)return new Response(null,{status:301,headers:{Location:prospectTarget+url.search,'Cache-Control':'public,max-age=86400'}});
  if(checklistUrlCorrections[url.pathname])return new Response(null,{status:301,headers:{Location:checklistUrlCorrections[url.pathname],'Cache-Control':'public,max-age=86400'}});
  const set=sets.find(s=>url.pathname.startsWith(setPath(s)+'/'));if(!set)return null;
  const groups=sectionsForSet(set),group=[...groups,...sportsSectionCollections(groups,set)].find(g=>url.pathname===sectionPath(set,g));
