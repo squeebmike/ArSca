@@ -50,7 +50,7 @@ console.log('Mobile section navigation, 1,975 numbered football references, exac
  const fs=await import('node:fs'),vm=await import('node:vm');
  const worker=fs.readFileSync(new URL('../cloudflare-worker-full.js',import.meta.url),'utf8').replaceAll('\r\n','\n');
  const fn=name=>{const start=worker.indexOf('function '+name+'(');return worker.slice(start,worker.indexOf('\n}',start)+2);};
- const context={compMoneyValue:v=>Number(v)||0,Date,URLSearchParams,getEbayAppAccessToken:async()=> 'test-token',readApiJson:async r=>({data:await r.json()})};
+ const context={compMoneyValue:v=>Number(v)||0,Date,URLSearchParams,getEbayAppAccessToken:async()=> 'test-token',readApiJson:async r=>({data:await r.json()}),spendPublicEbayBudget:async()=>({ok:true})};
  let requestUrl;
  context.fetch=async url=>{requestUrl=new URL(url);return {ok:true,json:async()=>({itemSummaries:[]})};};
  vm.runInNewContext(fn('normalizeBrowseListing')+'\nasync '+fn('fetchEbayActiveListings')+'\nthis.normalize=normalizeBrowseListing;this.search=fetchEbayActiveListings;',context);

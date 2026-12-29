@@ -49,6 +49,17 @@ for(const source of [...baseballSections,...holidayBaseballSections,...footballS
 // Older imports split prospect blocks by PDF column or used alternate headings.
 // Reconcile only fully duplicated paper/Chrome prospect groups; keep the first
 // established routes and redirect aliases. Different printings remain separate.
+// Shoppers' card controls may refresh prices; a visitor sending more than 20
+// lookups a minute (a scraper running scripts) gets saved prices only.
+// Counted per isolate, so it is approximate and costs no storage writes.
+const refreshHits=new Map();
+export function overRefreshLimit(request,now=Date.now()){
+ const ip=request.headers.get('CF-Connecting-IP')||'';if(!ip)return false;
+ const hit=refreshHits.get(ip);
+ if(!hit||now-hit.start>60000){if(refreshHits.size>5000)refreshHits.clear();refreshHits.set(ip,{start:now,n:1});return false;}
+ return ++hit.n>20;
+}
+
 export const prospectUrlCorrections={};
 const prospectFamily=g=>/^(?:(?:bowman-)?chrome|paper)-prospects(?:-i{1,2})?$/.test(g.id)?(g.id.startsWith('paper-')?'paper':'chrome'):null;
 const prospectIdentity=c=>String(c.cardNumber)+'|'+(c.subjects?.length?c.subjects.map(s=>s.name):[c.player]).map(n=>String(n).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')).sort().join('|');
@@ -117,7 +128,7 @@ export async function handleBaseballSections(request,env,url,deps,sets,html,miss
  if(parallelId&&!chosenCard)return missing();
  // Crawlers read the saved PriceCharting price; they never queue a refresh
  // (2026-11-01: website refreshes used up PriceCharting's limit).
- if((url.searchParams.has('reference')||url.searchParams.has('market'))&&/bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|scrap/i.test(request.headers.get('User-Agent')||''))deps={...deps,priceRefresh:false};
+ if((url.searchParams.has('reference')||url.searchParams.has('market'))&&(/bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|scrap/i.test(request.headers.get('User-Agent')||'')||request.cf?.verifiedBotCategory||overRefreshLimit(request)))deps={...deps,priceRefresh:false};
  if(url.searchParams.has('reference')){
   if(request.method!=='GET')return new Response(null,{status:405,headers:{Allow:'GET'}});
   const imageStatus=url.searchParams.get('image-status')==='1'&&url.searchParams.get('reference')==='3'&&url.searchParams.get('price-refresh')==='0';

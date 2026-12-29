@@ -11,7 +11,8 @@ const section = fs.readFileSync('scripts/baseball-section-pages.mjs', 'utf8');
 assert.ok(section.includes("let listing=section.find(l=>sportsListingMatches(l,card,set,cardGroup))||null;"), 'one section search serves every card');
 assert.ok(section.includes("if(!listing&&!auto)listing=(await sportsListings(env,deps.ctx,set,cardGroup,deps,{card,wait:true}))"), 'a card search only when someone opens or taps the card');
 const worker = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
-assert.ok(worker.includes('freshMs=24*3600000,retainMs=30*3600000'));
+assert.ok(fs.readFileSync('scripts/sports-card-marketplace.mjs','utf8').includes('const FRESH=24*60*60*1000;'), 'a search is saved for a day');
+assert.ok(worker.includes('const budget = await spendPublicEbayBudget(env);'), 'shopper searches share a daily website budget');
 
 const page = fs.readFileSync('dashboard.html', 'utf8'), app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
 assert.doesNotMatch(page, /swarnerauto1@yahoo\.com/, 'no email filled in for everyone');
