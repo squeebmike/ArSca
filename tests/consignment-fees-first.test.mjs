@@ -34,7 +34,7 @@ assert.ok(ui.includes('marketplace_fee:consignMoney(c.marketplaceFee),'));
 assert.ok(ui.includes('marketplaceFee:Number(c.marketplace_fee||0),'));
 assert.ok(ui.includes("c.marketplaceFee=Number(r.marketplace_fee||0);"));
 // Paying through Stripe sends the same amount the screen shows.
-assert.ok(worker.includes('const net=Math.max(0,Number(item.sale_price)-Number(item.marketplace_fee||0));\n    const cents=Math.round(net*100)-Math.round(net*Number(item.store_split_percent??25));'));
+assert.ok(worker.includes('const net=Math.max(0,Number(item.sale_price)-Number(item.marketplace_fee||0));\n    const first=Math.min(net,Math.max(0,Number(item.owner_first||0))),rest=net-first;\n    const cents=Math.round(first*100)+Math.round(rest*100)-Math.round(rest*Number(item.store_split_percent??25));'));
 {
   // Same cents as the screen and the alert: $445.50 at 33% -> $298.48 to the owner.
   const net = 445.5, cents = Math.round(net * 100) - Math.round(net * 33);

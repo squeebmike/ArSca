@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Consignor · The Mana Pocket</title>
+<!-- CONSIGNOR PORTAL (scripts/consignor-portal.mjs). A consignor's only screen:
+     Add Comics and their own books. Nothing of the store's is loaded here, and
+     the Worker answers this login for their own books and comic lookups only. -->
+<style>
+:root{--bg:#07080a;--surf:#0d0f14;--surf2:#141720;--text:#e4e4e8;--dim:rgba(228,228,232,.55);--border:rgba(255,255,255,.1);--g:#00ffb3;--gd:rgba(0,255,179,.07);--gold:#ffd166;--purple:#c77dff;--red:#ff4d6d;--font-mono:ui-monospace,Menlo,Consolas,monospace;--btn-height:44px;--brand-button-radius:7px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:calc(12px + env(safe-area-inset-top)) 12px 40px}
+h1{font-size:18px;margin:0 0 2px;letter-spacing:.5px}
+.sub{color:var(--dim);font-size:12px}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:14px;margin:12px auto;max-width:1100px}
+.hbtn{background:var(--gd);border:1px solid rgba(0,255,179,.25);color:var(--g);padding:9px 14px;min-height:44px;font:600 11px/1 var(--font-mono);letter-spacing:1px;cursor:pointer;border-radius:7px}
+.hbtn.primary{background:var(--g);color:#000}
+.hbtn:disabled{opacity:.5}
+.tsi{background:var(--surf2);border:1px solid var(--border);color:var(--text);padding:10px 12px;min-height:44px;font:14px var(--font-mono);border-radius:7px;width:200px;outline:none}
+.tsi:focus{border-color:rgba(0,255,179,.4)}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:500;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 10px 12px}
+.modal-bg.on{display:flex}
+.modal{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:16px;width:100%}
+.err{color:var(--red);font-size:13px;min-height:18px}
+.book{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--border);padding:10px 0}
+.book img,.book .noimg{width:56px;height:84px;object-fit:cover;border-radius:4px;background:var(--surf2);flex:none}
+.book .main{flex:1;min-width:0}
+.book .name{font-weight:600}
+.book .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.book .row .tsi{width:96px}
+.pill{font:11px var(--font-mono);padding:2px 7px;border-radius:20px;border:1px solid var(--border);color:var(--dim)}
+.pill.sold{color:var(--gold);border-color:rgba(255,209,102,.4)}
+.totals{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.totals div{background:var(--surf2);border-radius:8px;padding:8px 12px;font:12px var(--font-mono)}
+.totals b{display:block;font-size:16px;color:var(--g)}
+a{color:var(--purple)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--surf2);border:1px solid var(--g);color:var(--text);padding:10px 16px;border-radius:8px;display:none;z-index:900;max-width:90vw}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div class="card" id="signin" hidden>
+  <h1>THE MANA POCKET · CONSIGNOR</h1>
+  <div class="sub">Sign in with the email the store has on file.</div>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;max-width:340px">
+    <input class="tsi" style="width:100%" id="si-email" type="email" autocomplete="email" placeholder="Email">
+    <input class="tsi" style="width:100%" id="si-pass" type="password" autocomplete="current-password" placeholder="Password">
+    <button class="hbtn primary" onclick="signIn()">SIGN IN</button>
+    <button class="hbtn" onclick="emailLink()">EMAIL ME A SIGN-IN LINK</button>
+    <div class="err" id="si-err"></div>
+  </div>
+</div>
+
+<div id="portal" hidden>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <div><h1 id="me-name">Consignor</h1><div class="sub" id="me-deal"></div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="hbtn primary" onclick="comicAdd.open('add')">📚 ADD COMICS</button>
+        <button class="hbtn" onclick="signOut()">SIGN OUT</button>
+      </div>
+    </div>
+    <div class="totals" id="totals"></div>
+  </div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+      <b>MY BOOKS</b>
+      <input class="tsi" id="q" placeholder="Search my books" oninput="paintBooks()">
+    </div>
+    <div class="sub" style="margin-top:6px">Price = the PriceCharting guide, never under your floor. Every book goes on the store website.</div>
+    <div id="books"></div>
+  </div>
+  <div class="card" id="sales-card" hidden>
+    <b>SOLD</b>
+    <div id="sales"></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const WORKER='https://still-resonance-4f87.swarnerauto.workers.dev';
+const SUPABASE_URL='https://vroknjrxubsqyexngwus.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_wbpX2nL8l-4NbXtZNG_bjA_nabSYaJ5';
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'mana-consignor-auth'}});
+let me=null, books=[], sales=[];
+// comic-add.js reads the in-stock books as `all` and saves through these.
+var all=[];
+function escHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function money(n){return '$'+(Number(n)||0).toFixed(2);}
+function toast_dash(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3500);}
+function inventoryImageUrl(i){return i?.imageUrl||i?.thumbnail||i?.coverImageUrl||'';}
+function inventoryListPrice(i){return Number(i?.price||0);}
+function inventoryAvailableQuantity(i){return Number(i?.qty||0);}
+async function token(){const {data}=await sb.auth.getSession();return data?.session?.access_token||'';}
+async function storeWorkerFetch(path,options={}){
+  const t=await token(); if(!t) throw new Error('Sign in first');
+  const headers=new Headers(options.headers||{}); headers.set('Authorization','Bearer '+t); if(me?.storeId) headers.set('X-Store-Id',me.storeId);
+  return fetch(/^https?:\/\//i.test(path)?path:WORKER+path,{...options,headers});
+}
+async function api(path,body){
+  const r=await storeWorkerFetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||d.ok===false){const e=new Error(d.error||('Error '+r.status));e.status=r.status;throw e;}
+  return d;
+}
+async function createInventoryRecord(item){ return (await api('/consignor/items',{item})).item; }
+async function saveInventoryEdit(item,patch){ return (await api('/consignor/items/'+encodeURIComponent(item.id),{patch})).item; }
+async function loadInventory(){
+  const d=await api('/consignor/items');
+  books=d.items||[]; sales=d.sales||[];
+  all=books.filter(b=>b.status==='in_stock');
+  paintBooks(); paintSales();
+}
+function paintBooks(){
+  const q=String(document.getElementById('q').value||'').toLowerCase().trim();
+  const list=books.filter(b=>!q||String(b.name||'').toLowerCase().includes(q));
+  document.getElementById('books').innerHTML=list.length?list.map(b=>{
+    const sold=b.status!=='in_stock', img=inventoryImageUrl(b);
+    const pc=b.providerUrl?`<a href="${escHtml(b.providerUrl)}" target="_blank" rel="noopener">PriceCharting ↗</a>`:'<span class="pill">not linked to PriceCharting</span>';
+    return `<div class="book">${img?`<img src="${escHtml(img)}" alt="" loading="lazy">`:'<div class="noimg"></div>'}
+      <div class="main"><div class="name">${escHtml(b.name||'Comic')}</div>
+        <div class="row"><span class="pill${sold?' sold':''}">${escHtml(sold?String(b.status).replace(/_/g,' ').toUpperCase():'FOR SALE')}</span>
+          <span class="pill">${escHtml(b.condition||'NM')}</span><span class="pill">guide ${money(b.market)}</span><b>${money(b.price)}</b> ${pc}</div>
+        ${sold?'':`<div class="row">
+          <label class="sub">Qty <input class="tsi" type="number" min="0" step="1" id="qty-${escHtml(b.id)}" value="${Number(b.qty||0)}"></label>
+          <label class="sub">Floor $ <input class="tsi" type="number" min="0" step="0.01" id="floor-${escHtml(b.id)}" value="${Number(b.minPrice||0)||''}" placeholder="none"></label>
+          <button class="hbtn" onclick="saveBook('${escHtml(b.id)}')">SAVE</button></div>`}
+      </div></div>`;}).join(''):'<div class="sub" style="padding:14px 0">No books yet. Tap 📚 ADD COMICS.</div>';
+  const forSale=books.filter(b=>b.status==='in_stock');
+  const owed=sales.filter(s=>!s.paidOut).reduce((a,s)=>a+s.ownerPayout,0), paid=sales.filter(s=>s.paidOut).reduce((a,s)=>a+s.ownerPayout,0);
+  document.getElementById('totals').innerHTML=`<div><b>${forSale.reduce((a,b)=>a+(Number(b.qty)||0),0)}</b>books for sale</div><div><b>${sales.length}</b>sold</div><div><b>${money(owed)}</b>owed to you</div><div><b>${money(paid)}</b>paid to you</div>`;
+}
+function paintSales(){
+  document.getElementById('sales-card').hidden=!sales.length;
+  document.getElementById('sales').innerHTML=sales.map(s=>`<div class="book"><div class="main"><div class="name">${escHtml(s.item||'Comic')}</div>
+    <div class="row"><span class="pill sold">${escHtml(String(s.soldAt||'').slice(0,10))}</span><span class="pill">sold ${money(s.salePrice)}</span>${s.fee?`<span class="pill">fees ${money(s.fee)}</span>`:''}
+    <b>you get ${money(s.ownerPayout)}</b> <span class="pill">${s.paidOut?'PAID':'OWED'}</span></div></div></div>`).join('');
+}
+async function saveBook(id){
+  const b=books.find(x=>x.id===id); if(!b) return;
+  const qty=Number(document.getElementById('qty-'+id).value), floor=Number(document.getElementById('floor-'+id).value||0);
+  try{ await saveInventoryEdit(b,{qty,minPrice:floor}); toast_dash('Saved'); await loadInventory(); }catch(e){ toast_dash('Not saved: '+e.message); }
+}
+async function signIn(){
+  const err=document.getElementById('si-err'); err.textContent='';
+  const email=document.getElementById('si-email').value.trim(), password=document.getElementById('si-pass').value;
+  if(!email||!password){err.textContent='Email and password, or tap EMAIL ME A SIGN-IN LINK.';return;}
+  const {error}=await sb.auth.signInWithPassword({email,password});
+  if(error){err.textContent=error.message;return;}
+  start();
+}
+async function emailLink(){
+  const err=document.getElementById('si-err'); err.textContent='';
+  const email=document.getElementById('si-email').value.trim(); if(!email){err.textContent='Type your email first.';return;}
+  const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});
+  err.style.color=error?'':'var(--g)'; err.textContent=error?error.message:'Check your email for the sign-in link.';
+}
+async function signOut(){ await sb.auth.signOut(); location.reload(); }
+async function start(){
+  if(!(await token())){document.getElementById('signin').hidden=false;document.getElementById('portal').hidden=true;return;}
+  try{ me=await api('/consignor/me'); }
+  catch(e){ document.getElementById('signin').hidden=false; document.getElementById('si-err').textContent=e.status===403?'This login is not set up as a consignor. Ask the store.':e.message; await sb.auth.signOut(); return; }
+  document.getElementById('signin').hidden=true; document.getElementById('portal').hidden=false;
+  document.getElementById('me-name').textContent=me.name;
+  document.getElementById('me-deal').textContent=`Consignor · ${money(me.unitCost)} a book to you, then ${100-Number(me.storeSplitPercent)}/${Number(me.storeSplitPercent)} after fees`;
+  await loadInventory().catch(e=>toast_dash('Books not loaded: '+e.message));
+}
+sb.auth.onAuthStateChange(ev=>{ if(ev==='SIGNED_IN'&&!me) start(); });
+start();
+</script>
+<script src="scripts/barcode-lookup.js?v=2026.12.29-pc-preview"></script>
+<script src="scripts/comic-add-core.js?v=2026.12.29-pc-preview"></script>
+<script src="scripts/comic-add.js?v=2026.12.29-pc-preview"></script>
+</body>
+</html>

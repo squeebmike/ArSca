@@ -139,7 +139,7 @@ assert.equal(C.pricechartingSearchUrl(' 247 Comics  Presents 1 '), 'https://www.
   assert.equal(C.combinePhotoBarcode('761941311250', '7619413'), '', 'no add-on, no full code');
   assert.equal(C.combinePhotoBarcode('', '76194131125000111'), '76194131125000111', 'printed digits alone still work');
   assert.equal(C.combinePhotoBarcode('', '1234'), '');
-  assert.match(worker, /if \(url\.pathname === '\/identify\/comic'\) \{[\s\S]{0,400}requireStoreUser[\s\S]{0,500}enforceUsageLimit\(env, `identify-comic:/, 'photo reading needs a store login and is rate limited');
+  assert.match(worker, /if \(url\.pathname === '\/identify\/comic'\) \{[\s\S]{0,400}requireStoreUser[\s\S]{0,300}consignorLookupAuth[\s\S]{0,900}enforceUsageLimit\(env, `identify-comic:/, 'photo reading needs a store (or consignor) login and is rate limited');
   assert.match(worker, /never guess a title you cannot read and never estimate a price/);
   console.log('Comic photo lookup: search text, cover outline, barcode first, login + rate limit passed');
 }
