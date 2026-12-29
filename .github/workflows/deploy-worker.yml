@@ -52,6 +52,7 @@ on:
       - scripts/dropship-import.mjs
       - scripts/backlist-catalog.mjs
       - scripts/customer-account.mjs
+      - scripts/consignor-portal.mjs
       - scripts/fan-club.mjs
       - scripts/topps-checklist-parser.js
       - scripts/web-loyalty.mjs

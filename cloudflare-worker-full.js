@@ -78,6 +78,7 @@ import { runPriceChartingServerSync } from './scripts/pricecharting-daily-sync.m
 import { handleBacklistRequest, syncBacklistStripeEvent } from './scripts/backlist-catalog.mjs';
 import { searchComics, comicSearchShell, comicSearchScriptResponse, injectComicSearch, freshPreorderRequest } from './scripts/comic-search.mjs';
 import { handleAccountRequest, findLinkedCustomer } from './scripts/customer-account.mjs';
+import { handleConsignorPortal, requireConsignor, consignorLookupAllowed } from './scripts/consignor-portal.mjs';
 import { handleArticlesRequest, articleSitemapPaths, fetchArticles, sameComic } from './scripts/comic-articles.mjs';
 import { handleArticleStudio, runSubstackArticlesSync } from './scripts/substack-articles.mjs';
 import { settleSoldBundleMembers } from './scripts/bundle-settle.mjs';
@@ -1412,6 +1413,19 @@ async function requirePlatformAdmin(request, env) {
   return { user, admin };
 }
 
+function consignorPortalDeps() { return { json, supabaseAdminConfig, supabaseAdminFetch, readJsonWithLimit, enforceUsageLimit }; }
+// null: not a consignor lookup (the staff answer stands). Else the consignor,
+// on their own store, within their hourly lookups.
+async function consignorLookupAuth(request, env, url) {
+  if (!consignorLookupAllowed(url.pathname) || !String(request.headers.get('Authorization') || '')) return null;
+  const c = await requireConsignor(request, env, consignorPortalDeps());
+  if (c.error) return null;
+  const asked = requestStoreId(request, url);
+  if (asked && asked !== c.account.store_id) return null;
+  const rate = await enforceUsageLimit(env, `consignor-lookup:${c.user.id}`, 400, 3600);
+  return rate ? { error:rate } : c;
+}
+
 async function requireStoreUser(request, env, storeId, allowedRoles = ['owner','admin','manager','employee','scanner_only']) {
   // An auto-list run (runScheduledFocAutoList) posting a listing the store
   // queued -- built inside this Worker, so it can't come from outside.
@@ -2268,7 +2282,8 @@ async function handleStripeFoundation(request, env, url) {
     if(!storeRow?.connected_account_id||!storeRow.charges_enabled)return json({ok:false,error:'Store Stripe account is not ready to send payouts'},409);
     // Split of what's left after an online sale's marketplace fees.
     const net=Math.max(0,Number(item.sale_price)-Number(item.marketplace_fee||0));
-    const cents=Math.round(net*100)-Math.round(net*Number(item.store_split_percent??25));
+    const first=Math.min(net,Math.max(0,Number(item.owner_first||0))),rest=net-first;
+    const cents=Math.round(first*100)+Math.round(rest*100)-Math.round(rest*Number(item.store_split_percent??25));
     if(cents<=0)return json({ok:false,error:'Nothing owed to this consignor on this item'},409);
     const transfer=await stripeApi(env,mode,'transfers',{method:'POST',account:storeRow.connected_account_id,idempotencyKey:`arsca-consignor-payout-${itemId}`,params:new URLSearchParams({amount:String(cents),currency:'usd',destination:consignor.stripe_account_id,'metadata[arsca_consignment_item_id]':itemId,'metadata[arsca_store_id]':storeId,description:`Consignment payout: ${item.item_name||'item'}`})});
     const nowIso=new Date().toISOString();
@@ -4186,14 +4201,17 @@ async function loadInventoryByEbayListing(env, storeId, orders, skuMap) {
 // its cut first, then store and owner share the rest. A register sale has
 // no fee and splits the full price.
 async function markConsignmentSoldForItem(env, storeId, itemId, { salePrice, soldAt, saleId, source = 'ebay', fee = 0 } = {}) {
-  const { data: rows } = await supabaseAdminFetch(env, `consignment_items?store_id=eq.${encodeURIComponent(storeId)}&inventory_item_id=eq.${encodeURIComponent(itemId)}&status=eq.active&select=id,item_name,owner_name,store_split_percent,list_price&limit=1`);
+  const { data: rows } = await supabaseAdminFetch(env, `consignment_items?store_id=eq.${encodeURIComponent(storeId)}&inventory_item_id=eq.${encodeURIComponent(itemId)}&status=eq.active&select=id,item_name,owner_name,store_split_percent,list_price,owner_first&limit=1`);
   const c = rows?.[0];
   if (!c) return null;
   const price = Math.round((Number(salePrice) > 0 ? Number(salePrice) : Number(c.list_price || 0)) * 100) / 100;
   const marketplaceFee = Math.min(price, Math.max(0, Math.round(Number(fee || 0) * 100) / 100));
-  const net = price - marketplaceFee;
+  // A consignor paid a set amount a book first (owner_first: Sean's $3)
+  // gets it off the top; the split is of what's left.
+  const ownerFirst = Math.min(price - marketplaceFee, Math.max(0, Number(c.owner_first || 0)));
+  const net = price - marketplaceFee - ownerFirst;
   const storeCut = Math.round(net * Number(c.store_split_percent ?? 25)) / 100;
-  const ownerPayout = Math.round((net - storeCut) * 100) / 100;
+  const ownerPayout = Math.round((net - storeCut + ownerFirst) * 100) / 100;
   const at = soldAt || new Date().toISOString();
   const { data: claimed } = await supabaseAdminFetch(env, `consignment_items?id=eq.${encodeURIComponent(c.id)}&store_id=eq.${encodeURIComponent(storeId)}&status=eq.active`, { method: 'PATCH', headers: { Prefer: 'return=representation' },
     body: JSON.stringify({ status: 'sold', sale_price: price, marketplace_fee: marketplaceFee, sold_at: at, sale_id: saleId || null, updated_at: new Date().toISOString() }) });
@@ -6705,9 +6723,19 @@ async function routeRequest(request, env, ctx) {
     }
     // Paid price and grading lookups: signed-in store staff only
     // (scripts/lookup-auth.mjs).
+    // A consignor (scripts/consignor-portal.mjs) gets the comic lookups the
+    // Add Comics screen uses -- nothing else -- for their own store only.
+    if (url.pathname.startsWith('/consignor/')) {
+      const portal = await handleConsignorPortal(request, env, url, consignorPortalDeps());
+      if (portal) return portal;
+    }
     if (lookupNeedsLogin(url.pathname)) {
       const lookupAuth = await requireStoreUser(request, env, requestStoreId(request, url));
-      if (lookupAuth.error) return lookupAuth.error;
+      if (lookupAuth.error) {
+        const consignor = await consignorLookupAuth(request, env, url);
+        if (!consignor) return lookupAuth.error;
+        if (consignor.error) return consignor.error;
+      }
     }
     // Second-store pilot: a store prices on its own API keys. For a request
     // naming another store, its keys replace The Mana Pocket's in env, so
@@ -10887,8 +10915,8 @@ async function routeRequest(request, env, ctx) {
       if (request.method !== 'POST') return json({ ok:false, error: 'POST only' }, 405);
       if (!env.ANTHROPIC_API_KEY) return json({ ok:false, error: 'ANTHROPIC_API_KEY not set' }, 500);
       const storeId = requestStoreId(request, url);
-      const auth = await requireStoreUser(request, env, storeId);
-      if (auth.error) return auth.error;
+      let auth = await requireStoreUser(request, env, storeId);
+      if (auth.error) { const consignor = await consignorLookupAuth(request, env, url); if (!consignor) return auth.error; if (consignor.error) return consignor.error; auth = consignor; }
       const limited = await readJsonWithLimit(request, 6 * 1024 * 1024);
       if (limited.error) return limited.error;
       const body = limited.data;
