@@ -60,10 +60,8 @@ export function sportsListingMatches(listing,card,set,group){
  return true;
 }
 
-// PAUSED 2026-12-29: bots crawling the card pages kept the eBay cache Durable
-// Object running out of memory, which reset the whole Worker isolate (the
-// dashboard API and Live Studio share it). The Worker sets paused=true; tests
-// leave it false. Turn it back on once the cache is lighter.
+// Kill switch for the card-page eBay listings (paused 2026-12-29 while the
+// old eBay cache Durable Object was replaced). Off by default.
 export const ebayListings={paused:false};
 
 export async function sportsListings(env,ctx,set,group,deps,{card=null,wait=false}={}){
