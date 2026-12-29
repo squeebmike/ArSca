@@ -723,7 +723,9 @@ export async function addItemsToWhatnotShow(itemIds, showId, deps, { auction = n
     if (rule) start = auctionStartPrice(rule, Number(link.price) || Number(deps.shape(row).price) || 0);
     // Never a losing start (store, 2026-11-12): at least break-even after
     // Whatnot's fees whenever we know what the item cost -- chests and hooks too.
-    if (start != null) start = Math.max(start, breakEvenStart(row.data, deps.whatnotFee));
+    // A starting bid typed for the whole batch (AUCTION AT $X, store 2026-12-29:
+    // "Say I want things to start at $1") starts exactly there.
+    if (start != null && !(rule === auction && auction?.exact === true)) start = Math.max(start, breakEvenStart(row.data, deps.whatnotFee));
     // A show-only item isn't in the shop, so its starting bid can go on first
     // (Whatnot may want a price before it takes it as an auction).
     const showOnly = row.data?.whatnotShowOnly === true;

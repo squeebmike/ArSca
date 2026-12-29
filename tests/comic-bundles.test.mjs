@@ -48,7 +48,7 @@ assert.ok(app.includes(`onchange="invBulkCheckboxChanged(this);this.closest('.in
 const html = fs.readFileSync('dashboard.html', 'utf8');
 assert.ok(html.includes('#inv-bulk-bar{display:flex;position:fixed;left:0;right:0;bottom:0;'), 'the bulk bar stays on screen');
 // Show picker: auction at the item's own price.
-assert.ok(app.includes('value="full"') && app.includes('...(bin ? { bin:true } : full ? { full:true } : {})'));
+assert.ok(app.includes('value="full"') && app.includes('...(bin ? { bin:true } : startAt ? { startAt } : full ? { full:true } : {})'));
 assert.ok(html.includes("onclick=\"addSelectedToWhatnotShowPicker('full')\""));
-assert.ok(fs.readFileSync('cloudflare-worker-full.js', 'utf8').includes("auction: parsed.data?.full === true ? { percent: 100, min: 1 } : auctionRuleFrom(deps.listingSettings)"));
+assert.ok(fs.readFileSync('cloudflare-worker-full.js', 'utf8').includes(": parsed.data?.full === true ? { percent: 100, min: 1 } : auctionRuleFrom(deps.listingSettings)"));
 console.log('Comic bundles (covers A, B, C) say every cover, who drew it, the creators and the story: passed');

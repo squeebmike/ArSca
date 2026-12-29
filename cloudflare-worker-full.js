@@ -1413,6 +1413,8 @@ async function requirePlatformAdmin(request, env) {
   return { user, admin };
 }
 
+// AUCTION AT $X: a whole-dollar starting bid, $1 to $10,000, or 0 (not set).
+function whatnotStartAt(v) { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 && n <= 10000 ? n : 0; }
 function consignorPortalDeps() { return { json, supabaseAdminConfig, supabaseAdminFetch, readJsonWithLimit, enforceUsageLimit }; }
 // null: not a consignor lookup (the staff answer stands). Else the consignor,
 // on their own store, within their hourly lookups.
@@ -14758,7 +14760,8 @@ async function routeRequest(request, env, ctx) {
         profileId: kind => profileIds[kind] || '',
         saveProfileId: async (kind, pid) => { profileIds[kind] = pid; await deps.kvPut('whatnot-profiles:' + storeId, profileIds); } },
         // full: an auction starting at the item's own price (2026-12-03: "add to show, but at the price we have listed").
-        bin ? { bin: true } : { auction: parsed.data?.full === true ? { percent: 100, min: 1 } : auctionRuleFrom(deps.listingSettings) });
+        // startAt: every item's auction starts at this one whole-dollar amount (AUCTION AT $X).
+        bin ? { bin: true } : { auction: whatnotStartAt(parsed.data?.startAt) ? { amount: whatnotStartAt(parsed.data.startAt), min: 1, exact: true } : parsed.data?.full === true ? { percent: 100, min: 1 } : auctionRuleFrom(deps.listingSettings) });
       // Not in the show (an error, and not "In the show, but..."): it isn't marked as on Whatnot unless it really is there
       // (store, 2026-12-18: "it shouldn't say it's there"): a Buy It Now that is live in the shop stays Buy It Now, one
       // already lined up as an auction in another show stays, and everything else goes OFF.
