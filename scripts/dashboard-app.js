@@ -27136,7 +27136,7 @@ function inventoryPcReferenceChanged(){
   const status = document.getElementById('edit-pricecharting-status');
   if(!status) return;
   status.style.color = raw && !key ? 'var(--red)' : 'var(--dim)';
-  if(inventoryPcReferenceState.verified?.key !== key){ inventoryPcReferenceState.verified = null; renderInventoryPcPreview(null); }
+  if(inventoryPcReferenceState.verified?.key !== key){ inventoryPcReferenceState.verified = null; if(typeof renderInventoryPcPreview === 'function') renderInventoryPcPreview(null); }
   status.textContent = raw && !key
     ? 'Paste the numeric PriceCharting/SportsCardsPro product ID, or a full pricecharting.com/sportscardspro.com product page URL.'
     : isUrl
@@ -27173,6 +27173,7 @@ function renderInventoryPcPreview(p){
   const el = document.getElementById('edit-pricecharting-preview');
   if(!el) return;
   if(!p?.url){ el.innerHTML = ''; return; }
+  const escHtml = typeof window !== 'undefined' && typeof window.escHtml === 'function' ? window.escHtml : (v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])));
   el.innerHTML = `<a href="${escHtml(p.url)}" target="_blank" rel="noopener" style="display:flex;gap:10px;align-items:center;margin-top:6px;padding:8px;border:1px solid var(--purple);border-radius:8px;background:var(--surf2);text-decoration:none;color:var(--text)">
     ${p.imageUrl ? `<img src="${escHtml(p.imageUrl)}" alt="PriceCharting cover" loading="lazy" style="width:64px;height:96px;object-fit:cover;border-radius:4px;flex:none">` : '<div style="width:64px;height:96px;border-radius:4px;background:var(--surf);flex:none;display:grid;place-items:center;font-size:8px;color:var(--dim);text-align:center">no photo</div>'}
     <span style="font-size:11px;line-height:1.4;min-width:0"><b>${escHtml(p.productName || 'PriceCharting product')}</b>${p.consoleName ? '<br><span style="color:var(--dim)">' + escHtml(p.consoleName) + '</span>' : ''}<br><span style="font:900 10px var(--font-mono);color:var(--purple)">OPEN ON PRICECHARTING ↗</span></span></a>`;
@@ -27214,6 +27215,7 @@ function populateInventoryPcReference(item = {}){
         ? '✓ Saved PriceCharting/SportsCardsPro link. Click VERIFY to re-check it.'
         : 'Paste the numeric PriceCharting/SportsCardsPro product ID, or a full product page URL, to pin exact-match pricing.';
   }
+  if(typeof renderInventoryPcPreview !== 'function') return;
   if(id) loadInventoryPcPreview(id);
   else renderInventoryPcPreview(url ? { url, productName:item.pricechartingProductName || item.name || '', imageUrl:'' } : null);
 }
@@ -27239,7 +27241,7 @@ async function verifyInventoryPriceChartingReference(){
       inventoryPcReferenceState.verified = { key, id:String(m.productId || ''), product:{ productName:m.name || '', consoleName:m.set || '' }, url:m.productUrl || key, cardNumber:m.card_number || '', printRun:m.printRun || '' };
       if(status) { status.style.color='var(--g)'; status.textContent='✓ ' + (m.name || 'Unnamed product') + (m.set ? ' · ' + m.set : ''); }
       const shown = { url:m.productUrl || key, imageUrl:m.imageUrl || m.image || '', productName:m.name || '', consoleName:m.set || '' };
-      renderInventoryPcPreview(shown); rememberInventoryPcPreview(String(m.productId || ''), shown);
+      if(typeof renderInventoryPcPreview === 'function'){ renderInventoryPcPreview(shown); rememberInventoryPcPreview(String(m.productId || ''), shown); }
     } else {
       const res = await storeWorkerFetch(WORKER + '/pricing/pricecharting/product/' + encodeURIComponent(key), { cache:'no-store' });
       const data = await res.json().catch(() => ({}));
@@ -27247,7 +27249,7 @@ async function verifyInventoryPriceChartingReference(){
       const product = data.product;
       inventoryPcReferenceState.verified = { key, id:key, product, url:product.url || '' };
       if(status) { status.style.color='var(--g)'; status.textContent='✓ #' + key + ' · ' + (product.productName || 'Unnamed product') + (product.consoleName ? ' · ' + product.consoleName : ''); }
-      renderInventoryPcPreview(product); rememberInventoryPcPreview(key, product);
+      if(typeof renderInventoryPcPreview === 'function'){ renderInventoryPcPreview(product); rememberInventoryPcPreview(key, product); }
     }
     return inventoryPcReferenceState.verified;
   } catch(error) {
@@ -27397,7 +27399,8 @@ function applyComicCandidateToEditForm(product){
     inventoryPcReferenceState = { originalId:inventoryPcReferenceState.originalId, verified:{ key:String(product.productId), id:String(product.productId), product, url:product.url || '' } };
     const pcStatus = document.getElementById('edit-pricecharting-status');
     if(pcStatus){ pcStatus.style.color='var(--g)'; pcStatus.textContent='✓ #' + product.productId + ' · ' + (product.productName || 'Unnamed product') + ' (from pasted link)'; }
-    if(product.url){ renderInventoryPcPreview(product); rememberInventoryPcPreview(String(product.productId), product); }
+    if(typeof renderInventoryPcPreview !== 'function'){}
+    else if(product.url){ renderInventoryPcPreview(product); rememberInventoryPcPreview(String(product.productId), product); }
     else loadInventoryPcPreview(String(product.productId));
   }
   const marketEl = document.getElementById('edit-market');
