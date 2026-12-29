@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.26-giveaway-queue';
+const APP_VERSION = '2026.12.29-pc-preview';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -27136,7 +27136,7 @@ function inventoryPcReferenceChanged(){
   const status = document.getElementById('edit-pricecharting-status');
   if(!status) return;
   status.style.color = raw && !key ? 'var(--red)' : 'var(--dim)';
-  if(inventoryPcReferenceState.verified?.key !== key) inventoryPcReferenceState.verified = null;
+  if(inventoryPcReferenceState.verified?.key !== key){ inventoryPcReferenceState.verified = null; if(typeof renderInventoryPcPreview === 'function') renderInventoryPcPreview(null); }
   status.textContent = raw && !key
     ? 'Paste the numeric PriceCharting/SportsCardsPro product ID, or a full pricecharting.com/sportscardspro.com product page URL.'
     : isUrl
@@ -27154,6 +27154,43 @@ function inventoryPcReferenceChanged(){
 // displayed this VERIFY field as empty by construction, reading as "nothing
 // was saved" and undermining every other providerUrl fix this session.
 // Falls back to showing the saved link itself when there's no numeric id.
+// Store report (2026-12-29): after linking a comic there was nothing showing
+// which PriceCharting product it was, and no way to open it to compare. The
+// linked product now shows its cover, name and an OPEN ON PRICECHARTING link
+// under the box. Looked-up previews are remembered on this device, so
+// reopening an item costs no PriceCharting call.
+const INVENTORY_PC_PREVIEW_KEY = 'mana_pc_preview_v1';
+function inventoryPcPreviewCache(){ try { return JSON.parse(localStorage.getItem(INVENTORY_PC_PREVIEW_KEY) || '{}') || {}; } catch(_) { return {}; } }
+function rememberInventoryPcPreview(id, p){
+  if(!id || !p?.url) return;
+  const cache = inventoryPcPreviewCache();
+  cache[id] = { url:p.url, imageUrl:p.imageUrl || '', productName:p.productName || '', consoleName:p.consoleName || '', at:Date.now() };
+  const keys = Object.keys(cache);
+  if(keys.length > 500) keys.sort((a, b) => (cache[a].at || 0) - (cache[b].at || 0)).slice(0, keys.length - 500).forEach(k => delete cache[k]);
+  try { localStorage.setItem(INVENTORY_PC_PREVIEW_KEY, JSON.stringify(cache)); } catch(_) {}
+}
+function renderInventoryPcPreview(p){
+  const el = document.getElementById('edit-pricecharting-preview');
+  if(!el) return;
+  if(!p?.url){ el.innerHTML = ''; return; }
+  const escHtml = typeof window !== 'undefined' && typeof window.escHtml === 'function' ? window.escHtml : (v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])));
+  el.innerHTML = `<a href="${escHtml(p.url)}" target="_blank" rel="noopener" style="display:flex;gap:10px;align-items:center;margin-top:6px;padding:8px;border:1px solid var(--purple);border-radius:8px;background:var(--surf2);text-decoration:none;color:var(--text)">
+    ${p.imageUrl ? `<img src="${escHtml(p.imageUrl)}" alt="PriceCharting cover" loading="lazy" style="width:64px;height:96px;object-fit:cover;border-radius:4px;flex:none">` : '<div style="width:64px;height:96px;border-radius:4px;background:var(--surf);flex:none;display:grid;place-items:center;font-size:8px;color:var(--dim);text-align:center">no photo</div>'}
+    <span style="font-size:11px;line-height:1.4;min-width:0"><b>${escHtml(p.productName || 'PriceCharting product')}</b>${p.consoleName ? '<br><span style="color:var(--dim)">' + escHtml(p.consoleName) + '</span>' : ''}<br><span style="font:900 10px var(--font-mono);color:var(--purple)">OPEN ON PRICECHARTING ↗</span></span></a>`;
+}
+async function loadInventoryPcPreview(id){
+  if(!/^\d+$/.test(String(id || ''))) return renderInventoryPcPreview(null);
+  const cached = inventoryPcPreviewCache()[id];
+  if(cached?.url) return renderInventoryPcPreview(cached);
+  renderInventoryPcPreview(null);
+  try {
+    const res = await storeWorkerFetch(WORKER + '/pricing/pricecharting/product/' + encodeURIComponent(id), { cache:'force-cache' });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok || !data.product?.url) return;
+    rememberInventoryPcPreview(String(id), data.product);
+    if(inventoryPcRefKeyFromRaw(document.getElementById('edit-pricecharting-ref')?.value || '') === String(id)) renderInventoryPcPreview(data.product);
+  } catch(_) {}
+}
 function populateInventoryPcReference(item = {}){
   const id = String(item.pricechartingProductId || item.raw?.pricechartingProductId || '').trim();
   // Only a PriceCharting/SportsCardsPro product page belongs here -- an MTG
@@ -27178,6 +27215,9 @@ function populateInventoryPcReference(item = {}){
         ? '✓ Saved PriceCharting/SportsCardsPro link. Click VERIFY to re-check it.'
         : 'Paste the numeric PriceCharting/SportsCardsPro product ID, or a full product page URL, to pin exact-match pricing.';
   }
+  if(typeof renderInventoryPcPreview !== 'function') return;
+  if(id) loadInventoryPcPreview(id);
+  else renderInventoryPcPreview(url ? { url, productName:item.pricechartingProductName || item.name || '', imageUrl:'' } : null);
 }
 async function verifyInventoryPriceChartingReference(){
   const input = document.getElementById('edit-pricecharting-ref');
@@ -27200,6 +27240,8 @@ async function verifyInventoryPriceChartingReference(){
       const m = data.match;
       inventoryPcReferenceState.verified = { key, id:String(m.productId || ''), product:{ productName:m.name || '', consoleName:m.set || '' }, url:m.productUrl || key, cardNumber:m.card_number || '', printRun:m.printRun || '' };
       if(status) { status.style.color='var(--g)'; status.textContent='✓ ' + (m.name || 'Unnamed product') + (m.set ? ' · ' + m.set : ''); }
+      const shown = { url:m.productUrl || key, imageUrl:m.imageUrl || m.image || '', productName:m.name || '', consoleName:m.set || '' };
+      if(typeof renderInventoryPcPreview === 'function'){ renderInventoryPcPreview(shown); rememberInventoryPcPreview(String(m.productId || ''), shown); }
     } else {
       const res = await storeWorkerFetch(WORKER + '/pricing/pricecharting/product/' + encodeURIComponent(key), { cache:'no-store' });
       const data = await res.json().catch(() => ({}));
@@ -27207,6 +27249,7 @@ async function verifyInventoryPriceChartingReference(){
       const product = data.product;
       inventoryPcReferenceState.verified = { key, id:key, product, url:product.url || '' };
       if(status) { status.style.color='var(--g)'; status.textContent='✓ #' + key + ' · ' + (product.productName || 'Unnamed product') + (product.consoleName ? ' · ' + product.consoleName : ''); }
+      if(typeof renderInventoryPcPreview === 'function'){ renderInventoryPcPreview(product); rememberInventoryPcPreview(key, product); }
     }
     return inventoryPcReferenceState.verified;
   } catch(error) {
@@ -27276,9 +27319,26 @@ async function lookupComicFromPastedUrl(){
   const status = document.getElementById('edit-comic-url-status');
   const picker = document.getElementById('edit-comic-url-picker');
   const btn = document.getElementById('edit-comic-url-find');
-  const raw = input?.value || '';
+  // The link is often pasted in the PriceCharting box above instead.
+  const above = document.getElementById('edit-pricecharting-ref')?.value || '';
+  const raw = (input?.value || '').trim() || (/pricecharting\.com\/game\//i.test(above) ? above.trim() : '');
+  if(input && raw && !input.value.trim()) input.value = raw;
   const query = comicQueryFromPastedUrl(raw);
   if(picker) picker.innerHTML = '';
+  // A full product page link names one exact comic: open it, don't search.
+  if(/^https?:\/\/(?:www\.)?pricecharting\.com\/game\/\S+$/i.test(raw)){
+    if(btn) btn.disabled = true;
+    if(status){ status.style.color='var(--gold)'; status.textContent='Opening that PriceCharting page…'; }
+    try {
+      const res = await storeWorkerFetch(WORKER + '/pricing/pricecharting/resolve-url?url=' + encodeURIComponent(raw), { cache:'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if(res.ok && data.ok && data.product?.productId){
+        applyComicCandidateToEditForm({ ...data.product, url:data.product.url || raw });
+        if(status){ status.style.color='var(--g)'; status.textContent='✓ Exact page: ' + (data.product.productName || 'comic') + '. Review the fields below, then Save.'; }
+        return;
+      }
+    } catch(_) {} finally { if(btn) btn.disabled = false; }
+  }
   if(!query){ if(status){status.style.color='var(--red)';status.textContent='Paste a PriceCharting comic page link first.';} return; }
   if(btn) btn.disabled = true;
   if(status){ status.style.color='var(--gold)'; status.textContent='Searching PriceCharting for "' + query + '"…'; }
@@ -27339,6 +27399,9 @@ function applyComicCandidateToEditForm(product){
     inventoryPcReferenceState = { originalId:inventoryPcReferenceState.originalId, verified:{ key:String(product.productId), id:String(product.productId), product, url:product.url || '' } };
     const pcStatus = document.getElementById('edit-pricecharting-status');
     if(pcStatus){ pcStatus.style.color='var(--g)'; pcStatus.textContent='✓ #' + product.productId + ' · ' + (product.productName || 'Unnamed product') + ' (from pasted link)'; }
+    if(typeof renderInventoryPcPreview !== 'function'){}
+    else if(product.url){ renderInventoryPcPreview(product); rememberInventoryPcPreview(String(product.productId), product); }
+    else loadInventoryPcPreview(String(product.productId));
   }
   const marketEl = document.getElementById('edit-market');
   const raw = Number(product.comicPrices?.ungraded || 0);

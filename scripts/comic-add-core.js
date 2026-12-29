@@ -234,6 +234,26 @@
       pricechartingComicPrices:product.comicPrices || {}, ...(price > 0 ? { market:price, marketPrice:price, lastPriceUpdate:now, marketPriceSource:'PriceCharting raw guide' } : {}) };
   }
 
+  // What the photo reader saw -> the search box text, and which cover to point at.
+  function photoSearchText(c){
+    const year = /^\d{4}$/.test(String(c?.year || '')) ? c.year : '';
+    return [String(c?.series || '').trim(), String(c?.issue || '').trim(), year].filter(Boolean).join(' ');
+  }
+  function photoCoverHint(c){
+    const t = String(c?.cover || '');
+    const letter = t.match(/\bcover\s+([a-z]{1,2})\b/i)?.[1] || (/^[a-z]$/i.test(t.trim()) ? t.trim() : '');
+    return { letter:letter.toUpperCase(), ratio:t.match(/\b1\s*:\s*\d+\b/)?.[0].replace(/\s/g, '') || '', words:t.toLowerCase().replace(/\bcover\b|\bvariant\b|\bvar\b/g, ' ').split(/[^a-z0-9]+/).filter(w => w.length > 2) };
+  }
+  function coverMatchesHint(cover, hint){
+    const c = String(cover || '');
+    if(hint.letter) return new RegExp('\\b(?:cover\\s+)?' + hint.letter + '\\b', 'i').test(c) && (/cover/i.test(c) || c.trim().toUpperCase() === hint.letter);
+    if(hint.ratio) return c.replace(/\s/g, '').includes(hint.ratio);
+    return !!hint.words.length && hint.words.every(w => c.toLowerCase().includes(w));
+  }
+  // A pasted PriceCharting product page (https://www.pricecharting.com/game/...).
+  function pricechartingPageUrl(text){ const t = String(text || '').trim(); return /^https?:\/\/(?:www\.)?pricecharting\.com\/game\/\S+$/i.test(t) ? t : ''; }
+  // PriceCharting's own search page, for finding a book by eye.
+  function pricechartingSearchUrl(q){ return 'https://www.pricecharting.com/search-products?type=prices&q=' + encodeURIComponent(String(q || '').replace(/\s+/g, ' ').trim()); }
   return { parseSearch, searchQueries, isBarcode, parsePcName, isComicProduct, productPrice, groupProducts, CONDITIONS, addToStack, updateLine, removeLine, stackTotals,
-    pcIdOf, findInventoryMatch, newItemFromLine, joinPatch, unlinkedComics, comicIdentity, scoreCandidate, rankCandidates, clearCut, linkPatch };
+    pcIdOf, findInventoryMatch, newItemFromLine, joinPatch, unlinkedComics, comicIdentity, scoreCandidate, rankCandidates, clearCut, linkPatch, pricechartingPageUrl, pricechartingSearchUrl, photoSearchText, photoCoverHint, coverMatchesHint };
 });
