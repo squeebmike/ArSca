@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.29-auction-at-x';
+const APP_VERSION = '2026.12.29-dollar-starts';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -15539,7 +15539,7 @@ const BUILT_IN_ITEM_SIMPLE_FIELDS = [
   // computeAutoFloor. Listed here so it survives every later save.
   ['autoFloor',0,'num'],
   // A PriceCharting link the store pasted itself (2026-12-02): the cover-kind check never drops it.
-  ['pricechartingLinkedByHand',false,'bool'],
+  ['pricechartingLinkedByHand',false,'bool'], ['noDollarStart',false,'bool'],
   // The exact PokemonPriceTracker printing this copy is ("Unlimited",
   // "1st Edition Holofoil"...) and whether a person picked it -- see
   // pptEditionPrinting.
@@ -17139,6 +17139,7 @@ function toggleInvFilters(){
 function setF(group,value,btn){
   filterState[group]=value; page=1;
   document.querySelectorAll('.fb[data-filter-group="'+group+'"]').forEach(b=>b.classList.remove('on'));
+  if(group === 'flag' && typeof syncDollarStartRow === 'function') syncDollarStartRow();
   // btn is omitted when set programmatically (filterAndSwitch, health/aging
   // panel click-throughs) -- fall back to finding the matching chip by its
   // own onclick value so the right one still highlights.
@@ -18468,7 +18469,51 @@ function inventoryMatchesFlag(i, flag){
   if(flag === 'check_edition') return inventoryEditionUnchecked(i);
   if(flag === 'below_cost') return inventoryProfitStats(i).cost>0 && inventoryProfitStats(i).list>0 && inventoryProfitStats(i).list<inventoryProfitStats(i).cost;
   if(flag === 'high_value') return inventoryListPrice(i) >= 100;
+  if(flag === 'dollar_starts') return inventoryIsDollarStart(i);
+  if(flag === 'no_dollar_starts') return inventoryNoDollarStart(i);
   return true;
+}
+// $STARTS (store, 2026-12-29: "select all my comic books, except for ratios, to do $starts ... I want to put the older
+// books $starts"): in-stock comics, no ratio covers, not marked No $starts, released before the date picked. A book
+// with no release date stays out, so nothing new slips in at $1.
+let invDollarStartBefore = '';
+function inventoryNoDollarStart(i){ return !!(i && (i.noDollarStart === true || i.raw?.noDollarStart === true)); }
+function inventoryDollarStartCutoff(){
+  if(/^\d{4}-\d{2}-\d{2}$/.test(invDollarStartBefore)) return invDollarStartBefore;
+  const d = new Date(Date.now() - 60 * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+function inventoryIsDollarStart(i, cutoff){
+  if(!i || i.status !== 'in_stock') return false;
+  if(!/comic/i.test(String(i.category || i.raw?.category || ''))) return false;
+  if(typeof inventoryComicIsRatio === 'function' && inventoryComicIsRatio(i)) return false;
+  if(inventoryNoDollarStart(i)) return false;
+  const key = typeof inventoryReleaseKey === 'function' ? inventoryReleaseKey(i) : '';
+  return !!key && key < (cutoff || inventoryDollarStartCutoff());
+}
+function setDollarStartBefore(v){
+  if(typeof v === 'number') v = new Date(Date.now() - v * 86400000).toISOString().slice(0, 10);
+  invDollarStartBefore = /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  const box = document.getElementById('inv-dstart-before'); if(box && box.value !== inventoryDollarStartCutoff()) box.value = inventoryDollarStartCutoff();
+  if(filterState.flag !== 'dollar_starts') setF('flag', 'dollar_starts'); else { page = 1; filterTable(); }
+}
+function syncDollarStartRow(){
+  const row = document.getElementById('inv-dstart-row'); if(!row) return;
+  row.style.display = filterState.flag === 'dollar_starts' ? 'flex' : 'none';
+  const box = document.getElementById('inv-dstart-before'); if(box && !box.value) box.value = inventoryDollarStartCutoff();
+}
+// Mark / unmark the selected books "No $starts": they never show in the $STARTS filter (keys, books always at full price).
+async function toggleNoDollarStartSelected(){
+  const items = all.filter(i => inventoryBulkSelectedIds.has(i.id));
+  if(!items.length){ toast_dash('Select some books first'); return; }
+  const next = !items.every(inventoryNoDollarStart);
+  let done = 0, failed = 0;
+  for(const item of items){
+    try { await saveInventoryEdit(item, { noDollarStart: next }); item.noDollarStart = next; if(item.raw) item.raw.noDollarStart = next; done++; }
+    catch(e){ failed++; }
+  }
+  toast_dash((next ? 'Marked No $starts: ' : 'Cleared No $starts: ') + done + (failed ? ' (' + failed + ' failed)' : ''));
+  filterTable();
 }
 function inventoryMatchesAge(i, age){
   if(age === 'all') return true;
