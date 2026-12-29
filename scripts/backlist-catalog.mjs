@@ -20,6 +20,7 @@ import {
   text, exactIdentifier, dateIso, cents, issueNumber, titleWithoutVariant,
   variantLabel, prhFlags, inFilter, requireShippingRate,
 } from './foc-preorders.mjs';
+import { backlistRequestOnlyReason, BACKLIST_FRESH_DAYS } from './supplier-freshness.mjs';
 import { awardWebOrderLoyalty, planWebRedemption, holdWebOrderPoints, releaseWebOrderPoints, recordWebPointsTender } from './web-loyalty.mjs';
 
 // PRH's OrderRequirement ratio text isn't always "1:N" -- the real backlist
@@ -248,6 +249,25 @@ async function importFinish(request, env, deps) {
 // documented ~2-3 business day fulfillment, plus a normal outbound
 // shipping window (separate from the live carrier quote computed at
 // checkout for the shipping leg itself).
+// FULFILLABLE ONLY (store, 2026-12-29): the catalog sells only while the last PRH file import is recent; ratio /
+// incentive covers are always by request. The last import time is read once per 10 minutes per isolate.
+const backlistGateCache = new Map();
+export async function backlistGate(db, storeId) {
+  const hit = backlistGateCache.get(storeId);
+  if (hit && Date.now() - hit.at < 600000) return hit.gate;
+  const { data } = await db(`backlist_imports?store_id=eq.${encodeURIComponent(storeId)}&status=eq.completed&order=completed_at.desc.nullslast&limit=1&select=completed_at`).catch(() => ({ data: null }));
+  const gate = { lastImportAt: data?.[0]?.completed_at || null };
+  if (gate.lastImportAt) backlistGateCache.set(storeId, { at: Date.now(), gate });
+  return gate;
+}
+export function backlistDeliveryFor(sku, gate, deps, now = new Date()) {
+  const delivery = estimateBacklistDelivery(sku.on_sale_date, now, deps.addBusinessDays);
+  const reason = backlistRequestOnlyReason(sku, gate?.lastImportAt, now.getTime());
+  if (!reason) return delivery;
+  return { ...delivery, requestOnly: reason, headline: reason === 'incentive'
+    ? 'Ratio / incentive cover: by request only. Ask us and we\'ll check if we can get it.'
+    : 'By request: we\'re confirming this with Penguin. Ask us and we\'ll get back to you before you pay.' };
+}
 export function estimateBacklistDelivery(onSaleDateIso, now, addBusinessDays) {
   const today = now || new Date();
   const onSale = onSaleDateIso ? new Date(onSaleDateIso + 'T12:00:00Z') : today;
@@ -283,11 +303,11 @@ async function backlistSearch(request, env, deps, url) {
   // /books page used to only ever call this once someone typed something,
   // which is exactly why it showed a "search to get started" wall instead
   // of a real, scrollable catalog on first load.
-  let filter = `backlist_titles?store_id=eq.${encodeURIComponent(storeId)}&is_published=eq.true&select=id,title,subtitle,series_name,publisher,format_name,cover_image_url,backlist_skus(id,upc,isbn,msrp_cents,customer_price_cents,on_sale_date,is_published,is_orderable,customer_enabled)&order=title.asc&limit=${limit}&offset=${offset}`;
+  let filter = `backlist_titles?store_id=eq.${encodeURIComponent(storeId)}&is_published=eq.true&select=id,title,subtitle,series_name,publisher,format_name,cover_image_url,backlist_skus(id,upc,isbn,msrp_cents,customer_price_cents,on_sale_date,is_published,is_orderable,customer_enabled,is_incentive)&order=title.asc&limit=${limit}&offset=${offset}`;
   if (q) filter += `&or=(title.ilike.*${encodeURIComponent(q)}*,writer.ilike.*${encodeURIComponent(q)}*,series_name.ilike.*${encodeURIComponent(q)}*)`;
   if (publisher) filter += `&publisher=eq.${encodeURIComponent(publisher)}`;
   if (format) filter += `&format_name=eq.${encodeURIComponent(format)}`;
-  const { data: titles } = await db(filter);
+  const [{ data: titles }, gate] = await Promise.all([db(filter), backlistGate(db, storeId)]);
   const results = (titles || []).map(row => ({
     id: row.id, title: row.title, subtitle: row.subtitle, seriesName: row.series_name, publisher: row.publisher,
     formatName: row.format_name, coverImageUrl: row.cover_image_url,
@@ -297,7 +317,7 @@ async function backlistSearch(request, env, deps, url) {
     // came through PRH's feed with no real price at all. Never surface a
     // sku here that checkout would reject.
     skus: (row.backlist_skus || []).filter(s => s.is_published && s.is_orderable && s.customer_enabled !== false && Number(s.customer_price_cents || s.msrp_cents || 0) > 0)
-      .map(s => ({ id: s.id, upc: s.upc, isbn: s.isbn, priceCents: Number(s.customer_price_cents || s.msrp_cents || 0), delivery: estimateBacklistDelivery(s.on_sale_date, new Date(), deps.addBusinessDays) })),
+      .map(s => ({ id: s.id, upc: s.upc, isbn: s.isbn, priceCents: Number(s.customer_price_cents || s.msrp_cents || 0), delivery: backlistDeliveryFor(s, gate, deps) })),
   })).filter(row => row.skus.length);
   return deps.json({ ok: true, results, offset, limit });
 }
@@ -339,7 +359,8 @@ async function backlistFacets(env, deps, url) {
 async function backlistShelves(env, deps, url) {
   const storeId = text(url.searchParams.get('store_id'), 80);
   const db = (path, options) => deps.supabaseAdminFetch(env, path, options);
-  const TITLE_SELECT = 'id,title,subtitle,series_name,publisher,format_name,cover_image_url,backlist_skus(id,upc,isbn,msrp_cents,customer_price_cents,on_sale_date,is_published,is_orderable,customer_enabled)';
+  const gate = await backlistGate(db, storeId);
+  const TITLE_SELECT = 'id,title,subtitle,series_name,publisher,format_name,cover_image_url,backlist_skus(id,upc,isbn,msrp_cents,customer_price_cents,on_sale_date,is_published,is_orderable,customer_enabled,is_incentive)';
 
   // Same "never surface a sku checkout would reject" guard backlistSearch
   // already applies -- a shelf is just another catalog listing, not a
@@ -351,7 +372,7 @@ async function backlistShelves(env, deps, url) {
     return {
       id: row.id, title: row.title, subtitle: row.subtitle, seriesName: row.series_name, publisher: row.publisher,
       formatName: row.format_name, coverImageUrl: row.cover_image_url,
-      skus: [{ id: cheapest.id, upc: cheapest.upc, isbn: cheapest.isbn, priceCents: Number(cheapest.customer_price_cents || cheapest.msrp_cents || 0), delivery: estimateBacklistDelivery(cheapest.on_sale_date, new Date(), deps.addBusinessDays) }],
+      skus: [{ id: cheapest.id, upc: cheapest.upc, isbn: cheapest.isbn, priceCents: Number(cheapest.customer_price_cents || cheapest.msrp_cents || 0), delivery: backlistDeliveryFor(cheapest, gate, deps) }],
     };
   }
 
@@ -375,7 +396,7 @@ async function backlistShelves(env, deps, url) {
     underTen.push({
       id: t.id, title: t.title, subtitle: t.subtitle, seriesName: t.series_name, publisher: t.publisher,
       formatName: t.format_name, coverImageUrl: t.cover_image_url,
-      skus: [{ id: sku.id, upc: sku.upc, isbn: sku.isbn, priceCents: Number(sku.customer_price_cents || sku.msrp_cents || 0), delivery: estimateBacklistDelivery(sku.on_sale_date, new Date(), deps.addBusinessDays) }],
+      skus: [{ id: sku.id, upc: sku.upc, isbn: sku.isbn, priceCents: Number(sku.customer_price_cents || sku.msrp_cents || 0), delivery: backlistDeliveryFor(sku, gate, deps) }],
     });
     if (underTen.length >= 12) break;
   }
@@ -398,7 +419,7 @@ async function backlistShelves(env, deps, url) {
 // never touches this table -- "save for later" and "buy now" are separate
 // customer decisions here, unlike comics' savePick()/addPreorderLine() pair.
 async function loadBacklistPicks(db, storeId, userId) {
-  const { data } = await db(`backlist_picks?store_id=eq.${encodeURIComponent(storeId)}&user_id=eq.${encodeURIComponent(userId)}&select=id,sku_id,quantity,created_at,sku:backlist_skus(id,upc,isbn,format_name,msrp_cents,customer_price_cents,is_published,is_orderable,customer_enabled,on_sale_date,backlist_titles(id,title,cover_image_url))&order=created_at.desc`);
+  const { data } = await db(`backlist_picks?store_id=eq.${encodeURIComponent(storeId)}&user_id=eq.${encodeURIComponent(userId)}&select=id,sku_id,quantity,created_at,sku:backlist_skus(id,upc,isbn,format_name,msrp_cents,customer_price_cents,is_published,is_orderable,customer_enabled,on_sale_date,is_incentive,backlist_titles(id,title,cover_image_url))&order=created_at.desc`);
   return data || [];
 }
 
@@ -442,9 +463,10 @@ async function backlistTitleDetail(env, deps, id) {
   const { data: rows } = await db(`backlist_titles?id=eq.${encodeURIComponent(id)}&is_published=eq.true&select=*,backlist_skus(*)&limit=1`);
   const row = rows?.[0];
   if (!row) return deps.json({ ok: false, error: 'Not found' }, 404);
+  const gate = await backlistGate(db, row.store_id);
   const skus = (row.backlist_skus || []).filter(s => s.is_published && s.is_orderable && s.customer_enabled && Number(s.customer_price_cents || s.msrp_cents || 0) > 0).map(s => ({
     id: s.id, upc: s.upc, isbn: s.isbn, formatName: s.format_name, priceCents: Number(s.customer_price_cents || s.msrp_cents || 0),
-    delivery: estimateBacklistDelivery(s.on_sale_date, new Date(), deps.addBusinessDays),
+    delivery: backlistDeliveryFor(s, gate, deps),
   }));
   return deps.json({ ok: true, title: { id: row.id, title: row.title, subtitle: row.subtitle, seriesName: row.series_name, publisher: row.publisher, writer: row.writer, artist: row.artist, description: row.description, coverImageUrl: row.cover_image_url, ageRange: row.age_range }, skus });
 }
@@ -477,6 +499,24 @@ function notFoundBacklistBookPage(deps) {
   return new Response(html, { status: 404, headers: { 'Content-Type': 'text/html;charset=UTF-8' } });
 }
 
+// "Request this book": goes to the shop's website requests (same endpoint as an item's "Ask about this item"),
+// so the store confirms with PRH before anyone pays.
+function backlistRequestForm(row, skus, deps) {
+  const e = deps.mtgEscapeHtml;
+  const codes = skus.map(s => [s.format_name, s.isbn || s.upc].filter(Boolean).join(' ')).filter(Boolean).join('; ');
+  const msg = `Penguin backlist request: ${row.title}${codes ? ' (' + codes + ')' : ''}`;
+  const api = 'https://still-resonance-4f87.swarnerauto.workers.dev/public/storefront/request';
+  return `<form id="mp-bl-request" data-store="${e(deps.publicStoreId || '')}" style="margin-top:18px;padding:14px 16px;border:1px solid rgba(255,255,255,.2);border-radius:12px;max-width:520px">` +
+    `<h2 style="margin:0 0 6px;font-size:18px">Request this book</h2><p class="mp-meta" style="margin:0 0 8px">We'll confirm it with Penguin and send you a link to pay. Nothing is charged now.</p>` +
+    `<label style="display:block;margin:6px 0">Name<br><input name="name" required maxlength="160" autocomplete="name" style="width:100%"></label>` +
+    `<label style="display:block;margin:6px 0">Email<br><input name="email" type="email" maxlength="200" autocomplete="email" style="width:100%"></label>` +
+    `<label style="display:block;margin:6px 0">Phone (optional)<br><input name="phone" type="tel" maxlength="40" autocomplete="tel" style="width:100%"></label>` +
+    `<input type="hidden" name="message" value="${e(msg)}"><button type="submit" style="margin-top:8px;padding:10px 18px">Send request</button><p data-status role="status" aria-live="polite"></p></form>` +
+    `<script>(function(){var f=document.getElementById('mp-bl-request');if(!f)return;f.addEventListener('submit',function(ev){ev.preventDefault();var st=f.querySelector('[data-status]'),b=f.querySelector('button');var v=function(n){return (f.elements[n]&&f.elements[n].value||'').trim();};` +
+    `if(!v('email')&&!v('phone')){st.textContent='Add an email or phone so we can reach you.';return;}b.disabled=true;st.textContent='Sending...';` +
+    `fetch(${JSON.stringify(api)},{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:f.dataset.store,name:v('name'),email:v('email'),phone:v('phone'),message:v('message')})})` +
+    `.then(function(r){return r.json().then(function(d){if(!r.ok||!d.ok)throw new Error(d.error||'Could not send');});}).then(function(){f.reset();st.textContent='Sent! We\\'ll get back to you.';}).catch(function(e){st.textContent=e.message;}).finally(function(){b.disabled=false;});});})();</script>`;
+}
 async function backlistBookDetailPage(env, deps, id, providedSlug) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return notFoundBacklistBookPage(deps);
   const db = (path, options) => deps.supabaseAdminFetch(env, path, options);
@@ -488,6 +528,9 @@ async function backlistBookDetailPage(env, deps, id, providedSlug) {
   // already follow for the customer-facing search app.
   const skus = (row.backlist_skus || []).filter(s => s.is_published && s.is_orderable && s.customer_enabled && Number(s.customer_price_cents || s.msrp_cents || 0) > 0);
   if (!skus.length) return notFoundBacklistBookPage(deps);
+  const gate = await backlistGate(db, row.store_id);
+  const requestFlags = skus.map(s => !!backlistRequestOnlyReason(s, gate.lastImportAt));
+  const allRequestOnly = requestFlags.every(Boolean), anyRequestOnly = requestFlags.some(Boolean);
   const canonicalSlug = backlistBookSlug(row.title, deps);
   const canonicalPath = `/book/${encodeURIComponent(row.id)}/${canonicalSlug}`;
   // A renamed title's old slug must never 404 -- id is the real lookup key,
@@ -505,7 +548,7 @@ async function backlistBookDetailPage(env, deps, id, providedSlug) {
   const isbn = skus.find(s => s.isbn)?.isbn || undefined;
   const skuRows = skus.map(s => {
     const priceCents = Number(s.customer_price_cents || s.msrp_cents || 0);
-    const delivery = estimateBacklistDelivery(s.on_sale_date, new Date(), deps.addBusinessDays);
+    const delivery = backlistDeliveryFor(s, gate, deps);
     return `<div style="margin-top:10px"><b>${deps.mtgEscapeHtml(s.format_name || 'Edition')}</b> -- $${deps.mtgEscapeHtml((priceCents / 100).toFixed(2))}<div class="mp-meta">${deps.mtgEscapeHtml(delivery.headline)}</div></div>`;
   }).join('');
   const html = deps.mtgPageShell({
@@ -519,7 +562,7 @@ async function backlistBookDetailPage(env, deps, id, providedSlug) {
       description,
       offers: skus.map(s => ({
         '@type': 'Offer', priceCurrency: 'USD', price: Number(s.customer_price_cents || s.msrp_cents || 0) / 100,
-        availability: 'https://schema.org/BackOrder', url: `https://www.themanapocket.com${canonicalPath}`,
+        availability: backlistRequestOnlyReason(s, gate.lastImportAt) ? 'https://schema.org/OutOfStock' : 'https://schema.org/BackOrder', url: `https://www.themanapocket.com${canonicalPath}`,
       })),
     },
     bodyHtml: `<div class="mp-crumb"><a href="/books">← Full PRH catalog</a></div>` +
@@ -529,10 +572,13 @@ async function backlistBookDetailPage(env, deps, id, providedSlug) {
       `${row.description ? `<p class="mp-sub">${deps.mtgEscapeHtml(text(row.description, 600))}</p>` : ''}` +
       skuRows +
       `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">` +
-      `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(searchHref)}">Buy this book →</a>` +
+      (allRequestOnly
+        ? `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="#mp-bl-request">Request this book →</a>`
+        : `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(searchHref)}">Buy this book →</a>`) +
       `<button id="mp-share-btn" style="padding:12px 20px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;cursor:pointer;font:inherit" data-title="${deps.mtgEscapeHtml(row.title)}" data-text="${deps.mtgEscapeHtml(description)}">Share</button>` +
       `</div>` +
       `</div></div>` +
+      (anyRequestOnly ? backlistRequestForm(row, skus, deps) : '') +
       renderBookAlertForm([alertBookTitle(row.title)],deps.publicStoreId,deps.mtgEscapeHtml) +
       // Same navigator.share / clipboard-copy / window.prompt fallback chain
       // preorders.js's own shareSku() already established for the comic
@@ -586,6 +632,11 @@ async function backlistCheckout(request, env, deps) {
   if (ids.length !== requested.length) return deps.json({ ok: false, error: 'An item selection is invalid' }, 400);
   const { data: skuRows } = await db(`backlist_skus?id=${inFilter(ids)}&store_id=eq.${encodeURIComponent(storeId)}&is_published=eq.true&is_orderable=eq.true&customer_enabled=eq.true&select=*,backlist_titles(title,cover_image_url)`);
   if ((skuRows || []).length !== ids.length) return deps.json({ ok: false, error: 'One of those books is no longer available to order' }, 409);
+  const gate = await backlistGate(db, storeId);
+  for (const row of skuRows) {
+    const reason = backlistRequestOnlyReason(row, gate.lastImportAt);
+    if (reason) return deps.json({ ok: false, requestOnly: reason, error: `${row.backlist_titles?.title || 'That book'} is by request right now${reason === 'incentive' ? ' (ratio / incentive cover)' : ''}. Open the book's page and tap "Request this book" -- we'll confirm with Penguin and send you a link to pay.` }, 409);
+  }
   const lines = [];
   let subtotalCents = 0, latestDelivery = null;
   for (const requestedItem of requested) {
@@ -593,7 +644,7 @@ async function backlistCheckout(request, env, deps) {
     const quantity = Math.max(1, Math.min(50, Number(requestedItem.quantity || 1)));
     const unitPriceCents = Number(sku.customer_price_cents || sku.msrp_cents || 0);
     if (unitPriceCents <= 0) return deps.json({ ok: false, error: `${sku.backlist_titles?.title || 'That title'} needs a confirmed selling price before checkout` }, 409);
-    const delivery = estimateBacklistDelivery(sku.on_sale_date, new Date(), deps.addBusinessDays);
+    const delivery = backlistDeliveryFor(sku, gate, deps);
     if (!latestDelivery || delivery.latestAvailable > latestDelivery.latestAvailable) latestDelivery = delivery;
     subtotalCents += unitPriceCents * quantity;
     lines.push({ sku, quantity, unitPriceCents, delivery });
@@ -857,7 +908,7 @@ async function adminCatalog(request, env, deps, url) {
   const limit = Math.min(100, Math.max(1, Number.parseInt(url.searchParams.get('limit'), 10) || 50));
   const offset = Math.max(0, Number.parseInt(url.searchParams.get('offset'), 10) || 0);
   const db = (path, options) => deps.supabaseAdminFetch(env, path, options);
-  let filter = `backlist_titles?store_id=eq.${encodeURIComponent(storeId)}&select=id,title,subtitle,series_name,publisher,writer,format_name,cover_image_url,is_published,is_featured,featured_rank,backlist_skus(id,upc,isbn,format_name,msrp_cents,customer_price_cents,customer_enabled,is_published,is_orderable,sales_status,on_sale_date)&order=title.asc&limit=${limit}&offset=${offset}`;
+  let filter = `backlist_titles?store_id=eq.${encodeURIComponent(storeId)}&select=id,title,subtitle,series_name,publisher,writer,format_name,cover_image_url,is_published,is_featured,featured_rank,backlist_skus(id,upc,isbn,format_name,msrp_cents,customer_price_cents,customer_enabled,is_published,is_orderable,sales_status,on_sale_date,is_incentive)&order=title.asc&limit=${limit}&offset=${offset}`;
   if (q) filter += `&or=(title.ilike.*${encodeURIComponent(q)}*,writer.ilike.*${encodeURIComponent(q)}*,series_name.ilike.*${encodeURIComponent(q)}*,publisher.ilike.*${encodeURIComponent(q)}*)`;
   const { data: titles, response } = await db(filter, { headers: { Prefer: 'count=exact' } });
   const total = Number(String(response.headers.get('content-range') || '').split('/')[1] || (titles || []).length);

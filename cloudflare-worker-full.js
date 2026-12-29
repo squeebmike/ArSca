@@ -28,6 +28,8 @@ export {CardReferenceArchive};
 import { renderBookAlertForm, alertBookTitle } from './scripts/book-alert-ui.mjs';
 import { handleBookAlertRequest, handleAccountBookAlerts, runBookAlerts } from './scripts/book-alerts.mjs';
 import { isBcwItem, isBcwPublished, catalogSelection, renderBcwCatalog, renderBcwProduct } from './scripts/bcw-storefront.mjs';
+import { handleSupplierOrders } from './scripts/supplier-orders.mjs';
+import { supplierFresh, dropshipCheckoutBlock, presalePastDue, DROPSHIP_MAX_PER_ORDER } from './scripts/supplier-freshness.mjs';
 import { importDropshipBatch } from './scripts/dropship-import.mjs';
 import { cachedCatalogSitemap } from './scripts/sitemap-cache.mjs';
 import { googleShoppingFeed, merchantShippingWeight } from './scripts/google-shopping-feed.mjs';
@@ -701,6 +703,9 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
     // future lifecycle value would hit the identical mismatch -- switched
     // to the one shared exclusion list so "shows as buyable" and "can
     // actually check out" can't drift apart again.
+    const supplierBlock = typeof dropshipCheckoutBlock === 'function' ? dropshipCheckoutBlock(d, qty) : '';
+    if (supplierBlock) return { error: json({ ok:false, error:supplierBlock }, 409) };
+    if (typeof presalePastDue === 'function' && presalePastDue(d)) return { error: json({ ok:false, error:`"${d.name || 'This presale'}" is past its release date and we're confirming our copies. Ask us about it.` }, 409) };
     if (storefrontStatusBlocks(invStatus, { presaleShipsLater:shopSellsFocPresale(row) }) || (d.source === 'foc_presale' && !d.focReceivedAt && !shopSellsFocPresale(row)) || availableQty < qty || d.soldAt || d.archivedAt) return { error: json({ ok:false, error:`"${d.name || 'An item'}" in your cart just sold out` }, 409) };
     const checkoutBase = Number(d.priceOverride || 0) || marketRulePrice(Number(d.market || d.marketPrice || d.rawMarketPrice || d.price || 0) || 0, d.priceRule);
     const unitPrice = Math.max(checkoutBase, Number(d.minPrice || 0) || 0, Number(d.autoFloor || 0) || 0) + (Number(d.signature_value || 0) || 0);
@@ -1037,7 +1042,8 @@ function storefrontStatusBlocks(status, item) {
 function shapeStorefrontItem(row) {
   const d = row.data || {};
   const rawQty = d.quantity ?? d.qty ?? 1;
-  const quantity = Number.isFinite(Number(rawQty)) ? Number(rawQty) : 1;
+  // Dropship counts are placeholders (BCW sends no real stock), so a customer sees and buys at most a few.
+  const quantity = Number.isFinite(Number(rawQty)) ? ((d.dropship === true || d.ownershipType === 'supplier') ? Math.min(Number(rawQty), typeof DROPSHIP_MAX_PER_ORDER === 'number' ? DROPSHIP_MAX_PER_ORDER : 5) : Number(rawQty)) : 1;
   const inventoryStatus = storefrontCleanText(d.lifecycle || d.status || row.status || 'in_stock', 40).toLowerCase();
   // Inventory photos have been saved under both `photos` (the edit modal)
   // and `images` (Pocket Scout / buy intake). Normalize both at the public
@@ -1089,6 +1095,7 @@ function shapeStorefrontItem(row) {
     shippingWeight: merchantShippingWeight(d,Math.max(rowBase,Number(d.minPrice||0)||0,Number(d.autoFloor||0)||0)+rowSignatureValue),
     supplierSku: storefrontCleanText(d.supplierSku || d.sku || '',160),
     supplierAvailability: storefrontCleanText(d.supplierAvailability || '',40),
+    supplierCheckedAt: storefrontCleanText(d.supplierCheckedAt || '',40),
     supplierSellingUnit: storefrontCleanText(d.supplierSellingUnit || '',200),
     supplierUpc: storefrontCleanText(d.supplierUpc || '',80),
     // A generic barcode can be store-internal; only explicit global-ID
@@ -1113,7 +1120,8 @@ function shapeStorefrontItem(row) {
     comic: storefrontComicDetailFor(d),
     // An old sync may have changed an eBay placeholder's status to in_stock.
     // Receipt, not that status label, establishes physical stock for sale.
-    awaitingReceipt: d.source === 'foc_presale' && !d.focReceivedAt && !shopSellsFocPresale(row),
+    // A presale two weeks past its date that never came in stops taking orders (supplier-freshness.mjs).
+    awaitingReceipt: d.source === 'foc_presale' && !d.focReceivedAt && (!shopSellsFocPresale(row) || (typeof presalePastDue === 'function' && presalePastDue(d))),
     // A ratio cover listed on eBay sells here too, at its eBay price (store, 2026-12-13). Each sale here
     // lowers the eBay listing, so the same copy never sells twice. Ships when it arrives.
     presaleShipsLater: shopSellsFocPresale(row), onSaleDate: shopSellsFocPresale(row) ? storefrontCleanText(d.onSaleDate || '', 20) : '',
@@ -1178,6 +1186,7 @@ function offerDeps(env) {
 }
 function isStorefrontItemAvailable(i) {
   if(i.awaitingReceipt)return false;
+  if(i.dropship && typeof supplierFresh === 'function' && !supplierFresh(i.supplierCheckedAt))return false; // old supplier data: request-only
   if(i.dropship && String(i.vendor).toUpperCase()==='BCW' && i.supplierAvailability !== 'in_stock') return false;
   if(i.dropship && i.supplierAvailability && i.supplierAvailability !== 'in_stock') return false;
   // Store report: eBay-only FOC presale placeholder rows (status:'presale',
@@ -3221,7 +3230,7 @@ function categoryLandingHref(slug) { return `/category/${encodeURIComponent(slug
 // visibly sat in the live shop grid as a clickable card that 404'd the
 // instant it was clicked. See the /item/{id} route handler below for the
 // other half of that fix.
-const STOREFRONT_DATA_KEYS=["archivedAt", "brand", "cardNumber", "cardSubset", "category", "checklistSection", "collectorNumber", "collector_number", "comicMetadata", "condition", "configuration", "customUrl", "description", "dropship", "ean", "finish", "focComicDetail", "focReceivedAt", "game", "grade", "grader", "grading_company", "gtin", "image", "imageUrl", "image_url", "images", "img", "isSealed", "is_relic", "is_sealed", "is_signed", "isbn", "itemType", "item_type", "language", "lifecycle", "linkUrl", "manufacturer", "manufacturerPartNumber", "manufacturer_part_number", "market", "marketPrice", "autoFloor", "minPrice", "mpn", "name", "number", "onlineListed", "photo", "photoDataUrl", "photos", "player", "priceOverride", "priceRule", "productType", "product_type", "qty", "quantity", "rarity", "rawMarketPrice", "reviews", "scryfallId", "scryfall_id", "series", "set", "setCode", "set_code", "showSoldOut", "signature_value", "signed_by", "sku", "soldAt", "sold_at", "source", "sport", "status", "subject", "subset", "supplierAvailability", "supplierCategoryPaths", "supplierSellingUnit", "supplierSku", "supplierSpecifications", "supplierUpc", "tcgPlayerId", "tcgplayerId", "tcgplayerProductId", "team", "thumbnail", "title", "treatment", "type", "upc", "variant", "vendor", "year", "focIncentive", "ebayListingId", "ebayWithdrawnAt", "onSaleDate", "shipWeightOz", "weightValue", "weightUnit", "shipWeightSource", "shipContentsOz"];
+const STOREFRONT_DATA_KEYS=["archivedAt", "brand", "cardNumber", "cardSubset", "category", "checklistSection", "collectorNumber", "collector_number", "comicMetadata", "condition", "configuration", "customUrl", "description", "dropship", "ean", "finish", "focComicDetail", "focReceivedAt", "game", "grade", "grader", "grading_company", "gtin", "image", "imageUrl", "image_url", "images", "img", "isSealed", "is_relic", "is_sealed", "is_signed", "isbn", "itemType", "item_type", "language", "lifecycle", "linkUrl", "manufacturer", "manufacturerPartNumber", "manufacturer_part_number", "market", "marketPrice", "autoFloor", "minPrice", "mpn", "name", "number", "onlineListed", "photo", "photoDataUrl", "photos", "player", "priceOverride", "priceRule", "productType", "product_type", "qty", "quantity", "rarity", "rawMarketPrice", "reviews", "scryfallId", "scryfall_id", "series", "set", "setCode", "set_code", "showSoldOut", "signature_value", "signed_by", "sku", "soldAt", "sold_at", "source", "sport", "status", "subject", "subset", "supplierAvailability", "supplierCategoryPaths", "supplierSellingUnit", "supplierSku", "supplierSpecifications", "supplierUpc", "tcgPlayerId", "tcgplayerId", "tcgplayerProductId", "team", "thumbnail", "title", "treatment", "type", "upc", "variant", "vendor", "year", "focIncentive", "ebayListingId", "ebayWithdrawnAt", "onSaleDate", "shipWeightOz", "weightValue", "weightUnit", "shipWeightSource", "shipContentsOz", "supplierCheckedAt", "focStillComingUntil"];
 const STOREFRONT_SELECT='id,status,created_at,updated_at,'+STOREFRONT_DATA_KEYS.map(k=>'sf_'+k+':data->'+k).join(',')+',sf_raw_scryfallId:data->raw->scryfallId,sf_raw_tcgPlayerId:data->raw->tcgPlayerId,sf_raw_setCode:data->raw->setCode,sf_ref_scryfallId:data->externalRefs->scryfallId,sf_ref_tcgPlayerId:data->externalRefs->tcgPlayerId';
 function storefrontProjectedRow(row){if(row.data)return row;return {...row,data:{...Object.fromEntries(STOREFRONT_DATA_KEYS.map(k=>[k,row['sf_'+k]])),raw:{scryfallId:row.sf_raw_scryfallId,tcgPlayerId:row.sf_raw_tcgPlayerId,setCode:row.sf_raw_setCode},externalRefs:{scryfallId:row.sf_ref_scryfallId,tcgPlayerId:row.sf_ref_tcgPlayerId}}};}
 // The public catalog reads the storefront_inventory view
@@ -8202,6 +8211,11 @@ async function routeRequest(request, env, ctx) {
       response.headers.set('X-Robots-Tag', 'noindex, follow');
       return response;
     }
+    // Needs ordering: sold BCW / paid backlist lines not yet ordered from the supplier (scripts/supplier-orders.mjs).
+    if (url.pathname.startsWith('/supplier/')) {
+      const supplierResponse = await handleSupplierOrders(request, env, url, { supabaseAdminFetch, requireStoreUser, json, readJsonWithLimit });
+      if (supplierResponse) return supplierResponse;
+    }
     if (url.pathname === '/public/monthly-box' || url.pathname === '/monthly-box/admin') return handleMonthlyBoxRequest(request,env,url,monthlyBoxDeps());
     if (url.pathname === '/public/preorders' || url.pathname.startsWith('/public/preorders/') || url.pathname === '/preorders/catalog' || url.pathname === '/public/comics/new-releases' || url.pathname === '/public/shipping/quotes' || url.pathname.startsWith('/foc/admin/') || url.pathname.startsWith('/preorder/') || url.pathname === '/sitemap-preorders.xml') {
       return await handleFocRequest(request, env, url, {
@@ -9906,12 +9920,14 @@ async function routeRequest(request, env, ctx) {
     // GOOGLE SHOPPING (scripts/google-shopping-feed.mjs): the product feed the
     // store registers once in Google Merchant Center for free Shopping listings.
     if (url.pathname === '/feeds/google-shopping.xml' && request.method === 'GET') {
-      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v4', { method:'GET' });
+      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v5', { method:'GET' });
       const cached = await caches.default.match(cacheKey);
       if (cached) return cached;
       if (!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY))) return new Response('Storefront service unavailable', { status: 503 });
       const allListable = await fetchAllListableStorefrontItemsCached(env, ctx);
-      const response = new Response(googleShoppingFeed(allListable, { itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable }), { headers: { 'Content-Type': 'application/xml;charset=UTF-8' } });
+      // Only what we can actually fulfill: no supplier items on old stock data, no past-due presales.
+      const feedItems = allListable.filter(item => !(item.dropship && !supplierFresh(item.supplierCheckedAt)) && !item.awaitingReceipt);
+      const response = new Response(googleShoppingFeed(feedItems, { itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable }), { headers: { 'Content-Type': 'application/xml;charset=UTF-8' } });
       response.headers.set('Cache-Control', 'public, max-age=3600');
       ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
       return response;

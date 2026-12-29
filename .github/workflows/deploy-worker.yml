@@ -53,6 +53,8 @@ on:
       - scripts/backlist-catalog.mjs
       - scripts/customer-account.mjs
       - scripts/consignor-portal.mjs
+      - scripts/supplier-freshness.mjs
+      - scripts/supplier-orders.mjs
       - scripts/fan-club.mjs
       - scripts/topps-checklist-parser.js
       - scripts/web-loyalty.mjs

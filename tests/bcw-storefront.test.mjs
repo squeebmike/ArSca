@@ -17,7 +17,7 @@ for(const name of ['BUILT_IN_ITEM_SIMPLE_FIELDS','BUILT_IN_ITEM_ALIASED_FIELDS']
  const start=source.indexOf('const '+name+' = [');const end=source.indexOf('];',start)+2;vm.runInContext(source.slice(start,end),ctx);
 }
 for(const name of ['inventoryIsDropship','readBuiltInSimpleField','mergeBuiltInSimpleField','mapBuiltInItem','builtInDataFromItem','inventoryMatchesStatus','inventoryCostBasis','dedupeLinkedInventoryItems','renderStats']) vm.runInContext(fn(source,name),ctx);
-const incoming=await prepareDropship({sku:'1-TEST',name:'BCW bags',price:15,cost:7,availability:'in_stock',category_paths:['Comics > Bags'],description:'Protect comics',image_urls:['https://example.com/front.jpg']},{storeId:'test',nowIso:new Date().toISOString(),publish:true});
+const incoming=await prepareDropship({sku:'1-TEST',name:'BCW bags',price:15,cost:7,availability:'in_stock',checked_at:new Date().toISOString(),category_paths:['Comics > Bags'],description:'Protect comics',image_urls:['https://example.com/front.jpg']},{storeId:'test',nowIso:new Date().toISOString(),publish:true});
 const mapped=ctx.mapBuiltInItem(incoming);
 assert.equal(mapped.dropship,true);assert.equal(mapped.status,'in_stock');assert.equal(mapped.lifecycle,'in_stock');assert.equal(mapped.supplierCost,7);
 const saved=ctx.builtInDataFromItem(mapped,{name:'Updated product'});
@@ -53,6 +53,8 @@ assert.ok([...doc.querySelectorAll('script')].every(s=>!s.textContent.includes('
 const schema=JSON.parse(doc.querySelector('script[type="application/ld+json"]').textContent);
 assert.equal(schema[0].sku,'1-TEST');assert.equal(schema[0].offers.price,15);assert.equal(schema[0].offers.availability,'https://schema.org/InStock');
 assert.match(renderBcwProduct({...item,quantity:0}),/schema.org\/OutOfStock/);
+// Supplier data older than a week: page stays up, but request-only (scripts/supplier-freshness.mjs).
+{const stale={...item,supplierCheckedAt:'2026-01-01T00:00:00Z'};assert.equal(isBcwPublished(stale),true);assert.match(renderBcwProduct(stale),/schema.org\/OutOfStock/);assert.match(renderBcwProduct(stale),/Available by request/);assert.match(renderBcwProduct(stale),/mp-product-ask-box" class="mp-product-ask" open/);}
 assert.match(renderBcwCatalog(selection),new RegExp(productPath(item)));
 assert.match(renderBcwCatalog(catalogSelection([],new URLSearchParams())),/noindex,follow/);
 assert.match(renderBcwCatalog(catalogSelection([item],new URLSearchParams('q=bags'))),/noindex,follow/);

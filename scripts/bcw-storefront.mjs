@@ -1,5 +1,6 @@
 // Public rendering receives only shapeStorefrontItem's allowlisted fields.
 import { productShoppingParts } from './product-shopping.mjs';
+import { supplierFresh } from './supplier-freshness.mjs';
 import { googleAnalyticsTag, productViewAnalytics } from './store-analytics.mjs';
 import { storeOrganization, productIdentity, storePolicyHtml } from './storefront-seo.mjs';
 const origin = 'https://www.themanapocket.com';
@@ -9,9 +10,11 @@ const money = v => '$'+Number(v||0).toFixed(2);
 export const isBcwItem = i => i.dropship === true && String(i.vendor).toUpperCase() === 'BCW';
 export const productPath = i => '/item/'+encodeURIComponent(i.id)+'/'+(String(i.name||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'card');
 export function isBcwPublished(i){
-  return isBcwItem(i) && bcwAvailable(i) && i.onlineListed && i.price>0 && !i.soldAt && !i.archivedAt && !i.linkUrl && !['sold','archived','returned','deleted','sold_pending_pickup','sold_pending_shipment','hold','lost_damaged','presale','bundled'].includes(i.inventoryStatus);
+  return isBcwItem(i) && bcwInStockSnapshot(i) && i.onlineListed && i.price>0 && !i.soldAt && !i.archivedAt && !i.linkUrl && !['sold','archived','returned','deleted','sold_pending_pickup','sold_pending_shipment','hold','lost_damaged','presale','bundled'].includes(i.inventoryStatus);
 }
-export const bcwAvailable = i => i.quantity>0 && i.supplierAvailability==='in_stock';
+// Page stays up on the last snapshot; buying needs a supplier check within the last week (supplier-freshness.mjs).
+export const bcwInStockSnapshot = i => i.quantity>0 && i.supplierAvailability==='in_stock';
+export const bcwAvailable = i => bcwInStockSnapshot(i) && supplierFresh(i.supplierCheckedAt);
 export function catalogSelection(items, params){
   const q=(params.get('q')||'').trim().slice(0,120), category=(params.get('category')||'').slice(0,300);
   const published=items.filter(isBcwPublished).sort((a,b)=>a.name.localeCompare(b.name));

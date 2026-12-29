@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2026.12.29-dollar-starts';
+const APP_VERSION = '2026.12.29-fulfillable';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -15539,7 +15539,7 @@ const BUILT_IN_ITEM_SIMPLE_FIELDS = [
   // computeAutoFloor. Listed here so it survives every later save.
   ['autoFloor',0,'num'],
   // A PriceCharting link the store pasted itself (2026-12-02): the cover-kind check never drops it.
-  ['pricechartingLinkedByHand',false,'bool'], ['noDollarStart',false,'bool'],
+  ['pricechartingLinkedByHand',false,'bool'], ['noDollarStart',false,'bool'], ['focReceivedAt',''], ['focStillComingUntil',''],
   // The exact PokemonPriceTracker printing this copy is ("Unlimited",
   // "1st Edition Holofoil"...) and whether a person picked it -- see
   // pptEditionPrinting.
@@ -19016,7 +19016,7 @@ function switchTab(name, btn){
   if(name === 'database') setTimeout(()=>window.ensureDatabasePanel?.(), 0);
   if(name === 'cardintake') setTimeout(()=>window.ensureCardIntakePanel?.(), 0);
   if(name === 'tasks') setTimeout(()=>window.ensureDailyTasksPanel?.(), 0);
-  if(name === 'orders') setTimeout(()=>{ renderOrdersBoard(); renderFocPreorderOrders(); renderStorefrontOrders(); }, 0);
+  if(name === 'orders') setTimeout(()=>{ renderOrdersBoard(); renderFocPreorderOrders(); renderStorefrontOrders(); if(typeof renderSupplierOrders === 'function') renderSupplierOrders(); }, 0);
   if(name === 'articles') setTimeout(()=>renderSubstackArticles(), 0);
   if(name === 'whatnot' && window.renderWhatnotBridge) setTimeout(()=>window.renderWhatnotBridge(), 0);
   if(name === 'sales' && window.renderExpensesPanel) setTimeout(()=>window.renderExpensesPanel(), 0);

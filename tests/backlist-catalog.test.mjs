@@ -134,6 +134,7 @@ function mockDeps(overrides = {}) {
   const inserts = [];
   const deps = mockDeps({
     supabaseAdminFetch:async (env, path, options) => {
+      if (path.startsWith('backlist_imports?')) return { data:[{ completed_at:new Date().toISOString() }] };
       if (path.startsWith('backlist_skus?')) return { data:[sku] };
       if (options?.method === 'POST') inserts.push({ path, body:JSON.parse(options.body) });
       return { data:[] };

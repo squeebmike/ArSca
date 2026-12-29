@@ -39,7 +39,10 @@ assert.equal((feed.match(/<item>/g) || []).length, 1, 'duplicates and unsellable
 
 const worker = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
 assert.match(worker, /url\.pathname === '\/feeds\/google-shopping\.xml'/);
-assert.match(worker, /googleShoppingFeed\(allListable, \{ itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable \}\)/, 'feed uses the cached shop list and the shop availability rule');
+assert.match(worker, /const allListable = await fetchAllListableStorefrontItemsCached\(env, ctx\)/, 'feed uses the cached shop list');
+assert.match(worker, /googleShoppingFeed\(feedItems, \{ itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable \}\)/, 'feed uses the shop availability rule');
+// Store, 2026-12-29: only advertise what we can fulfill -- no supplier items on old stock data, no past-due presales.
+assert.match(worker, /allListable\.filter\(item => !\(item\.dropship && !supplierFresh\(item\.supplierCheckedAt\)\) && !item\.awaitingReceipt\)/);
 assert.match(fs.readFileSync(new URL('../wrangler.deploy.jsonc', import.meta.url), 'utf8'), /"www\.themanapocket\.com\/feeds\/\*"/, 'the website domain routes /feeds/ to the Worker');
 console.log('Google Shopping feed: fields, escaping, identifiers, condition, presale and skips passed');
 
