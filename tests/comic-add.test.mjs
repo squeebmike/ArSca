@@ -109,3 +109,11 @@ assert.equal(C.pricechartingSearchUrl(' 247 Comics  Presents 1 '), 'https://www.
   assert.match(ui2, /comicAdd\.pasteOne\(/, 'Connect rows take a pasted PriceCharting link');
   console.log('Comic add: PriceCharting links, covers on matches and pasted links passed');
 }
+{
+  const app = fs.readFileSync('scripts/dashboard-app.js', 'utf8'), page = fs.readFileSync('dashboard.html', 'utf8');
+  assert.match(page, /<div id="edit-pricecharting-preview"><\/div>/, 'item edit shows the linked PriceCharting product');
+  assert.match(app, /OPEN ON PRICECHARTING ↗/);
+  assert.match(app, /if\(id\) loadInventoryPcPreview\(id\);/, 'a saved link shows when the item opens');
+  assert.match(app, /A full product page link names one exact comic: open it, don't search\./);
+  console.log('Item edit: linked PriceCharting cover + link, exact pasted page passed');
+}
