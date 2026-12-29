@@ -1,9 +1,17 @@
 import {licensedSportsSets} from '../scripts/licensed-sports-seed.mjs';
 import assert from 'node:assert/strict';
-import {archiveNonbaseSections} from '../scripts/topps/archive-nonbase-sections.mjs';
+import {archiveNonbaseSetIds,archiveNonbaseSource} from '../scripts/topps/archive-nonbase-sections.mjs';
+const archiveNonbaseSections=archiveNonbaseSetIds.map(archiveNonbaseSource);
+{
+ // Memory: the archive stays JSON text until a set is opened (built eagerly it
+ // took ~68 MB of every Worker isolate). ASCII keeps the bundled text compact.
+ const fs=await import('node:fs');const text=fs.readFileSync(new URL('../scripts/topps/archive-nonbase-sections.mjs',import.meta.url),'utf8');
+ assert.doesNotMatch(text,/export const archiveNonbaseSections=/);assert.doesNotMatch(text,/[^\x00-\x7f]/);
+ assert.equal(archiveNonbaseSource('no-such-set'),null);
+}
 import {bowmanProspectSections} from '../scripts/topps/bowman-prospect-sections.mjs';
 import {baseballChecklistInventoryMatches} from '../scripts/topps/public-checklist-policy.mjs';
-import {sectionsForSet,baseballSectionSitemapPaths,prospectUrlCorrections,handleBaseballSections} from '../scripts/baseball-section-pages.mjs';
+import {sectionsForSet,baseballSectionSitemapPaths,allProspectUrlCorrections,prospectUrlCorrection,handleBaseballSections} from '../scripts/baseball-section-pages.mjs';
 import {baseballSets} from '../scripts/topps/baseball-seed.mjs';
 import {footballSets} from '../scripts/topps/football-seed.mjs';
 import {sportsReferenceRows,sportsPlayerTeamSearch} from '../scripts/sports-player-team-search.mjs';
@@ -23,6 +31,7 @@ for(const set of sets){
   assert.ok(!identities.has(key),'duplicate prospect '+set.id+' '+key);identities.add(key);
  }
 }
+const prospectUrlCorrections=allProspectUrlCorrections();
 assert.equal(Object.keys(prospectUrlCorrections).length,556);
 for(const [old,target] of Object.entries(prospectUrlCorrections)){
  assert.ok(!paths.includes(old),old);assert.ok(paths.includes(target),target);
