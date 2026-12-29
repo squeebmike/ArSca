@@ -117,3 +117,20 @@ assert.equal(C.pricechartingSearchUrl(' 247 Comics  Presents 1 '), 'https://www.
   assert.match(app, /A full product page link names one exact comic: open it, don't search\./);
   console.log('Item edit: linked PriceCharting cover + link, exact pasted page passed');
 }
+{
+  // Photo lookup: what the cover says -> search text + which cover to outline.
+  assert.equal(C.photoSearchText({ series:'Amazing Spider-Man', issue:'300', year:'1988' }), 'Amazing Spider-Man 300 1988');
+  assert.equal(C.photoSearchText({ series:'Batman', issue:'25', year:'May' }), 'Batman 25');
+  const k = C.photoCoverHint({ cover:'Cover K 1:25 Ratio Daniel Warren Johnson' });
+  assert.equal(k.letter, 'K');
+  assert.ok(C.coverMatchesHint('Cover K - 1:25 Ratio Daniel Warren Johnson Var', k));
+  assert.ok(!C.coverMatchesHint('Cover A', k));
+  assert.ok(C.coverMatchesHint('Cover B 1:25 Ratio', C.photoCoverHint({ cover:'1:25' })));
+  assert.ok(!C.coverMatchesHint('Cover A', C.photoCoverHint({ cover:'' })), 'a plain cover outlines nothing');
+  const ui3 = fs.readFileSync('scripts/comic-add.js', 'utf8'), worker = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
+  assert.match(ui3, /post\('\/identify\/comic', \{ image \}\)/);
+  assert.match(ui3, /if\(c\.barcode\.length === 17\) return scanned\(c\.barcode\);/, 'a readable barcode wins over the title');
+  assert.match(worker, /if \(url\.pathname === '\/identify\/comic'\) \{[\s\S]{0,400}requireStoreUser[\s\S]{0,500}enforceUsageLimit\(env, `identify-comic:/, 'photo reading needs a store login and is rate limited');
+  assert.match(worker, /never guess a title you cannot read and never estimate a price/);
+  console.log('Comic photo lookup: search text, cover outline, barcode first, login + rate limit passed');
+}

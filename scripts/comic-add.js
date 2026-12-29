@@ -77,10 +77,12 @@
           onkeydown="if(event.key==='Enter'){event.preventDefault();comicAdd.search(this.value)}">
         <button class="hbtn primary" onclick="comicAdd.search(document.getElementById('ca-q').value)">FIND</button>
         <button class="hbtn" id="ca-cam-btn" onclick="comicAdd.toggleCamera()">📷 CAMERA</button>
+        <label class="hbtn" style="margin:0;cursor:pointer">📸 PHOTO<input type="file" accept="image/*" capture="environment" hidden onchange="comicAdd.photo(this.files[0]);this.value=''"></label>
         <a class="hbtn" href="https://www.pricecharting.com/category/comic-books" target="_blank" rel="noopener" onclick="this.href=comicAdd.pcSearchUrl(document.getElementById('ca-q').value)">PRICECHARTING ↗</a>
       </div>
       <div style="font:9px var(--font-mono);color:var(--dim);margin-top:4px">Can't find it? Tap PRICECHARTING ↗, find the book there, copy the page link, paste it in the box above and press FIND.</div>
       <video id="ca-video" playsinline muted hidden style="width:100%;max-height:240px;margin-top:8px;border-radius:8px;background:#000;object-fit:cover"></video>
+      <div id="ca-photo" hidden style="display:flex;gap:8px;align-items:center;margin-top:8px"></div>
       <div id="ca-status" style="font:700 10px var(--font-mono);color:var(--dim);margin:8px 0;min-height:14px">Tap the cover in your hand to put it on the stack. Scan or tap again for another copy.</div>
       <div id="ca-nav"></div>
       <div id="ca-results"></div>
@@ -118,6 +120,49 @@
     S.busy = false;
     paintResults();
     paintNav();
+    markPhotoHint();
+  }
+  // ── PHOTO ── a picture of the cover: Claude reads what's printed (title,
+  // issue, cover wording, barcode); PriceCharting is searched with it and the
+  // matching cover is outlined. The store still taps the right one.
+  function shrink(file){
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => { const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', .85)); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not open that picture')); };
+      img.src = url;
+    });
+  }
+  async function photo(file){
+    if(!file || S.busy) return;
+    const box = document.getElementById('ca-photo');
+    try {
+      status('Reading the cover…', 'var(--gold)');
+      const image = await shrink(file);
+      if(box){ box.hidden = false; box.innerHTML = `<img src="${image}" alt="Your photo" style="width:72px;height:108px;object-fit:cover;border-radius:4px;border:2px solid var(--gold)"><span id="ca-photo-read" style="font:700 10px var(--font-mono);color:var(--dim)">Your photo</span>`; }
+      const d = await post('/identify/comic', { image });
+      const c = (d.comics || [])[0];
+      if(!c){ status('Could not read a comic title on that photo. Try closer, straight on, with the logo and issue number showing.', 'var(--gold)'); return; }
+      const read = c.series + (c.issue ? ' #' + c.issue : '') + (c.cover ? ' · ' + c.cover : '') + (c.publisher ? ' · ' + c.publisher : '') + (c.year ? ' · ' + c.year : '');
+      const label = document.getElementById('ca-photo-read'); if(label) label.textContent = 'Read: ' + read;
+      if(c.barcode.length === 17) return scanned(c.barcode);
+      S.photoHint = C.photoCoverHint(c);
+      const q = C.photoSearchText(c), input = document.getElementById('ca-q');
+      if(input) input.value = q;
+      await search(q);
+    } catch(e){ status('Photo lookup failed: ' + e.message, 'var(--red)'); }
+  }
+  // Outline the cover(s) matching what the photo said (e.g. Cover K).
+  function markPhotoHint(){
+    const hint = S.photoHint; S.photoHint = null;
+    if(!hint) return;
+    let n = 0;
+    S.groups.flatMap(g => g.items).forEach(p => {
+      if(!C.coverMatchesHint(p.info.cover, hint)) return;
+      n++;
+      document.querySelectorAll(`#ca-results [data-pc="${CSS.escape(String(p.productId))}"]`).forEach(el => { el.style.borderColor = 'var(--gold)'; el.style.boxShadow = '0 0 0 3px var(--gold) inset'; });
+    });
+    if(n) status('Outlined in gold: the cover your photo matches. Compare and tap the right one.', 'var(--g)');
   }
   // A PriceCharting page link pasted in the box: that exact comic, ready to tap.
   async function resolvePc(link){
@@ -493,6 +538,6 @@
   }
   function page(d){ S.connect.page = Math.max(0, S.connect.page + d); paintConnect(); }
 
-  window.comicAdd = { open, close, show, search, go, pick, toggleCamera, line, remove, setAll, clear, addAll, findOne, findPage, pasteOne, link, connectBest, page, pcSearchUrl:C.pricechartingSearchUrl, _state:S };
+  window.comicAdd = { open, close, show, search, go, pick, toggleCamera, line, remove, setAll, clear, addAll, findOne, findPage, pasteOne, photo, link, connectBest, page, pcSearchUrl:C.pricechartingSearchUrl, _state:S };
   window.openComicAdd = open;
 })();

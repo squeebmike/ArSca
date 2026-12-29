@@ -6321,6 +6321,48 @@ async function fetchEbayImageSearch(env, base64Image, opts = {}) {
   return { source: 'ebay_image', listings: items.map(normalizeBrowseListing).filter(Boolean), warning: null };
 }
 
+// Comic cover photo -> what is printed on it (store, 2026-12-29: "a way to
+// take a picture and have it find it on PriceCharting"). Like the card
+// reader above, Claude only reads printed text; the dashboard searches
+// PriceCharting with it and the store taps the matching cover.
+const COMIC_PHOTO_PROMPT = 'You are looking at a photo of the front cover (or the barcode box) of one physical comic book. Read only what is printed -- never guess a title you cannot read and never estimate a price. '
+  + 'Respond with strict JSON only, no markdown fences, no prose, exactly this shape:\n'
+  + '{"comics":[{"series":"","issue":"","cover":"","publisher":"","year":"","month":"","creators":"","barcode":"","confidence":"high"|"medium"|"low"}]}\n'
+  + 'series is the title as printed in the logo (e.g. "Amazing Spider-Man", "Batman"), without the issue number. issue is the issue number only (e.g. "1", "300", "25.BEY"). '
+  + 'cover is any printed variant wording such as "Cover B", "Variant", "1:25", "Virgin", "Foil", "2nd Printing", or an artist named as the variant artist; leave it blank for a plain cover. '
+  + 'publisher is the publisher logo text (Marvel, DC, Image, Boom!, IDW, Dark Horse...). year and month are the cover date if printed. creators lists names printed on the cover. '
+  + 'barcode is every digit printed under the barcode, including the small 5-digit add-on, with no spaces (leave blank if not visible). '
+  + 'Usually there is one comic; list more only if several separate comics are clearly in the photo (at most 4).';
+async function identifyComicsFromImageBase64(env, rawBase64) {
+  if (!env.ANTHROPIC_API_KEY) { const e = new Error('ANTHROPIC_API_KEY not set'); e.status = 500; throw e; }
+  const res = await fetch(`${ANTHROPIC_BASE}/messages`, {
+    method: 'POST',
+    headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 500,
+      temperature: 0,
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: rawBase64 } },
+        { type: 'text', text: COMIC_PHOTO_PROMPT },
+      ] }],
+    }),
+  });
+  if (!res.ok) { const e = new Error('Anthropic ' + res.status + ': ' + (await res.text()).slice(0, 300)); e.status = res.status === 429 ? 429 : 502; throw e; }
+  const data = await res.json().catch(() => ({}));
+  const block = Array.isArray(data.content) ? data.content.find(b => b.type === 'text') : null;
+  const text = String(block?.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  let parsed;
+  try { parsed = JSON.parse(text); } catch (_) { const e = new Error('Model did not return valid JSON'); e.status = 502; throw e; }
+  const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+  return (Array.isArray(parsed.comics) ? parsed.comics : []).filter(c => c && str(c.series, 120)).slice(0, 4).map(c => ({
+    series: str(c.series, 120), issue: str(c.issue, 20), cover: str(c.cover, 80), publisher: str(c.publisher, 60),
+    year: /^\d{4}$/.test(str(c.year, 4)) ? str(c.year, 4) : '', month: str(c.month, 20), creators: str(c.creators, 160),
+    barcode: str(c.barcode, 40).replace(/\D/g, '').slice(0, 17),
+    confidence: ['high', 'medium', 'low'].includes(c.confidence) ? c.confidence : 'low',
+  }));
+}
+
 // General-purpose (non-card) resale item identification + OCR, folded into
 // one Claude vision call rather than a separate OCR provider -- the card
 // pipeline (identifyPrompt above) already proves this reads printed text
@@ -10841,6 +10883,26 @@ async function routeRequest(request, env, ctx) {
     // kicked off from a Worker execution context so it keeps running after a
     // closed browser tab) can call the exact same identification logic this
     // route uses, instead of drifting into a second copy of the prompt.
+    if (url.pathname === '/identify/comic') {
+      if (request.method !== 'POST') return json({ ok:false, error: 'POST only' }, 405);
+      if (!env.ANTHROPIC_API_KEY) return json({ ok:false, error: 'ANTHROPIC_API_KEY not set' }, 500);
+      const storeId = requestStoreId(request, url);
+      const auth = await requireStoreUser(request, env, storeId);
+      if (auth.error) return auth.error;
+      const limited = await readJsonWithLimit(request, 6 * 1024 * 1024);
+      if (limited.error) return limited.error;
+      const body = limited.data;
+      const rawBase64 = String(body.image || '').includes(',') ? String(body.image).split(',').pop() : String(body.image || '');
+      if (!rawBase64) return json({ ok:false, error:'image is required' }, 400);
+      const rateError = await enforceUsageLimit(env, `identify-comic:${storeId}:${auth.user.id}`, 60, 60);
+      if (rateError) return rateError;
+      try {
+        return json({ ok:true, comics: await identifyComicsFromImageBase64(env, rawBase64) });
+      } catch (e) {
+        return json({ ok:false, error: e.message }, e.status || 502);
+      }
+    }
+
     if (url.pathname === '/identify/card') {
       if (request.method !== 'POST') return json({ ok:false, error: 'POST only' }, 405);
       if (!env.ANTHROPIC_API_KEY) return json({ ok:false, error: 'ANTHROPIC_API_KEY not set' }, 500);
