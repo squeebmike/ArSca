@@ -1,3 +1,4 @@
+import { unorderedBacklistLines, markOrdered } from './supplier-orders.mjs';
 import {comicDisplayName} from './comic-display-name.mjs';
 import { loadWeekSummary } from './foc-week-summary.mjs';
 import { renderBookAlertForm, alertBookTitle } from './book-alert-ui.mjs';
@@ -2151,6 +2152,10 @@ async function exportPrh(env,deps,url,request){
   const ebayPresold=await ebayPresoldBySku(db,storeId);
   const {data:skus}=await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycleId)}&select=id,upc,title,variant_label,cover_artist,store_quantity&order=title.asc`);
   const lines=[['UPC','Quantity','Title','Variant','Cover Artist'].map(csvField).join(',')];
+  // Paid Penguin backlist books not yet ordered ride this same order (scripts/supplier-orders.mjs); they're marked
+  // ordered when this cycle's PRH order is submitted.
+  const backlist=await unorderedBacklistLines(db,storeId).catch(()=>[]);
+  for(const line of backlist)if(line.code)lines.push([line.code,line.quantity,'BACKLIST '+line.order+': '+line.title,'',''].map(csvField).join(','));
   for(const sku of skus||[]){const total=(qty.get(sku.id)||0)+Number(sku.store_quantity||0)+(ebayPresold.get(sku.id)||0);if(total<=0)continue;lines.push([sku.upc,total,sku.title,sku.variant_label||'',sku.cover_artist||''].map(csvField).join(','));}
   return new Response(lines.join('\r\n'),{status:200,headers:{...deps.CORS,'Content-Type':'text/csv;charset=utf-8','Content-Disposition':`attachment; filename="prh-foc-${cycleId}.csv"`,'Cache-Control':'no-store'}});
 }
@@ -2904,6 +2909,9 @@ async function adminPrhSubmission(request,env,deps,url){
   await db(`foc_cycles?id=eq.${encodeURIComponent(cycleId)}&store_id=eq.${encodeURIComponent(storeId)}&cart_uploaded_at=is.null`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({cart_uploaded_at:new Date().toISOString()})});
   const finalQtyBySku=new Map(lineItems.map(li=>[li.skuId,li.finalQty]));
   const {ebayWithdrawnSkuIds,ebayQuantityUpdatedSkuIds}=await syncFocEbayListingsToOrder(env,deps,db,storeId,cycleId,finalQtyBySku);
+  // The backlist books the order file carried are on this PRH order now.
+  let backlistOrdered=0;
+  try{const bl=(await unorderedBacklistLines(db,storeId)).filter(l=>l.code);backlistOrdered=await markOrdered(db,storeId,bl.map(l=>l.key),true,auth.user?.id);}catch(_){}
   return deps.json({ok:true,submission:inserted,ebayWithdrawnCount:ebayWithdrawnSkuIds.length,ebayQuantityUpdatedCount:ebayQuantityUpdatedSkuIds.length});
 }
 

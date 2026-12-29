@@ -19,7 +19,7 @@ const orders = [
 const sales = { 's-paid': { id: 's-paid', status: 'completed', total: 12 }, 's-unpaid': { id: 's-unpaid', status: 'pending', total: 9 } };
 const kv = {}, sent = [], paths = [];
 const deps = {
-  db: async path => { paths.push(path); if (path.startsWith('storefront_orders?')) { const from = decodeURIComponent(path.match(/created_at=gte\.([^&]+)/)[1]); return orders.filter(o => o.created_at >= from); } if (path.startsWith('pos_sales?')) { const id = path.match(/id=eq\.([^&]+)/)[1]; return sales[id] ? [sales[id]] : []; } return [{ title: 'Card', quantity: 1, unit_price: 12 }]; },
+  db: async path => { paths.push(path); if (path.startsWith('storefront_orders?')) { const from = decodeURIComponent(path.match(/created_at=gte\.([^&]+)/)[1]); return orders.filter(o => o.created_at >= from); } if (path.startsWith('pos_sales?')) { const id = path.match(/id=eq\.([^&]+)/)[1]; return sales[id] ? [sales[id]] : []; } if (path.startsWith('inventory_items?') || path.startsWith('backlist_orders?')) return []; return [{ title: 'Card', quantity: 1, unit_price: 12 }]; },
   kvGet: async k => kv[k] || null, kvPut: async (k, v) => { kv[k] = v; },
   send: async (to, subject, body) => sent.push({ to, subject }),
 };
