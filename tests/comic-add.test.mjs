@@ -129,7 +129,16 @@ assert.equal(C.pricechartingSearchUrl(' 247 Comics  Presents 1 '), 'https://www.
   assert.ok(!C.coverMatchesHint('Cover A', C.photoCoverHint({ cover:'' })), 'a plain cover outlines nothing');
   const ui3 = fs.readFileSync('scripts/comic-add.js', 'utf8'), worker = fs.readFileSync('cloudflare-worker-full.js', 'utf8');
   assert.match(ui3, /post\('\/identify\/comic', \{ image \}\)/);
-  assert.match(ui3, /if\(c\.barcode\.length === 17\) return scanned\(c\.barcode\);/, 'a readable barcode wins over the title');
+  assert.match(ui3, /const code = C\.combinePhotoBarcode\(bars, c\?\.barcode\);[\s\S]{0,200}return scanned\(code\);/, 'a readable barcode wins over the title');
+  assert.match(ui3, /Promise\.all\(\[shrink\(file\), barsInPhoto\(file\)\]\)/, 'the phone decodes the bars in the photo too');
+  // Bars give the 12-digit UPC, Claude's printed digits give the add-on.
+  assert.equal(C.combinePhotoBarcode('761941311250', '76194131125000111'), '76194131125000111');
+  assert.equal(C.combinePhotoBarcode('761941311250', '76194131125800111'), '76194131125000111', 'the decoded bars win for the first 12');
+  assert.equal(C.combinePhotoBarcode('0761941311250', '00111'), '76194131125000111', 'EAN-13 with a leading 0 is the UPC');
+  assert.equal(C.combinePhotoBarcode('76194131125000111', ''), '76194131125000111');
+  assert.equal(C.combinePhotoBarcode('761941311250', '7619413'), '', 'no add-on, no full code');
+  assert.equal(C.combinePhotoBarcode('', '76194131125000111'), '76194131125000111', 'printed digits alone still work');
+  assert.equal(C.combinePhotoBarcode('', '1234'), '');
   assert.match(worker, /if \(url\.pathname === '\/identify\/comic'\) \{[\s\S]{0,400}requireStoreUser[\s\S]{0,500}enforceUsageLimit\(env, `identify-comic:/, 'photo reading needs a store login and is rate limited');
   assert.match(worker, /never guess a title you cannot read and never estimate a price/);
   console.log('Comic photo lookup: search text, cover outline, barcode first, login + rate limit passed');
