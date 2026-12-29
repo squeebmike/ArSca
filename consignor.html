@@ -30,6 +30,10 @@ h1{font-size:18px;margin:0 0 2px;letter-spacing:.5px}
 .book .name{font-weight:600}
 .book .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
 .book .row .tsi{width:96px}
+.photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.photos div{position:relative}
+.photos img{width:56px;height:56px;object-fit:cover;border-radius:4px;display:block}
+.photos button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:13px;line-height:22px;padding:0;cursor:pointer}
 .pill{font:11px var(--font-mono);padding:2px 7px;border-radius:20px;border:1px solid var(--border);color:var(--dim)}
 .pill.sold{color:var(--gold);border-color:rgba(255,209,102,.4)}
 .totals{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
@@ -128,6 +132,7 @@ function paintBooks(){
           <label class="sub">Qty <input class="tsi" type="number" min="0" step="1" id="qty-${escHtml(b.id)}" value="${Number(b.qty||0)}"></label>
           <label class="sub">Floor $ <input class="tsi" type="number" min="0" step="0.01" id="floor-${escHtml(b.id)}" value="${Number(b.minPrice||0)||''}" placeholder="none"></label>
           <button class="hbtn" onclick="saveBook('${escHtml(b.id)}')">SAVE</button></div>`}
+        ${photosHtml(b,sold)}
       </div></div>`;}).join(''):'<div class="sub" style="padding:14px 0">No books yet. Tap 📚 ADD COMICS.</div>';
   const forSale=books.filter(b=>b.status==='in_stock');
   const owed=sales.filter(s=>!s.paidOut).reduce((a,s)=>a+s.ownerPayout,0), paid=sales.filter(s=>s.paidOut).reduce((a,s)=>a+s.ownerPayout,0);
@@ -138,6 +143,41 @@ function paintSales(){
   document.getElementById('sales').innerHTML=sales.map(s=>`<div class="book"><div class="main"><div class="name">${escHtml(s.item||'Comic')}</div>
     <div class="row"><span class="pill sold">${escHtml(String(s.soldAt||'').slice(0,10))}</span><span class="pill">sold ${money(s.salePrice)}</span>${s.fee?`<span class="pill">fees ${money(s.fee)}</span>`:''}
     <b>you get ${money(s.ownerPayout)}</b> <span class="pill">${s.paidOut?'PAID':'OWED'}</span></div></div></div>`).join('');
+}
+// His own photos of a book, next to the PriceCharting cover (up to 8 a book).
+const MAX_PHOTOS=8;
+function photosHtml(b,sold){
+  const list=Array.isArray(b.photos)?b.photos:[];
+  if(sold&&!list.length) return '';
+  return `<div class="photos">${list.map((u,n)=>`<div><a href="${escHtml(u)}" target="_blank" rel="noopener"><img src="${escHtml(u)}" alt="" loading="lazy"></a>${sold?'':`<button title="Remove" onclick="removePhoto('${escHtml(b.id)}',${n})">×</button>`}</div>`).join('')}
+    ${sold||list.length>=MAX_PHOTOS?'':`<label class="hbtn" style="display:inline-flex;align-items:center">📷 ADD PHOTO<input type="file" accept="image/*" multiple hidden onchange="addPhotos('${escHtml(b.id)}',this)"></label>`}</div>`;
+}
+function shrinkPhoto(file){
+  return new Promise((ok,bad)=>{const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{const k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>b?ok(b):bad(new Error('Photo could not be read')),'image/jpeg',.85);};
+    img.onerror=()=>{URL.revokeObjectURL(url);bad(new Error('Photo could not be read'));};img.src=url;});
+}
+async function addPhotos(id,input){
+  const b=books.find(x=>x.id===id); if(!b) return;
+  const files=[...(input.files||[])]; input.value='';
+  const have=Array.isArray(b.photos)?b.photos.slice():[];
+  const room=MAX_PHOTOS-have.length; if(room<=0) return toast_dash('8 photos a book');
+  try{
+    for(const f of files.slice(0,room)){
+      toast_dash('Uploading photo…');
+      const blob=await shrinkPhoto(f);
+      const r=await storeWorkerFetch('/consignor/photo',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob});
+      const d=await r.json().catch(()=>({})); if(!r.ok||!d.ok) throw new Error(d.error||'Upload failed');
+      have.push(d.url);
+    }
+    await saveInventoryEdit(b,{photos:have}); toast_dash('Photo added'); await loadInventory();
+  }catch(e){ toast_dash('Not added: '+e.message); }
+}
+async function removePhoto(id,n){
+  const b=books.find(x=>x.id===id); if(!b||!confirm('Remove this photo?')) return;
+  const list=(b.photos||[]).filter((_,i)=>i!==n);
+  try{ await saveInventoryEdit(b,{photos:list}); await loadInventory(); }catch(e){ toast_dash('Not removed: '+e.message); }
 }
 async function saveBook(id){
   const b=books.find(x=>x.id===id); if(!b) return;
