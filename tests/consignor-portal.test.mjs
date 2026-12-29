@@ -77,6 +77,30 @@ assert.equal(edited.status, 200);
 const patched = JSON.parse(calls.find(c => c.opts.method === 'PATCH' && c.path.startsWith('inventory_items')).opts.body).data;
 assert.deepEqual([patched.qty, patched.minPrice, patched.cost, patched.consignorName], [4, 7, 3, 'Sean VanOverbeke']);
 
+// His own photos (store ask 2026-12-29: "He can add images also?").
+{
+  const mine = `https://w/inventory/photo/inventory-photos/${STORE}/consignor-${SEAN}-1-a.jpg`;
+  assert.deepEqual(consignorFields({ photos:[mine, mine, 'https://evil.example/x.jpg', `https://w/inventory/photo/inventory-photos/other-store/consignor-x.jpg`, 'http://w/a.jpg'] }, STORE).photos, [mine], 'only photos uploaded through the portal for this store');
+  assert.equal(consignorFields({ photos:Array.from({ length:12 }, (_, n) => mine.replace('-a.', `-${n}.`)) }, STORE).photos.length, 8, 'up to 8 a book');
+  assert.deepEqual(consignorFields({ photos:[] }, STORE).photos, [], 'he can remove them all');
+  const puts = [];
+  const env = { MTG_CATALOG_R2:{ put:async (k, b, o) => puts.push([k, b.byteLength, o.httpMetadata.contentType]) } };
+  const up = r => handleConsignorPortal(r, env, new URL(r.url), deps);
+  const photo = (type, bytes, token = 'sean') => new Request('https://w/consignor/photo', { method:'POST', headers:{ Authorization:'Bearer ' + token, 'Content-Type':type }, body:new Uint8Array(bytes) });
+  assert.equal((await up(photo('image/jpeg', 10, 'staff'))).status, 403);
+  assert.equal((await up(photo('text/html', 10))).status, 400, 'pictures only');
+  assert.equal((await up(photo('image/jpeg', 8 * 1024 * 1024 + 1))).status, 400, 'under 8MB');
+  const res = await (await up(photo('image/jpeg', 10))).json();
+  assert.ok(res.ok && res.url.startsWith(`https://w/inventory/photo/inventory-photos/${STORE}/consignor-${SEAN}-`) && res.url.endsWith('.jpg'));
+  assert.equal(puts.length, 1); assert.equal(puts[0][2], 'image/jpeg');
+  assert.deepEqual(consignorFields({ photos:[res.url] }, STORE).photos, [res.url], 'an uploaded photo is accepted on his book');
+  calls.length = 0;
+  await go('/consignor/items/33333333-3333-4333-8333-333333333333', 'sean', { patch:{ photos:[res.url] } });
+  const saved = JSON.parse(calls.find(c => c.opts.method === 'PATCH' && c.path.startsWith('inventory_items')).opts.body).data;
+  assert.deepEqual(saved.photos, [res.url]); assert.equal(saved.thumbnail, res.url, 'a book with no picture shows his photo');
+  assert.deepEqual(shapeConsignorItem({ id:'i', data:{ photos:[res.url] } }).photos, [res.url]);
+}
+
 // Worker: the portal and the lookups are wired; nothing else lets him in.
 const worker = readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
 assert.ok(worker.includes("import { handleConsignorPortal, requireConsignor, consignorLookupAllowed } from './scripts/consignor-portal.mjs';"));
@@ -100,5 +124,6 @@ assert.ok(ui.includes('...(consignMoney(c.ownerFirst)>0?{owner_first:consignMone
 // The page loads only Add Comics -- no dashboard, no store data.
 const page = readFileSync(new URL('../consignor.html', import.meta.url), 'utf8');
 assert.ok(page.includes('scripts/comic-add.js') && !page.includes('dashboard-app.js') && !/ByteRider|deck-lab|judge/i.test(page));
+assert.ok(page.includes("storeWorkerFetch('/consignor/photo'") && page.includes('📷 ADD PHOTO'), 'photo button on each book');
 assert.ok(page.includes("api('/consignor/items')") && !/supabase\s*\.\s*from\(|sb\.from\(/.test(page), 'reads go through the Worker only');
 console.log('Consignor portal checks passed');

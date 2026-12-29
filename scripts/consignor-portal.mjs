@@ -12,6 +12,7 @@
 //   GET  /consignor/items       their own books (and what sold / is owed)
 //   POST /consignor/items       add a book (always marked as their consignment)
 //   POST /consignor/items/:id   change one of their own books
+//   POST /consignor/photo       upload a photo of a book (up to 8 a book)
 // plus the comic lookups the Add Comics screen uses (consignorLookupAllowed).
 // Every row is matched on data.consignorUserId, set here from the verified
 // login -- never from what the page sends.
@@ -31,12 +32,20 @@ const smallObject = (v, max = 4000) => { if (!v || typeof v !== 'object' || Arra
 const TEXT_FIELDS = { name:200, title:200, condition:20, series:160, issue:20, issueNumber:20, year:10, variant:120, pricechartingProductId:40, pricechartingProductName:200,
   priceSource:60, marketPriceSource:80, imageSource:60, upc:20, barcode:20, notes:1000, description:2000, addedVia:40, lastPriceUpdate:40, priceUpdatedAt:40 };
 const URL_FIELDS = ['providerUrl', 'imageUrl', 'thumbnail', 'coverImageUrl'];
+export const CONSIGNOR_MAX_PHOTOS = 8;
+// Their own photos: only ones uploaded through /consignor/photo for their store.
+export function consignorPhotos(list, storeId = '') {
+  if (!Array.isArray(list)) return undefined;
+  const mark = `/inventory/photo/inventory-photos/${storeId}/consignor-`;
+  return [...new Set(list.map(u => httpsUrl(u)).filter(u => u && storeId && u.includes(mark)))].slice(0, CONSIGNOR_MAX_PHOTOS);
+}
 
 // The floor is theirs to set; the price is the PriceCharting guide, never
 // under the floor (the storefront's own rule for minPrice). A price typed on
 // the Add Comics screen is taken as their floor.
-export function consignorFields(input = {}) {
+export function consignorFields(input = {}, storeId = '') {
   const out = {};
+  const photos = consignorPhotos(input.photos, storeId); if (photos) out.photos = photos;
   for (const [k, n] of Object.entries(TEXT_FIELDS)) if (input[k] != null && input[k] !== '') out[k] = clip(input[k], n);
   for (const k of URL_FIELDS) if (input[k] != null) { const u = httpsUrl(input[k]); if (u) out[k] = u; }
   if (out.upc) out.upc = out.upc.replace(/\D/g, '').slice(0, 17);
@@ -70,7 +79,7 @@ export function consignorPayout({ salePrice = 0, fee = 0, ownerFirst = 0, storeS
 }
 
 // The page sees only these, for its own books.
-const OUT_FIELDS = [...Object.keys(TEXT_FIELDS), ...URL_FIELDS, 'comicMetadata', 'pricechartingComicPrices', 'market', 'marketPrice', 'qty', 'minPrice', 'category', 'ownershipType', 'consignorName', 'cost', 'createdAt', 'soldAt'];
+const OUT_FIELDS = [...Object.keys(TEXT_FIELDS), ...URL_FIELDS, 'comicMetadata', 'pricechartingComicPrices', 'market', 'marketPrice', 'qty', 'minPrice', 'photos', 'category', 'ownershipType', 'consignorName', 'cost', 'createdAt', 'soldAt'];
 export function shapeConsignorItem(row = {}) {
   const d = row.data || {};
   const out = { id:row.id, status:row.status || d.status || 'in_stock', lifecycle:row.status || 'in_stock' };
@@ -116,6 +125,21 @@ export async function handleConsignorPortal(request, env, url, deps) {
     return json({ ok:true, storeId, name:account.consignor_name, unitCost, storeSplitPercent:split, email:user.email || '' });
   }
 
+  if (url.pathname === '/consignor/photo' && request.method === 'POST') {
+    if (!env.MTG_CATALOG_R2) return json({ ok:false, error:'Photo storage not configured' }, 500);
+    const limited = await enforceUsageLimit(env, `consignor-photo:${user.id}`, 200, 3600);
+    if (limited) return limited;
+    const type = String(request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+    const ext = { 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp' }[type];
+    if (!ext) return json({ ok:false, error:'JPEG, PNG or WebP photos only' }, 400);
+    const buf = await request.arrayBuffer();
+    if (!buf.byteLength) return json({ ok:false, error:'Empty photo' }, 400);
+    if (buf.byteLength > 8 * 1024 * 1024) return json({ ok:false, error:'Photo must be under 8MB' }, 400);
+    const key = `inventory-photos/${storeId}/consignor-${user.id}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+    await env.MTG_CATALOG_R2.put(key, buf, { httpMetadata:{ contentType:type } });
+    return json({ ok:true, url:`${url.origin}/inventory/photo/${key}` });
+  }
+
   if (url.pathname === '/consignor/items' && request.method === 'GET') {
     const rows = [];
     for (let offset = 0; offset < 10000; offset += 1000) {
@@ -138,7 +162,8 @@ export async function handleConsignorPortal(request, env, url, deps) {
     const parsed = await readJsonWithLimit(request, 64 * 1024);
     if (parsed.error) return parsed.error;
     const input = parsed.data?.item || parsed.data || {};
-    const fields = consignorFields(input);
+    const fields = consignorFields(input, storeId);
+    if (fields.photos?.length && !fields.thumbnail && !fields.imageUrl) fields.thumbnail = fields.photos[0];
     if (!fields.name) return json({ ok:false, error:'The book needs a title' }, 400);
     if (!(fields.qty > 0)) fields.qty = 1;
     const now = new Date().toISOString();
@@ -162,9 +187,12 @@ export async function handleConsignorPortal(request, env, url, deps) {
     if (['sold', 'sold_pending_pickup', 'sold_pending_shipment'].includes(String(row.status))) return json({ ok:false, error:'This book already sold' }, 409);
     const parsed = await readJsonWithLimit(request, 64 * 1024);
     if (parsed.error) return parsed.error;
-    const patch = consignorFields(parsed.data?.patch || parsed.data || {});
+    const patch = consignorFields(parsed.data?.patch || parsed.data || {}, storeId);
     const now = new Date().toISOString();
     const data = { ...(row.data || {}), ...patch, ...consignorForced(account, user.id), updatedAt:now };
+    // A removed photo of theirs that was the main picture stops being it.
+    if (patch.photos && String(data.thumbnail || '').includes('/consignor-') && !patch.photos.includes(data.thumbnail)) delete data.thumbnail;
+    if (data.photos?.length && !data.thumbnail && !data.imageUrl) data.thumbnail = data.photos[0];
     const { response } = await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(row.id)}&store_id=eq.${encodeURIComponent(storeId)}&data->>consignorUserId=eq.${encodeURIComponent(user.id)}`, { method:'PATCH', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ data, updated_at:now }) });
     if (!response?.ok) return json({ ok:false, error:'The change was not saved' }, 502);
     if (data.consignmentId) await supabaseAdminFetch(env, `consignment_items?id=eq.${encodeURIComponent(data.consignmentId)}&store_id=eq.${encodeURIComponent(storeId)}&status=eq.active`, { method:'PATCH', headers:{ Prefer:'return=minimal' },
