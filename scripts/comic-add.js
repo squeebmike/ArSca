@@ -133,19 +133,34 @@
       img.src = url;
     });
   }
+  // The phone's own barcode reader on the photo (same as the live CAMERA).
+  async function barsInPhoto(file){
+    if(!('BarcodeDetector' in window)) return '';
+    try {
+      const bitmap = await createImageBitmap(file);
+      const codes = await new BarcodeDetector({ formats:['upc_a', 'upc_e', 'ean_13'] }).detect(bitmap);
+      bitmap.close?.();
+      const main = codes.find(c => /^\d{12,13}$/.test(c.rawValue)), sup = codes.find(c => /^\d{5}$/.test(c.rawValue));
+      return main ? main.rawValue.replace(/^0(?=\d{12}$)/, '') + (sup ? sup.rawValue : '') : (codes.find(c => /^\d{12,18}$/.test(c.rawValue))?.rawValue || '');
+    } catch(_) { return ''; }
+  }
   async function photo(file){
     if(!file || S.busy) return;
     const box = document.getElementById('ca-photo');
     try {
       status('Reading the cover…', 'var(--gold)');
-      const image = await shrink(file);
+      const [image, bars] = await Promise.all([shrink(file), barsInPhoto(file)]);
       if(box){ box.hidden = false; box.innerHTML = `<img src="${image}" alt="Your photo" style="width:72px;height:108px;object-fit:cover;border-radius:4px;border:2px solid var(--gold)"><span id="ca-photo-read" style="font:700 10px var(--font-mono);color:var(--dim)">Your photo</span>`; }
       const d = await post('/identify/comic', { image });
       const c = (d.comics || [])[0];
+      const code = C.combinePhotoBarcode(bars, c?.barcode);
+      if(code){ const label = document.getElementById('ca-photo-read'); if(label) label.textContent = 'Barcode: ' + code.slice(0, 12) + ' ' + code.slice(12); return scanned(code); }
+      // Bars but no readable add-on and no title: the 12 digits still find
+      // a book this store already has.
+      if(!c && bars) return scanned(bars);
       if(!c){ status('Could not read a comic title on that photo. Try closer, straight on, with the logo and issue number showing.', 'var(--gold)'); return; }
       const read = c.series + (c.issue ? ' #' + c.issue : '') + (c.cover ? ' · ' + c.cover : '') + (c.publisher ? ' · ' + c.publisher : '') + (c.year ? ' · ' + c.year : '');
       const label = document.getElementById('ca-photo-read'); if(label) label.textContent = 'Read: ' + read;
-      if(c.barcode.length === 17) return scanned(c.barcode);
       S.photoHint = C.photoCoverHint(c);
       const q = C.photoSearchText(c), input = document.getElementById('ca-q');
       if(input) input.value = q;

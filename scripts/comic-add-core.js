@@ -250,10 +250,22 @@
     if(hint.ratio) return c.replace(/\s/g, '').includes(hint.ratio);
     return !!hint.words.length && hint.words.every(w => c.toLowerCase().includes(w));
   }
+  // Photo barcode: the phone's reader decodes the bars (12-digit UPC, very
+  // reliable; it usually skips the small add-on), Claude reads the printed
+  // digits (gets the 5-digit add-on). Bars win for the first 12. Returns the
+  // full 17-digit comic code, or '' when the add-on is unknown.
+  function combinePhotoBarcode(detected, read){
+    const bars = String(detected || '').replace(/\D/g, '').replace(/^0(?=\d{12}$)/, '').replace(/^0(?=\d{17}$)/, '');
+    const text = String(read || '').replace(/\D/g, '');
+    if(bars.length === 17) return bars;
+    const addOn = text.length === 5 ? text : text.length >= 17 ? text.slice(-5) : '';
+    if(bars.length === 12) return addOn ? bars + addOn : '';
+    return text.length === 17 ? text : '';
+  }
   // A pasted PriceCharting product page (https://www.pricecharting.com/game/...).
   function pricechartingPageUrl(text){ const t = String(text || '').trim(); return /^https?:\/\/(?:www\.)?pricecharting\.com\/game\/\S+$/i.test(t) ? t : ''; }
   // PriceCharting's own search page, for finding a book by eye.
   function pricechartingSearchUrl(q){ return 'https://www.pricecharting.com/search-products?type=prices&q=' + encodeURIComponent(String(q || '').replace(/\s+/g, ' ').trim()); }
   return { parseSearch, searchQueries, isBarcode, parsePcName, isComicProduct, productPrice, groupProducts, CONDITIONS, addToStack, updateLine, removeLine, stackTotals,
-    pcIdOf, findInventoryMatch, newItemFromLine, joinPatch, unlinkedComics, comicIdentity, scoreCandidate, rankCandidates, clearCut, linkPatch, pricechartingPageUrl, pricechartingSearchUrl, photoSearchText, photoCoverHint, coverMatchesHint };
+    pcIdOf, findInventoryMatch, newItemFromLine, joinPatch, unlinkedComics, comicIdentity, scoreCandidate, rankCandidates, clearCut, linkPatch, pricechartingPageUrl, pricechartingSearchUrl, photoSearchText, photoCoverHint, coverMatchesHint, combinePhotoBarcode };
 });
