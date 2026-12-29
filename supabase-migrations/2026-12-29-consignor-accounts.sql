@@ -1,6 +1,6 @@
 -- Consignor portal (scripts/consignor-portal.mjs). A consignor logs in with
 -- their own account but is NOT a store member: this table is read only by the
--- Worker with the service key (RLS on, no policies, no grants), so every
+-- Worker with the service key (RLS on, no policies, service_role grants only), so every
 -- staff policy and route keeps refusing them.
 create table if not exists public.consignor_accounts (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -14,6 +14,8 @@ create table if not exists public.consignor_accounts (
 );
 alter table public.consignor_accounts enable row level security;
 revoke all on public.consignor_accounts from anon, authenticated;
+-- grants: service_role only consignor_accounts
+grant select, insert, update, delete on public.consignor_accounts to service_role;
 
 -- Paid to the consignor off the top of a sale, before the split (after fees).
 alter table public.consignment_items add column if not exists owner_first numeric not null default 0;
