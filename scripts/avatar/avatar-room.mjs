@@ -78,3 +78,15 @@ export function seatIndex(avatar, who) {
   return i;
 }
 export const publicAvatar = (avatar, sel, linked) => ({ ...avatar, select: sel || null, linked: !!linked, characters: CHARACTERS.map(({ id, name, color, tag, intro }) => ({ id, name, color, tag, intro })) });
+
+// A held-item message from a seat (avatar/held.mjs): { img?: small JPEG data URL, r:{cx,cy,w,h} in shoulder-widths
+// from the gripping hand(s), s:'l'|'r'|'lr' }. Anything malformed -> null (the stage then shows nothing).
+export function cleanHeld(d) {
+  if (!d || typeof d !== 'object') return null;
+  const r = d.r, num = (x, lo, hi) => Number.isFinite(x) && x >= lo && x <= hi;
+  if (!r || !num(r.cx, -6, 6) || !num(r.cy, -6, 6) || !num(r.w, 0.05, 6) || !num(r.h, 0.05, 6)) return null;
+  const s = ['l', 'r', 'lr'].includes(d.s) ? d.s : null;
+  if (!s) return null;
+  const img = typeof d.img === 'string' && d.img.length < 100000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.img) ? d.img : null;
+  return { r: { cx: r.cx, cy: r.cy, w: r.w, h: r.h }, s, img };
+}

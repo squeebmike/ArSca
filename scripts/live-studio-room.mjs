@@ -10,7 +10,7 @@ const openFrom = (items, i, dir) => { const n = items.length; for (let k = 1; k 
 import { weekKey, ensureWeek, addMana, addTap, adjustDungeon, bossOf, shedFor, crawlSetFor, showUnlocksCrossed, publicDungeon, WEAPONS, roomById, chestsOpened, chestsToOpen, tapMana, openChest, nextChestLoad, useChestLoad, isGiveawayChest, boxesToOpen, openBox, secretOf, secretToOpen, openVault, merchantPicks, FORKS, DIG_SPOTS, TRIVIA } from './live-studio-dungeon.mjs';
 import { chanceWordIn } from './live-studio-model.mjs';
 import { bossById } from './live-studio-bosses.mjs';
-import { AVATAR_DEFAULTS, AVATAR_MOVES, validateAvatar, selectOpen, selectMove, selectLock, selectLive, gestureMove, seatIndex, publicAvatar, cleanSeat } from './avatar/avatar-room.mjs';
+import { AVATAR_DEFAULTS, AVATAR_MOVES, validateAvatar, selectOpen, selectMove, selectLock, selectLive, gestureMove, seatIndex, publicAvatar, cleanSeat, cleanHeld } from './avatar/avatar-room.mjs';
 // 3D AVATARS (store, 2026-12-26: "Build 1 2 and 3"): each host's tracking page (a "seat") streams its motion here and
 // the room passes it on to the avatar stage in OBS -- motion only (about 2 KB a frame), never video. Seats and the stage
 // sign in with the AVATAR link, kept apart from the overlay link because a seat can move the avatars on the show.
@@ -116,9 +116,16 @@ export class ManaLiveStudio extends DurableObject {
   // A signed-in seat's frame: motion goes on to the stage pages (at most ~35 a second per seat); a gesture plays its
   // move only while the dashboard has gestures switched on, and not again within the cooldown.
   avatarSeatMessage(ws, a, message) {
-    if (typeof message !== 'string' || message.length > 8000) return;
+    // A held-item picture (avatar/held.mjs) is a small JPEG; everything else is a few KB at most.
+    if (typeof message !== 'string' || message.length > (message.startsWith('{"type":"held"') ? 120000 : 8000)) return;
     let m = null; try { m = JSON.parse(message); } catch { return; }
     const now = Date.now();
+    if (m?.type === 'held') {
+      this.heldAt ||= {}; if (now - (this.heldAt[a.seat] || 0) < 150) return; this.heldAt[a.seat] = now;
+      const d = cleanHeld(m.d), out = JSON.stringify({ type: 'held', seat: a.seat, d });
+      for (const w of this.ctx.getWebSockets()) { const b = w.deserializeAttachment(); if (b?.authenticated && b.role === 'stage' && b.expires > now) try { w.send(out); } catch { w.close(1011, 'Reconnect'); } }
+      return;
+    }
     if (m?.type === 'pose' && m.d && typeof m.d === 'object') {
       this.poseAt ||= {}; if (now - (this.poseAt[a.seat] || 0) < 28) return; this.poseAt[a.seat] = now;
       const out = JSON.stringify({ type: 'pose', seat: a.seat, d: m.d });

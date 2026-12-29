@@ -8,12 +8,13 @@ import { solve } from './solve.mjs';
 import { headRotation } from './solve.mjs';
 import { PoseSmoother, ExpressionSmoother, LandmarkFilter } from './filter.mjs';
 import { createMannequin, loadVrm } from './rig.mjs';
-import { createTracker } from './tracker.mjs';
+import { createTracker, createObjectDetector } from './tracker.mjs';
 import { encodeFrame, decodeFrame } from './wire.mjs';
 import { GestureWatcher, gestureIn } from './gestures.mjs';
 import { idlePose, evalMove, applyMove } from './moves.mjs';
 import { characterById } from './characters.mjs';
 import { prepareFrame } from './mirror-depth.mjs';
+import { pickHeld, handsBox, HeldTracker, holdGeometry, cropToJpeg, cleanHeld, sidesCode, HeldItem, HELD_TIMING } from './held.mjs';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -41,12 +42,14 @@ let avatar = null;
 function setAvatar(a) { if (avatar) scene.remove(avatar.root); avatar = a; scene.add(a.root); smooth = new PoseSmoother({ rest: idlePose(a.rest) }); frame(); }
 function frame() {
   if (!avatar) return;
+  const keep = avatar.root.position.clone(); avatar.root.position.set(0, 0, 0);
   avatar.root.updateMatrixWorld(true);
   // Fit the shot from the top of the head down: chest up ~0.6 m, waist up ~1 m, or the whole figure.
   const box = new THREE.Box3().setFromObject(avatar.root), top = box.max.y + 0.04, shot = $('shot')?.value || store.get('shot', 'waist');
   const span = shot === 'full' ? top - box.min.y + 0.08 : shot === 'waist' ? 1.0 : 0.62, y = top - span / 2;
   const dist = (span / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.position.set(0, y + 0.03, dist + 0.3); camera.lookAt(0, y, 0);
+  avatar.root.position.copy(keep);
 }
 function resize() {
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -61,6 +64,8 @@ function background() {
 // ── tracking state ──
 let tracker = null, video = null, latest = null, rawFace = null, cal = loadCal();
 const depthState = {}; // learned arm lengths for arm depth (mirror-depth.mjs)
+// What I'm holding (held.mjs): the detector loads the first time it's needed.
+const held = { detector: null, loading: null, tracker: new HeldTracker(), lastDetect: 0, lastImg: 0, was: false, label: '', canvas: null, item: null };
 const poseFilter = new LandmarkFilter({ minCutoff: 1.0, beta: 1.5 }), imageFilter = new LandmarkFilter({ minCutoff: 1.0, beta: 1.5 });
 let smooth = new PoseSmoother(), move = null;
 const exprSmooth = new ExpressionSmoother();
@@ -106,6 +111,9 @@ function loop() {
       latest = { ...solve(m, avatar.rest, cal, { swapEyes: $('swap-eyes')?.checked }), captured, hands: r.hands, poseImage: r.pose?.image || null, faceImage: r.face?.image || null };
       stats.ms = r.ms; stats.trackFrames++;
       share(m, t);
+      if ($('held')?.checked !== false) heldTick(r, m, t); else if (held.was) { held.was = false; sendHeld(null); }
+      // Whole body: the rest position is where your head was at calibration (or when tracking first saw you).
+      if (!cal.pos && m.face?.matrix) { cal.pos = [12, 13, 14].map(i => m.face.matrix[i]); store.set('cal', { ...cal, head: cal.head ? cal.head.toArray() : null }); }
     } catch (e) { console.warn('tracking frame failed', e); }
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(n => onFrame(n, null));
   };
@@ -114,6 +122,7 @@ function loop() {
 
 // ── render ──
 let last = performance.now();
+const rootTarget = new THREE.Vector3();
 function render(now) {
   requestAnimationFrame(render);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -125,6 +134,10 @@ function render(now) {
     avatar.setPose(bones);
     avatar.setExpressions(exprSmooth.update(latest?.expr || null, now));
     avatar.update(dt);
+    const root = latest?.root;
+    avatar.root.position.lerp(rootTarget.set(root?.x || 0, root?.y || 0, root?.z || 0), 0.2);
+    held.item ||= new HeldItem(scene);
+    held.item.update(avatar, now, $('held')?.checked !== false);
   }
   renderer.render(scene, camera);
   stats.renderFrames++;
@@ -142,6 +155,7 @@ function hud() {
   el.innerHTML = `<b>${stats.trackFps.toFixed(0)}</b> tracked fps · <b>${stats.renderFps.toFixed(0)}</b> drawn fps · camera→avatar <b class="${stats.latency > 100 ? 'warn' : ''}">${stats.latency.toFixed(0)} ms</b><br>` +
     `face ${f(ms.face)} ms · body ${f(ms.pose)} ms · hands ${f(ms.hands)} ms<br>` +
     ['face', 'pose', 'left', 'right'].map(k => `<span class="${p[k] ? 'on' : 'off'}">${{ face: 'FACE', pose: 'BODY', left: 'LEFT HAND', right: 'RIGHT HAND' }[k]}</span>`).join(' ') +
+    (held.label ? `<br>holding: <span class="on">${held.label.replace(/[<>&]/g, '')}</span>` : '') +
     `<br>stage: <span class="${link.on ? 'on' : 'off'}">${link.token ? (link.on ? 'LINKED' : 'CONNECTING…') : 'NOT LINKED'}</span>${link.gesture ? ' · gesture: ' + link.gesture : ''}`;
 }
 // Camera preview with the tracked points, to see what the tracker sees.
@@ -194,6 +208,26 @@ function follow(av) {
   p.then(a => { if (wearing === c.id && !manual) { setAvatar(a); status('Avatar: ' + c.name + ' (picked in the dashboard)'); } }).catch(e => status('Could not load ' + c.name + ': ' + e.message, true));
 }
 
+// ── what I'm holding: find it, cut it out, send it with where it sits in my hands ──
+function heldTick(r, m, t) {
+  if (!held.detector) { held.loading ||= createObjectDetector({ delegate: $('delegate')?.value || 'GPU' }).then(d => { held.detector = d; }).catch(e => { console.warn('object detector failed', e); held.loading = null; }); return; }
+  if (t - held.lastDetect < HELD_TIMING.detectEveryMs) return;
+  held.lastDetect = t;
+  const aspect = video.videoWidth / video.videoHeight;
+  const cur = held.tracker.update(pickHeld(held.detector.detect(video, t), r.hands) || handsBox(r.hands, r.pose?.image || null, aspect), t);
+  const geo = cur ? holdGeometry(cur.box, m, { mirror: $('mirror')?.checked !== false, aspect }) : null;
+  if (!geo) { if (held.was) { held.was = false; held.label = ''; sendHeld(null); } return; }
+  const d = { r: geo.rel, s: sidesCode(geo.sides) };
+  if (t - held.lastImg >= HELD_TIMING.imageEveryMs || !held.was) { held.canvas ||= document.createElement('canvas'); d.img = cropToJpeg(video, cur.box, held.canvas); held.lastImg = t; }
+  held.was = true; held.label = cur.label;
+  sendHeld(d);
+}
+function sendHeld(d) {
+  held.item?.set(cleanHeld(d), performance.now());
+  local?.postMessage({ type: 'held', seat, d });
+  if (link.on) try { link.ws.send(JSON.stringify({ type: 'held', d })); } catch { /* reconnects */ }
+}
+
 // ── calibration: sit as you normally do, look at the camera, relaxed face, mouth closed ──
 async function calibrate() {
   if (!tracker) return status('Start the camera first.', true);
@@ -204,9 +238,11 @@ async function calibrate() {
   if (!samples.length) return status('No face seen -- check the camera and lighting, then try again.', true);
   const avg = k => samples.reduce((n, s) => n + Number(s.blendshapes?.[k] || 0), 0) / samples.length;
   const head = headRotation(samples[samples.length - 1].matrix);
-  cal = { head, blink: (avg('eyeBlinkLeft') + avg('eyeBlinkRight')) / 2, jaw: avg('jawOpen'), mirrored: $('mirror')?.checked !== false };
+  const lastM = samples[samples.length - 1].matrix;
+  cal = { head, blink: (avg('eyeBlinkLeft') + avg('eyeBlinkRight')) / 2, jaw: avg('jawOpen'), mirrored: $('mirror')?.checked !== false,
+    pos: lastM ? [12, 13, 14].map(i => lastM[i]) : null, body: $('body')?.checked !== false };
   store.set('cal', { ...cal, head: head ? head.toArray() : null });
-  status('Calibrated. Your resting face and head position are now "neutral".');
+  status('Calibrated. Your resting face, head and body position are now "neutral".');
 }
 
 // ── controls ──
@@ -215,8 +251,15 @@ function bind() {
   const sw = $('swap-eyes'); if (sw) { sw.checked = store.get('swapEyes', false); sw.onchange = () => store.set('swapEyes', sw.checked); }
   // The calibrated head turn flips with the picture (S R S is (x, -y, -z, w) for a mirror across x), so a calibration
   // made with the mirror off still reads as "straight ahead" with it on, and the other way round.
-  const matchCal = on => { if (cal.head && !!cal.mirrored !== on) { cal.head = new THREE.Quaternion(cal.head.x, -cal.head.y, -cal.head.z, cal.head.w); cal.mirrored = on; store.set('cal', { ...cal, head: cal.head.toArray() }); } };
+  const matchCal = on => {
+    if (!!cal.mirrored === on || !(cal.head || cal.pos)) return;
+    if (cal.head) cal.head = new THREE.Quaternion(cal.head.x, -cal.head.y, -cal.head.z, cal.head.w);
+    if (cal.pos) cal.pos = [-cal.pos[0], cal.pos[1], cal.pos[2]];
+    cal.mirrored = on; store.set('cal', { ...cal, head: cal.head ? cal.head.toArray() : null });
+  };
   const mi = $('mirror'); if (mi) { mi.checked = store.get('mirror', true); matchCal(mi.checked); mi.onchange = () => { store.set('mirror', mi.checked); matchCal(mi.checked); }; }
+  const bo = $('body'); if (bo) { bo.checked = store.get('body', true); cal.body = bo.checked; bo.onchange = () => { store.set('body', bo.checked); cal.body = bo.checked; }; }
+  const ho = $('held'); if (ho) { ho.checked = store.get('held', true); ho.onchange = () => store.set('held', ho.checked); }
   const de = $('depth'); if (de) { de.checked = store.get('depth', true); de.onchange = () => { store.set('depth', de.checked); for (const k of Object.keys(depthState)) delete depthState[k]; }; }
   $('start').onclick = start; $('calibrate').onclick = calibrate;
   $('camera').onchange = () => { store.set('camera', $('camera').value); start(); };

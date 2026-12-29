@@ -122,17 +122,24 @@ export function expressions(bs = {}, cal = {}, { swapEyes = false } = {}) {
 
 // The whole solve. `rest` = { dirs: { boneName: Vector3 } } in avatar space (from the avatar). `cal.head` is the head's
 // resting world rotation (calibration), so looking straight at the camera reads as straight ahead.
-// Returns { bones: { name: local Quaternion }, expr, present: { face, pose, left, right } }.
+// Returns { bones: { name: local Quaternion }, expr, present: { face, pose, left, right }, root: {x,y,z}|null }.
 export function solve({ face = null, pose = null, hands = [] } = {}, rest, cal = {}, opts = {}) {
   const bones = {}, present = { face: false, pose: false, left: false, right: false };
   const dir = n => rest.dirs[n];
+  // Whole body (store, 2026-12-29: "if I get closer, my head gets closer ... Are we going to track this thing in 3D?"):
+  // how far the head has moved from where it was at calibration. Toward the camera bends the body forward (a lean);
+  // side to side and up/down move the whole avatar.
+  const body = bodyFromFace(face?.matrix, cal.pos, cal.body ?? opts.body ?? true);
   // Torso: half the twist in the spine, the rest in the chest.
   let chestW = Q();
-  const c = pose?.world ? chestRotation(pose.world) : null;
+  const c0 = pose?.world ? chestRotation(pose.world) : null;
+  const c = c0 && body.lean ? Q().setFromAxisAngle(V(1, 0, 0), body.lean).multiply(c0) : c0;
   if (c) {
     present.pose = true;
     const spineW = Q().slerpQuaternions(I, c, 0.5);
     bones.spine = spineW.clone(); bones.chest = spineW.clone().invert().multiply(c); chestW = c;
+  } else if (body.lean) {
+    bones.spine = Q().setFromAxisAngle(V(1, 0, 0), body.lean); chestW = bones.spine.clone();
   }
   const shoulderW = chestW; // shoulder bones stay at rest; arms hang off the chest.
   // Arms.
@@ -177,5 +184,20 @@ export function solve({ face = null, pose = null, hands = [] } = {}, rest, cal =
     bones.neck = chestW.clone().invert().multiply(neckW); bones.head = neckW.clone().invert().multiply(head);
   }
   if (face?.blendshapes) expr = expressions(face.blendshapes, cal, opts);
-  return { bones, expr, present };
+  return { bones, expr, present, root: body.root };
+}
+
+// The face tracker's transformation matrix carries the head's position in centimetres (x right, y up, z toward the
+// camera, so z is minus the distance). Against the calibrated rest position: lean = forward bend of the spine
+// (radians, + toward the camera), root = how far to move the whole avatar (metres). Off, or not calibrated: nothing.
+export const BODY = { torso: 0.55, maxLean: 0.6, maxBack: 0.3, maxSide: 0.45, maxUp: 0.3, upShare: 0.7 };
+export function bodyFromFace(matrix, restPos, on = true) {
+  if (!on || !matrix || matrix.length < 16 || !Array.isArray(restPos) || restPos.length !== 3) return { lean: 0, root: null };
+  const d = [0, 1, 2].map(i => (Number(matrix[12 + i]) - restPos[i]) / 100);
+  if (!d.every(Number.isFinite)) return { lean: 0, root: null };
+  const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const lean = clampN(Math.atan2(d[2], BODY.torso), -BODY.maxBack, BODY.maxLean);
+  // Leaning in also drops the head a little; don't count that drop as sinking down.
+  const leanDrop = BODY.torso * (1 - Math.cos(lean));
+  return { lean, root: { x: clampN(d[0], -BODY.maxSide, BODY.maxSide), y: clampN((d[1] + leanDrop) * BODY.upShare, -BODY.maxUp, BODY.maxUp), z: 0 } };
 }

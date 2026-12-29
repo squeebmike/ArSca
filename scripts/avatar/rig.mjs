@@ -105,6 +105,7 @@ export function createMannequin({ skin = 0x9ad7ff, suit = 0x6b2bd9, accent = 0x1
     },
     update() {},
     headWorldPosition(v = V()) { return nodes.head.getWorldPosition(v); },
+    bonePosition(name, v = V()) { return nodes[name] ? nodes[name].getWorldPosition(v) : null; },
   };
 }
 
@@ -146,5 +147,6 @@ export async function loadVrm(url, { onProgress } = {}) {
     },
     update(dt) { vrm.update(dt); },
     headWorldPosition(v = V()) { return (vrm.humanoid.getRawBoneNode('head') || vrm.scene).getWorldPosition(v); },
+    bonePosition(name, v = V()) { const n = vrm.humanoid.getRawBoneNode(name); return n ? n.getWorldPosition(v) : null; },
   };
 }
