@@ -20,6 +20,9 @@ export function encodeFrame(frame, cal = {}, t = 0) {
   const hands = assignHands(frame.hands || [], frame.pose?.image || null);
   d.h = { l: hands.left?.world ? flat(hands.left.world, 1e4) : null, r: hands.right?.world ? flat(hands.right.world, 1e4) : null };
   d.c = { h: cal.head ? cal.head.toArray().map(x => r(x, 1e4)) : null, b: r(cal.blink ?? 0.1, 1000), j: r(cal.jaw ?? 0.03, 1000) };
+  // Whole-body motion: the calibrated head position (cm) and whether the seat has it switched on.
+  if (Array.isArray(cal.pos) && cal.pos.length === 3 && cal.pos.every(Number.isFinite)) d.c.p = cal.pos.map(x => r(x, 100));
+  d.c.m = cal.body === false ? 0 : 1;
   return d;
 }
 
@@ -36,6 +39,7 @@ export function decodeFrame(d) {
   if (w && Array.isArray(d.p.v) && d.p.v.length === 33) frame.pose = { world: w.map((p, i) => ({ ...p, visibility: Number.isFinite(d.p.v[i]) ? d.p.v[i] : 0 })), image: null };
   for (const [k, side] of [['l', 'left'], ['r', 'right']]) { const h = pts(d.h?.[k], 21); if (h) frame.hands[side] = { world: h }; }
   const c = d.c || {}, head = Array.isArray(c.h) && c.h.length === 4 && c.h.every(Number.isFinite) ? new THREE.Quaternion().fromArray(c.h).normalize() : null;
-  const cal = { head, blink: Number.isFinite(c.b) ? c.b : 0.1, jaw: Number.isFinite(c.j) ? c.j : 0.03 };
+  const pos = Array.isArray(c.p) && c.p.length === 3 && c.p.every(Number.isFinite) ? c.p.map(x => Math.max(-500, Math.min(500, x))) : null;
+  const cal = { head, blink: Number.isFinite(c.b) ? c.b : 0.1, jaw: Number.isFinite(c.j) ? c.j : 0.03, pos, body: c.m !== 0 };
   return { frame, cal, t: Number(d.t) || 0 };
 }

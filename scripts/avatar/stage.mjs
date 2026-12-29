@@ -11,6 +11,7 @@ import { decodeFrame } from './wire.mjs';
 import { idlePose, evalMove, applyMove } from './moves.mjs';
 import { AVATAR_DEFAULTS, VERSUS_MS, gestureMove } from './avatar-room.mjs';
 import { CHARACTERS, characterById } from './characters.mjs';
+import { HeldItem, cleanHeld } from './held.mjs';
 
 const $ = id => document.getElementById(id);
 const hash = new URLSearchParams(location.hash.slice(1));
@@ -29,7 +30,7 @@ const rimB = new THREE.DirectionalLight(0xff4fd8, 0.9); rimB.position.set(3, 2, 
 
 // ── the two slots ──
 const slots = [0, 1].map(i => ({ i, group: new THREE.Group(), charId: '', rig: null, rigs: {}, loading: {}, smooth: null, expr: new ExpressionSmoother(), latest: null, lastT: -1, move: null, tag: $('tag' + i) }));
-for (const s of slots) scene.add(s.group);
+for (const s of slots) { scene.add(s.group); s.held = new HeldItem(scene); s.rootTarget = new THREE.Vector3(); }
 function rigFor(slot, id) {
   if (slot.rigs[id]) return Promise.resolve(slot.rigs[id]);
   if (slot.loading[id]) return slot.loading[id];
@@ -73,7 +74,7 @@ function place() {
 function frameShot() {
   place();
   const box = new THREE.Box3();
-  for (const s of slots) if (s.group.visible) box.expandByObject(s.group);
+  for (const s of slots) if (s.group.visible) { const keep = s.rig?.root.position.clone(); s.rig?.root.position.set(0, 0, 0); box.expandByObject(s.group); if (keep) s.rig.root.position.copy(keep); }
   if (box.isEmpty()) return;
   const top = box.max.y + 0.05, span = 1.05 * ((avatar.size || 100) / 100), y = top - span / 2;
   const width = box.max.x - box.min.x + 0.3, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -127,6 +128,11 @@ function onPose(seat, d) {
   seen[seat] = d?.t;
   const f = decodeFrame(d); if (f) slots[i].latest = { ...f, at: performance.now() };
 }
+// What a host is holding (held.mjs): a small picture and where it sits in their hands; null when they put it down.
+function onHeld(seat, d) {
+  const i = avatar.seats.findIndex(x => x.seat === seat); if (i < 0) return;
+  slots[i].held.set(cleanHeld(d), performance.now());
+}
 
 // ── routes in ──
 function connect() {
@@ -140,6 +146,7 @@ function connect() {
     if (m.type === 'avatar') { linked = true; retry = 0; applyAvatar(m.avatar); }
     else if (m.type === 'avatar-move') onMove(m);
     else if (m.type === 'pose') onPose(m.seat, m.d);
+    else if (m.type === 'held') onHeld(m.seat, m.d);
   };
   socket.onclose = ev => { linked = false; if (ev.code === 1008) { note('Avatar link expired or revoked -- make a new one in the dashboard'); return; } setTimeout(connect, Math.min(30000, 1000 * 2 ** Math.min(retry++, 5))); };
 }
@@ -148,6 +155,7 @@ const localGestureAt = {};
 if (local) local.onmessage = ev => {
   const m = ev.data || {};
   if (m.type === 'pose') onPose(m.seat, m.d);
+  if (m.type === 'held') onHeld(m.seat, m.d);
   // Gestures go through the room when it's connected (it holds the arm switch); with no room, the same rule here.
   if (m.type === 'gesture' && !linked) { const i = avatar.seats.findIndex(x => x.seat === m.seat), move = gestureMove(avatar, m.name, localGestureAt[m.seat], Date.now()); if (i >= 0 && move) { localGestureAt[m.seat] = Date.now(); onMove({ slot: i, move }); } }
 };
@@ -189,7 +197,11 @@ function render(now) {
     s.rig.setPose(bones);
     s.rig.setExpressions(s.expr.update(r?.expr || null, now));
     s.rig.update(dt);
+    // Whole body: lean is in the bones; sliding over / standing up moves the character in its spot.
+    s.rig.root.position.lerp(s.rootTarget.set(r?.root?.x || 0, r?.root?.y || 0, r?.root?.z || 0), 0.2);
+    s.held.update(s.rig, now, !liveSelect());
   }
+  for (const s of slots) if (!s.rig || !s.group.visible) s.held.update(null, now, false);
   renderer.render(scene, camera);
   // Name plates under each avatar.
   for (const s of slots) {

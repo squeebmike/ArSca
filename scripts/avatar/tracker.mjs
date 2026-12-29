@@ -49,3 +49,26 @@ export async function createTracker({ delegate = 'GPU', face = true, pose = true
     close() { for (const x of Object.values(t)) x?.close?.(); },
   };
 }
+
+// "What I'm holding": a small object detector (EfficientDet-Lite0, COCO labels, bundled) run a few times a second.
+// detect(video, ts) -> [{ box:{x,y,w,h} as 0-1 of the picture, label, score }].
+export async function createObjectDetector({ delegate = 'GPU' } = {}) {
+  const mp = await import(VENDOR + 'vision_bundle.mjs');
+  const files = await mp.FilesetResolver.forVisionTasks(VENDOR + 'wasm');
+  const make = d => mp.ObjectDetector.createFromOptions(files, { baseOptions: { modelAssetPath: VENDOR + 'models/efficientdet_lite0.tflite', delegate: d }, runningMode: 'VIDEO', scoreThreshold: 0.2, maxResults: 6 });
+  let det;
+  try { det = await make(delegate); } catch (e) { if (delegate === 'CPU') throw e; det = await make('CPU'); }
+  let lastTs = 0;
+  return {
+    detect(video, ts) {
+      ts = Math.max(ts, lastTs + 1); lastTs = ts;
+      const W = video.videoWidth || 1, H = video.videoHeight || 1;
+      const r = det.detectForVideo(video, ts);
+      return (r.detections || []).map(d => {
+        const b = d.boundingBox || {}, c = d.categories?.[0] || {};
+        return { box: { x: (b.originX || 0) / W, y: (b.originY || 0) / H, w: (b.width || 0) / W, h: (b.height || 0) / H }, label: c.categoryName || '', score: c.score || 0 };
+      });
+    },
+    close() { det.close?.(); },
+  };
+}
