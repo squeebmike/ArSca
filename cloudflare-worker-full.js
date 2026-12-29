@@ -7492,6 +7492,11 @@ async function routeRequest(request, env, ctx) {
         console.error('FOC eBay group presale listing error:', e);
         return json({ ok: false, error: e.message, detail: e.detail }, e.status || 500);
       }
+      // A linked (already-live) listing the dashboard already saved: don't save its covers twice.
+      if (listingResult.adopted) {
+        const { data: already } = await supabaseAdminFetch(env, `inventory_items?store_id=eq.${encodeURIComponent(storeId)}&data->>ebayListingId=eq.${encodeURIComponent(listingResult.listingId)}&select=id&limit=1`);
+        if (Array.isArray(already) && already.length) return json({ ok: false, error: `This listing is already on eBay (item ${listingResult.listingId}) and already in the dashboard. Nothing new was listed.` }, 409);
+      }
       const conditionWarnings = resolvedCondition.source === 'fallback'
         ? ['Could not confirm eBay\'s exact Comics condition ID -- used the generic "New" (1000). If eBay doesn\'t show "Brand New" after publishing, edit the listing on eBay and set the condition manually.']
         : [];
@@ -12328,7 +12333,7 @@ async function routeRequest(request, env, ctx) {
       if (ack !== 'Success' && ack !== 'Warning') {
         const longMsg = (txt.match(/<LongMessage>([^<]+)<\/LongMessage>/) || [])[1] || '';
         const shortMsg = (txt.match(/<ShortMessage>([^<]+)<\/ShortMessage>/) || [])[1] || '';
-        const e = new Error(`${callName} failed: ${longMsg || shortMsg || ('Ack=' + (ack || 'none'))}`); e.status = 502; e.raw = txt.substring(0, 500);
+        const e = new Error(`${callName} failed: ${longMsg || shortMsg || ('eBay sent no answer (HTTP ' + res.status + ')')}`); e.status = 502; e.raw = txt.substring(0, 500); e.noAnswer = !ack;
         e.code = (txt.match(/<ErrorCode>([^<]+)<\/ErrorCode>/) || [])[1] || ''; throw e;
       }
       return { ack, raw: txt };
@@ -12593,6 +12598,31 @@ async function routeRequest(request, env, ctx) {
       return `<WeightMajor unit="lbs">${majorLb}</WeightMajor><WeightMinor unit="oz">${minorOz.toFixed(2)}</WeightMinor>`;
     }
 
+    // Store, 2026-12-29: "Could not create eBay variation listing: AddFixedPriceItem failed: Ack=none" -- but the
+    // Black Cat #19 listing WAS live on eBay. eBay timed out its reply after creating the item, so nothing was
+    // saved here. Find a listing of ours with this exact title started since `sinceMs`, with its cover SKUs.
+    async function findRecentTradingListingByTitle(ebayToken, title, sinceMs) {
+      const want = String(title || '').trim().toLowerCase();
+      if (!want) return null;
+      const unxml = t => String(t || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+      const from = new Date(sinceMs).toISOString(), to = new Date(Date.now() + 5 * 60000).toISOString();
+      let r;
+      try { r = await ebayTradingApiCall(ebayToken, 'GetSellerList', `<StartTimeFrom>${from}</StartTimeFrom><StartTimeTo>${to}</StartTimeTo><DetailLevel>ReturnAll</DetailLevel><Pagination><EntriesPerPage>200</EntriesPerPage><PageNumber>1</PageNumber></Pagination>`); }
+      catch (e) { return null; }
+      for (const item of r.raw.split('<Item>').slice(1)) {
+        const t = unxml((item.match(/<Title>([^<]*)<\/Title>/) || [])[1]).trim().toLowerCase();
+        const status = (item.match(/<ListingStatus>([^<]*)<\/ListingStatus>/) || [])[1] || 'Active';
+        if (t !== want || status !== 'Active') continue;
+        const itemId = (item.match(/<ItemID>([^<]+)<\/ItemID>/) || [])[1] || '';
+        const variations = (item.match(/<Variation>[\s\S]*?<\/Variation>/g) || []).map(v => ({
+          sku: unxml((v.match(/<SKU>([^<]*)<\/SKU>/) || [])[1]),
+          label: unxml((v.match(/<VariationSpecifics>[\s\S]*?<Value>([^<]*)<\/Value>/) || [])[1]),
+        }));
+        if (itemId) return { itemId, variations };
+      }
+      return null;
+    }
+
     async function createAndPublishEbayVariationListingTrading(b, ebayToken, env, storeId) {
       b = applyComicListingDefaults(b);
       const { groupTitle, variants, variantAspectName } = b;
@@ -12715,7 +12745,28 @@ async function routeRequest(request, env, ctx) {
         `</Variations>` +
         `</Item>`;
 
-      const result = await ebayTradingApiCall(ebayToken, 'AddFixedPriceItem', itemXml);
+      const listingTitle = String(groupTitle).substring(0, 80);
+      const adopt = (found, note) => {
+        const byLabel = new Map(found.variations.map(v => [String(v.label).trim().toLowerCase(), v.sku]));
+        for (const v of built) { const sku = byLabel.get(String(v.label || '').trim().toLowerCase()); if (sku) v.sku = sku; }
+        return { listingId: found.itemId, inventoryItemGroupKey: found.itemId, adopted: true, warnings: [note], variants: built.map(v => ({ key: v.key, sku: v.sku, offerId: '', label: v.label })) };
+      };
+      // Pressing LIST again after an earlier try that eBay actually finished: link that listing, don't make a twin.
+      const earlier = await findRecentTradingListingByTitle(ebayToken, listingTitle, Date.now() - 24 * 3600000);
+      if (earlier) return adopt(earlier, `This listing was already on eBay (item ${earlier.itemId}) from an earlier try -- linked it instead of making a duplicate.`);
+      const startedAt = Date.now() - 2 * 60000;
+      let result;
+      try { result = await ebayTradingApiCall(ebayToken, 'AddFixedPriceItem', itemXml); }
+      catch (err) {
+        if (!err.noAnswer) throw err;
+        // eBay's reply got lost; the listing may still have gone up. Look for it before reporting a failure.
+        for (const waitMs of [3000, 8000]) {
+          await new Promise(r => setTimeout(r, waitMs));
+          const found = await findRecentTradingListingByTitle(ebayToken, listingTitle, startedAt);
+          if (found) return adopt(found, `eBay's reply got lost, but the listing went up (item ${found.itemId}) -- linked it.`);
+        }
+        throw err;
+      }
       const listingId = (result.raw.match(/<ItemID>([^<]+)<\/ItemID>/) || [])[1] || '';
       if (!listingId) { const e = new Error('AddFixedPriceItem did not return an ItemID -- check eBay Seller Hub manually'); e.status = 502; e.raw = result.raw; throw e; }
       const warnings = [];
