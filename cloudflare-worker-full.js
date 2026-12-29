@@ -6301,6 +6301,7 @@ export class PublicEbayCache {
             return usable&&Date.now()-saved.at<retainMs?saved.result:result;
           }
           await this.ctx.storage.put('snapshot',{at:result.checkedAt,result});
+          await this.ctx.storage.put('snapshotAt',result.checkedAt);
           await this.ctx.storage.put('retryAt',0);
           await this.ctx.storage.setAlarm(result.checkedAt+retainMs);
           return result;
@@ -6315,10 +6316,14 @@ export class PublicEbayCache {
     if(usable)return Response.json(saved.result);
     return Response.json(await this.refreshing);
   }
+  // Thousands of these wake up on cleanup timers at once. Reading each saved
+  // snapshot first ran the shared isolate out of memory (taking the dashboard
+  // and Live Studio with it), so the alarm reads only the small snapshotAt
+  // number. Older entries without it are deleted without being loaded.
   async alarm(){
-    const saved=await this.ctx.storage.get('snapshot');
-    const expires=Number(saved?.at)+(6*60-5)*60000;
-    if(expires>Date.now()){await this.ctx.storage.setAlarm(expires);return;}
+    const at=Number(await this.ctx.storage.get('snapshotAt'));
+    const expires=at+(6*60-5)*60000;
+    if(at&&expires>Date.now()){await this.ctx.storage.setAlarm(expires);return;}
     if(this.refreshing){await this.ctx.storage.setAlarm(Date.now()+60000);return;}
     await this.ctx.storage.deleteAll();
   }
