@@ -13,6 +13,7 @@ import { encodeFrame, decodeFrame } from './wire.mjs';
 import { GestureWatcher, gestureIn } from './gestures.mjs';
 import { idlePose, evalMove, applyMove } from './moves.mjs';
 import { characterById } from './characters.mjs';
+import { prepareFrame } from './mirror-depth.mjs';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -59,6 +60,7 @@ function background() {
 
 // ── tracking state ──
 let tracker = null, video = null, latest = null, rawFace = null, cal = loadCal();
+const depthState = {}; // learned arm lengths for arm depth (mirror-depth.mjs)
 const poseFilter = new LandmarkFilter({ minCutoff: 1.0, beta: 1.5 }), imageFilter = new LandmarkFilter({ minCutoff: 1.0, beta: 1.5 });
 let smooth = new PoseSmoother(), move = null;
 const exprSmooth = new ExpressionSmoother();
@@ -98,10 +100,12 @@ function loop() {
     try {
       const r = tracker.detect(video, t);
       if (r.pose) r.pose = { world: poseFilter.filter(r.pose.world, t), image: imageFilter.filter(r.pose.image, t) };
-      rawFace = r.face;
-      latest = { ...solve(r, avatar.rest, cal, { swapEyes: $('swap-eyes')?.checked }), captured, hands: r.hands, poseImage: r.pose?.image || null, faceImage: r.face?.image || null };
+      // Mirror me / arm depth: applied once here, so this page and the stage see the same motion.
+      const m = prepareFrame(r, { mirror: $('mirror')?.checked !== false, depth: $('depth')?.checked !== false, state: depthState });
+      rawFace = m.face;
+      latest = { ...solve(m, avatar.rest, cal, { swapEyes: $('swap-eyes')?.checked }), captured, hands: r.hands, poseImage: r.pose?.image || null, faceImage: r.face?.image || null };
       stats.ms = r.ms; stats.trackFrames++;
-      share(r, t);
+      share(m, t);
     } catch (e) { console.warn('tracking frame failed', e); }
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(n => onFrame(n, null));
   };
@@ -200,7 +204,7 @@ async function calibrate() {
   if (!samples.length) return status('No face seen -- check the camera and lighting, then try again.', true);
   const avg = k => samples.reduce((n, s) => n + Number(s.blendshapes?.[k] || 0), 0) / samples.length;
   const head = headRotation(samples[samples.length - 1].matrix);
-  cal = { head, blink: (avg('eyeBlinkLeft') + avg('eyeBlinkRight')) / 2, jaw: avg('jawOpen') };
+  cal = { head, blink: (avg('eyeBlinkLeft') + avg('eyeBlinkRight')) / 2, jaw: avg('jawOpen'), mirrored: $('mirror')?.checked !== false };
   store.set('cal', { ...cal, head: head ? head.toArray() : null });
   status('Calibrated. Your resting face and head position are now "neutral".');
 }
@@ -209,6 +213,11 @@ async function calibrate() {
 function bind() {
   for (const [id, k] of [['bg', 'bg'], ['shot', 'shot'], ['fps', 'fps']]) { const el = $(id); if (!el) continue; el.value = store.get(k, el.value); el.onchange = () => { store.set(k, el.value); background(); frame(); }; }
   const sw = $('swap-eyes'); if (sw) { sw.checked = store.get('swapEyes', false); sw.onchange = () => store.set('swapEyes', sw.checked); }
+  // The calibrated head turn flips with the picture (S R S is (x, -y, -z, w) for a mirror across x), so a calibration
+  // made with the mirror off still reads as "straight ahead" with it on, and the other way round.
+  const matchCal = on => { if (cal.head && !!cal.mirrored !== on) { cal.head = new THREE.Quaternion(cal.head.x, -cal.head.y, -cal.head.z, cal.head.w); cal.mirrored = on; store.set('cal', { ...cal, head: cal.head.toArray() }); } };
+  const mi = $('mirror'); if (mi) { mi.checked = store.get('mirror', true); matchCal(mi.checked); mi.onchange = () => { store.set('mirror', mi.checked); matchCal(mi.checked); }; }
+  const de = $('depth'); if (de) { de.checked = store.get('depth', true); de.onchange = () => { store.set('depth', de.checked); for (const k of Object.keys(depthState)) delete depthState[k]; }; }
   $('start').onclick = start; $('calibrate').onclick = calibrate;
   $('camera').onchange = () => { store.set('camera', $('camera').value); start(); };
   $('vrm-file').onchange = async e => {
