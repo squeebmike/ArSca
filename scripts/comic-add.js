@@ -73,11 +73,13 @@
     host.dataset.ready = '1';
     host.innerHTML = `
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <input id="ca-q" class="tsi" autocomplete="off" placeholder="Scan a barcode, or type a book: batman 25 · amazing spider-man 300 1988" style="flex:1;min-width:220px;font-size:14px;padding:10px"
+        <input id="ca-q" class="tsi" autocomplete="off" placeholder="Scan, type a book (batman 25), or paste a PriceCharting link" style="flex:1;min-width:220px;font-size:14px;padding:10px"
           onkeydown="if(event.key==='Enter'){event.preventDefault();comicAdd.search(this.value)}">
         <button class="hbtn primary" onclick="comicAdd.search(document.getElementById('ca-q').value)">FIND</button>
         <button class="hbtn" id="ca-cam-btn" onclick="comicAdd.toggleCamera()">📷 CAMERA</button>
+        <a class="hbtn" href="https://www.pricecharting.com/category/comic-books" target="_blank" rel="noopener" onclick="this.href=comicAdd.pcSearchUrl(document.getElementById('ca-q').value)">PRICECHARTING ↗</a>
       </div>
+      <div style="font:9px var(--font-mono);color:var(--dim);margin-top:4px">Can't find it? Tap PRICECHARTING ↗, find the book there, copy the page link, paste it in the box above and press FIND.</div>
       <video id="ca-video" playsinline muted hidden style="width:100%;max-height:240px;margin-top:8px;border-radius:8px;background:#000;object-fit:cover"></video>
       <div id="ca-status" style="font:700 10px var(--font-mono);color:var(--dim);margin:8px 0;min-height:14px">Tap the cover in your hand to put it on the stack. Scan or tap again for another copy.</div>
       <div id="ca-nav"></div>
@@ -98,6 +100,7 @@
     const text = String(raw || '').trim();
     if(!text || S.busy) return;
     if(C.isBarcode(text)) return scanned(text.replace(/[\s-]/g, ''));
+    if(C.pricechartingPageUrl(text)) return fromLink(text);
     S.pendingBarcode = S.pendingBarcode && document.getElementById('ca-q')?.dataset.barcodeSearch === text ? S.pendingBarcode : '';
     const parsed = C.parseSearch(text);
     if(!parsed.series) return status('Type the series and issue, e.g. batman 25', 'var(--gold)');
@@ -116,6 +119,23 @@
     paintResults();
     paintNav();
   }
+  // A PriceCharting page link pasted in the box: that exact comic, ready to tap.
+  async function resolvePc(link){
+    const r = await wfetch('/pricing/pricecharting/resolve-url?url=' + encodeURIComponent(link));
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok || d.ok === false || !d.product?.productId) throw new Error(d.error || 'HTTP ' + r.status);
+    return { ...d.product, url:d.product.url || link };
+  }
+  async function fromLink(link){
+    S.busy = true; S.parsed = null;
+    status('Opening that PriceCharting page…', 'var(--gold)');
+    try {
+      S.groups = C.groupProducts([await resolvePc(link)], {});
+      status(S.groups.length ? 'Found it on PriceCharting -- tap the cover to put it on the stack.' : 'That PriceCharting page is not a comic book.', S.groups.length ? 'var(--g)' : 'var(--gold)');
+    } catch(e){ S.groups = []; status('Could not use that link: ' + e.message, 'var(--red)'); }
+    S.busy = false;
+    paintResults(); paintNav();
+  }
   function paintNav(){
     const p = S.parsed, host = document.getElementById('ca-nav');
     if(!host) return;
@@ -129,11 +149,16 @@
   function tile(p){
     const s = stockOf(p.productId), img = p.imageUrl || S.images.get(String(p.productId)) || '';
     const badge = s.qty ? `<span style="color:var(--g)">${s.qty} in stock</span>` : s.soldOut ? '<span style="color:var(--red)">sold out</span>' : '<span style="color:var(--dim)">new to us</span>';
-    return `<button type="button" class="hbtn" data-pc="${esc(p.productId)}" onclick="comicAdd.pick('${esc(p.productId)}')" style="display:grid;gap:3px;padding:6px;text-align:left;align-content:start;min-height:44px;${s.soldOut ? 'opacity:.6;' : ''}">
+    return `<div style="display:grid;gap:3px;align-content:start"><button type="button" class="hbtn" data-pc="${esc(p.productId)}" onclick="comicAdd.pick('${esc(p.productId)}')" style="display:grid;gap:3px;padding:6px;margin:0;text-align:left;align-content:start;min-height:44px;${s.soldOut ? 'opacity:.6;' : ''}">
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:#050507">` : `<div class="ca-noimg" style="aspect-ratio:2/3;display:grid;place-items:center;border-radius:4px;background:var(--surf2);color:var(--dim);font-size:9px;padding:4px;text-align:center">${esc(p.info.cover || 'Regular cover')}</div>`}
       <span style="font-size:9px;line-height:1.3;color:var(--text);white-space:normal"><b>#${esc(p.info.issue)}</b> ${esc(p.info.cover || 'Regular cover')}</span>
-      <span style="display:flex;justify-content:space-between;gap:4px;font:700 9px var(--font-mono)"><span style="color:var(--gold)">${p.price ? money(p.price) : 'no price'}</span>${badge}</span></button>`;
+      <span style="display:flex;justify-content:space-between;gap:4px;font:700 9px var(--font-mono)"><span style="color:var(--gold)">${p.price ? money(p.price) : 'no price'}</span>${badge}</span></button>${pcLinkHtml(p)}</div>`;
   }
+  const pcLinkHtml = p => p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" style="font:700 9px var(--font-mono);color:var(--purple);text-align:center;padding:4px">PriceCharting ↗</a>` : '';
+  const coverHtml = (p, style) => {
+    const img = p.imageUrl || S.images.get(String(p.productId)) || '';
+    return img ? `<img src="${esc(img)}" alt="" loading="lazy" style="${style};object-fit:cover;border-radius:4px;background:#050507">` : `<div class="ca-noimg" style="${style};display:grid;place-items:center;border-radius:4px;background:var(--surf2);color:var(--dim);font-size:8px;text-align:center">no photo yet</div>`;
+  };
   function paintResults(){
     const host = document.getElementById('ca-results');
     if(!host) return;
@@ -143,18 +168,19 @@
   }
   // PriceCharting's search has no pictures; the first covers get theirs one
   // at a time (each is a page fetch on PriceCharting's side).
-  let imgRun = 0;
-  async function loadImages(){
-    const run = ++imgRun;
-    const want = S.groups.flatMap(g => g.items).filter(p => !p.imageUrl && !S.images.has(String(p.productId))).slice(0, 12);
+  const imgRuns = { add:0, connect:0 };
+  function loadImages(){ return loadCovers(S.groups.flatMap(g => g.items), 'add', '#ca-results', 'width:100%;aspect-ratio:2/3'); }
+  async function loadCovers(products, view, root, style){
+    const run = ++imgRuns[view];
+    const want = products.filter(p => !p.imageUrl && !S.images.has(String(p.productId))).slice(0, 12);
     for(const p of want){
-      if(run !== imgRun || S.view !== 'add') return;
+      if(run !== imgRuns[view] || S.view !== view) return;
       try {
         const r = await wfetch('/pricing/pricecharting/product/' + encodeURIComponent(p.productId), { cache:'force-cache' });
         const d = await r.json().catch(() => ({}));
         const url = d.product?.imageUrl || d.imageUrl || '';
         S.images.set(String(p.productId), url);
-        if(url) document.querySelectorAll(`#ca-results [data-pc="${CSS.escape(String(p.productId))}"] .ca-noimg`).forEach(el => { el.outerHTML = `<img src="${esc(url)}" alt="" loading="lazy" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:#050507">`; });
+        if(url) document.querySelectorAll(`${root} [data-pc="${CSS.escape(String(p.productId))}"] .ca-noimg`).forEach(el => { el.outerHTML = `<img src="${esc(url)}" alt="" loading="lazy" style="${style};object-fit:cover;border-radius:4px;background:#050507">`; });
       } catch(_) { S.images.set(String(p.productId), ''); }
     }
   }
@@ -357,6 +383,7 @@
         <span style="font:9px var(--font-mono);color:var(--dim)">page ${S.connect.page + 1} of ${pages}</span>
         <button class="hbtn" onclick="comicAdd.page(1)" ${S.connect.page < pages - 1 ? '' : 'disabled'}>▶</button></div>
       <div style="display:grid;gap:8px">${rows.map(connectRow).join('') || '<div style="color:var(--g);font:10px var(--font-mono)">Every comic in stock is connected. 🎉</div>'}</div>`;
+    loadCovers(rows.flatMap(i => (S.connect.rows.get(i.id)?.ranked || []).map(r => r.product)), 'connect', '#ca-connect', 'width:64px;height:96px');
   }
   function connectRow(item){
     const st = S.connect.rows.get(item.id) || {};
@@ -364,19 +391,21 @@
     const id = esc(JSON.stringify(String(item.id)));
     const cands = (st.ranked || []).map(({ product, score }, n) => {
       const info = C.parsePcName(product.productName, product.consoleName), best = st.best && n === 0;
-      return `<button type="button" class="hbtn" onclick='comicAdd.link(${id},${esc(JSON.stringify(String(product.productId)))})' style="display:grid;gap:2px;text-align:left;padding:6px;margin:0;${best ? 'border-color:var(--g);box-shadow:0 0 0 2px var(--g) inset' : ''}">
+      return `<div data-pc="${esc(product.productId)}" style="display:grid;grid-template-columns:64px 1fr;gap:6px;align-items:start">${coverHtml(product, 'width:64px;height:96px')}<div style="display:grid;gap:2px;min-width:0"><button type="button" class="hbtn" onclick='comicAdd.link(${id},${esc(JSON.stringify(String(product.productId)))})' style="display:grid;gap:2px;text-align:left;padding:6px;margin:0;${best ? 'border-color:var(--g);box-shadow:0 0 0 2px var(--g) inset' : ''}">
         <span style="font-size:10px"><b>${esc(info.series)} #${esc(info.issue)}</b> ${info.year ? '(' + esc(info.year) + ')' : ''}</span>
         <span style="font-size:9px;color:var(--dim)">${esc(info.cover || 'Regular cover')}</span>
-        <span style="font:700 9px var(--font-mono)"><span style="color:var(--gold)">${C.productPrice(product) ? money(C.productPrice(product)) : 'no price'}</span> · ${st.exact && n === 0 ? '<span style="color:var(--g)">EXACT</span>' : best ? '<span style="color:var(--g)">BEST MATCH</span>' : score + '% fit'}</span></button>`;
+        <span style="font:700 9px var(--font-mono)"><span style="color:var(--gold)">${C.productPrice(product) ? money(C.productPrice(product)) : 'no price'}</span> · ${st.exact && n === 0 ? '<span style="color:var(--g)">EXACT</span>' : st.pasted && n === 0 ? '<span style="color:var(--g)">YOUR LINK</span>' : best ? '<span style="color:var(--g)">BEST MATCH</span>' : score + '% fit'}</span><span style="font:900 9px var(--font-mono);color:var(--g)">TAP TO CONNECT</span></button>${pcLinkHtml(product)}</div></div>`;
     }).join('');
     const ident = C.comicIdentity(item);
-    return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px;display:grid;grid-template-columns:44px 1fr;gap:8px">
-      ${img ? `<img src="${esc(img)}" alt="" style="width:44px;height:66px;object-fit:cover;border-radius:4px">` : '<div style="width:44px;height:66px;border-radius:4px;background:var(--surf2)"></div>'}
+    return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px;display:grid;grid-template-columns:72px 1fr;gap:8px">
+      ${img ? `<a href="${esc(img)}" target="_blank" rel="noopener" title="Our photo, full size"><img src="${esc(img)}" alt="Our copy" style="width:72px;height:108px;object-fit:cover;border-radius:4px"></a>` : '<div style="width:72px;height:108px;border-radius:4px;background:var(--surf2)"></div>'}
       <div style="min-width:0"><div style="font-size:10px;line-height:1.35"><b>${esc(item.name || 'Comic')}</b> <span style="color:var(--dim)">· ${Number(item.qty || 0)} in stock · ${typeof inventoryListPrice === 'function' ? money(inventoryListPrice(item)) : ''}</span></div>
         <div style="display:flex;gap:6px;margin:6px 0;flex-wrap:wrap"><input class="tsi" id="ca-cq-${esc(item.id)}" value="${esc(st.query || (ident.series + (ident.issue ? ' ' + ident.issue : '') + (ident.year ? ' ' + ident.year : '')))}" style="flex:1;min-width:160px;padding:5px;font-size:11px" onkeydown='if(event.key==="Enter")comicAdd.findOne(${id},this.value)'>
           <button class="hbtn" style="margin:0" onclick='comicAdd.findOne(${id},document.getElementById("ca-cq-"+${id}).value)'>${st.loading ? '…' : 'FIND'}</button></div>
+        <div style="display:flex;gap:6px;margin:0 0 6px;flex-wrap:wrap;align-items:center"><a class="hbtn" style="margin:0" href="${esc(C.pricechartingSearchUrl(st.query || (ident.series + (ident.issue ? ' ' + ident.issue : ''))))}" target="_blank" rel="noopener">PRICECHARTING ↗</a>
+          <input class="tsi" id="ca-cl-${esc(item.id)}" placeholder="or paste the PriceCharting page link" style="flex:1;min-width:160px;padding:5px;font-size:11px" onkeydown='if(event.key==="Enter")comicAdd.pasteOne(${id},this.value)' onpaste='setTimeout(()=>comicAdd.pasteOne(${id},this.value),0)'></div>
         ${st.error ? `<div style="font:9px var(--font-mono);color:var(--gold)">${esc(st.error)}</div>` : ''}
-        ${cands ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px">${cands}</div>` : ''}</div></div>`;
+        ${cands ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px">${cands}</div>` : ''}</div></div>`;
   }
   const itemById = id => inv().find(i => String(i.id) === String(id));
   // The careful barcode / series+issue+cover check the price sync uses
@@ -408,11 +437,26 @@
       const d = await post('/pricing/pricecharting/comic-sweep', { queries:C.searchQueries(want) });
       let ranked = C.rankCandidates(want, d.products || []);
       if(exact){ ranked = [{ product:exact, score:100 }, ...ranked.filter(r => String(r.product.productId) !== String(exact.productId))].slice(0, 6); }
-      st.ranked = ranked; st.exact = !!exact; st.best = !!exact || C.clearCut(ranked);
+      st.ranked = ranked; st.pasted = false; st.exact = !!exact; st.best = !!exact || C.clearCut(ranked);
       if(!ranked.length) st.error = 'No match on PriceCharting -- edit the words (series as on the cover, the issue, a year) and FIND again.';
     } catch(e){ st.error = 'Search failed: ' + e.message; }
     st.loading = false;
     S.connect.rows.set(item.id, st); paintConnect();
+  }
+  // A PriceCharting page the store found by eye becomes the top match; still
+  // one tap to connect.
+  async function pasteOne(itemId, text){
+    const item = itemById(itemId), link = C.pricechartingPageUrl(text);
+    if(!item) return;
+    const st = { ...(S.connect.rows.get(item.id) || {}), error:'' };
+    if(!link){ st.error = 'Paste a pricecharting.com/game/... page link.'; S.connect.rows.set(item.id, st); return paintConnect(); }
+    st.loading = true; S.connect.rows.set(item.id, st); paintConnect();
+    try {
+      const product = await resolvePc(link);
+      st.ranked = [{ product, score:100 }, ...(st.ranked || []).filter(r => String(r.product.productId) !== String(product.productId))].slice(0, 6);
+      st.pasted = true; st.exact = false; st.best = true;
+    } catch(e){ st.error = 'Could not use that link: ' + e.message; }
+    st.loading = false; S.connect.rows.set(item.id, st); paintConnect();
   }
   async function findPage(){
     if(S.busy) return;
@@ -449,6 +493,6 @@
   }
   function page(d){ S.connect.page = Math.max(0, S.connect.page + d); paintConnect(); }
 
-  window.comicAdd = { open, close, show, search, go, pick, toggleCamera, line, remove, setAll, clear, addAll, findOne, findPage, link, connectBest, page, _state:S };
+  window.comicAdd = { open, close, show, search, go, pick, toggleCamera, line, remove, setAll, clear, addAll, findOne, findPage, pasteOne, link, connectBest, page, pcSearchUrl:C.pricechartingSearchUrl, _state:S };
   window.openComicAdd = open;
 })();

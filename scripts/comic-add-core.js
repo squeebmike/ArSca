@@ -234,6 +234,10 @@
       pricechartingComicPrices:product.comicPrices || {}, ...(price > 0 ? { market:price, marketPrice:price, lastPriceUpdate:now, marketPriceSource:'PriceCharting raw guide' } : {}) };
   }
 
+  // A pasted PriceCharting product page (https://www.pricecharting.com/game/...).
+  function pricechartingPageUrl(text){ const t = String(text || '').trim(); return /^https?:\/\/(?:www\.)?pricecharting\.com\/game\/\S+$/i.test(t) ? t : ''; }
+  // PriceCharting's own search page, for finding a book by eye.
+  function pricechartingSearchUrl(q){ return 'https://www.pricecharting.com/search-products?type=prices&q=' + encodeURIComponent(String(q || '').replace(/\s+/g, ' ').trim()); }
   return { parseSearch, searchQueries, isBarcode, parsePcName, isComicProduct, productPrice, groupProducts, CONDITIONS, addToStack, updateLine, removeLine, stackTotals,
-    pcIdOf, findInventoryMatch, newItemFromLine, joinPatch, unlinkedComics, comicIdentity, scoreCandidate, rankCandidates, clearCut, linkPatch };
+    pcIdOf, findInventoryMatch, newItemFromLine, joinPatch, unlinkedComics, comicIdentity, scoreCandidate, rankCandidates, clearCut, linkPatch, pricechartingPageUrl, pricechartingSearchUrl };
 });

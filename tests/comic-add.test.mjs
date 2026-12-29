@@ -96,3 +96,16 @@ assert.match(ui, /confirm\('Connect ' \+ list\.length/, 'connecting the best mat
 assert.doesNotMatch(ui + fs.readFileSync('scripts/comic-add-core.js', 'utf8'), /Math\.random/);
 assert.match(app, /!\(pcId && comicInventoryPricechartingId\(existing\) && comicInventoryPricechartingId\(existing\) !== pcId\)/, 'two PriceCharting products never merge');
 console.log('add comics ok');
+
+// PriceCharting links: a pasted product page is recognized; anything else is not.
+assert.equal(C.pricechartingPageUrl(' https://www.pricecharting.com/game/comic-books-spotlight-comics/spotlight-comics-1 '), 'https://www.pricecharting.com/game/comic-books-spotlight-comics/spotlight-comics-1');
+assert.equal(C.pricechartingPageUrl('https://www.pricecharting.com/search-products?q=x'), '');
+assert.equal(C.pricechartingPageUrl('https://evil.example/game/x'), '');
+assert.equal(C.pricechartingSearchUrl(' 247 Comics  Presents 1 '), 'https://www.pricecharting.com/search-products?type=prices&q=247%20Comics%20Presents%201');
+{
+  const ui2 = fs.readFileSync('scripts/comic-add.js', 'utf8');
+  assert.match(ui2, /resolve-url\?url=/, 'a pasted PriceCharting link is looked up by the Worker');
+  assert.match(ui2, /coverHtml\(product, 'width:64px;height:96px'\)/, 'every Connect match shows its cover to compare');
+  assert.match(ui2, /comicAdd\.pasteOne\(/, 'Connect rows take a pasted PriceCharting link');
+  console.log('Comic add: PriceCharting links, covers on matches and pasted links passed');
+}
