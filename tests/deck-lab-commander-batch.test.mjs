@@ -503,3 +503,12 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[1].life,18);assert.equal(s.players[0].hand.length,1,'one card discarded at random');assert.equal(s.players[0].graveyard.length,1);
   console.log('Random discard activation cost');
 }
+// ── Batch 39: "Return a land you control to its owner's hand" as a cost (Soratami Mindsweeper) ──
+{
+  const sm=card('Soratami Mindsweeper','Creature — Moonfolk Wizard',"Flying\n{2}, Return a land you control to its owner's hand: Target player mills two cards.",{power:'2',toughness:'1'});auto(sm);
+  const {s,put,resolve}=table();const c=put(0,sm);const l1=put(0,card('Wastes','Basic Land','({T}: Add {C}.)'));put(0,card('Wastes','Basic Land','({T}: Add {C}.)'));put(0,card('Wastes','Basic Land','({T}: Add {C}.)'));put(0,card('Wastes','Basic Land','({T}: Add {C}.)'));
+  for(let i=0;i<5;i++)put(1,card('Lib'+i,'Instant',''),'library');
+  E.activate(s,0,c.id,0,'player1',null,[l1.id]);if(s.pending)E.lookDone(s,0,[l1.id]);resolve();
+  assert.equal(s.players[1].graveyard.length,2,'milled two');assert.ok(s.players[0].hand.some(h=>h.name==='Wastes'),'land returned to hand');
+  console.log('Return a land as a cost');
+}

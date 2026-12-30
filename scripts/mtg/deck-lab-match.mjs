@@ -187,9 +187,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r)return {cond:requirement||null,sorcery,cost:blight[1]||'',tap:!!blight[2],text:line,...(blight[3]?{life:Number(blight[3])}:{}),sac:!!blight[5],
     selectionCost:{action:'blight',zone:'field',n:1,blightN:Number(blight[4]),spec:{parts:[{type:'creature'}]}},...r};
   }
-  const selection=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?(Sacrifice|Discard|Exile|Tap) (a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\\d+) (.+?): (.+)$','i').exec(line);
+  const selection=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?(Sacrifice|Discard|Exile|Tap|Return) (a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\\d+) (.+?): (.+)$','i').exec(line);
   if(selection){
    let [,cost,tap,verb,amount,noun,body]=selection;const action=verb.toLowerCase(),other=amount.toLowerCase()==='another',n=other?1:num(amount);
+   if(action==='return'){if(!/ to (?:its|their) owner(?:['’]s|s['’]) hands?$/.test(noun))noun='';else noun=noun.replace(/ to (?:its|their) owner(?:['’]s|s['’]) hands?$/,'');}// Commander batch 39: Soratami, Oboro Breezecaller
    // (bot 5) Faunsbane Troll: "Sacrifice an Aura attached to CARDNAME" picks only permanents attached to the source.
    const attachedSelf=action==='sacrifice'&&/ attached to CARDNAME$/.test(noun);if(attachedSelf)noun=noun.replace(/ attached to CARDNAME$/,'');
    // (bot 10) Key to the Side-Door: "a legendary card with the same name as a legendary permanent you control".
